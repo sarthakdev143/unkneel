@@ -32,6 +32,7 @@ const DIST = resolve(ROOT, arg('dist', 'dist'));
 const HEADED = process.argv.includes('--headed');
 const QUALITY = arg('quality', '');
 /** --map <id>: the map of the ordinary match and the RISE check (Drydock by default; a new map checks its own). */
+const MAP = arg('map', 'drydock');
 const SHOTS = arg('shots', '.shots/bodies');
 const RESPAWNS = Number(arg('respawns', 0));
 const STILL = process.argv.includes('--still');

@@ -14,6 +14,7 @@ export const LOADOUT_PRESETS = Object.freeze(
     { id: 'breacher', name: 'Breacher', desc: 'Opens rooms and closes arguments.', loadout: { primary: 'hammer', secondary: 'judge', tactical: 'flash' } },
     { id: 'marksman', name: 'Marksman', desc: 'Holds long sight lines from cover.', loadout: { primary: 'warden', secondary: 'p9', tactical: 'smoke' } },
     { id: 'recon', name: 'Recon', desc: 'One round at a time, from far away.', loadout: { primary: 'longbow', secondary: 'judge', tactical: 'smoke' } },
+    { id: 'precision', name: 'Precision', desc: 'Semi-automatic reach: a head shot at any distance.', loadout: { primary: 'meridian', secondary: 'p9', tactical: 'flash' } },
     { id: 'support', name: 'Support', desc: 'Sustained fire to pin a lane down.', loadout: { primary: 'bulwark', secondary: 'p9', tactical: 'smoke' } },
   ].map((p) => Object.freeze({ ...p, loadout: Object.freeze(p.loadout) })),
 );
@@ -91,6 +92,9 @@ export function loadoutLabel(l) {
  * @param {number} playerId @returns {Loadout}
  */
 export function botLoadout(playerId) {
-  const p = LOADOUT_PRESETS[(playerId * 7 + 3) % LOADOUT_PRESETS.length];
+  // The stride is one past the count, so it is coprime with it whatever the count is: the bots
+  // spread over every preset instead of all drawing the same one.
+  const n = LOADOUT_PRESETS.length;
+  const p = LOADOUT_PRESETS[(playerId * (n + 1) + 3) % n];
   return { ...p.loadout };
 }

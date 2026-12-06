@@ -221,7 +221,7 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     g.local.step(dt, frame);
     session.countdown();
     // The killcam's clock (7.5), before the rig picks its mode.
-    g.killcam?.update(dt);
+    g.killcam?.update(dt, frame);
     // e) the local render state and the grenades
     g.rig.decide();
     g.local.updateView(dt, frame);

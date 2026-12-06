@@ -61,7 +61,9 @@ test('prop catalogue: every prop is complete and its boxes fit its size', () => 
     for (const b of p.boxes) {
       assert.ok(isSurfaceId(b.surface));
       assert.ok(b.pen > 0, `${p.id} box pen`);
-      for (let a = 0; a < 3; a++) assert.ok(b.max[a] - b.min[a] >= 0.05, `${p.id} box is not degenerate`);
+      // A box is at least 5 cm thick; the comparison is float-noisy exactly at 5 cm (0.05 is not
+      // exact in binary), so a 5 cm box is allowed and only a thinner one fails.
+      for (let a = 0; a < 3; a++) assert.ok(b.max[a] - b.min[a] >= 0.05 - 1e-9, `${p.id} box is not degenerate`);
       // A player clip may rise above the model (it only keeps players off it).
       assert.ok(b.min[1] >= 0 && (b.clip || b.max[1] <= p.size[1] + 1e-9), `${p.id} box inside its height`);
       assert.equal(typeof b.clip, 'boolean', `${p.id} box.clip`);

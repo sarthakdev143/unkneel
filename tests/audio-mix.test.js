@@ -286,6 +286,7 @@ test('reload timelines follow the weapon definitions', () => {
 const RELOAD_CUES = {
   kr7: { tactical: [['gear', 'pre', 0], ['mag_out:rifle', 'pre', 1], ['mag_in:rifle', 'insert', 2]], empty: [['release:rifle', 'post', 3]] },
   warden: { tactical: [['gear', 'pre', 0], ['mag_out:rifle', 'pre', 1], ['mag_in:rifle', 'insert', 2]], empty: [['charge:rifle', 'post', 3]] },
+  meridian: { tactical: [['gear', 'pre', 0], ['mag_out:rifle', 'pre', 1], ['mag_in:rifle', 'insert', 2]], empty: [['charge:rifle', 'post', 3]] },
   vesper: { tactical: [['gear', 'pre', 0], ['mag_out:smg', 'pre', 1], ['mag_in:smg', 'insert', 2]], empty: [['charge:smg', 'post', 3]] },
   longbow: { tactical: [['gear', 'pre', 0], ['mag_out:bolt', 'pre', 1], ['mag_in:bolt', 'insert', 2]], empty: [['bolt:open', 'pre', 0.5], ['bolt:close', 'post', 3]] },
   bulwark: {

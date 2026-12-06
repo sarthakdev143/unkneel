@@ -1,7 +1,7 @@
 {
  "main": "7919bd8",
- "buildId": "1.0.0+95a2b59a",
- "protocol": 21,
+ "buildId": "1.0.0+4bebdae1",
+ "protocol": 22,
  "p9": {
   "frames": 1480,
   "def": {
@@ -23,7 +23,7 @@
    "pred": "3e4fb5c90ba00ac05dfa6fcc16716f72199998b60e5592073b9b67ce2f74ff06",
    "server": "1e79b0a72b71382c34ee670cdd6dae4069b6adb05d9649326dcf25ddf1b0eb1a",
    "serverEvents": "551dafd2d8a557b5d5f75cb3060f8e21e41e217fd0ba9cefc226ef93d2314f6d",
-   "local": "a294d4731e78b4d6b8e01c49313aff4029d16566af0add8039c46b375dd23d03",
+   "local": "0509814956eb4b34c56bd435237c8e2b09f63e3aa5cb6dcf571b7143c862b7a6",
    "ammo": "7613c0ce718a47c0f9767bfab18723eed9c55fab30df25591e2e6de76db37a25",
    "cam": "87b4d54edd9bdbebdd23f60735b4a24e4e95d320b3f0cd72502dc16700a86ee0"
   },
@@ -231,7 +231,7 @@
    "pred": "d2ddb36d2e4e78779379d97d27358afd836cb65bbe47a8bbe2e738439d2adf8b",
    "server": "0936157b68b5cb3756543978c1839eb73841d6d1799fbc9e3717b821275e6ff9",
    "serverEvents": "bfda3501de3b4951190b5b6e787b2ff5f3855e51eb47b1146ffa17e1ff7374f2",
-   "local": "dfe614272c549abb924c3abc18fc033365598064d3fccee66c255a0041ded086",
+   "local": "fdd0a3b1b5e92160b9e49f4264e6663de0ea98c72b3fd3a66ed8763730b1db91",
    "ammo": "76120d4bb0348eca7ec90239884d390c452a7daa1830b7fb884b03b4142dbed5",
    "cam": "3727b26c929b19b16de234d03977f2f6d8b321075aaa9809d233cf5723c18582"
   },

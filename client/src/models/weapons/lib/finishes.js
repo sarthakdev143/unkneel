@@ -30,7 +30,7 @@ const LOCAL = {
   foliage: { color: 0x4f6a36, roughness: 0.9, metalness: 0 },
 };
 
-const RETICLE_KINDS = { dot: 0, holo: 1, chevron: 2 };
+const RETICLE_KINDS = { dot: 0, holo: 1, chevron: 2, mil: 3 };
 
 const RETICLE_VERT = /* glsl */ `
 varying vec3 vView;
@@ -83,12 +83,18 @@ void main() {
     float centre = 1.0 - smoothstep(1.1 - aa, 1.1 + aa, r);
     float tick = band(min(a.x, a.y), 0.65, aa) * within(uSize, uSize + 3.6, max(a.x, a.y), aa);
     m = max(max(ring, centre), tick);
-  } else {
+  } else if (uKind < 2.5) {
     float y = -th.y;
     float chevron = band(abs(th.x) - y * 0.62, 0.5, aa) * within(0.0, uSize, y, aa);
     float post = band(th.x, 0.45, aa) * within(uSize * 1.6, uSize * 7.0, y, aa);
     float bars = band(th.y, 0.45, aa) * within(uSize * 1.8, uSize * 8.0, abs(th.x), aa);
     m = max(chevron, max(post, bars));
+  } else {
+    // A scope's own reticle: a fine cross with a centre dot, both in milliradians.
+    vec2 a = abs(th);
+    float arms = band(min(a.x, a.y), 0.3, aa) * within(uSize * 0.12, uSize, max(a.x, a.y), aa);
+    float centre = 1.0 - smoothstep(0.75 - aa, 0.75 + aa, r);
+    m = max(arms, centre);
   }
   if (m < 0.002) discard;
   gl_FragColor = vec4(uColor * (uIntensity * m), 1.0);
@@ -225,12 +231,12 @@ export function createFinishes() {
 
   /**
    * The emissive, additive, collimated reticle material.
-   * @param {'dot'|'holo'|'chevron'} kind
+   * @param {'dot'|'holo'|'chevron'|'mil'} kind
    * @param {{color?: number, size?: number, intensity?: number}} [opts] size in milliradians (dot radius, ring radius, chevron height)
    */
   function reticle(kind, opts = {}) {
     const color = opts.color ?? 0xff2a14;
-    const size = opts.size ?? (kind === 'dot' ? 1.7 : kind === 'holo' ? 14 : 5);
+    const size = opts.size ?? (kind === 'dot' ? 1.7 : kind === 'holo' ? 14 : kind === 'mil' ? 9 : 5);
     const intensity = opts.intensity ?? 2.6;
     const key = `reticle:${kind}:${color}:${size}:${intensity}`;
     let mat = local.get(key);

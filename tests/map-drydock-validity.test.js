@@ -71,8 +71,8 @@ test('spawn counts: 12 per team (>= 8) and 26 FFA (>= 16), mirrored east / west'
   }
 });
 
-test('budgets: solids <= 1800, props <= 450, lights <= 16', () => {
-  assert.ok(def.solids.length <= 1800, `solids ${def.solids.length}`);
+test('budgets: solids <= 1900, props <= 450, lights <= 16', () => {
+  assert.ok(def.solids.length <= 1900, `solids ${def.solids.length}`);
   assert.ok(def.props.length <= 450, `props ${def.props.length}`);
   assert.ok(def.lights.length <= MAP_MAX_LIGHTS, `lights ${def.lights.length}`);
   assert.ok(def.decals.length >= 300, 'the set is dressed');

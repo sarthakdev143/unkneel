@@ -39,7 +39,7 @@ const TRACER_CAPACITY = 64;
 const SHELL_BUDGET = 40;
 const SHELL_CAPACITY = 52;
 /** Bullet-hole and debris scale by WeaponDef.soundClass. */
-const CALIBRE = { ar: 1, br: 1.18, smg: 0.8, shotgun: 0.62, sniper: 1.5, lmg: 1.15, pistol: 0.8, revolver: 1.05 };
+const CALIBRE = { ar: 1, br: 1.18, smg: 0.8, shotgun: 0.62, sniper: 1.5, dmr: 1.32, lmg: 1.15, pistol: 0.8, revolver: 1.05 };
 /**
  * Half size of the decal quad of a rifle round in concrete: one world size, the pit and its spall about
  * 10 cm across, a believable mark from any distance (firstrun-1: 17 cm, at arm's length a 150 px black
@@ -358,7 +358,7 @@ export function createFx(opts = {}) {
     spawnTracer(ax, ay, az, bx, by, bz, weaponId) {
       if (!ready) return;
       const def = WEAPONS[weaponId];
-      tracers.spawn(ax, ay, az, bx, by, bz, def && def.soundClass === 'sniper' ? 1.6 : 1.4);
+      tracers.spawn(ax, ay, az, bx, by, bz, def && (def.soundClass === 'sniper' || def.soundClass === 'dmr') ? 1.6 : 1.4);
     },
 
     /**

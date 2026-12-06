@@ -18,7 +18,7 @@ import { LOCK_BACK } from './tuning.js';
 export const MAG_FALL = 0.27;
 
 /** Which builder reloads a gun: by id, else by its reload style. */
-const KIND_BY_ID = Object.freeze({ kr7: 'rifle', warden: 'marksman', vesper: 'smg', longbow: 'bolt', bulwark: 'box', p9: 'pistol' });
+const KIND_BY_ID = Object.freeze({ kr7: 'rifle', warden: 'marksman', meridian: 'marksman', vesper: 'smg', longbow: 'bolt', bulwark: 'box', p9: 'pistol' });
 const KIND_BY_STYLE = Object.freeze({ mag_rifle: 'rifle', mag_smg: 'smg', mag_bolt: 'bolt', belt_box: 'box', mag_pistol: 'pistol' });
 
 /**

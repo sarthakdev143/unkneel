@@ -8,7 +8,7 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | Key | Recording | Author | Source | Licence | Used for |
 |---|---|---|---|---|---|
 | ar15 | AR15 rifle shot | michorvath | https://freesound.org/people/michorvath/sounds/427596/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | KR-7 assault rifle |
-| saiga308 | Izhmash Saiga MK-106.wav | areniporgen | https://freesound.org/people/areniporgen/sounds/696023/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Warden-H battle rifle (.308, recorded close, outdoors) |
+| saiga308 | Izhmash Saiga MK-106.wav | areniporgen | https://freesound.org/people/areniporgen/sounds/696023/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Warden-H battle rifle and Meridian .300 marksman rifle (a .308 take, recorded close, outdoors; cut two ways) |
 | mp5 | MP5 submachine gun down the street.aif | Franki-01234 | https://freesound.org/people/Franki-01234/sounds/201671/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Vesper-9 sub-machine gun (live blanks, recorded for a film) |
 | mossberg | Mossberg 500A - 1 shot and pump | AnthonyChan0 | https://freesound.org/people/AnthonyChan0/sounds/159710/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Hammer-12 shotgun (12 gauge, woodland) |
 | sako | Rifle Shots | bananplyte | https://freesound.org/people/bananplyte/sounds/452154/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Longbow .338 sniper rifle (Sako 85 hunting rifle) |
@@ -16,15 +16,15 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | hk53 | Heckler & Koch HK53 | areniporgen | https://freesound.org/people/areniporgen/sounds/725696/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Bulwark light machine gun (5.56 full auto, recorded close) |
 | m9mm | 9mm pistol shot | michorvath | https://freesound.org/people/michorvath/sounds/427592/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | P9 pistol |
 | mag357 | 357Mag.wav | Jon285 | https://freesound.org/people/Jon285/sounds/49512/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Judge .44 revolver (.357 Magnum revolver, six rounds) |
-| punchMed0 | Impact Sounds: impactPunch_medium_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| punchMed1 | Impact Sounds: impactPunch_medium_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| punchMed2 | Impact Sounds: impactPunch_medium_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| punchMed3 | Impact Sounds: impactPunch_medium_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
+| punchMed0 | Impact Sounds: impactPunch_medium_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the hit marker: a punch |
+| punchMed1 | Impact Sounds: impactPunch_medium_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the hit marker: a punch |
+| punchMed2 | Impact Sounds: impactPunch_medium_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the hit marker: a punch |
+| punchMed3 | Impact Sounds: impactPunch_medium_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the hit marker: a punch |
 | anvil2 | Anvil Hit 2 | michorvath | https://freesound.org/people/michorvath/sounds/270588/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | headshot ring |
 | anvil1 | Anvil Hit 1 | michorvath | https://freesound.org/people/michorvath/sounds/270589/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | headshot ring |
 | bulletPing | HeavyBulletPing.mp3 | wilhellboy | https://freesound.org/people/wilhellboy/sounds/351371/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | headshot ring (pots struck to sound like a round off armour) |
-| metalLight0 | Impact Sounds: impactMetal_light_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| metalLight1 | Impact Sounds: impactMetal_light_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
+| metalLight0 | Impact Sounds: impactMetal_light_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the announcements: the tick a radio makes when it keys up |
+| metalLight1 | Impact Sounds: impactMetal_light_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the headshot ring: a metal tick on its edge |
 | vscoTriangle | VSCO 2: Community Edition, Triangle6-HitFM_v2_rr1_Sum.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell) | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Triangle6-HitFM_v2_rr1_Sum.wav | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): the repository's LICENSE is "CC0 1.0 Universal" | the kill: a triangle, fully muted, hit hard (VSCO 2: CE, http://vis.versilstudios.net/vsco-community.html) |
 | glock | Glockenspiel_46_f4_04 | cabled_mess | https://freesound.org/people/cabled_mess/sounds/348924/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | RISE drop confirm tone, level-up and stinger bells |
 | cableSwoosh | Clean fast Swoosh.aiff | Danjocross | https://freesound.org/people/Danjocross/sounds/507466/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife swing and miss (a cable swung past the microphone) |
@@ -47,20 +47,20 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | braam | Braam | unfa | https://freesound.org/people/unfa/sounds/647712/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | match start and defeat: the low brass |
 | dramaticHit | Dramatic Hit | qubodup | https://freesound.org/people/qubodup/sounds/222517/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | victory: cymbal and bass hit (itself made from CC0 sounds by LloydEvans09 and snakebarney) |
 | lowImpact | Cinematic Low Pitch Impact | Jofae | https://freesound.org/people/Jofae/sounds/408141/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | defeat: the low impact |
-| uiTick2 | Interface Sounds: tick_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| uiTick1 | Interface Sounds: tick_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| uiSelect1 | Interface Sounds: select_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| uiSelect2 | Interface Sounds: select_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| uiBack2 | Interface Sounds: back_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| uiBack4 | Interface Sounds: back_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| uiConfirm3 | Interface Sounds: confirmation_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| uiConfirm2 | Interface Sounds: confirmation_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| uiError4 | Interface Sounds: error_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| uiError3 | Interface Sounds: error_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| uiToggle1 | Interface Sounds: toggle_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
-| uiToggle2 | Interface Sounds: toggle_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
+| uiTick2 | Interface Sounds: tick_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a tick |
+| uiTick1 | Interface Sounds: tick_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a tick |
+| uiSelect1 | Interface Sounds: select_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a click |
+| uiSelect2 | Interface Sounds: select_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a click |
+| uiBack2 | Interface Sounds: back_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: back |
+| uiBack4 | Interface Sounds: back_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: back |
+| uiConfirm3 | Interface Sounds: confirmation_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: confirm |
+| uiConfirm2 | Interface Sounds: confirmation_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: confirm |
+| uiError4 | Interface Sounds: error_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: an error |
+| uiError3 | Interface Sounds: error_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: an error |
+| uiToggle1 | Interface Sounds: toggle_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a toggle |
+| uiToggle2 | Interface Sounds: toggle_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a toggle |
 | woodTock | Impact Sounds: impactWood_medium_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the countdown's clock: a wooden knock (Kenney Impact Sounds) |
-| softHeavy0 | Impact Sounds: impactSoft_heavy_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | - |
+| softHeavy0 | Impact Sounds: impactSoft_heavy_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the announcements: the body under the bad news |
 | stoneBoots | Hiking Boot Footsteps on Stone | Fission9 | https://freesound.org/people/Fission9/sounds/521590/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | concrete steps and landings (six steps in hiking boots, H4n Pro) |
 | dirtSteps | Footsteps_6_Dirt_shoe.wav | monte32 | https://freesound.org/people/monte32/sounds/353799/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | dirt steps and landings (six steps on gravel and dirt, RME UCX, NT55) |
 | wetSand | Footsteps_Mountain_Boots_Wet_Sand_Sequence_Mono.wav | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/564893/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | sand steps, the sand landings (its jumps), the push-off of a jump (its scuffs) |
@@ -107,6 +107,7 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | `shot:longbow` | shot-longbow-1, shot-longbow-2, shot-longbow-3 | sako, bmg50 |
 | `shot:bulwark` | shot-bulwark-1, shot-bulwark-2, shot-bulwark-3 | hk53 |
 | `shot:p9` | shot-p9-1, shot-p9-2, shot-p9-3 | m9mm |
+| `shot:meridian` | shot-meridian-1, shot-meridian-2, shot-meridian-3 | saiga308 |
 | `shot:judge` | shot-judge-1, shot-judge-2, shot-judge-3 | mag357 |
 | `hit:marker` | hit-body-1, hit-body-2, hit-body-3, hit-body-4 | punchMed0, punchMed1, punchMed2, punchMed3 |
 | `hit:head` | hit-head-1, hit-head-2, hit-head-3 | anvil2, anvil1, bulletPing, metalLight0, metalLight1 |
@@ -339,6 +340,7 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | `distant:judge` | dist-judge-1, dist-judge-2 | dist9mm |
 | `distant:kr7` | dist-kr7-1, dist-kr7-2 | distAr15 |
 | `distant:longbow` | dist-longbow-1, dist-longbow-2 | distHunt |
+| `distant:meridian` | dist-meridian-1, dist-meridian-2 | distAr15 |
 | `distant:p9` | dist-p9-1, dist-p9-2 | dist9mm |
 | `distant:vesper` | dist-vesper-1, dist-vesper-2 | dist9mm |
 | `distant:warden` | dist-warden-1, dist-warden-2 | distM110 |

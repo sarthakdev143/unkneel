@@ -50,10 +50,11 @@ export function build(kit) {
   for (const s of [-1, 1]) {
     kit.box(wood, [0, under - 0.052, s * (LEG_Z + out)], [LEG_X * 2 - LEG, 0.104, 0.028], { faces: 'pz nz ny', color: frame(), grain: 'x', uvShift: oneBoard(rng, pitch) });
     kit.box(wood, [s * (LEG_X + out), under - 0.052, 0], [0.028, 0.104, LEG_Z * 2 - LEG], { faces: 'px nx ny', color: frame(), grain: 'z', uvShift: oneBoard(rng, pitch) });
-    // Foot rails of the H stretcher.
-    kit.box(wood, [s * LEG_X, 0.15, 0], [0.036, 0.072, LEG_Z * 2 - LEG], { bevel: 0.004, faces: 'px nx py ny', color: frame(), grain: 'z', uvShift: oneBoard(rng, pitch) });
+    // Foot rails of the H stretcher (a thin brace, 2026-12-07: not cover, so not part of the
+    // collision - a round under the table passes it).
+    kit.box(wood, [s * LEG_X, 0.15, 0], [0.036, 0.072, LEG_Z * 2 - LEG], { bevel: 0.004, faces: 'px nx py ny', color: frame(), grain: 'z', uvShift: oneBoard(rng, pitch), solid: false });
   }
-  kit.box(wood, [0, 0.15, 0], [LEG_X * 2 - 0.036, 0.06, 0.04], { bevel: 0.004, faces: 'pz nz py ny', color: frame(), grain: 'x', uvShift: oneBoard(rng, pitch) });
+  kit.box(wood, [0, 0.15, 0], [LEG_X * 2 - 0.036, 0.06, 0.04], { bevel: 0.004, faces: 'pz nz py ny', color: frame(), grain: 'x', uvShift: oneBoard(rng, pitch), solid: false });
 
   // ---- what was left on it ----------------------------------------------------
   const paint = dressingSlot(kit);

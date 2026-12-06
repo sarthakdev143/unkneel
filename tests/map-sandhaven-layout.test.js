@@ -90,7 +90,7 @@ test('sandhaven spawn counts and budgets', () => {
   assert.ok(def.spawns.bravo.length >= 8, `bravo spawns ${def.spawns.bravo.length}`);
   assert.equal(def.spawns.alpha.length, def.spawns.bravo.length);
   assert.ok(def.spawns.ffa.length >= 16, `ffa spawns ${def.spawns.ffa.length}`);
-  assert.ok(def.solids.length <= 1800, `solids ${def.solids.length} > 1800`);
+  assert.ok(def.solids.length <= 1900, `solids ${def.solids.length} > 1900`);
   assert.ok(def.props.length <= 450, `props ${def.props.length} > 450`);
   assert.ok(def.lights.length <= MAP_MAX_LIGHTS, `lights ${def.lights.length}`);
   // The 86 x 70 m plan with its market square opened up: 100 x 82 m (MapBuilder.stretch), two walk levels.

@@ -109,24 +109,28 @@ export function build(kit, opts) {
   kit.box(dark, [0, 0.4, 0], [1.66, 0.02, 4.9], { faces: 'ny', color: 0x0a0a0a, occlude: false });
 
   // Cargo: a tarp rolled and lashed against the bulkhead, two jerry cans beside the housing.
-  const roll = [0.06, BED_FLOOR + 0.145, bz0 + 0.19];
-  // The roll bulges between its lashings and is slack at the ends.
-  const lump = [[0.06, 0], [0.13, 0.03], [0.15, 0.2], [0.118, 0.3], [0.158, 0.48], [0.15, 0.7], [0.156, 0.9], [0.12, 1.06], [0.148, 1.18], [0.125, 1.33], [0.05, 1.36]];
-  kit.lathe(cloth, [roll[0] - 0.68, roll[1], roll[2]], lump, { axis: 'x', segs: 9, crease: 70, color: 0x77704f });
-  for (const x of [0.3, 1.06]) kit.cylinder(dark, [roll[0] - 0.68 + x - 0.012, roll[1], roll[2]], 0.123, 0.024, { axis: 'x', segs: 9, caps: 'none', color: 0x9a8a62 });
-  // Its loose edge, and a fold of it slumped on the floor.
-  kit.sheet(cloth, 4, 2, (u, v) => [roll[0] - 0.5 + u * 1.05, roll[1] + 0.1 - v * 0.2 + Math.sin(u * 9) * 0.012, roll[2] + 0.1 + v * 0.14 + Math.sin(u * 5 + 1) * 0.02], { color: 0x6d6648, doubleSided: true });
-  const can = (x, z, yaw, color) => {
-    // Ten-litre cans: their handles stay below the bed rail (the top of the body's collision box).
-    kit.push([x, BED_FLOOR, z], [0, yaw, 0], 0.86);
-    kit.box(paint, [0, 0.21, 0], [0.34, 0.42, 0.16], { bevel: 0.025, color });
-    kit.box(paint, [0, 0.21, 0], [0.2, 0.2, 0.166], { faces: 'pz nz', color: kit.scale(color, 0.85), occlude: false });
-    kit.cylinder(paint, [-0.11, 0.42, 0], 0.03, 0.035, { segs: 6, color: kit.scale(color, 0.8) });
-    kit.tube(paint, [[-0.03, 0.42, 0], [-0.03, 0.455, 0], [0.13, 0.455, 0], [0.13, 0.42, 0]], 0.011, { segs: 4, caps: false, color });
-    kit.pop();
-  };
-  can(-0.56, bz1 - 0.2, 0.12, 0x4f5a3c);
-  can(-0.2, bz1 - 0.17, -0.2, 0x6e2a22);
+  // It is not part of the collision (2026-12-07): cargo lying in the bed is not cover, and the bed
+  // is open, so a round that goes into the bed stops at the bed's floor, not at a tarp roll.
+  kit.nonSolid(() => {
+    const roll = [0.06, BED_FLOOR + 0.145, bz0 + 0.19];
+    // The roll bulges between its lashings and is slack at the ends.
+    const lump = [[0.06, 0], [0.13, 0.03], [0.15, 0.2], [0.118, 0.3], [0.158, 0.48], [0.15, 0.7], [0.156, 0.9], [0.12, 1.06], [0.148, 1.18], [0.125, 1.33], [0.05, 1.36]];
+    kit.lathe(cloth, [roll[0] - 0.68, roll[1], roll[2]], lump, { axis: 'x', segs: 9, crease: 70, color: 0x77704f });
+    for (const x of [0.3, 1.06]) kit.cylinder(dark, [roll[0] - 0.68 + x - 0.012, roll[1], roll[2]], 0.123, 0.024, { axis: 'x', segs: 9, caps: 'none', color: 0x9a8a62 });
+    // Its loose edge, and a fold of it slumped on the floor.
+    kit.sheet(cloth, 4, 2, (u, v) => [roll[0] - 0.5 + u * 1.05, roll[1] + 0.1 - v * 0.2 + Math.sin(u * 9) * 0.012, roll[2] + 0.1 + v * 0.14 + Math.sin(u * 5 + 1) * 0.02], { color: 0x6d6648, doubleSided: true });
+    const can = (x, z, yaw, color) => {
+      // Ten-litre cans: their handles stay below the bed rail (the top of the body's collision box).
+      kit.push([x, BED_FLOOR, z], [0, yaw, 0], 0.86);
+      kit.box(paint, [0, 0.21, 0], [0.34, 0.42, 0.16], { bevel: 0.025, color });
+      kit.box(paint, [0, 0.21, 0], [0.2, 0.2, 0.166], { faces: 'pz nz', color: kit.scale(color, 0.85), occlude: false });
+      kit.cylinder(paint, [-0.11, 0.42, 0], 0.03, 0.035, { segs: 6, color: kit.scale(color, 0.8) });
+      kit.tube(paint, [[-0.03, 0.42, 0], [-0.03, 0.455, 0], [0.13, 0.455, 0], [0.13, 0.42, 0]], 0.011, { segs: 4, caps: false, color });
+      kit.pop();
+    };
+    can(-0.56, bz1 - 0.2, 0.12, 0x4f5a3c);
+    can(-0.2, bz1 - 0.17, -0.2, 0x6e2a22);
+  });
 
   recolor(paint, start, dusty({ dust: 0x9c917c, top: 0.5, low: 0.6, lowHeight: 0.75 }));
   loft.skin(kit, dark, isGlass, { color: 0x0c0e10, lift: -0.014 });
@@ -165,7 +169,7 @@ export function build(kit, opts) {
       kit.box(paint, [s * 0.61, 0.63, 0.006], [0.17, 0.055, 0.012], { faces: 'pz', color: 0xb5671e, occlude: false });
       kit.box(metal, [s * 0.42, 0.52, 0.02], [0.07, 0.08, 0.04], { faces: 'px nx py', color: 0x2c2d2e });
     }
-    kit.box(metal, [0, 0.5, 0.022], [1.84, 0.15, 0.036], { bevel: 0.012, faces: 'pz py ny px nx', color: STEEL });
+    kit.box(metal, [0, 0.5, 0.022], [1.84, 0.15, 0.036], { bevel: 0.012, faces: 'pz py ny px nx', color: STEEL, solid: false });
     kit.box(metal, [0, 0.5, 0.0405], [0.44, 0.105, 0.003], { faces: 'pz', color: 0xb9b6a8, occlude: false });
   });
   // ---- tail ------------------------------------------------------------------------------------
@@ -175,11 +179,13 @@ export function build(kit, opts) {
     for (const s of [-1, 1]) {
       kit.box(paint, [s * 0.83, 0.74, 0.004], [0.1, 0.3, 0.012], { faces: 'pz px nx py ny', color: 0x6a1814, occlude: false });
       kit.box(paint, [s * 0.83, 0.63, 0.011], [0.08, 0.06, 0.002], { faces: 'pz', color: 0xa85f1c, occlude: false });
-      kit.box(metal, [s * 0.45, 0.47, 0.01], [0.07, 0.1, 0.03], { faces: 'px nx py', color: 0x2c2d2e });
+      kit.box(metal, [s * 0.45, 0.47, 0.01], [0.07, 0.1, 0.03], { faces: 'px nx py', color: 0x2c2d2e, solid: false });
     }
-    kit.box(metal, [0, 0.45, 0.022], [1.8, 0.11, 0.036], { bevel: 0.01, faces: 'pz py ny px nx', color: STEEL });
-    kit.box(metal, [0.42, 0.45, 0.0405], [0.44, 0.105, 0.003], { faces: 'pz', color: 0xb9b6a8, occlude: false });
-    kit.cylinder(metal, [-0.5, 0.36, -0.14], 0.03, 0.16, { axis: 'z', segs: 6, caps: 'none', color: 0x4a3c34 });
+    // The bumper bar, the plate and the exhaust are trim at the tail (2026-12-07): not part of the
+    // collision, so nothing invisible stands at the truck's tail.
+    kit.box(metal, [0, 0.45, 0.022], [1.8, 0.11, 0.036], { bevel: 0.01, faces: 'pz py ny px nx', color: STEEL, solid: false });
+    kit.box(metal, [0.42, 0.45, 0.0405], [0.44, 0.105, 0.003], { faces: 'pz', color: 0xb9b6a8, occlude: false, solid: false });
+    kit.cylinder(metal, [-0.5, 0.36, -0.14], 0.03, 0.16, { axis: 'z', segs: 6, caps: 'none', color: 0x4a3c34, solid: false });
   });
 
   // ---- mirrors, aerial, mud flaps ---------------------------------------------------------------
@@ -187,7 +193,7 @@ export function build(kit, opts) {
     // Mirrors and the aerial stand outside the two collision boxes: small fittings, not part of the solid.
     kit.tube(dark, [[s * 0.88, 1.06, -1.0], [s * 0.93, 1.12, -1.03], [s * 0.93, 1.3, -1.03]], 0.008, { segs: 3, color: TRIM, solid: false });
     kit.box(dark, [s * 0.935, 1.22, -1.03], [0.035, 0.2, 0.13], { bevel: 0.012, color: TRIM, solid: false });
-    kit.box(dark, [s * 0.8, 0.3, AXLE[1] + ARCH + 0.07], [0.25, 0.3, 0.014], { faces: 'pz nz px nx', color: 0x121212 });
+    kit.box(dark, [s * 0.8, 0.3, AXLE[1] + ARCH + 0.07], [0.25, 0.3, 0.014], { faces: 'pz nz px nx', color: 0x121212, solid: false });
   }
   kit.cylinder(metal, [0.82, 0.99, -1.35], 0.004, 0.82, { segs: 3, caps: 'none', color: 0x2c2d2e, solid: false });
 

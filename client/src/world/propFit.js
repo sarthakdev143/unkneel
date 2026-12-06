@@ -10,12 +10,23 @@
 //                 union of its boxes, except geometry its builder declared
 //                 non-solid (kit.nonSolid: cloth, dressing, the parts the
 //                 catalogue says do not collide).
+//   open air      no box face may stand where nothing is drawn (the owner's
+//                 2026-12-07: "there are bugs where invisible edges of objects
+//                 block the bullet"). A face is measured against the model:
+//                 where the first surface behind it is far away, the face is
+//                 open air, and a bullet would stop there for nothing.
 //
+// Pure arithmetic on the model's typed arrays: no three.js, no DOM.
+
 // Pure arithmetic on the model's typed arrays: no three.js, no DOM.
 
 /** Tolerances, metres. */
 const FIT_DECAL = 0.02;
 const FIT_INSIDE = 0.03;
+/** How far a box face may stand from the model before it counts as open air. */
+const FIT_AIR = 0.12;
+/** Samples per face side for the open-air measure (AIR_GRID x AIR_GRID). */
+const AIR_GRID = 3;
 /** Float slack on both: a face modelled exactly 2 cm inside is inside the rule. */
 const SLACK = 0.0006;
 /** Rays per face side (GRID x GRID), cell centred. */
@@ -101,7 +112,8 @@ function castAxis(tris, axis, side, pu, pw, from, to) {
  * @param {import('./props/toolkit.js').PropModel} model
  * @returns {{ok: boolean, problems: string[], bounds: {min: number[], max: number[]}, triangles: number,
  *   faces: Array<{box: number, face: string, samples: number, off: number, miss: number, worst: number}>,
- *   outside: {vertices: number, count: number, worst: number}}}
+ *   outside: {vertices: number, count: number, worst: number},
+ *   air: Array<{box: number, samples: number, open: number, worst: number}>}}
  */
 export function measureFit(def, model) {
   const problems = [];
@@ -190,5 +202,49 @@ export function measureFit(def, model) {
     }
   }
 
-  return { ok: problems.length === 0, problems, bounds: model.bounds, triangles: model.triangles, faces, outside };
+  // ---- open air: a box face where nothing is drawn ---------------------------------
+  // A bullet must never stop where the player sees nothing (the owner, 2026-12-07). Every face of
+  // every box is measured against the model: where the first surface behind a face is far away,
+  // the face stands in open air.
+  const air = [];
+  if (def.collide && boxes.length > 0) {
+    const tris = collectTriangles(model);
+    const p = [0, 0, 0];
+    boxes.forEach((b, bi) => {
+      // A clip is an invisible movement volume by design (13.5), and glass is drawn but not part of
+      // the solid triangles: neither is open air.
+      if (b.clip || b.surface === 'glass') return;
+      let samples = 0;
+      let open = 0;
+      let worst = 0;
+      for (let axis = 0; axis < 3; axis++) {
+        const u = (axis + 1) % 3;
+        const w = (axis + 2) % 3;
+        for (const side of [-1, 1]) {
+          const face = side > 0 ? b.max[axis] : b.min[axis];
+          // The underside of a box standing on the ground is never seen or hit.
+          if (axis === 1 && side < 0 && face <= 0.02) continue;
+          for (let i = 0; i < AIR_GRID; i++) {
+            for (let j = 0; j < AIR_GRID; j++) {
+              p[u] = b.min[u] + ((b.max[u] - b.min[u]) * (i + 0.5)) / AIR_GRID;
+              p[w] = b.min[w] + ((b.max[w] - b.min[w]) * (j + 0.5)) / AIR_GRID;
+              p[axis] = face;
+              // A face (or part of one) that lies against another box of the prop is interior.
+              if (insideOther(boxes, b, p, 0.0005)) continue;
+              samples++;
+              const hit = castAxis(tris, axis, side, p[u], p[w], face + side * REACH, face - side * REACH);
+              const d = Number.isNaN(hit) ? Infinity : Math.abs(hit - face);
+              if (d > FIT_AIR) {
+                open++;
+                if (d > worst) worst = d;
+              }
+            }
+          }
+        }
+      }
+      if (samples > 0 && open > samples * 0.5) air.push({ box: bi, samples, open, worst: Number.isFinite(worst) ? Math.round(worst * 100) : -1 });
+    });
+  }
+
+  return { ok: problems.length === 0, problems, bounds: model.bounds, triangles: model.triangles, faces, outside, air };
 }

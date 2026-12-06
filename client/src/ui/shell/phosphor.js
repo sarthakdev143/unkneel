@@ -37,6 +37,7 @@ export const UI_ICONS = Object.freeze({
   lock: 'lock-simple',
   check: 'check',
   close: 'x',
+  dropdown: 'caret-down',
 });
 
 function glyph(d, cls) {

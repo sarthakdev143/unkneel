@@ -27,7 +27,7 @@ import { WORLD_RECIPES } from './world.mjs';
  */
 export const REFERENCE_LUFS = Object.freeze({
   'shot:kr7': -21.5, 'shot:warden': -18.9, 'shot:vesper': -22.8, 'shot:hammer': -15.9,
-  'shot:longbow': -17.7, 'shot:bulwark': -18.6, 'shot:p9': -23.3, 'shot:judge': -19.1,
+  'shot:longbow': -17.7, 'shot:bulwark': -18.6, 'shot:p9': -23.3, 'shot:judge': -19.1, 'shot:meridian': -18.4,
   'hit:marker': -22.3, 'hit:head': -18.2, 'hit:kill': -18.5,
   'sting:match_start': -12.6, 'sting:victory': -11.7, 'sting:defeat': -10.6,
   'ui:levelup': -16.2, 'ui:hover': -41.9, 'ui:click': -35.4, 'ui:back': -31.4, 'ui:confirm': -21.6,
@@ -153,6 +153,15 @@ export const GUNS = {
     src: 'm9mm', takes: [0.125], len: 0.28, hold: 0.035, tau: 0.065, hp: 95,
     // a small, dry pop: 1.6 kHz, no low end and no air
     eq: [['peak', 1600, 1, 4], ['loshelf', 300, 0.7, -4], ['hishelf', 5000, 0.7, -5]], mech: 0.18, thump: [90, 0.02, 0.08],
+  },
+  meridian: {
+    src: 'saiga308', takes: [0.03], len: 0.62, hold: 0.085, tau: 0.2, hp: 34,
+    // a crack over a rolling boom: the .300's own note. The .30-calibre family shares one .308
+    // take, cut two ways - the Warden's bark (a 350 Hz peak, the top rolled off) and the Meridian's
+    // crack (2.6 kHz over a deep 90 Hz push, a longer roll); the two are pinned apart by the test
+    // that reads their measured centroids (579 Hz against 1728 Hz).
+    // No mechanism layer: a bolt-action rifle's bolt is its own sound (cycle:bolt_manual).
+    eq: [['peak', 2600, 1.1, 5], ['peak', 90, 0.9, 4], ['peak', 620, 1, -5], ['hishelf', 5000, 0.7, 2]], thump: [52, 0.1, 0.4],
   },
   judge: {
     src: 'mag357', takes: [0.1, 3.12, 6.245], len: 0.52, hold: 0.06, tau: 0.14, hp: 48,

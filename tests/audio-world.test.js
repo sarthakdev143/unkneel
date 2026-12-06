@@ -42,7 +42,7 @@ test('world: every id of the block is recorded or cut on purpose, never both, an
     assert.equal(typeof WORLD_REFERENCE[r.id], 'number', `${r.id}: its reference loudness is pinned`);
     assert.ok(SAMPLE_FILES[r.id], `${r.id} is built (node tools/sfx/build.mjs)`);
   }
-  assert.equal(WORLD_RECIPES.length + Object.keys(WORLD_CUT).length, 64);
+  assert.equal(WORLD_RECIPES.length + Object.keys(WORLD_CUT).length, 65);
 });
 
 test('world: beds loop for 30 s or more between their loop points, emitters loop, one-shots do not', () => {

@@ -36,8 +36,11 @@ export const GAME_VERSION = '1.0.0';
  * 19: ammo drops from a kill (`ammo`, `ammotake`, `ammoend`) and the live boxes on `matchStart`.
  * 20: the killcam's `lag` at the end of `kill` and `down` (branch killcam).
  * 21: MOST WANTED: the `bounty` event (code 22) and `bounty` on MatchInfo (6.4 "Bounty").
+ * 22: the Meridian .300 marksman rifle, a seventh primary: the guns keep their wire indices and the
+ *     knife's moves to KNIFE_WIRE_INDEX 9, and the kill-cause table gains the Meridian as row 8
+ *     (the knife, the frag, the fall and the world move down one).
  */
-export const PROTOCOL_VERSION = 21;
+export const PROTOCOL_VERSION = 22;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

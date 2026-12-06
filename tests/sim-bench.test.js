@@ -233,12 +233,12 @@ test('benchmark: raycast, traceBullet, lineOfSight and hit zones', { skip }, asy
   for (const [name, , , bytes] of results) assert.ok(!(bytes > allocLimit(16, 300)), `${name.trim()} allocates ${bytes} bytes per call`);
 });
 
-test('benchmark: a 1800-solid world keeps raycast and moveBox inside their budgets', { skip }, (t) => {
+test('benchmark: a 1900-solid world keeps raycast and moveBox inside their budgets', { skip }, (t) => {
   // A synthetic map as dense as the real ones are allowed to be (CONTRACT 5.6):
-  // 85 x 70 m, two storeys, 1800 boxes.
-  const rng = mulberry32(1800);
+  // 85 x 70 m, two storeys, 1900 boxes.
+  const rng = mulberry32(1900);
   const solids = [{ min: [-45, -1, -37], max: [45, 0, 37], flags: 0, surfaceIndex: 0, pen: -1 }];
-  while (solids.length < 1800) {
+  while (solids.length < 1900) {
     const w = 0.2 + rng() * rng() * 6;
     const d = 0.2 + rng() * rng() * 6;
     const h = 0.3 + rng() * 3;
@@ -278,8 +278,8 @@ test('benchmark: a 1800-solid world keeps raycast and moveBox inside their budge
   const rayRate = rate(raycast, 400000);
   const moveRate = rate(move, 400000);
   const lines = [
-    `raycast on 1800 solids  ${fmt(rayRate)} rays/s (${(1e6 / rayRate).toFixed(2)} us per ray, budget 3 us)`,
-    `moveBox on 1800 solids  ${fmt(moveRate)} moves/s (${(1e6 / moveRate).toFixed(2)} us per move, budget 8 us)`,
+    `raycast on 1900 solids  ${fmt(rayRate)} rays/s (${(1e6 / rayRate).toFixed(2)} us per ray, budget 3 us)`,
+    `moveBox on 1900 solids  ${fmt(moveRate)} moves/s (${(1e6 / moveRate).toFixed(2)} us per move, budget 8 us)`,
   ];
   for (const line of lines) {
     t.diagnostic(line);

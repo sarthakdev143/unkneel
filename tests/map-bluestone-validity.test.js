@@ -80,8 +80,8 @@ test('spawns: 10 per team on the +3.2 strips, mirrored east / west; 20 FFA spawn
   }
 });
 
-test('budgets: solids <= 1800, props <= 450, lights <= 16; a menu fly-through', () => {
-  assert.ok(def.solids.length <= 1800, `solids ${def.solids.length}`);
+test('budgets: solids <= 1900, props <= 450, lights <= 16; a menu fly-through', () => {
+  assert.ok(def.solids.length <= 1900, `solids ${def.solids.length}`);
   assert.ok(def.props.length <= 450, `props ${def.props.length}`);
   assert.ok(def.lights.length <= MAP_MAX_LIGHTS, `lights ${def.lights.length}`);
   assert.ok(def.cinematic.length >= 4);

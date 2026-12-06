@@ -106,6 +106,7 @@ export const ROLES = Object.freeze({
   vesper: Object.freeze({ near: 2, ideal: 9, far: 28, adsFrom: 11, burst: [12, 6, 4], hold: 0.1, push: 0.7, scoped: false, sidearmBelow: 0 }),
   hammer: Object.freeze({ near: 0, ideal: 5, far: 14, adsFrom: 99, burst: [1, 1, 1], hold: 0.08, push: 0.8, scoped: false, sidearmBelow: 0 }),
   longbow: Object.freeze({ near: 12, ideal: 45, far: 110, adsFrom: 0, burst: [1, 1, 1], hold: 0.75, push: 0.1, scoped: true, sidearmBelow: 10 }),
+  meridian: Object.freeze({ near: 10, ideal: 42, far: 100, adsFrom: 3, burst: [1, 1, 1], hold: 0.62, push: 0.18, scoped: true, sidearmBelow: 8 }),
   bulwark: Object.freeze({ near: 5, ideal: 22, far: 60, adsFrom: 8, burst: [14, 8, 5], hold: 0.5, push: 0.3, scoped: false, sidearmBelow: 0 }),
   p9: Object.freeze({ near: 2, ideal: 9, far: 26, adsFrom: 10, burst: [3, 2, 1], hold: 0.15, push: 0.5, scoped: false, sidearmBelow: 0 }),
   judge: Object.freeze({ near: 2, ideal: 11, far: 30, adsFrom: 9, burst: [2, 1, 1], hold: 0.15, push: 0.5, scoped: false, sidearmBelow: 0 }),

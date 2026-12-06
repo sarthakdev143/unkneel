@@ -8,7 +8,7 @@ import { picatinny, handguard, RAIL_HEIGHT } from './rails.js';
 import { receiver, pins, lever, pad } from './receivers.js';
 import { pistolGrip, triggerGuard, trigger, stockFixed, stockCollapsible, stockSkeletal, stockChassis } from './furniture.js';
 import { magazine, beltBox } from './magazines.js';
-import { frontSight, rearSight, pistolSights, redDot, holoSight, scope3x, scope8x, sightAnchor } from './optics.js';
+import { frontSight, rearSight, pistolSights, redDot, holoSight, scope3x, scope4x, scope8x, sightAnchor } from './optics.js';
 import { boltCarrier, chargingHandle, boltHandle } from './action.js';
 
 export { standinEquipment } from './standinEquipment.js';
@@ -136,6 +136,7 @@ function longGun(kit) {
   if (def.optic === 'reddot') sightAnchor(kit, redDot(kit, { z: zOptic, y: railTop }));
   else if (def.optic === 'holo') sightAnchor(kit, holoSight(kit, { z: zOptic, y: railTop }));
   else if (def.optic === 'scope3x') sightAnchor(kit, scope3x(kit, { z: zOptic, y: railTop }));
+  else if (def.optic === 'scope4x') sightAnchor(kit, scope4x(kit, { z: zOptic, y: railTop }));
   else if (def.optic === 'scope8x') sightAnchor(kit, scope8x(kit, { z: zOptic - 0.02, y: railTop }));
   else if (def.optic === 'bead') {
     kit.pen('brass').cyl(0.0022, 0.004, { axis: 'y', at: [0, BORE + br + 0.002, zBarrel + 0.012], seg: 8, bevel: 0.0008 });

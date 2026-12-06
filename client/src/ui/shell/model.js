@@ -462,7 +462,7 @@ export function equipmentNotes(def) {
 }
 
 /** Optic names for the loadout tags. */
-export const OPTIC_NAMES = Object.freeze({ irons: 'Iron sights', bead: 'Bead sight', reddot: 'Red dot', holo: 'Holographic', scope3x: '3x scope', scope8x: '8x scope' });
+export const OPTIC_NAMES = Object.freeze({ irons: 'Iron sights', bead: 'Bead sight', reddot: 'Red dot', holo: 'Holographic', scope3x: '3x scope', scope4x: '4x scope', scope8x: '8x scope' });
 
 // ------------------------------------------------------------ progression ---
 

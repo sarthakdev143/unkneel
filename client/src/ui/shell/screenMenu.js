@@ -4,8 +4,9 @@
 //     and a gear (Settings; Controls and About live there);
 //   - lower left, PLAY: the one filled button, "Rise · Quick match" inside it (RISE first: RISE is the
 //     game's main mode). A press goes straight into a match: PLAY itself reads "FINDING MATCH · 0:07"
-//     on one line in its title's row, and a small ✕ at the card's right, on that line, cancels. Under
-//     the card a row of the five modes: a press on one starts that mode's Quick Play (2026-12-06);
+//     on one line in its title's row, and a small ✕ at the card's right, on that line, cancels. Its
+//     corner carries the mode it plays, and a press on that opens the mode picker (the big cards, one per
+//     mode, the chosen one lit): a card chooses, the picker's PLAY plays (2026-12-06, 2026-12-07);
 //   - under PLAY a 2 x 2 grid of tiles: LOADOUT (the primary's engine render and name), CHALLENGES
 //     (today's three as bars and "2 left · 9h 12m", the time to the 00:00 UTC reset; progression),
 //     PRIVATE ROOM (create, or join with a code, in one panel) and TRAINING (the firing range);
@@ -40,6 +41,7 @@ import { REFRESH_HINT } from './copy.js';
 import { matchCount } from '../matchCount.js';
 import { takePlayPulse, takeTrainingHint, TRAINING_LINE } from '../onboarding.js';
 import { createUpdateLine } from './updateLine.js';
+import { HOME_MODES, readHomeMode, onHomeMode, modeGlyph } from './homeMode.js';
 
 const PENDING_MS = 2500;
 /** A search at least this long that ends in a match says so with the UI "complete" (polish 3). */
@@ -56,67 +58,13 @@ const REFRESH_SAMPLES = 90;
 const REFRESH_DELAY_MS = 6000;
 const REFRESH_HINT_KEY = 'bl.refreshHintShown';
 /**
- * What PLAY does, in one line inside it, under its mode's tag (MODE_TAG, the card's corner): PLAY is RISE
- * (CONTRACT 6.4, 9.12; the server's PLAY pool). firstmin-1: the corner said TEAM DEATHMATCH while the line said
- * Rise; the corner now names PLAY's own mode.
+ * What PLAY does, in one line inside it, under its mode's tag (the card's corner): PLAY is the mode the
+ * player chose (CONTRACT 6.4, 9.12; the server's PLAY pool). firstmin-1: the corner said TEAM DEATHMATCH
+ * while the line said Rise; the corner now names PLAY's own mode.
  */
 export const PLAY_LINE = 'Quick match';
-/** PLAY's mode, the tag in its card's corner (with the Rise mark). */
-export const MODE_TAG = 'Rise';
 /** PLAY's line while its Rise match is being found (the tag gives its corner to the ✕). */
 export const RISE_PLAY_LINE = 'Rise · Quick match';
-/** The Rise mark (brand/logo-mark.svg), drawn in the ink of PLAY's card. */
-const RISE_MARK = 'M32 4L52 24L52 36L32 16L12 36L12 24ZM12 48L28 32L28 44L12 60ZM36 32L52 48L52 60L36 44Z';
-/**
- * TEAM DEATHMATCH: the row under PLAY's card (no ninth element on Home: part of PLAY's block), where
- * RISE · NEW MODE was until RISE became PLAY: one click starts a Team Deathmatch Quick Play.
- */
-export const TDM_LINE = 'Team Deathmatch';
-/** PLAY's line while a Team Deathmatch match is being found (PLAY's own line says Rise). */
-export const TDM_PLAY_LINE = 'Team Deathmatch · Quick match';
-
-/**
- * The modes Home's row offers, in the row's order (2026-12-06, CONTRACT 4.2): one Quick Play pool per
- * mode, so every mode the game has is one press from Home. Rise is first: it is the game's main mode.
- */
-export const HOME_MODES = Object.freeze(['rise', 'tdm', 'ffa', 'gungame', 'killconfirmed']);
-/** The row's short label for each mode (the design's small tracked caps; the CSS uppercases it). */
-export const MODE_ROW_LINES = Object.freeze({
-  rise: 'Rise',
-  tdm: 'TDM',
-  ffa: 'FFA',
-  gungame: 'Gun Game',
-  killconfirmed: 'Kill Confirmed',
-});
-/** The mode Home opens on, and the one a browser that has chosen none plays. */
-export const DEFAULT_HOME_MODE = 'rise';
-/** Where the chosen mode is remembered (the browser's own store, like the other bits of Home). */
-const HOME_MODE_KEY = 'unkneel.homeMode';
-
-/**
- * The mode Home plays: the one this browser chose, else Rise. A store that keeps nothing gives Rise.
- * @returns {string}
- */
-function readHomeMode() {
-  try {
-    const v = localStorage.getItem(HOME_MODE_KEY);
-    return HOME_MODES.includes(v) ? v : DEFAULT_HOME_MODE;
-  } catch {
-    return DEFAULT_HOME_MODE;
-  }
-}
-
-/**
- * Remember the chosen mode, so the next Home opens on it.
- * @param {string} id
- */
-function writeHomeMode(id) {
-  try {
-    localStorage.setItem(HOME_MODE_KEY, id);
-  } catch {
-    // A browser that keeps nothing: the mode is chosen again next time.
-  }
-}
 
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
@@ -149,56 +97,35 @@ export function createMenuScreen(ctx, shell) {
   const playLabel = h('span.sh-fill__label', { text: 'Play' });
   const playClock = h('span.sh-home__clock.sh-num');
   const playSub = h('span.sh-fill__sub', { text: PLAY_LINE });
-  // The mode PLAY plays, in its card's corner (menu.css): the Rise mark and RISE. Part of PLAY (a press on
-  // it is a press on PLAY), so a screen reader hears "Play, Rise, Quick match".
-  const markSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  markSvg.setAttribute('viewBox', '0 0 64 64');
-  markSvg.setAttribute('aria-hidden', 'true');
-  const markPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  markPath.setAttribute('d', RISE_MARK);
-  markSvg.append(markPath);
-  const modeTagWord = h('span.sh-home__modeword', { text: MODE_TAG });
-  const modeTag = h('span.sh-home__mode', null, [markSvg, modeTagWord]);
-  const quick = h('button.sh-fill.sh-home__play.sh-menu__play', { type: 'button', data: { id: 'play', sound: 'confirm' } }, [h('span.sh-home__playline', null, [playLabel, playClock]), playSub, modeTag]);
+  // The mode PLAY plays (homeMode.js): the browser's own choice, and whoever shows it is told. The
+  // picker (panelModes.js) is where it is chosen; PLAY's corner tag shows it and opens the picker.
+  let mode = readHomeMode();
+  // The mode PLAY plays, in its card's corner (menu.css): the mode's own glyph and its name. A button of
+  // its own (it cannot live inside PLAY, a button in a button): a press on it opens the mode picker, where
+  // the modes are big cards and the chosen one is lit.
+  const modeTagIcon = h('span.sh-home__modeicon', { 'aria-hidden': 'true' });
+  const modeTagWord = h('span.sh-home__modeword', { text: MODE_NAMES[mode] });
+  const modeTag = h('button.sh-home__mode', { type: 'button', data: { id: 'modes', sound: 'click' } }, [modeTagIcon, modeTagWord, uiIcon('dropdown')]);
+  armClick(modeTag, () => shell.openPanel('modes'));
+  const quick = h('button.sh-fill.sh-home__play.sh-menu__play', { type: 'button', data: { id: 'play', sound: 'confirm' } }, [h('span.sh-home__playline', null, [playLabel, playClock]), playSub]);
   armClick(quick, () => play());
   // The ✕ sits at PLAY's right, on its line, while a match is being found (a button of its own, never
   // inside PLAY).
   const cancelFind = h('button.sh-home__cancel.is-hidden', { type: 'button', 'aria-label': 'Cancel', title: 'Stop looking for a match', data: { id: 'cancel', sound: 'back' } }, [uiIcon('close')]);
   armClick(cancelFind, () => cancelFinding());
-  // The mode row under PLAY (the slot the TEAM DEATHMATCH row had, 2026-12-06): one Quick Play pool
-  // per mode, so every mode the game has is one press from Home. A press on a mode starts that mode's
-  // Quick Play and remembers it; PLAY plays the remembered mode. While a match is found every label is
-  // disabled and keeps its place: the row stays drawn, dimmed, so nothing moves.
-  let mode = readHomeMode();
-  const modeButtons = new Map();
-  const modeIds = new Map();
-  const modeRow = h('div.sh-home__modes', { role: 'group', 'aria-label': 'Game mode' });
-  for (const id of HOME_MODES) {
-    const b = h('button.sh-home__modebtn', { type: 'button', data: { id: `mode-${id}`, sound: 'confirm' } }, [
-      h('span.sh-home__modelabel', { text: MODE_ROW_LINES[id] }),
-    ]);
-    armClick(b, () => play(id, b));
-    modeButtons.set(id, b);
-    modeIds.set(b, id);
-    modeRow.append(b);
-  }
 
-  /** The chosen mode: the row's lit label, and the tag in PLAY's corner. */
+  /** The tag in PLAY's corner: the mode's glyph, its name, and the caret that says it opens. */
   function paintMode() {
-    for (const [id, b] of modeButtons) {
-      const on = id === mode;
-      setClass(b, 'is-on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      b.setAttribute('aria-label', `${MODE_NAMES[id]} quick match`);
-    }
     setText(modeTagWord, MODE_NAMES[mode]);
+    modeTagIcon.replaceChildren(modeGlyph(mode, 'sh-home__modeglyph'));
+    modeTag.setAttribute('aria-label', `Game mode: ${MODE_NAMES[mode]}`);
   }
   paintMode();
   // PLAY and CANCEL take a fresh press only: a held Enter or Space (its auto-repeat) is swallowed, so
   // a key held on PLAY never flips it to CANCEL and back (each flip would be a room request). A pad's A
   // clicks on its press edge only (core/input.js), so it never repeats.
   let swallowSpace = false;
-  for (const b of [quick, cancelFind, ...modeButtons.values()]) {
+  for (const b of [quick, cancelFind, modeTag]) {
     b.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       if (e.key === ' ') swallowSpace = !!e.repeat;
@@ -213,32 +140,25 @@ export function createMenuScreen(ctx, shell) {
   // The first session's one soft glow behind PLAY (a class for one animation, never a loop).
   const pulse = h('span.sh-home__pulse', { 'aria-hidden': 'true' });
   pulse.addEventListener('animationend', () => setClass(pulse, 'is-on', false));
-  const playWrap = h('div.sh-home__playwrap', null, [pulse, quick, cancelFind, modeRow]);
+  const playWrap = h('div.sh-home__playwrap', null, [pulse, quick, cancelFind, modeTag]);
 
   /**
    * PLAY never stops for a name: a nameless player plays under the one the chip shows.
-   * @param {string} [chosen] the mode asked for (the row); PLAY plays the remembered mode
    * @param {Element|null} [from] the button that started it
    */
-  function play(chosen, from) {
+  function play(from) {
     if (quick.disabled) return;
     // A panel still on its way (a lazy chunk: the Private room) must not open over the search (firstrun-2 review).
     shell.closeAll?.();
     const name = nameToUse();
-    const id = HOME_MODES.includes(chosen) ? chosen : mode;
-    if (id !== mode) {
-      mode = id;
-      writeHomeMode(id);
-      paintMode();
-    }
-    setFinding(true, id, from);
-    emit(EV.UI_QUICK_PLAY, { name, mode: id });
+    setFinding(true, mode, from);
+    emit(EV.UI_QUICK_PLAY, { name, mode });
   }
   // "Finding match": a state of PLAY itself (`data-finding` on the screen), with the time it has
   // taken; never a lobby. CANCEL, Esc or pad B, and a refusal bring PLAY back.
   let finding = false;
   let findingSince = 0;
-  /** The button that started the search (PLAY or TEAM DEATHMATCH): the focus goes back to it. */
+  /** The button that started the search (PLAY, or the picker's PLAY, which is gone by now): the focus goes back to it. */
   let startedBy = quick;
   /** @param {boolean} on @param {string} [which] the mode being found @param {Element|null} [from] the button that started it */
   function setFinding(on, which, from) {
@@ -250,7 +170,8 @@ export function createMenuScreen(ctx, shell) {
     setText(playLabel, on ? 'Finding match' : 'Play');
     setText(playClock, on ? '0:00' : '');
     // PLAY's line names the match being found (the tag, in the ✕'s corner, steps aside meanwhile).
-    setText(playSub, on ? `${MODE_NAMES[which] || MODE_ROW_LINES[which]} · Quick match` : PLAY_LINE);
+    const named = MODE_NAMES[which];
+    setText(playSub, on ? (named ? `${named} · Quick match` : PLAY_LINE) : PLAY_LINE);
     setClass(quick, 'is-busy', on);
     syncEnabled(true);
     if (on) {
@@ -416,7 +337,7 @@ export function createMenuScreen(ctx, shell) {
     const ready = view.online && !pending;
     // One room request at a time: while a match is being found PLAY waits (the ✕ cancels).
     quick.disabled = !ready || finding;
-    for (const b of modeButtons.values()) b.disabled = !ready || finding;
+    modeTag.disabled = !ready || finding;
     room.disabled = finding;
     // One range at a time: never while a match is found or while Training opens.
     training.disabled = finding || offline;
@@ -468,21 +389,18 @@ export function createMenuScreen(ctx, shell) {
     const at = (b) => grid.findIndex((row) => row.includes(b));
     const shown = (b) => b && !b.disabled && !b.classList.contains('is-hidden');
     const top = shown(quick) ? quick : shown(cancelFind) ? cancelFind : null;
-    const mid = modeIds.get(from);
-    if (from === quick || from === cancelFind || mid) {
-      // The mode row is under PLAY (menu.css): Down from PLAY reaches it, the arrows walk it, Up comes back.
-      if (mid) {
-        const at = HOME_MODES.indexOf(mid);
-        if (key === 'ArrowLeft') return modeButtons.get(HOME_MODES[(at - 1 + HOME_MODES.length) % HOME_MODES.length]);
-        if (key === 'ArrowRight') return modeButtons.get(HOME_MODES[(at + 1) % HOME_MODES.length]);
-        if (key === 'ArrowUp') return shown(quick) ? quick : profileBtn;
+    if (from === quick || from === cancelFind || from === modeTag) {
+      // PLAY's corner carries the mode tag (menu.css): Right from PLAY reaches it, Left comes back; the
+      // grid is under both and the chip above.
+      if (from === modeTag) {
+        if (key === 'ArrowLeft') return shown(quick) ? quick : null;
+        if (key === 'ArrowUp') return profileBtn;
         if (key === 'ArrowDown') return grid[0][0];
         return null;
       }
-      if (key === 'ArrowDown' && from === quick) return modeButtons.get(mode) || grid[0][0];
       if (key === 'ArrowDown') return grid[0][0];
       if (key === 'ArrowUp') return profileBtn;
-      if (key === 'ArrowRight' && from === quick && shown(cancelFind)) return cancelFind;
+      if (key === 'ArrowRight' && from === quick) return shown(modeTag) ? modeTag : shown(cancelFind) ? cancelFind : null;
       if (key === 'ArrowLeft' && from === cancelFind && shown(quick)) return quick;
       return null;
     }
@@ -492,7 +410,7 @@ export function createMenuScreen(ctx, shell) {
       if (key === 'ArrowLeft') return grid[r][c - 1] || null;
       if (key === 'ArrowRight') return grid[r][c + 1] || null;
       if (key === 'ArrowDown') return grid[r + 1]?.[c] || null;
-      if (key === 'ArrowUp') return r > 0 ? grid[r - 1][c] : modeButtons.get(mode) || top || profileBtn;
+      if (key === 'ArrowUp') return r > 0 ? grid[r - 1][c] : shown(quick) ? quick : top || profileBtn;
     }
     if (from === profileBtn) {
       if (key === 'ArrowRight') return gear;
@@ -516,7 +434,7 @@ export function createMenuScreen(ctx, shell) {
     focusEl(next);
     shell.sound('hover');
   }, true);
-  for (const b of [quick, cancelFind, ...modeButtons.values(), ...grid.flat(), profileBtn, gear]) {
+  for (const b of [quick, cancelFind, modeTag, ...grid.flat(), profileBtn, gear]) {
     // The pointer and the keys move one selection: hovering a control focuses it.
     b.addEventListener('pointerenter', () => {
       if (b.disabled) return;
@@ -554,6 +472,16 @@ export function createMenuScreen(ctx, shell) {
     ctx.events.on(EV.SETTINGS_CHANGED, (p) => {
       if (p.key === 'callsign') paintAccount();
       if (p.key === 'loadout') paintKit();
+    }),
+    // The mode picker (panelModes.js): its PLAY asks for the match, so Home shows the search as its own
+    // PLAY does; the mode it chose is told to the card's corner at once.
+    ctx.events.on(EV.UI_QUICK_PLAY, (p) => {
+      if (finding || !p?.mode || !HOME_MODES.includes(p.mode)) return;
+      setFinding(true, p.mode, null);
+    }),
+    onHomeMode((id) => {
+      mode = id;
+      paintMode();
     }),
     // A room request from a panel (Private room) holds PLAY for a moment too.
     ctx.events.on(EV.UI_CREATE_ROOM, () => {

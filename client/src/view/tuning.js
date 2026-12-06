@@ -123,6 +123,18 @@ const WEAPON = {
       boltR: { side: R, node: 'bolt', grab: true, contact: 'fingers', at: [0.002, 0.004, -0.008], fingers: [-0.3, -0.92, -0.25], palm: [0.1, -0.25, 0.96], pose: 'hook' },
     },
   },
+  meridian: {
+    hip: { p: [0.132, -0.212, -0.38], r: [3.5, 5.5, -2.5] },
+    // A 4x scope: a tighter sight picture than the battle rifle's 3x, a wider one than the Longbow's 8x.
+    adsFov: 30,
+    adsArc: { dip: 0.018, roll: -6 },
+    kick: { back: 0.03, rise: 3.4, side: 0.9, roll: 1.8, stiff: 0.78 },
+    grips: {
+      // The firing hand off the grip, over the receiver ahead of the scope, fingers hooked round the
+      // front of the charging handle on the left (meridian.js), to rake it back.
+      boltR: { side: R, node: 'bolt', grab: true, contact: 'fingers', at: [0.002, 0.004, -0.008], fingers: [-0.3, -0.92, -0.25], palm: [0.1, -0.25, 0.96], pose: 'hook' },
+    },
+  },
   vesper: {
     hip: { p: [0.112, -0.168, -0.34], r: [3, 4.5, -2.5] },
     adsFov: 47,

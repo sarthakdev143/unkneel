@@ -86,6 +86,15 @@ export const SHOT_VOICES = {
     field: { len: 0.5, first: 0.004, dense: 2200, grow: 0.06, tau1: 0.02, tau2: 0.14, mix: 0.35, level: 0.44, lp0: 9000, lp1: 1300, fixed: [[0.0046, -0.5, 6000], [0.031, 0.3, 3500], [0.058, -0.22, 2600]] }, layout: 5,
     action: null, actionLevel: 0, drive: 3, lowShelf: 1, highShelf: 2, farHz: 1000, farLen: 0.9,
   },
+  // .300 marksman rifle: the crack and the boom are one event (only the long rifle's supersonic
+  // snap leads its blast), the report is forward and bright, and the bolt is worked after the
+  // shot as its own sound (cycle:bolt_manual), never inside the report
+  dmr: {
+    len: 0.48, tPos: 0.00034, low: [0.0011, 0.5], pre: null, crack: null, gap: null,
+    formants: [[300, 1.2, 4], [900, 1.3, 7], [2200, 1.4, 8], [5200, 1.2, 4]], srcLp: 0, direct: 1,
+    field: { len: 0.46, first: 0.0032, dense: 2300, grow: 0.045, tau1: 0.017, tau2: 0.13, mix: 0.34, level: 0.43, lp0: 9500, lp1: 1400, fixed: [[0.004, -0.48, 6500], [0.028, 0.28, 3800]] }, layout: 4,
+    action: null, actionLevel: 0, drive: 3, lowShelf: 1, highShelf: 3, farHz: 1300, farLen: 0.78,
+  },
   // belt-fed 7.62: every round thumps around 100 Hz, and the belt, the links and a heavy bolt fill the gaps
   lmg: {
     len: 0.34, tPos: 0.00042, low: [0.0017, 0.55], pre: [0.0007, 0.1], crack: null, gap: null,

@@ -30,6 +30,7 @@ const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not availab
 const mod = canStubCss
   ? {
       menu: await import('../client/src/ui/shell/screenMenu.js'),
+      homeMode: await import('../client/src/ui/shell/homeMode.js'),
       callsign: await import('../client/src/ui/shell/callsign.js'),
       lobby: await import('../client/src/ui/shell/screenLobby.js'),
       roster: await import('../client/src/ui/shell/lobbyRoster.js'),
@@ -452,31 +453,29 @@ function visibleText(node) {
   return node.children.map(visibleText).join(' ');
 }
 
-test('home v4: eight things: the logo, the chip and the gear, PLAY (the one filled button: RISE, its line and the mode row under it), four tiles; nothing else', opts, async () => {
+test('home v4: eight things: the logo, the chip and the gear, PLAY (the one filled button: the mode it plays and the way to change it), four tiles; nothing else', opts, async () => {
   await withScreen(homeV4(), ({ screen }) => {
     const logo = one(screen.el, 'sh-logo');
     assert.equal(logo.getAttribute('aria-label'), 'UNKNEEL');
     assert.deepEqual(all(logo, 'sh-logo__mark').concat(all(logo, 'sh-logo__word')).map((i) => i.getAttribute('src')), ['./brand/logo-mark.svg', './brand/wordmark.svg'], 'the two identity slots');
     const buttons = screen.el.querySelectorAll('button').filter((b) => !b.classList.contains('is-hidden'));
-    assert.deepEqual(buttons.map((b) => b.dataset.id), ['play', 'mode-rise', 'mode-tdm', 'mode-ffa', 'mode-gungame', 'mode-killconfirmed', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings'], 'PLAY, the mode row under it, the grid, then the corner (Tab order too)');
-    // One pool per mode (2026-12-06): the mode row under PLAY holds every mode, one press from Home.
-    assert.equal(screen.el.querySelector('[data-id="tdm"]'), null, 'no TEAM DEATHMATCH button of its own: the row holds every mode');
-    const row = one(screen.el, 'sh-home__modes');
-    assert.ok(row.parentElement === item(screen, 'play').parentElement && row.parentElement.classList.contains('sh-home__playwrap'), 'the mode row lives in PLAY\'s block (the row under it)');
-    for (const b of row.querySelectorAll('button')) {
-      assert.ok(!b.classList.contains('sh-fill') && !b.classList.contains('sh-tile'), 'a mode label is neither a fill nor a tile');
-      assert.equal(b.querySelectorAll('img').length, 0, 'no mark on a mode label');
-    }
+    assert.deepEqual(buttons.map((b) => b.dataset.id), ['play', 'modes', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings'], 'PLAY and the mode tag in its corner, the grid, then the corner (Tab order too)');
+    // One pool per mode (2026-12-06), one picker (2026-12-07): the modes live in the picker, not in a row.
+    assert.equal(screen.el.querySelector('[data-id="tdm"]'), null, 'no TEAM DEATHMATCH button of its own: the picker holds every mode');
+    assert.equal(screen.el.querySelector('.sh-home__modes'), null, 'and no row of labels under PLAY any more');
     assert.equal(all(screen.el, 'sh-fill').length, 1, 'one filled button');
     assert.ok(item(screen, 'play').classList.contains('sh-fill'), 'and it is PLAY');
     for (const id of ['loadout', 'challenges', 'private', 'training', 'profile', 'settings']) assert.ok(item(screen, id).classList.contains('sh-tile'), `${id} is a tile`);
     assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__label')), 'Play');
     // firstmin-1: the corner of PLAY's card read TEAM DEATHMATCH while its line said Rise. The card's tag is
-    // the mode PLAY plays, RISE (with the Rise mark); TEAM DEATHMATCH is the row under the card.
-    const tag = one(item(screen, 'play'), 'sh-home__mode');
+    // the mode PLAY plays, RISE; and it is a button of its own: the way to change it (the mode picker).
+    const tag = one(screen.el, 'sh-home__mode');
     assert.ok(tag, 'PLAY carries its mode\'s tag');
-    assert.equal(textOf(tag), 'Rise');
-    assert.equal(tag.querySelectorAll('svg').length, 1, 'with the Rise mark');
+    assert.equal(tag.tagName, 'BUTTON', 'a button of its own (a button inside a button is not a thing)');
+    assert.equal(tag.dataset.id, 'modes', 'the picker it opens');
+    assert.ok(tag.parentElement.classList.contains('sh-home__playwrap'), 'it lives in PLAY\'s block');
+    assert.equal(textOf(tag), 'Rise', 'it names the mode PLAY plays');
+    assert.equal(tag.querySelectorAll('svg').length, 2, 'with the mode\'s glyph and the caret that says it opens');
     assert.doesNotMatch(textOf(item(screen, 'play')), /deathmatch/i, 'never TEAM DEATHMATCH on PLAY');
     assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__sub')), 'Quick match', 'one line inside PLAY, under its tag');
     assert.equal(mod.menu.PLAY_LINE, 'Quick match');
@@ -700,79 +699,71 @@ test('home v4: TRAINING pressed after a while on Home says it is opening (its ow
   }
 });
 
-test('home v4: a mode in the row is one press into that mode\'s Quick Play; while a match is found it keeps its place, disabled, PLAY\'s line names the mode, and the ✕ gives the focus back to it', opts, async () => {
-  await withScreen(homeV4(), ({ screen, dom, sent }) => {
-    const tdm = item(screen, 'mode-tdm');
+test('home v4: the mode tag in PLAY\'s corner opens the picker; while a match is found it keeps its place, disabled, PLAY\'s line names the mode, and the ✕ gives the focus back', opts, async () => {
+  await withScreen(homeV4(), ({ screen, dom, sent, opened }) => {
+    const tag = item(screen, 'modes');
     const sub = () => textOf(one(item(screen, 'play'), 'sh-fill__sub'));
-    assert.ok(!tdm.classList.contains('is-hidden'));
-    tdm.focus();
+    assert.ok(!tag.classList.contains('is-hidden'));
+    assert.equal(tag.getAttribute('aria-label'), 'Game mode: Rise', 'it names the mode it opens');
+    tag.focus();
     dom.press('Enter');
-    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'tdm' }], 'the Team Deathmatch pool');
-    // Never display: none (that would collapse its row): menu.css hides it by visibility, and only in
+    assert.deepEqual(opened, ['modes'], 'the picker opens');
+    // PLAY plays the chosen mode: Rise to begin with.
+    item(screen, 'play').focus();
+    dom.press('Enter');
+    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'rise' }], 'the Rise pool');
+    // Never display: none (that would collapse the card): menu.css hides it by visibility, and only in
     // the card's corner, where the ✕ stands while a match is found.
-    assert.ok(!tdm.classList.contains('is-hidden'), 'finding: the mode row keeps its place');
-    assert.equal(tdm.disabled, true, 'and is disabled: one search at a time');
-    assert.equal(sub(), mod.menu.TDM_PLAY_LINE, 'PLAY\'s line says which match is being found');
-    assert.equal(sub(), 'Team Deathmatch · Quick match');
+    assert.ok(!tag.classList.contains('is-hidden'), 'finding: the tag keeps its place');
+    assert.equal(tag.disabled, true, 'and is disabled: one search at a time');
+    assert.equal(sub(), 'Rise · Quick match', 'PLAY\'s line says which match is being found');
     assert.ok(!item(screen, 'cancel').classList.contains('is-hidden'));
     assert.equal(name(dom), 'cancel', 'the ✕ has the focus');
     const asked = sent.length;
-    tdm.click();
-    assert.equal(sent.length, asked, 'a press on a mode while a match is found asks for nothing');
+    tag.click();
+    assert.equal(sent.length, asked, 'a press on the tag while a match is found asks for nothing');
     dom.press('Enter');
     assert.equal(sub(), 'Quick match', 'PLAY\'s own line is back');
-    assert.equal(tdm.disabled, false);
-    assert.equal(name(dom), 'mode-tdm', 'the focus goes back to the button that started the search (Enter, Enter, Enter is never a mode, a cancel, then PLAY)');
+    assert.equal(tag.disabled, false);
+    assert.equal(name(dom), 'play', 'the focus goes back to the button that started the search (Enter, Enter, Enter is never a mode, a cancel, then PLAY)');
   });
   await withScreen(homeV4(), ({ screen, dom }) => {
-    item(screen, 'mode-tdm').focus();
+    item(screen, 'play').focus();
     dom.press('Enter');
     dom.press('Escape');
-    assert.equal(name(dom), 'mode-tdm', 'Esc (pad B) gives it back too');
+    assert.equal(name(dom), 'play', 'Esc (pad B) gives it back too');
   });
 });
 
-test('home v4: the mode row is under PLAY; Down from PLAY reaches it, the arrows walk it, and Up comes back', opts, async () => {
+test('home v4: the mode tag sits in PLAY\'s corner: Right from PLAY reaches it, Left comes back, and the grid is under', opts, async () => {
   await withScreen(homeV4(), ({ screen, dom }) => {
     const play = item(screen, 'play');
-    const rise = item(screen, 'mode-rise');
-    const tdm = item(screen, 'mode-tdm');
-    // The row's layout (menu.css): PLAY's card, then the row under it.
-    const box = (top, height) => () => ({ top, bottom: top + height, height, left: 600, right: 900, width: 300, x: 600, y: top });
-    play.getBoundingClientRect = box(300, 100);
-    rise.getBoundingClientRect = box(408, 44);
-    tdm.getBoundingClientRect = box(408, 44);
+    const tag = item(screen, 'modes');
     play.focus();
-    dom.press('ArrowDown');
-    assert.equal(dom.doc.activeElement, rise, 'Down: the row, on the chosen mode');
     dom.press('ArrowRight');
-    assert.equal(dom.doc.activeElement, tdm, 'Right: the next mode');
-    dom.press('ArrowUp');
-    assert.equal(dom.doc.activeElement, play, 'Up: PLAY again');
-  });
-  await withScreen(homeV4(), ({ screen, dom }) => {
-    // Down from the row goes to the grid, as before.
-    item(screen, 'mode-rise').focus();
+    assert.equal(dom.doc.activeElement, tag, 'Right: the tag in PLAY\'s corner');
+    dom.press('ArrowLeft');
+    assert.equal(dom.doc.activeElement, play, 'Left: PLAY again');
     dom.press('ArrowDown');
-    assert.equal(dom.doc.activeElement, item(screen, 'loadout'));
+    assert.equal(dom.doc.activeElement, item(screen, 'loadout'), 'Down from PLAY: the grid');
+    tag.focus();
+    dom.press('ArrowUp');
+    assert.equal(dom.doc.activeElement, item(screen, 'profile'), 'Up from the tag: the chip');
+    tag.focus();
+    dom.press('ArrowDown');
+    assert.equal(dom.doc.activeElement, item(screen, 'loadout'), 'Down from the tag: the grid too');
   });
 });
 
-test('home v4: the mode row offers every mode the game has, the chosen one is lit, and a press on one plays that mode', opts, async () => {
-  await withScreen(homeV4(), ({ screen, dom, sent }) => {
-    const row = one(screen.el, 'sh-home__modes');
-    assert.ok(row, 'the row under PLAY');
-    const ids = [...row.querySelectorAll('button')].map((b) => b.getAttribute('data-id'));
-    assert.deepEqual(ids, ['mode-rise', 'mode-tdm', 'mode-ffa', 'mode-gungame', 'mode-killconfirmed'], 'every mode, one press from Home');
-    assert.ok(item(screen, 'mode-rise').classList.contains('is-on'), 'Rise is the chosen one to begin with');
-    assert.equal(textOf(one(item(screen, 'play'), 'sh-home__mode')), 'Rise', "PLAY's corner names it");
-    // A press on a mode plays that mode, and it becomes the chosen one.
-    const ffa = item(screen, 'mode-ffa');
-    ffa.focus();
-    dom.press('Enter');
-    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'ffa' }], 'the Free-For-All pool');
-    assert.ok(ffa.classList.contains('is-on'), 'and it is the chosen one now');
-    assert.equal(textOf(one(item(screen, 'play'), 'sh-home__mode')), 'Free-For-All', "PLAY's corner follows");
+test('home v4: PLAY\'s corner names the mode it plays, and it follows the picker at once', opts, async () => {
+  await withScreen(homeV4(), ({ screen }) => {
+    const tag = item(screen, 'modes');
+    assert.equal(textOf(one(tag, 'sh-home__modeword')), 'Rise', 'the chosen mode to begin with');
+    // The mode the picker chose (homeMode.js tells whoever shows it): the corner follows at once.
+    mod.homeMode.writeHomeMode('ffa');
+    assert.equal(textOf(one(tag, 'sh-home__modeword')), 'Free-For-All', "PLAY's corner follows");
+    assert.equal(tag.getAttribute('aria-label'), 'Game mode: Free-For-All', 'and so does its own name');
+    mod.homeMode.writeHomeMode('rise');
   });
 });
 
@@ -802,13 +793,14 @@ test('home v4 keys and pad: the screen opens on PLAY; the arrows walk it as draw
       dom.press(k);
       walk.push(name(dom));
     }
-    assert.deepEqual(walk, ['mode-rise', 'mode-tdm', 'loadout', 'loadout', 'mode-rise', 'play', 'profile', 'settings', 'play', 'mode-rise', 'mode-tdm']);
+    assert.deepEqual(walk, ['loadout', 'challenges', 'training', 'private', 'loadout', 'play', 'profile', 'settings', 'play', 'loadout', 'challenges']);
     // The edges hold (and say nothing moved): Down from the last row, Right from the last column.
     dom.press('ArrowDown');
+    assert.equal(name(dom), 'training', 'Down from the row above: the last row');
     dom.press('ArrowDown');
-    assert.equal(name(dom), 'private');
+    assert.equal(name(dom), 'training', 'Down from the last row: it holds');
     dom.press('ArrowRight');
-    assert.equal(name(dom), 'training');
+    assert.equal(name(dom), 'training', 'Right from the last column: it holds');
     // Esc (pad B) on Home with nothing to cancel is not the screen's.
     assert.equal(screen.onEscape(), false);
   });
@@ -845,8 +837,8 @@ test('home v4: PLAY reads FINDING MATCH with the time and a ✕ in its corner (n
     assert.equal(label(), 'Finding match');
     assert.equal(textOf(one(screen.el, 'sh-home__clock')), '0:00', 'with the time it has taken');
     assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__sub')), 'Rise · Quick match', 'PLAY\'s line: the match being found, Rise');
-    assert.equal(item(screen, 'mode-tdm').disabled, true, 'the mode row waits too');
-    assert.ok(!item(screen, 'mode-tdm').classList.contains('is-hidden'), 'and keeps its place');
+    assert.equal(item(screen, 'modes').disabled, true, 'the mode tag waits too');
+    assert.ok(!item(screen, 'modes').classList.contains('is-hidden'), 'and keeps its place');
     assert.equal(item(screen, 'play').disabled, true, 'one search at a time');
     assert.equal(item(screen, 'private').disabled, true, 'and no room request beside it');
     assert.equal(item(screen, 'cancel').classList.contains('is-hidden'), false);
@@ -1340,7 +1332,7 @@ test('home chip (firstrun-2): the avatar is always the profile glyph on its card
   assert.equal(mod.model.avatarInitial, undefined, 'no letter rule left');
 });
 
-test('home v4: on a phone, upright or on its side, the mode row is a thumb\'s target (44 px, whatever the shell\'s scale)', () => {
+test('home v4: on a phone, upright or on its side, the mode tag is a thumb\'s target (44 px, whatever the shell\'s scale)', () => {
   const sheet = css('client/src/ui/shell/menu.css');
   const blocks = [
     '@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse) {',
@@ -1350,11 +1342,8 @@ test('home v4: on a phone, upright or on its side, the mode row is a thumb\'s ta
     const at = sheet.indexOf(head);
     assert.ok(at >= 0, head);
     const body = sheet.slice(at, sheet.indexOf('\n}\n', at));
-    const rule = body.match(/\.sh-home__modes \{([^}]*)\}/);
-    assert.ok(rule, `${head} sizes the mode row under PLAY`);
+    const rule = body.match(/\.sh-home__mode \{([^}]*)\}/);
+    assert.ok(rule, `${head} sizes the mode tag in PLAY's corner`);
     assert.match(rule[1], /height: 44px;/);
-    const btn = body.match(/\.sh-home__modebtn \{([^}]*)\}/);
-    assert.ok(btn, `${head}: every mode label is a thumb's target`);
-    assert.match(btn[1], /min-width: 44px;/);
   }
 });
