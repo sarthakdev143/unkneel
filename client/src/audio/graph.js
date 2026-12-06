@@ -101,7 +101,7 @@ export function createGraph(ac, opts = {}) {
   limiter.knee.value = 0;
   limiter.ratio.value = 20;
   limiter.attack.value = 0.001;
-  limiter.release.value = 0.09;
+  limiter.release.value = 0.05;
   limiter.connect(trim);
 
   const comp = ac.createDynamicsCompressor();
@@ -109,7 +109,9 @@ export function createGraph(ac, opts = {}) {
   comp.knee.value = 6;
   comp.ratio.value = 2.5;
   comp.attack.value = 0.006;
-  comp.release.value = 0.2;
+  // The dynamics open over their release time: a shorter one has them ready sooner (the first
+  // sound of a session) and lets a quiet sound through right after a loud one.
+  comp.release.value = 0.08;
   comp.connect(limiter);
 
   const pre = ac.createGain();

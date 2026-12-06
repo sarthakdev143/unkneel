@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise, killcam, potm, scope, music (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise, killcam, potm, scope, music, sfx (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -95,6 +95,12 @@ jobs:
           - check: music
             group: music
             run: node tools/music-check.mjs --mode=both --out=ci-out/music --port 3151
+          # The level of the sounds (9.11): every family rendered through the real graph (the level
+          # that reaches the speaker) and the sounds played in the game itself (the master output
+          # metered). The owner's complaint, 2026-12-29: "no sound effects" - the mix was never measured.
+          - check: sfx
+            group: sfx
+            run: node tools/sfx-check.mjs --mode=both --out=ci-out/sfx --port 3153
     name: browser (${{ matrix.check }})
     defaults:
       run:
