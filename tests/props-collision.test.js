@@ -77,7 +77,7 @@ test('the pickup\'s load bed is open: a round goes down into it and stops at its
   // Straight down into the middle of the bed (the bed runs z 0.53 to 2.585).
   const down = shoot(world, [0, 3, 1.5], [0, 0, 1.5]);
   assert.ok(down.impacts.length >= 1, 'the bed\'s floor stops the round');
-  assert.ok(near(down.at(0)[1], 0.66), `it stops at the bed's floor, not at an invisible lid (${down.at(0)})`);
+  assert.ok(near(down.at(0)[1], 0.64), `it stops at the bed's floor, not at an invisible lid (${down.at(0)})`);
   // Under the truck: the space under the bed is air (the underbody panel is at 0.39).
   const under = shoot(world, [-3, 0.2, 1.5], [3, 0.2, 1.5]);
   assert.equal(under.impacts.length, 0, `nothing may stop it: ${JSON.stringify(under.at(0))}`);
@@ -95,7 +95,7 @@ test('under a car is air, and its glass is penetrable', { skip }, () => {
   // Through the cabin's glass: the glass is penetrable (pen 0.35), the flank is not.
   const glass = shoot(world, [-3, 1.15, 0.3], [3, 1.15, 0.3]);
   assert.ok(glass.impacts.length >= 1, 'the glass is hit');
-  assert.ok(near(glass.at(0)[0], -0.82), `it enters at the glass (${glass.at(0)})`);
+  assert.ok(near(glass.at(0)[0], -0.80), `it enters at the glass (${glass.at(0)})`);
   // The flank is steel: the round stops in the door.
   const flank = shoot(world, [-3, 0.6, 0.3], [3, 0.6, 0.3]);
   assert.ok(flank.impacts.length === 1, 'the flank stops the round');
