@@ -403,3 +403,15 @@
     transform: translate3d(-50%, -50%, 0);
   }
 }
+
+/* The outcome moment's card (CONTRACT 7.5 "The outcome moment"): the same type over the battlefield it
+   stands on, not a black screen. A soft scrim under the type keeps it legible over any scene, and the
+   frame keeps its letterbox. */
+.hud-kc__card.is-over {
+  background: transparent;
+}
+.hud-kc__card.is-over .hud-kc__cardin {
+  width: 92%;
+  padding: calc(var(--hud-px) * 30) calc(var(--hud-px) * 40);
+  background: radial-gradient(ellipse 70% 60% at 50% 50%, rgba(5, 6, 7, 0.86) 0%, rgba(5, 6, 7, 0.66) 48%, rgba(5, 6, 7, 0) 100%);
+}

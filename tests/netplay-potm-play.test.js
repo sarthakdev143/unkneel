@@ -6,7 +6,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
-import { createKillcam, KILLCAM, POTM_SHOW } from '../client/src/game/killcam.js';
+import { createKillcam, KILLCAM, POTM_SHOW, FINALE } from '../client/src/game/killcam.js';
 import { PFLAG, PHASE, BUTTON } from '../shared/constants.js';
 import { WEAPONS, causeIndex } from '../shared/weapons.js';
 import { eyeHeight } from '../shared/pose.js';
@@ -98,7 +98,7 @@ function match({ joinAtTick = 2, end = 13.05 } = {}) {
   const kills = new Map();
   for (const k of fights) if (k.type === 'kill') kills.set(k.killer, (kills.get(k.killer) || 0) + 1);
   const result = {
-    mode: 'tdm', reason: 'score', draw: false, winnerTeam: 1, winnerId: 0,
+    mode: 'tdm', reason: 'score', draw: false, winnerTeam: 1, winnerId: 0, teamScores: [0, 0],
     rows: Object.keys(NAMES).map(Number).map((id) => ({ id, team: id === YOU || id === STAR ? 1 : 2, kills: kills.get(id) || 0, drops: 0, rises: 0 })),
   };
   return { snaps, result };
@@ -116,7 +116,7 @@ function play(s, m, { frames = 60 * 12, onFrame = () => {} } = {}) {
   return plays;
 }
 
-test('the match ends: beat, title card, the lead\'s warm, the cut, the replay from the star\'s eyes, the hold, then MATCH_END once', async () => {
+test('the match ends: beat, title card, the lead\'s warm, the cut, the replay from the star\'s eyes, the hold, the outcome moment, then MATCH_END once', async () => {
   const s = stub();
   const m = match();
   let titleAt = -1;
@@ -141,7 +141,7 @@ test('the match ends: beat, title card, the lead\'s warm, the cut, the replay fr
   assert.equal(plays, true);
   assert.equal(s.kc.hud.reason, 'done');
   assert.equal(s.ends.length, 1, 'MATCH_END exactly once');
-  assert.deepEqual(s.seen.map((e) => `${e.phase}:${e.kind}`), ['lead:potm', 'play:potm', 'end:potm']);
+  assert.deepEqual(s.seen.map((e) => `${e.phase}:${e.kind}`), ['lead:potm', 'play:potm', 'end:potm', 'end:finale']);
   const lead = s.seen[0];
   assert.equal(lead.subjectId, STAR);
   assert.ok(lead.weapons.includes(KR7), 'the star\'s gun is warmed');
@@ -155,10 +155,52 @@ test('the match ends: beat, title card, the lead\'s warm, the cut, the replay fr
   assert.ok(replaySeconds > 4.6 && replaySeconds < 7.6, `the replay ran ${replaySeconds.toFixed(2)} s`);
   assert.ok(eye && Math.abs(eye.x) < 0.05 && Math.abs(eye.z) < 0.05 && Math.abs(eye.y - eyeHeight(0)) < 0.05, 'the camera is the star\'s eye');
   assert.ok(Math.abs(lastView - outroAt - POTM_SHOW.OUTRO) < 0.05, 'the last OUTRO seconds fade');
-  assert.ok(s.ends[0].at - lastView < 0.05, 'MATCH_END as soon as it is over');
+  // The outcome moment comes after the Play of the Match (7.5): the card over the frozen field, then the Debrief.
+  const after = s.ends[0].at - lastView;
+  assert.ok(after > FINALE.BEAT - 0.1 && after < FINALE.BEAT + 0.8, `the outcome moment, then the Debrief (${after.toFixed(2)} s)`);
   assert.equal(s.ends[0].outcome, 'victory');
 });
 
+
+test('the Play of the Match is over: the outcome moment comes next, the Debrief after it', () => {
+  const s = stub();
+  const m = match();
+  for (const snap of m.snaps) s.kc.record(snap);
+  s.kc.matchEnd(m.result, () => s.events.emit(EV.MATCH_END, { result: m.result, outcome: 'victory' }), 'victory');
+  let frames = 0;
+  while (s.kc.hud.kind === 'potm' && frames < 60 * 20) {
+    s.kc.update(1 / 60);
+    frames += 1;
+  }
+  assert.equal(s.ends.length, 0, 'the Debrief still waits for the outcome moment');
+  assert.equal(s.kc.hud.kind, 'finale', 'the outcome moment is on');
+  assert.equal(s.kc.hud.outcome, 'victory');
+  assert.equal(s.kc.hud.cardLabel, 'Match Complete');
+  assert.equal(s.kc.hud.cardName, 'CROWN 0 — 0 UNBOWED');
+  assert.equal(s.kc.finaleActive(), true, 'the camera flies the map own flight for it');
+  frames = 0;
+  while (s.ends.length === 0 && frames < 60 * 10) {
+    s.kc.update(1 / 60);
+    frames += 1;
+  }
+  assert.equal(s.ends.length, 1, 'MATCH_END came once');
+});
+
+test('a skip of the Play of the Match goes straight to the Debrief: no outcome moment', () => {
+  const s = stub();
+  const m = match();
+  for (const snap of m.snaps) s.kc.record(snap);
+  s.kc.matchEnd(m.result, () => s.events.emit(EV.MATCH_END, { result: m.result, outcome: 'victory' }), 'victory');
+  for (let i = 0; i < 60 * 3; i++) s.kc.update(1 / 60);
+  assert.equal(s.kc.hud.kind, 'potm');
+  s.g.buttonsNow = 0;
+  s.g.buttonSteps = 1;
+  s.kc.update(1 / 60);
+  s.g.buttonsNow = BUTTON.JUMP;
+  s.g.buttonSteps = 2;
+  s.kc.update(1 / 60);
+  assert.equal(s.ends.length, 1, 'the Debrief came at once');
+});
 test('the card carries the outcome: the match\'s word while the moment plays, gone with it', () => {
   const s = stub();
   const m = match();
@@ -179,12 +221,16 @@ test('the replay: the star\'s shots, the earlier victims fall when it kills them
   const s = stub();
   const m = match();
   const views = [];
+  // The star and its words are read while the replay plays: the outcome moment that follows clears them.
+  const card = { name: '', words: [] };
   play(s, m, {
     onFrame: () => {
       if (!s.kc.viewing()) return;
       const v7 = s.kc.getViews().find((v) => v.id === 7);
       const v9 = s.kc.getViews().find((v) => v.id === 9);
       views.push({ t: s.clock.wall, alive7: !!v7 && v7.alive, alive9: !!v9 && v9.alive });
+      card.name = s.kc.hud.subjectName;
+      card.words = [...s.kc.hud.words];
     },
   });
   const kills = s.replayed.filter((e) => e.type === 'kill');
@@ -195,8 +241,8 @@ test('the replay: the star\'s shots, the earlier victims fall when it kills them
   assert.ok(views.filter((v) => v.t < fell7).every((v) => v.alive7), 'standing until its kill is shown');
   assert.ok(views.filter((v) => v.t > fell7 + 0.02).every((v) => !v.alive7), 'dead (its corpse) after');
   assert.ok(views.every((v) => v.alive9), 'the last victim held through the hold');
-  assert.equal(s.kc.hud.subjectName, 'Brandt');
-  assert.deepEqual([...s.kc.hud.words], ['Triple kill', 'Match winner', 'KR-7']);
+  assert.equal(card.name, 'Brandt');
+  assert.deepEqual(card.words, ['Triple kill', 'Match winner', 'KR-7']);
 });
 
 test('the cut waits for what is being made (the lead\'s wait list), never past WARM_MAX', async () => {
@@ -289,15 +335,17 @@ test('a match or room that goes away under it: no MATCH_END (no Debrief to go to
   assert.equal(f.ends.length, 1, 'once');
 });
 
-test('none to play: a late joiner, a panel up at the end: MATCH_END at once, no replay', () => {
+test('none to play: a late joiner plays no replay but gets the outcome moment; a panel up at the end: MATCH_END at once, no moment', () => {
   const late = stub();
   const m = match({ joinAtTick: at(6) });
   for (const snap of m.snaps) late.kc.record(snap);
   const plays = late.kc.matchEnd(m.result, () => late.events.emit(EV.MATCH_END, {}));
-  assert.equal(plays, false);
-  assert.equal(late.ends.length, 1);
-  assert.equal(late.kc.hud.reason, 'incomplete');
-  assert.equal(late.seen.length, 0);
+  assert.equal(plays, true, 'the outcome moment plays (it is not the replay)');
+  assert.equal(late.ends.length, 0, 'the Debrief waits for it');
+  assert.equal(late.kc.hud.reason, 'finale');
+  assert.equal(late.seen.length, 0, 'no replay was played');
+  for (let i = 0; i < 60 * 4; i++) late.kc.update(1 / 60);
+  assert.equal(late.ends.length, 1, 'MATCH_END came once');
   const paused = stub({ panel: 'pause' });
   const n = match();
   for (const snap of n.snaps) paused.kc.record(snap);

@@ -13,6 +13,7 @@ import { createRayHit } from '../../../shared/sim/world.js';
 import { leanRoll } from '../../../shared/pose.js';
 import { createCameraFeel, cinematicSway, cinematicSwayLoop } from './cameraFeel.js';
 import { createCinematicPath } from './cinematicPath.js';
+import { FINALE_DRIFT } from './outcomeMoment.js';
 
 const CINEMATIC_FOV = 50;
 const DEATH_FOV = 55;
@@ -68,7 +69,7 @@ export function createCameraRig(g) {
   const pose = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, roll: 0, fov: CINEMATIC_FOV, valid: false };
   /** @type {{x:number, y:number, z:number, yaw:number, pitch:number}|null} */
   let free = null;
-  /** @type {'cinematic'|'first'|'death'|'replay'|'free'} */
+  /** @type {'cinematic'|'first'|'death'|'replay'|'finale'|'free'} */
   let mode = 'cinematic';
   let path = null;
   let pathMap = null;
@@ -76,11 +77,15 @@ export function createCameraRig(g) {
   let pinnedPhase = null;
   let pinnedLap = 0;
   const death = { time: 0, fromX: 0, fromY: 0, fromZ: 0, fromFov: DEATH_FOV, fromRoll: 0, yaw: 0, pitch: 0, backYaw: 0, sight: 0, seen: false, frame: 0 };
+  /** The outcome moment's camera (CONTRACT 7.5): where on the map's flight it is, and whether it is set. */
+  const finale = { phase: 0, ready: false };
 
   function decideMode() {
     if (free) return 'free';
     const state = ctx.app.getState();
     const local = g.local;
+    // The outcome moment (CONTRACT 7.5): the map's own flight over the frozen battlefield.
+    if (g.killcam?.finaleActive?.()) return 'finale';
     if ((state === 'preround' || state === 'live') && g.killcam?.viewing()) return 'replay';
     if ((state === 'preround' || state === 'live') && local.hasEntity()) return local.cur.alive ? 'first' : 'death';
     return 'cinematic';
@@ -90,6 +95,8 @@ export function createCameraRig(g) {
   function decide() {
     const next = decideMode();
     if (next === mode) return mode;
+    // The outcome moment starts its flight afresh (a cut to the map's own shot near the player).
+    if (next === 'finale') finale.ready = false;
     // Back from the replay the death camera goes on where it was (a hard cut, never an ease out of the killer's eye).
     if (next === 'death' && mode !== 'replay') {
       death.time = 0;
@@ -292,6 +299,57 @@ export function createCameraRig(g) {
     return true;
   }
 
+
+  /**
+   * The outcome moment's camera (CONTRACT 7.5): the map's own flight, cut to the shot nearest the
+   * player and drifting slowly over the frozen battlefield. It is the flight the menu flies, so the
+   * shot is one the map was drawn for and nothing stands in the lens.
+   */
+  function finaleCamera(dt, frame) {
+    const path = currentPath();
+    if (!path) return false;
+    if (!finale.ready) {
+      finale.ready = true;
+      finale.phase = finalePhase();
+    }
+    // The drift: a slow crane (FINALE_DRIFT metres a second), not the menu's lap.
+    finale.phase = (finale.phase + (dt * FINALE_DRIFT) / Math.max(1, path.length)) % 1;
+    path.sample(finale.phase, flight);
+    cinematicSway(frame.time, sway);
+    pose.x = flight.x + sway.x;
+    pose.y = flight.y + sway.y;
+    pose.z = flight.z + sway.z;
+    pose.yaw = flight.yaw + sway.yaw;
+    pose.pitch = flight.pitch + sway.pitch;
+    pose.roll = sway.roll;
+    pose.fov = CINEMATIC_FOV;
+    return true;
+  }
+
+  /** The point of the flight nearest the player: the moment cuts there and drifts on. */
+  function finalePhase() {
+    const path = currentPath();
+    if (!path) return 0;
+    const v = g.local?.view;
+    const px = v ? v.x : 0;
+    const pz = v ? v.z : 0;
+    let best = 0;
+    let bestD = Infinity;
+    const probe = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+    for (let i = 0; i < 48; i++) {
+      const phase = i / 48;
+      if (!path.sample(phase, probe)) continue;
+      const dx = probe.x - px;
+      const dz = probe.z - pz;
+      const d = dx * dx + dz * dz;
+      if (d < bestD) {
+        bestD = d;
+        best = phase;
+      }
+    }
+    return best;
+  }
+
   /** Write the world camera for this frame. */
   function apply(dt, frame) {
     let ok = true;
@@ -309,6 +367,8 @@ export function createCameraRig(g) {
       deathCamera(dt, frame);
     } else if (mode === 'replay') {
       g.killcam.cameraPose(pose);
+    } else if (mode === 'finale') {
+      ok = finaleCamera(dt, frame);
     } else {
       ok = cinematic(frame);
     }
