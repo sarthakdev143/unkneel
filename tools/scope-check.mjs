@@ -11,8 +11,10 @@
 // The dev viewer is served by vite in this process (the production build carries no dev pages), so this
 // needs no built client. The view is pitched down so the bright ground stands behind the scope: then a plate
 // and the world are far apart in colour, and the check is a measurement, not a judgement call. The tool
-// checks that it managed it (the world behind is bright) and says so when it did not. CI: the screenshot
-// and the numbers are the artifact; the check fails when a gun in --must-see does not show the world.
+// checks that it managed it (the world behind is bright) and says so when it did not, and it fails if the
+// reference frame turned out to be the picture itself, which would make the comparison prove nothing.
+// CI: the screenshot and the numbers are the artifact; the check fails when a gun in --must-see does not
+// show the world.
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
@@ -43,6 +45,8 @@ const MATCH = 0.9;
 const PITCH = -0.24;
 /** The world behind the scope must be this bright for the check to be worth anything. */
 const BRIGHT = 0.3;
+/** The reference frame must differ from the picture by at least this much, or it is the same frame. */
+const DIFFER = 0.01;
 const VIEW = { width: 1280, height: 720 };
 mkdirSync(OUT, { recursive: true });
 
@@ -116,13 +120,13 @@ async function measure(page, shot, ref) {
     let max = 0;
     let same = 0;
     let refSum = 0;
-    let whole = 0;
+    let differ = 0;
     for (let y = 0; y < c.height; y++) {
       for (let x = 0; x < c.width; x++) {
         const i = (y * c.width + x) * 4;
         const l = (0.2126 * pa[i] + 0.7152 * pa[i + 1] + 0.0722 * pa[i + 2]) / 255;
         const d = Math.max(Math.abs(pa[i] - pb[i]), Math.abs(pa[i + 1] - pb[i + 1]), Math.abs(pa[i + 2] - pb[i + 2]));
-        if (d <= tint) whole++;
+        if (d > tint) differ++;
         if (x < x0 || x >= x0 + box || y < y0 || y >= y0 + box) continue;
         sum += l;
         if (l > max) max = l;
@@ -136,27 +140,29 @@ async function measure(page, shot, ref) {
       max,
       match: same / n,
       refLuma: refSum / n,
-      whole: whole / (c.width * c.height),
+      differ: differ / (c.width * c.height),
     };
   }, { a: shot.toString('base64'), b: ref.toString('base64'), box: BOX, tint: TINT });
 }
 
-/** The same view with the rig hidden: the world behind the scope, known. */
+/** The same view with the rig taken out of it: the world behind the scope, known. */
 async function referenceShot(page, gun) {
   await page.evaluate(() => {
-    // The rig hangs off the view camera (9.8), not off the view scene: that is what to hide.
+    // The rig hangs off the view camera (9.8) and is shown again every frame, so hiding it does
+    // not last: taking it out of the camera does.
     const cam = window.__viewer.dev.ctx.engine.viewCamera;
     window.__rigHidden = [];
-    for (const o of cam.children) {
+    for (const o of [...cam.children]) {
       if (o.isLight || o.isCamera) continue;
       window.__rigHidden.push(o);
-      o.visible = false;
+      cam.remove(o);
     }
   });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const shot = await page.screenshot({ path: join(OUT, `${gun}-world.png`) });
   await page.evaluate(() => {
-    for (const o of window.__rigHidden) o.visible = true;
+    const cam = window.__viewer.dev.ctx.engine.viewCamera;
+    for (const o of window.__rigHidden) cam.add(o);
   });
   return shot;
 }
@@ -214,17 +220,22 @@ try {
     const m = await measure(page, shot, ref);
     const want = MUST_SEE.includes(gun);
     const black = m.luma < 0.02 && m.max < 0.08;
-    const seesWorld = modelScope ? m.match >= MATCH : true;
-    report.guns[gun] = { luma: +m.luma.toFixed(4), max: +m.max.toFixed(4), refLuma: +m.refLuma.toFixed(4), behind: +behind.toFixed(4), match: +m.match.toFixed(3), modelScope, black, seesWorld, mustSee: want };
-    const note = black
-      ? '  BLACK: the scope is not see-through'
-      : !seesWorld
-        ? '  CLOSED: something is drawn over the world'
-        : behind < BRIGHT
-          ? '  (the world behind the scope is dark: the check is weaker)'
-          : modelScope
-            ? ''
-            : '  (the HUD overlay draws this scope)';
+    // The reference frame must be another frame: if it is the picture itself, the comparison proves
+    // nothing and the check fails rather than passes.
+    const otherFrame = m.differ >= DIFFER;
+    const seesWorld = modelScope ? m.match >= MATCH && otherFrame : true;
+    report.guns[gun] = { luma: +m.luma.toFixed(4), max: +m.max.toFixed(4), refLuma: +m.refLuma.toFixed(4), behind: +behind.toFixed(4), match: +m.match.toFixed(3), differ: +m.differ.toFixed(3), modelScope, black, seesWorld, mustSee: want };
+    const note = !otherFrame
+      ? '  THE REFERENCE IS THE PICTURE: the comparison proves nothing'
+      : black
+        ? '  BLACK: the scope is not see-through'
+        : !seesWorld
+          ? '  CLOSED: something is drawn over the world'
+          : behind < BRIGHT
+            ? '  (the world behind the scope is dark: the check is weaker)'
+            : modelScope
+              ? ''
+              : '  (the HUD overlay draws this scope)';
     console.log(`${gun.padEnd(10)} centre luma ${m.luma.toFixed(4)} (world ${m.refLuma.toFixed(4)}, max ${m.max.toFixed(4)}), world through the bore ${(m.match * 100).toFixed(1)}%${note}${want && (black || !seesWorld) ? '  FAIL' : ''}`);
     if (want && (black || !seesWorld)) failed = true;
   }
