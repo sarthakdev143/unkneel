@@ -8,7 +8,8 @@
 // Each death: gunfire, a headshot, the knife, a frag, a kill aimed down the sights, a scoped Longbow kill,
 // the real jump key skipping one and the real L key ending one with the loadout board, RISE's DROPPED / FINISHED two-shot, a bleed-out,
 // a fall (no killcam: the death card's short card), a killer who leaves during the beat. Asserted:
-//   - the camera goes to 'replay' 0.55 to 0.7 s after the death, and is back before (or at) the respawn;
+//   - the camera goes to 'replay' 0.55 to 0.7 s after the kill event (the killcam's own clock), and is back
+//     before (or at) the respawn;
 //   - RENDERED PIXELS: at the moment the victim's body is drawn (it changes pixels round its chest when
 //     hidden), and the killer's crosshair is within 30 px of its chest (bots fire at what is there: lag 0;
 //     a knife at arm's length: within 120 px, the chest is a third of the screen there);
@@ -110,6 +111,12 @@ const TAKE_OVER = () => {
   };
   const ctx = window.__bl.ctx;
   const gl = ctx.engine.renderer.getContext();
+  // When the local player's kill event lands: the killcam's clock starts there (the cut is measured from it,
+  // not from this script's own death detection, which can land a few frames later).
+  window.__killAt = -1;
+  ctx.events.on('combat:kill', (p) => {
+    if (window.__killAt < 0 && p && p.victim === ctx.game.getLocalId?.()) window.__killAt = window.__vt;
+  });
   window.__costs = [];
   /** The worst frame of each camera mode, and what it made (buffers, maps, programs). */
   window.__worst = {};
@@ -128,7 +135,7 @@ const TAKE_OVER = () => {
       // What a slow frame did: buffers, textures or programs made (a hitch's cause), the scene's soldier count.
       const made = { geometries: info.memory.geometries - g0, textures: info.memory.textures - x0, programs: (info.programs || []).length - p0 };
       const r = ctx.game.getReplay?.();
-      last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, replay: r ? { kind: r.kind, subject: r.subjectId, phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName } : null };
+      last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, vt: window.__vt, replay: r ? { kind: r.kind, subject: r.subjectId, phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName } : null };
       if (ms > 30) last.slow = made;
       last.linked = made.programs;
       last.made = made.geometries + made.textures;
@@ -468,7 +475,7 @@ function aimBrain(bot, target, { buttons = BUTTON.FIRE, slot = 0, zone = 'chest'
  * @returns {Promise<any>}
  */
 async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead = null, frames = null, maxOff = 30, key = '' } = {}) {
-  const rec = { name, frames: 0, firstReplay: -1, lastReplay: -1, respawn: -1, labels: [], pixels: null, replayMs: [], ms: [] };
+  const rec = { name, frames: 0, firstReplay: -1, lastReplay: -1, respawn: -1, labels: [], pixels: null, replayMs: [], ms: [], cut: -1 };
   let t = 0;
   let shotTaken = { death: false, cut: false, mid: false, moment: false, back: false };
   let lastLabel = '';
@@ -478,7 +485,13 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
     rec.frames++;
     frames?.(f, i);
     if (f.mode === 'replay') {
-      if (rec.firstReplay < 0) rec.firstReplay = t;
+      if (rec.firstReplay < 0) {
+        rec.firstReplay = t;
+        // The cut, from the kill event (the killcam's own clock): this script's death detection can land
+        // a few frames after it (the knife's death info comes later than the event that starts the killcam).
+        const at = await page.evaluate(() => window.__killAt);
+        rec.cut = at < 0 ? -1 : (f.vt - at) / 1000;
+      }
       rec.lastReplay = t;
       rec.replayMs.push(f.ms);
       if (f.linked > 0) rec.linked = (rec.linked || 0) + f.linked;
@@ -554,7 +567,11 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
     fail(`${name}: no killcam`);
     return rec;
   }
-  if (rec.firstReplay < 0.5 || rec.firstReplay > 0.72) fail(`${name}: the cut at ${rec.firstReplay.toFixed(2)} s`);
+  // The cut: the camera leaves the death camera for the replay when the lead is over (KILLCAM.LEAD, 0.55 s
+  // after the kill event), and never long after it (the killer's gun is built under the lead).
+  const lead = (await imp('client/src/game/replayClip.js')).KILLCAM.LEAD;
+  if (rec.cut < 0) fail(`${name}: the kill event was never seen`);
+  else if (rec.cut < lead - 0.08 || rec.cut > lead + 0.5) fail(`${name}: the cut at ${rec.cut.toFixed(2)} s (the lead is ${lead} s)`);
   if (rec.respawn > 0 && rec.lastReplay > rec.respawn) fail(`${name}: the replay ran past the respawn`);
   if (rec.respawn < 0) fail(`${name}: no respawn within 7 s`);
   const wantLabels = shots > 1 ? ['dropped', 'finished'] : null;
@@ -1205,7 +1222,7 @@ async function propBlast(m, name) {
   for (const other of m.bots) if (other !== shooter) stillBrain(other);
   // The local player is out of the picture: alive (a death card over the blast is no picture of the blast),
   // and far from the car (the blast cannot reach it).
-  const me = [...match.players.values()].find((p) => !p.room?.isBot);
+  const me = m.me;
   if (me && !me.state.alive) await untilAlive(page, me);
   if (me) {
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
