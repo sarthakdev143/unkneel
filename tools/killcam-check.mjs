@@ -938,8 +938,12 @@ function chainBrain(bot, steps, { rate = 4.5, within = 0.03 } = {}) {
       const turn = rate * (dt > 0 && dt < 1 ? dt : DT / 1000);
       const yaw = s.yaw + Math.max(-turn, Math.min(turn, wrapPi(wantYaw - s.yaw)));
       const pitch = s.pitch + Math.max(-turn, Math.min(turn, wantPitch - s.pitch));
-      const on = Math.abs(wrapPi(wantYaw - yaw)) < within && Math.abs(wantPitch - pitch) < within;
-      return { buttons: trigger(s, on ? BUTTON.FIRE : 0, BUTTON.FIRE), yaw, pitch, slot: s.slot };
+      // The sights on before the trigger goes up: a hip-fired shot at 12 m carries a 0.55 m cone and the
+      // head sits 0.19 m above the chest, so one shot in six took the head - and a head eliminates instead of
+      // dropping (the moment's drops would have been kills). With the sights on the cone is 2 cm: the drop.
+      const sighted = s.adsProgress >= 0.99;
+      const on = sighted && Math.abs(wrapPi(wantYaw - yaw)) < within && Math.abs(wantPitch - pitch) < within;
+      return { buttons: BUTTON.ADS | trigger(s, on ? BUTTON.FIRE : 0, BUTTON.FIRE), yaw, pitch, slot: s.slot };
     },
     onEvent() {},
     dispose() {},
@@ -967,19 +971,33 @@ async function potmRise(m, name, { film = null } = {}) {
   star.state.health = 30;
   a.state.health = 40;
   b.state.health = 40;
+  // The star's gun is a single-pellet one as well: its takedowns are drops (the moment's own words), not kills.
+  star.state.weapons[0] = 'kr7';
+  star.state.ammo[0] = WEAPONS.kr7.magSize;
+  star.state.slot = 0;
   // Only the star fights: every other bot stands still, so no other kill can end the match before the
   // moment does (the score limit is one kill away, and the match ends on whoever reaches it).
   for (const other of m.bots) if (other !== star && other !== a) stillBrain(other);
   const frame = film ? () => film.frame(page) : () => step(page);
   // The enemy in the middle drops the star (its chest: a drop, never a head's kill), then holds its fire.
-  aimBrain(a, star);
+  // A single-pellet gun, sighted: a hip-fired shot at 12 m takes the head one time in six (the head sits
+  // 0.19 m above the chest inside a 0.55 m cone), and a head eliminates instead of dropping - the star would
+  // have died instead of kneeling, and the moment with it. Sighted, the cone is 2 cm: the chest, and the drop.
+  a.state.weapons[0] = 'kr7';
+  a.state.ammo[0] = WEAPONS.kr7.magSize;
+  a.state.slot = 0;
+  aimBrain(a, star, { buttons: BUTTON.ADS });
+  for (let i = 0; i < 120 && a.state.adsProgress < 0.99; i++) await frame();
+  aimBrain(a, star, { buttons: BUTTON.FIRE | BUTTON.ADS });
   const say = (p) => ({ id: p.id, alive: p.state.alive, downed: p.state.downed, hp: Math.round(p.state.health), prot: +(p.state.spawnProt || 0).toFixed(2), w: p.state.weapons?.[p.state.slot] || p.state.slot, ammo: p.state.ammo?.[p.state.slot], reload: p.state.reloadPhase });
   for (let i = 0; i < 240 && !star.state.downed; i++) {
     await frame();
     if (i % 60 === 59) console.log(`   ${name}: dropping the star: ${JSON.stringify([say(star), say(a)])}`);
   }
   if (!star.state.downed) {
-    fail(`${name}: the star was never dropped (${JSON.stringify([say(star), say(a)])})`);
+    // An elimination and a never-hit read the same from here: say which one it was.
+    const how = star.state.alive ? 'never hit' : 'eliminated, not dropped';
+    fail(`${name}: the star was ${how} (${JSON.stringify([say(star), say(a)])})`);
     return null;
   }
   aimBrain(a, star, { buttons: 0 });
