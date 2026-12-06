@@ -1,4 +1,13 @@
 /* Shell core: the scaled root, the screen and panel hosts, the modal scrim,
+
+/* A phone or a portal's frame (540 px tall or less): the mode tag under PLAY is a thumb's target,
+   so it is never shorter than 44 px (portal-qa's check). Top level, so no media query can hide it. */
+@media (max-height: 540px) {
+  [data-id='modes'] {
+    min-height: 44px;
+  }
+}
+
    dialogs, toasts and the small layout helpers every screen shares. Each
    screen and panel has its own sheet next to its module. */
 
