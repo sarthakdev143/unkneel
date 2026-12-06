@@ -353,7 +353,12 @@ export function createPostmatchScreen(ctx, shell) {
       reportLoad = import('./matchReport.js')
         .then((m) => {
           if (disposed) return null;
-          report = m.createMatchReport({ sound: (id) => shell.sound(id), base: BASE });
+          report = m.createMatchReport({
+            sound: (id) => shell.sound(id), base: BASE,
+            // the medal reel's sound (streaks): the audio plays the reel's own plan on the audio clock
+            reel: (medals) => ctx.audio?.playMedalReel?.(medals),
+            stopReel: () => ctx.audio?.stopMedalReel?.(),
+          });
           reportSlot.append(report.el);
           if (el.isConnected) renderReport();
           return report;

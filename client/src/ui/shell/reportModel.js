@@ -1,8 +1,10 @@
 // The Match report (CONTRACT 9.12, 2026-11-23; the owner: "show detailed analytics, but in a clean
-// way"): the right side of the post-match screen (under the buttons on a narrow window), three tabs:
+// way"): the right side of the post-match screen (under the buttons on a narrow window), four tabs:
 //   SUMMARY    your K / D / A big, then one quiet grid (score, accuracy, headshot %, longest streak;
 //              damage dealt and taken, time alive; in Rise the times downed, finishes and rises), then
 //              at most two honours;
+//   MEDALS     the medal reel (streaks): every medal and streak step you earned, the commonest first and
+//              the rarest last, each landing on its own beat with its sound (ResultRow.medals, PROTOCOL 19);
 //   WEAPONS    one row per weapon you used: its render, kills, accuracy, headshot kills, damage;
 //   SCOREBOARD the final table, with damage.
 // Only what the server records in your result row (ResultRow, PROTOCOL 16). Pure: no DOM
@@ -12,10 +14,12 @@
 import { WEAPONS } from '../../../../shared/weapons.js';
 import { arsenalArt } from './arsenalModel.js';
 import { formatClock, formatXp, matchHonours } from './model.js';
+import { reelPlan } from '../../../../shared/medals.js';
 
 /** The tabs, in order. SUMMARY opens. */
 export const REPORT_TABS = Object.freeze([
   Object.freeze({ id: 'summary', label: 'Summary' }),
+  Object.freeze({ id: 'medals', label: 'Medals' }),
   Object.freeze({ id: 'weapons', label: 'Weapons' }),
   Object.freeze({ id: 'board', label: 'Scoreboard' }),
 ]);
@@ -118,6 +122,19 @@ function weaponName(id) {
   if (id === 'knife') return 'Knife';
   if (id === 'frag') return 'Frag';
   return WEAPONS[id]?.name || id;
+}
+
+/**
+ * MEDALS: the reel of your row's medals and streak steps (shared/medals.js reelPlan: the commonest first,
+ * the rarest last, every one landed within REEL_SPAN), with the count of each.
+ * @param {import('../../../../shared/types.js').MatchResult|null} result @param {number} me
+ * @returns {{medals: Record<string, number>, plan: Array<{id: string, name: string, tier: string, count: number, at: number}>, total: number}}
+ */
+export function reportMedals(result, me) {
+  const row = rowOf(result, me);
+  const medals = (row && row.medals) || {};
+  const plan = reelPlan(medals);
+  return { medals, plan, total: plan.reduce((n, m) => n + m.count, 0) };
 }
 
 /**

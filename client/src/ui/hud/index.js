@@ -128,6 +128,16 @@ export function createHud() {
     return bountyLoad;
   }
 
+  /** The medal stamp and the killfeed's medal words (6.4 Medals): a chunk of their own, loaded with the first match of any mode. */
+  let medalsLoad = null;
+  function loadMedals() {
+    medalsLoad ||= import('./medals.js').then(
+      (m) => add('medals', (h) => m.createMedals(h, named.feed)),
+      (err) => ctx.debug?.reportError('hud.medals', err),
+    );
+    return medalsLoad;
+  }
+
   /** The per-frame sample: filled once in update(), read by every widget. */
   const S = {
     /** k: the canvas scale (crosshair, hit marker, damage arcs, scope); u: k times the HUD size (everything else). */
@@ -411,6 +421,7 @@ export function createHud() {
         if (p?.match?.mode === 'rise') loadRise();
         if (!ctx.session?.offline) loadKillcam();
         if (p?.match && !ctx.session?.offline) loadBounty();
+        loadMedals();
       });
       // The live level (6.7): the stamp's chunk comes with the first one; the level waits for it.
       hud.on(EV.LEVEL_UP, (p) => {
@@ -449,6 +460,7 @@ export function createHud() {
     onMatchStart(match) {
       if (match && match.mode === 'rise') loadRise();
       if (match && !ctx.session?.offline) loadBounty();
+      if (match) loadMedals();
       engaged = false;
       died = false;
       setBehind(false);
@@ -473,6 +485,8 @@ export function createHud() {
     loadLane,
     /** Private (tests, dev): the MOST WANTED HUD, loaded now; resolves once it is in. */
     loadBounty,
+    /** Private (tests, dev): the medal stamp, loaded now; resolves once it is in. */
+    loadMedals,
     setVisible(visible) {
       allowed = !!visible;
     },

@@ -114,7 +114,7 @@ export function finishDowned(match, victim, attackerId, cause, headshot, sx, sy,
   // A bleed-out's killcam replays its down: the kill carries the down's rewind.
   const lag = match.hitLag;
   if (bleed) match.hitLag = victim.downLag;
-  killPlayer(match, victim, creditId, enemyHand ? cause : victim.downCause, enemyHand && headshot, sx, sy, sz);
+  killPlayer(match, victim, creditId, enemyHand ? cause : victim.downCause, enemyHand && headshot, sx, sy, sz, enemyHand);
   match.hitLag = lag;
   // Only what is done on the knees rises: a finish by hand does, a credit for an earlier drop does not.
   if (enemyHand) riseIfDowned(match, credit, victim.id);

@@ -74,6 +74,7 @@ export function buildMatchReport(match, wallMs) {
         kills: p.score.kills, deaths: p.score.deaths, assists: p.score.assists, headshots: p.headshots, bestStreak: p.bestStreak,
         confirms: p.confirms || 0, denies: p.denies || 0, rises: p.rises || 0, killXp: creditedKillXp(p), bounties: p.bounties || 0,
         shots: p.shots, hits: p.shotsHit, killsBy: { ...p.killsBy }, won, counted, botsOnly: false,
+        medals: { ...p.medals },
       },
     });
   }

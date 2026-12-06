@@ -9,7 +9,7 @@ import { findNearMiss, NEAR_MISS_RADIUS } from '../client/src/game/serverEvents.
 import { clipShotOnPlayers, createClipResults } from '../client/src/game/tracerClip.js';
 import { EV } from '../shared/events.js';
 import { C2S } from '../shared/protocol.js';
-import { BUTTON, TICK_MS, TEAM, PFLAG, HIT_KIND, ZONE, RAY, SNAPSHOT_EVERY, DT, RESPAWN_DELAY } from '../shared/constants.js';
+import { BUTTON, TICK_MS, TEAM, PFLAG, HIT_KIND, ZONE, RAY, SNAPSHOT_EVERY, DT, RESPAWN_DELAY, SCORE, MEDAL } from '../shared/constants.js';
 import { createShotEvent } from '../shared/simEvents.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
@@ -534,4 +534,19 @@ test('the respawn hold: the board up while dead sends holdRespawn on, its close 
   c.run(8);
   board(true);
   assert.deepEqual(holds(), [true, false, true, true]);
+});
+
+test('the popup stacks (streaks): a headshot kill sends the headshot points first, then the kill points, named (newest on top: the kill over its bonus)', { skip: needSim }, () => {
+  const c = connectClient({ createGame, world, mapDef, up: 20, down: 20 });
+  const s = c.server.players.get(2).state;
+  c.server.emit({ type: 'kill', killer: 1, victim: 2, cause: 0, headshot: true, assists: [], dist: 12, medals: MEDAL.HEADSHOT, streak: 1, score: SCORE.KILL + SCORE.HEADSHOT, killerHp: 80, x: s.x, y: s.y, z: s.z, dx: -1, dz: 0 });
+  c.run(8);
+  const pops = c.h.log.filter((e) => e.name === EV.SCORE_POPUP).map((e) => e.payload);
+  assert.deepEqual(pops.map((p) => [p.label, p.points]), [['HEADSHOT', SCORE.HEADSHOT], ['KILL', SCORE.KILL]]);
+  assert.deepEqual(pops[1].medals, ['headshot'], 'the kill line carries the medals');
+  // a body kill: one line, all its points
+  c.server.emit({ type: 'kill', killer: 1, victim: 2, cause: 0, headshot: false, assists: [], dist: 12, medals: 0, streak: 2, score: SCORE.KILL, killerHp: 80, x: s.x, y: s.y, z: s.z, dx: -1, dz: 0 });
+  c.run(8);
+  const after = c.h.log.filter((e) => e.name === EV.SCORE_POPUP).map((e) => e.payload);
+  assert.deepEqual(after.slice(2).map((p) => [p.label, p.points]), [['KILL', SCORE.KILL]]);
 });

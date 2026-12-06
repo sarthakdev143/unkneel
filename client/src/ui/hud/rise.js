@@ -23,7 +23,7 @@
 import './hudRise.css';
 import { EV } from '../../../../shared/events.js';
 import { GAME_NAME } from '../../../../shared/constants.js';
-import { RISE_BEAT_MS } from '../../../../shared/riseBeat.js';
+import { RISE_BEAT_MS, RISE_LIFT } from '../../../../shared/riseBeat.js';
 import { h, svg, flag, pulse, scaleCell } from './util.js';
 import { GLYPHS } from './glyphs.js';
 
@@ -204,7 +204,7 @@ export function createRise(hud, feed) {
     { opacity: 0, transform: 'translate3d(0, 4%, 0) scale(1.22)' },
     { opacity: 1, transform: 'translate3d(0, 0, 0) scale(0.98)', offset: 0.12 },
     { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', offset: 0.22 },
-    { opacity: 1, transform: 'translate3d(0, -1%, 0) scale(1)', offset: 0.7 },
+    { opacity: 1, transform: 'translate3d(0, -1%, 0) scale(1)', offset: RISE_LIFT },
     { opacity: 0, transform: 'translate3d(0, -7%, 0) scale(1.01)' },
   ], { duration: RISE_BEAT_MS, easing: 'linear' });
   let stampUntil = 0;

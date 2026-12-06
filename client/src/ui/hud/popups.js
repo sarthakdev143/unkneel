@@ -1,26 +1,21 @@
-// Score popups and medals. The lines that earned points stack under the
-// crosshair, newest on top, below a running total for the current flurry (the
-// total carries the points; a line is its words). A kill of yours names the
-// player it took ("Eliminated Brandt"): KILL arrives just before its SCORE_POPUP.
-// Medals take one line above the crosshair, one after another: a burst of three
-// is read as three, not as a pile.
+// Score popups. The lines that earned points stack under the crosshair, newest on top, each with its
+// points ("+100  Eliminated Brandt" over "+25  Headshot": streaks; the game sends a kill's bonus first),
+// below a running total for the current flurry. A kill of yours names the player it took: KILL arrives just before its SCORE_POPUP.
+// The medals are the medal HUD's stamp (medals.js, a chunk loaded with the match), not this module's.
 
 import { EV } from '../../../../shared/events.js';
-import { h, textCell, intCell, flag, pulse } from './util.js';
+import { h, textCell, intCell, flag, pulse, strCache } from './util.js';
 import { createList } from './list.js';
 
 const ROWS = 4;
 const LIFE_MS = 2600;
-/** A medal alone on screen stays this long; with more waiting each gets the short turn. */
-const MEDAL_MS = 2200;
-const MEDAL_QUEUED_MS = 950;
-const MEDAL_LEAVE_MS = 160;
-const MEDAL_QUEUE = 8;
+/** "+100": a line's points (cached: nothing allocated per popup). */
+const PTS = strCache((n) => (n > 0 ? `+${n}` : ''));
 /** Points earned closer together than this add up in the total. */
 const TOTAL_WINDOW_MS = 3200;
 const LABELS = {
   KILL: 'Kill',
-  HEADSHOT: 'Headshot kill',
+  HEADSHOT: 'Headshot',
   ASSIST: 'Assist',
   'KILL CONFIRMED': 'Kill confirmed',
   'KILL DENIED': 'Kill denied',
@@ -42,67 +37,16 @@ export function createPopups(hud) {
     insert: 'start',
     rowVar: 'var(--hud-pop-row)',
     // Each line is its words: the total above it carries the points.
-    createItem: () => ({ label: '' }),
+    createItem: () => ({ label: '', points: 0 }),
     createCells(row) {
-      return { setLabel: textCell(h('span', 'hud-pop__label', row)) };
+      return { setPts: textCell(h('span', 'hud-pop__pts', row)), setLabel: textCell(h('span', 'hud-pop__label', row)) };
     },
     render(c, item) {
+      c.setPts(PTS(item.points));
       c.setLabel(item.label);
     },
     enter: [{ opacity: 0, transform: 'translate3d(-10px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }],
   });
-
-  // ------------------------------------------------------------------ medals ---
-  const medal = h('div', 'hud-medal', hud.fade);
-  h('i', 'hud-medal__rule', medal);
-  h('i', 'hud-medal__pip', medal);
-  const setMedalName = textCell(h('span', 'hud-medal__name', medal));
-  h('i', 'hud-medal__pip', medal);
-  h('i', 'hud-medal__rule', medal);
-  const setMedalOn = flag(medal, 'is-on');
-  const medalEnter = pulse(medal, [{ opacity: 0, transform: 'scale(1.22)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 200 });
-  /** Names waiting their turn: a fixed ring, nothing allocated per medal. */
-  const queue = new Array(MEDAL_QUEUE).fill('');
-  let queueHead = 0;
-  let queueLen = 0;
-  /** 0 idle, 1 showing, 2 fading out before the next one. */
-  let medalPhase = 0;
-  let medalAt = 0;
-  let medalUntil = 0;
-
-  function showMedal(name, now) {
-    setMedalName(name);
-    setMedalOn(true);
-    medalEnter.play();
-    medalPhase = 1;
-    medalAt = now;
-    medalUntil = now + (queueLen > 0 ? MEDAL_QUEUED_MS : MEDAL_MS);
-  }
-
-  function updateMedal(now) {
-    if (medalPhase === 0 || now < medalUntil) return;
-    if (medalPhase === 1) {
-      setMedalOn(false);
-      medalPhase = 2;
-      medalUntil = now + MEDAL_LEAVE_MS;
-      return;
-    }
-    if (queueLen > 0) {
-      const name = queue[queueHead];
-      queueHead = (queueHead + 1) % MEDAL_QUEUE;
-      queueLen -= 1;
-      showMedal(name, now);
-    } else {
-      medalPhase = 0;
-    }
-  }
-
-  function clearMedals() {
-    queueLen = 0;
-    medalPhase = 0;
-    setMedalOn(false);
-    medalEnter.stop();
-  }
 
   /** The player your last kill took, until its SCORE_POPUP names them ('' = none waiting). */
   let victim = '';
@@ -116,13 +60,14 @@ export function createPopups(hud) {
   let label = '';
   const fillRow = (item) => {
     item.label = label;
+    item.points = points;
   };
 
   hud.on(EV.SCORE_POPUP, (p) => {
     const now = hud.now();
     points = p.points | 0;
-    const named = victim !== '' && (p.label === 'KILL' || p.label === 'HEADSHOT');
-    label = named ? (p.label === 'KILL' ? `Eliminated ${victim}` : `Headshot · ${victim}`) : LABELS[p.label] || String(p.label || '');
+    const named = victim !== '' && p.label === 'KILL';
+    label = named ? `Eliminated ${victim}` : LABELS[p.label] || String(p.label || '');
     if (named) victim = '';
     rows.push(fillRow, now);
     if (points > 0) {
@@ -133,25 +78,9 @@ export function createPopups(hud) {
       totalBump.play();
     }
   });
-  hud.on(EV.MEDAL, (p) => {
-    const name = String(p.name || '');
-    if (!name) return;
-    const now = hud.now();
-    if (medalPhase === 0) {
-      showMedal(name, now);
-      return;
-    }
-    if (queueLen === MEDAL_QUEUE) return;
-    queue[(queueHead + queueLen) % MEDAL_QUEUE] = name;
-    queueLen += 1;
-    // Someone is waiting: the medal on screen gives up the rest of its long turn.
-    if (medalPhase === 1) medalUntil = Math.min(medalUntil, Math.max(now + 250, medalAt + MEDAL_QUEUED_MS));
-  });
-
   return {
     update(S) {
       rows.update(S.now);
-      updateMedal(S.now);
       if (sumUntil !== 0 && S.now >= sumUntil) {
         sumUntil = 0;
         setTotalOn(false);
@@ -159,7 +88,6 @@ export function createPopups(hud) {
     },
     reset() {
       rows.clear();
-      clearMedals();
       sumUntil = 0;
       setTotalOn(false);
     },

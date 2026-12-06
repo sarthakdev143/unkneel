@@ -747,6 +747,7 @@
  * @property {number} drops        RISE: enemies the player dropped to their knees
  * @property {number} bleedOuts    RISE: times the player bled out on its knees
  * @property {WeaponStat[]} weapons  one per weapon used (a gun, `knife`, `frag`), most kills first, then the most damage
+ * @property {Record<string, number>} medals  medal and streak step ids the player earned (MEDALS, STREAKS), each with its count; none = {}
  */
 /**
  * @typedef {Object} WeaponStat  one weapon of a ResultRow (the server's own count, PROTOCOL 16)
@@ -1086,6 +1087,8 @@
  * @property {number} volAmbience       0..1 ambience (wind, machinery, room tone), default 0.7
  * @property {number} volMusic          0..1 music only: the menu and the match's (reactive, 9.11); the stings follow volEffects; default 0.35
  * @property {number} volUi             0..1, default 0.8
+ * @property {number} volVoice          0..1, default 0.8: the barks (streaks, 9.11)
+ * @property {number} volAnnouncer      0..1, default 0.8: the medal announcer (streaks, 9.11)
  * @property {boolean} muted            default false
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
  * @property {boolean} adsToggle        false = hold to aim (default)
@@ -1343,6 +1346,7 @@
  * @property {number} shots      trigger pulls
  * @property {number} hits       shots that damaged anyone (a shotgun blast is one)
  * @property {Record<CauseId, number>} killsBy  kills per cause
+ * @property {Record<string, number>} medals  medal and streak step id -> times earned (ResultRow.medals; shared/medals.js medalXp prices each)
  * @property {number} confirms   Kill Confirmed tags taken from the enemy
  * @property {number} denies     Kill Confirmed tags denied for a teammate
  * @property {number} [rises]    RISE: times the player rose from its knees (the rise challenge)

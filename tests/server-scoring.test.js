@@ -73,7 +73,7 @@ test('assists: 30 damage inside the window earns one, less or older does not', (
   assert.equal(helper.score.assists, 1);
 });
 
-test('medals: first blood, double and triple kill, revenge, longshot, streaks', () => {
+test('medals: first blood, double, triple, quad kill and massacre, revenge, longshot, streaks', () => {
   const h = live({ humans: 12, settings: { mode: 'ffa', scoreLimit: 50 } });
   const match = h.match;
   const players = h.clients.map((c) => h.player(c));
@@ -100,11 +100,10 @@ test('medals: first blood, double and triple kill, revenge, longshot, streaks', 
   const third = kill(k, victims[2]);
   assert.ok(has(third, MEDAL.TRIPLE_KILL) && !has(third, MEDAL.DOUBLE_KILL));
   const fourth = kill(k, victims[3]);
-  assert.ok(has(fourth, MEDAL.TRIPLE_KILL) && !has(fourth, MEDAL.DOUBLE_KILL), 'a fourth kill within the window is a triple again: the chain goes on');
+  assert.ok(has(fourth, MEDAL.QUAD_KILL) && !has(fourth, MEDAL.DOUBLE_KILL) && !has(fourth, MEDAL.TRIPLE_KILL), 'after a triple the chain goes on');
   const fifth = kill(k, victims[4]);
-  assert.ok(has(fifth, MEDAL.TRIPLE_KILL) && !has(fifth, MEDAL.DOUBLE_KILL), 'and so is a fifth');
-  assert.ok(has(fifth, MEDAL.STREAK_5), 'five kills without dying');
-  assert.equal(fifth.streak, 5);
+  assert.ok(has(fifth, MEDAL.MASSACRE) && !has(fifth, MEDAL.DOUBLE_KILL));
+  assert.equal(fifth.streak, 5, 'five kills without dying: the streak names the step (UNSTOPPABLE)');
 
   // Outside the multikill window nothing chains.
   match.time += MULTIKILL_WINDOW * 1000 + 100;
@@ -116,7 +115,7 @@ test('medals: first blood, double and triple kill, revenge, longshot, streaks', 
   }
   match.time += MULTIKILL_WINDOW * 1000 + 100;
   const tenth = kill(k, victims[9]);
-  assert.ok(has(tenth, MEDAL.STREAK_10));
+  assert.equal(tenth.streak, 10);
   assert.equal(k.bestStreak, 10);
 
   // Revenge: r is killed by k, then kills k.
@@ -130,7 +129,7 @@ test('medals: first blood, double and triple kill, revenge, longshot, streaks', 
   const again = kill(r, k);
   assert.ok(!has(again, MEDAL.REVENGE), 'revenge is taken once');
 
-  // Longshot: beyond 45 m, with a gun only.
+  // Longshot: beyond 40 m (a sniper's own range is far longer), with a gun only.
   match.time += 10000;
   place(r, 0, 0, 0);
   place(victims[0], 46, 0, 0);
@@ -138,8 +137,8 @@ test('medals: first blood, double and triple kill, revenge, longshot, streaks', 
   assert.ok(has(far, MEDAL.LONGSHOT) && has(far, MEDAL.HEADSHOT));
   assert.ok(Math.abs(far.dist - 46) < 0.01);
   match.time += 10000;
-  place(victims[1], 44, 0, 0);
-  assert.ok(!has(kill(r, victims[1], 'longbow'), MEDAL.LONGSHOT), '44 m is not a longshot');
+  place(victims[1], 39, 0, 0);
+  assert.ok(!has(kill(r, victims[1], 'longbow'), MEDAL.LONGSHOT), '39 m is not a longshot');
   match.time += 10000;
   place(victims[2], 60, 0, 0);
   assert.ok(!has(kill(r, victims[2], 'frag', ZONE.NONE), MEDAL.LONGSHOT), 'a grenade is never a longshot');
