@@ -39,7 +39,7 @@
 // screen inside each way out hides the spawns.
 
 import { MapBuilder } from './builder.js';
-import { PROPS } from '../props.js';
+import { PROPS, propWorldBoxes } from '../props.js';
 
 const BLURB = 'Working granite quarry under a grey highland sky. A rim road, a pit of cut-block stacks round the crusher, and benches that shoot down into it.';
 
@@ -264,17 +264,30 @@ function low(b, x, y, z, w, d, h) {
 function kit(b, type, x, y, z, yaw = 0) {
   b.prop(type, x, y, z, yaw);
   const def = PROPS[type];
-  {
+  // The prop's own footprint: its collision boxes, turned with it. The size is only an approximation
+  // of it (an imported kit part keeps the asset's pivot, so its collider can sit off-centre), and the
+  // clip that caps the prop has to cover the collider: a clip built from the size left the compressor's
+  // tail open to stand on, and a gap jump landed on it (tests/shared-reach containment).
+  const solid = propWorldBoxes(def, x, y, z, Math.round(yaw / 90)).filter((q) => !q.clip);
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, top = -Infinity;
+  for (const q of solid) {
+    minX = Math.min(minX, q.min[0]);
+    maxX = Math.max(maxX, q.max[0]);
+    minZ = Math.min(minZ, q.min[2]);
+    maxZ = Math.max(maxZ, q.max[2]);
+    top = Math.max(top, q.max[1]);
+  }
+  if (!solid.length) {
+    // Nothing collides: the size is all there is.
     const turned = Math.round(yaw / 90) % 2 !== 0;
     const fx = (turned ? def.size[2] : def.size[0]) / 2;
     const fz = (turned ? def.size[0] : def.size[2]) / 2;
     FOOT.push([x - fx, z - fz, x + fx, z + fz, y]);
+    return;
   }
-  if (!def.collide || y < T0 + 0.01 || def.size[1] <= 1.0) return;
-  const quarter = Math.round(yaw / 90) % 2 !== 0;
-  const hx = (quarter ? def.size[2] : def.size[0]) / 2 + 0.02;
-  const hz = (quarter ? def.size[0] : def.size[2]) / 2 + 0.02;
-  b.clip([x - hx, y + def.size[1], z - hz], [x + hx, CEIL, z + hz]);
+  FOOT.push([minX, minZ, maxX, maxZ, y]);
+  if (!def.collide || y < T0 + 0.01 || top - y <= 1.0) return;
+  b.clip([minX - 0.02, top, minZ - 0.02], [maxX + 0.02, CEIL, maxZ + 0.02]);
 }
 
 /**
