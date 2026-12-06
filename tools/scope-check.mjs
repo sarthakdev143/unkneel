@@ -1,19 +1,24 @@
 // The scope of a rifle you can see through (CONTRACT 9.6): the viewmodel preview at full ADS, the real rig
-// and the mock player, seen through the shooter's own eyes. It photographs every scoped gun and measures
-// the luma at the centre of the picture: a scope that is black in the middle is a scope you cannot aim
-// through (the Meridian's 4x was: its eyepiece glass was opaque, so the aim was a black disc).
+// and the mock player, seen through the shooter's own eyes. It photographs every scoped gun and compares
+// the middle of the picture with the same view without the rig: what shows through a scope must be the
+// world that is there. A scope that is black in the middle, or that shows a flat plate where the world
+// should be, is a scope you cannot aim through (the Meridian's 4x was both: its eyepiece glass was opaque
+// and its magnification ring's cap sealed the tube).
 //
 //   node tools/scope-check.mjs [--out .shots/scope] [--guns meridian,warden,longbow]
 //                              [--must-see meridian] [--port 3139] [--headed]
 //
 // The dev viewer is served by vite in this process (the production build carries no dev pages), so this
-// needs no built client. CI: the screenshot and the numbers are the artifact; the check fails when a gun
-// in --must-see has a black centre.
+// needs no built client. The view is pitched down so the bright ground is behind the scope: then a plate
+// and the world are far apart in colour, and the check is a measurement, not a judgement call. CI: the
+// screenshot and the numbers are the artifact; the check fails when a gun in --must-see does not show the
+// world.
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { WEAPONS } from '../shared/weapons.js';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const arg = (name, fallback) => {
@@ -22,14 +27,20 @@ const arg = (name, fallback) => {
 };
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(arg('port', 3139));
-if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
+if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the preview)');
 const OUT = resolve(ROOT, arg('out', '.shots/scope'));
 const GUNS = arg('guns', 'meridian,warden,longbow').split(',').map((s) => s.trim()).filter(Boolean);
-/** The guns whose scope must not be black in the middle (the others are reported only). */
+/** The guns whose scope must show the world (the others are reported only). */
 const MUST_SEE = arg('must-see', 'meridian').split(',').map((s) => s.trim()).filter(Boolean);
 const HEADED = process.argv.includes('--headed');
 /** The centre of the picture: the scope's bore is on the camera's axis at full ADS. */
-const BOX = 48;
+const BOX = 96;
+/** The glass adds a little light: a pixel within this of the world's is the world, seen through it. */
+const TINT = 30;
+/** How much of the bore's box must be the world. */
+const MATCH = 0.9;
+/** The view is pitched down (radians), so the bright ground stands behind the scope. */
+const PITCH = -0.24;
 const VIEW = { width: 1280, height: 720 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(OUT, { recursive: true });
@@ -46,38 +57,72 @@ const browser = await chromium.launch({
   ],
 });
 
-/** The mean luma of the centre of a picture (0..1), measured on the shot itself. */
-async function centreLuma(page, shot) {
-  return page.evaluate(async ({ data, box }) => {
-    const img = new Image();
-    img.src = 'data:image/png;base64,' + data;
-    await img.decode();
+/**
+ * The middle of a picture against the same view without the rig: the luma, and how much of the
+ * box shows the world rather than something drawn over it.
+ */
+async function measure(page, shot, ref) {
+  return page.evaluate(async ({ a, b, box, tint }) => {
+    const load = async (data) => {
+      const img = new Image();
+      img.src = 'data:image/png;base64,' + data;
+      await img.decode();
+      return img;
+    };
+    const [ia, ib] = await Promise.all([load(a), load(b)]);
     const c = document.createElement('canvas');
-    c.width = img.width;
-    c.height = img.height;
+    c.width = ia.width;
+    c.height = ia.height;
     const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0);
-    const x = Math.round((img.width - box) / 2);
-    const y = Math.round((img.height - box) / 2);
-    const d = g.getImageData(x, y, box, box).data;
+    const pixels = (img) => {
+      g.clearRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0);
+      return g.getImageData(0, 0, c.width, c.height).data;
+    };
+    const pa = pixels(ia);
+    const pb = pixels(ib);
+    const x0 = Math.round((c.width - box) / 2);
+    const y0 = Math.round((c.height - box) / 2);
     let sum = 0;
     let max = 0;
-    for (let i = 0; i < d.length; i += 4) {
-      const l = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
-      sum += l;
-      if (l > max) max = l;
+    let same = 0;
+    let refSum = 0;
+    let whole = 0;
+    for (let y = 0; y < c.height; y++) {
+      for (let x = 0; x < c.width; x++) {
+        const i = (y * c.width + x) * 4;
+        const l = (0.2126 * pa[i] + 0.7152 * pa[i + 1] + 0.0722 * pa[i + 2]) / 255;
+        const d = Math.max(Math.abs(pa[i] - pb[i]), Math.abs(pa[i + 1] - pb[i + 1]), Math.abs(pa[i + 2] - pb[i + 2]));
+        if (d <= tint) whole++;
+        if (x < x0 || x >= x0 + box || y < y0 || y >= y0 + box) continue;
+        sum += l;
+        if (l > max) max = l;
+        refSum += (0.2126 * pb[i] + 0.7152 * pb[i + 1] + 0.0722 * pb[i + 2]) / 255;
+        if (d <= tint) same++;
+      }
     }
-    return { luma: sum / (d.length / 4), max };
-  }, { data: shot.toString('base64'), box: BOX });
+    const n = box * box;
+    return {
+      luma: sum / n,
+      max,
+      match: same / n,
+      refLuma: refSum / n,
+      whole: whole / (c.width * c.height),
+    };
+  }, { a: shot.toString('base64'), b: ref.toString('base64'), box: BOX, tint: TINT });
 }
 
-const report = { port: PORT, view: VIEW, guns: {} };
+const report = { port: PORT, view: VIEW, box: BOX, tint: TINT, guns: {} };
 let failed = false;
 try {
   const context = await browser.newContext({ viewport: VIEW });
   const page = await context.newPage();
   page.on('pageerror', (e) => console.log('PAGE ERROR:', e.message));
   for (const gun of GUNS) {
+    const def = WEAPONS[gun];
+    // A scope the HUD overlay draws (the Longbow's 8x) is not in the picture at all: the rig stands
+    // down for it, so there is no model scope to measure. Only a model scope is judged.
+    const modelScope = !!def && !def.scopeOverlay;
     const url = `http://127.0.0.1:${PORT}/dev/viewer.html?asset=viewmodel:${gun}&vm=ads&at=1`;
     await page.goto(url, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(() => window.__viewer && (window.__viewer.ready || window.__viewer.error), null, { timeout: 120000, polling: 200 });
@@ -87,6 +132,11 @@ try {
       failed = true;
       continue;
     }
+    // Look down a little, so the ground stands behind the scope: a plate and the world are then far
+    // apart in colour, and the comparison is a measurement rather than a judgement call.
+    await page.evaluate((pitch) => {
+      if (window.__vm && window.__vm.driver) window.__vm.driver.view.pitch = pitch;
+    }, PITCH);
     // A few frames for the rig to settle at the held ADS pose.
     await page.evaluate(() => new Promise((r) => {
       let n = 12;
@@ -94,12 +144,29 @@ try {
       step();
     }));
     const shot = await page.screenshot({ path: join(OUT, `${gun}-ads.png`) });
-    const { luma, max } = await centreLuma(page, shot);
+    // The reference: the same view with the rig hidden, so the world behind the scope is known.
+    await page.evaluate(() => {
+      const vs = window.__viewer.dev.ctx.engine.viewScene;
+      window.__rigHidden = [];
+      for (const o of vs.children) {
+        if (o.isLight || o.isCamera) continue;
+        window.__rigHidden.push(o);
+        o.visible = false;
+      }
+    });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const ref = await page.screenshot({ path: join(OUT, `${gun}-world.png`) });
+    await page.evaluate(() => {
+      for (const o of window.__rigHidden) o.visible = true;
+    });
+    const m = await measure(page, shot, ref);
     const want = MUST_SEE.includes(gun);
-    const black = luma < 0.02 && max < 0.08;
-    report.guns[gun] = { luma: +luma.toFixed(4), max: +max.toFixed(4), black, mustSee: want };
-    console.log(`${gun.padEnd(10)} centre luma ${luma.toFixed(4)} (max ${max.toFixed(4)})${black ? '  BLACK: the scope is not see-through' : ''}${want && black ? '  FAIL' : ''}`);
-    if (want && black) failed = true;
+    const black = m.luma < 0.02 && m.max < 0.08;
+    const seesWorld = modelScope ? m.match >= MATCH : true;
+    report.guns[gun] = { luma: +m.luma.toFixed(4), max: +m.max.toFixed(4), refLuma: +m.refLuma.toFixed(4), match: +m.match.toFixed(3), modelScope, black, seesWorld, mustSee: want };
+    const note = black ? '  BLACK: the scope is not see-through' : !seesWorld ? '  CLOSED: something is drawn over the world' : modelScope ? '' : '  (the HUD overlay draws this scope)';
+    console.log(`${gun.padEnd(10)} centre luma ${m.luma.toFixed(4)} (world ${m.refLuma.toFixed(4)}, max ${m.max.toFixed(4)}), world through the bore ${(m.match * 100).toFixed(1)}%${note}${want && (black || !seesWorld) ? '  FAIL' : ''}`);
+    if (want && (black || !seesWorld)) failed = true;
   }
   await context.close();
 } finally {
@@ -107,5 +174,5 @@ try {
   await vite.close();
 }
 writeFileSync(join(OUT, 'scope.json'), `${JSON.stringify(report, null, 2)}\n`);
-console.log(failed ? 'FAIL: a scope is black in the middle' : 'PASS: every scope shows the world');
+console.log(failed ? 'FAIL: a scope does not show the world' : 'PASS: every scope shows the world');
 process.exit(failed ? 1 : 0);

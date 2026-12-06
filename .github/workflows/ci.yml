@@ -72,7 +72,8 @@ jobs:
             # real jump and L keys, a fall, RISE's two-shot); the owner's laptop runs them all on its GPU.
             run: node tools/killcam-check.mjs --quality low --view 821x462 --only gun,knife,skip,board,fall,twoshot --shots ci-out
           # The scope of a rifle you can see through (9.6): the viewmodel preview at full ADS, seen through
-          # the shooter's eyes, and the luma at the centre of the picture. The Meridian's 4x was a black disc.
+          # the shooter's eyes, and the middle of the picture against the same view without the rig: what
+          # shows through a scope must be the world that is there. The Meridian's 4x was a black disc.
           - check: scope
             group: scope
             run: node tools/scope-check.mjs --out ci-out/scope --must-see meridian
