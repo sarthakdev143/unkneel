@@ -4587,6 +4587,11 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   replay from its eyes, the last victim's body drawn and the crosshair on it, no program linked on a frame of it, the app
   `live` until it is over, then the Debrief; its CI leg `potm`) and `--only potm-rise` (RISE's comeback: dropped, it drops
   its dropper from its knees, drops another, finishes the first); `--video` films either with the page's own audio.
+  The server's rooms draw with a **seeded** dice (`--seed <n>`, the server's own dice without it): the room code, the
+  bot names and the match's seed come from it, so the same match is staged every time, two builds are compared on the same
+  clip, and a run can be repeated for the same pictures. The frame-cost check's control is the frames the **spectator
+  camera** drew in the same fight (the same world, the same bots, the same moment), not the local player's first-person
+  frames: fifty frames of one player standing still are not what a clip with more in it is measured against.
 
 ### 7.6 Camera ownership
 
