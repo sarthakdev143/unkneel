@@ -154,12 +154,37 @@ const RAW = [
   // --------------------------------------------------------- vehicles ----
   {
     id: 'sedan', name: 'Sedan', category: 'vehicle', size: [1.8, 1.45, 4.5], surface: 'painted_metal', variants: ['white', 'grey', 'blue', 'red'],
-    boxes: [box(-0.9, 0, -2.25, 0.9, 0.92, 2.25), box(-0.8, 0.92, -0.55, 0.8, 1.45, 1.25, { surface: 'glass', pen: 0.35 })],
+    // The collision is what is drawn (2026-12-07: the owner's "invisible edges of objects block the
+    // bullet"): the nose, the flank from the sills up, the shoulder over the belt, the cabin's glass
+    // and the four wheels. The air under the car and under the nose is open, so a bullet may pass
+    // under it; the flank stops a round as the picture says it does.
+    boxes: [
+      box(-0.87, 0.19, -2.23, 0.87, 0.79, -1.74),
+      box(-0.87, 0.19, -1.74, 0.87, 0.70, 2.23),
+      box(-0.87, 0.70, -1.74, 0.87, 0.91, 2.23),
+      box(-0.82, 0.90, -0.62, 0.82, 1.42, 1.28, { surface: 'glass', pen: 0.35 }),
+    ],
     desc: 'Dusty four-door saloon, front toward -Z, flat tyres, one cracked window. Bonnet and boot are jumpable; the cabin glass is penetrable.',
   },
   {
     id: 'pickup', name: 'Pickup Truck', category: 'vehicle', size: [1.9, 1.8, 5.3], surface: 'painted_metal', variants: ['white', 'tan', 'green'],
-    boxes: [box(-0.95, 0, -2.65, 0.95, 1.02, 2.65), box(-0.88, 1.02, -1.15, 0.88, 1.8, 0.5, { surface: 'glass', pen: 0.35 })],
+    // The collision is what is drawn (2026-12-07): the nose, the cab's flank, the cab's glass, the
+    // underbody panel, the bed's floor and its four walls, and the four wheels. The load bed is OPEN:
+    // a bullet may go down into it and stop at its floor, and a bullet may pass under the truck.
+    boxes: [
+      box(-0.92, 0.44, -2.65, 0.92, 0.97, -2.30),
+      box(-0.92, 0.40, -2.30, 0.92, 1.04, -1.26),
+      box(-0.92, 0.38, -1.26, 0.92, 1.03, 0.53),
+      box(-0.88, 1.02, -1.17, 0.88, 1.76, 0.52, { surface: 'glass', pen: 0.35 }),
+      box(-0.845, 0.39, -2.45, 0.845, 0.41, 2.45, { pen: 0.3 }),
+      box(-0.845, 0.62, 0.53, 0.845, 0.66, 2.585, { pen: 0.3 }),
+      box(-0.92, 0.40, 0.53, -0.85, 1.02, 2.585, { pen: 0.3 }),
+      box(0.85, 0.40, 0.53, 0.92, 1.02, 2.585, { pen: 0.3 }),
+      box(-0.845, 0.66, 0.52, 0.845, 1.02, 0.54, { pen: 0.3 }),
+      box(-0.89, 0.48, 2.575, 0.89, 1.02, 2.62, { pen: 0.3 }),
+      box(-0.845, 0.64, 1.08, -0.625, 0.86, 1.92, { pen: 0.3 }),
+      box(0.625, 0.64, 1.08, 0.845, 0.86, 1.92, { pen: 0.3 }),
+    ],
     desc: 'Single-cab utility pickup, front toward -Z, open load bed with a tarp roll and jerry cans.',
   },
   {
@@ -243,6 +268,13 @@ const RAW = [
   },
   {
     id: 'bench', name: 'Bench', category: 'street', size: [1.6, 0.45, 0.5], surface: 'wood_planks', pen: 0.2,
+    // The seat and the two cast end frames (2026-12-07): the space under the bench is open air, as it
+    // is drawn, so a bullet passes under it and stops at the slats.
+    boxes: [
+      box(-0.798, 0.408, -0.246, 0.798, 0.448, 0.246),
+      box(-0.623, 0, -0.24, -0.577, 0.407, 0.24),
+      box(0.577, 0, -0.24, 0.623, 0.407, 0.24),
+    ],
     desc: 'Backless slatted timber bench on cast legs.',
   },
   // -------------------------------------------- structures / furniture ----
@@ -255,10 +287,26 @@ const RAW = [
   },
   {
     id: 'table', name: 'Table', category: 'furniture', size: [1.6, 0.78, 0.8], surface: 'wood_planks', pen: 0.2,
+    // The top and the four legs (2026-12-07): the space under the top is open air, as it is drawn.
+    boxes: [
+      box(-0.798, 0.732, -0.39, 0.798, 0.776, 0.39),
+      box(-0.7575, 0, -0.37, -0.6725, 0.732, -0.285),
+      box(-0.7575, 0, 0.285, -0.6725, 0.732, 0.37),
+      box(0.6725, 0, -0.37, 0.7575, 0.732, -0.285),
+      box(0.6725, 0, 0.285, 0.7575, 0.732, 0.37),
+    ],
     desc: 'Plain heavy work table with scattered papers and a mug.',
   },
   {
     id: 'desk', name: 'Office Desk', category: 'furniture', size: [1.5, 0.76, 0.75], surface: 'wood_planks', pen: 0.25,
+    // The top, the panel leg, the modesty panel and the pedestal (2026-12-07): the knee hole under the
+    // top is open air, as it is drawn.
+    boxes: [
+      box(-0.748, 0.722, -0.373, 0.748, 0.754, 0.373),
+      box(-0.735, 0, -0.33, -0.709, 0.722, 0.33),
+      box(-0.71, 0.278, -0.309, 0.28, 0.722, -0.291),
+      box(0.28, 0, -0.31, 0.72, 0.722, 0.38),
+    ],
     desc: 'Laminate office desk with a modesty panel, drawer pedestal, dead monitor and keyboard.',
   },
   {

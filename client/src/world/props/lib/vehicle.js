@@ -286,6 +286,10 @@ export function archAt(z, zc, yc, radius) {
 
 /**
  * Wheel-well liner: the dark half barrel behind an arch, closed at the back.
+ *
+ * It is not part of the collision (2026-12-07): a liner is a thin shell inside the arch, and a
+ * round goes through it and through the tyre, as it does in the picture. The arch therefore stays
+ * open air, and the wheel's own box is the tyre alone.
  * @param {any} kit @param {any} slot @param {number} side +1 / -1
  * @param {number[]} c arch centre [xFace, y, z]  @param {number} radius  @param {number} depth
  */
@@ -295,7 +299,7 @@ export function wheelWell(kit, slot, side, c, radius, depth, color = 0x0b0b0b) {
     const a = Math.PI * (side > 0 ? 1 - u : u);
     return [c[0] - side * depth * v, c[1] + Math.sin(a) * radius, c[2] + Math.cos(a) * radius];
   };
-  kit.sheet(slot, n, 1, fn, { color, occlude: false });
+  kit.sheet(slot, n, 1, fn, { color, occlude: false, solid: false });
   // Back wall.
   const x = c[0] - side * depth;
   for (let k = 0; k < n; k++) {
@@ -305,13 +309,16 @@ export function wheelWell(kit, slot, side, c, radius, depth, color = 0x0b0b0b) {
     const p1 = [x, c[1] + Math.sin(a1) * radius, c[2] + Math.cos(a1) * radius];
     const p2 = [x, c[1] - 0.12, c[2] + Math.cos(a1) * radius];
     const p3 = [x, c[1] - 0.12, c[2] + Math.cos(a0) * radius];
-    if (side > 0) kit.quad(slot, p1, p0, p3, p2, { color });
-    else kit.quad(slot, p0, p1, p2, p3, { color });
+    if (side > 0) kit.quad(slot, p1, p0, p3, p2, { color, solid: false });
+    else kit.quad(slot, p0, p1, p2, p3, { color, solid: false });
   }
 }
 
 /**
  * A road wheel with its outer face toward `side`. The inner face is a plain disc.
+ *
+ * The wheel is NOT part of the collision (2026-12-07): rubber and alloy do not stop a round, and
+ * the arch it sits in stays open air (nothing invisible blocks a bullet there).
  * @param {any} kit
  * @param {{tyre: any, rim: any}} slots
  * @param {number[]} at wheel centre  @param {number} side +1 / -1
@@ -330,29 +337,31 @@ export function wheel(kit, slots, at, side, o) {
   const hub = o.hub ?? rr * 0.34;
   const rimColor = o.rimColor ?? 0x8a8d90;
   kit.push(at, side > 0 ? null : [0, Math.PI, 0]);
-  // Tyre: inner disc, tread with rounded shoulders, outer sidewall down to the rim.
-  kit.lathe(slots.tyre, [0, 0, 0], [[R - 0.035, -hw], [R, -hw + 0.03], [R, hw - 0.035], [R - 0.022, hw - 0.004], [rr + 0.008, hw + 0.004]], { axis: 'x', segs, crease: 50, capTop: false, capBottom: true, color: o.tyreColor ?? 0x1b1b1c });
-  // Wheel: rim well, the disc and the hub face.
-  const face = hw - 0.012 - dish;
-  kit.lathe(slots.rim, [0, 0, 0], [[rr + 0.008, hw + 0.004], [rr - 0.02, hw - 0.012 - dish * 0.55], [hub + 0.03, face], [hub, face + 0.02]], { axis: 'x', segs, crease: 38, capTop: true, capBottom: false, color: rimColor });
-  if (o.holes) {
-    // Vent slots: dark patches on the disc.
-    const r0 = hub + 0.045;
-    const r1 = rr - 0.035;
-    const slope = (dish * 0.45) / Math.max(0.01, rr - 0.05 - hub);
-    const x0 = face + 0.002 + slope * (r0 - hub - 0.03);
-    const x1 = face + 0.002 + slope * (r1 - hub - 0.03);
-    for (let k = 0; k < o.holes; k++) {
-      const a = (k / o.holes) * Math.PI * 2 + 0.3;
-      const da = (Math.PI / o.holes) * 0.42;
-      const p = (r, ang, x) => [x, Math.sin(ang) * r, Math.cos(ang) * r];
-      kit.quad(slots.tyre, p(r0, a - da, x0), p(r0, a + da, x0), p(r1, a + da * 0.8, x1), p(r1, a - da * 0.8, x1), { color: 0x070707 });
+  kit.nonSolid(() => {
+    // Tyre: inner disc, tread with rounded shoulders, outer sidewall down to the rim.
+    kit.lathe(slots.tyre, [0, 0, 0], [[R - 0.035, -hw], [R, -hw + 0.03], [R, hw - 0.035], [R - 0.022, hw - 0.004], [rr + 0.008, hw + 0.004]], { axis: 'x', segs, crease: 50, capTop: false, capBottom: true, color: o.tyreColor ?? 0x1b1b1c });
+    // Wheel: rim well, the disc and the hub face.
+    const face = hw - 0.012 - dish;
+    kit.lathe(slots.rim, [0, 0, 0], [[rr + 0.008, hw + 0.004], [rr - 0.02, hw - 0.012 - dish * 0.55], [hub + 0.03, face], [hub, face + 0.02]], { axis: 'x', segs, crease: 38, capTop: true, capBottom: false, color: rimColor });
+    if (o.holes) {
+      // Vent slots: dark patches on the disc.
+      const r0 = hub + 0.045;
+      const r1 = rr - 0.035;
+      const slope = (dish * 0.45) / Math.max(0.01, rr - 0.05 - hub);
+      const x0 = face + 0.002 + slope * (r0 - hub - 0.03);
+      const x1 = face + 0.002 + slope * (r1 - hub - 0.03);
+      for (let k = 0; k < o.holes; k++) {
+        const a = (k / o.holes) * Math.PI * 2 + 0.3;
+        const da = (Math.PI / o.holes) * 0.42;
+        const p = (r, ang, x) => [x, Math.sin(ang) * r, Math.cos(ang) * r];
+        kit.quad(slots.tyre, p(r0, a - da, x0), p(r0, a + da, x0), p(r1, a + da * 0.8, x1), p(r1, a - da * 0.8, x1), { color: 0x070707 });
+      }
     }
-  }
-  if (o.flat) {
-    // The carcass spreads where it meets the ground.
-    const drop = R - 0.01;
-    kit.pillow(slots.tyre, [0, -drop + 0.035, 0], [o.width + 0.05 * o.flat, 0.09, R * (0.9 + 0.5 * o.flat)], { segs: 6, rings: 2, power: 2.6, color: o.tyreColor ?? 0x1b1b1c });
-  }
+    if (o.flat) {
+      // The carcass spreads where it meets the ground.
+      const drop = R - 0.01;
+      kit.pillow(slots.tyre, [0, -drop + 0.035, 0], [o.width + 0.05 * o.flat, 0.09, R * (0.9 + 0.5 * o.flat)], { segs: 6, rings: 2, power: 2.6, color: o.tyreColor ?? 0x1b1b1c });
+    }
+  });
   kit.pop();
 }

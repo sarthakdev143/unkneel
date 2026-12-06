@@ -93,8 +93,8 @@ test('spawn counts: 10 per team, 21 FFA, mirrored east / west', () => {
 
 // Props: the facade and street dressing (2026-11-30) is several hundred instances of a few dozen kit
 // props, drawn instanced; what bounds it is the triangle and draw-call budget (tests/environment-budget).
-test('budgets: solids <= 1800, props <= 700, lights <= 16', () => {
-  assert.ok(def.solids.length <= 1800, `solids ${def.solids.length}`);
+test('budgets: solids <= 1900, props <= 700, lights <= 16', () => {
+  assert.ok(def.solids.length <= 1900, `solids ${def.solids.length}`);
   assert.ok(def.props.length <= 700, `props ${def.props.length}`);
   assert.ok(def.lights.length <= MAP_MAX_LIGHTS, `lights ${def.lights.length}`);
   assert.ok(def.cinematic.length >= 4);

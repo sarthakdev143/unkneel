@@ -2429,7 +2429,7 @@ Semantics:
   standing height. Effects and bodies pass `RAY.OBJECT` (they never rest on a player clip).
 - **`isCovered`**: ray straight up with `RAY.BULLET`; true if something is within `maxDist`.
 
-Cost targets: `raycast` ≤ 3 µs typical on an 1800-solid map, `moveBox` ≤ 8 µs.
+Cost targets: `raycast` ≤ 3 µs typical on a 1900-solid map, `moveBox` ≤ 8 µs.
 
 ### 5.2 `shared/sim/movement.js`
 
@@ -3012,7 +3012,7 @@ Authoring rules for map owners:
   Possible enemies: the other team's spawns and every FFA spawn (a team falls back to those, 6.1); for
   an FFA spawn, every other spawn. Copies of one spot are one spawn.
 - Every interior needs at least one `light()`; stay within 16 lights.
-- Target ≤ 1800 solids (including prop solids) and ≤ 450 prop instances per map.
+- Target ≤ 1900 solids (including prop solids) and ≤ 450 prop instances per map. (The prop collision describes what is drawn, 13.5, and a prop with open spaces costs a few more solids than a solid block: Sandhaven, the largest map, holds 1847.)
 - Every doorway, alley and gap a player is meant to pass is at least **1.0 m** wide (the hull is
   0.7 m; the reachability grid guarantees detection from 0.95 m).
 - Map tests live in `tests/map-<id>-*.test.js` and MUST assert `validateMap(def)` is empty **and**
@@ -6135,7 +6135,18 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    coincide with the collision box within **2 cm**, because bullet holes are placed on that box;
    for every other colliding prop the solid parts of the visual MUST stay inside its boxes and
    fill them as far as the silhouette allows (bodies and bullets stop at the box; `fx` shows
-   debris but no hole there).
+   debris but no hole there); **and no box may stand in the open air of a prop**: a bullet must never
+   stop where the player sees nothing (the owner's 2026-12-07: "there are bugs where invisible edges
+   of objects block the bullet, physics makes no sense there, the bullet should pass through the
+   edges no?"). A prop's open spaces are open: under a table, under a bench, under a car, and the
+   load bed of a pickup (which used to carry an invisible lid). What a prop draws but does not
+   collide says so in the visual (`kit.nonSolid`, `{ solid: false }`): the wheels and their liners,
+   the cargo in a bed, the bumpers, the exhaust, the mirrors, the mud flaps, the small trim on a desk
+   (13.5). `tests/props-collision` traces real bullets through each of them. The fit report
+   measures the open air of every box as well (`air`: the faces that stand where nothing is drawn), so
+   the dev tool names a prop that still carries one; a prop whose collision is a deliberate solid block
+   over an open structure (a rack's beams, a barrier's flare, a pallet's slats) is reported there, not
+   failed.
 4. **Static decals** from `mapDef.decals` (all `DECAL_KINDS`), oriented by the basis of the
    `Decal` typedef (`v` = +Y on walls, −Z on floors / ceilings; `u = cross(v, normal)`; `rot`
    counter-clockwise seen from the normal side; lettering reads left to right along `u`), offset
@@ -8627,6 +8638,8 @@ gap jumps from that ground open no high ground beyond a per-map allowance (tests
 Drydock the container tops at deck height, Sandhaven its first-floor terraces with their parapets
 and the ruin's broken wall tops up to 4.4 m, Railyard nothing, the test range nothing), and no route ends on a roof
 above first-floor level (3.3 m; Sandhaven's market hall roofs carry clip lids).
+
+**The boxes are what is drawn** (2026-12-07, the owner: "there are bugs where invisible edges of objects block the bullet, physics makes no sense there, the bullet should pass through the edges no?"). A prop's collision may not stand in the open air the player can see through: the space under a table, a bench or a car is air, and so is the load bed of a pickup (its lid used to be a solid box the player never saw). The five props that are drawn as open things say so with several boxes: the `sedan` (nose, flank, shoulder, cabin glass), the `pickup` (nose, bonnet, cab, glass, underbody, the bed's floor and walls, bulkhead, tailgate, wheel housings), the `bench` (seat and two end frames), the `table` (top and four legs) and the `desk` (top, panel leg, modesty panel, pedestal). What a prop draws but does not collide says so in the visual (`kit.nonSolid`, `{ solid: false }`): the wheels and their liners (rubber and alloy do not stop a round), the cargo in a bed, the bumpers, the exhaust, the mirrors, the mud flaps and the small trim on a desk. `tests/props-collision` traces real bullets through each of them: a round passes the open air and stops at the material. The props that still carry a solid block over an open structure (a pallet's slats, a rack's beams, a barrier's flare, a pole) are named by the fit report's `air` measure and are a backlog, not a rule broken.
 
 **decals** (`PropDef.decals` / `PropBox.decals`): the visible faces coincide with the collision
 box within 2 cm, so bullet-hole decals may be placed on it. True for: `container_20`,
