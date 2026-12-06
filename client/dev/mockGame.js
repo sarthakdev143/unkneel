@@ -103,6 +103,8 @@ export function createMockGame(ctx, opts = {}) {
   let loadout = sanitizeLoadout({ ...DEFAULT_LOADOUT });
   let script = 'idle';
   let scriptTime = 0;
+  /** The camera's pitch: the mock's own script never looks up or down, a preview may ask it to. */
+  let pitch = 0;
   let acc = 0;
   let seq = 0;
   let nextProjectileId = 1;
@@ -222,7 +224,7 @@ export function createMockGame(ctx, opts = {}) {
     view.y = lerp(prev.y, cur.y, a) + eyeHeight(crouchT) + lerp(leanA.y, leanB.y, a);
     view.z = cur.z + lerp(leanA.z, leanB.z, a);
     view.yaw = spawn.yaw;
-    view.pitch = 0;
+    view.pitch = pitch;
     view.fov = def ? adsFov(verticalFov(ctx.settings.get('fov')), def, ads) : verticalFov(ctx.settings.get('fov'));
     view.scopeFov = view.fov;
     view.speed = Math.hypot(cur.vx, cur.vz);
@@ -264,6 +266,10 @@ export function createMockGame(ctx, opts = {}) {
         copyPlayerState(prev, cur);
       }
       view.weaponId = id;
+    },
+    /** The camera's pitch in radians: a preview that needs the view to look down (the scope check). */
+    setPitch(value) {
+      pitch = Number.isFinite(Number(value)) ? Number(value) : 0;
     },
     setScript(name) {
       script = MOCK_SCRIPTS.includes(name) ? name : 'idle';

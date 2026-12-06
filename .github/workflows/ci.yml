@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise, killcam, potm (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise, killcam, potm, scope (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -71,6 +71,12 @@ jobs:
             # A software frame takes seconds: a smaller page and the deaths that cover every path (a gun, the knife, the
             # real jump and L keys, a fall, RISE's two-shot); the owner's laptop runs them all on its GPU.
             run: node tools/killcam-check.mjs --quality low --view 821x462 --only gun,knife,skip,board,fall,twoshot --shots ci-out
+          # The scope of a rifle you can see through (9.6): the viewmodel preview at full ADS, seen through
+          # the shooter's eyes, and the middle of the picture against the same view without the rig: what
+          # shows through a scope must be the world that is there. The Meridian's 4x was a black disc.
+          - check: scope
+            group: scope
+            run: node tools/scope-check.mjs --out ci-out/scope --must-see meridian
           # Play of the Match (7.5): a bot's triple ends the match on its score limit; the title card, the replay from its eyes
           # (the last victim's body drawn and the crosshair on it: rendered pixels), the app live until it ends, then the
           # Debrief. Its own runner: the killcam leg is near half an hour in software WebGL.

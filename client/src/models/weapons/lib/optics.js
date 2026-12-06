@@ -294,7 +294,9 @@ export function scope3x(t, o) {
     knob(pen, { axis: 'x', at: [0.0168, axisY + 0.004, o.z + 0.006], r: 0.0082, h: 0.007, seg: 14 });
     t.pen('polymer').cyl(0.0206, 0.012, { at: [0, axisY, zr + 0.004], seg: 22, bore: eye, bevel: 0.0016, fine: true });
     screw(steel, { axis: 'y', at: [0, axisY + 0.0347, o.z + 0.006], r: 0.003, h: 0.0006 });
-    lensFace(t.pen('glass_lens'), { at: [0, axisY, zf + 0.008], r: 0.0172, facing: -1, bulge: 0.002 });
+    // The objective's glass, like the eyepiece's, in the see-through sight glass: it is 23 cm from the
+    // eye, but it still fills the bore, so an opaque finish there is a dark disc in the middle of the aim.
+    lensFace(t.lens(), { at: [0, axisY, zf + 0.008], r: 0.0172, facing: -1, bulge: 0.002 });
   }
   lensFace(t.lens(), { at: [0, axisY, zr - 0.004], r: eye, facing: 1, bulge: 0.001 });
   kit.reticle({ at: [0, axisY, zr - 0.0055], kind: 'chevron', r: eye * 0.99, color: o.color });
@@ -332,12 +334,18 @@ export function scope4x(t, o) {
   knob(pen, { axis: 'x', at: [0.0152, axisY, saddle], r: 0.0082, h: 0.011, seg: 14 });
   const steel = t.hardware();
   if (kit.detail) {
-    // The magnification ring under the tube and the turret's index cap.
-    pen.lathe([[zr - 0.03, R + 0.0052], [zr - 0.019, R + 0.0052]], { at, seg: 18, flat: true, fine: true });
+    // The magnification ring under the tube and the turret's index cap. The ring is a collar
+    // around the tube, bored through: a lathe caps its ends with a disc, and a disc across the
+    // bore seals the scope (the owner, 2026-12-29: the aim was a flat plate in the middle).
+    pen.cyl(R + 0.0052, 0.011, { at: [0, axisY, zr - 0.0245], seg: 18, bore: R - 0.0005, flat: true, fine: true });
     steel.cyl(0.0062, 0.0018, { axis: 'y', at: [0, axisY + 0.0195, saddle], seg: 10, fine: true });
   }
-  lensFace(t.pen('glass_lens'), { at: [0, axisY, zr - 0.004], r: eye - 0.0012, facing: 1, bulge: 0.0012 });
-  lensFace(t.pen('glass_lens'), { at: [0, axisY, zf + 0.006], r: obj - 0.003, facing: -1, bulge: 0.0022, seg: 20 });
+  // The glass the shooter looks through, at both ends, in the see-through sight glass: the eyepiece's
+  // back is 8 cm from the eye and its objective is 29 cm off, so an opaque finish at either end is a
+  // black disc in the middle of the aim (the owner's report, 2026-12-29). Thin coated glass: the world
+  // shows through it, and the sight's own mil-dot cross is what the eye reads.
+  lensFace(t.lens(), { at: [0, axisY, zr - 0.004], r: eye - 0.0012, facing: 1, bulge: 0.0012 });
+  lensFace(t.lens(), { at: [0, axisY, zf + 0.006], r: obj - 0.003, facing: -1, bulge: 0.0022, seg: 20 });
   // One ring clamps the tube to the rail.
   const ringOut = kit.round([[-R - 0.004, o.y + 0.002], [R + 0.004, o.y + 0.002], [R + 0.004, axisY + R * 0.4, 0.005], [R * 0.6, axisY + R + 0.004, 0.005], [-R * 0.6, axisY + R + 0.004, 0.005], [-R - 0.004, axisY + R * 0.4, 0.005]], 2);
   const ringHole = circlePts(0, axisY, R * 0.985, kit.seg(16));
@@ -377,8 +385,9 @@ export function scope8x(t, o) {
   knob(pen, { axis: 'x', at: [0.017, axisY, saddle], r: 0.0115, h: 0.014, seg: 16 });
   knob(pen, { axis: 'x', at: [-0.017, axisY, saddle], r: 0.0125, h: -0.012, seg: 16 });
   if (kit.detail) {
-    // Magnification ring and turret index caps.
-    pen.lathe([[zr - 0.05, 0.0225], [zr - 0.036, 0.0225]], { at, seg: 20, flat: true, fine: true });
+    // Magnification ring and turret index caps. The ring is bored through, like the 4x's: a cap
+    // across the bore seals the tube (the owner, 2026-12-29).
+    pen.cyl(0.0225, 0.014, { at: [0, axisY, zr - 0.043], seg: 20, bore: 0.02, flat: true, fine: true });
     steel.cyl(0.0085, 0.002, { axis: 'y', at: [0, axisY + 0.033, saddle], seg: 12, fine: true });
   }
   lensFace(t.pen('glass_lens'), { at: [0, axisY, zr - 0.004], r: 0.0186, facing: 1, bulge: 0.0015 });
