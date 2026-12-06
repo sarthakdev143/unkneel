@@ -232,7 +232,11 @@ export function createServerEvents(g) {
         if (replay()) return;
         if (ev.killer === you && !local) {
           const ids = medalIds(ev.medals);
-          bus.emit(EV.SCORE_POPUP, { points: ev.score, label: ev.headshot ? 'HEADSHOT' : 'KILL', medals: ids });
+          // The popup stacks (streaks), newest on top: the headshot's own points first, so the kill's line,
+          // named, stands over its bonus ("+100 ELIMINATED NAME", then "+25 HEADSHOT" under it).
+          const head = ev.headshot ? Math.min(SCORE.HEADSHOT, ev.score) : 0;
+          if (head > 0) bus.emit(EV.SCORE_POPUP, { points: head, label: 'HEADSHOT', medals: [] });
+          bus.emit(EV.SCORE_POPUP, { points: ev.score - head, label: 'KILL', medals: ids });
           for (const id of ids) bus.emit(EV.MEDAL, { id, name: MEDAL_NAMES[id] || id.toUpperCase() });
         }
         if (ev.assists.includes(you)) bus.emit(EV.SCORE_POPUP, { points: SCORE.ASSIST, label: 'ASSIST', medals: [] });

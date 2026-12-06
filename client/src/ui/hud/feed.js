@@ -5,6 +5,8 @@
 // `kind`): RISE's lines, written by its own module (rise.js) through push() and decorate, and MOST WANTED's
 // (bounty.js), whose last words (`tail`: "MOST WANTED", "bounty") follow the second name. Your own kill
 // (`mine`) carries a brass hairline under its row, drawn in with scaleX as the row comes in, once.
+// A kill that earned a rare medal carries its word after the victim, in brass, for everyone (`tag`:
+// "SHUTDOWN", "MASSACRE", "UNSTOPPABLE"), written by the medal HUD (medals.js) through addDecorator.
 
 import { EV } from '../../../../shared/events.js';
 import { h, textCell, flag, variant, pulse } from './util.js';
@@ -26,7 +28,7 @@ export function createFeed(hud) {
     life: LIFE_MS,
     insert: 'end',
     rowVar: 'var(--hud-feed-row)',
-    createItem: () => ({ note: '', killer: '', victim: '', cause: 'world', headshot: false, killerTone: '', victimTone: '', verb: '', kind: '', tail: '', mine: false, drawn: true }),
+    createItem: () => ({ note: '', killer: '', victim: '', cause: 'world', headshot: false, killerTone: '', victimTone: '', verb: '', kind: '', tail: '', tag: '', mine: false, drawn: true }),
     createCells(row) {
       const box = h('div', 'hud-feed__box', row);
       const killer = h('span', 'hud-feed__name', box);
@@ -37,6 +39,7 @@ export function createFeed(hud) {
       const verb = h('span', 'hud-feed__verb', box);
       const victim = h('span', 'hud-feed__name', box);
       const tail = h('span', 'hud-feed__tail', box);
+      const tag = h('span', 'hud-feed__tag', box);
       const line = h('i', 'hud-feed__line', box);
       return {
         draw: pulse(line, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 320 }),
@@ -54,6 +57,8 @@ export function createFeed(hud) {
         setNoKiller: flag(killer, 'is-hidden'),
         setHead: flag(head, 'is-on'),
         setNote: flag(box, 'is-note'),
+        setTag: textCell(tag),
+        setTagOn: flag(tag, 'is-on'),
       };
     },
     render(c, item) {
@@ -69,6 +74,8 @@ export function createFeed(hud) {
       c.setTail(note ? '' : item.tail);
       c.setKind(note ? '' : item.kind);
       c.setHead(!note && !item.verb && item.headshot);
+      c.setTag(note ? '' : item.tag);
+      c.setTagOn(!note && item.tag !== '');
       setGlyph(c.glyph, item.cause);
       c.setMine(item.mine);
       // Drawn in once, as the row comes in: a shift moves it to another row already drawn, and a row
@@ -87,6 +94,8 @@ export function createFeed(hud) {
 
   // Payloads are pooled by their producer: copy the fields inside the fill callback, synchronously.
   let pending = null;
+  /** More writers of a kill's row, after `decorate` (RISE's): the medal HUD's tag. */
+  const decorators = [];
   const fillKill = (item) => {
     const p = pending;
     // A death without a killer (fall, kill plane) or by one's own grenade: the name, then the cause.
@@ -103,11 +112,14 @@ export function createFeed(hud) {
     item.tail = '';
     item.mine = p.killerRelation === 'self' && !solo;
     item.drawn = false;
+    item.tag = '';
     if (api.decorate) api.decorate(item, p);
+    for (let i = 0; i < decorators.length; i++) decorators[i](item, p);
   };
   let noteText = '';
   const fillNote = (item) => {
     item.note = noteText;
+    item.tag = '';
     item.killer = '';
     item.victim = '';
     item.cause = 'world';
@@ -116,10 +128,11 @@ export function createFeed(hud) {
     item.tail = '';
     item.mine = false;
   };
-  /** Another module's row: a reused item's tail never carries over into a row that says none. */
+  /** Another module's row: a reused item's tail and tag never carry over into a row that says none. */
   let extFill = null;
   const fillExt = (item) => {
     item.tail = '';
+    item.tag = '';
     extFill(item);
   };
   function note(text) {
@@ -146,8 +159,13 @@ export function createFeed(hud) {
     reset() {
       list.clear();
     },
-    /** A row of another module's (RISE, MOST WANTED): `fill(item)` writes it, synchronously (its `tail` starts empty). */
+    /** Another writer of every kill row, after `decorate`: `fn(item, killPayload)` (the medal HUD's tag). */
+    addDecorator(fn) {
+      decorators.push(fn);
+    },
+    /** A row of another module's (RISE, MOST WANTED): `fill(item)` writes it, synchronously (its `tail` and `tag` start empty). */
     push(fill) {
+      // a pooled row may still hold a kill's tag: another module's row starts without one
       extFill = fill;
       list.push(fillExt, hud.now());
       extFill = null;

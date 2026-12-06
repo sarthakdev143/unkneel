@@ -1,6 +1,6 @@
 {
  "main": "2120635",
- "buildId": "1.0.0+4bebdae1",
+ "buildId": "1.0.0+14571ff7",
  "melee": {
   "id": "knife",
   "name": "Combat Knife",
@@ -41,8 +41,8 @@
   "aim": "357e0d76b6e8df9f5a9509cc18cb029e538a94304f58ba067a8a348532411d58",
   "pred": "43445dd6c3f860787cb657c5cbb16d86f25445ab4f589046367a875bcfeac560",
   "server": "46b8733e236e5c295302427a8652cac06c3eae0ddb37fb0f5f464de3648f3cb4",
-  "serverEvents": "9bd69b76578453db30465cc5b445d296c69f0b47a9c3366affe760c53116739c",
-  "local": "b0d6715e9618cdb2c44075d5510d1a43db70f1665cf096639cdaab3bc85b424d",
+  "serverEvents": "895dd3f09e05c4741c51dc8c7ba748c49d70457237493c987a4144389711047c",
+  "local": "d3967347c400dad8248e1178b8a54f3b67db4aa828084bf4b942b8b53c1da365",
   "cam": "d784760dce6c232252bce2a8fe7598c9c11cd1a8a528781ef57b42bdf4f3c050"
  },
  "chunks": {
@@ -309,7 +309,7 @@
    "headshot": false,
    "assists": [],
    "dist": 1.1999999999999984,
-   "medals": 1,
+   "medals": 16385,
    "streak": 1,
    "score": 100,
    "killerHp": 100,
@@ -359,7 +359,7 @@
    "headshot": false,
    "assists": [],
    "dist": 1.2500000000000016,
-   "medals": 4,
+   "medals": 16388,
    "streak": 2,
    "score": 100,
    "killerHp": 100,
@@ -409,7 +409,7 @@
    "headshot": false,
    "assists": [],
    "dist": 1.1999999999999984,
-   "medals": 8,
+   "medals": 20488,
    "streak": 3,
    "score": 100,
    "killerHp": 100,

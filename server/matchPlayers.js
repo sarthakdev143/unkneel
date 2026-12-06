@@ -38,6 +38,9 @@ const HEAR_RELOAD = 6;
  */
 export const SPAWN_PROTECTION_CAP_MS = SPAWN_PROTECTION * 1000 + 250;
 
+/** A chosen switch whose draw ends later than this after it began is not one (QUICK DRAW): every holster plus draw is shorter. */
+const QUICK_DRAW_ASK_MS = 2000;
+
 const _out = createSimOut();
 const _idleCmd = createInputCmd();
 
@@ -85,6 +88,18 @@ export function createMatchPlayer(match, roomPlayer) {
     chainKills: 0,
     lastKilledBy: 0,
     flashedUntil: 0,
+    // Medals (CONTRACT 6.4 Medals, server/scoring.js awardMedals).
+    /** Server ms until which a flash blinds this player, worked out here for everyone (a bot's own AI reads flashedUntil). */
+    blindUntil: 0,
+    /** Deaths since this player's last kill (COMEBACK). */
+    deathsInRow: 0,
+    /** A chosen weapon switch under way: the slot it goes to (-1: none) and when it began (runCmd). */
+    drawTo: -1,
+    drawAskedAt: 0,
+    /** Server ms a chosen switch finished drawing the weapon now in the hands (QUICK DRAW); forced draws never stamp it. */
+    drawnAt: -1e9,
+    /** @type {Record<string, number>} medal and streak step id -> times earned this match (ResultRow.medals) */
+    medals: {},
     lastInputChangeAt: match.time,
     /** Told it will be removed for inactivity (matchFlow): lifted by its next input change. */
     idleWarned: false,
@@ -225,6 +240,17 @@ function runCmd(match, p, cmd) {
   const footstep = out.footstep;
   const footstepKind = out.footstepKind;
   const landed = out.landed;
+  // QUICK DRAW: only a switch the player chose. A spawn's, a drop's or a rise's draw ends with no switch
+  // begun, and Gun Game's ladder picks the gun, so neither stamps. A chosen switch ends within its
+  // holster and draw (well under QUICK_DRAW_ASK_MS), or not at all (stopHands cancels it).
+  if (out.switchStart) {
+    p.drawTo = match.mode.clampSlot ? -1 : out.switchTo;
+    p.drawAskedAt = time;
+  }
+  if (out.switchEnd) {
+    if (p.drawTo >= 0 && p.drawTo === s.slot && time - p.drawAskedAt <= QUICK_DRAW_ASK_MS) p.drawnAt = time;
+    p.drawTo = -1;
+  }
   const team = s.team;
   // The spawn swap window ends with the first shot, throw or swing of the life (no ammo to farm).
   if (p.swapUntil !== 0 && (out.fired || out.thrown || out.meleeStart)) closeSwap(match, p);

@@ -39,8 +39,10 @@ export const GAME_VERSION = '1.0.0';
  * 22: the Meridian .300 marksman rifle, a seventh primary: the guns keep their wire indices and the
  *     knife's moves to KNIFE_WIRE_INDEX 9, and the kill-cause table gains the Meridian as row 8
  *     (the knife, the frag, the fall and the world move down one).
+ * 23: the medal catalogue (6.4 "Medals"): the `kill` event's MEDAL bits name the medals it won (the
+ *     life streak rides on the event's `streak`), and every ResultRow carries the medals it won.
  */
-export const PROTOCOL_VERSION = 22;
+export const PROTOCOL_VERSION = 23;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -302,8 +304,32 @@ export const KILL_PLANE_MARGIN = 6; // below bounds.min.y - this => death by 'wo
 export const SCORE = Object.freeze({ KILL: 100, HEADSHOT: 25, ASSIST: 50, CONFIRM: 100, DENY: 50, BOUNTY: 150 });
 export const ASSIST_MIN_DAMAGE = 30;
 export const ASSIST_WINDOW = 8;
+// Medals (CONTRACT 6.4 Medals, 13.6): decided by the server from the facts of each kill (shared/medals.js).
+/** Each kill within this many seconds of the killer's previous kill extends its multi-kill chain. */
 export const MULTIKILL_WINDOW = 4;
-export const LONGSHOT_DISTANCE = 45;
+/** POINT BLANK: a gun kill closer than this, metres. */
+export const POINT_BLANK_DISTANCE = 3;
+/** LONGSHOT: a gun kill farther than this, metres, or than the gun's rangeNear x LONGSHOT_RANGE_MUL if that is nearer. */
+export const LONGSHOT_DISTANCE = 40;
+export const LONGSHOT_RANGE_MUL = 1.5;
+/** QUICK DRAW: a gun kill within this many seconds of a chosen weapon switch finishing its draw. */
+export const QUICK_DRAW_WINDOW = 1;
+/** REVENGE: killing your last killer within this many seconds of the death it dealt you (while it still stings). */
+export const REVENGE_WINDOW = 20;
+/** SAVIOR: the victim damaged one of the killer's teammates within this many seconds. */
+export const SAVIOR_WINDOW = 2;
+/** BLINDSIDE: the cosine between the victim's horizontal look and the way to its killer is below this (the killer more than 135° off its view: cos 135°). */
+export const BLINDSIDE_FACING = -0.7071;
+/** NO-SCOPE: a sniper kill with the sights raised less than this far (PlayerState.adsProgress). */
+export const NO_SCOPE_ADS = 0.5;
+/** COMEBACK: the first kill after this many deaths in a row. */
+export const COMEBACK_DEATHS = 4;
+/** BUZZER BEATER: a kill in the last this many seconds of a timed match. */
+export const BUZZER_BEATER_WINDOW = 5;
+/** SHUTDOWN: ending a victim's life streak of at least this many kills. */
+export const SHUTDOWN_STREAK = 5;
+/** What a medal of each tier is worth to the progression (shared/medals.js medalXp); the accounts owner decides whether to pay it. */
+export const MEDAL_XP = Object.freeze({ common: 5, skill: 15, rare: 40 });
 export const SWEEP_EVERY_KILLS = 3;
 export const SWEEP_DURATION = 15;
 export const MINIMAP_FIRE_PING = 2;
@@ -341,19 +367,64 @@ export const MEDAL = Object.freeze({
   TRIPLE_KILL: 8,
   LONGSHOT: 16,
   REVENGE: 32,
-  STREAK_5: 64,
-  STREAK_10: 128,
+  QUAD_KILL: 64,
+  MASSACRE: 128,
+  POINT_BLANK: 256,
+  QUICK_DRAW: 512,
+  BOOM: 1024,
+  SAVIOR: 2048,
+  BLINDSIDE: 4096,
+  NO_SCOPE: 8192,
+  HUMILIATION: 16384,
+  COMEBACK: 32768,
+  BUZZER_BEATER: 65536,
+  UNKNEELED: 131072,
+  SHUTDOWN: 262144,
 });
-/** Medal catalogue in display priority order. */
+/**
+ * Medal catalogue in display priority order: the rare tier, then skill, then common, each by rarity.
+ * `tier` decides the stamp, the sound and the announcer (rare: big stamp, powerful stinger, voiced
+ * when `voice`); `voice` names the medals the announcer speaks.
+ */
 export const MEDALS = Object.freeze([
-  Object.freeze({ id: 'first_blood', bit: 1, name: 'FIRST BLOOD', desc: 'First kill of the match' }),
-  Object.freeze({ id: 'triple_kill', bit: 8, name: 'TRIPLE KILL', desc: 'Three kills within 4 s of each other' }),
-  Object.freeze({ id: 'double_kill', bit: 4, name: 'DOUBLE KILL', desc: 'Two kills within 4 s' }),
-  Object.freeze({ id: 'streak_10', bit: 128, name: 'STREAK x10', desc: 'Ten kills without dying' }),
-  Object.freeze({ id: 'streak_5', bit: 64, name: 'STREAK x5', desc: 'Five kills without dying' }),
-  Object.freeze({ id: 'revenge', bit: 32, name: 'REVENGE', desc: 'Killed the player who last killed you' }),
-  Object.freeze({ id: 'longshot', bit: 16, name: 'LONGSHOT', desc: 'Kill from beyond 45 m' }),
-  Object.freeze({ id: 'headshot', bit: 2, name: 'HEADSHOT', desc: 'Killing blow to the head' }),
+  Object.freeze({ id: 'unkneeled', bit: 131072, name: 'UNKNEELED', tier: 'rare', voice: true }),
+  Object.freeze({ id: 'massacre', bit: 128, name: 'MASSACRE', tier: 'rare', voice: true }),
+  Object.freeze({ id: 'quad_kill', bit: 64, name: 'QUAD KILL', tier: 'rare', voice: true }),
+  Object.freeze({ id: 'shutdown', bit: 262144, name: 'SHUTDOWN', tier: 'rare', voice: true }),
+  Object.freeze({ id: 'triple_kill', bit: 8, name: 'TRIPLE KILL', tier: 'rare', voice: true }),
+  Object.freeze({ id: 'double_kill', bit: 4, name: 'DOUBLE KILL', tier: 'rare', voice: false }),
+  Object.freeze({ id: 'buzzer_beater', bit: 65536, name: 'BUZZER BEATER', tier: 'skill', voice: false }),
+  Object.freeze({ id: 'no_scope', bit: 8192, name: 'NO-SCOPE', tier: 'skill', voice: false }),
+  Object.freeze({ id: 'savior', bit: 2048, name: 'SAVIOR', tier: 'skill', voice: false }),
+  Object.freeze({ id: 'comeback', bit: 32768, name: 'COMEBACK', tier: 'skill', voice: false }),
+  Object.freeze({ id: 'humiliation', bit: 16384, name: 'HUMILIATION', tier: 'skill', voice: false }),
+  Object.freeze({ id: 'blindside', bit: 4096, name: 'BLINDSIDE', tier: 'skill', voice: false }),
+  Object.freeze({ id: 'revenge', bit: 32, name: 'REVENGE', tier: 'skill', voice: false }),
+  Object.freeze({ id: 'first_blood', bit: 1, name: 'FIRST BLOOD', tier: 'skill', voice: true }),
+  Object.freeze({ id: 'quick_draw', bit: 512, name: 'QUICK DRAW', tier: 'common', voice: false }),
+  Object.freeze({ id: 'boom', bit: 1024, name: 'BOOM', tier: 'common', voice: false }),
+  Object.freeze({ id: 'longshot', bit: 16, name: 'LONGSHOT', tier: 'common', voice: false }),
+  Object.freeze({ id: 'point_blank', bit: 256, name: 'POINT BLANK', tier: 'common', voice: false }),
+  Object.freeze({ id: 'headshot', bit: 2, name: 'HEADSHOT', tier: 'common', voice: false }),
+]);
+/**
+ * The life streak ladder: a named callout at every step from 2 kills in one life to 10, then every
+ * 5th kill; past the last step every 5th kill repeats it (shared/medals.js streakStep). Not medal
+ * bits: the `kill` event's `streak` names the step. Steps 2-4 are skill, 5 and up rare (voiced).
+ */
+export const STREAKS = Object.freeze([
+  Object.freeze({ id: 'streak_2', streak: 2, name: 'BACK TO BACK', tier: 'skill', voice: false }),
+  Object.freeze({ id: 'streak_3', streak: 3, name: 'ON A ROLL', tier: 'skill', voice: false }),
+  Object.freeze({ id: 'streak_4', streak: 4, name: 'HEATING UP', tier: 'skill', voice: false }),
+  Object.freeze({ id: 'streak_5', streak: 5, name: 'UNSTOPPABLE', tier: 'rare', voice: true }),
+  Object.freeze({ id: 'streak_6', streak: 6, name: 'DOMINATING', tier: 'rare', voice: true }),
+  Object.freeze({ id: 'streak_7', streak: 7, name: 'RELENTLESS', tier: 'rare', voice: true }),
+  Object.freeze({ id: 'streak_8', streak: 8, name: 'UNKNEELABLE', tier: 'rare', voice: true }),
+  Object.freeze({ id: 'streak_9', streak: 9, name: 'UNTOUCHABLE', tier: 'rare', voice: true }),
+  Object.freeze({ id: 'streak_10', streak: 10, name: 'LEGENDARY', tier: 'rare', voice: true }),
+  Object.freeze({ id: 'streak_15', streak: 15, name: 'GODLIKE', tier: 'rare', voice: true }),
+  Object.freeze({ id: 'streak_20', streak: 20, name: 'IMMORTAL', tier: 'rare', voice: true }),
+  Object.freeze({ id: 'streak_25', streak: 25, name: 'MYTHIC', tier: 'rare', voice: true }),
 ]);
 
 /** @param {number} bits @returns {string[]} medal ids set in `bits`, display order */

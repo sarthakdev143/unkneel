@@ -35,9 +35,15 @@
 // 2026-12-06 (the Meridian): `buildId` and `protocol` only again (the Meridian .300 takes kill-cause row 8 and
 // moves the knife's, PROTOCOL 22); every stream hash, the ammo and the events came out as before (the cam kept
 // as main's).
+// 2026-12-08 (the medals): `buildId` and `protocol` again (the medal constants in BUILD_ID, PROTOCOL 23 for the
+// medals), and the `serverEvents` and `local` hashes (the kill event's MEDAL bits, the killfeed's medal word);
+// every other stream hash, the ammo and the events came out as before (the cam kept as main's snapshot).
 // 2026-12-07 (the prop collision): `buildId` and `cam` only again, for the prop collision that now describes
 // what is drawn (CONTRACT 13.5; the camera's sweep against the props moved with it); every stream hash, the
 // ammo and the events came out as before.
+// 2026-12-08 (the prop boxes): `buildId` only again, for the two prop colliders shortened to hold what is
+// drawn (13.5: the street_light's column, the kit_compressor); every stream hash, the ammo and the events came
+// out as before (the cam kept as main's snapshot).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

@@ -239,6 +239,50 @@
   background: linear-gradient(to bottom right, var(--sh-accent) 50%, transparent 50%);
 }
 
+/* ------------------------------------------------------------- medals -- */
+/* The medal reel (streaks): every medal a tracked capital word in a flowing row, its count after it;
+   the skill ones a size up, the rare ones at the numerals' size in the brass (the HUD's and the Rise mark's #c9a66b) and the
+   largest; while the reel plays, a medal not yet landed is hidden and each comes in hard (scale and
+   opacity, 220 ms). At rest everything stands. */
+.sh-rp__mlist {
+  --sh-rp-brass: #c9a66b;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(10 * var(--u)) calc(22 * var(--u));
+  padding-top: calc(6 * var(--u));
+}
+.sh-rp__medal {
+  display: inline-flex;
+  align-items: baseline;
+  gap: calc(6 * var(--u));
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+  color: var(--sh-v-ink-2);
+  transition: opacity 220ms var(--sh-ease), transform 220ms var(--sh-ease);
+}
+.sh-rp__medal.is-skill {
+  font-size: var(--bl-size-item);
+  color: var(--sh-v-ink);
+}
+.sh-rp__medal.is-rare {
+  font-size: var(--bl-size-hud-m);
+  font-stretch: var(--bl-width-num);
+  color: var(--sh-rp-brass);
+}
+.sh-rp__mcount {
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-num);
+  color: var(--sh-v-ink-3);
+}
+.sh-rp__mlist.is-playing .sh-rp__medal:not(.is-in) {
+  opacity: 0;
+  transform: scale(1.3);
+}
+
 /* ------------------------------------------------------------ weapons -- */
 .sh-rp__wlist {
   display: flex;
@@ -519,6 +563,13 @@
     transition: none;
   }
   .sh-rp.is-playing .sh-rp__beat:not(.is-in) {
+    opacity: 1;
+    transform: none;
+  }
+  .sh-rp__medal {
+    transition: none;
+  }
+  .sh-rp__mlist.is-playing .sh-rp__medal:not(.is-in) {
     opacity: 1;
     transform: none;
   }

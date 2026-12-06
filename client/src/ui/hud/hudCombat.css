@@ -284,52 +284,9 @@
   opacity: 0;
 }
 
-/* One medal at a time, on the line between the status text and the crosshair: tracked capitals
-   between two short hairlines, above the damage ring at every HUD size (as the popup below it). */
-.hud-medal {
-  position: absolute;
-  left: 50%;
-  top: calc(50% - max(var(--hud-px0) * 152, var(--hud-px) * 152));
-  width: calc(var(--hud-px) * 520);
-  margin-left: calc(var(--hud-px) * -260);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: calc(var(--hud-px) * 10);
-  height: calc(var(--hud-px) * 28);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
+/* A line's own points (streaks: the popup stacks "+100", then "+25 HEADSHOT"): the numerals in full ink, before the words. */
+.hud-pop__pts {
+  font-stretch: var(--bl-width-num);
+  font-weight: var(--bl-weight-num);
   color: var(--hud-text);
-  white-space: nowrap;
-  text-shadow: var(--hud-shadow);
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 160ms linear, visibility 0s linear 160ms;
-}
-.hud-medal.is-on {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity 0s linear;
-}
-.hud-medal__name {
-  margin: 0 calc(var(--hud-px) * 6) 0 calc(var(--hud-px) * 6 + 0.26em);
-}
-.hud-medal__rule {
-  width: calc(var(--hud-px) * 40);
-  height: var(--hud-hair);
-  background: var(--hud-text-3);
-  box-shadow: 0 0 1px rgba(0, 0, 0, 0.7);
-}
-/* A small diamond closing each rule. */
-.hud-medal__pip {
-  width: calc(var(--hud-px) * 4);
-  height: calc(var(--hud-px) * 4);
-  background: var(--hud-text-2);
-  box-shadow: 0 0 1px rgba(0, 0, 0, 0.7);
-  transform: rotate(45deg);
 }

@@ -1,6 +1,6 @@
 // The Match report (CONTRACT 9.12, 2026-11-23; the owner: "the post match screen didn't show the
 // analytics of the match ... detailed, but in a clean way"). The right side of the post-match screen
-// (under the buttons on a narrow window) is a report with three tabs, SUMMARY · WEAPONS · SCOREBOARD,
+// (under the buttons on a narrow window) is a report with four tabs, SUMMARY · MEDALS · WEAPONS · SCOREBOARD,
 // SUMMARY first; it never goes, it stands complete under reduced motion, and the left column's buttons
 // stay live from the first frame. Only what the server records (ResultRow, PROTOCOL 16). Runs the screen
 // on the small DOM of tests/support/v3dom.js, as tests/uishell-postmatch-v3 does.
@@ -47,10 +47,11 @@ const resultOf = (rows = ROWS, o = {}) => ({ matchId: 7, mode: 'tdm', mapId: 'dr
 
 // ------------------------------------------------------------- the model ---
 
-test('report model: three tabs, SUMMARY first; Left / Right (and the bumpers) step round the ends', opts, () => {
+test('report model: four tabs, SUMMARY first, MEDALS second (streaks); Left / Right (and the bumpers) step round the ends', opts, () => {
   const { REPORT_TABS, stepTab } = mod.model;
-  assert.deepEqual(REPORT_TABS.map((t) => [t.id, t.label]), [['summary', 'Summary'], ['weapons', 'Weapons'], ['board', 'Scoreboard']]);
-  assert.equal(stepTab('summary', 1), 'weapons');
+  assert.deepEqual(REPORT_TABS.map((t) => [t.id, t.label]), [['summary', 'Summary'], ['medals', 'Medals'], ['weapons', 'Weapons'], ['board', 'Scoreboard']]);
+  assert.equal(stepTab('summary', 1), 'medals');
+  assert.equal(stepTab('medals', 1), 'weapons');
   assert.equal(stepTab('weapons', 1), 'board');
   assert.equal(stepTab('board', 1), 'summary');
   assert.equal(stepTab('summary', -1), 'board');
@@ -126,7 +127,7 @@ test('report model, the entrance: the K / D / A first (counting), the grid cell 
 
 // ------------------------------------------------------------ the screen ---
 
-async function withPost({ rows = ROWS, result = null, reduced = false, narrow = false, late = false, bindings = null } = {}, fn) {
+async function withPost({ rows = ROWS, result = null, reduced = false, narrow = false, late = false, bindings = null, audio = undefined } = {}, fn) {
   const dom = installDom();
   if (reduced || narrow) globalThis.matchMedia = (q) => ({ matches: (reduced && /reduced-motion/.test(q)) || (narrow && /max-width|max-height/.test(q)) });
   const events = createEventBus();
@@ -152,6 +153,7 @@ async function withPost({ rows = ROWS, result = null, reduced = false, narrow = 
       getAccountConfig: () => ({ google: '', support: '' }),
     },
     portal: null,
+    audio,
   };
   const sounds = [];
   const screen = mod.post.createPostmatchScreen(ctx, { sound: (id) => sounds.push(id), openPanel() {}, isBlocking: () => false });
@@ -181,16 +183,16 @@ const isIn = (el) => el.classList.contains('is-in');
 const count = (sounds, id) => sounds.filter((s) => s === id).length;
 const tabWords = (q) => [...q('.sh-rp__tabs').children].map((b) => textOf(b));
 const selected = (q) => [...q('.sh-rp__tabs').children].filter((b) => b.getAttribute('aria-selected') === 'true').map((b) => b.dataset.tab);
-const panelShown = (q) => ['summary', 'weapons', 'board'].filter((id) => shown(q(`.sh-rp__${id}`)));
+const panelShown = (q) => ['summary', 'medals', 'weapons', 'board'].filter((id) => shown(q(`.sh-rp__${id}`)));
 const nums = (box) => [...box.querySelectorAll('.sh-rp__big')].map(textOf);
 
-test('report on screen: on the right from the first frame, three tabs, SUMMARY open; it never goes and the buttons are live from frame 0', opts, async () => {
+test('report on screen: on the right from the first frame, four tabs, SUMMARY open; it never goes and the buttons are live from frame 0', opts, async () => {
   await withPost({}, async ({ q, screen, run, dom, sent }) => {
     const report = q('.sh-post__report');
     assert.ok(report, 'the report\'s place');
     assert.equal(shown(report), true);
     assert.ok(q('.sh-rp'), 'the report itself, its chunk in');
-    assert.deepEqual(tabWords(q), ['Summary', 'Weapons', 'Scoreboard']);
+    assert.deepEqual(tabWords(q), ['Summary', 'Medals', 'Weapons', 'Scoreboard']);
     assert.deepEqual(selected(q), ['summary']);
     assert.deepEqual(panelShown(q), ['summary'], 'one tab at a time');
     assert.equal(q('.sh-rp__tabs').getAttribute('role'), 'tablist');
@@ -259,10 +261,12 @@ test('the tabs: a click, Left / Right (the d-pad), PageUp / PageDown (the bumper
     assert.equal(screen.tab(), 'summary', 'a key in the first moments is one still down from the match');
     run(400);
     dom.pad('ArrowRight');
-    assert.equal(screen.tab(), 'weapons', 'the d-pad');
-    assert.deepEqual(panelShown(q), ['weapons']);
+    assert.equal(screen.tab(), 'medals', 'the d-pad');
+    assert.deepEqual(panelShown(q), ['medals']);
     dom.pad('PageDown');
-    assert.equal(screen.tab(), 'board', 'RB');
+    assert.equal(screen.tab(), 'weapons', 'RB');
+    dom.pad('PageDown');
+    assert.equal(screen.tab(), 'board');
     dom.pad('PageDown');
     assert.equal(screen.tab(), 'summary', 'round the end');
     dom.pad('PageUp');
@@ -303,7 +307,7 @@ test('the tabs stand still under the open XP breakdown: Left / Right and the bum
     assert.equal(shown(q('.sh-post__breakdown')), false);
     const toggles = count(sounds, 'toggle');
     dom.pad('ArrowRight');
-    assert.equal(screen.tab(), 'weapons');
+    assert.equal(screen.tab(), 'medals');
     assert.equal(count(sounds, 'toggle'), toggles + 1, 'with the tab sound');
   });
 });
@@ -378,7 +382,7 @@ test('narrow window or phone: the report is the section under the buttons with t
     const kids = [...screen.el.children].map((c) => c.className.split(' ')[0]);
     assert.ok(kids.indexOf('sh-post__report') === kids.indexOf('sh-post__col') + 1, `under the column and its buttons: ${kids.join(', ')}`);
     assert.equal(shown(q('.sh-post__report')), true);
-    assert.deepEqual(tabWords(q), ['Summary', 'Weapons', 'Scoreboard']);
+    assert.deepEqual(tabWords(q), ['Summary', 'Medals', 'Weapons', 'Scoreboard']);
     run(10000);
     assert.equal(shown(q('.sh-post__report')), true, 'it stays');
     dom.tap(q('.sh-rp__tab[data-tab="board"]'));
@@ -464,4 +468,56 @@ test('report sheet: no blur, clip-path or inset shadow; motion by transform and 
   const screen = source('client/src/ui/shell/screenPostmatch.js');
   assert.match(screen, /import\('\.\/matchReport\.js'\)/);
   assert.doesNotMatch(screen, /^import[^;]*(matchReport|reportModel|report\.css)/m, 'never statically');
+});
+
+test('MEDALS (streaks): opened, your medals land one at a time, the commonest first and the rarest last, with the sound of the reel; a fresh input lands them all', opts, async () => {
+  const medals = { headshot: 9, longshot: 2, revenge: 1, streak_2: 3, streak_5: 1, double_kill: 1, unkneeled: 1 };
+  const rows = ROWS.map((r) => (r.id === 1 ? { ...r, medals } : { ...r, medals: {} }));
+  const calls = [];
+  const audio = { playMedalReel: (m) => calls.push(['reel', m]), stopMedalReel: () => calls.push(['stop']) };
+  await withPost({ rows, audio }, async ({ q, screen, run, dom }) => {
+    run(400);
+    dom.pad('ArrowRight');
+    assert.equal(screen.tab(), 'medals');
+    const items = () => [...screen.el.querySelectorAll('.sh-rp__medal')];
+    const landed = () => items().filter((e) => e.classList.contains('is-in')).map((e) => e.dataset.medal);
+    assert.deepEqual(items().map((e) => e.dataset.medal), ['headshot', 'longshot', 'streak_2', 'revenge', 'streak_5', 'double_kill', 'unkneeled'], 'the commonest first, the rarest last (a medal above a step of its tier)');
+    assert.deepEqual(calls.map((c) => c[0]), ['reel'], 'the sound comes from the reel, once');
+    assert.deepEqual(calls[0][1], medals);
+    assert.equal(landed().length, 1, 'the first lands at once');
+    run(600);
+    assert.ok(landed().length > 1 && landed().length < items().length, 'then one after another');
+    assert.ok(!landed().includes('unkneeled'), 'the rarest has not come yet');
+    run(6000);
+    assert.equal(landed().length, items().length, 'all landed inside six seconds');
+    assert.match(items().at(-1).className, /is-rare/);
+    assert.match(screen.el.querySelector('.sh-rp__medal[data-medal=headshot]').textContent, /9/, 'the count of each');
+  });
+  // a skip: everything at once, the sound let go
+  calls.length = 0;
+  await withPost({ rows, audio }, async ({ screen, run, dom }) => {
+    run(400);
+    dom.pad('ArrowRight');
+    run(100);
+    screen.el.dispatchEvent?.(new Event('pointerdown'));
+    const items = [...screen.el.querySelectorAll('.sh-rp__medal')];
+    dom.pad('ArrowRight');
+    assert.ok(items.every((e) => e.classList.contains('is-in')), 'another tab: every medal stands');
+    assert.ok(calls.some((c) => c[0] === 'stop'), 'and the sound stops');
+  });
+  // reduced motion: they simply stand, no reel sound
+  calls.length = 0;
+  await withPost({ rows, audio, reduced: true }, async ({ screen, run, dom }) => {
+    run(400);
+    dom.pad('ArrowRight');
+    const items = [...screen.el.querySelectorAll('.sh-rp__medal')];
+    assert.ok(items.length > 0 && items.every((e) => e.classList.contains('is-in')));
+    assert.deepEqual(calls, [], 'no reel under reduced motion');
+  });
+  // nothing earned: a line, no reel
+  await withPost({ rows: ROWS.map((r) => ({ ...r, medals: {} })), audio }, async ({ screen, run, dom }) => {
+    run(400);
+    dom.pad('ArrowRight');
+    assert.match(screen.el.querySelector('.sh-rp__medals').textContent, /No medals this match/);
+  });
 });

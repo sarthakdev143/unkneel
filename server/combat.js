@@ -284,10 +284,14 @@ function fragDamage(match, p, eq) {
   if (thrower) fragOne(match, p, eq, thrower, cy);
 }
 
-/** Flash: humans work out their own blindness client-side; the server does it for bots. */
-function flashBots(match, p, eq) {
+/**
+ * Flash: humans work out their own blindness client-side, the server does it for bots' AI
+ * (flashedUntil). The same numbers are kept for everyone as blindUntil: a kill on a flashed
+ * player is a BLINDSIDE (CONTRACT 6.4 Medals).
+ */
+function flashPlayers(match, p, eq) {
   for (const target of match.players.values()) {
-    if (!target.brain || !target.hasEntity || !target.state.alive) continue;
+    if (!target.hasEntity || !target.state.alive) continue;
     const t = target.state;
     getEyePos(_eye, t);
     const vx = p.x - _eye.x;
@@ -297,7 +301,10 @@ function flashBots(match, p, eq) {
     dirFromAngles(_dir, t.yaw, t.pitch);
     const facing = (vx * _dir.x + vy * _dir.y + vz * _dir.z) / dist;
     flashEffect(_flash, eq, dist, facing, match.world.lineOfSight(_eye.x, _eye.y, _eye.z, p.x, p.y, p.z));
-    if (_flash.intensity > 0) target.flashedUntil = Math.max(target.flashedUntil, match.time + _flash.duration * 1000);
+    if (_flash.intensity <= 0) continue;
+    const until = match.time + _flash.duration * 1000;
+    target.blindUntil = Math.max(target.blindUntil, until);
+    if (target.brain) target.flashedUntil = Math.max(target.flashedUntil, until);
   }
 }
 
@@ -312,7 +319,7 @@ function explode(match, p) {
     match.smokes.push({ id: p.id, x: p.x, y: p.y, z: p.z, radius: eq.radius, until: Math.round(match.time + eq.duration * 1000) });
     match.smokesDirty = true;
   } else if (p.kind === 'flash') {
-    flashBots(match, p, eq);
+    flashPlayers(match, p, eq);
   }
 }
 
@@ -401,7 +408,7 @@ export function applyDamage(match, victim, attackerId, amount, cause, zone, px, 
   } else if (fatal && downed) {
     finishDowned(match, victim, source, cause, zone === ZONE.HEAD, sx, sy, sz, false);
   } else if (fatal) {
-    killPlayer(match, victim, source, cause, zone === ZONE.HEAD, sx, sy, sz);
+    killPlayer(match, victim, source, cause, zone === ZONE.HEAD, sx, sy, sz, true);
     // RISE: an elimination from the knees (a headshot, a knife) rises its author too.
     if (match.mode.downs === true && source && source !== victim.id) riseIfDowned(match, match.players.get(source) || null, victim.id);
   }
