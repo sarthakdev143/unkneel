@@ -49,16 +49,27 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | lowImpact | Cinematic Low Pitch Impact | Jofae | https://freesound.org/people/Jofae/sounds/408141/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | defeat: the low impact |
 | uiTick2 | Interface Sounds: tick_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a tick |
 | uiTick1 | Interface Sounds: tick_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a tick |
+| uiTick4 | Interface Sounds: tick_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a tick |
 | uiSelect1 | Interface Sounds: select_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a click |
 | uiSelect2 | Interface Sounds: select_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a click |
+| uiSelect3 | Interface Sounds: select_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a click |
+| uiSelect4 | Interface Sounds: select_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a click |
 | uiBack2 | Interface Sounds: back_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: back |
 | uiBack4 | Interface Sounds: back_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: back |
+| uiBack1 | Interface Sounds: back_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: back |
+| uiBack3 | Interface Sounds: back_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: back |
 | uiConfirm3 | Interface Sounds: confirmation_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: confirm |
 | uiConfirm2 | Interface Sounds: confirmation_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: confirm |
+| uiConfirm1 | Interface Sounds: confirmation_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: confirm |
+| uiConfirm4 | Interface Sounds: confirmation_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: confirm |
 | uiError4 | Interface Sounds: error_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: an error |
 | uiError3 | Interface Sounds: error_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: an error |
+| uiError1 | Interface Sounds: error_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: an error |
+| uiError2 | Interface Sounds: error_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: an error |
 | uiToggle1 | Interface Sounds: toggle_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a toggle |
 | uiToggle2 | Interface Sounds: toggle_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a toggle |
+| uiToggle3 | Interface Sounds: toggle_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a toggle |
+| uiToggle4 | Interface Sounds: toggle_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a toggle |
 | woodTock | Impact Sounds: impactWood_medium_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the countdown's clock: a wooden knock (Kenney Impact Sounds) |
 | softHeavy0 | Impact Sounds: impactSoft_heavy_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the announcements: the body under the bad news |
 | stoneBoots | Hiking Boot Footsteps on Stone | Fission9 | https://freesound.org/people/Fission9/sounds/521590/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | concrete steps and landings (six steps in hiking boots, H4n Pro) |
@@ -129,13 +140,13 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | `sting:defeat` | sting-defeat-1 | lowImpact, braam, glock |
 | `sting:rise` | sting-rise-1 | riser, hardHit, glock |
 | `ui:levelup` | ui-levelup-1 | glock |
-| `ui:hover` | ui-hover-1, ui-hover-2 | uiTick2, uiTick1 |
-| `ui:click` | ui-click-1, ui-click-2 | uiSelect1, uiSelect2 |
-| `ui:back` | ui-back-1, ui-back-2 | uiBack2, uiBack4 |
-| `ui:confirm` | ui-confirm-1, ui-confirm-2 | uiConfirm3, uiConfirm2 |
-| `ui:error` | ui-error-1, ui-error-2 | uiError4, uiError3 |
-| `ui:toggle` | ui-toggle-1, ui-toggle-2 | uiToggle1, uiToggle2 |
-| `ui:tick` | ui-tick-1 | uiTick1 |
+| `ui:hover` | ui-hover-1, ui-hover-2, ui-hover-3 | uiTick2, uiTick1, uiTick4 |
+| `ui:click` | ui-click-1, ui-click-2, ui-click-3, ui-click-4 | uiSelect1, uiSelect2, uiSelect3, uiSelect4 |
+| `ui:back` | ui-back-1, ui-back-2, ui-back-3, ui-back-4 | uiBack2, uiBack4, uiBack1, uiBack3 |
+| `ui:confirm` | ui-confirm-1, ui-confirm-2, ui-confirm-3, ui-confirm-4 | uiConfirm3, uiConfirm2, uiConfirm1, uiConfirm4 |
+| `ui:error` | ui-error-1, ui-error-2, ui-error-3, ui-error-4 | uiError4, uiError3, uiError1, uiError2 |
+| `ui:toggle` | ui-toggle-1, ui-toggle-2, ui-toggle-3, ui-toggle-4 | uiToggle1, uiToggle2, uiToggle3, uiToggle4 |
+| `ui:tick` | ui-tick-1, ui-tick-2 | uiTick1, uiTick4 |
 | `sting:medal` | sting-medal-1 | anvil1, glock |
 | `sting:medal_big` | sting-medal-big-1 | anvil2, glock, hardHit |
 | `sting:score` | sting-score-1 | woodTock, glock |

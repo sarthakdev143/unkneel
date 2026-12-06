@@ -120,6 +120,17 @@ export const SOURCES = {
   uiError3: kenney('interface-sounds', 'Interface Sounds', 'error_003.ogg', 'the interface: an error'),
   uiToggle1: kenney('interface-sounds', 'Interface Sounds', 'toggle_001.ogg', 'the interface: a toggle'),
   uiToggle2: kenney('interface-sounds', 'Interface Sounds', 'toggle_002.ogg', 'the interface: a toggle'),
+  uiToggle3: kenney('interface-sounds', 'Interface Sounds', 'toggle_003.ogg', 'the interface: a toggle'),
+  uiToggle4: kenney('interface-sounds', 'Interface Sounds', 'toggle_004.ogg', 'the interface: a toggle'),
+  uiTick4: kenney('interface-sounds', 'Interface Sounds', 'tick_004.ogg', 'the interface: a tick'),
+  uiSelect3: kenney('interface-sounds', 'Interface Sounds', 'select_003.ogg', 'the interface: a click'),
+  uiSelect4: kenney('interface-sounds', 'Interface Sounds', 'select_004.ogg', 'the interface: a click'),
+  uiBack1: kenney('interface-sounds', 'Interface Sounds', 'back_001.ogg', 'the interface: back'),
+  uiBack3: kenney('interface-sounds', 'Interface Sounds', 'back_003.ogg', 'the interface: back'),
+  uiConfirm1: kenney('interface-sounds', 'Interface Sounds', 'confirmation_001.ogg', 'the interface: confirm'),
+  uiConfirm4: kenney('interface-sounds', 'Interface Sounds', 'confirmation_004.ogg', 'the interface: confirm'),
+  uiError1: kenney('interface-sounds', 'Interface Sounds', 'error_001.ogg', 'the interface: an error'),
+  uiError2: kenney('interface-sounds', 'Interface Sounds', 'error_002.ogg', 'the interface: an error'),
   // ---- the weapon handling and movement foley (foley.mjs, rec-foley 2026-11-30) ----
   ...FOLEY_SOURCES,
   // ---- rec-world: the world, impacts, body and ambience (each page read 2026-11-30: CC0 1.0 and nothing else) ----
