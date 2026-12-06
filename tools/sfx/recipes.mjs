@@ -612,13 +612,13 @@ export const RECIPES = [
   },
 
   // ---- interface: recorded clicks ----
-  ui('ui:hover', 'ui-hover', ['uiTick2', 'uiTick1']),
-  ui('ui:click', 'ui-click', ['uiSelect1', 'uiSelect2']),
-  ui('ui:back', 'ui-back', ['uiBack2', 'uiBack4']),
-  ui('ui:confirm', 'ui-confirm', ['uiConfirm3', 'uiConfirm2']),
-  ui('ui:error', 'ui-error', ['uiError4', 'uiError3']),
-  ui('ui:toggle', 'ui-toggle', ['uiToggle1', 'uiToggle2']),
-  ui('ui:tick', 'ui-tick', ['uiTick1']),
+  ui('ui:hover', 'ui-hover', ['uiTick2', 'uiTick1', 'uiTick4']),
+  ui('ui:click', 'ui-click', ['uiSelect1', 'uiSelect2', 'uiSelect3', 'uiSelect4']),
+  ui('ui:back', 'ui-back', ['uiBack2', 'uiBack4', 'uiBack1', 'uiBack3']),
+  ui('ui:confirm', 'ui-confirm', ['uiConfirm3', 'uiConfirm2', 'uiConfirm1', 'uiConfirm4']),
+  ui('ui:error', 'ui-error', ['uiError4', 'uiError3', 'uiError1', 'uiError2']),
+  ui('ui:toggle', 'ui-toggle', ['uiToggle1', 'uiToggle2', 'uiToggle3', 'uiToggle4']),
+  ui('ui:tick', 'ui-tick', ['uiTick1', 'uiTick4']),
 
   // ---- the stings that had no recording until 2026-12-06 (stingRecipes.mjs) ----
   ...STING_RECIPES,
