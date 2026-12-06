@@ -6917,6 +6917,21 @@ getSoundIds() -> string[]
   never muffled), at the Effects volume, their category gain 0.49: what the music bus gave them at its old default
   (0.7²), so at the default sliders every sting is exactly as loud as before (tests/audio-mix: each sting's effective
   default gain equals main's). The alert stings (the rise, medals, announcements, the countdown) stay on `ui`.
+- **The level of every sound is measured, not assumed** (`tools/sfx-check.mjs`; the owner's "no sound",
+  2026-12-29). One sound of every family a player hears in a fight (the shot, the far report, the
+  footstep, the impact, the hit, the interface, the reload's foley, the bullet's crack, the casing, the
+  explosion, the stings) is decoded and rendered through the real graph at the default settings (the level
+  that reaches the speaker) and played in the game itself with the master output metered (an analyser tapped
+  into the graph). The two agree within 1-3 dB, so the quick render is the guard and the game is the truth.
+  The bar: every sound between **-34 dBFS** (a transient nobody hears) and **-1.5 dBFS** (the safety clip
+  working) at the speaker. Measured at the default settings (the game): the explosion -5 dBFS, the hit -9,
+  the shot -9, the reload's foley -13 to -14, the crack -13, the footstep -13, the interface -19 to -25.
+  **Nothing in the mix was silent, and nothing was clipped**: that complaint was a client from before the
+  deploy, not the mix. **The mix's dynamics open over their release time**, so a sound in the first moments
+  of a context comes out up to 20 dB quiet (measured: the crack at -32 dBFS where it belongs at -12): the
+  check renders its sound after a 0.3 s lead-in, as the game does (the boot splash's click has opened the
+  dynamics long before the player's first sound). The compressor's and the limiter's releases are 80 ms and
+  50 ms, so a quiet sound right after a gunshot comes through at once instead of waiting for the envelope.
 - **Reactive music** (`audio/reactiveMusic.js`, a chunk; the decisions in `audio/musicIntensity.js`, pure; bounty,
   2026-11-30). **The three beds ship** (recorded music, never synthesised: the Dark Sci-Fi Audio Pack by SRG774,
   CC0 1.0; the owner, 2026-12-06, "good bg music", and the house's rule, recorded or silent): `calm` (Airy),
