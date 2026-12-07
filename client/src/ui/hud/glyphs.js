@@ -67,6 +67,18 @@ export const GLYPHS = Object.freeze({
       H(60, 14.2, 1.4, 1.8) + H(64, 14.2, 1.4, 1.8) + H(68, 14.2, 1.4, 1.8) +
       R(87, 9.4, 1.8, 6.6) + R(96, 7.6, 1.8, 1.8),
   },
+  // Semi-automatic shotgun: a wooden stock with a pistol-grip wrist, a long
+  // receiver with its ejection port open, a tube under the barrel and a fixed
+  // ribbed fore-end.
+  cinder: {
+    w: 102,
+    d:
+      P(2, 11.4, 20, 9.4, 27, 9.4, 27, 17, 24.6, 17, 21.4, 24.6, 16.4, 24.6, 17.4, 17.6, 9, 22.8, 2, 22.8) +
+      R(27, 9, 28, 8.4) + H(33, 10.4, 9.4, 4.6) + GUARD(33, 17.4, 8.6) +
+      R(55, 9.4, 44, 2.5) + R(55, 13.1, 35, 2.9) + R(60, 12.2, 17, 5.6) +
+      H(63, 14.2, 1.4, 1.8) + H(67, 14.2, 1.4, 1.8) + H(71, 14.2, 1.4, 1.8) +
+      R(96, 7.6, 1.8, 1.8),
+  },
   // Bolt-action sniper: chassis stock with a cheek riser, short box magazine, long scope, bipod.
   longbow: {
     w: 120,

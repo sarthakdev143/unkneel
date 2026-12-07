@@ -28,6 +28,9 @@ import { WORLD_RECIPES } from './world.mjs';
 export const REFERENCE_LUFS = Object.freeze({
   'shot:kr7': -21.5, 'shot:warden': -18.9, 'shot:vesper': -22.8, 'shot:hammer': -15.9,
   'shot:longbow': -17.7, 'shot:bulwark': -18.6, 'shot:p9': -23.3, 'shot:judge': -19.1, 'shot:meridian': -18.4,
+  // The Cinder-12 is the same 12 gauge as the Hammer-12, so its recording sits at the same
+  // level: two guns of one class are heard at one level.
+  'shot:cinder': -15.9,
   'hit:marker': -22.3, 'hit:head': -18.2, 'hit:kill': -18.5,
   'sting:match_start': -12.6, 'sting:victory': -11.7, 'sting:defeat': -10.6,
   'ui:levelup': -16.2, 'ui:hover': -41.9, 'ui:click': -35.4, 'ui:back': -31.4, 'ui:confirm': -21.6,
@@ -162,6 +165,14 @@ export const GUNS = {
     // that reads their measured centroids (579 Hz against 1728 Hz).
     // No mechanism layer: a bolt-action rifle's bolt is its own sound (cycle:bolt_manual).
     eq: [['peak', 2600, 1.1, 5], ['peak', 90, 0.9, 4], ['peak', 620, 1, -5], ['hishelf', 5000, 0.7, 2]], thump: [52, 0.1, 0.4],
+  },
+  cinder: {
+    src: 'saiga12k', takes: [0.2], len: 0.6, hold: 0.08, tau: 0.16, hp: 38,
+    // A semi-automatic 12 gauge: the same wide bore as the pump, but a sharper report and a
+    // quicker roll-off - the action is quick, so the blast does not sit on the air the way the
+    // Hammer-12's does. The 1.9 kHz bite is the crack over the boom, the 150 Hz push the gas.
+    // No mechanism layer: the action cycles itself, and its sound is the bolt's own.
+    eq: [['peak', 1900, 1.1, 5], ['peak', 150, 0.9, 4], ['hishelf', 6000, 0.7, 2], ['loshelf', 110, 0.7, 2]], mech: 0, thump: [54, 0.085, 0.36],
   },
   judge: {
     src: 'mag357', takes: [0.1, 3.12, 6.245], len: 0.52, hold: 0.06, tau: 0.14, hp: 48,

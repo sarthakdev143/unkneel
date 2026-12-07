@@ -106,11 +106,11 @@ async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { goo
 const shown = (el) => !!el && el.offsetParent !== null;
 const card = (q, id) => q(`.sh-card[data-id="${id}"]`);
 
-test('arsenal: every choice is a picture card on one screen: seven primaries, two sidearms, two tacticals; the frag and the knife as Always tiles', opts, async () => {
+test('arsenal: every choice is a picture card on one screen: eight primaries, two sidearms, two tacticals; the frag and the knife as Always tiles', opts, async () => {
   await withBoard({}, async ({ q, qa }) => {
     const primaries = qa('.sh-arsenal__row[data-row="primary"] .sh-card');
     assert.deepEqual(primaries.map((c) => c.dataset.id), [...PRIMARY_IDS]);
-    assert.deepEqual(primaries.map((c) => textOf(c.querySelector('.sh-card__sub'))), ['Assault', 'Marksman', 'CQB', 'Breacher', 'Recon', 'Support', 'Precision'], 'the role is each card\'s subtitle');
+    assert.deepEqual(primaries.map((c) => textOf(c.querySelector('.sh-card__sub'))), ['Assault', 'Marksman', 'CQB', 'Breacher', 'Recon', 'Support', 'Precision', 'Sweeper'], 'the role is each card\'s subtitle');
     assert.equal(textOf(card(q, 'longbow').querySelector('.sh-card__class')), 'Sniper rifle', 'the class in small caps (CSS), on the card, no hover needed');
     assert.equal(textOf(card(q, 'longbow').querySelector('.sh-card__short')), 'Sniper', 'and short, for the narrow card of a phone');
     assert.equal(textOf(card(q, 'longbow').querySelector('.sh-card__name')), 'Longbow .338');
@@ -233,8 +233,8 @@ test('arsenal keys: arrows walk the grid (rows of unequal length), Enter and pad
   await withBoard({ profile, config: { google: 'g', support: '' } }, async ({ dom, panel, q, sent }) => {
     dom.press('ArrowLeft');
     assert.equal(focusName(dom), 'kr7', 'the row stops at its first card');
-    for (let i = 0; i < 6; i++) dom.pad('ArrowRight');
-    assert.equal(focusName(dom), 'meridian', 'and at its last');
+    for (let i = 0; i < 7; i++) dom.pad('ArrowRight');
+    assert.equal(focusName(dom), 'cinder', 'and at its last');
     dom.pad('ArrowDown');
     assert.ok(['smoke', 'flash'].includes(focusName(dom)), `down from the Meridian lands under it (${focusName(dom)})`);
     dom.press('ArrowUp');

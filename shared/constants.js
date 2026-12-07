@@ -43,8 +43,12 @@ export const GAME_VERSION = '1.0.0';
  *     life streak rides on the event's `streak`), and every ResultRow carries the medals it won.
  * 24: the props that burn (6.4 "Destructible props"): the `propblown` event (code 23) names the prop and
  *     who blew it up, and a burnt-out prop's solid no longer stops a bullet.
+ * 25: the Cinder-12, a semi-automatic 12 gauge and the eighth primary: the tenth gun. It is appended
+ *     to the end of the weapon list, so no other weapon's wire index moves; the knife's moves to
+ *     KNIFE_WIRE_INDEX 10, and the kill-cause table gains the Cinder-12 as row 9 (the knife, the frag,
+ *     the fall and the world move down one).
  */
-export const PROTOCOL_VERSION = 24;
+export const PROTOCOL_VERSION = 25;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

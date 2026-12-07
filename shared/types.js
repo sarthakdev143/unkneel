@@ -13,9 +13,9 @@
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
 /** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'|'rise'} ModeId */
-/** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'|'meridian'} WeaponId */
+/** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'|'meridian'|'cinder'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
-/** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'} CauseId  what dealt damage / killed */
+/** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'|'prop'} CauseId  what dealt damage / killed */
 
 // ================================================================ loadout ===
 
@@ -27,7 +27,7 @@
  */
 /**
  * @typedef {Object} LoadoutPreset
- * @property {string} id   'assault'|'cqb'|'breacher'|'marksman'|'recon'|'precision'|'support'
+ * @property {string} id   'assault'|'cqb'|'breacher'|'marksman'|'recon'|'precision'|'sweeper'|'support'
  * @property {string} name
  * @property {string} desc
  * @property {Loadout} loadout

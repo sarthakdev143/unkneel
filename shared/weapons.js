@@ -615,7 +615,90 @@ const RAW = [
     length: 1.1,
     weight: 5.2,
     ui: { damage: 92, range: 92, fireRate: 28, mobility: 50, control: 42 },
-  },];
+  },
+
+  {
+    // The Cinder-12: the game's tenth gun and the Hammer-12's answer to it, a semi-automatic
+    // 12 gauge. The pump trades one blast for one shot; this one trades the blast's weight for
+    // the next shell: the same eight pellets and nearly the same punch at close range, six
+    // shells in the tube and the trigger to pull again as soon as the action has run its
+    // short cycle. It is slower to raise and heavier to hold than the pump, and it falls off
+    // with range the same way: it is a room gun that keeps shooting, not a rifle.
+    id: 'cinder',
+    name: 'Cinder-12',
+    class: 'shotgun',
+    classLabel: 'SHOTGUN',
+    slotType: 'primary',
+    desc: 'Semi-automatic 12 gauge. One shell a pull, eight pellets a blast, the next one right behind it.',
+    caliber: '12 gauge',
+    fireMode: 'semi',
+    magSize: 6,
+    reserve: 36,
+    rpm: 180,
+    pellets: 8,
+    pelletSpread: 3.0 * D,
+    dmgNear: 16,
+    dmgFar: 4,
+    rangeNear: 8,
+    rangeFar: 24,
+    maxRange: 65,
+    penPower: 0.45,
+    adsTime: 0.24,
+    adsZoom: 1.1,
+    adsMoveMult: 0.8,
+    optic: 'bead',
+    mobility: 0.98,
+    sprintOutTime: 0.22,
+    drawTime: 0.38,
+    holsterTime: 0.19,
+    reloadType: 'shell',
+    reloadTime: 0,
+    reloadAmmoAt: 0,
+    reloadEmptyTime: 0,
+    reloadEmptyAmmoAt: 0,
+    reloadStartTime: 0.35,
+    shellTime: 0.5,
+    shellAmmoAt: 0.32,
+    reloadEndTime: 0.3,
+    reloadEndEmptyTime: 0.6,
+    hipSpread: 1.0 * D,
+    adsSpread: 0.45 * D,
+    moveSpread: 0.7 * D,
+    adsMoveSpread: 0.15 * D,
+    airSpread: 1.8 * D,
+    bloomPerShot: 0,
+    bloomMax: 0,
+    bloomDecay: 6 * D,
+    adsBloomMult: 1,
+    recoil: {
+      vertical: 2.9 * D,
+      horizontal: 0.7 * D,
+      climb: [1.0],
+      pattern: [0.25, -0.25, 0.4, -0.4],
+      adsMult: 0.85,
+      crouchMult: 0.9,
+      recovery: 13 * D,
+      resetTime: 0.75,
+      punch: 1.5 * D,
+    },
+    tracerEvery: 0,
+    shell: 'shotgun',
+    // The hull leaves as the action runs, not when it has finished: a semi-automatic throws
+    // its empty as the bolt goes back, the pump holds it until the fore-end is back.
+    ejectOn: 'fire',
+    soundClass: 'shotgun',
+    loudness: 78,
+    holdPose: 'shotgun',
+    reloadStyle: 'shell',
+    // Its action cycles itself after every shot (the bolt goes back and comes forward on its
+    // own), so it is the bolt, not the pump: a semi-automatic's action is worked by the gun.
+    action: 'bolt',
+    parts: ['bolt', 'trigger'],
+    length: 0.98,
+    weight: 3.7,
+    ui: { damage: 90, range: 20, fireRate: 26, mobility: 64, control: 44 },
+  },
+];
 
 const FIRE_MODE_LABEL = { auto: 'AUTO', semi: 'SEMI', bolt: 'BOLT', pump: 'PUMP' };
 
@@ -627,7 +710,7 @@ export const WEAPON_ANCHORS = Object.freeze(['muzzle', 'ejection', 'sight', 'gri
  * revolver's chamber mouth with the cylinder swung out (local -Z = into the
  * chambers).
  */
-const EXTRA_ANCHORS = { hammer: ['port'], judge: ['load'] };
+const EXTRA_ANCHORS = { hammer: ['port'], cinder: ['port'], judge: ['load'] };
 
 function deepFreeze(o) {
   for (const v of Object.values(o)) if (v && typeof v === 'object') deepFreeze(v);
@@ -858,7 +941,7 @@ export function heldWeaponFromWire(index) {
 // --------------------------------------------------------- kill causes ----
 /**
  * Everything that can appear as the `cause` of a hit or kill, in wire-index
- * order: the eight weapons, then knife, frag, fall, world (kill plane), prop (a prop that went up).
+ * order: the ten weapons, then knife, frag, fall, world (kill plane), prop (a prop that went up).
  */
 export const CAUSE_IDS = Object.freeze([...WEAPON_IDS, 'knife', 'frag', 'fall', 'world', 'prop']);
 const CAUSE_NAMES = { knife: MELEE.name, frag: 'Frag Grenade', fall: 'Fall', world: 'Out of Bounds', prop: 'Explosion' };

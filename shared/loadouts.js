@@ -15,6 +15,7 @@ export const LOADOUT_PRESETS = Object.freeze(
     { id: 'marksman', name: 'Marksman', desc: 'Holds long sight lines from cover.', loadout: { primary: 'warden', secondary: 'p9', tactical: 'smoke' } },
     { id: 'recon', name: 'Recon', desc: 'One round at a time, from far away.', loadout: { primary: 'longbow', secondary: 'judge', tactical: 'smoke' } },
     { id: 'precision', name: 'Precision', desc: 'Semi-automatic reach: a head shot at any distance.', loadout: { primary: 'meridian', secondary: 'p9', tactical: 'flash' } },
+    { id: 'sweeper', name: 'Sweeper', desc: 'Twelve gauge that keeps firing: one shell a pull, the next right behind it.', loadout: { primary: 'cinder', secondary: 'judge', tactical: 'flash' } },
     { id: 'support', name: 'Support', desc: 'Sustained fire to pin a lane down.', loadout: { primary: 'bulwark', secondary: 'p9', tactical: 'smoke' } },
   ].map((p) => Object.freeze({ ...p, loadout: Object.freeze(p.loadout) })),
 );

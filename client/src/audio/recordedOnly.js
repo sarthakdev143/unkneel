@@ -14,7 +14,7 @@
 export const WORLD_COMBAT_IDS = Object.freeze([
   'crack', 'whizz',
   'impact:stone', 'impact:plaster', 'impact:dirt', 'impact:sand', 'impact:metal', 'impact:wood', 'impact:glass', 'impact:rubber', 'impact:soft', 'impact:flesh', 'ricochet',
-  'distant:kr7', 'distant:warden', 'distant:vesper', 'distant:hammer', 'distant:longbow', 'distant:bulwark', 'distant:p9', 'distant:judge', 'distant:meridian',
+  'distant:kr7', 'distant:warden', 'distant:vesper', 'distant:hammer', 'distant:longbow', 'distant:bulwark', 'distant:p9', 'distant:judge', 'distant:meridian', 'distant:cinder',
   'explosion:frag', 'explosion:frag_far', 'explosion:flash', 'explosion:smoke',
   'bounce:hard', 'bounce:metal', 'bounce:wood', 'bounce:soft',
   'shell:rifle:hard', 'shell:rifle:metal', 'shell:rifle:wood', 'shell:rifle:soft',

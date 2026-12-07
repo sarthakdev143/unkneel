@@ -1,4 +1,4 @@
-// What makes the three difficulties and the eight weapons play differently.
+// What makes the three difficulties and the ten weapons play differently.
 // Every number here was tuned against the measurement harness
 // (server/bots/dev/harness.js, which prints its verdict against these): shots
 // that hit somebody are 6-12 % of the shots fired for recruits, 12-22 % for
@@ -110,6 +110,9 @@ export const ROLES = Object.freeze({
   bulwark: Object.freeze({ near: 5, ideal: 22, far: 60, adsFrom: 8, burst: [14, 8, 5], hold: 0.5, push: 0.3, scoped: false, sidearmBelow: 0 }),
   p9: Object.freeze({ near: 2, ideal: 9, far: 26, adsFrom: 10, burst: [3, 2, 1], hold: 0.15, push: 0.5, scoped: false, sidearmBelow: 0 }),
   judge: Object.freeze({ near: 2, ideal: 11, far: 30, adsFrom: 9, burst: [2, 1, 1], hold: 0.15, push: 0.5, scoped: false, sidearmBelow: 0 }),
+  // The Cinder-12 fights like the pump (close, pushing) but it re-fires without a manual
+  // cycle, so it holds its ground a little more and picks its fights a step further out.
+  cinder: Object.freeze({ near: 0, ideal: 6, far: 16, adsFrom: 5, burst: [1, 1, 1], hold: 0.1, push: 0.72, scoped: false, sidearmBelow: 0 }),
 });
 
 /** @param {string} weaponId @returns {WeaponRole} */

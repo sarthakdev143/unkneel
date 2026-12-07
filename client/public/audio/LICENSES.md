@@ -15,6 +15,7 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | bmg50 | 50 cal shot.wav | ajhartman42295 | https://freesound.org/people/ajhartman42295/sounds/668071/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Longbow .338: the blast layer (.50 BMG at an outdoor range) |
 | hk53 | Heckler & Koch HK53 | areniporgen | https://freesound.org/people/areniporgen/sounds/725696/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Bulwark light machine gun (5.56 full auto, recorded close) |
 | m9mm | 9mm pistol shot | michorvath | https://freesound.org/people/michorvath/sounds/427592/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | P9 pistol |
+| saiga12k | Saiga 12k Gunshot(12ga) | Kobrakon47 | https://freesound.org/people/Kobrakon47/sounds/569309/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Cinder-12 semi-automatic shotgun (12 gauge, one round a take) |
 | mag357 | 357Mag.wav | Jon285 | https://freesound.org/people/Jon285/sounds/49512/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Judge .44 revolver (.357 Magnum revolver, six rounds) |
 | punchMed0 | Impact Sounds: impactPunch_medium_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the hit marker: a punch |
 | punchMed1 | Impact Sounds: impactPunch_medium_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the hit marker: a punch |
@@ -119,6 +120,7 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | `shot:bulwark` | shot-bulwark-1, shot-bulwark-2, shot-bulwark-3 | hk53 |
 | `shot:p9` | shot-p9-1, shot-p9-2, shot-p9-3 | m9mm |
 | `shot:meridian` | shot-meridian-1, shot-meridian-2, shot-meridian-3 | saiga308 |
+| `shot:cinder` | shot-cinder-1, shot-cinder-2, shot-cinder-3 | saiga12k |
 | `shot:judge` | shot-judge-1, shot-judge-2, shot-judge-3 | mag357 |
 | `hit:marker` | hit-body-1, hit-body-2, hit-body-3, hit-body-4 | punchMed0, punchMed1, punchMed2, punchMed3 |
 | `hit:head` | hit-head-1, hit-head-2, hit-head-3 | anvil2, anvil1, bulletPing, metalLight0, metalLight1 |
@@ -360,6 +362,7 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | `breath` | breath-1, breath-2, breath-3, breath-4 | breathSport |
 | `crack` | crack-1, crack-2, crack-3, crack-4 | whipChain, whipCracks |
 | `distant:bulwark` | dist-bulwark-1, dist-bulwark-2, dist-bulwark-3, dist-bulwark-4 | distAr15, distBurst |
+| `distant:cinder` | dist-cinder-1, dist-cinder-2, dist-cinder-3, dist-cinder-4 | distShotguns, distShotgunWar |
 | `distant:hammer` | dist-hammer-1, dist-hammer-2, dist-hammer-3, dist-hammer-4 | distShotguns, distShotgunWar, distVeryFar |
 | `distant:judge` | dist-judge-1, dist-judge-2, dist-judge-3, dist-judge-4 | dist9mm, distPistolSet, distPistolMid |
 | `distant:kr7` | dist-kr7-1, dist-kr7-2, dist-kr7-3, dist-kr7-4 | distAr15, distRifleNat, distSemi |

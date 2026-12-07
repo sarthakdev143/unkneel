@@ -358,10 +358,18 @@ test('weapon mix: every sound class has a level and a reach; small calibres are 
 
 test('equipFoley: equipping on the Arsenal Board plays the item\'s own mechanism (CONTRACT 9.12), a sound the catalogue has', () => {
   const ids = new Set(buildCatalogue().map((e) => e.id));
-  const want = { kr7: 'charge:rifle', warden: 'charge:rifle', vesper: 'charge:smg', hammer: 'cycle:pump', longbow: 'bolt:close', bulwark: 'belt:close', p9: 'release:pistol', judge: 'cyl:close', flash: 'pin_pull', smoke: 'pin_pull' };
+  const want = { kr7: 'charge:rifle', warden: 'charge:rifle', vesper: 'charge:smg', hammer: 'cycle:pump', cinder: 'cycle:pump', longbow: 'bolt:close', bulwark: 'belt:close', p9: 'release:pistol', judge: 'cyl:close', flash: 'pin_pull', smoke: 'pin_pull' };
   for (const [id, foley] of Object.entries(want)) {
     assert.equal(equipFoley(id), foley, id);
     assert.ok(ids.has(foley), `${foley} is in the catalogue`);
   }
   for (const id of ['', 'nope', null, undefined, '__proto__']) assert.equal(equipFoley(id), null);
+});
+
+test('every gun has an equip sound of its own: a new gun is never silent on the board', () => {
+  for (const w of WEAPON_LIST) {
+    const foley = equipFoley(w.id);
+    assert.ok(foley, `${w.id} has an equip sound`);
+    assert.ok(ids.has(foley), `${foley} is in the catalogue`);
+  }
 });
