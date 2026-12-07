@@ -56,6 +56,9 @@ and the v3 SDK script itself:
 - Local QA: `npx vite build && node tools/portal-qa.mjs` runs the build in a CrazyGames-like frame
   (a cross-origin 907×510 iframe) against a mock SDK that throttles as the real one does; `--sdk real`
   runs CrazyGames' own script (v3.8.0, `local` environment), which took every call without complaint.
+  The run holds its own match open while it measures in it (the clock pushed away, the forfeit grace held),
+  so a match that ends under the tool cannot end the tool's own measurements; the end of the match is still
+  told by the clock.
 
 ### Known CrazyGames gaps
 

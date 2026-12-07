@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { startServer } from '../server/index.js';
+import { PHASE } from '../shared/constants.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { openStore } from '../server/accounts/store.js';
 import { parseEstablished } from './load-test.mjs';
@@ -72,6 +73,20 @@ export async function startQaServer({ port, accounts = false, distDir, quiet = t
 
 /** The server side of every ESTABLISHED socket on `port` in `netstat -ano` output: a player each. */
 export const playersOn = parseEstablished;
+
+/**
+ * Holds a match open for as long as the tool is measuring inside it: the clock is pushed away, and a
+ * side left alone cannot end the match by forfeit (its grace is held open). The QA run does this to its
+ * own room: the bots wipe out one side within the first half-minute, and the match's own gameplayStop
+ * then lands in the SDK log and fails a healthy adapter (wave 16, run 47907213524). The end of the match
+ * is still told by the clock, as tools/match-flow-check.mjs does.
+ * @param {any} match the room's match
+ */
+export function holdMatchOpen(match) {
+  if (!match || match.phase !== PHASE.LIVE) return;
+  match.phaseEndsAt = Math.max(match.phaseEndsAt, match.time + 300000);
+  if (match.flow) match.flow.aloneSince = match.time;
+}
 
 /**
  * Resolves once nobody has been connected to `port` for two polls in a row (the tunnel's health check

@@ -12,7 +12,9 @@ import WebSocket from 'ws';
 import { C2S, S2C, decode, encode, PROTOCOL_VERSION } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { defaultMapId, selectableMaps } from '../shared/maps/index.js';
-import { startQaServer, playersOn } from '../tools/portal-qa-server.mjs';
+import { PHASE, PREROUND_MS, TICK_MS } from '../shared/constants.js';
+import { createHarness } from '../server/testkit.js';
+import { startQaServer, playersOn, holdMatchOpen } from '../tools/portal-qa-server.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -129,4 +131,45 @@ test('a timing run waits while anyone plays on :3000: the server side of ESTABLI
   ].join('\r\n');
   assert.deepEqual(playersOn(netstat, 3000), ['127.0.0.1:3000 127.0.0.1:52011']);
   assert.deepEqual(playersOn('', 3000), []);
+});
+
+// The QA run's own hold (holdMatchOpen): the match the tool measures in is held open, so the match's own
+// gameplayStop cannot land in the SDK log and fail a healthy adapter (wave 16, run 47907213524: the
+// match ended inside the tool's burst window, and the burst check read the stop it never asked for).
+test('the QA hold: the match the tool measures in is held open, so a side left alone cannot end it by forfeit', () => {
+  /** Two humans, one on each side; one of them goes, and the match is left with one side. */
+  const oneSideAlone = () => {
+    const h = createHarness({ humans: 2 });
+    h.run((PREROUND_MS + 1000) / 1000);
+    const match = h.match;
+    assert.equal(match.phase, PHASE.LIVE, 'the match is live');
+    const counts = new Map();
+    for (const p of match.players.values()) counts.set(p.room.team, (counts.get(p.room.team) || 0) + 1);
+    const solo = [...match.players.values()].find((p) => counts.get(p.room.team) === 1);
+    assert.ok(solo, 'one side has a single player to lose');
+    h.room.removePlayer(solo.id, 'left');
+    return h;
+  };
+
+  // Without the hold: the forfeit grace ends the match on its own.
+  const plain = oneSideAlone();
+  plain.run(20);
+  assert.equal(plain.match.phase, PHASE.POST, 'the match ended by itself');
+  assert.equal(plain.match.result.reason, 'forfeit', 'by forfeit: a side was left alone');
+
+  // With the hold: the same match is still live after the grace would have passed.
+  const held = oneSideAlone();
+  const ticks = Math.round(20000 / TICK_MS);
+  for (let i = 0; i < ticks; i++) {
+    holdMatchOpen(held.match);
+    held.tick();
+  }
+  assert.equal(held.match.phase, PHASE.LIVE, 'the held match is still live');
+
+  // The clock: a match whose clock is about to run out is pushed away, so the tool's own end (which it
+  // tells by the clock, as it always did) is the only end there is.
+  const near = oneSideAlone();
+  near.match.phaseEndsAt = near.match.time + 1000;
+  holdMatchOpen(near.match);
+  assert.ok(near.match.phaseEndsAt >= near.match.time + 300000, 'the clock is pushed away');
 });

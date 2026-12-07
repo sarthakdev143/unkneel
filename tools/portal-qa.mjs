@@ -15,6 +15,11 @@
 // alternate, never a dropped or refused call, a start only while live, loading over before play,
 // a stop for the pause and for the end, the room reported and left.
 //
+// The match the tool measures in is held open (its clock pushed away, its forfeit grace held): the room's
+// bots wipe out one side within the first half-minute, and a match that ends under the tool would put its
+// own gameplayStop in the log and fail a healthy adapter (wave 16, run 47907213524). The end of the match
+// is still told by the clock.
+//
 //   npx vite build && node tools/portal-qa.mjs [--port 3190] [--frame 907x510] [--shots <dir>] [--chrome <chrome.exe>] [--headless] [--sdk real]
 //
 // A headed run needs the whole page on the screen: a frame larger than the screen (1366x768 on a
@@ -48,7 +53,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PHASE, LOAD_WAIT_MS } from '../shared/constants.js';
 import { selectableMaps } from '../shared/maps/index.js';
-import { startQaServer, waitForQuiet, playersOn } from './portal-qa-server.mjs';
+import { startQaServer, waitForQuiet, playersOn, holdMatchOpen } from './portal-qa-server.mjs';
 import { execFileSync } from 'node:child_process';
 import WebSocket from 'ws';
 import { C2S, S2C, encode, decode, PROTOCOL_VERSION } from '../shared/protocol.js';
@@ -579,6 +584,15 @@ try {
     // load to play). Home comes after the match.
     const A = await openPortal('A');
     await waitState(A.frame, ['live'], 120000);
+    // The match is held open while this tool measures inside it. A Quick Play room's bots wipe out
+    // one side within the first half-minute, and a match left with one side ends by forfeit after
+    // its grace; the game's own gameplayStop then lands in the SDK log, and the burst check below
+    // would read a stop it never asked for and fail a healthy adapter (wave 16, run 47907213524).
+    // The room is this tool's, so for the length of the run the clock is pushed away and the forfeit
+    // grace is held open; the end of the match is still told by the clock, as match-flow-check does.
+    const liveCode = await A.frame.evaluate(() => window.__bl.ctx.game.getRoom()?.code);
+    const liveRoom = rooms.get(liveCode);
+    const liveHold = setInterval(() => holdMatchOpen(liveRoom?.match), 250);
     let log = await calls(A.frame);
     check('boot: init, loadingStart, loadingStop before any gameplay', ['init', 'loadingStart', 'loadingStop'].every((m) => log.some((c) => c.method === m)), log.slice(0, 6).map((c) => c.method).join(' '));
     const firstStart = log.find((c) => c.method === 'gameplayStart');
@@ -673,6 +687,9 @@ try {
     const burst = log.filter((c) => (c.method === 'gameplayStart' || c.method === 'gameplayStop') && !c.dropped);
     check('a death and respawn twice in 0.6 s: the platform ends on gameplayStart, nothing dropped', burst.at(-1)?.method === 'gameplayStart' && !log.some((c) => c.dropped), burst.slice(-4).map((c) => `${c.method}@${c.t}`).join(' '));
 
+    // The hold is over: the match may end now. (Cleared before the clock is set below, or the hold
+    // would push that clock away again and the match would never end.)
+    clearInterval(liveHold);
     // The match ends (the server's clock, as tools/match-flow-check.mjs does).
     const code = await A.frame.evaluate(() => window.__bl.ctx.game.getRoom()?.code);
     const room = rooms.get(code);
