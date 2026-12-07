@@ -410,6 +410,9 @@ export function createCharacters() {
       // The killcam: its roster instead of the live one while it plays, the corpses hidden.
       const replaying = !!replay?.update(dt, lodBudget);
       if (!replaying) players.update(dt, lodBudget);
+      // The replay's spares: after the live roster has had its turn (a live player may take one out of the
+      // pool), the pool is topped up and the card's promise settles when it really holds them.
+      replay?.warm?.();
       corpses.update(dt);
       const cam = ctx.engine?.camera?.position;
       const cull = !!cam && ctx.game?.getCameraMode?.() === 'death';
@@ -443,6 +446,8 @@ export function createCharacters() {
       replaySoldier: (id) => replay?.soldierOf(id) || null,
       /** The killcam's roster chunk, loaded (onMatchStart asks for it online). */
       replayReady: () => loadReplay(),
+      /** The pool's own numbers: how many soldiers wait in it, and how many it has had to build. */
+      poolStats: () => ({ size: pool.size(), created: pool.created() }),
       corpses: () => (corpses ? corpses.list.map((c) => c.soldier) : []),
     },
     /** Private (tests, checks): the MOST WANTED marker, loaded now; resolves to it. */

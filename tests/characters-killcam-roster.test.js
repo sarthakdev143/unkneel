@@ -251,3 +251,42 @@ test('the lead makes spares for the bodies the replay may draw (`spares`), one a
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(made, true);
 });
+
+test('the warm keeps the pool full while the lead is up, and the promise settles only when it really does', async () => {
+  const t = await setup();
+  t.frame(2);
+  const wait = [];
+  t.events.emit(EV.REPLAY_STATE, { active: false, phase: 'lead', kind: 'potm', subjectId: 4, victimId: YOU, label: 'potm', shot: 0, shots: 1, reason: '', weapons: [], camos: [], team: 0, spares: 2, wait });
+  assert.equal(wait.length, 1);
+  let made = false;
+  wait[0].then(() => (made = true));
+  t.frame(1);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(t.characters._dev.poolStats().size, 1, 'one spare made');
+  assert.equal(made, false, 'the promise waits for the second');
+  // A live player arrives and takes the pool's soldier: the warm makes another, and the promise waits.
+  t.state.live.push(view(8));
+  t.frame(1);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(made, false, 'the pool is short again: the promise still waits');
+  t.frame(1);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(made, true, 'the pool holds the spares: the promise settles');
+  assert.equal(t.characters._dev.poolStats().size, 2);
+});
+
+test('the cut builds no soldier: the replay takes its bodies from the pool', async () => {
+  const t = await setup();
+  t.frame(2);
+  const wait = [];
+  t.events.emit(EV.REPLAY_STATE, { active: false, phase: 'lead', kind: 'potm', subjectId: 4, victimId: YOU, label: 'potm', shot: 0, shots: 1, reason: '', weapons: [], camos: [], team: 0, spares: 2, wait });
+  t.frame(2);
+  await new Promise((r) => setTimeout(r, 0));
+  const before = t.characters._dev.poolStats();
+  assert.equal(before.size, 2, 'the spares are in the pool before the cut');
+  start(t, [view(YOU, { x: 40, enemy: true })]);
+  t.frame(2);
+  assert.equal(t.characters._dev.poolStats().created, before.created, 'no soldier was built inside the replay');
+  assert.ok(t.characters._dev.replaySoldier(YOU), 'the victim is drawn');
+  assert.deepEqual(t.errors, [], 'and nothing was reported');
+});

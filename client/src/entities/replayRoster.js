@@ -19,10 +19,11 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
   /** @type {Map<number, any>} */
   const lent = new Map();
   let active = false;
-  let warmSpare = 0;
   /** How many soldiers the pool should hold for this replay (REPLAY_STATE `lead`'s `spares`), and its promise. */
-  let warmWant = 2;
+  let warmWant = 0;
   let warmDone = null;
+  /** Whether a soldier had to be built inside a replay (said out loud, never silently). */
+  let builtHere = false;
   /** The replay's corpses: a borrowed body goes back to its owner at the end (the end restores it), a pooled one to the pool. */
   const lentSoldiers = new Set();
   const corpses = createCorpses
@@ -40,7 +41,15 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
     pool: {
       acquire(team, weaponId, lod, id) {
         const soldier = lend(id);
-        if (!soldier) return pool.acquire(team, weaponId, lod);
+        if (!soldier) {
+          // The pool is empty: a soldier would be built here, inside the replay (the contract's promise
+          // is that the cut builds none). Said out loud, never silently.
+          if (warmWant > 0 && pool.size() === 0 && !builtHere) {
+            builtHere = true;
+            ctx.debug?.reportError?.('characters', new Error('the replay built a soldier: the pool was empty at the cut'));
+          }
+          return pool.acquire(team, weaponId, lod);
+        }
         lent.set(id, soldier);
         soldier.setTeam(team);
         soldier.setLod(lod);
@@ -93,6 +102,12 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
   }
 
   function end() {
+    // The spares are the next replay's: this warm is over, and its promise settles.
+    warmWant = 0;
+    if (warmDone) {
+      warmDone();
+      warmDone = null;
+    }
     if (!active) return;
     active = false;
     // The replay's corpses first (a borrowed one stands again below, for its owner).
@@ -125,10 +140,15 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
     /** REPLAY_STATE: `lead` gets spare soldiers ready; `play` suspends the live roster; `end` gives it all back. */
     state(p) {
       if (p.phase === 'lead') {
-        // Spares for whoever the replay may draw without a live body (a corpse now, gone, the victim), one a frame.
+        // Spares for whoever the replay may draw without a live body (a corpse now, gone, the victim).
         warmWant = Math.max(2, Math.min(8, p.spares | 0));
-        warmSpare = warmWant;
-        // Play of the Match's card waits for them (p.wait): resolved when the last is made.
+        builtHere = false;
+        // A lead that replaces another: the old promise settles (its beat is over).
+        if (warmDone) {
+          warmDone();
+          warmDone = null;
+        }
+        // Play of the Match's card waits for them (p.wait): resolved when the pool really holds them.
         if (Array.isArray(p.wait)) p.wait.push(new Promise((resolve) => (warmDone = resolve)));
       } else if (p.active) {
         if (!active) hideLive();
@@ -163,18 +183,25 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
       }
     },
     /**
-     * A frame: the spares made one a frame; while it plays, its roster drawn at the clock's rate.
+     * The spares, once a frame, after the live roster has had its turn (a live player may take one out of
+     * the pool): one soldier a frame until the pool holds them, and not one more while the replay plays (the
+     * cut builds no soldier). The card's promise settles when the pool really holds them, not when a count
+     * of frames has passed (the spares are there, or they are not).
+     */
+    warm() {
+      if (!active && warmWant > 0 && pool.size() < warmWant) {
+        pool.release(createSoldier(env, { team: 0, lod: 0, weaponId: 'kr7' }));
+      }
+      if (warmDone && pool.size() >= warmWant) {
+        warmDone();
+        warmDone = null;
+      }
+    },
+    /**
+     * A frame: while it plays, its roster drawn at the clock's rate.
      * @returns {boolean} it drew this frame (the live roster waits)
      */
     update(dt, lodBudget) {
-      if (warmSpare > 0) {
-        warmSpare--;
-        if (pool.size() < warmWant) pool.release(createSoldier(env, { team: 0, lod: 0, weaponId: 'kr7' }));
-        if (warmSpare === 0 && warmDone) {
-          warmDone();
-          warmDone = null;
-        }
-      }
       if (!active) return false;
       const step = dt * rate();
       roster.update(step, lodBudget);

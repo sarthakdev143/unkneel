@@ -15,6 +15,9 @@ export const POOL_MAX = 10;
 export function createSoldierPool(getEnv, max = POOL_MAX) {
   /** @type {any[]} */
   const free = [];
+  /** How many soldiers this pool has had to build (a release and a reuse never count): the number of
+   * bodies that were made where they should not have been (a check, a test). */
+  let created = 0;
   return {
     /**
      * A soldier for a new owner: a released one when there is one, else a new one.
@@ -32,6 +35,7 @@ export function createSoldierPool(getEnv, max = POOL_MAX) {
         soldier.animator.setWeapon(weaponId || '');
         return soldier;
       }
+      created++;
       return createSoldier(env, { team, lod, weaponId });
     },
     release(soldier) {
@@ -46,6 +50,8 @@ export function createSoldierPool(getEnv, max = POOL_MAX) {
     },
     /** How many soldiers wait in the pool. */
     size: () => free.length,
+    /** How many soldiers this pool has built (a release and a reuse never count). */
+    created: () => created,
     dispose() {
       for (const soldier of free) soldier.dispose();
       free.length = 0;

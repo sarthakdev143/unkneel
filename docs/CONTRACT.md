@@ -6829,7 +6829,9 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
 - **The killcam's roster** (7.5 "Killcam"; `entities/replayRoster.js`, a chunk `onMatchStart` asks for online): a second
   `RemotePlayers` drawing `getReplayViews()` (no name tags), with **the live soldiers borrowed by id** (`lend` / `restore`):
   a pool soldier only for one that is a corpse now or the victim, and spares made in the pool during the death's beat
-  (`REPLAY_STATE` `lead`: `spares` of them, at least two, one a frame; its `wait` gets the promise of the last), so the cut builds no soldier. While it plays the live roster is suspended and hidden (not
+  (`REPLAY_STATE` `lead`: `spares` of them, at least two, one a frame, the pool kept full while the lead is up - the
+  live roster may take one out of it - and its `wait` gets the promise of the last, which settles only when the pool
+  really holds them), so the cut builds no soldier. While it plays the live roster is suspended and hidden (not
   updated: the live handlers find no borrowed soldier, so the live timeline never poses a replay body; a live
   `PLAYER_DIED` builds its corpse from a pool soldier posed from the live view); corpses and dog tags are hidden; the
   replay's bodies animate at the replay clock's rate (`getReplay().rate`: held on the freeze); `REPLAY_EVENT`s reach
