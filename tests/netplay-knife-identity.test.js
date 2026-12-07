@@ -304,6 +304,16 @@ test('knife identity: the bytes sent, the aim, the prediction, the server\'s sta
     events: knifeEvents(r),
   };
   if (process.env.KNIFE_GOLDEN === 'write') {
+    // The drawn camera stays main's snapshot: the check below asserts that the camera of THIS build
+    // differs from it (every swing nudges the camera), so a re-bake that wrote it would hide the very
+    // difference the golden is there to prove.
+    if (existsSync(GOLDEN)) {
+      const old = JSON.parse(readFileSync(GOLDEN, 'utf8'));
+      if (old.digest?.cam && old.chunks?.cam) {
+        got.digest.cam = old.digest.cam;
+        got.chunks.cam = old.chunks.cam;
+      }
+    }
     writeFileSync(GOLDEN, `${JSON.stringify(got, null, 1)}\n`);
     return;
   }

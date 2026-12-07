@@ -247,6 +247,13 @@ for (const gun of GUNS) {
     };
     if (process.env.RELOAD_GOLDEN === 'write') {
       const g = existsSync(GOLDEN) ? JSON.parse(readFileSync(GOLDEN, 'utf8')) : {};
+      // The drawn camera stays main's snapshot (the check below asserts this build's differs from it):
+      // a re-bake that wrote it would hide the very difference the golden is there to prove.
+      const old = g[gun];
+      if (old?.digest?.cam && old.chunks?.cam) {
+        got.digest.cam = old.digest.cam;
+        got.chunks.cam = old.chunks.cam;
+      }
       g.main = MAIN;
       g.buildId = BUILD_ID;
       g.protocol = PROTOCOL_VERSION;
