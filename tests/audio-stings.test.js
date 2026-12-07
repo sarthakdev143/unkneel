@@ -1,9 +1,11 @@
-// audio: the stings that had no recording (2026-12-06, CONTRACT 9.11). Fifteen ids the game has
+// audio: the stings that had no recording (2026-12-06, CONTRACT 9.11). Twelve ids the game has
 // always asked for and the player never heard: the medals, the score popup, the recon sweep, the
-// announcements, the death, the countdown, the draw, and the progression's three chimes. Each is now
-// a recording (the struck anvil, the glockenspiel in D, the cinematic hits, the struck pot, the
-// Kenney impacts), loudness-matched to the synthesised sound it replaces, credited with its page and
-// its author, and it plays that recording and never its recipe.
+// announcements, the death, the countdown and the draw. Each is now a recording (the struck anvil,
+// the glockenspiel in D, the cinematic hits, the struck pot, the Kenney impacts), loudness-matched
+// to the synthesised sound it replaces, credited with its page and its author, and it plays that
+// recording and never its recipe.
+// (The progression's three chimes - the XP tick, the unlock and the completion - were the last of
+// this block; they are the board's own recordings now: tests/audio-board-ui.test.js.)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
@@ -22,12 +24,12 @@ import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO = join(ROOT, 'client', 'public', 'audio');
 const MEASURED = JSON.parse(readFileSync(join(ROOT, 'tools', 'sfx', 'measured.json'), 'utf8'));
-/** The fifteen ids that had no recording: the stings of the match flow and the progression's chimes. */
+/** The twelve ids that had no recording: the stings of the match flow. */
 const STINGS = STING_RECIPES.map((r) => r.id);
 
-test('stings: the fifteen ids that had no recording each have their files, in both formats', () => {
-  assert.equal(STINGS.length, 15);
-  assert.equal(new Set(STINGS).size, 15);
+test('stings: the twelve ids that had no recording each have their files, in both formats', () => {
+  assert.equal(STINGS.length, 12);
+  assert.equal(new Set(STINGS).size, 12);
   const ids = new Set(buildCatalogue().map((e) => e.id));
   for (const id of STINGS) assert.ok(ids.has(id), id + ' is a catalogue id');
   for (const r of STING_RECIPES) {

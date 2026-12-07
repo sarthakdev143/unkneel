@@ -71,10 +71,13 @@ test('catalogue: ids are unique and cover everything the game plays', () => {
   for (const c of FOOTSTEP_CLASSES) assert.ok(byId.has(`step:${c}`) && byId.has(`land:${c}`), c);
   for (const c of IMPACT_CLASSES) assert.ok(byId.has(`impact:${c}`), c);
   for (const u of ['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete']) assert.ok(byId.has(`ui:${u}`), u);
-  // The progression sounds stay short: they ride a count-up that moves on quickly.
-  for (const [u, max] of [['xp', 0.12], ['levelup', 0.9], ['unlock', 0.7], ['complete', 0.4]]) {
-    const r = byId.get(`ui:${u}`).render(0);
-    assert.ok(r.channels[0].length / r.sampleRate <= max, `ui:${u} lasts ${(r.channels[0].length / r.sampleRate).toFixed(2)} s (max ${max})`);
+  // The progression sounds stay short: they ride a count-up that moves on quickly. Three of the
+  // four are the board's recordings now (xp, unlock, complete): what the catalogue renders for them
+  // is only the tools' hush, never a sound the game plays, so their length is pinned on the
+  // recording instead (tests/audio-board-ui); the one the game still synthesises is pinned here.
+  {
+    const r = byId.get('ui:levelup').render(0);
+    assert.ok(r.channels[0].length / r.sampleRate <= 0.9, `ui:levelup lasts ${(r.channels[0].length / r.sampleRate).toFixed(2)} s (max 0.9)`);
   }
   for (const id of [
     'explosion:frag', 'explosion:frag_far', 'explosion:flash', 'explosion:smoke', 'tinnitus', 'heartbeat', 'breath', 'gasp', 'land_thud', 'hit:marker', 'hit:head', 'hit:kill', 'hit:taken',

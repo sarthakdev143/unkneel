@@ -8,8 +8,17 @@
 import { SR, makeRng, jit, white, biquad, lp1, hp1, decay, modal, mixInto, normalize, dcBlock, trimTail, rendered, reverb, swell } from './dsp.js';
 import { click, thunk, thud, assemble } from './parts.js';
 import { midi, glass, fm, pad, sub, air } from './tonal.js';
+import { hush } from './hush.js';
 
 const len = (s) => Math.ceil(s * SR);
+
+/**
+ * A sound the board recorded (rec-board-ui 2026-12-07): it has one take and no recipe, so the
+ * tools and the tests render a hush for it (hush.js) and never a synthesised stand-in for it.
+ */
+const RECORDED = Symbol('recorded');
+/** The three interface sounds the board recorded, each with its own hush seed. */
+const RECORDED_UI = Object.freeze({ xp: 0x6de1b1, unlock: 0x6de1b2, complete: 0x6de1b3 });
 
 // ------------------------------------------------------------------ ui ----
 
@@ -41,11 +50,11 @@ const UI = {
     [click(rnd, 800, 0.006), 0.1, 0.35],
   ]),
   // ---- progression (the post-match reward loop, the challenge toast) ----
-  /** One step of an XP count-up: a soft, slightly tonal tick that can repeat quickly. */
-  xp: (rnd) => assemble(0.08, [
-    [click(rnd, 5200, 0.002, 0.5), 0, 0.55],
-    [glass(len(0.07), midi(100), 0.018, SR, 0.35), 0, 0.5],
-  ]),
+  // The XP counter's tick, the unlock and the completion are the board's own recordings now
+  // (tools/sfx/boardUi.mjs, rec-board-ui 2026-12-07): a wood click that can repeat many times a
+  // second, a steel padlock shackle opening, and a tubular bell. They have no recipe here on
+  // purpose: the game holds no recipe, and a synthesised stand-in is not the recorded sound.
+  xp: RECORDED,
   /** Level up: a rising fifth on glass bells with an octave on top, in a little room. */
   levelup(rnd) {
     const x = assemble(0.86, [
@@ -57,23 +66,8 @@ const UI = {
     mixInto(x, reverb(x, { size: 0.75, decay: 0.55, damp: 0.45 }), 0.24);
     return x;
   },
-  /** An unlock: a bright shimmer of high bells, staggered. */
-  unlock(rnd) {
-    const x = assemble(0.66, [
-      [glass(len(0.42), midi(96), 0.09, SR, 0.9), 0, 0.36],
-      [glass(len(0.42), midi(100), 0.09, SR, 0.9), 0.035, 0.32],
-      [glass(len(0.45), midi(103), 0.1, SR, 0.9), 0.07, 0.3],
-      [glass(len(0.5), midi(108), 0.12, SR, 1), 0.105, 0.26],
-    ]);
-    mixInto(x, reverb(x, { size: 0.6, decay: 0.5, damp: 0.5 }), 0.2);
-    return x;
-  },
-  /** A challenge complete: a quick two-note confirm chirp. */
-  complete: (rnd) => assemble(0.36, [
-    [click(rnd, 2400, 0.003), 0, 0.5],
-    [glass(len(0.22), midi(88), 0.06, SR, 0.6), 0, 0.45],
-    [glass(len(0.3), midi(95), 0.08, SR, 0.7), 0.06, 0.5],
-  ]),
+  unlock: RECORDED,
+  complete: RECORDED,
 };
 
 // ------------------------------------------------------------ feedback ----
@@ -309,8 +303,17 @@ export function uiSounds() {
       },
     });
   };
-  const uiPeak = { hover: 0.16, click: 0.4, back: 0.38, toggle: 0.36, tick: 0.2, confirm: 0.42, error: 0.45, xp: 0.18, levelup: 0.5, unlock: 0.4, complete: 0.4 };
-  for (const [name, make] of Object.entries(UI)) add(`ui:${name}`, 'ui', name === 'hover' || name === 'tick' || name === 'xp' ? 3 : 2, uiPeak[name], make);
+  const uiPeak = { hover: 0.16, click: 0.4, back: 0.38, toggle: 0.36, tick: 0.2, confirm: 0.42, error: 0.45, levelup: 0.5 };
+  for (const [name, make] of Object.entries(UI)) {
+    const seed = RECORDED_UI[name];
+    if (seed !== undefined) {
+      // the board's own take: one file, one variant, and no recipe (the list keeps its place, so
+      // every other sound's seed - and so every other sound - is untouched)
+      list.push({ id: `ui:${name}`, cat: 'ui', variants: 1, heavy: false, render: () => hush(seed) });
+      continue;
+    }
+    add(`ui:${name}`, 'ui', name === 'hover' || name === 'tick' ? 3 : 2, uiPeak[name], make);
+  }
   // Loud enough to read through the shooter's own gunfire: the hit is the most important sound in a fight.
   add('hit:marker', 'feedback', 4, 0.8, hitMarker);
   add('hit:head', 'feedback', 2, 0.85, hitHead);

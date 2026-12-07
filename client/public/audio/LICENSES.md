@@ -119,6 +119,27 @@ The announcer's voice lines are the exception: three of their five sources are *
 | kenneyHurryMale | Voiceover Pack (hurry_up.ogg, male and female) | Kenney (voices: Jeffrey M. Smith, Giselle) | https://kenney.nl/assets/voiceover-pack | CC0 (License.txt: "License (Creative Commons Zero, CC0)") | voice:near_victory: "Hurry up" (Jeffrey M. Smith), when the clock is nearly won |
 | timrockkClockTicking | game voice | tim-rockk | https://opengameart.org/content/game-voice | CC0 (page: "License(s): CC0") | voice:tied: "The clock is ticking", when the last minute is level |
 | kenneyHurryFemale | Voiceover Pack (hurry_up.ogg, male and female) | Kenney (voices: Jeffrey M. Smith, Giselle) | https://kenney.nl/assets/voiceover-pack | CC0 (License.txt: "License (Creative Commons Zero, CC0)") | voice:lead_lost: "Hurry up" (Giselle), when the lead is lost |
+| medalHeadshotA | ting_1.wav | 1urker | https://freesound.org/people/1urker/sounds/435792/ | CC0 1.0 (freesound page: "Creative Commons 0") | medal:headshot A: the head hit's own bright ting |
+| medalHeadshotB | Percussion/susCymb1-hit-bell_pp.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-hit-bell_pp.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:headshot B: a cymbal's bell, tapped |
+| medalHeadshotC | Percussion/Glock/glock_medium_C7.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Glock/glock_medium_C7.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:headshot C: a glockenspiel, the highest and purest ping |
+| medalLongshotA | Tingsha Cymbal | steffcaffrey | https://freesound.org/people/steffcaffrey/sounds/435074/ | CC0 1.0 (freesound page: "Creative Commons 0") | medal:longshot A: a Tibetan hand cymbal, a far-carrying ring |
+| medalLongshotB | Percussion/TB_hit_F5_v3_rr1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/TB_hit_F5_v3_rr1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:longshot B: a tubular bell, struck softly |
+| medalLongshotC | Strings/Harp/KSHarp_D6_mf.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Harp/KSHarp_D6_mf.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:longshot C: a harp, a single high note with air |
+| medalRevengeA | VSCO 1 Percussion/varMetal/Gong/gong_smack_low_1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Gong/gong_smack_low_1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:revenge A: a gong smacked low with a hard mallet |
+| medalRevengeB | Strings/Cello Section/pizzT/pizzT_D2_v2_RR1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Cello%20Section/pizzT/pizzT_D2_v2_RR1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:revenge B: a cello section, low D, pizzicato |
+| medalRevengeC | Percussion/Timpani/Timpani5_Hit_v4_rr1_Sum.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Timpani/Timpani5_Hit_v4_rr1_Sum.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:revenge C: a single tuned timpani hit |
+| medalFirstBloodA | Percussion/TB_hit_C4_v4_rr1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/TB_hit_C4_v4_rr1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:first_blood A: a tubular bell, low C |
+| medalFirstBloodB | VSCO 1 Percussion/varMetal/Cymbals/clash/crash_hit_ff_tight.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Cymbals/clash/crash_hit_ff_tight.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:first_blood B: a crash cymbal, choked |
+| medalFirstBloodC | VSCO 1 Percussion/varMetal/Gong/gong_smack_1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Gong/gong_smack_1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:first_blood C: a gong smacked hard |
+| medalUnkneeledA | VSCO 1 Percussion/varMetal/Cymbals/susp/susp_hit_woodmall_roll_cresc.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Cymbals/susp/susp_hit_woodmall_roll_cresc.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:unkneeled A: a suspended cymbal rolled with wooden mallets, swelling to a crest |
+| medalUnkneeledB | Percussion/susCymb1-cresc-Short_v1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-cresc-Short_v1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:unkneeled B: a suspended-cymbal crescendo |
+| medalUnkneeledC | Percussion/drums/bass/bdrum_roll_short_1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/drums/bass/bdrum_roll_short_1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:unkneeled C: a bass-drum roll that builds from the floor |
+| medalShutdownA | VSCO 1 Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:shutdown A: a large frame drum, mallet, ff |
+| medalShutdownB | Percussion/drums/bass/bdrum_muted_fff_1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/drums/bass/bdrum_muted_fff_1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:shutdown B: a concert bass drum, muted, fff |
+| medalShutdownC | Percussion/Timpani/Timpani4_Hit_v4_rr1_Sum.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Timpani/Timpani4_Hit_v4_rr1_Sum.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:shutdown C: a timpani, one tuned hit |
+| uiXpC | VSCO 1 Percussion/varWood/wood_click2_mp.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varWood/wood_click2_mp.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | ui:xp: a wood click, dry, nearly no pitch: the XP counter's tick |
+| uiUnlockA | Opening a steel padlock shackle (Take C) | ani_music | https://freesound.org/people/ani_music/sounds/632489/ | CC0 1.0 (freesound page: "Creative Commons 0") | ui:unlock: a steel padlock shackle snapping open |
+| uiCompleteA | Percussion/TB_hit_C5_v4_rr1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/TB_hit_C5_v4_rr1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | ui:complete: a tubular bell, C5: a clear "done" |
 
 ## Files
 
@@ -173,9 +194,6 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `sting:countdown` | sting-countdown-1 | woodTock |
 | `sting:countdown_final` | sting-countdown-final-1 | woodTock, glock |
 | `sting:draw` | sting-draw-1 | braam, glock |
-| `ui:xp` | ui-xp-1, ui-xp-2, ui-xp-3 | glock |
-| `ui:unlock` | ui-unlock-1, ui-unlock-2 | anvil1, glock |
-| `ui:complete` | ui-complete-1, ui-complete-2 | glock |
 | `step:concrete` | step-concrete-1, step-concrete-2, step-concrete-3, step-concrete-4, step-concrete-5, step-concrete-6 | stoneBoots |
 | `step:dirt` | step-dirt-1, step-dirt-2, step-dirt-3, step-dirt-4, step-dirt-5, step-dirt-6 | dirtSteps |
 | `step:sand` | step-sand-1, step-sand-2, step-sand-3, step-sand-4, step-sand-5, step-sand-6 | wetSand |
@@ -244,6 +262,15 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `voice:near_victory` | voice-near-victory-1 | kenneyHurryMale |
 | `voice:tied` | voice-tied-1 | timrockkClockTicking |
 | `voice:lead_lost` | voice-lead-lost-1 | kenneyHurryFemale |
+| `medal:headshot` | medal-headshot-1, medal-headshot-2, medal-headshot-3 | medalHeadshotA, medalHeadshotB, medalHeadshotC |
+| `medal:longshot` | medal-longshot-1, medal-longshot-2, medal-longshot-3 | medalLongshotA, medalLongshotB, medalLongshotC |
+| `medal:revenge` | medal-revenge-1, medal-revenge-2, medal-revenge-3 | medalRevengeA, medalRevengeB, medalRevengeC |
+| `medal:first_blood` | medal-first-blood-1, medal-first-blood-2, medal-first-blood-3 | medalFirstBloodA, medalFirstBloodB, medalFirstBloodC |
+| `medal:unkneeled` | medal-unkneeled-1, medal-unkneeled-2, medal-unkneeled-3 | medalUnkneeledA, medalUnkneeledB, medalUnkneeledC |
+| `medal:shutdown` | medal-shutdown-1, medal-shutdown-2, medal-shutdown-3 | medalShutdownA, medalShutdownB, medalShutdownC |
+| `ui:xp` | ui-xp-1 | uiXpC |
+| `ui:unlock` | ui-unlock-1 | uiUnlockA |
+| `ui:complete` | ui-complete-1 | uiCompleteA |
 
 ## The world, impacts, body and ambience (rec-world)
 

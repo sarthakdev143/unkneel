@@ -43,9 +43,15 @@ const GUNS = WEAPON_LIST.filter((w) => w.soundClass);
  * 705,214 B of Opus, measured with the files the build made. The ten lines are 248,671 B of that
  * (both formats) and 101,975 B of it (Opus): ten spoken words the player hears rarely, and they
  * are counted here with the rest of the sounds (the world block keeps its own budget).
+ * Re-baselined for the board's own recordings (2026-12-07): the six medal sounds (three recorded
+ * takes each) and the three interface sounds (one take each), all CC0, all cut and mastered by the
+ * owner and levelled to the board's own mastering. 2,000,352 B of both formats and 837,836 B of
+ * Opus, measured with the files the build made. The medals and the interface sounds are 422,441 B
+ * of that (both formats) and 156,821 B of it (Opus): one sound for every medal the player earns,
+ * and the three sounds the reward screen makes.
  */
-const BUDGET_ALL = 1798379;
-const BUDGET_ONE = 775735;
+const BUDGET_ALL = 2200387;
+const BUDGET_ONE = 921619;
 
 test('samples: every gun, the hit feedback, the stingers and the interface have recorded files', () => {
   assert.equal(GUNS.length, 10);
@@ -121,7 +127,7 @@ test('samples: LICENSES.md names every source with its page, author and its lice
   for (const key of used) {
     const s = SOURCES[key];
     assert.ok(s, `source ${key} is described in tools/sfx/sources.mjs`);
-    assert.match(s.url, /^https:\/\/(freesound\.org\/people\/[^/]+\/sounds\/\d+\/|kenney\.nl\/assets\/[a-z-]+|github\.com\/sgossner\/VSCO-2-CE\/blob\/master\/[A-Za-z0-9/_-]+\.wav|opengameart\.org\/content\/[a-z0-9-]+)$/, key);
+    assert.match(s.url, /^https:\/\/(freesound\.org\/people\/[^/]+\/sounds\/\d+\/|kenney\.nl\/assets\/[a-z-]+|github\.com\/sgossner\/VSCO-2-CE\/blob\/master\/[A-Za-z0-9/_%-]+\.wav|opengameart\.org\/content\/[a-z0-9-]+)$/, key);
     // CC0 for every recording but the announcer's voice lines: their sources are CC BY and ask for the
     // credit, so their licence line carries it (the board's own wording, quoted from the source page)
     assert.match(s.licence, /^(CC0 |CC BY [34]\.0 )/, `${key}: its licence`);

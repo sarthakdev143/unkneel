@@ -32,7 +32,6 @@ export const STING_REFERENCE_LUFS = Object.freeze({
   'sting:sweep': -12.6, 'sting:sweep_enemy': -14.3, 'sting:announce': -15.3,
   'sting:announce_good': -14.6, 'sting:announce_bad': -16.2, 'sting:death': -12.5,
   'sting:countdown': -33.6, 'sting:countdown_final': -30.3,
-  'ui:xp': -33.2, 'ui:unlock': -17.8, 'ui:complete': -20.5,
 });
 
 /** The metal tick a radio makes when it keys up: the announcements' own little click. */
@@ -236,42 +235,7 @@ export const STING_RECIPES = [
       return room(h, x, 0.3, 1.5, 9).map((c) => h.endOnZero(h.fadeOut(c, 0.3)));
     },
   },
-  // ---- the progression's chimes: the reward screen's own voice ----
-  {
-    // An XP line counted: one small bell, in three rooms. The quietest chime in the game (it plays
-    // under the whole reward screen), and the same note every time: the lines are a count, not a
-    // tune. Three rooms, so three lines in a row never sound like one recorded file twice.
-    id: 'ui:xp', file: 'ui-xp', variants: 3, channels: 2, rate: RATE.tick, sources: ['glock'], ref: 'ui:xp', ceiling: 0.8,
-    build(v, h) {
-      const b = bell(h, bellMidi(86), 0.16, 0.06); // D6
-      const x = room(h, b, 0.16 + v * 0.05, 0.5 + v * 0.2, 21 + v * 7);
-      return x.map((c) => h.endOnZero(h.fadeOut(c, 0.05)));
-    },
-  },
-  {
-    // An unlock: the struck brass, then two bells up a fifth (D6, A6). The first thing in the game
-    // that opens on the anvil, so it is heard as a reward rather than a cue.
-    id: 'ui:unlock', file: 'ui-unlock', variants: 2, channels: 2, rate: RATE.sting, sources: ['anvil1', 'glock'], ref: 'ui:unlock', ceiling: 0.84, maxLimit: 6,
-    build(v, h) {
-      let x = new Float32Array(h.sec(0.6));
-      x = h.mix(x, tink(h, 'anvil1'), 0.4, 0);
-      x = h.mix(x, bell(h, bellMidi(86), 0.5, 0.16), 0.3, 0.01); // D6
-      x = h.mix(x, bell(h, bellMidi(93), 0.55, 0.2), 0.3, 0.1); // A6
-      hp1(x, 500);
-      return room(h, x, 0.2 + v * 0.06, 0.8 + v * 0.3, 33 + v * 11).map((c) => h.endOnZero(h.fadeOut(c, 0.16)));
-    },
-  },
-  {
-    // A challenge completed: three bells (D6, F#6, A6) in two rooms. Brighter than the unlock and
-    // quicker, so a challenge ticking off in the reward screen does not sound like a card turning.
-    id: 'ui:complete', file: 'ui-complete', variants: 2, channels: 2, rate: RATE.sting, sources: ['glock'], ref: 'ui:complete', ceiling: 0.84,
-    build(v, h) {
-      let x = new Float32Array(h.sec(0.4));
-      x = h.mix(x, bell(h, bellMidi(86), 0.4, 0.12), 0.24, 0); // D6
-      x = h.mix(x, bell(h, bellMidi(90), 0.4, 0.13), 0.22, 0.055); // F#6
-      x = h.mix(x, bell(h, bellMidi(93), 0.45, 0.15), 0.3, 0.11); // A6
-      hp1(x, 500);
-      return room(h, x, 0.18 + v * 0.06, 0.7 + v * 0.3, 45 + v * 13).map((c) => h.endOnZero(h.fadeOut(c, 0.12)));
-    },
-  },
+  // ---- the progression's chimes ----
+  // (the reward screen's three sounds - the XP tick, the unlock and the completion - are the
+  // board's own recordings now, not these: tools/sfx/boardUi.mjs, rec-board-ui 2026-12-07.) ----
 ];

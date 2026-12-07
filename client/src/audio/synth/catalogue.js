@@ -16,6 +16,7 @@ import { uiSounds } from './ui.js';
 import { ambienceSounds } from './ambience.js';
 import { bodySounds } from './body.js';
 import { voiceSounds } from './voice.js';
+import { medalSounds } from './medals.js';
 
 /**
  * @typedef {Object} SoundEntry
@@ -38,7 +39,7 @@ export function buildCatalogue() {
     list.push({ id: `shot:${w.id}`, cat: 'shot', variants: SHOT_VARIANTS, heavy: true, render: (v) => renderShot(w.id, v) });
     list.push({ id: `distant:${w.id}`, cat: 'distant', variants: 2, heavy: true, render: (v) => renderDistant(w.id, v) });
   }
-  for (const group of [mechSounds(), foleySounds(), impactSounds(), explosionSounds(), uiSounds(), ambienceSounds(), bodySounds(), voiceSounds()]) {
+  for (const group of [mechSounds(), foleySounds(), impactSounds(), explosionSounds(), uiSounds(), ambienceSounds(), bodySounds(), voiceSounds(), medalSounds()]) {
     for (const e of group) list.push({ id: e.id, cat: e.cat, variants: e.variants, heavy: !!e.heavy, render: e.render });
   }
   // (this message is also how tests/build-size.test.js finds the recipes in a built file: never in the game's)

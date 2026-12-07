@@ -1963,6 +1963,234 @@
    }
   ]
  },
+ "medal:first_blood": {
+  "target": -17,
+  "variants": [
+   {
+    "leadMs": 3.2,
+    "onsetMs": 4.8,
+    "peakMs": 47.9,
+    "lufs": -17,
+    "peakDb": -5.3,
+    "decodedDb": -5.61,
+    "decodeTrimDb": 0,
+    "lenMs": 1936,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.6,
+    "onsetMs": 30.5,
+    "peakMs": 48.4,
+    "lufs": -17,
+    "peakDb": -5.2,
+    "decodedDb": -5.95,
+    "decodeTrimDb": 0,
+    "lenMs": 995,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 8.5,
+    "peakMs": 59.9,
+    "lufs": -17,
+    "peakDb": -2.8,
+    "decodedDb": -3.07,
+    "decodeTrimDb": 0,
+    "lenMs": 1453,
+    "limited": 0
+   }
+  ]
+ },
+ "medal:headshot": {
+  "target": -19,
+  "variants": [
+   {
+    "leadMs": 3.1,
+    "onsetMs": 3.9,
+    "peakMs": 11.6,
+    "lufs": -19,
+    "peakDb": -2.5,
+    "decodedDb": -2.86,
+    "decodeTrimDb": 0,
+    "lenMs": 662,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.1,
+    "onsetMs": 4,
+    "peakMs": 8.6,
+    "lufs": -19,
+    "peakDb": -6.2,
+    "decodedDb": -6.14,
+    "decodeTrimDb": 0,
+    "lenMs": 691,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.2,
+    "onsetMs": 7.1,
+    "peakMs": 9.4,
+    "lufs": -19.1,
+    "peakDb": -1,
+    "decodedDb": -0.56,
+    "decodeTrimDb": 0,
+    "lenMs": 668,
+    "limited": 0.9
+   }
+  ]
+ },
+ "medal:longshot": {
+  "target": -20,
+  "variants": [
+   {
+    "leadMs": 3.2,
+    "onsetMs": 7,
+    "peakMs": 24,
+    "lufs": -20,
+    "peakDb": -7.8,
+    "decodedDb": -7.85,
+    "decodeTrimDb": 0,
+    "lenMs": 1529,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 4.5,
+    "peakMs": 13,
+    "lufs": -20,
+    "peakDb": -8.8,
+    "decodedDb": -9.19,
+    "decodeTrimDb": 0,
+    "lenMs": 1551,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 7.3,
+    "peakMs": 26.5,
+    "lufs": -20,
+    "peakDb": -5.8,
+    "decodedDb": -5.64,
+    "decodeTrimDb": 0,
+    "lenMs": 1095,
+    "limited": 0
+   }
+  ]
+ },
+ "medal:revenge": {
+  "target": -18,
+  "variants": [
+   {
+    "leadMs": 3.2,
+    "onsetMs": 7.2,
+    "peakMs": 13.4,
+    "lufs": -18.1,
+    "peakDb": -1,
+    "decodedDb": -2.05,
+    "decodeTrimDb": 0,
+    "lenMs": 1299,
+    "limited": 0.4
+   },
+   {
+    "leadMs": 4.9,
+    "onsetMs": 16,
+    "peakMs": 75.1,
+    "lufs": -18,
+    "peakDb": -3.4,
+    "decodedDb": -3.39,
+    "decodeTrimDb": 0,
+    "lenMs": 1175,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.6,
+    "onsetMs": 5.4,
+    "peakMs": 15.3,
+    "lufs": -18.1,
+    "peakDb": -1,
+    "decodedDb": -1.18,
+    "decodeTrimDb": 0,
+    "lenMs": 1232,
+    "limited": 1.3
+   }
+  ]
+ },
+ "medal:shutdown": {
+  "target": -18,
+  "variants": [
+   {
+    "leadMs": 4.8,
+    "onsetMs": 10.5,
+    "peakMs": 15.2,
+    "lufs": -18.1,
+    "peakDb": -1,
+    "decodedDb": -1.03,
+    "decodeTrimDb": 0,
+    "lenMs": 570,
+    "limited": 1.9
+   },
+   {
+    "leadMs": 4.5,
+    "onsetMs": 12,
+    "peakMs": 17.6,
+    "lufs": -18.1,
+    "peakDb": -1,
+    "decodedDb": -1.07,
+    "decodeTrimDb": 0,
+    "lenMs": 810,
+    "limited": 1.1
+   },
+   {
+    "leadMs": 3.4,
+    "onsetMs": 4.9,
+    "peakMs": 14.7,
+    "lufs": -18.1,
+    "peakDb": -1,
+    "decodedDb": -1.31,
+    "decodeTrimDb": 0,
+    "lenMs": 1058,
+    "limited": 0.6
+   }
+  ]
+ },
+ "medal:unkneeled": {
+  "target": -17,
+  "variants": [
+   {
+    "leadMs": 3.6,
+    "onsetMs": 220.7,
+    "peakMs": 441.7,
+    "lufs": -17,
+    "peakDb": -1,
+    "decodedDb": -1.14,
+    "decodeTrimDb": 0,
+    "lenMs": 2345,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.7,
+    "onsetMs": 587.6,
+    "peakMs": 1192.2,
+    "lufs": -17,
+    "peakDb": -7.3,
+    "decodedDb": -7.68,
+    "decodeTrimDb": 0,
+    "lenMs": 2335,
+    "limited": 0
+   },
+   {
+    "leadMs": 4.8,
+    "onsetMs": 429.6,
+    "peakMs": 673.5,
+    "lufs": -17,
+    "peakDb": -3.1,
+    "decodedDb": -3.07,
+    "decodeTrimDb": 0,
+    "lenMs": 2140,
+    "limited": 0
+   }
+  ]
+ },
  "pin_pull": {
   "target": -21.9,
   "variants": [
@@ -3562,28 +3790,17 @@
   ]
  },
  "ui:complete": {
-  "target": -20.5,
+  "target": -20,
   "variants": [
    {
     "leadMs": 3.2,
-    "onsetMs": 3.5,
-    "peakMs": 115.6,
-    "lufs": -20.5,
-    "peakDb": -11.2,
-    "decodedDb": -10.45,
+    "onsetMs": 4.7,
+    "peakMs": 37.6,
+    "lufs": -20,
+    "peakDb": -9.2,
+    "decodedDb": -8.94,
     "decodeTrimDb": 0,
-    "lenMs": 573,
-    "limited": 0
-   },
-   {
-    "leadMs": 3.2,
-    "onsetMs": 3.5,
-    "peakMs": 115,
-    "lufs": -20.5,
-    "peakDb": -11.5,
-    "decodedDb": -11.34,
-    "decodeTrimDb": 0,
-    "lenMs": 573,
+    "lenMs": 1386,
     "limited": 0
    }
   ]
@@ -3801,66 +4018,33 @@
   ]
  },
  "ui:unlock": {
-  "target": -17.8,
+  "target": -23.7,
   "variants": [
    {
     "leadMs": 3.3,
-    "onsetMs": 3.5,
-    "peakMs": 4.2,
-    "lufs": -17.8,
-    "peakDb": -5.7,
-    "decodedDb": -5.73,
+    "onsetMs": 8,
+    "peakMs": 20.9,
+    "lufs": -23.8,
+    "peakDb": -1,
+    "decodedDb": -1.35,
     "decodeTrimDb": 0,
-    "lenMs": 663,
-    "limited": 0
-   },
-   {
-    "leadMs": 3.3,
-    "onsetMs": 3.5,
-    "peakMs": 4.2,
-    "lufs": -17.8,
-    "peakDb": -5.5,
-    "decodedDb": -6.53,
-    "decodeTrimDb": 0,
-    "lenMs": 663,
-    "limited": 0
+    "lenMs": 210,
+    "limited": 0.3
    }
   ]
  },
  "ui:xp": {
-  "target": -33.2,
+  "target": -26,
   "variants": [
    {
-    "leadMs": 3.3,
-    "onsetMs": 3.5,
-    "peakMs": 6.9,
-    "lufs": -33.2,
-    "peakDb": -17.6,
-    "decodedDb": -17.96,
+    "leadMs": 3.6,
+    "onsetMs": 13.7,
+    "peakMs": 15.4,
+    "lufs": -26,
+    "peakDb": -3.2,
+    "decodedDb": -3.2,
     "decodeTrimDb": 0,
-    "lenMs": 173,
-    "limited": 0
-   },
-   {
-    "leadMs": 3.3,
-    "onsetMs": 3.5,
-    "peakMs": 6.9,
-    "lufs": -33.2,
-    "peakDb": -17.9,
-    "decodedDb": -18.4,
-    "decodeTrimDb": 0,
-    "lenMs": 173,
-    "limited": 0
-   },
-   {
-    "leadMs": 3.3,
-    "onsetMs": 3.5,
-    "peakMs": 6.9,
-    "lufs": -33.2,
-    "peakDb": -18,
-    "decodedDb": -18.2,
-    "decodeTrimDb": 0,
-    "lenMs": 173,
+    "lenMs": 163,
     "limited": 0
    }
   ]

@@ -15,6 +15,12 @@ import { FOLEY_RECIPES, FOLEY_REFERENCE_LUFS } from './foley.mjs';
 // ---- the announcer's voice lines (voice.mjs, rec-voice 2026-12-07) ----
 import { VOICE_RECIPES } from './voice.mjs';
 // ---- end ----
+// ---- the board's medal sounds (medals.mjs, rec-medal 2026-12-07) ----
+import { MEDAL_RECIPES } from './medals.mjs';
+// ---- end ----
+// ---- the board's interface sounds (boardUi.mjs, rec-board-ui 2026-12-07) ----
+import { UI_BOARD_RECIPES } from './boardUi.mjs';
+// ---- end ----
 // ---- the stings that had no recording (2026-12-06) ----
 import { STING_RECIPES, STING_REFERENCE_LUFS } from './stingRecipes.mjs';
 // ---- end ----
@@ -640,6 +646,10 @@ export const RECIPES = [
   ...FOLEY_RECIPES,
   // ---- the announcer's voice lines: recordings only (voice.mjs) ----
   ...VOICE_RECIPES,
+  // ---- the board's medal sounds: recordings only, three takes each (medals.mjs) ----
+  ...MEDAL_RECIPES,
+  // ---- the board's interface sounds: recordings only, one take each (boardUi.mjs) ----
+  ...UI_BOARD_RECIPES,
   // ---- rec-world: the world, impacts, body and ambience, recorded only (world.mjs, its own sorted block) ----
   ...WORLD_RECIPES,
   // ---- end rec-world ----

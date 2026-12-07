@@ -49,6 +49,19 @@ export const VOICE_ANNOUNCES = Object.freeze({
 });
 /** Seconds after the kill tone the announcer's line comes: the tone's tail, then the voice. */
 export const VOICE_DELAY = 0.28;
+/**
+ * The medals that have their own sound (the board's six, 2026-12-07): one sound per medal, three
+ * recorded takes each, played in the medal's own place of the stamp's ping - the stamp's shared sound
+ * is not needed any more. A medal whose sound is not in is silence, never a tone.
+ */
+export const MEDAL_SOUNDS = Object.freeze({
+  headshot: 'medal:headshot',
+  longshot: 'medal:longshot',
+  revenge: 'medal:revenge',
+  first_blood: 'medal:first_blood',
+  unkneeled: 'medal:unkneeled',
+  shutdown: 'medal:shutdown',
+});
 /** Seconds after a headshot kill's ring (`hit:head`) that its kill is heard. */
 export const HEAD_KILL_DELAY = 0.03;
 /**
@@ -173,6 +186,9 @@ export function createWiring(deps) {
   // whose file is not in is silence, never a tone.
   const voice = {};
   for (const id of [...Object.values(VOICE_STREAKS), ...Object.values(VOICE_ANNOUNCES)]) voice[id] = rec(id);
+  // The medals that have their own sound (MEDAL_SOUNDS), resolved once, here.
+  const medalSounds = {};
+  for (const [id, sound] of Object.entries(MEDAL_SOUNDS)) medalSounds[id] = rec(sound);
 
   let lastShellAt = 0;
   let lastKillAt = -10;
@@ -584,11 +600,16 @@ export function createWiring(deps) {
 
   // -------------------------------------------------------- match flow ----
   on(EV.MEDAL, (ev) => {
-    // The stamp's own sound: the medal the HUD shows, once. A rare medal (the brass, the big stamp)
-    // gets the heavy sting; the rest the light one.
+    // The stamp's own sound: the medal the HUD shows, once. A medal with its own sound (the board's
+    // six) plays it; a rare medal (the brass, the big stamp) gets the heavy sting; the rest the light one.
     const t = deps.now();
     const delay = Math.max(0.25, nextMedalAt - t);
     nextMedalAt = t + delay + 0.42;
+    const own = medalSounds[ev.id];
+    if (own) {
+      player.flat(own, 1, 1, delay);
+      return;
+    }
     player.flat(sting(medalTier(ev.id) === 'rare' ? 'medal_big' : 'medal'), 1, 1, delay);
   });
   on(EV.SCORE_POPUP, (ev) => {
