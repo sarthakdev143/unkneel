@@ -70,6 +70,8 @@ const { yawFromDir, pitchFromDir, mulberry32 } = await imp('shared/math.js');
 const { WEAPONS } = await imp('shared/weapons.js');
 const { heldGunDef } = await imp('shared/playerState.js');
 const { createRayHit } = await imp('shared/sim/world.js');
+// The replay probe (tools/lib/replayprobe.mjs): what a frame of a replay brought into the world and what it linked.
+const { PROBE_INSTALL, probeEpisodes, reportReplay, replayPrograms } = await imp('tools/lib/replayprobe.mjs');
 
 /** The page's size (`--view 821x462` on CI, CrazyGames' smallest frame: software WebGL pays per pixel). */
 const [VIEW_W, VIEW_H] = String(arg('view', '1280x720')).split('x').map(Number);
@@ -127,15 +129,22 @@ const TAKE_OVER = () => {
       const info = ctx.engine.renderer.info;
       const g0 = info.memory.geometries;
       const x0 = info.memory.textures;
-      const p0 = (info.programs || []).length;
+      // The programs before this frame (a copy: three mutates its own list in place).
+      const before = (info.programs || []).slice();
+      const p0 = before.length;
       const t0 = realNow();
       window.__bl.app.frame(window.__vt);
       gl.finish();
       const ms = realNow() - t0;
       // What a slow frame did: buffers, textures or programs made (a hitch's cause), the scene's soldier count.
       const made = { geometries: info.memory.geometries - g0, textures: info.memory.textures - x0, programs: (info.programs || []).length - p0 };
+      // The programs that linked on this frame, named: a program created here is the hitch's reason.
+      const newPrograms = [];
+      if (made.programs > 0) for (const p of info.programs || []) if (!before.includes(p)) newPrograms.push({ label: `${p.name}:${p.id}`, name: p.name, id: p.id, diff: p.cacheKey || '' });
       const r = ctx.game.getReplay?.();
       last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, vt: window.__vt, replay: r ? { kind: r.kind, subject: r.subjectId, phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName } : null };
+      // The probe's own record of the frame: what came into the world and what linked.
+      window.__probeFrame?.({ vt: window.__vt, mode: last.mode, made, newPrograms });
       if (ms > 30) last.slow = made;
       last.linked = made.programs;
       last.made = made.geometries + made.textures;
@@ -582,7 +591,11 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
   if (rec.respawn < 0) fail(`${name}: no respawn within 7 s`);
   const wantLabels = shots > 1 ? ['dropped', 'finished'] : null;
   if (wantLabels && rec.labels.join() !== wantLabels.join()) fail(`${name}: labels ${rec.labels.join()} (want ${wantLabels.join()})`);
-  if (rec.linked) fail(`${name}: ${rec.linked} shader program(s) linked on a frame of the replay`);
+  // The probe's record of the replay: what it drew, what came into the world, what linked.
+  const episodes = await probeEpisodes(page);
+  const episode = episodes[episodes.length - 1] || null;
+  for (const line of reportReplay(name, episode)) console.log(line);
+  if (rec.linked) fail(`${name}: ${rec.linked} shader program(s) linked on a frame of the replay${replayPrograms(episode).length ? ` (${replayPrograms(episode).join(', ')})` : ''}`);
   if (rec.uploads) console.log(`INFO ${name}: buffers or maps uploaded on frames of the visible replay at ${rec.uploads.join(', ')} s`);
   if (key) {
     if (!(rec.keyEnded > 0 && rec.keyEnded <= 3)) fail(`${name}: ${key} did not end the replay (${rec.keyEnded})`);
@@ -689,6 +702,8 @@ async function openMatch(mode, { bots = 3, audio = false } = {}) {
   vt = performance.now();
   stepped = true;
   await page.evaluate(TAKE_OVER);
+  // The probe: what a frame of a replay brought into the world and what it linked (tools/lib/replayprobe.mjs).
+  await page.evaluate(PROBE_INSTALL);
   await step(page, 30);
   return { context, page, room, ...live };
 }
@@ -1177,7 +1192,11 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
   else if (rec.titleAt - rec.killedAt > 0.7) fail(`${name}: the card ${(rec.titleAt - rec.killedAt).toFixed(2)} s after the last kill`);
   if (rec.card !== undefined && !/play of the match/i.test(rec.card)) fail(`${name}: the card says "${rec.card}"`);
   if (rec.firstReplay < 0) fail(`${name}: no replay`);
-  if (rec.linked) fail(`${name}: ${rec.linked} shader program(s) linked on a frame of the replay`);
+  // The probe's record of the replay: what it drew, what came into the world, what linked.
+  const episodes = await probeEpisodes(page);
+  const episode = episodes[episodes.length - 1] || null;
+  for (const line of reportReplay(name, episode)) console.log(line);
+  if (rec.linked) fail(`${name}: ${rec.linked} shader program(s) linked on a frame of the replay${replayPrograms(episode).length ? ` (${replayPrograms(episode).join(', ')})` : ''}`);
   if (rec.notLive) fail(`${name}: the app was ${rec.notLive} during the replay`);
   const len = rec.lastReplay - rec.firstReplay;
   if (rec.firstReplay > 0 && (len < 4.5 || len > 7.6)) fail(`${name}: the replay ran ${len.toFixed(2)} s`);
