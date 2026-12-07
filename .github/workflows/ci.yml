@@ -109,6 +109,13 @@ jobs:
           - check: sfx
             group: sfx
             run: node tools/sfx-check.mjs --mode=both --out=ci-out/sfx --port 3153
+          # The post-match scoreboard's rows (9.12): the board's grid must have a track for every cell, or
+          # a figure wraps onto a second line under the name (the owner, 2026-12-08: "the rows aren't
+          # aligned"). Its own runner: a real browser on the viewer's Kill Confirmed preview, every row
+          # measured and the picture written.
+          - check: report
+            group: report
+            run: node tools/report-board-check.mjs --out ci-out/report
     name: browser (${{ matrix.check }})
     defaults:
       run:

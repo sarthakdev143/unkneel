@@ -40,7 +40,11 @@ function board(rows, opts) {
     ]),
   );
   if (rows.length === 0) body.push(h('p.sh-pb__empty', { text: 'Nobody finished on this side.' }));
-  return h(`section.sh-pb${opts.wide ? '.sh-pb--wide' : ''}`, { 'aria-label': opts.title }, [head, colRow, ...body]);
+  // The grid must have a track for every cell the columns make. Kill Confirmed's board carries six
+  // figures (the confirms have a column of their own), so it takes the grid built for six; the
+  // shared one has five and wrapped the score onto a second line (the owner, 2026-12-08).
+  const variant = opts.wide ? '.sh-pb--wide' : opts.mode === 'killconfirmed' ? '.sh-pb--confirms' : '';
+  return h(`section.sh-pb${variant}`, { 'aria-label': opts.title }, [head, colRow, ...body]);
 }
 
 /**

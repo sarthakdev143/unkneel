@@ -213,6 +213,48 @@ test('a teammate of the victim denies the tag and the team does not score', () =
   assert.equal(report.players.find((p) => p.id === denier.id).tally.denies, 1);
 });
 
+test('the result row carries the confirms and the denies, so the board reads the real numbers', () => {
+  // The owner's board, 2026-12-08: a Kill Confirmed scoreboard whose C column read 0 under a real
+  // total, because the server never sent the numbers the column reads (PROTOCOL 27).
+  const h = start({ humans: 4 });
+  const players = h.clients.map((c) => h.player(c));
+  const byTeam = new Map();
+  for (const p of players) {
+    if (!byTeam.has(p.state.team)) byTeam.set(p.state.team, []);
+    byTeam.get(p.state.team).push(p);
+  }
+  const [teamA, teamB] = [...byTeam.values()];
+  assert.ok(teamA.length >= 2 && teamB.length >= 2, 'two a side');
+  const victim = teamA[0];
+  const killer = teamB[0];
+  const partner = teamB[1];
+  // The victim dies: the tag drops on their team and the killer's team confirms it.
+  kill(h.match, killer, victim);
+  plant(killer, victim.state.x, victim.state.y, victim.state.z);
+  h.tick();
+  assert.equal(killer.confirms, 1, 'the tag was confirmed');
+  // The killer's partner dies: that tag is their team's, and the killer denies it for them.
+  const px = partner.state.x;
+  const py = partner.state.y;
+  const pz = partner.state.z;
+  kill(h.match, killer, partner);
+  plant(killer, px, py, pz);
+  h.tick();
+  assert.equal(killer.denies, 1, 'the tag was denied for the teammate');
+  // The clock runs out: the match ends and the clients get the result.
+  h.match.phaseEndsAt = h.match.time;
+  h.run(0.1);
+  assert.equal(h.match.phase, PHASE.POST);
+  const result = h.clients[0].result;
+  assert.ok(result, 'the clients got the result');
+  const row = result.rows.find((r) => r.id === killer.id);
+  assert.equal(row.confirms, 1, 'the row carries the confirms the board shows');
+  assert.equal(row.denies, 1, 'and the denies');
+  const team = result.teamScores[killer.state.team - 1];
+  const sum = result.rows.filter((r) => r.team === killer.state.team).reduce((n, r) => n + r.confirms, 0);
+  assert.equal(sum, team, 'the team\'s number is the sum of its rows\' confirms');
+});
+
 test('a dog tag expires 30 seconds after the drop', () => {
   const h = start();
   const killer = h.player(h.clients[0]);

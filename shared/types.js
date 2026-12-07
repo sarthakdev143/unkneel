@@ -742,6 +742,8 @@
  * @property {number} hits      of those, the shots that damaged anyone (accuracy = hits / shots; the Match report)
  * @property {number} rises     RISE: times the player rose from the knees (0 in every other mode)
  * @property {number} finishes  RISE: downed enemies the player finished by hand (a bleed-out credit is not one)
+ * @property {number} confirms   Kill Confirmed: the dog tags this player took from the enemy (0 in every other mode)
+ * @property {number} denies     Kill Confirmed: the dog tags this player denied for a teammate (0 in every other mode)
  * @property {number} damage       health the player removed from other players (a hit counts what the victim had at most)
  * @property {number} damageTaken  health the player lost, to anyone or anything (a fall, its own grenade)
  * @property {number} aliveMs      ms the player was alive in the live phase (never the pre-round)

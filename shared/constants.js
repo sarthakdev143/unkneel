@@ -47,8 +47,15 @@ export const GAME_VERSION = '1.0.0';
  *     to the end of the weapon list, so no other weapon's wire index moves; the knife's moves to
  *     KNIFE_WIRE_INDEX 10, and the kill-cause table gains the Cinder-12 as row 9 (the knife, the frag,
  *     the fall and the world move down one).
+ * 26: the Mantis .45 machine pistol, an eleventh gun and a second sidearm: the guns keep their wire
+ *     indices, the knife's moves to KNIFE_WIRE_INDEX 11, the kill-cause table gains the Mantis as row 10
+ *     (the knife, the frag, the fall and the world move down one), and the One in the Chamber mode (6.4)
+ *     joins the mode union.
+ * 27: every ResultRow carries Kill Confirmed's `confirms` and `denies`: the dog tags the player took and
+ *     the ones they denied for a teammate. The board's C column read 0 against a real server, because the
+ *     row never carried the numbers (the owner, 2026-12-08).
  */
-export const PROTOCOL_VERSION = 26;
+export const PROTOCOL_VERSION = 27;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

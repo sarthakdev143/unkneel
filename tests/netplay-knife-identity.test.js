@@ -52,6 +52,9 @@
 // 2026-12-07 (the Cinder-12): `buildId` and the knife's own cause row again: the Cinder-12, the game's
 // tenth gun, takes cause row 9, so the knife moves from 9 to 10 (PROTOCOL 25); rewritten with
 // KNIFE_GOLDEN=write and every other stream hash came out as before (the cam kept as main's).
+// 2026-12-08 (wave 16: the scoreboard's rows, and the confirms on the wire): `buildId` only again, for the
+// new PROTOCOL 27 (every ResultRow carries Kill Confirmed's confirms and denies) in BUILD_ID; the knife's
+// streams, the melee numbers and the events came out as before (the cam kept as main's snapshot).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

@@ -3,7 +3,7 @@
 // panel can be shown and exercised in the asset viewer without a server.
 
 import { EV } from '../../../../../shared/events.js';
-import { TEAM, PHASE, isTeamMode } from '../../../../../shared/constants.js';
+import { TEAM, PHASE, SCORE, isTeamMode } from '../../../../../shared/constants.js';
 import { applyRoomSettings } from '../../../../../shared/protocol.js';
 import { sanitizeLoadout, botLoadout } from '../../../../../shared/loadouts.js';
 import { bindingConflicts } from '../../../core/bindings.js';
@@ -131,6 +131,47 @@ function reportStats(p, s, mode, i, durationMs) {
   };
 }
 
+/**
+ * Split a team's confirms among its rows, by their kills: the busiest rows take the rest, so the
+ * shares add up to the team's score exactly (no rounding drift).
+ * @param {any[]} rows the team's rows @param {number} total the team's score (its confirms)
+ * @returns {number[]} each row's share, in the rows' order
+ */
+function splitConfirms(rows, total) {
+  const weight = rows.reduce((n, r) => n + r.kills, 0);
+  const shares = rows.map((r) => (weight > 0 ? Math.floor((total * r.kills) / weight) : 0));
+  let rest = total - shares.reduce((n, s) => n + s, 0);
+  const order = rows.map((r, i) => i).sort((a, b) => rows[b].kills - rows[a].kills || rows[a].id - rows[b].id);
+  for (let i = 0; rest > 0 && order.length; i = (i + 1) % order.length, rest--) shares[order[i]] += 1;
+  return shares;
+}
+
+/**
+ * Kill Confirmed's result rows: the dog tags each player took (confirms) and the ones they denied
+ * for a teammate (denies), and the score that follows from them (a confirm is worth SCORE.CONFIRM,
+ * a deny SCORE.DENY). The server's own words (server/modes/killconfirmed.js): a team scores the
+ * confirms, not the kills, so the team's number is the confirms its rows add up to.
+ * @param {any[]} rows the result rows @param {{outcome: string, limit: number}} how the outcome and the mode's score limit
+ * @returns {number[]} the two teams' scores (the confirms they took)
+ */
+function killConfirmedTallies(rows, how) {
+  // The winner reaches the limit (the match ended on the score), the loser is under it, and a
+  // draw is level and under it (the time ran out).
+  const totals = how.outcome === 'draw' ? [how.limit - 4, how.limit - 4] : how.outcome === 'victory' ? [how.limit, how.limit - 4] : [how.limit - 4, how.limit];
+  const scores = [];
+  [TEAM.ALPHA, TEAM.BRAVO].forEach((team, side) => {
+    const mine = rows.filter((r) => r.team === team);
+    const shares = splitConfirms(mine, totals[side]);
+    mine.forEach((r, i) => {
+      r.confirms = shares[i];
+      r.denies = Math.min(3, Math.floor(r.kills / 7));
+      r.score = r.kills * SCORE.KILL + r.headshots * SCORE.HEADSHOT + r.assists * SCORE.ASSIST + r.confirms * SCORE.CONFIRM + r.denies * SCORE.DENY;
+    });
+    scores.push(totals[side]);
+  });
+  return scores;
+}
+
 function buildResult(room, opts) {
   const mode = room.settings.mode;
   const teams = isTeamMode(mode);
@@ -149,6 +190,9 @@ function buildResult(room, opts) {
     const other = rows[3];
     for (const key of ['kills', 'deaths', 'assists', 'score', 'headshots', 'bestStreak', 'shots', 'hits', 'damage', 'damageTaken', 'aliveMs', 'downs', 'drops', 'finishes', 'rises', 'bleedOuts', 'weapons']) [me[key], other[key]] = [other[key], me[key]];
   }
+  // Kill Confirmed scores the confirms (the dog tags taken), not the kills: the rows carry them and
+  // the team's number is their sum, so the board's head and the column under it say the same thing.
+  const confirms = mode === 'killconfirmed' ? killConfirmedTallies(rows, { outcome: opts.outcome, limit: room.settings.scoreLimit }) : null;
   rows.sort((a, b) => b.score - a.score || a.id - b.id);
   const sum = (team) => rows.filter((r) => r.team === team).reduce((n, r) => n + r.kills, 0);
   let teamScores = teams ? [sum(TEAM.ALPHA), sum(TEAM.BRAVO)] : [rows[0].kills, 0];
@@ -156,7 +200,8 @@ function buildResult(room, opts) {
   let winnerId = 0;
   if (teams) {
     const hi = room.settings.scoreLimit;
-    if (draw) teamScores = [41, 41];
+    if (confirms) teamScores = confirms;
+    else if (draw) teamScores = [41, 41];
     else if (opts.outcome === 'victory') teamScores = [hi, 43];
     else teamScores = [38, hi];
     winnerTeam = draw ? 0 : opts.outcome === 'victory' ? TEAM.ALPHA : TEAM.BRAVO;
@@ -180,7 +225,7 @@ function buildResult(room, opts) {
 
 /**
  * @param {any} stage the viewer stage handed to `build`
- * @param {{mode?: 'tdm'|'ffa'|'rise', bots?: number, host?: boolean, ending?: boolean, outcome?: string, net?: string, room?: string|null, version?: boolean,
+ * @param {{mode?: 'tdm'|'ffa'|'rise'|'killconfirmed', bots?: number, host?: boolean, ending?: boolean, outcome?: string, net?: string, room?: string|null, version?: boolean,
  *   profile?: object|null, progress?: object|null, config?: object|null, isPublic?: boolean, onSummary?: number[], uiSeek?: string|null}} [opts] profile / progress / config:
  *   what the account getters answer (makeProfile / makeProgress / DEMO_CONFIG; null = none)
  */
