@@ -874,6 +874,14 @@ async function stagePotm(m) {
   const star = bots.find((b) => b.state.team === me.state.team);
   const foes = bots.filter((b) => b.state.team !== me.state.team).slice(0, 3);
   if (!star || foes.length < 3) return null;
+  // The star's kills as the client saw them: the moment freezes on the last one's victim (the game's own
+  // record), and the check must measure THAT body, not the foe the staging planned for.
+  await page.evaluate((id) => {
+    window.__starKills = [];
+    window.__bl.ctx.events.on('combat:kill', (p) => {
+      if (p && p.killerId === id) window.__starKills.push(p.victimId);
+    });
+  }, star.id);
   // An open arena: from the map's spawn points (the local player's own spot first), the first way round with three
   // clear spots in a fan 10-14 m off. The live part is filmed from a spectator's pose behind the star (the free camera).
   const spawns = match.mapDef.spawns;
@@ -937,6 +945,12 @@ async function potmStage(m, name, { film = null } = {}) {
     return null;
   }
   const { star, foes } = set;
+  // The star's gun is the harness's choice, not the bots' pool's: a single-pellet rifle, so every shot
+  // lands on the foe it was aimed at. A shotgun's pellets can take a foe the star never aimed at, and
+  // then the moment's victim is not the foe the staging planned for.
+  star.state.weapons[0] = 'kr7';
+  star.state.ammo[0] = WEAPONS.kr7.magSize;
+  star.state.slot = 0;
   // Only the star fights: the bots out of the staged moment stand still, so the match ends on its
   // triple and not on a kill another bot made (the score limit is three kills away).
   for (const other of m.bots) if (other !== star && !foes.includes(other)) stillBrain(other);
@@ -1128,7 +1142,17 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
       if (!shots.moment && r && r.held && r.progress > 0.86) {
         shots.moment = true;
         if (!film) await shot(page, `${name}-4-moment`);
-        rec.pixels = await page.evaluate(PIXELS, victim.id);
+        // The moment freezes on the star's LAST takedown's victim (the game's own record).
+        const kills = await page.evaluate(() => window.__starKills || []);
+        const victimId = kills.length ? kills[kills.length - 1] : victim.id;
+        rec.victim = victimId;
+        // What the page's roster holds of that victim at this frame (a body that is not drawn says which).
+        rec.body = await page.evaluate((id) => {
+          const dev = window.__bl.ctx.characters._dev;
+          const s = dev.replaySoldier(id);
+          return { soldier: !!s, visible: !!(s && s.object.visible), corpses: dev.corpses().length };
+        }, victimId);
+        rec.pixels = await page.evaluate(PIXELS, victimId);
         rec.words = await page.evaluate(() => [...(window.__bl.ctx.game.getReplay()?.words || [])]);
       }
     }
@@ -1166,7 +1190,7 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
   if (rec.postmatch < 0) fail(`${name}: never reached the Debrief`);
   else if (rec.postmatch < rec.lastReplay) fail(`${name}: the Debrief came before the replay ended`);
   if (!rec.pixels) fail(`${name}: never reached the moment`);
-  else if (rec.pixels.body < 80) fail(`${name}: the last victim's body drew ${rec.pixels.body} px at the moment`);
+  else if (rec.pixels.body < 80) fail(`${name}: the last victim's body drew ${rec.pixels.body} px at the moment (${JSON.stringify({ victim: rec.victim, ...(rec.body || {}), why: rec.pixels.why || '' })})`);
   else if (rec.pixels.off > 40) fail(`${name}: the crosshair ${rec.pixels.off} px off the last victim`);
   return rec;
 }
