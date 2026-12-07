@@ -11,11 +11,11 @@ import { FOLEY_SOURCES } from './foley.mjs';
 // ---- the announcer's voice lines (voice.mjs, rec-voice 2026-12-07) ----
 import { VOICE_SOURCES } from './voice.mjs';
 // ---- end ----
-// ---- the board's medal sounds (medals.mjs, rec-medal 2026-12-07): every take is CC0 ----
-import { MEDAL_SOURCES } from './medals.mjs';
-// ---- end ----
 // ---- the board's interface sounds (boardUi.mjs, rec-board-ui 2026-12-07): every take is CC0 ----
 import { UI_BOARD_SOURCES } from './boardUi.mjs';
+// ---- end ----
+// ---- the alert layer in one voice (kenney.mjs, wave 14): every take is CC0 ----
+import { KENNEY_SOURCES } from './kenney.mjs';
 // ---- end ----
 
 const CC0 = 'CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)';
@@ -71,7 +71,6 @@ export const SOURCES = {
   anvil1: fs(270589, 'michorvath', 'Anvil Hit 1', 'headshot ring'),
   anvil2: fs(270588, 'michorvath', 'Anvil Hit 2', 'headshot ring'),
   bulletPing: fs(351371, 'wilhellboy', 'HeavyBulletPing.mp3', 'headshot ring (pots struck to sound like a round off armour)'),
-  glock: fs(348924, 'cabled_mess', 'Glockenspiel_46_f4_04', 'RISE drop confirm tone, level-up and stinger bells'),
   // The kill (killsound, 2026-11-30: the owner's pick). VSCO-2 CE's repository LICENSE (read
   // 2026-11-30) is the CC0 1.0 Universal deed; its Readme.txt asks for credit and that the samples
   // are not sold as they are: requests, not conditions, under CC0.
@@ -94,6 +93,11 @@ export const SOURCES = {
   metalLight0: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_light_000.ogg', 'the announcements: the tick a radio makes when it keys up'),
   woodTock: wkenney('impactWood_medium_000.ogg', 'the countdown\'s clock: a wooden knock (Kenney Impact Sounds)'),
   metalLight1: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_light_001.ogg', 'the headshot ring: a metal tick on its edge'),
+  // ---- the metal family that replaced the glockenspiel (wave 14: the celesta left the game) ----
+  sparkLight: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_light_001.ogg', 'the alerts: a bright metal tick'),
+  sparkMedium: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_medium_001.ogg', 'the alerts: a metal hit'),
+  sparkHeavy: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_heavy_001.ogg', 'the alerts: a heavy metal hit'),
+  pingTin: kenney('impact-sounds', 'Impact Sounds', 'impactTin_medium_001.ogg', 'the alerts: a small metal ping'),
   // ---- stingers ----
   riser: fs(244249, 'soramoosic', 'impact riser 01', 'match start: the rise'),
   hardHit: fs(328448, 'Vendarro', 'Hard Cinematic Hit', 'match start and victory: the hit'),
@@ -145,8 +149,8 @@ export const SOURCES = {
   ...FOLEY_SOURCES,
   // ---- the announcer's voice lines (voice.mjs, rec-voice 2026-12-07): three of the five sources are CC BY ----
   ...VOICE_SOURCES,
-  // ---- the board's medal sounds (medals.mjs, rec-medal 2026-12-07): every take is CC0 1.0 ----
-  ...MEDAL_SOURCES,
+  // ---- the alert layer in one voice (kenney.mjs, wave 14): every take is CC0 1.0 ----
+  ...KENNEY_SOURCES,
   // ---- the board's interface sounds (boardUi.mjs, rec-board-ui 2026-12-07): every take is CC0 1.0 ----
   ...UI_BOARD_SOURCES,
   // ---- rec-world: the world, impacts, body and ambience (each page read 2026-11-30: CC0 1.0 and nothing else) ----

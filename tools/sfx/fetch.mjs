@@ -17,7 +17,7 @@ import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SOURCES } from './sources.mjs';
 import { RECIPES } from './recipes.mjs';
-import { STING_RECIPES } from './stingRecipes.mjs';
+import { KENNEY_RECIPES } from './kenney.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, d = null) => {
@@ -78,7 +78,7 @@ async function kenneyPack(pack, dir) {
 
 /** The recipes of what is asked for: a group's block, the stings, or every recipe outside the world's. */
 function recipesFor() {
-  if (SET === 'sting') return STING_RECIPES;
+  if (SET === 'sting') return KENNEY_RECIPES;
   if (SET === 'main') return RECIPES.filter((r) => r.group !== 'world');
   return RECIPES.filter((r) => r.group === GROUP);
 }

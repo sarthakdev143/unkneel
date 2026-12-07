@@ -29,7 +29,7 @@ The announcer's voice lines are the exception: three of their five sources are *
 | metalLight0 | Impact Sounds: impactMetal_light_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the announcements: the tick a radio makes when it keys up |
 | metalLight1 | Impact Sounds: impactMetal_light_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the headshot ring: a metal tick on its edge |
 | vscoTriangle | VSCO 2: Community Edition, Triangle6-HitFM_v2_rr1_Sum.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell) | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Triangle6-HitFM_v2_rr1_Sum.wav | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): the repository's LICENSE is "CC0 1.0 Universal" | the kill: a triangle, fully muted, hit hard (VSCO 2: CE, http://vis.versilstudios.net/vsco-community.html) |
-| glock | Glockenspiel_46_f4_04 | cabled_mess | https://freesound.org/people/cabled_mess/sounds/348924/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | RISE drop confirm tone, level-up and stinger bells |
+| sparkLight | Impact Sounds: impactMetal_light_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the alerts: a bright metal tick |
 | cableSwoosh | Clean fast Swoosh.aiff | Danjocross | https://freesound.org/people/Danjocross/sounds/507466/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife swing and miss (a cable swung past the microphone) |
 | whipWoosh | Swing Woosh | Jofae | https://freesound.org/people/Jofae/sounds/389590/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife swing and miss (a bullwhip swung through the air) |
 | bambooSwosh | swosh swinging sword 37.flac | qubodup | https://freesound.org/people/qubodup/sounds/60024/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife swing and miss (a bamboo stick swung) |
@@ -49,7 +49,10 @@ The announcer's voice lines are the exception: three of their five sources are *
 | hardHit | Hard Cinematic Hit | Vendarro | https://freesound.org/people/Vendarro/sounds/328448/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | match start and victory: the hit |
 | braam | Braam | unfa | https://freesound.org/people/unfa/sounds/647712/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | match start and defeat: the low brass |
 | dramaticHit | Dramatic Hit | qubodup | https://freesound.org/people/qubodup/sounds/222517/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | victory: cymbal and bass hit (itself made from CC0 sounds by LloydEvans09 and snakebarney) |
+| sparkHeavy | Impact Sounds: impactMetal_heavy_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the alerts: a heavy metal hit |
 | lowImpact | Cinematic Low Pitch Impact | Jofae | https://freesound.org/people/Jofae/sounds/408141/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | defeat: the low impact |
+| sparkMedium | Impact Sounds: impactMetal_medium_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the alerts: a metal hit |
+| pingTin | Impact Sounds: impactTin_medium_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the alerts: a small metal ping |
 | uiTick2 | Interface Sounds: tick_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a tick |
 | uiTick1 | Interface Sounds: tick_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a tick |
 | uiTick4 | Interface Sounds: tick_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a tick |
@@ -73,8 +76,72 @@ The announcer's voice lines are the exception: three of their five sources are *
 | uiToggle2 | Interface Sounds: toggle_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a toggle |
 | uiToggle3 | Interface Sounds: toggle_003.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a toggle |
 | uiToggle4 | Interface Sounds: toggle_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a toggle |
-| woodTock | Impact Sounds: impactWood_medium_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the countdown's clock: a wooden knock (Kenney Impact Sounds) |
-| softHeavy0 | Impact Sounds: impactSoft_heavy_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the announcements: the body under the bad news |
+| imp_impactMetal_medium_001 | Impact Sounds: impactMetal_medium_001 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a metal hit |
+| imp_impactMetal_medium_003 | Impact Sounds: impactMetal_medium_003 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a metal hit |
+| imp_impactMetal_medium_004 | Impact Sounds: impactMetal_medium_004 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a metal hit |
+| sci_forceField_002 | Sci-Fi Sounds: forceField_002 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the sci-fi swell: a force field opening |
+| sci_forceField_004 | Sci-Fi Sounds: forceField_004 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the sci-fi swell: a force field opening |
+| sci_forceField_000 | Sci-Fi Sounds: forceField_000 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the sci-fi swell: a force field opening |
+| sci_spaceEngineSmall_002 | Sci-Fi Sounds: spaceEngineSmall_002 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a small engine: something is coming |
+| sci_spaceEngineSmall_004 | Sci-Fi Sounds: spaceEngineSmall_004 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a small engine: something is coming |
+| sci_spaceEngineSmall_001 | Sci-Fi Sounds: spaceEngineSmall_001 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a small engine: something is coming |
+| sci_laserRetro_003 | Sci-Fi Sounds: laserRetro_003 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a short sci tone: a cue |
+| sci_laserRetro_000 | Sci-Fi Sounds: laserRetro_000 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a short sci tone: a cue |
+| sci_laserRetro_001 | Sci-Fi Sounds: laserRetro_001 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a short sci tone: a cue |
+| sci_doorOpen_001 | Sci-Fi Sounds: doorOpen_001 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a hatch opening: good news |
+| sci_doorOpen_002 | Sci-Fi Sounds: doorOpen_002 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a hatch opening: good news |
+| sci_doorOpen_000 | Sci-Fi Sounds: doorOpen_000 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a hatch opening: good news |
+| sci_doorClose_000 | Sci-Fi Sounds: doorClose_000 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a hatch closing: bad news |
+| sci_doorClose_001 | Sci-Fi Sounds: doorClose_001 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a hatch closing: bad news |
+| sci_doorClose_002 | Sci-Fi Sounds: doorClose_002 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a hatch closing: bad news |
+| sci_explosionCrunch_001 | Sci-Fi Sounds: explosionCrunch_001 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the crunch: debris and a low hit |
+| sci_explosionCrunch_002 | Sci-Fi Sounds: explosionCrunch_002 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the crunch: debris and a low hit |
+| sci_explosionCrunch_000 | Sci-Fi Sounds: explosionCrunch_000 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the crunch: debris and a low hit |
+| sci_computerNoise_002 | Sci-Fi Sounds: computerNoise_002 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a machine hum: the round is drawn |
+| sci_computerNoise_003 | Sci-Fi Sounds: computerNoise_003 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a machine hum: the round is drawn |
+| sci_computerNoise_001 | Sci-Fi Sounds: computerNoise_001 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a machine hum: the round is drawn |
+| imp_impactWood_medium_002 | Impact Sounds: impactWood_medium_002 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a wooden knock: the clock |
+| imp_impactWood_medium_003 | Impact Sounds: impactWood_medium_003 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a wooden knock: the clock |
+| imp_impactWood_medium_001 | Impact Sounds: impactWood_medium_001 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a wooden knock: the clock |
+| imp_impactWood_light_002 | Impact Sounds: impactWood_light_002 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a light wooden knock: the last beat of the clock |
+| imp_impactWood_light_000 | Impact Sounds: impactWood_light_000 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a light wooden knock: the last beat of the clock |
+| imp_impactWood_light_004 | Impact Sounds: impactWood_light_004 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a light wooden knock: the last beat of the clock |
+| imp_impactBell_heavy_000 | Impact Sounds: impactBell_heavy_000 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a bell |
+| imp_impactBell_heavy_001 | Impact Sounds: impactBell_heavy_001 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a bell |
+| imp_impactBell_heavy_002 | Impact Sounds: impactBell_heavy_002 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a bell |
+| sci_spaceEngineLarge_001 | Sci-Fi Sounds: spaceEngineLarge_001 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a large engine rising: the biggest moment |
+| sci_spaceEngineLarge_000 | Sci-Fi Sounds: spaceEngineLarge_000 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a large engine rising: the biggest moment |
+| imp_impactMetal_light_003 | Impact Sounds: impactMetal_light_003 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a bright metal tick |
+| imp_impactMetal_light_000 | Impact Sounds: impactMetal_light_000 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a bright metal tick |
+| imp_impactMetal_light_001 | Impact Sounds: impactMetal_light_001 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a bright metal tick |
+| imp_impactBell_heavy_004 | Impact Sounds: impactBell_heavy_004 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a bell |
+| imp_impactPunch_medium_000 | Impact Sounds: impactPunch_medium_000 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a punch: a step up the ladder |
+| imp_impactPunch_medium_001 | Impact Sounds: impactPunch_medium_001 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a punch: a step up the ladder |
+| imp_impactPunch_medium_003 | Impact Sounds: impactPunch_medium_003 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a punch: a step up the ladder |
+| imp_impactPlate_light_000 | Impact Sounds: impactPlate_light_000 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a light plate: a step up the ladder |
+| imp_impactPlate_light_001 | Impact Sounds: impactPlate_light_001 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a light plate: a step up the ladder |
+| imp_impactPlate_light_002 | Impact Sounds: impactPlate_light_002 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a light plate: a step up the ladder |
+| imp_impactWood_medium_000 | Impact Sounds: impactWood_medium_000 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a wooden knock: the clock |
+| imp_impactWood_medium_004 | Impact Sounds: impactWood_medium_004 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a wooden knock: the clock |
+| imp_impactPlate_heavy_003 | Impact Sounds: impactPlate_heavy_003 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a heavy plate: a wide, ringing hit |
+| imp_impactPlate_heavy_001 | Impact Sounds: impactPlate_heavy_001 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a heavy plate: a wide, ringing hit |
+| imp_impactPlate_heavy_004 | Impact Sounds: impactPlate_heavy_004 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a heavy plate: a wide, ringing hit |
+| ui_maximize_002 | Interface Sounds: maximize_002 | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a rising shimmer: something finished |
+| ui_maximize_003 | Interface Sounds: maximize_003 | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a rising shimmer: something finished |
+| ui_maximize_009 | Interface Sounds: maximize_009 | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a rising shimmer: something finished |
+| imp_impactGlass_light_002 | Impact Sounds: impactGlass_light_002 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a small glass tick |
+| imp_impactGlass_light_000 | Impact Sounds: impactGlass_light_000 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a small glass tick |
+| imp_impactGlass_light_004 | Impact Sounds: impactGlass_light_004 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a small glass tick |
+| imp_impactMetal_light_002 | Impact Sounds: impactMetal_light_002 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a bright metal tick |
+| imp_impactMetal_light_004 | Impact Sounds: impactMetal_light_004 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a bright metal tick |
+| imp_impactPunch_medium_004 | Impact Sounds: impactPunch_medium_004 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a punch: a step up the ladder |
+| imp_impactPunch_medium_002 | Impact Sounds: impactPunch_medium_002 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a punch: a step up the ladder |
+| imp_impactPlate_medium_003 | Impact Sounds: impactPlate_medium_003 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a plate: a ringing hit |
+| imp_impactPlate_medium_004 | Impact Sounds: impactPlate_medium_004 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a plate: a ringing hit |
+| imp_impactPlate_medium_000 | Impact Sounds: impactPlate_medium_000 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a plate: a ringing hit |
+| sci_laserLarge_001 | Sci-Fi Sounds: laserLarge_001 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a bright sci tone |
+| sci_laserLarge_004 | Sci-Fi Sounds: laserLarge_004 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a bright sci tone |
+| sci_laserRetro_002 | Sci-Fi Sounds: laserRetro_002 | Kenney (kenney.nl) | https://kenney.nl/assets/sci-fi-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a short sci tone: a cue |
 | stoneBoots | Hiking Boot Footsteps on Stone | Fission9 | https://freesound.org/people/Fission9/sounds/521590/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | concrete steps and landings (six steps in hiking boots, H4n Pro) |
 | dirtSteps | Footsteps_6_Dirt_shoe.wav | monte32 | https://freesound.org/people/monte32/sounds/353799/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | dirt steps and landings (six steps on gravel and dirt, RME UCX, NT55) |
 | wetSand | Footsteps_Mountain_Boots_Wet_Sand_Sequence_Mono.wav | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/564893/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | sand steps, the sand landings (its jumps), the push-off of a jump (its scuffs) |
@@ -119,27 +186,8 @@ The announcer's voice lines are the exception: three of their five sources are *
 | kenneyHurryMale | Voiceover Pack (hurry_up.ogg, male and female) | Kenney (voices: Jeffrey M. Smith, Giselle) | https://kenney.nl/assets/voiceover-pack | CC0 (License.txt: "License (Creative Commons Zero, CC0)") | voice:near_victory: "Hurry up" (Jeffrey M. Smith), when the clock is nearly won |
 | timrockkClockTicking | game voice | tim-rockk | https://opengameart.org/content/game-voice | CC0 (page: "License(s): CC0") | voice:tied: "The clock is ticking", when the last minute is level |
 | kenneyHurryFemale | Voiceover Pack (hurry_up.ogg, male and female) | Kenney (voices: Jeffrey M. Smith, Giselle) | https://kenney.nl/assets/voiceover-pack | CC0 (License.txt: "License (Creative Commons Zero, CC0)") | voice:lead_lost: "Hurry up" (Giselle), when the lead is lost |
-| medalHeadshotA | ting_1.wav | 1urker | https://freesound.org/people/1urker/sounds/435792/ | CC0 1.0 (freesound page: "Creative Commons 0") | medal:headshot A: the head hit's own bright ting |
-| medalHeadshotB | Percussion/susCymb1-hit-bell_pp.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-hit-bell_pp.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:headshot B: a cymbal's bell, tapped |
-| medalHeadshotC | Percussion/Glock/glock_medium_C7.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Glock/glock_medium_C7.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:headshot C: a glockenspiel, the highest and purest ping |
-| medalLongshotA | Tingsha Cymbal | steffcaffrey | https://freesound.org/people/steffcaffrey/sounds/435074/ | CC0 1.0 (freesound page: "Creative Commons 0") | medal:longshot A: a Tibetan hand cymbal, a far-carrying ring |
-| medalLongshotB | Percussion/TB_hit_F5_v3_rr1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/TB_hit_F5_v3_rr1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:longshot B: a tubular bell, struck softly |
-| medalLongshotC | Strings/Harp/KSHarp_D6_mf.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Harp/KSHarp_D6_mf.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:longshot C: a harp, a single high note with air |
-| medalRevengeA | VSCO 1 Percussion/varMetal/Gong/gong_smack_low_1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Gong/gong_smack_low_1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:revenge A: a gong smacked low with a hard mallet |
-| medalRevengeB | Strings/Cello Section/pizzT/pizzT_D2_v2_RR1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Cello%20Section/pizzT/pizzT_D2_v2_RR1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:revenge B: a cello section, low D, pizzicato |
-| medalRevengeC | Percussion/Timpani/Timpani5_Hit_v4_rr1_Sum.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Timpani/Timpani5_Hit_v4_rr1_Sum.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:revenge C: a single tuned timpani hit |
-| medalFirstBloodA | Percussion/TB_hit_C4_v4_rr1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/TB_hit_C4_v4_rr1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:first_blood A: a tubular bell, low C |
-| medalFirstBloodB | VSCO 1 Percussion/varMetal/Cymbals/clash/crash_hit_ff_tight.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Cymbals/clash/crash_hit_ff_tight.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:first_blood B: a crash cymbal, choked |
-| medalFirstBloodC | VSCO 1 Percussion/varMetal/Gong/gong_smack_1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Gong/gong_smack_1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:first_blood C: a gong smacked hard |
-| medalUnkneeledA | VSCO 1 Percussion/varMetal/Cymbals/susp/susp_hit_woodmall_roll_cresc.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varMetal/Cymbals/susp/susp_hit_woodmall_roll_cresc.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:unkneeled A: a suspended cymbal rolled with wooden mallets, swelling to a crest |
-| medalUnkneeledB | Percussion/susCymb1-cresc-Short_v1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/susCymb1-cresc-Short_v1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:unkneeled B: a suspended-cymbal crescendo |
-| medalUnkneeledC | Percussion/drums/bass/bdrum_roll_short_1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/drums/bass/bdrum_roll_short_1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:unkneeled C: a bass-drum roll that builds from the floor |
-| medalShutdownA | VSCO 1 Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:shutdown A: a large frame drum, mallet, ff |
-| medalShutdownB | Percussion/drums/bass/bdrum_muted_fff_1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/drums/bass/bdrum_muted_fff_1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:shutdown B: a concert bass drum, muted, fff |
-| medalShutdownC | Percussion/Timpani/Timpani4_Hit_v4_rr1_Sum.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Timpani/Timpani4_Hit_v4_rr1_Sum.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | medal:shutdown C: a timpani, one tuned hit |
 | uiXpC | VSCO 1 Percussion/varWood/wood_click2_mp.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varWood/wood_click2_mp.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | ui:xp: a wood click, dry, nearly no pitch: the XP counter's tick |
 | uiUnlockA | Opening a steel padlock shackle (Take C) | ani_music | https://freesound.org/people/ani_music/sounds/632489/ | CC0 1.0 (freesound page: "Creative Commons 0") | ui:unlock: a steel padlock shackle snapping open |
-| uiCompleteA | Percussion/TB_hit_C5_v4_rr1.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/TB_hit_C5_v4_rr1.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | ui:complete: a tubular bell, C5: a clear "done" |
 
 ## Files
 
@@ -158,7 +206,7 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `hit:marker` | hit-body-1, hit-body-2, hit-body-3, hit-body-4 | punchMed0, punchMed1, punchMed2, punchMed3 |
 | `hit:head` | hit-head-1, hit-head-2, hit-head-3 | anvil2, anvil1, bulletPing, metalLight0, metalLight1 |
 | `hit:kill` | hit-kill-1 | vscoTriangle |
-| `hit:confirm` | hit-confirm-1 | glock |
+| `hit:confirm` | hit-confirm-1 | sparkLight |
 | `knife:swing` | knife-swing-1, knife-swing-2, knife-swing-3 | cableSwoosh, whipWoosh, bambooSwosh |
 | `knife:miss` | knife-miss-1, knife-miss-2, knife-miss-3 | cableSwoosh, whipWoosh, bambooSwosh |
 | `knife:flesh` | knife-flesh-1, knife-flesh-2, knife-flesh-3 | fleshStabs, melonStab |
@@ -171,10 +219,10 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `cyl:load` | judge-load-1, judge-load-2 | revReload, propRevolver |
 | `cyl:close` | judge-close-1, judge-close-2 | revReload, revHandling |
 | `sting:match_start` | sting-start-1 | riser, hardHit, braam |
-| `sting:victory` | sting-victory-1 | dramaticHit, glock |
-| `sting:defeat` | sting-defeat-1 | lowImpact, braam, glock |
-| `sting:rise` | sting-rise-1 | riser, hardHit, glock |
-| `ui:levelup` | ui-levelup-1 | glock |
+| `sting:victory` | sting-victory-1 | dramaticHit, riser, sparkHeavy |
+| `sting:defeat` | sting-defeat-1 | lowImpact, braam, sparkHeavy |
+| `sting:rise` | sting-rise-1 | riser, hardHit, sparkMedium |
+| `ui:levelup` | ui-levelup-1 | pingTin, sparkMedium, sparkHeavy |
 | `ui:hover` | ui-hover-1, ui-hover-2, ui-hover-3 | uiTick2, uiTick1, uiTick4 |
 | `ui:click` | ui-click-1, ui-click-2, ui-click-3, ui-click-4 | uiSelect1, uiSelect2, uiSelect3, uiSelect4 |
 | `ui:back` | ui-back-1, ui-back-2, ui-back-3, ui-back-4 | uiBack2, uiBack4, uiBack1, uiBack3 |
@@ -182,18 +230,30 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `ui:error` | ui-error-1, ui-error-2, ui-error-3, ui-error-4 | uiError4, uiError3, uiError1, uiError2 |
 | `ui:toggle` | ui-toggle-1, ui-toggle-2, ui-toggle-3, ui-toggle-4 | uiToggle1, uiToggle2, uiToggle3, uiToggle4 |
 | `ui:tick` | ui-tick-1, ui-tick-2 | uiTick1, uiTick4 |
-| `sting:medal` | sting-medal-1 | anvil1, glock |
-| `sting:medal_big` | sting-medal-big-1 | anvil2, glock, hardHit |
-| `sting:score` | sting-score-1 | woodTock, glock |
-| `sting:sweep` | sting-sweep-1 | bulletPing |
-| `sting:sweep_enemy` | sting-sweep-enemy-1 | glock |
-| `sting:announce` | sting-announce-1 | metalLight0, glock |
-| `sting:announce_good` | sting-announce-good-1 | metalLight0, glock |
-| `sting:announce_bad` | sting-announce-bad-1 | glock, softHeavy0 |
-| `sting:death` | sting-death-1 | lowImpact, glock |
-| `sting:countdown` | sting-countdown-1 | woodTock |
-| `sting:countdown_final` | sting-countdown-final-1 | woodTock, glock |
-| `sting:draw` | sting-draw-1 | braam, glock |
+| `sting:score` | sting-score-1, sting-score-2, sting-score-3 | imp_impactMetal_medium_001, imp_impactMetal_medium_003, imp_impactMetal_medium_004 |
+| `sting:sweep` | sting-sweep-1, sting-sweep-2, sting-sweep-3 | sci_forceField_002, sci_forceField_004, sci_forceField_000 |
+| `sting:sweep_enemy` | sting-sweep-enemy-1, sting-sweep-enemy-2, sting-sweep-enemy-3 | sci_spaceEngineSmall_002, sci_spaceEngineSmall_004, sci_spaceEngineSmall_001 |
+| `sting:announce` | sting-announce-1, sting-announce-2, sting-announce-3 | sci_laserRetro_003, sci_laserRetro_000, sci_laserRetro_001 |
+| `sting:announce_good` | sting-announce-good-1, sting-announce-good-2, sting-announce-good-3 | sci_doorOpen_001, sci_doorOpen_002, sci_doorOpen_000 |
+| `sting:announce_bad` | sting-announce-bad-1, sting-announce-bad-2, sting-announce-bad-3 | sci_doorClose_000, sci_doorClose_001, sci_doorClose_002 |
+| `sting:death` | sting-death-1, sting-death-2, sting-death-3 | sci_explosionCrunch_001, sci_explosionCrunch_002, sci_explosionCrunch_000 |
+| `sting:draw` | sting-draw-1, sting-draw-2, sting-draw-3 | sci_computerNoise_002, sci_computerNoise_003, sci_computerNoise_001 |
+| `sting:countdown` | sting-countdown-1, sting-countdown-2, sting-countdown-3 | imp_impactWood_medium_002, imp_impactWood_medium_003, imp_impactWood_medium_001 |
+| `sting:countdown_final` | sting-countdown-final-1, sting-countdown-final-2, sting-countdown-final-3 | imp_impactWood_light_002, imp_impactWood_light_000, imp_impactWood_light_004 |
+| `sting:medal` | sting-medal-1, sting-medal-2, sting-medal-3 | imp_impactBell_heavy_000, imp_impactBell_heavy_001, imp_impactBell_heavy_002 |
+| `sting:medal_big` | sting-medal-big-1, sting-medal-big-2, sting-medal-big-3 | sci_spaceEngineLarge_001, sci_spaceEngineLarge_000, sci_spaceEngineSmall_004 |
+| `medal:headshot` | medal-headshot-1, medal-headshot-2, medal-headshot-3 | imp_impactMetal_light_003, imp_impactMetal_light_000, imp_impactMetal_light_001 |
+| `medal:longshot` | medal-longshot-1, medal-longshot-2, medal-longshot-3 | imp_impactBell_heavy_001, imp_impactBell_heavy_002, imp_impactBell_heavy_004 |
+| `medal:revenge` | medal-revenge-1, medal-revenge-2, medal-revenge-3 | imp_impactPunch_medium_000, imp_impactPunch_medium_001, imp_impactPunch_medium_003 |
+| `medal:first_blood` | medal-first-blood-1, medal-first-blood-2, medal-first-blood-3 | imp_impactPlate_light_000, imp_impactPlate_light_001, imp_impactPlate_light_002 |
+| `medal:unkneeled` | medal-unkneeled-1, medal-unkneeled-2, medal-unkneeled-3 | imp_impactWood_medium_000, imp_impactWood_medium_004, imp_impactWood_medium_003 |
+| `medal:shutdown` | medal-shutdown-1, medal-shutdown-2, medal-shutdown-3 | imp_impactPlate_heavy_003, imp_impactPlate_heavy_001, imp_impactPlate_heavy_004 |
+| `ui:complete` | ui-complete-1, ui-complete-2, ui-complete-3 | ui_maximize_002, ui_maximize_003, ui_maximize_009 |
+| `streak:2` | streak-2-1, streak-2-2, streak-2-3 | imp_impactGlass_light_002, imp_impactGlass_light_000, imp_impactGlass_light_004 |
+| `streak:3` | streak-3-1, streak-3-2, streak-3-3 | imp_impactMetal_light_001, imp_impactMetal_light_002, imp_impactMetal_light_004 |
+| `streak:4` | streak-4-1, streak-4-2, streak-4-3 | imp_impactPunch_medium_004, imp_impactPunch_medium_002, imp_impactPunch_medium_001 |
+| `streak:5` | streak-5-1, streak-5-2, streak-5-3 | imp_impactPlate_medium_003, imp_impactPlate_medium_004, imp_impactPlate_medium_000 |
+| `streak:7` | streak-7-1, streak-7-2, streak-7-3 | sci_laserLarge_001, sci_laserLarge_004, sci_laserRetro_002 |
 | `step:concrete` | step-concrete-1, step-concrete-2, step-concrete-3, step-concrete-4, step-concrete-5, step-concrete-6 | stoneBoots |
 | `step:dirt` | step-dirt-1, step-dirt-2, step-dirt-3, step-dirt-4, step-dirt-5, step-dirt-6 | dirtSteps |
 | `step:sand` | step-sand-1, step-sand-2, step-sand-3, step-sand-4, step-sand-5, step-sand-6 | wetSand |
@@ -262,15 +322,8 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `voice:near_victory` | voice-near-victory-1 | kenneyHurryMale |
 | `voice:tied` | voice-tied-1 | timrockkClockTicking |
 | `voice:lead_lost` | voice-lead-lost-1 | kenneyHurryFemale |
-| `medal:headshot` | medal-headshot-1, medal-headshot-2, medal-headshot-3 | medalHeadshotA, medalHeadshotB, medalHeadshotC |
-| `medal:longshot` | medal-longshot-1, medal-longshot-2, medal-longshot-3 | medalLongshotA, medalLongshotB, medalLongshotC |
-| `medal:revenge` | medal-revenge-1, medal-revenge-2, medal-revenge-3 | medalRevengeA, medalRevengeB, medalRevengeC |
-| `medal:first_blood` | medal-first-blood-1, medal-first-blood-2, medal-first-blood-3 | medalFirstBloodA, medalFirstBloodB, medalFirstBloodC |
-| `medal:unkneeled` | medal-unkneeled-1, medal-unkneeled-2, medal-unkneeled-3 | medalUnkneeledA, medalUnkneeledB, medalUnkneeledC |
-| `medal:shutdown` | medal-shutdown-1, medal-shutdown-2, medal-shutdown-3 | medalShutdownA, medalShutdownB, medalShutdownC |
 | `ui:xp` | ui-xp-1 | uiXpC |
 | `ui:unlock` | ui-unlock-1 | uiUnlockA |
-| `ui:complete` | ui-complete-1 | uiCompleteA |
 
 ## The world, impacts, body and ambience (rec-world)
 
@@ -294,10 +347,8 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | dieselGen | large diesel emergency generator is running | Garuda1982 | https://freesound.org/people/Garuda1982/sounds/606933/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | emit:generator: a large diesel emergency generator running |
 | dist9mm | gun_9mm_15m_in_front_m10.wav | johanwestling | https://freesound.org/people/johanwestling/sounds/377789/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | distant:vesper, p9 and judge: a 9 mm pistol on an outdoor range, 15 m from the recorder |
 | distAr15 | AR15 rifle shot from 50 yards away | michorvath | https://freesound.org/people/michorvath/sounds/427597/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | distant:kr7 and bulwark: an AR-15 fired and recorded about 50 yards away |
-| distBigReverb | Gun_big_reverb 3.wav | deleted_user_2104797 | https://freesound.org/people/deleted_user_2104797/sounds/164668/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | distant:longbow and warden: a gunshot in a big reverb |
 | distBurst | Distant Three Round Burst | adrilahan | https://freesound.org/people/adrilahan/sounds/337242/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | distant:bulwark: a distant three round burst (the cadence of a machine gun) |
 | distGunFar1 | Distant Gunshot 1.wav | morganpurkis | https://freesound.org/people/morganpurkis/sounds/384717/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | distant:meridian: a distant gunshot |
-| distHunt | Distant Gunfire | iainmccurdy | https://freesound.org/people/iainmccurdy/sounds/842326/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | distant:longbow: two shots of distant gunfire, a boar hunt in Provence |
 | distM110 | Sniper Shot Echoey | qubodup | https://freesound.org/people/qubodup/sounds/815476/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | distant:warden: an M110 (7.62 NATO) at a sniper competition, its echo (US Army footage, public domain) |
 | distPistolFar | Single Distant Pistol Gunshot.wav | morganpurkis | https://freesound.org/people/morganpurkis/sounds/385812/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | distant:vesper and p9: a single distant pistol gunshot |
 | distPistolMid | S19-17 Exterior pistol shots; medium distance.wav | craigsmith | https://freesound.org/people/craigsmith/sounds/675649/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | distant:p9 and judge: exterior pistol shots at a medium distance |
@@ -415,7 +466,7 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | `distant:hammer` | dist-hammer-1, dist-hammer-2, dist-hammer-3, dist-hammer-4 | distShotguns, distShotgunWar, distVeryFar |
 | `distant:judge` | dist-judge-1, dist-judge-2, dist-judge-3, dist-judge-4 | dist9mm, distPistolSet, distPistolMid |
 | `distant:kr7` | dist-kr7-1, dist-kr7-2, dist-kr7-3, dist-kr7-4 | distAr15, distRifleNat, distSemi |
-| `distant:longbow` | dist-longbow-1, dist-longbow-2, dist-longbow-3, dist-longbow-4 | distHunt, distBigReverb, distWoods |
+| `distant:longbow` | dist-longbow-1, dist-longbow-2, dist-longbow-3, dist-longbow-4 | distRifleNat, distRifleBoom, distWoods |
 | `distant:meridian` | dist-meridian-1, dist-meridian-2, dist-meridian-3, dist-meridian-4 | distAr15, distRifleNat, distGunFar1 |
 | `distant:p9` | dist-p9-1, dist-p9-2, dist-p9-3, dist-p9-4 | dist9mm, distPistolMid, distRange9mm |
 | `distant:vesper` | dist-vesper-1, dist-vesper-2, dist-vesper-3, dist-vesper-4 | dist9mm, distPistolFar, distRange9mm |
@@ -437,7 +488,7 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | `impact:plaster` | imp-plaster-1, imp-plaster-2, imp-plaster-3 | sandWall, snapper, kImpGeneric1 |
 | `impact:rubber` | imp-rubber-1, imp-rubber-2, imp-rubber-3 | tyrePunch, tyreBike |
 | `impact:sand` | imp-sand-1, imp-sand-2, imp-sand-3 | sandWall, gravelThrow, rockDirt2 |
-| `impact:soft` | imp-soft-1, imp-soft-2, imp-soft-3 | kImpSoft0, kImpSoft1, kImpSoftH0 |
+| `impact:soft` | imp-soft-1, imp-soft-2, imp-soft-3 | kImpSoft0, whipChain, kImpSoft1, kImpSoftH0, whipCracks |
 | `impact:stone` | imp-stone-1, imp-stone-2, imp-stone-3 | snapper, kImpMining0, pebbles, kImpMining2, kImpMining4 |
 | `impact:wood` | imp-wood-1, imp-wood-2, imp-wood-3 | rockWood1, woodCrack, kImpWood1, rockWood2, rockWood4, kImpPlank1 |
 | `land_thud` | land-thud-1, land-thud-2 | landSticks, landJump |

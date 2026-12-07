@@ -19,13 +19,16 @@ import { WEAPONS } from '../shared/weapons.js';
 import { FOOTSTEP_CLASSES } from '../shared/materials.js';
 import { FOLEY_SCOPE, FOLEY_NOT_COVERED, FOLEY_SOURCES, FOLEY_RECIPES, FOLEY_REFERENCE_LUFS, FOLEY_RATE, STEP_PEAK_DB, LAND_PEAK_DB } from '../tools/sfx/foley.mjs';
 import { VOICE_IDS } from '../tools/sfx/voice.mjs';
-import { MEDAL_IDS } from '../tools/sfx/medals.mjs';
+import { KENNEY_RECIPES } from '../tools/sfx/kenney.mjs';
 import { UI_BOARD_IDS } from '../tools/sfx/boardUi.mjs';
 import { REFERENCE_LUFS } from '../tools/sfx/recipes.mjs';
 import { SOURCES } from '../tools/sfx/sources.mjs';
 import { EV, createEventBus } from '../shared/events.js';
 import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
 import { createAudio } from '../client/src/audio/index.js';
+
+/** The alert layer's ids (the medals and the rest of wave 14's takes). */
+const KENNEY_IDS = KENNEY_RECIPES.map((r) => r.id);
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MEASURED = JSON.parse(readFileSync(join(ROOT, 'tools', 'sfx', 'measured.json'), 'utf8'));
@@ -52,10 +55,14 @@ test('foley: the scope is the 58 ids that were synthesised; each has recorded fi
   }
   // nothing else is recorded-only: the guns, hits and the rest keep their fallbacks
   // The recorded-only ids are the foley's, the announcer's ten voice lines, the board's six medals
-  // and the board's three interface sounds, and nothing else.
+  // and the board's three interface sounds, the alert layer's takes, the drop confirm - whose
+  // glockenspiel tone left the game with the rest of the celesta (wave 14), so it plays its
+  // recorded metal ping or nothing - and nothing else.
+  const DROP_CONFIRM = 'hit:confirm';
+  assert.equal(SAMPLE_FILES[DROP_CONFIRM].synth, false, 'the drop confirm plays its recording or nothing');
   for (const [id, e] of Object.entries(SAMPLE_FILES)) if (e.synth === false) {
-    assert.ok(FOLEY_SCOPE.includes(id) || VOICE_IDS.includes(id) || MEDAL_IDS.includes(id) || UI_BOARD_IDS.includes(id),
-      `${id} is foley, the announcer's voice, or the board's own recording`);
+    assert.ok(FOLEY_SCOPE.includes(id) || VOICE_IDS.includes(id) || KENNEY_IDS.includes(id) || UI_BOARD_IDS.includes(id) || id === DROP_CONFIRM,
+      `${id} is foley, the announcer's voice, the board's own recording, or the drop confirm`);
   }
 });
 

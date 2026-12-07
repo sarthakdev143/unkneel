@@ -241,7 +241,9 @@ export function createServerEvents(g) {
           // One sound for the one stamp: the kill's best medal is the one the HUD shows, so the
           // moment is heard once, not once per medal on the kill (the owner, 2026-12-07).
           const best = killMedals(ev.medals | 0, ev.streak | 0).best;
-          if (best) bus.emit(EV.MEDAL, { id: best, name: MEDAL_NAMES[best] || best.toUpperCase() });
+          // The life streak rides with it: audio drops the medal's sound to a bed where the
+          // announcer's line speaks at this kill (the line is the loudest thing there).
+          if (best) bus.emit(EV.MEDAL, { id: best, name: MEDAL_NAMES[best] || best.toUpperCase(), streak: ev.streak | 0 });
         }
         if (ev.assists.includes(you)) bus.emit(EV.SCORE_POPUP, { points: SCORE.ASSIST, label: 'ASSIST', medals: [] });
         return;

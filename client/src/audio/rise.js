@@ -4,14 +4,14 @@
 // heartbeat and the muffle on the knees are vitals' own (LocalView.downed). A chunk of its own:
 // wiring.js loads it with the first Rise match.
 // The drop confirm (polish 3): a drop the local player made standing is RISE's main payoff, so it is
-// heard as the glockenspiel tone (`hit:confirm`, the kill's tone until killsound, 2026-11-30: a kill now
-// plays its muted triangle alone) a fourth lower and quieter, after the hit's own sound. A drop made
-// from the knees belongs to the rise (its stinger).
+// heard as the drop confirm's own metal ping (`hit:confirm`, the kill's tone until killsound, 2026-11-30:
+// a kill now plays its muted triangle alone) a fourth lower and quieter, after the hit's own sound. A drop
+// made from the knees belongs to the rise (its stinger).
 
 import { EV } from '../../../shared/events.js';
 import { RISE_BEAT_MS } from '../../../shared/riseBeat.js';
 
-/** The drop confirm: the glockenspiel tone at this gain and rate (a fourth lower), this soon after the hit's own sound. */
+/** The drop confirm: the ping at this gain and rate (a fourth lower), this soon after the hit's own sound. */
 export const DROP_CONFIRM_GAIN = 0.7;
 export const DROP_CONFIRM_RATE = Math.pow(2, -5 / 12);
 export const DROP_CONFIRM_DELAY = 0.025;

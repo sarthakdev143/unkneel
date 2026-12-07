@@ -880,7 +880,7 @@ test('wiring: movement, hits, grenades and match flow', () => {
   assert.equal(idOf(w.bank, last()), 'hit:head');
   w.events.emit(EV.HIT_DEALT, { victimId: 2, damage: 30, zone: 1, headshot: false, fatal: true });
   assert.equal(idOf(w.bank, last()), 'hit:kill', 'a kill: its one sound');
-  assert.notEqual(idOf(w.bank, w.graph.started.at(-2)), 'hit:confirm', 'no glockenspiel tone with it');
+  assert.notEqual(idOf(w.bank, w.graph.started.at(-2)), 'hit:confirm', 'no drop-confirm ping with it');
   const n = w.graph.started.length;
   w.events.emit(EV.KILL, { killerId: 1, victimId: 2, killerRelation: 'self', victimRelation: 'hostile' });
   assert.equal(w.graph.started.length, n, 'no second kill confirm for the same kill');
@@ -1005,25 +1005,34 @@ test('wiring: the hit, the headshot and the kill are three different sounds; the
   dealt(true, false);
   assert.deepEqual(since(), [['hit:head', 1, 0]], 'the headshot alone, not on top of the body hit');
   dealt(false, true);
-  assert.deepEqual(since(), [['hit:kill', step(0), 0]], 'a kill: its one sound (the muted triangle), never the hit, never the glockenspiel tone');
+  assert.deepEqual(since(), [['hit:kill', step(0), 0]], 'a kill: its one sound (the muted triangle), never the hit, never the drop-confirm ping');
   w.tick(1.5);
   dealt(false, true);
-  assert.deepEqual(since(), [['hit:kill', step(1), 0]], 'a second kill within the window: a step up');
+  // a kill carries the life-streak ladder's own step as well (wave 13): the step is an accent
+  // under the kill tone, and the bank picks one of its three takes
+  assert.deepEqual(since(), [['hit:kill', step(1), 0], ['streak:2', 1, 0]], 'a second kill within the window: a step up, with the ladder\'s own sound');
   w.tick(1.5);
   dealt(true, true);
-  assert.deepEqual(since(), [['hit:head', 1, 0], ['hit:kill', step(2), HEAD_KILL_DELAY]], 'a headshot kill: the ring, then the kill');
+  assert.deepEqual(since(), [['hit:head', 1, 0], ['hit:kill', step(2), HEAD_KILL_DELAY], ['streak:3', 1, HEAD_KILL_DELAY]], 'a headshot kill: the ring, then the kill, then the ladder\'s step');
+  // the ladder's own steps ride with the kills from the second on; the 6th has none of its own
+  const steps = ['streak:4', 'streak:5', null];
+  let li = 0;
   for (const k of [3, 4, 4]) {
     w.tick(1);
     dealt(false, true);
-    assert.deepEqual(since().at(-1)[1], step(k), `kill ${k + 1}`);
+    const played = since();
+    assert.deepEqual(played.find((x) => x[0] === 'hit:kill')[1], step(k), `kill ${k + 1}`);
+    const want = steps[li++];
+    if (want) assert.ok(played.some((x) => x[0] === want), `kill ${k + 1}: the ladder's ${want} with it`);
+    else assert.ok(!played.some((x) => x[0].startsWith('streak:')), `kill ${k + 1}: the 6th kill has no step of its own`);
   }
   w.tick(MULTIKILL_WINDOW + 0.5);
   dealt(false, true);
-  assert.equal(since().at(-1)[1], step(4), 'the multi-kill window ran out: the life goes on, so the tone stays at the top');
+  assert.equal(since().find((x) => x[0] === 'hit:kill')[1], step(4), 'the multi-kill window ran out: the life goes on, so the tone stays at the top');
   w.tick(1);
   w.events.emit(EV.KILL, { killerId: 1, victimId: 3, killerRelation: 'self', victimRelation: 'hostile' });
   const frag = since();
-  assert.deepEqual(frag.map((x) => x[0]), ['hit:kill'], 'a kill with no hit event (a cooked frag) is confirmed the same way');
+  assert.deepEqual(frag.map((x) => x[0]), ['hit:kill', 'streak:7'], 'a kill with no hit event (a cooked frag) is confirmed the same way, with the ladder\'s step for the seventh');
   assert.ok(Number.isFinite(frag[0][1]) && frag[0][1] > 0, 'a kill event without a streak still plays at a real pitch');
   w.tick(1);
   w.events.emit(EV.LOCAL_DIED, { killerId: 3, killerName: 'X', cause: 'kr7', headshot: false, killerHp: 100, respawnAt: 0 });
@@ -1037,7 +1046,7 @@ test("wiring: the kill's pitch counts the life's streak (the kill event's), kill
   const step = (k) => +Math.pow(2, KILL_STEPS[k] / 12).toFixed(5);
   const tone = () => +w.graph.started.filter((x) => idOf(w.bank, x) === 'hit:kill').at(-1).rate.toFixed(5);
   const tones = () => w.graph.started.filter((x) => idOf(w.bank, x) === 'hit:kill').length;
-  const glock = () => w.graph.started.filter((x) => idOf(w.bank, x) === 'hit:confirm').length;
+  const ping = () => w.graph.started.filter((x) => idOf(w.bank, x) === 'hit:confirm').length;
   let streak = 0;
   // As the server sends it: the fatal `hit`, then the `kill` with the killer's streak after it.
   const kill = (n = ++streak) => {
@@ -1101,7 +1110,7 @@ test("wiring: the kill's pitch counts the life's streak (the kill event's), kill
   w.tick(1);
   kill();
   assert.equal(tone(), step(0), 'the first kill of the next match: the bottom step');
-  assert.equal(glock(), 0, 'no kill plays the glockenspiel tone');
+  assert.equal(ping(), 0, 'no kill plays the drop-confirm ping');
 });
 
 test('ctx.audio keeps its public surface without Web Audio and never throws', () => {
@@ -1190,7 +1199,7 @@ test('RISE: a Rise match loads its sounds; a drop thuds, the local rise plays th
   assert.equal(w.graph.started.length, n, 'another player\'s rise has no stinger');
 });
 
-test('RISE (polish 3): a drop the local player made standing plays the glockenspiel tone a fourth lower at 0.7, after the hit; from the knees, another\'s or a self-drop do not', async () => {
+test('RISE (polish 3): a drop the local player made standing plays the drop-confirm ping a fourth lower at 0.7, after the hit; from the knees, another\'s or a self-drop do not', async () => {
   const { DROP_CONFIRM_GAIN, DROP_CONFIRM_RATE, DROP_CONFIRM_DELAY } = await import('../client/src/audio/rise.js');
   assert.equal(DROP_CONFIRM_DELAY, 0.025);
   assert.equal(DROP_CONFIRM_GAIN, 0.7);

@@ -89,17 +89,17 @@ export const FOLEY_SOURCES = {
  */
 export const FOLEY_REFERENCE_LUFS = Object.freeze({
   // the synthesised sounds' own, measured on main dca75b0
-  'dry:rifle': -30.4, 'dry:pistol': -30.1, 'mag_out:rifle': -24.2, 'mag_in:rifle': -24.2, 'mag_out:smg': -25.0, 'mag_in:smg': -25.4,
+  'dry:rifle': -30.4, 'dry:pistol': -30.1, 'mag_out:rifle': -24.2, 'mag_in:rifle': -24.2, 'mag_out:smg': -27.7, 'mag_in:smg': -25.4,
   'mag_out:bolt': -22.9, 'mag_in:bolt': -23.7, 'charge:rifle': -20.8, 'charge:smg': -21.9, 'charge:pistol': -22.4, 'charge:lmg': -19.3,
   'cycle:pump': -17.7, 'cycle:bolt_manual': -18.4, 'shell_insert': -25.0, 'belt:open': -24.5, 'belt:box_off': -18.6, 'belt:box_on': -21.9,
   'belt:lay': -24.4, 'belt:close': -23.6, 'holster': -24.2, 'draw:rifle': -21.8, 'draw:pistol': -25.0, 'ads:in': -29.6, 'ads:out': -31.4,
-  'release:rifle': -23.6, 'bolt:open': -20.7, 'bolt:close': -20.5, 'pin_pull': -21.9, 'throw': -19.6, 'knife:world': -22.9,
-  'knife:draw': -21.1, 'knife:stab': -21.5, 'knife:metal': -23.9, 'knife:wood': -23.7, 'knife:concrete': -23.2,
-  'jump': -22.6, 'vault': -19.5, 'slide': -13.4, 'gear': -28.2, 'body_fall': -17.6, 'respawn': -20.1,
+  'release:rifle': -23.6, 'bolt:open': -20.7, 'bolt:close': -20.5, 'pin_pull': -21.9, 'throw': -24.5, 'knife:world': -22.9,
+  'knife:draw': -21.1, 'knife:stab': -23.6, 'knife:metal': -23.9, 'knife:wood': -23.7, 'knife:concrete': -23.2,
+  'jump': -22.6, 'vault': -19.5, 'slide': -13.4, 'gear': -28.2, 'body_fall': -21.3, 'respawn': -20.1,
   // the footsteps and landings: the mean of each surface's synthesised variants
   'step:concrete': -23.7, 'step:tile': -25.9, 'step:metal': -21.1, 'step:wood': -21.3,
   'step:gravel': -18.5, 'step:dirt': -22.8, 'step:sand': -16.5, 'step:soft': -23.7,
-  'land:concrete': -17.8, 'land:tile': -19.0, 'land:metal': -14.8, 'land:wood': -16.2,
+  'land:concrete': -17.8, 'land:tile': -19.0, 'land:metal': -14.8, 'land:wood': -17.4,
   'land:gravel': -12.8, 'land:dirt': -16.0, 'land:sand': -12.2, 'land:soft': -17.2,
 });
 
@@ -230,8 +230,8 @@ const finish = (h, y, db = -48) => [h.endOnZero(h.trimQuiet(y, db))];
  * A landing of both boots: two heavy takes of the same walk, the second `gap` seconds after the
  * first and `second` as loud, the second boot a hair duller (it lands on the heel's shadow).
  */
-function boots(h, a, b, gap, second = 0.75) {
-  biquad(b, 'lp', 5000, 0.7);
+function boots(h, a, b, gap, second = 0.75, lp = 5000) {
+  biquad(b, 'lp', lp, 0.7);
   return h.norm(h.mix(a, h.scaleTo(b, second), 1, gap));
 }
 
@@ -278,6 +278,12 @@ export const LAND_MAX_LIMIT = 10;
 const STEP_LEVEL = Object.freeze({ ceiling: 10 ** (STEP_PEAK_DB / 20), decodedMax: 10 ** (STEP_PEAK_DB / 20), maxLimit: STEP_MAX_LIMIT, passes: 24, chain: Object.freeze({ cat: 'step', gain: 0.8 }) });
 const LAND_LEVEL = Object.freeze({ ceiling: 0.89, maxLimit: LAND_MAX_LIMIT, passes: 24, chain: Object.freeze({ cat: 'land', gain: 0.72 }) });
 
+/**
+ * Hollow boards ring into the top end. The steps are the family's own and stay as they were;
+ * the landing is the one that was 9 dB under the landing family's brightness, and it takes the ring.
+ */
+const LAND_WOOD_EQ = Object.freeze([['peak', 2400, 0.8, 6], ['hishelf', 4000, 0.7, 14]]);
+
 /** The sand landings: the jumps of the wet sand walk. */
 const SAND_JUMPS = [39.325, 41.975, 47.205];
 
@@ -291,9 +297,10 @@ function landRecipe(cls) {
   // the jumps' crunch builds: the loudest of it put 30 ms in, its lead faded
   if (cls === 'sand') return rec('land:sand', 'land-sand', [w.src], SAND_JUMPS.length, (v, h) => timeline(h, 0.45, [[w.src, SAND_JUMPS[v] - 0.06, SAND_JUMPS[v] + 0.5, SAND_JUMPS[v] - 0.03, SAND_JUMPS[v] + 0.2, 0.03]], { hp: w.hp }), LAND_LEVEL);
   return rec(`land:${cls}`, `land-${cls}`, [w.src], 2, (v, h) => {
-    const o = { len: w.len + (cls === 'wood' ? 0.04 : 0.12), hold: 0.07, tau: w.tau * 1.5, hp: w.hp, eq: w.eq };
+    const o = { len: w.len + (cls === 'wood' ? 0.04 : 0.12), hold: 0.07, tau: w.tau * 1.5, hp: w.hp, eq: cls === 'wood' ? LAND_WOOD_EQ : w.eq };
     const [a, b] = v === 0 ? w.land : [w.land[1], w.land[0]];
-    return boots(h, cut(h, w.src, a, o), cut(h, w.src, b, o), v === 0 ? 0.028 : 0.036);
+    // hollow boards ring into the top end: the landing keeps it, the other surfaces do not
+    return boots(h, cut(h, w.src, a, o), cut(h, w.src, b, o), v === 0 ? 0.028 : 0.036, 0.75, cls === 'wood' ? 9000 : 5000);
   }, LAND_LEVEL);
 }
 
@@ -434,7 +441,7 @@ export const FOLEY_RECIPES = [
   ], { hp: 300 })),
   rec('throw', 'throw', ['throwSwish'], 3, (v, h) => {
     const t = [0.39, 4.69, 7.13][v];
-    return timeline(h, 0.45, [['throwSwish', t - 0.22, t + 0.3, t - 0.05, t + 0.12, 0.16]], { hp: 150 });
+    return timeline(h, 0.45, [['throwSwish', t - 0.22, t + 0.3, t - 0.05, t + 0.12, 0.16]], { hp: 150, eq: [['peak', 2400, 0.8, 8], ['hishelf', 5000, 0.7, 5]] });
   }),
 
   // the knife
@@ -445,7 +452,7 @@ export const FOLEY_RECIPES = [
   // the thrust: a whoosh slowed to a heavier push (the swing's own recordings, and a throw's), peaking on the strike
   rec('knife:stab', 'knife-stab', ['whipWoosh', 'cableSwoosh', 'throwSwish'], 3, (v, h) => timeline(h, 0.3, [[
     ['whipWoosh', 'cableSwoosh', 'throwSwish'][v], [0, 0.05, 4.45][v], [0.3, 0.6, 4.95][v], [0.04, 0.2, 4.6][v], [0.13, 0.33, 4.8][v], STAB_THRUST, 1, [0.82, 0.82, 0.8][v],
-  ]], { hp: 120, lp: 4500 })),
+  ]], { hp: 120, lp: 9000, eq: [['peak', 2800, 0.8, 6], ['hishelf', 6000, 0.7, 4]] })),
   rec('knife:metal', 'knife-metal', ['anvilKnife'], 3, (v, h) => hit('anvilKnife', [20.345, 26.765, 33.04][v], { len: 0.32, tau: 0.09, hp: 300, win: [0.02, 0.04] })(h)),
   rec('knife:world', 'knife-world', ['anvilKnife'], 2, (v, h) => hit('anvilKnife', [9.59, 3.54][v], { len: 0.3, tau: 0.07, hp: 300, lp: 9000, win: [0.02, 0.04] })(h)),
   rec('knife:wood', 'knife-wood', ['bladeWood'], 3, (v, h) => hit('bladeWood', [3.085, 5.55, 7.0][v], { len: 0.22, tau: 0.05, hp: 120, win: [0.02, 0.04] })(h)),

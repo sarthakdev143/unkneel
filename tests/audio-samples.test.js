@@ -49,9 +49,17 @@ const GUNS = WEAPON_LIST.filter((w) => w.soundClass);
  * Opus, measured with the files the build made. The medals and the interface sounds are 422,441 B
  * of that (both formats) and 156,821 B of it (Opus): one sound for every medal the player earns,
  * and the three sounds the reward screen makes.
+ * Re-baselined for the alert layer in one voice (wave 14, 2026-12-07): the twenty-four ids of the
+ * match's moments (the stings, the medals, the streak ladder and the reward screen's sound) are
+ * recordings from Kenney's CC0 packs now, each cut, faded and levelled to its place in the ladder.
+ * 2,158,896 B of both formats and 874,360 B of Opus, measured with the files the build made:
+ * 157 KB more than the board's takes, for twenty-four sounds the game plays at the moments that
+ * matter (the clock, the score, the announcements, the medals and the streak ladder), and the
+ * core palette re-mastered against its own families (wave 14: the impacts, the far reports, the
+ * knife, the foley and the menus).
  */
-const BUDGET_ALL = 2200387;
-const BUDGET_ONE = 921619;
+const BUDGET_ALL = 2374786;
+const BUDGET_ONE = 961796;
 
 test('samples: every gun, the hit feedback, the stingers and the interface have recorded files', () => {
   assert.equal(GUNS.length, 10);
@@ -159,8 +167,9 @@ test('samples: the hit, the headshot and the kill meet their targets (docs: soun
   assert.deepEqual([...kill.files], ['hit-kill-1'], 'one recorded take');
   assert.ok(kill.ms <= 250, `kill ${kill.ms} ms to -40 dB: 250 at most`);
   assert.ok(kill.hz > body.hz, `kill centroid ${kill.hz} Hz: metal, brighter than the body hit`);
-  assert.ok(!kill.sources.includes('glock') && tone.sources.includes('glock'), 'no glockenspiel in the kill; the tone (RISE\'s drop confirm) keeps it');
-  assert.ok(tone.ms >= 350, `the glockenspiel tone rings ${tone.ms} ms`);
+  // The celesta left the game with the board's takes (wave 14): the drop confirm is a metal ping now.
+  assert.ok(!kill.sources.includes('glock') && !tone.sources.includes('glock'), 'no glockenspiel in the kill or in the drop confirm');
+  assert.ok(tone.ms >= 80 && tone.ms <= 300, `the drop confirm's metal ping is short (${tone.ms} ms)`);
   // no shared layer: the three are made from different recordings
   const [b, hd, k] = [body, head, kill].map((e) => new Set(e.sources));
   for (const s of b) assert.ok(!hd.has(s) && !k.has(s), `${s} is in the body hit only`);

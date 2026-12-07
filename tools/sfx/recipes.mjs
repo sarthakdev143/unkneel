@@ -15,16 +15,13 @@ import { FOLEY_RECIPES, FOLEY_REFERENCE_LUFS } from './foley.mjs';
 // ---- the announcer's voice lines (voice.mjs, rec-voice 2026-12-07) ----
 import { VOICE_RECIPES } from './voice.mjs';
 // ---- end ----
-// ---- the board's medal sounds (medals.mjs, rec-medal 2026-12-07) ----
-import { MEDAL_RECIPES } from './medals.mjs';
-// ---- end ----
 // ---- the board's interface sounds (boardUi.mjs, rec-board-ui 2026-12-07) ----
 import { UI_BOARD_RECIPES } from './boardUi.mjs';
 // ---- end ----
-// ---- the stings that had no recording (2026-12-06) ----
-import { STING_RECIPES, STING_REFERENCE_LUFS } from './stingRecipes.mjs';
+// ---- the alert layer in one voice (kenney.mjs, wave 14) ----
+import { KENNEY_RECIPES, KENNEY_REFERENCE_LUFS } from './kenney.mjs';
 // ---- end ----
-import { bell, room } from './dna.mjs';
+import { room } from './dna.mjs';
 // ---- rec-world ----
 import { WORLD_RECIPES } from './world.mjs';
 // ---- end rec-world ----
@@ -42,8 +39,8 @@ export const REFERENCE_LUFS = Object.freeze({
   'shot:cinder': -15.9,
   'hit:marker': -22.3, 'hit:head': -18.2, 'hit:kill': -18.5,
   'sting:match_start': -12.6, 'sting:victory': -11.7, 'sting:defeat': -10.6,
-  'ui:levelup': -16.2, 'ui:hover': -41.9, 'ui:click': -35.4, 'ui:back': -31.4, 'ui:confirm': -21.6,
-  'ui:error': -24.6, 'ui:toggle': -33.4, 'ui:tick': -39.9,
+  'ui:levelup': -16.2, 'ui:hover': -33.5, 'ui:click': -28.5, 'ui:back': -31.4, 'ui:confirm': -21.6,
+  'ui:error': -24.6, 'ui:toggle': -30.0, 'ui:tick': -32.5,
   // the knife (main 2120635, 2026-11-22)
   'knife:flesh': -20.2, 'knife:swing': -19.1, 'knife:miss': -22.5,
   // the sidearms' reloads (main 7919bd8, 2026-11-22)
@@ -51,8 +48,8 @@ export const REFERENCE_LUFS = Object.freeze({
   'cyl:open': -24.5, 'cyl:eject': -22.3, 'cyl:load': -21.6, 'cyl:close': -23.3,
   // the weapon handling and movement foley (foley.mjs)
   ...FOLEY_REFERENCE_LUFS,
-  // the stings that had no recording until 2026-12-06 (stingRecipes.mjs)
-  ...STING_REFERENCE_LUFS,
+  // the alert layer in one voice (kenney.mjs, wave 14)
+  ...KENNEY_REFERENCE_LUFS,
 });
 
 /** Seconds into the knife's swing sound at which the whoosh peaks (mix.js KNIFE_SWING_CUT: the cut). */
@@ -76,8 +73,8 @@ function whoosh(h, [src, from, to], at, len, tau) {
   for (let i = h.sec(at + 0.02); i < y.length; i++) y[i] *= g *= k;
   biquad(y, 'hp', 320, 0.7);
   biquad(y, 'hp', 320, 0.7);
-  biquad(y, 'peak', 3200, 0.8, 5);
-  biquad(y, 'hishelf', 7000, 0.7, 2);
+  biquad(y, 'peak', 2800, 0.8, 7);
+  biquad(y, 'hishelf', 6000, 0.7, 4);
   return h.norm(y);
 }
 /**
@@ -326,12 +323,15 @@ export const RECIPES = [
     // cut it and nothing more: from 3 ms before its onset (the first sample of either channel at a
     // quarter of the loudest), 250 ms long, a 2 ms fade in, an 80 ms raised-cosine fade out; stereo as
     // recorded (its two microphones barely correlate: a mono sum would not be the sound picked).
-    // Its level is the clip's (`lift`): in the engine, at the default volumes, its peak 4 dB under the
-    // local KR-7's (Heavy, variant 1) and its loudness about 13.5 LU under that shot's. wiring.js raises
-    // it a step for each kill of the life (KILL_STEPS). Its energy lies between 4 and 20 kHz, which the
-    // stereo rates code loosely (Opus 96: correlation 0.94 with the cut; MP3 128 drops all of 16-20 kHz,
-    // 2 dB of it): Opus 160 and MP3 256 keep every band within 0.2 dB (correlation 0.99).
-    id: 'hit:kill', file: 'hit-kill', variants: 1, channels: 2, rate: { webm: 160, mp3: 256 }, sources: ['vscoTriangle'], lift: -10.2,
+    // Its level is the clip's (`lift`): in the engine, at the default volumes, its loudness sat 11 dB
+    // under the hit marker it lands on, and the kill confirm was the quietest sound in the game. The
+    // triangle's own crest (24 dB) is what caps it: it cannot carry more than about -21 LUFS under
+    // the house's -1 dBFS ceiling, so the lift was raised to the level the take can hold and no
+    // further. wiring.js raises it a step for each kill of the life (KILL_STEPS). Its energy lies
+    // between 4 and 20 kHz, which the stereo rates code loosely (Opus 96: correlation 0.94 with the
+    // cut; MP3 128 drops all of 16-20 kHz, 2 dB of it): Opus 160 and MP3 256 keep every band within
+    // 0.2 dB (correlation 0.99).
+    id: 'hit:kill', file: 'hit-kill', variants: 1, channels: 2, rate: { webm: 160, mp3: 256 }, sources: ['vscoTriangle'], lift: -5.0,
     build(v, h) {
       const [l, r] = h.stereo('vscoTriangle');
       let pk = 0;
@@ -354,11 +354,14 @@ export const RECIPES = [
     },
   },
   {
-    // The glockenspiel tone (F6): the kill's tone until killsound (2026-11-30), now RISE's drop confirm
-    // alone (rise.js, a fourth lower). Not rebuilt since: its level stays where it was.
-    id: 'hit:confirm', file: 'hit-confirm', variants: 1, channels: 1, rate: RATE.mono, sources: ['glock'], ref: 'hit:kill', lift: -5,
+    // The RISE drop confirm: a small metal ping. It used to be the glockenspiel's F6 tone, and
+    // with the rest of the celesta that tone left the game (wave 14): a bell reads as a shrine, a
+    // metal ping reads as this game. Its level stays where it was.
+    id: 'hit:confirm', file: 'hit-confirm', variants: 1, channels: 1, rate: RATE.mono, sources: ['sparkLight'], ref: 'hit:kill', lift: -5, recordedOnly: true,
     build(v, h) {
-      const y = bell(h, 0.5, 0.55, 0.16);
+      const x = h.mono('sparkLight');
+      const on = h.onset(x, 0, 0.2);
+      const y = h.fadeOut(h.envelope(h.take(x, on, 1, 0.45), { pre: 0.001, hold: 0.02, tau: 0.1 }), 0.08);
       hp1(y, 500);
       return [h.endOnZero(y)];
     },
@@ -381,7 +384,7 @@ export const RECIPES = [
     build(v, h) {
       let y = whoosh(h, WHOOSHES[v], 0.012, 0.3, 0.09);
       y = h.resample(y, 0.86);
-      biquad(y, 'lp', 3400, 0.7);
+      biquad(y, 'lp', 6500, 0.7);
       return [h.endOnZero(h.trimQuiet(y, -50))];
     },
   },
@@ -538,7 +541,7 @@ export const RECIPES = [
   {
     // Victory: a cymbal-and-bass hit, a rising D major arpeggio on the bells and a warm D major chord
     // that swells under it. About three seconds; no fanfare.
-    id: 'sting:victory', file: 'sting-victory', variants: 1, channels: 2, rate: RATE.stereo, sources: ['dramaticHit', 'glock'], lift: 1.5, ceiling: 0.84,
+    id: 'sting:victory', file: 'sting-victory', variants: 1, channels: 2, rate: RATE.stereo, sources: ['dramaticHit', 'riser', 'sparkHeavy'], lift: 1.5, ceiling: 0.84,
     build(v, h) {
       const hit = h.mono('dramaticHit');
       const on = h.onset(hit, 0, 0.2);
@@ -547,9 +550,15 @@ export const RECIPES = [
       biquad(hy, 'loshelf', 90, 0.7, -5);
       let x = new Float32Array(h.sec(3.6));
       x = h.mix(x, hy, 0.85, 0);
-      // D6 F#6 A6 D7 from the F7 bell
-      const notes = [[0.42, 0.14], [0.53, 0.24], [0.63, 0.34], [0.84, 0.46]];
-      for (const [rate, at] of notes) x = h.mix(x, bell(h, rate, 1.4, 0.45), 0.2, at);
+      // The bell arpeggio is gone (wave 14: the celesta left the game). In its place a swell that
+      // rises out of the hit and one metal hit at its top: the moment has weight, not a chime.
+      const swell = h.stereo('riser');
+      const peakAt = h.loudestAt(swell[0], 8, 11);
+      x = h.mix(x, swell[0].slice(Math.max(0, peakAt - h.sec(1.3)), peakAt + h.sec(0.02)), 0.4, 0.5);
+      x = h.mix(x, swell[1].slice(Math.max(0, peakAt - h.sec(1.3)), peakAt + h.sec(0.02)), 0.4, 0.52);
+      const spark = h.mono('sparkHeavy');
+      const sOn = h.onset(spark, 0, 0.2);
+      x = h.mix(x, h.fadeOut(h.envelope(h.take(spark, sOn, 1, 1.1), { pre: 0.001, hold: 0.05, tau: 0.22 }), 0.2), 0.45, 1.75);
       for (const m of [50, 62, 66, 69, 74]) x = h.mix(x, pad(h.sec(3.4), midi(m), 0.35, 1.1, 0.7, 48000, { bright: 0.7 }), m === 50 ? 0.06 : 0.1, 0.12);
       hp1(x, 30);
       return room(h, x, 0.28, 1.4, 5).map((c) => h.endOnZero(h.fadeOut(c, 0.3)));
@@ -558,7 +567,7 @@ export const RECIPES = [
   {
     // Defeat: a low impact, the low brass a minor third down, a D minor chord and a falling third on the
     // bells, quiet. Darker and slower than the victory; never a joke.
-    id: 'sting:defeat', file: 'sting-defeat', variants: 1, channels: 2, rate: RATE.stereo, sources: ['lowImpact', 'braam', 'glock'], lift: 1.5, ceiling: 0.84,
+    id: 'sting:defeat', file: 'sting-defeat', variants: 1, channels: 2, rate: RATE.stereo, sources: ['lowImpact', 'braam', 'sparkHeavy'], lift: 1.5, ceiling: 0.84,
     build(v, h) {
       const imp = h.mono('lowImpact');
       const on = h.onset(imp, 0, 0.2);
@@ -573,8 +582,11 @@ export const RECIPES = [
       x = h.mix(x, iy, 0.7, 0);
       x = h.mix(x, br, 0.55, 0.02);
       for (const m of [50, 62, 65, 69]) x = h.mix(x, pad(h.sec(3.6), midi(m), 0.6, 1.0, 0.8, 48000, { bright: 0.55 }), m === 50 ? 0.06 : 0.12, 0.25);
-      x = h.mix(x, bell(h, 0.63, 1.3, 0.5), 0.16, 0.5); // A6
-      x = h.mix(x, bell(h, 0.5, 1.6, 0.6), 0.16, 1.05); // F6
+      // The celesta's falling third is gone (wave 14). In its place one heavy metal hit at the end:
+      // the news lands and stops.
+      const spark = h.mono('sparkHeavy');
+      const sOn = h.onset(spark, 0, 0.2);
+      x = h.mix(x, h.fadeOut(h.envelope(h.take(spark, sOn, 1, 1.4), { pre: 0.001, hold: 0.04, tau: 0.3 }), 0.25), 0.3, 1.05);
       lp1(x, 6000);
       hp1(x, 28);
       return room(h, x, 0.3, 1.5, 7).map((c) => h.endOnZero(h.fadeOut(c, 0.35)));
@@ -584,7 +596,7 @@ export const RECIPES = [
     // RISE: back on the feet (CONTRACT 6.4). A quick rise into the hard hit, and two bells climbing a
     // fifth, the victory's bells cut short. About 1.6 s, under the match start's loudness: it has to sit
     // under the gunfight it happens in, not stop it.
-    id: 'sting:rise', file: 'sting-rise', variants: 1, channels: 2, rate: RATE.stereo, sources: ['riser', 'hardHit', 'glock'], ref: 'sting:match_start', lift: -2.5, ceiling: 0.84,
+    id: 'sting:rise', file: 'sting-rise', variants: 1, channels: 2, rate: RATE.stereo, sources: ['riser', 'hardHit', 'sparkMedium'], ref: 'sting:match_start', lift: -2.5, ceiling: 0.84,
     build(v, h) {
       const rise = h.stereo('riser');
       const peakAt = h.loudestAt(rise[0], 8, 11);
@@ -608,25 +620,31 @@ export const RECIPES = [
         y = h.mix(y, hit[ch], 0.9, hitAt);
         return y;
       });
-      // A6, then E7 (the F7 bell at 0.63 and 0.94), a hair apart left and right.
-      for (const [rate, at, gain] of [[0.63, hitAt + 0.02, 0.22], [0.94, hitAt + 0.17, 0.2]]) {
-        const b = bell(h, rate, 1.1, 0.4);
-        out[0] = h.mix(out[0], b, gain, at);
-        out[1] = h.mix(out[1], b, gain, at + 0.004);
-      }
+      // The celesta's two bells are gone (wave 14); one metal hit, a hair apart left and right,
+      // takes their place: the rise is a hit, not a chime.
+      const spark = h.mono('sparkMedium');
+      const sOn = h.onset(spark, 0, 0.2);
+      const sp = h.fadeOut(h.envelope(h.take(spark, sOn, 1, 0.9), { pre: 0.001, hold: 0.03, tau: 0.18 }), 0.15);
+      out[0] = h.mix(out[0], sp, 0.3, hitAt + 0.03);
+      out[1] = h.mix(out[1], sp, 0.3, hitAt + 0.034);
       return out.map((c) => h.endOnZero(h.fadeOut(c, 0.25)));
     },
   },
   {
-    // Level up: the bells up an F major arpeggio into the octave, quick and bright.
-    id: 'ui:levelup', file: 'ui-levelup', variants: 1, channels: 2, rate: RATE.stereo, sources: ['glock'], lift: 0,
+    // Level up: three metal hits that rise in weight, quick and bright. The F major arpeggio of
+    // bells is gone (wave 14: the celesta left the game); the lift is said in the game's own voice.
+    id: 'ui:levelup', file: 'ui-levelup', variants: 1, channels: 2, rate: RATE.stereo, sources: ['pingTin', 'sparkMedium', 'sparkHeavy'], lift: 0,
     build(v, h) {
       let x = new Float32Array(h.sec(1.4));
-      const notes = [[0.5, 0], [0.63, 0.075], [0.75, 0.15], [1, 0.235]];
-      notes.forEach(([rate, at], i) => {
-        x = h.mix(x, bell(h, rate, 1.1, i === 3 ? 0.35 : 0.22), i === 3 ? 0.36 : 0.28, at);
-      });
+      for (const [key, at, gain] of [['pingTin', 0, 0.26], ['sparkMedium', 0.075, 0.3], ['sparkHeavy', 0.16, 0.34]]) {
+        const s = h.mono(key);
+        const on = h.onset(s, 0, 0.2);
+        x = h.mix(x, h.fadeOut(h.envelope(h.take(s, on, 1, 0.9), { pre: 0.001, hold: 0.02, tau: 0.16 }), 0.12), gain, at);
+      }
       hp1(x, 400);
+      // the level-up is the game's brightest menu moment: the metal hits keep their top end
+      biquad(x, 'hishelf', 3000, 0.7, 9);
+      biquad(x, 'peak', 4500, 0.8, 4);
       return room(h, x, 0.22, 0.8, 13).map((c) => h.endOnZero(h.fadeOut(c, 0.15)));
     },
   },
@@ -640,14 +658,12 @@ export const RECIPES = [
   ui('ui:toggle', 'ui-toggle', ['uiToggle1', 'uiToggle2', 'uiToggle3', 'uiToggle4']),
   ui('ui:tick', 'ui-tick', ['uiTick1', 'uiTick4']),
 
-  // ---- the stings that had no recording until 2026-12-06 (stingRecipes.mjs) ----
-  ...STING_RECIPES,
+  // ---- the alert layer in one voice (kenney.mjs, wave 14) ----
+  ...KENNEY_RECIPES,
   // ---- the weapon handling and movement foley: recordings only (foley.mjs) ----
   ...FOLEY_RECIPES,
   // ---- the announcer's voice lines: recordings only (voice.mjs) ----
   ...VOICE_RECIPES,
-  // ---- the board's medal sounds: recordings only, three takes each (medals.mjs) ----
-  ...MEDAL_RECIPES,
   // ---- the board's interface sounds: recordings only, one take each (boardUi.mjs) ----
   ...UI_BOARD_RECIPES,
   // ---- rec-world: the world, impacts, body and ambience, recorded only (world.mjs, its own sorted block) ----

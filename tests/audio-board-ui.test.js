@@ -29,9 +29,9 @@ function peakOf(rendered) {
   return p;
 }
 
-test("board ui: the reward screen's three sounds are recorded, one take each, and the game holds no recipe for them", () => {
-  assert.deepEqual([...UI_BOARD_IDS], ['ui:xp', 'ui:unlock', 'ui:complete']);
-  assert.equal(UI_BOARD_RECIPES.length, 3);
+test("board ui: the reward screen's two sounds of a real object are recorded, one take each, and the game holds no recipe for them", () => {
+  assert.deepEqual([...UI_BOARD_IDS], ['ui:xp', 'ui:unlock']);
+  assert.equal(UI_BOARD_RECIPES.length, 2);
   const catalogue = new Map(buildCatalogue().map((e) => [e.id, e]));
   for (const id of UI_BOARD_IDS) {
     const entry = catalogue.get(id);
@@ -72,13 +72,13 @@ test('board ui: what the tools render in their place is a hush, never a synthesi
     renders.set(id, rendered.channels[0].join(','));
   }
   // each has its own hush: the same mark for all three would be one sound wearing three names
-  assert.equal(new Set(renders.values()).size, 3, 'each sound has its own');
+  assert.equal(new Set(renders.values()).size, 2, 'each sound has its own');
 });
 
 test("board ui: the reward screen's sounds are as short as the screen can stand", () => {
-  // The XP tick rides a count-up, so it stays tiny; the shackle is short; the bell is allowed to
-  // ring (it is the one that says "done").
-  for (const [id, max] of [['ui:xp', 250], ['ui:unlock', 400], ['ui:complete', 1600]]) {
+  // The XP tick rides a count-up, so it stays tiny; the shackle is short; the bell that said "done" moved to the
+  // metal family with wave 14.
+  for (const [id, max] of [['ui:xp', 250], ['ui:unlock', 400]]) {
     const e = SAMPLE_FILES[id];
     assert.ok(e, id + ' has its recorded file');
     assert.ok(e.ms <= max, id + ' sounds for ' + e.ms + ' ms (max ' + max + ')');
@@ -102,7 +102,7 @@ test('board ui: each sits at the loudness the board mastered it to', () => {
 test('board ui: every take is CC0, with its page and its author, and it is credited', () => {
   const md = readFileSync(join(AUDIO, 'LICENSES.md'), 'utf8');
   const keys = Object.keys(UI_BOARD_SOURCES);
-  assert.equal(keys.length, 3, 'one take each');
+  assert.equal(keys.length, 2, 'one take each');
   for (const key of keys) {
     const s = SOURCES[key];
     assert.ok(s, key + ' is in the sources table');

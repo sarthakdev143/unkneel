@@ -21,19 +21,19 @@ export const WORLD_REFERENCE = Object.freeze({
   // pump's sits.
   'distant:cinder': -19.1,
   'impact:stone': -18.8, 'impact:plaster': -18.1, 'impact:dirt': -17.7, 'impact:sand': -15.5, 'impact:metal': -18.0,
-  'impact:wood': -19.0, 'impact:glass': -15.7, 'impact:rubber': -21.2, 'impact:soft': -18.0, 'impact:flesh': -20.7,
-  ricochet: -13.9, crack: -29.1, whizz: -18.7,
-  'shell:rifle:hard': -22.2, 'shell:rifle:metal': -20.7, 'shell:rifle:wood': -28.6,
+  'impact:wood': -19.0, 'impact:glass': -15.7, 'impact:rubber': -21.2, 'impact:soft': -21.5, 'impact:flesh': -20.7,
+  ricochet: -13.9, crack: -21.1, whizz: -18.7,
+  'shell:rifle:hard': -22.2, 'shell:rifle:metal': -20.7, 'shell:rifle:wood': -21.9,
   'shell:pistol:hard': -23.6, 'shell:pistol:metal': -20.5, 'shell:pistol:wood': -27.4,
-  'shell:shotgun:hard': -24.8, 'shell:shotgun:metal': -23.1, 'shell:shotgun:wood': -27.5,
+  'shell:shotgun:hard': -24.8, 'shell:shotgun:metal': -23.1, 'shell:shotgun:wood': -23.8,
   'bounce:hard': -18.9, 'bounce:metal': -15.6, 'bounce:wood': -19.7, 'bounce:soft': -20.5,
-  'explosion:frag': -7.3, 'explosion:frag_far': -13.2, 'explosion:flash': -10.5, 'explosion:smoke': -20.5,
-  tinnitus: -11.2, heartbeat: -23.3, 'hit:taken': -15.1, breath: -19.3, gasp: -21.0, land_thud: -21.8,
+  'explosion:frag': -7.3, 'explosion:frag_far': -13.2, 'explosion:flash': -10.5, 'explosion:smoke': -13.5,
+  tinnitus: -11.2, heartbeat: -23.3, 'hit:taken': -23.5, breath: -19.3, gasp: -21.0, land_thud: -21.8,
   // loops: the mean loudness
   'amb:wind': -17.9, 'amb:desert': -18.3, 'amb:range': -19.6, 'amb:harbour': -19.9, 'amb:room': -22.2,
-  'emit:generator': -15.0, 'emit:ac': -18.1, 'emit:fire': -21.2,
-  'amb:gull': -19.8, 'amb:creak': -22.3, 'amb:buoy': -22.6, 'amb:dog': -21.9, 'amb:flap': -28.1,
-  'amb:shutter': -29.4, 'amb:crow': -20.7, 'amb:halyard': -25.8, 'amb:gust': -21.8,
+  'emit:generator': -22.5, 'emit:ac': -23.5, 'emit:fire': -21.2,
+  'amb:gull': -19.8, 'amb:creak': -22.3, 'amb:buoy': -14.4, 'amb:dog': -21.9, 'amb:flap': -19.4,
+  'amb:shutter': -19.9, 'amb:crow': -20.7, 'amb:halyard': -17.5, 'amb:gust': -21.8,
 });
 
 /** Opus (WebM) and MP3 bit rates (kbps) by kind of sound. */
@@ -209,13 +209,16 @@ const DISTANT = [
     [['distShotgunWar', 170.77, { len: 0.85, hold: 0.05, tau: 0.26, hp: 100, eq: [['peak', 620, 0.9, 2]] }]],
     [['distShotgunWar', 174.49, { len: 0.85, hold: 0.05, tau: 0.26, hp: 100, rate: 1.03, eq: [['peak', 600, 0.9, 2]] }]],
   ], { rate: RATE.tail }),
-  // Longbow (.338): a hunting rifle in Provence, heard across the valley, then a shot in a big reverb
-  // and shots in the woods, the longest tails of the far layer.
+  // Longbow (.338): the loudest rifle in the game, heard across the valley, the longest tails of the
+  // far layer. Its own take - a hunt in Provence - carried no mid-band at all (20 dB under the
+  // family's, and one of its four was 43 dB under: a gunshot in a big reverb has no crack in it
+  // at all), so the report is built from the rifle shots that do: a rifle with a natural reverb, a
+  // booming blast, and the shots in the woods.
   oneShot('distant:longbow', 'dist-longbow', [
-    [['distHunt', 0.02, { len: 1.6, hold: 0.08, tau: 0.5, hp: 60, eq: [['peak', 1200, 0.8, 4]] }]],
-    [['distHunt', 2.66, { len: 1.6, hold: 0.08, tau: 0.5, hp: 60, eq: [['peak', 1200, 0.8, 4]] }]],
-    [['distBigReverb', 0.18, { len: 1.6, hold: 0.08, tau: 0.5, hp: 60, eq: [['peak', 1100, 0.8, 4]] }]],
-    [['distWoods', 13.06, { len: 1.6, hold: 0.08, tau: 0.5, hp: 60, rate: 0.97, eq: [['peak', 1200, 0.8, 4]] }]],
+    [['distRifleNat', 3.78, { len: 1.6, hold: 0.08, tau: 0.5, hp: 60, eq: [['peak', 1200, 0.8, 4], ['peak', 2600, 0.9, 4]] }]],
+    [['distRifleNat', 0.39, { len: 1.6, hold: 0.08, tau: 0.5, hp: 60, rate: 0.97, eq: [['peak', 1200, 0.8, 4], ['peak', 2600, 0.9, 4]] }]],
+    [['distRifleBoom', 2.94, { len: 1.6, hold: 0.08, tau: 0.5, hp: 60, eq: [['peak', 1200, 0.8, 4], ['peak', 2600, 0.9, 4]] }]],
+    [['distWoods', 13.06, { len: 1.6, hold: 0.08, tau: 0.5, hp: 60, rate: 0.97, eq: [['peak', 1200, 0.8, 4], ['peak', 2600, 0.9, 4]] }]],
   ], { rate: RATE.tail }),
   // Bulwark (5.56 LMG): the same cartridge as the KR-7, so the same far AR-15, heavier and shorter (a burst's
   // rounds tread on each other's tails); the cadence says machine gun. (A far M240 recording was tried: its
@@ -313,7 +316,7 @@ const IMPACTS = [
     [['rockWood1', 0.17, { len: 0.26, hold: 0.025, tau: 0.1, hp: 150 }], ['woodCrack', 0.06, { len: 0.2, tau: 0.08, hp: 900, gain: 0.6, delay: 0.004 }], [k('Wood1'), 0.05, { len: 0.25, tau: 0.1, hp: 250, gain: 0.7, delay: 0.002 }]],
     [['rockWood2', 0.09, { len: 0.26, hold: 0.025, tau: 0.1, hp: 150 }], [k('Wood1'), 0.05, { len: 0.25, tau: 0.1, hp: 250, gain: 0.8 }]],
     [['rockWood4', 0.07, { len: 0.26, hold: 0.025, tau: 0.1, hp: 150 }], [k('Plank1'), 0.05, { len: 0.25, tau: 0.1, hp: 250, gain: 0.8 }]],
-  ]),
+  ], { post: { eq: [['peak', 2800, 0.7, 7], ['hishelf', 6000, 0.7, 5]] } }),
   oneShot('impact:glass', 'imp-glass', [
     [['glassBreak', 0.4, { len: 0.4, hold: 0.03, tau: 0.12, hp: 900 }]],
     [[k('Glass1'), 0.05, { len: 0.35, hold: 0.02, tau: 0.1, hp: 800 }], ['glassClatter', 6.76, { len: 0.3, tau: 0.1, hp: 1500, gain: 0.5, delay: 0.02 }]],
@@ -323,17 +326,21 @@ const IMPACTS = [
     [['tyrePunch', 0.76, { len: 0.26, hold: 0.03, tau: 0.08, hp: 90, lp: 5000 }]],
     [['tyreBike', 0.22, { len: 0.26, hold: 0.03, tau: 0.08, hp: 90, lp: 5000 }]],
     [['tyrePunch', 3.5, { len: 0.26, hold: 0.03, tau: 0.08, hp: 90, lp: 5000 }]],
-  ]),
+  ], { post: { eq: [['peak', 2400, 0.8, 5]] } }),
+  // The soft target: a dull thud with the round's own crack over it. The Kenney soft take has no
+  // transient at all - its energy stops below 2 kHz, 25 dB under the impact family's - so the
+  // bullet's snap is laid on top, the way the game's own whip crack stands in for a supersonic
+  // round (the `crack` id). Its three snaps are the whip file's, not the crack id's.
   oneShot('impact:soft', 'imp-soft', [
-    [[k('Soft0'), 0.05, { len: 0.25, hold: 0.015, tau: 0.06, hp: 220, eq: [['peak', 900, 0.8, 4]] }]],
-    [[k('Soft1'), 0.05, { len: 0.25, hold: 0.015, tau: 0.06, hp: 220, eq: [['peak', 900, 0.8, 4]] }]],
-    [[k('SoftH0'), 0.05, { len: 0.25, hold: 0.015, tau: 0.06, hp: 220, eq: [['peak', 900, 0.8, 4]] }]],
+    [[k('Soft0'), 0.05, { len: 0.25, hold: 0.015, tau: 0.06, hp: 220, eq: [['peak', 900, 0.8, 4]] }], ['whipChain', 0.5, { len: 0.1, hold: 0.004, tau: 0.016, hp: 1300, gain: 0.75, delay: 0.001 }]],
+    [[k('Soft1'), 0.05, { len: 0.25, hold: 0.015, tau: 0.06, hp: 220, eq: [['peak', 900, 0.8, 4]] }], ['whipChain', 5.73, { len: 0.1, hold: 0.004, tau: 0.016, hp: 1300, gain: 0.7, delay: 0.001 }]],
+    [[k('SoftH0'), 0.05, { len: 0.25, hold: 0.015, tau: 0.06, hp: 220, eq: [['peak', 900, 0.8, 4]] }], ['whipCracks', 9.48, { len: 0.1, hold: 0.004, tau: 0.016, hp: 1500, gain: 0.8, delay: 0.001 }]],
   ]),
   oneShot('impact:flesh', 'imp-flesh', [
     [[k('PunchH2'), 0.05, { len: 0.24, hold: 0.015, tau: 0.05, hp: 120, lp: 6000 }], ['clothThud', 0.07, { len: 0.2, tau: 0.05, hp: 200, gain: 0.5 }]],
     [[k('PunchH3'), 0.05, { len: 0.24, hold: 0.015, tau: 0.05, hp: 120, lp: 6000 }], ['clothThud', 0.07, { len: 0.2, tau: 0.05, hp: 200, gain: 0.5, rate: 1.1 }]],
     [[k('PunchH4'), 0.05, { len: 0.24, hold: 0.015, tau: 0.05, hp: 120, lp: 6000 }], ['clothThud', 0.07, { len: 0.2, tau: 0.05, hp: 200, gain: 0.5, rate: 0.92 }]],
-  ]),
+  ], { post: { eq: [['peak', 2600, 0.8, 6], ['hishelf', 6000, 0.7, 4]] } }),
 ];
 
 // Casings: brass and plastic hulls on the ground under the shooter. A pistol's case is a rifle's take played
@@ -409,7 +416,7 @@ const EXPLOSIONS = [
     [['cherryBomb', 0.7, { len: 1.1, hold: 0.04, tau: 0.28, hp: 120, frac: 0.15 }]],
   ], { rate: RATE.tail, ceiling: 0.84 }),
   oneShot('explosion:smoke', 'smoke', [
-    [['roadFlare', 1.75, { len: 4.4, hold: 2.6, tau: 0.9, hp: 300, win: 0.05 }]],
+    [['roadFlare', 1.75, { len: 2.6, hold: 1.5, tau: 0.7, hp: 300, win: 0.05 }]],
   ], { rate: RATE.tail }),
 ];
 

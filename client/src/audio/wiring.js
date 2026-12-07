@@ -62,6 +62,17 @@ export const MEDAL_SOUNDS = Object.freeze({
   unkneeled: 'medal:unkneeled',
   shutdown: 'medal:shutdown',
 });
+/**
+ * The life-streak ladder's own sounds (the board's five steps, 2026-12-07): one recorded take per
+ * step, the board's mass family, so the ladder rises in weight and in level instead of jumping
+ * about. Step 6 has none (the board leaves that kill to the tone alone, so the 7th lands as a new
+ * step), and every kill from the 7th on carries the 7th step's sound.
+ */
+export const STREAK_SOUNDS = Object.freeze({ 2: 'streak:2', 3: 'streak:3', 4: 'streak:4', 5: 'streak:5', 7: 'streak:7' });
+/** The ladder's step under the kill tone: an accent, never a second star. */
+export const STREAK_STEP_LEVEL = 0.7;
+/** Where the announcer's line speaks, the ladder's other sounds drop under it. */
+export const LADDER_BED = 0.4;
 /** Seconds after a headshot kill's ring (`hit:head`) that its kill is heard. */
 export const HEAD_KILL_DELAY = 0.03;
 /**
@@ -189,6 +200,9 @@ export function createWiring(deps) {
   // The medals that have their own sound (MEDAL_SOUNDS), resolved once, here.
   const medalSounds = {};
   for (const [id, sound] of Object.entries(MEDAL_SOUNDS)) medalSounds[id] = rec(sound);
+  // The ladder's five steps (STREAK_SOUNDS), resolved once, here.
+  const streakSounds = {};
+  for (const [step, id] of Object.entries(STREAK_SOUNDS)) streakSounds[step] = rec(id);
 
   let lastShellAt = 0;
   let lastKillAt = -10;
@@ -539,7 +553,12 @@ export function createWiring(deps) {
     player.flat(sounds.kill, 1, Math.pow(2, step / 12), at);
     // The announcer's line for the step, once per step, a beat after the tone.
     const line = VOICE_STREAKS[streak];
-    if (line && streak !== lastSpoken) {
+    const speaking = !!(line && streak !== lastSpoken);
+    // The ladder's own sound for this step: an accent under the kill tone, and a bed where the
+    // announcer's line speaks at this step (the line is the loudest thing at that moment).
+    const ladder = streakSounds[streak] || (streak >= 7 ? streakSounds[7] : null);
+    if (ladder) player.flat(ladder, speaking ? LADDER_BED : STREAK_STEP_LEVEL, 1, at);
+    if (speaking) {
       lastSpoken = streak;
       player.flat(voice[line], 1, 1, at + VOICE_DELAY);
     }
@@ -605,12 +624,15 @@ export function createWiring(deps) {
     const t = deps.now();
     const delay = Math.max(0.25, nextMedalAt - t);
     nextMedalAt = t + delay + 0.42;
+    // Where the announcer's line speaks at this kill, the medal's sound drops to a bed under it:
+    // the line is the loudest thing at that moment.
+    const level = VOICE_STREAKS[ev.streak] ? LADDER_BED : 1;
     const own = medalSounds[ev.id];
     if (own) {
-      player.flat(own, 1, 1, delay);
+      player.flat(own, level, 1, delay);
       return;
     }
-    player.flat(sting(medalTier(ev.id) === 'rare' ? 'medal_big' : 'medal'), 1, 1, delay);
+    player.flat(sting(medalTier(ev.id) === 'rare' ? 'medal_big' : 'medal'), level, 1, delay);
   });
   on(EV.SCORE_POPUP, (ev) => {
     if (ev.label === 'ASSIST' || ev.label === 'KILL CONFIRMED' || ev.label === 'KILL DENIED') player.flat(sting('score'));

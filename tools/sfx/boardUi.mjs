@@ -47,7 +47,6 @@ export const UI_BOARD_SOURCES = {
   // ---- an unlock: a real shackle opening ----
   uiUnlockA: free('ui-unlock-A.mp3', 'Opening a steel padlock shackle (Take C)', 'ani_music', 'https://freesound.org/people/ani_music/sounds/632489/', 'ui:unlock: a steel padlock shackle snapping open'),
   // ---- a challenge complete: a bell that rings ----
-  uiCompleteA: vsco('ui-complete-A.mp3', 'Percussion/TB_hit_C5_v4_rr1.wav', `${VSCO}Percussion/TB_hit_C5_v4_rr1.wav`, 'ui:complete: a tubular bell, C5: a clear "done"'),
 };
 
 /**
@@ -91,11 +90,15 @@ function boardUi(id, file, take) {
   };
 }
 
-/** Every id this group owns (the three interface sounds), in the order the screen plays them. */
-export const UI_BOARD_IDS = Object.freeze(['ui:xp', 'ui:unlock', 'ui:complete']);
+/**
+ * Every id this group owns, in the order the screen plays them: the wood click and the steel
+ * padlock. Both are real objects, and both already belong to the game's language. The third
+ * sound of the reward screen (ui:complete) was a tubular bell, and it moved to the metal family
+ * with the rest of the board's takes (wave 14, tools/sfx/kenney.mjs).
+ */
+export const UI_BOARD_IDS = Object.freeze(['ui:xp', 'ui:unlock']);
 
 export const UI_BOARD_RECIPES = [
   boardUi('ui:xp', 'ui-xp', 'uiXpC'),
   boardUi('ui:unlock', 'ui-unlock', 'uiUnlockA'),
-  boardUi('ui:complete', 'ui-complete', 'uiCompleteA'),
 ];

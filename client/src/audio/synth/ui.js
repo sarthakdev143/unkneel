@@ -1,11 +1,14 @@
 // Interface and feedback sounds: menu clicks (small physical switches, not
-// beeps), hit confirmation, and the stings of the match flow. Stings are
-// short pieces for glass bells, a struck FM key, soft pads and a clean low
-// hit (tonal.js), always on consonant chords in the mid register, with their
-// own room baked in. Nothing here may honk: no saw stacks, no low brass, no
-// neighbouring semitones.
+// beeps), hit confirmation, and the stings of the match flow. Five of the
+// stings are still synthesised - short pieces for glass bells, a struck FM key,
+// soft pads and a clean low hit (tonal.js), always on consonant chords in the
+// mid register, with their own room baked in. The other ten are the board's
+// own recordings (rec-board-stings, 2026-12-07) and hold no recipe at all: a
+// sound is its recording or silence (CONTRACT 9.11), never a synthesised
+// stand-in. Nothing here may honk: no saw stacks, no low brass, no neighbouring
+// semitones.
 
-import { SR, makeRng, jit, white, biquad, lp1, hp1, decay, modal, mixInto, normalize, dcBlock, trimTail, rendered, reverb, swell } from './dsp.js';
+import { SR, makeRng, jit, white, biquad, lp1, hp1, decay, modal, mixInto, normalize, dcBlock, trimTail, rendered, reverb } from './dsp.js';
 import { click, thunk, thud, assemble } from './parts.js';
 import { midi, glass, fm, pad, sub, air } from './tonal.js';
 import { hush } from './hush.js';
@@ -19,6 +22,27 @@ const len = (s) => Math.ceil(s * SR);
 const RECORDED = Symbol('recorded');
 /** The three interface sounds the board recorded, each with its own hush seed. */
 const RECORDED_UI = Object.freeze({ xp: 0x6de1b1, unlock: 0x6de1b2, complete: 0x6de1b3 });
+/**
+ * The ten match-flow stings the board recorded (rec-board-stings, 2026-12-07), each with its own
+ * hush seed. Their recipes are gone: the game plays their files, and what the tools and the tests
+ * render in their place is the air before the sound, never a stand-in for it.
+ */
+const RECORDED_STING = Object.freeze({
+  score: 0x6de1c1,
+  sweep: 0x6de1c3,
+  sweep_enemy: 0x6de1c5,
+  announce: 0x6de1c8,
+  announce_good: 0x6de1cb,
+  announce_bad: 0x6de1cc,
+  death: 0x6de1cd,
+  countdown: 0x6de1cf,
+  countdown_final: 0x6de1c11,
+  draw: 0x6de1c12,
+  // the two medal stings joined them in wave 14: the recorded bell and the recorded swell take
+  // their ids over, and the catalogue keeps no synthesised stand-in for either.
+  medal: 0x6de1c14,
+  medal_big: 0x6de1c15,
+});
 
 // ------------------------------------------------------------------ ui ----
 
@@ -123,12 +147,6 @@ function hitKill(rnd) {
   return x;
 }
 
-/** The glockenspiel tone's fallback: one bell (RISE's drop confirm, rise.js; the kill's tone until killsound). */
-function hitConfirm() {
-  const x = assemble(0.6, [[glass(len(0.5), midi(89), 0.16, SR, 0.6), 0, 1]]);
-  hp1(x, 500);
-  return x;
-}
 
 // -------------------------------------------------------------- stings ----
 
@@ -194,15 +212,8 @@ const STING = {
     bells(x, [[81, 0.05, 1.0, 0.11], [77, 1.05, 1.0, 0.11], [74, 2.05, 1.3, 0.12]], 0.5);
     return hall(x, 0.34, 1.6, 7);
   },
-  /** An open Dsus2 that neither resolves up nor down. */
-  draw() {
-    const x = new Float32Array(len(3.4));
-    chord(x, [62, 69, 76], 0, 0.12, 0.8, 0.8, 0.13, 0.6);
-    stab(x, [62, 69, 76], 0, 0.08, 0.6, 1.2);
-    mixInto(x, sub(len(1.8), midi(38), 0.6), 0.32, 0);
-    bells(x, [[81, 0.1, 0.8, 0.11], [88, 0.4, 0.9, 0.09]], 0.6);
-    return hall(x, 0.33, 1.5, 9);
-  },
+  /** The board's own take (rec-board-stings): no recipe, only a hush. */
+  draw: RECORDED,
   medal(rnd) {
     const x = assemble(0.9, [[click(rnd, 3600, 0.006), 0, 0.45]]);
     bells(x, [[88, 0, 0.22, 0.55], [93, 0.075, 0.3, 0.6]], 0.6);
@@ -216,71 +227,16 @@ const STING = {
     bells(x, [[81, 0, 0.35, 0.17], [85, 0.065, 0.38, 0.17], [88, 0.13, 0.42, 0.17], [93, 0.195, 0.55, 0.18]], 0.6);
     return hall(x, 0.26, 1.2, 13);
   },
-  score(rnd) {
-    const x = assemble(0.3, [[thunk(rnd, 520, 0.014), 0, 0.7]]);
-    bells(x, [[88, 0, 0.08, 0.45]], 0.5);
-    return [x];
-  },
-  /** Recon sweep on our side: a pure sonar ping answered by its own echo. */
-  sweep(rnd) {
-    const ping = glass(len(1.2), midi(86), 0.25, SR, 0.25);
-    const echo = Float32Array.from(ping);
-    biquad(echo, 'lp', 2400, 0.7);
-    const x = assemble(1.9, [[click(rnd, 3000, 0.004), 0, 0.25], [ping, 0, 0.7], [echo, 0.42, 0.24], [echo, 0.84, 0.09]]);
-    return hall(x, 0.28, 1.5, 15);
-  },
-  /** Their sweep: a quick falling fourth, twice. Tense by rhythm, not by clash. */
-  sweep_enemy(rnd) {
-    const x = new Float32Array(len(1.5));
-    const key = (m) => fm(len(0.6), midi(m), { ratio: 1, index: 1.1, indexTau: 0.04, tau: 0.11 });
-    for (const at of [0, 0.34]) {
-      mixInto(x, key(81), 0.5, at);
-      mixInto(x, key(76), 0.5, at + 0.12);
-    }
-    mixInto(x, sub(len(0.7), 58, 0.18), 0.22, 0);
-    mixInto(x, air(len(0.2), rnd, 2400, 0.03), 0.1, 0);
-    return hall(x, 0.24, 1.3, 17);
-  },
-  /** Neutral announcement: a radio keying up and a soft rising fourth. */
-  announce(rnd) {
-    const sq = white(len(0.07), rnd);
-    biquad(sq, 'bp', 2400, 1.2);
-    swell(sq, 0.004, 0.03, 0.01);
-    const x = assemble(0.9, [[normalize(sq, 1), 0, 0.2]]);
-    bells(x, [[81, 0.07, 0.18, 0.45], [86, 0.17, 0.24, 0.45]], 0.55);
-    return hall(x, 0.2, 1, 19);
-  },
-  announce_good(rnd) {
-    const x = assemble(1.1, [[click(rnd, 3000, 0.004), 0, 0.2]]);
-    bells(x, [[74, 0, 0.15, 0.42], [78, 0.09, 0.15, 0.42], [81, 0.18, 0.32, 0.48]], 0.6);
-    return hall(x, 0.24, 1.1, 21);
-  },
-  announce_bad() {
-    const x = new Float32Array(len(1.3));
-    bells(x, [[77, 0, 0.2, 0.45], [74, 0.14, 0.38, 0.5]], 0.45);
-    mixInto(x, sub(len(0.8), 58, 0.2), 0.24, 0.14);
-    return hall(x, 0.26, 1.2, 23);
-  },
-  /** The local player goes down: a muffled blow and a soft, dark fifth. */
-  death(rnd) {
-    const x = new Float32Array(len(2));
-    mixInto(x, sub(len(1.2), 55, 0.3), 0.42, 0);
-    mixInto(x, air(len(0.5), rnd, 1300, 0.09), 0.4, 0);
-    chord(x, [62, 69], 0.02, 0.03, 0.15, 0.5, 0.2, 0.3);
-    // a soft falling fifth on the bells: the floor going out from under you, gently
-    bells(x, [[69, 0.06, 0.45, 0.16], [62, 0.3, 0.8, 0.18]], 0.35);
-    return hall(x, 0.3, 1.4, 25);
-  },
-  /** Countdown second: a muted wooden tock. */
-  countdown(rnd) {
-    return [assemble(0.25, [[thunk(rnd, 660, 0.02), 0, 1], [click(rnd, 1900, 0.004, 0.4), 0, 0.5]])];
-  },
-  /** Final ten seconds: the same clock, tighter and higher, with a faint bell on top. */
-  countdown_final(rnd) {
-    const x = assemble(0.3, [[thunk(rnd, 990, 0.016), 0, 1], [click(rnd, 2800, 0.004, 0.5), 0, 0.6]]);
-    bells(x, [[86, 0, 0.05, 0.22]], 0.5);
-    return [x];
-  },
+  /** The other nine the board recorded (rec-board-stings): no recipe, only a hush. */
+  score: RECORDED,
+  sweep: RECORDED,
+  sweep_enemy: RECORDED,
+  announce: RECORDED,
+  announce_good: RECORDED,
+  announce_bad: RECORDED,
+  death: RECORDED,
+  countdown: RECORDED,
+  countdown_final: RECORDED,
 };
 
 /** @returns {Array<{id: string, cat: string, variants: number, heavy?: boolean, render: (variant: number) => import('./dsp.js').Rendered}>} */
@@ -307,9 +263,11 @@ export function uiSounds() {
   for (const [name, make] of Object.entries(UI)) {
     const seed = RECORDED_UI[name];
     if (seed !== undefined) {
-      // the board's own take: one file, one variant, and no recipe (the list keeps its place, so
-      // every other sound's seed - and so every other sound - is untouched)
-      list.push({ id: `ui:${name}`, cat: 'ui', variants: 1, heavy: false, render: () => hush(seed) });
+      // the board's own take, and no recipe (the list keeps its place, so every other sound's
+      // seed - and so every other sound - is untouched). The XP tick and the padlock are one take
+      // each; the reward screen's finishing sound moved to the metal family (wave 14) and comes
+      // with three takes, so the bank can vary it.
+      list.push({ id: `ui:${name}`, cat: 'ui', variants: name === 'complete' ? 3 : 1, heavy: false, render: () => hush(seed) });
       continue;
     }
     add(`ui:${name}`, 'ui', name === 'hover' || name === 'tick' ? 3 : 2, uiPeak[name], make);
@@ -318,15 +276,28 @@ export function uiSounds() {
   add('hit:marker', 'feedback', 4, 0.8, hitMarker);
   add('hit:head', 'feedback', 2, 0.85, hitHead);
   add('hit:kill', 'feedback', 2, 0.9, hitKill);
-  const peaks = { death: 0.62, match_start: 0.78, victory: 0.8, defeat: 0.72, draw: 0.7, medal: 0.48, medal_big: 0.6, score: 0.25, sweep: 0.48, sweep_enemy: 0.5, announce: 0.4, announce_good: 0.44, announce_bad: 0.46, countdown: 0.4, countdown_final: 0.45 };
+  const peaks = { match_start: 0.78, victory: 0.8, defeat: 0.72, medal: 0.48, medal_big: 0.6 };
   // Mood belongs to the music volume; information (the clock, the lead, the recon sweep, medals) to
   // the interface volume, so turning the ambience down to hear footsteps never silences it.
   const mood = ['match_start', 'victory', 'defeat', 'draw', 'death'];
   // too slow to render inside a frame: these wait for the background render
   const slow = ['match_start', 'victory', 'defeat', 'draw', 'death', 'sweep', 'sweep_enemy', 'medal_big', 'announce_bad'];
-  for (const [name, make] of Object.entries(STING)) add(`sting:${name}`, mood.includes(name) ? 'sting' : 'alert', 1, peaks[name], make, slow.includes(name));
+  for (const [name, make] of Object.entries(STING)) {
+    const seed = RECORDED_STING[name];
+    if (seed !== undefined) {
+      // the recorded take, and no recipe (the list keeps its place, so every other sound's seed
+      // - and so every other sound - is untouched). Wave 14 re-voiced the ten match-flow stings
+      // in the game's own metal family, three takes each, so the bank can vary them.
+      list.push({ id: `sting:${name}`, cat: mood.includes(name) ? 'sting' : 'alert', variants: 3, heavy: slow.includes(name), render: () => hush(seed) });
+      continue;
+    }
+    add(`sting:${name}`, mood.includes(name) ? 'sting' : 'alert', 1, peaks[name], make, slow.includes(name));
+  }
   // last: a render's seed is its place in this list, so an id added anywhere else would change every sound after it
-  add('hit:confirm', 'feedback', 1, 0.6, hitConfirm);
+  // The drop confirm: the recorded metal ping, and no recipe at all. The glockenspiel tone that used to
+  // stand here left the game with the rest of the celesta (wave 14), so the tools and the tests render the
+  // air before the ping, never a tone in its place.
+  list.push({ id: 'hit:confirm', cat: 'feedback', variants: 1, heavy: false, render: () => hush(0x6de1c16) });
   // After it, for the same reason: RISE's rise, whose fallback is the big medal's bells.
   add('sting:rise', 'alert', 1, 0.6, STING.medal_big, true);
   return list;
