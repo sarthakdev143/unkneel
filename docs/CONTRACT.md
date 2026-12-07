@@ -7059,6 +7059,15 @@ getSoundIds() -> string[]
   never muffled), at the Effects volume, their category gain 0.49: what the music bus gave them at its old default
   (0.7²), so at the default sliders every sting is exactly as loud as before (tests/audio-mix: each sting's effective
   default gain equals main's). The alert stings (the rise, medals, announcements, the countdown) stay on `ui`.
+- **The sound cannot be left silent by the browser's own rule** (`client/src/audio/index.js`; the owner's
+  "no sound effect", 2026-12-07). The context is created suspended and the browser's autoplay rule can
+  park a resume it is not allowed to grant yet: the game would then be silent, and the game itself has
+  nothing left to ask about it (the first gesture is spent). Every later gesture (a press, a key) asks the
+  browser again, so a game that started silent cannot stay silent (`tests/audio-graph`: a gesture asks
+  again when the browser held the context back). `tools/play-audio-check.mjs` proves it in a real browser:
+  the game's own page, the browser's rule left in force (no autoplay override), the sound off before the
+  click that starts the match and on after it, every recording loaded, the world heard (its bed measured
+  at the master) and, when the browser gives the mouse, the player's own shot heard over it.
 - **The level of every sound is measured, not assumed** (`tools/sfx-check.mjs`; the owner's "no sound",
   2026-12-29). One sound of every family a player hears in a fight (the shot, the far report, the
   footstep, the impact, the hit, the interface, the reload's foley, the bullet's crack, the casing, the

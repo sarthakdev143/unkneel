@@ -330,7 +330,22 @@ function engine(store = {}) {
   };
   const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
   const before = globalThis.window;
-  globalThis.window = { AudioContext: FakeAudioContext };
+  // The window the game installs its own listeners on (the audio module asks the browser to resume
+  // on a gesture), so a test can press one.
+  const winListeners = new Map();
+  const win = {
+    AudioContext: FakeAudioContext,
+    addEventListener: (type, fn) => {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
+    },
+    removeEventListener: (type, fn) => {
+      const list = winListeners.get(type) || [];
+      const at = list.indexOf(fn);
+      if (at >= 0) list.splice(at, 1);
+    },
+  };
+  globalThis.window = win;
   const audio = createAudio({ recipes: recipes() });
   audio.init(ctx);
   const ac = FakeAudioContext.last;
@@ -343,7 +358,12 @@ function engine(store = {}) {
     settings[key] = value;
     events.emit(EV.SETTINGS_CHANGED, { key, value });
   };
-  return { audio, ac, events, commands, errors, settings, set, restore, stats: () => commands['audio.stats']() };
+  return {
+    audio, ac, events, commands, errors, settings, set, restore,
+    stats: () => commands['audio.stats'](),
+    /** A press, the way a player's mouse or key arrives: every listener the game put on the window. */
+    press: (type = 'pointerdown') => { for (const fn of (winListeners.get(type) || []).slice()) fn({ type, preventDefault() {}, stopPropagation() {} }); },
+  };
 }
 
 // The owner (2026-11-30): silence beats synth. A UI sound with no recorded file never plays its recipe.
@@ -369,6 +389,33 @@ test('engine: recorded or silent: xp, unlock and complete never render through s
   }
 });
 
+
+test('engine: a gesture asks the browser again when it held the context back (the sound cannot stay silent)', () => {
+  const e = engine();
+  try {
+    // The browser's autoplay rule can park a resume it is not allowed to grant yet: the context
+    // stays suspended, the game is silent, and nothing in the game asks again on its own. The
+    // next gesture must ask (the live check, 2026-12-07: the context was still suspended after
+    // the click that started the match).
+    let asks = 0;
+    e.ac.resume = () => { asks++; return Promise.resolve(); };
+    e.events.emit(EV.FIRST_GESTURE, {});
+    assert.equal(asks, 1, 'the first gesture asks');
+    assert.equal(e.ac.state, 'suspended', 'the browser held the context back');
+    e.press('pointerdown');
+    assert.equal(asks, 2, 'the next press asks again');
+    e.press('keydown');
+    assert.equal(asks, 3, 'a key asks as well');
+    // A context that is already running is not asked about again.
+    e.ac.resume = () => { asks++; e.ac.state = 'running'; return Promise.resolve(); };
+    e.press('pointerdown');
+    assert.equal(asks, 4);
+    e.press('pointerdown');
+    assert.equal(asks, 4, 'a running context is left alone');
+  } finally {
+    e.restore();
+  }
+});
 test('engine: created suspended, runs from the first gesture, and the public API of 9.11 plays', () => {
   const e = engine();
   try {

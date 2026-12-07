@@ -322,6 +322,25 @@ export function createAudio(opts = {}) {
 
       const on = (name, fn) => offs.push(ctx.events.on(name, fn));
       on(EV.FIRST_GESTURE, unlock);
+      // The browser's autoplay rule can park a resume it is not allowed to grant yet: the context
+      // stays suspended and the game is silent, and the game has nothing left to ask about it (the
+      // first gesture is spent). Every later gesture asks again, so a game that started silent
+      // cannot stay silent (the live check, 2026-12-07: the context was still suspended after the
+      // click that started the match).
+      const askAgain = () => {
+        if (!ac || ac.state === 'running' || ac.state === 'closed') return;
+        if (!unlocked || settings.muted) return;
+        resumeAskedAt = wallMs();
+        ac.resume().catch(() => {});
+      };
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('pointerdown', askAgain, true);
+        window.addEventListener('keydown', askAgain, true);
+        offs.push(() => {
+          window.removeEventListener('pointerdown', askAgain, true);
+          window.removeEventListener('keydown', askAgain, true);
+        });
+      }
       on(EV.VISIBILITY, (e) => {
         hidden = !!e.hidden;
         applyVolumes();
