@@ -15,7 +15,8 @@ import { createKeys } from './keys.js';
 import { createToasts } from './toasts.js';
 import { createNoticeGate } from './notices.js';
 import { createIdleNotice } from './idleNotice.js';
-import { uiScale, ownTeamKey, createSlotModel, panelGround, panelBackdrop, closeScope, closesOnSpawn, closesOnLive } from './model.js';
+import { uiScale, ownTeamKey, createSlotModel, panelGround, panelBackdrop, closeScope, closesOnSpawn, closesOnLive, portalOwnsFullscreen } from './model.js';
+import { isFullscreenKey } from '../../core/fullscreen.js';
 import { createMenuScreen } from './screenMenu.js';
 import { createLobbyScreen } from './screenLobby.js';
 import { createLoadingScreen } from './screenLoading.js';
@@ -564,6 +565,12 @@ export function createShell() {
   const api = {
     init(context) {
       ctx = context;
+      // A portal that provides fullscreen itself (9.14): the game never asks the browser for the
+      // whole screen there. The feature's own switch says so for this session only (never saved):
+      // the portal's frame keeps the size the platform gave it, and with it the shell's compact
+      // layout (the mode tag's 44 px thumb target, portal-qa's check). Elsewhere the ask stands.
+      const portalFullscreen = portalOwnsFullscreen(ctx.portal);
+      if (portalFullscreen) ctx.settings?.override?.('fullscreen', false);
       screenHost = h('div.sh-screens');
       scrim = h('div.sh-scrim');
       panelHost = h('div.sh-panels');
@@ -573,6 +580,18 @@ export function createShell() {
       ctx.dom.overlay.append(overlayRoot);
       toasts = createToasts(overlayRoot);
       notices = createNoticeGate(toasts);
+      // F is the platform's key in this frame: the game never asks for the whole screen here (9.14),
+      // so the key says so instead of asking (the core's own ask rides this key).
+      if (portalFullscreen) {
+        const onFullscreenKey = (ev) => {
+          if (!isFullscreenKey(ev)) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          notices.push('The platform provides fullscreen here.', 'info');
+        };
+        window.addEventListener('keydown', onFullscreenKey, true);
+        offs.push(() => window.removeEventListener('keydown', onFullscreenKey, true));
+      }
       idle = createIdleNotice(overlayRoot);
       sounds = createSounds(ctx, [root, overlayRoot]);
       keys = createKeys({
@@ -637,7 +656,12 @@ export function createShell() {
         deathSeen = false;
         if (closesOnSpawn(stack, { inMatch: inMatch(), afterDeath })) closeAll();
       });
-      on(EV.TOAST, (p) => notices.push(p.text, p.kind, p.ms));
+      on(EV.TOAST, (p) => {
+        // In a portal that provides fullscreen the core's "Press F for fullscreen" hint is wrong:
+        // the game never asks there, and F says so.
+        if (portalFullscreen && /fullscreen/i.test(p?.text || '')) return;
+        notices.push(p.text, p.kind, p.ms);
+      });
       // The server's idle warning: over any panel, counting down; a move lifts it (ms 0).
       on(EV.IDLE_WARNING, (p) => idle.warn(p.ms));
       // The first PROFILE of an account: its saved slot goes in use when this browser's kit is none of them.
