@@ -8,6 +8,15 @@
 // one of the live match's; at the end the bodies stand again for their owners.
 // What it needs comes from entities/index.js (no static import of the entities chunk).
 
+import { heldWeaponFromWire } from '../../../shared/weapons.js';
+
+/**
+ * The equipment a soldier's hands may draw in the third person: the knife, the three grenades, and a
+ * revolver's speed loader (the loader is the one brass in the third person: no soldier's gun carries it,
+ * and it is made the first time a revolver reloads - inside the replay, if nothing has it ready).
+ */
+const HANDS = Object.freeze(['knife', 'frag', 'flash', 'smoke', 'speedloader_44']);
+
 /**
  * @param {object} d
  * @param {any} d.ctx @param {any} d.env the characters' soldier env @param {any} d.players the live roster
@@ -132,6 +141,52 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
     corpses.add(soldier, p.dx || 0, p.dz || 0, !!p.headshot);
   }
 
+  /**
+   * The guns the replay will draw, made and compiled under the card: the third-person model of every
+   * (weapon, camo) pair the lead names (the wire indices it carries, in the holder's camo), and the
+   * equipment a soldier's hands may draw in the replay. They are compiled in the world, where they are
+   * drawn, so that no program links on a frame of the replay; a camo's own materials and a revolver's
+   * loader are the ones that would otherwise link there.
+   *
+   * The models are made once and dropped: their geometry and their materials belong to the weapon
+   * models, which keep them (the soldier's own gun is an instance of the same model).
+   * @param {any} p the lead's REPLAY_STATE
+   * @returns {Promise<void>} settled when they are compiled
+   */
+  async function prepareGuns(p) {
+    const made = [];
+    const seen = new Set();
+    const list = Array.isArray(p.weapons) ? p.weapons : [];
+    for (let i = 0; i < list.length; i++) {
+      const id = heldWeaponFromWire(list[i]);
+      const camo = p.camos?.[i] || 'stock';
+      const key = `${id}|${camo}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      try {
+        const gun = env.weapons?.buildWeapon?.(id, camo);
+        if (gun?.object) made.push(gun.object);
+      } catch (err) {
+        ctx.debug?.reportError?.('characters', err);
+      }
+    }
+    for (const kind of HANDS) {
+      try {
+        const prop = env.weapons?.buildEquipment?.(kind);
+        if (prop) made.push(prop);
+      } catch (err) {
+        ctx.debug?.reportError?.('characters', err);
+      }
+    }
+    try {
+      await Promise.all(made.map((o) => ctx.engine?.precompile?.(o)));
+    } catch (err) {
+      ctx.debug?.reportError?.('characters', err);
+    } finally {
+      for (const o of made) o.removeFromParent();
+    }
+  }
+
   return {
     active: () => active,
     get: (id) => roster.get(id),
@@ -148,8 +203,13 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
           warmDone();
           warmDone = null;
         }
-        // Play of the Match's card waits for them (p.wait): resolved when the pool really holds them.
-        if (Array.isArray(p.wait)) p.wait.push(new Promise((resolve) => (warmDone = resolve)));
+        // Play of the Match's card waits for them (p.wait): the pool really holds them, and the guns the
+        // replay will draw are made and compiled (the soldiers' third-person models and the equipment their
+        // hands may draw), so that no program links on a frame of the replay.
+        if (Array.isArray(p.wait)) {
+          const spares = new Promise((resolve) => (warmDone = resolve));
+          p.wait.push(Promise.all([spares, prepareGuns(p)]).then(() => {}, () => {}));
+        }
       } else if (p.active) {
         if (!active) hideLive();
         active = true;

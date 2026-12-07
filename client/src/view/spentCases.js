@@ -165,6 +165,9 @@ export function createSpentCases(ctx, parent) {
   let layout = null;
   const base = frame();
   let latched = false;
+  /** The mesh's own compile: it settles when its programs are linked (the empties have their own brass). */
+  /** @type {Promise<void>|null} */
+  let ready = null;
 
   function build(w) {
     const cyl = w.parts.cylinder;
@@ -189,7 +192,9 @@ export function createSpentCases(ctx, parent) {
     mesh.receiveShadow = false;
     mesh.visible = false;
     parent.add(mesh);
-    ctx?.engine?.precompile?.(mesh)?.catch?.(() => {});
+    const pending = [];
+    const pre = ctx?.engine?.precompile?.(mesh);
+    if (pre && typeof pre.then === 'function') pending.push(Promise.resolve(pre).catch(() => {}));
     if (cyl && body) {
       // Steel seen into: rough, unreflective, a hair proud of the face it is cut into.
       bores = new THREE.Mesh(boreGeometry(layout, layout.head / 1.12), new THREE.MeshStandardMaterial({ color: 0x8a8d91, roughness: 0.7, metalness: 0.4, vertexColors: true }));
@@ -199,13 +204,21 @@ export function createSpentCases(ctx, parent) {
       bores.receiveShadow = false;
       bores.visible = false;
       cyl.add(bores);
+      const bpre = ctx?.engine?.precompile?.(bores);
+      if (bpre && typeof bpre.then === 'function') pending.push(Promise.resolve(bpre).catch(() => {}));
     }
+    ready = Promise.all(pending).then(() => {});
+    return ready;
   }
 
   return {
-    /** Build the mesh ahead of its first use (on spawn with a revolver). */
+    /**
+     * Build the mesh ahead of its first use (on spawn with a revolver). Its promise settles when its
+     * programs are linked, so that a replay that throws empties never links one on a frame of itself.
+     */
     prepare(w) {
-      if (!mesh && w && w.parts.cylinder) build(w);
+      if (!mesh && w && w.parts.cylinder) return build(w);
+      return ready || null;
     },
     /** Show the open mouths of the empty chambers (the rig hides the case heads meanwhile). */
     setEmpty(w, empty) {

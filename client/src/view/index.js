@@ -78,6 +78,9 @@ export function createViewmodel() {
   const rigs = new Map();
   /** @type {Map<string, THREE.Object3D|null>} */
   const props = new Map();
+  /** Each prop's own compile: the promise that settles when its programs are linked. */
+  /** @type {Map<string, Promise<void>>} */
+  const propReady = new Map();
   /** @type {ReturnType<typeof createWeaponRig>|null} */
   let cur = null;
   /**
@@ -360,6 +363,10 @@ export function createViewmodel() {
         }
       });
       rig.add(model);
+      // Its programs are compiled as soon as it is made (the queue, a few a frame): a prop first
+      // drawn in a replay must never link a program on a frame of it.
+      const pending = ctx.engine?.precompile?.(model);
+      if (pending && typeof pending.then === 'function') propReady.set(id, Promise.resolve(pending).catch(() => {}));
     }
     props.set(id, model);
     return model;
@@ -924,6 +931,9 @@ export function createViewmodel() {
         engine.viewCamera.fov = HIP_FOV;
         engine.viewCamera.updateProjectionMatrix();
         engine.precompile?.(arms.object)?.catch?.(() => {});
+        // The knife's trail has a material of its own: it is compiled here too, so that a swing in
+        // a replay never links it on a frame of the replay.
+        engine.precompile?.(trail.mesh)?.catch?.(() => {});
         // Every camo's programs, at load: a stock gun carries no camo code, so a camo equipped
         // mid-match must find its programs ready. One plain and one skinned mesh per pattern kind
         // (weaponModels.buildCamoWarmup; a rig draws a finish shared by several meshes skinned),
@@ -992,10 +1002,34 @@ export function createViewmodel() {
           warmList.push(...built);
           warmFrames = 3;
         });
-        // Play of the Match's card waits for the links (and its few frames after, the warm draw's).
-        if (Array.isArray(p.wait)) p.wait.push(linked);
-        prop('knife');
-        prop('frag');
+        // The equipment the subject's hands may draw in the replay: the knife, the three grenades,
+        // a revolver's speed loader, a shotgun's shells, and the revolver's empty cases (their own
+        // brass program). They are made under the card and compiled before the cut, so that no program
+        // links on a frame of it.
+        const waits = [];
+        try {
+          for (const id of ['knife', 'frag', 'flash', 'smoke']) prop(id);
+          for (const w of built) {
+            const def = w.def || WEAPONS[w.id];
+            if (def?.reloadStyle === 'cylinder') prop('speedloader_44');
+            if (def?.reloadType === 'shell') prop('shell_12g');
+            if (w.parts?.cylinder) {
+              // A revolver's empty cases are made with the gun, never in the ejector stroke.
+              const ready = cases?.prepare(w);
+              if (ready) waits.push(ready);
+            }
+          }
+        } catch (err) {
+          // A piece of equipment that cannot be made is said out loud: the replay still plays.
+          ctx.debug?.reportError?.('viewmodel', err);
+        }
+        for (const id of ['knife', 'frag', 'flash', 'smoke', 'speedloader_44', 'shell_12g']) {
+          const ready = propReady.get(id);
+          if (ready) waits.push(ready);
+        }
+        // Play of the Match's card waits for the links (and its few frames after, the warm draw's) and for
+        // the equipment's own programs: the cut happens with every program of the replay already linked.
+        if (Array.isArray(p.wait)) p.wait.push(Promise.all([linked, ...waits]).then(() => {}, () => {}));
       });
       on(EV.REPLAY_EVENT, (p) => {
         if (!subjectNow || !p.subject) return;

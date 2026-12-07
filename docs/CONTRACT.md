@@ -4676,7 +4676,8 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   feature's title above it, the star's name and the moment's words below; `REPLAY_STATE` `lead` is emitted once it is
   opaque, and what the replay draws is made under it
   (the star's guns in its camo, made as the moment happened and so ready by now, its scope glass, the knife and frag, the
-  spare soldiers: one a frame); the card holds
+  spare soldiers: one a frame, and the equipment the star's hands will draw in it: a revolver's speed loader, a
+  shotgun's shells, the revolver's empty cases); the card holds
   `TITLE` (0.5 s) at least, until every promise the lead's consumers put in its `wait` list has settled and
   `WARM_FRAMES` (4) frames more are drawn (the warm draw's), but never past `WARM_MAX` (2 s); then the killcam's cut (the
   soft flash, its first frame held `CUT`), the replay at 1x, slowed into the moment (`SLOW` over `SLOW_SPAN`), and **held
@@ -6644,11 +6645,19 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   `ctx.environment?.getSkyVisibility(eye)` so the weapon darkens indoors.
 - Own FOV: 55° vertical at the hip, blending per weapon while aiming so the sight picture matches
   `adsFov`.
+- **The replay's first-person equipment** (7.5 "Killcam", 7.5 "Play of the Match"): during the lead
+  (`REPLAY_STATE` `lead`) the viewmodel makes the equipment the replay's subject will draw in its hands - the knife,
+  the three grenades, a revolver's speed loader, a shotgun's shells, and a revolver's empty cases (their own brass
+  program) - and compiles it in the first-person scene, where it is drawn; the lead's `wait` list gets the promise of
+  those programs, so the cut happens with every program of the replay already linked: **no program links on a frame of
+  the visible replay** (the check: `tools/killcam-check.mjs --only potm`; the test: tests/view-replay-equipment). A prop
+  is compiled as soon as it is made, wherever it is made (the queue, 9.4), and the knife's trail is compiled with the
+  arms, so that a swing in a replay never links its material.
 - Reads: `ctx.game.getLocalState()`, `getLocalView()`, `getScopeOverlay()`, `getKnifeSide()`, `ctx.weaponModels`,
   `ctx.materials`, `ctx.engine`, `ctx.settings` (`fov`). Consumes: `LOCAL_FIRE`, `LOCAL_DRY_FIRE`,
   `LOCAL_RELOAD`, `LOCAL_SWITCH`, `LOCAL_CYCLE`, `LOCAL_MELEE`, `LOCAL_EQUIP`, `LOCAL_ADS`, `JUMP`,
   `LAND`, `SLIDE` (local only), `MELEE` (local only: hit-stop and finisher), `LOCAL_SPAWNED`,
-  `LOCAL_DIED`, `RESIZE`. Emits nothing.
+  `LOCAL_DIED`, `RESIZE`, `REPLAY_STATE`, `REPLAY_EVENT`. Emits nothing.
 - Budget: ≤ 12 draw calls, ≤ 30k triangles, ≤ 0.3 ms per frame (the arms and the knife are 6
   calls, 7 with its trail). `_dev.stats()` counts a transparent double-sided material without
   `forceSinglePass` as the two calls three makes of it. **One draw call per material**: a kit
@@ -6831,7 +6840,11 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   a pool soldier only for one that is a corpse now or the victim, and spares made in the pool during the death's beat
   (`REPLAY_STATE` `lead`: `spares` of them, at least two, one a frame, the pool kept full while the lead is up - the
   live roster may take one out of it - and its `wait` gets the promise of the last, which settles only when the pool
-  really holds them), so the cut builds no soldier. While it plays the live roster is suspended and hidden (not
+  really holds them), so the cut builds no soldier. The guns the replay will draw are made and compiled in the same
+  lead: the third-person model of every (weapon, camo) pair it names (`weapons` / `camos`), and the equipment a soldier's
+  hands may draw in it (the knife, the grenades, a revolver's speed loader), compiled in the world where they are drawn,
+  so that no program links on a frame of the replay; the models are dropped once they are compiled (their geometry and
+  their materials belong to the weapon models, which keep them). While it plays the live roster is suspended and hidden (not
   updated: the live handlers find no borrowed soldier, so the live timeline never poses a replay body; a live
   `PLAYER_DIED` builds its corpse from a pool soldier posed from the live view); corpses and dog tags are hidden; the
   replay's bodies animate at the replay clock's rate (`getReplay().rate`: held on the freeze); `REPLAY_EVENT`s reach
