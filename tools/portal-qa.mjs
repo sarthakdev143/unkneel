@@ -781,9 +781,19 @@ try {
     // Home is built when the net opens: wait for PLAY to be there and ready instead of for a fixed time,
     // or a slow runner measures a half-built Home (the button was not in the DOM yet).
     await D.frame.waitForFunction(() => { const b = document.querySelector('[data-id="play"]'); return !!b && !b.disabled; }, null, { timeout: 60000, polling: 250 }).catch(() => {});
-    await sleep(2500);
+    await sleep(600);
     const dState = await state(D.frame);
-    const notice = await D.frame.evaluate(() => document.querySelector('.sh-toasts')?.textContent || '');
+    // The notice lives 4 s and arrives a beat after Home is up: read it when it arrives, not at a
+    // fixed moment (a slow runner used to read the empty container and call the notice missing).
+    const notice = await D.frame.evaluate(async () => {
+      const deadline = performance.now() + 15000;
+      for (;;) {
+        const text = document.querySelector('.sh-toasts')?.textContent || '';
+        if (/no room/i.test(text)) return text;
+        if (performance.now() > deadline) return text;
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    });
     const playable = await D.frame.evaluate(() => { const b = document.querySelector('[data-id="play"]'); return !!b && !b.disabled; });
     check('an invite to a room that is gone: Home stays, a notice says so, PLAY works', dState === 'menu' && /no room/i.test(notice) && playable, `${dState}; "${notice.trim().slice(0, 80)}"`);
     await shot(D.page, '07-invite-room-gone');
