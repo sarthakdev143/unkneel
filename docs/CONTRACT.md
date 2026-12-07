@@ -64,6 +64,7 @@ something, work around it inside your own module and report the gap in your fina
 | `map-drydock` | `shared/maps/drydock.js` | — | `export function build()` |
 | `map-sandhaven` | `shared/maps/sandhaven.js` | — | `export function build()` |
 | `map-railyard` | `shared/maps/railyard.js` | — | `export function build()` |
+| `map-foundry` | `shared/maps/foundry.js` | — | `export function build()` |
 | architect | `docs/CONTRACT.md`, `vite.config.js`, `shared/**` except `shared/sim/*` bodies and the map files (`drydock.js`, `sandhaven.js`, `railyard.js`). This includes `shared/events.js` (`EV` + the bus), `shared/simEvents.js`, `shared/simStatus.js`, `shared/build.js`, `shared/cmdQueue.js`, `shared/simProbe.js`, `shared/maps/reach.js`, `shared/maps/plan.js`, `shared/ui/tokens.css`, `shared/ui/layers.css` and `tests/shared-*.test.js` | — | — |
 
 Tests: every owner may add `tests/<owner>-*.test.js` (flat, no sub-folders; `npm test` runs
@@ -166,7 +167,7 @@ scoreboard, death card, scope overlay, the click-to-resume prompt. MUST NOT: ope
 panels itself (emit `UI_OPEN_PANEL`), write settings, compute gameplay values that a getter
 already provides.
 
-**map-drydock / map-sandhaven / map-railyard** — One file each, built only with `MapBuilder` (5.6), returning a
+**map-drydock / map-sandhaven / map-railyard / map-foundry** — One file each, built only with `MapBuilder` (5.6), returning a
 valid `MapDef` from `build()`. MUST NOT: bypass `finish()` validation options (`sealed`,
 spawn minimums stay at their defaults), use props or surfaces that are not in section 13, place
 visible geometry that is coplanar with another visible face.
@@ -217,7 +218,7 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
 | audio | API-complete and silent; creates no `AudioContext` |
 | uishell | Functional menu, lobby, loading, post-match, disconnected, panels and toasts with minimal styling. No transitions, tips, stat bars, 3D weapon preview or UI sounds |
 | hud | Plain text for health, ammo, score, timer, killfeed, death line, scoreboard, crosshair from the real spread, `CLICK TO RESUME`. No minimap, compass, hitmarkers, damage arcs, medals, scope overlay or chat field |
-| maps | `drydock`, `sandhaven` and `railyard` are playable; `testrange` stays the dev map. `selectableMaps()` offers the three playable maps |
+| maps | `drydock`, `sandhaven`, `railyard`, `cordon`, `bluestone` and `foundry` are playable; `testrange` stays the dev map. `selectableMaps()` offers the playable maps |
 
 **Deviations from SPEC wording** (this file wins for these):
 
@@ -2929,7 +2930,7 @@ with the catalogue id / name, authors the map and returns `b.finish()`. Nothing 
 the registry finds the file by id. `build()` MUST be deterministic and side-effect free.
 
 **Registry** (`shared/maps/index.js`): known ids are `drydock`, `sandhaven`, `railyard`, `cordon`,
-`bluestone`, `testrange` (dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
+`bluestone`, `foundry`, `testrange` (dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
 leaves that map unavailable. Under Vite the
 loader is an `import.meta.glob` over the literal file names, one per catalogue id (one lazy chunk per map file
 that exists, no request and no 404 for one that does not); the list must name every catalogue id.
@@ -6340,7 +6341,8 @@ build, retried once after `MESHER_RETRY_MS` (400 ms); a second failure rejects t
 compares every world mesh attribute bit for bit. The build caches the files by a hash of every
 source they depend on (`node_modules/.cache/unkneel-world/`); `UNKNEEL_WORLD_ASSETS=0` builds
 without them. Bytes (gzip): drydock mesh 594 KB, light 198–219 KB; sandhaven 914 / 337–374 KB;
-railyard 649 / 228–276 KB; cordon 322 / 99–114 KB; testrange 86 / 33–36 KB. A first match downloads one mesh and one light.
+railyard 649 / 228–276 KB; cordon 322 / 99–114 KB; bluestone 435 / 175–196 KB;
+foundry 259 / 72–83 KB; testrange 86 / 33–36 KB. A first match downloads one mesh and one light.
 Budgets (`tests/build-size`, re-baselined for Cordon and Bluestone 2026-11-30): a first match's mesh
 and light at most 1,375 KB; one map's mesh and all its light files at most 2,600 KB; every map's files
 together at most 10,900 KB.
@@ -9112,6 +9114,7 @@ so on have none; past 25 every 5th kill is MYTHIC again)
 | `railyard` | Railyard | no | `shared/maps/railyard.js` | Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks. |
 | `cordon` | Cordon | no | `shared/maps/cordon.js` | Quarantined city block on a cold morning. A shuttered alley with a fire escape, a checkpoint street and a walled car park. |
 | `bluestone` | Bluestone | no | `shared/maps/bluestone.js` | Working granite quarry under a grey highland sky. A rim road, a pit of cut-block stacks round the crusher, and benches that shoot down into it. |
+| `foundry` | Foundry | no | `shared/maps/foundry.js` | Night-shift steel foundry. A rail siding under a container gantry, a casting hall over a molten pour pit, and a cooling yard that flanks the lot. |
 
 | `testrange` | Proving Ground | yes | `shared/maps/testrange.js` | Compact training yard with a two-storey office, cover lanes and a vehicle ramp. |
 
@@ -9119,15 +9122,17 @@ Cordon (92 × 72 m, mirrored about x = 0) is drawn only with photo surfaces (`ci
 
 Bluestone (104 × 80 m, mirrored about x = 0) is a working granite quarry played east-west on three tiers: the rim (+6.4 m: a haul road, block stacks and crane trucks), the pit (+0 m: cut-block stacks, the crusher plant and the block yard) and two benches (+3.2 m and +6.4 m). It is drawn only with photo surfaces (`granite*`, `quarry_ground`, `steel_*`) and the Bluestone kit (`kit_*`): no procedural prop, no decal, and every light `fixture: 'none'` (`tests/map-bluestone-design`). Its cover keeps the RISE heights (kneel shoot-over 0.8–1.0 m, kneel-hide 1.2–1.4 m, full 2.4 m and up), and every lip carries a 0.45 m kerb, low enough that a downed player on a tier can still shoot down into the one below.
 
-Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, Railyard at dusk, and Cordon's ambience), `desert` (Sandhaven), `range` (Proving Ground, and Bluestone's ambience), the `city` backdrop (Cordon) and the `quarry` backdrop (Bluestone). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
+Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, Railyard at dusk, and Cordon's ambience), `desert` (Sandhaven), `range` (Proving Ground, and Bluestone's and Foundry's ambience), the `city` backdrop (Cordon and Foundry) and the `quarry` backdrop (Bluestone). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
 
 **Bluestone** (2026-11-30, dressed with ambientCG granite, Poly Haven surfaces and its kit of Poly Haven props; `tests/map-bluestone-*` pin it): three tiers, the pit at 0 m, bench 1 and the spawn strips at 3.2 m, the rim and bench 2 at 6.4 m. Every lip carries a 0.45 m kerb under a player clip: nobody walks off a lip or stands on its kerb, and a downed player kneeling against it shoots down over it (nothing between 0.5 and 1.6 m tall stands within 1.5 m of a lip). Stacks, machines, cabins and the kneel-hide blocks up on the tiers are capped by a clip (no gap jump lands on them): a machine's clip covers its own collision boxes, turned with it, from the top of the collider up - the size is only an approximation of them (an imported kit part keeps the asset's pivot, so its collider can sit off-centre), and a clip built from the size left the compressor's tail open to stand on. A gantry crane at x = ±20 spans the pit from the rim lip to bench 2 with its beam at 7.2-9.4 m, across a kneeling or standing eye on a +6.4 tier, so the level lines between the two high tiers stop at it while every line down into the pit passes under it. Open lines (standing eyes, sampled every 2 m): at most 60 m inside a lane, 62 m across the tiers. Each spawn strip opens only at its ramps and onto bench 1, behind screens: no spawn sees 30 m into a lane.
+
+**Foundry** (2026-12-07, a night-shift steel foundry drawn only with the procedural props of 13.5 and the surfaces of 13.4: no kit, no photo surface, no decal, and every light `fixture: 'none'`; `tests/map-foundry-design` and `tests/map-foundry-validity` pin it): a 100 × 80 m lot, mirrored about x = 0, with three lanes down it. The signature is the pour pit: a 5 × 3 m well sunk 1.5 m into the casting floor and kerbed by a 1.9 m steel kerb, and the kerb is what breaks every standing sight line across the hall, so the 12 m central line (z = 0, x = −6..6) is crossed only over the two catwalk bridges (decks at 2.3 m) and the well is entered from nowhere. The lanes are the SIDING (a rail corridor under a container gantry), the HALL FLOOR (four doorways: a 4 m rail shutter and a 2 m door in each end wall) and the COOLING YARD (a two-storey annexe with a mezzanine at 4.4 m, an outside catwalk and a stair). The scrap bay is cover and never a perch: no mantle or gap-jump chain reaches a container top (2.49 m), and the catwalk ends in a solid parapet so the bay cannot be jumped into from above. The teams start at opposite corners (alpha in the south-west spoil heaps, bravo at the north-east gatehouse) and each reaches its own way into the hall at the same time (6.7 s to the near door against 6.6 s to the near shutter; 8.8 s and 8.5 s to the two near bridges). It is the night shift: the lamps carry the lot (sun 1.15, ambient 0.35, fog 0.0077), the `city` backdrop and the `range` ambience.
 
 **Concealment per map** (sight blockers, 5.1 / 5.6; `tests/map-sight` pins the counts): Sandhaven
 35 bushes (some on planters, which hide a crouched player whole), 26 awnings, 12 washing lines, 5
 market stall canopies, 10 palm crowns and 4 sign boards; Drydock 9 sign boards, 2 awnings and the
 canopies over the warehouse's two side doors (trims marked `sight`); Railyard 7 sign boards;
-Cordon none (no kit prop has sight boxes); Proving Ground 2 bushes, an awning, a sign board, a market stall and a palm. Railyard's flatcar
+Cordon none (no kit prop has sight boxes); Foundry none (no sign board and no awning: the map carries no lettering); Proving Ground 2 bushes, an awning, a sign board, a market stall and a palm. Railyard's flatcar
 loads (a container, a timber stack, steel coils) are no concealment but cover: each drawn box is
 also a solid (`NO_RENDER`, decals on its faces), so a load stops bullets and sight as it looks;
 their clips already kept players off them, so movement and routes are unchanged.
