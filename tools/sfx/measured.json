@@ -513,6 +513,55 @@
    }
   ]
  },
+ "distant:cinder": {
+  "target": -19.1,
+  "variants": [
+   {
+    "leadMs": 3.3,
+    "onsetMs": 3.9,
+    "peakMs": 28.5,
+    "lufs": -19.1,
+    "peakDb": -6.5,
+    "decodedDb": -6.3,
+    "decodeTrimDb": 0,
+    "lenMs": 865,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 3.8,
+    "peakMs": 45.3,
+    "lufs": -19.1,
+    "peakDb": -7.4,
+    "decodedDb": -7.42,
+    "decodeTrimDb": 0,
+    "lenMs": 865,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 5,
+    "peakMs": 5.1,
+    "lufs": -19.8,
+    "peakDb": -1,
+    "decodedDb": -0.76,
+    "decodeTrimDb": 0,
+    "lenMs": 865,
+    "limited": 8.3
+   },
+   {
+    "leadMs": 3.7,
+    "onsetMs": 4.9,
+    "peakMs": 5,
+    "lufs": -19.4,
+    "peakDb": -1,
+    "decodedDb": -0.67,
+    "decodeTrimDb": 0,
+    "lenMs": 840,
+    "limited": 8.4
+   }
+  ]
+ },
  "distant:hammer": {
   "target": -19.1,
   "variants": [
@@ -2029,6 +2078,44 @@
     "decodedDb": -3.12,
     "decodeTrimDb": -2,
     "lenMs": 169,
+    "limited": 1.5
+   }
+  ]
+ },
+ "shot:cinder": {
+  "target": -15.9,
+  "variants": [
+   {
+    "leadMs": 3.2,
+    "onsetMs": 3.5,
+    "peakMs": 6.4,
+    "lufs": -16,
+    "peakDb": -1,
+    "decodedDb": -0.48,
+    "decodeTrimDb": 0,
+    "lenMs": 615,
+    "limited": 1.4
+   },
+   {
+    "leadMs": 3.2,
+    "onsetMs": 3.5,
+    "peakMs": 29.9,
+    "lufs": -16,
+    "peakDb": -1,
+    "decodedDb": -0.5,
+    "decodeTrimDb": 0,
+    "lenMs": 600,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 3.2,
+    "onsetMs": 3.6,
+    "peakMs": 6.4,
+    "lufs": -16,
+    "peakDb": -1,
+    "decodedDb": -0.55,
+    "decodeTrimDb": 0,
+    "lenMs": 630,
     "limited": 1.5
    }
   ]

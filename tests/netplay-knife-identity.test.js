@@ -46,6 +46,9 @@
 // 2026-12-08 (the prop boxes): `buildId` only again, for the two prop colliders shortened to hold what is
 // drawn (13.5: the street_light's column, the kit_compressor); every stream hash came out as before (the cam
 // kept as main's snapshot).
+// 2026-12-07 (the Cinder-12): `buildId` and the knife's own cause row again: the Cinder-12, the game's
+// tenth gun, takes cause row 9, so the knife moves from 9 to 10 (PROTOCOL 25); rewritten with
+// KNIFE_GOLDEN=write and every other stream hash came out as before (the cam kept as main's).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

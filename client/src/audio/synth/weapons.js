@@ -119,10 +119,30 @@ export const SHOT_VOICES = {
   },
 };
 
+/**
+ * Voices that belong to one weapon rather than to a sound class: a gun that
+ * shares a class with another gun (the Cinder-12 and the pump shotgun are
+ * both 12 gauge) but does not sound like it.
+ */
+export const WEAPON_VOICES = {
+  // Cinder-12, the semi-automatic 12 gauge: the same wide bore as the pump
+  // shotgun, but the shot is one sharp blast instead of a swelling boom.
+  // There is no pump to time, and the action cycles itself while the report
+  // is still going, so the trigger pull is all the player hears. The gas
+  // leaves this muzzle fast enough to keep a real crack, which the pump
+  // shotgun spends its first milliseconds pumping away.
+  cinder: {
+    len: 0.52, tPos: 0.00042, low: [0.0016, 0.5], pre: null, crack: null, gap: null,
+    formants: [[340, 1.2, 6], [1500, 1.5, 6], [4200, 1.3, 7]], srcLp: 11000, direct: 1,
+    field: { len: 0.44, first: 0.0018, dense: 2800, grow: 0.028, tau1: 0.012, tau2: 0.13, mix: 0.38, level: 0.5, lp0: 9000, lp1: 1800, fixed: [[0.0026, -0.42, 8500]] }, layout: 7,
+    action: null, actionLevel: 0, drive: 2.8, lowShelf: 0, highShelf: 0, farHz: 950, farLen: 0.6,
+  },
+};
+
 /** The voice a weapon uses. */
 export function voiceOf(weaponId) {
   const def = WEAPONS[weaponId] || WEAPON_LIST[0];
-  return SHOT_VOICES[def.soundClass] || SHOT_VOICES.ar;
+  return WEAPON_VOICES[weaponId] || SHOT_VOICES[def.soundClass] || SHOT_VOICES.ar;
 }
 
 const weaponSeed = (def, salt) => (salt ^ Math.imul(def.index + 1, 0x9e3779b1)) >>> 0;

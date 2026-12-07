@@ -52,6 +52,7 @@ export const SOURCES = {
   saiga308: fs(696023, 'areniporgen', 'Izhmash Saiga MK-106.wav', 'Warden-H battle rifle and Meridian .300 marksman rifle (a .308 take, recorded close, outdoors; cut two ways)'),
   mp5: fs(201671, 'Franki-01234', 'MP5 submachine gun down the street.aif', 'Vesper-9 sub-machine gun (live blanks, recorded for a film)'),
   mossberg: fs(159710, 'AnthonyChan0', 'Mossberg 500A - 1 shot and pump', 'Hammer-12 shotgun (12 gauge, woodland)'),
+  saiga12k: fs(569309, 'Kobrakon47', 'Saiga 12k Gunshot(12ga)', 'Cinder-12 semi-automatic shotgun (12 gauge, one round a take)'),
   sako: fs(452154, 'bananplyte', 'Rifle Shots', 'Longbow .338 sniper rifle (Sako 85 hunting rifle)'),
   bmg50: fs(668071, 'ajhartman42295', '50 cal shot.wav', 'Longbow .338: the blast layer (.50 BMG at an outdoor range)'),
   hk53: fs(725696, 'areniporgen', 'Heckler & Koch HK53', 'Bulwark light machine gun (5.56 full auto, recorded close)'),

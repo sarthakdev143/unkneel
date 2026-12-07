@@ -65,6 +65,16 @@ const SHAPES = {
     guard(74.6, 23, 11, 5.4),
     p([86.4, 14], [98, 16.6], [125, 14.4], [127.2, 28.6], [120, 29.6], [100.4, 23.4], [93, 24.6], [89.4, 29.6], [84.6, 28.6], [86.4, 23.2]), // stock and wrist
   ],
+  // Semi-automatic 12 gauge: a long receiver with the action inside it, a tube
+  // under the barrel and a fixed fore-end (the ribs are the fore-end's own).
+  cinder: [
+    r(2, 14.2, 56, 2.6), r(2.6, 12.6, 1.8, 1.6), // barrel, bead
+    r(8, 17.6, 49, 2.8), r(7, 17.2, 2.2, 3.6), // magazine tube, cap
+    r(30, 16.8, 4, 6.6), r(36, 16.8, 4, 6.6), r(42, 16.8, 4, 6.6), // the fore-end's ribs
+    r(58, 13.4, 29, 9.8), // the receiver
+    guard(74.6, 23, 11, 5.4),
+    p([86.4, 14], [98, 16.6], [125, 14.4], [127.2, 28.6], [120, 29.6], [100.4, 23.4], [93, 24.6], [89.4, 29.6], [84.6, 28.6], [86.4, 23.2]), // stock and wrist
+  ],
   longbow: [
     r(0, 16.2, 6.4, 4.2), r(5, 17.3, 42, 1.9),
     p([42, 15], [76, 14.4], [76, 22.4], [44, 22]),

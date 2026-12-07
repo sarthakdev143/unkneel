@@ -17,6 +17,9 @@ export const WORLD_REFERENCE = Object.freeze({
   'distant:kr7': -20.6, 'distant:warden': -18.4, 'distant:vesper': -21.1, 'distant:hammer': -19.1,
   'distant:longbow': -17.6, 'distant:bulwark': -19.6, 'distant:p9': -22.8, 'distant:judge': -19.4,
   'distant:meridian': -18.0,
+  // The Cinder-12: the same 12 gauge as the Hammer-12, so its far report sits where the
+  // pump's sits.
+  'distant:cinder': -19.1,
   'impact:stone': -18.8, 'impact:plaster': -18.1, 'impact:dirt': -17.7, 'impact:sand': -15.5, 'impact:metal': -18.0,
   'impact:wood': -19.0, 'impact:glass': -15.7, 'impact:rubber': -21.2, 'impact:soft': -18.0, 'impact:flesh': -20.7,
   ricochet: -13.9, crack: -29.1, whizz: -18.7,
@@ -196,6 +199,15 @@ const DISTANT = [
     [['distShotguns', 4.17, { len: 0.72, hold: 0.05, tau: 0.25, hp: 90, eq: [['peak', 450, 0.9, 2]] }]],
     [['distShotgunWar', 172.52, { len: 1.0, hold: 0.05, tau: 0.3, hp: 90, eq: [['peak', 420, 0.9, 2]] }]],
     [['distVeryFar', 1.47, { len: 0.72, hold: 0.05, tau: 0.25, hp: 90, rate: 1.04, eq: [['peak', 450, 0.9, 2]] }]],
+  ], { rate: RATE.tail }),
+  // Cinder-12 (semi-automatic 12 gauge): the pheasant shoot's other shooters, cut shorter and
+  // brighter than the Hammer-12's far report (a semi-automatic's blast is a snap and a tail, not
+  // a long dark boom), then the war scene's distant shotguns, the same way round.
+  oneShot('distant:cinder', 'dist-cinder', [
+    [['distShotguns', 0.67, { len: 0.85, hold: 0.05, tau: 0.26, hp: 100, eq: [['peak', 620, 0.9, 2]] }]],
+    [['distShotguns', 1.37, { len: 0.85, hold: 0.05, tau: 0.26, hp: 100, eq: [['peak', 600, 0.9, 2]] }]],
+    [['distShotgunWar', 170.77, { len: 0.85, hold: 0.05, tau: 0.26, hp: 100, eq: [['peak', 620, 0.9, 2]] }]],
+    [['distShotgunWar', 174.49, { len: 0.85, hold: 0.05, tau: 0.26, hp: 100, rate: 1.03, eq: [['peak', 600, 0.9, 2]] }]],
   ], { rate: RATE.tail }),
   // Longbow (.338): a hunting rifle in Provence, heard across the valley, then a shot in a big reverb
   // and shots in the woods, the longest tails of the far layer.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { LOADOUT_PRESETS, DEFAULT_LOADOUT, LOADOUT_SLOT_DEFAULTS, validateLoadout, sanitizeLoadout, loadoutsEqual, matchPreset, getPreset, loadoutLabel, botLoadout, primaryRole } from '../shared/loadouts.js';
 import { WEAPONS, PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS } from '../shared/weapons.js';
 
-test('the seven presets match the spec and are valid', () => {
+test('the eight presets match the spec and are valid', () => {
   const expected = {
     assault: ['kr7', 'p9', 'flash'],
     cqb: ['vesper', 'p9', 'flash'],
@@ -11,6 +11,7 @@ test('the seven presets match the spec and are valid', () => {
     marksman: ['warden', 'p9', 'smoke'],
     recon: ['longbow', 'judge', 'smoke'],
     precision: ['meridian', 'p9', 'flash'],
+    sweeper: ['cinder', 'judge', 'flash'],
     support: ['bulwark', 'p9', 'smoke'],
   };
   assert.deepEqual(LOADOUT_PRESETS.map((p) => p.id), Object.keys(expected));
@@ -83,6 +84,6 @@ test('the three loadout slots start different: 1 Assault, 2 CQB, 3 Recon (the Ar
 });
 
 test('primaryRole: each primary carries the role of its preset (the subtitle of its card); anything else has none', () => {
-  assert.deepEqual(PRIMARY_IDS.map(primaryRole), ['Assault', 'Marksman', 'CQB', 'Breacher', 'Recon', 'Support', 'Precision']);
+  assert.deepEqual(PRIMARY_IDS.map(primaryRole), ['Assault', 'Marksman', 'CQB', 'Breacher', 'Recon', 'Support', 'Precision', 'Sweeper']);
   for (const id of [...SECONDARY_IDS, 'flash', '', null, undefined, '__proto__']) assert.equal(primaryRole(id), '');
 });

@@ -19,8 +19,8 @@ const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} !~ ${
 const DEG = Math.PI / 180;
 
 test('arsenal matches the spec table', () => {
-  assert.deepEqual(WEAPON_IDS, ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'p9', 'judge', 'meridian']);
-  assert.deepEqual(PRIMARY_IDS, ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'meridian']);
+  assert.deepEqual(WEAPON_IDS, ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'p9', 'judge', 'meridian', 'cinder']);
+  assert.deepEqual(PRIMARY_IDS, ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'meridian', 'cinder']);
   assert.deepEqual(SECONDARY_IDS, ['p9', 'judge']);
   const spec = {
     kr7: ['auto', 30, 720, 30, 22, 1],
@@ -32,6 +32,7 @@ test('arsenal matches the spec table', () => {
     p9: ['semi', 15, 420, 34, 20, 1],
     judge: ['semi', 6, 180, 70, 45, 1],
     meridian: ['semi', 10, 240, 62, 46, 1],
+    cinder: ['semi', 6, 180, 16, 4, 8],
   };
   for (const [id, [mode, mag, rpm, near_, far, pellets]] of Object.entries(spec)) {
     const w = WEAPONS[id];
@@ -115,6 +116,8 @@ test('time to kill sits in the intended bands', () => {
   assert.equal(shots(WEAPONS.longbow, 30, ZONE.LIMB), 2);
   assert.equal(shots(WEAPONS.hammer, 5, ZONE.TORSO), 1, 'all 8 pellets kill inside 7 m');
   assert.ok(shots(WEAPONS.hammer, 25, ZONE.TORSO) >= 3);
+  assert.equal(shots(WEAPONS.cinder, 5, ZONE.TORSO), 1, 'all 8 pellets kill inside 8 m');
+  assert.ok(shots(WEAPONS.cinder, 25, ZONE.TORSO) >= 3);
   assert.equal(shots(WEAPONS.p9, 5, ZONE.TORSO), 3);
   assert.equal(shots(WEAPONS.judge, 5, ZONE.TORSO), 2);
   assert.equal(shots(WEAPONS.judge, 5, ZONE.HEAD), 1);
@@ -290,7 +293,8 @@ test('equipment, melee and kill causes', () => {
   assert.equal(MELEE.cooldown, 0.9);
   assert.ok(MELEE.damage >= HEALTH_MAX && MELEE.strikeDelay < MELEE.swingTime && MELEE.swingTime < MELEE.cooldown);
   assert.deepEqual(CAUSE_IDS, [...WEAPON_IDS, 'knife', 'frag', 'fall', 'world', 'prop']);
-  assert.equal(causeIndex('knife'), 9);
+  assert.equal(causeIndex('knife'), 10);
+  assert.equal(causeIndex('cinder'), 9, 'the Cinder-12 is the ninth kill cause');
   assert.equal(causeIndex('meridian'), 8, 'the Meridian is the eighth kill cause');
   assert.equal(causeIndex('nope'), -1);
   assert.equal(causeName('kr7'), 'KR-7');

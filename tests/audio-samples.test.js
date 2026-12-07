@@ -35,12 +35,16 @@ const GUNS = WEAPON_LIST.filter((w) => w.soundClass);
  * the progression's three chimes): 1,238,328 B of both formats and 539,228 B of Opus, measured with the
  * files the build made. The stings are 62 KB of that (Opus), and they are the sounds the player had
  * never heard.
+ * Re-baselined for the Cinder-12 (the tenth gun, 2026-12-07): 1,386,219 B of both formats and
+ * 603,239 B of Opus, measured with the files the build made. The Cinder-12's own three recorded takes
+ * are 39,431 B of that (both formats) and 15,179 B of it (Opus); its far report is in the world block,
+ * which has its own budget (audio-world).
  */
-const BUDGET_ALL = 1362161;
-const BUDGET_ONE = 593151;
+const BUDGET_ALL = 1524841;
+const BUDGET_ONE = 663563;
 
 test('samples: every gun, the hit feedback, the stingers and the interface have recorded files', () => {
-  assert.equal(GUNS.length, 9);
+  assert.equal(GUNS.length, 10);
   for (const w of GUNS) {
     const e = SAMPLE_FILES[`shot:${w.id}`];
     assert.ok(e, `${w.name} has its own recorded shot`);
@@ -51,7 +55,7 @@ test('samples: every gun, the hit feedback, the stingers and the interface have 
   }
   const ids = new Set(buildCatalogue().map((e) => e.id));
   for (const id of Object.keys(SAMPLE_FILES)) assert.ok(ids.has(id), `${id} is a sound id of the game`);
-  // Nine firearms, nine reports. Each gun has its own recording, except the .30-calibre family:
+  // Ten firearms, ten reports. Each gun has its own recording, except the .30-calibre family:
   // the Warden-H and the Meridian .300 are one .308 take cut two ways (the Warden's bark, the
   // Meridian's crack), and the two cuts are pinned apart here so they never sound like one gun.
   const reports = GUNS.map((w) => SAMPLE_FILES[`shot:${w.id}`]);
@@ -195,13 +199,13 @@ test('samples: the loading order: the loadout\'s guns, then the interface, hits 
   assert.ok(!front.some((id) => id.startsWith('shot:')));
   const guns = gunSampleIds(['bulwark', 'judge', 'nope']);
   assert.deepEqual(guns.slice(0, 2), ['shot:bulwark', 'shot:judge']);
-  assert.equal(guns.length, 9);
-  assert.equal(new Set(guns).size, 9);
+  assert.equal(guns.length, 10);
+  assert.equal(new Set(guns).size, 10);
   const order = sampleOrder(['bulwark', 'judge']);
   assert.deepEqual(order.slice(0, 2), ['shot:bulwark', 'shot:judge']);
   assert.deepEqual(order.slice(2, 2 + front.length), front);
-  assert.deepEqual(order.slice(2 + front.length, 2 + front.length + 7), guns.slice(2));
-  assert.deepEqual(order.slice(2 + front.length + 7), afterGunSampleIds(), "then the world's sounds of a fight");
+  assert.deepEqual(order.slice(2 + front.length, 2 + front.length + 8), guns.slice(2));
+  assert.deepEqual(order.slice(2 + front.length + 8), afterGunSampleIds(), "then the world's sounds of a fight");
   assert.equal(new Set(order).size, Object.keys(SAMPLE_FILES).filter((id) => !PER_MAP.has(id)).length, "every id but a place's, once");
   assert.ok(REQUEST_TIMEOUT_MS >= 3000 && REQUEST_TIMEOUT_MS <= 15000, 'a stalled request gives up in seconds');
   assert.ok(LOAD_CONCURRENCY >= 2 && LOAD_CONCURRENCY <= 4, 'a few at a time');

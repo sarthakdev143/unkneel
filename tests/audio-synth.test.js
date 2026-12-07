@@ -88,7 +88,7 @@ test('catalogue: ids are unique and cover everything the game plays', () => {
     assert.ok(SHOT_VOICES[w.soundClass], `sound class ${w.soundClass} has a recipe`);
     if (w.cycleTime > 0) assert.ok(byId.has(`cycle:${w.action}`), `manual action ${w.action}`);
   }
-  assert.equal(new Set(Object.values(WEAPONS).map((w) => w.soundClass)).size, 9, 'nine weapons, nine sound classes');
+  assert.equal(new Set(Object.values(WEAPONS).map((w) => w.soundClass)).size, 9, 'ten weapons, nine sound classes');
 });
 
 test('every sound renders: finite, within full scale, audible, ends on silence', () => {
@@ -311,7 +311,7 @@ test('each sound class has its own structure, not a nudged number', () => {
   assert.ok(share(lmg, 60, 140) > 0.2, `LMG: ${(share(lmg, 60, 140) * 100).toFixed(0)}% between 60 and 140 Hz`);
   assert.equal(SHOT_VOICES.lmg.action, 'lmg');
 
-  // revolver: a second blast from the cylinder gap, and its hiss: the most top end at the onset of all nine
+  // revolver: a second blast from the cylinder gap, and its hiss: the most top end at the onset of all ten
   assert.ok(SHOT_VOICES.revolver.gap && SHOT_VOICES.revolver.gap.delay > 0.0002 && SHOT_VOICES.revolver.gap.delay < 0.001);
   const air = (id) => bandShare(headSpectrum(x[id], 30), 8000, 24000);
   for (const id of WEAPON_IDS) if (id !== revolver) assert.ok(air(revolver) > 2 * air(id), `the revolver hisses (${(air(revolver) * 100).toFixed(1)}% above 8 kHz against ${(air(id) * 100).toFixed(1)}% for ${id})`);
@@ -326,7 +326,7 @@ test('each sound class has its own structure, not a nudged number', () => {
   for (const c of ['shotgun', 'sniper', 'revolver']) assert.equal(SHOT_VOICES[c].action, null, c);
 });
 
-test('the nine weapons are at least twice as far apart as any weapon is from itself', () => {
+test('the ten weapons are at least twice as far apart as any weapon is from itself', () => {
   const profiles = {};
   let intra = 0;
   let intraOf = '';
