@@ -94,6 +94,8 @@ export function createKillcam(hud, u) {
   let hits = 0;
   let shot = -1;
   let wasOn = false;
+  /** The slow-motion beat's amount, as last written to the card (the HUD writes only on change). */
+  let slowWritten = -1;
   /** Play of the Match is playing its replay (the skip of a free pointer applies). */
   let potmPlaying = false;
 
@@ -134,6 +136,7 @@ export function createKillcam(hud, u) {
       if (!on) {
         wasOn = false;
         potmPlaying = false;
+        slowWritten = -1;
         setCard(false);
         setCardOver(false);
         setBlack(false);
@@ -167,6 +170,12 @@ export function createKillcam(hud, u) {
         setCardLabel(r.cardLabel || '');
         setCardName(r.cardName || '');
         setCardWords(r.cardWords || '');
+        // The slow-motion beat (CONTRACT 7.5): the world dims under the card as the time comes down.
+        const slow = Math.round((r.slow || 0) * 40) / 40;
+        if (slow !== slowWritten) {
+          slowWritten = slow;
+          card.style.setProperty('--hud-kc-slow', String(slow));
+        }
       } else if (isPotm) {
         setCardLabel(POTM_TITLE);
       }

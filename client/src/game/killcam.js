@@ -27,6 +27,7 @@ import { createRecorder, ROW, MAX_ROWS } from './replayRecorder.js';
 import { KILLCAM, chooseClip, buildTimeline, sampleTimeline, createSkipGate } from './replayClip.js';
 import { createShotStore, freezeShot, subjectView, ghostState, otherViews, projectileViews, shownAt, createGhost } from './replay.js';
 import { createPotmTracker, momentWords, POTM_SHOW, POTM_FRAMES } from './potm.js';
+import { timeScaleAt, slowAmountAt } from './slowmo.js';
 import { outcomeCard, FINALE } from './outcomeMoment.js';
 
 export { KILLCAM, POTM_SHOW, FINALE };
@@ -84,6 +85,8 @@ export function createKillcam(g) {
   const hud = {
     active: false, phase: 'idle', kind: 'killcam', shot: 0, shots: 0, label: 'killed', subjectId: 0, subjectName: '', killerId: 0, killerName: '',
     dropperId: 0, dropperName: '', cause: '', weapon: '', headshot: false, killerHp: 0, medals: NONE, progress: 0, held: false, rate: 1, scoped: false,
+    /** The slow-motion beat (7.5): how far the time is bent (0..1) under the outcome's card. */
+    slow: 0,
     hits: 0, reason: '',
     /** Play of the Match: the moment's words (momentWords), and its hold's last OUTRO seconds (the fade to black). */
     words: NONE, outro: false,
@@ -489,6 +492,9 @@ export function createKillcam(g) {
       since += step;
       hud.progress = FINALE.BEAT > 0 ? Math.min(1, since / FINALE.BEAT) : 1;
       hud.outro = since >= FINALE.BEAT - FINALE.OUTRO;
+      // The slow-motion beat (CONTRACT 7.5): the world bends time for the card, then runs on.
+      hud.rate = timeScaleAt(since);
+      hud.slow = slowAmountAt(since);
       // A fresh jump press skips it (the killcam's own gate: a key held down is no press).
       if (g.buttonSteps !== steps) {
         steps = g.buttonSteps;
@@ -729,6 +735,8 @@ export function createKillcam(g) {
     hud.held = true;
     hud.outro = false;
     hud.reason = 'finale';
+    hud.rate = 1;
+    hud.slow = 0;
     phase = 'finale';
     since = 0;
     wallStart = wallNow();
@@ -794,6 +802,10 @@ export function createKillcam(g) {
     holdsEnd: () => (kind === 'potm' || kind === 'finale') && phase !== 'idle',
     /** The outcome moment is on (CONTRACT 7.5): the camera flies the map's own flight for it. */
     finaleActive: () => kind === 'finale' && phase === 'finale',
+    /** The world's time factor right now: 1, or the slow-motion beat's rate (CONTRACT 7.5). */
+    timeScale: () => (kind === 'finale' && phase === 'finale' ? timeScaleAt(since) : 1),
+    /** The slow-motion beat right now: how far the time is bent (0..1) and the rate it runs at. */
+    slowMo: () => (kind === 'finale' && phase === 'finale' ? { amount: hud.slow, rate: hud.rate } : null),
     /** The camera shows the replay (its cut or its play). */
     viewing: () => phase === 'cut' || phase === 'play',
     /** A killcam is under way (its beat included): live world fx are held back from the cut on. */

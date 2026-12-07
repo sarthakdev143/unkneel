@@ -107,6 +107,17 @@ export function createLoops(ac, buses) {
       l.vol.gain.setTargetAtTime(gain, startAt, Math.max(0.02, fade / 3));
     },
 
+    /**
+     * The slot's playback rate: 1 is its own speed, less is slower and lower with it. The
+     * slow-motion beat bends the world's own loops with the picture (CONTRACT 7.5).
+     */
+    setLoopRate(slot, rate, tc = 0.12) {
+      const l = loops[slot];
+      if (!l || !l.src) return;
+      const r = Math.min(2, Math.max(0.05, Number(rate) || 1));
+      l.src.playbackRate.setTargetAtTime(r, ac.currentTime, Math.max(0.01, tc));
+    },
+
     setLoopFilter(slot, hz, tc = 0.3) {
       const l = loops[slot];
       if (l) l.lp.frequency.setTargetAtTime(hz, ac.currentTime, tc);

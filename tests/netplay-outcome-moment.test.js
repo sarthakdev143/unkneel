@@ -6,6 +6,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
 import { createKillcam, FINALE } from '../client/src/game/killcam.js';
+import { SLOWMO } from '../client/src/game/slowmo.js';
 import { outcomeCard, scoreLine, mvpLine, CARD_LABEL } from '../client/src/game/outcomeMoment.js';
 import { debriefScore } from '../client/src/ui/shell/model.js';
 import { BUTTON } from '../shared/constants.js';
@@ -76,6 +77,27 @@ test('the match ends for a player who does not hold the Play of the Match: the c
   assert.ok(frames >= Math.round(FINALE.BEAT * 60), 'the card was up for its beat (' + frames + ' frames)');
   assert.ok(frames <= Math.round(FINALE.BEAT * 60) + 3, 'and no longer (' + frames + ' frames)');
   assert.equal(s.kc.hud.active, false, 'the card is gone');
+});
+
+test('the outcome moment bends time for its card and gives the world back', () => {
+  const s = stub();
+  end(s);
+  assert.equal(s.kc.timeScale(), 1, 'the world runs at its own speed to begin with');
+  assert.deepEqual(s.kc.slowMo(), { amount: 0, rate: 1 }, 'and nothing is bent yet');
+  const rates = [];
+  const amounts = [];
+  for (let i = 0; i < Math.round(FINALE.BEAT * 60); i++) {
+    s.kc.update(1 / 60);
+    rates.push(s.kc.timeScale());
+    amounts.push(s.kc.hud.slow);
+  }
+  assert.ok(Math.min(...rates) <= SLOWMO.RATE + 1e-9, 'the time comes down');
+  assert.ok(Math.max(...amounts) >= 1 - 1e-9, 'the bend reaches its full depth');
+  assert.ok(rates[0] > 0.9 && rates[0] <= 1, 'and it starts at the world own speed');
+  assert.ok(rates[rates.length - 1] > 0.9, 'the world is running on again as the card ends');
+  s.kc.update(1 / 60);
+  assert.equal(s.kc.slowMo(), null, 'the moment is over: nothing is bent any more');
+  assert.equal(s.kc.timeScale(), 1, 'and the world runs on again');
 });
 
 test('the card is the Debrief own score line, and says the match best', () => {

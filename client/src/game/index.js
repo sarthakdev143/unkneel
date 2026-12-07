@@ -222,6 +222,9 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     session.countdown();
     // The killcam's clock (7.5), before the rig picks its mode.
     g.killcam?.update(dt, frame);
+    // The slow-motion beat (7.5): the factor the presentation layer runs on (1, or less while the
+    // time is bent). The simulation above never sees it: the server's clock is the real one.
+    frame.scale = g.killcam?.timeScale?.() || 1;
     // e) the local render state and the grenades
     g.rig.decide();
     g.local.updateView(dt, frame);
@@ -510,6 +513,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     getCameraMode: () => g.rig.getMode(),
     /** The killcam while it plays (7.5): the HUD's record of it, else null. */
     getReplay: () => (g.killcam?.hud.active ? g.killcam.hud : null),
+    /** The slow-motion beat (CONTRACT 7.5): null when the world runs at its own speed. */
+    getSlowMo: () => g.killcam?.slowMo?.() || null,
     /** The killcam's views of everyone but its subject (characters' replay roster); empty when none plays. */
     getReplayViews: () => g.killcam?.getViews() || NO_VIEWS,
     /** Whose hands the viewmodel draws while the killcam plays ({ id, view, state, team, camo }), else null: the local player's. */

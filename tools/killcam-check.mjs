@@ -1097,11 +1097,15 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
             kind: r?.kind || '', outcome: r?.outcome || '',
             over: document.querySelector('.hud-kc__card.is-over')?.textContent || '',
             on: document.querySelector('.hud-kc__card.is-on')?.textContent || '',
+            // The slow-motion beat (7.5): how far the time is bent, and the rate the world runs at.
+            slow: r?.slow || 0, rate: r?.rate || 1,
           };
         });
         rec.outcomeKind = st.kind;
         rec.outcomeMode = st.outcome;
         rec.outcome = st.over || st.on;
+        rec.outcomeSlow = st.slow;
+        rec.outcomeRate = st.rate;
       }
     }
     if (f.mode === 'replay') {
@@ -1156,6 +1160,9 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
   if (rec.finaleAt < 0) fail(`${name}: no outcome moment (the card over the frozen field)`);
   else if (rec.outcomeKind !== 'finale') fail(`${name}: the outcome moment's record says "${rec.outcomeKind}"`);
   else if (!/victory|defeat|draw/i.test(rec.outcome || '')) fail(`${name}: the card says "${rec.outcome}"`);
+  // The slow-motion beat (7.5): the world bends time for the card and runs on after it.
+  if (rec.finaleAt >= 0 && !(rec.outcomeRate < 0.99)) fail(`${name}: the world ran at full speed through the outcome moment (${rec.outcomeRate})`);
+  if (rec.finaleAt >= 0 && !(rec.outcomeSlow > 0.9)) fail(`${name}: the time barely bent for the card (${rec.outcomeSlow})`);
   if (rec.postmatch < 0) fail(`${name}: never reached the Debrief`);
   else if (rec.postmatch < rec.lastReplay) fail(`${name}: the Debrief came before the replay ended`);
   if (!rec.pixels) fail(`${name}: never reached the moment`);

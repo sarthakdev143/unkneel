@@ -13,9 +13,12 @@ import { createRayHit } from '../../../shared/sim/world.js';
 import { leanRoll } from '../../../shared/pose.js';
 import { createCameraFeel, cinematicSway, cinematicSwayLoop } from './cameraFeel.js';
 import { createCinematicPath } from './cinematicPath.js';
+import { SLOWMO } from './slowmo.js';
 import { FINALE_DRIFT } from './outcomeMoment.js';
 
 const CINEMATIC_FOV = 50;
+/** The outcome moment's push-in: the lens draws in while the time is bent (CONTRACT 7.5). */
+const FINALE_FOV = 42;
 const DEATH_FOV = 55;
 /** Seconds the death camera takes to leave the body. */
 const DEATH_EASE_S = 0.6;
@@ -78,7 +81,7 @@ export function createCameraRig(g) {
   let pinnedLap = 0;
   const death = { time: 0, fromX: 0, fromY: 0, fromZ: 0, fromFov: DEATH_FOV, fromRoll: 0, yaw: 0, pitch: 0, backYaw: 0, sight: 0, seen: false, frame: 0 };
   /** The outcome moment's camera (CONTRACT 7.5): where on the map's flight it is, and whether it is set. */
-  const finale = { phase: 0, ready: false };
+  const finale = { phase: 0, ready: false, clock: 0 };
 
   function decideMode() {
     if (free) return 'free';
@@ -311,18 +314,25 @@ export function createCameraRig(g) {
     if (!finale.ready) {
       finale.ready = true;
       finale.phase = finalePhase();
+      finale.clock = 0;
     }
+    // The slow-motion beat (CONTRACT 7.5): the world's own clock, which the outcome moment bends.
+    const scale = frame && Number.isFinite(frame.scale) ? frame.scale : 1;
+    const step = dt * scale;
+    finale.clock += step;
     // The drift: a slow crane (FINALE_DRIFT metres a second), not the menu's lap.
-    finale.phase = (finale.phase + (dt * FINALE_DRIFT) / Math.max(1, path.length)) % 1;
+    finale.phase = (finale.phase + (step * FINALE_DRIFT) / Math.max(1, path.length)) % 1;
     path.sample(finale.phase, flight);
-    cinematicSway(frame.time, sway);
+    cinematicSway(finale.clock, sway);
     pose.x = flight.x + sway.x;
     pose.y = flight.y + sway.y;
     pose.z = flight.z + sway.z;
     pose.yaw = flight.yaw + sway.yaw;
     pose.pitch = flight.pitch + sway.pitch;
     pose.roll = sway.roll;
-    pose.fov = CINEMATIC_FOV;
+    // The lens draws in as the time comes down, and opens as it comes back.
+    const bend = scale >= 1 ? 0 : Math.min(1, (1 - scale) / (1 - SLOWMO.RATE));
+    pose.fov = lerp(CINEMATIC_FOV, FINALE_FOV, bend);
     return true;
   }
 

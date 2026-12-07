@@ -410,6 +410,16 @@
 .hud-kc__card.is-over {
   background: transparent;
 }
+/* The slow-motion beat (CONTRACT 7.5): as the time comes down under the outcome's card, the world
+   itself dims and closes in. The card's own scrim (the type's) stays; this is the scene's. */
+.hud-kc__card.is-over::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 78% 72% at 50% 50%, rgba(3, 4, 6, 0.8) 0%, rgba(3, 4, 6, 0.44) 46%, rgba(3, 4, 6, 0) 100%);
+  opacity: var(--hud-kc-slow, 0);
+  pointer-events: none;
+}
 .hud-kc__card.is-over .hud-kc__cardin {
   width: 92%;
   padding: calc(var(--hud-px) * 30) calc(var(--hud-px) * 40);

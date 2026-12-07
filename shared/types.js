@@ -1140,6 +1140,7 @@
  * @property {number} alpha       0..1 position inside the current fixed step (written by game)
  * @property {number} serverTime  estimated server ms now (written by game; 0 offline)
  * @property {number} renderTime  server ms remote entities are drawn at: serverTime - interpDelay, where interpDelay adapts between INTERP_DELAY_MS and INTERP_DELAY_MAX_MS (CONTRACT 7.5)
+ * @property {number} scale       the world's time factor: 1, or less while the slow-motion beat bends it (written by game; the presentation steps take their time on it, the simulation never does)
  * @property {AppState} state
  */
 /**

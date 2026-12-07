@@ -72,10 +72,10 @@ export const SUBSYSTEMS = Object.freeze([
 const FRAME_STEPS = [
   ['game', 'update'],
   ['engine', 'update'],
-  ['environment', 'update'],
-  ['characters', 'update'],
-  ['viewmodel', 'update'],
-  ['fx', 'update'],
+  ['environment', 'update', 'p'],
+  ['characters', 'update', 'p'],
+  ['viewmodel', 'update', 'p'],
+  ['fx', 'update', 'p'],
   ['audio', 'update'],
   ['hud', 'update'],
   ['shell', 'update'],
@@ -204,7 +204,8 @@ export function createApp(options = {}) {
   /** CrazyGames asked for silence (game.settings.muteAudio): held apart from an ad's mute. */
   let platformMuted = false;
   /** @type {Array<{name: string, key: string, method: string, failures: number, reportedAt: number, disabled: boolean}>} */
-  const steps = FRAME_STEPS.map(([key, method]) => ({ name: `${key}.${method}`, key, method, failures: 0, reportedAt: -Infinity, disabled: false, ms: 0 }));
+  // 'p': a presentation step, which runs on the world's own clock (the slow-motion beat, 7.5).
+  const steps = FRAME_STEPS.map(([key, method, p]) => ({ name: `${key}.${method}`, key, method, presentation: p === 'p', failures: 0, reportedAt: -Infinity, disabled: false, ms: 0 }));
   const inputStep = { name: 'input.update', failures: 0, reportedAt: -Infinity, disabled: false, ms: 0 };
   /** app.profile: timing the frame steps, and over how many frames. */
   let profiling = false;
@@ -701,7 +702,7 @@ export function createApp(options = {}) {
     const t0 = profiling ? env.now() : 0;
     try {
       if (step === inputStep) fn.call(target, frame);
-      else fn.call(target, frame.dt, frame);
+      else fn.call(target, step.presentation ? frame.dt * (frame.scale || 1) : frame.dt, frame);
       step.failures = 0;
       if (profiling) step.ms += env.now() - t0;
     } catch (err) {
