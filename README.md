@@ -2,7 +2,7 @@
 
 UNKNEEL is a multiplayer tactical first-person shooter that runs in a desktop browser. One
 person starts the server, shares a link, and 2 to 12 players (optionally padded with bots) are in a
-match a few seconds later: Team Deathmatch or Free-For-All, eight weapons, grenades, loadouts,
+match a few seconds later: Team Deathmatch or Free-For-All, ten weapons, grenades, loadouts,
 killstreaks, a lobby with chat, and an end-of-match scoreboard.
 
 Everything is original and generated in code at load time: models, textures, sounds, maps. There

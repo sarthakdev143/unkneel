@@ -15,7 +15,7 @@
 /** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'|'rise'} ModeId */
 /** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'|'meridian'|'cinder'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
-/** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'} CauseId  what dealt damage / killed */
+/** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'|'prop'} CauseId  what dealt damage / killed */
 
 // ================================================================ loadout ===
 

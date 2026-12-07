@@ -230,7 +230,7 @@ What the skeletons do **not** do yet (so you know what a peer can show you today
 | 1: `ui/styles/tokens.css` | `shared/ui/tokens.css` + `shared/ui/layers.css` | The canvas and layers must be laid out whatever state `uishell` is in. |
 | 12: `tools/botclient.mjs` under tools | owned by `server` | Only the server owner needs it. |
 | 3.1: jump apex ≈ 1.09 m | 5.2: 1.034 m | `vy −= g·dt` is applied before the move in each tick. It still clears 1.0 m cover from any take-off distance and never 1.3 m, which is what maps and `reach.js` (jump 1.0) rely on. |
-| 3.2: `bloom` = sustained-fire spread (no rule given) | 5.3 rule 1: bloom holds for the whole burst and decays only after `recoil.resetTime` | With a decay between shots the catalogue numbers erase bloom before the next round on all 8 weapons. |
+| 3.2: `bloom` = sustained-fire spread (no rule given) | 5.3 rule 1: bloom holds for the whole burst and decays only after `recoil.resetTime` | With a decay between shots the catalogue numbers erase bloom before the next round on all 10 weapons. |
 | 7: "PCF soft shadow map" | 9.4: `THREE.PCFShadowMap` | three r187 removed `PCFSoftShadowMap` (it warns and falls back); `PCFShadowMap` is the soft filter now. |
 | 7: `Sky` addon + PMREM for image-based lighting | 9.4: the PMREM is captured from a desaturated, scaled copy of the sky | The raw addon is about eleven times too bright as a light source and so blue that every shadow turns navy. |
 | 3: "Determinism: same state + cmd + world ⇒ same result" | 5 (top): additionally no engine-dependent `Math` function on the simulation path | `Math.sin` / `cos` / `atan2` / `hypot` / `exp` differ in the last bit between Node and Chrome, so "same result" was not true across machines. |
@@ -386,7 +386,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 /** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'|'rise'} ModeId */
 /** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'|'meridian'|'cinder'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
-/** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'} CauseId  what dealt damage / killed */
+/** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'|'prop'} CauseId  what dealt damage / killed */
 
 // ================================================================ loadout ===
 
@@ -8408,7 +8408,7 @@ Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar
 | engine | `client/src/render` | `client/src/render/index.js` | — | own harness `client/src/render/dev/harness.html` (sky, sun shadow, a few test meshes, every `screenFx` call) → shots per quality preset |
 | materials | `client/src/materials` | `client/src/materials/index.js` | `tests/materials-*.test.js` (catalogue coverage: every `SURFACE_IDS` entry and finish id resolves) | V `material:<id>` for all 20 surfaces + finishes (a contact sheet is fine) |
 | environment | `client/src/world` | `client/src/world/index.js` | `tests/environment-*.test.js` (every `PROP_IDS` entry has a builder — pure registry check; a cancelled `buildMap` resolves `null` if the builder imports under Node) | V `prop:<id>` for every prop, `map:testrange` from 3 camera poses (`cam=`) |
-| weaponmodels | `client/src/models/weapons` | `client/src/models/weapons/index.js` | `tests/weaponmodels-*.test.js` (if the builders import under Node: every `WeaponDef.anchors` and `WeaponDef.parts` name present for all ids and both LODs, every part has a finite `userData.grab`) | V `weapon:<id>` for 8 weapons × 2 LODs + `frag`, `flash`, `smoke`, `knife`, `shell_12g`, `speedloader_44` |
+| weaponmodels | `client/src/models/weapons` | `client/src/models/weapons/index.js` | `tests/weaponmodels-*.test.js` (if the builders import under Node: every `WeaponDef.anchors` and `WeaponDef.parts` name present for all ids and both LODs, every part has a finite `userData.grab`) | V `weapon:<id>` for 10 weapons × 2 LODs + `frag`, `flash`, `smoke`, `knife`, `shell_12g`, `speedloader_44` |
 | viewmodel | `client/src/view` | `client/src/view/index.js` | — | V `viewmodel:<id>` and `viewmodel:<id>:<anim>` (`fire`, `reload`, `ads`, `sprint`, `switch`) with `--shots=4 --interval=400` |
 | characters | `client/src/models/character client/src/entities` | `client/src/entities/index.js` | — | V `character:alpha`, `character:bravo`, `:run`, `:crouch`, `:aim`, `:dead` with `ruler=1`; the knife: `:knife`, `:slash`, `:slashchain` (FIRE held: forehand and backhand in turn), `:stab` (`scan=1` for the scan soldier) |
 | fx | `client/src/fx` | `client/src/fx/index.js` | — | V `fx:<id>` with `--shots=4 --interval=250` for each effect |
