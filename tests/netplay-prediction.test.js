@@ -13,7 +13,11 @@ import { meleeParams } from '../shared/weapons.js';
 import { packPlayerState, unpackPlayerState } from '../shared/protocol.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPlayerState, clonePlayerState, resetForSpawn, playerStatesEqual, createSimOut, resetSimOut, killPlayerState, heldWeaponId } from '../shared/playerState.js';
-import { equipGunGame, gunGameSlot, gunGameWeapon } from '../shared/gungame.js';
+import { equipGunGame, gunGameSlot, gunGameWeapon, GUN_GAME_LENGTH } from '../shared/gungame.js';
+
+/** The ladder's last rung is the knife; the one before it is the last gun. */
+const KNIFE_RUNG = GUN_GAME_LENGTH;
+const LAST_GUN_RUNG = GUN_GAME_LENGTH - 1;
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
@@ -611,13 +615,13 @@ test('loop: a client hitch is absorbed by the starve grace; a stalled client is 
 test('gun game: the knife promotion converges at 10+10 ticks, the server clamping every cmd', { skip: needSim }, () => {
   const pred = createPrediction();
   const start = spawned();
-  equipGunGame(start, 8);
+  equipGunGame(start, LAST_GUN_RUNG);
   start.switchTimer = 0;
   pred.adopt(clonePlayerState(start));
-  pred.setGunRung(8);
+  pred.setGunRung(LAST_GUN_RUNG);
 
   const server = clonePlayerState(start);
-  let serverRung = 8;
+  let serverRung = LAST_GUN_RUNG;
   const out = createSimOut();
   // One way is 10 ticks, so a cmd is applied 10 ticks after it is built and the
   // snapshot of that apply arrives 10 ticks after that (20 cmds in flight).
@@ -641,8 +645,8 @@ test('gun game: the knife promotion converges at 10+10 ticks, the server clampin
       resetSimOut(out);
       stepPlayer(server, { ...src, slot: gunGameSlot(serverRung) }, world, DT, out);
       if (serverSeq === PROMOTE_AT) {
-        serverRung = 9;
-        equipGunGame(server, 9);
+        serverRung = KNIFE_RUNG;
+        equipGunGame(server, KNIFE_RUNG);
       }
       truth[serverSeq] = clonePlayerState(server);
     }
@@ -653,7 +657,7 @@ test('gun game: the knife promotion converges at 10+10 ticks, the server clampin
       pred.reconcile(clonePlayerState(truth[ack]), ack, world);
       if (toldAt === 0 && ack >= PROMOTE_AT) {
         toldAt = tick;
-        pred.setGunRung(9);
+        pred.setGunRung(KNIFE_RUNG);
       }
     }
 
@@ -718,12 +722,12 @@ function localHands() {
 test('gun game: the local rung, not the predicted slot, chooses the cmd', { skip: needSim }, () => {
   const hands = localHands();
   const bow = spawned();
-  equipGunGame(bow, 8);
+  equipGunGame(bow, LAST_GUN_RUNG);
   bow.switchTimer = 0;
   hands.local.adopt(bow);
   // The devices and the hands both say slot 0. Only the rung event may ask for the knife.
   hands.events.emit(EV.MATCH_INCOMING, { match: { mode: 'gungame' } });
-  hands.events.emit(EV.GUN_RUNG, { playerId: 1, rung: 9, up: true, weaponId: 'knife' });
+  hands.events.emit(EV.GUN_RUNG, { playerId: 1, rung: KNIFE_RUNG, up: true, weaponId: 'knife' });
   hands.step();
   assert.equal(hands.local.cur.nextSlot, KNIFE_SLOT, 'the promotion holsters to the knife');
 
@@ -738,7 +742,7 @@ test('gun game: the local rung, not the predicted slot, chooses the cmd', { skip
   assert.equal(hands.local.cur.nextSlot, -1, 'rung 1 stays on the pistol');
 
   // Someone else's promotion is not this body's rung.
-  hands.events.emit(EV.GUN_RUNG, { playerId: 4, rung: 9, up: true, weaponId: 'knife' });
+  hands.events.emit(EV.GUN_RUNG, { playerId: 4, rung: KNIFE_RUNG, up: true, weaponId: 'knife' });
   hands.step();
   assert.equal(hands.local.cur.slot, 0);
   assert.equal(hands.local.cur.nextSlot, -1);
@@ -828,7 +832,7 @@ test('gun game: a knife-rung respawn at 10+10 ticks shows only the knife; TDM an
   assert.equal(gunDead.slot, 0, 'a gun rung is still slot 0 while dead');
 
   const run = runAtLag({
-    rung: 9,
+    rung: KNIFE_RUNG,
     ticks: RESPAWN_AT + 40,
     onServer({ serverSeq, server }) {
       if (serverSeq === DIE_AT) killPlayerState(server);
@@ -850,21 +854,21 @@ test('gun game: a knife-rung respawn at 10+10 ticks shows only the knife; TDM an
 });
 
 test('gun game: a demotion respawn at 10+10 ticks shows only the lower gun', { skip: needSim }, () => {
-  const lower = gunGameWeapon(8);
+  const lower = gunGameWeapon(LAST_GUN_RUNG);
   const run = runAtLag({
-    rung: 9,
+    rung: KNIFE_RUNG,
     ticks: RESPAWN_AT + 40,
     onServer({ serverSeq, server, serverRung }) {
       if (serverSeq === DIE_AT) {
         killPlayerState(server);
-        serverRung.v = 8;
+        serverRung.v = LAST_GUN_RUNG;
       }
       if (serverSeq === RESPAWN_AT) respawnOn(server, serverRung.v);
     },
     onAck({ ack, pred, told }) {
       if (told.v === 0 && ack >= DIE_AT) {
         told.v = ack;
-        pred.setGunRung(8);
+        pred.setGunRung(LAST_GUN_RUNG);
       }
     },
     watch({ ack, pred }) {

@@ -9,6 +9,7 @@ import { initMaps } from '../shared/maps/index.js';
 import { PHASE, ZONE, HEALTH_MAX, PREROUND_MS, SPAWN_PROTECTION, RESPAWN_DELAY, ERR, KNIFE_SLOT } from '../shared/constants.js';
 import { C2S, applyRoomSettings, defaultRoomSettings } from '../shared/protocol.js';
 import { heldWeaponId } from '../shared/playerState.js';
+import { GUN_GAME_LENGTH } from '../shared/gungame.js';
 
 before(async () => {
   await initMaps({ build: true });
@@ -45,7 +46,7 @@ test('gun game is an accepted room mode with the ladder as its score setting', (
   const result = applyRoomSettings(defaultRoomSettings('testrange'), { mode: 'gungame' });
   assert.equal(result.ok, true, result.ok ? '' : result.error);
   assert.equal(result.settings.mode, 'gungame');
-  assert.equal(result.settings.scoreLimit, 9);
+  assert.equal(result.settings.scoreLimit, GUN_GAME_LENGTH, 'the ladder is the mode\'s score setting');
 });
 
 test('a kill promotes the killer one rung and switches the weapon at once', () => {
@@ -106,13 +107,13 @@ test('a kill on the knife rung wins the match and does not climb past it', () =>
   const h = live();
   const killer = h.player(h.clients[0]);
   const victim = h.player(h.clients[1]);
-  for (let i = 0; i < 8; i++) kill(h.match, killer, victim, 'p9');
-  assert.equal(killer.rung, 9);
+  for (let i = 0; i < GUN_GAME_LENGTH - 1; i++) kill(h.match, killer, victim, 'p9');
+  assert.equal(killer.rung, GUN_GAME_LENGTH, 'the knife is the last rung');
   assert.equal(killer.state.slot, KNIFE_SLOT);
   assert.equal(heldWeaponId(killer.state), 'knife');
   assert.equal(h.match.phase, PHASE.LIVE);
   const ev = kill(h.match, killer, victim, 'knife');
-  assert.equal(killer.rung, 9);
+  assert.equal(killer.rung, GUN_GAME_LENGTH, 'the knife is the last rung');
   assert.equal(ev.filter((e) => e.type === 'rung' && e.id === killer.id && e.up === true).length, 0);
   h.tick();
   assert.equal(h.match.phase, PHASE.POST);
@@ -221,7 +222,7 @@ test('a player on the knife cannot switch back to a gun', () => {
   const h = live();
   const killer = h.player(h.clients[0]);
   const victim = h.player(h.clients[1]);
-  for (let i = 0; i < 8; i++) kill(h.match, killer, victim, 'p9');
+  for (let i = 0; i < GUN_GAME_LENGTH - 1; i++) kill(h.match, killer, victim, 'p9');
   assert.equal(killer.state.slot, KNIFE_SLOT);
   h.clients[0].slot = 0;
   h.run(0.3);
@@ -234,11 +235,11 @@ test('a kill that is not the knife does not win the last rung', () => {
   const h = live();
   const killer = h.player(h.clients[0]);
   const victim = h.player(h.clients[1]);
-  for (let i = 0; i < 8; i++) kill(h.match, killer, victim, 'p9');
-  assert.equal(killer.rung, 9);
+  for (let i = 0; i < GUN_GAME_LENGTH - 1; i++) kill(h.match, killer, victim, 'p9');
+  assert.equal(killer.rung, GUN_GAME_LENGTH, 'the knife is the last rung');
   assert.equal(heldWeaponId(killer.state), 'knife');
   kill(h.match, killer, victim, 'frag');
-  assert.equal(killer.rung, 9);
+  assert.equal(killer.rung, GUN_GAME_LENGTH, 'the knife is the last rung');
   assert.equal(killer.gunWin, false);
   assert.ok(!h.match.gunWinnerId);
   h.tick();

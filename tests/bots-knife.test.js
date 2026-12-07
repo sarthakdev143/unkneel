@@ -4,13 +4,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BUTTON, DT } from '../shared/constants.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
-import { equipGunGame } from '../shared/gungame.js';
+import { equipGunGame, GUN_GAME_LENGTH } from '../shared/gungame.js';
 import { Gun } from '../server/bots/gun.js';
 
 test('knife rung: the bot keeps the knife and swings when the target is in reach', () => {
   const gun = new Gun({ random: () => 0.5 }, { pauseScale: 1, burstScale: 1, tapScale: 1, trigger: 1 });
   const state = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, { primary: 'longbow', secondary: 'p9', tactical: 'smoke' });
-  equipGunGame(state, 9);
+  equipGunGame(state, GUN_GAME_LENGTH); // the knife's rung
   state.switchTimer = 0;
   const close = gun.fight(state, 1.2, 0.05, true, true, 10000, DT);
   // The brain still asks for a gun slot, so a normal match holsters the knife.
@@ -26,7 +26,7 @@ test('knife rung: the bot keeps the knife and swings when the target is in reach
 test('longbow rung: the bot fires at 8 m and melees at 1.2 m', () => {
   const gun = new Gun({ random: () => 0 }, { pauseScale: 1, burstScale: 1, tapScale: 1, trigger: 1 });
   const state = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, { primary: 'longbow', secondary: 'p9', tactical: 'smoke' });
-  equipGunGame(state, 8);
+  equipGunGame(state, GUN_GAME_LENGTH - 1); // the longbow's rung
   state.switchTimer = 0;
   state.adsProgress = 1;
   state.onGround = true;

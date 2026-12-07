@@ -662,13 +662,13 @@ export const SCORE_LIMITS = Object.freeze({
   tdm: Object.freeze([25, 50, 75, 100]),
   ffa: Object.freeze([15, 25, 35, 50]),
   // The ladder length. The match ends on a knife-rung kill or on time, not on this number.
-  gungame: Object.freeze([9]),
+  gungame: Object.freeze([11]), // the ladder's length (shared/gungame.js GUN_GAME_LADDER)
   // Confirms. A deny does not score.
   killconfirmed: Object.freeze([25, 50, 75]),
   // Eliminations. A drop does not score.
   rise: Object.freeze([25, 50, 75, 100]),
 });
-export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, gungame: 9, killconfirmed: 50, rise: 50 });
+export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, gungame: 11, killconfirmed: 50, rise: 50 });
 
 /** Ammo drops from a kill (TDM, FFA, Kill Confirmed and RISE). Server-owned; the sim does not see them. */
 export const AMMO_DROP_RADIUS = 1.2;

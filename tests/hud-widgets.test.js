@@ -12,6 +12,7 @@ import { PHASE, TEAM, TEAM_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MED
 import { RISE_BEAT_MS, RISE_LIFT } from '../shared/riseBeat.js';
 import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
+import { GUN_GAME_LENGTH } from '../shared/gungame.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
 import { leanRoll } from '../shared/pose.js';
 import { loadMap } from '../shared/maps/index.js';
@@ -2787,15 +2788,15 @@ test('gun game header shows the rung and the next weapon', opts, () => {
   const h = harness();
   h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
   h.frames(1);
-  assert.equal(h.text('hud-score__limit'), '4 / 9 · NEXT: WARDEN-H');
+  assert.equal(h.text('hud-score__limit'), `4 / ${GUN_GAME_LENGTH} · NEXT: WARDEN-H`);
   assert.ok(h.has('hud-score', 'is-ffa'));
   h.game.state.slot = KNIFE_SLOT;
   h.frames(1);
-  assert.equal(h.text('hud-score__limit'), '9 / 9 · NEXT: WIN');
+  assert.equal(h.text('hud-score__limit'), `${GUN_GAME_LENGTH} / ${GUN_GAME_LENGTH} · NEXT: WIN`);
   h.game.view.alive = false;
   h.emit(EV.GUN_RUNG, { playerId: 1, rung: 3, up: false, weaponId: 'vesper' });
   h.frames(1);
-  assert.equal(h.text('hud-score__limit'), '3 / 9 · NEXT: KR-7');
+  assert.equal(h.text('hud-score__limit'), `3 / ${GUN_GAME_LENGTH} · NEXT: KR-7`);
   h.ok();
 });
 
@@ -2805,10 +2806,10 @@ test('gun game header ignores every other player\'s rung', opts, () => {
   h.game.view.alive = false;
   h.emit(EV.GUN_RUNG, { playerId: 1, rung: 3, up: false, weaponId: 'vesper' });
   h.frames(1);
-  assert.equal(h.text('hud-score__limit'), '3 / 9 · NEXT: KR-7');
-  h.emit(EV.GUN_RUNG, { playerId: 4, rung: 9, up: true, weaponId: 'knife' });
+  assert.equal(h.text('hud-score__limit'), `3 / ${GUN_GAME_LENGTH} · NEXT: KR-7`);
+  h.emit(EV.GUN_RUNG, { playerId: 4, rung: GUN_GAME_LENGTH, up: true, weaponId: 'knife' });
   h.frames(1);
-  assert.equal(h.text('hud-score__limit'), '3 / 9 · NEXT: KR-7', 'another promotion must not replace the local rung');
+  assert.equal(h.text('hud-score__limit'), `3 / ${GUN_GAME_LENGTH} · NEXT: KR-7`, 'another promotion must not replace the local rung');
   h.ok();
 });
 
