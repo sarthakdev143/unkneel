@@ -1,0 +1,288 @@
+// The killcam check's staged kill (tools/killcam-check.mjs): the rig stages a death — a bot a
+// few metres off, aimed at the player, its gun ready — and waits for the round that kills the
+// player. This pins the staging that makes that round certain, and the reason it has to be.
+//
+// The cause of the CI failure ("gun-low: the player was not killed", "board-low: the same"): the
+// rig's killer fired from the hip, with the gun its bot happened to carry (a bot's own primary, so
+// a different one every run). The hip spread of a rifle is a cone of a few degrees — wider than a
+// man at the staged distance — and where the round goes inside that cone is seeded by the command
+// sequence the shot was fired on (shotSeed, shared/ballistics.js): the same round in the same run,
+// a different one in the next. So the round landed only by luck (the first round on target in one
+// staging out of five), and in one staging out of ten every round in the window missed.
+//
+// The fix, in the rig: the sights stay up — the aim button is held, not pressed with the trigger's
+// cadence, so the sim blends them in and the round carries the weapon's aimed spread — and the gun
+// is one the rig chooses and knows: the Warden-H, 55 damage inside its 35 m (one round kills the
+// staged 45 hp) and 0.04 degrees of aimed spread (the round goes where the rig aims it). The rig
+// also takes a killer that can kill (alive, on the other team), holds the staged health while the
+// round is waited for, and says what was missing when the kill does not come.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHarness } from '../server/testkit.js';
+import { IDLE_BRAIN } from '../server/botApi.js';
+import * as botsModule from '../server/bots/index.js';
+import { initMaps } from '../shared/maps/index.js';
+import { BUTTON, PHASE, RAY, RELOAD, EQUIP_PHASE, HITBOX } from '../shared/constants.js';
+import { WEAPONS } from '../shared/weapons.js';
+import { eyeHeight, chestHeight } from '../shared/pose.js';
+import { yawFromDir, pitchFromDir } from '../shared/math.js';
+import { heldGunDef } from '../shared/playerState.js';
+import { shotSeed, computeSpread, damageAtDistance } from '../shared/ballistics.js';
+
+const RIG = new URL('../tools/killcam-check.mjs', import.meta.url);
+const rig = readFileSync(RIG, 'utf8');
+
+/** The staged distance of the rig's gun kills, and the health it gives the player. */
+const DIST = 11;
+const HEALTH = 45;
+/** The gun the rig stages, and the one a RISE kill needs (110 damage: it finishes a player on the knees). */
+const STAGE_WEAPON = 'warden';
+const STAGE_WEAPON_RISE = 'longbow';
+
+before(async () => {
+  await initMaps({ build: true });
+});
+
+// ---- the rig's staging, mirrored --------------------------------------------------
+// The rig is a script that starts a server and a browser when it is imported, so its staging is
+// mirrored here: the same rules, on the same server, with the same shared simulation. The rules
+// the rig itself runs are pinned by the source assertions at the end of this file.
+
+/** A clear spot `dist` m from `from` (the rig's spotAt/spotNear). */
+function spotNear(match, me, want) {
+  const world = match.world;
+  const s = me.state;
+  for (const d of [want, want * 0.8, want * 0.6, want * 1.3, want * 0.45, want * 1.6]) {
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      const x = s.x + Math.sin(a) * d;
+      const z = s.z + Math.cos(a) * d;
+      if (!world.overlapBox(x - 0.45, s.y + 0.05, z - 0.45, x + 0.45, s.y + 1.85, z + 0.45, RAY.ALL)) continue;
+      if (!world.lineOfSight(s.x, s.y + 1.6, s.z, x, s.y + 1.6, z, RAY.ALL)) continue;
+      if (!world.lineOfSight(s.x, s.y + 1.0, s.z, x, s.y + 1.0, z, RAY.ALL)) continue;
+      let clear = true;
+      for (let p = 0.5; p < d && clear; p += 0.5) clear = !world.overlapBox(s.x + Math.sin(a) * p - 0.45, s.y + 0.05, s.z + Math.cos(a) * p - 0.45, s.x + Math.sin(a) * p + 0.45, s.y + 1.85, s.z + Math.cos(a) * p + 0.45, RAY.ALL);
+      for (const other of match.players.values()) {
+        if (!clear || other === me || !other.state.alive) continue;
+        const px = other.state.x - s.x;
+        const pz = other.state.z - s.z;
+        const along = px * Math.sin(a) + pz * Math.cos(a);
+        if (along > 0.5 && along < d - 0.5 && Math.abs(px * Math.cos(a) - pz * Math.sin(a)) < 0.9) clear = false;
+      }
+      if (clear) return { x, y: s.y, z };
+    }
+  }
+  return null;
+}
+
+/** Put a player somewhere, standing still and out of its protection. */
+function place(p, at) {
+  Object.assign(p.state, { x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, spawnProt: 0 });
+}
+
+/** The trigger of a gun that fires on a press: the press is made fresh every other tick. */
+function pressTrigger() {
+  let up = true;
+  return (s, want, buttons) => {
+    if (!want || !buttons) {
+      up = true;
+      return 0;
+    }
+    const def = heldGunDef(s);
+    if (def && def.fireMode !== 'auto') {
+      if (s.switchTimer > 0) {
+        up = true;
+        return 0;
+      }
+      if (up) {
+        up = false;
+        return buttons;
+      }
+      up = true;
+      return 0;
+    }
+    return buttons;
+  };
+}
+
+/**
+ * The rig's aimBrain. `old` stages it the way the rig did before the fix: the aim button went
+ * with the trigger's press, so it flickered and the sights never came up.
+ */
+function aimBrain(bot, target, { buttons = BUTTON.FIRE, zone = 'chest', old = false } = {}) {
+  const trigger = pressTrigger();
+  const sights = buttons & BUTTON.ADS;
+  bot.brain = {
+    think() {
+      const s = bot.state;
+      const t = target.state;
+      const ey = s.y + eyeHeight(s.crouchT);
+      const ty = t.y + chestHeight(t.crouchT);
+      const want = t.alive ? buttons : 0;
+      const fire = old ? trigger(s, want, buttons) : trigger(s, want, buttons & BUTTON.FIRE);
+      const held = old ? 0 : (want ? sights : 0);
+      return { buttons: fire | held, yaw: yawFromDir(t.x - s.x, t.z - s.z), pitch: pitchFromDir(t.x - s.x, ty - ey, t.z - s.z), slot: 0 };
+    },
+    onEvent() {},
+    dispose() {},
+  };
+}
+
+/** The rig's readyGun: the staged weapon, a full magazine, and nothing of the last death running. */
+function readyGun(state, weapon) {
+  const def = WEAPONS[weapon];
+  state.weapons[0] = weapon;
+  state.ammo[0] = def.magSize;
+  state.reserve[0] = def.reserve;
+  state.slot = 0;
+  state.nextSlot = -1;
+  state.switchTimer = 0;
+  state.reloadPhase = RELOAD.NONE;
+  state.reloadTimer = 0;
+  state.reloadEmpty = false;
+  state.reloadInserted = false;
+  state.equipPhase = EQUIP_PHASE.NONE;
+  state.equipTimer = 0;
+  state.cookTimer = 0;
+  state.meleeTimer = 0;
+  state.fireBuffer = 0;
+  state.sprintOutTimer = 0;
+  state.adsProgress = 0;
+  state.aiming = false;
+  state.bloom = 0;
+  state.burstShots = 0;
+  state.burstTimer = 0;
+  state.cycleTimer = 0;
+  state.fireCooldown = 0;
+}
+
+/** A live match of one player and three bots, the bots standing still. */
+function liveMatch(mode = 'tdm', seed = 7) {
+  const h = createHarness({ humans: 1, settings: { mapId: 'drydock', botCount: 3, mode }, bots: botsModule, seed });
+  h.run(8);
+  assert.equal(h.match.phase, PHASE.LIVE);
+  const me = h.player(h.clients[0]);
+  assert.equal(me.state.alive, true);
+  const bots = [...h.match.players.values()].filter((p) => p.room?.isBot);
+  for (const b of bots) b.brain = IDLE_BRAIN;
+  return { h, me, bots };
+}
+
+/**
+ * One staged death on the real server. `offset` shifts the staging in time, which shifts the
+ * command sequence the round is fired on, and with it the seed of the round's direction.
+ * `old` stages it the way the rig did before the fix.
+ */
+function stagedDeath({ old = false, offset = 0 } = {}) {
+  const { h, me, bots } = liveMatch();
+  const killer = bots.find((b) => b.state.team !== me.state.team && b.state.alive);
+  assert.ok(killer, 'a living enemy bot to stage the kill with');
+  const at = spotNear(h.match, me, DIST);
+  assert.ok(at, `a clear spot ${DIST} m from the player`);
+  place(killer, at);
+  if (!old) readyGun(killer.state, STAGE_WEAPON);
+  h.run(offset / 60);
+  // The settle: the sights come up in it (the old staging kept them down).
+  aimBrain(killer, me, { buttons: old ? 0 : BUTTON.ADS, old });
+  h.run(2.5);
+  me.state.health = HEALTH;
+  me.state.spawnProt = 0;
+  killer.state.spawnProt = 0;
+  aimBrain(killer, me, { buttons: old ? BUTTON.FIRE : BUTTON.FIRE | BUTTON.ADS, old });
+  h.run(6);
+  const events = h.clients[0].events;
+  const killAt = events.findIndex((e) => e.type === 'kill' && e.victim === me.id);
+  const rounds = killAt < 0 ? -1 : events.slice(0, killAt).filter((e) => e.type === 'fire' && e.id === killer.id).length;
+  return { killed: killAt >= 0, rounds, gun: killer.state.weapons[killer.state.slot], health: Math.round(me.state.health) };
+}
+
+test('the staged kill lands on the first round, whatever the round is fired on', () => {
+  for (let offset = 0; offset < 12; offset++) {
+    const r = stagedDeath({ offset });
+    assert.equal(r.killed, true, `offset ${offset}: the player was not killed`);
+    assert.equal(r.rounds, 1, `offset ${offset}: the kill took ${r.rounds} rounds`);
+    assert.equal(r.gun, STAGE_WEAPON, `offset ${offset}: the killer carried ${r.gun}`);
+  }
+});
+
+test('the staging before the fix landed the first round on the man only by luck', () => {
+  let firstRoundOnTarget = 0;
+  const rounds = [];
+  const offsets = 12;
+  for (let offset = 0; offset < offsets; offset++) {
+    const r = stagedDeath({ old: true, offset });
+    rounds.push(r.rounds);
+    if (r.rounds === 1) firstRoundOnTarget++;
+  }
+  // The hip cone at 11 m is wider than a man: which round killed the player was a lottery on the
+  // run's timing (the command sequence the round was fired on seeds where it goes), and a run that
+  // lost every round in the window is the failure the CI saw.
+  assert.ok(firstRoundOnTarget <= 7, `the first round landed on the man in ${firstRoundOnTarget} of ${offsets} stagings`);
+  assert.ok(new Set(rounds).size >= 3, `the round that killed the player was the same in every staging (${rounds.join(',')})`);
+});
+
+test('the round goes where the rig aims it: the aimed spread fits a man, the hip spread does not', () => {
+  const def = WEAPONS[STAGE_WEAPON];
+  const aimed = computeSpread(def, 1, 0, true, false, 0);
+  const hip = computeSpread(def, 0, 0, true, false, 0);
+  const reach = (rad) => DIST * Math.tan(rad);
+  assert.ok(reach(aimed) < HITBOX.TORSO_RADIUS, `the aimed spread reaches ${reach(aimed).toFixed(3)} m, the man is ${HITBOX.TORSO_RADIUS} m`);
+  assert.ok(reach(hip) > HITBOX.TORSO_RADIUS, `the hip spread reaches only ${reach(hip).toFixed(3)} m`);
+  assert.ok(damageAtDistance(def, DIST) >= HEALTH, `the ${def.id} does ${damageAtDistance(def, DIST)} at ${DIST} m, the player has ${HEALTH} hp`);
+  assert.ok(damageAtDistance(WEAPONS[STAGE_WEAPON_RISE], DIST) >= 70, 'a RISE kill must finish a player on the knees (70 hp)');
+});
+
+test('where the round goes inside the cone is seeded by the command sequence it was fired on', () => {
+  // Two rounds fired a tick apart are two different rounds: the old staging's outcome was a
+  // lottery on the run's timing, not on the rig.
+  assert.notEqual(shotSeed(2, 100), shotSeed(2, 101));
+  assert.equal(shotSeed(2, 100), shotSeed(2, 100));
+});
+
+test('a RISE staging drops the player and finishes them', () => {
+  const { h, me, bots } = liveMatch('rise');
+  const enemies = bots.filter((b) => b.state.team !== me.state.team && b.state.alive);
+  const dropper = enemies[0];
+  const finisher = enemies[1] || enemies[0];
+  assert.ok(dropper, 'a living enemy bot to drop the player with');
+  const a = spotNear(h.match, me, 10);
+  const b = spotNear(h.match, me, 6) || a;
+  assert.ok(a, 'a clear spot near the player');
+  place(dropper, a);
+  if (finisher !== dropper) place(finisher, { x: b.x + 0.01, y: b.y, z: b.z });
+  readyGun(dropper.state, STAGE_WEAPON_RISE);
+  if (finisher !== dropper) readyGun(finisher.state, STAGE_WEAPON_RISE);
+  aimBrain(dropper, me, { buttons: BUTTON.ADS });
+  aimBrain(finisher, me, { buttons: BUTTON.ADS });
+  h.run(2.5);
+  me.state.health = 20;
+  me.state.spawnProt = 0;
+  dropper.state.spawnProt = 0;
+  finisher.state.spawnProt = 0;
+  aimBrain(dropper, me, { buttons: BUTTON.FIRE | BUTTON.ADS });
+  h.runUntil(() => me.state.downed, 6);
+  assert.equal(me.state.downed, true, 'the player was never dropped');
+  dropper.brain = IDLE_BRAIN;
+  aimBrain(dropper, me, { buttons: 0 });
+  h.run(2.1);
+  me.downGraceUntil = 0;
+  aimBrain(finisher, me, { buttons: BUTTON.FIRE | BUTTON.ADS });
+  h.runUntil(() => !me.state.alive, 6);
+  assert.equal(me.state.alive, false, 'the player was never finished');
+});
+
+test('the rig stages the kill the way this test stages it', () => {
+  // The rig's own rules, pinned on its source (the tool is a script: it cannot be imported).
+  assert.match(rig, /const sights = slot === KNIFE_SLOT \? 0 : buttons & BUTTON\.ADS;/, 'the rig must keep the aim button separate from the trigger');
+  assert.match(rig, /const fire = trigger\(s, want, buttons & BUTTON\.FIRE\);/, 'the trigger must press the fire alone');
+  assert.match(rig, /const STAGE_WEAPON = 'warden';/, 'the rig must stage a gun it knows');
+  assert.match(rig, /const STAGE_WEAPON_RISE = 'longbow';/, 'a RISE kill must stage a gun that finishes a player on the knees');
+  assert.match(rig, /readyGun\(killer\.state, weapon\)/, 'the rig must ready the staged gun');
+  assert.match(rig, /weapon = STAGE_WEAPON/, 'the staged gun must be the default');
+  assert.match(rig, /bots\.find\(\(b\) => b\.state\.team !== me\.state\.team && b\.state\.alive\);\n  if \(!killer\)/, 'the rig must take a living enemy, not fall back to a teammate');
+  assert.match(rig, /no living enemy bot to stage the kill with/, 'the rig must say that no killer was there');
+  assert.match(rig, /the player was not killed \(\$\{stagedWhy/, 'the rig must say why the kill did not come');
+  assert.match(rig, /function stagedWhy\(/, 'the rig must name the missing condition');
+  assert.match(rig, /if \(me\.state\.alive\) me\.state\.health = health;/, 'the rig must hold the staged health while the round is waited for');
+});

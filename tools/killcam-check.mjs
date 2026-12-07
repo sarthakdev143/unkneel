@@ -64,11 +64,12 @@ const { createAccountsFromEnv } = await imp('server/accounts/index.js');
 const { spawnProjectile, applyDamage } = await imp('server/combat.js');
 const { dropPlayer } = await imp('server/downs.js');
 const { IDLE_BRAIN } = await imp('server/botApi.js');
-const { BUTTON, KNIFE_SLOT, RAY, ZONE, TICK_MS, PHASE } = await imp('shared/constants.js');
+const { BUTTON, KNIFE_SLOT, RAY, ZONE, TICK_MS, PHASE, RELOAD, EQUIP_PHASE } = await imp('shared/constants.js');
 const { eyeHeight, chestHeight, headHeight } = await imp('shared/pose.js');
 const { yawFromDir, pitchFromDir, mulberry32 } = await imp('shared/math.js');
 const { WEAPONS } = await imp('shared/weapons.js');
 const { heldGunDef } = await imp('shared/playerState.js');
+const { currentSpread } = await imp('shared/sim/weaponSim.js');
 const { createRayHit } = await imp('shared/sim/world.js');
 // The replay probe (tools/lib/replayprobe.mjs): what a frame of a replay brought into the world and what it linked.
 const { PROBE_INSTALL, probeEpisodes, reportReplay, replayPrograms } = await imp('tools/lib/replayprobe.mjs');
@@ -462,9 +463,19 @@ function stillBrain(bot) {
   };
 }
 
-/** A brain that faces `target` and holds `buttons` (with `slot`), aiming at its chest or its head. */
+/**
+ * A brain that faces `target` and holds `buttons` (with `slot`), aiming at its chest or its head.
+ *
+ * The aim button is held, not pressed: a player holds the sights and pulls the trigger under them.
+ * The sim blends the sights in and out with that button (the ADS rule of shared/sim/weaponSim.js),
+ * so a button that flickers with the trigger's cadence never brings them up at all and the round
+ * keeps the weapon's hip spread: a cone of a few degrees around the aim, wider than a man at the
+ * staged distance, so the shot lands only by luck. The knife has no sights (the aim button with
+ * the knife up is a stab), so a knife stages none.
+ */
 function aimBrain(bot, target, { buttons = BUTTON.FIRE, slot = 0, zone = 'chest' } = {}) {
   const trigger = pressTrigger();
+  const sights = slot === KNIFE_SLOT ? 0 : buttons & BUTTON.ADS;
   bot.brain = {
     think() {
       const s = bot.state;
@@ -472,7 +483,8 @@ function aimBrain(bot, target, { buttons = BUTTON.FIRE, slot = 0, zone = 'chest'
       const ey = s.y + eyeHeight(s.crouchT);
       const ty = t.y + (zone === 'head' ? headHeight(t.crouchT) : chestHeight(t.crouchT));
       const want = t.alive ? buttons : 0;
-      return { buttons: trigger(s, want, buttons), yaw: yawFromDir(t.x - s.x, t.z - s.z), pitch: pitchFromDir(t.x - s.x, ty - ey, t.z - s.z), slot };
+      const fire = trigger(s, want, buttons & BUTTON.FIRE);
+      return { buttons: fire | (want ? sights : 0), yaw: yawFromDir(t.x - s.x, t.z - s.z), pitch: pitchFromDir(t.x - s.x, ty - ey, t.z - s.z), slot };
     },
     onEvent() {},
     dispose() {},
@@ -623,9 +635,14 @@ async function untilAlive(page, me) {
   });
   throw new Error(`the local player never came back (${JSON.stringify({ app: f.app, mode: f.mode, dead: f.dead, alive: me.state.alive, prot: me.state.spawnProt, inMatch: !!held?.players.get(me.id), client, errors: consoleErrors.slice(-3) })})`);
 }
-async function untilDead(page, limit = 6) {
+/**
+ * Wait (stepping) until the local player is dead. `hold` is called on every frame: it keeps the
+ * staged state of the death (the health this rig set) true while the shot is waited for.
+ */
+async function untilDead(page, limit = 6, hold = null) {
   for (let i = 0; i < 60 * limit; i++) {
     const f = await step(page);
+    if (hold) hold();
     if (f.dead) return true;
   }
   return false;
@@ -708,42 +725,112 @@ async function openMatch(mode, { bots = 3, audio = false } = {}) {
   return { context, page, room, ...live };
 }
 
+/**
+ * The gun the staged gun kills are shot with. The Warden-H is semi-automatic, does 55 damage
+ * inside its 35 m (one round kills the staged 45 hp) and, with the sights up, groups on a man at
+ * 11 m: its aimed spread is 0.04 degrees, so the round goes where this rig aims it. A bot's own
+ * primary is no use for a staged kill: the loadout is the bot id's (shared/loadouts.js), so it is a
+ * shotgun half the time, and eight pellets spread over a metre at 11 m do not put 45 hp down.
+ */
+const STAGE_WEAPON = 'warden';
+/** A RISE kill must finish a player on the knees (70 hp of down health): the Longbow's 110. */
+const STAGE_WEAPON_RISE = 'longbow';
+
+/**
+ * The staged killer's gun, ready to shoot: the weapon the rig stages, a full magazine, and nothing
+ * of the last death still running. A reload (2.6 s for a rifle) or a switch under way would swallow
+ * this staging's first shots, and the bloom of the last burst would widen the first shot's cone.
+ */
+function readyGun(state, weapon) {
+  const def = WEAPONS[weapon];
+  state.weapons[0] = weapon;
+  state.ammo[0] = def.magSize;
+  state.reserve[0] = def.reserve;
+  state.slot = 0;
+  state.nextSlot = -1;
+  state.switchTimer = 0;
+  state.reloadPhase = RELOAD.NONE;
+  state.reloadTimer = 0;
+  state.reloadEmpty = false;
+  state.reloadInserted = false;
+  state.equipPhase = EQUIP_PHASE.NONE;
+  state.equipTimer = 0;
+  state.cookTimer = 0;
+  state.meleeTimer = 0;
+  state.fireBuffer = 0;
+  state.sprintOutTimer = 0;
+  state.adsProgress = 0;
+  state.aiming = false;
+  state.bloom = 0;
+  state.burstShots = 0;
+  state.burstTimer = 0;
+  state.cycleTimer = 0;
+  state.fireCooldown = 0;
+}
+
+/** Why the staged kill did not happen: the condition that was missing, said plainly. */
+function stagedWhy(killer, me, match) {
+  const k = killer.state;
+  const t = me.state;
+  const gun = k.slot < 2 ? k.weapons[k.slot] : 'the knife';
+  if (!k.alive) return 'the killer died';
+  if (k.slot < 2 && k.ammo[k.slot] <= 0) return `the killer had no rounds for the ${gun}`;
+  const chest = t.y + chestHeight(t.crouchT);
+  const eye = k.y + eyeHeight(k.crouchT);
+  if (!match.world.lineOfSight(k.x, eye, k.z, t.x, chest, t.z, RAY.BULLET)) return 'the killer had no line of sight';
+  const d = Math.hypot(k.x - t.x, k.z - t.z);
+  if (d > 30) return `the killer was ${d.toFixed(0)} m off, out of its place`;
+  return `the shot never landed (${d.toFixed(1)} m, the ${gun} at ${(currentSpread(k) * 180 / Math.PI).toFixed(1)} degrees of spread)`;
+}
+
 /** Stage a death: the killer placed `dist` m off with its brain, my health set; then follow it. */
-async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot = 0, buttons = BUTTON.FIRE, leave = false, maxOff = 30, weapon = '', key = '' } = {}) {
+async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot = 0, buttons = BUTTON.FIRE, leave = false, maxOff = 30, weapon = STAGE_WEAPON, key = '' } = {}) {
   const { page, me, bots, room } = m;
   await untilAlive(page, me);
-  const killer = bots.find((b) => b.state.team !== me.state.team && b.state.alive) || bots[0];
+  // A killer that can kill: alive, and on the other team. In a team mode a teammate's shots do not
+  // touch the player at all, so a staging that fell back to one could never have killed anyone:
+  // that is a failed staging, and it is said so.
+  const killer = bots.find((b) => b.state.team !== me.state.team && b.state.alive);
+  if (!killer) {
+    fail(`${name}: no living enemy bot to stage the kill with`);
+    return null;
+  }
   const at = spotNear(m.match, me, dist);
   if (!at) {
     fail(`${name}: no clear spot ${dist} m from the player`);
     return null;
   }
   place(killer, at);
-  // A gun of its own (a scoped kill: the Longbow, aimed down its scope before the shot).
-  const kept = { weapon: killer.state.weapons[0], ammo: killer.state.ammo[0] };
-  if (weapon) {
-    killer.state.weapons[0] = weapon;
-    killer.state.ammo[0] = WEAPONS[weapon].magSize;
-    killer.state.slot = 0;
-  }
-  aimBrain(killer, me, { buttons: buttons & BUTTON.ADS, slot });
+  // The gun: the staged weapon and a full magazine, nothing of the last death still running.
+  const kept = { weapon: killer.state.weapons[0], ammo: killer.state.ammo[0], reserve: killer.state.reserve[0] };
+  if (weapon && slot !== KNIFE_SLOT) readyGun(killer.state, weapon);
+  // The sights come up in the settle: the sim blends them in over the weapon's aim time, and a
+  // round taken before they are up carries the hip spread, which misses a man most of the time.
+  aimBrain(killer, me, { buttons: BUTTON.ADS, slot });
   // In place for the whole window before the shots.
   await step(page, 150);
   me.state.health = health;
   me.state.spawnProt = 0;
   killer.state.spawnProt = 0;
-  aimBrain(killer, me, { buttons, slot, zone });
-  if (!(await untilDead(page))) {
-    fail(`${name}: the player was not killed`);
+  aimBrain(killer, me, { buttons: buttons | BUTTON.ADS, slot, zone });
+  // The staged health is held while the round is waited for: the player's own regeneration would
+  // otherwise heal the 45 hp back to 100 before a round landed, and it would not be fatal.
+  if (!(await untilDead(page, 6, () => { if (me.state.alive) me.state.health = health; }))) {
+    fail(`${name}: the player was not killed (${stagedWhy(killer, me, m.match)})`);
     killer.brain = IDLE_BRAIN;
     return null;
   }
+  const sighted = killer.state.adsProgress;
   killer.brain = IDLE_BRAIN;
+  // The scenario that says "aimed down the sights" now checks it: the sights used to flicker with
+  // the trigger's cadence and never came up, so this kill was a hip shot in disguise.
+  if (buttons & BUTTON.ADS && sighted < 0.99) fail(`${name}: the killer's sights never came up (${sighted.toFixed(2)})`);
   const rec = await followDeath(page, name, { maxOff, key, onLead: leave ? async () => room.removePlayer(killer.id, 'bot') : null });
-  // Its own gun back (the next death is staged with the same bot: a bolt gun held on FIRE fires once).
-  if (weapon) {
+  // Its own gun back (the next death is staged with the same bot).
+  if (weapon && slot !== KNIFE_SLOT) {
     killer.state.weapons[0] = kept.weapon;
     killer.state.ammo[0] = kept.ammo;
+    killer.state.reserve[0] = kept.reserve;
   }
   return rec;
 }
@@ -751,7 +838,9 @@ async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot 
 async function fragDeath(m, name) {
   const { page, me, bots, match } = m;
   await untilAlive(page, me);
-  const killer = bots.find((b) => b.state.team !== me.state.team && b.state.alive) || bots[0];
+  // A killer that can kill: alive and on the other team (a teammate's frag does not touch the player).
+  const killer = bots.find((b) => b.state.team !== me.state.team && b.state.alive);
+  if (!killer) return fail(`${name}: no living enemy bot to stage the kill with`);
   const at = spotNear(match, me, 7);
   if (!at) return fail(`${name}: no spot`);
   place(killer, at);
@@ -782,28 +871,35 @@ async function fallDeath(m, name) {
 async function twoShot(m, name) {
   const { page, me, bots, match } = m;
   await untilAlive(page, me);
-  const enemies = bots.filter((b) => b.state.team !== me.state.team);
+  // The killers that can kill: alive and on the other team.
+  const enemies = bots.filter((b) => b.state.team !== me.state.team && b.state.alive);
   const dropper = enemies[0];
   const finisher = enemies[1] || enemies[0];
+  if (!dropper) return fail(`${name}: no living enemy bot to stage the kill with`);
   const a = spotNear(match, me, 10);
   const b = spotNear(match, me, 6) || a;
   if (!a) return fail(`${name}: no clear spot near the player`);
   place(dropper, a);
   if (finisher !== dropper) place(finisher, { x: b.x + 0.01, y: b.y, z: b.z });
-  aimBrain(dropper, me, { buttons: 0 });
-  aimBrain(finisher, me, { buttons: 0 });
+  // The guns: a weapon that drops a player on the knees and one that finishes them (70 hp of down
+  // health) is staged, so the two shots are two shots and not a lottery on the bots' loadouts.
+  readyGun(dropper.state, STAGE_WEAPON_RISE);
+  if (finisher !== dropper) readyGun(finisher.state, STAGE_WEAPON_RISE);
+  // The sights come up in the settle, so the round that drops the player is an aimed one.
+  aimBrain(dropper, me, { buttons: BUTTON.ADS });
+  aimBrain(finisher, me, { buttons: BUTTON.ADS });
   await step(page, 150);
   me.state.health = 20;
   me.state.spawnProt = 0;
   for (const p of [dropper, finisher]) p.state.spawnProt = 0;
-  aimBrain(dropper, me);
+  aimBrain(dropper, me, { buttons: BUTTON.FIRE | BUTTON.ADS });
   if (!(await untilDowned(page, me))) return fail(`${name}: never dropped`);
   dropper.brain = IDLE_BRAIN;
   aimBrain(dropper, me, { buttons: 0 });
   // A couple of seconds on the knees, past the grace.
   await step(page, 125);
   me.downGraceUntil = 0;
-  aimBrain(finisher, me, { zone: 'chest' });
+  aimBrain(finisher, me, { buttons: BUTTON.FIRE | BUTTON.ADS, zone: 'chest' });
   if (!(await untilDead(page))) return fail(`${name}: never finished`);
   finisher.brain = IDLE_BRAIN;
   dropper.brain = IDLE_BRAIN;
@@ -813,16 +909,21 @@ async function twoShot(m, name) {
 async function bleedOut(m, name) {
   const { page, me, bots, match } = m;
   await untilAlive(page, me);
-  const dropper = bots.find((b) => b.state.team !== me.state.team);
+  // A killer that can kill: alive and on the other team.
+  const dropper = bots.find((b) => b.state.team !== me.state.team && b.state.alive);
+  if (!dropper) return fail(`${name}: no living enemy bot to stage the kill with`);
   const at = spotNear(match, me, 9);
   if (!at) return fail(`${name}: no clear spot near the player`);
   place(dropper, at);
-  aimBrain(dropper, me, { buttons: 0 });
+  // The gun: a weapon that drops a player on the knees (the down health is 70 hp).
+  readyGun(dropper.state, STAGE_WEAPON_RISE);
+  // The sights come up in the settle, so the round that drops the player is an aimed one.
+  aimBrain(dropper, me, { buttons: BUTTON.ADS });
   await step(page, 150);
   me.state.health = 20;
   me.state.spawnProt = 0;
   dropper.state.spawnProt = 0;
-  aimBrain(dropper, me);
+  aimBrain(dropper, me, { buttons: BUTTON.FIRE | BUTTON.ADS });
   if (!(await untilDowned(page, me))) return fail(`${name}: never dropped`);
   dropper.brain = IDLE_BRAIN;
   if (!(await untilDead(page, 11))) return fail(`${name}: never bled out`);
@@ -1530,7 +1631,10 @@ async function recordVideo() {
     const killer = enemies[0];
     const at = spotNear(match, me, kind === 'knife' ? 1.4 : mode === 'rise' ? 9 : 12);
     place(killer, at);
-    aimBrain(killer, me, { buttons: 0, slot: kind === 'knife' ? KNIFE_SLOT : 0 });
+    // The gun the clip is shot with (the knife needs none): a weapon of known damage and spread.
+    if (kind !== 'knife') readyGun(killer.state, mode === 'rise' ? STAGE_WEAPON_RISE : STAGE_WEAPON);
+    // The sights come up in the settle (the knife has none), so the round is an aimed one.
+    aimBrain(killer, me, { buttons: BUTTON.ADS, slot: kind === 'knife' ? KNIFE_SLOT : 0 });
     await step(page, 120);
     // A few seconds of the life before it: the player looks round, slowly.
     await look(page, 1.4);
@@ -1546,20 +1650,22 @@ async function recordVideo() {
       await film(page, 4, (f) => f.dead);
     } else if (mode === 'tdm') {
       me.state.health = 55;
-      aimBrain(killer, me, { zone: 'head' });
+      aimBrain(killer, me, { buttons: BUTTON.FIRE | BUTTON.ADS, zone: 'head' });
       await film(page, 4, (f) => f.dead);
     } else {
       const finisher = enemies[1] || killer;
       if (finisher !== killer) place(finisher, spotNear(match, me, 6));
-      aimBrain(finisher, me, { buttons: 0 });
+      readyGun(killer.state, STAGE_WEAPON_RISE);
+      if (finisher !== killer) readyGun(finisher.state, STAGE_WEAPON_RISE);
+      aimBrain(finisher, me, { buttons: BUTTON.ADS });
       me.state.health = 20;
-      aimBrain(killer, me);
+      aimBrain(killer, me, { buttons: BUTTON.FIRE | BUTTON.ADS });
       await film(page, 4, () => me.state.downed);
       killer.brain = IDLE_BRAIN;
       aimBrain(killer, me, { buttons: 0 });
       await film(page, 2.1);
       me.downGraceUntil = 0;
-      aimBrain(finisher, me);
+      aimBrain(finisher, me, { buttons: BUTTON.FIRE | BUTTON.ADS });
       await film(page, 4, (f) => f.dead);
       finisher.brain = IDLE_BRAIN;
     }
