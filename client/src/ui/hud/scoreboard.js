@@ -141,7 +141,7 @@ export function createScoreboard(hud) {
     const match = game.getMatch();
     const room = game.getRoom();
     if (!match) return;
-    const ffa = match.mode === 'ffa' || match.mode === 'gungame' || match.mode === 'laststanding';
+    const ffa = match.mode === 'ffa' || match.mode === 'gungame' || match.mode === 'laststanding' || match.mode === 'chamber';
     const map = hud.ctx.mapDef;
     setMap(map ? map.name : match.mapId);
     setMode(MODE_NAMES[match.mode] || match.mode);

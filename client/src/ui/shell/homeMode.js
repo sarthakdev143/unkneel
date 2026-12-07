@@ -10,7 +10,7 @@ import { phosphor } from './phosphor.js';
  * The modes Home offers, in the picker's order (2026-12-06, CONTRACT 4.2): one Quick Play pool per mode,
  * so every mode the game has is one press from Home. Rise is first: it is the game's main mode.
  */
-export const HOME_MODES = Object.freeze(['rise', 'laststanding', 'tdm', 'ffa', 'gungame', 'killconfirmed']);
+export const HOME_MODES = Object.freeze(['rise', 'laststanding', 'chamber', 'tdm', 'ffa', 'gungame', 'killconfirmed']);
 /** The mode Home opens on, and the one a browser that has chosen none plays. */
 export const DEFAULT_HOME_MODE = 'rise';
 /** Where the chosen mode is remembered (the browser's own store, like the other bits of Home). */
@@ -64,6 +64,7 @@ export const RISE_MARK = 'M32 4L52 24L52 36L32 16L12 36L12 24ZM12 48L28 32L28 44
 export const MODE_ICONS = Object.freeze({
   rise: 'rise',
   laststanding: 'flag-checkered',
+  chamber: 'target',
   tdm: 'users-three',
   ffa: 'user',
   gungame: 'crosshair-simple',

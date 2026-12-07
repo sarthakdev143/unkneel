@@ -1040,12 +1040,17 @@ const SHADE_FLOOR = {
   // Cordon: the alley's shaded wall at eye level 0.32 of its sunlit one on high, 0.25 on low (HD 4000 stills,
   // 2026-11-30; 0.03 and 0.01 under the cap), the two gates' views within 2 of each other in mean brightness.
   cordon: { maxSky: 0.75 },
+  // Beacon Point: the tower's south face is the back of the contested middle, and the sun is over the sea
+  // to the north-east, so that face never sees it. Measured on the 2026-12-07 stills: the shaded face at
+  // eye level 0.14 of the sunlit one before the ground bounce, and a quarter of it after (the house's
+  // floor), so the map holds a shade floor instead of the open maps' sky cap.
+  beacon: { maxSky: 0.75 },
 };
 
 test('firstmin-2, the world\'s look: every map is graded (contrast, split tone, vignette) and hazed with depth, its shade no flat wash of sky light', async () => {
   const { initMaps, loadMap, availableMapIds } = await import('../shared/maps/index.js');
   await initMaps({ build: true });
-  for (const id of ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'testrange']) {
+  for (const id of ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon', 'testrange']) {
     assert.ok(availableMapIds().includes(id), id);
     const L = (await loadMap(id)).lighting;
     // Haze you can see at fighting range: 7-16% of the fog's colour at 40 m (FogExp2); Railyard's no more than main's.

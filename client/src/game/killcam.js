@@ -144,7 +144,7 @@ export function createKillcam(g) {
   function enemies(a, b) {
     if (a === b) return false;
     const mode = clip ? clip.mode : '';
-    if (mode === 'ffa' || mode === 'gungame' || mode === 'laststanding') return true;
+    if (mode === 'ffa' || mode === 'gungame' || mode === 'laststanding' || mode === 'chamber') return true;
     const ia = infoOf(a);
     const ib = infoOf(b);
     return !ia || !ib || ia.team !== ib.team;

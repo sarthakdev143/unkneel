@@ -160,7 +160,7 @@ export function createStatus(hud) {
     preTeam = S.team;
     preLimit = match.scoreLimit;
     preMap = map;
-    setTeam(match.mode === 'ffa' || match.mode === 'gungame' || match.mode === 'laststanding' || S.team === TEAM.NONE ? 'Every operator for themselves' : `Team ${TEAM_NAMES[S.team]}`);
+    setTeam(match.mode === 'ffa' || match.mode === 'gungame' || match.mode === 'laststanding' || match.mode === 'chamber' || S.team === TEAM.NONE ? 'Every operator for themselves' : `Team ${TEAM_NAMES[S.team]}`);
     setTeamClass(TEAM_CLASS[S.team] || TEAM_CLASS[0]);
     setTerms(termsOf(match));
   }

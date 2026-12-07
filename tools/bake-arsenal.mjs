@@ -1,4 +1,4 @@
-// Bakes the Arsenal Board's pictures (CONTRACT 9.12) from the engine: the ten weapons' side views,
+// Bakes the Arsenal Board's pictures (CONTRACT 9.12) from the engine: the eleven weapons' side views,
 // the gear (flashbang, smoke grenade, frag, knife) and the twelve finish swatches, as WebP with a transparent ground, into client/public/art/arsenal/.
 // The page that draws them is client/dev/arsenal.html (the loadout stage's own light, stock finish,
 // the weapon finish shader); this script serves it with Vite, opens it in headless Chrome with the

@@ -92,10 +92,10 @@ test('gun game prebuilds the next rung on spawn and on the local rung event', { 
   assert.ok(names().includes('viewmodel-weapon:judge'), 'spawn builds the next rung before it is drawn');
   assert.ok(compiled.includes('viewmodel-weapon:judge'), 'and precompiles it');
   driver.ctx.events.emit(EV.GUN_RUNG, { playerId: 1, rung: 2, up: true, weaponId: 'judge' });
-  assert.ok(names().includes('viewmodel-weapon:vesper'));
-  assert.ok(compiled.includes('viewmodel-weapon:vesper'));
-  driver.ctx.events.emit(EV.GUN_RUNG, { playerId: 4, rung: 5, up: true, weaponId: 'warden' });
-  assert.ok(!names().includes('viewmodel-weapon:hammer'), 'another player\'s rung does not build a rig');
+  assert.ok(names().includes('viewmodel-weapon:mantis'), 'the next rung is the machine pistol');
+  assert.ok(compiled.includes('viewmodel-weapon:mantis'));
+  driver.ctx.events.emit(EV.GUN_RUNG, { playerId: 4, rung: 5, up: true, weaponId: 'kr7' });
+  assert.ok(!names().includes('viewmodel-weapon:warden'), 'another player\'s rung does not build a rig');
   vm.dispose();
 });
 

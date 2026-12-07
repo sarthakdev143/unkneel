@@ -1,4 +1,4 @@
-// What makes the three difficulties and the ten weapons play differently.
+// What makes the three difficulties and the eleven weapons play differently.
 // Every number here was tuned against the measurement harness
 // (server/bots/dev/harness.js, which prints its verdict against these): shots
 // that hit somebody are 6-12 % of the shots fired for recruits, 12-22 % for
@@ -109,6 +109,9 @@ export const ROLES = Object.freeze({
   meridian: Object.freeze({ near: 10, ideal: 42, far: 100, adsFrom: 3, burst: [1, 1, 1], hold: 0.62, push: 0.18, scoped: true, sidearmBelow: 8 }),
   bulwark: Object.freeze({ near: 5, ideal: 22, far: 60, adsFrom: 8, burst: [14, 8, 5], hold: 0.5, push: 0.3, scoped: false, sidearmBelow: 0 }),
   p9: Object.freeze({ near: 2, ideal: 9, far: 26, adsFrom: 10, burst: [3, 2, 1], hold: 0.15, push: 0.5, scoped: false, sidearmBelow: 0 }),
+  // The Mantis is the P9's loud brother: the same reach, but it keeps firing while the trigger is
+  // held, so it holds its ground less and pushes more than the service pistol does.
+  mantis: Object.freeze({ near: 2, ideal: 10, far: 27, adsFrom: 10, burst: [8, 5, 3], hold: 0.12, push: 0.65, scoped: false, sidearmBelow: 0 }),
   judge: Object.freeze({ near: 2, ideal: 11, far: 30, adsFrom: 9, burst: [2, 1, 1], hold: 0.15, push: 0.5, scoped: false, sidearmBelow: 0 }),
   // The Cinder-12 fights like the pump (close, pushing) but it re-fires without a manual
   // cycle, so it holds its ground a little more and picks its fights a step further out.

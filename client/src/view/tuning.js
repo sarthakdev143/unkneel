@@ -193,6 +193,19 @@ const WEAPON = {
       rack: { side: L, node: 'slide', grab: true, contact: 'pinch', at: [0, 0.004, 0.016], fingers: [0.75, 0.15, -0.64], palm: [-0.62, 0.3, -0.72], pose: 'pinch' },
     },
   },
+  mantis: {
+    // The Mantis is a machine pistol: the P9's hands, on a longer magazine and a taller slide.
+    /** The gun while its slide is racked (an empty reload): down and in, its top turned to the support hand. */
+    rack: { p: [-0.03, 0.03, -0.05], r: [16, 24, 34] },
+    grips: {
+      // Palm flat under the magazine's base pad (mantis.js), facing up the magazine, driving it home.
+      // The magazine is longer than the P9's, so the hand sits lower.
+      magBase: { side: L, node: 'mag', grab: false, contact: 'palm', at: [0, -0.117, 0.035], fingers: [0.6, -0.237, -0.764], palm: [0, 0.955, -0.296], pose: 'support' },
+      // Overhand on the slide (mantis.js), for an empty reload's rack: the palm over the rear
+      // serrations from the left, the fingers wrapped down its right side. It rides the slide.
+      rack: { side: L, node: 'slide', grab: true, contact: 'pinch', at: [0, 0.005, 0.018], fingers: [0.75, 0.15, -0.64], palm: [-0.62, 0.3, -0.72], pose: 'pinch' },
+    },
+  },
   judge: {
     hip: { p: [0.07, -0.1, -0.31], r: [2.5, 3.5, -2] },
     reload: { p: [-0.05, 0.03, 0.05], r: [-12, 16, 34] },

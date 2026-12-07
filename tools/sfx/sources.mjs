@@ -27,6 +27,22 @@ const fs = (id, user, title, note) => ({
   licence: CC0,
   note,
 });
+/**
+ * The licence line every freesound page of the freesound blocks shows under "Creative Commons 0"
+ * (each page read on the page itself).
+ */
+const FS_CC0_QUOTE = 'You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author.';
+/**
+ * A freesound recording whose licence line carries the page's own wording: the guns' block has no
+ * quote column of its own, so the wording goes into the licence line itself (the world block's
+ * rule, and the announcer's: a credit that shows what the page says).
+ */
+const fsq = (id, user, uid, title, note) => ({
+  ...fs(id, user, title, note),
+  licence: `${CC0} (page: "Creative Commons 0"): "${FS_CC0_QUOTE}"`,
+  quote: FS_CC0_QUOTE,
+  get: `https://cdn.freesound.org/previews/${Math.floor(id / 1000)}/${id}_${uid}-hq.ogg`,
+});
 const kenney = (pack, packTitle, name, note = '') => ({
   file: `kenney-${pack}/Audio/${name}`,
   url: `https://kenney.nl/assets/${pack}`,
@@ -37,8 +53,6 @@ const kenney = (pack, packTitle, name, note = '') => ({
 });
 
 // ---- rec-world: the world, impacts, body and ambience (tools/sfx/world.mjs) ----
-/** The licence line every freesound page of the rec-world block shows under "Creative Commons 0" (each read 2026-11-30). */
-const FS_CC0_QUOTE = 'You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author.';
 /** Kenney's Impact Sounds License.txt, under "License: (Creative Commons Zero, CC0)" (read 2026-11-30). */
 const KENNEY_CC0_QUOTE = 'This content is free to use in personal, educational and commercial projects.';
 /**
@@ -66,6 +80,10 @@ export const SOURCES = {
   bmg50: fs(668071, 'ajhartman42295', '50 cal shot.wav', 'Longbow .338: the blast layer (.50 BMG at an outdoor range)'),
   hk53: fs(725696, 'areniporgen', 'Heckler & Koch HK53', 'Bulwark light machine gun (5.56 full auto, recorded close)'),
   m9mm: fs(427592, 'michorvath', '9mm pistol shot', 'P9 pistol'),
+  // The Mantis .45 (freesound 734062, read on its page on 2026-12-30: the page names CC0 1.0 and
+  // nothing else, and the wording it shows under "Creative Commons 0" is quoted in the licence
+  // line above). A Heckler & Koch USP fired once, close, outdoors: the machine pistol's round.
+  usp45: fsq(734062, 'areniporgen', 15072041, 'Heckler & Koch USP45', 'Mantis .45 machine pistol (a .45 ACP pistol, one round, recorded close outdoors)'),
   mag357: fs(49512, 'Jon285', '357Mag.wav', 'Judge .44 revolver (.357 Magnum revolver, six rounds)'),
   // ---- hit feedback ----
   anvil1: fs(270589, 'michorvath', 'Anvil Hit 1', 'headshot ring'),

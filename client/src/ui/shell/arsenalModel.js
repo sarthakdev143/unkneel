@@ -25,6 +25,7 @@ export const ARSENAL_FINISHES = Object.freeze(UNLOCKS.filter((u) => u.kind === '
 export const CARD_NOTES = Object.freeze({
   p9: 'Quick to draw',
   judge: 'Heavy hitter',
+  mantis: 'A trigger that never rests',
   flash: 'Blinds who sees it',
   smoke: 'Blocks sight lines',
 });
@@ -41,6 +42,7 @@ export const SHORT_CLASS = Object.freeze({
   bulwark: 'LMG',
   p9: 'Pistol',
   judge: 'Revolver',
+  mantis: 'Machine pistol',
 });
 
 /** The engine-baked picture of a weapon (tools/bake-arsenal.mjs), a path under the public folder. @param {string} id */

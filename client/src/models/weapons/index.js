@@ -1,4 +1,4 @@
-// ctx.weaponModels (CONTRACT 9.6): procedural models of the 10 weapons, the
+// ctx.weaponModels (CONTRACT 9.6): procedural models of the 11 weapons, the
 // grenades, the knife and the loose reload props, at two LODs.
 //
 // This file is only the registry. Each model lives in its own file

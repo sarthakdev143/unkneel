@@ -2788,15 +2788,15 @@ test('gun game header shows the rung and the next weapon', opts, () => {
   const h = harness();
   h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
   h.frames(1);
-  assert.equal(h.text('hud-score__limit'), `4 / ${GUN_GAME_LENGTH} · NEXT: WARDEN-H`);
+  assert.equal(h.text('hud-score__limit'), `5 / ${GUN_GAME_LENGTH} · NEXT: WARDEN-H`);
   assert.ok(h.has('hud-score', 'is-ffa'));
   h.game.state.slot = KNIFE_SLOT;
   h.frames(1);
   assert.equal(h.text('hud-score__limit'), `${GUN_GAME_LENGTH} / ${GUN_GAME_LENGTH} · NEXT: WIN`);
   h.game.view.alive = false;
-  h.emit(EV.GUN_RUNG, { playerId: 1, rung: 3, up: false, weaponId: 'vesper' });
+  h.emit(EV.GUN_RUNG, { playerId: 1, rung: 3, up: false, weaponId: 'mantis' });
   h.frames(1);
-  assert.equal(h.text('hud-score__limit'), `3 / ${GUN_GAME_LENGTH} · NEXT: KR-7`);
+  assert.equal(h.text('hud-score__limit'), `3 / ${GUN_GAME_LENGTH} · NEXT: VESPER-9`);
   h.ok();
 });
 
@@ -2804,12 +2804,12 @@ test('gun game header ignores every other player\'s rung', opts, () => {
   const h = harness();
   h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
   h.game.view.alive = false;
-  h.emit(EV.GUN_RUNG, { playerId: 1, rung: 3, up: false, weaponId: 'vesper' });
+  h.emit(EV.GUN_RUNG, { playerId: 1, rung: 3, up: false, weaponId: 'mantis' });
   h.frames(1);
-  assert.equal(h.text('hud-score__limit'), `3 / ${GUN_GAME_LENGTH} · NEXT: KR-7`);
+  assert.equal(h.text('hud-score__limit'), `3 / ${GUN_GAME_LENGTH} · NEXT: VESPER-9`);
   h.emit(EV.GUN_RUNG, { playerId: 4, rung: GUN_GAME_LENGTH, up: true, weaponId: 'knife' });
   h.frames(1);
-  assert.equal(h.text('hud-score__limit'), `3 / ${GUN_GAME_LENGTH} · NEXT: KR-7`, 'another promotion must not replace the local rung');
+  assert.equal(h.text('hud-score__limit'), `3 / ${GUN_GAME_LENGTH} · NEXT: VESPER-9`, 'another promotion must not replace the local rung');
   h.ok();
 });
 

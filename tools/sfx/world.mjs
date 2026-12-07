@@ -17,6 +17,9 @@ export const WORLD_REFERENCE = Object.freeze({
   'distant:kr7': -20.6, 'distant:warden': -18.4, 'distant:vesper': -21.1, 'distant:hammer': -19.1,
   'distant:longbow': -17.6, 'distant:bulwark': -19.6, 'distant:p9': -22.8, 'distant:judge': -19.4,
   'distant:meridian': -18.0,
+  // The Mantis .45 machine pistol: a .45 is a big cartridge, so its far report sits between the
+  // P9's thin one and the Judge's deep one.
+  'distant:mantis': -21.4,
   // The Cinder-12: the same 12 gauge as the Hammer-12, so its far report sits where the
   // pump's sits.
   'distant:cinder': -19.1,
@@ -254,6 +257,18 @@ const DISTANT = [
     [['dist9mm', 6.87, { len: 0.9, hold: 0.04, tau: 0.2, hp: 140, rate: 0.82, eq: [['peak', 1400, 0.9, 2]] }]],
     [['distPistolSet', 1.2, { len: 0.9, hold: 0.04, tau: 0.2, hp: 140, rate: 0.86, eq: [['peak', 1300, 0.9, 2]] }]],
     [['distPistolMid', 8.65, { len: 0.9, hold: 0.04, tau: 0.2, hp: 140, rate: 0.8, eq: [['peak', 1400, 0.9, 2]] }]],
+  ], { rate: RATE.tail }),
+  // Mantis .45 (the machine pistol): a .45 is a big cartridge, so its far report sits between the
+  // P9's thin one and the Judge's deep one - a round's tail with weight in it, but the snap of a
+  // weapon that fires fifteen times a second in the top. The first take is the gun's own .45 ACP
+  // round, played slow with its top rolled off, so it reads as a report from far off and not as a
+  // crack beside the ear; the other three are the pistol shots at a distance (the pool the Judge's
+  // far report is built from), played a shade quicker and brighter than the revolver's.
+  oneShot('distant:mantis', 'dist-mantis', [
+    [['usp45', 0.06, { len: 0.95, hold: 0.05, tau: 0.2, hp: 150, rate: 0.85, eq: [['peak', 1400, 0.9, 3], ['hishelf', 4000, 0.7, -4], ['loshelf', 150, 0.7, 2]] }]],
+    [['distPistolMid', 2.75, { len: 0.78, hold: 0.03, tau: 0.16, hp: 220, eq: [['peak', 2100, 0.9, 3]] }]],
+    [['distPistolSet', 1.2, { len: 0.8, hold: 0.03, tau: 0.16, hp: 210, rate: 0.9, eq: [['peak', 2000, 0.9, 3]] }]],
+    [['dist9mm', 6.87, { len: 0.85, hold: 0.03, tau: 0.17, hp: 200, rate: 0.88, eq: [['peak', 1900, 0.9, 2]] }]],
   ], { rate: RATE.tail }),
 ];
 

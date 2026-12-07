@@ -125,6 +125,19 @@ export const SHOT_VOICES = {
  * both 12 gauge) but does not sound like it.
  */
 export const WEAPON_VOICES = {
+  // Mantis .45, the machine pistol: it shares the P9's class (both are pistols) and
+  // nothing else. A .45 ACP round carries three times the powder of a 9 mm in a
+  // barrel a third as long, so the report is a low, heavy bark rather than a dry
+  // pop: the energy sits in the low mids and the top is short. Its slide is the
+  // loud part - a machine pistol cycles fifteen times a second, and the action
+  // is over before the blast has finished rolling - so the report sits under a
+  // fast, hard slide that the 9 mm's slower one never has.
+  mantis: {
+    len: 0.18, tPos: 0.00034, low: [0.0013, 0.42], pre: null, crack: null, gap: null,
+    formants: [[500, 1.3, 8], [1400, 1.4, 5], [3000, 1.4, 3]], srcLp: 0, direct: 1,
+    field: { len: 0.16, first: 0.0022, dense: 2700, grow: 0.028, tau1: 0.011, tau2: 0.04, mix: 0.3, level: 0.28, lp0: 10000, lp1: 2100, fixed: [[0.0028, -0.4, 8000]] }, layout: 5,
+    action: 'pistol', actionLevel: 0.13, drive: 2.2, lowShelf: -2, highShelf: -8, farHz: 1500, farLen: 0.5,
+  },
   // Cinder-12, the semi-automatic 12 gauge: the same wide bore as the pump
   // shotgun, but the shot is one sharp blast instead of a swelling boom.
   // There is no pump to time, and the action cycles itself while the report

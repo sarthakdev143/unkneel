@@ -6,11 +6,11 @@ import { KNIFE_SLOT, RELOAD, EQUIP_PHASE, EQUIP_KIND } from './constants.js';
 import { MELEE, WEAPONS } from './weapons.js';
 
 /**
- * Rung 1 .. 11. Every gun the game has is a rung, the last one the knife; a kill with it wins.
- * The order is the ladder's: the sidearms, then the SMG, the rifles (the marksman rifle among
- * them), the two shotguns, the machine gun, the sniper, and the knife.
+ * Rung 1 .. 12. Every gun the game has is a rung, the last one the knife; a kill with it wins.
+ * The order is the ladder's: the sidearms (the machine pistol third), then the SMG, the rifles
+ * (the marksman rifle among them), the two shotguns, the machine gun, the sniper, and the knife.
  */
-export const GUN_GAME_LADDER = Object.freeze(['p9', 'judge', 'vesper', 'kr7', 'warden', 'meridian', 'hammer', 'cinder', 'bulwark', 'longbow', MELEE.id]);
+export const GUN_GAME_LADDER = Object.freeze(['p9', 'judge', 'mantis', 'vesper', 'kr7', 'warden', 'meridian', 'hammer', 'cinder', 'bulwark', 'longbow', MELEE.id]);
 export const GUN_GAME_LENGTH = GUN_GAME_LADDER.length;
 /** Reserve on every gun rung, so a life never runs dry. */
 export const GUN_GAME_RESERVE = 999;

@@ -168,7 +168,7 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
   }
   function isEnemy(id) {
     if (!g.room || !id || id === g.you) return false;
-    if (g.room.settings.mode === 'ffa' || g.room.settings.mode === 'gungame' || g.room.settings.mode === 'laststanding') return true;
+    if (g.room.settings.mode === 'ffa' || g.room.settings.mode === 'gungame' || g.room.settings.mode === 'laststanding' || g.room.settings.mode === 'chamber') return true;
     return getTeamOf(id) !== getTeamOf(g.you);
   }
   function getLoadout() {

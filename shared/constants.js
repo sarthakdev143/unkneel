@@ -48,7 +48,7 @@ export const GAME_VERSION = '1.0.0';
  *     KNIFE_WIRE_INDEX 10, and the kill-cause table gains the Cinder-12 as row 9 (the knife, the frag,
  *     the fall and the world move down one).
  */
-export const PROTOCOL_VERSION = 25;
+export const PROTOCOL_VERSION = 26;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -90,14 +90,14 @@ export const MAX_BOTS = 11;
 export const TEAM = Object.freeze({ NONE: 0, ALPHA: 1, BRAVO: 2 });
 export const TEAM_NAMES = Object.freeze(['', 'CROWN', 'UNBOWED']);
 export const TEAM_KEYS = Object.freeze(['ffa', 'alpha', 'bravo']);
-export const MODE = Object.freeze({ TDM: 'tdm', FFA: 'ffa', GUNGAME: 'gungame', KILLCONFIRMED: 'killconfirmed', RISE: 'rise', LASTSTANDING: 'laststanding' });
-export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise', 'laststanding']);
+export const MODE = Object.freeze({ TDM: 'tdm', FFA: 'ffa', GUNGAME: 'gungame', KILLCONFIRMED: 'killconfirmed', RISE: 'rise', LASTSTANDING: 'laststanding', CHAMBER: 'chamber' });
+export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise', 'laststanding', 'chamber']);
 /**
  * The Quick Play pools (`quickPlay.mode`): one per mode (2026-12-06, Home's mode row). PLAY's is rise
  * (also when no mode is sent, so an older client still lands in Rise).
  */
-export const QUICK_PLAY_MODES = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise', 'laststanding']);
-export const MODE_NAMES = Object.freeze({ tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed', rise: 'Rise', laststanding: 'Last Standing' });
+export const QUICK_PLAY_MODES = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise', 'laststanding', 'chamber']);
+export const MODE_NAMES = Object.freeze({ tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed', rise: 'Rise', laststanding: 'Last Standing', chamber: 'One in the Chamber' });
 
 /** Team Deathmatch, Kill Confirmed and Rise share a side. Free-for-all, Gun Game and Last Standing do not. @param {string} mode */
 export function isTeamMode(mode) {
@@ -662,15 +662,17 @@ export const SCORE_LIMITS = Object.freeze({
   tdm: Object.freeze([25, 50, 75, 100]),
   ffa: Object.freeze([15, 25, 35, 50]),
   // The ladder length. The match ends on a knife-rung kill or on time, not on this number.
-  gungame: Object.freeze([11]), // the ladder's length (shared/gungame.js GUN_GAME_LADDER)
+  gungame: Object.freeze([12]), // the ladder's length (shared/gungame.js GUN_GAME_LADDER)
   // Confirms. A deny does not score.
   killconfirmed: Object.freeze([25, 50, 75]),
   // Eliminations. A drop does not score.
   rise: Object.freeze([25, 50, 75, 100]),
   // Rounds won (LAST STANDING). A round's kills do not score.
   laststanding: Object.freeze([3, 5, 7]),
+  // Kills (ONE IN THE CHAMBER). A kill is a kill, but you only ever have one round to take it with.
+  chamber: Object.freeze([3, 5, 10]),
 });
-export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, gungame: 11, killconfirmed: 50, rise: 50, laststanding: 3 });
+export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, gungame: 12, killconfirmed: 50, rise: 50, laststanding: 3, chamber: 5 });
 
 /** Ammo drops from a kill (TDM, FFA, Kill Confirmed and RISE). Server-owned; the sim does not see them. */
 export const AMMO_DROP_RADIUS = 1.2;

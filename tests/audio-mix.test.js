@@ -300,6 +300,7 @@ const RELOAD_CUES = {
     empty: [['charge:lmg', 'post', 6]],
   },
   p9: { tactical: [['gear', 'pre', 0], ['mag_out:pistol', 'pre', 1], ['mag_in:pistol', 'insert', 2]], empty: [['release:pistol', 'post', 3]] },
+  mantis: { tactical: [['gear', 'pre', 0], ['mag_out:pistol', 'pre', 1], ['mag_in:pistol', 'insert', 2]], empty: [['release:pistol', 'post', 3]] },
   judge: { tactical: [['gear', 'pre', 0], ['cyl:open', 'pre', 1], ['cyl:eject', 'pre', 2], ['cyl:load', 'insert', 3], ['cyl:close', 'post', 4]], empty: [] },
 };
 
@@ -373,7 +374,7 @@ test('weapon mix: every sound class has a level and a reach; small calibres are 
 
 test('equipFoley: equipping on the Arsenal Board plays the item\'s own mechanism (CONTRACT 9.12), a sound the catalogue has', () => {
   const ids = new Set(buildCatalogue().map((e) => e.id));
-  const want = { kr7: 'charge:rifle', warden: 'charge:rifle', vesper: 'charge:smg', hammer: 'cycle:pump', cinder: 'cycle:pump', longbow: 'bolt:close', bulwark: 'belt:close', p9: 'release:pistol', judge: 'cyl:close', flash: 'pin_pull', smoke: 'pin_pull' };
+  const want = { kr7: 'charge:rifle', warden: 'charge:rifle', vesper: 'charge:smg', hammer: 'cycle:pump', cinder: 'cycle:pump', longbow: 'bolt:close', bulwark: 'belt:close', p9: 'release:pistol', mantis: 'release:pistol', judge: 'cyl:close', flash: 'pin_pull', smoke: 'pin_pull' };
   for (const [id, foley] of Object.entries(want)) {
     assert.equal(equipFoley(id), foley, id);
     assert.ok(ids.has(foley), `${foley} is in the catalogue`);

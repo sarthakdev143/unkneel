@@ -14,7 +14,7 @@ import { S2C } from '../shared/protocol.js';
  */
 export function openSwap(match, p) {
   p.swapUntil = 0;
-  if (p.room.isBot || match.mode.id === 'gungame') return;
+  if (p.room.isBot || match.mode.id === 'gungame' || match.mode.id === 'chamber') return;
   const ms = match.phase === PHASE.LIVE ? SPAWN_SWAP_MS : Math.min(SPAWN_SWAP_MS, SPAWN_PROTECTION * 1000);
   p.swapUntil = match.time + ms;
   p.room.conn?.sendMsg(S2C.SPAWN_SWAP, { ms });

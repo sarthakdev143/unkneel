@@ -36,7 +36,7 @@ function view(world, hit, x, y, z, yaw) {
 }
 
 test('the rule covers every map of the catalogue', () => {
-  assert.deepEqual([...MAP_IDS].sort(), ['bluestone', 'cordon', 'drydock', 'foundry', 'railyard', 'sandhaven', 'testrange'], 'a new map: it is checked below like the others');
+  assert.deepEqual([...MAP_IDS].sort(), ['beacon', 'bluestone', 'cordon', 'drydock', 'foundry', 'railyard', 'sandhaven', 'testrange'], 'a new map: it is checked below like the others');
 });
 
 for (const name of MAP_IDS) {
@@ -68,11 +68,12 @@ const SPAWN_AIM_DEG = 10;
 const SPAWN_AIM_RANGE = 30;
 const RIVALS = { alpha: ['bravo', 'ffa'], bravo: ['alpha', 'ffa'], ffa: ['alpha', 'bravo', 'ffa'] };
 // Every map but the Proving Ground: the rotation (Cordon and Bluestone joined it on the owner's
-// word, 2026-12-06) and any map that is dev-only, which is still checked.
+// word, 2026-12-06, and Beacon Point with the seventh map, 2026-12-07) and any map that is dev-only,
+// which is still checked.
 const PLAYED = MAP_IDS.filter((id) => id !== 'testrange');
 
 test('spawn-on-spawn: every map players meet on is checked (all but the dev maps)', () => {
-  assert.deepEqual([...PLAYED].sort(), ['bluestone', 'cordon', 'drydock', 'foundry', 'railyard', 'sandhaven']);
+  assert.deepEqual([...PLAYED].sort(), ['beacon', 'bluestone', 'cordon', 'drydock', 'foundry', 'railyard', 'sandhaven']);
 });
 
 for (const name of PLAYED) {

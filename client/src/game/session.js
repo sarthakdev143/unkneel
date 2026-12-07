@@ -185,7 +185,7 @@ export function createSession(g) {
     if (g.silent()) return;
     let outcome = 'defeat';
     if (r.draw) outcome = 'draw';
-    else if ((r.mode === 'ffa' || r.mode === 'gungame' || r.mode === 'laststanding') ? r.winnerId === g.you : r.winnerTeam === g.getTeamOf(g.you)) outcome = 'victory';
+    else if ((r.mode === 'ffa' || r.mode === 'gungame' || r.mode === 'laststanding' || r.mode === 'chamber') ? r.winnerId === g.you : r.winnerTeam === g.getTeamOf(g.you)) outcome = 'victory';
     const announce = () => bus.emit(EV.MATCH_END, { result: r, outcome });
     // The end-of-match moment (7.5): the outcome is known now, so its music and its hit start here, under the
     // replay that leads to the Debrief. MATCH_END still comes when the replay is over (the Debrief).

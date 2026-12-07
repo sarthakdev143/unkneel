@@ -19,6 +19,7 @@ The announcer's voice lines are the exception: three of their five sources are *
 | m9mm | 9mm pistol shot | michorvath | https://freesound.org/people/michorvath/sounds/427592/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | P9 pistol |
 | saiga12k | Saiga 12k Gunshot(12ga) | Kobrakon47 | https://freesound.org/people/Kobrakon47/sounds/569309/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Cinder-12 semi-automatic shotgun (12 gauge, one round a take) |
 | mag357 | 357Mag.wav | Jon285 | https://freesound.org/people/Jon285/sounds/49512/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Judge .44 revolver (.357 Magnum revolver, six rounds) |
+| usp45 | Heckler & Koch USP45 | areniporgen | https://freesound.org/people/areniporgen/sounds/734062/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) (page: "Creative Commons 0"): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | Mantis .45 machine pistol (a .45 ACP pistol, one round, recorded close outdoors) |
 | punchMed0 | Impact Sounds: impactPunch_medium_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the hit marker: a punch |
 | punchMed1 | Impact Sounds: impactPunch_medium_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the hit marker: a punch |
 | punchMed2 | Impact Sounds: impactPunch_medium_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the hit marker: a punch |
@@ -203,6 +204,7 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `shot:meridian` | shot-meridian-1, shot-meridian-2, shot-meridian-3 | saiga308 |
 | `shot:cinder` | shot-cinder-1, shot-cinder-2, shot-cinder-3 | saiga12k |
 | `shot:judge` | shot-judge-1, shot-judge-2, shot-judge-3 | mag357 |
+| `shot:mantis` | shot-mantis-1, shot-mantis-2, shot-mantis-3 | usp45 |
 | `hit:marker` | hit-body-1, hit-body-2, hit-body-3, hit-body-4 | punchMed0, punchMed1, punchMed2, punchMed3 |
 | `hit:head` | hit-head-1, hit-head-2, hit-head-3 | anvil2, anvil1, bulletPing, metalLight0, metalLight1 |
 | `hit:kill` | hit-kill-1 | vscoTriangle |
@@ -432,6 +434,7 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | tuningForks | tim ring tone sharp.wav | martian | https://freesound.org/people/martian/sounds/19308/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | tinnitus: very large tuning forks ringing |
 | tyreBike | tire_thump.wav | ChemiCatz | https://freesound.org/people/ChemiCatz/sounds/267921/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:rubber: bicycle tyre hits |
 | tyrePunch | Punching rubber tire.WAV | DDT197 | https://freesound.org/people/DDT197/sounds/445781/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:rubber: a rubber tyre punched (a see-saw's shock absorber) |
+| usp45 | Heckler & Koch USP45 | areniporgen | https://freesound.org/people/areniporgen/sounds/734062/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) (page: "Creative Commons 0"): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | Mantis .45 machine pistol (a .45 ACP pistol, one round, recorded close outdoors) |
 | wharfWater | Hollow Wharf | Travesia_Sonora | https://freesound.org/people/Travesia_Sonora/sounds/332268/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:harbour: water sloshing under a wharf, Auckland harbour |
 | whipChain | Real Steel Chain-whip  (Multiple cracks) | modusmogulus | https://freesound.org/people/modusmogulus/sounds/791469/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | crack: a steel chain-whip cracking (a whip's crack is a sonic boom, like a passing round's) |
 | whipCracks | Whip Cracks.WAV | G.Lamont | https://freesound.org/people/G.Lamont/sounds/118068/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | crack: a whip cracked again and again |
@@ -467,6 +470,7 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | `distant:judge` | dist-judge-1, dist-judge-2, dist-judge-3, dist-judge-4 | dist9mm, distPistolSet, distPistolMid |
 | `distant:kr7` | dist-kr7-1, dist-kr7-2, dist-kr7-3, dist-kr7-4 | distAr15, distRifleNat, distSemi |
 | `distant:longbow` | dist-longbow-1, dist-longbow-2, dist-longbow-3, dist-longbow-4 | distRifleNat, distRifleBoom, distWoods |
+| `distant:mantis` | dist-mantis-1, dist-mantis-2, dist-mantis-3, dist-mantis-4 | usp45, distPistolMid, distPistolSet, dist9mm |
 | `distant:meridian` | dist-meridian-1, dist-meridian-2, dist-meridian-3, dist-meridian-4 | distAr15, distRifleNat, distGunFar1 |
 | `distant:p9` | dist-p9-1, dist-p9-2, dist-p9-3, dist-p9-4 | dist9mm, distPistolMid, distRange9mm |
 | `distant:vesper` | dist-vesper-1, dist-vesper-2, dist-vesper-3, dist-vesper-4 | dist9mm, distPistolFar, distRange9mm |

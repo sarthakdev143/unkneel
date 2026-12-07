@@ -19,9 +19,9 @@ const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} !~ ${
 const DEG = Math.PI / 180;
 
 test('arsenal matches the spec table', () => {
-  assert.deepEqual(WEAPON_IDS, ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'p9', 'judge', 'meridian', 'cinder']);
+  assert.deepEqual(WEAPON_IDS, ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'p9', 'judge', 'meridian', 'cinder', 'mantis']);
   assert.deepEqual(PRIMARY_IDS, ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'meridian', 'cinder']);
-  assert.deepEqual(SECONDARY_IDS, ['p9', 'judge']);
+  assert.deepEqual(SECONDARY_IDS, ['p9', 'judge', 'mantis']);
   const spec = {
     kr7: ['auto', 30, 720, 30, 22, 1],
     warden: ['semi', 20, 380, 55, 44, 1],
@@ -33,6 +33,7 @@ test('arsenal matches the spec table', () => {
     judge: ['semi', 6, 180, 70, 45, 1],
     meridian: ['semi', 10, 240, 62, 46, 1],
     cinder: ['semi', 6, 180, 16, 4, 8],
+    mantis: ['auto', 20, 900, 22, 16, 1],
   };
   for (const [id, [mode, mag, rpm, near_, far, pellets]] of Object.entries(spec)) {
     const w = WEAPONS[id];
@@ -293,7 +294,8 @@ test('equipment, melee and kill causes', () => {
   assert.equal(MELEE.cooldown, 0.9);
   assert.ok(MELEE.damage >= HEALTH_MAX && MELEE.strikeDelay < MELEE.swingTime && MELEE.swingTime < MELEE.cooldown);
   assert.deepEqual(CAUSE_IDS, [...WEAPON_IDS, 'knife', 'frag', 'fall', 'world', 'prop']);
-  assert.equal(causeIndex('knife'), 10);
+  assert.equal(causeIndex('knife'), 11);
+  assert.equal(causeIndex('mantis'), 10, 'the Mantis is the tenth kill cause');
   assert.equal(causeIndex('cinder'), 9, 'the Cinder-12 is the ninth kill cause');
   assert.equal(causeIndex('meridian'), 8, 'the Meridian is the eighth kill cause');
   assert.equal(causeIndex('nope'), -1);

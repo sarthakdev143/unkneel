@@ -567,7 +567,7 @@ export function reloadTimeline(def, empty, shells = 0) {
  */
 const EQUIP_FOLEY = Object.freeze({
   kr7: 'charge:rifle', warden: 'charge:rifle', meridian: 'charge:rifle', vesper: 'charge:smg', hammer: 'cycle:pump', cinder: 'cycle:pump', longbow: 'bolt:close', bulwark: 'belt:close',
-  p9: 'release:pistol', judge: 'cyl:close', flash: 'pin_pull', smoke: 'pin_pull',
+  p9: 'release:pistol', mantis: 'release:pistol', judge: 'cyl:close', flash: 'pin_pull', smoke: 'pin_pull',
 });
 /** @param {any} id a weapon or tactical id @returns {string|null} a catalogue sound id */
 export function equipFoley(id) {

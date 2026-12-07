@@ -215,6 +215,7 @@ export function rulesLine(mode, scoreLimit, minutes) {
   if (mode === 'gungame') return `Climb the ladder to the knife  /  ${minutes} minute limit`;
   if (mode === 'killconfirmed') return `First to ${scoreLimit} confirms  /  ${minutes} minute limit`;
   if (mode === 'laststanding') return `First to ${scoreLimit} rounds  /  ${minutes} minute limit`;
+  if (mode === 'chamber') return `One round in the chamber, first to ${scoreLimit} kills  /  ${minutes} minute limit`;
   return `First to ${scoreLimit} kills  /  ${minutes} minute limit`;
 }
 
@@ -227,6 +228,7 @@ export function modeBrief(mode) {
   if (mode === 'gungame') return 'Everyone starts on the same gun. A kill moves you up the ladder, a knife kill knocks the victim down, and the first kill with the knife wins.';
   if (mode === 'killconfirmed') return `${VERSUS}. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. First team to the confirm limit wins.`;
   if (mode === 'laststanding') return 'Every operator for themselves, played in rounds. A round ends the moment one operator is left standing, and that one takes it; nobody comes back inside a round. First to the round limit wins the match.';
+  if (mode === 'chamber') return 'Every operator for themselves, with one round in the chamber. A kill banks you another round, but a reload chambers only one, so you are always one bad pull away from having nothing at all. First to the kill limit wins the match.';
   if (mode === 'rise') return RISE_BRIEF;
   return mode === 'ffa'
     ? 'Every operator for themselves. The first to reach the kill limit wins; if time runs out, the highest score takes it.'
@@ -249,7 +251,7 @@ export function modeName(mode) {
  */
 export function outcomeOf(result, localId, localTeam) {
   if (!result || result.draw) return 'draw';
-  if (result.mode === 'ffa' || result.mode === 'gungame' || result.mode === 'laststanding') return result.winnerId !== 0 && result.winnerId === localId ? 'victory' : 'defeat';
+  if (result.mode === 'ffa' || result.mode === 'gungame' || result.mode === 'laststanding' || result.mode === 'chamber') return result.winnerId !== 0 && result.winnerId === localId ? 'victory' : 'defeat';
   return result.winnerTeam !== TEAM.NONE && result.winnerTeam === localTeam ? 'victory' : 'defeat';
 }
 

@@ -15,7 +15,7 @@
 //   fight.js  a tick with an enemy in contact; cover.js, grenade.js
 //   roam.js   what to do otherwise; errands.js the mechanics of going
 //             somewhere; team.js the shared side board
-//   skill.js  what the three difficulties and the ten weapons change
+//   skill.js  what the three difficulties and the eleven weapons change
 //   brain.js  the per-tick loop that ties them together
 //   dev/      measurement harness and navigation checks (never imported here)
 

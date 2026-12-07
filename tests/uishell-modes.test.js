@@ -72,7 +72,7 @@ test('the picker: a card per mode, the chosen one lit, and each card says the mo
     await openPicker(shell);
     assert.equal(shell.getPanel(), 'modes', 'the picker is up');
     const list = cards(shellLayer);
-    assert.deepEqual(list.map((c) => c.dataset.id), ['mode-rise', 'mode-laststanding', 'mode-tdm', 'mode-ffa', 'mode-gungame', 'mode-killconfirmed'], 'every mode the game has, one card each');
+    assert.deepEqual(list.map((c) => c.dataset.id), ['mode-rise', 'mode-laststanding', 'mode-chamber', 'mode-tdm', 'mode-ffa', 'mode-gungame', 'mode-killconfirmed'], 'every mode the game has, one card each');
     assert.ok(list[0].classList.contains('is-sel'), 'Rise is the chosen one to begin with');
     assert.equal(list[0].getAttribute('aria-checked'), 'true', 'and the card says so');
     assert.equal(list[1].getAttribute('aria-checked'), 'false', 'the others do not');
@@ -147,8 +147,8 @@ test('the keys walk the cards: Up and Down move the choice with them, and PLAY f
     dom.press('ArrowDown');
     dom.press('ArrowDown');
     dom.press('ArrowDown');
-    assert.equal(dom.doc.activeElement, card(list, 'mode-ffa'), 'and on');
-    assert.match(textOf(shellLayer.querySelector('.sh-mode__note')), /Free-For-All/, 'the foot follows the choice');
+    assert.equal(dom.doc.activeElement, card(list, 'mode-tdm'), 'and on');
+    assert.match(textOf(shellLayer.querySelector('.sh-mode__note')), /Team Deathmatch/, 'the foot follows the choice');
   });
 });
 

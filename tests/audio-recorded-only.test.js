@@ -25,11 +25,11 @@ function buf(ac, n = 4800, value = 0.3) {
   return b;
 }
 
-test('recorded-only: the world block names its 66 ids once each, every one a catalogue id; the cut ones say why', () => {
+test('recorded-only: the world block names its 67 ids once each, every one a catalogue id; the cut ones say why', () => {
   const ids = new Set(buildCatalogue().map((e) => e.id));
   const all = [...WORLD_COMBAT_IDS, ...WORLD_AMBIENCE_IDS];
-  assert.equal(all.length, 66);
-  assert.equal(new Set(all).size, 66, 'each once');
+  assert.equal(all.length, 67);
+  assert.equal(new Set(all).size, 67, 'each once');
   for (const id of all) assert.ok(ids.has(id), `${id} is a catalogue id`);
   // the gate holds this block and the foley's (rec-foley), and nothing else; the two never share an id
   for (const id of FOLEY_IDS) assert.ok(!all.includes(id), id);

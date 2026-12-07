@@ -24,13 +24,14 @@ import { gungame } from './modes/gungame.js';
 import { killconfirmed } from './modes/killconfirmed.js';
 import { rise } from './modes/rise.js';
 import { laststanding } from './modes/laststanding.js';
+import { chamber } from './modes/chamber.js';
 import { meanRating } from './accounts/rating.js';
 
 /** Unanswered pings (2 s apart) tolerated from a player in a room, and while it loads a match map. */
 const ROOM_PING_MISSES = 15;
 const LOADING_PING_MISSES = 30;
 
-const MODES = { tdm, ffa, gungame, killconfirmed, rise, laststanding };
+const MODES = { tdm, ffa, gungame, killconfirmed, rise, laststanding, chamber };
 /** A lobby nobody has touched for this long is closed and its players sent back to the menu. */
 export const LOBBY_IDLE_MS = 15 * 60000;
 const fail = (code, message) => ({ code, message });
@@ -344,6 +345,7 @@ export class Room {
     if (!record) return fail(ERR.NOT_IN_ROOM);
     // Gun Game ignores the lobby gun once the match exists: the ladder is the loadout.
     if (this.settings.mode === 'gungame' && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Gun Game chooses the weapon.');
+  if (this.settings.mode === 'chamber' && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'One in the Chamber chooses the weapon.');
     record.loadout = sanitizeLoadout(loadout);
     const match = this.match;
     const mp = match?.players.get(id);
@@ -377,7 +379,7 @@ export class Room {
    */
   holdRespawn(id, on) {
     const mp = this.match?.players.get(id);
-    if (!mp || !mp.hasEntity || this.settings.mode === 'gungame') return;
+    if (!mp || !mp.hasEntity || this.settings.mode === 'gungame' || this.settings.mode === 'chamber') return;
     mp.holdRespawn = on === true && !mp.state.alive;
   }
 

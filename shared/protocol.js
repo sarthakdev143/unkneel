@@ -1005,7 +1005,7 @@ export function applyRoomSettings(base, patch, allowedMapIds) {
     s.mapId = patch.mapId;
   }
   if ('mode' in patch) {
-    if (!MODE_IDS.includes(patch.mode)) return { ok: false, error: 'mode: must be tdm, ffa, gungame, killconfirmed, rise or laststanding' };
+    if (!MODE_IDS.includes(patch.mode)) return { ok: false, error: 'mode: must be tdm, ffa, gungame, killconfirmed, rise, laststanding or chamber' };
     s.mode = patch.mode;
   }
   if ('scoreLimit' in patch) {

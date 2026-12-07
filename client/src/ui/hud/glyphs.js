@@ -143,6 +143,22 @@ export const GLYPHS = Object.freeze({
       `M5.2 11.8L10.6 10.6Q13.8 17.6 12.8 22.4L13.2 30H3.4Q1.2 25.4 4 19.2z` +
       `${R(15, 24.6, 10.2, 1.3)}${R(23.9, 21.6, 1.3, 3)}` + P(18, 21.6, 19.6, 21.6, 19, 24.2, 17.8, 24.2),
   },
+  // Machine pistol: a folded wire stock behind the grip, a long slide, a long magazine
+  // ahead of the grip and a vertical foregrip - the silhouette of a gun that fires as fast
+  // as it can, and longer than either other side arm.
+  mantis: {
+    w: 58,
+    d:
+      R(2, 7.2, 12.4, 3.4) + R(9.6, 10.6, 3.6, 2.8) +
+      P(14, 6.6, 50, 6.6, 51.6, 7.8, 51.6, 13.2, 14, 13.2) +
+      H(16.4, 8.2, 1.1, 3.4) + H(18.7, 8.2, 1.1, 3.4) + H(21, 8.2, 1.1, 3.4) +
+      R(15, 5.3, 2.8, 1.3) + R(47.6, 5.3, 2.2, 1.3) + R(51.6, 8.6, 1.6, 2.8) +
+      R(14, 13.2, 29, 3) +
+      P(6.4, 13.4, 21, 13.4, 21, 16.8, 15.6, 29.4, 3.8, 29.4) +
+      R(23.4, 16.2, 5.6, 13.8) + H(24.6, 19.4, 3.2, 1.2) + H(24.6, 23.4, 3.2, 1.2) +
+      GUARD(29.4, 16.2, 6.2) + P(31.4, 16.2, 33, 16.2, 32.2, 19.4, 31.2, 19.4) +
+      P(36.6, 16.2, 41.4, 16.2, 40.4, 27.4, 37.6, 27.4),
+  },
   // Combat knife: clip point blade, cross guard, ribbed handle.
   knife: {
     w: 66,

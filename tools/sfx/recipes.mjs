@@ -37,6 +37,9 @@ export const REFERENCE_LUFS = Object.freeze({
   // The Cinder-12 is the same 12 gauge as the Hammer-12, so its recording sits at the same
   // level: two guns of one class are heard at one level.
   'shot:cinder': -15.9,
+  // The Mantis .45 is a machine pistol: it is louder than the P9's 9 mm service pistol and
+  // quieter than the Judge's .44 revolver, so it sits between the two on the ladder.
+  'shot:mantis': -21.8,
   'hit:marker': -22.3, 'hit:head': -18.2, 'hit:kill': -18.5,
   'sting:match_start': -12.6, 'sting:victory': -11.7, 'sting:defeat': -10.6,
   'ui:levelup': -16.2, 'ui:hover': -33.5, 'ui:click': -28.5, 'ui:back': -31.4, 'ui:confirm': -21.6,
@@ -184,6 +187,15 @@ export const GUNS = {
     src: 'mag357', takes: [0.1, 3.12, 6.245], len: 0.52, hold: 0.06, tau: 0.14, hp: 48,
     // a honky boom: the 800 Hz bark of the cylinder gap over a little low end
     eq: [['peak', 800, 1, 5], ['loshelf', 120, 0.7, 1], ['hishelf', 6000, 0.7, -3]], mech: 0, thump: [60, 0.06, 0.28],
+  },
+  mantis: {
+    src: 'usp45', takes: [0.06], len: 0.32, hold: 0.045, tau: 0.085, hp: 70,
+    // The Mantis .45: one round of a .45 ACP pistol, recorded close outdoors. The big cartridge
+    // puts the report's weight low - the 500 Hz push is the gas and the barrel's own note - and
+    // there is nothing bright in a slow, heavy round, so the top is rolled off. The slide cycles
+    // fifteen times a second and is the loudest part of the weapon, as it is on the machine
+    // pistols that sound like this one; it sits under the report, mixed at 0.16.
+    eq: [['peak', 500, 0.9, 5], ['loshelf', 130, 0.7, 2], ['hishelf', 6000, 0.7, -3]], mech: 0.16, thump: [70, 0.04, 0.24],
   },
 };
 

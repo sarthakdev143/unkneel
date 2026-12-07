@@ -22,6 +22,7 @@ import { gungame } from './modes/gungame.js';
 import { killconfirmed } from './modes/killconfirmed.js';
 import { rise } from './modes/rise.js';
 import { laststanding } from './modes/laststanding.js';
+import { chamber } from './modes/chamber.js';
 import { stepDowns, finishDowned } from './downs.js';
 import { bountyOnLeave } from './bounty.js';
 import { botDifficulty } from './accounts/rating.js';
@@ -29,7 +30,7 @@ import { botDifficulty } from './accounts/rating.js';
 /** @typedef {import('../shared/types.js').GameEvent} GameEvent */
 /** @typedef {import('../shared/types.js').MatchInfo} MatchInfo */
 
-const MODES = { tdm, ffa, gungame, killconfirmed, rise, laststanding };
+const MODES = { tdm, ffa, gungame, killconfirmed, rise, laststanding, chamber };
 const BLAST_SLOTS = 8;
 let nextMatchId = 1;
 

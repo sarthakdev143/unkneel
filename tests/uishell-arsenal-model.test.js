@@ -46,7 +46,7 @@ test('statBars: a previewed weapon shows its gain in green and its loss in red a
 
 test('rangeBand and classLine: the class and its range in plain words', () => {
   const bands = Object.fromEntries([...PRIMARY_IDS, ...SECONDARY_IDS].map((id) => [id, rangeBand(WEAPONS[id])]));
-  assert.deepEqual(bands, { kr7: 'Mid range', warden: 'Long range', vesper: 'Close range', hammer: 'Close range', longbow: 'Long range', bulwark: 'Mid range', meridian: 'Long range', cinder: 'Close range', p9: 'Close range', judge: 'Close range' });
+  assert.deepEqual(bands, { kr7: 'Mid range', warden: 'Long range', vesper: 'Close range', hammer: 'Close range', longbow: 'Long range', bulwark: 'Mid range', meridian: 'Long range', cinder: 'Close range', p9: 'Close range', judge: 'Close range', mantis: 'Close range' });
   assert.equal(classLine(WEAPONS.longbow), 'Sniper rifle · Long range');
   assert.equal(classLine(WEAPONS.kr7), 'Assault rifle · Mid range');
   assert.equal(classLine(EQUIPMENT.flash), 'Tactical');
@@ -184,7 +184,7 @@ test('arsenal pictures: one per weapon and finish, under the public folder', () 
   assert.equal(finishArt('apex'), 'art/arsenal/finish-apex.webp');
   for (const id of [...SECONDARY_IDS, ...TACTICAL_IDS]) assert.ok(CARD_NOTES[id], `${id} has a one-line subtitle`);
   // A phone's narrow card names the class the way shooters do.
-  assert.deepEqual([...PRIMARY_IDS, ...SECONDARY_IDS].map((id) => SHORT_CLASS[id]), ['AR', 'BR', 'SMG', 'Shotgun', 'Sniper', 'LMG', 'DMR', 'Shotgun', 'Pistol', 'Revolver']);
+  assert.deepEqual([...PRIMARY_IDS, ...SECONDARY_IDS].map((id) => SHORT_CLASS[id]), ['AR', 'BR', 'SMG', 'Shotgun', 'Sniper', 'LMG', 'DMR', 'Shotgun', 'Pistol', 'Revolver', 'Machine pistol']);
 });
 
 test('tabView: each tab is its number and its primary\'s name (never a role); a locked one says Locked and "Level N"; a press on it says when it opens', () => {
