@@ -71,6 +71,14 @@ export function createMatchPlayer(match, roomPlayer) {
     respawnAt: 0,
     /** Dead and on the loadout board: the respawn waits (room.holdRespawn), up to RESPAWN_HOLD_MAX after the death. */
     holdRespawn: false,
+    /**
+     * LAST STANDING (6.4): out of the round. A player who dies inside a round is eliminated for
+     * it: no respawn until the next round opens (stepRegenAndRespawn skips an eliminated player).
+     * False in every other mode, and at every round's opening.
+     */
+    eliminated: false,
+    /** LAST STANDING (6.4): the rounds won, the score of the mode. 0 in every other mode. */
+    roundsWon: 0,
     lastDamageAt: -1e9,
     damageLog: [],
     damageLogHead: 0,
@@ -381,7 +389,7 @@ export function stepRegenAndRespawn(match) {
       // On the knees (RISE) nothing heals: the down health only ever goes down.
       if (s.downed) continue;
       if (s.health < HEALTH_MAX && time - p.lastDamageAt >= REGEN_DELAY * 1000) s.health = Math.min(HEALTH_MAX, s.health + REGEN_RATE * DT);
-    } else if (canSpawn && time >= p.respawnAt && (!p.holdRespawn || time >= p.lastDeathAt + RESPAWN_HOLD_MAX * 1000)) {
+    } else if (!p.eliminated && canSpawn && time >= p.respawnAt && (!p.holdRespawn || time >= p.lastDeathAt + RESPAWN_HOLD_MAX * 1000)) {
       spawnPlayer(match, p);
     }
   }

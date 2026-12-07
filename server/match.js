@@ -21,6 +21,7 @@ import { ffa } from './modes/ffa.js';
 import { gungame } from './modes/gungame.js';
 import { killconfirmed } from './modes/killconfirmed.js';
 import { rise } from './modes/rise.js';
+import { laststanding } from './modes/laststanding.js';
 import { stepDowns, finishDowned } from './downs.js';
 import { bountyOnLeave } from './bounty.js';
 import { botDifficulty } from './accounts/rating.js';
@@ -28,7 +29,7 @@ import { botDifficulty } from './accounts/rating.js';
 /** @typedef {import('../shared/types.js').GameEvent} GameEvent */
 /** @typedef {import('../shared/types.js').MatchInfo} MatchInfo */
 
-const MODES = { tdm, ffa, gungame, killconfirmed, rise };
+const MODES = { tdm, ffa, gungame, killconfirmed, rise, laststanding };
 const BLAST_SLOTS = 8;
 let nextMatchId = 1;
 
@@ -102,6 +103,11 @@ export class Match {
     this.teamScores = [0, 0];
     /** Dog tags. Null outside Kill Confirmed, so other modes cannot grow one by accident. */
     this.tags = this.mode.id === 'killconfirmed' ? [] : null;
+    /**
+     * LAST STANDING (6.4): the round bookkeeping - the match's own deadline, the round that is
+     * over, and how many operators the round opened with. Null in every other mode.
+     */
+    this.rounds = this.mode.id === 'laststanding' ? { deadline: 0, over: false, started: 0 } : null;
     this.nextTagId = 1;
     /** Ammo drops from a kill (6.4a). Null in Gun Game, which already hands out ammo. */
     this.ammoDrops = ammoDropsFor(this.mode.id);

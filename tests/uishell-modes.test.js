@@ -64,20 +64,27 @@ async function openPicker(shell) {
 
 /** The cards of the picker, in the picker's order. */
 const cards = (shellLayer) => [...shellLayer.querySelectorAll('.sh-mode__card')];
+/** The card of a mode, by its id: the picker's order may change, a mode's card cannot. */
+const card = (list, id) => list.find((c) => c.dataset.id === id);
 
 test('the picker: a card per mode, the chosen one lit, and each card says the mode, its numbers and its rule', opts, async () => {
   await withShell(async ({ shell, shellLayer, sent }) => {
     await openPicker(shell);
     assert.equal(shell.getPanel(), 'modes', 'the picker is up');
     const list = cards(shellLayer);
-    assert.deepEqual(list.map((c) => c.dataset.id), ['mode-rise', 'mode-tdm', 'mode-ffa', 'mode-gungame', 'mode-killconfirmed'], 'every mode the game has, one card each');
+    assert.deepEqual(list.map((c) => c.dataset.id), ['mode-rise', 'mode-laststanding', 'mode-tdm', 'mode-ffa', 'mode-gungame', 'mode-killconfirmed'], 'every mode the game has, one card each');
     assert.ok(list[0].classList.contains('is-sel'), 'Rise is the chosen one to begin with');
     assert.equal(list[0].getAttribute('aria-checked'), 'true', 'and the card says so');
     assert.equal(list[1].getAttribute('aria-checked'), 'false', 'the others do not');
-    assert.match(textOf(list[1]), /Team Deathmatch/, 'the card names the mode');
-    assert.match(textOf(list[1]), /First to 50 kills/, 'its numbers');
-    assert.match(textOf(list[1]), /Crown against Unbowed/, 'and its rule');
-    assert.match(textOf(list[3]), /Climb the ladder/, 'Gun Game says its own rule');
+    const tdm = card(list, 'mode-tdm');
+    assert.match(textOf(tdm), /Team Deathmatch/, 'the card names the mode');
+    assert.match(textOf(tdm), /First to 50 kills/, 'its numbers');
+    assert.match(textOf(tdm), /Crown against Unbowed/, 'and its rule');
+    const last = card(list, 'mode-laststanding');
+    assert.match(textOf(last), /Last Standing/, 'the Last Standing card names its mode');
+    assert.match(textOf(last), /First to 3 rounds/, 'and says what wins it');
+    assert.match(textOf(last), /round/i, 'and what a round is');
+    assert.match(textOf(card(list, 'mode-gungame')), /Climb the ladder/, 'Gun Game says its own rule');
     assert.deepEqual(sent, [], 'nothing asked for yet: a picker is not a match request');
   });
 });
@@ -86,10 +93,11 @@ test('a card chooses the mode: it lights, the foot says what PLAY will play, and
   await withShell(async ({ shell, shellLayer, sent, dom }) => {
     await openPicker(shell);
     const list = cards(shellLayer);
-    dom.tap(list[2]);
-    assert.ok(list[2].classList.contains('is-sel'), 'the pressed card is the chosen one');
+    const ffa = card(list, 'mode-ffa');
+    dom.tap(ffa);
+    assert.ok(ffa.classList.contains('is-sel'), 'the pressed card is the chosen one');
     assert.ok(!list[0].classList.contains('is-sel'), 'and the old one is not');
-    assert.equal(list[2].getAttribute('aria-checked'), 'true');
+    assert.equal(ffa.getAttribute('aria-checked'), 'true');
     assert.match(textOf(shellLayer.querySelector('.sh-mode__note')), /Free-For-All/, 'the foot says what PLAY will play');
     assert.match(textOf(shellLayer.querySelector('[data-id="play-mode"]')), /Play/, 'the foot has a Play');
     // PLAY: the Quick match in the chosen mode, and the picker is gone.
@@ -107,7 +115,7 @@ test('the mode is remembered: PLAY\'s corner follows the choice, and the next Ho
     await withShell(async ({ shell, shellLayer, dom }) => {
       await openPicker(shell);
       const list = cards(shellLayer);
-      dom.tap(list[3]);
+      dom.tap(card(list, 'mode-gungame'));
       // PLAY's corner, behind the picker, follows at once.
       const tag = shellLayer.querySelector('[data-id="modes"]');
       assert.match(textOf(tag), /Gun Game/, "PLAY's corner follows the choice");
@@ -117,7 +125,7 @@ test('the mode is remembered: PLAY\'s corner follows the choice, and the next Ho
     await withShell(async ({ shell, shellLayer }) => {
       await openPicker(shell);
       const list = cards(shellLayer);
-      assert.ok(list[3].classList.contains('is-sel'), 'Gun Game is the chosen one to begin with');
+      assert.ok(card(list, 'mode-gungame').classList.contains('is-sel'), 'Gun Game is the chosen one to begin with');
       assert.match(textOf(shellLayer.querySelector('[data-id="modes"]')), /Gun Game/, "and PLAY's corner names it");
     });
   } finally {
@@ -138,7 +146,8 @@ test('the keys walk the cards: Up and Down move the choice with them, and PLAY f
     assert.ok(list[0].classList.contains('is-sel'), 'the choice came back');
     dom.press('ArrowDown');
     dom.press('ArrowDown');
-    assert.equal(dom.doc.activeElement, list[2], 'and on');
+    dom.press('ArrowDown');
+    assert.equal(dom.doc.activeElement, card(list, 'mode-ffa'), 'and on');
     assert.match(textOf(shellLayer.querySelector('.sh-mode__note')), /Free-For-All/, 'the foot follows the choice');
   });
 });

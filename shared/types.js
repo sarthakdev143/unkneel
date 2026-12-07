@@ -12,7 +12,7 @@
 /** @typedef {[number, number, number]} Vec3Tuple  [x, y, z] metres (map data) */
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
-/** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'|'rise'} ModeId */
+/** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'|'rise'|'laststanding'} ModeId */
 /** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'|'meridian'|'cinder'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
 /** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'|'prop'} CauseId  what dealt damage / killed */

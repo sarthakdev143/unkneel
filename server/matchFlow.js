@@ -6,6 +6,7 @@
 import { PHASE, ANNOUNCE, PREROUND_MS, TEAM, TICK_RATE } from '../shared/constants.js';
 import { S2C } from '../shared/protocol.js';
 import { samplePresence } from './matchReport.js';
+import { spawnPlayer } from './matchPlayers.js';
 import { aliveMsOf, weaponRows } from './matchStats.js';
 import { bountyOnEnd } from './bounty.js';
 
@@ -69,6 +70,23 @@ export function preroundMs(match) {
 }
 
 /**
+ * LAST STANDING (6.4): open the next round. The match goes back to its pre-round, its phase clock
+ * is re-armed and everyone is back in the world, full: the round's dead do not wait for a respawn,
+ * they are on their feet again for the next round. Only that mode calls this; every other mode's
+ * flow is untouched.
+ * @param {import('./match.js').Match} match
+ */
+export function restartRound(match) {
+  match.phase = PHASE.PREROUND;
+  match.phaseEndsAt = match.time + PREROUND_MS;
+  for (const p of match.players.values()) {
+    if (!p.hasEntity) continue;
+    p.eliminated = false;
+    spawnPlayer(match, p);
+  }
+}
+
+/**
  * A human just loaded during the pre-round (Match.onLoaded): when that makes it a short one (the
  * opener of a fresh Quick Play room, alone, who missed the load wait), it restarts at QUICK_PREROUND_MS
  * from now, shorter or longer than what was left: the opener always gets the whole short pre-round
@@ -91,7 +109,7 @@ function buildResult(match, reason, draw, winnerTeam, winnerId) {
   for (const p of match.players.values()) {
     rows.push({
       id: p.id, name: p.room.name, team: p.room.team, isBot: !!p.room.isBot, kills: p.score.kills, deaths: p.score.deaths,
-      assists: p.score.assists, score: p.score.score, headshots: p.headshots, bestStreak: p.bestStreak,
+      assists: p.score.assists, score: match.mode.scoreOf ? match.mode.scoreOf(p) : p.score.score, headshots: p.headshots, bestStreak: p.bestStreak,
       // The server's own count (6.7 accuracy): what the Debrief recap says of the player's aim.
       shots: p.shots, hits: p.shotsHit,
       // RISE: the rises earned and the downed enemies finished by hand (0 in every other mode).
@@ -159,8 +177,11 @@ function announceNearVictory(match, flow) {
     return;
   }
   if (match.teamScores[0] < threshold) return;
+  // The number the limit counts: kills in FFA and Gun Game, the rounds won in LAST STANDING.
+  const progressOf = match.mode.progressOf || ((p) => p.score.kills);
   for (const p of match.players.values()) {
-    if (p.nearVictory || p.score.kills < threshold || p.score.kills >= limit) continue;
+    const at = progressOf(p);
+    if (p.nearVictory || at < threshold || at >= limit) continue;
     p.nearVictory = true;
     announce(match, ANNOUNCE.NEAR_VICTORY, 0, p.id);
   }
@@ -252,8 +273,13 @@ export function stepPhase(match) {
     case PHASE.PREROUND:
       if (time < match.phaseEndsAt) return false;
       match.phase = PHASE.LIVE;
-      match.liveStartedAt = time;
-      match.phaseEndsAt = time + match.settings.timeLimit * 60000;
+      // A mode played in rounds (LAST STANDING) keeps its own clock: it says how the match's time
+      // limit runs across its rounds. Every other mode's clock is the one below.
+      if (match.mode.onLive) match.mode.onLive(match);
+      else {
+        match.liveStartedAt = time;
+        match.phaseEndsAt = time + match.settings.timeLimit * 60000;
+      }
       // The idle clock only runs while the round is live.
       for (const p of match.players.values()) p.lastInputChangeAt = time;
       announce(match, ANNOUNCE.MATCH_LIVE, 0, 0);

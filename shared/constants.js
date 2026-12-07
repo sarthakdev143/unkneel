@@ -90,16 +90,16 @@ export const MAX_BOTS = 11;
 export const TEAM = Object.freeze({ NONE: 0, ALPHA: 1, BRAVO: 2 });
 export const TEAM_NAMES = Object.freeze(['', 'CROWN', 'UNBOWED']);
 export const TEAM_KEYS = Object.freeze(['ffa', 'alpha', 'bravo']);
-export const MODE = Object.freeze({ TDM: 'tdm', FFA: 'ffa', GUNGAME: 'gungame', KILLCONFIRMED: 'killconfirmed', RISE: 'rise' });
-export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise']);
+export const MODE = Object.freeze({ TDM: 'tdm', FFA: 'ffa', GUNGAME: 'gungame', KILLCONFIRMED: 'killconfirmed', RISE: 'rise', LASTSTANDING: 'laststanding' });
+export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise', 'laststanding']);
 /**
  * The Quick Play pools (`quickPlay.mode`): one per mode (2026-12-06, Home's mode row). PLAY's is rise
  * (also when no mode is sent, so an older client still lands in Rise).
  */
-export const QUICK_PLAY_MODES = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise']);
-export const MODE_NAMES = Object.freeze({ tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed', rise: 'Rise' });
+export const QUICK_PLAY_MODES = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise', 'laststanding']);
+export const MODE_NAMES = Object.freeze({ tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed', rise: 'Rise', laststanding: 'Last Standing' });
 
-/** Team Deathmatch, Kill Confirmed and Rise share a side. Free-for-all and Gun Game do not. @param {string} mode */
+/** Team Deathmatch, Kill Confirmed and Rise share a side. Free-for-all, Gun Game and Last Standing do not. @param {string} mode */
 export function isTeamMode(mode) {
   return mode === MODE.TDM || mode === MODE.KILLCONFIRMED || mode === MODE.RISE;
 }
@@ -667,8 +667,10 @@ export const SCORE_LIMITS = Object.freeze({
   killconfirmed: Object.freeze([25, 50, 75]),
   // Eliminations. A drop does not score.
   rise: Object.freeze([25, 50, 75, 100]),
+  // Rounds won (LAST STANDING). A round's kills do not score.
+  laststanding: Object.freeze([3, 5, 7]),
 });
-export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, gungame: 11, killconfirmed: 50, rise: 50 });
+export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, gungame: 11, killconfirmed: 50, rise: 50, laststanding: 3 });
 
 /** Ammo drops from a kill (TDM, FFA, Kill Confirmed and RISE). Server-owned; the sim does not see them. */
 export const AMMO_DROP_RADIUS = 1.2;
