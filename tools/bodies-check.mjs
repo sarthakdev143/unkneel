@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromePath, glArgs } from './lib/chrome.mjs';
+import { holdMatchClocks } from './lib/endMatch.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -287,7 +288,7 @@ async function holdStill(match, page) {
       if (mp.room?.isBot) mp.brain = IDLE_BRAIN;
       else mp.lastInputChangeAt = match.time;
     }
-    if (match.phase === PHASE.LIVE) match.phaseEndsAt = Math.max(match.phaseEndsAt, match.time + 300000);
+    holdMatchClocks(match);
   };
   hold();
   const timer = setInterval(hold, 500);

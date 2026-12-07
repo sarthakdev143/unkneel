@@ -2,7 +2,7 @@
 // unit-tested under Node (tests/uishell-model.test.js).
 
 import { TRAINING_FAILED } from '../../core/sessionKind.js';
-import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAME_NAME, PHASE, isTeamMode } from '../../../../shared/constants.js';
+import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAME_NAME, PHASE, isTeamMode, isRoundMode } from '../../../../shared/constants.js';
 import { UNLOCK_BY_ID, UNLOCKS, levelInfo, totalXpFor } from '../../../../shared/progression.js';
 import { causeName } from '../../../../shared/weapons.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
@@ -213,9 +213,11 @@ export function kdRatio(kills, deaths) {
  */
 export function rulesLine(mode, scoreLimit, minutes) {
   if (mode === 'gungame') return `Climb the ladder to the knife  /  ${minutes} minute limit`;
-  if (mode === 'killconfirmed') return `First to ${scoreLimit} confirms  /  ${minutes} minute limit`;
+  if (mode === 'killconfirmed') return `Take the tags, first to ${scoreLimit} rounds  /  ${minutes} minute limit`;
   if (mode === 'laststanding') return `First to ${scoreLimit} rounds  /  ${minutes} minute limit`;
   if (mode === 'chamber') return `One round in the chamber, first to ${scoreLimit} kills  /  ${minutes} minute limit`;
+  // The modes played in rounds (6.8): the limit counts the rounds won, never the kills.
+  if (isRoundMode(mode)) return `First to ${scoreLimit} rounds  /  ${minutes} minute limit`;
   return `First to ${scoreLimit} kills  /  ${minutes} minute limit`;
 }
 
@@ -226,13 +228,13 @@ const VERSUS = `${word(TEAM_NAMES[TEAM.ALPHA])} against ${word(TEAM_NAMES[TEAM.B
 /** What the mode asks of the player, for the loading screen. @param {'tdm'|'ffa'|'gungame'} mode */
 export function modeBrief(mode) {
   if (mode === 'gungame') return 'Everyone starts on the same gun. A kill moves you up the ladder, a knife kill knocks the victim down, and the first kill with the knife wins.';
-  if (mode === 'killconfirmed') return `${VERSUS}. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. First team to the confirm limit wins.`;
+  if (mode === 'killconfirmed') return `${VERSUS}, played in rounds. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. The side with the more confirms takes the round, and the first team to the round limit wins the match.`;
   if (mode === 'laststanding') return 'Every operator for themselves, played in rounds. A round ends the moment one operator is left standing, and that one takes it; nobody comes back inside a round. First to the round limit wins the match.';
   if (mode === 'chamber') return 'Every operator for themselves, with one round in the chamber. A kill banks you another round, but a reload chambers only one, so you are always one bad pull away from having nothing at all. First to the kill limit wins the match.';
-  if (mode === 'rise') return RISE_BRIEF;
+  if (mode === 'rise') return `${RISE_BRIEF} Played in rounds: the side with the more eliminations takes the round.`;
   return mode === 'ffa'
-    ? 'Every operator for themselves. The first to reach the kill limit wins; if time runs out, the highest score takes it.'
-    : `${VERSUS}. The first team to reach the kill limit wins; if time runs out, the team ahead takes it.`;
+    ? 'Every operator for themselves, played in rounds. The operator with the more kills takes the round, and the first to the round limit wins the match.'
+    : `${VERSUS}, played in rounds. The side with the more kills takes the round, and the first team to the round limit wins the match.`;
 }
 
 /** RISE (CONTRACT 6.4) in a sentence: the lobby's mode brief (modeBrief). The loading screen names the mode only. */
@@ -292,12 +294,15 @@ export function matchTerms(mapName, mode, scoreLimit, minutes) {
 }
 
 /**
- * How a match of this mode is won: "First to 50 kills" (a finish is a kill: one word for the score
- * everywhere, polish 3), "First to 30 confirms", "First kill with the knife". The lobby's and the
+ * How a match of this mode is won: "First to 5 rounds" in the modes played in rounds (6.8),
+ * "First to 5 kills" in One in the Chamber, "First kill with the knife". The lobby's and the
  * loading screen's words.
  */
 export function matchGoal(mode, scoreLimit) {
-  return mode === 'gungame' ? 'First kill with the knife' : mode === 'killconfirmed' ? `First to ${scoreLimit} confirms` : mode === 'laststanding' ? `First to ${scoreLimit} rounds` : `First to ${scoreLimit} kills`;
+  // The modes played in rounds (6.8) are won by the rounds, not by the kills.
+  if (mode === 'gungame') return 'First kill with the knife';
+  if (isRoundMode(mode)) return `First to ${scoreLimit} rounds`;
+  return `First to ${scoreLimit} kills`;
 }
 
 /**
@@ -326,7 +331,7 @@ export function ownTeamKey(room, you) {
  * @param {'score'|'time'|'forfeit'|string} reason @param {string} [mode]
  */
 export function reasonLabel(reason, mode) {
-  if (reason === 'score') return mode === 'killconfirmed' || mode === 'gungame' ? 'Score limit reached' : mode === 'laststanding' ? 'Round limit reached' : 'Kill limit reached';
+  if (reason === 'score') return isRoundMode(mode) ? 'Round limit reached' : mode === 'gungame' ? 'Score limit reached' : 'Kill limit reached';
   if (reason === 'time') return 'Time expired';
   if (reason === 'forfeit') return 'Opposition withdrew';
   return 'Match complete';

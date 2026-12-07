@@ -415,7 +415,11 @@ test('frag: cover blocks the blast, and killing yourself is a suicide nobody sco
   assert.equal(kill.medals, 0);
   assert.equal(thrower.score.kills, 0);
   assert.equal(thrower.score.deaths, 1);
-  assert.deepEqual(match.teamScores, [0, 0], 'no team scores for a suicide');
+  // The side's score counts the rounds it has won (6.8): the thrower wiped its own side with its
+  // own grenade, so the round was over and the side that was left took it. The suicide itself scored
+  // nobody: not a kill, not first blood.
+  assert.deepEqual(match.teamScores, [0, 1], 'the round was over: the side that is left took it');
+  assert.equal(thrower.roundScore, 0, 'and the suicide is nobody\'s score in the round');
   assert.equal(match.firstBlood, false, 'and it is not first blood');
 });
 

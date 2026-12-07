@@ -129,7 +129,8 @@ test('a private room, and a Quick Play room\'s next match: the normal pre-round,
   loaded(w, a);
   w.pumpFor(QUICK_PREROUND_MS + 200);
   assert.equal(room.match.phase, PHASE.LIVE);
-  room.match.phaseEndsAt = room.match.time + 50;
+  // The match's own clock ends it (6.8): the phase's clock is the round's.
+  room.match.matchEndsAt = room.match.time + 50;
   w.pumpFor(300);
   assert.equal(room.match.phase, PHASE.POST);
   w.manager.handle(a, { t: C2S.PLAY_AGAIN, name: 'Again' });

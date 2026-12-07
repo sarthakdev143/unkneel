@@ -62,7 +62,7 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
     const on = (sel) => !q(sel).classList.contains('is-hidden');
     screen.show();
     assert.equal(textOf(q('.sh-loading__map')), 'Drydock');
-    assert.equal(textOf(q('.sh-loading__rules')), 'Team Deathmatch · First to 50 kills');
+    assert.equal(textOf(q('.sh-loading__rules')), 'Team Deathmatch · First to 50 rounds');
     assert.equal(textOf(q('.sh-loading__team')), `You are ${TEAM_NAMES[TEAM.ALPHA]}`);
     assert.equal(q('.sh-loading__team').dataset.team, 'alpha', 'in its team\'s colour');
     assert.equal(on('.sh-loading__live'), false, 'a match that has not started says nothing of it');
@@ -78,12 +78,18 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
     // Joining a match already running.
     phase = PHASE.LIVE;
     screen.show();
-    assert.equal(textOf(q('.sh-loading__live')), `Match in progress · ${TEAM_NAMES[TEAM.ALPHA]} 12 — 9 ${TEAM_NAMES[TEAM.BRAVO]} · 6:41 left`);
+    // 6.8: in the modes played in rounds the clock on screen is the round's, so the line says whose clock it is.
+    assert.equal(textOf(q('.sh-loading__live')), `Match in progress · ${TEAM_NAMES[TEAM.ALPHA]} 12 — 9 ${TEAM_NAMES[TEAM.BRAVO]} · 6:41 left in the round`);
     screen.hide();
     // Free-for-all: no side to name.
     mode = 'ffa';
     screen.show();
     assert.equal(on('.sh-loading__team'), false);
+    assert.equal(textOf(q('.sh-loading__live')), 'Match in progress · 6:41 left in the round');
+    screen.hide();
+    // A mode that is not played in rounds: the clock is the match's own, and the line says only that.
+    mode = 'gungame';
+    screen.show();
     assert.equal(textOf(q('.sh-loading__live')), 'Match in progress · 6:41 left');
     screen.hide();
     // From the eleventh match, no tip; Training never has one and is never counted.

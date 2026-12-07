@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { PHASE } from '../shared/constants.js';
+import { endMatchNow } from './lib/endMatch.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -120,7 +121,7 @@ async function endMatch(page, stats = {}) {
   mp.shotsHit = stats.hits ?? 41;
   match.liveStartedAt -= 130000;
   for (const p of match.players.values()) p.joinedAt -= 130000;
-  match.phaseEndsAt = match.time + 50;
+  endMatchNow(match, 50);
 }
 /** What the Debrief's right side, the Match report (CONTRACT 9.12), is doing now. */
 const right = (page) => page.evaluate(() => {

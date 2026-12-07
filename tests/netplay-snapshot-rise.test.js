@@ -70,7 +70,7 @@ function truthOf(match, recipient) {
   const self = recipient.hasEntity ? clonePlayerState(recipient.state) : null;
   const timeLeft = match.phaseEndsAt > 0 ? Math.max(0, Math.round(match.phaseEndsAt - time)) : 0;
   const projectiles = match.projectiles.map((p) => packProjectile({ id: p.id, kind: p.kindIndex, x: p.x, y: p.y, z: p.z, owner: p.owner }));
-  const arr = [HOT.SNAPSHOT, match.tick, Math.round(time), self ? self.lastSeq : 0, match.phase, timeLeft, match.teamScores[0], match.teamScores[1],
+  const arr = [HOT.SNAPSHOT, match.tick, Math.round(time), self ? self.lastSeq : 0, match.phase, timeLeft, match.teamScores[0], match.teamScores[1], match.round,
     self ? packPlayerState(self) : 0, rows, projectiles, match.smokes.map(packSmoke), match.events.map((ev) => packEvent(ev, match.tick)),
     fresh ? match.order.map((p) => packScoreRow(p.score)) : 0];
   return {
@@ -193,7 +193,7 @@ function createLink(h, client, { rng, drop = 0, maxDelay = 0, ackLag = 0, ackLos
 }
 
 test('RISE through lossy, reordering, late-acking links and a reconnect: every frame rebuilt is the server\'s world', () => {
-  const h = createHarness({ humans: 2, bots, settings: { mode: 'rise', mapId: 'drydock', botCount: 6, timeLimit: 10, scoreLimit: 100 }, seed: 1717 });
+  const h = createHarness({ humans: 2, bots, settings: { mode: 'rise', mapId: 'drydock', botCount: 6, timeLimit: 10, scoreLimit: 9 }, seed: 1717 });
   const [a, b] = h.clients;
   const aId = a.id;
   const match = h.match;

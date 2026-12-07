@@ -2,7 +2,8 @@
 // where there is one: firstmin-1). The game's logo, small, top left. Low on the left, three lines a player
 // reads in under two seconds: the map's name (big), one rules line ("TEAM DEATHMATCH · FIRST TO 50"), and
 // "YOU ARE CROWN" in the team's colour; when the match is already running, "MATCH IN PROGRESS · CROWN 12 — 9
-// UNBOWED · 6:41 LEFT". Along the foot one thin line labelled "Deploying" (no percentage, no stage words),
+// UNBOWED · 6:41 LEFT" (in the modes played in rounds, 6.8, the clock on screen is the round's, so the
+// line says "6:41 LEFT IN THE ROUND"). Along the foot one thin line labelled "Deploying" (no percentage, no stage words),
 // which the browser animates (a transform transition toward the next milestone, never to it, never
 // backwards: it moves while the world's build holds the frames), with a glint running along it. One short
 // tip (at most 80 characters) only in a player's first ten matches, never in Training, and none in a Rise
@@ -13,7 +14,7 @@
 import './loading.css';
 import './v3.css';
 import { EV } from '../../../../shared/events.js';
-import { PHASE, TEAM, TEAM_NAMES, isTeamMode } from '../../../../shared/constants.js';
+import { PHASE, TEAM, TEAM_NAMES, isTeamMode, isRoundMode } from '../../../../shared/constants.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, setText, setClass } from './dom.js';
 import { createKeyArt } from './keyart.js';
@@ -42,12 +43,16 @@ export function loadingRules(match) {
   return `${modeName(match.mode)} · ${matchGoal(match.mode, match.scoreLimit)}`;
 }
 
-/** "MATCH IN PROGRESS · CROWN 12 — 9 UNBOWED · 6:41 LEFT", or '' for a match that has not started. */
+/**
+ * "MATCH IN PROGRESS · CROWN 12 — 9 UNBOWED · 6:41 LEFT" ("... LEFT IN THE ROUND" in the modes played
+ * in rounds, 6.8), or '' for a match that has not started.
+ */
 export function inProgressLine(match, phase, scores, msLeft) {
   if (!match || phase !== PHASE.LIVE) return '';
   const parts = ['Match in progress'];
   if (isTeamMode(match.mode) && scores) parts.push(`${TEAM_NAMES[TEAM.ALPHA]} ${scores[0]} — ${scores[1]} ${TEAM_NAMES[TEAM.BRAVO]}`);
-  if (msLeft > 0) parts.push(`${formatClock(msLeft)} left`);
+  // In the modes played in rounds (6.8) the clock on screen is the round's, so the line says so.
+  if (msLeft > 0) parts.push(isRoundMode(match.mode) ? `${formatClock(msLeft)} left in the round` : `${formatClock(msLeft)} left`);
   return parts.join(' · ');
 }
 

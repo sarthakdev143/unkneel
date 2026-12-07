@@ -19,6 +19,7 @@ import { applyDamage } from '../server/combat.js';
 import { dropPlayer } from '../server/downs.js';
 import { IDLE_BRAIN } from '../server/botApi.js';
 import { PHASE, ZONE } from '../shared/constants.js';
+import { endMatchNow } from './lib/endMatch.mjs';
 import { C2S } from '../shared/protocol.js';
 
 const arg = (name, fallback) => {
@@ -336,7 +337,7 @@ async function shotsRun() {
     // The end: the Debrief's ground fades in over the frozen last frame (frozen 110 ms into its 250).
     await page.evaluate(() => window.__p3.arm('debrief', 'app:state', '.sh-post__plate', 110, (p) => p.state === 'postmatch'));
     if (match.phase !== PHASE.LIVE) throw new Error('the match is not live');
-    match.phaseEndsAt = match.time + 300;
+    endMatchNow(match);
     const deb = await waitHit(page, 'debrief', 30000);
     const pop = await page.evaluate(() => getComputedStyle(document.querySelector('.sh-post__plate')).opacity);
     check('the Debrief arrives in a fade', deb === 'frozen' && Number(pop) > 0.1 && Number(pop) < 0.95, `${deb}, opacity ${pop}`);

@@ -53,6 +53,10 @@
 // 2026-12-08 (wave 16: the scoreboard's rows, and the confirms on the wire): `buildId` and `protocol` only
 // again (PROTOCOL 27: every ResultRow carries Kill Confirmed's confirms and denies); every stream hash, the
 // ammo and the events came out as before (the cam kept as main's snapshot).
+// 2026-12-08 (wave 18: the round layer): `buildId` and `protocol` only again, for the new shared constants of
+// the round layer (PROTOCOL 28, ROUND_MS, SCORE_LIMITS, DEFAULT_SCORE_LIMIT and ANNOUNCE.ROUND_WON in BUILD_ID)
+// and PROTOCOL 28 for the protocol row; every stream hash, the ammo and the events came out as before (the cam
+// kept as main's snapshot).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

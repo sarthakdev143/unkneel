@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { chromePath, glArgs } from './lib/chrome.mjs';
+import { holdMatchClocks } from './lib/endMatch.mjs';
 
 const args = process.argv.slice(2);
 const arg = (name, def) => (args.find((a) => a.startsWith(`--${name}=`)) || `--${name}=${def}`).slice(name.length + 3);
@@ -167,7 +168,7 @@ try {
   // A slow renderer's looks outlast the idle kick and the match's clock: the human's input stays fresh, the end 5 min off.
   keep = setInterval(() => {
     human.lastInputChangeAt = match.time;
-    if (match.phase === PHASE.LIVE) match.phaseEndsAt = Math.max(match.phaseEndsAt, match.time + 300000);
+    holdMatchClocks(match);
   }, 500);
   const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
   const PLAYER_AT = { x: -16, z: -6 };

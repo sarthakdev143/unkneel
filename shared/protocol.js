@@ -490,13 +490,13 @@ export function unpackEvent(arr, snapTick = 0, snapTime = 0) {
 // ------------------------------------------------------------- snapshot ---
 // The Snapshot a frame stands for, in array form (protocol 16 sent this as JSON; decodeSnapshot
 // still builds every Snapshot from it, so the binary frame decodes to exactly the same objects):
-// [HOT.SNAPSHOT, tick, time, ack, phase, timeLeft, scoreA, scoreB,
+// [HOT.SNAPSHOT, tick, time, ack, phase, timeLeft, scoreA, scoreB, round,
 //  self|0, players[], projectiles[], smokes[], events[], scores|0]
 //
 // On the wire (CONTRACT 4.5) a snapshot is ONE BINARY FRAME per recipient:
 //   u8 HOT.SNAPSHOT, uv seq, uv back (seq - baseline seq; 0 = a full frame),
 //   u8 flags (1 self, 2 scores fresh, 4 header as differences from the baseline's),
-//   num tick, time, ack, phase, timeLeft, scoreA, scoreB,
+//   num tick, time, ack, phase, timeLeft, scoreA, scoreB, round,
 //   [self], table players, table projectiles, table smokes, table scores, events.
 // `seq` counts the frames sent on the socket (from 1). The baseline is the newest frame the
 // recipient acknowledged (`ack` of its input) that the server still holds; the self and the
@@ -516,7 +516,7 @@ const SNAP_FRESH = 2;
 /** The header numbers are differences from the baseline's (all of them integers on both sides). */
 const SNAP_HEAD_DELTA = 4;
 /** The header numbers of a frame, in wire order. */
-const HEAD = ['tick', 'time', 'ack', 'phase', 'timeLeft', 'scoreA', 'scoreB'];
+const HEAD = ['tick', 'time', 'ack', 'phase', 'timeLeft', 'scoreA', 'scoreB', 'round'];
 /** Rows a table may announce (garbage must not allocate without bound). */
 const MAX_TABLE_ROWS = 4096;
 const MAX_EVENTS = 4096;
@@ -532,6 +532,7 @@ const NO_ROWS = Object.freeze([]);
  * @property {number} seq
  * @property {number} tick @property {number} time @property {number} ack @property {number} phase
  * @property {number} timeLeft @property {number} scoreA @property {number} scoreB
+ * @property {number} round the round in play (6.8); 0 in a mode that is not played in rounds
  * @property {boolean} fresh the scores travel this frame (CONTRACT 4.5: changed, or once a second)
  * @property {number[]|null} self packPlayerState output
  * @property {number[]} players @property {number} skip
@@ -837,6 +838,7 @@ export function createSnapshotReader() {
     const timeLeft = head('timeLeft');
     const scoreA = head('scoreA');
     const scoreB = head('scoreB');
+    const round = head('round');
     let at = r.pos;
     const header = at;
     const self = flags & SNAP_SELF ? readSelf(r, base ? base.self : null) : null;
@@ -856,12 +858,12 @@ export function createSnapshotReader() {
     at = r.pos;
     const events = readEvents(r);
     if (!r.done) malformed(); // bytes after the snapshot
-    const snap = decodeSnapshot([HOT.SNAPSHOT, tick, time, ack, phase, timeLeft, scoreA, scoreB, self || 0, rowsOf(players, PUBLIC_ROW),
+    const snap = decodeSnapshot([HOT.SNAPSHOT, tick, time, ack, phase, timeLeft, scoreA, scoreB, round, self || 0, rowsOf(players, PUBLIC_ROW),
       rowsOf(projectiles, PROJECTILE_ROW), rowsOf(smokes, SMOKE_ROW), events, flags & SNAP_FRESH ? rowsOf(scores, SCORE_ROW) : 0]);
     // A frame that arrives after a newer one of its slot is not kept: the newer one may be acknowledged.
     const slot = seq % SNAPSHOT_KEEP;
     if (!ring[slot] || ring[slot].seq < seq) {
-      ring[slot] = { seq, tick, time, ack, phase, timeLeft, scoreA, scoreB, fresh: (flags & SNAP_FRESH) !== 0, self, players, skip: -1, projectiles, smokes, scores };
+      ring[slot] = { seq, tick, time, ack, phase, timeLeft, scoreA, scoreB, round, fresh: (flags & SNAP_FRESH) !== 0, self, players, skip: -1, projectiles, smokes, scores };
     }
     if (seq > newest) newest = seq;
     last.bytes = bytes.length;
@@ -907,7 +909,7 @@ let _full = null;
  */
 export function encodeSnapshot(s, seq = 1) {
   const cur = {
-    seq, tick: s.tick, time: Math.round(s.time), ack: s.ack, phase: s.phase, timeLeft: Math.round(s.timeLeft), scoreA: s.teamScores[0], scoreB: s.teamScores[1],
+    seq, tick: s.tick, time: Math.round(s.time), ack: s.ack, phase: s.phase, timeLeft: Math.round(s.timeLeft), scoreA: s.teamScores[0], scoreB: s.teamScores[1], round: s.round || 0,
     fresh: !!s.scores, self: s.self ? packPlayerState(s.self) : null, players: s.players.flatMap(packPublicPlayer), skip: -1,
     projectiles: s.projectiles.flatMap(packProjectile), smokes: s.smokes.flatMap(packSmoke), scores: s.scores ? s.scores.flatMap(packScoreRow) : NO_ROWS,
   };
@@ -929,12 +931,13 @@ export function decodeSnapshot(a) {
     phase: a[4],
     timeLeft: a[5],
     teamScores: [a[6], a[7]],
-    self: a[8] ? unpackPlayerState(a[8]) : null,
-    players: a[9].map((p) => unpackPublicPlayer(p)),
-    projectiles: a[10].map(unpackProjectile),
-    smokes: a[11].map(unpackSmoke),
-    events: a[12].map((e) => unpackEvent(e, a[1], a[2])),
-    scores: a[13] ? a[13].map(unpackScoreRow) : null,
+    round: a[8],
+    self: a[9] ? unpackPlayerState(a[9]) : null,
+    players: a[10].map((p) => unpackPublicPlayer(p)),
+    projectiles: a[11].map(unpackProjectile),
+    smokes: a[12].map(unpackSmoke),
+    events: a[13].map((e) => unpackEvent(e, a[1], a[2])),
+    scores: a[14] ? a[14].map(unpackScoreRow) : null,
   };
 }
 

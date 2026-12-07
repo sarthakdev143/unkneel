@@ -68,7 +68,8 @@ async function world({ accounts = true, overrides = {} } = {}) {
       const m = room.match;
       m.liveStartedAt -= ageMs;
       for (const p of m.players.values()) p.joinedAt -= ageMs;
-      m.phaseEndsAt = m.time + 20;
+      // The match's own clock ends the match (6.8): the phase's clock is the round's.
+      m.matchEndsAt = m.time + 20;
       for (let i = 0; i < 20 && m.phase !== PHASE.POST; i++) w.pump(0.1);
       assert.equal(m.phase, PHASE.POST);
       await settle();

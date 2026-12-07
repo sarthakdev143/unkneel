@@ -1,12 +1,21 @@
 // Kill Confirmed: ALPHA against BRAVO. A death drops a dog tag. An enemy
 // confirms it and the killer's team scores; a teammate denies it and nobody
-// scores. Team scores are confirms, not kills. Tags are server-owned.
+// scores. Tags are server-owned.
+//
+// The match is a series of rounds (6.8). The round's score is the confirms taken inside it (a kill
+// does not score, a deny is not a confirm), and the score a side holds in the match is the rounds
+// it has won - the score limit counts them.
+//
+// A round ends when one side is wiped out (the other side takes it at once) or when the round's
+// clock runs out (the side with the more confirms in the round takes it, a level score is a draw).
 
 import { TEAM, PHASE, SCORE, TAG_RADIUS, TAG_LIFE_MS, TAG_LIFT } from '../../shared/constants.js';
 import { deathDropHeight } from '../deathDrop.js';
 
 /** Reused by getWinner (called every live tick): read it, never keep it. */
 const _winner = { done: false, reason: 'time', draw: false, winnerTeam: TEAM.NONE, winnerId: 0 };
+/** Reused by roundWinner (called every live tick): read it, never keep it. */
+const _round = { team: TEAM.NONE, id: 0, draw: false };
 
 const RADIUS2 = TAG_RADIUS * TAG_RADIUS;
 /** Body point a pickup is measured from: about the chest, so a player standing on the tag is inside it. */
@@ -33,8 +42,10 @@ function takeTag(match, tag, player) {
   const team = player.state.team;
   const confirm = team !== tag.team;
   if (confirm) {
-    const scoreTeam = tag.killerTeam >= 1 ? tag.killerTeam : team;
-    match.teamScores[scoreTeam - 1] += 1;
+    // The confirm is the round's score, so it goes on the taker's round score. Only the enemy of
+    // the dead may take the tag, so the taker stands on the killer's side (or the dead was a world
+    // kill, which had no side): the round still goes to the side the kill was made for.
+    player.roundScore = (player.roundScore || 0) + 1;
     player.confirms += 1;
     player.score.score += SCORE.CONFIRM;
   } else {
@@ -76,9 +87,66 @@ function dropGone(match) {
   }
 }
 
+/**
+ * The players of each side that are in the fight, and the ones of them still standing. A player
+ * with a body is in the fight, alive or dead; a player that has not loaded yet has no body and is
+ * absent rather than dead. That is why the two counts are kept apart: a side that never showed up
+ * is not a wiped side, so a match whose opponent is still loading does not lose its first round to
+ * an absent player.
+ * @param {import('../match.js').Match} match
+ * @returns {{present: [number, number], standing: [number, number]}} ALPHA's and BRAVO's counts
+ */
+function sides(match) {
+  const present = [0, 0];
+  const standing = [0, 0];
+  for (const p of match.players.values()) {
+    if (!p.hasEntity) continue;
+    const team = p.state.team;
+    if (team !== TEAM.ALPHA && team !== TEAM.BRAVO) continue;
+    present[team - 1] += 1;
+    if (p.state.alive) standing[team - 1] += 1;
+  }
+  return { present, standing };
+}
+
+/**
+ * The confirms each side took inside the round in play. A player who died in the round still counts
+ * the confirms it took before it died: the round belongs to the side, not to the survivor.
+ * @param {import('../match.js').Match} match
+ * @returns {[number, number]} ALPHA's and BRAVO's round confirms
+ */
+function roundConfirms(match) {
+  let alpha = 0;
+  let bravo = 0;
+  for (const p of match.players.values()) {
+    const confirms = p.roundScore || 0;
+    if (p.state.team === TEAM.ALPHA) alpha += confirms;
+    else if (p.state.team === TEAM.BRAVO) bravo += confirms;
+  }
+  return [alpha, bravo];
+}
+
+/** The round result: a side takes it. */
+function sideRound(team) {
+  _round.team = team;
+  _round.id = 0;
+  _round.draw = false;
+  return _round;
+}
+
+/** The round result: nobody took it. */
+function drawRound() {
+  _round.team = TEAM.NONE;
+  _round.id = 0;
+  _round.draw = true;
+  return _round;
+}
+
 export const killconfirmed = {
   id: 'killconfirmed',
   hasTeams: true,
+  /** The match is a series of rounds (6.8): the score limit counts the rounds won. */
+  rounds: true,
 
   /**
    * The team a new player joins: the smaller team. Level teams are split by
@@ -146,13 +214,45 @@ export const killconfirmed = {
     }
   },
 
-  /** Confirm limit, or the time limit: higher score wins, level scores are a draw. */
+  /**
+   * The round in play (6.8). It ends early when one side is wiped out - it was in the fight and
+   * every one of its players is dead - while the other side still has somebody standing, and that
+   * side takes it at once. A side that never showed up (its players are still loading) is absent,
+   * not wiped, so it cannot lose a round that was never fought.
+   * Otherwise the round's clock decides it: the side with the more confirms in the round takes it
+   * and a level score is a draw. Null while the round is still being fought.
+   * @param {import('../match.js').Match} match
+   * @returns {{team:number, id:number, draw:boolean}|null}
+   */
+  roundWinner(match) {
+    const { present, standing } = sides(match);
+    if (present[1] > 0 && standing[1] === 0 && standing[0] > 0) return sideRound(TEAM.ALPHA);
+    if (present[0] > 0 && standing[0] === 0 && standing[1] > 0) return sideRound(TEAM.BRAVO);
+    // Nobody is standing on either side: both sides were in the fight and nobody survived, so the
+    // round is drawn. If a side never showed up the round has not been fought yet: it goes on, and
+    // the round's clock decides it.
+    if (standing[0] === 0 && standing[1] === 0 && present[0] > 0 && present[1] > 0) return drawRound();
+    // The round's clock ran out: the confirms taken in it decide the round.
+    if (match.phaseEndsAt > 0 && match.time >= match.phaseEndsAt) {
+      const [confirmsA, confirmsB] = roundConfirms(match);
+      if (confirmsA > confirmsB) return sideRound(TEAM.ALPHA);
+      if (confirmsB > confirmsA) return sideRound(TEAM.BRAVO);
+      return drawRound();
+    }
+    return null;
+  },
+
+  /**
+   * The match's end: the rounds to win the match, or the match's own clock (the time limit runs
+   * across the rounds). A level score is a draw.
+   * @param {import('../match.js').Match} match
+   */
   getWinner(match) {
     const a = match.teamScores[0];
     const b = match.teamScores[1];
     const limit = match.settings.scoreLimit;
     const byScore = a >= limit || b >= limit;
-    const byTime = match.phase === PHASE.LIVE && match.phaseEndsAt > 0 && match.time >= match.phaseEndsAt;
+    const byTime = match.matchEndsAt > 0 && match.time >= match.matchEndsAt;
     const done = byScore || byTime;
     const draw = done && a === b;
     _winner.done = done;

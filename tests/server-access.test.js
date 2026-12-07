@@ -114,7 +114,8 @@ test('an id that left a running match stays out of circulation until that match 
   assert.equal(h.room.hasHumanSlot(), false, 'Quick Play skips it meanwhile');
 
   // The match ends (the private room is back in its lobby at once): everything it held is available again.
-  h.match.phaseEndsAt = h.match.time + 50;
+  // The match's own clock is the one that ends it (6.8): the phase's clock is the round's.
+  h.match.matchEndsAt = h.match.time + 50;
   h.run(0.5);
   assert.equal(h.room.phase, 'lobby');
   assert.equal(pool.held.length, 0);
@@ -244,13 +245,13 @@ test('a lobby nobody touches is closed after fifteen minutes; a busy one, a matc
   a.send(C2S.START_MATCH);
   for (const c of h.clients) c.send(C2S.LOADED);
   h.run(PREROUND_MS / 1000 + 0.2);
-  h.match.phaseEndsAt = h.match.time + LOBBY_IDLE_MS * 3;
+  h.match.matchEndsAt = h.match.time + LOBBY_IDLE_MS * 3;
   for (let i = 0; i < 20; i++) {
     for (const c of h.clients) h.player(c).lastInputChangeAt = h.match.time + 1e9; // not the idle kick's business here
     advance(LOBBY_IDLE_MS / 10);
   }
   assert.equal(h.room.phase, 'match');
-  h.match.phaseEndsAt = h.match.time + 50;
+  h.match.matchEndsAt = h.match.time + 50;
   h.run(0.5);
   assert.equal(h.room.phase, 'lobby');
   advance(LOBBY_IDLE_MS - 20000);

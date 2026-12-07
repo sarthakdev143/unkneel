@@ -69,7 +69,7 @@ function lab({ bush = true } = {}) {
  * them (the brains still turn, aim and shoot).
  */
 function duel(mapDef, { bot, target, botYaw = SOUTH, difficulty = 'veteran', seed = 1, targetLoadout = null, script = () => ({ buttons: 0, yaw: 0, pitch: 0, slot: 0 }) }) {
-  const settings = { mapId: mapDef.id, mode: 'tdm', scoreLimit: 1000, timeLimit: 600, botCount: 2, botDifficulty: difficulty, public: false };
+  const settings = { mapId: mapDef.id, mode: 'tdm', scoreLimit: 9, timeLimit: 600, botCount: 2, botDifficulty: difficulty, public: false };
   let time = 1000;
   const match = new Match(null, { mapDef, settings, seed, startTime: time, bots });
   const me = match.addPlayer({ id: 1, name: 'Bot', team: TEAM.ALPHA, isBot: true, loadout: botLoadout(1), conn: null, loaded: true });

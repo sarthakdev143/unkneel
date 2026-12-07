@@ -3,7 +3,7 @@
 // forfeit) and the idle kick that hang off it. POST is final: the match is not
 // stepped again (the room keeps its result for the summary, Room.onMatchFinished).
 
-import { PHASE, ANNOUNCE, PREROUND_MS, TEAM, TICK_RATE } from '../shared/constants.js';
+import { PHASE, ANNOUNCE, PREROUND_MS, ROUND_MS, TEAM, TICK_RATE } from '../shared/constants.js';
 import { S2C } from '../shared/protocol.js';
 import { samplePresence } from './matchReport.js';
 import { spawnPlayer } from './matchPlayers.js';
@@ -18,6 +18,14 @@ export const IDLE_WARN_MS = 15000;
 export const LEAD_ANNOUNCE_GAP_MS = 5000;
 /** NEAR_VICTORY fires at this fraction of the score limit. */
 export const NEAR_VICTORY_FRACTION = 0.9;
+/**
+ * The number the near-victory line waits for: the fraction of the limit, but never the limit itself -
+ * a side one round short of winning the match is the one to be told (with the limit in rounds, 3 to 9,
+ * ninety per cent of it rounds up to the limit and the line would never fire).
+ */
+export function nearVictoryAt(limit) {
+  return Math.max(1, Math.min(limit - 1, Math.ceil(limit * NEAR_VICTORY_FRACTION)));
+}
 /** A side left without opponents wins by forfeit after this long. */
 export const FORFEIT_GRACE_MS = 15000;
 /**
@@ -70,19 +78,64 @@ export function preroundMs(match) {
 }
 
 /**
- * LAST STANDING (6.4): open the next round. The match goes back to its pre-round, its phase clock
- * is re-armed and everyone is back in the world, full: the round's dead do not wait for a respawn,
- * they are on their feet again for the next round. Only that mode calls this; every other mode's
- * flow is untouched.
- * @param {import('./match.js').Match} match
+ * The round that has just ended is scored, and the break begins (6.8): the match goes back to its
+ * pre-round, its clock is re-armed and everyone is back in the world, full - the round's dead do
+ * not wait for a respawn, they are on their feet again for the next round. The score a side holds
+ * is the rounds it has won, and the round's own score starts from nothing.
+ * @param {import('./match.js').Match} match @param {{team: number, id: number, draw: boolean}} winner
  */
-export function restartRound(match) {
+function endRound(match, winner) {
+  if (!winner.draw) {
+    if (winner.team) match.teamScores[winner.team - 1] += 1;
+    if (winner.id) {
+      const p = match.players.get(winner.id);
+      if (p) p.roundsWon += 1;
+    }
+  }
+  // A mode without teams keeps the leader's score in the one number the header shows.
+  match.mode.onRosterChange?.(match);
+  // The board's rows changed (a player took a round), so the scores travel with the next frame.
+  match.scoresDirty = true;
+  // The round's number goes up when the next round opens, not here: the number on the wire is the
+  // round in play, and the round that has just ended is still the one that was fought (6.8).
   match.phase = PHASE.PREROUND;
   match.phaseEndsAt = match.time + PREROUND_MS;
+  for (const p of match.players.values()) p.roundScore = 0;
+  announce(match, ANNOUNCE.ROUND_WON, winner.team, winner.id);
+}
+
+/**
+ * The break opens: everyone is back in the world, full (6.8) - the round's dead do not wait for a
+ * respawn, they are on their feet for the next round. It is not called when the round that was just
+ * scored won the match: there is no break then, and nobody is brought back for a match that is over.
+ * @param {import('./match.js').Match} match
+ */
+function beginBreak(match) {
   for (const p of match.players.values()) {
     if (!p.hasEntity) continue;
     p.eliminated = false;
     spawnPlayer(match, p);
+  }
+  clearRoundLeftovers(match);
+}
+
+/**
+ * The ammo boxes and the dog tags the round that has just ended left on the ground go with it:
+ * the break is a clean floor, and the next round starts with the kit everybody was given. A
+ * leftover box would be a free magazine and a leftover tag a free confirm, handed to whoever
+ * walked over it first. The client is told about each one, so the world does not keep what is no
+ * longer there. A round that won the match has no break: its ground stays as it lies for the end
+ * screen (the post-match countdown leaves the ground as it lies).
+ * @param {import('./match.js').Match} match
+ */
+function clearRoundLeftovers(match) {
+  if (match.ammoDrops) {
+    for (const box of match.ammoDrops) match.emit({ type: 'ammoend', id: box.id });
+    match.ammoDrops.length = 0;
+  }
+  if (match.tags) {
+    for (const tag of match.tags) match.emit({ type: 'tagend', id: tag.id });
+    match.tags.length = 0;
   }
 }
 
@@ -170,7 +223,7 @@ function announceLead(match, flow) {
 /** NEAR_VICTORY once per team (or, without teams, per player) at 90% of the limit. */
 function announceNearVictory(match, flow) {
   const limit = match.settings.scoreLimit;
-  const threshold = Math.ceil(limit * NEAR_VICTORY_FRACTION);
+  const threshold = nearVictoryAt(limit);
   if (match.mode.hasTeams) {
     for (let t = 0; t < 2; t++) {
       const bit = 1 << t;
@@ -275,17 +328,39 @@ export function stepPhase(match) {
       return false;
     }
     case PHASE.PREROUND:
+      // The match's own clock ran out during the break: the match ends now, and the side ahead takes it.
+      if (match.mode.rounds && match.matchEndsAt > 0 && time >= match.matchEndsAt) {
+        const over = match.mode.getWinner(match);
+        enterPost(match, over.reason || 'time', over.draw, over.winnerTeam, over.winnerId);
+        return true;
+      }
       if (time < match.phaseEndsAt) return false;
       match.phase = PHASE.LIVE;
-      // A mode played in rounds (LAST STANDING) keeps its own clock: it says how the match's time
-      // limit runs across its rounds. Every other mode's clock is the one below.
-      if (match.mode.onLive) match.mode.onLive(match);
+      // A mode played in rounds (6.8) opens its round here: the round's clock is armed, and the
+      // match's own clock (the time limit, which runs across the rounds) is armed with it. A mode
+      // that keeps a clock of its own says how it runs. Every other mode's clock is the one below.
+      let firstRound = false;
+      if (match.mode.rounds) {
+        firstRound = !match.matchEndsAt;
+        if (firstRound) {
+          match.matchEndsAt = time + match.settings.timeLimit * 60000;
+          match.liveStartedAt = time;
+        }
+        // The round that opens here is the one the frames name (6.8): its number goes up.
+        match.round += 1;
+        match.phaseEndsAt = time + ROUND_MS;
+      } else if (match.mode.onLive) match.mode.onLive(match);
       else {
         match.liveStartedAt = time;
         match.phaseEndsAt = time + match.settings.timeLimit * 60000;
+        match.matchEndsAt = match.phaseEndsAt;
       }
-      // The idle clock only runs while the round is live.
-      for (const p of match.players.values()) p.lastInputChangeAt = time;
+      // The idle clock only runs while the round is live, and it is armed with the match's FIRST
+      // round: a later round does not reset it, or the rounds would keep an idle player alive for ever
+      // (the idle kick is 180 s, and a round is 90 s).
+      if (!match.mode.rounds || firstRound) for (const p of match.players.values()) p.lastInputChangeAt = time;
+      // MATCH LIVE is the match's own opening, and in the modes played in rounds (6.8) the opening of
+      // every round: the client names the round it is in from this line, so it is announced every time.
       announce(match, ANNOUNCE.MATCH_LIVE, 0, 0);
       return false;
     case PHASE.LIVE: {
@@ -294,7 +369,24 @@ export function stepPhase(match) {
         enterPost(match, w.reason, w.draw, w.winnerTeam, w.winnerId);
         return true;
       }
-      if (!flow.minuteWarned && match.phaseEndsAt - time <= 60000) {
+      // A mode played in rounds (6.8): the round that has just ended is scored, and the break begins.
+      if (match.mode.rounds) {
+        const r = match.mode.roundWinner(match);
+        if (r) {
+          endRound(match, r);
+          // The round that was just scored may have won the match: the summary comes now, not
+          // after a break nobody is going to play.
+          const over = match.mode.getWinner(match);
+          if (over.done) {
+            enterPost(match, over.reason, over.draw, over.winnerTeam, over.winnerId);
+            return true;
+          }
+          // The break opens: everyone is back in the world for the next round.
+          beginBreak(match);
+          return false;
+        }
+      }
+      if (!flow.minuteWarned && match.matchEndsAt - time <= 60000) {
         flow.minuteWarned = true;
         if (match.settings.timeLimit > 1) announce(match, ANNOUNCE.ONE_MINUTE, 0, 0);
       }

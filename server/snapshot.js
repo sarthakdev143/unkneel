@@ -30,7 +30,7 @@ const TABLES = SNAPSHOT_HISTORY + 1;
 /** A frame record with room for a self. */
 function frameRecord() {
   return {
-    seq: 0, tick: 0, time: 0, ack: 0, phase: 0, timeLeft: 0, scoreA: 0, scoreB: 0, fresh: false,
+    seq: 0, tick: 0, time: 0, ack: 0, phase: 0, timeLeft: 0, scoreA: 0, scoreB: 0, round: 0, fresh: false,
     self: null, selfBuf: new Float64Array(PLAYER_STATE_WIRE_LENGTH), players: NO_ROWS, skip: -1, projectiles: NO_ROWS, smokes: NO_ROWS, scores: NO_ROWS,
   };
 }
@@ -46,6 +46,7 @@ function keep(slot, f) {
   slot.timeLeft = f.timeLeft;
   slot.scoreA = f.scoreA;
   slot.scoreB = f.scoreB;
+  slot.round = f.round;
   slot.fresh = f.fresh;
   if (f.self) {
     slot.selfBuf.set(f.self);
@@ -204,6 +205,7 @@ export function sendSnapshots(match) {
       f.timeLeft = timeLeft;
       f.scoreA = match.teamScores[0];
       f.scoreB = match.teamScores[1];
+      f.round = match.round;
       f.fresh = fresh;
       if (p.hasEntity) {
         f.selfBuf.set(packPlayerState(p.state));

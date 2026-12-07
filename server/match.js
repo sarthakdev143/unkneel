@@ -73,6 +73,13 @@ export class Match {
     this.tick = 0;
     this.phase = PHASE.LOADING;
     this.phaseEndsAt = 0;
+    /**
+     * The round in play (6.8): 0 until the first round opens (and always 0 in a mode that is not
+     * played in rounds), the round's own number once it has.
+     */
+    this.round = 0;
+    /** The match's own clock (6.8): the time limit runs across the rounds, not through each of them. */
+    this.matchEndsAt = 0;
     this.loadDeadline = startTime + LOAD_WAIT_MS;
     /** A second human was seated while it loaded: LOAD_WAIT_MS, never a lone opener's QUICK_LOAD_WAIT_MS (matchFlow). */
     this.sharedLoad = false;
@@ -104,11 +111,6 @@ export class Match {
     this.teamScores = [0, 0];
     /** Dog tags. Null outside Kill Confirmed, so other modes cannot grow one by accident. */
     this.tags = this.mode.id === 'killconfirmed' ? [] : null;
-    /**
-     * LAST STANDING (6.4): the round bookkeeping - the match's own deadline, the round that is
-     * over, and how many operators the round opened with. Null in every other mode.
-     */
-    this.rounds = this.mode.id === 'laststanding' ? { deadline: 0, over: false, started: 0 } : null;
     this.nextTagId = 1;
     /** Ammo drops from a kill (6.4a). Null in Gun Game, which already hands out ammo. */
     this.ammoDrops = ammoDropsFor(this.mode.id);

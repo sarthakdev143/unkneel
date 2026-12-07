@@ -47,8 +47,8 @@ test('on its knees a bot asks for the sidearm, fires it, and never swings the kn
 });
 
 /** A Rise room with `humans` scripted clients and one bot (the bots module), live, nav built. */
-function botRoom(humans, botDifficulty = 'veteran') {
-  const h = createHarness({ humans, settings: { mode: 'rise', botCount: 1, botDifficulty, timeLimit: 10, scoreLimit: 50 }, bots });
+function botRoom(humans, botDifficulty = 'veteran', botCount = 1) {
+  const h = createHarness({ humans, settings: { mode: 'rise', botCount, botDifficulty, timeLimit: 10, scoreLimit: 9 }, bots });
   buildNavNow(h.match.world, h.match.mapDef);
   h.run(LIVE_AFTER);
   assert.equal(h.match.phase, PHASE.LIVE);
@@ -293,8 +293,10 @@ test('a recruit finisher holds its fire, closes to its finishNear, then finishes
   let shots = 0;
   let finished = null;
   for (let i = 0; i < Math.round((RISE.BLEED_OUT - 0.5) / DT) && !finished; i++) {
-    h.tick();
+    // The distance before the tick: the round that is over puts everybody back on their spawns (6.8),
+    // and the geometry of this fight is the one of the round in play.
     const d = Math.hypot(bot.state.x - human.state.x, bot.state.z - human.state.z);
+    h.tick();
     nearest = Math.min(nearest, d);
     for (const e of h.clients[0].events) {
       if (e.type === 'fire' && e.id === bot.id) {
@@ -680,6 +682,7 @@ function newcomerFinish(newcomer, { dist = 12, fireUntil = 0, hitFirst = false }
   human.state.health = 100;
   applyDamage(h.match, human, bot.id, 150, 'kr7', ZONE.TORSO, human.state.x, 1, human.state.z, bot.state.x, 1.6, bot.state.z);
   assert.equal(human.state.downed, true);
+  const lifeAt = human.spawnedAt; // the life the duel is about
   for (const cl of h.clients) cl.events.length = 0;
   c.slot = 1;
   const brain = bot.brain.bot;
@@ -722,11 +725,16 @@ function newcomerFinish(newcomer, { dist = 12, fireUntil = 0, hitFirst = false }
     human.state.health = 1e6;
   }
   const fought = brain.foughtId;
-  if (human.state.alive) {
+  // The life this helper started: the break (6.8) puts the human back on its feet at its spawn, and
+  // that is a new life - the duel of the down that is over must not be fought again.
+  if (human.state.alive && human.spawnedAt === lifeAt) {
     human.state.health = 1;
     applyDamage(h.match, human, bot.id, 150, 'kr7', ZONE.TORSO, human.state.x, 1, human.state.z, bot.state.x, 1.6, bot.state.z);
   }
   h.tick();
+  // The bot is frozen while the round is over (6.8): it sees that the down is over when the next
+  // round opens.
+  h.runUntil(() => h.match.phase === PHASE.LIVE, 30);
   return { arrived, firstShot, slop, bursts: [...bursts], late, humanShots, hitsBefore, fought, foughtAfter: brain.foughtId, id: human.id };
 }
 

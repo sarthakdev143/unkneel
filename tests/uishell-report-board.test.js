@@ -7,8 +7,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
-import { installDom } from './support/v3dom.js';
-import { MODE_IDS, TEAM, isTeamMode } from '../shared/constants.js';
+import { installDom, textOf } from './support/v3dom.js';
+import { MODE_IDS, TEAM, isTeamMode, isRoundMode } from '../shared/constants.js';
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
 if (canStubCss) {
@@ -57,6 +57,7 @@ function boardsOf(mode) {
     return [...report.el.querySelectorAll('.sh-pb')].map((el) => ({
       el,
       header: el.querySelector('.sh-pb__cols'),
+      totalLabel: el.querySelector('.sh-pb__totallabel'),
       rows: [...el.querySelectorAll('.sh-pb__row')],
     }));
   } finally {
@@ -146,6 +147,25 @@ function tracks(value) {
 }
 
 // ------------------------------------------------------------------ the tests ---
+
+test('the SCOREBOARD board names the team total: the rounds the side has won, never the kills', opts, async () => {
+  for (const mode of MODE_IDS) {
+    const boards = boardsOf(mode);
+    for (const board of boards) {
+      if (!isTeamMode(mode)) {
+        assert.equal(board.totalLabel, null, `${mode}: no sides, so no team total to name`);
+        continue;
+      }
+      assert.ok(board.totalLabel, `${mode}: the team's total is named`);
+      assert.equal(textOf(board.totalLabel), 'ROUNDS', `${mode}: the total is the rounds the side has won`);
+    }
+  }
+  // The confirms keep their own column in Kill Confirmed: the old CONFIRMS label is gone, the C column stays.
+  const kc = boardsOf('killconfirmed');
+  const heads = cellsOf(kc[0].header).map((c) => textOf(c));
+  assert.ok(heads.includes('C'), `the confirms keep their own column: ${heads.join(' ')}`);
+  assert.ok(!heads.includes('CONFIRMS'), 'and the old total label is not a column');
+});
 
 test('the SCOREBOARD board: every mode has a grid track for every cell, or a figure wraps onto a second line', opts, async () => {
   const rules = cssRules(cssText());

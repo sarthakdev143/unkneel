@@ -48,7 +48,7 @@ function busyBots() {
  * @returns {{mean: number, median: number, p99: number, max: number, throws: number, fires: number, ticks: number, bytesPerSecond: number}}
  */
 function measure(humans, seconds) {
-  const h = createHarness({ humans, bots: busyBots(), settings: { botCount: 12 - humans, scoreLimit: 100, timeLimit: 20 } });
+  const h = createHarness({ humans, bots: busyBots(), settings: { botCount: 12 - humans, scoreLimit: 9, timeLimit: 20 } });
   assert.equal(h.match.players.size, 12);
   const rng = mulberry32(99);
   let bytes = 0;

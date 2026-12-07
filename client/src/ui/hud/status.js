@@ -11,7 +11,7 @@
 // dropped. WAITING FOR PLAYERS is held for the LOADING phase and never waits behind a timed line.
 
 import { EV } from '../../../../shared/events.js';
-import { ANNOUNCE, PHASE, TEAM, TEAM_NAMES } from '../../../../shared/constants.js';
+import { ANNOUNCE, PHASE, TEAM, TEAM_NAMES, isRoundMode } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { aimFeelLabel } from '../../../../shared/aimFeel.js';
 import { h, textCell, intCell, flag, variant, pulse, boundKey } from './util.js';
@@ -28,13 +28,15 @@ export const STALE_MS = 5000;
 export const PRIORITY_KINDS = Object.freeze(new Set(['final', 'near']));
 const TEAM_CLASS = ['is-solo', 'is-alpha', 'is-bravo'];
 
-/** Pre-round terms. Gun Game ends on a knife-rung kill, not the score-limit number. */
+/**
+ * Pre-round terms. Gun Game ends on a knife-rung kill, not the score-limit number. In the modes
+ * played in rounds (6.8) the limit counts the rounds won, never the kills.
+ */
 function termsOf(match) {
   const minutes = Math.round(match.timeLimitMs / 60000);
   const clock = minutes > 0 ? `  ·  ${minutes} minute limit` : '';
   if (match.mode === 'gungame') return `Climb the ladder to the knife${clock}`;
-  if (match.mode === 'killconfirmed') return `First to ${match.scoreLimit} confirms${clock}`;
-  if (match.mode === 'laststanding') return `First to ${match.scoreLimit} rounds${clock}`;
+  if (isRoundMode(match.mode)) return `First to ${match.scoreLimit} rounds${clock}`;
   return `First to ${match.scoreLimit} kills${clock}`;
 }
 
@@ -129,8 +131,10 @@ export function createStatus(hud) {
   const termsEl = h('div', 'hud-pre__terms', upper);
   const lower = h('div', 'hud-pre__lower', pre);
   const countWrap = h('div', 'hud-pre__count', lower);
-  const countLabel = h('span', 'hud-pre__countlabel', countWrap, 'Match begins in');
-  const setCountLabel = textCell(countLabel);
+  // The label's text lives in the cell, not in the element: a text node and the element's own
+  // text would read as two labels side by side.
+  const countLabel = h('span', 'hud-pre__countlabel', countWrap);
+  const setCountLabel = textCell(countLabel, 'Match begins in');
   const countEl = h('span', 'hud-pre__num', countWrap);
   const kit = h('div', 'hud-pre__kit', lower);
   const setKit = textCell(kit);
@@ -235,6 +239,23 @@ export function createStatus(hud) {
       case ANNOUNCE.TIED:
         announce('lead', 'Scores tied', '', '');
         break;
+      case ANNOUNCE.ROUND_WON: {
+        // The round that has just ended (6.8): the side that took it, or a drawn round. The round's
+        // number is the one the round was fought in (the next one has not opened yet).
+        const game = hud.ctx.game;
+        const round = game?.getRound?.() || 0;
+        const name = round > 0 ? `Round ${round}` : 'Round';
+        if (p.team) {
+          const mine = p.relation === 'friendly';
+          announce('round', `${name} ${mine ? 'won' : 'lost'}`, TEAM_NAMES[p.team] || '', mine ? 'is-friendly' : 'is-hostile');
+        } else if (p.id) {
+          const mine = p.id === game?.getLocalId?.();
+          announce('round', `${name} ${mine ? 'won' : 'lost'}`, game?.getPlayerName?.(p.id) || '', mine ? 'is-friendly' : 'is-hostile');
+        } else {
+          announce('round', `${name} drawn`, '', '');
+        }
+        break;
+      }
       default:
     }
   });
@@ -259,7 +280,7 @@ export function createStatus(hud) {
   function announceLive() {
     const match = hud.ctx.game?.getMatch();
     const id = match ? match.matchId : 0;
-    const rounds = !!match && match.mode === 'laststanding';
+    const rounds = !!match && isRoundMode(match.mode);
     if (rounds) {
       // A rounds mode says a line for every round; the other modes say it once a match.
       if (shownRound === liveRound) return;
@@ -270,8 +291,12 @@ export function createStatus(hud) {
     }
     // The Rise start card is up: it names the mode and the goal; MATCH LIVE under it would be a second banner.
     if (!hud.cardUp) {
-      const sub = !match ? '' : match.mode === 'gungame' ? 'First kill with the knife wins' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : match.mode === 'laststanding' ? (liveRound > 1 ? 'The last one standing takes the round' : `First to ${match.scoreLimit} rounds`) : `First to ${match.scoreLimit} kills`;
-      announce('live', rounds && liveRound > 1 ? 'New round' : 'Match live', sub, 'is-accent');
+      const sub = !match ? '' : match.mode === 'gungame' ? 'First kill with the knife wins'
+        : match.mode === 'killconfirmed' ? 'Take the tags, take the round'
+        : match.mode === 'laststanding' ? 'The last one standing takes the round'
+        : rounds ? 'The side ahead in rounds takes the match'
+        : `First to ${match.scoreLimit} kills`;
+      announce('live', rounds && liveRound > 1 ? `Round ${liveRound}` : 'Match live', sub, 'is-accent');
     }
     // Muted from an earlier session (the M key, Settings): say so, or a match is silent with nothing to tell why
     // (under the card it waits for it, review).
@@ -321,7 +346,11 @@ export function createStatus(hud) {
     }
   });
   hud.on(EV.PHASE_CHANGED, (p) => {
-    if (p.phase === PHASE.LIVE && p.prev === PHASE.PREROUND) announceLive();
+    // The match going live says so. In the modes played in rounds (6.8) the server also announces
+    // MATCH LIVE at every round's opening, and the round's number is counted there; this line is the
+    // same one either way, and the guard in announceLive keeps it to one.
+    if (p.phase !== PHASE.LIVE || p.prev !== PHASE.PREROUND) return;
+    announceLive();
   });
   hud.on(EV.MATCH_READY, () => {
     // Joining a match that is already running: say which side this is.
@@ -410,8 +439,10 @@ export function createStatus(hud) {
       const lowerOn = preOn || (S.phase === PHASE.LOADING && S.alive);
       setLowerOn(lowerOn);
       setResumePre(lowerOn);
-      // LAST STANDING is played in rounds: the beat between them is a round's, not the match's.
-      setCountLabel(match && match.mode === 'laststanding' ? 'Round begins in' : 'Match begins in');
+      // The beat between the rounds is a round's, not the match's (6.8): the block names the round
+      // that is coming, and the first round of a match is round one.
+      if (match && isRoundMode(match.mode)) setCountLabel(`Round ${(S.game.getRound?.() || 0) + 1} begins in`);
+      else setCountLabel('Match begins in');
       if (preOn) {
         if (upperOn) describe(S, match);
         const left = S.game.getPhaseTimeLeft();

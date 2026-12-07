@@ -79,6 +79,8 @@ export function createMatchPlayer(match, roomPlayer) {
     eliminated: false,
     /** LAST STANDING (6.4): the rounds won, the score of the mode. 0 in every other mode. */
     roundsWon: 0,
+    /** What this player has scored inside the round in play (6.8): the kills (or the confirms) so far in it. */
+    roundScore: 0,
     lastDamageAt: -1e9,
     damageLog: [],
     damageLogHead: 0,

@@ -87,18 +87,18 @@ test('openSlots: free places split evenly between the groups, one count per grou
   assert.equal(openSlots(12, 2, 6, 0), 0, 'a full room');
 });
 
-test('matchTerms: the lobby line under the mode reads MAP · FIRST TO N KILLS · M MIN', () => {
-  // One word for the score everywhere (polish 3): kills.
-  assert.equal(matchTerms('Drydock', 'tdm', 50, 10), 'Drydock · First to 50 kills · 10 min');
-  assert.equal(matchTerms('Sandhaven', 'ffa', 25, 15), 'Sandhaven · First to 25 kills · 15 min');
+test('matchTerms: the lobby line under the mode reads MAP · FIRST TO N ROUNDS · M MIN', () => {
+  // One word for the score everywhere (polish 3): the rounds won in the modes played in rounds (6.8).
+  assert.equal(matchTerms('Drydock', 'tdm', 50, 10), 'Drydock · First to 50 rounds · 10 min');
+  assert.equal(matchTerms('Sandhaven', 'ffa', 25, 15), 'Sandhaven · First to 25 rounds · 15 min');
   // Gun Game's limit does not end the match: no "first to 9".
   const gun = matchTerms('Drydock', 'gungame', 9, 10);
   assert.doesNotMatch(gun, /First to/);
   assert.match(gun, /knife/i);
   assert.match(gun, /^Drydock · .* · 10 min$/);
-  assert.equal(matchTerms('', 'tdm', 50, 10), 'First to 50 kills · 10 min', 'no map name yet: the line starts at the rules');
-  // Kill Confirmed counts confirms, not kills.
-  assert.equal(matchTerms('Drydock', 'killconfirmed', 50, 10), 'Drydock · First to 50 confirms · 10 min');
+  assert.equal(matchTerms('', 'tdm', 50, 10), 'First to 50 rounds · 10 min', 'no map name yet: the line starts at the rules');
+  // Kill Confirmed is played in rounds too: its limit counts the rounds won as well.
+  assert.equal(matchTerms('Drydock', 'killconfirmed', 50, 10), 'Drydock · First to 50 rounds · 10 min');
 });
 
 test('groupTally: a roster group\'s head counts its players against its share of the room', () => {
@@ -238,9 +238,9 @@ test('mode copy names the real rules', () => {
   assert.equal(modeName('tdm'), 'Team Deathmatch');
   assert.equal(modeName('ffa'), 'Free-For-All');
   assert.equal(modeName('nope'), 'nope');
-  assert.match(rulesLine('tdm', 50, 10), /50 kills/);
+  assert.match(rulesLine('tdm', 50, 10), /50 rounds/);
   assert.match(rulesLine('tdm', 50, 10), /10 minute/);
-  assert.match(modeBrief('tdm'), /^Crown against Unbowed. /);
+  assert.match(modeBrief('tdm'), /^Crown against Unbowed, played in rounds\. /);
   assert.match(modeBrief('ffa'), /themselves/);
   assert.equal(modeName('gungame'), 'Gun Game');
   assert.match(modeBrief('gungame'), /knife/i);
@@ -267,7 +267,7 @@ test('outcomeOf derives the local outcome from a MatchResult', () => {
 
 test('reasonLabel and winnerLine', () => {
   assert.equal(reasonLabel('score'), 'Kill limit reached', 'the score is kills (polish 3)');
-  assert.equal(reasonLabel('score', 'killconfirmed'), 'Score limit reached');
+  assert.equal(reasonLabel('score', 'killconfirmed'), 'Round limit reached', 'the score is the rounds won (6.8)');
   assert.equal(reasonLabel('time'), 'Time expired');
   assert.equal(reasonLabel('forfeit'), 'Opposition withdrew');
   assert.equal(reasonLabel('anything'), 'Match complete');

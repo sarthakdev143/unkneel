@@ -13,6 +13,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
 import { PHASE } from '../shared/constants.js';
+import { endMatchNow } from './lib/endMatch.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -64,7 +65,7 @@ async function endMatch(code) {
   for (let i = 0; i < 300; i++) {
     const room = rooms.get(code);
     if (room?.match && room.match.phase === PHASE.LIVE) {
-      room.match.phaseEndsAt = room.match.time + 300;
+      endMatchNow(room.match);
       return;
     }
     await sleep(100);

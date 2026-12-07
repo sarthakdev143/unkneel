@@ -66,7 +66,7 @@ test('num() is exact for every double (integers, cents, 5-decimal angles, raw fl
 // --------------------------------------------------------------- the oracle ---
 /** The protocol 16 frame of a Snapshot, as JSON, decoded the way protocol 16 did: the reference. */
 function oracle(s) {
-  const arr = [HOT.SNAPSHOT, s.tick, Math.round(s.time), s.ack, s.phase, Math.round(s.timeLeft), s.teamScores[0], s.teamScores[1],
+  const arr = [HOT.SNAPSHOT, s.tick, Math.round(s.time), s.ack, s.phase, Math.round(s.timeLeft), s.teamScores[0], s.teamScores[1], s.round || 0,
     s.self ? packPlayerState(s.self) : 0, s.players.map(packPublicPlayer), s.projectiles.map(packProjectile), s.smokes.map(packSmoke),
     s.events.map((e) => packEvent(e, s.tick)), s.scores ? s.scores.map(packScoreRow) : 0];
   return decodeSnapshot(JSON.parse(JSON.stringify(arr)));
@@ -192,7 +192,10 @@ function createWorld(seed) {
     const mine = [...people.values()].map((p) => ({ id: p.id, flags: p.flags, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, weapon: p.weapon, health: p.health, lean: p.lean }));
     return {
       tick, time, ack: self ? self.lastSeq : 0, phase: frame < 10 ? PHASE.PREROUND : PHASE.LIVE, timeLeft: Math.max(0, 600000 - frame * 33.3),
-      teamScores: [Math.floor(frame / 50), Math.floor(frame / 70)], self: self ? { ...self, ammo: [...self.ammo], reserve: [...self.reserve], weapons: [...self.weapons] } : null,
+      teamScores: [Math.floor(frame / 50), Math.floor(frame / 70)],
+      // The round in play (6.8): it moves, so the head's delta path is walked with it.
+      round: frame < 10 ? 0 : 1 + Math.floor(frame / 50),
+      self: self ? { ...self, ammo: [...self.ammo], reserve: [...self.reserve], weapons: [...self.weapons] } : null,
       players: mine, projectiles: projectiles.map((p) => ({ ...p })), smokes, events, scores: fresh ? scores.map((r) => ({ ...r })) : null,
       // What the table holds even when it does not travel as fresh.
       table: scores.map((r) => ({ ...r })),
@@ -212,7 +215,7 @@ function createSender() {
       seq += 1;
       const base = ack > 0 && ack < seq && ring[ack % SNAPSHOT_HISTORY]?.seq === ack ? ring[ack % SNAPSHOT_HISTORY] : null;
       const cur = {
-        seq, tick: s.tick, time: Math.round(s.time), ack: s.ack, phase: s.phase, timeLeft: Math.round(s.timeLeft), scoreA: s.teamScores[0], scoreB: s.teamScores[1],
+        seq, tick: s.tick, time: Math.round(s.time), ack: s.ack, phase: s.phase, timeLeft: Math.round(s.timeLeft), scoreA: s.teamScores[0], scoreB: s.teamScores[1], round: s.round || 0,
         fresh: !!s.scores, self: s.self ? packPlayerState(s.self) : null, players: s.players.flatMap(packPublicPlayer), skip: -1,
         projectiles: s.projectiles.flatMap(packProjectile), smokes: s.smokes.flatMap(packSmoke), scores: s.table.flatMap(packScoreRow),
       };
@@ -379,7 +382,7 @@ test('the bytes: a moving 11-player frame against a 3-frame-old baseline is unde
     acks.push(out.seq);
     if (f < 30) continue;
     bin += out.bytes.length;
-    const arr = [HOT.SNAPSHOT, s.tick, Math.round(s.time), s.ack, s.phase, Math.round(s.timeLeft), s.teamScores[0], s.teamScores[1],
+    const arr = [HOT.SNAPSHOT, s.tick, Math.round(s.time), s.ack, s.phase, Math.round(s.timeLeft), s.teamScores[0], s.teamScores[1], s.round || 0,
       s.self ? packPlayerState(s.self) : 0, s.players.map(packPublicPlayer), s.projectiles.map(packProjectile), s.smokes.map(packSmoke),
       s.events.map((e) => packEvent(e, s.tick)), s.scores ? s.scores.map(packScoreRow) : 0];
     json += JSON.stringify(arr).length;

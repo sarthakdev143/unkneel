@@ -119,8 +119,10 @@ export function createMockGame(ctx, opts = {}) {
     players: [{ id: 1, name: 'Operator', team: TEAM.ALPHA, isBot: false, isHost: true, loadout, ping: 24, loaded: true, camo: viewerCamo() }],
   };
   const match = {
-    matchId: 1, mapId: room.settings.mapId, mapHash: ctx.mapDef?.hash || 0, mode: 'tdm', scoreLimit: 50, timeLimitMs: 600000, phase: PHASE.LIVE,
+    matchId: 1, mapId: room.settings.mapId, mapHash: ctx.mapDef?.hash || 0, mode: 'tdm', scoreLimit: 5, timeLimitMs: 600000, phase: PHASE.LIVE,
     phaseEndsAt: 0, serverTime: 0, tick: 0, teamScores, scores, sweeps: [],
+    // The round in play (6.8): the preview stands in a match that is in its second round.
+    round: 2,
   };
   /** @type {import('../../shared/types.js').LocalView} */
   const view = {
@@ -339,7 +341,9 @@ export function createMockGame(ctx, opts = {}) {
     // match
     getMatch: () => match,
     getPhase: () => PHASE.LIVE,
-    getPhaseTimeLeft: () => Math.max(0, 600000 - scriptTime * 1000),
+    // The round's clock, not the match's (6.8): a live round is fought inside a minute and a half.
+    getPhaseTimeLeft: () => Math.max(0, 90000 - scriptTime * 1000),
+    getRound: () => match.round || 0,
     getTeamScores: () => teamScores,
     getScores: () => scores,
     getScore: (id) => scores.find((r) => r.id === id) || null,

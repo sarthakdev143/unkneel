@@ -59,7 +59,8 @@ function finish(w, room, conns) {
   for (const c of conns) w.manager.handle(c, { t: C2S.LOADED });
   w.pumpFor(PREROUND_MS + 200);
   assert.equal(room.match.phase, PHASE.LIVE);
-  room.match.phaseEndsAt = room.match.time + 50;
+  // The match's own clock ends it (6.8): the phase's clock is the round's.
+  room.match.matchEndsAt = room.match.time + 50;
   w.pumpFor(300);
   assert.equal(room.match.phase, PHASE.POST);
 }
@@ -252,7 +253,7 @@ test('the summary cap: a player idle on a public summary for SUMMARY_IDLE_MS is 
   w.pumpFor(PREROUND_MS + 200);
   // (Not the in-match idle kick's business here: c never moves.)
   room.match.players.get(c.playerId).lastInputChangeAt = Infinity;
-  room.match.phaseEndsAt = Infinity;
+  room.match.matchEndsAt = Infinity;
   w.skip(SUMMARY_IDLE_MS / 2);
   w.manager.handle(b, { t: C2S.CHAT, text: 'gg' });
   w.skip(SUMMARY_IDLE_MS / 2 - 12000);
@@ -274,7 +275,7 @@ test('the summary cap: a player idle on a public summary for SUMMARY_IDLE_MS is 
 function privateAfterMatch() {
   const h = createHarness({ humans: 3 });
   h.run(PREROUND_MS / 1000 + 0.2);
-  h.match.phaseEndsAt = h.match.time + 50;
+  h.match.matchEndsAt = h.match.time + 50;
   for (const c of h.clients) c.order.length = 0;
   h.runUntil(() => !!h.clients[0].result, 2);
   return h;
@@ -355,7 +356,7 @@ test('private room: a player still on an earlier summary is not sent the result 
   host.send(C2S.START_MATCH);
   for (const c of [host, member]) c.send(C2S.LOADED);
   h.run(PREROUND_MS / 1000 + 0.3);
-  h.match.phaseEndsAt = h.match.time + 50;
+  h.match.matchEndsAt = h.match.time + 50;
   h.runUntil(() => host.result !== firstResult && host.result.matchId !== firstResult.matchId, 2);
   assert.equal(reader.result, firstResult, 'the reader keeps their own summary');
   assert.equal(h.room.phase, 'lobby');

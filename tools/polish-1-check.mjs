@@ -26,6 +26,7 @@ import { startServer } from '../server/index.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { IDLE_KICK_MS } from '../server/matchFlow.js';
 import { PHASE, ANNOUNCE, TEAM, ZONE } from '../shared/constants.js';
+import { endMatchNow } from './lib/endMatch.mjs';
 import { applyDamage } from '../server/combat.js';
 
 const arg = (name, fallback) => {
@@ -101,7 +102,7 @@ async function playToLive(page) {
 function endMatch(code) {
   const room = rooms.get(code);
   if (!room?.match || room.match.phase !== PHASE.LIVE) throw new Error(`room ${code}: no live match`);
-  room.match.phaseEndsAt = room.match.time + 300;
+  endMatchNow(room.match);
 }
 /**
  * Make the running match a full one for its humans, as the tester's was (it levelled the guest up): nine

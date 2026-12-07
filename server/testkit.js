@@ -50,7 +50,7 @@ function createClient(manager, name) {
   // With accounts, every scripted client says hello as a new guest first (6.7).
   if (manager.accounts) manager.accounts.bindHello(conn);
   const c = {
-    conn, name, seq: 0, ack: 0, self: null, players: [], events: [], order: [], snapshots: 0, time: 0, tick: 0, phase: -1,
+    conn, name, seq: 0, ack: 0, self: null, players: [], events: [], order: [], snapshots: 0, time: 0, tick: 0, phase: -1, round: 0,
     scores: null, teamScores: [0, 0], smokes: [], projectiles: [], room: null, match: null, result: null, chat: [], kicked: null,
     progress: null, profile: null, ticks: [], levels: [], sets: 0,
     /** Every idleWarning's `ms`, in order (0: lifted). */
@@ -82,6 +82,7 @@ function createClient(manager, name) {
             c.smokes = snap.smokes;
             c.projectiles = snap.projectiles;
             c.teamScores = snap.teamScores;
+            c.round = snap.round;
             if (snap.scores) c.scores = snap.scores;
             for (const ev of snap.events) c.events.push(ev);
             break;

@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { startServer } from '../server/index.js';
 import { PHASE } from '../shared/constants.js';
+import { holdMatchClocks } from './lib/endMatch.mjs';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { openStore } from '../server/accounts/store.js';
 import { parseEstablished } from './load-test.mjs';
@@ -75,16 +76,23 @@ export async function startQaServer({ port, accounts = false, distDir, quiet = t
 export const playersOn = parseEstablished;
 
 /**
- * Holds a match open for as long as the tool is measuring inside it: the clock is pushed away, and a
- * side left alone cannot end the match by forfeit (its grace is held open). The QA run does this to its
- * own room: the bots wipe out one side within the first half-minute, and the match's own gameplayStop
- * then lands in the SDK log and fails a healthy adapter (wave 16, run 47907213524). The end of the match
- * is still told by the clock, as tools/match-flow-check.mjs does.
+ * Holds a match open for as long as the tool is measuring inside it: the match's own clock and the
+ * round's clock (6.8) are pushed away, and a side left alone cannot end the match by forfeit (its grace
+ * is held open). The QA run does this to its own room: the bots wipe out one side within the first
+ * half-minute, and the match's own gameplayStop then lands in the SDK log and fails a healthy adapter
+ * (wave 16, run 47907213524). The end of the match is still told by the match's own clock, as
+ * tools/match-flow-check.mjs does.
  * @param {any} match the room's match
  */
 export function holdMatchOpen(match) {
-  if (!match || match.phase !== PHASE.LIVE) return;
-  match.phaseEndsAt = Math.max(match.phaseEndsAt, match.time + 300000);
+  if (!match) return;
+  // The match's own clock and the round's clock (6.8) are both pushed away, so neither the match nor
+  // the round ends on a clock while the tool measures inside it.
+  holdMatchClocks(match);
+  // The score limit cannot be held the way a clock is, so it is pushed away instead: the score a side
+  // holds is the rounds it has won (6.8), and the bots' wipes would otherwise take the room past the
+  // limit while the tool measures inside the match.
+  if (match.settings) match.settings.scoreLimit = Math.max(match.settings.scoreLimit || 0, 99);
   if (match.flow) match.flow.aloneSince = match.time;
 }
 

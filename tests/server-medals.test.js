@@ -58,7 +58,7 @@ const MULTI = MEDAL.DOUBLE_KILL | MEDAL.TRIPLE_KILL | MEDAL.QUAD_KILL | MEDAL.MA
 
 /** An FFA match of `n` humans, everyone 15 m apart on a line facing +x (no distance medals). */
 function ffa(n = 12) {
-  const h = live({ humans: n, settings: { mode: 'ffa', scoreLimit: 50 } });
+  const h = live({ humans: n, settings: { mode: 'ffa', scoreLimit: 7 } });
   const players = h.clients.map((c) => h.player(c));
   players.forEach((p, i) => place(p, 0, 0, i * 15));
   return { h, match: h.match, players };
@@ -318,7 +318,9 @@ test('SAVIOR: killing an enemy who hurt a teammate in the last 2 s (teams only)'
 });
 
 test('QUICK DRAW: a kill within 1 s of a chosen weapon switch finishing; a forced draw does not count', () => {
-  const h = live({ humans: 2, settings: { mode: 'ffa' } });
+  // Three operators: the kill must not leave one standing, or the round would end and the break
+  // would draw the weapons again (6.8).
+  const h = live({ humans: 3, settings: { mode: 'ffa' } });
   const [ca, cb] = h.clients;
   const a = h.player(ca);
   const b = h.player(cb);
@@ -445,8 +447,11 @@ test('the result rows and the match report carry each player\'s medals', () => {
   kill(match, a, d);
   // The accounts' tally has them too (the progression prices each with medalXp).
   const report = buildMatchReport(match, 0);
-  a.score.kills = 50; // the FFA limit: the match ends on the next tick
-  h.run(0.2);
+  // The FFA limit counts the rounds won (6.8): A is one round short, and the round that ends
+  // (the kills scored in it decide it, and A has the most) is the round that takes the match down.
+  a.roundsWon = 6;
+  match.phaseEndsAt = match.time + 1; // the round's clock: it ends this round
+  h.runUntil(() => match.phase !== PHASE.LIVE, 5);
   const result = match.result;
   assert.ok(result, 'the match ended');
   const row = result.rows.find((r) => r.id === a.id);

@@ -3,7 +3,7 @@
 // panel can be shown and exercised in the asset viewer without a server.
 
 import { EV } from '../../../../../shared/events.js';
-import { TEAM, PHASE, SCORE, isTeamMode } from '../../../../../shared/constants.js';
+import { TEAM, PHASE, SCORE, isTeamMode, isRoundMode, DEFAULT_SCORE_LIMIT } from '../../../../../shared/constants.js';
 import { applyRoomSettings } from '../../../../../shared/protocol.js';
 import { sanitizeLoadout, botLoadout } from '../../../../../shared/loadouts.js';
 import { bindingConflicts } from '../../../core/bindings.js';
@@ -190,20 +190,23 @@ function buildResult(room, opts) {
     const other = rows[3];
     for (const key of ['kills', 'deaths', 'assists', 'score', 'headshots', 'bestStreak', 'shots', 'hits', 'damage', 'damageTaken', 'aliveMs', 'downs', 'drops', 'finishes', 'rises', 'bleedOuts', 'weapons']) [me[key], other[key]] = [other[key], me[key]];
   }
-  // Kill Confirmed scores the confirms (the dog tags taken), not the kills: the rows carry them and
-  // the team's number is their sum, so the board's head and the column under it say the same thing.
-  const confirms = mode === 'killconfirmed' ? killConfirmedTallies(rows, { outcome: opts.outcome, limit: room.settings.scoreLimit }) : null;
+  // Kill Confirmed's rows carry the dog tags they took (the confirms) and the ones they denied: the
+  // confirms decide the round inside it, not the match (6.8). They add up over the whole match, so
+  // they are counted against a round's worth of tags per round, never against the round limit.
+  if (mode === 'killconfirmed') killConfirmedTallies(rows, { outcome: opts.outcome, limit: room.settings.scoreLimit * 4 });
+  // The score a side holds is the rounds it has won (6.8), never its kills.
+  const limit = room.settings.scoreLimit;
+  const rounds = isRoundMode(mode);
+  if (rounds && !teams) rows.forEach((r, i) => { r.score = Math.max(0, limit - i); });
   rows.sort((a, b) => b.score - a.score || a.id - b.id);
-  const sum = (team) => rows.filter((r) => r.team === team).reduce((n, r) => n + r.kills, 0);
-  let teamScores = teams ? [sum(TEAM.ALPHA), sum(TEAM.BRAVO)] : [rows[0].kills, 0];
+  let teamScores = teams ? [limit - 1, limit - 2] : [limit - 1, 0];
   let winnerTeam = 0;
   let winnerId = 0;
   if (teams) {
-    const hi = room.settings.scoreLimit;
-    if (confirms) teamScores = confirms;
-    else if (draw) teamScores = [41, 41];
-    else if (opts.outcome === 'victory') teamScores = [hi, 43];
-    else teamScores = [38, hi];
+    const hi = limit;
+    if (draw) teamScores = [hi - 1, hi - 1];
+    else if (opts.outcome === 'victory') teamScores = [hi, hi - 2];
+    else teamScores = [hi - 2, hi];
     winnerTeam = draw ? 0 : opts.outcome === 'victory' ? TEAM.ALPHA : TEAM.BRAVO;
   } else if (!draw) {
     winnerId = rows[0].id;
@@ -235,7 +238,8 @@ export function createFixture(stage, opts = {}) {
   const mode = opts.mode || 'tdm';
   const hostId = opts.host === false ? 2 : 1;
   let appState = 'boot';
-  let settings = { mapId: 'drydock', mode, scoreLimit: mode === 'tdm' ? 50 : 25, timeLimit: 10, botCount: opts.bots ?? 5, botDifficulty: 'regular', isPublic: !!opts.isPublic };
+  // The score limit is the mode's own default (the rounds to win, in the modes played in rounds).
+  let settings = { mapId: 'drydock', mode, scoreLimit: DEFAULT_SCORE_LIMIT[mode] ?? 5, timeLimit: 10, botCount: opts.bots ?? 5, botDifficulty: 'regular', isPublic: !!opts.isPublic };
   const room = { code: 'K7M2Q', hostId, phase: opts.ending ? 'match' : 'lobby', settings, players: buildPlayers(mode, settings.botCount, hostId), maxPlayers: 12 };
   let match = null;
   let result = null;
@@ -267,6 +271,7 @@ export function createFixture(stage, opts = {}) {
     getPhase: () => (match ? match.phase : -1),
     getPhaseTimeLeft: () => 312000,
     getTeamScores: () => (match ? match.teamScores : [0, 0]),
+    getRound: () => (match ? match.round : 0),
     getScores: () => [],
     getScore: () => null,
     getResult: () => result,
@@ -381,7 +386,7 @@ export function createFixture(stage, opts = {}) {
       const prev = appState;
       appState = next;
       if (next === 'loading' || next === 'preround' || next === 'live') {
-        match = { matchId: 7, mapId: room.settings.mapId, mapHash: 0, mode: room.settings.mode, scoreLimit: room.settings.scoreLimit, timeLimitMs: room.settings.timeLimit * 60000, phase: next === 'live' ? PHASE.LIVE : PHASE.LOADING, phaseEndsAt: 0, serverTime: Date.now(), tick: 0, teamScores: [23, 19], scores: [], sweeps: [] };
+        match = { matchId: 7, mapId: room.settings.mapId, mapHash: 0, mode: room.settings.mode, scoreLimit: room.settings.scoreLimit, timeLimitMs: room.settings.timeLimit * 60000, phase: next === 'live' ? PHASE.LIVE : PHASE.LOADING, phaseEndsAt: 0, serverTime: Date.now(), tick: 0, teamScores: [3, 2], round: isRoundMode(room.settings.mode) ? 2 : 0, scores: [], sweeps: [] };
       }
       if (next === 'postmatch') {
         match = match || { matchId: 7, mapId: room.settings.mapId, mode: room.settings.mode, phase: PHASE.POST, teamScores: [0, 0] };

@@ -22,8 +22,8 @@ const status = simStatus();
 const needsSim = { skip: status.all ? false : `shared/sim placeholders: ${status.placeholders.join(', ')}` };
 const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
 
-function live(loadout) {
-  const h = createHarness({ humans: 2 });
+function live(loadout, settings = {}) {
+  const h = createHarness({ humans: 2, settings });
   if (loadout) h.clients[0].send(C2S.SET_LOADOUT, { loadout });
   h.run(LIVE_AFTER);
   assert.equal(h.match.phase, PHASE.LIVE);
@@ -187,7 +187,9 @@ test('a sequence gap is refused and re-based, duplicates are ignored, bad batche
 });
 
 test('a stalled client coasts: the body stops, spawn protection runs out, nothing is acknowledged', needsSim, () => {
-  const h = createHarness({ humans: 2 });
+  // A still bot on each side: the death must not wipe ALPHA, or the round would end and the break
+  // would bring the player back before its own respawn (6.8).
+  const h = createHarness({ humans: 2, settings: { botCount: 2 } });
   const [a] = h.clients;
   h.run(PREROUND_MS / 1000 + 0.1);
   // Die and respawn so the stall starts under fresh spawn protection.
@@ -219,7 +221,9 @@ test('a stalled client coasts: the body stops, spawn protection runs out, nothin
 });
 
 test('dying on the secondary: the respawn draws the primary once, with no weapon switch in the first second', needsSim, () => {
-  const h = live();
+  // A still bot on each side: the death must not wipe ALPHA, or the round would end and the break
+  // would bring the player back before its own respawn (6.8).
+  const h = live(null, { botCount: 2 });
   const [a, b] = h.clients;
   const p = h.player(a);
   a.slot = 1;

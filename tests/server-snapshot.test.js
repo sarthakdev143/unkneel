@@ -37,10 +37,12 @@ function expectedSnap(match, recipient) {
   }
   const projectiles = match.projectiles.map((p) => packProjectile({ id: p.id, kind: p.kindIndex, x: p.x, y: p.y, z: p.z, owner: p.owner }));
   const fresh = match.lastScoresTick === match.tick && match.order.length > 0;
+  // The row's score is the mode's own score (6.8): the rounds won in the modes played in rounds.
+  const scoreOf = match.mode.scoreOf;
   const arr = [HOT.SNAPSHOT, match.tick, Math.round(time), recipient.hasEntity ? recipient.state.lastSeq : 0, match.phase,
-    match.phaseEndsAt > 0 ? Math.max(0, Math.round(match.phaseEndsAt - time)) : 0, match.teamScores[0], match.teamScores[1],
+    match.phaseEndsAt > 0 ? Math.max(0, Math.round(match.phaseEndsAt - time)) : 0, match.teamScores[0], match.teamScores[1], match.round,
     recipient.hasEntity ? packPlayerState(recipient.state) : 0, players, projectiles, match.smokes.map(packSmoke),
-    match.events.map((ev) => packEvent(ev, match.tick)), fresh ? match.order.map((p) => packScoreRow(p.score)) : 0];
+    match.events.map((ev) => packEvent(ev, match.tick)), fresh ? match.order.map((p) => packScoreRow(scoreOf ? { ...p.score, score: scoreOf(p) } : p.score)) : 0];
   return decodeSnapshot(JSON.parse(JSON.stringify(arr)));
 }
 
@@ -340,7 +342,9 @@ for (const [lag, deepest] of [[2 * (SNAPSHOT_HISTORY - 2), SNAPSHOT_HISTORY - 3]
 }
 
 test('what a client decodes is the match: self exact, others in centimetres, dead bodies stay', () => {
-  const h = createHarness({ humans: 3 });
+  // A still bot sits on BRAVO: the kill must not wipe the side, or the round would end and the
+  // break would put the body back on its feet (6.8).
+  const h = createHarness({ humans: 3, settings: { botCount: 1 } });
   const [a, b, c] = h.clients;
   h.run(LIVE_AFTER);
   const match = h.match;
@@ -356,7 +360,8 @@ test('what a client decodes is the match: self exact, others in centimetres, dea
   assert.equal(a.ack, pa.state.lastSeq);
   assert.equal(a.tick, match.tick);
   assert.equal(a.time, Math.round(match.time));
-  assert.equal(a.players.length, 2, 'the recipient is not in its own "players" list');
+  assert.ok(!a.players.some((p) => p.id === a.id), 'the recipient is not in its own "players" list');
+  assert.equal(a.players.length, 3, 'everybody else is: the two others and the bot');
   const seen = c.players.find((p) => p.id === a.id);
   assert.ok(Math.abs(seen.x - pa.state.x) <= 0.005 && Math.abs(seen.y - pa.state.y) <= 0.005 && Math.abs(seen.z - pa.state.z) <= 0.005, 'positions to the centimetre');
   assert.ok(Math.abs(seen.yaw - 0.73125) <= 0.0005 && Math.abs(seen.pitch + 0.2) <= 0.0005, 'angles to the milliradian');

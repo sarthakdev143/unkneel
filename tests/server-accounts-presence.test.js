@@ -31,7 +31,8 @@ function signIn(t, c, name) {
 
 function endMatch(h) {
   h.run(PREROUND_MS / 1000 + 0.3);
-  h.match.phaseEndsAt = h.match.time + 20;
+  // The match's own clock ends the match (6.8): the phase's clock is the round's.
+  h.match.matchEndsAt = h.match.time + 20;
   h.runUntil(() => h.match.phase === PHASE.POST, 2);
 }
 

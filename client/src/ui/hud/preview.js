@@ -172,7 +172,8 @@ export const previews = {
       });
       dev?.setScores(
         [1, 2, 3, 4, 5, 6].map((pid, i) => ({ id: pid, kills: [9, 11, 7, 6, 4, 3][i], deaths: 2 + i, assists: i % 3, score: [9, 11, 7, 6, 4, 3][i] * 100 + (i % 3) * 50, ping: pid === 1 ? 24 : 0, streak: i === 0 ? 3 : 0 })),
-        [27, 22],
+        // The rounds each side has won (6.8): the score is the rounds, not the kills.
+        [3, 2],
       );
 
       // The scene's view of the mock: same object, a few getters pinned.
@@ -199,11 +200,11 @@ export const previews = {
         if (scene === 'waiting') game.getTeamScores = () => [0, 0];
       }
       if (scene === 'ffa') {
-        const match = { ...base.getMatch(), mode: 'ffa', scoreLimit: 25 };
+        const match = { ...base.getMatch(), mode: 'ffa', scoreLimit: 5 };
         game.getMatch = () => match;
         game.getTeamOf = () => TEAM.NONE;
         game.isEnemy = (pid) => pid !== 1;
-        game.getTeamScores = () => [11, 0];
+        game.getTeamScores = () => [3, 0];
         base.getRemotePlayers().forEach((r) => {
           r.enemy = true;
         });

@@ -54,8 +54,10 @@ export const GAME_VERSION = '1.0.0';
  * 27: every ResultRow carries Kill Confirmed's `confirms` and `denies`: the dog tags the player took and
  *     the ones they denied for a teammate. The board's C column read 0 against a real server, because the
  *     row never carried the numbers (the owner, 2026-12-08).
+ * 28: a match is a series of rounds (6.8): a frame carries the round in play (0 in a mode that is not
+ *     played in rounds), and the score a side holds is the rounds it has won - the score limit counts them.
  */
-export const PROTOCOL_VERSION = 27;
+export const PROTOCOL_VERSION = 28;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -460,6 +462,11 @@ export const LOAD_WAIT_MS = 10000;
  */
 export const PREROUND_MS = 10000;
 /**
+ * A round's clock (1:30), in the modes played in rounds (6.8). A match is a series of rounds: this is
+ * how long one of them is fought. The break between two rounds is the pre-round (PREROUND_MS).
+ */
+export const ROUND_MS = 90000;
+/**
  * A player left on a finished public match's summary this long without a request is sent back
  * Home (`kicked` reason `summary`). Nothing else moves a player off the summary.
  */
@@ -473,6 +480,7 @@ export const ANNOUNCE = Object.freeze({
   LEAD_LOST: 4,
   NEAR_VICTORY: 5, // team/id is within 10% of the score limit
   TIED: 6,
+  ROUND_WON: 7, // the round that just ended: the team (or the player) that took it, 0 = a drawn round
 });
 
 // ------------------------------------------------------------- hitting ----
@@ -672,20 +680,28 @@ export const DECAL_KINDS = Object.freeze([
 
 // ------------------------------------------------------ room settings -----
 export const SCORE_LIMITS = Object.freeze({
-  tdm: Object.freeze([25, 50, 75, 100]),
-  ffa: Object.freeze([15, 25, 35, 50]),
+  // Rounds won (6.8): a match is a series of rounds, and the score limit counts them.
+  tdm: Object.freeze([3, 5, 7, 9]),
+  ffa: Object.freeze([3, 5, 7]),
   // The ladder length. The match ends on a knife-rung kill or on time, not on this number.
   gungame: Object.freeze([12]), // the ladder's length (shared/gungame.js GUN_GAME_LADDER)
-  // Confirms. A deny does not score.
-  killconfirmed: Object.freeze([25, 50, 75]),
-  // Eliminations. A drop does not score.
-  rise: Object.freeze([25, 50, 75, 100]),
+  // Rounds won. A deny does not score a round.
+  killconfirmed: Object.freeze([3, 5, 7]),
+  // Rounds won. A drop does not score a round.
+  rise: Object.freeze([3, 5, 7, 9]),
   // Rounds won (LAST STANDING). A round's kills do not score.
   laststanding: Object.freeze([3, 5, 7]),
-  // Kills (ONE IN THE CHAMBER). A kill is a kill, but you only ever have one round to take it with.
+  // Kills (ONE IN THE CHAMBER): the mode is not played in rounds, and its limit still counts kills.
   chamber: Object.freeze([3, 5, 10]),
 });
-export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, gungame: 12, killconfirmed: 50, rise: 50, laststanding: 3, chamber: 5 });
+export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 5, ffa: 5, gungame: 12, killconfirmed: 5, rise: 5, laststanding: 3, chamber: 5 });
+/**
+ * The modes played in rounds (6.8): a match in them is a series of rounds, and the score limit
+ * counts the rounds won. Gun Game and One in the Chamber are not: their rules are their own.
+ */
+export const ROUND_MODES = Object.freeze(['tdm', 'ffa', 'killconfirmed', 'rise', 'laststanding']);
+/** Is this mode played in rounds? @param {string} mode */
+export const isRoundMode = (mode) => ROUND_MODES.includes(mode);
 
 /** Ammo drops from a kill (TDM, FFA, Kill Confirmed and RISE). Server-owned; the sim does not see them. */
 export const AMMO_DROP_RADIUS = 1.2;

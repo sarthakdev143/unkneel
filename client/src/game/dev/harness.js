@@ -327,7 +327,7 @@ export function createMiniServer({ world, mapDef, startTime = 100000, full = fal
       const seq = ++server.snapSeq;
       const frame = {
         seq, tick: server.tick, time: Math.round(server.time), ack: human && human.hasEntity ? human.state.lastSeq : 0, phase: server.phase,
-        timeLeft: Math.round(Math.max(0, server.phaseEndsAt - server.time)), scoreA: server.teamScores[0], scoreB: server.teamScores[1], fresh: false,
+        timeLeft: Math.round(Math.max(0, server.phaseEndsAt - server.time)), scoreA: server.teamScores[0], scoreB: server.teamScores[1], round: server.round || 0, fresh: false,
         self: human && human.hasEntity ? packPlayerState(clonePlayerState(human.state)) : null, players: others.flatMap(packPublicPlayer), skip: -1,
         projectiles: server.projectiles.flatMap((p) => packProjectile({ id: p.id, kind: p.kindIndex, x: p.x, y: p.y, z: p.z, owner: p.owner })),
         smokes: server.smokes.flatMap(packSmoke), scores: [],

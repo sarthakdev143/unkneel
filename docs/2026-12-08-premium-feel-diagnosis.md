@@ -129,14 +129,23 @@ for; it is the reason the plan below spends its effort where it does.
 Each wave is small enough to finish and verify on its own, and each one is judged by playing it,
 not by reading the diff.
 
-**Wave 17 — the pre-match beat. (in flight)** A ten-second pre-round that counts down from ten
+**Wave 17 — the pre-match beat. (shipped 2026-12-08)** A ten-second pre-round that counts down from ten
 and names your kit. The kit is chosen here, so the game now says what you are about to play with
 before you play with it. Cheap, and it is the first step from "a match starts" to "a match begins".
 
-**Wave 18 — rounds.** The match becomes a series of rounds: a round ends, the teams reset, a
+**Wave 18 — rounds. (in flight)** The match becomes a series of rounds: a round ends, the teams reset, a
 break buys time, and the score carries over. This is the shape work, and it is the prerequisite
 for everything below. Until rounds exist, an economy has nothing to anchor to — credits would be
 won and lost across one long match, with no stakes to hold them.
+
+*What wave 18 lands (CONTRACT 6.8):* TDM, Free-For-All, Kill Confirmed, RISE and Last Standing are
+played in rounds of ninety seconds. A round ends on a wipe (a side that was actually there and is
+all dead) or on the clock (the side with more kills — or, in Kill Confirmed, more tags — inside
+the round takes it; a level round is drawn and nobody scores it). The score a side holds is the
+rounds it has won, and the limit counts them (first to 3, 5, 7 or 9 rounds). Everyone is back in
+the world for the break, the round's number is on the header, and the deciding round ends the match
+at once — no break after the last point. Gun Game and One in the Chamber keep their own rules and
+their own flow.
 
 **Wave 19 — the economy.** Credits per round, a buy phase in the pre-round, prices per gun and
 item, a refund rule, and a loss-streak bonus. The pre-round stops being a wait and becomes a

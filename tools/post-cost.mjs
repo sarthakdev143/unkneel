@@ -6,6 +6,7 @@
 import { pathToFileURL } from 'node:url';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { endMatchNow } from './lib/endMatch.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -58,7 +59,7 @@ function pump(ms) {
 pump(PREROUND_MS + 2000);
 if (!rooms.every((r) => r.match && r.match.phase === PHASE.LIVE)) throw new Error('not every match went live');
 const live = pump(SECONDS * 1000);
-for (const r of rooms) r.match.phaseEndsAt = r.match.time + TICK_MS;
+for (const r of rooms) endMatchNow(r.match, TICK_MS);
 pump(200);
 if (!rooms.every((r) => r.match && r.match.phase === PHASE.POST)) throw new Error('not every match reached its summary');
 const post = pump(SECONDS * 1000);

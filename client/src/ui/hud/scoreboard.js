@@ -6,7 +6,7 @@
 // only while visible.
 
 import { EV } from '../../../../shared/events.js';
-import { TEAM, TEAM_NAMES, MODE_NAMES, MAX_PLAYERS } from '../../../../shared/constants.js';
+import { TEAM, TEAM_NAMES, MODE_NAMES, MAX_PLAYERS, isRoundMode } from '../../../../shared/constants.js';
 import { h, textCell, intCell, flag, variant, clockStr, strCache } from './util.js';
 
 const REFRESH_MS = 100;
@@ -145,20 +145,20 @@ export function createScoreboard(hud) {
     const map = hud.ctx.mapDef;
     setMap(map ? map.name : match.mapId);
     setMode(MODE_NAMES[match.mode] || match.mode);
-    setLimit(match.mode === 'gungame' ? 'Climb to the knife' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : match.mode === 'laststanding' ? `First to ${match.scoreLimit} rounds` : limitStr(match.scoreLimit));
+    setLimit(match.mode === 'gungame' ? 'Climb to the knife' : isRoundMode(match.mode) ? `First to ${match.scoreLimit} rounds` : limitStr(match.scoreLimit));
     const leftMs = game.getPhaseTimeLeft();
     setClock(leftMs > 0 ? clockStr(leftMs) : '');
     // A newcomer's guided match takes nobody by its code (6.1): it shows none.
     setRoom(room && !match.guided ? roomStr(room.code) : '');
     setSolo(ffa);
 
-    // Kill Confirmed scores by confirms (the tags taken), not by kills: the team's numbers at the
-    // head of the board and in the score line above it are confirms, while the K column counts
-    // kills. The board said so nowhere (the owner read it as broken math), so it says it here.
+    // The score counts the rounds won in the modes played in rounds (6.8), never the kills: the board
+    // says so under the tables, so a reader never takes the number for a kill count (the owner read the
+    // old one as broken math).
     const kc = match.mode === 'killconfirmed';
-    const ls = match.mode === 'laststanding';
-    setNote(kc ? 'Kill Confirmed: the team score counts tags taken, not kills.' : ls ? 'Last Standing: the score counts rounds won, not kills.' : '');
-    state.title = kc ? 'The team score counts confirms (tags taken), not kills' : ls ? 'The score counts rounds won, not kills' : '';
+    const rounds = isRoundMode(match.mode);
+    setNote(kc ? 'Kill Confirmed: take the enemy tags; the score counts the rounds won.' : rounds ? 'The score counts the rounds won, not the kills.' : '');
+    state.title = kc ? 'The score counts the rounds won; the tags taken decide the round' : rounds ? 'The score counts rounds won, not kills' : '';
 
     const scores = game.getScores();
     left.used = 0;

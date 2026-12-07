@@ -211,7 +211,8 @@ function kill(h, killer, victim, cause = 'kr7') {
   killPlayer(h.match, v, killer.id, cause, false, v.state.x, v.state.y, v.state.z);
 }
 async function finish(h) {
-  h.match.phaseEndsAt = h.match.time + 20;
+  // The match's own clock ends the match (6.8): the phase's clock is the round's.
+  h.match.matchEndsAt = h.match.time + 20;
   h.runUntil(() => h.match.phase === PHASE.POST, 2);
   await settle();
   h.drain();
@@ -229,7 +230,8 @@ function surely(h) {
     p.liveMs = 2000000;
     p.companyMs = 2000000;
   }
-  h.match.phaseEndsAt = h.match.time + 60000;
+  // The match's own clock is the one that ends the match (6.8).
+  h.match.matchEndsAt = h.match.time + 60000;
 }
 
 test('server: a kill pays what xpForKill said, banked on the match player as it happens and carried in the tally', async () => {
@@ -316,14 +318,16 @@ test('server: no level is said while the record could still pay x0.25 (a bots-on
   }
   // People now, but most of the match still to come: they could leave and make it bots only (A5).
   {
-    const { t, h } = await setup();
+    // A still bot on BRAVO: the kills must not wipe the side, or the round would end and the
+    // break would take the kills out of the live phase (6.8).
+    const { t, h } = await setup({ humans: 2, settings: { botCount: 1 } });
     const [a, b] = h.clients;
     nearLevel(t, h, a, 5, 150);
     for (const p of h.match.players.values()) {
       p.liveMs = 30000;
       p.companyMs = 30000;
     }
-    h.match.phaseEndsAt = h.match.time + 300000;
+    h.match.matchEndsAt = h.match.time + 300000;
     kill(h, a, b);
     h.run(4);
     kill(h, a, b);
@@ -341,7 +345,7 @@ test('server: no level is said while the record could still pay x0.25 (a bots-on
     const { t, h } = await setup({ humans: 1, settings: { botCount: 2, mode: 'ffa' } });
     const [a] = h.clients;
     nearLevel(t, h, a, 2, 150, { matches: 0 });
-    h.match.phaseEndsAt = h.match.time + 600000;
+    h.match.matchEndsAt = h.match.time + 600000;
     const bots = [...h.match.players.values()].filter((p) => p.brain);
     killPlayer(h.match, bots[0], a.id, 'kr7', false, 0, 0, 0);
     h.run(4);
@@ -399,7 +403,7 @@ test('server: a first-3 player alone with bots (the guided first matches, whose 
   nearLevel(t, h, a, 30, 5000, { matches: 1 });
   const def = CHALLENGE_BY_ID.d_kills;
   h.player(a).live = [{ id: def.id, label: def.label, metric: def.metric, mode: def.mode, target: def.target, period: 'daily', base: 3 }];
-  h.match.phaseEndsAt = h.match.time + 600000;
+  h.match.matchEndsAt = h.match.time + 600000;
   const bots = [...h.match.players.values()].filter((p) => p.brain);
   killPlayer(h.match, bots[0], a.id, 'kr7', false, 0, 0, 0);
   h.drain();
@@ -551,7 +555,7 @@ function sureNow(h, endInMs = 60000) {
     p.liveMs = 2000000;
     p.companyMs = 2000000;
   }
-  h.match.phaseEndsAt = h.match.time + endInMs;
+  h.match.matchEndsAt = h.match.time + endInMs;
 }
 
 /**
@@ -610,7 +614,7 @@ test('server: no set beat when the record could still not pay it: a bots-only en
     p.liveMs = 30000;
     p.companyMs = 30000;
   }
-  s.h.match.phaseEndsAt = s.h.match.time + 300000;
+  s.h.match.matchEndsAt = s.h.match.time + 300000;
   kill(s.h, s.h.clients[0], s.h.clients[1]);
   s.h.drain();
   assert.ok(s.h.clients[0].ticks.some((x) => x.done));

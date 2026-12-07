@@ -78,7 +78,7 @@ test('the picker: a card per mode, the chosen one lit, and each card says the mo
     assert.equal(list[1].getAttribute('aria-checked'), 'false', 'the others do not');
     const tdm = card(list, 'mode-tdm');
     assert.match(textOf(tdm), /Team Deathmatch/, 'the card names the mode');
-    assert.match(textOf(tdm), /First to 50 kills/, 'its numbers');
+    assert.match(textOf(tdm), /First to \d+ rounds/, 'its numbers: the limit counts the rounds won (6.8)');
     assert.match(textOf(tdm), /Crown against Unbowed/, 'and its rule');
     const last = card(list, 'mode-laststanding');
     assert.match(textOf(last), /Last Standing/, 'the Last Standing card names its mode');

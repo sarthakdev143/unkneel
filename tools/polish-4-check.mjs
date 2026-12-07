@@ -19,6 +19,7 @@ import { execFileSync } from 'node:child_process';
 import { startServer } from '../server/index.js';
 import { IDLE_BRAIN } from '../server/botApi.js';
 import { PHASE } from '../shared/constants.js';
+import { endMatchNow } from './lib/endMatch.mjs';
 import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
 
 const arg = (name, fallback) => {
@@ -262,7 +263,7 @@ async function run() {
       window.__bl.ctx.game.getProgress = () => p;
     }, progress);
     if (match.phase !== PHASE.LIVE) throw new Error('the match is not live');
-    match.phaseEndsAt = match.time + 300;
+    endMatchNow(match);
     await waitState(page, ['postmatch'], 30000);
     t0 = Date.now();
     await page.waitForSelector('.sh-post__unlock', { state: 'attached', timeout: 10000 });

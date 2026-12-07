@@ -186,7 +186,7 @@ function room(mode = 'tdm') {
     hostId: 1,
     phase: 'lobby',
     maxPlayers: 12,
-    settings: { mapId: 'drydock', mode, scoreLimit: 50, timeLimit: 10, botCount: 0, botDifficulty: 'regular', isPublic: false },
+    settings: { mapId: 'drydock', mode, scoreLimit: 5, timeLimit: 10, botCount: 0, botDifficulty: 'regular', isPublic: false },
     players: [
       { id: 1, name: 'Operator-0042', team: TEAM.ALPHA, isBot: false, isHost: true, ping: 24, loaded: true, ready: false, level: 14, title: 'Marksman', card: 'card_dusk', supporter: false, loadout: DEFAULT_LOADOUT },
       { id: 2, name: 'Rook', team: TEAM.BRAVO, isBot: false, isHost: false, ping: 38, loaded: true, ready: true, level: 37, title: 'Warden', card: 'card_aurora', supporter: false, loadout: DEFAULT_LOADOUT },
@@ -354,7 +354,7 @@ test('lobby rules: the map\'s name, then the mode, its goal and its time in one 
     const { screen, game, events } = mountLobby({ host: true });
     const col = screen.el.querySelector('.sh-lobby__col');
     assert.equal(textOf(col.querySelector('.sh-lobby__map')), 'Drydock');
-    assert.equal(textOf(col.querySelector('.sh-lobby__terms')), 'Team Deathmatch · First to 50 kills · 10 min');
+    assert.equal(textOf(col.querySelector('.sh-lobby__terms')), 'Team Deathmatch · First to 5 rounds · 10 min');
     assert.equal(textOf(col.querySelector('.sh-lobby__extra')), 'No bots · Private');
     game.room.settings.mapId = 'sandhaven';
     game.room.settings.mode = 'gungame';
@@ -373,7 +373,7 @@ test('lobby setup: rows that edit the room for the host; a guest has no setup', 
     const sent = [];
     events.on(EV.UI_UPDATE_ROOM_SETTINGS, (p) => sent.push(p.settings));
     settingRow(screen, 'scoreLimit').fire('click');
-    assert.deepEqual(sent, [{ scoreLimit: 75 }], 'a step is one settings update');
+    assert.deepEqual(sent, [{ scoreLimit: 7 }], 'a step is one settings update: the limit walks the mode\'s own ladder');
     byClass(screen.el, 'sh-lobby__kit')[0].fire('click');
     assert.deepEqual(opened, ['loadout'], 'Loadout opens the loadout panel');
     screen.dispose();

@@ -37,6 +37,7 @@ import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { chromePath, glArgs } from './lib/chrome.mjs';
+import { holdMatchClocks } from './lib/endMatch.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -330,7 +331,7 @@ let held = null;
 function hold() {
   if (!held) return;
   for (const mp of held.players.values()) if (!mp.room?.isBot) mp.lastInputChangeAt = held.time;
-  if (held.phase === PHASE.LIVE) held.phaseEndsAt = Math.max(held.phaseEndsAt, held.time + 300000);
+  holdMatchClocks(held);
 }
 const holdTimer = setInterval(hold, 250);
 
@@ -1043,9 +1044,10 @@ function finishStage(match, star, foes, spots, a) {
     // The star faces the fan's middle, still: the sweep turns it from there.
     const mid = { state: { x: star.state.x + Math.sin(a) * 10, y: star.state.y, z: star.state.z + Math.cos(a) * 10, crouchT: 0, alive: true } };
     aimBrain(star, mid, { buttons: 0 });
-    const idx = star.state.team - 1;
-    match.settings.scoreLimit = Math.max(match.teamScores[0], match.teamScores[1]) + 3;
-    if (match.teamScores[idx] < Math.max(match.teamScores[0], match.teamScores[1])) match.settings.scoreLimit = match.teamScores[idx] + 3;
+    // The round layer (6.8): the score limit counts the rounds won, so the star's three kills no
+    // longer reach it. The limit is put out of the way; the match is ended on the moment itself
+    // (followPotm), which is what the scenario means.
+    match.settings.scoreLimit = 99;
     return { star, foes, a };
   }
 }
@@ -1169,7 +1171,9 @@ async function potmRise(m, name, { film = null } = {}) {
   aimBrain(a, star, { buttons: 0 });
   for (let i = 0; i < (film ? 12 : 24); i++) await frame();
   // From its knees: the dropper, then the one on the left, then the dropper finished (its grace gone).
-  match.settings.scoreLimit = match.teamScores[star.state.team - 1] + 1;
+  // The round layer (6.8): the limit counts the rounds won, so the star's own kills cannot reach it.
+  // It is put out of the way; the match ends on the moment (followPotm).
+  match.settings.scoreLimit = 99;
   chainBrain(star, [{ target: a, until: 'down' }, { target: b, until: 'down' }, { target: a, until: 'dead' }]);
   stillBrain(a);
   const graceOff = setInterval(() => {
@@ -1199,6 +1203,13 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
     if (rec.killedAt < 0 && done()) {
       rec.killedAt = t;
       star.brain = IDLE_BRAIN;
+      // The round layer (6.8): the score limit counts the rounds won, so the star's kills no longer
+      // reach it. The moment's team is put on the limit, so the match ends on the score as it did
+      // before the round layer - and the outcome is the win the scenario means.
+      const side = star.state.team - 1;
+      const ahead = Math.max(1, m.match.teamScores[side]);
+      m.match.teamScores[side] = ahead;
+      m.match.settings.scoreLimit = ahead;
     }
     const r = f.replay;
     if (r && r.kind === 'potm') {

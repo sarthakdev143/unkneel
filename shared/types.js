@@ -821,6 +821,7 @@
  * @property {number} phase       PHASE.*
  * @property {number} timeLeft    ms left in the current phase (0 = open ended)
  * @property {[number, number]} teamScores
+ * @property {number} round        the round in play (6.8); 0 in a mode that is not played in rounds
  * @property {PlayerState|null} self  the recipient's full state after `ack` (null until it has an entity)
  * @property {PublicPlayerState[]} players  every OTHER player that has an entity (alive or dead)
  * @property {ProjectileState[]} projectiles

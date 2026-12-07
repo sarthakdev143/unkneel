@@ -40,13 +40,17 @@ function fakeConn() {
   return conn;
 }
 
-/** Two humans in one TDM room on the test range, match started and loaded. */
-function setup() {
+/**
+ * Two humans in one TDM room on the test range, match started and loaded. `opts.botCount`
+ * puts still bots in the room: a kill that wipes a side ends the round (6.8), and the break
+ * that follows brings everybody back, so a scenario that means to go on needs a second body.
+ */
+function setup(opts = {}) {
   const clock = { t: 5000 };
   const manager = new RoomManager({ now: () => clock.t, bots: null });
   const a = fakeConn();
   const b = fakeConn();
-  manager.handle(a, { t: C2S.CREATE_ROOM, name: 'Alpha One', settings: { mapId: 'testrange', botCount: 0, mode: 'tdm' } });
+  manager.handle(a, { t: C2S.CREATE_ROOM, name: 'Alpha One', settings: { mapId: 'testrange', botCount: opts.botCount || 0, mode: 'tdm' } });
   const room = manager.get(a.roomCode);
   assert.ok(room, 'the room exists');
   manager.handle(b, { t: C2S.JOIN_ROOM, code: room.code, name: 'Bravo One' });
@@ -145,7 +149,9 @@ test('snapshots flow at 30 Hz with acks, the other player and the phase machine'
 });
 
 test('a kill reaches every client as hit + kill, scores update and the victim respawns', () => {
-  const { clients, run, match } = setup();
+  // A still bot sits on BRAVO: the kill must not wipe the side, or the round would end and the
+  // break would bring the victim back before its own respawn (6.8).
+  const { clients, run, match } = setup({ botCount: 1 });
   const [a, b] = clients;
   run(PREROUND_MS / 1000 + 2.5);
   assert.equal(match.phase, PHASE.LIVE);
@@ -169,7 +175,8 @@ test('a kill reaches every client as hit + kill, scores update and the victim re
   assert.equal(b.self.alive, false, 'the victim sees itself dead');
   assert.equal(killer.score.kills, 1);
   assert.equal(victim.score.deaths, 1);
-  assert.deepEqual(match.teamScores.slice().sort(), [0, 1]);
+  assert.equal(killer.roundScore, 1, 'the kill is the score of the round in play (6.8)');
+  assert.deepEqual(match.teamScores, [0, 0], 'and the side\'s own score counts the rounds won: none is over');
   assert.ok(a.scores && a.scores.some((r) => r.id === killer.id && r.kills === 1 && r.score === 125), 'the scoreboard row reached the client');
   b.events.length = 0;
   run(RESPAWN_DELAY + 0.3);
@@ -222,8 +229,9 @@ test('the match ends on the time limit: last snapshot, then matchEnd, then the (
   const [a] = clients;
   run(PREROUND_MS / 1000 + 0.5);
   assert.equal(match.phase, PHASE.LIVE);
-  // Shorten the round instead of simulating five minutes.
-  match.phaseEndsAt = match.time + 500;
+  // Shorten the match's own clock instead of simulating five minutes (6.8): the phase's
+  // clock is the round's, and a round that ends is not the match.
+  match.matchEndsAt = match.time + 500;
   a.order.length = 0;
   run(1);
   assert.equal(match.phase, PHASE.POST);

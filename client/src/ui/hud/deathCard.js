@@ -32,8 +32,9 @@ export function createDeathCard(hud) {
   const hpFill = h('i', null, hpBar);
 
   const spawn = h('div', 'hud-death__spawn', panel);
-  const spawnLabel = h('div', 'hud-death__spawnlabel', spawn, 'Respawn in');
-  const setSpawnLabel = textCell(spawnLabel);
+  // The label's text lives in the cell, not in the element (two texts would read as one line twice).
+  const spawnLabel = h('div', 'hud-death__spawnlabel', spawn);
+  const setSpawnLabel = textCell(spawnLabel, 'Respawn in');
   const spawnNum = h('div', 'hud-death__spawnnum', spawn);
   const spawnBar = h('div', 'hud-bar hud-death__spawnbar', spawn);
   const spawnFill = h('i', null, spawnBar);

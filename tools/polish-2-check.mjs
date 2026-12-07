@@ -26,6 +26,7 @@ import { startServer } from '../server/index.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { killPlayer } from '../server/scoring.js';
 import { PHASE } from '../shared/constants.js';
+import { endMatchNow } from './lib/endMatch.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -124,7 +125,7 @@ try {
       mp.score.kills = kills;
       match.liveStartedAt -= 130000;
       for (const p of match.players.values()) p.joinedAt -= 130000;
-      match.phaseEndsAt = match.time + 50;
+      endMatchNow(match, 50);
       await waitState(page, ['postmatch'], 30000);
       await page.waitForFunction(() => !!window.__bl.ctx.game.getProgress?.(), null, { timeout: 15000 }).catch(() => {});
       await sleep(3200);

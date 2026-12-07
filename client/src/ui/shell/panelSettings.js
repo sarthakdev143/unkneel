@@ -827,10 +827,10 @@ export function createSettingsPanel(ctx, shell) {
       setText(hudClock, left > 0 ? formatClock(left) : '');
       setText(hudLimit, match.scoreLimit ? matchGoal(match.mode, match.scoreLimit) : '');
     } else if (!match) {
-      setText(hudA, '34');
-      setText(hudB, '29');
+      setText(hudA, '3');
+      setText(hudB, '2');
       setText(hudClock, '4:12');
-      setText(hudLimit, 'First to 50 kills');
+      setText(hudLimit, 'First to 5 rounds');
     }
     // The gun: in a match the one in the hands with its live ammo and kit (getLocalState), else the
     // loadout's primary, full.

@@ -75,8 +75,8 @@ export const RISE_STEPS = Object.freeze([
   Object.freeze({ id: 'fight', text: 'Fight from one knee' }),
   Object.freeze({ id: 'rise', text: 'Drop one, stand back up' }),
 ]);
-/** The goal in Rise's own words: a finish (or a bleed-out) is a kill, a drop is not (6.4). */
-export const riseGoal = (match) => `First team to ${match?.scoreLimit ?? 0} kills`;
+/** The goal in Rise's own words: a finish (or a bleed-out) is a kill, a drop is not (6.4). Rise is played in rounds (6.8): the limit counts them. */
+export const riseGoal = (match) => `First team to ${match?.scoreLimit ?? 0} rounds`;
 
 /** The start card: built once, its goal written per match. */
 function startCard(parent) {

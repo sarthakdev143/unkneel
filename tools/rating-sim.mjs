@@ -16,6 +16,7 @@ import { killPlayer } from '../server/scoring.js';
 import { initMaps } from '../shared/maps/index.js';
 import { C2S } from '../shared/protocol.js';
 import { PHASE, PREROUND_MS, TICK_MS } from '../shared/constants.js';
+import { endMatchNow } from './lib/endMatch.mjs';
 import { mulberry32 } from '../shared/math.js';
 
 const arg = (name, fallback) => {
@@ -68,7 +69,7 @@ async function playOne(n, skill) {
   // Ten counted minutes, then the end of the match and its record.
   m.liveStartedAt -= 600000;
   for (const p of m.players.values()) p.joinedAt -= 600000;
-  m.phaseEndsAt = m.time + 20;
+  endMatchNow(m, 20);
   for (let i = 0; i < 20 && m.phase !== PHASE.POST; i++) pump(0.1);
   await settle();
   const after = conn.skill;

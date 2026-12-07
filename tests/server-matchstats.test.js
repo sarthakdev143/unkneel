@@ -47,7 +47,8 @@ function hurt(h, attacker, victim, amount, cause = 'kr7', zone = ZONE.TORSO) {
 
 /** End the match by time and let matchEnd reach the clients. */
 function finish(h) {
-  h.match.phaseEndsAt = h.match.time + 20;
+  // The match's own clock ends the match (6.8): the phase's clock is the round's.
+  h.match.matchEndsAt = h.match.time + 20;
   h.runUntil(() => h.match.phase === PHASE.POST, 2);
   h.drain();
 }
@@ -134,7 +135,7 @@ test('an enemy\'s frag: its damage lands on weapons.frag, a row of its own on th
 });
 
 test('spawn protection and the RISE grace: a shot or a blast on a protected player is no hit and no damage; the same shot unprotected is', needsSim, () => {
-  const h = live({ humans: 3, settings: { mode: 'rise', scoreLimit: 50 } });
+  const h = live({ humans: 3, settings: { mode: 'rise', scoreLimit: 9 } });
   const match = h.match;
   const players = h.clients.map((c) => h.player(c));
   const a = players[0];
@@ -255,7 +256,9 @@ test('per weapon: a shotgun shell is one shot and one hit however many pellets l
 });
 
 test('time alive: the live phase only (not the pre-round), closed at each death, the current life counted to the end', () => {
-  const h = live();
+  // A still bot on BRAVO: the death must not wipe the side, or the round would end and the break
+  // would bring the player back before its own respawn (6.8).
+  const h = live({ settings: { botCount: 1 } });
   const [ca, cb] = h.clients;
   const a = h.player(ca);
   const b = h.player(cb);
@@ -267,7 +270,7 @@ test('time alive: the live phase only (not the pre-round), closed at each death,
   h.runUntil(() => b.state.alive, RESPAWN_DELAY + 1);
   const backAt = h.match.time;
   h.run(3);
-  h.match.phaseEndsAt = h.match.time + 20;
+  h.match.matchEndsAt = h.match.time + 20;
   h.runUntil(() => h.match.phase === PHASE.POST, 2);
   h.drain();
   const end = h.match.time;
@@ -282,7 +285,7 @@ test('time alive: the live phase only (not the pre-round), closed at each death,
 });
 
 test('time alive in RISE: the time on the knees is time alive; the finish ends it', () => {
-  const h = live({ humans: 3, settings: { mode: 'rise', scoreLimit: 50 } });
+  const h = live({ humans: 3, settings: { mode: 'rise', scoreLimit: 9 } });
   const players = h.clients.map((c) => h.player(c));
   const a = players[0];
   const b = players.find((p) => p.state.team !== a.state.team);
@@ -302,7 +305,7 @@ test('time alive in RISE: the time on the knees is time alive; the finish ends i
 });
 
 test('RISE: downs, drops, finishes, rises and bleed-outs on every row; a finish is the finisher\'s weapon\'s kill, a bleed-out the dropper\'s; another mode carries zeros', () => {
-  const h = live({ humans: 3, settings: { mode: 'rise', scoreLimit: 50 } });
+  const h = live({ humans: 3, settings: { mode: 'rise', scoreLimit: 9 } });
   const players = h.clients.map((c) => h.player(c));
   const a = players[0];
   const b = players.find((p) => p.state.team !== a.state.team);

@@ -178,7 +178,7 @@ test('a spawn an enemy could only see through a sight blocker counts as unseen: 
   b.trim([7.45, 0.9, -1], [7.55, 2.2, 1], 'fabric', { sight: true });
   const mapDef = b.finish({ minTeamSpawns: 1, minFfaSpawns: 1 });
   const [A, B] = mapDef.spawns.alpha;
-  const settings = { mapId: mapDef.id, mode: 'tdm', scoreLimit: 100, timeLimit: 600, botCount: 0, botDifficulty: 'regular', public: false };
+  const settings = { mapId: mapDef.id, mode: 'tdm', scoreLimit: 9, timeLimit: 600, botCount: 0, botDifficulty: 'regular', public: false };
   let time = 1000;
   const match = new Match(null, { mapDef, settings, seed: 7, startTime: time, bots: null });
   const me = match.addPlayer({ id: 1, name: 'Me', team: TEAM.ALPHA, isBot: true, loadout: botLoadout(1), conn: null, loaded: true });

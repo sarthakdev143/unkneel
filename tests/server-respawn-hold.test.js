@@ -42,7 +42,9 @@ function setup(mode = 'tdm') {
   const manager = new RoomManager({ now: () => clock.t, bots: null });
   const a = fakeConn();
   const b = fakeConn();
-  manager.handle(a, { t: C2S.CREATE_ROOM, name: 'Alpha One', settings: { mapId: 'testrange', botCount: 0, mode } });
+  // A still bot sits on BRAVO: the kill must not wipe the side, or the round would end and the
+  // break would bring the player back before its own respawn (6.8).
+  manager.handle(a, { t: C2S.CREATE_ROOM, name: 'Alpha One', settings: { mapId: 'testrange', botCount: 1, mode } });
   const room = manager.get(a.roomCode);
   manager.handle(b, { t: C2S.JOIN_ROOM, code: room.code, name: 'Bravo One' });
   const clients = [a, b].map((conn) => ({ conn, seq: 0, self: null, time: 0, spawns: [] }));

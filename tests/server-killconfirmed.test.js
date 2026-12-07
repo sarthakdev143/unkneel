@@ -27,10 +27,12 @@ const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
 const TAG_LIFE_S = 30;
 
 function start(extra = {}) {
-  const settings = { mode: 'killconfirmed', botCount: 0, timeLimit: 10, scoreLimit: 25, ...extra.settings };
+  const settings = { mode: 'killconfirmed', botCount: 0, timeLimit: 10, scoreLimit: 3, ...extra.settings };
   let h;
   try {
-    h = createHarness({ humans: extra.humans ?? 2, settings, bots: extra.bots ?? null });
+    // Two a side (6.8): a match is a series of rounds, and one death does not wipe a side, so the
+    // round goes on and the tags on the ground can still be taken while it is live.
+    h = createHarness({ humans: extra.humans ?? 4, settings, bots: extra.bots ?? null });
   } catch (err) {
     assert.fail(`kill confirmed room did not start: ${err.message}`);
   }
@@ -81,26 +83,48 @@ function teamScore(match, team) {
   return match.teamScores[team - 1];
 }
 
-test('kill confirmed is a team mode whose score limit is 25, 50 or 75 confirms', () => {
+/**
+ * Put these players on the bot's own side. A side that is wiped ends the round at once (6.8), and
+ * the bot's errand in these tests is the dog tag, not a fight: its side keeps somebody standing and
+ * it has no enemy to notice. The tag is then the other side's, as the tests set it.
+ * @param {any} bot the bot's MatchPlayer @param {any[]} players the players to move
+ */
+function ontoBotSide(bot, ...players) {
+  for (const p of players) {
+    p.state.team = bot.state.team;
+    p.room.team = bot.state.team;
+  }
+}
+
+/**
+ * Put a player on the side opposite the bot: the enemy the bot notices.
+ * @param {any} bot the bot's MatchPlayer @param {any} p the player to move
+ */
+function offBotSide(bot, p) {
+  p.state.team = bot.state.team === TEAM.ALPHA ? TEAM.BRAVO : TEAM.ALPHA;
+  p.room.team = p.state.team;
+}
+
+test('kill confirmed is a team mode played in rounds: the limit counts the rounds won (3, 5 or 7)', () => {
   const result = applyRoomSettings(defaultRoomSettings('testrange'), { mode: 'killconfirmed' });
   assert.equal(result.ok, true, result.ok ? '' : result.error);
   assert.equal(result.settings.mode, 'killconfirmed');
-  assert.equal(result.settings.scoreLimit, 50);
-  for (const n of [25, 50, 75]) {
+  assert.equal(result.settings.scoreLimit, 5);
+  for (const n of [3, 5, 7]) {
     const allowed = applyRoomSettings(result.settings, { scoreLimit: n });
     assert.equal(allowed.ok, true, allowed.ok ? '' : allowed.error);
   }
-  const rejected = applyRoomSettings(result.settings, { scoreLimit: 100 });
+  const rejected = applyRoomSettings(result.settings, { scoreLimit: 50 });
   assert.equal(rejected.ok, false);
 });
 
-test('the lobby names Kill Confirmed and describes confirms', () => {
+test('the lobby names Kill Confirmed and describes the rounds it is played in', () => {
   assert.equal(modeName('killconfirmed'), 'Kill Confirmed');
   assert.equal(
     modeBrief('killconfirmed'),
-    'Crown against Unbowed. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. First team to the confirm limit wins.',
+    'Crown against Unbowed, played in rounds. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. The side with the more confirms takes the round, and the first team to the round limit wins the match.',
   );
-  assert.equal(rulesLine('killconfirmed', 50, 10), 'First to 50 confirms  /  10 minute limit');
+  assert.equal(rulesLine('killconfirmed', 50, 10), 'Take the tags, first to 50 rounds  /  10 minute limit');
   const groups = rosterGroups([{ team: TEAM.ALPHA }, { team: TEAM.BRAVO }], 'killconfirmed');
   assert.equal(groups.length, 2);
   assert.equal(groups[0].name, TEAM_NAMES[TEAM.ALPHA]);
@@ -141,7 +165,7 @@ test('a death drops a dog tag at the body and does not score a team', () => {
   assert.equal(spawned.team, victim.state.team);
 });
 
-test('an enemy inside the tag confirms it and scores one point for the killer team', () => {
+test('an enemy inside the tag confirms it: the confirm is the round\'s score, and the side holds no round yet', () => {
   const h = start();
   const killer = h.player(h.clients[0]);
   const victim = h.player(h.clients[1]);
@@ -154,11 +178,12 @@ test('an enemy inside the tag confirms it and scores one point for the killer te
   for (const c of h.clients) c.events.length = 0;
   h.tick();
   assert.equal(tagList(h.match).length, 1, '2.5 m is outside the confirm radius');
-  assert.equal(teamScore(h.match, killer.state.team), 0);
+  assert.equal(teamScore(h.match, killer.state.team), 0, 'the side holds no round yet');
   plant(killer, x, y, z);
   h.tick();
   assert.equal(tagList(h.match).length, 0);
-  assert.equal(teamScore(h.match, killer.state.team), 1);
+  assert.equal(killer.roundScore, 1, 'the confirm is the round\'s score (6.8)');
+  assert.equal(teamScore(h.match, killer.state.team), 0, 'and the side still holds no round');
   assert.equal(teamScore(h.match, victim.state.team), 0);
   assert.equal(killer.confirms, 1);
   assert.equal(killer.denies || 0, 0);
@@ -241,8 +266,8 @@ test('the result row carries the confirms and the denies, so the board reads the
   plant(killer, px, py, pz);
   h.tick();
   assert.equal(killer.denies, 1, 'the tag was denied for the teammate');
-  // The clock runs out: the match ends and the clients get the result.
-  h.match.phaseEndsAt = h.match.time;
+  // The match's own clock runs out: the match ends and the clients get the result.
+  h.match.matchEndsAt = h.match.time;
   h.run(0.1);
   assert.equal(h.match.phase, PHASE.POST);
   const result = h.clients[0].result;
@@ -252,7 +277,26 @@ test('the result row carries the confirms and the denies, so the board reads the
   assert.equal(row.denies, 1, 'and the denies');
   const team = result.teamScores[killer.state.team - 1];
   const sum = result.rows.filter((r) => r.team === killer.state.team).reduce((n, r) => n + r.confirms, 0);
-  assert.equal(sum, team, 'the team\'s number is the sum of its rows\' confirms');
+  assert.equal(team, 0, 'the side holds no round: the score is the rounds won (6.8)');
+  assert.equal(sum, 1, 'the confirms are on the rows, in their own column');
+});
+
+test('the break takes the round\'s tags with it: the floor of the next round is clean', () => {
+  // The tags a round left on the ground go with it (6.8): the next round starts with the kit
+  // everybody was given, and a leftover tag would be a free confirm for whoever walks over it.
+  const h = start();
+  const [a, b, c, d] = h.clients;
+  const pa = h.player(a);
+  const pb = h.player(b);
+  const pd = h.player(d);
+  assert.equal(pb.state.team, pd.state.team, 'the two humans on the other side');
+  assert.notEqual(pb.state.team, pa.state.team, 'and they are the enemies of the killer');
+  kill(h.match, pa, pb);
+  kill(h.match, pa, pd);
+  assert.equal(tagList(h.match).length, 2, 'the two kills left their tags on the ground');
+  h.run(0.2);
+  assert.equal(h.match.phase, PHASE.PREROUND, 'that side is wiped: the round is over and the break opens');
+  assert.equal(tagList(h.match).length, 0, 'the tags went with the round');
 });
 
 test('a dog tag expires 30 seconds after the drop', () => {
@@ -269,7 +313,7 @@ test('a dog tag expires 30 seconds after the drop', () => {
   for (const c of h.clients) c.events.length = 0;
   h.run(1.3);
   assert.equal(h.match.tags.length, 0);
-  assert.equal(teamScore(h.match, killer.state.team), 0);
+  assert.equal(teamScore(h.match, killer.state.team), 0, 'the round is still being fought: nobody has taken it');
   const end = h.clients[0].events.find((e) => e.type === 'tagend');
   assert.ok(end, 'clients hear the expiry');
   assert.equal(end.id, tag.id);
@@ -291,15 +335,17 @@ test('a dog tag disappears when its victim leaves the match', () => {
 });
 
 test('two players on a tag in the same tick collect it once, and the lower id wins', () => {
-  const h = start({ humans: 3 });
+  const h = start({ humans: 4 });
   const players = h.clients.map((c) => h.player(c));
   const byTeam = new Map();
   for (const p of players) {
     if (!byTeam.has(p.state.team)) byTeam.set(p.state.team, []);
     byTeam.get(p.state.team).push(p);
   }
-  const victim = players.find((p) => byTeam.get(p.state.team).length === 1);
-  const collectors = players.filter((p) => p !== victim).sort((a, b) => a.id - b.id);
+  const [teamA, teamB] = [...byTeam.values()];
+  const victim = teamA[0];
+  // The two on the other side are the ones who can take the tag.
+  const collectors = teamB.sort((a, b) => a.id - b.id);
   assert.equal(collectors.length, 2);
   assert.equal(collectors[0].state.team, collectors[1].state.team);
   const x = victim.state.x;
@@ -311,11 +357,11 @@ test('two players on a tag in the same tick collect it once, and the lower id wi
   plant(collectors[1], x, y, z);
   for (const c of h.clients) c.events.length = 0;
   h.tick();
-  assert.equal(tagList(h.match).length, 0);
-  assert.equal(teamScore(h.match, collectors[0].state.team), 1);
-  assert.equal(teamScore(h.match, victim.state.team), 0);
-  assert.equal(collectors[0].confirms, 1);
+  assert.equal(tagList(h.match).length, 0, 'the tag was taken');
+  assert.equal(collectors[0].confirms, 1, 'the lower id took it');
   assert.equal(collectors[1].confirms || 0, 0);
+  assert.equal(teamScore(h.match, collectors[0].state.team), 0, 'the side holds no round yet: the score is the rounds won (6.8)');
+  assert.equal(teamScore(h.match, victim.state.team), 0);
   h.run(0.1);
   const takes = h.clients[0].events.filter((e) => e.type === 'tagtake');
   assert.equal(takes.length, 1);
@@ -323,33 +369,36 @@ test('two players on a tag in the same tick collect it once, and the lower id wi
   assert.equal(takes[0].confirm, true);
 });
 
-test('the first team to the confirm limit wins on the next tick', () => {
+test('the side that reaches the round limit takes the match at once', () => {
   const h = start();
-  const killer = h.player(h.clients[0]);
-  const victim = h.player(h.clients[1]);
-  const x = victim.state.x;
-  const y = victim.state.y;
-  const z = victim.state.z;
-  kill(h.match, killer, victim);
-  h.match.teamScores[killer.state.team - 1] = 24;
-  plant(killer, x, y, z);
-  plant(victim, x + 20, y, z);
+  const players = h.clients.map((c) => h.player(c));
+  const byTeam = new Map();
+  for (const p of players) {
+    if (!byTeam.has(p.state.team)) byTeam.set(p.state.team, []);
+    byTeam.get(p.state.team).push(p);
+  }
+  const [teamA, teamB] = [...byTeam.values()];
+  const alpha = teamA[0].state.team === TEAM.ALPHA ? teamA : teamB;
+  const bravo = alpha === teamA ? teamB : teamA;
+  const limit = h.match.settings.scoreLimit;
+  // ALPHA is one round short of the limit.
+  h.match.teamScores[alpha[0].state.team - 1] = limit - 1;
+  // BRAVO is wiped out: ALPHA takes the round, and with it the match.
+  for (const p of bravo) kill(h.match, alpha[0], p);
   h.tick();
-  assert.equal(teamScore(h.match, killer.state.team), 25);
-  assert.equal(h.match.phase, PHASE.LIVE, 'the confirming tick itself does not end the match');
-  h.tick();
-  assert.equal(h.match.phase, PHASE.POST);
+  assert.equal(h.match.phase, PHASE.POST, 'the deciding round ends the match at once');
   assert.equal(h.match.result.reason, 'score');
   assert.equal(h.match.result.draw, false);
-  assert.equal(h.match.result.winnerTeam, killer.state.team);
+  assert.equal(h.match.result.winnerTeam, alpha[0].state.team);
+  assert.equal(h.match.result.winnerId, 0);
   assert.equal(h.match.result.mode, 'killconfirmed');
 });
 
-test('when time runs out the team with more confirms wins', () => {
+test('when the match\'s own clock runs out the side ahead in rounds takes it', () => {
   const h = start();
-  h.match.teamScores[0] = 4;
+  h.match.teamScores[0] = 2;
   h.match.teamScores[1] = 1;
-  h.match.phaseEndsAt = h.match.time;
+  h.match.matchEndsAt = h.match.time;
   h.tick();
   assert.equal(h.match.phase, PHASE.POST);
   assert.equal(h.match.result.reason, 'time');
@@ -358,11 +407,11 @@ test('when time runs out the team with more confirms wins', () => {
   assert.equal(h.match.result.winnerId, 0);
 });
 
-test('when time runs out a tied confirm score is a draw', () => {
+test('a level score at the match\'s own clock is a draw', () => {
   const h = start();
-  h.match.teamScores[0] = 3;
-  h.match.teamScores[1] = 3;
-  h.match.phaseEndsAt = h.match.time;
+  h.match.teamScores[0] = 1;
+  h.match.teamScores[1] = 1;
+  h.match.matchEndsAt = h.match.time;
   h.tick();
   assert.equal(h.match.phase, PHASE.POST);
   assert.equal(h.match.result.reason, 'time');
@@ -418,6 +467,9 @@ test('a bot that is not in a fight prefers an enemy tag and walks toward a nearb
   for (const p of h.match.players.values()) if (p.room.isBot) bot = p;
   assert.ok(bot, 'the match has a bot');
   const human = h.player(h.clients[0]);
+  // The bot stands on the human's side: the human's death does not wipe that side, so the round goes
+  // on and the bot is left with the tag alone (the tag is the other side's, as the line below says).
+  ontoBotSide(bot, human);
   plant(human, 30, human.state.y, 30);
   kill(h.match, bot, human);
   const tag = tagList(h.match)[0];
@@ -569,6 +621,9 @@ function quietBot() {
   for (const p of h.match.players.values()) if (p.room.isBot) bot = p;
   assert.ok(bot, 'the match has a bot');
   const human = h.player(h.clients[0]);
+  // The bot stands on the human's side: the human's death does not wipe that side, so the round goes
+  // on and the bot is left with the tag alone (the tag is the other side's, as the line below says).
+  ontoBotSide(bot, human);
   plant(human, 30, human.state.y, 30);
   kill(h.match, bot, human);
   const tag = tagList(h.match)[0];
@@ -656,6 +711,9 @@ test('a bot does not loop on a Drydock tag left on a ledge it cannot climb', () 
 
   const human = h.player(h.clients[0]);
   const other = h.player(h.clients[1]);
+  // Both humans stand on the bot's side: the round is not ended by a wipe, and the bot is left with
+  // the tag alone (the tag is the other side's, as the line below says).
+  ontoBotSide(bot, human, other);
   plant(human, 40, human.state.y, 40);
   kill(h.match, other, human);
   const tag = tagList(h.match)[0];
@@ -778,6 +836,8 @@ function botHealth(h, brain) {
 
 test('a bot gives up a dog tag when an enemy appears', () => {
   const { h, bot, human, brain } = quietBot();
+  // The human is the enemy here: it stands on the side opposite the bot.
+  offBotSide(bot, human);
   human.state.alive = true;
   human.state.health = HEALTH_MAX;
   human.hasEntity = true;
@@ -787,7 +847,7 @@ test('a bot gives up a dog tag when an enemy appears', () => {
   assert.notEqual(brain.errand, ERRAND.TAG, 'an enemy in reach ends the tag errand');
 });
 
-test('team deathmatch still scores the kill and drops no tag', () => {
+test('team deathmatch scores the kill on the round and drops no tag', () => {
   const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, timeLimit: 10 } });
   h.run(LIVE_AFTER);
   const killer = h.player(h.clients[0]);
@@ -797,19 +857,21 @@ test('team deathmatch still scores the kill and drops no tag', () => {
   assert.equal(h.match.tags ?? null, null);
   const joiner = h.join('Casey', { loaded: false });
   assert.deepEqual(joiner.match.tags, [], 'a mode without dog tags still tells a joiner the list is empty');
-  assert.equal(teamScore(h.match, killer.state.team), 1);
+  assert.equal(killer.roundScore, 1, 'the kill is the round\'s score (6.8)');
+  assert.equal(teamScore(h.match, killer.state.team), 0, 'and the side holds no round yet');
   assert.equal(h.match.events.some((e) => e.type === 'tag'), false);
 });
 
-test('free-for-all still scores the leader and drops no tag', () => {
-  const h = createHarness({ humans: 2, settings: { mode: 'ffa', botCount: 0, timeLimit: 10, scoreLimit: 25 } });
+test('free-for-all scores the round on the leader and drops no tag', () => {
+  const h = createHarness({ humans: 2, settings: { mode: 'ffa', botCount: 0, timeLimit: 10, scoreLimit: 7 } });
   h.run(LIVE_AFTER);
   const killer = h.player(h.clients[0]);
   const victim = h.player(h.clients[1]);
   kill(h.match, killer, victim);
   assert.equal(h.match.mode.id, 'ffa');
   assert.equal(h.match.tags ?? null, null);
-  assert.equal(h.match.teamScores[0], 1);
+  assert.equal(killer.roundScore, 1, 'the kill is the round\'s score (6.8)');
+  assert.equal(h.match.teamScores[0], 0, 'and no round is won yet, so the leader holds nothing');
   assert.equal(h.match.teamScores[1], 0);
   assert.equal(h.match.events.some((e) => e.type === 'tag'), false);
 });

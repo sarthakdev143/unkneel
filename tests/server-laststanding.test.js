@@ -14,7 +14,7 @@ import { createHarness } from '../server/testkit.js';
 import { applyDamage } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
 import {
-  PHASE, HEALTH_MAX, PREROUND_MS, SPAWN_PROTECTION, RESPAWN_DELAY,
+  PHASE, HEALTH_MAX, PREROUND_MS, ROUND_MS, SPAWN_PROTECTION, RESPAWN_DELAY,
   MODE_IDS, QUICK_PLAY_MODES, MODE_NAMES, SCORE_LIMITS, DEFAULT_SCORE_LIMIT, isTeamMode,
 } from '../shared/constants.js';
 import { applyRoomSettings, defaultRoomSettings } from '../shared/protocol.js';
@@ -147,7 +147,7 @@ test('nobody respawns inside a round: the dead wait for the next one', () => {
 test('the next round opens in the pre-round with everyone back in the world, full', () => {
   const h = start();
   const [a, b, c] = players(h);
-  const deadline = h.match.phaseEndsAt;
+  const matchClock = h.match.matchEndsAt;
   die(h.match, b, a.id);
   die(h.match, c, a.id);
   h.tick();
@@ -159,9 +159,13 @@ test('the next round opens in the pre-round with everyone back in the world, ful
   }
   assert.ok(h.match.phaseEndsAt > h.match.time, 'the pre-round clock is running');
   assert.ok(h.match.phaseEndsAt <= h.match.time + PREROUND_MS, 'and it is the pre-round clock');
+  // The match's own clock ran on through the round: it is not re-armed (6.8).
+  assert.equal(h.match.matchEndsAt, matchClock, "the match's own clock ran on through the round");
   h.run(NEXT_ROUND_AFTER);
   assert.equal(h.match.phase, PHASE.LIVE, 'the next round is live');
-  assert.equal(h.match.phaseEndsAt, deadline, "the match's own clock ran on through the round");
+  // The phase's clock is the round's now (6.8): ROUND_MS from the moment the round opened.
+  assert.ok(h.match.phaseEndsAt > h.match.time, "the round's clock is running");
+  assert.ok(h.match.phaseEndsAt <= h.match.time + ROUND_MS, 'it is at most a round long');
 });
 
 test('a round nobody survived is drawn: nobody scores it and the next round opens', () => {
@@ -207,7 +211,7 @@ test('the time limit ends the match: the operator with the most rounds won takes
   die(h.match, c, a.id);
   h.tick();
   // The match's own clock runs out (the beat between the rounds does not hold the match back).
-  h.match.rounds.deadline = h.match.time - 1;
+  h.match.matchEndsAt = h.match.time - 1;
   h.run(0.2);
   assert.equal(h.match.phase, PHASE.POST);
   assert.equal(h.match.result.reason, 'time');
@@ -217,7 +221,7 @@ test('the time limit ends the match: the operator with the most rounds won takes
 
 test('the time limit with nobody on a round is a draw', () => {
   const h = start();
-  h.match.rounds.deadline = h.match.time - 1;
+  h.match.matchEndsAt = h.match.time - 1;
   h.run(0.2);
   assert.equal(h.match.phase, PHASE.POST);
   assert.equal(h.match.result.reason, 'time');

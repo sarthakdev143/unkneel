@@ -329,11 +329,12 @@ function hudHarness({ profile = { degraded: false, stats: { matches: 0 } }, para
   state.team = TEAM.ALPHA;
   const match = { matchId: 1, mapId: 'testrange', mode, scoreLimit: 50, timeLimitMs: 600000, phase: PHASE.LIVE, phaseEndsAt: 0, teamScores: [0, 0], scores: [], sweeps: [], guided };
   const game = {
-    state, phase: PHASE.PREROUND, profile,
+    state, phase: PHASE.PREROUND, profile, round: 0,
     view: { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 74, scopeFov: 74, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: state.weapons[0], health: 100 },
     getProfile: () => game.profile, getRoom: () => ({ code: 'X', hostId: 1, phase: 'match', settings: {}, maxPlayers: 12, players: [] }), getLocalId: () => 1,
     getPlayer: () => null, getPlayerName: () => '', getTeamOf: () => TEAM.ALPHA, isEnemy: () => false, getLoadout: () => DEFAULT_LOADOUT,
     getMatch: () => match, getPhase: () => game.phase, getPhaseTimeLeft: () => 300000, getTeamScores: () => [0, 0], getScores: () => [], getScore: () => null,
+    getRound: () => game.round,
     isSweepActive: () => false, getServerTime: () => 0, getLocalState: () => game.state, getLocalView: () => game.view, getSpread: () => 0.02,
     getScopeOverlay: () => 0, getScopeZoom: () => 8, getCrosshairTarget: () => null, getDeathInfo: () => null, getRemotePlayers: () => [], getRemotePlayer: () => null,
   };

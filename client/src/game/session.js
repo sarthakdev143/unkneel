@@ -72,6 +72,7 @@ export function createSession(g) {
     g.result = null;
     g.phase = -1;
     g.phaseEndsAt = 0;
+    g.round = 0;
     g.teamScores = [0, 0];
     g.scores = [];
     g.smokes = [];
@@ -247,6 +248,8 @@ export function createSession(g) {
     const prevPhase = g.phase;
     g.phase = snap.phase;
     g.phaseEndsAt = snap.timeLeft > 0 ? snap.time + snap.timeLeft : 0;
+    // The round in play (6.8): the frame carries it, and it is 0 in a mode that is not played in rounds.
+    g.round = snap.round || 0;
     m.phase = g.phase;
     m.phaseEndsAt = g.phaseEndsAt;
     m.tick = snap.tick;

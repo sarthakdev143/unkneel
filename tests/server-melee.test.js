@@ -140,7 +140,9 @@ function fromEye(attacker, ev) {
 }
 
 test('a slash deals 55, a stab 150, a quick melee 150', needsSim, () => {
-  const h = live({ humans: 2 });
+  // A still bot sits on BRAVO: the killing blow must not wipe the side, or the round would end
+  // and the break would wipe the state the strikes are measured on (6.8).
+  const h = live({ humans: 2, settings: { botCount: 1 } });
   const [a, b] = h.clients;
   const attacker = h.player(a);
   const target = h.player(b);

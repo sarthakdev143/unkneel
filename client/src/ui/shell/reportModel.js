@@ -176,8 +176,9 @@ export function boardColumns(wide, mode) {
   // head of the board is confirms, so the confirms get their own column and the head says so.
   if (mode === 'killconfirmed') cols.push(['C', 'Confirms', 'confirms']);
   cols.push(['DMG', 'Damage dealt', 'damage']);
-  // Last Standing scores by rounds won, not by kill points: the column says so.
-  cols.push(mode === 'laststanding' ? ['RND', 'Rounds won', 'score'] : ['Pts', 'Score', 'score']);
+  // The modes without sides that are played in rounds (6.8) score by rounds won, not by kill
+  // points: the column says so. The team modes keep their points on the Pts column.
+  cols.push(mode === 'laststanding' || mode === 'ffa' ? ['RND', 'Rounds won', 'score'] : ['Pts', 'Score', 'score']);
   return cols;
 }
 

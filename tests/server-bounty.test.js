@@ -122,13 +122,13 @@ test('tie: the first to reach a streak keeps the bounty; only a higher streak ta
   assert.equal(m.bounty, b.id);
 });
 
-test('payout: the holder\'s killer gets SCORE.BOUNTY on its own score and one bounty; the team score counts kills only', () => {
+test('payout: the holder\'s killer gets SCORE.BOUNTY on its own score and one bounty; the side\'s score counts the rounds won', () => {
   const h = live();
   const { a, foes } = roster(h);
   const m = h.match;
   streak(m, a, foes[0], BOUNTY.STREAK);
   const killer = foes[1];
-  const before = { score: killer.score.score, team: m.teamScores[killer.state.team - 1] };
+  const before = { score: killer.score.score, team: m.teamScores[killer.state.team - 1], round: killer.roundScore };
   const at = m.events.length;
   kill(m, killer, a, { zone: ZONE.TORSO });
   const evs = m.events.slice(at).filter((e) => e.type === 'kill' || e.type === 'bounty');
@@ -136,7 +136,10 @@ test('payout: the holder\'s killer gets SCORE.BOUNTY on its own score and one bo
   assert.deepEqual([evs[1].id, evs[1].prev, evs[1].by, evs[1].score], [0, a.id, killer.id, SCORE.BOUNTY]);
   assert.equal(killer.score.score - before.score, SCORE.KILL + SCORE.BOUNTY);
   assert.equal(killer.bounties, 1);
-  assert.equal(m.teamScores[killer.state.team - 1] - before.team, 1, 'one kill on the team score, nothing for the bounty');
+  // The side's score counts the rounds it has won (6.8): a kill is the round's score, so it
+  // moves the killer's round score and nothing on the board the header shows.
+  assert.equal(killer.roundScore - before.round, 1, 'the kill is the score of the round in play');
+  assert.equal(m.teamScores[killer.state.team - 1] - before.team, 0, 'and the side\'s score counts the rounds won: none is over');
   assert.equal(m.bounty, 0);
   assert.equal(a.wanted, false);
   assert.equal(a.score.streak, 0);
@@ -181,7 +184,7 @@ test('a holder who leaves takes no bounty: it passes on unpaid', () => {
 });
 
 test('the match\'s end clears the bounty, unpaid, after the result is fixed', () => {
-  const h = live({ settings: { scoreLimit: 25 } });
+  const h = live({ settings: { scoreLimit: 9 } });
   const { a, foes } = roster(h);
   const m = h.match;
   streak(m, a, foes[0], BOUNTY.STREAK);
@@ -199,7 +202,7 @@ test('the match\'s end clears the bounty, unpaid, after the result is fixed', ()
 
 test('the threshold is the match\'s: 0 turns the bounty off (the tools\' A/B runs)', async () => {
   const mapDef = await loadMap('testrange');
-  const settings = { mapId: 'testrange', mode: 'tdm', scoreLimit: 50, timeLimit: 10, botCount: 0, botDifficulty: 'regular', isPublic: false };
+  const settings = { mapId: 'testrange', mode: 'tdm', scoreLimit: 9, timeLimit: 10, botCount: 0, botDifficulty: 'regular', isPublic: false };
   const off = new Match(null, { mapDef, settings, seed: 1, startTime: 1000, bots: null, bountyStreak: 0 });
   assert.equal(off.bountyStreak, 0);
   const on = new Match(null, { mapDef, settings, seed: 1, startTime: 1000, bots: null });
@@ -209,7 +212,7 @@ test('the threshold is the match\'s: 0 turns the bounty off (the tools\' A/B run
 // ---- RISE ---------------------------------------------------------------------------------------
 
 function liveRise(humans = 4) {
-  return live({ humans, settings: { mode: 'rise', scoreLimit: 100 } });
+  return live({ humans, settings: { mode: 'rise', scoreLimit: 9 } });
 }
 /** `by` drops `victim` (a lethal body hit): it kneels, alive. */
 function drop(match, by, victim) {

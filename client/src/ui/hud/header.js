@@ -4,7 +4,7 @@
 // the relationship (friendly blue, hostile red), never the team.
 
 import { EV } from '../../../../shared/events.js';
-import { TEAM, TEAM_NAMES, PHASE } from '../../../../shared/constants.js';
+import { TEAM, TEAM_NAMES, PHASE, isRoundMode } from '../../../../shared/constants.js';
 import { GUN_GAME_LENGTH, gunGameLine, rungOfWeapon } from '../../../../shared/gungame.js';
 import { h, textCell, intCell, flag, scaleCell, pulse, clockStr } from './util.js';
 
@@ -29,11 +29,16 @@ export function createHeader(hud) {
   const el = h('div', 'hud-score hud-plate', hud.top);
   const own = side(el, 'own', 'is-friendly');
   const clock = h('div', 'hud-score__clock', el);
-  const timeEl = h('span', 'hud-score__time', clock);
+  // The clock's row: the round in play (6.8) beside the clock. In a mode that is not played in
+  // rounds there is no round, and the row is the clock alone.
+  const clockRow = h('div', 'hud-score__clockrow', clock);
+  const roundEl = h('span', 'hud-score__round', clockRow);
+  const timeEl = h('span', 'hud-score__time', clockRow);
   const limitEl = h('span', 'hud-score__limit', clock);
   const foe = side(el, 'foe', 'is-hostile');
 
   const setTime = textCell(timeEl, '');
+  const setRound = textCell(roundEl, '');
   const setLimit = textCell(limitEl, '');
   const setOpen = flag(clock, 'is-open');
   const setFinal = flag(clock, 'is-final');
@@ -133,7 +138,9 @@ export function createHeader(hud) {
         team = S.team;
         scoresDirty = true;
         // The practice range (an offline session) is not a race to a score.
-        setLimit(practice ? 'Practice range' : mode === 'gungame' ? limitLine(S) : mode === 'killconfirmed' ? `First to ${limit} confirms` : mode === 'laststanding' ? `First to ${limit} rounds` : `First to ${limit} kills`);
+        // The limit counts the rounds won in the modes played in rounds (6.8); in the others it counts
+        // the kills (One in the Chamber), and Gun Game has a line of its own (the rung and the next gun).
+        setLimit(practice ? 'Practice range' : mode === 'gungame' ? limitLine(S) : isRoundMode(mode) ? `First to ${limit} rounds` : `First to ${limit} kills`);
         setFfa(mode === 'ffa' || mode === 'gungame' || mode === 'laststanding' || mode === 'chamber');
         setGunGame(mode === 'gungame');
         setPractice(practice);
@@ -151,13 +158,16 @@ export function createHeader(hud) {
       } else if (mode === 'ffa' || mode === 'gungame') {
         if (scoresDirty) {
           scoresDirty = false;
-          refreshRival(game, S.localId);
+          // FFA is played in rounds (6.8): the number that counts is the rounds won (the mode's score).
+          // Gun Game is a ladder to the knife: its number is the kills.
+          const byRounds = isRoundMode(mode);
+          refreshRival(game, S.localId, byRounds ? 'score' : 'kills');
           const mine = game.getScore(S.localId);
-          const kills = mine ? mine.kills : 0;
+          const value = mine ? (byRounds ? mine.score : mine.kills) : 0;
           own.setLabel('You');
           foe.setLabel(rival.id === 0 ? 'Leader' : rival.name || 'Leader');
-          show(own, kills, !fresh);
-          show(foe, rival.id === 0 ? game.getTeamScores()[0] : rival.kills, !fresh);
+          show(own, value, !fresh);
+          show(foe, rival.id === 0 ? game.getTeamScores()[0] : byRounds ? rival.score : rival.kills, !fresh);
         }
       } else if (mode === 'laststanding') {
         // Last Standing counts rounds, not kills: the score column of the board is the rounds won.
@@ -181,6 +191,13 @@ export function createHeader(hud) {
         show(own, scores[ownIndex], !fresh);
         show(foe, scores[1 - ownIndex], !fresh);
       }
+
+      // The round in play (6.8): the number beside the clock, and nothing at all in a mode that is
+      // not played in rounds. The break between the rounds is the round's own business (the block
+      // under the crosshair names the round that is coming), so the header names a round while one
+      // is being fought.
+      const round = game.getRound();
+      setRound(S.phase === PHASE.LIVE && round > 0 ? `ROUND ${round}` : '');
 
       const left = game.getPhaseTimeLeft();
       // An open-ended phase (waiting for players, offline play) has no clock to run down.

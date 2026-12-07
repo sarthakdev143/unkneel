@@ -33,7 +33,9 @@ const swaps = (c) => c.conn.frames.map((f) => decode(f)).filter((m) => m && m.t 
  * phase: its spawn swap window has just opened. `a` is the other player.
  */
 function respawned(settings = {}) {
-  const h = createHarness({ humans: 2, settings });
+  // A still bot sits on BRAVO: the kill must not wipe the side, or the round would end and the
+  // break would bring the player back before its own respawn (6.8).
+  const h = createHarness({ humans: 2, settings: { botCount: 1, ...settings } });
   h.run(PREROUND_MS / 1000 + 0.5);
   assert.equal(h.match.phase, PHASE.LIVE);
   const [a, b] = h.clients;

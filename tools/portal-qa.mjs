@@ -59,6 +59,7 @@ import WebSocket from 'ws';
 import { C2S, S2C, encode, decode, PROTOCOL_VERSION } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { chromePath, glArgs, glChosen } from './lib/chrome.mjs';
+import { endMatchNow } from './lib/endMatch.mjs';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -693,7 +694,7 @@ try {
     // The match ends (the server's clock, as tools/match-flow-check.mjs does).
     const code = await A.frame.evaluate(() => window.__bl.ctx.game.getRoom()?.code);
     const room = rooms.get(code);
-    if (room?.match && room.match.phase === PHASE.LIVE) room.match.phaseEndsAt = room.match.time + 300;
+    if (room?.match && room.match.phase === PHASE.LIVE) endMatchNow(room.match);
     await waitState(A.frame, ['postmatch'], 60000);
     await sleep(3200);
     await shot(A.page, '04-debrief');

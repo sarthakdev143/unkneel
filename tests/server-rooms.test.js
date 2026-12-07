@@ -118,7 +118,7 @@ test('settings: host only, lobby only, every field validated, mode change re-tea
   h.drain();
   assert.deepEqual(a.conn.errors, []);
   assert.equal(b.room.settings.mode, 'ffa');
-  assert.equal(b.room.settings.scoreLimit, 25, 'the score limit follows the mode');
+  assert.equal(b.room.settings.scoreLimit, 5, 'the score limit follows the mode');
   assert.equal(b.room.settings.timeLimit, 5);
   assert.equal(b.room.settings.isPublic, true);
   assert.ok(!('junk' in b.room.settings), 'unknown keys are ignored');
@@ -128,7 +128,7 @@ test('settings: host only, lobby only, every field validated, mode change re-tea
   a.send(C2S.UPDATE_SETTINGS, { settings: { mode: 'tdm' } });
   h.drain();
   assert.deepEqual(b.room.players.map((p) => p.team), [TEAM.ALPHA, TEAM.BRAVO], 'teams alternate in id order');
-  assert.equal(b.room.settings.scoreLimit, 50);
+  assert.equal(b.room.settings.scoreLimit, 5);
 
   a.send(C2S.START_MATCH);
   a.conn.errors.length = 0;
@@ -275,13 +275,13 @@ test('a human who joins a running match gets matchStart, a body after loaded, an
   const [a] = h.clients;
   h.run(PREROUND_MS / 1000 + 0.2);
   assert.equal(h.match.phase, PHASE.LIVE);
-  h.match.teamScores[0] = 7; // ALPHA is ahead, the teams are 2 v 2
+  h.match.teamScores[0] = 3; // ALPHA is ahead in rounds won, the teams are 2 v 2
   const late = h.join('Late One', { loaded: false });
   assert.equal(late.order.filter((t) => t === S2C.MATCH_START).length, 1);
   assert.ok(late.order.indexOf(S2C.ROOM_STATE) < late.order.indexOf(S2C.MATCH_START), 'roomState first, then matchStart');
   assert.equal(late.match.phase, PHASE.LIVE);
   assert.equal(late.match.mapHash, h.match.mapDef.hash);
-  assert.deepEqual(late.match.teamScores, [7, 0]);
+  assert.deepEqual(late.match.teamScores, [3, 0]);
   assert.equal(h.room.players.get(late.id).team, TEAM.BRAVO, 'level teams: the newcomer reinforces the side that is behind');
   h.run(0.2);
   assert.ok(late.snapshots > 0, 'snapshots arrive while still loading');
@@ -299,7 +299,7 @@ test('a join after a private match ended lands in the lobby (it played nothing: 
   const h = createHarness({ humans: 2 });
   const [a] = h.clients;
   h.run(PREROUND_MS / 1000 + 0.2);
-  h.match.phaseEndsAt = h.match.time + 100;
+  h.match.matchEndsAt = h.match.time + 100;
   h.run(0.5);
   assert.equal(h.match.phase, PHASE.POST);
   assert.equal(h.room.phase, 'lobby');
@@ -379,7 +379,7 @@ test('Quick Play creates a public room with bots and starts at once; the next pl
     }
   };
   pumpFor(PREROUND_MS + 200);
-  room.match.phaseEndsAt = room.match.time + 50;
+  room.match.matchEndsAt = room.match.time + 50;
   pumpFor(30000);
   assert.equal(room.phase, 'match', 'never a lobby');
   assert.equal(room.match.phase, PHASE.POST);
@@ -424,7 +424,7 @@ test('Quick Play takes the playing public match with the most humans, and never 
   manager.handle(a, { t: C2S.LOADED });
   manager.handle(a2, { t: C2S.LOADED });
   pumpFor(PREROUND_MS + 200);
-  ending.match.phaseEndsAt = ending.match.time + 50;
+  ending.match.matchEndsAt = ending.match.time + 50;
   pumpFor(500);
   assert.equal(ending.match.phase, PHASE.POST);
 

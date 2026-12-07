@@ -74,6 +74,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     result: null,
     phase: -1,
     phaseEndsAt: 0,
+    /** The round in play (6.8): 0 in a mode that is not played in rounds. */
+    round: 0,
     teamScores: [0, 0],
     scores: [],
     smokes: [],
@@ -445,6 +447,7 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     getPhase: () => (g.match ? g.phase : -1),
     getPhaseTimeLeft: () => (g.match && g.phaseEndsAt > 0 ? Math.max(0, g.phaseEndsAt - now()) : 0),
     getTeamScores: () => (g.match ? g.teamScores : NO_SCORES),
+    getRound: () => (g.match ? g.round : 0),
     getScores: () => g.scores,
     getScore(id) {
       for (let i = 0; i < g.scores.length; i++) if (g.scores[i].id === id) return g.scores[i];

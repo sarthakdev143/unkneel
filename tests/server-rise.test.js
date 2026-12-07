@@ -26,7 +26,7 @@ before(async () => {
 const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
 
 function start(extra = {}) {
-  const settings = { mode: 'rise', botCount: 0, timeLimit: 10, scoreLimit: 50, ...extra.settings };
+  const settings = { mode: 'rise', botCount: 0, timeLimit: 10, scoreLimit: 5, ...extra.settings };
   const h = createHarness({ humans: extra.humans ?? 2, settings, bots: extra.bots ?? null });
   if (extra.live !== false) {
     h.run(LIVE_AFTER);
@@ -61,15 +61,16 @@ function wait(h, seconds) {
   h.run(seconds);
 }
 
-test('rise is a team mode with eliminations to 25, 50, 75 or 100; its events are on the wire', () => {
+test('rise is a team mode played in rounds: the limit counts the rounds won (3, 5, 7 or 9); its events are on the wire', () => {
   assert.ok(MODE_IDS.includes('rise'));
   assert.equal(MODE_NAMES.rise, 'Rise');
   assert.equal(isTeamMode('rise'), true);
   const result = applyRoomSettings(defaultRoomSettings('testrange'), { mode: 'rise' });
   assert.equal(result.ok, true, result.ok ? '' : result.error);
   assert.equal(result.settings.scoreLimit, DEFAULT_SCORE_LIMIT.rise);
-  assert.equal(DEFAULT_SCORE_LIMIT.rise, 50);
-  for (const n of [25, 50, 75, 100]) assert.equal(applyRoomSettings(result.settings, { scoreLimit: n }).ok, true);
+  assert.equal(DEFAULT_SCORE_LIMIT.rise, 5);
+  for (const n of [3, 5, 7, 9]) assert.equal(applyRoomSettings(result.settings, { scoreLimit: n }).ok, true);
+  assert.equal(applyRoomSettings(result.settings, { scoreLimit: 50 }).ok, false, 'no other limit');
   assert.equal(EVENT_CODES.down, 16);
   assert.equal(EVENT_CODES.finish, 17);
   assert.equal(EVENT_CODES.rise, 18);
@@ -147,7 +148,9 @@ test('the grace: for RISE.GRACE after the drop nothing but a fall or the kill pl
 });
 
 test('damage past the down health finishes: finish, then the kill, credited to the finisher; the dropper assists', () => {
-  const h = start({ humans: 3 });
+  // Four humans: BRAVO keeps a player, so the elimination does not wipe the side and end the
+  // round (6.8) - the break would put the body back on its feet.
+  const h = start({ humans: 4 });
   const { a, b, c } = sides(h);
   assert.ok(c, 'a has a teammate');
   hurt(h.match, a, b, 150);
@@ -166,7 +169,10 @@ test('damage past the down health finishes: finish, then the kill, credited to t
   assert.equal(c.finishes, 1);
   assert.equal(a.score.kills, 0);
   assert.equal(b.score.deaths, 1);
-  assert.equal(teamScore(h.match, a.state.team), 1, 'the elimination scores');
+  // The elimination is the score of the round in play (6.8); the side's own score counts the
+  // rounds it has won, and no round is over.
+  assert.equal(c.roundScore, 1, 'the elimination is the score of the round in play');
+  assert.equal(teamScore(h.match, a.state.team), 0, 'and the side\'s score counts the rounds won: none is over');
   assert.equal(b.state.alive, false);
   assert.equal(b.state.downed, false);
 });
@@ -183,7 +189,9 @@ test('any headshot finishes a downed player, whatever its damage', () => {
 });
 
 test('the bleed-out: after RISE.BLEED_OUT on the knees the dropper is credited with the elimination', () => {
-  const h = start();
+  // Four humans: BRAVO keeps a player, so the bleed-out does not wipe the side and end the
+  // round (6.8) - the break would put the body back on its feet.
+  const h = start({ humans: 4 });
   const { a, b } = sides(h);
   for (const c of h.clients) c.events.length = 0;
   hurt(h.match, a, b, 150);
@@ -202,7 +210,10 @@ test('the bleed-out: after RISE.BLEED_OUT on the knees the dropper is credited w
   assert.equal(kill.victim, b.id);
   assert.equal(a.score.kills, 1);
   assert.equal(a.finishes, 0, 'a bleed-out is not a finish by hand');
-  assert.equal(teamScore(h.match, a.state.team), 1);
+  // The elimination is the score of the round in play (6.8); the side's own score counts the
+  // rounds it has won, and no round is over.
+  assert.equal(a.roundScore, 1, 'the elimination is the score of the round in play');
+  assert.equal(teamScore(h.match, a.state.team), 0, 'and the side\'s score counts the rounds won: none is over');
   assert.ok(evs.indexOf(finish) < evs.indexOf(kill));
 });
 
@@ -366,7 +377,7 @@ test('on the knees nothing heals and the idle clock stands still', () => {
 });
 
 test('eliminations alone score: the team limit counts kills, never drops', () => {
-  const h = start({ settings: { scoreLimit: 25 } });
+  const h = start({ settings: { scoreLimit: 3 } });
   const { a, b } = sides(h);
   for (let i = 0; i < 3; i++) {
     if (!b.state.alive) {
@@ -632,7 +643,10 @@ test('a downed player who leaves bleeds out on the spot: the dropper keeps the e
     else h.manager.leave(client.conn); // what a closed socket does
     assert.ok(!h.match.players.has(b.id), `${how}: gone`);
     assert.equal(a.score.kills, 1, `${how}: the dropper keeps the elimination`);
-    assert.equal(teamScore(h.match, a.state.team), 1, `${how}: and the team its point`);
+    // The elimination is the score of the round in play (6.8); the side's own score counts the
+    // rounds it has won, and no round is over.
+    assert.equal(a.roundScore, 1, `${how}: the elimination is the score of the round in play`);
+    assert.equal(teamScore(h.match, a.state.team), 0, `${how}: and the side\'s score counts the rounds won: none is over`);
   }
 });
 
@@ -652,15 +666,19 @@ test('a downed bot that makes room for a joining human bleeds out on the spot', 
   hurt(h.match, human, enemy, 150);
   assert.ok(bots.every((p) => p.state.downed), 'every bot on its knees');
   const before = h.match.teamScores[0] + h.match.teamScores[1];
+  const beforeRound = [...h.match.players.values()].reduce((n, p) => n + (p.roundScore || 0), 0);
   const ids = new Set(h.match.players.keys());
   h.join('Newcomer');
   const gone = [...ids].filter((id) => !h.match.players.has(id));
   assert.equal(gone.length, 1, 'one bot made room');
-  assert.equal(h.match.teamScores[0] + h.match.teamScores[1], before + 1, 'its drop scored on its way out');
+  // A drop is no score at all, and the elimination that came with it is the score of the round in
+  // play (6.8): the side's own score counts the rounds it has won, and no round is over.
+  assert.equal(h.match.teamScores[0] + h.match.teamScores[1], before, 'the side\'s score counts the rounds won: none is over');
+  assert.equal([...h.match.players.values()].reduce((n, p) => n + (p.roundScore || 0), 0), beforeRound + 1, 'the elimination is the score of the round in play');
 });
 
 test('a bleed-out never lands on the tick the match ends: the live score stays the result\'s', () => {
-  const h = start({ settings: { scoreLimit: 25 } });
+  const h = start({ settings: { scoreLimit: 3 } });
   const { a, b } = sides(h);
   hurt(h.match, a, b, 150);
   // The other side reaches the limit on the next tick, the same tick b's timer runs out.

@@ -56,7 +56,10 @@ for (const mode of ['rise', 'ffa', 'gungame', 'killconfirmed']) {
     // A minute of play, then its time runs out (the score limits are long).
     h.runUntil(() => h.match.phase === PHASE.LIVE, 30);
     h.run(60);
-    h.match.phaseEndsAt = h.match.time + 50;
+    // The match's own clock ends it (6.8): the phase's clock is the round's, and in the modes that
+    // are not played in rounds it is the match's own.
+    h.match.matchEndsAt = h.match.time + 50;
+    if (!h.match.mode.rounds) h.match.phaseEndsAt = h.match.matchEndsAt;
     h.runUntil(() => h.clients.every((c) => c.result), 30);
     const picks = h.clients.map((c, i) => {
       const w = watched[i];

@@ -49,7 +49,8 @@ function kill(h, killer, victim, cause = 'kr7') {
 
 /** End the match by time, then let the recording (one setImmediate later) through. */
 async function finish(h) {
-  h.match.phaseEndsAt = h.match.time + 20;
+  // The match's own clock ends the match (6.8): the phase's clock is the round's.
+  h.match.matchEndsAt = h.match.time + 20;
   h.runUntil(() => h.match.phase === PHASE.POST, 2);
   await settle();
   h.drain();
@@ -485,7 +486,7 @@ test('record: a fresh guest gets its row on its first match that earned somethin
   h.run(1);
   assert.equal(row(t, idle), null);
   age(h, 0);
-  h.match.phaseEndsAt = h.match.time + 20;
+  h.match.matchEndsAt = h.match.time + 20;
   h.runUntil(() => h.match.phase === PHASE.POST, 2);
   await settle();
   h.drain();
@@ -516,7 +517,7 @@ test('timing: matchEnd reaches the client before progress, and progress arrives 
   const { h } = await setup();
   const [a] = h.clients;
   age(h, 130000);
-  h.match.phaseEndsAt = h.match.time + 20;
+  h.match.matchEndsAt = h.match.time + 20;
   h.runUntil(() => h.match.phase === PHASE.POST, 2);
   assert.ok(a.order.includes(S2C.MATCH_END));
   assert.ok(!a.order.includes(S2C.PROGRESS), 'recording waits for the tick to finish');

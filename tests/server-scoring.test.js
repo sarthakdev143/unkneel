@@ -59,7 +59,9 @@ test('assists: 30 damage inside the window earns one, less or older does not', (
   assert.equal(helper.score.score, SCORE.ASSIST);
   assert.equal(weak.score.assists, 0);
   assert.equal(killer.score.assists, 0, 'the killer gets the kill, not an assist');
-  assert.ok(a.scores.some((r) => r.id === helper.id && r.assists === 1 && r.score === SCORE.ASSIST), 'the scoreboard shows it');
+  // The board's score column is the mode's own score: in Free-For-All that is the rounds won (6.8),
+  // so the row shows the assist in its own column and the rounds in the score one.
+  assert.ok(a.scores.some((r) => r.id === helper.id && r.assists === 1), 'the scoreboard shows it');
 
   // Damage older than the window is forgotten; so is damage from before the last death.
   h.run(RESPAWN_DELAY + SPAWN_PROTECTION + 0.5);
@@ -74,7 +76,7 @@ test('assists: 30 damage inside the window earns one, less or older does not', (
 });
 
 test('medals: first blood, double, triple, quad kill and massacre, revenge, longshot, streaks', () => {
-  const h = live({ humans: 12, settings: { mode: 'ffa', scoreLimit: 50 } });
+  const h = live({ humans: 12, settings: { mode: 'ffa', scoreLimit: 7 } });
   const match = h.match;
   const players = h.clients.map((c) => h.player(c));
   const [k, r] = players;
@@ -199,7 +201,9 @@ test('Recon Sweep: every third kill of a streak, for the team in TDM and the pla
 });
 
 test('respawn after four seconds with protection, health regenerates, falls and the kill plane give nobody a kill', () => {
-  const h = live({ humans: 2 });
+  // A still bot sits on BRAVO: the fall must not wipe the side, or the round would end and the
+  // break would bring the victim back before its own respawn (6.8).
+  const h = live({ humans: 2, settings: { botCount: 1 } });
   const [a, b] = h.clients;
   const match = h.match;
   const pa = h.player(a);

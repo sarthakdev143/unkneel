@@ -15,6 +15,7 @@
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { endMatchNow } from './lib/endMatch.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
@@ -294,7 +295,7 @@ async function session() {
   await window_('first spawn', 2000);
   report.push(`events: ${JSON.stringify(await seen())}`);
   const room = server.rooms.get(code);
-  if (room?.match) room.match.phaseEndsAt = room.match.time + 300;
+  if (room?.match) endMatchNow(room.match);
   await mark('match end');
   await waitState(['postmatch'], 120000);
   await mark('debrief');

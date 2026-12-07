@@ -33,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 27, '27: every ResultRow carries the confirms and the denies of Kill Confirmed (the dog tags taken and denied for a teammate), so the board reads the real numbers and a team total is the sum of its rows; 26: the Mantis .45, a machine pistol (an eleventh gun: the guns keep their wire indices, the knife moves to KNIFE_WIRE_INDEX 11 and the kill-cause table gains the Mantis as row 10) and One in the Chamber (the seventh mode: quickPlay.mode and the room mode); 25: the Cinder-12, a semi-automatic 12 gauge and the eighth primary (the guns keep their wire indices, the knife moves to KNIFE_WIRE_INDEX 10 and the kill-cause table gains the Cinder-12 as row 9); 24: the props that burn (the propblown event names the prop that burnt and who set it off, and a burnt-out prop\'s solid no longer stops a bullet); 23: the medal catalogue (the kill event\'s MEDAL bits name the medals it won, the life streak rides on the event\'s `streak`, and every ResultRow carries its medals); 22: the Meridian .300 marksman rifle (a seventh primary; the guns keep their wire indices, the knife moves to KNIFE_WIRE_INDEX 9 and the kill-cause table gains the Meridian as row 8); 21: MOST WANTED (the bounty event, MatchInfo.bounty); 20: lag at the end of kill and down (the killcam rewind); 19: ammo drops from a kill (ammo, ammotake, ammoend and matchStart.ammoDrops); 18: spawnSwap (the spawn swap window: a loadout change in the first SPAWN_SWAP_MS of a life applies at once); 17: the snapshot is a binary frame, a delta against the newest frame the input acknowledged ([1, ack, cmd...]); 16: the match report (ResultRow damage, damageTaken, aliveMs, downs, drops, bleedOuts, weapons); 15: RISE (downed in self, PFLAG.DOWNED, down / finish / rise, ResultRow rises and finishes, quickPlay.mode); 14: ResultRow carries shots and hits (the Debrief recap\'s accuracy); 13: idleWarning (the idle kick is announced IDLE_WARN_MS ahead, and lifted by a move); 12: holdRespawn (a dead player on the loadout board holds its respawn, up to RESPAWN_HOLD_MAX); 11: the match flow (no MatchResult.returnAt, LobbyPlayer.onSummary for sittingOut, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access, ReferralView { code, path }, AccountConfig { google, dev, support }); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
+  assert.equal(PROTOCOL_VERSION, 28, '28: a match is a series of rounds (6.8): a frame carries the round in play (0 in a mode that is not played in rounds), and the score a side holds is the rounds it has won - the score limit counts them; 27: every ResultRow carries the confirms and the denies of Kill Confirmed (the dog tags taken and denied for a teammate), so the board reads the real numbers and a team total is the sum of its rows; 26: the Mantis .45, a machine pistol (an eleventh gun: the guns keep their wire indices, the knife moves to KNIFE_WIRE_INDEX 11 and the kill-cause table gains the Mantis as row 10) and One in the Chamber (the seventh mode: quickPlay.mode and the room mode); 25: the Cinder-12, a semi-automatic 12 gauge and the eighth primary (the guns keep their wire indices, the knife moves to KNIFE_WIRE_INDEX 10 and the kill-cause table gains the Cinder-12 as row 9); 24: the props that burn (the propblown event names the prop that burnt and who set it off, and a burnt-out prop\'s solid no longer stops a bullet); 23: the medal catalogue (the kill event\'s MEDAL bits name the medals it won, the life streak rides on the event\'s `streak`, and every ResultRow carries its medals); 22: the Meridian .300 marksman rifle (a seventh primary; the guns keep their wire indices, the knife moves to KNIFE_WIRE_INDEX 9 and the kill-cause table gains the Meridian as row 8); 21: MOST WANTED (the bounty event, MatchInfo.bounty); 20: lag at the end of kill and down (the killcam rewind); 19: ammo drops from a kill (ammo, ammotake, ammoend and matchStart.ammoDrops); 18: spawnSwap (the spawn swap window: a loadout change in the first SPAWN_SWAP_MS of a life applies at once); 17: the snapshot is a binary frame, a delta against the newest frame the input acknowledged ([1, ack, cmd...]); 16: the match report (ResultRow damage, damageTaken, aliveMs, downs, drops, bleedOuts, weapons); 15: RISE (downed in self, PFLAG.DOWNED, down / finish / rise, ResultRow rises and finishes, quickPlay.mode); 14: ResultRow carries shots and hits (the Debrief recap\'s accuracy); 13: idleWarning (the idle kick is announced IDLE_WARN_MS ahead, and lifted by a move); 12: holdRespawn (a dead player on the loadout board holds its respawn, up to RESPAWN_HOLD_MAX); 11: the match flow (no MatchResult.returnAt, LobbyPlayer.onSummary for sittingOut, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access, ReferralView { code, path }, AccountConfig { google, dev, support }); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
   for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
   assert.equal(S2C.PROFILE, 'profile');
   assert.equal(S2C.PROGRESS, 'progress');
@@ -292,6 +292,7 @@ test('snapshot round trip', () => {
     phase: PHASE.LIVE,
     timeLeft: 412000,
     teamScores: [12, 9],
+    round: 3,
     self,
     players: [
       { id: 2, flags: PFLAG.ALIVE | PFLAG.ON_GROUND, x: 1.5, y: 0, z: -3.25, yaw: 0.5, pitch: -0.1, weapon: 0, health: 100, lean: -0.25 },
@@ -311,6 +312,7 @@ test('snapshot round trip', () => {
   assert.equal(d.phase, PHASE.LIVE);
   assert.equal(d.timeLeft, 412000);
   assert.deepEqual(d.teamScores, [12, 9]);
+  assert.equal(d.round, 3, 'the round in play rides in the header (6.8)');
   assert.ok(playerStatesEqual(d.self, self));
   assert.deepEqual(d.players, snap.players);
   assert.deepEqual(d.projectiles, snap.projectiles);
@@ -326,8 +328,9 @@ test('snapshot round trip', () => {
   assert.equal(bare.scores, null);
   assert.deepEqual(bare.events, []);
   // The array form (protocol 16's JSON) is what every frame decodes through: the same objects.
-  const arr = [HOT.SNAPSHOT, 1200, 20000, 345, PHASE.LIVE, 412000, 12, 9, packPlayerState(self), snap.players.map(packPublicPlayer), snap.projectiles.map(packProjectile),
+  const arr = [HOT.SNAPSHOT, 1200, 20000, 345, PHASE.LIVE, 412000, 12, 9, 3, packPlayerState(self), snap.players.map(packPublicPlayer), snap.projectiles.map(packProjectile),
     snap.smokes.map(packSmoke), SAMPLE_EVENTS.map((e) => packEvent(e, 1200)), snap.scores.map(packScoreRow)];
+  assert.equal(arr.length, 15, 'the snapshot is an array of 15 elements (6.8)');
   assert.deepEqual(d, decodeSnapshot(JSON.parse(JSON.stringify(arr))));
   assert.equal(decode(`[${HOT.SNAPSHOT},1,2,3]`), null, 'the JSON form is not a frame any more');
   assert.equal(decode(encodeSnapshot(snap).subarray(0, 12)), null, 'truncated snapshot');
@@ -361,20 +364,20 @@ test('name, chat and room code sanitising', () => {
 
 test('room settings patches', () => {
   const base = defaultRoomSettings('testrange');
-  assert.deepEqual(base, { mapId: 'testrange', mode: 'tdm', scoreLimit: 50, timeLimit: 10, botCount: 5, botDifficulty: 'regular', isPublic: false });
+  assert.deepEqual(base, { mapId: 'testrange', mode: 'tdm', scoreLimit: 5, timeLimit: 10, botCount: 5, botDifficulty: 'regular', isPublic: false });
   let r = applyRoomSettings(base, { mode: 'ffa' });
   assert.ok(r.ok);
   assert.equal(r.settings.mode, 'ffa');
-  assert.equal(r.settings.scoreLimit, 25, 'changing mode resets the score limit to the new default');
-  r = applyRoomSettings(base, { mode: 'ffa', scoreLimit: 50 });
-  assert.equal(r.settings.scoreLimit, 50, 'an explicit limit wins');
+  assert.equal(r.settings.scoreLimit, 5, 'changing mode resets the score limit to the new default');
+  r = applyRoomSettings(base, { mode: 'ffa', scoreLimit: 7 });
+  assert.equal(r.settings.scoreLimit, 7, 'an explicit limit wins');
   r = applyRoomSettings(r.settings, { mode: 'tdm' });
-  assert.equal(r.settings.scoreLimit, 50);
+  assert.equal(r.settings.scoreLimit, 5);
   r = applyRoomSettings(base, { mode: 'tdm' });
-  assert.equal(r.settings.scoreLimit, 50, 'same mode keeps the limit');
-  r = applyRoomSettings(base, { botCount: 11, botDifficulty: 'veteran', isPublic: true, timeLimit: 15, scoreLimit: 100, junk: 1 });
+  assert.equal(r.settings.scoreLimit, 5, 'same mode keeps the limit');
+  r = applyRoomSettings(base, { botCount: 11, botDifficulty: 'veteran', isPublic: true, timeLimit: 15, scoreLimit: 9, junk: 1 });
   assert.ok(r.ok);
-  assert.deepEqual(r.settings, { mapId: 'testrange', mode: 'tdm', scoreLimit: 100, timeLimit: 15, botCount: 11, botDifficulty: 'veteran', isPublic: true });
+  assert.deepEqual(r.settings, { mapId: 'testrange', mode: 'tdm', scoreLimit: 9, timeLimit: 15, botCount: 11, botDifficulty: 'veteran', isPublic: true });
   assert.equal(base.botCount, 5, 'base is not mutated');
   for (const bad of [{ botCount: 12 }, { botCount: -1 }, { botCount: 1.5 }, { mode: 'ctf' }, { scoreLimit: 33 }, { timeLimit: 7 }, { botDifficulty: 'god' }, { isPublic: 'yes' }, { mapId: 5 }]) {
     assert.equal(applyRoomSettings(base, bad).ok, false, JSON.stringify(bad));

@@ -301,8 +301,9 @@ export function createPostmatchScreen(ctx, shell) {
       setText(kills.value, String(mine.kills));
       setText(deaths.value, String(mine.deaths));
       setText(score.value, String(mine.score));
-      // LAST STANDING's score is the rounds won, not the kill points: the figure says so.
-      setText(score.label, r.mode === 'laststanding' ? 'Rounds' : 'Score');
+      // The modes without sides that are played in rounds (6.8) score by rounds won, not by the
+      // kill points: the figure says so.
+      setText(score.label, r.mode === 'laststanding' || r.mode === 'ffa' ? 'Rounds' : 'Score');
       show(mvp, r.mvpId === me);
     }
     show(figs, !!mine);

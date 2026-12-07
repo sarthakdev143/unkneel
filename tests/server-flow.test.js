@@ -118,11 +118,12 @@ test('the match waits in LOADING for a slow client, but not longer than LOAD_WAI
   assert.ok(b.self && b.self.alive, 'it gets one as soon as it reports loaded, whatever the phase');
 });
 
-test('TDM ends on the score limit: the deciding kill is in the snapshot before matchEnd', () => {
-  const h = createHarness({ humans: 2, settings: { scoreLimit: 25 } });
+test('TDM ends on the score limit: the deciding round is in the snapshot before matchEnd', () => {
+  // The score limit counts the rounds won (6.8), so the match ends when a side takes its last round.
+  const h = createHarness({ humans: 2, settings: { scoreLimit: 3 } });
   const [a, b] = h.clients;
   h.run(LIVE_AFTER);
-  h.match.teamScores[0] = 24;
+  h.match.teamScores[0] = 2;
   // The server's own count of the shots and of those that hurt someone (accuracy, the recap's).
   h.match.players.get(a.id).shots = 12;
   h.match.players.get(a.id).shotsHit = 5;
@@ -148,7 +149,7 @@ test('TDM ends on the score limit: the deciding kill is in the snapshot before m
   assert.equal(r.draw, false);
   assert.equal(r.winnerTeam, TEAM.ALPHA);
   assert.equal(r.winnerId, 0);
-  assert.deepEqual(r.teamScores, [25, 0]);
+  assert.deepEqual(r.teamScores, [3, 0]);
   assert.equal(r.mvpId, a.id);
   assert.deepEqual(r.rows.map((x) => x.id), [a.id, b.id], 'rows are sorted by score');
   assert.deepEqual({ kills: r.rows[0].kills, headshots: r.rows[0].headshots, bestStreak: r.rows[0].bestStreak, name: r.rows[0].name }, { kills: 1, headshots: 1, bestStreak: 1, name: 'Alpha One' });
@@ -165,54 +166,68 @@ test('TDM ends on the score limit: the deciding kill is in the snapshot before m
   assert.equal(a.snapshots, snaps);
 });
 
-test('TDM on the time limit: the higher score wins, level scores are a draw', () => {
+test('TDM on the time limit: the side ahead in rounds wins, level scores are a draw', () => {
+  // The match's own clock is the time limit (6.8): it runs across the rounds, not through each.
   const h = createHarness({ humans: 2 });
   const [a] = h.clients;
   h.run(LIVE_AFTER);
   h.match.teamScores[0] = 3;
-  h.match.teamScores[1] = 9;
-  h.match.phaseEndsAt = h.match.time + 200;
+  h.match.teamScores[1] = 4;
+  h.match.matchEndsAt = h.match.time + 200;
   h.run(0.5);
   assert.equal(a.result.reason, 'time');
   assert.equal(a.result.draw, false);
   assert.equal(a.result.winnerTeam, TEAM.BRAVO);
-  assert.deepEqual(a.result.teamScores, [3, 9]);
+  assert.deepEqual(a.result.teamScores, [3, 4]);
 
   const h2 = createHarness({ humans: 2 });
   h2.run(LIVE_AFTER);
   h2.match.teamScores[0] = 4;
   h2.match.teamScores[1] = 4;
-  h2.match.phaseEndsAt = h2.match.time + 200;
+  h2.match.matchEndsAt = h2.match.time + 200;
   h2.run(0.5);
   assert.equal(h2.clients[0].result.draw, true);
   assert.equal(h2.clients[0].result.winnerTeam, TEAM.NONE);
 });
 
-test('FFA: the header carries the leader, the first to the limit wins, a shared top score is a draw', () => {
-  const h = createHarness({ humans: 3, settings: { mode: 'ffa', scoreLimit: 15 } });
+test('FFA: the header carries the leader, the first to the round limit wins, a shared top score is a draw', () => {
+  // The score is the rounds won (6.8), so the leader's header score is its rounds.
+  const h = createHarness({ humans: 3, settings: { mode: 'ffa', scoreLimit: 3 } });
   const [a, b, c] = h.clients;
   h.run(LIVE_AFTER);
   assert.deepEqual(h.clients.map((x) => x.self.team), [0, 0, 0]);
+  // A round ends when one operator is left standing: that one takes it, not the one who killed last.
   kill(h, b, c);
+  kill(h, c, b);
   h.run(0.1);
-  assert.deepEqual(a.teamScores, [1, 0], 'scoreAlpha = the leader\'s kills, scoreBravo = 0');
-  h.player(b).score.kills = 14;
-  h.match.teamScores[0] = 14;
-  h.run(4.5);
+  assert.equal(h.player(a).roundsWon, 1, 'the one left standing took the round');
+  assert.equal(h.player(b).roundsWon, 0, 'the operator who killed last is not the one standing');
+  assert.deepEqual(a.teamScores, [1, 0], 'scoreAlpha = the leader\'s rounds, scoreBravo = 0');
+  // The break opens the next round: everyone is back on their feet.
+  h.run(PREROUND_MS / 1000 + 0.1);
+  assert.equal(h.match.phase, PHASE.LIVE, 'the next round is live');
+  // One more round takes the limit, and the match stops there.
+  h.player(a).roundsWon = 2;
   kill(h, b, c);
+  kill(h, c, b);
   h.run(0.1);
   assert.equal(a.result.reason, 'score');
-  assert.equal(a.result.winnerId, b.id);
+  assert.equal(a.result.winnerId, a.id);
   assert.equal(a.result.winnerTeam, TEAM.NONE);
   assert.equal(a.result.draw, false);
+  assert.equal(h.match.round, 2, 'the match stopped in the deciding round');
 
   const h2 = createHarness({ humans: 3, settings: { mode: 'ffa' } });
   const [x, y, z] = h2.clients;
   h2.run(LIVE_AFTER);
   kill(h2, x, z);
-  h2.run(4.5);
-  kill(h2, y, z);
-  h2.match.phaseEndsAt = h2.match.time + 200;
+  kill(h2, z, x);
+  h2.run(0.1);
+  assert.equal(h2.player(y).roundsWon, 1, 'the one left standing took the round');
+  assert.equal(h2.player(x).roundsWon, 0);
+  // The match's own clock runs out with two operators on the same number of rounds: a draw.
+  h2.player(x).roundsWon = 1;
+  h2.match.matchEndsAt = h2.match.time + 200;
   h2.run(0.5);
   assert.equal(x.result.reason, 'time');
   assert.equal(x.result.draw, true, 'two players share the top score');
@@ -222,12 +237,13 @@ test('FFA: the header carries the leader, the first to the limit wins, a shared 
   const h3 = createHarness({ humans: 3, settings: { mode: 'ffa' } });
   const [p, q, r] = h3.clients;
   h3.run(LIVE_AFTER);
-  kill(h3, p, r);
+  kill(h3, r, p);
+  kill(h3, q, r);
   h3.run(0.1);
-  assert.deepEqual(q.teamScores, [1, 0]);
-  h3.manager.leave(p.conn);
+  assert.deepEqual(p.teamScores, [1, 0], 'the one left standing took the round');
+  h3.manager.leave(q.conn);
   h3.run(0.1);
-  assert.deepEqual(q.teamScores, [0, 0]);
+  assert.deepEqual(p.teamScores, [0, 0], 'the header empties when the leader leaves');
 });
 
 test('a side left without opponents wins by forfeit after the grace period; a solo room just runs', () => {
@@ -260,44 +276,47 @@ test('a side left without opponents wins by forfeit after the grace period; a so
 });
 
 test('announcements: match live, one minute, lead taken / tied / lost with a 5 s gap, near victory', () => {
-  const h = createHarness({ humans: 2, settings: { scoreLimit: 25 } });
+  const h = createHarness({ humans: 2, settings: { scoreLimit: 9 } });
   const [a, b] = h.clients;
   h.run(LIVE_AFTER);
-  assert.deepEqual(announcements(a), [{ code: ANNOUNCE.MATCH_LIVE, team: 0, id: 0 }]);
+  assert.deepEqual(announcements(a), [{ code: ANNOUNCE.MATCH_LIVE, team: 0, id: 0 }], 'the match opens with one line');
   a.events.length = 0;
 
+  // The score is the rounds won (6.8): ALPHA takes the first round, and the break opens the next.
   kill(h, a, b);
   h.run(0.1);
-  assert.deepEqual(announcements(a), [{ code: ANNOUNCE.LEAD_TAKEN, team: TEAM.ALPHA, id: 0 }]);
+  assert.deepEqual(announcements(a), [{ code: ANNOUNCE.ROUND_WON, team: TEAM.ALPHA, id: 0 }], 'the round that was won is named');
+  h.run(PREROUND_MS / 1000 + 0.2);
+  assert.deepEqual(announcements(a).map((x) => x.code), [ANNOUNCE.ROUND_WON, ANNOUNCE.MATCH_LIVE, ANNOUNCE.LEAD_TAKEN], 'the next round opens, and the side ahead is told');
+  assert.deepEqual(announcements(a).filter((x) => x.code === ANNOUNCE.LEAD_TAKEN), [{ code: ANNOUNCE.LEAD_TAKEN, team: TEAM.ALPHA, id: 0 }], 'ALPHA is ahead');
+  assert.deepEqual(announcements(b).filter((x) => x.code === ANNOUNCE.ROUND_WON), [{ code: ANNOUNCE.ROUND_WON, team: TEAM.ALPHA, id: 0 }], 'everyone hears the round');
+
   // BRAVO equalises a second later: too soon for another lead announcement.
   h.match.teamScores[1] = 1;
   h.run(1);
-  assert.equal(announcements(a).length, 1, 'at most one lead announcement per 5 s');
+  assert.equal(announcements(a).filter((x) => x.code === ANNOUNCE.LEAD_TAKEN || x.code === ANNOUNCE.TIED || x.code === ANNOUNCE.LEAD_LOST).length, 1, 'at most one lead announcement per 5 s');
   h.run(LEAD_ANNOUNCE_GAP_MS / 1000);
-  assert.deepEqual(announcements(a)[1], { code: ANNOUNCE.TIED, team: 0, id: 0 });
+  assert.deepEqual(announcements(a).filter((x) => x.code === ANNOUNCE.TIED), [{ code: ANNOUNCE.TIED, team: 0, id: 0 }], 'the level score is said');
   // BRAVO goes ahead and ALPHA overtakes again inside one gap: a straight flip.
   h.run(LEAD_ANNOUNCE_GAP_MS / 1000);
   h.match.teamScores[1] = 2;
   h.run(0.1);
-  assert.deepEqual(announcements(a)[2], { code: ANNOUNCE.LEAD_TAKEN, team: TEAM.BRAVO, id: 0 });
+  assert.deepEqual(announcements(a).filter((x) => x.code === ANNOUNCE.LEAD_TAKEN).pop(), { code: ANNOUNCE.LEAD_TAKEN, team: TEAM.BRAVO, id: 0 }, 'BRAVO took the lead');
   h.match.teamScores[0] = 3;
   h.run(LEAD_ANNOUNCE_GAP_MS / 1000 + 0.1);
-  assert.deepEqual(announcements(a)[3], { code: ANNOUNCE.LEAD_LOST, team: TEAM.BRAVO, id: 0 }, 'the side that lost the lead is the subject');
-  assert.equal(announcements(a).length, 4);
-  assert.deepEqual(announcements(b).slice(1), announcements(a), 'everyone hears the same announcements');
+  assert.deepEqual(announcements(a).filter((x) => x.code === ANNOUNCE.LEAD_LOST), [{ code: ANNOUNCE.LEAD_LOST, team: TEAM.BRAVO, id: 0 }], 'the side that lost the lead is the subject');
 
-  // 90% of 25 is 22.5: near victory at 23, once per team.
-  h.match.teamScores[0] = 22;
+  // One round short of the limit is near victory: the limit counts the rounds won (6.8).
+  h.match.teamScores[0] = 7;
   h.run(0.2);
-  assert.ok(!announcements(a).some((x) => x.code === ANNOUNCE.NEAR_VICTORY));
-  h.match.teamScores[0] = 23;
+  assert.ok(!announcements(a).some((x) => x.code === ANNOUNCE.NEAR_VICTORY), 'two rounds short is not near victory');
+  h.match.teamScores[0] = 8;
   h.run(0.2);
-  h.match.teamScores[0] = 24;
-  h.run(0.2);
-  assert.deepEqual(announcements(a).filter((x) => x.code === ANNOUNCE.NEAR_VICTORY), [{ code: ANNOUNCE.NEAR_VICTORY, team: TEAM.ALPHA, id: 0 }]);
+  assert.deepEqual(announcements(a).filter((x) => x.code === ANNOUNCE.NEAR_VICTORY), [{ code: ANNOUNCE.NEAR_VICTORY, team: TEAM.ALPHA, id: 0 }], 'one round short is near victory, once per side');
 
   a.events.length = 0;
-  h.match.phaseEndsAt = h.match.time + 61000;
+  // ONE_MINUTE is now the match's last minute, not the round's (6.8).
+  h.match.matchEndsAt = h.match.time + 61000;
   h.run(0.5);
   assert.ok(!announcements(a).some((x) => x.code === ANNOUNCE.ONE_MINUTE));
   h.run(1);
@@ -306,17 +325,29 @@ test('announcements: match live, one minute, lead taken / tied / lost with a 5 s
 });
 
 test('FFA announces near victory for the player, and no team lead', () => {
-  const h = createHarness({ humans: 3, settings: { mode: 'ffa', scoreLimit: 15 } });
+  const h = createHarness({ humans: 3, settings: { mode: 'ffa', scoreLimit: 3 } });
   const [a, b, c] = h.clients;
   h.run(LIVE_AFTER);
   a.events.length = 0;
-  kill(h, b, c);
   h.run(LEAD_ANNOUNCE_GAP_MS / 1000);
   assert.deepEqual(announcements(a), [], 'no LEAD_TAKEN / TIED in Free-For-All');
-  h.player(b).score.kills = 13;
-  kill(h, b, c);
-  h.run(0.2);
-  assert.deepEqual(announcements(a), [{ code: ANNOUNCE.NEAR_VICTORY, team: 0, id: b.id }]);
+  // b takes the first round: a and c are out, and b is the one left standing.
+  kill(h, a, c);
+  kill(h, b, a);
+  h.run(0.1);
+  assert.equal(h.player(b).roundsWon, 1, 'the round was won');
+  // The break opens the next round, and nobody is near victory yet.
+  h.run(PREROUND_MS / 1000 + 0.2);
+  assert.ok(!announcements(a).some((x) => x.code === ANNOUNCE.NEAR_VICTORY), 'one round short of three is not near victory yet');
+  // The second round: b is one round short of the limit (6.8: the limit counts the rounds won).
+  kill(h, a, c);
+  kill(h, b, a);
+  h.run(0.1);
+  assert.equal(h.player(b).roundsWon, 2, 'two rounds won');
+  h.run(PREROUND_MS / 1000 + 0.2);
+  assert.deepEqual(announcements(a).filter((x) => x.code === ANNOUNCE.NEAR_VICTORY), [{ code: ANNOUNCE.NEAR_VICTORY, team: 0, id: b.id }], 'one round short of the limit is told');
+  h.run(1);
+  assert.equal(announcements(a).filter((x) => x.code === ANNOUNCE.NEAR_VICTORY).length, 1, 'said once');
 });
 
 test('an idle human is removed after 180 s of live play; an active one stays', () => {
@@ -386,20 +417,24 @@ test('an idle human is warned IDLE_WARN_MS before the kick, once per idle spell;
 });
 
 test('a private room is back in its lobby the tick its match ends, with the same room, settings and roster; BACK TO ROOM and the next match work', () => {
-  const h = createHarness({ humans: 2, bots: wanderBots(), settings: { botCount: 4, timeLimit: 5, scoreLimit: 75, botDifficulty: 'veteran' } });
+  const h = createHarness({ humans: 2, bots: wanderBots(), settings: { botCount: 4, timeLimit: 5, scoreLimit: 9, botDifficulty: 'veteran' } });
   const [a, b] = h.clients;
   const code = h.room.code;
   const firstMatchId = a.match.matchId;
   h.run(LIVE_AFTER);
-  kill(h, a, b);
-  h.match.phaseEndsAt = h.match.time + 200;
+  // If a bot round ended the first round, the break has to finish before the next one is fought.
+  if (h.match.phase !== PHASE.LIVE) h.run(PREROUND_MS / 1000 + 0.2);
+  assert.equal(h.match.phase, PHASE.LIVE, 'a round is live');
+  // The limit counts the rounds won (6.8): the match ends when a side takes its last round.
+  h.match.teamScores[0] = h.match.settings.scoreLimit;
   h.run(0.5);
+  assert.equal(a.result.reason, 'score');
   assert.equal(a.result.winnerTeam, TEAM.ALPHA);
   assert.equal(h.room.phase, 'lobby', 'no end-screen timer: the lobby is there at once');
   assert.equal(h.room.match, null);
   assert.equal(h.manager.get(code), h.room, 'same room, same code');
   assert.equal(b.room.phase, 'lobby');
-  assert.deepEqual(b.room.settings, { mapId: 'testrange', mode: 'tdm', scoreLimit: 75, timeLimit: 5, botCount: 4, botDifficulty: 'veteran', isPublic: false });
+  assert.deepEqual(b.room.settings, { mapId: 'testrange', mode: 'tdm', scoreLimit: 9, timeLimit: 5, botCount: 4, botDifficulty: 'veteran', isPublic: false });
   assert.equal(b.room.players.length, 6);
   assert.ok(b.room.players.every((p) => p.loaded === false));
   assert.ok(b.room.players.filter((p) => !p.isBot).every((p) => p.onSummary), 'both humans are on their summaries');

@@ -644,6 +644,12 @@ export function createWiring(deps) {
   on(EV.ANNOUNCE, (ev) => {
     const ours = ev.relation === 'friendly';
     const theirs = ev.relation === 'hostile';
+    // The round that has just ended (6.8): a round taken is a good moment, a round lost a bad one, and
+    // a drawn round neither. The alert layer's own recorded stings, never a tone.
+    if (ev.code === ANNOUNCE.ROUND_WON) {
+      player.flat(sting(ours ? 'announce_good' : theirs ? 'announce_bad' : 'announce'));
+      return;
+    }
     // The announcer's own line for the moment. It speaks for our side's moments only: the enemy's
     // keep their sting, because a line of ours would say the wrong thing.
     const line = VOICE_ANNOUNCES[ev.code];

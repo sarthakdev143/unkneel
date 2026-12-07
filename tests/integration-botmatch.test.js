@@ -94,8 +94,16 @@ for (const mode of ['tdm', 'ffa']) {
     const rows = match.getInfo().scores;
     assert.equal(rows.reduce((n, r) => n + r.kills, 0), credited);
     assert.equal(rows.reduce((n, r) => n + r.deaths, 0), kills.length);
-    if (mode === 'tdm') assert.equal(match.teamScores[0] + match.teamScores[1], credited);
-    else assert.equal(match.teamScores[0], Math.max(...rows.map((r) => r.kills)));
+    // The score a side holds counts the rounds it has won (6.8): the kills are the score of the
+    // round in play, and the rounds won are what the header shows.
+    const roundScore = [...match.players.values()].reduce((n, p) => n + (p.roundScore || 0), 0);
+    assert.equal(roundScore, credited, 'the kills are the score of the round in play');
+    if (mode === 'tdm') {
+      const won = [...match.players.values()].reduce((n, p) => n + (p.roundsWon || 0), 0);
+      assert.equal(match.teamScores[0] + match.teamScores[1], won, 'the side\'s score counts the rounds won');
+    } else {
+      assert.equal(match.teamScores[0], Math.max(...rows.map((r) => r.score)), 'the header carries the leader\'s rounds won');
+    }
     assert.ok(me.snapshots > 1700, `snapshots kept flowing (${me.snapshots})`);
     assert.ok(me.seq - me.ack <= 3, 'and the human stayed in sync');
     assert.ok(match.players.size <= MAX_PLAYERS);

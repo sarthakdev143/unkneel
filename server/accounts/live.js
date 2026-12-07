@@ -113,8 +113,17 @@ function tickLevel(match, p, conn, tally, factor) {
   conn.sendMsg(S2C.CHALLENGE, { level });
 }
 
-/** The most live time still to come: the time left, plus one presence sample; unbounded with no end set. */
-const remainingOf = (match) => (match.phaseEndsAt > 0 ? Math.max(0, match.phaseEndsAt - match.time) + SAMPLE_SLACK_MS : Infinity);
+/**
+ * The most live time still to come: the time left, plus one presence sample; unbounded with no end set.
+ * It is the MATCH's clock that says how much live time is still to come (6.8): in the modes played in
+ * rounds the phase's clock is the ROUND's, and the match has not ended when the round has - a side that
+ * is sure to be paid in full is sure of the match's own remaining time, not of the round's. Before the
+ * match has opened a round there is no match clock yet, and the phase's clock is the best there is.
+ */
+const remainingOf = (match) => {
+  const until = match.matchEndsAt > 0 ? match.matchEndsAt : match.phaseEndsAt;
+  return until > 0 ? Math.max(0, until - match.time) + SAMPLE_SLACK_MS : Infinity;
+};
 
 /** The wall clock now, read through the match clock from the moment the live state was taken (liveXp). */
 const wallOf = (match, lx) => (lx.wallAt || 0) + (match.time - (lx.timeAt ?? match.time));

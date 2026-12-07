@@ -66,6 +66,8 @@ function mockGame() {
     view: { active: true, alive: true, firstPerson: true, x: 0, y: 1.62, z: 0, yaw: 0, pitch: 0, fov: 74, scopeFov: 74, speed: 0, adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: state.weapons[0], health: 100 },
     phase: PHASE.LIVE,
     timeLeft: 432000,
+    /** The round in play (6.8): 0 until the first round opens, and 0 in a mode that is not played in rounds. */
+    round: 0,
     match: { matchId: 7, mapId: 'testrange', mode: 'tdm', scoreLimit: 50, timeLimitMs: 600000, phase: PHASE.LIVE, phaseEndsAt: 0, teamScores: [12, 9], scores: [], sweeps: [] },
     room: {
       code: 'BRAVO', hostId: 1, phase: 'match', settings: {}, maxPlayers: 12,
@@ -99,6 +101,7 @@ function mockGame() {
     getMatch: () => g.match,
     getPhase: () => g.phase,
     getPhaseTimeLeft: () => g.timeLeft,
+    getRound: () => g.round,
     getTeamScores: () => g.match.teamScores,
     getScores: () => g.scores,
     getScore: (id) => g.scores.find((s) => s.id === id) || null,
@@ -462,18 +465,20 @@ test('score header: own team on the left by relationship, clock, and the FFA var
   assert.deepEqual(labels(), [TEAM_NAMES[TEAM.ALPHA], TEAM_NAMES[TEAM.BRAVO]]);
   assert.deepEqual(nums(), ['12', '9']);
   assert.equal(h.text('hud-score__time'), '7:12');
-  assert.equal(h.text('hud-score__limit'), 'First to 50 kills');
+  assert.equal(h.text('hud-score__limit'), 'First to 50 rounds');
   // The local player on UNBOWED (Bravo): their team still reads on the left.
   h.game.room.players[0].team = TEAM.BRAVO;
   h.frames(1);
   assert.deepEqual(labels(), [TEAM_NAMES[TEAM.BRAVO], TEAM_NAMES[TEAM.ALPHA]]);
   assert.deepEqual(nums(), ['9', '12']);
-  // Free-for-all: own kills against the best other player.
+  // Free-for-all: the number that counts in the mode (6.8): the rounds won, not the kills.
   h.game.ffa = true;
   h.game.match = { ...h.game.match, mode: 'ffa', scoreLimit: 25 };
   h.frames(1);
   assert.deepEqual(labels(), ['You', 'Marlow']);
-  assert.deepEqual(nums(), ['10', '12']);
+  assert.deepEqual(nums(), [String(h.game.getScore(1).score), String(h.game.getScore(4).score)],
+    'the header counts the rounds won');
+  assert.notDeepEqual(nums(), [String(h.game.getScore(1).kills), String(h.game.getScore(4).kills)], 'and never the kills');
   assert.ok(h.has('hud-score', 'is-ffa'));
   // Final seconds, then an open-ended phase without a clock.
   h.game.timeLeft = 9000;
@@ -774,9 +779,9 @@ test('RISE start card (firstmin-1): a Rise match opens on RISE, its three steps 
   assert.deepEqual(RISE_STEPS.map((s) => s.text), ['Get downed', 'Fight from one knee', 'Drop one, stand back up']);
   for (const s of steps) assert.equal(s.querySelectorAll('svg').length, 1, 'an icon per step');
   assert.ok(steps[2].classList.contains('is-rise'), 'the last step is the rise (the gold)');
-  assert.equal(h.text('hud-rcard__goal'), 'First team to 50 kills');
-  assert.equal(riseGoal({ scoreLimit: 30 }), 'First team to 30 kills');
-  assert.equal(h.has('hud-pre__upper', 'is-on'), false, 'the card takes the banner\'s place: no TEAM CROWN / FIRST TO 50 KILLS');
+  assert.equal(h.text('hud-rcard__goal'), 'First team to 50 rounds');
+  assert.equal(riseGoal({ scoreLimit: 30 }), 'First team to 30 rounds');
+  assert.equal(h.has('hud-pre__upper', 'is-on'), false, 'the card takes the banner\'s place: no TEAM CROWN / FIRST TO 50 ROUNDS');
   assert.equal(h.has('hud-status', 'is-on'), false, 'and no status line beside it');
   // A Team Deathmatch match keeps its banner, and has no card.
   const t = harness();
@@ -1332,7 +1337,7 @@ test('status line: waiting, announcements, sweeps; pre-round splash and countdow
   assert.ok(h.has('hud-pre__upper', 'is-on') && h.has('hud-pre__lower', 'is-on'));
   assert.equal(h.text('hud-pre__team'), 'Team CROWN');
   assert.equal(h.el('hud-pre__kicker'), null, 'v4: no kicker over the team (the rules are one line)');
-  assert.match(h.text('hud-pre__terms'), /First to 50 kills/);
+  assert.match(h.text('hud-pre__terms'), /First to 50 rounds/);
   // The kit is named before the fight, not after it: the pre-round is where it is chosen (the L key).
   assert.equal(h.text('hud-pre__kit'), 'KR-7 \u00b7 P9 \u00b7 Flash');
   assert.equal(h.text('hud-pre__num'), '5');
@@ -3850,17 +3855,79 @@ test('polish 3 review: a row shift inside your kill line\'s 320 ms draw never le
   h.ok();
 });
 
-test('polish 3: one word for the score: the header and the scoreboard say "First to N kills" (Kill Confirmed confirms, Gun Game the knife)', opts, () => {
+test('polish 3: one word for the score: the header and the scoreboard say "First to N rounds" in the modes played in rounds (One in the Chamber kills, Gun Game the knife)', opts, () => {
   const h = harness();
-  assert.equal(h.text('hud-score__limit'), 'First to 50 kills');
+  assert.equal(h.text('hud-score__limit'), 'First to 50 rounds');
   h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
   h.frames(1);
-  assert.equal(h.text('hud-board__limit'), 'First to 50 kills');
+  assert.equal(h.text('hud-board__limit'), 'First to 50 rounds');
   h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
   h.game.match = { ...h.game.match, matchId: 8, mode: 'killconfirmed', scoreLimit: 30 };
   h.frames(1);
-  assert.equal(h.text('hud-score__limit'), 'First to 30 confirms');
+  assert.equal(h.text('hud-score__limit'), 'First to 30 rounds');
+  // One in the Chamber is not played in rounds: its limit still counts the kills.
+  h.game.match = { ...h.game.match, matchId: 9, mode: 'chamber', scoreLimit: 10 };
+  h.frames(1);
+  assert.equal(h.text('hud-score__limit'), 'First to 10 kills');
   h.ok();
+});
+
+test('the round layer in the HUD: the header names the round in play, and the break names the round that is coming', opts, () => {
+  const h = harness();
+  // No round is being fought: the header says nothing.
+  assert.equal(h.text('hud-score__round'), '', 'no round while none is being fought');
+  h.game.round = 3;
+  h.frames(1);
+  assert.equal(h.text('hud-score__round'), 'ROUND 3', 'the round in play is named');
+  h.game.phase = PHASE.PREROUND;
+  h.frames(1);
+  assert.equal(h.text('hud-score__round'), '', 'the break names no round');
+  assert.equal(h.text('hud-pre__countlabel'), 'Round 4 begins in', 'but the break names the round that is coming');
+  // A mode that is not played in rounds has no rounds at all.
+  h.game.match = { ...h.game.match, mode: 'chamber' };
+  h.frames(1);
+  assert.equal(h.text('hud-pre__countlabel'), 'Match begins in', 'the match begins, not a round');
+  h.ok();
+});
+
+test('the scoreboard says what the score counts: the rounds won in the modes played in rounds', opts, () => {
+  const h = harness();
+  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+  h.frames(7);
+  assert.equal(h.text('hud-board__note'), 'The score counts the rounds won, not the kills.');
+  // The board redraws itself every 100 ms, so a changed mode is read a beat later.
+  h.game.match = { ...h.game.match, mode: 'killconfirmed', scoreLimit: 30 };
+  h.frames(7);
+  assert.equal(h.text('hud-board__note'), 'Kill Confirmed: take the enemy tags; the score counts the rounds won.');
+  h.game.match = { ...h.game.match, mode: 'chamber', scoreLimit: 10 };
+  h.frames(7);
+  assert.equal(h.text('hud-board__note'), '', 'a mode that is not played in rounds says nothing about it');
+  h.ok();
+});
+
+test('the status line names the round that was taken, and the live line names every round that opens', opts, () => {
+  const titleOf = (x) => (x.has('hud-status', 'is-on') ? x.text('hud-status__title') : '');
+  // The round that was fought: the side that took it, the side that did not, and a drawn one.
+  const won = harness();
+  won.game.round = 2;
+  won.emit(EV.ANNOUNCE, { code: ANNOUNCE.ROUND_WON, team: TEAM.ALPHA, id: 0, relation: 'friendly' });
+  assert.equal(titleOf(won), 'Round 2 won', 'the side that took it');
+  const lost = harness();
+  lost.game.round = 2;
+  lost.emit(EV.ANNOUNCE, { code: ANNOUNCE.ROUND_WON, team: TEAM.ALPHA, id: 0, relation: 'hostile' });
+  assert.equal(titleOf(lost), 'Round 2 lost', 'the side that did not');
+  const drawn = harness();
+  drawn.game.round = 2;
+  drawn.emit(EV.ANNOUNCE, { code: ANNOUNCE.ROUND_WON, team: 0, id: 0, relation: 'neutral' });
+  assert.equal(titleOf(drawn), 'Round 2 drawn', 'a round nobody took');
+  // The live line: the first round opens the match, and every round after it is named.
+  const live = harness();
+  live.emit(EV.ANNOUNCE, { code: ANNOUNCE.MATCH_LIVE, team: 0, id: 0, relation: 'neutral' });
+  assert.equal(titleOf(live), 'Match live', 'the first round opens the match');
+  live.frames(200);
+  live.emit(EV.ANNOUNCE, { code: ANNOUNCE.MATCH_LIVE, team: 0, id: 0, relation: 'neutral' });
+  assert.equal(titleOf(live), 'Round 2', 'and the next one is named');
+  live.ok();
 });
 
 test('the master at zero is silence too: the line says so when the slider crosses it, and when a match goes live', opts, () => {

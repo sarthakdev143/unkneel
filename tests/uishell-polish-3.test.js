@@ -251,18 +251,18 @@ test('the first Debrief: in Rise a drop counts as a hit landed, so a newcomer wh
   }
 });
 
-test('one word for the score: the lobby, the loading screen and the report say kills (Kill Confirmed confirms, Gun Game the knife)', opts, () => {
-  assert.equal(matchTerms('Drydock', 'rise', 50, 10), 'Drydock · First to 50 kills · 10 min');
-  assert.equal(matchTerms('Drydock', 'tdm', 50, 10), 'Drydock · First to 50 kills · 10 min');
-  assert.deepEqual(matchChips('Free-For-All', 'ffa', 30, 10), ['Free-For-All', 'First to 30 kills', '10 min']);
-  assert.equal(matchTerms('Drydock', 'killconfirmed', 50, 10), 'Drydock · First to 50 confirms · 10 min');
+test('one word for the score: the lobby, the loading screen and the report say rounds in the modes played in rounds (One in the Chamber kills, Gun Game the knife)', opts, () => {
+  assert.equal(matchTerms('Drydock', 'rise', 50, 10), 'Drydock · First to 50 rounds · 10 min');
+  assert.equal(matchTerms('Drydock', 'tdm', 50, 10), 'Drydock · First to 50 rounds · 10 min');
+  assert.deepEqual(matchChips('Free-For-All', 'ffa', 30, 10), ['Free-For-All', 'First to 30 rounds', '10 min']);
+  assert.equal(matchTerms('Drydock', 'killconfirmed', 50, 10), 'Drydock · First to 50 rounds · 10 min');
   assert.equal(matchTerms('Drydock', 'gungame', 18, 10), 'Drydock · First kill with the knife · 10 min');
-  assert.equal(mod.loading.loadingRules({ mode: 'rise', scoreLimit: 50 }), 'Rise · First to 50 kills');
-  assert.equal(mod.loading.loadingRules({ mode: 'tdm', scoreLimit: 50 }), 'Team Deathmatch · First to 50 kills');
-  assert.equal(mod.loading.loadingRules({ mode: 'killconfirmed', scoreLimit: 30 }), 'Kill Confirmed · First to 30 confirms');
-  assert.equal(reasonLabel('score', 'rise'), 'Kill limit reached');
-  assert.equal(reasonLabel('score', 'tdm'), 'Kill limit reached');
-  assert.equal(reasonLabel('score', 'killconfirmed'), 'Score limit reached');
+  assert.equal(mod.loading.loadingRules({ mode: 'rise', scoreLimit: 50 }), 'Rise · First to 50 rounds');
+  assert.equal(mod.loading.loadingRules({ mode: 'tdm', scoreLimit: 50 }), 'Team Deathmatch · First to 50 rounds');
+  assert.equal(mod.loading.loadingRules({ mode: 'killconfirmed', scoreLimit: 30 }), 'Kill Confirmed · First to 30 rounds');
+  assert.equal(reasonLabel('score', 'rise'), 'Round limit reached');
+  assert.equal(reasonLabel('score', 'tdm'), 'Round limit reached');
+  assert.equal(reasonLabel('score', 'killconfirmed'), 'Round limit reached');
   assert.equal(reasonLabel('time', 'rise'), 'Time expired');
 });
 
