@@ -1,0 +1,14 @@
+{
+  "calm": {
+    "bpm": 60,
+    "beats": 2
+  },
+  "lift": {
+    "bpm": 90,
+    "beats": 4
+  },
+  "final": {
+    "bpm": 120,
+    "beats": 4
+  }
+}

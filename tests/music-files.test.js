@@ -1,17 +1,18 @@
-// The music the game ships (CONTRACT 9.11, docs/MUSIC.md): the pack's recordings, the files the
-// build made from them, the manifest that lists them, their licences and the measurements.
+// The music the game ships (CONTRACT 9.11, docs/MUSIC.md): two sources of recorded music, the
+// files the build made from them, the manifest that lists them, their licences and the
+// measurements.
 //
-// The measurements are the build's own (tools/music/build.mjs writes tools/music/measured.json from
-// the encoded files), so the test compares the files against them: a file that was replaced by
-// another take fails until the build is run again.
+// The measurements are the build's own (tools/music/build.mjs writes tools/music/measured.json
+// from the encoded files), so the test compares the files against them: a file that was
+// replaced by another take fails until the build is run again.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scanMusic } from '../tools/music.mjs';
 import { parseManifest, parseTempo, MUSIC_SLOTS, REACTIVE_SLOTS } from '../client/src/audio/musicFiles.js';
-import { PACK, TRACKS, SLOTS } from '../tools/music/sources.mjs';
+import { SOURCES, TRACKS, SLOTS, sourceOf } from '../tools/music/sources.mjs';
 import { LICENSES } from '../client/src/ui/shell/licenses.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,11 +22,11 @@ const REPORT = JSON.parse(readFileSync(join(ROOT, 'tools', 'music', 'measured.js
 /**
  * The music is a player-facing payload like the flyovers: it is fetched when its moment comes, one
  * file at a time, and the total is what a player who plays everything downloads. The measured
- * total is 3,026,677 bytes, plus 10%, as the house's budgets have been since they split.
+ * total is 1,923,936 bytes, plus 10%, as the house's budgets have been since they split.
  */
-const MUSIC_TOTAL_BYTES = 3330000;
-/** The biggest file (the menu's 120 s loop), plus 10%. */
-const MUSIC_FILE_MAX_BYTES = 1300000;
+const MUSIC_TOTAL_BYTES = 2116330;
+/** The biggest file (the final bed, 46 s), plus 10%. */
+const MUSIC_FILE_MAX_BYTES = 521065;
 /** The house masters every track alike (BS.1770 integrated), so the slot gains set the mix. */
 const MASTER_LUFS = -14;
 /** How far a master may sit off the house's level. */
@@ -46,16 +47,27 @@ test('music: the manifest lists the six shipped moments, and no "match"', () => 
   for (const slot of shipped) assert.ok(parsed[slot], `${slot} survives the manifest's own validation`);
 });
 
-test('music: the reactive slots have no tempo, so a switch crossfades over 1.5 s', () => {
-  // The pack's ambient beds have no beat a grid explains (the measured share of onsets a grid
-  // catches is below half on all three), so no tempo ships: the engine crossfades from now over
-  // DEFAULT_FADE_S (1.5 s) instead of on a bar line (CONTRACT 9.11).
-  const found = scanMusic(MUSIC);
-  assert.deepEqual(parseTempo(found), {}, 'no tempo in the manifest');
+test('music: the beds under a match ship the tempo of their own recording, so a switch lands on a bar line', () => {
+  // The tempo is the track's own: the recording carries it in its tempo tag and the track's page
+  // names it (tools/music/fetch.mjs checks the two against each other). It is not guessed, and it
+  // is not the build's own measurement: on a dense electronic mix the measured grid is a
+  // subdivision of it (the report keeps what the measurement found, for the record).
+  const file = join(MUSIC, 'tempo.json');
+  assert.ok(existsSync(file), 'tempo.json ships beside the beds');
+  const onDisk = JSON.parse(readFileSync(file, 'utf8'));
+  assert.deepEqual(Object.keys(onDisk).sort(), REACTIVE_SLOTS.slice().sort(), 'a tempo for every reactive slot, and for nothing else');
+  const tempo = parseTempo(scanMusic(MUSIC));
+  assert.deepEqual(Object.keys(tempo).sort(), REACTIVE_SLOTS.slice().sort(), 'the manifest carries them');
   for (const slot of REACTIVE_SLOTS) {
-    assert.ok(SLOTS[slot], `${slot} is one of the shipped slots`);
-    assert.ok(REPORT[slot].tempoConfidence < 0.55, `${slot}: the measurement says there is no beat to time`);
-    assert.equal(REPORT[slot].hasTempo, false, `${slot} ships without a tempo`);
+    const plan = SLOTS[slot];
+    const track = TRACKS[plan.track];
+    assert.ok(plan.tempo, `${slot} declares a tempo`);
+    assert.equal(plan.tempo.bpm, track.bpm, `${slot}: the tempo is the recording's own`);
+    assert.equal(tempo[slot].bpm, track.bpm, `${slot}: the manifest's tempo`);
+    assert.equal(tempo[slot].beats, plan.tempo.beats, `${slot}: the beats a bar has`);
+    assert.equal(REPORT[slot].hasTempo, true, `${slot} ships with a tempo`);
+    assert.equal(REPORT[slot].tempoBpm, track.bpm, `${slot}: the report's tempo`);
+    assert.ok(tempo[slot].bpm >= 40 && tempo[slot].bpm <= 240, `${slot}: a tempo the engine can use`);
   }
 });
 
@@ -68,7 +80,8 @@ test('music: every file is an Ogg of the size the build measured, within the bud
     assert.equal(buf.toString('latin1', 0, 4), 'OggS', `${slot}.ogg is an Ogg file`);
     assert.equal(buf.length, REPORT[slot].bytes, `${slot}: the file is the one the build measured (rebuild with tools/music/build.mjs)`);
     assert.ok(buf.length <= MUSIC_FILE_MAX_BYTES, `${slot}.ogg is ${buf.length} B; the budget is ${MUSIC_FILE_MAX_BYTES}`);
-    assert.equal(REPORT[slot].source, TRACKS[plan.track].file, `${slot}: the pack's own file`);
+    assert.equal(REPORT[slot].source, TRACKS[plan.track].file, `${slot}: the recording it was cut from`);
+    assert.equal(REPORT[slot].licence, sourceOf(TRACKS[plan.track]).licence, `${slot}: the licence it carries`);
     assert.ok(REPORT[slot].seconds > 3, `${slot}: a loop of ${REPORT[slot].seconds} s`);
     total += buf.length;
   }
@@ -84,24 +97,35 @@ test('music: every master is alike, and no file decodes over full scale', () => 
   }
 });
 
-test('music: the licences name the pack, its author, and every track it ships', () => {
+test('music: the licences name every source, its author, and the credit each licence asks for', () => {
   const md = readFileSync(join(MUSIC, 'LICENSES.md'), 'utf8');
-  assert.ok(md.includes(PACK.title), 'the pack is named');
-  assert.ok(md.includes(PACK.author), 'its author is named');
-  assert.ok(md.includes(PACK.page), 'its page is linked');
-  assert.ok(md.includes('CC0'), 'its licence is CC0');
+  for (const source of Object.values(SOURCES)) {
+    assert.ok(md.includes(source.title), `${source.title} is named`);
+    assert.ok(md.includes(source.author), 'its author is named');
+    assert.ok(md.includes(source.page), 'its page is linked');
+    assert.ok(md.includes(source.licence), 'its licence is named');
+  }
   for (const [slot, plan] of Object.entries(SLOTS)) {
     const track = TRACKS[plan.track];
+    const source = sourceOf(track);
     const row = md.split('\n').find((l) => l.startsWith('| ' + slot + ' |'));
     assert.ok(row, `${slot} has a row`);
-    assert.ok(row.includes(track.file) && row.includes('CC0'), `${slot}: its file and the licence`);
+    assert.ok(row.includes(track.title) && row.includes(track.file), `${slot}: its track and the file it was cut from`);
+    assert.ok(row.includes(source.licence), `${slot}: the licence it carries`);
+    if (track.credit) {
+      // CC BY asks for a credit: the line, in full, and the track's own page to find it on.
+      assert.ok(md.includes(track.credit), `${slot}: the credit line the licence asks for, in full`);
+      assert.ok(md.includes(track.page), `${slot}: the track's own page`);
+    }
   }
-  assert.doesNotMatch(md, /CC[- ]BY|Attribution 3|Attribution 4|NonCommercial|\bNC\b/i, 'nothing that needs attribution or forbids commercial use');
+  // Nothing in the music forbids the use a player ships with.
+  assert.doesNotMatch(md, /Non-?Commercial|NoDerivatives|ShareAlike|\bND\b|\bNC\b/i, 'no term that forbids commercial use or asks for share-alike');
 });
 
-test('music: the game\'s own licence page lists the music', () => {
+test('music: the game\'s own licence page lists the music, with the licence it carries', () => {
   const entry = LICENSES.find((l) => l.source.startsWith('client/public/music/'));
   assert.ok(entry, 'the music is in the licence list (Settings, About)');
-  assert.match(entry.licence, /CC0/, 'CC0');
+  assert.match(entry.licence, /CC BY 4\.0/, 'the beds under the match are CC BY 4.0');
+  assert.match(entry.licence, /CC0/, 'and the end-of-match stings are CC0');
   assert.ok(existsSync(join(ROOT, entry.source)), 'the licence text the build copies is there');
 });

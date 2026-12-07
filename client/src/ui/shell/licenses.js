@@ -13,8 +13,9 @@ export const LICENSES = Object.freeze([
   // The recorded sounds (client/src/audio/sampleFiles.js): every recording, its page, author and
   // licence. Most are CC0; the announcer's voice lines are CC BY (3.0 and 4.0), credited in full.
   { name: 'Recorded sounds (freesound.org, Kenney, VSCO 2: CE, OpenGameArt, the announcer voices)', licence: 'CC0 1.0 and CC BY 3.0/4.0, credited', file: 'sounds.txt', source: 'client/public/audio/LICENSES.md' },
-  // The music (client/public/music/): one pack, CC0.
-  { name: 'The music (Dark Sci-Fi Audio Pack by SRG774)', licence: 'CC0 1.0 Universal', file: 'music-CC0.txt', source: 'client/public/music/LICENSES.md' },
+  // The music (client/public/music/): Kevin MacLeod's tracks under the match (CC BY 4.0, credited)
+  // and the Dark Sci-Fi Audio Pack's stings (CC0).
+  { name: 'The music (Kevin MacLeod, incompetech.com; the Dark Sci-Fi Audio Pack by SRG774)', licence: 'CC BY 4.0 and CC0 1.0', file: 'music.txt', source: 'client/public/music/LICENSES.md' },
   // Cordon's kit: Poly Haven models and texture sets (client/src/world/kits/cordon/, client/src/materials/photo/).
   { name: 'Poly Haven models and textures (the Cordon kit)', licence: 'CC0 1.0 Universal', file: 'polyhaven-cordon-CC0.txt', source: 'client/src/world/kits/cordon/LICENSE-CC0.txt' },
   // Bluestone's kit: Poly Haven models and texture sets, ambientCG texture sets (client/src/world/kits/bluestone/, client/src/materials/photo/).

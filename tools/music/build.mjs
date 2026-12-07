@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { writeWav, limit, peakOf, dbToGain } from '../sfx/lib.mjs';
 import { decodeAudio, measureTempo, TEMPO_MIN_CONFIDENCE } from './lib.mjs';
-import { PACK, TRACKS, SLOTS } from './sources.mjs';
+import { TRACKS, SLOTS, sourceOf } from './sources.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(ROOT, 'client', 'public', 'music');
@@ -134,6 +134,27 @@ export function bestCut(chans, len, xfade) {
   }
   return best;
 }
+
+/**
+ * How well the head of a cut matches the material that follows it: the same measure bestCut uses,
+ * for a cut the slot chose itself. A high share means the crossfade joins in phase.
+ */
+export function correlationAt(chans, start, len, xfade) {
+  const n = chans[0].length;
+  const mono = new Float32Array(n);
+  for (const c of chans) for (let i = 0; i < n; i++) mono[i] += c[i] / chans.length;
+  let ab = 0;
+  let aa = 0;
+  let bb = 0;
+  for (let i = 0; i < xfade; i += 8) {
+    const a = mono[start + i];
+    const b = mono[start + len + i];
+    ab += a * b;
+    aa += a * a;
+    bb += b * b;
+  }
+  return ab / Math.sqrt(aa * bb + 1e-12);
+}
 // ------------------------------------------------------------------- the build ---
 
 const scratch = join(tmpdir(), 'unkneel-music-build-');
@@ -146,6 +167,7 @@ const report = {};
 for (const [slot, plan] of Object.entries(SLOTS)) {
   if (only && !only.has(slot)) continue;
   const track = TRACKS[plan.track];
+  const source = sourceOf(track);
   const src = join(SRC, track.file);
   if (!existsSync(src)) {
     console.error('missing source: ' + src);
@@ -153,17 +175,22 @@ for (const [slot, plan] of Object.entries(SLOTS)) {
   }
 
   const decoded = decodeAudio(src, 2, SR);
-  const trimmed = trimSilence(decoded);
+  // A slot with a start of its own is cut at a place in the recording (seconds from its first
+  // sample), so the silence at the edges is not trimmed: trimming would move that place.
+  const base = plan.start != null ? decoded : trimSilence(decoded);
   const want = Math.round(plan.seconds * SR);
   // The crossfade joins the loop's end to its beginning; a short recording gets a shorter one.
-  const xfade = Math.max(Math.round(0.4 * SR), Math.min(Math.round(XFADE * SR), Math.round(trimmed[0].length / 4)));
-  const len = Math.min(want, trimmed[0].length - xfade - 1);
+  const xfade = Math.max(Math.round(0.4 * SR), Math.min(Math.round(XFADE * SR), Math.round(base[0].length / 4)));
+  const len = Math.min(want, base[0].length - xfade - 1);
   if (len < xfade) {
     console.error('the source of ' + slot + ' is too short to loop');
     process.exit(2);
   }
-  const cut = bestCut(trimmed, len, xfade);
-  const loop = seamlessLoop(trimmed, cut.start, len, xfade);
+  // The cut: the slot's own place, or the one where the material matches itself best.
+  const cut = plan.start != null
+    ? { start: Math.round(plan.start * SR), r: correlationAt(base, Math.round(plan.start * SR), len, xfade) }
+    : bestCut(base, len, xfade);
+  const loop = seamlessLoop(base, cut.start, len, xfade);
 
   // The loudness of the loop, then the gain that brings it to the house's master level.
   const wav = join(scratch, slot + '.wav');
@@ -198,6 +225,9 @@ for (const [slot, plan] of Object.entries(SLOTS)) {
   report[slot] = {
     source: track.file,
     title: track.title,
+    licence: source.licence,
+    // Where the loop was cut in the recording (null: the build chose the place).
+    start: plan.start != null ? plan.start : null,
     seconds: Math.round(len / SR * 100) / 100,
     loopSeconds: Math.round((len + xfade) / SR * 100) / 100,
     quality: plan.quality,
@@ -207,10 +237,15 @@ for (const [slot, plan] of Object.entries(SLOTS)) {
     lra: Math.round(encoded.lra * 10) / 10,
     cutCorrelation: Math.round(cut.r * 1000) / 1000,
     masterPeak: Math.round(20 * Math.log10(masterPeak) * 10) / 10,
-    sourceSeconds: Math.round(trimmed[0].length / SR * 100) / 100,
-    tempoBpm: tempo.bpm,
+    sourceSeconds: Math.round(base[0].length / SR * 100) / 100,
+    // The tempo the slot ships: the track own (its tempo tag and its page agree), so the engine
+    // can switch from one bed to the next on a bar line. What the measurement found is kept for
+    // the record: on a dense electronic mix the measured grid is not always the same number.
+    tempoBpm: plan.tempo ? plan.tempo.bpm : null,
+    tempoBeats: plan.tempo ? plan.tempo.beats : null,
+    measuredBpm: tempo.bpm,
     tempoConfidence: tempo.confidence,
-    hasTempo: tempo.confidence >= TEMPO_MIN_CONFIDENCE,
+    hasTempo: !!plan.tempo,
   };
   console.log(
     slot.padEnd(8),
@@ -224,28 +259,43 @@ for (const [slot, plan] of Object.entries(SLOTS)) {
 
 if (!DRY) {
   writeFileSync(REPORT, JSON.stringify(report, null, 2) + '\n');
+  // The licence file: one section per source, with the credit every licence asks for.
   const lines = [
     '# The music: where it comes from',
     '',
-    'Every track the game plays is recorded music from one pack, licensed CC0 (public domain).',
-    'The pack says of itself:',
+    'The game plays recorded music from two sources. Every licence below was read on its own page',
+    'before the file was downloaded (tools/music/fetch.mjs), so a recording whose licence was never',
+    'checked cannot be in the game.',
     '',
-    '> ' + PACK.licenceText,
-    '',
-    '| Slot | Track | Pack file | Licence |',
-    '|---|---|---|---|',
   ];
-  for (const [slot, plan] of Object.entries(SLOTS)) {
-    const track = TRACKS[plan.track];
-    lines.push('| ' + slot + ' | ' + track.title + ' | ' + track.file + ' | ' + PACK.licence + ' |');
+  const used = [];
+  for (const plan of Object.values(SLOTS)) {
+    const source = sourceOf(TRACKS[plan.track]);
+    if (used.includes(source.id)) continue;
+    used.push(source.id);
+    const slots = Object.entries(SLOTS).filter(([, p]) => sourceOf(TRACKS[p.track]).id === source.id);
+    lines.push('## ' + source.title, '');
+    lines.push(source.quote ? '> ' + source.licenceText : source.licenceText, '');
+    const credits = slots.map(([, p]) => TRACKS[p.track].credit).filter(Boolean);
+    if (credits.length) {
+      lines.push('The credit the licence asks for, one line per track, as the track own page gives it:', '');
+      for (const credit of credits) lines.push('> ' + credit, '');
+    }
+    lines.push('| Slot | Track | Source file | Tempo | Licence |', '|---|---|---|---|---|');
+    for (const [name, p] of slots) {
+      const track = TRACKS[p.track];
+      const tempo = p.tempo ? p.tempo.bpm + ' BPM' : '-';
+      // The track links to its own page, so a player can find the recording and its licence.
+      const title = track.page ? '[' + track.title + '](' + track.page + ')' : track.title;
+      lines.push('| ' + name + ' | ' + title + ' | ' + track.file + ' | ' + tempo + ' | ' + source.licence + ' |');
+    }
+    lines.push('', '[' + source.title + '](' + source.page + ') by ' + source.author + ', ' + source.licence + '.', '');
   }
-  lines.push(
-    '',
-    'The pack: [' + PACK.title + '](' + PACK.page + ') by ' + PACK.author + ', ' + PACK.licence + '.',
-    'Attribution is not required by CC0, and none is given; the pack asks for a mention.',
-    '',
-  );
   writeFileSync(LICENCES, lines.join('\n'));
+  // The tempo of the beds: the track own, so a switch from one bed to the next lands on a bar line.
+  const tempos = {};
+  for (const [slot, plan] of Object.entries(SLOTS)) if (plan.tempo) tempos[slot] = plan.tempo;
+  writeFileSync(join(OUT, 'tempo.json'), JSON.stringify(tempos, null, 2) + '\n');
 }
 
 rmSync(scratch, { recursive: true, force: true });
