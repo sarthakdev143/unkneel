@@ -67,27 +67,33 @@ export function build() {
   b.bounds([LOT.x0, -2, LOT.z0], [LOT.x1, 14, LOT.z1]);
   b.lighting({
     timeOfDay: 'night shift',
-    // The moon, north-west and low: it gives the roofs an edge and leaves the yard to the lamps.
+    // The moon, north-west and high: a cold blue key that shapes the roofs and the tank tops
+    // and never reaches the yard floor (the lamps do that).
     sunDir: [-0.34, 0.63, 0.4],
     sunColor: 0x9db3d6,
-    sunIntensity: 1.15,
-    skyTurbidity: 10,
-    skyRayleigh: 1.1,
+    // A night, but a lit one: a dusk map runs on a sun of 3.2 and a fill of 1.15, so the moon
+    // and the sky's fill carry the same story in cold blue instead of warm dusk, and the yard's
+    // geometry reads without any lamp in it.
+    sunIntensity: 1.9,
+    skyTurbidity: 6,
+    skyRayleigh: 1.6,
     skyMie: 0.012,
     skyMieG: 0.8,
-    skyClouds: 0.3,
-    // The sky's fill stays under 0.36 of the sun (tests/engine-render): the shade side reads as shade.
-    ambientIntensity: 0.35,
-    interiorAmbient: 0.1,
+    skyClouds: 0.45,
+    // The sky's fill stays under 0.36 of the sun (tests/engine-render): the shade side reads as
+    // shade, but it is a blue shade, not a black one.
+    ambientIntensity: 0.64,
+    interiorAmbient: 0.22,
     groundBounce: { color: 0x000000, intensity: 0 },
-    fogColor: 0x1b2331,
+    // The city's light on the cloud: the far end of the siding fades into blue, not into nothing.
+    fogColor: 0x27354c,
     // 9% haze at 40 m (firstmin-2): the distance reads, the far end of the siding fades.
     fogDensity: 0.0077,
-    exposure: 1.22,
-    grade: { temperature: -0.2, tint: 0, contrast: 1.2, saturation: 0.86, splitTone: 0.6, vignette: 0.4 },
+    exposure: 1.32,
+    grade: { temperature: -0.34, tint: 0, contrast: 1.2, saturation: 0.9, splitTone: 0.6, vignette: 0.34 },
     windDir: [-0.5, 0.86],
     windStrength: 0.5,
-    dust: 0.2,
+    dust: 0.3,
     ambience: 'range',
     backdrop: 'city',
   });
@@ -142,7 +148,10 @@ function castingHall(b) {
   b.clip([PIT.x1, h, PIT.z0 - k], [PIT.x1 + k, h + 1.6, PIT.z1 + k]);
   b.clip([BRIDGE.west[1], h, PIT.z0 - k], [BRIDGE.east[0], h + 1.6, PIT.z0]);
   b.clip([BRIDGE.west[1], h, PIT.z1], [BRIDGE.east[0], h + 1.6, PIT.z1 + k]);
-  b.light([0, -1.0, 0], { color: 0xff7a28, intensity: 24, range: 13, flicker: 0.3, fixture: 'none' });
+  // The pour: the one warm light in the map, and the reason the well is looked at from above.
+  // It sits just over the skin, so the metal itself reads hot and the light spills up the slot
+  // between the two catwalks.
+  b.light([0, -1.28, 0], { color: 0xff7a28, intensity: 95, range: 22, flicker: 0.3, fixture: 'none' });
 
   // The two catwalk bridges over the well: decks at 2.3 m, hand rails on the slot side.
   for (const [x0, x1, railX] of [[BRIDGE.west[0], BRIDGE.west[1], BRIDGE.west[1]], [BRIDGE.east[0], BRIDGE.east[1], BRIDGE.east[0]]]) {
@@ -189,7 +198,7 @@ function castingHall(b) {
   // The hall's high bays and the lamp over the shutter.
   for (const [x, z] of [[-6.5, -6.5], [6.5, 6.5], [0, 7.5]]) {
     b.trim([x - 0.5, 7.3, z - 0.5], [x + 0.5, 7.55, z + 0.5], 'metal_plate', { tint: 0x2b2e31 });
-    b.light([x, 7.2, z], { color: 0xffd2a0, intensity: 55, range: 17, fixture: 'none' });
+    b.light([x, 7.2, z], { color: 0xffd2a0, intensity: 300, range: 17, fixture: 'none' });
   }
 
   // Cover on the casting floor. The room is worked, not held, and it is laid out in mirror
@@ -265,7 +274,7 @@ function siding(mb) {
   }
   // The lamp over the lane.
   mb.prop('street_light', -22, GROUND_Y, -9.4, 0);
-  mb.light([-22, 6.1, -10.9], { color: 0xcfe0f5, intensity: 34, range: 13, fixture: 'none' });
+  mb.light([-22, 6.1, -10.9], { color: 0xcfe0f5, intensity: 150, range: 16, fixture: 'none' });
 }
 
 /** The silo bank: the plinth, the silos and the gatehouse whose door is the far spawn. */
@@ -283,7 +292,7 @@ function siloBank(mb) {
   mb.wall([-49, -37], [-49, -31], shed);
   mb.wall([-43, -37], [-43, -31], shed);
   mb.prop('power_pole', -45, GROUND_Y, -12.4, 0);
-  mb.light([-46, 3.2, -34], { color: 0xffd2a0, intensity: 20, range: 10, fixture: 'none' });
+  mb.light([-46, 3.2, -34], { color: 0xffd2a0, intensity: 90, range: 10, fixture: 'none' });
   // The bank's service tank: a tall cylinder of water on the silos' quench line.
   mb.prop('water_tank', -40, GROUND_Y, -20, 0);
 }
@@ -319,7 +328,7 @@ function coolingYard(mb) {
   mb.box([x1 - 0.05, mezz - 0.1, 0.3], [x1 + 2.45, mezz + 1.3, 0.6], 'metal_plate', { kind: 'wall' });
   for (let z = 1; z < 8; z += 2) mb.prop('railing', x1 + 2.4, mezz, z + 1, 90);
   mb.stairs({ at: [x1 + 1.2, 0, 14.7], dir: '-z', rise: mezz, run: 6.7, width: 1.3, surface: 'metal_plate' });
-  mb.light([-36, 3.9, 6], { color: 0xffd2a0, intensity: 30, range: 12, fixture: 'none' });
+  mb.light([-36, 3.9, 6], { color: 0xffd2a0, intensity: 160, range: 20, fixture: 'none' });
   // The cooling racks in the yard behind it: low frames of cooling rails, crouch cover only.
   for (const x of [-46.5, -43.5]) mb.box([x - 0.25, GROUND_Y, 3], [x + 0.25, 1.2, 13], 'steel_plate', { kind: 'wall' });
   for (let z = 3; z <= 13; z += 2.5) mb.box([-46.75, 1.2, z - 0.12], [-43.25, 1.35, z + 0.12], 'steel_plate', { kind: 'block' });
@@ -349,7 +358,7 @@ function yardDressing(mb) {
   mb.prop('rubble_pile', -12.5, GROUND_Y, 17.5, 0);
   // The lamps and the poles.
   mb.prop('street_light', -16, GROUND_Y, 12.6, 0);
-  mb.light([-16, 6.1, 11.1], { color: 0xcfe0f5, intensity: 30, range: 12, fixture: 'none' });
+  mb.light([-16, 6.1, 11.1], { color: 0xcfe0f5, intensity: 140, range: 18, fixture: 'none' });
   mb.prop('power_pole', -27.5, GROUND_Y, -2.6, 0);
   mb.prop('power_pole', -44, GROUND_Y, -3.6, 0);
   mb.prop('pipe_run', -30.2, 2.2, 2, 90);
@@ -363,7 +372,10 @@ function slagPit(mb) {
   for (const x of [-46.5, -43, -33, -29.5, -26, -22.5, -19]) mb.prop('rubble_pile', x, FLOOR_Y, 23.5, 0);
   mb.prop('rubble_pile', -38, FLOOR_Y, 19, 0);
   mb.prop('rubble_pile', -16.5, FLOOR_Y, 24.5, 0);
-  mb.prop('burning_barrel', -40.5, FLOOR_Y, 20.5, 0);
+  // One fire carries the pit's lamp, the other carries its own glow: the map's sixteen
+  // lights are spent (MAP_MAX_LIGHTS), so the pit is lit by the yard lamp below.
+  mb.prop('burning_barrel', -40.5, FLOOR_Y, 20.5, 0, { light: false });
+  mb.light([-38, 4.4, 24], { color: 0xff9a4a, intensity: 120, range: 18, fixture: 'none' });
   mb.prop('burning_barrel', -21, FLOOR_Y, 28.5, 0);
   mb.prop('cable_spool', -30, FLOOR_Y, 29.5, 0);
   mb.prop('pallet_stack', -24, GROUND_Y, 14.8, 0);
