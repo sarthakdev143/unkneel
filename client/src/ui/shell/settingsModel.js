@@ -83,7 +83,7 @@ export const SETTING_ROWS = Object.freeze({
   volMusic: pct('Music', 0, 1, 0.01),
   volUi: pct('Interface', 0, 1, 0.01),
   muted: choice('Mute all sound', OFF_ON),
-  fullscreen: choice('Fullscreen when a match starts (F toggles it)', OFF_ON),
+  fullscreen: choice('Fullscreen when a match starts (F toggles it)', OFF_ON, { platformProvides: 'fullscreen' }),
   soundCheck: { label: 'Sound check', kind: 'action' },
   sensitivity: slider('Mouse sensitivity', 0.1, 10, 0.05, (n) => n.toFixed(2), { curve: 'log', fine: 0.01 }),
   adsSensitivity: slider('Aim sensitivity', 0.2, 2, 0.05, (n) => `${n.toFixed(2)}x`, { fine: 0.01 }),
@@ -148,10 +148,11 @@ const HOLD_BY_KEY = Object.freeze(Object.fromEntries(HOLD_ROWS.map((r) => [r.key
 export const rowDef = (key) => SETTING_ROWS[key] || HOLD_BY_KEY[key] || null;
 
 /**
- * The rows a category shows, in order: all of them, minus the rows of a device that is not present
- * and the sub-rows whose switch is off.
+ * The rows a category shows, in order: all of them, minus the rows of a device that is not present,
+ * the sub-rows whose switch is off, and the rows the platform provides itself (a portal that gives
+ * fullscreen does not let the game ask for it, so that switch is not there to turn).
  * @param {string} catId
- * @param {{devices: {touch: boolean, gamepad: boolean}, get: (key: string) => any}} state
+ * @param {{devices: {touch: boolean, gamepad: boolean}, get: (key: string) => any, platformProvides?: string|null}} state
  * @returns {Array<{key: string, sub: boolean}>}
  */
 export function visibleRows(catId, state) {
@@ -162,6 +163,7 @@ export function visibleRows(catId, state) {
     const row = SETTING_ROWS[key];
     if (row.device && !state.devices?.[row.device]) continue;
     if (row.parent && !state.get(row.parent)) continue;
+    if (row.platformProvides && state.platformProvides === row.platformProvides) continue;
     out.push({ key, sub: !!row.parent });
   }
   return out;

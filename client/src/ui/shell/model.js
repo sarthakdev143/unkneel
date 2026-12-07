@@ -112,6 +112,20 @@ export function uiScale(width, height) {
   return Math.round(Math.min(3, Math.max(1, k)) * 1000) / 1000;
 }
 
+/** The portals that provide fullscreen themselves and prohibit a game's own (9.14). */
+export const PORTALS_WITH_FULLSCREEN = Object.freeze(['crazygames']);
+
+/**
+ * Whether the page runs in a portal that provides fullscreen itself: there the game never asks
+ * the browser for the whole screen (9.14, PORTALS.md: no game-requested fullscreen). The platform
+ * gives it, and a game's own request would take the frame out of the portal's own size.
+ * @param {{name?: string|null}|undefined|null} portal ctx.portal
+ * @returns {boolean}
+ */
+export function portalOwnsFullscreen(portal) {
+  return !!portal?.name && PORTALS_WITH_FULLSCREEN.includes(portal.name);
+}
+
 /** Keeps only room-code characters, upper-cased, at most ROOM_CODE_LENGTH. @param {string} raw */
 export function cleanRoomCode(raw) {
   let out = '';

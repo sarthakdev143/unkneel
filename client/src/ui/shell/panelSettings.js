@@ -29,7 +29,7 @@ import {
 import { createCrosshairPreview } from './crosshairPreview.js';
 import { applyCrosshairCode, copyCrosshairCode } from './crosshairCode.js';
 import { weaponGlyph } from './glyphs.js';
-import { formatClock, matchGoal } from './model.js';
+import { formatClock, matchGoal, portalOwnsFullscreen } from './model.js';
 import { createPresetState } from './presetState.js';
 
 const RESET_ARM_MS = 5000;
@@ -105,6 +105,9 @@ export function createSettingsPanel(ctx, shell) {
   let lastCat = SETTINGS_CATEGORIES[0].id;
   let armedTimer = null;
   const devices = { touch: false, gamepad: false };
+  // What the platform provides itself here: a portal that gives fullscreen does not let the game
+  // ask for it (9.14), so the Settings row for it is not shown.
+  const platformProvides = portalOwnsFullscreen(ctx.portal) ? 'fullscreen' : null;
 
   const page = createGentlePage({ name: 'settings', label: 'Settings', onBack: back });
 
@@ -112,7 +115,7 @@ export function createSettingsPanel(ctx, shell) {
   /** What a category holds, said in the tip as it is selected (so nothing looks empty beside it). */
   const holds = (c) => {
     if (c.keys) return 'Every key in one list: combat, movement, weapons, interface; hold or toggle.';
-    const names = c.rows.filter((k) => !SETTING_ROWS[k].device && !SETTING_ROWS[k].parent).map((k, i) => (i ? SETTING_ROWS[k].label.toLowerCase() : SETTING_ROWS[k].label));
+    const names = c.rows.filter((k) => !SETTING_ROWS[k].device && !SETTING_ROWS[k].parent && SETTING_ROWS[k].platformProvides !== platformProvides).map((k, i) => (i ? SETTING_ROWS[k].label.toLowerCase() : SETTING_ROWS[k].label));
     return `${names.join(', ')}.`;
   };
   const items = SETTINGS_CATEGORIES.map((c) => {
@@ -764,7 +767,7 @@ export function createSettingsPanel(ctx, shell) {
 
   /** Shows the rows the category has now (devices, the switches of sub-rows). */
   function paintVisible(state) {
-    const shown = new Set(visibleRows(state.id, { devices, get }).map((r) => r.key));
+    const shown = new Set(visibleRows(state.id, { devices, get, platformProvides }).map((r) => r.key));
     for (const v of state.views) {
       const hide = !shown.has(v.key);
       if (v.el.hidden !== hide) v.el.hidden = hide;
