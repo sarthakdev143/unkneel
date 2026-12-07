@@ -2059,7 +2059,9 @@ test('lean while reloading: the hands still reach the gun, no elbow swings, the 
   // the support hand on the insert tick sits on the gun where it does upright.
   const ELBOW_STEP = 0.06;
   const guns = WEAPON_IDS.filter((id) => WEAPONS[id].magSize > 0);
-  assert.equal(guns.length, 10, 'every gun');
+  // Eleven guns: the Mantis .45, the game's eleventh, reloads like the rest of them and is held
+  // to the same bound as the ten before it.
+  assert.equal(guns.length, 11, 'every gun');
   for (const id of guns) {
     for (const empty of [false, true]) {
       const def = WEAPONS[id];

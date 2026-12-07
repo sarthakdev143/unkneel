@@ -43,6 +43,9 @@
 // 2026-12-07 (the prop collision): `buildId` and `cam` only again, for the prop collision that now describes
 // what is drawn (CONTRACT 13.5; the camera's sweep against the props moved with it); rewritten with
 // KNIFE_GOLDEN=write and every other stream hash came out as before.
+// 2026-12-07 (wave 15: the Mantis .45 and One in the Chamber): `buildId` and the kill events' cause row again:
+// the Mantis takes cause row 10, so the knife moves from 10 to 11 (PROTOCOL 26); every other stream hash, the
+// melee numbers and the events came out as before (the cam kept as main's snapshot).
 // 2026-12-08 (the prop boxes): `buildId` only again, for the two prop colliders shortened to hold what is
 // drawn (13.5: the street_light's column, the kit_compressor); every stream hash came out as before (the cam
 // kept as main's snapshot).

@@ -148,13 +148,23 @@ export function build() {
   dressing(b);
   spawns(b);
   zones(b);
+  // THE FLIGHT: once round the site with the lighthouse always in frame. It starts on the west
+  // shore, drops out over the rocks, comes in low over the water (the hero shot: the tower against
+  // the last of the sun), runs east past the slipway and the boathouse, climbs the haul road,
+  // crosses the turf north of the tower and comes down over the keeper's house. Every shot's view
+  // turns the same way round - the yaws advance one way only and never back on themselves - so
+  // the camera pans instead of whipping: the view turns at 6.1 degrees a second, where the game's
+  // other maps fly between 4.9 and 9.7.
   b.cinematic([
-    { pos: [6, 1.4, 24], look: [0, 9, -14] },
-    { pos: [26, 2.2, 15], look: [22, 0.4, 8] },
-    { pos: [16, 3.1, -4], look: [0, 6.5, -15] },
-    { pos: [0, 11.4, -9], look: [0, 2.2, -2] },
-    { pos: [-14, 2.6, -4], look: [-26, 1.4, 4] },
-    { pos: [-27, 3.4, -18], look: [-6, 2.6, -24] },
+    { pos: [-26, 4.5, -2], look: [0, 9.5, -17] },
+    { pos: [-15, 3.2, 17], look: [0, 10.5, -17] },
+    { pos: [-8, 1.8, 25], look: [0, 10.5, -17] },
+    { pos: [14, 6.0, 26], look: [0, 11.0, -16] },
+    { pos: [26, 7.0, 10], look: [0, 9.7, -17] },
+    { pos: [25.5, 6.5, -16.5], look: [0, 12.0, -17] },
+    { pos: [18, 7.0, -24], look: [0, 12.5, -17] },
+    { pos: [10, 8.0, -28], look: [0, 10.5, -18] },
+    { pos: [-6, 8.5, -28], look: [-3, 9.5, -18] },
   ]);
   return b.finish();
 }
