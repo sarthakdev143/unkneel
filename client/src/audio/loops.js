@@ -48,7 +48,7 @@ export function createLoops(ac, buses) {
     } else {
       lp.connect(slot === 'music' ? buses.music : buses.ambience);
     }
-    loops[slot] = { slot, src: null, rec: null, vol, lp, panner, gain: 0 };
+    loops[slot] = { slot, src: null, rec: null, vol, lp, panner, gain: 0, rate: 1 };
   }
 
   function setLoopGain(slot, gain, tc = 0.3) {
@@ -101,6 +101,9 @@ export function createLoops(ac, buses) {
       const from = lp ? lp[0] : 0;
       const len = lp ? lp[1] - lp[0] : buffer.duration;
       src.start(startAt, slot === 'music' ? 0 : from + ((len * ((t * 7.31) % 1)) % len));
+      // The slot's own rate (the slow-motion beat, 7.5) rides on to the new source: a strip that
+      // changes its sound mid-beat does not snap back to full speed.
+      src.playbackRate.value = l.rate;
       l.src = src;
       l.gain = gain;
       l.vol.gain.setValueAtTime(0, startAt);
@@ -113,9 +116,21 @@ export function createLoops(ac, buses) {
      */
     setLoopRate(slot, rate, tc = 0.12) {
       const l = loops[slot];
-      if (!l || !l.src) return;
+      if (!l) return;
       const r = Math.min(2, Math.max(0.05, Number(rate) || 1));
+      l.rate = r;
+      if (!l.src) return;
       l.src.playbackRate.setTargetAtTime(r, ac.currentTime, Math.max(0.01, tc));
+    },
+
+    /** Every slot's rate at once: the world's own speed, the slow-motion beat (7.5). */
+    setAllRates(rate, tc = 0.12) {
+      for (const slot of Object.keys(loops)) {
+        const l = loops[slot];
+        const r = Math.min(2, Math.max(0.05, Number(rate) || 1));
+        l.rate = r;
+        if (l.src) l.src.playbackRate.setTargetAtTime(r, ac.currentTime, Math.max(0.01, tc));
+      }
     },
 
     setLoopFilter(slot, hz, tc = 0.3) {

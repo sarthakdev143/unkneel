@@ -168,24 +168,9 @@ export function createWiring(deps) {
   let wasSide = 0;
   let wasLive = false;
   let stanceAt = -10;
-  /** The rate the world's loops run at (1: their own speed; less: the slow-motion beat, 7.5). */
-  let loopRate = 1;
 
   const localView = () => ctx.game?.getLocalView?.() || null;
 
-  /**
-   * The slow-motion beat (CONTRACT 7.5): the world's own loops run at the world's own speed, so the
-   * wind, the room tone, the props and the music bend down with the picture and come back with it.
-   * The strips glide to the new rate (never a step), and only when it has really changed.
-   */
-  const SLOW_SLOTS = ['bed', 'bed2', 'room', 'emit0', 'emit1', 'emit2', 'music'];
-  function applySlowMo() {
-    const slow = ctx.game?.getSlowMo?.() || null;
-    const rate = slow && Number.isFinite(slow.rate) ? slow.rate : 1;
-    if (Math.abs(rate - loopRate) < 0.01) return;
-    loopRate = rate;
-    for (const slot of SLOW_SLOTS) graph.setLoopRate(slot, rate, 0.12);
-  }
 
   /** Footstep class of the ground under a point (x, y at about eye / chest height, z). */
   function groundUnder(x, y, z) {
@@ -629,7 +614,6 @@ export function createWiring(deps) {
      * (the slide has its own sound, the kneel is RISE's, a spawn's or a death's change is none).
      */
     update() {
-      applySlowMo();
       const st = ctx.game?.getLocalState?.();
       const live = !!st && st.alive && !st.sliding && !st.downed;
       if (live) {

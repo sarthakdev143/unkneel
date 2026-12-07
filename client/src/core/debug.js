@@ -106,6 +106,8 @@ export function createDebug({ events, params, win = null }) {
     frame.time = params.time !== null && params.time !== undefined ? params.time : (now - startNow) / 1000;
     frame.frame += 1;
     frame.state = state;
+    // The world's time factor (the slow-motion beat, 7.5): real speed until the game says otherwise.
+    frame.scale = 1;
     frameStart = typeof performance !== 'undefined' ? performance.now() : now;
     return frame;
   }

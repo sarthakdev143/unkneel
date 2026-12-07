@@ -4702,14 +4702,15 @@ before, the match ended in a cut from the last frame to the Debrief's summary.
   server stopped the match, so this is a held frame, not a live one. The lens draws in while the time is bent
   (`FINALE_FOV` 42 against the cinematic 50) and opens as it comes back.
 - **The slow-motion beat** (2026-12-07): the world bends time for the card, then runs on. `client/src/game/slowmo.js`
-  is the shape of it (pure, no clock of its own): `SLOWMO` = `RATE` 0.32, `IN` 0.3 s, `HOLD` 1.35 s, `OUT` 0.65 s
-  (`SLOWMO_LENGTH` 2.3 s, inside the card's own beat). `timeScaleAt(t)` is the factor the **presentation** runs on:
+  is the shape of it (pure, no clock of its own): `SLOWMO` = `RATE` 0.32, `IN` 0.3 s, `HOLD` 1.2 s, `OUT` 0.65 s
+  (`SLOWMO_LENGTH` 2.1 s: the world is back at its own speed before the card fades to black). `timeScaleAt(t)` is the factor the **presentation** runs on:
   the game publishes it on the frame (`frame.scale`, 1 outside the moment), and the app's presentation steps (the
   environment, the characters, the viewmodel, the effects) take their time on it, so the world's own animation, the
   last body's fall and the drifting smoke slow with the picture. The **simulation** never sees it: the server's clock
   is the real one and the shared sim is untouched. The camera drifts on the bent clock and its sway with it; the HUD's
-  card dims the scene under it (`--hud-kc-slow`, the bend's amount); the audio's loop strips (the beds, the room
-  tone, the props, the music) glide to the same rate, so the wind and the room bend down in pitch with the picture.
+  card dims the scene under it (`--hud-kc-slow`, the bend's amount); the audio's own sounds run at the world's own
+  speed: the loop strips (the beds, the room tone, the props) glide to it and the drop-in track and the reactive
+  music follow it on their elements, so the wind, the room and the music bend down in pitch with the picture.
 - **Its clock**: `BEAT` (2.6 s) of card, the last `OUTRO` (0.5 s) of it fading to black; then `MATCH_END`, held back
   until now: the app goes to `postmatch` (7.1) and the Debrief comes as ever. A fresh jump-key press skips it
   (`skip`, the killcam's own gate); `MAX_WALL` (5 s) of the wall clock ends it (`late`). A new match announced
@@ -7046,11 +7047,13 @@ getSoundIds() -> string[]
   `startElement`), never left silent for the rest of the session. `tools/music-check.mjs` measures it: every
   track rendered through the real graph at the default settings (the level that reaches the speaker) and the
   music in the game itself (that it starts at all); the check fails when the menu music is under -34 dBFS or
-  over -20 dBFS RMS at the speaker. - **The slow-motion beat** (7.5 "The outcome moment"): the world's own loop strips (the ambience beds, the room
-  tone, the prop emitters, the music) glide to the beat's rate (`graph.setLoopRate`: a `playbackRate` on the strip,
-  eased over 0.12 s, and only when the rate has really changed), so the wind, the room and the music bend down in
-  pitch with the picture and come back with it. The one-shots are not bent: the match is over when the beat runs.
-  The beat is read from the game (`ctx.game.getSlowMo()`), never decided by the audio.
+  over -20 dBFS RMS at the speaker. - **The slow-motion beat** (7.5 "The outcome moment"): the world's own sounds run at the world's own speed. The
+  loop strips (the ambience beds, the room tone, the prop emitters) glide to the beat's rate (`graph.setWorldRate`:
+  a `playbackRate` on every strip, eased over 0.12 s, and the rate rides on to a strip whose sound is swapped
+  mid-beat); the drop-in track and the reactive music follow it on their elements (`music.setRate`,
+  `reactive.setRate`, eased over the frame). The one-shots are not bent: the match is over when the beat runs.
+  The beat is read from the game (`ctx.game.getSlowMo()`), never decided by the audio, and the audio keeps it even
+  while it is muted.
 - **The mood stings** (`sting` category: match start, victory, defeat,
   draw, death; recorded effects) left the music bus for a bus of their own, `stings` (into the dynamics like music,
   never muffled), at the Effects volume, their category gain 0.49: what the music bus gave them at its old default

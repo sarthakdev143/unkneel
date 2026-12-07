@@ -115,6 +115,30 @@ async function harness({ search = '', broken = null, phase = PHASE.PREROUND } = 
   return { app, ctx: app.ctx, env, calls, states, resizes, fakes, state, emit, incoming };
 }
 
+test('the presentation steps take the bent time; the simulation never does', async () => {
+  const h = await harness();
+  const seen = [];
+  h.fakes.game.update = (dt, frame) => {
+    frame.scale = 0.5;
+    seen.push(['game', dt]);
+  };
+  h.fakes.environment.update = (dt) => seen.push(['environment', dt]);
+  h.fakes.hud.update = (dt) => seen.push(['hud', dt]);
+  h.app.frame(16);
+  seen.length = 0;
+  h.app.frame(32);
+  const by = Object.fromEntries(seen.map(([k, dt]) => [k, dt]));
+  assert.ok(by.game > 0.005 && by.game < 0.02, 'the simulation took the real time');
+  assert.ok(Math.abs(by.environment - by.game * 0.5) < 1e-9, 'the world drew on the bent time');
+  assert.ok(Math.abs(by.hud - by.game) < 1e-9, 'the HUD kept its own clock');
+  // A frame the game did not touch runs at the world's own speed: the factor is reset every frame.
+  seen.length = 0;
+  h.fakes.game.update = () => {};
+  h.app.frame(48);
+  assert.equal(seen[0][0], 'environment');
+  assert.ok(Math.abs(seen[0][1] - 0.016) < 1e-9, 'and the world is at its own speed again');
+});
+
 test('the subsystem table lists the twelve modules in the contract init order', () => {
   assert.deepEqual(SUBSYSTEMS.map((s) => s.key), ['net', 'engine', 'materials', 'weaponModels', 'environment', 'characters', 'viewmodel', 'fx', 'audio', 'game', 'hud', 'shell']);
   assert.deepEqual(SUBSYSTEMS.map((s) => s.factory), [

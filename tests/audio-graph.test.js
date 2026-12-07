@@ -38,6 +38,25 @@ test('graph: strips are built once and never rewired', () => {
   assert.ok(graph.voices.slice(0, HRTF_VOICES).every((v) => v.hrtf) && !graph.voices[HRTF_VOICES].hrtf);
 });
 
+test('graph: a loop strip keeps the world own speed, even when its sound is swapped (the slow-motion beat, 7.5)', () => {
+  const { ac, graph, buffer } = rig();
+  const rec = { loop: [0, 1], cat: { gain: 1 } };
+  const other = { loop: [0, 1], cat: { gain: 1 } };
+  graph.setLoop('bed', rec, buffer(2), 0.5, 0.1);
+  const strip = ac.nodes.find((n) => n.kind === 'source' && n.loop);
+  assert.ok(strip, 'the bed is looping');
+  const target = (param, v) => param.calls.some((c) => c[0] === 'setTargetAtTime' && Math.abs(c[1] - v) < 1e-9);
+  graph.setLoopRate('bed', 0.32);
+  assert.ok(target(strip.playbackRate, 0.32), 'the strip runs slow with the picture');
+  // a strip whose sound changes mid-beat keeps the rate (the emitters swap every few seconds)
+  graph.setLoop('bed', other, buffer(2), 0.5, 0.1);
+  const next = ac.nodes.filter((n) => n.kind === 'source' && n.loop).pop();
+  assert.notEqual(next, strip, 'the old source is gone');
+  assert.equal(next.playbackRate.value, 0.32, 'and the new one runs slow too');
+  graph.setWorldRate(1);
+  assert.ok(target(next.playbackRate, 1), 'the world runs on again');
+});
+
 test('graph: gun feel Heavy\'s low end is one peaking biquad on the shot and its thump on the same strip, made per shot, no strip rewired', () => {
   const { ac, graph, buffer } = rig();
   const wiring = () => ac.nodes.filter((n) => n.kind !== 'source' && !n.made).map((n) => n.outputs.length).join(',');

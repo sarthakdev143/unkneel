@@ -107,6 +107,25 @@ test('the player waits for the manifest, streams the slot it is asked for and fa
   assert.equal(music.has('victory'), false);
 });
 
+test('the drop-in track runs at the world own speed when the time bends (7.5)', async () => {
+  const f = fakeAudio();
+  const music = createMusicFiles({
+    ac: f.ac,
+    bus: f.bus,
+    createElement: f.createElement,
+    fetchImpl: async () => ({ ok: true, json: async () => ({ menu: 'menu.ogg' }) }),
+  });
+  music.start();
+  await new Promise((r) => setTimeout(r, 0));
+  music.play('menu', 1);
+  const el = f.made[0];
+  assert.equal(el.playbackRate, undefined, 'the element is left at its own speed');
+  music.setRate(0.32);
+  assert.equal(el.playbackRate, 0.32, 'the track runs slow, and therefore low, with the picture');
+  music.setRate(1);
+  assert.equal(el.playbackRate, 1, 'and it runs on again');
+});
+
 test('the music is loud enough to hear: the chain from the file to the speaker', async () => {
   const { busVolume, masterVolume } = await import('../client/src/audio/mix.js');
   const { createSettings } = await import('../client/src/core/settings.js');

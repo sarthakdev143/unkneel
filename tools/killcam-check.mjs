@@ -1098,7 +1098,7 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
             over: document.querySelector('.hud-kc__card.is-over')?.textContent || '',
             on: document.querySelector('.hud-kc__card.is-on')?.textContent || '',
             // The slow-motion beat (7.5): how far the time is bent, and the rate the world runs at.
-            slow: r?.slow || 0, rate: r?.rate || 1,
+            slow: r?.slow || 0, rate: r?.scale || 1,
           };
         });
         rec.outcomeKind = st.kind;

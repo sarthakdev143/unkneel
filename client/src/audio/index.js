@@ -78,6 +78,9 @@ export function createAudio(opts = {}) {
   let suspendTimer = 0;
   let lastHoverAt = 0;
   let clock = 0; // seconds, for rate limits
+  /** The world's time factor (the slow-motion beat, 7.5): the sounds bend with the picture. */
+  let timeScaleTarget = 1;
+  let timeScaleNow = 1;
   let resumeAskedAt = -1e9; // wall-clock ms of the last resume() request
   let idleTimer = 0;
   /** The recorded files have started loading (a gesture, or the menu went idle). */
@@ -108,6 +111,28 @@ export function createAudio(opts = {}) {
     graph.setMaster(transientMuted ? 0 : masterVolume(settings, hidden), hidden ? 0.3 : 0.08);
     for (const bus of BUSES) graph.setBus(bus, busVolume(bus, settings));
     graph.setBus('body', busVolume('weapons', settings));
+  }
+
+  /**
+   * The slow-motion beat (CONTRACT 7.5): the world's own sounds run at the world's own speed - the
+   * beds, the room tone and the props on their strips, the drop-in track and the reactive music on
+   * their elements - so the wind and the music bend down in pitch with the picture and come back with
+   * it. The strips glide (the graph smooths them); the elements are stepped, so they follow a short
+   * ramp instead of a jump.
+   */
+  function applyTimeScale(dt) {
+    const slow = ctx.game?.getSlowMo?.() || null;
+    const want = slow && Number.isFinite(slow.rate) ? slow.rate : 1;
+    if (Math.abs(want - timeScaleTarget) > 0.004) {
+      timeScaleTarget = want;
+      graph?.setWorldRate?.(want, 0.12);
+    }
+    const d = timeScaleTarget - timeScaleNow;
+    if (Math.abs(d) > 0.001) {
+      timeScaleNow += d * Math.min(1, Math.max(0, dt) * 10);
+      music?.setRate?.(timeScaleNow);
+      reactive?.setRate?.(timeScaleNow);
+    }
   }
 
   /**
@@ -418,6 +443,8 @@ export function createAudio(opts = {}) {
       const st = ctx.game?.getLocalState?.();
       const living = !!(v && v.active && v.alive && st);
       vitals.update(dt, hp, living ? st.stamina : 1, living ? st.winded : false, living && v.downed === true);
+      // The world's time factor (7.5): before the early return, so a muted game still keeps its rate.
+      applyTimeScale(dt);
       if (!isRunning()) return;
       player.update();
       scene.update(dt);

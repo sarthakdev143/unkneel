@@ -242,6 +242,20 @@ export function createReactiveMusic(deps) {
       }
     },
     isActive: () => active,
+    /**
+     * The world's time factor (the slow-motion beat, 7.5): the track runs at that speed, and so at
+     * that pitch. 1 is the track's own speed.
+     * @param {number} rate
+     */
+    setRate(rate) {
+      if (!current) return;
+      const r = Math.min(2, Math.max(0.05, Number(rate) || 1));
+      try {
+        current.el.playbackRate = r;
+      } catch {
+        // the element is gone
+      }
+    },
     /** Per frame (audio.update): the state, its switch, and the duck. */
     update() {
       if (!active) return;

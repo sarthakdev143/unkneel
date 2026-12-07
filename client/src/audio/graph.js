@@ -534,6 +534,7 @@ export function createGraph(ac, opts = {}) {
     setLoopGain: loopStrips.setLoopGain,
     setLoopFilter: loopStrips.setLoopFilter,
     setLoopRate: loopStrips.setLoopRate,
+    setWorldRate: loopStrips.setAllRates,
     setLoopPos: loopStrips.setLoopPos,
 
     /** Active one-shot voices right now. */

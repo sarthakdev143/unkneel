@@ -17,7 +17,7 @@ export const SLOWMO = Object.freeze({
   /** Seconds the time takes to come down. */
   IN: 0.3,
   /** Seconds it stays down. */
-  HOLD: 1.35,
+  HOLD: 1.2,
   /** Seconds it takes to come back. */
   OUT: 0.65,
 });
