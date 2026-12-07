@@ -11,7 +11,7 @@ import { PROPS, propSightBoxes } from '../shared/props.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
 import { SOLID, RAY } from '../shared/constants.js';
 
-const IDS = ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'testrange'];
+const IDS = ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'testrange'];
 /** @type {Record<string, any>} */
 const maps = {};
 
@@ -51,7 +51,7 @@ test('the occluders per map: Sandhaven\'s bushes, awnings and washing, the sign 
   assert.equal(blockersOf('sandhaven', 'clothesline'), 12);
   assert.equal(blockersOf('sandhaven', 'market_stall'), 5 * PROPS.market_stall.sight.length);
   assert.equal(blockersOf('sandhaven', 'palm_tree'), 10);
-  for (const [id, n] of [['drydock', 9], ['sandhaven', 4], ['railyard', 7], ['cordon', 0], ['testrange', 1]]) assert.equal(blockersOf(id, 'sign_board'), n, `${id} sign boards`);
+  for (const [id, n] of [['drydock', 9], ['sandhaven', 4], ['railyard', 7], ['cordon', 0], ['foundry', 0], ['testrange', 1]]) assert.equal(blockersOf(id, 'sign_board'), n, `${id} sign boards`);
   // Drydock: the canopy over each side door of the warehouse (a trim 2.9 m up) hides what is under it from the stacks.
   const canopies = maps.drydock.sightBlockers.filter((s) => s.solid >= 0);
   assert.equal(canopies.length, 2, 'both side-door canopies');
