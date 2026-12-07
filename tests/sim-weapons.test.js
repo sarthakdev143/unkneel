@@ -551,7 +551,7 @@ test('shell reload interrupted by one trigger press: exactly one shot when SHELL
 });
 
 // ------------------------------------------------------- sprint-out -------
-test('one FIRE tap while sprinting: exactly one shot sprintOutTime later, then the sprint resumes (all 8 weapons)', { skip }, () => {
+test('one FIRE tap while sprinting: exactly one shot sprintOutTime later, then the sprint resumes (all 10 weapons)', { skip }, () => {
   for (const def of WEAPON_LIST) {
     const a = actor(def.id);
     a.step(FORWARD | SPRINT, 40, (out, s, t) => {

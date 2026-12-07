@@ -7,7 +7,7 @@ import {
   BUSES, BUS_VOLUME_KEY, CATEGORY, DISTANT_REPORT_M, HRTF_VOICES, LOOP_VOICES, MAX_VOICES, ONE_SHOT_VOICES, SPEED_OF_SOUND,
   STEP_KIND, WEAPON_LEVEL, WEAPON_REACH, airAbsorptionHz, busVolume, distanceGain, explosionLayers, footstepClass,
   groundKind, groundKindOfSurface, gunfireLayers, healthMuffle, heartbeat, breathing, BREATH_FROM, impactClassByIndex, masterVolume, muffleHz,
-  pickVoice, reloadTimeline, shellDelay, shellShock, sliderGain, musicGain, weaponMix, BUS_PATH, WEAPON_TAIL, TAIL_MEMORY, tailFeed, pumpDelay, equipFoley,
+  pickVoice, reloadTimeline, shellDelay, shellShock, sliderGain, musicGain, weaponMix, BUS_PATH, WEAPON_TAIL, TAIL_MEMORY, tailFeed, pumpDelay, equipFoley, actionCycleSound,
 } from '../client/src/audio/mix.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { accentOf } from '../client/src/audio/synth/mech.js';
@@ -265,7 +265,7 @@ test('reload timelines follow the weapon definitions', () => {
       if (def.reloadType === 'shell') {
         assert.equal(inserts.length, empty ? def.magSize : 3);
         inserts.forEach((c, i) => assert.ok(Math.abs(c.t - (def.reloadStartTime + i * def.shellTime + def.shellAmmoAt)) < 1e-9, 'a shell goes in at shellAmmoAt of its cycle'));
-        assert.equal(cues.some((c) => c.id === 'cycle:pump'), empty, 'an empty tube ends with the pump');
+        assert.equal(cues.some((c) => c.id === actionCycleSound(def)), empty, 'an empty tube ends with its own action (the pump\'s, the bolt\'s)');
         assert.equal(reloadTimeline(def, false, 5).filter((c) => c.phase === 'insert').length, 5);
         continue;
       }
@@ -329,6 +329,21 @@ test('reload sounds land on the first-person beats, for every gun, tactical and 
   for (const id of ['release:rifle', 'release:pistol', 'bolt:open', 'bolt:close']) assert.ok(ids.has(id), `${id} is a catalogue sound`);
 });
 
+test("a shell gun's empty close plays its own action: the pump's for the pump, the bolt's for the semi-automatic", () => {
+  const ids = new Set(buildCatalogue().map((e) => e.id));
+  assert.equal(actionCycleSound(WEAPONS.hammer), 'cycle:pump');
+  assert.equal(actionCycleSound(WEAPONS.cinder), 'cycle:bolt_manual');
+  for (const id of ['cycle:pump', 'cycle:bolt_manual']) assert.ok(ids.has(id), `${id} is a catalogue sound`);
+  const hammer = reloadTimeline(WEAPONS.hammer, true);
+  const cinder = reloadTimeline(WEAPONS.cinder, true);
+  const cueOf = (cues) => cues.find((c) => c.phase === 'post' && c.beat === 'pump');
+  assert.equal(cueOf(hammer).id, 'cycle:pump', 'the pump shotgun racks its pump');
+  assert.equal(cueOf(cinder).id, 'cycle:bolt_manual', 'the semi-automatic cycles its carrier');
+  // The action's slam lands on the rack's, for each gun.
+  for (const def of [WEAPONS.hammer, WEAPONS.cinder]) {
+    near(pumpDelay(def) + accentOf(actionCycleSound(def)), shellEndBeats(def, true)[0].t, `${def.id}: the action's slam is the rack's slam`);
+  }
+});
 test("the pump's start: its slam lands on the rack's", () => {
   const def = WEAPONS.hammer;
   near(pumpDelay(def) + accentOf('cycle:pump'), shellEndBeats(def, true)[0].t, 'the pump slam is the rack slam');

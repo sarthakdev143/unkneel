@@ -52,9 +52,11 @@ function shellPre(S, w, ap) {
     // across the line of sight rather than along it, then settles into the hold.
     weight = S.reloadEmpty ? 1 - 0.65 * smooth(ramp(u, 0.02, 0.4)) - 0.35 * smooth(ramp(u, RACK_SLAM, 0.98)) : 1 - smooth(ramp(u, 0.02, 0.92));
     if (S.reloadEmpty) {
-      // Chamber the first shell: rack the pump.
+      // Chamber the first shell: work the gun's own action - the pump's fore-end, or the
+      // semi-automatic's bolt carrier (a semi-automatic's action is worked by the gun, not by
+      // the hand, so the carrier runs and the fore-end stays where it is).
       const pump = evalScalar(RACK, u);
-      ap.parts.pump = pump;
+      ap.parts[def.action === 'pump' ? 'pump' : 'bolt'] = pump;
       const slam = bump(ramp(u, 0.74, 0.96), 0.25);
       g[2] += 0.014 * pump - 0.008 * slam;
       g[3] += -2.2 * pump + 1.4 * slam;

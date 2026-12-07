@@ -93,7 +93,7 @@
  * @property {number} shellTime           shell: seconds per shell cycle
  * @property {number} shellAmmoAt         shell: time within a cycle the shell is added
  * @property {number} reloadEndTime       shell: seconds to finish
- * @property {number} reloadEndEmptyTime  shell: finish time when the reload began empty (includes the pump)
+ * @property {number} reloadEndEmptyTime  shell: finish time when the reload began empty (includes the action: the pump's stroke, or the bolt's cycle)
  * @property {number} cycleTime       bolt / pump: seconds of the manual cycle (0 for others)
  * @property {number} cycleDelay      bolt / pump: seconds between the shot and the cycle starting
  * @property {number} hipSpread       cone half-angle, hip, standing still (rad)

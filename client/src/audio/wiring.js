@@ -10,7 +10,7 @@ import { FOOTSTEP_CLASSES, IMPACT_CLASSES, SURFACE_LIST } from '../../../shared/
 import { createRayHit } from '../../../shared/sim/world.js';
 import {
   KNIFE_STAB_THRUST, KNIFE_SWING_CUT, SHELL_MAX_PER_SECOND, SHELL_REMOTE_RANGE, SPEED_OF_SOUND, STEP_KIND, explosionLayers, footstepClass, groundKind,
-  equipFoley, groundKindOfSurface, handlingFamily, knifeImpact, pumpDelay, reloadTimeline, shellDelay, shellShock,
+  actionCycleSound, equipFoley, groundKindOfSurface, handlingFamily, knifeImpact, pumpDelay, reloadTimeline, shellDelay, shellShock,
 } from './mix.js';
 import { GROUP } from './player.js';
 import { isHeavy } from '../../../shared/gunFeel.js';
@@ -143,7 +143,7 @@ export function createWiring(deps) {
     pin: rec('pin_pull'), throw: rec('throw'), jump: rec('jump'), vault: rec('vault'), slide: rec('slide'),
     marker: rec('hit:marker'), head: rec('hit:head'), kill: rec('hit:kill'), confirm: rec('hit:confirm'), taken: rec('hit:taken'), bodyFall: rec('body_fall'),
     respawn: rec('respawn'), frag: rec('explosion:frag'), fragFar: rec('explosion:frag_far'), flash: rec('explosion:flash'),
-    smoke: rec('explosion:smoke'), pump: rec('cycle:pump'), shellInsert: rec('shell_insert'), landThud: rec('land_thud'),
+    smoke: rec('explosion:smoke'), pump: rec('cycle:pump'), boltCycle: rec('cycle:bolt_manual'), shellInsert: rec('shell_insert'), landThud: rec('land_thud'),
   };
   const sting = (name) => rec(`sting:${name}`);
 
@@ -632,7 +632,7 @@ export function createWiring(deps) {
       if (shellEnd && !wasShellEnd) {
         const def = heldGunDef(st);
         // Timed so its slam lands on the first-person rack's (pumpDelay).
-        if (def && def.reloadType === 'shell') player.emit(sounds.pump, false, 0, 0, 0, 0.9, 1, pumpDelay(def), GROUP.RELOAD_LOCAL, 1, 0, null);
+        if (def && def.reloadType === 'shell') player.emit(actionCycleSound(def) === 'cycle:pump' ? sounds.pump : sounds.boltCycle, false, 0, 0, 0, 0.9, 1, pumpDelay(def), GROUP.RELOAD_LOCAL, 1, 0, null);
       }
       wasShellEnd = shellEnd;
     },

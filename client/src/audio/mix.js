@@ -504,12 +504,24 @@ const RELOAD_KIND_BY_STYLE = { mag_rifle: 'rifle', mag_smg: 'smg', mag_bolt: 'bo
 const RACK_SLAM = 0.8;
 
 /**
- * Seconds from the start of an empty shell reload's close (SHELL_END) to the start of the pump
- * cue: its slam lands on the rack's.
+ * The sound of a shell gun's action cycling at the end of an empty reload: the pump's for the
+ * pump shotgun, the bolt's for the semi-automatic 12 gauge (its action is a bolt carrier, and the
+ * catalogue has no other recorded shotgun action). Recorded, never synthesised (9.11).
+ * @param {import('../../../shared/types.js').WeaponDef} def
+ * @returns {string} a catalogue sound id
+ */
+export function actionCycleSound(def) {
+  return def && def.action === 'pump' ? 'cycle:pump' : 'cycle:bolt_manual';
+}
+
+/**
+ * Seconds from the start of an empty shell reload's close (SHELL_END) to the start of the action's
+ * cue: its slam lands on the rack's (the pump's for the pump shotgun, the bolt's for the
+ * semi-automatic 12 gauge).
  * @param {import('../../../shared/types.js').WeaponDef} def
  */
 export function pumpDelay(def) {
-  return Math.max(0, RACK_SLAM * def.reloadEndEmptyTime - accentOf('cycle:pump'));
+  return Math.max(0, RACK_SLAM * def.reloadEndEmptyTime - accentOf(actionCycleSound(def)));
 }
 
 /**
@@ -532,7 +544,7 @@ export function reloadTimeline(def, empty, shells = 0) {
   if (def.reloadType === 'shell') {
     const count = shells > 0 ? shells : empty ? def.magSize : 3;
     for (let i = 0; i < count; i++) cue(def.reloadStartTime + i * def.shellTime + def.shellAmmoAt, 'shell_insert', 1, 'insert', '');
-    if (empty) cue(def.reloadStartTime + count * def.shellTime + pumpDelay(def), 'cycle:pump', 0.9, 'post', 'pump');
+    if (empty) cue(def.reloadStartTime + count * def.shellTime + pumpDelay(def), actionCycleSound(def), 0.9, 'post', 'pump');
     return cues;
   }
   const A = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;

@@ -316,7 +316,7 @@ Rule: a stamp named `…At`, `until` or `time` is server ms; a field named `…T
 | `sight` | weapon | the ADS eye point: 6–10 cm behind the rear sight / ocular, on the sight line | local -Z = line of sight, +Y up. The viewmodel aligns this to the view camera when aiming. |
 | `gripR` | weapon | the origin | identity (right hand) |
 | `gripL` | weapon | support-hand point under the handguard / fore-end (pistols: front of the trigger guard) | -Z along the barrel, +Y toward the bore axis |
-| `port` | `hammer` only | centre of the loading gate under the receiver | local -Z = the direction a shell is pushed in, +Y toward the bore axis |
+| `port` | `hammer`, `cinder` | centre of the loading gate under the receiver | local -Z = the direction a shell is pushed in, +Y toward the bore axis |
 | `load` | `judge` only | chamber mouth of the cylinder in its swung-out pose | local -Z = into the chambers |
 | `handR` | character | right palm centre | -Z = direction a held weapon's barrel points, +Y = weapon up. A weapon model parented here with identity transform is held correctly. |
 | `handL` | character | left palm centre | same axes as `handR` |
@@ -464,7 +464,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} shellTime           shell: seconds per shell cycle
  * @property {number} shellAmmoAt         shell: time within a cycle the shell is added
  * @property {number} reloadEndTime       shell: seconds to finish
- * @property {number} reloadEndEmptyTime  shell: finish time when the reload began empty (includes the pump)
+ * @property {number} reloadEndEmptyTime  shell: finish time when the reload began empty (includes the action: the pump's stroke, or the bolt's cycle)
  * @property {number} cycleTime       bolt / pump: seconds of the manual cycle (0 for others)
  * @property {number} cycleDelay      bolt / pump: seconds between the shot and the cycle starting
  * @property {number} hipSpread       cone half-angle, hip, standing still (rad)
@@ -2185,7 +2185,7 @@ column following as sv. Rows are in the order of the Snapshot's lists.
 - `players` contains every other player that currently has an entity, alive or dead (dead = no
   `PFLAG.ALIVE`; position = where the body fell). A player with no entity (still loading) is absent.
 - `weapon` in `players` is what is in the hands: a gun's `WeaponDef.index`, or
-  `KNIFE_WIRE_INDEX` (= `WEAPON_IDS.length`, 9) while the knife is out. `heldWeaponWireIndex(id)`
+  `KNIFE_WIRE_INDEX` (= `WEAPON_IDS.length`, 10) while the knife is out. `heldWeaponWireIndex(id)`
   packs it, `heldWeaponFromWire(index)` gives back the `WeaponId` or `'knife'` (the first gun for
   anything unknown); `RemotePlayerView.weaponId` is that id.
 - `timeLeft`: ms left in the current phase; 0 when open-ended (`LOADING`).
@@ -6187,7 +6187,7 @@ listModels() -> string[]
   bullets toward -Z) are the loose props the viewmodel moves into the `port` / `load` anchor
   during the shotgun and revolver reloads; both are centred on their origin.
 - Anchors (both LODs) = `WeaponDef.anchors`: `muzzle`, `ejection`, `sight`, `gripR`, `gripL` on
-  every weapon, plus `port` on the `hammer` and `load` on the `judge` (2.4).
+  every weapon, plus `port` on the `hammer` and on the `cinder` (the semi-automatic 12 gauge's loading gate) and `load` on the `judge` (2.4).
 - Animatable parts = `WeaponDef.parts`, plus the model-only parts this table marks, each a named child `Object3D` whose **rest transform is
   its closed / inserted pose**. **The part's local origin is its attachment point on the weapon**
   (so the viewmodel can move, rotate and re-parent it predictably): `mag` — centre of the top of
@@ -7209,7 +7209,8 @@ getSoundIds() -> string[]
   place at most 700 KB; the foley its own, tests/audio-foley: at most 560 KB of Opus, 1.2 MB in both).
 - **Recorded-only foley** (rec-foley, 2026-11-30: `tools/sfx/foley.mjs`, tests/audio-foley). The 58
   weapon handling and movement ids (`dry:*`, `mag_out:*` / `mag_in:*` of the rifle, SMG and bolt gun,
-  `charge:*`, `cycle:pump`, `cycle:bolt_manual`, `shell_insert`, `belt:*`, `holster`, `draw:*`, `ads:*`,
+  `charge:*`, `cycle:pump` (the pump shotgun's action), `cycle:bolt_manual` (the semi-automatic
+  12 gauge's bolt carrier), `shell_insert`, `belt:*`, `holster`, `draw:*`, `ads:*`,
   `release:rifle`, `bolt:open` / `bolt:close`, `pin_pull`, `throw`, `knife:world` / `draw` / `stab` /
   `metal` / `wood` / `concrete`, `step:*`, `land:*`, `jump`, `vault`, `slide`, `gear`, `body_fall`,
   `respawn`) play CC0 recordings (real firearms handled: an AR-15, a Glock 17, a Remington 870, a
@@ -8430,7 +8431,7 @@ Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar
 | Owner | S | B entry | T | V / other |
 |---|---|---|---|---|
 | core | `client/src/core client/dev` + `node --check tools/dev.mjs client/src/main.js client/src/app.js` | `client/src/main.js` | `tests/core-*.test.js` (settings validation incl. `reset()` keeping callsign / loadout, params parsing incl. `cam` in radians, the app state machine and `loadWorld` serialisation of 7.1 / 7.4 against fake subsystems) | shot of `/` (menu; works with every peer missing: errors are shown, not thrown) and of `/dev/viewer.html?asset=prop:crate_wood_m`; `/?map=testrange&cam=0,6,14,0,-20&mute=1` shows the world (no netplay needed); `/?offline=1&map=testrange` reaches `window.__bl.ready`; recipes PLAY and PAR |
-| sim | `shared/sim` | — | `tests/sim-*.test.js`: determinism (same cmds → identical states), collision / step-up / **ground snap: walking and sprinting down the testrange stairs and ramp never clears `onGround` and never sets `out.landed`** / slide / fall damage, raycast and `traceBullet` (wood wall passes, concrete stops, crate prop passes for the shotgun), every weapon rule of 5.3 including: one FIRE tap while sprinting gives exactly one shot `sprintOutTime` later for all 8 weapons and sprint resumes afterwards; one press during `SHELL_LOOP` gives exactly one shot after `SHELL_END`; `adsIn` / `adsOut` always pair; `subTick` keeps a held burst on the `fireInterval` grid; `rayVsPlayer` zones; no stray `PlayerState` fields. The existing `tests/shared-*.test.js` must still pass (among them `shared-determinism`: no engine-dependent `Math` on the simulation path), and `simStatus().all` must stay `true` | `node -e "import('./shared/sim/playerSim.js')"`; recipe SIM; recipe PAR after any change |
+| sim | `shared/sim` | — | `tests/sim-*.test.js`: determinism (same cmds → identical states), collision / step-up / **ground snap: walking and sprinting down the testrange stairs and ramp never clears `onGround` and never sets `out.landed`** / slide / fall damage, raycast and `traceBullet` (wood wall passes, concrete stops, crate prop passes for the shotgun), every weapon rule of 5.3 including: one FIRE tap while sprinting gives exactly one shot `sprintOutTime` later for all 10 weapons and sprint resumes afterwards; one press during `SHELL_LOOP` gives exactly one shot after `SHELL_END`; `adsIn` / `adsOut` always pair; `subTick` keeps a held burst on the `fireInterval` grid; `rayVsPlayer` zones; no stray `PlayerState` fields. The existing `tests/shared-*.test.js` must still pass (among them `shared-determinism`: no engine-dependent `Math` on the simulation path), and `simStatus().all` must stay `true` | `node -e "import('./shared/sim/playerSim.js')"`; recipe SIM; recipe PAR after any change |
 | server | `server` (excluding `server/bots`) + `node --check tools/botclient.mjs` | — | `tests/server-*.test.js`: room lifecycle, host promotion, settings validation (a room on `testrange` is accepted after a non-dev map was registered), join during `POST` gets no `matchStart`, an in-process match with stub brains running 60 simulated seconds, **clock**: after a simulated 500 ms stall `pump(t)` leaves `t − match.time < TICK_MS`; **input**: a 3-tick starve while LETHAL / FIRE / ADS are held causes no throw, no second shot and no ADS drop; 180 cmds/s are simulated at ≤ 1.05 steps per tick; a `seq` gap is rejected and re-based; a cold `{"t":"input"}` frame is refused; **respawn**: die on slot 1 → no `switchStart` in the first second after the spawn; spawn protection blocks frag damage; `matchEnd` is sent after the snapshot carrying the last kill; lag-comp history (shot and melee); snapshot encode / decode. Combat tests fabricate a `ShotAction` and call `resolveShot` directly, and skip per `simStatus()`. `tests/integration-botmatch.test.js`: real bots on `testrange`, 60 simulated seconds, at least one kill, no exception, no NaN (skips while `server/bots/index.js` is absent or `simStatus().all` is false) | `PORT=<port> node server/index.js &` then `curl -s localhost:<port>/healthz`; `node tools/botclient.mjs --url=ws://localhost:<port>/ws --n=4 --seconds=10`; kill by port. `README.md` commands are run once as written |
 | bots | `server/bots` | — | `tests/bots-*.test.js`: nav grid on `testrange` connects every spawn pair and agrees with `spawnReachability` (skip per `simStatus().world`), `prepareBots` returns within 2 ms, a brain against a fake `BotMatchApi` never returns NaN and never fires without `canSee`, think time budget; `tests/bots-sight.test.js`: in a real `Match`, a bot never picks up an enemy hidden by sight blockers alone, aims only at the parts of one partly in view, and turns to the gunfire of a hidden one without shooting | — |
 | netplay | `client/src/net client/src/game` | `client/src/game/index.js` and `client/src/net/index.js` | `tests/netplay-*.test.js`: interpolation buffer incl. the adaptive `interpDelay`, the death / respawn rules for `RemotePlayerView.alive`, reconciliation (replay equals straight run), dead cmds carry `buttons 0 / slot 0` (Gun Game: the rung's slot; a knife-rung respawn at 10+10 ticks shows only the knife), the leave sequence order of 8.6, clock sync filter, no reconnect after close 4001 / 4008 (pure logic files must import without a DOM) | `/?offline=1&map=testrange&dummies=4&mute=1` → `--waitFor="window.__bl && window.__bl.ready"`; recipe PLAY, where `game.netstats` must show corrections only for the join, deaths and respawns (a healthy local run: about 5 in 1500 reconciles, none naming `x`, `z`, `vx` or `vz` alone); recipe PAR |

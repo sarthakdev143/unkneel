@@ -430,6 +430,24 @@ test("hammer: the rack plays only on an empty reload's close, also when cut shor
   assert.deepEqual(shellEndBeats(def, false), [], 'no pump beat on a tactical close');
 });
 
+test("cinder: the semi-automatic's action cycles on an empty close; it has no fore-end to work", () => {
+  const def = WEAPONS.cinder;
+  const parts = (t, empty) => {
+    const ap = createActionPose();
+    handPre({ def, reloadPhase: RELOAD.SHELL_END, reloadT: t, reloadEmpty: empty }, { tune: tuningFor('cinder') }, ap);
+    return ap.parts;
+  };
+  const [slam] = shellEndBeats(def, true);
+  let most = 0;
+  for (let t = 0; t < slam.t; t += 0.005) most = Math.max(most, parts(t, true).bolt);
+  assert.ok(most >= 0.99, `the bolt carrier is all the way back before the slam (${most.toFixed(3)})`);
+  assert.equal(parts(slam.t + 0.02, true).bolt, 0, 'home just after the slam');
+  assert.equal(parts(def.reloadEndEmptyTime, true).bolt, 0, 'home at the end');
+  for (let t = 0; t <= def.reloadEndEmptyTime; t += 0.005) {
+    assert.equal(parts(t, true).pump, 0, `a semi-automatic has no fore-end to work (${t.toFixed(3)} s)`);
+  }
+  for (let t = 0; t <= def.reloadEndTime + 1e-9; t += 0.005) assert.equal(parts(t, false).bolt, 0, `a tactical close never cycles the action (${t.toFixed(3)} s)`);
+});
 test('the state sampler follows the real sim through a reload, a cycle and a knife swing', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
   const world = pad();
   const st = createPlayerState(1);
