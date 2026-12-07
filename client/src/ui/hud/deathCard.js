@@ -32,7 +32,8 @@ export function createDeathCard(hud) {
   const hpFill = h('i', null, hpBar);
 
   const spawn = h('div', 'hud-death__spawn', panel);
-  h('div', 'hud-death__spawnlabel', spawn, 'Respawn in');
+  const spawnLabel = h('div', 'hud-death__spawnlabel', spawn, 'Respawn in');
+  const setSpawnLabel = textCell(spawnLabel);
   const spawnNum = h('div', 'hud-death__spawnnum', spawn);
   const spawnBar = h('div', 'hud-bar hud-death__spawnbar', spawn);
   const spawnFill = h('i', null, spawnBar);
@@ -158,6 +159,15 @@ export function createDeathCard(hud) {
         describe(S, info);
       }
       describeLoadout(S.game);
+      // LAST STANDING: a player who dies inside a round is out of it until the next round opens,
+      // so there is no respawn clock to count down.
+      if (S.game.getMatch()?.mode === 'laststanding') {
+        setSpawnLabel('Out of this round');
+        setSpawn(-1);
+        setSpawnFill(0);
+        return;
+      }
+      setSpawnLabel('Respawn in');
       const left = Math.max(0, info.respawnAt - S.game.getServerTime());
       setSpawn(Math.ceil(left / 1000));
       setSpawnFill(1 - Math.min(1, left / RESPAWN_MS));

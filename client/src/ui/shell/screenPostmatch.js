@@ -97,7 +97,8 @@ export function createPostmatchScreen(ctx, shell) {
   // ----------------------------------------------------------- your match ---
   const fig = (label) => {
     const value = h('b.sh-post__n.sh-num');
-    return { value, el: h('span.sh-post__fig', null, [value, h('span.sh-post__label', { text: label })]) };
+    const text = h('span.sh-post__label', { text: label });
+    return { value, label: text, el: h('span.sh-post__fig', null, [value, text]) };
   };
   const kills = fig('Kills');
   const deaths = fig('Deaths');
@@ -300,6 +301,8 @@ export function createPostmatchScreen(ctx, shell) {
       setText(kills.value, String(mine.kills));
       setText(deaths.value, String(mine.deaths));
       setText(score.value, String(mine.score));
+      // LAST STANDING's score is the rounds won, not the kill points: the figure says so.
+      setText(score.label, r.mode === 'laststanding' ? 'Rounds' : 'Score');
       show(mvp, r.mvpId === me);
     }
     show(figs, !!mine);

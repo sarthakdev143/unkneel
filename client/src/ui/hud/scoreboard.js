@@ -141,11 +141,11 @@ export function createScoreboard(hud) {
     const match = game.getMatch();
     const room = game.getRoom();
     if (!match) return;
-    const ffa = match.mode === 'ffa' || match.mode === 'gungame';
+    const ffa = match.mode === 'ffa' || match.mode === 'gungame' || match.mode === 'laststanding';
     const map = hud.ctx.mapDef;
     setMap(map ? map.name : match.mapId);
     setMode(MODE_NAMES[match.mode] || match.mode);
-    setLimit(match.mode === 'gungame' ? 'Climb to the knife' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : limitStr(match.scoreLimit));
+    setLimit(match.mode === 'gungame' ? 'Climb to the knife' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : match.mode === 'laststanding' ? `First to ${match.scoreLimit} rounds` : limitStr(match.scoreLimit));
     const leftMs = game.getPhaseTimeLeft();
     setClock(leftMs > 0 ? clockStr(leftMs) : '');
     // A newcomer's guided match takes nobody by its code (6.1): it shows none.
@@ -156,8 +156,9 @@ export function createScoreboard(hud) {
     // head of the board and in the score line above it are confirms, while the K column counts
     // kills. The board said so nowhere (the owner read it as broken math), so it says it here.
     const kc = match.mode === 'killconfirmed';
-    setNote(kc ? 'Kill Confirmed: the team score counts tags taken, not kills.' : '');
-    state.title = kc ? 'The team score counts confirms (tags taken), not kills' : '';
+    const ls = match.mode === 'laststanding';
+    setNote(kc ? 'Kill Confirmed: the team score counts tags taken, not kills.' : ls ? 'Last Standing: the score counts rounds won, not kills.' : '');
+    state.title = kc ? 'The team score counts confirms (tags taken), not kills' : ls ? 'The score counts rounds won, not kills' : '';
 
     const scores = game.getScores();
     left.used = 0;

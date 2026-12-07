@@ -33,6 +33,7 @@ function termsOf(match) {
   const clock = minutes > 0 ? `  ·  ${minutes} minute limit` : '';
   if (match.mode === 'gungame') return `Climb the ladder to the knife${clock}`;
   if (match.mode === 'killconfirmed') return `First to ${match.scoreLimit} confirms${clock}`;
+  if (match.mode === 'laststanding') return `First to ${match.scoreLimit} rounds${clock}`;
   return `First to ${match.scoreLimit} kills${clock}`;
 }
 
@@ -127,7 +128,8 @@ export function createStatus(hud) {
   const termsEl = h('div', 'hud-pre__terms', upper);
   const lower = h('div', 'hud-pre__lower', pre);
   const countWrap = h('div', 'hud-pre__count', lower);
-  h('span', 'hud-pre__countlabel', countWrap, 'Match begins in');
+  const countLabel = h('span', 'hud-pre__countlabel', countWrap, 'Match begins in');
+  const setCountLabel = textCell(countLabel);
   const countEl = h('span', 'hud-pre__num', countWrap);
   const loadout = h('div', 'hud-pre__hint', lower);
   const loadoutKey = h('span', 'hud-key', loadout, 'L');
@@ -158,7 +160,7 @@ export function createStatus(hud) {
     preTeam = S.team;
     preLimit = match.scoreLimit;
     preMap = map;
-    setTeam(match.mode === 'ffa' || match.mode === 'gungame' || S.team === TEAM.NONE ? 'Every operator for themselves' : `Team ${TEAM_NAMES[S.team]}`);
+    setTeam(match.mode === 'ffa' || match.mode === 'gungame' || match.mode === 'laststanding' || S.team === TEAM.NONE ? 'Every operator for themselves' : `Team ${TEAM_NAMES[S.team]}`);
     setTeamClass(TEAM_CLASS[S.team] || TEAM_CLASS[0]);
     setTerms(termsOf(match));
   }
@@ -187,9 +189,20 @@ export function createStatus(hud) {
     const who = p.id ? (friendly ? 'You' : hud.ctx.game?.getPlayerName(p.id) || 'An enemy') : friendly ? 'Your team' : 'Enemy team';
     const have = p.id && friendly ? 'have' : 'has';
     switch (p.code) {
-      case ANNOUNCE.MATCH_LIVE:
+      case ANNOUNCE.MATCH_LIVE: {
+        // The server says MATCH LIVE at every round's opening: the rounds are counted here (a new
+        // match starts its count again).
+        const match = hud.ctx.game?.getMatch();
+        const id = match ? match.matchId : 0;
+        if (id !== liveMatch) {
+          liveMatch = id;
+          liveRound = 0;
+          shownRound = -1;
+        }
+        liveRound += 1;
         announceLive();
         break;
+      }
       case ANNOUNCE.ONE_MINUTE:
         announce('clock', 'One minute remaining', '', 'is-accent');
         break;
@@ -223,15 +236,28 @@ export function createStatus(hud) {
   });
 
   let liveShownFor = -1;
+  /** The match whose live line was shown (the modes that say it once). */
+  let liveMatch = 0;
+  /** The rounds of this match that have gone live (LAST STANDING says a line for each). */
+  let liveRound = 0;
+  /** The round the last live line was shown for. */
+  let shownRound = -1;
   function announceLive() {
     const match = hud.ctx.game?.getMatch();
     const id = match ? match.matchId : 0;
-    if (id === liveShownFor) return;
-    liveShownFor = id;
+    const rounds = !!match && match.mode === 'laststanding';
+    if (rounds) {
+      // A rounds mode says a line for every round; the other modes say it once a match.
+      if (shownRound === liveRound) return;
+      shownRound = liveRound;
+    } else {
+      if (id === liveShownFor) return;
+      liveShownFor = id;
+    }
     // The Rise start card is up: it names the mode and the goal; MATCH LIVE under it would be a second banner.
     if (!hud.cardUp) {
-      const sub = !match ? '' : match.mode === 'gungame' ? 'First kill with the knife wins' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : `First to ${match.scoreLimit} kills`;
-      announce('live', 'Match live', sub, 'is-accent');
+      const sub = !match ? '' : match.mode === 'gungame' ? 'First kill with the knife wins' : match.mode === 'killconfirmed' ? `First to ${match.scoreLimit} confirms` : match.mode === 'laststanding' ? (liveRound > 1 ? 'The last one standing takes the round' : `First to ${match.scoreLimit} rounds`) : `First to ${match.scoreLimit} kills`;
+      announce('live', rounds && liveRound > 1 ? 'New round' : 'Match live', sub, 'is-accent');
     }
     // Muted from an earlier session (the M key, Settings): say so, or a match is silent with nothing to tell why
     // (under the card it waits for it, review).
@@ -364,6 +390,8 @@ export function createStatus(hud) {
       const lowerOn = preOn || (S.phase === PHASE.LOADING && S.alive);
       setLowerOn(lowerOn);
       setResumePre(lowerOn);
+      // LAST STANDING is played in rounds: the beat between them is a round's, not the match's.
+      setCountLabel(match && match.mode === 'laststanding' ? 'Round begins in' : 'Match begins in');
       if (preOn) {
         if (upperOn) describe(S, match);
         const left = S.game.getPhaseTimeLeft();

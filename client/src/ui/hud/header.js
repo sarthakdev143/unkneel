@@ -46,7 +46,7 @@ export function createHeader(hud) {
   let limit = 0;
   let team = -1;
   /** FFA: the best other player, refreshed when scores change. */
-  let rival = { id: 0, kills: 0, name: '' };
+  let rival = { id: 0, kills: 0, score: 0, name: '' };
   let scoresDirty = true;
   let finalUntil = 0;
   /** Rung last told by a `rung` event, used while the local player is dead (the corpse still holds the old gun). */
@@ -82,16 +82,21 @@ export function createHeader(hud) {
     sideCell.setFill(limit > 0 ? value / limit : 0);
   }
 
-  function refreshRival(game, localId) {
+  /**
+   * The best other player, by the number that counts in this mode: kills in FFA and Gun Game, the
+   * rounds won in Last Standing (its score column).
+   */
+  function refreshRival(game, localId, key = 'kills') {
     const rows = game.getScores();
     let best = null;
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       if (r.id === localId) continue;
-      if (!best || r.kills > best.kills) best = r;
+      if (!best || r[key] > best[key]) best = r;
     }
     rival.id = best ? best.id : 0;
     rival.kills = best ? best.kills : 0;
+    rival.score = best ? best.score : 0;
     rival.name = best ? game.getPlayerName(best.id) : '';
   }
 
@@ -128,8 +133,8 @@ export function createHeader(hud) {
         team = S.team;
         scoresDirty = true;
         // The practice range (an offline session) is not a race to a score.
-        setLimit(practice ? 'Practice range' : mode === 'gungame' ? limitLine(S) : mode === 'killconfirmed' ? `First to ${limit} confirms` : `First to ${limit} kills`);
-        setFfa(mode === 'ffa' || mode === 'gungame');
+        setLimit(practice ? 'Practice range' : mode === 'gungame' ? limitLine(S) : mode === 'killconfirmed' ? `First to ${limit} confirms` : mode === 'laststanding' ? `First to ${limit} rounds` : `First to ${limit} kills`);
+        setFfa(mode === 'ffa' || mode === 'gungame' || mode === 'laststanding');
         setGunGame(mode === 'gungame');
         setPractice(practice);
       }
@@ -153,6 +158,18 @@ export function createHeader(hud) {
           foe.setLabel(rival.id === 0 ? 'Leader' : rival.name || 'Leader');
           show(own, kills, !fresh);
           show(foe, rival.id === 0 ? game.getTeamScores()[0] : rival.kills, !fresh);
+        }
+      } else if (mode === 'laststanding') {
+        // Last Standing counts rounds, not kills: the score column of the board is the rounds won.
+        if (scoresDirty) {
+          scoresDirty = false;
+          refreshRival(game, S.localId, 'score');
+          const mine = game.getScore(S.localId);
+          const rounds = mine ? mine.score : 0;
+          own.setLabel('You');
+          foe.setLabel(rival.id === 0 ? 'Leader' : rival.name || 'Leader');
+          show(own, rounds, !fresh);
+          show(foe, rival.id === 0 ? game.getTeamScores()[0] : rival.score, !fresh);
         }
       } else {
         const scores = game.getTeamScores();

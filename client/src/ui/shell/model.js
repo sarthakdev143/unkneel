@@ -200,6 +200,7 @@ export function kdRatio(kills, deaths) {
 export function rulesLine(mode, scoreLimit, minutes) {
   if (mode === 'gungame') return `Climb the ladder to the knife  /  ${minutes} minute limit`;
   if (mode === 'killconfirmed') return `First to ${scoreLimit} confirms  /  ${minutes} minute limit`;
+  if (mode === 'laststanding') return `First to ${scoreLimit} rounds  /  ${minutes} minute limit`;
   return `First to ${scoreLimit} kills  /  ${minutes} minute limit`;
 }
 
@@ -211,6 +212,7 @@ const VERSUS = `${word(TEAM_NAMES[TEAM.ALPHA])} against ${word(TEAM_NAMES[TEAM.B
 export function modeBrief(mode) {
   if (mode === 'gungame') return 'Everyone starts on the same gun. A kill moves you up the ladder, a knife kill knocks the victim down, and the first kill with the knife wins.';
   if (mode === 'killconfirmed') return `${VERSUS}. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. First team to the confirm limit wins.`;
+  if (mode === 'laststanding') return 'Every operator for themselves, played in rounds. A round ends the moment one operator is left standing, and that one takes it; nobody comes back inside a round. First to the round limit wins the match.';
   if (mode === 'rise') return RISE_BRIEF;
   return mode === 'ffa'
     ? 'Every operator for themselves. The first to reach the kill limit wins; if time runs out, the highest score takes it.'
@@ -233,7 +235,7 @@ export function modeName(mode) {
  */
 export function outcomeOf(result, localId, localTeam) {
   if (!result || result.draw) return 'draw';
-  if (result.mode === 'ffa' || result.mode === 'gungame') return result.winnerId !== 0 && result.winnerId === localId ? 'victory' : 'defeat';
+  if (result.mode === 'ffa' || result.mode === 'gungame' || result.mode === 'laststanding') return result.winnerId !== 0 && result.winnerId === localId ? 'victory' : 'defeat';
   return result.winnerTeam !== TEAM.NONE && result.winnerTeam === localTeam ? 'victory' : 'defeat';
 }
 
@@ -279,7 +281,7 @@ export function matchTerms(mapName, mode, scoreLimit, minutes) {
  * loading screen's words.
  */
 export function matchGoal(mode, scoreLimit) {
-  return mode === 'gungame' ? 'First kill with the knife' : mode === 'killconfirmed' ? `First to ${scoreLimit} confirms` : `First to ${scoreLimit} kills`;
+  return mode === 'gungame' ? 'First kill with the knife' : mode === 'killconfirmed' ? `First to ${scoreLimit} confirms` : mode === 'laststanding' ? `First to ${scoreLimit} rounds` : `First to ${scoreLimit} kills`;
 }
 
 /**
@@ -308,7 +310,7 @@ export function ownTeamKey(room, you) {
  * @param {'score'|'time'|'forfeit'|string} reason @param {string} [mode]
  */
 export function reasonLabel(reason, mode) {
-  if (reason === 'score') return mode === 'killconfirmed' || mode === 'gungame' ? 'Score limit reached' : 'Kill limit reached';
+  if (reason === 'score') return mode === 'killconfirmed' || mode === 'gungame' ? 'Score limit reached' : mode === 'laststanding' ? 'Round limit reached' : 'Kill limit reached';
   if (reason === 'time') return 'Time expired';
   if (reason === 'forfeit') return 'Opposition withdrew';
   return 'Match complete';
@@ -321,7 +323,7 @@ export function reasonLabel(reason, mode) {
 export function winnerLine(result) {
   if (!result) return '';
   if (result.draw) return 'Scores tied at the whistle';
-  if (result.mode === 'ffa' || result.mode === 'gungame') {
+  if (result.mode === 'ffa' || result.mode === 'gungame' || result.mode === 'laststanding') {
     const row = result.rows.find((r) => r.id === result.winnerId);
     return row ? `${row.name} takes the match` : 'Match complete';
   }
