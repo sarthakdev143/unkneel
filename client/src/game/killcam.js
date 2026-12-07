@@ -14,7 +14,8 @@
 // moment as it happens (fed here, after the recorder), and at the match's end (session.onMatchEnd -> matchEnd) it plays
 // before the Debrief: the live world's beat, a title card (the replay's guns and bodies made under it), the replay from
 // its player's eyes, a hold on the moment that fades out, then MATCH_END (held back until then) takes the app to the
-// Debrief. No clip (a late joiner, nothing scored): MATCH_END at once, as before.
+// Debrief. The star's guns are made as the moment happens (the viewmodel's rig, through the tracker), so the card's
+// lead finds them ready. No clip (a late joiner, nothing scored): MATCH_END at once, as before.
 
 import { EV } from '../../../shared/events.js';
 import { BUTTON, PFLAG, MEDALS, medalIds } from '../../../shared/constants.js';
@@ -59,7 +60,7 @@ export function createKillcam(g) {
   const rec = createRecorder();
   const stores = [createShotStore(), createShotStore()];
   /** Play of the Match: the match's best moment (potm.js) and the store its replay plays from (made at its first use). */
-  const potm = createPotmTracker();
+  const potm = createPotmTracker({ prepare: prepareSubjectRig });
   let potmStores = null;
   /** The saved slot as freezeShot reads a recorder (its track as the ring, its events). */
   const slotSource = {
@@ -612,6 +613,19 @@ export function createKillcam(g) {
     const amount = def ? scopeAlpha(scopeOverlayFor(def, subject.adsProgress, feel), feel) : 0;
     hud.scoped = amount > 0.5;
     if (amount > 0) ctx.engine?.setScopeLens?.(amount, aim);
+  }
+
+  /**
+   * The star's gun, made as the moment happens (the viewmodel's rig): the card's lead then finds it
+   * ready, so nothing is compiled inside the replay. Best effort: it never breaks the match.
+   * @param {string} id a weapon id @param {string} camo the holder's camo
+   */
+  function prepareSubjectRig(id, camo) {
+    try {
+      ctx.viewmodel?.prepareSubject?.(id, camo);
+    } catch (err) {
+      ctx.debug?.reportError?.('potm.prepare', err);
+    }
   }
 
   /** Who is who now (the room), as a moment is saved with it. */

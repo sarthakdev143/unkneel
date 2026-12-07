@@ -4657,6 +4657,10 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   by reference (the newest kept), and who was who then (name, team, camo: the star may have left by the end). A better
   moment overwrites it; nothing grows with the match. The replay plays from a second store of the same size
   (`createShotStore(POTM_FRAMES)`, made at the first Play of the Match): 303 KB in all, plus the events.
+- **The star's guns are made as the moment happens**: when the scorer sees a takedown of a chain that could still be the
+  best moment (its points so far are at least the best closed chain's), the gun that player held at that takedown is
+  built then, in that player's camo (the viewmodel's rig for a replay subject). The card's lead finds it ready and waits
+  only for what is still being made: nothing is compiled inside the replay.
 - **The window**: from the chain's first takedown less `LEAD_IN` (1.0 s), but at least `MIN_SPAN` (3.4 s) and at most
   `MAX_SPAN` (4.9 s) of server time before the moment (its last takedown), from where its player is on record alive
   (a spawn inside it starts it there); everyone else drawn `lag` behind (the last takedown's `lag`), as a killcam.
@@ -4671,7 +4675,8 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   `TITLE_IN` 0.15 s): the match's outcome in its big word (`VICTORY`, `DEFEAT` or `DRAW`, from `MATCH_RESULT`), the
   feature's title above it, the star's name and the moment's words below; `REPLAY_STATE` `lead` is emitted once it is
   opaque, and what the replay draws is made under it
-  (the star's guns in its camo, its scope glass, the knife and frag, the spare soldiers: one a frame); the card holds
+  (the star's guns in its camo, made as the moment happened and so ready by now, its scope glass, the knife and frag, the
+  spare soldiers: one a frame); the card holds
   `TITLE` (0.5 s) at least, until every promise the lead's consumers put in its `wait` list has settled and
   `WARM_FRAMES` (4) frames more are drawn (the warm draw's), but never past `WARM_MAX` (2 s); then the killcam's cut (the
   soft flash, its first frame held `CUT`), the replay at 1x, slowed into the moment (`SLOW` over `SLOW_SPAN`), and **held

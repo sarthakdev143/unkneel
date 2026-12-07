@@ -293,10 +293,11 @@ export function createViewmodel() {
       subjectRigs.set(key, w);
       // Linked through the engine's queue; the beat's warm draw waits for it (a draw before would link it then).
       w.ready = Promise.resolve(ctx.engine?.precompile?.(w.model)).catch(() => {});
-      // The last six kept: the oldest goes (never the one in the hands, nor one this beat asked for).
+      // The last six kept: the oldest goes (never the one in the hands, nor one this beat asked for,
+      // nor one made for a replay still to come).
       for (const [k, old] of subjectRigs) {
         if (subjectRigs.size <= 6) break;
-        if (old === cur || old === w || old.beat === warmBeat) continue;
+        if (old === cur || old === w || old.beat === warmBeat || old.prepared) continue;
         rig.remove(old.model);
         old.dispose();
         subjectRigs.delete(k);
@@ -304,6 +305,11 @@ export function createViewmodel() {
     }
     if (w) w.beat = warmBeat;
     return w || null;
+  }
+
+  /** The guns made for a replay still to come: they may go when that replay is over. */
+  function releasePrepared() {
+    for (const w of subjectRigs.values()) w.prepared = false;
   }
 
   function weaponRig(id) {
@@ -892,6 +898,8 @@ export function createViewmodel() {
      */
     onMatchStart() {
       loadKnives();
+      // A new match: the guns made for the last one's replay may go.
+      releasePrepared();
       const loadout = ctx?.settings?.get?.('loadout');
       if (!loadout) return;
       try {
@@ -963,6 +971,8 @@ export function createViewmodel() {
           // Its cut or its end: the beat is over, and a link still to come warms nothing.
           warmBeat++;
           if (warmFrames > 0) endWarm();
+          // The replay is over: the guns made for it may go (a new one is made when one is needed).
+          if (p.phase === 'end') releasePrepared();
           return;
         }
         const beat = ++warmBeat;
@@ -1068,6 +1078,26 @@ export function createViewmodel() {
       on(EV.RESIZE, () => {
         fovDirty = true;
       });
+    },
+    /**
+     * A replay subject's gun, made before its replay (Play of the Match, 7.5): the same rig the
+     * replay draws (subjectRig), built and linked during the match, so the card's lead finds it
+     * ready and nothing is compiled inside the replay. It is a hidden rig of its own: the live
+     * first-person view draws what it always drew. An id that is not a weapon makes nothing.
+     * @param {string} id a weapon id @param {string} [camo] its holder's camo
+     * @returns {Promise<void>} settled when its program is linked (at once when it already is)
+     */
+    prepareSubject(id, camo) {
+      try {
+        const w = subjectRig(id, camo || 'stock');
+        if (!w) return Promise.resolve();
+        // Kept until the replay that wants it is over: it is never thrown away under the card.
+        w.prepared = true;
+        return Promise.resolve(w.ready).then(() => {}, () => {});
+      } catch (err) {
+        ctx?.debug?.reportError?.('viewmodel', err);
+        return Promise.resolve();
+      }
     },
     update,
     /**

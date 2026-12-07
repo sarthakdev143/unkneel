@@ -10,7 +10,7 @@
 // slot: a slot that does not hold exactly that moment is never played instead of it.
 
 import { POTM, PHASE, SNAPSHOT_EVERY, MULTIKILL_WINDOW, LONGSHOT_DISTANCE, ZONE, MEDAL, TEAM } from '../../../shared/constants.js';
-import { causeIndex } from '../../../shared/weapons.js';
+import { causeIndex, heldWeaponFromWire, WEAPON_IDS, WEAPONS } from '../../../shared/weapons.js';
 import { createTrack } from './replayRecorder.js';
 
 /** What the replay shows of a moment (client presentation: the choice above never reads these). */
@@ -49,6 +49,8 @@ export const POTM_FRAMES = 210;
 export const POTM_EVENTS = 2600;
 
 const KNIFE = causeIndex('knife');
+/** The causes that are guns: a gun kill's cause is the gun's own wire index (CAUSE_IDS holds the guns first). */
+const GUN_CAUSES = WEAPON_IDS.length;
 const GAP_MS = MULTIKILL_WINDOW * 1000;
 const SPAN_MS = POTM.CHAIN_SPAN * 1000;
 
@@ -78,6 +80,32 @@ export function better(a, b) {
   return a.subject < b.subject;
 }
 
+/**
+ * The gun in the player's hands at `time` (server ms): the recorder's row for it (its weapon field).
+ * -1 when it cannot be read.
+ */
+function heldWire(rec, id, time) {
+  const ring = rec?.ring;
+  if (!ring || !(time >= 0)) return -1;
+  const i = ring.indexAt(time);
+  if (i < 0) return -1;
+  const o = ring.rowOf(i, id);
+  if (o < 0) return -1;
+  const w = ring.rows[o + 7] | 0;
+  return w >= 0 ? w : -1;
+}
+
+/** The wire index of the gun a cause names (-1 when it is not a gun: the knife, a grenade, a fall). */
+function causeWire(cause) {
+  return cause >= 0 && cause < GUN_CAUSES ? cause : -1;
+}
+
+/** The player's camo now (the room): the gun the replay draws is made in it. */
+function camoOf(infoNow, id) {
+  const info = infoNow ? infoNow() : null;
+  return info?.get(id)?.camo || 'stock';
+}
+
 function newChain(subject, time, tick) {
   return {
     subject, first: time, last: time, tick, open: true, n: 0, drops: 0, kills: 0, cleanups: 0, headshots: 0, longshots: 0, knives: 0, rises: 0,
@@ -86,6 +114,10 @@ function newChain(subject, time, tick) {
     victim: 0,
     /** @type {number[]} the enemies taken down (a handful: an array, never a Set per chain) */
     victims: [],
+    /** @type {number[]} the guns the subject held at its takedowns (wire indices: its gun can change between them) */
+    guns: [],
+    /** @type {number[]} the guns of those whose rig has been made already */
+    made: [],
   };
 }
 
@@ -117,9 +149,11 @@ export function momentWords(c, weaponWords) {
 /**
  * The tracker. `observe(snap, rec, infoNow)` after the recorder recorded `snap`; `finish(result)` at the match's
  * end (MatchResult) returns the moment to play, or none and why.
- * @param {{frames?: number, events?: number}} [opts]
+ * @param {{frames?: number, events?: number, prepare?: (id: string, camo: string) => void}} [opts] `prepare` makes
+ *   the gun a replay subject will draw (the viewmodel's rig): it is called as the moment happens, never in the
+ *   replay, so the card's lead finds the gun ready.
  */
-export function createPotmTracker({ frames = POTM_FRAMES, events: eventCap = POTM_EVENTS } = {}) {
+export function createPotmTracker({ frames = POTM_FRAMES, events: eventCap = POTM_EVENTS, prepare = null } = {}) {
   /** The one saved slot: a better moment overwrites it. */
   const slot = {
     track: createTrack(frames),
@@ -188,6 +222,12 @@ export function createPotmTracker({ frames = POTM_FRAMES, events: eventCap = POT
     const S = POTM_SHOW;
     const from = Math.min(moment - S.MIN_SPAN * 1000, Math.max(moment - S.MAX_SPAN * 1000, c.first - S.LEAD_IN * 1000));
     return { from, moment };
+  }
+
+  /** Could this chain still hold the best slot? Its points so far against the best closed chain's. */
+  function candidate(c) {
+    if (!best) return true;
+    return scoreChain(c) >= best.score;
   }
 
   /** A chain is over: scored, and saved when it is the best yet. */
@@ -263,6 +303,26 @@ export function createPotmTracker({ frames = POTM_FRAMES, events: eventCap = POT
     if (o.hp > 0 && o.hp <= POTM.CLUTCH_HP && !c.clutch) {
       c.clutch = true;
       c.hp = o.hp;
+    }
+    // The gun the subject held at this takedown: its rig is made during the match (the viewmodel), so
+    // the card's lead finds it ready and nothing is compiled inside the replay.
+    const wire = heldWire(rec, subject, ev.time);
+    const gun = wire >= 0 ? wire : causeWire(o.cause);
+    if (gun >= 0 && !c.guns.includes(gun)) c.guns.push(gun);
+    // A chain that could still hold the slot: its points so far against the best closed chain's.
+    if (candidate(c)) {
+      const camo = camoOf(infoNow, subject);
+      for (const g of c.guns) {
+        if (c.made.includes(g)) continue;
+        c.made.push(g);
+        const id = heldWeaponFromWire(g);
+        if (!WEAPONS[id]) continue;
+        try {
+          prepare?.(id, camo);
+        } catch {
+          // Best effort: the preparation never breaks the match (the caller says what went wrong).
+        }
+      }
     }
     return c;
   }
