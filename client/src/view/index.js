@@ -375,9 +375,15 @@ export function createViewmodel() {
 
   function show(id) {
     const camo = subjectNow ? subjectNow.camo : localCamo();
-    if (cur && cur.id === id && (cur.camo === camo || (!subjectNow && reloading()))) return;
+    if (cur && cur.id === id && (cur.camo === camo || (!subjectNow && reloading()))) {
+      // A revolver's empty cases are made with the gun, never in the ejector stroke: a mesh and a
+      // material built on the frame the player shoots on is a hitch on the worst possible frame.
+      if (cur.parts?.cylinder) cases?.prepare(cur);
+      return;
+    }
     if (cur) cur.model.visible = false;
     cur = subjectNow ? subjectRig(id, camo) : weaponRig(id);
+    if (cur?.parts?.cylinder) cases?.prepare(cur);
     if (cur) cur.model.visible = true;
   }
 
