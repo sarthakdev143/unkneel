@@ -21,6 +21,7 @@ const CATALOGUE = [
   { id: 'railyard', name: 'Railyard', blurb: 'Freight yard at dusk. Wagon sight lines, a two-floor switch tower and an engine house of pits and catwalks.', devOnly: false },
   { id: 'cordon', name: 'Cordon', blurb: 'Quarantined city block on a cold morning. A shuttered alley with a fire escape, a checkpoint street and a walled car park.', devOnly: false },
   { id: 'bluestone', name: 'Bluestone', blurb: 'Working granite quarry under a grey highland sky. A rim road, a pit of cut-block stacks round the crusher, and benches that shoot down into it.', devOnly: false },
+  { id: 'foundry', name: 'Foundry', blurb: 'Night-shift steel foundry. A rail siding under a container gantry, a casting hall over a molten pour pit, and a cooling yard that flanks the lot.', devOnly: false },
   { id: 'testrange', name: 'Proving Ground', blurb: 'Compact training yard with a two-storey office, cover lanes and a vehicle ramp.', devOnly: true },
 ];
 
@@ -40,7 +41,7 @@ let initPromise = null;
  */
 let viteLoaders = null;
 try {
-  viteLoaders = import.meta.glob(['./drydock.js', './sandhaven.js', './railyard.js', './cordon.js', './bluestone.js', './testrange.js']);
+  viteLoaders = import.meta.glob(['./drydock.js', './sandhaven.js', './railyard.js', './cordon.js', './bluestone.js', './foundry.js', './testrange.js']);
 } catch {
   viteLoaders = null;
 }

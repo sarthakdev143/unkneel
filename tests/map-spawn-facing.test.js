@@ -36,7 +36,7 @@ function view(world, hit, x, y, z, yaw) {
 }
 
 test('the rule covers every map of the catalogue', () => {
-  assert.deepEqual([...MAP_IDS].sort(), ['bluestone', 'cordon', 'drydock', 'railyard', 'sandhaven', 'testrange'], 'a new map: it is checked below like the others');
+  assert.deepEqual([...MAP_IDS].sort(), ['bluestone', 'cordon', 'drydock', 'foundry', 'railyard', 'sandhaven', 'testrange'], 'a new map: it is checked below like the others');
 });
 
 for (const name of MAP_IDS) {
@@ -72,7 +72,7 @@ const RIVALS = { alpha: ['bravo', 'ffa'], bravo: ['alpha', 'ffa'], ffa: ['alpha'
 const PLAYED = MAP_IDS.filter((id) => id !== 'testrange');
 
 test('spawn-on-spawn: every map players meet on is checked (all but the dev maps)', () => {
-  assert.deepEqual([...PLAYED].sort(), ['bluestone', 'cordon', 'drydock', 'railyard', 'sandhaven']);
+  assert.deepEqual([...PLAYED].sort(), ['bluestone', 'cordon', 'drydock', 'foundry', 'railyard', 'sandhaven']);
 });
 
 for (const name of PLAYED) {
