@@ -3177,7 +3177,26 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (`world.sightLine` from its eye to the spawn's eye or chest: a sight blocker hides a spawn as a wall does) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
 | `server/modes/rise.js` | `export const rise` = `tdm` with `id: 'rise'` and `downs: true`: Team Deathmatch whose lethal damage may drop instead of kill (6.4 Rise). |
 | `server/downs.js` | RISE's server half (6.4 Rise): `dropsOnLethal(state, cause, zone)`, `inGrace(match, player)`, `dropPlayer(match, victim, byId, cause, sx, sy, sz)`, `finishDowned(match, victim, attackerId, cause, headshot, sx, sy, sz, bleed)`, `risePlayer(match, player, victimId)`, `riseIfDowned(match, player, victimId)`, `stepDowns(match)` (6.3 downs step). Only a mode with `downs` reaches it. |
+| `server/modes/laststanding.js` | `export const laststanding` = LAST STANDING (6.4): a free-for-all played in rounds. `{ id: 'laststanding', hasTeams: false, assignTeam(room, roomPlayer) -> TeamId (TEAM.NONE), isEnemy(a, b) (everybody is an enemy of everybody), spawnList(mapDef) -> Spawn[] (the FFA spawns), onKill(match, killer, victim, cause) (nothing: a kill does not score), onDeath(match, killer, victim) (a death inside a round eliminates the victim for that round: `victim.eliminated`), onRosterChange(match) (the header score follows whoever leads the rounds won), scoreOf(player) -> number (the rounds won: the mode's score, in the board's Score column and in the result), progressOf(player) -> number (the rounds won: the number the score limit counts), onLive(match) (the round opens: the match's clock is armed once and runs through the rounds, everyone is back in the world, `rounds.started` is what was standing), step(match) (the round's step: the round ends the moment one operator is left standing, and the next round opens), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`. |
 | `server/modes/tdm.js`, `server/modes/ffa.js`, `server/modes/gungame.js`, `server/modes/killconfirmed.js` | `export const tdm` / `export const ffa` / `export const gungame` / `export const killconfirmed` = `{ id, hasTeams, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: uses `id` and `team`), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim, cause) (two `MatchPlayer`s; updates `match.teamScores`; `cause` is the kill's cause id, which only Gun Game reads), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`. Gun Game adds `armSpawn(player)` (after `resetForSpawn`, both gun slots become the ladder weapon, reserve `GUN_GAME_RESERVE`, tactical count 0, lethal count 0; the knife rung draws `KNIFE_SLOT`) and `clampSlot(player)` (the only slot that rung allows; `runCmd` applies it before the sim). A kill promotes one rung and equips it at once, without a respawn. A `knife` cause also demotes the victim one rung, never below 1, and emits no demotion when they are already on 1; the lower gun is equipped on the next spawn. A `knife` kill while already on the last rung sets `gunWin` and does not promote; any other cause on that rung does neither. `getWinner` ends on that kill (`reason: 'score'`) or on time (`reason: 'time'`): highest rung, then kills; a shared rung and kill count, or nobody off rung 1, is a draw. The score limit does not end it. `teamScores[0]` stays the leader's kill count. The lobby loadout is stored but ignored, and `setLoadout` during the match returns `NOT_ALLOWED`. Kill Confirmed (`id: 'killconfirmed'`, `hasTeams: true`) scores confirms, not kills: `onKill` does nothing. `onDeath(match, killer, victim)` drops a server-owned dog tag at the death position, including a fall, a world kill, or a suicide, and emits `tag`. When the body is on the ground the tag sits `TAG_LIFT` (0.55 m) above the feet, so a death on the edge of a ledge stays on that ledge instead of falling through the gap under the body's centre. When the body is airborne, the height is the floor under that point (`world.groundAt`, the ray starting 0.3 m above the feet) plus `TAG_LIFT`; when the ray hits nothing, the height is the death height plus `TAG_LIFT`. `step(match)` runs only while `phase === LIVE`, after projectiles: a living player other than the victim within `TAG_RADIUS` (1.2 m) of the tag centre, measured in 3D from a body point 0.9 m above the feet, takes it. The lowest id in range wins, and one tag is taken once. An enemy confirms it: the killer's team (or the collector's team when the killer had no opposing team) scores +1, `confirms` += 1 and the personal score gains `SCORE.CONFIRM` (100). A teammate denies it: no team score, `denies` += 1 and `SCORE.DENY` (50). Either take emits `tagtake`. Tags older than `TAG_LIFE_MS` (30 s) emit `tagend` and go. `onRosterChange` does the same at once for a tag whose victim has left. `getWinner` is the TDM rule on those confirm scores: first to the score limit (25 / 50 / 75), or the higher score at the time limit; a tie at time is a draw. The deciding confirm is noticed on the next tick, because step 2 runs `getWinner` before `mode.step`. |
+
+**LAST STANDING (6.4).** A free-for-all played in **rounds**. Every operator is on their own
+(`hasTeams: false`, `isTeamMode` says false, the FFA spawns). A **round** opens with everyone alive
+and respawned; an operator who dies inside it is **eliminated** for that round (`MatchPlayer.eliminated`:
+no respawn until the next round opens - `stepRegenAndRespawn` skips an eliminated player). The round
+ends the moment **one operator is left standing**: that operator takes the round (one round won,
+`MatchPlayer.roundsWon`), the round's dead take nothing. A round that ends with **nobody standing**
+is drawn: nobody scores it and the next round opens. A round that began with one operator never ends
+(there is nobody to reduce it), so a lone operator's match runs its clock. The next round opens in the
+**pre-round** (`matchFlow.restartRound`): the phase goes back to `PREROUND`, its clock is re-armed and
+everyone is back in the world, full. The **match's clock is the whole match's**: it is armed once (at
+the first `LIVE`, by the mode's `onLive`) and runs through the rounds, not through each of them. The
+**score of the match is the rounds won** (`scoreOf`, in the board's Score column and in the result);
+the kills of a round are kills and never the score. The **first operator to the round limit** (3 by
+default, `SCORE_LIMITS.laststanding` 3 / 5 / 7) wins the match (`winnerId`); at the time limit the
+operator with the most rounds won takes it, and a level score - or a match nobody won a round in - is
+a draw. The round's decision is noticed on the next tick, because step 2 runs `getWinner` before
+`mode.step`; the mode's own step opens the next round, and it does not when the match is decided.
 
 Room rules: max `MAX_PLAYERS` (12) including bots. Bot roster target =
 `min(settings.botCount, MAX_PLAYERS - humans)`; `syncBots()` adds / removes bots to hit it after
@@ -3211,6 +3230,7 @@ class Match {
   projectiles; smokes;      // arrays
   teamScores;               // [alpha, bravo]
   tags; nextTagId;          // dog tags in Kill Confirmed (else tags is null); ids start at 1
+  rounds;                  // LAST STANDING's round book (else rounds is null): { deadline, over, started }
   ammoDrops; nextAmmoDropId; // ammo boxes from a kill (6.4a; null in Gun Game); ids start at 1
   // lifecycle
   step(time)                // one tick at server time `time` (order in 6.3); called only by RoomManager.pump
@@ -3233,12 +3253,12 @@ class Match {
 `MatchPlayer`: `{ id, room (the Room's player record: name, team, isBot, loadout, conn),
 state: PlayerState, hasEntity, loaded, cmdQueue (a `CmdQueue` from `shared/cmdQueue.js`: waiting cmds,
 `lastQueuedSeq`, `credit`, `starveTicks`, `stallBudget`, `forgiven`), lastCmd, brain, respawnAt, lastDamageAt,
-damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, confirms, denies, bestStreak, firingUntil,
+damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, confirms, denies, bestStreak, roundsWon, eliminated, firingUntil,
 lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt, swapUntil (the spawn swap window's end, server ms, 0 closed: 4.2), joinedAt, shots, shotsHit,
 killsBy, live, liveSent, liveMs, companyMs, rung, gunWin, downs, drops, finishes, rises, bleedOuts, damage, damageTaken,
 aliveMs, lifeFrom, weapons, snapHist, snapAck, snapConn }`. `snapHist`, `snapAck` and `snapConn` are a
 human's snapshot stream (4.5): the frames sent on its socket (a ring of `SNAPSHOT_HISTORY` by frame number; null
-for a bot), the `ack` of its latest input, and the socket they belong to (a different one empties the ring). `rung` is the Gun Game ladder step (1 in every other mode). `gunWin` is set when that player got the winning knife kill on the knife rung; `match.gunWinnerId` remembers who did it first. The last eight before those two are the accounts tally (6.7): `joinedAt` = `Match.time` when the
+for a bot), the `ack` of its latest input, and the socket they belong to (a different one empties the ring). `rung` is the Gun Game ladder step (1 in every other mode). `gunWin` is set when that player got the winning knife kill on the knife rung; `match.gunWinnerId` remembers who did it first. `roundsWon` and `eliminated` are LAST STANDING's (6.4): the rounds won (the mode's score) and the elimination inside a round (no respawn until the next round opens). The last eight before those two are the accounts tally (6.7): `joinedAt` = `Match.time` when the
 player entered the match; `shots` += 1 for every round fired (`runCmd`, `out.fired`); `shotsHit` += 1
 once per `resolveShot` that damaged anyone (a shotgun shell is one); `killsBy[cause]` += 1 per kill
 (`killPlayer`); `live` = the human's active challenges (`accounts.liveChallenges` at `addPlayer`,
@@ -3281,9 +3301,9 @@ nor start a life, the finish or the bleed-out ends it (`killPlayer`);
    without them, and their `loaded` restarts it at `QUICK_PREROUND_MS` from then, shorter or longer
    than what was left (`matchFlow.preroundOnLoad`; it had been cut to that only if sooner, which left a
    cold opener 1.2-1.5 s), so the room is held `QUICK_LOAD_WAIT_MS` + `PREROUND_MS` + `QUICK_PREROUND_MS` at
-   most (a guided one `LOAD_WAIT_MS` + ...); never while another human is in the match) → `LIVE` (emit `announce MATCH_LIVE`). `LIVE` → `POST` when
+   most (a guided one `LOAD_WAIT_MS` + ...); never while another human is in the match) → `LIVE` (emit `announce MATCH_LIVE`; a mode played in rounds (LAST STANDING) opens its round here instead: it arms the match's clock and puts everyone back in the world, `mode.onLive`). `LIVE` → `POST` when
    `mode.getWinner(match).done` (TDM, FFA and Kill Confirmed: score limit, or time limit: higher score wins, equal = draw.
-   Kill Confirmed's score is confirms, not kills. Gun Game: a knife kill on the knife rung, or time: highest rung then kills; a tie, or nobody off rung 1, is a draw. The score limit does not end it).
+   Kill Confirmed's score is confirms, not kills. Gun Game: a knife kill on the knife rung, or time: highest rung then kills; a tie, or nobody off rung 1, is a draw. The score limit does not end it. Last Standing: the round limit (the rounds won), or the time limit: the operator with the most rounds won takes it; a level score, or a match nobody won a round in, is a draw).
    On the tick that enters `POST` the rest of the tick runs normally, step 9 is **forced** (a
    snapshot is built and sent whatever `SNAPSHOT_EVERY` says) and only then `matchEnd` is sent, so
    every client has drained the deciding kill before it sees the result. Right after `matchEnd`,
@@ -3361,7 +3381,7 @@ nor start a life, the finish or the bleed-out ends it (`killPlayer`);
    Then, in a mode with `downs` (RISE) and only while the phase is `LIVE`, the **downs step** (`stepDowns`, `server/downs.js`): for every downed
    living player the idle clock stands still (`lastInputChangeAt += TICK_MS`, capped at `time`), and one whose
    `bleedAt` has come bleeds out (`finish` with `bleed: true`, then `kill` credited to its dropper, 6.4).
-   Then `mode.step(match)` when the mode defines one. Kill Confirmed uses it, and only while the phase is still `LIVE`: collect dog tags (a death earlier in this tick can be confirmed on the same tick), then drop any tag whose age is at least `TAG_LIFE_MS`. A confirm that reaches the score limit is noticed on the next tick, because step 2 already ran `getWinner`. Then the **ammo-drop step** (`stepAmmoDrops`, 6.4a), in every mode whose kills leave a box and only while the phase is still `LIVE`: walk-over pickups (a death earlier in this tick can be taken on the same tick), then the boxes past `AMMO_DROP_LIFE_MS`.
+   Then `mode.step(match)` when the mode defines one. Kill Confirmed uses it, and only while the phase is still `LIVE`: collect dog tags (a death earlier in this tick can be confirmed on the same tick), then drop any tag whose age is at least `TAG_LIFE_MS`. A confirm that reaches the score limit is noticed on the next tick, because step 2 already ran `getWinner`. LAST STANDING uses it too, while the phase is `LIVE`: the round ends the moment one operator is left standing (that one takes the round; a round that left nobody standing is drawn and nobody scores it) and the next round opens in the pre-round, with everyone back in the world; a round that reaches the limit is noticed on the next tick, because step 2 already ran `getWinner`. Then the **ammo-drop step** (`stepAmmoDrops`, 6.4a), in every mode whose kills leave a box and only while the phase is still `LIVE`: walk-over pickups (a death earlier in this tick can be taken on the same tick), then the boxes past `AMMO_DROP_LIFE_MS`.
 5. **Smokes** past `until` are removed.
 6. **Regeneration**: living and not downed (RISE: nothing heals on the knees), `time - lastDamageAt ≥ REGEN_DELAY·1000` → `health += REGEN_RATE·DT`
    (cap `HEALTH_MAX`).
@@ -3680,7 +3700,7 @@ are reused each tick, do not retain them):
 
 | Member | Meaning |
 |---|---|
-| `world: CollisionWorld`, `mapDef: MapDef`, `mode: 'tdm'\|'ffa'\|'gungame'\|'killconfirmed'` | read-only |
+| `world: CollisionWorld`, `mapDef: MapDef`, `mode: 'tdm'\|'ffa'\|'gungame'\|'killconfirmed'\|'rise'\|'laststanding'` | read-only |
 | `time(): number`, `tick(): number`, `phase(): number` | server ms, tick, `PHASE.*` |
 | `self(id): PlayerState` | the bot's OWN full state (read-only): ammo, timers, health, position |
 | `players(): BotPlayerView[]` | every entity incl. the bot itself: `{ id, team, alive, x, y, z, vx, vy, vz, yaw, pitch, crouchT, health, weaponId, protected, firing }` |
