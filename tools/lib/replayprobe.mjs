@@ -13,14 +13,6 @@
 // It reads only what the game already has - the scene under `ctx.engine.scene` and the renderer's
 // `info.programs` - so nothing in the client has to change for it to work.
 
-/** How deep the walk goes: a soldier's bones and a gun's parts are inside it; deeper is not what a frame makes. */
-const MAX_DEPTH = 4;
-/** The walk's budget: a big map must not make the check's own frames slow. */
-const MAX_NODES = 4000;
-/** The names listed under one new object (its own subtree). */
-const MAX_SUBTREE = 8;
-/** The frames kept per replay: the ones where something appeared or was made. */
-const MAX_EVENTS = 80;
 /** The appearances listed in one line. */
 const MAX_LISTED = 3;
 
@@ -30,6 +22,16 @@ const MAX_LISTED = 3;
  * @returns {void}
  */
 export const PROBE_INSTALL = () => {
+  // These live inside the function on purpose: it is serialized into the page, where the module's own
+  // scope does not exist (a constant from here would be undefined there).
+  /** How deep the walk goes: a soldier's bones and a gun's parts are inside it; deeper is not what a frame makes. */
+  const MAX_DEPTH = 4;
+  /** The walk's budget: a big map must not make the check's own frames slow. */
+  const MAX_NODES = 4000;
+  /** The names listed under one new object (its own subtree). */
+  const MAX_SUBTREE = 8;
+  /** The frames kept per replay: the ones where something appeared or was made. */
+  const MAX_EVENTS = 80;
   const ctx = window.__bl.ctx;
   const scene = () => ctx.engine?.scene || null;
 
