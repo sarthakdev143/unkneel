@@ -124,7 +124,8 @@ test('world: every recording is CC0, its licence quoted from its page, with its 
   for (const id of WORLD) {
     if (SAMPLE_FILES[id]) assert.ok(section.includes(`\`${id}\``), `${id} is listed with its files`);
   }
-  assert.doesNotMatch(md, /CC[- ]BY|Attribution 3|Attribution 4|NonCommercial/i);
+  // The world's own block is CC0. The announcer's voice lines above it are CC BY and credited.
+  assert.doesNotMatch(section, /CC[- ]BY|Attribution 3|Attribution 4|NonCommercial/i, 'the world block is CC0');
 });
 
 test('world: the in-game licences list links the recorded sounds\' credits', () => {

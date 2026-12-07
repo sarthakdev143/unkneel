@@ -1,9 +1,11 @@
 # Recorded sounds: sources and licences
 
 Every recorded sound in this folder is built by `tools/sfx/build.mjs` from the recordings below.
-Each licence was checked on the source page itself. All are **CC0 1.0** (public domain dedication):
+Each licence was checked on the source page itself. Most are **CC0 1.0** (public domain dedication):
 free for any use, commercial included, with no attribution required. They are credited here anyway.
 The freesound files used are the site's high-quality previews of the CC0 originals.
+The announcer's voice lines are the exception: three of their five sources are **CC BY** (3.0 and
+4.0), and every row of theirs carries the credit line its licence asks for.
 
 | Key | Recording | Author | Source | Licence | Used for |
 |---|---|---|---|---|---|
@@ -107,6 +109,16 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | anvilKnife | Knife scrape and hit | draftcraft | https://freesound.org/people/draftcraft/sounds/434338/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife on metal and on an unknown surface (a large knife blade on an anvil) |
 | bladeWood | cheap blade metal on wood clank.wav | rsellick | https://freesound.org/people/rsellick/sounds/545557/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife on wood |
 | shovelBlock | Shovel Strikes Cinderblock | loganzsound | https://freesound.org/people/loganzsound/sounds/881646/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife on concrete (a steel blade on cinderblock) |
+| jkermanUnstoppable | Old-school arena FPS announcer voice lines | jkerman | https://freesound.org/people/jkerman/sounds/718360/ | CC BY 4.0 (freesound: "Attribution 4.0"). Credit: Old-school arena FPS announcer voice lines by jkerman, CC BY 4.0 | voice:streak5: "Unstoppable!", at five kills in a life |
+| arkhadosDominating | Announcer kill sounds (Arkhados deathmatch) | recorded by Antti Saari, edited by TripleSnail | https://opengameart.org/content/announcer-kill-sounds | CC BY 3.0 (page: "License(s): CC-BY 3.0"; "Recorded by Antti Saari Edited by TripleSnail"). Credit: Announcer kill sounds, recorded by Antti Saari, edited by TripleSnail, CC BY 3.0 | voice:streak6: "Dominating", at six kills in a life |
+| arkhadosKillingSpree | Announcer kill sounds (Arkhados deathmatch) | recorded by Antti Saari, edited by TripleSnail | https://opengameart.org/content/announcer-kill-sounds | CC BY 3.0 (page: "License(s): CC-BY 3.0"; "Recorded by Antti Saari Edited by TripleSnail"). Credit: Announcer kill sounds, recorded by Antti Saari, edited by TripleSnail, CC BY 3.0 | voice:streak7: "Killing spree", at seven kills in a life |
+| arkhadosRampage | Announcer kill sounds (Arkhados deathmatch) | recorded by Antti Saari, edited by TripleSnail | https://opengameart.org/content/announcer-kill-sounds | CC BY 3.0 (page: "License(s): CC-BY 3.0"; "Recorded by Antti Saari Edited by TripleSnail"). Credit: Announcer kill sounds, recorded by Antti Saari, edited by TripleSnail, CC BY 3.0 | voice:streak10: "Rampage", at ten kills in a life |
+| arkhadosGodlike | Announcer kill sounds (Arkhados deathmatch) | recorded by Antti Saari, edited by TripleSnail | https://opengameart.org/content/announcer-kill-sounds | CC BY 3.0 (page: "License(s): CC-BY 3.0"; "Recorded by Antti Saari Edited by TripleSnail"). Credit: Announcer kill sounds, recorded by Antti Saari, edited by TripleSnail, CC BY 3.0 | voice:streak15: "Godlike", at fifteen kills in a life |
+| jkermanRampage | Old-school arena FPS announcer voice lines | jkerman | https://freesound.org/people/jkerman/sounds/718360/ | CC BY 4.0 (freesound: "Attribution 4.0"). Credit: Old-school arena FPS announcer voice lines by jkerman, CC BY 4.0 | voice:streak20: "Rampage!", at twenty kills in a life |
+| qubodupOneMinute | FPS Announcer | qubodup (Iwan Gabovitch) | https://freesound.org/people/qubodup/sounds/221871/ | CC BY 4.0 (freesound: "Attribution 4.0"). Credit: FPS Announcer by qubodup, CC BY 4.0 | voice:one_minute: "One minute remaining", when the clock is down to a minute |
+| kenneyHurryMale | Voiceover Pack (hurry_up.ogg, male and female) | Kenney (voices: Jeffrey M. Smith, Giselle) | https://kenney.nl/assets/voiceover-pack | CC0 (License.txt: "License (Creative Commons Zero, CC0)") | voice:near_victory: "Hurry up" (Jeffrey M. Smith), when the clock is nearly won |
+| timrockkClockTicking | game voice | tim-rockk | https://opengameart.org/content/game-voice | CC0 (page: "License(s): CC0") | voice:tied: "The clock is ticking", when the last minute is level |
+| kenneyHurryFemale | Voiceover Pack (hurry_up.ogg, male and female) | Kenney (voices: Jeffrey M. Smith, Giselle) | https://kenney.nl/assets/voiceover-pack | CC0 (License.txt: "License (Creative Commons Zero, CC0)") | voice:lead_lost: "Hurry up" (Giselle), when the lead is lost |
 
 ## Files
 
@@ -222,6 +234,16 @@ The freesound files used are the site's high-quality previews of the CC0 origina
 | `knife:world` | knife-world-1, knife-world-2 | anvilKnife |
 | `knife:wood` | knife-wood-1, knife-wood-2, knife-wood-3 | bladeWood |
 | `knife:concrete` | knife-concrete-1, knife-concrete-2, knife-concrete-3 | shovelBlock |
+| `voice:streak5` | voice-streak5-1 | jkermanUnstoppable |
+| `voice:streak6` | voice-streak6-1 | arkhadosDominating |
+| `voice:streak7` | voice-streak7-1 | arkhadosKillingSpree |
+| `voice:streak10` | voice-streak10-1 | arkhadosRampage |
+| `voice:streak15` | voice-streak15-1 | arkhadosGodlike |
+| `voice:streak20` | voice-streak20-1 | jkermanRampage |
+| `voice:one_minute` | voice-one-minute-1 | qubodupOneMinute |
+| `voice:near_victory` | voice-near-victory-1 | kenneyHurryMale |
+| `voice:tied` | voice-tied-1 | timrockkClockTicking |
+| `voice:lead_lost` | voice-lead-lost-1 | kenneyHurryFemale |
 
 ## The world, impacts, body and ambience (rec-world)
 
@@ -409,3 +431,5 @@ Layers marked as synthesised in `tools/sfx/recipes.mjs` (gun mechanisms, low thu
 by the game's own synthesiser (`client/src/audio/synth/`).
 The weapon handling and movement foley (`tools/sfx/foley.mjs`; `synth: false` in the table) has no
 synthesised layer at all: each file is cut, faded, filtered and levelled from the recordings named.
+The announcer's voice lines (`tools/sfx/voice.mjs`; `synth: false` in the table) are recordings only:
+each file is a mastered take, loudness-matched to -16 LUFS-M and never synthesised.

@@ -77,9 +77,11 @@ test('stings: every recording is CC0, with its page and its author, and it is cr
     const row = md.split('\n').find((l) => l.startsWith('| ' + key + ' |'));
     assert.ok(row, key + ' has a row in LICENSES.md');
     assert.ok(row.includes(s.url) && row.includes(s.author), key + ': its page and author are credited');
+    // Every one of the stings' rows says CC0. The announcer's voice lines are CC BY and are
+    // credited in full, so the file as a whole is not CC0 any more.
+    assert.doesNotMatch(row, /CC[- ]BY|Attribution [34]|NonCommercial/i, key + ': its row says CC0');
   }
   for (const id of STINGS) assert.ok(md.includes('`' + id + '`'), id + ' is listed with its files');
-  assert.doesNotMatch(md, /CC[- ]BY|Attribution 3|Attribution 4|NonCommercial/i);
 });
 
 test('stings: the recipes synthesise nothing: a note is a recording played at another rate', () => {

@@ -61,7 +61,25 @@ export const FOLEY_IDS = Object.freeze([
 export const FOLEY_CUT = Object.freeze({});
 // ---- end rec-foley ----
 
-/** Every id that plays a recording or nothing: both blocks, and every cut id. */
+// ---- rec-voice: the announcer's voice lines (tools/sfx/voice.mjs) ----
+/**
+ * The announcer's ten lines: recorded only (their files in client/public/audio; the table marks
+ * them `synth: false`), and loaded with the interface and the hits: they are rare, but one can fire
+ * at any moment of a match, so they are in none of the three tiers below.
+ */
+export const VOICE_IDS = Object.freeze([
+  'voice:lead_lost', 'voice:near_victory', 'voice:one_minute', 'voice:streak10', 'voice:streak15',
+  'voice:streak20', 'voice:streak5', 'voice:streak6', 'voice:streak7', 'voice:tied',
+]);
+// ---- end rec-voice ----
+
+/**
+ * Every id that plays a recording or nothing: both blocks, and every cut id. The announcer's
+ * lines (VOICE_IDS) play a recording or nothing too: they are marked `synth: false` in the table
+ * and recordedOnlyIds() below folds them in. They are not in this set, which
+ * tests/audio-recorded-only.test.js pins to the world block and the foley: the voice lines are
+ * counted in the audio budget with the rest of the game's sounds.
+ */
 export const RECORDED_ONLY = Object.freeze(new Set([...WORLD_COMBAT_IDS, ...WORLD_AMBIENCE_IDS, ...FOLEY_IDS, ...Object.keys(WORLD_CUT), ...Object.keys(FOLEY_CUT)]));
 /** Loaded after the guns, in this order. */
 export const AFTER_GUNS = Object.freeze([...WORLD_COMBAT_IDS]);
@@ -79,7 +97,7 @@ export const CUT_IDS = Object.freeze({ ...WORLD_CUT, ...FOLEY_CUT });
  * @returns {Set<string>}
  */
 export function recordedOnlyIds(table) {
-  const out = new Set(RECORDED_ONLY);
+  const out = new Set([...RECORDED_ONLY, ...VOICE_IDS]);
   for (const [id, e] of Object.entries(table)) if (e && e.synth === false) out.add(id);
   return out;
 }

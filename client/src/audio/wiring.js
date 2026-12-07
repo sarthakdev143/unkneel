@@ -26,6 +26,29 @@ const BIG_MEDALS = new Set(['triple_kill', 'streak_10', 'streak_5']);
  * the same recorded triangle, never a chipmunk.
  */
 export const KILL_STEPS = Object.freeze([0, 1, 2, 3, 4]);
+/**
+ * The announcer's voice (the recorded lines, 2026-12-07): the life-streak ladder speaks at 5, 6, 7,
+ * 10, 15 and 20 kills of a life, and the match's own moments speak the four lines below. Every line
+ * is a real recorded voice (never synthesised, never a tone: without its file the line is silence),
+ * and a line never sits on another: it comes a beat after the kill tone, so the two never overlap.
+ */
+export const VOICE_STREAKS = Object.freeze({
+  5: 'voice:streak5',
+  6: 'voice:streak6',
+  7: 'voice:streak7',
+  10: 'voice:streak10',
+  15: 'voice:streak15',
+  20: 'voice:streak20',
+});
+/** The match's moments the announcer speaks for, by the code the server announces. */
+export const VOICE_ANNOUNCES = Object.freeze({
+  [ANNOUNCE.ONE_MINUTE]: 'voice:one_minute',
+  [ANNOUNCE.TIED]: 'voice:tied',
+  [ANNOUNCE.NEAR_VICTORY]: 'voice:near_victory',
+  [ANNOUNCE.LEAD_LOST]: 'voice:lead_lost',
+});
+/** Seconds after the kill tone the announcer's line comes: the tone's tail, then the voice. */
+export const VOICE_DELAY = 0.28;
 /** Seconds after a headshot kill's ring (`hit:head`) that its kill is heard. */
 export const HEAD_KILL_DELAY = 0.03;
 /**
@@ -146,10 +169,15 @@ export function createWiring(deps) {
     smoke: rec('explosion:smoke'), pump: rec('cycle:pump'), boltCycle: rec('cycle:bolt_manual'), shellInsert: rec('shell_insert'), landThud: rec('land_thud'),
   };
   const sting = (name) => rec(`sting:${name}`);
+  // The announcer's lines: every record resolved once, here (a handler never makes one). A line
+  // whose file is not in is silence, never a tone.
+  const voice = {};
+  for (const id of [...Object.values(VOICE_STREAKS), ...Object.values(VOICE_ANNOUNCES)]) voice[id] = rec(id);
 
   let lastShellAt = 0;
   let lastKillAt = -10;
   let lifeKills = 0; // the local player's kills in this life (KILL_STEPS): the kill event's `streak`
+  let lastSpoken = 0; // the streak the announcer last spoke for: a step is spoken once
   let startHeard = false; // the match-start stinger has played for the match the player is in
   let swingAt = -10; // when the local player's last swing started (deps.now())
   // The local strike's guess of what the blade met (LOCAL_MELEE 'strike'), waiting for its answer:
@@ -493,6 +521,12 @@ export function createWiring(deps) {
     lifeKills = streak;
     const step = KILL_STEPS[Math.min(KILL_STEPS.length, Math.max(1, streak)) - 1];
     player.flat(sounds.kill, 1, Math.pow(2, step / 12), at);
+    // The announcer's line for the step, once per step, a beat after the tone.
+    const line = VOICE_STREAKS[streak];
+    if (line && streak !== lastSpoken) {
+      lastSpoken = streak;
+      player.flat(voice[line], 1, 1, at + VOICE_DELAY);
+    }
   }
   on(EV.HIT_DEALT, (ev) => {
     if (ev.fatal) {
@@ -527,6 +561,7 @@ export function createWiring(deps) {
   });
   on(EV.LOCAL_DIED, () => {
     lifeKills = 0;
+    lastSpoken = 0;
     player.cancelGroup(GROUP.RELOAD_LOCAL, 0.05);
     player.cancelGroup(GROUP.SLIDE, 0.1);
     player.cancelGroup(GROUP.MELEE_LOCAL, 0.05);
@@ -566,6 +601,14 @@ export function createWiring(deps) {
   on(EV.ANNOUNCE, (ev) => {
     const ours = ev.relation === 'friendly';
     const theirs = ev.relation === 'hostile';
+    // The announcer's own line for the moment. It speaks for our side's moments only: the enemy's
+    // keep their sting, because a line of ours would say the wrong thing.
+    const line = VOICE_ANNOUNCES[ev.code];
+    const neutral = ev.code === ANNOUNCE.ONE_MINUTE || ev.code === ANNOUNCE.TIED;
+    if (line && (ours || neutral)) {
+      player.flat(voice[line]);
+      return;
+    }
     if (ev.code === ANNOUNCE.LEAD_TAKEN || ev.code === ANNOUNCE.NEAR_VICTORY) player.flat(sting(ours ? 'announce_good' : theirs ? 'announce_bad' : 'announce'));
     else if (ev.code === ANNOUNCE.LEAD_LOST) player.flat(sting(ours ? 'announce_bad' : theirs ? 'announce_good' : 'announce'));
     else if (ev.code === ANNOUNCE.ONE_MINUTE || ev.code === ANNOUNCE.TIED) player.flat(sting('announce'));

@@ -39,9 +39,13 @@ const GUNS = WEAPON_LIST.filter((w) => w.soundClass);
  * 603,239 B of Opus, measured with the files the build made. The Cinder-12's own three recorded takes
  * are 39,431 B of that (both formats) and 15,179 B of it (Opus); its far report is in the world block,
  * which has its own budget (audio-world).
+ * Re-baselined for the announcer's voice lines (2026-12-07): 1,634,890 B of both formats and
+ * 705,214 B of Opus, measured with the files the build made. The ten lines are 248,671 B of that
+ * (both formats) and 101,975 B of it (Opus): ten spoken words the player hears rarely, and they
+ * are counted here with the rest of the sounds (the world block keeps its own budget).
  */
-const BUDGET_ALL = 1524841;
-const BUDGET_ONE = 663563;
+const BUDGET_ALL = 1798379;
+const BUDGET_ONE = 775735;
 
 test('samples: every gun, the hit feedback, the stingers and the interface have recorded files', () => {
   assert.equal(GUNS.length, 10);
@@ -111,23 +115,27 @@ test('samples: every listed file ships in both formats, stamped by its bytes, wi
   for (const f of readdirSync(AUDIO)) assert.ok(statSync(join(AUDIO, f)).size > 0);
 });
 
-test('samples: LICENSES.md names every source with its page, author and a CC0 licence', () => {
+test('samples: LICENSES.md names every source with its page, author and its licence', () => {
   const md = readFileSync(join(AUDIO, 'LICENSES.md'), 'utf8');
   const used = new Set(Object.values(SAMPLE_FILES).flatMap((e) => e.sources));
   for (const key of used) {
     const s = SOURCES[key];
     assert.ok(s, `source ${key} is described in tools/sfx/sources.mjs`);
-    assert.match(s.url, /^https:\/\/(freesound\.org\/people\/[^/]+\/sounds\/\d+\/|kenney\.nl\/assets\/[a-z-]+|github\.com\/sgossner\/VSCO-2-CE\/blob\/master\/[A-Za-z0-9/_-]+\.wav)$/, key);
-    assert.match(s.licence, /^CC0 1\.0 /, `${key}: CC0 only`);
+    assert.match(s.url, /^https:\/\/(freesound\.org\/people\/[^/]+\/sounds\/\d+\/|kenney\.nl\/assets\/[a-z-]+|github\.com\/sgossner\/VSCO-2-CE\/blob\/master\/[A-Za-z0-9/_-]+\.wav|opengameart\.org\/content\/[a-z0-9-]+)$/, key);
+    // CC0 for every recording but the announcer's voice lines: their sources are CC BY and ask for the
+    // credit, so their licence line carries it (the board's own wording, quoted from the source page)
+    assert.match(s.licence, /^(CC0 |CC BY [34]\.0 )/, `${key}: its licence`);
     const row = md.split('\n').find((l) => l.startsWith(`| ${key} |`));
     assert.ok(row, `${key} has a row`);
-    assert.ok(row.includes(s.url) && row.includes(s.author) && row.includes('CC0'), `${key}: page, author and licence`);
+    assert.ok(row.includes(s.url) && row.includes(s.author) && row.includes(s.licence.split(' (')[0]), `${key}: page, author and licence`);
+    // a licence that asks for attribution is given it: the row carries the credit line
+    if (/^CC BY/.test(s.licence)) assert.ok(row.includes('Credit: '), `${key}: the credit line its licence asks for`);
   }
   for (const [id, e] of Object.entries(SAMPLE_FILES)) {
     assert.ok(md.includes(`\`${id}\``), `${id} is listed`);
     for (const f of e.files) assert.ok(md.includes(f), f);
   }
-  assert.doesNotMatch(md, /CC[- ]BY|Attribution 3|Attribution 4|NonCommercial/i, 'nothing that needs attribution or forbids commercial use');
+  assert.doesNotMatch(md, /NonCommercial/i, 'nothing that forbids commercial use');
 });
 
 test('samples: the hit, the headshot and the kill meet their targets (docs: sound-targets); the kill is the owner\'s muted triangle', () => {

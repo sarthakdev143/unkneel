@@ -407,9 +407,11 @@ const md = [
   '# Recorded sounds: sources and licences',
   '',
   'Every recorded sound in this folder is built by `tools/sfx/build.mjs` from the recordings below.',
-  'Each licence was checked on the source page itself. All are **CC0 1.0** (public domain dedication):',
+  'Each licence was checked on the source page itself. Most are **CC0 1.0** (public domain dedication):',
   'free for any use, commercial included, with no attribution required. They are credited here anyway.',
   'The freesound files used are the site\'s high-quality previews of the CC0 originals.',
+  'The announcer\'s voice lines are the exception: three of their five sources are **CC BY** (3.0 and',
+  '4.0), and every row of theirs carries the credit line its licence asks for.',
   '',
   '| Key | Recording | Author | Source | Licence | Used for |',
   '|---|---|---|---|---|---|',
@@ -452,6 +454,8 @@ const md = [
   'by the game\'s own synthesiser (`client/src/audio/synth/`).',
   'The weapon handling and movement foley (`tools/sfx/foley.mjs`; `synth: false` in the table) has no',
   'synthesised layer at all: each file is cut, faded, filtered and levelled from the recordings named.',
+  'The announcer\'s voice lines (`tools/sfx/voice.mjs`; `synth: false` in the table) are recordings only:',
+  'each file is a mastered take, loudness-matched to -16 LUFS-M and never synthesised.',
   '',
 ];
 writeFileSync(join(OUT, 'LICENSES.md'), md.join('\n'));

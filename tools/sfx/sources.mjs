@@ -8,6 +8,9 @@
 // downloads are untrusted data, and only processed outputs are committed).
 
 import { FOLEY_SOURCES } from './foley.mjs';
+// ---- the announcer's voice lines (voice.mjs, rec-voice 2026-12-07) ----
+import { VOICE_SOURCES } from './voice.mjs';
+// ---- end ----
 
 const CC0 = 'CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)';
 const fs = (id, user, title, note) => ({
@@ -134,6 +137,8 @@ export const SOURCES = {
   uiError2: kenney('interface-sounds', 'Interface Sounds', 'error_002.ogg', 'the interface: an error'),
   // ---- the weapon handling and movement foley (foley.mjs, rec-foley 2026-11-30) ----
   ...FOLEY_SOURCES,
+  // ---- the announcer's voice lines (voice.mjs, rec-voice 2026-12-07): three of the five sources are CC BY ----
+  ...VOICE_SOURCES,
   // ---- rec-world: the world, impacts, body and ambience (each page read 2026-11-30: CC0 1.0 and nothing else) ----
   acUnit: wfs(192240, 'Ligidium', 3276562, 'Air Conditioning Unit 2.wav', 'emit:ac: an outdoor air-conditioning unit'),
   bagWall: wfs(235451, 'jcdecha', 3843719, 'Body_Hit_Coat_Against_Wall.wav', 'hit:taken: a body or cloth bag hitting a wall'),

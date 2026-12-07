@@ -3891,5 +3891,165 @@
     "limited": 1.5
    }
   ]
+ },
+ "voice:lead_lost": {
+  "target": -16,
+  "variants": [
+   {
+    "leadMs": 34.4,
+    "onsetMs": 126.3,
+    "peakMs": 346.6,
+    "lufs": -16,
+    "peakDb": -3.3,
+    "decodedDb": -4.02,
+    "decodeTrimDb": 0,
+    "lenMs": 709,
+    "limited": 0
+   }
+  ]
+ },
+ "voice:near_victory": {
+  "target": -16,
+  "variants": [
+   {
+    "leadMs": 20.5,
+    "onsetMs": 73.6,
+    "peakMs": 468.8,
+    "lufs": -16,
+    "peakDb": -4.4,
+    "decodedDb": -4.32,
+    "decodeTrimDb": 0,
+    "lenMs": 651,
+    "limited": 0
+   }
+  ]
+ },
+ "voice:one_minute": {
+  "target": -16,
+  "variants": [
+   {
+    "leadMs": 7.6,
+    "onsetMs": 292,
+    "peakMs": 597.3,
+    "lufs": -16,
+    "peakDb": -3.5,
+    "decodedDb": -3.57,
+    "decodeTrimDb": 0,
+    "lenMs": 2457,
+    "limited": 0
+   }
+  ]
+ },
+ "voice:streak10": {
+  "target": -16,
+  "variants": [
+   {
+    "leadMs": 18.9,
+    "onsetMs": 41.2,
+    "peakMs": 320.3,
+    "lufs": -16,
+    "peakDb": -5.7,
+    "decodedDb": -5.66,
+    "decodeTrimDb": 0,
+    "lenMs": 1724,
+    "limited": 0
+   }
+  ]
+ },
+ "voice:streak15": {
+  "target": -16,
+  "variants": [
+   {
+    "leadMs": 5.3,
+    "onsetMs": 223.3,
+    "peakMs": 274.8,
+    "lufs": -16,
+    "peakDb": -3.1,
+    "decodedDb": -3.93,
+    "decodeTrimDb": 0,
+    "lenMs": 1960,
+    "limited": 0
+   }
+  ]
+ },
+ "voice:streak20": {
+  "target": -16,
+  "variants": [
+   {
+    "leadMs": 23.7,
+    "onsetMs": 205.1,
+    "peakMs": 259.8,
+    "lufs": -16,
+    "peakDb": -4.8,
+    "decodedDb": -4.81,
+    "decodeTrimDb": 0,
+    "lenMs": 2548,
+    "limited": 0
+   }
+  ]
+ },
+ "voice:streak5": {
+  "target": -16,
+  "variants": [
+   {
+    "leadMs": 32.9,
+    "onsetMs": 46.6,
+    "peakMs": 231.4,
+    "lufs": -16,
+    "peakDb": -4.5,
+    "decodedDb": -4.86,
+    "decodeTrimDb": 0,
+    "lenMs": 1986,
+    "limited": 0
+   }
+  ]
+ },
+ "voice:streak6": {
+  "target": -16,
+  "variants": [
+   {
+    "leadMs": 7.2,
+    "onsetMs": 91.3,
+    "peakMs": 92.5,
+    "lufs": -16,
+    "peakDb": -3.2,
+    "decodedDb": -3.18,
+    "decodeTrimDb": 0,
+    "lenMs": 1604,
+    "limited": 0
+   }
+  ]
+ },
+ "voice:streak7": {
+  "target": -16,
+  "variants": [
+   {
+    "leadMs": 12.1,
+    "onsetMs": 40.5,
+    "peakMs": 189.9,
+    "lufs": -16,
+    "peakDb": -2,
+    "decodedDb": -2.22,
+    "decodeTrimDb": 0,
+    "lenMs": 2070,
+    "limited": 0
+   }
+  ]
+ },
+ "voice:tied": {
+  "target": -16,
+  "variants": [
+   {
+    "leadMs": 11,
+    "onsetMs": 68.8,
+    "peakMs": 961.1,
+    "lufs": -16,
+    "peakDb": -1.5,
+    "decodedDb": -1.94,
+    "decodeTrimDb": 0,
+    "lenMs": 2001,
+    "limited": 0
+   }
+  ]
  }
 }

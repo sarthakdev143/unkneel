@@ -18,6 +18,7 @@ import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { FOOTSTEP_CLASSES } from '../shared/materials.js';
 import { FOLEY_SCOPE, FOLEY_NOT_COVERED, FOLEY_SOURCES, FOLEY_RECIPES, FOLEY_REFERENCE_LUFS, FOLEY_RATE, STEP_PEAK_DB, LAND_PEAK_DB } from '../tools/sfx/foley.mjs';
+import { VOICE_IDS } from '../tools/sfx/voice.mjs';
 import { REFERENCE_LUFS } from '../tools/sfx/recipes.mjs';
 import { SOURCES } from '../tools/sfx/sources.mjs';
 import { EV, createEventBus } from '../shared/events.js';
@@ -48,7 +49,8 @@ test('foley: the scope is the 58 ids that were synthesised; each has recorded fi
     assert.ok(FOLEY_RECIPES.some((r) => r.id === id && r.recordedOnly), `${id}: its recipe is recorded-only`);
   }
   // nothing else is recorded-only: the guns, hits and the rest keep their fallbacks
-  for (const [id, e] of Object.entries(SAMPLE_FILES)) if (e.synth === false) assert.ok(FOLEY_SCOPE.includes(id), `${id} is foley`);
+  // The recorded-only ids are the foley's and the announcer's ten voice lines, and nothing else.
+  for (const [id, e] of Object.entries(SAMPLE_FILES)) if (e.synth === false) assert.ok(FOLEY_SCOPE.includes(id) || VOICE_IDS.includes(id), `${id} is foley or the announcer's voice`);
 });
 
 test('foley: footsteps have 4-6 takes per surface (consecutive steps: even and odd are the two feet), and two kinds of a landing', () => {

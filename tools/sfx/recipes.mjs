@@ -12,6 +12,9 @@ import { makeRng, biquad, hp1, lp1 } from '../../client/src/audio/synth/dsp.js';
 import { sub, pad, midi } from '../../client/src/audio/synth/tonal.js';
 import { click, thunk } from '../../client/src/audio/synth/parts.js';
 import { FOLEY_RECIPES, FOLEY_REFERENCE_LUFS } from './foley.mjs';
+// ---- the announcer's voice lines (voice.mjs, rec-voice 2026-12-07) ----
+import { VOICE_RECIPES } from './voice.mjs';
+// ---- end ----
 // ---- the stings that had no recording (2026-12-06) ----
 import { STING_RECIPES, STING_REFERENCE_LUFS } from './stingRecipes.mjs';
 // ---- end ----
@@ -635,6 +638,8 @@ export const RECIPES = [
   ...STING_RECIPES,
   // ---- the weapon handling and movement foley: recordings only (foley.mjs) ----
   ...FOLEY_RECIPES,
+  // ---- the announcer's voice lines: recordings only (voice.mjs) ----
+  ...VOICE_RECIPES,
   // ---- rec-world: the world, impacts, body and ambience, recorded only (world.mjs, its own sorted block) ----
   ...WORLD_RECIPES,
   // ---- end rec-world ----
