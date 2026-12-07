@@ -452,7 +452,13 @@ export const PHASE = Object.freeze({ LOADING: 0, PREROUND: 1, LIVE: 2, POST: 3 }
 export const PHASE_NAMES = Object.freeze(['loading', 'preround', 'live', 'post']);
 /** Max time the server waits in LOADING for humans to report `loaded`. */
 export const LOAD_WAIT_MS = 10000;
-export const PREROUND_MS = 5000;
+/**
+ * The pre-round of a match with people in it: the kit is chosen here (the L key opens the board, and
+ * a change re-equips the player in place), so it is long enough to choose it in. A fresh Quick Play
+ * room with one human in it still goes straight in (QUICK_PREROUND_MS, server/matchFlow.js): the
+ * load-to-gameplay time is measured there.
+ */
+export const PREROUND_MS = 10000;
 /**
  * A player left on a finished public match's summary this long without a request is sent back
  * Home (`kicked` reason `summary`). Nothing else moves a player off the summary.

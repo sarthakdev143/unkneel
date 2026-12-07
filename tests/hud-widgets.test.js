@@ -1333,6 +1333,8 @@ test('status line: waiting, announcements, sweeps; pre-round splash and countdow
   assert.equal(h.text('hud-pre__team'), 'Team CROWN');
   assert.equal(h.el('hud-pre__kicker'), null, 'v4: no kicker over the team (the rules are one line)');
   assert.match(h.text('hud-pre__terms'), /First to 50 kills/);
+  // The kit is named before the fight, not after it: the pre-round is where it is chosen (the L key).
+  assert.equal(h.text('hud-pre__kit'), 'KR-7 \u00b7 P9 \u00b7 Flash');
   assert.equal(h.text('hud-pre__num'), '5');
   h.game.timeLeft = 900;
   h.frames(1);

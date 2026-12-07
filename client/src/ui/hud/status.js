@@ -12,6 +12,7 @@
 
 import { EV } from '../../../../shared/events.js';
 import { ANNOUNCE, PHASE, TEAM, TEAM_NAMES } from '../../../../shared/constants.js';
+import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { aimFeelLabel } from '../../../../shared/aimFeel.js';
 import { h, textCell, intCell, flag, variant, pulse, boundKey } from './util.js';
 import { createGlyph } from './glyphs.js';
@@ -131,6 +132,8 @@ export function createStatus(hud) {
   const countLabel = h('span', 'hud-pre__countlabel', countWrap, 'Match begins in');
   const setCountLabel = textCell(countLabel);
   const countEl = h('span', 'hud-pre__num', countWrap);
+  const kit = h('div', 'hud-pre__kit', lower);
+  const setKit = textCell(kit);
   const loadout = h('div', 'hud-pre__hint', lower);
   const loadoutKey = h('span', 'hud-key', loadout, 'L');
   const loadoutLabel = h('span', null, loadout, 'Loadout');
@@ -151,6 +154,17 @@ export function createStatus(hud) {
   let preTeam = -1;
   let preLimit = -1;
   let preMap = null;
+  /** The kit the block last named, so a steady kit writes nothing. */
+  let lastKit = '';
+  /** The tactical's short name: the full one ("Smoke Grenade") is too long for a line. */
+  const TACTICAL_NAME = { flash: 'Flash', smoke: 'Smoke' };
+  /** The kit the player carries, named: the pre-round is where it is chosen, so the block says what goes into the match before the match, not after it. */
+  function kitOf(S) {
+    const load = S.game?.getLoadout?.();
+    if (!load) return '';
+    const names = [WEAPONS[load.primary]?.name, WEAPONS[load.secondary]?.name, TACTICAL_NAME[load.tactical] || EQUIPMENT[load.tactical]?.name];
+    return names.filter(Boolean).join(' \u00b7 ');
+  }
 
   function describe(S, match) {
     const map = hud.ctx.mapDef;
@@ -329,6 +343,12 @@ export function createStatus(hud) {
     show,
     update(S) {
       setLoadoutHidden(S.game.getMatch()?.mode === 'gungame');
+      // The kit, named: what the player takes into the match, and what the L key changes.
+      const kit = kitOf(S);
+      if (kit !== lastKit) {
+        lastKit = kit;
+        setKit(kit);
+      }
       if (S.phase !== lastKeyPhase || S.device !== lastKeyDevice) {
         lastKeyPhase = S.phase;
         lastKeyDevice = S.device;

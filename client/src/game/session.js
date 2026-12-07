@@ -269,12 +269,12 @@ export function createSession(g) {
     if (emit && prevPhase !== g.phase) bus.emit(EV.PHASE_CHANGED, { phase: g.phase, prev: prevPhase, endsAt: g.phaseEndsAt });
   }
 
-  /** COUNTDOWN: 5..1 before LIVE, 10..1 before the time limit. */
+  /** COUNTDOWN: 10..1 before LIVE, 10..1 before the time limit. */
   function countdown() {
     if (!g.match || g.silent() || (g.phase !== PHASE.PREROUND && g.phase !== PHASE.LIVE) || g.phaseEndsAt <= 0) return;
     const left = g.phaseEndsAt - g.now();
     const seconds = Math.ceil(left / 1000);
-    const limit = g.phase === PHASE.PREROUND ? 5 : 10;
+    const limit = 10;
     if (left > 0 && seconds <= limit) {
       if (seconds !== lastCountdown) {
         lastCountdown = seconds;

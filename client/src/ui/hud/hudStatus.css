@@ -218,6 +218,23 @@
   margin: calc(var(--hud-px) * -55) 0 0 calc(var(--hud-px) * -75);
   background: radial-gradient(closest-side, rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0));
 }
+/* The kit the player carries, named: the pre-round is where it is chosen (the L key under it), so the
+   block says what goes into the match before the match, not after it. The line is 18 px tall and 8 px
+   above the hint, so the block's height is fixed and the prompt below it keeps its place. */
+.hud-pre__kit {
+  height: calc(var(--hud-px) * 18);
+  margin-top: calc(var(--hud-px) * 8);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: calc(var(--hud-px) * 18);
+  text-transform: uppercase;
+  margin-right: calc(var(--bl-track-label) * -1);
+  color: var(--hud-text-2);
+  text-shadow: var(--hud-shadow);
+}
 .hud-pre__hint.is-hidden {
   display: none;
 }
@@ -296,12 +313,12 @@
   --hud-glyph-h: calc(var(--hud-px) * 20);
   color: var(--hud-accent);
 }
-/* The pre-round: the countdown block ends 190 px under the centre (.hud-pre__lower: 64 + the
-   92 px count + the 8 + 26 px loadout line). The box is centred with its margin, so its top sits
-   at half this margin minus half its own height (about 25 px): 228 - 25 = 203, clear of the block
-   at every scale because both are in --hud-px. */
+/* The pre-round: the countdown block ends 216 px under the centre (.hud-pre__lower: 64 + the
+   92 px count + the 8 + the 18 px kit line + the 8 + 26 px loadout line). The box is centred with its
+   margin, so its top sits at half this margin minus half its own height (about 25 px): 241 - 25 = 216,
+   clear of the block at every scale because both are in --hud-px. */
 .hud-resume.is-pre .hud-resume__box {
-  margin-top: calc(var(--hud-px) * 456);
+  margin-top: calc(var(--hud-px) * 482);
 }
 
 /* --------------------------------------------------------- controls card --- */
