@@ -220,8 +220,12 @@
 }
 /* The kit the player carries, named: the pre-round is where it is chosen (the L key under it), so the
    block says what goes into the match before the match, not after it. The line is 18 px tall and 8 px
-   above the hint, so the block's height is fixed and the prompt below it keeps its place. */
+   above the hint, so the block's height is fixed and the prompt below it keeps its place.
+   Its line height is the label role's (the tokens, 10.2): the 18 px is the box, not the leading. */
 .hud-pre__kit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   height: calc(var(--hud-px) * 18);
   margin-top: calc(var(--hud-px) * 8);
   font-family: var(--bl-font-display);
@@ -229,7 +233,7 @@
   font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-label);
   letter-spacing: var(--bl-track-label);
-  line-height: calc(var(--hud-px) * 18);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
   margin-right: calc(var(--bl-track-label) * -1);
   color: var(--hud-text-2);
