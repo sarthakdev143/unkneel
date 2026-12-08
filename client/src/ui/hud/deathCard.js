@@ -5,7 +5,7 @@
 import { EV } from '../../../../shared/events.js';
 import { HEALTH_MAX, RESPAWN_DELAY } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
-import { kitPanelFor, hasEconomy } from '../../../../shared/economy.js';
+import { kitPanelFor } from '../../../../shared/economy.js';
 import { h, textCell, intCell, flag, scaleCell, pulse, boundKey } from './util.js';
 import { createGlyph, setGlyph, GLYPHS } from './glyphs.js';
 
@@ -122,13 +122,14 @@ export function createDeathCard(hud) {
     shownLine = line;
     loadoutKey.textContent = key;
     setLoadoutUnbound(key === '');
-    // The economy (6.9): the kit is bought, not chosen, in an economy match.
-    const economy = hasEconomy(hud.ctx.game?.getMatch?.()?.mode) && !hud.ctx.session?.offline;
+    // The economy (6.9): the kit is bought, not chosen, in an economy match. The rule is the shared
+    // one, read the same way as the board it opens.
+    const buy = kitPanelFor(hud.ctx.game?.getMatch?.()?.mode, hud.ctx.session?.offline) === 'buy';
     const label = !prompt
-      ? (economy ? 'Buy' : 'Change loadout')
+      ? (buy ? 'Buy' : 'Change loadout')
       : key
-        ? (economy ? 'Buy' : 'Loadout')
-        : (economy ? 'Buy from the pause menu' : 'Change loadout from the pause menu');
+        ? (buy ? 'Buy' : 'Loadout')
+        : (buy ? 'Buy from the pause menu' : 'Change loadout from the pause menu');
     setLoadoutLabel(label);
     setPrompt(prompt);
     button.disabled = prompt;

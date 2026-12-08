@@ -13,7 +13,7 @@
 import { EV } from '../../../../shared/events.js';
 import { ANNOUNCE, PHASE, TEAM, TEAM_NAMES, isRoundMode } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
-import { hasEconomy } from '../../../../shared/economy.js';
+import { kitPanelFor } from '../../../../shared/economy.js';
 import { aimFeelLabel } from '../../../../shared/aimFeel.js';
 import { h, textCell, intCell, flag, variant, pulse, boundKey } from './util.js';
 import { createGlyph } from './glyphs.js';
@@ -169,6 +169,8 @@ export function createStatus(hud) {
   let lastMoney = '';
   /** The mode the hint was written for: the economy changes what the kit key opens. */
   let lastKeyMode = '';
+  /** The kind of session the hint was written for: Training has no economy, so its kit line differs. */
+  let lastSessionKind = '';
   /** The tactical's short name: the full one ("Smoke Grenade") is too long for a line. */
   const TACTICAL_NAME = { flash: 'Flash', smoke: 'Smoke' };
   /** The kit the player carries, named: the pre-round is where it is chosen, so the block says what goes into the match before the match, not after it. */
@@ -396,19 +398,23 @@ export function createStatus(hud) {
         setCreditsOn(!!money);
       }
       const mode = S.game.getMatch()?.mode || '';
-      if (S.phase !== lastKeyPhase || S.device !== lastKeyDevice || mode !== lastKeyMode) {
+      const kind = hud.ctx.session?.kind || '';
+      if (S.phase !== lastKeyPhase || S.device !== lastKeyDevice || mode !== lastKeyMode || kind !== lastSessionKind) {
         lastKeyPhase = S.phase;
         lastKeyDevice = S.device;
         lastKeyMode = mode;
+        lastSessionKind = kind;
         // A finger has no L key: on touch the line says where the loadout is, like an unbound key.
         const key = S.device === 'touch' ? '' : boundKey(hud.ctx, 'loadout', 'L');
         loadoutKey.textContent = key;
         setLoadoutUnbound(key === '');
         // The economy (6.9): the kit key buys the kit in an economy match; it chooses it everywhere else.
-        const economy = hasEconomy(mode);
+        // The rule is the shared one, and it knows an offline session: Training has no economy, so its
+        // kit is the Arsenal's and its key says so.
+        const buy = kitPanelFor(mode, hud.ctx.session?.offline) === 'buy';
         loadoutLabel.textContent = key === ''
-          ? (economy ? 'Buy from the pause menu' : 'Change loadout from the pause menu')
-          : economy ? 'Buy' : 'Loadout';
+          ? (buy ? 'Buy from the pause menu' : 'Change loadout from the pause menu')
+          : buy ? 'Buy' : 'Loadout';
       }
       // Status line: WAITING FOR PLAYERS holds while the phase is LOADING; anything else times out. Its
       // title alone (firstmin-1: "WAITING FOR PLAYE… · STARTS WHEN EVERYONE HAS LOAD…" was clipped), and

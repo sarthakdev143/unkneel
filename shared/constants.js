@@ -54,10 +54,10 @@ export const GAME_VERSION = '1.0.0';
  * 27: every ResultRow carries Kill Confirmed's `confirms` and `denies`: the dog tags the player took and
  *     the ones they denied for a teammate. The board's C column read 0 against a real server, because the
  *     row never carried the numbers (the owner, 2026-12-08).
- * 29: the economy (6.9): the `buy` client message (`{slot, id}`) and the `economy` server message (the
- *     credits, the loss streak, the kit and what was paid for each slot in the buy phase).
  * 28: a match is a series of rounds (6.8): a frame carries the round in play (0 in a mode that is not
  *     played in rounds), and the score a side holds is the rounds it has won - the score limit counts them.
+ * 29: the economy (6.9): the `buy` client message (`{slot, id}`) and the `economy` server message (the
+ *     credits, the loss streak, the kit and what was paid for each slot in the buy phase).
  */
 export const PROTOCOL_VERSION = 29;
 /**

@@ -348,7 +348,11 @@ export class Room {
     // The kit is chosen in the lobby (the kit the player brings into the match) and nowhere else.
     // The economy (6.9): in an economy mode it is bought, not chosen - only a purchase changes it
     // once the match runs.
-    if (hasEconomy(this.settings.mode) && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'The kit is bought, not chosen.');
+    //
+    // The mode the match runs, not the room's setting: in a match the two are the same (the settings
+    // are locked while a match runs), but the match is the authority on what is being played.
+    const mode = this.match?.mode.id || this.settings.mode;
+    if (hasEconomy(mode) && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'The kit is bought, not chosen.');
     // Gun Game ignores the lobby gun once the match exists: the ladder is the loadout.
     if (this.settings.mode === 'gungame' && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Gun Game chooses the weapon.');
     if (this.settings.mode === 'chamber' && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'One in the Chamber chooses the weapon.');

@@ -1717,6 +1717,28 @@ test('loadout hints follow the binding: an unbound loadout shows no key cap, and
   h.ok();
 });
 
+test('Training has no economy (6.9): its kit is the Arsenal\'s, and its lines say the loadout', opts, () => {
+  const h = harness();
+  const preHint = () => h.dom.textOf(h.el('hud-pre__hint'));
+  const deathButton = () => h.dom.textOf(h.el('hud-death__loadout'));
+  h.env.appState = 'preround';
+  h.game.phase = PHASE.PREROUND;
+  h.frames(1);
+  assert.equal(preHint(), 'L Buy', 'a round mode in a match buys its kit');
+  // Into Training: the session goes offline, and the mode is still a round mode. Training has no
+  // economy: its kit is the Arsenal\'s, and every line that says what the key does says the loadout.
+  h.ctx.session.begin({ training: true });
+  h.frames(1);
+  assert.equal(preHint(), 'L Loadout', 'Training changes the loadout');
+  h.env.appState = 'live';
+  h.game.phase = PHASE.LIVE;
+  h.game.view.alive = false;
+  h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 80, respawnAt: h.game.serverTime + 3000 };
+  h.frames(1);
+  assert.equal(deathButton(), 'L Loadout', 'the death card says the loadout too');
+  h.ok();
+});
+
 test('chat on a portal page with its chat off (9.14): Enter and Y open nothing; back on, they do', opts, () => {
   const h = harness();
   let chat = false;
