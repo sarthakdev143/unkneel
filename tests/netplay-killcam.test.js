@@ -235,20 +235,23 @@ test('skip: a fresh jump press after 0.3 s ends it; a jump held since the death 
   assert.equal(s.seen.at(-1).reason, 'skip');
 });
 
-test('[L]: the loadout board opening ends it at once (the board takes the screen; the respawn hold is the board\'s as ever)', () => {
-  const s = stub();
-  const f = fight();
-  let sent = false;
-  run(s, f, {
-    onFrame: () => {
-      if (!sent && s.kc.viewing() && s.kc.hud.progress > 0.2) {
-        sent = true;
-        s.events.emit(EV.UI_PANEL_CHANGED, { panel: 'loadout' });
-        assert.equal(s.kc.viewing(), false);
-      }
-    },
-  });
-  assert.equal(s.seen.at(-1).reason, 'loadout');
+test('[L]: the kit board opening ends it at once (the board takes the screen; the respawn hold is the board\'s as ever)', () => {
+  // The kit board is the Arsenal, or the buy board in an economy match (6.9): either one ends the replay.
+  for (const panel of ['loadout', 'buy']) {
+    const s = stub();
+    const f = fight();
+    let sent = false;
+    run(s, f, {
+      onFrame: () => {
+        if (!sent && s.kc.viewing() && s.kc.hud.progress > 0.2) {
+          sent = true;
+          s.events.emit(EV.UI_PANEL_CHANGED, { panel });
+          assert.equal(s.kc.viewing(), false);
+        }
+      },
+    });
+    assert.equal(s.seen.at(-1).reason, 'loadout', `the ${panel} board ends it`);
+  }
 });
 
 test("no killcam when a panel is up at the death (the spawn swap's board): it would play unseen behind it", () => {

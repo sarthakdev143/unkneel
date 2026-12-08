@@ -766,7 +766,9 @@ export function createKillcam(g) {
   const on = (name, fn) => offs.push(g.events.on(name, fn));
   on(EV.UI_PANEL_CHANGED, (p) => {
     if (!p || !p.panel) return;
-    if (p.panel === 'loadout') end('loadout');
+    // The kit board: the Arsenal, or the buy board in an economy match (6.9, where the kit is bought).
+    // Either way the player is dealing with their kit, so the replay is over.
+    if (p.panel === 'loadout' || p.panel === 'buy') end('loadout');
     // Play of the Match: a panel (the Pause) takes the screen; the Debrief comes next, as after a skip.
     else if (kind === 'potm') end('panel');
   });

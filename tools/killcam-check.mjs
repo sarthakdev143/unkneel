@@ -6,7 +6,8 @@
 // too), so every frame is the frame the game would draw at 60 fps, whatever the capture costs.
 //
 // Each death: gunfire, a headshot, the knife, a frag, a kill aimed down the sights, a scoped Longbow kill,
-// the real jump key skipping one and the real L key ending one with the loadout board, RISE's DROPPED / FINISHED two-shot, a bleed-out,
+// the real jump key skipping one and the real L key ending one with the kit board (the Arsenal, or the
+// buy board in an economy match), RISE's DROPPED / FINISHED two-shot, a bleed-out,
 // a fall (no killcam: the death card's short card), a killer who leaves during the beat. Asserted:
 //   - the camera goes to 'replay' 0.55 to 0.7 s after the kill event (the killcam's own clock), and is back
 //     before (or at) the respawn;
@@ -37,6 +38,7 @@ import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { chromePath, glArgs } from './lib/chrome.mjs';
+import { kitPanelFor } from '../shared/economy.js';
 import { holdMatchClocks } from './lib/endMatch.mjs';
 
 const arg = (name, fallback) => {
@@ -612,7 +614,10 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
   if (rec.uploads) console.log(`INFO ${name}: buffers or maps uploaded on frames of the visible replay at ${rec.uploads.join(', ')} s`);
   if (key) {
     if (!(rec.keyEnded > 0 && rec.keyEnded <= 3)) fail(`${name}: ${key} did not end the replay (${rec.keyEnded})`);
-    if (key === 'KeyL' && rec.panel !== 'loadout') fail(`${name}: L opened ${rec.panel}, not the loadout board`);
+    // The kit board the key opens: the Arsenal, or the buy board in an economy match (6.9) - the same
+    // table the client reads, so the check follows the rule and not a name it remembers.
+    const kit = kitPanelFor(await page.evaluate(() => window.__bl?.ctx?.game?.getMatch?.()?.mode || ''));
+    if (key === 'KeyL' && rec.panel !== kit) fail(`${name}: L opened ${rec.panel}, not the ${kit} board`);
     return rec;
   }
   if (!rec.pixels) fail(`${name}: never reached the moment`);
