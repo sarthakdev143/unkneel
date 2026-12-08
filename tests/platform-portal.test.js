@@ -6,6 +6,7 @@ import { roomJoinable } from '../client/src/platform/crazygames.js';
 import { createApp } from '../client/src/app.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { BUTTON, PHASE } from '../shared/constants.js';
+import { readHomeMode } from '../client/src/core/homeMode.js';
 
 function harness(t, { fail = false, sdk = null } = {}) {
   const previous = new Map();
@@ -941,7 +942,10 @@ test('CrazyGames app: a plain launch goes straight into Quick Play once, builds 
   assert.equal(c.app.ctx.settings.get('quality'), 'low', 'a player who never chose a preset starts on low here');
   assert.deepEqual(c.emitted, [], 'nothing before the connection is up');
   await c.connect();
-  assert.deepEqual(c.emitted, [[EV.UI_QUICK_PLAY, { name: 'Operator-0042' }]], 'into a match with no click (PLAY\'s pool: Rise; a newcomer\'s is the guided Rise match)');
+  const launch = c.emitted[0];
+  assert.equal(launch[0], EV.UI_QUICK_PLAY, 'into a match with no click');
+  assert.equal(launch[1].name, 'Operator-0042');
+  assert.equal(launch[1].mode, readHomeMode(), 'the launch plays the mode this browser plays (Rise to begin with; a newcomer\'s is the guided Rise match)');
   // The match comes and goes; Home after it stays Home.
   await c.joinRoom(roomOf('MNPQR', 1, 7, 'match'));
   c.state.room = null;
@@ -1011,7 +1015,7 @@ test('CrazyGames chunk: answered while the app is still booting, the launch\'s Q
   assert.deepEqual(sent, [], 'nothing while booting');
   state = 'menu';
   events.emit(EV.APP_STATE, { state: 'menu', prev: 'boot' });
-  assert.deepEqual(sent, [{ name: 'Vik' }], 'on reaching Home');
+  assert.deepEqual(sent, [{ name: 'Vik', mode: readHomeMode() }], 'on reaching Home, in the mode this browser plays');
 });
 test('portal: framed only inside a real CrazyGames page (ancestor origin or referrer); the URL opened on its own is not', async () => {
   const { framedByCrazyGames } = await import('../client/src/platform/portal.js');

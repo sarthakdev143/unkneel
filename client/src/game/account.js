@@ -6,6 +6,7 @@
 
 import { EV } from '../../../shared/events.js';
 import { C2S, S2C, encode } from '../../../shared/protocol.js';
+import { readHomeMode } from '../core/homeMode.js';
 
 /** Sign-in refusals (`error` of /api/auth/google, or the HTTP status) -> what the player reads. */
 const SIGN_IN_FAILED = 'Google sign-in failed. Try again.';
@@ -169,7 +170,8 @@ export function createAccount(g, opts = {}) {
     on(EV.UI_PLAY_AGAIN, (p) => {
       if (g.offline) return;
       ctx.settings.set('callsign', p.name);
-      send(C2S.PLAY_AGAIN, { name: p.name, loadout: g.getLoadout() });
+      // Out of a room this is a Quick Play (4.2), so it carries the mode the player plays.
+      send(C2S.PLAY_AGAIN, { name: p.name, loadout: g.getLoadout(), mode: readHomeMode() });
     });
   }
 

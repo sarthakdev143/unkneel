@@ -14,13 +14,15 @@
 
 import './lobby.css';
 import { EV } from '../../../../shared/events.js';
-import { MODE_IDS, SCORE_LIMITS, TIME_LIMITS, MAX_BOTS, BOT_DIFFICULTIES, CHAT_MAX } from '../../../../shared/constants.js';
+import { SCORE_LIMITS, TIME_LIMITS, MAX_BOTS, BOT_DIFFICULTIES, CHAT_MAX, isRoundMode } from '../../../../shared/constants.js';
 import { inviteUrl, sanitizeChat } from '../../../../shared/protocol.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { createLeaveConfirm, LEAVE_ROOM_ASK } from './leaveConfirm.js';
+import { createModeChooser } from './modeChooser.js';
+import { readHomeMode } from './homeMode.js';
 import { h, setText, setClass, focusEl, focusables } from './dom.js';
 import { textField, requestSound } from './controls.js';
 import { hint } from './frame.js';
@@ -30,7 +32,7 @@ import { createLivingPlate, flyoverFor, coversFlyover } from './livingPlate.js';
 import { modeName, modeBrief, matchChips, plural, inviteTarget, isLoopbackHost, readySummary } from './model.js';
 import { INVITE_NOTES } from './copy.js';
 
-const MODE_SHORT = { tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed', rise: 'Rise', laststanding: 'Last Standing' };
+const MODE_SHORT = { tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed', rise: 'Rise', laststanding: 'Last Standing', chamber: 'One in the Chamber' };
 const SKILL_LABEL = { recruit: 'Recruit', regular: 'Regular', veteran: 'Veteran' };
 const CHAT_KEEP = 80;
 const HOLD_MS = 1500;
@@ -78,7 +80,8 @@ function settingRow(key, label, onChange) {
   const valueEl = h('b.sh-set__value.sh-num');
   const prev = h('span.sh-set__step.sh-set__step--prev', { 'aria-hidden': 'true', text: '‹' });
   const next = h('span.sh-set__step.sh-set__step--next', { 'aria-hidden': 'true', text: '›' });
-  const el = h('button.sh-set', { type: 'button', data: { key, sound: 'tick' } }, [h('span.sh-set__label', { text: label }), h('span.sh-set__ctl', null, [prev, valueEl, next])]);
+  const labelEl = h('span.sh-set__label', { text: label });
+  const el = h('button.sh-set', { type: 'button', data: { key, sound: 'tick' } }, [labelEl, h('span.sh-set__ctl', null, [prev, valueEl, next])]);
   takeFocusOnHover(el);
   const at = () => options.findIndex((o) => o.value === current);
   function sync() {
@@ -130,13 +133,19 @@ function settingRow(key, label, onChange) {
     },
     set(v) {
       if (v === current) return;
-      current = v;
+      // A value the row's list does not have (a score limit of another mode) never leaves the row
+      // empty: the first of the list stands in until the server says otherwise.
+      current = options.some((o) => o.value === v) ? v : options[0]?.value;
       sync();
     },
     setOptions(list, v) {
       options = list;
-      current = v;
+      current = list.some((o) => o.value === v) ? v : list[0]?.value;
       sync();
+    },
+    /** The row says what it counts (a mode's limit counts rounds or kills). */
+    setLabel(text) {
+      setText(labelEl, text);
     },
     /** Test and script hook: one step as a key would (no wrap). */
     step: (dir) => step(dir, false),
@@ -153,6 +162,9 @@ export function createLobbyScreen(ctx, shell) {
   const patch = (settings) => {
     const until = performance.now() + HOLD_MS;
     for (const key of Object.keys(settings)) held.set(key, { value: settings[key], until });
+    // Another mode has other score limits: the held one belongs to the old mode and is dropped, so
+    // the row shows the new mode's limit and never a value of the old one.
+    if (settings.mode !== undefined) held.delete('scoreLimit');
     emit(EV.UI_UPDATE_ROOM_SETTINGS, { settings });
   };
   /** The value a control shows: the held local edit, or the server's once it caught up. */
@@ -165,6 +177,18 @@ export function createLobbyScreen(ctx, shell) {
     }
     return edit.value;
   }
+  // The mode the room plays (CONTRACT 4.2): the host picks it in one press, in the picker's order,
+  // and the strip is where it is seen - never a stepper inside a panel that is closed by default.
+  const modeChooser = createModeChooser({
+    value: readHomeMode(),
+    rule: false,
+    onChange: (id) => {
+      // The room's mode is the room's business: the browser's own mode (what Home's PLAY plays) is
+      // not touched by it, so a host can put the room in another mode and keep their own.
+      patch({ mode: id });
+    },
+  });
+  const modeBlock = h('div.sh-lobby__modeblock', null, [modeChooser.el]);
   const roster = createRoster(ctx, { onInvite: copyInvite });
   let copiedTimer = null;
 
@@ -289,15 +313,12 @@ export function createLobbyScreen(ctx, shell) {
   // The host's settings, opened in place of the menu: a label and its value a row.
   const rows = {
     mapId: settingRow('mapId', 'Map', (v) => patch({ mapId: v })),
-    // Every mode the game has, from the shared list: a new mode needs no change here.
-    mode: settingRow('mode', 'Mode', (v) => patch({ mode: v })),
     scoreLimit: settingRow('scoreLimit', 'Score limit', (v) => patch({ scoreLimit: v })),
     timeLimit: settingRow('timeLimit', 'Time limit', (v) => patch({ timeLimit: v })),
     botCount: settingRow('botCount', 'Bots', (v) => patch({ botCount: v })),
     botDifficulty: settingRow('botDifficulty', 'Bot skill', (v) => patch({ botDifficulty: v })),
     isPublic: settingRow('isPublic', 'Visibility', (v) => patch({ isPublic: v })),
   };
-  rows.mode.setOptions(MODE_IDS.map((id) => ({ value: id, label: MODE_SHORT[id] || modeName(id) })), 'tdm');
   rows.timeLimit.setOptions(TIME_LIMITS.map((n) => ({ value: n, label: `${n} min` })), 10);
   rows.botCount.setOptions(Array.from({ length: MAX_BOTS + 1 }, (_, n) => ({ value: n, label: String(n) })), 0);
   rows.botDifficulty.setOptions(BOT_DIFFICULTIES.map((d) => ({ value: d, label: SKILL_LABEL[d] || d })), 'regular');
@@ -332,11 +353,15 @@ export function createLobbyScreen(ctx, shell) {
       rows.mapId.setOptions(options.map((m) => ({ value: m.id, label: m.name })), shownValue('mapId', s.mapId));
     } else rows.mapId.set(shownValue('mapId', s.mapId));
     const mode = shownValue('mode', s.mode);
+    // The strip follows the room: the host's own press (held) or the server's echo of it.
+    modeChooser.setValue(mode);
+    // The limit counts rounds in the modes played in rounds and kills in One in the Chamber: the row
+    // says which, so its label never contradicts the number beside it.
+    rows.scoreLimit.setLabel(isRoundMode(mode) ? 'Rounds to win' : 'Kills to win');
     if (scoreMode !== mode) {
       scoreMode = mode;
       rows.scoreLimit.setOptions((SCORE_LIMITS[mode] || []).map((n) => ({ value: n, label: String(n) })), shownValue('scoreLimit', s.scoreLimit));
     } else rows.scoreLimit.set(shownValue('scoreLimit', s.scoreLimit));
-    rows.mode.set(mode);
     rows.timeLimit.set(shownValue('timeLimit', s.timeLimit));
     rows.botCount.set(shownValue('botCount', s.botCount));
     rows.botDifficulty.set(shownValue('botDifficulty', s.botDifficulty));
@@ -349,7 +374,7 @@ export function createLobbyScreen(ctx, shell) {
     setClass(rows.scoreLimit.el, 'is-hidden', mode === 'gungame');
   }
 
-  const column = h('section.sh-lobby__col.sh-block', { style: '--sh-i: 0', 'aria-label': 'Room', data: { nav: 'v' } }, [head, roomRow, menu, setup]);
+  const column = h('section.sh-lobby__col.sh-block', { style: '--sh-i: 0', 'aria-label': 'Room', data: { nav: 'v' } }, [head, modeBlock, roomRow, menu, setup]);
 
   function paintKit() {
     const l = sanitizeLoadout(ctx.game?.getLoadout?.() || ctx.settings.get('loadout'));
@@ -468,6 +493,8 @@ export function createLobbyScreen(ctx, shell) {
     start.disabled = !host || isEnding;
     setClass(readyBtn, 'is-hidden', host || isEnding);
     setClass(setupBtn, 'is-hidden', !host || isEnding);
+    // The mode's plates are the host's: a player who cannot change the mode does not see them.
+    setClass(modeBlock, 'is-hidden', !host || isEnding);
     setClass(readyBtn, 'is-ready', meReady);
     setText(ready.text, meReady ? 'Ready' : 'Ready up');
     setText(ready.value, meReady ? 'You are ready' : 'Not ready');

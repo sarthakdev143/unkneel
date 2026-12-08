@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
-import { MODE_IDS, MODE_NAMES } from '../shared/constants.js';
+import { MODE_IDS } from '../shared/constants.js';
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
 if (canStubCss) {
@@ -220,19 +220,14 @@ test('the lobby stands on its art: no glass panel anywhere in it', opts, () => {
   });
 });
 
-test('the Mode row steps through every mode the game has (data-driven: a new mode needs no lobby change)', opts, () => {
+test('the mode strip holds every mode the game has (data-driven: a new mode needs no lobby change)', opts, () => {
   withGlobals(() => {
     const { screen } = mount('tdm');
-    const row = [...screen.el.querySelectorAll('.sh-set')].find((el) => el.dataset.key === 'mode');
-    assert.ok(row, "the mode row is in the host's match setup");
-    const labels = [];
-    for (let i = 0; i < MODE_IDS.length; i++) {
-      labels.push(row.querySelector('.sh-set__value').textContent);
-      row.fire('click');
-    }
-    assert.equal(new Set(labels).size, MODE_IDS.length);
-    for (const id of MODE_IDS) assert.ok(labels.some((l) => l.startsWith(MODE_NAMES[id] || id)), `${id} is offered`);
-    assert.equal(row.querySelector('.sh-set__value').textContent, labels[0], 'a press on the last goes round to the first');
+    const plates = [...screen.el.querySelectorAll('.sh-modesel__plate')];
+    assert.equal(plates.length, MODE_IDS.length, 'every mode the game has, one plate each');
+    const ids = plates.map((x) => String(x.dataset.id).replace(/^mode-/, ''));
+    for (const id of MODE_IDS) assert.ok(ids.includes(id), `${id} is offered`);
+    assert.equal(plates.filter((x) => x.classList.contains('is-sel')).length, 1, 'one mode is lit');
     screen.dispose();
   });
 });

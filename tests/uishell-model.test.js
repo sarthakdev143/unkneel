@@ -239,6 +239,17 @@ test('mode copy names the real rules', () => {
   assert.equal(modeName('ffa'), 'Free-For-All');
   assert.equal(modeName('nope'), 'nope');
   assert.match(rulesLine('tdm', 50, 10), /50 rounds/);
+
+test('the winner line names the player in every mode without sides, One in the Chamber included', () => {
+  // The modes with no sides are won by a player (6.4): the line names them, or the Debrief said
+  // "Nobody wins the match" under a banner that said Victory.
+  const rows = [{ id: 7, name: 'Ann' }];
+  for (const mode of ['ffa', 'gungame', 'laststanding', 'chamber']) {
+    assert.equal(winnerLine({ mode, draw: false, winnerTeam: 0, winnerId: 7, rows }), 'Ann takes the match', mode);
+  }
+  assert.equal(winnerLine({ mode: 'tdm', draw: false, winnerTeam: 1, winnerId: 0, rows }), `${TEAM_NAMES[1]} wins the match`, 'a side with sides names the side');
+  assert.equal(winnerLine({ mode: 'chamber', draw: true, winnerTeam: 0, winnerId: 0, rows }), 'Scores tied at the whistle', 'a draw says so');
+});
   assert.match(rulesLine('tdm', 50, 10), /10 minute/);
   assert.match(modeBrief('tdm'), /^Crown against Unbowed, played in rounds\. /);
   assert.match(modeBrief('ffa'), /themselves/);

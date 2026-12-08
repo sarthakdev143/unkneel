@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise, killcam, potm, props, scope, music, sfx (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise, killcam, potm, props, scope, music, sfx, modes (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -116,6 +116,12 @@ jobs:
           - check: report
             group: report
             run: node tools/report-board-check.mjs --out ci-out/report
+          # The mode the player chose is the mode that is played (4.2, 9.12): Home's picker, the private
+          # room's panel, the lobby's strip and a CrazyGames launch, each checked against the server's own
+          # room and never against what the screen says.
+          - check: modes
+            group: modes
+            run: node tools/mode-switch-check.mjs --headless --port 3174 --shots ci-out
     name: browser (${{ matrix.check }})
     defaults:
       run:

@@ -11,6 +11,7 @@ import { EV } from '../../../shared/events.js';
 import { PHASE } from '../../../shared/constants.js';
 import { normalizeRoomCode, sanitizeName } from '../../../shared/protocol.js';
 import { maskProfanity } from './wordFilter.js';
+import { readHomeMode } from '../core/homeMode.js';
 
 const ROOM_THROTTLE_MS = 250;
 const MARGIN_MS = 50;
@@ -176,9 +177,10 @@ export function wireCrazyGames(ctx, portal) {
     // The name Home's chip shows (the shell's callsign.js), saved; never a dialog.
     const name = ctx.shell?.claimCallsign?.() || sanitizeName(ctx.settings.get('callsign') || '') || 'Operator';
     if (code) events.emit(EV.UI_JOIN_ROOM, { name, code });
-    // PLAY's pool (Rise, CONTRACT 4.2); instant multiplayer's private room plays Rise too.
-    else if (quick) events.emit(EV.UI_QUICK_PLAY, { name });
-    else events.emit(EV.UI_CREATE_ROOM, { name, settings: { isPublic: false, mode: 'rise' } });
+    // The pool and the private room play the mode this browser chose (CONTRACT 4.2): a launch that
+    // dropped the mode would be a Rise match whatever the player wants.
+    else if (quick) events.emit(EV.UI_QUICK_PLAY, { name, mode: readHomeMode() });
+    else events.emit(EV.UI_CREATE_ROOM, { name, settings: { isPublic: false, mode: readHomeMode() } });
   }
 
   /**

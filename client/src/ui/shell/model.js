@@ -253,7 +253,7 @@ export function modeName(mode) {
  */
 export function outcomeOf(result, localId, localTeam) {
   if (!result || result.draw) return 'draw';
-  if (result.mode === 'ffa' || result.mode === 'gungame' || result.mode === 'laststanding' || result.mode === 'chamber') return result.winnerId !== 0 && result.winnerId === localId ? 'victory' : 'defeat';
+  if (BY_PLAYER_MODES.includes(result.mode)) return result.winnerId !== 0 && result.winnerId === localId ? 'victory' : 'defeat';
   return result.winnerTeam !== TEAM.NONE && result.winnerTeam === localTeam ? 'victory' : 'defeat';
 }
 
@@ -341,10 +341,13 @@ export function reasonLabel(reason, mode) {
  * Headline under the end-of-match banner.
  * @param {{mode: string, draw: boolean, winnerTeam: number, winnerId: number, rows: Array<{id: number, name: string}>}} result
  */
+/** The modes with no sides: their winner is a player, not a team (one list, so the two that need it agree). */
+const BY_PLAYER_MODES = Object.freeze(['ffa', 'gungame', 'laststanding', 'chamber']);
+
 export function winnerLine(result) {
   if (!result) return '';
   if (result.draw) return 'Scores tied at the whistle';
-  if (result.mode === 'ffa' || result.mode === 'gungame' || result.mode === 'laststanding') {
+  if (BY_PLAYER_MODES.includes(result.mode)) {
     const row = result.rows.find((r) => r.id === result.winnerId);
     return row ? `${row.name} takes the match` : 'Match complete';
   }

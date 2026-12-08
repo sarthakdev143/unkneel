@@ -1082,7 +1082,7 @@ test('lobby: the host\'s match setup opens in place; a row steps with Left / Rig
     assert.ok(col.classList.contains('is-setup'));
     assert.ok(!shown(one(col, 'sh-lobby__menu')), 'in place of the menu');
     const rows = all(col, 'sh-set');
-    assert.deepEqual(rows.map((r) => textOf(one(r, 'sh-set__label'))), ['Map', 'Mode', 'Score limit', 'Time limit', 'Bots', 'Bot skill', 'Visibility']);
+    assert.deepEqual(rows.map((r) => textOf(one(r, 'sh-set__label'))), ['Map', 'Rounds to win', 'Time limit', 'Bots', 'Bot skill', 'Visibility'], 'the limit row says what it counts');
     focused(dom, rows[0], 'the first row has the focus');
     assert.equal(rows[0].getAttribute('aria-label'), 'Map: Drydock');
     const updates = () => sent.filter(([ev]) => ev === EV.UI_UPDATE_ROOM_SETTINGS).map(([, p]) => p.settings);
@@ -1091,7 +1091,7 @@ test('lobby: the host\'s match setup opens in place; a row steps with Left / Rig
     dom.press('ArrowLeft');
     dom.press('ArrowLeft');
     assert.deepEqual(updates().length, 2, 'it stops at the first value (no wrap on the arrows)');
-    for (let i = 0; i < 4; i++) dom.press('ArrowDown');
+    for (let i = 0; i < 3; i++) dom.press('ArrowDown');
     assert.equal(textOf(one(dom.doc.activeElement, 'sh-set__label')), 'Bots');
     dom.press('Enter');
     assert.deepEqual(updates().at(-1), { botCount: 2 }, 'Enter (pad A) steps it on');
@@ -1128,15 +1128,9 @@ test('lobby: the host\'s match setup opens in place; a row steps with Left / Rig
 
 test('lobby setup: every mode the game has; Gun Game has no score limit row', opts, async () => {
   await withScreen(lobbyFixture(), ({ screen, dom, game, events }) => {
-    lobbyItem(screen, 'Match setup').focus();
-    dom.press('Enter');
-    dom.press('ArrowDown');
-    const modes = [textOf(one(dom.doc.activeElement, 'sh-set__value'))];
-    for (let i = 0; i < MODE_IDS.length + 2; i++) {
-      dom.press('ArrowRight');
-      modes.push(textOf(one(dom.doc.activeElement, 'sh-set__value')));
-    }
-    assert.equal(new Set(modes).size, MODE_IDS.length, 'one value for each mode, data-driven');
+    const plates = all(screen.el, 'sh-modesel__plate');
+    assert.equal(plates.length, MODE_IDS.length, 'every mode the game has, one plate each');
+    assert.deepEqual(plates.map((x) => x.dataset.id), mod.homeMode.HOME_MODES.map((id) => `mode-${id}`), 'the strip walks the picker\'s order');
   });
   await withScreen(lobbyFixture(), ({ screen, game, events }) => {
     game.room.settings.mode = 'gungame';
@@ -1144,6 +1138,23 @@ test('lobby setup: every mode the game has; Gun Game has no score limit row', op
     const score = all(screen.el, 'sh-set').find((r) => r.dataset.key === 'scoreLimit');
     assert.ok(score.classList.contains('is-hidden'));
     assert.equal(textOf(one(screen.el, 'sh-lobby__terms')), 'Gun Game · First kill with the knife · 10 min');
+  });
+});
+
+test('lobby: the mode is chosen in one press from the strip (CONTRACT 4.2); a guest sees no strip', opts, async () => {
+  await withScreen(lobbyFixture(), ({ screen, dom, sent, events }) => {
+    const plates = all(screen.el, 'sh-modesel__plate');
+    assert.equal(plates.length, MODE_IDS.length, 'every mode the game has, one plate each');
+    const lit = plates.filter((x) => x.classList.contains('is-sel'));
+    assert.equal(lit.length, 1, 'one mode is lit');
+    assert.equal(lit[0].dataset.id, 'mode-tdm', 'the room\'s own mode is lit');
+    const updates = () => sent.filter(([ev]) => ev === EV.UI_UPDATE_ROOM_SETTINGS).map(([, p]) => p.settings);
+    plates.find((x) => x.dataset.id === 'mode-rise').fire('click');
+    assert.deepEqual(updates(), [{ mode: 'rise' }], 'one press is one settings update');
+    assert.ok(plates.find((x) => x.dataset.id === 'mode-rise').classList.contains('is-sel'), 'the pressed plate is lit');
+  });
+  await withScreen(lobbyFixture({ host: false }), ({ screen }) => {
+    assert.ok(!shown(one(screen.el, 'sh-lobby__modeblock')), 'a guest cannot change the mode: no strip');
   });
 });
 

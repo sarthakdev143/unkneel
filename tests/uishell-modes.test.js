@@ -5,6 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
+import { MODE_IDS } from '../shared/constants.js';
+import { HOME_MODES } from '../client/src/core/homeMode.js';
 import { installDom, textOf, focusName } from './support/v3dom.js';
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -158,4 +160,10 @@ test('without a server there is no match to find: the picker\'s PLAY waits', opt
     const play = shellLayer.querySelector('[data-id="play-mode"]');
     assert.equal(play.disabled, true, 'waiting for the server');
   }, { online: false });
+});
+test('the picker offers every mode the wire has, and only those (one list, one order)', opts, () => {
+  // A mode added to the wire (MODE_IDS) and forgotten in the picker (HOME_MODES) would be a mode
+  // nobody can choose: the two lists are the same set, and the picker walks HOME_MODES' order.
+  assert.deepEqual([...HOME_MODES].sort(), [...MODE_IDS].sort(), 'the picker and the wire hold the same modes');
+  assert.equal(new Set(HOME_MODES).size, HOME_MODES.length, 'no mode twice');
 });

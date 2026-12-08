@@ -8,6 +8,7 @@ import { initMaps, loadMap, isMapAvailable, selectableMaps } from '../../shared/
 import { createWorld } from '../../shared/sim/world.js';
 import { simProbe } from '../../shared/simProbe.js';
 import { parseParams } from './core/params.js';
+import { readHomeMode } from './core/homeMode.js';
 import { createSessionKind } from './core/sessionKind.js';
 import { createSettings } from './core/settings.js';
 import { wireFullscreen } from './core/fullscreen.js';
@@ -433,7 +434,9 @@ export function createApp(options = {}) {
     // server without accounts sends none.
     const name = sanitizeName(launchUser) || ctx.settings.get('callsign') || `Operator-${String(Math.floor(Math.random() * 1e4)).padStart(4, '0')}`;
     ctx.settings.set('callsign', name);
-    launchSent = net.send(encode(C2S.QUICK_PLAY, { name, loadout: ctx.settings.get('loadout') })) === true;
+    // The launch plays the mode this browser chose (CONTRACT 4.2): a portal launch is a Quick Play
+    // like any other, and a launch that dropped the mode would be a Rise match whatever the player wants.
+    launchSent = net.send(encode(C2S.QUICK_PLAY, { name, loadout: ctx.settings.get('loadout'), mode: readHomeMode() })) === true;
   }
 
   function watchLaunch() {

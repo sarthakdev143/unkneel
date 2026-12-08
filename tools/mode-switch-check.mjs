@@ -1,0 +1,187 @@
+// The mode switching (CONTRACT 4.2, 9.12): the mode a player chose is the mode that is played. Four
+// ways in, and all four are checked here against the SERVER's own room, not against what the screen
+// says:
+//   1. Home's mode picker: the card that is chosen is the mode the match opens in.
+//   2. The private room's panel: the mode the browser plays is the mode the new room plays.
+//   3. The lobby: the mode strip is there, in the room, and a press on it is the room's new mode.
+//   4. A portal launch (CrazyGames): the browser's chosen mode travels with the launch's Quick Play.
+
+//   npx vite build && node tools/mode-switch-check.mjs [--port 3174] [--headless] [--shots <dir>]
+// Prints PASS / FAIL lines; exits 1 on a failure.
+import { chromium } from 'playwright-core';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startServer } from '../server/index.js';
+import { chromePath, glArgs } from './lib/chrome.mjs';
+
+const arg = (name, fallback) => {
+  const at = process.argv.indexOf(`--${name}`);
+  return at > 0 ? process.argv[at + 1] : fallback;
+};
+const PORT = Number(arg('port', 3174));
+if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = path.resolve(arg('dist', path.resolve(ROOT, 'dist')));
+const SHOTS = arg('shots', '');
+const HEADED = !process.argv.includes('--headless');
+const executablePath = arg('chrome', chromePath());
+const VIEW = { width: 1366, height: 768 };
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push(ok);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+
+const server = await startServer({ port: PORT, distDir: DIST, quiet: true, host: '127.0.0.1' });
+const rooms = server.rooms;
+const browser = await chromium.launch({
+  executablePath,
+  headless: !HEADED,
+  args: [
+    ...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+  ],
+});
+const errors = [];
+
+/** The rooms as they are now: a scenario's room is the one that was not there before it. */
+const roomCodes = () => new Set(rooms.rooms.keys());
+const hasHuman = (room) => [...room.players.values()].some((p) => !p.isBot);
+
+/** Wait for a room a human is in, other than the ones that were there before. */
+async function waitForRoom(exclude, ms = 30000) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    for (const room of rooms.rooms.values()) {
+      if (exclude.has(room.code)) continue;
+      if (hasHuman(room)) return room;
+    }
+    await sleep(200);
+  }
+  return null;
+};
+
+/** Wait for that room's match to be under way. */
+async function waitForMatch(room, ms = 30000) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    if (room && room.match) return room;
+    await sleep(200);
+  }
+  return null;
+};
+
+async function newPage(init = '') {
+  const context = await browser.newContext({ viewport: VIEW });
+  if (init) await context.addInitScript(init);
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  return page;
+};
+
+/** The page script of a browser that plays this mode (the browser's own choice, CONTRACT 4.2). */
+const chooses = (mode) => `try { localStorage.setItem('unkneel.homeMode', '${mode}'); } catch {}`;
+
+const base = `http://127.0.0.1:${PORT}/`;
+
+// ------------------------------------------------------------------ 1: the picker --
+{
+  const before = roomCodes();
+  const page = await newPage();
+  await page.goto(base, { waitUntil: 'load' });
+  await page.waitForSelector('[data-id="play"]', { timeout: 60000 });
+  await page.click('[data-id="modes"]');
+  await page.waitForSelector('[data-id="mode-tdm"]', { timeout: 15000 });
+  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, 'mode-picker.png') });
+  await page.click('[data-id="mode-tdm"]');
+  await page.click('[data-id="play-mode"]');
+  const room = await waitForRoom(before);
+  const playing = await waitForMatch(room);
+  check('the picker: the mode chosen is the mode the match opens in', !!playing && playing.settings.mode === 'tdm' && playing.match.mode.id === 'tdm',
+    playing ? `room mode ${playing.settings.mode}, match mode ${playing.match.mode.id}` : 'no match');
+  if (playing) check('the picker: the score limit is that mode\'s default', playing.settings.scoreLimit === 5, `limit ${playing.settings.scoreLimit}`);
+  await page.close();
+}
+
+// ------------------------------------------------------- 2: the private room panel --
+{
+  const before = roomCodes();
+  const page = await newPage(chooses('tdm'));
+  await page.goto(base, { waitUntil: 'load' });
+  await page.waitForSelector('[data-id="private"]', { timeout: 60000 });
+  await page.click('[data-id="private"]');
+  await page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: 15000 });
+  const lit = await page.getAttribute('.sh-modal--room [data-id="mode-tdm"]', 'aria-checked');
+  check('the private room: the panel opens on the mode this browser plays', lit === 'true', `aria-checked ${lit}`);
+  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, 'mode-private-room.png') });
+  await page.click('.sh-modal--room [data-id="create"]');
+  const room = await waitForRoom(before);
+  check('the private room: the room plays the chosen mode, not a fixed one', !!room && room.settings.mode === 'tdm',
+    room ? `room mode ${room.settings.mode}` : 'no room');
+  if (room) check('the private room: the score limit is that mode\'s default', room.settings.scoreLimit === 5, `limit ${room.settings.scoreLimit}`);
+  await page.close();
+}
+
+// ------------------------------------------------------------------ 3: the lobby --
+{
+  const before = roomCodes();
+  const page = await newPage(chooses('tdm'));
+  await page.goto(base, { waitUntil: 'load' });
+  await page.waitForSelector('[data-id="private"]', { timeout: 60000 });
+  await page.click('[data-id="private"]');
+  await page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: 15000 });
+  await page.click('.sh-modal--room [data-id="create"]');
+  await page.waitForSelector('.sh-lobby__modeblock [data-id="mode-ffa"]', { timeout: 30000 });
+  // The strip is there, in the room, and a press on a plate is the room's new mode.
+  await page.click('.sh-lobby__modeblock [data-id="mode-ffa"]');
+  await sleep(1500);
+  const room = await waitForRoom(before);
+  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, 'mode-lobby.png') });
+  check('the lobby: a press on the strip is the room\'s new mode', !!room && room.settings.mode === 'ffa',
+    room ? `room mode ${room.settings.mode}` : 'no room');
+  await page.click('.sh-lobby__start');
+  const playing = await waitForMatch(room);
+  check('the lobby: the match opens in the mode the strip shows', !!playing && playing.match.mode.id === 'ffa',
+    playing ? `match mode ${playing.match.mode.id}` : 'no match');
+  if (playing) check('the lobby: the score limit is the new mode\'s default', playing.settings.scoreLimit === 5, `limit ${playing.settings.scoreLimit}`);
+  await page.close();
+}
+
+// ------------------------------------------------------------------ 4: the portal --
+{
+  // The portal launch goes out during the boot, before the game is made: the browser's chosen mode
+  // is the only choice there is, so it has to travel with it.
+  const before = roomCodes();
+  const page = await newPage(
+    chooses('tdm') +
+      "\ntry {\n  const rawSend = WebSocket.prototype.send;\n  WebSocket.prototype.send = function (data) {\n    try {\n      if (typeof data === 'string') {\n        (window.__raw = window.__raw || []).push(data.slice(0, 200));\n        const msg = JSON.parse(data);\n        if (msg && msg.t) (window.__sent = window.__sent || []).push(msg);\n      }\n    } catch {}\n    return rawSend.call(this, data);\n  };\n} catch {}",
+  );
+  await page.goto(base + '?portal=crazygames', { waitUntil: 'load' });
+  let sent = [];
+  let quick = null;
+  const until = Date.now() + 60000;
+  while (Date.now() < until && !quick) {
+    sent = await page.evaluate(() => window.__sent || []);
+    quick = sent.find((m) => m.t === 'quickPlay') || null;
+    if (!quick) await sleep(250);
+  }
+  const raw = await page.evaluate(() => window.__raw || []);
+  check('the portal: the launch\'s Quick Play carries the chosen mode', !!quick && quick.mode === 'tdm',
+    quick ? `mode ${JSON.stringify(quick.mode)}` : `no quick play sent (${raw.length} frames sent: ${raw.slice(0, 3).join(' | ')})`);
+  const room = await waitForRoom(before, 20000);
+  check('the portal: the match opens in the chosen mode', !!room && room.settings.mode === 'tdm',
+    room ? `room mode ${room.settings.mode}` : 'no match');
+  await page.close();
+}
+
+if (errors.length) console.log('PAGE ERRORS: ' + errors.slice(0, 5).join(' | '));
+await browser.close();
+await server.close();
+const failed = results.filter((r) => !r).length;
+console.log(failed ? `${failed} check(s) failed` : 'every mode path is right');
+process.exit(failed ? 1 : 0);

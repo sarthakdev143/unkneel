@@ -1,6 +1,7 @@
 // Private room (CONTRACT 9.12): Home's PRIVATE ROOM tile opens this small dialog, the two ways into
-// a room in one place. CREATE ROOM (the dialog's one filled button) opens a room this player hosts;
-// under it a code field (five characters) and JOIN. A refusal shows on the field and as a toast
+// a room in one place. Over CREATE ROOM (the dialog's one filled button) sits the mode the new room
+// will play (CONTRACT 4.2): the mode this browser plays, changeable in one press. Under the button a
+// code field (five characters) and JOIN. A refusal shows on the field and as a toast
 // (menuJoin.js, joinFieldError). Both wait for the server and for an answer to the last request.
 // Keys and a pad: Up / Down walk the three controls (also out of the field); Enter in the field
 // joins; Esc (pad B) closes.
@@ -17,6 +18,8 @@ import { cleanRoomCode } from './model.js';
 import { claimCallsign } from './callsign.js';
 import { armClick } from './menuNav.js';
 import { createMenuJoinFeedback } from './menuJoin.js';
+import { createModeChooser } from './modeChooser.js';
+import { readHomeMode, writeHomeMode } from './homeMode.js';
 
 const PENDING_MS = 3000;
 
@@ -27,12 +30,22 @@ export function createRoomPanel(ctx, shell) {
   /** The name a room request goes out with (callsign.js): the one Home's chip shows, saved. */
   const name = () => claimCallsign(ctx);
 
+  // The mode the new room will play (CONTRACT 4.2): the one this browser plays, and the player may
+  // change it here - one press, in the picker's order. The browser remembers the change, so the next
+  // room and Home's PLAY are the same mode: a room never plays a mode the player did not choose.
+  let mode = readHomeMode();
+  const modeChooser = createModeChooser({
+    value: mode,
+    onChange: (id) => {
+      mode = id;
+      writeHomeMode(id);
+    },
+  });
   const create = h('button.sh-fill.sh-room__create', { type: 'button', data: { id: 'create', sound: 'confirm' } }, [h('span.sh-fill__label', { text: 'Create room' })]);
   armClick(create, () => {
     if (create.disabled) return;
     pendingUntil = performance.now() + PENDING_MS;
-    // A new private room plays Rise, the game's main mode, until its host picks another (9.12).
-    ctx.events.emit(EV.UI_CREATE_ROOM, { name: name(), settings: { mode: 'rise' } });
+    ctx.events.emit(EV.UI_CREATE_ROOM, { name: name(), settings: { mode } });
     sync(true);
   });
   const note = h('p.sh-room__note', { role: 'status' });
@@ -73,6 +86,7 @@ export function createRoomPanel(ctx, shell) {
     title: 'Private room',
     width: 440,
     body: [
+      modeChooser.el,
       create,
       h('div.sh-room__or', null, [h('span', { text: 'Or join with a code' })]),
       h('div.sh-room__joinrow', { role: 'group', 'aria-label': 'Join with a code' }, [code, joinBtn]),
@@ -81,8 +95,8 @@ export function createRoomPanel(ctx, shell) {
     onClose: () => shell.closePanel(true),
   });
 
-  // Up / Down walk create, the field and join (the field keeps Left / Right for its caret).
-  const stops = [create, code, joinBtn];
+  // Up / Down walk the mode's plates, create, the field and join (the field keeps Left / Right for its caret).
+  const stops = [...modeChooser.plates(), create, code, joinBtn];
   view.box.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     const at = stops.indexOf(/** @type {any} */ (e.target));
@@ -134,6 +148,9 @@ export function createRoomPanel(ctx, shell) {
     focusTarget: () => (create.disabled ? view.close || view.box : create),
     show() {
       pendingUntil = 0;
+      // The panel opens on the mode this browser plays (the panel's own choice was remembered too).
+      mode = readHomeMode();
+      modeChooser.setValue(mode);
       code.value = '';
       code.classList.remove('is-invalid');
       note.classList.remove('is-invalid');

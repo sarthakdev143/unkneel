@@ -369,7 +369,7 @@ test('lobby setup: rows that edit the room for the host; a guest has no setup', 
   withGlobals(() => {
     const { screen, events, opened } = mountLobby({ host: true });
     const rows = byClass(screen.el, 'sh-set');
-    assert.deepEqual(rows.map((r) => textOf(r.querySelector('.sh-set__label'))), ['Map', 'Mode', 'Score limit', 'Time limit', 'Bots', 'Bot skill', 'Visibility']);
+    assert.deepEqual(rows.map((r) => textOf(r.querySelector('.sh-set__label'))), ['Map', 'Rounds to win', 'Time limit', 'Bots', 'Bot skill', 'Visibility'], 'the mode is not a row: it is the strip above (CONTRACT 4.2)');
     const sent = [];
     events.on(EV.UI_UPDATE_ROOM_SETTINGS, (p) => sent.push(p.settings));
     settingRow(screen, 'scoreLimit').fire('click');
@@ -379,6 +379,7 @@ test('lobby setup: rows that edit the room for the host; a guest has no setup', 
     screen.dispose();
     const guest = mountLobby({ host: false });
     assert.ok(byClass(guest.screen.el, 'sh-lobby__setupbtn')[0].classList.contains('is-hidden'), 'a guest reads the rules line instead');
+    assert.ok(byClass(guest.screen.el, 'sh-lobby__modeblock')[0].classList.contains('is-hidden'), 'a guest cannot change the mode: no strip');
     guest.screen.dispose();
   });
 });
