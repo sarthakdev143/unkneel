@@ -8,6 +8,7 @@ import { createNet } from '../client/src/net/index.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { S2C, C2S, decode, encode, PROTOCOL_VERSION } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
+import { readHomeMode } from '../client/src/core/homeMode.js';
 
 const CONFIG = Object.freeze({ google: 'client.apps.googleusercontent.com', dev: true, support: '' });
 const LOADOUT = Object.freeze({ primary: 'kr7', secondary: 'p9', tactical: 'flash' });
@@ -261,7 +262,7 @@ test('account: UI_EQUIP / UI_SAVE_LOADOUT / UI_SET_READY / UI_PLAY_AGAIN send eq
     { t: C2S.EQUIP, kind: 'camo', id: 'sand' },
     { t: C2S.SAVE_LOADOUT, slot: 1, loadout: { ...LOADOUT, primary: 'longbow' } },
     { t: C2S.SET_READY, ready: true },
-    { t: C2S.PLAY_AGAIN, name: 'Operator-0412', loadout: LOADOUT },
+    { t: C2S.PLAY_AGAIN, name: 'Operator-0412', loadout: LOADOUT, mode: readHomeMode() },
   ]);
   assert.equal(a.settings.get('callsign'), 'Operator-0412', 'the callsign is saved as UI_QUICK_PLAY does');
   // Training in a connected page: the account's own messages still go (an equip, a saved slot); never a

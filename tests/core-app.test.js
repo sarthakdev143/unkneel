@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, FX_WAIT_MAX_MS, MATCH_WARM_MAX_MS, BOOT_LAUNCH_SHARE, LAUNCH_HOLD_MS, LAUNCH_FADE_MS, LAUNCH_SAY_MS } from '../client/src/app.js';
 import { EV } from '../shared/events.js';
 import { PHASE } from '../shared/constants.js';
+import { readHomeMode } from '../client/src/core/homeMode.js';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const settle = async () => {
@@ -872,7 +873,7 @@ test('CrazyGames\' plain launch: its Quick Play goes out during the boot as soon
   assert.match(qp.name, /^Operator-\d{4}$/, 'no saved callsign, no profile name: a generated one, as Home\'s chip would show');
   assert.equal(h.app.ctx.settings.get('callsign'), qp.name, 'saved, as claimCallsign saves the name a room request used');
   assert.deepEqual(qp.loadout, h.app.ctx.settings.get('loadout'));
-  assert.equal(qp.mode, undefined, 'PLAY\'s pool (Rise): no mode');
+  assert.equal(qp.mode, readHomeMode(), 'the launch plays the mode this browser plays (Rise to begin with)');
   assert.equal(h.app.launchQuickPlaySent(), true);
   // Another open (a repeated status) or profile on the same socket sends nothing more.
   await h.welcome(ACCOUNTS);
