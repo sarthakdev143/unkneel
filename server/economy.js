@@ -171,16 +171,22 @@ export function botPick(playerId, round, slotIndex, candidates) {
 }
 
 /**
- * The bots buy too (CONTRACT 6.9): at the break the server buys each bot a kit it can afford
- * - the primary first, then the sidearm, then the tactical - each the affordable item a
- * deterministic hash picks among. It is bought as a player buys: the same cost rule and the
- * same paid map. The kit goes to the bot's room record, so the next spawn carries it.
+ * The bots buy too (CONTRACT 6.9): at the break the server buys each bot the sidearm and the
+ * tactical it can afford - each the affordable item a deterministic hash picks among. It is bought
+ * as a player buys: the same cost rule and the same paid map. The kit goes to the bot's room
+ * record, so the next spawn carries it.
+ *
+ * A bot never trades its **primary**: the gun the roster gives it is the gun it plays with, and
+ * a bot that re-rolled it every round would not be the same fighter from one round to the next
+ * (a bot with a rifle in one round and a sniper in the next fights two different fights).
  * @param {any} p the bot's MatchPlayer @param {number} round the round the kit is bought for
  */
 export function buyBotKit(p, round) {
   const loadout = sanitizeLoadout(p.room.loadout);
   for (let i = 0; i < BUY_SLOTS.length; i++) {
     const slot = BUY_SLOTS[i];
+    // The primary is the bot's own: it is never traded (see above).
+    if (slot === 'primary') continue;
     const paid = p.paid[slot] || 0;
     const affordable = itemsFor(slot).filter((it) => it.price - paid <= p.credits);
     const pick = botPick(p.id, round, i, affordable);

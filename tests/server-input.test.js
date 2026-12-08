@@ -24,7 +24,10 @@ const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
 
 function live(loadout, settings = {}) {
   const h = createHarness({ humans: 2, settings });
-  if (loadout) h.clients[0].send(C2S.SET_LOADOUT, { loadout });
+  // The economy (6.9): the kit is bought, not chosen - the pre-round is the buy phase, so the kit a
+  // test wants is bought there (a tick first: the match is out of LOADING).
+  h.run(0.2);
+  if (loadout) h.buyKit(h.clients[0], loadout);
   h.run(LIVE_AFTER);
   assert.equal(h.match.phase, PHASE.LIVE);
   return h;

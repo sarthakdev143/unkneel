@@ -345,33 +345,14 @@ export class Room {
   setLoadout(id, loadout) {
     const record = this.players.get(id);
     if (!record) return fail(ERR.NOT_IN_ROOM);
-    // The economy (6.9): in an economy mode the kit is bought, not chosen. The Arsenal sets the kit the
-    // player brings into the match (in the lobby); once the match runs, only a purchase changes it.
+    // The kit is chosen in the lobby (the kit the player brings into the match) and nowhere else.
+    // The economy (6.9): in an economy mode it is bought, not chosen - only a purchase changes it
+    // once the match runs.
     if (hasEconomy(this.settings.mode) && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'The kit is bought, not chosen.');
     // Gun Game ignores the lobby gun once the match exists: the ladder is the loadout.
     if (this.settings.mode === 'gungame' && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Gun Game chooses the weapon.');
-  if (this.settings.mode === 'chamber' && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'One in the Chamber chooses the weapon.');
+    if (this.settings.mode === 'chamber' && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'One in the Chamber chooses the weapon.');
     record.loadout = sanitizeLoadout(loadout);
-    const match = this.match;
-    const mp = match?.players.get(id);
-    // The loadout can still be changed during the pre-round: re-equip in place.
-    if (mp && mp.hasEntity && mp.state.alive && match.phase === PHASE.PREROUND) {
-      const s = mp.state;
-      resetForSpawn(s, s.x, s.y, s.z, s.yaw, record.loadout);
-      mp.spawnedAt = match.time;
-      match.emitSpawn(mp);
-    } else if (mp && mp.hasEntity && mp.state.alive && match.phase === PHASE.LIVE) {
-      // The spawn swap (CONTRACT 4.2): in the first SPAWN_SWAP_MS of a life the change re-equips the
-      // body where it stands, at once (no spawn, no new protection, the window's end unmoved); after
-      // that it waits for the next spawn. The sender is told which: the time still left, or 0.
-      if (swapOpen(match, mp)) {
-        reequipInPlace(mp.state, record.loadout);
-        record.conn?.sendMsg(S2C.SPAWN_SWAP, { ms: Math.max(1, Math.ceil(mp.swapUntil - match.time)) });
-      } else {
-        mp.swapUntil = 0;
-        record.conn?.sendMsg(S2C.SPAWN_SWAP, { ms: 0 });
-      }
-    }
     this.broadcastState();
     return null;
   }
@@ -392,11 +373,13 @@ export class Room {
     if (!hasEconomy(this.settings.mode)) return fail(ERR.NOT_ALLOWED, 'This mode has no economy.');
     const mp = match.players.get(id);
     if (!mp) return fail(ERR.NOT_IN_ROOM);
-    // The buy window (6.9): the pre-round is the buy phase, and the first seconds of a life are a
-    // quick buy - the spawn swap window, which a loadout change used to own.
+    // The buy window (6.9): the pre-round is the buy phase, the first seconds of a life are a
+    // quick buy (the spawn swap window, which a loadout change used to own), and a dead player's
+    // board is the kit for the life they are waiting for.
     const inPreRound = match.phase === PHASE.PREROUND;
     const swapping = !inPreRound && mp.hasEntity && mp.state.alive && swapOpen(match, mp);
-    if (!inPreRound && !swapping) return fail(ERR.NOT_ALLOWED, 'The buy phase is over.');
+    const dead = !inPreRound && !swapping && mp.hasEntity && !mp.state.alive;
+    if (!inPreRound && !swapping && !dead) return fail(ERR.NOT_ALLOWED, 'The buy phase is over.');
     const result = buyItem(mp, slot, itemId);
     if (!result.ok) return fail(result.code, result.message);
     // The item already in that slot changes nothing: nothing is re-equipped and nothing is charged.

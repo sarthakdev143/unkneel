@@ -11,6 +11,7 @@
 import './pause.css';
 import { EV } from '../../../../shared/events.js';
 import { TEAM_NAMES, isTeamMode } from '../../../../shared/constants.js';
+import { kitPanelFor } from '../../../../shared/economy.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { modeName, formatClock } from './model.js';
@@ -90,7 +91,12 @@ export function createPausePanel(ctx, shell) {
     syncItems();
     focusEl(resume);
   }, { cls: 'sh-pause__item--tips', sound: 'click' });
-  const before = [resume, item('Loadout', () => shell.openPanel('loadout')), item('Settings', () => shell.openPanel('settings')), item('Controls', () => shell.openPanel('controls'))];
+  // The economy (6.9): in an economy match the kit is bought, not chosen, so the Arsenal is not opened
+  // there: the Pause's kit line opens the buy board instead, and says so.
+  const kitIsBuy = () => kitPanelFor(ctx.game?.getMatch?.()?.mode, ctx.session?.offline) === 'buy';
+  const kitLabel = h('span', { text: kitIsBuy() ? 'Buy' : 'Loadout' });
+  const kitItem = item(kitLabel, () => shell.openPanel(kitPanelFor(ctx.game?.getMatch?.()?.mode, ctx.session?.offline)));
+  const before = [resume, kitItem, item('Settings', () => shell.openPanel('settings')), item('Controls', () => shell.openPanel('controls'))];
   const after = [h('hr.sh-pause__rule'), leaveItem, confirm.el];
   const menu = h('nav.sh-pause__menu', { 'aria-label': 'Pause menu', data: { nav: 'v' } }, [...before, ...after]);
   let skipShown = false;
@@ -129,6 +135,8 @@ export function createPausePanel(ctx, shell) {
   function paint() {
     const match = ctx.game?.getMatch?.();
     if (!match) return;
+    // The economy (6.9): the Pause's kit line says what it opens.
+    setText(kitLabel, kitIsBuy() ? 'Buy' : 'Loadout');
     const map = getMapMeta(match.mapId)?.name || match.mapId;
     // Training: the range's map alone, no score and no clock (its match is a fabricated one).
     setText(where, practice ? map : `${map}  /  ${modeName(match.mode)}`);

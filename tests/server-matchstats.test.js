@@ -191,7 +191,7 @@ test('per weapon: a shotgun shell is one shot and one hit however many pellets l
   h.run(2);
   assert.equal(h.match.phase, PHASE.PREROUND);
   const [ca, cb] = h.clients;
-  ca.send(C2S.SET_LOADOUT, { loadout: { primary: 'hammer', secondary: 'judge', tactical: 'smoke' } });
+  h.buyKit(ca, { primary: 'hammer', secondary: 'judge', tactical: 'smoke' });
   h.run(LIVE_AFTER - 2 + 0.2);
   assert.equal(h.match.phase, PHASE.LIVE);
   const a = h.player(ca);

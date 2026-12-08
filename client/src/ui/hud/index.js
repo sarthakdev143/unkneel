@@ -409,7 +409,7 @@ export function createHud() {
         if (game.getMatch()?.mode === 'gungame') return;
         // The economy (6.9): in an economy match the kit is bought, not chosen - the key opens the buy
         // board, and the Arsenal is not opened in a match at all.
-        const panel = kitPanelFor(game.getMatch()?.mode);
+        const panel = kitPanelFor(game.getMatch()?.mode, ctx.session?.offline);
         // Play of the Match (7.5): the match is over, its Debrief comes next.
         if (game.getReplay?.()?.kind === 'potm') return;
         // Alive in the live round only in the spawn swap window (4.3), while a change still applies at once.

@@ -343,7 +343,7 @@ export function createShell() {
     if (ctx.params.nohud && ctx.app.isInMatch()) return undefined;
     if (top() === name) return undefined;
     pendingPanel = null;
-    if (name === 'loadout') boardInWindow = false;
+    if (name === 'loadout' || name === 'buy') boardInWindow = false;
     if (!factoryOf(name)) return openWhenLoaded(name);
     let view = null;
     try {
@@ -455,7 +455,7 @@ export function createShell() {
    * the board is up; the pre-round's board keeps its own rule (closesOnLive).
    */
   function syncSwapBoard() {
-    if (!stack.includes('loadout') || !inMatch()) {
+    if (!(stack.includes('loadout') || stack.includes('buy')) || !inMatch()) {
       boardInWindow = false;
       return;
     }

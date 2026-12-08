@@ -85,7 +85,7 @@ export function createDeathCard(hud) {
     hud.emit(EV.UI_SOUND, { id: 'click' });
     // The economy (6.9): in an economy match the kit is bought, not chosen.
     const mode = hud.ctx.game?.getMatch?.()?.mode || '';
-    hud.emit(EV.UI_OPEN_PANEL, { panel: kitPanelFor(mode) });
+    hud.emit(EV.UI_OPEN_PANEL, { panel: kitPanelFor(mode, hud.ctx.session?.offline) });
   });
   button.addEventListener('mouseenter', () => hud.emit(EV.UI_SOUND, { id: 'hover' }));
 
@@ -123,7 +123,7 @@ export function createDeathCard(hud) {
     loadoutKey.textContent = key;
     setLoadoutUnbound(key === '');
     // The economy (6.9): the kit is bought, not chosen, in an economy match.
-    const economy = hasEconomy(hud.ctx.game?.getMatch?.()?.mode);
+    const economy = hasEconomy(hud.ctx.game?.getMatch?.()?.mode) && !hud.ctx.session?.offline;
     const label = !prompt
       ? (economy ? 'Buy' : 'Change loadout')
       : key

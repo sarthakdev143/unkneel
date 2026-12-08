@@ -10,6 +10,7 @@
 
 import './buy.css';
 import { EV } from '../../../../shared/events.js';
+import { PHASE } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { BUY_SLOTS, itemsFor, purchase } from '../../../../shared/economy.js';
 import { h, setText, setClass } from './dom.js';
@@ -56,8 +57,18 @@ export function createBuyPanel(ctx, shell) {
 
   /** The ledger the server last sent: the balance, the loss streak, the kit and what it paid for each slot. */
   const economy = () => ctx.game?.getEconomy?.() || null;
-  /** The buy phase is the pre-round (6.9): a purchase outside it is refused by the server. */
-  const inBuyPhase = () => ctx.game?.getPhase?.() === 1;
+  /**
+   * The buy window (6.9): the pre-round (the buy phase), the spawn swap window (the quick buy - the
+   * first seconds of a life, where the kit can still change at once, for a price), or a dead player's
+   * board (the kit for the life they are waiting for). A purchase outside the window is refused by
+   * the server.
+   */
+  const inBuyPhase = () => {
+    if (ctx.game?.getPhase?.() === PHASE.PREROUND) return true;
+    if ((ctx.game?.getSpawnSwap?.() || 0) > 0) return true;
+    const view = ctx.game?.getLocalView?.();
+    return !!view?.active && !view.alive;
+  };
 
   /**
    * Buy an item: the board asks, the server decides. The balance that comes back in the next

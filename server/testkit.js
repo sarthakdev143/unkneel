@@ -162,6 +162,20 @@ export function createHarness({ humans = 2, settings = {}, bots = null, start = 
     player(c) {
       return h.match.players.get(c.id);
     },
+    /**
+     * A purchase (CONTRACT 6.9): in an economy match the kit is bought, not chosen, so a test that
+     * wants a specific gun buys it. The credits it spends are set first: a test is not a match.
+     * @param {any} c the client @param {string} slot @param {string} id
+     */
+    buy(c, slot, id) {
+      h.player(c).credits = 5000;
+      c.send(C2S.BUY, { slot, id });
+      h.drain();
+    },
+    /** The whole kit, bought slot by slot (the price of each, at the server's own rule). */
+    buyKit(c, loadout) {
+      for (const slot of ['primary', 'secondary', 'tactical']) h.buy(c, slot, loadout[slot]);
+    },
     drain() {
       for (const c of clients) c.drain();
     },

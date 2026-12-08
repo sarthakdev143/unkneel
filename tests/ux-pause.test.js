@@ -112,7 +112,7 @@ if (canStubCss) {
 }
 const domOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
-async function withPause(run, params = {}) {
+async function withPause(run, params = {}, mode = 'tdm') {
   const { createFakeDom } = await import('../client/src/ui/hud/dev/fakeDom.js');
   const saved = { document: globalThis.document, window: globalThis.window };
   const dom = createFakeDom();
@@ -137,7 +137,7 @@ async function withPause(run, params = {}) {
       params,
       session: createSessionKind(params),
       game: {
-        getMatch: () => ({ mapId: 'drydock', mode: 'tdm' }),
+        getMatch: () => ({ mapId: 'drydock', mode }),
         getTeamScores: () => [34, 29],
         getPhaseTimeLeft: () => 252000,
       },
@@ -166,7 +166,7 @@ test('the menu: real buttons in one Up / Down group, in the drawn order, Resume 
     assert.equal(menu.dataset.nav, 'v', 'the arrows and the d-pad walk it');
     const items = all(menu, 'sh-pause__item');
     assert.deepEqual(items.map((b) => b.tagName), ['BUTTON', 'BUTTON', 'BUTTON', 'BUTTON', 'BUTTON'], 'pad A clicks a focused button');
-    assert.deepEqual(items.map((b) => dom.textOf(b)), ['Resume', 'Loadout', 'Settings', 'Controls', 'Leave match']);
+    assert.deepEqual(items.map((b) => dom.textOf(b)), ['Resume', 'Buy', 'Settings', 'Controls', 'Leave match'], 'the kit line says Buy in an economy match (6.9)');
     assert.equal(view.focusTarget(), items[0], 'Resume takes the first focus');
     assert.equal(items[0].dataset.navFirst, '', 'and is where the first arrow lands');
     assert.ok(items[4].classList.contains('sh-pause__item--leave'));
@@ -178,7 +178,7 @@ test('each item does what it says; Resume closes by the player\'s hand (the lock
   await withPause(({ dom, view, calls }) => {
     const items = all(view.el, 'sh-pause__item');
     for (const b of items) b.fire('click');
-    assert.deepEqual(calls, ['close:true', 'open:loadout', 'open:settings', 'open:controls'], 'LEAVE MATCH never leaves on its own');
+    assert.deepEqual(calls, ['close:true', 'open:buy', 'open:settings', 'open:controls'], 'LEAVE MATCH never leaves on its own; the kit line opens the buy board');
     const ask = all(view.el, 'sh-confirm')[0];
     assert.equal(ask.hidden, false, 'it asks');
     assert.equal(dom.textOf(all(ask, 'sh-confirm__ask')[0]), "Leave the match? You lose this match's XP.");
@@ -193,6 +193,21 @@ test('each item does what it says; Resume closes by the player\'s hand (the lock
     all(ask, 'sh-confirm__go')[0].fire('click');
     assert.deepEqual(calls.slice(4), ['closeAll', 'leave'], 'LEAVE leaves');
   });
+});
+
+test('the kit line: an economy match says Buy and opens the buy board; a mode with no economy says Loadout and opens the Arsenal', domOpts, async () => {
+  await withPause(({ dom, view, calls }) => {
+    const items = all(view.el, 'sh-pause__item');
+    assert.equal(dom.textOf(items[1]), 'Buy', 'an economy match (a TDM): the kit is bought, not chosen (6.9)');
+    items[1].fire('click');
+    assert.deepEqual(calls, ['open:buy'], 'the buy board, not the Arsenal');
+  });
+  await withPause(({ dom, view, calls }) => {
+    const items = all(view.el, 'sh-pause__item');
+    assert.equal(dom.textOf(items[1]), 'Loadout', 'a mode with no economy: the Arsenal is the kit screen');
+    items[1].fire('click');
+    assert.deepEqual(calls, ['open:loadout']);
+  }, {}, 'gungame');
 });
 
 test('one selection: the pointer moves the focus, so the tick follows the mouse and the keys alike', domOpts, async () => {

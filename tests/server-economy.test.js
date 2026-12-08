@@ -10,7 +10,8 @@ import { applyDamage } from '../server/combat.js';
 import { payRound, buyBotKit, botPick } from '../server/economy.js';
 import { C2S } from '../shared/protocol.js';
 import { initMaps } from '../shared/maps/index.js';
-import { PHASE, HEALTH_MAX, PREROUND_MS } from '../shared/constants.js';
+import { PHASE, HEALTH_MAX, PREROUND_MS, RESPAWN_DELAY, SPAWN_SWAP_MS } from '../shared/constants.js';
+import { swapOpen } from '../server/spawnSwap.js';
 import {
   START_CREDITS, KILL_CREDITS, ROUND_WIN_CREDITS, ROUND_LOSS_CREDITS, ROUND_STREAK_CREDITS, ROUND_STREAK_LONG_CREDITS,
   CREDIT_CAP, BUY_SLOTS, priceOf, itemsFor, roundCredit,
@@ -144,6 +145,72 @@ test('the buy phase is the pre-round: outside it, a purchase is refused', () => 
   assert.equal(c.conn.errors[0].code, 'NOT_ALLOWED');
 });
 
+/**
+ * A player in the live round whose life has just begun: the spawn swap window is open, so the kit
+ * can still change at once - the quick buy (6.9). The player is killed and comes back, because the
+ * window opens at a spawn and the pre-round's own window is only the spawn protection's.
+ * @param {any} h the harness @returns {any} the local MatchPlayer, alive with its window open
+ */
+function respawned(h) {
+  h.run(PREROUND_MS / 1000 + 0.5);
+  const c = h.clients[0];
+  const mp = h.player(c);
+  const killer = h.match.players.get(h.clients[1].id);
+  mp.state.spawnProt = 0;
+  applyDamage(h.match, mp, killer.id, 400, 'p9', 0, mp.state.x, mp.state.y + 1, mp.state.z, killer.state.x, killer.state.y + 1, killer.state.z);
+  h.run(RESPAWN_DELAY + 0.5);
+  assert.equal(h.match.phase, PHASE.LIVE, 'the round is still live: a side is not wiped');
+  assert.ok(mp.state.alive, 'the player is back in the world');
+  assert.ok(swapOpen(h.match, mp), 'the spawn swap window is open: the first seconds of a life');
+  return { c, mp };
+}
+
+test('the quick buy: in the spawn swap window a purchase applies at once', () => {
+  const h = createHarness({ humans: 3, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  const { c, mp } = respawned(h);
+  const before = mp.credits;
+  c.send(C2S.BUY, { slot: 'tactical', id: 'smoke' });
+  c.drain();
+  assert.equal(c.conn.errors.length, 0, 'the purchase inside the window is not refused');
+  assert.equal(mp.credits, before - priceOf('tactical', 'smoke'), 'the balance paid the price');
+  assert.equal(mp.room.loadout.tactical, 'smoke', 'the kit moved with the balance');
+  assert.equal(mp.state.tactical, 'smoke', 'the tactical in the hands changed at once');
+});
+
+test('the quick buy ends with its window: a purchase after it is refused', () => {
+  const h = createHarness({ humans: 3, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  const { c, mp } = respawned(h);
+  h.run(SPAWN_SWAP_MS / 1000 + 0.2);
+  assert.ok(!swapOpen(h.match, mp), 'the window has closed');
+  const before = mp.credits;
+  c.send(C2S.BUY, { slot: 'tactical', id: 'smoke' });
+  c.drain();
+  assert.equal(mp.credits, before, 'the balance is untouched');
+  assert.equal(c.conn.errors.length, 1);
+  assert.equal(c.conn.errors[0].code, 'NOT_ALLOWED');
+  assert.equal(c.conn.errors[0].message, 'The buy phase is over.', 'the window is what closed it: not the credits');
+});
+
+test('a dead player\'s board: the kit they buy is the kit they spawn with', () => {
+  const h = createHarness({ humans: 3, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  h.run(PREROUND_MS / 1000 + 0.5);
+  const c = h.clients[0];
+  const mp = h.player(c);
+  const killer = h.match.players.get(h.clients[1].id);
+  mp.state.spawnProt = 0;
+  applyDamage(h.match, mp, killer.id, 400, 'p9', 0, mp.state.x, mp.state.y + 1, mp.state.z, killer.state.x, killer.state.y + 1, killer.state.z);
+  h.tick();
+  assert.equal(mp.state.alive, false, 'the player is dead');
+  const before = mp.credits;
+  c.send(C2S.BUY, { slot: 'tactical', id: 'smoke' });
+  c.drain();
+  assert.equal(c.conn.errors.length, 0, 'the board of a dead player is a buy window');
+  assert.equal(mp.credits, before - priceOf('tactical', 'smoke'), 'the balance paid the price');
+  assert.equal(mp.room.loadout.tactical, 'smoke', 'the kit moved');
+  h.runUntil(() => mp.state.alive, RESPAWN_DELAY + 2);
+  assert.equal(mp.state.tactical, 'smoke', 'and the next life carries it');
+});
+
 test('a mode with no economy has no buy phase at all', () => {
   const h = createHarness({ humans: 2, settings: { mode: 'gungame', botCount: 0, scoreLimit: 12 } });
   h.tick();
@@ -223,17 +290,37 @@ test('the pay reaches the player: the round\'s end tells it the balance it carri
 
 // ----------------------------------------------------------- the bots ---
 
-test('the bots buy too: a kit it can afford, and the same kit in the same round', () => {
+test('the bots buy too: the sidearm and the tactical, never the primary, and only what they can pay for', () => {
   const bot = fakePlayer(7, 1, { credits: 5000, isBot: true });
+  const before = { ...bot.room.loadout };
   buyBotKit(bot, 3);
-  const bought = bot.room.loadout.primary;
-  assert.notEqual(bought, 'kr7', 'the bot bought a primary');
-  assert.ok(bot.credits < 5000, 'the bot paid for it');
-  assert.ok(priceOf('primary', bought) <= 5000, 'the bot bought something it could afford');
+  assert.equal(bot.room.loadout.primary, before.primary,
+    'the gun the roster gives a bot is the gun it plays with: it is never traded');
+  for (const slot of BUY_SLOTS) {
+    const item = bot.room.loadout[slot];
+    if (item === before[slot]) continue;
+    assert.equal(bot.paid[slot], priceOf(slot, item), `the ${slot} it bought was paid for at its price`);
+    assert.ok(bot.paid[slot] <= 5000, `the ${slot} it bought is one it could afford`);
+  }
+  assert.ok(bot.credits >= 0, 'the balance never goes below zero');
   // The same bot in the same round buys the same thing: no dice anywhere in the server.
   const again = fakePlayer(7, 1, { credits: 5000, isBot: true });
   buyBotKit(again, 3);
-  assert.equal(again.room.loadout.primary, bought, 'the same bot buys the same kit in the same round');
+  assert.deepEqual(again.room.loadout, bot.room.loadout, 'the same bot buys the same kit in the same round');
+});
+
+test('the bots do shop: over a roster and a few rounds the sidearm or the tactical changes', () => {
+  let bought = 0;
+  for (let id = 1; id <= 8; id++) {
+    for (let round = 1; round <= 4; round++) {
+      const bot = fakePlayer(id, 1, { credits: 5000, isBot: true });
+      const before = { ...bot.room.loadout };
+      buyBotKit(bot, round);
+      assert.equal(bot.room.loadout.primary, before.primary, 'the primary is never traded');
+      if (bot.room.loadout.secondary !== before.secondary || bot.room.loadout.tactical !== before.tactical) bought++;
+    }
+  }
+  assert.ok(bought > 0, `the bots buy something (${bought} of 32 rounds)`);
 });
 
 test('a bot with no credits buys nothing it cannot pay for', () => {

@@ -3,6 +3,10 @@
 // opens at the spawn, closes for good on the first shot, throw, knife, or damage taken or dealt, and at
 // SPAWN_SWAP_MS; a change after that waits for the next spawn, as before. A swap never extends the
 // window, never refreshes the spawn protection, and never gives more than the new kit's spawn ammo.
+//
+// The economy (6.9) changed how the change is asked for: in an economy match the kit is bought, not
+// chosen, so the window is a quick buy - the purchase applies at once inside it and is refused outside
+// it. These tests buy the kit they used to choose; the window's own rules are what is under test.
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,6 +56,21 @@ function respawned(settings = {}) {
 }
 
 const setLoadout = (c, loadout) => c.send(C2S.SET_LOADOUT, { loadout });
+
+/**
+ * The quick buy (CONTRACT 6.9): in an economy match the kit is bought, not chosen, so the change inside
+ * the window is a purchase - it applies at once, and outside the window it is refused. The credits it
+ * spends are set first: a test is not a match, and the balance is the server's own number.
+ * @param {any} c the client @param {any} mp its MatchPlayer @param {any} loadout the kit to buy
+ */
+const buySlot = (c, mp, slot, id) => {
+  mp.credits = 5000;
+  c.send(C2S.BUY, { slot, id });
+  c.drain();
+};
+const buyKit = (c, mp, loadout) => {
+  for (const slot of ['primary', 'secondary', 'tactical']) buySlot(c, mp, slot, loadout[slot]);
+};
 
 test('the wire: spawnSwap is a server message of its own, protocol 22, and the window is a shared constant (BUILD_ID)', () => {
   assert.equal(S2C.SPAWN_SWAP, 'spawnSwap');
@@ -120,53 +139,52 @@ test('a respawn opens the window: the server says so to that player alone, for S
   assert.equal(swaps(a).length, aSwaps, 'nothing for the other player');
 });
 
-test('inside the window a change re-equips at once: the new guns with full ammo, the same place, health and facing; no spawn, no new protection', () => {
+test('inside the window a purchase re-equips at once: the new guns with full ammo, the same place, health and facing; no spawn, no new protection', () => {
   const { h, b, pb, sb } = respawned();
   h.run(0.5);
   const spawnedAt = pb.spawnedAt;
   const at = { x: sb.x, y: sb.y, z: sb.z, yaw: sb.yaw, health: sb.health, prot: sb.spawnProt };
   const events = b.events.length;
-  setLoadout(b, LONGBOW);
+  const swapUntil = pb.swapUntil;
+  buyKit(b, pb, LONGBOW);
   assert.deepEqual(b.conn.errors, []);
   assert.deepEqual([...sb.weapons], ['longbow', 'judge'], 'in the hands at once, not at the next spawn');
   assert.equal(sb.tactical, 'smoke');
   assert.deepEqual([...sb.ammo], [WEAPONS.longbow.magSize, WEAPONS.judge.magSize]);
   assert.deepEqual({ x: sb.x, y: sb.y, z: sb.z, yaw: sb.yaw, health: sb.health, prot: sb.spawnProt }, at);
   assert.equal(pb.spawnedAt, spawnedAt, 'the protection is not restarted');
-  assert.ok(swaps(b).slice(-1)[0] > 0 && swaps(b).slice(-1)[0] < SPAWN_SWAP_MS, 'confirmed with the time the window still has');
+  assert.equal(pb.swapUntil, swapUntil, 'the window does not move: it ends when it ended');
   h.run(0.2);
   assert.equal(b.events.slice(events).filter((e) => e.type === 'spawn').length, 0, 'an in-place swap is no spawn (others see the gun change in the players row)');
   assert.equal(b.self.weapons[0], 'longbow', 'the snapshot carries the new kit');
+  assert.ok(pb.credits < 5000, 'the balance paid for the kit');
   h.run(SPAWN_PROTECTION);
   assert.equal(sb.spawnProt, 0, 'the protection ran out on the first spawn\'s clock');
 });
 
-test('one life, several swaps: each inside the window applies, none moves its end', () => {
-  const { h, b, sb } = respawned();
+test('one life, several purchases: each inside the window applies, none moves its end', () => {
+  const { h, b, pb, sb } = respawned();
   h.run(1);
-  setLoadout(b, LONGBOW);
+  buyKit(b, pb, LONGBOW);
   assert.equal(sb.weapons[0], 'longbow');
   h.run(2);
-  setLoadout(b, HAMMER);
+  buyKit(b, pb, HAMMER);
   assert.equal(sb.weapons[0], 'hammer');
-  const left = swaps(b).slice(-1)[0];
+  const left = pb.swapUntil - h.match.time;
   assert.ok(left > 0 && left <= SPAWN_SWAP_MS - 3000 + TICK_MS * 3, `the window is not extended (${left} ms left)`);
   h.run((SPAWN_SWAP_MS - 3000) / 1000 + 0.1);
-  setLoadout(b, LONGBOW);
-  assert.equal(sb.weapons[0], 'hammer', 'past SPAWN_SWAP_MS after the spawn: next life');
+  buyKit(b, pb, LONGBOW);
+  assert.equal(sb.weapons[0], 'hammer', 'past SPAWN_SWAP_MS after the spawn: the window is closed, the kit stays');
 });
 
-test('the window closes at SPAWN_SWAP_MS: a later change waits for the next spawn, and the server says it is closed', () => {
-  const { h, b, pa, pb, sb } = respawned();
+test('the window closes at SPAWN_SWAP_MS: a later purchase is refused, and the kit is the one it carried', () => {
+  const { h, b, pb, sb } = respawned();
   h.run(SPAWN_SWAP_MS / 1000 + 0.1);
-  setLoadout(b, LONGBOW);
+  buySlot(b, pb, 'primary', 'longbow');
   assert.deepEqual([...sb.weapons], [DEFAULT_LOADOUT.primary, DEFAULT_LOADOUT.secondary], 'not now');
-  assert.equal(swaps(b).slice(-1)[0], 0, 'the change was taken for the next spawn: closed');
-  assert.deepEqual(b.conn.errors, []);
-  // The next life takes it.
-  applyDamage(h.match, pb, pa.id, 1000, 'kr7', ZONE.HEAD, sb.x, sb.y + 1.6, sb.z, sb.x + 3, sb.y + 1.6, sb.z);
-  h.runUntil(() => sb.alive, RESPAWN_DELAY + 2);
-  assert.equal(sb.weapons[0], 'longbow');
+  assert.equal(b.conn.errors.length, 1, 'the purchase outside the window is refused');
+  assert.equal(b.conn.errors[0].message, 'The buy phase is over.');
+  assert.equal(pb.room.loadout.primary, DEFAULT_LOADOUT.primary, 'and the kit is the one it carried');
 });
 
 /** Past any draw (the longest is 0.54 s), well inside the window. */
@@ -212,54 +230,55 @@ const CLOSERS = {
 };
 
 for (const [name, close] of Object.entries(CLOSERS)) {
-  test(`the window closes on ${name}: the server says so once, and the next change waits for the next spawn`, () => {
-    const { h, a, b, sb } = respawned();
+  test(`the window closes on ${name}: the server says so once, and a purchase after it is refused`, () => {
+    const { h, a, b, pb, sb } = respawned();
     const before = swaps(b).length;
     close(h, b, a);
     assert.deepEqual(swaps(b).slice(before), [0], 'closed, said once');
     h.tick();
     const weapons = [...sb.weapons];
-    setLoadout(b, LONGBOW);
-    assert.deepEqual([...sb.weapons], weapons, 'pending: the hands keep what they have');
-    assert.equal(swaps(b).slice(-1)[0], 0);
-    assert.equal(h.player(b).room.loadout.primary, 'longbow', 'kept for the next spawn');
+    buySlot(b, pb, 'primary', 'longbow');
+    assert.deepEqual([...sb.weapons], weapons, 'the hands keep what they have');
+    assert.equal(b.conn.errors.length, 1, 'the purchase is refused: the window is closed');
+    assert.equal(b.conn.errors[0].message, 'The buy phase is over.');
+    assert.equal(pb.room.loadout.primary, DEFAULT_LOADOUT.primary, 'and the kit is unchanged');
   });
 }
 
-test('no ammo farming: a swap gives the new kit its spawn ammo and grenades, never more, and a spent grenade closes the window', () => {
-  const { h, b, sb } = respawned();
+test('no ammo farming: a purchase gives the new kit its spawn ammo and grenades, never more, and a spent grenade closes the window', () => {
+  const { h, b, pb, sb } = respawned();
   h.run(0.3);
-  setLoadout(b, LONGBOW);
-  setLoadout(b, HAMMER);
-  setLoadout(b, LONGBOW);
+  buyKit(b, pb, LONGBOW);
+  buyKit(b, pb, HAMMER);
+  buyKit(b, pb, LONGBOW);
   assert.deepEqual([...sb.ammo, ...sb.reserve], [WEAPONS.longbow.magSize, WEAPONS.judge.magSize, WEAPONS.longbow.reserve, WEAPONS.judge.reserve]);
   assert.deepEqual([sb.lethalCount, sb.tacticalCount], [EQUIPMENT[LETHAL_ID].count, EQUIPMENT.smoke.count]);
   // Throw the frag: the window is gone, so the next change cannot hand it back.
   CLOSERS.throw(h, b);
-  setLoadout(b, HAMMER);
+  buyKit(b, pb, HAMMER);
   assert.equal(sb.lethalCount, 0, 'the frag stays spent');
   assert.equal(sb.weapons[0], 'longbow');
 });
 
-test('the sidearm out: a swap keeps it in the hands, and the cmds on their way (slot 1) start no switch back and forth', () => {
-  const { h, b, sb } = respawned();
+test('the sidearm out: a purchase keeps it in the hands, and the cmds on their way (slot 1) start no switch back and forth', () => {
+  const { h, b, pb, sb } = respawned();
   h.run(0.5);
   b.slot = 1;
   h.runUntil(() => sb.slot === 1 && sb.switchTimer <= 0, 2);
-  setLoadout(b, LONGBOW);
+  buyKit(b, pb, LONGBOW);
   assert.equal(sb.weapons[1], 'judge');
   assert.equal(sb.slot, 1);
   h.run(0.6);
   assert.deepEqual([sb.slot, sb.nextSlot], [1, -1], 'no holster to another slot');
 });
 
-test('the pre-round keeps its own rule: a change re-equips in place with a spawn, as before', () => {
+test('the pre-round keeps its own rule: a purchase re-equips in place with a spawn, as before', () => {
   const h = createHarness({ humans: 1 });
   h.run(0.5);
   assert.equal(h.match.phase, PHASE.PREROUND);
   const [a] = h.clients;
   const events = a.events.length;
-  setLoadout(a, LONGBOW);
+  buySlot(a, h.player(a), 'primary', 'longbow');
   assert.equal(h.player(a).state.weapons[0], 'longbow');
   h.run(0.2);
   assert.equal(a.events.slice(events).filter((e) => e.type === 'spawn').length, 1);
@@ -280,17 +299,18 @@ test('a spawn before the round is live opens a window only as long as its spawn 
   const opened = swaps(late).filter((ms) => ms > 0);
   assert.deepEqual(opened, [SPAWN_SWAP_MS], 'a spawn in the live round: the whole window');
   assert.ok(pl.swapUntil > h.match.time + SPAWN_PROTECTION * 1000, 'live: longer than the protection');
-  // The first player's pre-round window is long over in the live round: a change waits.
-  setLoadout(a, LONGBOW);
-  assert.equal(p.state.weapons[0], DEFAULT_LOADOUT.primary);
-  assert.equal(swaps(a).slice(-1)[0], 0);
+  // The first player's pre-round window is long over in the live round: a purchase is refused.
+  const weapons = [...p.state.weapons];
+  buyKit(a, p, LONGBOW);
+  assert.deepEqual([...p.state.weapons], weapons, 'the hands keep what they have');
+  assert.equal(p.room.loadout.primary, DEFAULT_LOADOUT.primary, 'and the kit is unchanged');
 });
 
 test('a RISE match (the guided first match is one) has the same window; Gun Game has none, and bots never get one', () => {
   const rise = respawned({ mode: 'rise' });
   assert.deepEqual(swaps(rise.b).slice(-1), [SPAWN_SWAP_MS]);
   rise.h.run(0.5);
-  setLoadout(rise.b, LONGBOW);
+  buyKit(rise.b, rise.pb, LONGBOW);
   assert.equal(rise.sb.weapons[0], 'longbow');
 
   const gun = respawned({ mode: 'gungame' });
@@ -301,13 +321,13 @@ test('a RISE match (the guided first match is one) has the same window; Gun Game
   for (const p of bots.match.players.values()) if (p.room.isBot) assert.equal(p.swapUntil, 0, 'bots are unchanged');
 });
 
-test('each window is its own player\'s: a change from one whose window closed long ago re-equips nobody', () => {
+test('each window is its own player\'s: a purchase from one whose window closed long ago re-equips nobody', () => {
   const { h, a, pa, sb } = respawned();
   h.run(0.3);
   const aWeapons = [...pa.state.weapons];
-  setLoadout(a, LONGBOW);
+  buySlot(a, pa, 'primary', 'longbow');
   assert.deepEqual([...pa.state.weapons], aWeapons, 'a spawned before the round went live: its window is over');
-  assert.equal(swaps(a).slice(-1)[0], 0);
+  assert.equal(a.conn.errors.length, 1, 'the purchase is refused: that window is closed');
   assert.equal(weaponIndex(sb.weapons[0]), weaponIndex(DEFAULT_LOADOUT.primary), 'and the other player\'s kit is untouched');
 });
 
@@ -334,6 +354,13 @@ test('the guided first match (a newcomer\'s first PLAY) has the same window', as
   for (let i = 0; i < 600 && !me.state.alive; i++) pump(TICK_MS / 1000);
   assert.equal(me.state.alive, true);
   assert.deepEqual(swaps({ conn }).slice(-1), [SPAWN_SWAP_MS]);
+  // The guided match is a Rise match, and Rise has an economy (6.9): the kit is bought there, not
+  // chosen, so a free change is refused - and the window is the quick buy.
   manager.handle(conn, { t: C2S.SET_LOADOUT, loadout: LONGBOW });
-  assert.equal(me.state.weapons[0], 'longbow', 'in the hands at once');
+  assert.equal(me.state.weapons[0], DEFAULT_LOADOUT.primary, 'the hands keep what they have');
+  assert.equal(conn.errors.length, 1);
+  assert.equal(conn.errors[0].code, 'NOT_ALLOWED');
+  me.credits = 5000;
+  manager.handle(conn, { t: C2S.BUY, slot: 'primary', id: 'longbow' });
+  assert.equal(me.state.weapons[0], 'longbow', 'bought in the window: in the hands at once');
 });

@@ -62,12 +62,13 @@ export function hasEconomy(mode) {
 
 /**
  * Which board the kit key opens (CONTRACT 6.9): in an economy match the kit is bought, not chosen,
- * so the key opens the buy board; everywhere else it opens the Arsenal.
- * @param {string} mode
+ * so the key opens the buy board; everywhere else it opens the Arsenal. Training (an offline session)
+ * has no economy at all - the range is the Arsenal's, as it always was.
+ * @param {string} mode @param {boolean} [offline] an offline session (Training)
  * @returns {'buy'|'loadout'}
  */
-export function kitPanelFor(mode) {
-  return hasEconomy(mode) ? 'buy' : 'loadout';
+export function kitPanelFor(mode, offline = false) {
+  return hasEconomy(mode) && !offline ? 'buy' : 'loadout';
 }
 
 /**
