@@ -1,0 +1,127 @@
+// The buy board (CONTRACT 6.9): the kit a player buys with the credits they earned, in the buy
+// phase (the pre-round). The prices are one table with the server's (shared/economy.js), and the
+// board shows the cost the server will charge: the item's price less what was paid for the item in
+// that slot in this buy phase. So a swap that costs less says so (a refund), a swap that costs more
+// says only the difference, and the item the player carries is marked. The server decides: a press
+// asks, and the balance that comes back is the server's, never this board's.
+//
+// It is a panel of its own (a chunk, like the other panels): over a match the pointer is locked, and
+// only a panel gives the mouse back for the click.
+
+import './buy.css';
+import { EV } from '../../../../shared/events.js';
+import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
+import { BUY_SLOTS, itemsFor, purchase } from '../../../../shared/economy.js';
+import { h, setText, setClass } from './dom.js';
+import { dialog } from './frame.js';
+import { button } from './controls.js';
+import { armClick } from './menuNav.js';
+
+/** The board's three columns, in the order the kit has them. */
+const SLOT_TITLE = Object.freeze({ primary: 'Primary', secondary: 'Sidearm', tactical: 'Tactical' });
+/** The tactical's short name: the full one ("Smoke Grenade") is too long for a row. */
+const TACTICAL_NAME = Object.freeze({ flash: 'Flash', smoke: 'Smoke' });
+
+/** What an item is called on the board. */
+function nameOf(slot, id) {
+  if (slot === 'tactical') return TACTICAL_NAME[id] || EQUIPMENT[id]?.name || id;
+  return WEAPONS[id]?.name || id;
+}
+
+export function createBuyPanel(ctx, shell) {
+  /** slot -> id -> the row and what it shows. */
+  const rows = new Map();
+  const creditsEl = h('div.sh-buy__amount');
+  const streakEl = h('div.sh-buy__streak');
+  const noteEl = h('div.sh-buy__note');
+  const columns = [];
+
+  for (const slot of BUY_SLOTS) {
+    const list = h('div.sh-buy__list');
+    const col = h('div.sh-buy__col', null, [h('div.sh-buy__coltitle', { text: SLOT_TITLE[slot] }), list]);
+    columns.push(col);
+    const byId = new Map();
+    rows.set(slot, byId);
+    for (const item of itemsFor(slot)) {
+      const cost = h('span.sh-buy__cost');
+      const row = h('button.sh-buy__item', {
+        type: 'button',
+        data: { id: `buy-${slot}-${item.id}`, sound: 'click' },
+      }, [h('span.sh-buy__name', { text: nameOf(slot, item.id) }), cost]);
+      armClick(row, () => buy(slot, item.id));
+      list.append(row);
+      byId.set(item.id, { el: row, cost, price: item.price });
+    }
+  }
+
+  /** The ledger the server last sent: the balance, the loss streak, the kit and what it paid for each slot. */
+  const economy = () => ctx.game?.getEconomy?.() || null;
+  /** The buy phase is the pre-round (6.9): a purchase outside it is refused by the server. */
+  const inBuyPhase = () => ctx.game?.getPhase?.() === 1;
+
+  /**
+   * Buy an item: the board asks, the server decides. The balance that comes back in the next
+   * economy message is what the board then shows.
+   */
+  function buy(slot, id) {
+    const eco = economy();
+    if (!eco) return;
+    const row = rows.get(slot)?.get(id);
+    if (!row || row.el.disabled) return;
+    ctx.events.emit(EV.UI_BUY, { slot, id });
+  }
+
+  /** What each row says and whether it can be pressed. */
+  function sync() {
+    const eco = economy();
+    const buyable = inBuyPhase();
+    setText(creditsEl, eco ? String(eco.credits) : '--');
+    setText(streakEl, eco && eco.lossStreak > 0 ? `${eco.lossStreak} round${eco.lossStreak === 1 ? '' : 's'} lost in a row` : '');
+    setText(noteEl, !eco ? 'This match has no economy.' : buyable ? 'A press buys it. The kit you carry is marked.' : 'The buy phase is over: the next one opens with the break.');
+    setClass(noteEl, 'is-over', !!eco && !buyable);
+    for (const [slot, byId] of rows) {
+      const loadout = eco?.loadout || null;
+      const paid = eco?.paid?.[slot] ?? 0;
+      for (const [id, row] of byId) {
+        const cost = row.price - paid;
+        const mine = !!loadout && loadout[slot] === id;
+        // The same rule the server charges by: the balance must cover the difference.
+        const can = !!eco && purchase(eco.credits, row.price, paid).ok;
+        setText(row.cost, mine ? 'Carried' : cost < 0 ? `+${-cost}` : String(cost));
+        setClass(row.el, 'is-mine', mine);
+        setClass(row.el, 'is-poor', !mine && !can);
+        row.el.disabled = !eco || mine || !buyable || !can;
+      }
+    }
+  }
+
+  const view = dialog({
+    name: 'buy',
+    kicker: 'Buy phase',
+    title: 'Buy',
+    width: 880,
+    body: [
+      h('div.sh-buy__head', null, [
+        h('div.sh-buy__credits', null, [h('div.sh-buy__label', { text: 'Credits' }), creditsEl]),
+        streakEl,
+      ]),
+      h('div.sh-buy__cols', null, columns),
+      noteEl,
+    ],
+    foot: [button('Back to the match', { variant: 'ghost', sound: 'back', onClick: () => shell.closePanel(true) })],
+    onClose: () => shell.closePanel(true),
+  });
+
+  const off = ctx.events.on(EV.ECONOMY, sync);
+
+  return {
+    el: view.el,
+    focusTarget: () => view.el.querySelector('.sh-buy__item:not(:disabled)') || view.el,
+    show() {
+      sync();
+    },
+    hide() {},
+    update: sync,
+    dispose: off,
+  };
+}

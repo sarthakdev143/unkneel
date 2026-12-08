@@ -5,6 +5,7 @@
 import { EV } from '../../../../shared/events.js';
 import { HEALTH_MAX, RESPAWN_DELAY } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
+import { kitPanelFor, hasEconomy } from '../../../../shared/economy.js';
 import { h, textCell, intCell, flag, scaleCell, pulse, boundKey } from './util.js';
 import { createGlyph, setGlyph, GLYPHS } from './glyphs.js';
 
@@ -82,7 +83,9 @@ export function createDeathCard(hud) {
   button.addEventListener('click', () => {
     if (prompt) return;
     hud.emit(EV.UI_SOUND, { id: 'click' });
-    hud.emit(EV.UI_OPEN_PANEL, { panel: 'loadout' });
+    // The economy (6.9): in an economy match the kit is bought, not chosen.
+    const mode = hud.ctx.game?.getMatch?.()?.mode || '';
+    hud.emit(EV.UI_OPEN_PANEL, { panel: kitPanelFor(mode) });
   });
   button.addEventListener('mouseenter', () => hud.emit(EV.UI_SOUND, { id: 'hover' }));
 
@@ -119,7 +122,14 @@ export function createDeathCard(hud) {
     shownLine = line;
     loadoutKey.textContent = key;
     setLoadoutUnbound(key === '');
-    setLoadoutLabel(!prompt ? 'Change loadout' : key ? 'Loadout' : 'Change loadout from the pause menu');
+    // The economy (6.9): the kit is bought, not chosen, in an economy match.
+    const economy = hasEconomy(hud.ctx.game?.getMatch?.()?.mode);
+    const label = !prompt
+      ? (economy ? 'Buy' : 'Change loadout')
+      : key
+        ? (economy ? 'Buy' : 'Loadout')
+        : (economy ? 'Buy from the pause menu' : 'Change loadout from the pause menu');
+    setLoadoutLabel(label);
     setPrompt(prompt);
     button.disabled = prompt;
   }

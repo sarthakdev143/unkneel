@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise, killcam, potm, props, scope, music, sfx, modes (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, rise, killcam, potm, props, scope, music, sfx, modes, economy (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -122,6 +122,12 @@ jobs:
           - check: modes
             group: modes
             run: node tools/mode-switch-check.mjs --headless --port 3174 --shots ci-out
+          # The economy (6.9): the buy board in the pre-round, the credits it spends, the refund rule and
+          # the bots that buy too - checked against the server's own ledger, never against what the screen
+          # says.
+          - check: economy
+            group: economy
+            run: node tools/economy-check.mjs --headless --port 3175 --shots ci-out
     name: browser (${{ matrix.check }})
     defaults:
       run:

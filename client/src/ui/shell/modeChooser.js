@@ -7,7 +7,7 @@
 
 import './modeChooser.css';
 import { MODE_NAMES } from '../../../../shared/constants.js';
-import { h, setClass, setText, focusEl } from './dom.js';
+import { h, setClass, setText } from './dom.js';
 import { modeGlyph } from './homeMode.js';
 import { modeBrief } from './model.js';
 import { armClick } from './menuNav.js';
@@ -18,7 +18,7 @@ import { HOME_MODES } from '../../core/homeMode.js';
  * line under it.
  *
  * @param {{value: string, onChange?: (id: string) => void, cls?: string, label?: boolean, rule?: boolean}} opts
- * @returns {{el: HTMLElement, value: string, setValue: (id: string) => void, setReadOnly: (on: boolean) => void, focus: () => void, plates: () => any[]}}
+ * @returns {{el: HTMLElement, value: string, setValue: (id: string) => void, plates: () => any[]}}
  */
 export function createModeChooser({ value, onChange, cls = '', label = true, rule = true }) {
   let chosen = HOME_MODES.includes(value) ? value : HOME_MODES[0];
@@ -83,14 +83,7 @@ export function createModeChooser({ value, onChange, cls = '', label = true, rul
       chosen = id;
       paint();
     },
-    /** A player who cannot change the mode (not the host): the plates are read, not pressed. */
-    setReadOnly(on) {
-      for (const plate of plates.values()) plate.disabled = !!on;
-    },
     /** The plates in the picker's order (a panel's d-pad walk). */
     plates: () => [...plates.values()],
-    focus() {
-      focusEl(plates.get(chosen));
-    },
   };
 }

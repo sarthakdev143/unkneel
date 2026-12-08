@@ -19,6 +19,7 @@ import {
 import { wrapAngle, clamp } from './math.js';
 import { PLAYER_STATE_FIELDS, createPlayerState, heldWeaponId } from './playerState.js';
 import { WEAPON_IDS, EQUIPMENT_IDS, weaponIndex, equipmentIndex, heldWeaponWireIndex } from './weapons.js';
+import { BUY_SLOTS } from './economy.js';
 import { ByteWriter, ByteReader } from './wire.js';
 
 /** @typedef {import('./types.js').PlayerState} PlayerState */
@@ -42,6 +43,7 @@ export const C2S = Object.freeze({
   LEAVE_ROOM: 'leaveRoom',
   SET_TEAM: 'setTeam',
   SET_LOADOUT: 'setLoadout',
+  BUY: 'buy',
   UPDATE_SETTINGS: 'updateSettings',
   START_MATCH: 'startMatch',
   KICK: 'kick',
@@ -77,6 +79,7 @@ export const S2C = Object.freeze({
   CHALLENGE: 'challenge',
   IDLE_WARNING: 'idleWarning',
   SPAWN_SWAP: 'spawnSwap',
+  ECONOMY: 'economy',
 });
 /** First element of the array-encoded hot messages. */
 export const HOT = Object.freeze({ INPUT: 1, PING: 2, SNAPSHOT: 3, PONG: 4 });
@@ -1046,6 +1049,7 @@ const CLIENT_CHECKS = {
   [C2S.LEAVE_ROOM]: () => null,
   [C2S.SET_TEAM]: (m) => (m.team === 0 || m.team === 1 || m.team === 2 ? null : 'team: must be 0, 1 or 2'),
   [C2S.SET_LOADOUT]: (m) => (isObj(m.loadout) ? null : 'loadout: object required'),
+  [C2S.BUY]: (m) => (typeof m.slot !== 'string' ? 'slot: string required' : !BUY_SLOTS.includes(m.slot) ? 'slot: unknown slot' : typeof m.id !== 'string' ? 'id: string required' : null),
   [C2S.UPDATE_SETTINGS]: (m) => (isObj(m.settings) ? null : 'settings: object required'),
   [C2S.START_MATCH]: () => null,
   [C2S.KICK]: (m) => (Number.isInteger(m.id) ? null : 'id: integer required'),

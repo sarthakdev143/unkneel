@@ -1,0 +1,144 @@
+/* The buy board (CONTRACT 6.9): the kit a player buys in the buy phase. The shell's dialog frame with
+   the identity's primitives inside: the balance at the top, the three kit columns under it, each row a
+   name and the cost the server will charge. The item the player carries carries the brass notch the
+   tiles use for their tick; a row the balance cannot cover steps back; a row that is not for sale in
+   this slot is never there. Nothing here writes a raw size: every figure comes from the type tokens. */
+
+.sh-modal--buy .sh-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(16 * var(--u));
+  padding: 0 calc(32 * var(--u)) calc(22 * var(--u));
+}
+
+/* The balance, the loss streak and the rule under them. */
+.sh-buy__head {
+  display: flex;
+  align-items: baseline;
+  gap: calc(18 * var(--u));
+  padding-bottom: calc(12 * var(--u));
+  border-bottom: var(--bl-rule) solid rgba(236, 234, 230, 0.12);
+}
+.sh-buy__credits {
+  display: flex;
+  align-items: baseline;
+  gap: calc(10 * var(--u));
+}
+.sh-buy__label {
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--bl-color-text-2);
+}
+.sh-buy__amount {
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-title);
+  font-weight: var(--bl-weight-num);
+  line-height: var(--bl-leading-title);
+  color: var(--sh-accent);
+  font-variant-numeric: tabular-nums;
+}
+.sh-buy__streak {
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  color: var(--bl-color-text-2);
+}
+
+/* The three columns, one per slot of the kit. */
+.sh-buy__cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(22 * var(--u));
+}
+.sh-buy__col {
+  display: flex;
+  flex-direction: column;
+  gap: calc(5 * var(--u));
+  min-width: 0;
+}
+.sh-buy__coltitle {
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--bl-color-text-2);
+  padding-bottom: calc(5 * var(--u));
+}
+.sh-buy__list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+}
+
+/* A row: the item at the left, what it costs at the right. */
+.sh-buy__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(12 * var(--u));
+  width: 100%;
+  margin: 0;
+  padding: calc(9 * var(--u)) calc(12 * var(--u));
+  font: inherit;
+  color: var(--bl-color-text);
+  text-align: left;
+  background: rgba(236, 234, 230, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(236, 234, 230, 0.1);
+  cursor: pointer;
+  transition: background var(--bl-dur-fast) var(--bl-ease), box-shadow var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-buy__item:hover:not(:disabled) {
+  background: rgba(236, 234, 230, 0.08);
+}
+.sh-buy__name {
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-item);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sh-buy__cost {
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-num);
+  line-height: var(--bl-leading-line);
+  color: var(--bl-color-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* The item the player carries: the brass notch the tiles use for their tick. */
+.sh-buy__item.is-mine {
+  background: rgba(201, 166, 107, 0.12);
+  box-shadow: inset 0 0 0 1px var(--sh-accent);
+}
+.sh-buy__item.is-mine .sh-buy__cost {
+  color: var(--sh-accent);
+}
+/* The balance cannot cover it: the row steps back but is still readable. */
+.sh-buy__item.is-poor {
+  opacity: 0.4;
+}
+.sh-buy__item:disabled {
+  cursor: default;
+}
+
+/* The line under the board: what it says, or that the buy phase is over. */
+.sh-buy__note {
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  color: var(--bl-color-text-2);
+}
+.sh-buy__note.is-over {
+  color: var(--bl-color-text-3);
+}

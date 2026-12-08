@@ -67,6 +67,9 @@ export const LAZY_PANELS = {
   room: () => import('./panelRoom.js').then((m) => m.createRoomPanel),
   // The mode picker (2026-12-07): the mode switcher, a chunk of its own like the other Home panels.
   modes: () => import('./panelModes.js').then((m) => m.createModesPanel),
+  // The buy board (6.9): the kit a player buys in the buy phase. A chunk of its own like the other
+  // panels: boot does not need it, and a match without an economy never asks for it.
+  buy: () => import('./panelBuy.js').then((m) => m.createBuyPanel),
   // slim-boot: with gentle.js, settingsModel.js and what only they use (Controls' key list is Settings' too).
   settings: () => import('./panelSettings.js').then((m) => m.createSettingsPanel),
   controls: () => import('./panelControls.js').then((m) => m.createControlsPanel),
@@ -76,6 +79,8 @@ export const PANEL_LOAD_FAILED = "Couldn't open that page. Try again.";
 /** App states in which each panel may open. */
 const PANEL_STATES = {
   loadout: ['menu', 'lobby', 'preround', 'live'],
+  // The buy board (6.9): in a match only - the lobby's kit is the Arsenal's.
+  buy: ['preround', 'live'],
   settings: ['menu', 'lobby', 'preround', 'live'],
   controls: ['menu', 'lobby', 'preround', 'live'],
   pause: ['preround', 'live'],

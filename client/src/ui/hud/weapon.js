@@ -9,6 +9,7 @@ import { h, textCell, intCell, flag, scaleCell, pulse, strCache, boundKey } from
 import { createGlyph, setGlyph } from './glyphs.js';
 import { KNIFE_SLOT, PHASE } from '../../../../shared/constants.js';
 import { EV } from '../../../../shared/events.js';
+import { hasEconomy } from '../../../../shared/economy.js';
 
 /** A magazine at or below this fraction counts as low. */
 export const LOW_AMMO_FRACTION = 0.25;
@@ -147,7 +148,11 @@ export function createWeapon(hud) {
         // Read when it appears (bindings, the device), not every frame. A finger has no L key.
         const key = S.device === 'touch' ? '' : keyOf('loadout', 'L');
         setSwapKey(key);
-        setSwapText(key === '' ? 'Change loadout from the pause menu' : 'Change loadout');
+        // The economy (6.9): the window is a quick buy - the kit is bought, not chosen.
+        const economy = hasEconomy(S.game?.getMatch?.()?.mode);
+        setSwapText(key === ''
+          ? (economy ? 'Buy from the pause menu' : 'Change loadout from the pause menu')
+          : economy ? 'Buy' : 'Change loadout');
       }
       if (swapLeft > 0) setSwapCount(Math.ceil(swapLeft / 1000));
       /** The gun in the hands; null with the knife out (index.js derives both from the predicted state). */

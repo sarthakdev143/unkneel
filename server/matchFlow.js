@@ -9,6 +9,8 @@ import { samplePresence } from './matchReport.js';
 import { spawnPlayer } from './matchPlayers.js';
 import { aliveMsOf, weaponRows } from './matchStats.js';
 import { bountyOnEnd } from './bounty.js';
+import { hasEconomy } from '../shared/economy.js';
+import { payRound, openBuyPhase, buyBotKit, sendLedgers } from './economy.js';
 
 /** A human whose input has not changed for this long while the round is live is removed. */
 export const IDLE_KICK_MS = 180000;
@@ -96,12 +98,20 @@ function endRound(match, winner) {
   match.mode.onRosterChange?.(match);
   // The board's rows changed (a player took a round), so the scores travel with the next frame.
   match.scoresDirty = true;
+  // The economy (6.9): the round's pay, while the round's own score still holds the round's kills.
+  if (hasEconomy(match.mode.id)) payRound(match, winner);
   // The round's number goes up when the next round opens, not here: the number on the wire is the
   // round in play, and the round that has just ended is still the one that was fought (6.8).
   match.phase = PHASE.PREROUND;
   match.phaseEndsAt = match.time + PREROUND_MS;
   for (const p of match.players.values()) p.roundScore = 0;
   announce(match, ANNOUNCE.ROUND_WON, winner.team, winner.id);
+  // The break's pre-round is the buy phase (6.9): what was paid for the kit is forgotten, and every
+  // player is told the balance it carries into the next round.
+  if (hasEconomy(match.mode.id)) {
+    openBuyPhase(match);
+    sendLedgers(match);
+  }
 }
 
 /**
@@ -111,6 +121,12 @@ function endRound(match, winner) {
  * @param {import('./match.js').Match} match
  */
 function beginBreak(match) {
+  // The bots buy at the break (6.9), before they are put back in the world: the kit a bot bought is
+  // the kit it carries into the next round.
+  if (hasEconomy(match.mode.id)) {
+    const round = match.round + 1;
+    for (const p of match.players.values()) if (p.room.isBot) buyBotKit(p, round);
+  }
   for (const p of match.players.values()) {
     if (!p.hasEntity) continue;
     p.eliminated = false;
@@ -325,6 +341,12 @@ export function stepPhase(match) {
       match.phase = PHASE.PREROUND;
       match.phaseEndsAt = time + preroundMs(match);
       for (const p of match.players.values()) if (p.loaded) match.createEntity(p);
+      // The economy (6.9): the first buy phase opens with the match: the balance is what the player
+      // started with, and what was paid for a kit in an earlier buy phase is nothing.
+      if (hasEconomy(match.mode.id)) {
+        openBuyPhase(match);
+        sendLedgers(match);
+      }
       return false;
     }
     case PHASE.PREROUND:

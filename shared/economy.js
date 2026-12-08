@@ -1,0 +1,133 @@
+// The economy (CONTRACT 6.9): the credits a player earns round by round and spends in the pre-round,
+// on the kit they carry into the round. One table, read by the client (the board shows the prices)
+// and by the server (the server charges them): a price that lives in two places is a price that will
+// be wrong in one of them.
+
+import { PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS } from './weapons.js';
+import { isRoundMode } from './constants.js';
+
+/** The credits a player starts a match with. */
+export const START_CREDITS = 800;
+/** The credits a kill scored in a round is worth. */
+export const KILL_CREDITS = 200;
+/** The credits a won round is worth. */
+export const ROUND_WIN_CREDITS = 3000;
+/** The credits a lost round is worth. */
+export const ROUND_LOSS_CREDITS = 1900;
+/** The credits a lost round is worth after two or three losses in a row. */
+export const ROUND_STREAK_CREDITS = 2400;
+/** The credits a lost round is worth after four or more losses in a row. */
+export const ROUND_STREAK_LONG_CREDITS = 2900;
+/** A loss streak of this many rounds (this one counted) pays the long bonus. */
+export const STREAK_LONG = 4;
+/** The balance never goes past this: the excess is lost, not banked. */
+export const CREDIT_CAP = 9000;
+
+/** The three slots a kit has, in the order the board shows them. */
+export const BUY_SLOTS = Object.freeze(['primary', 'secondary', 'tactical']);
+
+/**
+ * What every item costs. The P9 is free: it is the sidearm every operator has, and a sidearm that
+ * cost credits would be a tax on being caught without a gun. The frag grenade and the knife are always
+ * carried and are never sold.
+ */
+export const PRICES = Object.freeze({
+  // the primaries
+  vesper: 1600,
+  kr7: 1700,
+  hammer: 1800,
+  cinder: 2000,
+  meridian: 2200,
+  warden: 2400,
+  longbow: 2700,
+  bulwark: 2900,
+  // the sidearms
+  p9: 0,
+  mantis: 1300,
+  judge: 1400,
+  // the tacticals
+  flash: 250,
+  smoke: 300,
+});
+
+/**
+ * Whether a mode has an economy: the modes played in rounds (6.8). Gun Game (a ladder to the knife)
+ * and One in the Chamber (a bank of rounds to spend) have rules of their own and no credits.
+ * @param {string} mode
+ * @returns {boolean}
+ */
+export function hasEconomy(mode) {
+  return isRoundMode(mode);
+}
+
+/**
+ * Which board the kit key opens (CONTRACT 6.9): in an economy match the kit is bought, not chosen,
+ * so the key opens the buy board; everywhere else it opens the Arsenal.
+ * @param {string} mode
+ * @returns {'buy'|'loadout'}
+ */
+export function kitPanelFor(mode) {
+  return hasEconomy(mode) ? 'buy' : 'loadout';
+}
+
+/**
+ * The price of an item in a slot, or -1 when the item is not sold in that slot.
+ * @param {string} slot @param {string} id
+ * @returns {number}
+ */
+export function priceOf(slot, id) {
+  if (typeof id !== 'string') return -1;
+  const price = PRICES[id];
+  if (price === undefined) return -1;
+  if (slot === 'primary') return PRIMARY_IDS.includes(id) ? price : -1;
+  if (slot === 'secondary') return SECONDARY_IDS.includes(id) ? price : -1;
+  if (slot === 'tactical') return TACTICAL_IDS.includes(id) ? price : -1;
+  return -1;
+}
+
+/**
+ * The items a slot sells, cheapest first (the board's column).
+ * @param {string} slot
+ * @returns {Array<{id: string, price: number}>}
+ */
+export function itemsFor(slot) {
+  const ids = slot === 'primary' ? PRIMARY_IDS : slot === 'secondary' ? SECONDARY_IDS : slot === 'tactical' ? TACTICAL_IDS : [];
+  const out = [];
+  for (const id of ids) {
+    const price = priceOf(slot, id);
+    if (price >= 0) out.push({ id, price });
+  }
+  out.sort((a, b) => a.price - b.price || (a.id < b.id ? -1 : 1));
+  return out;
+}
+
+/**
+ * The credits a round is worth: the round's outcome, and the loss streak that pays better the longer
+ * it runs.
+ * @param {boolean} won whether the round was won
+ * @param {number} streak the losses in a row, this one counted
+ * @returns {number}
+ */
+export function roundCredit(won, streak) {
+  if (won) return ROUND_WIN_CREDITS;
+  const s = Math.max(0, Number(streak) || 0);
+  if (s >= STREAK_LONG) return ROUND_STREAK_LONG_CREDITS;
+  if (s >= 2) return ROUND_STREAK_CREDITS;
+  return ROUND_LOSS_CREDITS;
+}
+
+/**
+ * What a purchase does to a balance. The cost is the new item's price less what was paid for the item
+ * it replaces **in this buy phase**: a swap that costs less refunds the difference, and the balance and
+ * the kit move together, so no sequence of purchases can mint credits.
+ *
+ * @param {number} credits the balance now
+ * @param {number} price the new item's price
+ * @param {number} paid what was paid for the item in that slot in this buy phase
+ * @returns {{ok: boolean, credits: number, cost: number, refund: number}}
+ */
+export function purchase(credits, price, paid) {
+  const cost = price - Math.max(0, paid || 0);
+  if (cost > credits) return { ok: false, credits, cost, refund: 0 };
+  return { ok: true, credits: Math.min(CREDIT_CAP, credits - cost), cost, refund: Math.max(0, -cost) };
+}

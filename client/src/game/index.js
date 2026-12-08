@@ -83,6 +83,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     /** MOST WANTED (6.4 "Bounty"): who holds the bounty, 0 = nobody (MatchInfo.bounty, then each `bounty` event). */
     bounty: 0,
     deathInfo: null,
+    /** The economy (6.9): the balance, the loss streak, the kit and what was paid for each slot. */
+    economy: null,
     localDead: false,
     localSpawned: false,
     /** Offline: MATCH_READY arrived, the local player is spawned on the next frame. */
@@ -441,6 +443,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     isEnemy,
     getSelectableMaps: () => (g.offline ? selectableMaps().map((m) => ({ id: m.id, name: m.name, blurb: m.blurb })) : ctx.net?.getWelcome()?.maps || []),
     getLoadout,
+    /** The economy (6.9): the server's ledger for this player, null outside an economy match. */
+    getEconomy: () => g.economy,
 
     // match
     getMatch: () => g.match,

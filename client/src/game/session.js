@@ -79,6 +79,7 @@ export function createSession(g) {
     g.sweeps = [];
     g.bounty = 0;
     g.deathInfo = null;
+    g.economy = null;
     g.rise?.clear();
     g.localDead = false;
     g.localSpawned = false;
@@ -322,6 +323,17 @@ export function createSession(g) {
         return bus.emit(EV.NET_ERROR, { code: msg.code, message: msg.message });
       case S2C.KICKED:
         return leave('kicked', msg.reason);
+      case S2C.ECONOMY:
+        // The economy (6.9): the balance, the loss streak, the kit and what was paid for each slot
+        // in this buy phase. The server's own numbers: the board shows them, it never works them out.
+        g.economy = {
+          credits: Number(msg.credits) || 0,
+          lossStreak: Number(msg.lossStreak) || 0,
+          loadout: msg.loadout || null,
+          paid: msg.paid || null,
+        };
+        if (!g.silent()) bus.emit(EV.ECONOMY, g.economy);
+        return undefined;
       case S2C.SPAWN_SWAP:
         // The spawn swap window (4.3): opened at a spawn, the answer to a change made in it, or closed (0).
         if (g.match) g.spawnSwap.message(Number.isFinite(msg.ms) && msg.ms > 0 ? msg.ms : 0);
@@ -387,6 +399,8 @@ export function createSession(g) {
       if (g.room) send(C2S.BACK_TO_ROOM);
     });
     on(EV.UI_SET_TEAM, (p) => send(C2S.SET_TEAM, { team: p.team }));
+    // The buy board (6.9): a press asks the server, which decides what it costs and says the balance.
+    on(EV.UI_BUY, (p) => send(C2S.BUY, { slot: p.slot, id: p.id }));
     on(EV.UI_UPDATE_ROOM_SETTINGS, (p) => send(C2S.UPDATE_SETTINGS, { settings: p.settings }));
     on(EV.UI_START_MATCH, () => send(C2S.START_MATCH));
     on(EV.UI_KICK, (p) => send(C2S.KICK, { id: p.id }));

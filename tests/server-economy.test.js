@@ -1,0 +1,271 @@
+// The economy on the server (CONTRACT 6.9): the credits a player earns round by round, the buy in the
+// pre-round, the refund rule and the bots that buy too. The server is the only authority here: what a
+// client says it can afford changes nothing, and what the server says it paid for is what the board
+// shows. These are properties, not numbers fitted to one sample: the same rules must hold for every
+// seed, every mode and every order of purchases.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHarness } from '../server/testkit.js';
+import { applyDamage } from '../server/combat.js';
+import { payRound, buyBotKit, botPick } from '../server/economy.js';
+import { C2S } from '../shared/protocol.js';
+import { initMaps } from '../shared/maps/index.js';
+import { PHASE, HEALTH_MAX, PREROUND_MS } from '../shared/constants.js';
+import {
+  START_CREDITS, KILL_CREDITS, ROUND_WIN_CREDITS, ROUND_LOSS_CREDITS, ROUND_STREAK_CREDITS, ROUND_STREAK_LONG_CREDITS,
+  CREDIT_CAP, BUY_SLOTS, priceOf, itemsFor, roundCredit,
+} from '../shared/economy.js';
+
+before(async () => {
+  await initMaps({ build: true });
+});
+
+/** A match of one mode with a set of players, for the pay (the ledger is the server's own). */
+function fakeMatch(players, mode = 'tdm') {
+  return { mode: { id: mode }, players: new Map(players.map((p) => [p.id, p])) };
+}
+
+/** A player with a ledger, for the pay and the bots' shopping. */
+function fakePlayer(id, team, { kills = 0, roundScore = 0, credits = START_CREDITS, isBot = false, loadout } = {}) {
+  return {
+    id, credits, lossStreak: 0, paid: { primary: 0, secondary: 0, tactical: 0 }, roundKillsBase: 0, roundScore,
+    score: { kills },
+    hasEntity: true,
+    state: { team },
+    room: { id, team, isBot, loadout: loadout || { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, conn: null },
+  };
+}
+
+// ------------------------------------------------------------- the ledger ---
+
+test('the buy phase opens with the starting credits, the kit the player brought, and nothing paid for it', () => {
+  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  h.tick();
+  const c = h.clients[0];
+  const mp = h.player(c);
+  assert.equal(h.match.phase, PHASE.PREROUND, 'the match is in its pre-round');
+  assert.equal(mp.credits, START_CREDITS, 'the balance is what the player started with');
+  assert.equal(c.economy.length, 1, 'the player is told its ledger when the buy phase opens');
+  const led = c.economy[0];
+  assert.equal(led.credits, START_CREDITS);
+  assert.equal(led.lossStreak, 0);
+  assert.deepEqual(led.paid, { primary: 0, secondary: 0, tactical: 0 }, 'the kit the player brought is worth nothing back');
+  assert.deepEqual(led.loadout, { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, 'the kit the player brought is the kit it carries');
+});
+
+test('a purchase costs its price, moves the kit and the balance together, and the server says so', () => {
+  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  h.tick();
+  const c = h.clients[0];
+  const mp = h.player(c);
+  const price = priceOf('tactical', 'smoke');
+  c.send(C2S.BUY, { slot: 'tactical', id: 'smoke' });
+  c.drain();
+  assert.equal(mp.credits, START_CREDITS - price, 'the balance is down by the price');
+  assert.equal(mp.room.loadout.tactical, 'smoke', 'the kit carries the new item');
+  const led = c.economy[c.economy.length - 1];
+  assert.equal(led.credits, START_CREDITS - price, 'the server told the player its balance');
+  assert.equal(led.paid.tactical, price, 'the server told the player what it paid');
+  assert.equal(led.loadout.tactical, 'smoke', 'the server told the player its kit');
+});
+
+test('the refund rule: a swap costs the difference, and a swap that costs less gives the difference back', () => {
+  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  h.tick();
+  const c = h.clients[0];
+  const mp = h.player(c);
+  mp.credits = 6000;
+  const dear = priceOf('primary', 'bulwark');
+  const cheap = priceOf('primary', 'vesper');
+  c.send(C2S.BUY, { slot: 'primary', id: 'bulwark' });
+  c.drain();
+  assert.equal(mp.credits, 6000 - dear, 'the first gun costs its price');
+  c.send(C2S.BUY, { slot: 'primary', id: 'vesper' });
+  c.drain();
+  assert.equal(mp.credits, 6000 - dear + (dear - cheap), 'the cheaper gun gives the difference back');
+  assert.equal(mp.room.loadout.primary, 'vesper');
+  // And the other way: a dearer gun after a cheap one costs only the difference.
+  c.send(C2S.BUY, { slot: 'primary', id: 'bulwark' });
+  c.drain();
+  assert.equal(mp.credits, 6000 - dear + (dear - cheap) - (dear - cheap), 'the balance is back where it was');
+});
+
+test('a purchase of the item already in that slot changes nothing and is not charged', () => {
+  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  h.tick();
+  const c = h.clients[0];
+  const mp = h.player(c);
+  const before = mp.credits;
+  c.send(C2S.BUY, { slot: 'primary', id: mp.room.loadout.primary });
+  c.drain();
+  assert.equal(mp.credits, before, 'nothing was charged');
+  assert.equal(mp.paid.primary, 0, 'nothing was paid for it in this buy phase');
+});
+
+test('a purchase the balance cannot cover is refused and changes nothing', () => {
+  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  h.tick();
+  const c = h.clients[0];
+  const mp = h.player(c);
+  const before = mp.credits;
+  const beforeKit = mp.room.loadout.primary;
+  c.send(C2S.BUY, { slot: 'primary', id: 'bulwark' });
+  c.drain();
+  assert.equal(mp.credits, before, 'the balance is untouched');
+  assert.equal(mp.room.loadout.primary, beforeKit, 'the kit is untouched');
+  assert.equal(c.conn.errors.length, 1, 'the player is told');
+  assert.equal(c.conn.errors[0].code, 'NOT_ALLOWED');
+});
+
+test('an item that is not sold in that slot is refused', () => {
+  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  h.tick();
+  const c = h.clients[0];
+  const mp = h.player(c);
+  const before = mp.credits;
+  c.send(C2S.BUY, { slot: 'primary', id: 'p9' });
+  c.drain();
+  assert.equal(mp.credits, before, 'the balance is untouched');
+  assert.equal(c.conn.errors.length, 1);
+  assert.equal(c.conn.errors[0].code, 'BAD_MESSAGE');
+});
+
+test('the buy phase is the pre-round: outside it, a purchase is refused', () => {
+  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  h.run(PREROUND_MS / 1000 + 0.5);
+  const c = h.clients[0];
+  const mp = h.player(c);
+  assert.equal(h.match.phase, PHASE.LIVE, 'the round is live');
+  const before = mp.credits;
+  c.send(C2S.BUY, { slot: 'tactical', id: 'smoke' });
+  c.drain();
+  assert.equal(mp.credits, before, 'the balance is untouched');
+  assert.equal(c.conn.errors.length, 1);
+  assert.equal(c.conn.errors[0].code, 'NOT_ALLOWED');
+});
+
+test('a mode with no economy has no buy phase at all', () => {
+  const h = createHarness({ humans: 2, settings: { mode: 'gungame', botCount: 0, scoreLimit: 12 } });
+  h.tick();
+  const c = h.clients[0];
+  const mp = h.player(c);
+  const before = mp.credits;
+  c.send(C2S.BUY, { slot: 'primary', id: 'vesper' });
+  c.drain();
+  assert.equal(mp.credits, before, 'the balance is untouched');
+  assert.equal(c.conn.errors.length, 1);
+  assert.equal(c.conn.errors[0].code, 'NOT_ALLOWED');
+});
+
+// -------------------------------------------------------------- the pay ---
+
+test('the round\'s pay: a win pays the most, a loss pays less, and a streak pays more the longer it runs', () => {
+  const win = fakePlayer(1, 1);
+  payRound(fakeMatch([win]), { team: 1, id: 0, draw: false });
+  assert.equal(win.credits, START_CREDITS + ROUND_WIN_CREDITS, 'a win pays the round\'s credit');
+  assert.equal(win.lossStreak, 0, 'a win clears the streak');
+
+  const lose = fakePlayer(2, 2);
+  payRound(fakeMatch([lose]), { team: 1, id: 0, draw: false });
+  assert.equal(lose.credits, START_CREDITS + ROUND_LOSS_CREDITS, 'a loss pays the loss credit');
+  assert.equal(lose.lossStreak, 1, 'a loss starts the streak');
+  // The loss streak pays a ladder: the loss credit, then the streak credit for two and three in a
+  // row, then the long credit for four and more. It never pays less than the round before.
+  const ladderPlayer = fakePlayer(20, 2);
+  const ladder = [];
+  for (let i = 0; i < 5; i++) {
+    // The balance is emptied first: the cap must not shorten the ladder (the cap has its own test).
+    ladderPlayer.credits = 0;
+    payRound(fakeMatch([ladderPlayer]), { team: 1, id: 0, draw: false });
+    ladder.push(ladderPlayer.credits);
+  }
+  assert.deepEqual(ladder, [ROUND_LOSS_CREDITS, ROUND_STREAK_CREDITS, ROUND_STREAK_CREDITS, ROUND_STREAK_LONG_CREDITS, ROUND_STREAK_LONG_CREDITS], 'the loss streak pays the ladder');
+  assert.equal(ladderPlayer.lossStreak, 5);
+  // A streak of four pays the long credit; the bonus stops there.
+  const streak = fakePlayer(3, 2);
+  for (let i = 0; i < 4; i++) payRound(fakeMatch([streak]), { team: 1, id: 0, draw: false });
+  assert.equal(streak.credits, Math.min(CREDIT_CAP, START_CREDITS + ROUND_LOSS_CREDITS + ROUND_STREAK_CREDITS * 2 + ROUND_STREAK_LONG_CREDITS), 'the streak of four pays the long credit, and the cap holds');
+});
+
+test('a drawn round is a round nobody won: it pays the loss credit and counts as a loss', () => {
+  const p = fakePlayer(4, 1);
+  payRound(fakeMatch([p]), { team: 0, id: 0, draw: true });
+  assert.equal(p.credits, START_CREDITS + ROUND_LOSS_CREDITS);
+  assert.equal(p.lossStreak, 1);
+});
+
+test('the kills scored in the round are paid for, and the balance never goes past the cap', () => {
+  const p = fakePlayer(5, 1, { kills: 3, roundScore: 3 });
+  payRound(fakeMatch([p]), { team: 1, id: 0, draw: false });
+  assert.equal(p.credits, START_CREDITS + ROUND_WIN_CREDITS + KILL_CREDITS * 3, 'the round\'s kills are paid for');
+  const rich = fakePlayer(6, 1, { credits: CREDIT_CAP });
+  payRound(fakeMatch([rich]), { team: 1, id: 0, draw: false });
+  assert.equal(rich.credits, CREDIT_CAP, 'the excess is lost, not banked');
+});
+
+test('the pay reaches the player: the round\'s end tells it the balance it carries into the next round', () => {
+  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  h.run(PREROUND_MS / 1000 + 0.5);
+  const c = h.clients[0];
+  const mp = h.player(c);
+  const opponent = h.match.players.get(h.clients[1].id);
+  // The round ends when a side is wiped out: with one a side, one death ends it.
+  opponent.state.alive = true;
+  opponent.state.health = HEALTH_MAX;
+  opponent.state.spawnProt = 0;
+  applyDamage(h.match, opponent, c.id, 400, 'p9', 0, opponent.state.x, opponent.state.y + 1, opponent.state.z, opponent.state.x, opponent.state.y + 1, opponent.state.z);
+  h.tick();
+  assert.equal(h.match.phase, PHASE.PREROUND, 'the break opened');
+  assert.ok(mp.credits > START_CREDITS, 'the winner was paid for the round');
+  const led = c.economy[c.economy.length - 1];
+  assert.equal(led.credits, mp.credits, 'the player was told the balance it carries into the next round');
+});
+
+// ----------------------------------------------------------- the bots ---
+
+test('the bots buy too: a kit it can afford, and the same kit in the same round', () => {
+  const bot = fakePlayer(7, 1, { credits: 5000, isBot: true });
+  buyBotKit(bot, 3);
+  const bought = bot.room.loadout.primary;
+  assert.notEqual(bought, 'kr7', 'the bot bought a primary');
+  assert.ok(bot.credits < 5000, 'the bot paid for it');
+  assert.ok(priceOf('primary', bought) <= 5000, 'the bot bought something it could afford');
+  // The same bot in the same round buys the same thing: no dice anywhere in the server.
+  const again = fakePlayer(7, 1, { credits: 5000, isBot: true });
+  buyBotKit(again, 3);
+  assert.equal(again.room.loadout.primary, bought, 'the same bot buys the same kit in the same round');
+});
+
+test('a bot with no credits buys nothing it cannot pay for', () => {
+  const bot = fakePlayer(8, 1, { credits: 0, isBot: true });
+  const before = { ...bot.room.loadout };
+  buyBotKit(bot, 1);
+  assert.equal(bot.credits, 0, 'the balance is never below zero');
+  for (const slot of BUY_SLOTS) assert.equal(bot.room.loadout[slot], before[slot], `the ${slot} is unchanged`);
+});
+
+test('the bot\'s pick is a pure function of its id, the round and the slot', () => {
+  const items = itemsFor('primary');
+  for (const round of [1, 2, 3]) {
+    const a = botPick(11, round, 0, items);
+    const b = botPick(11, round, 0, items);
+    assert.deepEqual(a, b, 'the same inputs pick the same item');
+    assert.ok(items.some((it) => it.id === a.id), 'the pick is one of the candidates');
+  }
+});
+
+test('the pay and the shared table agree on what a round is worth', () => {
+  for (const won of [true, false]) {
+    const p = fakePlayer(12, 1);
+    const before = p.credits;
+    payRound(fakeMatch([p]), { team: won ? 1 : 2, id: 0, draw: false });
+    assert.equal(p.credits - before, roundCredit(won, p.lossStreak), 'the server and the table pay the same');
+  }
+  // Every round of a streak pays what the table says for the streak it made.
+  const streak = fakePlayer(13, 2);
+  for (let i = 0; i < 4; i++) {
+    streak.credits = 0;
+    payRound(fakeMatch([streak]), { team: 1, id: 0, draw: false });
+    assert.equal(streak.credits, roundCredit(false, streak.lossStreak), 'the streak pays what the table says');
+  }
+});

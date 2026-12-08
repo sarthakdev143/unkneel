@@ -408,6 +408,9 @@ export class RoomManager {
       case C2S.SET_LOADOUT:
         err = room.setLoadout(id, msg.loadout);
         break;
+      case C2S.BUY:
+        err = room.buy(id, msg.slot, msg.id);
+        break;
       case C2S.HOLD_RESPAWN:
         room.holdRespawn(id, msg.on);
         break;

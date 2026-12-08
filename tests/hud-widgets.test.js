@@ -1527,7 +1527,9 @@ test('death card: killer, weapon, their health, respawn countdown; the loadout k
   assert.equal(panels(), 2, 'and so does the button');
   h.ctx.input.isPointerLocked = () => true;
   h.env.mode = 'game';
-  assert.deepEqual(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).at(-1)[1], { panel: 'loadout' });
+  // The economy (6.9): in an economy match the kit is bought, not chosen - the key and the button
+  // open the buy board, and the Arsenal is not opened in a match at all.
+  assert.deepEqual(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).at(-1)[1], { panel: 'buy' });
   // A death with no killer names the cause and hides the health column.
   h.game.death = { killerId: 0, killerName: '', cause: 'fall', causeName: causeName('fall'), headshot: false, killerHp: 0, respawnAt: h.game.serverTime + RESPAWN_DELAY * 1000 };
   h.frames(1);
@@ -1557,7 +1559,7 @@ test('death card: killer, weapon, their health, respawn countdown; the loadout k
   h.ok();
 });
 
-test('the spawn swap prompt: "[L] CHANGE LOADOUT · 5" right over the weapon name while the window is open in the live round, counting down; gone at 0', opts, () => {
+test('the spawn swap prompt: "[L] BUY · 5" right over the weapon name while the window is open in the live round, counting down; gone at 0', opts, () => {
   const h = harness();
   const line = () => h.el('hud-weapon__swap');
   const on = () => line().classList.contains('is-on');
@@ -1565,7 +1567,7 @@ test('the spawn swap prompt: "[L] CHANGE LOADOUT · 5" right over the weapon nam
   h.game.swap = 5000;
   h.frames(1);
   assert.equal(on(), true);
-  assert.equal(h.dom.textOf(line()), 'L Change loadout 5', 'the key, the words, the seconds left');
+  assert.equal(h.dom.textOf(line()), 'L Buy 5', 'the key, the words, the seconds left');
   assert.equal(line().parentElement, h.el('hud-weapon'), 'in the weapon corner');
   const kids = [...line().parentElement.children];
   assert.ok(kids.indexOf(line()) === kids.indexOf(h.el('hud-weapon__title')) - 1 && kids.indexOf(h.el('hud-inv')) < kids.indexOf(line()), 'right over the name line, under the inventory strip (which shows only after a change of weapon)');
@@ -1604,14 +1606,14 @@ test('the spawn swap prompt follows the binding and the device; a steady window 
   h.game.swap = 5000;
   h.frames(1);
   const line = h.el('hud-weapon__swap');
-  assert.equal(h.dom.textOf(line), 'K Change loadout 5');
+  assert.equal(h.dom.textOf(line), 'K Buy 5');
   h.game.swap = 0;
   h.frames(1);
   h.ctx.input.keyFor = () => '';
   h.game.swap = 5000;
   h.frames(1);
   assert.ok(line.querySelector('.hud-key').classList.contains('is-unbound'), 'no key: no cap');
-  assert.equal(h.dom.textOf(line), 'Change loadout from the pause menu 5');
+  assert.equal(h.dom.textOf(line), 'Buy from the pause menu 5');
   // Touch: the weapon cluster stands at the bottom centre, between the thumbs: the prompt goes there, as the pre-round line does.
   assert.match(hudCss('hudTouch.css'), /\.hud-root\.is-touch \.hud-weapon__swap\s*\{\s*display:\s*none/);
   // Inside one second of the count nothing is written; the next second is one text write.
@@ -1635,7 +1637,8 @@ test('L opens the board for the living only in the spawn swap window of the live
   h.frames(1);
   h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
   assert.equal(panels(), 1, 'alive in the window: the board');
-  assert.deepEqual(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).at(-1)[1], { panel: 'loadout' });
+  // The economy (6.9): in an economy match the board is the buy board.
+  assert.deepEqual(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).at(-1)[1], { panel: 'buy' });
   h.game.swap = 0;
   h.frames(1);
   h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
@@ -1672,34 +1675,34 @@ test('loadout hints follow the binding: an unbound loadout shows no key cap, and
   // No bindings to ask (previews, mocks): the default L. The mouse is captured: the death card's
   // line is the key's prompt.
   phase(PHASE.PREROUND, 'preround');
-  assert.equal(preHint(), 'L Loadout', 'the pre-round hint: [L] LOADOUT');
+  assert.equal(preHint(), 'L Buy', 'the pre-round hint in an economy match: [L] BUY');
   phase(PHASE.LIVE, 'live');
   die();
-  assert.equal(deathButton(), 'L Loadout');
+  assert.equal(deathButton(), 'L Buy', 'the death card says Buy too: the kit is bought, not chosen');
   respawn();
   // The player's own key.
   const keys = { loadout: 'K' };
   h.ctx.input.keyFor = (action) => keys[action] ?? '';
   phase(PHASE.PREROUND, 'preround');
-  assert.equal(preHint(), 'K Loadout');
+  assert.equal(preHint(), 'K Buy');
   assert.ok(!preCap().classList.contains('is-unbound'));
   // × removed it: no cap, and the pre-round line says where the loadout still is. A change of the
   // bindings is picked up at once, not at the next phase.
   keys.loadout = '';
   h.emit(EV.SETTINGS_CHANGED, { key: 'bindings', value: {} });
   h.frames(1);
-  assert.equal(preHint(), 'Change loadout from the pause menu');
+  assert.equal(preHint(), 'Buy from the pause menu');
   assert.ok(preCap().classList.contains('is-unbound'), 'no key cap');
   // Captured with no key: the prompt says where the loadout is (Esc, the pause menu).
   phase(PHASE.LIVE, 'live');
   die();
-  assert.equal(deathButton(), 'Change loadout from the pause menu');
+  assert.equal(deathButton(), 'Buy from the pause menu');
   assert.ok(deathCap().classList.contains('is-unbound'), 'no key cap');
   // A free cursor: the line is a button; it reads "Change loadout" and still opens the panel.
   h.ctx.input.isPointerLocked = () => false;
   h.env.mode = 'ui';
   h.frames(1);
-  assert.equal(deathButton(), 'Change loadout');
+  assert.equal(deathButton(), 'Buy');
   const opened = h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).length;
   h.el('hud-death__loadout').fire('click');
   assert.equal(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).length, opened + 1);
@@ -1709,7 +1712,7 @@ test('loadout hints follow the binding: an unbound loadout shows no key cap, and
   respawn();
   keys.loadout = 'K';
   die();
-  assert.equal(deathButton(), 'K Loadout');
+  assert.equal(deathButton(), 'K Buy');
   assert.ok(!deathCap().classList.contains('is-unbound'));
   h.ok();
 });
@@ -2823,6 +2826,7 @@ test('gun game header ignores every other player\'s rung', opts, () => {
 test('gun game: the loadout key does not open the panel', opts, () => {
   const h = harness();
   const panels = () => h.emitted.filter(([name, p]) => name === EV.UI_OPEN_PANEL && p.panel === 'loadout').length;
+  const boards = () => h.emitted.filter(([name, p]) => name === EV.UI_OPEN_PANEL).length;
   h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
   h.game.view.alive = false;
   h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 80, respawnAt: h.game.serverTime + 3000 };
@@ -2844,7 +2848,9 @@ test('gun game: the loadout key does not open the panel', opts, () => {
   h.game.phase = PHASE.PREROUND;
   h.frames(1);
   h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
-  assert.equal(panels(), 1, 'TDM pre-round: L still opens the loadout');
+  // The economy (6.9): in an economy match the kit is bought, not chosen - the key opens the buy board.
+  assert.equal(panels(), 0, 'TDM pre-round: the Arsenal is not opened');
+  assert.equal(boards(), 1, 'TDM pre-round: L opens the buy board');
   h.ok();
 });
 
@@ -3058,10 +3064,11 @@ test('A6: on touch the pre-round loadout line has no key cap and says where the 
   h.env.appState = 'preround';
   h.game.phase = PHASE.PREROUND;
   h.frames(1);
-  assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'Change loadout from the pause menu');
+  // The economy (6.9): the line says where the BUY is, since the kit is bought, not chosen.
+  assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'Buy from the pause menu');
   device = 'kbm';
   h.frames(1);
-  assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'L Loadout', 'the mouse is back: so is the key');
+  assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'L Buy', 'the mouse is back: so is the key');
   // With the touch layer up the line would sit on the weapon cluster (bottom centre): it goes, and
   // the controls card names the pause button as the way to the loadout.
   assert.match(hudCss('hudTouch.css'), /\.hud-root\.is-touch \.hud-pre__hint\s*\{[^}]*display:\s*none/);
@@ -3552,7 +3559,7 @@ test('death card: with the mouse captured its loadout line is a key prompt (noth
   // Captured (the death keeps the lock: no click to play again at the respawn): the key and LOADOUT.
   assert.ok(line().classList.contains('is-prompt'), 'a prompt, not a button');
   assert.equal(line().disabled, true, 'nothing that cannot be clicked looks or acts clickable');
-  assert.equal(h.dom.textOf(line()), 'L Loadout');
+  assert.equal(h.dom.textOf(line()), 'L Buy');
   const before = opens();
   line().fire('click');
   assert.equal(opens(), before, 'a prompt opens nothing by a click');
@@ -3564,7 +3571,7 @@ test('death card: with the mouse captured its loadout line is a key prompt (noth
   h.frames(1);
   assert.ok(!line().classList.contains('is-prompt'));
   assert.equal(line().disabled, false);
-  assert.equal(h.dom.textOf(line()), 'L Change loadout');
+  assert.equal(h.dom.textOf(line()), 'L Buy');
   line().fire('click');
   assert.equal(opens(), before + 2, 'a click on the button opens the board');
   // Touch never takes the lock: a button to tap.
@@ -3580,7 +3587,7 @@ test('death card: with the mouse captured its loadout line is a key prompt (noth
   device = 'gamepad';
   h.frames(1);
   assert.ok(line().classList.contains('is-prompt'));
-  assert.equal(h.dom.textOf(line()), 'Change loadout from the pause menu');
+  assert.equal(h.dom.textOf(line()), 'Buy from the pause menu');
   h.ok();
 });
 

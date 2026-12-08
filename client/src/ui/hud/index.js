@@ -11,6 +11,7 @@ import './hudPanels.css';
 import './hudBoard.css';
 import './hudTouch.css';
 import { EV } from '../../../../shared/events.js';
+import { kitPanelFor } from '../../../../shared/economy.js';
 import { PHASE, TEAM, KNIFE_SLOT } from '../../../../shared/constants.js';
 import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { heldGunDef } from '../../../../shared/playerState.js';
@@ -406,11 +407,14 @@ export function createHud() {
         const dead = view.active && !view.alive;
         // Gun Game equips the ladder. The loadout panel answers NOT_ALLOWED, so the key stays shut.
         if (game.getMatch()?.mode === 'gungame') return;
+        // The economy (6.9): in an economy match the kit is bought, not chosen - the key opens the buy
+        // board, and the Arsenal is not opened in a match at all.
+        const panel = kitPanelFor(game.getMatch()?.mode);
         // Play of the Match (7.5): the match is over, its Debrief comes next.
         if (game.getReplay?.()?.kind === 'potm') return;
         // Alive in the live round only in the spawn swap window (4.3), while a change still applies at once.
         const swap = view.active && view.alive && (game.getSpawnSwap?.() || 0) > 0;
-        if (dead || swap || phase === PHASE.LOADING || phase === PHASE.PREROUND) ctx.events.emit(EV.UI_OPEN_PANEL, { panel: 'loadout' });
+        if (dead || swap || phase === PHASE.LOADING || phase === PHASE.PREROUND) ctx.events.emit(EV.UI_OPEN_PANEL, { panel });
       });
       hud.on(EV.MATCH_END, () => {
         named.chat?.close();

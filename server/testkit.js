@@ -52,6 +52,8 @@ function createClient(manager, name) {
   const c = {
     conn, name, seq: 0, ack: 0, self: null, players: [], events: [], order: [], snapshots: 0, time: 0, tick: 0, phase: -1, round: 0,
     scores: null, teamScores: [0, 0], smokes: [], projectiles: [], room: null, match: null, result: null, chat: [], kicked: null,
+    /** Every economy message the server sent it, in order (the balance, the streak, the kit and what it paid for each slot). */
+    economy: [],
     progress: null, profile: null, ticks: [], levels: [], sets: 0,
     /** Every idleWarning's `ms`, in order (0: lifted). */
     idle: [],
@@ -104,6 +106,9 @@ function createClient(manager, name) {
             break;
           case S2C.IDLE_WARNING:
             c.idle.push(msg.ms);
+            break;
+          case S2C.ECONOMY:
+            c.economy.push(msg);
             break;
           case S2C.PROGRESS:
             c.progress = msg.progress;

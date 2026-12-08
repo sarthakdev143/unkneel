@@ -33,6 +33,18 @@
  * @property {Loadout} loadout
  */
 
+// =============================================================== economy ===
+
+/**
+ * A player's economy (CONTRACT 6.9): what the server says about the player's credits and the kit
+ * they carry this match.
+ * @typedef {Object} EconomyState
+ * @property {number} credits       the balance, never above CREDIT_CAP
+ * @property {number} lossStreak    the rounds lost in a row (a win clears it)
+ * @property {Loadout} loadout      the kit the player carries this match
+ * @property {{primary: number, secondary: number, tactical: number}} paid  what was paid for each slot's item in this buy phase (0 for the kit the player brought)
+ */
+
 // ================================================================ weapons ===
 
 /**

@@ -1,0 +1,318 @@
+// The economy (CONTRACT 6.9) in a real browser, against the server's own room: the buy board in
+// the pre-round, the credits it spends, the refund rule, the pay at the end of a round and the bots
+// that buy too. Every number is checked against the server's ledger - the room this script owns -
+// and never against what the screen says: the board is the server's numbers, drawn.
+//
+//   npx vite build && node tools/economy-check.mjs [--port 3175] [--headless] [--shots <dir>]
+// Prints PASS / FAIL lines; exits 1 on a failure.
+import { chromium } from 'playwright-core';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startServer } from '../server/index.js';
+import { PHASE } from '../shared/constants.js';
+import { chromePath, glArgs } from './lib/chrome.mjs';
+import { BUY_SLOTS, CREDIT_CAP, START_CREDITS, priceOf } from '../shared/economy.js';
+
+const arg = (name, fallback) => {
+  const at = process.argv.indexOf(`--${name}`);
+  return at > 0 ? process.argv[at + 1] : fallback;
+};
+const PORT = Number(arg('port', 3175));
+if (PORT === 3000 || PORT === 3100) throw new Error("never 3000 (the live game) or 3100 (the owner's preview)");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = path.resolve(arg('dist', path.resolve(ROOT, 'dist')));
+const SHOTS = arg('shots', '');
+const HEADED = !process.argv.includes('--headless');
+const executablePath = arg('chrome', chromePath());
+const VIEW = { width: 1366, height: 768 };
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push(ok);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Wait for a condition to hold. The condition may be a promise. */
+const until = async (fn, ms = 20000, step = 60) => {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await fn()) return true;
+    await sleep(step);
+  }
+  return false;
+};
+if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+
+const server = await startServer({ port: PORT, distDir: DIST, quiet: true, host: '127.0.0.1' });
+const rooms = server.rooms;
+const browser = await chromium.launch({
+  executablePath,
+  headless: !HEADED,
+  args: [
+    ...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+  ],
+});
+const errors = [];
+const page = await browser.newPage({ viewport: VIEW });
+page.on('pageerror', (e) => errors.push(String(e)));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+
+/** The room this page is in: the one with a human in it and a match running. */
+const findRoom = async (ms = 120000) => {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    for (const r of rooms.rooms.values()) {
+      if (!r.match) continue;
+      if ([...r.players.values()].some((p) => !p.isBot)) return r;
+    }
+    await sleep(200);
+  }
+  return null;
+};
+
+let room = null;
+/** The human's MatchPlayer in this match. */
+const human = () => (room ? [...room.match.players.values()].find((p) => !p.room.isBot) || null : null);
+/** The bots in this match. */
+const bots = () => (room ? [...room.match.players.values()].filter((p) => p.room.isBot) : []);
+/** The client's own ledger: the numbers the board is drawn from. */
+const clientLedger = () => page.evaluate(() => window.__bl.ctx.game.getEconomy());
+/** The client's ledger, once it agrees with the server's balance: the message is in flight until it is. */
+const clientLedgerAt = async (credits) => {
+  const told = await until(() => page.evaluate((c) => window.__bl.ctx.game.getEconomy()?.credits === c, credits), 20000);
+  return { told, led: await clientLedger() };
+};
+/** The balance the board shows, once it is the server's balance. */
+const boardAmountAt = async (credits) => {
+  const shown = await until(() => page.evaluate((c) => document.querySelector('.sh-buy__amount')?.textContent?.trim() === String(c), credits), 20000);
+  return { shown, amount: (await page.textContent('.sh-buy__amount').catch(() => '')) || '' };
+};
+/** The board, opened if it is not: the kit key opens it, and a panel stays a panel. */
+const ensureBoard = async () => {
+  if ((await page.locator('.sh-buy__item').count()) > 0) return true;
+  await page.keyboard.press('KeyL');
+  return until(() => page.locator('.sh-buy__item').count().then((n) => n > 0), 20000);
+};
+/** What the board says, as the page sees it. */
+const board = () => page.evaluate(() => ({
+  amount: document.querySelector('.sh-buy__amount')?.textContent?.trim() || '',
+  rows: [...document.querySelectorAll('.sh-buy__item')].map((el) => ({
+    id: el.dataset.id,
+    cost: el.querySelector('.sh-buy__cost')?.textContent?.trim() || '',
+    mine: el.classList.contains('is-mine'),
+    poor: el.classList.contains('is-poor'),
+    disabled: !!el.disabled,
+  })),
+}));
+
+// The buy phase is the pre-round, and the pre-round is ten seconds long. This script owns the
+// server, so it holds the pre-round open (the same way a clock is pushed back) and lets it go when
+// it is done; the round that follows is ended at once, so a round's pay is read in seconds and not
+// in ninety.
+let clockMode = 'hold';
+const clock = setInterval(() => {
+  const m = room?.match;
+  if (!m) return;
+  if (clockMode === 'hold' && m.phase === PHASE.PREROUND) m.phaseEndsAt = m.time + 60000;
+  else if (clockMode === 'release' && m.phase === PHASE.PREROUND) m.phaseEndsAt = m.time;
+  else if (clockMode === 'cut' && m.phase === PHASE.LIVE) m.phaseEndsAt = m.time;
+}, 50);
+
+try {
+  await page.goto(`http://127.0.0.1:${PORT}/?autoplay=1&mode=tdm&bots=2&mute=1&quality=low`, { waitUntil: 'load' });
+  room = await findRoom();
+  check('the browser is in an economy match', !!room && room.settings.mode === 'tdm' && room.match.mode.id === 'tdm',
+    room ? `room ${room.code}, match mode ${room.match.mode.id}` : 'no room');
+  if (!room) throw new Error('the room never came');
+  await until(() => page.evaluate(() => !!window.__bl?.ctx?.game?.getEconomy?.()), 60000);
+  await until(() => page.evaluate(() => window.__bl?.ctx?.app?.getState?.() === 'preround'), 120000, 120);
+
+  // ------------------------------------------------- the buy phase opens ----
+  let led = await clientLedger();
+  let hp = human();
+  check('the buy phase opens with the starting credits', led && led.credits === START_CREDITS && hp && hp.credits === START_CREDITS,
+    `client ${led && led.credits}, server ${hp && hp.credits}`);
+  check('the loss streak opens at nothing', led.lossStreak === 0 && hp.lossStreak === 0);
+  check('nothing is paid for the kit the player brought',
+    led.paid.primary === 0 && led.paid.secondary === 0 && led.paid.tactical === 0
+    && hp.paid.primary === 0 && hp.paid.secondary === 0 && hp.paid.tactical === 0);
+  const preText = (await page.textContent('.hud-pre__credits').catch(() => '')) || '';
+  check('the pre-round shows the balance', preText.includes(String(START_CREDITS)), preText.trim());
+  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, '01-pre-round.png') });
+
+  // --------------------------------------------- the kit key, the board ----
+  await page.keyboard.press('KeyL');
+  const opened = await until(() => page.locator('.sh-buy__item').count().then((n) => n > 0), 20000);
+  check('the kit key opens the buy board', opened);
+  check('the Arsenal is not opened in an economy match', (await page.locator('.sh-loadout').count()) === 0);
+  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, '02-buy-board.png') });
+
+  // ----------------------------------------------- the board's true cost ----
+  let b = await board();
+  const carried = (led.loadout || {});
+  const wrong = b.rows.filter((row) => {
+    const parts = row.id.split('-');
+    const slot = parts[1];
+    const item = parts[2];
+    if (carried[slot] === item) return row.cost !== 'Carried' || !row.mine;
+    const price = priceOf(slot, item);
+    if (price < 0) return true;
+    const cost = price - (led.paid[slot] || 0);
+    return row.cost !== (cost < 0 ? `+${-cost}` : String(cost));
+  });
+  check('the board shows the true cost of every row', b.rows.length > 0 && wrong.length === 0,
+    wrong.length ? wrong.map((r) => `${r.id} shows "${r.cost}"`).join(', ') : `${b.rows.length} rows`);
+
+  // --------------------------------------------------- a purchase ----
+  await ensureBoard();
+  await page.click('.sh-buy__item[data-id="buy-tactical-smoke"]');
+  const bought = await until(() => human().credits === START_CREDITS - 300, 20000);
+  const toldBuy = await clientLedgerAt(START_CREDITS - 300);
+  led = toldBuy.led;
+  hp = human();
+  check('a purchase changes the kit and the balance', bought && toldBuy.told && led.credits === START_CREDITS - 300 && hp.room.loadout.tactical === 'smoke',
+    `client ${led && led.credits}, kit ${hp.room.loadout.tactical}`);
+  check('what was paid for the slot is remembered', hp.paid.tactical === 300 && led.paid.tactical === 300);
+  b = await board();
+  const shownBuy = await boardAmountAt(START_CREDITS - 300);
+  check('the board shows the balance the server sent', shownBuy.shown && shownBuy.amount.trim() === String(START_CREDITS - 300), shownBuy.amount.trim());
+
+  // --------------------------------------------------- the refund ----
+  const flashCost = (await page.textContent('.sh-buy__item[data-id="buy-tactical-flash"] .sh-buy__cost').catch(() => '')) || '';
+  check('a cheaper swap says what it refunds', flashCost.trim() === '+50', flashCost.trim());
+  await ensureBoard();
+  await page.click('.sh-buy__item[data-id="buy-tactical-flash"]');
+  const refunded = await until(() => human().credits === START_CREDITS - 250, 20000);
+  const toldRefund = await clientLedgerAt(START_CREDITS - 250);
+  led = toldRefund.led;
+  hp = human();
+  check('a cheaper swap refunds the difference', refunded && toldRefund.told && led.credits === START_CREDITS - 250 && hp.room.loadout.tactical === 'flash',
+    `client ${led && led.credits}, server ${hp.credits}`);
+  check('the refund leaves the kit the player chose', hp.paid.tactical === 250);
+
+  // -------------------------------------------- what cannot be bought ----
+  await page.evaluate(() => {
+    window.__ecoErr = [];
+    window.__bl.ctx.events.on('net:error', (p) => window.__ecoErr.push({ code: p?.code, message: p?.message }));
+  });
+  await page.evaluate(() => window.__bl.ctx.events.emit('ui:buy', { slot: 'primary', id: 'bulwark' }));
+  const refused = await until(() => page.evaluate(() => (window.__ecoErr || []).length > 0), 20000);
+  const refusal = refused ? await page.evaluate(() => window.__ecoErr[0]) : null;
+  check('the server refuses what the player cannot afford',
+    refused && refusal.code === 'NOT_ALLOWED' && refusal.message === 'Not enough credits.', JSON.stringify(refusal));
+  check('a refused purchase changes nothing', human().credits === START_CREDITS - 250 && human().room.loadout.primary === carried.primary,
+    `credits ${human().credits}, primary ${human().room.loadout.primary}`);
+  const poor = await page.evaluate(() => {
+    const el = document.querySelector('.sh-buy__item[data-id="buy-primary-vesper"]');
+    return { disabled: !!(el && el.disabled), poor: !!(el && el.classList.contains('is-poor')), cost: el?.querySelector('.sh-buy__cost')?.textContent?.trim() || '' };
+  });
+  check('an item the player cannot afford cannot be pressed', poor.disabled && poor.poor && poor.cost === '1600', JSON.stringify(poor));
+
+  // ------------------------------------------- the Arsenal is refused ----
+  const primaryBefore = human().room.loadout.primary;
+  await page.evaluate(() => window.__bl.ctx.events.emit('ui:setloadout', { loadout: { primary: 'bulwark', secondary: 'judge', tactical: 'smoke' } }));
+  const kitRefused = await until(() => page.evaluate(() => (window.__ecoErr || []).length > 1), 20000);
+  const kitErr = kitRefused ? await page.evaluate(() => window.__ecoErr[window.__ecoErr.length - 1]) : null;
+  check('the Arsenal is refused in an economy match', !!kitErr && kitErr.message === 'The kit is bought, not chosen.', JSON.stringify(kitErr));
+  check('a refused kit leaves the kit alone', human().room.loadout.primary === primaryBefore);
+  await page.evaluate((kit) => window.__bl.ctx.settings.set('loadout', kit), { ...carried });
+
+  // ------------------------------------------------- the rounds' pay ----
+  const pays = [];
+  let botBought = 0;
+  for (let round = 1; round <= 4; round++) {
+    const before = {
+      credits: human().credits,
+      streak: human().lossStreak,
+      kills: human().score.kills,
+      scores: [...room.match.teamScores],
+      bots: bots().map((bot) => ({ id: bot.id, credits: bot.credits, loadout: { ...bot.room.loadout } })),
+    };
+    clockMode = 'release';
+    const live = await until(() => room.match.phase === PHASE.LIVE, 30000, 20);
+    clockMode = 'cut';
+    const broke = live ? await until(() => room.match.phase === PHASE.PREROUND, 30000, 20) : false;
+    clockMode = 'hold';
+    check(`round ${round}: the round was played and the break opened`, live && broke);
+    if (!broke) break;
+    const after = {
+      credits: human().credits,
+      streak: human().lossStreak,
+      kills: human().score.kills,
+      scores: [...room.match.teamScores],
+    };
+    const team = (human().state && human().state.team) || human().room.team || 1;
+    const took = after.scores[team - 1] > before.scores[team - 1];
+    const kills = after.kills - before.kills;
+    const base = took ? 3000 : after.streak >= 4 ? 2900 : after.streak >= 2 ? 2400 : 1900;
+    const pay = after.credits - before.credits;
+    const fits = Math.min(CREDIT_CAP, before.credits + base + 200 * kills) - before.credits;
+    pays.push({ pay, base, streak: after.streak, took });
+    check(`round ${round}: the round paid the round's credit and 200 a kill`, pay === fits,
+      `pay ${pay}, expected ${fits}, base ${base}, kills ${kills}`);
+    check(`round ${round}: the loss streak follows the round`, took ? after.streak === 0 : after.streak === before.streak + 1,
+      `streak ${before.streak} -> ${after.streak}`);
+    check(`round ${round}: the balance never passes the cap`, after.credits <= CREDIT_CAP, `${after.credits}`);
+    check(`round ${round}: a new buy phase forgets what was paid`,
+      human().paid.primary === 0 && human().paid.secondary === 0 && human().paid.tactical === 0);
+    const told = await until(() => page.evaluate((c) => window.__bl.ctx.game.getEconomy()?.credits === c, after.credits), 20000);
+    led = await clientLedger();
+    check(`round ${round}: the client is told the new balance`, told && led.credits === after.credits,
+      `client ${led && led.credits}, server ${after.credits}`);
+    // The bots buy at the break, before they are put back in the world.
+    for (const bot of bots()) {
+      const was = before.bots.find((x) => x.id === bot.id);
+      const boughtSlots = BUY_SLOTS.filter((slot) => bot.room.loadout[slot] !== was.loadout[slot]);
+      const spent = boughtSlots.reduce((sum, slot) => sum + (bot.paid[slot] || 0), 0);
+      let balance = bot.credits + spent;
+      let affordable = true;
+      let priced = true;
+      for (const slot of boughtSlots) {
+        const price = priceOf(slot, bot.room.loadout[slot]);
+        if (price !== (bot.paid[slot] || 0)) priced = false;
+        if (price > balance) affordable = false;
+        balance -= price;
+      }
+      botBought += boughtSlots.length;
+      check(`round ${round}: the bot ${bot.id} bought only what it could afford`, affordable && priced,
+        `bought ${boughtSlots.join(', ') || 'nothing'}, balance ${bot.credits}`);
+    }
+  }
+  check('the bots shop in the break', botBought > 0, `${botBought} buys`);
+  if (pays.length >= 2) {
+    const first = pays[0];
+    const last = pays[pays.length - 1];
+    check('the loss ladder pays more the longer it runs', !first.took && !last.took ? last.base >= first.base : true,
+      pays.map((p) => `${p.base}`).join(' > '));
+  }
+
+  // ------------------------------------------- a primary, next buy phase ----
+  led = await clientLedger();
+  hp = human();
+  const vesperCost = (await page.textContent('.sh-buy__item[data-id="buy-primary-vesper"] .sh-buy__cost').catch(() => '')) || '';
+  check('the board shows the full price of a primary again', vesperCost.trim() === '1600', vesperCost.trim());
+  const beforePrimary = hp.credits;
+  await ensureBoard();
+  await page.click('.sh-buy__item[data-id="buy-primary-vesper"]');
+  const boughtPrimary = await until(() => human().room.loadout.primary === 'vesper', 20000);
+  const toldPrimary = await clientLedgerAt(beforePrimary - 1600);
+  led = toldPrimary.led;
+  hp = human();
+  check('a primary can be bought in the buy phase', boughtPrimary && toldPrimary.told && hp.credits === beforePrimary - 1600 && hp.paid.primary === 1600,
+    `kit ${hp.room.loadout.primary}, credits ${hp.credits}`);
+  const shownPrimary = await boardAmountAt(beforePrimary - 1600);
+  check('the board shows the balance after the purchase', shownPrimary.shown && shownPrimary.amount.trim() === String(beforePrimary - 1600), shownPrimary.amount.trim());
+  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, '03-buy-board-after.png') });
+} catch (err) {
+  check('the check ran to the end', false, err && err.message ? err.message : String(err));
+} finally {
+  clearInterval(clock);
+  if (errors.length) console.log('PAGE ERRORS: ' + errors.slice(0, 5).join(' | '));
+  await browser.close();
+  await server.close();
+}
+const failed = results.filter((r) => !r).length;
+console.log(failed ? `${failed} check(s) failed` : 'the economy is right');
+process.exit(failed ? 1 : 0);

@@ -13,6 +13,7 @@
 import { EV } from '../../../../shared/events.js';
 import { ANNOUNCE, PHASE, TEAM, TEAM_NAMES, isRoundMode } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
+import { hasEconomy } from '../../../../shared/economy.js';
 import { aimFeelLabel } from '../../../../shared/aimFeel.js';
 import { h, textCell, intCell, flag, variant, pulse, boundKey } from './util.js';
 import { createGlyph } from './glyphs.js';
@@ -138,6 +139,10 @@ export function createStatus(hud) {
   const countEl = h('span', 'hud-pre__num', countWrap);
   const kit = h('div', 'hud-pre__kit', lower);
   const setKit = textCell(kit);
+  // The economy (6.9): the balance the buy phase spends, and the loss streak that pays better.
+  const credits = h('div', 'hud-pre__credits', lower);
+  const setCredits = textCell(credits);
+  const setCreditsOn = flag(credits, 'is-on');
   const loadout = h('div', 'hud-pre__hint', lower);
   const loadoutKey = h('span', 'hud-key', loadout, 'L');
   const loadoutLabel = h('span', null, loadout, 'Loadout');
@@ -160,6 +165,10 @@ export function createStatus(hud) {
   let preMap = null;
   /** The kit the block last named, so a steady kit writes nothing. */
   let lastKit = '';
+  /** The balance last shown, so a steady balance writes nothing. */
+  let lastMoney = '';
+  /** The mode the hint was written for: the economy changes what the kit key opens. */
+  let lastKeyMode = '';
   /** The tactical's short name: the full one ("Smoke Grenade") is too long for a line. */
   const TACTICAL_NAME = { flash: 'Flash', smoke: 'Smoke' };
   /** The kit the player carries, named: the pre-round is where it is chosen, so the block says what goes into the match before the match, not after it. */
@@ -378,14 +387,28 @@ export function createStatus(hud) {
         lastKit = kit;
         setKit(kit);
       }
-      if (S.phase !== lastKeyPhase || S.device !== lastKeyDevice) {
+      // The economy (6.9): the balance the buy phase spends, and the loss streak that pays better.
+      const eco = S.game.getEconomy?.() || null;
+      const money = eco ? `${eco.credits} credits${eco.lossStreak > 0 ? ` \u00b7 ${eco.lossStreak} lost in a row` : ''}` : '';
+      if (money !== lastMoney) {
+        lastMoney = money;
+        setCredits(money);
+        setCreditsOn(!!money);
+      }
+      const mode = S.game.getMatch()?.mode || '';
+      if (S.phase !== lastKeyPhase || S.device !== lastKeyDevice || mode !== lastKeyMode) {
         lastKeyPhase = S.phase;
         lastKeyDevice = S.device;
+        lastKeyMode = mode;
         // A finger has no L key: on touch the line says where the loadout is, like an unbound key.
         const key = S.device === 'touch' ? '' : boundKey(hud.ctx, 'loadout', 'L');
         loadoutKey.textContent = key;
         setLoadoutUnbound(key === '');
-        loadoutLabel.textContent = key === '' ? 'Change loadout from the pause menu' : 'Loadout';
+        // The economy (6.9): the kit key buys the kit in an economy match; it chooses it everywhere else.
+        const economy = hasEconomy(mode);
+        loadoutLabel.textContent = key === ''
+          ? (economy ? 'Buy from the pause menu' : 'Change loadout from the pause menu')
+          : economy ? 'Buy' : 'Loadout';
       }
       // Status line: WAITING FOR PLAYERS holds while the phase is LOADING; anything else times out. Its
       // title alone (firstmin-1: "WAITING FOR PLAYE… · STARTS WHEN EVERYONE HAS LOAD…" was clipped), and

@@ -14,6 +14,8 @@ import { sanitizeLoadout } from '../shared/loadouts.js';
 import { availableMapIds, getMap, isMapAvailable, selectableMaps } from '../shared/maps/index.js';
 import { resetForSpawn, reequipInPlace } from '../shared/playerState.js';
 import { swapOpen } from './spawnSwap.js';
+import { hasEconomy } from '../shared/economy.js';
+import { buyItem, sendLedger } from './economy.js';
 import { Match } from './match.js';
 import { buildMatchReport } from './matchReport.js';
 import { IdPool, BarList, JoinNotices } from './roomAccess.js';
@@ -343,6 +345,9 @@ export class Room {
   setLoadout(id, loadout) {
     const record = this.players.get(id);
     if (!record) return fail(ERR.NOT_IN_ROOM);
+    // The economy (6.9): in an economy mode the kit is bought, not chosen. The Arsenal sets the kit the
+    // player brings into the match (in the lobby); once the match runs, only a purchase changes it.
+    if (hasEconomy(this.settings.mode) && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'The kit is bought, not chosen.');
     // Gun Game ignores the lobby gun once the match exists: the ladder is the loadout.
     if (this.settings.mode === 'gungame' && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Gun Game chooses the weapon.');
   if (this.settings.mode === 'chamber' && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'One in the Chamber chooses the weapon.');
@@ -368,6 +373,45 @@ export class Room {
       }
     }
     this.broadcastState();
+    return null;
+  }
+
+  /**
+   * A purchase (CONTRACT 6.9): the pre-round is the buy phase. The item must be sold in that slot and
+   * the balance must cover the difference between its price and what was paid for the item in that slot
+   * in this buy phase - a swap that costs less refunds the difference. The balance and the kit move
+   * together, so no sequence of purchases can mint credits, and the player is re-equipped where it
+   * stands: everyone sees the new gun before the round opens.
+   * @param {number} id @param {string} slot @param {string} itemId
+   */
+  buy(id, slot, itemId) {
+    const record = this.players.get(id);
+    if (!record) return fail(ERR.NOT_IN_ROOM);
+    const match = this.match;
+    if (!match) return fail(ERR.NOT_ALLOWED, 'There is no match running.');
+    if (!hasEconomy(this.settings.mode)) return fail(ERR.NOT_ALLOWED, 'This mode has no economy.');
+    const mp = match.players.get(id);
+    if (!mp) return fail(ERR.NOT_IN_ROOM);
+    // The buy window (6.9): the pre-round is the buy phase, and the first seconds of a life are a
+    // quick buy - the spawn swap window, which a loadout change used to own.
+    const inPreRound = match.phase === PHASE.PREROUND;
+    const swapping = !inPreRound && mp.hasEntity && mp.state.alive && swapOpen(match, mp);
+    if (!inPreRound && !swapping) return fail(ERR.NOT_ALLOWED, 'The buy phase is over.');
+    const result = buyItem(mp, slot, itemId);
+    if (!result.ok) return fail(result.code, result.message);
+    // The item already in that slot changes nothing: nothing is re-equipped and nothing is charged.
+    if (!result.unchanged && mp.hasEntity && mp.state.alive) {
+      if (swapping) {
+        // In the swap window the kit changes where it stands, at once (the path a loadout change takes).
+        reequipInPlace(mp.state, result.loadout);
+      } else {
+        const s = mp.state;
+        resetForSpawn(s, s.x, s.y, s.z, s.yaw, result.loadout);
+        mp.spawnedAt = match.time;
+        match.emitSpawn(mp);
+      }
+    }
+    sendLedger(mp);
     return null;
   }
 

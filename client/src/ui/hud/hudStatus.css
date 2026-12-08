@@ -222,6 +222,27 @@
    block says what goes into the match before the match, not after it. The line is 18 px tall and 8 px
    above the hint, so the block's height is fixed and the prompt below it keeps its place.
    Its line height is the label role's (the tokens, 10.2): the 18 px is the box, not the leading. */
+/* The balance the buy phase spends (6.9): under the kit the player carries, above the hint. The
+   line is the label role's (the tokens, 10.2) and its height is fixed, so the hint keeps its place. */
+.hud-pre__credits {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--hud-px) * 16);
+  margin-top: calc(var(--hud-px) * 4);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  margin-right: calc(var(--bl-track-label) * -1);
+  color: var(--hud-accent);
+}
+.hud-pre__credits.is-on {
+  display: flex;
+}
 .hud-pre__kit {
   display: flex;
   align-items: center;

@@ -23,6 +23,7 @@ import { clearDamageLog } from './scoring.js';
 import { weaponTally, startLife } from './matchStats.js';
 import { IDLE_INPUT } from './botApi.js';
 import { openSwap, closeSwap } from './spawnSwap.js';
+import { createLedger } from './economy.js';
 
 // How far each sound carries to a bot's ears (CONTRACT 6.6).
 const HEAR_SPRINT_STEP = 14;
@@ -81,6 +82,9 @@ export function createMatchPlayer(match, roomPlayer) {
     roundsWon: 0,
     /** What this player has scored inside the round in play (6.8): the kills (or the confirms) so far in it. */
     roundScore: 0,
+    // The economy (6.9): the balance, the loss streak, what was paid for the kit in the buy phase in
+    // play, and the kill total the round in play is measured from.
+    ...createLedger(),
     lastDamageAt: -1e9,
     damageLog: [],
     damageLogHead: 0,
