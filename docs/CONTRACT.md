@@ -3102,7 +3102,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top)`, `meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count)`, `isBackstab(ax, az, vx, vz, victimYaw)`, `meleeDamage(kind, ax, az, vx, vz, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress, zoom = def.adsZoom)` (`zoom`: the lens step chosen on the client, 9.3 `getScopeZoom`), `nextZoomStep(def, zoom, dir)` (the step nearest `zoom`, a tie to the lower, moved by `sign(dir)` and held at the ends; `def.adsZoom` without steps), `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)`, `isHardLanding(speed)` (5.2 rule 7) |
 | `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)` (the leaned eye), `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0, hx = 0, hy = 0, hz = 0)`, `leanAmount(lean)`, `leanOffset(out, yaw, lean)`, `leanRoll(lean)` (5.2 rule 14, 5.5) |
 | `shared/weapons.js` | `WEAPON_LIST WEAPON_IDS WEAPONS WEAPON_ANCHORS PRIMARY_IDS SECONDARY_IDS getWeapon getWeaponByIndex weaponIndex EQUIPMENT_LIST EQUIPMENT_IDS EQUIPMENT LETHAL_ID TACTICAL_IDS getEquipment getEquipmentByIndex equipmentIndex MELEE meleeParams meleeBaseParams setMeleeOverride KNIFE_WIRE_INDEX heldWeaponWireIndex heldWeaponFromWire CAUSE_IDS causeIndex causeName` |
-| `shared/economy.js` | `START_CREDITS` (800), `KILL_CREDITS` (200), `ROUND_WIN_CREDITS` (3000), `ROUND_LOSS_CREDITS` (1900), `ROUND_STREAK_CREDITS` (2400), `ROUND_STREAK_LONG_CREDITS` (2900), `STREAK_LONG` (4), `CREDIT_CAP` (9000), `BUY_SLOTS`, `PRICES`, `hasEconomy(mode)`, `priceOf(slot, id)`, `itemsFor(slot)`, `roundCredit(won, streak)`, `purchase(credits, price, paid)` - the economy's one table (6.9): the client shows the prices, the server charges them |
+| `shared/economy.js` | `START_CREDITS` (800), `KILL_CREDITS` (200), `ROUND_WIN_CREDITS` (3000), `ROUND_LOSS_CREDITS` (1900), `ROUND_STREAK_CREDITS` (2400), `ROUND_STREAK_LONG_CREDITS` (2900), `STREAK_LONG` (4), `CREDIT_CAP` (9000), `BUY_SLOTS`, `PRICES`, `hasEconomy(mode)`, `kitPanelFor(mode, offline)` (which board the kit key opens: 'buy' in an economy match, 'loadout' everywhere else, and never 'buy' in an offline session), `priceOf(slot, id)`, `itemsFor(slot)`, `roundCredit(won, streak)`, `purchase(credits, price, paid)`, `capCredits(credits)` (the cap, 9000) - the economy's one table (6.9): the client shows the prices, the server charges them |
 | `shared/loadouts.js` | `LOADOUT_PRESETS DEFAULT_LOADOUT validateLoadout sanitizeLoadout loadoutsEqual matchPreset getPreset loadoutLabel botLoadout` |
 | `shared/materials.js` | `SURFACE_LIST SURFACE_IDS SURFACES FOOTSTEP_CLASSES IMPACT_CLASSES getSurface getSurfaceByIndex surfaceIndex isSurfaceId resolveTint DEFAULT_SURFACE_ID` |
 | `shared/props.js` | `PROP_LIST PROP_IDS PROPS PROP_CATEGORIES getProp isPropId rotateQuarter propWorldBoxes yawToQuarter` |
@@ -9555,6 +9555,24 @@ kit → prediction takes it (a correction of the weapon fields only) → viewmod
 (`roomState` with the new loadout; HUD "Loadout saved · Next spawn").
 Left up instead, the board closes with the window (its end, a hit), every panel with it, and the pointer is asked
 back (`syncSwapBoard`, 9.12). A click right after the pick waits for the re-equip (`heldButtons`, 9.3): no phantom shot.
+
+**(h3) The local player buys a kit in the buy phase (6.9).**
+`endRound` → the round's pay (`payRound`: the round's credit - won, lost, or lost in a row - and 200
+a kill scored in the round) → the balance on the wire (`economy {credits, lossStreak, loadout,
+paid}`) → the break's pre-round opens (the buy phase: `openBuyPhase` forgets what was paid for the
+kit, `sendLedgers` tells every player the balance it carries into the next round). `L` → hud →
+`UI_OPEN_PANEL {panel:'buy'}` → the shell opens the buy board (a chunk of its own) → the board shows
+the balance, the loss streak and every item of the three slots with the **cost the server will
+charge** (`purchase(credits, price, paid)`: the price less what was paid for that slot in this buy
+phase, so a cheaper swap says what it refunds) → a press on a row → `UI_BUY {slot, id}` → `game`
+sends `buy` → the server: the buy window (the pre-round, the spawn swap window as the quick buy, or
+a dead player's board while the round is live) → `buyItem`: the balance and the kit move together and
+the paid map is kept → the player is re-equipped where it stands (`resetForSpawn` in place plus a
+`spawn` event, so everyone sees the new gun before the round opens) → `economy` to the buyer → the
+board shows the new balance and the new kit (the item the player carries says "Carried"). A purchase
+the balance cannot cover is refused ("Not enough credits.") and nothing changes. **The Arsenal never
+opens in an economy match**: the server refuses a loadout change in one ("The kit is bought, not
+chosen."), so the board is the only way the kit changes.
 
 **(i) The local player leaves mid-match from the pause menu.**
 Esc with the pointer locked → the browser drops the lock → `POINTER_LOCK {locked:false}` → shell
