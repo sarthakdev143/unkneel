@@ -23,6 +23,7 @@ import { createHarness } from '../server/testkit.js';
 import { IDLE_BRAIN } from '../server/botApi.js';
 import * as botsModule from '../server/bots/index.js';
 import { initMaps } from '../shared/maps/index.js';
+import { createRayHit } from '../shared/sim/world.js';
 import { BUTTON, PHASE, RAY, RELOAD, EQUIP_PHASE, HITBOX, PREROUND_MS, SPAWN_PROTECTION } from '../shared/constants.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { eyeHeight, chestHeight } from '../shared/pose.js';
@@ -49,29 +50,65 @@ before(async () => {
 // mirrored here: the same rules, on the same server, with the same shared simulation. The rules
 // the rig itself runs are pinned by the source assertions at the end of this file.
 
-/** A clear spot `dist` m from `from` (the rig's spotAt/spotNear). */
-function spotNear(match, me, want) {
-  const world = match.world;
-  const s = me.state;
-  for (const d of [want, want * 0.8, want * 0.6, want * 1.3, want * 0.45, want * 1.6]) {
-    for (let k = 0; k < 24; k++) {
-      const a = (k / 24) * Math.PI * 2;
-      const x = s.x + Math.sin(a) * d;
-      const z = s.z + Math.cos(a) * d;
-      if (!world.overlapBox(x - 0.45, s.y + 0.05, z - 0.45, x + 0.45, s.y + 1.85, z + 0.45, RAY.ALL)) continue;
-      if (!world.lineOfSight(s.x, s.y + 1.6, s.z, x, s.y + 1.6, z, RAY.ALL)) continue;
-      if (!world.lineOfSight(s.x, s.y + 1.0, s.z, x, s.y + 1.0, z, RAY.ALL)) continue;
-      let clear = true;
-      for (let p = 0.5; p < d && clear; p += 0.5) clear = !world.overlapBox(s.x + Math.sin(a) * p - 0.45, s.y + 0.05, s.z + Math.cos(a) * p - 0.45, s.x + Math.sin(a) * p + 0.45, s.y + 1.85, s.z + Math.cos(a) * p + 0.45, RAY.ALL);
-      for (const other of match.players.values()) {
-        if (!clear || other === me || !other.state.alive) continue;
-        const px = other.state.x - s.x;
-        const pz = other.state.z - s.z;
-        const along = px * Math.sin(a) + pz * Math.cos(a);
-        if (along > 0.5 && along < d - 0.5 && Math.abs(px * Math.cos(a) - pz * Math.sin(a)) < 0.9) clear = false;
-      }
-      if (clear) return { x, y: s.y, z };
+/** The rig's standSpot/ringSpot/spotNear, mirrored: the same rules, on the same server. */
+const _rayHit = createRayHit();
+/** The floor under (x, z), found from just above the feet (the rig's groundBelow). */
+function groundBelow(world, x, y, z, maxDrop = 12) {
+  if (world.raycast(x, y, z, 0, -1, 0, maxDrop, RAY.ALL, _rayHit)) return _rayHit.y;
+  return null;
+}
+/** A place to stand: free of solids, on the floor under it, in clear sight of the origin's eye. */
+function free(world, x, y, z) {
+  return !world.overlapBox(x - 0.45, y + 0.05, z - 0.45, x + 0.45, y + 1.85, z + 0.45, RAY.ALL);
+}
+function standSpot(match, from, dist, angle, { lane = false, fire = false, ignore = null } = {}) {
+  const w = match.world;
+  const s = from.state;
+  const x = s.x + Math.sin(angle) * dist;
+  const z = s.z + Math.cos(angle) * dist;
+  // The floor of the spot itself: the player's floor is not the map's floor.
+  const gy = groundBelow(w, x, s.y + 0.25, z);
+  if (gy === null || gy > s.y + 1.2 || gy < s.y - 1.5) return null;
+  if (!free(w, x, gy, z)) return null;
+  // The line of fire is a shot's line: a wall stops it, a body does not.
+  if (!w.lineOfSight(s.x, s.y + 1.6, s.z, x, gy + 1.6, z, RAY.SHOT)) return null;
+  if (!w.lineOfSight(s.x, s.y + 1.0, s.z, x, gy + 1.0, z, RAY.SHOT)) return null;
+  if (lane) {
+    for (let d = 0.5; d < dist; d += 0.5) {
+      const px = s.x + Math.sin(angle) * d;
+      const pz = s.z + Math.cos(angle) * d;
+      const py = groundBelow(w, px, s.y + 0.25, pz);
+      if (!free(w, px, py === null ? s.y : py, pz)) return null;
     }
+  }
+  if (fire) {
+    for (const other of match.players.values()) {
+      if (other === from || other === ignore || !other.state.alive) continue;
+      const px = other.state.x - s.x;
+      const pz = other.state.z - s.z;
+      const along = px * Math.sin(angle) + pz * Math.cos(angle);
+      if (along > 0.5 && along < dist - 0.5 && Math.abs(px * Math.cos(angle) - pz * Math.sin(angle)) < 0.9) return null;
+    }
+  }
+  return { x, y: gy, z };
+}
+/** The first place on the ring around `from` that stands. */
+function ringSpot(match, from, dist, opts) {
+  for (let k = 0; k < 36; k++) {
+    const at = standSpot(match, from, dist, (k / 36) * Math.PI * 2, opts);
+    if (at) return at;
+  }
+  return null;
+}
+/**
+ * A clear spot `dist` m from `from` (the rig's spotNear): the lane and the line of fire first, the
+ * line of fire alone next, and only then the distance.
+ */
+function spotNear(match, from, want, ignore = null) {
+  const distances = [want, want * 0.8, want * 0.6, want * 1.3, want * 0.45, want * 1.6];
+  for (const d of distances) {
+    const at = ringSpot(match, from, d, { lane: true, fire: true, ignore }) || ringSpot(match, from, d, { ignore });
+    if (at) return at;
   }
   return null;
 }
@@ -186,7 +223,7 @@ function stagedDeath({ old = false, offset = 0 } = {}) {
   const { h, me, bots } = liveMatch();
   const killer = bots.find((b) => b.state.team !== me.state.team && b.state.alive);
   assert.ok(killer, 'a living enemy bot to stage the kill with');
-  const at = spotNear(h.match, me, DIST);
+  const at = spotNear(h.match, me, DIST, killer);
   assert.ok(at, `a clear spot ${DIST} m from the player`);
   place(killer, at);
   if (!old) readyGun(killer.state, STAGE_WEAPON);
@@ -264,8 +301,8 @@ test('a RISE staging drops the player and finishes them', () => {
   const dropper = enemies[0];
   const finisher = enemies[1] || enemies[0];
   assert.ok(dropper, 'a living enemy bot to drop the player with');
-  const a = spotNear(h.match, me, 10);
-  const b = spotNear(h.match, me, 6) || a;
+  const a = spotNear(h.match, me, 10, dropper);
+  const b = spotNear(h.match, me, 6, finisher) || a;
   assert.ok(a, 'a clear spot near the player');
   place(dropper, a);
   if (finisher !== dropper) place(finisher, { x: b.x + 0.01, y: b.y, z: b.z });
@@ -303,4 +340,8 @@ test('the rig stages the kill the way this test stages it', () => {
   assert.match(rig, /the player was not killed \(\$\{stagedWhy/, 'the rig must say why the kill did not come');
   assert.match(rig, /function stagedWhy\(/, 'the rig must name the missing condition');
   assert.match(rig, /if \(me\.state\.alive\) me\.state\.health = health;/, 'the rig must hold the staged health while the round is waited for');
+  assert.match(rig, /groundBelow\(w, x, s\.y \+ 0\.25, z\)/, 'the rig must stand the killer on the floor the map has under the spot');
+  assert.match(rig, /RAY\.SHOT/, 'the sight must be a shot\'s line: a wall stops it, a body does not');
+  assert.match(rig, /lane: true, fire: true, ignore/, 'the rig must ask for a clear lane and a clear line of fire');
+  assert.match(rig, /function openSpotFor\(/, 'the rig must have a last resort for a player that spawned out of sight');
 });

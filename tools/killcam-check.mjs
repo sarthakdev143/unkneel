@@ -384,40 +384,106 @@ function groundAt(world, x, y, z) {
   if (world.raycast(x, y + 4, z, 0, -1, 0, 20, RAY.ALL, _rayHit)) return _rayHit.y;
   return y;
 }
+/**
+ * The floor under (x, z), found from just above the feet: a ray that starts at the body never finds
+ * a ceiling above it, and a column with no floor within `maxDrop` is not a place to stand.
+ * @returns {number|null} the floor's height, or null when there is no floor there
+ */
+function groundBelow(world, x, y, z, maxDrop = 12) {
+  if (world.raycast(x, y, z, 0, -1, 0, maxDrop, RAY.ALL, _rayHit)) return _rayHit.y;
+  return null;
+}
 /** How far a box's centre is from its own face along (dx, dz). */
 function faceDist(b, c, dx, dz) {
   const hx = (b.max[0] - b.min[0]) / 2;
   const hz = (b.max[2] - b.min[2]) / 2;
   return Math.min(dx !== 0 ? hx / Math.abs(dx) : Infinity, dz !== 0 ? hz / Math.abs(dz) : Infinity);
 }
-/** A spot `dist` m from the local player, on its floor, in clear sight of its eye. */
-function spotNear(match, me, want) {
-  for (const d of [want, want * 0.8, want * 0.6, want * 1.3, want * 0.45, want * 1.6]) {
-    const at = spotAt(match, me, d);
+/**
+ * One place to stand: `dist` m from `from` at `angle`, on the floor the map has under it, in clear
+ * sight of `from`'s eye. `lane` also asks for a clear walk to the spot and `fire` for nobody else in
+ * the line of fire; `ignore` is the body that is about to be moved into the spot, so it is never in
+ * the way of its own place.
+ * @returns {{x:number,y:number,z:number}|null}
+ */
+function standSpot(match, from, dist, angle, { lane = false, fire = false, ignore = null, why = null } = {}) {
+  const w = match.world;
+  const s = from.state;
+  const x = s.x + Math.sin(angle) * dist;
+  const z = s.z + Math.cos(angle) * dist;
+  // The floor of the spot itself: the player's floor is not the map's floor, and a spot on another
+  // storey is judged at its own eye height.
+  const gy = groundBelow(w, x, s.y + 0.25, z);
+  if (gy === null || gy > s.y + 1.2 || gy < s.y - 1.5) {
+    if (why) why.floor++;
+    return null;
+  }
+  if (!free(w, x, gy, z)) {
+    if (why) why.blocked++;
+    return null;
+  }
+  // The line of fire is a shot's line: a wall stops it, a body does not.
+  if (!w.lineOfSight(s.x, s.y + 1.6, s.z, x, gy + 1.6, z, RAY.SHOT) || !w.lineOfSight(s.x, s.y + 1.0, s.z, x, gy + 1.0, z, RAY.SHOT)) {
+    if (why) why.sight++;
+    return null;
+  }
+  if (lane) {
+    for (let d = 0.5; d < dist; d += 0.5) {
+      const px = s.x + Math.sin(angle) * d;
+      const pz = s.z + Math.cos(angle) * d;
+      const py = groundBelow(w, px, s.y + 0.25, pz);
+      if (!free(w, px, py === null ? s.y : py, pz)) {
+        if (why) why.lane++;
+        return null;
+      }
+    }
+  }
+  if (fire) {
+    for (const p of match.players.values()) {
+      if (p === from || p === ignore || !p.state.alive) continue;
+      const px = p.state.x - s.x;
+      const pz = p.state.z - s.z;
+      const along = px * Math.sin(angle) + pz * Math.cos(angle);
+      if (along > 0.5 && along < dist - 0.5 && Math.abs(px * Math.cos(angle) - pz * Math.sin(angle)) < 0.9) {
+        if (why) why.fire++;
+        return null;
+      }
+    }
+  }
+  return { x, y: gy, z };
+}
+/** The first place on the ring around `from` that stands. */
+function ringSpot(match, from, dist, opts) {
+  for (let k = 0; k < 36; k++) {
+    const at = standSpot(match, from, dist, (k / 36) * Math.PI * 2, opts);
     if (at) return at;
   }
   return null;
 }
-function spotAt(match, me, dist) {
-  const w = match.world;
-  const s = me.state;
-  for (let k = 0; k < 24; k++) {
-    const a = (k / 24) * Math.PI * 2;
-    const x = s.x + Math.sin(a) * dist;
-    const z = s.z + Math.cos(a) * dist;
-    if (!free(w, x, s.y, z)) continue;
-    if (!w.lineOfSight(s.x, s.y + 1.6, s.z, x, s.y + 1.6, z, RAY.ALL) || !w.lineOfSight(s.x, s.y + 1.0, s.z, x, s.y + 1.0, z, RAY.ALL)) continue;
-    let clear = true;
-    for (let d = 0.5; d < dist && clear; d += 0.5) clear = free(w, s.x + Math.sin(a) * d, s.y, s.z + Math.cos(a) * d);
-    // Nobody else in the line of fire (a teammate standing between would take the shots).
-    for (const p of match.players.values()) {
-      if (!clear || p === me || !p.state.alive) continue;
-      const px = p.state.x - s.x;
-      const pz = p.state.z - s.z;
-      const along = px * Math.sin(a) + pz * Math.cos(a);
-      if (along > 0.5 && along < dist - 0.5 && Math.abs(px * Math.cos(a) - pz * Math.sin(a)) < 0.9) clear = false;
-    }
-    if (clear) return { x, y: s.y, z };
+/**
+ * A spot `dist` m from the local player, on the floor under it, in clear sight of its eye. The
+ * search gives up only when the map allows no such place: it relaxes the lane (a clear line of fire
+ * is what the shot needs, a clear walk is what a walk needs) and then the distance, and it says why
+ * it failed when it does.
+ */
+function spotNear(match, from, want, ignore = null) {
+  const distances = [want, want * 0.8, want * 0.6, want * 1.3, want * 0.45, want * 1.6];
+  const why = { floor: 0, blocked: 0, sight: 0, lane: 0, fire: 0 };
+  for (const d of distances) {
+    const at = ringSpot(match, from, d, { lane: true, fire: true, ignore, why }) || ringSpot(match, from, d, { ignore, why });
+    if (at) return at;
+  }
+  console.log(`INFO no place to stage near ${from.state.x.toFixed(1)},${from.state.z.toFixed(1)} for ${want} m: ${JSON.stringify(why)}`);
+  return null;
+}
+/**
+ * A place in the open near `from`, where `from` has a clear shot: the staging's last resort, for a
+ * player that spawned where the map allows no shot at all.
+ */
+function openSpotFor(match, from) {
+  for (const d of [10, 8, 12, 6, 14, 4, 16]) {
+    const at = ringSpot(match, from, d, {});
+    if (at) return at;
   }
   return null;
 }
@@ -801,7 +867,16 @@ async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot 
     fail(`${name}: no living enemy bot to stage the kill with`);
     return null;
   }
-  const at = spotNear(m.match, me, dist);
+  let at = spotNear(m.match, me, dist, killer);
+  if (!at) {
+    // The player is somewhere the map allows no shot from: put it in the open, where the killer can
+    // see it, and stage the moment there. The killcam is about the replay, not the ground.
+    const open = openSpotFor(m.match, killer);
+    if (open) {
+      place(me, open);
+      at = spotNear(m.match, me, dist, killer);
+    }
+  }
   if (!at) {
     fail(`${name}: no clear spot ${dist} m from the player`);
     return null;
@@ -847,7 +922,7 @@ async function fragDeath(m, name) {
   // A killer that can kill: alive and on the other team (a teammate's frag does not touch the player).
   const killer = bots.find((b) => b.state.team !== me.state.team && b.state.alive);
   if (!killer) return fail(`${name}: no living enemy bot to stage the kill with`);
-  const at = spotNear(match, me, 7);
+  const at = spotNear(match, me, 7, killer);
   if (!at) return fail(`${name}: no spot`);
   place(killer, at);
   aimBrain(killer, me, { buttons: 0 });
@@ -882,8 +957,8 @@ async function twoShot(m, name) {
   const dropper = enemies[0];
   const finisher = enemies[1] || enemies[0];
   if (!dropper) return fail(`${name}: no living enemy bot to stage the kill with`);
-  const a = spotNear(match, me, 10);
-  const b = spotNear(match, me, 6) || a;
+  const a = spotNear(match, me, 10, dropper);
+  const b = spotNear(match, me, 6, finisher) || a;
   if (!a) return fail(`${name}: no clear spot near the player`);
   place(dropper, a);
   if (finisher !== dropper) place(finisher, { x: b.x + 0.01, y: b.y, z: b.z });
@@ -918,7 +993,7 @@ async function bleedOut(m, name) {
   // A killer that can kill: alive and on the other team.
   const dropper = bots.find((b) => b.state.team !== me.state.team && b.state.alive);
   if (!dropper) return fail(`${name}: no living enemy bot to stage the kill with`);
-  const at = spotNear(match, me, 9);
+  const at = spotNear(match, me, 9, dropper);
   if (!at) return fail(`${name}: no clear spot near the player`);
   place(dropper, at);
   // The gun: a weapon that drops a player on the knees (the down health is 70 hp).
@@ -947,14 +1022,7 @@ function spotToward(match, from, a, dist, spread = 0.6) {
   return null;
 }
 function spotAtAngle(match, me, dist, a) {
-  const w = match.world;
-  const s = me.state;
-  const x = s.x + Math.sin(a) * dist;
-  const z = s.z + Math.cos(a) * dist;
-  if (!free(w, x, s.y, z)) return null;
-  if (!w.lineOfSight(s.x, s.y + 1.6, s.z, x, s.y + 1.6, z, RAY.ALL) || !w.lineOfSight(s.x, s.y + 1.0, s.z, x, s.y + 1.0, z, RAY.ALL)) return null;
-  for (let d = 0.5; d < dist; d += 0.5) if (!free(w, s.x + Math.sin(a) * d, s.y, s.z + Math.cos(a) * d)) return null;
-  return { x, y: s.y, z };
+  return standSpot(match, me, dist, a, { lane: true });
 }
 const wrapPi = (v) => Math.atan2(Math.sin(v), Math.cos(v));
 /**
@@ -1650,7 +1718,8 @@ async function recordVideo() {
     await untilAlive(page, me);
     const enemies = bots.filter((b) => b.state.team !== me.state.team);
     const killer = enemies[0];
-    const at = spotNear(match, me, kind === 'knife' ? 1.4 : mode === 'rise' ? 9 : 12);
+    const at = spotNear(match, me, kind === 'knife' ? 1.4 : mode === 'rise' ? 9 : 12, killer);
+    if (!at) return fail(`video-${mode}-${kind}: no place to stage the shot`);
     place(killer, at);
     // The gun the clip is shot with (the knife needs none): a weapon of known damage and spread.
     if (kind !== 'knife') readyGun(killer.state, mode === 'rise' ? STAGE_WEAPON_RISE : STAGE_WEAPON);
@@ -1675,7 +1744,10 @@ async function recordVideo() {
       await film(page, 4, (f) => f.dead);
     } else {
       const finisher = enemies[1] || killer;
-      if (finisher !== killer) place(finisher, spotNear(match, me, 6));
+      if (finisher !== killer) {
+        const b = spotNear(match, me, 6, finisher) || at;
+        place(finisher, { x: b.x + 0.01, y: b.y, z: b.z });
+      }
       readyGun(killer.state, STAGE_WEAPON_RISE);
       if (finisher !== killer) readyGun(finisher.state, STAGE_WEAPON_RISE);
       aimBrain(finisher, me, { buttons: BUTTON.ADS });
