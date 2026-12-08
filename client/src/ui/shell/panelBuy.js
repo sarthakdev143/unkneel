@@ -64,10 +64,15 @@ export function createBuyPanel(ctx, shell) {
    * the server.
    */
   const inBuyPhase = () => {
-    if (ctx.game?.getPhase?.() === PHASE.PREROUND) return true;
+    const phase = ctx.game?.getPhase?.();
+    if (phase === PHASE.PREROUND) return true;
+    // The quick buy: the first seconds of a life, where the kit can still change at once, for a price.
     if ((ctx.game?.getSpawnSwap?.() || 0) > 0) return true;
+    // A dead player's board is the kit for the life they are waiting for, and only while the round
+    // is live: the server's own window (6.9), read the same way here, so the board never offers a
+    // purchase the server would refuse.
     const view = ctx.game?.getLocalView?.();
-    return !!view?.active && !view.alive;
+    return phase === PHASE.LIVE && !!view?.active && !view.alive;
   };
 
   /**

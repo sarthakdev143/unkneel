@@ -6,7 +6,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
-import { MODE_IDS } from '../shared/constants.js';
+import { MODE_IDS, PHASE } from '../shared/constants.js';
 import { hasEconomy, kitPanelFor, priceOf, START_CREDITS } from '../shared/economy.js';
 import { installDom, textOf } from './support/v3dom.js';
 
@@ -37,7 +37,7 @@ function byClass(root, cls) {
 }
 
 /** The board, over a ledger the test holds. */
-function board(economy, { phase = 1 } = {}) {
+function board(economy, { phase = PHASE.PREROUND, spawnSwap = 0, view = null } = {}) {
   const bus = createEventBus();
   const asked = [];
   bus.on(EV.UI_BUY, (p) => asked.push(p));
@@ -47,6 +47,8 @@ function board(economy, { phase = 1 } = {}) {
       getEconomy: () => economy,
       getPhase: () => phase,
       getMatch: () => ({ mode: 'tdm' }),
+      getSpawnSwap: () => spawnSwap,
+      getLocalView: () => view,
     },
   };
   const closed = [];
@@ -120,6 +122,22 @@ test('a match with no economy says so', { skip: !canStubCss }, () => {
   dom = dom || installDom();
   const { panel } = board(null);
   assert.match(textOf(byClass(panel.el, 'sh-buy__note')[0]), /no economy/, 'the board says there is none');
+});
+
+test('the board is pressable exactly when the server would take the purchase', { skip: !canStubCss }, () => {
+  dom = dom || installDom();
+  const eco = { credits: 3000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } };
+  const warden = (panel) => byClass(panel.el, 'sh-buy__item').find((r) => r.dataset.id === 'buy-primary-warden');
+  // The pre-round is the buy phase.
+  assert.equal(warden(board(eco, { phase: PHASE.PREROUND }).panel).disabled, false, 'the pre-round buys');
+  // A dead player's board is the kit for the life they are waiting for.
+  assert.equal(warden(board(eco, { phase: PHASE.LIVE, view: { active: true, alive: false } }).panel).disabled, false, 'a dead player buys for the life it waits for');
+  // The quick buy: the first seconds of a life.
+  assert.equal(warden(board(eco, { phase: PHASE.LIVE, view: { active: true, alive: true }, spawnSwap: 3000 }).panel).disabled, false, 'the spawn swap window is a quick buy');
+  // A living player in a live round, outside the swap window, is not in a buy phase.
+  assert.equal(warden(board(eco, { phase: PHASE.LIVE, view: { active: true, alive: true } }).panel).disabled, true, 'a living player in a live round buys nothing');
+  // The match is over: there is no next round to buy for.
+  assert.equal(warden(board(eco, { phase: PHASE.POST, view: { active: true, alive: false } }).panel).disabled, true, 'a finished match buys nothing');
 });
 
 test('the kit key opens the buy board in an economy match and the Arsenal everywhere else', () => {
