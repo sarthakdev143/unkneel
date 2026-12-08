@@ -1271,9 +1271,14 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
         shots.mid = true;
         await shot(page, `${name}-3-mid`);
       }
-      if (!shots.moment && r && r.held && r.progress > 0.86) {
+      // The moment: the clip's end - the last takedown's victim, held in the replay. The picture is read
+      // on every frame of the clip's tail and the last one is kept: a clip's length depends on the
+      // staging (the star's kills can come in a row or spread out), and a frame taken at a guessed
+      // progress can be the star aiming at the body it has already left.
+      const tail = !film && r && r.held && r.progress >= 0.98;
+      if (tail && !shots.moment) {
         shots.moment = true;
-        if (!film) await shot(page, `${name}-4-moment`);
+        await shot(page, `${name}-4-moment`);
         // The moment freezes on the star's LAST takedown's victim (the game's own record).
         const kills = await page.evaluate(() => window.__starKills || []);
         const victimId = kills.length ? kills[kills.length - 1] : victim.id;
@@ -1284,9 +1289,9 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
           const s = dev.replaySoldier(id);
           return { soldier: !!s, visible: !!(s && s.object.visible), corpses: dev.corpses().length };
         }, victimId);
-        rec.pixels = await page.evaluate(PIXELS, victimId);
         rec.words = await page.evaluate(() => [...(window.__bl.ctx.game.getReplay()?.words || [])]);
       }
+      if (tail) rec.pixels = await page.evaluate(PIXELS, rec.victim);
     }
     if (f.app === 'postmatch' && rec.postmatch < 0) rec.postmatch = t;
     if (rec.postmatch > 0 && t - rec.postmatch > (film ? 1.6 : 1.2)) {
