@@ -318,14 +318,24 @@ test('a join after a private match ended lands in the lobby (it played nothing: 
   assert.ok(late.self && late.self.alive);
 });
 
-test('the loadout can still be changed during the pre-round and is re-equipped in place', () => {
+test('in a match the kit is bought, not chosen: a change is refused, a purchase is re-equipped in place', () => {
   const h = createHarness({ humans: 2 });
   const [a, b] = h.clients;
   h.run(0.5);
   assert.equal(h.match.phase, PHASE.PREROUND);
   const before = { x: a.self.x, z: a.self.z, yaw: a.self.yaw };
   b.events.length = 0;
+  // The economy (6.9): in a match the kit is bought, not chosen - a loadout change is refused in
+  // every mode, and the room keeps the kit the player brought.
   a.send(C2S.SET_LOADOUT, { loadout: { primary: 'hammer', secondary: 'judge', tactical: 'smoke' } });
+  h.run(0.1);
+  assert.equal(a.conn.errors.length, 1, 'the change is refused');
+  assert.equal(a.conn.errors[0].code, 'NOT_ALLOWED');
+  assert.deepEqual(a.self.weapons, ['kr7', 'p9'], 'the kit in the hands is untouched');
+  assert.deepEqual(h.room.players.get(a.id).loadout, { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, 'the room keeps the kit');
+  // The purchase is what changes the kit, and it applies at once: the same place, and the others
+  // see a spawn event with the new weapons.
+  h.buyKit(a, { primary: 'hammer', secondary: 'judge', tactical: 'smoke' });
   h.run(0.1);
   assert.deepEqual(a.self.weapons, ['hammer', 'judge']);
   assert.equal(a.self.tactical, 'smoke');
@@ -333,15 +343,12 @@ test('the loadout can still be changed during the pre-round and is re-equipped i
   const spawn = b.events.find((e) => e.type === 'spawn' && e.id === a.id);
   assert.ok(spawn, 'the others get a spawn event with the new weapons');
   assert.equal(WEAPON_IDS[spawn.w0], 'hammer');
-  // Garbage falls back to the default loadout instead of being stored.
-  a.send(C2S.SET_LOADOUT, { loadout: { primary: 'p9', secondary: 42, tactical: 'frag' } });
-  assert.deepEqual(h.room.players.get(a.id).loadout, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
-  // Once live, a change waits for the next spawn.
+  // Once live, a change is refused as well: the kit waits for the next buy window.
   h.run(PREROUND_MS / 1000);
   a.send(C2S.SET_LOADOUT, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
   h.run(0.1);
-  assert.deepEqual(a.self.weapons, ['kr7', 'p9']);
-  assert.equal(a.room.players.find((p) => p.id === a.id).loadout.primary, 'longbow');
+  assert.deepEqual(a.self.weapons, ['hammer', 'judge'], 'the kit in the hands is untouched');
+  assert.equal(h.room.players.get(a.id).loadout.primary, 'hammer', 'the room keeps the kit it was bought');
 });
 
 test('Quick Play creates a public room with bots and starts at once; the next player joins it', () => {
