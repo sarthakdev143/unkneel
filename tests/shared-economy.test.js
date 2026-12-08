@@ -39,6 +39,14 @@ test('every item a kit can hold has a price, and no slot sells an item it cannot
   }
 });
 
+test('a name the table does not own is not an item, whatever the object inherits', () => {
+  for (const slot of BUY_SLOTS) {
+    for (const id of ['constructor', 'toString', '__proto__', 'hasOwnProperty', '']) {
+      assert.equal(priceOf(slot, id), -1, `${id} is not sold`);
+    }
+  }
+});
+
 test('the free sidearm is free and every other item costs something', () => {
   assert.equal(priceOf('secondary', 'p9'), 0, 'the P9 is the sidearm every operator has');
   for (const id of Object.keys(PRICES)) {
@@ -78,12 +86,10 @@ test('the purchase costs the difference, and a swap that costs less refunds it',
   assert.equal(first.ok, true);
   assert.equal(first.cost, 1700);
   assert.equal(first.credits, 1300);
-  assert.equal(first.refund, 0);
-  // Swapping to a cheaper gun refunds the difference.
+  // Swapping to a cheaper gun refunds the difference: the cost is negative and the balance goes up.
   const down = purchase(1300, 1600, 1700);
   assert.equal(down.ok, true);
-  assert.equal(down.cost, -100);
-  assert.equal(down.refund, 100);
+  assert.equal(down.cost, -100, 'a cheaper swap costs less than nothing: it gives the difference back');
   assert.equal(down.credits, 1400, 'the balance goes up by the refund');
   // A purchase the balance cannot cover changes nothing.
   const tooDear = purchase(100, 1700, 0);

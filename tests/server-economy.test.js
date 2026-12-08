@@ -211,6 +211,27 @@ test('a dead player\'s board: the kit they buy is the kit they spawn with', () =
   assert.equal(mp.state.tactical, 'smoke', 'and the next life carries it');
 });
 
+test('the buy window closes with the round: a dead player cannot buy once the match is over', () => {
+  const h = createHarness({ humans: 3, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  h.run(PREROUND_MS / 1000 + 0.5);
+  const c = h.clients[0];
+  const mp = h.player(c);
+  const killer = h.match.players.get(h.clients[1].id);
+  mp.state.spawnProt = 0;
+  applyDamage(h.match, mp, killer.id, 400, 'p9', 0, mp.state.x, mp.state.y + 1, mp.state.z, killer.state.x, killer.state.y + 1, killer.state.z);
+  h.tick();
+  assert.equal(mp.state.alive, false, 'the player is dead');
+  const before = mp.credits;
+  // The match is over: the round is not live, so the dead player's board is closed with it.
+  h.match.phase = PHASE.POST;
+  c.send(C2S.BUY, { slot: 'tactical', id: 'smoke' });
+  h.drain();
+  assert.equal(mp.credits, before, 'the balance is untouched');
+  assert.equal(c.conn.errors.length, 1);
+  assert.equal(c.conn.errors[0].code, 'NOT_ALLOWED');
+  assert.equal(c.conn.errors[0].message, 'The buy phase is over.');
+});
+
 test('a mode with no economy has no buy phase at all', () => {
   const h = createHarness({ humans: 2, settings: { mode: 'gungame', botCount: 0, scoreLimit: 12 } });
   h.tick();

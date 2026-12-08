@@ -4,7 +4,7 @@
 // (the server charges them). This is the server's half of it: the ledger on a MatchPlayer,
 // the pay at the end of a round, the buy in the pre-round and the bots' own shopping.
 
-import { BUY_SLOTS, CREDIT_CAP, KILL_CREDITS, START_CREDITS, itemsFor, priceOf, purchase, roundCredit } from '../shared/economy.js';
+import { BUY_SLOTS, KILL_CREDITS, START_CREDITS, capCredits, itemsFor, priceOf, purchase, roundCredit } from '../shared/economy.js';
 import { hash3 } from '../shared/math.js';
 import { ERR } from '../shared/constants.js';
 import { sanitizeLoadout } from '../shared/loadouts.js';
@@ -140,7 +140,7 @@ export function payRound(match, winner) {
     const won = wonRound(p, winner);
     p.lossStreak = won ? 0 : (p.lossStreak || 0) + 1;
     const pay = roundCredit(won, p.lossStreak) + KILL_CREDITS * roundKills(match, p);
-    p.credits = Math.min(CREDIT_CAP, (p.credits || 0) + pay);
+    p.credits = capCredits((p.credits || 0) + pay);
   }
 }
 
@@ -182,22 +182,16 @@ export function botPick(playerId, round, slotIndex, candidates) {
  * @param {any} p the bot's MatchPlayer @param {number} round the round the kit is bought for
  */
 export function buyBotKit(p, round) {
-  const loadout = sanitizeLoadout(p.room.loadout);
   for (let i = 0; i < BUY_SLOTS.length; i++) {
     const slot = BUY_SLOTS[i];
     // The primary is the bot's own: it is never traded (see above).
     if (slot === 'primary') continue;
     const paid = p.paid[slot] || 0;
-    const affordable = itemsFor(slot).filter((it) => it.price - paid <= p.credits);
+    // What it can afford is the rule's own answer, not the rule written again here.
+    const affordable = itemsFor(slot).filter((it) => purchase(p.credits, it.price, paid).ok);
     const pick = botPick(p.id, round, i, affordable);
-    // The item already in that slot: nothing changes and nothing is charged.
-    if (!pick || loadout[slot] === pick.id) continue;
-    const result = purchase(p.credits, pick.price, paid);
-    // What it cannot afford after all: it keeps what it has.
-    if (!result.ok) continue;
-    p.credits = result.credits;
-    p.paid[slot] = pick.price;
-    loadout[slot] = pick.id;
+    if (!pick) continue;
+    // The purchase is the server's own: the same price, the same cost rule, the same paid map.
+    buyItem(p, slot, pick.id);
   }
-  p.room.loadout = loadout;
 }

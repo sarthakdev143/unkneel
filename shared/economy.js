@@ -23,6 +23,16 @@ export const STREAK_LONG = 4;
 /** The balance never goes past this: the excess is lost, not banked. */
 export const CREDIT_CAP = 9000;
 
+/**
+ * The balance never goes past the cap (CONTRACT 6.9): the excess is lost, not banked. One place,
+ * so a purchase and a round's pay cannot disagree about it.
+ * @param {number} credits
+ * @returns {number}
+ */
+export function capCredits(credits) {
+  return Math.min(CREDIT_CAP, credits);
+}
+
 /** The three slots a kit has, in the order the board shows them. */
 export const BUY_SLOTS = Object.freeze(['primary', 'secondary', 'tactical']);
 
@@ -78,8 +88,9 @@ export function kitPanelFor(mode, offline = false) {
  */
 export function priceOf(slot, id) {
   if (typeof id !== 'string') return -1;
+  // Only the table's own keys are prices: an inherited name ('constructor') is not an item.
+  if (!Object.prototype.hasOwnProperty.call(PRICES, id)) return -1;
   const price = PRICES[id];
-  if (price === undefined) return -1;
   if (slot === 'primary') return PRIMARY_IDS.includes(id) ? price : -1;
   if (slot === 'secondary') return SECONDARY_IDS.includes(id) ? price : -1;
   if (slot === 'tactical') return TACTICAL_IDS.includes(id) ? price : -1;
@@ -125,10 +136,13 @@ export function roundCredit(won, streak) {
  * @param {number} credits the balance now
  * @param {number} price the new item's price
  * @param {number} paid what was paid for the item in that slot in this buy phase
- * @returns {{ok: boolean, credits: number, cost: number, refund: number}}
+ * @returns {{ok: boolean, credits: number, cost: number}} the cost is the rule's own number (a
+ * negative cost is the refund a cheaper swap gives back)
  */
 export function purchase(credits, price, paid) {
+  // The balance is a number: a player without a ledger is a player with no credits.
+  const balance = Number.isFinite(credits) ? credits : 0;
   const cost = price - Math.max(0, paid || 0);
-  if (cost > credits) return { ok: false, credits, cost, refund: 0 };
-  return { ok: true, credits: Math.min(CREDIT_CAP, credits - cost), cost, refund: Math.max(0, -cost) };
+  if (cost > balance) return { ok: false, credits: balance, cost };
+  return { ok: true, credits: capCredits(balance - cost), cost };
 }

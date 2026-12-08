@@ -370,7 +370,7 @@ export class Room {
     if (!record) return fail(ERR.NOT_IN_ROOM);
     const match = this.match;
     if (!match) return fail(ERR.NOT_ALLOWED, 'There is no match running.');
-    if (!hasEconomy(this.settings.mode)) return fail(ERR.NOT_ALLOWED, 'This mode has no economy.');
+    if (!hasEconomy(match.mode.id)) return fail(ERR.NOT_ALLOWED, 'This mode has no economy.');
     const mp = match.players.get(id);
     if (!mp) return fail(ERR.NOT_IN_ROOM);
     // The buy window (6.9): the pre-round is the buy phase, the first seconds of a life are a
@@ -378,7 +378,8 @@ export class Room {
     // board is the kit for the life they are waiting for.
     const inPreRound = match.phase === PHASE.PREROUND;
     const swapping = !inPreRound && mp.hasEntity && mp.state.alive && swapOpen(match, mp);
-    const dead = !inPreRound && !swapping && mp.hasEntity && !mp.state.alive;
+    // A dead player's board is the kit for the life they are waiting for: while the round is live.
+    const dead = !inPreRound && !swapping && match.phase === PHASE.LIVE && mp.hasEntity && !mp.state.alive;
     if (!inPreRound && !swapping && !dead) return fail(ERR.NOT_ALLOWED, 'The buy phase is over.');
     const result = buyItem(mp, slot, itemId);
     if (!result.ok) return fail(result.code, result.message);

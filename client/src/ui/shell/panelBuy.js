@@ -94,10 +94,12 @@ export function createBuyPanel(ctx, shell) {
       const loadout = eco?.loadout || null;
       const paid = eco?.paid?.[slot] ?? 0;
       for (const [id, row] of byId) {
-        const cost = row.price - paid;
         const mine = !!loadout && loadout[slot] === id;
-        // The same rule the server charges by: the balance must cover the difference.
-        const can = !!eco && purchase(eco.credits, row.price, paid).ok;
+        // The cost is the rule's own number (the server charges by it): a swap that costs less
+        // gives the difference back, and the balance must cover what is left.
+        const buy = eco ? purchase(eco.credits, row.price, paid) : null;
+        const cost = buy ? buy.cost : row.price;
+        const can = !!buy && buy.ok;
         setText(row.cost, mine ? 'Carried' : cost < 0 ? `+${-cost}` : String(cost));
         setClass(row.el, 'is-mine', mine);
         setClass(row.el, 'is-poor', !mine && !can);
