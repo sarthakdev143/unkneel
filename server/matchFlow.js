@@ -250,7 +250,7 @@ function announceNearVictory(match, flow) {
     return;
   }
   if (match.teamScores[0] < threshold) return;
-  // The number the limit counts: kills in FFA and Gun Game, the rounds won in LAST STANDING.
+  // The number the limit counts: the kills, unless the mode has a progressOf of its own (none of the four has).
   const progressOf = match.mode.progressOf || ((p) => p.score.kills);
   for (const p of match.players.values()) {
     const at = progressOf(p);

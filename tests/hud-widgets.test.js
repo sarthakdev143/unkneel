@@ -2211,7 +2211,7 @@ test('the header keeps its columns in every mode: no mode shrinks the sides', ()
   assert.doesNotMatch(score, /minmax\(\s*0\s*,\s*1fr\s*\)/, 'the base header must not let the sides shrink to nothing');
   const clock = body('.hud-score__clock');
   assert.doesNotMatch(clock, /width:\s*max-content/, 'the clock width from main is unchanged');
-  assert.doesNotMatch(css, /is-gungame/, 'Gun Game is gone: no mode takes the columns');
+  assert.doesNotMatch(css, /is-gungame/, 'no mode takes the columns');
 });
 
 /** Walk up from the first node of `cls` and say whether an ancestor has `ancestor`. */

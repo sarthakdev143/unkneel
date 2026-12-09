@@ -70,7 +70,7 @@ export function refreshPings(match) {
 export function scoreRows(match) {
   refreshPings(match);
   const rows = [];
-  // LAST STANDING's score is the rounds won (the mode's scoreOf), not the kill points.
+  // The row's score is the kill points, unless the mode has a scoreOf of its own (none of the four has).
   const scoreOf = match.mode.scoreOf;
   for (const p of match.players.values()) rows.push(scoreOf ? { ...p.score, score: scoreOf(p) } : { ...p.score });
   return rows;
@@ -114,7 +114,7 @@ function updateScores(match) {
   match.lastScoresTick = match.tick;
   const order = match.order;
   const out = [];
-  // LAST STANDING's score is the rounds won (the mode's scoreOf), not the kill points.
+  // The row's score is the kill points, unless the mode has a scoreOf of its own (none of the four has).
   const scoreOf = match.mode.scoreOf;
   for (let i = 0; i < order.length; i++) {
     const score = scoreOf ? { ...order[i].score, score: scoreOf(order[i]) } : order[i].score;

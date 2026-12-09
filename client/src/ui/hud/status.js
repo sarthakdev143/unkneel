@@ -273,7 +273,7 @@ export function createStatus(hud) {
   let liveShownFor = -1;
   /** The match whose live line was shown (the modes that say it once). */
   let liveMatch = 0;
-  /** The rounds of this match that have gone live (LAST STANDING says a line for each). */
+  /** The rounds of this match that have gone live (Demolition says a line for each). */
   let liveRound = 0;
   /** The round the last live line was shown for. */
   let shownRound = -1;

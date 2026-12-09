@@ -7,7 +7,7 @@ import { SPAWN_SWAP_MS, SPAWN_PROTECTION, PHASE } from '../shared/constants.js';
 import { S2C } from '../shared/protocol.js';
 
 /**
- * A spawn opens its swap window, for a human with a loadout to choose (not in Gun Game), and says so to
+ * A spawn opens its swap window, for a human with a loadout to choose (in Demolition the kit is bought there), and says so to
  * it alone. In the live round it is SPAWN_SWAP_MS; before it (the pre-round, where any change applies at
  * once anyway, and the loading phase) only as long as the spawn's protection, so none of a pre-round
  * spawn's window is left, unprotected, for the live round.

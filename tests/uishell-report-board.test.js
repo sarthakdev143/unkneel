@@ -1,8 +1,8 @@
 // The Match report's SCOREBOARD grid (2026-12-08; the owner: "the rows aren't aligned"). The board is a
 // CSS grid: a row is the name plus one cell per column of boardColumns(). A cell with no track of its own
-// wraps onto a second line, under the name, so the rows stop lining up. Kill Confirmed has a column more
-// than the other team modes (the confirms), so it takes the grid built for it (.sh-pb--confirms). This pins
-// the two halves together: the cells the view builds, and the tracks the style sheet gives them.
+// wraps onto a second line, under the name, so the rows stop lining up. The confirms column is gone with
+// its mode, so every mode's board has the columns every mode has. This pins the two halves together: the
+// cells the view builds, and the tracks the style sheet gives them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

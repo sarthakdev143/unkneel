@@ -1,5 +1,5 @@
-// Play of the Match on a real match (CONTRACT 7.5 "Play of the Match"): the real bots play RISE, FFA, Gun Game and
-// Kill Confirmed in process on the synthetic clock, two human clients take the snapshots their sockets get (each its
+// Play of the Match on a real match (CONTRACT 7.5 "Play of the Match"): the real bots play the four modes
+// (Classic, Deathmatch, Demolition and Stronghold) in process on the synthetic clock, two human clients take the snapshots their sockets get (each its
 // own `self`, the others' rows), and each feeds them to its own recorder and tracker, as killcam.record does. At the
 // match's end both saw the whole match (their tallies are the server's rows: kills, RISE's drops and rises), both
 // choose the same moment, and both hold its frames.

@@ -111,7 +111,7 @@ export class Match {
     this.bomb = createBomb();
     /** Stronghold (6.11): the ms each side has held the site for, towards its next point. */
     this.holdMs = [0, 0];
-    /** Ammo drops from a kill (6.4a). Null in Gun Game, which already hands out ammo. */
+    /** Ammo drops from a kill (6.4a). Null in Demolition, whose bomb lies where the carrier fell instead. */
     this.ammoDrops = ammoDropsFor(this.mode.id);
     this.nextAmmoDropId = 1;
     /** @type {GameEvent[]} events since the last snapshot */

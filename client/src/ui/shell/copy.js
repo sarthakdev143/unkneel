@@ -1,8 +1,8 @@
 // Player-facing copy that is longer than a label: the loading-screen field
 // notes and the explanatory lines of the settings panel. Every statement
 // matches the rules in shared/ (constants, weapons, equipment). A tip never says
-// "points" (the match counts kills or confirms; the bonuses are the scoreboard's
-// score) and never speaks of rounds (a match is one long round).
+// "points" (a match counts kills, rounds won or points held; the bonuses are the
+// scoreboard's score) and never speaks of rounds (a tip is about the fight).
 
 import { GAME_NAME } from '../../../../shared/constants.js';
 

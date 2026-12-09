@@ -1,8 +1,7 @@
 // Ammo drops (CONTRACT 6.4a): a kill by another player leaves a box where the
 // body fell, and the first living player in reach takes one magazine of reserve
-// for the gun in its hands. Server-owned, like the Kill Confirmed dog tags, but
-// independent of the mode's own step: the list exists for every mode whose kills
-// drop one, and every mode's tick runs it.
+// for the gun in its hands. Server-owned and independent of the mode's own step:
+// the list exists for every mode whose kills drop one, and every mode's tick runs it.
 
 import { AMMO_DROP_CAP, AMMO_DROP_LIFE_MS, AMMO_DROP_LIFT, AMMO_DROP_RADIUS, KNIFE_SLOT, PHASE } from '../shared/constants.js';
 import { WEAPONS } from '../shared/weapons.js';

@@ -604,44 +604,7 @@ export const RECIPES = [
       return room(h, x, 0.3, 1.5, 7).map((c) => h.endOnZero(h.fadeOut(c, 0.35)));
     },
   },
-  {
-    // RISE: back on the feet (CONTRACT 6.4). A quick rise into the hard hit, and two bells climbing a
-    // fifth, the victory's bells cut short. About 1.6 s, under the match start's loudness: it has to sit
-    // under the gunfight it happens in, not stop it.
-    id: 'sting:rise', file: 'sting-rise', variants: 1, channels: 2, rate: RATE.stereo, sources: ['riser', 'hardHit', 'sparkMedium'], ref: 'sting:match_start', lift: -2.5, ceiling: 0.84,
-    build(v, h) {
-      const rise = h.stereo('riser');
-      const peakAt = h.loudestAt(rise[0], 8, 11);
-      const hitAt = 0.3;
-      const rs = rise.map((c) => {
-        const y = c.slice(peakAt - h.sec(hitAt), peakAt + h.sec(0.03));
-        h.fadeIn(y, 0.12);
-        h.fadeOut(y, 0.03);
-        return y;
-      });
-      const hit = h.stereo('hardHit').map((c) => {
-        const on = h.onset(c, 0, 0.2);
-        const y = h.fadeOut(h.envelope(h.take(c, on, 1, 1.1), { pre: 0.001, hold: 0.12, tau: 0.3 }), 0.25);
-        biquad(y, 'peak', 520, 0.8, 5);
-        biquad(y, 'loshelf', 90, 0.7, -8);
-        return y;
-      });
-      const out = [0, 1].map((ch) => {
-        let y = new Float32Array(h.sec(1.8));
-        y = h.mix(y, rs[ch], 0.5, 0);
-        y = h.mix(y, hit[ch], 0.9, hitAt);
-        return y;
-      });
-      // The celesta's two bells are gone (wave 14); one metal hit, a hair apart left and right,
-      // takes their place: the rise is a hit, not a chime.
-      const spark = h.mono('sparkMedium');
-      const sOn = h.onset(spark, 0, 0.2);
-      const sp = h.fadeOut(h.envelope(h.take(spark, sOn, 1, 0.9), { pre: 0.001, hold: 0.03, tau: 0.18 }), 0.15);
-      out[0] = h.mix(out[0], sp, 0.3, hitAt + 0.03);
-      out[1] = h.mix(out[1], sp, 0.3, hitAt + 0.034);
-      return out.map((c) => h.endOnZero(h.fadeOut(c, 0.25)));
-    },
-  },
+
   {
     // Level up: three metal hits that rise in weight, quick and bright. The F major arpeggio of
     // bells is gone (wave 14: the celesta left the game); the lift is said in the game's own voice.

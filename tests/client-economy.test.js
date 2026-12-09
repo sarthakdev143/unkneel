@@ -146,8 +146,8 @@ test('the kit key opens the buy board in an economy match and the Arsenal everyw
   }
   assert.equal(kitPanelFor('bomb'), 'buy', 'Demolition buys its kit');
   assert.equal(kitPanelFor('tdm'), 'loadout', 'Classic chooses it in the Arsenal');
-  assert.equal(kitPanelFor('gungame'), 'loadout', 'Gun Game keeps its own rules');
-  assert.equal(kitPanelFor('chamber'), 'loadout', 'One in the Chamber keeps its own rules');
+  assert.equal(kitPanelFor('ffa'), 'loadout', 'Deathmatch chooses it in the Arsenal');
+  assert.equal(kitPanelFor('sitehold'), 'loadout', 'Stronghold chooses it in the Arsenal');
 });
 
 test('the balance the player starts with is the one the board shows first', { skip: !canStubCss }, () => {

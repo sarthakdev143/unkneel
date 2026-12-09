@@ -79,7 +79,7 @@ Useful URLs on a running build:
 
 - **`main`:** everything below is merged after review (usually 2–4 review rounds) and is live on the owner's PC at :3000 and at **https://unkneel.pages.dev** (also unkneel.sarthak-fathom.workers.dev).
   - Gameplay: movement, stamina, lean, scopes, crosshairs, the knife, per-gun reloads, camos, accounts and progression.
-  - Modes: TDM, FFA, **Gun Game** and **Kill Confirmed** (`server/modes/*`; PROTOCOL 10).
+  - Modes: **Classic, Deathmatch, Demolition and Stronghold** (`server/modes/*`; the wire ids `tdm`, `ffa`, `bomb` and `sitehold`; PROTOCOL 30).
   - Maps: Drydock, Sandhaven, **Railyard** (a dusk freight yard) and Test Range.
   - **Touch controls and gamepad** (`client/src/input/*`). The last-used device decides pointer lock.
   - **Load speed:**

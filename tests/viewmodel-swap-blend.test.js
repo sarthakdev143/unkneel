@@ -61,7 +61,7 @@ test('a real switch (holster, then draw), a spawn after a death and the knife ar
   assert.deepEqual([reload.weaponId, reload.act, b.swappingFrom()], ['longbow', ACT.RELOAD, '']);
 });
 
-test('an in-place change nobody asked for (RISE\'s drop and rise, a Gun Game promotion), or one long after the pick, is left as it was', () => {
+test('an in-place change nobody asked for (the simulation\'s own drop or rise), or one long after the pick, is left as it was', () => {
   const b = createSwapBlend();
   b.apply(frame('kr7', ACT.IDLE), NOW);
   const drop = frame('p9', ACT.DRAW, 0);

@@ -78,7 +78,7 @@ export class Gun {
     // On the knees (RISE) the sidearm is all there is: asking for anything else would read as a
     // switch that never ends, and the trigger would never be pulled.
     if (me.downed) return 1;
-    // Both slots are the same gun (Gun Game forces that). Asking for the sidearm
+    // Both slots are the same gun. Asking for the sidearm
     // only makes the server clamp it back, and the mismatch keeps this bot "switching".
     if (me.weapons[0] === me.weapons[1]) return 0;
     const primary = WEAPONS[me.weapons[0]];
@@ -119,7 +119,7 @@ export class Gun {
     /** The gun in the hands; null while the knife is out (never chosen: only until the gun is back up). */
     const def = heldGunDef(me);
     let buttons = 0;
-    // A knife already in the hands (Gun Game's last rung, or a tick before the gun is back)
+    // A knife already in the hands (a tick before the gun is back)
     // is not a weapon switch: the bot still asks for a gun slot, and that mismatch must not
     // block the swing. FIRE stays up; a slash is the sim's reading of FIRE with the knife out.
     const knifeOut = def === null;

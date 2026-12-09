@@ -223,7 +223,6 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `sting:match_start` | sting-start-1 | riser, hardHit, braam |
 | `sting:victory` | sting-victory-1 | dramaticHit, riser, sparkHeavy |
 | `sting:defeat` | sting-defeat-1 | lowImpact, braam, sparkHeavy |
-| `sting:rise` | sting-rise-1 | riser, hardHit, sparkMedium |
 | `ui:levelup` | ui-levelup-1 | pingTin, sparkMedium, sparkHeavy |
 | `ui:hover` | ui-hover-1, ui-hover-2, ui-hover-3 | uiTick2, uiTick1, uiTick4 |
 | `ui:click` | ui-click-1, ui-click-2, ui-click-3, ui-click-4 | uiSelect1, uiSelect2, uiSelect3, uiSelect4 |

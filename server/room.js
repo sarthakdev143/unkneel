@@ -356,6 +356,26 @@ export class Room {
     const mode = this.match?.mode.id || this.settings.mode;
     if (hasEconomy(mode) && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'The kit is bought, not chosen.');
     record.loadout = sanitizeLoadout(loadout);
+    const match = this.match;
+    const mp = match?.players.get(id);
+    // The kit can still be chosen during the pre-round: re-equip in place.
+    if (mp && mp.hasEntity && mp.state.alive && match.phase === PHASE.PREROUND) {
+      const s = mp.state;
+      resetForSpawn(s, s.x, s.y, s.z, s.yaw, record.loadout);
+      mp.spawnedAt = match.time;
+      match.emitSpawn(mp);
+    } else if (mp && mp.hasEntity && mp.state.alive && match.phase === PHASE.LIVE) {
+      // The spawn swap (CONTRACT 4.2): in the first SPAWN_SWAP_MS of a life the change re-equips the
+      // body where it stands, at once (no spawn, no new protection, the window's end unmoved); after
+      // that it waits for the next spawn. The sender is told which: the time still left, or 0.
+      if (swapOpen(match, mp)) {
+        reequipInPlace(mp.state, record.loadout);
+        record.conn?.sendMsg(S2C.SPAWN_SWAP, { ms: Math.max(1, Math.ceil(mp.swapUntil - match.time)) });
+      } else {
+        mp.swapUntil = 0;
+        record.conn?.sendMsg(S2C.SPAWN_SWAP, { ms: 0 });
+      }
+    }
     this.broadcastState();
     return null;
   }

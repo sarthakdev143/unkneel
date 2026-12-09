@@ -176,6 +176,16 @@ export function createHarness({ humans = 2, settings = {}, bots = null, start = 
     buyKit(c, loadout) {
       for (const slot of ['primary', 'secondary', 'tactical']) h.buy(c, slot, loadout[slot]);
     },
+    /**
+     * The kit, chosen (CONTRACT 4.2 `setLoadout`): in the modes without an economy the kit is chosen,
+     * not bought - a change in the pre-round or in the spawn swap window re-equips the player where it
+     * stands, at once.
+     * @param {any} c the client @param {any} loadout the kit
+     */
+    chooseKit(c, loadout) {
+      c.send(C2S.SET_LOADOUT, { loadout });
+      h.drain();
+    },
     drain() {
       for (const c of clients) c.drain();
     },

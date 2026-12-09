@@ -162,7 +162,6 @@ export const SOUND_INDEX = Object.freeze([
   Object.freeze({ id: 'sting:countdown', cat: 'alert', variants: 3, heavy: false }),
   Object.freeze({ id: 'sting:countdown_final', cat: 'alert', variants: 3, heavy: false }),
   Object.freeze({ id: 'hit:confirm', cat: 'feedback', variants: 1, heavy: false }),
-  Object.freeze({ id: 'sting:rise', cat: 'alert', variants: 1, heavy: true }),
   Object.freeze({ id: 'amb:wind', cat: 'bed', variants: 1, heavy: true }),
   Object.freeze({ id: 'amb:desert', cat: 'bed', variants: 1, heavy: true }),
   Object.freeze({ id: 'amb:range', cat: 'bed', variants: 1, heavy: true }),

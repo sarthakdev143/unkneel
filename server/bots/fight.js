@@ -447,7 +447,7 @@ export function fight(bot, me, target, now, dt) {
 
   // ---- stance ----------------------------------------------------------------
   // The gun in the hands. With the knife out, ignore the holstered gun's range: a
-  // longbow's stance would park a Gun Game bot on the last rung and the match
+  // longbow's stance would park a bot on the last rung and the match
   // would never end. Brains still ask for a gun slot, so a normal life holsters it.
   const knifeOut = heldGunDef(me) === null && me.slot === KNIFE_SLOT;
   const def = heldGunDef(me) || WEAPONS[me.weapons[bot.gun.slot]];

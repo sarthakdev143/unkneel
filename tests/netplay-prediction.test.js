@@ -615,7 +615,7 @@ function localHands() {
   let want = 0;
   const g = {
     you: 1,
-    match: { mode: 'gungame' },
+    match: { mode: 'tdm' },
     phase: PHASE.LIVE,
     offline: true,
     events,

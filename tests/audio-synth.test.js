@@ -434,7 +434,7 @@ test('stings and the menu theme stay musical: no low horn, energy where laptop s
   // the old stings stacked saw-like "low brass" partials around 70-130 Hz and read as a car horn
   // the stings the game still builds itself (wave 14 moved the rest to recordings: their
   // spectra are measured by the build, and tests/audio-alert-palette pins them)
-  for (const id of ['sting:match_start', 'sting:victory', 'sting:defeat', 'sting:rise']) {
+  for (const id of ['sting:match_start', 'sting:victory', 'sting:defeat']) {
     const x = toMono(byId.get(id).render(0));
     const spec = averageSpectrum(x, SR, 4096);
     assert.ok(bandShare(spec, 0, 150) <= 0.65, `${id}: ${(bandShare(spec, 0, 150) * 100).toFixed(0)}% below 150 Hz`);

@@ -4572,22 +4572,7 @@
    }
   ]
  },
- "sting:rise": {
-  "target": -15.1,
-  "variants": [
-   {
-    "leadMs": 15.9,
-    "onsetMs": 152.4,
-    "peakMs": 305.1,
-    "lufs": -15.2,
-    "peakDb": -1.5,
-    "decodedDb": -1.44,
-    "decodeTrimDb": 0,
-    "lenMs": 1813,
-    "limited": 1.1
-   }
-  ]
- },
+
  "sting:score": {
   "target": -24,
   "variants": [

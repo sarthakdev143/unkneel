@@ -240,7 +240,7 @@ test('mode copy names the real rules', () => {
   assert.match(rulesLine('bomb', 3, 20), /3 rounds/);
   assert.match(rulesLine('sitehold', 100, 10), /100 points/);
 
-test('the winner line names the player in every mode without sides, One in the Chamber included', () => {
+test('the winner line names the player in every mode without sides (Deathmatch)', () => {
   // The modes with no sides are won by a player (6.4): the line names them, or the Debrief said
   // "Nobody wins the match" under a banner that said Victory.
   const rows = [{ id: 7, name: 'Ann' }];

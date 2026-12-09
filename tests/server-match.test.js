@@ -175,8 +175,8 @@ test('a kill reaches every client as hit + kill, scores update and the victim re
   assert.equal(b.self.alive, false, 'the victim sees itself dead');
   assert.equal(killer.score.kills, 1);
   assert.equal(victim.score.deaths, 1);
-  assert.equal(killer.roundScore, 1, 'the kill is the score of the round in play (6.8)');
-  assert.deepEqual(match.teamScores, [0, 0], 'and the side\'s own score counts the rounds won: none is over');
+  assert.equal(killer.roundScore, 0, 'Classic has no rounds: a kill is the score of a side, not of a round (6.8)');
+  assert.deepEqual(match.teamScores, [1, 0], 'the side\'s kills are the score the side holds');
   assert.ok(a.scores && a.scores.some((r) => r.id === killer.id && r.kills === 1 && r.score === 125), 'the scoreboard row reached the client');
   b.events.length = 0;
   run(RESPAWN_DELAY + 0.3);

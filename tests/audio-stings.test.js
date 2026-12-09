@@ -1,10 +1,10 @@
-// audio: the game's own stings (CONTRACT 9.11): the match start, the win, the loss and the rise.
+// audio: the game's own stings (CONTRACT 9.11): the match start, the win and the loss.
 //
-// These four are constructions of real recordings (the cinematic hits, the riser, the low brass,
+// These three are constructions of real recordings (the cinematic hits, the riser, the low brass,
 // the struck metal) - a recording played at another rate, a room is a filter, an envelope is a
 // fade: none of them is generated. The glockenspiel that used to carry them (the bells in D under
-// the victory's arpeggio, the defeat's falling third and the rise's two bells) left the game in
-// wave 14: the owner heard it as "vibes as if it is a ninja name".
+// the victory's arpeggio and the defeat's falling third) left the game in wave 14: the owner
+// heard it as "vibes as if it is a ninja name".
 //
 // The ten match-flow stings, the medal stings, the medals and the life-streak ladder are
 // recordings of their own now; tests/audio-alert-palette.test.js pins them.
@@ -22,9 +22,9 @@ const AUDIO = join(ROOT, 'client', 'public', 'audio');
 const MEASURED = JSON.parse(readFileSync(join(ROOT, 'tools', 'sfx', 'measured.json'), 'utf8'));
 
 /** The stings the game keeps for itself: the match's own moments. */
-const OWN = Object.freeze(['sting:match_start', 'sting:victory', 'sting:defeat', 'sting:rise']);
+const OWN = Object.freeze(['sting:match_start', 'sting:victory', 'sting:defeat']);
 
-test('stings: the four are the game own, built, in both formats', () => {
+test('stings: the three are the game own, built, in both formats', () => {
   for (const id of OWN) {
     const e = SAMPLE_FILES[id];
     assert.ok(e, id + ' is built');

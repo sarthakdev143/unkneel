@@ -73,12 +73,11 @@ export function createMatchPlayer(match, roomPlayer) {
     /** Dead and on the loadout board: the respawn waits (room.holdRespawn), up to RESPAWN_HOLD_MAX after the death. */
     holdRespawn: false,
     /**
-     * LAST STANDING (6.4): out of the round. A player who dies inside a round is eliminated for
-     * it: no respawn until the next round opens (stepRegenAndRespawn skips an eliminated player).
-     * False in every other mode, and at every round's opening.
+     * The round elimination of the mode that is gone (6.4): out of the round. Never set in the four
+     * modes - the field waits for the purge wave.
      */
     eliminated: false,
-    /** LAST STANDING (6.4): the rounds won, the score of the mode. 0 in every other mode. */
+    /** Demolition (6.4): the rounds won, the score of the mode. 0 in every other mode. */
     roundsWon: 0,
     /** What this player has scored inside the round in play (6.8): the kills (or the confirms) so far in it. */
     roundScore: 0,
@@ -122,7 +121,7 @@ export function createMatchPlayer(match, roomPlayer) {
     /**
      * The spawn swap window (CONTRACT 4.2 setLoadout): server ms until which a loadout change re-equips
      * this living player in place; 0 once closed (its first shot, throw, knife, damage taken or dealt).
-     * Set only by the spawn: a swap never moves it. Never for a bot, nor in Gun Game.
+     * Set only by the spawn: a swap never moves it. Never for a bot.
      */
     swapUntil: 0,
     lastDeathAt: 0,
@@ -156,7 +155,7 @@ export function createMatchPlayer(match, roomPlayer) {
     liveMs: 0,
     /** Of those, the ms another human (a different person) with a body was in the match too. */
     companyMs: 0,
-    /** Gun Game ladder step. 1 in every mode; only Gun Game changes it. */
+    /** The Gun Game ladder step: 1 in every mode (the mode is gone, 6.4 - the field waits for the purge wave). */
     rung: 1,
     /** Set when this player got a kill on the knife rung. The next tick ends the match. */
     gunWin: false,
@@ -240,7 +239,7 @@ function fall(match, p, amount) {
 function runCmd(match, p, cmd) {
   const time = match.time;
   if (match.phase !== PHASE.LIVE) cmd.buttons = 0;
-  // Gun Game: the ladder picks the slot. A requested gun never reaches the sim.
+  // The Gun Game ladder picked the slot (the mode is gone, 6.4): a requested gun never reaches the sim.
   if (match.mode.clampSlot) cmd.slot = match.mode.clampSlot(p);
   const s = p.state;
   const out = resetSimOut(_out);
@@ -255,7 +254,7 @@ function runCmd(match, p, cmd) {
   const footstepKind = out.footstepKind;
   const landed = out.landed;
   // QUICK DRAW: only a switch the player chose. A spawn's, a drop's or a rise's draw ends with no switch
-  // begun, and Gun Game's ladder picks the gun, so neither stamps. A chosen switch ends within its
+  // begun, and the Gun Game ladder picked the gun (the mode is gone, 6.4), so neither stamps. A chosen switch ends within its
   // holster and draw (well under QUICK_DRAW_ASK_MS), or not at all (stopHands cancels it).
   if (out.switchStart) {
     p.drawTo = match.mode.clampSlot ? -1 : out.switchTo;

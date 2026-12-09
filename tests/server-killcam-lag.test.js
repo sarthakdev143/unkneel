@@ -8,7 +8,7 @@ import { createHarness } from '../server/testkit.js';
 import { spawnProjectile, applyDamage } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
 import { simStatus } from '../shared/simStatus.js';
-import { PHASE, PREROUND_MS, SPAWN_PROTECTION, RAY, BUTTON, PROTOCOL_VERSION, LAG_COMP_MAX_MS, ZONE, RISE } from '../shared/constants.js';
+import { PHASE, PREROUND_MS, SPAWN_PROTECTION, RAY, BUTTON, PROTOCOL_VERSION, LAG_COMP_MAX_MS, ZONE } from '../shared/constants.js';
 import { packEvent, unpackEvent, EVENT_WIRE } from '../shared/protocol.js';
 import { eyeHeight, chestHeight } from '../shared/pose.js';
 import { yawFromDir, pitchFromDir } from '../shared/math.js';
@@ -158,27 +158,3 @@ test('bots shoot at what is there now: their kills carry lag 0', needsSim, () =>
   assert.equal(killsOf(match, target.id, from)[0].lag, 0);
 });
 
-test('RISE: a down carries the dropping shot\'s lag; a bleed-out\'s kill carries its down\'s', needsSim, () => {
-  const h = live({ humans: 2, settings: { mode: 'rise' } });
-  const [a, b] = h.clients;
-  const match = h.match;
-  const shooter = h.player(a);
-  const victim = h.player(b);
-  const lane = findLane(match, 9);
-  place(shooter, lane.x, lane.y, lane.z);
-  place(victim, lane.x + lane.dx * 7, lane.y, lane.z + lane.dz * 7);
-  h.run(0.4);
-  place(shooter, lane.x, lane.y, lane.z);
-  victim.state.health = 1;
-  const from = match.events.length;
-  shootAt(h, a, shooter, victim, 120);
-  h.runUntil(() => match.events.slice(from).some((e) => e.type === 'down' && e.id === victim.id), 3);
-  a.buttons = 0;
-  const down = match.events.slice(from).find((e) => e.type === 'down' && e.id === victim.id);
-  assert.ok(Math.abs(down.lag - 120) <= 20, `down lag ${down.lag}`);
-  // Nobody finishes it: it bleeds out.
-  h.runUntil(() => killsOf(match, victim.id, from).length > 0, RISE.BLEED_OUT + 2);
-  const kill = killsOf(match, victim.id, from)[0];
-  assert.equal(kill.killer, shooter.id, 'credited to the dropper');
-  assert.equal(kill.lag, down.lag, 'the bleed-out replays the down: its lag');
-});

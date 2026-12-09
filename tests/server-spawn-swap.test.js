@@ -6,7 +6,9 @@
 //
 // The economy (6.9) changed how the change is asked for: in an economy match the kit is bought, not
 // chosen, so the window is a quick buy - the purchase applies at once inside it and is refused outside
-// it. These tests buy the kit they used to choose; the window's own rules are what is under test.
+// it. Demolition (6.10) is the only mode with an economy, so these tests run there; the window's own
+// rules are what is under test, and they are the same window in the other modes (where the kit is
+// chosen instead of bought: a test says so).
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,9 +39,11 @@ const swaps = (c) => c.conn.frames.map((f) => decode(f)).filter((m) => m && m.t 
  * phase: its spawn swap window has just opened. `a` is the other player.
  */
 function respawned(settings = {}) {
-  // A still bot sits on BRAVO: the kill must not wipe the side, or the round would end and the
-  // break would bring the player back before its own respawn (6.8).
-  const h = createHarness({ humans: 2, settings: { botCount: 1, ...settings } });
+  // Demolition (6.10) is the mode played in rounds and the only one with an economy (6.9): the kit is
+  // bought there, and the window is the quick buy. A still bot sits on BRAVO: the kill must not wipe
+  // the side, or the round would end and the break would bring the player back before its own
+  // respawn (6.8).
+  const h = createHarness({ humans: 2, settings: { mode: 'bomb', botCount: 2, ...settings } });
   h.run(PREROUND_MS / 1000 + 0.5);
   assert.equal(h.match.phase, PHASE.LIVE);
   const [a, b] = h.clients;
@@ -273,7 +277,7 @@ test('the sidearm out: a purchase keeps it in the hands, and the cmds on their w
 });
 
 test('the pre-round keeps its own rule: a purchase re-equips in place with a spawn, as before', () => {
-  const h = createHarness({ humans: 1 });
+  const h = createHarness({ humans: 1, settings: { mode: 'bomb' } });
   h.run(0.5);
   assert.equal(h.match.phase, PHASE.PREROUND);
   const [a] = h.clients;
@@ -285,7 +289,7 @@ test('the pre-round keeps its own rule: a purchase re-equips in place with a spa
 });
 
 test('a spawn before the round is live opens a window only as long as its spawn protection: none of it is left, unprotected, into the live round', () => {
-  const h = createHarness({ humans: 1 });
+  const h = createHarness({ humans: 1, settings: { mode: 'bomb' } });
   const [a] = h.clients;
   h.runUntil(() => h.player(a).hasEntity, 2);
   const p = h.player(a);
@@ -306,15 +310,19 @@ test('a spawn before the round is live opens a window only as long as its spawn 
   assert.equal(p.room.loadout.primary, DEFAULT_LOADOUT.primary, 'and the kit is unchanged');
 });
 
-test('a RISE match (the guided first match is one) has the same window; Gun Game has none, and bots never get one', () => {
-  const rise = respawned({ mode: 'rise' });
-  assert.deepEqual(swaps(rise.b).slice(-1), [SPAWN_SWAP_MS]);
-  rise.h.run(0.5);
-  buyKit(rise.b, rise.pb, LONGBOW);
-  assert.equal(rise.sb.weapons[0], 'longbow');
+test('Demolition is the only mode with an economy: its window is the quick buy; the other modes choose the kit in it, and bots never get one', () => {
+  const bomb = respawned();
+  assert.deepEqual(swaps(bomb.b).slice(-1), [SPAWN_SWAP_MS]);
+  bomb.h.run(0.5);
+  buyKit(bomb.b, bomb.pb, LONGBOW);
+  assert.equal(bomb.sb.weapons[0], 'longbow', 'bought in the window: in the hands at once');
 
-  const gun = respawned({ mode: 'gungame' });
-  assert.equal(swaps(gun.b).filter((ms) => ms > 0).length, 0, 'Gun Game chooses the weapon: no window');
+  // The other modes choose the kit: the same window, the same rule.
+  const classic = respawned({ mode: 'tdm' });
+  classic.h.run(0.5);
+  setLoadout(classic.b, LONGBOW);
+  classic.h.drain();
+  assert.equal(classic.sb.weapons[0], 'longbow', 'chosen in the window: in the hands at once');
 
   const bots = createHarness({ humans: 1, settings: { botCount: 3 } });
   bots.run(PREROUND_MS / 1000 + 0.5);
@@ -354,13 +362,14 @@ test('the guided first match (a newcomer\'s first PLAY) has the same window', as
   for (let i = 0; i < 600 && !me.state.alive; i++) pump(TICK_MS / 1000);
   assert.equal(me.state.alive, true);
   assert.deepEqual(swaps({ conn }).slice(-1), [SPAWN_SWAP_MS]);
-  // The guided match is a Rise match, and Rise has an economy (6.9): the kit is bought there, not
-  // chosen, so a free change is refused - and the window is the quick buy.
+  // The guided match is a Classic match (6.4), and Classic has no economy (6.9): the kit is chosen,
+  // not bought, so the change in the window applies at once.
   manager.handle(conn, { t: C2S.SET_LOADOUT, loadout: LONGBOW });
-  assert.equal(me.state.weapons[0], DEFAULT_LOADOUT.primary, 'the hands keep what they have');
-  assert.equal(conn.errors.length, 1);
-  assert.equal(conn.errors[0].code, 'NOT_ALLOWED');
+  assert.equal(me.state.weapons[0], 'longbow', 'chosen in the window: in the hands at once');
+  assert.equal(conn.errors.length, 0);
+  // The purchase is refused: there is no economy to buy in.
   me.credits = 5000;
   manager.handle(conn, { t: C2S.BUY, slot: 'primary', id: 'longbow' });
-  assert.equal(me.state.weapons[0], 'longbow', 'bought in the window: in the hands at once');
+  assert.equal(conn.errors.length, 1);
+  assert.equal(conn.errors[0].code, 'NOT_ALLOWED');
 });

@@ -243,7 +243,8 @@ export function advance(def, before, value) {
 }
 
 /**
- * The lines a match pays as it is played (kills, assists, Kill Confirmed's confirms and denies) at
+ * The lines a match pays as it is played (kills, assists, and the dead Kill Confirmed's confirms and
+ * denies, always zero) at
  * a factor, each rounded on its own: [key, label, count, xp]. scoreMatch and liveXp share it, so the
  * live level-up adds up exactly what the record will.
  * @param {MatchTally} t @param {number} factor
