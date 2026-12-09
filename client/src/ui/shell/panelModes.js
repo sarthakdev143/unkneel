@@ -44,8 +44,10 @@ export function createModesPanel(ctx, shell) {
         h('span.sh-mode__name', { text: MODE_NAMES[id] }),
         h('span.sh-mode__shape', { text: facts.shape }),
       ]),
-      h('span.sh-mode__condition', { text: facts.condition }),
-      h('span.sh-mode__length', { text: facts.length }),
+      h('span.sh-mode__facts', null, [
+        h('span.sh-mode__condition', { text: facts.condition }),
+        h('span.sh-mode__length', { text: facts.length }),
+      ]),
       h('span.sh-mode__rule', { text: modeTagline(id) }),
       h('span.sh-mode__sides', { 'aria-hidden': 'true' }, [h('i'), h('i')]),
     ]);

@@ -22,7 +22,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: calc(6 * var(--u));
+  gap: calc(5 * var(--u));
   padding: calc(16 * var(--u)) calc(18 * var(--u)) calc(18 * var(--u));
 }
 
@@ -77,6 +77,15 @@
   white-space: nowrap;
 }
 
+/* What it is won by, and how long it runs: on one row, like the name and the shape above it, so
+   four plates stand in the dialog without a scroll (1280 x 720 is the smallest window). */
+.sh-mode__facts {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(10 * var(--u));
+}
+
 /* What it is won by: the accent, the one number that matters. */
 .sh-mode__condition {
   color: var(--sh-accent);
@@ -85,6 +94,7 @@
   font-weight: var(--bl-weight-label);
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
+  white-space: nowrap;
 }
 /* How long it runs. */
 .sh-mode__length {
@@ -94,6 +104,7 @@
   font-weight: var(--bl-weight-label);
   letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
+  white-space: nowrap;
 }
 /* The rule, in a sentence: what the mode is. */
 .sh-mode__rule {
