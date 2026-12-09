@@ -8379,7 +8379,7 @@ invalid values are treated as absent. "Applied by" names the one module that act
 | `room=CODE` | Share link: the menu opens the join prompt for that room. Stored normalised (`normalizeRoomCode`); `core` sets it to `null` once that room was left, so returning to the menu does not reopen the prompt. | shell (reads), core (clears) |
 | `autoplay=1` | Skip menus: once connected, emit `UI_CREATE_ROOM` (private, callsign from settings or `Operator`) with `map`, `mode`, `bots`, then `UI_START_MATCH` after `ROOM_JOINED`. Input mode is `'game'` without pointer lock; no pause-on-unlock; no menu backdrop load. | core |
 | `map=<id>` | Map for `autoplay` / `offline` (any id of `MAP_IDS`, including `testrange`; the server accepts every available map, 4.2). Without them it selects the **menu backdrop**, which with `cam=` gives a world-only preview of any map: `/?map=<id>&cam=…&mute=1`. | core, game |
-| `mode=tdm\|ffa` | Mode for `autoplay`. | core |
+| `mode=tdm\|ffa\|bomb\|sitehold` | Mode for `autoplay` (any mode of the four; the server validates it). | core |
 | `bots=<n>` | Bot count 0–11 for `autoplay`. | core |
 | `botplay=1` | Drive the local player with a simple wander-and-shoot script (`ctx.input.setOverride`). | core |
 | `cam=x,y,z,yawDeg,pitchDeg` | Freeze a free camera at that pose. The URL is in degrees; `ctx.params.cam` is `{x, y, z, yaw, pitch}` in **radians**. | game (`init`: `setFreeCamera(params.cam)`); if `ctx.game` is null, app (7.6) |

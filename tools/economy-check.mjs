@@ -3,6 +3,9 @@
 // that buy too. Every number is checked against the server's ledger - the room this script owns -
 // and never against what the screen says: the board is the server's numbers, drawn.
 //
+// The mode is Demolition's, the one mode with an economy (6.9): it is played in rounds, so the
+// pay at the end of a round and the buy phase at the break are both here to be seen.
+//
 //   npx vite build && node tools/economy-check.mjs [--port 3175] [--headless] [--shots <dir>]
 // Prints PASS / FAIL lines; exits 1 on a failure.
 import { chromium } from 'playwright-core';
@@ -121,9 +124,9 @@ const clock = setInterval(() => {
 }, 50);
 
 try {
-  await page.goto(`http://127.0.0.1:${PORT}/?autoplay=1&mode=tdm&bots=2&mute=1&quality=low`, { waitUntil: 'load' });
+  await page.goto(`http://127.0.0.1:${PORT}/?autoplay=1&mode=bomb&bots=2&mute=1&quality=low`, { waitUntil: 'load' });
   room = await findRoom();
-  check('the browser is in an economy match', !!room && room.settings.mode === 'tdm' && room.match.mode.id === 'tdm',
+  check('the browser is in an economy match', !!room && room.settings.mode === 'bomb' && room.match.mode.id === 'bomb',
     room ? `room ${room.code}, match mode ${room.match.mode.id}` : 'no room');
   if (!room) throw new Error('the room never came');
   await until(() => page.evaluate(() => !!window.__bl?.ctx?.game?.getEconomy?.()), 60000);
