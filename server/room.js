@@ -8,7 +8,7 @@
 // of its players plays again. A player on their summary is never put into a
 // match by anybody else.
 
-import { MAX_PLAYERS, TEAM, PHASE, ERR, SUMMARY_IDLE_MS } from '../shared/constants.js';
+import { maxPlayersFor, TEAM, PHASE, ERR, SUMMARY_IDLE_MS } from '../shared/constants.js';
 import { S2C, encode, applyRoomSettings, sanitizeChat } from '../shared/protocol.js';
 import { sanitizeLoadout } from '../shared/loadouts.js';
 import { availableMapIds, getMap, isMapAvailable, selectableMaps } from '../shared/maps/index.js';
@@ -20,20 +20,17 @@ import { Match } from './match.js';
 import { buildMatchReport } from './matchReport.js';
 import { IdPool, BarList, JoinNotices } from './roomAccess.js';
 import { botToRemove, balanceBots, syncBots } from './roomBots.js';
-import { tdm } from './modes/tdm.js';
-import { ffa } from './modes/ffa.js';
-import { gungame } from './modes/gungame.js';
-import { killconfirmed } from './modes/killconfirmed.js';
-import { rise } from './modes/rise.js';
-import { laststanding } from './modes/laststanding.js';
-import { chamber } from './modes/chamber.js';
+import { classic } from './modes/classic.js';
+import { deathmatch } from './modes/deathmatch.js';
+import { demolition } from './modes/demolition.js';
+import { stronghold } from './modes/stronghold.js';
 import { meanRating } from './accounts/rating.js';
 
 /** Unanswered pings (2 s apart) tolerated from a player in a room, and while it loads a match map. */
 const ROOM_PING_MISSES = 15;
 const LOADING_PING_MISSES = 30;
 
-const MODES = { tdm, ffa, gungame, killconfirmed, rise, laststanding, chamber };
+const MODES = { tdm: classic, ffa: deathmatch, bomb: demolition, sitehold: stronghold };
 /** A lobby nobody has touched for this long is closed and its players sent back to the menu. */
 export const LOBBY_IDLE_MS = 15 * 60000;
 const fail = (code, message) => ({ code, message });
@@ -153,9 +150,14 @@ export class Room {
     return !!this.match && this.match.guided;
   }
 
+  /** How many players this room seats: the mode's own shape (five a side is ten players, 6.10). */
+  maxPlayers() {
+    return maxPlayersFor(this.settings.mode);
+  }
+
   /** True when another human can be seated (a free slot, or a bot that can make room) and an id is left. */
   hasHumanSlot() {
-    return !this.destroyed && !this.finished && this.ids.available > 0 && this.humanCount() < MAX_PLAYERS;
+    return !this.destroyed && !this.finished && this.ids.available > 0 && this.humanCount() < this.maxPlayers();
   }
 
   /**
@@ -176,7 +178,7 @@ export class Room {
     if (this.bars.isBarred(conn, this.now())) return fail(ERR.NOT_ALLOWED, 'The host removed you from this room. Try again in a few minutes.');
     if (this.finished) return fail(ERR.NOT_ALLOWED, 'That match has ended. Press Play to find another.');
     if (this.openMatch()?.guided) return fail(ERR.NOT_ALLOWED, "That's a new player's first match. Press Play to find another.");
-    if (this.humanCount() >= MAX_PLAYERS) return fail(ERR.ROOM_FULL);
+    if (this.humanCount() >= this.maxPlayers()) return fail(ERR.ROOM_FULL);
     // Only a match with hundreds of arrivals gets here; the ids come back when it ends.
     if (this.ids.available === 0) return fail(ERR.NOT_ALLOWED, 'This room takes no new players until its match ends.');
     return null;
@@ -238,7 +240,7 @@ export class Room {
   addHuman(conn, name, loadout, { starting = false } = {}) {
     const now = this.now();
     if (this.destroyed || this.finished || this.ids.available === 0 || this.bars.isBarred(conn, now)) return null;
-    if (this.players.size >= MAX_PLAYERS) {
+    if (this.players.size >= this.maxPlayers()) {
       const bot = botToRemove(this);
       if (!bot) return null;
       this.drop(bot.id);
@@ -353,9 +355,6 @@ export class Room {
     // are locked while a match runs), but the match is the authority on what is being played.
     const mode = this.match?.mode.id || this.settings.mode;
     if (hasEconomy(mode) && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'The kit is bought, not chosen.');
-    // Gun Game ignores the lobby gun once the match exists: the ladder is the loadout.
-    if (this.settings.mode === 'gungame' && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Gun Game chooses the weapon.');
-    if (this.settings.mode === 'chamber' && this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'One in the Chamber chooses the weapon.');
     record.loadout = sanitizeLoadout(loadout);
     this.broadcastState();
     return null;
@@ -411,7 +410,7 @@ export class Room {
    */
   holdRespawn(id, on) {
     const mp = this.match?.players.get(id);
-    if (!mp || !mp.hasEntity || this.settings.mode === 'gungame' || this.settings.mode === 'chamber') return;
+    if (!mp || !mp.hasEntity) return;
     mp.holdRespawn = on === true && !mp.state.alive;
   }
 
@@ -626,7 +625,7 @@ export class Room {
         onSummary: !!p.onSummary,
       };
     });
-    return { code: this.code, hostId: this.hostId, phase: this.phase, settings: { ...this.settings }, players, maxPlayers: MAX_PLAYERS };
+    return { code: this.code, hostId: this.hostId, phase: this.phase, settings: { ...this.settings }, players, maxPlayers: this.maxPlayers() };
   }
 
   /** @param {string} str an encoded frame for every human */

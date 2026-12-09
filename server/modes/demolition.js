@@ -1,26 +1,20 @@
-// Team Deathmatch: ALPHA against BRAVO. The match is a series of rounds (6.8): inside a round
-// the kills decide it, and the score a side holds in the match is the rounds it has won - the
-// score limit counts them, not the kills.
-//
-// A round ends when one side is wiped out (the other side takes it at once) or when the round's
-// clock runs out (the side with the more kills in the round takes it, a level score is a draw).
+// Demolition: the bomb match (CONTRACT 6.4, 6.10). ALPHA against BRAVO, five a side. The
+// attackers carry the bomb to the map's site and plant it; the defenders keep the site and
+// defuse it. The match is a series of rounds (6.8): five or eleven of them, and the sides swap
+// who attacks from one round to the next, so neither side attacks twice in a row.
+
+// A round ends when the bomb decides it - it detonates, it is defused, or the defenders are wiped
+// out - or when the round's clock runs out with no plant, and the defenders take it.
 
 import { TEAM } from '../../shared/constants.js';
+import { assignCarrier, dropBomb, BOMB_STATE } from '../bomb.js';
 
 /** Reused by getWinner (called every live tick): read it, never keep it. */
 const _winner = { done: false, reason: 'time', draw: false, winnerTeam: TEAM.NONE, winnerId: 0 };
 /** Reused by roundWinner (called every live tick): read it, never keep it. */
 const _round = { team: TEAM.NONE, id: 0, draw: false };
 
-/**
- * The players of each side that are in the fight, and the ones of them still standing. A player
- * with a body is in the fight, alive or dead; a player that has not loaded yet has no body and is
- * absent rather than dead. That is why the two counts are kept apart: a side that never showed up
- * is not a wiped side, so a match whose opponent is still loading does not lose its first round to
- * an absent player.
- * @param {import('../match.js').Match} match
- * @returns {{present: [number, number], standing: [number, number]}} ALPHA's and BRAVO's counts
- */
+/** The players of each side that are in the fight, and the ones of them still standing. */
 function sides(match) {
   const present = [0, 0];
   const standing = [0, 0];
@@ -32,23 +26,6 @@ function sides(match) {
     if (p.state.alive) standing[team - 1] += 1;
   }
   return { present, standing };
-}
-
-/**
- * The kills each side scored inside the round in play. A player who died in the round still counts
- * the kills it scored before it died: the round belongs to the side, not to the survivor.
- * @param {import('../match.js').Match} match
- * @returns {[number, number]} ALPHA's and BRAVO's round kills
- */
-function roundKills(match) {
-  let alpha = 0;
-  let bravo = 0;
-  for (const p of match.players.values()) {
-    const kills = p.roundScore || 0;
-    if (p.state.team === TEAM.ALPHA) alpha += kills;
-    else if (p.state.team === TEAM.BRAVO) bravo += kills;
-  }
-  return [alpha, bravo];
 }
 
 /** The round result: a side takes it. */
@@ -67,10 +44,10 @@ function drawRound() {
   return _round;
 }
 
-export const tdm = {
-  id: 'tdm',
+export const demolition = {
+  id: 'bomb',
   hasTeams: true,
-  /** The match is a series of rounds (6.8): the score limit counts the rounds won. */
+  /** The match is a series of rounds (6.8). */
   rounds: true,
 
   /**
@@ -113,8 +90,8 @@ export const tdm = {
   },
 
   /**
-   * A kill is the round's score, so it goes on the killer's round score. The team's match score is
-   * the rounds the side has won (the flow scores a round), never the kills.
+   * A kill is the round's score, so it goes on the killer's round score. The match's score is the
+   * rounds a side has won (the flow scores a round), never the kills.
    * @param {import('../match.js').Match} match @param {any} killer @param {any} victim MatchPlayers
    */
   onKill(match, killer, victim) {
@@ -126,36 +103,53 @@ export const tdm = {
   onRosterChange() {},
 
   /**
-   * The round in play (6.8). It ends early when one side is wiped out - it was in the fight and
-   * every one of its players is dead - while the other side still has somebody standing, and that
-   * side takes it at once. A side that never showed up (its players are still loading) is absent,
-   * not wiped, so it cannot lose a round that was never fought.
-   * Otherwise the round's clock decides it: the side with the more kills in the round takes it and
-   * a level score is a draw. Null while the round is still being fought.
+   * The carrier fell: the bomb lies where they fell, for the next attacker to take (6.10).
+   * @param {import('../match.js').Match} match @param {any} killer @param {any} victim MatchPlayers
+   */
+  onDeath(match, killer, victim) {
+    dropBomb(match, victim);
+  },
+
+  /**
+   * The round that opens (6.10): the sides swap who attacks, and the bomb finds its carrier.
+   * @param {import('../match.js').Match} match
+   */
+  onRoundOpen(match) {
+    const bomb = match.bomb;
+    bomb.round = match.round;
+    bomb.attackers = match.round % 2 === 1 ? TEAM.ALPHA : TEAM.BRAVO;
+    bomb.defenders = bomb.attackers === TEAM.ALPHA ? TEAM.BRAVO : TEAM.ALPHA;
+    assignCarrier(match);
+  },
+
+  /**
+   * The round in play (6.8, 6.10). The bomb decides it: the detonation is the attackers', the
+   * defuse is the defenders', and a round whose clock ran out with no plant is the defenders'.
+   * A planted bomb owns the round: its own clock decides, not the round's.
    * @param {import('../match.js').Match} match
    * @returns {{team:number, id:number, draw:boolean}|null}
    */
   roundWinner(match) {
+    const bomb = match.bomb;
+    if (bomb.state === BOMB_STATE.DEFUSED) return sideRound(bomb.defenders);
+    if (bomb.state === BOMB_STATE.EXPLODED) return sideRound(bomb.attackers);
     const { present, standing } = sides(match);
-    if (present[1] > 0 && standing[1] === 0 && standing[0] > 0) return sideRound(TEAM.ALPHA);
-    if (present[0] > 0 && standing[0] === 0 && standing[1] > 0) return sideRound(TEAM.BRAVO);
-    // Nobody is standing on either side: both sides were in the fight and nobody survived, so the
-    // round is drawn. If a side never showed up the round has not been fought yet: it goes on, and
-    // the round's clock decides it.
+    const ai = bomb.attackers - 1;
+    const di = bomb.defenders - 1;
+    // Every defender is dead and an attacker is standing: the site is theirs.
+    if (present[di] > 0 && standing[di] === 0 && standing[ai] > 0) return sideRound(bomb.attackers);
+    // Nobody standing on either side: both sides were in the fight and nobody survived.
     if (standing[0] === 0 && standing[1] === 0 && present[0] > 0 && present[1] > 0) return drawRound();
-    // The round's clock ran out: the kills scored in it decide the round.
-    if (match.phaseEndsAt > 0 && match.time >= match.phaseEndsAt) {
-      const [killsA, killsB] = roundKills(match);
-      if (killsA > killsB) return sideRound(TEAM.ALPHA);
-      if (killsB > killsA) return sideRound(TEAM.BRAVO);
-      return drawRound();
-    }
+    // The bomb is planted: its own clock decides the round.
+    if (bomb.state === BOMB_STATE.PLANTED) return null;
+    // The round's clock ran out with no plant: the defenders held the site.
+    if (match.phaseEndsAt > 0 && match.time >= match.phaseEndsAt) return sideRound(bomb.defenders);
     return null;
   },
 
   /**
-   * The match's end: the rounds to win the match, or the match's own clock (the time limit runs
-   * across the rounds). A level score is a draw.
+   * The match's end: the rounds to win the match, or the match's own clock. A level score is a
+   * draw.
    * @param {import('../match.js').Match} match
    */
   getWinner(match) {

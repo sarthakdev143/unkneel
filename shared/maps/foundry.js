@@ -112,6 +112,7 @@ export function build() {
   });
   spawns(b);
   zones(b);
+  b.siteOf('bank_c');
   b.cinematic([
     { pos: [-46, 1.3, -8.4], look: [-12, 1.8, -7] },
     { pos: [-26, 2.4, -6.2], look: [-9, 3.2, -7.2] },

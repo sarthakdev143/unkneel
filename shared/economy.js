@@ -4,7 +4,7 @@
 // be wrong in one of them.
 
 import { PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS } from './weapons.js';
-import { isRoundMode } from './constants.js';
+import { MODE } from './constants.js';
 
 /** The credits a player starts a match with. */
 export const START_CREDITS = 800;
@@ -61,13 +61,14 @@ export const PRICES = Object.freeze({
 });
 
 /**
- * Whether a mode has an economy: the modes played in rounds (6.8). Gun Game (a ladder to the knife)
- * and One in the Chamber (a bank of rounds to spend) have rules of their own and no credits.
+ * Whether a mode has an economy: **Demolition alone** (6.9). Its rounds are the ones a balance is
+ * paid for and spent in; the three continuous modes - Classic, Deathmatch and Stronghold - have no
+ * credits, no buy phase and no round pay.
  * @param {string} mode
  * @returns {boolean}
  */
 export function hasEconomy(mode) {
-  return isRoundMode(mode);
+  return mode === MODE.DEMOLITION;
 }
 
 /**

@@ -327,6 +327,14 @@
  * @property {Vec2Tuple} max [x, z]
  */
 /**
+ * @typedef {Object} Site  the map's objective area: Demolition's plant site and Stronghold's hold
+ *   (6.10, 6.11). A named rectangle like a zone, and the one area the mode rules talk about.
+ * @property {string} id
+ * @property {string} name  shown in the HUD, e.g. 'THE CROSSING'
+ * @property {Vec2Tuple} min [x, z]
+ * @property {Vec2Tuple} max [x, z]
+ */
+/**
  * @typedef {Object} Opening  a door or window cut into a wall (visual trim hint)
  * @property {'door'|'window'} kind
  * @property {'x'|'z'} axis     axis the wall runs along
@@ -410,6 +418,7 @@
  * @property {LightDef[]} lights            at most MAP_MAX_LIGHTS
  * @property {{alpha:Spawn[], bravo:Spawn[], ffa:Spawn[]}} spawns
  * @property {Zone[]} zones
+ * @property {Site[]} sites             the objective areas: at least one, the site's the map's (6.10, 6.11)
  * @property {LightingPreset} lighting
  * @property {{minX:number, minZ:number, maxX:number, maxZ:number}} minimap
  * @property {Opening[]} openings
@@ -667,6 +676,8 @@
  * @property {string} mapId
  * @property {ModeId} mode
  * @property {number} scoreLimit     one of SCORE_LIMITS[mode]
+ * @property {number} rounds         Demolition only (6.10): 5 or 11, the number of rounds in the match
+ *                                    (its score limit is `ceil(rounds / 2)`)
  * @property {number} timeLimit      minutes, one of TIME_LIMITS
  * @property {number} botCount       0..MAX_BOTS bots wanted (capped so the room never exceeds MAX_PLAYERS)
  * @property {'recruit'|'regular'|'veteran'} botDifficulty
@@ -1000,6 +1011,56 @@
  */
 /**
  * A Kill Confirmed dog tag dropped where a player died.
+ * @typedef {Object} BombCarryEvent
+ * @property {'bombcarry'} type
+ * @property {number} by    the attacker who carries the bomb
+ */
+/**
+ * The bomb lay on the ground where its carrier fell.
+ * @typedef {Object} BombDropEvent
+ * @property {'bombdrop'} type
+ * @property {number} x @property {number} y @property {number} z
+ */
+/**
+ * An attacker took the bomb off the ground.
+ * @typedef {Object} BombPickupEvent
+ * @property {'bombpickup'} type
+ * @property {number} by    the attacker who took it
+ */
+/**
+ * The plant began: the carrier is in the site.
+ * @typedef {Object} BombPlantEvent
+ * @property {'bombplant'} type
+ * @property {number} by    the carrier
+ */
+/**
+ * The bomb is planted and its own clock has started.
+ * @typedef {Object} BombPlantedEvent
+ * @property {'bombplanted'} type
+ * @property {number} by    the carrier who planted it
+ * @property {number} x @property {number} y @property {number} z   where it lies
+ * @property {number} endsAt  server ms: when it detonates
+ */
+/**
+ * A defender began to defuse.
+ * @typedef {Object} BombDefuseEvent
+ * @property {'bombdefuse'} type
+ * @property {number} by    the defender
+ */
+/**
+ * The bomb is defused.
+ * @typedef {Object} BombDefusedEvent
+ * @property {'bombdefused'} type
+ * @property {number} by    the defender who defused it
+ */
+/**
+ * The bomb detonated.
+ * @typedef {Object} BombExplodeEvent
+ * @property {'bombexplode'} type
+ * @property {number} x @property {number} y @property {number} z
+ */
+/**
+ * A Kill Confirmed dog tag dropped where a player died.
  * @typedef {Object} TagEvent
  * @property {'tag'} type
  * @property {number} id
@@ -1093,7 +1154,7 @@
  * @property {number} z
  * @property {number} by    the player whose shot blew it up (the last one to hit it), 0: nobody
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent) & EventStamp} GameEvent */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent|BombCarryEvent|BombDropEvent|BombPickupEvent|BombPlantEvent|BombPlantedEvent|BombDefuseEvent|BombDefusedEvent|BombExplodeEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 

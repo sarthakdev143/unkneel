@@ -383,7 +383,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 /** @typedef {[number, number, number]} Vec3Tuple  [x, y, z] metres (map data) */
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
-/** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'|'rise'|'laststanding'|'chamber'} ModeId */
+/** @typedef {'tdm'|'ffa'|'bomb'|'sitehold'} ModeId */
 /** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'|'meridian'|'cinder'|'mantis'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
 /** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'|'prop'} CauseId  what dealt damage / killed */
@@ -1038,6 +1038,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {string} mapId
  * @property {ModeId} mode
  * @property {number} scoreLimit     one of SCORE_LIMITS[mode]
+ * @property {number} rounds         Demolition only: 5 or 11 - the number of rounds in the match (its score limit is `ceil(rounds / 2)`)
  * @property {number} timeLimit      minutes, one of TIME_LIMITS
  * @property {number} botCount       0..MAX_BOTS bots wanted (capped so the room never exceeds MAX_PLAYERS)
  * @property {'recruit'|'regular'|'veteran'} botDifficulty
@@ -2005,12 +2006,12 @@ endpoint with the account left out (`/accounts/…/…`).
 | `hello` (`C2S.HELLO`) | `v: number`, `build: string`, `guest?: string` (the guest token the browser keeps, ≤ 200 chars), `portal?: 'crazygames'` (`HELLO_PORTALS`; 2026-11-24) | First message after the socket opens. The first `hello` binds the socket's identity (6.7): the account of the session cookie of its upgrade, else the guest of `guest` (a new guest when it is missing, forged or merged). **`portal`** says the page runs on a portal: the client sends `'crazygames'` from a `?portal=crazygames` page **that CrazyGames really frames** (`ctx.portal.framed`, `framedByCrazyGames` in `client/src/platform/portal.js`: the page is in a frame and an ancestor origin, else the referrer, is a CrazyGames host), and nothing anywhere else: Poki, the normal site, and the portal URL opened on its own (the owner, a friend, a test), so the CrazyGames split counts players who came through CrazyGames. The value is self-reported and unverifiable by the server; it is a signal for counting, nothing more. The server reads it at the first `hello` only, before the identity is bound, as `conn.portal` (`helloPortal(msg.portal)` in `server/validate.js`): exactly `'crazygames'` is CrazyGames, anything else, of any type, is none, and **a `hello` is never refused for it** (a counter never costs a match). It feeds the funnel counters' CrazyGames split (6.7 "Funnel counters") and nothing else: no rule, room, rating or reply depends on it. A repeated `hello` only gets its `welcome` again. | `welcome` then `profile`, or `error VERSION` + close 4001 |
 | `createRoom` | `name: string`, `loadout?: Loadout`, `settings?: Partial<RoomSettings>` | Not in a room. Name is cleaned with `sanitizeName` (null → `error NAME_INVALID`). Loadout through `sanitizeLoadout`. Settings through `applyRoomSettings(defaultRoomSettings(defaultMapId()), settings, availableMapIds())`: the **mode** a new room plays is the one the client sends (the player's chosen mode, 9.12) - the server never picks one of its own. **Any available map is accepted, dev maps included** (`?autoplay=1&map=testrange` must keep working after the real maps land); only the lobby picker is limited to `selectableMaps()`. Sender becomes host. | `roomState`; errors `ALREADY_IN_ROOM`, `NAME_INVALID`, `BAD_SETTINGS`, `SERVER_FULL` |
 | `joinRoom` | `code: string`, `name: string`, `loadout?: Loadout` | Code through `normalizeRoomCode`. Allowed in lobby and mid-match. If the room is full of bots, one bot leaves; full of humans → `ROOM_FULL`. Duplicate names get a ` 2`, ` 3` … suffix. | `roomState` to everyone; if a match is running in phase `LOADING`, `PREROUND` or `LIVE` also `matchStart` to the joiner. A private room is in its lobby the tick its match ends, so a joiner then lands in the lobby (it played nothing: no `onSummary`). **A finished public room** (`Room.finished`: its match is in `PHASE.POST` and no next match has started) takes nobody: `NOT_ALLOWED` "That match has ended. Press Play to find another." **A room playing a newcomer's guided match** (6.1) takes nobody by its code either: `NOT_ALLOWED` "That's a new player's first match. Press Play to find another." (its scoreboard shows no code, 9.13). Errors `ROOM_NOT_FOUND`, `ROOM_FULL`, `NAME_INVALID`, `ALREADY_IN_ROOM`, `NOT_ALLOWED` |
-| `quickPlay` | `name: string`, `loadout?: Loadout`, `mode?: 'tdm'\|'ffa'\|'gungame'\|'killconfirmed'\|'rise'\|'laststanding'\|'chamber'` (`QUICK_PLAY_MODES`; anything else is `BAD_MESSAGE`) | **Straight into a match, never a lobby.** **Seven pools, one per mode** (2026-12-06; RISE first: RISE is the game's main mode): **no `mode` is Rise** (an out-of-room PLAY AGAIN and any older client that sends none; the client always sends the mode it plays, 9.12: Home's PLAY, the private room and a CrazyGames' launch all carry it), and `mode: '<id>'` (any id of `QUICK_PLAY_MODES`: `tdm`, `ffa`, `gungame`, `killconfirmed`, `rise`, `laststanding`, `chamber`) is that mode's pool. A pool seats nobody in another mode's match, and a room it opens plays that mode with that mode's default score limit (`DEFAULT_SCORE_LIMIT[id]`). The guided first match below is Rise's alone, so it plays **Rise**: a newcomer who presses any other mode gets an ordinary Quick Play in that mode. Within its pool it joins, among the public rooms whose match is `LOADING`, `PREROUND` or `LIVE` and that have a seat for this connection (join in progress), the one whose humans' average hidden skill rating (6.7 "Skill rating") is closest to this player's, counted in `RATING.BAND` (100) steps; within a step the one with the most humans playing (players still on a summary there do not count); then the oldest (`pickMatch` in `server/accounts/rating.js`). With no rating known (no accounts, a failing store) it is the most humans, as before. **Nobody waits for a closer match**: one joinable match is joined however far its rating. A room in its lobby (it waits for a host), on its summary (its match is over) or playing a guided match is never a candidate. **A profile the server knows is new** (`conn.skill.matches` 0: no counted match yet; never with `conn.skill` null) **gets the guided first match instead, while fewer than `MAX_GUIDED_ROOMS` (2) guided matches run on the server**: a fresh public Rise room as below, on `defaultMapId()` (the map turn is not used), whose first match is `guided` (`MatchInfo.guided`; recruit bots only, 6.5; Quick Play seats nobody else in it and `joinRoom` refuses its code); the room's next match is an ordinary matchmade one. A guided room's slot is free the moment its match ends (its players on the end screen hold none). **Guided rooms are counted apart:** they never count toward `MAX_ROOMS_PER_ADDRESS`, and opening one is not limited by it, so friends on one network are never refused because of them. **Never stranded:** past the cap, or when the guided room cannot be opened (the creation budget, a full server: `_mayCreate(conn, true)` sends nothing and reclaims no lobby), the newcomer gets the ordinary Quick Play above (a running match, or a new ordinary room as on main: a newcomer's low rating gives it recruit-leaning bots), and an error only if that fails too. Otherwise creates a public room (default settings, `botCount: 7`, the next map in `RoomManager`'s turn over `selectableMaps()`, starting at `defaultMapId()`, and not the map the player just played when PLAY AGAIN opened it) **and starts its match at once**: the creator's first `roomState` already says `phase: 'match'` (`Room.addHuman(..., {starting: true})` holds the roster until `startMatch` sends it). A new match that cannot start leaves nobody seated: the room closes again and the player gets the error, without ever having seen the room. | `roomState` (phase `match`) then `matchStart`; errors as `joinRoom` / `createRoom` |
+| `quickPlay` | `name: string`, `loadout?: Loadout`, `mode?: 'tdm'\|'ffa'\|'bomb'\|'sitehold'` (`QUICK_PLAY_MODES`; anything else is `BAD_MESSAGE`) | **Straight into a match, never a lobby.** **Four pools, one per mode** (2026-12-06; RISE first: RISE is the game's main mode): **no `mode` is Classic** (an out-of-room PLAY AGAIN and any older client that sends none; the client always sends the mode it plays, 9.12: Home's PLAY, the private room and a CrazyGames' launch all carry it), and `mode: '<id>'` (any id of `QUICK_PLAY_MODES`: `tdm`, `ffa`, `bomb`, `sitehold`) is that mode's pool. A pool seats nobody in another mode's match, and a room it opens plays that mode with that mode's default score limit (`DEFAULT_SCORE_LIMIT[id]`). The guided first match below is Rise's alone, so it plays **Classic**: a newcomer who presses any other mode gets an ordinary Quick Play in that mode. Within its pool it joins, among the public rooms whose match is `LOADING`, `PREROUND` or `LIVE` and that have a seat for this connection (join in progress), the one whose humans' average hidden skill rating (6.7 "Skill rating") is closest to this player's, counted in `RATING.BAND` (100) steps; within a step the one with the most humans playing (players still on a summary there do not count); then the oldest (`pickMatch` in `server/accounts/rating.js`). With no rating known (no accounts, a failing store) it is the most humans, as before. **Nobody waits for a closer match**: one joinable match is joined however far its rating. A room in its lobby (it waits for a host), on its summary (its match is over) or playing a guided match is never a candidate. **A profile the server knows is new** (`conn.skill.matches` 0: no counted match yet; never with `conn.skill` null) **gets the guided first match instead, while fewer than `MAX_GUIDED_ROOMS` (2) guided matches run on the server**: a fresh public Classic room as below, on `defaultMapId()` (the map turn is not used), whose first match is `guided` (`MatchInfo.guided`; recruit bots only, 6.5; Quick Play seats nobody else in it and `joinRoom` refuses its code); the room's next match is an ordinary matchmade one. A guided room's slot is free the moment its match ends (its players on the end screen hold none). **Guided rooms are counted apart:** they never count toward `MAX_ROOMS_PER_ADDRESS`, and opening one is not limited by it, so friends on one network are never refused because of them. **Never stranded:** past the cap, or when the guided room cannot be opened (the creation budget, a full server: `_mayCreate(conn, true)` sends nothing and reclaims no lobby), the newcomer gets the ordinary Quick Play above (a running match, or a new ordinary room as on main: a newcomer's low rating gives it recruit-leaning bots), and an error only if that fails too. Otherwise creates a public room (default settings, `botCount: 7`, the next map in `RoomManager`'s turn over `selectableMaps()`, starting at `defaultMapId()`, and not the map the player just played when PLAY AGAIN opened it) **and starts its match at once**: the creator's first `roomState` already says `phase: 'match'` (`Room.addHuman(..., {starting: true})` holds the roster until `startMatch` sends it). A new match that cannot start leaves nobody seated: the room closes again and the player gets the error, without ever having seen the room. | `roomState` (phase `match`) then `matchStart`; errors as `joinRoom` / `createRoom` |
 | `leaveRoom` | — | Leaves the room (and its match). No reply: the client returns to the menu at once. | `roomState` to the others |
 | `setTeam` | `team: 0\|1\|2` | Lobby only, TDM only (`0` = auto: smaller team). During a match → `NOT_ALLOWED`. | `roomState` |
 | `setLoadout` | `loadout: Loadout` | **In the lobby only**: the kit the player brings into the match (the Arsenal in the lobby and in the menu). **In a match it is refused in every mode**: in an economy mode (6.9) `NOT_ALLOWED` "The kit is bought, not chosen." (the kit changes through a purchase, the `buy` row below), in Gun Game "Gun Game chooses the weapon." (the ladder is the loadout) and in One in the Chamber "One in the Chamber chooses the weapon." (its bank is). Sanitised. | `roomState` |
 | `buy` (`C2S.BUY`) | `slot: 'primary'\|'secondary'\|'tactical'`, `id: string` | In a room, in a match of an economy mode (6.9), in the **buy window**: the pre-round (the buy phase), the spawn swap window (the first seconds of a life - a quick buy) or a dead player's board while the round is live (the kit for the life they are waiting for). The item must be sold in that slot (`shared/economy.js`), and the balance must cover the cost (the difference between the item's price and what was paid for the item in that slot in this buy phase): a swap that costs less refunds the difference. The purchase applies at once: in the pre-round the player is re-equipped where it stands (`resetForSpawn(state, state.x, state.y, state.z, state.yaw, loadout)` in place plus a `spawn` event, so everyone sees the new gun before the round opens); in the spawn swap window the weapon changes in the hands (`reequipInPlace(state, loadout)`: only the weapon side changes, the new guns with their spawn ammo, the tactical and both grenade counts as at a spawn, every weapon action stopped (a cook is put away), the gun in the held slot drawn; position, movement, health, the spawn protection and its clock (`spawnedAt`), the ADS blend and the slot in the hands stay, a switch under way lands on its target), with **no** `spawn` event (others see the gun change in the `players` row) and the window's end not moved: several purchases in one window each apply, each to the new kit's spawn ammo, never more; a dead player's purchase waits for their next spawn, and the kit they buy is the kit they spawn with. A purchase of the item already in that slot changes nothing and is not charged. | `economy` to the buyer; errors `NOT_ALLOWED` ("Not enough credits.", "The buy phase is over.", "This mode has no economy."), `BAD_MESSAGE` |
-| `updateSettings` | `settings: Partial<RoomSettings>` | Host only, lobby only. `applyRoomSettings(current, settings, availableMapIds())`. **`isPublic` cannot change while anyone is still on a summary** (`onSummary`): `NOT_ALLOWED` "Visibility can change once everyone is back from the results." (a public room has no BACK TO ROOM, so their way back stays the one their summary offers; the rest of the setup is free). Changing `mode` to one without teams (`ffa`, `gungame`) sets every team to 0; to `tdm` re-assigns teams alternately. Bot roster is re-synced. | `roomState`; errors `NOT_HOST`, `NOT_ALLOWED`, `BAD_SETTINGS`, `MAP_UNAVAILABLE` |
+| `updateSettings` | `settings: Partial<RoomSettings>` | Host only, lobby only. `applyRoomSettings(current, settings, availableMapIds())`. **`isPublic` cannot change while anyone is still on a summary** (`onSummary`): `NOT_ALLOWED` "Visibility can change once everyone is back from the results." (a public room has no BACK TO ROOM, so their way back stays the one their summary offers; the rest of the setup is free). Changing `mode` to one without teams (`ffa`) sets every team to 0; to a team mode re-assigns teams alternately. Bot roster is re-synced. | `roomState`; errors `NOT_HOST`, `NOT_ALLOWED`, `BAD_SETTINGS`, `MAP_UNAVAILABLE` |
 | `startMatch` | — | Host only, in the lobby only (a finished public room: `NOT_ALLOWED` "This match is over. Press Play again for the next one."). **The match takes every human who is back in the room** (no `onSummary`), ready or not: READY is only a word to the host. **A player still on their summary is never pulled in**: no `matchStart`, no seat, no snapshots, and not on the field for teams and bots; their summary stays until they press BACK TO ROOM (`backToRoom`), which then seats them in this match. The host plays the match it starts (their own `onSummary` is cleared). | `roomState`, then `matchStart` to every human back in the room; errors `NOT_HOST`, `NOT_ALLOWED`, `MAP_UNAVAILABLE` |
 | `kick` | `id: number` | Host only, any phase, human or bot target (kicking a bot lowers `botCount` by one). | `kicked` to the target, `roomState`; errors `NOT_HOST`, `NOT_ALLOWED` |
 | `chat` | `text: string`, `team?: boolean` | In a room. `sanitizeChat` (null → dropped). `team: true` reaches only the sender's team (ignored when the mode has no teams: FFA and Gun Game). | `chat` to the recipients |
@@ -2040,8 +2041,15 @@ endpoint with the account left out (`/accounts/…/…`).
 | `pong` (hot) | `[4, clientTime, serverTime]` | Immediately on `ping` (in the socket handler, not on the next tick). `serverTime` = `serverNow()` (2.3). |
 | `error` | `code: string` (one of `ERR`), `message: string` (plain English, shown in a toast) | Any rejected request. Never fatal by itself. |
 | `idleWarning` (`S2C.IDLE_WARNING`) | `ms: number` | During `LIVE`, once per idle spell: the recipient's input (the buttons, yaw and pitch of its cmds; the Pause and the loadout board included) has not changed for `IDLE_KICK_MS − IDLE_WARN_MS` (180 − 15 s, `server/matchFlow.js`, checked once a second), and `ms` is the time left before the idle `kicked` (about 15 000). `ms: 0` lifts it: sent on the tick its input changes again (`matchPlayers.js`); a later idle spell is warned again. Never sent outside a match; a match that ends or a room left ends it unsaid. |
-| `spawnSwap` (`S2C.SPAWN_SWAP`) | `ms: number` | **The spawn swap window** (4.2, 6.9: in an economy match it is the quick buy), to its player alone (never to a bot, never in Gun Game): `ms: SPAWN_SWAP_MS` at a spawn in `LIVE` (it opens), `ms: SPAWN_PROTECTION·1000` at a spawn before it (a pre-round or loading spawn's window ends with its protection, so none of it is left, unprotected, for the live round: a late loader's prompt shows at most what is left of its protection), `ms: 0` when it closes early (said once, on the tick of the shot, throw, swing or damage). Running out at `SPAWN_SWAP_MS` is not said: the client counts it down. The client only shows the window (`game.getSpawnSwap()`, 9.3); the server decides. |
+| `spawnSwap` (`S2C.SPAWN_SWAP`) | `ms: number` | **The spawn swap window** (4.2, 6.9: in an economy match it is the quick buy), to its player alone (never to a bot): `ms: SPAWN_SWAP_MS` at a spawn in `LIVE` (it opens), `ms: SPAWN_PROTECTION·1000` at a spawn before it (a pre-round or loading spawn's window ends with its protection, so none of it is left, unprotected, for the live round: a late loader's prompt shows at most what is left of its protection), `ms: 0` when it closes early (said once, on the tick of the shot, throw, swing or damage). Running out at `SPAWN_SWAP_MS` is not said: the client counts it down. The client only shows the window (`game.getSpawnSwap()`, 9.3); the server decides. |
 | `economy` (`S2C.ECONOMY`) | `credits: number`, `lossStreak: number`, `loadout: Loadout`, `paid: {primary: number, secondary: number, tactical: number}` | To a player alone whenever its balance or its kit changed (6.9): the round's pay and every purchase. The kit is the player's own, for this match; `paid` is what was paid for the item in each slot in this buy phase (0 for the kit the player brought), so the board can show the true cost of a swap (the difference the server will charge). Never sent outside an economy match. |
+| `bombdrop` (`S2C.BOMB_DROP`) | `x: number`, `y: number`, `z: number` | Demolition only (6.10): the bomb's carrier died and the bomb lies where they fell. |
+| `bombpickup` (`S2C.BOMB_PICKUP`) | `by: number` | Demolition only (6.10): an attacker took the bomb off the ground. |
+| `bombplant` (`S2C.BOMB_PLANT`) | `by: number`, `x: number`, `y: number`, `z: number` | Demolition only (6.10): the plant began - the carrier is in the site. The HUD draws the plant's progress itself. |
+| `bombplanted` (`S2C.BOMB_PLANTED`) | `by: number`, `x: number`, `y: number`, `z: number`, `endsAt: number` (server ms) | Demolition only (6.10): the bomb is planted and its own clock has started. |
+| `bombdefuse` (`S2C.BOMB_DEFUSE`) | `by: number` | Demolition only (6.10): a defender began to defuse. |
+| `bombdefused` (`S2C.BOMB_DEFUSED`) | `by: number` | Demolition only (6.10): the bomb is defused - the defenders take the round. |
+| `bombexplode` (`S2C.BOMB_EXPLODE`) | `x: number`, `y: number`, `z: number` | Demolition only (6.10): the bomb detonated - the attackers take the round. |
 | `kicked` | `reason: 'host'\|'idle'\|'server'\|'summary'` | The recipient was removed from its room (the socket stays open). Idle = no input change for 180 s during `LIVE` (warned 15 s ahead: `idleWarning`; the clock is armed with the match's first round, and a later round does not reset it - or the rounds would keep an idle player alive for ever), or an abandoned lobby; server = a public match that kept failing (its players go Home: there is no lobby to fall back to); summary = **the summary's safety cap**: a player on a public summary (`onSummary`) for `SUMMARY_IDLE_MS` (10 min) since the match ended or their last request, whichever is later, is sent Home with a quiet notice (never to a lobby). The client handles it exactly like its own `leaveRoom` (8.6). |
 
 **After a match (the summary; nothing moves anybody on a timer).** On the tick a match enters
@@ -3194,46 +3202,31 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/ammoDrops.js` | `ammoDropsFor(modeId) -> [] \| null`, `dropAmmo(match, victim)`, `stepAmmoDrops(match)`, `ammoDropsInfo(match) -> Array<{id, x, y, z}>`: the ammo boxes of 6.4a (drop list, walk-over pickup, expiry) |
 | `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, lean, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`), `lean` linearly |
 | `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (`world.sightLine` from its eye to the spawn's eye or chest: a sight blocker hides a spawn as a wall does) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
-| `server/modes/rise.js` | `export const rise` = `tdm` with `id: 'rise'` and `downs: true`: Team Deathmatch whose lethal damage may drop instead of kill (6.4 Rise). |
-| `server/downs.js` | RISE's server half (6.4 Rise): `dropsOnLethal(state, cause, zone)`, `inGrace(match, player)`, `dropPlayer(match, victim, byId, cause, sx, sy, sz)`, `finishDowned(match, victim, attackerId, cause, headshot, sx, sy, sz, bleed)`, `risePlayer(match, player, victimId)`, `riseIfDowned(match, player, victimId)`, `stepDowns(match)` (6.3 downs step). Only a mode with `downs` reaches it. |
-| `server/modes/laststanding.js` | `export const laststanding` = LAST STANDING (6.4): a free-for-all played in rounds. `{ id: 'laststanding', hasTeams: false, assignTeam(room, roomPlayer) -> TeamId (TEAM.NONE), isEnemy(a, b) (everybody is an enemy of everybody), spawnList(mapDef) -> Spawn[] (the FFA spawns), onKill(match, killer, victim, cause) (nothing: a kill does not score), onDeath(match, killer, victim) (a death inside a round eliminates the victim for that round: `victim.eliminated`), onRosterChange(match) (the header score follows whoever leads the rounds won), scoreOf(player) -> number (the rounds won: the mode's score, in the board's Score column and in the result), progressOf(player) -> number (the rounds won: the number the score limit counts), rounds: true (the mode is played in rounds, 6.8), roundWinner(match) -> { team, id, draw } | null (the round ends the moment one operator is left standing - that one takes it; a round that left nobody standing is drawn; null while the round is fought), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } (the rounds to win, or the match's own clock) }`. |
-| `server/modes/chamber.js` | `export const chamber` = ONE IN THE CHAMBER (6.4): a free-for-all in which everybody carries one round in the chamber. `{ id: 'chamber', hasTeams: false, assignTeam(room, roomPlayer) -> TeamId (TEAM.NONE), isEnemy(a, b) (everybody is an enemy of everybody), spawnList(mapDef) -> Spawn[] (the FFA spawns), armSpawn(player) (the P9 in both gun slots, slot 0 held, one round chambered, the tacticals and the lethal cleared; the quick melee is cancelled in the mode's step, before it can strike), clampSlot(player) (the only slot the mode allows: 0), onKill(match, killer, victim, cause) (a kill banks the killer one round: `MatchPlayer.chamberRounds`), scoreOf(player) -> number (the kills), progressOf(player) -> number (the kills: the number the score limit counts), step(match) (the one-round reload clamp: the reserve holds the player's bank while no reload is under way, and exactly one while one is), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`. |
-| `server/modes/tdm.js`, `server/modes/ffa.js`, `server/modes/gungame.js`, `server/modes/killconfirmed.js` | `export const tdm` / `export const ffa` / `export const gungame` / `export const killconfirmed` = `{ id, hasTeams, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: uses `id` and `team`), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim, cause) (two `MatchPlayer`s; in a mode played in rounds a kill is the round's score (`MatchPlayer.roundScore`), never the match's score; `cause` is the kill's cause id, which only Gun Game reads), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`. Gun Game's ladder is every gun the game has, in this order: `p9`, `judge`, `mantis`, `vesper`, `kr7`, `warden`, `meridian`, `hammer`, `cinder`, `bulwark`, `longbow`, and the knife last (`shared/gungame.js` `GUN_GAME_LADDER`, 12 rungs; the mode's score setting is the ladder's length). Gun Game adds `armSpawn(player)` (after `resetForSpawn`, both gun slots become the ladder weapon, reserve `GUN_GAME_RESERVE`, tactical count 0, lethal count 0; the knife rung draws `KNIFE_SLOT`) and `clampSlot(player)` (the only slot that rung allows; `runCmd` applies it before the sim). A kill promotes one rung and equips it at once, without a respawn. A `knife` cause also demotes the victim one rung, never below 1, and emits no demotion when they are already on 1; the lower gun is equipped on the next spawn. A `knife` kill while already on the last rung sets `gunWin` and does not promote; any other cause on that rung does neither. `getWinner` ends on that kill (`reason: 'score'`) or on time (`reason: 'time'`): highest rung, then kills; a shared rung and kill count, or nobody off rung 1, is a draw. The score limit does not end it. `teamScores[0]` stays the leader's kill count. The lobby loadout is stored but ignored, and `setLoadout` during the match returns `NOT_ALLOWED`. The modes played in rounds carry `rounds: true` and `roundWinner(match) -> { team, id, draw } | null` (6.8): TDM, FFA, Kill Confirmed, RISE and Last Standing. Kill Confirmed (`id: 'killconfirmed'`, `hasTeams: true`) scores confirms, not kills: `onKill` does nothing. `onDeath(match, killer, victim)` drops a server-owned dog tag at the death position, including a fall, a world kill, or a suicide, and emits `tag`. When the body is on the ground the tag sits `TAG_LIFT` (0.55 m) above the feet, so a death on the edge of a ledge stays on that ledge instead of falling through the gap under the body's centre. When the body is airborne, the height is the floor under that point (`world.groundAt`, the ray starting 0.3 m above the feet) plus `TAG_LIFT`; when the ray hits nothing, the height is the death height plus `TAG_LIFT`. `step(match)` runs only while `phase === LIVE`, after projectiles: a living player other than the victim within `TAG_RADIUS` (1.2 m) of the tag centre, measured in 3D from a body point 0.9 m above the feet, takes it. The lowest id in range wins, and one tag is taken once. An enemy confirms it: the killer's team (or the collector's team when the killer had no opposing team) scores +1, `confirms` += 1 and the personal score gains `SCORE.CONFIRM` (100). A teammate denies it: no team score, `denies` += 1 and `SCORE.DENY` (50). Either take emits `tagtake`. Tags older than `TAG_LIFE_MS` (30 s) emit `tagend` and go. `onRosterChange` does the same at once for a tag whose victim has left. `getWinner` is the TDM rule on those confirm scores: first to the score limit (25 / 50 / 75), or the higher score at the time limit; a tie at time is a draw. The deciding confirm is noticed on the next tick, because step 2 runs `getWinner` before `mode.step`. |
+| `server/modes/classic.js` | `export const classic` = CLASSIC (6.4): a 6v6 team deathmatch with **no rounds**. `{ id: 'tdm', hasTeams: true, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: `id` and `team`), spawnList(mapDef, team) -> Spawn[] (the team's own spawns), onKill(match, killer, victim, cause) (the kill is the score: the side's kills go on `match.teamScores`, and the killer's own kills on its row), scoreOf(player) -> number (the player's points), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`: the first side to `SCORE_LIMITS.tdm` **kills** (50 by default) takes the match; at the match's clock the side ahead takes it, a level score is a draw. |
+| `server/modes/deathmatch.js` | `export const deathmatch` = DEATHMATCH (6.4): twelve players, everybody hostile, **no rounds**. `{ id: 'ffa', hasTeams: false, assignTeam(room, roomPlayer) -> TeamId (TEAM.NONE), isEnemy(a, b) (everybody is an enemy of everybody), spawnList(mapDef) -> Spawn[] (the FFA spawns), onKill(match, killer, victim, cause) (the kill is the score: the killer's own kills), onRosterChange(match) (the header score follows whoever leads the kills now), scoreOf(player) -> number, getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`: the leader's kills are the score (`teamScores[0]`), and the first to `SCORE_LIMITS.ffa` **kills** (25 by default) takes the match. |
+| `server/modes/demolition.js` | `export const demolition` = DEMOLITION (6.4, 6.10): the bomb match. `{ id: 'bomb', hasTeams: true, rounds: true, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim, cause), onRoundStart(match, round) (the sides swap: the odd rounds ALPHA attacks, the even rounds BRAVO), scoreOf(player) -> number, progressOf(player) -> number, roundWinner(match) -> { team, id, draw } | null (the bomb decides the round: the detonation, the defuse, the defenders wiped out, or the round's clock), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } (the rounds to win, `ceil(rounds / 2)`) }`: the sides are the attackers and the defenders (the side that does not attack in the round in play). |
+| `server/modes/stronghold.js` | `export const stronghold` = STRONGHOLD (6.4, 6.11): the site hold. `{ id: 'sitehold', hasTeams: true, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b), spawnList(mapDef, team) -> Spawn[] (**every spawn of the map**: both sides spawn at random but fair points of the whole map), onKill(match, killer, victim, cause), step(match) (the hold: a side with a living player in the site and no enemy in it scores a point a second), scoreOf(player) -> number, getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } (the hold points, `SCORE_LIMITS.sitehold`) }`. |
+| `server/bomb.js` | The bomb's server half (6.10): `createBomb(match)`, `assignCarrier(match, round)`, `plantProgress(match)`, `defuseProgress(match)`, `stepBomb(match)`, `dropBomb(match, victim)`, `pickupBomb(match, player)`, `plantBomb(match, player)`, `defuseBomb(match, player)`, `explodeBomb(match)`, `bombInfo(match) -> { state, carrierId, x, y, z, endsAt }`. The bomb is server-owned: it is carried, dropped, picked up, planted and defused, and it is never lost. |
 
-**LAST STANDING (6.4).** A free-for-all played in **rounds**. Every operator is on their own
-(`hasTeams: false`, `isTeamMode` says false, the FFA spawns). A **round** opens with everyone alive
-and respawned; an operator who dies inside it is **eliminated** for that round (`MatchPlayer.eliminated`:
-no respawn until the next round opens - `stepRegenAndRespawn` skips an eliminated player). The round
-ends the moment **one operator is left standing**: that operator takes the round (one round won,
-`MatchPlayer.roundsWon`), the round's dead take nothing. A round that ends with **nobody standing**
-is drawn: nobody scores it and the next round opens. A round that began with one operator never ends
-(there is nobody to reduce it), so a lone operator's match runs its clock. The next round opens in the
-**pre-round** (`matchFlow.restartRound`): the phase goes back to `PREROUND`, its clock is re-armed and
-everyone is back in the world, full. The **match's clock is the whole match's**: it is armed once (at
-the first `LIVE`, by the mode's `onLive`) and runs through the rounds, not through each of them. The
-**score of the match is the rounds won** (`scoreOf`, in the board's Score column and in the result);
-the kills of a round are kills and never the score. The **first operator to the round limit** (3 by
-default, `SCORE_LIMITS.laststanding` 3 / 5 / 7) wins the match (`winnerId`); at the time limit the
-operator with the most rounds won takes it, and a level score - or a match nobody won a round in - is
-a draw. The round's decision is noticed on the next tick, because step 2 runs `getWinner` before
-`mode.step`; the mode's own step opens the next round, and it does not when the match is decided.
+**CLASSIC (6.4).** Two sides of six, **kills decide**, no rounds (6.8). The teams are ALPHA and BRAVO
+(CROWN against UNBOWED), the spawns are the map's two team spawns, and a kill is the score: the
+side's kills go on `match.teamScores` and the killer's own kills on its row. The **first side to
+`SCORE_LIMITS.tdm` kills** (50 by default) takes the match; at the match's clock the side ahead
+takes it and a level score is a draw. The room's time limit is the match's clock and the match is
+one long live phase: there is no break and no round.
 
-**ONE IN THE CHAMBER (6.4).** A free-for-all in which everybody carries **one round in the
-chamber**. Every operator is armed with the P9 (the semi-automatic pistol) with exactly one round
-chambered; the mode clears the tacticals and the lethal, and `armSpawn(player)` puts the P9 in both
-gun slots (slot 0 held) with `ammo[0] = 1`. The **quick melee is taken away too** (it is a knife swing
-from any weapon, and it would kill without a round): the mode cancels it in the tick it starts,
-before it can strike, and the knife slot is unreachable whatever the client asks for. A **kill banks one round** for the killer
-(`MatchPlayer.chamberRounds`: the rounds a player owns in total), and the rounds a player owns are
-shown to them in the HUD's reserve: `1 / 3` means one round in the chamber and three banked. A
-**reload chambers exactly one round**, never the whole bank: the mode's `step` keeps `reserve[slot]`
-at one while a reload is under way and restores it to `owned - ammo[slot]` the moment the reload is
-over, so the sim's own reload (which would otherwise chamber `min(reserve, magSize)`) can only ever
-bring one round home. A player who owns nothing when they spawn owns **one free round**, so nobody
-is ever left with no way to score, and the rounds a player owns survive their death. The **score of
-the match is the kills**; the first to the kill limit (5 by default, `SCORE_LIMITS.chamber` 3 / 5 /
-10) wins the match (`winnerId`), and at the time limit the operator with the most kills takes it - a
-level score is a draw.
+**DEATHMATCH (6.4).** Twelve players, **everybody hostile**, kills decide, no rounds (6.8). Every
+operator is on their own (`hasTeams: false`, `isTeamMode` says false, the FFA spawns) and a kill is
+the score: the killer's own kills, and the leader's kills on the header (`teamScores[0]`, which
+`onRosterChange` keeps on whoever leads now). The **first operator to `SCORE_LIMITS.ffa` kills**
+(25 by default) takes the match (`winnerId`); at the time limit the operator with the most kills takes
+it, and a level score is a draw.
+
+**DEMOLITION (6.4).** The bomb match: attackers plant, defenders defuse, a series of rounds (6.8)
+and the only mode with credits (6.9). Its rules are in **6.10**.
+
+**STRONGHOLD (6.4).** The site hold: one side holds the map's site and scores for it, no rounds
+(6.8) and no credits (6.9). Its rules are in **6.11**.
 Room rules: max `MAX_PLAYERS` (12) including bots. Bot roster target =
 `min(settings.botCount, MAX_PLAYERS - humans)`; `syncBots()` adds / removes bots to hit it after
 every join, leave, settings change (also mid-match: a joining human evicts a bot, a leaving human
@@ -3338,7 +3331,7 @@ nor start a life, the finish or the bleed-out ends it (`killPlayer`);
    than what was left (`matchFlow.preroundOnLoad`; it had been cut to that only if sooner, which left a
    cold opener 1.2-1.5 s), so the room is held `QUICK_LOAD_WAIT_MS` + `PREROUND_MS` + `QUICK_PREROUND_MS` at
    most (a guided one `LOAD_WAIT_MS` + ...); never while another human is in the match) → `LIVE` (emit `announce MATCH_LIVE`; a mode played in rounds (6.8) opens its round here instead, and announces `MATCH_LIVE` again at every round's opening: the round's clock is armed, the round's number goes up, the match's own clock is armed with the match's first round, and everyone is back in the world). `LIVE` → `POST` when
-   `mode.getWinner(match).done` (a mode played in rounds - TDM, FFA, Kill Confirmed, RISE, Last Standing: the score limit (the ROUNDS to win), or the match's own clock: the side ahead in rounds takes it, a level score is a draw. The round itself is ended by the mode (`mode.roundWinner`), and the break that follows it is the pre-round, 6.8. Gun Game: a knife kill on the knife rung, or time: highest rung then kills; a tie, or nobody off rung 1, is a draw. The score limit does not end it. One in the Chamber: the kill limit, or the time limit: the operator with the most kills takes it; a level score is a draw).
+   `mode.getWinner(match).done` (a mode played in rounds - Demolition: the score limit (the ROUNDS to win), or the match's own clock: the side ahead in rounds takes it, a level score is a draw. The round itself is ended by the mode (`mode.roundWinner`), and the break that follows it is the pre-round, 6.8. Gun Game: a knife kill on the knife rung, or time: highest rung then kills; a tie, or nobody off rung 1, is a draw. The score limit does not end it. One in the Chamber: the kill limit, or the time limit: the operator with the most kills takes it; a level score is a draw).
    On the tick that enters `POST` the rest of the tick runs normally, step 9 is **forced** (a
    snapshot is built and sent whatever `SNAPSHOT_EVERY` says) and only then `matchEnd` is sent, so
    every client has drained the deciding kill before it sees the result. Right after `matchEnd`,
@@ -3737,7 +3730,7 @@ are reused each tick, do not retain them):
 
 | Member | Meaning |
 |---|---|
-| `world: CollisionWorld`, `mapDef: MapDef`, `mode: 'tdm'\|'ffa'\|'gungame'\|'killconfirmed'\|'rise'\|'laststanding'\|'chamber'` | read-only |
+| `world: CollisionWorld`, `mapDef: MapDef`, `mode: 'tdm'\|'ffa'\|'bomb'\|'sitehold'` | read-only |
 | `time(): number`, `tick(): number`, `phase(): number` | server ms, tick, `PHASE.*` |
 | `self(id): PlayerState` | the bot's OWN full state (read-only): ammo, timers, health, position |
 | `players(): BotPlayerView[]` | every entity incl. the bot itself: `{ id, team, alive, x, y, z, vx, vy, vz, yaw, pitch, crouchT, health, weaponId, protected, firing }` |
@@ -4168,13 +4161,18 @@ folder when there is one, never overriding a variable already set; `.env.example
 
 ### 6.8 The round layer
 
-**The shape.** A match in the modes played in rounds is a series of rounds, not one long round. The
-owner, 2026-12-08: *"it didn't feel like a premium game like valorant or call of duty"* - and the
-diagnosis (`docs/2026-12-08-premium-feel-diagnosis.md`) says why: a match with no phases has no
-momentum curve and no "one more round" feeling. The modes played in rounds: **Team Deathmatch,
-Free For All, Kill Confirmed, RISE and Last Standing**. Gun Game (a ladder to the knife) and One in
-the Chamber (one round in the chamber, a bank of rounds to spend) are not: their rules are their own,
-and their flow is untouched.
+**The shape.** A round layer is a **per-mode rule**, not the game's default. The owner, 2026-12-08:
+*"it didn't feel like a premium game like valorant or call of duty"* - and the diagnosis
+(`docs/2026-12-08-premium-feel-diagnosis.md`) says why: a match with no phases has no momentum curve
+and no "one more round" feeling. That feeling is what a **bomb match** wants, and it is not what a
+kill race wants. The owner, 2026-12-09: *"why the fuck did you made every match type have rounds"*.
+
+**Who plays in rounds.** Exactly one mode: **Demolition** (the bomb match, 6.10). `ROUND_MODES`
+(`shared/constants.js`) is `['bomb']`, and `isRoundMode(mode)` is the only question the flow asks. The
+other three - **Classic** (6v6, kills decide), **Deathmatch** (twelve players, kills decide) and
+**Stronghold** (the site hold, points decide, 6.11) - are **continuous**: one live phase from the
+pre-round to the end, the clock the match's, the score the kills or the hold points, and no break
+between anything.
 
 **Two clocks, and they are not the same clock.**
 
@@ -4186,35 +4184,35 @@ and their flow is untouched.
   first round) and running across the rounds and the breaks between them. A match that reaches it
   ends there, and the side ahead in rounds takes it.
 
-**The score.** The score a side holds (`match.teamScores`, the frame's `scoreA`/`scoreB`, the
-board's team total, the header's numbers) is **the rounds it has won**, not its kills. The score
-limit (`match.settings.scoreLimit`) counts the same thing: it is the number of rounds to win the
-match (tdm 3/5/7/9, ffa 3/5/7, killconfirmed 3/5/7, rise 3/5/7/9, laststanding 3/5/7). A player's
-own kills stay on the board's K column and in the kill feed; a player's own points stay on the Pts
-column. Gun Game and One in the Chamber keep their old meaning: the ladder's length, and the kills.
+**The score.** In Demolition the score a side holds (`match.teamScores`, the frame's `scoreA`/`scoreB`,
+the board's team total, the header's numbers) is **the rounds it has won**, and the score limit
+(`match.settings.scoreLimit`) counts the same thing: the number of rounds to win the match
+(`ceil(rounds / 2)` of the room's `rounds`, 3 of 5 rounds or 6 of 11). In the three continuous modes
+the score is the mode's own: the **kills** (Classic: a side's kills, `SCORE_LIMITS.tdm` 25 / 50 / 75 /
+100; Deathmatch: the leader's kills, `SCORE_LIMITS.ffa` 15 / 25 / 35 / 50) or the **hold points**
+(Stronghold, 6.11). A player's own kills stay on the board's K column and in the kill feed; a player's
+own points stay on the Pts column.
 
 **A round.**
 
 - **It opens** in the pre-round (the break): the phase goes back to `PREROUND`, its clock is re-armed
   for `PREROUND_MS`, and everyone is back in the world, full - the round's dead do not wait for a
-  respawn, they are on their feet for the next round. The break's respawn belongs to the break: a
+  respawn, they are on their feet again for the next round. The break's respawn belongs to the break: a
   round that won the match has no break, and nobody is brought back for a match that is over. The round's own score starts from nothing:
   every player's `roundScore` is cleared. The round's **leftovers go with it**: the ammo boxes
-  (6.4a) and the dog tags (6.4) the round left on the ground are cleared at the break (the client is
-  told about each one, `ammoend` / `tagend`), so the next round starts with the kit everybody was
-  given and nobody carries a free magazine or a free confirm out of the last round. A round that
-  won the match has no break, so its ground stays as it lies for the end screen. The round's
-  **number** (`match.round`) goes up when the
+  (6.4a) the round left on the ground are cleared at the break (the client is told about each one,
+  `ammoend`), so the next round starts with the kit everybody was given and nobody carries a free
+  magazine out of the last round. A round that won the match has no break, so its ground stays as it
+  lies for the end screen. The round's **number** (`match.round`) goes up when the
   round opens, never when it is scored: the number on the wire is the round in play.
 - **It is fought** while the phase is `LIVE`, with the round's clock running.
 - **It ends** when the mode says so (`mode.roundWinner(match)`, called every live tick):
-  - a **wipe**: one side has no living player left (in RISE a downed player is alive and still on the
-    field) and the other side has one - the side that is left takes the round at once;
+  - a **wipe**: one side has no living player left and the other side has one - the side that is left
+    takes the round at once;
   - or the **round's clock** runs out: the side with the more round score takes it (the kills scored
-    in that round, or the confirms for Kill Confirmed); an equal score is a **drawn round**, and
-    nobody scores it.
-  - Last Standing ends its round the moment one operator is left standing (that one takes it); a
-    round that left nobody standing is drawn.
+    in that round); an equal score is a **drawn round**, and nobody scores it;
+  - or, in Demolition, the **bomb decides it** (6.10): the detonation, the defuse, or the wipe of the
+    defenders.
 - **It is scored**: the winner's side gets a round (`match.teamScores`, or the player's `roundsWon`
   in a mode without teams) and the break begins. The server announces `ROUND_WON` (the team, or the
   player, that took it; a drawn round announces it with neither), and `MATCH_LIVE` again at the next
@@ -4223,24 +4221,25 @@ column. Gun Game and One in the Chamber keep their old meaning: the ladder's len
 **The match ends** when a side reaches the score limit (the rounds to win) or when the match's clock
 runs out (the side ahead in rounds takes it; a level score is a draw). `ANNOUNCE.ONE_MINUTE` is now
 the match's last minute, not the round's. A mode that is not played in rounds keeps the old flow
-exactly: one live phase from the pre-round to the end, the clock the match's, the score the kills.
+exactly: one live phase from the pre-round to the end, the clock the match's, the score the kills or
+the hold points.
 
 **On the wire** a frame carries the round in play (`round`: the number, 1-based; 0 in a mode that is
 not played in rounds; in the break between two rounds it is the round that has just ended, and the
 next one opens with the number above it), so the HUD can say which round the player is in (protocol
-28).
+30).
 
 ### 6.9 The economy
 
-**The shape.** In the modes played in rounds (6.8) a player earns **credits** round by round and
-spends them in the pre-round, on the kit they carry into the round. The owner, 2026-12-08: *"it
-didn't feel of playing a premium game like valorant or call of duty"* - and the diagnosis
-(`docs/2026-12-08-premium-feel-diagnosis.md`) says why: a match with no economy has no second
-decision, so there is nothing to think about between the rounds. Gun Game (a ladder to the knife) and
-One in the Chamber (a bank of rounds to spend) are **not** part of it: their rules are their own
-economy and their flow is untouched.
+**The shape.** In **Demolition** (the only mode played in rounds, 6.8, and the only one with an
+economy) a player earns **credits** round by round and spends them in the pre-round, on the kit they
+carry into the round. The owner, 2026-12-08: *"it didn't feel of playing a premium game like
+valorant or call of duty"* - and the diagnosis (`docs/2026-12-08-premium-feel-diagnosis.md`) says
+why: a match with no economy has no second decision, so there is nothing to think about between the
+rounds. The three continuous modes - **Classic**, **Deathmatch** and **Stronghold** - are **not** part
+of it: they have no credits, no buy phase and no round pay, and the buy board is not theirs
 
-**The ledger.** Every player in a match of an economy mode carries a balance, a loss streak and what
+**The ledger.****The ledger.** Every player in a match of an economy mode carries a balance, a loss streak and what
 they have paid for the kit in the buy phase in play:
 
 - **The start**: `START_CREDITS` (800) when the match's first pre-round opens. The kit you brought is
@@ -4331,7 +4330,75 @@ purchase that cannot be paid for is refused with `NOT_ALLOWED` "Not enough credi
 
 ---
 
-## 7. Client architecture
+### 6.10 Demolition (the bomb match)
+
+**The shape.** Two sides of five: **the attackers** and **the defenders**. The attackers carry the bomb
+to the map's site and plant it; the defenders keep the site and defuse it. A round ends the moment it
+is decided, and the match is a series of rounds: **5 rounds or 11**, the room's setting
+(`RoomSettings.rounds`), the first side to `ceil(rounds / 2)` taking the match. It is the only mode
+played in rounds (6.8) and the only one with an economy (6.9).
+
+**The sides.** ALPHA attacks in the odd rounds and defends in the even ones; BRAVO the other way
+round. Neither side attacks twice in a row, and the map is played from both ends over the match.
+
+**The bomb.** One attacker carries it at the start of every round (the attacker with the lowest id).
+The bomb is a **server-owned object**, not a weapon: `match.bomb` (the state `carried`, `dropped` or
+`planted`), the carrier's id, and its position when it lies on the ground.
+
+- **The carrier dies**: the bomb drops where they fell (`bombdrop`), and the first attacker to walk
+  within `BOMB_PICKUP_RADIUS` (1.2 m) of it picks it up (`bombpickup`). The bomb is never lost: it
+  lies on the map until an attacker takes it.
+- **Planting**: the carrier stands inside the site (`mapDef.sites[0]`, the map's objective area) and the
+  plant **progresses on its own** (`PLANT_MS`, 4 s) - no key and no button: the carrier's job is to
+  stay in the site. Leaving the site pauses the plant; coming back continues it. When it completes the
+  bomb is planted at the carrier's feet (`bombplanted`) and the bomb's own clock starts
+  (`BOMB_TIMER_MS`, 40 s).
+- **Defusing**: a defender stands within `DEFUSE_RADIUS` (2.0 m) of the planted bomb and the defuse
+  progresses on its own (`DEFUSE_MS`, 7 s; `DEFUSE_KIT_MS`, 3.5 s for a defender who bought a defuse
+  kit in the buy phase, 6.9). The progress belongs to the defuser: it pauses if they leave and it is
+  lost if they die.
+- **The explosion**: when the bomb's clock runs out the bomb detonates (`bombexplode`): everyone
+  within `BOMB_BLAST_RADIUS` (9 m) takes `BOMB_BLAST_DAMAGE` (180), and the attackers take the round.
+
+**The round ends.**
+
+- the **bomb detonates** - the attackers take the round;
+- the **bomb is defused** - the defenders take the round;
+- every **defender is eliminated** - the attackers take the round (the site is theirs);
+- the **round's clock** runs out with no plant - the defenders take the round;
+- a round that ends with both sides wiped out is **drawn**, and nobody scores it.
+
+**The match ends** when a side reaches `ceil(rounds / 2)` rounds won (the score limit), or when the
+match's own clock runs out (the side ahead in rounds takes it; a level score is a draw).
+
+**On the wire** the bomb is told in discrete messages, not in the hot frame: `bombdrop`,
+`bombpickup`, `bombplant` (the plant began), `bombplanted` (with the position and the bomb's
+`endsAt`), `bombdefuse`, `bombdefused`, `bombexplode`. The HUD counts the bomb's clock down from
+`endsAt` and draws the plant's and the defuse's progress itself: the server says when the action
+began and when it stops, and the bar between is the player's own.
+
+### 6.11 Stronghold (the site hold)
+
+**The shape.** Two sides fight over one place: the map's **site** (`mapDef.sites[0]`). The side that
+holds it **scores**, and the score is the points it has held. There are **no rounds** (6.8) and **no
+credits** (6.9): the match is one long live phase, and it ends when a side reaches the point limit
+(`SCORE_LIMITS.sitehold` 50 / 100 / 150 / 200, 100 by default) or when the match's clock runs out.
+
+**Holding.** A side holds the site while **at least one of its living players is inside the site and
+none of the other side's living players is**. Both sides in it, or nobody in it, and nobody holds it.
+While a side holds it, it scores **one point a second** (`HOLD_POINT_MS`, 1000 ms).
+
+**The spawns.** Both sides spawn at **random but fair** points of the whole map: the mode's spawn list
+is **every spawn of the map** (all three of the map's spawn groups), and the spawn picker
+(`server/spawns.js`) scores every candidate against the living enemies, the hazards and the last death,
+so nobody spawns in front of a gun. Neither side is preferred: the two sides are scored on the same
+list, with no side bias.
+
+**The score.** `match.teamScores` carries the points each side has held, and the score limit counts
+them: a hundred points is a hundred seconds of holding. The board's Pts column and the header's
+numbers read the same two numbers.
+
+
 
 ### 7.1 App state machine (`core`)
 
@@ -8703,7 +8770,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 29                // bump when the wire layout or the state fields change (4.1)
+PROTOCOL_VERSION = 30                // bump when the wire layout or the state fields change (4.1)
 SIM_REVISION = 5                     // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
@@ -8719,9 +8786,10 @@ MAX_PLAYERS = 12
 MAX_BOTS = 11
 TEAM = {NONE: 0, ALPHA: 1, BRAVO: 2}
 TEAM_NAMES = ['', 'CROWN', 'UNBOWED']
-MODE_IDS = ['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise', 'laststanding', 'chamber']
-QUICK_PLAY_MODES = ['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise', 'laststanding', 'chamber']
-MODE_NAMES = {tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed', rise: 'Rise', laststanding: 'Last Standing', chamber: 'One in the Chamber'}
+MODE_IDS = ['tdm', 'ffa', 'bomb', 'sitehold']
+QUICK_PLAY_MODES = ['tdm', 'ffa', 'bomb', 'sitehold']
+MODE_NAMES = {tdm: 'Classic', ffa: 'Deathmatch', bomb: 'Demolition', sitehold: 'Stronghold'}
+MODE_TEAM_SIZE = {tdm: 6, ffa: 0, bomb: 5, sitehold: 5}
 BOT_DIFFICULTIES = ['recruit', 'regular', 'veteran']
 NAME_MIN = 2
 NAME_MAX = 16
@@ -8820,8 +8888,19 @@ MAP_MAX_LIGHTS = 16
 MAP_ACTIVE_LIGHTS = 6
 MIN_TEAM_SPAWNS = 8
 MIN_FFA_SPAWNS = 16
-SCORE_LIMITS = {tdm: [3, 5, 7, 9], ffa: [3, 5, 7], gungame: [12], killconfirmed: [3, 5, 7], rise: [3, 5, 7, 9], laststanding: [3, 5, 7], chamber: [3, 5, 10]}   // the rounds to win, except Gun Game's ladder and Chamber's kills
-DEFAULT_SCORE_LIMIT = {tdm: 5, ffa: 5, gungame: 12, killconfirmed: 5, rise: 5, laststanding: 3, chamber: 5}
+SCORE_LIMITS = {tdm: [25, 50, 75, 100], ffa: [15, 25, 35, 50], bomb: [3, 6], sitehold: [50, 100, 150, 200]}   // kills (Classic, Deathmatch), rounds to win (Demolition), hold points (Stronghold)
+DEFAULT_SCORE_LIMIT = {tdm: 50, ffa: 25, bomb: 3, sitehold: 100}
+ROUND_MODES = ['bomb']   // the modes played in rounds (6.8): Demolition alone
+DEFAULT_TIME_LIMIT_BY_MODE = {tdm: 10, ffa: 10, bomb: 20, sitehold: 10}
+PLANT_MS = 4000
+DEFUSE_MS = 7000
+DEFUSE_KIT_MS = 3500
+BOMB_TIMER_MS = 40000
+BOMB_BLAST_RADIUS = 9
+BOMB_BLAST_DAMAGE = 180
+BOMB_PICKUP_RADIUS = 1.2
+DEFUSE_RADIUS = 2
+HOLD_POINT_MS = 1000   // Stronghold: a point a second of holding
 TAG_RADIUS = 1.2
 TAG_LIFE_MS = 30000
 TAG_LIFT = 0.55

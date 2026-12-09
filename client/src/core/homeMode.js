@@ -8,17 +8,18 @@
 // phosphor icons) into the first load. The shell's homeMode.js re-exports this and adds the glyphs.
 
 /**
- * The modes Home offers, in the picker's order (2026-12-06, CONTRACT 4.2): one Quick Play pool per mode,
- * so every mode the game has is one press from Home. Rise is first: it is the game's main mode.
+ * The modes Home offers, in the picker's order (2026-12-09, CONTRACT 4.2): one Quick Play pool per mode,
+ * so every mode the game has is one press from Home. There are four of them: Classic, Deathmatch,
+ * Demolition and Stronghold.
  *
  * This one list is the order the player sees everywhere - the picker's cards, the private room's strip
  * and the lobby's strip all walk it. The wire's `MODE_IDS` (shared/constants.js) stays the canonical
  * *set* the server validates against, not an order: two orders would be one more thing to get wrong.
  */
-export const HOME_MODES = Object.freeze(['rise', 'laststanding', 'chamber', 'tdm', 'ffa', 'gungame', 'killconfirmed']);
+export const HOME_MODES = Object.freeze(['tdm', 'ffa', 'bomb', 'sitehold']);
 
 /** The mode Home opens on, and the one a browser that has chosen none plays. */
-export const DEFAULT_HOME_MODE = 'rise';
+export const DEFAULT_HOME_MODE = 'tdm';
 
 /** Where the chosen mode is remembered (the browser's own store, like the other bits of Home). */
 const HOME_MODE_KEY = 'unkneel.homeMode';
@@ -27,7 +28,7 @@ const HOME_MODE_KEY = 'unkneel.homeMode';
 const listeners = new Set();
 
 /**
- * The mode this browser chose, else Rise.
+ * The mode this browser chose, else Classic.
  * @returns {string}
  */
 export function readHomeMode() {

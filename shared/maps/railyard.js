@@ -95,6 +95,7 @@ export function build() {
   b.zone('track_c', 'NORTH TRACK', [-8, -40], [8, -14.5]);
   b.zone('tower_c', 'SWITCH TOWER', [-8, -14.5], [8, 12.05]);
   b.zone('house_c', 'ENGINE HOUSE', [-8, 12.05], [8, 44]);
+  b.siteOf('tower_c');
 
   b.light([0, 2.5, 3], { color: SODIUM, intensity: 36, range: 10, fixture: 'bulb' });
   b.light([0, 5.1, 3.2], { color: 0xffc090, intensity: 48, range: 9, fixture: 'tube' });

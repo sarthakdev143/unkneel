@@ -59,7 +59,7 @@ export const GAME_VERSION = '1.0.0';
  * 29: the economy (6.9): the `buy` client message (`{slot, id}`) and the `economy` server message (the
  *     credits, the loss streak, the kit and what was paid for each slot in the buy phase).
  */
-export const PROTOCOL_VERSION = 29;
+export const PROTOCOL_VERSION = 30;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -101,18 +101,37 @@ export const MAX_BOTS = 11;
 export const TEAM = Object.freeze({ NONE: 0, ALPHA: 1, BRAVO: 2 });
 export const TEAM_NAMES = Object.freeze(['', 'CROWN', 'UNBOWED']);
 export const TEAM_KEYS = Object.freeze(['ffa', 'alpha', 'bravo']);
-export const MODE = Object.freeze({ TDM: 'tdm', FFA: 'ffa', GUNGAME: 'gungame', KILLCONFIRMED: 'killconfirmed', RISE: 'rise', LASTSTANDING: 'laststanding', CHAMBER: 'chamber' });
-export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise', 'laststanding', 'chamber']);
+// The four match types (CONTRACT 6.4): Classic, Deathmatch, Demolition and Stronghold. The wire's
+// ids are the ones the game has always used for the two that survive it (tdm, ffa); the two new ones
+// carry their own (bomb, sitehold).
+export const MODE = Object.freeze({ CLASSIC: 'tdm', DEATHMATCH: 'ffa', DEMOLITION: 'bomb', STRONGHOLD: 'sitehold' });
+export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'bomb', 'sitehold']);
 /**
- * The Quick Play pools (`quickPlay.mode`): one per mode (2026-12-06, Home's mode row). PLAY's is rise
- * (also when no mode is sent, so an older client still lands in Rise).
+ * The Quick Play pools (`quickPlay.mode`): one per mode (2026-12-06, Home's mode row). PLAY's is Classic
+ * (also when no mode is sent, so an older client still lands in Classic).
  */
-export const QUICK_PLAY_MODES = Object.freeze(['tdm', 'ffa', 'gungame', 'killconfirmed', 'rise', 'laststanding', 'chamber']);
-export const MODE_NAMES = Object.freeze({ tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed', rise: 'Rise', laststanding: 'Last Standing', chamber: 'One in the Chamber' });
+export const QUICK_PLAY_MODES = Object.freeze(['tdm', 'ffa', 'bomb', 'sitehold']);
+export const MODE_NAMES = Object.freeze({ tdm: 'Classic', ffa: 'Deathmatch', bomb: 'Demolition', sitehold: 'Stronghold' });
+/**
+ * The sides a mode plays with: Classic 6v6, Demolition 5v5, Stronghold 5v5; Deathmatch has no sides
+ * (twelve operators, one each) and its 0 says so.
+ */
+export const MODE_TEAM_SIZE = Object.freeze({ tdm: 6, ffa: 0, bomb: 5, sitehold: 5 });
 
-/** Team Deathmatch, Kill Confirmed and Rise share a side. Free-for-all, Gun Game and Last Standing do not. @param {string} mode */
+/**
+ * How many players a mode's room seats: two sides of MODE_TEAM_SIZE, or the whole lobby for the
+ * mode with no sides (Deathmatch, twelve operators).
+ * @param {string} mode
+ * @returns {number}
+ */
+export function maxPlayersFor(mode) {
+  const size = MODE_TEAM_SIZE[mode] ?? 0;
+  return size ? size * 2 : MAX_PLAYERS;
+}
+
+/** Classic, Demolition and Stronghold share a side. Deathmatch does not. @param {string} mode */
 export function isTeamMode(mode) {
-  return mode === MODE.TDM || mode === MODE.KILLCONFIRMED || mode === MODE.RISE;
+  return mode === MODE.CLASSIC || mode === MODE.DEMOLITION || mode === MODE.STRONGHOLD;
 }
 export const BOT_DIFFICULTIES = Object.freeze(['recruit', 'regular', 'veteran']);
 export const NAME_MIN = 2;
@@ -682,26 +701,32 @@ export const DECAL_KINDS = Object.freeze([
 
 // ------------------------------------------------------ room settings -----
 export const SCORE_LIMITS = Object.freeze({
-  // Rounds won (6.8): a match is a series of rounds, and the score limit counts them.
-  tdm: Object.freeze([3, 5, 7, 9]),
-  ffa: Object.freeze([3, 5, 7]),
-  // The ladder length. The match ends on a knife-rung kill or on time, not on this number.
-  gungame: Object.freeze([12]), // the ladder's length (shared/gungame.js GUN_GAME_LADDER)
-  // Rounds won. A deny does not score a round.
-  killconfirmed: Object.freeze([3, 5, 7]),
-  // Rounds won. A drop does not score a round.
-  rise: Object.freeze([3, 5, 7, 9]),
-  // Rounds won (LAST STANDING). A round's kills do not score.
-  laststanding: Object.freeze([3, 5, 7]),
-  // Kills (ONE IN THE CHAMBER): the mode is not played in rounds, and its limit still counts kills.
-  chamber: Object.freeze([3, 5, 10]),
+  // Kills (Classic): a side's kills are its score, and the limit ends the match.
+  tdm: Object.freeze([25, 50, 75, 100]),
+  // Kills (Deathmatch): the leader's kills are the score.
+  ffa: Object.freeze([15, 25, 35, 50]),
+  // Rounds won (Demolition, 6.10): `ceil(rounds / 2)` of the room's rounds - 3 of 5 rounds, 6 of 11.
+  bomb: Object.freeze([3, 6]),
+  // Hold points (Stronghold, 6.11): a point a second of holding the site.
+  sitehold: Object.freeze([50, 100, 150, 200]),
 });
-export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 5, ffa: 5, gungame: 12, killconfirmed: 5, rise: 5, laststanding: 3, chamber: 5 });
+export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, bomb: 3, sitehold: 100 });
 /**
  * The modes played in rounds (6.8): a match in them is a series of rounds, and the score limit
- * counts the rounds won. Gun Game and One in the Chamber are not: their rules are their own.
+ * counts the rounds won. Demolition alone: the other three are continuous (6.8).
  */
-export const ROUND_MODES = Object.freeze(['tdm', 'ffa', 'killconfirmed', 'rise', 'laststanding']);
+export const ROUND_MODES = Object.freeze(['bomb']);
+/**
+ * The number of rounds a Demolition match is played over: 5 or 11, the room's setting.
+ */
+export const DEMOLITION_ROUNDS = Object.freeze([5, 11]);
+/** The rounds a Demolition match has when the room says nothing. */
+export const DEFAULT_DEMOLITION_ROUNDS = 5;
+/**
+ * The match's own clock, per mode, in minutes. Demolition's is the long one: eleven rounds of ninety
+ * seconds and the breaks between them are longer than a single match's time limit.
+ */
+export const DEFAULT_TIME_LIMIT_BY_MODE = Object.freeze({ tdm: 10, ffa: 10, bomb: 20, sitehold: 10 });
 /** Is this mode played in rounds? @param {string} mode */
 export const isRoundMode = (mode) => ROUND_MODES.includes(mode);
 
@@ -713,10 +738,20 @@ export const AMMO_DROP_LIFT = 0.12;
 /** Boxes kept at once; the oldest goes when another would be over it. */
 export const AMMO_DROP_CAP = 16;
 
-/** Kill Confirmed dog tags. Server-owned; the sim does not see them. */
-export const TAG_RADIUS = 1.2;
-export const TAG_LIFE_MS = 30000;
-export const TAG_LIFT = 0.55;
+/** The bomb (Demolition, 6.10). The plant and the defuse run on their own: no key, no button. */
+export const PLANT_MS = 4000;
+export const DEFUSE_MS = 7000;
+/** The bomb's own clock, from the plant to the detonation. */
+export const BOMB_TIMER_MS = 40000;
+/** How far the detonation reaches, and what it takes of a body inside it. */
+export const BOMB_BLAST_RADIUS = 9;
+export const BOMB_BLAST_DAMAGE = 180;
+/** How close an attacker has to be to take the bomb off the ground. */
+export const BOMB_PICKUP_RADIUS = 1.2;
+/** How close a defender has to be to the planted bomb to defuse it. */
+export const DEFUSE_RADIUS = 2;
+/** Stronghold (6.11): a side that holds the site scores a point this often. */
+export const HOLD_POINT_MS = 1000;
 /** A bot not in a fight walks to a tag inside this many metres. */
 export const TAG_SEEK = 15;
 /** Minutes. */

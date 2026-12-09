@@ -13,8 +13,9 @@
 
 import {
   PROTOCOL_VERSION, TICK_MS, BUTTON_MASK, PITCH_LIMIT, MAX_CMDS_PER_MESSAGE, MAX_SEQ, NAME_MIN, NAME_MAX, CHAT_MAX,
-  ROOM_CODE_LENGTH, ROOM_CODE_ALPHABET, MODE_IDS, SCORE_LIMITS, DEFAULT_SCORE_LIMIT, TIME_LIMITS,
-  DEFAULT_TIME_LIMIT, DEFAULT_BOT_COUNT, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, MAX_BOTS, KNIFE_SLOT,
+  ROOM_CODE_LENGTH, ROOM_CODE_ALPHABET, MODE, MODE_IDS, SCORE_LIMITS, DEFAULT_SCORE_LIMIT, TIME_LIMITS,
+  DEFAULT_TIME_LIMIT, DEFAULT_TIME_LIMIT_BY_MODE, DEMOLITION_ROUNDS, DEFAULT_DEMOLITION_ROUNDS,
+  DEFAULT_BOT_COUNT, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, MAX_BOTS, KNIFE_SLOT,
 } from './constants.js';
 import { wrapAngle, clamp } from './math.js';
 import { PLAYER_STATE_FIELDS, createPlayerState, heldWeaponId } from './playerState.js';
@@ -80,6 +81,14 @@ export const S2C = Object.freeze({
   IDLE_WARNING: 'idleWarning',
   SPAWN_SWAP: 'spawnSwap',
   ECONOMY: 'economy',
+  // The bomb (Demolition, 6.10): discrete messages, never the hot frame.
+  BOMB_DROP: 'bombdrop',
+  BOMB_PICKUP: 'bombpickup',
+  BOMB_PLANT: 'bombplant',
+  BOMB_PLANTED: 'bombplanted',
+  BOMB_DEFUSE: 'bombdefuse',
+  BOMB_DEFUSED: 'bombdefused',
+  BOMB_EXPLODE: 'bombexplode',
 });
 /** First element of the array-encoded hot messages. */
 export const HOT = Object.freeze({ INPUT: 1, PING: 2, SNAPSHOT: 3, PONG: 4 });
@@ -371,6 +380,15 @@ const EVENT_DEFS = [
   ['ammoend', 21, [['id', 'i']]],
   ['bounty', 22, [['id', 'i'], ['prev', 'i'], ['by', 'i'], ['score', 'i']]],
   ['propblown', 23, [['prop', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['by', 'i']]],
+  // The bomb (Demolition, 6.10): discrete events, never the hot frame's state.
+  ['bombcarry', 24, [['by', 'i']]],
+  ['bombdrop', 25, [['x', 'p'], ['y', 'p'], ['z', 'p']]],
+  ['bombpickup', 26, [['by', 'i']]],
+  ['bombplant', 27, [['by', 'i']]],
+  ['bombplanted', 28, [['by', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['endsAt', 'i']]],
+  ['bombdefuse', 29, [['by', 'i']]],
+  ['bombdefused', 30, [['by', 'i']]],
+  ['bombexplode', 31, [['x', 'p'], ['y', 'p'], ['z', 'p']]],
 ];
 const EVENT_BY_TYPE = new Map(EVENT_DEFS.map((d) => [d[0], d]));
 const EVENT_BY_CODE = new Map(EVENT_DEFS.map((d) => [d[1], d]));
@@ -987,6 +1005,7 @@ export function defaultRoomSettings(mapId) {
     mode: 'tdm',
     scoreLimit: DEFAULT_SCORE_LIMIT.tdm,
     timeLimit: DEFAULT_TIME_LIMIT,
+    rounds: DEFAULT_DEMOLITION_ROUNDS,
     botCount: DEFAULT_BOT_COUNT,
     botDifficulty: DEFAULT_BOT_DIFFICULTY,
     isPublic: false,
@@ -1011,18 +1030,36 @@ export function applyRoomSettings(base, patch, allowedMapIds) {
     s.mapId = patch.mapId;
   }
   if ('mode' in patch) {
-    if (!MODE_IDS.includes(patch.mode)) return { ok: false, error: 'mode: must be tdm, ffa, gungame, killconfirmed, rise, laststanding or chamber' };
+    if (!MODE_IDS.includes(patch.mode)) return { ok: false, error: 'mode: must be tdm, ffa, bomb or sitehold' };
     s.mode = patch.mode;
   }
-  if ('scoreLimit' in patch) {
-    if (!SCORE_LIMITS[s.mode].includes(patch.scoreLimit)) return { ok: false, error: 'scoreLimit: not allowed for this mode' };
-    s.scoreLimit = patch.scoreLimit;
-  } else if (s.mode !== base.mode || !SCORE_LIMITS[s.mode].includes(s.scoreLimit)) {
-    s.scoreLimit = DEFAULT_SCORE_LIMIT[s.mode];
+  // The rounds of a Demolition match (6.10): 5 or 11. They are the room's setting, and they decide
+  // the score limit, so they are read before it.
+  if ('rounds' in patch) {
+    if (!DEMOLITION_ROUNDS.includes(patch.rounds)) return { ok: false, error: 'rounds: must be 5 or 11' };
+    s.rounds = patch.rounds;
+  } else if (s.mode !== base.mode) {
+    s.rounds = DEFAULT_DEMOLITION_ROUNDS;
+  }
+  if (s.mode === MODE.DEMOLITION) {
+    // The rounds decide the score limit: the rounds a side must win to take the match.
+    if ('scoreLimit' in patch) return { ok: false, error: 'scoreLimit: not allowed for this mode' };
+    s.scoreLimit = Math.ceil(s.rounds / 2);
+  } else {
+    s.rounds = DEFAULT_DEMOLITION_ROUNDS;
+    if ('scoreLimit' in patch) {
+      if (!SCORE_LIMITS[s.mode].includes(patch.scoreLimit)) return { ok: false, error: 'scoreLimit: not allowed for this mode' };
+      s.scoreLimit = patch.scoreLimit;
+    } else if (s.mode !== base.mode || !SCORE_LIMITS[s.mode].includes(s.scoreLimit)) {
+      s.scoreLimit = DEFAULT_SCORE_LIMIT[s.mode];
+    }
   }
   if ('timeLimit' in patch) {
     if (!TIME_LIMITS.includes(patch.timeLimit)) return { ok: false, error: 'timeLimit: not allowed' };
     s.timeLimit = patch.timeLimit;
+  } else if (s.mode !== base.mode) {
+    // Every mode has its own clock: Demolition's match is longer than the others'.
+    s.timeLimit = DEFAULT_TIME_LIMIT_BY_MODE[s.mode];
   }
   if ('botCount' in patch) {
     if (!Number.isInteger(patch.botCount) || patch.botCount < 0 || patch.botCount > MAX_BOTS) return { ok: false, error: 'botCount: must be 0..11' };

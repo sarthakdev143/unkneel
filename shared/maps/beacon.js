@@ -148,6 +148,7 @@ export function build() {
   dressing(b);
   spawns(b);
   zones(b);
+  b.siteOf('beacon_court');
   // THE FLIGHT: once round the site with the lighthouse always in frame. It starts on the west
   // shore, drops out over the rocks, comes in low over the water (the hero shot: the tower against
   // the last of the sun), runs east past the slipway and the boathouse, climbs the haul road,

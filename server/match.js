@@ -16,13 +16,11 @@ import { ammoDropsFor, ammoDropsInfo, stepAmmoDrops } from './ammoDrops.js';
 import { createFlowState, preroundOnLoad, stepPhase } from './matchFlow.js';
 import { createMatchPlayer, createEntity, emitSpawn, stepPlayers, stepRegenAndRespawn } from './matchPlayers.js';
 import { sendSnapshots, scoreRows, stepPostures } from './snapshot.js';
-import { tdm } from './modes/tdm.js';
-import { ffa } from './modes/ffa.js';
-import { gungame } from './modes/gungame.js';
-import { killconfirmed } from './modes/killconfirmed.js';
-import { rise } from './modes/rise.js';
-import { laststanding } from './modes/laststanding.js';
-import { chamber } from './modes/chamber.js';
+import { classic } from './modes/classic.js';
+import { deathmatch } from './modes/deathmatch.js';
+import { demolition } from './modes/demolition.js';
+import { stronghold } from './modes/stronghold.js';
+import { createBomb, stepBomb } from './bomb.js';
 import { stepDowns, finishDowned } from './downs.js';
 import { bountyOnLeave } from './bounty.js';
 import { botDifficulty } from './accounts/rating.js';
@@ -30,7 +28,7 @@ import { botDifficulty } from './accounts/rating.js';
 /** @typedef {import('../shared/types.js').GameEvent} GameEvent */
 /** @typedef {import('../shared/types.js').MatchInfo} MatchInfo */
 
-const MODES = { tdm, ffa, gungame, killconfirmed, rise, laststanding, chamber };
+const MODES = { tdm: classic, ffa: deathmatch, bomb: demolition, sitehold: stronghold };
 const BLAST_SLOTS = 8;
 let nextMatchId = 1;
 
@@ -60,7 +58,7 @@ export class Match {
     /** @type {Set<number>} the props that have burnt */
     this.destroyedProps = new Set();
     this.settings = { ...settings };
-    this.mode = MODES[settings.mode] || tdm;
+    this.mode = MODES[settings.mode] || classic;
     this.bots = bots || null;
     /** The server chooses the bots (from the humans' rating) and the match is rated: one predicate for both (6.5, 6.7). */
     this.matchmade = !!matchmade;
@@ -109,9 +107,10 @@ export class Match {
     /** @type {import('../shared/types.js').SweepInfo[]} */
     this.sweeps = [];
     this.teamScores = [0, 0];
-    /** Dog tags. Null outside Kill Confirmed, so other modes cannot grow one by accident. */
-    this.tags = this.mode.id === 'killconfirmed' ? [] : null;
-    this.nextTagId = 1;
+    /** The bomb (6.10): Demolition's object. Idle in every other mode. */
+    this.bomb = createBomb();
+    /** Stronghold (6.11): the ms each side has held the site for, towards its next point. */
+    this.holdMs = [0, 0];
     /** Ammo drops from a kill (6.4a). Null in Gun Game, which already hands out ammo. */
     this.ammoDrops = ammoDropsFor(this.mode.id);
     this.nextAmmoDropId = 1;
@@ -348,6 +347,8 @@ export class Match {
     stepProjectiles(this, DT);
     if (this.mode.downs) stepDowns(this);
     this.mode.step?.(this);
+    // The bomb (6.10): its pickup, its plant, its defuse and its own clock.
+    stepBomb(this);
     stepAmmoDrops(this);
     this._expire(time);
     stepRegenAndRespawn(this);

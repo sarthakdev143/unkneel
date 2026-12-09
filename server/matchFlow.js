@@ -370,6 +370,9 @@ export function stepPhase(match) {
         }
         // The round that opens here is the one the frames name (6.8): its number goes up.
         match.round += 1;
+        // The mode opens the round (6.10): Demolition swaps the sides that attack and gives the
+        // bomb its carrier.
+        match.mode.onRoundOpen?.(match);
         match.phaseEndsAt = time + ROUND_MS;
       } else if (match.mode.onLive) match.mode.onLive(match);
       else {

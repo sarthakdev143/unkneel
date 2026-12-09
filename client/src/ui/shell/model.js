@@ -2,7 +2,7 @@
 // unit-tested under Node (tests/uishell-model.test.js).
 
 import { TRAINING_FAILED } from '../../core/sessionKind.js';
-import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAME_NAME, PHASE, isTeamMode, isRoundMode } from '../../../../shared/constants.js';
+import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, MODE_NAMES, GAME_NAME, PHASE, isTeamMode, MODE_TEAM_SIZE, DEFAULT_SCORE_LIMIT, DEFAULT_TIME_LIMIT, DEFAULT_DEMOLITION_ROUNDS, MAX_PLAYERS } from '../../../../shared/constants.js';
 import { UNLOCK_BY_ID, UNLOCKS, levelInfo, totalXpFor } from '../../../../shared/progression.js';
 import { causeName } from '../../../../shared/weapons.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
@@ -212,13 +212,27 @@ export function kdRatio(kills, deaths) {
  * @param {'tdm'|'ffa'|'gungame'} mode @param {number} scoreLimit @param {number} minutes
  */
 export function rulesLine(mode, scoreLimit, minutes) {
-  if (mode === 'gungame') return `Climb the ladder to the knife  /  ${minutes} minute limit`;
-  if (mode === 'killconfirmed') return `Take the tags, first to ${scoreLimit} rounds  /  ${minutes} minute limit`;
-  if (mode === 'laststanding') return `First to ${scoreLimit} rounds  /  ${minutes} minute limit`;
-  if (mode === 'chamber') return `One round in the chamber, first to ${scoreLimit} kills  /  ${minutes} minute limit`;
-  // The modes played in rounds (6.8): the limit counts the rounds won, never the kills.
-  if (isRoundMode(mode)) return `First to ${scoreLimit} rounds  /  ${minutes} minute limit`;
+  // Demolition is the only mode played in rounds (6.8): its limit counts the rounds won.
+  if (mode === 'bomb') return `First to ${scoreLimit} rounds  /  ${minutes} minute limit`;
+  // Stronghold's limit counts the points a side has held the site for (6.11).
+  if (mode === 'sitehold') return `First to ${scoreLimit} points  /  ${minutes} minute limit`;
   return `First to ${scoreLimit} kills  /  ${minutes} minute limit`;
+}
+
+/**
+ * The three facts a mode's card shows: the shape of the match, what it is won by, and how long it
+ * runs. The numbers come from the shared tables, never from a copy of them here.
+ * @param {string} mode @param {number} [scoreLimit] @param {number} [minutes]
+ * @returns {{shape: string, condition: string, length: string}}
+ */
+export function modeFacts(mode, scoreLimit = DEFAULT_SCORE_LIMIT[mode], minutes = DEFAULT_TIME_LIMIT) {
+  const size = MODE_TEAM_SIZE[mode] ?? 0;
+  const shape = size ? `${size} v ${size}` : `${MAX_PLAYERS} SOLO`;
+  const condition = mode === 'bomb' ? 'PLANT OR DEFUSE'
+    : mode === 'sitehold' ? 'HOLD THE SITE'
+    : `FIRST TO ${scoreLimit} KILLS`;
+  const length = mode === 'bomb' ? `${DEFAULT_DEMOLITION_ROUNDS} ROUNDS` : `${minutes} MINUTE MATCH`;
+  return { shape, condition, length };
 }
 
 const word = (s) => s.charAt(0) + s.slice(1).toLowerCase();
@@ -227,18 +241,11 @@ const VERSUS = `${word(TEAM_NAMES[TEAM.ALPHA])} against ${word(TEAM_NAMES[TEAM.B
 
 /** What the mode asks of the player, for the loading screen. @param {'tdm'|'ffa'|'gungame'} mode */
 export function modeBrief(mode) {
-  if (mode === 'gungame') return 'Everyone starts on the same gun. A kill moves you up the ladder, a knife kill knocks the victim down, and the first kill with the knife wins.';
-  if (mode === 'killconfirmed') return `${VERSUS}, played in rounds. A kill drops dog tags: an enemy confirms it for a point, a teammate denies it. The side with the more confirms takes the round, and the first team to the round limit wins the match.`;
-  if (mode === 'laststanding') return 'Every operator for themselves, played in rounds. A round ends the moment one operator is left standing, and that one takes it; nobody comes back inside a round. First to the round limit wins the match.';
-  if (mode === 'chamber') return 'Every operator for themselves, with one round in the chamber. A kill banks you another round, but a reload chambers only one, so you are always one bad pull away from having nothing at all. First to the kill limit wins the match.';
-  if (mode === 'rise') return `${RISE_BRIEF} Played in rounds: the side with the more eliminations takes the round.`;
-  return mode === 'ffa'
-    ? 'Every operator for themselves, played in rounds. The operator with the more kills takes the round, and the first to the round limit wins the match.'
-    : `${VERSUS}, played in rounds. The side with the more kills takes the round, and the first team to the round limit wins the match.`;
+  if (mode === 'ffa') return 'Every operator for themselves, twelve of you. The kills decide it: the first to the kill limit takes the match.';
+  if (mode === 'bomb') return `${VERSUS}, five a side, in rounds. The attackers carry the bomb to the site and plant it; the defenders keep the site and defuse it. The credits you earn buy the kit you carry into the next round.`;
+  if (mode === 'sitehold') return `${VERSUS}, five a side, fighting over one place. The side that holds the site scores a point a second, and the first to the point limit takes the match.`;
+  return `${VERSUS}, six a side. The kills decide it: the first side to the kill limit takes the match.`;
 }
-
-/** RISE (CONTRACT 6.4) in a sentence: the lobby's mode brief (modeBrief). The loading screen names the mode only. */
-export const RISE_BRIEF = 'Body shots drop you to your knees. Get a kill from there to rise. Headshots and the knife finish you.';
 
 export function modeName(mode) {
   return MODE_NAMES[mode] || String(mode || '');

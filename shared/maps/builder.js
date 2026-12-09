@@ -146,6 +146,7 @@ export class MapBuilder {
     this._lights = [];
     this._spawns = { alpha: [], bravo: [], ffa: [] };
     this._zones = [];
+    this._sites = [];
     this._openings = [];
     this._ramps = [];
     this._cables = [];
@@ -718,6 +719,32 @@ export class MapBuilder {
   }
 
   /**
+   * The map's objective area: Demolition's plant site and Stronghold's hold (6.10, 6.11). A named
+   * rectangle like a zone, and the one area the mode rules talk about.
+   * @param {string} id unique @param {string} name display name @param {number[]} min [x, z] @param {number[]} max [x, z]
+   */
+  site(id, name, min, max) {
+    const ax = this._tx(min[0]);
+    const bxx = this._tx(max[0]);
+    const az = this._tz(min[1]);
+    const bz = this._tz(max[1]);
+    this._sites.push({ id, name, min: [r3(Math.min(ax, bxx)), r3(Math.min(az, bz))], max: [r3(Math.max(ax, bxx)), r3(Math.max(az, bz))] });
+    return this;
+  }
+
+  /**
+   * A site that is one of the map's zones: its area is the zone's, so the two can never drift
+   * apart. A map's site is always a zone of that map.
+   * @param {string} zoneId
+   */
+  siteOf(zoneId) {
+    const z = this._zones.find((q) => q.id === zoneId);
+    if (!z) throw new Error('siteOf: no zone ' + zoneId);
+    this._sites.push({ id: z.id, name: z.name, min: [z.min[0], z.min[1]], max: [z.max[0], z.max[1]] });
+    return this;
+  }
+
+  /**
    * The sealed playable volume. Every face of this box must end up covered by
    * player-blocking solids (see seal() / perimeter()), and nothing a player
    * can reach may lie outside it.
@@ -896,6 +923,7 @@ export class MapBuilder {
       lights: this._lights,
       spawns: this._spawns,
       zones: this._zones,
+      sites: this._sites,
       lighting,
       minimap: this._minimap || { minX: b.min[0], minZ: b.min[2], maxX: b.max[0], maxZ: b.max[2] },
       openings: this._openings,

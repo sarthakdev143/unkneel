@@ -289,6 +289,7 @@ export function build() {
   centre(b);
   ffaSpawns(b);
   zones(b);
+  b.siteOf('well');
 
   b.cinematic([
     { pos: [-24.5, 9.5, 3], look: [0, 1.2, -1] },

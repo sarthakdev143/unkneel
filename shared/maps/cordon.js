@@ -174,6 +174,7 @@ export function build() {
   b.zone('street_c', 'CHECKPOINT', [-7, -12], [7, 6]);
   b.zone('arch_c', 'ARCH', [-7, 6], [7, 16]);
   b.zone('court_c', 'COURTYARD', [-7, 16], [7, 36]);
+  b.siteOf('street_c');
 
   // Menu fly-through (and the owner checkpoint's drone loop): a drone down the alley and back up the
   // street at 7-7.5 m (over the street's service wires, under the eaves), turning through both gate

@@ -22,7 +22,6 @@ import { ERRAND, ERRAND_NAMES, COVER, endErrand, startHunt } from './errands.js'
 import { roam } from './roam.js';
 import { fight, nextLeg } from './fight.js';
 import { considerUtility, dodgeGrenades } from './grenade.js';
-import { seekTag } from './tags.js';
 
 /** Walking a route without getting anywhere for this long: drop everything and scramble free. */
 const WATCHDOG_S = 3;
@@ -244,8 +243,6 @@ export class Bot {
     this.postRetryAt = 0;
     this.exposed = 0;
     this.huntGaveUpAt = -1e9;
-    this.tagId = 0;
-    if (this.skippedTags) this.skippedTags.length = 0;
     this.glanceAt = now + 1500 + this.api.random() * 3000;
     this.sprintMood = this.api.random() < this.skill.sprint;
     // Whether this life's runs use the tactical sprint (the sim rations it by its stamina).
@@ -350,12 +347,10 @@ export class Bot {
     } else if (blind) {
       this._blind(me, now, dt);
     } else if (target && target.alive) {
-      if (this.errand === ERRAND.TAG) endErrand(this);
       fight(this, me, target, now, dt);
     } else {
       if (this.fightId) this._fightOver(me, now);
-      const seeking = seekTag(this, me, now);
-      if (seeking || !considerUtility(this, me, now, dt)) roam(this, me, now, dt);
+      if (!considerUtility(this, me, now, dt)) roam(this, me, now, dt);
     }
     this._finish(me, now, dt);
     return out;

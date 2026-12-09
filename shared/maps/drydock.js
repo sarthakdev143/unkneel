@@ -142,6 +142,7 @@ export function build() {
   b.zone('crossing', 'CROSSING', [-12, OZ1], [12, 5]);
   b.zone('dock_mid', 'CENTRE DOCK', [-9, 5], [9, WZ0]);
   b.zone('sorting', 'SORTING FLOOR', [-9, WZ0], [9, WZ1]);
+  b.siteOf('crossing');
 
   // Menu and loading fly-through: down the quay, over the stacks, along the docks and back; it never crosses a wall.
   // The second shot sits inboard of the quay crane's sea legs, so the flight passes under its

@@ -1,20 +1,25 @@
 // Game mode (CONTRACT 9.12): the mode switcher. PLAY's card names the mode it plays; a press on that
-// name opens this picker - the big cards, one per mode, the chosen one lit - and the foot's PLAY starts
-// a Quick match in the chosen mode.
+// name opens this picker - the four match types as four plates, the chosen one lit - and the foot's
+// PLAY starts a Quick match in the chosen mode.
+//
+// A plate says what the mode IS, not only what it is called: the shape of the match (six a side,
+// twelve alone, five a side), what it is won by (the first to fifty kills, plant or defuse, hold the
+// site) and how long it runs. The two sides' own colours sit on the plate's bar, so the sides of a
+// match are known before it starts.
 //
 // A card chooses (the browser remembers the choice for the next Home, and PLAY's card behind follows it
 // at once); the foot's PLAY plays it. So the player never has to go back to Home and press PLAY again,
 // and a mistyped mode is one press away from being undone.
 //
-// Keys and a pad: Up and Down walk the cards (the radio pattern: the focus moves and the choice follows
-// it), Enter or A chooses, Esc (pad B) closes.
+// Keys and a pad: the arrows walk the plates (the radio pattern: the focus moves and the choice
+// follows it), Enter or A chooses, Esc (pad B) closes.
 
 import './modes.css';
 import { EV } from '../../../../shared/events.js';
-import { MODE_NAMES, DEFAULT_SCORE_LIMIT, DEFAULT_TIME_LIMIT } from '../../../../shared/constants.js';
+import { MODE_NAMES } from '../../../../shared/constants.js';
 import { h, setClass, setText, focusEl } from './dom.js';
 import { dialog } from './frame.js';
-import { modeBrief, rulesLine } from './model.js';
+import { modeBrief, modeFacts } from './model.js';
 import { armClick } from './menuNav.js';
 import { claimCallsign } from './callsign.js';
 import { HOME_MODES, readHomeMode, writeHomeMode, modeGlyph } from './homeMode.js';
@@ -25,20 +30,24 @@ export function createModesPanel(ctx, shell) {
   /** @type {Map<string, any>} */
   const cards = new Map();
 
-  const list = h('div.sh-mode__list', { role: 'radiogroup', 'aria-label': 'Game mode' });
+  const list = h('div.sh-mode__grid', { role: 'radiogroup', 'aria-label': 'Game mode' });
   for (const id of HOME_MODES) {
+    const facts = modeFacts(id);
     const card = h('button.sh-tile.sh-mode__card', {
       type: 'button',
       role: 'radio',
       'aria-checked': 'false',
-      data: { id: `mode-${id}`, sound: 'click' },
+      data: { id: `mode-${id}`, sound: 'click', sides: facts.shape.includes('SOLO') ? '1' : '2' },
     }, [
       h('span.sh-mode__icon', { 'aria-hidden': 'true' }, [modeGlyph(id, 'sh-mode__glyph')]),
-      h('span.sh-mode__text', null, [
+      h('span.sh-mode__head', null, [
         h('span.sh-mode__name', { text: MODE_NAMES[id] }),
-        h('span.sh-mode__facts', { text: rulesLine(id, DEFAULT_SCORE_LIMIT[id], DEFAULT_TIME_LIMIT) }),
-        h('span.sh-mode__rule', { text: modeBrief(id) }),
+        h('span.sh-mode__shape', { text: facts.shape }),
       ]),
+      h('span.sh-mode__condition', { text: facts.condition }),
+      h('span.sh-mode__length', { text: facts.length }),
+      h('span.sh-mode__rule', { text: modeBrief(id) }),
+      h('span.sh-mode__sides', { 'aria-hidden': 'true' }, [h('i'), h('i')]),
     ]);
     armClick(card, () => choose(id));
     cards.set(id, card);
@@ -55,14 +64,14 @@ export function createModesPanel(ctx, shell) {
     name: 'modes',
     kicker: 'Game mode',
     title: 'Choose your mode',
-    width: 560,
+    width: 720,
     body: [list],
     footNote: note,
     foot: [playBtn],
     onClose: () => shell.closePanel(true),
   });
 
-  /** The chosen card is lit; the note says what PLAY will play. */
+  /** The chosen plate is lit; the note says what PLAY will play. */
   function paint() {
     for (const [id, card] of cards) {
       const on = id === chosen;
@@ -93,15 +102,16 @@ export function createModesPanel(ctx, shell) {
     ctx.events.emit(EV.UI_QUICK_PLAY, { name, mode });
   }
 
-  // Up and Down walk the cards: the focus moves and the choice follows it (the radio pattern).
+  // The arrows walk the plates: the focus moves and the choice follows it (the radio pattern). The
+  // grid is two a row, so left and right are one plate and up and down are a row.
   view.box.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
     const at = HOME_MODES.findIndex((id) => cards.get(id) === e.target);
     if (at < 0) return;
     e.preventDefault();
     e.stopPropagation();
-    const step = e.key === 'ArrowDown' ? 1 : HOME_MODES.length - 1;
-    const next = HOME_MODES[(at + step) % HOME_MODES.length];
+    const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' ? -2 : 2;
+    const next = HOME_MODES[(at + step + HOME_MODES.length * 2) % HOME_MODES.length];
     focusEl(cards.get(next));
     choose(next);
     shell.sound?.('hover');
