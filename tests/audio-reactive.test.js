@@ -36,10 +36,13 @@ test('intensity: final in the last minute or a side within 5 kills of the limit,
   assert.equal(intensityFor(live({ timeLeftMs: 30000, streak: 5, wanted: true })), 'final', 'final over lift');
   assert.equal(intensityFor({ ...live({ timeLeftMs: 3000 }), phase: 'preround' }), 'calm', 'the pre-round countdown is no last minute');
   assert.equal(intensityFor(live({ timeLimitMs: 0, timeLeftMs: 0 })), 'calm', 'no time limit: no last minute');
-  // FFA: the leader's kills (scoreAlpha) against the limit; Gun Game: two rungs from the knife.
+  // FFA: the leader's kills (scoreAlpha) against the limit.
   assert.equal(intensityFor(live({ mode: 'ffa', scoreLimit: 25, teamScores: [20, 0] })), 'final');
-  assert.equal(intensityFor(live({ mode: 'gungame', scoreLimit: 9, teamScores: [6, 0] })), 'calm');
-  assert.equal(intensityFor(live({ mode: 'gungame', scoreLimit: 9, teamScores: [7, 0] })), 'final');
+  assert.equal(intensityFor(live({ mode: 'ffa', scoreLimit: 25, teamScores: [19, 0] })), 'calm', 'six kills from the limit is not the last minute');
+  // The modes that do not count kills: the rounds won (Demolition) and the points held (Stronghold) are
+  // not a number of kills, so the score's closeness is not their rule - the clock's is.
+  assert.equal(intensityFor(live({ mode: 'bomb', scoreLimit: 3, teamScores: [2, 0] })), 'calm', 'Demolition counts the rounds won');
+  assert.equal(intensityFor(live({ mode: 'sitehold', scoreLimit: 100, teamScores: [95, 0] })), 'calm', 'Stronghold counts the points held');
 });
 
 test('the state machine: final stays to the end of the match; lift waits LIFT_HOLD_MS before going back to calm', () => {

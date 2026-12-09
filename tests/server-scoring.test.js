@@ -76,7 +76,7 @@ test('assists: 30 damage inside the window earns one, less or older does not', (
 });
 
 test('medals: first blood, double, triple, quad kill and massacre, revenge, longshot, streaks', () => {
-  const h = live({ humans: 12, settings: { mode: 'ffa', scoreLimit: 7 } });
+  const h = live({ humans: 12, settings: { mode: 'ffa', scoreLimit: 15 } });
   const match = h.match;
   const players = h.clients.map((c) => h.player(c));
   const [k, r] = players;

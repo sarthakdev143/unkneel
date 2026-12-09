@@ -3,7 +3,7 @@
 // holder's own "YOU ARE MOST WANTED" line and the minimap's ping, at each --views size (default the brief's
 // 1280x720 and 907x510, CrazyGames' frame), plus a pixel check that the marker really drew (the frame read with
 // the marker, then without it, in the same task as its draw, as bodies-check reads a body).
-// The bots are puppets placed and steered through the server's own objects (as tools/rise-check.mjs does); the
+// The bots are puppets placed and steered through the server's own objects; the
 // bounty is given by setting a streak on the server and re-running its election (server/bounty.js refreshBounty).
 //   npx vite build && node tools/bounty-check.mjs [--port=3172] [--dist=dist] [--out=<dir>] [--quality=low] [--views=1280x720,907x510] [--headed]
 // CI (a runner, software WebGL): CHROME=/usr/bin/google-chrome UNKNEEL_GL=swiftshader node tools/bounty-check.mjs --out=ci-out

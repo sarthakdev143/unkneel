@@ -12,8 +12,7 @@ import {
 import { DAILY_SET_XP, levelInfo, totalXpFor } from '../shared/progression.js';
 import { createHarness } from '../server/testkit.js';
 import { testAccounts } from '../server/accounts/testkit.js';
-import { killPlayer, logDamage } from '../server/scoring.js';
-import { risePlayer } from '../server/downs.js';
+import { killPlayer } from '../server/scoring.js';
 import { buildMatchReport } from '../server/matchReport.js';
 import { tickChallenges } from '../server/accounts/live.js';
 import { initMaps } from '../shared/maps/index.js';
@@ -363,24 +362,6 @@ test('server: no level is said while the record could still pay x0.25 (a bots-on
   }
 });
 
-test('server: a rise ticks the rise challenge live (downs.js), and the tally carries the rises to the record', async () => {
-  const { t, h } = await setup({ settings: { mode: 'rise' } });
-  const [a] = h.clients;
-  const def = CHALLENGE_BY_ID.d_rise;
-  h.player(a).live = [{ id: def.id, label: def.label, metric: def.metric, mode: def.mode, target: def.target, base: 0 }];
-  // Company all match, so live ticks are shown (A5).
-  for (const p of h.match.players.values()) {
-    p.liveMs = 10000;
-    p.companyMs = 10000;
-  }
-  const pa = h.player(a);
-  pa.state.downed = true;
-  risePlayer(h.match, pa, h.clients[1].id);
-  h.drain();
-  assert.deepEqual(a.ticks.map((x) => [x.id, x.progress, x.target]), [['d_rise', 1, 3]]);
-  const report = buildMatchReport(h.match, t.clock.now);
-  assert.equal(report.players.find((x) => x.id === a.id).tally.rises, 1);
-});
 
 test('server: a sign-in that changes who is on the socket mid-match stops the live level (its base XP is someone else\'s now)', async () => {
   const { t, h } = await setup();
@@ -464,13 +445,6 @@ test('server: the daily set is paid once, by the match that finishes it, with no
 
 // ------------------------------------------------------------ review fixes (2026-11-29) ---
 
-test('core dailies are all finishable in Rise, the default PLAY mode: the rise challenge is a style daily', () => {
-  const finishable = new Set(['kills', 'headshots', 'wins', 'assists', 'matches', 'streak']);
-  const core = CHALLENGES.filter((c) => c.period === 'daily' && c.group === 'core');
-  assert.ok(core.length >= 6);
-  for (const c of core) assert.ok(finishable.has(c.metric), `${c.id} (${c.metric}) moves in any Rise match`);
-  assert.equal(CHALLENGE_BY_ID.d_rise.group, 'style', 'rises happen only in Rise');
-});
 
 test('legacyDailyDraw is the draw of the rules before 2026-11-29, id for id (fixtures from e55dcd4)', () => {
   const fixtures = [

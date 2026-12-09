@@ -37,9 +37,8 @@ const rig = readFileSync(RIG, 'utf8');
 /** The staged distance of the rig's gun kills, and the health it gives the player. */
 const DIST = 11;
 const HEALTH = 45;
-/** The gun the rig stages, and the one a RISE kill needs (110 damage: it finishes a player on the knees). */
+/** The gun the rig stages: 55 damage inside its 35 m, one round kills the staged 45 hp. */
 const STAGE_WEAPON = 'warden';
-const STAGE_WEAPON_RISE = 'longbow';
 
 before(async () => {
   await initMaps({ build: true });
@@ -285,7 +284,6 @@ test('the round goes where the rig aims it: the aimed spread fits a man, the hip
   assert.ok(reach(aimed) < HITBOX.TORSO_RADIUS, `the aimed spread reaches ${reach(aimed).toFixed(3)} m, the man is ${HITBOX.TORSO_RADIUS} m`);
   assert.ok(reach(hip) > HITBOX.TORSO_RADIUS, `the hip spread reaches only ${reach(hip).toFixed(3)} m`);
   assert.ok(damageAtDistance(def, DIST) >= HEALTH, `the ${def.id} does ${damageAtDistance(def, DIST)} at ${DIST} m, the player has ${HEALTH} hp`);
-  assert.ok(damageAtDistance(WEAPONS[STAGE_WEAPON_RISE], DIST) >= 70, 'a RISE kill must finish a player on the knees (70 hp)');
 });
 
 test('where the round goes inside the cone is seeded by the command sequence it was fired on', () => {
@@ -295,44 +293,12 @@ test('where the round goes inside the cone is seeded by the command sequence it 
   assert.equal(shotSeed(2, 100), shotSeed(2, 100));
 });
 
-test('a RISE staging drops the player and finishes them', () => {
-  const { h, me, bots } = liveMatch('rise');
-  const enemies = bots.filter((b) => b.state.team !== me.state.team && b.state.alive);
-  const dropper = enemies[0];
-  const finisher = enemies[1] || enemies[0];
-  assert.ok(dropper, 'a living enemy bot to drop the player with');
-  const a = spotNear(h.match, me, 10, dropper);
-  const b = spotNear(h.match, me, 6, finisher) || a;
-  assert.ok(a, 'a clear spot near the player');
-  place(dropper, a);
-  if (finisher !== dropper) place(finisher, { x: b.x + 0.01, y: b.y, z: b.z });
-  readyGun(dropper.state, STAGE_WEAPON_RISE);
-  if (finisher !== dropper) readyGun(finisher.state, STAGE_WEAPON_RISE);
-  aimBrain(dropper, me, { buttons: BUTTON.ADS });
-  aimBrain(finisher, me, { buttons: BUTTON.ADS });
-  h.run(2.5);
-  me.state.health = 20;
-  me.state.spawnProt = 0;
-  dropper.state.spawnProt = 0;
-  finisher.state.spawnProt = 0;
-  aimBrain(dropper, me, { buttons: BUTTON.FIRE | BUTTON.ADS });
-  h.runUntil(() => me.state.downed, 6);
-  assert.equal(me.state.downed, true, 'the player was never dropped');
-  dropper.brain = IDLE_BRAIN;
-  aimBrain(dropper, me, { buttons: 0 });
-  h.run(2.1);
-  me.downGraceUntil = 0;
-  aimBrain(finisher, me, { buttons: BUTTON.FIRE | BUTTON.ADS });
-  h.runUntil(() => !me.state.alive, 6);
-  assert.equal(me.state.alive, false, 'the player was never finished');
-});
 
 test('the rig stages the kill the way this test stages it', () => {
   // The rig's own rules, pinned on its source (the tool is a script: it cannot be imported).
   assert.match(rig, /const sights = slot === KNIFE_SLOT \? 0 : buttons & BUTTON\.ADS;/, 'the rig must keep the aim button separate from the trigger');
   assert.match(rig, /const fire = trigger\(s, want, buttons & BUTTON\.FIRE\);/, 'the trigger must press the fire alone');
   assert.match(rig, /const STAGE_WEAPON = 'warden';/, 'the rig must stage a gun it knows');
-  assert.match(rig, /const STAGE_WEAPON_RISE = 'longbow';/, 'a RISE kill must stage a gun that finishes a player on the knees');
   assert.match(rig, /readyGun\(killer\.state, weapon\)/, 'the rig must ready the staged gun');
   assert.match(rig, /weapon = STAGE_WEAPON/, 'the staged gun must be the default');
   assert.match(rig, /bots\.find\(\(b\) => b\.state\.team !== me\.state\.team && b\.state\.alive\);\n  if \(!killer\)/, 'the rig must take a living enemy, not fall back to a teammate');

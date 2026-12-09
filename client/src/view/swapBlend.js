@@ -3,8 +3,8 @@
 // instead of a pop: the old gun goes down over the first SWAP_SPLIT of what is left of the draw, the
 // new one comes up over the rest, so it is up exactly when the simulation lets it fire. Only a change the player made is played so:
 // a LOADOUT_CHANGED that applies at once arms it for ARM_MS (the server's re-equip lands a round trip
-// later); any other in-place change of gun (RISE's drop and rise, a Gun Game promotion) is left as it
-// was. Pure: it only rewrites the frame's sample (act, switchU, the gun shown), so it runs under Node.
+// later); any other in-place change of gun (one the server made) is left as it was. Pure: it only
+// rewrites the frame's sample (act, switchU, the gun shown), so it runs under Node.
 
 import { WEAPONS } from '../../../shared/weapons.js';
 import { ACT } from './sample.js';

@@ -6,8 +6,7 @@
 // line says "6:41 LEFT IN THE ROUND"). Along the foot one thin line labelled "Deploying" (no percentage, no stage words),
 // which the browser animates (a transform transition toward the next milestone, never to it, never
 // backwards: it moves while the world's build holds the frames), with a glint running along it. One short
-// tip (at most 80 characters) only in a player's first ten matches, never in Training, and none in a Rise
-// match's first RISE_TIP_MATCHES (its rule is the HUD's start card, which stays up to be read). Training
+// tip (at most 80 characters) only in a player's first ten matches, never in Training. Training
 // (offline) is a practice range card: the map's name and "Practice range", no rules, no side, no score.
 // Nothing to press.
 
@@ -19,9 +18,10 @@ import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, setText, setClass } from './dom.js';
 import { createKeyArt } from './keyart.js';
 import { logo } from './screenMenu.js';
-import { modeName, formatClock, titleFit, nextTipIndex, matchGoal } from './model.js';
+import { modeName, formatClock, titleFit, nextTipIndex } from './model.js';
+import { goalLine } from '../modeGoal.js';
 import { TIPS } from './copy.js';
-import { countMatch, TIP_MATCHES, RISE_TIP_MATCHES } from '../matchCount.js';
+import { countMatch, TIP_MATCHES } from '../matchCount.js';
 
 /** The world built is this share of the line (app.js WORLD_LOAD_SHARE, 7.1): the first milestone. */
 const WORLD_SHARE = 0.85;
@@ -40,7 +40,7 @@ export function loadingGoal(p) {
 /** The one rules line: the mode and what wins it. */
 export function loadingRules(match) {
   if (!match) return '';
-  return `${modeName(match.mode)} · ${matchGoal(match.mode, match.scoreLimit)}`;
+  return `${modeName(match.mode)} · ${goalLine(match.mode, match.scoreLimit)}`;
 }
 
 /**
@@ -123,14 +123,12 @@ export function createLoadingScreen(ctx) {
   }
 
   /**
-   * The tip line: the next rotating tip, only in the first TIP_MATCHES. A Rise match in a player's first
-   * RISE_TIP_MATCHES shows none: its rule is the HUD's start card (firstmin-1: here it stood about a second,
-   * too short to read). `next` = a new load (rotate), not a re-describe.
+   * The tip line: the next rotating tip, only in the first TIP_MATCHES.
+   * `next` = a new load (rotate), not a re-describe.
    * @param {boolean} next
    */
   function paintTip(next) {
-    const rise = loadN <= RISE_TIP_MATCHES && ctx.game?.getMatch?.()?.mode === 'rise';
-    const teach = loadN <= TIP_MATCHES && !rise;
+    const teach = loadN <= TIP_MATCHES;
     if (teach && (next || tipAt < 0 || !tip.textContent)) {
       tipAt = nextTipIndex(TIPS.length, tipAt);
       setText(tip, TIPS[tipAt]);

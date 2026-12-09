@@ -1,8 +1,7 @@
 // The Match report (CONTRACT 9.12, 2026-11-23; the owner: "show detailed analytics, but in a clean
 // way"): the right side of the post-match screen (under the buttons on a narrow window), four tabs:
 //   SUMMARY    your K / D / A big, then one quiet grid (score, accuracy, headshot %, longest streak;
-//              damage dealt and taken, time alive; in Rise the times downed, finishes and rises), then
-//              at most two honours;
+//              damage dealt and taken, time alive), then at most two honours;
 //   MEDALS     the medal reel (streaks): every medal and streak step you earned, the commonest first and
 //              the rarest last, each landing on its own beat with its sound (ResultRow.medals, PROTOCOL 19);
 //   WEAPONS    one row per weapon you used: its render, kills, accuracy, headshot kills, damage;
@@ -82,7 +81,7 @@ export function reportHonours(result, me) {
 }
 
 /**
- * SUMMARY: the K / D / A (they count up), the grid in its rows (two; three in Rise), the honours.
+ * SUMMARY: the K / D / A (they count up), the grid in its rows, the honours.
  * A ratio with nothing to divide (no shots, no kills) reads "—", never a made-up 0%.
  * @param {import('../../../../shared/types.js').MatchResult|null} result @param {number} me
  * @returns {{kda: Array<{key: string, label: string, value: number}>, grid: Array<Array<{key: string, label: string, text: string}>>, honours: Array<{key: string, label: string}>}|null}
@@ -104,8 +103,6 @@ export function reportSummary(result, me) {
       cell('aliveMs', 'Time alive', formatClock(whole(row.aliveMs))),
     ],
   ];
-  // Rise: what the knees did (the server's own words: downs are times you went down).
-  if (result.mode === 'rise') grid.push([cell('downs', 'Times downed', whole(row.downs)), cell('finishes', 'Finishes', whole(row.finishes)), cell('rises', 'Rises', whole(row.rises))]);
   return {
     kda: [
       { key: 'kills', label: 'Kills', value: whole(row.kills) },
@@ -166,19 +163,14 @@ export function reportWeapons(result, me) {
 
 /**
  * SCOREBOARD's columns: [short, long, key]. Two tables side by side have room for K, D, A, damage and
- * score; one table (FFA, Gun Game) for headshots too.
+ * score; one table (Deathmatch) for headshots too.
  * @param {boolean} wide @returns {Array<[string, string, string]>}
  */
 export function boardColumns(wide, mode) {
   const cols = [['K', 'Kills', 'kills'], ['D', 'Deaths', 'deaths'], ['A', 'Assists', 'assists']];
   if (wide) cols.push(['HS', 'Headshots', 'headshots']);
-  // Kill Confirmed scores by confirms (the dog tags taken), not by kills: the team's number at the
-  // head of the board is confirms, so the confirms get their own column and the head says so.
-  if (mode === 'killconfirmed') cols.push(['C', 'Confirms', 'confirms']);
   cols.push(['DMG', 'Damage dealt', 'damage']);
-  // The modes without sides that are played in rounds (6.8) score by rounds won, not by kill
-  // points: the column says so. The team modes keep their points on the Pts column.
-  cols.push(mode === 'laststanding' || mode === 'ffa' ? ['RND', 'Rounds won', 'score'] : ['Pts', 'Score', 'score']);
+  cols.push(['Pts', 'Score', 'score']);
   return cols;
 }
 

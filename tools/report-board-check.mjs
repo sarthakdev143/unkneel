@@ -3,8 +3,8 @@
 // client/src/ui/shell/matchReport.js, its grid client/src/ui/shell/report.css). The board is a CSS
 // grid: a row is the name plus one cell per column, and a cell with no track of its own wraps onto
 // a second line under the name - the owner's "the rows aren't aligned" (2026-12-08). This drives the
-// viewer's Kill Confirmed preview (six figures: K, D, A, C, DMG, Pts), measures every row, and writes
-// the picture to look at.
+// viewer's scoreboard preview in both of its shapes - a team mode's two tables, one a side, and
+// Deathmatch's one wide table - measures every row, and writes the picture to look at.
 //   node tools/report-board-check.mjs --out ci-out/report [--viewer <url>] [--port <n>]
 // With --viewer, an already-running viewer is used (no dev server is started); otherwise this starts
 // its own Vite dev server (the viewer is a dev-only page) and stops it again.
@@ -14,6 +14,8 @@ import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { MODE_TEAM_SIZE } from '../shared/constants.js';
+import { boardColumns } from '../client/src/ui/shell/reportModel.js';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,6 +29,16 @@ const port = Number(flag('--port', '5174'));
 const viewer = flag('--viewer', '');
 const sizes = flag('--sizes', '1280x720,1920x1080').split(',').map((s) => s.split('x').map(Number));
 mkdirSync(outDir, { recursive: true });
+
+/**
+ * The two shapes the report's board has, and the mode each preview is of: a mode with sides
+ * (Classic) shows a table a side, a mode without (Deathmatch) one wide table, with room for the
+ * headshots column. The mode says which shape it is, so nothing here is fitted to one sample.
+ */
+const VIEWS = [
+  { id: 'postmatch:board', mode: 'tdm' },
+  { id: 'postmatch:fullboard', mode: 'ffa' },
+];
 
 const results = [];
 /** The house's line: PASS or FAIL, with the detail that says why. */
@@ -72,66 +84,73 @@ if (!viewer) {
 const browser = await chromium.launch({ executablePath: chromePath(), args: glArgs() });
 try {
   for (const [width, height] of sizes) {
-    const page = await browser.newPage({ viewport: { width, height } });
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`${base}/dev/viewer.html?asset=ui:postmatch:killconfirmed`);
-    await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
-    await page.waitForSelector('.sh-pb__row', { timeout: 60000 });
-    await page.waitForTimeout(1200);
+    const tag = `${width}x${height}`;
+    for (const view of VIEWS) {
+      // A mode with sides has a table a side; a mode without has one wide table.
+      const sides = MODE_TEAM_SIZE[view.mode] ? 2 : 1;
+      const wide = sides === 1;
+      // The columns the report's board shows for that mode (the client's own table, not a copy).
+      const header = ['Player', ...boardColumns(wide, view.mode).map(([short]) => short)].join(' ');
+      const page = await browser.newPage({ viewport: { width, height } });
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.goto(`${base}/dev/viewer.html?asset=ui:${view.id}`);
+      await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
+      await page.waitForSelector('.sh-pb__row', { timeout: 60000 });
+      await page.waitForTimeout(1200);
 
-    const boards = await page.evaluate(() => {
-      const out = [];
-      for (const b of document.querySelectorAll('.sh-pb')) {
-        const head = [...b.querySelector('.sh-pb__cols').children].map((c) => {
-          const r = c.getBoundingClientRect();
-          const range = document.createRange();
-          range.selectNodeContents(c);
-          return { text: c.textContent, top: r.top, left: r.left, width: r.width, textWidth: range.getBoundingClientRect().width };
-        });
-        const rows = [...b.querySelectorAll('.sh-pb__row')].map((row) => {
-          const cells = [...row.children].map((c) => {
+      const boards = await page.evaluate(() => {
+        const out = [];
+        for (const b of document.querySelectorAll('.sh-pb')) {
+          const head = [...b.querySelector('.sh-pb__cols').children].map((c) => {
             const r = c.getBoundingClientRect();
             const range = document.createRange();
             range.selectNodeContents(c);
             return { text: c.textContent, top: r.top, left: r.left, width: r.width, textWidth: range.getBoundingClientRect().width };
           });
-          const name = row.querySelector('.sh-pb__player');
-          return {
-            cells,
-            lines: new Set(cells.map((c) => Math.round(c.top))).size,
-            height: row.getBoundingClientRect().height,
-            nameCut: !!name && name.scrollWidth > name.clientWidth + 1,
-          };
-        });
-        out.push({ cls: b.className, head, rows });
+          const rows = [...b.querySelectorAll('.sh-pb__row')].map((row) => {
+            const cells = [...row.children].map((c) => {
+              const r = c.getBoundingClientRect();
+              const range = document.createRange();
+              range.selectNodeContents(c);
+              return { text: c.textContent, top: r.top, left: r.left, width: r.width, textWidth: range.getBoundingClientRect().width };
+            });
+            const name = row.querySelector('.sh-pb__player');
+            return {
+              cells,
+              lines: new Set(cells.map((c) => Math.round(c.top))).size,
+              height: row.getBoundingClientRect().height,
+              nameCut: !!name && name.scrollWidth > name.clientWidth + 1,
+            };
+          });
+          out.push({ cls: b.className, head, rows });
+        }
+        return out;
+      });
+
+      check(`${tag} ${view.mode}: ${sides === 2 ? 'a table a side' : 'one wide table'}`, boards.length === sides, `${boards.length} boards`);
+      const labels = boards[0]?.head.map((h) => h.text).join(' ') || '';
+      check(`${tag} ${view.mode}: the board's columns are "${header}"`, labels === header, labels);
+      for (const [i, b] of boards.entries()) {
+        check(`${tag} ${view.mode}: board ${i} carries the ${wide ? 'wide' : 'team'} grid`, wide ? b.cls.includes('sh-pb--wide') : !b.cls.includes('sh-pb--wide'), b.cls);
+        check(`${tag} ${view.mode}: board ${i}: the header is one line`, new Set(b.head.map((h) => Math.round(h.top))).size === 1, `${b.head.length} cells`);
+        const widths = b.rows.map((r) => r.cells.length);
+        check(`${tag} ${view.mode}: board ${i}: every row has the header's cells`, widths.every((n) => n === b.head.length), widths.join(','));
+        const lines = b.rows.map((r) => r.lines);
+        check(`${tag} ${view.mode}: board ${i}: no figure wrapped onto a second line`, lines.every((n) => n === 1), lines.join(','));
+        const spill = b.rows.flatMap((r) => r.cells.filter((c) => c.textWidth > c.width + 1).map((c) => c.text));
+        check(`${tag} ${view.mode}: board ${i}: no figure spills out of its track`, spill.length === 0, spill.join(' '));
+        const cut = b.rows.filter((r) => r.nameCut).length;
+        check(`${tag} ${view.mode}: board ${i}: no name is cut`, cut === 0, `${cut} cut`);
       }
-      return out;
-    });
+      check(`${tag} ${view.mode}: no page errors`, errors.length === 0, errors.join('; '));
 
-    const tag = `${width}x${height}`;
-    check(`${tag}: two team boards`, boards.length === 2, `${boards.length} boards`);
-    const labels = boards[0]?.head.map((h) => h.text).join(' ') || '';
-    check(`${tag}: the board has the confirms column`, labels === 'Player K D A C DMG Pts', labels);
-    for (const [i, b] of boards.entries()) {
-      check(`${tag}: board ${i} carries the Kill Confirmed grid`, b.cls.includes('sh-pb--confirms'), b.cls);
-      check(`${tag}: board ${i}: the header is one line`, new Set(b.head.map((h) => Math.round(h.top))).size === 1, `${b.head.length} cells`);
-      const widths = b.rows.map((r) => r.cells.length);
-      check(`${tag}: board ${i}: every row has the header's cells`, widths.every((n) => n === b.head.length), widths.join(','));
-      const lines = b.rows.map((r) => r.lines);
-      check(`${tag}: board ${i}: no figure wrapped onto a second line`, lines.every((n) => n === 1), lines.join(','));
-      const spill = b.rows.flatMap((r) => r.cells.filter((c) => c.textWidth > c.width + 1).map((c) => c.text));
-      check(`${tag}: board ${i}: no figure spills out of its track`, spill.length === 0, spill.join(' '));
-      const cut = b.rows.filter((r) => r.nameCut).length;
-      check(`${tag}: board ${i}: no name is cut`, cut === 0, `${cut} cut`);
+      await page.screenshot({ path: resolve(outDir, `debrief-${view.mode}-${tag}.png`), timeout: 60000, animations: 'disabled' });
+      const boardsEl = await page.$('.sh-rp__boards');
+      if (boardsEl) await boardsEl.screenshot({ path: resolve(outDir, `board-${view.mode}-${tag}.png`), timeout: 60000, animations: 'disabled' });
+      console.log(`SHOT  ${resolve(outDir, `board-${view.mode}-${tag}.png`)}`);
+      await page.close();
     }
-    check(`${tag}: no page errors`, errors.length === 0, errors.join('; '));
-
-    await page.screenshot({ path: resolve(outDir, `debrief-killconfirmed-${tag}.png`), timeout: 60000, animations: 'disabled' });
-    const boardsEl = await page.$('.sh-rp__boards');
-    if (boardsEl) await boardsEl.screenshot({ path: resolve(outDir, `board-killconfirmed-${tag}.png`), timeout: 60000, animations: 'disabled' });
-    console.log(`SHOT  ${resolve(outDir, `board-killconfirmed-${tag}.png`)}`);
-    await page.close();
   }
 } finally {
   await browser.close();

@@ -1,7 +1,7 @@
 // Ending a running match from the server side, the way the tools have always done it - and the way
 // the round layer (6.8) needs it done. In the modes played in rounds the phase clock is the round's,
 // so the old way (the phase clock) would only end the round and the match would go on: the match's
-// own clock is the one that ends it. In the other modes (Gun Game, One in the Chamber) the two are
+// own clock is the one that ends it. In the other modes (Classic, Deathmatch, Stronghold) the two are
 // the same number.
 import { PHASE } from '../../shared/constants.js';
 

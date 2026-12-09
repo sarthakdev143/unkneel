@@ -2,8 +2,8 @@
 //   - top left, the logo (the logo-mark and wordmark slots, client/public/brand/);
 //   - top right, the profile chip (the card with the initial, the name, the level emblem: Profile)
 //     and a gear (Settings; Controls and About live there);
-//   - lower left, PLAY: the one filled button, "Rise · Quick match" inside it (RISE first: RISE is the
-//     game's main mode). A press goes straight into a match: PLAY itself reads "FINDING MATCH · 0:07"
+//   - lower left, PLAY: the one filled button, the mode's own name and "Quick match" inside it. A press
+//     goes straight into a match: PLAY itself reads "FINDING MATCH · 0:07"
 //     on one line in its title's row, and a small ✕ at the card's right, on that line, cancels. Its
 //     corner carries the mode it plays, and a press on that opens the mode picker (the big cards, one per
 //     mode, the chosen one lit): a card chooses, the picker's PLAY plays (2026-12-06, 2026-12-07);
@@ -59,12 +59,9 @@ const REFRESH_DELAY_MS = 6000;
 const REFRESH_HINT_KEY = 'bl.refreshHintShown';
 /**
  * What PLAY does, in one line inside it, under its mode's tag (the card's corner): PLAY is the mode the
- * player chose (CONTRACT 6.4, 9.12; the server's PLAY pool). firstmin-1: the corner said TEAM DEATHMATCH
- * while the line said Rise; the corner now names PLAY's own mode.
+ * player chose (CONTRACT 6.4, 9.12; the server's PLAY pool). The corner names PLAY's own mode.
  */
 export const PLAY_LINE = 'Quick match';
-/** PLAY's line while its Rise match is being found (the tag gives its corner to the ✕). */
-export const RISE_PLAY_LINE = 'Rise · Quick match';
 
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
@@ -178,7 +175,7 @@ export function createMenuScreen(ctx, shell) {
       startedBy = from || quick;
       focusEl(cancelFind);
     } else if (document.activeElement === cancelFind || document.activeElement === document.body) {
-      // Back where the search began, so Enter, Enter, Enter is never Team Deathmatch, cancel, Rise.
+      // Back where the search began, so Enter, Enter, Enter is never the mode row, cancel, PLAY.
       focusEl(!startedBy.disabled ? startedBy : quick.disabled ? firstTile() : quick);
     }
   }

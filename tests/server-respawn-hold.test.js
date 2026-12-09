@@ -104,7 +104,7 @@ test('holdRespawn: a shape the wire accepts only as {on: boolean}', () => {
 });
 
 test('held while dead: no respawn at the normal time; released, the player spawns at once with the kit bought on the board', () => {
-  const { run, kill, hold, alive, clients, b, manager, victim } = setup();
+  const { run, kill, hold, alive, clients, b, manager, victim } = setup('bomb');
   kill();
   hold(true);
   run(RESPAWN_DELAY + 1.5);
@@ -172,13 +172,6 @@ test('a hold sent while alive is ignored (and forgotten): the next death respawn
   assert.deepEqual(b.errors, [], 'silently ignored: no toast for a stray hold');
 });
 
-test('Gun Game has no loadout to choose: a hold is ignored there', () => {
-  const { run, kill, hold, alive } = setup('gungame');
-  kill();
-  hold(true);
-  run(RESPAWN_DELAY + 0.3);
-  assert.equal(alive(), true);
-});
 
 test('outside a match (the lobby) a hold is ignored without an error', () => {
   const manager = new RoomManager({ now: () => 5000, bots: null });

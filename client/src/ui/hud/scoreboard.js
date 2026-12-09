@@ -6,7 +6,8 @@
 // only while visible.
 
 import { EV } from '../../../../shared/events.js';
-import { TEAM, TEAM_NAMES, MODE_NAMES, MAX_PLAYERS, isRoundMode } from '../../../../shared/constants.js';
+import { TEAM, TEAM_NAMES, MODE_NAMES, MAX_PLAYERS, isRoundMode, isTeamMode } from '../../../../shared/constants.js';
+import { goalLine } from '../modeGoal.js';
 import { h, textCell, intCell, flag, variant, clockStr, strCache } from './util.js';
 
 const REFRESH_MS = 100;
@@ -18,7 +19,6 @@ const COLUMNS = [
   ['Ping', 'Ping'],
 ];
 
-const limitStr = strCache((n) => `First to ${n} kills`);
 const countStr = strCache((n) => (n === 1 ? '1 operator' : `${n} operators`));
 const roomStr = strCache((code) => `Room ${code}`);
 
@@ -83,7 +83,7 @@ export function createScoreboard(hud) {
   const left = table(body, 'own');
   const right = table(body, 'foe');
   const foot = h('div', 'hud-board__foot', panel);
-  // What the score counts, when it is not kills (Kill Confirmed): one line under the tables.
+  // What the score counts, when it is not kills: one line under the tables.
   const note = h('div', 'hud-board__note', panel);
   const setNote = textCell(note);
   const setRoom = textCell(h('span', 'hud-board__room', foot));
@@ -141,11 +141,12 @@ export function createScoreboard(hud) {
     const match = game.getMatch();
     const room = game.getRoom();
     if (!match) return;
-    const ffa = match.mode === 'ffa' || match.mode === 'gungame' || match.mode === 'laststanding' || match.mode === 'chamber';
+    // Deathmatch (6.4) is the mode with no sides: one table for everyone.
+    const ffa = !isTeamMode(match.mode);
     const map = hud.ctx.mapDef;
     setMap(map ? map.name : match.mapId);
     setMode(MODE_NAMES[match.mode] || match.mode);
-    setLimit(match.mode === 'gungame' ? 'Climb to the knife' : isRoundMode(match.mode) ? `First to ${match.scoreLimit} rounds` : limitStr(match.scoreLimit));
+    setLimit(goalLine(match.mode, match.scoreLimit));
     const leftMs = game.getPhaseTimeLeft();
     setClock(leftMs > 0 ? clockStr(leftMs) : '');
     // A newcomer's guided match takes nobody by its code (6.1): it shows none.
@@ -155,10 +156,9 @@ export function createScoreboard(hud) {
     // The score counts the rounds won in the modes played in rounds (6.8), never the kills: the board
     // says so under the tables, so a reader never takes the number for a kill count (the owner read the
     // old one as broken math).
-    const kc = match.mode === 'killconfirmed';
     const rounds = isRoundMode(match.mode);
-    setNote(kc ? 'Kill Confirmed: take the enemy tags; the score counts the rounds won.' : rounds ? 'The score counts the rounds won, not the kills.' : '');
-    state.title = kc ? 'The score counts the rounds won; the tags taken decide the round' : rounds ? 'The score counts rounds won, not kills' : '';
+    setNote(rounds ? 'The score counts the rounds won, not the kills.' : '');
+    state.title = rounds ? 'The score counts rounds won, not kills' : '';
 
     const scores = game.getScores();
     left.used = 0;

@@ -6,8 +6,8 @@ import { heartbeat, healthMuffle, muffleHz, breathing } from './mix.js';
 import { GROUP } from './player.js';
 
 /**
- * RISE: on the knees the pulse is a soft, steady heartbeat and the world a little muffled, whatever
- * the down health (LocalView.downed).
+ * On the knees the pulse is a soft, steady heartbeat and the world a little muffled, whatever the
+ * down health (LocalView.downed).
  */
 export const DOWNED_BEAT = Object.freeze({ gain: 0.42, interval: 0.82 });
 export const DOWNED_MUFFLE = 0.32;

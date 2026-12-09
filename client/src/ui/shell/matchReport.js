@@ -12,7 +12,8 @@
 // stands, complete. Motion is opacity and transform only.
 
 import './report.css';
-import { TEAM, TEAM_NAMES, isTeamMode, isRoundMode } from '../../../../shared/constants.js';
+import { TEAM, TEAM_NAMES, isTeamMode } from '../../../../shared/constants.js';
+import { scoreUnit } from '../modeGoal.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, setText, setClass } from './dom.js';
 import { reasonLabel, modeName, formatClock } from './model.js';
@@ -40,10 +41,8 @@ function board(rows, opts) {
     ]),
   );
   if (rows.length === 0) body.push(h('p.sh-pb__empty', { text: 'Nobody finished on this side.' }));
-  // The grid must have a track for every cell the columns make. Kill Confirmed's board carries six
-  // figures (the confirms have a column of their own), so it takes the grid built for six; the
-  // shared one has five and wrapped the score onto a second line (the owner, 2026-12-08).
-  const variant = opts.wide ? '.sh-pb--wide' : opts.mode === 'killconfirmed' ? '.sh-pb--confirms' : '';
+  // The grid must have a track for every cell the columns make: the wide board carries one figure more.
+  const variant = opts.wide ? '.sh-pb--wide' : '';
   return h(`section.sh-pb${variant}`, { 'aria-label': opts.title }, [head, colRow, ...body]);
 }
 
@@ -213,7 +212,7 @@ export function createMatchReport(opts) {
 
   function renderWeapons(result, me) {
     const list = reportWeapons(result, me);
-    // A long list (a Gun Game ladder: nine weapons) gets dense rows, so it stays on the screen.
+    // A long list (many weapons) gets dense rows, so it stays on the screen.
     setClass(weaponList, 'is-dense', list.length > 5);
     if (list.length === 0) {
       weaponList.replaceChildren(h('p.sh-pb__empty', { text: 'No weapon used this match.' }));
@@ -242,10 +241,10 @@ export function createMatchReport(opts) {
     const ownTeam = mine ? mine.team : TEAM.NONE;
     const tone = (team) => (ownTeam === TEAM.NONE ? (team === TEAM.ALPHA ? 'friend' : 'foe') : team === ownTeam ? 'friend' : 'foe');
     const teams = isTeamMode(r.mode);
-    // The team's number is the rounds the side has won (6.8), never its kills, and the board said so
-    // nowhere - the owner's read of it as broken math. The head names it now. Kill Confirmed keeps the
-    // confirms in their own column, so the tags taken are still read beside it.
-    const label = isRoundMode(r.mode) ? 'ROUNDS' : '';
+    // The team's number is what the mode's score counts (6.4): the kills (Classic), the rounds won
+    // (Demolition) or the points held (Stronghold), and the board said so nowhere - the owner's read of it
+    // as broken math. The head names it now.
+    const label = teams ? scoreUnit(r.mode).toUpperCase() : '';
     if (teams) {
       boards.replaceChildren(
         board(r.rows.filter((row) => row.team === TEAM.ALPHA), { title: TEAM_NAMES[TEAM.ALPHA], tone: tone(TEAM.ALPHA), total: r.teamScores[0], totalLabel: label, mode: r.mode, you: me, mvp: r.mvpId }),

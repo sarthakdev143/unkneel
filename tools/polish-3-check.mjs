@@ -1,14 +1,13 @@
 // Real-Chrome look at polish pass 3 (the micro-interactions, 2026-11-26), on its own server in this
 // process with no accounts (never port 3000: the live game; never 3100: the owner's preview; never the
-// checkout's data/). The bots are held still and the drops, kills and the local player's down are made
-// from here, through the server object this script owns (nothing a client can reach).
+// checkout's data/). The bots are held still and the kills and the local player's death are made from
+// here, through the server object this script owns (nothing a client can reach).
 //   npx vite build && node tools/polish-3-check.mjs [--port 3176] [--quality low] [--out <dir>] [--clip-only] [--shots-only]
 // Shots (each motion frozen mid-way through the page's own Web Animations, so the picture is the motion's
-// middle, not its end): Home's tile pressed, the loading screen fading in over the flyover, the drop
-// confirm round the aim point, your own kill's hairline in the feed, the bleed ring blinking in the last
-// 3 s, the respawn veil lifting, the Debrief's ground fading in. Then one silent clip (the page's frames
-// at 1280 x 720 through a CDP screencast, cut to its beats with ffmpeg, at most 15 s): a tile press, PLAY to the loading screen's fade,
-// an enemy dropped with the confirm, your kill's row in the feed.
+// middle, not its end): Home's tile pressed, the loading screen fading in over the flyover, your own
+// kill's hairline in the feed, the respawn veil lifting, the Debrief's ground fading in. Then one silent
+// clip (the page's frames at 1280 x 720 through a CDP screencast, cut to its beats with ffmpeg, at most
+// 15 s): a tile press, PLAY to the loading screen's fade, an enemy killed, your kill's row in the feed.
 import { chromium } from 'playwright-core';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
@@ -16,7 +15,6 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { startServer } from '../server/index.js';
 import { applyDamage } from '../server/combat.js';
-import { dropPlayer } from '../server/downs.js';
 import { IDLE_BRAIN } from '../server/botApi.js';
 import { PHASE, ZONE } from '../shared/constants.js';
 import { endMatchNow } from './lib/endMatch.mjs';
@@ -77,7 +75,6 @@ const SEASONED = () => {
   try {
     localStorage.setItem('unkneel.matchesLoaded', '40');
     localStorage.setItem('unkneel.tips', 'skip');
-    localStorage.setItem('unkneel.riseHintSeen', '1');
     localStorage.setItem('unkneel.playPulsed', '1');
     localStorage.setItem('unkneel.readyShown', '1');
     localStorage.setItem('unkneel.settings.v1', JSON.stringify({ callsign: 'Vik', _v: 5 }));
@@ -148,7 +145,7 @@ function placeAhead(human, bot, ahead, side) {
   s.yaw = Math.atan2(-(h.x - s.x), -(h.z - s.z));
   s.spawnProt = 0;
 }
-/** A body shot that drops `bot` (RISE), or a headshot that kills it, by the human. */
+/** A shot by the human: a body shot and a headshot both kill (no mode has downs any more). */
 function shoot(match, human, bot, zone) {
   const h = human.state;
   const s = bot.state;
@@ -156,7 +153,7 @@ function shoot(match, human, bot, zone) {
   applyDamage(match, bot, human.id, 300, 'kr7', zone, s.x, s.y + (zone === ZONE.HEAD ? 1.6 : 1.2), s.z, h.x, h.y + 1.6, h.z);
 }
 
-/** Home → PLAY → a live Rise match, the page's input held (no pointer lock needed, nothing pressed). */
+/** Home → PLAY → a live Classic match, the page's input held (no pointer lock needed, nothing pressed). */
 async function homeToMatch(page, beats, shots) {
   await page.goto(`http://127.0.0.1:${PORT}/?quality=${QUALITY}`);
   await waitState(page, ['menu']);
@@ -285,19 +282,10 @@ async function shotsRun() {
   try {
     await homeToMatch(page, {}, true);
     const { match, human, enemies } = await matchOf(page);
-    check('PLAY is a Rise match', match.mode.id === 'rise', match.mode.id);
-    const [e1, e2] = enemies;
-    placeAhead(human, e1, 7, -1.2);
+    check('PLAY is a Classic match', match.mode.id === 'tdm', match.mode.id);
+    const e2 = enemies[1] || enemies[0];
     placeAhead(human, e2, 9, 1.4);
     await sleep(1200);
-    // The drop confirm: frozen 150 ms into its 480 (the kill pulse at its widest).
-    await page.evaluate(() => window.__p3.arm('drop', 'combat:downed', '.hud-rise__drop', 150, (p) => p.byRelation === 'self' && !p.local));
-    shoot(match, human, e1, ZONE.TORSO);
-    const drop = await waitHit(page, 'drop');
-    check('a standing drop plays the drop confirm', drop === 'frozen' && e1.state.downed, `${drop}, downed ${e1.state.downed}`);
-    await page.screenshot({ path: join(OUT, 'p3-drop-confirm.png') });
-    await page.evaluate(() => window.__p3.thaw());
-    await sleep(1600);
     // Your own kill: the hairline under its row (drawn in 320 ms).
     shoot(match, human, e2, ZONE.HEAD);
     await sleep(700);
@@ -309,24 +297,13 @@ async function shotsRun() {
     check('your kill\'s row carries the hairline', !!mine && mine.line > 0.99 && mine.w > 20, JSON.stringify(mine));
     await page.screenshot({ path: join(OUT, 'p3-own-kill-row.png') });
     await page.screenshot({ path: join(OUT, 'p3-own-kill-row-crop.png'), clip: { x: VIEW.width - 460, y: 0, width: 460, height: 200 } });
-    // The bleed ring: the human dropped, held to its last 3 s, the blink frozen at its dimmest.
+    // The human is killed by a bot, and the respawn lifts a veil 60 ms into its 160.
     for (const b of enemies) placeAhead(human, b, 30 + b.id, 0);
     await sleep(500);
-    // Dropped by a standing enemy (a downed one would rise on it).
-    const by = enemies.find((b) => b.state.alive && !b.state.downed) || e2;
-    dropPlayer(match, human, by.id, 'kr7', human.state.x, human.state.y + 1.6, human.state.z + 5);
-    await page.waitForFunction(() => !!window.__bl.ctx.game.getDownInfo(), null, { timeout: 10000, polling: 50 });
-    await page.waitForFunction(() => {
-      const d = window.__bl.ctx.game.getDownInfo();
-      return d && d.until - window.__bl.ctx.game.getServerTime() < 2400;
-    }, null, { timeout: 15000, polling: 50 });
-    const urgent = await page.evaluate(() => document.querySelector('.hud-rise__ring')?.classList.contains('is-urgent'));
-    const blink = await page.evaluate(() => window.__p3.freeze('.hud-rise__ring.is-urgent .hud-rise__arc', 500));
-    check('the last 3 s of the bleed-out: the arc blinks', urgent && blink, `is-urgent ${urgent}, animation ${blink}`);
-    await page.screenshot({ path: join(OUT, 'p3-bleed-ring.png') });
-    await page.screenshot({ path: join(OUT, 'p3-bleed-ring-crop.png'), clip: { x: VIEW.width / 2 - 120, y: VIEW.height / 2 - 120, width: 240, height: 240 } });
-    await page.evaluate(() => window.__p3.thaw());
-    // Bled out, then the respawn: the veil 60 ms into its 160.
+    const by = enemies.find((b) => b.state.alive) || e2;
+    human.state.spawnProt = 0;
+    applyDamage(match, human, by.id, 1000, 'kr7', ZONE.HEAD, human.state.x, human.state.y + 1.6, human.state.z, by.state.x, by.state.y + 1.6, by.state.z);
+    await page.waitForFunction(() => !window.__bl.ctx.game.getLocalView().alive, null, { timeout: 15000, polling: 50 });
     await page.evaluate(() => window.__p3.arm('veil', 'local:spawned', '.hud-veil', 60));
     const veil = await waitHit(page, 'veil', 30000);
     const vop = await page.evaluate(() => getComputedStyle(document.querySelector('.hud-veil')).opacity);
@@ -354,7 +331,7 @@ async function shotsRun() {
 
 async function clipRun() {
   searchMs = 1500;
-  // The page's own frames (CDP screencast, as tools/rise-check.mjs records): Playwright's recordVideo
+  // The page's own frames (CDP screencast): Playwright's recordVideo
   // needs its own ffmpeg build in the shared browser cache, which this machine does not have.
   const context = await browser.newContext({ viewport: VIEW });
   await context.addInitScript(SEASONED);
@@ -374,7 +351,7 @@ async function clipRun() {
     placeAhead(human, e1, 7, -1.2);
     placeAhead(human, e2, 9, 1.4);
     await sleep(1500);
-    beats.drop = Date.now();
+    beats.enemy = Date.now();
     shoot(match, human, e1, ZONE.TORSO);
     await sleep(1600);
     beats.kill = Date.now();
@@ -385,11 +362,11 @@ async function clipRun() {
     await page.close();
     await context.close().catch(() => {});
   }
-  // The beats (wall ms): the press and its panel, PLAY to the loading screen's fade, the drop, the kill's row.
+  // The beats (wall ms): the press and its panel, PLAY to the loading screen's fade, the enemy's fall, the kill's row.
   const cuts = [
     [beats.tile - 400, beats.tile + 1900],
     [beats.play - 300, beats.loading + 1100],
-    [beats.drop - 700, beats.drop + 1300],
+    [beats.enemy - 700, beats.enemy + 1300],
     [beats.kill - 400, beats.kill + 2400],
   ];
   const total = cuts.reduce((n, [a, b]) => n + (b - a), 0);

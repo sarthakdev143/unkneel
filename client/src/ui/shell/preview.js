@@ -43,7 +43,6 @@ const VIEWS = {
   // a full room: twelve players, six a side (FFA: one list of twelve)
   'lobby:full': { state: 'lobby', chat: true, bots: 8, ready: [2, 3] },
   'lobby:fullffa': { state: 'lobby', mode: 'ffa', host: false, bots: 8, ready: [1] },
-  'lobby:gungame': { state: 'lobby', mode: 'gungame', bots: 3 },
   loading: { state: 'loading', progress: 0.64 },
   'loading:ffa': { state: 'loading', mode: 'ffa', progress: 0.27 },
   'loading:testrange': { state: 'loading', map: 'testrange', progress: 0.64 },
@@ -54,10 +53,6 @@ const VIEWS = {
   'postmatch:mid': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: '1200' },
   'postmatch:board': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end', script: 'board' },
   'postmatch:weapons': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end', script: 'weapons' },
-  'postmatch:rise': { state: 'postmatch', mode: 'rise', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end' },
-  // Kill Confirmed's board: the confirms (the dog tags taken) have a column of their own and each
-  // team's head says CONFIRMS beside its number (the owner, 2026-12-08).
-  'postmatch:killconfirmed': { state: 'postmatch', mode: 'killconfirmed', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end', script: 'board' },
   'postmatch:breakdown': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'end', script: 'breakdown' },
   'postmatch:fullboard': { state: 'postmatch', mode: 'ffa', outcome: 'victory', bots: 8, progress: { won: true, kills: 27, challenges: [[0, 20, 25]] }, seek: 'end', script: 'board' },
   'postmatch:burst': { state: 'postmatch', outcome: 'victory', progress: { challenges: [[0, 17, 25], [1, 3, 8], [2, 0, 1]] }, seek: 'burst' },

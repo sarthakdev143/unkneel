@@ -1,11 +1,12 @@
 // Score header: own side on the left, the opposition on the right, the match
-// clock between them. Team Deathmatch shows the two team scores; Free-For-All
-// shows the local player's kills against the best other player. Colours follow
-// the relationship (friendly blue, hostile red), never the team.
+// clock between them. The team modes (Classic, Demolition, Stronghold) show the
+// two team scores; Deathmatch shows the local player's kills against the best
+// other player. Colours follow the relationship (friendly blue, hostile red),
+// never the team.
 
 import { EV } from '../../../../shared/events.js';
-import { TEAM, TEAM_NAMES, PHASE, isRoundMode } from '../../../../shared/constants.js';
-import { GUN_GAME_LENGTH, gunGameLine, rungOfWeapon } from '../../../../shared/gungame.js';
+import { TEAM, TEAM_NAMES, PHASE, isRoundMode, isTeamMode } from '../../../../shared/constants.js';
+import { goalLine } from '../modeGoal.js';
 import { h, textCell, intCell, flag, scaleCell, pulse, clockStr } from './util.js';
 
 const BUMP = [{ transform: 'scale(1.28)' }, { transform: 'scale(1)' }];
@@ -43,31 +44,19 @@ export function createHeader(hud) {
   const setOpen = flag(clock, 'is-open');
   const setFinal = flag(clock, 'is-final');
   const setFfa = flag(el, 'is-ffa');
-  const setGunGame = flag(el, 'is-gungame');
   const setPractice = flag(el, 'is-practice');
   const tick = pulse(timeEl, [{ transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 200 });
 
   let mode = '';
   let limit = 0;
   let team = -1;
-  /** FFA: the best other player, refreshed when scores change. */
-  let rival = { id: 0, kills: 0, score: 0, name: '' };
+  /** Deathmatch: the best other player, refreshed when scores change. */
+  let rival = { id: 0, kills: 0, name: '' };
   let scoresDirty = true;
   let finalUntil = 0;
-  /** Rung last told by a `rung` event, used while the local player is dead (the corpse still holds the old gun). */
-  let told = 0;
-  let toldId = 0;
-  /** `gunGameLine` for the rung last drawn, so a steady rung allocates nothing. */
-  let lineRung = 0;
-  let lineText = '';
 
   hud.on(EV.SCORE_CHANGED, () => {
     scoresDirty = true;
-  });
-  hud.on(EV.GUN_RUNG, (p) => {
-    if (!p || (p.playerId | 0) !== hud.ctx.game.getLocalId()) return;
-    toldId = p.playerId | 0;
-    told = p.rung | 0;
   });
   hud.on(EV.ROOM_STATE, () => {
     scoresDirty = true;
@@ -87,41 +76,18 @@ export function createHeader(hud) {
     sideCell.setFill(limit > 0 ? value / limit : 0);
   }
 
-  /**
-   * The best other player, by the number that counts in this mode: kills in FFA and Gun Game, the
-   * rounds won in Last Standing (its score column).
-   */
-  function refreshRival(game, localId, key = 'kills') {
+  /** The best other player, by kills (Deathmatch, 6.4: the leader's kills are the score). */
+  function refreshRival(game, localId) {
     const rows = game.getScores();
     let best = null;
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       if (r.id === localId) continue;
-      if (!best || r[key] > best[key]) best = r;
+      if (!best || r.kills > best.kills) best = r;
     }
     rival.id = best ? best.id : 0;
     rival.kills = best ? best.kills : 0;
-    rival.score = best ? best.score : 0;
     rival.name = best ? game.getPlayerName(best.id) : '';
-  }
-
-  function shownRung(S) {
-    if (!S.alive && toldId === S.localId && told > 0) return told;
-    if (S.knife) return GUN_GAME_LENGTH;
-    const fromGun = S.def ? rungOfWeapon(S.def.id) : 0;
-    if (fromGun) return fromGun;
-    if (toldId === S.localId && told > 0) return told;
-    return 1;
-  }
-
-  /** The rung line, rebuilt only when the rung changes. */
-  function limitLine(S) {
-    const rung = shownRung(S);
-    if (rung !== lineRung) {
-      lineRung = rung;
-      lineText = gunGameLine(rung);
-    }
-    return lineText;
   }
 
   return {
@@ -138,14 +104,11 @@ export function createHeader(hud) {
         team = S.team;
         scoresDirty = true;
         // The practice range (an offline session) is not a race to a score.
-        // The limit counts the rounds won in the modes played in rounds (6.8); in the others it counts
-        // the kills (One in the Chamber), and Gun Game has a line of its own (the rung and the next gun).
-        setLimit(practice ? 'Practice range' : mode === 'gungame' ? limitLine(S) : isRoundMode(mode) ? `First to ${limit} rounds` : `First to ${limit} kills`);
-        setFfa(mode === 'ffa' || mode === 'gungame' || mode === 'laststanding' || mode === 'chamber');
-        setGunGame(mode === 'gungame');
+        // The limit counts what the mode's score counts: the kills, the rounds won (6.8) or the points held.
+        setLimit(practice ? 'Practice range' : goalLine(mode, limit));
+        setFfa(!isTeamMode(mode));
         setPractice(practice);
       }
-      if (!practice && mode === 'gungame') setLimit(limitLine(S));
       if (practice) {
         // No sides to compare: the targets dropped so far (the opposing side is hidden).
         if (scoresDirty) {
@@ -155,31 +118,16 @@ export function createHeader(hud) {
           own.value = mine ? mine.kills : 0;
           own.setNum(own.value);
         }
-      } else if (mode === 'ffa' || mode === 'gungame') {
+      } else if (!isTeamMode(mode)) {
+        // Deathmatch (6.4): no sides. The player's own kills against the best other player's.
         if (scoresDirty) {
           scoresDirty = false;
-          // FFA is played in rounds (6.8): the number that counts is the rounds won (the mode's score).
-          // Gun Game is a ladder to the knife: its number is the kills.
-          const byRounds = isRoundMode(mode);
-          refreshRival(game, S.localId, byRounds ? 'score' : 'kills');
+          refreshRival(game, S.localId);
           const mine = game.getScore(S.localId);
-          const value = mine ? (byRounds ? mine.score : mine.kills) : 0;
           own.setLabel('You');
           foe.setLabel(rival.id === 0 ? 'Leader' : rival.name || 'Leader');
-          show(own, value, !fresh);
-          show(foe, rival.id === 0 ? game.getTeamScores()[0] : byRounds ? rival.score : rival.kills, !fresh);
-        }
-      } else if (mode === 'laststanding') {
-        // Last Standing counts rounds, not kills: the score column of the board is the rounds won.
-        if (scoresDirty) {
-          scoresDirty = false;
-          refreshRival(game, S.localId, 'score');
-          const mine = game.getScore(S.localId);
-          const rounds = mine ? mine.score : 0;
-          own.setLabel('You');
-          foe.setLabel(rival.id === 0 ? 'Leader' : rival.name || 'Leader');
-          show(own, rounds, !fresh);
-          show(foe, rival.id === 0 ? game.getTeamScores()[0] : rival.score, !fresh);
+          show(own, mine ? mine.kills : 0, !fresh);
+          show(foe, rival.kills, !fresh);
         }
       } else {
         const scores = game.getTeamScores();
@@ -197,7 +145,8 @@ export function createHeader(hud) {
       // under the crosshair names the round that is coming), so the header names a round while one
       // is being fought.
       const round = game.getRound();
-      setRound(S.phase === PHASE.LIVE && round > 0 ? `ROUND ${round}` : '');
+      // The round layer (6.8): only the mode played in rounds has one.
+      setRound(isRoundMode(mode) && S.phase === PHASE.LIVE && round > 0 ? `ROUND ${round}` : '');
 
       const left = game.getPhaseTimeLeft();
       // An open-ended phase (waiting for players, offline play) has no clock to run down.
@@ -211,10 +160,6 @@ export function createHeader(hud) {
       scoresDirty = true;
       own.value = 0;
       foe.value = 0;
-      told = 0;
-      toldId = 0;
-      lineRung = 0;
-      lineText = '';
     },
   };
 }

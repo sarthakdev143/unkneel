@@ -1,5 +1,5 @@
 /* The lobby's teams, v3 "gentle": quiet hairline lists, no plates. Two columns in team modes,
-   one list over both columns in Free-For-All and Gun Game. A row is the card initial, the name
+   one list over both columns in Deathmatch. A row is the card initial, the name
    (with the Supporter mark and the title) and the weapon on one line, what the player is under it;
    the host's remove (×) shows on a hovered or focused row, always on touch. The palette is the
    lobby's (lobby.css: --sh-l-*). */

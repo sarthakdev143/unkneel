@@ -76,13 +76,16 @@ test('report model, SUMMARY: your K / D / A, then one grid (score, accuracy, hea
   assert.equal(reportSummary(null, 1), null);
 });
 
-test('report model, SUMMARY in Rise: a third row, the times you went down, your finishes and your rises; never in another mode', opts, () => {
+test('report model, SUMMARY: two rows in every mode (the Rise third row - the times you went down - is gone with the mode)', opts, () => {
   const { reportSummary } = mod.model;
   const rows = ROWS.map((r) => (r.id === 1 ? { ...r, downs: 5, drops: 9, finishes: 7, rises: 4, bleedOuts: 1 } : r));
-  const s = reportSummary(resultOf(rows, { mode: 'rise' }), 1);
-  assert.equal(s.grid.length, 3);
-  assert.deepEqual(s.grid[2].map((c) => [c.label, c.text]), [['Times downed', '5'], ['Finishes', '7'], ['Rises', '4']]);
-  assert.equal(reportSummary(resultOf(rows), 1).grid.length, 2, 'Team Deathmatch: two rows');
+  const s = reportSummary(resultOf(rows, { mode: 'tdm' }), 1);
+  assert.equal(s.grid.length, 2, 'two rows: the score and the damage');
+  assert.deepEqual(s.grid.map((row) => row.map((c) => c.key)), [
+    ['score', 'accuracy', 'headshots', 'bestStreak'],
+    ['damage', 'damageTaken', 'aliveMs'],
+  ]);
+  assert.ok(!s.grid.flat().some((c) => ['downs', 'finishes', 'rises'].includes(c.key)), 'and no row of the rise\'s own');
 });
 
 test('report model, WEAPONS: one row per weapon used (unused ones never), the engine render, kills, accuracy, headshots, damage', opts, () => {
@@ -197,7 +200,7 @@ test('report on screen: on the right from the first frame, four tabs, SUMMARY op
     assert.deepEqual(panelShown(q), ['summary'], 'one tab at a time');
     assert.equal(q('.sh-rp__tabs').getAttribute('role'), 'tablist');
     assert.ok([...q('.sh-rp__tabs').children].every((b) => b.getAttribute('role') === 'tab' && b.getAttribute('tabindex') === '-1'), 'tabs, not stops of the Up / Down walk');
-    assert.match(textOf(q('.sh-rp__meta')), /^Round limit reached · Drydock · Team Deathmatch · 8:32$/);
+    assert.match(textOf(q('.sh-rp__meta')), /^Kill limit reached · Drydock · Classic · 8:32$/, 'the limit names the mode\'s own score: the kills');
     assert.equal(focusName(dom), 'Play again', 'the focus on the main button');
     // A minute later: still there, nothing moved on to anything.
     run(60000, 1000);
@@ -429,10 +432,10 @@ test('a fresh input skips the entrance to its end (not in its first moments); a 
   });
 });
 
-test('a long WEAPONS list (a Gun Game ladder) gets dense rows; beside the column the long tabs scroll inside the screen, never past it', opts, async () => {
+test('a long WEAPONS list (nine weapons) gets dense rows; beside the column the long tabs scroll inside the screen, never past it', opts, async () => {
   const ladder = ['p9', 'judge', 'vesper', 'kr7', 'warden', 'hammer', 'bulwark', 'longbow', 'knife'];
   const rows = ROWS.map((r) => (r.id === 1 ? { ...r, weapons: ladder.map((id, i) => W(id, 3, id === 'knife' ? 0 : 20, id === 'knife' ? 0 : 8, 1, 300 - i)) } : r));
-  await withPost({ result: resultOf(rows, { mode: 'gungame', teamScores: [27, 0] }), reduced: true }, async ({ q, dom, run }) => {
+  await withPost({ result: resultOf(rows, { mode: 'tdm', teamScores: [27, 0] }), reduced: true }, async ({ q, dom, run }) => {
     run(400);
     dom.pad('ArrowRight');
     assert.equal(q('.sh-rp__weapons').querySelectorAll('.sh-rp__wrow[data-weapon]').length, 9);
@@ -444,14 +447,6 @@ test('a long WEAPONS list (a Gun Game ladder) gets dense rows; beside the column
   assert.match(sheet, /\.sh-rp__wlist\.is-dense \.sh-rp__wrow\s*\{[^}]*min-height:\s*calc\(40 \* var\(--u\)\)/);
   // The shell fetches the chunk while a match loads (screens are built on first use, so the screen cannot).
   assert.match(source('client/src/ui/shell/index.js'), /import\('\.\/matchReport\.js'\)/);
-});
-
-test('a Rise match: the third row on SUMMARY', opts, async () => {
-  const rows = ROWS.map((r) => ({ ...r, downs: r.id === 1 ? 5 : 1, finishes: r.id === 1 ? 7 : 0, rises: r.id === 1 ? 4 : 0 }));
-  await withPost({ result: resultOf(rows, { mode: 'rise' }), reduced: true }, async ({ q }) => {
-    const keys = [...q('.sh-rp').querySelectorAll('.sh-rp__cell')].map((c) => c.dataset.key);
-    assert.deepEqual(keys.slice(-3), ['downs', 'finishes', 'rises']);
-  });
 });
 
 test('report sheet: no blur, clip-path or inset shadow; motion by transform and opacity; four type sizes', () => {

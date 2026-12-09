@@ -11,12 +11,13 @@
 // dropped. WAITING FOR PLAYERS is held for the LOADING phase and never waits behind a timed line.
 
 import { EV } from '../../../../shared/events.js';
-import { ANNOUNCE, PHASE, TEAM, TEAM_NAMES, isRoundMode } from '../../../../shared/constants.js';
+import { ANNOUNCE, MODE, PHASE, TEAM, TEAM_NAMES, isRoundMode, isTeamMode } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { kitPanelFor } from '../../../../shared/economy.js';
 import { aimFeelLabel } from '../../../../shared/aimFeel.js';
 import { h, textCell, intCell, flag, variant, pulse, boundKey } from './util.js';
 import { createGlyph } from './glyphs.js';
+import { goalLine } from '../modeGoal.js';
 
 const ENTER = [{ opacity: 0, transform: 'translate3d(0,6px,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }];
 /** A timed line's longest stay (the brief: 2.0 s or less). */
@@ -30,15 +31,13 @@ export const PRIORITY_KINDS = Object.freeze(new Set(['final', 'near']));
 const TEAM_CLASS = ['is-solo', 'is-alpha', 'is-bravo'];
 
 /**
- * Pre-round terms. Gun Game ends on a knife-rung kill, not the score-limit number. In the modes
- * played in rounds (6.8) the limit counts the rounds won, never the kills.
+ * Pre-round terms: the goal in the mode's own words (the four modes of 6.4). In the modes played in
+ * rounds (6.8) the limit counts the rounds won, never the kills.
  */
 function termsOf(match) {
   const minutes = Math.round(match.timeLimitMs / 60000);
   const clock = minutes > 0 ? `  ·  ${minutes} minute limit` : '';
-  if (match.mode === 'gungame') return `Climb the ladder to the knife${clock}`;
-  if (isRoundMode(match.mode)) return `First to ${match.scoreLimit} rounds${clock}`;
-  return `First to ${match.scoreLimit} kills${clock}`;
+  return `${goalLine(match.mode, match.scoreLimit)}${clock}`;
 }
 
 export function createStatus(hud) {
@@ -63,8 +62,6 @@ export function createStatus(hud) {
   const queue = [];
   let lastKeyPhase = -1;
   let lastKeyDevice = '';
-  /** The Rise start card has held the line since its last frame (index.js hud.cardUp). */
-  let heldByCard = false;
 
   function show(title, sub, tone, ms, kind = '') {
     setTitle(title);
@@ -92,13 +89,6 @@ export function createStatus(hud) {
     const item = { kind, title, sub: sub || '', tone: tone || '', ms: Math.min(ms, LINE_MS), at: hud.now(), priority: PRIORITY_KINDS.has(kind) };
     if (waiting) return;
     const same = queue.findIndex((q) => q.kind === kind);
-    // The Rise start card is up (firstmin-1: one line of status at a time, and the card is it): in turn.
-    if (hud.cardUp) {
-      if (same >= 0) queue[same] = item;
-      else queue.push(item);
-      trim();
-      return;
-    }
     if (lineUntil === 0 || lineKind === kind) {
       showItem(item);
       return;
@@ -148,7 +138,6 @@ export function createStatus(hud) {
   const loadoutLabel = h('span', null, loadout, 'Loadout');
   // No key bound to the loadout: no cap, and the line says where the loadout still is.
   const setLoadoutUnbound = flag(loadoutKey, 'is-unbound');
-  const setLoadoutHidden = flag(loadout, 'is-hidden');
   const setTeam = textCell(teamEl);
   const setTerms = textCell(termsEl);
   const setCount = intCell(countEl, -1);
@@ -189,7 +178,7 @@ export function createStatus(hud) {
     preTeam = S.team;
     preLimit = match.scoreLimit;
     preMap = map;
-    setTeam(match.mode === 'ffa' || match.mode === 'gungame' || match.mode === 'laststanding' || match.mode === 'chamber' || S.team === TEAM.NONE ? 'Every operator for themselves' : `Team ${TEAM_NAMES[S.team]}`);
+    setTeam(!isTeamMode(match.mode) || S.team === TEAM.NONE ? 'Every operator for themselves' : `Team ${TEAM_NAMES[S.team]}`);
     setTeamClass(TEAM_CLASS[S.team] || TEAM_CLASS[0]);
     setTerms(termsOf(match));
   }
@@ -300,15 +289,11 @@ export function createStatus(hud) {
       if (id === liveShownFor) return;
       liveShownFor = id;
     }
-    // The Rise start card is up: it names the mode and the goal; MATCH LIVE under it would be a second banner.
-    if (!hud.cardUp) {
-      const sub = !match ? '' : match.mode === 'gungame' ? 'First kill with the knife wins'
-        : match.mode === 'killconfirmed' ? 'Take the tags, take the round'
-        : match.mode === 'laststanding' ? 'The last one standing takes the round'
-        : rounds ? 'The side ahead in rounds takes the match'
-        : `First to ${match.scoreLimit} kills`;
-      announce('live', rounds && liveRound > 1 ? `Round ${liveRound}` : 'Match live', sub, 'is-accent');
-    }
+    const sub = !match ? '' : rounds ? 'The side ahead in rounds takes the match'
+      : match.mode === MODE.DEMOLITION ? 'Plant the bomb, take the match'
+      : match.mode === MODE.STRONGHOLD ? 'Hold the site, take the match'
+      : goalLine(match.mode, match.scoreLimit);
+    announce('live', rounds && liveRound > 1 ? `Round ${liveRound}` : 'Match live', sub, 'is-accent');
     // Muted from an earlier session (the M key, Settings): say so, or a match is silent with nothing to tell why
     // (under the card it waits for it, review).
     if (isSilent()) announceSound(true, !hud.ctx.settings?.get?.('muted'));
@@ -374,7 +359,7 @@ export function createStatus(hud) {
       return;
     }
     const team = game.getTeamOf(game.getLocalId());
-    const label = match && match.mode === 'gungame' ? 'Gun Game' : team === TEAM.NONE ? 'Free-for-all' : `Team ${TEAM_NAMES[team]}`;
+    const label = team === TEAM.NONE ? 'Free-for-all' : `Team ${TEAM_NAMES[team]}`;
     announce('join', label, 'Match in progress', team === TEAM.NONE ? '' : 'is-friendly');
   });
 
@@ -382,7 +367,6 @@ export function createStatus(hud) {
     /** Dev / preview entry: show any line. */
     show,
     update(S) {
-      setLoadoutHidden(S.game.getMatch()?.mode === 'gungame');
       // The kit, named: what the player takes into the match, and what the L key changes.
       const kit = kitOf(S);
       if (kit !== lastKit) {
@@ -418,9 +402,9 @@ export function createStatus(hud) {
       }
       // Status line: WAITING FOR PLAYERS holds while the phase is LOADING; anything else times out. Its
       // title alone (firstmin-1: "WAITING FOR PLAYE… · STARTS WHEN EVERYONE HAS LOAD…" was clipped), and
-      // never in a guided match (nobody else is loading) nor under the Rise start card.
+      // never in a guided match (nobody else is loading).
       const match = S.game.getMatch();
-      if (S.phase === PHASE.LOADING && !match?.guided && !hud.cardUp) {
+      if (S.phase === PHASE.LOADING && !match?.guided) {
         if (!waiting) {
           queue.length = 0;
           show('Waiting for players', '', '', 0, 'wait');
@@ -432,23 +416,6 @@ export function createStatus(hud) {
         lineKind = '';
         current = null;
         setLineOn(false);
-      } else if (hud.cardUp) {
-        // The card came over a timed line: the line goes (what is queued waits for the card).
-        heldByCard = true;
-        if (lineUntil !== 0) {
-          lineUntil = 0;
-          lineKind = '';
-          current = null;
-          setLineOn(false);
-        }
-      } else if (heldByCard) {
-        // The card has gone: what it held is news from now (review: the card outlasts STALE_MS, so a side line
-        // or the sound line queued under it was dropped as stale), and the first of it shows.
-        heldByCard = false;
-        for (const q of queue) q.at = S.now;
-        lineUntil = 0;
-        const next = nextLine(S.now);
-        if (next) showItem(next);
       } else if ((lineUntil !== 0 && S.now >= lineUntil) || (lineUntil === 0 && queue.length > 0)) {
         // A line's time is up, or the card has gone with news queued behind it: the next one that is still news.
         lineUntil = 0;
@@ -460,10 +427,9 @@ export function createStatus(hud) {
       }
 
       // Pre-round: the team splash and match terms above the crosshair, the countdown and the
-      // loadout hint below it. The loadout hint is also there while waiting for players. A Rise match has
-      // its start card there instead (rise.js, firstmin-1): never TEAM CROWN / FIRST TO 50 KILLS.
+      // loadout hint below it. The loadout hint is also there while waiting for players.
       const preOn = S.phase === PHASE.PREROUND && !!match;
-      const upperOn = preOn && match.mode !== 'rise';
+      const upperOn = preOn;
       if (setUpperOn(upperOn) && upperOn) preEnter.play();
       const lowerOn = preOn || (S.phase === PHASE.LOADING && S.alive);
       setLowerOn(lowerOn);
@@ -502,7 +468,6 @@ export function createStatus(hud) {
       queue.length = 0;
       waiting = false;
       preMatch = -1;
-      heldByCard = false;
       setCount(-1);
       setResumeOn(false);
     },

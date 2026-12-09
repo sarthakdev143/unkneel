@@ -5,17 +5,12 @@
 // brass), the rest of them as small chips in one row under it ("HEADSHOT · LONGSHOT · REVENGE"). It snaps
 // in (130 ms) and out (180 ms) on transform and opacity alone; under reduced motion it only fades.
 // - A stamp of a higher tier replaces the one standing; a lower one joins its chips instead.
-// - UNKNEELED takes over from RISEN in the rise's one beat: it lands as RISEN starts lifting away
-//   (RISE_HANDOFF_MS, RISE_LIFT of RISE_BEAT_MS), below it, so RISEN goes up as UNKNEELED comes down,
-//   with no dead air and no flash of its own (the flash and the duck are the rise's).
 // - The killfeed: a kill that earned a rare medal (or a streak word from 5 up) carries its word after
-//   the victim, in the brass, for everyone (feed.addDecorator). UNKNEELED gets none: RISE's own line
-//   "B UNKNEELED" already says it.
+//   the victim, in the brass, for everyone (feed.addDecorator).
 // - A death clears the stamp.
 
 import './hudMedals.css';
 import { EV } from '../../../../shared/events.js';
-import { RISE_BEAT_MS, RISE_LIFT } from '../../../../shared/riseBeat.js';
 import { killMedals, medalInfo, medalTier, streakLine } from '../../../../shared/medals.js';
 import { h, textCell, flag, variant, pulse } from './util.js';
 
@@ -25,12 +20,13 @@ export const STAMP_IN_MS = 170;
 export const STAMP_OUT_MS = 180;
 /** Chips under the stamp at most (the rest are dropped: the stamp stays one read). */
 export const MAX_CHIPS = 3;
-/** UNKNEELED lands this long after its kill: as RISEN lifts away (shared/riseBeat.js RISE_LIFT). */
-export const RISE_HANDOFF_MS = Math.round(RISE_BEAT_MS * RISE_LIFT);
 const RANK = Object.freeze({ common: 1, skill: 2, rare: 3 });
 const TIER_CLASS = Object.freeze({ common: 'is-common', skill: 'is-skill', rare: 'is-rare' });
 
-/** The killfeed word of a kill: its best rare medal or rare streak step, never UNKNEELED (RISE's line says it). */
+/**
+ * The killfeed word of a kill: its best rare medal or rare streak step. The Rise medal (UNKNEELED)
+ * is not one of them: no mode of 6.4 is played on your knees, so it never carries a word in the feed.
+ */
 export function feedTag(bits, streak) {
   const k = killMedals(bits, streak);
   const rare = k.ids.filter((id) => id !== 'unkneeled' && medalTier(id) === 'rare');
@@ -66,8 +62,6 @@ export function createMedals(hud, feed) {
   let leaving = 0;
   let bestId = '';
   const chipIds = [];
-  /** A stamp waiting (UNKNEELED during the rise's beat): its kill's medals and when it is due. */
-  let due = null;
 
   function chipText() {
     let s = '';
@@ -113,7 +107,6 @@ export function createMedals(hud, feed) {
     until = 0;
     leaving = 0;
     bestId = '';
-    due = null;
     chipIds.length = 0;
     enter.stop();
     leave.stop();
@@ -125,12 +118,7 @@ export function createMedals(hud, feed) {
     if (p.killerRelation !== 'self' || p.victimRelation === 'self') return;
     const k = killMedals(p.medals | 0, p.streak | 0);
     if (!k.best) return;
-    const now = hud.now();
-    if (k.unkneeled) {
-      due = { k, at: now + RISE_HANDOFF_MS };
-      return;
-    }
-    show(k, now);
+    show(k, hud.now());
   });
   hud.on(EV.LOCAL_DIED, clear);
 
@@ -144,11 +132,6 @@ export function createMedals(hud, feed) {
   return {
     update(S) {
       const now = S.now;
-      if (due && now >= due.at) {
-        const k = due.k;
-        due = null;
-        show(k, now);
-      }
       if (rank > 0 && now >= until && leaving === 0) {
         leaving = now + STAMP_OUT_MS;
         leave.play();

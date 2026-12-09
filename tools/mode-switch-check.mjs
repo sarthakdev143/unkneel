@@ -1,7 +1,9 @@
 // The mode switching (CONTRACT 4.2, 9.12): the mode a player chose is the mode that is played. Four
 // ways in, and all four are checked here against the SERVER's own room, not against what the screen
 // says:
-//   1. Home's mode picker: the card that is chosen is the mode the match opens in.
+//   1. Home's mode picker: the plate that is chosen is the mode the match opens in (the grid itself
+//      is checked too: one plate per mode, in Home's order, the chosen one lit, and each plate
+//      naming its mode, its shape and what it is won by).
 //   2. The private room's panel: the mode the browser plays is the mode the new room plays.
 //   3. The lobby: the mode strip is there, in the room, and a press on it is the room's new mode.
 //   4. A portal launch (CrazyGames): the browser's chosen mode travels with the launch's Quick Play.
@@ -13,6 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
+import { DEFAULT_SCORE_LIMIT, MODE_NAMES, MODE_TEAM_SIZE, MAX_PLAYERS } from '../shared/constants.js';
+import { HOME_MODES, DEFAULT_HOME_MODE } from '../client/src/core/homeMode.js';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const arg = (name, fallback) => {
@@ -27,6 +31,13 @@ const SHOTS = arg('shots', '');
 const HEADED = !process.argv.includes('--headless');
 const executablePath = arg('chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
+
+/**
+ * What a plate says about its mode, read from the shared tables (never a number fitted to one
+ * sample): the shape of the match (six a side, twelve alone, five a side) and what it is won by.
+ */
+const shapeOf = (id) => (MODE_TEAM_SIZE[id] ? `${MODE_TEAM_SIZE[id]} v ${MODE_TEAM_SIZE[id]}` : `${MAX_PLAYERS} SOLO`);
+const conditionOf = (id) => (id === 'bomb' ? 'PLANT OR DEFUSE' : id === 'sitehold' ? 'HOLD THE SITE' : `FIRST TO ${DEFAULT_SCORE_LIMIT[id]} KILLS`);
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -96,15 +107,47 @@ const base = `http://127.0.0.1:${PORT}/`;
   await page.goto(base, { waitUntil: 'load' });
   await page.waitForSelector('[data-id="play"]', { timeout: 60000 });
   await page.click('[data-id="modes"]');
-  await page.waitForSelector('[data-id="mode-tdm"]', { timeout: 15000 });
+  await page.waitForSelector('.sh-mode__grid', { timeout: 15000 });
   if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, 'mode-picker.png') });
-  await page.click('[data-id="mode-tdm"]');
+  // The grid: one plate per mode, in the order Home offers them (HOME_MODES), and the browser's own
+  // choice lit. Each plate says what its mode IS, so it is read against the shared tables.
+  const plates = await page.evaluate(() => [...document.querySelectorAll('.sh-mode__grid .sh-mode__card')].map((c) => ({
+    id: c.dataset.id,
+    lit: c.classList.contains('is-sel'),
+    checked: c.getAttribute('aria-checked'),
+    name: c.querySelector('.sh-mode__name')?.textContent?.trim() || '',
+    shape: c.querySelector('.sh-mode__shape')?.textContent?.trim() || '',
+    condition: c.querySelector('.sh-mode__condition')?.textContent?.trim() || '',
+  })));
+  const stored = await page.evaluate(() => { try { return localStorage.getItem('unkneel.homeMode') || ''; } catch { return ''; } });
+  const chosen = HOME_MODES.includes(stored) ? stored : DEFAULT_HOME_MODE;
+  check('the picker: one plate per mode, in the order Home offers them',
+    plates.map((p) => p.id).join(',') === HOME_MODES.map((id) => `mode-${id}`).join(','),
+    plates.map((p) => p.id).join(','));
+  const lit = plates.filter((p) => p.lit);
+  check('the picker: the chosen plate is lit and the others are not',
+    lit.length === 1 && lit[0].id === `mode-${chosen}` && lit[0].checked === 'true'
+      && plates.every((p) => p.checked === (p.id === lit[0].id ? 'true' : 'false')),
+    JSON.stringify(plates.map((p) => [p.id, p.lit, p.checked])));
+  for (const plate of plates) {
+    const id = plate.id.replace(/^mode-/, '');
+    if (!HOME_MODES.includes(id)) continue;
+    check(`the picker: the ${MODE_NAMES[id]} plate names its mode`, plate.name === MODE_NAMES[id], plate.name);
+    check(`the picker: the ${MODE_NAMES[id]} plate states what it is won by`, plate.condition === conditionOf(id),
+      `${plate.condition} (want ${conditionOf(id)})`);
+    check(`the picker: the ${MODE_NAMES[id]} plate states the shape of the match`, plate.shape === shapeOf(id),
+      `${plate.shape} (want ${shapeOf(id)})`);
+  }
+  // A press on a plate chooses it, and the foot's note names the mode that will be played.
+  await page.click('[data-id="mode-ffa"]');
+  const note = (await page.textContent('.sh-mode__note')) || '';
+  check('the picker: a press on a plate names that mode in the foot', note.includes(MODE_NAMES.ffa), note);
   await page.click('[data-id="play-mode"]');
   const room = await waitForRoom(before);
   const playing = await waitForMatch(room);
-  check('the picker: the mode chosen is the mode the match opens in', !!playing && playing.settings.mode === 'tdm' && playing.match.mode.id === 'tdm',
+  check('the picker: the mode chosen is the mode the match opens in', !!playing && playing.settings.mode === 'ffa' && playing.match.mode.id === 'ffa',
     playing ? `room mode ${playing.settings.mode}, match mode ${playing.match.mode.id}` : 'no match');
-  if (playing) check('the picker: the score limit is that mode\'s default', playing.settings.scoreLimit === 5, `limit ${playing.settings.scoreLimit}`);
+  if (playing) check('the picker: the score limit is that mode\'s default', playing.settings.scoreLimit === DEFAULT_SCORE_LIMIT.ffa, `limit ${playing.settings.scoreLimit}`);
   await page.close();
 }
 
@@ -123,7 +166,7 @@ const base = `http://127.0.0.1:${PORT}/`;
   const room = await waitForRoom(before);
   check('the private room: the room plays the chosen mode, not a fixed one', !!room && room.settings.mode === 'tdm',
     room ? `room mode ${room.settings.mode}` : 'no room');
-  if (room) check('the private room: the score limit is that mode\'s default', room.settings.scoreLimit === 5, `limit ${room.settings.scoreLimit}`);
+  if (room) check('the private room: the score limit is that mode\'s default', room.settings.scoreLimit === DEFAULT_SCORE_LIMIT.tdm, `limit ${room.settings.scoreLimit}`);
   await page.close();
 }
 
@@ -148,7 +191,7 @@ const base = `http://127.0.0.1:${PORT}/`;
   const playing = await waitForMatch(room);
   check('the lobby: the match opens in the mode the strip shows', !!playing && playing.match.mode.id === 'ffa',
     playing ? `match mode ${playing.match.mode.id}` : 'no match');
-  if (playing) check('the lobby: the score limit is the new mode\'s default', playing.settings.scoreLimit === 5, `limit ${playing.settings.scoreLimit}`);
+  if (playing) check('the lobby: the score limit is the new mode\'s default', playing.settings.scoreLimit === DEFAULT_SCORE_LIMIT.ffa, `limit ${playing.settings.scoreLimit}`);
   await page.close();
 }
 

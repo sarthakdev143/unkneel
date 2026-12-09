@@ -298,7 +298,5 @@ export function uiSounds() {
   // stand here left the game with the rest of the celesta (wave 14), so the tools and the tests render the
   // air before the ping, never a tone in its place.
   list.push({ id: 'hit:confirm', cat: 'feedback', variants: 1, heavy: false, render: () => hush(0x6de1c16) });
-  // After it, for the same reason: RISE's rise, whose fallback is the big medal's bells.
-  add('sting:rise', 'alert', 1, 0.6, STING.medal_big, true);
   return list;
 }

@@ -1,6 +1,6 @@
 // The killcam's frame (CONTRACT 9.13, 7.5 "Killcam"), a chunk of its own the HUD loads with the first
-// online match: a thin letterbox, a small KILLCAM tag (and the shot's word in a two-shot: DROPPED, then
-// FINISHED), who did it in the death card's quiet type, the gun and the health they had left and the
+// online match: a thin letterbox, a small KILLCAM tag, who did it in the death card's quiet type, the gun and
+// the health they had left and the
 // medals they earned on you held for the moment, a 2 px progress hairline, the keys (skip, loadout), the
 // killer's own small reticle and its hit ticks. Everything else of the HUD steps aside while it plays
 // (the kill feed and the chat stay). All from game.getReplay(); writes only on change; motion is
@@ -16,9 +16,8 @@ import './hudKillcam.css';
 import { momentLine, plateName, potmLine } from './killcamText.js';
 import { EV } from '../../../../shared/events.js';
 
-/** The tag's word and the plate's kicker per shot. */
-const WORD = Object.freeze({ killed: '', dropped: 'Dropped', finished: 'Finished', bled: 'Dropped' });
-const KICKER = Object.freeze({ killed: 'Killed by', dropped: 'Dropped by', finished: 'Finished by', bled: 'Dropped by' });
+/** The plate's kicker: who did it. */
+const KICKER = 'Killed by';
 /** The moment's line comes in at this point of the clip (the slowed run into the kill). */
 const MOMENT_AT = 0.62;
 /** Play of the Match's title. */
@@ -37,9 +36,6 @@ export function createKillcam(hud, u) {
   const bottom = h('div', 'hud-kc__bar hud-kc__bar--bottom', el);
   const tag = h('div', 'hud-kc__tag', el);
   const setTagMain = textCell(h('span', 'hud-kc__tagmain', tag), 'Killcam');
-  const wordEl = h('span', 'hud-kc__word', tag);
-  const setWord = textCell(wordEl);
-  const setHasWord = flag(tag, 'has-word');
 
   const plate = h('div', 'hud-kc__plate', el);
   const setKicker = textCell(h('div', 'hud-kc__kicker', plate));
@@ -58,7 +54,6 @@ export function createKillcam(hud, u) {
   const boardKey = h('span', 'hud-kc__key', keys);
   const setBoardKey = textCell(boardKey, 'L');
   const boardLabel = h('span', 'hud-kc__keylabel', keys, 'Loadout');
-  // Gun Game equips the ladder: its loadout key does nothing (index.js), so it is not offered.
   const setBoardKeyOff = flag(boardKey, 'is-off');
   const setBoardLabelOff = flag(boardLabel, 'is-off');
 
@@ -150,8 +145,8 @@ export function createKillcam(hud, u) {
         codes = null;
         setSkipKey(boundKey(ctx, 'jump', 'Space') || 'Space');
         setBoardKey(boundKey(ctx, 'loadout', 'L') || 'L');
-        // Gun Game's ladder, and Play of the Match (the match is over): no loadout key.
-        const noBoard = staged || S.game?.getMatch?.()?.mode === 'gungame';
+        // Play of the Match (the match is over): no loadout key.
+        const noBoard = staged;
         setBoardKeyOff(noBoard);
         setBoardLabelOff(noBoard);
         if (isPotm) {
@@ -195,24 +190,19 @@ export function createKillcam(hud, u) {
       if (r.shot !== shot) {
         shot = r.shot;
         if (isPotm) {
-          setWord('');
-          setHasWord(false);
           setKicker('');
           setName(r.subjectName || r.killerName || '');
           setMoment(potmLine(r));
           setMedals('');
         } else {
-          const word = r.shots > 1 || r.label === 'bled' ? WORD[r.label] || '' : '';
-          setWord(word);
-          setHasWord(word !== '');
-          setKicker(KICKER[r.label] || 'Killed by');
+          setKicker(KICKER);
           setName(plateName(r));
           setMoment(momentLine(r));
-          setMedals(r.label === 'dropped' ? '' : r.medals.join('  ·  '));
+          setMedals(r.medals.join('  ·  '));
         }
       }
       // The moment: the gun, the health left, the medals, as the clip slows into the kill (Play of the Match: its words throughout).
-      setMomentOn(isPotm ? r.phase === 'play' : r.label !== 'dropped' && (r.progress >= MOMENT_AT || r.held) && r.phase === 'play');
+      setMomentOn(isPotm ? r.phase === 'play' : (r.progress >= MOMENT_AT || r.held) && r.phase === 'play');
       setFill(r.progress);
       // The killer's reticle, off while it aims down its sights (its gun's sights are the aim) or through the scope.
       const subject = S.game?.getViewSubject?.();

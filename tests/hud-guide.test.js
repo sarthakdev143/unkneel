@@ -134,12 +134,6 @@ test("dead, nothing is prompted: the death card's own loadout line is the only o
   assert.deepEqual(run(almost, 0, 8, { alive: false, mag: 10 }), [':'], 'not even a step that is due');
 });
 
-test('RISE (the guided first match is Rise): on the knees nothing is prompted; a prompt on screen goes and comes back after the rise', () => {
-  const g = createGuide();
-  assert.deepEqual(run(g, 0, 3), [':', 'move:show']);
-  assert.deepEqual(run(g, 3.05, 12, { downed: true }), [':'], 'downed: no MOVE (it cannot), no other prompt either');
-  assert.deepEqual(run(g, 12.05, 16, { downed: false }), [':', 'move:show'], 'risen: still relevant, so it comes back after its wait');
-});
 
 test('a prompt nobody acts on rests after MAX_SHOW seconds on screen, and the next one gets its turn', () => {
   const g = createGuide();
@@ -314,7 +308,6 @@ if (canStubCss) {
 }
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const { createHud } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null };
-const { START_CARD_MS } = canStubCss ? await import('../client/src/ui/hud/rise.js') : { START_CARD_MS: 0 };
 const mapDef = await loadMap('testrange');
 
 // Team Deathmatch by default: a Rise match opens on its start card (rise.js, firstmin-1), which holds the prompts
@@ -399,31 +392,6 @@ test('widget: a brand-new player who pressed TEAM DEATHMATCH first plays Team De
   assert.deepEqual(h.errors, []);
 });
 
-test('widget: in the guided Rise match, going down puts the prompt away, and the kneel (crouched, the sidearm in hand) teaches nothing; firing from the knees counts', opts, async () => {
-  const h = hudHarness({ mode: 'rise' });
-  await h.hud.loadRise();
-  h.game.phase = PHASE.LIVE;
-  h.seconds(2.5);
-  assert.equal(h.on(), false, 'the start card first (firstmin-1): the prompts wait for it');
-  h.seconds(START_CARD_MS / 1000);
-  assert.equal(h.on(), true);
-  assert.equal(h.words(), 'W A S D Move');
-  // Dropped: the sim kneels the player (CROUCH held) with the sidearm in hand.
-  Object.assign(h.game.state, { downed: true, crouched: true, slot: 1 });
-  h.seconds(0.2);
-  assert.equal(h.on(), false, 'on the knees: the HUD\'s own Rise line has the screen');
-  h.seconds(8);
-  assert.equal(h.on(), false, 'and nothing comes while down');
-  h.events.emit(EV.LOCAL_FIRE, {});
-  assert.deepEqual(onb.tipsDone(), ['fire'], 'firing is the player\'s own; the kneel\'s crouch and sidearm are not');
-  assert.deepEqual(h.errors, []);
-  // Risen: up, the primary back; the prompts come back (fire was done on the knees, so AIM DOWN SIGHTS,
-  // the shorter wait, comes before MOVE).
-  Object.assign(h.game.state, { downed: false, crouched: false, slot: 0 });
-  h.seconds(2.5);
-  assert.equal(h.on(), true);
-  assert.equal(h.words(), 'RMB Aim down sights');
-});
 
 test('widget: a steady prompt writes nothing; moving puts it away (done beat, then gone) and the done set is kept', opts, () => {
   const h = hudHarness();

@@ -314,9 +314,6 @@
   border-radius: 0;
   background: none;
 }
-.hud-death__loadout.is-hidden {
-  display: none;
-}
 .hud-death__loadout {
   display: inline-flex;
   align-items: baseline;

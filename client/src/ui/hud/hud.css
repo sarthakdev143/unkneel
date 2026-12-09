@@ -271,14 +271,6 @@
   font-stretch: var(--bl-width-item);
   text-transform: uppercase;
 }
-/* minmax(0, 1fr) lets the sides shrink so a long rung line keeps the centre.
-   TDM and FFA stay on the rule above: at portal iframe sizes their names must not ellipsize. */
-.hud-score.is-gungame {
-  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
-}
-.hud-score.is-gungame .hud-score__clock {
-  width: max-content;
-}
 .hud-score__side {
   display: grid;
   grid-template-columns: auto auto;
@@ -441,11 +433,6 @@
   text-transform: uppercase;
   color: var(--hud-text-2);
   white-space: nowrap;
-}
-/* Gun Game's limit line is the rung and the next gun: tighter, so the callsigns either side keep room. */
-.hud-score.is-gungame .hud-score__limit {
-  margin-right: calc(var(--bl-track-item) * -1);
-  letter-spacing: var(--bl-track-item);
 }
 .hud-score__clock.is-open .hud-score__time {
   display: none;
@@ -749,8 +736,8 @@
 .hud-feed__box.is-note .hud-feed__glyph {
   display: none;
 }
-/* Words in place of the weapon (RISE's lines: hudRise.css shows them), and the words after the second
-   name (MOST WANTED's lines: hudBounty.css shows them). */
+/* Words in place of the weapon, and the words after the second name (MOST WANTED's lines:
+   hudBounty.css shows them). */
 .hud-feed__verb,
 .hud-feed__tail {
   display: none;

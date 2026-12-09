@@ -22,7 +22,7 @@ before(async () => {
 });
 
 /** A match of one mode with a set of players, for the pay (the ledger is the server's own). */
-function fakeMatch(players, mode = 'tdm') {
+function fakeMatch(players, mode = 'bomb') {
   return { mode: { id: mode }, players: new Map(players.map((p) => [p.id, p])) };
 }
 
@@ -40,7 +40,7 @@ function fakePlayer(id, team, { kills = 0, roundScore = 0, credits = START_CREDI
 // ------------------------------------------------------------- the ledger ---
 
 test('the buy phase opens with the starting credits, the kit the player brought, and nothing paid for it', () => {
-  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  const h = createHarness({ humans: 2, settings: { mode: 'bomb', botCount: 0, rounds: 5 } });
   h.tick();
   const c = h.clients[0];
   const mp = h.player(c);
@@ -55,7 +55,7 @@ test('the buy phase opens with the starting credits, the kit the player brought,
 });
 
 test('a purchase costs its price, moves the kit and the balance together, and the server says so', () => {
-  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  const h = createHarness({ humans: 2, settings: { mode: 'bomb', botCount: 0, rounds: 5 } });
   h.tick();
   const c = h.clients[0];
   const mp = h.player(c);
@@ -71,7 +71,7 @@ test('a purchase costs its price, moves the kit and the balance together, and th
 });
 
 test('the refund rule: a swap costs the difference, and a swap that costs less gives the difference back', () => {
-  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  const h = createHarness({ humans: 2, settings: { mode: 'bomb', botCount: 0, rounds: 5 } });
   h.tick();
   const c = h.clients[0];
   const mp = h.player(c);
@@ -92,7 +92,7 @@ test('the refund rule: a swap costs the difference, and a swap that costs less g
 });
 
 test('a purchase of the item already in that slot changes nothing and is not charged', () => {
-  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  const h = createHarness({ humans: 2, settings: { mode: 'bomb', botCount: 0, rounds: 5 } });
   h.tick();
   const c = h.clients[0];
   const mp = h.player(c);
@@ -104,7 +104,7 @@ test('a purchase of the item already in that slot changes nothing and is not cha
 });
 
 test('a purchase the balance cannot cover is refused and changes nothing', () => {
-  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  const h = createHarness({ humans: 2, settings: { mode: 'bomb', botCount: 0, rounds: 5 } });
   h.tick();
   const c = h.clients[0];
   const mp = h.player(c);
@@ -119,7 +119,7 @@ test('a purchase the balance cannot cover is refused and changes nothing', () =>
 });
 
 test('an item that is not sold in that slot is refused', () => {
-  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  const h = createHarness({ humans: 2, settings: { mode: 'bomb', botCount: 0, rounds: 5 } });
   h.tick();
   const c = h.clients[0];
   const mp = h.player(c);
@@ -132,7 +132,7 @@ test('an item that is not sold in that slot is refused', () => {
 });
 
 test('the buy phase is the pre-round: outside it, a purchase is refused', () => {
-  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  const h = createHarness({ humans: 2, settings: { mode: 'bomb', botCount: 0, rounds: 5 } });
   h.run(PREROUND_MS / 1000 + 0.5);
   const c = h.clients[0];
   const mp = h.player(c);
@@ -166,7 +166,7 @@ function respawned(h) {
 }
 
 test('the quick buy: in the spawn swap window a purchase applies at once', () => {
-  const h = createHarness({ humans: 3, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  const h = createHarness({ humans: 3, settings: { mode: 'bomb', botCount: 0, rounds: 5 } });
   const { c, mp } = respawned(h);
   const before = mp.credits;
   c.send(C2S.BUY, { slot: 'tactical', id: 'smoke' });
@@ -178,7 +178,7 @@ test('the quick buy: in the spawn swap window a purchase applies at once', () =>
 });
 
 test('the quick buy ends with its window: a purchase after it is refused', () => {
-  const h = createHarness({ humans: 3, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  const h = createHarness({ humans: 3, settings: { mode: 'bomb', botCount: 0, rounds: 5 } });
   const { c, mp } = respawned(h);
   h.run(SPAWN_SWAP_MS / 1000 + 0.2);
   assert.ok(!swapOpen(h.match, mp), 'the window has closed');
@@ -192,7 +192,7 @@ test('the quick buy ends with its window: a purchase after it is refused', () =>
 });
 
 test('a dead player\'s board: the kit they buy is the kit they spawn with', () => {
-  const h = createHarness({ humans: 3, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  const h = createHarness({ humans: 3, settings: { mode: 'bomb', botCount: 0, rounds: 5 } });
   h.run(PREROUND_MS / 1000 + 0.5);
   const c = h.clients[0];
   const mp = h.player(c);
@@ -212,7 +212,7 @@ test('a dead player\'s board: the kit they buy is the kit they spawn with', () =
 });
 
 test('the buy window closes with the round: a dead player cannot buy once the match is over', () => {
-  const h = createHarness({ humans: 3, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  const h = createHarness({ humans: 3, settings: { mode: 'bomb', botCount: 0, rounds: 5 } });
   h.run(PREROUND_MS / 1000 + 0.5);
   const c = h.clients[0];
   const mp = h.player(c);
@@ -233,7 +233,7 @@ test('the buy window closes with the round: a dead player cannot buy once the ma
 });
 
 test('a mode with no economy has no buy phase at all', () => {
-  const h = createHarness({ humans: 2, settings: { mode: 'gungame', botCount: 0, scoreLimit: 12 } });
+  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0 } });
   h.tick();
   const c = h.clients[0];
   const mp = h.player(c);
@@ -292,7 +292,7 @@ test('the kills scored in the round are paid for, and the balance never goes pas
 });
 
 test('the pay reaches the player: the round\'s end tells it the balance it carries into the next round', () => {
-  const h = createHarness({ humans: 2, settings: { mode: 'tdm', botCount: 0, scoreLimit: 3 } });
+  const h = createHarness({ humans: 2, settings: { mode: 'bomb', botCount: 0, rounds: 5 } });
   h.run(PREROUND_MS / 1000 + 0.5);
   const c = h.clients[0];
   const mp = h.player(c);

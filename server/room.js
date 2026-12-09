@@ -404,7 +404,7 @@ export class Room {
 
   /**
    * A dead player on the loadout board holds its respawn (CONTRACT 9.12): honoured only while that
-   * player is dead in a match with loadouts (not Gun Game), cleared at its spawn, and never past
+   * player is dead in a match, cleared at its spawn, and never past
    * RESPAWN_HOLD_MAX after the death (stepRegenAndRespawn). Anything else is ignored, without an error.
    * @param {number} id @param {boolean} on
    */

@@ -166,7 +166,7 @@ test('the menu: real buttons in one Up / Down group, in the drawn order, Resume 
     assert.equal(menu.dataset.nav, 'v', 'the arrows and the d-pad walk it');
     const items = all(menu, 'sh-pause__item');
     assert.deepEqual(items.map((b) => b.tagName), ['BUTTON', 'BUTTON', 'BUTTON', 'BUTTON', 'BUTTON'], 'pad A clicks a focused button');
-    assert.deepEqual(items.map((b) => dom.textOf(b)), ['Resume', 'Buy', 'Settings', 'Controls', 'Leave match'], 'the kit line says Buy in an economy match (6.9)');
+    assert.deepEqual(items.map((b) => dom.textOf(b)), ['Resume', 'Loadout', 'Settings', 'Controls', 'Leave match'], 'the kit line says Loadout outside the economy (6.9)');
     assert.equal(view.focusTarget(), items[0], 'Resume takes the first focus');
     assert.equal(items[0].dataset.navFirst, '', 'and is where the first arrow lands');
     assert.ok(items[4].classList.contains('sh-pause__item--leave'));
@@ -178,7 +178,7 @@ test('each item does what it says; Resume closes by the player\'s hand (the lock
   await withPause(({ dom, view, calls }) => {
     const items = all(view.el, 'sh-pause__item');
     for (const b of items) b.fire('click');
-    assert.deepEqual(calls, ['close:true', 'open:buy', 'open:settings', 'open:controls'], 'LEAVE MATCH never leaves on its own; the kit line opens the buy board');
+    assert.deepEqual(calls, ['close:true', 'open:loadout', 'open:settings', 'open:controls'], 'LEAVE MATCH never leaves on its own; the kit line opens the Arsenal');
     const ask = all(view.el, 'sh-confirm')[0];
     assert.equal(ask.hidden, false, 'it asks');
     assert.equal(dom.textOf(all(ask, 'sh-confirm__ask')[0]), "Leave the match? You lose this match's XP.");
@@ -198,16 +198,16 @@ test('each item does what it says; Resume closes by the player\'s hand (the lock
 test('the kit line: an economy match says Buy and opens the buy board; a mode with no economy says Loadout and opens the Arsenal', domOpts, async () => {
   await withPause(({ dom, view, calls }) => {
     const items = all(view.el, 'sh-pause__item');
-    assert.equal(dom.textOf(items[1]), 'Buy', 'an economy match (a TDM): the kit is bought, not chosen (6.9)');
+    assert.equal(dom.textOf(items[1]), 'Buy', 'an economy match (Demolition): the kit is bought, not chosen (6.9)');
     items[1].fire('click');
     assert.deepEqual(calls, ['open:buy'], 'the buy board, not the Arsenal');
-  });
+  }, {}, 'bomb');
   await withPause(({ dom, view, calls }) => {
     const items = all(view.el, 'sh-pause__item');
     assert.equal(dom.textOf(items[1]), 'Loadout', 'a mode with no economy: the Arsenal is the kit screen');
     items[1].fire('click');
     assert.deepEqual(calls, ['open:loadout']);
-  }, {}, 'gungame');
+  }, {}, 'tdm');
 });
 
 test('one selection: the pointer moves the focus, so the tick follows the mouse and the keys alike', domOpts, async () => {
@@ -222,7 +222,7 @@ test('one selection: the pointer moves the focus, so the tick follows the mouse 
 test('the header: map and mode, the team scores and the clock', domOpts, async () => {
   await withPause(({ dom, view }) => {
     view.show();
-    assert.equal(dom.textOf(all(view.el, 'sh-pause__where')[0]), 'Drydock  /  Team Deathmatch');
+    assert.equal(dom.textOf(all(view.el, 'sh-pause__where')[0]), 'Drydock  /  Classic');
     assert.deepEqual(all(view.el, 'sh-pause__points').map((n) => dom.textOf(n)), ['34', '29']);
     assert.equal(dom.textOf(all(view.el, 'sh-pause__clock')[0]), '4:12');
     assert.equal(dom.textOf(all(view.el, 'sh-pause__title')[0]), 'Paused');

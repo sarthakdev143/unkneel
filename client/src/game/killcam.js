@@ -18,7 +18,7 @@
 // lead finds them ready. No clip (a late joiner, nothing scored): MATCH_END at once, as before.
 
 import { EV } from '../../../shared/events.js';
-import { BUTTON, PFLAG, MEDALS, medalIds } from '../../../shared/constants.js';
+import { BUTTON, MODE, PFLAG, MEDALS, medalIds } from '../../../shared/constants.js';
 import { WEAPONS, WEAPON_IDS, MELEE, EQUIPMENT, EQUIPMENT_IDS, CAUSE_IDS, causeName } from '../../../shared/weapons.js';
 import { verticalFov, adsFov } from '../../../shared/ballistics.js';
 import { aimFeel, scopeOverlayFor, scopeAlpha } from '../../../shared/aimFeel.js';
@@ -85,7 +85,7 @@ export function createKillcam(g) {
   /** The HUD's record (getReplay): kept current while a killcam runs, `active` false otherwise. */
   const hud = {
     active: false, phase: 'idle', kind: 'killcam', shot: 0, shots: 0, label: 'killed', subjectId: 0, subjectName: '', killerId: 0, killerName: '',
-    dropperId: 0, dropperName: '', cause: '', weapon: '', headshot: false, killerHp: 0, medals: NONE, progress: 0, held: false, rate: 1, scoped: false,
+    cause: '', weapon: '', headshot: false, killerHp: 0, medals: NONE, progress: 0, held: false, rate: 1, scoped: false,
     /** The slow-motion beat (7.5): how far the time is bent (0..1) under the outcome's card. */
     slow: 0,
     /** The world's time factor under the outcome's card (1, or the bend's rate). */
@@ -144,7 +144,7 @@ export function createKillcam(g) {
   function enemies(a, b) {
     if (a === b) return false;
     const mode = clip ? clip.mode : '';
-    if (mode === 'ffa' || mode === 'gungame' || mode === 'laststanding' || mode === 'chamber') return true;
+    if (mode === MODE.DEATHMATCH) return true;
     const ia = infoOf(a);
     const ib = infoOf(b);
     return !ia || !ib || ia.team !== ib.team;
@@ -196,11 +196,9 @@ export function createKillcam(g) {
       hud.reason = 'panel';
       return;
     }
-    let fin = 0;
-    for (const e of snap.events) if (e.type === 'finish' && e.id === g.you) fin = e.bleed ? 2 : 1;
     const cause = CAUSE_IDS[ev.cause] || 'world';
     const picked = chooseClip({
-      you: g.you, killer: ev.killer, cause, time: ev.time, lag: ev.lag | 0, fin, down: rec.getDown(),
+      you: g.you, killer: ev.killer, cause, time: ev.time, lag: ev.lag | 0,
       throwBefore: (id, before) => rec.lastEvent((e) => e.type === 'throw' && e.id === id, before, before - 4000)?.time ?? -1,
       availableFrom,
     });
@@ -213,8 +211,6 @@ export function createKillcam(g) {
     const first = picked.shots[0];
     hud.killerId = ev.killer;
     hud.killerName = info.get(ev.killer)?.name || g.getPlayerName(ev.killer);
-    hud.dropperId = picked.shots.length > 1 || first.label === 'bled' ? first.subject : 0;
-    hud.dropperName = hud.dropperId ? info.get(hud.dropperId)?.name || '' : '';
     hud.cause = cause;
     hud.weapon = weaponWords(cause);
     hud.headshot = !!ev.headshot;
@@ -236,9 +232,9 @@ export function createKillcam(g) {
   }
 
   /**
-   * The lead's record: the guns the subjects hold in the clip, each in its holder's camo (a two-shot's dropper and
-   * finisher can differ), built during the beat (viewmodel, characters): `weapons[i]` in `camos[i]`; the soldiers the
-   * roster may need (`spares`); a fresh `wait` list for the promises of what is being made.
+   * The lead's record: the guns the subjects hold in the clip, each in its holder's camo, built during the beat
+   * (viewmodel, characters): `weapons[i]` in `camos[i]`; the soldiers the roster may need (`spares`); a fresh
+   * `wait` list for the promises of what is being made.
    */
   function lead(shots, ring, info, spares) {
     const weapons = [];
@@ -694,8 +690,6 @@ export function createKillcam(g) {
     hud.killerId = c.subject;
     hud.killerName = name;
     hud.subjectName = name;
-    hud.dropperId = 0;
-    hud.dropperName = '';
     hud.cause = CAUSE_IDS[c.cause] || '';
     hud.weapon = c.cause >= 0 ? weaponWords(CAUSE_IDS[c.cause]) : '';
     hud.headshot = c.headshots > 0;
@@ -740,8 +734,6 @@ export function createKillcam(g) {
     hud.subjectName = '';
     hud.killerId = 0;
     hud.killerName = '';
-    hud.dropperId = 0;
-    hud.dropperName = '';
     hud.medals = NONE;
     hud.words = NONE;
     hud.shots = 0;

@@ -311,7 +311,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* A long list (a Gun Game ladder): rows of 40 u, the render smaller. */
+/* A long list of weapons: rows of 40 u, the render smaller. */
 .sh-rp__wlist.is-dense .sh-rp__wrow {
   min-height: calc(40 * var(--u));
 }
@@ -409,7 +409,7 @@
 .sh-pb__name.is-foe {
   color: var(--sh-v-foe);
 }
-/* The number at the head of a board and what it counts (Kill Confirmed: confirms, not kills). */
+/* The number at the head of a board and what it counts. */
 .sh-pb__totalwrap {
   display: inline-flex;
   align-items: baseline;
@@ -444,16 +444,6 @@
 .sh-pb--wide .sh-pb__cols,
 .sh-pb--wide .sh-pb__row {
   grid-template-columns: minmax(0, 1fr) calc(34 * var(--u)) calc(34 * var(--u)) calc(34 * var(--u)) calc(34 * var(--u)) calc(52 * var(--u)) calc(56 * var(--u));
-}
-/* Kill Confirmed: the confirms have a column of their own, so a team's board carries six figures where
-   the other modes carry five. The grid must have a track for every cell: the shared grid has five
-   figures' tracks, so the sixth figure (the score) wrapped onto a second line under the name (the
-   owner, 2026-12-08: "the rows aren't aligned"). The gaps are 2 u here, so the name keeps 116 px of
-   its 133 px at 1280 x 720 (measured: a digit is 9.1 px, a two-digit figure 18.2 px in a 20 u track). */
-.sh-pb--confirms .sh-pb__cols,
-.sh-pb--confirms .sh-pb__row {
-  grid-template-columns: minmax(0, 1fr) calc(20 * var(--u)) calc(20 * var(--u)) calc(20 * var(--u)) calc(20 * var(--u)) calc(38 * var(--u)) calc(38 * var(--u));
-  column-gap: calc(2 * var(--u));
 }
 .sh-pb__cols > :not(:first-child),
 .sh-pb__row > :not(:first-child) {

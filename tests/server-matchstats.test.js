@@ -134,60 +134,11 @@ test('an enemy\'s frag: its damage lands on weapons.frag, a row of its own on th
   }
 });
 
-test('spawn protection and the RISE grace: a shot or a blast on a protected player is no hit and no damage; the same shot unprotected is', needsSim, () => {
-  const h = live({ humans: 3, settings: { mode: 'rise', scoreLimit: 9 } });
-  const match = h.match;
-  const players = h.clients.map((c) => h.player(c));
-  const a = players[0];
-  const b = players.find((p) => p.state.team !== a.state.team);
-  const lane = findLane(match, 4);
-  /** a and b 3 m apart in an open lane, recorded where they stand: a kr7 shot at b's chest. */
-  const aim = (seq) => {
-    place(a, lane.x, lane.y, lane.z);
-    place(b, lane.x + lane.dx * 3, lane.y, lane.z + lane.dz * 3);
-    match.history.record(match.time, match.players);
-    return shotAt(a, b.state.x, lane.y + chestHeight(0), b.state.z, 'kr7', seq);
-  };
-  const tally = () => [a.shotsHit, a.weapons.kr7?.hits || 0, a.damage, a.weapons.kr7?.damage || 0, a.weapons.frag?.damage || 0, b.damageTaken];
-  const blast = () => applyDamage(match, b, a.id, 30, 'frag', ZONE.NONE, b.state.x, b.state.y + 1, b.state.z, a.state.x, a.state.y + 1, a.state.z);
-
-  // Spawn protection: nothing.
-  let shot = aim(1);
-  b.state.spawnProt = 1;
-  b.state.health = 100;
-  const before = tally();
-  resolveShot(match, a, shot, match.time);
-  blast();
-  assert.deepEqual(tally(), before, 'protected: no hit, no damage dealt or taken');
-  // The same shot once the protection is over: one hit, its damage.
-  b.state.spawnProt = 0;
-  resolveShot(match, a, shot, match.time);
-  const landed = tally();
-  assert.equal(landed[0], before[0] + 1, 'the same shot unprotected is a hit');
-  assert.equal(landed[1], before[1] + 1);
-  assert.ok(landed[2] > before[2] && landed[5] > before[5], 'and damage');
-  assert.equal(b.state.downed, false);
-
-  // Dropped (in the grace after the drop): nothing.
-  hurt(h, a, b, 500);
-  assert.equal(b.state.downed, true);
-  shot = aim(2);
-  const grace = tally();
-  resolveShot(match, a, shot, match.time);
-  blast();
-  assert.deepEqual(tally(), grace, 'in the grace: no hit, no damage dealt or taken');
-  // Past the grace, still on the knees: the same shot is a hit.
-  h.run(RISE.GRACE + 0.05);
-  assert.equal(b.state.downed, true);
-  shot = aim(3);
-  resolveShot(match, a, shot, match.time);
-  const knees = tally();
-  assert.equal(knees[0], grace[0] + 1, 'past the grace the shot is a hit');
-  assert.ok(knees[2] > grace[2] && knees[5] > grace[5]);
-});
 
 test('per weapon: a shotgun shell is one shot and one hit however many pellets land; kills and headshot kills by weapon; only weapons used, most kills first', needsSim, () => {
-  const h = createHarness({ humans: 2, settings: { botCount: 0, timeLimit: 10 } });
+  // The economy (6.9) is Demolition's alone, and there the pre-round is the buy phase: the
+  // shotgun this test shoots is the one it buys.
+  const h = createHarness({ humans: 2, settings: { botCount: 0, timeLimit: 10, mode: 'bomb' } });
   h.run(2);
   assert.equal(h.match.phase, PHASE.PREROUND);
   const [ca, cb] = h.clients;
@@ -284,65 +235,7 @@ test('time alive: the live phase only (not the pre-round), closed at each death,
   assert.equal(Number.isInteger(ra.aliveMs), true);
 });
 
-test('time alive in RISE: the time on the knees is time alive; the finish ends it', () => {
-  const h = live({ humans: 3, settings: { mode: 'rise', scoreLimit: 9 } });
-  const players = h.clients.map((c) => h.player(c));
-  const a = players[0];
-  const b = players.find((p) => p.state.team !== a.state.team);
-  const liveAt = h.match.liveStartedAt;
-  h.run(1);
-  hurt(h, a, b, 150); // b on its knees
-  const downAt = h.match.time;
-  h.run(3);
-  assert.equal(b.state.downed && b.state.alive, true, 'still on the knees');
-  hurt(h, a, b, 200); // finished
-  const diedAt = h.match.time;
-  assert.equal(b.state.alive, false);
-  finish(h);
-  const rb = rowOf(h.clients[0], b);
-  assert.ok(Math.abs(rb.aliveMs - (diedAt - liveAt)) <= 40, `b: ${rb.aliveMs}, want ${diedAt - liveAt} (the knees included)`);
-  assert.ok(rb.aliveMs >= downAt - liveAt + 2900, 'the 3 s on the knees counted');
-});
 
-test('RISE: downs, drops, finishes, rises and bleed-outs on every row; a finish is the finisher\'s weapon\'s kill, a bleed-out the dropper\'s; another mode carries zeros', () => {
-  const h = live({ humans: 3, settings: { mode: 'rise', scoreLimit: 9 } });
-  const players = h.clients.map((c) => h.player(c));
-  const a = players[0];
-  const b = players.find((p) => p.state.team !== a.state.team);
-  const c = players.find((p) => p !== a && p.state.team === a.state.team);
-  // A different gun for every hand, so the weapon each kill lands on is told apart.
-  hurt(h, b, a, 150, 'vesper'); // b drops a
-  hurt(h, a, b, 150, 'p9'); // a, on its knees, drops b: a rises
-  h.run(RISE.GRACE + 0.05);
-  hurt(h, c, b, 200, 'judge'); // c finishes b
-  h.runUntil(() => b.state.alive, RESPAWN_DELAY + 1);
-  h.run(SPAWN_PROTECTION + 0.1);
-  hurt(h, b, a, 150, 'longbow'); // b drops a again
-  h.run(RISE.BLEED_OUT + 0.1); // and a bleeds out
-  assert.equal(a.state.alive, false);
-  finish(h);
-  const [ca] = h.clients;
-  const ra = rowOf(ca, a);
-  const rb = rowOf(ca, b);
-  const rc = rowOf(ca, c);
-  assert.deepEqual([ra.downs, ra.drops, ra.finishes, ra.rises, ra.bleedOuts], [2, 1, 0, 1, 1]);
-  assert.deepEqual([rb.downs, rb.drops, rb.finishes, rb.rises, rb.bleedOuts], [1, 2, 0, 0, 0]);
-  assert.deepEqual([rc.downs, rc.drops, rc.finishes, rc.rises, rc.bleedOuts], [0, 0, 1, 0, 0]);
-  // A drop removes what the standing player had (100 of the 150); a finish what the knees had (70 of the 200).
-  assert.equal(ra.damage, 100, 'a dropped b: 100 of 150');
-  assert.equal(rc.damage, RISE.DOWN_HEALTH, 'c finished b: the down health, not the 200');
-  // The kills by weapon: a finish is the finisher's, under the weapon that finished; a bleed-out the
-  // dropper's, under the weapon that dropped; a drop alone is nobody's kill.
-  const by = (r) => Object.fromEntries(r.weapons.map((w) => [w.id, w]));
-  assert.deepEqual(rc.weapons, [{ id: 'judge', kills: 1, shots: 0, hits: 0, headshots: 0, damage: RISE.DOWN_HEALTH }], 'c: the judge that finished');
-  assert.deepEqual(Object.keys(by(rb)).sort(), ['longbow', 'vesper']);
-  assert.equal(by(rb).longbow.kills, 1, 'the bleed-out is the longbow\'s kill, which dropped a');
-  assert.equal(by(rb).vesper.kills, 0, 'the first drop (a rose) is no kill');
-  assert.deepEqual(ra.weapons.map((w) => [w.id, w.kills, w.damage]), [['p9', 0, 100]], 'a\'s drop of b is no kill: the finish was c\'s');
-  const tdm = live();
-  finish(tdm);
-  for (const r of tdm.clients[0].result.rows) assert.deepEqual([r.downs, r.drops, r.finishes, r.rises, r.bleedOuts], [0, 0, 0, 0, 0]);
-});
 
 test('bots are counted the same way: their weapons add up to their rows, alive time within the match', { skip: !bots || !simStatus().all ? 'bots or sim unavailable' : false }, () => {
   const h = createHarness({ humans: 1, bots, settings: { mode: 'tdm', botCount: 5, botDifficulty: 'regular', timeLimit: 10 } });

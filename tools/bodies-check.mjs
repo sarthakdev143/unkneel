@@ -1,11 +1,7 @@
 // Is every living player's body drawn at spawn? A brand-new guest's first PLAY (the guided room) and an
 // ordinary match, on its own server in this process with a fresh DATA_DIR (never port 3000: the live game).
 //   npx vite build && node tools/bodies-check.mjs [--port 3171] [--dist dist] [--headed] [--quality low|medium|high|ultra] [--map drydock]
-//        [--shots <dir>] [--respawns 0..n] [--normal-only] [--guided-only] [--downed-only] [--no-downed]
-// RISE (--downed-only, or after the others unless --no-downed): a Rise match whose bots, both teams,
-// are all dropped to their knees through the server object (and held there: no bleed-out, standing
-// still), then looked at near (5 m, lod 0) and far (40 m, lod 1): every downed body drawn, on its knees
-// (the head under KNEEL_HEAD_MAX), no NaN bones. Then they rise and are looked at once more.
+//        [--shots <dir>] [--respawns 0..n] [--normal-only] [--guided-only]
 // For each living remote player in view: its soldier in the scene, the body (the skinned mesh) and the
 // held gun submitted to the main pass in the last frames (onBeforeRender), the fade uniform, NaN bones.
 // A gun drawn without its body is the "floating gun" bug. Exits 1 on any missing body.
@@ -32,7 +28,7 @@ if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) 
 const DIST = resolve(ROOT, arg('dist', 'dist'));
 const HEADED = process.argv.includes('--headed');
 const QUALITY = arg('quality', '');
-/** --map <id>: the map of the ordinary match and the RISE check (Drydock by default; a new map checks its own). */
+/** --map <id>: the map of the ordinary match (Drydock by default; a new map checks its own). */
 const MAP = arg('map', 'drydock');
 const SHOTS = arg('shots', '.shots/bodies');
 const RESPAWNS = Number(arg('respawns', 0));
@@ -41,12 +37,8 @@ const STRICT = process.argv.includes('--strict');
 const { startServer } = await import(pathToFileURL(resolve(ROOT, 'server/index.js')).href);
 const { createAccountsFromEnv } = await import(pathToFileURL(resolve(ROOT, 'server/accounts/index.js')).href);
 const { killPlayer } = await import(pathToFileURL(resolve(ROOT, 'server/scoring.js')).href);
-const { dropPlayer, risePlayer } = await import(pathToFileURL(resolve(ROOT, 'server/downs.js')).href);
 const { IDLE_BRAIN } = await import(pathToFileURL(resolve(ROOT, 'server/botApi.js')).href);
 const { PHASE } = await import(pathToFileURL(resolve(ROOT, 'shared/constants.js')).href);
-/** A downed soldier's head (the bone, above its feet) is lower than this; a standing one's is about 1.6 m. */
-const KNEEL_HEAD_MAX = 1.25;
-
 const VIEW = { width: 1366, height: 768 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(SHOTS, { recursive: true });
@@ -164,11 +156,6 @@ const INSPECT = async (aim) => {
         who = v;
       }
     }
-    // The head bone above the soldier's feet: a kneel puts it near 1 m, standing near 1.6 m.
-    let headY = null;
-    s.traverse((o) => {
-      if (o.isBone && o.name === 'head') headY = o.getWorldPosition(o.position.clone()).y - p.y;
-    });
     const bm = body?.skeleton?.boneMatrices;
     let nan = false;
     if (bm) for (let i = 0; i < bm.length; i++) if (!Number.isFinite(bm[i])) nan = true;
@@ -252,8 +239,6 @@ const INSPECT = async (aim) => {
       vaoMain: body ? vao.get(body)?.main : undefined,
       vaoShadow: body ? vao.get(body)?.shadow : undefined,
       id: who?.id,
-      downed: !!who && (who.flags & 8192) !== 0, // PFLAG.DOWNED (the page has no imports)
-      headY: headY === null ? null : Math.round(headY * 1000) / 1000,
       aimed: who?.id === aimAt,
       who: who ? `${who.name || who.id}${who.enemy ? ' (enemy)' : ' (team)'} t${who.team}` : '?',
       dist: Math.round(Math.hypot(p.x - cam.x, p.z - cam.z)),
@@ -295,8 +280,7 @@ async function holdStill(match, page) {
   return () => clearInterval(timer);
 }
 
-/** @param {boolean} [kneeling] RISE: every inspected body must be downed and on its knees */
-async function runMatch(page, label, kneeling = false) {
+async function runMatch(page, label) {
   await sleep(1500);
   const shotPath = resolve(SHOTS, `${label}.png`);
   await page.screenshot({ path: shotPath });
@@ -307,8 +291,6 @@ async function runMatch(page, label, kneeling = false) {
   let missing = 0;
   let floating = 0;
   let skipped = 0;
-  let standing = 0;
-  const kneels = [];
   for (const [id, range] of r.views.flatMap((v) => [[v, 5], [v, 40]])) {
     // A player who died, or whose whole soldier (body and gun) was not drawn in those frames, is looked at
     // once more; still nothing is a skip (dead or respawning), not a miss: the bug is a gun drawn without its body.
@@ -332,11 +314,7 @@ async function runMatch(page, label, kneeling = false) {
       continue;
     }
     s.range = range;
-    // RISE: a downed body is drawn on its knees (and its flag says so).
-    const notKneeling = kneeling && (!s.downed || !(s.headY < KNEEL_HEAD_MAX));
-    if (notKneeling) standing++;
-    if (kneeling) kneels.push({ id, range, team: s.who, lod: s.lod, headY: s.headY, downed: s.downed });
-    const bad = !s.bodyDrawn || (s.px && s.px.body < 30) || s.vaoMain === false || s.vaoShadow === false || s.nan || notKneeling;
+    const bad = !s.bodyDrawn || (s.px && s.px.body < 30) || s.vaoMain === false || s.vaoShadow === false || s.nan;
     if (bad) {
       missing++;
       await page.screenshot({ path: resolve(SHOTS, `${label}-miss-${id}-${range}m.png`) });
@@ -345,18 +323,17 @@ async function runMatch(page, label, kneeling = false) {
     delete s.shot;
     if (s.px ? s.px.gun > 30 && s.px.body < 30 : s.gunDrawn && !s.bodyDrawn) floating++;
     const { px, diag, who, dist, lod } = s;
-    console.log(`   ${bad ? 'MISS' : 'ok  '} ${who} at ${dist} m, geometry ${lod}${kneeling ? `, ${s.downed ? 'downed' : 'NOT downed'}, head ${s.headY} m` : ''}: body ${px?.body} px, gun ${px?.gun} px, body vertex array main ${s.vaoMain} shadow ${s.vaoShadow}${px?.bodyOnClonedGeometry !== undefined ? `, body on a cloned geometry ${px.bodyOnClonedGeometry} px` : ''}${bad ? ` ${JSON.stringify({ diag, bodyDrawn: s.bodyDrawn, fade: s.fade, nan: s.nan })}` : ''}`);
+    console.log(`   ${bad ? 'MISS' : 'ok  '} ${who} at ${dist} m, geometry ${lod}: body ${px?.body} px, gun ${px?.gun} px, body vertex array main ${s.vaoMain} shadow ${s.vaoShadow}${px?.bodyOnClonedGeometry !== undefined ? `, body on a cloned geometry ${px.bodyOnClonedGeometry} px` : ''}${bad ? ` ${JSON.stringify({ diag, bodyDrawn: s.bodyDrawn, fade: s.fade, nan: s.nan })}` : ''}`);
   }
   await page.evaluate(() => window.__bl.ctx.game.setFreeCamera(null));
-  console.log(`   bodies not drawn: ${missing}; floating guns: ${floating}; broken vertex arrays seen: ${brokenVaos}; skipped: ${skipped}${kneeling ? `; not kneeling: ${standing}` : ''}`);
+  console.log(`   bodies not drawn: ${missing}; floating guns: ${floating}; broken vertex arrays seen: ${brokenVaos}; skipped: ${skipped}`);
   if (skipped > r.views.length) failures++;
-  if (missing > 0 || floating > 0 || brokenVaos > 0 || standing > 0) failures++;
+  if (missing > 0 || floating > 0 || brokenVaos > 0) failures++;
   const looked = r.views.length * 2 - skipped;
   if (STRICT && looked <= 0) {
     console.log('   FAIL (--strict): no body was looked at');
     failures++;
   }
-  if (kneeling) writeFileSync(resolve(SHOTS, `${label}.json`), JSON.stringify(kneels, null, 2));
   return r;
 }
 
@@ -372,7 +349,7 @@ async function respawns(page, room, label) {
 }
 
 try {
-  if (!process.argv.includes('--normal-only') && !process.argv.includes('--downed-only')) {
+  if (!process.argv.includes('--normal-only')) {
     const context = await browser.newContext({ viewport: VIEW });
     const page = await context.newPage();
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
@@ -391,7 +368,7 @@ try {
     release();
     await context.close();
   }
-  if (!process.argv.includes('--guided-only') && !process.argv.includes('--downed-only')) {
+  if (!process.argv.includes('--guided-only')) {
     const context = await browser.newContext({ viewport: VIEW });
     const page = await context.newPage();
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
@@ -402,45 +379,6 @@ try {
     const release = await holdStill(room?.match, page);
     await runMatch(page, `normal-spawn${QUALITY ? `-${QUALITY}` : ''}`);
     await respawns(page, room, 'normal');
-    release();
-    await context.close();
-  }
-  if (!process.argv.includes('--no-downed') && !process.argv.includes('--guided-only') && !process.argv.includes('--normal-only')) {
-    // RISE: every bot of both teams on its knees, held there, then looked at near and far; then risen.
-    const context = await browser.newContext({ viewport: VIEW });
-    const page = await context.newPage();
-    page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-    await page.goto(`http://127.0.0.1:${PORT}/?mute=1&autoplay=1&map=${MAP}&mode=rise&bots=7${QUALITY ? `&quality=${QUALITY}` : ''}`);
-    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 200 });
-    const room = server.rooms.get(await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null));
-    const match = room.match;
-    console.log(`downed: mode ${match.mode.id}, players ${match.players.size}`);
-    // The local player stands still, out of the fight (its own input is the autoplay's: replace it).
-    await page.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 })));
-    const bots = [...match.players.values()].filter((mp) => mp.room?.isBot);
-    for (const mp of bots) mp.brain = IDLE_BRAIN;
-    // --still: the local player is not kicked as idle while a slow renderer looks.
-    const release = await holdStill(match, page);
-    const dropAll = () => {
-      for (const mp of bots) {
-        if (!mp.state.alive) continue;
-        if (!mp.state.downed) dropPlayer(match, mp, 0, 'kr7', mp.state.x, mp.state.y + 1.6, mp.state.z);
-        // Held on the knees for the whole look: no bleed-out.
-        mp.bleedAt = match.time + 600000;
-      }
-    };
-    await sleep(800);
-    dropAll();
-    const teams = new Set(bots.filter((mp) => mp.state.downed).map((mp) => mp.state.team));
-    console.log(`   on their knees: ${bots.filter((mp) => mp.state.downed).length} bots, teams ${[...teams].join(', ')}`);
-    if (teams.size < 2) failures++;
-    const keep = setInterval(dropAll, 500);
-    await page.screenshot({ path: resolve(SHOTS, `downed${QUALITY ? `-${QUALITY}` : ''}-overview.png`) });
-    await runMatch(page, `downed${QUALITY ? `-${QUALITY}` : ''}`, true);
-    clearInterval(keep);
-    for (const mp of bots) if (mp.state.alive && mp.state.downed) risePlayer(match, mp, 0);
-    await sleep(1200);
-    await runMatch(page, `risen${QUALITY ? `-${QUALITY}` : ''}`);
     release();
     await context.close();
   }

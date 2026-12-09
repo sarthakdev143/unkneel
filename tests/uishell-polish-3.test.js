@@ -40,14 +40,14 @@ function decls(rules, selector) {
   return hits.length ? Object.assign({}, ...hits.map((r) => Object.fromEntries([...r.decls].map(([k, v]) => [k, v.value])))) : null;
 }
 
-/** A Rise result with the local player (1) dropping three and finishing none. */
-const riseResult = (over = {}) => ({
-  matchId: 9, mode: 'rise', mapId: 'drydock', reason: 'time', draw: false, winnerTeam: 1, winnerId: 0, teamScores: [12, 9], mvpId: 0, durationMs: 300000,
-  rows: [{ id: 1, name: 'Vik', team: 1, isBot: false, kills: 0, deaths: 4, assists: 0, score: 0, headshots: 0, bestStreak: 0, drops: 3, downs: 2, rises: 0, finishes: 0, ...over }],
+/** A Classic result with the local player (1) outnumbered and out of kills. */
+const matchResult = (over = {}) => ({
+  matchId: 9, mode: 'tdm', mapId: 'drydock', reason: 'time', draw: false, winnerTeam: 1, winnerId: 0, teamScores: [12, 9], mvpId: 0, durationMs: 300000,
+  rows: [{ id: 1, name: 'Vik', team: 1, isBot: false, kills: 0, deaths: 4, assists: 0, score: 0, headshots: 0, bestStreak: 0, ...over }],
 });
 
 /** The whole shell on a fake ctx, starting in `state`. */
-function withShell({ state: start = 'menu', result = riseResult(), progress = null, videos = null } = {}, fn) {
+function withShell({ state: start = 'menu', result = matchResult(), progress = null, videos = null } = {}, fn) {
   const dom = installDom();
   if (videos) {
     // <video> as a browser has it (livingPlate.js): play() granted at once, play / pause recorded.
@@ -77,8 +77,8 @@ function withShell({ state: start = 'menu', result = riseResult(), progress = nu
   events.on(EV.UI_SOUND, (p) => sounds.push(p.id));
   const sent = [];
   for (const ev of [EV.UI_QUICK_PLAY, EV.UI_CANCEL_QUICK_PLAY, EV.UI_PLAY_AGAIN]) events.on(ev, (p) => sent.push(ev));
-  const room = { code: 'ABCDE', phase: 'match', settings: { isPublic: true, mode: 'rise', mapId: 'drydock' }, players: [{ id: 1, name: 'Vik', team: 1, isBot: false }] };
-  const match = { matchId: 9, mode: 'rise', mapId: 'drydock', scoreLimit: 50, timeLimitMs: 600000, phase: 2, teamScores: [12, 9] };
+  const room = { code: 'ABCDE', phase: 'match', settings: { isPublic: true, mode: 'tdm', mapId: 'drydock' }, players: [{ id: 1, name: 'Vik', team: 1, isBot: false }] };
+  const match = { matchId: 9, mode: 'tdm', mapId: 'drydock', scoreLimit: 50, timeLimitMs: 600000, phase: 2, teamScores: [12, 9] };
   const ctx = {
     events,
     params: {},
@@ -224,20 +224,20 @@ test('PLAY AGAIN says confirm once and keeps its colour while its request is on 
   assert.match(brand, /\.sh-fill:disabled:not\(\.is-busy\)\s*\{\s*filter:/, 'the grey is for a waiting button only');
 });
 
-test('the first Debrief: in Rise a drop counts as a hit landed, so a newcomer who dropped enemies is not sent to Training', opts, () => {
-  assert.equal(onb.landedHits({ kills: 0, drops: 3 }, 'rise'), 3);
-  assert.equal(onb.landedHits({ kills: 2, drops: 3 }, 'rise'), 5);
-  assert.equal(onb.landedHits({ kills: 2, drops: 3 }, 'tdm'), 2, 'a drop is RISE\'s alone');
-  assert.equal(onb.landedHits({ kills: 1 }, 'rise'), 1, 'a row without drops');
-  assert.equal(onb.landedHits(null, 'rise'), 0);
+test('the first Debrief: the hits landed are the kills (the rise\'s drop is gone with the mode)', opts, () => {
+  assert.equal(onb.landedHits({ kills: 3 }), 3);
+  assert.equal(onb.landedHits({ kills: 2, drops: 3 }), 2, 'a drop is no longer a hit landed');
+  assert.equal(onb.landedHits({ kills: 0, drops: 3 }), 0);
+  assert.equal(onb.landedHits({ kills: 1 }), 1);
+  assert.equal(onb.landedHits(null), 0);
   const store = new Map();
   globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   try {
-    for (const [row, want] of [[{ kills: 0, drops: 3 }, onb.READY_LINE], [{ kills: 0, drops: 0 }, onb.WARMUP_LINE], [{ kills: 1, drops: 0, deaths: 3 }, onb.NEXT_LINE], [{ kills: 1, drops: 0, deaths: 2 }, onb.READY_LINE]]) {
+    for (const [row, want] of [[{ kills: 3, deaths: 2 }, onb.READY_LINE], [{ kills: 0 }, onb.WARMUP_LINE], [{ kills: 1, deaths: 3 }, onb.NEXT_LINE], [{ kills: 1, deaths: 2 }, onb.READY_LINE]]) {
       store.clear();
       onb.resetOnboardingForTests();
       onb.noteMatchStart({ degraded: false, stats: { matches: 0 } }, { guided: true });
-      withShell({ state: 'live', result: riseResult(row), progress: { ...makeProgress(), counted: true } }, ({ shell, go, shellLayer, errors }) => {
+      withShell({ state: 'live', result: matchResult(row), progress: { ...makeProgress(), counted: true } }, ({ shell, go, shellLayer, errors }) => {
         go('postmatch');
         shell.update(1 / 60, {});
         const ready = shellLayer.querySelector('.sh-post__ready');
@@ -251,19 +251,17 @@ test('the first Debrief: in Rise a drop counts as a hit landed, so a newcomer wh
   }
 });
 
-test('one word for the score: the lobby, the loading screen and the report say rounds in the modes played in rounds (One in the Chamber kills, Gun Game the knife)', opts, () => {
-  assert.equal(matchTerms('Drydock', 'rise', 50, 10), 'Drydock · First to 50 rounds · 10 min');
-  assert.equal(matchTerms('Drydock', 'tdm', 50, 10), 'Drydock · First to 50 rounds · 10 min');
-  assert.deepEqual(matchChips('Free-For-All', 'ffa', 30, 10), ['Free-For-All', 'First to 30 rounds', '10 min']);
-  assert.equal(matchTerms('Drydock', 'killconfirmed', 50, 10), 'Drydock · First to 50 rounds · 10 min');
-  assert.equal(matchTerms('Drydock', 'gungame', 18, 10), 'Drydock · First kill with the knife · 10 min');
-  assert.equal(mod.loading.loadingRules({ mode: 'rise', scoreLimit: 50 }), 'Rise · First to 50 rounds');
-  assert.equal(mod.loading.loadingRules({ mode: 'tdm', scoreLimit: 50 }), 'Team Deathmatch · First to 50 rounds');
-  assert.equal(mod.loading.loadingRules({ mode: 'killconfirmed', scoreLimit: 30 }), 'Kill Confirmed · First to 30 rounds');
-  assert.equal(reasonLabel('score', 'rise'), 'Round limit reached');
-  assert.equal(reasonLabel('score', 'tdm'), 'Round limit reached');
-  assert.equal(reasonLabel('score', 'killconfirmed'), 'Round limit reached');
-  assert.equal(reasonLabel('time', 'rise'), 'Time expired');
+test('one word for the score: the lobby, the loading screen and the report say the mode\'s own unit (6.4)', opts, () => {
+  assert.equal(matchTerms('Drydock', 'tdm', 50, 10), 'Drydock · First to 50 kills · 10 min');
+  assert.deepEqual(matchChips('Deathmatch', 'ffa', 30, 10), ['Deathmatch', 'First to 30 kills', '10 min']);
+  assert.equal(matchTerms('Drydock', 'bomb', 3, 20), 'Drydock · First to 3 rounds · 20 min', 'Demolition counts the rounds won');
+  assert.equal(matchTerms('Drydock', 'sitehold', 100, 10), 'Drydock · First to 100 points · 10 min', 'Stronghold counts the points held');
+  assert.equal(mod.loading.loadingRules({ mode: 'tdm', scoreLimit: 50 }), 'Classic · First to 50 kills');
+  assert.equal(mod.loading.loadingRules({ mode: 'bomb', scoreLimit: 3 }), 'Demolition · First to 3 rounds');
+  assert.equal(reasonLabel('score', 'tdm'), 'Kill limit reached');
+  assert.equal(reasonLabel('score', 'bomb'), 'Round limit reached');
+  assert.equal(reasonLabel('score', 'sitehold'), 'Point limit reached');
+  assert.equal(reasonLabel('time', 'tdm'), 'Time expired');
 });
 
 test('motion: a pressed tile sits 1 u lower with a transform transition, like PLAY; the loading screen fades in (never out); the Debrief\'s ground fades in', () => {

@@ -46,7 +46,7 @@
   visibility: hidden;
 }
 
-/* The tag, inside the top bar: KILLCAM, and the shot's word in the accent (DROPPED, FINISHED). */
+/* The tag, inside the top bar: KILLCAM. */
 .hud-kc__tag {
   position: absolute;
   top: 0;
@@ -63,22 +63,6 @@
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--hud-text-2);
-}
-.hud-kc__word {
-  display: none;
-  color: var(--hud-accent);
-}
-.hud-kc__tag.has-word .hud-kc__word {
-  display: inline;
-}
-.hud-kc__tag.has-word .hud-kc__word::before {
-  content: '';
-  display: inline-block;
-  width: calc(var(--hud-px) * 18);
-  height: var(--hud-hair);
-  margin: 0 calc(var(--hud-px) * 12) 0 0;
-  vertical-align: middle;
-  background: var(--hud-rule);
 }
 
 /* Who did it, over the bottom bar, at the edge margin. */

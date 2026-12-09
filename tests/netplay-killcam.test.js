@@ -306,39 +306,6 @@ test('the replay\'s events: the killer\'s shots at their time, as its own (subje
   for (let i = 1; i < times.length; i++) assert.ok(times[i] >= times[i - 1]);
 });
 
-test('RISE two-shot: DROPPED from the dropper\'s eyes, the cut, FINISHED from the finisher\'s; the plate names both', () => {
-  const s = stub({ mode: 'rise' });
-  const T = 20_000;
-  const downAt = T - 2400;
-  const f = fight({
-    T,
-    extra: (time) => {
-      const evs = [];
-      if (downAt <= time && downAt > time - SNAP_MS) evs.push({ type: 'down', id: YOU, by: DROPPER, cause: 0, ms: 9000, lag: 90, time: downAt, tick: 0 });
-      if (T <= time && T > time - SNAP_MS) evs.unshift({ type: 'finish', id: YOU, by: KILLER, bleed: false, time: T, tick: 0 });
-      return evs;
-    },
-  });
-  // The dropper stands at (10, 0, 10) the whole time.
-  for (const snap of f.snaps) snap.players.push(row(DROPPER, 10, 0, 10, 0, 0));
-  const subjects = [];
-  run(s, f, {
-    onFrame: () => {
-      const subj = s.kc.getSubject();
-      if (subj && subjects.at(-1) !== subj.id) subjects.push(subj.id);
-    },
-  });
-  assert.deepEqual(subjects, [DROPPER, KILLER]);
-  assert.deepEqual(s.seen.map((e) => `${e.phase}:${e.label}`), ['lead:dropped', 'play:dropped', 'play:finished', 'end:finished']);
-  // The beat builds each subject's gun in its own camo (the dropper's stock KR-7, the finisher's Crimson one):
-  // the cut into the dropper builds nothing (a gun built and uploaded on that frame: an HD 4000 stall).
-  const lead = s.seen[0];
-  const pairs = lead.weapons.map((w, i) => `${w}|${lead.camos[i]}`);
-  assert.deepEqual(pairs.sort(), [`${KR7}|crimson`, `${KR7}|stock`]);
-  assert.equal(s.kc.hud.dropperName, 'Marlow');
-  assert.equal(s.kc.hud.killerName, 'Brandt');
-});
-
 test('the plate: the killer\'s weapon in words; the medals it earned on you, none when the kill has none', () => {
   assert.equal(weaponWords('kr7'), WEAPONS.kr7.name);
   assert.equal(weaponWords('knife'), 'Knife');

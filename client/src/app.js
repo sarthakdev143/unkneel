@@ -435,7 +435,8 @@ export function createApp(options = {}) {
     const name = sanitizeName(launchUser) || ctx.settings.get('callsign') || `Operator-${String(Math.floor(Math.random() * 1e4)).padStart(4, '0')}`;
     ctx.settings.set('callsign', name);
     // The launch plays the mode this browser chose (CONTRACT 4.2): a portal launch is a Quick Play
-    // like any other, and a launch that dropped the mode would be a Rise match whatever the player wants.
+    // like any other, and a launch that dropped the mode would be the server's own pool whatever the
+    // player wants.
     launchSent = net.send(encode(C2S.QUICK_PLAY, { name, loadout: ctx.settings.get('loadout'), mode: readHomeMode() })) === true;
   }
 

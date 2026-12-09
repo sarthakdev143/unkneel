@@ -4,7 +4,6 @@
 
 import { EV } from '../../../shared/events.js';
 import { HIT_KIND, RAY, PFLAG } from '../../../shared/constants.js';
-import { RISE_BEAT_MS } from '../../../shared/riseBeat.js';
 import { WEAPONS, MELEE } from '../../../shared/weapons.js';
 import { getSurface, getSurfaceByIndex } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
@@ -24,13 +23,8 @@ const LOW_HEALTH = 40;
  */
 export const DOWNED_DESAT = 0.82;
 export const DOWNED_RIM = 0.62;
-/**
- * RISE (firstmin-2): on the knees the rim throbs with the heart (audio's DOWNED_BEAT); the local rise
- * flashes a soft white with the kneeling frame burned in behind it (screenFx.flash's afterimage), gone
- * inside the rise's beat.
- */
+/** On the knees the rim throbs with the heart (audio's DOWNED_BEAT). */
 export const DOWNED_PULSE = Object.freeze({ every: 0.82, amount: 0.14 });
-export const RISE_FLASH = Object.freeze({ intensity: 0.22, seconds: (RISE_BEAT_MS / 1000) * 0.85 });
 /** The killcam (7.5): its replay a little drained of colour, the cut into it and out of it a short soft flash. */
 export const KILLCAM_GRADE = Object.freeze({ desaturation: 0.2, vignette: 0 });
 export const KILLCAM_CUT = Object.freeze({ intensity: 0.24, seconds: 0.2 });
@@ -259,9 +253,6 @@ export function wireEvents(ctx, fx, parts) {
   }
   on(EV.FLASHED, (ev) => screen.flash(ev.intensity, ev.duration));
   on(EV.LOCAL_DAMAGED, (ev) => screen.pulseDamage(clamp01(ev.damage / 50)));
-  on(EV.PLAYER_ROSE, (ev) => {
-    if (ev.local) screen.flash(RISE_FLASH.intensity, RISE_FLASH.seconds);
-  });
   on(EV.SMOKE_START, (ev) => fx.addSmoke(ev.id, ev.x, ev.y, ev.z, ev.radius, ev.until, ev.age));
   on(EV.SMOKE_END, (ev) => fx.removeSmoke(ev.id));
 

@@ -1,17 +1,18 @@
 // Play of the Match (CONTRACT 7.5 "Play of the Match"): the match's best moment, chosen by every client from the
 // same kill stream and kept as it happens, so it can be replayed from its player's eyes before the Debrief. Pure:
 // no DOM, no ctx, no bus. Fed every snapshot after the killcam's recorder has it (killcam.js), it
-//   - follows each player's chain of takedowns (a kill, or RISE's drop), scores a chain when it closes (POTM, in
+//   - follows each player's chain of kills, scores a chain when it closes (POTM, in
 //     shared/constants.js: hashed into BUILD_ID) and keeps the best one's frames and events out of the recorder's
 //     ring in ONE saved slot (a better moment overwrites it: the memory never grows with the match);
-//   - knows whether it saw the whole match (from before LIVE, every snapshot, its kills, drops and rises the same
-//     as MatchResult's rows): a client that did not (a late joiner, a reconnect, a chunk that came late) plays none.
+//   - knows whether it saw the whole match (from before LIVE, every snapshot, its kills the same as
+//     MatchResult's rows): a client that did not (a late joiner, a reconnect, a chunk that came late) plays none.
 // The choice is the stream's best (score, then the earlier tick, then the lower id), tracked apart from the saved
 // slot: a slot that does not hold exactly that moment is never played instead of it.
 
-import { POTM, PHASE, SNAPSHOT_EVERY, MULTIKILL_WINDOW, LONGSHOT_DISTANCE, ZONE, MEDAL, TEAM } from '../../../shared/constants.js';
+import { POTM, PHASE, SNAPSHOT_EVERY, MULTIKILL_WINDOW, LONGSHOT_DISTANCE, MEDAL, TEAM } from '../../../shared/constants.js';
 import { causeIndex, heldWeaponFromWire, WEAPON_IDS, WEAPONS } from '../../../shared/weapons.js';
 import { createTrack } from './replayRecorder.js';
+import { scoreUnit } from '../ui/modeGoal.js';
 
 /** What the replay shows of a moment (client presentation: the choice above never reads these). */
 export const POTM_SHOW = Object.freeze({
@@ -66,8 +67,8 @@ export function multiBonus(n) {
  */
 export function scoreChain(c) {
   return (
-    POTM.TAKEDOWN * c.n + multiBonus(c.n) + POTM.CLEANUP * c.cleanups + POTM.HEADSHOT * c.headshots + POTM.LONGSHOT * c.longshots +
-    POTM.KNIFE * c.knives + POTM.RISE * c.rises + POTM.BOUNTY * c.bounties + (c.clutch ? POTM.CLUTCH : 0) + (c.decider ? POTM.DECIDER : 0) +
+    POTM.TAKEDOWN * c.n + multiBonus(c.n) + POTM.HEADSHOT * c.headshots + POTM.LONGSHOT * c.longshots +
+    POTM.KNIFE * c.knives + POTM.BOUNTY * c.bounties + (c.clutch ? POTM.CLUTCH : 0) + (c.decider ? POTM.DECIDER : 0) +
     POTM.REVENGE * c.revenges
   );
 }
@@ -108,7 +109,7 @@ function camoOf(infoNow, id) {
 
 function newChain(subject, time, tick) {
   return {
-    subject, first: time, last: time, tick, open: true, n: 0, drops: 0, kills: 0, cleanups: 0, headshots: 0, longshots: 0, knives: 0, rises: 0,
+    subject, first: time, last: time, tick, open: true, n: 0, kills: 0, headshots: 0, longshots: 0, knives: 0,
     bounties: 0, revenges: 0, clutch: false, decider: false, lag: 0, cause: -1, dist: 0, hp: 0, score: 0,
     /** The last takedown's victim (held in its last living pose through the replay's hold). */
     victim: 0,
@@ -130,11 +131,9 @@ function newChain(subject, time, tick) {
 export function momentWords(c, weaponWords) {
   const parts = [];
   if (c.n >= 2) {
-    const noun = c.drops > 0 ? 'takedown' : 'kill';
     const multi = c.n === 2 ? 'Double' : c.n === 3 ? 'Triple' : c.n === 4 ? 'Quad' : '';
-    parts.push(multi ? `${multi} ${noun}` : `${c.n} ${noun}s`);
+    parts.push(multi ? `${multi} kill` : `${c.n} kills`);
   }
-  if (c.rises > 0) parts.push('Risen');
   if (c.bounties > 0) parts.push('Bounty ended');
   if (c.decider) parts.push('Match winner');
   if (c.longshots > 0) parts.push(`Longshot ${Math.round(c.dist)} m`);
@@ -170,16 +169,10 @@ export function createPotmTracker({ frames = POTM_FRAMES, events: eventCap = POT
   const open = new Map();
   /** The best moment of the stream ({score, tick, subject}), apart from what the slot holds. */
   let best = null;
-  /** The tally MatchResult's rows are checked against: kills, drops and rises per player. */
+  /** The tally MatchResult's rows are checked against: kills per player. */
   const kills = new Map();
-  const drops = new Map();
-  const rises = new Map();
   /** Players dead now (a takedown by a dead hand, a frag after its thrower died, makes no moment). */
   const dead = new Set();
-  /** RISE: who dropped each downed player. */
-  const downedBy = new Map();
-  let lastHit = null;
-  let lastFinish = null;
   /** The last `kill` of the stream: a takedown? whose chain? (the deciding kill's bonus) */
   let lastKill = null;
   let sawStart = false;
@@ -193,12 +186,7 @@ export function createPotmTracker({ frames = POTM_FRAMES, events: eventCap = POT
     open.clear();
     best = null;
     kills.clear();
-    drops.clear();
-    rises.clear();
     dead.clear();
-    downedBy.clear();
-    lastHit = null;
-    lastFinish = null;
     lastKill = null;
     sawStart = false;
     gap = false;
@@ -235,7 +223,7 @@ export function createPotmTracker({ frames = POTM_FRAMES, events: eventCap = POT
     if (!c.open) return;
     c.open = false;
     open.delete(c.subject);
-    if (c.n === 0 && c.cleanups === 0) return;
+    if (c.n === 0) return;
     stats.chains++;
     c.score = scoreChain(c);
     const key = { score: c.score, tick: c.tick, subject: c.subject };
@@ -265,7 +253,7 @@ export function createPotmTracker({ frames = POTM_FRAMES, events: eventCap = POT
   }
 
   /**
-   * A takedown (or a cleanup) by `subject` of `victim` at `ev` (its time, tick).
+   * A kill by `subject` of `victim` at `ev` (its time, tick).
    * @returns {any} the chain it went into
    */
   function takedown(subject, victim, ev, o, rec, infoNow) {
@@ -283,16 +271,11 @@ export function createPotmTracker({ frames = POTM_FRAMES, events: eventCap = POT
     c.lag = Math.max(0, ev.lag | 0);
     c.cause = o.cause;
     c.victim = victim;
-    if (o.cleanup) {
-      c.cleanups++;
-      return c;
-    }
-    // Each enemy once: RISE's drop and its finish by the same hand are one takedown.
+    // Each enemy once.
     if (c.victims.includes(victim)) return c;
     c.victims.push(victim);
     c.n++;
-    if (o.drop) c.drops++;
-    else c.kills++;
+    c.kills++;
     if (o.headshot) c.headshots++;
     if (o.dist >= LONGSHOT_DISTANCE) {
       c.longshots++;
@@ -343,8 +326,6 @@ export function createPotmTracker({ frames = POTM_FRAMES, events: eventCap = POT
     lastTime = snap.time;
     // Chains whose window has passed close first (by the stream's own time: never the frame's).
     for (const c of open.values()) if (snap.time - c.last > GAP_MS) close(c, rec, infoNow);
-    lastHit = null;
-    lastFinish = null;
     const list = snap.events;
     for (let i = 0; i < list.length; i++) handle(list[i], rec, infoNow);
   }
@@ -353,49 +334,24 @@ export function createPotmTracker({ frames = POTM_FRAMES, events: eventCap = POT
   const HANDLERS = {
     spawn(ev) {
       dead.delete(ev.id);
-      downedBy.delete(ev.id);
-    },
-    hit(ev) {
-      lastHit = ev;
-    },
-    down(ev, rec, infoNow) {
-      const by = ev.by;
-      if (by && by !== ev.id) bump(drops, by);
-      downedBy.set(ev.id, by);
-      if (!by || by === ev.id || dead.has(by)) return;
-      const h = lastHit && lastHit.victim === ev.id && lastHit.attacker === by ? lastHit : null;
-      const dist = h ? Math.hypot(h.x - h.sx, h.y - h.sy, h.z - h.sz) : 0;
-      takedown(by, ev.id, ev, { drop: true, headshot: !!h && h.zone === ZONE.HEAD, dist, cause: ev.cause, hp: 0, revenge: false }, rec, infoNow);
-    },
-    finish(ev) {
-      lastFinish = ev;
     },
     kill(ev, rec, infoNow) {
       const killer = ev.killer;
       const victim = ev.victim;
       const credited = !!killer && killer !== victim;
       if (credited) bump(kills, killer);
-      const fin = lastFinish && lastFinish.id === victim ? lastFinish : null;
-      const dropper = downedBy.get(victim) || 0;
       let chain = null;
-      // A takedown by a living hand: never a bleed-out's credit, nor a kill scored after its killer died.
-      if (credited && !(fin && fin.bleed) && ev.streak > 0 && !dead.has(killer)) {
-        const cleanup = !!fin && dropper !== 0 && dropper !== killer && dropper !== victim;
+      // A kill by a living hand: never a kill scored after its killer died.
+      if (credited && ev.streak > 0 && !dead.has(killer)) {
         chain = takedown(killer, victim, ev, {
-          drop: false, cleanup, headshot: !!ev.headshot, dist: ev.dist || 0, cause: ev.cause, hp: ev.killerHp | 0, revenge: (ev.medals & MEDAL.REVENGE) !== 0,
+          headshot: !!ev.headshot, dist: ev.dist || 0, cause: ev.cause, hp: ev.killerHp | 0, revenge: (ev.medals & MEDAL.REVENGE) !== 0,
         }, rec, infoNow);
       }
       lastKill = { killer, chain };
       dead.add(victim);
-      downedBy.delete(victim);
       // Its own chain is over with it.
       const own = open.get(victim);
       if (own) close(own, rec, infoNow);
-    },
-    rise(ev) {
-      bump(rises, ev.id);
-      const c = open.get(ev.id);
-      if (c) c.rises++;
     },
     bounty(ev) {
       if (!ev.by || !ev.prev || ev.by === ev.prev) return;
@@ -412,17 +368,18 @@ export function createPotmTracker({ frames = POTM_FRAMES, events: eventCap = POT
   /** Is `id` on the side that won (MatchResult)? */
   function won(id, result) {
     if (!result || result.draw) return false;
+    // The deciding kill takes the match on its score, and only where the score counts kills (6.4): a round
+    // won (Demolition) or a point held (Stronghold) is decided by the bomb or by the clock, not by a kill.
+    if (scoreUnit(result.mode) !== 'kills') return false;
     if (result.winnerId) return id === result.winnerId;
     const row = (result.rows || []).find((r) => r.id === id);
     return !!row && result.winnerTeam !== TEAM.NONE && row.team === result.winnerTeam;
   }
 
-  /** Did this client see exactly what the server counted (its rows' kills, drops and rises)? */
+  /** Did this client see exactly what the server counted (its rows' kills)? */
   function reconciles(result) {
     for (const r of result?.rows || []) {
       if ((kills.get(r.id) || 0) !== (r.kills | 0)) return false;
-      if (Number.isFinite(r.drops) && (drops.get(r.id) || 0) !== r.drops) return false;
-      if (Number.isFinite(r.rises) && (rises.get(r.id) || 0) !== r.rises) return false;
     }
     return true;
   }
@@ -435,9 +392,8 @@ export function createPotmTracker({ frames = POTM_FRAMES, events: eventCap = POT
    *   (its tally is not the server's), 'none' (no takedown), 'missing' (the best moment's frames are not held)
    */
   function finish(result, rec, infoNow) {
-    // The deciding kill: where kills are the score (Kill Confirmed's is its confirms: no kill decides it).
-    const killsScore = result?.mode !== 'killconfirmed';
-    if (killsScore && result?.reason === 'score' && lastKill && lastKill.chain && lastKill.chain.open && won(lastKill.killer, result)) lastKill.chain.decider = true;
+    // The deciding kill: the kill that took the match on its score.
+    if (result?.reason === 'score' && lastKill && lastKill.chain && lastKill.chain.open && won(lastKill.killer, result)) lastKill.chain.decider = true;
     for (const c of [...open.values()]) close(c, rec, infoNow);
     if (!sawStart || gap) return { pick: null, reason: 'incomplete' };
     if (!reconciles(result)) return { pick: null, reason: 'mismatch' };

@@ -87,18 +87,14 @@ test('openSlots: free places split evenly between the groups, one count per grou
   assert.equal(openSlots(12, 2, 6, 0), 0, 'a full room');
 });
 
-test('matchTerms: the lobby line under the mode reads MAP · FIRST TO N ROUNDS · M MIN', () => {
-  // One word for the score everywhere (polish 3): the rounds won in the modes played in rounds (6.8).
-  assert.equal(matchTerms('Drydock', 'tdm', 50, 10), 'Drydock · First to 50 rounds · 10 min');
-  assert.equal(matchTerms('Sandhaven', 'ffa', 25, 15), 'Sandhaven · First to 25 rounds · 15 min');
-  // Gun Game's limit does not end the match: no "first to 9".
-  const gun = matchTerms('Drydock', 'gungame', 9, 10);
-  assert.doesNotMatch(gun, /First to/);
-  assert.match(gun, /knife/i);
-  assert.match(gun, /^Drydock · .* · 10 min$/);
-  assert.equal(matchTerms('', 'tdm', 50, 10), 'First to 50 rounds · 10 min', 'no map name yet: the line starts at the rules');
-  // Kill Confirmed is played in rounds too: its limit counts the rounds won as well.
-  assert.equal(matchTerms('Drydock', 'killconfirmed', 50, 10), 'Drydock · First to 50 rounds · 10 min');
+test('matchTerms: the lobby line under the mode reads MAP · FIRST TO N <UNIT> · M MIN', () => {
+  // One word for the score everywhere (polish 3, 6.4): the kills (Classic, Deathmatch), the rounds
+  // won (Demolition, 6.10) or the points held (Stronghold, 6.11). The unit is the mode's own.
+  assert.equal(matchTerms('Drydock', 'tdm', 50, 10), 'Drydock · First to 50 kills · 10 min');
+  assert.equal(matchTerms('Sandhaven', 'ffa', 25, 15), 'Sandhaven · First to 25 kills · 15 min');
+  assert.equal(matchTerms('Drydock', 'bomb', 3, 20), 'Drydock · First to 3 rounds · 20 min');
+  assert.equal(matchTerms('Drydock', 'sitehold', 100, 10), 'Drydock · First to 100 points · 10 min');
+  assert.equal(matchTerms('', 'tdm', 50, 10), 'First to 50 kills · 10 min', 'no map name yet: the line starts at the rules');
 });
 
 test('groupTally: a roster group\'s head counts its players against its share of the room', () => {
@@ -235,28 +231,32 @@ test('formatClock and kdRatio', () => {
 });
 
 test('mode copy names the real rules', () => {
-  assert.equal(modeName('tdm'), 'Team Deathmatch');
-  assert.equal(modeName('ffa'), 'Free-For-All');
+  assert.equal(modeName('tdm'), 'Classic');
+  assert.equal(modeName('ffa'), 'Deathmatch');
+  assert.equal(modeName('bomb'), 'Demolition');
+  assert.equal(modeName('sitehold'), 'Stronghold');
   assert.equal(modeName('nope'), 'nope');
-  assert.match(rulesLine('tdm', 50, 10), /50 rounds/);
+  assert.match(rulesLine('tdm', 50, 10), /50 kills/);
+  assert.match(rulesLine('bomb', 3, 20), /3 rounds/);
+  assert.match(rulesLine('sitehold', 100, 10), /100 points/);
 
 test('the winner line names the player in every mode without sides, One in the Chamber included', () => {
   // The modes with no sides are won by a player (6.4): the line names them, or the Debrief said
   // "Nobody wins the match" under a banner that said Victory.
   const rows = [{ id: 7, name: 'Ann' }];
-  for (const mode of ['ffa', 'gungame', 'laststanding', 'chamber']) {
+  for (const mode of ['ffa']) {
     assert.equal(winnerLine({ mode, draw: false, winnerTeam: 0, winnerId: 7, rows }), 'Ann takes the match', mode);
   }
   assert.equal(winnerLine({ mode: 'tdm', draw: false, winnerTeam: 1, winnerId: 0, rows }), `${TEAM_NAMES[1]} wins the match`, 'a side with sides names the side');
-  assert.equal(winnerLine({ mode: 'chamber', draw: true, winnerTeam: 0, winnerId: 0, rows }), 'Scores tied at the whistle', 'a draw says so');
+  assert.equal(winnerLine({ mode: 'ffa', draw: true, winnerTeam: 0, winnerId: 0, rows }), 'Scores tied at the whistle', 'a draw says so');
 });
   assert.match(rulesLine('tdm', 50, 10), /10 minute/);
-  assert.match(modeBrief('tdm'), /^Crown against Unbowed, played in rounds\. /);
+  assert.match(modeBrief('tdm'), /^Crown against Unbowed, six a side\./);
   assert.match(modeBrief('ffa'), /themselves/);
-  assert.equal(modeName('gungame'), 'Gun Game');
-  assert.match(modeBrief('gungame'), /knife/i);
-  assert.match(rulesLine('gungame', 9, 10), /10 minute/);
-  assert.doesNotMatch(rulesLine('gungame', 9, 10), /First to 9 kills/);
+  assert.match(modeBrief('bomb'), /carry the bomb/);
+  assert.match(modeBrief('sitehold'), /the site/);
+  assert.match(rulesLine('bomb', 3, 20), /10 minute|20 minute/);
+  assert.doesNotMatch(rulesLine('tdm', 50, 10), /rounds/);
 });
 
 test('outcomeOf derives the local outcome from a MatchResult', () => {
@@ -270,22 +270,24 @@ test('outcomeOf derives the local outcome from a MatchResult', () => {
   assert.equal(outcomeOf(ffa, 5, 0), 'defeat');
   // Nobody won (everyone left): never a victory for player id 0.
   assert.equal(outcomeOf({ ...ffa, winnerId: 0 }, 0, 0), 'defeat');
-  const gun = { mode: 'gungame', draw: false, winnerTeam: 0, winnerId: 4 };
-  assert.equal(outcomeOf(gun, 4, 0), 'victory');
-  assert.equal(outcomeOf(gun, 5, 0), 'defeat');
+  // The modes with sides are won by a side: the player's own team is what counts.
+  const bomb = { mode: 'bomb', draw: false, winnerTeam: TEAM.ALPHA, winnerId: 0 };
+  assert.equal(outcomeOf(bomb, 4, TEAM.ALPHA), 'victory');
+  assert.equal(outcomeOf(bomb, 5, TEAM.BRAVO), 'defeat');
   assert.equal(outcomeOf(null, 1, 1), 'draw');
 });
 
 test('reasonLabel and winnerLine', () => {
   assert.equal(reasonLabel('score'), 'Kill limit reached', 'the score is kills (polish 3)');
-  assert.equal(reasonLabel('score', 'killconfirmed'), 'Round limit reached', 'the score is the rounds won (6.8)');
+  assert.equal(reasonLabel('score', 'bomb'), 'Round limit reached', 'the score is the rounds won (6.10)');
+  assert.equal(reasonLabel('score', 'sitehold'), 'Point limit reached', 'the score is the points held (6.11)');
   assert.equal(reasonLabel('time'), 'Time expired');
   assert.equal(reasonLabel('forfeit'), 'Opposition withdrew');
   assert.equal(reasonLabel('anything'), 'Match complete');
   const rows = [{ id: 4, name: 'Rook' }, { id: 1, name: 'Vik' }];
   assert.equal(winnerLine({ mode: 'tdm', draw: false, winnerTeam: TEAM.BRAVO, winnerId: 0, rows }), `${TEAM_NAMES[TEAM.BRAVO]} wins the match`);
   assert.equal(winnerLine({ mode: 'ffa', draw: false, winnerTeam: 0, winnerId: 4, rows }), 'Rook takes the match');
-  assert.equal(winnerLine({ mode: 'gungame', draw: false, winnerTeam: 0, winnerId: 4, rows }), 'Rook takes the match');
+  assert.equal(winnerLine({ mode: 'ffa', draw: false, winnerTeam: 0, winnerId: 4, rows }), 'Rook takes the match');
   assert.equal(winnerLine({ mode: 'ffa', draw: false, winnerTeam: 0, winnerId: 9, rows }), 'Match complete');
   // One word for a tie everywhere: the HUD says "Scores tied", so does the Debrief.
   assert.equal(winnerLine({ mode: 'tdm', draw: true, winnerTeam: 0, winnerId: 0, rows }), 'Scores tied at the whistle');

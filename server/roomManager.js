@@ -198,13 +198,13 @@ export class RoomManager {
    * With no rating known it is the most humans, as before. Never a room in its lobby (it waits for a
    * host), on its summary (its match is over), or playing a newcomer's guided match. Nobody waits for
    * a closer match: any seat is better than none.
-   * Each Quick Play pool keeps to itself: PLAY's (Rise) seats only in Rise matches, TEAM DEATHMATCH's in
-   * anything but Rise.
+   * Each Quick Play pool keeps to itself: one per mode (6.4), so a mode's seats are only in that
+   * mode's matches.
    * @param {any} conn @param {Room|null} [skip] a room not to consider (the one being left)
-   * @param {string} [pool] 'rise' (PLAY) or 'tdm' (Home's TEAM DEATHMATCH row)
+   * @param {string} [pool] the mode of the pool: 'tdm' (Classic) unless the caller asks for another
    * @returns {Room|null}
    */
-  _openPublicMatch(conn, skip = null, pool = 'rise') {
+  _openPublicMatch(conn, skip = null, pool = 'tdm') {
     const rooms = [];
     const candidates = [];
     for (const room of this.rooms.values()) {
@@ -239,9 +239,8 @@ export class RoomManager {
    * the first `roomState` the player gets already says `match`, then `matchStart` (no lobby).
    * A profile the server knows is new (`conn.skill.matches` 0: no counted match yet) gets the guided
    * first match instead: a fresh room of its own, recruit bots only (6.1).
-   * `msg.mode` picks the pool (RISE first, 2026-11-24): 'tdm' (Home's TEAM DEATHMATCH row) is the Team
-   * Deathmatch pool; anything else, no mode included (PLAY, and any older client), is PLAY's pool, Rise.
-   * The guided first match is PLAY's only, so it is Rise.
+   * `msg.mode` picks the pool (one per mode, 6.4): the mode asked for is that mode's own pool; no
+   * mode (an older client) is the Classic pool. The guided first match is in the pool asked for too.
    * @returns {Room|undefined}
    */
   quickPlay(conn, msg) {
@@ -249,9 +248,9 @@ export class RoomManager {
     const name = sanitizeName(msg.name);
     if (!name) return conn.error(ERR.NAME_INVALID);
     if (!this._mayJoin(conn)) return undefined;
-    // The pool is the mode asked for; no mode (an older client) is Rise (CONTRACT 4.2).
-    const pool = QUICK_PLAY_MODES.includes(msg.mode) ? msg.mode : 'rise';
-    if (pool === 'rise' && conn.skill && conn.skill.matches === 0 && this._guidedRunning() < MAX_GUIDED_ROOMS) {
+    // The pool is the mode asked for; no mode (an older client) is Classic (CONTRACT 4.2).
+    const pool = QUICK_PLAY_MODES.includes(msg.mode) ? msg.mode : 'tdm';
+    if (conn.skill && conn.skill.matches === 0 && this._guidedRunning() < MAX_GUIDED_ROOMS) {
       // Its own room when one can be opened; else (MAX_GUIDED_ROOMS running, the creation budget, a full
       // server) an ordinary Quick Play: a running match, or a new ordinary room. Never stranded.
       const guided = this._openQuickRoom(conn, name, msg.loadout, '', true, pool);
@@ -267,11 +266,10 @@ export class RoomManager {
    * start leaves nobody seated: the room closes again and the player gets the error.
    * @param {string} [avoid] the map the player just played
    * @param {boolean} [guided] a new profile's guided first match: on the default map (the rotation is not used)
-   * @param {string} [pool] 'rise' (PLAY's, the guided one's) or 'tdm': the mode of the new room, with
-   *   that mode's default score limit
+   * @param {string} [pool] the mode of the new room, with that mode's default score limit
    * @returns {Room|undefined|null} null: a guided room that could not be opened, nothing sent (the caller falls back)
    */
-  _openQuickRoom(conn, name, loadout, avoid = '', guided = false, pool = 'rise') {
+  _openQuickRoom(conn, name, loadout, avoid = '', guided = false, pool = 'tdm') {
     if (!this._mayCreate(conn, guided)) return guided ? null : undefined;
     const mapId = guided ? defaultMapId() : this._quickPlayMap(avoid);
     const settings = { ...defaultRoomSettings(defaultMapId()), mapId, botCount: QUICK_PLAY_BOTS, isPublic: true };
@@ -319,8 +317,8 @@ export class RoomManager {
     const name = sanitizeName(msg.name) || record.name;
     const loadout = msg.loadout || record.loadout;
     if (!room.openMatch()) {
-      // PLAY AGAIN stays in the pool it was played in (a Rise summary finds another Rise match).
-      const pool = QUICK_PLAY_MODES.includes(room.settings.mode) ? room.settings.mode : 'rise';
+      // PLAY AGAIN stays in the pool it was played in (a Demolition summary finds another Demolition match).
+      const pool = QUICK_PLAY_MODES.includes(room.settings.mode) ? room.settings.mode : 'tdm';
       const other = this._openPublicMatch(conn, room, pool);
       if (other) {
         const played = room.settings.mapId;

@@ -17,8 +17,6 @@ const LABELS = {
   KILL: 'Kill',
   HEADSHOT: 'Headshot',
   ASSIST: 'Assist',
-  'KILL CONFIRMED': 'Kill confirmed',
-  'KILL DENIED': 'Kill denied',
 };
 
 export function createPopups(hud) {

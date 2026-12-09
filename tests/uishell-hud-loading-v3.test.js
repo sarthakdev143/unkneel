@@ -62,7 +62,7 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
     const on = (sel) => !q(sel).classList.contains('is-hidden');
     screen.show();
     assert.equal(textOf(q('.sh-loading__map')), 'Drydock');
-    assert.equal(textOf(q('.sh-loading__rules')), 'Team Deathmatch · First to 50 rounds');
+    assert.equal(textOf(q('.sh-loading__rules')), 'Classic · First to 50 kills');
     assert.equal(textOf(q('.sh-loading__team')), `You are ${TEAM_NAMES[TEAM.ALPHA]}`);
     assert.equal(q('.sh-loading__team').dataset.team, 'alpha', 'in its team\'s colour');
     assert.equal(on('.sh-loading__live'), false, 'a match that has not started says nothing of it');
@@ -79,17 +79,20 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
     phase = PHASE.LIVE;
     screen.show();
     // 6.8: in the modes played in rounds the clock on screen is the round's, so the line says whose clock it is.
+    // Demolition is the one mode played in rounds.
+    mode = 'bomb';
+    screen.show();
     assert.equal(textOf(q('.sh-loading__live')), `Match in progress · ${TEAM_NAMES[TEAM.ALPHA]} 12 — 9 ${TEAM_NAMES[TEAM.BRAVO]} · 6:41 left in the round`);
+    screen.hide();
+    // A mode that is not played in rounds: the clock is the match's own, and the line says only that.
+    mode = 'tdm';
+    screen.show();
+    assert.equal(textOf(q('.sh-loading__live')), `Match in progress · ${TEAM_NAMES[TEAM.ALPHA]} 12 — 9 ${TEAM_NAMES[TEAM.BRAVO]} · 6:41 left`);
     screen.hide();
     // Free-for-all: no side to name.
     mode = 'ffa';
     screen.show();
     assert.equal(on('.sh-loading__team'), false);
-    assert.equal(textOf(q('.sh-loading__live')), 'Match in progress · 6:41 left in the round');
-    screen.hide();
-    // A mode that is not played in rounds: the clock is the match's own, and the line says only that.
-    mode = 'gungame';
-    screen.show();
     assert.equal(textOf(q('.sh-loading__live')), 'Match in progress · 6:41 left');
     screen.hide();
     // From the eleventh match, no tip; Training never has one and is never counted.
@@ -116,35 +119,22 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
     assert.doesNotMatch(textOf(screen.el), /Deathmatch|kills|in progress|You are/);
     screen.hide();
     phase = PHASE.LOADING;
-    // Rise (PLAY's mode), firstmin-1: its rule was a grey line here for about a second; it moved to the HUD's
-    // start card (rise.js), which stays up to be read. A Rise match's first RISE_TIP_MATCHES loads show no tip
-    // line; later loads rotate the tips.
-    const { RISE_TIP, TIPS } = await import('../client/src/ui/shell/copy.js');
-    const { RISE_TIP_MATCHES } = await import('../client/src/ui/matchCount.js');
+    // The rise's start card is gone with the mode, so every load shows the rotating tips again.
+    const { TIPS } = await import('../client/src/ui/shell/copy.js');
     ctx.session.end();
-    mode = 'rise';
+    mode = 'tdm';
     phase = PHASE.LOADING;
-    for (let i = 0; i < RISE_TIP_MATCHES; i++) {
-      screen.show();
-      assert.equal(on('.sh-loading__tip'), false, `Rise load ${i + 1}: no tip line (the start card says the rule)`);
-      assert.doesNotMatch(textOf(screen.el), new RegExp(RISE_TIP.slice(0, 20)));
-      screen.hide();
-    }
-    screen.show();
-    assert.ok(TIPS.includes(textOf(q('.sh-loading__tip'))), 'after the first Rise loads: the rotating tips again');
-    assert.equal(on('.sh-loading__tip'), true);
-    screen.hide();
-    // A load whose match is only known later (MATCH_INCOMING) drops the line once it turns out to be Rise.
     store['unkneel.matchesLoaded'] = '0';
+    screen.show();
+    assert.equal(on('.sh-loading__tip'), true, 'a tip, in every mode');
+    assert.ok(TIPS.includes(textOf(q('.sh-loading__tip'))), 'one of the rotating tips');
+    screen.hide();
+    // A load whose match is only known later (MATCH_INCOMING) keeps the tip: nothing takes it away.
     mode = 'tdm';
     screen.show();
     assert.equal(on('.sh-loading__tip'), true);
-    mode = 'rise';
     ctx.events.emit('match:incoming', {});
-    assert.equal(on('.sh-loading__tip'), false, 'none once the match turns out to be Rise');
-    mode = 'tdm';
-    ctx.events.emit('match:incoming', {});
-    assert.ok(TIPS.includes(textOf(q('.sh-loading__tip'))), 'and a rotating tip again if it is not');
+    assert.ok(TIPS.includes(textOf(q('.sh-loading__tip'))), 'and a rotating tip again');
     assert.equal(on('.sh-loading__tip'), true);
     // firstmin-1: the line is the browser's to animate (a transform transition, off the main thread: it moves
     // while the world's build and the shaders hold the frames): to the share done and creeping on toward the
@@ -190,7 +180,7 @@ test('loading line: the reset is committed before the line is sent on (it moves 
   try {
     const { createLoadingScreen } = await import('../client/src/ui/shell/screenLoading.js');
     const { TEAM, PHASE } = await import('../shared/constants.js');
-    const game = { getMatch: () => ({ mapId: 'drydock', mode: 'rise', scoreLimit: 50, timeLimitMs: 600000 }), getLocalId: () => 1, getTeamOf: () => TEAM.ALPHA, getPhase: () => PHASE.LOADING, getTeamScores: () => [0, 0], getPhaseTimeLeft: () => 0 };
+    const game = { getMatch: () => ({ mapId: 'drydock', mode: 'tdm', scoreLimit: 50, timeLimitMs: 600000 }), getLocalId: () => 1, getTeamOf: () => TEAM.ALPHA, getPhase: () => PHASE.LOADING, getTeamScores: () => [0, 0], getPhaseTimeLeft: () => 0 };
     const ctx = { events: createEventBus(), params: {}, session: createSessionKind({}), game };
     const screen = createLoadingScreen(ctx);
     const fill = screen.el.querySelector('.sh-loading__fill');

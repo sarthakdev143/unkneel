@@ -2,8 +2,8 @@
 // victim. Names are coloured by their relationship to the local player; your own
 // name is set off in full ink (hud.css .hud-feed__name.is-self). Joins and departures appear in
 // the same list as quiet notes. A row may carry words in place of the weapon (`verb`, its look
-// `kind`): RISE's lines, written by its own module (rise.js) through push() and decorate, and MOST WANTED's
-// (bounty.js), whose last words (`tail`: "MOST WANTED", "bounty") follow the second name. Your own kill
+// `kind`): MOST WANTED's (bounty.js), whose last words (`tail`: "MOST WANTED", "bounty") follow the second
+// name. Your own kill
 // (`mine`) carries a brass hairline under its row, drawn in with scaleX as the row comes in, once.
 // A kill that earned a rare medal carries its word after the victim, in brass, for everyone (`tag`:
 // "SHUTDOWN", "MASSACRE", "UNSTOPPABLE"), written by the medal HUD (medals.js) through addDecorator.
@@ -94,7 +94,7 @@ export function createFeed(hud) {
 
   // Payloads are pooled by their producer: copy the fields inside the fill callback, synchronously.
   let pending = null;
-  /** More writers of a kill's row, after `decorate` (RISE's): the medal HUD's tag. */
+  /** More writers of a kill's row: the medal HUD's tag. */
   const decorators = [];
   const fillKill = (item) => {
     const p = pending;
@@ -113,7 +113,6 @@ export function createFeed(hud) {
     item.mine = p.killerRelation === 'self' && !solo;
     item.drawn = false;
     item.tag = '';
-    if (api.decorate) api.decorate(item, p);
     for (let i = 0; i < decorators.length; i++) decorators[i](item, p);
   };
   let noteText = '';
@@ -159,19 +158,17 @@ export function createFeed(hud) {
     reset() {
       list.clear();
     },
-    /** Another writer of every kill row, after `decorate`: `fn(item, killPayload)` (the medal HUD's tag). */
+    /** Another writer of every kill row: `fn(item, killPayload)` (the medal HUD's tag). */
     addDecorator(fn) {
       decorators.push(fn);
     },
-    /** A row of another module's (RISE, MOST WANTED): `fill(item)` writes it, synchronously (its `tail` and `tag` start empty). */
+    /** A row of another module's (MOST WANTED): `fill(item)` writes it, synchronously (its `tail` and `tag` start empty). */
     push(fill) {
       // a pooled row may still hold a kill's tag: another module's row starts without one
       extFill = fill;
       list.push(fillExt, hud.now());
       extFill = null;
     },
-    /** @type {((item: any, kill: any) => void)|null} rewrites a kill row (RISE: a finish, a bleed-out) */
-    decorate: null,
   };
   return api;
 }

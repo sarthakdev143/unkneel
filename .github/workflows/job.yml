@@ -1,7 +1,7 @@
 # Run one heavy command on a GitHub runner instead of the owner's laptop (which hosts the live game).
-# For builders: bot sims (tools/rise-rate.mjs, tools/bot-audit.mjs), asset bakes, long local-only checks.
+# For builders: bot sims (tools/medal-rate.mjs, tools/bot-audit.mjs), asset bakes, long local-only checks.
 # Start it with:
-#   gh workflow run job --ref <branch> -f command="node tools/rise-rate.mjs --matches 12" -f artifacts="out/**"
+#   gh workflow run job --ref <branch> -f command="node tools/medal-rate.mjs --matches 12" -f artifacts="out/**"
 # then: gh run watch <id>   and   gh run download <id> -n job-artifacts
 # Only people with write access to the repo can start a workflow_dispatch run.
 name: job

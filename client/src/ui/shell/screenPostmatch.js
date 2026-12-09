@@ -28,7 +28,7 @@
 
 import './postmatch.css';
 import { EV } from '../../../../shared/events.js';
-import { TEAM, TEAM_NAMES, ERR, isTeamMode } from '../../../../shared/constants.js';
+import { TEAM, TEAM_NAMES, ERR, isRoundMode, isTeamMode } from '../../../../shared/constants.js';
 import { levelInfo } from '../../../../shared/progression.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { keepInView, reveal } from './v3.js';
@@ -294,16 +294,15 @@ export function createPostmatchScreen(ctx, shell) {
     } else {
       setText(scoreLine, debriefScore(r, me).text);
     }
-    // The first Debrief's advice: in Rise a drop counts as a hit landed (polish 3).
-    myKills = landedHits(mine, r.mode);
+    // The first Debrief's advice: the hits the player landed.
+    myKills = landedHits(mine);
     myDeaths = mine ? mine.deaths : 0;
     if (mine) {
       setText(kills.value, String(mine.kills));
       setText(deaths.value, String(mine.deaths));
       setText(score.value, String(mine.score));
-      // The modes without sides that are played in rounds (6.8) score by rounds won, not by the
-      // kill points: the figure says so.
-      setText(score.label, r.mode === 'laststanding' || r.mode === 'ffa' ? 'Rounds' : 'Score');
+      // The modes played in rounds (6.8) score by rounds won, not by the kill points: the figure says so.
+      setText(score.label, isRoundMode(r.mode) ? 'Rounds' : 'Score');
       show(mvp, r.mvpId === me);
     }
     show(figs, !!mine);

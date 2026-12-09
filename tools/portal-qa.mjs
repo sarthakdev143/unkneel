@@ -715,7 +715,7 @@ try {
     const playBox = await A.frame.evaluate(() => {
       const play = document.querySelector('[data-id="play"]').getBoundingClientRect();
       // The mode tag (the mode switcher, 2026-12-07): the mode PLAY plays, in the card's top corner. It
-      // replaced the old TEAM DEATHMATCH row, so the check is the tag: it must never sit under PLAY's middle.
+      // replaced the old mode row, so the check is the tag: it must never sit under PLAY's middle.
       const tag = document.querySelector('[data-id="modes"]').getBoundingClientRect();
       const cx = play.left + play.width / 2;
       const cy = play.top + play.height / 2;
@@ -816,7 +816,7 @@ try {
     check('an invite to a room that is gone: Home stays, a notice says so, PLAY works', dState === 'menu' && /no room/i.test(notice) && playable, `${dState}; "${notice.trim().slice(0, 80)}"`);
     await shot(D.page, '07-invite-room-gone');
     // PLAY pressed, measured in the same turn (Home's "Finding match" comes at once, before any answer):
-    // PLAY does not move when TEAM DEATHMATCH steps aside, and the ✕ sits inside PLAY's card. Then the ✕ cancels.
+    // PLAY does not move when the mode tag steps aside, and the ✕ sits inside PLAY's card. Then the ✕ cancels.
     const finding = await D.frame.evaluate(() => {
       const rect = (sel) => {
         const r = document.querySelector(sel).getBoundingClientRect();

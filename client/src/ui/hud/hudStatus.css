@@ -260,9 +260,6 @@
   color: var(--hud-text-2);
   text-shadow: var(--hud-shadow);
 }
-.hud-pre__hint.is-hidden {
-  display: none;
-}
 .hud-pre__hint {
   display: inline-flex;
   align-items: center;

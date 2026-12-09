@@ -1,6 +1,6 @@
 // The medal family in a real headed Chrome WITH ITS SOUND (CONTRACT 6.4 Medals, 9.11, 9.12, 9.13), on its
-// own in-process server: a Rise bot match on the test range whose bots are puppets placed by the server's
-// own objects (as tools/rise-check.mjs does), while an aim-driver plays the local player through the
+// own in-process server: a bot match on the test range whose bots are puppets placed by the server's
+// own objects, while an aim-driver plays the local player through the
 // page's input override. Every kill is a real shot the server resolves, so every medal is the server's.
 // The phases, one after another:
 //   first      a headshot at range: FIRST BLOOD, HEADSHOT (the announcer: "First blood!")
@@ -101,7 +101,7 @@ function frameClock(C) {
   else document.addEventListener('DOMContentLoaded', start);
 }
 
-/** In the page: the event log and the aim-driver (rise-check's). */
+/** In the page: the event log and the aim-driver. */
 function instrument() {
   const L = (window.__rc = { events: [], buttons: 0, slot: 0, phase: 'setup', aim: null, onTarget: false });
   const ctx = window.__bl.ctx;
@@ -155,7 +155,7 @@ try {
       localStorage.setItem('unkneel.riseHintSeen', '1');
     } catch {}
   });
-  await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=rise&bots=5&quality=${quality}`);
+  await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=tdm&bots=5&quality=${quality}`);
   await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
   await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
   await page.evaluate(`window.BUTTON_FIRE = ${BUTTON.FIRE}; window.BUTTON_ADS = ${BUTTON.ADS};`);
@@ -188,7 +188,7 @@ try {
   }
   const emit = match.emit.bind(match);
   match.emit = (ev) => {
-    if (ev.type === 'kill' || ev.type === 'down' || ev.type === 'rise') summary.server.push({ type: ev.type, id: ev.id, killer: ev.killer, victim: ev.victim, medals: ev.medals ? medalIds(ev.medals) : undefined, streak: ev.streak, at: Date.now(), phase: summary.phaseNow });
+    if (ev.type === 'kill') summary.server.push({ type: ev.type, id: ev.id, killer: ev.killer, victim: ev.victim, medals: ev.medals ? medalIds(ev.medals) : undefined, streak: ev.streak, at: Date.now(), phase: summary.phaseNow });
     emit(ev);
   };
   const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
@@ -330,7 +330,7 @@ try {
   });
   await phase('reel', async () => {
     const team = human.state.team;
-    match.teamScores[team - 1] = match.settings.scoreLimit || DEFAULT_SCORE_LIMIT.rise;
+    match.teamScores[team - 1] = match.settings.scoreLimit || DEFAULT_SCORE_LIMIT.tdm;
     await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'postmatch', null, { timeout: 20000, polling: 100 });
     await page.waitForFunction(() => !!document.querySelector('.sh-rp__tab[data-tab="medals"]'), null, { timeout: 20000, polling: 100 });
     await sleep(1200);

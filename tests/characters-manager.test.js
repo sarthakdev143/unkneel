@@ -13,7 +13,6 @@ import { MapBuilder } from '../shared/maps/builder.js';
 import { createWorld } from '../shared/sim/world.js';
 import { simStatus } from '../shared/simStatus.js';
 import { createCharacters, NEAR_LENS } from '../client/src/entities/index.js';
-import { createServerEvents } from '../client/src/game/serverEvents.js';
 import { createSoldierPool } from '../client/src/entities/pool.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
@@ -654,70 +653,13 @@ test('camo programs: init compiles, after the stock soldier, the world camo warm
   };
   const characters = createCharacters();
   await characters.init(ctx);
-  assert.deepEqual(compiled, ['soldier', 'camo-warmup', 'dogtags', 'ammodrops'], 'the stock soldier, then the camo programs, then the unlit dog-tag and ammo-box programs');
+  assert.deepEqual(compiled, ['soldier', 'camo-warmup', 'ammodrops'], 'the stock soldier, then the camo programs, then the unlit ammo-box program');
   assert.deepEqual(asked, [undefined], 'plain meshes: a held gun is plain');
   events.emit(EV.QUALITY_CHANGED, { preset: 'low' });
   await new Promise((resolve) => setTimeout(resolve, 0));
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(compiled, ['soldier', 'camo-warmup', 'dogtags', 'ammodrops', 'soldier', 'camo-warmup'], 'the lit programs again for the new light count; the unlit tags and boxes stay');
+  assert.deepEqual(compiled, ['soldier', 'camo-warmup', 'ammodrops', 'soldier', 'camo-warmup'], 'the lit programs again for the new light count; the unlit boxes stay');
   characters.dispose();
-});
-
-function plateCounts(scene) {
-  const group = scene.getObjectByName('dogtags');
-  assert.ok(group, 'dog tags are on the scene');
-  const [friendly, hostile] = group.children;
-  return [friendly.count, hostile.count];
-}
-
-test('a match start keeps dog tags already on the ground and shows the ones a joiner was told', async () => {
-  const t = await setup([]);
-  const counts = () => plateCounts(t.scene);
-  t.events.emit(EV.DOG_TAG, { action: 'spawn', id: 4, x: 1, y: 0.5, z: 2, team: TEAM.BRAVO });
-  t.frame(1);
-  assert.deepEqual(counts(), [0, 1], 'a hostile tag is drawn');
-
-  t.characters.onMatchStart({
-    tags: [
-      { id: 4, x: 1, y: 0.5, z: 2, team: TEAM.BRAVO },
-      { id: 9, x: -2, y: 0.5, z: 1, team: TEAM.ALPHA },
-    ],
-  });
-  t.frame(1);
-  assert.deepEqual(counts(), [1, 1], 'match start shows every live tag, including one that arrived while loading');
-
-  t.events.emit(EV.WORLD_UNLOADED, {});
-  t.frame(1);
-  assert.deepEqual(counts(), [0, 0], 'unloading the world clears the plates');
-  t.characters.onMatchStart({ tags: [{ id: 4, x: 1, y: 0.5, z: 2, team: TEAM.BRAVO }] });
-  t.frame(1);
-  assert.deepEqual(counts(), [0, 1], 'the tags from match info come back after the world reloads');
-
-  t.events.emit(EV.MATCH_CLOSED, {});
-  t.frame(1);
-  assert.deepEqual(counts(), [0, 0], 'match close clears the plates');
-
-  t.events.emit(EV.DOG_TAG, { action: 'spawn', id: 3, x: 0, y: 0.5, z: 0, team: TEAM.ALPHA });
-  t.frame(1);
-  assert.deepEqual(counts(), [1, 0]);
-  t.characters.onMatchEnd();
-  t.frame(1);
-  assert.deepEqual(counts(), [0, 0], 'leaving the match clears the plates');
-  t.characters.dispose();
-});
-
-test('a tag taken while loading is not put back when the match starts', async () => {
-  const t = await setup([]);
-  const match = { tags: [{ id: 4, x: 1, y: 0.5, z: 2, team: TEAM.BRAVO }] };
-  const se = createServerEvents({ ctx: {}, events: t.events, match, you: 3 });
-  const snap = { tick: 1, time: 0 };
-  se.handle({ type: 'tag', id: 4, x: 1, y: 0.5, z: 2, team: TEAM.BRAVO }, snap, false);
-  se.handle({ type: 'tagtake', id: 4, by: 9, confirm: true }, snap, false);
-  t.characters.onMatchStart(match);
-  t.frame(1);
-  assert.equal(match.tags.length, 0, 'the take dropped it from the list match start will spawn');
-  assert.deepEqual(plateCounts(t.scene), [0, 0], 'a taken tag is not drawn');
-  t.characters.dispose();
 });
 
 test('name tags: readable on screen at 1366 x 768 and scaled with the HUD size, not 0.03 rad (polish 1)', async () => {

@@ -17,11 +17,12 @@ const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
 
 /** A live match of `mode` with two humans and no bots. */
 function start(mode = 'tdm') {
-  // Gun Game's ladder is its score limit: the room rejects one there.
-  // The score limit is now the rounds to win (6.8), and Gun Game's ladder is its own limit.
+  // Demolition's limit is derived from its rounds (6.10), so the room refuses one there; every
+  // other mode takes its own limit.
   // One still bot sits on BRAVO, the side the test kills on: a kill that wipes a side ends the
   // round (6.8), and the break that follows would bring everybody back and spoil what is measured.
-  const settings = { mode, botCount: 1, timeLimit: 10, ...(mode === 'gungame' ? {} : { scoreLimit: 9 }) };
+  const LIMITS = { tdm: 25, ffa: 15, sitehold: 50 };
+  const settings = { mode, botCount: 1, timeLimit: 10, ...(mode === 'bomb' ? {} : { scoreLimit: LIMITS[mode] }) };
   const h = createHarness({ humans: 2, settings });
   h.run(LIVE_AFTER);
   assert.equal(h.match.phase, PHASE.LIVE);
@@ -82,8 +83,8 @@ test('a kill drops one box at the death spot; a suicide, a fall and the world dr
   assert.equal(list.length, 1, 'a fall or the world drops nothing');
 });
 
-test('Gun Game never drops a box', () => {
-  const h = start('gungame');
+test('Demolition never drops a box', () => {
+  const h = start('bomb');
   const [a, b] = h.clients;
   const pa = h.player(a);
   const pb = h.player(b);
@@ -92,8 +93,8 @@ test('Gun Game never drops a box', () => {
   assert.equal(h.match.ammoDrops, null);
 });
 
-test('RISE drops a box (its guided first match shows the feature)', () => {
-  const h = start('rise');
+test('Deathmatch drops a box', () => {
+  const h = start('ffa');
   const [a, b] = h.clients;
   const pa = h.player(a);
   const pb = h.player(b);
@@ -207,30 +208,11 @@ test('a dead player in reach takes nothing', () => {
   assert.equal(boxes(h.match).length, 1, 'the box waits');
 });
 
-test('the break takes the round\'s boxes with it: the floor of the next round is clean', () => {
-  // The boxes a round left on the ground go with it (6.8): the next round starts with the kit
-  // everybody was given, and a leftover box would be a free magazine for whoever walks over it.
-  const h = start('tdm');
-  const [a, b] = h.clients;
-  const pa = h.player(a);
-  const pb = h.player(b);
-  const list = boxes(h.match);
-  const bot = [...h.match.players.values()].find((p) => p.room.isBot);
-  die(h.match, pb, pa.id);
-  assert.equal(list.length, 1, 'the kill left one box on the ground');
-  for (const c of h.clients) c.events.length = 0;
-  // BRAVO's last player goes down: the round is over and the break opens.
-  die(h.match, bot, pa.id);
-  h.run(0.2);
-  assert.equal(h.match.phase, PHASE.PREROUND, 'the round is over: the break');
-  assert.equal(list.length, 0, 'the box went with the round');
-  assert.ok(h.clients[0].events.some((e) => e.type === 'ammoend'), 'and the client is told it is gone');
-});
 
-test('a round that wins the match has no break: its ground stays as it lies for the end screen', () => {
-  // The deciding round ends the match, and there is no break then: what the round left on the
-  // ground stays there for the end screen (6.8).
-  const h = createHarness({ humans: 2, settings: { botCount: 1, mode: 'tdm', scoreLimit: 3, timeLimit: 10 } });
+test('a match that ends leaves its ground as it lies for the end screen: no break, the boxes stay', () => {
+  // The match ends the moment a side reaches the kill limit (6.4). There is no break then, so what
+  // the kills left on the ground stays there for the end screen.
+  const h = createHarness({ humans: 2, settings: { botCount: 1, mode: 'tdm', scoreLimit: 25, timeLimit: 10 } });
   h.run(LIVE_AFTER);
   assert.equal(h.match.phase, PHASE.LIVE);
   const [a, b] = h.clients;
@@ -238,13 +220,13 @@ test('a round that wins the match has no break: its ground stays as it lies for 
   const pb = h.player(b);
   const list = boxes(h.match);
   const bot = [...h.match.players.values()].find((p) => p.room.isBot);
-  h.match.teamScores[0] = 2; // ALPHA is one round short of the limit
+  h.match.teamScores[0] = 24; // ALPHA is one kill short of the limit
   die(h.match, pb, pa.id);
   assert.equal(list.length, 1, 'the kill left one box on the ground');
   die(h.match, bot, pa.id);
   assert.equal(list.length, 2, 'and the second kill another');
   h.run(0.2);
-  assert.equal(h.match.phase, PHASE.POST, 'the round won the match: it is over');
+  assert.equal(h.match.phase, PHASE.POST, 'the limit was reached: the match is over');
   assert.equal(list.length, 2, 'the ground stays as it lies');
 });
 

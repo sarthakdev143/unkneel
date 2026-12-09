@@ -438,29 +438,7 @@ test('Quick Play: a room that is playing is never shown as a lobby; a cancelled 
   assert.ok(v.game.getRoom());
 });
 
-test('gun game: every other operator is an enemy', () => {
-  const s = lobby();
-  const state = s.server.roomState(1, 'lobby');
-  state.room.settings.mode = 'gungame';
-  for (const p of state.room.players) p.team = TEAM.NONE;
-  s.link.push(state);
-  s.frame();
-  assert.deepEqual([s.game.isEnemy(1), s.game.isEnemy(2), s.game.isEnemy(3)], [false, true, true]);
-});
 
-test('gun game result: the knife-rung winner is a victory only for that player', { skip: needSim }, () => {
-  const c = connectClient({ createGame, world, mapDef });
-  const win = { matchId: 1, mode: 'gungame', mapId: 'testrange', reason: 'score', draw: false, winnerTeam: TEAM.NONE, winnerId: 1, teamScores: [9, 0], rows: [], mvpId: 1, durationMs: 1 };
-  c.link.push({ t: S2C.MATCH_END, result: win });
-  c.frame();
-  assert.equal(c.h.last(EV.MATCH_END).outcome, 'victory');
-
-  const lost = connectClient({ createGame, world, mapDef });
-  const other = { ...win, winnerId: 2 };
-  lost.link.push({ t: S2C.MATCH_END, result: other });
-  lost.frame();
-  assert.equal(lost.h.last(EV.MATCH_END).outcome, 'defeat');
-});
 
 test('match flow: the result outcome is relative to the local player; a stopped match (the lobby, no result held) closes at once', { skip: needSim }, () => {
   const stopped = connectClient({ createGame, world, mapDef });

@@ -50,12 +50,12 @@ const HEAD_FIX_Y = [-0.25, 0.3];
 const HEAD_FIX_Z = [-0.15, 0.32];
 /** hitbox-pose: and sideways (either way), for a posed view. */
 const HEAD_FIX_X = 0.12;
-/** RISE: the forward lean of the hips on the knee when downed (S.down): the torso upright, the sidearm aimed. */
+/** The forward lean of the hips on the knee when downed (S.down): the torso upright, the sidearm aimed. */
 export const DOWN_LEAN = 0.04;
 /**
- * RISE: the hips sit this much higher on the knee when downed: upright, the kneeling knee would
- * otherwise rest 3.5 cm lower than a crouch's, and a finish from it would dip it into the floor
- * through the death blend (the corpse-knee tests).
+ * The hips sit this much higher on the knee when downed: upright, the kneeling knee would otherwise
+ * rest 3.5 cm lower than a crouch's, and a finish from it would dip it into the floor through the
+ * death blend (the corpse-knee tests).
  */
 export const DOWN_HIP_LIFT = 0.035;
 /**
@@ -325,7 +325,7 @@ export class Locomotion {
     const gaitTarget = Math.atan2(-gx, -gz) * moveW * (1 - S.slide);
     this.gaitYaw = lerp(gaitTarget, this.gaitYaw, decay(12, dt));
     this.hipYaw = lerp(Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, this.gaitYaw * 0.55)), this.hipYaw, decay(10, dt));
-    // RISE: downed (S.down) is the kneel whatever is left of the speed, and it comes down quicker.
+    // The kneel: downed (S.down) is the kneel whatever is left of the speed, and it comes down quicker.
     const kneelTarget = Math.max(S.crouch * (1 - smooth((speed - 0.25) / 0.5)), S.down) * (grounded ? 1 : 0);
     this.kneel = lerp(kneelTarget, this.kneel, decay(S.down > 0.5 ? 14 : 9, dt));
     this.run = lerp(this.gait ? 1 : 0, this.run, decay(10, dt));

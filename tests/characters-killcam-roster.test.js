@@ -131,26 +131,6 @@ test('a live death during the replay: its corpse is a body of its own, at the li
   assert.deepEqual(t.errors, []);
 });
 
-test('the local corpse, the tags and the dog tags are hidden during the replay', async () => {
-  const t = await setup();
-  t.frame(2);
-  t.events.emit(EV.PLAYER_DIED, { playerId: YOU, local: true, killerId: 4, cause: 'kr7', headshot: false, x: 9, y: 0, z: 9, dx: 0, dz: 1 });
-  t.frame(1);
-  const mine = t.characters._dev.corpses()[0];
-  assert.equal(mine.object.visible, true);
-  const sprites = () => t.scene.children.filter((o) => o.isSprite).length;
-  const before = sprites();
-  start(t, [view(2, { x: 20 }), view(YOU, { x: 40 }), view(8, { x: 44 })]);
-  t.frame(1);
-  assert.equal(mine.object.visible, false);
-  assert.equal(sprites(), before, 'no name tag on the replay bodies');
-  const tags = t.scene.children.filter((o) => o.isSprite && o.visible && o.name !== 'warm-name-tag');
-  assert.equal(tags.length, 0, 'no name tag drawn in the replay');
-  t.events.emit(EV.DOG_TAG, { action: 'spawn', id: 77, x: 0, y: 0, z: 0, team: TEAM.ALPHA });
-  t.frame(1);
-  const plates = t.scene.children.find((o) => o.name === 'dogtags');
-  assert.equal(plates.visible, false, 'the dog tags belong to the live match');
-});
 
 test('the end: borrowed bodies go back and are posed live again; the victim\'s goes to the pool', async () => {
   const t = await setup();

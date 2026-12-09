@@ -2,8 +2,8 @@
 // arrays so a death can be replayed from the killer's eyes. One ring of snapshot frames (every public
 // row plus the local player's own `self`, packed like a row), one of projectile rows, and one of the
 // decoded events (fresh objects from decodeSnapshot, safe to keep by reference). Nothing is allocated
-// per snapshot. A clip copies the frames it needs out of the ring (freeze), so a bleed-out's down,
-// about nine seconds back, survives the frames that keep coming while the replay plays.
+// per snapshot. A clip copies the frames it needs out of the ring (freeze), so the seconds before
+// the kill survive the frames that keep coming while the replay plays.
 // Pure: no DOM, no ctx.
 
 import { PFLAG } from '../../../shared/constants.js';
@@ -17,7 +17,7 @@ export const MAX_ROWS = 13;
 /** Projectile rows a frame holds, values per projectile row: id, kind, x, y, z, owner. */
 export const MAX_PROJ = 8;
 export const PROJ = 6;
-/** Frames the ring keeps: 13.3 s at 30 Hz (a bleed-out's down is 9 s before its kill, plus its window and the lead-in). */
+/** Frames the ring keeps: 13.3 s at 30 Hz (a kill's own window and the lead-in, with room to spare). */
 export const RING_FRAMES = 400;
 /**
  * Events the ring keeps (by reference): the whole of the frames' 13.3 s at a full room's worst. Twelve
@@ -25,7 +25,7 @@ export const RING_FRAMES = 400;
  */
 export const RING_EVENTS = 4096;
 /** The event types a replay (and Play of the Match's scorer, potm.js) uses; MOST WANTED's `bounty` once it exists. */
-const KEPT = new Set(['fire', 'hit', 'kill', 'reload', 'melee', 'throw', 'explode', 'bounce', 'spawn', 'down', 'finish', 'rise', 'bounty']);
+const KEPT = new Set(['fire', 'hit', 'kill', 'reload', 'melee', 'throw', 'explode', 'bounce', 'spawn', 'bounty']);
 
 /**
  * A run of frames in typed arrays: the recorder's ring, or a clip's frozen copy.
@@ -155,8 +155,7 @@ function putRow(track, s, id, flags, x, y, z, yaw, pitch, weapon, health, lean) 
 
 /**
  * The recorder: fed every snapshot of the match (session.onSnapshot), it keeps the last RING_FRAMES of
- * them and the events they carried, and the local player's own down (RISE) while it lasts: the down
- * bookmark a two-shot or a bleed-out replays from. A `rise` or a spawn of the local player clears it.
+ * them and the events they carried.
  */
 export function createRecorder({ frames = RING_FRAMES, events = RING_EVENTS } = {}) {
   const ring = createTrack(frames);
@@ -167,9 +166,6 @@ export function createRecorder({ frames = RING_FRAMES, events = RING_EVENTS } = 
   let evSize = 0;
   /** The local player's id, kept by the owner. */
   let you = 0;
-  /** The local player's current down: { time, by, cause, lag } (server ms), or null. */
-  let down = null;
-  /** Per snapshot: the newest `finish` of the local player in it (its `kill` follows in the same list). */
   const stats = { frames: 0, events: 0, dropped: 0 };
 
   function keepEvent(ev) {
@@ -222,8 +218,6 @@ export function createRecorder({ frames = RING_FRAMES, events = RING_EVENTS } = 
       const ev = list[i];
       if (!KEPT.has(ev.type)) continue;
       keepEvent(ev);
-      if (ev.type === 'down' && ev.id === you) down = { time: ev.time, by: ev.by, cause: ev.cause, lag: ev.lag | 0 };
-      else if ((ev.type === 'rise' && ev.id === you) || (ev.type === 'spawn' && ev.id === you)) down = null;
     }
   }
 
@@ -232,7 +226,6 @@ export function createRecorder({ frames = RING_FRAMES, events = RING_EVENTS } = 
     evHead = 0;
     evSize = 0;
     evRefs.fill(null);
-    down = null;
   }
 
   /**
@@ -288,8 +281,6 @@ export function createRecorder({ frames = RING_FRAMES, events = RING_EVENTS } = 
       you = id;
     },
     getLocalId: () => you,
-    /** The local player's current down (RISE), or null. */
-    getDown: () => down,
     eventCount: () => evSize,
   };
 }

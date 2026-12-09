@@ -114,7 +114,7 @@
   text-align: right;
   color: var(--hud-text-2);
 }
-/* What the score counts, when it is not kills (Kill Confirmed). */
+/* What the score counts, when it is not kills. */
 .hud-board__note {
   margin-top: calc(var(--hud-px) * 12);
   padding-top: calc(var(--hud-px) * 10);

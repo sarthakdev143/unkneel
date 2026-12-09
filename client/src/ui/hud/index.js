@@ -12,7 +12,7 @@ import './hudBoard.css';
 import './hudTouch.css';
 import { EV } from '../../../../shared/events.js';
 import { kitPanelFor } from '../../../../shared/economy.js';
-import { PHASE, TEAM, KNIFE_SLOT } from '../../../../shared/constants.js';
+import { PHASE, TEAM, KNIFE_SLOT, MODE } from '../../../../shared/constants.js';
 import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { heldGunDef } from '../../../../shared/playerState.js';
 import { hudSizeScale, hudScaleFor } from '../../../../shared/hudSize.js';
@@ -46,8 +46,6 @@ export { hudScaleFor };
 /** A flashbang takes the HUD with it: this much of the HUD is gone at full intensity. */
 const FLASH_HIDE = 0.94;
 const ERROR_GAP_MS = 2000;
-/** A Rise start card due (hud.cardUp from onMatchStart) whose chunk is not in this long after the HUD came up is dropped. */
-const CARD_DUE_MS = 4500;
 
 const isDead = (S) => S.view.active && !S.view.alive;
 
@@ -79,15 +77,6 @@ export function createHud() {
   /** @type {Array<{name: string, widget: any, failedAt: number}>} */
   const widgets = [];
   const named = {};
-  /** RISE (6.4): its HUD is a chunk of its own, loaded with the first Rise match (never on the first screen). */
-  let riseLoad = null;
-  function loadRise() {
-    riseLoad ||= import('./rise.js').then(
-      (m) => add('rise', (h) => m.createRise(h, named.feed)),
-      (err) => ctx.debug?.reportError('hud.rise', err),
-    );
-    return riseLoad;
-  }
   /**
    * The progression lane (lane.js: the challenge toast and the level stamp): a chunk of its own, loaded with
    * the first CHALLENGE_TICK or LEVEL_UP (progression); what came meanwhile waits in hud.ticksDue / hud.levelDue.
@@ -139,6 +128,16 @@ export function createHud() {
     return medalsLoad;
   }
 
+  /** The bomb (Demolition, 6.10): its line is a chunk of its own, asked for with a Demolition match only. */
+  let bombLoad = null;
+  function loadBomb() {
+    bombLoad ||= import('./bomb.js').then(
+      (m) => add('bomb', (h) => m.createBomb(h)),
+      (err) => ctx.debug?.reportError('hud.bomb', err),
+    );
+    return bombLoad;
+  }
+
   /** The per-frame sample: filled once in update(), read by every widget. */
   const S = {
     /** k: the canvas scale (crosshair, hit marker, damage arcs, scope); u: k times the HUD size (everything else). */
@@ -176,10 +175,6 @@ export function createHud() {
     isShown: () => shown,
     /** Frame time for event handlers: events arrive during game.update, before this frame's hud.update. */
     now: () => (ctx.debug && ctx.debug.frame && ctx.debug.frame.now) || performance.now(),
-    /** When this match's HUD came up (frame time; -1 while hidden): the Rise start card shows only at its start. */
-    shownAt: -1,
-    /** The Rise start card is up (rise.js): the status line and the guided prompts wait for it. */
-    cardUp: false,
     /** The level stamp holds the progression lane until then (frame time): the challenge toast waits. */
     laneUntil: 0,
     /** A level told (LEVEL_UP) that the level stamp has not shown yet: it may come before its chunk. */
@@ -278,7 +273,6 @@ export function createHud() {
     const show = allowed && !!game && (state === 'preround' || state === 'live');
     if (show !== shown) {
       shown = show;
-      hud.shownAt = show ? (frame && frame.now) || performance.now() : -1;
       setHidden(!show);
       // Leaving the match (the end banner belongs to the shell): let go of everything modal.
       if (!show) {
@@ -294,9 +288,6 @@ export function createHud() {
     if (!show) return;
     if (sizeDirty) measure();
     sample(dt, frame);
-    // A start card due whose chunk has not come (a failed load): the line and the prompts get the screen back.
-    if (hud.cardUp && !named.rise && S.now - hud.shownAt > CARD_DUE_MS) hud.cardUp = false;
-
     // Flashbang: the HUD goes with the player's sight and returns as it clears.
     if (flashUntil !== 0) {
       const span = flashUntil - flashFrom;
@@ -405,8 +396,6 @@ export function createHud() {
         const phase = game.getPhase();
         const view = game.getLocalView();
         const dead = view.active && !view.alive;
-        // Gun Game equips the ladder. The loadout panel answers NOT_ALLOWED, so the key stays shut.
-        if (game.getMatch()?.mode === 'gungame') return;
         // The economy (6.9): in an economy match the kit is bought, not chosen - the key opens the buy
         // board, and the Arsenal is not opened in a match at all.
         const panel = kitPanelFor(game.getMatch()?.mode, ctx.session?.offline);
@@ -419,12 +408,12 @@ export function createHud() {
       hud.on(EV.MATCH_END, () => {
         named.chat?.close();
       });
-      // A Rise match is incoming: its chunk is asked for now, with the whole load to arrive in (firstmin-1: asked
-      // for at onMatchStart, after the world's build, it could come after its start card's moment).
       hud.on(EV.MATCH_INCOMING, (p) => {
-        if (p?.match?.mode === 'rise') loadRise();
         if (!ctx.session?.offline) loadKillcam();
         if (p?.match && !ctx.session?.offline) loadBounty();
+        // The bomb's line comes with the match that has a bomb (Demolition): it is fetched behind the
+        // loading screen, so it is there when the round opens.
+        if (p?.match?.mode === MODE.DEMOLITION) loadBomb();
         loadMedals();
       });
       // The live level (6.7): the stamp's chunk comes with the first one; the level waits for it.
@@ -462,18 +451,13 @@ export function createHud() {
       if (ctx.params?.nohud) allowed = false;
     },
     onMatchStart(match) {
-      if (match && match.mode === 'rise') loadRise();
       if (match && !ctx.session?.offline) loadBounty();
+      if (match && match.mode === MODE.DEMOLITION) loadBomb();
       if (match) loadMedals();
       engaged = false;
       died = false;
       setBehind(false);
-      // A match that starts with the HUD already up (a public PLAY AGAIN's next match): its start is now.
-      if (shown) hud.shownAt = hud.now();
       resetAll();
-      // A Rise match's start card is due: the hold is decided now, so the status line (which updates before the
-      // Rise widget) never flashes a line on the first frame; the widget clears it if the card does not come.
-      hud.cardUp = !!match && match.mode === 'rise' && !ctx.session?.offline;
       sizeDirty = true;
       // Behind the loading screen: the first hold of the scoreboard key only shows it.
       named.scoreboard?.warm?.();
@@ -483,8 +467,6 @@ export function createHud() {
       named.chat?.close();
       resetAll();
     },
-    /** Private (tests, dev): the Rise HUD, loaded now; resolves once it is in. */
-    loadRise,
     /** Private (tests, dev): the progression lane (the toast and the level stamp), loaded now; resolves once it is in. */
     loadLane,
     /** Private (tests, dev): the MOST WANTED HUD, loaded now; resolves once it is in. */

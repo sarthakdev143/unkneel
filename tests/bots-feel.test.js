@@ -256,18 +256,6 @@ test('a side-step is probed for its whole length: a wall 1.5 m off turns it the 
   assert.equal(bot.stepUntil, 0, 'boxed in: no step');
 });
 
-test('the low-miss turn is let go once the bias is off (a downed target): the sights drift as they will', () => {
-  const aim = new Aim(getSkill('recruit'), () => 0.5);
-  aim.reset(0, 0);
-  aim.track(4, 0, 1.6, 0, 0, 1.6, -10, 0, DT);
-  aim.flipUp = true;
-  aim.lowMiss = 0;
-  aim.goalPitch = 0.02;
-  aim.noisePitch = 0;
-  aim.noiseTick = 0;
-  aim.track(4, 0, 1.6, 0, 0, 1.6, -10, 0, DT);
-  assert.ok(aim.noisePitch > 0, `above, as the goal is (${aim.noisePitch})`);
-});
 
 test('hit by someone already in view, a recruit places the hit at once and exactly: the error is for hits it did not see', () => {
   const sen = hurtSenses('recruit', 5);

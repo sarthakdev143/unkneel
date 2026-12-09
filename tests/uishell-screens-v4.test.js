@@ -148,7 +148,7 @@ test('Private room dialog: CREATE ROOM (its one filled button) and a code with J
   });
   await withPanel(createRoomPanel, {}, ({ q, sent }) => {
     q('.sh-room__create').click();
-    assert.deepEqual(sent.at(-1), [EV.UI_CREATE_ROOM, { name: 'Vik', settings: { mode: 'rise' } }], 'a new private room plays Rise, Rise being the main mode (its host can pick another)');
+    assert.deepEqual(sent.at(-1), [EV.UI_CREATE_ROOM, { name: 'Vik', settings: { mode: 'tdm' } }], 'a new private room plays the mode this browser chose, Classic to begin with (its host can pick another)');
     assert.equal(q('.sh-room__create').disabled, true, 'one request at a time');
   });
   await withPanel(createRoomPanel, { status: 'connecting' }, ({ q, net, panel }) => {
@@ -190,7 +190,7 @@ test('Private room dialog: a short code says the rule; a refusal is marked and t
     const [set, create] = sent;
     assert.equal(set[0], EV.UI_SET_SETTING);
     assert.match(set[1].value, /^Operator-\d{4}$/);
-    assert.deepEqual(create, [EV.UI_CREATE_ROOM, { name: set[1].value, settings: { mode: 'rise' } }]);
+    assert.deepEqual(create, [EV.UI_CREATE_ROOM, { name: set[1].value, settings: { mode: 'tdm' } }]);
     assert.equal(set[1].value, visitCallsign(), 'the name Home\'s chip shows, never a second one');
   });
 });

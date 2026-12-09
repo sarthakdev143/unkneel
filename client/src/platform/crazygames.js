@@ -178,7 +178,7 @@ export function wireCrazyGames(ctx, portal) {
     const name = ctx.shell?.claimCallsign?.() || sanitizeName(ctx.settings.get('callsign') || '') || 'Operator';
     if (code) events.emit(EV.UI_JOIN_ROOM, { name, code });
     // The pool and the private room play the mode this browser chose (CONTRACT 4.2): a launch that
-    // dropped the mode would be a Rise match whatever the player wants.
+    // dropped the mode would be the server's own pool whatever the player wants.
     else if (quick) events.emit(EV.UI_QUICK_PLAY, { name, mode: readHomeMode() });
     else events.emit(EV.UI_CREATE_ROOM, { name, settings: { isPublic: false, mode: readHomeMode() } });
   }

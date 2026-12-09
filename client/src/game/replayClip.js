@@ -15,16 +15,6 @@ export const KILLCAM = Object.freeze({
   SLOW: 0.45,
   /** The moment held, with the plate. */
   FREEZE: 0.25,
-  /** RISE: a down further back than this before its kill gets a shot of its own (DROPPED, then FINISHED). */
-  TWO_SHOT_GAP: 1.5,
-  /** The DROPPED shot: this long before the down, this long after it. */
-  DROP_PRE: 0.8,
-  DROP_POST: 0.2,
-  /** The FINISHED shot: this long before the kill. */
-  FINISH_PRE: 1.1,
-  /** A bleed-out replays its down: this long before it, this long after. */
-  BLEED_PRE: 2.0,
-  BLEED_POST: 0.4,
   /** A frag kill starts this long before the throw, never more than FRAG_MAX before the kill (no slow motion then). */
   FRAG_PRE_THROW: 0.4,
   FRAG_MAX: 2.73,
@@ -49,7 +39,7 @@ const NO_HAND = new Set(['fall', 'world']);
  * @property {boolean} slow    slow motion into the moment
  * @property {boolean} freeze  held on the moment at the end
  * @property {number} [hold]   how long (s) it is held, when not KILLCAM.FREEZE (Play of the Match: POTM_SHOW.HOLD)
- * @property {'killed'|'dropped'|'finished'|'bled'|'potm'} label
+ * @property {'killed'|'potm'} label
  */
 
 /**
@@ -60,8 +50,6 @@ const NO_HAND = new Set(['fall', 'world']);
  * @param {string} d.cause      a CAUSE_IDS id
  * @param {number} d.time       kill.time, server ms
  * @param {number} d.lag        kill.lag, ms
- * @param {number} d.fin        RISE: 0 not a downed player's death, 1 finished, 2 bled out
- * @param {{time:number, by:number, lag:number}|null} d.down the local player's down (the bookmark), or null
  * @param {(id:number, before:number) => number} d.throwBefore  server ms of `id`'s last throw before a time, -1 if none
  * @param {(id:number, t0:number, t1:number) => number} d.availableFrom  the first server ms from t0 at which `id` is
  *   in the recording alive (spawned, joined) through t1; -1 when not at all
@@ -73,14 +61,6 @@ export function chooseClip(d) {
   const T = d.time;
   if (!d.killer || NO_HAND.has(d.cause)) return { shots, reason: 'world' };
   if (d.killer === d.you) return { shots, reason: 'self' };
-  const down = d.down && d.down.time <= T ? d.down : null;
-  const dropper = down && down.by && down.by !== d.you ? down.by : 0;
-  if (d.fin === 2) {
-    // Bled out: the down itself, from the dropper's eyes.
-    if (!down || !dropper) return { shots, reason: 'bleed-unseen' };
-    push(shots, d, dropper, down.time - K.BLEED_PRE * 1000, down.time + K.BLEED_POST * 1000, down.time, down.lag, true, false, 'bled');
-    return { shots, reason: shots.length ? 'bled' : 'missing' };
-  }
   if (d.cause === 'frag') {
     const thrown = d.throwBefore(d.killer, T);
     const earliest = T - K.FRAG_MAX * 1000;
@@ -89,18 +69,7 @@ export function chooseClip(d) {
     push(shots, d, d.killer, from, T, T, d.lag, from >= standard, true, 'killed');
     return { shots, reason: shots.length ? 'frag' : 'missing' };
   }
-  if (down && d.fin === 1 && T - down.time > K.TWO_SHOT_GAP * 1000 && dropper) {
-    // RISE, UNKNEEL's own: DROPPED (the down, from the dropper's eyes), then FINISHED (the kill, the finisher's).
-    push(shots, d, dropper, down.time - K.DROP_PRE * 1000, down.time + K.DROP_POST * 1000, down.time, down.lag, false, false, 'dropped');
-    push(shots, d, d.killer, T - K.FINISH_PRE * 1000, T, T, d.lag, true, true, 'finished');
-    // Without its down on record the finish still plays, on its own and longer.
-    if (shots.length === 1 && shots[0].label === 'finished') {
-      shots.length = 0;
-      push(shots, d, d.killer, T - K.WINDOW * 1000, T, T, d.lag, true, true, 'finished');
-    }
-    return { shots, reason: shots.length ? 'two-shot' : 'missing' };
-  }
-  push(shots, d, d.killer, T - K.WINDOW * 1000, T, T, d.lag, true, true, d.fin === 1 ? 'finished' : 'killed');
+  push(shots, d, d.killer, T - K.WINDOW * 1000, T, T, d.lag, true, true, 'killed');
   return { shots, reason: shots.length ? 'kill' : 'missing' };
 }
 

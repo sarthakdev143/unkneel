@@ -11,7 +11,6 @@ import { simStatus } from '../shared/simStatus.js';
 import { createWorld } from '../shared/sim/world.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPlayerState, resetForSpawn, killPlayerState, createInputCmd, createSimOut, resetSimOut, heldWeaponId } from '../shared/playerState.js';
-import { equipGunGame } from '../shared/gungame.js';
 import { BUTTON, LEAN_BUTTONS, DT, TICK_MS, PHASE, RAY, PITCH_LIMIT, KNIFE_SLOT, ZONE } from '../shared/constants.js';
 import { cmdSlot } from '../shared/protocol.js';
 import { WEAPONS } from '../shared/weapons.js';
@@ -618,26 +617,6 @@ test('think time: well under 0.3 ms per bot per tick with eight bots at it', { s
   }
 });
 
-test('knife rung: the bot keeps the knife and closes instead of camping the holstered rifle', { skip }, () => {
-  const arena = createArena({ mode: 'ffa' });
-  const bot = arena.add(1, 0, SHOOTER.x, SHOOTER.z, EAST);
-  arena.add(2, 0, SHOOTER.x + 4, SHOOTER.z, Math.PI / 2);
-  equipGunGame(bot.state, 9);
-  bot.state.switchTimer = 0;
-  arena.forceSlot = KNIFE_SLOT;
-  arena.sight = 'always';
-  arena.brain(1, 'regular');
-  let melees = 0;
-  const x0 = bot.state.x;
-  arena.run(360, (body, fields) => {
-    if (body.id !== 1) return;
-    assert.ok(fields.slot === 0 || fields.slot === 1);
-    assert.equal(fields.buttons & (BUTTON.FIRE | BUTTON.ADS | BUTTON.RELOAD), 0);
-    if ((fields.buttons & BUTTON.MELEE) !== 0) melees++;
-  });
-  const moved = Math.hypot(bot.state.x - x0, bot.state.z - SHOOTER.z);
-  assert.ok(melees > 0 || moved > 1.5, `swung ${melees} times, closed ${moved.toFixed(2)} m`);
-});
 
 test('footwork (bots-2): a recruit fighting from where it stands side-steps every few seconds, and its strafe never flips four times in 2 s', { skip }, () => {
   let standTicks = 0;

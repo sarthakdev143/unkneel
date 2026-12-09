@@ -13,8 +13,9 @@ const RADIUS2 = AMMO_DROP_RADIUS * AMMO_DROP_RADIUS;
 const BODY = 0.9;
 /** A box may lift a gun's reserve to this many times its spawn reserve: a player on a full reserve still gets the magazine. */
 const RESERVE_CEILING = 2;
-/** Modes whose kills leave a box. Gun Game's ladder already hands out full ammo at every rung. */
-const MODES = new Set(['tdm', 'ffa', 'killconfirmed', 'rise']);
+/** Modes whose kills leave a box: every mode of 6.4 but Demolition, whose bomb lies where the
+ * carrier fell instead. */
+const MODES = new Set(['tdm', 'ffa', 'sitehold']);
 
 /** The empty list a match of this mode owns, or null when its kills drop nothing. */
 export function ammoDropsFor(modeId) {

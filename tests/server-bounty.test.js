@@ -136,10 +136,10 @@ test('payout: the holder\'s killer gets SCORE.BOUNTY on its own score and one bo
   assert.deepEqual([evs[1].id, evs[1].prev, evs[1].by, evs[1].score], [0, a.id, killer.id, SCORE.BOUNTY]);
   assert.equal(killer.score.score - before.score, SCORE.KILL + SCORE.BOUNTY);
   assert.equal(killer.bounties, 1);
-  // The side's score counts the rounds it has won (6.8): a kill is the round's score, so it
-  // moves the killer's round score and nothing on the board the header shows.
-  assert.equal(killer.roundScore - before.round, 1, 'the kill is the score of the round in play');
-  assert.equal(m.teamScores[killer.state.team - 1] - before.team, 0, 'and the side\'s score counts the rounds won: none is over');
+  // Classic (6.4) is not played in rounds: a kill is the side's score, and it is the board the
+  // header shows.
+  assert.equal(killer.roundScore - before.round, 0, 'no round is in play');
+  assert.equal(m.teamScores[killer.state.team - 1] - before.team, 1, 'and the kill is the side\'s score');
   assert.equal(m.bounty, 0);
   assert.equal(a.wanted, false);
   assert.equal(a.score.streak, 0);
@@ -184,7 +184,7 @@ test('a holder who leaves takes no bounty: it passes on unpaid', () => {
 });
 
 test('the match\'s end clears the bounty, unpaid, after the result is fixed', () => {
-  const h = live({ settings: { scoreLimit: 9 } });
+  const h = live({ settings: { scoreLimit: 25 } });
   const { a, foes } = roster(h);
   const m = h.match;
   streak(m, a, foes[0], BOUNTY.STREAK);
@@ -202,94 +202,16 @@ test('the match\'s end clears the bounty, unpaid, after the result is fixed', ()
 
 test('the threshold is the match\'s: 0 turns the bounty off (the tools\' A/B runs)', async () => {
   const mapDef = await loadMap('testrange');
-  const settings = { mapId: 'testrange', mode: 'tdm', scoreLimit: 9, timeLimit: 10, botCount: 0, botDifficulty: 'regular', isPublic: false };
+  const settings = { mapId: 'testrange', mode: 'tdm', scoreLimit: 25, timeLimit: 10, botCount: 0, botDifficulty: 'regular', isPublic: false };
   const off = new Match(null, { mapDef, settings, seed: 1, startTime: 1000, bots: null, bountyStreak: 0 });
   assert.equal(off.bountyStreak, 0);
   const on = new Match(null, { mapDef, settings, seed: 1, startTime: 1000, bots: null });
   assert.equal(on.bountyStreak, BOUNTY.STREAK);
 });
 
-// ---- RISE ---------------------------------------------------------------------------------------
 
-function liveRise(humans = 4) {
-  return live({ humans, settings: { mode: 'rise', scoreLimit: 9 } });
-}
-/** `by` drops `victim` (a lethal body hit): it kneels, alive. */
-function drop(match, by, victim) {
-  const v = victim.state;
-  v.spawnProt = 0;
-  const k = by.state;
-  applyDamage(match, victim, by.id, 500, 'kr7', ZONE.TORSO, v.x, v.y + 1, v.z, k.x, k.y + 1.6, k.z);
-  assert.equal(v.downed, true, 'dropped');
-  assert.equal(v.alive, true);
-}
 
-test('RISE: a downed holder keeps the bounty (a drop is no death); a finish by hand pays the finisher', () => {
-  const h = liveRise();
-  const { a, foes } = roster(h);
-  const m = h.match;
-  streak(m, a, foes[0], BOUNTY.STREAK);
-  assert.equal(m.bounty, a.id);
-  assert.deepEqual(bounties(m, () => drop(m, foes[1], a)), [], 'the drop ends nothing');
-  assert.equal(m.bounty, a.id);
-  assert.equal(a.wanted, true);
-  assert.equal(a.score.streak, BOUNTY.STREAK, 'the streak lives on through the down');
-  // The grace runs out; foes[0] finishes it with a body hit past the down health.
-  h.run(RISE.GRACE + 0.1);
-  const score = foes[0].score.score;
-  const evs = bounties(m, () => {
-    const v = a.state;
-    applyDamage(m, a, foes[0].id, 500, 'kr7', ZONE.TORSO, v.x, v.y + 1, v.z, v.x + 3, v.y + 1.6, v.z);
-  });
-  assert.equal(a.state.alive, false);
-  assert.deepEqual(evs.map((e) => [e.id, e.prev, e.by, e.score]), [[0, a.id, foes[0].id, SCORE.BOUNTY]]);
-  assert.equal(foes[0].score.score - score, SCORE.KILL + SCORE.BOUNTY);
-  assert.equal(foes[0].bounties, 1);
-  assert.equal(foes[1].bounties, 0, 'the dropper of a finished holder gets no bounty');
-});
 
-test('RISE: a bleed-out pays the dropper (the elimination\'s credit)', () => {
-  const h = liveRise();
-  const { a, foes } = roster(h);
-  const m = h.match;
-  streak(m, a, foes[0], BOUNTY.STREAK);
-  drop(m, foes[1], a);
-  const evs = bounties(m, () => h.run(RISE.BLEED_OUT + 0.2));
-  assert.equal(a.state.alive, false);
-  assert.deepEqual(evs.map((e) => [e.id, e.prev, e.by, e.score]), [[0, a.id, foes[1].id, SCORE.BOUNTY]]);
-  assert.equal(foes[1].bounties, 1);
-});
-
-test('RISE: a self-rise keeps the bounty: a drop from the knees keeps the streak, an elimination adds to it', () => {
-  const h = liveRise(6);
-  const { a, foes } = roster(h);
-  const m = h.match;
-  streak(m, a, foes[0], BOUNTY.STREAK);
-  // Downed, it drops an enemy from the knees: it rises, still the holder, streak unchanged.
-  drop(m, foes[1], a);
-  let evs = bounties(m, () => drop(m, a, foes[2]));
-  assert.equal(a.state.downed, false, 'risen');
-  assert.deepEqual(evs, []);
-  assert.equal(m.bounty, a.id);
-  assert.equal(a.score.streak, BOUNTY.STREAK);
-  // Downed again, it eliminates one from the knees (a headshot): it rises with one more.
-  drop(m, foes[1], a);
-  evs = bounties(m, () => kill(m, a, foes[0]));
-  assert.equal(a.state.downed, false);
-  assert.deepEqual(evs, []);
-  assert.equal(m.bounty, a.id);
-  assert.equal(a.score.streak, BOUNTY.STREAK + 1);
-});
-
-test('RISE: a downed holder who leaves bleeds out on the spot: the dropper is paid', () => {
-  const h = liveRise();
-  const { a, foes } = roster(h);
-  const m = h.match;
-  streak(m, a, foes[0], BOUNTY.STREAK);
-  drop(m, foes[1], a);
-  const evs = bounties(m, () => m.removePlayer(a.id));
-  assert.deepEqual(evs.map((e) => [e.id, e.prev, e.by, e.score]), [[0, a.id, foes[1].id, SCORE.BOUNTY]]);
-});
 
 // ---- XP and bots ----------------------------------------------------------------------------------
 

@@ -1,10 +1,10 @@
 // The verdict of tools/bot-audit.mjs runs: the bots-2 targets (what a newcomer notices about recruit
-// bots in RISE) and the guards that must hold, for one output folder or two side by side (before, after).
+// bots) and the guards that must hold, for one output folder or two side by side (before, after).
 //
 //   node tools/bot-audit-report.mjs <dir> [<dir2>]
 //
 // Units: /bm = per bot-minute (a bot alive and on its feet, the probe left out). "Recruit cells" are the
-// RISE cells whose bots are recruits (7 or 8 of them, with or without a probe).
+// cells whose bots are recruits (7 or 8 of them, with or without a probe).
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -32,31 +32,10 @@ const rows = [];
 const section = (title) => rows.push([title]);
 const m = (name, f, d, target = '') => rows.push([name, f, d, target]);
 
-const recruitCells = (runs) => runs.filter((r) => r.mode === 'rise' && r.tier === 'recruit');
+const recruitCells = (runs) => runs.filter((r) => r.mode === 'tdm' && r.tier === 'recruit');
 const recruitBm = (runs) => sum(recruitCells(runs), (r) => botMin(r));
-const recruitDowns = (runs) => recruitCells(runs).flatMap((r) => r.downs).filter((d) => d.end !== 'open');
 
-section('1 Finishing a downed player (recruit cells)');
-m('downs resolved / bled out', (rs) => { const d = recruitDowns(rs); return `${d.length} / ${d.filter((x) => x.end === 'bleed').length}`; });
-m('sprayed >= 3 s and bled out /bm', (rs) => recruitDowns(rs).filter((d) => d.end === 'bleed' && d.targetedTicks >= 180).length / recruitBm(rs), 3, '<= 0.04');
-m('  their median shots', (rs) => q(recruitDowns(rs).filter((d) => d.end === 'bleed' && d.targetedTicks >= 180).map((d) => d.shots), 0.5), 0);
-m('median shots per finish (recruit victims)', (rs) => q(recruitDowns(rs).filter((d) => d.end === 'finish' && d.label === 'recruit').map((d) => d.shots), 0.5), 0, '<= 6');
-m('finishes with 3+ shooters %', (rs) => { const f = recruitDowns(rs).filter((d) => d.end === 'finish'); return pct(f.filter((d) => d.shooters >= 3).length, f.length); }, 1, '<= 5');
-m('third-party drops while finishing /bm', (rs) => sum(recruitCells(rs), (r) => (r.finDropWho ? Object.entries(r.finDropWho).filter(([k]) => k.endsWith('byOther')).reduce((a, [, v]) => a + v, 0) : 0)) / recruitBm(rs), 3, '< 0.07');
-m('  dropped by a third party within 2 s of finishing /bm', (rs) => sum(recruitCells(rs), (r) => Object.values(r.finDropRecent || {}).reduce((a, v) => a + v, 0)) / recruitBm(rs), 3);
-m('all drops while finishing /bm', (rs) => sum(recruitCells(rs), (r) => r.finishingDropped) / recruitBm(rs), 3);
-m('bots dropped or killed from the knees /bm: closing / finishing / other', (rs) => {
-  const v = recruitCells(rs).flatMap((r) => r.kneelerVictims || []);
-  const bm = recruitBm(rs);
-  return `${fmt(v.filter((x) => x.closing && x.d > 6).length / bm, 3)} / ${fmt(v.filter((x) => x.onIt && !(x.closing && x.d > 6)).length / bm, 3)} / ${fmt(v.filter((x) => !x.onIt).length / bm, 3)}`;
-});
-m('recruit victims: finish / bleed / rise %', (rs) => {
-  const d = recruitDowns(rs).filter((x) => x.label === 'recruit');
-  const share = (e) => fmt(pct(d.filter((x) => x.end === e).length, d.length), 0);
-  return `${share('finish')} / ${share('bleed')} / ${share('rise')}`;
-});
-
-section('2 Headshots that skip the down (recruit cells)');
+section('1 Headshots (recruit cells)');
 const lethal = (rs) => {
   const runs = recruitCells(rs);
   const kills = runs.flatMap((r) => r.kills);
@@ -65,7 +44,7 @@ const lethal = (rs) => {
 };
 m('headshot eliminations, % of lethal moments', (rs) => { const l = lethal(rs); return pct(l.hs, l.moments); }, 1, '<= 10');
 m('weak-human model: direct headshots % of its eliminations', (rs) => {
-  const k = rs.filter((r) => r.mode === 'rise').flatMap((r) => r.kills).filter((x) => x[0] === 'proxy');
+  const k = rs.filter((r) => r.mode === 'tdm').flatMap((r) => r.kills).filter((x) => x[0] === 'proxy');
   return pct(k.filter((x) => x[8] === 'direct' && x[5]).length, k.length);
 }, 1);
 const recruitHits = (rs) => recruitCells(rs).flatMap((r) => r.shots).filter((s) => s.label === 'recruit' && !s.sDowned && s.hit);
@@ -108,15 +87,10 @@ for (const t of TIERS) {
   m(`${t}: accuracy % at standing targets`, (rs) => { const s = rs.flatMap((r) => r.shots).filter((x) => x.label === t && !x.sDowned && !x.tDowned); return pct(s.filter((x) => x.hit).length, s.length); }, 1);
   m(`${t}: accuracy % (standing shooter, all shots)`, (rs) => { const s = rs.flatMap((r) => r.shots).filter((x) => x.label === t && !x.sDowned); return pct(s.filter((x) => x.hit).length, s.length); }, 1,
     { recruit: '6-12', regular: '12-22', veteran: '22-35' }[t]);
-  for (const mode of ['rise', 'tdm']) {
+  for (const mode of ['tdm']) {
     m(`${t}: ${mode} eliminations per live minute`, (rs) => { const r2 = rs.filter((r) => r.probe === 'none' && r.mode === mode && r.tier === t); return sum(r2, (r) => r.kills.length) / sum(r2, (r) => r.liveMin); }, 1);
   }
 }
-m('RISE downs rose % by cell tier (rec / reg / vet)', (rs) => TIERS.map((t) => {
-  const d = rs.filter((r) => r.mode === 'rise' && r.tier === t).flatMap((r) => r.downs).filter((x) => x.end !== 'open');
-  return fmt(pct(d.filter((x) => x.end === 'rise').length, d.length), 0);
-}).join(' / '));
-
 section('Guards: what already holds');
 m('FIRE without sight (ticks)', (rs) => sum(rs, (r) => r.fireBlind), 0, '0');
 m('kills within 3 s of spawn, killer near that spawn', (rs) => rs.flatMap((r) => r.kills).filter((x) => x[2] < 3000 && x[4] >= 0 && x[4] < 15).length, 0, '0');

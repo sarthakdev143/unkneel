@@ -293,7 +293,7 @@ test('equipment, melee and kill causes', () => {
   assert.equal(MELEE.reach, 2.0);
   assert.equal(MELEE.cooldown, 0.9);
   assert.ok(MELEE.damage >= HEALTH_MAX && MELEE.strikeDelay < MELEE.swingTime && MELEE.swingTime < MELEE.cooldown);
-  assert.deepEqual(CAUSE_IDS, [...WEAPON_IDS, 'knife', 'frag', 'fall', 'world', 'prop']);
+  assert.deepEqual(CAUSE_IDS, [...WEAPON_IDS, 'knife', 'frag', 'fall', 'world', 'prop', 'bomb']);
   assert.equal(causeIndex('knife'), 11);
   assert.equal(causeIndex('mantis'), 10, 'the Mantis is the tenth kill cause');
   assert.equal(causeIndex('cinder'), 9, 'the Cinder-12 is the ninth kill cause');

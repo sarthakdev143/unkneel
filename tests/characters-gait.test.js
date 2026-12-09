@@ -573,22 +573,6 @@ function swapPop(from, flagsAt, weaponAt, changeAt) {
   return { rot, where };
 }
 
-test('the gun and the hands ease from one hold to the other on a rifle <-> pistol swap: a switch, and the RISE drop and rise that change the weapon at once', () => {
-  const rows = [];
-  for (const [from, to] of [['kr7', PISTOL], [PISTOL, 'kr7'], ['longbow', PISTOL]]) {
-    // A switch: SWITCHING for 0.5 s, the held weapon changing at the bottom of it (as the sim swaps).
-    const r = swapPop(from, (t) => (t >= 1 && t < 1.5 ? PFLAG.SWITCHING : 0), (t) => (t >= 1.25 ? to : from), 1.25);
-    rows.push([`${from} -> ${to} switch`, r]);
-  }
-  // RISE: the drop puts the sidearm up at once and draws it (SWITCHING, downPlayerState); the rise brings
-  // the primary back the same way.
-  const knees = PFLAG.DOWNED | PFLAG.CROUCHED;
-  rows.push(['kr7 -> pistol, the RISE drop', swapPop('kr7', (t) => (t >= 1 ? knees : 0) | (t >= 1 && t < 1.35 ? PFLAG.SWITCHING : 0), (t) => (t >= 1 ? PISTOL : 'kr7'), 1)]);
-  rows.push(['pistol -> kr7, the rise', swapPop(PISTOL, (t) => (t < 1 ? knees : 0) | (t >= 1 && t < 1.35 ? PFLAG.SWITCHING : 0), (t) => (t >= 1 ? 'kr7' : PISTOL), 1)]);
-  const worst = Math.max(...rows.map(([, r]) => r.rot));
-  // Before: 115-119 degrees (the left hand), 87 at the drop.
-  assert.ok(worst <= 30, `an arm bone turns up to ${worst.toFixed(0)} degrees in a frame: ${rows.map(([n, r]) => `${n} ${r.rot.toFixed(0)} (bone ${r.where})`).join('; ')}`);
-});
 
 test('a soldier standing still (or crouched) whose root is nudged a centimetre or two in a frame does not start the gait: no foot lifts or moves', () => {
   // load-2 review: with the catch-up read into the gait's start, 1 cm at 144 fps (2 cm at 60) was a

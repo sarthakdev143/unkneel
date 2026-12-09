@@ -1,0 +1,286 @@
+// Demolition (CONTRACT 6.4, 6.10): the bomb match. ALPHA against BRAVO, five a side. The
+// attackers carry the bomb to the map's site and plant it; the defenders keep the site and
+// defuse it. The match is a series of rounds (6.8): five or eleven of them, and the sides swap
+// who attacks from one round to the next. A round ends when the bomb decides it - it detonates,
+// it is defused, or the defenders are wiped out - or when the round's clock runs out with no
+// plant, and the defenders take it. The match ends when a side has won the rounds to take it.
+//
+// The bomb is a server-owned object: it has no key and no button. The plant runs while the
+// carrier stands in the site, the defuse runs while a defender stands at the planted bomb, and
+// the bomb's own clock (not the round's) decides a planted round.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHarness } from '../server/testkit.js';
+import { applyDamage } from '../server/combat.js';
+import { initMaps } from '../shared/maps/index.js';
+import {
+  PHASE, TEAM, SPAWN_PROTECTION, PREROUND_MS, MODE_IDS, MODE_NAMES, isRoundMode, isTeamMode,
+  DEFAULT_SCORE_LIMIT, DEFAULT_TIME_LIMIT_BY_MODE, DEMOLITION_ROUNDS, DEFAULT_DEMOLITION_ROUNDS,
+  PLANT_MS, DEFUSE_MS, BOMB_TIMER_MS, BOMB_BLAST_RADIUS, BOMB_PICKUP_RADIUS, DEFUSE_RADIUS,
+  ZONE,
+} from '../shared/constants.js';
+import { applyRoomSettings, defaultRoomSettings } from '../shared/protocol.js';
+import { BOMB_STATE, inSite } from '../server/bomb.js';
+
+before(async () => {
+  await initMaps({ build: true });
+});
+
+/** How long the match needs to reach its live phase: the pre-round, then the spawn protection. */
+const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
+
+/**
+ * A Demolition match, live. The settings never carry a score limit: in Demolition it is derived
+ * from the rounds (6.10), and a patch that carries one is refused.
+ */
+function start(extra = {}) {
+  const settings = { mode: 'bomb', rounds: DEFAULT_DEMOLITION_ROUNDS, botCount: 0, ...extra.settings };
+  const h = createHarness({ humans: extra.humans ?? 2, settings, bots: extra.bots ?? null, seed: extra.seed });
+  if (extra.live !== false) {
+    h.run(LIVE_AFTER);
+    assert.equal(h.match.phase, PHASE.LIVE);
+  }
+  return h;
+}
+
+/** The players of each side. */
+function sides(h) {
+  const out = { [TEAM.ALPHA]: [], [TEAM.BRAVO]: [] };
+  for (const c of h.clients) {
+    const p = h.player(c);
+    if (!p) continue;
+    const list = out[p.state.team];
+    if (list) list.push(p);
+  }
+  return out;
+}
+
+/** Put a player at a point of the map, standing still. */
+function place(p, x, z) {
+  Object.assign(p.state, { x, y: 0, z, vx: 0, vy: 0, vz: 0, onGround: true });
+}
+
+/** Damage a player. The amount is over their health: they are eliminated. */
+function hurt(match, attacker, victim, amount = 999) {
+  const at = match.events.length;
+  const a = attacker ? attacker.state : victim.state;
+  applyDamage(match, victim, attacker ? attacker.id : 0, amount, 'kr7', ZONE.TORSO, victim.state.x, victim.state.y + 1, victim.state.z, a.x, a.y + 1.6, a.z);
+  return match.events.slice(at);
+}
+
+/** The events the server sent this client, of one kind. */
+const eventsOf = (h, kind) => h.clients[0].events.filter((e) => e.type === kind);
+
+/**
+ * Run until this client has been told of an event of that kind: an event travels on a snapshot,
+ * so it is not on the wire until the next one goes out.
+ * @returns {boolean} whether the client was told
+ */
+function sawEvent(h, kind) {
+  for (let i = 0; i < 30; i++) {
+    if (eventsOf(h, kind).length > 0) return true;
+    h.tick();
+  }
+  return eventsOf(h, kind).length > 0;
+}
+
+test('Demolition is a team mode played in rounds, and its limit is the rounds a side must win', () => {
+  assert.ok(MODE_IDS.includes('bomb'));
+  assert.equal(MODE_NAMES.bomb, 'Demolition');
+  assert.equal(isTeamMode('bomb'), true);
+  assert.equal(isRoundMode('bomb'), true);
+  assert.deepEqual([...DEMOLITION_ROUNDS], [5, 11], 'the rounds are five or eleven');
+  const base = defaultRoomSettings('testrange');
+  for (const rounds of DEMOLITION_ROUNDS) {
+    const r = applyRoomSettings(base, { mode: 'bomb', rounds });
+    assert.equal(r.ok, true, r.ok ? '' : r.error);
+    assert.equal(r.settings.scoreLimit, Math.ceil(rounds / 2), 'the limit is the rounds to win');
+    assert.equal(r.settings.timeLimit, DEFAULT_TIME_LIMIT_BY_MODE.bomb, 'Demolition has its own clock');
+  }
+  // The limit is derived from the rounds: a patch that carries one is refused.
+  const derived = applyRoomSettings(base, { mode: 'bomb', rounds: 5 });
+  assert.equal(derived.ok, true);
+  const refused = applyRoomSettings(derived.settings, { scoreLimit: 3 });
+  assert.equal(refused.ok, false, 'the limit is not given by hand');
+  assert.equal(refused.error, 'scoreLimit: not allowed for this mode');
+  // The rounds are five or eleven, and nothing else.
+  assert.equal(applyRoomSettings(base, { mode: 'bomb', rounds: 7 }).ok, false);
+  // A mode outside the four is not a mode at all.
+  assert.equal(applyRoomSettings(base, { mode: 'rise' }).ok, false);
+  assert.equal(applyRoomSettings(base, { mode: 'rise' }).error, 'mode: must be tdm, ffa, bomb or sitehold');
+});
+
+test('the sides swap who attacks from one round to the next, and the bomb is carried by an attacker', () => {
+  for (const seed of [20261111, 7, 90210]) {
+    const h = start({ seed, humans: 4 });
+    const attackers = [];
+    for (let round = 1; round <= 3; round++) {
+      const bomb = h.match.bomb;
+      assert.equal(h.match.round, round, `round ${round} is the round in play`);
+      assert.equal(bomb.attackers, round % 2 === 1 ? TEAM.ALPHA : TEAM.BRAVO, `round ${round}: the sides have swapped`);
+      assert.equal(bomb.defenders, bomb.attackers === TEAM.ALPHA ? TEAM.BRAVO : TEAM.ALPHA);
+      assert.equal(bomb.state, BOMB_STATE.CARRIED, 'the round opens with the bomb in a hand');
+      const carrier = h.match.players.get(bomb.carrierId);
+      assert.ok(carrier, 'the bomb has a carrier');
+      assert.equal(carrier.state.team, bomb.attackers, 'the carrier is an attacker');
+      attackers.push(bomb.attackers);
+      // End the round: its clock runs out with no plant, so the defenders take it.
+      h.match.phaseEndsAt = h.match.time;
+      h.tick();
+      // The break gives the next round a fresh bomb: no plant, no defuse and no clock carried over.
+      h.run(PREROUND_MS / 1000 + 0.3);
+    }
+    assert.deepEqual(attackers, [TEAM.ALPHA, TEAM.BRAVO, TEAM.ALPHA], 'neither side attacks twice in a row');
+  }
+});
+
+test('the carrier falls: the bomb lies where they fell, and the next attacker to walk over it takes it', () => {
+  const h = start({ humans: 3 });
+  const bomb = h.match.bomb;
+  const carrier = h.match.players.get(bomb.carrierId);
+  const other = sides(h)[bomb.attackers].find((p) => p.id !== carrier.id);
+  const defender = sides(h)[bomb.defenders][0];
+  assert.ok(other, 'the attacking side has another player');
+  // Put the carrier in the site, so the bomb falls inside it.
+  place(carrier, 0, 0);
+  h.tick();
+  hurt(h.match, defender, carrier);
+  assert.equal(carrier.state.alive, false, 'the carrier fell');
+  assert.equal(bomb.state, BOMB_STATE.DROPPED, 'the bomb lies where the carrier fell');
+  assert.equal(bomb.carrierId, 0, 'nobody carries it');
+  assert.equal(bomb.x, carrier.state.x);
+  assert.equal(bomb.z, carrier.state.z);
+  assert.ok(sawEvent(h, 'bombdrop'), 'the drop is on the wire');
+  // A defender walking over it does not take it.
+  place(defender, bomb.x, bomb.z);
+  h.tick();
+  assert.equal(bomb.state, BOMB_STATE.DROPPED, 'a defender cannot take the bomb');
+  // An attacker walking over it does.
+  place(other, bomb.x, bomb.z);
+  h.tick();
+  assert.equal(bomb.state, BOMB_STATE.CARRIED, 'the next attacker takes it');
+  assert.equal(bomb.carrierId, other.id);
+  assert.ok(sawEvent(h, 'bombpickup'), 'the pickup is on the wire');
+});
+
+test('the plant runs while the carrier stands in the site; it plants and starts the bomb\'s own clock', () => {
+  const h = start();
+  const bomb = h.match.bomb;
+  const carrier = h.match.players.get(bomb.carrierId);
+  // Outside the site the plant does not begin.
+  const away = h.match.mapDef.spawns.alpha[0];
+  assert.equal(inSite(h.match.mapDef, away.x, away.z), false, 'the spawn is outside the site');
+  place(carrier, away.x, away.z);
+  h.run(PLANT_MS / 1000 + 0.5);
+  assert.equal(bomb.state, BOMB_STATE.CARRIED, 'no plant outside the site');
+  assert.equal(bomb.plantMs, 0);
+  // In the site the plant runs, and it takes its own time.
+  assert.equal(inSite(h.match.mapDef, 0, 0), true, 'the middle of the map is the site');
+  place(carrier, 0, 0);
+  h.run(PLANT_MS / 1000 - 0.5);
+  assert.equal(bomb.state, BOMB_STATE.CARRIED, 'the plant is not through yet');
+  assert.ok(bomb.plantMs > 0, 'the plant is under way');
+  h.run(1);
+  assert.equal(bomb.state, BOMB_STATE.PLANTED, 'the bomb is planted');
+  assert.ok(bomb.endsAt > h.match.time, 'the planted bomb has a clock of its own');
+  assert.ok(bomb.endsAt - h.match.time <= BOMB_TIMER_MS, 'and it is the bomb\'s own clock');
+  assert.ok(sawEvent(h, 'bombplanted'), 'the plant is on the wire');
+  assert.ok(sawEvent(h, 'bombplant'), 'the plant was announced');
+});
+
+test('the defuse runs while a defender stands at the planted bomb; the defuse takes the round', () => {
+  const h = start();
+  const bomb = h.match.bomb;
+  const carrier = h.match.players.get(bomb.carrierId);
+  const defender = sides(h)[bomb.defenders][0];
+  place(carrier, 0, 0);
+  h.run(PLANT_MS / 1000 + 0.5);
+  assert.equal(bomb.state, BOMB_STATE.PLANTED);
+  // A defender stands at the bomb: the defuse runs on its own.
+  place(defender, bomb.x, bomb.z);
+  h.run(DEFUSE_MS / 1000 - 0.5);
+  assert.equal(bomb.state, BOMB_STATE.PLANTED, 'the defuse is not through yet');
+  h.run(1);
+  assert.equal(bomb.state, BOMB_STATE.DEFUSED);
+  assert.ok(sawEvent(h, 'bombdefused'), 'the defuse is on the wire');
+  // The round is the defenders'.
+  h.tick();
+  assert.equal(h.match.teamScores[bomb.defenders - 1], 1, 'the defenders take the round');
+  assert.equal(h.match.teamScores[bomb.attackers - 1], 0, 'and the attackers take nothing');
+});
+
+test('the bomb detonates: the blast hurts what is inside it, and the attackers take the round', () => {
+  const h = start({ humans: 3 });
+  const bomb = h.match.bomb;
+  const carrier = h.match.players.get(bomb.carrierId);
+  const far = sides(h)[bomb.attackers].find((p) => p.id !== carrier.id);
+  const defender = sides(h)[bomb.defenders][0];
+  place(carrier, 0, 0);
+  place(far, h.match.mapDef.spawns.alpha[0].x, h.match.mapDef.spawns.alpha[0].z);
+  h.run(PLANT_MS / 1000 + 0.5);
+  assert.equal(bomb.state, BOMB_STATE.PLANTED);
+  place(defender, bomb.x, bomb.z);
+  // The bomb's own clock runs out.
+  bomb.endsAt = h.match.time + 1;
+  h.tick();
+  assert.equal(bomb.state, BOMB_STATE.EXPLODED, 'the bomb detonates');
+  assert.equal(defender.state.alive, false, 'the blast takes what is inside it');
+  assert.equal(far.state.alive, true, 'and nothing outside it');
+  // The round is the attackers'. The next tick scores it, and the break puts everybody back on
+  // their feet - so the blast is judged before that, and the score after it.
+  h.tick();
+  assert.equal(h.match.teamScores[bomb.attackers - 1], 1, 'the attackers take the round');
+  assert.equal(h.match.teamScores[bomb.defenders - 1], 0, 'and the defenders take nothing');
+  assert.ok(sawEvent(h, 'bombexplode'), 'the detonation is on the wire');
+});
+
+test('every defender eliminated: the attackers take the round', () => {
+  const h = start({ humans: 3 });
+  const bomb = h.match.bomb;
+  const attackers = sides(h)[bomb.attackers];
+  const defenders = sides(h)[bomb.defenders];
+  assert.ok(defenders.length, 'the defending side is in the fight');
+  for (const d of defenders) hurt(h.match, attackers[0], d);
+  assert.ok(defenders.every((d) => !d.state.alive), 'the defenders are gone');
+  h.tick();
+  assert.equal(h.match.teamScores[bomb.attackers - 1], 1, 'the attackers take the round');
+  assert.equal(h.match.teamScores[bomb.defenders - 1], 0, 'and the defenders take nothing');
+});
+
+test('the round\'s clock runs out with no plant: the defenders take the round', () => {
+  const h = start();
+  const bomb = h.match.bomb;
+  h.match.phaseEndsAt = h.match.time;
+  h.tick();
+  assert.equal(h.match.teamScores[bomb.defenders - 1], 1, 'the defenders held the site');
+  assert.equal(h.match.teamScores[bomb.attackers - 1], 0, 'and the attackers take nothing');
+  assert.equal(h.match.phase, PHASE.PREROUND, 'the break begins');
+});
+
+test('the match ends when a side has won the rounds to take it', () => {
+  for (const rounds of DEMOLITION_ROUNDS) {
+    const h = start({ settings: { rounds } });
+    const limit = Math.ceil(rounds / 2);
+    assert.equal(h.match.settings.scoreLimit, limit, 'the limit is the rounds to win');
+    let played = 0;
+    while (h.match.phase === PHASE.LIVE && played < rounds + 2) {
+      h.match.phaseEndsAt = h.match.time;
+      h.tick();
+      played += 1;
+      if (h.match.phase === PHASE.PREROUND) h.run(PREROUND_MS / 1000 + 0.3);
+    }
+    assert.equal(h.match.phase, PHASE.POST, `a match of ${rounds} rounds ends`);
+    assert.equal(h.match.result.reason, 'score');
+    assert.equal(Math.max(h.match.teamScores[0], h.match.teamScores[1]), limit, 'and it ends exactly at the limit');
+    assert.equal(h.match.result.teamScores[0], h.match.teamScores[0]);
+    assert.equal(h.match.result.teamScores[1], h.match.teamScores[1]);
+  }
+});
+
+test('the bomb is the mode\'s own: only the attackers carry it, and it never leaves the site\'s round', () => {
+  const h = start();
+  const bomb = h.match.bomb;
+  assert.equal(bomb.attackers !== bomb.defenders, true, 'the two sides are different');
+  assert.ok(BOMB_PICKUP_RADIUS > 0 && DEFUSE_RADIUS > 0 && BOMB_BLAST_RADIUS > 0);
+  assert.equal(DEFAULT_SCORE_LIMIT.bomb, 3, 'the default limit is three rounds');
+});

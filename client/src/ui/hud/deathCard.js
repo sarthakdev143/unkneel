@@ -72,7 +72,6 @@ export function createDeathCard(hud) {
   const setSpawn = intCell(spawnNum, -1);
   const setSpawnFill = scaleCell(spawnFill);
   const setNext = textCell(nextEl);
-  const setLoadoutHidden = flag(button, 'is-hidden');
   const enter = pulse(panel, [{ opacity: 0, transform: 'translate3d(0,14px,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: 220, delay: 350, fill: 'backwards' });
 
   let lastRespawnAt = -1;
@@ -94,14 +93,12 @@ export function createDeathCard(hud) {
     // The gear is named as the loadout names it (CONTRACT 9.12): the frag is the Frag, the knife the Knife.
     const causeName = GEAR_WORDS[info.cause] || info.causeName;
     const world = !info.killerId || self;
-    // RISE: a bleed-out is credited to whoever dropped the player (6.4): it says so, never KILLED BY.
-    const bled = !!info.bleed;
     setWorld(world);
     if (world) {
-      setKicker(bled ? (self ? 'Bled out · your own' : 'Bled out') : self ? 'Killed by your own' : 'Killed by');
+      setKicker(self ? 'Killed by your own' : 'Killed by');
       setName(causeName || 'The world');
     } else {
-      setKicker(bled ? 'Bled out · dropped by' : 'Killed by');
+      setKicker('Killed by');
       setName(info.killerName || 'Unknown');
     }
     setCause(world ? '' : causeName || '');
@@ -150,7 +147,6 @@ export function createDeathCard(hud) {
 
   return {
     update(S) {
-      setLoadoutHidden(S.game.getMatch()?.mode === 'gungame');
       const info = S.alive ? null : S.game.getDeathInfo();
       const on = !!info && S.view.active;
       // Only a mouse player is told to click: touch and a gamepad play without the lock (A1).
@@ -171,14 +167,6 @@ export function createDeathCard(hud) {
         describe(S, info);
       }
       describeLoadout(S.game);
-      // LAST STANDING: a player who dies inside a round is out of it until the next round opens,
-      // so there is no respawn clock to count down.
-      if (S.game.getMatch()?.mode === 'laststanding') {
-        setSpawnLabel('Out of this round');
-        setSpawn(-1);
-        setSpawnFill(0);
-        return;
-      }
       setSpawnLabel('Respawn in');
       const left = Math.max(0, info.respawnAt - S.game.getServerTime());
       setSpawn(Math.ceil(left / 1000));

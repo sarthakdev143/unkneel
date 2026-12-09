@@ -1,5 +1,5 @@
 // Real-browser evidence for progression (CONTRACT 6.7, 9.12, 9.13; 2026-11-29): Home's dailies and next
-// unlock, the Challenges panel's daily set, a real Rise Quick Play in which the level stamp and the
+// unlock, the Challenges panel's daily set, a real Quick Play in which the level stamp and the
 // challenge toasts come from the server's own live path, and the Debrief's XP fill, level-up and unlock
 // reveal with EQUIP. Its own server in this process (never port 3000: the live game), accounts on a
 // temporary data dir (never the repo's data/), and a guest whose row is made here: a third counted
@@ -245,7 +245,7 @@ try {
   const heal = setInterval(() => {
     if (human.hasEntity && human.state.alive) human.state.health = 100;
   }, 100);
-  // After the Rise start card.
+  // After the pre-round.
   await sleep(6500);
   // The lane's log, kept by the page itself: every class change of the stamp and the toast with its title and
   // the frame clock, so a moment the script polls late is still seen in order.

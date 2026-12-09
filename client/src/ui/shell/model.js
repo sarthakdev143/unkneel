@@ -7,6 +7,7 @@ import { UNLOCK_BY_ID, UNLOCKS, levelInfo, totalXpFor } from '../../../../shared
 import { causeName } from '../../../../shared/weapons.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
 import { sanitizeLoadout, loadoutsEqual, LOADOUT_SLOT_DEFAULTS } from '../../../../shared/loadouts.js';
+import { goalLine, scoreUnit } from '../modeGoal.js';
 
 /**
  * What a full-screen panel stands on: a running match (preround, live) stays behind a dark
@@ -209,7 +210,7 @@ export function kdRatio(kills, deaths) {
 
 /**
  * The rules of a match in one line.
- * @param {'tdm'|'ffa'|'gungame'} mode @param {number} scoreLimit @param {number} minutes
+ * @param {'tdm'|'ffa'|'bomb'|'sitehold'} mode @param {number} scoreLimit @param {number} minutes
  */
 export function rulesLine(mode, scoreLimit, minutes) {
   // Demolition is the only mode played in rounds (6.8): its limit counts the rounds won.
@@ -239,7 +240,7 @@ const word = (s) => s.charAt(0) + s.slice(1).toLowerCase();
 /** "Crown against Unbowed": the two sides by their display names (TEAM_NAMES). */
 const VERSUS = `${word(TEAM_NAMES[TEAM.ALPHA])} against ${word(TEAM_NAMES[TEAM.BRAVO])}`;
 
-/** What the mode asks of the player, for the loading screen. @param {'tdm'|'ffa'|'gungame'} mode */
+/** What the mode asks of the player, for the loading screen. @param {'tdm'|'ffa'|'bomb'|'sitehold'} mode */
 export function modeBrief(mode) {
   if (mode === 'ffa') return 'Every operator for themselves, twelve of you. The kills decide it: the first to the kill limit takes the match.';
   if (mode === 'bomb') return `${VERSUS}, five a side, in rounds. The attackers carry the bomb to the site and plant it; the defenders keep the site and defuse it. The credits you earn buy the kit you carry into the next round.`;
@@ -293,23 +294,12 @@ export function groupTally(size, maxPlayers, groupCount) {
 
 /**
  * The lobby's line under the mode title: map, how the match is won, how long it runs
- * ("Drydock · First to 50 · 10 min"). Gun Game's limit does not end the match, so it says how it does.
+ * ("Drydock · First to 50 kills · 10 min"). The goal is the mode's own (client/src/ui/modeGoal.js:
+ * the kills, the rounds or the points).
  * @param {string} mapName @param {string} mode @param {number} scoreLimit @param {number} minutes
  */
 export function matchTerms(mapName, mode, scoreLimit, minutes) {
-  return [mapName, matchGoal(mode, scoreLimit), `${minutes} min`].filter(Boolean).join(' · ');
-}
-
-/**
- * How a match of this mode is won: "First to 5 rounds" in the modes played in rounds (6.8),
- * "First to 5 kills" in One in the Chamber, "First kill with the knife". The lobby's and the
- * loading screen's words.
- */
-export function matchGoal(mode, scoreLimit) {
-  // The modes played in rounds (6.8) are won by the rounds, not by the kills.
-  if (mode === 'gungame') return 'First kill with the knife';
-  if (isRoundMode(mode)) return `First to ${scoreLimit} rounds`;
-  return `First to ${scoreLimit} kills`;
+  return [mapName, goalLine(mode, scoreLimit), `${minutes} min`].filter(Boolean).join(' · ');
 }
 
 /**
@@ -317,7 +307,7 @@ export function matchGoal(mode, scoreLimit) {
  * @param {string} modeLabel @param {string} mode @param {number} scoreLimit @param {number} minutes
  */
 export function matchChips(modeLabel, mode, scoreLimit, minutes) {
-  return [modeLabel, matchGoal(mode, scoreLimit), `${minutes} min`];
+  return [modeLabel, goalLine(mode, scoreLimit), `${minutes} min`];
 }
 
 /**
@@ -338,7 +328,11 @@ export function ownTeamKey(room, you) {
  * @param {'score'|'time'|'forfeit'|string} reason @param {string} [mode]
  */
 export function reasonLabel(reason, mode) {
-  if (reason === 'score') return isRoundMode(mode) ? 'Round limit reached' : mode === 'gungame' ? 'Score limit reached' : 'Kill limit reached';
+  // The limit counts what the mode's score counts (6.4): the kills, the rounds or the points.
+  if (reason === 'score') {
+    const unit = scoreUnit(mode);
+    return unit === 'rounds' ? 'Round limit reached' : unit === 'points' ? 'Point limit reached' : 'Kill limit reached';
+  }
   if (reason === 'time') return 'Time expired';
   if (reason === 'forfeit') return 'Opposition withdrew';
   return 'Match complete';
@@ -349,7 +343,7 @@ export function reasonLabel(reason, mode) {
  * @param {{mode: string, draw: boolean, winnerTeam: number, winnerId: number, rows: Array<{id: number, name: string}>}} result
  */
 /** The modes with no sides: their winner is a player, not a team (one list, so the two that need it agree). */
-const BY_PLAYER_MODES = Object.freeze(['ffa', 'gungame', 'laststanding', 'chamber']);
+const BY_PLAYER_MODES = Object.freeze(['ffa']);
 
 export function winnerLine(result) {
   if (!result) return '';
@@ -381,7 +375,7 @@ export function netStatusView(s) {
 /**
  * Splits lobby players into the groups the roster shows.
  * @template {{team: number}} P
- * @param {P[]} players @param {'tdm'|'ffa'|'gungame'} mode
+ * @param {P[]} players @param {'tdm'|'ffa'|'bomb'|'sitehold'} mode
  * @returns {Array<{team: number, name: string, players: P[]}>}
  */
 export function rosterGroups(players, mode) {

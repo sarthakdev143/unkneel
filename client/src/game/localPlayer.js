@@ -93,19 +93,6 @@ export function createLocalPlayer(g) {
   }
   const emitter = createSimEventEmitter(emitLocal);
 
-  // Gun Game's slot is the rung the server has told us (prediction.setGunRung), never the
-  // predicted `cur.slot`. A reconcile that holsters back to the old gun would otherwise
-  // keep asking for it. The rung event arrives after that snapshot's reconcile.
-  g.events.on(EV.MATCH_INCOMING, (p) => {
-    pred.setGunRung(p && p.match && p.match.mode === 'gungame' ? 1 : 0);
-  });
-  g.events.on(EV.GUN_RUNG, (p) => {
-    if (p && p.playerId === g.you) pred.setGunRung(p.rung);
-  });
-  g.events.on(EV.MATCH_CLOSED, () => {
-    pred.setGunRung(0);
-  });
-
   /**
    * The gun the aim maths reads (recoil recovery, the ADS zoom): the one in the hands, or with the
    * knife out the last one held, whose kick is still being recovered (the knife never aims, so its
@@ -199,7 +186,6 @@ export function createLocalPlayer(g) {
     // What the devices gave this step (the killcam's skip reads the jump key from it while dead).
     g.buttonsNow = buttons;
     g.buttonSteps = (g.buttonSteps | 0) + 1;
-    // Gun Game's ladder slot is applied inside the predictor from the authoritative rung.
     const slot = ctx.input.getDesiredSlot();
     const cmd = pred.step(ctx.world, aim.getYaw(), aim.getPitch(), frame.renderTime, buttons, slot, g.phase === PHASE.LIVE);
     const out = pred.out;
@@ -292,16 +278,10 @@ export function createLocalPlayer(g) {
     leanOffset(_leanB, cur.yaw, cur.lean);
     view.lean = cur.alive ? lerp(prev.lean, cur.lean, a) : 0;
     view.x = render.feetX + lerp(_leanA.x, _leanB.x, a);
-    // The eye eases in and out of a crouch instead of moving at the sim's constant rate; on the knees
-    // (RISE) game/rise.js eases the drop.
+    // The eye eases in and out of a crouch instead of moving at the sim's constant rate.
     view.downed = cur.alive && cur.downed;
-    let eye = smoothstep(0, 1, crouchT);
-    if (g.rise) {
-      eye = g.rise.kneelEye(view.downed, eye, dt, crouchT);
-      // The rise's beat punches the field of view in and eases it back out (1 outside it).
-      render.worldFov *= g.rise.fov;
-    }
-    view.y = render.feetY + eyeHeight(eye) - (g.rise ? g.rise.dip : 0) + stepOffset + lerp(_leanA.y, _leanB.y, a);
+    const eye = smoothstep(0, 1, crouchT);
+    view.y = render.feetY + eyeHeight(eye) + stepOffset + lerp(_leanA.y, _leanB.y, a);
     view.z = render.feetZ + lerp(_leanA.z, _leanB.z, a);
     view.fov = render.worldFov;
     view.scopeFov = aimFov;

@@ -203,7 +203,7 @@ test('debrief: SCOREBOARD shows the report\'s scoreboard; the XP breakdown opens
     dom.tap(q('.sh-post__boardbtn'));
     assert.equal(screen.tab(), 'board');
     assert.equal(shown(q('.sh-rp__board')), true);
-    assert.match(textOf(q('.sh-rp__meta')), /Drydock · Team Deathmatch · 8:32$/, 'the old kicker heads the report');
+    assert.match(textOf(q('.sh-rp__meta')), /Drydock · Classic · 8:32$/, 'the old kicker heads the report');
     assert.equal(q('.sh-rp__board').querySelectorAll('.sh-pb').length, 2, 'the two teams');
     dom.tap(q('.sh-post__xp'));
     assert.equal(screen.el.classList.contains('is-xp'), true, 'the breakdown stands in the report\'s place');

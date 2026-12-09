@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
 import { installDom, textOf } from './support/v3dom.js';
-import { MODE_IDS, TEAM, isTeamMode, isRoundMode } from '../shared/constants.js';
+import { MODE_IDS, TEAM, isTeamMode } from '../shared/constants.js';
+import { scoreUnit } from '../client/src/ui/modeGoal.js';
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
 if (canStubCss) {
@@ -30,7 +31,7 @@ const cssText = () => readFileSync(new URL('../client/src/ui/shell/report.css', 
 const FIGURE = {
   kills: 12, deaths: 6, assists: 3, score: 1400, headshots: 4, bestStreak: 5,
   shots: 120, hits: 50, damage: 1100, damageTaken: 900, aliveMs: 300000,
-  rises: 0, finishes: 0, downs: 0, drops: 0, bleedOuts: 0, confirms: 7, denies: 2,
+  rises: 0, finishes: 0, downs: 0, drops: 0, bleedOuts: 0,
 };
 const player = (id, name, team) => ({ id, name, team, isBot: false, ...FIGURE, weapons: [], medals: {} });
 
@@ -97,7 +98,7 @@ function cssRules(text, conditional = false) {
 /** The selector of a rule that gives a board row its grid. */
 const BOARD_SELECTOR = /^\.sh-pb__(cols|row)$/;
 /** The variant classes a board can carry, and the one that names its grid. */
-const VARIANTS = ['sh-pb--wide', 'sh-pb--confirms'];
+const VARIANTS = ['sh-pb--wide'];
 
 /**
  * The rule that gives the board its grid: the most specific one that applies to it (the base rule for
@@ -148,7 +149,7 @@ function tracks(value) {
 
 // ------------------------------------------------------------------ the tests ---
 
-test('the SCOREBOARD board names the team total: the rounds the side has won, never the kills', opts, async () => {
+test('the SCOREBOARD board names the team total: the mode\'s own score, never a column of its own', opts, async () => {
   for (const mode of MODE_IDS) {
     const boards = boardsOf(mode);
     for (const board of boards) {
@@ -157,14 +158,13 @@ test('the SCOREBOARD board names the team total: the rounds the side has won, ne
         continue;
       }
       assert.ok(board.totalLabel, `${mode}: the team's total is named`);
-      assert.equal(textOf(board.totalLabel), 'ROUNDS', `${mode}: the total is the rounds the side has won`);
+      assert.equal(textOf(board.totalLabel), scoreUnit(mode).toUpperCase(), `${mode}: the total is what the mode's score counts`);
     }
   }
-  // The confirms keep their own column in Kill Confirmed: the old CONFIRMS label is gone, the C column stays.
-  const kc = boardsOf('killconfirmed');
-  const heads = cellsOf(kc[0].header).map((c) => textOf(c));
-  assert.ok(heads.includes('C'), `the confirms keep their own column: ${heads.join(' ')}`);
-  assert.ok(!heads.includes('CONFIRMS'), 'and the old total label is not a column');
+  // The confirms column is gone with its mode: the board's columns are the ones every mode has.
+  const heads = cellsOf(boardsOf('tdm')[0].header).map((c) => textOf(c));
+  assert.ok(!heads.includes('C'), `no confirms column: ${heads.join(' ')}`);
+  assert.ok(!heads.includes('CONFIRMS'), 'and no old total label as a column');
 });
 
 test('the SCOREBOARD board: every mode has a grid track for every cell, or a figure wraps onto a second line', opts, async () => {
@@ -175,8 +175,8 @@ test('the SCOREBOARD board: every mode has a grid track for every cell, or a fig
     const cells = 1 + columns.length;
     const boards = boardsOf(mode);
     assert.equal(boards.length, wide ? 1 : 2, `${mode}: the board count (one table, or one per side)`);
-    // the grid the mode needs: the shared one, the wide one, or the one built for the confirms
-    const wanted = mode === 'killconfirmed' ? 'sh-pb--confirms' : wide ? 'sh-pb--wide' : '';
+    // the grid the mode needs: the shared one, or the wide one (Deathmatch's single table)
+    const wanted = wide ? 'sh-pb--wide' : '';
     for (const board of boards) {
       for (const variant of VARIANTS) {
         const has = board.el.classList.contains(variant);
@@ -198,7 +198,7 @@ test('the SCOREBOARD board: every mode has a grid track for every cell, or a fig
       const declared = tracks(value);
       assert.equal(declared, cells, `${mode}: the board has ${cells} cells but its grid declares ${declared} tracks: a cell with no track of its own wraps onto a second line`);
       if (wanted) assert.ok(grid.applied.some((s) => s.includes(`.${wanted}`)), `${mode}: the grid that applies must be the ${wanted} one`);
-      else assert.ok(grid.applied.every((s) => !/sh-pb--(wide|confirms)/.test(s)), `${mode}: the shared grid applies`);
+      else assert.ok(grid.applied.every((s) => !/sh-pb--wide/.test(s)), `${mode}: the shared grid applies`);
     }
   }
 });

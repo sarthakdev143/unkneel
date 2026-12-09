@@ -29,7 +29,8 @@ import {
 import { createCrosshairPreview } from './crosshairPreview.js';
 import { applyCrosshairCode, copyCrosshairCode } from './crosshairCode.js';
 import { weaponGlyph } from './glyphs.js';
-import { formatClock, matchGoal, portalOwnsFullscreen } from './model.js';
+import { formatClock, portalOwnsFullscreen } from './model.js';
+import { goalLine } from '../modeGoal.js';
 import { createPresetState } from './presetState.js';
 
 const RESET_ARM_MS = 5000;
@@ -825,7 +826,7 @@ export function createSettingsPanel(ctx, shell) {
       setText(hudB, String(s[1]));
       const left = ctx.game.getPhaseTimeLeft?.() || 0;
       setText(hudClock, left > 0 ? formatClock(left) : '');
-      setText(hudLimit, match.scoreLimit ? matchGoal(match.mode, match.scoreLimit) : '');
+      setText(hudLimit, match.scoreLimit ? goalLine(match.mode, match.scoreLimit) : '');
     } else if (!match) {
       setText(hudA, '3');
       setText(hudB, '2');

@@ -1,10 +1,9 @@
 // Medal tuning (CONTRACT 6.4 Medals): plays whole bot-only matches in process (the real server Match,
-// the real bots and shared simulation, a synthetic clock, no sockets), as tools/rise-rate.mjs does,
-// and counts what every kill earned: each medal's rate per 100 kills, each life streak step's, the
-// medals a player sees per minute, and how many rises an UNKNEELED kill accounts for (a rise from a
-// drop is no kill, so it earns no medal).
+// the real bots and shared simulation, a synthetic clock, no sockets), and counts what every kill
+// earned: each medal's rate per 100 kills, each life streak step's, and the medals a player sees per
+// minute.
 //
-//   node tools/medal-rate.mjs [--matches 6] [--modes rise,tdm,ffa] [--maps drydock,sandhaven,railyard]
+//   node tools/medal-rate.mjs [--matches 6] [--modes tdm,ffa,bomb,sitehold] [--maps drydock,sandhaven,railyard]
 //        [--tiers recruit,regular,veteran] [--bots 8] [--seed 1] [--json out.json] [--quiet]
 //
 // The thresholds are shared/constants.js's own (tune there, then run this). Runs at the lowest CPU
@@ -30,7 +29,7 @@ const BOTS = Number(arg('bots', 8));
 const SEED = Number(arg('seed', 1));
 const QUIET = process.argv.includes('--quiet');
 const JSON_OUT = arg('json', '');
-const MODES = arg('modes', 'rise,tdm,ffa').split(',').filter(Boolean);
+const MODES = arg('modes', 'tdm,ffa,bomb,sitehold').split(',').filter(Boolean);
 const TIERS = arg('tiers', 'recruit,regular,veteran').split(',').filter(Boolean);
 try {
   setPriority(19);
@@ -43,7 +42,7 @@ const mapIds = (arg('maps', '') || 'drydock,sandhaven,railyard').split(',').filt
 if (mapIds.length === 0) throw new Error('no maps');
 const { Match } = await import('../server/match.js');
 
-const blank = () => ({ kills: 0, minutes: 0, playerMinutes: 0, rises: 0, unkneeled: 0, medals: {}, steps: {}, perKill: { none: 0, some: 0 }, tiers: { common: 0, skill: 0, rare: 0 }, rareKills: 0, topRare: 0, topMinutes: 0, errors: 0 });
+const blank = () => ({ kills: 0, minutes: 0, playerMinutes: 0, medals: {}, steps: {}, perKill: { none: 0, some: 0 }, tiers: { common: 0, skill: 0, rare: 0 }, rareKills: 0, topRare: 0, topMinutes: 0, errors: 0 });
 
 /** One whole match: its tallies. */
 async function playOne(mode, mapId, tier, seed) {
@@ -64,7 +63,6 @@ async function playOne(mode, mapId, tier, seed) {
   const rareBy = new Map();
   const emit = match.emit.bind(match);
   match.emit = (ev) => {
-    if (ev.type === 'rise') t.rises++;
     if (ev.type === 'kill' && ev.killer && ev.killer !== ev.victim) {
       t.kills++;
       const ids = medalIds(ev.medals);
@@ -78,7 +76,6 @@ async function playOne(mode, mapId, tier, seed) {
         bag[id] = (bag[id] || 0) + 1;
         t.tiers[medalTier(id)]++;
       }
-      if (ev.medals & constants.MEDAL.UNKNEELED) t.unkneeled++;
     }
     emit(ev);
   };
@@ -106,7 +103,7 @@ async function playOne(mode, mapId, tier, seed) {
 }
 
 const add = (into, t) => {
-  for (const k of ['kills', 'minutes', 'playerMinutes', 'rises', 'unkneeled', 'errors', 'rareKills', 'topRare', 'topMinutes']) into[k] += t[k];
+  for (const k of ['kills', 'minutes', 'playerMinutes', 'errors', 'rareKills', 'topRare', 'topMinutes']) into[k] += t[k];
   for (const k of Object.keys(t.medals)) into.medals[k] = (into.medals[k] || 0) + t.medals[k];
   for (const k of Object.keys(t.steps)) into.steps[k] = (into.steps[k] || 0) + t.steps[k];
   for (const k of Object.keys(t.tiers)) into.tiers[k] += t.tiers[k];
@@ -128,7 +125,7 @@ for (const mode of MODES) {
     add(sum, t);
     add(total, t);
     if (!QUIET) {
-      console.log(`${mode.padEnd(4)} #${String(m + 1).padStart(2)} ${mapId.padEnd(9)} ${tier.padEnd(8)} ${t.reason.padEnd(5)} ${t.minutes.toFixed(1).padStart(4)} min  kills ${String(t.kills).padStart(3)}  rises ${String(t.rises).padStart(3)} (unkneeled ${t.unkneeled})  (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+      console.log(`${mode.padEnd(4)} #${String(m + 1).padStart(2)} ${mapId.padEnd(9)} ${tier.padEnd(8)} ${t.reason.padEnd(5)} ${t.minutes.toFixed(1).padStart(4)} min  kills ${String(t.kills).padStart(3)}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
     }
   }
 }
@@ -142,7 +139,6 @@ function report(name, s) {
   lines.push(`  kills with any medal or step: ${(100 * s.perKill.some / Math.max(1, s.kills)).toFixed(0)}%`);
   lines.push(`  kills with a rare medal or step: ${(100 * s.rareKills / Math.max(1, s.kills)).toFixed(0)}%; the top scorer hears ${(s.topRare / Math.max(1e-9, s.topMinutes)).toFixed(2)} rare per minute`);
   lines.push(`  per player-minute: ${(all / Math.max(1e-9, s.playerMinutes)).toFixed(2)} medals (common ${(s.tiers.common / s.playerMinutes).toFixed(2)}, skill ${(s.tiers.skill / s.playerMinutes).toFixed(2)}, rare ${(s.tiers.rare / s.playerMinutes).toFixed(2)})`);
-  if (s.rises) lines.push(`  rises ${s.rises}, of them by an UNKNEELED kill ${s.unkneeled} (${(100 * s.unkneeled / s.rises).toFixed(0)}%)`);
   console.log(lines.join('\n'));
 }
 for (const mode of MODES) report(mode, byMode[mode]);

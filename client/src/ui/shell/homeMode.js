@@ -1,14 +1,10 @@
 // The mode Home plays (CONTRACT 9.12): the store is in `core` (core/homeMode.js - the boot path and the
 // CrazyGames chunk read it too, so a Quick Play and a private room play the mode the player chose).
-// This is the shell's half of it: the Rise mark and the glyph each mode's card draws, because two places
-// draw them.
+// This is the shell's half of it: the glyph each mode's card draws, because two places draw them.
 
 import { phosphor } from './phosphor.js';
 
 export { HOME_MODES, DEFAULT_HOME_MODE, readHomeMode, writeHomeMode, onHomeMode } from '../../core/homeMode.js';
-
-/** The Rise mark (brand/logo-mark.svg), drawn in the ink of the card that shows it (64 x 64). */
-export const RISE_MARK = 'M32 4L52 24L52 36L32 16L12 36L12 24ZM12 48L28 32L28 44L12 60ZM36 32L52 48L52 60L36 44Z';
 
 /** The bomb mark (Demolition): the body, the fuse and the spark, in the ink of the card that shows it. */
 export const BOMB_MARK = 'M26 20a19 19 0 1 0 0 38a19 19 0 0 0 0-38Zm4 19a5 5 0 1 1-10 0a5 5 0 0 1 10 0ZM40 22c6-3 7-9 11-11l4 4c-4 2-5 8-11 11Z';

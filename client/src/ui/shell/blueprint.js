@@ -2,7 +2,7 @@
 // graphic of the loading screen. North (-Z) is up. Drawn once per map and
 // size on a 2D canvas; nothing here runs per frame.
 
-import { TEAM } from '../../../../shared/constants.js';
+import { TEAM, isTeamMode } from '../../../../shared/constants.js';
 
 const SLICE_LOW = 0.35;
 const SLICE_HIGH = 2.4;
@@ -134,8 +134,8 @@ export function drawBlueprint(canvas, mapDef, opts = {}) {
   g.textBaseline = 'middle';
   if ('letterSpacing' in g) g.letterSpacing = `${(1.6 * k).toFixed(1)}px`;
 
-  // Team staging areas first (TDM only): they are what the player looks for.
-  if (opts.mode !== 'ffa' && opts.mode !== 'gungame' && opts.mode !== 'laststanding' && opts.mode !== 'chamber' && mapDef.spawns) {
+  // Team staging areas first (the team modes only): they are what the player looks for.
+  if (isTeamMode(opts.mode) && mapDef.spawns) {
     g.font = `600 condensed ${fontPx}px ${display}`;
     for (const [team, list, label] of [[TEAM.ALPHA, mapDef.spawns.alpha, 'ALPHA'], [TEAM.BRAVO, mapDef.spawns.bravo, 'BRAVO']]) {
       const c = centroid(list);

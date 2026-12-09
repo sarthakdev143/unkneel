@@ -6,7 +6,7 @@
 // spot they fired from, or live while a Recon Sweep reveals them. The MOST WANTED
 // enemy (6.4 "Bounty") is a brass diamond, a little larger, pinged where it stands every
 // BOUNTY.PING_EVERY seconds of server time (the same instant on every screen; a new holder at once;
-// never on its knees, RISE), its ping a double ring. The ping is set in the frame that draws it, so a
+// never on its knees), its ping a double ring. The ping is set in the frame that draws it, so a
 // frame slower than the ping (a software renderer) never loses it.
 
 import { EV } from '../../../../shared/events.js';

@@ -8,7 +8,7 @@
 //   MARKER_SHARE of a tag's height (a diamond about 14 px tall at 1280 x 720: the first stills' third of a tag
 //   was a 7 px dot nobody would read); it sits just on the helmet, and over the name when the enemy's tag shows
 //   (under the crosshair), so the two never overlap;
-// - a downed holder keeps it (RISE: the bounty is there to finish; its minimap ping pauses, hud/bounty.js).
+// - a downed holder keeps it (the bounty is there to finish; its minimap ping pauses, hud/bounty.js).
 // One draw call, the name tags' sprite program (warmed with them at a match's load).
 
 import * as THREE from 'three';

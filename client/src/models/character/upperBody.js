@@ -79,10 +79,9 @@ const Q_KNIFE = knifeQuat(HOLD.knife.forearm, HOLD.knife.thumb);
 /** Share of the view pitch the knife frame adds to the chest's own (which already has half of it). */
 const KNIFE_PITCH = 0.2;
 /**
- * Seconds the gun and the hands take to go from one hold to the next when the weapon changes (a
- * switch, the RISE drop that puts the sidearm up at once): the left hand otherwise jumped from a rifle's
- * fore-end to the pistol in one frame (115 degrees), and at a drop the whole gun with it. (Over 0.15 s
- * the rise still turned the left forearm 33 degrees in a frame.)
+ * Seconds the gun and the hands take to go from one hold to the next when the weapon changes: the
+ * left hand otherwise jumped from a rifle's fore-end to the pistol in one frame (115 degrees), and the
+ * whole gun with it. (Over 0.15 s the hand still turned the left forearm 33 degrees in a frame.)
  */
 export const SWAP_BLEND = 0.2;
 

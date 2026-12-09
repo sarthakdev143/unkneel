@@ -9,7 +9,7 @@ import { createHarness } from '../server/testkit.js';
 import { initMaps } from '../shared/maps/index.js';
 import { simStatus } from '../shared/simStatus.js';
 import { S2C, C2S } from '../shared/protocol.js';
-import { PHASE } from '../shared/constants.js';
+import { PHASE, MODE_IDS } from '../shared/constants.js';
 import { createRecorder } from '../client/src/game/replayRecorder.js';
 import { createPotmTracker } from '../client/src/game/potm.js';
 
@@ -45,7 +45,7 @@ function watch(c, h) {
   return { rec, potm, info };
 }
 
-for (const mode of ['rise', 'ffa', 'gungame', 'killconfirmed']) {
+for (const mode of MODE_IDS) {
   test(`${mode}: two clients of a real bot match see the whole match and choose the same moment`, { skip }, () => {
     const h = createHarness({ humans: 2, bots, start: false, settings: { mode, botCount: 6, botDifficulty: 'veteran' } });
     // Watched from the start: the snapshots of the match's LOADING on.

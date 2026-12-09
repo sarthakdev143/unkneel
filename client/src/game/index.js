@@ -15,7 +15,7 @@
 //   account.js       profile / progress / challenge, sign-in and the account intents
 
 import { EV } from '../../../shared/events.js';
-import { TEAM, RAY, PFLAG } from '../../../shared/constants.js';
+import { TEAM, MODE, RAY, PFLAG } from '../../../shared/constants.js';
 import { S2C } from '../../../shared/protocol.js';
 import { sanitizeLoadout } from '../../../shared/loadouts.js';
 import { WEAPONS } from '../../../shared/weapons.js';
@@ -82,6 +82,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     sweeps: [],
     /** MOST WANTED (6.4 "Bounty"): who holds the bounty, 0 = nobody (MatchInfo.bounty, then each `bounty` event). */
     bounty: 0,
+    /** The bomb (Demolition, 6.10): its state, kept by the server's events (game/serverEvents.js). */
+    bomb: null,
     deathInfo: null,
     /** The economy (6.9): the balance, the loss streak, the kit and what was paid for each slot. */
     economy: null,
@@ -172,7 +174,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
   }
   function isEnemy(id) {
     if (!g.room || !id || id === g.you) return false;
-    if (g.room.settings.mode === 'ffa' || g.room.settings.mode === 'gungame' || g.room.settings.mode === 'laststanding' || g.room.settings.mode === 'chamber') return true;
+    // Deathmatch (6.4) has no sides: everyone else is an enemy. The other three play with sides.
+    if (g.room.settings.mode === MODE.DEATHMATCH) return true;
     return getTeamOf(id) !== getTeamOf(g.you);
   }
   function getLoadout() {
@@ -460,6 +463,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     getResult: () => g.result,
     /** MOST WANTED: the bounty's holder (the local player's id when it is the local player), 0 = nobody. */
     getMostWanted: () => (g.match ? g.bounty : 0),
+    /** The bomb (Demolition, 6.10): its state as the server's events told it; read it, never write it. */
+    getBombState: () => g.bomb,
     isSweepActive() {
       const team = getTeamOf(g.you);
       for (let i = 0; i < g.sweeps.length; i++) {
@@ -515,8 +520,6 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     getDeathInfo: () => (g.localDead ? g.deathInfo : null),
     /** ms left of the local player's spawn swap window (a loadout change applies at once), 0 when closed (4.3). */
     getSpawnSwap: () => g.spawnSwap?.left() || 0,
-    /** RISE: the local player's down while it lasts ({ at, until, byId, byName }, server ms), else null. */
-    getDownInfo: () => (g.rise && g.local.cur.alive && g.local.cur.downed ? g.rise.downInfo() : null),
     getCameraMode: () => g.rig.getMode(),
     /** The killcam while it plays (7.5): the HUD's record of it, else null. */
     getReplay: () => (g.killcam?.hud.active ? g.killcam.hud : null),

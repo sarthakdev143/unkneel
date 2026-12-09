@@ -115,20 +115,6 @@ test('indexAt and rowOf find a player\'s row at a time; projectiles are kept per
   assert.equal(ring.pcounts[ring.slot(5)], 0);
 });
 
-test('the down bookmark: the local player\'s down kept past the ring\'s window, cleared by its rise or a spawn', () => {
-  const rec = createRecorder();
-  rec.setLocalId(YOU);
-  rec.record(snapAt(0, { events: [{ type: 'down', id: YOU, by: 7, cause: 0, ms: 9000, lag: 140 }] }));
-  rec.record(snapAt(1, { events: [{ type: 'down', id: 5, by: 1, cause: 0, ms: 9000, lag: 0 }] }));
-  assert.deepEqual(rec.getDown(), { time: 10_000, by: 7, cause: 0, lag: 140 });
-  for (let i = 2; i < 1000; i++) rec.record(snapAt(i));
-  assert.equal(rec.getDown().by, 7, 'outlives the frames');
-  rec.record(snapAt(1000, { events: [{ type: 'rise', id: YOU, by: 5, hp: 50 }] }));
-  assert.equal(rec.getDown(), null, 'risen: a later kill is a plain one');
-  rec.record(snapAt(1001, { events: [{ type: 'down', id: YOU, by: 7, cause: 0, ms: 9000, lag: 0 }] }));
-  rec.record(snapAt(1002, { events: [{ type: 'spawn', id: YOU, x: 0, y: 0, z: 0, yaw: 0, w0: 0, w1: 0, tac: 0 }] }));
-  assert.equal(rec.getDown(), null, 'a new life');
-});
 
 test('a clip frozen out of the ring survives the frames recorded after it', () => {
   const rec = createRecorder();

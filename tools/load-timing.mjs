@@ -133,7 +133,7 @@ async function oneLoad(context, label) {
     await page.goto(`http://127.0.0.1:${PORT}/?mute=1${q}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'commit' });
     await page.waitForFunction(() => window.__bl?.state?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 120000, polling: 20 });
     const clickAt = await page.evaluate(() => Math.round(performance.now()));
-    // A DOM click: at 907x510 main's Home lays RISE over PLAY (the compact layout is another branch's).
+    // A DOM click: at 907x510 main's Home puts the mode tag in PLAY's corner (the compact layout is another branch's).
     await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-id="play"]')).click());
     await page.waitForFunction(() => window.__bl.state() === 'live', null, { timeout: 180000, polling: 20 });
     const stopNow = await page.evaluate(() => performance.now());

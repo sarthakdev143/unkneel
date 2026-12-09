@@ -186,7 +186,7 @@ function room(mode = 'tdm') {
     hostId: 1,
     phase: 'lobby',
     maxPlayers: 12,
-    settings: { mapId: 'drydock', mode, scoreLimit: 5, timeLimit: 10, botCount: 0, botDifficulty: 'regular', isPublic: false },
+    settings: { mapId: 'drydock', mode, scoreLimit: 50, timeLimit: 10, botCount: 0, botDifficulty: 'regular', isPublic: false },
     players: [
       { id: 1, name: 'Operator-0042', team: TEAM.ALPHA, isBot: false, isHost: true, ping: 24, loaded: true, ready: false, level: 14, title: 'Marksman', card: 'card_dusk', supporter: false, loadout: DEFAULT_LOADOUT },
       { id: 2, name: 'Rook', team: TEAM.BRAVO, isBot: false, isHost: false, ping: 38, loaded: true, ready: true, level: 37, title: 'Warden', card: 'card_aurora', supporter: false, loadout: DEFAULT_LOADOUT },
@@ -354,13 +354,14 @@ test('lobby rules: the map\'s name, then the mode, its goal and its time in one 
     const { screen, game, events } = mountLobby({ host: true });
     const col = screen.el.querySelector('.sh-lobby__col');
     assert.equal(textOf(col.querySelector('.sh-lobby__map')), 'Drydock');
-    assert.equal(textOf(col.querySelector('.sh-lobby__terms')), 'Team Deathmatch · First to 5 rounds · 10 min');
+    assert.equal(textOf(col.querySelector('.sh-lobby__terms')), 'Classic · First to 50 kills · 10 min');
     assert.equal(textOf(col.querySelector('.sh-lobby__extra')), 'No bots · Private');
     game.room.settings.mapId = 'sandhaven';
-    game.room.settings.mode = 'gungame';
+    game.room.settings.mode = 'bomb';
+    game.room.settings.scoreLimit = 3;
     events.emit(EV.ROOM_STATE, {});
     assert.equal(textOf(col.querySelector('.sh-lobby__map')), 'Sandhaven');
-    assert.equal(textOf(col.querySelector('.sh-lobby__terms')), 'Gun Game · First kill with the knife · 10 min');
+    assert.equal(textOf(col.querySelector('.sh-lobby__terms')), 'Demolition · First to 3 rounds · 10 min', 'the mode brings its own unit: the rounds won');
     screen.dispose();
   });
 });
@@ -369,11 +370,11 @@ test('lobby setup: rows that edit the room for the host; a guest has no setup', 
   withGlobals(() => {
     const { screen, events, opened } = mountLobby({ host: true });
     const rows = byClass(screen.el, 'sh-set');
-    assert.deepEqual(rows.map((r) => textOf(r.querySelector('.sh-set__label'))), ['Map', 'Rounds to win', 'Time limit', 'Bots', 'Bot skill', 'Visibility'], 'the mode is not a row: it is the strip above (CONTRACT 4.2)');
+    assert.deepEqual(rows.map((r) => textOf(r.querySelector('.sh-set__label'))), ['Map', 'Kills to win', 'Rounds', 'Time limit', 'Bots', 'Bot skill', 'Visibility'], 'the mode is not a row: it is the strip above (CONTRACT 4.2), and the limit row says what it counts');
     const sent = [];
     events.on(EV.UI_UPDATE_ROOM_SETTINGS, (p) => sent.push(p.settings));
     settingRow(screen, 'scoreLimit').fire('click');
-    assert.deepEqual(sent, [{ scoreLimit: 7 }], 'a step is one settings update: the limit walks the mode\'s own ladder');
+    assert.deepEqual(sent, [{ scoreLimit: 75 }], 'a step is one settings update: the limit walks the mode\'s own ladder (Classic: 25, 50, 75, 100)');
     byClass(screen.el, 'sh-lobby__kit')[0].fire('click');
     assert.deepEqual(opened, ['loadout'], 'Loadout opens the loadout panel');
     screen.dispose();
@@ -440,16 +441,16 @@ test('lobby menu: START MATCH on top, the room\'s readiness under it with a tick
   });
 });
 
-test('the preview seats Kill Confirmed on alternating teams, the way the server does', opts, () => {
+test('the preview seats Demolition on alternating teams, the way the server does', opts, () => {
   const stage = () => ({
     overlay: {},
     ctx: { events: createEventBus(), settings: { get: () => DEFAULT_LOADOUT, set() {} }, params: {}, dom: {}, input: {} },
   });
-  const kc = createFixture(stage(), { mode: 'killconfirmed', bots: 1 });
-  assert.ok(kc.room.players.length >= 2);
-  assert.ok(kc.room.players.every((p) => p.team === TEAM.ALPHA || p.team === TEAM.BRAVO), 'Kill Confirmed is a team mode');
-  assert.ok(kc.room.players.some((p) => p.team === TEAM.ALPHA) && kc.room.players.some((p) => p.team === TEAM.BRAVO));
-  kc.dispose();
+  const bomb = createFixture(stage(), { mode: 'bomb', bots: 1 });
+  assert.ok(bomb.room.players.length >= 2);
+  assert.ok(bomb.room.players.every((p) => p.team === TEAM.ALPHA || p.team === TEAM.BRAVO), 'Demolition is a team mode');
+  assert.ok(bomb.room.players.some((p) => p.team === TEAM.ALPHA) && bomb.room.players.some((p) => p.team === TEAM.BRAVO));
+  bomb.dispose();
   const ffa = createFixture(stage(), { mode: 'ffa', bots: 0 });
   assert.ok(ffa.room.players.every((p) => p.team === TEAM.NONE), 'Free-For-All stays teamless');
   ffa.dispose();

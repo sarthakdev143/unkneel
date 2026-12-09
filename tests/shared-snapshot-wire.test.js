@@ -112,6 +112,15 @@ const EVENT_SAMPLES = [
   { type: 'bounty', id: 4, prev: 3, by: 6, score: 150 },
   // The props that burn (6.4b): the prop that went up, where, and who set it off.
   { type: 'propblown', prop: 12, x: 1.5, y: 0.8, z: -3.25, by: 3 },
+  // The bomb (Demolition, 6.10): the carrier, the drop, the pickup, the plant, the clock, the defuse, the blast.
+  { type: 'bombcarry', by: 3 },
+  { type: 'bombdrop', x: 1.25, y: 0.12, z: -3.5 },
+  { type: 'bombpickup', by: 5 },
+  { type: 'bombplant', by: 3 },
+  { type: 'bombplanted', by: 3, x: 2.5, y: 0.12, z: -1.25, endsAt: 260000 },
+  { type: 'bombdefuse', by: 7 },
+  { type: 'bombdefused', by: 7 },
+  { type: 'bombexplode', x: 2.5, y: 0.12, z: -1.25 },
 ];
 
 /**

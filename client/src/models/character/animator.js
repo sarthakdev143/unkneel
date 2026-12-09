@@ -13,9 +13,9 @@
 // first of the flags (PFLAG.MELEE, PFLAG.STAB) and the strike event (melee(kind)),
 // and the other one pairs with it (gestures.js).
 //
-// RISE: PFLAG.DOWNED is the kneel: one knee down (the crouched-and-still stance of locomotion.js,
-// taken whatever the speed), the torso upright (S.down) and the sidearm up in the aim. Losing the
-// flag is the rise: the stance comes back up through the same filters.
+// The kneel: PFLAG.DOWNED is one knee down (the crouched-and-still stance of locomotion.js, taken
+// whatever the speed), the torso upright (S.down) and the sidearm up in the aim. Losing the flag
+// stands the player up again: the stance comes back through the same filters.
 
 import * as THREE from 'three';
 import { PFLAG, MELEE_KIND, MOVE, DT, SNAPSHOT_EVERY } from '../../../../shared/constants.js';

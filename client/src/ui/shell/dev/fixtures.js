@@ -3,7 +3,7 @@
 // panel can be shown and exercised in the asset viewer without a server.
 
 import { EV } from '../../../../../shared/events.js';
-import { TEAM, PHASE, SCORE, isTeamMode, isRoundMode, DEFAULT_SCORE_LIMIT } from '../../../../../shared/constants.js';
+import { TEAM, PHASE, isTeamMode, isRoundMode, DEFAULT_SCORE_LIMIT } from '../../../../../shared/constants.js';
 import { applyRoomSettings } from '../../../../../shared/protocol.js';
 import { sanitizeLoadout, botLoadout } from '../../../../../shared/loadouts.js';
 import { bindingConflicts } from '../../../core/bindings.js';
@@ -97,10 +97,10 @@ const RESULT_STATS = [
 
 /**
  * The match report's half of a row (PROTOCOL 16), made up from its kills and deaths: damage, time
- * alive, Rise's tallies, and the weapons used (its primary with most of the kills and headshots, its
- * sidearm, the knife once, a frag once in a while).
+ * alive, and the weapons used (its primary with most of the kills and headshots, its sidearm, the
+ * knife once, a frag once in a while).
  */
-function reportStats(p, s, mode, i, durationMs) {
+function reportStats(p, s, i, durationMs) {
   const [kills, deaths, assists, , headshots, , shots, hits] = s;
   const primary = p.loadout?.primary || 'kr7';
   const secondary = p.loadout?.secondary || 'p9';
@@ -117,59 +117,12 @@ function reportStats(p, s, mode, i, durationMs) {
   if (knife) weapons.push({ id: 'knife', kills: 1, shots: 0, hits: 0, headshots: 0, damage: 100 });
   if (frag) weapons.push({ id: 'frag', kills: 1, shots: 0, hits: 0, headshots: 0, damage: 140 });
   const used = weapons.filter((w) => w.kills + w.shots + w.damage > 0).sort((a, b) => b.kills - a.kills || b.damage - a.damage);
-  const rise = mode === 'rise';
   return {
     damage: used.reduce((n, w) => n + w.damage, 0) + assists * 12,
     damageTaken: deaths * 100 + 37 + (i % 3) * 41,
     aliveMs: Math.max(30000, durationMs - deaths * 4600 - (i % 4) * 2300),
-    downs: rise ? deaths + 2 : 0,
-    drops: rise ? kills + 3 : 0,
-    finishes: rise ? Math.floor(kills * 0.6) : 0,
-    rises: rise ? Math.floor(kills / 4) : 0,
-    bleedOuts: rise ? Math.floor(deaths / 5) : 0,
     weapons: used,
   };
-}
-
-/**
- * Split a team's confirms among its rows, by their kills: the busiest rows take the rest, so the
- * shares add up to the team's score exactly (no rounding drift).
- * @param {any[]} rows the team's rows @param {number} total the team's score (its confirms)
- * @returns {number[]} each row's share, in the rows' order
- */
-function splitConfirms(rows, total) {
-  const weight = rows.reduce((n, r) => n + r.kills, 0);
-  const shares = rows.map((r) => (weight > 0 ? Math.floor((total * r.kills) / weight) : 0));
-  let rest = total - shares.reduce((n, s) => n + s, 0);
-  const order = rows.map((r, i) => i).sort((a, b) => rows[b].kills - rows[a].kills || rows[a].id - rows[b].id);
-  for (let i = 0; rest > 0 && order.length; i = (i + 1) % order.length, rest--) shares[order[i]] += 1;
-  return shares;
-}
-
-/**
- * Kill Confirmed's result rows: the dog tags each player took (confirms) and the ones they denied
- * for a teammate (denies), and the score that follows from them (a confirm is worth SCORE.CONFIRM,
- * a deny SCORE.DENY). The server's own words (server/modes/killconfirmed.js): a team scores the
- * confirms, not the kills, so the team's number is the confirms its rows add up to.
- * @param {any[]} rows the result rows @param {{outcome: string, limit: number}} how the outcome and the mode's score limit
- * @returns {number[]} the two teams' scores (the confirms they took)
- */
-function killConfirmedTallies(rows, how) {
-  // The winner reaches the limit (the match ended on the score), the loser is under it, and a
-  // draw is level and under it (the time ran out).
-  const totals = how.outcome === 'draw' ? [how.limit - 4, how.limit - 4] : how.outcome === 'victory' ? [how.limit, how.limit - 4] : [how.limit - 4, how.limit];
-  const scores = [];
-  [TEAM.ALPHA, TEAM.BRAVO].forEach((team, side) => {
-    const mine = rows.filter((r) => r.team === team);
-    const shares = splitConfirms(mine, totals[side]);
-    mine.forEach((r, i) => {
-      r.confirms = shares[i];
-      r.denies = Math.min(3, Math.floor(r.kills / 7));
-      r.score = r.kills * SCORE.KILL + r.headshots * SCORE.HEADSHOT + r.assists * SCORE.ASSIST + r.confirms * SCORE.CONFIRM + r.denies * SCORE.DENY;
-    });
-    scores.push(totals[side]);
-  });
-  return scores;
 }
 
 function buildResult(room, opts) {
@@ -181,19 +134,15 @@ function buildResult(room, opts) {
     const s = RESULT_STATS[i % RESULT_STATS.length];
     return {
       id: p.id, name: p.name, team: p.team, isBot: p.isBot, kills: s[0], deaths: s[1], assists: s[2], score: s[3], headshots: s[4], bestStreak: s[5], shots: s[6], hits: s[7],
-      rises: 0, finishes: 0, ...reportStats(p, s, mode, i, durationMs),
+      ...reportStats(p, s, i, durationMs),
     };
   });
   // The local player (id 1) is the MVP of a win and mid-table otherwise.
   if (opts.outcome !== 'victory') {
     const me = rows[0];
     const other = rows[3];
-    for (const key of ['kills', 'deaths', 'assists', 'score', 'headshots', 'bestStreak', 'shots', 'hits', 'damage', 'damageTaken', 'aliveMs', 'downs', 'drops', 'finishes', 'rises', 'bleedOuts', 'weapons']) [me[key], other[key]] = [other[key], me[key]];
+    for (const key of ['kills', 'deaths', 'assists', 'score', 'headshots', 'bestStreak', 'shots', 'hits', 'damage', 'damageTaken', 'aliveMs', 'weapons']) [me[key], other[key]] = [other[key], me[key]];
   }
-  // Kill Confirmed's rows carry the dog tags they took (the confirms) and the ones they denied: the
-  // confirms decide the round inside it, not the match (6.8). They add up over the whole match, so
-  // they are counted against a round's worth of tags per round, never against the round limit.
-  if (mode === 'killconfirmed') killConfirmedTallies(rows, { outcome: opts.outcome, limit: room.settings.scoreLimit * 4 });
   // The score a side holds is the rounds it has won (6.8), never its kills.
   const limit = room.settings.scoreLimit;
   const rounds = isRoundMode(mode);
@@ -228,7 +177,7 @@ function buildResult(room, opts) {
 
 /**
  * @param {any} stage the viewer stage handed to `build`
- * @param {{mode?: 'tdm'|'ffa'|'rise'|'killconfirmed', bots?: number, host?: boolean, ending?: boolean, outcome?: string, net?: string, room?: string|null, version?: boolean,
+ * @param {{mode?: string, bots?: number, host?: boolean, ending?: boolean, outcome?: string, net?: string, room?: string|null, version?: boolean,
  *   profile?: object|null, progress?: object|null, config?: object|null, isPublic?: boolean, onSummary?: number[], uiSeek?: string|null}} [opts] profile / progress / config:
  *   what the account getters answer (makeProfile / makeProgress / DEMO_CONFIG; null = none)
  */

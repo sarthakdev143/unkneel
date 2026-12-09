@@ -1,6 +1,6 @@
 // Bot audit (bots-2, after a read-only audit of 2026-11-26): plays in-process bot-only matches (the real
 // server Match, the real bots and shared simulation, a synthetic clock, no sockets) and records what a
-// newcomer notices about the bots: finishing downed players (RISE), headshot eliminations, footwork
+// newcomer notices about the bots: headshot eliminations, footwork
 // (standing still, strafe reversals), awareness of being shot from behind, grenade dodges, plus the
 // guards (reaction and first shot, accuracy, kill rates, spawn kills, clumping, idle / wall-push / orbit
 // rates, fire without sight). One JSON per cell; tools/bot-audit-report.mjs prints the verdict.
@@ -26,14 +26,14 @@ const outArg = process.argv.find((a) => a.startsWith('--out='));
 const OUT = outArg ? outArg.slice(6) : join(tmpdir(), 'unkneel-bot-audit');
 mkdirSync(OUT, { recursive: true });
 
-/** The audit's cells: the RISE grid (newcomer-weighted) and the Team Deathmatch tier grid. */
+/** The audit's cells: the newcomer-weighted grid (probes) and the tier grid (all-bot cells). */
 const GRID = [
   ...[['drydock', 'recruit', 1, 4, 'mid'], ['drydock', 'recruit', 1, 4, 'none'], ['drydock', 'recruit', 1, 5, 'proxy'], ['drydock', 'recruit', 2, 4, 'mid'],
     ['drydock', 'recruit', 2, 4, 'none'], ['drydock', 'recruit', 2, 5, 'proxy'], ['drydock', 'recruit', 3, 5, 'proxy'], ['drydock', 'regular', 1, 4, 'mid'],
     ['drydock', 'regular', 1, 4, 'none'], ['drydock', 'regular', 1, 4, 'proxy'], ['drydock', 'veteran', 1, 4, 'none'], ['railyard', 'recruit', 1, 4, 'none'],
     ['railyard', 'recruit', 1, 4, 'proxy'], ['railyard', 'recruit', 2, 4, 'none'], ['railyard', 'regular', 1, 4, 'none'], ['railyard', 'veteran', 1, 4, 'none'],
     ['sandhaven', 'recruit', 1, 4, 'none'], ['sandhaven', 'recruit', 1, 4, 'proxy'], ['sandhaven', 'recruit', 2, 4, 'none'], ['sandhaven', 'regular', 1, 4, 'none'],
-    ['sandhaven', 'veteran', 1, 4, 'none'], ['drydock', 'recruit', 1, 4, 'idle']].map(([m, t, s, min, p]) => [m, 'rise', t, s, min, p]),
+    ['sandhaven', 'veteran', 1, 4, 'none'], ['drydock', 'recruit', 1, 4, 'idle']].map(([m, t, s, min, p]) => [m, 'tdm', t, s, min, p]),
   ...['drydock', 'sandhaven', 'railyard'].flatMap((m) => ['recruit', 'regular', 'veteran'].map((t) => [m, 'tdm', t, 1, 4, 'none'])),
 ];
 
@@ -60,7 +60,7 @@ if (process.argv.includes('--grid')) {
   process.exit();
 }
 
-const [mapId = 'drydock', mode = 'rise', tier = 'recruit', seedArg = '1', minArg = '3', probe = 'none'] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const [mapId = 'drydock', mode = 'tdm', tier = 'recruit', seedArg = '1', minArg = '3', probe = 'none'] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const SEED = Number(seedArg);
 const MINUTES = Number(minArg);
 
@@ -249,7 +249,7 @@ const emit = match.emit.bind(match);
 match.emit = (ev) => {
   const now = match.time;
   const type = ev.type;
-  if (type !== 'hit' && type !== 'down' && type !== 'finish' && type !== 'kill' && type !== 'rise') { curShot = null; curExplode = null; }
+  if (type !== 'hit' && type !== 'kill') { curShot = null; curExplode = null; }
   if (type === 'spawn') {
     const s = S.get(ev.id);
     if (s) { s.spawnAt = now; s.spawnX = ev.x; s.spawnZ = ev.z; }
@@ -354,29 +354,6 @@ match.emit = (ev) => {
       if (Math.cos(off) < bot.skill.fovCos && !bot.senses.noticed[ev.attacker]) {
         blindOpen.set(ev.victim, { t0: now, attacker: ev.attacker, sx: ev.sx, sz: ev.sz, label: label(vic), fighting: bot.fightId ? 1 : 0, act: bot.activity, off, turnedAt: 0, noticedAt: 0, firedAt: 0 });
       }
-    }
-  } else if (type === 'down') {
-    const vic = byId.get(ev.id);
-    downs.set(ev.id, { id: ev.id, label: vic ? label(vic) : '?', t0: now, graceEnd: now + C.RISE.GRACE * 1000, by: ev.by, shots: 0, graceShots: 0, shooters: new Set(), firedBack: 0, hitsBack: 0, seenTicks: 0, anySeenTicks: 0, targetedTicks: 0, nearTicks: 0, end: '', endAt: 0 });
-    const s = S.get(ev.id);
-    if (s) s.downs++;
-    const by = S.get(ev.by);
-    if (by && ev.by !== ev.id) by.drops++;
-    if (vic && vic.brain.bot) {
-      const fid = vic.brain.bot.fightId;
-      if (fid && downs.has(fid) && fid !== ev.id) { T.finishingDropped++; inc(T.finishingDroppedBy, label(vic)); inc(T.finDropWho ||= {}, `${label(vic)}:${ev.by === fid ? 'byTarget' : 'byOther'}`); }
-    }
-    if (blindOpen.has(ev.id)) { const bl = blindOpen.get(ev.id); bl.end = 'downed'; T.blind.push(bl); blindOpen.delete(ev.id); }
-    afterLoss(vic, ev.by, now, 'down');
-  } else if (type === 'rise' || type === 'finish') {
-    if (type === 'finish') lastFin.set(ev.id, { at: now, bleed: !!ev.bleed });
-    const dn = downs.get(ev.id);
-    if (dn) {
-      dn.end = type === 'rise' ? 'rise' : ev.bleed ? 'bleed' : 'finish';
-      dn.endAt = now;
-      dn.finisher = type === 'finish' ? ev.by : 0;
-      downs.delete(ev.id);
-      T.downs.push({ ...dn, shooters: dn.shooters.size });
     }
   } else if (type === 'kill') {
     const vic = byId.get(ev.victim);

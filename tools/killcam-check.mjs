@@ -7,17 +7,16 @@
 //
 // Each death: gunfire, a headshot, the knife, a frag, a kill aimed down the sights, a scoped Longbow kill,
 // the real jump key skipping one and the real L key ending one with the kit board (the Arsenal, or the
-// buy board in an economy match), RISE's DROPPED / FINISHED two-shot, a bleed-out,
-// a fall (no killcam: the death card's short card), a killer who leaves during the beat. Asserted:
+// buy board in an economy match), a fall (no killcam: the death card's short card), a killer who leaves
+// during the beat. Asserted:
 //   - the camera goes to 'replay' 0.55 to 0.7 s after the kill event (the killcam's own clock), and is back
 //     before (or at) the respawn;
 //   - RENDERED PIXELS: at the moment the victim's body is drawn (it changes pixels round its chest when
 //     hidden), and the killer's crosshair is within 30 px of its chest (bots fire at what is there: lag 0;
 //     a knife at arm's length: within 120 px, the chest is a third of the screen there);
 //   - no frame of the replay costs more than the alive frames do (app.frame + gl.finish, ms, A/B in this
-//     run) by more than its margin, and no shader program links on a frame of the replay;
-//   - two shots for the two-shot, their labels DROPPED then FINISHED.
-// Screenshots of each death's beats, and with --video a clip (two killcams, one a two-shot).
+//     run) by more than its margin, and no shader program links on a frame of the replay.
+// Screenshots of each death's beats, and with --video a clip (two killcams).
 //
 // Play of the Match (7.5, `--only potm`): a bot's triple, its team's score limit reached by its third kill, so the
 // match ends on it. Asserted: the title card in BEAT after it, the cut into the star's eyes, its victims' bodies drawn
@@ -65,7 +64,6 @@ const { startServer } = await imp('server/index.js');
 const { setServerClock } = await imp('server/clock.js');
 const { createAccountsFromEnv } = await imp('server/accounts/index.js');
 const { spawnProjectile, applyDamage } = await imp('server/combat.js');
-const { dropPlayer } = await imp('server/downs.js');
 const { IDLE_BRAIN } = await imp('server/botApi.js');
 const { BUTTON, KNIFE_SLOT, RAY, ZONE, TICK_MS, PHASE, RELOAD, EQUIP_PHASE } = await imp('shared/constants.js');
 const { eyeHeight, chestHeight, headHeight } = await imp('shared/pose.js');
@@ -505,8 +503,7 @@ function stillBrain(bot) {
 /**
  * The trigger of a gun that fires on a press (semi, pump, bolt): held down, it fires once and never
  * again. The press is made fresh every other tick, and never while the weapon is still coming up: a
- * press made during a draw is remembered for FIRE_BUFFER (0.1 s) only, and the sidearm that comes up
- * on the knees (RISE) takes longer than that to draw.
+ * press made during a draw is remembered for FIRE_BUFFER (0.1 s) only.
  * @returns {(s: any, want: number, buttons: number) => number} the buttons for this tick
  */function pressTrigger() {
   let up = true;
@@ -564,7 +561,7 @@ function aimBrain(bot, target, { buttons = BUTTON.FIRE, slot = 0, zone = 'chest'
  * After a death: step until the respawn, keep the beats' screenshots, check the timing and the pixels.
  * @returns {Promise<any>}
  */
-async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead = null, frames = null, maxOff = 30, key = '' } = {}) {
+async function followDeath(page, name, { expectKillcam = true, onLead = null, frames = null, maxOff = 30, key = '' } = {}) {
   const rec = { name, frames: 0, firstReplay: -1, lastReplay: -1, respawn: -1, labels: [], pixels: null, replayMs: [], ms: [], cut: -1, leadAt: -1, killAt: -1 };
   let t = 0;
   let shotTaken = { death: false, cut: false, mid: false, moment: false, back: false };
@@ -626,8 +623,8 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
       shotTaken.mid = true;
       await shot(page, `${name}-3-mid`);
     }
-    // The moment: the held kill, or a bleed-out's down (not held: it plays on 0.4 s after it, at 86% of its clip).
-    if (!shotTaken.moment && f.replay && ((f.replay.held && f.replay.progress > 0.9) || (f.replay.label === 'bled' && f.replay.progress >= 0.86))) {
+    // The moment: the held kill (the last frame of its clip).
+    if (!shotTaken.moment && f.replay && f.replay.held && f.replay.progress > 0.9) {
       shotTaken.moment = true;
       await shot(page, `${name}-4-moment`);
       rec.pixels = await page.evaluate(PIXELS);
@@ -670,8 +667,6 @@ async function followDeath(page, name, { expectKillcam = true, shots = 1, onLead
   else if (rec.cut < lead - 0.3 || rec.cut > lead + 0.6) fail(`${name}: the cut at ${rec.cut.toFixed(2)} s (the lead is ${lead} s)`);
   if (rec.respawn > 0 && rec.lastReplay > rec.respawn) fail(`${name}: the replay ran past the respawn`);
   if (rec.respawn < 0) fail(`${name}: no respawn within 7 s`);
-  const wantLabels = shots > 1 ? ['dropped', 'finished'] : null;
-  if (wantLabels && rec.labels.join() !== wantLabels.join()) fail(`${name}: labels ${rec.labels.join()} (want ${wantLabels.join()})`);
   // The probe's record of the replay: what it drew, what came into the world, what linked.
   const episodes = await probeEpisodes(page);
   const episode = episodes[episodes.length - 1] || null;
@@ -719,16 +714,8 @@ async function untilDead(page, limit = 6, hold = null) {
   }
   return false;
 }
-async function untilDowned(page, me, limit = 6) {
-  for (let i = 0; i < 60 * limit; i++) {
-    await step(page);
-    if (me.state.downed) return true;
-  }
-  return false;
-}
-
 /** A page in a match of `mode`, the bots idle, the clocks taken over. */
-async function openMatch(mode, { bots = 3, audio = false } = {}) {
+async function openMatch({ bots = 3, audio = false } = {}) {
   const context = await browser.newContext({ viewport: VIEW });
   if (audio) await context.addInitScript(AUDIO_CAPTURE);
   const page = await context.newPage();
@@ -741,12 +728,12 @@ async function openMatch(mode, { bots = 3, audio = false } = {}) {
     console.log(`INFO page console error: ${text}`);
   });
   stepped = false;
-  await page.goto(`http://127.0.0.1:${PORT}/?${audio ? '' : 'mute=1&'}autoplay=1&map=drydock&bots=${bots}${mode === 'rise' ? '&mode=rise' : ''}&quality=${QUALITY}`);
+  await page.goto(`http://127.0.0.1:${PORT}/?${audio ? '' : 'mute=1&'}autoplay=1&map=drydock&bots=${bots}&quality=${QUALITY}`);
   try {
     await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 240000, polling: 250 });
   } catch (err) {
     const where = await page.evaluate(() => ({ app: window.__bl?.ctx?.app?.getState?.(), room: window.__bl?.ctx?.game?.getRoom?.()?.code || null, phase: window.__bl?.ctx?.game?.getPhase?.(), panel: window.__bl?.ctx?.shell?.getPanel?.() || null })).catch(() => null);
-    await shot(page, `never-live-${mode}`);
+    await shot(page, 'never-live');
     console.log(`INFO the page never went live: ${JSON.stringify(where)}; console errors ${JSON.stringify(consoleErrors.slice(-3))}`);
     await context.close();
     throw err;
@@ -805,8 +792,6 @@ async function openMatch(mode, { bots = 3, audio = false } = {}) {
  * shotgun half the time, and eight pellets spread over a metre at 11 m do not put 45 hp down.
  */
 const STAGE_WEAPON = 'warden';
-/** A RISE kill must finish a player on the knees (70 hp of down health): the Longbow's 110. */
-const STAGE_WEAPON_RISE = 'longbow';
 
 /**
  * The staged killer's gun, ready to shoot: the weapon the rig stages, a full magazine, and nothing
@@ -946,69 +931,6 @@ async function fallDeath(m, name) {
   applyDamage(match, me, 0, 1000, 'fall', ZONE.NONE, s.x, s.y, s.z, s.x, s.y, s.z);
   if (!(await untilDead(page))) return fail(`${name}: no death`);
   return followDeath(page, name, { expectKillcam: false });
-}
-
-/** RISE: dropped by one, finished a while later by another (or the same). */
-async function twoShot(m, name) {
-  const { page, me, bots, match } = m;
-  await untilAlive(page, me);
-  // The killers that can kill: alive and on the other team.
-  const enemies = bots.filter((b) => b.state.team !== me.state.team && b.state.alive);
-  const dropper = enemies[0];
-  const finisher = enemies[1] || enemies[0];
-  if (!dropper) return fail(`${name}: no living enemy bot to stage the kill with`);
-  const a = spotNear(match, me, 10, dropper);
-  const b = spotNear(match, me, 6, finisher) || a;
-  if (!a) return fail(`${name}: no clear spot near the player`);
-  place(dropper, a);
-  if (finisher !== dropper) place(finisher, { x: b.x + 0.01, y: b.y, z: b.z });
-  // The guns: a weapon that drops a player on the knees and one that finishes them (70 hp of down
-  // health) is staged, so the two shots are two shots and not a lottery on the bots' loadouts.
-  readyGun(dropper.state, STAGE_WEAPON_RISE);
-  if (finisher !== dropper) readyGun(finisher.state, STAGE_WEAPON_RISE);
-  // The sights come up in the settle, so the round that drops the player is an aimed one.
-  aimBrain(dropper, me, { buttons: BUTTON.ADS });
-  aimBrain(finisher, me, { buttons: BUTTON.ADS });
-  await step(page, 150);
-  me.state.health = 20;
-  me.state.spawnProt = 0;
-  for (const p of [dropper, finisher]) p.state.spawnProt = 0;
-  aimBrain(dropper, me, { buttons: BUTTON.FIRE | BUTTON.ADS });
-  if (!(await untilDowned(page, me))) return fail(`${name}: never dropped`);
-  dropper.brain = IDLE_BRAIN;
-  aimBrain(dropper, me, { buttons: 0 });
-  // A couple of seconds on the knees, past the grace.
-  await step(page, 125);
-  me.downGraceUntil = 0;
-  aimBrain(finisher, me, { buttons: BUTTON.FIRE | BUTTON.ADS, zone: 'chest' });
-  if (!(await untilDead(page))) return fail(`${name}: never finished`);
-  finisher.brain = IDLE_BRAIN;
-  dropper.brain = IDLE_BRAIN;
-  return followDeath(page, name, { shots: 2 });
-}
-
-async function bleedOut(m, name) {
-  const { page, me, bots, match } = m;
-  await untilAlive(page, me);
-  // A killer that can kill: alive and on the other team.
-  const dropper = bots.find((b) => b.state.team !== me.state.team && b.state.alive);
-  if (!dropper) return fail(`${name}: no living enemy bot to stage the kill with`);
-  const at = spotNear(match, me, 9, dropper);
-  if (!at) return fail(`${name}: no clear spot near the player`);
-  place(dropper, at);
-  // The gun: a weapon that drops a player on the knees (the down health is 70 hp).
-  readyGun(dropper.state, STAGE_WEAPON_RISE);
-  // The sights come up in the settle, so the round that drops the player is an aimed one.
-  aimBrain(dropper, me, { buttons: BUTTON.ADS });
-  await step(page, 150);
-  me.state.health = 20;
-  me.state.spawnProt = 0;
-  dropper.state.spawnProt = 0;
-  aimBrain(dropper, me, { buttons: BUTTON.FIRE | BUTTON.ADS });
-  if (!(await untilDowned(page, me))) return fail(`${name}: never dropped`);
-  dropper.brain = IDLE_BRAIN;
-  if (!(await untilDead(page, 11))) return fail(`${name}: never bled out`);
-  return followDeath(page, name);
 }
 
 /** A clear spot `dist` m from `from` along spotAt's angle `a`, searched within ±`spread` rad of it. */
@@ -1157,114 +1079,8 @@ async function potmStage(m, name, { film = null } = {}) {
   return followPotm(m, name, { film, star, victim: foes[2], done: () => star.score.kills - kills >= 3 });
 }
 
-/**
- * A brain that takes its targets in turn, each `until` it is downed or dead, turning at a human's rate (RISE's Play of
- * the Match: drop one, drop another, finish the first).
- */
-function chainBrain(bot, steps, { rate = 4.5, within = 0.03 } = {}) {
-  let i = 0;
-  const done = (s) => (s.until === 'down' ? s.target.state.downed || !s.target.state.alive : !s.target.state.alive);
-  const trigger = pressTrigger();
-  bot.brain = {
-    think(dt) {
-      const s = bot.state;
-      while (i < steps.length && done(steps[i])) i++;
-      const step = steps[i];
-      if (!step) return { buttons: 0, yaw: s.yaw, pitch: s.pitch, slot: 0 };
-      const t = step.target.state;
-      const ey = s.y + eyeHeight(s.crouchT);
-      const ty = t.y + chestHeight(t.crouchT);
-      const wantYaw = yawFromDir(t.x - s.x, t.z - s.z);
-      const wantPitch = pitchFromDir(t.x - s.x, ty - ey, t.z - s.z);
-      const turn = rate * (dt > 0 && dt < 1 ? dt : DT / 1000);
-      const yaw = s.yaw + Math.max(-turn, Math.min(turn, wrapPi(wantYaw - s.yaw)));
-      const pitch = s.pitch + Math.max(-turn, Math.min(turn, wantPitch - s.pitch));
-      // The sights on before the trigger goes up: a hip-fired shot at 12 m carries a 0.55 m cone and the
-      // head sits 0.19 m above the chest, so one shot in six took the head - and a head eliminates instead of
-      // dropping (the moment's drops would have been kills). With the sights on the cone is 2 cm: the drop.
-      const sighted = s.adsProgress >= 0.99;
-      const on = sighted && Math.abs(wrapPi(wantYaw - yaw)) < within && Math.abs(wantPitch - pitch) < within;
-      return { buttons: BUTTON.ADS | trigger(s, on ? BUTTON.FIRE : 0, BUTTON.FIRE), yaw, pitch, slot: s.slot };
-    },
-    onEvent() {},
-    dispose() {},
-  };
-}
-
-/**
- * RISE's Play of the Match: the star is dropped by the enemy in the middle, drops it back from its knees (it rises),
- * drops a second enemy and finishes the first: that finish is its team's last kill (the score limit). Its chain: two
- * takedowns, a rise, the deciding kill.
- */
-async function potmRise(m, name, { film = null } = {}) {
-  const { page, match } = m;
-  const set = await stagePotm(m);
-  if (!set) {
-    fail(`${name}: no room for the moment`);
-    return null;
-  }
-  const { star, foes } = set;
-  const [b, a] = foes;
-  await spectate(page, star.__arena.cam);
-  if (film) await film.run(page, 1.2);
-  else await step(page, 60);
-  for (const p of [star, ...foes]) p.state.spawnProt = 0;
-  star.state.health = 30;
-  a.state.health = 40;
-  b.state.health = 40;
-  // The star's gun is a single-pellet one as well: its takedowns are drops (the moment's own words), not kills.
-  star.state.weapons[0] = 'kr7';
-  star.state.ammo[0] = WEAPONS.kr7.magSize;
-  star.state.slot = 0;
-  // Only the star fights: every other bot stands still, so no other kill can end the match before the
-  // moment does (the score limit is one kill away, and the match ends on whoever reaches it).
-  for (const other of m.bots) if (other !== star && other !== a) stillBrain(other);
-  const frame = film ? () => film.frame(page) : () => step(page);
-  // The enemy in the middle drops the star (its chest: a drop, never a head's kill), then holds its fire.
-  // A single-pellet gun, sighted: a hip-fired shot at 12 m takes the head one time in six (the head sits
-  // 0.19 m above the chest inside a 0.55 m cone), and a head eliminates instead of dropping - the star would
-  // have died instead of kneeling, and the moment with it. Sighted, the cone is 2 cm: the chest, and the drop.
-  a.state.weapons[0] = 'kr7';
-  a.state.ammo[0] = WEAPONS.kr7.magSize;
-  a.state.slot = 0;
-  aimBrain(a, star, { buttons: BUTTON.ADS });
-  for (let i = 0; i < 120 && a.state.adsProgress < 0.99; i++) await frame();
-  aimBrain(a, star, { buttons: BUTTON.FIRE | BUTTON.ADS });
-  const say = (p) => ({ id: p.id, alive: p.state.alive, downed: p.state.downed, hp: Math.round(p.state.health), prot: +(p.state.spawnProt || 0).toFixed(2), w: p.state.weapons?.[p.state.slot] || p.state.slot, ammo: p.state.ammo?.[p.state.slot], reload: p.state.reloadPhase });
-  for (let i = 0; i < 240 && !star.state.downed; i++) {
-    await frame();
-    if (i % 60 === 59) console.log(`   ${name}: dropping the star: ${JSON.stringify([say(star), say(a)])}`);
-  }
-  if (!star.state.downed) {
-    // An elimination and a never-hit read the same from here: say which one it was.
-    const how = star.state.alive ? 'never hit' : 'eliminated, not dropped';
-    fail(`${name}: the star was ${how} (${JSON.stringify([say(star), say(a)])})`);
-    return null;
-  }
-  aimBrain(a, star, { buttons: 0 });
-  for (let i = 0; i < (film ? 12 : 24); i++) await frame();
-  // From its knees: the dropper, then the one on the left, then the dropper finished (its grace gone).
-  // The round layer (6.8): the limit counts the rounds won, so the star's own kills cannot reach it.
-  // It is put out of the way; the match ends on the moment (followPotm).
-  match.settings.scoreLimit = 99;
-  chainBrain(star, [{ target: a, until: 'down' }, { target: b, until: 'down' }, { target: a, until: 'dead' }]);
-  stillBrain(a);
-  const graceOff = setInterval(() => {
-    if (a.state.downed) a.downGraceUntil = 0;
-    if (b.state.downed) b.downGraceUntil = 0;
-  }, 20);
-  try {
-    // The moment ends with the star's own elimination (the finish of the dropper): a killed bot
-    // respawns, so "the dropper is down" stops being true before the card is up.
-    const kills = star.score.kills;
-    return await followPotm(m, name, { film, star, victim: a, done: () => star.score.kills - kills >= 1, rose: true });
-  } finally {
-    clearInterval(graceOff);
-  }
-}
-
 /** After the staged moment: its end (`done`), the card, the replay, the Debrief; checked, the beats kept. */
-async function followPotm(m, name, { film = null, star, victim, done, rose = false }) {
+async function followPotm(m, name, { film = null, star, victim, done }) {
   const { page } = m;
   const rec = { name, star: star.id, frames: 0, killedAt: -1, titleAt: -1, firstReplay: -1, lastReplay: -1, postmatch: -1, finaleAt: -1, pixels: null, replayMs: [], linked: 0 };
   let t = 0;
@@ -1372,7 +1188,6 @@ async function followPotm(m, name, { film = null, star, victim, done, rose = fal
   rec.replayMax = +Math.max(0, ...rec.replayMs).toFixed(2);
   delete rec.replayMs;
   console.log(`   ${name}: triple done at ${rec.killedAt.toFixed(2)} s, card at ${rec.titleAt.toFixed(2)} s ("${rec.card || ''}"), replay ${rec.firstReplay.toFixed(2)}..${rec.lastReplay.toFixed(2)} s, outcome at ${(rec.finaleAt || -1).toFixed(2)} s ("${rec.outcome || ''}"), Debrief at ${rec.postmatch.toFixed(2)} s, pixels ${JSON.stringify(rec.pixels)}, replay frame ${rec.replayMean} / ${rec.replayMax} ms (worst ${JSON.stringify(rec.worst)})`);
-  if (rose && !(rec.words || []).includes('Risen')) fail(`${name}: the moment's words ${JSON.stringify(rec.words)} do not say Risen`);
   if (rec.killedAt < 0) {
     fail(`${name}: the moment never finished`);
     return rec;
@@ -1593,14 +1408,14 @@ const costs = (page) => page.evaluate(() => {
 
 const want = (name) => !ONLY || ONLY.has(name);
 try {
-  if (VIDEO && ONLY && (ONLY.has('potm') || ONLY.has('potm-rise'))) {
+  if (VIDEO && ONLY && ONLY.has('potm')) {
     await recordPotmVideo();
   } else if (VIDEO) {
     await recordVideo();
   } else {
     if (['gun', 'headshot', 'knife', 'frag', 'ads', 'skip', 'board', 'scoped', 'fall', 'left'].some(want)) {
-      console.log(`TDM at ${QUALITY}`);
-      const m = await openMatch('tdm');
+      console.log(`Classic at ${QUALITY}`);
+      const m = await openMatch();
       await untilAlive(m.page, m.me);
       const before = await programs(m.page);
       if (want('firstshot')) report.push(await firstShot(m));
@@ -1634,13 +1449,13 @@ try {
     }
     if (want('props')) {
       console.log(`The props that burn at ${QUALITY}`);
-      const m = await openMatch('tdm');
+      const m = await openMatch();
       report.push(await propBlast(m, `props-${QUALITY}`));
       await m.context.close();
     }
     if (want('potm')) {
       console.log(`Play of the Match at ${QUALITY}`);
-      const m = await openMatch('tdm', { bots: 5 });
+      const m = await openMatch({ bots: 5 });
       const before = await programs(m.page);
       report.push(await potmStage(m, `potm-${QUALITY}`));
       const after = await programs(m.page);
@@ -1659,26 +1474,6 @@ try {
       report.push({ name: `potm-${QUALITY}-costs`, programs: [before.length, after.length], made, costs: c });
       await m.context.close();
     }
-    if (want('potm-rise')) {
-      console.log(`Play of the Match, RISE, at ${QUALITY}`);
-      try {
-        const m = await openMatch('rise', { bots: 5 });
-        report.push(await potmRise(m, `potm-rise-${QUALITY}`));
-        await m.context.close();
-      } catch (err) {
-        fail(`potm-rise: ${String(err.message || err).split('\n')[0]}`);
-      }
-    }
-    if (['twoshot', 'bleed'].some(want)) {
-      console.log(`RISE at ${QUALITY}`);
-      const m = await openMatch('rise');
-      if (want('twoshot')) report.push(await twoShot(m, `twoshot-${QUALITY}`));
-      if (want('bleed')) report.push(await bleedOut(m, `bleed-${QUALITY}`));
-      const c = await costs(m.page);
-      console.log(`   frame cost by camera mode ${JSON.stringify(c)}`);
-      report.push({ name: `rise-${QUALITY}`, costs: c });
-      await m.context.close();
-    }
   }
 } catch (err) {
   console.log('ERROR', err.stack || err.message);
@@ -1694,7 +1489,7 @@ try {
 console.log(failures ? `killcam-check: ${failures} failure(s)` : 'killcam-check: all good\nPASS');
 process.exit(failures ? 1 : 0);
 
-/** The owner's clip: a headshot killcam, a knife one and a RISE two-shot, each with the moments before it, at 30 fps. */
+/** The owner's clip: a headshot killcam and a knife one, each with the moments before it, at 30 fps. */
 async function recordVideo() {
   const frames = join(SHOTS, 'video-frames');
   rmSync(frames, { recursive: true, force: true });
@@ -1712,17 +1507,17 @@ async function recordVideo() {
     }
   };
   const look = (page, dx) => page.evaluate((d) => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: d, dy: 0, slot: 0 })), dx);
-  for (const [mode, kind] of [['tdm', 'head'], ['tdm', 'knife'], ['rise', 'two']]) {
-    const m = await openMatch(mode);
+  for (const kind of ['head', 'knife']) {
+    const m = await openMatch();
     const { page, me, bots, match } = m;
     await untilAlive(page, me);
     const enemies = bots.filter((b) => b.state.team !== me.state.team);
     const killer = enemies[0];
-    const at = spotNear(match, me, kind === 'knife' ? 1.4 : mode === 'rise' ? 9 : 12, killer);
-    if (!at) return fail(`video-${mode}-${kind}: no place to stage the shot`);
+    const at = spotNear(match, me, kind === 'knife' ? 1.4 : 12, killer);
+    if (!at) return fail(`video-${kind}: no place to stage the shot`);
     place(killer, at);
     // The gun the clip is shot with (the knife needs none): a weapon of known damage and spread.
-    if (kind !== 'knife') readyGun(killer.state, mode === 'rise' ? STAGE_WEAPON_RISE : STAGE_WEAPON);
+    if (kind !== 'knife') readyGun(killer.state, STAGE_WEAPON);
     // The sights come up in the settle (the knife has none), so the round is an aimed one.
     aimBrain(killer, me, { buttons: BUTTON.ADS, slot: kind === 'knife' ? KNIFE_SLOT : 0 });
     await step(page, 120);
@@ -1738,29 +1533,10 @@ async function recordVideo() {
       me.state.health = 40;
       aimBrain(killer, me, { slot: KNIFE_SLOT });
       await film(page, 4, (f) => f.dead);
-    } else if (mode === 'tdm') {
+    } else {
       me.state.health = 55;
       aimBrain(killer, me, { buttons: BUTTON.FIRE | BUTTON.ADS, zone: 'head' });
       await film(page, 4, (f) => f.dead);
-    } else {
-      const finisher = enemies[1] || killer;
-      if (finisher !== killer) {
-        const b = spotNear(match, me, 6, finisher) || at;
-        place(finisher, { x: b.x + 0.01, y: b.y, z: b.z });
-      }
-      readyGun(killer.state, STAGE_WEAPON_RISE);
-      if (finisher !== killer) readyGun(finisher.state, STAGE_WEAPON_RISE);
-      aimBrain(finisher, me, { buttons: BUTTON.ADS });
-      me.state.health = 20;
-      aimBrain(killer, me, { buttons: BUTTON.FIRE | BUTTON.ADS });
-      await film(page, 4, () => me.state.downed);
-      killer.brain = IDLE_BRAIN;
-      aimBrain(killer, me, { buttons: 0 });
-      await film(page, 2.1);
-      me.downGraceUntil = 0;
-      aimBrain(finisher, me, { buttons: BUTTON.FIRE | BUTTON.ADS });
-      await film(page, 4, (f) => f.dead);
-      finisher.brain = IDLE_BRAIN;
     }
     killer.brain = IDLE_BRAIN;
     // The death, the beat, the killcam, back, the respawn and a second of the new life.
@@ -1787,8 +1563,7 @@ async function recordPotmVideo() {
   rmSync(frames, { recursive: true, force: true });
   mkdirSync(frames, { recursive: true });
   let n = 0;
-  const rise = ONLY.has('potm-rise');
-  const m = await openMatch(rise ? 'rise' : 'tdm', { bots: 5, audio: AUDIO });
+  const m = await openMatch({ bots: 5, audio: AUDIO });
   const { page } = m;
   const grab = async () => {
     await page.screenshot({ path: join(frames, `f${String(n++).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92 });
@@ -1818,7 +1593,7 @@ async function recordPotmVideo() {
       for (let i = 0; i < seconds * 30; i++) await film.frame(pg);
     },
   };
-  const rec = rise ? await potmRise(m, `potm-rise-video-${QUALITY}`, { film }) : await potmStage(m, `potm-video-${QUALITY}`, { film });
+  const rec = await potmStage(m, `potm-video-${QUALITY}`, { film });
   report.push(rec);
   const out = resolve(VIDEO);
   const args = ['-loglevel', 'error', '-y', '-framerate', '30', '-i', join(frames, 'f%05d.jpg')];

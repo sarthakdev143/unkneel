@@ -6,9 +6,6 @@
 
 import { GAME_NAME } from '../../../../shared/constants.js';
 
-/** Rise's rule in a sentence (at most 80 characters). The loading screen no longer shows it (firstmin-1: about a second, too short to read): the HUD's start card says it (hud/rise.js). */
-export const RISE_TIP = 'Body shots drop you to your knees. Get a kill from there to rise.';
-
 /** One short tip on the loading screen, in a player's first matches (at most 80 characters each). */
 export const TIPS = Object.freeze([
   'Crouch while sprinting to slide through a doorway and under fire.',

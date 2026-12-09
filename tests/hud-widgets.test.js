@@ -8,11 +8,9 @@ import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
-import { PHASE, TEAM, TEAM_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MEDALS, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND, BOUNTY, PFLAG } from '../shared/constants.js';
-import { RISE_BEAT_MS, RISE_LIFT } from '../shared/riseBeat.js';
+import { PHASE, TEAM, TEAM_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND, BOUNTY, PFLAG } from '../shared/constants.js';
 import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
-import { GUN_GAME_LENGTH } from '../shared/gungame.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
 import { leanRoll } from '../shared/pose.js';
 import { loadMap } from '../shared/maps/index.js';
@@ -39,7 +37,6 @@ if (canStubCss) {
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const { createHud, hudScaleFor } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null, hudScaleFor: null };
 // The Rise HUD chunk (it imports its style sheet, stubbed above): the start card's words and timings.
-const { RISE_STEPS, riseGoal, START_CARD_MS, START_CARD_MIN_MS } = canStubCss ? await import('../client/src/ui/hud/rise.js') : {};
 const mapDef = await loadMap('testrange');
 
 test('the HUD keeps its drawn size in a laptop browser window and shrinks in smaller ones', opts, () => {
@@ -465,20 +462,19 @@ test('score header: own team on the left by relationship, clock, and the FFA var
   assert.deepEqual(labels(), [TEAM_NAMES[TEAM.ALPHA], TEAM_NAMES[TEAM.BRAVO]]);
   assert.deepEqual(nums(), ['12', '9']);
   assert.equal(h.text('hud-score__time'), '7:12');
-  assert.equal(h.text('hud-score__limit'), 'First to 50 rounds');
+  assert.equal(h.text('hud-score__limit'), 'First to 50 kills');
   // The local player on UNBOWED (Bravo): their team still reads on the left.
   h.game.room.players[0].team = TEAM.BRAVO;
   h.frames(1);
   assert.deepEqual(labels(), [TEAM_NAMES[TEAM.BRAVO], TEAM_NAMES[TEAM.ALPHA]]);
   assert.deepEqual(nums(), ['9', '12']);
-  // Free-for-all: the number that counts in the mode (6.8): the rounds won, not the kills.
+  // Deathmatch: the local player's kills against the best other player - the kills are the score.
   h.game.ffa = true;
   h.game.match = { ...h.game.match, mode: 'ffa', scoreLimit: 25 };
   h.frames(1);
   assert.deepEqual(labels(), ['You', 'Marlow']);
-  assert.deepEqual(nums(), [String(h.game.getScore(1).score), String(h.game.getScore(4).score)],
-    'the header counts the rounds won');
-  assert.notDeepEqual(nums(), [String(h.game.getScore(1).kills), String(h.game.getScore(4).kills)], 'and never the kills');
+  assert.deepEqual(nums(), [String(h.game.getScore(1).kills), String(h.game.getScore(4).kills)],
+    'the header counts the kills');
   assert.ok(h.has('hud-score', 'is-ffa'));
   // Final seconds, then an open-ended phase without a clock.
   h.game.timeLeft = 9000;
@@ -719,149 +715,10 @@ test('killfeed: every cause renders, six rows at most, lines expire, joins and l
   h.ok();
 });
 
-test('RISE: the killfeed says dropped, finished, bled out and UNKNEELED in words; a drop names its victim but scores nothing', opts, async () => {
-  const h = harness();
-  // Its HUD is a chunk of its own, loaded with the first Rise match.
-  h.game.match.mode = 'rise';
-  h.hud.onMatchStart(h.game.match, mapDef);
-  await h.hud.loadRise();
-  const rows = () => h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free'));
-  const box = () => h.dom.byClass(rows().at(-1), 'hud-feed__box');
-  h.emit(EV.PLAYER_DOWNED, { playerId: 4, local: false, byId: 1, cause: 'kr7', until: 0, ms: 4000, name: 'Marlow', byName: 'Vasquez', relation: 'hostile', byRelation: 'self', x: 0, y: 0, z: 0 });
-  h.emit(EV.SCORE_POPUP, { points: 0, label: 'Dropped Marlow', medals: [] });
-  h.frames(1);
-  assert.equal(h.dom.textOf(rows().at(-1)), 'Vasquez dropped Marlow');
-  assert.ok(box().classList.contains('is-drop'), 'a drop is the quiet line');
-  assert.match(h.text('hud-poplist'), /Dropped Marlow/);
-  assert.equal(h.has('hud-pop__total', 'is-on'), false, 'no points for a drop');
-  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 4, victimName: 'Marlow', victimRelation: 'hostile', finished: true, bleed: false }));
-  h.frames(1);
-  assert.equal(h.dom.textOf(rows().at(-1)), 'Vasquez finished Marlow');
-  assert.ok(box().classList.contains('is-finish'));
-  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 5, victimName: 'Brandt', victimRelation: 'hostile', finished: true, bleed: true }));
-  h.frames(1);
-  assert.equal(h.dom.textOf(rows().at(-1)), 'Brandt bled out');
-  h.emit(EV.PLAYER_ROSE, { playerId: 6, local: false, byId: 2, hp: 50, name: 'Okafor', relation: 'hostile' });
-  h.frames(1);
-  assert.equal(h.dom.textOf(rows().at(-1)), 'Okafor UNKNEELED');
-  assert.ok(box().classList.contains('is-rise'), 'the rise is the gold line');
-  // A plain kill after them is a plain line again (the row is reused without its words).
-  h.emit(EV.KILL, kill({}));
-  h.frames(1);
-  assert.equal(h.dom.textOf(rows().at(-1)), 'Marlow Okafor');
-  assert.equal(box().classList.contains('is-rise') || box().classList.contains('is-drop') || box().classList.contains('is-finish'), false);
-  h.ok();
-});
 
-// firstmin-1: the hook was invisible at match start: the pre-round said TEAM CROWN / FIRST TO 50 KILLS (plain
-// team deathmatch) and RISE was a one-second grey loading line. A Rise match opens on the start card instead:
-// RISE, the three steps in one row with their icons, and the goal; gone on its own or at the first input.
-/** A harness in a fresh Rise match's pre-round, its HUD chunk in. */
-async function riseStart({ phase = PHASE.PREROUND } = {}) {
-  const h = harness();
-  h.game.match.mode = 'rise';
-  h.env.appState = phase === PHASE.LIVE ? 'live' : 'preround';
-  h.game.phase = phase;
-  h.game.timeLeft = 2000;
-  h.hud.onMatchStart(h.game.match, mapDef);
-  await h.hud.loadRise();
-  h.frames(2);
-  return h;
-}
 const cardOn = (h) => h.has('hud-rcard', 'is-on');
 
-test('RISE start card (firstmin-1): a Rise match opens on RISE, its three steps in one row with icons, and the goal in Rise terms; never the deathmatch banner', opts, async () => {
-  const h = await riseStart();
-  assert.ok(cardOn(h), 'up at the start');
-  assert.equal(h.text('hud-rcard__title'), 'Rise');
-  const steps = h.el('hud-rcard__steps').querySelectorAll('.hud-rcard__step');
-  assert.deepEqual(steps.map((s) => h.dom.textOf(s)), RISE_STEPS.map((s) => s.text));
-  assert.deepEqual(RISE_STEPS.map((s) => s.text), ['Get downed', 'Fight from one knee', 'Drop one, stand back up']);
-  for (const s of steps) assert.equal(s.querySelectorAll('svg').length, 1, 'an icon per step');
-  assert.ok(steps[2].classList.contains('is-rise'), 'the last step is the rise (the gold)');
-  assert.equal(h.text('hud-rcard__goal'), 'First team to 50 rounds');
-  assert.equal(riseGoal({ scoreLimit: 30 }), 'First team to 30 rounds');
-  assert.equal(h.has('hud-pre__upper', 'is-on'), false, 'the card takes the banner\'s place: no TEAM CROWN / FIRST TO 50 ROUNDS');
-  assert.equal(h.has('hud-status', 'is-on'), false, 'and no status line beside it');
-  // A Team Deathmatch match keeps its banner, and has no card.
-  const t = harness();
-  t.env.appState = 'preround';
-  t.game.phase = PHASE.PREROUND;
-  t.game.timeLeft = 2000;
-  t.frames(2);
-  assert.ok(t.has('hud-pre__upper', 'is-on'));
-  assert.equal(t.text('hud-pre__team'), 'Team CROWN');
-  assert.equal(t.el('hud-rcard'), null, 'no card outside Rise (its chunk is not even loaded)');
-  h.ok();
-  t.ok();
-});
 
-test('RISE start card: gone on its own after START_CARD_MS, or at the first input once START_CARD_MIN_MS has passed; once per match; it holds the status line and the guide', opts, async () => {
-  assert.ok(START_CARD_MIN_MS >= 1000 && START_CARD_MIN_MS <= 2000, 'a glance first: readable in 2 s');
-  assert.ok(START_CARD_MS >= 4000 && START_CARD_MS <= 6000);
-  const h = await riseStart();
-  // News while it is up waits: one line of status at a time, and the card is that line.
-  h.emit(EV.ANNOUNCE, { code: ANNOUNCE.LEAD_TAKEN, team: 1, id: 0, relation: 'friendly' });
-  h.frames(1);
-  assert.equal(h.has('hud-status', 'is-on'), false);
-  h.frames(Math.floor((START_CARD_MS - 200) / 16));
-  assert.ok(cardOn(h), 'up just under START_CARD_MS');
-  h.frames(20);
-  assert.ok(!cardOn(h), 'then it goes by itself');
-  h.frames(40);
-  assert.ok(!cardOn(h), 'once per match');
-  // The match goes live while it is up: no "Match live" over it (the card said it).
-  const l = await riseStart();
-  l.game.phase = PHASE.LIVE;
-  l.env.appState = 'live';
-  l.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
-  l.frames(Math.ceil(START_CARD_MIN_MS / 16));
-  l.emit(EV.LOCAL_FIRE, { local: true });
-  const after = [];
-  for (let i = 0; i < 200; i++) {
-    l.frames(1);
-    if (l.has('hud-status', 'is-on')) after.push(l.text('hud-status__title'));
-  }
-  assert.ok(!cardOn(l), 'put away by the shot');
-  assert.ok(!after.includes('Match live'), 'and no MATCH LIVE after it either (the card said the mode and the goal)');
-  // The first input: too early it is a glance, after START_CARD_MIN_MS it puts the card away.
-  const f = await riseStart();
-  f.emit(EV.LOCAL_FIRE, { local: true });
-  f.frames(2);
-  assert.ok(cardOn(f), 'a shot in its first moment: still up');
-  f.frames(Math.ceil(START_CARD_MIN_MS / 16));
-  f.emit(EV.LOCAL_FIRE, { local: true });
-  f.frames(2);
-  assert.ok(!cardOn(f), 'a shot after it: gone');
-  // The view turning (a spawn facing the player anew, the camera settling, a look round while reading) and
-  // the body moving by itself are not inputs: only the player's own presses are.
-  const s = await riseStart();
-  s.frames(Math.ceil(START_CARD_MIN_MS / 16));
-  s.game.state.yaw += 1.4;
-  for (let i = 0; i < 10; i++) {
-    s.game.state.yaw += 0.05;
-    s.game.state.vx = 3;
-    s.frames(1);
-  }
-  s.game.state.vx = 0;
-  assert.ok(cardOn(s), 'a turn or a push is not a press');
-  const m = await riseStart();
-  let held = '';
-  m.ctx.input.isDown = (action) => action === held;
-  m.frames(Math.ceil(START_CARD_MIN_MS / 16));
-  held = 'forward';
-  m.frames(2);
-  assert.ok(!cardOn(m), 'a movement key puts it away too');
-  held = '';
-  // The next match shows it again; a match joined live too, at its start.
-  m.game.match = { ...m.game.match, matchId: 8 };
-  m.hud.onMatchStart(m.game.match, mapDef);
-  m.frames(2);
-  assert.ok(cardOn(m), 'the next Rise match: again');
-  const j = await riseStart({ phase: PHASE.LIVE });
-  assert.ok(cardOn(j), 'joined in progress: at its start too');
-  for (const x of [h, l, f, s, m, j]) x.ok();
-});
 
 test('status (firstmin-1): WAITING FOR PLAYERS is one short line (it was clipped), and never in a guided match, where nobody else is loading', opts, () => {
   const h = harness();
@@ -884,131 +741,18 @@ test('status (firstmin-1): WAITING FOR PLAYERS is one short line (it was clipped
 
 // firstmin-1: under load the Rise chunk, asked for only at onMatchStart (after the world's build), came after
 // the card's moment. It is asked for as the Rise match is incoming, so it has the whole load to arrive.
-test('RISE: its HUD chunk is asked for as soon as a Rise match is incoming, before the world is built', opts, async () => {
-  const h = harness();
-  assert.equal(h.el('hud-rise'), null);
-  h.emit(EV.MATCH_INCOMING, { match: { ...h.game.match, mode: 'rise' } });
-  for (let i = 0; i < 20 && !h.el('hud-rise'); i++) await new Promise((r) => setTimeout(r, 5));
-  assert.ok(h.el('hud-rise'), 'in before onMatchStart');
-  const t = harness();
-  t.emit(EV.MATCH_INCOMING, { match: { ...t.game.match, mode: 'tdm' } });
-  await new Promise((r) => setTimeout(r, 30));
-  assert.equal(t.el('hud-rise'), null, 'never for another mode');
-  h.ok();
-  t.ok();
-});
 
 // The status line updates before the Rise widget does: the card's hold is decided as the match starts, so no
 // line flashes on the first frame (WAITING FOR PLAYERS of a lone opener's LOADING, a live join's side line).
-test('RISE start card: no status line flashes under it on the first frame, waiting for players or joining live', opts, async () => {
-  for (const phase of [PHASE.LOADING, PHASE.LIVE]) {
-    const h = harness();
-    h.game.match.mode = 'rise';
-    h.game.match.guided = false;
-    h.env.appState = phase === PHASE.LIVE ? 'live' : 'preround';
-    h.game.phase = phase;
-    h.game.timeLeft = phase === PHASE.LIVE ? 400000 : 0;
-    h.hud.onMatchStart(h.game.match, mapDef);
-    await h.hud.loadRise();
-    if (phase === PHASE.LIVE) h.emit(EV.MATCH_READY, { match: h.game.match, mapDef });
-    const seen = [];
-    for (let i = 0; i < 30; i++) {
-      h.frames(1);
-      if (h.has('hud-status', 'is-on')) seen.push(h.text('hud-status__title'));
-    }
-    assert.deepEqual(seen, [], `${phase === PHASE.LIVE ? 'joined live' : 'waiting for players'}: no line under the card`);
-    assert.ok(cardOn(h));
-    h.ok();
-  }
-});
 
 // Review: news that comes while the card is up waits for it and shows when it goes, however long it was held
 // (the card's 5.5 s is past STALE_MS); a muted player still hears that the sound is off.
-test('RISE start card: what came under it shows when it goes (a lead, a live join\'s side, the sound off), never lost', opts, async () => {
-  const run = (h, n = 600) => {
-    const seen = [];
-    for (let i = 0; i < n; i++) {
-      h.frames(1);
-      const t = h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '';
-      if (t && seen.at(-1) !== t) seen.push(t);
-    }
-    return seen;
-  };
-  const a = await riseStart();
-  a.emit(EV.ANNOUNCE, { code: ANNOUNCE.LEAD_TAKEN, team: 1, id: 0, relation: 'friendly' });
-  assert.ok(run(a).includes('Your team has taken the lead'), 'a lead taken under the card is said after it');
-  // Joined live: the side line, held through the whole card.
-  const j = harness();
-  j.game.match.mode = 'rise';
-  j.hud.onMatchStart(j.game.match, mapDef);
-  await j.hud.loadRise();
-  j.emit(EV.MATCH_READY, { match: j.game.match, mapDef });
-  assert.ok(run(j).includes('Team CROWN'), 'Team CROWN · Match in progress, after the card');
-  // Muted from an earlier session: going live under the card, the sound line still comes.
-  const m = harness({ settings: { muted: true } });
-  m.game.match.mode = 'rise';
-  m.env.appState = 'preround';
-  m.game.phase = PHASE.PREROUND;
-  m.hud.onMatchStart(m.game.match, mapDef);
-  await m.hud.loadRise();
-  m.frames(2);
-  m.game.phase = PHASE.LIVE;
-  m.env.appState = 'live';
-  m.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
-  const said = run(m);
-  assert.ok(said.includes('Sound off'), `the sound line after the card (${said.join(', ')})`);
-  assert.ok(!said.includes('Match live'), 'and still no MATCH LIVE');
-  for (const x of [a, j, m]) x.ok();
-});
 
 // Review: on a slow machine the Rise chunk came 4.07 s after the HUD, past the card's moment, and the first
 // Rise match had no card. The first card of a page always shows (however late its chunk); later ones keep the
 // window (START_CARD_LATE_MS), since a player who has seen it once needs no card deep into a match.
-test('RISE start card: the page\'s first card always shows, however late its chunk comes', opts, async () => {
-  const h = harness();
-  h.game.match.mode = 'rise';
-  h.hud.onMatchStart(h.game.match, mapDef);
-  h.frames(Math.ceil(10000 / 16));
-  assert.equal(h.el('hud-rcard'), null, 'the chunk is not in yet (ten seconds of a slow machine)');
-  await h.hud.loadRise();
-  h.frames(2);
-  assert.ok(cardOn(h), 'the first card still shows');
-  h.frames(Math.ceil((START_CARD_MS + 200) / 16));
-  assert.ok(!cardOn(h));
-  h.ok();
-});
 
-test('RISE start card: the guided prompts wait while it is up', opts, async () => {
-  const storage = fakeStorage();
-  globalThis.localStorage = storage;
-  try {
-    const h = await riseStart({ phase: PHASE.LIVE });
-    h.game.getProfile = () => ({ degraded: false, stats: { matches: 0 } });
-    h.emit(EV.MATCH_INCOMING, { match: h.game.match });
-    h.frames(Math.floor(3000 / 16));
-    assert.ok(cardOn(h));
-    assert.equal(h.has('hud-guide', 'is-on'), false, 'MOVE never stands under the card');
-    h.ok();
-  } finally {
-    delete globalThis.localStorage;
-  }
-});
 
-test('RISE start card CSS: where the banner was, on its band (no box, no glass), moving by opacity and transform only', () => {
-  const css = readFileSync(new URL('../client/src/ui/hud/hudRise.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const rule = (sel) => new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] || '';
-  const card = rule('.hud-rcard');
-  // Under the top stack (it ends at 117 u), and short enough (128 u at most) to end above the crosshair in
-  // every frame CrazyGames gives (907 x 510: the HUD at 0.85; 821 x 462: 0.77): measured in a browser by
-  // tools/firstmin-check.mjs (cardClear).
-  assert.match(card, /top:\s*calc\(var\(--hud-px\) \* 128\)/, 'just under the score, the compass and the bearing');
-  assert.match(rule('.hud-rcard__title'), /font-size:\s*var\(--bl-size-hud-m\)/, 'the title at the HUD\'s numeral size, under the banner\'s (tests/type-system: role sizes only)');
-  assert.match(rule('.hud-rcard__step'), /flex-direction:\s*row/, 'each step one line: its icon beside its words');
-  assert.match(card, /var\(--hud-band-strong\)/, 'the banner\'s own band');
-  assert.match(card, /transition:\s*opacity[^;]*transform/);
-  assert.doesNotMatch(css, /backdrop-filter|border-radius/, 'no glass, no rounded plate');
-  assert.match(rule('.hud-rcard__step.is-rise svg'), /var\(--hud-rise-gold\)|var\(--hud-accent\)/, 'the rise in the gold');
-});
 
 // firstrun-1: a down or a death with no one else behind it (one's own frag, a fall) read "dropped Operator-4287";
 // it reads the player's name, then the cause, as a shooter's feed does.
@@ -1051,110 +795,7 @@ test("killfeed: a death by one's own hand or by the world reads the name, then t
   h.ok();
 });
 
-test("RISE: a drop by one's own frag reads the name, then the frag (never 'dropped Operator'); its finish and bleed-out read naturally", opts, async () => {
-  const h = harness();
-  h.game.match.mode = 'rise';
-  h.hud.onMatchStart(h.game.match, mapDef);
-  await h.hud.loadRise();
-  const rows = () => h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free'));
-  const box = () => h.dom.byClass(rows().at(-1), 'hud-feed__box');
-  h.emit(EV.PLAYER_DOWNED, { playerId: 1, local: true, byId: 1, cause: 'frag', until: 0, ms: 4000, name: 'Vasquez', byName: 'Vasquez', relation: 'self', byRelation: 'self', x: 0, y: 0, z: 0 });
-  h.frames(1);
-  assert.deepEqual(feedParts(h, rows().at(-1)), ['Vasquez', '<glyph>']);
-  assert.ok(box().classList.contains('is-selfdrop') && !box().classList.contains('is-drop'), 'its own look: the glyph shows');
-  const css = readFileSync(new URL('../client/src/ui/hud/hudRise.css', import.meta.url), 'utf8');
-  assert.match(css, /\.hud-feed__box\.is-selfdrop\s*\{[^}]*opacity:\s*0\.62/, 'quiet, as a drop is');
-  assert.doesNotMatch(css, /\.is-selfdrop \.hud-feed__glyph/, 'the glyph is never hidden on it');
-  // A fall to the knees (no one behind it): the same.
-  h.emit(EV.PLAYER_DOWNED, { playerId: 4, local: false, byId: 0, cause: 'fall', until: 0, ms: 4000, name: 'Marlow', byName: '', relation: 'hostile', byRelation: '', x: 0, y: 0, z: 0 });
-  h.frames(1);
-  assert.deepEqual(feedParts(h, rows().at(-1)), ['Marlow', '<glyph>']);
-  // Their bleed-out: "Vasquez bled out". Their own frag finishing them: the name and the frag, no "finished".
-  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 1, victimName: 'Vasquez', victimRelation: 'self', cause: 'frag', finished: true, bleed: true }));
-  h.frames(1);
-  assert.deepEqual(feedParts(h, rows().at(-1)), ['Vasquez', '"bled out"']);
-  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 1, victimName: 'Vasquez', victimRelation: 'self', cause: 'frag', finished: true, bleed: false }));
-  h.frames(1);
-  assert.deepEqual(feedParts(h, rows().at(-1)), ['Vasquez', '<glyph>']);
-  assert.equal(box().classList.contains('is-finish'), false);
-  // An enemy's drop after them is the ordinary quiet line again.
-  h.emit(EV.PLAYER_DOWNED, { playerId: 4, local: false, byId: 1, cause: 'kr7', until: 0, ms: 4000, name: 'Marlow', byName: 'Vasquez', relation: 'hostile', byRelation: 'self', x: 0, y: 0, z: 0 });
-  h.frames(1);
-  assert.deepEqual(feedParts(h, rows().at(-1)), ['Vasquez', '"dropped"', 'Marlow']);
-  assert.ok(box().classList.contains('is-drop'));
-  h.ok();
-});
 
-test('RISE (firstmin-2): on the knees a bold gold ring runs out round the aim point with a heartbeat, the bleed-out takes the health number\'s place, "Drop one to rise" on every down; a rise stamps RISEN inside the beat', opts, async () => {
-  const h = harness();
-  assert.equal(h.root.querySelectorAll('.hud-rise').length, 0, 'not in Team Deathmatch: the Rise HUD is not even loaded');
-  h.game.match.mode = 'rise';
-  // A Rise match's start loads it by itself.
-  h.hud.onMatchStart(h.game.match, mapDef);
-  for (let i = 0; i < 50 && h.root.querySelectorAll('.hud-rise').length === 0; i++) await new Promise((r) => setTimeout(r, 20));
-  assert.equal(h.root.querySelectorAll('.hud-rise').length, 1, 'the Rise HUD is in');
-  const { RING_R, RISE_LINE } = await import('../client/src/ui/hud/rise.js');
-  assert.ok(RING_R >= 40, `a bold ring, not a thin arc by the crosshair (radius ${RING_R})`);
-  assert.equal(RISE_LINE, 'Drop one to rise');
-  const ring = h.el('hud-rise__ring');
-  const arc = h.dom.byClass(ring, 'hud-rise__arc');
-  const bleed = h.el('hud-rise__bleed');
-  assert.equal(ring.classList.contains('is-on'), false, 'standing: no ring');
-  assert.equal(bleed.classList.contains('is-on'), false, 'standing: the health number');
-  const down = () => {
-    h.game.down = { at: h.game.serverTime, until: h.game.serverTime + 4000, byId: 4, byName: 'Marlow' };
-    h.emit(EV.PLAYER_DOWNED, { playerId: 1, local: true, byId: 4, cause: 'kr7', until: h.game.down.until, ms: 4000, name: 'Vasquez', byName: 'Marlow', relation: 'self', byRelation: 'hostile', x: 0, y: 0, z: 0 });
-    h.frames(1);
-  };
-  down();
-  assert.ok(ring.classList.contains('is-on'), 'down: the ring');
-  const full = Number(arc.getAttribute('stroke-dashoffset'));
-  assert.ok(full < 2, `full at the start (offset ${full})`);
-  assert.ok(h.has('hud-rise__hint', 'is-on'), 'the line');
-  assert.equal(h.text('hud-rise__hint'), RISE_LINE);
-  // The stale health number gives way to the bleed-out: its seconds, in words.
-  assert.ok(h.has('hud-fade', 'is-downed'));
-  assert.ok(bleed.classList.contains('is-on'), 'the bleed-out in the health number\'s place');
-  assert.equal(h.text('hud-rise__secs'), '4');
-  assert.equal(h.text('hud-rise__what'), 'Bleeding out');
-  h.frames(125); // 2 s
-  const half = Number(arc.getAttribute('stroke-dashoffset'));
-  const circ = 2 * Math.PI * RING_R;
-  assert.ok(Math.abs(half - circ / 2) < circ * 0.03, `half gone after half the time (${half.toFixed(1)} of ${circ.toFixed(1)})`);
-  assert.equal(h.text('hud-rise__secs'), '2');
-  // The rise: the ring, the line and the bleed-out go; RISEN stamps, and is gone by the end of the beat.
-  h.game.down = null;
-  h.emit(EV.PLAYER_ROSE, { playerId: 1, local: true, byId: 4, hp: 50, name: 'Vasquez', relation: 'self' });
-  h.frames(1);
-  assert.equal(ring.classList.contains('is-on'), false);
-  assert.equal(bleed.classList.contains('is-on'), false, 'the health number is back');
-  assert.ok(h.has('hud-rise__stamp', 'is-on'), 'RISEN');
-  assert.equal(h.text('hud-rise__word'), 'RISEN');
-  assert.equal(h.has('hud-rise__hint', 'is-on'), false);
-  const stamp = h.el('hud-rise__stamp');
-  assert.ok(stamp._anims.every((x) => x.options.duration <= RISE_BEAT_MS), 'the stamp plays inside the beat');
-  assert.ok(stamp._anims.some((x) => x.frames.some((k) => k.offset === RISE_LIFT && k.opacity === 1)), 'RISEN starts lifting at RISE_LIFT: where the medal stamp lands UNKNEELED');
-  h.frames(Math.ceil(RISE_BEAT_MS / 16) + 1);
-  assert.equal(h.has('hud-rise__stamp', 'is-on'), false, 'the stamp is gone by the end of the beat');
-  // A second down: the ring and the line again (every down, not once per browser).
-  down();
-  assert.ok(ring.classList.contains('is-on'));
-  assert.ok(h.has('hud-rise__hint', 'is-on'), 'the line on every down');
-  // Steady on the knees between arc steps: nothing written.
-  h.frames(1);
-  h.ok();
-  // The CSS: the vitals step aside on the knees; a bold arc; a heartbeat on the ring at the pulse's own beat.
-  const css = readFileSync(new URL('../client/src/ui/hud/hudRise.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.match(css, /\.hud-fade\.is-downed \.hud-vitals\s*\{[^}]*visibility:\s*hidden/, 'the health number is hidden on the knees');
-  const arcRule = css.match(/\.hud-rise__arc\s*\{([^}]*)\}/);
-  assert.ok(arcRule && Number(/stroke-width:\s*([\d.]+)/.exec(arcRule[1])[1]) >= 3, 'a bold arc');
-  const { DOWNED_BEAT } = await import('../client/src/audio/vitals.js');
-  const beat = css.match(/\.hud-rise__ring\.is-on\s*\{([^}]*)\}/);
-  assert.ok(beat && new RegExp(`animation:\\s*hud-rise-beat ${DOWNED_BEAT.interval}s\\b[^;]*infinite`).test(beat[1]), 'the ring beats with the heart (audio DOWNED_BEAT)');
-  const keys = css.match(/@keyframes hud-rise-beat\s*\{([\s\S]*?\})\s*\}/);
-  assert.ok(keys, 'its keyframes');
-  for (const d of keys[1].matchAll(/([\w-]+)\s*:/g)) assert.ok(['transform', 'opacity'].includes(d[1]), `the beat is transform and opacity alone (${d[1]})`);
-});
 
 test('score popups stack: the flurry total on top, then "+100 ELIMINATED NAME", then its "+25 HEADSHOT" under it', opts, () => {
   const h = harness();
@@ -1215,26 +856,6 @@ test('the medal stamp: one at a time, the best big and the rest as chips; a high
   h.ok();
 });
 
-test('UNKNEELED takes over from RISEN in one beat: it lands as RISEN lifts away (no dead air, no second stamp over the word); no killfeed tag (the RISE line says it)', opts, async () => {
-  const { MEDAL } = await import('../shared/constants.js');
-  const { RISE_HANDOFF_MS, STAMP_IN_MS } = await import('../client/src/ui/hud/medals.js');
-  assert.equal(RISE_HANDOFF_MS, Math.round(RISE_BEAT_MS * RISE_LIFT), 'where RISEN starts to lift');
-  assert.ok(RISE_HANDOFF_MS >= RISE_BEAT_MS * 0.5 && RISE_HANDOFF_MS + STAMP_IN_MS <= RISE_BEAT_MS, 'after RISEN has stood, and in before it has gone');
-  const h = harness();
-  await h.hud.loadMedals();
-  const stamp = h.el('hud-stamp');
-  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimRelation: 'hostile', medals: MEDAL.UNKNEELED | MEDAL.HEADSHOT, streak: 1 }));
-  h.frames(1);
-  assert.ok(!stamp.classList.contains('is-on'), 'while RISEN stands: nothing of ours');
-  h.frames(Math.floor(RISE_HANDOFF_MS / 16) - 2);
-  assert.ok(!stamp.classList.contains('is-on'), 'not before RISEN starts to lift');
-  h.frames(3);
-  assert.ok(stamp.classList.contains('is-on'), 'in as RISEN lifts away, inside the beat');
-  assert.equal(h.text('hud-stamp__name'), 'UNKNEELED');
-  const rows = h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free'));
-  assert.equal(h.dom.byClass(rows.at(-1), 'hud-feed__tag').classList.contains('is-on'), false, 'no UNKNEELED tag on the kill line');
-  h.ok();
-});
 
 test('a life-streak stamp says what it counts, and the killfeed word carries the count', opts, async () => {
   const h = harness();
@@ -1268,24 +889,15 @@ test('the killfeed: the word of a rare medal after the victim, in the brass, for
   assert.equal(h.dom.byClass(last(), 'hud-feed__tag').classList.contains('is-on'), false);
   h.ok();
 });
-test('a kill and a confirm add up as their real scores, and a deny reads like an assist', opts, () => {
+test('a kill reads its own points in its line, under the running total', opts, () => {
   const h = harness();
   const rows = (hud) => hud.el('hud-poplist').querySelectorAll('.hud-poplist__row').filter((r) => !r.classList.contains('is-free'));
   h.emit(EV.SCORE_POPUP, { points: SCORE.KILL, label: 'KILL', medals: [] });
-  h.emit(EV.SCORE_POPUP, { points: SCORE.CONFIRM, label: 'KILL CONFIRMED', medals: [] });
   h.frames(1);
-  assert.equal(h.text('hud-pop__total'), `+ ${SCORE.KILL + SCORE.CONFIRM}`);
-  assert.equal(h.dom.textOf(rows(h)[0]), `+${SCORE.CONFIRM} Kill confirmed`, 'each line its points (streaks: the popup stacks)');
+  assert.equal(h.text('hud-pop__total'), `+ ${SCORE.KILL}`);
+  assert.equal(h.dom.textOf(rows(h)[0]), `+${SCORE.KILL} Kill`, 'the line its points');
+  assert.equal(rows(h)[0].classList.contains('is-nopoints'), false, 'no per-line points state');
   h.ok();
-
-  const denied = harness();
-  denied.emit(EV.SCORE_POPUP, { points: SCORE.DENY, label: 'KILL DENIED', medals: [] });
-  denied.frames(1);
-  const row = rows(denied)[0];
-  assert.equal(denied.dom.textOf(row), `+${SCORE.DENY} Kill denied`);
-  assert.equal(denied.text('hud-pop__total'), `+ ${SCORE.DENY}`, 'a deny shows its points, in the total');
-  assert.equal(row.classList.contains('is-nopoints'), false, 'no per-line points state');
-  denied.ok();
 });
 
 test('status line: waiting, announcements, sweeps; pre-round splash and countdown', opts, () => {
@@ -1337,7 +949,7 @@ test('status line: waiting, announcements, sweeps; pre-round splash and countdow
   assert.ok(h.has('hud-pre__upper', 'is-on') && h.has('hud-pre__lower', 'is-on'));
   assert.equal(h.text('hud-pre__team'), 'Team CROWN');
   assert.equal(h.el('hud-pre__kicker'), null, 'v4: no kicker over the team (the rules are one line)');
-  assert.match(h.text('hud-pre__terms'), /First to 50 rounds/);
+  assert.match(h.text('hud-pre__terms'), /First to 50 kills/);
   // The kit is named before the fight, not after it: the pre-round is where it is chosen (the L key).
   assert.equal(h.text('hud-pre__kit'), 'KR-7 \u00b7 P9 \u00b7 Flash');
   assert.equal(h.text('hud-pre__num'), '5');
@@ -1473,30 +1085,25 @@ test('hints: one line at a time by priority', opts, () => {
   h.ok();
 });
 
-test('death card of a bleed-out (firstrun-2): BLED OUT, dropped by whom and with what; never KILLED BY', opts, () => {
+test('death card: a kill says KILLED BY, and a death of your own says whose it was', opts, () => {
   const h = harness();
   h.game.view.alive = false;
-  const death = (over) => ({ killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 60, respawnAt: h.game.serverTime + 3300, bleed: true, ...over });
+  const death = (over) => ({ killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 60, respawnAt: h.game.serverTime + 3300, ...over });
   h.game.death = death({});
-  h.frames(1);
-  assert.equal(h.text('hud-death__kicker'), 'Bled out · dropped by');
-  assert.equal(h.text('hud-death__name'), 'Marlow');
-  assert.equal(h.text('hud-death__cause'), causeName('kr7'), 'the weapon of the drop');
-  // Its own frag dropped it: bled out, by its own.
-  h.game.death = death({ killerId: 1, killerName: 'Vasquez', cause: 'frag', causeName: causeName('frag'), respawnAt: h.game.serverTime + 3200 });
-  h.frames(1);
-  assert.equal(h.text('hud-death__kicker'), 'Bled out · your own');
-  assert.equal(h.text('hud-death__name'), 'Frag');
-  // Its dropper has left: credited to nobody.
-  h.game.death = death({ killerId: 0, killerName: '', respawnAt: h.game.serverTime + 3100 });
-  h.frames(1);
-  assert.equal(h.text('hud-death__kicker'), 'Bled out');
-  assert.equal(h.text('hud-death__name'), causeName('kr7'));
-  // A finish by hand or a plain kill: KILLED BY, as ever.
-  h.game.death = death({ bleed: false, respawnAt: h.game.serverTime + 3000 });
   h.frames(1);
   assert.equal(h.text('hud-death__kicker'), 'Killed by');
   assert.equal(h.text('hud-death__name'), 'Marlow');
+  assert.equal(h.text('hud-death__cause'), causeName('kr7'), 'the weapon of the kill');
+  // Its own frag dropped it: your own death names the cause.
+  h.game.death = death({ killerId: 1, killerName: 'Vasquez', cause: 'frag', causeName: causeName('frag'), respawnAt: h.game.serverTime + 3200 });
+  h.frames(1);
+  assert.equal(h.text('hud-death__kicker'), 'Killed by your own');
+  assert.equal(h.text('hud-death__name'), 'Frag');
+  // Its killer has left: credited to nobody.
+  h.game.death = death({ killerId: 0, killerName: '', respawnAt: h.game.serverTime + 3100 });
+  h.frames(1);
+  assert.equal(h.text('hud-death__kicker'), 'Killed by');
+  assert.equal(h.text('hud-death__name'), causeName('kr7'));
   h.ok();
 });
 
@@ -1527,9 +1134,13 @@ test('death card: killer, weapon, their health, respawn countdown; the loadout k
   assert.equal(panels(), 2, 'and so does the button');
   h.ctx.input.isPointerLocked = () => true;
   h.env.mode = 'game';
-  // The economy (6.9): in an economy match the kit is bought, not chosen - the key and the button
-  // open the buy board, and the Arsenal is not opened in a match at all.
-  assert.deepEqual(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).at(-1)[1], { panel: 'buy' });
+  // The economy (6.9): only Demolition has one. In the other modes the key chooses the kit from
+  // the Arsenal; in Demolition it buys it.
+  assert.deepEqual(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).at(-1)[1], { panel: 'loadout' });
+  h.game.match = { ...h.game.match, mode: 'bomb' };
+  h.frames(1);
+  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
+  assert.deepEqual(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).at(-1)[1], { panel: 'buy' }, 'Demolition buys its kit');
   // A death with no killer names the cause and hides the health column.
   h.game.death = { killerId: 0, killerName: '', cause: 'fall', causeName: causeName('fall'), headshot: false, killerHp: 0, respawnAt: h.game.serverTime + RESPAWN_DELAY * 1000 };
   h.frames(1);
@@ -1554,12 +1165,13 @@ test('death card: killer, weapon, their health, respawn countdown; the loadout k
   h.env.appState = 'preround';
   h.game.phase = PHASE.PREROUND;
   h.frames(1);
+  const opened = panels();
   h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
-  assert.equal(panels(), 3);
+  assert.equal(panels(), opened + 1, 'before the round the key opens the board for the living too');
   h.ok();
 });
 
-test('the spawn swap prompt: "[L] BUY · 5" right over the weapon name while the window is open in the live round, counting down; gone at 0', opts, () => {
+test('the spawn swap prompt: the key, the words and the seconds left, right over the weapon name while the window is open in the live round; gone at 0', opts, () => {
   const h = harness();
   const line = () => h.el('hud-weapon__swap');
   const on = () => line().classList.contains('is-on');
@@ -1567,7 +1179,7 @@ test('the spawn swap prompt: "[L] BUY · 5" right over the weapon name while the
   h.game.swap = 5000;
   h.frames(1);
   assert.equal(on(), true);
-  assert.equal(h.dom.textOf(line()), 'L Buy 5', 'the key, the words, the seconds left');
+  assert.equal(h.dom.textOf(line()), 'L Change loadout 5', 'the key, the words, the seconds left');
   assert.equal(line().parentElement, h.el('hud-weapon'), 'in the weapon corner');
   const kids = [...line().parentElement.children];
   assert.ok(kids.indexOf(line()) === kids.indexOf(h.el('hud-weapon__title')) - 1 && kids.indexOf(h.el('hud-inv')) < kids.indexOf(line()), 'right over the name line, under the inventory strip (which shows only after a change of weapon)');
@@ -1593,6 +1205,13 @@ test('the spawn swap prompt: "[L] BUY · 5" right over the weapon name while the
   h.env.appState = 'live';
   h.frames(1);
   assert.equal(on(), true);
+  // Demolition buys its kit in the same window (6.9): the prompt says so.
+  h.game.swap = 0;
+  h.frames(1);
+  h.game.match = { ...h.game.match, mode: 'bomb' };
+  h.game.swap = 5000;
+  h.frames(1);
+  assert.equal(h.dom.textOf(line()), 'L Buy 5', 'the window is a quick buy');
   // Dead: the weapon corner is gone, and the prompt with it.
   h.game.view.alive = false;
   h.frames(1);
@@ -1606,14 +1225,14 @@ test('the spawn swap prompt follows the binding and the device; a steady window 
   h.game.swap = 5000;
   h.frames(1);
   const line = h.el('hud-weapon__swap');
-  assert.equal(h.dom.textOf(line), 'K Buy 5');
+  assert.equal(h.dom.textOf(line), 'K Change loadout 5');
   h.game.swap = 0;
   h.frames(1);
   h.ctx.input.keyFor = () => '';
   h.game.swap = 5000;
   h.frames(1);
   assert.ok(line.querySelector('.hud-key').classList.contains('is-unbound'), 'no key: no cap');
-  assert.equal(h.dom.textOf(line), 'Buy from the pause menu 5');
+  assert.equal(h.dom.textOf(line), 'Change loadout from the pause menu 5');
   // Touch: the weapon cluster stands at the bottom centre, between the thumbs: the prompt goes there, as the pre-round line does.
   assert.match(hudCss('hudTouch.css'), /\.hud-root\.is-touch \.hud-weapon__swap\s*\{\s*display:\s*none/);
   // Inside one second of the count nothing is written; the next second is one text write.
@@ -1637,16 +1256,18 @@ test('L opens the board for the living only in the spawn swap window of the live
   h.frames(1);
   h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
   assert.equal(panels(), 1, 'alive in the window: the board');
-  // The economy (6.9): in an economy match the board is the buy board.
-  assert.deepEqual(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).at(-1)[1], { panel: 'buy' });
+  // The economy (6.9): only Demolition has one, and there the board is the buy board.
+  assert.deepEqual(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).at(-1)[1], { panel: 'loadout' });
   h.game.swap = 0;
   h.frames(1);
   h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
   assert.equal(panels(), 1, 'closed: ignored again');
   h.game.swap = 2500;
-  h.game.match.mode = 'gungame';
+  h.game.match = { ...h.game.match, mode: 'bomb' };
+  h.frames(1);
   h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
-  assert.equal(panels(), 1, 'Gun Game chooses the weapon');
+  assert.equal(panels(), 2, 'the window opens the board again');
+  assert.deepEqual(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).at(-1)[1], { panel: 'buy' }, 'Demolition buys its kit');
   h.ok();
 });
 
@@ -1675,34 +1296,34 @@ test('loadout hints follow the binding: an unbound loadout shows no key cap, and
   // No bindings to ask (previews, mocks): the default L. The mouse is captured: the death card's
   // line is the key's prompt.
   phase(PHASE.PREROUND, 'preround');
-  assert.equal(preHint(), 'L Buy', 'the pre-round hint in an economy match: [L] BUY');
+  assert.equal(preHint(), 'L Loadout', 'the pre-round hint outside Demolition: the kit is chosen, not bought');
   phase(PHASE.LIVE, 'live');
   die();
-  assert.equal(deathButton(), 'L Buy', 'the death card says Buy too: the kit is bought, not chosen');
+  assert.equal(deathButton(), 'L Loadout', 'the death card says the loadout too');
   respawn();
   // The player's own key.
   const keys = { loadout: 'K' };
   h.ctx.input.keyFor = (action) => keys[action] ?? '';
   phase(PHASE.PREROUND, 'preround');
-  assert.equal(preHint(), 'K Buy');
+  assert.equal(preHint(), 'K Loadout');
   assert.ok(!preCap().classList.contains('is-unbound'));
   // × removed it: no cap, and the pre-round line says where the loadout still is. A change of the
   // bindings is picked up at once, not at the next phase.
   keys.loadout = '';
   h.emit(EV.SETTINGS_CHANGED, { key: 'bindings', value: {} });
   h.frames(1);
-  assert.equal(preHint(), 'Buy from the pause menu');
+  assert.equal(preHint(), 'Change loadout from the pause menu');
   assert.ok(preCap().classList.contains('is-unbound'), 'no key cap');
   // Captured with no key: the prompt says where the loadout is (Esc, the pause menu).
   phase(PHASE.LIVE, 'live');
   die();
-  assert.equal(deathButton(), 'Buy from the pause menu');
+  assert.equal(deathButton(), 'Change loadout from the pause menu');
   assert.ok(deathCap().classList.contains('is-unbound'), 'no key cap');
   // A free cursor: the line is a button; it reads "Change loadout" and still opens the panel.
   h.ctx.input.isPointerLocked = () => false;
   h.env.mode = 'ui';
   h.frames(1);
-  assert.equal(deathButton(), 'Buy');
+  assert.equal(deathButton(), 'Change loadout');
   const opened = h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).length;
   h.el('hud-death__loadout').fire('click');
   assert.equal(h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).length, opened + 1);
@@ -1712,20 +1333,22 @@ test('loadout hints follow the binding: an unbound loadout shows no key cap, and
   respawn();
   keys.loadout = 'K';
   die();
-  assert.equal(deathButton(), 'K Buy');
+  assert.equal(deathButton(), 'K Loadout');
   assert.ok(!deathCap().classList.contains('is-unbound'));
   h.ok();
 });
 
-test('Training has no economy (6.9): its kit is the Arsenal\'s, and its lines say the loadout', opts, () => {
+test('the economy (6.9): only Demolition buys its kit; Training chooses it', opts, () => {
   const h = harness();
   const preHint = () => h.dom.textOf(h.el('hud-pre__hint'));
   const deathButton = () => h.dom.textOf(h.el('hud-death__loadout'));
+  // Demolition: the kit is bought, not chosen.
+  h.game.match = { ...h.game.match, mode: 'bomb' };
   h.env.appState = 'preround';
   h.game.phase = PHASE.PREROUND;
   h.frames(1);
-  assert.equal(preHint(), 'L Buy', 'a round mode in a match buys its kit');
-  // Into Training: the session goes offline, and the mode is still a round mode. Training has no
+  assert.equal(preHint(), 'L Buy', 'Demolition buys its kit');
+  // Into Training: the session goes offline, and the mode is still Demolition. Training has no
   // economy: its kit is the Arsenal\'s, and every line that says what the key does says the loadout.
   h.ctx.session.begin({ training: true });
   h.frames(1);
@@ -2535,19 +2158,6 @@ test('progression lane: a level and a done tick on one frame: the stamp first, t
   h.ok();
 });
 
-test('level stamp (review): it waits while the Rise start card is up (their boxes meet), then plays in full', opts, async () => {
-  const h = await riseStart();
-  await h.hud.loadLane();
-  assert.ok(cardOn(h), 'the start card is up');
-  h.emit(EV.LEVEL_UP, { level: 7 });
-  h.frames(30);
-  assert.equal(h.has('hud-lvl', 'is-active'), false, 'not over the start card');
-  h.frames(Math.ceil(START_CARD_MS / 16) + 4);
-  assert.ok(!cardOn(h), 'the card has gone');
-  assert.ok(h.has('hud-lvl', 'is-active'), 'then the stamp, in full');
-  assert.equal(h.text('hud-lvl__n'), '7');
-  h.ok();
-});
 
 test('hints: no peek & fire lock card (peek & fire is free); the cook meter still outranks spawn protection', opts, () => {
   const h = harness();
@@ -2587,50 +2197,8 @@ test('CLICK TO PLAY stands alone (firstrun-2): no hint line under the crosshair 
   h.ok();
 });
 
-test('a gun that comes up empty says it reloads (firstrun-2, CONTRACT 6.4): a rise draws the primary as it was, and its magazine lines outrank the protection', opts, () => {
-  const h = harness();
-  const active = () => h.root.querySelectorAll('.hud-hint').filter((n) => n.classList.contains('is-active')).map((n) => n.className.match(/hud-hint--(\w+)/)[1]);
-  const s = h.game.state;
-  // The rise (risePlayerState): the primary drawn, its magazine as it was (empty: the drop cut its reload), the protection on.
-  s.slot = 0;
-  s.nextSlot = -1;
-  s.ammo[0] = 0;
-  s.reserve[0] = 90;
-  s.switchTimer = WEAPONS[s.weapons[0]].drawTime;
-  s.spawnProt = 0.5;
-  h.frames(1);
-  assert.deepEqual(active(), ['reloading'], 'the 0 never stands alone: RELOADING from the rise (the sim starts it as the draw ends)');
-  // The draw over, the sim's own empty reload runs: still the reload line, over the protection.
-  s.switchTimer = 0;
-  s.reloadPhase = RELOAD.MAG;
-  s.reloadEmpty = true;
-  s.reloadTimer = 0.2;
-  h.frames(1);
-  assert.deepEqual(active(), ['reloading']);
-  // No rounds left at all: NO AMMO (swap) at once, even while it comes up.
-  s.reloadPhase = RELOAD.NONE;
-  s.reserve[0] = 0;
-  s.switchTimer = 0.2;
-  h.frames(1);
-  assert.deepEqual(active(), ['empty']);
-  // Switching AWAY from an empty gun says nothing about it (the old slot is going down).
-  s.reserve[0] = 90;
-  s.nextSlot = 1;
-  s.spawnProt = 0;
-  h.frames(1);
-  assert.deepEqual(active(), []);
-  // A full gun under protection: the protection line, as ever.
-  s.nextSlot = -1;
-  s.switchTimer = 0;
-  s.ammo[0] = WEAPONS[s.weapons[0]].magSize;
-  s.spawnProt = 1;
-  h.frames(1);
-  assert.deepEqual(active(), ['protect']);
-  s.spawnProt = 0;
-  h.ok();
-});
 
-test('the shrinking header columns belong to Gun Game only', () => {
+test('the header keeps its columns in every mode: no mode shrinks the sides', () => {
   const css = readFileSync(new URL('../client/src/ui/hud/hud.css', import.meta.url), 'utf8');
   const body = (selector) => {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -2639,12 +2207,11 @@ test('the shrinking header columns belong to Gun Game only', () => {
     return m[1];
   };
   const score = body('.hud-score');
-  assert.match(score, /grid-template-columns:\s*1fr auto 1fr/, 'TDM and FFA keep the columns from main');
+  assert.match(score, /grid-template-columns:\s*1fr auto 1fr/, 'the columns from main');
   assert.doesNotMatch(score, /minmax\(\s*0\s*,\s*1fr\s*\)/, 'the base header must not let the sides shrink to nothing');
-  const gun = body('.hud-score.is-gungame');
-  assert.match(gun, /grid-template-columns:\s*minmax\(\s*0\s*,\s*1fr\s*\)\s*max-content\s*minmax\(\s*0\s*,\s*1fr\s*\)/);
   const clock = body('.hud-score__clock');
-  assert.doesNotMatch(clock, /width:\s*max-content/, 'the clock width from main is unchanged outside Gun Game');
+  assert.doesNotMatch(clock, /width:\s*max-content/, 'the clock width from main is unchanged');
+  assert.doesNotMatch(css, /is-gungame/, 'Gun Game is gone: no mode takes the columns');
 });
 
 /** Walk up from the first node of `cls` and say whether an ancestor has `ancestor`. */
@@ -2799,137 +2366,11 @@ test('the minimap is a small dark translucent square with a hairline rim, its co
   assert.match(js, /drawImage\(north, c \+ sin \* nr - north\.width \/ 2, cy - cos \* nr/, 'the north badge rides that circle');
 });
 
-test('gun game marks its header, and TDM and FFA do not', opts, () => {
-  const h = harness();
-  assert.equal(h.has('hud-score', 'is-gungame'), false, 'TDM has no Gun Game header');
-  h.game.match = { ...h.game.match, mode: 'ffa', scoreLimit: 25 };
-  h.frames(1);
-  assert.equal(h.has('hud-score', 'is-gungame'), false, 'FFA has no Gun Game header');
-  assert.ok(h.has('hud-score', 'is-ffa'));
-  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
-  h.frames(1);
-  assert.ok(h.has('hud-score', 'is-gungame'), 'Gun Game marks the header');
-  assert.ok(h.has('hud-score', 'is-ffa'), 'Gun Game still uses the callsign widths');
-  h.game.match = { ...h.game.match, mode: 'tdm', scoreLimit: 50 };
-  h.frames(1);
-  assert.equal(h.has('hud-score', 'is-gungame'), false, 'leaving Gun Game drops the mark');
-  h.ok();
-});
 
-test('gun game header shows the rung and the next weapon', opts, () => {
-  const h = harness();
-  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
-  h.frames(1);
-  assert.equal(h.text('hud-score__limit'), `5 / ${GUN_GAME_LENGTH} · NEXT: WARDEN-H`);
-  assert.ok(h.has('hud-score', 'is-ffa'));
-  h.game.state.slot = KNIFE_SLOT;
-  h.frames(1);
-  assert.equal(h.text('hud-score__limit'), `${GUN_GAME_LENGTH} / ${GUN_GAME_LENGTH} · NEXT: WIN`);
-  h.game.view.alive = false;
-  h.emit(EV.GUN_RUNG, { playerId: 1, rung: 3, up: false, weaponId: 'mantis' });
-  h.frames(1);
-  assert.equal(h.text('hud-score__limit'), `3 / ${GUN_GAME_LENGTH} · NEXT: VESPER-9`);
-  h.ok();
-});
 
-test('gun game header ignores every other player\'s rung', opts, () => {
-  const h = harness();
-  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
-  h.game.view.alive = false;
-  h.emit(EV.GUN_RUNG, { playerId: 1, rung: 3, up: false, weaponId: 'mantis' });
-  h.frames(1);
-  assert.equal(h.text('hud-score__limit'), `3 / ${GUN_GAME_LENGTH} · NEXT: VESPER-9`);
-  h.emit(EV.GUN_RUNG, { playerId: 4, rung: GUN_GAME_LENGTH, up: true, weaponId: 'knife' });
-  h.frames(1);
-  assert.equal(h.text('hud-score__limit'), `3 / ${GUN_GAME_LENGTH} · NEXT: VESPER-9`, 'another promotion must not replace the local rung');
-  h.ok();
-});
 
-test('gun game: the loadout key does not open the panel', opts, () => {
-  const h = harness();
-  const panels = () => h.emitted.filter(([name, p]) => name === EV.UI_OPEN_PANEL && p.panel === 'loadout').length;
-  const boards = () => h.emitted.filter(([name, p]) => name === EV.UI_OPEN_PANEL).length;
-  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
-  h.game.view.alive = false;
-  h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 80, respawnAt: h.game.serverTime + 3000 };
-  h.frames(1);
-  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
-  assert.equal(panels(), 0, 'dead in Gun Game: L does not open the loadout');
-  h.game.view.alive = true;
-  h.game.death = null;
-  h.env.appState = 'preround';
-  h.game.phase = PHASE.PREROUND;
-  h.frames(1);
-  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
-  assert.equal(panels(), 0, 'pre-round in Gun Game: L does not open the loadout');
-  h.game.phase = PHASE.LOADING;
-  h.frames(1);
-  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
-  assert.equal(panels(), 0, 'loading in Gun Game: L does not open the loadout');
-  h.game.match = { ...h.game.match, mode: 'tdm', scoreLimit: 50 };
-  h.game.phase = PHASE.PREROUND;
-  h.frames(1);
-  h.emit(EV.INPUT_ACTION, { action: 'loadout', down: true });
-  // The economy (6.9): in an economy match the kit is bought, not chosen - the key opens the buy board.
-  assert.equal(panels(), 0, 'TDM pre-round: the Arsenal is not opened');
-  assert.equal(boards(), 1, 'TDM pre-round: L opens the buy board');
-  h.ok();
-});
 
-test('gun game hides the loadout prompts and the other modes keep them', opts, () => {
-  const h = harness();
-  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
-  h.env.appState = 'preround';
-  h.game.phase = PHASE.PREROUND;
-  h.frames(1);
-  assert.ok(h.el('hud-pre__hint').classList.contains('is-hidden'), 'no change-loadout line before a Gun Game round');
-  h.env.appState = 'live';
-  h.game.phase = PHASE.LIVE;
-  h.game.view.alive = false;
-  h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 80, respawnAt: h.game.serverTime + 3000 };
-  h.frames(1);
-  assert.ok(h.has('hud-death', 'is-on'));
-  assert.ok(h.el('hud-death__loadout').classList.contains('is-hidden'), 'the death card does not offer a loadout');
-  h.game.view.alive = true;
-  h.game.death = null;
-  h.game.match = { ...h.game.match, mode: 'tdm', scoreLimit: 50 };
-  h.env.appState = 'preround';
-  h.game.phase = PHASE.PREROUND;
-  h.frames(1);
-  assert.ok(!h.el('hud-pre__hint').classList.contains('is-hidden'));
-  h.ok();
-});
 
-test('gun game splash and scoreboard follow the ladder, not a kill limit', opts, () => {
-  const h = harness();
-  h.game.match = { ...h.game.match, mode: 'gungame', scoreLimit: 9 };
-  h.env.appState = 'preround';
-  h.game.phase = PHASE.PREROUND;
-  h.game.timeLeft = 4200;
-  h.frames(1);
-  assert.match(h.text('hud-pre__terms'), /knife/i);
-  assert.doesNotMatch(h.text('hud-pre__terms'), /First to/);
-  assert.equal(h.text('hud-pre__team'), 'Every operator for themselves');
-  h.game.phase = PHASE.LIVE;
-  h.game.timeLeft = 600000;
-  h.env.appState = 'live';
-  h.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
-  h.frames(1);
-  assert.equal(h.text('hud-status__title'), 'Match live');
-  assert.match(h.text('hud-status'), /knife/i);
-  assert.doesNotMatch(h.text('hud-status'), /First to/);
-
-  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
-  h.frames(1);
-  assert.ok(h.has('hud-board', 'is-solo'), 'gun game is one table');
-  const tables = h.el('hud-board').querySelectorAll('.hud-board__table');
-  const shown = tables[0].querySelectorAll('.hud-board__row').filter((r) => !r.classList.contains('is-free'));
-  assert.equal(shown.length, 6, 'every operator is listed');
-  assert.ok(tables[1].classList.contains('is-hidden'));
-  assert.match(h.text('hud-board__limit'), /knife/i);
-  assert.doesNotMatch(h.text('hud-board__limit'), /First to/);
-  h.ok();
-});
 
 // ----------------------------------------------- UX journey, stream A ---
 // docs/UX-JOURNEY.md A1 (no lock prompt on touch), A3 (click to PLAY on entry), A4 (the prompt
@@ -3086,11 +2527,11 @@ test('A6: on touch the pre-round loadout line has no key cap and says where the 
   h.env.appState = 'preround';
   h.game.phase = PHASE.PREROUND;
   h.frames(1);
-  // The economy (6.9): the line says where the BUY is, since the kit is bought, not chosen.
-  assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'Buy from the pause menu');
+  // The economy (6.9): outside Demolition the kit is chosen, so the line says where the LOADOUT is.
+  assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'Change loadout from the pause menu');
   device = 'kbm';
   h.frames(1);
-  assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'L Buy', 'the mouse is back: so is the key');
+  assert.equal(h.dom.textOf(h.el('hud-pre__hint')), 'L Loadout', 'the mouse is back: so is the key');
   // With the touch layer up the line would sit on the weapon cluster (bottom centre): it goes, and
   // the controls card names the pause button as the way to the loadout.
   assert.match(hudCss('hudTouch.css'), /\.hud-root\.is-touch \.hud-pre__hint\s*\{[^}]*display:\s*none/);
@@ -3581,7 +3022,7 @@ test('death card: with the mouse captured its loadout line is a key prompt (noth
   // Captured (the death keeps the lock: no click to play again at the respawn): the key and LOADOUT.
   assert.ok(line().classList.contains('is-prompt'), 'a prompt, not a button');
   assert.equal(line().disabled, true, 'nothing that cannot be clicked looks or acts clickable');
-  assert.equal(h.dom.textOf(line()), 'L Buy');
+  assert.equal(h.dom.textOf(line()), 'L Loadout');
   const before = opens();
   line().fire('click');
   assert.equal(opens(), before, 'a prompt opens nothing by a click');
@@ -3593,7 +3034,7 @@ test('death card: with the mouse captured its loadout line is a key prompt (noth
   h.frames(1);
   assert.ok(!line().classList.contains('is-prompt'));
   assert.equal(line().disabled, false);
-  assert.equal(h.dom.textOf(line()), 'L Buy');
+  assert.equal(h.dom.textOf(line()), 'L Change loadout', 'a free cursor: the button, and it says what it does');
   line().fire('click');
   assert.equal(opens(), before + 2, 'a click on the button opens the board');
   // Touch never takes the lock: a button to tap.
@@ -3609,7 +3050,7 @@ test('death card: with the mouse captured its loadout line is a key prompt (noth
   device = 'gamepad';
   h.frames(1);
   assert.ok(line().classList.contains('is-prompt'));
-  assert.equal(h.dom.textOf(line()), 'Buy from the pause menu');
+  assert.equal(h.dom.textOf(line()), 'Change loadout from the pause menu');
   h.ok();
 });
 
@@ -3671,86 +3112,7 @@ test('the scoreboard is laid out once at match start, hidden, and left closed: t
 // for the score. The browser's side is the polish-3 screenshots.
 const died = { killerId: 4, killerName: 'Marlow', cause: 'kr7', headshot: false, killerHp: 80, respawnAt: 0 };
 const spawned = { x: 0, y: 0, z: 0, yaw: 0, loadout: DEFAULT_LOADOUT };
-const downed = (over = {}) => ({ playerId: 4, local: false, byId: 1, cause: 'kr7', until: 0, ms: 6000, name: 'Marlow', byName: 'Vasquez', relation: 'hostile', byRelation: 'self', fromKnees: false, x: 0, y: 0, z: 0, ...over });
 
-async function riseHarness() {
-  const h = harness();
-  h.game.match.mode = 'rise';
-  h.hud.onMatchStart(h.game.match, mapDef);
-  await h.hud.loadRise();
-  return h;
-}
-
-test('polish 3, RISE: a drop made standing plays a white marker in the kill marker\'s shape in place of the hit marker; one from the knees, another\'s or your own down does not', opts, async () => {
-  const h = await riseHarness();
-  const drop = h.el('hud-rise__drop');
-  assert.ok(drop, 'the drop marker is built with the Rise HUD');
-  assert.ok(drop.classList.contains('hud-hit'), 'the hit marker\'s arms and place');
-  assert.equal(drop.querySelectorAll('.hud-hit__arm').length, 4);
-  const hit = h.el('hud-hit');
-  assert.notEqual(hit, drop, 'the crosshair\'s own marker comes first');
-  const plays = () => drop._plays || 0;
-  const frames = drop._anims[0].frames.map((f) => f.transform);
-  assert.deepEqual(frames, ['rotate(45deg) scale(0.8)', 'rotate(45deg) scale(1.25)', 'rotate(45deg) scale(1.2)', 'rotate(45deg) scale(1.6)'], 'the kill pulse\'s figure');
-  assert.equal(drop._anims[0].options.duration, 480);
-  // The drop's hit is not fatal: the plain marker starts, then the drop takes its place.
-  h.emit(EV.HIT_DEALT, { victimId: 4, damage: 30, zone: 1, headshot: false, fatal: false, x: 0, y: 0, z: 0 });
-  assert.equal(hit.getAnimations().length, 1, 'the hit marker runs');
-  h.emit(EV.PLAYER_DOWNED, downed());
-  assert.equal(plays(), 1, 'dropped standing: the confirm');
-  assert.equal(hit.getAnimations().length, 0, 'the plain hit marker gave way to it');
-  h.emit(EV.PLAYER_DOWNED, downed({ playerId: 5, fromKnees: true }));
-  assert.equal(plays(), 1, 'a drop from the knees belongs to the rise');
-  h.emit(EV.PLAYER_DOWNED, downed({ playerId: 2, byId: 4, byName: 'Marlow', byRelation: 'hostile', relation: 'friendly' }));
-  assert.equal(plays(), 1, 'another player\'s drop');
-  h.emit(EV.PLAYER_DOWNED, downed({ playerId: 1, local: true, byId: 1, relation: 'self', byRelation: 'self' }));
-  assert.equal(plays(), 1, 'your own grenade dropping you');
-  const css = readFileSync(new URL('../client/src/ui/hud/hudRise.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.match(css, /\.hud-hit\.hud-rise__drop\s*\{[^}]*--len:\s*calc\(var\(--hud-px0\) \* 11\)/, 'the kill marker\'s length');
-  assert.match(css, /\.hud-rise__drop \.hud-hit__arm > i\s*\{\s*background:\s*#fff/, 'in white');
-  h.ok();
-});
-
-test('polish 3, RISE: the arc blinks once a second in the last 3 s of the bleed-out (opacity only), and stops when the down ends', opts, async () => {
-  const h = await riseHarness();
-  const ring = h.el('hud-rise__ring');
-  const urgent = () => ring.classList.contains('is-urgent');
-  h.game.down = { at: h.game.serverTime, until: h.game.serverTime + 6000, byId: 4, byName: 'Marlow' };
-  h.emit(EV.PLAYER_DOWNED, downed({ playerId: 1, local: true, byId: 4, byName: 'Marlow', relation: 'self', byRelation: 'hostile', until: h.game.down.until }));
-  h.frames(1);
-  assert.ok(ring.classList.contains('is-on'));
-  assert.equal(urgent(), false, '6 s left: calm');
-  h.frames(180); // 2.88 s: 3.1 s left
-  assert.equal(urgent(), false, 'just over 3 s left');
-  h.frames(10);
-  assert.equal(urgent(), true, 'the last 3 s');
-  h.game.down = null;
-  h.frames(1);
-  assert.equal(urgent(), false, 'risen or gone: no blink');
-  const css = readFileSync(new URL('../client/src/ui/hud/hudRise.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const anim = css.match(/\.hud-rise__ring\.is-urgent \.hud-rise__arc\s*\{([^}]*)\}/);
-  assert.ok(anim && /animation:\s*hud-rise-bleed 1s\b[^;]*infinite/.test(anim[1]), 'a one-second blink, for as long as it lasts');
-  const keys = css.match(/@keyframes hud-rise-bleed\s*\{([\s\S]*?\})\s*\}/);
-  assert.ok(keys, 'its keyframes');
-  for (const d of keys[1].matchAll(/([\w-]+)\s*:/g)) assert.equal(d[1], 'opacity', 'the blink is opacity alone');
-  h.ok();
-});
-
-test('polish 3, RISE: a death within the stamp\'s 1.5 s clears UNKNEELED and its is-rising at once', opts, async () => {
-  const h = await riseHarness();
-  h.emit(EV.PLAYER_ROSE, { playerId: 1, local: true, byId: 4, hp: 50, name: 'Vasquez', relation: 'self' });
-  h.frames(1);
-  assert.ok(h.has('hud-rise__stamp', 'is-on'));
-  assert.ok(h.has('hud-fade', 'is-rising'));
-  h.frames(20);
-  h.game.view.alive = false;
-  h.emit(EV.LOCAL_DIED, died);
-  assert.equal(h.has('hud-rise__stamp', 'is-on'), false, 'no RISEN over a death');
-  assert.equal(h.has('hud-fade', 'is-rising'), false, 'and the protection line is not held aside');
-  assert.equal(h.el('hud-rise__stamp').getAnimations().length, 0, 'the stamp\'s motion stopped');
-  h.frames(1);
-  h.ok();
-});
 
 test('polish 3: the low-ammo state turning on replays the counter\'s refill pulse once', opts, () => {
   const h = harness();
@@ -3795,8 +3157,8 @@ test('polish 3: a respawn after a death fades in from black in 160 ms under the 
   h.ok();
 });
 
-test('polish 3: your own kill row draws a brass hairline in with scaleX as it comes in, never again as the rows shift; others\' rows and RISE\'s drop lines have none', opts, async () => {
-  const h = await riseHarness();
+test('polish 3: your own kill row draws a brass hairline in with scaleX as it comes in, never again as the rows shift; others\' rows have none', opts, () => {
+  const h = harness();
   const live = () => h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free'));
   const mine = (row) => h.dom.byClass(row, 'hud-feed__box').classList.contains('is-mine');
   const draws = () => h.el('hud-feed').querySelectorAll('.hud-feed__line').reduce((n, l) => n + (l._plays || 0), 0);
@@ -3807,64 +3169,26 @@ test('polish 3: your own kill row draws a brass hairline in with scaleX as it co
   const line = h.dom.byClass(live().at(-1), 'hud-feed__line');
   assert.deepEqual(line._anims[0].frames.map((f) => f.transform), ['scaleX(0)', 'scaleX(1)']);
   h.emit(EV.KILL, kill({}));
-  h.emit(EV.PLAYER_DOWNED, downed({ playerId: 5, name: 'Brandt' }));
   h.frames(1);
-  assert.deepEqual(live().map(mine), [true, false, false], 'it keeps its line as the rows shift; another\'s kill and your drop have none');
+  assert.deepEqual(live().map(mine), [true, false], 'it keeps its line as the rows shift; another\'s kill has none');
   assert.equal(draws(), 1, 'and it is not drawn again');
   // A finish is a kill.
   h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 5, victimName: 'Brandt', victimRelation: 'hostile', finished: true }));
   h.frames(1);
   assert.equal(mine(live().at(-1)), true);
   assert.equal(draws(), 2);
-  // The rows are a ring of reused items: a drop line written into your old kill's item is still none.
+  // The rows are a ring of reused items: the row your own kill sat in is another\'s kill now.
   h.emit(EV.KILL, kill({}));
   h.emit(EV.KILL, kill({}));
-  h.emit(EV.PLAYER_DOWNED, downed({ playerId: 6, name: 'Okafor' }));
   h.frames(1);
-  assert.equal(live().length, 6);
-  assert.equal(mine(live().at(-1)), false, 'a drop is never your kill');
+  assert.equal(live().length, 5);
+  assert.equal(mine(live().at(-1)), false, 'another\'s kill is never your kill');
   const css = hudCss('hud.css');
   assert.match(css, /\.hud-feed__line\s*\{[^}]*height:\s*var\(--hud-hair\)[^}]*background:\s*var\(--hud-accent\)[^}]*transform:\s*scaleX\(0\)/, 'a hairline in the accent, undrawn at rest');
   assert.match(css, /\.hud-feed__box\.is-mine \.hud-feed__line\s*\{\s*transform:\s*scaleX\(1\)/, 'standing on your row');
   h.ok();
 });
 
-test('polish 3: on the knees the no-ammo cap says "No ammo" alone: no swap is possible (a RISE rule: the lazy Rise chunk marks the HUD)', opts, async () => {
-  const h = await riseHarness();
-  Object.assign(h.game.state, { slot: 1, downed: true });
-  h.game.state.ammo[1] = 0;
-  h.game.state.reserve[1] = 0;
-  h.game.down = { at: h.game.serverTime, until: h.game.serverTime + 6000, byId: 4, byName: 'Marlow' };
-  h.frames(1);
-  assert.ok(h.has('hud-hint--empty', 'is-active'));
-  assert.ok(h.has('hud-fade', 'is-downed'), 'downed: no swap key, no "Swap weapon"');
-  h.game.down = null;
-  h.game.state.downed = false;
-  h.frames(1);
-  assert.equal(h.has('hud-fade', 'is-downed'), false, 'standing: the swap hint is back');
-  h.game.down = { at: h.game.serverTime, until: h.game.serverTime + 6000, byId: 4, byName: 'Marlow' };
-  h.frames(1);
-  h.emit(EV.LOCAL_DIED, died);
-  assert.equal(h.has('hud-fade', 'is-downed'), false, 'a death clears it');
-  const rise = readFileSync(new URL('../client/src/ui/hud/hudRise.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.match(rise, /\.hud-fade\.is-downed \.hud-hint--empty \.hud-key,\s*\.hud-fade\.is-downed \.hud-hint--empty \.hud-hint__sub\s*\{\s*display:\s*none/);
-  // Nothing of it on the first load (the review of polish 3: the first-load budget).
-  assert.doesNotMatch(hudCss('hudCombat.css'), /is-downed/);
-  assert.doesNotMatch(readFileSync(new URL('../client/src/ui/hud/hints.js', import.meta.url), 'utf8'), /downed/i);
-  h.ok();
-});
-
-test('polish 3 review: a drop arriving while the kill marker plays leaves the kill marker alone; the drop confirm still plays', opts, async () => {
-  const h = await riseHarness();
-  const hit = h.el('hud-hit');
-  const drop = h.el('hud-rise__drop');
-  h.emit(EV.HIT_DEALT, { victimId: 5, damage: 100, zone: 1, headshot: false, fatal: true, x: 0, y: 0, z: 0 });
-  assert.equal(hit.getAnimations().length, 1, 'the kill marker runs');
-  h.emit(EV.PLAYER_DOWNED, downed());
-  assert.equal(hit.getAnimations().length, 1, 'and plays on: only a plain hit marker gives way');
-  assert.equal(drop._plays, 1);
-  h.ok();
-});
 
 test('polish 3 review: a row shift inside your kill line\'s 320 ms draw never leaves the line drawing under another row', opts, () => {
   const h = harness();
@@ -3884,55 +3208,28 @@ test('polish 3 review: a row shift inside your kill line\'s 320 ms draw never le
   h.ok();
 });
 
-test('polish 3: one word for the score: the header and the scoreboard say "First to N rounds" in the modes played in rounds (One in the Chamber kills, Gun Game the knife)', opts, () => {
-  const h = harness();
-  assert.equal(h.text('hud-score__limit'), 'First to 50 rounds');
-  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
-  h.frames(1);
-  assert.equal(h.text('hud-board__limit'), 'First to 50 rounds');
-  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: false });
-  h.game.match = { ...h.game.match, matchId: 8, mode: 'killconfirmed', scoreLimit: 30 };
-  h.frames(1);
-  assert.equal(h.text('hud-score__limit'), 'First to 30 rounds');
-  // One in the Chamber is not played in rounds: its limit still counts the kills.
-  h.game.match = { ...h.game.match, matchId: 9, mode: 'chamber', scoreLimit: 10 };
-  h.frames(1);
-  assert.equal(h.text('hud-score__limit'), 'First to 10 kills');
-  h.ok();
-});
 
-test('the round layer in the HUD: the header names the round in play, and the break names the round that is coming', opts, () => {
+test('the round layer in the HUD (Demolition alone, 6.8): the header names the round in play, and the break names the round that is coming', opts, () => {
   const h = harness();
-  // No round is being fought: the header says nothing.
-  assert.equal(h.text('hud-score__round'), '', 'no round while none is being fought');
+  // A mode that is not played in rounds has no rounds at all.
   h.game.round = 3;
+  h.frames(1);
+  assert.equal(h.text('hud-score__round'), '', 'no round while none is being fought');
+  // Demolition is played in rounds: the round in play is named.
+  h.game.match = { ...h.game.match, mode: 'bomb' };
   h.frames(1);
   assert.equal(h.text('hud-score__round'), 'ROUND 3', 'the round in play is named');
   h.game.phase = PHASE.PREROUND;
   h.frames(1);
   assert.equal(h.text('hud-score__round'), '', 'the break names no round');
   assert.equal(h.text('hud-pre__countlabel'), 'Round 4 begins in', 'but the break names the round that is coming');
-  // A mode that is not played in rounds has no rounds at all.
-  h.game.match = { ...h.game.match, mode: 'chamber' };
+  // Back to a mode that is not played in rounds: the match begins, not a round.
+  h.game.match = { ...h.game.match, mode: 'tdm' };
   h.frames(1);
   assert.equal(h.text('hud-pre__countlabel'), 'Match begins in', 'the match begins, not a round');
   h.ok();
 });
 
-test('the scoreboard says what the score counts: the rounds won in the modes played in rounds', opts, () => {
-  const h = harness();
-  h.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
-  h.frames(7);
-  assert.equal(h.text('hud-board__note'), 'The score counts the rounds won, not the kills.');
-  // The board redraws itself every 100 ms, so a changed mode is read a beat later.
-  h.game.match = { ...h.game.match, mode: 'killconfirmed', scoreLimit: 30 };
-  h.frames(7);
-  assert.equal(h.text('hud-board__note'), 'Kill Confirmed: take the enemy tags; the score counts the rounds won.');
-  h.game.match = { ...h.game.match, mode: 'chamber', scoreLimit: 10 };
-  h.frames(7);
-  assert.equal(h.text('hud-board__note'), '', 'a mode that is not played in rounds says nothing about it');
-  h.ok();
-});
 
 test('the status line names the round that was taken, and the live line names every round that opens', opts, () => {
   const titleOf = (x) => (x.has('hud-status', 'is-on') ? x.text('hud-status__title') : '');
@@ -3949,8 +3246,10 @@ test('the status line names the round that was taken, and the live line names ev
   drawn.game.round = 2;
   drawn.emit(EV.ANNOUNCE, { code: ANNOUNCE.ROUND_WON, team: 0, id: 0, relation: 'neutral' });
   assert.equal(titleOf(drawn), 'Round 2 drawn', 'a round nobody took');
-  // The live line: the first round opens the match, and every round after it is named.
+  // The live line: the first round opens the match, and every round after it is named. Only a mode
+  // played in rounds (6.8) says a line for every round.
   const live = harness();
+  live.game.match = { ...live.game.match, mode: 'bomb' };
   live.emit(EV.ANNOUNCE, { code: ANNOUNCE.MATCH_LIVE, team: 0, id: 0, relation: 'neutral' });
   assert.equal(titleOf(live), 'Match live', 'the first round opens the match');
   live.frames(200);
@@ -4058,11 +3357,7 @@ test("MOST WANTED: the killfeed says 'NAME is MOST WANTED' and 'BY ended NAME's 
   assert.equal(h.dom.textOf(rows().at(-1)), 'Tanaka is MOST WANTED');
   assert.equal(possessive('Brandt'), "Brandt's");
   assert.equal(possessive('Rhys'), "Rhys'");
-  // A RISE line or a kill after them never carries a bounty's words (rows are reused).
-  await h.hud.loadRise();
-  h.emit(EV.PLAYER_ROSE, { playerId: 6, local: false, byId: 2, hp: 50, name: 'Okafor', relation: 'hostile' });
-  h.frames(1);
-  assert.equal(h.dom.textOf(rows().at(-1)), 'Okafor UNKNEELED');
+  // A kill after them never carries a bounty's words (the rows are reused).
   h.emit(EV.KILL, kill({}));
   h.frames(1);
   assert.equal(h.dom.textOf(rows().at(-1)), 'Marlow Okafor');
@@ -4093,38 +3388,3 @@ test("MOST WANTED: the holder's own quiet line while alive, gone for anyone else
   h.ok();
 });
 
-test('MOST WANTED: the minimap pings an enemy holder every BOUNTY.PING_EVERY seconds, not on its knees nor a teammate', opts, async () => {
-  const h = harness();
-  await h.hud.loadBounty();
-  h.frames(30);
-  const canvas = () => h.dom.writes.canvas;
-  const settle = () => h.frames(Math.ceil((MINIMAP_FIRE_PING * 1000) / 16) + 10);
-  h.game.wanted = 4;
-  h.frames(3);
-  let before = canvas();
-  h.frames(5);
-  assert.ok(canvas() > before, 'a new holder is pinged at once: the dial animates');
-  settle();
-  before = canvas();
-  h.frames(30);
-  assert.equal(canvas(), before, 'between pings the dial sleeps');
-  h.game.serverTime += BOUNTY.PING_EVERY * 1000;
-  h.frames(3);
-  assert.ok(canvas() > before, 'the next ping, on the server clock');
-  // On its knees: no ping (the last one fades out first).
-  h.game.remotes.find((r) => r.id === 4).flags = PFLAG.DOWNED;
-  settle();
-  h.game.serverTime += BOUNTY.PING_EVERY * 1000;
-  before = canvas();
-  h.frames(30);
-  assert.equal(canvas(), before, 'no ping for a kneeling holder');
-  // A teammate holder: no ping either.
-  h.game.wanted = 2;
-  h.frames(3);
-  settle();
-  h.game.serverTime += BOUNTY.PING_EVERY * 1000;
-  before = canvas();
-  h.frames(30);
-  assert.equal(canvas(), before, 'no ping for a teammate');
-  h.ok();
-});

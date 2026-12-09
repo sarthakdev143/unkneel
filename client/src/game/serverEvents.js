@@ -6,7 +6,6 @@
 import { EV } from '../../../shared/events.js';
 import { SNAPSHOT_EVERY, DT, PFLAG, ZONE, SCORE, RESPAWN_DELAY, MEDALS, HIT_KIND, medalIds } from '../../../shared/constants.js';
 import { WEAPON_IDS, EQUIPMENT_IDS, EQUIPMENT, CAUSE_IDS, causeName } from '../../../shared/weapons.js';
-import { gunGameWeapon } from '../../../shared/gungame.js';
 import { getSurfaceByIndex } from '../../../shared/materials.js';
 import { createShotEvent, fillRemoteShot } from '../../../shared/simEvents.js';
 import { flashEffect } from '../../../shared/ballistics.js';
@@ -66,31 +65,10 @@ export function createServerEvents(g) {
   const relation = (id) => (id === g.you ? 'self' : g.isEnemy(id) ? 'hostile' : 'friendly');
   /** The killcam is on screen (7.5): the live world's presentation is held back. */
   const replay = () => !!g.killcam?.viewing();
-  // RISE (6.4): its events are game/rise.js's, a chunk loaded with the first Rise match (g.rise).
-  g.events.on(EV.MATCH_INCOMING, (p) => {
-    if (p?.match?.mode === 'rise' && !g.riseLoad) g.riseLoad = import('./rise.js').then((m) => (g.rise = m.createRiseGame(g)), (err) => ctx.debug?.reportError('game.rise', err));
-    // The killcam (7.5): its chunk with the first online match; it records from then on.
+  // The killcam (7.5): its chunk with the first online match; it records from then on.
+  g.events.on(EV.MATCH_INCOMING, () => {
     if (!g.offline && !g.killcamLoad) g.killcamLoad = import('./killcam.js').then((m) => (g.killcam = m.createKillcam(g)), (err) => ctx.debug?.reportError('game.killcam', err));
   });
-  /** The live tag list on the match. Tag events keep it current, including while loading. */
-  const tagList = () => {
-    const match = g.match;
-    if (!match) return null;
-    if (!Array.isArray(match.tags)) match.tags = [];
-    return match.tags;
-  };
-  const rememberTag = (ev) => {
-    const list = tagList();
-    if (!list) return;
-    for (let i = 0; i < list.length; i++) if (list[i].id === ev.id) return;
-    list.push({ id: ev.id, x: ev.x, y: ev.y, z: ev.z, team: ev.team });
-  };
-  const forgetTag = (id) => {
-    const list = g.match && g.match.tags;
-    if (!Array.isArray(list)) return;
-    const i = list.findIndex((t) => t.id === id);
-    if (i >= 0) list.splice(i, 1);
-  };
   /** The live ammo boxes on the match, kept current the same way. */
   const ammoList = () => {
     const match = g.match;
@@ -111,6 +89,10 @@ export function createServerEvents(g) {
     if (i >= 0) list.splice(i, 1);
   };
   const surfaceId = (index) => (index >= 0 ? getSurfaceByIndex(index)?.id || '' : '');
+  // The bomb (Demolition, 6.10): where it is and what it is doing, kept from the events below. The
+  // states are the server's own (server/bomb.js); the HUD reads them (game.getBombState).
+  const bomb = { state: 'idle', carrierId: 0, x: 0, y: 0, z: 0, endsAt: 0, round: 0 };
+  g.bomb = bomb;
   const firstPersonAlive = () => g.local.hasEntity() && g.local.cur.alive && g.rig.getMode() === 'first';
 
   function nearMiss(ev) {
@@ -139,6 +121,15 @@ export function createServerEvents(g) {
   function handle(ev, snap, emit) {
     const you = g.you;
     const bus = g.events;
+    // The bomb belongs to the round in play: a new round clears it, and the round's own `bombcarry`
+    // (in the same frame) gives it its carrier again.
+    const round = snap.round || 0;
+    if (round !== bomb.round) {
+      bomb.round = round;
+      bomb.state = 'idle';
+      bomb.carrierId = 0;
+      bomb.endsAt = 0;
+    }
     switch (ev.type) {
       case 'fire': {
         // While the killcam plays (7.5) the live world's shots, blasts and sounds are held back: the replay's are shown.
@@ -206,23 +197,20 @@ export function createServerEvents(g) {
         // The pose timeline is 100 ms behind: the victim's view is dead from this moment on (CONTRACT 7.5).
         g.remotes.markDead(ev.victim);
         if (ev.killer === you && !local) g.counters.kills += 1;
-        // RISE: a finish (1) or a bleed-out (2) of a downed player, from the `finish` just before.
-        const fin = g.rise ? g.rise.takeFinish(ev.victim) : 0;
         if (local) {
           g.counters.deaths += 1;
           ctx.input?.resetSlots();
           g.localDead = true;
           g.deathInfo = {
             killerId: ev.killer, killerName: g.getPlayerName(ev.killer), cause, causeName: causeName(cause), headshot: ev.headshot,
-            killerHp: ev.killerHp, respawnAt: ev.time + RESPAWN_DELAY * 1000, bleed: fin === 2,
+            killerHp: ev.killerHp, respawnAt: ev.time + RESPAWN_DELAY * 1000,
           };
         }
-        if (local) g.rise?.clear();
         if (!emit) return;
         bus.emit(EV.KILL, {
           killerId: ev.killer, victimId: ev.victim, cause, headshot: ev.headshot, assists: ev.assists, distance: ev.dist, medals: ev.medals,
           streak: ev.streak, killerName: g.getPlayerName(ev.killer), victimName: g.getPlayerName(ev.victim),
-          killerRelation: relation(ev.killer), victimRelation: relation(ev.victim), finished: fin > 0, bleed: fin === 2,
+          killerRelation: relation(ev.killer), victimRelation: relation(ev.victim),
         });
         bus.emit(EV.PLAYER_DIED, { playerId: ev.victim, local, killerId: ev.killer, cause, headshot: ev.headshot, x: ev.x, y: ev.y, z: ev.z, dx: ev.dx, dz: ev.dz });
         if (local) {
@@ -298,29 +286,49 @@ export function createServerEvents(g) {
           bus.emit(EV.PROJECTILE_BOUNCE, { projId: ev.projId, kind: EQUIPMENT_IDS[ev.kind] || 'frag', x: ev.x, y: ev.y, z: ev.z, speed: ev.speed, surface: surfaceId(ev.surface) });
         }
         return;
-      case 'rung': {
-        if (!emit) return;
-        bus.emit(EV.GUN_RUNG, { playerId: ev.id, rung: ev.rung, up: ev.up === true, weaponId: gunGameWeapon(ev.rung) });
+      // The bomb (Demolition, 6.10): its events keep the bomb's own state here. The HUD reads it
+      // (game.getBombState); nothing else in the client has an opinion about it.
+      case 'bombcarry':
+        bomb.state = 'carried';
+        bomb.carrierId = ev.by;
         return;
-      }
-      case 'tag':
-        rememberTag(ev);
-        bus.emit(EV.DOG_TAG, { action: 'spawn', id: ev.id, x: ev.x, y: ev.y, z: ev.z, team: ev.team });
+      case 'bombdrop':
+        bomb.state = 'dropped';
+        bomb.carrierId = 0;
+        bomb.x = ev.x;
+        bomb.y = ev.y;
+        bomb.z = ev.z;
         return;
-      case 'tagtake':
-        forgetTag(ev.id);
-        bus.emit(EV.DOG_TAG, { action: 'take', id: ev.id, by: ev.by, confirm: ev.confirm === true });
-        if (emit && ev.by === you) {
-          bus.emit(EV.SCORE_POPUP, {
-            points: ev.confirm === true ? SCORE.CONFIRM : SCORE.DENY,
-            label: ev.confirm === true ? 'KILL CONFIRMED' : 'KILL DENIED',
-            medals: [],
-          });
-        }
+      case 'bombpickup':
+        bomb.state = 'carried';
+        bomb.carrierId = ev.by;
         return;
-      case 'tagend':
-        forgetTag(ev.id);
-        bus.emit(EV.DOG_TAG, { action: 'end', id: ev.id });
+      case 'bombplant':
+        // The plant is under way: the server keeps the bomb carried until it is planted, so the plant
+        // is no state of its own here (its progress is the server's, and it stops on its own).
+        return;
+      case 'bombplanted':
+        bomb.state = 'planted';
+        bomb.carrierId = 0;
+        bomb.x = ev.x;
+        bomb.y = ev.y;
+        bomb.z = ev.z;
+        bomb.endsAt = ev.endsAt;
+        return;
+      case 'bombdefuse':
+        // The defuse is under way: the bomb stays planted until it is defused, so the defuse is no
+        // state of its own here either.
+        return;
+      case 'bombdefused':
+        bomb.state = 'defused';
+        bomb.carrierId = 0;
+        return;
+      case 'bombexplode':
+        bomb.state = 'exploded';
+        bomb.carrierId = 0;
+        bomb.x = ev.x;
+        bomb.y = ev.y;
+        bomb.z = ev.z;
         return;
       case 'ammo':
         rememberAmmo(ev);
@@ -400,8 +408,8 @@ export function createServerEvents(g) {
         return;
       }
       default:
-        // RISE's downs and rises: their state always, their presentation held back while the killcam plays.
-        g.rise?.handle(ev, snap, emit && !replay());
+        // An event with nothing to show for it: the snapshot that carried it already holds its state.
+        return;
     }
   }
 

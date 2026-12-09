@@ -9,7 +9,7 @@ import { IDLE_KICK_MS, IDLE_WARN_MS, FORFEIT_GRACE_MS, LEAD_ANNOUNCE_GAP_MS } fr
 import { initMaps } from '../shared/maps/index.js';
 import { C2S, S2C } from '../shared/protocol.js';
 import {
-  PHASE, TEAM, ANNOUNCE, BUTTON, ZONE, PREROUND_MS, LOAD_WAIT_MS, TICK_MS, SNAPSHOT_EVERY, ERR,
+  PHASE, TEAM, ANNOUNCE, BUTTON, ZONE, PREROUND_MS, LOAD_WAIT_MS, TICK_MS, SNAPSHOT_EVERY, ERR, HEALTH_MAX,
 } from '../shared/constants.js';
 import { PLAYER_STATE_FIELDS } from '../shared/playerState.js';
 
@@ -118,9 +118,9 @@ test('the match waits in LOADING for a slow client, but not longer than LOAD_WAI
   assert.ok(b.self && b.self.alive, 'it gets one as soon as it reports loaded, whatever the phase');
 });
 
-test('TDM ends on the score limit: the deciding round is in the snapshot before matchEnd', () => {
-  // The score limit counts the rounds won (6.8), so the match ends when a side takes its last round.
-  const h = createHarness({ humans: 2, settings: { scoreLimit: 3 } });
+test('Demolition ends on the score limit: the deciding round is in the snapshot before matchEnd', () => {
+  // The score limit counts the rounds won (6.8, 6.10), so the match ends when a side takes its last round.
+  const h = createHarness({ humans: 2, settings: { mode: 'bomb', rounds: 5 } });
   const [a, b] = h.clients;
   h.run(LIVE_AFTER);
   h.match.teamScores[0] = 2;
@@ -190,43 +190,36 @@ test('TDM on the time limit: the side ahead in rounds wins, level scores are a d
   assert.equal(h2.clients[0].result.winnerTeam, TEAM.NONE);
 });
 
-test('FFA: the header carries the leader, the first to the round limit wins, a shared top score is a draw', () => {
-  // The score is the rounds won (6.8), so the leader's header score is its rounds.
-  const h = createHarness({ humans: 3, settings: { mode: 'ffa', scoreLimit: 3 } });
+test('Deathmatch: the header carries the leader, the first to the kill limit wins, a shared top score is a draw', () => {
+  // The score is the leader's kills (6.4), so the header carries them.
+  const h = createHarness({ humans: 3, settings: { mode: 'ffa', scoreLimit: 15 } });
   const [a, b, c] = h.clients;
   h.run(LIVE_AFTER);
-  assert.deepEqual(h.clients.map((x) => x.self.team), [0, 0, 0]);
-  // A round ends when one operator is left standing: that one takes it, not the one who killed last.
+  assert.deepEqual(h.clients.map((x) => x.self.team), [0, 0, 0], 'nobody is on a side');
   kill(h, b, c);
-  kill(h, c, b);
   h.run(0.1);
-  assert.equal(h.player(a).roundsWon, 1, 'the one left standing took the round');
-  assert.equal(h.player(b).roundsWon, 0, 'the operator who killed last is not the one standing');
-  assert.deepEqual(a.teamScores, [1, 0], 'scoreAlpha = the leader\'s rounds, scoreBravo = 0');
-  // The break opens the next round: everyone is back on their feet.
-  h.run(PREROUND_MS / 1000 + 0.1);
-  assert.equal(h.match.phase, PHASE.LIVE, 'the next round is live');
-  // One more round takes the limit, and the match stops there.
-  h.player(a).roundsWon = 2;
-  kill(h, b, c);
-  kill(h, c, b);
+  assert.equal(h.player(b).score.kills, 1, 'the kill is the leader\'s');
+  assert.deepEqual(a.teamScores, [1, 0], 'the header carries the leader\'s kills, and there is no second side');
+  // The leader reaches the limit: the match stops there and names the winner.
+  h.player(b).score.kills = 14;
+  kill(h, b, a);
   h.run(0.1);
   assert.equal(a.result.reason, 'score');
-  assert.equal(a.result.winnerId, a.id);
+  assert.equal(a.result.winnerId, b.id);
   assert.equal(a.result.winnerTeam, TEAM.NONE);
   assert.equal(a.result.draw, false);
-  assert.equal(h.match.round, 2, 'the match stopped in the deciding round');
 
   const h2 = createHarness({ humans: 3, settings: { mode: 'ffa' } });
   const [x, y, z] = h2.clients;
   h2.run(LIVE_AFTER);
-  kill(h2, x, z);
-  kill(h2, z, x);
+  kill(h2, x, y);
+  h2.player(y).state.alive = true;
+  h2.player(y).state.health = HEALTH_MAX;
+  kill(h2, y, z);
   h2.run(0.1);
-  assert.equal(h2.player(y).roundsWon, 1, 'the one left standing took the round');
-  assert.equal(h2.player(x).roundsWon, 0);
-  // The match's own clock runs out with two operators on the same number of rounds: a draw.
-  h2.player(x).roundsWon = 1;
+  assert.equal(h2.player(x).score.kills, 1);
+  assert.equal(h2.player(y).score.kills, 1, 'two operators share the top score');
+  // The match's own clock runs out with them level: a draw.
   h2.match.matchEndsAt = h2.match.time + 200;
   h2.run(0.5);
   assert.equal(x.result.reason, 'time');
@@ -238,12 +231,11 @@ test('FFA: the header carries the leader, the first to the round limit wins, a s
   const [p, q, r] = h3.clients;
   h3.run(LIVE_AFTER);
   kill(h3, r, p);
-  kill(h3, q, r);
   h3.run(0.1);
-  assert.deepEqual(p.teamScores, [1, 0], 'the one left standing took the round');
-  h3.manager.leave(q.conn);
+  assert.deepEqual(p.teamScores, [1, 0], 'the header carries the leader\'s kills');
+  h3.manager.leave(r.conn);
   h3.run(0.1);
-  assert.deepEqual(p.teamScores, [0, 0], 'the header empties when the leader leaves');
+  assert.deepEqual(p.teamScores, [0, 0], 'and it empties when the leader leaves');
 });
 
 test('a side left without opponents wins by forfeit after the grace period; a solo room just runs', () => {
@@ -276,7 +268,7 @@ test('a side left without opponents wins by forfeit after the grace period; a so
 });
 
 test('announcements: match live, one minute, lead taken / tied / lost with a 5 s gap, near victory', () => {
-  const h = createHarness({ humans: 2, settings: { scoreLimit: 9 } });
+  const h = createHarness({ humans: 2, settings: { mode: 'bomb', rounds: 11 } });
   const [a, b] = h.clients;
   h.run(LIVE_AFTER);
   assert.deepEqual(announcements(a), [{ code: ANNOUNCE.MATCH_LIVE, team: 0, id: 0 }], 'the match opens with one line');
@@ -307,10 +299,10 @@ test('announcements: match live, one minute, lead taken / tied / lost with a 5 s
   assert.deepEqual(announcements(a).filter((x) => x.code === ANNOUNCE.LEAD_LOST), [{ code: ANNOUNCE.LEAD_LOST, team: TEAM.BRAVO, id: 0 }], 'the side that lost the lead is the subject');
 
   // One round short of the limit is near victory: the limit counts the rounds won (6.8).
-  h.match.teamScores[0] = 7;
+  h.match.teamScores[0] = 4;
   h.run(0.2);
   assert.ok(!announcements(a).some((x) => x.code === ANNOUNCE.NEAR_VICTORY), 'two rounds short is not near victory');
-  h.match.teamScores[0] = 8;
+  h.match.teamScores[0] = 5;
   h.run(0.2);
   assert.deepEqual(announcements(a).filter((x) => x.code === ANNOUNCE.NEAR_VICTORY), [{ code: ANNOUNCE.NEAR_VICTORY, team: TEAM.ALPHA, id: 0 }], 'one round short is near victory, once per side');
 
@@ -324,28 +316,24 @@ test('announcements: match live, one minute, lead taken / tied / lost with a 5 s
   assert.equal(announcements(a).filter((x) => x.code === ANNOUNCE.ONE_MINUTE).length, 1, 'one minute left, said once');
 });
 
-test('FFA announces near victory for the player, and no team lead', () => {
-  const h = createHarness({ humans: 3, settings: { mode: 'ffa', scoreLimit: 3 } });
+test('Deathmatch announces near victory for the player, and no team lead', () => {
+  const h = createHarness({ humans: 3, settings: { mode: 'ffa', scoreLimit: 15 } });
   const [a, b, c] = h.clients;
   h.run(LIVE_AFTER);
   a.events.length = 0;
   h.run(LEAD_ANNOUNCE_GAP_MS / 1000);
-  assert.deepEqual(announcements(a), [], 'no LEAD_TAKEN / TIED in Free-For-All');
-  // b takes the first round: a and c are out, and b is the one left standing.
-  kill(h, a, c);
-  kill(h, b, a);
-  h.run(0.1);
-  assert.equal(h.player(b).roundsWon, 1, 'the round was won');
-  // The break opens the next round, and nobody is near victory yet.
-  h.run(PREROUND_MS / 1000 + 0.2);
-  assert.ok(!announcements(a).some((x) => x.code === ANNOUNCE.NEAR_VICTORY), 'one round short of three is not near victory yet');
-  // The second round: b is one round short of the limit (6.8: the limit counts the rounds won).
-  kill(h, a, c);
-  kill(h, b, a);
-  h.run(0.1);
-  assert.equal(h.player(b).roundsWon, 2, 'two rounds won');
-  h.run(PREROUND_MS / 1000 + 0.2);
-  assert.deepEqual(announcements(a).filter((x) => x.code === ANNOUNCE.NEAR_VICTORY), [{ code: ANNOUNCE.NEAR_VICTORY, team: 0, id: b.id }], 'one round short of the limit is told');
+  assert.deepEqual(announcements(a), [], 'no LEAD_TAKEN / TIED in Deathmatch');
+  // The limit counts the leader's kills (6.4): one short of it is near victory, and it is the
+  // player who leads who is told.
+  for (let i = 0; i < 14; i++) {
+    const victim = h.player(c);
+    victim.state.alive = true;
+    victim.state.health = HEALTH_MAX;
+    kill(h, b, c);
+  }
+  h.run(0.2);
+  assert.equal(h.player(b).score.kills, 14, 'b is one kill short of the limit');
+  assert.deepEqual(announcements(a).filter((x) => x.code === ANNOUNCE.NEAR_VICTORY), [{ code: ANNOUNCE.NEAR_VICTORY, team: 0, id: b.id }], 'one kill short of the limit is told');
   h.run(1);
   assert.equal(announcements(a).filter((x) => x.code === ANNOUNCE.NEAR_VICTORY).length, 1, 'said once');
 });
@@ -417,7 +405,7 @@ test('an idle human is warned IDLE_WARN_MS before the kick, once per idle spell;
 });
 
 test('a private room is back in its lobby the tick its match ends, with the same room, settings and roster; BACK TO ROOM and the next match work', () => {
-  const h = createHarness({ humans: 2, bots: wanderBots(), settings: { botCount: 4, timeLimit: 5, scoreLimit: 9, botDifficulty: 'veteran' } });
+  const h = createHarness({ humans: 2, bots: wanderBots(), settings: { botCount: 4, timeLimit: 5, scoreLimit: 25, botDifficulty: 'veteran' } });
   const [a, b] = h.clients;
   const code = h.room.code;
   const firstMatchId = a.match.matchId;
@@ -434,7 +422,7 @@ test('a private room is back in its lobby the tick its match ends, with the same
   assert.equal(h.room.match, null);
   assert.equal(h.manager.get(code), h.room, 'same room, same code');
   assert.equal(b.room.phase, 'lobby');
-  assert.deepEqual(b.room.settings, { mapId: 'testrange', mode: 'tdm', scoreLimit: 9, timeLimit: 5, botCount: 4, botDifficulty: 'veteran', isPublic: false });
+  assert.deepEqual(b.room.settings, { mapId: 'testrange', mode: 'tdm', scoreLimit: 25, timeLimit: 5, rounds: 5, botCount: 4, botDifficulty: 'veteran', isPublic: false });
   assert.equal(b.room.players.length, 6);
   assert.ok(b.room.players.every((p) => p.loaded === false));
   assert.ok(b.room.players.filter((p) => !p.isBot).every((p) => p.onSummary), 'both humans are on their summaries');

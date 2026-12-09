@@ -589,11 +589,6 @@ export function createWiring(deps) {
   on(EV.PLAYER_SPAWNED, (ev) => {
     if (!ev.local) player.at(sounds.respawn, ev.x, ev.y + 1, ev.z, 0.6);
   });
-  // RISE (6.4): its sounds are rise.js's, a chunk loaded with the first Rise match.
-  let rise = null;
-  on(EV.MATCH_INCOMING, (p) => {
-    if (p?.match?.mode === 'rise') rise ||= import('./rise.js').then((m) => m.wireRise({ on, player, vitals, bodyFall: sounds.bodyFall, sting: sting('rise'), confirm: sounds.confirm }), (err) => ctx.debug?.reportError('audio.rise', err));
-  });
   on(EV.LOCAL_DIED, () => {
     lifeKills = 0;
     lastSpoken = 0;
@@ -635,7 +630,7 @@ export function createWiring(deps) {
     player.flat(sting(medalTier(ev.id) === 'rare' ? 'medal_big' : 'medal'), level, 1, delay);
   });
   on(EV.SCORE_POPUP, (ev) => {
-    if (ev.label === 'ASSIST' || ev.label === 'KILL CONFIRMED' || ev.label === 'KILL DENIED') player.flat(sting('score'));
+    if (ev.label === 'ASSIST') player.flat(sting('score'));
   });
   // A kill's ammo box, taken: the kit's own foley (the same gear rustle the stance uses), flat on the
   // local bus. No new sample and no new bank entry.
@@ -703,7 +698,7 @@ export function createWiring(deps) {
     /**
      * Per-frame polling for what no event announces: the pump that ends an empty shell reload, and the
      * stance foley (crouched, the lean leaving or reaching the centre) of a living player on its feet
-     * (the slide has its own sound, the kneel is RISE's, a spawn's or a death's change is none).
+     * (the slide has its own sound, a spawn's or a death's change is none).
      */
     update() {
       const st = ctx.game?.getLocalState?.();

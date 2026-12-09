@@ -14,7 +14,7 @@
 
 import './lobby.css';
 import { EV } from '../../../../shared/events.js';
-import { SCORE_LIMITS, TIME_LIMITS, MAX_BOTS, BOT_DIFFICULTIES, CHAT_MAX, isRoundMode } from '../../../../shared/constants.js';
+import { SCORE_LIMITS, TIME_LIMITS, MAX_BOTS, BOT_DIFFICULTIES, CHAT_MAX, DEMOLITION_ROUNDS, DEFAULT_DEMOLITION_ROUNDS, isRoundMode } from '../../../../shared/constants.js';
 import { inviteUrl, sanitizeChat } from '../../../../shared/protocol.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { UNLOCK_BY_ID } from '../../../../shared/progression.js';
@@ -29,10 +29,10 @@ import { hint } from './frame.js';
 import { createRoster } from './lobbyRoster.js';
 import { createKeyArt } from './keyart.js';
 import { createLivingPlate, flyoverFor, coversFlyover } from './livingPlate.js';
-import { modeName, modeBrief, matchChips, plural, inviteTarget, isLoopbackHost, readySummary } from './model.js';
+import { modeName, modeBrief, plural, inviteTarget, isLoopbackHost, readySummary } from './model.js';
+import { goalLine, scoreUnit } from '../modeGoal.js';
 import { INVITE_NOTES } from './copy.js';
 
-const MODE_SHORT = { tdm: 'Team Deathmatch', ffa: 'Free-For-All', gungame: 'Gun Game', killconfirmed: 'Kill Confirmed', rise: 'Rise', laststanding: 'Last Standing', chamber: 'One in the Chamber' };
 const SKILL_LABEL = { recruit: 'Recruit', regular: 'Regular', veteran: 'Veteran' };
 const CHAT_KEEP = 80;
 const HOLD_MS = 1500;
@@ -162,9 +162,12 @@ export function createLobbyScreen(ctx, shell) {
   const patch = (settings) => {
     const until = performance.now() + HOLD_MS;
     for (const key of Object.keys(settings)) held.set(key, { value: settings[key], until });
-    // Another mode has other score limits: the held one belongs to the old mode and is dropped, so
-    // the row shows the new mode's limit and never a value of the old one.
-    if (settings.mode !== undefined) held.delete('scoreLimit');
+    // Another mode has other score limits, and other rounds: the held ones belong to the old mode
+    // and are dropped, so the rows show the new mode's own numbers and never a value of the old one.
+    if (settings.mode !== undefined) {
+      held.delete('scoreLimit');
+      held.delete('rounds');
+    }
     emit(EV.UI_UPDATE_ROOM_SETTINGS, { settings });
   };
   /** The value a control shows: the held local edit, or the server's once it caught up. */
@@ -314,11 +317,13 @@ export function createLobbyScreen(ctx, shell) {
   const rows = {
     mapId: settingRow('mapId', 'Map', (v) => patch({ mapId: v })),
     scoreLimit: settingRow('scoreLimit', 'Score limit', (v) => patch({ scoreLimit: v })),
+    rounds: settingRow('rounds', 'Rounds', (v) => patch({ rounds: v })),
     timeLimit: settingRow('timeLimit', 'Time limit', (v) => patch({ timeLimit: v })),
     botCount: settingRow('botCount', 'Bots', (v) => patch({ botCount: v })),
     botDifficulty: settingRow('botDifficulty', 'Bot skill', (v) => patch({ botDifficulty: v })),
     isPublic: settingRow('isPublic', 'Visibility', (v) => patch({ isPublic: v })),
   };
+  rows.rounds.setOptions(DEMOLITION_ROUNDS.map((n) => ({ value: n, label: String(n) })), DEFAULT_DEMOLITION_ROUNDS);
   rows.timeLimit.setOptions(TIME_LIMITS.map((n) => ({ value: n, label: `${n} min` })), 10);
   rows.botCount.setOptions(Array.from({ length: MAX_BOTS + 1 }, (_, n) => ({ value: n, label: String(n) })), 0);
   rows.botDifficulty.setOptions(BOT_DIFFICULTIES.map((d) => ({ value: d, label: SKILL_LABEL[d] || d })), 'regular');
@@ -355,13 +360,16 @@ export function createLobbyScreen(ctx, shell) {
     const mode = shownValue('mode', s.mode);
     // The strip follows the room: the host's own press (held) or the server's echo of it.
     modeChooser.setValue(mode);
-    // The limit counts rounds in the modes played in rounds and kills in One in the Chamber: the row
-    // says which, so its label never contradicts the number beside it.
-    rows.scoreLimit.setLabel(isRoundMode(mode) ? 'Rounds to win' : 'Kills to win');
+    // The limit counts what the mode's score counts: the kills (Classic, Deathmatch), the points
+    // (Stronghold). Demolition (6.10) counts the rounds won, and the rounds are the room's own
+    // setting: the limit is derived from them, so it is not a row of its own.
+    rows.scoreLimit.setLabel(scoreUnit(mode) === 'points' ? 'Points to win' : 'Kills to win');
+    rows.rounds.setLabel('Rounds');
     if (scoreMode !== mode) {
       scoreMode = mode;
       rows.scoreLimit.setOptions((SCORE_LIMITS[mode] || []).map((n) => ({ value: n, label: String(n) })), shownValue('scoreLimit', s.scoreLimit));
     } else rows.scoreLimit.set(shownValue('scoreLimit', s.scoreLimit));
+    rows.rounds.set(shownValue('rounds', s.rounds));
     rows.timeLimit.set(shownValue('timeLimit', s.timeLimit));
     rows.botCount.set(shownValue('botCount', s.botCount));
     rows.botDifficulty.set(shownValue('botDifficulty', s.botDifficulty));
@@ -370,8 +378,9 @@ export function createLobbyScreen(ctx, shell) {
     const locked = room.players.some((p) => !p.isBot && p.onSummary);
     rows.isPublic.el.disabled = locked;
     rows.isPublic.el.title = locked ? 'Visibility can change once everyone is back from the results.' : '';
-    // Gun Game's score limit does not end the match: no row for it.
-    setClass(rows.scoreLimit.el, 'is-hidden', mode === 'gungame');
+    // Demolition's rows are its own: the rounds it is played over, not the limit they decide.
+    setClass(rows.scoreLimit.el, 'is-hidden', isRoundMode(mode));
+    setClass(rows.rounds.el, 'is-hidden', !isRoundMode(mode));
   }
 
   const column = h('section.sh-lobby__col.sh-block', { style: '--sh-i: 0', 'aria-label': 'Room', data: { nav: 'v' } }, [head, modeBlock, roomRow, menu, setup]);
@@ -451,7 +460,7 @@ export function createLobbyScreen(ctx, shell) {
     setText(hostChip, host ? 'You are the host' : `Host: ${hostName}`);
     setClass(hostChip, 'is-you', host);
     setText(mapName, getMapMeta(s.mapId)?.name || s.mapId);
-    setText(terms, matchChips(MODE_SHORT[s.mode] || modeName(s.mode), s.mode, s.scoreLimit, s.timeLimit).join(' · '));
+    setText(terms, [modeName(s.mode), goalLine(s.mode, s.scoreLimit), `${s.timeLimit} min`].join(' · '));
     const skill = SKILL_LABEL[s.botDifficulty] || s.botDifficulty;
     setText(extra, [s.botCount > 0 ? `${plural(s.botCount, 'bot', 'bots')} · ${skill}` : 'No bots', s.isPublic ? 'Public' : 'Private'].join(' · '));
     setText(brief, modeBrief(s.mode));

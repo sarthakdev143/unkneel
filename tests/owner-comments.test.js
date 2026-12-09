@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
 import { streakLine, medalGroup, reelPlan, MEDAL_GROUPS } from '../shared/medals.js';
 import { boardColumns } from '../client/src/ui/shell/reportModel.js';
+import { MODE_IDS } from '../shared/constants.js';
 import {
   canFullscreen, isFullscreen, isFullscreenKey, isTyping, setFullscreen, wireFullscreen, FULLSCREEN_KEY,
 } from '../client/src/core/fullscreen.js';
@@ -46,13 +47,12 @@ test('the reel says what the two streaks count, and leaves the other medals alon
   assert.equal(by.streak_5.count, 2, 'how many times it was earned');
 });
 
-test('the board says which number is the team score: Kill Confirmed counts confirms', () => {
-  const kc = boardColumns(false, 'killconfirmed').map(([, long]) => long);
-  assert.ok(kc.includes('Confirms'), 'the confirms have a column of their own');
-  assert.ok(kc.includes('Kills'), 'the kills keep theirs');
+test('the board says which number is the team score: the columns every mode has', () => {
   const tdm = boardColumns(false, 'tdm').map(([, long]) => long);
-  assert.ok(!tdm.includes('Confirms'), 'no confirms column where there are none');
+  assert.ok(tdm.includes('Kills'), 'the kills have a column of their own');
   assert.deepEqual(tdm, ['Kills', 'Deaths', 'Assists', 'Damage dealt', 'Score']);
+  // The confirms are gone with their mode: no mode has that column now.
+  for (const mode of MODE_IDS) assert.ok(!boardColumns(false, mode).map(([, long]) => long).includes('Confirms'), `${mode}: no confirms column`);
 });
 
 test('the fullscreen key is F on its own', () => {

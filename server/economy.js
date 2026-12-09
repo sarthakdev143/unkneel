@@ -11,14 +11,6 @@ import { sanitizeLoadout } from '../shared/loadouts.js';
 import { S2C } from '../shared/protocol.js';
 
 /**
- * The modes whose round score counts the kills scored in the round (TDM, FFA and RISE, whose
- * round score is the kills). The other modes are read from the match's kill total instead:
- * Kill Confirmed's round score is the confirms it took and Last Standing's round score is
- * nothing, so neither of them can say how many kills the round saw.
- */
-const KILL_ROUND_SCORE_MODES = new Set(['tdm', 'ffa', 'rise']);
-
-/**
  * The ledger a player carries into a match (CONTRACT 6.9): the balance, the loss streak, what
  * was paid for the kit in the buy phase in play, and the match's kill total when the round in
  * play opened.
@@ -100,14 +92,13 @@ export function buyItem(p, slot, id) {
 }
 
 /**
- * The kills a player scored inside the round in play (CONTRACT 6.9). The modes whose round
- * score counts kills keep them there; the others are read from the match's kill total, so
- * every mode pays for the kills it saw.
+ * The kills a player scored inside the round in play (CONTRACT 6.9): the match's kill total less
+ * the total it stood at when the round opened. Only Demolition has an economy (6.9), and its round
+ * pay counts the kills the round saw.
  * @param {import('./match.js').Match} match @param {any} p a MatchPlayer
  * @returns {number}
  */
 export function roundKills(match, p) {
-  if (KILL_ROUND_SCORE_MODES.has(match.mode.id)) return p.roundScore || 0;
   return Math.max(0, (p.score.kills || 0) - (p.roundKillsBase || 0));
 }
 

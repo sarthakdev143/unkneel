@@ -4,15 +4,14 @@
 // (`hud.levelDue`), so the first screen never carries it.
 //
 // In the progression lane under the minimap (the challenge toast's place: medals stand over the
-// crosshair, the score lines under it, RISE's UNKNEELED across the middle, so nothing here ever
+// crosshair, the score lines under it, the medal stamp across the middle, so nothing here ever
 // covers the aim or another stamp), for STAMP_MS: the new level in the emblem's notched frame, "LEVEL
 // UP" over what it unlocks ("Crimson camo unlocked", the lead unlock of that level), a brass rule
 // drawing across; the levelup sting once. It holds the lane
 // (`hud.laneUntil`): the challenge toast waits. Transform and opacity only, no layout per frame;
 // hidden while the scoreboard is held; writes nothing when nothing changes.
 // Brief and clean (2026-11-29): STAMP_MS 1500, the numeral a size up in a larger frame, the recorded levelup
-// sting; no flare and no new sound until a recorded one is approved by ear (the owner's ruling). It waits while
-// the Rise start card is up (`hud.cardUp`: their boxes meet).
+// sting; no flare and no new sound until a recorded one is approved by ear (the owner's ruling).
 
 import './hudLevel.css';
 import { EV } from '../../../../shared/events.js';
@@ -95,8 +94,7 @@ export function createLevelStamp(hud, { h, flag, textCell, pulse }) {
   return {
     update(S) {
       const due = hud.levelDue || 0;
-      // Never over the Rise start card: the level waits for it.
-      if (due > 0 && !hud.cardUp) {
+      if (due > 0) {
         hud.levelDue = 0;
         if (due > shownLevel || S.now >= until) show(due, S.now);
       }

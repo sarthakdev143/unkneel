@@ -33,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 29, '29: the economy (6.9): the buy client message and the economy server message (the credits, the loss streak, the kit and what was paid for each slot); 28: a match is a series of rounds (6.8): a frame carries the round in play (0 in a mode that is not played in rounds), and the score a side holds is the rounds it has won - the score limit counts them; 27: every ResultRow carries the confirms and the denies of Kill Confirmed (the dog tags taken and denied for a teammate), so the board reads the real numbers and a team total is the sum of its rows; 26: the Mantis .45, a machine pistol (an eleventh gun: the guns keep their wire indices, the knife moves to KNIFE_WIRE_INDEX 11 and the kill-cause table gains the Mantis as row 10) and One in the Chamber (the seventh mode: quickPlay.mode and the room mode); 25: the Cinder-12, a semi-automatic 12 gauge and the eighth primary (the guns keep their wire indices, the knife moves to KNIFE_WIRE_INDEX 10 and the kill-cause table gains the Cinder-12 as row 9); 24: the props that burn (the propblown event names the prop that burnt and who set it off, and a burnt-out prop\'s solid no longer stops a bullet); 23: the medal catalogue (the kill event\'s MEDAL bits name the medals it won, the life streak rides on the event\'s `streak`, and every ResultRow carries its medals); 22: the Meridian .300 marksman rifle (a seventh primary; the guns keep their wire indices, the knife moves to KNIFE_WIRE_INDEX 9 and the kill-cause table gains the Meridian as row 8); 21: MOST WANTED (the bounty event, MatchInfo.bounty); 20: lag at the end of kill and down (the killcam rewind); 19: ammo drops from a kill (ammo, ammotake, ammoend and matchStart.ammoDrops); 18: spawnSwap (the spawn swap window: a loadout change in the first SPAWN_SWAP_MS of a life applies at once); 17: the snapshot is a binary frame, a delta against the newest frame the input acknowledged ([1, ack, cmd...]); 16: the match report (ResultRow damage, damageTaken, aliveMs, downs, drops, bleedOuts, weapons); 15: RISE (downed in self, PFLAG.DOWNED, down / finish / rise, ResultRow rises and finishes, quickPlay.mode); 14: ResultRow carries shots and hits (the Debrief recap\'s accuracy); 13: idleWarning (the idle kick is announced IDLE_WARN_MS ahead, and lifted by a move); 12: holdRespawn (a dead player on the loadout board holds its respawn, up to RESPAWN_HOLD_MAX); 11: the match flow (no MatchResult.returnAt, LobbyPlayer.onSummary for sittingOut, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access, ReferralView { code, path }, AccountConfig { google, dev, support }); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
+  assert.equal(PROTOCOL_VERSION, 30, '30: the four match types (6.4): Classic, Deathmatch, Demolition and Stronghold - the mode ids are tdm, ffa, bomb and sitehold, the bomb messages carry the plant, the defuse and the blast, and the rounds of a Demolition room (5 or 11) set its score limit; 29: the economy (6.9): the buy client message and the economy server message (the credits, the loss streak, the kit and what was paid for each slot); 28: a match is a series of rounds (6.8): a frame carries the round in play (0 in a mode that is not played in rounds), and the score a side holds is the rounds it has won - the score limit counts them; 27: every ResultRow carries the confirms and the denies of Kill Confirmed (the dog tags taken and denied for a teammate), so the board reads the real numbers and a team total is the sum of its rows; 26: the Mantis .45, a machine pistol (an eleventh gun: the guns keep their wire indices, the knife moves to KNIFE_WIRE_INDEX 11 and the kill-cause table gains the Mantis as row 10) and One in the Chamber (the seventh mode: quickPlay.mode and the room mode); 25: the Cinder-12, a semi-automatic 12 gauge and the eighth primary (the guns keep their wire indices, the knife moves to KNIFE_WIRE_INDEX 10 and the kill-cause table gains the Cinder-12 as row 9); 24: the props that burn (the propblown event names the prop that burnt and who set it off, and a burnt-out prop\'s solid no longer stops a bullet); 23: the medal catalogue (the kill event\'s MEDAL bits name the medals it won, the life streak rides on the event\'s `streak`, and every ResultRow carries its medals); 22: the Meridian .300 marksman rifle (a seventh primary; the guns keep their wire indices, the knife moves to KNIFE_WIRE_INDEX 9 and the kill-cause table gains the Meridian as row 8); 21: MOST WANTED (the bounty event, MatchInfo.bounty); 20: lag at the end of kill and down (the killcam rewind); 19: ammo drops from a kill (ammo, ammotake, ammoend and matchStart.ammoDrops); 18: spawnSwap (the spawn swap window: a loadout change in the first SPAWN_SWAP_MS of a life applies at once); 17: the snapshot is a binary frame, a delta against the newest frame the input acknowledged ([1, ack, cmd...]); 16: the match report (ResultRow damage, damageTaken, aliveMs, downs, drops, bleedOuts, weapons); 15: RISE (downed in self, PFLAG.DOWNED, down / finish / rise, ResultRow rises and finishes, quickPlay.mode); 14: ResultRow carries shots and hits (the Debrief recap\'s accuracy); 13: idleWarning (the idle kick is announced IDLE_WARN_MS ahead, and lifted by a move); 12: holdRespawn (a dead player on the loadout board holds its respawn, up to RESPAWN_HOLD_MAX); 11: the match flow (no MatchResult.returnAt, LobbyPlayer.onSummary for sittingOut, kicked summary, backToRoom); 10: gameplay is free (no roomState.lean, no ProfileView.access, ReferralView { code, path }, AccountConfig { google, dev, support }); 9: Kill Confirmed dog tags (tag, tagtake, tagend); 8: Gun Game rung event; 7: lean in self and players, LEAN_LEFT / LEAN_RIGHT; 6 was accounts (hello.guest, welcome.accounts / guestToken, profile, progress, challenge); 5 stamina');
   for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
   assert.equal(S2C.PROFILE, 'profile');
   assert.equal(S2C.PROGRESS, 'progress');
@@ -249,6 +249,14 @@ const SAMPLE_EVENTS = [
   { type: 'ammoend', id: 8 },
   { type: 'bounty', id: 4, prev: 3, by: 5, score: 150 },
   { type: 'propblown', prop: 12, x: 1.25, y: 0.55, z: -3.5, by: 3 },
+  { type: 'bombcarry', by: 3 },
+  { type: 'bombdrop', x: 1.25, y: 0.12, z: -3.5 },
+  { type: 'bombpickup', by: 4 },
+  { type: 'bombplant', by: 3 },
+  { type: 'bombplanted', by: 3, x: 1.25, y: 0.12, z: -3.5, endsAt: 123456 },
+  { type: 'bombdefuse', by: 5 },
+  { type: 'bombdefused', by: 5 },
+  { type: 'bombexplode', x: 1.25, y: 0.12, z: -3.5 },
 ].map((ev, i) => ({ ...ev, tick: SNAP_TICK - (i % SNAPSHOT_EVERY) }));
 
 test('every event type packs, unpacks and re-packs identically', () => {
@@ -364,20 +372,27 @@ test('name, chat and room code sanitising', () => {
 
 test('room settings patches', () => {
   const base = defaultRoomSettings('testrange');
-  assert.deepEqual(base, { mapId: 'testrange', mode: 'tdm', scoreLimit: 5, timeLimit: 10, botCount: 5, botDifficulty: 'regular', isPublic: false });
+  assert.deepEqual(base, { mapId: 'testrange', mode: 'tdm', scoreLimit: 50, timeLimit: 10, rounds: 5, botCount: 5, botDifficulty: 'regular', isPublic: false });
   let r = applyRoomSettings(base, { mode: 'ffa' });
   assert.ok(r.ok);
   assert.equal(r.settings.mode, 'ffa');
-  assert.equal(r.settings.scoreLimit, 5, 'changing mode resets the score limit to the new default');
-  r = applyRoomSettings(base, { mode: 'ffa', scoreLimit: 7 });
-  assert.equal(r.settings.scoreLimit, 7, 'an explicit limit wins');
+  assert.equal(r.settings.scoreLimit, 25, 'changing mode resets the score limit to the new default');
+  r = applyRoomSettings(base, { mode: 'ffa', scoreLimit: 35 });
+  assert.equal(r.settings.scoreLimit, 35, 'an explicit limit wins');
   r = applyRoomSettings(r.settings, { mode: 'tdm' });
-  assert.equal(r.settings.scoreLimit, 5);
+  assert.equal(r.settings.scoreLimit, 50);
   r = applyRoomSettings(base, { mode: 'tdm' });
-  assert.equal(r.settings.scoreLimit, 5, 'same mode keeps the limit');
-  r = applyRoomSettings(base, { botCount: 11, botDifficulty: 'veteran', isPublic: true, timeLimit: 15, scoreLimit: 9, junk: 1 });
+  assert.equal(r.settings.scoreLimit, 50, 'same mode keeps the limit');
+  // Demolition (6.10): its rounds set its score limit, and it takes no limit of its own.
+  r = applyRoomSettings(base, { mode: 'bomb', rounds: 11 });
   assert.ok(r.ok);
-  assert.deepEqual(r.settings, { mapId: 'testrange', mode: 'tdm', scoreLimit: 9, timeLimit: 15, botCount: 11, botDifficulty: 'veteran', isPublic: true });
+  assert.equal(r.settings.rounds, 11);
+  assert.equal(r.settings.scoreLimit, 6, 'eleven rounds: a side takes the match with six of them');
+  assert.equal(applyRoomSettings(base, { mode: 'bomb', scoreLimit: 3 }).ok, false, 'the rounds set the limit');
+  assert.equal(applyRoomSettings(base, { rounds: 7 }).ok, false, 'five or eleven rounds');
+  r = applyRoomSettings(base, { botCount: 11, botDifficulty: 'veteran', isPublic: true, timeLimit: 15, scoreLimit: 75, junk: 1 });
+  assert.ok(r.ok);
+  assert.deepEqual(r.settings, { mapId: 'testrange', mode: 'tdm', scoreLimit: 75, timeLimit: 15, rounds: 5, botCount: 11, botDifficulty: 'veteran', isPublic: true });
   assert.equal(base.botCount, 5, 'base is not mutated');
   for (const bad of [{ botCount: 12 }, { botCount: -1 }, { botCount: 1.5 }, { mode: 'ctf' }, { scoreLimit: 33 }, { timeLimit: 7 }, { botDifficulty: 'god' }, { isPublic: 'yes' }, { mapId: 5 }]) {
     assert.equal(applyRoomSettings(base, bad).ok, false, JSON.stringify(bad));

@@ -832,7 +832,7 @@ test('CrazyGames app: an invite joins its room from Home once connected, under t
 test('CrazyGames app: instant multiplayer opens a private room; an invite accepted in a room leaves it and joins the friend\'s', async (t) => {
   const c = await crazyApp(t, { extra: { instant: true } });
   await c.connect();
-  assert.deepEqual(c.emitted.map(([n, p]) => [n, p.settings]), [[EV.UI_CREATE_ROOM, { isPublic: false, mode: 'rise' }]], 'a private Rise room, as CREATE ROOM on Home makes');
+  assert.deepEqual(c.emitted.map(([n, p]) => [n, p.settings]), [[EV.UI_CREATE_ROOM, { isPublic: false, mode: 'tdm' }]], 'a private room in the mode this browser chose, Classic to begin with');
   await c.joinRoom(roomOf('KMNPQ'));
   assert.equal(c.app.getState(), 'lobby');
   assert.deepEqual(c.cg.sent.filter((s) => s.startsWith('room:')), ['room:KMNPQ:open:KMNPQ'], 'joinable at once');

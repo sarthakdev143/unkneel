@@ -468,18 +468,18 @@ test('home v4: eight things: the logo, the chip and the gear, PLAY (the one fill
     for (const id of ['loadout', 'challenges', 'private', 'training', 'profile', 'settings']) assert.ok(item(screen, id).classList.contains('sh-tile'), `${id} is a tile`);
     assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__label')), 'Play');
     // firstmin-1: the corner of PLAY's card read TEAM DEATHMATCH while its line said Rise. The card's tag is
-    // the mode PLAY plays, RISE; and it is a button of its own: the way to change it (the mode picker).
+    // the mode PLAY plays, CLASSIC; and it is a button of its own: the way to change it (the mode picker).
     const tag = one(screen.el, 'sh-home__mode');
     assert.ok(tag, 'PLAY carries its mode\'s tag');
     assert.equal(tag.tagName, 'BUTTON', 'a button of its own (a button inside a button is not a thing)');
     assert.equal(tag.dataset.id, 'modes', 'the picker it opens');
     assert.ok(tag.parentElement.classList.contains('sh-home__playwrap'), 'it lives in PLAY\'s block');
-    assert.equal(textOf(tag), 'Rise', 'it names the mode PLAY plays');
+    assert.equal(textOf(tag), 'Classic', 'it names the mode PLAY plays');
     assert.equal(tag.querySelectorAll('svg').length, 2, 'with the mode\'s glyph and the caret that says it opens');
     assert.doesNotMatch(textOf(item(screen, 'play')), /deathmatch/i, 'never TEAM DEATHMATCH on PLAY');
     assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__sub')), 'Quick match', 'one line inside PLAY, under its tag');
     assert.equal(mod.menu.PLAY_LINE, 'Quick match');
-    assert.equal(mod.menu.RISE_PLAY_LINE, 'Rise · Quick match', 'the line while a Rise match is found (the tag gives way to the ✕)');
+    // The line while a match is found names the mode it is finding (the mode tag test below reads it).
     assert.ok(item(screen, 'cancel').classList.contains('is-hidden'), 'the ✕ only while a match is found');
     assert.equal(textOf(one(item(screen, 'profile'), 'sh-home__name')), 'Vik');
     assert.equal(textOf(one(item(screen, 'profile'), 'sh-emblem__n')), '14', 'the level emblem');
@@ -592,7 +592,7 @@ test('home v4: every door is one press: PLAY, Loadout, Challenges, Private room,
     assert.equal(went, '', 'never a page load');
     item(screen, 'play').focus();
     dom.press('Enter');
-    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'rise' }], 'PLAY plays the chosen mode: Rise to begin with');
+    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'tdm' }], 'PLAY plays the chosen mode: Classic to begin with');
   });
 });
 
@@ -704,19 +704,19 @@ test('home v4: the mode tag in PLAY\'s corner opens the picker; while a match is
     const tag = item(screen, 'modes');
     const sub = () => textOf(one(item(screen, 'play'), 'sh-fill__sub'));
     assert.ok(!tag.classList.contains('is-hidden'));
-    assert.equal(tag.getAttribute('aria-label'), 'Game mode: Rise', 'it names the mode it opens');
+    assert.equal(tag.getAttribute('aria-label'), 'Game mode: Classic', 'it names the mode it opens');
     tag.focus();
     dom.press('Enter');
     assert.deepEqual(opened, ['modes'], 'the picker opens');
-    // PLAY plays the chosen mode: Rise to begin with.
+    // PLAY plays the chosen mode: Classic to begin with.
     item(screen, 'play').focus();
     dom.press('Enter');
-    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'rise' }], 'the Rise pool');
+    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'tdm' }], 'the Classic pool');
     // Never display: none (that would collapse the card): menu.css hides it by visibility, and only in
     // the card's corner, where the ✕ stands while a match is found.
     assert.ok(!tag.classList.contains('is-hidden'), 'finding: the tag keeps its place');
     assert.equal(tag.disabled, true, 'and is disabled: one search at a time');
-    assert.equal(sub(), 'Rise · Quick match', 'PLAY\'s line says which match is being found');
+    assert.equal(sub(), 'Classic · Quick match', 'PLAY\'s line says which match is being found');
     assert.ok(!item(screen, 'cancel').classList.contains('is-hidden'));
     assert.equal(name(dom), 'cancel', 'the ✕ has the focus');
     const asked = sent.length;
@@ -758,12 +758,12 @@ test('home v4: the mode tag sits in PLAY\'s corner: Right from PLAY reaches it, 
 test('home v4: PLAY\'s corner names the mode it plays, and it follows the picker at once', opts, async () => {
   await withScreen(homeV4(), ({ screen }) => {
     const tag = item(screen, 'modes');
-    assert.equal(textOf(one(tag, 'sh-home__modeword')), 'Rise', 'the chosen mode to begin with');
+    assert.equal(textOf(one(tag, 'sh-home__modeword')), 'Classic', 'the chosen mode to begin with');
     // The mode the picker chose (homeMode.js tells whoever shows it): the corner follows at once.
     mod.homeMode.writeHomeMode('ffa');
-    assert.equal(textOf(one(tag, 'sh-home__modeword')), 'Free-For-All', "PLAY's corner follows");
-    assert.equal(tag.getAttribute('aria-label'), 'Game mode: Free-For-All', 'and so does its own name');
-    mod.homeMode.writeHomeMode('rise');
+    assert.equal(textOf(one(tag, 'sh-home__modeword')), 'Deathmatch', "PLAY's corner follows");
+    assert.equal(tag.getAttribute('aria-label'), 'Game mode: Deathmatch', 'and so does its own name');
+    mod.homeMode.writeHomeMode('tdm');
   });
 });
 
@@ -776,7 +776,7 @@ test('home v4: a nameless player sees a generated callsign in the chip; it is sa
     item(screen, 'play').focus();
     dom.press('Enter');
     assert.deepEqual(sent[0], [EV.UI_SET_SETTING, { key: 'callsign', value: shown }], 'PLAY saves the name the chip showed');
-    assert.deepEqual(sent[1], [EV.UI_QUICK_PLAY, { name: shown, mode: 'rise' }]);
+    assert.deepEqual(sent[1], [EV.UI_QUICK_PLAY, { name: shown, mode: 'tdm' }]);
   });
   await withScreen(homeV4({ callsign: '', profile: { ...GUEST, name: 'Raven' } }), ({ screen, sent, events }) => {
     assert.equal(textOf(one(item(screen, 'profile'), 'sh-home__name')), 'Raven', 'a returning player on a new browser keeps their name');
@@ -832,11 +832,11 @@ test('home v4: PLAY reads FINDING MATCH with the time and a ✕ in its corner (n
     const label = () => textOf(one(item(screen, 'play'), 'sh-fill__label'));
     item(screen, 'play').focus();
     dom.press('Enter');
-    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'rise' }]);
+    assert.deepEqual(sent.at(-1), [EV.UI_QUICK_PLAY, { name: 'Vik', mode: 'tdm' }]);
     assert.equal('finding' in screen.el.dataset, true);
     assert.equal(label(), 'Finding match');
     assert.equal(textOf(one(screen.el, 'sh-home__clock')), '0:00', 'with the time it has taken');
-    assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__sub')), 'Rise · Quick match', 'PLAY\'s line: the match being found, Rise');
+    assert.equal(textOf(one(item(screen, 'play'), 'sh-fill__sub')), 'Classic · Quick match', 'PLAY\'s line: the match being found, Classic');
     assert.equal(item(screen, 'modes').disabled, true, 'the mode tag waits too');
     assert.ok(!item(screen, 'modes').classList.contains('is-hidden'), 'and keeps its place');
     assert.equal(item(screen, 'play').disabled, true, 'one search at a time');
@@ -943,7 +943,7 @@ function room(mode = 'tdm') {
       { id: 1, name: 'Vik', team: TEAM.ALPHA, isBot: false, isHost: true, ping: 24, loaded: true, ready: false, level: 14, title: 'Marksman', card: 'card_dusk', supporter: false, loadout: DEFAULT_LOADOUT },
       { id: 2, name: 'Rook', team: TEAM.BRAVO, isBot: false, isHost: false, ping: 112, loaded: true, ready: true, level: 37, title: 'Warden', card: 'card_aurora', supporter: true, loadout: DEFAULT_LOADOUT },
       { id: 3, name: 'Marlow', team: TEAM.ALPHA, isBot: true, isHost: false, ping: 0, loaded: true, ready: false, level: 0, title: '', card: 'card_basic', supporter: false, loadout: botLoadout(3) },
-    ].map((p) => (mode === 'tdm' || mode === 'killconfirmed' ? p : { ...p, team: TEAM.NONE })),
+    ].map((p) => (mode === 'tdm' || mode === 'bomb' ? p : { ...p, team: TEAM.NONE })),
   };
 }
 function lobbyFixture({ host = true, mode = 'tdm', ending = false, onSummary = [], portal = null, toasts = [] } = {}) {
@@ -987,7 +987,7 @@ test('lobby v3: one column (the room, the map, the rules, the code), then the me
     assert.equal(textOf(one(col, 'sh-lobby__title')), 'Private room');
     assert.equal(textOf(one(col, 'sh-lobby__hostchip')), 'You are the host');
     assert.equal(textOf(one(col, 'sh-lobby__map')), 'Drydock');
-    assert.equal(textOf(one(col, 'sh-lobby__terms')), 'Team Deathmatch · First to 50 rounds · 10 min');
+    assert.equal(textOf(one(col, 'sh-lobby__terms')), 'Classic · First to 50 kills · 10 min');
     assert.equal(textOf(one(col, 'sh-lobby__extra')), '1 bot · Regular · Private');
     assert.equal(textOf(one(col, 'sh-lobby__brief')), modeBrief('tdm'));
     assert.equal(textOf(one(col, 'sh-lobby__code')), 'K7M2Q');
@@ -1082,7 +1082,8 @@ test('lobby: the host\'s match setup opens in place; a row steps with Left / Rig
     assert.ok(col.classList.contains('is-setup'));
     assert.ok(!shown(one(col, 'sh-lobby__menu')), 'in place of the menu');
     const rows = all(col, 'sh-set');
-    assert.deepEqual(rows.map((r) => textOf(one(r, 'sh-set__label'))), ['Map', 'Rounds to win', 'Time limit', 'Bots', 'Bot skill', 'Visibility'], 'the limit row says what it counts');
+    assert.deepEqual(rows.map((r) => textOf(one(r, 'sh-set__label'))), ['Map', 'Kills to win', 'Rounds', 'Time limit', 'Bots', 'Bot skill', 'Visibility'], 'the limit row says what it counts, and Demolition\'s own rounds row is in the list');
+    assert.deepEqual(rows.filter(shown).map((r) => textOf(one(r, 'sh-set__label'))), ['Map', 'Kills to win', 'Time limit', 'Bots', 'Bot skill', 'Visibility'], 'in Classic the rounds row is out of sight: it is Demolition\'s own');
     focused(dom, rows[0], 'the first row has the focus');
     assert.equal(rows[0].getAttribute('aria-label'), 'Map: Drydock');
     const updates = () => sent.filter(([ev]) => ev === EV.UI_UPDATE_ROOM_SETTINGS).map(([, p]) => p.settings);
@@ -1126,18 +1127,23 @@ test('lobby: the host\'s match setup opens in place; a row steps with Left / Rig
   });
 });
 
-test('lobby setup: every mode the game has; Gun Game has no score limit row', opts, async () => {
+test('lobby setup: every mode the game has; Demolition counts rounds, so it has no limit row and its own rounds row', opts, async () => {
   await withScreen(lobbyFixture(), ({ screen, dom, game, events }) => {
     const plates = all(screen.el, 'sh-modesel__plate');
     assert.equal(plates.length, MODE_IDS.length, 'every mode the game has, one plate each');
     assert.deepEqual(plates.map((x) => x.dataset.id), mod.homeMode.HOME_MODES.map((id) => `mode-${id}`), 'the strip walks the picker\'s order');
   });
   await withScreen(lobbyFixture(), ({ screen, game, events }) => {
-    game.room.settings.mode = 'gungame';
+    // Demolition (6.10) is the one mode played in rounds: its limit counts the rounds won and is
+    // derived from the room's own rounds, so the limit row is out of sight and the rounds row is in.
+    game.room.settings.mode = 'bomb';
+    game.room.settings.scoreLimit = 3;
     events.emit(EV.ROOM_STATE, {});
     const score = all(screen.el, 'sh-set').find((r) => r.dataset.key === 'scoreLimit');
-    assert.ok(score.classList.contains('is-hidden'));
-    assert.equal(textOf(one(screen.el, 'sh-lobby__terms')), 'Gun Game · First kill with the knife · 10 min');
+    assert.ok(score.classList.contains('is-hidden'), 'no limit row: the rounds decide it');
+    const rounds = all(screen.el, 'sh-set').find((r) => r.dataset.key === 'rounds');
+    assert.ok(!rounds.classList.contains('is-hidden'), 'the rounds row is there');
+    assert.equal(textOf(one(screen.el, 'sh-lobby__terms')), 'Demolition · First to 3 rounds · 10 min');
   });
 });
 
@@ -1149,9 +1155,9 @@ test('lobby: the mode is chosen in one press from the strip (CONTRACT 4.2); a gu
     assert.equal(lit.length, 1, 'one mode is lit');
     assert.equal(lit[0].dataset.id, 'mode-tdm', 'the room\'s own mode is lit');
     const updates = () => sent.filter(([ev]) => ev === EV.UI_UPDATE_ROOM_SETTINGS).map(([, p]) => p.settings);
-    plates.find((x) => x.dataset.id === 'mode-rise').fire('click');
-    assert.deepEqual(updates(), [{ mode: 'rise' }], 'one press is one settings update');
-    assert.ok(plates.find((x) => x.dataset.id === 'mode-rise').classList.contains('is-sel'), 'the pressed plate is lit');
+    plates.find((x) => x.dataset.id === 'mode-sitehold').fire('click');
+    assert.deepEqual(updates(), [{ mode: 'sitehold' }], 'one press is one settings update');
+    assert.ok(plates.find((x) => x.dataset.id === 'mode-sitehold').classList.contains('is-sel'), 'the pressed plate is lit');
   });
   await withScreen(lobbyFixture({ host: false }), ({ screen }) => {
     assert.ok(!shown(one(screen.el, 'sh-lobby__modeblock')), 'a guest cannot change the mode: no strip');

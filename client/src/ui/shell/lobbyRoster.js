@@ -1,5 +1,5 @@
 // The lobby's teams (CONTRACT 9.12), v3 "gentle": quiet hairline lists. A column per team in team
-// modes (one list over both columns in Free-For-All and Gun Game), each under a head: the team's
+// modes (one list over both columns in Deathmatch), each under a head: the team's
 // name in its muted colour (yours friendly, theirs hostile), "Your team" on yours, JOIN <TEAM> on the
 // other, and the count. A row is the player's card initial (or the bot mark), the name with the
 // Supporter mark and the title, the weapon they carry, and under it one quiet line of what they

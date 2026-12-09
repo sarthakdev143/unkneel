@@ -1173,60 +1173,7 @@ test("wiring: the local knife's body hit and kill are feedback, as loud as the c
   assert.ok(remote.spatial, 'where it struck');
 });
 
-test('RISE: a Rise match loads its sounds; a drop thuds, the local rise plays the rise stinger over the world ducked and opening', async () => {
-  const w = wire();
-  w.bank.buffer(w.bank.get('sting:rise'), 0, w.graph.ac, true);
-  const before = w.graph.started.length;
-  w.events.emit(EV.PLAYER_ROSE, { playerId: 1, local: true, byId: 4, hp: 50, name: 'Vik', relation: 'self' });
-  assert.equal(w.graph.started.length, before, 'not a Rise match: its sounds are not even loaded');
-  w.events.emit(EV.MATCH_INCOMING, { match: { mode: 'rise' } });
-  for (let i = 0; i < 50 && w.graph.started.length === before; i++) {
-    await new Promise((r) => setTimeout(r, 10));
-    w.events.emit(EV.PLAYER_DOWNED, { playerId: 1, local: true, byId: 4, cause: 'kr7', until: 0, ms: 6000, name: 'Vik', byName: 'Rook', relation: 'self', byRelation: 'hostile', x: 0, y: 0, z: 0 });
-  }
-  assert.ok(w.graph.started.length > before, 'loaded: the drop is heard');
-  assert.equal(idOf(w.bank, w.graph.started.at(-1)), 'body_fall', 'a knee meets the ground');
-  assert.ok(w.calls.muffle.some(([a]) => a > 0.4), 'the world closes in');
-  w.events.emit(EV.PLAYER_ROSE, { playerId: 1, local: true, byId: 4, hp: 50, name: 'Vik', relation: 'self' });
-  assert.equal(idOf(w.bank, w.graph.started.at(-1)), 'sting:rise', 'the rise stinger');
-  // firstmin-2: the beat's duck: the world held under, opening by the end of the rise's beat.
-  const { RISE_DUCK } = await import('../client/src/audio/rise.js');
-  const { RISE_BEAT_MS } = await import('../shared/riseBeat.js');
-  assert.ok(RISE_DUCK >= 0.5, 'a duck you hear');
-  assert.deepEqual(w.calls.muffle.at(-1), [RISE_DUCK, RISE_BEAT_MS / 1000], 'held under, then open by the end of the beat');
-  const n = w.graph.started.length;
-  w.events.emit(EV.PLAYER_ROSE, { playerId: 4, local: false, byId: 1, hp: 50, name: 'Rook', relation: 'hostile' });
-  assert.equal(w.graph.started.length, n, 'another player\'s rise has no stinger');
-});
 
-test('RISE (polish 3): a drop the local player made standing plays the drop-confirm ping a fourth lower at 0.7, after the hit; from the knees, another\'s or a self-drop do not', async () => {
-  const { DROP_CONFIRM_GAIN, DROP_CONFIRM_RATE, DROP_CONFIRM_DELAY } = await import('../client/src/audio/rise.js');
-  assert.equal(DROP_CONFIRM_DELAY, 0.025);
-  assert.equal(DROP_CONFIRM_GAIN, 0.7);
-  assert.ok(Math.abs(DROP_CONFIRM_RATE - Math.pow(2, -5 / 12)) < 1e-12, 'a fourth lower');
-  const w = wire();
-  const t0 = w.graph.ac.currentTime;
-  w.events.emit(EV.MATCH_INCOMING, { match: { mode: 'rise' } });
-  const drop = (over = {}) => w.events.emit(EV.PLAYER_DOWNED, { playerId: 4, local: false, byId: 1, cause: 'kr7', until: 0, ms: 6000, name: 'Rook', byName: 'Vik', relation: 'hostile', byRelation: 'self', fromKnees: false, x: 3, y: 0, z: -4, ...over });
-  const confirms = () => w.graph.started.filter((s) => idOf(w.bank, s) === 'hit:confirm');
-  for (let i = 0; i < 50 && confirms().length === 0; i++) {
-    await new Promise((r) => setTimeout(r, 10));
-    drop();
-  }
-  assert.equal(confirms().length, 1, 'the chunk is in: the drop is confirmed, once');
-  const c = confirms()[0];
-  assert.ok(Math.abs(c.rate - DROP_CONFIRM_RATE) < 1e-9, `rate ${c.rate}`);
-  assert.ok(Math.abs(c.when - t0 - DROP_CONFIRM_DELAY) < 1e-9, 'after the hit\'s own sound');
-  // The tone at full gain, for the level (a kill no longer plays it: killsound).
-  w.player.flat(w.bank.get('hit:confirm'));
-  const full = confirms().at(-1);
-  assert.ok(Math.abs(c.gain / full.gain - DROP_CONFIRM_GAIN) < 1e-9, `gain ${c.gain} of ${full.gain}`);
-  const n = confirms().length;
-  drop({ fromKnees: true });
-  drop({ byId: 5, byName: 'Ash', byRelation: 'hostile' });
-  drop({ playerId: 1, local: true, byId: 1, relation: 'self' });
-  assert.equal(confirms().length, n, 'from the knees (the rise has it), another\'s drop, your own grenade: no confirm');
-});
 
 test('wiring (polish 3): crouch and lean are heard, quietly: gear at 0.3 on a stance change of the living, standing player, at most one per 0.25 s', () => {
   const w = wire();
@@ -1276,23 +1223,6 @@ test('wiring (polish 3): crouch and lean are heard, quietly: gear at 0.3 on a st
   }
 });
 
-test('RISE vitals: on the knees a soft, steady heartbeat and a muffle, whatever the down health', () => {
-  const calls = [];
-  const muffles = [];
-  const vitals = createVitals({
-    graph: { ac: { currentTime: 0 }, setMuffleHz: (hz) => muffles.push(hz), release() {} },
-    bank: { get: (id) => ({ id }) },
-    player: { emit: (rec, a, b, c, d, gain) => (calls.push([rec.id, gain]), 0), cancelGroup() {} },
-    isRunning: () => true,
-  });
-  for (let i = 0; i < 60; i++) vitals.update(0.1, 45, 1, false, false);
-  assert.equal(calls.filter(([id]) => id === 'heartbeat').length, 0, '45 health standing: no heartbeat');
-  for (let i = 0; i < 60; i++) vitals.update(0.1, 45, 1, false, true);
-  const beats = calls.filter(([id]) => id === 'heartbeat');
-  assert.ok(beats.length >= 6 && beats.length <= 9, `downed: about one beat every ${DOWNED_BEAT.interval} s (${beats.length} in 6 s)`);
-  assert.ok(beats.every(([, gain]) => gain === DOWNED_BEAT.gain), 'soft and steady');
-  assert.ok(muffles.length > 0, 'and the world is muffled');
-});
 
 test('coldstart: the bank\'s background render puts the menu theme last when the page is not on its way to Home (CrazyGames\' launch, a match): its 2 s of rendering went to the match load', async () => {
   // The bank renders the recipes; the client plays the recorded files (recorded or silent, never synth),

@@ -61,53 +61,6 @@ test('a frag kill: the window holds the throw (at 1x when the throw is further b
   assert.equal(unseen.shots[0].from, T - 2300, 'no throw on record: the last 2.3 s');
 });
 
-test('RISE, one fight: a down 1.5 s or less before the finish is one shot ending at the kill', () => {
-  const { shots, reason } = chooseClip(death({ fin: 1, down: { time: T - 1400, by: 5, lag: 90 } }));
-  assert.equal(reason, 'kill');
-  assert.equal(shots.length, 1);
-  assert.equal(shots[0].from, T - 2300);
-  assert.equal(shots[0].label, 'finished');
-});
-
-test('RISE two-shot: DROPPED from the dropper\'s eyes (with the down\'s lag), then FINISHED from the finisher\'s', () => {
-  const down = { time: T - 2000, by: 7, lag: 80 };
-  const { shots, reason } = chooseClip(death({ fin: 1, down }));
-  assert.equal(reason, 'two-shot');
-  assert.equal(shots.length, 2);
-  const [a, b] = shots;
-  assert.deepEqual([a.label, a.subject, a.from, a.to, a.moment, a.lag, a.slow, a.freeze], ['dropped', 7, T - 2800, T - 1800, T - 2000, 80, false, false]);
-  assert.deepEqual([b.label, b.subject, b.from, b.to, b.moment, b.lag, b.slow, b.freeze], ['finished', 5, T - 1100, T, T, 120, true, true]);
-  // The whole of it fits the slot a single kill has: DROPPED 1.0 s, the cut, FINISHED 0.75 + 0.78 + 0.25.
-  const single = buildTimeline(chooseClip(death()).shots).duration;
-  const two = buildTimeline(shots).duration;
-  assert.ok(near(two, 1.0 + KILLCAM.CUT + 0.75 + 0.35 / KILLCAM.SLOW + KILLCAM.FREEZE, 1e-9), `two-shot ${two}`);
-  assert.ok(two <= single + 1e-9, `${two} <= ${single}`);
-});
-
-test('RISE two-shot: dropped by your own grenade, the finish plays alone and long', () => {
-  const { shots } = chooseClip(death({ fin: 1, down: { time: T - 4000, by: 1, lag: 0 } }));
-  assert.equal(shots.length, 1);
-  assert.equal(shots[0].from, T - 2300);
-  assert.equal(shots[0].label, 'finished');
-});
-
-test('RISE two-shot: a dropper not on record (left) leaves the finish alone, long', () => {
-  const { shots } = chooseClip(death({ fin: 1, down: { time: T - 3000, by: 7, lag: 0 }, availableFrom: (id, t0) => (id === 7 ? -1 : t0) }));
-  assert.equal(shots.length, 1);
-  assert.equal(shots[0].subject, 5);
-  assert.equal(shots[0].from, T - 2300);
-});
-
-test('a bleed-out replays the down from the dropper\'s eyes, even 9 s back with 300 ms of lag', () => {
-  const gap = RISE.BLEED_OUT * 1000 + 20;
-  const { shots, reason } = chooseClip(death({ fin: 2, killer: 7, lag: 300, down: { time: T - gap, by: 7, lag: 300 } }));
-  assert.equal(reason, 'bled');
-  assert.equal(shots.length, 1);
-  const s = shots[0];
-  assert.deepEqual([s.subject, s.from, s.to, s.moment, s.lag, s.slow, s.freeze, s.label], [7, T - gap - 2000, T - gap + 400, T - gap, 300, true, false, 'bled']);
-  assert.equal(chooseClip(death({ fin: 2, down: null })).reason, 'bleed-unseen');
-});
-
 test('the killer respawned (or joined) inside the window: the shot starts at its spawn; too short a shot is none', () => {
   const late = chooseClip(death({ availableFrom: (id, t0) => (id === 5 ? T - 1200 : t0) }));
   assert.equal(late.shots[0].from, T - 1200, 'never a lerp across the teleport');
@@ -136,22 +89,6 @@ test('the clock: 1x, then 0.45x over the last 0.35 s, then a 0.25 s hold on the 
   sampleTimeline(tl, tl.duration + 0.01, at);
   assert.equal(at.done, true);
   assert.equal(at.time, T);
-});
-
-test('the clock of a two-shot: a held cut onto the second shot\'s first frame, then FINISHED', () => {
-  const shots = chooseClip(death({ fin: 1, down: { time: T - 2000, by: 7, lag: 80 } })).shots;
-  const tl = buildTimeline(shots);
-  const at = { shot: 0, time: 0, held: false, done: false };
-  sampleTimeline(tl, 0.5, at);
-  assert.equal(at.shot, 0);
-  assert.ok(near(at.time, T - 2300));
-  sampleTimeline(tl, 1.05, at);
-  assert.equal(at.shot, 1, 'in the cut');
-  assert.equal(at.held, true);
-  assert.equal(at.time, T - 1100);
-  sampleTimeline(tl, 1.0 + KILLCAM.CUT + 0.5, at);
-  assert.equal(at.shot, 1);
-  assert.ok(near(at.time, T - 600, 1e-6));
 });
 
 test('a death\'s phases: the death camera, the cut, the replay, then the death camera until the spawn; it never runs past the respawn', () => {

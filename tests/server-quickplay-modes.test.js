@@ -44,22 +44,22 @@ test('every mode is a Quick Play pool: none of them is hidden behind a room', ()
 });
 
 test('a pool seats nobody in another mode\'s match, and the room it opens plays that mode', () => {
-  const h = createHarness({ humans: 1, settings: { mode: 'rise', isPublic: true, botCount: 0 } });
+  const h = createHarness({ humans: 1, settings: { mode: 'tdm', isPublic: true, botCount: 0 } });
   h.run(0.1);
   const manager = h.manager;
   let n = 0;
   const mk = () => conn(n++);
-  // Every mode's pool: the public Rise match for Rise, its own room for the rest.
+  // Every mode's pool: the public Classic match for Classic, its own room for the rest.
   for (const id of QUICK_PLAY_MODES) {
     const c = mk();
     manager.handle(c, { t: C2S.QUICK_PLAY, name: 'Player', mode: id });
     assert.ok(c.roomCode, `${id}: ${c.errors.map((e) => e.code).join()}`);
     const room = manager.get(c.roomCode);
-    if (id === 'rise') {
-      assert.equal(room, h.room, 'the Rise pool seats in the public Rise match');
+    if (id === 'tdm') {
+      assert.equal(room, h.room, 'the Classic pool seats in the public Classic match');
       continue;
     }
-    assert.notEqual(room, h.room, `${id}: never the public Rise match`);
+    assert.notEqual(room, h.room, `${id}: never the public Classic match`);
     assert.equal(room.settings.mode, id, `${id}: the room plays that mode`);
     assert.equal(room.settings.scoreLimit, DEFAULT_SCORE_LIMIT[id], `${id}: with that mode's default limit`);
     assert.equal(room.match.mode.id, id);
@@ -72,7 +72,7 @@ test('a pool seats nobody in another mode\'s match, and the room it opens plays 
   manager.handle(b, { t: C2S.QUICK_PLAY, name: 'Bravo', mode: 'ffa' });
   assert.equal(b.roomCode, a.roomCode, 'the same pool shares a match');
   const c2 = mk();
-  manager.handle(c2, { t: C2S.QUICK_PLAY, name: 'Gamma', mode: 'gungame' });
+  manager.handle(c2, { t: C2S.QUICK_PLAY, name: 'Gamma', mode: 'sitehold' });
   assert.ok(c2.roomCode, c2.errors.map((e) => e.code).join());
   assert.notEqual(c2.roomCode, a.roomCode, 'another pool never seats in it');
 });

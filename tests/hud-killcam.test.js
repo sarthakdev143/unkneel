@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
 import { momentLine, plateName } from '../client/src/ui/hud/killcamText.js';
+import { MODE_IDS } from '../shared/constants.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 
 const r = (over = {}) => ({ label: 'killed', weapon: 'KR-7', headshot: false, killerHp: 64, killerName: 'Brandt', dropperName: '', medals: [], ...over });
@@ -18,13 +19,6 @@ test('a headshot is said once: on the line, or by its medal when the kill carrie
   assert.equal(momentLine(r({ headshot: true, medals: ['First Blood', 'Headshot'] })), 'KR-7  ·  64 HP');
 });
 
-test('a two-shot names the dropper, then the finisher; a bleed-out the dropper, and says it', () => {
-  assert.equal(plateName(r({ label: 'dropped', dropperName: 'Marlow' })), 'Marlow');
-  assert.equal(plateName(r({ label: 'finished', dropperName: 'Marlow' })), 'Brandt');
-  assert.equal(plateName(r({ label: 'bled', dropperName: 'Marlow' })), 'Marlow');
-  assert.equal(momentLine(r({ label: 'bled' })), 'Bled out');
-  assert.equal(momentLine(r({ label: 'dropped' })), '');
-});
 
 // The chunk itself on a counting fake DOM (its style sheet stubbed under Node).
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -38,10 +32,10 @@ if (canStubCss) {
 }
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
-test('the keys: Gun Game offers no loadout key (L does nothing there, the ladder equips); every other mode does', opts, async () => {
+test('the keys: the loadout key is offered in every mode (only Play of the Match leaves it out)', opts, async () => {
   const { createKillcam } = await import('../client/src/ui/hud/killcam.js');
   const util = await import('../client/src/ui/hud/util.js');
-  for (const [mode, offered] of [['gungame', false], ['tdm', true], ['rise', true]]) {
+  for (const mode of MODE_IDS) {
     const dom = createFakeDom();
     globalThis.document = dom.document;
     const root = util.h('div', 'hud-root');
@@ -52,7 +46,7 @@ test('the keys: Gun Game offers no loadout key (L does nothing there, the ladder
     assert.equal(dom.textOf(skipKey), 'Space');
     assert.equal(skipKey.classList.contains('is-off') || skipLabel.classList.contains('is-off'), false, `${mode}: the skip key is offered`);
     assert.equal(dom.textOf(boardLabel), 'Loadout');
-    assert.equal(!boardKey.classList.contains('is-off') && !boardLabel.classList.contains('is-off'), offered, `${mode}: the loadout key ${offered ? 'offered' : 'hidden'}`);
+    assert.equal(!boardKey.classList.contains('is-off') && !boardLabel.classList.contains('is-off'), true, `${mode}: the loadout key is offered`);
   }
 });
 

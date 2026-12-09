@@ -4,12 +4,12 @@
 // a client can reach.
 //   npx vite build && node tools/finding-check.mjs [--port 3153] [--shots <dir>] [--headless] [--chrome <chrome.exe>] [--sizes 1366x768,844x390t]
 // (a tablet on its side, 1024x768t, is the eighth default size). The mode switcher (2026-12-07) is
-// PLAY's corner tag: a button that opens the picker, where the modes are big cards and the chosen
-// one is lit. The row of labels under PLAY is gone.
+// PLAY's corner tag: a button that opens the picker, where the modes are plates in a two-by-two grid
+// and the chosen one is lit. The row of labels under PLAY is gone.
 // For each window size (a trailing "t" is a phone: touch, a coarse pointer), Home idle, then the
-// picker: a card per mode, the chosen one lit, Down and Up walk the cards and the choice follows,
-// a card chooses (the browser remembers it and PLAY's tag follows at once), and the picker's PLAY
-// starts the search in the chosen mode, at 0:07 and at 10:00 (the widest clock):
+// picker: a plate per mode, the chosen one lit, Down and Up walk the grid (a row a key, the choice
+// follows), a plate chooses (the browser remembers it and PLAY's tag follows at once), and the
+// picker's PLAY starts the search in the chosen mode, at 0:07 and at 10:00 (the widest clock):
 //   - no two of PLAY's line (the label, the clock), its sub-line, the X, the tag and the four tiles
 //     overlap;
 //   - the line, the sub-line and the X stay inside PLAY's card, and the X is centred on the line;
@@ -24,6 +24,8 @@ import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
+import { MODE_NAMES } from '../shared/constants.js';
+import { HOME_MODES, DEFAULT_HOME_MODE } from '../client/src/core/homeMode.js';
 
 const arg = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -202,7 +204,8 @@ try {
     const tag = size.name.replace(/t$/, '-phone');
     if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-0-idle.png`) });
     check(`${size.name} idle: nothing overlaps`, overlaps(idle).length === 0, overlaps(idle).join(', '));
-    check(`${size.name} idle: the mode tag is drawn, enabled and names Rise ("${idle.texts.tag}")`, !!idle.tag && idle.tagVisible && !idle.tagDisabled && /^Rise$/i.test(idle.texts.tag), JSON.stringify(idle.texts));
+    check(`${size.name} idle: the mode tag is drawn, enabled and names the mode Home plays ("${idle.texts.tag}")`,
+      !!idle.tag && idle.tagVisible && !idle.tagDisabled && idle.texts.tag === MODE_NAMES[DEFAULT_HOME_MODE], JSON.stringify(idle.texts));
     check(`${size.name} idle: the old mode row is gone`, idle.rows === 0, String(idle.rows));
 
     // The tag opens the picker (a lazy chunk: it may take a moment to come).
@@ -212,26 +215,37 @@ try {
     const picker = await page.evaluate(measure);
     if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-1-picker.png`) });
     const ids = picker.picker.cards.map((c) => c.id).join(',');
-    check(`${size.name} picker: a card for every mode ("${ids}")`, ids === 'mode-rise,mode-tdm,mode-ffa,mode-gungame,mode-killconfirmed', ids);
-    check(`${size.name} picker: the chosen card (Rise) is lit`, picker.picker.cards[0]?.lit === true && picker.picker.cards[0]?.checked === 'true', JSON.stringify(picker.picker.cards[0]));
+    check(`${size.name} picker: a plate for every mode ("${ids}")`, ids === HOME_MODES.map((id) => `mode-${id}`).join(','), ids);
+    const chosenAt = HOME_MODES.indexOf(DEFAULT_HOME_MODE);
+    check(`${size.name} picker: the chosen plate (${MODE_NAMES[DEFAULT_HOME_MODE]}) is lit and the others are not`,
+      picker.picker.cards[chosenAt]?.lit === true && picker.picker.cards[chosenAt]?.checked === 'true'
+        && picker.picker.cards.every((c, i) => c.lit === (i === chosenAt)),
+      JSON.stringify(picker.picker.cards.map((c) => [c.id, c.lit, c.checked])));
     check(`${size.name} picker: the foot's PLAY is ready`, picker.picker.playDisabled === false, String(picker.picker.playDisabled));
 
-    // The picker's keys: Down walks the cards and the choice follows (the radio pattern).
+    // The picker's keys: the grid is two a row, so Down and Up walk a row (the radio pattern).
     await page.evaluate(() => document.querySelector('.sh-dialog--modes .sh-mode__card')?.focus());
     await page.keyboard.press('ArrowDown');
     await sleep(200);
     const down = await page.evaluate(measure);
-    check(`${size.name} picker: Down walks the cards and the choice follows`, down.focus === 'mode-tdm' && down.picker.cards[1]?.lit === true, JSON.stringify({ focus: down.focus, lit: down.picker.cards.map((c) => c.lit) }));
+    check(`${size.name} picker: Down walks a row and the choice follows`,
+      down.focus === `mode-${HOME_MODES[2]}` && down.picker.cards[2]?.lit === true,
+      JSON.stringify({ focus: down.focus, lit: down.picker.cards.map((c) => c.lit) }));
     await page.keyboard.press('ArrowUp');
     await sleep(200);
     const up = await page.evaluate(measure);
-    check(`${size.name} picker: Up walks back and the choice follows`, up.focus === 'mode-rise' && up.picker.cards[0]?.lit === true, JSON.stringify({ focus: up.focus, lit: up.picker.cards.map((c) => c.lit) }));
+    check(`${size.name} picker: Up walks back to the first plate and the choice follows`,
+      up.focus === `mode-${HOME_MODES[0]}` && up.picker.cards[0]?.lit === true,
+      JSON.stringify({ focus: up.focus, lit: up.picker.cards.map((c) => c.lit) }));
 
-    // A card chooses: the browser remembers it, and PLAY's tag behind follows at once.
-    await press(page, 'mode-tdm');
+    // A plate chooses: the browser remembers it, and PLAY's tag behind follows at once.
+    await press(page, 'mode-ffa');
     await sleep(200);
     const chosen = await page.evaluate(measure);
-    check(`${size.name} picker: a card chooses (TDM lit, the tag follows, the browser remembers)`, chosen.picker.cards[1]?.lit === true && chosen.picker.cards[1]?.checked === 'true' && chosen.picker.cards[0]?.lit === false && /^Team Deathmatch$/i.test(chosen.texts.tag) && chosen.stored === 'tdm', JSON.stringify({ cards: chosen.picker.cards.map((c) => [c.id, c.lit]), tag: chosen.texts.tag, stored: chosen.stored }));
+    check(`${size.name} picker: a plate chooses (${MODE_NAMES.ffa} lit, the tag follows, the browser remembers)`,
+      chosen.picker.cards[1]?.lit === true && chosen.picker.cards[1]?.checked === 'true' && chosen.picker.cards[0]?.lit === false
+        && chosen.texts.tag === MODE_NAMES.ffa && chosen.stored === 'ffa',
+      JSON.stringify({ cards: chosen.picker.cards.map((c) => [c.id, c.lit]), tag: chosen.texts.tag, stored: chosen.stored }));
 
     // The picker's PLAY plays the chosen mode: the panel closes and Home shows the search.
     hold(true);
@@ -260,7 +274,7 @@ try {
     check(`${who}: nothing moved (PLAY, the tag, the tiles, the line)`, same(idle.play, at7.play) && same(idle.tag, at7.tag) && idle.tiles.every((t, i) => same(t.box, at7.tiles[i].box)) && same(idle.line, at7.line, ['l', 't', 'b']), JSON.stringify({ play: [idle.play, at7.play], tag: [idle.tag, at7.tag], line: [idle.line, at7.line] }));
     check(`${who}: the tag gives its corner to the X and is disabled`, !at7.tagVisible && at7.tagDisabled, JSON.stringify({ visible: at7.tagVisible, disabled: at7.tagDisabled }));
     check(`${who}: the X has the focus`, at7.focus === 'cancel', at7.focus);
-    check(`${who}: the sub-line names the mode ("${at7.texts.sub}")`, /^Team Deathmatch · Quick match$/i.test(at7.texts.sub), at7.texts.sub);
+    check(`${who}: the sub-line names the mode ("${at7.texts.sub}")`, new RegExp(`^${MODE_NAMES.ffa} · Quick match$`, 'i').test(at7.texts.sub), at7.texts.sub);
     // A press on the tag while a match is found does nothing (it is disabled).
     const asked = await page.evaluate(() => {
       let n = 0;

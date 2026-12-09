@@ -231,15 +231,15 @@ test('pause: SKIP TIPS is in the menu only while the guided match\'s prompts hav
     const view = mod.pause.createPausePanel(ctx, { closePanel() {}, openPanel() {}, closeAll() {} });
     const words = () => view.el.querySelectorAll('.sh-pause__item').map((b) => textOf(b));
     view.show();
-    assert.deepEqual(words(), ['Resume', 'Buy', 'Settings', 'Controls', 'Leave match'], 'not a first match: the usual five (the kit line is the economy\'s Buy)');
+    assert.deepEqual(words(), ['Resume', 'Loadout', 'Settings', 'Controls', 'Leave match'], 'not a first match: the usual five (outside the economy the kit line chooses the loadout)');
     onb.noteMatchStart(NEW, { guided: true });
     onb.setTipsActive(true);
     view.show();
-    assert.deepEqual(words(), ['Resume', 'Buy', 'Settings', 'Controls', 'Skip tips', 'Leave match']);
+    assert.deepEqual(words(), ['Resume', 'Loadout', 'Settings', 'Controls', 'Skip tips', 'Leave match']);
     view.el.querySelectorAll('.sh-pause__item--tips')[0].click();
     assert.equal(onb.tipsSkipped(), true);
     assert.equal(onb.skipRequested(), true, 'the guide sees it on its next frame');
-    assert.deepEqual(words(), ['Resume', 'Buy', 'Settings', 'Controls', 'Leave match'], 'and the item goes');
+    assert.deepEqual(words(), ['Resume', 'Loadout', 'Settings', 'Controls', 'Leave match'], 'and the item goes');
     assert.ok(ctx.events);
   } finally {
     d.restore();

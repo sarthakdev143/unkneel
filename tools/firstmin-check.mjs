@@ -4,7 +4,7 @@
 //
 //   npx vite build && node tools/firstmin-check.mjs [--port 3271] [--dist dist] [--out <dir>] [--tag after]
 //     [--size 1280x720] [--portal crazygames] [--no-accounts] [--headed] [--chrome <chrome.exe>] [--strict]
-// --no-accounts: a server without accounts, so PLAY is the ordinary Rise Quick Play (never the guided match).
+// --no-accounts: a server without accounts, so PLAY is the ordinary Quick Play (never the guided match).
 //
 // The site (no --portal): Home, then PLAY. CrazyGames (--portal crazygames, its SDK replaced by a small
 // mock through Playwright's routing, as tools/portal-qa.mjs does): no click, the launch goes by itself.
@@ -68,10 +68,8 @@ const MOCK_SDK = String.raw`(() => {
 // take a press (on screen, not covered by the boot splash, its layer not inert).
 const PROBE = String.raw`(() => {
   const T = () => Math.round(performance.now());
-  window.__fm = { states: [], homeUp: [], lastHome: null, card: [], lastCard: null };
+  window.__fm = { states: [], homeUp: [], lastHome: null };
   setInterval(() => {
-    const cardOn = !!document.querySelector('.hud-rcard.is-on');
-    if (cardOn !== window.__fm.lastCard) { window.__fm.card.push({ t: T(), on: cardOn }); window.__fm.lastCard = cardOn; }
     const bl = window.__bl;
     const st = bl && bl.state ? bl.state() : 'boot';
     const last = window.__fm.states.at(-1);
@@ -188,23 +186,6 @@ try {
   if ((await state()) === 'loading') await shot('loading-b');
   await waitState(['preround', 'live'], 120000);
   const matchAt = Date.now() - t0;
-  // The Rise start card, the moment it is up: what it shows, and whether any words run out of their boxes.
-  report.card = await page
-    .waitForFunction(() => !!document.querySelector('.hud-rcard.is-on'), null, { timeout: 6000, polling: 50 })
-    .then(() => true)
-    .catch(() => false);
-  if (report.card) {
-    report.clipped.card = await page.evaluate(CLIPPED);
-    // The card ends above the crosshair's top arm (its box: the arms at their resting gap), and under the bearing.
-    report.cardClear = await page.evaluate(() => {
-      const card = document.querySelector('.hud-rcard').getBoundingClientRect();
-      const cross = document.querySelector('.hud-cross')?.getBoundingClientRect();
-      const bearing = document.querySelector('.hud-compass')?.getBoundingClientRect();
-      const crossTop = cross && cross.height > 0 ? cross.top : innerHeight / 2 - 12;
-      return { cardTop: Math.round(card.top), cardBottom: Math.round(card.bottom), crossTop: Math.round(crossTop), compassBottom: bearing ? Math.round(bearing.bottom) : null, clear: card.bottom <= crossTop && (!bearing || card.top >= bearing.bottom - 1) };
-    });
-    await shot('card');
-  }
   let since = 0;
   for (const ms of [250, 900, 1700]) {
     await sleep(ms - since);
@@ -250,7 +231,6 @@ try {
   const fm = await page.evaluate(() => window.__fm);
   report.states = fm.states;
   report.homeUp = fm.homeUp;
-  report.cardTimeline = fm.card;
   report.homeEverPressable = CG ? fm.homeUp.some((h) => h.up) : null;
   const bootEnd = fm.states.find((s) => s.state !== 'boot')?.t ?? 0;
   const gap = (from, to) => {
@@ -284,7 +264,7 @@ try {
   await browser.close().catch(() => {});
   await qa.close().catch(() => {});
 }
-console.log(JSON.stringify({ name: NAME, keyArt: report.keyArt, card: report.card, cardClear: report.cardClear, cardTimeline: report.cardTimeline, homeEverPressable: report.homeEverPressable, gaps: report.gaps, clipped: Object.fromEntries(Object.entries(report.clipped).map(([k, v]) => [k, (v || []).map((c) => c.text)])), firstPrompt: report.firstPrompt, ping: report.ping, errors: (report.errors || []).slice(0, 5) }, null, 1));
+console.log(JSON.stringify({ name: NAME, keyArt: report.keyArt, homeEverPressable: report.homeEverPressable, gaps: report.gaps, clipped: Object.fromEntries(Object.entries(report.clipped).map(([k, v]) => [k, (v || []).map((c) => c.text)])), firstPrompt: report.firstPrompt, ping: report.ping, errors: (report.errors || []).slice(0, 5) }, null, 1));
 // --strict: the page's errors and clipped words fail the run too.
 const wrong = flag('strict') && !failed ? [...(report.errors || []).map((e) => `page error: ${e}`), ...Object.entries(report.clipped).flatMap(([at, list]) => (list || []).map((c) => `clipped in ${at}: "${c.text}"`))] : [];
 for (const w of wrong) console.log(`FAIL  ${w}`);

@@ -3,20 +3,22 @@
 //
 //   calm   normal play (the pre-round too)
 //   lift   the local player is on a life streak of LIFT_STREAK or more, or holds the MOST WANTED bounty
-//   final  the match's last FINAL_MS, or either side within FINAL_KILLS of the score limit (Gun Game: the
-//          leader's kills, the snapshot's scoreAlpha, within FINAL_RUNGS of the ladder's length: about two rungs
-//          from the knife, since a promotion is a kill); only while LIVE, and it stays for the rest of the match
+//   final  the match's last FINAL_MS, or either side within FINAL_KILLS of the score limit (the
+//          snapshot's scoreAlpha); only while LIVE, and it stays for the rest of the match. The score's
+//          closeness counts in the mode's own unit (6.4): the kills. A round won (Demolition) or a point
+//          held (Stronghold) is not a number of kills - there the clock's rule alone decides.
 //
 // Going up is at once (on the next bar line); coming down from lift waits LIFT_HOLD_MS after its reason went,
 // so a death or a lost bounty never snaps the music. Switches are crossfades: bar-aligned when the playing
 // track has a BPM (from its next bar line, one bar long), DEFAULT_FADE_S from now otherwise. Under gunfire
 // and the kill and medal sounds the music ducks (duck envelopes, the lowest wins).
 
+import { scoreUnit } from '../ui/modeGoal.js';
+
 export const INTENSITIES = Object.freeze(['calm', 'lift', 'final']);
 export const LIFT_STREAK = 3;
 export const FINAL_MS = 60000;
 export const FINAL_KILLS = 5;
-export const FINAL_RUNGS = 2;
 export const LIFT_HOLD_MS = 4000;
 export const DEFAULT_FADE_S = 1.5;
 export const BEATS_PER_BAR = 4;
@@ -58,11 +60,14 @@ export function intensityFor(s) {
 /** The match's last minute, or a side close to the limit (live only). */
 function isFinal(s) {
   if ((s.timeLimitMs || 0) > 0 && s.timeLeftMs > 0 && s.timeLeftMs <= FINAL_MS) return true;
+  // The score's closeness counts in the mode's own unit (6.4): the kills (Classic, Deathmatch). A round
+  // won (Demolition) or a point held (Stronghold) is not a number of kills - five of them is nothing - so
+  // there the clock's rule alone decides.
+  if (scoreUnit(s.mode) !== 'kills') return false;
   const limit = s.scoreLimit || 0;
   if (!(limit > 0) || !Array.isArray(s.teamScores)) return false;
   const lead = Math.max(s.teamScores[0] || 0, s.teamScores[1] || 0);
-  const within = s.mode === 'gungame' ? FINAL_RUNGS : FINAL_KILLS;
-  return lead > 0 && limit - lead <= within;
+  return lead > 0 && limit - lead <= FINAL_KILLS;
 }
 
 /**

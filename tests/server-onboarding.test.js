@@ -107,8 +107,8 @@ test('a new profile\'s first PLAY is a guided match: a fresh public room, recrui
   assert.equal(room.settings.isPublic, true);
   assert.equal(room.quickPlay, true);
   assert.equal(room.match.guided, true);
-  assert.equal(room.settings.mode, 'rise', 'PLAY is RISE: the guided first match is a Rise match');
-  assert.equal(room.match.mode.id, 'rise');
+  assert.equal(room.settings.mode, 'tdm', 'PLAY is CLASSIC: the guided first match is a Classic match');
+  assert.equal(room.match.mode.id, 'tdm');
   assert.deepEqual(tiers(room), new Set(['recruit']));
   assert.equal(bots(room).length, 7);
   // A seasoned player arriving now gets a match of their own, not the newcomer's.
@@ -249,7 +249,7 @@ test('the guided flag lasts one match: the room\'s next match is an ordinary mat
   w.manager.handle(a, { t: C2S.PLAY_AGAIN, name: 'Player' });
   assert.equal(w.manager.get(a.roomCode), room, 'nobody else around: the same room plays again');
   assert.equal(room.match.guided, false);
-  assert.equal(room.match.mode.id, 'rise', 'still PLAY\'s pool: Rise');
+  assert.equal(room.match.mode.id, 'tdm', 'still PLAY\'s pool: Classic');
   const b = w.rated(900);
   assert.equal(w.play(b), room, 'Quick Play may seat others there now');
 });

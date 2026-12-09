@@ -207,6 +207,15 @@ export const GLYPHS = Object.freeze({
       CH(15, 16, 3.4),
     rule: 'evenodd',
   },
+  // The bomb (the cause "Bomb", Demolition, 6.10): a round body, a fuse and its spark.
+  bomb: {
+    w: 32,
+    d:
+      C(12.5, 19, 8.6) + CH(10, 16.4, 2.4) +
+      R(19, 12.6, 4.4, 3.8) +
+      P(22.4, 13, 26.4, 8.4, 28.8, 10.2, 24.6, 14.6) +
+      C(27.4, 7.8, 2.1),
+  },
   // Out of bounds: a barred circle.
   world: {
     w: 30,

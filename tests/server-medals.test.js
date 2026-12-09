@@ -58,7 +58,7 @@ const MULTI = MEDAL.DOUBLE_KILL | MEDAL.TRIPLE_KILL | MEDAL.QUAD_KILL | MEDAL.MA
 
 /** An FFA match of `n` humans, everyone 15 m apart on a line facing +x (no distance medals). */
 function ffa(n = 12) {
-  const h = live({ humans: n, settings: { mode: 'ffa', scoreLimit: 7 } });
+  const h = live({ humans: n, settings: { mode: 'ffa', scoreLimit: 15 } });
   const players = h.clients.map((c) => h.player(c));
   players.forEach((p, i) => place(p, 0, 0, i * 15));
   return { h, match: h.match, players };
@@ -347,81 +347,18 @@ test('QUICK DRAW: a kill within 1 s of a chosen weapon switch finishing; a force
   assert.ok(!has(kill(match, a, b, 'knife'), MEDAL.QUICK_DRAW));
 });
 
-test('QUICK DRAW: the draw a spawn or a rise forces is not chosen', () => {
-  const h = live({ humans: 2, settings: { mode: 'rise' } });
+test('QUICK DRAW: the draw a spawn forces is not chosen', () => {
+  const h = live({ humans: 2, settings: { mode: 'tdm' } });
   const [ca, cb] = h.clients;
   const a = h.player(ca);
   const b = h.player(cb);
   const match = h.match;
   // A spawn's draw finishes on its own: nothing stamped.
   assert.equal(a.drawnAt, -1e9);
-  // A drop puts the sidearm up (forced); a headshot from the knees rises a, whose primary comes up (forced).
   place(a, 0, 0, 0);
   place(b, 0, 0, 15);
-  applyDamage(match, a, b.id, 150, 'kr7', ZONE.TORSO, 0, 1, 0, 0, 1.6, 15);
-  assert.equal(a.state.downed, true);
-  h.run(WEAPONS[a.state.weapons[1]].drawTime + 0.1);
-  assert.equal(a.drawnAt, -1e9, 'the drop\'s sidearm was not chosen');
-  const ev = kill(match, a, b, a.state.weapons[1], ZONE.HEAD);
+  const ev = kill(match, a, b, a.state.weapons[0]);
   assert.ok(!has(ev, MEDAL.QUICK_DRAW));
-  assert.equal(a.state.downed, false);
-  h.run(WEAPONS[a.state.weapons[0]].drawTime + 0.1);
-  assert.equal(a.drawnAt, -1e9, 'nor the rise\'s primary');
-});
-
-test('UNKNEELED: an elimination from the knees, by hand, the one that rises you', () => {
-  const h = live({ humans: 4, settings: { mode: 'rise', botCount: 0 } });
-  const players = h.clients.map((c) => h.player(c));
-  const a = players[0];
-  const [b, d] = players.filter((p) => p.state.team !== a.state.team);
-  const match = h.match;
-  place(a, 0, 0, 0);
-  place(b, 0, 0, 15);
-  place(d, 6, 0, 15);
-  // b drops a; a, on its knees, headshots b: the elimination rises it.
-  applyDamage(match, a, b.id, 150, 'kr7', ZONE.TORSO, 0, 1, 0, 0, 1.6, 15);
-  assert.equal(a.state.downed, true);
-  const evs = capture(match, () => applyDamage(match, b, a.id, 150, 'p9', ZONE.HEAD, 0, 2.6, 15, 0, 1.6, 0));
-  const k = evs.find((e) => e.type === 'kill');
-  assert.ok(has(k, MEDAL.UNKNEELED));
-  assert.ok(evs.some((e) => e.type === 'rise' && e.id === a.id), 'and it rose');
-  assert.equal(a.medals.unkneeled, 1);
-  // A drop from the knees rises too, but a drop is no kill: no medal (there is no kill event to carry it).
-  revive(b);
-  place(b, 0, 0, 15);
-  place(a, 0, 0, 0); // the rise's short protection, run out
-  applyDamage(match, a, d.id, 150, 'kr7', ZONE.TORSO, 0, 1, 0, 6, 1.6, 15);
-  assert.equal(a.state.downed, true);
-  match.time += RISE.GRACE * 1000;
-  const drop = capture(match, () => applyDamage(match, b, a.id, 150, 'p9', ZONE.TORSO, 0, 1, 15, 0, 1.6, 0));
-  assert.ok(drop.some((e) => e.type === 'rise' && e.id === a.id));
-  assert.ok(!drop.some((e) => e.type === 'kill'));
-  // A standing killer is no unkneeled.
-  match.time += RISE.GRACE * 1000 + 100;
-  const standing = capture(match, () => applyDamage(match, b, a.id, 150, 'p9', ZONE.TORSO, 0, 1, 15, 0, 1.6, 0)).find((e) => e.type === 'kill');
-  assert.ok(standing, 'b finished');
-  assert.ok(!has(standing, MEDAL.UNKNEELED));
-});
-
-test('UNKNEELED: a bleed-out credited to a downed dropper is not one (it does not rise)', () => {
-  const h = live({ humans: 4, settings: { mode: 'rise', botCount: 0 } });
-  const players = h.clients.map((c) => h.player(c));
-  const a = players[0];
-  const [b, d] = players.filter((p) => p.state.team !== a.state.team);
-  const match = h.match;
-  place(a, 0, 0, 0);
-  place(b, 0, 0, 15);
-  place(d, 6, 0, 15);
-  applyDamage(match, b, a.id, 150, 'kr7', ZONE.TORSO, 0, 1, 15, 0, 1.6, 0); // a dropped b
-  h.run(0.5);
-  applyDamage(match, a, d.id, 150, 'kr7', ZONE.TORSO, 0, 1, 0, 6, 1.6, 15); // d dropped a
-  for (const c of h.clients) c.events.length = 0;
-  h.run(RISE.BLEED_OUT - 0.5 + 0.1);
-  const k = h.clients[0].events.find((e) => e.type === 'kill' && e.victim === b.id);
-  assert.ok(k, 'b bled out, credited to a');
-  assert.equal(k.killer, a.id);
-  assert.ok(!has(k, MEDAL.UNKNEELED));
-  assert.equal(a.state.downed, true);
 });
 
 test('BUZZER BEATER: a kill in the last 5 s of the clock', () => {
@@ -447,10 +384,9 @@ test('the result rows and the match report carry each player\'s medals', () => {
   kill(match, a, d);
   // The accounts' tally has them too (the progression prices each with medalXp).
   const report = buildMatchReport(match, 0);
-  // The FFA limit counts the rounds won (6.8): A is one round short, and the round that ends
-  // (the kills scored in it decide it, and A has the most) is the round that takes the match down.
-  a.roundsWon = 6;
-  match.phaseEndsAt = match.time + 1; // the round's clock: it ends this round
+  // Deathmatch is played to its clock (6.4): the leader's kills are the score, and the match's
+  // own clock takes the match down.
+  match.matchEndsAt = match.time + 1; // the match's clock: it ends here
   h.runUntil(() => match.phase !== PHASE.LIVE, 5);
   const result = match.result;
   assert.ok(result, 'the match ended');

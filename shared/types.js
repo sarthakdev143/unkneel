@@ -12,10 +12,10 @@
 /** @typedef {[number, number, number]} Vec3Tuple  [x, y, z] metres (map data) */
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
-/** @typedef {'tdm'|'ffa'|'gungame'|'killconfirmed'|'rise'|'laststanding'|'chamber'} ModeId */
+/** @typedef {'tdm'|'ffa'|'bomb'|'sitehold'} ModeId */
 /** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'|'meridian'|'cinder'|'mantis'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
-/** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'|'prop'} CauseId  what dealt damage / killed */
+/** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'|'prop'|'bomb'} CauseId  what dealt damage / killed */
 
 // ================================================================ loadout ===
 
@@ -744,7 +744,7 @@
  * @property {[number, number]} teamScores  [ALPHA, BRAVO]
  * @property {ScoreRow[]} scores
  * @property {SweepInfo[]} sweeps
- * @property {Array<{id:number, x:number, y:number, z:number, team:number}>} tags  dog tags on the ground when the message is sent; empty outside Kill Confirmed
+ * @property {Array<{id:number, x:number, y:number, z:number, team:number}>} tags  the dog tags on the ground when the message is sent; always empty (Kill Confirmed is gone with the mode, 6.4 - the field waits for the purge wave)
  * @property {Array<{id:number, x:number, y:number, z:number}>} ammoDrops  ammo boxes on the ground when the message is sent; empty outside the modes that drop them (6.4a)
  * @property {boolean} guided      a newcomer's guided first match (6.1): recruit bots, nobody else seated; the client hides the room code and its Debrief says the ready line
  * @property {number} bounty      MOST WANTED: who holds the bounty when the message is built, 0 = nobody (6.4 "Bounty")
@@ -765,8 +765,8 @@
  * @property {number} hits      of those, the shots that damaged anyone (accuracy = hits / shots; the Match report)
  * @property {number} rises     RISE: times the player rose from the knees (0 in every other mode)
  * @property {number} finishes  RISE: downed enemies the player finished by hand (a bleed-out credit is not one)
- * @property {number} confirms   Kill Confirmed: the dog tags this player took from the enemy (0 in every other mode)
- * @property {number} denies     Kill Confirmed: the dog tags this player denied for a teammate (0 in every other mode)
+ * @property {number} confirms   Kill Confirmed's dog tags this player took from the enemy (always 0: the mode is gone, 6.4 - the field waits for the purge wave)
+ * @property {number} denies     Kill Confirmed's dog tags this player denied for a teammate (always 0: the mode is gone, 6.4 - the field waits for the purge wave)
  * @property {number} damage       health the player removed from other players (a hit counts what the victim had at most)
  * @property {number} damageTaken  health the player lost, to anyone or anything (a fall, its own grenade)
  * @property {number} aliveMs      ms the player was alive in the live phase (never the pre-round)
@@ -1001,7 +1001,7 @@
  * @property {number} surface  surface index
  */
 /**
- * Gun Game moved a player one rung. `up` is a promotion; false is a demotion.
+ * Gun Game moved a player one rung. `up` is a promotion; false is a demotion. **Gun Game is gone with the mode (6.4): the event is never sent.**
  * The victim of a demotion is already dead: the lower weapon is equipped on respawn.
  * @typedef {Object} RungEvent
  * @property {'rung'} type
@@ -1010,7 +1010,7 @@
  * @property {boolean} up
  */
 /**
- * A Kill Confirmed dog tag dropped where a player died.
+ * The bomb was handed to an attacker: the round's carrier.
  * @typedef {Object} BombCarryEvent
  * @property {'bombcarry'} type
  * @property {number} by    the attacker who carries the bomb
@@ -1060,7 +1060,7 @@
  * @property {number} x @property {number} y @property {number} z
  */
 /**
- * A Kill Confirmed dog tag dropped where a player died.
+ * A Kill Confirmed dog tag dropped where a player died. **Kill Confirmed is gone with the mode (6.4): the event is never sent.**
  * @typedef {Object} TagEvent
  * @property {'tag'} type
  * @property {number} id
@@ -1415,7 +1415,7 @@
  * @property {(id: number) => HeardSound[]} heard   drained on call
  * @property {() => Array<{id:number, kind:number, x:number, y:number, z:number, vx:number, vy:number, vz:number, owner:number, team:number, fuseLeft:number}>} projectiles
  * @property {() => SmokeState[]} smokes
- * @property {() => Array<{id:number, x:number, y:number, z:number, team:number, victim:number}>} tags  dog tags; empty outside Kill Confirmed
+ * @property {() => Array<{id:number, x:number, y:number, z:number, team:number, victim:number}>} tags  the dog tags; always empty (Kill Confirmed is gone, 6.4)
  * @property {(id: number) => number} flashedUntil  server ms
  * @property {(team: number) => Spawn[]} spawns     0 = FFA list
  * @property {() => number} random                  match-seeded [0, 1)
@@ -1435,8 +1435,8 @@
  * @property {number} hits       shots that damaged anyone (a shotgun blast is one)
  * @property {Record<CauseId, number>} killsBy  kills per cause
  * @property {Record<string, number>} medals  medal and streak step id -> times earned (ResultRow.medals; shared/medals.js medalXp prices each)
- * @property {number} confirms   Kill Confirmed tags taken from the enemy
- * @property {number} denies     Kill Confirmed tags denied for a teammate
+ * @property {number} confirms   Kill Confirmed's tags taken from the enemy (always 0: the mode is gone, 6.4)
+ * @property {number} denies     Kill Confirmed's tags denied for a teammate (always 0: the mode is gone, 6.4)
  * @property {number} [rises]    RISE: times the player rose from its knees (the rise challenge)
  * @property {number} [killXp]   what its kills earned, each priced by xpForKill as it happened (server/accounts/rules.js); absent = XP.KILL a kill
  * @property {number} bounties   MOST WANTED bounties this player ended (6.4 "Bounty")

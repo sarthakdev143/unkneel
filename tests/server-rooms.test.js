@@ -118,7 +118,7 @@ test('settings: host only, lobby only, every field validated, mode change re-tea
   h.drain();
   assert.deepEqual(a.conn.errors, []);
   assert.equal(b.room.settings.mode, 'ffa');
-  assert.equal(b.room.settings.scoreLimit, 5, 'the score limit follows the mode');
+  assert.equal(b.room.settings.scoreLimit, 25, 'the score limit follows the mode (Deathmatch\'s own default)');
   assert.equal(b.room.settings.timeLimit, 5);
   assert.equal(b.room.settings.isPublic, true);
   assert.ok(!('junk' in b.room.settings), 'unknown keys are ignored');
@@ -128,7 +128,7 @@ test('settings: host only, lobby only, every field validated, mode change re-tea
   a.send(C2S.UPDATE_SETTINGS, { settings: { mode: 'tdm' } });
   h.drain();
   assert.deepEqual(b.room.players.map((p) => p.team), [TEAM.ALPHA, TEAM.BRAVO], 'teams alternate in id order');
-  assert.equal(b.room.settings.scoreLimit, 5);
+  assert.equal(b.room.settings.scoreLimit, 50, 'and back to Classic\'s own default');
 
   a.send(C2S.START_MATCH);
   a.conn.errors.length = 0;
@@ -319,7 +319,7 @@ test('a join after a private match ended lands in the lobby (it played nothing: 
 });
 
 test('in a match the kit is bought, not chosen: a change is refused, a purchase is re-equipped in place', () => {
-  const h = createHarness({ humans: 2 });
+  const h = createHarness({ humans: 2, settings: { mode: 'bomb' } });
   const [a, b] = h.clients;
   h.run(0.5);
   assert.equal(h.match.phase, PHASE.PREROUND);
@@ -446,7 +446,7 @@ test('Quick Play takes the playing public match with the most humans, and never 
   // room: PLAY's pool).
   const host = fakeConn();
   const guest = fakeConn();
-  manager.handle(host, { t: C2S.CREATE_ROOM, name: 'Open Host', settings: { mapId: 'testrange', isPublic: true, botCount: 3, mode: 'rise' } });
+  manager.handle(host, { t: C2S.CREATE_ROOM, name: 'Open Host', settings: { mapId: 'testrange', isPublic: true, botCount: 3, mode: 'tdm' } });
   manager.handle(guest, { t: C2S.JOIN_ROOM, name: 'Open Guest', code: host.roomCode });
   manager.handle(host, { t: C2S.START_MATCH });
   const playing = manager.get(host.roomCode);

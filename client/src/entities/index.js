@@ -1,7 +1,6 @@
 // ctx.characters (CONTRACT 9.9): third-person soldiers for every remote
-// player, their corpses (and the local player's), name tags, Kill Confirmed
-// dog tags and the grenades in flight; emits the derived movement events of
-// remote players.
+// player, their corpses (and the local player's), name tags and the grenades
+// in flight; emits the derived movement events of remote players.
 //
 //   models/character/*   the soldier: skeleton, one skinned mesh, material, animator
 //   remotePlayers.js     one soldier per interpolated view, LOD, tags, derived events (and the killcam's
@@ -26,7 +25,6 @@ import { createSoldierPool } from './pool.js';
 import { createCorpses } from './corpses.js';
 import { createGrenades } from './grenades.js';
 import { createNameTags } from './nameTags.js';
-import { createDogTags } from './dogtags.js';
 import { createAmmoDrops } from './ammodrops.js';
 
 /**
@@ -84,8 +82,6 @@ export function createCharacters() {
   let corpses = null;
   /** @type {ReturnType<typeof createGrenades>|null} */
   let grenades = null;
-  /** @type {ReturnType<typeof createDogTags>|null} */
-  let dogtags = null;
   /** @type {ReturnType<typeof createAmmoDrops>|null} */
   let ammoDrops = null;
   /** MOST WANTED (6.4 "Bounty"): the marker, a chunk loaded with the first online match. @type {any} */
@@ -218,15 +214,7 @@ export function createCharacters() {
     players?.clear();
     corpses?.clear();
     grenades?.clear();
-    dogtags?.clear();
     ammoDrops?.clear();
-  }
-
-  /** A dog tag appeared, was taken, or expired. Take and end both drop the plate. */
-  function onDogTag(ev) {
-    if (!dogtags) return;
-    if (ev.action === 'spawn') dogtags.spawn(ev);
-    else dogtags.remove(ev.id);
   }
 
   /** An ammo box appeared, was taken, or expired. Take and end both drop the can. */
@@ -318,7 +306,6 @@ export function createCharacters() {
       on(EV.MATCH_CLOSED, clearWorld);
       on(EV.MATCH_READY, dropWarmSoldier);
       on(EV.MATCH_CLOSED, dropWarmSoldier);
-      on(EV.DOG_TAG, onDogTag);
       on(EV.AMMO_DROP, onAmmoDrop);
       on(EV.MATCH_INCOMING, (p) => {
         if (p?.match && !ctx.session?.offline) loadMarker();
@@ -357,16 +344,6 @@ export function createCharacters() {
       await env.materials.warmup();
       for (const lod of [0, 1]) soldierGeometry(lod, 0);
       await warmPrograms();
-      // Two shared plates. Compile both tints now, then hide them until a tag drops.
-      dogtags = createDogTags();
-      if (ctx.engine?.scene) ctx.engine.scene.add(dogtags.object);
-      dogtags.prime();
-      try {
-        await ctx.engine?.precompile?.(dogtags.object);
-      } catch (err) {
-        ctx.debug?.reportError?.('characters', err);
-      }
-      dogtags.clear();
       // One ammo can: compiled now, hidden until a kill leaves one.
       ammoDrops = createAmmoDrops();
       if (ctx.engine?.scene) ctx.engine.scene.add(ammoDrops.object);
@@ -391,10 +368,6 @@ export function createCharacters() {
       // A down in your killcam (7.5) puts your sidearm in your replay body's hands: its model is made now, behind the
       // loading screen (made at that frame it was a 100-500 ms stall on the HD 4000).
       if (loadout && WEAPONS[loadout.secondary]) env?.weapons.buildWeapon(loadout.secondary, ctx.game?.getPlayer?.(ctx.game.getLocalId?.())?.camo || 'stock');
-      const tags = match && match.tags;
-      if (dogtags && Array.isArray(tags)) {
-        for (let i = 0; i < tags.length; i++) dogtags.spawn(tags[i]);
-      }
       const boxes = match && match.ammoDrops;
       if (ammoDrops && Array.isArray(boxes)) {
         for (let i = 0; i < boxes.length; i++) ammoDrops.spawn(boxes[i]);
@@ -430,13 +403,10 @@ export function createCharacters() {
       }
       marker?.update(dt, players, ctx.game?.getMostWanted?.() || 0);
       grenades.update(dt);
-      const you = ctx.game?.getLocalId?.() || 0;
-      // Dog tags and ammo boxes are the live match's: out of the replay.
+      // The ammo boxes are the live match's: out of the replay.
       if (replaying) {
-        if (dogtags) dogtags.object.visible = false;
         if (ammoDrops) ammoDrops.object.visible = false;
       } else {
-        dogtags?.update(dt, ctx.game?.getTeamOf?.(you) || 0);
         ammoDrops?.update(dt);
       }
     },
@@ -471,11 +441,6 @@ export function createCharacters() {
       grenades?.dispose();
       marker?.dispose();
       marker = null;
-      if (dogtags) {
-        dogtags.object.removeFromParent();
-        dogtags.dispose();
-        dogtags = null;
-      }
       if (ammoDrops) {
         ammoDrops.object.removeFromParent();
         ammoDrops.dispose();

@@ -5,7 +5,7 @@
 // the app state is `loading`.
 
 import { EV } from '../../../shared/events.js';
-import { PHASE, ERR } from '../../../shared/constants.js';
+import { PHASE, ERR, MODE } from '../../../shared/constants.js';
 import { C2S, S2C, encode } from '../../../shared/protocol.js';
 import { sanitizeLoadout } from '../../../shared/loadouts.js';
 import { smokeAge } from '../../../shared/ballistics.js';
@@ -80,7 +80,6 @@ export function createSession(g) {
     g.bounty = 0;
     g.deathInfo = null;
     g.economy = null;
-    g.rise?.clear();
     g.localDead = false;
     g.localSpawned = false;
     g.spawnPending = false;
@@ -187,7 +186,8 @@ export function createSession(g) {
     if (g.silent()) return;
     let outcome = 'defeat';
     if (r.draw) outcome = 'draw';
-    else if ((r.mode === 'ffa' || r.mode === 'gungame' || r.mode === 'laststanding' || r.mode === 'chamber') ? r.winnerId === g.you : r.winnerTeam === g.getTeamOf(g.you)) outcome = 'victory';
+    // Deathmatch (6.4) names its winner; the other three name a side.
+    else if (r.mode === MODE.DEATHMATCH ? r.winnerId === g.you : r.winnerTeam === g.getTeamOf(g.you)) outcome = 'victory';
     const announce = () => bus.emit(EV.MATCH_END, { result: r, outcome });
     // The end-of-match moment (7.5): the outcome is known now, so its music and its hit start here, under the
     // replay that leads to the Debrief. MATCH_END still comes when the replay is over (the Debrief).
@@ -378,7 +378,8 @@ export function createSession(g) {
     });
     on(EV.UI_QUICK_PLAY, (p) => {
       saveName(p.name);
-      // PLAY sends no mode (the server's PLAY pool, Rise); Home's TEAM DEATHMATCH row asks for tdm (4.2).
+      // PLAY sends the mode the player chose on Home (4.2); the server's own PLAY pool takes it when
+      // the client sends none.
       request(C2S.QUICK_PLAY, { name: p.name, loadout: g.getLoadout(), mode: p.mode });
     });
     // Home's Cancel while a Quick Play is being answered: leave whatever room it lands in, unseen.

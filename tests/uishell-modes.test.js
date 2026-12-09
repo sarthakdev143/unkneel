@@ -1,13 +1,13 @@
 // The mode picker (2026-12-07, CONTRACT 9.12): the mode switcher. PLAY's corner names the mode it plays
-// and opens this picker; the picker holds a big card per mode, the chosen one lit, and its PLAY starts a
-// Quick match in the chosen mode. On the small DOM of tests/support/v3dom.js.
+// lit, and its PLAY starts a Quick match in the chosen mode. On the small DOM of tests/support/v3dom.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
-import { MODE_IDS } from '../shared/constants.js';
-import { HOME_MODES } from '../client/src/core/homeMode.js';
-import { installDom, textOf, focusName } from './support/v3dom.js';
+import { MODE_IDS, MODE_NAMES, MODE_TEAM_SIZE, DEFAULT_SCORE_LIMIT, DEFAULT_DEMOLITION_ROUNDS, MAX_PLAYERS } from '../shared/constants.js';
+import { HOME_MODES, DEFAULT_HOME_MODE } from '../client/src/core/homeMode.js';
+import { modeBrief, modeFacts } from '../client/src/ui/shell/model.js';
+import { installDom, textOf } from './support/v3dom.js';
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
 if (canStubCss) {
@@ -74,19 +74,30 @@ test('the picker: a card per mode, the chosen one lit, and each card says the mo
     await openPicker(shell);
     assert.equal(shell.getPanel(), 'modes', 'the picker is up');
     const list = cards(shellLayer);
-    assert.deepEqual(list.map((c) => c.dataset.id), ['mode-rise', 'mode-laststanding', 'mode-chamber', 'mode-tdm', 'mode-ffa', 'mode-gungame', 'mode-killconfirmed'], 'every mode the game has, one card each');
-    assert.ok(list[0].classList.contains('is-sel'), 'Rise is the chosen one to begin with');
-    assert.equal(list[0].getAttribute('aria-checked'), 'true', 'and the card says so');
-    assert.equal(list[1].getAttribute('aria-checked'), 'false', 'the others do not');
-    const tdm = card(list, 'mode-tdm');
-    assert.match(textOf(tdm), /Team Deathmatch/, 'the card names the mode');
-    assert.match(textOf(tdm), /First to \d+ rounds/, 'its numbers: the limit counts the rounds won (6.8)');
-    assert.match(textOf(tdm), /Crown against Unbowed/, 'and its rule');
-    const last = card(list, 'mode-laststanding');
-    assert.match(textOf(last), /Last Standing/, 'the Last Standing card names its mode');
-    assert.match(textOf(last), /First to 3 rounds/, 'and says what wins it');
-    assert.match(textOf(last), /round/i, 'and what a round is');
-    assert.match(textOf(card(list, 'mode-gungame')), /Climb the ladder/, 'Gun Game says its own rule');
+    assert.deepEqual(list.map((c) => c.dataset.id), HOME_MODES.map((id) => `mode-${id}`), 'every mode the game has, one card each, in the order the picker walks');
+    const chosen = card(list, `mode-${DEFAULT_HOME_MODE}`);
+    assert.ok(chosen.classList.contains('is-sel'), 'the default mode is the chosen one to begin with');
+    assert.equal(chosen.getAttribute('aria-checked'), 'true', 'and the card says so');
+    for (const c of list) {
+      if (c === chosen) continue;
+      assert.equal(c.getAttribute('aria-checked'), 'false', 'the others do not');
+    }
+    // Each card says what the mode IS: its name, the shape of the match, what it is won by and how long it runs.
+    for (const id of HOME_MODES) {
+      const text = textOf(card(list, `mode-${id}`));
+      const facts = modeFacts(id);
+      const size = MODE_TEAM_SIZE[id] ?? 0;
+      assert.match(text, new RegExp(MODE_NAMES[id].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `${id}: the card names its mode`);
+      assert.match(text, new RegExp(size ? `${size} v ${size}` : `${MAX_PLAYERS} SOLO`), `${id}: the card says the shape of the match`);
+      assert.ok(text.includes(facts.condition), `${id}: the card says what it is won by (${facts.condition})`);
+      assert.ok(text.includes(facts.length), `${id}: the card says how long it runs (${facts.length})`);
+      assert.ok(text.includes(modeBrief(id)), `${id}: the card says the mode's rule`);
+    }
+    // The win condition is the mode's own, and it is never the rounds of another mode.
+    assert.ok(textOf(card(list, 'mode-tdm')).includes(`FIRST TO ${DEFAULT_SCORE_LIMIT.tdm} KILLS`), 'Classic is won on kills');
+    assert.ok(textOf(card(list, 'mode-bomb')).includes('PLANT OR DEFUSE'), 'Demolition is won by the bomb');
+    assert.ok(textOf(card(list, 'mode-sitehold')).includes('HOLD THE SITE'), 'Stronghold is won by holding the site');
+    assert.ok(textOf(card(list, 'mode-bomb')).includes(`${DEFAULT_DEMOLITION_ROUNDS} ROUNDS`), 'Demolition says how many rounds');
     assert.deepEqual(sent, [], 'nothing asked for yet: a picker is not a match request');
   });
 });
@@ -98,13 +109,13 @@ test('a card chooses the mode: it lights, the foot says what PLAY will play, and
     const ffa = card(list, 'mode-ffa');
     dom.tap(ffa);
     assert.ok(ffa.classList.contains('is-sel'), 'the pressed card is the chosen one');
-    assert.ok(!list[0].classList.contains('is-sel'), 'and the old one is not');
+    assert.ok(!card(list, 'mode-tdm').classList.contains('is-sel'), 'and the old one is not');
     assert.equal(ffa.getAttribute('aria-checked'), 'true');
-    assert.match(textOf(shellLayer.querySelector('.sh-mode__note')), /Free-For-All/, 'the foot says what PLAY will play');
+    assert.match(textOf(shellLayer.querySelector('.sh-mode__note')), new RegExp(MODE_NAMES.ffa), 'the foot says what PLAY will play');
     assert.match(textOf(shellLayer.querySelector('[data-id="play-mode"]')), /Play/, 'the foot has a Play');
     // PLAY: the Quick match in the chosen mode, and the picker is gone.
     dom.tap(shellLayer.querySelector('[data-id="play-mode"]'));
-    assert.deepEqual(sent.at(-1), { name: 'Vik', mode: 'ffa' }, 'the Free-For-All pool');
+    assert.deepEqual(sent.at(-1), { name: 'Vik', mode: 'ffa' }, 'the Deathmatch pool');
     assert.equal(shell.getPanel(), null, 'and the picker closed itself');
   });
 });
@@ -117,40 +128,44 @@ test('the mode is remembered: PLAY\'s corner follows the choice, and the next Ho
     await withShell(async ({ shell, shellLayer, dom }) => {
       await openPicker(shell);
       const list = cards(shellLayer);
-      dom.tap(card(list, 'mode-gungame'));
+      dom.tap(card(list, 'mode-bomb'));
       // PLAY's corner, behind the picker, follows at once.
       const tag = shellLayer.querySelector('[data-id="modes"]');
-      assert.match(textOf(tag), /Gun Game/, "PLAY's corner follows the choice");
-      assert.equal(store.get('unkneel.homeMode'), 'gungame', 'the browser remembers it');
+      assert.match(textOf(tag), new RegExp(MODE_NAMES.bomb), "PLAY's corner follows the choice");
+      assert.equal(store.get('unkneel.homeMode'), 'bomb', 'the browser remembers it');
     });
     // The next Home opens on it.
     await withShell(async ({ shell, shellLayer }) => {
       await openPicker(shell);
       const list = cards(shellLayer);
-      assert.ok(card(list, 'mode-gungame').classList.contains('is-sel'), 'Gun Game is the chosen one to begin with');
-      assert.match(textOf(shellLayer.querySelector('[data-id="modes"]')), /Gun Game/, "and PLAY's corner names it");
+      assert.ok(card(list, 'mode-bomb').classList.contains('is-sel'), 'Demolition is the chosen one to begin with');
+      assert.match(textOf(shellLayer.querySelector('[data-id="modes"]')), new RegExp(MODE_NAMES.bomb), "and PLAY's corner names it");
     });
   } finally {
     globalThis.localStorage = saved;
   }
 });
 
-test('the keys walk the cards: Up and Down move the choice with them, and PLAY follows', opts, async () => {
+test('the keys walk the cards: the grid is two a row, so right is one plate and down is a row', opts, async () => {
   await withShell(async ({ shell, shellLayer, sent, dom }) => {
     await openPicker(shell);
     const list = cards(shellLayer);
     list[0].focus();
-    dom.press('ArrowDown');
-    assert.equal(dom.doc.activeElement, list[1], 'Down: the next card');
+    dom.press('ArrowRight');
+    assert.equal(dom.doc.activeElement, list[1], 'Right: the plate beside it');
     assert.ok(list[1].classList.contains('is-sel'), 'and the choice followed it');
-    dom.press('ArrowUp');
-    assert.equal(dom.doc.activeElement, list[0], 'Up: the card before');
+    dom.press('ArrowLeft');
+    assert.equal(dom.doc.activeElement, list[0], 'Left: the plate before it');
     assert.ok(list[0].classList.contains('is-sel'), 'the choice came back');
     dom.press('ArrowDown');
-    dom.press('ArrowDown');
-    dom.press('ArrowDown');
-    assert.equal(dom.doc.activeElement, card(list, 'mode-tdm'), 'and on');
-    assert.match(textOf(shellLayer.querySelector('.sh-mode__note')), /Team Deathmatch/, 'the foot follows the choice');
+    assert.equal(dom.doc.activeElement, list[2], 'Down: the plate a row down');
+    assert.ok(list[2].classList.contains('is-sel'), 'and the choice followed it');
+    dom.press('ArrowUp');
+    assert.equal(dom.doc.activeElement, list[0], 'Up: the row above');
+    dom.press('ArrowRight');
+    dom.press('ArrowRight');
+    assert.equal(dom.doc.activeElement, list[2], 'Right from the last of a row wraps to the first of the next');
+    assert.match(textOf(shellLayer.querySelector('.sh-mode__note')), new RegExp(MODE_NAMES[HOME_MODES[2]]), 'the foot follows the choice');
   });
 });
 
@@ -166,4 +181,5 @@ test('the picker offers every mode the wire has, and only those (one list, one o
   // nobody can choose: the two lists are the same set, and the picker walks HOME_MODES' order.
   assert.deepEqual([...HOME_MODES].sort(), [...MODE_IDS].sort(), 'the picker and the wire hold the same modes');
   assert.equal(new Set(HOME_MODES).size, HOME_MODES.length, 'no mode twice');
+  assert.ok(HOME_MODES.includes(DEFAULT_HOME_MODE), 'the default mode is one of them');
 });

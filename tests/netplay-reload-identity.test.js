@@ -28,6 +28,8 @@
 // 2026-12-05 (killcam, MOST WANTED): `buildId` and `protocol` only again (the killcam's `lag`, PROTOCOL 20,
 // and MOST WANTED's BOUNTY and SCORE.BOUNTY, PROTOCOL 21); every stream hash, the ammo and the events came
 // out as before.
+// 2026-12-09 (the four match types): `buildId` and `protocol` only again (the four modes' constants and the
+// bomb's wire, PROTOCOL 30); every stream hash, the ammo and the events came out as before.
 // 2026-11-30 (maps): `buildId` only, for the Cordon kit's props and the photo surfaces (BUILD_ID hashes the
 // prop and surface catalogues); every stream hash as before.
 // 2026-12-06 (the mode row): `buildId` only again, for the new shared constant QUICK_PLAY_MODES (one Quick
