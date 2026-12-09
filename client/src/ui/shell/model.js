@@ -240,6 +240,19 @@ const word = (s) => s.charAt(0) + s.slice(1).toLowerCase();
 /** "Crown against Unbowed": the two sides by their display names (TEAM_NAMES). */
 const VERSUS = `${word(TEAM_NAMES[TEAM.ALPHA])} against ${word(TEAM_NAMES[TEAM.BRAVO])}`;
 
+/**
+ * The mode's one line on a plate (CONTRACT 9.12): what the mode is, in the fewest words that
+ * still say it. The plate is small and four of them stand in a grid, so this is the brief's
+ * short form - the whole rule is the brief's, and the lobby's column says it.
+ * @param {'tdm'|'ffa'|'bomb'|'sitehold'} mode
+ */
+export function modeTagline(mode) {
+  if (mode === 'ffa') return 'Twelve of you, alone. The kills decide it: the first to the kill limit takes it.';
+  if (mode === 'bomb') return 'Five a side, in rounds: the attackers plant the bomb, the defenders defuse it.';
+  if (mode === 'sitehold') return 'Five a side, one place: the side that holds it scores a point a second.';
+  return 'Six a side. The kills decide it: the first side to the kill limit takes the match.';
+}
+
 /** What the mode asks of the player, for the loading screen. @param {'tdm'|'ffa'|'bomb'|'sitehold'} mode */
 export function modeBrief(mode) {
   if (mode === 'ffa') return 'Every operator for themselves, twelve of you. The kills decide it: the first to the kill limit takes the match.';

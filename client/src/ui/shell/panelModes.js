@@ -19,7 +19,7 @@ import { EV } from '../../../../shared/events.js';
 import { MODE_NAMES } from '../../../../shared/constants.js';
 import { h, setClass, setText, focusEl } from './dom.js';
 import { dialog } from './frame.js';
-import { modeBrief, modeFacts } from './model.js';
+import { modeTagline, modeFacts } from './model.js';
 import { armClick } from './menuNav.js';
 import { claimCallsign } from './callsign.js';
 import { HOME_MODES, readHomeMode, writeHomeMode, modeGlyph } from './homeMode.js';
@@ -46,7 +46,7 @@ export function createModesPanel(ctx, shell) {
       ]),
       h('span.sh-mode__condition', { text: facts.condition }),
       h('span.sh-mode__length', { text: facts.length }),
-      h('span.sh-mode__rule', { text: modeBrief(id) }),
+      h('span.sh-mode__rule', { text: modeTagline(id) }),
       h('span.sh-mode__sides', { 'aria-hidden': 'true' }, [h('i'), h('i')]),
     ]);
     armClick(card, () => choose(id));

@@ -95,6 +95,25 @@ async function newPage(init = '') {
   return page;
 };
 
+/**
+ * The picker as it stands: the plates, and whether every one of them is on the screen. The grid is
+ * four plates in two rows, and the smallest window the game promises (1280 x 720) has to hold them
+ * all: a plate cut off by the foot reads as a broken picker, not as a page to scroll.
+ * @param {any} page
+ */
+const pickerFit = (page) => page.evaluate(() => {
+  const body = document.querySelector('.sh-modal--modes .sh-dialog__body');
+  const cards = [...document.querySelectorAll('.sh-mode__grid .sh-mode__card')];
+  const last = cards[cards.length - 1].getBoundingClientRect();
+  const box = body.getBoundingClientRect();
+  return {
+    plates: cards.length,
+    lastBottom: Math.round(last.bottom),
+    bodyBottom: Math.round(box.bottom),
+    scrolls: body.scrollHeight - body.clientHeight,
+  };
+});
+
 /** The page script of a browser that plays this mode (the browser's own choice, CONTRACT 4.2). */
 const chooses = (mode) => `try { localStorage.setItem('unkneel.homeMode', '${mode}'); } catch {}`;
 
@@ -109,6 +128,10 @@ const base = `http://127.0.0.1:${PORT}/`;
   await page.click('[data-id="modes"]');
   await page.waitForSelector('.sh-mode__grid', { timeout: 15000 });
   if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, 'mode-picker.png') });
+  const fit = await pickerFit(page);
+  check('the picker: every plate stands on the screen, without a scroll',
+    fit.plates === HOME_MODES.length && fit.lastBottom <= fit.bodyBottom + 1 && fit.scrolls <= 1,
+    `the last plate ends at ${fit.lastBottom}, the body at ${fit.bodyBottom}, ${fit.scrolls} px of scroll`);
   // The grid: one plate per mode, in the order Home offers them (HOME_MODES), and the browser's own
   // choice lit. Each plate says what its mode IS, so it is read against the shared tables.
   const plates = await page.evaluate(() => [...document.querySelectorAll('.sh-mode__grid .sh-mode__card')].map((c) => ({
@@ -149,6 +172,26 @@ const base = `http://127.0.0.1:${PORT}/`;
     playing ? `room mode ${playing.settings.mode}, match mode ${playing.match.mode.id}` : 'no match');
   if (playing) check('the picker: the score limit is that mode\'s default', playing.settings.scoreLimit === DEFAULT_SCORE_LIMIT.ffa, `limit ${playing.settings.scoreLimit}`);
   await page.close();
+}
+
+// ------------------------------- 1b: the picker in the smallest window --
+{
+  // 1280 x 720 is the smallest window the game promises: the four plates stand on the screen there too.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(base, { waitUntil: 'load' });
+  await page.waitForSelector('[data-id="play"]', { timeout: 60000 });
+  await page.click('[data-id="modes"]');
+  await page.waitForSelector('.sh-mode__grid', { timeout: 15000 });
+  const fit = await pickerFit(page);
+  check('the picker at 1280 x 720: every plate stands on the screen, without a scroll',
+    fit.plates === HOME_MODES.length && fit.lastBottom <= fit.bodyBottom + 1 && fit.scrolls <= 1,
+    `the last plate ends at ${fit.lastBottom}, the body at ${fit.bodyBottom}, ${fit.scrolls} px of scroll`);
+  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, 'mode-picker-720.png') });
+  await page.close();
+  await context.close();
 }
 
 // ------------------------------------------------------- 2: the private room panel --

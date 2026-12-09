@@ -26,20 +26,22 @@
   padding: calc(16 * var(--u)) calc(18 * var(--u)) calc(18 * var(--u));
 }
 
-/* The glyph on its plate: the mode's mark, big enough to be told apart at a glance. */
+/* The glyph on its plate: the mode's mark, big enough to be told apart at a glance and small
+   enough that four plates stand in the dialog without a scroll (1280 x 720 is the smallest
+   window the game promises). */
 .sh-mode__icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: calc(64 * var(--u));
-  height: calc(64 * var(--u));
+  width: calc(48 * var(--u));
+  height: calc(48 * var(--u));
   color: var(--bl-color-text-2);
   background: rgba(236, 234, 230, 0.06);
   box-shadow: inset 0 0 0 1px rgba(236, 234, 230, 0.14);
 }
 .sh-mode__glyph {
-  width: calc(34 * var(--u));
-  height: calc(34 * var(--u));
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
   fill: currentColor;
 }
 /* The chosen mode: the plate takes the accent, like the notch the tile carries. */

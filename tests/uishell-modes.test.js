@@ -6,7 +6,7 @@ import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { MODE_IDS, MODE_NAMES, MODE_TEAM_SIZE, DEFAULT_SCORE_LIMIT, DEFAULT_DEMOLITION_ROUNDS, MAX_PLAYERS } from '../shared/constants.js';
 import { HOME_MODES, DEFAULT_HOME_MODE } from '../client/src/core/homeMode.js';
-import { modeBrief, modeFacts } from '../client/src/ui/shell/model.js';
+import { modeTagline, modeFacts } from '../client/src/ui/shell/model.js';
 import { installDom, textOf } from './support/v3dom.js';
 
 const canStubCss = typeof nodeModule.registerHooks === 'function';
@@ -91,7 +91,7 @@ test('the picker: a card per mode, the chosen one lit, and each card says the mo
       assert.match(text, new RegExp(size ? `${size} v ${size}` : `${MAX_PLAYERS} SOLO`), `${id}: the card says the shape of the match`);
       assert.ok(text.includes(facts.condition), `${id}: the card says what it is won by (${facts.condition})`);
       assert.ok(text.includes(facts.length), `${id}: the card says how long it runs (${facts.length})`);
-      assert.ok(text.includes(modeBrief(id)), `${id}: the card says the mode's rule`);
+      assert.ok(text.includes(modeTagline(id)), `${id}: the card says the mode's rule`);
     }
     // The win condition is the mode's own, and it is never the rounds of another mode.
     assert.ok(textOf(card(list, 'mode-tdm')).includes(`FIRST TO ${DEFAULT_SCORE_LIMIT.tdm} KILLS`), 'Classic is won on kills');
