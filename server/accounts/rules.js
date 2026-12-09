@@ -112,7 +112,6 @@ export const CHALLENGES = Object.freeze([
   core('d_matches', 'Play 3 matches', 'matches', 3, 500),
   core('d_streak', 'Get a 5-kill streak', 'streak', 5, 600, 'max'),
   // Rises happen only in Rise: a style daily, so every core one moves in any default (PLAY) match.
-  style('d_rise', 'Rise 3 times', 'rises', 3, 700),
   style('d_knife', 'Get 2 knife kills', 'knife', 2, 700),
   style('d_ar', 'Get 15 kills with assault rifles', 'class:ar', 15, 600),
   style('d_smg', 'Get 15 kills with SMGs', 'class:smg', 15, 600),
@@ -204,8 +203,6 @@ export function metricValue(metric, t) {
       return t.counted ? 1 : 0;
     case 'streak':
       return t.bestStreak;
-    case 'rises':
-      return t.rises || 0;
     default:
       return metric.startsWith('class:') ? classKills(t.killsBy, metric.slice(6)) : 0;
   }
@@ -243,8 +240,7 @@ export function advance(def, before, value) {
 }
 
 /**
- * The lines a match pays as it is played (kills, assists, and the dead Kill Confirmed's confirms and
- * denies, always zero) at
+ * The lines a match pays as it is played (kills and assists) at
  * a factor, each rounded on its own: [key, label, count, xp]. scoreMatch and liveXp share it, so the
  * live level-up adds up exactly what the record will.
  * @param {MatchTally} t @param {number} factor
@@ -252,13 +248,9 @@ export function advance(def, before, value) {
  */
 function playLines(t, factor) {
   const scale = (xp) => (factor === 1 ? xp : Math.round(xp * factor));
-  const confirms = t.confirms || 0;
-  const denies = t.denies || 0;
   return [
     ['kills', 'Kills', t.kills, scale(killsXp(t))],
     ['assists', 'Assists', t.assists, scale(t.assists * XP.ASSIST)],
-    ['confirms', 'Confirms', confirms, scale(confirms * XP.CONFIRM)],
-    ['denies', 'Denies', denies, scale(denies * XP.DENY)],
     // MOST WANTED (6.4 "Bounty"): each bounty this player ended.
     ['bounty', (t.bounties || 0) === 1 ? 'Bounty' : 'Bounties', t.bounties || 0, scale((t.bounties || 0) * XP.BOUNTY)],
   ];
@@ -266,7 +258,7 @@ function playLines(t, factor) {
 
 /**
  * What the record is sure to pay for the play so far, at `factor` (CONTRACT 6.7, the live level):
- * the kill, assist, confirm and deny lines. The end adds only more (a win, the completion, the
+ * the kill and assist lines. The end adds only more (a win, the completion, the
  * first of the day, challenges), never less, as long as `factor` is the guaranteed one.
  * @param {MatchTally} t the match so far @param {number} factor guaranteedFactor
  */

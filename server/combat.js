@@ -3,7 +3,7 @@
 // place health changes. Nothing here allocates per shot except the event
 // records that travel in the next snapshot.
 
-import { ZONE, HIT_KIND, RAY, PROJECTILE_RADIUS, MAX_PLAYERS, PHASE, RISE, PROP_BLAST, PROP_DAMAGE_SCALE } from '../shared/constants.js';
+import { ZONE, HIT_KIND, RAY, PROJECTILE_RADIUS, MAX_PLAYERS, PHASE, PROP_BLAST, PROP_DAMAGE_SCALE } from '../shared/constants.js';
 import { PROPS } from '../shared/props.js';
 import { WEAPONS, EQUIPMENT, causeIndex, meleeParams } from '../shared/weapons.js';
 import { spreadDirection, computeDamage, explosionDamage, flashEffect, meleeDamage, meleeTarget } from '../shared/ballistics.js';
@@ -15,7 +15,6 @@ import { postureOffset } from '../shared/sim/posture.js';
 import { dirFromAngles } from '../shared/math.js';
 import { killPlayer, logDamage } from './scoring.js';
 import { BLAST_AVOID_MS } from './spawns.js';
-import { dropsOnLethal, dropPlayer, finishDowned, riseIfDowned, inGrace } from './downs.js';
 import { weaponTally } from './matchStats.js';
 import { closeSwap } from './spawnSwap.js';
 
@@ -69,9 +68,9 @@ let _pelletCount = 0;
 
 /**
  * Living enemies of `shooter` that can be damaged, each where (and facing the
- * way) the shooter saw it (history at `rewindTime`). Teammates, spawn-protected
- * players and downed players in their grace (RISE) are not targets and do not
- * block bullets; after the result (PHASE.POST) nobody is.
+ * way) the shooter saw it (history at `rewindTime`). Teammates and spawn-protected
+ * players are not targets and do not block bullets; after the result (PHASE.POST)
+ * nobody is.
  */
 function gatherTargets(match, shooter, rewindTime) {
   let n = 0;
@@ -84,7 +83,7 @@ function gatherTargets(match, shooter, rewindTime) {
   for (const target of match.players.values()) {
     if (target === shooter || !target.hasEntity || n >= SLOTS) continue;
     const t = target.state;
-    if (!t.alive || t.spawnProt > 0 || !match.mode.isEnemy(shooter.state, t) || (t.downed && inGrace(match, target))) continue;
+    if (!t.alive || t.spawnProt > 0 || !match.mode.isEnemy(shooter.state, t)) continue;
     if (match.history.sample(target.id, rewindTime, _pose)) {
       _tx[n] = _pose.x;
       _ty[n] = _pose.y;
@@ -472,14 +471,11 @@ export function stepProjectiles(match, dt) {
 }
 
 /**
- * The one place health changes. Spawn protection, and a downed player's grace
- * (RISE), block everything except fall / world damage (no `hit` event either).
+ * The one place health changes. Spawn protection blocks everything except fall /
+ * world damage (no `hit` event either).
  * Once the match is decided (PHASE.POST: the rest of that tick, after which it
  * is never stepped again) nothing is hurt any more, and the scores stay what
  * the result said.
- * In a mode with downs (RISE, server/downs.js) lethal damage decides between a
- * drop and an elimination BEFORE the `hit` goes out: a drop's hit is not
- * `fatal` and reports the down health; a downed player's elimination is a finish.
  * @param {import('./match.js').Match} match
  * @param {any} victim MatchPlayer
  * @param {number} attackerId 0 = the world
@@ -494,16 +490,12 @@ export function applyDamage(match, victim, attackerId, amount, cause, zone, px, 
   if (!victim.hasEntity || !s.alive || !(amount > 0) || match.phase === PHASE.POST) return;
   const environmental = cause === 'fall' || cause === 'world';
   if (s.spawnProt > 0 && !environmental) return;
-  const downed = s.downed;
-  if (downed && !environmental && inGrace(match, victim)) return;
   const time = match.time;
   const before = s.health;
   s.health -= amount;
-  // RISE: any headshot finishes a downed player, whatever its damage.
-  if (downed && zone === ZONE.HEAD && !environmental && attackerId !== victim.id && s.health > 0) s.health = 0;
   // The match report's damage: the health this hit removed, never more than the victim had (an
-  // overkill, the kill plane's 1000, a drop's reset to the down health count nothing extra). Dealt
-  // only to another player's hand; taken from anything.
+  // overkill and the kill plane's 1000 count nothing extra). Dealt only to another player's hand;
+  // taken from anything.
   const removed = Math.round(before - Math.max(s.health, 0));
   victim.damageTaken += removed;
   if (attackerId && attackerId !== victim.id && !environmental) {
@@ -522,20 +514,10 @@ export function applyDamage(match, victim, attackerId, amount, cause, zone, px, 
   }
   if (attackerId && attackerId !== victim.id && !environmental) logDamage(victim, attackerId, amount, time);
   const lethal = s.health <= 0;
-  const drop = lethal && match.mode.downs === true && dropsOnLethal(s, cause, zone);
-  const fatal = lethal && !drop;
   const source = environmental ? 0 : attackerId;
   match.emit({
     type: 'hit', victim: victim.id, attacker: source, dmg: Math.round(amount), zone,
-    x: px, y: py, z: pz, hp: drop ? RISE.DOWN_HEALTH : Math.ceil(Math.max(s.health, 0)), fatal, cause: causeIndex(cause), sx, sy, sz,
+    x: px, y: py, z: pz, hp: Math.ceil(Math.max(s.health, 0)), fatal, cause: causeIndex(cause), sx, sy, sz,
   });
-  if (drop) {
-    dropPlayer(match, victim, source, cause, sx, sy, sz);
-  } else if (fatal && downed) {
-    finishDowned(match, victim, source, cause, zone === ZONE.HEAD, sx, sy, sz, false);
-  } else if (fatal) {
-    killPlayer(match, victim, source, cause, zone === ZONE.HEAD, sx, sy, sz, true);
-    // RISE: an elimination from the knees (a headshot, a knife) rises its author too.
-    if (match.mode.downs === true && source && source !== victim.id) riseIfDowned(match, match.players.get(source) || null, victim.id);
-  }
+  if (fatal) killPlayer(match, victim, source, cause, zone === ZONE.HEAD, sx, sy, sz);
 }

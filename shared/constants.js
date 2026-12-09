@@ -58,8 +58,15 @@ export const GAME_VERSION = '1.0.0';
  *     played in rounds), and the score a side holds is the rounds it has won - the score limit counts them.
  * 29: the economy (6.9): the `buy` client message (`{slot, id}`) and the `economy` server message (the
  *     credits, the loss streak, the kit and what was paid for each slot in the buy phase).
+ * 30: the RISE machinery is gone (6.4): `PlayerState.downed` and PFLAG.DOWNED, the `down`, `finish` and
+ *     `rise` events, the ResultRow's `downs`, `drops`, `finishes` and `rises`, the Kill Confirmed dog
+ *     tags (the `tag`, `tagtake` and `tagend` events and the live tags on `matchStart`), `SCORE.CONFIRM`
+ *     and `SCORE.DENY`, and POTM's `CLEANUP` and `RISE` are gone. A player who is hit hard is eliminated.
+ * 31: the bomb's own progress (6.10): the `bomb` server message tells the player doing the job how far
+ *     it has come - the kind ('plant' or 'defuse') and the server's progress in ms. The bomb's state
+ *     itself stays on its events; only the progress is a message.
  */
-export const PROTOCOL_VERSION = 30;
+export const PROTOCOL_VERSION = 32;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -68,9 +75,10 @@ export const PROTOCOL_VERSION = 30;
  * 2: engine-independent trigonometry (detSinCos) on the whole simulation path.
  * 3: fall gravity × FALL_GRAVITY_MULT and the landing slow-down (CONTRACT 5.2 rules 7, 9).
  * 4: lean: blend, gates, head sweep (CONTRACT 5.2 rule 14), the leaned eye and hit zones
- * 5: RISE: a downed player kneels (CROUCH held), cannot move, lean, jump, knife or throw, and holds the sidearm
+ * 6: the RISE kneel is gone: the sim holds no downed state (the pose's downed lean and the
+ *    PFLAG.DOWNED bit are out), so a player who is hit hard is eliminated as in every other mode
  */
-export const SIM_REVISION = 5;
+export const SIM_REVISION = 6;
 
 // ---------------------------------------------------------------- time ----
 export const TICK_RATE = 60;
@@ -320,24 +328,10 @@ export const SPAWN_PROTECTION = 1.5;
  */
 export const SPAWN_SWAP_MS = 5000;
 export const CORPSE_LINGER = 10;
-/**
- * RISE (CONTRACT 6.4, Rise): lethal body, limb or blast damage drops a player to the knees instead
- * of killing. Seconds and health points; tuned in bot-only matches to about 25-35% of downs ending
- * in a rise (tools/rise-rate.mjs). Since the grace ends at the downed player's own first shot
- * (2026-11-23 review), 12-match screens: 1.5 / 45 / 6 rose 19.3%, 1.5 / 70 / 6 21.4%, 1.5 / 70 / 9
- * 25.3% (these; by tier 19%, 24%, 33%), 1.5 / 100 / 10 26.2%, 2.5 / 70 / 8 21.0%.
- *   GRACE            after the drop nothing hurts the downed player (the burst that dropped them ends);
- *                    its own first shot ends it
- *   DOWN_HEALTH      health on the knees: damage past it, or any headshot, finishes
- *   BLEED_OUT        on the knees this long, the player bleeds out (the dropper is credited)
- *   RISE_HEALTH      health after a rise
- *   RISE_PROTECTION  spawn-style protection after a rise; a shot ends it at once
- */
-export const RISE = Object.freeze({ GRACE: 1.5, DOWN_HEALTH: 70, BLEED_OUT: 9, RISE_HEALTH: 50, RISE_PROTECTION: 0.5 });
 export const KILL_PLANE_MARGIN = 6; // below bounds.min.y - this => death by 'world'
 
 // ------------------------------------------------------------- scoring ----
-export const SCORE = Object.freeze({ KILL: 100, HEADSHOT: 25, ASSIST: 50, CONFIRM: 100, DENY: 50, BOUNTY: 150 });
+export const SCORE = Object.freeze({ KILL: 100, HEADSHOT: 25, ASSIST: 50, BOUNTY: 150 });
 export const ASSIST_MIN_DAMAGE = 30;
 export const ASSIST_WINDOW = 8;
 // Medals (CONTRACT 6.4 Medals, 13.6): decided by the server from the facts of each kill (shared/medals.js).
@@ -373,20 +367,18 @@ export const MINIMAP_FIRE_PING = 2;
  * Play of the Match (CONTRACT 7.5 "Play of the Match"): the points every client gives the match's moments, from the
  * same kill stream, so every client picks the same one (here, in BUILD_ID's hash: two builds that play together score
  * alike; REVISION is bumped when the scoring code changes without a number here). A moment is one player's chain of
- * takedowns (a kill, or RISE's drop), each within MULTIKILL_WINDOW s of the one before and CHAIN_SPAN s of the first.
- *   TAKEDOWN  each enemy taken down in the chain (counted once: a drop and its finish are one)
- *   CLEANUP   RISE: finishing an enemy somebody else dropped (not a takedown of the chain's count)
+ * takedowns (a kill), each within MULTIKILL_WINDOW s of the one before and CHAIN_SPAN s of the first.
+ *   TAKEDOWN  each enemy taken down in the chain
  *   DOUBLE, TRIPLE, QUAD, FIVE  the multi-takedown bonus by the chain's count; MORE for each one past five
  *   HEADSHOT, LONGSHOT (LONGSHOT_DISTANCE m and over), KNIFE  for each takedown so made
- *   RISE      a rise in the chain: a takedown made from the knees (RISE's comeback)
  *   BOUNTY    MOST WANTED's bounty ended in the chain (its `bounty` event, when it exists)
  *   CLUTCH    a kill made with CLUTCH_HP health or less (kill.killerHp), once a chain
  *   DECIDER   the kill that won the match on its score limit (MatchResult.reason 'score')
  *   REVENGE   for each kill with the REVENGE medal
  */
 export const POTM = Object.freeze({
-  REVISION: 1, CHAIN_SPAN: 5, TAKEDOWN: 100, CLEANUP: 40, DOUBLE: 150, TRIPLE: 400, QUAD: 700, FIVE: 1000, MORE: 300,
-  HEADSHOT: 40, LONGSHOT: 120, KNIFE: 80, RISE: 350, BOUNTY: 300, CLUTCH_HP: 25, CLUTCH: 150, DECIDER: 250, REVENGE: 50,
+  REVISION: 2, CHAIN_SPAN: 5, TAKEDOWN: 100, DOUBLE: 150, TRIPLE: 400, QUAD: 700, FIVE: 1000, MORE: 300,
+  HEADSHOT: 40, LONGSHOT: 120, KNIFE: 80, BOUNTY: 300, CLUTCH_HP: 25, CLUTCH: 150, DECIDER: 250, REVENGE: 50,
 });
 
 /**
@@ -414,7 +406,6 @@ export const MEDAL = Object.freeze({
   HUMILIATION: 16384,
   COMEBACK: 32768,
   BUZZER_BEATER: 65536,
-  UNKNEELED: 131072,
   SHUTDOWN: 262144,
 });
 /**
@@ -423,7 +414,6 @@ export const MEDAL = Object.freeze({
  * when `voice`); `voice` names the medals the announcer speaks.
  */
 export const MEDALS = Object.freeze([
-  Object.freeze({ id: 'unkneeled', bit: 131072, name: 'UNKNEELED', tier: 'rare', voice: true }),
   Object.freeze({ id: 'massacre', bit: 128, name: 'MASSACRE', tier: 'rare', voice: true }),
   Object.freeze({ id: 'quad_kill', bit: 64, name: 'QUAD KILL', tier: 'rare', voice: true }),
   Object.freeze({ id: 'shutdown', bit: 262144, name: 'SHUTDOWN', tier: 'rare', voice: true }),
@@ -583,7 +573,6 @@ export const PFLAG = Object.freeze({
   EQUIP: 1024, // cooking or winding up a grenade
   MELEE: 2048, // knife swing in progress
   STAB: 4096, // ... and it is a stab (meleeKind STAB): others can show the stab from its first tick
-  DOWNED: 8192, // RISE: on the knees with the sidearm (PlayerState.downed)
 });
 export const FIRING_FLAG_MS = 150;
 
@@ -730,7 +719,7 @@ export const DEFAULT_TIME_LIMIT_BY_MODE = Object.freeze({ tdm: 10, ffa: 10, bomb
 /** Is this mode played in rounds? @param {string} mode */
 export const isRoundMode = (mode) => ROUND_MODES.includes(mode);
 
-/** Ammo drops from a kill (TDM, FFA, Kill Confirmed and RISE). Server-owned; the sim does not see them. */
+/** Ammo drops from a kill (the three modes without a break: Classic, Deathmatch and Stronghold). Server-owned; the sim does not see them. */
 export const AMMO_DROP_RADIUS = 1.2;
 export const AMMO_DROP_LIFE_MS = 30000;
 /** A flat can resting on the floor: this far above the surface its centre sits. */

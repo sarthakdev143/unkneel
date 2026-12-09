@@ -99,8 +99,6 @@ export const PLAYER_STATE_FIELDS = Object.freeze([
   ['meleeKind', 'n', MELEE_KIND.QUICK],
   // A melee press made during the cooldown, after the strike: 0 none, else MELEE_KIND + 1 (CONTRACT 5.3 rule 3).
   ['meleeBuffer', 'n', 0],
-  // RISE (CONTRACT 6.4): on the knees with the sidearm. Only the server sets or clears it; the sim reads it (5.4).
-  ['downed', 'b', false],
 ]);
 
 /** @param {number} [id] @returns {PlayerState} a dead, zeroed state with the default loadout */
@@ -263,7 +261,6 @@ export function reequipInPlace(s, loadout) {
 /** Mark a player dead and stop every running action. Position is kept (corpse / death cam). */
 export function killPlayerState(s) {
   s.alive = false;
-  s.downed = false;
   s.health = 0;
   s.spawnProt = 0;
   s.vx = 0;
@@ -328,50 +325,6 @@ function stopHands(s) {
   s.meleeBuffer = 0;
 }
 
-/**
- * RISE: lethal damage dropped the player to the knees (CONTRACT 6.4). Every running action stops as
- * at a death; the body keeps its position and its fall; the sidearm comes up with its own draw and
- * its magazine as it was (a sidearm already in the hands stays up); the health is the down health.
- * Only the server calls this; the sim then holds the kneel (5.4).
- * @param {PlayerState} s @param {number} health the down health
- * @returns {PlayerState} s
- */
-export function downPlayerState(s, health) {
-  const drawn = s.slot === 1 && s.nextSlot < 0 && s.switchTimer <= 0;
-  stopHands(s);
-  s.downed = true;
-  s.health = health;
-  s.spawnProt = 0;
-  s.sprinting = false;
-  s.tacSprinting = false;
-  s.sliding = false;
-  s.slideTimer = 0;
-  s.mantleTimer = 0;
-  s.lean = 0;
-  s.crouched = true;
-  if (!drawn) {
-    s.slot = 1;
-    s.switchTimer = WEAPONS[s.weapons[1]].drawTime;
-  }
-  return s;
-}
-
-/**
- * RISE: back on the feet (CONTRACT 6.4): the rise health, the primary coming up in the hands, and
- * spawn-style protection that a shot ends (stepPlayer rule 4). Only the server calls this.
- * @param {PlayerState} s @param {number} health @param {number} protection seconds
- * @returns {PlayerState} s
- */
-export function risePlayerState(s, health, protection) {
-  stopHands(s);
-  s.downed = false;
-  s.health = health;
-  s.spawnProt = protection;
-  s.slot = 0;
-  s.switchTimer = WEAPONS[s.weapons[0]].drawTime;
-  return s;
-}
-
 // ------------------------------------------------------- held weapon ----
 // Slots 0 and 1 are the guns of `weapons`; KNIFE_SLOT (2) is the knife, which
 // has no entry in the gun arrays. Every reader of "the weapon in the hands"
@@ -420,7 +373,6 @@ export function playerFlags(s, firing) {
   if (s.switchTimer > 0) f |= PFLAG.SWITCHING;
   if (s.equipPhase === EQUIP_PHASE.COOK || s.equipPhase === EQUIP_PHASE.WINDUP) f |= PFLAG.EQUIP;
   if (s.meleeTimer > 0) f |= s.meleeKind === MELEE_KIND.STAB ? PFLAG.MELEE | PFLAG.STAB : PFLAG.MELEE;
-  if (s.downed) f |= PFLAG.DOWNED;
   return f;
 }
 

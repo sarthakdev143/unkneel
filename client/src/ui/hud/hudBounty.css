@@ -2,7 +2,7 @@
    the same brass as its marker over the head and its diamond on the minimap. */
 
 /* The killfeed's lines: "A is MOST WANTED", "B ended A's BOUNTY". Words in place of the weapon, the last
-   ones in the brass caps (as RISE's gold UNKNEELED). */
+   ones in the brass caps (as the gold of the rare tier). */
 .hud-feed__box.is-bounty .hud-feed__glyph {
   display: none;
 }

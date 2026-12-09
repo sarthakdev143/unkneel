@@ -461,7 +461,7 @@ export function createAudio(opts = {}) {
       // The stamina pool (CONTRACT 5.2 rule 13) of the predicted local player, full when nobody is alive.
       const st = ctx.game?.getLocalState?.();
       const living = !!(v && v.active && v.alive && st);
-      vitals.update(dt, hp, living ? st.stamina : 1, living ? st.winded : false, living && v.downed === true);
+      vitals.update(dt, hp, living ? st.stamina : 1, living ? st.winded : false);
       // The world's time factor (7.5): before the early return, so a muted game still keeps its rate.
       applyTimeScale(dt);
       if (!isRunning()) return;

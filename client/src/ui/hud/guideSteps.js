@@ -16,7 +16,6 @@
  * @property {number} t          seconds, any monotonic clock
  * @property {boolean} live      the round is live (the pre-round has the controls card)
  * @property {boolean} alive
- * @property {boolean} [downed] RISE: alive on the knees (PlayerState.downed): not fighting, nothing is taught
  * @property {boolean} [card]   the controls card is up (its first seconds of live play): it has the screen
  * @property {number} mag        rounds in the magazine of the gun in the hands (-1: no gun, the knife)
  * @property {number} magSize
@@ -33,15 +32,13 @@
  * @property {(F: GuideFrame, g: {passed: (id: string) => boolean}) => boolean} when
  */
 
-// On the knees (RISE, the guided first match's mode) a player cannot move, sprint or throw: no prompt,
-// and the HUD's own Rise line has the screen. A prompt shown goes, and comes back after the rise.
 // Nor while the controls card is up: MOVE would repeat its "MOVE WASD" (firstrun-1 review); each wait
 // starts when the card goes.
-const fighting = (F) => F.live && F.alive && !F.downed && !F.card;
+const fighting = (F) => F.live && F.alive && !F.card;
 
 /**
  * In the order they are taught; the first relevant one wins. The essentials only, then nothing (firstmin-1:
- * seven prompts in 43 s taught keys, not the goal, and "Throw a frag" downed a newcomer with their own frag).
+ * seven prompts in 43 s taught keys, not the goal, and "Throw a frag" knocked a newcomer down with their own frag).
  * Sprint, crouch, the sidearm, frags and the scoreboard are never prompted: Settings > Controls lists them.
  * No CHANGE LOADOUT either: dead, the death card says it itself ([L] CHANGE LOADOUT, firstrun-1).
  * @type {ReadonlyArray<Readonly<StepDef>>}

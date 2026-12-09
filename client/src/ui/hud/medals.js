@@ -24,12 +24,11 @@ const RANK = Object.freeze({ common: 1, skill: 2, rare: 3 });
 const TIER_CLASS = Object.freeze({ common: 'is-common', skill: 'is-skill', rare: 'is-rare' });
 
 /**
- * The killfeed word of a kill: its best rare medal or rare streak step. The Rise medal (UNKNEELED)
- * is not one of them: no mode of 6.4 is played on your knees, so it never carries a word in the feed.
+ * The killfeed word of a kill: its best rare medal or rare streak step.
  */
 export function feedTag(bits, streak) {
   const k = killMedals(bits, streak);
-  const rare = k.ids.filter((id) => id !== 'unkneeled' && medalTier(id) === 'rare');
+  const rare = k.ids.filter((id) => medalTier(id) === 'rare');
   let best = null;
   for (const id of rare) if (!best || medalInfo(id).rank < medalInfo(best).rank) best = id;
   if (!best) return '';

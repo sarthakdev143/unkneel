@@ -4,7 +4,7 @@
 //   elimination ends it (the quiet ends, an unpaid death, a leave, being overtaken, the match's end, say nothing).
 // - The holder's own screen: one quiet line under the minimap, "YOU ARE MOST WANTED", whose mark blinks once at
 //   each of the enemies' minimap pings (every BOUNTY.PING_EVERY seconds of server time, the same instant on every
-//   screen: minimap.js pings an enemy holder itself, never one on its knees), while it is alive.
+//   screen: minimap.js pings an enemy holder itself), while it is alive.
 // The marker over the holder's head is the characters' (entities/bountyMarker.js).
 
 import './hudBounty.css';
@@ -114,7 +114,7 @@ export function createBounty(hud, feed, minimap) {
       if (at === slot) return;
       const first = slot === -1;
       slot = at;
-      if (mine && on && !first && !S.view?.downed) blink.play();
+      if (mine && on && !first) blink.play();
     },
     reset() {
       slot = -1;

@@ -10,7 +10,7 @@
 // frame slower than the ping (a software renderer) never loses it.
 
 import { EV } from '../../../../shared/events.js';
-import { MINIMAP_FIRE_PING, BOUNTY, PFLAG } from '../../../../shared/constants.js';
+import { MINIMAP_FIRE_PING, BOUNTY } from '../../../../shared/constants.js';
 import { h, textCell, flag, cssVar } from './util.js';
 import { bakeMap } from './minimapBake.js';
 
@@ -310,13 +310,13 @@ export function createMinimap(hud) {
         wantedOf = wanted;
         wantedSlot = -1;
       }
-      // An enemy holder, every WANTED_EVERY_MS of server time (a new one at once), unless it is on its knees.
+      // An enemy holder, every WANTED_EVERY_MS of server time (a new one at once).
       if (wanted !== 0 && S.game.isEnemy?.(wanted)) {
         const slot = Math.floor((S.game.getServerTime?.() || 0) / WANTED_EVERY_MS);
         if (slot !== wantedSlot) {
           wantedSlot = slot;
           const v = S.game.getRemotePlayer?.(wanted);
-          if (v && v.alive && (v.flags & PFLAG.DOWNED) === 0) {
+          if (v && v.alive) {
             pingUntil[wanted & 255] = S.now + PING_MS;
             pingX[wanted & 255] = v.x;
             pingZ[wanted & 255] = v.z;

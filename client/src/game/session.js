@@ -174,7 +174,6 @@ export function createSession(g) {
     g.sweeps = (m.sweeps || []).slice();
     m.sweeps = g.sweeps;
     g.bounty = Number.isInteger(m.bounty) && m.bounty > 0 ? m.bounty : 0;
-    if (!Array.isArray(m.tags)) m.tags = [];
     // Always announced, also while loading: a newer match supersedes the load in progress (CONTRACT 7.1).
     bus.emit(EV.MATCH_INCOMING, { match: m });
   }

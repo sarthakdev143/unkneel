@@ -4,12 +4,10 @@
 // tie). Every change is one `bounty` event (id = the holder now, prev = the one before); a late joiner reads
 // the holder off MatchInfo.bounty.
 //
-// - Ending it: the holder is eliminated. Whoever the kill credits (the killer; in RISE the finisher, or the
-//   dropper on a bleed-out) is paid SCORE.BOUNTY on its own score (never the team score: kills decide
+// - Ending it: the holder is eliminated. Whoever the kill credits (the killer) is paid SCORE.BOUNTY on
+//   its own score (never the team score: kills decide
 //   matches) and one `bounties` (XP, 6.7), when that player is an enemy of the holder. A death nobody is credited with (a fall, the kill plane, its own
 //   grenade) ends it unpaid, as do a leave, being overtaken and the match's end.
-// - RISE: a drop is not a death, so a downed holder keeps the bounty (and its marker; the minimaps' pings
-//   pause while it is on its knees, client side); a rise keeps the streak, so it keeps the bounty too.
 // - Succession: whenever the holder's bounty ends, the next highest streak at or above the threshold (alive)
 //   takes it in the same event.
 // Nothing here runs per tick: only at a kill, a leave and the match's end.
@@ -101,7 +99,7 @@ export function refreshBounty(match) {
 }
 
 /**
- * A player is leaving the match (Match.removePlayer, after a downed one has bled out): a holder's bounty ends
+ * A player is leaving the match (Match.removePlayer): a holder's bounty ends
  * unpaid and passes on. Called before the player is taken out of the roster, so it is skipped by name.
  * @param {import('./match.js').Match} match @param {any} p MatchPlayer
  */

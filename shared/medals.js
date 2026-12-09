@@ -17,11 +17,9 @@ import { WEAPONS } from './weapons.js';
  * @property {boolean} first        the first kill of the match
  * @property {boolean} headshot     the killing blow hit the head
  * @property {string} cause         a CAUSE_IDS id
- * @property {boolean} byHand       the killer's own blow (false: a bleed-out credited to the dropper)
  * @property {number} dist          metres from the killer to the victim
  * @property {number} ads           the killer's PlayerState.adsProgress
  * @property {number} drawnAgo      seconds since a chosen switch finished drawing the weapon in the killer's hands (Infinity: none)
- * @property {boolean} downed       the killer is on its knees (RISE): this kill rises it
  * @property {boolean} revenge      the victim was the killer's last killer
  * @property {boolean} savior       the victim damaged one of the killer's teammates within SAVIOR_WINDOW
  * @property {boolean} blind        the victim was flashed
@@ -35,7 +33,7 @@ import { WEAPONS } from './weapons.js';
 /** @returns {KillFacts} a plain kill: nothing about it earns a medal */
 export function createKillFacts() {
   return {
-    first: false, headshot: false, cause: '', byHand: true, dist: 0, ads: 0, drawnAgo: Infinity, downed: false, revenge: false,
+    first: false, headshot: false, cause: '', dist: 0, ads: 0, drawnAgo: Infinity, revenge: false,
     savior: false, blind: false, facing: 1, deathsInRow: 0, timeLeft: Infinity, victimStreak: 0, chain: 1,
   };
 }
@@ -57,20 +55,18 @@ export function multiKillBit(chain) {
 export function decideMedals(f) {
   let m = 0;
   const gun = WEAPONS[f.cause];
-  const hand = f.byHand;
   if (f.first) m |= MEDAL.FIRST_BLOOD;
   if (f.headshot) m |= MEDAL.HEADSHOT;
-  // What the blow itself was: only the killer's own hand (a bleed-out credit has no shot to judge).
-  if (hand && gun) {
+  // What the blow itself was.
+  if (gun) {
     if (f.dist < POINT_BLANK_DISTANCE) m |= MEDAL.POINT_BLANK;
     if (f.dist > Math.min(LONGSHOT_DISTANCE, gun.rangeNear * LONGSHOT_RANGE_MUL)) m |= MEDAL.LONGSHOT;
     if (f.drawnAgo <= QUICK_DRAW_WINDOW) m |= MEDAL.QUICK_DRAW;
     if (gun.class === 'sniper' && f.ads < NO_SCOPE_ADS) m |= MEDAL.NO_SCOPE;
   }
-  if (hand && f.cause === 'frag') m |= MEDAL.BOOM;
-  if (hand && f.cause === 'knife') m |= MEDAL.HUMILIATION;
-  if (hand && (gun || f.cause === 'knife') && (f.blind || f.facing < BLINDSIDE_FACING)) m |= MEDAL.BLINDSIDE;
-  if (hand && f.downed) m |= MEDAL.UNKNEELED;
+  if (f.cause === 'frag') m |= MEDAL.BOOM;
+  if (f.cause === 'knife') m |= MEDAL.HUMILIATION;
+  if ((gun || f.cause === 'knife') && (f.blind || f.facing < BLINDSIDE_FACING)) m |= MEDAL.BLINDSIDE;
   // What the moment was.
   if (f.revenge) m |= MEDAL.REVENGE;
   if (f.savior) m |= MEDAL.SAVIOR;
@@ -133,7 +129,6 @@ export function medalGroup(id) {
 
 /** What earns each medal, in a sentence (the reel, CONTRACT 13.6): here, not in the first load's constants. */
 export const MEDAL_DESC = Object.freeze({
-  unkneeled: 'An elimination from your knees that rose you',
   massacre: 'Five or more kills, each within 4 s of the last',
   quad_kill: 'Four kills, each within 4 s of the last',
   shutdown: 'Ended an enemy\'s streak of 5 or more',
@@ -220,7 +215,7 @@ export function bestMedal(ids, streak) {
 /**
  * What one kill earns on screen and in sound (the HUD's stamp, audio/medals.js's stinger and announcer).
  * @param {number} bits the kill event's MEDAL bits @param {number} streak its life streak
- * @returns {{ids: string[], best: string|null, tier: string, voice: string|null, unkneeled: boolean, streak: number}}
+ * @returns {{ids: string[], best: string|null, tier: string, voice: string|null, streak: number}}
  *   ids: the medals in display order, then the streak step; best: the one stamped big and played;
  *   voice: the best voiced id, if any (the announcer's word); streak: the kill's life streak, the
  *   count the ladder counts (shared/medals.js streakLine spells it out)
@@ -231,7 +226,7 @@ export function killMedals(bits, streak) {
   if (step) ids.push(step.id);
   const best = bestOf(ids);
   const voiced = ids.filter((id) => medalVoiced(id));
-  return { ids, best, tier: best ? medalTier(best) : '', voice: voiced.length ? bestOf(voiced) : null, unkneeled: ids.includes('unkneeled'), streak: Math.floor(Number(streak) || 0) };
+  return { ids, best, tier: best ? medalTier(best) : '', voice: voiced.length ? bestOf(voiced) : null, streak: Math.floor(Number(streak) || 0) };
 }
 
 /** The best (lowest rank) of a list of medal and step ids. */

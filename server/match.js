@@ -21,7 +21,6 @@ import { deathmatch } from './modes/deathmatch.js';
 import { demolition } from './modes/demolition.js';
 import { stronghold } from './modes/stronghold.js';
 import { createBomb, stepBomb } from './bomb.js';
-import { stepDowns, finishDowned } from './downs.js';
 import { bountyOnLeave } from './bounty.js';
 import { botDifficulty } from './accounts/rating.js';
 
@@ -228,11 +227,6 @@ export class Match {
   removePlayer(id) {
     const p = this.players.get(id);
     if (!p) return;
-    // RISE (6.4): a downed player who leaves the match (a leave, a closed socket, a bot making room
-    // for a human) bleeds out on the spot: its drop already earned the dropper the elimination.
-    if (this.phase === PHASE.LIVE && p.hasEntity && p.state.alive && p.state.downed) {
-      finishDowned(this, p, 0, p.downCause, false, p.downSx, p.downSy, p.downSz, true);
-    }
     // MOST WANTED: a holder who leaves takes no bounty with it (6.4 "Bounty"; after the result nothing moves).
     if (this.phase !== PHASE.POST) bountyOnLeave(this, p);
     try {
@@ -304,7 +298,6 @@ export class Match {
       teamScores: [this.teamScores[0], this.teamScores[1]],
       scores: scoreRows(this),
       sweeps: this.sweeps.map((s) => ({ team: s.team, id: s.id, until: Math.round(s.until) })),
-      tags: this.tags ? this.tags.map((t) => ({ id: t.id, x: t.x, y: t.y, z: t.z, team: t.team })) : [],
       ammoDrops: ammoDropsInfo(this),
       guided: this.guided,
       bounty: this.bounty,
@@ -345,7 +338,6 @@ export class Match {
     if (this.ended) return;
     stepPlayers(this);
     stepProjectiles(this, DT);
-    if (this.mode.downs) stepDowns(this);
     this.mode.step?.(this);
     // The bomb (6.10): its pickup, its plant, its defuse and its own clock.
     stepBomb(this);

@@ -6,13 +6,6 @@ import { heartbeat, healthMuffle, muffleHz, breathing } from './mix.js';
 import { GROUP } from './player.js';
 
 /**
- * On the knees the pulse is a soft, steady heartbeat and the world a little muffled, whatever the
- * down health (LocalView.downed).
- */
-export const DOWNED_BEAT = Object.freeze({ gain: 0.42, interval: 0.82 });
-export const DOWNED_MUFFLE = 0.32;
-
-/**
  * @param {{
  *   graph: ReturnType<typeof import('./graph.js').createGraph>,
  *   bank: ReturnType<typeof import('./bank.js').createBank>,
@@ -89,9 +82,8 @@ export function createVitals(deps) {
      * @param {number} hp  the local player's health, or 100 when there is nobody alive to have a pulse
      * @param {number} [stamina] the local player's stamina 0..1 (1 when nobody is alive)
      * @param {boolean} [winded] spent to 0 (CONTRACT 5.2 rule 13): its start gasps once
-     * @param {boolean} [downed] on the knees (RISE): the soft heartbeat and a muffle of their own
      */
-    update(dt, hp, stamina = 1, winded = false, downed = false) {
+    update(dt, hp, stamina = 1, winded = false) {
       if (impulseDur > 0) {
         impulseT += dt;
         if (impulseT >= impulseDur) {
@@ -103,17 +95,12 @@ export function createVitals(deps) {
       const gasp = winded && !wasWinded;
       wasWinded = winded;
       if (!deps.isRunning()) return;
-      const m = Math.max(impulseNow(), downed ? DOWNED_MUFFLE : healthMuffle(hp));
+      const m = Math.max(impulseNow(), healthMuffle(hp));
       if (Math.abs(m - applied) > 0.012 || (m === 0 && applied !== 0)) {
         applied = m;
         graph.setMuffleHz(muffleHz(m), 0.06);
       }
-      if (downed) {
-        beat.gain = DOWNED_BEAT.gain;
-        beat.interval = DOWNED_BEAT.interval;
-      } else {
-        heartbeat(hp, beat);
-      }
+      heartbeat(hp, beat);
       if (beat.gain > 0) {
         beatTimer -= dt;
         if (beatTimer <= 0) {

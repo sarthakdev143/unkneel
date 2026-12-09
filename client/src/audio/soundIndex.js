@@ -197,7 +197,6 @@ export const SOUND_INDEX = Object.freeze([
   Object.freeze({ id: 'medal:longshot', cat: 'alert', variants: 3, heavy: false }),
   Object.freeze({ id: 'medal:revenge', cat: 'alert', variants: 3, heavy: false }),
   Object.freeze({ id: 'medal:first_blood', cat: 'alert', variants: 3, heavy: false }),
-  Object.freeze({ id: 'medal:unkneeled', cat: 'alert', variants: 3, heavy: false }),
   Object.freeze({ id: 'medal:shutdown', cat: 'alert', variants: 3, heavy: false }),
   Object.freeze({ id: 'streak:2', cat: 'alert', variants: 3, heavy: false }),
   Object.freeze({ id: 'streak:3', cat: 'alert', variants: 3, heavy: false }),

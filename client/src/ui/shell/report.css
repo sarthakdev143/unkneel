@@ -241,7 +241,7 @@
 
 /* ------------------------------------------------------------- medals -- */
 /* The medal reel (streaks): every medal a tracked capital word in a flowing row, its count after it;
-   the skill ones a size up, the rare ones at the numerals' size in the brass (the HUD's and the Rise mark's #c9a66b) and the
+   the skill ones a size up, the rare ones at the numerals' size in the brass (the HUD's #c9a66b) and the
    largest; while the reel plays, a medal not yet landed is hidden and each comes in hard (scale and
    opacity, 220 ms). At rest everything stands. */
 .sh-rp__mlist {

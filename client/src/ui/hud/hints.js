@@ -94,7 +94,7 @@ export function createHints(hud) {
     if (!S.alive || !s || S.phase !== PHASE.LIVE || S.resume) return NONE;
     if (s.equipPhase === EQUIP_PHASE.COOK && s.equipKind === EQUIP_KIND.LETHAL) return COOK;
     // The magazine of the gun in the hands (none with the knife out: S.def null). An empty one comes
-    // before the protection: a gun that comes up empty (a rise draws the primary as it was, 6.4)
+    // before the protection: a gun that comes up empty
     // reloads by itself once up and says so from the first frame; one with no rounds left says NO AMMO.
     const mag = S.def && s.nextSlot < 0 ? s.ammo[s.slot] : -1;
     if (mag >= 0 && s.reloadPhase !== RELOAD.NONE) {

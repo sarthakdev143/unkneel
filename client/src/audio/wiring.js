@@ -59,7 +59,6 @@ export const MEDAL_SOUNDS = Object.freeze({
   longshot: 'medal:longshot',
   revenge: 'medal:revenge',
   first_blood: 'medal:first_blood',
-  unkneeled: 'medal:unkneeled',
   shutdown: 'medal:shutdown',
 });
 /**
@@ -702,7 +701,7 @@ export function createWiring(deps) {
      */
     update() {
       const st = ctx.game?.getLocalState?.();
-      const live = !!st && st.alive && !st.sliding && !st.downed;
+      const live = !!st && st.alive && !st.sliding;
       if (live) {
         const crouched = !!st.crouched;
         const side = st.lean > 0 ? 1 : st.lean < 0 ? -1 : 0;

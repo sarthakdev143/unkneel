@@ -72,7 +72,7 @@ export function createKillcam(g) {
     },
   };
   const ghost = createGhost();
-  const subject = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, lean: 0, crouchT: 0, adsProgress: 0, weaponId: '', speed: 0, vx: 0, vy: 0, vz: 0, onGround: true, sprinting: false, sliding: false, downed: false, health: 100, alive: true, active: true, firstPerson: true, flags: 0, feetX: 0, feetY: 0, feetZ: 0, fov: 60, scopeFov: 60 };
+  const subject = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, lean: 0, crouchT: 0, adsProgress: 0, weaponId: '', speed: 0, vx: 0, vy: 0, vz: 0, onGround: true, sprinting: false, sliding: false, health: 100, alive: true, active: true, firstPerson: true, flags: 0, feetX: 0, feetY: 0, feetZ: 0, fov: 60, scopeFov: 60 };
   const subjectRecord = { id: 0, view: subject, state: ghost, team: 0, camo: 'stock' };
   const views = [];
   const viewPool = [];

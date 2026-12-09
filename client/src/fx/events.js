@@ -17,14 +17,6 @@ const DUST_RANGE = 30;
 const CASING_RANGE = 40;
 const NEAR_MISS_RANGE = 6;
 const LOW_HEALTH = 40;
-/**
- * RISE: on the knees the world goes nearly grey and the rim closes in, whatever the down health
- * (LocalView.downed); a rise lets go of it at once (screenFx follows its target in ~0.12 s).
- */
-export const DOWNED_DESAT = 0.82;
-export const DOWNED_RIM = 0.62;
-/** On the knees the rim throbs with the heart (audio's DOWNED_BEAT). */
-export const DOWNED_PULSE = Object.freeze({ every: 0.82, amount: 0.14 });
 /** The killcam (7.5): its replay a little drained of colour, the cut into it and out of it a short soft flash. */
 export const KILLCAM_GRADE = Object.freeze({ desaturation: 0.2, vignette: 0 });
 export const KILLCAM_CUT = Object.freeze({ intensity: 0.24, seconds: 0.2 });
@@ -89,8 +81,6 @@ export function wireEvents(ctx, fx, parts) {
   let clock = 0;
   let lastDesat = -1;
   let slideTimer = 0;
-  /** Seconds to the next heartbeat throb of the rim on the knees (0: the first comes at once). */
-  let beatTimer = 0;
   const on = (name, fn) => offs.push(ctx.events.on(name, fn));
   const near = (x, y, z, range) => {
     const dx = x - eye.x;
@@ -364,24 +354,13 @@ export function wireEvents(ctx, fx, parts) {
       // Colour drains and the vignette closes in below 40 hp; nothing when dead or absent.
       const living = view && view.active && view.alive;
       const hp = living ? view.health : LOW_HEALTH;
-      // On the knees (RISE) the level is past any health's: 2 marks it apart from a full 1; the killcam's grade is 3.
-      const level = replaying ? 3 : living && view.downed ? 2 : clamp01((LOW_HEALTH - hp) / LOW_HEALTH);
-      if (level === 2) {
-        beatTimer -= dt;
-        if (beatTimer <= 0) {
-          beatTimer += DOWNED_PULSE.every;
-          if (beatTimer <= 0) beatTimer = DOWNED_PULSE.every;
-          screen.pulseDamage(DOWNED_PULSE.amount);
-        }
-      } else beatTimer = 0;
+      // The killcam's grade is 3; the health's own level is 0..1.
+      const level = replaying ? 3 : clamp01((LOW_HEALTH - hp) / LOW_HEALTH);
       if (Math.abs(level - lastDesat) > 0.004) {
         lastDesat = level;
         if (level === 3) {
           screen.setDesaturation(grade.desaturation);
           screen.setDamage(grade.vignette);
-        } else if (level === 2) {
-          screen.setDesaturation(DOWNED_DESAT);
-          screen.setDamage(DOWNED_RIM);
         } else {
           screen.setDesaturation(level * 0.85);
           screen.setDamage(level * level * 0.5 + level * 0.4);

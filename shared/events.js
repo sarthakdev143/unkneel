@@ -48,7 +48,6 @@ export const EV = Object.freeze({
   SWEEP: 'match:sweep',
   IDLE_WARNING: 'match:idle',
   GUN_RUNG: 'match:rung',
-  DOG_TAG: 'world:dogtag',
   AMMO_DROP: 'world:ammodrop',
   // ---- 8.4 local player, predicted -----------------------------------------
   LOCAL_FIRE: 'local:fire',
@@ -70,7 +69,6 @@ export const EV = Object.freeze({
   HIT_DEALT: 'combat:hitdealt',
   LOCAL_DAMAGED: 'combat:damaged',
   KILL: 'combat:kill',
-  PLAYER_DOWNED: 'combat:downed',
   PLAYER_ROSE: 'combat:rose',
   BOUNTY: 'combat:bounty',
   PLAYER_DIED: 'player:died',

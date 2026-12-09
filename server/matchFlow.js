@@ -160,15 +160,9 @@ function buildResult(match, reason, draw, winnerTeam, winnerId) {
       assists: p.score.assists, score: match.mode.scoreOf ? match.mode.scoreOf(p) : p.score.score, headshots: p.headshots, bestStreak: p.bestStreak,
       // The server's own count (6.7 accuracy): what the Debrief recap says of the player's aim.
       shots: p.shots, hits: p.shotsHit,
-      // RISE: the rises earned and the downed enemies finished by hand (0 in every other mode).
-      rises: p.rises, finishes: p.finishes,
-      // Kill Confirmed: the dog tags this player took and the ones they denied for a teammate (0 in
-      // every other mode). The board's C column reads them, and a team's total is their sum (the owner,
-      // 2026-12-08: against a server that sent neither, the column read 0 under a real total).
-      confirms: p.confirms || 0, denies: p.denies || 0,
-      // The match report (PROTOCOL 16): damage, time alive, RISE's downs, drops and bleed-outs, the weapons used.
+      // The match report (PROTOCOL 16): damage, time alive, the weapons used.
       damage: p.damage, damageTaken: p.damageTaken, aliveMs: Math.round(aliveMsOf(match, p)),
-      downs: p.downs, drops: p.drops, bleedOuts: p.bleedOuts, weapons: weaponRows(p),
+      weapons: weaponRows(p),
       // Medals (PROTOCOL 19): each medal and streak step id earned, with its count (the medal reel, 9.12).
       medals: { ...p.medals },
     });

@@ -10,13 +10,12 @@
 
 import { hush } from './hush.js';
 
-/** The six medals, each with the seed of its hush (fixed, so every render is the same). */
+/** The five medals, each with the seed of its hush (fixed, so every render is the same). */
 const MEDALS = Object.freeze([
   ['medal:headshot', 0x6de1a1],
   ['medal:longshot', 0x6de1a2],
   ['medal:revenge', 0x6de1a3],
   ['medal:first_blood', 0x6de1a4],
-  ['medal:unkneeled', 0x6de1a5],
   ['medal:shutdown', 0x6de1a6],
 ]);
 

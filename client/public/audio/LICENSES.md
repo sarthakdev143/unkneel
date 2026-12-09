@@ -247,7 +247,6 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `medal:longshot` | medal-longshot-1, medal-longshot-2, medal-longshot-3 | imp_impactBell_heavy_001, imp_impactBell_heavy_002, imp_impactBell_heavy_004 |
 | `medal:revenge` | medal-revenge-1, medal-revenge-2, medal-revenge-3 | imp_impactPunch_medium_000, imp_impactPunch_medium_001, imp_impactPunch_medium_003 |
 | `medal:first_blood` | medal-first-blood-1, medal-first-blood-2, medal-first-blood-3 | imp_impactPlate_light_000, imp_impactPlate_light_001, imp_impactPlate_light_002 |
-| `medal:unkneeled` | medal-unkneeled-1, medal-unkneeled-2, medal-unkneeled-3 | imp_impactWood_medium_000, imp_impactWood_medium_004, imp_impactWood_medium_003 |
 | `medal:shutdown` | medal-shutdown-1, medal-shutdown-2, medal-shutdown-3 | imp_impactPlate_heavy_003, imp_impactPlate_heavy_001, imp_impactPlate_heavy_004 |
 | `ui:complete` | ui-complete-1, ui-complete-2, ui-complete-3 | ui_maximize_002, ui_maximize_003, ui_maximize_009 |
 | `streak:2` | streak-2-1, streak-2-2, streak-2-3 | imp_impactGlass_light_002, imp_impactGlass_light_000, imp_impactGlass_light_004 |

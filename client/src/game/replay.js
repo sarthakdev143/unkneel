@@ -153,7 +153,7 @@ export function freezeShot(store, shot, rec, postRoll) {
       continue;
     }
     const flags = r[o + 1];
-    const wantC = flags & (PFLAG.CROUCHED | PFLAG.DOWNED) ? 1 : 0;
+    const wantC = flags & PFLAG.CROUCHED ? 1 : 0;
     const wantA = flags & PFLAG.ADS ? 1 : 0;
     const w = r[o + 7];
     const def = WEAPONS[heldWeaponFromWire(w)];
@@ -254,7 +254,7 @@ function wrapPi(a) {
 
 /**
  * The subject's eye: a LocalView-shaped record (x, y, z the eye; yaw, pitch, lean; crouchT, adsProgress,
- * weaponId, speed, onGround, sprinting, sliding, downed, flags). False without a row at `t`.
+ * weaponId, speed, onGround, sprinting, sliding, flags). False without a row at `t`.
  * @param {ReturnType<typeof createShotStore>} store @param {number} t server ms @param {any} out
  */
 export function subjectView(store, t, out) {
@@ -282,7 +282,6 @@ export function subjectView(store, t, out) {
   out.onGround = (_b.flags & PFLAG.ON_GROUND) !== 0;
   out.sprinting = (_b.flags & PFLAG.SPRINTING) !== 0;
   out.sliding = (_b.flags & PFLAG.SLIDING) !== 0;
-  out.downed = (_b.flags & PFLAG.DOWNED) !== 0;
   out.health = _b.health;
   out.alive = true;
   out.active = true;
@@ -304,7 +303,6 @@ export function ghostState(store, t, view, st) {
   const held = view.weaponId;
   const knife = held === MELEE.id;
   st.alive = true;
-  st.downed = view.downed;
   st.yaw = view.yaw;
   st.pitch = view.pitch;
   st.vx = view.vx;

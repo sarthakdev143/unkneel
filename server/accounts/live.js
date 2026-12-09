@@ -4,7 +4,7 @@
 // level stamp; when the day's last daily is done and the record is sure to pay the set (the same
 // guarantee, the same UTC day, not paid today), `challenge { setComplete: true }`, once. Past 00:00 UTC
 // a running match shows no tick of the old day's draw. Display only: what counts is recorded from the MatchReport at the end. Called from
-// killPlayer (server/scoring.js) and risePlayer (server/downs.js), so it costs nothing for bots.
+// killPlayer (server/scoring.js), so it costs nothing for bots.
 // Each kill is priced here as it happens (rules.js xpForKill, the one place medal XP plugs in) and
 // banked on the match player; the report carries the sum (MatchTally.killXp).
 
@@ -93,7 +93,7 @@ export function creditedKillXp(p) {
 function liveTally(p) {
   return {
     kills: p.score.kills, deaths: p.score.deaths, assists: p.score.assists, headshots: p.headshots, bestStreak: p.bestStreak,
-    confirms: p.confirms || 0, denies: p.denies || 0, rises: p.rises || 0, killXp: creditedKillXp(p),
+    killXp: creditedKillXp(p),
     shots: p.shots, hits: p.shotsHit, killsBy: p.killsBy, won: false, counted: false, botsOnly: false,
   };
 }
@@ -149,9 +149,9 @@ function tickSet(match, p, conn, tally, factor) {
 }
 
 /**
- * The live step for one human after a kill, an assist or a rise (killPlayer, risePlayer): price its
+ * The live step for one human after a kill or an assist (killPlayer): price its
  * new kills, tick every active challenge the match has moved since the last tick, and say a new level.
- * The name stays for its callers (scoring.js, downs.js).
+ * The name stays for its callers (scoring.js).
  * @param {import('../match.js').Match} match @param {any} p MatchPlayer (a bot, or anything without a socket, is ignored)
  */
 export function tickChallenges(match, p) {

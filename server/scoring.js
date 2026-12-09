@@ -98,9 +98,8 @@ function hurtAllyRecently(match, killer, attacker) {
  * keeps the killer's medal tally (its ResultRow's `medals`, the streak steps included).
  * @param {number} victimStreak the victim's life streak before this death
  * @param {boolean} inLife false for a kill scored after the killer's own death (no streak step)
- * @param {boolean} byHand false for a bleed-out credited to the dropper (no medal about the blow)
  */
-function awardMedals(match, killer, victim, cause, headshot, dist, victimStreak, inLife, byHand) {
+function awardMedals(match, killer, victim, cause, headshot, dist, victimStreak, inLife) {
   const time = match.time;
   const k = killer.state;
   const v = victim.state;
@@ -109,13 +108,10 @@ function awardMedals(match, killer, victim, cause, headshot, dist, victimStreak,
   match.firstBlood = true;
   f.headshot = headshot;
   f.cause = cause;
-  f.byHand = byHand;
   f.dist = dist;
   f.ads = k.adsProgress;
   // A chosen draw (runCmd stamps drawnAt) of the weapon still in the hands.
   f.drawnAgo = inLife && killer.drawnAt > 0 && heldWeaponId(k) === cause ? (time - killer.drawnAt) / 1000 : Infinity;
-  // RISE: a downed killer's own elimination rises it (applyDamage / finishDowned, after this).
-  f.downed = inLife && k.downed === true && match.mode.downs === true;
   // REVENGE while it still stings: within REVENGE_WINDOW of the death that victim dealt the killer.
   f.revenge = killer.lastKilledBy === victim.id && time - killer.lastDeathAt <= REVENGE_WINDOW * 1000;
   f.savior = hurtAllyRecently(match, killer, victim);
@@ -173,9 +169,8 @@ function grantSweep(match, killer) {
  * @param {boolean} headshot
  * @param {number} sx source of the killing force (shooter eye, blast centre)
  * @param {number} sy @param {number} sz
- * @param {boolean} [byHand] false: the kill is a credit for an earlier blow (a RISE bleed-out), not the killer's own hand now
  */
-export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz, byHand = true) {
+export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz) {
   const s = victim.state;
   const time = match.time;
   const suicide = killerId === victim.id;
@@ -237,7 +232,7 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz,
       if (headshot) w.headshots += 1;
     }
     assists = awardAssists(match, victim, killer);
-    medals = awardMedals(match, killer, victim, cause, headshot, dist, victimStreak, inLife, byHand);
+    medals = awardMedals(match, killer, victim, cause, headshot, dist, victimStreak, inLife);
     match.mode.onKill(match, killer, victim, cause);
   }
   match.mode.onDeath?.(match, killer, victim);

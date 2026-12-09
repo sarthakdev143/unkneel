@@ -79,7 +79,7 @@ function collectDrops(match) {
 
 /**
  * After movement, before the respawn step: pickups, then expiry. Only while LIVE,
- * as the dog tags are: the post-match countdown leaves the ground as it lies.
+ * the post-match countdown leaves the ground as it lies.
  * @param {import('./match.js').Match} match
  */
 export function stepAmmoDrops(match) {

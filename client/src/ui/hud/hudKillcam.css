@@ -258,8 +258,7 @@
 .hud-root.is-killcam .hud-ptoast,
 .hud-root.is-killcam .hud-death,
 .hud-root.is-killcam .hud-cross,
-.hud-root.is-killcam .hud-hit,
-.hud-root.is-killcam .hud-rise {
+.hud-root.is-killcam .hud-hit {
   opacity: 0 !important;
   visibility: hidden !important;
   transition: none !important;

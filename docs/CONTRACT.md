@@ -1989,7 +1989,7 @@ endpoint with the account left out (`/accounts/…/…`).
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **30**: the four match types (6.4) - **Classic**, **Deathmatch**, **Demolition** and **Stronghold** - with the bomb's own messages and a Demolition room's rounds (5 or 11); 29 was the economy (6.9): the buy client message and the economy server message (the credits, the loss streak, the kit and what was paid for each slot); 28 was a match played in rounds (6.8): a frame carries the round in play (0 in a mode that is not played in rounds); 27 was every `ResultRow` carrying Kill Confirmed's `confirms` and `denies` (the dog tags taken and denied for a teammate), so the board's C column reads the real numbers and a team's total is the sum of its rows' confirms (the owner, 2026-12-08); 26 was the Mantis .45 machine pistol, an eleventh gun and a second sidearm - the guns keep their wire indices, the knife's moves to `KNIFE_WIRE_INDEX` 11 and the kill-cause table gains the Mantis as row 10, and the One in the Chamber mode (6.4) joins the mode union; 25 was the Cinder-12, a semi-automatic 12 gauge and the eighth primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 10 and the kill-cause table gains the Cinder-12 as row 9; 24 was the props that burn (6.4 "Destructible props"), the `propblown` event (code 23) names the prop that burnt, where it burnt and who set it off, and a burnt-out prop's solid no longer stops a bullet; 23 was the medal catalogue (6.4 "Medals"), the kill event's MEDAL bits name the medals the kill won, the life streak rides on the event's `streak` and every `ResultRow` carries its medals; 22 was the Meridian .300 marksman rifle, a seventh primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 9 and the kill-cause table gains the Meridian as row 8; 21 was MOST WANTED, the `bounty` event (code 22, 4.5) and
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **31**: the RISE machinery is gone (6.4) - `PlayerState.downed` and `PFLAG.DOWNED` are out, the `down`, `finish` and `rise` events are gone, every `ResultRow` carries no `downs`, `drops`, `finishes` or `rises`, the Kill Confirmed dog tags are gone (the `tag`, `tagtake` and `tagend` events and the live tags on `matchStart`), `SCORE.CONFIRM` and `SCORE.DENY` are gone and so are POTM's `CLEANUP` and `RISE`; 30 was the four match types (6.4) - **Classic**, **Deathmatch**, **Demolition** and **Stronghold** - with the bomb's own messages and a Demolition room's rounds (5 or 11); 29 was the economy (6.9): the buy client message and the economy server message (the credits, the loss streak, the kit and what was paid for each slot); 28 was a match played in rounds (6.8): a frame carries the round in play (0 in a mode that is not played in rounds); 27 was every `ResultRow` carrying Kill Confirmed's `confirms` and `denies` (the dog tags taken and denied for a teammate), so the board's C column reads the real numbers and a team's total is the sum of its rows' confirms (the owner, 2026-12-08); 26 was the Mantis .45 machine pistol, an eleventh gun and a second sidearm - the guns keep their wire indices, the knife's moves to `KNIFE_WIRE_INDEX` 11 and the kill-cause table gains the Mantis as row 10, and the One in the Chamber mode (6.4) joins the mode union; 25 was the Cinder-12, a semi-automatic 12 gauge and the eighth primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 10 and the kill-cause table gains the Cinder-12 as row 9; 24 was the props that burn (6.4 "Destructible props"), the `propblown` event (code 23) names the prop that burnt, where it burnt and who set it off, and a burnt-out prop's solid no longer stops a bullet; 23 was the medal catalogue (6.4 "Medals"), the kill event's MEDAL bits name the medals the kill won, the life streak rides on the event's `streak` and every `ResultRow` carries its medals; 22 was the Meridian .300 marksman rifle, a seventh primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 9 and the kill-cause table gains the Meridian as row 8; 21 was MOST WANTED, the `bounty` event (code 22, 4.5) and
   `bounty` on `MatchInfo` (6.4 "Bounty"); 20 is the killcam's `lag` at the end of `kill` and `down` (4.5), the ms
   the strike that made them was rewound (6.4), from which the victim's killcam draws everyone as the killer saw them (7.5
   "Killcam"); 19 was ammo drops from a kill (6.4a), the events `ammo` (19), `ammotake` (20) and `ammoend` (21), and the
@@ -2214,7 +2214,7 @@ uv  back                  seq − the baseline's seq; 0 = a whole frame (no base
 u8  flags                 1 self present · 2 scores fresh · 4 header as differences from the baseline's
 num tick, time, ack, phase, timeLeft, scoreAlpha, scoreBravo, round  (or their differences: flag 4)
 [self]                    with a baseline self: uv count, then per changed field uv (index − previous
-                          index − 1) and num value; without one: all 74 values as num
+                          index − 1) and num value; without one: all 73 values as num
 table players             width 10 · the recipient's own row left out
 table projectiles         width 6
 table smokes              width 6
@@ -2249,9 +2249,8 @@ column following as sv. Rows are in the order of the Snapshot's lists.
   frame rebuilt; `last` holds the byte count of each section of the last frame (the load test).
   The transport loses and reorders nothing, so a rebuilt baseline is never missing in play; the codec
   does not depend on that (`tests/shared-snapshot-wire.test.js` drops, reorders and delays frames and
-  acks; `tests/netplay-snapshot-rise.test.js` does it to a RISE match on the real server, with drops,
-  rises, finishes, a weapon switch and a reconnect, and checks every rebuilt frame against the
-  server's own state at the moment it was sent).
+  acks; `tests/server-snapshot.test.js` builds a real match's frame and checks every rebuilt frame
+  against the server's own state at the moment it was sent).
 - **Shared work.** The public rows, projectiles, smokes (kept while `smokesDirty` is false), the
   score table (rebuilt when fresh) and the encoded events are made once per snapshot; per recipient
   only its own `packPlayerState` and the comparison against its baseline. Each recipient is sent a
@@ -2315,10 +2314,10 @@ column following as sv. Rows are in the order of the Snapshot's lists.
 | 19 | `stamina` | `n` | 44 | `slot` | `n` | 70 | `meleeTimer` | `n` |
 | 20 | `staminaDelay` | `n` | 45 | `nextSlot` | `n` | 71 | `meleeKind` | `n` |
 | 21 | `winded` | `b` | 46 | `switchTimer` | `n` | 72 | `meleeBuffer` | `n` |
-| 22 | `sliding` | `b` | 47–48 | `ammo` | `n2` | 73 | `downed` | `b` |
+| 22 | `sliding` | `b` | 47–48 | `ammo` | `n2` |  |  |  |
 | 23 | `slideTimer` | `n` | 49–50 | `reserve` | `n2` |  |  |  |
 
-Total wire length: 74 elements.
+Total wire length: 73 elements.
 
 Event layouts (`[code, age, ...fields]`; kinds: `i` integer, `b` 0/1, `p` position in cm, `r`
 angle in mrad, `d` value ×10, `u` value ×100, `a` integer array, `E` flat `[x, y, z, kind]` per
@@ -2338,12 +2337,6 @@ pellet with positions in cm). The table lists the fields after `age`:
 | `streak` | 10 | `id:i` `count:i` `team:i` `sweepUntil:i` |
 | `bounce` | 11 | `projId:i` `kind:i` `x:p` `y:p` `z:p` `speed:d` `surface:i` |
 | `rung` | 12 | `id:i` `rung:i` `up:b` |
-| `tag` | 13 | `id:i` `x:p` `y:p` `z:p` `team:i` |
-| `tagtake` | 14 | `id:i` `by:i` `confirm:b` |
-| `tagend` | 15 | `id:i` |
-| `down` | 16 | `id:i` `by:i` `cause:i` `ms:i` `lag:i` |
-| `finish` | 17 | `id:i` `by:i` `bleed:b` |
-| `rise` | 18 | `id:i` `by:i` `hp:i` |
 | `ammo` | 19 | `id:i` `x:p` `y:p` `z:p` |
 | `ammotake` | 20 | `id:i` `by:i` `slot:i` `rounds:i` |
 | `ammoend` | 21 | `id:i` |
@@ -2944,27 +2937,19 @@ export function stepPlayer(state, cmd, world, dt, out) -> void
 // re-exports from shared/playerState.js:
 export { PLAYER_STATE_FIELDS, createPlayerState, copyPlayerState, clonePlayerState, playerStatesEqual,
          resetForSpawn, killPlayerState, activeWeapon, activeWeaponId, heldWeaponId, heldGunDef,
-         slotWeaponId, playerFlags, downPlayerState, risePlayerState, createInputCmd, copyInputCmd,
+         slotWeaponId, playerFlags, createInputCmd, copyInputCmd,
          createSimOut, resetSimOut };
-export const DOWNED_BUTTONS; // BUTTON.FIRE | ADS | RELOAD: what a downed player's buttons keep (rule 2a)
 // re-exports from shared/pose.js, for callers that already import the sim:
 export { getEyePos, eyeHeight };
 ```
 
 `stepPlayer` order (fixed): (1) `state.yaw / pitch = cmd.yaw / pitch`; if `!state.alive` skip to
-5; (2a) **downed** (`state.downed`, RISE, 6.4): steps 2 and 3 run on a copy of the cmd whose buttons
-are `(cmd.buttons & DOWNED_BUTTONS) | CROUCH` and whose `slot` is 1: a downed player kneels (the crouch
-hull, eye and hit zones), cannot move, jump, sprint, slide, mantle or lean, cannot knife, throw or switch,
-and turns, aims (ADS), fires and reloads its sidearm; step 5 still records the cmd's own buttons, so
-nothing held through the down is a fresh press after the rise; (2) `stepMovement`; (3) `stepWeapons`; (4) `spawnProt` counts down, and is set to 0 at once
+5; (2) `stepMovement`; (3) `stepWeapons`; (4) `spawnProt` counts down, and is set to 0 at once
 when `out.fired`, `out.meleeStart` or `out.thrown`; (5) `state.prevButtons = cmd.buttons`,
 `state.lastSeq = cmd.seq`. The caller calls `resetSimOut(out)` first.
 
 Not in `stepPlayer`: health regeneration and all damage (server writes `state.health`), spawning
-(`resetForSpawn`), death (`killPlayerState`), and RISE's drop and rise (`downPlayerState(s, health)`:
-every running action stops as at a death, the crouch is set, the sidearm comes up with its own `drawTime` and
-its magazine as it was (one already up stays up), `health` = the down health; `risePlayerState(s, health,
-protection)`: `downed` false, the primary drawn in slot 0, `spawnProt = protection`). Only the server calls them. Phase gating: while the match phase is not
+(`resetForSpawn`) and death (`killPlayerState`). Only the server calls them. Phase gating: while the match phase is not
 `PHASE.LIVE`, **both** server and client set `cmd.buttons = 0` before stepping (look stays free).
 
 ### 5.5 `shared/sim/hitboxes.js`
@@ -3161,7 +3146,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | Module | Exports |
 |---|---|
 | `shared/constants.js` | every constant and enum (digest in 13.1) + `medalIds(bits)` |
-| `shared/medals.js` | `createKillFacts()`, `decideMedals(facts) -> MEDAL bits`, `multiKillBit(chain)`, `streakStep(n) -> STREAKS entry \| null`, `MEDAL_DESC`, `medalInfo(id)`, `medalTier(id)`, `medalVoiced(id)`, `medalXp(id)`, `bestMedal(ids, streak)`, `killMedals(bits, streak) -> {ids, best, tier, voice, unkneeled, streak}` (one kill's stamp, stinger and word; `streak` is the life streak it counted), `bestOf(ids)`, `streakLine(n) -> '5 KILLS WITHOUT DYING'` (what a life streak counts, in words), `MEDAL_GROUPS` (`in-a-row`, `without-dying`: the two streaks the game counts), `medalGroup(id) -> group id \| ''`, `reelPlan(medals)` (each entry carries its `group` and, for the two streaks, its `desc`), `REEL_SPAN`, `REEL_STEP` (6.4 Medals; never in the simulation, never in the first load) |
+| `shared/medals.js` | `createKillFacts()`, `decideMedals(facts) -> MEDAL bits`, `multiKillBit(chain)`, `streakStep(n) -> STREAKS entry \| null`, `MEDAL_DESC`, `medalInfo(id)`, `medalTier(id)`, `medalVoiced(id)`, `medalXp(id)`, `bestMedal(ids, streak)`, `killMedals(bits, streak) -> {ids, best, tier, voice, streak}` (one kill's stamp, stinger and word; `streak` is the life streak it counted), `bestOf(ids)`, `streakLine(n) -> '5 KILLS WITHOUT DYING'` (what a life streak counts, in words), `MEDAL_GROUPS` (`in-a-row`, `without-dying`: the two streaks the game counts), `medalGroup(id) -> group id \| ''`, `reelPlan(medals)` (each entry carries its `group` and, for the two streaks, its `desc`), `REEL_SPAN`, `REEL_STEP` (6.4 Medals; never in the simulation, never in the first load) |
 | `shared/events.js` | `EV`, `EVENT_NAMES`, `isEventName(name)`, `createEventBus({ onError? })` (section 8) |
 | `shared/simEvents.js` | `createSimEventEmitter(emit) -> { emitStep(out, prev, state, world), shotEvent }`, `createShotEvent()`, `createPelletTrace()`, `fillLocalShot(ev, shot, state, world)`, `fillRemoteShot(ev, fireEvent, world, ads, delay)`, `MAX_PELLETS` — THE translation of a `SimOut` into the events of 8.4 and of a server `fire` into a `ShotEvent`; `game` and the viewer's `mockGame` MUST use it |
 | `shared/simStatus.js` | `simStatus()` (see the top of this section) |
@@ -3185,7 +3170,6 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/hudSize.js` | `HUD_SIZES` (`['small', 'medium', 'large']`), `HUD_SIZE_DEFAULT` (`'medium'`), `HUD_SIZE_SCALE` (0.85 / 1 / 1.2, the HUD's `--hud-size`), `hudSizeScale(size)` (anything unknown is 1), `hudScaleFor(w, h)` (the canvas scale of 9.13, re-exported by `ui/hud`), `NAME_TAG_PX` (34) and `nameTagAngle(viewH, fovDeg, scale)` (the radians that make a name tag `NAME_TAG_PX × scale` CSS px tall through that FOV, 9.9): the `hudSize` setting (9.1), the HUD's scale (9.13) and the name tags' (9.9) |
 | `shared/scope.js` | `SCOPE_SURROUND`; `SCOPE_LENS` (0.455: lens radius / canvas height); `SCOPE_IN_FROM` (0.7: the lens is up over the last 30% of the aim, before the rifle's dark eyepiece swells to fill the screen); `scopeOverlayAmount(def, adsProgress)` (`smoothstep(0.7, 1, adsProgress)` on `scopeOverlay` guns, else 0); `scopeZoomActive(def, adsProgress)` (`def.zoomSteps` not empty and `adsProgress > 0.7`) (9.3, 9.13) |
 | `shared/aimFeel.js` | `AIM_FEELS` (`['classic', 'steady']`), `AIM_FEEL_DEFAULT` (`'steady'`), `AIM_FEEL_LABELS`, `aimFeel(id)` (anything but `'classic'` is Steady, the default), `aimFeelLabel(id)`, `scopeOverlayFor(def, adsProgress, feel)`, `scopeAlpha(overlay, feel)`, `scopeBlink(overlay, feel)`, `scopeZoomActiveFor(def, adsProgress, feel)`, `lensStepsFor(def, feel)`, `AIM_FEEL_PROFILES` (7.6 Aim feel). Client view only: no server, sim or wire file imports it (tests/netplay-aimfeel) |
-| `shared/riseBeat.js` | `RISE_BEAT_MS` (700): the length of RISE's rise beat (firstmin-2, 9.13 Rise), the one figure the HUD's RISEN stamp, fx's flash, the camera's lift and FOV punch and audio's duck derive from; `RISE_LIFT` (0.7): where in it RISEN starts lifting away, where the medal stamp's UNKNEELED lands (streaks). Client presentation only: not in BUILD_ID's rules, no server, sim or wire file imports it |
 | `shared/gunFeel.js` | `GUN_FEELS` (`['heavy']`: the only feel, polish 5), `GUN_FEEL_DEFAULT` (`'heavy'`), `isHeavy(id)` (only `'heavy'` is Heavy; anything else is the old Current branch, which the setting no longer reaches), `HEAVY_TRACER_PELLETS` (3), `HEAVY_STIFF` (7.6 Gun feel). Client only: no server, sim, wire or camera file imports it (tests/netplay-gunfeel) |
 
 Engine-dependent by design (never on the simulation path): `damp`, `dampAngle`, `yawFromDir`,
@@ -3264,7 +3248,7 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/matchReport.js` | `buildMatchReport(match, wallMs) -> MatchReport` (`{ matchId, endedAt, wallMs, players: [{ id, conn, identity, team, tally: MatchTally }] }`): what each human did, frozen on the POST tick (6.3, 6.7) |
 | `server/matchStats.js` | `weaponTally(p, id)`, `startLife(match, p)`, `endLife(match, p)`, `aliveMsOf(match, p)`, `weaponRows(p) -> WeaponStat[]`: the Match report's counters (time alive in the live phase; per weapon kills, shots, hits, headshots, damage), moved on events only (6.3, PROTOCOL 16) |
 | `server/combat.js` | `resolveShot(match, shooter, shot, rewindTime)`, `resolveMelee(match, attacker, rewindTime)`, `spawnProjectile(match, thrower, throwAction)` (`launchProjectile`), `stepProjectiles(match, dt)` (`stepProjectile` of 5.8 for each, then the outcomes of 6.3 step 4), `applyDamage(match, victim, attackerId, amount, cause, zone, px, py, pz, sx, sy, sz)` |
-| `server/deathDrop.js` | `deathDropHeight(match, state, lift) -> number`: where a server-owned drop rests after a death (the ledge-safe rule of 6.4a, shared by the dog tags and the ammo boxes) |
+| `server/deathDrop.js` | `deathDropHeight(match, state, lift) -> number`: where a server-owned drop rests after a death (the ledge-safe rule of 6.4a, the ammo boxes' rule) |
 | `server/ammoDrops.js` | `ammoDropsFor(modeId) -> [] \| null`, `dropAmmo(match, victim)`, `stepAmmoDrops(match)`, `ammoDropsInfo(match) -> Array<{id, x, y, z}>`: the ammo boxes of 6.4a (drop list, walk-over pickup, expiry) |
 | `server/history.js` | `class History { record(time, players), sample(playerId, time, out: {x, y, z, crouchT, yaw, lean, alive}) -> boolean }` — ring of `HISTORY_MS` (60 ticks); `yaw` is interpolated the short way round (`lerpAngle`), `lean` linearly |
 | `server/spawns.js` | `pickSpawn(match, player) -> Spawn` — maximise distance to the nearest living enemy, reject spawns an enemy can see (`world.sightLine` from its eye to the spawn's eye or chest: a sight blocker hides a spawn as a wall does) or that are within 8 m of one, in TDM use the player's team list, never reuse a spawn used in the last 2 s, deterministic via `match.random()` |
@@ -3324,7 +3308,6 @@ class Match {
   players;                  // Map<id, MatchPlayer>
   projectiles; smokes;      // arrays
   teamScores;               // [alpha, bravo]
-  tags; nextTagId;          // the dog tags (Kill Confirmed is gone, 6.4: always null); ids start at 1
   ammoDrops; nextAmmoDropId; // ammo boxes from a kill (6.4a; null in Demolition); ids start at 1
   // lifecycle
   step(time)                // one tick at server time `time` (order in 6.3); called only by RoomManager.pump
@@ -3332,7 +3315,7 @@ class Match {
   removePlayer(id)
   onInput(id, cmds) -> boolean   // pushCmds(player.cmdQueue, cmds); false = sequence gap (the caller counts a rate-limit violation)
   onLoaded(id) -> boolean   // gives the player its body; false = nothing changed (not in this match, e.g. still on their summary, or already loaded): the room re-sends roomState only on true
-  getInfo() -> MatchInfo    // includes mapHash = mapDef.hash, serverTime = room.now() (the RoomManager clock: serverNow() unless a test injected one), and tags (a copy of the live dog tags as id, x, y, z, team; always an empty list: Kill Confirmed is gone, 6.4) and ammoDrops (a copy of the live ammo boxes as id, x, y, z; an empty list in Demolition)
+  getInfo() -> MatchInfo    // includes mapHash = mapDef.hash, serverTime = room.now() (the RoomManager clock: serverNow() unless a test injected one) and ammoDrops (a copy of the live ammo boxes as id, x, y, z; an empty list in Demolition)
   emit(ev: GameEvent)       // stamp ev.tick = this.tick, append to this snapshot interval's event list, forward to bot brains
   random() -> number        // mulberry32(seed)
   dispose()
@@ -3347,9 +3330,9 @@ class Match {
 `MatchPlayer`: `{ id, room (the Room's player record: name, team, isBot, loadout, conn),
 state: PlayerState, hasEntity, loaded, cmdQueue (a `CmdQueue` from `shared/cmdQueue.js`: waiting cmds,
 `lastQueuedSeq`, `credit`, `starveTicks`, `stallBudget`, `forgiven`), lastCmd, brain, respawnAt, lastDamageAt,
-damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, confirms, denies, bestStreak, roundsWon, eliminated, firingUntil,
+damageLog: [{attacker, amount, time}], score: ScoreRow, headshots, bestStreak, roundsWon, eliminated, firingUntil,
 lastKillAt, chainKills, lastKilledBy, flashedUntil, lastInputChangeAt, swapUntil (the spawn swap window's end, server ms, 0 closed: 4.2), joinedAt, shots, shotsHit,
-killsBy, live, liveSent, liveMs, companyMs, rung, gunWin, downs, drops, finishes, rises, bleedOuts, damage, damageTaken,
+killsBy, live, liveSent, liveMs, companyMs, rung, gunWin, damage, damageTaken,
 aliveMs, lifeFrom, weapons, snapHist, snapAck, snapConn }`. `snapHist`, `snapAck` and `snapConn` are a
 human's snapshot stream (4.5): the frames sent on its socket (a ring of `SNAPSHOT_HISTORY` by frame number; null
 for a bot), the `ack` of its latest input, and the socket they belong to (a different one empties the ring). `rung` and `gunWin` are Gun Game's (the mode is gone, 6.4: the ladder never moves and the knife never wins). `roundsWon` and `eliminated` are the round layer's (6.8): the rounds the player won and the elimination inside a round (no respawn until the next round opens). The last eight before those two are the accounts tally (6.7): `joinedAt` = `Match.time` when the
@@ -3362,15 +3345,13 @@ in `server/matchReport.js`, once a second from the `LIVE` housekeeping of `match
 the tally allocates per tick. **The match report's counters** (`server/matchStats.js`, PROTOCOL 16; each moves on an
 event, none per tick): `damage` / `damageTaken` in `applyDamage`, after its early returns, as the health the hit
 removed (health before minus the health after, floored at 0, rounded: never more than the victim had, so an
-overkill, the kill plane's 1000 or a drop's reset to the down health add nothing), dealt only to another player's
+overkill or the kill plane's 1000 add nothing), dealt only to another player's
 hand (not a fall, the kill plane or one's own grenade), taken from anything; `weapons[id]` (`weaponTally`, made the
 first time a weapon is used: kills, shots, hits, headshots, damage) with `shots` beside `p.shots`, `hits` beside
 `shotsHit` (once a shell), `kills` and `headshots` in `killPlayer` under the kill's cause, `damage` under the hit's;
 `aliveMs` banked by `endLife` in `killPlayer` from `lifeFrom` (set by `spawnPlayer`), each life clamped to
-`liveStartedAt` and counted only in `LIVE` (`aliveMsOf` adds the life still running when the result is built);
-in RISE the time on the knees (downed: still alive, `state.alive`) is time alive: a drop and a rise neither end
-nor start a life, the finish or the bleed-out ends it (`killPlayer`);
-`bleedOuts` += 1 in `finishDowned` on a bleed-out. `buildResult` copies them into every `ResultRow` (`weapons` by
+`liveStartedAt` and counted only in `LIVE` (`aliveMsOf` adds the life still running when the result is built).
+`buildResult` copies them into every `ResultRow` (`weapons` by
 `weaponRows`: the weapons used, most kills first, then damage, shots, id). Bots are counted the same way.
 
 ### 6.3 Tick order
@@ -3473,12 +3454,9 @@ nor start a life, the finish or the bleed-out ends it (`killPlayer`);
    measured to that chest point;
    spawn-protected players are immune, 6.4); smoke → add a `SmokeState`
    (`until = time + duration·1000`); flash → `flashEffect` per bot → `flashedUntil`.
-   Then, in a mode with `downs` (RISE) and only while the phase is `LIVE`, the **downs step** (`stepDowns`, `server/downs.js`): for every downed
-   living player the idle clock stands still (`lastInputChangeAt += TICK_MS`, capped at `time`), and one whose
-   `bleedAt` has come bleeds out (`finish` with `bleed: true`, then `kill` credited to its dropper, 6.4).
    Then `mode.step(match)` when the mode defines one. **Stronghold** uses it, and only while the phase is still `LIVE`: the side that holds the site (a living player inside it and no enemy inside it) scores a point a second, and the hold that ends gives its unfinished second back (6.11). **Demolition**'s own step is the bomb's (`stepBomb`, `server/bomb.js`: the pickup, the plant, the defuse and the bomb's clock, 6.10). The round layer (6.8) scores the round the mode ends (`mode.roundWinner`) and opens the next one in the pre-round, with everyone back in the world. Then the **ammo-drop step** (`stepAmmoDrops`, 6.4a), in every mode whose kills leave a box and only while the phase is still `LIVE`: walk-over pickups (a death earlier in this tick can be taken on the same tick), then the boxes past `AMMO_DROP_LIFE_MS`.
 5. **Smokes** past `until` are removed.
-6. **Regeneration**: living and not downed (RISE: nothing heals on the knees), `time - lastDamageAt ≥ REGEN_DELAY·1000` → `health += REGEN_RATE·DT`
+6. **Regeneration**: living, `time - lastDamageAt ≥ REGEN_DELAY·1000` → `health += REGEN_RATE·DT`
    (cap `HEALTH_MAX`).
 7. **Respawn**: dead, has entity, `time ≥ respawnAt`, not held (`holdRespawn` false, or `time ≥ lastDeathAt + RESPAWN_HOLD_MAX·1000`; the flag is cleared at the death and at the spawn), phase `PREROUND` or `LIVE` → `pickSpawn`,
    `resetForSpawn(state, x, y, z, yaw, sanitizeLoadout(room.loadout))`, `flushCmdQueue` (credit clamped to `CMD_CREDIT_MAX`: a body that comes back keeps no stall bank; queued
@@ -3512,7 +3490,7 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   it is. Frag exposure aims at the same leaned chest and head (6.3 step 4; `?offline=1` likewise). The
   knife's `meleeTarget` bodies keep the unleaned axis (5.5).
 - **Targets** of a bullet / knife: living players with an entity, not the shooter, an enemy per
-  `mode.isEnemy`, `spawnProt <= 0`, and not downed inside their grace (RISE). Teammates and protected
+  `mode.isEnemy` and `spawnProt <= 0`. Teammates and protected
   players do not block bullets.
 - **Spawn protection** is enforced in ONE place, `applyDamage`: it returns without any effect
   (no `hit` event) when `victim.state.spawnProt > 0` and the cause is not `fall` or `world`. A

@@ -70,7 +70,7 @@ function smooth(a, b, x) {
 }
 
 /**
- * The offset a stance holds (body frame, into _t): a slide's pose; a crouch on the ground and not downed, the
+ * The offset a stance holds (body frame, into _t): a slide's pose; a crouch on the ground, the
  * crouch-walk's lean for the body-frame velocity (vf ahead, vr right; main's settled lean, by direction and
  * speed, coming in over POSTURE_V0..V1); anything else none.
  */
@@ -85,7 +85,7 @@ function target(flags, vf, vr) {
     _t[2] = POSTURE_SLIDE[2];
     return;
   }
-  if ((flags & PFLAG.CROUCHED) === 0 || (flags & PFLAG.DOWNED) !== 0 || (flags & PFLAG.ON_GROUND) === 0) return;
+  if ((flags & PFLAG.CROUCHED) === 0 || (flags & PFLAG.ON_GROUND) === 0) return;
   let v = Math.sqrt(vf * vf + vr * vr);
   const cf = v > 1e-6 ? vf / v : 1;
   const cr = v > 1e-6 ? vr / v : 0;
@@ -137,7 +137,7 @@ export function stepPosture(p, tick, flags, qx, qz, qyaw, seed = false) {
   const vr = _sc[1] * vx - _sc[0] * vz;
   target(flags, vf, vr);
   // out of a slide the body comes up into a crouch leaning over its feet (no kneel yet) for POSTURE_SLIDE_HOLD steps
-  if ((flags & PFLAG.SLIDING) === 0 && p.slid > POSTURE_SLIDE_STEPS - POSTURE_SLIDE_HOLD && (flags & PFLAG.CROUCHED) !== 0 && (flags & PFLAG.DOWNED) === 0) {
+  if ((flags & PFLAG.SLIDING) === 0 && p.slid > POSTURE_SLIDE_STEPS - POSTURE_SLIDE_HOLD && (flags & PFLAG.CROUCHED) !== 0) {
     _t[0] = POSTURE_SETTLE[0];
     _t[1] = POSTURE_SETTLE[1];
     _t[2] = POSTURE_SETTLE[2];

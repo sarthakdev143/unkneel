@@ -524,7 +524,6 @@
  * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > cooldown - swingTime of meleeKind)
  * @property {number} meleeKind       MELEE_KIND.* of the running (or last) melee: QUICK (V), SLASH (fire) or STAB (ADS) with the knife
  * @property {number} meleeBuffer     a melee press remembered during the cooldown, after the strike (5.3 rule 3): 0 none, else MELEE_KIND.* + 1
- * @property {boolean} downed         RISE: on the knees with the sidearm (set and cleared by the server only; the sim holds the kneel, 5.4 rule 2a)
  */
 /**
  * @typedef {Object} ShotAction  one trigger pull (all pellets)
@@ -763,16 +762,9 @@
  * @property {number} bestStreak
  * @property {number} shots     trigger pulls of the match (the server's count: a shotgun blast is one, the knife none)
  * @property {number} hits      of those, the shots that damaged anyone (accuracy = hits / shots; the Match report)
- * @property {number} rises     RISE: times the player rose from the knees (0 in every other mode)
- * @property {number} finishes  RISE: downed enemies the player finished by hand (a bleed-out credit is not one)
- * @property {number} confirms   Kill Confirmed's dog tags this player took from the enemy (always 0: the mode is gone, 6.4 - the field waits for the purge wave)
- * @property {number} denies     Kill Confirmed's dog tags this player denied for a teammate (always 0: the mode is gone, 6.4 - the field waits for the purge wave)
  * @property {number} damage       health the player removed from other players (a hit counts what the victim had at most)
  * @property {number} damageTaken  health the player lost, to anyone or anything (a fall, its own grenade)
  * @property {number} aliveMs      ms the player was alive in the live phase (never the pre-round)
- * @property {number} downs        RISE: times the player went down (0 in every other mode)
- * @property {number} drops        RISE: enemies the player dropped to their knees
- * @property {number} bleedOuts    RISE: times the player bled out on its knees
  * @property {WeaponStat[]} weapons  one per weapon used (a gun, `knife`, `frag`), most kills first, then the most damage
  * @property {Record<string, number>} medals  medal and streak step ids the player earned (MEDALS, STREAKS), each with its count; none = {}
  */
@@ -807,7 +799,7 @@
  * with positions in cm and angles in mrad.
  * @typedef {Object} PublicPlayerState
  * @property {number} id
- * @property {number} flags   PFLAG.* bits: alive, crouched, sprinting, sliding, ads, reloading, firing, onGround, spawnProt, switching, equip, melee, stab, downed
+ * @property {number} flags   PFLAG.* bits: alive, crouched, sprinting, sliding, ads, reloading, firing, onGround, spawnProt, switching, equip, melee, stab
  * @property {number} x       feet centre
  * @property {number} y
  * @property {number} z
@@ -1060,55 +1052,6 @@
  * @property {number} x @property {number} y @property {number} z
  */
 /**
- * A Kill Confirmed dog tag dropped where a player died. **Kill Confirmed is gone with the mode (6.4): the event is never sent.**
- * @typedef {Object} TagEvent
- * @property {'tag'} type
- * @property {number} id
- * @property {number} x
- * @property {number} y
- * @property {number} z
- * @property {TeamId} team  the victim's team
- */
-/**
- * Somebody took a dog tag. `confirm` scores the killer's team; a deny does not.
- * @typedef {Object} TagTakeEvent
- * @property {'tagtake'} type
- * @property {number} id
- * @property {number} by  the player who took it
- * @property {boolean} confirm
- */
-/**
- * A dog tag expired, or its owner left the match.
- * @typedef {Object} TagEndEvent
- * @property {'tagend'} type
- * @property {number} id
- */
-/**
- * RISE: lethal damage dropped a player to its knees (after that damage's `hit`, which is not fatal).
- * @typedef {Object} DownEvent
- * @property {'down'} type
- * @property {number} id     the downed player
- * @property {number} by     who dropped it (its own id for its own grenade)
- * @property {number} cause  causeIndex of what dropped it
- * @property {number} ms     the down timer: it bleeds out this long after the event
- */
-/**
- * RISE: a downed player is eliminated, just before its `kill` (one killfeed line: "by finished id").
- * @typedef {Object} FinishEvent
- * @property {'finish'} type
- * @property {number} id     the downed player
- * @property {number} by     who is credited: the finisher, or the dropper (a bleed-out, a fall); 0 = nobody, id = itself
- * @property {boolean} bleed the down timer ran out
- */
-/**
- * RISE: a downed player dropped or eliminated an enemy and is back on its feet. The rise denies the kill.
- * @typedef {Object} RiseEvent
- * @property {'rise'} type
- * @property {number} id     who rose
- * @property {number} by     the enemy whose drop or elimination earned it
- * @property {number} hp     health after the rise
- */
-/**
  * Ammo dropped where a player was killed by another.
  * @typedef {Object} AmmoEvent
  * @property {'ammo'} type
@@ -1269,7 +1212,6 @@
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId of the predicted state ('knife' while the knife is out)
  * @property {number} health
  * @property {number} lean         render-interpolated sim lean (−1 left .. 1 right)
- * @property {boolean} downed      RISE: alive and on the knees (PlayerState.downed): the camera drops, the world greys, the heartbeat
  */
 /**
  * One pellet as traced on the client (prediction for local shots, re-traced
@@ -1378,9 +1320,8 @@
  * @property {number} lean     −1 left .. 1 right (PlayerState.lean): zoneCenter(…, yaw, lean) is where its head and chest are
  * @property {number} health
  * @property {WeaponId|'knife'} weaponId what is in the hands: heldWeaponId ('knife' while the knife is out)
- * @property {boolean} protected  spawn protection, or a downed player's grace (RISE), is active: immune to every damage except fall / world, and bullets pass through
+ * @property {boolean} protected  spawn protection is active: immune to every damage except fall / world, and bullets pass through
  * @property {boolean} firing     fired within FIRING_FLAG_MS
- * @property {boolean} downed     RISE: on its knees (PlayerState.downed)
  * @property {boolean} newcomer   RISE: the human of a newcomer's guided match (MatchPlayer.newcomer), finished gently (6.6)
  * @property {boolean} wanted     MOST WANTED: it holds the bounty (6.4 "Bounty"); a bot fights it first when the choice is close (6.6)
  */
@@ -1435,9 +1376,6 @@
  * @property {number} hits       shots that damaged anyone (a shotgun blast is one)
  * @property {Record<CauseId, number>} killsBy  kills per cause
  * @property {Record<string, number>} medals  medal and streak step id -> times earned (ResultRow.medals; shared/medals.js medalXp prices each)
- * @property {number} confirms   Kill Confirmed's tags taken from the enemy (always 0: the mode is gone, 6.4)
- * @property {number} denies     Kill Confirmed's tags denied for a teammate (always 0: the mode is gone, 6.4)
- * @property {number} [rises]    RISE: times the player rose from its knees (the rise challenge)
  * @property {number} [killXp]   what its kills earned, each priced by xpForKill as it happened (server/accounts/rules.js); absent = XP.KILL a kill
  * @property {number} bounties   MOST WANTED bounties this player ended (6.4 "Bounty")
  * @property {boolean} won

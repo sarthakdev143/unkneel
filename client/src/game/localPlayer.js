@@ -48,7 +48,7 @@ export function createLocalPlayer(g) {
   /** @type {import('../../../shared/types.js').LocalView} */
   const view = {
     active: false, alive: false, firstPerson: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fov: 60, scopeFov: 60, speed: 0,
-    adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 0, lean: 0, downed: false,
+    adsProgress: 0, crouchT: 0, onGround: true, sprinting: false, sliding: false, weaponId: 'kr7', health: 0, lean: 0,
   };
   /**
    * Render-time values only the camera rig needs: `worldFov` is the FOV the world is drawn with
@@ -279,7 +279,6 @@ export function createLocalPlayer(g) {
     view.lean = cur.alive ? lerp(prev.lean, cur.lean, a) : 0;
     view.x = render.feetX + lerp(_leanA.x, _leanB.x, a);
     // The eye eases in and out of a crouch instead of moving at the sim's constant rate.
-    view.downed = cur.alive && cur.downed;
     const eye = smoothstep(0, 1, crouchT);
     view.y = render.feetY + eyeHeight(eye) + stepOffset + lerp(_leanA.y, _leanB.y, a);
     view.z = render.feetZ + lerp(_leanA.z, _leanB.z, a);

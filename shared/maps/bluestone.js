@@ -22,11 +22,10 @@
 // picks out as an object (crates, drums, carts, plant, floodlights, the crane hoist, boulders) is a
 // real Poly Haven model on the kit atlas. No procedural prop, no decal, every light `fixture: 'none'`.
 //
-// RISE (CONTRACT 6.4): a downed player kneels with the eye 1.05 m up and cannot move. Every lip
-// carries a 0.45 m kerb, low enough that a downed player against it shoots down into the tier below
-// (shoot-over cover at the lip would hide the pit from the knees), under a player clip: shots and
+// Every lip carries a 0.45 m kerb, low enough that a player against it shoots down into the tier below
+// (shoot-over cover at the lip would hide the pit from a crouch), under a player clip: shots and
 // sight pass over it, nobody walks off a lip or stands on its kerb, and the ways between the tiers
-// are the ramps and stairs a finisher has to climb in the open. Cover classes: kneel shoot-over
+// are the ramps and stairs a player has to climb in the open. Cover classes: kneel shoot-over
 // 0.8-1.0 m (sawn blocks, crates, drums, barriers, a boulder), kneel-hide 1.2-1.4 m (sawn blocks,
 // carts, tall crate stacks), full 2.4 m and up (cut-block stacks). Stacks, the crane, and anything up on a tier taller than a
 // jump are capped by a clip, so no gap jump or drop puts anyone on top of one.

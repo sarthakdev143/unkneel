@@ -64,7 +64,7 @@ export function createGuidePrompt(hud) {
   let wasAlive = false;
   let liveFor = 0;
   let pending = null;
-  const frame = { t: 0, live: false, alive: false, downed: false, card: false, mag: -1, magSize: 1, reserve: 0, reloading: false, liveFor: 0 };
+  const frame = { t: 0, live: false, alive: false, card: false, mag: -1, magSize: 1, reserve: 0, reloading: false, liveFor: 0 };
 
   /** In this match, for this player and device, the prompts run. */
   function wanted(S) {
@@ -130,9 +130,6 @@ export function createGuidePrompt(hud) {
     frame.t = S.now / 1000;
     frame.live = S.phase === PHASE.LIVE;
     frame.alive = !!S.alive && !!s;
-    // RISE: on the knees. The kneel's stillness, crouch and sidearm are the sim's, not the player's.
-    const downed = frame.alive && !!s.downed;
-    frame.downed = downed;
     // The controls card has the screen.
     frame.card = !!hud.controlsUp;
     if (frame.live) liveFor += S.dt;
@@ -152,10 +149,8 @@ export function createGuidePrompt(hud) {
       const step = Math.abs(turn(s.yaw, lastYaw)) + Math.abs(s.pitch - lastPitch);
       looked += Math.min(step, LOOK_STEP_MAX);
       if (looked >= LOOK_RADIANS) observe('look');
-      if (!downed) {
-        if (s.vx * s.vx + s.vz * s.vz > MOVE_SPEED * MOVE_SPEED) moveTime += S.dt;
-        if (moveTime >= MOVE_SECONDS) observe('move');
-      }
+      if (s.vx * s.vx + s.vz * s.vz > MOVE_SPEED * MOVE_SPEED) moveTime += S.dt;
+      if (moveTime >= MOVE_SECONDS) observe('move');
     }
     lastYaw = s.yaw;
     lastPitch = s.pitch;

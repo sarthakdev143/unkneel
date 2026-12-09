@@ -31,7 +31,7 @@ const TAU = Math.PI * 2;
  */
 export const LEAN_HIP_SHIFT = 0.2;
 /**
- * hitbox-sync: while crouched, downed or changing stance the drawn head is held within HEAD_TOL of the
+ * hitbox-sync: while crouched or changing stance the drawn head is held within HEAD_TOL of the
  * server's head sphere centre (shared/pose.js headHeight(crouchT) less the lean's drop, over the feet): the
  * pelvis moves up, down, forward or back (the feet stay where they are, the upper body goes with it), by what
  * this frame's head would be over the tolerance, from where the head sat on the pelvis last frame (animator.js
@@ -50,14 +50,6 @@ const HEAD_FIX_Y = [-0.25, 0.3];
 const HEAD_FIX_Z = [-0.15, 0.32];
 /** hitbox-pose: and sideways (either way), for a posed view. */
 const HEAD_FIX_X = 0.12;
-/** The forward lean of the hips on the knee when downed (S.down): the torso upright, the sidearm aimed. */
-export const DOWN_LEAN = 0.04;
-/**
- * The hips sit this much higher on the knee when downed: upright, the kneeling knee would otherwise
- * rest 3.5 cm lower than a crouch's, and a finish from it would dip it into the floor through the
- * death blend (the corpse-knee tests).
- */
-export const DOWN_HIP_LIFT = 0.035;
 /**
  * On a frame the animator capped at 0.1 s (a hitch), a planted foot stays where it is in the world
  * while the root moves at most this much further than its velocity takes it in the frame (metres).
@@ -325,9 +317,9 @@ export class Locomotion {
     const gaitTarget = Math.atan2(-gx, -gz) * moveW * (1 - S.slide);
     this.gaitYaw = lerp(gaitTarget, this.gaitYaw, decay(12, dt));
     this.hipYaw = lerp(Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, this.gaitYaw * 0.55)), this.hipYaw, decay(10, dt));
-    // The kneel: downed (S.down) is the kneel whatever is left of the speed, and it comes down quicker.
-    const kneelTarget = Math.max(S.crouch * (1 - smooth((speed - 0.25) / 0.5)), S.down) * (grounded ? 1 : 0);
-    this.kneel = lerp(kneelTarget, this.kneel, decay(S.down > 0.5 ? 14 : 9, dt));
+    // The kneel: a crouch that has stopped comes down onto the knee, whatever is left of the speed.
+    const kneelTarget = S.crouch * (1 - smooth((speed - 0.25) / 0.5)) * (grounded ? 1 : 0);
+    this.kneel = lerp(kneelTarget, this.kneel, decay(9, dt));
     this.run = lerp(this.gait ? 1 : 0, this.run, decay(10, dt));
     if (grounded && !this.grounded) touchDown(this);
     this.grounded = grounded;
@@ -437,7 +429,7 @@ export class Locomotion {
     const rear = this.feet[1];
     const behind = smooth((rear.pos.z - 0.06) / 0.16);
     this.kneelDown = lerp(this.kneel * behind, this.kneelDown, decay(behind > this.kneelDown ? 9 : 16, dt));
-    const crouchH = lerp(0.53, 0.375 + DOWN_HIP_LIFT * S.down, this.kneelDown);
+    const crouchH = lerp(0.53, 0.375, this.kneelDown);
     let h = lerp(standH, crouchH, S.crouch);
     h = lerp(h, 1.0, S.air * 0.6);
     h = lerp(h, 0.27, S.slide);
@@ -449,7 +441,7 @@ export class Locomotion {
     const leanTarget =
       0.12 * (1 - this.run) * (1 - S.crouch) +
       (runAmt * 0.14 + sprintAmt * 0.17) * (fwdSpeed < 0 ? -1 : 1) * Math.min(1, Math.abs(fwdSpeed) / 3) +
-      S.crouch * lerp(0.42, lerp(0.2, DOWN_LEAN, S.down), this.kneelDown);
+      S.crouch * lerp(0.42, 0.2, this.kneelDown);
     this.lean = lerp(leanTarget, this.lean, decay(9, dt));
     this.twist = Math.sin(cyc - 0.4 * Math.PI) * (0.07 + 0.07 * runAmt) * this.run;
     // The hip of the swinging leg drops a little.
@@ -459,11 +451,11 @@ export class Locomotion {
     const sideLean = (S.mvx / Math.max(S.speed, 1)) * 0.05 * this.run;
     // A lean carries the hips a little toward it; the planted feet do not follow (their targets are their own).
     pose.pelvis.x = this.sway + leanAmount(S.lean || 0) * LEAN_HIP_SHIFT;
-    // hitbox-sync: the stance weight (crouched, downed, or still on the way up or down) gates the correction.
-    let w = S.crouch > S.down ? S.crouch : S.down;
-    // from the first frame of a crouch or a down (the hit zones start moving on that tick)
+    // hitbox-sync: the stance weight (crouched, or still on the way up or down) gates the correction.
+    let w = S.crouch;
+    // from the first frame of a crouch (the hit zones start moving on that tick)
     // (or the animator has started the ramp toward the next snapshot's crouch: S.crouchTo; not into a slide)
-    if (((S.flags & (PFLAG.CROUCHED | PFLAG.DOWNED)) !== 0 || S.crouchTo === 1) && ((S.flags | S.flagsNext) & PFLAG.SLIDING) === 0) w = 1;
+    if (((S.flags & PFLAG.CROUCHED) !== 0 || S.crouchTo === 1) && ((S.flags | S.flagsNext) & PFLAG.SLIDING) === 0) w = 1;
     if (this.kneel > w) w = this.kneel;
     if (this.kneelDown > w) w = this.kneelDown;
     // it comes in at once and lets go slowly, so the lean and hips that ease out after a stand-up stay held
@@ -472,8 +464,8 @@ export class Locomotion {
     // (its lean carries the head 17 to 30 cm ahead of the sphere, as on main: a known mismatch, CONTRACT 9.9): no
     // correction. The walk's weight comes in with the gait and goes out only as its lean does, with the kneel coming
     // back (S.crouch × (1 − kneelDown), up to 0.9 s after a stop); the offset is let in or out with it no faster than
-    // WALK_EASE /s, so the hips never lurch on a start, a stop or a reversal. A down or a slide is never a walk.
-    const notWalk = ((S.flags | S.flagsNext) & (PFLAG.DOWNED | PFLAG.SLIDING)) !== 0;
+    // WALK_EASE /s, so the hips never lurch on a start, a stop or a reversal. A slide is never a walk.
+    const notWalk = ((S.flags | S.flagsNext) & PFLAG.SLIDING) !== 0;
     // (nor is the gait a slide's last speed starts: a walk only SLIDE_SETTLE s after the slide)
     this.sinceSlide = (S.flags & PFLAG.SLIDING) !== 0 ? 0 : this.sinceSlide + dt;
     const gaitW = notWalk || this.sinceSlide < SLIDE_SETTLE ? 0 : this.run;
