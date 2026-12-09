@@ -4237,10 +4237,11 @@ own points stay on the Pts column.
   for `PREROUND_MS`, and everyone is back in the world, full - the round's dead do not wait for a
   respawn, they are on their feet again for the next round. The break's respawn belongs to the break: a
   round that won the match has no break, and nobody is brought back for a match that is over. The round's own score starts from nothing:
-  every player's `roundScore` is cleared. The round's **leftovers go with it**: the ammo boxes
-  (6.4a) the round left on the ground are cleared at the break (the client is told about each one,
-  `ammoend`), so the next round starts with the kit everybody was given and nobody carries a free
-  magazine out of the last round. A round that won the match has no break, so its ground stays as it
+  every player's `roundScore` is cleared. The round's **leftovers go with it**: in Demolition the bomb
+  is the round's, and the next round gives it a new carrier and clears the plant and the defuse
+  (`assignCarrier`), so nothing of the last round is carried into this one. (Its kills leave no ammo
+  box (6.4a) - the box belongs to the three modes that have no break - and no dog tag (the mode that
+  had them is gone, 6.4).) A round that won the match has no break, so its ground stays as it
   lies for the end screen. The round's **number** (`match.round`) goes up when the
   round opens, never when it is scored: the number on the wire is the round in play.
 - **It is fought** while the phase is `LIVE`, with the round's clock running.

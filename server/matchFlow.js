@@ -132,27 +132,6 @@ function beginBreak(match) {
     p.eliminated = false;
     spawnPlayer(match, p);
   }
-  clearRoundLeftovers(match);
-}
-
-/**
- * The ammo boxes and the dog tags the round that has just ended left on the ground go with it:
- * the break is a clean floor, and the next round starts with the kit everybody was given. A
- * leftover box would be a free magazine and a leftover tag a free confirm, handed to whoever
- * walked over it first. The client is told about each one, so the world does not keep what is no
- * longer there. A round that won the match has no break: its ground stays as it lies for the end
- * screen (the post-match countdown leaves the ground as it lies).
- * @param {import('./match.js').Match} match
- */
-function clearRoundLeftovers(match) {
-  if (match.ammoDrops) {
-    for (const box of match.ammoDrops) match.emit({ type: 'ammoend', id: box.id });
-    match.ammoDrops.length = 0;
-  }
-  if (match.tags) {
-    for (const tag of match.tags) match.emit({ type: 'tagend', id: tag.id });
-    match.tags.length = 0;
-  }
 }
 
 /**
