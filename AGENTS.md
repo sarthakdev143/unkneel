@@ -73,7 +73,7 @@ Useful URLs on a running build:
    - server-static byte ranges;
    - the slicer environment budget;
    - the sim time-budget tests.
-8. **Look at your change.** For anything visual, build it and take a screenshot. The repo's `playwright-core` with the system Chrome, run headless with `--use-angle=d3d11 --enable-gpu`, works. Judge the picture yourself before you call it done.
+8. **Look at your change.** For anything visual, build it and take a screenshot. The repo's `playwright-core` with the system Chrome, run headless with `--use-angle=d3d11 --enable-gpu`, works. Judge the picture yourself before you call it done. A shot waits for the shell to settle (a picture taken the moment a panel appears is a picture of the cross-fade, the screen behind still showing through it) and parks the pointer out of the way.
 
 ## Current state (2026-11-18, night)
 

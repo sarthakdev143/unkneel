@@ -114,6 +114,37 @@ const pickerFit = (page) => page.evaluate(() => {
   };
 });
 
+/**
+ * The shell at rest. A panel covers the screen behind it: the screen's own blocks fade out and the
+ * shell's scrim rises (the covered rule, CONTRACT 9.12). A picture taken the moment the panel
+ * appears is a picture of the cross-fade - the home still standing behind the dialog, its mode tag
+ * and its tile labels showing through the field, over the plates' marks. So a shot waits for the
+ * shell to settle.
+ * @param {any} page
+ * @param {number} [ms] how long to wait for it
+ */
+const settle = (page, ms = 10000) => page.waitForFunction(() => {
+  const op = (el) => (el ? Number(getComputedStyle(el).opacity) : 1);
+  const behind = [...document.querySelectorAll('.sh-screens.is-covered .sh-block')];
+  if (behind.some((b) => op(b) > 0.01)) return false;
+  const panel = document.querySelector('.sh-modal .sh-dialog');
+  if (!panel) return true;
+  return op(panel) > 0.99 && op(document.querySelector('.sh-scrim')) > 0.99;
+}, null, { timeout: ms });
+
+/**
+ * A picture of the shell at rest, with the pointer out of the way: the browser draws the cursor
+ * into the capture, and it stands where the last press was - over a plate's mark.
+ * @param {any} page
+ * @param {string} name the file name
+ */
+const capture = async (page, name) => {
+  await settle(page);
+  const view = page.viewportSize() || VIEW;
+  await page.mouse.move(view.width - 2, view.height - 2);
+  await page.screenshot({ path: path.resolve(SHOTS, name) });
+};
+
 /** The page script of a browser that plays this mode (the browser's own choice, CONTRACT 4.2). */
 const chooses = (mode) => `try { localStorage.setItem('unkneel.homeMode', '${mode}'); } catch {}`;
 
@@ -127,11 +158,17 @@ const base = `http://127.0.0.1:${PORT}/`;
   await page.waitForSelector('[data-id="play"]', { timeout: 60000 });
   await page.click('[data-id="modes"]');
   await page.waitForSelector('.sh-mode__grid', { timeout: 15000 });
-  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, 'mode-picker.png') });
+  if (SHOTS) await capture(page, 'mode-picker.png');
   const fit = await pickerFit(page);
   check('the picker: every plate stands on the screen, without a scroll',
     fit.plates === HOME_MODES.length && fit.lastBottom <= fit.bodyBottom + 1 && fit.scrolls <= 1,
     `the last plate ends at ${fit.lastBottom}, the body at ${fit.bodyBottom}, ${fit.scrolls} px of scroll`);
+  // The screen behind the picker is out of the way: under a panel the shell's blocks fade out and
+  // the scrim rises, so nothing of Home shows through the dialog's field, over the plates' marks.
+  const behind = await page.evaluate(() => [...document.querySelectorAll('.sh-screens.is-covered .sh-block')]
+    .map((b) => Number(getComputedStyle(b).opacity)));
+  check('the picker: the screen behind the picker is out of the way',
+    behind.length > 0 && behind.every((o) => o < 0.01), `the blocks behind: ${JSON.stringify(behind)}`);
   // The grid: one plate per mode, in the order Home offers them (HOME_MODES), and the browser's own
   // choice lit. Each plate says what its mode IS, so it is read against the shared tables.
   const plates = await page.evaluate(() => [...document.querySelectorAll('.sh-mode__grid .sh-mode__card')].map((c) => ({
@@ -189,7 +226,7 @@ const base = `http://127.0.0.1:${PORT}/`;
   check('the picker at 1280 x 720: every plate stands on the screen, without a scroll',
     fit.plates === HOME_MODES.length && fit.lastBottom <= fit.bodyBottom + 1 && fit.scrolls <= 1,
     `the last plate ends at ${fit.lastBottom}, the body at ${fit.bodyBottom}, ${fit.scrolls} px of scroll`);
-  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, 'mode-picker-720.png') });
+  if (SHOTS) await capture(page, 'mode-picker-720.png');
   await page.close();
   await context.close();
 }
@@ -204,7 +241,7 @@ const base = `http://127.0.0.1:${PORT}/`;
   await page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: 15000 });
   const lit = await page.getAttribute('.sh-modal--room [data-id="mode-tdm"]', 'aria-checked');
   check('the private room: the panel opens on the mode this browser plays', lit === 'true', `aria-checked ${lit}`);
-  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, 'mode-private-room.png') });
+  if (SHOTS) await capture(page, 'mode-private-room.png');
   await page.click('.sh-modal--room [data-id="create"]');
   const room = await waitForRoom(before);
   check('the private room: the room plays the chosen mode, not a fixed one', !!room && room.settings.mode === 'tdm',
@@ -227,7 +264,7 @@ const base = `http://127.0.0.1:${PORT}/`;
   await page.click('.sh-lobby__modeblock [data-id="mode-ffa"]');
   await sleep(1500);
   const room = await waitForRoom(before);
-  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, 'mode-lobby.png') });
+  if (SHOTS) await capture(page, 'mode-lobby.png');
   check('the lobby: a press on the strip is the room\'s new mode', !!room && room.settings.mode === 'ffa',
     room ? `room mode ${room.settings.mode}` : 'no room');
   await page.click('.sh-lobby__start');
