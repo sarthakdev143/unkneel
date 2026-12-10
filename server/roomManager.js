@@ -499,6 +499,9 @@ export class RoomManager {
       case C2S.CHAT:
         err = room.chat(id, msg.text, msg.team);
         break;
+      case C2S.CONTEXT_PING:
+        err = room.contextPing(id, msg.x, msg.y, msg.z);
+        break;
       case C2S.LOADED:
         // A stray LOADED (from a player who is not in the match, L5) changes nothing and sends nothing.
         if (room.match && room.players.get(id)?.loaded === false && room.match.onLoaded(id)) {

@@ -104,7 +104,7 @@ test('validateMap: hardpoints, when declared, need at least 3 in-bounds unique r
 test('limits: Stronghold is first to 120 by default (60/120/180), PROTOCOL 38+', () => {
   assert.deepEqual([...SCORE_LIMITS.sitehold], [60, 120, 180]);
   assert.equal(DEFAULT_SCORE_LIMIT.sitehold, 120);
-  assert.ok(PROTOCOL_VERSION >= 38, '38: the economy message gains hasDefuseKit (6.9); 34: teammate revive');
+  assert.ok(PROTOCOL_VERSION >= 38, '38: team voice chat; 37: the contextual ping (contextPing); 36: party squads; 35: the economy message gains hasDefuseKit (6.9); 34: teammate revive');
 });
 
 test('MatchInfo.site: the active hill for a joiner in Stronghold, null elsewhere', () => {

@@ -199,6 +199,13 @@
   left: calc(100% - 168px);
   top: 20px;
 }
+/* Ping extends the same top-right cluster one more slot left (scoreboard, pause, chat, ping). */
+.hud-touch__button--ping {
+  width: 36px;
+  height: 36px;
+  left: calc(100% - 210px);
+  top: 20px;
+}
 /* The weapon-slot targets: invisible hit areas laid over the three weapon cards by placeSlots()
    (touchControls.js), so a tap on a card equips that slot through the weapon1/2/3 actions. The
    cards themselves draw the glyphs and names, so these carry no icon; a press flashes faintly. */

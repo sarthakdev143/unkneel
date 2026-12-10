@@ -17,6 +17,7 @@ import { swapOpen } from './spawnSwap.js';
 import { hasEconomy } from '../shared/economy.js';
 import { buyItem, sendLedger } from './economy.js';
 import { Match } from './match.js';
+import { resolveContextPing } from './matchPlayers.js';
 import { buildMatchReport } from './matchReport.js';
 import { IdPool, BarList, JoinNotices } from './roomAccess.js';
 import { botToRemove, balanceBots, syncBots } from './roomBots.js';
@@ -620,6 +621,23 @@ export class Room {
     const frame = encode(S2C.CHAT, { from: id, name: record.name, team: teamOnly, text: clean, time: this.now() });
     for (const p of this.players.values()) {
       if (p.conn && (!teamOnly || p.team === record.team)) p.conn.send(frame);
+    }
+    return null;
+  }
+
+  /**
+   * The contextual ping (4.5): relayed to the sender's team only (the sender included, so the
+   * pinger sees their own marker), the point and kind resolved by the match server-side. In a
+   * mode without teams every record carries team 0, so the relay reaches everyone there.
+   */
+  contextPing(id, x, y, z) {
+    const record = this.players.get(id);
+    if (!record || !this.match) return null;
+    const ping = resolveContextPing(this.match, id, x, y, z);
+    if (!ping) return null;
+    const frame = encode(S2C.CONTEXT_PING, { by: id, name: record.name, x: ping.x, y: ping.y, z: ping.z, kind: ping.kind });
+    for (const p of this.players.values()) {
+      if (p.conn && p.team === record.team) p.conn.send(frame);
     }
     return null;
   }

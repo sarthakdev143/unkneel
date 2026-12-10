@@ -10,6 +10,7 @@
 //   nameTags.js          sprites, rasterised once per name
 //   tagLayout.js         the tags on screen: clear of the crosshair, no overlaps (polish 2)
 //   bountyMarker.js      MOST WANTED: the brass diamond over the bounty's holder (a chunk, online matches)
+//   pingMarker.js        contextual ping: diamond + label at a teammate's crosshair point (a chunk, online matches)
 //   bombMarker.js        Demolition: SITE A's beacon ring + letter and the planted bomb (a chunk, bomb matches)
 
 import * as THREE from 'three';
@@ -97,6 +98,18 @@ export function createCharacters() {
       (err) => ctx?.debug?.reportError?.('characters.bounty', err),
     );
     return markerLoad;
+  }
+  /** The contextual ping's markers (pingMarker.js), a chunk loaded with the first online match. @type {any} */
+  let pingScene = null;
+  let pingSceneLoad = null;
+  function loadPingScene() {
+    pingSceneLoad ||= import('./pingMarker.js').then(
+      (m) => {
+        if (ctx && !pingScene) pingScene = m.createPingMarker(ctx);
+      },
+      (err) => ctx?.debug?.reportError?.('characters.ping', err),
+    );
+    return pingSceneLoad;
   }
   /** Demolition's site beacon and planted bomb (bombMarker.js), loaded with a bomb match only. */
   let bombScene = null;
@@ -237,6 +250,7 @@ export function createCharacters() {
   function clearWorld() {
     replay?.end();
     marker?.hide();
+    pingScene?.hide();
     bombScene?.hide();
     siteScene?.hide();
     worldMapDef = null;
@@ -338,6 +352,7 @@ export function createCharacters() {
       on(EV.AMMO_DROP, onAmmoDrop);
       on(EV.MATCH_INCOMING, (p) => {
         if (p?.match && !ctx.session?.offline) loadMarker();
+        if (p?.match && !ctx.session?.offline) loadPingScene();
         if (p?.match?.mode === 'bomb' && !ctx.session?.offline) loadBombScene();
         if (p?.match?.mode === 'sitehold' && !ctx.session?.offline) loadSiteScene();
       });
@@ -436,6 +451,7 @@ export function createCharacters() {
         }
       }
       marker?.update(dt, players, ctx.game?.getMostWanted?.() || 0);
+      pingScene?.update(dt, ctx.game?.getContextPings?.() || []);
       bombScene?.update(dt);
       siteScene?.update(dt);
       grenades.update(dt);
@@ -458,6 +474,8 @@ export function createCharacters() {
     },
     /** Private (tests, checks): the MOST WANTED marker, loaded now; resolves to it. */
     loadBountyMarker: () => loadMarker().then(() => marker),
+    /** Private (tests, checks): the contextual ping markers, loaded now; resolves to them. */
+    loadPingMarker: () => loadPingScene().then(() => pingScene),
     /** Private (tests, checks): the Demolition site/bomb marker, loaded now; resolves to it. */
     loadBombMarker: () => loadBombScene().then(() => bombScene),
     /** Private (tests, checks): the Stronghold hill marker, loaded now; resolves to it. */
@@ -481,6 +499,8 @@ export function createCharacters() {
       grenades?.dispose();
       marker?.dispose();
       marker = null;
+      pingScene?.dispose();
+      pingScene = null;
       bombScene?.dispose();
       bombScene = null;
       siteScene?.dispose();

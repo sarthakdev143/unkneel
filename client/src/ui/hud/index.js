@@ -27,6 +27,7 @@ import { createStatus } from './status.js';
 import { createHeader } from './header.js';
 import { createCompass } from './compass.js';
 import { createMinimap } from './minimap.js';
+import { createPing } from './ping.js';
 import { createFeed } from './feed.js';
 import { createNetstat } from './netstat.js';
 import { createPractice } from './practice.js';
@@ -374,6 +375,7 @@ export function createHud() {
       add('header', createHeader);
       add('compass', createCompass);
       add('minimap', createMinimap);
+      add('ping', createPing);
       add('feed', createFeed);
       add('netstat', createNetstat);
       add('practice', createPractice);

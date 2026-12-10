@@ -10,7 +10,7 @@
 // frame slower than the ping (a software renderer) never loses it.
 
 import { EV } from '../../../../shared/events.js';
-import { MINIMAP_FIRE_PING, BOUNTY, PFLAG } from '../../../../shared/constants.js';
+import { MINIMAP_FIRE_PING, BOUNTY, PFLAG, PING_MINIMAP_S } from '../../../../shared/constants.js';
 import { h, textCell, flag, cssVar } from './util.js';
 import { bakeMap } from './minimapBake.js';
 
@@ -25,6 +25,7 @@ const RANGE_M = 30;
 const FOOT = 22;
 const TAU = Math.PI * 2;
 const PING_MS = MINIMAP_FIRE_PING * 1000;
+const CONTEXT_PING_MS = PING_MINIMAP_S * 1000;
 const WANTED_EVERY_MS = BOUNTY.PING_EVERY * 1000;
 /** The dial is redrawn at most this often (ms): a turn at 144 Hz does not need 144 blits. */
 const MIN_REDRAW_MS = 14;
@@ -181,7 +182,7 @@ export function createMinimap(hud) {
     }
   }
 
-  function draw(S, remotes, sweep, wanted, bomb, hill) {
+  function draw(S, remotes, sweep, wanted, bomb, hill, pings) {
     // The circle's centre: the middle of the square above the foot.
     const c = px / 2;
     const cy = (px - FOOT * unit) / 2;
@@ -374,6 +375,34 @@ export function createMinimap(hud) {
         diamond(c + u, cy + v, 4.2 * unit, wantedInk, 1);
       }
     }
+    // The contextual pings (4.5 `contextPing`): a pulsing diamond at each fresh point, brass for
+    // an enemy ping and friendly ink for a plain point, clamped to the rim like every blip.
+    if (pings) {
+      for (let i = 0; i < pings.length; i++) {
+        const ping = pings[i];
+        const age = S.now - ping.at;
+        if (!(age >= 0 && age < CONTEXT_PING_MS)) continue;
+        const ink = ping.kind === 'enemy' ? wantedInk : friendly;
+        const [sx, sy] = proj(ping.x, ping.z);
+        let dx = sx - c;
+        let dy = sy - cy;
+        const d = Math.hypot(dx, dy);
+        if (d > edge && d > 0) {
+          dx *= edge / d;
+          dy *= edge / d;
+        }
+        const x = c + dx;
+        const y = cy + dy;
+        diamond(x, y, 4.2 * unit, ink, 1);
+        const frac = age / CONTEXT_PING_MS;
+        g.globalAlpha = (1 - frac) * 0.85;
+        g.strokeStyle = ink;
+        g.lineWidth = 1.4 * unit;
+        g.beginPath();
+        g.arc(x, y, (5 + frac * 11) * unit, 0, TAU);
+        g.stroke();
+      }
+    }
     g.globalAlpha = 1;
 
     // The local player: a chevron that always points up.
@@ -439,6 +468,12 @@ export function createMinimap(hud) {
         sig = (Math.imul(sig, 31) + (hill.inRelocation ? 1 : 0)) | 0;
       }
       let animating = sweep;
+      // The contextual pings relayed to this client: while any is fresh the dial keeps drawing.
+      const contextPings = S.game.getContextPings?.() || [];
+      for (let i = 0; i < contextPings.length; i++) {
+        const age = S.now - contextPings[i].at;
+        if (age >= 0 && age < CONTEXT_PING_MS) animating = true;
+      }
       for (let i = 0; i < remotes.length; i++) {
         const r = remotes[i];
         if (!r.alive) continue;
@@ -454,7 +489,7 @@ export function createMinimap(hud) {
       }
       if ((animating || sig !== lastSig) && S.now - lastDrawAt >= MIN_REDRAW_MS) {
         lastDrawAt = S.now;
-        draw(S, remotes, sweep, wanted, bomb, hill);
+        draw(S, remotes, sweep, wanted, bomb, hill, contextPings);
         // One more frame after the last animated one clears a faded ping.
         lastSig = animating ? NaN : sig;
       }

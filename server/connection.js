@@ -45,6 +45,11 @@ const INPUT_BURST_SECONDS = 12;
  * is bounded by the cmd queue and the step credit (6.3) like any other input.
  */
 export const INPUT_LIMIT = Object.freeze({ rate: 120, windowMs: 1000, burst: TICK_RATE * INPUT_BURST_SECONDS });
+/**
+ * `contextPing` (CONTRACT 4.1/4.5): a token bucket of one ping per 2 s with a burst of 2, so an
+ * honest double-tap lands and a ping flood is held to one every 2 s.
+ */
+export const PING_LIMIT = Object.freeze({ rate: 1, windowMs: 2000, burst: 2 });
 const VIOLATION_WINDOW_MS = 10000;
 const VIOLATION_MAX = 5;
 /** A client that stops reading is cut off once this much is queued for it. */
@@ -101,6 +106,7 @@ export class Connection {
     this.createdAt = clock();
     this._limits = {
       input: new TokenBucket(INPUT_LIMIT.rate, INPUT_LIMIT.windowMs, INPUT_LIMIT.burst),
+      ping: new TokenBucket(PING_LIMIT.rate, PING_LIMIT.windowMs, PING_LIMIT.burst),
       chat: new SlidingWindow(LIMITS.chat[0], LIMITS.chat[1]),
       other: new SlidingWindow(LIMITS.other[0], LIMITS.other[1]),
       control: new SlidingWindow(LIMITS.control[0], LIMITS.control[1]),
@@ -187,7 +193,7 @@ export class Connection {
 
   /**
    * True when a message of this class may pass (CONTRACT 4.1).
-   * @param {'input'|'chat'|'other'|'control'} kind @param {number} now ms
+   * @param {'input'|'ping'|'chat'|'other'|'control'} kind @param {number} now ms
    */
   allow(kind, now) {
     return this._limits[kind].allow(now);

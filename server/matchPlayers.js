@@ -6,8 +6,9 @@
 
 import {
   DT, PHASE, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_HOLD_MAX, KILL_PLANE_MARGIN, FIRING_FLAG_MS, LAG_COMP_MAX_MS, PITCH_LIMIT,
-  ANGLE_DECIMALS, ZONE, STEP_KIND, SPAWN_PROTECTION, BUTTON,
+  ANGLE_DECIMALS, ZONE, STEP_KIND, SPAWN_PROTECTION, BUTTON, PING_ENEMY_M,
 } from '../shared/constants.js';
+import { clampPingPoint } from '../shared/ping.js';
 import { clamp, roundTo, wrapAngle } from '../shared/math.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPosture } from '../shared/sim/posture.js';
@@ -191,6 +192,34 @@ export function createMatchPlayer(match, roomPlayer) {
     snapAck: 0,
     snapConn: null,
   };
+}
+
+/**
+ * The contextual ping the server relays (CONTRACT 4.5 `contextPing`): the client's point clamped
+ * to PING_MAX_M from the pinger and inside the map bounds (the client's word is never relayed
+ * verbatim), kind `enemy` when an enemy body stands within PING_ENEMY_M of the clamped point.
+ * Null when the pinger has no living body in this match: a dead or not-yet-loaded player drops it.
+ * @param {import('./match.js').Match} match @param {number} byId the pinger's id
+ * @param {number} x @param {number} y @param {number} z the claimed point
+ * @returns {{x:number, y:number, z:number, kind:'enemy'|'point'}|null}
+ */
+export function resolveContextPing(match, byId, x, y, z) {
+  if (!match || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
+  const me = match.players.get(byId);
+  if (!me || !me.hasEntity || !me.state.alive) return null;
+  const s = me.state;
+  const point = clampPingPoint(s.x, s.y, s.z, x, y, z, match.mapDef?.bounds || null);
+  const r2 = PING_ENEMY_M * PING_ENEMY_M;
+  const hasTeams = !!match.mode?.hasTeams;
+  for (const other of match.players.values()) {
+    if (other.id === byId || !other.state.alive) continue;
+    if (hasTeams && other.state.team === s.team) continue;
+    const dx = other.state.x - point.x;
+    const dy = other.state.y - point.y;
+    const dz = other.state.z - point.z;
+    if (dx * dx + dy * dy + dz * dz <= r2) return { ...point, kind: 'enemy' };
+  }
+  return { ...point, kind: 'point' };
 }
 
 /** Put a player (back) into the world at the best spawn (step 7). */

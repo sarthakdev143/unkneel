@@ -12,7 +12,7 @@ import { gamepadFrame, touchLookDelta } from '../input/math.js';
 
 /** UI actions carried by INPUT_ACTION. */
 const SLOT_ACTIONS = new Set(['weapon1', 'weapon2', 'weapon3', 'nextWeapon', 'prevWeapon', 'swap']);
-const UI_ACTIONS = new Set(['scoreboard', 'chat_all', 'chat_team', 'loadout', 'fullscreen', 'spectateNext', 'inspect', 'voice']);
+const UI_ACTIONS = new Set(['scoreboard', 'chat_all', 'chat_team', 'ping', 'loadout', 'fullscreen', 'spectateNext', 'inspect', 'voice']);
 /** A trackpad or a free-spinning wheel sends bursts: one weapon change per this many ms. */
 const WHEEL_GAP_MS = 140;
 /** Weapon slots next / previous cycle over: primary, sidearm, the knife (KNIFE_SLOT). */
@@ -148,7 +148,7 @@ export function createInput({ ctx, win, doc }) {
   let presumeTouch = touchEnabled;
   const docRoot = doc.documentElement || null;
   let gamepadIndex = null;
-  const previousGamepad = { buttons: 0, swap: false, scoreboard: false, pause: false, spectateNext: false };
+  const previousGamepad = { buttons: 0, swap: false, scoreboard: false, pause: false, spectateNext: false, ping: false };
   const dpadWasDown = [false, false, false, false];
   /** A button held through a menu action stays quiet in the game until it is released. */
   const needsRelease = new Set();
@@ -442,7 +442,7 @@ export function createInput({ ctx, win, doc }) {
     'forward', 'back', 'left', 'right', 'jump', 'crouch', 'sprint', 'fire', 'ads', 'reload',
     'melee', 'lethal', 'tactical', 'leanLeft', 'leanRight',
   ];
-  const GAMEPAD_HELD = GAMEPAD_BITS.concat(['swap', 'scoreboard', 'pause', 'spectateNext']);
+  const GAMEPAD_HELD = GAMEPAD_BITS.concat(['swap', 'scoreboard', 'pause', 'spectateNext', 'ping']);
   const DPAD_MENU = [
     { index: 12, key: 'ArrowUp' },
     { index: 13, key: 'ArrowDown' },
@@ -466,6 +466,7 @@ export function createInput({ ctx, win, doc }) {
     if (action === 'scoreboard') return mapped.actions.scoreboard;
     if (action === 'pause') return mapped.actions.pause;
     if (action === 'spectateNext') return mapped.actions.spectateNext;
+    if (action === 'ping') return mapped.actions.ping;
     const bit = actionDef(action)?.bit || 0;
     return bit !== 0 && (mapped.buttons & bit) !== 0;
   }
@@ -480,6 +481,7 @@ export function createInput({ ctx, win, doc }) {
     previousGamepad.scoreboard = false;
     previousGamepad.pause = false;
     previousGamepad.spectateNext = false;
+    previousGamepad.ping = false;
     dpadWasDown[0] = false;
     dpadWasDown[1] = false;
     dpadWasDown[2] = false;
@@ -589,6 +591,7 @@ export function createInput({ ctx, win, doc }) {
     previousGamepad.spectateNext = mapped.actions.spectateNext;
     previousGamepad.scoreboard = mapped.actions.scoreboard;
     previousGamepad.pause = mapped.actions.pause;
+    previousGamepad.ping = mapped.actions.ping;
     for (let i = 0; i < DPAD_MENU.length; i++) dpadWasDown[i] = padButtonDown(buttons, DPAD_MENU[i].index);
   }
 
@@ -681,6 +684,7 @@ export function createInput({ ctx, win, doc }) {
     previousGamepad.spectateNext = mapped.actions.spectateNext;
     previousGamepad.scoreboard = mapped.actions.scoreboard;
     previousGamepad.pause = mapped.actions.pause;
+    previousGamepad.ping = mapped.actions.ping;
   }
 
   function onGamepadConnected(e) {

@@ -58,6 +58,9 @@ export const C2S = Object.freeze({
   PLAY_AGAIN: 'playAgain',
   BACK_TO_ROOM: 'backToRoom',
   HOLD_RESPAWN: 'holdRespawn',
+  // The contextual ping (4.5): a crosshair point for the sender's team. Not `ping`: that name is
+  // the hot RTT message above, which exists only as an array frame.
+  CONTEXT_PING: 'contextPing',
 });
 /**
  * The portals a `hello` may name (`hello.portal`, CONTRACT 4.2): a page on one says so, for the server's
@@ -89,6 +92,8 @@ export const S2C = Object.freeze({
   BOMB_DEFUSE: 'bombdefuse',
   BOMB_DEFUSED: 'bombdefused',
   BOMB_EXPLODE: 'bombexplode',
+  // The contextual ping (4.5), relayed to the pinger's team only: {by, name, x, y, z, kind}.
+  CONTEXT_PING: 'contextPing',
 });
 /** First element of the array-encoded hot messages. */
 export const HOT = Object.freeze({ INPUT: 1, PING: 2, SNAPSHOT: 3, PONG: 4 });
@@ -1173,6 +1178,7 @@ const CLIENT_CHECKS = {
   [C2S.PLAY_AGAIN]: (m) => (typeof m.name !== 'string' ? 'name: string required' : m.loadout !== undefined && !isObj(m.loadout) ? 'loadout: object expected' : m.squad !== undefined && !normalizeSquadCode(m.squad) ? 'squad: code expected' : null),
   [C2S.BACK_TO_ROOM]: () => null,
   [C2S.HOLD_RESPAWN]: (m) => (typeof m.on === 'boolean' ? null : 'on: boolean required'),
+  [C2S.CONTEXT_PING]: (m) => (Number.isFinite(m.x) && Number.isFinite(m.y) && Number.isFinite(m.z) ? null : 'x, y, z: finite numbers required'),
 };
 
 /**

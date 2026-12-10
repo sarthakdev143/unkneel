@@ -44,6 +44,7 @@ export function createSession(g) {
   const ROOM_REFUSALS = new Set([ERR.NAME_INVALID, ERR.ROOM_NOT_FOUND, ERR.ROOM_FULL, ERR.ALREADY_IN_ROOM, ERR.SERVER_FULL, ERR.RATE_LIMIT, ERR.NOT_ALLOWED, ERR.MAP_UNAVAILABLE, ERR.BAD_SETTINGS]);
 
   const send = (type, fields) => (g.offline ? false : ctx.net?.send(encode(type, fields)));
+  const pingPoint = { x: 0, y: 0, z: 0 };
   /** Player-written text as this page shows it: a portal's filter (9.14), else as it came. */
   const portalText = (text) => (typeof ctx.portal?.filterText === 'function' ? ctx.portal.filterText(text) : text);
   /**
@@ -79,6 +80,7 @@ export function createSession(g) {
     g.smokes = [];
     g.sweeps = [];
     g.bounty = 0;
+    g.contextPings.length = 0;
     g.applyBomb?.(null);
     g.applySite?.(null);
     g.deathInfo = null;
@@ -347,6 +349,18 @@ export function createSession(g) {
         // The spawn swap window (4.3): opened at a spawn, the answer to a change made in it, or closed (0).
         if (g.match) g.spawnSwap.message(Number.isFinite(msg.ms) && msg.ms > 0 ? msg.ms : 0);
         return undefined;
+      case S2C.CONTEXT_PING: {
+        // The server resolved and clamped it (4.5); the marker, minimap and line poll the list.
+        // `at` is this frame's clock, the same one the HUD ages the ping by.
+        if (!g.match || !Number.isFinite(msg.x) || !Number.isFinite(msg.y) || !Number.isFinite(msg.z)) return undefined;
+        g.contextPings.push({
+          by: msg.by | 0, name: typeof msg.name === 'string' ? msg.name : '', x: msg.x, y: msg.y, z: msg.z,
+          kind: msg.kind === 'enemy' ? 'enemy' : 'point',
+          at: ctx.debug?.frame?.now || performance.now(),
+        });
+        if (g.contextPings.length > 16) g.contextPings.shift();
+        return undefined;
+      }
       case S2C.IDLE_WARNING:
         // The idle kick is IDLE_WARN_MS away (ms 0: lifted by a move). Only for a match this client is in.
         if (!g.match) return undefined;
@@ -419,6 +433,15 @@ export function createSession(g) {
     on(EV.UI_CHAT_SEND, (p) => {
       if (ctx.portal?.chatEnabled?.() === false) return;
       send(C2S.CHAT, { text: portalText(p.text), team: !!p.team });
+    });
+    // The ping key (input's `ping` action): the crosshair point goes to the server, which clamps
+    // it and relays it to the team. Offline (Training) there is no team to tell: nothing sends.
+    on(EV.INPUT_ACTION, (p) => {
+      if (!p || p.action !== 'ping' || !p.down || g.offline) return;
+      const point = g.getPingPoint?.(pingPoint);
+      if (!point) return;
+      const cm = (v) => Math.round(v * 100) / 100;
+      send(C2S.CONTEXT_PING, { x: cm(point.x), y: cm(point.y), z: cm(point.z) });
     });
     on(EV.UI_PANEL_CHANGED, (p) => {
       boardUp = !!p && p.panel === 'loadout';

@@ -15,7 +15,7 @@
 //   account.js       profile / progress / challenge, sign-in and the account intents
 
 import { EV } from '../../../shared/events.js';
-import { TEAM, MODE, RAY, PFLAG } from '../../../shared/constants.js';
+import { TEAM, MODE, RAY, PFLAG, PING_MAX_M } from '../../../shared/constants.js';
 import { S2C } from '../../../shared/protocol.js';
 import { sanitizeLoadout } from '../../../shared/loadouts.js';
 import { WEAPONS } from '../../../shared/weapons.js';
@@ -86,6 +86,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     bomb: null,
     /** Stronghold's hill (6.11): its state, kept by the server's events (game/serverEvents.js). */
     site: null,
+    /** The contextual pings relayed to this client (4.5 `contextPing`), newest last; the marker, minimap and line poll these. */
+    contextPings: [],
     deathInfo: null,
     /** The economy (6.9): the balance, the loss streak, the kit and what was paid for each slot. */
     economy: null,
@@ -119,6 +121,7 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     getTeamOf,
     getLoadout,
     getRemoteView,
+    getPingPoint,
     handleServerEvent: (ev, snap) => serverEvents.handle(ev, snap, !silent()),
     /** The snapshot's/MatchInfo's bomb (protocol 32), copied in wholesale: the truth each tick. */
     applyBomb: (info, round) => serverEvents?.applyBomb(info, round),
@@ -298,6 +301,25 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     crosshairOut.distance = best;
     crosshair = crosshairOut;
     return crosshair;
+  }
+
+  /**
+   * The crosshair point a ping sends (4.5 `contextPing`): the crosshair target's distance when one
+   * is under the crosshair, else the world raycast's hit, else PING_MAX_M along the aim (a ping at
+   * the sky). Written into `out`, or null without a living local view or a world.
+   */
+  function getPingPoint(out) {
+    const view = g.local.view;
+    if (!view.active || !view.alive || !ctx.world || !out) return null;
+    dirFromAngles(aim, view.yaw, view.pitch);
+    let dist = PING_MAX_M;
+    const target = getCrosshairTarget();
+    if (target) dist = Math.min(dist, target.distance);
+    else if (ctx.world.raycast(view.x, view.y, view.z, aim.x, aim.y, aim.z, PING_MAX_M, RAY.BULLET, rayHit)) dist = rayHit.t;
+    out.x = view.x + aim.x * dist;
+    out.y = view.y + aim.y * dist;
+    out.z = view.z + aim.z * dist;
+    return out;
   }
 
   /** `game.netstats` (CONTRACT 7.5): the reconcile counters integration checks read, plus diagnostics. */
@@ -519,6 +541,9 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
       return true;
     },
     getCrosshairTarget,
+    getPingPoint,
+    /** The contextual pings relayed to this client (4.5), newest last; polled by the marker and HUD. */
+    getContextPings: () => g.contextPings,
     getAimRay(outOrigin, outDir) {
       const view = g.local.view;
       outOrigin.x = view.x;

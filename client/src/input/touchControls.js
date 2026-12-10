@@ -9,6 +9,8 @@ const TOUCH_BUTTONS = [
   ['leanLeft', 'Lean left', 'lean-left'], ['leanRight', 'Lean right', 'lean-right'], ['scoreboard', 'Scoreboard', 'scoreboard'], ['pause', 'Pause', 'pause'],
   // Chat on touch (core/input press() already routes chat_all to INPUT_ACTION; the layer hides while chat is open).
   ['chat_all', 'Chat', 'chat'],
+  // The contextual ping (same INPUT_ACTION routing): one slot left of chat in the top cluster.
+  ['ping', 'Ping', 'ping'],
 ];
 
 /**
@@ -62,6 +64,12 @@ export const TOUCH_GLYPHS = {
     ['path', { d: 'M8 8.5h8M8 12h5' }],
   ],
   swap: [['path', { d: 'M7 8h10M14.5 4.5 18 8l-3.5 3.5M17 16H7M9.5 12.5 6 16l3.5 3.5' }]],
+  // Ping is the world marker's diamond with its heart: where you look is where it lands.
+  ping: [
+    ['path', { d: 'M12 2.8 19 10l-7 7.2L5 10Z' }],
+    ['circle', { cx: 12, cy: 10, r: 2.2 }],
+    ['path', { d: 'M12 17.2V21' }],
+  ],
 };
 
 /**

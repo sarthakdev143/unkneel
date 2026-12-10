@@ -46,6 +46,7 @@ export const ACTIONS = Object.freeze(
     { action: 'scoreboard', label: 'Scoreboard', group: 'ui' },
     { action: 'chat_all', label: 'Chat (all)', group: 'ui' },
     { action: 'chat_team', label: 'Chat (team)', group: 'ui' },
+    { action: 'ping', label: 'Ping', group: 'ui', note: 'mark what the crosshair points at, for your team' },
     { action: 'loadout', label: 'Loadout', group: 'ui', note: 'while dead, before the match starts, or just after you spawn' },
     { action: 'mute', label: 'Mute sound', group: 'ui' },
     { action: 'fullscreen', label: 'Fullscreen toggle', group: 'ui' },
@@ -89,6 +90,7 @@ export const DEFAULT_BINDINGS = Object.freeze({
   scoreboard: ['Tab'],
   chat_all: ['Enter'],
   chat_team: ['KeyY'],
+  ping: ['KeyT'],
   loadout: ['KeyL'],
   // No key (polish 3): M is the map in many shooters, and it had muted the owner's game for days.
   // Settings > Sound keeps Mute; settings.js version 5 unbinds a stored default M.
@@ -145,6 +147,7 @@ const NEW_DEFAULTS = Object.freeze([
   ['spectateNext', 'KeyN'],
   ['inspect', 'KeyI'],
   ['voice', 'KeyB'],
+  ['ping', 'KeyT'],
 ]);
 /**
  * Pairs that may hold the same key without a duplicate warning or blocking a default: a zoom takes

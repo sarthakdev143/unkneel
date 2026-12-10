@@ -321,6 +321,7 @@ const CONTROL_LAYOUT = Object.freeze({
     { actions: ['scoreboard'] },
     { actions: ['chat_all'] },
     { actions: ['chat_team'] },
+    { actions: ['ping'] },
     { actions: ['loadout'] },
     { actions: ['mute'] },
     { actions: ['fullscreen'] },
@@ -410,7 +411,7 @@ export function capLabel(code, label) {
 export const PAD_BUTTONS = Object.freeze({
   forward: 'Left stick', left: 'Left stick', back: 'Left stick', right: 'Left stick', look: 'Right stick',
   fire: 'RT', ads: 'LT', jump: 'A', crouch: 'B', reload: 'X', swap: 'Y', sprint: 'L3', melee: 'R3',
-  leanLeft: 'LB', leanRight: 'RB', lethal: 'D-pad up', tactical: 'D-pad down', pause: 'Start', scoreboard: 'Back', spectateNext: 'D-pad left',
+  leanLeft: 'LB', leanRight: 'RB', lethal: 'D-pad up', tactical: 'D-pad down', ping: 'D-pad right', pause: 'Start', scoreboard: 'Back', spectateNext: 'D-pad left',
 });
 
 /** The pad button of a Controls row ('' for none). */

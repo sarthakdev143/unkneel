@@ -71,10 +71,13 @@ export const GAME_VERSION = '1.0.0';
  * 34: teammate revive (6.4 Revive, in Classic/Demolition/Stronghold): `PlayerState.downed` returns
  *     at the end of `self` (74 wire elements), PFLAG.DOWNED, and the `down` (33) and `revived`
  *     (34) events. Not the old RISE self-rise: only a teammate's channel stands a player up.
- * 38: the `economy` message gains `hasDefuseKit` (6.9): whether the defuse kit (6.10) was bought
+ * 35: the `economy` message gains `hasDefuseKit` (6.9): whether the defuse kit (6.10) was bought
  *     this buy phase, so the buy board's Utility row can read Carried.
- * 37 (placeholder — renumbered at integration, after the ping and squad bumps land):
- *     team voice chat (4.2 `voice`): WebRTC signalling frames relayed between room teammates
+ * 36: party squads (4.2): `quickPlay` / `playAgain` may carry an optional squad code so friends
+ *     are seated together through Quick Play (the code never reaches a match snapshot).
+ * 37: the contextual ping (4.2/4.5 `contextPing`): a team-only crosshair ping, server-clamped to
+ *     80 m and relayed to the sender's team (the `ping` type is the hot RTT probe, hence the name).
+ * 38: team voice chat (4.2 `voice`): WebRTC signalling frames relayed between room teammates
  *     (`offer` / `answer` / `ice` / `leave`); the media itself never crosses this server.
  */
 export const PROTOCOL_VERSION = 38;
@@ -371,6 +374,17 @@ export const REVIVE_RADIUS_M = 2;
 export const REVIVED_HEALTH = 40;
 export const CORPSE_LINGER = 10;
 export const KILL_PLANE_MARGIN = 6; // below bounds.min.y - this => death by 'world'
+
+/**
+ * The contextual ping (4.5 `contextPing`, 9.13): the server clamps the point to this far from the
+ * pinger and inside the map bounds, calls it `enemy` when an enemy body stands within
+ * PING_ENEMY_M of it, and relays it to the pinger's team only.
+ */
+export const PING_MAX_M = 80;
+export const PING_ENEMY_M = 3;
+export const PING_LIFE_S = 6;
+export const PING_MINIMAP_S = 4;
+export const PING_LINE_S = 3;
 
 // ------------------------------------------------------------- scoring ----
 export const SCORE = Object.freeze({ KILL: 100, HEADSHOT: 25, ASSIST: 50, BOUNTY: 150 });
