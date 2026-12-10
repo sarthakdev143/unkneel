@@ -743,7 +743,6 @@
  * @property {[number, number]} teamScores  [ALPHA, BRAVO]
  * @property {ScoreRow[]} scores
  * @property {SweepInfo[]} sweeps
- * @property {Array<{id:number, x:number, y:number, z:number, team:number}>} tags  the dog tags on the ground when the message is sent; always empty (Kill Confirmed is gone with the mode, 6.4 - the field waits for the purge wave)
  * @property {Array<{id:number, x:number, y:number, z:number}>} ammoDrops  ammo boxes on the ground when the message is sent; empty outside the modes that drop them (6.4a)
  * @property {boolean} guided      a newcomer's guided first match (6.1): recruit bots, nobody else seated; the client hides the room code and its Debrief says the ready line
  * @property {number} bounty      MOST WANTED: who holds the bounty when the message is built, 0 = nobody (6.4 "Bounty")
@@ -1338,7 +1337,7 @@
  */
 /**
  * The only view of a match a bot brain may use (CONTRACT 6.6). Arrays returned
- * by players(), projectiles(), smokes(), heard(), tags() are reused: never retain them.
+ * by players(), projectiles(), smokes(), heard() are reused: never retain them.
  * @typedef {Object} BotMatchApi
  * @property {import('./sim/world.js').CollisionWorld} world
  * @property {MapDef} mapDef
@@ -1356,7 +1355,6 @@
  * @property {(id: number) => HeardSound[]} heard   drained on call
  * @property {() => Array<{id:number, kind:number, x:number, y:number, z:number, vx:number, vy:number, vz:number, owner:number, team:number, fuseLeft:number}>} projectiles
  * @property {() => SmokeState[]} smokes
- * @property {() => Array<{id:number, x:number, y:number, z:number, team:number, victim:number}>} tags  the dog tags; always empty (Kill Confirmed is gone, 6.4)
  * @property {(id: number) => number} flashedUntil  server ms
  * @property {(team: number) => Spawn[]} spawns     0 = FFA list
  * @property {() => number} random                  match-seeded [0, 1)

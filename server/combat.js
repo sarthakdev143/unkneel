@@ -513,7 +513,7 @@ export function applyDamage(match, victim, attackerId, amount, cause, zone, px, 
     if (by && by.swapUntil !== 0) closeSwap(match, by);
   }
   if (attackerId && attackerId !== victim.id && !environmental) logDamage(victim, attackerId, amount, time);
-  const lethal = s.health <= 0;
+  const fatal = s.health <= 0;
   const source = environmental ? 0 : attackerId;
   match.emit({
     type: 'hit', victim: victim.id, attacker: source, dmg: Math.round(amount), zone,

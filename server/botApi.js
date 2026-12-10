@@ -28,16 +28,12 @@ function createSound() {
 function createView() {
   return {
     id: 0, team: 0, alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouchT: 0, lean: 0, hx: 0, hy: 0, hz: 0, health: 0,
-    weaponId: '', protected: false, firing: false, downed: false, newcomer: false, wanted: false,
+    weaponId: '', protected: false, firing: false, newcomer: false, wanted: false,
   };
 }
 
 function createProjectileView() {
   return { id: 0, kind: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, owner: 0, team: 0, fuseLeft: 0 };
-}
-
-function createTagView() {
-  return { id: 0, x: 0, y: 0, z: 0, team: 0, victim: 0 };
 }
 
 /**
@@ -86,8 +82,6 @@ export function createBotApi(match) {
   /** @type {ReturnType<typeof createProjectileView>[]} */
   const projViews = [];
   const projPool = [];
-  const tagViews = [];
-  const tagPool = [];
   const smokeBlocked = (ax, ay, az, bx, by, bz) => segmentBlockedBySmoke(ax, ay, az, bx, by, bz, match.smokes, match.time);
   // What an eye sees: no solid that stops a bullet, no sight blocker (a bush, cloth, a sign
   // panel: drawn, so it hides, though bullets pass it), and no smoke.
@@ -143,9 +137,8 @@ export function createBotApi(match) {
         v.hz = h.z;
         v.health = s.health;
         v.weaponId = heldWeaponId(s);
-        // Nothing hurts it: spawn protection, or a downed player's grace (RISE).
-        v.protected = s.spawnProt > 0 || (s.downed && match.time < p.downGraceUntil);
-        v.downed = s.downed;
+        // Nothing hurts it: spawn protection.
+        v.protected = s.spawnProt > 0;
         v.firing = match.time < p.firingUntil;
         v.newcomer = p.newcomer === true;
         v.wanted = p.wanted === true;
@@ -220,27 +213,6 @@ export function createBotApi(match) {
 
     smokes: () => match.smokes,
 
-    tags() {
-      const list = match.tags;
-      if (!list || list.length === 0) {
-        while (tagViews.length) tagPool.push(tagViews.pop());
-        return tagViews;
-      }
-      let n = 0;
-      for (let i = 0; i < list.length; i++) {
-        const t = list[i];
-        const v = n < tagViews.length ? tagViews[n] : (tagViews[n] = tagPool.pop() || createTagView());
-        v.id = t.id;
-        v.x = t.x;
-        v.y = t.y;
-        v.z = t.z;
-        v.team = t.team;
-        v.victim = t.victim;
-        n++;
-      }
-      while (tagViews.length > n) tagPool.push(tagViews.pop());
-      return tagViews;
-    },
     flashedUntil: (id) => match.players.get(id)?.flashedUntil || 0,
     spawns: (team) => (team === 1 ? match.mapDef.spawns.alpha : team === 2 ? match.mapDef.spawns.bravo : match.mapDef.spawns.ffa),
     random: () => match.random(),

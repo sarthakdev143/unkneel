@@ -58,15 +58,12 @@ export const GAME_VERSION = '1.0.0';
  *     played in rounds), and the score a side holds is the rounds it has won - the score limit counts them.
  * 29: the economy (6.9): the `buy` client message (`{slot, id}`) and the `economy` server message (the
  *     credits, the loss streak, the kit and what was paid for each slot in the buy phase).
- * 30: the RISE machinery is gone (6.4): `PlayerState.downed` and PFLAG.DOWNED, the `down`, `finish` and
+ * 31: the RISE machinery is gone (6.4): `PlayerState.downed` and PFLAG.DOWNED, the `down`, `finish` and
  *     `rise` events, the ResultRow's `downs`, `drops`, `finishes` and `rises`, the Kill Confirmed dog
  *     tags (the `tag`, `tagtake` and `tagend` events and the live tags on `matchStart`), `SCORE.CONFIRM`
  *     and `SCORE.DENY`, and POTM's `CLEANUP` and `RISE` are gone. A player who is hit hard is eliminated.
- * 31: the bomb's own progress (6.10): the `bomb` server message tells the player doing the job how far
- *     it has come - the kind ('plant' or 'defuse') and the server's progress in ms. The bomb's state
- *     itself stays on its events; only the progress is a message.
  */
-export const PROTOCOL_VERSION = 32;
+export const PROTOCOL_VERSION = 31;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
