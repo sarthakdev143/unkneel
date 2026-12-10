@@ -164,7 +164,7 @@ test('180 cmds a second are simulated at no more than 1.05 steps per tick', need
   assert.ok(moved <= honest, `flooding does not buy speed: moved ${moved.toFixed(2)} m, an honest sprint covers at most ${honest.toFixed(2)} m`);
 });
 
-test('a sequence gap is refused and re-based, duplicates are ignored, bad batches never reach the queue', () => {
+test('a sequence gap is refused and never re-based, duplicates are ignored, bad batches never reach the queue', () => {
   const h = live();
   const [a] = h.clients;
   const p = h.player(a);
@@ -176,10 +176,11 @@ test('a sequence gap is refused and re-based, duplicates are ignored, bad batche
   assert.equal(p.cmdQueue.cmds.length, 1);
   assert.equal(h.manager.handle(a.conn, { t: C2S.INPUT, cmds: [cmd(base + 2), cmd(base + 9), cmd(base + 10)] }), false, 'a skipped number is a violation');
   assert.equal(p.cmdQueue.cmds.length, 2, 'the cmd before the gap is kept, the rest of the message is dropped');
-  assert.equal(p.cmdQueue.lastQueuedSeq, base + 9, 're-based to the offending seq');
-  assert.equal(h.manager.handle(a.conn, { t: C2S.INPUT, cmds: [cmd(base + 10)] }), true, 'the next message is accepted again');
+  assert.equal(p.cmdQueue.lastQueuedSeq, base + 2, 'a gap never re-bases the queue (spread-seed shopping)');
+  assert.equal(h.manager.handle(a.conn, { t: C2S.INPUT, cmds: [cmd(base + 10)] }), false, 'a later seq is still a gap until the missing one is resent');
+  assert.equal(h.manager.handle(a.conn, { t: C2S.INPUT, cmds: [cmd(base + 3)] }), true, 'resending the missing seq is accepted again');
   h.run(0.2);
-  assert.equal(p.state.lastSeq, base + 10);
+  assert.equal(p.state.lastSeq, base + 3);
   // Input for somebody without a body, or after leaving, is dropped quietly.
   const late = h.join('Late One', { loaded: false });
   assert.equal(h.manager.handle(late.conn, { t: C2S.INPUT, cmds: [cmd(5)] }), true);

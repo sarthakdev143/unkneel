@@ -5210,7 +5210,12 @@ jump / crouch / reload around it on the right, equipment and knife controls near
 lean pills below the compass, and scoreboard / pause beside the ping readout. The weapon cluster
 sits at bottom centre and is the swap hit target: the hit area is that panel plus 12 px on every
 side, and at least 48 px. `touchButtonSize` is 48..88 px, default 64. At 64, round controls range
-from 36 to 84 CSS px and lean pills are 40 × 32 px; the setting scales them by size/64.
+from 36 to 84 CSS px and lean pills are 40 × 32 px; the setting scales them by size/64, but no
+touch button ever renders under 44 CSS px in either dimension (the floor wins over the scale, and
+the right-edge equipment column staggers so its floored buttons cannot overlap at maximum size).
+The column also carries the chat button (the same `chat_all` action the keyboard opens). In
+portrait the touch layer covers the screen with a turn-sideways prompt that always offers a
+"Play anyway" escape (a session flag), so a rotation-locked phone is never hard-blocked.
 `touchSensitivity` multiplies touch deltas before the usual aim sensitivity, ADS scaling and
 `invertY`. Button presses use the same input actions, toggle latches and `BUTTON` bits as keyboard
 and mouse.
