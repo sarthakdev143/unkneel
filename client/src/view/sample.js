@@ -78,6 +78,8 @@ export function createSample() {
     frame: 0,
     /** View only (index.js): the quiver of a hit-stop, -1..1 (0: none). */
     bite: 0,
+    /** View only (index.js): seconds into the weapon inspect flourish, -1 when none is playing. */
+    inspectT: -1,
     equipPhase: EQUIP_PHASE.NONE,
     /** Seconds into the current equipment phase. */
     equipT: 0,

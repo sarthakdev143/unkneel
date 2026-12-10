@@ -12,7 +12,7 @@ import { gamepadFrame, touchLookDelta } from '../input/math.js';
 
 /** UI actions carried by INPUT_ACTION. */
 const SLOT_ACTIONS = new Set(['weapon1', 'weapon2', 'weapon3', 'nextWeapon', 'prevWeapon', 'swap']);
-const UI_ACTIONS = new Set(['scoreboard', 'chat_all', 'chat_team', 'loadout', 'fullscreen', 'spectateNext']);
+const UI_ACTIONS = new Set(['scoreboard', 'chat_all', 'chat_team', 'loadout', 'fullscreen', 'spectateNext', 'inspect', 'voice']);
 /** A trackpad or a free-spinning wheel sends bursts: one weapon change per this many ms. */
 const WHEEL_GAP_MS = 140;
 /** Weapon slots next / previous cycle over: primary, sidearm, the knife (KNIFE_SLOT). */
@@ -96,6 +96,13 @@ export function createInput({ ctx, win, doc }) {
   /** Toggle lean (leanToggle): 0, BUTTON.LEAN_LEFT or BUTTON.LEAN_RIGHT, standing in for the held lean keys. */
   let leanLatch = 0;
   let pressLatch = 0;
+  /**
+   * The fire press that cancelled a weapon inspect (CONTRACT 9.8) is swallowed whole: until fire is
+   * released, no FIRE bit goes out, so the click that ends the flourish is never also a shot. The
+   * viewmodel owns the inspect itself (ctx.viewmodel.isInspecting / cancelInspect); this only keeps
+   * its cost off the wire.
+   */
+  let swallowFire = false;
   let lookX = 0;
   let lookY = 0;
   let desiredSlot = 0;
@@ -188,6 +195,7 @@ export function createInput({ ctx, win, doc }) {
     adsLatched = false;
     crouchLatched = false;
     leanLatch = 0;
+    swallowFire = false;
     // A toggle press that no cmd has read yet goes with its latch.
     pressLatch &= ~(BUTTON.ADS | BUTTON.CROUCH | LEAN_BUTTONS);
   }
@@ -265,6 +273,10 @@ export function createInput({ ctx, win, doc }) {
       else bits |= BUTTON.TAC_SPRINT;
     }
     if (touchAutoSprint) bits |= BUTTON.SPRINT;
+    // Inspect (9.8) is not fireable: while the viewmodel plays it (or while the press that cancelled
+    // it is still held) the FIRE bit never reaches a cmd. Melee / lethal / tactical are untouched.
+    if (swallowFire && !isHeld('fire')) swallowFire = false;
+    if ((swallowFire || ctx.viewmodel?.isInspecting?.()) && (bits & BUTTON.FIRE) !== 0) bits &= ~BUTTON.FIRE;
     return bits;
   }
 
@@ -303,6 +315,14 @@ export function createInput({ ctx, win, doc }) {
       pressLean(bit);
       return;
     }
+    // Inspect (9.8): a fire press ends the flourish and is swallowed with it; an ADS press ends it
+    // and aims. Neither is a shot fired out of the inspect pose.
+    if (bit === BUTTON.FIRE && ctx.viewmodel?.isInspecting?.()) {
+      ctx.viewmodel.cancelInspect();
+      swallowFire = true;
+      return;
+    }
+    if (bit === BUTTON.ADS) ctx.viewmodel?.cancelInspect?.();
     if (bit === BUTTON.SPRINT) {
       clearLatches(); // a toggled aim or crouch must never block sprinting
       const now = performance.now();

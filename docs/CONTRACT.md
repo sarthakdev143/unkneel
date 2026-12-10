@@ -5775,7 +5775,7 @@ Bindings (fixed): `W A S D` move · mouse look · `LMB` fire · `RMB` aim · `Sh
 wrapping; every slot always holds something, so none is skipped); wheel up / down also zoom a
 variable-zoom scope in / out while scoped (`zoomIn` / `zoomOut`; a zoom takes the press from weapon
 switching on the same key, and the pair raises no duplicate warning) · `Q` / `E` lean left / right (hold, or toggle:
-`leanToggle`; 5.2 rule 14) · `X` last weapon (the slot held before the current one) · `G` lethal (hold to cook) · `F` tactical · `V` melee · `Tab` scoreboard ·
+`leanToggle`; 5.2 rule 14) · `X` last weapon (the slot held before the current one) · `G` lethal (hold to cook) · `F` tactical · `V` melee · `I` inspect weapon (the bindable `inspect` action, combat group: a client-side viewmodel flourish only — no `BUTTON` bit, the server never sees it, `PROTOCOL` unchanged; while it plays, input suppresses `FIRE` and a fire press cancels it without shooting, 9.8) · `Tab` scoreboard ·
 `Enter` chat (all) · `Y` chat (team) · `L` loadout (while dead, before the match starts, or just after you spawn: the spawn swap window; in an economy match it opens the buy board, 6.9) · `Esc` pause ·
 mute has **no key by default** (polish 3, 2026-11-26: many shooters use M for the map, and M had muted the owner's game for days; Settings > Sound keeps Mute, and a key bound to `mute` in Controls toggles it: core toggles the `muted` setting itself) · `N` spectate next player (while dead, 9.13; the bindable `spectateNext` action, whose old hardcoded N this replaces) · `fullscreen` has **no key by default** (2026-12-10: it used to hardcode F, tactical's key, so one press threw a flashbang and toggled the screen; the automatic ask on match start (9.1 "Fullscreen") is the primary path, and a key bound to `fullscreen` in Controls toggles it: core/input routes it to `INPUT_ACTION` like `loadout`, and `core/fullscreen.js` subscribes to that — no key listener of its own). In `'game'` mode `preventDefault` is applied to
 every bound key. Listener phase, editable targets and which actions fire in which mode are pinned
@@ -5790,8 +5790,8 @@ included). Saved settings are migrated, never reset; for a profile saved before 
   keys per action), `WheelDown` then `WheelUp` (the CS convention for a wheel jump). So
   `jump: ['Space', 'Wheel']` becomes `['Space', 'WheelDown']`, and `jump: ['Wheel']` becomes
   `['WheelDown', 'WheelUp']`.
-- `weapon3` (`Digit3`), `nextWeapon` (`WheelDown`), `prevWeapon` (`WheelUp`) and `spectateNext`
-  (`KeyN` — a custom N elsewhere blocks it the same way), which such a
+- `weapon3` (`Digit3`), `nextWeapon` (`WheelDown`), `prevWeapon` (`WheelUp`), `spectateNext`
+  (`KeyN` — a custom N elsewhere blocks it the same way) and `inspect` (`KeyI`, also only when no other action holds it), which such a
   profile has no entry for, get their default key only when no other action already holds it after
   the step above; otherwise they are left unbound (the Controls row says "Not bound"). A key the
   player had put on another action is never also given to a switch, which would swallow that
@@ -6802,6 +6802,8 @@ getMuzzleWorld(out: Vec3Like) -> out | null          // FOV-corrected point for 
 getEjectionWorld(outPos: Vec3Like, outDir: Vec3Like) -> boolean   // FOV-corrected port position and casing direction for the world scene
 getSway(out: {x, y}) -> out                          // cosmetic weapon sway in radians (yaw, pitch): moves the scope vignette only, never the aim (9.13)
 isVisible() -> boolean
+isInspecting() -> boolean                            // the weapon inspect flourish is playing (9.1 'inspect'); core/input keeps FIRE off the wire meanwhile
+cancelInspect()                                      // end the inspect now (input calls it on a fire or ADS press); the cross-fade covers the seam
 ```
 
 The held gun is built with the local player's camo (`LobbyPlayer.camo` from `getPlayer(getLocalId())`): when it changes (a `ROOM_STATE` after `equip`), the gun is rebuilt on its next draw, never while a reload is in progress. At its init the view also precompiles, in the first-person scene, every camo program: `weaponModels.buildCamoWarmup({ skinned: true })` (one plain and one skinned mesh per camo pattern kind, since a rig draws a finish shared by several meshes as one skinned mesh), hidden and dropped once compiled: a stock gun carries no camo code, and a camo equipped mid-match must find its programs ready.
@@ -6842,6 +6844,18 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   pump), `adsProgress` (blend to the `sight` anchor), `equipPhase` / `equipTimer` / `cookTimer`,
   `meleeTimer`, `sprinting`, `sliding`, `crouchT`, `onGround`. A reconciliation therefore can
   never leave the animation out of step.
+- **Weapon inspect** (`inspect`, 9.1; view only — no sim timer, no wire, `PROTOCOL` unchanged): a
+  1.6 s flourish (`actions.js` `INSPECT_TIME` / `inspectPose`) from the idle hold and back to it,
+  through the gun's additive pose: up and rolled one way (yaw −38°, roll −28° at 0.65 s, showing
+  receiver and sights), pitched and turned the other (yaw +24°, roll +18° at 1.05 s, magazine side),
+  home at 1.35–1.6 s; the hands ride their grips on the moving gun (no hand choreography of its own).
+  The knife's inspect is one blade roll (`inspectSpin`: a full turn about the blade over 0.1–0.8 s,
+  ending in the hold's own orientation). It starts only from the idle hold (never while reloading,
+  switching, cycling, throwing, swinging, aiming or sprinting; never in the killcam) and is cancelled
+  by a fire or ADS press (input: the fire press is swallowed whole, 9.1), a switch, a sprint, any
+  other action, a weapon change or death; a cancel mid-pose fades through the cross-fade (its own
+  action key), never snaps. No new meshes, textures or draw calls: the current viewmodel, inside the
+  12-call budget throughout.
 - **The sidearms' reloads** (`reloadPlans.js` `pistol`, `reloadsHand.js` revolver; the timings and
   the insert tick are the sim's, unchanged). **P9**: a small dip before the gun comes up (`antic`);
   the firing thumb presses the release at 0.1 A and the magazine **falls free** out of the well for

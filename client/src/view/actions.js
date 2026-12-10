@@ -54,6 +54,31 @@ const BOLT_PULL = [
   [1, 0, EASE.LIN],
 ];
 
+// ----------------------------------------------------------------- inspect ---
+// The weapon inspect flourish (CONTRACT 9.8): a purely cosmetic, client-side pose that starts and
+// ends in the idle hold, so it needs no timer of the sim's and no cross-fade at its ends (a cancel
+// mid-flourish fades through key()/atRest()). The gun's additive offsets (x, y, z metres, then
+// pitch, yaw, roll degrees) on the same track format as KNIFE_GUN: centre and roll one way to show
+// the receiver and sights, pitch and turn the other to show the magazine side, then home.
+const INSPECT_GUN = [
+  [0, 0, 0, 0, 0, 0, 0, EASE.LIN],
+  [0.25, -0.02, 0.012, 0.03, -8, -18, -12, EASE.IO],
+  [0.65, -0.03, 0.018, 0.05, -4, -38, -28, EASE.IO],
+  [1.05, -0.012, 0.006, 0.042, 10, 24, 18, EASE.IO],
+  [1.35, 0, 0, 0.012, 2, 6, 4, EASE.OUT],
+  [1.6, 0, 0, 0, 0, 0, 0, EASE.LIN],
+];
+/** Seconds the inspect flourish lasts; index.js ends it (and cancels it) on this clock. */
+export const INSPECT_TIME = 1.6;
+/** The gun's inspect offsets at `t` seconds (clamped), written into `out` (6 floats). */
+export function inspectPose(t, out) {
+  return evalTrack(INSPECT_GUN, Math.max(0, t), out, 6);
+}
+/** The knife inspect: one full roll about the blade over the first half, then the hold's own orientation. */
+export function inspectSpin(t) {
+  return Math.PI * 2 * easeOutCubic(ramp(t, 0.1, 0.8));
+}
+
 /** 0..1 fraction of the manual cycle (after the post-shot delay), or -1. */
 function cycleFraction(S) {
   if (S.cycleT < 0) return -1;
@@ -314,12 +339,18 @@ function drawSpin(u) {
 function knifeHeld(S, out) {
   // The knife the view chose for this frame (S.oldKnife: the fallback), else the style set by a test.
   const old = S.oldKnife || oldKnife();
-  if (old) return old.held(S, out);
-  const arc = newKnife();
-  if (arc && arc.arcHeld(S, S.act === ACT.MELEE, S.act === ACT.IDLE, out)) return out;
-  if (S.act === ACT.DRAW) evalKnife(KNIFE_DRAW, S.switchU, out);
-  else if (S.act === ACT.HOLSTER) evalKnife(KNIFE_HOLSTER, S.switchU, out);
-  else frameCopy(out, KNIFE_HOLD);
+  if (old) old.held(S, out);
+  else {
+    const arc = newKnife();
+    if (!(arc && arc.arcHeld(S, S.act === ACT.MELEE, S.act === ACT.IDLE, out))) {
+      if (S.act === ACT.DRAW) evalKnife(KNIFE_DRAW, S.switchU, out);
+      else if (S.act === ACT.HOLSTER) evalKnife(KNIFE_HOLSTER, S.switchU, out);
+      else frameCopy(out, KNIFE_HOLD);
+    }
+  }
+  // The inspect flourish (9.8) is one roll about the blade on top of whatever hold won; it only
+  // runs in the idle hold, so it never meets the draw's own turn below.
+  if (S.inspectT >= 0) out.q.multiply(_spin.setFromAxisAngle(AXIS_Z, inspectSpin(S.inspectT)));
   return out;
 }
 
@@ -491,6 +522,12 @@ export function createActions() {
         reloadPre(S, w, ap);
         break;
       default:
+    }
+    // The inspect flourish rides on the idle hold (index.js only lets it run there): its track
+    // replaces the gun offset whole, and nothing of it survives into ADS.
+    if (S.inspectT >= 0 && S.act === ACT.IDLE) {
+      inspectPose(S.inspectT, g);
+      ap.adsKeep = 0;
     }
   }
 
@@ -718,13 +755,17 @@ export function createActions() {
   function key(S) {
     // The knife: each act and each attack. The finisher is no action of its own: it blends itself
     // in and out (and fades out when the next swing cuts it short), so its rise is never blunted.
-    if (S.knife) return KNIFE_KEY + S.act * 10 + (S.act === ACT.MELEE ? S.meleeKind + 3 * S.side : 0);
+    if (S.knife) return KNIFE_KEY + (S.inspectT >= 0 ? 7 : S.act) * 10 + (S.act === ACT.MELEE ? S.meleeKind + 3 * S.side : 0);
     const act = S.act === ACT.CYCLE ? ACT.IDLE : S.act;
-    return S.def.index * 100 + (act === ACT.RELOAD ? reloadKey(S) : act);
+    // Inspect is its own action for the fade (7: no ACT has it, and the flourish only runs in the
+    // idle hold, so it never meets a reload key): starting it needs no fade (the track leaves from
+    // home), cancelling it mid-pose fades back instead of snapping.
+    return S.def.index * 100 + (act === ACT.RELOAD ? reloadKey(S) : S.inspectT >= 0 ? 7 : act);
   }
 
   /** The idle hold, the pose every action starts from and returns to (a manual cycle is in it until the hand or the action moves). */
   function atRest(S) {
+    if (S.inspectT >= 0) return false;
     if (S.knife) return S.act === ACT.IDLE && S.finT < 0 && S.restT < 0;
     return S.act === ACT.IDLE || (S.act === ACT.CYCLE && S.cycleT < 0.02);
   }

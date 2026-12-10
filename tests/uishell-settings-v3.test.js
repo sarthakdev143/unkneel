@@ -255,7 +255,9 @@ test('controls: one list in four groups, Combat first with Reload third; one act
   }
   for (const def of ACTIONS) assert.equal((seen.get(def.action) || []).length, 1, `${def.action}: ${JSON.stringify(seen.get(def.action))}`);
   const labels = (id) => groups[id].map((r) => r.label);
-  assert.deepEqual(labels('combat'), ['Fire', 'Aim down sights', 'Reload', 'Quick knife', 'Frag', 'Tactical']);
+  assert.deepEqual(labels('combat'), ['Fire', 'Aim down sights', 'Reload', 'Quick knife', 'Frag', 'Tactical', 'Inspect weapon']);
+  assert.equal(groups.combat.at(-1).id, 'inspect', 'inspect closes the Combat group');
+  assert.deepEqual(capsOf(groups.combat.at(-1)).map((c) => c.key), ['I', ''], 'inspect defaults to I, second slot open');
   assert.equal(groups.combat[2].id, 'reload', 'Reload is the third line of the list');
   assert.deepEqual(labels('movement'), ['Move forward', 'Strafe left', 'Move back', 'Strafe right', 'Sprint', 'Crouch / Slide', 'Jump', 'Lean left', 'Lean right', 'Look']);
   assert.deepEqual(labels('weapons'), ['Primary', 'Sidearm', 'Knife', 'Switch weapon', 'Next weapon', 'Previous weapon', 'Zoom in', 'Zoom out']);

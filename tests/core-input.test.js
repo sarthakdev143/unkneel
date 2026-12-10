@@ -776,6 +776,51 @@ test('fullscreen and spectateNext ride INPUT_ACTION like the other ui actions; F
   assert.ok(h.actions.includes('spectateNext:true'), 'the default spectateNext key emits the action');
 });
 
+test('inspect: combat action on KeyI by default, routed like loadout, never a sim bit', () => {
+  const d = defaultBindings();
+  assert.deepEqual(d.inspect, ['KeyI'], 'KeyI is free in DEFAULT_BINDINGS and is inspect\'s default');
+  assert.deepEqual(bindingConflicts(d), {}, 'no conflict: the disjoint-defaults pin still holds');
+  const def = ACTION_IDS.includes('inspect');
+  assert.equal(def, true, 'inspect is in ACTION_IDS');
+  const h = harness();
+  h.lock();
+  h.key('KeyI');
+  assert.ok(h.actions.includes('inspect:true'), 'the inspect key emits INPUT_ACTION');
+  assert.equal(h.input.getButtons() & BUTTON.FIRE, 0, 'inspect itself carries no BUTTON bit');
+  assert.equal(h.input.getButtons(), 0, 'and no other bit either: the server never sees inspect');
+  // A profile saved before inspect existed gets KeyI only while it is free.
+  assert.deepEqual(cleanBindings({ weapon1: ['Digit1'] }).inspect, ['KeyI']);
+  assert.deepEqual(cleanBindings({ reload: ['KeyI'] }).inspect, [], 'KeyI already taken: inspect stays unbound, never a silent conflict');
+  assert.deepEqual(cleanBindings({ inspect: [] }).inspect, [], 'the player\'s own empty list is kept');
+});
+
+test('inspect: fire is suppressed while inspecting (the cancelling press does not shoot), ADS cancels and aims', () => {
+  const h = harness();
+  const vm = {
+    inspecting: true,
+    cancels: 0,
+    isInspecting() { return this.inspecting; },
+    cancelInspect() { this.cancels++; this.inspecting = false; },
+  };
+  h.ctx.viewmodel = vm;
+  h.lock();
+  // Holding fire through the inspect: no FIRE bit reaches a cmd.
+  h.win.fire('mousedown', { button: 0, target: h.canvas });
+  assert.equal(vm.cancels, 1, 'the fire press cancels the inspect');
+  assert.equal(h.input.getButtons() & BUTTON.FIRE, 0, 'the cancelling press is swallowed, not a shot');
+  assert.equal(h.input.getButtons() & BUTTON.FIRE, 0, 'still held: still no shot until re-pressed');
+  h.win.fire('mouseup', { button: 0 });
+  h.win.fire('mousedown', { button: 0, target: h.canvas });
+  assert.equal(h.input.getButtons() & BUTTON.FIRE, BUTTON.FIRE, 'a fresh press after the cancel fires normally');
+  h.win.fire('mouseup', { button: 0 });
+  // ADS also cancels, and the aim itself goes through.
+  vm.inspecting = true;
+  h.win.fire('mousedown', { button: 2, target: h.canvas });
+  assert.equal(vm.inspecting, false, 'the ADS press cancels the inspect');
+  assert.equal(h.input.getButtons() & BUTTON.ADS, BUTTON.ADS, 'aiming still works on that press');
+  h.win.fire('mouseup', { button: 2 });
+});
+
 test('fullscreen.js holds no hardcoded fullscreen key', () => {
   const src = readFileSync(new URL('../client/src/core/fullscreen.js', import.meta.url), 'utf8');
   assert.ok(!src.includes('KeyF'), 'no KeyF literal (the tactical collision)');

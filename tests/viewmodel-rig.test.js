@@ -1192,3 +1192,47 @@ test('the killcam beat warm draw never runs on the living: a link that comes aft
   }
   k.vm.dispose();
 });
+
+test('inspect on the rig: the gun turns through the flourish, ends at 1.6 s, cancels on demand and never starts mid-reload', { skip }, () => {
+  const { driver, vm, rig } = stage('kr7', 'idle');
+  const gun = () => rig.children.find((c) => c.name === 'viewmodel-weapon:kr7');
+  let home = null;
+  let mid = null;
+  let started = false;
+  driver.stepTo(2.6, (dt, fr) => {
+    vm.update(dt, fr);
+    if (!started && fr.time > 0.4) {
+      started = true;
+      home = gun().quaternion.clone();
+      driver.ctx.events.emit(EV.INPUT_ACTION, { action: 'inspect', down: true });
+      assert.equal(vm.isInspecting(), true, 'inspect starts from the idle hold');
+    }
+    if (started && fr.time > 1.05 && !mid) mid = gun().quaternion.clone();
+  });
+  assert.ok(mid, 'a mid-inspect frame was drawn');
+  assert.ok(home.angleTo(mid) > 0.3, `the gun has turned (${THREE.MathUtils.radToDeg(home.angleTo(mid)).toFixed(1)} deg)`);
+  assert.equal(vm._dev.sample.inspectT, -1, 'after 1.6 s the inspect is over');
+  assert.equal(vm.isInspecting(), false);
+  assert.ok(gun().quaternion.angleTo(home) < 0.05, 'and the gun is home again');
+  // A cancel (input's fire press) ends it at once, on the next frame.
+  driver.ctx.events.emit(EV.INPUT_ACTION, { action: 'inspect', down: true });
+  assert.equal(vm.isInspecting(), true);
+  vm.cancelInspect();
+  assert.equal(vm.isInspecting(), false, 'cancelInspect ends it (input calls this on a fire/ADS press)');
+  vm.dispose();
+
+  // Blocked while reloading: the reload action is running, so inspect never starts.
+  const r = stage('kr7', 'reload');
+  let sent = false;
+  r.driver.stepTo(1.2, (dt, fr) => {
+    r.vm.update(dt, fr);
+    if (!sent && fr.time > 0.5) {
+      sent = true;
+      assert.equal(r.vm._dev.sample.act, 3, 'the reload is running (ACT.RELOAD)');
+      r.driver.ctx.events.emit(EV.INPUT_ACTION, { action: 'inspect', down: true });
+      assert.equal(r.vm.isInspecting(), false, 'inspect is blocked while reloading');
+    }
+  });
+  assert.ok(sent, 'the blocked attempt was made');
+  r.vm.dispose();
+});

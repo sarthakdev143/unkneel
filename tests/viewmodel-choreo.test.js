@@ -24,7 +24,7 @@ import { leanRoll } from '../shared/pose.js';
 import { buildArm, fingerBindFrames, BONES_PER_ARM } from '../client/src/view/handGeo.js';
 import { POSES, POSE_SIZE, blendPose } from '../client/src/view/fingerPoses.js';
 import { tuningFor, KNIFE_TUNE, HIP_FOV, FREE, LOCK_BACK } from '../client/src/view/tuning.js';
-import { createActions, knifeTrailWindow, knifeFrame, knifePose, knifeElbow, quickKnifeFrame, KNIFE_TIP, KNIFE_TRAIL_INNER, KNIFE_CONTACT } from '../client/src/view/actions.js';
+import { createActions, knifeTrailWindow, knifeFrame, knifePose, knifeElbow, quickKnifeFrame, KNIFE_TIP, KNIFE_TRAIL_INNER, KNIFE_CONTACT, INSPECT_TIME, inspectPose, inspectSpin } from '../client/src/view/actions.js';
 import { createKnifeRest, KNIFE_FINISH_TIME, KNIFE_REST_HOLD, KNIFE_REST_END, createHitStop, HIT_STOP_MS, hitStopFor } from '../client/src/view/knifeOld.js';
 import { createActionPose } from '../client/src/view/choreo.js';
 import { createKnifeTrail, TRAIL_POINTS, TRAIL_FADE, TRAIL_PEAK, TRAIL_SOFT } from '../client/src/view/knifeTrail.js';
@@ -247,6 +247,59 @@ test('vesper: the HK slap', () => {
     assertStrip(p, `vesper ${empty ? 'empty' : 'tactical'}`);
   }
   assert.ok(!reloadPlan(WEAPONS.kr7, true).hand.some((r) => r[2] === 'slap'), 'the kr7 never slaps a handle');
+});
+
+test('inspect: 1.6 s keyframed gun pose, home at both ends, tilts through the middle', () => {
+  assert.equal(INSPECT_TIME, 1.6, 'the inspect choreography lasts 1.6 s');
+  const out = new Float32Array(6);
+  inspectPose(0, out);
+  assert.deepEqual([...out], [0, 0, 0, 0, 0, 0], 'starts exactly in the idle hold');
+  inspectPose(INSPECT_TIME, out);
+  assert.deepEqual([...out], [0, 0, 0, 0, 0, 0], 'ends exactly in the idle hold');
+  inspectPose(99, out);
+  assert.deepEqual([...out], [0, 0, 0, 0, 0, 0], 'past the end it stays home (clamped)');
+  inspectPose(0.65, out);
+  assert.ok(Math.abs(out[5]) > 15, `mid-inspect the gun rolls to show its side (${out[5]} deg)`);
+  assert.ok(Math.abs(out[4]) > 15, `mid-inspect the gun yaws (${out[4]} deg)`);
+  inspectPose(1.05, out);
+  assert.ok(out[4] > 10, 'the second half turns the other way, other side to the eye');
+  // Through the action layer: pre() writes the pose into the gun offsets, key() tells the
+  // cross-fade this is its own action, and atRest() is false so a cancel fades out of it.
+  const actions = createActions();
+  const ap = createActionPose();
+  const S = { act: ACT.IDLE, def: WEAPONS.kr7, inspectT: 0.65, knife: false };
+  actions.pre(S, { tune: { handgun: false } }, ap);
+  inspectPose(0.65, out);
+  assert.deepEqual([...ap.gun], [...out], 'pre() plays the inspect track');
+  const idle = { ...S, inspectT: -1 };
+  assert.notEqual(actions.key(S), actions.key(idle), 'inspect has its own cross-fade key');
+  assert.equal(actions.atRest(S), false, 'inspecting is not at rest: cancelling fades, never snaps');
+  assert.equal(actions.atRest(idle), true, 'idle is at rest again');
+});
+
+test('inspect: the knife\'s flourish is one blade roll that ends where the hold began', () => {
+  assert.equal(inspectSpin(0), 0, 'no turn at the start');
+  assert.ok(inspectSpin(0.4) > 1 && inspectSpin(0.4) < Math.PI * 2, 'turning at 0.4 s');
+  assert.equal(inspectSpin(0.8), Math.PI * 2, 'one full roll by 0.8 s');
+  assert.equal(inspectSpin(INSPECT_TIME), Math.PI * 2, 'and it stays rolled (the same orientation as the hold)');
+  // Through the knife pose: mid-inspect the knife frame has turned, at the end it is the hold again.
+  const S = createSample();
+  S.knife = true;
+  S.weaponId = 'knife';
+  S.act = ACT.IDLE;
+  const held = frame();
+  const hand = frame();
+  const a = frame();
+  const b = frame();
+  S.inspectT = -1;
+  knifePose(S, a, hand);
+  S.inspectT = 0.4;
+  knifePose(S, b, hand);
+  assert.ok(Math.abs(a.q.x * b.q.x + a.q.y * b.q.y + a.q.z * b.q.z + a.q.w * b.q.w) < 0.999, 'mid-inspect the blade orientation differs');
+  S.inspectT = INSPECT_TIME;
+  knifePose(S, b, hand);
+  assert.ok(Math.abs(a.q.x * b.q.x + a.q.y * b.q.y + a.q.z * b.q.z + a.q.w * b.q.w) > 0.9999, 'at the end the blade is back in the hold orientation');
+  assert.ok(a.p.distanceTo(b.p) < 1e-6, 'and at the hold position');
 });
 
 test("the vesper's bolt closes on the last round; the kr7's locks open", () => {

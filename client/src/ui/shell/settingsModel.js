@@ -294,7 +294,7 @@ export const HOLD_GROUP = Object.freeze({ id: 'hold', label: 'Hold or toggle' })
  * own (bindings.js).
  */
 const CONTROL_LAYOUT = Object.freeze({
-  combat: [{ actions: ['fire'] }, { actions: ['ads'] }, { actions: ['reload'] }, { actions: ['melee'] }, { actions: ['lethal'] }, { actions: ['tactical'] }],
+  combat: [{ actions: ['fire'] }, { actions: ['ads'] }, { actions: ['reload'] }, { actions: ['melee'] }, { actions: ['lethal'] }, { actions: ['tactical'] }, { actions: ['inspect'] }],
   movement: [
     { actions: ['forward'] },
     { actions: ['left'] },

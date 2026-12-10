@@ -29,7 +29,7 @@ import { createWeaponRig } from './weaponRig.js';
 import { createSample, sampleState, ACT } from './sample.js';
 import { createLayers } from './layers.js';
 import { createRecoil } from './recoil.js';
-import { createActions, knifeElbow, knifeBlade, knifeTrailWindow, KNIFE_CONTACT, KNIFE_PIVOT } from './actions.js';
+import { createActions, knifeElbow, knifeBlade, knifeTrailWindow, KNIFE_CONTACT, KNIFE_PIVOT, INSPECT_TIME } from './actions.js';
 import { createActionPose, resetActionPose, createCrossFade } from './choreo.js';
 import { createSpentCases } from './spentCases.js';
 import { createSwapBlend } from './swapBlend.js';
@@ -259,6 +259,14 @@ export function createViewmodel() {
   let finPending = false;
   /** The knife's own way out of a sprint, view only (the sim's knife has none): 1 sprinting, 0 out. */
   let knifeSprint = 0;
+  /**
+   * The weapon inspect flourish (9.8), view only: the view clock it started at (-1: none) and the
+   * weapon it started on. It runs only in the idle hold and is cancelled by firing, aiming, a
+   * switch, a sprint, a reload or any other action, a weapon change, death (hide) or the clock
+   * running out; core/input reads isInspecting() to keep FIRE off the wire meanwhile.
+   */
+  let inspectStart = -1;
+  let inspectWeapon = '';
   /** The motion layers and stance as one camera-space transform of the knife. */
   const knifeXf = frame();
   const identity = frame();
@@ -407,8 +415,34 @@ export function createViewmodel() {
     trail?.clear();
   }
 
+  /** Start the inspect flourish from the idle hold (the sampled state of the last frame). */
+  function startInspect() {
+    if (!S.valid || inspectStart >= 0 || subjectNow) return;
+    if (S.act !== ACT.IDLE || S.ads > 0.05 || S.sprinting) return;
+    inspectStart = clock;
+    inspectWeapon = S.weaponId;
+  }
+
+  /** End the inspect at once (input's fire/ADS press, a cancel from dev tools): the fade covers the seam. */
+  function cancelInspect() {
+    inspectStart = -1;
+    S.inspectT = -1;
+  }
+
+  /** The inspect clock for this frame, or its end: out of the idle hold, aimed, sprinting, switched or done. */
+  function updateInspect() {
+    if (inspectStart < 0) {
+      S.inspectT = -1;
+      return;
+    }
+    const t = viewClock - inspectStart;
+    if (!S.valid || S.weaponId !== inspectWeapon || S.act !== ACT.IDLE || S.ads > 0.08 || S.sprinting || t < 0 || t >= INSPECT_TIME) cancelInspect();
+    else S.inspectT = t;
+  }
+
   /** Forget the hit-stop, the finisher and the trail of the swing (a new life, the rig hidden). */
   function resetStrike() {
+    cancelInspect();
     newSwing();
     finStart = -1;
     finCut = -1;
@@ -779,6 +813,7 @@ export function createViewmodel() {
     clock = frameInfo && Number.isFinite(frameInfo.time) ? frameInfo.time : clock + dt;
     if (S.knife) chooseKnife();
     const dtView = holdSwing(dt);
+    updateInspect();
     if (S.knife) {
       // The sim's knife leaves a sprint at once (it attacks straight out of one); the picture
       // takes KNIFE_SPRINT_OUT to bring it out of the sprint pose instead of snapping.
@@ -1048,6 +1083,11 @@ export function createViewmodel() {
         if (p.local && p.stage === 'start') layers.onLand(3);
       });
       on(EV.LOCAL_ADS, (p) => layers.onAds(p.on));
+      // The inspect flourish is the viewmodel's alone: input routes the rebindable 'inspect' action
+      // here like loadout (9.1) and nothing of it reaches the sim or the wire.
+      on(EV.INPUT_ACTION, (p) => {
+        if (p && p.action === 'inspect' && p.down) startInspect();
+      });
       on(EV.LOCAL_MELEE, (p) => {
         if (p.stage === 'start') {
           prop('knife');
@@ -1152,6 +1192,10 @@ export function createViewmodel() {
       return out;
     },
     isVisible: () => visible,
+    /** The inspect flourish is playing (core/input keeps FIRE off the wire while it is). */
+    isInspecting: () => inspectStart >= 0,
+    /** End the inspect now (input calls this on a fire or ADS press; the cross-fade covers the seam). */
+    cancelInspect,
     /** Private (preview only): the dev overrides and internals the harness reads. */
     _dev: {
       rig,

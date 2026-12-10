@@ -41,6 +41,8 @@ export const ACTIONS = Object.freeze(
     { action: 'lethal', label: 'Frag', group: 'combat', bit: BUTTON.LETHAL, note: 'hold to cook' },
     { action: 'tactical', label: 'Tactical', group: 'combat', bit: BUTTON.TACTICAL },
     { action: 'melee', label: 'Quick knife', group: 'combat', bit: BUTTON.MELEE },
+    // Client-side only (CONTRACT 9.1): no BUTTON bit, the server never sees it; input suppresses fire while it plays (9.8).
+    { action: 'inspect', label: 'Inspect weapon', group: 'combat', note: 'show off the weapon in your hands' },
     { action: 'scoreboard', label: 'Scoreboard', group: 'ui' },
     { action: 'chat_all', label: 'Chat (all)', group: 'ui' },
     { action: 'chat_team', label: 'Chat (team)', group: 'ui' },
@@ -83,6 +85,7 @@ export const DEFAULT_BINDINGS = Object.freeze({
   lethal: ['KeyG'],
   tactical: ['KeyF'],
   melee: ['KeyV'],
+  inspect: ['KeyI'],
   scoreboard: ['Tab'],
   chat_all: ['Enter'],
   chat_team: ['KeyY'],
@@ -140,6 +143,8 @@ const NEW_DEFAULTS = Object.freeze([
   ['leanLeft', 'KeyQ'],
   ['leanRight', 'KeyE'],
   ['spectateNext', 'KeyN'],
+  ['inspect', 'KeyI'],
+  ['voice', 'KeyB'],
 ]);
 /**
  * Pairs that may hold the same key without a duplicate warning or blocking a default: a zoom takes
