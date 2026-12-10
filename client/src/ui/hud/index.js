@@ -34,7 +34,6 @@ import { createVitals } from './vitals.js';
 import { createWeapon } from './weapon.js';
 import { createChat } from './chat.js';
 import { createDeathCard } from './deathCard.js';
-import { createSpectate } from './spectate.js';
 import { createScoreboard } from './scoreboard.js';
 import { createControlsCard } from './controlsCard.js';
 import { createGuidePrompt } from './guide.js';
@@ -360,7 +359,6 @@ export function createHud() {
       add('weapon', createWeapon);
       add('chat', createChat);
       add('deathCard', createDeathCard);
-      add('spectate', createSpectate);
       add('scoreboard', createScoreboard);
       add('controlsCard', createControlsCard);
       add('guide', createGuidePrompt);
