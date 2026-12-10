@@ -279,6 +279,14 @@ test('live and record: alone with bots, kills tick nothing and the match pays x0
   const bot = [...h.match.players.values()].find((p) => p.brain);
   const def = CHALLENGE_BY_ID.d_kills;
   h.player(a).live = [{ id: def.id, label: def.label, metric: def.metric, mode: def.mode, target: def.target, base: 0 }];
+  // Stage the kill's medal facts deterministically. The match seed is the room's CSPRNG, so the
+  // spawn distance and the victim's facing — which decide LONGSHOT and BLINDSIDE — vary run to
+  // run (the longshot line was crossed about 1 run in 5, and this test read 29, not 30). Put
+  // the victim 40 m off (past the KR-7's longshot line, min(40, 25 x 1.5)) facing the killer:
+  // the kill earns FIRST BLOOD (15) + LONGSHOT (5) = 20 medal XP and nothing else, every run.
+  place(h.player(a), 0, 0, 0);
+  place(bot, 40, 0, 0);
+  bot.state.yaw = yawFromDir(h.player(a).state.x - bot.state.x, h.player(a).state.z - bot.state.z);
   killPlayer(h.match, bot, a.id, 'kr7', false, 0, 0, 0);
   h.drain();
   assert.deepEqual(a.ticks, [], 'no live tick in a bots-only match');

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { applyDamage, damageProp } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
-import { PHASE, PREROUND_MS, SPAWN_PROTECTION, TEAM, ZONE, RAY } from '../shared/constants.js';
+import { PHASE, PREROUND_MS, SPAWN_PROTECTION, TEAM, ZONE, RAY, DOWNED_HEALTH } from '../shared/constants.js';
 import { PROPS } from '../shared/props.js';
 import { CAUSE_IDS } from '../shared/weapons.js';
 
@@ -74,8 +74,20 @@ test('F3: the prop blast spares the shooter\'s teammates, hurts the shooter, and
   const blown = evs.find((e) => e.type === 'propblown');
   assert.ok(blown, 'the prop went up');
   assert.equal(blown.by, shooter.id, 'the finishing shooter is credited, not the earlier hitter');
-  const kill = evs.find((e) => e.type === 'kill');
-  assert.ok(kill, 'the blast killed the enemy beside it');
+  // Revive (6.4, PROTOCOL 34, Classic): the lethal blast DOWNs the enemy at DOWNED_HEALTH; the
+  // drop is credited to the finishing shooter, not the earlier hitter.
+  const down = evs.find((e) => e.type === 'down');
+  assert.ok(down, 'the blast downed the enemy beside it');
+  assert.equal(down.id, enemy.id);
+  assert.equal(down.by, shooter.id, 'the drop is the finishing shooter\'s, not the earlier hitter\'s');
+  assert.equal(enemy.state.downed, true);
+  assert.equal(enemy.state.alive, true, 'a drop is not a death');
+  assert.equal(enemy.state.health, DOWNED_HEALTH);
+  // A second lethal hit finishes the downed enemy: the kill is the finisher's, cause prop.
+  const at2 = match.events.length;
+  applyDamage(match, enemy, shooter.id, 999, 'prop', ZONE.NONE, enemy.state.x, enemy.state.y + 1, enemy.state.z, shooter.state.x, shooter.state.y + 1.6, shooter.state.z);
+  const kill = match.events.slice(at2).find((e) => e.type === 'kill');
+  assert.ok(kill, 'the finishing hit eliminated the downed enemy');
   assert.equal(kill.victim, enemy.id);
   assert.equal(kill.killer, shooter.id);
   assert.equal(kill.cause, CAUSE_IDS.indexOf('prop'));
@@ -98,9 +110,20 @@ test('F3: no score is credited for a same-team kill, however the damage arrives'
   const at = match.events.length;
   applyDamage(match, teammate, shooter.id, 999, 'prop', ZONE.NONE, teammate.state.x, 1, teammate.state.z, shooter.state.x, 1, shooter.state.z);
   const evs = match.events.slice(at);
-  assert.equal(teammate.state.alive, false, 'the health still went (applyDamage is not the gate for the blast)');
+  assert.ok(evs.some((e) => e.type === 'down' && e.id === teammate.id), 'the blast dropped the teammate');
+  // Revive (6.4, PROTOCOL 34): the health still went (applyDamage is not the gate for the blast),
+  // but in Classic a lethal hit on a standing player now DOWNs at DOWNED_HEALTH instead.
+  assert.equal(teammate.state.downed, true, 'the health still went (applyDamage is not the gate for the blast): dropped, not eliminated');
+  assert.equal(teammate.state.health, DOWNED_HEALTH);
+  assert.equal(teammate.state.alive, true, 'a drop is not a death');
   assert.equal(shooter.score.kills, 0, 'but no kill is scored on a teammate');
-  const kill = evs.find((e) => e.type === 'kill');
+  // A second lethal hit finishes the downed teammate: the death stands, scored to nobody.
+  const at2 = match.events.length;
+  applyDamage(match, teammate, shooter.id, 999, 'prop', ZONE.NONE, teammate.state.x, teammate.state.y + 1, teammate.state.z, shooter.state.x, shooter.state.y + 1.6, shooter.state.z);
+  const fin = match.events.slice(at2);
+  assert.equal(teammate.state.alive, false, 'the finishing hit eliminated the downed teammate');
+  assert.equal(shooter.score.kills, 0, 'and still no kill is scored on a teammate');
+  const kill = fin.find((e) => e.type === 'kill');
   assert.ok(kill);
   assert.equal(kill.killer, 0, 'and the kill is nobody\'s');
 });

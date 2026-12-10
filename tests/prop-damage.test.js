@@ -4,9 +4,9 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
-import { resolveShot } from '../server/combat.js';
+import { resolveShot, applyDamage } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
-import { PHASE, PREROUND_MS, SPAWN_PROTECTION, RAY, PROP_DAMAGE_SCALE } from '../shared/constants.js';
+import { PHASE, PREROUND_MS, SPAWN_PROTECTION, RAY, PROP_DAMAGE_SCALE, ZONE, DOWNED_HEALTH } from '../shared/constants.js';
 import { WEAPONS, CAUSE_IDS } from '../shared/weapons.js';
 import { PROPS } from '../shared/props.js';
 import { eyeHeight } from '../shared/pose.js';
@@ -160,8 +160,21 @@ test('the blast hurts what is near it, and the kill is credited to the shooter',
     evs = capture(match, () => resolveShot(match, shooter, shotAt(shooter, spot.tx, spot.ty, spot.tz, 'kr7', seq), match.time));
   }
   assert.ok(match.destroyedProps.has(index), `the truck burnt within ${limit} rounds`);
-  const kill = evs.find((e) => e.type === 'kill');
-  assert.ok(kill, 'the blast killed the victim');
+  // Revive (6.4, PROTOCOL 34, Classic): a lethal blast drops the victim at DOWNED_HEALTH instead
+  // of eliminating them; the drop is the shooter's and carries the prop's cause.
+  const down = evs.find((e) => e.type === 'down');
+  assert.ok(down, 'the blast downed the victim');
+  assert.equal(down.id, victim.id);
+  assert.equal(down.by, shooter.id, 'the drop is the shooter\'s');
+  assert.equal(victim.downCause, 'prop', 'with the prop\'s cause');
+  assert.equal(victim.state.downed, true);
+  assert.equal(victim.state.alive, true, 'a drop is not a death');
+  assert.equal(victim.state.health, DOWNED_HEALTH);
+  // A second lethal hit finishes the downed victim: the kill is the shooter's, cause prop.
+  const at = match.events.length;
+  applyDamage(match, victim, shooter.id, 999, 'prop', ZONE.NONE, victim.state.x, victim.state.y + 1, victim.state.z, shooter.state.x, shooter.state.y + 1.6, shooter.state.z);
+  const kill = match.events.slice(at).find((e) => e.type === 'kill');
+  assert.ok(kill, 'the finishing hit eliminated the victim');
   assert.equal(kill.killer, shooter.id, 'the kill is the shooter\'s');
   assert.equal(kill.cause, CAUSE_IDS.indexOf('prop'), 'with the prop\'s cause');
 });

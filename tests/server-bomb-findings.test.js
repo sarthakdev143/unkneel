@@ -282,9 +282,24 @@ test('F5: Stronghold counts only the site\'s own floor', () => {
   const hill = activeHardpoint(h.match);
   const cx = (hill.min[0] + hill.max[0]) / 2;
   const cz = (hill.min[1] + hill.max[1]) / 2;
-  for (let i = 0; i < 90; i++) { place(alpha, cx, cz, 10); h.tick(); }
+  // Stage the hold from nothing: the match seed is the room's CSPRNG, and the live window of
+  // LIVE_AFTER can put a holder inside this hill on its own floor (alpha spawning in the hill
+  // scored a point before this test staged anything, ~1 run in 10). Clear that accrual and put
+  // every other holder far away, so the only question left is alpha's floor. (A downed player
+  // counts as standing for its mode, CONTRACT 6.4 Revive — but alpha here is standing, above.)
+  h.match.teamScores[0] = 0;
+  h.match.teamScores[1] = 0;
+  h.match.holdMs[0] = 0;
+  h.match.holdMs[1] = 0;
+  const others = [...h.match.players.values()].filter((p) => p !== alpha);
+  for (let i = 0; i < 90; i++) {
+    place(alpha, cx, cz, 10);
+    for (const o of others) place(o, cx + 80, cz + 80, 10);
+    h.tick();
+  }
   assert.deepEqual(h.match.teamScores, [0, 0], 'a floor above holds nothing');
   place(alpha, cx, cz);
+  for (const o of others) place(o, cx + 80, cz + 80);
   h.run(2);
   assert.ok(h.match.teamScores[0] > 0, 'on the site\'s floor the hold scores');
 });

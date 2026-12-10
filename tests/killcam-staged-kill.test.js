@@ -26,7 +26,7 @@ import { initMaps } from '../shared/maps/index.js';
 import { createRayHit } from '../shared/sim/world.js';
 import { BUTTON, PHASE, RAY, RELOAD, EQUIP_PHASE, HITBOX, PREROUND_MS, SPAWN_PROTECTION } from '../shared/constants.js';
 import { WEAPONS } from '../shared/weapons.js';
-import { eyeHeight, chestHeight } from '../shared/pose.js';
+import { eyeHeight, chestHeight, headHeight } from '../shared/pose.js';
 import { yawFromDir, pitchFromDir } from '../shared/math.js';
 import { heldGunDef } from '../shared/playerState.js';
 import { shotSeed, computeSpread, damageAtDistance } from '../shared/ballistics.js';
@@ -154,7 +154,7 @@ function aimBrain(bot, target, { buttons = BUTTON.FIRE, zone = 'chest', old = fa
       const s = bot.state;
       const t = target.state;
       const ey = s.y + eyeHeight(s.crouchT);
-      const ty = t.y + chestHeight(t.crouchT);
+      const ty = t.y + (zone === 'head' ? headHeight(t.crouchT) : chestHeight(t.crouchT));
       const want = t.alive ? buttons : 0;
       const fire = old ? trigger(s, want, buttons) : trigger(s, want, buttons & BUTTON.FIRE);
       const held = old ? 0 : (want ? sights : 0);
@@ -233,7 +233,12 @@ function stagedDeath({ old = false, offset = 0 } = {}) {
   me.state.health = HEALTH;
   me.state.spawnProt = 0;
   killer.state.spawnProt = 0;
-  aimBrain(killer, me, { buttons: old ? BUTTON.FIRE : BUTTON.FIRE | BUTTON.ADS, old });
+  // Revive (6.4, PROTOCOL 34): in Classic a lethal chest round only DOWNs the player (no kill,
+  // no killcam); a lethal headshot eliminates at once. The staged kill therefore aims at the head
+  // (the rig's headshot death, tools/killcam-check.mjs gunDeath zone:'head'), so the first-round
+  // pin below still measures the aimed round landing where it is aimed. The old staging stays
+  // chest-and-hip, as the rig was.
+  aimBrain(killer, me, { buttons: old ? BUTTON.FIRE : BUTTON.FIRE | BUTTON.ADS, zone: old ? 'chest' : 'head', old });
   h.run(6);
   const events = h.clients[0].events;
   const killAt = events.findIndex((e) => e.type === 'kill' && e.victim === me.id);

@@ -57,14 +57,15 @@ function exemptSure(match, p) {
   return !!p.liveXp && p.liveXp.matches < BOTS_ONLY_EXEMPT_MATCHES && playedMs(match, p) >= COUNTED_MATCH_MIN_MS;
 }
 
-/** The kill event this player just made: the newest `kill` of this tick naming it (killPlayer emits it before it calls here). */
-function lastKillOf(match, id) {
+/** Every `kill` event of this tick naming this killer, in the order they happened (killPlayer emits each before it calls here). */
+function killsOf(match, id) {
   const events = match.events || [];
-  for (let i = events.length - 1; i >= 0; i--) {
+  const out = [];
+  for (let i = 0; i < events.length; i++) {
     const ev = events[i];
-    if (ev.type === 'kill' && ev.killer === id) return ev;
+    if (ev.type === 'kill' && ev.killer === id) out.push(ev);
   }
-  return null;
+  return out;
 }
 
 /**
@@ -72,9 +73,16 @@ function lastKillOf(match, id) {
  * @param {import('../match.js').Match} match @param {any} p MatchPlayer
  */
 function creditKills(match, p) {
-  while (p.killXpCount < p.score.kills) {
-    // The newest kill has its event at hand; any older one missed (never, today) is priced without it.
-    p.killXp += xpForKill(p.killXpCount === p.score.kills - 1 ? lastKillOf(match, p.id) : null);
+  const pending = p.score.kills - p.killXpCount;
+  if (pending <= 0) return;
+  // Every pending kill is priced with its own event when the events are at hand: a burst of
+  // kills in one tick lands them together (a blast, several finishing rounds), and pricing the
+  // older ones plain while only the newest carried its medals made the total depend on how
+  // the kills were grouped into calls. killXp is a sum, so the newest `pending` events are
+  // the pending kills' (an older event already priced is never reused: it is behind them).
+  const evs = killsOf(match, p.id).slice(-pending);
+  for (let i = 0; i < pending; i++) {
+    p.killXp += xpForKill(i < evs.length ? evs[i] : null);
     p.killXpCount += 1;
   }
 }

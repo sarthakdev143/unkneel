@@ -114,6 +114,10 @@ const EVENT_SAMPLES = [
   { type: 'bombdefuse', by: 7 },
   { type: 'bombdefused', by: 7 },
   { type: 'bombexplode', x: 2.5, y: 0.12, z: -1.25 },
+  // Stronghold's rotating hill (6.11, protocol 33) and teammate revive (6.4, protocol 34).
+  { type: 'sitechange', site: 1, next: 2, warn: true, rotatesAt: 260000 },
+  { type: 'down', id: 5, by: 3, bleedEndsAt: 260000 },
+  { type: 'revived', id: 5, by: 3 },
 ];
 
 /**

@@ -82,8 +82,7 @@ test('index.html is revalidated, hashed assets are immutable, types are right', 
   // Security headers: referrer and hardware policies ride every answer; HSTS only over https.
   assert.equal(page.headers['referrer-policy'], 'same-origin');
   assert.equal(page.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
-  assert.match(page.headers['content-security-policy'], /frame-ancestors \*/);
-  assert.match(page.headers['content-security-policy'], /object-src 'none'/);
+  assert.equal(page.headers['content-security-policy'], "object-src 'none'; base-uri 'self'; frame-ancestors *", 'the full partial CSP, exactly (server/static.js PAGE_CSP)');
   assert.equal(page.headers['strict-transport-security'], undefined, 'no HSTS on a plain-http request');
   const secure = await raw('/', { headers: { 'x-forwarded-proto': 'https' } });
   assert.equal(secure.headers['strict-transport-security'], 'max-age=31536000; includeSubDomains', 'HSTS when the browser used https');
@@ -499,11 +498,16 @@ test('writePrecompressed writes q11 brotli and gzip-9 next to compressible files
 test('the CLI logs one line per lifecycle event, refuses a busy port and stops cleanly on SIGTERM', {
   skip: process.platform === 'win32' ? 'Windows delivers no SIGTERM: kill() ends the process outright' : false,
 }, async () => {
-  const proc = startCli({ PORT: '0' });
+  // A SESSION_SECRET at hand, so production (NODE_ENV unset is production since the security
+  // hardening) does not warn on stderr that it generated one into the data folder
+  // (server/accounts/tokens.js loadSecret): the `err === ''` assert below reads a clean
+  // stderr, not that warning.
+  const secretEnv = { SESSION_SECRET: 'unkneel-cli-test-session-secret-0123456789' };
+  const proc = startCli({ PORT: '0', ...secretEnv });
   const port = await proc.listening;
   assert.match(proc.out, new RegExp(String.raw`^\[server\] \d\d:\d\d:\d\d ${GAME_NAME} \S+ listening on http://localhost:\d+ \(maps: .*testrange.*; bots: (on|off)\)$`, 'm'));
 
-  const busy = startCli({ PORT: String(port) });
+  const busy = startCli({ PORT: String(port), ...secretEnv });
   busy.listening.catch(() => {});
   const refused = await busy.exited;
   assert.equal(refused.code, 1);
