@@ -9,38 +9,14 @@
 // of the match than BotMatchApi offers, and nothing is noticed through a wall.
 
 import { eyeHeight } from '../../shared/pose.js';
-import { angleDiff } from '../../shared/math.js';
 
 const MAX_ID = 256;
-/** RISE: a downed enemy nearer than this (metres) is the target to finish... */
-export const FINISH_REACH = 30;
-/**
- * ...ahead of anyone up to this much nearer (and of whoever is shooting at the bot), when this bot
- * may finish it: one member of a side finishes a downed enemy (team.js Side.mayFinish).
- */
-const FINISH_PULL = 25;
-/** RISE: hurt by an enemy on its feet within this (ms), a bot finishes nobody: it turns to the shooter. */
-export const FINISH_HURT_MS = 1500;
-/**
- * RISE: under this health a bot does not walk up to a kneeling gun (fight.js): it finishes from where it is,
- * and takes no finish more than twice its tier's finishFrom away (it would only spray it; a fit member may).
- */
-export const FINISH_WALK_HEALTH = 50;
-/** RISE: a downed enemy a bot gave up finishing (it could not get at it: fight.js) is no finish of its own this long (ms). */
-export const FINISH_LEAVE_MS = 4000;
 /**
  * MOST WANTED (6.4 "Bounty"): the bounty's holder counts this much nearer (metres) when a bot picks whom to fight:
  * a tie-breaker between close options, less than sticking with the current target (7) or answering whoever shoots
  * at the bot (9), so it never pulls a bot off the fight it is in.
  */
 export const WANTED_PULL = 4;
-/** An enemy firing with its view within this (radians) of a bot is firing at it. */
-const FIRING_AT = 0.35;
-
-/** Is this enemy (a BotPlayerView) firing at me, as anyone can tell from its muzzle and the way it faces? */
-export function firingAt(p, me) {
-  return p.firing === true && Math.abs(angleDiff(p.yaw, Math.atan2(-(me.x - p.x), -(me.z - p.z)))) < FIRING_AT;
-}
 /**
  * A noticed enemy that slips out of sight stays "in contact" this long (ms):
  * a pillar is not an escape. Meanwhile the bot works from where it last saw
@@ -120,10 +96,6 @@ export class Senses {
     this.bounceX = 0;
     this.bounceY = 0;
     this.bounceZ = 0;
-    /** RISE: the downed enemy this bot's last pickTarget took to finish (it holds the side's claim), or 0. */
-    this.finishId = 0;
-    /** RISE: when this bot last gave up finishing each downed enemy (leaveFinish). */
-    this.leftAt = new Float64Array(MAX_ID).fill(-1e9);
     /** This think's BotMatchApi.players() (fetched once a think; never kept beyond it). */
     this.players = [];
     /** BotMatchApi.canSee(me, focusId) of this tick, when update() had to ask for it (else -1): fight() need not ask twice. */
@@ -150,19 +122,6 @@ export class Senses {
     this.hurtKnownAt = -1e9;
     this.hurtPendingAt = 0;
     this.bounceAt = -1e9;
-    this.finishId = 0;
-    this.leftAt.fill(-1e9);
-  }
-
-  /**
-   * RISE: this bot gives up finishing a downed enemy it cannot get at (fight.js FINISH_STUCK_MS): the claim is let go,
-   * and for FINISH_LEAVE_MS that enemy is no finish of this bot's (a team-mate may take it).
-   */
-  leaveFinish(enemyId, now, side) {
-    if (enemyId <= 0 || enemyId >= MAX_ID) return;
-    this.leftAt[enemyId] = now;
-    if (this.finishId === enemyId) this.finishId = 0;
-    if (side) side.releaseFinish(enemyId, this.id);
   }
 
   /** Raise an alert unless a more pressing, fresher one is already standing. */
@@ -392,38 +351,17 @@ export class Senses {
   /**
    * The enemy to fight: nearest noticed one, sticking with the current target
    * and favouring whoever is shooting at this bot. Spawn-protected enemies
-   * come last (they cannot be hurt). RISE: a downed enemy in reach comes
-   * first for the one member of the side that may finish it (`side`, team.js:
-   * the pick claims it, `finishId`); for the others it is no target unless it
-   * is the one shooting at them; and nobody finishes anyone while an enemy on
-   * its feet is shooting at it. On its knees a bot claims nothing. MOST WANTED: the bounty's
-   * holder counts WANTED_PULL nearer (a close call goes its way).
+   * come last (they cannot be hurt). MOST WANTED: the bounty's holder counts
+   * WANTED_PULL nearer (a close call goes its way).
    * @param {import('../../shared/types.js').PlayerState} me
    * @param {number} currentId @param {number} now
-   * @param {any} [side] the bot's side board (team.js), or null
    * @returns {number} player id or 0
    */
-  pickTarget(me, currentId, now, side = null) {
-    const id = this.id;
-    const wasFinishing = this.finishId;
-    this.finishId = 0;
+  pickTarget(me, currentId, now) {
     const players = this.players;
     let best = 0;
     let bestScore = Infinity;
-    let bestPull = false;
-    let bestDist = 0;
     if (this.contacts > 0) {
-      // Shot at lately, and by an enemy on its feet? Then this is no time to finish anyone.
-      const shotLately = this.attackerId > 0 && now - this.hurtAt < FINISH_HURT_MS;
-      let shotByStanding = false;
-      if (shotLately) {
-        for (let i = 0; i < players.length; i++) {
-          if (players[i].id === this.attackerId) {
-            shotByStanding = players[i].alive && !players[i].downed;
-            break;
-          }
-        }
-      }
       for (let i = 0; i < players.length; i++) {
         const p = players[i];
         const pid = p.id;
@@ -431,43 +369,17 @@ export class Senses {
         const dx = p.x - me.x;
         const dy = p.y - me.y;
         const dz = p.z - me.z;
-        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        let score = dist;
+        let score = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (pid === currentId) score -= 7;
         if (pid === this.attackerId && now - this.hurtAt < 3000) score -= 9;
-        let pull = false;
         if (p.protected) score += 500;
-        else if (p.downed) {
-          // RISE: a downed enemy within reach is finished before anything else (unless its grace still runs)...
-          if (me.downed) {
-            // ...from the knees by anyone (a kill there is a rise),
-            if (score < FINISH_REACH) score -= FINISH_PULL;
-          } else if (shotByStanding) {
-            // ...never with an enemy on its feet shooting at this bot,
-            continue;
-          } else if ((side !== null && !side.mayFinish(pid, id, dist, now)) || (me.health < FINISH_WALK_HEALTH && dist > this.skill.finishFrom * 2) || now - this.leftAt[pid] < FINISH_LEAVE_MS) {
-            // ...and by one member of the side, one that can walk up to it or is near: the rest leave it be
-            // unless it is shooting at them.
-            if (!((shotLately && pid === this.attackerId) || firingAt(p, me))) continue;
-          } else if (score < FINISH_REACH) {
-            score -= FINISH_PULL;
-            pull = true;
-          }
-        }
         if (p.wanted) score -= WANTED_PULL;
         if (score < bestScore) {
           bestScore = score;
           best = pid;
-          bestPull = pull;
-          bestDist = dist;
         }
       }
     }
-    if (bestPull) {
-      this.finishId = best;
-      if (side !== null) side.claimFinish(best, id, bestDist, now);
-    }
-    if (wasFinishing !== 0 && wasFinishing !== this.finishId && side !== null) side.releaseFinish(wasFinishing, id);
     return best;
   }
 

@@ -2,8 +2,7 @@
 // every bot on its own) keeps a board: which lane zones its members are
 // already routed through (so the next route goes elsewhere), where members
 // died lately (so routes bend around a killing lane), what its members have
-// called out, who holds which vantage point, and (RISE) which member is
-// finishing which downed enemy. One thing is shared by
+// called out, and who holds which vantage point. One thing is shared by
 // everyone, as it is for players through the minimap: a firing weapon gives
 // its position away for a couple of seconds.
 
@@ -18,10 +17,6 @@ const STALE_MS = 45000;
 const DANGER_DECAY_MS = 2000;
 const DANGER_KEEP = 0.86;
 const DANGER_MAX = 4;
-/** RISE: a member's claim on finishing a downed enemy lapses this long (ms) after it last picked that enemy. */
-export const FINISH_CLAIM_MS = 700;
-/** RISE: a member this many metres nearer to the downed enemy than the claim's holder takes the claim over. */
-export const FINISH_STEAL = 5;
 
 class Side {
   constructor(zoneCount) {
@@ -38,34 +33,6 @@ class Side {
     /** Vantage index -> bot id holding or walking to it. */
     this.holds = new Map();
     this.lastKillKey = -1;
-    /** RISE: the member finishing each downed enemy (0 = nobody), when it last picked it, and how far off it was. */
-    this.finisher = new Uint16Array(MAX_ID);
-    this.finisherAt = new Float64Array(MAX_ID);
-    this.finisherD = new Float32Array(MAX_ID);
-  }
-
-  /**
-   * RISE: may this member finish this downed enemy? Yes when nobody holds the claim, when the holder
-   * has not picked it for FINISH_CLAIM_MS (it died, went down, turned to someone else), or when this
-   * member is FINISH_STEAL nearer than the holder was. Read-only: claimFinish takes it once picked.
-   */
-  mayFinish(enemyId, botId, dist, now) {
-    if (enemyId <= 0 || enemyId >= MAX_ID) return true;
-    const holder = this.finisher[enemyId];
-    return holder === 0 || holder === botId || now - this.finisherAt[enemyId] > FINISH_CLAIM_MS || dist < this.finisherD[enemyId] - FINISH_STEAL;
-  }
-
-  /** RISE: this member is finishing this downed enemy (said again on every pick of it). */
-  claimFinish(enemyId, botId, dist, now) {
-    if (enemyId <= 0 || enemyId >= MAX_ID) return;
-    this.finisher[enemyId] = botId;
-    this.finisherAt[enemyId] = now;
-    this.finisherD[enemyId] = dist;
-  }
-
-  /** RISE: this member has stopped finishing this downed enemy (it picked something else). */
-  releaseFinish(enemyId, botId) {
-    if (enemyId > 0 && enemyId < MAX_ID && this.finisher[enemyId] === botId) this.finisher[enemyId] = 0;
   }
 
   /** A member sees an enemy. */
@@ -160,8 +127,7 @@ const _intel = { id: 0, x: 0, y: 0, z: 0, age: 0 };
 /**
  * The best lead a bot has on where an enemy is: a call-out from its side or a
  * minimap ping, the closest fresh one. Leads that enough team-mates are
- * already answering are left to them, and a downed enemy (RISE) is no lead:
- * one member finishes it, the rest have no business walking up to it.
+ * already answering are left to them.
  * @param {Board} board @param {Side} side
  * @param {import('../../shared/types.js').BotMatchApi} api
  * @param {import('../../shared/types.js').BotPlayerView[]} players this think's BotMatchApi.players()
@@ -182,7 +148,7 @@ export function bestLead(board, side, api, players, botId, me, now, maxResponder
   for (let i = 0; i < players.length; i++) {
     const p = players[i];
     const pid = p.id;
-    if (pid >= MAX_ID || !p.alive || p.downed || !api.isEnemy(botId, pid)) continue;
+    if (pid >= MAX_ID || !p.alive || !api.isEnemy(botId, pid)) continue;
     let at = 0;
     let x = 0;
     let y = 0;

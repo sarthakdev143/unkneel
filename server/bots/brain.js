@@ -93,15 +93,6 @@ export class Bot {
     this.stepDir = 1;
     this.stepUntil = 0;
     this.advanceAt = 0;
-    /** RISE: the downed enemy this bot is closing in on to finish, since when, and whether that has dragged on. */
-    this.closeId = 0;
-    this.closeSince = 0;
-    this.closeLate = false;
-    /** RISE: when the finisher last got somewhere (fired, or came nearer), and the nearest it has come. */
-    this.closeOkAt = 0;
-    this.closeBest = 0;
-    /** RISE: the guided newcomer that has shot back at this bot from its knees, for the rest of that down (0: none; fight.js). */
-    this.foughtId = 0;
     this.lostAt = -1e9;
     this.peekNode = -1;
     this.coverRetryAt = 0;
@@ -226,7 +217,6 @@ export class Bot {
     this.cover.active = false;
     this.targetId = 0;
     this.fightId = 0;
-    this.foughtId = 0;
     this.throwPhase = 0;
     this.fleeUntil = 0;
     this.scanUntil = 0;
@@ -314,27 +304,12 @@ export class Bot {
     const blind = api.flashedUntil(this.id) > now;
     this.senses.update(me, now, tick, aim.yaw, aim.pitch, blind, this.targetId);
     if (this.side) this.side.tick(now);
-    // RISE: a newcomer's duel (fight.js) is over with its down: risen, finished, bled out or gone.
-    if (this.foughtId !== 0) {
-      const f = this._view(this.foughtId);
-      if (f === null || !f.alive || !f.downed) this.foughtId = 0;
-    }
 
     if (now >= this.retargetAt || (this.targetId !== 0 && !this.senses.noticed[this.targetId])) {
       this.retargetAt = now + 160;
-      this.targetId = blind ? 0 : this.senses.pickTarget(me, this.targetId, now, this.side);
+      this.targetId = blind ? 0 : this.senses.pickTarget(me, this.targetId, now);
     }
     const target = this.targetId ? this._view(this.targetId) : null;
-
-    if (me.downed) {
-      // On the knees (RISE): nothing moves; the sidearm fights back at whoever is there.
-      if (this.errand !== ERRAND.NONE) endErrand(this);
-      this.scrambleUntil = 0;
-      if (target && target.alive && !blind) fight(this, me, target, now, dt);
-      else this._downedIdle(me, now, dt);
-      this._finish(me, now, dt);
-      return out;
-    }
 
     if (now < this.scrambleUntil) {
       this._scramble(me, now, dt);
@@ -352,7 +327,7 @@ export class Bot {
       if (this.fightId) this._fightOver(me, now);
       if (!considerUtility(this, me, now, dt)) roam(this, me, now, dt);
     }
-    this._finish(me, now, dt);
+    this._applyWishes(me, now, dt);
     return out;
   }
 
@@ -377,24 +352,11 @@ export class Bot {
     // out of sight and put that right (health comes back by itself, given a few quiet seconds).
     const hurt = me.health < 72 && now - senses.hurtAt < 6000;
     const spent = def !== null && me.ammo[me.slot] < def.magSize * 0.35 && me.reserve[me.slot] > 0;
-    // RISE: a downed enemy left be (a team-mate is finishing it, or one on its feet is shooting at this bot) is
-    // nobody to hunt or to watch; cover, if it is needed, is from wherever the hurt came from. A hit by someone
-    // else that this bot cannot place yet (Senses.hurt: late for the unseasoned) is no place to hide from: the
-    // damage alert takes it up when it is placed (roam.js heed).
-    const downed = p !== null && p.alive && p.downed;
-    let lx = senses.lastX[lost];
-    let ly = senses.lastY[lost] + eyeHeight(0);
-    let lz = senses.lastZ[lost];
-    let coverNow = true;
-    if (downed && senses.attackerId !== 0 && senses.attackerId !== lost && now - senses.hurtAt < 3000) {
-      if (senses.hurtPendingAt === 0 && senses.hurtId === senses.attackerId) {
-        lx = senses.hurtX;
-        ly = senses.hurtY;
-        lz = senses.hurtZ;
-      } else coverNow = false;
-    }
-    if (coverNow && (hurt || spent) && this.api.random() < this.skill.coverUse && seekCover(this, me, lx, ly, lz, hurt ? COVER.HURT : COVER.RELOAD)) return;
-    if (downed || !p || !p.alive || senses.seenAt[lost] <= 0 || now - this.huntGaveUpAt < 1500) return;
+    const lx = senses.lastX[lost];
+    const ly = senses.lastY[lost] + eyeHeight(0);
+    const lz = senses.lastZ[lost];
+    if ((hurt || spent) && this.api.random() < this.skill.coverUse && seekCover(this, me, lx, ly, lz, hurt ? COVER.HURT : COVER.RELOAD)) return;
+    if (!p || !p.alive || senses.seenAt[lost] <= 0 || now - this.huntGaveUpAt < 1500) return;
     let push = getRole(WEAPONS[me.weapons[0]].id).push * (0.45 + 0.55 * (me.health / 100));
     if (def !== null && me.ammo[me.slot] < def.magSize * 0.3) push *= 0.5;
     // The unseasoned run after everything.
@@ -404,18 +366,6 @@ export class Bot {
       if (seekCover(this, me, lx, ly, lz, COVER.WATCH)) return;
     }
     if (startHunt(this, me, lost, now)) this.stats.hunts++;
-  }
-
-  /** On the knees with nobody to shoot (RISE): face whoever last hurt this bot, and reload. */
-  _downedIdle(me, now, dt) {
-    this.buttons |= this.gun.idle(me, now, dt, true);
-    const senses = this.senses;
-    if (senses.hurtId !== 0 && now - senses.hurtKnownAt < 5000) {
-      // The direction the hurt came from, as far as this bot knows it (Senses.hurt: late and rough for recruits).
-      const dx = senses.hurtX - me.x;
-      const dz = senses.hurtZ - me.z;
-      if (dx * dx + dz * dz > 0.25) this.aim.look(Math.atan2(-dx, -dz), 0, dt, 1.2);
-    }
   }
 
   /** Flashed: no target, no aim; keep moving so as not to be shot standing. */
@@ -456,7 +406,7 @@ export class Bot {
   }
 
   /** Wishes -> buttons, plus the watchdog over route walking. */
-  _finish(me, now, dt) {
+  _applyWishes(me, now, dt) {
     const out = this.out;
     const yaw = this.aim.yaw;
     let b = this.buttons;

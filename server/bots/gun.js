@@ -17,8 +17,6 @@ import { getRole } from './skill.js';
 const TARGET_RADIUS = 0.27;
 /** The weapon's own spread may be this many target radii before the bot stops trusting it. */
 const SPREAD_TOLERANCE = 2.6;
-/** RISE: a downed bot's taps come this much closer together (never under the gun's own interval). */
-export const DOWNED_TAP = 0.6;
 
 /** Why the trigger stayed up on a fight tick (Gun.why; read by the dev harness). */
 export const WHY = Object.freeze({ FIRED: 0, NO_SIGHT: 1, PROTECTED: 2, BUSY: 3, RELOADING: 4, EMPTY: 5, RANGE: 6, UNSTEADY: 7, AIMING: 8, CADENCE: 9 });
@@ -75,9 +73,6 @@ export class Gun {
 
   /** Which slot to hold, given the fight (or the lack of one). */
   _chooseSlot(me, fighting, dist) {
-    // On the knees (RISE) the sidearm is all there is: asking for anything else would read as a
-    // switch that never ends, and the trigger would never be pulled.
-    if (me.downed) return 1;
     // Both slots are the same gun. Asking for the sidearm
     // only makes the server clamp it back, and the mismatch keeps this bot "switching".
     if (me.weapons[0] === me.weapons[1]) return 0;
@@ -108,7 +103,7 @@ export class Gun {
    * @param {boolean} sees BotMatchApi.canSee(me, target) THIS tick
    * @param {boolean} shootable the target is not spawn-protected
    * @param {number} now server ms @param {number} dt
-   * @param {number} [burstCap] most rounds in a burst of an automatic weapon (0 = the role's own; RISE finishes)
+   * @param {number} [burstCap] most rounds in a burst of an automatic weapon (0 = the role's own)
    * @param {number} [aimUp] radians the hand's aim is above the aim point (skill.triggerHigh holds the trigger on it)
    * @returns {number} BUTTON bits out of FIRE, ADS, RELOAD, MELEE
    */
@@ -129,7 +124,7 @@ export class Gun {
 
     // Knife: in reach and in front. BUTTON.MELEE is always the quick melee (V, from any weapon,
     // the knife included), so its reach and cooldown are the quick melee's: MELEE's own numbers.
-    if (!me.downed && sees && shootable && dist < MELEE.reach - 0.25 && aimError < 0.35 && now >= this.meleeAt && !busy) {
+    if (sees && shootable && dist < MELEE.reach - 0.25 && aimError < 0.35 && now >= this.meleeAt && !busy) {
       this.meleeAt = now + MELEE.cooldown * 1000 + 150;
       this.firedLast = false;
       this.outranged = false;
@@ -172,8 +167,7 @@ export class Gun {
       } else if (!this.firedLast && now >= this.nextTapAt && (def.cycleTime === 0 || canFire(me))) {
         // One press per shot; the gap grows with range (a far target is re-aimed, not hammered).
         fire = true;
-        // On the knees (RISE) the taps come quicker: the next second may be the last.
-        const gap = (0.13 + dist / 160 + this.api.random() * 0.12) * s.tapScale * (me.downed ? DOWNED_TAP : 1);
+        const gap = (0.13 + dist / 160 + this.api.random() * 0.12) * s.tapScale;
         this.nextTapAt = now + Math.max(def.fireInterval, gap) * 1000;
       }
     } else if (this.offTarget > 0.3 && this.burstLeft > 0) {
