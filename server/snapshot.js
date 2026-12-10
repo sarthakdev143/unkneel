@@ -7,8 +7,9 @@
 
 import { TICK_RATE } from '../shared/constants.js';
 import {
-  packPlayerState, packPublicFromState, packSmoke, packScoreRow, encodeEvents, writeSnapshot, SNAPSHOT_HISTORY, PLAYER_STATE_WIRE_LENGTH,
+  packPlayerState, packPublicFromState, packSmoke, packScoreRow, packBombInfo, encodeEvents, writeSnapshot, SNAPSHOT_HISTORY, PLAYER_STATE_WIRE_LENGTH,
 } from '../shared/protocol.js';
+import { bombInfo } from './bomb.js';
 import { ByteWriter } from '../shared/wire.js';
 import { playerFlags } from '../shared/playerState.js';
 import { stepPosture, resetPosture } from '../shared/sim/posture.js';
@@ -31,7 +32,7 @@ const TABLES = SNAPSHOT_HISTORY + 1;
 function frameRecord() {
   return {
     seq: 0, tick: 0, time: 0, ack: 0, phase: 0, timeLeft: 0, scoreA: 0, scoreB: 0, round: 0, fresh: false,
-    self: null, selfBuf: new Float64Array(PLAYER_STATE_WIRE_LENGTH), players: NO_ROWS, skip: -1, projectiles: NO_ROWS, smokes: NO_ROWS, scores: NO_ROWS,
+    self: null, selfBuf: new Float64Array(PLAYER_STATE_WIRE_LENGTH), players: NO_ROWS, skip: -1, projectiles: NO_ROWS, smokes: NO_ROWS, scores: NO_ROWS, bomb: null,
   };
 }
 /** The frame being written (its history slot may hold its own baseline: it is copied in afterwards). */
@@ -59,6 +60,7 @@ function keep(slot, f) {
   slot.projectiles = f.projectiles;
   slot.smokes = f.smokes;
   slot.scores = f.scores;
+  slot.bomb = f.bomb;
 }
 
 /** Refresh every ScoreRow's ping from its connection. */
@@ -183,6 +185,8 @@ export function sendSnapshots(match) {
     const smokes = smokeRows(match);
     const fresh = updateScores(match);
     const scores = match.scoreTable;
+    const info = bombInfo(match);
+    const bomb = info ? packBombInfo(info) : null;
     const events = encodeEvents(match.events, tick);
     for (let k = 0; k < order.length; k++) {
       const p = order[k];
@@ -218,6 +222,7 @@ export function sendSnapshots(match) {
       f.projectiles = projectiles;
       f.smokes = smokes;
       f.scores = scores;
+      f.bomb = bomb;
       _w.reset();
       writeSnapshot(_w, f, base, events);
       // A copy per recipient (a socket may still hold the bytes it was given), from Node's pooled slabs.

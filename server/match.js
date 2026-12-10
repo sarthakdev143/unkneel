@@ -20,7 +20,7 @@ import { classic } from './modes/classic.js';
 import { deathmatch } from './modes/deathmatch.js';
 import { demolition } from './modes/demolition.js';
 import { stronghold } from './modes/stronghold.js';
-import { createBomb, stepBomb, dropBomb } from './bomb.js';
+import { createBomb, stepBomb, dropBomb, bombInfo } from './bomb.js';
 import { bountyOnLeave } from './bounty.js';
 import { botDifficulty } from './accounts/rating.js';
 
@@ -307,6 +307,7 @@ export class Match {
       ammoDrops: ammoDropsInfo(this),
       guided: this.guided,
       bounty: this.bounty,
+      bomb: bombInfo(this),
     };
   }
 

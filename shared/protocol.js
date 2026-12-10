@@ -340,6 +340,22 @@ export function packSmoke(s) {
 export function unpackSmoke(a) {
   return { id: a[0], x: uPos(a[1]), y: uPos(a[2]), z: uPos(a[3]), radius: a[4] / 10, until: a[5] };
 }
+/** The bomb's states on the wire (6.10), in code order. */
+export const BOMB_WIRE_STATES = Object.freeze(['idle', 'carried', 'dropped', 'planted', 'defused', 'exploded']);
+/** @param {import('./types.js').BombInfo} b @returns {number[]} [stateCode, carrierId, x, y, z, plantMs, plantMaxMs, defuseMs, defuseMaxMs, defuseBy, defuseKitMs, endsAt] (positions in cm) */
+export function packBombInfo(b) {
+  return [BOMB_WIRE_STATES.indexOf(b.state) < 0 ? 0 : BOMB_WIRE_STATES.indexOf(b.state), b.carrierId | 0, qPos(b.x), qPos(b.y), qPos(b.z),
+    Math.round(b.plantMs), Math.round(b.plantMaxMs), Math.round(b.defuseMs), Math.round(b.defuseMaxMs), b.defuseBy | 0, Math.round(b.defuseKitMs), Math.round(b.endsAt)];
+}
+/** @param {number[]} a @returns {import('./types.js').BombInfo} */
+export function unpackBombInfo(a) {
+  return {
+    state: BOMB_WIRE_STATES[a[0]] || 'idle', carrierId: a[1] | 0, x: uPos(a[2]), y: uPos(a[3]), z: uPos(a[4]),
+    plantMs: a[5], plantMaxMs: a[6], defuseMs: a[7], defuseMaxMs: a[8], defuseBy: a[9] | 0, defuseKitMs: a[10], endsAt: a[11],
+  };
+}
+export const BOMB_ROW = 12;
+
 /** @param {ScoreRow} r */
 export function packScoreRow(r) {
   return [r.id, r.kills, r.deaths, r.assists, r.score, Math.round(r.ping), r.streak];
@@ -528,6 +544,7 @@ export const SMOKE_ROW = 6;
 export const SCORE_ROW = 7;
 const SNAP_SELF = 1;
 const SNAP_FRESH = 2;
+const SNAP_BOMB = 8;
 /** The header numbers are differences from the baseline's (all of them integers on both sides). */
 const SNAP_HEAD_DELTA = 4;
 /** The header numbers of a frame, in wire order. */
@@ -552,6 +569,7 @@ const NO_ROWS = Object.freeze([]);
  * @property {number[]|null} self packPlayerState output
  * @property {number[]} players @property {number} skip
  * @property {number[]} projectiles @property {number[]} smokes @property {number[]} scores
+ * @property {number[]|null} [bomb] packBombInfo output in Demolition (6.10), else absent/null: sent whole every frame, never delta'd
  */
 
 // Scratch for writeTable (the server is single-threaded). Made on first use, like every writer
@@ -799,13 +817,16 @@ export function writeSnapshot(w, cur, base, events) {
   w.uv(base ? cur.seq - base.seq : 0);
   let headDelta = !!base;
   for (let i = 0; i < HEAD.length && headDelta; i++) headDelta = wireInt(cur[HEAD[i]]) && wireInt(base[HEAD[i]]);
-  w.u8((cur.self ? SNAP_SELF : 0) | (cur.fresh ? SNAP_FRESH : 0) | (headDelta ? SNAP_HEAD_DELTA : 0));
+  w.u8((cur.self ? SNAP_SELF : 0) | (cur.fresh ? SNAP_FRESH : 0) | (headDelta ? SNAP_HEAD_DELTA : 0) | (cur.bomb ? SNAP_BOMB : 0));
   for (let i = 0; i < HEAD.length; i++) w.num(headDelta ? cur[HEAD[i]] - base[HEAD[i]] : cur[HEAD[i]]);
   if (cur.self) writeSelf(w, cur.self, base ? base.self : null);
   writeTable(w, PUBLIC_ROW, cur.players, cur.skip, base ? base.players : NO_ROWS, base ? base.skip : -1);
   writeTable(w, PROJECTILE_ROW, cur.projectiles, -1, base ? base.projectiles : NO_ROWS, -1);
   writeTable(w, SMOKE_ROW, cur.smokes, -1, base ? base.smokes : NO_ROWS, -1);
   writeTable(w, SCORE_ROW, cur.scores, -1, base ? base.scores : NO_ROWS, -1);
+  // The bomb (Demolition, 6.10): twelve numbers whole, every frame (flag 8). Never delta'd against
+  // a baseline: progress must be the truth this tick, and twelve varints are cheap.
+  if (cur.bomb) for (let i = 0; i < cur.bomb.length; i++) w.num(cur.bomb[i]);
   w.bytes(events);
 }
 
@@ -824,7 +845,7 @@ export function createSnapshotReader() {
   const ring = new Array(SNAPSHOT_KEEP).fill(null);
   let newest = 0;
   /** Bytes per section of the last frame read (the load test reports them). */
-  const last = { bytes: 0, full: false, header: 0, self: 0, players: 0, projectiles: 0, smokes: 0, scores: 0, events: 0 };
+  const last = { bytes: 0, full: false, header: 0, self: 0, players: 0, projectiles: 0, smokes: 0, scores: 0, bomb: 0, events: 0 };
 
   function readFrame(bytes) {
     const r = new ByteReader(bytes);
@@ -871,14 +892,17 @@ export function createSnapshotReader() {
     const scores = readTable(r, SCORE_ROW, base ? base.scores : NO_ROWS);
     const scoreBytes = r.pos - at;
     at = r.pos;
+    const bomb = flags & SNAP_BOMB ? Array.from({ length: BOMB_ROW }, () => r.num()) : null;
+    const bombBytes = r.pos - at;
+    at = r.pos;
     const events = readEvents(r);
     if (!r.done) malformed(); // bytes after the snapshot
     const snap = decodeSnapshot([HOT.SNAPSHOT, tick, time, ack, phase, timeLeft, scoreA, scoreB, round, self || 0, rowsOf(players, PUBLIC_ROW),
-      rowsOf(projectiles, PROJECTILE_ROW), rowsOf(smokes, SMOKE_ROW), events, flags & SNAP_FRESH ? rowsOf(scores, SCORE_ROW) : 0]);
+      rowsOf(projectiles, PROJECTILE_ROW), rowsOf(smokes, SMOKE_ROW), events, flags & SNAP_FRESH ? rowsOf(scores, SCORE_ROW) : 0, bomb || 0]);
     // A frame that arrives after a newer one of its slot is not kept: the newer one may be acknowledged.
     const slot = seq % SNAPSHOT_KEEP;
     if (!ring[slot] || ring[slot].seq < seq) {
-      ring[slot] = { seq, tick, time, ack, phase, timeLeft, scoreA, scoreB, round, fresh: (flags & SNAP_FRESH) !== 0, self, players, skip: -1, projectiles, smokes, scores };
+      ring[slot] = { seq, tick, time, ack, phase, timeLeft, scoreA, scoreB, round, fresh: (flags & SNAP_FRESH) !== 0, self, players, skip: -1, projectiles, smokes, scores, bomb };
     }
     if (seq > newest) newest = seq;
     last.bytes = bytes.length;
@@ -889,6 +913,7 @@ export function createSnapshotReader() {
     last.projectiles = projectileBytes;
     last.smokes = smokeBytes;
     last.scores = scoreBytes;
+    last.bomb = bombBytes;
     last.events = r.pos - at;
     return snap;
   }
@@ -927,6 +952,7 @@ export function encodeSnapshot(s, seq = 1) {
     seq, tick: s.tick, time: Math.round(s.time), ack: s.ack, phase: s.phase, timeLeft: Math.round(s.timeLeft), scoreA: s.teamScores[0], scoreB: s.teamScores[1], round: s.round || 0,
     fresh: !!s.scores, self: s.self ? packPlayerState(s.self) : null, players: s.players.flatMap(packPublicPlayer), skip: -1,
     projectiles: s.projectiles.flatMap(packProjectile), smokes: s.smokes.flatMap(packSmoke), scores: s.scores ? s.scores.flatMap(packScoreRow) : NO_ROWS,
+    bomb: s.bomb ? packBombInfo(s.bomb) : null,
   };
   const w = (_full ||= new ByteWriter(1024));
   w.reset();
@@ -953,6 +979,7 @@ export function decodeSnapshot(a) {
     smokes: a[12].map(unpackSmoke),
     events: a[13].map((e) => unpackEvent(e, a[1], a[2])),
     scores: a[14] ? a[14].map(unpackScoreRow) : null,
+    bomb: a[15] ? unpackBombInfo(a[15]) : null,
   };
 }
 

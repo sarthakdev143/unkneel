@@ -1,14 +1,13 @@
 /* The bomb (Demolition, 6.10) on the HUD (bomb.js): one line under the compass, saying where the
-   bomb is and, once it is planted, how long it has left. The house label role: the display face,
-   condensed, tracked, small. The words keep the HUD's quiet ink; the carrier's name takes the side's
-   colour, as the score header keeps it. */
+   bomb is and, once it is planted, how long it has left, with the plant/defuse/detonation bars
+   under it. The house label role: the display face, condensed, tracked, small. Bars move by
+   transform scaleX only (no layout, no backdrop-filter). */
 
-/* Nothing of it stands while the bomb is not in the round (the line is hidden, not empty: the top
-   bar's space does not move). */
 .hud-bomb {
   display: none;
-  align-items: baseline;
-  gap: calc(var(--hud-px) * 8);
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--hud-px) * 6);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -22,6 +21,11 @@
 }
 .hud-bomb.is-on {
   display: flex;
+}
+.hud-bomb__row {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--hud-px) * 8);
 }
 /* The carrier's name. */
 .hud-bomb__who {
@@ -44,4 +48,61 @@
 }
 .hud-bomb__clock.is-on {
   display: inline;
+}
+/* The direction arrow to SITE A, only in the carrier's own hands: parked at the right edge,
+   mid-height, turned by transform alone (bomb.js siteArrowDeg). */
+.hud-bomb__arrow {
+  display: none;
+  position: fixed;
+  right: calc(var(--hud-px) * 28);
+  top: 50%;
+  font-size: calc(var(--hud-px) * 22);
+  line-height: 1;
+  color: var(--hud-accent, #c9a66b);
+  text-shadow: var(--hud-outline), var(--hud-shadow);
+  will-change: transform;
+}
+.hud-bomb__arrow.is-on {
+  display: block;
+}
+/* Progress bars: a hairline track and a fill that scales from the left edge. */
+.hud-bomb__bars {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--hud-px) * 4);
+}
+.hud-bomb__bar {
+  display: none;
+  align-items: center;
+  gap: calc(var(--hud-px) * 8);
+}
+.hud-bomb__bar.is-on {
+  display: flex;
+}
+.hud-bomb__barlabel {
+  font-size: calc(var(--bl-size-label) * 0.85);
+  color: var(--hud-text-2);
+}
+.hud-bomb__track {
+  width: calc(var(--hud-px) * 180);
+  height: calc(var(--hud-px) * 4);
+  background: rgba(230, 232, 234, 0.18);
+  overflow: hidden;
+}
+.hud-bomb__fill {
+  width: 100%;
+  height: 100%;
+  background: var(--hud-text);
+  transform-origin: left center;
+  will-change: transform;
+}
+.hud-bomb__bar--plant .hud-bomb__fill {
+  background: var(--hud-accent, #c9a66b);
+}
+.hud-bomb__bar--defuse .hud-bomb__fill {
+  background: var(--hud-friend);
+}
+.hud-bomb__bar--planted .hud-bomb__fill {
+  background: var(--hud-foe-hit, #d8574a);
 }

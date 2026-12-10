@@ -62,8 +62,11 @@ export const GAME_VERSION = '1.0.0';
  *     `rise` events, the ResultRow's `downs`, `drops`, `finishes` and `rises`, the Kill Confirmed dog
  *     tags (the `tag`, `tagtake` and `tagend` events and the live tags on `matchStart`), `SCORE.CONFIRM`
  *     and `SCORE.DENY`, and POTM's `CLEANUP` and `RISE` are gone. A player who is hit hard is eliminated.
+ * 32: MatchInfo.bomb (Demolition state every tick): the snapshot frame carries the bomb (state,
+ *     carrier, position, plant/defuse progress kit-aware, endsAt) in Demolition and `bomb: null`
+ *     elsewhere, so the HUD never infers progress from events (6.10).
  */
-export const PROTOCOL_VERSION = 31;
+export const PROTOCOL_VERSION = 32;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

@@ -10,6 +10,7 @@
 //   nameTags.js          sprites, rasterised once per name
 //   tagLayout.js         the tags on screen: clear of the crosshair, no overlaps (polish 2)
 //   bountyMarker.js      MOST WANTED: the brass diamond over the bounty's holder (a chunk, online matches)
+//   bombMarker.js        Demolition: SITE A's beacon ring + letter and the planted bomb (a chunk, bomb matches)
 
 import * as THREE from 'three';
 import { WEAPONS, causeIndex } from '../../../shared/weapons.js';
@@ -96,6 +97,19 @@ export function createCharacters() {
       (err) => ctx?.debug?.reportError?.('characters.bounty', err),
     );
     return markerLoad;
+  }
+  /** Demolition's site beacon and planted bomb (bombMarker.js), loaded with a bomb match only. */
+  let bombScene = null;
+  let bombSceneLoad = null;
+  let worldMapDef = null;
+  function loadBombScene() {
+    bombSceneLoad ||= import('./bombMarker.js').then(
+      (m) => {
+        if (ctx && !bombScene) bombScene = m.createBombMarker(ctx, () => worldMapDef);
+      },
+      (err) => ctx?.debug?.reportError?.('characters.bomb', err),
+    );
+    return bombSceneLoad;
   }
   const offs = [];
   const lodBudget = { budget: 6 };
@@ -211,6 +225,8 @@ export function createCharacters() {
   function clearWorld() {
     replay?.end();
     marker?.hide();
+    bombScene?.hide();
+    worldMapDef = null;
     players?.clear();
     corpses?.clear();
     grenades?.clear();
@@ -309,8 +325,12 @@ export function createCharacters() {
       on(EV.AMMO_DROP, onAmmoDrop);
       on(EV.MATCH_INCOMING, (p) => {
         if (p?.match && !ctx.session?.offline) loadMarker();
+        if (p?.match?.mode === 'bomb' && !ctx.session?.offline) loadBombScene();
       });
-      on(EV.WORLD_LOADED, () => env.materials.sync());
+      on(EV.WORLD_LOADED, (p) => {
+        worldMapDef = p?.mapDef || null;
+        env.materials.sync();
+      });
       on(EV.QUALITY_CHANGED, onQualityChanged);
       on(EV.REMOTE_FIRE, (p) => soldierOf(p.playerId)?.animator.fire());
       on(EV.REMOTE_RELOAD, (p) => soldierOf(p.playerId)?.animator.reload(!!p.empty));
@@ -402,6 +422,7 @@ export function createCharacters() {
         }
       }
       marker?.update(dt, players, ctx.game?.getMostWanted?.() || 0);
+      bombScene?.update(dt);
       grenades.update(dt);
       // The ammo boxes are the live match's: out of the replay.
       if (replaying) {
@@ -422,6 +443,8 @@ export function createCharacters() {
     },
     /** Private (tests, checks): the MOST WANTED marker, loaded now; resolves to it. */
     loadBountyMarker: () => loadMarker().then(() => marker),
+    /** Private (tests, checks): the Demolition site/bomb marker, loaded now; resolves to it. */
+    loadBombMarker: () => loadBombScene().then(() => bombScene),
     getMuzzleWorld: (playerId, out) => anchorWorld(playerId, 'muzzle', out),
     getHeadWorld: (playerId, out) => anchorWorld(playerId, 'head', out),
     /**
@@ -441,6 +464,8 @@ export function createCharacters() {
       grenades?.dispose();
       marker?.dispose();
       marker = null;
+      bombScene?.dispose();
+      bombScene = null;
       if (ammoDrops) {
         ammoDrops.object.removeFromParent();
         ammoDrops.dispose();

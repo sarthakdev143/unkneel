@@ -459,6 +459,23 @@
   -webkit-mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
   mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
 }
+/* The bomb carrier's tick (Demolition): a brass pin on the tape at the carrier's bearing,
+   moved by transform only, centred at left:50% before the translate. */
+.hud-compass__bomb {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: calc(var(--hud-px) * 2);
+  width: var(--hud-line, 2px);
+  height: calc(var(--hud-px) * 10);
+  margin-left: calc(var(--hud-line, 2px) / -2);
+  background: var(--hud-accent, #c9a66b);
+  box-shadow: 0 0 1px #000;
+  will-change: transform;
+}
+.hud-compass__bomb.is-on {
+  display: block;
+}
 .hud-compass__mark {
   position: absolute;
   left: 50%;

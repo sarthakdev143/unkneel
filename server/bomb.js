@@ -19,6 +19,32 @@ export const BOMB_STATE = Object.freeze({
   EXPLODED: 'exploded',
 });
 
+/**
+ * The bomb's public state (6.10): server-authoritative every tick, on MatchInfo for a joiner and
+ * in every snapshot frame in Demolition. Null outside Demolition. `defuseMaxMs`/`defuseKitMs` are
+ * the defuser's effective time (DEFUSE_KIT_MS with the kit, else DEFUSE_MS).
+ * @param {import('./match.js').Match} match
+ * @returns {import('../shared/types.js').BombInfo|null}
+ */
+export function bombInfo(match) {
+  if (!match || !match.bomb || (match.mode && match.mode.id !== 'bomb')) return null;
+  const bomb = match.bomb;
+  const defuser = bomb.defuseBy ? match.players?.get(bomb.defuseBy) : null;
+  const defuseMaxMs = defuser && defuser.hasDefuseKit ? DEFUSE_KIT_MS : DEFUSE_MS;
+  return {
+    state: bomb.state,
+    carrierId: bomb.carrierId,
+    x: bomb.x, y: bomb.y, z: bomb.z,
+    plantMs: Math.round(bomb.plantMs),
+    plantMaxMs: PLANT_MS,
+    defuseMs: Math.round(bomb.defuseMs),
+    defuseMaxMs,
+    defuseBy: bomb.defuseBy,
+    defuseKitMs: defuseMaxMs,
+    endsAt: Math.round(bomb.endsAt),
+  };
+}
+
 /** The bomb of a match, before the first round opens. */
 export function createBomb() {
   return {

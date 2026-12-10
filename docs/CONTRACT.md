@@ -1117,6 +1117,22 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {Array<{id:number, x:number, y:number, z:number}>} ammoDrops  ammo boxes on the ground when the message is sent; empty outside the modes that drop them (6.4a)
  * @property {boolean} guided      a newcomer's guided first match (6.1): recruit bots, nobody else seated; the client hides the room code and its Debrief says the ready line
  * @property {number} bounty      MOST WANTED: who holds the bounty when the message is built, 0 = nobody (6.4 "Bounty")
+ * @property {BombInfo|null} bomb  Demolition (6.10): the bomb's state when the message is built; null in every other mode
+ */
+/**
+ * @typedef {Object} BombInfo  the bomb's server state, every tick in Demolition (6.10)
+ * @property {string} state        idle | carried | dropped | planted | defused | exploded
+ * @property {number} carrierId    the carrying attacker, 0 = none
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} plantMs      plant progress (pauses outside the site)
+ * @property {number} plantMaxMs   PLANT_MS
+ * @property {number} defuseMs     defuse progress (belongs to defuseBy)
+ * @property {number} defuseMaxMs  effective defuse time: DEFUSE_KIT_MS when the defuser has the kit, else DEFUSE_MS
+ * @property {number} defuseBy     the defender defusing, 0 = none
+ * @property {number} defuseKitMs  the defuser's effective defuse time (the same kit-aware value as defuseMaxMs)
+ * @property {number} endsAt       server ms the planted bomb detonates, 0 = not planted
  */
 /**
  * @typedef {Object} ResultRow  final scoreboard row (self-contained: survives players leaving)
@@ -1213,6 +1229,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {SmokeState[]} smokes
  * @property {GameEvent[]} events  everything that happened since the previous snapshot, in order
  * @property {ScoreRow[]|null} scores  present only when the scoreboard changed (and once a second for pings)
+ * @property {BombInfo|null} bomb      Demolition (6.10): the bomb's state this tick; null in other modes
  */
 
 // ================================================================= events ===
@@ -2167,7 +2184,7 @@ same way, so a vanished client never lingers as a ghost.
   its own cmds), so a cmd never names an index past the inventory. `rt`: integer server ms the
   client rendered remote players at (`FrameInfo.renderTime`); 0 or negative = unknown (no rewind).
 
-**Snapshot** — what a frame stands for is this array of 15 elements (protocol 16 sent it as JSON;
+**Snapshot** — what a frame stands for is this array of 16 elements (protocol 16 sent it as JSON;
 `decodeSnapshot(arr)` builds every `Snapshot` from it, so a rebuilt frame gives exactly the objects
 the JSON gave):
 
@@ -2178,7 +2195,9 @@ the JSON gave):
   projectiles,         // [[id, kind, x, y, z, owner], ...]
   smokes,              // [[id, x, y, z, radius*10, until], ...]
   events,              // [[code, age, ...fields], ...] in emission order
-  scores | 0 ]         // [[id, kills, deaths, assists, score, ping, streak], ...] when changed
+  scores | 0,          // [[id, kills, deaths, assists, score, ping, streak], ...] when changed
+  bomb | 0 ]            // packBombInfo(bomb): [stateCode, carrierId, x, y, z, plantMs, plantMaxMs,
+                        //   defuseMs, defuseMaxMs, defuseBy, defuseKitMs, endsAt] (cm), Demolition only
 ```
 
 On the wire it is **one binary frame per recipient, a delta against the newest frame that recipient
@@ -2192,7 +2211,7 @@ a raw float64 follows), so -0 travels as 0, as in JSON.
 u8  3                     HOT.SNAPSHOT
 uv  seq                   frame number on this socket: 1, 2, 3 ... (Connection.snapSeq)
 uv  back                  seq − the baseline's seq; 0 = a whole frame (no baseline)
-u8  flags                 1 self present · 2 scores fresh · 4 header as differences from the baseline's
+u8  flags                 1 self present · 2 scores fresh · 4 header as differences from the baseline's · 8 bomb present (Demolition)
 num tick, time, ack, phase, timeLeft, scoreAlpha, scoreBravo, round  (or their differences: flag 4)
 [self]                    with a baseline self: uv count, then per changed field uv (index − previous
                           index − 1) and num value; without one: all 73 values as num
@@ -2200,6 +2219,8 @@ table players             width 10 · the recipient's own row left out
 table projectiles         width 6
 table smokes              width 6
 table scores              width 7 · the table as it stands; it is `scores` of the Snapshot only when fresh
+[bomb]                    flag 8 (Demolition, 6.10): the 12 packBombInfo numbers as num, whole every
+                          frame and never delta'd, so the client reads the server's bomb each tick
 events                    uv count; per event uv code, uv age, then its fields as packEvent quantised
                           them: b a byte, a / E uv length + num each, every other kind num
 ```
@@ -2262,6 +2283,10 @@ column following as sv. Rows are in the order of the Snapshot's lists.
   part of a delta, never repeated.
 - MOST WANTED (6.4 "Bounty") costs the snapshot nothing per player: the holder travels only as a `bounty` event
   when it changes (a handful a match) and on `MatchInfo.bounty` for a joiner; no row, flag or header field.
+- The bomb (Demolition, 6.10, protocol 32) travels in every frame as flag 8's twelve numbers (see the
+  bomb section above) and on `MatchInfo.bomb` for a joiner; `null` in every other mode. It is the server's
+  truth each tick — state, carrier, position, plant and (kit-aware) defuse progress, `defuseBy`, `endsAt` —
+  and the client never infers the progress from the discrete bomb events, which seed it only instantly.
 - Every event starts with `[code, age]`: `age` = the snapshot's `tick` minus the tick the event
   happened on (0..`SNAPSHOT_EVERY` − 1). `Match.emit` stamps `ev.tick`; the server packs with
   `packEvent(ev, snapshotTick)`; `decodeSnapshot` restores `ev.tick` and
@@ -3237,7 +3262,7 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/modes/deathmatch.js` | `export const deathmatch` = DEATHMATCH (6.4): twelve players, everybody hostile, **no rounds**. `{ id: 'ffa', hasTeams: false, assignTeam(room, roomPlayer) -> TeamId (TEAM.NONE), isEnemy(a, b) (everybody is an enemy of everybody), spawnList(mapDef) -> Spawn[] (the FFA spawns), onKill(match, killer, victim, cause) (the kill is the score: the killer's own kills), onRosterChange(match) (the header score follows whoever leads the kills now), scoreOf(player) -> number, getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`: the leader's kills are the score (`teamScores[0]`), and the first to `SCORE_LIMITS.ffa` **kills** (25 by default) takes the match. |
 | `server/modes/demolition.js` | `export const demolition` = DEMOLITION (6.4, 6.10): the bomb match. `{ id: 'bomb', hasTeams: true, rounds: true, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim, cause), onRoundStart(match, round) (the sides swap: the odd rounds ALPHA attacks, the even rounds BRAVO), scoreOf(player) -> number, progressOf(player) -> number, roundWinner(match) -> { team, id, draw } | null (the bomb decides the round: the detonation, the defuse, the defenders wiped out, or the round's clock), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } (the rounds to win, `ceil(rounds / 2)`) }`: the sides are the attackers and the defenders (the side that does not attack in the round in play). |
 | `server/modes/stronghold.js` | `export const stronghold` = STRONGHOLD (6.4, 6.11): the site hold. `{ id: 'sitehold', hasTeams: true, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b), spawnList(mapDef, team) -> Spawn[] (**every spawn of the map**: both sides spawn at random but fair points of the whole map), onKill(match, killer, victim, cause), step(match) (the hold: a side with a living player in the site and no enemy in it scores a point a second), scoreOf(player) -> number, getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } (the hold points, `SCORE_LIMITS.sitehold`) }`. |
-| `server/bomb.js` | The bomb's server half (6.10): `createBomb(match)`, `assignCarrier(match, round)`, `plantProgress(match)`, `defuseProgress(match)`, `stepBomb(match)`, `dropBomb(match, victim)`, `pickupBomb(match, player)`, `plantBomb(match, player)`, `defuseBomb(match, player)`, `explodeBomb(match)`, `bombInfo(match) -> { state, carrierId, x, y, z, endsAt }`. The bomb is server-owned: it is carried, dropped, picked up, planted and defused, and it is never lost. |
+| `server/bomb.js` | The bomb's server half (6.10): `createBomb(match)`, `assignCarrier(match, round)`, `plantProgress(match)`, `defuseProgress(match)`, `stepBomb(match)`, `dropBomb(match, victim)`, `pickupBomb(match, player)`, `plantBomb(match, player)`, `defuseBomb(match, player)`, `explodeBomb(match)`, `bombInfo(match) -> BombInfo | null (state, carrierId, x, y, z, plantMs, plantMaxMs, defuseMs, defuseMaxMs, defuseBy, defuseKitMs, endsAt; null outside Demolition), on MatchInfo.bomb and in every Demolition snapshot frame (protocol 32)`. The bomb is server-owned: it is carried, dropped, picked up, planted and defused, and it is never lost. |
 
 **CLASSIC (6.4).** Two sides of six, **kills decide**, no rounds (6.8). The teams are ALPHA and BRAVO
 (CROWN against UNBOWED), the spawns are the map's two team spawns, and a kill is the score: the
@@ -4315,11 +4340,25 @@ The bomb is a **server-owned object**, not a weapon: `match.bomb` (the state `ca
 **The match ends** when a side reaches `ceil(rounds / 2)` rounds won (the score limit), or when the
 match's own clock runs out (the side ahead in rounds takes it; a level score is a draw).
 
-**On the wire** the bomb is told in discrete messages, not in the hot frame: `bombdrop`,
-`bombpickup`, `bombplant` (the plant began), `bombplanted` (with the position and the bomb's
-`endsAt`), `bombdefuse`, `bombdefused`, `bombexplode`. The HUD counts the bomb's clock down from
-`endsAt` and draws the plant's and the defuse's progress itself: the server says when the action
-began and when it stops, and the bar between is the player's own.
+**On the wire** the bomb is told two ways (protocol 32). The discrete events still announce the
+moments: `bombdrop`, `bombpickup`, `bombplant` (the plant began), `bombplanted` (with the position
+and the bomb's `endsAt`), `bombdefuse`, `bombdefused`, `bombexplode`. And `bombInfo(match)`
+(`server/bomb.js`) — `{ state, carrierId, x, y, z, plantMs, plantMaxMs, defuseMs, defuseMaxMs,
+defuseBy, defuseKitMs, endsAt }`, the defuse times kit-aware (`DEFUSE_KIT_MS` for a defuser with
+the kit, else `DEFUSE_MS`; `defuseKitMs` is that same effective value) — rides **every snapshot
+frame** in Demolition (flag 8, twelve numbers, never delta'd) and `MatchInfo.bomb` for a joiner;
+it is `null` outside Demolition. The snapshot is the truth each tick: the HUD's plant, defuse and
+detonation bars, the carrier line and the minimap blip read it, never a progress the client
+started itself when an event arrived.
+
+**Legibility** (the owner, playing Demolition and seeing neither the bomb nor the site): SITE A
+(`mapDef.sites[0]`) is marked in the world for everyone in Demolition — a beacon ring at its
+centre and a floating `A` — and on the minimap as its rect and letter. The carrier reads
+"YOU HAVE THE BOMB — PLANT AT SITE A" with an arrow turned toward the site; a teammate carrying
+reads by name, on the compass as a tick at their bearing and on the minimap as a blip (a defender
+never sees an enemy carrier there; a dropped or planted bomb shows to everyone). A planted bomb
+stands in the world at its position, case and blinking light, until the round ends. No new bomb
+sounds: the house rule is recorded-or-silent.
 
 ### 6.11 Stronghold (the site hold)
 
@@ -8672,7 +8711,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 31                // bump when the wire layout or the state fields change (4.1)
+PROTOCOL_VERSION = 32                // bump when the wire layout or the state fields change (4.1)
 SIM_REVISION = 6                     // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30

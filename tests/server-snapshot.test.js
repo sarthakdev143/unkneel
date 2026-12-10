@@ -11,9 +11,10 @@ import { applyDamage, spawnProjectile } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
 import * as bots from '../server/bots/index.js';
 import {
-  decode, decodeSnapshot, createSnapshotReader, packPlayerState, packPublicFromState, packProjectile, packSmoke, packScoreRow, packEvent,
+  decode, decodeSnapshot, createSnapshotReader, packPlayerState, packPublicFromState, packProjectile, packSmoke, packScoreRow, packEvent, packBombInfo,
   HOT, S2C, C2S, SNAPSHOT_HISTORY,
 } from '../shared/protocol.js';
+import { bombInfo } from '../server/bomb.js';
 import { playerFlags, playerStatesEqual } from '../shared/playerState.js';
 import { PHASE, PFLAG, ZONE, BUTTON, PREROUND_MS, SPAWN_PROTECTION, SNAPSHOT_EVERY, TICK_MS, FIRING_FLAG_MS } from '../shared/constants.js';
 import { EQUIPMENT, WEAPON_IDS } from '../shared/weapons.js';
@@ -42,7 +43,8 @@ function expectedSnap(match, recipient) {
   const arr = [HOT.SNAPSHOT, match.tick, Math.round(time), recipient.hasEntity ? recipient.state.lastSeq : 0, match.phase,
     match.phaseEndsAt > 0 ? Math.max(0, Math.round(match.phaseEndsAt - time)) : 0, match.teamScores[0], match.teamScores[1], match.round,
     recipient.hasEntity ? packPlayerState(recipient.state) : 0, players, projectiles, match.smokes.map(packSmoke),
-    match.events.map((ev) => packEvent(ev, match.tick)), fresh ? match.order.map((p) => packScoreRow(scoreOf ? { ...p.score, score: scoreOf(p) } : p.score)) : 0];
+    match.events.map((ev) => packEvent(ev, match.tick)), fresh ? match.order.map((p) => packScoreRow(scoreOf ? { ...p.score, score: scoreOf(p) } : p.score)) : 0,
+    bombInfo(match) ? packBombInfo(bombInfo(match)) : 0];
   return decodeSnapshot(JSON.parse(JSON.stringify(arr)));
 }
 

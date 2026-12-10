@@ -78,6 +78,7 @@ export function createSession(g) {
     g.smokes = [];
     g.sweeps = [];
     g.bounty = 0;
+    g.applyBomb?.(null);
     g.deathInfo = null;
     g.economy = null;
     g.localDead = false;
@@ -174,6 +175,8 @@ export function createSession(g) {
     g.sweeps = (m.sweeps || []).slice();
     m.sweeps = g.sweeps;
     g.bounty = Number.isInteger(m.bounty) && m.bounty > 0 ? m.bounty : 0;
+    // A joiner (or a fresh match) starts from the server's bomb as it is now (protocol 32).
+    g.applyBomb?.(m.bomb || null);
     // Always announced, also while loading: a newer match supersedes the load in progress (CONTRACT 7.1).
     bus.emit(EV.MATCH_INCOMING, { match: m });
   }
@@ -266,6 +269,8 @@ export function createSession(g) {
         ctx.debug.reportError('game.event', err);
       }
     }
+    // The bomb (protocol 32): the snapshot's is the truth this tick, after the instant events.
+    if (snap.bomb) g.applyBomb?.(snap.bomb, g.round);
     if (snap.smokes.length > 0 || g.smokes.length > 0) applySmokes(snap.smokes, snap.time);
     const scoreChanged = snap.teamScores[0] !== g.teamScores[0] || snap.teamScores[1] !== g.teamScores[1];
     if (snap.scores || scoreChanged) setScores(snap.scores, snap.teamScores);

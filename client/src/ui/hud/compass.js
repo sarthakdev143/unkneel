@@ -3,7 +3,7 @@
 // blit at the offset of the current bearing, and only when the bearing moved.
 // Bearing = (-yaw in degrees) mod 360: 0 is north (-Z), 90 east (+X).
 
-import { h, textCell, bearingStr, cssVar } from './util.js';
+import { h, textCell, bearingStr, cssVar, flag, styleCell, translateX } from './util.js';
 
 /** Visible window in px at scale 1 (hud.css .hud-compass), and how many degrees it spans. */
 const WIDTH = 320;
@@ -27,6 +27,12 @@ export function createCompass(hud) {
   h('i', 'hud-compass__mark', el);
   const read = h('div', 'hud-compass__read', el);
   const setRead = textCell(read, '000');
+  // The bomb carrier's tick (Demolition, 6.10): a teammate carrying, at its bearing. One element,
+  // moved by transform only; hidden unless that bearing is inside the tape's window.
+  const tick = h('div', 'hud-compass__bomb', el);
+  const setTick = flag(tick, 'is-on');
+  const setTickX = styleCell(tick, 'transform');
+  let tickKey = '';
   const strip = document.createElement('canvas');
 
   let unit = 0;
@@ -80,6 +86,26 @@ export function createCompass(hud) {
       if (S.u * S.dpr !== unit) bake(S);
       let bearing = (-S.view.yaw * RAD2DEG) % 360;
       if (bearing < 0) bearing += 360;
+      // The carrier tick follows the carrier even on a frame the tape itself does not move.
+      const bomb = S.game?.getBombState?.() || null;
+      let tickDx = null;
+      if (bomb && bomb.state === 'carried' && bomb.carrierId && bomb.carrierId !== S.localId && !S.game.isEnemy?.(bomb.carrierId)) {
+        const c = S.game.getRemotePlayer?.(bomb.carrierId);
+        if (c && c.alive) {
+          let cb = (Math.atan2(c.x - S.view.x, -(c.z - S.view.z)) * RAD2DEG) % 360;
+          if (cb < 0) cb += 360;
+          let rel = cb - bearing;
+          if (rel > 180) rel -= 360;
+          if (rel < -180) rel += 360;
+          if (Math.abs(rel) <= SPAN / 2) tickDx = rel * pxPerDeg;
+        }
+      }
+      const tKey = tickDx === null ? 'off' : String(Math.round(tickDx * 3));
+      if (tKey !== tickKey) {
+        tickKey = tKey;
+        setTick(tickDx !== null);
+        if (tickDx !== null) setTickX(translateX(Math.round(tickDx * 4)));
+      }
       // Quantise to a third of a device pixel: finer steps cannot be seen.
       const key = Math.round(bearing * pxPerDeg * 3);
       if (key === lastKey) return;
@@ -91,6 +117,8 @@ export function createCompass(hud) {
     },
     reset() {
       lastKey = -1;
+      tickKey = '';
+      setTick(false);
     },
   };
 }

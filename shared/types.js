@@ -746,6 +746,22 @@
  * @property {Array<{id:number, x:number, y:number, z:number}>} ammoDrops  ammo boxes on the ground when the message is sent; empty outside the modes that drop them (6.4a)
  * @property {boolean} guided      a newcomer's guided first match (6.1): recruit bots, nobody else seated; the client hides the room code and its Debrief says the ready line
  * @property {number} bounty      MOST WANTED: who holds the bounty when the message is built, 0 = nobody (6.4 "Bounty")
+ * @property {BombInfo|null} bomb  Demolition (6.10): the bomb's state when the message is built; null in every other mode
+ */
+/**
+ * @typedef {Object} BombInfo  the bomb's server state, every tick in Demolition (6.10)
+ * @property {string} state        idle | carried | dropped | planted | defused | exploded
+ * @property {number} carrierId    the carrying attacker, 0 = none
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} plantMs      plant progress (pauses outside the site)
+ * @property {number} plantMaxMs   PLANT_MS
+ * @property {number} defuseMs     defuse progress (belongs to defuseBy)
+ * @property {number} defuseMaxMs  effective defuse time: DEFUSE_KIT_MS when the defuser has the kit, else DEFUSE_MS
+ * @property {number} defuseBy     the defender defusing, 0 = none
+ * @property {number} defuseKitMs  the defuser's effective defuse time (the same kit-aware value as defuseMaxMs)
+ * @property {number} endsAt       server ms the planted bomb detonates, 0 = not planted
  */
 /**
  * @typedef {Object} ResultRow  final scoreboard row (self-contained: survives players leaving)
@@ -842,6 +858,7 @@
  * @property {SmokeState[]} smokes
  * @property {GameEvent[]} events  everything that happened since the previous snapshot, in order
  * @property {ScoreRow[]|null} scores  present only when the scoreboard changed (and once a second for pings)
+ * @property {BombInfo|null} bomb      Demolition (6.10): the bomb's state this tick; null in other modes
  */
 
 // ================================================================= events ===

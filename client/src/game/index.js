@@ -118,6 +118,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     getLoadout,
     getRemoteView,
     handleServerEvent: (ev, snap) => serverEvents.handle(ev, snap, !silent()),
+    /** The snapshot's/MatchInfo's bomb (protocol 32), copied in wholesale: the truth each tick. */
+    applyBomb: (info, round) => serverEvents?.applyBomb(info, round),
     applySmokes: (list, time) => session.applySmokes(list, time),
     setScores: (rows, teamScores) => session.setScores(rows, teamScores),
     beginOffline: (room, you, match) => session.beginOffline(room, you, match),

@@ -32,6 +32,23 @@ const MIN_REDRAW_MS = 14;
 const COLORS = { friendly: '#9fb6cc', hostile: '#d8574a', wanted: '#c9a66b', text: '#eceae6', font: '"Archivo", "Arial Narrow", sans-serif' };
 const INK = 'rgba(6, 8, 10, 0.85)';
 
+/**
+ * Where the bomb blip goes, or null to draw none (Demolition, 6.10): attackers see their carrier
+ * (its remote position, or the local player's own), defenders see only a dropped or planted bomb.
+ * @param {any} bomb the bomb's state (game.getBombState) @param {any} opts {carrierX, carrierZ, carrierEnemy, localX, localZ, localIsCarrier}
+ * @returns {{x:number, z:number, kind:string}|null}
+ */
+export function bombMinimapMarker(bomb, opts = {}) {
+  if (!bomb || !bomb.state || bomb.state === 'idle') return null;
+  if (bomb.state === 'carried') {
+    if (opts.localIsCarrier) return { x: opts.localX, z: opts.localZ, kind: 'carried' };
+    if (opts.carrierEnemy) return null;
+    return { x: opts.carrierX, z: opts.carrierZ, kind: 'carried' };
+  }
+  if (bomb.state === 'dropped' || bomb.state === 'planted') return { x: bomb.x, z: bomb.z, kind: bomb.state };
+  return null;
+}
+
 export function createMinimap(hud) {
   const el = h('div', 'hud-map', hud.fade);
   const dial = h('div', 'hud-map__dial', el);
@@ -164,7 +181,7 @@ export function createMinimap(hud) {
     }
   }
 
-  function draw(S, remotes, sweep, wanted) {
+  function draw(S, remotes, sweep, wanted, bomb) {
     // The circle's centre: the middle of the square above the foot.
     const c = px / 2;
     const cy = (px - FOOT * unit) / 2;
@@ -213,6 +230,36 @@ export function createMinimap(hud) {
         g.fill();
       }
       g.globalAlpha = 1;
+    }
+
+    // Demolition's site (6.10): the objective rect and its letter, whenever it is in range, so
+    // nobody has to guess where to plant. Drawn under the blips.
+    const site = mapDef && mapDef.sites && mapDef.sites[0];
+    if (bomb && site) {
+      const proj = (wx, wz) => {
+        const dx = wx - view.x;
+        const dz = wz - view.z;
+        return [c + (dx * cos - dz * sin) * ppm, cy + (dx * sin + dz * cos) * ppm];
+      };
+      const [sx0, sz0] = proj(site.min[0], site.min[1]);
+      const [sx1, sz1] = proj(site.max[0], site.max[1]);
+      const scx = (sx0 + sx1) / 2;
+      const scy = (sz0 + sz1) / 2;
+      if (Math.abs(scx - c) < radius * 1.6 && Math.abs(scy - cy) < radius * 1.6) {
+        g.globalAlpha = 0.16;
+        g.fillStyle = wantedInk;
+        g.fillRect(Math.min(sx0, sx1), Math.min(sz0, sz1), Math.abs(sx1 - sx0), Math.abs(sz1 - sz0));
+        g.globalAlpha = 0.9;
+        g.strokeStyle = wantedInk;
+        g.lineWidth = Math.max(1, unit);
+        g.strokeRect(Math.min(sx0, sx1), Math.min(sz0, sz1), Math.abs(sx1 - sx0), Math.abs(sz1 - sz0));
+        g.globalAlpha = 1;
+        g.fillStyle = wantedInk;
+        g.font = `600 condensed ${Math.round(13 * unit)}px ${font}`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('A', scx, scy);
+      }
     }
 
     const edge = radius - 6 * unit;
@@ -277,6 +324,26 @@ export function createMinimap(hud) {
         }
       }
     }
+    // The bomb blip (6.10): the carrier for the attackers (never an enemy carrier for a defender),
+    // the dropped/planted bomb for everyone. A brass square ring so it never reads as a player dot.
+    if (bomb) {
+      const carrier = bomb.carrierId ? remotes.find((r) => r.id === bomb.carrierId) : null;
+      const mine = bomb.state === 'carried' && bomb.carrierId === S.game.getLocalId?.();
+      const mark = bombMinimapMarker(bomb, {
+        carrierX: carrier ? carrier.x : bomb.x, carrierZ: carrier ? carrier.z : bomb.z,
+        carrierEnemy: !!(carrier && carrier.enemy), localX: view.x, localZ: view.z, localIsCarrier: mine,
+      });
+      if (mark) {
+        const dx = mark.x - view.x;
+        const dz = mark.z - view.z;
+        let u = (dx * cos - dz * sin) * ppm;
+        let v = (dx * sin + dz * cos) * ppm;
+        const d = Math.sqrt(u * u + v * v);
+        const far = d > edge;
+        if (far && d > 0) { u *= edge / d; v *= edge / d; }
+        diamond(c + u, cy + v, 4.2 * unit, wantedInk, 1);
+      }
+    }
     g.globalAlpha = 1;
 
     // The local player: a chevron that always points up.
@@ -306,6 +373,7 @@ export function createMinimap(hud) {
       const sweep = S.game.isSweepActive();
       setSweep(sweep);
       const wanted = S.game.getMostWanted?.() || 0;
+      const bomb = S.game.getBombState?.() || null;
       if (wanted !== wantedOf) {
         wantedOf = wanted;
         wantedSlot = -1;
@@ -329,6 +397,12 @@ export function createMinimap(hud) {
       let sig = Math.imul(Math.round(view.x * 16), 73856093) ^ Math.imul(Math.round(view.z * 16), 19349663) ^ Math.imul(Math.round(view.yaw * 400), 83492791);
       sig ^= S.alive ? 0 : 1;
       sig = (Math.imul(sig, 31) + wanted) | 0;
+      if (bomb) {
+        sig = (Math.imul(sig, 31) + (bomb.carrierId | 0)) | 0;
+        sig = (Math.imul(sig, 31) + Math.round((bomb.x || 0) * 16)) | 0;
+        sig = (Math.imul(sig, 31) + Math.round((bomb.z || 0) * 16)) | 0;
+        sig = (Math.imul(sig, 31) + (bomb.state ? bomb.state.length : 0)) | 0;
+      }
       let animating = sweep;
       for (let i = 0; i < remotes.length; i++) {
         const r = remotes[i];
@@ -343,7 +417,7 @@ export function createMinimap(hud) {
       }
       if ((animating || sig !== lastSig) && S.now - lastDrawAt >= MIN_REDRAW_MS) {
         lastDrawAt = S.now;
-        draw(S, remotes, sweep, wanted);
+        draw(S, remotes, sweep, wanted, bomb);
         // One more frame after the last animated one clears a faded ping.
         lastSig = animating ? NaN : sig;
       }

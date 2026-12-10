@@ -89,10 +89,31 @@ export function createServerEvents(g) {
     if (i >= 0) list.splice(i, 1);
   };
   const surfaceId = (index) => (index >= 0 ? getSurfaceByIndex(index)?.id || '' : '');
-  // The bomb (Demolition, 6.10): where it is and what it is doing, kept from the events below. The
-  // states are the server's own (server/bomb.js); the HUD reads them (game.getBombState).
-  const bomb = { state: 'idle', carrierId: 0, x: 0, y: 0, z: 0, endsAt: 0, round: 0 };
+  // The bomb (Demolition, 6.10): where it is and what it is doing. The events below seed it
+  // instantly, but every snapshot's bomb (protocol 32) and MatchInfo.bomb overwrite it wholesale
+  // (applyBomb): the snapshot is the truth each tick, the events are only the early word.
+  const bomb = { state: 'idle', carrierId: 0, x: 0, y: 0, z: 0, plantMs: 0, plantMaxMs: 0, defuseMs: 0, defuseMaxMs: 0, defuseBy: 0, defuseKitMs: 0, endsAt: 0, round: 0 };
   g.bomb = bomb;
+  /**
+   * The server's bomb (a snapshot's or MatchInfo's), copied into the one object the HUD reads.
+   * Null (a mode with no bomb) resets it to idle.
+   * @param {any} info @param {number} [round]
+   */
+  function applyBomb(info, round) {
+    if (!info) {
+      bomb.state = 'idle'; bomb.carrierId = 0; bomb.x = 0; bomb.y = 0; bomb.z = 0;
+      bomb.plantMs = 0; bomb.plantMaxMs = 0; bomb.defuseMs = 0; bomb.defuseMaxMs = 0; bomb.defuseBy = 0; bomb.defuseKitMs = 0; bomb.endsAt = 0;
+      return;
+    }
+    bomb.state = info.state || 'idle';
+    bomb.carrierId = info.carrierId | 0;
+    bomb.x = info.x || 0; bomb.y = info.y || 0; bomb.z = info.z || 0;
+    bomb.plantMs = info.plantMs || 0; bomb.plantMaxMs = info.plantMaxMs || 0;
+    bomb.defuseMs = info.defuseMs || 0; bomb.defuseMaxMs = info.defuseMaxMs || 0;
+    bomb.defuseBy = info.defuseBy | 0; bomb.defuseKitMs = info.defuseKitMs || 0;
+    bomb.endsAt = info.endsAt || 0;
+    if (round !== undefined) bomb.round = round;
+  }
   const firstPersonAlive = () => g.local.hasEntity() && g.local.cur.alive && g.rig.getMode() === 'first';
 
   function nearMiss(ev) {
@@ -129,6 +150,9 @@ export function createServerEvents(g) {
       bomb.state = 'idle';
       bomb.carrierId = 0;
       bomb.endsAt = 0;
+      bomb.plantMs = 0;
+      bomb.defuseMs = 0;
+      bomb.defuseBy = 0;
     }
     switch (ev.type) {
       case 'fire': {
@@ -291,10 +315,12 @@ export function createServerEvents(g) {
       case 'bombcarry':
         bomb.state = 'carried';
         bomb.carrierId = ev.by;
+        bomb.plantMs = 0;
         return;
       case 'bombdrop':
         bomb.state = 'dropped';
         bomb.carrierId = 0;
+        bomb.plantMs = 0;
         bomb.x = ev.x;
         bomb.y = ev.y;
         bomb.z = ev.z;
@@ -302,6 +328,7 @@ export function createServerEvents(g) {
       case 'bombpickup':
         bomb.state = 'carried';
         bomb.carrierId = ev.by;
+        bomb.plantMs = 0;
         return;
       case 'bombplant':
         // The plant is under way: the server keeps the bomb carried until it is planted, so the plant
@@ -310,6 +337,9 @@ export function createServerEvents(g) {
       case 'bombplanted':
         bomb.state = 'planted';
         bomb.carrierId = 0;
+        bomb.plantMs = 0;
+        bomb.defuseMs = 0;
+        bomb.defuseBy = 0;
         bomb.x = ev.x;
         bomb.y = ev.y;
         bomb.z = ev.z;
@@ -317,15 +347,21 @@ export function createServerEvents(g) {
         return;
       case 'bombdefuse':
         // The defuse is under way: the bomb stays planted until it is defused, so the defuse is no
-        // state of its own here either.
+        // state of its own here either. Its owner and progress arrive on the snapshot's bomb.
+        if (bomb.defuseBy !== ev.by) bomb.defuseMs = 0;
+        bomb.defuseBy = ev.by;
         return;
       case 'bombdefused':
         bomb.state = 'defused';
         bomb.carrierId = 0;
+        bomb.defuseMs = 0;
+        bomb.defuseBy = 0;
         return;
       case 'bombexplode':
         bomb.state = 'exploded';
         bomb.carrierId = 0;
+        bomb.defuseMs = 0;
+        bomb.defuseBy = 0;
         bomb.x = ev.x;
         bomb.y = ev.y;
         bomb.z = ev.z;
@@ -413,5 +449,5 @@ export function createServerEvents(g) {
     }
   }
 
-  return { handle };
+  return { handle, applyBomb };
 }

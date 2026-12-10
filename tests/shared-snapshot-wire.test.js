@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { ByteWriter, ByteReader } from '../shared/wire.js';
 import {
   HOT, S2C, decode, decodeSnapshot, encodeSnapshot, encodeInput, createSnapshotReader, writeSnapshot, encodeEvents,
-  packPlayerState, packPublicPlayer, packProjectile, packSmoke, packScoreRow, packEvent, SNAPSHOT_HISTORY, SNAPSHOT_KEEP,
+  packPlayerState, packPublicPlayer, packProjectile, packSmoke, packScoreRow, packEvent, packBombInfo, SNAPSHOT_HISTORY, SNAPSHOT_KEEP,
   PUBLIC_ROW, PROJECTILE_ROW, SMOKE_ROW, SCORE_ROW, EVENT_TYPES,
 } from '../shared/protocol.js';
 import { PHASE, PFLAG, SNAPSHOT_EVERY, MAX_CMDS_PER_MESSAGE } from '../shared/constants.js';
@@ -68,7 +68,7 @@ test('num() is exact for every double (integers, cents, 5-decimal angles, raw fl
 function oracle(s) {
   const arr = [HOT.SNAPSHOT, s.tick, Math.round(s.time), s.ack, s.phase, Math.round(s.timeLeft), s.teamScores[0], s.teamScores[1], s.round || 0,
     s.self ? packPlayerState(s.self) : 0, s.players.map(packPublicPlayer), s.projectiles.map(packProjectile), s.smokes.map(packSmoke),
-    s.events.map((e) => packEvent(e, s.tick)), s.scores ? s.scores.map(packScoreRow) : 0];
+    s.events.map((e) => packEvent(e, s.tick)), s.scores ? s.scores.map(packScoreRow) : 0, s.bomb ? packBombInfo(s.bomb) : 0];
   return decodeSnapshot(JSON.parse(JSON.stringify(arr)));
 }
 
@@ -199,6 +199,8 @@ function createWorld(seed) {
       round: frame < 10 ? 0 : 1 + Math.floor(frame / 50),
       self: self ? { ...self, ammo: [...self.ammo], reserve: [...self.reserve], weapons: [...self.weapons] } : null,
       players: mine, projectiles: projectiles.map((p) => ({ ...p })), smokes, events, scores: fresh ? scores.map((r) => ({ ...r })) : null,
+      // Demolition's bomb (protocol 32): planted, its defuse walking up a kit defuser's time.
+      bomb: { state: 'planted', carrierId: 0, x: 2.5, y: 0.12, z: -1.25, plantMs: 0, plantMaxMs: 4000, defuseMs: (frame * 33) % 3500, defuseMaxMs: 3500, defuseBy: 7, defuseKitMs: 3500, endsAt: time + 30000 },
       // What the table holds even when it does not travel as fresh.
       table: scores.map((r) => ({ ...r })),
     };
@@ -220,6 +222,7 @@ function createSender() {
         seq, tick: s.tick, time: Math.round(s.time), ack: s.ack, phase: s.phase, timeLeft: Math.round(s.timeLeft), scoreA: s.teamScores[0], scoreB: s.teamScores[1], round: s.round || 0,
         fresh: !!s.scores, self: s.self ? packPlayerState(s.self) : null, players: s.players.flatMap(packPublicPlayer), skip: -1,
         projectiles: s.projectiles.flatMap(packProjectile), smokes: s.smokes.flatMap(packSmoke), scores: s.table.flatMap(packScoreRow),
+        bomb: s.bomb ? packBombInfo(s.bomb) : null,
       };
       w.reset();
       writeSnapshot(w, cur, base, encodeEvents(s.events, s.tick));
@@ -242,6 +245,7 @@ test('a full frame decodes to exactly what protocol 16 decoded, for every field 
     smokes: [{ id: 12, x: 4, y: 0.1, z: -6, radius: 5, until: 31000.2 }],
     events: EVENT_SAMPLES.map((e, i) => ({ ...e, tick: 1200 - (i % SNAPSHOT_EVERY) })),
     scores: [{ id: 1, kills: 3, deaths: 1, assists: 2, score: 400, ping: 23.4, streak: 2 }],
+    bomb: { state: 'carried', carrierId: 5, x: 1.5, y: 0, z: -3.25, plantMs: 2000, plantMaxMs: 4000, defuseMs: 0, defuseMaxMs: 7000, defuseBy: 0, defuseKitMs: 7000, endsAt: 0 },
   };
   assert.deepEqual([...new Set(EVENT_SAMPLES.map((e) => e.type))].sort(), [...EVENT_TYPES].sort(), 'a sample of every event type on the wire');
   const frame = encodeSnapshot(snap);
@@ -386,7 +390,7 @@ test('the bytes: a moving 11-player frame against a 3-frame-old baseline is unde
     bin += out.bytes.length;
     const arr = [HOT.SNAPSHOT, s.tick, Math.round(s.time), s.ack, s.phase, Math.round(s.timeLeft), s.teamScores[0], s.teamScores[1], s.round || 0,
       s.self ? packPlayerState(s.self) : 0, s.players.map(packPublicPlayer), s.projectiles.map(packProjectile), s.smokes.map(packSmoke),
-      s.events.map((e) => packEvent(e, s.tick)), s.scores ? s.scores.map(packScoreRow) : 0];
+      s.events.map((e) => packEvent(e, s.tick)), s.scores ? s.scores.map(packScoreRow) : 0, s.bomb ? packBombInfo(s.bomb) : 0];
     json += JSON.stringify(arr).length;
   }
   assert.ok(bin < json / 3, `binary deltas ${bin} B vs JSON ${json} B`);
