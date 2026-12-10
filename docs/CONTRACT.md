@@ -2006,7 +2006,7 @@ endpoint with the account left out (`/accounts/…/…`).
 | `leaveRoom` | — | Leaves the room (and its match). No reply: the client returns to the menu at once. | `roomState` to the others |
 | `setTeam` | `team: 0\|1\|2` | Lobby only, TDM only (`0` = auto: smaller team). During a match → `NOT_ALLOWED`. | `roomState` |
 | `setLoadout` | `loadout: Loadout` | The kit the player carries (the Arsenal in the lobby and in the menu). **In a match it is refused in Demolition**, the economy mode (6.9): `NOT_ALLOWED` "The kit is bought, not chosen." (the kit changes through a purchase, the `buy` row below). In the other three modes it is free: the kit is chosen from the Arsenal. **It takes effect at once in the pre-round** (the living player is re-equipped where it stands, and a `spawn` event says it) **and in the spawn swap window** (the gun in the hands changes at once, and the sender is told how much of the window is left); outside the window the change waits for the next spawn (9.12). Sanitised. | `roomState`; in a match, `spawnSwap {ms}` to the sender (the time left in the window, or 0 when it is closed and the kit waits for the next spawn) |
-| `buy` (`C2S.BUY`) | `slot: 'primary'\|'secondary'\|'tactical'`, `id: string` | In a room, in a match of an economy mode (6.9), in the **buy window**: the pre-round (the buy phase), the spawn swap window (the first seconds of a life - a quick buy) or a dead player's board while the round is live (the kit for the life they are waiting for). The item must be sold in that slot (`shared/economy.js`), and the balance must cover the cost (the difference between the item's price and what was paid for the item in that slot in this buy phase): a swap that costs less refunds the difference. The purchase applies at once: in the pre-round the player is re-equipped where it stands (`resetForSpawn(state, state.x, state.y, state.z, state.yaw, loadout)` in place plus a `spawn` event, so everyone sees the new gun before the round opens); in the spawn swap window the weapon changes in the hands (`reequipInPlace(state, loadout)`: only the weapon side changes, the new guns with their spawn ammo, the tactical and both grenade counts as at a spawn, every weapon action stopped (a cook is put away), the gun in the held slot drawn; position, movement, health, the spawn protection and its clock (`spawnedAt`), the ADS blend and the slot in the hands stay, a switch under way lands on its target), with **no** `spawn` event (others see the gun change in the `players` row) and the window's end not moved: several purchases in one window each apply, each to the new kit's spawn ammo, never more; a dead player's purchase waits for their next spawn, and the kit they buy is the kit they spawn with. A purchase of the item already in that slot changes nothing and is not charged. | `economy` to the buyer; errors `NOT_ALLOWED` ("Not enough credits.", "The buy phase is over.", "This mode has no economy."), `BAD_MESSAGE` |
+| `buy` (`C2S.BUY`) | `slot: 'primary'\|'secondary'\|'tactical'\|'utility'`, `id: string` | In a room, in a match of an economy mode (6.9), in the **buy window**: the pre-round (the buy phase), the spawn swap window (the first seconds of a life - a quick buy) or a dead player's board while the round is live (the kit for the life they are waiting for). The item must be sold in that slot (`shared/economy.js`), and the balance must cover the cost (the difference between the item's price and what was paid for the item in that slot in this buy phase): a swap that costs less refunds the difference. The purchase applies at once: in the pre-round the player is re-equipped where it stands (`resetForSpawn(state, state.x, state.y, state.z, state.yaw, loadout)` in place plus a `spawn` event, so everyone sees the new gun before the round opens); in the spawn swap window the weapon changes in the hands (`reequipInPlace(state, loadout)`: only the weapon side changes, the new guns with their spawn ammo, the tactical and both grenade counts as at a spawn, every weapon action stopped (a cook is put away), the gun in the held slot drawn; position, movement, health, the spawn protection and its clock (`spawnedAt`), the ADS blend and the slot in the hands stay, a switch under way lands on its target), with **no** `spawn` event (others see the gun change in the `players` row) and the window's end not moved: several purchases in one window each apply, each to the new kit's spawn ammo, never more; a dead player's purchase waits for their next spawn, and the kit they buy is the kit they spawn with. A purchase of the item already in that slot changes nothing and is not charged. The `utility` slot sells one thing, the **defuse kit** (400, 6.9/6.10): a one-off that is no part of a loadout - buying it flags the buyer server-side for that buy phase (no gun changes, no re-equip) and buying it again in the phase is not charged. | `economy` to the buyer; errors `NOT_ALLOWED` ("Not enough credits.", "The buy phase is over.", "This mode has no economy."), `BAD_MESSAGE` |
 | `updateSettings` | `settings: Partial<RoomSettings>` | Host only, lobby only. `applyRoomSettings(current, settings, availableMapIds())`. **`isPublic` cannot change while anyone is still on a summary** (`onSummary`): `NOT_ALLOWED` "Visibility can change once everyone is back from the results." (a public room has no BACK TO ROOM, so their way back stays the one their summary offers; the rest of the setup is free). Changing `mode` to one without teams (`ffa`) sets every team to 0; to a team mode re-assigns teams alternately. Bot roster is re-synced. | `roomState`; errors `NOT_HOST`, `NOT_ALLOWED`, `BAD_SETTINGS`, `MAP_UNAVAILABLE` |
 | `startMatch` | — | Host only, in the lobby only (a finished public room: `NOT_ALLOWED` "This match is over. Press Play again for the next one."). **The match takes every human who is back in the room** (no `onSummary`), ready or not: READY is only a word to the host. **A player still on their summary is never pulled in**: no `matchStart`, no seat, no snapshots, and not on the field for teams and bots; their summary stays until they press BACK TO ROOM (`backToRoom`), which then seats them in this match. The host plays the match it starts (their own `onSummary` is cleared). | `roomState`, then `matchStart` to every human back in the room; errors `NOT_HOST`, `NOT_ALLOWED`, `MAP_UNAVAILABLE` |
 | `kick` | `id: number` | Host only, any phase, human or bot target (kicking a bot lowers `botCount` by one). | `kicked` to the target, `roomState`; errors `NOT_HOST`, `NOT_ALLOWED` |
@@ -2039,7 +2039,7 @@ endpoint with the account left out (`/accounts/…/…`).
 | `idleWarning` (`S2C.IDLE_WARNING`) | `ms: number` | During `LIVE`, once per idle spell: the recipient's input (the buttons, yaw and pitch of its cmds; the Pause and the loadout board included) has not changed for `IDLE_KICK_MS − IDLE_WARN_MS` (180 − 15 s, `server/matchFlow.js`, checked once a second), and `ms` is the time left before the idle `kicked` (about 15 000). `ms: 0` lifts it: sent on the tick its input changes again (`matchPlayers.js`); a later idle spell is warned again. Never sent outside a match; a match that ends or a room left ends it unsaid. |
 | `spawnSwap` (`S2C.SPAWN_SWAP`) | `ms: number` | **The spawn swap window** (4.2, 6.9: in an economy match it is the quick buy), to its player alone (never to a bot): `ms: SPAWN_SWAP_MS` at a spawn in `LIVE` (it opens), `ms: SPAWN_PROTECTION·1000` at a spawn before it (a pre-round or loading spawn's window ends with its protection, so none of it is left, unprotected, for the live round: a late loader's prompt shows at most what is left of its protection), `ms: 0` when it closes early (said once, on the tick of the shot, throw, swing or damage). Running out at `SPAWN_SWAP_MS` is not said: the client counts it down. The client only shows the window (`game.getSpawnSwap()`, 9.3); the server decides. |
 | `economy` (`S2C.ECONOMY`) | `credits: number`, `lossStreak: number`, `loadout: Loadout`, `paid: {primary: number, secondary: number, tactical: number}` | To a player alone whenever its balance or its kit changed (6.9): the round's pay and every purchase. The kit is the player's own, for this match; `paid` is what was paid for the item in each slot in this buy phase (0 for the kit the player brought), so the board can show the true cost of a swap (the difference the server will charge). Never sent outside an economy match. |
-| `bombdrop` (`S2C.BOMB_DROP`) | `x: number`, `y: number`, `z: number` | Demolition only (6.10): the bomb's carrier died and the bomb lies where they fell. |
+| `bombdrop` (`S2C.BOMB_DROP`) | `x: number`, `y: number`, `z: number` | Demolition only (6.10): the bomb's carrier died or left the match and the bomb lies where they fell/stood. |
 | `bombpickup` (`S2C.BOMB_PICKUP`) | `by: number` | Demolition only (6.10): an attacker took the bomb off the ground. |
 | `bombplant` (`S2C.BOMB_PLANT`) | `by: number`, `x: number`, `y: number`, `z: number` | Demolition only (6.10): the plant began - the carrier is in the site. The HUD draws the plant's progress itself. |
 | `bombplanted` (`S2C.BOMB_PLANTED`) | `by: number`, `x: number`, `y: number`, `z: number`, `endsAt: number` (server ms) | Demolition only (6.10): the bomb is planted and its own clock has started. |
@@ -3015,7 +3015,7 @@ clip) | (NO_DECAL unless the box has decals: true) | (CLIP if the box is a clip)
 fixed cost, `prop` = instance index).
 `SOLID.NO_DECAL` is also set on hidden ramp steps and barriers: it marks every solid whose faces
 are not what the player sees (9.10). `validateMap` checks: ids, bounds, every
-solid, prop ids / variants / yaw, sight blockers, decal kinds and normals, light count, zones, spawn counts
+solid, prop ids / variants / yaw, sight blockers, decal kinds and normals, light count, zones, sites (at least one for a full validation, each a rectangle inside the bounds), spawn counts
 (≥ 8 per team, ≥ 16 FFA), every spawn inside the bounds, clear of solids and standing on
 something, and **sealing**: every face of the bounds box (sampled every 0.5 m) must lie inside a
 player-blocking solid.
@@ -3097,7 +3097,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top)`, `meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count)`, `isBackstab(ax, az, vx, vz, victimYaw)`, `meleeDamage(kind, ax, az, vx, vz, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress, zoom = def.adsZoom)` (`zoom`: the lens step chosen on the client, 9.3 `getScopeZoom`), `nextZoomStep(def, zoom, dir)` (the step nearest `zoom`, a tie to the lower, moved by `sign(dir)` and held at the ends; `def.adsZoom` without steps), `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)`, `isHardLanding(speed)` (5.2 rule 7) |
 | `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)` (the leaned eye), `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0, hx = 0, hy = 0, hz = 0)`, `leanAmount(lean)`, `leanOffset(out, yaw, lean)`, `leanRoll(lean)` (5.2 rule 14, 5.5) |
 | `shared/weapons.js` | `WEAPON_LIST WEAPON_IDS WEAPONS WEAPON_ANCHORS PRIMARY_IDS SECONDARY_IDS getWeapon getWeaponByIndex weaponIndex EQUIPMENT_LIST EQUIPMENT_IDS EQUIPMENT LETHAL_ID TACTICAL_IDS getEquipment getEquipmentByIndex equipmentIndex MELEE meleeParams meleeBaseParams setMeleeOverride KNIFE_WIRE_INDEX heldWeaponWireIndex heldWeaponFromWire CAUSE_IDS causeIndex causeName` |
-| `shared/economy.js` | `START_CREDITS` (800), `KILL_CREDITS` (200), `ROUND_WIN_CREDITS` (3000), `ROUND_LOSS_CREDITS` (1900), `ROUND_STREAK_CREDITS` (2400), `ROUND_STREAK_LONG_CREDITS` (2900), `STREAK_LONG` (4), `CREDIT_CAP` (9000), `BUY_SLOTS`, `PRICES`, `hasEconomy(mode)`, `kitPanelFor(mode, offline)` (which board the kit key opens: 'buy' in an economy match, 'loadout' everywhere else, and never 'buy' in an offline session), `priceOf(slot, id)`, `itemsFor(slot)`, `roundCredit(won, streak)`, `purchase(credits, price, paid)`, `capCredits(credits)` (the cap, 9000) - the economy's one table (6.9): the client shows the prices, the server charges them |
+| `shared/economy.js` | `START_CREDITS` (800), `KILL_CREDITS` (200), `ROUND_WIN_CREDITS` (3000), `ROUND_LOSS_CREDITS` (1900), `ROUND_STREAK_CREDITS` (2400), `ROUND_STREAK_LONG_CREDITS` (2900), `STREAK_LONG` (4), `CREDIT_CAP` (9000), `BUY_SLOTS`, `PRICES`, `DEFUSE_KIT_ID`/`DEFUSE_KIT_PRICE` (the defuse kit, 400), `hasEconomy(mode)`, `kitPanelFor(mode, offline)` (which board the kit key opens: 'buy' in an economy match, 'loadout' everywhere else, and never 'buy' in an offline session), `priceOf(slot, id)`, `itemsFor(slot)`, `roundCredit(won, streak)`, `purchase(credits, price, paid)`, `capCredits(credits)` (the cap, 9000) - the economy's one table (6.9): the client shows the prices, the server charges them |
 | `shared/loadouts.js` | `LOADOUT_PRESETS DEFAULT_LOADOUT validateLoadout sanitizeLoadout loadoutsEqual matchPreset getPreset loadoutLabel botLoadout` |
 | `shared/materials.js` | `SURFACE_LIST SURFACE_IDS SURFACES FOOTSTEP_CLASSES IMPACT_CLASSES getSurface getSurfaceByIndex surfaceIndex isSurfaceId resolveTint DEFAULT_SURFACE_ID` |
 | `shared/props.js` | `PROP_LIST PROP_IDS PROPS PROP_CATEGORIES getProp isPropId rotateQuarter propWorldBoxes yawToQuarter` |
@@ -3619,8 +3619,10 @@ not random: a prop's own hit points (`PropDef.hp`, 13.5) and the damage a bullet
   its blast (`PROP_BLAST`, scaled by the prop's own `blast`), everyone hears it, and the `propblown`
   event (23) says which prop burnt, where and who set it off (the player whose shot hit it last).
   The blast hurts what is near it as a frag does, by distance and by how much of the body it can
-  reach (the hollow prop does not shield it: a wreck is a shell), and a kill it makes is credited to
-  that player, with the cause `prop` ("Explosion").
+  reach (the hollow prop does not shield it: a wreck is a shell): enemies and the player who set it
+  off are hurt, a teammate of theirs is spared entirely and never scored on (no kill is ever credited
+  for a same-team victim), and a kill it makes is credited to the finishing shooter - the player
+  whose shot hit it last, never an earlier hitter - with the cause `prop` ("Explosion").
 - **The wreck.** The burnt-out prop's solid no longer stops a bullet: it still stops a player and the
   eye, so it is cover, but a round goes through it (the owner's "wallbang"). The model stays: what is
   left is a burnt-out shell, smoking.
@@ -4146,6 +4148,7 @@ shows them, the server charges them):
 | primary | Vesper-9, KR-7, Hammer-12, Cinder-12, Meridian .300, Warden-H, Longbow .338, Bulwark | 1600, 1700, 1800, 2000, 2200, 2400, 2700, 2900 |
 | secondary | P9, Mantis .45, Judge .44 | 0, 1300, 1400 |
 | tactical | Flash, Smoke | 250, 300 |
+| utility | Defuse kit (one-off, 6.10) | 400 |
 
 The frag grenade and the knife are always carried and are never sold. The **P9 is free**: it is the
 sidearm every operator has, and a sidearm that cost credits would be a tax on being caught without a
@@ -4154,7 +4157,7 @@ gun.
 **The buy phase.** The **pre-round is the buy phase** (6.8): the board is open while the pre-round's
 clock runs. There is no new phase and no new clock - the pre-round is already the gap between the
 rounds, and the board is what fills it. A purchase is `C2S.BUY` (`{slot, id}`): `slot` is `primary`,
-`secondary` or `tactical`, `id` the item's id. The window is the pre-round's own: `PREROUND_MS` (10 s)
+`secondary`, `tactical` or `utility`, `id` the item's id. The window is the pre-round's own: `PREROUND_MS` (10 s)
 between the rounds, and the short one (`QUICK_PREROUND_MS`) in a Quick Play room's first pre-round, so
 the first round of a Quick Play is fought with the kit the player brought and the credits wait for
 the break.
@@ -4185,7 +4188,7 @@ a loadout change takes, 4.2 `setLoadout`), so the new gun is in everyone's hands
 opens.
 
 **The bots buy too.** A bot is paid like a player and spends like one: at the break the server buys
-each bot the sidearm and the tactical it can afford - each the affordable item a deterministic hash
+each bot the sidearm, the tactical and the defuse kit it can afford - each the affordable item a deterministic hash
 of the bot's id and the round's number picks among - and it is bought at the player's own rule (the
 difference against what was paid for the slot in this buy phase). A bot never trades its
 **primary**: the gun the roster gives it is the gun it plays with, and a bot that re-rolled it every
@@ -4227,10 +4230,14 @@ round. Neither side attacks twice in a row, and the map is played from both ends
 The bomb is a **server-owned object**, not a weapon: `match.bomb` (the state `carried`, `dropped` or
 `planted`), the carrier's id, and its position when it lies on the ground.
 
-- **The carrier dies**: the bomb drops where they fell (`bombdrop`), and the first attacker to walk
-  within `BOMB_PICKUP_RADIUS` (1.2 m) of it picks it up (`bombpickup`). The bomb is never lost: it
-  lies on the map until an attacker takes it.
-- **Planting**: the carrier stands inside the site (`mapDef.sites[0]`, the map's objective area) and the
+- **The carrier dies or leaves the match** (a disconnect, a kick, the idle removal, a bot dropped
+  for a human seat - every departure funnel ends in the same drop): the bomb drops where they stood
+  (`bombdrop`, at their last position), and the first attacker to walk within `BOMB_PICKUP_RADIUS`
+  (1.2 m) of it, on its floor, picks it up (`bombpickup`). The bomb is never lost: it lies on the
+  map until an attacker takes it, and a round that opened with no attacker yet assigned one gives
+  the bomb to the first attacker standing in the world.
+- **Planting**: the carrier stands inside the site (`mapDef.sites[0]`, the map's objective area) **on
+  the site's floor** (within 2 m of a floor top under the site: nobody plants through a ceiling) and the
   plant **progresses on its own** (`PLANT_MS`, 4 s) - no key and no button: the carrier's job is to
   stay in the site. Leaving the site pauses the plant; coming back continues it. When it completes the
   bomb is planted at the carrier's feet (`bombplanted`) and the bomb's own clock starts
@@ -4238,7 +4245,9 @@ The bomb is a **server-owned object**, not a weapon: `match.bomb` (the state `ca
 - **Defusing**: a defender stands within `DEFUSE_RADIUS` (2.0 m) of the planted bomb and the defuse
   progresses on its own (`DEFUSE_MS`, 7 s; `DEFUSE_KIT_MS`, 3.5 s for a defender who bought a defuse
   kit in the buy phase, 6.9). The progress belongs to the defuser: it pauses if they leave and it is
-  lost if they die.
+  lost if they die or leave the match; while its owner lives nobody else takes it over - a second
+  defender at the bomb neither advances it nor steals it. All of it (pickup, plant, defuse) is on the
+  bomb's own floor: within 2 m in height, never through a storey.
 - **The explosion**: when the bomb's clock runs out the bomb detonates (`bombexplode`): everyone
   within `BOMB_BLAST_RADIUS` (9 m) takes `BOMB_BLAST_DAMAGE` (180), and the attackers take the round.
 
@@ -4251,7 +4260,9 @@ The bomb is a **server-owned object**, not a weapon: `match.bomb` (the state `ca
 - a round that ends with both sides wiped out is **drawn**, and nobody scores it.
 
 **The match ends** when a side reaches `ceil(rounds / 2)` rounds won (the score limit), or when the
-match's own clock runs out (the side ahead in rounds takes it; a level score is a draw).
+match's own clock runs out (the side ahead in rounds takes it; a level score is a draw). A round
+decided on the match clock's final tick - the bomb detonating or defused as it runs out, a last
+defender falling in it - is scored before the match ends: the round is judged first, the clock second.
 
 **On the wire** the bomb is told in discrete messages, not in the hot frame: `bombdrop`,
 `bombpickup`, `bombplant` (the plant began), `bombplanted` (with the position and the bomb's
@@ -4266,8 +4277,8 @@ holds it **scores**, and the score is the points it has held. There are **no rou
 credits** (6.9): the match is one long live phase, and it ends when a side reaches the point limit
 (`SCORE_LIMITS.sitehold` 50 / 100 / 150 / 200, 100 by default) or when the match's clock runs out.
 
-**Holding.** A side holds the site while **at least one of its living players is inside the site and
-none of the other side's living players is**. Both sides in it, or nobody in it, and nobody holds it.
+**Holding.** A side holds the site while **at least one of its living players is inside the site on
+the site's own floor and none of the other side's living players is on it**. Both sides in it, or nobody in it, and nobody holds it.
 While a side holds it, it scores **one point a second** (`HOLD_POINT_MS`, 1000 ms).
 
 **The spawns.** Both sides spawn at **random but fair** points of the whole map: the mode's spawn list
