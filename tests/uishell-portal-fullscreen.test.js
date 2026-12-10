@@ -92,22 +92,25 @@ test('outside such a portal the feature stands as it is', opts, async () => {
   }, { portal: { name: 'poki' } });
 });
 
-test('F says so in such a portal instead of asking the browser for the whole screen', opts, async () => {
-  await withShell(async ({ dom }) => {
+test('F is the tactical in such a portal too: it travels, and the fullscreen action says so instead of asking', opts, async () => {
+  await withShell(async ({ dom, ctx }) => {
     const seen = [];
     window.addEventListener('keydown', (ev) => seen.push(ev.code), false);
     dom.key('f', { code: 'KeyF' });
-    assert.deepEqual(seen, [], 'the key never travels past the shell: the game never asks');
+    assert.deepEqual(seen, ['KeyF'], 'F travels: it is the tactical, never a fullscreen key');
+    ctx.events.emit(EV.INPUT_ACTION, { action: 'fullscreen', down: true });
     assert.match(textOf(dom.doc.body.querySelector('.sh-toasts')), /platform provides fullscreen/i);
   }, { portal: { name: 'crazygames' } });
 });
 
-test('outside such a portal F is the game\'s own again', opts, async () => {
-  await withShell(async ({ dom }) => {
+test('outside such a portal the fullscreen action is the game\'s own again', opts, async () => {
+  await withShell(async ({ dom, ctx }) => {
     const seen = [];
     window.addEventListener('keydown', (ev) => seen.push(ev.code), false);
     dom.key('f', { code: 'KeyF' });
     assert.deepEqual(seen, ['KeyF'], 'the key travels on: the feature stands');
+    ctx.events.emit(EV.INPUT_ACTION, { action: 'fullscreen', down: true });
+    assert.doesNotMatch(textOf(dom.doc.body.querySelector('.sh-toasts')), /platform provides fullscreen/i);
   });
 });
 

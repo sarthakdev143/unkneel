@@ -298,11 +298,12 @@ export function createStatus(hud) {
     // (under the card it waits for it, review).
     if (isSilent()) announceSound(true, !hud.ctx.settings?.get?.('muted'));
     // The screen is not the whole screen (the owner, 2026-12-07: "its not doing full screen
-    // automatically or atleast suggesting full screen"): say the key once, here, where the player
-    // is already reading.
+    // automatically or atleast suggesting full screen"): say it once, here, where the player is
+    // already reading. The toggle key is the player's own Fullscreen binding (none by default).
     const fs = hud.ctx.fullscreen;
     if (fs && fs.can() && !fs.isOn() && hud.ctx.settings?.get?.('fullscreen') !== false) {
-      announce('screen', 'Press F for fullscreen', '', 'is-accent');
+      const fsKey = boundKey(hud.ctx, 'fullscreen', '');
+      announce('screen', fsKey ? `${fsKey} for fullscreen` : 'Fullscreen is off', fsKey ? '' : 'Bind Fullscreen in Controls or allow auto-fullscreen', 'is-accent');
     }
   }
   /**

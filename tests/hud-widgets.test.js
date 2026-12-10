@@ -911,11 +911,12 @@ test('life streak (spectate.js): the persistent numeral under the feed follows t
   h.ok();
 });
 
-test('spectate (spectate.js): dead, N cycles living teammates into ctx.spectateId, the line says WATCHING <name>, and a fallen teammate is replaced', opts, () => {
+test('spectate (spectate.js): dead, the spectateNext action cycles living teammates into ctx.spectateId, the line says WATCHING <name>, and a fallen teammate is replaced', opts, () => {
   const h = harness();
-  h.key('KeyN');
+  const next = () => h.emit(EV.INPUT_ACTION, { action: 'spectateNext', down: true });
+  next();
   h.frames(1);
-  assert.equal(h.ctx.spectateId || 0, 0, 'alive: N does nothing');
+  assert.equal(h.ctx.spectateId || 0, 0, 'alive: spectateNext does nothing');
   assert.equal(h.has('hud-watch', 'is-on'), false);
   // Dead (a Demolition elimination): the first living teammate is watched, no key needed.
   h.game.view.alive = false;
@@ -923,12 +924,16 @@ test('spectate (spectate.js): dead, N cycles living teammates into ctx.spectateI
   assert.equal(h.ctx.spectateId, 2, 'Okafor (id 2, ALPHA): the rig target is published');
   assert.equal(h.has('hud-watch', 'is-on'), true);
   assert.equal(h.text('hud-watch'), 'WATCHING OKAFOR');
-  // N cycles living teammates only (Reyes id 3, also ALPHA): enemies are never offered.
+  // A raw N keydown is no longer spectate's own listener: only the action cycles.
   h.key('KeyN');
+  h.frames(1);
+  assert.equal(h.ctx.spectateId, 2, 'a bare KeyN keydown does not cycle (no window key listener)');
+  // spectateNext cycles living teammates only (Reyes id 3, also ALPHA): enemies are never offered.
+  next();
   h.frames(1);
   assert.equal(h.ctx.spectateId, 3);
   assert.equal(h.text('hud-watch'), 'WATCHING REYES');
-  h.key('KeyN');
+  next();
   h.frames(1);
   assert.equal(h.ctx.spectateId, 2, 'and wraps');
   // The watched teammate falls: the next living one takes over on his own.
@@ -1690,7 +1695,7 @@ test('scope: the Steady aim feel has no blink; its body and the top step aside a
 test('aim feel: F8 does nothing (the A/B dev key is gone); a change in Settings during a match says which feel is on', opts, () => {
   const h = harness();
   const line = () => (h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '');
-  assert.equal(h.keyListeners.size, 1, 'the HUD\'s one own key: spectate\'s N (spectate.js); F8 is not it');
+  assert.equal(h.keyListeners.size, 0, 'the HUD has no own window key: spectate rides the spectateNext action now; F8 is not it');
   const e = h.key('F8');
   assert.equal(e.defaultPrevented, false, 'F8 is not taken');
   assert.equal(h.emitted.some(([ev]) => ev === EV.UI_SET_SETTING), false, 'and asks for nothing');
@@ -1708,7 +1713,7 @@ test('gun feel (polish 5: Heavy is the only feel): the status line has no gun fe
   for (const params of [{}, { offline: true }]) {
     const h = harness({ params });
     const line = () => (h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '');
-    assert.equal(h.keyListeners.size, 1, 'the HUD\'s one own key is spectate\'s N, not F9');
+    assert.equal(h.keyListeners.size, 0, 'the HUD has no own window key (spectate rides its action), not F9');
     assert.equal(h.key('F9').defaultPrevented, false);
     h.ctx.settings.set('gunFeel', 'current');
     h.ctx.settings.set('gunFeel', 'heavy');

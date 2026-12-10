@@ -12,7 +12,7 @@ import { gamepadFrame, touchLookDelta } from '../input/math.js';
 
 /** UI actions carried by INPUT_ACTION. */
 const SLOT_ACTIONS = new Set(['weapon1', 'weapon2', 'weapon3', 'nextWeapon', 'prevWeapon', 'swap']);
-const UI_ACTIONS = new Set(['scoreboard', 'chat_all', 'chat_team', 'loadout']);
+const UI_ACTIONS = new Set(['scoreboard', 'chat_all', 'chat_team', 'loadout', 'fullscreen', 'spectateNext']);
 /** A trackpad or a free-spinning wheel sends bursts: one weapon change per this many ms. */
 const WHEEL_GAP_MS = 140;
 /** Weapon slots next / previous cycle over: primary, sidearm, the knife (KNIFE_SLOT). */

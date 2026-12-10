@@ -1,11 +1,12 @@
-// The reactive in-match music (CONTRACT 9.11 "Reactive music"): calm, lift (a streak of 3+ or the bounty) and final
-// (the last minute, or a side within 5 of the limit), bar-aligned crossfades with a BPM and 1.5 s without, the duck
-// under gunfire and the kill and medal sounds, and the manifest: an empty one plays nothing and loads no engine.
+// The reactive in-match music (CONTRACT 9.11 "Reactive music"): calm and lift (a streak of 3+ or the bounty) only —
+// the last-minute `final` escalation was removed 2026-12-10 (the owner: the fast-paced last-minute music is annoying) —
+// bar-aligned crossfades with a BPM and 1.5 s without, the duck under gunfire and the kill and medal sounds, and the
+// manifest: an empty one plays nothing and loads no engine.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  intensityFor, createIntensity, switchPlan, createDuck, trackFor, crossfadeCurves, cleanBpm,
-  LIFT_STREAK, FINAL_MS, FINAL_KILLS, LIFT_HOLD_MS, DEFAULT_FADE_S, DUCKS, BAR_LEAD_S,
+  intensityFor, createIntensity, switchPlan, createDuck, trackFor, crossfadeCurves, cleanBpm, INTENSITIES,
+  LIFT_STREAK, LIFT_HOLD_MS, DEFAULT_FADE_S, DUCKS, BAR_LEAD_S,
 } from '../client/src/audio/musicIntensity.js';
 import { parseManifest, parseTempo, createMusicFiles, MUSIC_SLOTS, REACTIVE_SLOTS } from '../client/src/audio/musicFiles.js';
 import { createReactiveMusic } from '../client/src/audio/reactiveMusic.js';
@@ -25,27 +26,17 @@ test('intensity: calm in normal play and the pre-round, lift on a streak of 3+ o
   assert.equal(intensityFor({ ...live(), phase: 'other' }), null);
 });
 
-test('intensity: final in the last minute or a side within 5 kills of the limit, only while live; over lift', () => {
-  assert.equal(FINAL_MS, 60000);
-  assert.equal(FINAL_KILLS, 5);
-  assert.equal(intensityFor(live({ timeLeftMs: 60000 })), 'final');
-  assert.equal(intensityFor(live({ timeLeftMs: 60001 })), 'calm');
-  assert.equal(intensityFor(live({ teamScores: [45, 30] })), 'final', 'either team: 45 of 50');
-  assert.equal(intensityFor(live({ teamScores: [30, 45] })), 'final');
-  assert.equal(intensityFor(live({ teamScores: [44, 30] })), 'calm');
-  assert.equal(intensityFor(live({ timeLeftMs: 30000, streak: 5, wanted: true })), 'final', 'final over lift');
-  assert.equal(intensityFor({ ...live({ timeLeftMs: 3000 }), phase: 'preround' }), 'calm', 'the pre-round countdown is no last minute');
-  assert.equal(intensityFor(live({ timeLimitMs: 0, timeLeftMs: 0 })), 'calm', 'no time limit: no last minute');
-  // FFA: the leader's kills (scoreAlpha) against the limit.
-  assert.equal(intensityFor(live({ mode: 'ffa', scoreLimit: 25, teamScores: [20, 0] })), 'final');
-  assert.equal(intensityFor(live({ mode: 'ffa', scoreLimit: 25, teamScores: [19, 0] })), 'calm', 'six kills from the limit is not the last minute');
-  // The modes that do not count kills: the rounds won (Demolition) and the points held (Stronghold) are
-  // not a number of kills, so the score's closeness is not their rule - the clock's is.
-  assert.equal(intensityFor(live({ mode: 'bomb', scoreLimit: 3, teamScores: [2, 0] })), 'calm', 'Demolition counts the rounds won');
-  assert.equal(intensityFor(live({ mode: 'sitehold', scoreLimit: 100, teamScores: [95, 0] })), 'calm', 'Stronghold counts the points held');
+test('intensity: never final — low time or a near-limit score stays calm (or lift on its own reasons)', () => {
+  assert.deepEqual(INTENSITIES, ['calm', 'lift'], 'the final-minute escalation is gone (2026-12-10)');
+  assert.equal(intensityFor(live({ timeLeftMs: 1000 })), 'calm', 'the last seconds are no escalation');
+  assert.equal(intensityFor(live({ timeLeftMs: 60000 })), 'calm');
+  assert.equal(intensityFor(live({ teamScores: [49, 30] })), 'calm', 'a side a kill from the limit: still calm');
+  assert.equal(intensityFor(live({ mode: 'ffa', scoreLimit: 25, teamScores: [24, 0] })), 'calm');
+  assert.equal(intensityFor(live({ timeLeftMs: 30000, streak: 5, wanted: true })), 'lift', 'lift on streak/wanted, never final');
+  assert.equal(intensityFor(live({ timeLimitMs: 0, timeLeftMs: 0 })), 'calm');
 });
 
-test('the state machine: final stays to the end of the match; lift waits LIFT_HOLD_MS before going back to calm', () => {
+test('the state machine: lift waits LIFT_HOLD_MS before going back to calm; the last minute changes nothing', () => {
   const m = createIntensity();
   assert.equal(m.update(0, live()), 'calm');
   assert.equal(m.changed, true);
@@ -56,9 +47,9 @@ test('the state machine: final stays to the end of the match; lift waits LIFT_HO
   assert.equal(m.update(1000, live({ streak: 0 })), 'lift');
   assert.equal(m.update(20 + LIFT_HOLD_MS - 1, live()), 'lift');
   assert.equal(m.update(20 + LIFT_HOLD_MS, live()), 'calm');
-  // Final, then the scores no longer say so (they cannot fall, but the clock may be paused): it stays.
-  assert.equal(m.update(9000, live({ timeLeftMs: 50000 })), 'final');
-  assert.equal(m.update(9100, live()), 'final');
+  // The last minute: no sticky escalation, calm/calm.
+  assert.equal(m.update(9000, live({ timeLeftMs: 50000 })), 'calm');
+  assert.equal(m.update(9100, live()), 'calm');
   assert.equal(m.update(9200, { ...live(), phase: 'other' }), null, 'the match is over');
   assert.equal(m.update(9300, live()), 'calm', 'a new match starts calm');
 });
@@ -102,8 +93,8 @@ test('the duck: a shot, a kill, a medal each dip the music and let it back; the 
 test('each state plays its own track, else the one under it; calm has none under it', () => {
   const calm = { url: 'c' };
   const lift = { url: 'l' };
-  assert.equal(trackFor({ calm, lift }, 'final'), lift);
-  assert.equal(trackFor({ calm }, 'final'), calm);
+  assert.equal(trackFor({ calm, lift }, 'final'), null, 'no final state: no final track, even if a stale one is listed');
+  assert.equal(trackFor({ calm }, 'final'), null);
   assert.equal(trackFor({ calm }, 'lift'), calm);
   assert.equal(trackFor({ lift }, 'calm'), null);
   assert.equal(trackFor({}, 'lift'), null);
@@ -246,6 +237,9 @@ test('the dev hook plays any file as a slot\'s track and holds its state; a bad 
   assert.equal(made.at(-1).src, 'blob:local-take', 'outside a match too');
   assert.equal(r.state().state, 'lift');
   await assert.rejects(r.tryTrack('boss', 'x.ogg'));
+  await assert.rejects(r.tryTrack('final', 'x.ogg'), 'the final slot is removed from the dev hook too');
+  r.force('final');
+  assert.equal(r.state().forced, null, 'forcing final holds nothing');
   r.force(null);
   r.dispose();
 });

@@ -1,5 +1,5 @@
 // The reactive in-match music (CONTRACT 9.11 "Reactive music"): a chunk of its own, loaded only when the
-// music manifest lists a reactive slot (calm, lift, final) or the dev hook asks for it, so an empty manifest
+// music manifest lists a reactive slot (calm, lift) or the dev hook asks for it, so an empty manifest
 // costs the first load nothing and plays nothing. The decisions are musicIntensity.js's; this file plays them:
 // - one streamed <audio> element per track (as musicFiles.js: a few hundred kilobytes of buffer, never a whole
 //   decoded song), each through its own gain, then the duck, into the music bus (the Music slider);
@@ -278,7 +278,7 @@ export function createReactiveMusic(deps) {
     state: () => ({ active, state: current ? current.slot : null, url: current ? current.track.url : null, forced, duck: duckNow, slots: Object.keys(usable()) }),
     /**
      * Dev (audio.musictry): play `url` as `slot`'s track from now on (a local file's object URL works).
-     * @param {'calm'|'lift'|'final'} slot @param {string} url @param {number} [bpm] @param {number} [beats]
+     * @param {'calm'|'lift'} slot @param {string} url @param {number} [bpm] @param {number} [beats]
      */
     setTrack(slot, url, bpm = 0, beats = 4) {
       tracks[slot] = { url, bpm, beats };
@@ -294,7 +294,7 @@ export function createReactiveMusic(deps) {
      * @param {number} [bpm]
      */
     async tryTrack(slot, src, bpm = 0) {
-      if (!['calm', 'lift', 'final'].includes(slot)) throw new Error('slot: calm, lift or final');
+      if (!['calm', 'lift'].includes(slot)) throw new Error('slot: calm or lift');
       let url = typeof src === 'string' ? src : null;
       if (!url && src && typeof Blob !== 'undefined' && src instanceof Blob) url = URL.createObjectURL(src);
       if (!url && typeof document !== 'undefined') url = await pickFile();
@@ -304,9 +304,9 @@ export function createReactiveMusic(deps) {
       api.force(slot);
       return api.state();
     },
-    /** Dev: hold a state ('calm' | 'lift' | 'final'), or null to let the match decide again. */
+    /** Dev: hold a state ('calm' | 'lift'), or null to let the match decide again. */
     force(state) {
-      forced = state === 'calm' || state === 'lift' || state === 'final' ? state : null;
+      forced = state === 'calm' || state === 'lift' ? state : null;
       intensity.reset();
       target = null;
     },

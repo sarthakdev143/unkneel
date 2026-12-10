@@ -3,22 +3,17 @@
 //
 //   calm   normal play (the pre-round too)
 //   lift   the local player is on a life streak of LIFT_STREAK or more, or holds the MOST WANTED bounty
-//   final  the match's last FINAL_MS, or either side within FINAL_KILLS of the score limit (the
-//          snapshot's scoreAlpha); only while LIVE, and it stays for the rest of the match. The score's
-//          closeness counts in the mode's own unit (6.4): the kills. A round won (Demolition) or a point
-//          held (Stronghold) is not a number of kills - there the clock's rule alone decides.
+//
+// There is no last-minute escalation (removed 2026-12-10: the owner found the fast-paced final-minute
+// music annoying): low time and a near-limit score change nothing.
 //
 // Going up is at once (on the next bar line); coming down from lift waits LIFT_HOLD_MS after its reason went,
 // so a death or a lost bounty never snaps the music. Switches are crossfades: bar-aligned when the playing
 // track has a BPM (from its next bar line, one bar long), DEFAULT_FADE_S from now otherwise. Under gunfire
 // and the kill and medal sounds the music ducks (duck envelopes, the lowest wins).
 
-import { scoreUnit } from '../ui/modeGoal.js';
-
-export const INTENSITIES = Object.freeze(['calm', 'lift', 'final']);
+export const INTENSITIES = Object.freeze(['calm', 'lift']);
 export const LIFT_STREAK = 3;
-export const FINAL_MS = 60000;
-export const FINAL_KILLS = 5;
 export const LIFT_HOLD_MS = 4000;
 export const DEFAULT_FADE_S = 1.5;
 export const BEATS_PER_BAR = 4;
@@ -48,26 +43,12 @@ export const DUCK_FIRE_M = 20;
  * What the match asks for now.
  * @param {{phase: 'preround'|'live'|'other', mode?: string, timeLimitMs?: number, timeLeftMs?: number, scoreLimit?: number,
  *   teamScores?: number[], streak?: number, wanted?: boolean}} s
- * @returns {'calm'|'lift'|'final'|null} null outside a match (no reactive music)
+ * @returns {'calm'|'lift'|null} null outside a match (no reactive music)
  */
 export function intensityFor(s) {
   if (s.phase !== 'live' && s.phase !== 'preround') return null;
-  if (s.phase === 'live' && isFinal(s)) return 'final';
   if ((s.streak || 0) >= LIFT_STREAK || s.wanted === true) return 'lift';
   return 'calm';
-}
-
-/** The match's last minute, or a side close to the limit (live only). */
-function isFinal(s) {
-  if ((s.timeLimitMs || 0) > 0 && s.timeLeftMs > 0 && s.timeLeftMs <= FINAL_MS) return true;
-  // The score's closeness counts in the mode's own unit (6.4): the kills (Classic, Deathmatch). A round
-  // won (Demolition) or a point held (Stronghold) is not a number of kills - five of them is nothing - so
-  // there the clock's rule alone decides.
-  if (scoreUnit(s.mode) !== 'kills') return false;
-  const limit = s.scoreLimit || 0;
-  if (!(limit > 0) || !Array.isArray(s.teamScores)) return false;
-  const lead = Math.max(s.teamScores[0] || 0, s.teamScores[1] || 0);
-  return lead > 0 && limit - lead <= FINAL_KILLS;
 }
 
 /**
@@ -75,9 +56,8 @@ function isFinal(s) {
  * (or null), and `changed` says whether it moved this call.
  */
 export function createIntensity() {
-  /** @type {'calm'|'lift'|'final'|null} */
+  /** @type {'calm'|'lift'|null} */
   let state = null;
-  let finalSticky = false;
   let liftUntil = 0;
   const api = {
     changed: false,
@@ -87,9 +67,6 @@ export function createIntensity() {
      */
     update(now, sample) {
       let want = intensityFor(sample);
-      if (want === null) finalSticky = false;
-      else if (want === 'final') finalSticky = true;
-      else if (finalSticky && sample.phase === 'live') want = 'final';
       if (want === 'lift') liftUntil = now + LIFT_HOLD_MS;
       else if (want === 'calm' && state === 'lift' && now < liftUntil) want = 'lift';
       api.changed = want !== state;
@@ -99,7 +76,6 @@ export function createIntensity() {
     state: () => state,
     reset() {
       state = null;
-      finalSticky = false;
       liftUntil = 0;
       api.changed = false;
     },
@@ -186,10 +162,9 @@ export function createDuck() {
 /**
  * The track each state plays: its own, else (going down only) the one under it. calm has none under it.
  * @param {Record<string, any>} tracks slot -> track (or absent)
- * @param {'calm'|'lift'|'final'|null} state
+ * @param {'calm'|'lift'|null} state
  */
 export function trackFor(tracks, state) {
-  if (state === 'final') return tracks.final || tracks.lift || tracks.calm || null;
   if (state === 'lift') return tracks.lift || tracks.calm || null;
   if (state === 'calm') return tracks.calm || null;
   return null;

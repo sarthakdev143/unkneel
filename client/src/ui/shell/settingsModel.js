@@ -83,7 +83,7 @@ export const SETTING_ROWS = Object.freeze({
   volMusic: pct('Music', 0, 1, 0.01),
   volUi: pct('Interface', 0, 1, 0.01),
   muted: choice('Mute all sound', OFF_ON),
-  fullscreen: choice('Fullscreen when a match starts (F toggles it)', OFF_ON, { platformProvides: 'fullscreen' }),
+  fullscreen: choice('Fullscreen when a match starts (bind Fullscreen in Controls to toggle it)', OFF_ON, { platformProvides: 'fullscreen' }),
   soundCheck: { label: 'Sound check', kind: 'action' },
   sensitivity: slider('Mouse sensitivity', 0.1, 10, 0.05, (n) => n.toFixed(2), { curve: 'log', fine: 0.01 }),
   adsSensitivity: slider('Aim sensitivity', 0.2, 2, 0.05, (n) => `${n.toFixed(2)}x`, { fine: 0.01 }),
@@ -323,6 +323,8 @@ const CONTROL_LAYOUT = Object.freeze({
     { actions: ['chat_team'] },
     { actions: ['loadout'] },
     { actions: ['mute'] },
+    { actions: ['fullscreen'] },
+    { actions: ['spectateNext'] },
     { id: 'pause', label: 'Pause', fixed: 'pause', note: 'Esc always pauses. It cannot be rebound.' },
   ],
 });

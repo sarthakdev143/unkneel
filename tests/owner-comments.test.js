@@ -12,7 +12,7 @@ import { streakLine, medalGroup, reelPlan, MEDAL_GROUPS } from '../shared/medals
 import { boardColumns } from '../client/src/ui/shell/reportModel.js';
 import { MODE_IDS } from '../shared/constants.js';
 import {
-  canFullscreen, isFullscreen, isFullscreenKey, isTyping, setFullscreen, wireFullscreen, FULLSCREEN_KEY,
+  canFullscreen, isFullscreen, setFullscreen, wireFullscreen,
 } from '../client/src/core/fullscreen.js';
 
 test('a life streak says what it counts, in words', () => {
@@ -55,20 +55,8 @@ test('the board says which number is the team score: the columns every mode has'
   for (const mode of MODE_IDS) assert.ok(!boardColumns(false, mode).map(([, long]) => long).includes('Confirms'), `${mode}: no confirms column`);
 });
 
-test('the fullscreen key is F on its own', () => {
-  assert.equal(FULLSCREEN_KEY, 'KeyF');
-  assert.ok(isFullscreenKey({ code: 'KeyF' }));
-  assert.ok(!isFullscreenKey({ code: 'KeyF', ctrlKey: true }), 'Ctrl+F is the browser find');
-  assert.ok(!isFullscreenKey({ code: 'KeyF', metaKey: true }));
-  assert.ok(!isFullscreenKey({ code: 'KeyG' }));
-});
-
-test('typing in a field means F is a letter, not a command', () => {
-  assert.ok(isTyping({ tagName: 'INPUT' }));
-  assert.ok(isTyping({ tagName: 'TEXTAREA' }));
-  assert.ok(!isTyping({ tagName: 'DIV' }));
-  assert.ok(!isTyping(null));
-});
+// No fullscreen key of its own any more (2026-12-10): the bound `fullscreen` action (INPUT_ACTION,
+// default unbound) drives the toggle, so F stays the tactical. Typing guards live in core/input.
 
 test('a browser that cannot go fullscreen is never asked', () => {
   assert.equal(canFullscreen({ documentElement: {} }), false);
@@ -105,7 +93,7 @@ test('asking for fullscreen asks the browser, and a refusal is not an error', as
   assert.equal(await setFullscreen(true, refused), false, 'the browser said no; the page stays as it is');
 });
 
-test('the game asks for the whole screen when a match starts, and F toggles it', async () => {
+test('the game asks for the whole screen when a match starts, and the fullscreen action toggles it', async () => {
   const events = createEventBus();
   const doc = fakeDoc();
   const settings = { get: (k) => (k === 'fullscreen' ? true : undefined) };
@@ -118,6 +106,25 @@ test('the game asks for the whole screen when a match starts, and F toggles it',
   events.emit(EV.UI_START_MATCH, {});
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(doc.asked, 1, 'a second match start does not ask again while it is already fullscreen');
+  events.emit(EV.INPUT_ACTION, { action: 'fullscreen', down: true });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(fs.isOn(), false, 'a fullscreen action press toggles it back off');
+  events.emit(EV.INPUT_ACTION, { action: 'fullscreen', down: false });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(fs.isOn(), false, 'a release does nothing');
+  fs.dispose();
+});
+
+test('a match going live without fullscreen says to bind Fullscreen, naming no key', async () => {
+  const events = createEventBus();
+  const doc = fakeDoc();
+  const toasts = [];
+  events.on(EV.TOAST, (p) => toasts.push(p));
+  const fs = wireFullscreen({ events, settings: { get: () => true }, doc });
+  events.emit(EV.APP_STATE, { state: 'live' });
+  assert.deepEqual(toasts.map((t) => t.text), ['Fullscreen is off — bind Fullscreen in Controls or allow auto-fullscreen']);
+  events.emit(EV.APP_STATE, { state: 'live' });
+  assert.equal(toasts.length, 1, 'said once');
   fs.dispose();
 });
 

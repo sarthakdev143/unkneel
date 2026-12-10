@@ -2,11 +2,10 @@
 // - Spectate: the local player dead (a Demolition elimination above all, where there is no respawn
 //   until the round opens) watches a living teammate's eye (cameraRig's 'spectate' mode) instead of
 //   only their own corpse. This widget owns the target: it publishes it as `ctx.spectateId` (the one
-//   context the rig and the HUD share) and cycles it with N, a plain window keydown exactly as the
-//   killcam HUD takes its skip key (hud/killcam.js): there is no input-core action for spectating,
-//   and KeyN is bound to nothing by default. shortcut: keyboard N only; a touch/gamepad cycle waits
-//   for the input owner to give spectating an action. When the watched teammate dies, the next
-//   living one takes over automatically; with none living the death camera is all there is.
+//   context the rig and the HUD share) and cycles it with the bindable `spectateNext` action
+//   (INPUT_ACTION, default N — core/input routes it like loadout; it used to hardcode KeyN here).
+//   When the watched teammate dies, the next living one takes over automatically; with none living
+//   the death camera is all there is.
 // - Streak: a persistent numeral under the killfeed, fed by the kill event's `streak` field (the
 //   killer's life streak after that kill) for the local player's own kills, cleared by death.
 //   Shown from 2: at 0/1 it would only ever say what the feed just said.
@@ -17,8 +16,6 @@ import { h, textCell, flag, upper } from './util.js';
 
 /** The life streak a numeral is worth showing (2: the first streak there is). */
 export const STREAK_MIN = 2;
-/** The key sigil the watching line names. */
-export const SPECTATE_KEY = 'N';
 
 /**
  * The living teammates a dead player may watch, in roster order: alive remote views on the local
@@ -94,17 +91,14 @@ export function createSpectate(hud) {
     publish();
   }
 
-  const onKey = (e) => {
-    if (!e || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.code !== 'KeyN') return;
-    const tag = e.target && e.target.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  hud.on(EV.INPUT_ACTION, (p) => {
+    if (!p || p.action !== 'spectateNext' || !p.down) return;
     if (!hud.isShown()) return;
     const game = hud.ctx.game;
     const view = game?.getLocalView?.();
     if (!view || !view.active || view.alive) return;
     cycle(game);
-  };
-  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('keydown', onKey);
+  });
 
   return {
     update(S) {
@@ -149,7 +143,6 @@ export function createSpectate(hud) {
       setWatchRoom(false);
     },
     dispose() {
-      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('keydown', onKey);
       target = 0;
       publish();
     },

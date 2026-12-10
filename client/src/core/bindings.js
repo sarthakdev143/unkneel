@@ -46,6 +46,8 @@ export const ACTIONS = Object.freeze(
     { action: 'chat_team', label: 'Chat (team)', group: 'ui' },
     { action: 'loadout', label: 'Loadout', group: 'ui', note: 'while dead, before the match starts, or just after you spawn' },
     { action: 'mute', label: 'Mute sound', group: 'ui' },
+    { action: 'fullscreen', label: 'Fullscreen toggle', group: 'ui' },
+    { action: 'spectateNext', label: 'Spectate next player', group: 'ui' },
   ].map((a) => Object.freeze(a)),
 );
 
@@ -88,6 +90,11 @@ export const DEFAULT_BINDINGS = Object.freeze({
   // No key (polish 3): M is the map in many shooters, and it had muted the owner's game for days.
   // Settings > Sound keeps Mute; settings.js version 5 unbinds a stored default M.
   mute: [],
+  // No key (2026-12-10): fullscreen used to hardcode F, which is tactical's default — one press threw a
+  // flashbang and toggled the screen. The automatic ask on match start stays the primary path; a player
+  // who wants a key binds Fullscreen in Controls. spectateNext keeps its old hardcoded N, now bindable.
+  fullscreen: [],
+  spectateNext: ['KeyN'],
 });
 
 /** The slot `step` places on from `current`, wrapping round `count` slots. */
@@ -132,6 +139,7 @@ const NEW_DEFAULTS = Object.freeze([
   ['zoomOut', 'WheelDown'],
   ['leanLeft', 'KeyQ'],
   ['leanRight', 'KeyE'],
+  ['spectateNext', 'KeyN'],
 ]);
 /**
  * Pairs that may hold the same key without a duplicate warning or blocking a default: a zoom takes

@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createInput, LOCK_ANSWER_MS, LOCK_COOLDOWN_MS, LOCK_SETTLE_MS } from '../client/src/core/input.js';
-import { bindingConflicts, cleanBindings, cycleSlot, defaultBindings } from '../client/src/core/bindings.js';
+import { readFileSync } from 'node:fs';
+import { ACTION_IDS, bindingConflicts, cleanBindings, cycleSlot, DEFAULT_BINDINGS, defaultBindings } from '../client/src/core/bindings.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { BUTTON, KNIFE_SLOT } from '../shared/constants.js';
 
@@ -739,6 +740,47 @@ test('stored bindings from before the knife get weapon3 = Digit3, unless Digit3 
   assert.equal(h.input.getButtons() & BUTTON.TACTICAL, BUTTON.TACTICAL);
   assert.equal(h.input.getDesiredSlot(), 0, 'no switch to the knife');
   assert.deepEqual(h.input.getBindings().find((r) => r.action === 'weapon3').codes, []);
+});
+
+test('defaults: every action disjoint (fullscreen unbound, spectateNext on N, tactical keeps F), no shared keys except the quiet zoom/cycle pairs', () => {
+  assert.deepEqual(bindingConflicts(defaultBindings()), {}, 'no two actions share a default key outside sharesQuietly');
+  assert.deepEqual(DEFAULT_BINDINGS.fullscreen, [], 'fullscreen has no key: auto-fullscreen on match start is the primary path');
+  assert.deepEqual(DEFAULT_BINDINGS.spectateNext, ['KeyN']);
+  assert.deepEqual(DEFAULT_BINDINGS.tactical, ['KeyF'], 'F stays the tactical (flashbang)');
+  assert.ok(ACTION_IDS.includes('fullscreen') && ACTION_IDS.includes('spectateNext'), 'the new actions are in ACTION_IDS, so the disjoint check covers them');
+});
+
+test('stored profile migration: fullscreen comes in unbound; spectateNext takes N only when N is free', () => {
+  const m = cleanBindings({ weapon1: ['Digit1'] });
+  assert.deepEqual([m.fullscreen, m.spectateNext], [[], ['KeyN']], 'a profile saved before both actions');
+  assert.deepEqual(cleanBindings(m), m, 'a second pass changes nothing');
+  // N already doing something else in the stored profile: spectateNext stays unbound, never a silent conflict.
+  assert.deepEqual(cleanBindings({ mute: ['KeyN'] }).spectateNext, []);
+  assert.deepEqual(cleanBindings({ reload: ['KeyN'] }).spectateNext, []);
+  // The player's own lists are kept: an empty spectateNext stays empty, a bound fullscreen stays bound.
+  assert.deepEqual(cleanBindings({ spectateNext: [] }).spectateNext, []);
+  assert.deepEqual(cleanBindings({ fullscreen: ['KeyB'] }).fullscreen, ['KeyB']);
+});
+
+test('fullscreen and spectateNext ride INPUT_ACTION like the other ui actions; F alone never toggles fullscreen', () => {
+  const h = harness({ settings: { bindings: { fullscreen: ['KeyB'] } } });
+  h.lock();
+  h.key('KeyF');
+  assert.deepEqual(h.actions.filter((a) => a.startsWith('fullscreen')), [], 'F is tactical only, never fullscreen');
+  assert.equal(h.input.getButtons() & BUTTON.TACTICAL, BUTTON.TACTICAL, 'F still throws the tactical');
+  h.up('KeyF');
+  h.key('KeyB');
+  assert.ok(h.actions.includes('fullscreen:true'), 'the bound fullscreen key emits the action');
+  h.up('KeyB');
+  h.key('KeyN');
+  assert.ok(h.actions.includes('spectateNext:true'), 'the default spectateNext key emits the action');
+});
+
+test('fullscreen.js holds no hardcoded fullscreen key', () => {
+  const src = readFileSync(new URL('../client/src/core/fullscreen.js', import.meta.url), 'utf8');
+  assert.ok(!src.includes('KeyF'), 'no KeyF literal (the tactical collision)');
+  assert.ok(!src.includes('FULLSCREEN_KEY') && !src.includes('isFullscreenKey'), 'the hardcoded-key helpers are gone');
+  assert.ok(!/addEventListener\(['"]keydown['"]/.test(src), 'no keydown listener of its own: the action event drives it');
 });
 
 test('cycleSlot wraps', () => {

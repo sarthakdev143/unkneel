@@ -1,14 +1,12 @@
 // Fullscreen (the owner, 2026-12-07: "the game ui is not responsive, its not doing full screen
 // automatically or atleast suggesting full screen for better experience"): the game asks the browser
-// for the whole screen when a match starts, the F key toggles it, and the player is told once how to
-// do it by hand when the browser would not grant it.
+// for the whole screen when a match starts, and the player is told once how to do it by hand when the
+// browser would not grant it. Toggling by hand rides the bindable `fullscreen` action (INPUT_ACTION,
+// default unbound — it used to hardcode F, tactical's key, so one press did both).
 //
 // Nothing here decides gameplay: it asks the browser, and says what it got.
 
 import { EV } from '../../../shared/events.js';
-
-/** The key that toggles fullscreen (F, on its own). */
-export const FULLSCREEN_KEY = 'KeyF';
 
 /** Whether this browser can go fullscreen at all. */
 export function canFullscreen(doc = globalThis.document) {
@@ -21,17 +19,8 @@ export function isFullscreen(doc = globalThis.document) {
   return !!(doc?.fullscreenElement || doc?.webkitFullscreenElement);
 }
 
-/** Is this the F key, on its own (no Ctrl, Alt or Meta)? */
-export function isFullscreenKey(ev) {
-  return !!ev && ev.code === FULLSCREEN_KEY && !ev.ctrlKey && !ev.altKey && !ev.metaKey;
-}
-
-/** Is the player typing into a field (the chat, a name box)? Then F is a letter, not a command. */
-export function isTyping(el) {
-  if (!el) return false;
-  const tag = el.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!el.isContentEditable;
-}
+/** A portal that provides fullscreen itself (CrazyGames, 9.14): the game never asks there. */
+const portalOwns = (ctx) => ctx.portal?.name === 'crazygames';
 
 /**
  * Ask for fullscreen, or leave it. The browser may refuse (no gesture left, or the player said no),
@@ -54,9 +43,10 @@ export async function setFullscreen(on, doc = globalThis.document) {
 }
 
 /**
- * Wire fullscreen into the app: the F key toggles it anywhere, a match start asks for it, and the
- * player is told once, when a match goes live without it.
- * @param {{settings?: any, events?: any, doc?: Document}} ctx
+ * Wire fullscreen into the app: the `fullscreen` action toggles it (core/input routes the bound key
+ * to INPUT_ACTION, like loadout; typing guards live there), a match start asks for it, and the player
+ * is told once, when a match goes live without it.
+ * @param {{settings?: any, events?: any, doc?: Document, portal?: any}} ctx
  */
 export function wireFullscreen(ctx = {}) {
   const doc = ctx.doc || globalThis.document;
@@ -76,10 +66,8 @@ export function wireFullscreen(ctx = {}) {
     return isFullscreen(doc) ? exit() : enter();
   }
 
-  const onKey = (ev) => {
-    if (!isFullscreenKey(ev)) return;
-    if (isTyping(doc?.activeElement)) return;
-    ev.preventDefault();
+  const onAction = (p) => {
+    if (!p || p.action !== 'fullscreen' || !p.down || portalOwns(ctx)) return;
     toggle();
   };
   // The browser grants fullscreen only from a gesture, so the automatic ask rides the click that
@@ -93,11 +81,11 @@ export function wireFullscreen(ctx = {}) {
   const onLive = (ev) => {
     if (ev?.state !== 'live' || hinted || isFullscreen(doc)) return;
     hinted = true;
-    events?.emit(EV.TOAST, { text: 'Press F for fullscreen', kind: 'info' });
+    events?.emit(EV.TOAST, { text: 'Fullscreen is off — bind Fullscreen in Controls or allow auto-fullscreen', kind: 'info' });
   };
 
-  doc?.addEventListener?.('keydown', onKey);
   const offs = [
+    events?.on?.(EV.INPUT_ACTION, onAction),
     events?.on?.(EV.UI_QUICK_PLAY, onStart),
     events?.on?.(EV.UI_START_MATCH, onStart),
     events?.on?.(EV.APP_STATE, onLive),
@@ -110,7 +98,6 @@ export function wireFullscreen(ctx = {}) {
     isOn: () => isFullscreen(doc),
     can: () => canFullscreen(doc),
     dispose() {
-      doc?.removeEventListener?.('keydown', onKey);
       for (const off of offs) off();
     },
   };

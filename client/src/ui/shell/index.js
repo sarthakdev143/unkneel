@@ -16,7 +16,6 @@ import { createToasts } from './toasts.js';
 import { createNoticeGate } from './notices.js';
 import { createIdleNotice } from './idleNotice.js';
 import { uiScale, ownTeamKey, createSlotModel, panelGround, panelBackdrop, closeScope, closesOnSpawn, closesOnLive, portalOwnsFullscreen } from './model.js';
-import { isFullscreenKey } from '../../core/fullscreen.js';
 import { createMenuScreen } from './screenMenu.js';
 import { createLobbyScreen } from './screenLobby.js';
 import { createLoadingScreen } from './screenLoading.js';
@@ -585,18 +584,9 @@ export function createShell() {
       ctx.dom.overlay.append(overlayRoot);
       toasts = createToasts(overlayRoot);
       notices = createNoticeGate(toasts);
-      // F is the platform's key in this frame: the game never asks for the whole screen here (9.14),
-      // so the key says so instead of asking (the core's own ask rides this key).
-      if (portalFullscreen) {
-        const onFullscreenKey = (ev) => {
-          if (!isFullscreenKey(ev)) return;
-          ev.preventDefault();
-          ev.stopPropagation();
-          notices.push('The platform provides fullscreen here.', 'info');
-        };
-        window.addEventListener('keydown', onFullscreenKey, true);
-        offs.push(() => window.removeEventListener('keydown', onFullscreenKey, true));
-      }
+      // No key of the game's is the platform's here (9.14): the core never asks for the whole screen
+      // in such a portal, and a press of the player's own bound Fullscreen action says so instead
+      // (the INPUT_ACTION handler below; F itself is tactical and travels untouched).
       idle = createIdleNotice(overlayRoot);
       sounds = createSounds(ctx, [root, overlayRoot]);
       keys = createKeys({
@@ -646,6 +636,7 @@ export function createShell() {
           if (top() === 'pause') closePanel(false);
           else openPause(false);
         }
+        if (portalFullscreen && p.action === 'fullscreen' && p.down) notices.push('The platform provides fullscreen here.', 'info');
       });
       on(EV.UI_OPEN_PANEL, (p) => openPanel(p ? p.panel : null));
       on(EV.UI_CHAT_OPEN, (p) => {
@@ -662,8 +653,8 @@ export function createShell() {
         if (closesOnSpawn(stack, { inMatch: inMatch(), afterDeath })) closeAll();
       });
       on(EV.TOAST, (p) => {
-        // In a portal that provides fullscreen the core's "Press F for fullscreen" hint is wrong:
-        // the game never asks there, and F says so.
+        // In a portal that provides fullscreen the core's fullscreen hint is wrong: the game never
+        // asks there, and a bound Fullscreen press says so instead (above).
         if (portalFullscreen && /fullscreen/i.test(p?.text || '')) return;
         notices.push(p.text, p.kind, p.ms);
       });

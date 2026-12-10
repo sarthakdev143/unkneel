@@ -11,14 +11,14 @@ are real recordings from two sources, cut and mastered by the game's own build.
 | `menu` | Dark Fog | Kevin MacLeod (CC BY 4.0) | The main menu and the lobby, looped | 40.6 s |
 | `calm` | Stay the Course | Kevin MacLeod (CC BY 4.0) | Under a match: normal play and the pre-round | 32 s |
 | `lift` | Satiate | Kevin MacLeod (CC BY 4.0) | Under a match: a life streak of 3 or more, or MOST WANTED | 37.3 s |
-| `final` | Long Time Coming | Kevin MacLeod (CC BY 4.0) | Under a match: the last minute, or either side near the score limit | 46 s |
+| `final` | Long Time Coming | Kevin MacLeod (CC BY 4.0) | No longer plays (removed 2026-12-10: the last-minute music annoyed the owner); the file stays on disk unused | 46 s |
 | `victory` | Victory | SRG774's pack (CC0) | The results after a win | 4.4 s |
 | `defeat` | Transmission | SRG774's pack (CC0) | The results after a loss | 40 s |
 
 The first four are the owner's picks (2026-12-07): he chose them by ear, on the listening board, from
 twelve beds. The last two are the end-of-match stings, which the pack has always carried.
 
-There is no `match` bed: in a match the three reactive slots play, one at a time, and the engine
+There is no `match` bed: in a match the two reactive slots play, one at a time, and the engine
 crossfades between them (CONTRACT 9.11 "Reactive music").
 
 ## The licences
@@ -110,7 +110,7 @@ the tempo and the seam of each track), which `tests/music-files.test.js` pins.
 
 Open the game with `?debug=1` and run `__bl.exec('audio.musictry', 'lift')` in the console: a button
 appears to choose a local file (or pass a URL and a BPM as the next two arguments).
-`__bl.exec('audio.musicstate', 'final')` holds a state; with no argument the match decides again.
+`__bl.exec('audio.musicstate', 'lift')` holds a state; with no argument the match decides again.
 
 ## 6. What is not allowed
 
