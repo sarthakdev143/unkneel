@@ -101,10 +101,10 @@ test('validateMap: hardpoints, when declared, need at least 3 in-bounds unique r
   assert.ok(!validateMap(none).some((p) => /hardpoint/.test(p)), 'a pad with none declared is left alone');
 });
 
-test('limits: Stronghold is first to 120 by default (60/120/180), PROTOCOL 34', () => {
+test('limits: Stronghold is first to 120 by default (60/120/180), PROTOCOL 34+', () => {
   assert.deepEqual([...SCORE_LIMITS.sitehold], [60, 120, 180]);
   assert.equal(DEFAULT_SCORE_LIMIT.sitehold, 120);
-  assert.equal(PROTOCOL_VERSION, 34);
+  assert.ok(PROTOCOL_VERSION >= 34, '34: teammate revive');
 });
 
 test('MatchInfo.site: the active hill for a joiner in Stronghold, null elsewhere', () => {

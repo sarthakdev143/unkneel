@@ -71,8 +71,13 @@ export const GAME_VERSION = '1.0.0';
  * 34: teammate revive (6.4 Revive, in Classic/Demolition/Stronghold): `PlayerState.downed` returns
  *     at the end of `self` (74 wire elements), PFLAG.DOWNED, and the `down` (33) and `revived`
  *     (34) events. Not the old RISE self-rise: only a teammate's channel stands a player up.
+ * 35: the `economy` message gains `hasDefuseKit` (6.9): whether the defuse kit (6.10) was bought
+ *     this buy phase, so the buy board's Utility row can read Carried.
+ * 37 (placeholder — renumbered at integration, after the ping and squad bumps land):
+ *     team voice chat (4.2 `voice`): WebRTC signalling frames relayed between room teammates
+ *     (`offer` / `answer` / `ice` / `leave`); the media itself never crosses this server.
  */
-export const PROTOCOL_VERSION = 34;
+export const PROTOCOL_VERSION = 37;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -220,8 +225,20 @@ export const CMD_CREDIT_STALL_MAX = 30;
 export const MAX_CMDS_PER_MESSAGE = 8;
 /** InputCmd.seq is a positive int32. */
 export const MAX_SEQ = 0x7fffffff;
-/** Largest frame a client may send; `new WebSocketServer({ maxPayload })`. */
-export const MAX_CLIENT_FRAME_BYTES = 4096;
+/**
+ * Largest frame a client may send; `new WebSocketServer({ maxPayload })`. 8192, not the old
+ * 4096, so a WebRTC offer (an SDP with its candidates) fits one `voice` frame (4.1, 4.2).
+ */
+export const MAX_CLIENT_FRAME_BYTES = 8192;
+/** Team voice (4.2 `voice`): the signalling kinds a client may send. */
+export const VOICE_KINDS = Object.freeze(['offer', 'answer', 'ice', 'leave']);
+/**
+ * The voice mesh cap: at most this many humans of one team (team 0 in Deathmatch) mesh
+ * peer-to-peer (6 humans = 15 links). Past it, voice is refused with "too many speakers".
+ */
+export const VOICE_PEER_CAP = 6;
+/** Largest `voice` data payload (its JSON), server-validated in server/validate.js. */
+export const VOICE_DATA_MAX_BYTES = 8192;
 /** WebSocket close codes used by the game. */
 export const WS_CLOSE = Object.freeze({ NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009 });
 /** Server liveness / RTT probe: a protocol-level ws ping every interval; this many misses = dead. */
