@@ -1862,11 +1862,36 @@ sequence recovery). JSON text frames, except the snapshot, which is one binary f
 A page may name another game server with `<meta name="unkneel-server" content="wss://host">`
 (`client/src/net/endpoint.js`): the socket then goes to `wss://host/ws`. Only a bare origin is
 taken (no path, query or credentials), an https page only ever connects with `wss`, and anything
-else falls back to the page's own host. Used by a portal that hosts the client files on its own
-domain, and by the public link's Worker (`tools/public-link.mjs`), which serves the page at a
-fixed address and names the tunnel so play skips the Worker hop. The Worker sends requests to the tunnel and
-nowhere else: the target is the tunnel's origin with the request's path and query set on it, and a
-path starting `//` or holding a backslash (another host, to a URL parser) is answered `404` there.
+else falls back to the page's own host. The meta is portal-only naming (a portal hosting the
+client files on its own domain names its server); the public link never injects it.
+
+**Deployment and the socket (the public link).** Players load at the fixed Pages address
+(`unkneel.pages.dev`, or the workers.dev Worker, `tools/public-link.mjs` `workerSource`). There
+is no meta and therefore no tunnel hostname in any page: the client falls back to its own host
+at `/ws`, and the Worker/Pages `_worker.js` forwards that request — WebSocket upgrade included —
+to the quick tunnel on the owner's PC (method, body and headers pass through the Worker's
+`fetch`; on the edge deployment `edgeFile` returns null for an upgrade, a non-GET/HEAD, or
+anything it does not hold, so `/ws` always falls through to the forwarder, never to ASSETS).
+The Worker sends requests to the tunnel and nowhere else: the target is the tunnel's origin
+with the request's path and query set on it, and a path starting `//` or holding a backslash
+(another host, to a URL parser) is answered `404` there. HTML it forwards is served untouched
+apart from `Cache-Control: no-store` with no `ETag`/`Last-Modified` (its origin tokens vary by
+host); nothing is rewritten into it.
+
+**`X-Forwarded-For` trust basis (single path, `PROXY_HOPS=2`).** Browser → Cloudflare edge
+(the Worker/Pages function sees `CF-Connecting-IP`, set by the edge from the real peer) → the
+Worker overwrites `X-Forwarded-For` with that client IP (`headers.set`, or deletes the header
+when no `CF-Connecting-IP` is present, so a browser-supplied value never survives) and sets
+`X-Forwarded-Host`/`-Proto` → the tunnel edge appends the Cloudflare edge IP it sees on the
+Worker's subrequest → the server receives `[clientIP, edgeIP]` and `TRUST_PROXY=1 PROXY_HOPS=2`
+(`server/address.js`) picks `clientIP`, the entry the Worker wrote. That is the address the
+per-address limits (room joins and the rest) count under, and a spoofed header from the browser
+cannot move it. The tunnel hostname is secret-ish: it is embedded only in the deployed
+Worker/`_worker.js`, never published to browsers, and it rotates on every tunnel restart — a
+restarted link loop mints a new `trycloudflare.com` hostname and the old one dies with the old
+tunnel. (Until such a rotation, a previously published hostname would still reach the server
+directly and its appended entry would leave a spoofed left-hand entry readable at hops=2; the
+rotation at deploy time is what closes that path.)
 
 **Static files from the edge.** The public link's Pages deployment (`unkneel.pages.dev`) also holds
 the build's static files, so a player's first load does not wait on the host's uplink

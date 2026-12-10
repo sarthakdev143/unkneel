@@ -8,6 +8,13 @@
 // read from the right, and only when the socket itself comes from a proxy we
 // were told to trust: a client that reaches the port directly cannot choose
 // its own address.
+//
+// The public link is a single path (CONTRACT 4, tools/public-link.mjs): browser ->
+// Cloudflare edge (the Worker/Pages function sees CF-Connecting-IP, set by the edge)
+// -> the Worker overwrites X-Forwarded-For with that client IP (a spoofed value is
+// discarded) -> the tunnel edge appends the Cloudflare edge IP it sees -> here, as
+// [clientIP, edgeIP]. TRUST_PROXY=1 PROXY_HOPS=2 therefore picks clientIP, and no
+// player-controlled entry survives. The page never names the tunnel hostname.
 
 const LOOPBACK = new Set(['127.0.0.1', '::1']);
 const ADDRESS_MAX = 64;

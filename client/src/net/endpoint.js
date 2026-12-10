@@ -1,7 +1,8 @@
 // Where the game's WebSocket connects (CONTRACT 4.1). By default the page's own host at /ws. A
 // page may name another game server with <meta name="unkneel-server" content="wss://host">: a
-// portal hosts the client files on its own domain, and the public link's Worker serves the page
-// at a fixed address while play goes straight to the tunnel (no extra hop on every message).
+// portal hosts the client files on its own domain while play goes to its named server. The
+// public link does not use the meta: its Pages/Worker host serves /ws itself (proxied to the
+// tunnel), so the tunnel hostname is never published with the page.
 
 /** The named server from the document's meta tag ('' when there is none). @param {any} doc */
 export function readServerMeta(doc) {

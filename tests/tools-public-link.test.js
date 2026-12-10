@@ -1,6 +1,7 @@
 // tools/public-link.mjs: the parts that decide what goes public (the tunnel address it trusts,
 // the Worker it deploys and runs, the static files its Pages deployment holds, the .env it reads).
-// The generated Worker is executed here with fetch, env.ASSETS and HTMLRewriter stubbed; the
+// The generated Worker is executed here with fetch and env.ASSETS stubbed (HTMLRewriter is
+// stubbed too, to prove the Worker no longer rewrites pages); the
 // Cloudflare API is stubbed too. The live network side is exercised by hand (CONTRACT 4).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -164,16 +165,21 @@ test('pages, the API, the socket and the files the server makes never touch the 
     assert.equal(seen.origin.length, 1, path);
     assert.equal(res.headers.get('Cache-Control'), 'no-store', path);
     assert.equal(res.headers.get('ETag'), null, path);
-    assert.deepEqual(seen.prepends, ['<meta name="unkneel-server" content="wss://brave-otter-nine.trycloudflare.com">'], path);
+    assert.deepEqual(seen.prepends, [], `${path}: the Worker names no tunnel in the page (no meta)`);
   }
   for (const path of ['/site.webmanifest', '/robots.txt', '/sitemap.xml', '/music/manifest.json', '/healthz', '/lan.json', '/api/profile', '/r/ABC123']) {
     const { seen } = await run(worker, path, { assets: pagesHit() });
     assert.equal(seen.assets.length, 0, path);
     assert.equal(seen.origin.length, 1, path);
   }
-  const ws = await run(worker, '/ws', { headers: { Upgrade: 'websocket', Connection: 'Upgrade' }, assets: pagesHit() });
-  assert.equal(ws.seen.assets.length, 0);
+  const ws = await run(worker, '/ws', { headers: { Upgrade: 'websocket', Connection: 'Upgrade', 'X-Forwarded-For': '198.51.100.99' }, assets: pagesHit() });
+  assert.equal(ws.seen.assets.length, 0, 'an upgrade never touches ASSETS/static: it falls through to the forwarder');
+  assert.equal(ws.seen.origin[0].url, `${ORIGIN}/ws`, 'the upgrade is proxied to the tunnel');
+  assert.equal(ws.seen.origin[0].init.method, 'GET');
   assert.equal(new Headers(ws.seen.origin[0].init.headers).get('Upgrade'), 'websocket', 'the upgrade goes through');
+  // A spoofed browser X-Forwarded-For is overwritten with the edge's CF-Connecting-IP, so
+  // [clientIP, edgeIP] after the tunnel appends is what PROXY_HOPS=2 reads (CONTRACT 4).
+  assert.equal(new Headers(ws.seen.origin[0].init.headers).get('X-Forwarded-For'), '203.0.113.7', 'the spoofed XFF is overwritten');
   const post = await run(worker, '/api/auth/google', { method: 'POST', body: '{"credential":"x"}', headers: { 'Content-Type': 'application/json' }, assets: pagesHit() });
   assert.equal(post.seen.assets.length, 0);
   assert.equal(post.seen.origin[0].init.method, 'POST');
@@ -592,13 +598,17 @@ test('the Worker forwards to exactly the tunnel and names the address players us
   assert.match(src, /const ORIGIN = "https:\/\/brave-otter-nine\.trycloudflare\.com";/);
   assert.match(src, /X-Forwarded-Host', url\.host/);
   assert.match(src, /X-Forwarded-Proto', 'https'/);
-  assert.match(src, /X-Forwarded-For', ip/);
+  assert.match(src, /X-Forwarded-For', ip/, 'the client IP overwrites any spoofed XFF');
+  assert.match(src, /headers\.delete\('X-Forwarded-For'\)/, 'no CF-Connecting-IP: no client XFF survives');
   // The body and method go through untouched (WebSocket upgrades ride on the headers).
   assert.match(src, /method: request\.method, headers, body: request\.body/);
   // A tunnel that is down shows a plain "restarting" page, not Cloudflare's error page.
   assert.match(src, /if \(res\.status >= 520 && res\.status <= 530\) return down\(\);/);
-  // Pages name the tunnel as the game server (wss), uncached, so play skips the Worker's hop.
-  assert.match(src, /meta name="unkneel-server" content="' \+ ORIGIN\.replace\('https:\/\/', 'wss:\/\/'\)/);
+  // The page never names the tunnel (no meta, no rewrite): the client falls back to this
+  // host's /ws and the Worker proxies the upgrade, so no tunnel hostname reaches a browser.
+  assert.doesNotMatch(src, /unkneel-server/, 'no meta naming the tunnel');
+  assert.doesNotMatch(src, /HTMLRewriter/, 'pages are not rewritten');
+  assert.match(workerSource('https://brave-otter-nine.trycloudflare.com', { edge: true }), /request\.headers\.has\('Upgrade'\)/, 'the edge path falls through on an upgrade');
   assert.match(src, /page\.headers\.set\('Cache-Control', 'no-store'\)/);
   assert.match(src, /page\.headers\.delete\('ETag'\)/);
 });

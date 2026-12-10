@@ -7,6 +7,9 @@
 //
 // The Worker forwards every request, WebSockets included, and names the address players used
 // (X-Forwarded-Host / -Proto / -For), so start the server with TRUST_PROXY=1 PROXY_HOPS=2.
+// The tunnel's hostname is never published in a page (no <meta name="unkneel-server">): the
+// client connects to its own pages.dev/workers.dev host at /ws and this Worker proxies the
+// upgrade, overwriting any spoofed X-Forwarded-For with CF-Connecting-IP (CONTRACT 4).
 // Each time the tunnel starts this script re-deploys the Worker with the tunnel's new address,
 // and it restarts the tunnel if it ever stops.
 //
@@ -82,6 +85,8 @@ const MIME = ${JSON.stringify(MIME_TYPES)};
 const CACHE = ${JSON.stringify(EDGE_CACHE)};
 const edgeRoute = ${edgeRoute.toString()};
 async function edgeFile(request, env, url) {
+  // An Upgrade (the WebSocket at /ws) returns null here too: edgeFile only answers static
+  // GET/HEAD, so an upgrade falls through to the forwarder below, never to ASSETS/static.
   if (!env || !env.ASSETS || (request.method !== 'GET' && request.method !== 'HEAD') || request.headers.has('Upgrade')) return null;
   // ASSETS answers any Range with the whole file: right for "bytes=0-" (how browsers open a video),
   // wrong for any other range (Safari's "bytes=0-1" probe needs a 206). Those go to the server.
@@ -112,8 +117,17 @@ async function edgeFile(request, env, url) {
 
 /**
  * The Worker's source: forward everything to `origin`, keeping the method, body and headers
- * (a WebSocket upgrade passes straight through), and say which address the player used. With
- * `edge` (the Pages deployment that holds the static files) those come from the edge first.
+ * (a WebSocket upgrade passes straight through the fetch below), and say which address the
+ * player used. With `edge` (the Pages deployment that holds the static files) those come
+ * from the edge first (edgeFile returns null for an Upgrade, so /ws always forwards).
+ *
+ * X-Forwarded-For trust basis (PROXY_HOPS=2, CONTRACT 4): the browser cannot spoof its
+ * counted address on this path. CF-Connecting-IP is set by Cloudflare's edge from the real
+ * peer; the Worker overwrites X-Forwarded-For with it (deleting it when absent, so a
+ * client-supplied value never survives), then the tunnel edge appends the Cloudflare edge
+ * IP it sees on the Worker's subrequest. The server receives [clientIP, edgeIP] and
+ * PROXY_HOPS=2 picks clientIP. The page never names the tunnel, so its hostname is not
+ * published; it is rotated on every tunnel restart (the old hostname dies with the tunnel).
  * @param {string} origin https://<random>.trycloudflare.com
  * @param {{edge?: boolean}} [opts]
  */
@@ -136,23 +150,24 @@ ${edge ? '    const file = await edgeFile(request, env, url);\n    if (file) ret
     const headers = new Headers(request.headers);
     headers.set('X-Forwarded-Host', url.host);
     headers.set('X-Forwarded-Proto', 'https');
+    // Overwrite, never append: a browser-supplied X-Forwarded-For is discarded here. The
+    // tunnel edge appends its own entry on the way in, giving [clientIP, edgeIP] (hops=2).
     const ip = request.headers.get('CF-Connecting-IP');
-    if (ip) headers.set('X-Forwarded-For', ip);
+    if (ip) headers.set('X-Forwarded-For', ip); else headers.delete('X-Forwarded-For');
     const down = () => new Response('UNKNEEL is restarting. Try again in a minute.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '30', 'Cache-Control': 'no-store' } });
     try {
       const res = await fetch(target, { method: request.method, headers, body: request.body, redirect: 'manual' });
       // 52x: Cloudflare could not reach the tunnel (the PC or the game server is down).
       if (res.status >= 520 && res.status <= 530) return down();
       if (!(res.headers.get('Content-Type') || '').includes('text/html')) return res;
-      // Pages name the tunnel as the game server (CONTRACT 4), so play skips this Worker's hop.
-      // Never cached: the tunnel's address changes when it restarts.
+      // Never name the tunnel in the page: the client falls back to this host's /ws and the
+      // upgrade is proxied above, so the tunnel hostname reaches no browser (CONTRACT 4).
+      // HTML stays uncached (its origin tokens vary by the host the player reached).
       const page = new Response(res.body, res);
       page.headers.set('Cache-Control', 'no-store');
       page.headers.delete('ETag');
       page.headers.delete('Last-Modified');
-      return new HTMLRewriter()
-        .on('head', { element: (el) => el.prepend('<meta name="unkneel-server" content="' + ORIGIN.replace('https://', 'wss://') + '">', { html: true }) })
-        .transform(page);
+      return page;
     } catch {
       return down();
     }
