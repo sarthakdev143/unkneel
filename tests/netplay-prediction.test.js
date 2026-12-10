@@ -320,9 +320,18 @@ test('reconcile: a lean replays exactly', { skip: needSim }, () => {
   const server = clonePlayerState(start);
   const out = createSimOut();
   const truth = [];
-  const N = 60;
+  // One hold must cover a full side switch at the current lean rates: out to the centre at
+  // LEAN_OUT_TIME, then in to full on the other side at LEAN_IN_TIME (a switch never crosses 0
+  // within a tick), plus a few ticks actually held at the extreme. At 0.24 s / 0.20 s that is
+  // 15 + 12 ticks to the far extreme, so the old fixed 15-tick hold never leaned both ways.
+  const leanInTicks = Math.ceil(MOVE.LEAN_IN_TIME / DT);
+  const leanOutTicks = Math.ceil(MOVE.LEAN_OUT_TIME / DT);
+  const hold = leanOutTicks + leanInTicks + 3;
+  // The last (left) hold stops half-way in, five ticks from the end: the ack below sits mid-grow,
+  // where a small lean disagreement survives the replay instead of snapping away at full lean.
+  const N = hold * 3 + leanOutTicks + Math.ceil(leanInTicks / 2) + 5;
   for (let i = 0; i < N; i++) {
-    const side = Math.floor(i / 15) % 2 === 0 ? BUTTON.LEAN_RIGHT : BUTTON.LEAN_LEFT;
+    const side = Math.floor(i / hold) % 2 === 0 ? BUTTON.LEAN_RIGHT : BUTTON.LEAN_LEFT;
     const cmd = pred.step(world, -Math.PI / 2 + i * 0.012, 0, 1000 + i, BUTTON.FORWARD | side, 0, true);
     stepPlayer(server, cmd, world, DT, resetSimOut(out));
     truth.push(clonePlayerState(server));
