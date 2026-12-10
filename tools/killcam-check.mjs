@@ -1085,7 +1085,9 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
   const rec = { name, star: star.id, frames: 0, killedAt: -1, titleAt: -1, firstReplay: -1, lastReplay: -1, postmatch: -1, finaleAt: -1, pixels: null, replayMs: [], linked: 0 };
   let t = 0;
   const shots = { title: false, cut: false, mid: false, moment: false, finale: false };
-  for (let i = 0; i < 60 * 20; i++) {
+  // 30 s cap (was 20): revive (34) makes the triple slower — each foe is downed before it is
+  // finished — and the Debrief follows the outcome moment; the loop still breaks 1.2 s after it.
+  for (let i = 0; i < 60 * 30; i++) {
     const f = film ? await film.frame(page) : await step(page);
     t += film ? 2 / 60 : 1 / 60;
     rec.frames++;
