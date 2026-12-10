@@ -211,7 +211,9 @@ export function containerBlock(f, rng) {
 
 /** Ship-to-shore gantry crane, boom reaching toward local -Z. */
 export function quayCrane(f, rng) {
-  const col = rng.pick([0x9a3d2c, 0x3a5a78, 0xb5852a, 0x8a8f94]);
+  // ×0.85 (wave21 stills, CI 48542964936): the sunlit crane read pale peach against the sky;
+  // darkening the paint ~15% keeps its silhouette against the fog without touching the fog.
+  const col = scaleHex(rng.pick([0x9a3d2c, 0x3a5a78, 0xb5852a, 0x8a8f94]), 0.85);
   const dark = scaleHex(col, 0.7);
   const M = 'painted_metal';
   const H = 44;
@@ -284,14 +286,16 @@ export function skyline(f, rng, surface = 'concrete') {
     const h = rng() < 0.2 ? 30 + rng() * 26 : 8 + rng() * 16;
     const bx = (rng() - 0.5) * 70;
     const bz = (rng() - 0.5) * 50;
-    const tone = scaleHex(rng.pick([0x7a8088, 0x8a8478, 0x6c747c, 0x90887c]), 0.85 + rng() * 0.3);
+    // Far ring (250-420 m out): ×0.85 (wave21 stills) — at its old value the skyline washed
+    // into the fog colour at the horizon.
+    const tone = scaleHex(rng.pick([0x7a8088, 0x8a8478, 0x6c747c, 0x90887c]), (0.85 + rng() * 0.3) * 0.85);
     const yaw = rng() * 0.6;
     f.box(surface, bx, 0, bz, sx, h, sz, tone, { faces: `${SIDES} py`, yaw });
     if (h > 26) f.box(surface, bx, h, bz, sx * 0.55, 4 + rng() * 5, sz * 0.55, scaleHex(tone, 0.85), { faces: `${SIDES} py`, yaw });
   }
   if (rng() < 0.45) {
     const h = 48 + rng() * 26;
-    f.lathe(surface, (rng() - 0.5) * 40, 0, (rng() - 0.5) * 30, [[2.4, 0], [1.5, h]], 0xa49c90, { segs: 8 });
+    f.lathe(surface, (rng() - 0.5) * 40, 0, (rng() - 0.5) * 30, [[2.4, 0], [1.5, h]], scaleHex(0xa49c90, 0.85), { segs: 8 });
   }
 }
 
@@ -379,7 +383,8 @@ export function latticeMast(f, h, col = 0x8a8f94) {
 export function tankFarm(f, rng) {
   for (let i = 0; i < 3; i++) {
     const h = 11 + rng() * 5;
-    const tone = scaleHex(rng.pick([0xc4c0b4, 0xb8b6ac, 0xa9ada8]), 0.9 + rng() * 0.15);
+    // ×0.85 with the rest of the far ring (wave21 stills): pale tanks washed into the haze.
+    const tone = scaleHex(rng.pick([0xc4c0b4, 0xb8b6ac, 0xa9ada8]), (0.9 + rng() * 0.15) * 0.85);
     f.lathe('painted_metal', i * 15, 0, 0, [[6, -SINK], [6, h - 0.5], [6.18, h - 0.5], [6.18, h - 0.25], [6, h - 0.25], [6, h], [0.4, h + 1.1]], tone, { segs: 14, crease: 50 });
   }
 }

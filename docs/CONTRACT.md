@@ -6338,7 +6338,7 @@ software renderers and unknown GPUs → `low`, integrated → `medium`, else `hi
 | `grain` | true | true | true | true |
 | chromatic aberration (CA taps, `DETAIL.ca`) | false | true | true | true |
 | `textureSize` | 512 | 512 | 1024 | 1024 |
-| `anisotropy` | 4 | 4 | 8 | 16 |
+| `anisotropy` | 4 | 8 | 8 | 16 |
 | `particleScale` | 0.4 | 0.7 | 1.0 | 1.3 |
 | `decalMax` | 64 | 128 | 256 | 512 |
 | `staticLights` | 1 | 4 | 6 | 6 |
@@ -6614,7 +6614,7 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   `rubber`, `brass`, `wood_stock`, `glass_lens`, `emissive`, `fabric`, `webbing`, `leather`,
   `skin`, `paint`, `plastic`, `foliage`. Tintable ones honour `opts.tint`. Each finish carries its own
   `envMapIntensity` (`env` in `finishes.js`): the metals high (`steel_worn`/`gunmetal` 1.35, `brass` 1.4,
-  `steel_bright` 1.5, `glass_lens` 1.6) and the matte neighbours low (`polymer` 0.8 — raised from 0.65 so the near-black receiver stops reading as a silhouette against the sky, the audit's next tier; `plastic` 0.7,
+  `steel_bright` 1.5, `glass_lens` 1.6) and the matte neighbours low (`polymer` 1.0 — raised 0.65 → 0.8 → 1.0, with its diffuse lightened `0x262729` → `0x2f3134`, so the near-black receiver stops reading as a silhouette against the sky (CI 48542964936 stills still showed it at 0.8); `plastic` 0.85,
   `rubber` 0.5, `wood_stock` 0.6, `fabric`/`webbing` 0.45), so adjacent parts separate in the
   first-person layer instead of merging into one value. The finishes are
   shared, so the viewmodel pass (2026-11-22) restyled more than the gun in the hands: the satin
@@ -7278,7 +7278,7 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   soldier's material (`kitRim` = colour and strength, `kitRimFar` = `far`, per soldier). The shader
   (`kitMaterial.js` `ENEMY_GLOW`, the same on the scan and the procedural soldier) adds two
   things, both × the strength: **a thin contour** (firstmin-2), `2.2 × smoothstep(mix(0.6, 0.4, far'),
-  mix(0.8, 0.58, far'), 1 − facing)` with `far' = clamp(far × 32/7)` — the band takes its far shape at 15 m, not 40 m (graphics audit, next tier) — in the highlight colour to the emitted light, and no fill: the body
+  mix(0.8, 0.58, far'), 1 − facing)` with `far' = clamp(far × 32/17 − 7/17)` — widening starts at 15 m and the band takes its far shape at 32 m, not 40 m (audit next tier put the far shape at 15 m with `far × 32/7`; wave21 stills showed the contour reading as a glow-halo too early, so the remap was retuned halfway) — in the highlight colour to the emitted light, and no fill: the body
   keeps its own colours (the old soft rim `1.6 × (1 − facing)^mix(3.5, 2, far)` with a fill `mix(0.035,
   0.16, far)` was picked against it with screenshots at 15 and 40 m on every map at low, `tools/readability.mjs`:
   it read as a red blob far away and lost ground on Railyard's new haze; with 11 dummies, 15 and 40 m, the

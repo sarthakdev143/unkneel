@@ -121,16 +121,21 @@ const FRAG_MAIN = /* glsl */ `
  * Both are × the strength (kitRim.a: the setting, the hit flash); 0 turns the glow off. In the
  * material, so depth-tested like the body: never seen through a wall.
  *
- * Audit next tier: kitRimFar is still remotePlayers' 8..40 m shape, but the band now takes its
+ * Audit next tier: kitRimFar is still remotePlayers' 8..40 m shape, but the band took its
  * far shape at 15 m (KIT_FAR_SCALE = (40-8)/(15-8), applied here so both soldiers remap alike),
  * and the lift rises 1.2 -> 1.45 — one global value (there is no per-map lift plumbing), sized
  * for the night maps (Foundry, Beacon) where dark kit sits in dark shade.
+ *
+ * Wave21 stills (bodies-low, CI 48542964936): at its far shape from 15 m the contour read as a
+ * glow-halo too early, so the remap is now affine — widening starts at 15 m and the far shape is
+ * full at 32 m: far' = clamp(far * 32/17 - 7/17) (far 0.21875 at 15 m, 0.75 at 32 m).
  */
-export const KIT_FAR_SCALE = 32 / 7;
-/** kitRimFar (8..40 m) remapped so the far shape lands at 15 m. @param {number} far */
+export const KIT_FAR_SCALE = 32 / 17;
+export const KIT_FAR_OFFSET = 7 / 17;
+/** kitRimFar (8..40 m) remapped: no widening before 15 m, full far shape from 32 m. @param {number} far */
 export function kitFar(far) {
-  const t = Math.min(1, Math.max(0, far)) * KIT_FAR_SCALE;
-  return t < 1 ? t : 1;
+  const t = Math.min(1, Math.max(0, far)) * KIT_FAR_SCALE - KIT_FAR_OFFSET;
+  return t < 0 ? 0 : t > 1 ? 1 : t;
 }
 export const ENEMY_GLOW = Object.freeze({
   edge: 2.2,
@@ -165,7 +170,7 @@ const g = (n) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
  */
 const FRAG_RIM = /* glsl */ `
 if ( kitRim.a > 0.0 ) {
-	float kitFarT = clamp( kitRimFar * ${KIT_FAR_SCALE}, 0.0, 1.0 );
+	float kitFarT = clamp( kitRimFar * ${KIT_FAR_SCALE} - ${KIT_FAR_OFFSET}, 0.0, 1.0 );
 	float kitFacing = clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );
 	float kitEdge = smoothstep( mix( ${g(ENEMY_GLOW.band[0][0])}, ${g(ENEMY_GLOW.band[1][0])}, kitFarT ), mix( ${g(ENEMY_GLOW.band[0][1])}, ${g(ENEMY_GLOW.band[1][1])}, kitFarT ), 1.0 - kitFacing );
 	totalEmissiveRadiance += kitRim.rgb * ( kitRim.a * ${g(ENEMY_GLOW.edge)} * kitEdge );

@@ -18,7 +18,9 @@ export const QUALITY = Object.freeze({
   // floors every preset at 2 already) at the house threshold 1.25 / strength 0.3 — under 1 ms at
   // 1366x768 on the HD 4000 class by the audit estimate, so the floor stops reading flat.
   low: preset({ pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.4, decalMax: 64, staticLights: 1, dynamicLights: 1, aoBakeSamples: 8 }),
-  medium: preset({ pixelRatioMax: 1.25, shadowMapSize: 2048, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.7, decalMax: 128, staticLights: 4, dynamicLights: 2, aoBakeSamples: 12 }),
+  // Medium anisotropy 4 -> 8 (wave21 stills: grazing ground on drydock went to mush/repeat);
+  // medium is off the lite path, and anisotropy costs filter taps at grazing angles only.
+  medium: preset({ pixelRatioMax: 1.25, shadowMapSize: 2048, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 8, particleScale: 0.7, decalMax: 128, staticLights: 4, dynamicLights: 2, aoBakeSamples: 12 }),
   high: preset({ pixelRatioMax: 1.5, shadowMapSize: 2048, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 8, particleScale: 1.0, decalMax: 256, staticLights: 6, dynamicLights: 3, aoBakeSamples: 16 }),
   ultra: preset({ pixelRatioMax: 2.0, shadowMapSize: 4096, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 16, particleScale: 1.3, decalMax: 512, staticLights: 6, dynamicLights: 3, aoBakeSamples: 24 }),
 });

@@ -158,10 +158,13 @@ test('every finish id resolves and is cached per options', async () => {
   assert.equal(envOf('brass'), 1.4, 'brass env');
   assert.equal(envOf('anodized'), 1.1, 'anodized env');
   assert.equal(envOf('paint'), 0.9, 'paint env');
-  // Audit next tier: polymer 0.65 -> 0.8 — the receiver read near-black against the sky in stills;
-  // rubber (0.5) and fabric stay matte below it, so the separation the audit asked for still reads.
-  assert.equal(envOf('polymer'), 0.8, 'polymer env');
-  assert.equal(envOf('plastic'), 0.7, 'plastic env');
+  // Audit next tier: polymer 0.65 -> 0.8, then -> 1.0 (CI run 48542964936 stills: the receiver still
+  // read near-black against the sky; its diffuse also lightens 0x262729 -> 0x2f3134). Steel stays
+  // above it (1.35) and rubber (0.5)/plastic stay below, so the separation still reads.
+  assert.equal(envOf('polymer'), 1.0, 'polymer env');
+  assert.equal(m.getFinish('polymer').color.getHex(), 0x2f3134, 'polymer diffuse lightened');
+  assert.ok(envOf('steel_worn') > envOf('polymer'), 'steel still separates above polymer');
+  assert.equal(envOf('plastic'), 0.85, 'plastic env');
   assert.equal(envOf('rubber'), 0.5, 'rubber env');
   assert.equal(envOf('wood_stock'), 0.6, 'wood_stock env');
   assert.equal(envOf('glass_lens'), 1.6, 'glass_lens env stays 1.6');

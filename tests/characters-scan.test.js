@@ -492,10 +492,12 @@ test('enemy highlight (firstmin-2): a thin contour on both soldiers, no fill (th
   // A thin band: half way round the body (facing 0.5) nothing up close; far away the band widens to it.
   assert.equal(enemyGlow(0.5, 0.5, 0).rim, 0, 'thin up close');
   assert.ok(enemyGlow(0.5, 0.5, 1).rim > 0.25 * ENEMY_GLOW.edge, 'wider far away, where a soldier is a few pixels tall');
-  // Audit next tier: the band takes its far shape at 15 m, not 40 m. kitRimFar is still the
-  // 8..40 m shape remotePlayers authors; kitMaterial remaps it (32/7) inside the shader and here.
-  // far = (15-8)/(40-8) = 0.21875 is that 15 m point: already the full far contour.
-  assert.ok(Math.abs(enemyGlow(0.5, 0.5, 0.21875).rim - enemyGlow(0.5, 0.5, 1).rim) < 1e-9, 'the far band by 15 m');
+  // Wave21 stills (bodies-low, CI 48542964936): with the band at its far shape by 15 m the contour
+  // read as a glow-halo too early. kitMaterial now remaps the 8..40 m kitRimFar shape affinely
+  // (32/17, -7/17): widening starts at 15 m, full far shape at 32 m. far = (15-8)/32 = 0.21875 is
+  // still the thin near band; far = (32-8)/32 = 0.75 is the full far contour.
+  assert.equal(enemyGlow(0.5, 0.5, 0.21875).rim, 0, 'still thin at 15 m: widening only starts there');
+  assert.ok(Math.abs(enemyGlow(0.5, 0.5, 0.75).rim - enemyGlow(0.5, 0.5, 1).rim) < 1e-9, 'the far band by 32 m');
   assert.equal(enemyGlow(0.5, 0.5, 0.1).rim, 0, 'still thin at about 11 m');
   // The night lift (foundry/beacon shade): 1.2 -> 1.45, exact.
   assert.equal(ENEMY_GLOW.lift, 1.45, 'the lift');
@@ -508,7 +510,7 @@ test('enemy highlight (firstmin-2): a thin contour on both soldiers, no fill (th
   assert.equal(enemyGlow(1, 0.5, 0, ENEMY_GLOW.shade).lift, 0, 'lit at the shade limit: no lift');
   assert.ok(enemyGlow(1, 0.5, 0, ENEMY_GLOW.shade / 2).lift < near.lift / 1.5, 'half lit: less lift');
   const f = (n) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
-  const pieces = [`clamp( kitRimFar * 4.571428571428571, 0.0, 1.0 )`, `mix( ${f(ENEMY_GLOW.band[0][0])}, ${f(ENEMY_GLOW.band[1][0])}, kitFarT )`, `mix( ${f(ENEMY_GLOW.band[0][1])}, ${f(ENEMY_GLOW.band[1][1])}, kitFarT )`, `${f(ENEMY_GLOW.edge)} * kitEdge`];
+  const pieces = [`clamp( kitRimFar * 1.8823529411764706 - 0.4117647058823529, 0.0, 1.0 )`, `mix( ${f(ENEMY_GLOW.band[0][0])}, ${f(ENEMY_GLOW.band[1][0])}, kitFarT )`, `mix( ${f(ENEMY_GLOW.band[0][1])}, ${f(ENEMY_GLOW.band[1][1])}, kitFarT )`, `${f(ENEMY_GLOW.edge)} * kitEdge`];
   for (const piece of pieces) assert.ok(KIT_RIM_GLSL.includes(piece), `the contour has ${piece}`);
   assert.ok(KIT_RIM_GLSL.includes(`totalEmissiveRadiance += kitRim.rgb * ( kitRim.a * ${f(ENEMY_GLOW.edge)} * kitEdge );`), 'the contour alone: no fill');
   assert.ok(!/location/.test(KIT_RIM_GLSL), 'no dev switch');

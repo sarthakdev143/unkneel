@@ -193,8 +193,10 @@ float metalnessFactor = metalness;
 		vec2 blMuv = blUp > 0.5 ? vBlWorld.xz : vec2( vBlWorld.x + vBlWorld.z, vBlWorld.y );
 		vec4 blM1 = texture2D( blMacro, blMuv * 0.043 );
 		vec4 blM2 = texture2D( blMacro, blMuv * 0.19 + vec2( 0.37, 0.61 ) );
-		// Large-scale tone and a slight warm / cool drift break the repeat.
-		diffuseColor.rgb *= 1.0 + ( blM1.r - 0.5 ) * 0.24 + ( blM2.g - 0.5 ) * 0.12;
+		// Large-scale tone and a slight warm / cool drift break the repeat. Amplitudes raised
+		// 0.24/0.12 -> 0.30/0.16 (wave21 stills: ground repeat readable at grazing on drydock);
+		// still the same two taps, and medium+ already runs this path (lite is <4 spot lights).
+		diffuseColor.rgb *= 1.0 + ( blM1.r - 0.5 ) * 0.30 + ( blM2.g - 0.5 ) * 0.16;
 		diffuseColor.rgb *= mix( vec3( 1.035, 1.0, 0.955 ), vec3( 0.965, 1.0, 1.04 ), blM1.b );
 		roughnessFactor = clamp( roughnessFactor + ( blM2.a - 0.5 ) * 0.22 + ( blM1.g - 0.5 ) * 0.1, 0.05, 1.0 );
 		// Grime climbs walls from the floor (bake.y = metres above the ground) ...
