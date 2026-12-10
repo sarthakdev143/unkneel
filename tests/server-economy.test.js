@@ -7,7 +7,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { applyDamage } from '../server/combat.js';
-import { payRound, buyBotKit, botPick } from '../server/economy.js';
+import { payRound, buyBotKit, botPick, openBuyPhase } from '../server/economy.js';
 import { C2S } from '../shared/protocol.js';
 import { initMaps } from '../shared/maps/index.js';
 import { PHASE, HEALTH_MAX, PREROUND_MS, RESPAWN_DELAY, SPAWN_SWAP_MS } from '../shared/constants.js';
@@ -376,4 +376,56 @@ test('the pay and the shared table agree on what a round is worth', () => {
     payRound(fakeMatch([streak]), { team: 1, id: 0, draw: false });
     assert.equal(streak.credits, roundCredit(false, streak.lossStreak), 'the streak pays what the table says');
   }
+});
+
+// ------------------------------------------------------- the defuse kit ---
+
+test('F4: the defuse kit is one utility item at the shared price, sold in no loadout slot', () => {
+  assert.equal(priceOf('utility', 'defusekit'), 400);
+  assert.deepEqual(itemsFor('utility'), [{ id: 'defusekit', price: 400 }]);
+  assert.equal(priceOf('utility', 'kr7'), -1, 'a gun is not a utility');
+  assert.equal(priceOf('primary', 'defusekit'), -1, 'the kit is not a loadout gun');
+  assert.equal(priceOf('tactical', 'defusekit'), -1, 'nor a tactical');
+});
+
+test('F4: buying the kit charges once, flags the holder and leaves the loadout alone', () => {
+  const h = createHarness({ humans: 2, settings: { mode: 'bomb', botCount: 0, rounds: 5 } });
+  h.tick();
+  assert.equal(h.match.phase, PHASE.PREROUND, 'the buy phase is open');
+  const c = h.clients[0];
+  const mp = h.player(c);
+  const loadoutBefore = { ...mp.room.loadout };
+  c.send(C2S.BUY, { slot: 'utility', id: 'defusekit' });
+  c.drain();
+  assert.equal(mp.hasDefuseKit, true, 'the server flags the holder');
+  assert.equal(mp.credits, START_CREDITS - 400, 'charged the price once');
+  assert.deepEqual(mp.room.loadout, loadoutBefore, 'the kit is not a loadout slot: guns unchanged');
+  // Buying it again in the same buy phase is a no-op, never a second charge.
+  c.send(C2S.BUY, { slot: 'utility', id: 'defusekit' });
+  c.drain();
+  assert.equal(mp.credits, START_CREDITS - 400, 'no double charge');
+  assert.equal(mp.hasDefuseKit, true);
+});
+
+test('F4: a player who cannot pay gets no kit and keeps every credit', () => {
+  const h = createHarness({ humans: 2, settings: { mode: 'bomb', botCount: 0, rounds: 5 } });
+  h.tick();
+  const c = h.clients[0];
+  const mp = h.player(c);
+  mp.credits = 100;
+  c.send(C2S.BUY, { slot: 'utility', id: 'defusekit' });
+  c.drain();
+  assert.equal(mp.credits, 100);
+  assert.notEqual(mp.hasDefuseKit, true, 'no flag without payment');
+});
+
+test('F4: the kit is forgotten when the next buy phase opens, and bots buy it too', () => {
+  const p = fakePlayer(21, 1, { credits: 5000, isBot: true });
+  buyBotKit(p, 1);
+  assert.equal(p.hasDefuseKit, true, 'a bot that can pay buys the kit (utility slot)');
+  const human = fakePlayer(22, 1);
+  human.hasDefuseKit = true;
+  human.paid = { primary: 100, secondary: 0, tactical: 0 };
+  openBuyPhase(fakeMatch([human]));
+  assert.equal(human.hasDefuseKit, false, 'the kit does not carry into the next buy phase unpurchased');
 });

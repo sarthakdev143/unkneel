@@ -4,7 +4,7 @@
 // still in the right place, and the HUD draws the progress the server tells it about.
 
 import {
-  TEAM, PHASE, TICK_MS, PLANT_MS, DEFUSE_MS, BOMB_TIMER_MS, BOMB_PICKUP_RADIUS, DEFUSE_RADIUS,
+  TEAM, PHASE, TICK_MS, PLANT_MS, DEFUSE_MS, DEFUSE_KIT_MS, BOMB_TIMER_MS, BOMB_PICKUP_RADIUS, DEFUSE_RADIUS,
   BOMB_BLAST_RADIUS, BOMB_BLAST_DAMAGE,
 } from '../shared/constants.js';
 import { applyDamage } from './combat.js';
@@ -44,15 +44,56 @@ export function createBomb() {
 }
 
 /**
+ * How far above or below a reference floor an objective action still counts as on the same
+ * floor (a jump's height, never a storey): the pickup, the plant, the defuse and the site hold
+ * are volumes with a floor, not columns through the map (6.10, 6.11).
+ */
+export const SAME_FLOOR_TOLERANCE = 2;
+
+/** Site rect -> the tops of the solids under it, computed once per map (site objects are shared). */
+const _floorTops = new WeakMap();
+
+/**
+ * The heights a floor tops out at under the site's rectangle: every solid overlapping it
+ * contributes its top, so a site on a platform, a stair or a roof each has its own floors.
+ * @param {any} mapDef @param {any} site
+ * @returns {number[]}
+ */
+function siteFloorTops(mapDef, site) {
+  let tops = _floorTops.get(site);
+  if (tops) return tops;
+  tops = [];
+  for (const s of mapDef.solids || []) {
+    if (s.min[0] <= site.max[0] && s.max[0] >= site.min[0] && s.min[2] <= site.max[1] && s.max[2] >= site.min[1]) tops.push(s.max[1]);
+  }
+  _floorTops.set(site, tops);
+  return tops;
+}
+
+/**
  * Is the point inside the map's site? The site is the map's objective area (6.10): the bomb is
- * planted in it and Stronghold is held in it.
- * @param {any} mapDef @param {number} x @param {number} z
+ * planted in it and Stronghold is held in it. With a height `y` given, the point must also be on
+ * the site's floor: within SAME_FLOOR_TOLERANCE of a floor top under the rectangle. A map with
+ * no solids under its site falls back to the rectangle alone (a def with nothing to stand on
+ * has no floors to be on the wrong one of).
+ * @param {any} mapDef @param {number} x @param {number} z @param {number} [y]
  * @returns {boolean}
  */
-export function inSite(mapDef, x, z) {
+export function inSite(mapDef, x, z, y) {
   const site = mapDef && mapDef.sites && mapDef.sites[0];
   if (!site) return false;
-  return x >= site.min[0] && x <= site.max[0] && z >= site.min[1] && z <= site.max[1];
+  if (!(x >= site.min[0] && x <= site.max[0] && z >= site.min[1] && z <= site.max[1])) return false;
+  if (y === undefined) return true;
+  const tops = siteFloorTops(mapDef, site);
+  if (tops.length === 0) return true;
+  return tops.some((t) => Math.abs(y - t) <= SAME_FLOOR_TOLERANCE);
+}
+
+/** Is the player at the bomb (within `radius` on the ground and on its floor)? */
+function atBomb(p, bomb, radius) {
+  const dx = p.state.x - bomb.x;
+  const dz = p.state.z - bomb.z;
+  return dx * dx + dz * dz <= radius * radius && Math.abs(p.state.y - bomb.y) <= SAME_FLOOR_TOLERANCE;
 }
 
 /**
@@ -106,6 +147,12 @@ export function dropBomb(match, victim) {
 export function stepBomb(match) {
   const bomb = match.bomb;
   if (match.phase !== PHASE.LIVE) return;
+  // A round that opened with nobody to carry (no attacker had a body yet) is not a bomb lost:
+  // the first attacker standing in the world is given it, here, on the next tick.
+  if (bomb.state === BOMB_STATE.IDLE) {
+    assignCarrier(match);
+    return;
+  }
   if (bomb.state === BOMB_STATE.DROPPED) {
     pickup(match);
     return;
@@ -129,9 +176,7 @@ function pickup(match) {
   for (const p of match.players.values()) {
     if (!p.hasEntity || !p.state.alive) continue;
     if (p.state.team !== bomb.attackers) continue;
-    const dx = p.state.x - bomb.x;
-    const dz = p.state.z - bomb.z;
-    if (dx * dx + dz * dz > BOMB_PICKUP_RADIUS * BOMB_PICKUP_RADIUS) continue;
+    if (!atBomb(p, bomb, BOMB_PICKUP_RADIUS)) continue;
     if (!taker || p.id < taker.id) taker = p;
   }
   if (!taker) return;
@@ -141,15 +186,12 @@ function pickup(match) {
   match.emit({ type: 'bombpickup', by: taker.id });
 }
 
-/** The plant: it runs while the carrier stands in the site, and it stops when they leave it. */
+/** The plant: it runs while the carrier stands in the site, pauses while they are out, and resumes (6.10). */
 function plant(match) {
   const bomb = match.bomb;
   const carrier = match.players.get(bomb.carrierId);
   if (!carrier || !carrier.hasEntity || !carrier.state.alive) return;
-  if (!inSite(match.mapDef, carrier.state.x, carrier.state.z)) {
-    bomb.plantMs = 0;
-    return;
-  }
+  if (!inSite(match.mapDef, carrier.state.x, carrier.state.z, carrier.state.y)) return;
   if (bomb.plantMs === 0) match.emit({ type: 'bombplant', by: carrier.id });
   bomb.plantMs += TICK_MS;
   if (bomb.plantMs < PLANT_MS) return;
@@ -163,32 +205,44 @@ function plant(match) {
   match.emit({ type: 'bombplanted', by: carrier.id, x: bomb.x, y: bomb.y, z: bomb.z, endsAt: bomb.endsAt });
 }
 
-/** The defuse: it runs while a defender stands at the planted bomb, and it is lost when they die. */
+/**
+ * The defuse: the progress belongs to its owner (6.10). It pauses while the owner is away from
+ * the bomb and no other defender can take it over; it is lost when the owner dies (or leaves).
+ * A fresh owner is the lowest-id defender at the bomb. The kit (6.9) shortens the owner's time.
+ */
 function defuse(match) {
   const bomb = match.bomb;
-  let defuser = null;
-  for (const p of match.players.values()) {
-    if (!p.hasEntity || !p.state.alive) continue;
-    if (p.state.team !== bomb.defenders) continue;
-    const dx = p.state.x - bomb.x;
-    const dz = p.state.z - bomb.z;
-    if (dx * dx + dz * dz > DEFUSE_RADIUS * DEFUSE_RADIUS) continue;
-    if (!defuser || p.id < defuser.id) defuser = p;
-  }
-  if (!defuser) {
-    bomb.defuseMs = 0;
+  let owner = bomb.defuseBy ? match.players.get(bomb.defuseBy) || null : null;
+  if (owner && (!owner.hasEntity || !owner.state.alive || owner.state.team !== bomb.defenders)) {
+    owner = null;
     bomb.defuseBy = 0;
+    bomb.defuseMs = 0;
+  }
+  if (!owner) {
+    let candidate = null;
+    for (const p of match.players.values()) {
+      if (!p.hasEntity || !p.state.alive) continue;
+      if (p.state.team !== bomb.defenders) continue;
+      if (!atBomb(p, bomb, DEFUSE_RADIUS)) continue;
+      if (!candidate || p.id < candidate.id) candidate = p;
+    }
+    if (!candidate) {
+      bomb.defuseMs = 0;
+      bomb.defuseBy = 0;
+      return;
+    }
+    owner = candidate;
+    bomb.defuseBy = owner.id;
+    bomb.defuseMs = 0;
+    match.emit({ type: 'bombdefuse', by: owner.id });
+  } else if (!atBomb(owner, bomb, DEFUSE_RADIUS)) {
     return;
   }
-  if (bomb.defuseBy !== defuser.id) {
-    bomb.defuseBy = defuser.id;
-    bomb.defuseMs = 0;
-    match.emit({ type: 'bombdefuse', by: defuser.id });
-  }
   bomb.defuseMs += TICK_MS;
-  if (bomb.defuseMs < DEFUSE_MS) return;
+  const need = owner.hasDefuseKit ? DEFUSE_KIT_MS : DEFUSE_MS;
+  if (bomb.defuseMs < need) return;
   bomb.state = BOMB_STATE.DEFUSED;
-  match.emit({ type: 'bombdefused', by: defuser.id });
+  match.emit({ type: 'bombdefused', by: owner.id });
 }
 
 /** The detonation: everyone inside it takes the blast, and the attackers take the round. */

@@ -50,10 +50,10 @@
   color: var(--bl-color-text-2);
 }
 
-/* The three columns, one per slot of the kit. */
+/* The columns, one per buy slot: the loadout's three and the utility (the defuse kit). */
 .sh-buy__cols {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: calc(22 * var(--u));
 }
 .sh-buy__col {

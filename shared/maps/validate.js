@@ -44,12 +44,17 @@ function pointInSolid(s, x, y, z) {
 /**
  * Check a MapDef. Returns a list of human readable problems (empty = valid).
  * Checks: ids, bounds, every solid (size, surface, sane position), props,
- * decals, light count, zones, spawn counts, every spawn inside the bounds,
+ * decals, light count, zones, sites, spawn counts, every spawn inside the bounds,
  * standing on something and clear of solids, and (when `sealed`) that every
- * face of the bounds is covered by player-blocking solids.
+ * face of the bounds is covered by player-blocking solids. Sites: at least one
+ * is required of a full validation (the objective area 6.10/6.11 needs), and
+ * every declared site is a real rectangle inside the bounds. A loose unit-pad
+ * validation (spawn minimums or `sealed` given away) may omit sites entirely -
+ * a test pad is not a map - but a site it declares is still checked; `requireSites`
+ * forces the demand either way.
  * @param {MapDef} def
- * @param {{minTeamSpawns?: number, minFfaSpawns?: number, sealed?: boolean}} [opts]
- *   defaults: MIN_TEAM_SPAWNS, MIN_FFA_SPAWNS, sealed true
+ * @param {{minTeamSpawns?: number, minFfaSpawns?: number, sealed?: boolean, requireSites?: boolean}} [opts]
+ *   defaults: MIN_TEAM_SPAWNS, MIN_FFA_SPAWNS, sealed true, sites required unless loosened
  * @returns {string[]}
  */
 export function validateMap(def, opts = {}) {
@@ -136,6 +141,29 @@ export function validateMap(def, opts = {}) {
     if (!(z.max[0] > z.min[0] && z.max[1] > z.min[1])) problems.push(`zone ${i} (${z.id}): degenerate`);
     if (zoneIds.has(z.id)) problems.push(`zone ${i}: duplicate id "${z.id}"`);
     zoneIds.add(z.id);
+  });
+  // Sites (6.10, 6.11): the objective area a bomb is planted in and a hold is counted in. A full
+  // validation requires at least one; every declared site must be a rectangle inside the bounds
+  // (a site outside the sealed volume could never be stood in, and one degenerate never held).
+  const needSites = opts.requireSites === true
+    || (opts.minTeamSpawns === undefined && opts.minFfaSpawns === undefined && opts.sealed === undefined);
+  const sites = def.sites || [];
+  if (needSites && sites.length === 0) problems.push('sites: at least one site is required');
+  const siteIds = new Set();
+  sites.forEach((s, i) => {
+    const tag = `site ${i} (${s.id})`;
+    const rect = Array.isArray(s.min) && Array.isArray(s.max) && s.min.length === 2 && s.max.length === 2
+      && s.min.every(Number.isFinite) && s.max.every(Number.isFinite);
+    if (!rect) {
+      problems.push(`${tag}: malformed rectangle`);
+      return;
+    }
+    if (!(s.max[0] > s.min[0] && s.max[1] > s.min[1])) problems.push(`${tag}: degenerate`);
+    if (s.min[0] < b.min[0] || s.max[0] > b.max[0] || s.min[1] < b.min[2] || s.max[1] > b.max[2]) {
+      problems.push(`${tag}: outside the bounds`);
+    }
+    if (siteIds.has(s.id)) problems.push(`${tag}: duplicate id "${s.id}"`);
+    siteIds.add(s.id);
   });
   if (!def.cinematic || def.cinematic.length < 2) problems.push('cinematic needs at least 2 shots');
 

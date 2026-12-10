@@ -18,13 +18,14 @@ import { dialog } from './frame.js';
 import { button } from './controls.js';
 import { armClick } from './menuNav.js';
 
-/** The board's three columns, in the order the kit has them. */
-const SLOT_TITLE = Object.freeze({ primary: 'Primary', secondary: 'Sidearm', tactical: 'Tactical' });
+/** The board's columns, in the order the kit has them (the last is the one-off utility, 6.9). */
+const SLOT_TITLE = Object.freeze({ primary: 'Primary', secondary: 'Sidearm', tactical: 'Tactical', utility: 'Utility' });
 /** The tactical's short name: the full one ("Smoke Grenade") is too long for a row. */
 const TACTICAL_NAME = Object.freeze({ flash: 'Flash', smoke: 'Smoke' });
 
 /** What an item is called on the board. */
 function nameOf(slot, id) {
+  if (slot === 'utility') return id === 'defusekit' ? 'Defuse kit' : id;
   if (slot === 'tactical') return TACTICAL_NAME[id] || EQUIPMENT[id]?.name || id;
   return WEAPONS[id]?.name || id;
 }

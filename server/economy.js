@@ -4,7 +4,7 @@
 // (the server charges them). This is the server's half of it: the ledger on a MatchPlayer,
 // the pay at the end of a round, the buy in the pre-round and the bots' own shopping.
 
-import { BUY_SLOTS, KILL_CREDITS, START_CREDITS, capCredits, itemsFor, priceOf, purchase, roundCredit } from '../shared/economy.js';
+import { BUY_SLOTS, DEFUSE_KIT_ID, DEFUSE_KIT_PRICE, KILL_CREDITS, START_CREDITS, capCredits, itemsFor, priceOf, purchase, roundCredit } from '../shared/economy.js';
 import { hash3 } from '../shared/math.js';
 import { ERR } from '../shared/constants.js';
 import { sanitizeLoadout } from '../shared/loadouts.js';
@@ -14,7 +14,7 @@ import { S2C } from '../shared/protocol.js';
  * The ledger a player carries into a match (CONTRACT 6.9): the balance, the loss streak, what
  * was paid for the kit in the buy phase in play, and the match's kill total when the round in
  * play opened.
- * @returns {{credits: number, lossStreak: number, paid: {primary: number, secondary: number, tactical: number}, roundKillsBase: number}}
+ * @returns {{credits: number, lossStreak: number, paid: {primary: number, secondary: number, tactical: number}, hasDefuseKit: boolean, roundKillsBase: number}}
  */
 export function createLedger() {
   return {
@@ -22,6 +22,8 @@ export function createLedger() {
     lossStreak: 0,
     /** Slot -> the credits paid for the item in that slot in this buy phase (0 for the kit the player brought). */
     paid: { primary: 0, secondary: 0, tactical: 0 },
+    /** The defuse kit bought this buy phase (6.10): server-side only, never on the wire or in a loadout. */
+    hasDefuseKit: false,
     /** The player's match kill total when the round in play opened: the round's kills are the difference. */
     roundKillsBase: 0,
   };
@@ -76,6 +78,19 @@ export function sendLedgers(match) {
  * @returns {{ok: boolean, code?: string, message?: string, credits?: number, loadout?: object, unchanged?: boolean}}
  */
 export function buyItem(p, slot, id) {
+  // The defuse kit (6.10): a one-off utility, not a loadout slot. Buying it flags the holder for
+  // this buy phase and charges the price once; the loadout is untouched (`unchanged`, so the room
+  // does not re-equip the player for a purchase that changed no gun).
+  if (slot === 'utility') {
+    if (id !== DEFUSE_KIT_ID) return { ok: false, code: ERR.BAD_MESSAGE, message: 'That item cannot be bought.' };
+    const loadout = sanitizeLoadout(p.room.loadout);
+    if (p.hasDefuseKit) return { ok: true, credits: p.credits, loadout, unchanged: true };
+    const kit = purchase(p.credits, DEFUSE_KIT_PRICE, 0);
+    if (!kit.ok) return { ok: false, code: ERR.NOT_ALLOWED, message: 'Not enough credits.' };
+    p.credits = kit.credits;
+    p.hasDefuseKit = true;
+    return { ok: true, credits: p.credits, loadout, unchanged: true };
+  }
   const price = priceOf(slot, id);
   if (price < 0) return { ok: false, code: ERR.BAD_MESSAGE, message: 'That item cannot be bought.' };
   const loadout = sanitizeLoadout(p.room.loadout);
@@ -144,6 +159,8 @@ export function payRound(match, winner) {
 export function openBuyPhase(match) {
   for (const p of match.players.values()) {
     p.paid = { primary: 0, secondary: 0, tactical: 0 };
+    // The defuse kit is bought per buy phase (6.9): an unpurchased one does not carry over.
+    p.hasDefuseKit = false;
     p.roundKillsBase = p.score.kills || 0;
   }
 }

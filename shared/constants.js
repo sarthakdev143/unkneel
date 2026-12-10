@@ -727,6 +727,8 @@ export const AMMO_DROP_CAP = 16;
 /** The bomb (Demolition, 6.10). The plant and the defuse run on their own: no key, no button. */
 export const PLANT_MS = 4000;
 export const DEFUSE_MS = 7000;
+/** The defuse with a bought defuse kit (Demolition, 6.9/6.10): the kit's whole point. */
+export const DEFUSE_KIT_MS = 3500;
 /** The bomb's own clock, from the plant to the detonation. */
 export const BOMB_TIMER_MS = 40000;
 /** How far the detonation reaches, and what it takes of a body inside it. */

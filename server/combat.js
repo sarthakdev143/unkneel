@@ -362,7 +362,14 @@ function blowProp(match, index, by) {
     minDamage: PROP_BLAST.minDamage * def.blast,
   };
   match.addBlast(prop.x, y, prop.z, blast.radius, match.time + BLAST_AVOID_MS);
-  for (const target of match.players.values()) propBlastOne(match, target, blast, prop.x, y, prop.z, by);
+  // As a frag does (6.4b): the blast hurts enemies and the player who set it off, never a
+  // teammate of theirs - and a teammate it never touches is never scored on (scoring.js).
+  const teams = match.mode.hasTeams;
+  const creditTeam = shooter ? shooter.state.team : 0;
+  for (const target of match.players.values()) {
+    if (teams && creditTeam && target.id !== by && target.state.team === creditTeam) continue;
+    propBlastOne(match, target, blast, prop.x, y, prop.z, by);
+  }
 }
 
 /**
@@ -379,14 +386,12 @@ export function damageProp(match, index, amount, by) {
   const left = (match.propHp.get(index) ?? def.hp) - amount;
   if (left > 0) {
     match.propHp.set(index, left);
-    match.propCredit.set(index, by);
     return;
   }
   match.propHp.delete(index);
   match.destroyedProps.add(index);
-  const credit = match.propCredit.get(index) ?? by;
-  match.propCredit.delete(index);
-  blowProp(match, index, credit);
+  // The credit is the player whose shot hit it last (6.4b): the finishing shot, this one.
+  blowProp(match, index, by);
 }
 
 /**

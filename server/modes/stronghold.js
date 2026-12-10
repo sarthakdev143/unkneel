@@ -7,6 +7,7 @@
 // hazards and the last death, so nobody spawns in front of a gun.
 
 import { TEAM, PHASE, TICK_MS, HOLD_POINT_MS } from '../../shared/constants.js';
+import { inSite } from '../bomb.js';
 
 /** Reused by getWinner (called every live tick): read it, never keep it. */
 const _winner = { done: false, reason: 'time', draw: false, winnerTeam: TEAM.NONE, winnerId: 0 };
@@ -92,9 +93,8 @@ export const stronghold = {
     let bravo = 0;
     for (const p of match.players.values()) {
       if (!p.hasEntity || !p.state.alive) continue;
-      const x = p.state.x;
-      const z = p.state.z;
-      if (x < site.min[0] || x > site.max[0] || z < site.min[1] || z > site.max[1]) continue;
+      // Inside the site means on its floor (6.11): a player a storey above its rectangle holds nothing.
+      if (!inSite(match.mapDef, p.state.x, p.state.z, p.state.y)) continue;
       if (p.state.team === TEAM.ALPHA) alpha += 1;
       else if (p.state.team === TEAM.BRAVO) bravo += 1;
     }

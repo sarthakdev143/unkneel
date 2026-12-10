@@ -55,6 +55,8 @@ export function createFlowState() {
     lastLeadAt: -Infinity,
     /** Bit per team that already had its NEAR_VICTORY. */
     nearMask: 0,
+    /** The match clock ran out in a round still undecided: this tick was given to the round (6.8). */
+    expiryDeferred: false,
     hadOpposition: false,
     aloneSince: 0,
   };
@@ -362,12 +364,10 @@ export function stepPhase(match) {
       announce(match, ANNOUNCE.MATCH_LIVE, 0, 0);
       return false;
     case PHASE.LIVE: {
-      const w = match.mode.getWinner(match);
-      if (w.done) {
-        enterPost(match, w.reason, w.draw, w.winnerTeam, w.winnerId);
-        return true;
-      }
-      // A mode played in rounds (6.8): the round that has just ended is scored, and the break begins.
+      // A mode played in rounds (6.8): the round that has just ended is scored first, and the
+      // match's own end is judged on the scored board - a round decided on the match's final
+      // tick (the bomb's own clock expiring with it, a last kill this tick) counts in full,
+      // exactly as the pre-round judges the clock before opening a round nobody will fight.
       if (match.mode.rounds) {
         const r = match.mode.roundWinner(match);
         if (r) {
@@ -382,6 +382,25 @@ export function stepPhase(match) {
           // The break opens: everyone is back in the world for the next round.
           beginBreak(match);
           return false;
+        }
+        const w = match.mode.getWinner(match);
+        if (w.done) {
+          // The clock ran out with the round still undecided - but this very tick has not been
+          // stepped yet (the bomb may detonate or be defused on it, its last defender may fall
+          // in it). Give the tick its step: next tick roundWinner scores what it decided, or
+          // the clock ends the match on the board as it stands. One tick, never two.
+          if (w.reason === 'time' && !flow.expiryDeferred) {
+            flow.expiryDeferred = true;
+            return false;
+          }
+          enterPost(match, w.reason, w.draw, w.winnerTeam, w.winnerId);
+          return true;
+        }
+      } else {
+        const w = match.mode.getWinner(match);
+        if (w.done) {
+          enterPost(match, w.reason, w.draw, w.winnerTeam, w.winnerId);
+          return true;
         }
       }
       if (!flow.minuteWarned && match.matchEndsAt - time <= 60000) {

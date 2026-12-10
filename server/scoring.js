@@ -174,7 +174,11 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz)
   const s = victim.state;
   const time = match.time;
   const suicide = killerId === victim.id;
-  const killer = killerId && !suicide ? match.players.get(killerId) || null : null;
+  let killer = killerId && !suicide ? match.players.get(killerId) || null : null;
+  // No score for a same-team kill (6.4b): the death stands, but it is nobody's kill - no
+  // points, streak, medals or assists are credited for a teammate (the blast paths already
+  // spare teammates; this is the bookkeeping's own gate, whatever the damage's road here was).
+  if (killer && match.mode.hasTeams && killer.state.team === s.team) killer = null;
   let dx = s.x - sx;
   let dz = s.z - sz;
   const len = Math.sqrt(dx * dx + dz * dz);

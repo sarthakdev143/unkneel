@@ -33,8 +33,15 @@ export function capCredits(credits) {
   return Math.min(CREDIT_CAP, credits);
 }
 
-/** The three slots a kit has, in the order the board shows them. */
-export const BUY_SLOTS = Object.freeze(['primary', 'secondary', 'tactical']);
+/**
+ * The slots the buy board sells, in the order it shows them: the loadout's three, plus `utility`
+ * for the one-off purchases (the defuse kit, 6.9) that are no part of a loadout. The kit is bought
+ * per buy phase and flagged on the player server-side; it never enters a loadout.
+ */
+export const BUY_SLOTS = Object.freeze(['primary', 'secondary', 'tactical', 'utility']);
+/** The defuse kit's id and price (Valorant's 400): holders defuse in DEFUSE_KIT_MS, not DEFUSE_MS. */
+export const DEFUSE_KIT_ID = 'defusekit';
+export const DEFUSE_KIT_PRICE = 400;
 
 /**
  * What every item costs. The P9 is free: it is the sidearm every operator has, and a sidearm that
@@ -58,6 +65,8 @@ export const PRICES = Object.freeze({
   // the tacticals
   flash: 250,
   smoke: 300,
+  // the utility: the defuse kit (6.10), holders defuse at DEFUSE_KIT_MS
+  defusekit: DEFUSE_KIT_PRICE,
 });
 
 /**
@@ -95,6 +104,7 @@ export function priceOf(slot, id) {
   if (slot === 'primary') return PRIMARY_IDS.includes(id) ? price : -1;
   if (slot === 'secondary') return SECONDARY_IDS.includes(id) ? price : -1;
   if (slot === 'tactical') return TACTICAL_IDS.includes(id) ? price : -1;
+  if (slot === 'utility') return id === DEFUSE_KIT_ID ? price : -1;
   return -1;
 }
 
@@ -104,7 +114,7 @@ export function priceOf(slot, id) {
  * @returns {Array<{id: string, price: number}>}
  */
 export function itemsFor(slot) {
-  const ids = slot === 'primary' ? PRIMARY_IDS : slot === 'secondary' ? SECONDARY_IDS : slot === 'tactical' ? TACTICAL_IDS : [];
+  const ids = slot === 'primary' ? PRIMARY_IDS : slot === 'secondary' ? SECONDARY_IDS : slot === 'tactical' ? TACTICAL_IDS : slot === 'utility' ? [DEFUSE_KIT_ID] : [];
   const out = [];
   for (const id of ids) {
     const price = priceOf(slot, id);

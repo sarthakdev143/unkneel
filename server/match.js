@@ -20,7 +20,7 @@ import { classic } from './modes/classic.js';
 import { deathmatch } from './modes/deathmatch.js';
 import { demolition } from './modes/demolition.js';
 import { stronghold } from './modes/stronghold.js';
-import { createBomb, stepBomb } from './bomb.js';
+import { createBomb, stepBomb, dropBomb } from './bomb.js';
 import { bountyOnLeave } from './bounty.js';
 import { botDifficulty } from './accounts/rating.js';
 
@@ -52,8 +52,6 @@ export class Match {
     this.world = createWorld(mapDef);
     /** @type {Map<number, number>} prop index -> the hit points it has left */
     this.propHp = new Map();
-    /** @type {Map<number, number>} prop index -> the player whose shot hit it last (the credit) */
-    this.propCredit = new Map();
     /** @type {Set<number>} the props that have burnt */
     this.destroyedProps = new Set();
     this.settings = { ...settings };
@@ -229,6 +227,14 @@ export class Match {
     if (!p) return;
     // MOST WANTED: a holder who leaves takes no bounty with it (6.4 "Bounty"; after the result nothing moves).
     if (this.phase !== PHASE.POST) bountyOnLeave(this, p);
+    // The bomb is never lost (6.10): a carrier who leaves, is kicked, idles out or is dropped
+    // for a human leaves it where they stood, exactly as a fallen carrier does. A defuse owned
+    // by the departed is lost with them, as it is when its owner dies.
+    dropBomb(this, p);
+    if (this.bomb.defuseBy === id) {
+      this.bomb.defuseMs = 0;
+      this.bomb.defuseBy = 0;
+    }
     try {
       p.brain?.dispose();
     } catch {
