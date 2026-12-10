@@ -47,6 +47,8 @@ function drawRound() {
 export const demolition = {
   id: 'bomb',
   hasTeams: true,
+  /** Teammate revive (6.4 Revive): a downed carrier keeps the bomb; the plant pauses (6.10). */
+  revive: true,
   /** The match is a series of rounds (6.8). */
   rounds: true,
 

@@ -318,8 +318,9 @@ export class Locomotion {
     this.gaitYaw = lerp(gaitTarget, this.gaitYaw, decay(12, dt));
     this.hipYaw = lerp(Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, this.gaitYaw * 0.55)), this.hipYaw, decay(10, dt));
     // The kneel: a crouch that has stopped comes down onto the knee, whatever is left of the speed.
-    const kneelTarget = S.crouch * (1 - smooth((speed - 0.25) / 0.5)) * (grounded ? 1 : 0);
-    this.kneel = lerp(kneelTarget, this.kneel, decay(9, dt));
+    // A downed player (S.down, teammate revive) is on the knee at any speed, and comes down quicker.
+    const kneelTarget = Math.max(S.crouch * (1 - smooth((speed - 0.25) / 0.5)), S.down || 0) * (grounded ? 1 : 0);
+    this.kneel = lerp(kneelTarget, this.kneel, decay(S.down > 0.5 ? 14 : 9, dt));
     this.run = lerp(this.gait ? 1 : 0, this.run, decay(10, dt));
     if (grounded && !this.grounded) touchDown(this);
     this.grounded = grounded;

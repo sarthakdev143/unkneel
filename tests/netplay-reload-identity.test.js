@@ -65,6 +65,10 @@
 // 2026-12-10 (PROTOCOL 33): `buildId` and `protocol` only again (PROTOCOL 32, then the Hardpoint
 // constants at 33, in BUILD_ID); rewritten with RELOAD_GOLDEN=write, every stream hash, the ammo and
 // the events came out as before (leaf-diff: buildId and protocol alone).
+// 2026-12-10 (teammate revive, PROTOCOL 34, SIM_REVISION 7): `buildId` and `protocol` again, and the
+// `pred`/`server` streams of both guns (PlayerState.downed returns: 74 wire elements); rewritten with
+// RELOAD_GOLDEN=write, the sent bytes, the ammo and the events came out as before (leaf-diff: buildId,
+// protocol, pred and server streams alone).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

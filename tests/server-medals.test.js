@@ -34,9 +34,12 @@ function place(p, x, y, z, yaw = 0) {
 
 function revive(p) {
   p.state.alive = true;
+  p.state.downed = false;
   p.state.health = HEALTH_MAX;
   p.state.spawnProt = 0;
   p.hasEntity = true;
+  p.bleedAt = 0;
+  p.revivedThisLife = false;
 }
 
 /** Events emitted while `fn` runs. */
@@ -50,7 +53,11 @@ function capture(match, fn) {
 function kill(match, killer, victim, cause = 'kr7', zone = ZONE.TORSO) {
   revive(victim);
   const k = killer.state;
-  const ev = capture(match, () => applyDamage(match, victim, killer.id, 300, cause, zone, victim.state.x, victim.state.y + 1, victim.state.z, k.x, k.y + 1.6, k.z));
+  const ev = capture(match, () => {
+    applyDamage(match, victim, killer.id, 300, cause, zone, victim.state.x, victim.state.y + 1, victim.state.z, k.x, k.y + 1.6, k.z);
+    // Revive (34): a body/blast drop in a team mode leaves them on their knees; finish them.
+    if (victim.state.downed) applyDamage(match, victim, killer.id, 300, cause, zone, victim.state.x, victim.state.y + 1, victim.state.z, k.x, k.y + 1.6, k.z);
+  });
   return ev.find((e) => e.type === 'kill') || null;
 }
 const has = (ev, bit) => (ev.medals & bit) !== 0;

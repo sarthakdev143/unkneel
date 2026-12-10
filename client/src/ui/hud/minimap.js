@@ -10,7 +10,7 @@
 // frame slower than the ping (a software renderer) never loses it.
 
 import { EV } from '../../../../shared/events.js';
-import { MINIMAP_FIRE_PING, BOUNTY } from '../../../../shared/constants.js';
+import { MINIMAP_FIRE_PING, BOUNTY, PFLAG } from '../../../../shared/constants.js';
 import { h, textCell, flag, cssVar } from './util.js';
 import { bakeMap } from './minimapBake.js';
 
@@ -324,6 +324,21 @@ export function createMinimap(hud) {
         }
       } else {
         dot(x, y, (far ? 2.2 : 3.2) * unit, friendly, far ? 0.75 : 1);
+        // Teammate revive (6.4): a downed ally pulses a cross over their dot, so it can be found.
+        if ((r.flags & PFLAG.DOWNED) !== 0) {
+          const pulse = 0.5 + 0.5 * Math.sin(S.now * 0.01);
+          const s = (4.5 + pulse * 2.5) * unit;
+          g.globalAlpha = 0.45 + pulse * 0.55;
+          g.strokeStyle = friendly;
+          g.lineWidth = 1.6 * unit;
+          g.beginPath();
+          g.moveTo(x - s, y);
+          g.lineTo(x + s, y);
+          g.moveTo(x, y - s);
+          g.lineTo(x, y + s);
+          g.stroke();
+          g.globalAlpha = alpha;
+        }
         if (!far) {
           // Heading tick: the teammate's forward (-sin yaw, -cos yaw) in the rotated frame.
           const fx = -Math.sin(r.yaw);
@@ -431,6 +446,8 @@ export function createMinimap(hud) {
           if (pingUntil[r.id & 255] > S.now) animating = true;
           continue;
         }
+        // A downed ally's cross pulses: the dial keeps drawing while one is down.
+        if (!r.enemy && (r.flags & PFLAG.DOWNED) !== 0) animating = true;
         sig = (Math.imul(sig, 31) + Math.round(r.x * 16)) | 0;
         sig = (Math.imul(sig, 31) + Math.round(r.z * 16)) | 0;
         sig = (Math.imul(sig, 31) + Math.round(r.yaw * 40)) | 0;

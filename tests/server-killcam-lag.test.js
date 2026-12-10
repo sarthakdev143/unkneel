@@ -118,6 +118,10 @@ test('a frag kill in the same tick as a human\'s rewound shot carries lag 0; so 
   shootAt(h, a, shooter, victim, 200);
   a.pitch = 1.2;
   spawnProjectile(match, thrower, { kind: 'frag', ox: victim.state.x, oy: victim.state.y + 0.3, oz: victim.state.z, vx: 0, vy: 0, vz: 0, fuse: 0.001 });
+  // Revive (34): the first blast drops the 1 hp victim; a second lethal blast finishes them
+  // (a further grenade here may not reach past the cover for 30 damage, so it is applied directly).
+  h.runUntil(() => victim.state.downed, 2);
+  applyDamage(match, victim, thrower.id, 500, 'frag', ZONE.NONE, victim.state.x, victim.state.y + 0.3, victim.state.z, victim.state.x, victim.state.y + 0.3, victim.state.z);
   h.runUntil(() => killsOf(match, victim.id, from).length > 0, 2);
   const kill = killsOf(match, victim.id, from)[0];
   assert.equal(kill.killer, thrower.id, 'the grenade\'s');

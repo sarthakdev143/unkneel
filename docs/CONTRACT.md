@@ -896,6 +896,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > cooldown - swingTime of meleeKind)
  * @property {number} meleeKind       MELEE_KIND.* of the running (or last) melee: QUICK (V), SLASH (fire) or STAB (ADS) with the knife
  * @property {number} meleeBuffer     a melee press remembered during the cooldown, after the strike (5.3 rule 3): 0 none, else MELEE_KIND.* + 1
+ * @property {boolean} downed         teammate revive (6.4): on the knees with the sidearm until a teammate revives them, they are finished or they bleed out
  */
 /**
  * @typedef {Object} ShotAction  one trigger pull (all pellets)
@@ -1513,7 +1514,24 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} warn      true: the 10 s warning (the old hill still scores); false: the switch
  * @property {number} rotatesAt  server ms at which `next` becomes the scoring hill
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent|BombCarryEvent|BombDropEvent|BombPickupEvent|BombPlantEvent|BombPlantedEvent|BombDefuseEvent|BombDefusedEvent|BombExplodeEvent|SiteChangeEvent) & EventStamp} GameEvent */
+/**
+ * Teammate revive (6.4, PROTOCOL 34): a player dropped to the knees by lethal body, limb or
+ * blast damage. `bleedEndsAt` is server ms: when they bleed out (credited to `by`, the dropper;
+ * a self-inflicted drop bleeds out as a suicide, `by` the victim's own id).
+ * @typedef {Object} DownEvent
+ * @property {'down'} type
+ * @property {number} id
+ * @property {number} by
+ * @property {number} bleedEndsAt  server ms
+ */
+/**
+ * Teammate revive (6.4, PROTOCOL 34): a downed player stood back up by a teammate's channel.
+ * @typedef {Object} RevivedEvent
+ * @property {'revived'} type
+ * @property {number} id  the player revived
+ * @property {number} by  the teammate who revived them
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|RevivedEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent|BombCarryEvent|BombDropEvent|BombPickupEvent|BombPlantEvent|BombPlantedEvent|BombDefuseEvent|BombDefusedEvent|BombExplodeEvent|SiteChangeEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1740,6 +1758,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} firing     fired within FIRING_FLAG_MS
  * @property {boolean} newcomer   RISE: the human of a newcomer's guided match (MatchPlayer.newcomer), finished gently (6.6)
  * @property {boolean} wanted     MOST WANTED: it holds the bounty (6.4 "Bounty"); a bot fights it first when the choice is close (6.6)
+ * @property {boolean} downed     teammate revive (6.4): on the knees with the sidearm (PlayerState.downed); still alive, still engageable
  */
 /**
  * @typedef {Object} HeardSound
@@ -1812,6 +1831,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {Record<CauseId, number>} killsBy  kills per cause
  * @property {Record<string, number>} medals  medal and streak step id -> times earned (ResultRow.medals; shared/medals.js medalXp prices each)
  * @property {number} [killXp]   what its kills earned, each priced by xpForKill as it happened (server/accounts/rules.js); absent = XP.KILL a kill
+ * @property {number} [revives]  teammates revived (6.4 Revive); absent = 0
+ * @property {number} [reviveXp] what its revives earned, XP.REVIVE each banked as it happened (server/accounts/rules.js); absent = XP.REVIVE a revive
  * @property {number} bounties   MOST WANTED bounties this player ended (6.4 "Bounty")
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
@@ -1820,7 +1841,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 /**
  * One line of the post-match XP breakdown.
  * @typedef {Object} XpLine
- * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'dailySet'|'confirms'|'denies'|'bounty'} key
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'dailySet'|'confirms'|'denies'|'bounty'|'revive'} key
  * @property {string} label
  * @property {number} count
  * @property {number} xp
@@ -2352,10 +2373,10 @@ column following as sv. Rows are in the order of the Snapshot's lists.
 | 19 | `stamina` | `n` | 44 | `slot` | `n` | 70 | `meleeTimer` | `n` |
 | 20 | `staminaDelay` | `n` | 45 | `nextSlot` | `n` | 71 | `meleeKind` | `n` |
 | 21 | `winded` | `b` | 46 | `switchTimer` | `n` | 72 | `meleeBuffer` | `n` |
-| 22 | `sliding` | `b` | 47–48 | `ammo` | `n2` |  |  |  |
+| 22 | `sliding` | `b` | 47–48 | `ammo` | `n2` | 73 | `downed` | `b` |
 | 23 | `slideTimer` | `n` | 49–50 | `reserve` | `n2` |  |  |  |
 
-Total wire length: 73 elements.
+Total wire length: 74 elements.
 
 Event layouts (`[code, age, ...fields]`; kinds: `i` integer, `b` 0/1, `p` position in cm, `r`
 angle in mrad, `d` value ×10, `u` value ×100, `a` integer array, `E` flat `[x, y, z, kind]` per
@@ -2389,6 +2410,8 @@ pellet with positions in cm). The table lists the fields after `age`:
 | `bombdefused` | 30 | `by:i` |
 | `bombexplode` | 31 | `x:p` `y:p` `z:p` |
 | `sitechange` | 32 | `site:i` `next:i` `warn:b` `rotatesAt:i` |
+| `down` | 33 | `id:i` `by:i` `bleedEndsAt:i` |
+| `revived` | 34 | `id:i` `by:i` |
 
 ### 4.6 `shared/protocol.js` API
 
@@ -2983,7 +3006,11 @@ export { getEyePos, eyeHeight };
 ```
 
 `stepPlayer` order (fixed): (1) `state.yaw / pitch = cmd.yaw / pitch`; if `!state.alive` skip to
-5; (2) `stepMovement`; (3) `stepWeapons`; (4) `spawnProt` counts down, and is set to 0 at once
+5; (2a) if `state.downed` (teammate revive, 6.4), movement and weapons step on a copy of the cmd
+keeping only `DOWNED_BUTTONS` (`FIRE | ADS | RELOAD`), with `CROUCH` forced (the kneel) and slot 1
+(the sidearm) asked for: a downed player turns, aims, fires and reloads sidearm-only, and cannot
+walk, sprint, jump, lean, knife, throw or switch; (2) `stepMovement`; (3) `stepWeapons`;
+(4) `spawnProt` counts down, and is set to 0 at once
 when `out.fired`, `out.meleeStart` or `out.thrown`; (5) `state.prevButtons = cmd.buttons`,
 `state.lastSeq = cmd.seq`. The caller calls `resetSimOut(out)` first.
 
@@ -3296,6 +3323,7 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/modes/demolition.js` | `export const demolition` = DEMOLITION (6.4, 6.10): the bomb match. `{ id: 'bomb', hasTeams: true, rounds: true, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim, cause), onRoundStart(match, round) (the sides swap: the odd rounds ALPHA attacks, the even rounds BRAVO), scoreOf(player) -> number, progressOf(player) -> number, roundWinner(match) -> { team, id, draw } | null (the bomb decides the round: the detonation, the defuse, the defenders wiped out, or the round's clock), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } (the rounds to win, `ceil(rounds / 2)`) }`: the sides are the attackers and the defenders (the side that does not attack in the round in play). |
 | `server/modes/stronghold.js` | `export const stronghold` = STRONGHOLD (6.4, 6.11): the rotating hardpoint. `{ id: 'sitehold', hasTeams: true, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b), spawnList(mapDef, team) -> Spawn[] (**every spawn of the map**: both sides spawn at random but fair points of the whole map), onKill(match, killer, victim, cause), step(match) (the rotation - the 10 s `sitechange` warning, then the switch - and the hold: a side with a living player in the active hill and no enemy in it scores a point a second), scoreOf(player) -> number, getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } (the hold points, `SCORE_LIMITS.sitehold`) }`; also `hardpointsOf(mapDef)`, `activeHardpoint(match)`, `siteInfo(match) -> SiteInfo \| null` (6.11, on `MatchInfo.site`)`. |
 | `server/bomb.js` | The bomb's server half (6.10): `createBomb(match)`, `assignCarrier(match, round)`, `plantProgress(match)`, `defuseProgress(match)`, `stepBomb(match)`, `dropBomb(match, victim)`, `pickupBomb(match, player)`, `plantBomb(match, player)`, `defuseBomb(match, player)`, `explodeBomb(match)`, `bombInfo(match) -> BombInfo | null (state, carrierId, x, y, z, plantMs, plantMaxMs, defuseMs, defuseMaxMs, defuseBy, defuseKitMs, endsAt; null outside Demolition), on MatchInfo.bomb and in every Demolition snapshot frame (protocol 32)`. The bomb is server-owned: it is carried, dropped, picked up, planted and defused, and it is never lost. |
+| `server/revive.js` | Teammate revive (6.4 Revive, protocol 34): `dropsOnLethal(match, victim, cause, zone)`, `dropPlayer(match, victim, byId, cause, sx, sy, sz)`, `finishDowned(match, victim, attackerId, cause, headshot, sx, sy, sz)`, `revivePlayer(match, victim, reviver)`, `stepRevives(match)`, `bleedOutOnLeave(match, victim)`. Only a mode with `revive: true` (Classic, Demolition, Stronghold) reaches it. |
 
 **CLASSIC (6.4).** Two sides of six, **kills decide**, no rounds (6.8). The teams are ALPHA and BRAVO
 (CROWN against UNBOWED), the spawns are the map's two team spawns, and a kill is the score: the
@@ -3493,7 +3521,9 @@ first time a weapon is used: kills, shots, hits, headshots, damage) with `shots`
    measured to that chest point;
    spawn-protected players are immune, 6.4); smoke → add a `SmokeState`
    (`until = time + duration·1000`); flash → `flashEffect` per bot → `flashedUntil`.
-   Then `mode.step(match)` when the mode defines one. **Stronghold** uses it, and only while the phase is still `LIVE`: the side that holds the site (a living player inside it and no enemy inside it) scores a point a second, and the hold that ends gives its unfinished second back (6.11). **Demolition**'s own step is the bomb's (`stepBomb`, `server/bomb.js`: the pickup, the plant, the defuse and the bomb's clock, 6.10). The round layer (6.8) scores the round the mode ends (`mode.roundWinner`) and opens the next one in the pre-round, with everyone back in the world. Then the **ammo-drop step** (`stepAmmoDrops`, 6.4a), in every mode whose kills leave a box and only while the phase is still `LIVE`: walk-over pickups (a death earlier in this tick can be taken on the same tick), then the boxes past `AMMO_DROP_LIFE_MS`.
+   Then the **revives step** (`stepRevives`, `server/revive.js`, 6.4 Revive): while `LIVE`, a
+   downed player's idle clock stands still, a bleed-out whose time ran out is eliminated
+   (credited to the dropper), and teammate channels run. Then `mode.step(match)` when the mode defines one. **Stronghold** uses it, and only while the phase is still `LIVE`: the side that holds the site (a living player inside it and no enemy inside it) scores a point a second, and the hold that ends gives its unfinished second back (6.11). **Demolition**'s own step is the bomb's (`stepBomb`, `server/bomb.js`: the pickup, the plant, the defuse and the bomb's clock, 6.10). The round layer (6.8) scores the round the mode ends (`mode.roundWinner`) and opens the next one in the pre-round, with everyone back in the world. Then the **ammo-drop step** (`stepAmmoDrops`, 6.4a), in every mode whose kills leave a box and only while the phase is still `LIVE`: walk-over pickups (a death earlier in this tick can be taken on the same tick), then the boxes past `AMMO_DROP_LIFE_MS`.
 5. **Smokes** past `until` are removed.
 6. **Regeneration**: living, `time - lastDamageAt ≥ REGEN_DELAY·1000` → `health += REGEN_RATE·DT`
    (cap `HEALTH_MAX`).
@@ -3605,7 +3635,9 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
     stand).
 - **`applyDamage`**: (after the spawn-protection check above) `health -= amount`; `lastDamageAt = time`; log for assists; emit `hit`
   (`hp = ceil(max(health, 0))`, `fatal`). If `health <= 0`: `killPlayerState`, `respawnAt =
-  time + RESPAWN_DELAY·1000`, emit `kill`.
+  time + RESPAWN_DELAY·1000`, emit `kill` — except a drop (Revive, below), and except that a
+  downed player is finished by any headshot (`zone = HEAD`, cause neither fall/world/bomb) even
+  when that hit alone was not lethal: the fatal branch then routes to `finishDowned`.
 - **Kill bookkeeping**: killer `kills + 1`, `score += SCORE.KILL (+ SCORE.HEADSHOT)`, streak + 1;
   victim `deaths + 1`, streak 0; assists = other attackers with ≥ `ASSIST_MIN_DAMAGE` within
   `ASSIST_WINDOW` → `assists + 1`, `score += SCORE.ASSIST`. Suicide / fall / world: no kill
@@ -3661,14 +3693,37 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
     threshold takes it in the same event (`id` ≠ 0).
 - **`kill.dx, dz`**: unit horizontal direction from the damage source to the victim (0, 0 for
   falls).
-- **Rise (RISE): gone (protocol 31, 2026-12-10).** The four modes of 6.4 are **Classic**, **Deathmatch**,
-  **Demolition** and **Stronghold**; the rise is not among them and no room offers it. The purge removed
-  the whole machinery: the sim's downed state (5.4 rule 2a), the server's downs step (`server/downs.js`,
-  deleted), the `down` / `finish` / `rise` wire events (4.3), the `UNKNEELED` medal (13.6), the dog tags
-  (the `tag` / `tagtake` / `tagend` events, `matchStart.tags`, the rows' `confirms` / `denies`),
-  `SCORE.CONFIRM` / `SCORE.DENY`, POTM's `CLEANUP` and `RISE`, the result row's `downs`, `drops`,
-  `bleedOuts`, `finishes` and `rises`, and the client's kneel, its Rise HUD chunk and its drop/rise audio.
-  A lethal hit eliminates in every mode.
+- **Revive (teammate revive, PROTOCOL 34): in Classic, Demolition and Stronghold; not in
+  Deathmatch.** A mode with `revive: true` (the three team modes) drops instead of eliminating:
+  lethal gun damage to body or limb (`zone != HEAD`) and lethal blast damage (`frag`, `prop`;
+  zone `NONE`) drop the victim onto the knees at `DOWNED_HEALTH` (30) with the sidearm in the
+  hands (5.4 rule 2a), and emit `down` (`id`, `by` the dropper — its own id for its own grenade —
+  `bleedEndsAt`, server ms = drop + `DOWNED_BLEED_MS`, 12 s). Always instant elimination: a
+  lethal headshot, the knife, a fall, the kill plane, the bomb's detonation cause (`bomb`), a
+  second lethal after a revive, and lethal damage to a player already downed (a finish, credited
+  to the finisher or, with no enemy hand in it, to the dropper). There is **no grace**
+  invulnerability after a drop (the old RISE grace is not back): a downed player can be finished
+  at once, and any headshot finishes one. Nothing heals on the knees (no regeneration). A drop
+  is not a death: no `killPlayer`, so score, streaks, medals, challenges, the respawn hold and
+  the death card stay elimination-only; the damage log keeps filling while downed and is cleared
+  by a revive. On the knees for `DOWNED_BLEED_MS` the player bleeds out, credited to the dropper
+  as a kill (a self-inflicted drop bleeds out as a suicide, `killer = victim`); leaving the match
+  while downed bleeds out on the spot (`Match.removePlayer`). **There is no self-rise**: a downed
+  player who drops or eliminates an enemy stays downed (the old RISE comeback is not back).
+  - **The channel** (`server/revive.js` `stepRevives`, tick step 4): a living same-team,
+    non-downed teammate within `REVIVE_RADIUS_M` (2 m on the ground plane, on the victim's floor:
+    `|dy| ≤ SAME_FLOOR_TOLERANCE`, 6.10) channels `REVIVE_MS` (3500 ms). Its semantics mirror
+    the defuse (6.10): progress **pauses** while the reviver is out of radius and is **preserved**
+    when a reviver dies, leaves or goes down (the owner resets, the progress does not); the
+    owner is **sticky** until then, and is otherwise the lowest-id teammate in radius. Progress
+    is lost only when the victim is finished or bleeds out. Enemies never channel. On completion
+    the victim stands at `REVIVED_HEALTH` (40) with the primary in the hands, **no** spawn
+    protection, the damage log cleared, and `revivedThisLife` set: the next lethal hit eliminates
+    (once per life); a spawn clears it. The reviver is paid `XP.REVIVE` (150, 6.7, banked live)
+    and a `revived` event (`id`, `by`) is emitted. `PlayerState.downed` (74 wire elements) and
+    `PFLAG.DOWNED` carry the state; a downed player is still `alive`, still a target, and still
+    counts as standing for its mode until finished or bled out (a downed Demolition carrier
+    keeps the bomb but the plant pauses, 6.10).
 - **The modes that are gone (2026-12-09).** **Gun Game**, **Kill Confirmed** and **One in the Chamber**
   are not modes any more either, and no room offers them. Gun Game's ladder (the `rung` event, `GUN_RUNG`,
   `gunWin`) and One in the Chamber's bank are still in the tree but **none of it is reachable**: no mode
@@ -3778,7 +3833,7 @@ are reused each tick, do not retain them):
 | `world: CollisionWorld`, `mapDef: MapDef`, `mode: 'tdm'\|'ffa'\|'bomb'\|'sitehold'` | read-only |
 | `time(): number`, `tick(): number`, `phase(): number` | server ms, tick, `PHASE.*` |
 | `self(id): PlayerState` | the bot's OWN full state (read-only): ammo, timers, health, position |
-| `players(): BotPlayerView[]` | every entity incl. the bot itself: `{ id, team, alive, x, y, z, vx, vy, vz, yaw, pitch, crouchT, health, weaponId, protected, firing }` |
+| `players(): BotPlayerView[]` | every entity incl. the bot itself: `{ id, team, alive, x, y, z, vx, vy, vz, yaw, pitch, crouchT, health, weaponId, protected, firing, downed }` (a downed player is alive and engageable; `downed` marks the knees, 6.4 Revive) |
 | `isEnemy(idA, idB): boolean` | per mode |
 | `lineOfSight(ax, ay, az, bx, by, bz): boolean` | what an eye sees: `world.sightLine` (solids that stop bullets, and sight blockers: a bush, cloth, a sign panel, 5.1) **and** not `smokeBlocked`. Brains use it for every sight check (cover, aim); grenade arcs use `world.lineOfSight` |
 | `smokeBlocked(ax, ay, az, bx, by, bz): boolean` | `segmentBlockedBySmoke(..., match.smokes, match.time)` from `shared/ballistics.js` (5.7): the same test the client uses for the crosshair and name tags |
@@ -3793,8 +3848,11 @@ are reused each tick, do not retain them):
 | `objective(): BotObjectiveView` | the round's objective (one reused object): Demolition's bomb (`state`, `carrierId`, `x/y/z`, `plantMs`, `defuseMs`, `defuseBy`, `endsAt`, `attackers`, `defenders`) with `site` = `mapDef.sites[0]`, and Stronghold's **active hill** with `nextSite`, `rotatesAt` and `inRelocation` (6.11); empty (`site: null`, `state: ''`) in Classic and Deathmatch |
 
 **Objective errands** (`objectiveGoal`, `server/bots/errands.js`; applied in `roam()`, after combat): a brain
-that is asked nothing by the objective (Classic, Deathmatch, or a defender who is neither the site holder
-nor the nearest to a planted bomb) keeps its ordinary errands. In Demolition the carrier walks to the site
+that is asked nothing by the objective (Deathmatch, or a defender who is neither the site holder
+nor the nearest to a planted bomb) keeps its ordinary errands. **Teammate revive outranks the
+objective** (6.4 Revive): the living teammate nearest a downed ally (itself not downed) goes to
+the ally's position and holds there (`HOLD` errand); the channel is automatic and server-side
+while it stands in radius, so a bot needs no revive input. In Demolition the carrier walks to the site
 centre and holds there (the plant runs while it stands in the site, 6.10); a dropped bomb is fetched by the
 nearest living attacker, and every other attacker pushes its own patch of the site, dealt out by bot id; a
 planted bomb sends the nearest living defender to it (the defuse runs while it stands there), and while it
@@ -3817,9 +3875,9 @@ is out (until the gun is back up). On those ticks a brain presses neither `FIRE`
 Bots have no dog-tag errand: Kill Confirmed and its tags are gone (31), and BotMatchApi has no `tags()`.
 
 
-There is no kneeling state (31): a lethal hit eliminates, so a brain never fights from its knees and
-never finishes a downed enemy - the finish claim, the `FINISH_*` constants and the newcomer's finish
-waits went with the purge. **MOST WANTED** (6.4 "Bounty"): `BotPlayerView.wanted` marks the bounty's
+A downed bot fights from its knees with its sidearm (5.4 rule 2a filters its cmds for it), and
+downed enemies stay engageable targets (they are alive; the senses never excluded them).
+**MOST WANTED** (6.4 "Bounty"): `BotPlayerView.wanted` marks the bounty's
 holder, and `pickTarget` counts it `WANTED_PULL` (4 m) nearer: a close call between noticed enemies
 goes its way, never more than sticking with the current target (7) or answering whoever shoots at the
 bot (9). One subtraction per candidate: nothing else costs.
@@ -3945,7 +4003,8 @@ machine and everyone behind an untrusted local proxy share one bucket) (429). JS
 
 **Recording a match.** On the POST tick `buildMatchReport(match, wallNow())` freezes, for every
 human still in the match: the tally (`MatchTally`: kills, deaths, assists, headshots, best streak,
-shots, hits, kills by cause, and `killXp`: what `xpForKill` priced each kill at as it happened), `won` (a team mode: not a draw and its team won; Deathmatch: it is the winner),
+shots, hits, kills by cause, `killXp`: what `xpForKill` priced each kill at as it happened, and
+`revives` / `reviveXp` (6.4 Revive: teammates revived and the `XP.REVIVE` banked for each as it happened)), `won` (a team mode: not a draw and its team won; Deathmatch: it is the winner),
 `counted` (it had a body and `endTime − max(joinedAt, liveStartedAt) ≥ COUNTED_MATCH_MIN_MS`, 120 s
 of live play) and `botsOnly` (other people had a body for less than half of this player's own
 `liveMs`, ruling A5; two tabs of one guest are one person; with no sample yet, whether anyone else
@@ -3962,6 +4021,7 @@ before the end is not in the report and gets nothing.
 | XP line | XP | When |
 |---|---|---|
 | `kills` / `assists` | `killXp` (`xpForKill` per kill: `XP.KILL` 100 plus medal XP, `MEDAL_XP` by tier per medal bit on the kill, common 5 / skill 15 / rare 40; a plain kill pays 100) / 40 each | always |
+| `revive` | `reviveXp` (`XP.REVIVE` 150 each, banked per revive as it happened: `MatchPlayer.reviveXp`, ticked live by `tickChallenges` like a kill) | always (0 in Deathmatch: no revive) |
 | `win` | 500 | counted and won |
 | `complete` | 250 | counted |
 | `firstOfDay` | 750 | counted, not bots-only, and the player's first such match of the UTC day of the **end** time |
@@ -4350,10 +4410,12 @@ The bomb is a **server-owned object**, not a weapon: `match.bomb` (the state `ca
 
 - **The carrier dies**: the bomb drops where they fell (`bombdrop`), and the first attacker to walk
   within `BOMB_PICKUP_RADIUS` (1.2 m) of it picks it up (`bombpickup`). The bomb is never lost: it
-  lies on the map until an attacker takes it.
+  lies on the map until an attacker takes it. A **downed** carrier (6.4 Revive) keeps the bomb:
+  it drops only when they are finished, bleed out or leave.
 - **Planting**: the carrier stands inside the site (`mapDef.sites[0]`, the map's objective area) and the
   plant **progresses on its own** (`PLANT_MS`, 4 s) - no key and no button: the carrier's job is to
-  stay in the site. Leaving the site pauses the plant; coming back continues it. When it completes the
+  stay in the site. Leaving the site pauses the plant; coming back continues it, and so does being
+  downed in the site (a downed carrier's plant does not progress, 6.4 Revive). When it completes the
   bomb is planted at the carrier's feet (`bombplanted`) and the bomb's own clock starts
   (`BOMB_TIMER_MS`, 40 s).
 - **Defusing**: a defender stands within `DEFUSE_RADIUS` (2.0 m) of the planted bomb and the defuse
@@ -8777,8 +8839,8 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 33                // bump when the wire layout or the state fields change (4.1)
-SIM_REVISION = 6                     // bump when simulation behaviour changes without a table change (4.1)
+PROTOCOL_VERSION = 34                // bump when the wire layout or the state fields change (4.1)
+SIM_REVISION = 7                     // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
 SNAPSHOT_EVERY = 2
@@ -8829,6 +8891,11 @@ RESPAWN_DELAY = 4
 RESPAWN_HOLD_MAX = 10
 SPAWN_PROTECTION = 1.5
 SPAWN_SWAP_MS = 5000          // the spawn swap window (4.2 setLoadout, 4.3 spawnSwap)
+DOWNED_HEALTH = 30            // teammate revive (6.4 Revive): health on the knees
+DOWNED_BLEED_MS = 12000       // teammate revive: the bleed-out clock
+REVIVE_MS = 3500              // teammate revive: the channel
+REVIVE_RADIUS_M = 2           // teammate revive: channel radius, metres
+REVIVED_HEALTH = 40           // teammate revive: health after a revive
 CORPSE_LINGER = 10
 KILL_PLANE_MARGIN = 6
 SCORE = {KILL: 100, HEADSHOT: 25, ASSIST: 50, BOUNTY: 150}
@@ -8868,7 +8935,7 @@ SOLID = {NO_RENDER: 1, PLAYER_PASS: 2, BULLET_PASS: 4, PROP: 8, STEP: 16, NO_DEC
 RAY = {BULLET: 4, SHOT: 132, PLAYER: 2, OBJECT: 66, ALL: 0}
 PROP_BLAST = {radius: 4.0, innerRadius: 1.0, maxDamage: 55, minDamage: 8}
 PROP_DAMAGE_SCALE = 0.4
-PFLAG = {ALIVE: 1, CROUCHED: 2, SPRINTING: 4, SLIDING: 8, ADS: 16, RELOADING: 32, FIRING: 64, ON_GROUND: 128, SPAWN_PROT: 256, SWITCHING: 512, EQUIP: 1024, MELEE: 2048, STAB: 4096}
+PFLAG = {ALIVE: 1, CROUCHED: 2, SPRINTING: 4, SLIDING: 8, ADS: 16, RELOADING: 32, FIRING: 64, ON_GROUND: 128, SPAWN_PROT: 256, SWITCHING: 512, EQUIP: 1024, MELEE: 2048, STAB: 4096, DOWNED: 8192}
 FIRING_FLAG_MS = 150
 RELOAD = {NONE: 0, MAG: 1, SHELL_START: 2, SHELL_LOOP: 3, SHELL_END: 4}
 EQUIP_PHASE = {NONE: 0, COOK: 1, WINDUP: 2, RECOVER: 3}

@@ -4,7 +4,7 @@
 // it after the tick; nothing here touches the store.
 
 import { COUNTED_MATCH_MIN_MS } from './accounts/rules.js';
-import { creditedKillXp } from './accounts/live.js';
+import { creditedKillXp, creditedReviveXp } from './accounts/live.js';
 
 /**
  * @typedef {Object} MatchReport
@@ -72,7 +72,7 @@ export function buildMatchReport(match, wallMs) {
       team,
       tally: {
         kills: p.score.kills, deaths: p.score.deaths, assists: p.score.assists, headshots: p.headshots, bestStreak: p.bestStreak,
-        killXp: creditedKillXp(p), bounties: p.bounties || 0,
+        killXp: creditedKillXp(p), bounties: p.bounties || 0, revives: p.revives || 0, reviveXp: creditedReviveXp(p),
         shots: p.shots, hits: p.shotsHit, killsBy: { ...p.killsBy }, won, counted, botsOnly: false,
         medals: { ...p.medals },
       },

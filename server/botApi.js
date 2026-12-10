@@ -29,7 +29,7 @@ function createSound() {
 function createView() {
   return {
     id: 0, team: 0, alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, crouchT: 0, lean: 0, hx: 0, hy: 0, hz: 0, health: 0,
-    weaponId: '', protected: false, firing: false, newcomer: false, wanted: false,
+    weaponId: '', protected: false, firing: false, newcomer: false, wanted: false, downed: false,
   };
 }
 
@@ -149,6 +149,7 @@ export function createBotApi(match) {
         v.firing = match.time < p.firingUntil;
         v.newcomer = p.newcomer === true;
         v.wanted = p.wanted === true;
+        v.downed = s.downed === true;
         n++;
       }
       while (views.length > n) viewPool.push(views.pop());

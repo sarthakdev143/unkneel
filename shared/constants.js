@@ -68,8 +68,11 @@ export const GAME_VERSION = '1.0.0';
  * 33: Stronghold is a rotating hardpoint (6.11): MatchInfo.site (the active hill, its next and
  *     when it rotates) in Stronghold and `site: null` elsewhere, and the `sitechange` event
  *     (code 32: the warning ten seconds out, and the switch itself).
+ * 34: teammate revive (6.4 Revive, in Classic/Demolition/Stronghold): `PlayerState.downed` returns
+ *     at the end of `self` (74 wire elements), PFLAG.DOWNED, and the `down` (33) and `revived`
+ *     (34) events. Not the old RISE self-rise: only a teammate's channel stands a player up.
  */
-export const PROTOCOL_VERSION = 33;
+export const PROTOCOL_VERSION = 34;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -80,8 +83,10 @@ export const PROTOCOL_VERSION = 33;
  * 4: lean: blend, gates, head sweep (CONTRACT 5.2 rule 14), the leaned eye and hit zones
  * 6: the RISE kneel is gone: the sim holds no downed state (the pose's downed lean and the
  *    PFLAG.DOWNED bit are out), so a player who is hit hard is eliminated as in every other mode
+ * 7: teammate revive: a downed player kneels (5.4 rule 2a: FIRE|ADS|RELOAD kept, CROUCH forced,
+ *    sidearm forced), so the sim holds a downed state again, but only a teammate's channel clears it
  */
-export const SIM_REVISION = 6;
+export const SIM_REVISION = 7;
 
 // ---------------------------------------------------------------- time ----
 export const TICK_RATE = 60;
@@ -330,6 +335,20 @@ export const SPAWN_PROTECTION = 1.5;
  * or by damage taken or dealt.
  */
 export const SPAWN_SWAP_MS = 5000;
+/**
+ * Teammate revive (CONTRACT 6.4 Revive, PROTOCOL 34; Classic/Demolition/Stronghold only):
+ * a lethal body/limb/blast hit drops the victim instead of eliminating them.
+ *   DOWNED_HEALTH   health on the knees: damage past it, or any headshot, finishes
+ *   DOWNED_BLEED_MS on the knees this long, the player bleeds out (the dropper is credited)
+ *   REVIVE_MS       the teammate channel: same team, this long within REVIVE_RADIUS_M on the same floor
+ *   REVIVE_RADIUS_M metres (ground plane, same floor) a channel runs within
+ *   REVIVED_HEALTH  health after a revive, with no spawn protection and once per life
+ */
+export const DOWNED_HEALTH = 30;
+export const DOWNED_BLEED_MS = 12000;
+export const REVIVE_MS = 3500;
+export const REVIVE_RADIUS_M = 2;
+export const REVIVED_HEALTH = 40;
 export const CORPSE_LINGER = 10;
 export const KILL_PLANE_MARGIN = 6; // below bounds.min.y - this => death by 'world'
 
@@ -576,6 +595,7 @@ export const PFLAG = Object.freeze({
   EQUIP: 1024, // cooking or winding up a grenade
   MELEE: 2048, // knife swing in progress
   STAB: 4096, // ... and it is a stab (meleeKind STAB): others can show the stab from its first tick
+  DOWNED: 8192, // teammate revive (6.4): on the knees with the sidearm (PlayerState.downed)
 });
 export const FIRING_FLAG_MS = 150;
 

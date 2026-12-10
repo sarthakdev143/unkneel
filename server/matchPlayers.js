@@ -149,6 +149,22 @@ export function createMatchPlayer(match, roomPlayer) {
     /** XP its kills earned so far, priced as each happened (rules.js xpForKill); and how many kills that covers. */
     killXp: 0,
     killXpCount: 0,
+    // Teammate revive (server/revive.js): the current down, server ms. Meaningless while state.downed is false.
+    bleedAt: 0,
+    /** Who dropped this player (its own id for its own grenade): credited with the bleed-out. */
+    downBy: 0,
+    downCause: '',
+    downSx: 0,
+    downSy: 0,
+    downSz: 0,
+    /** Stood back up by a teammate in this life: the next lethal hit eliminates (once per life). */
+    revivedThisLife: false,
+    /** The teammate channeling this revive (0: none; sticky until they die, leave or go down) and its progress, ms. */
+    reviveBy: 0,
+    reviveMs: 0,
+    /** Teammates revived, and the XP they earned banked as each happened (rules.js XP.REVIVE). */
+    revives: 0,
+    reviveXp: 0,
     /** The live level of a human (accounts.liveXp: its XP and level at the match start); null for bots. */
     liveXp: null,
     /** Live-phase ms this human had a body (sampled once a second, ruling A5). */
@@ -183,6 +199,12 @@ export function spawnPlayer(match, p) {
   s.team = p.room.team;
   const sp = pickSpawn(match, p);
   resetForSpawn(s, sp.x, sp.y, sp.z, sp.yaw, sanitizeLoadout(p.room.loadout));
+  // A fresh life: never downed, never revived yet (server/revive.js).
+  p.bleedAt = 0;
+  p.downBy = 0;
+  p.revivedThisLife = false;
+  p.reviveBy = 0;
+  p.reviveMs = 0;
   if (match.mode.armSpawn) match.mode.armSpawn(p);
   p.spawnedAt = match.time;
   startLife(match, p);
@@ -235,7 +257,7 @@ function runCmd(match, p, cmd) {
   const footstep = out.footstep;
   const footstepKind = out.footstepKind;
   const landed = out.landed;
-  // QUICK DRAW: only a switch the player chose. A spawn's, a drop's or a rise's draw ends with no switch
+  // QUICK DRAW: only a switch the player chose. A spawn's, a drop's or a revive's draw ends with no switch
   // begun, and the Gun Game ladder picked the gun (the mode is gone, 6.4), so neither stamps. A chosen switch ends within its
   // holster and draw (well under QUICK_DRAW_ASK_MS), or not at all (stopHands cancels it).
   if (out.switchStart) {
@@ -280,7 +302,8 @@ function idleStep(match, p) {
   const s = p.state;
   copyInputCmd(_idleCmd, p.lastCmd);
   // A stalled client coasts to a stop (CONTRACT 6.3): the retained yaw stands, the buttons do not.
-  _idleCmd.buttons = 0;
+  // A downed body stays on its knees (5.4 rule 2a): only the kneel is held.
+  _idleCmd.buttons = s.downed ? BUTTON.CROUCH : 0;
   const out = resetSimOut(_out);
   stepMovement(s, _idleCmd, match.world, DT, out);
   s.spawnProt = Math.max(0, s.spawnProt - DT);
@@ -371,6 +394,8 @@ export function stepRegenAndRespawn(match) {
     if (!p.hasEntity) continue;
     const s = p.state;
     if (s.alive) {
+      // On the knees (6.4 Revive) nothing heals: the down health only ever goes down.
+      if (s.downed) continue;
       if (s.health < HEALTH_MAX && time - p.lastDamageAt >= REGEN_DELAY * 1000) s.health = Math.min(HEALTH_MAX, s.health + REGEN_RATE * DT);
     } else if (!p.eliminated && canSpawn && time >= p.respawnAt && (!p.holdRespawn || time >= p.lastDeathAt + RESPAWN_HOLD_MAX * 1000)) {
       spawnPlayer(match, p);

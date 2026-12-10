@@ -108,6 +108,8 @@ function allSpawns(mapDef) {
 export const stronghold = {
   id: 'sitehold',
   hasTeams: true,
+  /** Teammate revive (6.4 Revive): a lethal body/blast hit drops instead of eliminating. */
+  revive: true,
 
   /**
    * The team a new player joins: the smaller team. Level teams are split by

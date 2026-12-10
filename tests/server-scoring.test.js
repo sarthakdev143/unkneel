@@ -156,9 +156,16 @@ test('Recon Sweep: every third kill of a streak, for the team in TDM and the pla
   const streaks = [];
   const kill = () => {
     victim.state.alive = true;
+    victim.state.downed = false;
     victim.state.health = HEALTH_MAX;
     victim.state.spawnProt = 0;
-    const ev = capture(match, () => applyDamage(match, victim, killer.id, 300, 'kr7', ZONE.TORSO, 0, 1, 0, 1, 1.6, 1));
+    victim.bleedAt = 0;
+    victim.revivedThisLife = false;
+    const ev = capture(match, () => {
+      applyDamage(match, victim, killer.id, 300, 'kr7', ZONE.TORSO, 0, 1, 0, 1, 1.6, 1);
+      // Revive (34): a torso drop in TDM leaves them on their knees; finish them.
+      if (victim.state.downed) applyDamage(match, victim, killer.id, 300, 'kr7', ZONE.TORSO, 0, 1, 0, 1, 1.6, 1);
+    });
     for (const e of ev) if (e.type === 'streak') streaks.push(e);
   };
   kill();

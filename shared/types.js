@@ -525,6 +525,7 @@
  * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > cooldown - swingTime of meleeKind)
  * @property {number} meleeKind       MELEE_KIND.* of the running (or last) melee: QUICK (V), SLASH (fire) or STAB (ADS) with the knife
  * @property {number} meleeBuffer     a melee press remembered during the cooldown, after the strike (5.3 rule 3): 0 none, else MELEE_KIND.* + 1
+ * @property {boolean} downed         teammate revive (6.4): on the knees with the sidearm until a teammate revives them, they are finished or they bleed out
  */
 /**
  * @typedef {Object} ShotAction  one trigger pull (all pellets)
@@ -1142,7 +1143,24 @@
  * @property {boolean} warn      true: the 10 s warning (the old hill still scores); false: the switch
  * @property {number} rotatesAt  server ms at which `next` becomes the scoring hill
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent|BombCarryEvent|BombDropEvent|BombPickupEvent|BombPlantEvent|BombPlantedEvent|BombDefuseEvent|BombDefusedEvent|BombExplodeEvent|SiteChangeEvent) & EventStamp} GameEvent */
+/**
+ * Teammate revive (6.4, PROTOCOL 34): a player dropped to the knees by lethal body, limb or
+ * blast damage. `bleedEndsAt` is server ms: when they bleed out (credited to `by`, the dropper;
+ * a self-inflicted drop bleeds out as a suicide, `by` the victim's own id).
+ * @typedef {Object} DownEvent
+ * @property {'down'} type
+ * @property {number} id
+ * @property {number} by
+ * @property {number} bleedEndsAt  server ms
+ */
+/**
+ * Teammate revive (6.4, PROTOCOL 34): a downed player stood back up by a teammate's channel.
+ * @typedef {Object} RevivedEvent
+ * @property {'revived'} type
+ * @property {number} id  the player revived
+ * @property {number} by  the teammate who revived them
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|RevivedEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent|BombCarryEvent|BombDropEvent|BombPickupEvent|BombPlantEvent|BombPlantedEvent|BombDefuseEvent|BombDefusedEvent|BombExplodeEvent|SiteChangeEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1369,6 +1387,7 @@
  * @property {boolean} firing     fired within FIRING_FLAG_MS
  * @property {boolean} newcomer   RISE: the human of a newcomer's guided match (MatchPlayer.newcomer), finished gently (6.6)
  * @property {boolean} wanted     MOST WANTED: it holds the bounty (6.4 "Bounty"); a bot fights it first when the choice is close (6.6)
+ * @property {boolean} downed     teammate revive (6.4): on the knees with the sidearm (PlayerState.downed); still alive, still engageable
  */
 /**
  * @typedef {Object} HeardSound
@@ -1441,6 +1460,8 @@
  * @property {Record<CauseId, number>} killsBy  kills per cause
  * @property {Record<string, number>} medals  medal and streak step id -> times earned (ResultRow.medals; shared/medals.js medalXp prices each)
  * @property {number} [killXp]   what its kills earned, each priced by xpForKill as it happened (server/accounts/rules.js); absent = XP.KILL a kill
+ * @property {number} [revives]  teammates revived (6.4 Revive); absent = 0
+ * @property {number} [reviveXp] what its revives earned, XP.REVIVE each banked as it happened (server/accounts/rules.js); absent = XP.REVIVE a revive
  * @property {number} bounties   MOST WANTED bounties this player ended (6.4 "Bounty")
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
@@ -1449,7 +1470,7 @@
 /**
  * One line of the post-match XP breakdown.
  * @typedef {Object} XpLine
- * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'dailySet'|'confirms'|'denies'|'bounty'} key
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'dailySet'|'confirms'|'denies'|'bounty'|'revive'} key
  * @property {string} label
  * @property {number} count
  * @property {number} xp

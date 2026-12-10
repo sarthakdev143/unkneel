@@ -1,0 +1,71 @@
+/* Teammate revive (6.4, revive.js) on the HUD: the downed panel and the teammate-down line
+   under the compass, with the local channel bar. The house label role (hudBomb.css): the
+   display face, condensed, tracked, small. The bar moves by transform scaleX only. */
+
+.hud-revive {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--hud-px) * 6);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-text-2);
+  text-shadow: var(--hud-outline), var(--hud-shadow);
+}
+.hud-revive.is-on {
+  display: flex;
+}
+.hud-revive__row {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--hud-px) * 8);
+}
+.hud-revive__word {
+  color: var(--hud-text);
+}
+.hud-revive__clock {
+  display: none;
+  font-stretch: var(--bl-width-num);
+  color: var(--hud-foe-hit, #d8574a);
+}
+.hud-revive__clock:not(:empty) {
+  display: inline;
+}
+.hud-revive__sub {
+  color: var(--hud-text-2);
+}
+.hud-revive__sub:empty {
+  display: none;
+}
+/* The local channel bar: a hairline track and a fill that scales from the left edge. */
+.hud-revive__bar {
+  display: none;
+  align-items: center;
+  gap: calc(var(--hud-px) * 8);
+}
+.hud-revive__bar.is-on {
+  display: flex;
+}
+.hud-revive__barlabel {
+  font-size: var(--bl-size-label);
+  color: var(--hud-text-2);
+}
+.hud-revive__track {
+  width: calc(var(--hud-px) * 180);
+  height: calc(var(--hud-px) * 4);
+  background: rgba(230, 232, 234, 0.18);
+  overflow: hidden;
+}
+.hud-revive__fill {
+  width: 100%;
+  height: 100%;
+  background: var(--hud-friend);
+  transform-origin: left center;
+  will-change: transform;
+}

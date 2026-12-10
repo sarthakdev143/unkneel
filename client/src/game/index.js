@@ -473,6 +473,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     getBombState: () => g.bomb,
     /** Stronghold's hill (6.11): the server's site state, null outside Stronghold; read it, never write it. */
     getSiteState: () => (g.site && g.site.id ? g.site : null),
+    /** Teammate revive (6.4): a downed player's { by, bleedEndsAt } by id, or null; read it, never write it. */
+    getDownState: (id) => (g.downs && g.downs[id]) || null,
     isSweepActive() {
       const team = getTeamOf(g.you);
       for (let i = 0; i < g.sweeps.length; i++) {

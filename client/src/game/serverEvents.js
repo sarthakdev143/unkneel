@@ -164,6 +164,11 @@ export function createServerEvents(g) {
     site.rotatesAt = info.rotatesAt || 0;
     site.inRelocation = !!info.inRelocation;
   }
+  // Teammate revive (6.4): who is down and when they bleed out, by player id. The `down` event
+  // seeds it; `revived`, the victim's `kill` and their `spawn` clear it. The HUD reads it
+  // (game.getDownState); the snapshot's PFLAG.DOWNED is the per-tick truth for the pose.
+  const downs = {};
+  g.downs = downs;
   const firstPersonAlive = () => g.local.hasEntity() && g.local.cur.alive && g.rig.getMode() === 'first';
 
   function nearMiss(ev) {
@@ -265,7 +270,16 @@ export function createServerEvents(g) {
         }
         return;
       }
+      case 'down': {
+        downs[ev.id] = { by: ev.by, bleedEndsAt: ev.bleedEndsAt };
+        return;
+      }
+      case 'revived': {
+        delete downs[ev.id];
+        return;
+      }
       case 'kill': {
+        delete downs[ev.victim];
         const cause = CAUSE_IDS[ev.cause] || 'world';
         const local = ev.victim === you;
         // The pose timeline is 100 ms behind: the victim's view is dead from this moment on (CONTRACT 7.5).
@@ -311,6 +325,7 @@ export function createServerEvents(g) {
         return;
       }
       case 'spawn': {
+        delete downs[ev.id];
         const local = ev.id === you;
         if (local) {
           const wasDead = g.localDead || !g.localSpawned;

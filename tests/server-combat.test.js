@@ -9,7 +9,7 @@ import { resolveShot, resolveMelee, spawnProjectile } from '../server/combat.js'
 import { History } from '../server/history.js';
 import { initMaps } from '../shared/maps/index.js';
 import { simStatus } from '../shared/simStatus.js';
-import { PHASE, ZONE, HIT_KIND, MEDAL, SCORE, RAY, PREROUND_MS, SPAWN_PROTECTION, HEALTH_MAX, TICK_MS, BUTTON } from '../shared/constants.js';
+import { PHASE, ZONE, HIT_KIND, MEDAL, SCORE, RAY, PREROUND_MS, SPAWN_PROTECTION, HEALTH_MAX, TICK_MS, BUTTON, DOWNED_BLEED_MS } from '../shared/constants.js';
 import { WEAPONS, EQUIPMENT, MELEE, CAUSE_IDS, equipmentIndex } from '../shared/weapons.js';
 import { computeDamage } from '../shared/ballistics.js';
 import { eyeHeight, chestHeight, headHeight, zoneCenter } from '../shared/pose.js';
@@ -407,6 +407,10 @@ test('frag: cover blocks the blast, and killing yourself is a suicide nobody sco
   h.tick();
   h.tick();
   assert.equal(enemy.state.health, HEALTH_MAX, 'fully behind cover: no damage');
+  // Revive (34): a lethal own blast drops instead of eliminating; the suicide lands at bleed-out.
+  assert.equal(thrower.state.downed, true, 'the thrower stood on its own grenade and went down');
+  assert.ok(!a.events.some((e) => e.type === 'kill'), 'no kill yet: a drop is not a death');
+  h.run(DOWNED_BLEED_MS / 1000 + 0.5);
   const kill = a.events.find((e) => e.type === 'kill');
   assert.ok(kill, 'the thrower stood on its own grenade');
   assert.equal(kill.killer, thrower.id, 'suicide: killer = victim');

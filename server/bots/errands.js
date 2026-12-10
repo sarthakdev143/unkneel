@@ -236,6 +236,39 @@ function lowestOf(bot, team) {
 export function objectiveGoal(bot, me) {
   const api = bot && bot.api;
   if (!api || typeof api.objective !== 'function') return null;
+  // Teammate revive (6.4): the living teammate nearest a downed ally goes to them and holds
+  // there; the channel itself is automatic and server-side (server/revive.js). Outranks the
+  // bomb/site errand: a downed ally bleeds out in seconds.
+  if (me.team > 0 && !me.downed) {
+    const players = viewsOf(bot);
+    let ally = null;
+    for (let i = 0; i < players.length; i++) {
+      const p = players[i];
+      if (!p.alive || !p.downed || p.team !== me.team || p.id === bot.id) continue;
+      if (!ally || p.id < ally.id) ally = p;
+    }
+    if (ally) {
+      let best = 0;
+      let bestD = Infinity;
+      for (let i = 0; i < players.length; i++) {
+        const p = players[i];
+        if (!p.alive || p.downed || p.team !== me.team) continue;
+        const d = dist2(p.x, p.z, ally.x, ally.z);
+        if (d < bestD || (d === bestD && (best === 0 || p.id < best))) {
+          bestD = d;
+          best = p.id;
+        }
+      }
+      if (best === bot.id) {
+        _goal.errand = ERRAND.HOLD;
+        _goal.key = `revive${ally.id}`;
+        _goal.x = ally.x;
+        _goal.y = ally.y;
+        _goal.z = ally.z;
+        return _goal;
+      }
+    }
+  }
   const obj = api.objective();
   if (!obj || !obj.site) return null;
   const cx = (obj.site.min[0] + obj.site.max[0]) * 0.5;

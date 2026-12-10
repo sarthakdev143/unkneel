@@ -173,6 +173,9 @@ export function dropBomb(match, victim) {
  */
 export function stepBomb(match) {
   const bomb = match.bomb;
+  // Demolition only: in every other mode the bomb object stays idle (a carrier must never be
+  // assigned, a plant never run, in Classic/Deathmatch/Stronghold).
+  if (match.mode.id !== 'bomb') return;
   if (match.phase !== PHASE.LIVE) return;
   // A round that opened with nobody to carry (no attacker had a body yet) is not a bomb lost:
   // the first attacker standing in the world is given it, here, on the next tick.
@@ -201,7 +204,7 @@ function pickup(match) {
   const bomb = match.bomb;
   let taker = null;
   for (const p of match.players.values()) {
-    if (!p.hasEntity || !p.state.alive) continue;
+    if (!p.hasEntity || !p.state.alive || p.state.downed) continue;
     if (p.state.team !== bomb.attackers) continue;
     if (!atBomb(p, bomb, BOMB_PICKUP_RADIUS)) continue;
     if (!taker || p.id < taker.id) taker = p;
@@ -218,6 +221,8 @@ function plant(match) {
   const bomb = match.bomb;
   const carrier = match.players.get(bomb.carrierId);
   if (!carrier || !carrier.hasEntity || !carrier.state.alive) return;
+  // A downed carrier keeps the bomb (6.4 Revive) but cannot plant from their knees (6.10).
+  if (carrier.state.downed) return;
   if (!inSite(match.mapDef, carrier.state.x, carrier.state.z, carrier.state.y)) return;
   if (bomb.plantMs === 0) match.emit({ type: 'bombplant', by: carrier.id });
   bomb.plantMs += TICK_MS;
@@ -245,10 +250,12 @@ function defuse(match) {
     bomb.defuseBy = 0;
     bomb.defuseMs = 0;
   }
+  // A downed owner cannot defuse from their knees: the defuse pauses, as it does out of reach.
+  if (owner && owner.state.downed) return;
   if (!owner) {
     let candidate = null;
     for (const p of match.players.values()) {
-      if (!p.hasEntity || !p.state.alive) continue;
+      if (!p.hasEntity || !p.state.alive || p.state.downed) continue;
       if (p.state.team !== bomb.defenders) continue;
       if (!atBomb(p, bomb, DEFUSE_RADIUS)) continue;
       if (!candidate || p.id < candidate.id) candidate = p;

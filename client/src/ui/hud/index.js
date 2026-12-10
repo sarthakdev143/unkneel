@@ -149,6 +149,17 @@ export function createHud() {
     return siteLoad;
   }
 
+  /** Teammate revive (6.4): its panel is a chunk of its own, asked for with a revive-mode match only (never Deathmatch). */
+  let reviveLoad = null;
+  function loadRevive() {
+    reviveLoad ||= import('./revive.js').then(
+      (m) => add('revive', (h) => m.createRevive(h)),
+      (err) => ctx.debug?.reportError('hud.revive', err),
+    );
+    return reviveLoad;
+  }
+  const hasRevive = (mode) => mode === MODE.CLASSIC || mode === MODE.DEMOLITION || mode === MODE.STRONGHOLD;
+
   /** The per-frame sample: filled once in update(), read by every widget. */
   const S = {
     /** k: the canvas scale (crosshair, hit marker, damage arcs, scope); u: k times the HUD size (everything else). */
@@ -430,6 +441,7 @@ export function createHud() {
         // loading screen, so it is there when the round opens.
         if (p?.match?.mode === MODE.DEMOLITION) loadBomb();
         if (p?.match?.mode === MODE.STRONGHOLD) loadSite();
+        if (hasRevive(p?.match?.mode)) loadRevive();
         loadMedals();
       });
       // The live level (6.7): the stamp's chunk comes with the first one; the level waits for it.
@@ -470,6 +482,7 @@ export function createHud() {
       if (match && !ctx.session?.offline) loadBounty();
       if (match && match.mode === MODE.DEMOLITION) loadBomb();
       if (match && match.mode === MODE.STRONGHOLD) loadSite();
+      if (match && hasRevive(match.mode)) loadRevive();
       if (match) loadMedals();
       engaged = false;
       died = false;

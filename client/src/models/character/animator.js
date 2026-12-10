@@ -78,6 +78,8 @@ export function createAnimator(soldier) {
     // Peek & fire: the view's lean (already interpolated), -1 left .. 1 right.
     lean: 0,
     time: 0, mvx: 0, mvz: 0, speed: 0, dyaw: 0, crouch: 0, crouchIn: 0, crouchTo: 0, flagsAge: /** @type {number|undefined} */ (undefined), flagsNext: 0, posed: false, poseAhead: 0, poseRight: 0, poseUp: 0, sprint: 0, slide: 0, slideIn: 0, sliding: false, air: 0, airborne: false, aim: 0, switching: false,
+    /** Teammate revive (6.4): 0..1, on the knees (PFLAG.DOWNED), smoothed. */
+    down: 0,
     /** This update's time was cut to 0.1 s (a hitch): locomotion.rootStep. */
     capped: false,
     // Timers and memories live here, not in closure variables: a float in a closure slot is
@@ -285,8 +287,11 @@ export function createAnimator(soldier) {
     if (onGround) S.fallSpeed = 0;
     wasGround = onGround || !airborne;
     S.fireClock += dt;
-    const aiming = (flags & (PFLAG.ADS | PFLAG.FIRING)) !== 0 || S.fireClock < AIM_HOLD;
+    const downed = (flags & PFLAG.DOWNED) !== 0;
+    // On the knees the sidearm is always up: there is nothing else left to do.
+    const aiming = (flags & (PFLAG.ADS | PFLAG.FIRING)) !== 0 || S.fireClock < AIM_HOLD || downed;
     if (fresh) {
+      S.down = downed ? 1 : 0;
       S.mvx = tx;
       S.mvz = tz;
       S.crouch = flags & (PFLAG.CROUCHED | PFLAG.SLIDING) ? 1 : 0;
@@ -335,6 +340,8 @@ export function createAnimator(soldier) {
       S.air = air + (S.air - air) * Math.exp((airborne ? -12 : -22) * dt);
       const aim = aiming ? 1 : 0;
       S.aim = aim + (S.aim - aim) * (aiming ? fast : Math.exp(-7 * dt));
+      const down = downed ? 1 : 0;
+      S.down = down + (S.down - down) * Math.exp((downed ? -10 : -14) * dt);
       let turned = (S.yaw - S.prevYaw) % TAU;
       if (turned > Math.PI) turned -= TAU;
       else if (turned < -Math.PI) turned += TAU;

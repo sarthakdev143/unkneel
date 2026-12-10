@@ -375,7 +375,7 @@ test('what a client decodes is the match: self exact, others in centimetres, dea
 
   // Dead: still listed, without ALIVE, where the body fell.
   const where = { x: pb.state.x, z: pb.state.z };
-  applyDamage(match, pb, pa.id, 500, 'kr7', ZONE.TORSO, 0, 1, 0, 1, 1.6, 1);
+  applyDamage(match, pb, pa.id, 500, 'kr7', ZONE.HEAD, 0, 1, 0, 1, 1.6, 1); // HEAD: eliminated (a torso hit only drops them now, revive 34)
   h.run(0.1);
   const body = c.players.find((p) => p.id === b.id);
   assert.ok(body, 'a dead player keeps its row');
@@ -460,6 +460,8 @@ test('scores travel when a row changes and at least once a second; timeLeft foll
   const pb = h.player(b);
   pb.state.spawnProt = 0;
   applyDamage(h.match, pb, a.id, 500, 'kr7', ZONE.TORSO, 0, 1, 0, 1, 1.6, 1);
+  // Revive (34): a torso drop leaves them on their knees; finish them so the row below is a kill's.
+  if (pb.state.downed) applyDamage(h.match, pb, a.id, 500, 'kr7', ZONE.TORSO, 0, 1, 0, 1, 1.6, 1);
   h.tick();
   h.tick();
   const next = replay(a.conn).slice(from).find((m) => m.t === S2C.SNAPSHOT);

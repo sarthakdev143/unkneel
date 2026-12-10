@@ -21,6 +21,7 @@ import { deathmatch } from './modes/deathmatch.js';
 import { demolition } from './modes/demolition.js';
 import { stronghold, siteInfo } from './modes/stronghold.js';
 import { createBomb, stepBomb, dropBomb, bombInfo } from './bomb.js';
+import { stepRevives, bleedOutOnLeave } from './revive.js';
 import { bountyOnLeave } from './bounty.js';
 import { botDifficulty } from './accounts/rating.js';
 
@@ -229,6 +230,8 @@ export class Match {
     if (!p) return;
     // MOST WANTED: a holder who leaves takes no bounty with it (6.4 "Bounty"; after the result nothing moves).
     if (this.phase !== PHASE.POST) bountyOnLeave(this, p);
+    // A downed player who leaves bleeds out on the spot, credited to whoever dropped them (6.4 Revive).
+    bleedOutOnLeave(this, p);
     // The bomb is never lost (6.10): a carrier who leaves, is kicked, idles out or is dropped
     // for a human leaves it where they stood, exactly as a fallen carrier does. A defuse owned
     // by the departed is lost with them, as it is when its owner dies.
@@ -348,6 +351,8 @@ export class Match {
     if (this.ended) return;
     stepPlayers(this);
     stepProjectiles(this, DT);
+    // Teammate revive (6.4): bleed-outs and channels, after every player and grenade moved.
+    stepRevives(this);
     this.mode.step?.(this);
     // The bomb (6.10): its pickup, its plant, its defuse and its own clock.
     stepBomb(this);

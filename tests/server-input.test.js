@@ -234,7 +234,7 @@ test('dying on the secondary: the respawn draws the primary once, with no weapon
   a.slot = 1;
   h.run(1);
   assert.equal(a.self.slot, 1, 'the secondary is out');
-  applyDamage(h.match, p, h.player(b).id, 500, 'kr7', ZONE.TORSO, 0, 1, 0, 1, 1.6, 1);
+  applyDamage(h.match, p, h.player(b).id, 500, 'kr7', ZONE.HEAD, 0, 1, 0, 1, 1.6, 1); // HEAD: eliminated (a torso hit only drops them now, revive 34)
   // The client learns about its death a few ticks later; until then its cmds still say slot 1.
   for (let i = 0; i < 6; i++) h.tick();
   assert.equal(a.self.alive, false);

@@ -54,14 +54,19 @@ function hurt(match, attacker, victim, amount = 999) {
   const at = match.events.length;
   const a = attacker ? attacker.state : victim.state;
   applyDamage(match, victim, attacker ? attacker.id : 0, amount, 'kr7', ZONE.TORSO, victim.state.x, victim.state.y + 1, victim.state.z, a.x, a.y + 1.6, a.z);
+  // Revive (34): a torso drop leaves them on their knees; finish them, as this helper intends a death.
+  if (victim.state.downed) applyDamage(match, victim, attacker ? attacker.id : 0, amount, 'kr7', ZONE.TORSO, victim.state.x, victim.state.y + 1, victim.state.z, a.x, a.y + 1.6, a.z);
   return match.events.slice(at);
 }
 
 /** Put a player back on their feet: a test wants the next kill, not a wait for the respawn. */
 function revive(p) {
   p.state.alive = true;
+  p.state.downed = false;
   p.state.health = HEALTH_MAX;
   p.state.spawnProt = 0;
+  p.bleedAt = 0;
+  p.revivedThisLife = false;
 }
 
 test('Classic is a team mode with no rounds and no credits, and its limit counts kills', () => {

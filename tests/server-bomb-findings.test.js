@@ -49,6 +49,8 @@ function place(p, x, z, y = 0) {
 function hurt(match, attacker, victim, amount = 999) {
   const a = attacker ? attacker.state : victim.state;
   applyDamage(match, victim, attacker ? attacker.id : 0, amount, 'kr7', ZONE.TORSO, victim.state.x, victim.state.y + 1, victim.state.z, a.x, a.y + 1.6, a.z);
+  // Revive (34): finish a torso drop, as this helper intends a death.
+  if (victim.state.downed) applyDamage(match, victim, attacker ? attacker.id : 0, amount, 'kr7', ZONE.TORSO, victim.state.x, victim.state.y + 1, victim.state.z, a.x, a.y + 1.6, a.z);
 }
 
 /** Plant the bomb at the site centre and return the bomb. */

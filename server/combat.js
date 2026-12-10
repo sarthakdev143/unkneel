@@ -17,6 +17,7 @@ import { killPlayer, logDamage } from './scoring.js';
 import { BLAST_AVOID_MS } from './spawns.js';
 import { weaponTally } from './matchStats.js';
 import { closeSwap } from './spawnSwap.js';
+import { dropsOnLethal, dropPlayer, finishDowned } from './revive.js';
 
 const _dir = { x: 0, y: 0, z: -1 };
 const _trace = createBulletTrace();
@@ -524,5 +525,12 @@ export function applyDamage(match, victim, attackerId, amount, cause, zone, px, 
     type: 'hit', victim: victim.id, attacker: source, dmg: Math.round(amount), zone,
     x: px, y: py, z: pz, hp: Math.ceil(Math.max(s.health, 0)), fatal, cause: causeIndex(cause), sx, sy, sz,
   });
-  if (fatal) killPlayer(match, victim, source, cause, zone === ZONE.HEAD, sx, sy, sz);
+  // Teammate revive (6.4 Revive): a lethal body/blast hit drops instead of eliminating, once
+  // per life; a downed player is finished by any headshot or by lethal damage, never dropped again.
+  const headshotFinishes = s.downed && zone === ZONE.HEAD && !environmental && cause !== 'bomb';
+  if (fatal || headshotFinishes) {
+    if (!s.downed && dropsOnLethal(match, victim, cause, zone)) dropPlayer(match, victim, source, cause, sx, sy, sz);
+    else if (s.downed) finishDowned(match, victim, source, cause, zone === ZONE.HEAD, sx, sy, sz);
+    else killPlayer(match, victim, source, cause, zone === ZONE.HEAD, sx, sy, sz);
+  }
 }

@@ -401,6 +401,9 @@ const EVENT_DEFS = [
   ['bombexplode', 31, [['x', 'p'], ['y', 'p'], ['z', 'p']]],
   // Stronghold's rotating hill (6.11): the 10 s warning and the switch itself (PROTOCOL 33).
   ['sitechange', 32, [['site', 'i'], ['next', 'i'], ['warn', 'b'], ['rotatesAt', 'i']]],
+  // Teammate revive (6.4, PROTOCOL 34): dropped to the knees, and stood back up by a teammate.
+  ['down', 33, [['id', 'i'], ['by', 'i'], ['bleedEndsAt', 'i']]],
+  ['revived', 34, [['id', 'i'], ['by', 'i']]],
 ];
 const EVENT_BY_TYPE = new Map(EVENT_DEFS.map((d) => [d[0], d]));
 const EVENT_BY_CODE = new Map(EVENT_DEFS.map((d) => [d[1], d]));

@@ -94,7 +94,8 @@ test('damage dealt and taken: the health a hit removed, never more than the vict
   assert.equal(b.damage, 30);
   assert.equal(a.damageTaken, 30);
   // A 500 on the 70 a has left removes 70: the overkill is nobody's damage.
-  hurt(h, b, a, 500);
+  // (HEAD: a torso hit would only drop them now, revive 34, and heal the tally a second hit.)
+  hurt(h, b, a, 500, 'kr7', ZONE.HEAD);
   assert.equal(a.state.alive, false);
   assert.equal(b.damage, 100, 'never more than the victim had');
   assert.equal(a.damageTaken, 100);
@@ -123,7 +124,7 @@ test('an enemy\'s frag: its damage lands on weapons.frag, a row of its own on th
   hurt(h, b, a, 40, 'frag', ZONE.NONE);
   assert.equal(b.damage, 40);
   assert.deepEqual(b.weapons.frag, { kills: 0, shots: 0, hits: 0, headshots: 0, damage: 40 });
-  hurt(h, b, a, 500); // the kr7 finishes the job: the kill is the rifle's, the frag keeps its damage
+  hurt(h, b, a, 500, 'kr7', ZONE.HEAD); // the kr7 finishes the job (HEAD: one hit, revive 34): the kill is the rifle's, the frag keeps its damage
   assert.equal(a.state.alive, false);
   assert.deepEqual([b.weapons.kr7.damage, b.weapons.kr7.kills, b.weapons.frag.damage, b.weapons.frag.kills], [60, 1, 40, 0]);
   finish(h);
@@ -215,7 +216,7 @@ test('time alive: the live phase only (not the pre-round), closed at each death,
   const b = h.player(cb);
   const liveAt = h.match.liveStartedAt;
   h.run(2);
-  hurt(h, a, b, 500);
+  hurt(h, a, b, 500, 'kr7', ZONE.HEAD); // HEAD: eliminated at once (a torso hit only drops them now, revive 34)
   const diedAt = h.match.time;
   assert.equal(b.state.alive, false);
   h.runUntil(() => b.state.alive, RESPAWN_DELAY + 1);

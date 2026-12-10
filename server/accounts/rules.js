@@ -25,7 +25,7 @@ import { medalXp } from '../../shared/medals.js';
  */
 
 export const XP = Object.freeze({
-  KILL: 100, ASSIST: 40, WIN: 500, COMPLETE: 250, FIRST_OF_DAY: 750, STREAK_STEP: 100, STREAK_MAX_STEPS: 6, CONFIRM: 100, DENY: 50, BOUNTY: 250,
+  KILL: 100, ASSIST: 40, WIN: 500, COMPLETE: 250, FIRST_OF_DAY: 750, STREAK_STEP: 100, STREAK_MAX_STEPS: 6, CONFIRM: 100, DENY: 50, BOUNTY: 250, REVIVE: 150,
   /** All three of the day's challenges done: once, in the match that finishes the set (shared/progression.js). */
   DAILY_SET: DAILY_SET_XP,
 });
@@ -50,6 +50,10 @@ export function xpForKill(kill) {
 /** XP for a tally's kills: what xpForKill credited each one (`killXp`), else XP.KILL each (an older tally). @param {MatchTally} t */
 export function killsXp(t) {
   return Number.isFinite(t.killXp) && t.killXp >= 0 ? t.killXp : t.kills * XP.KILL;
+}
+/** XP for a tally's revives: XP.REVIVE each, banked as it happened (`reviveXp`); absent = XP.REVIVE a revive. @param {MatchTally} t */
+export function revivesXp(t) {
+  return Number.isFinite(t.reviveXp) && t.reviveXp >= 0 ? t.reviveXp : (t.revives || 0) * XP.REVIVE;
 }
 /** Live play a player must have been present for, for the match to count (win, completion, first-of-day). */
 export const COUNTED_MATCH_MIN_MS = 120000;
@@ -261,6 +265,8 @@ function playLines(t, factor) {
     ['assists', 'Assists', t.assists, scale(t.assists * XP.ASSIST)],
     // MOST WANTED (6.4 "Bounty"): each bounty this player ended.
     ['bounty', (t.bounties || 0) === 1 ? 'Bounty' : 'Bounties', t.bounties || 0, scale((t.bounties || 0) * XP.BOUNTY)],
+    // Teammate revive (6.4 Revive): each teammate this player stood back up, banked as it happened.
+    ['revive', (t.revives || 0) === 1 ? 'Revive' : 'Revives', t.revives || 0, scale(revivesXp(t))],
   ];
 }
 

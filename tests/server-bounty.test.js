@@ -60,6 +60,8 @@ function kill(match, killer, victim, { cause = 'kr7', zone = ZONE.HEAD } = {}) {
   }
   const k = killer ? killer.state : v;
   applyDamage(match, victim, killer ? killer.id : 0, 500, cause, zone, v.x, v.y + 1.6, v.z, k.x, k.y + 1.6, k.z);
+  // Revive (34): a body/blast drop leaves them on their knees; finish them, as this intends a death.
+  if (v.downed) applyDamage(match, victim, killer ? killer.id : 0, 500, cause, zone, v.x, v.y + 1.6, v.z, k.x, k.y + 1.6, k.z);
   assert.equal(v.alive, false, 'the victim died');
 }
 

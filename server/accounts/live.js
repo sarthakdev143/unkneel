@@ -89,11 +89,16 @@ export function creditedKillXp(p) {
   return (p.killXp || 0) + Math.max(0, kills - (p.killXpCount || 0)) * XP.KILL;
 }
 
+/** What a match player's revives are worth for the record: XP.REVIVE each, banked as it happened. @param {any} p MatchPlayer @returns {number} */
+export function creditedReviveXp(p) {
+  return Number.isFinite(p.reviveXp) && p.reviveXp >= 0 ? p.reviveXp : (p.revives || 0) * XP.REVIVE;
+}
+
 /** What the match has added so far, as a MatchTally (not won, not counted: those are decided at the end). */
 function liveTally(p) {
   return {
     kills: p.score.kills, deaths: p.score.deaths, assists: p.score.assists, headshots: p.headshots, bestStreak: p.bestStreak,
-    killXp: creditedKillXp(p),
+    killXp: creditedKillXp(p), revives: p.revives || 0, reviveXp: creditedReviveXp(p),
     shots: p.shots, hits: p.shotsHit, killsBy: p.killsBy, won: false, counted: false, botsOnly: false,
   };
 }

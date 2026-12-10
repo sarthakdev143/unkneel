@@ -60,6 +60,8 @@ function kill(h, killer, victim, zone = ZONE.TORSO, cause = 'kr7') {
   const v = h.player(victim);
   v.state.spawnProt = 0;
   applyDamage(h.match, v, k.id, 500, cause, zone, v.state.x, v.state.y + 1.2, v.state.z, k.state.x, k.state.y + 1.6, k.state.z);
+  // Revive (34): finish a body/blast drop, as this intends a death.
+  if (v.state.downed) applyDamage(h.match, v, k.id, 500, cause, zone, v.state.x, v.state.y + 1.2, v.state.z, k.state.x, k.state.y + 1.6, k.state.z);
 }
 
 function announcements(c) {
