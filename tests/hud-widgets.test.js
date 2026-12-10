@@ -36,7 +36,6 @@ if (canStubCss) {
 }
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const { createHud, hudScaleFor } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null, hudScaleFor: null };
-// The Rise HUD chunk (it imports its style sheet, stubbed above): the start card's words and timings.
 const mapDef = await loadMap('testrange');
 
 test('the HUD keeps its drawn size in a laptop browser window and shrinks in smaller ones', opts, () => {
@@ -78,8 +77,6 @@ function mockGame() {
     target: null,
     sweep: false,
     death: null,
-    /** RISE: the local down, as game.getDownInfo() gives it ({ at, until, byId, byName } server ms). */
-    down: null,
     swap: 0,
     serverTime: 500000,
     ffa: false,
@@ -111,7 +108,6 @@ function mockGame() {
     getScopeZoom: () => g.zoom,
     getCrosshairTarget: () => g.target,
     getDeathInfo: () => g.death,
-    getDownInfo: () => g.down,
     /** ms left of the spawn swap window (game.getSpawnSwap); `swap` is what the tests poke. */
     getSpawnSwap: () => g.swap,
     getRemotePlayers: () => g.remotes,
@@ -739,33 +735,20 @@ test('status (firstmin-1): WAITING FOR PLAYERS is one short line (it was clipped
   g.ok();
 });
 
-// firstmin-1: under load the Rise chunk, asked for only at onMatchStart (after the world's build), came after
-// the card's moment. It is asked for as the Rise match is incoming, so it has the whole load to arrive.
-
-// The status line updates before the Rise widget does: the card's hold is decided as the match starts, so no
-// line flashes on the first frame (WAITING FOR PLAYERS of a lone opener's LOADING, a live join's side line).
-
-// Review: news that comes while the card is up waits for it and shows when it goes, however long it was held
-// (the card's 5.5 s is past STALE_MS); a muted player still hears that the sound is off.
-
-// Review: on a slow machine the Rise chunk came 4.07 s after the HUD, past the card's moment, and the first
-// Rise match had no card. The first card of a page always shows (however late its chunk); later ones keep the
-// window (START_CARD_LATE_MS), since a player who has seen it once needs no card deep into a match.
+// (The Rise start-card tests went with the mode, protocol 31.)
 
 
 
-// firstrun-1: a down or a death with no one else behind it (one's own frag, a fall) read "dropped Operator-4287";
+// firstrun-1: a death with no one else behind it (one's own frag, a fall) read "dropped Operator-4287";
 // it reads the player's name, then the cause, as a shooter's feed does.
 /** The row's parts as a player reads them, left to right: the shown names and the glyph, the words. */
 function feedParts(h, row) {
   const box = h.dom.byClass(row, 'hud-feed__box');
-  // hudRise.css hides the glyph of the rows that say it in words.
-  const worded = ['is-drop', 'is-finish', 'is-rise'].some((c) => box.classList.contains(c));
   const out = [];
   for (const n of box.children) {
     const cls = n.classList;
     if (cls.contains('hud-feed__name') && !cls.contains('is-hidden') && h.dom.textOf(n)) out.push(h.dom.textOf(n));
-    else if (cls.contains('hud-feed__glyph') && !worded) out.push('<glyph>');
+    else if (cls.contains('hud-feed__glyph')) out.push('<glyph>');
     else if (cls.contains('hud-feed__verb') && h.dom.textOf(n)) out.push(`"${h.dom.textOf(n)}"`);
   }
   return out;
@@ -875,7 +858,6 @@ test('the killfeed: the word of a rare medal after the victim, in the brass, for
   assert.equal(feedTag(MEDAL.SHUTDOWN | MEDAL.HEADSHOT, 1), 'SHUTDOWN');
   assert.equal(feedTag(MEDAL.HEADSHOT, 6), 'DOMINATING ×6', 'a rare streak word, with the count it means');
   assert.equal(feedTag(MEDAL.REVENGE | MEDAL.HEADSHOT, 2), '', 'skill and common medals: no word');
-  assert.equal(feedTag(MEDAL.UNKNEELED, 1), '');
   const h = harness();
   await h.hud.loadMedals();
   const last = () => h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free')).at(-1);
@@ -3107,9 +3089,8 @@ test('the scoreboard is laid out once at match start, hidden, and left closed: t
 });
 
 // ------------------------------------------------------------------ polish 3 ---
-// Micro-interactions on what the player already does (2026-11-26): the drop confirm, the bleed-out's
-// last seconds, the low-ammo pulse, the respawn veil, the own-kill hairline, the downed hint, one word
-// for the score. The browser's side is the polish-3 screenshots.
+// Micro-interactions on what the player already does (2026-11-26): the low-ammo pulse, the respawn
+// veil, the own-kill hairline, one word for the score. The browser's side is the polish-3 screenshots.
 const died = { killerId: 4, killerName: 'Marlow', cause: 'kr7', headshot: false, killerHp: 80, respawnAt: 0 };
 const spawned = { x: 0, y: 0, z: 0, yaw: 0, loadout: DEFAULT_LOADOUT };
 
@@ -3172,8 +3153,8 @@ test('polish 3: your own kill row draws a brass hairline in with scaleX as it co
   h.frames(1);
   assert.deepEqual(live().map(mine), [true, false], 'it keeps its line as the rows shift; another\'s kill has none');
   assert.equal(draws(), 1, 'and it is not drawn again');
-  // A finish is a kill.
-  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 5, victimName: 'Brandt', victimRelation: 'hostile', finished: true }));
+  // Another of your kills draws again.
+  h.emit(EV.KILL, kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 5, victimName: 'Brandt', victimRelation: 'hostile' }));
   h.frames(1);
   assert.equal(mine(live().at(-1)), true);
   assert.equal(draws(), 2);

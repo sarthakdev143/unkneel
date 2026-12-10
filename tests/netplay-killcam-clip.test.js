@@ -1,16 +1,16 @@
 // The killcam's clip rules and clock (CONTRACT 7.5 "Killcam"): which stretch a death replays, from whose
-// eyes, for every kind of death (gunfire, headshot, frag, knife, RISE's DROPPED / FINISHED two-shot, a
-// bleed-out, suicide and falls, a killer who just joined or respawned), the wall clock of the replay
+// eyes, for every kind of death (gunfire, headshot, frag, knife, suicide and falls, a killer who just
+// joined or respawned), the wall clock of the replay
 // (slow motion, the freeze, the cut between shots), the phases of a death and the skip rule.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { KILLCAM, chooseClip, buildTimeline, sampleTimeline, killcamPhase, createSkipGate } from '../client/src/game/replayClip.js';
-import { RESPAWN_DELAY, RISE } from '../shared/constants.js';
+import { RESPAWN_DELAY } from '../shared/constants.js';
 
 const T = 100_000;
 const everywhere = () => (id, t0) => t0;
 const death = (over = {}) => ({
-  you: 1, killer: 5, cause: 'kr7', time: T, lag: 120, fin: 0, down: null,
+  you: 1, killer: 5, cause: 'kr7', time: T, lag: 120,
   throwBefore: () => -1, availableFrom: everywhere(), ...over,
 });
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
@@ -99,8 +99,6 @@ test('a death\'s phases: the death camera, the cut, the replay, then the death c
   assert.equal(killcamPhase(KILLCAM.LEAD + KILLCAM.CUT + d + 0.01, d), 'done');
   // The respawn comes RESPAWN_DELAY after the kill; the client drains the kill a few tens of ms after it.
   assert.ok(KILLCAM.LEAD + KILLCAM.CUT + d < RESPAWN_DELAY - 0.2, `${KILLCAM.LEAD + KILLCAM.CUT + d} s`);
-  const bleed = buildTimeline(chooseClip(death({ fin: 2, killer: 7, down: { time: T - 9000, by: 7, lag: 0 } })).shots).duration;
-  assert.ok(KILLCAM.LEAD + KILLCAM.CUT + bleed < RESPAWN_DELAY - 0.2, `bleed ${bleed}`);
   const frag = buildTimeline(chooseClip(death({ cause: 'frag', throwBefore: () => T - 3000 })).shots).duration;
   assert.ok(KILLCAM.LEAD + KILLCAM.CUT + frag < RESPAWN_DELAY - 0.2, `frag ${frag}`);
 });

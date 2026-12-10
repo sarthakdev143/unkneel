@@ -8,7 +8,6 @@
 //   multi      three in a row inside the multi-kill window: DOUBLE KILL, then TRIPLE KILL ("Triple kill!")
 //              while the life streak climbs to UNSTOPPABLE
 //   streak     one more, alone: the life streak's next word, DOMINATING ("Dominating!")
-//   unkneeled  an enemy drops the player; from the knees the sidearm takes it: UNKNEELED over the rise
 //   reel       the match ends: the Debrief, its MEDALS tab, the reel landing with its sound
 // The page's audio is tapped where it leaves the graph (every connection to the destination is also
 // fed to a MediaStreamAudioDestinationNode) and recorded with a MediaRecorder; the video is the CDP
@@ -107,8 +106,6 @@ function instrument() {
   const ctx = window.__bl.ctx;
   const ev = (name, fn) => ctx.events.on(name, (p) => L.events.push({ t: Date.now(), phase: L.phase, name, ...fn(p) }));
   ev('combat:kill', (p) => ({ killer: p.killerId, victim: p.victimId, medals: p.medals, streak: p.streak, rel: p.killerRelation }));
-  ev('combat:rose', (p) => ({ id: p.playerId, local: p.local }));
-  ev('combat:downed', (p) => ({ id: p.playerId, local: p.local }));
   ev('local:fire', () => ({}));
   const PER_RAD = 1 / 0.0022;
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -206,8 +203,8 @@ try {
   function aimAtPlayer(b) {
     const s = b.player.state;
     const h = human.state;
-    const eye = s.downed || s.crouched ? 1.05 : 1.62;
-    const chest = h.downed || h.crouched ? 0.75 : 1.2;
+    const eye = s.crouched ? 1.05 : 1.62;
+    const chest = h.crouched ? 0.75 : 1.2;
     b.want.yaw = yawTo(h.x - s.x, h.z - s.z);
     b.want.pitch = Math.atan2(h.y + chest - (s.y + eye), Math.hypot(h.x - s.x, h.z - s.z));
   }
@@ -219,9 +216,8 @@ try {
   };
   const setAim = (aim) => page.evaluate((a) => (window.__rc.aim = a), aim);
   /**
-   * Kill `b` with a headshot: health 40 (a body hit of the KR-7, 30, does not drop it; one in the head, 45,
-   * eliminates), sights up, aim at the head sphere (HITBOX.STAND.headY), fire until it is gone; should a
-   * body hit have dropped it after all, finish it on its knees.
+   * Kill `b` with a headshot: health 40 (a body hit of the KR-7, 30, leaves it alive at 10; one in the
+   * head, 45, eliminates), sights up, aim at the head sphere (HITBOX.STAND.headY), fire until it is gone.
    */
   async function headshot(b, ms = 3500) {
     await waitFor(() => b.player.state.alive, 6000);
@@ -230,11 +226,7 @@ try {
     await setAim({ id: b.player.id, h: 1.64, fire: false, ads: true });
     await sleep(330);
     await setAim({ id: b.player.id, h: 1.64, fire: true, ads: true });
-    await waitFor(() => !b.player.state.alive || b.player.state.downed, ms, 10);
-    if (b.player.state.alive && b.player.state.downed) {
-      await setAim({ id: b.player.id, h: 1.04, fire: true, ads: true });
-      await waitFor(() => !b.player.state.alive, 3000, 10);
-    }
+    await waitFor(() => !b.player.state.alive, ms, 10);
     await setAim(null);
     return !b.player.state.alive;
   }
@@ -304,30 +296,6 @@ try {
     summary.checks.streak = await headshot(e1);
     await sleep(2600);
   });
-  await phase('unkneeled', async () => {
-    await waitFor(() => e2.player.state.alive, 8000);
-    placeAt(e2, -9, -6.4);
-    aimAtPlayer(e2);
-    await setAim({ id: e2.player.id, h: 1.3, fire: false });
-    await sleep(900);
-    human.state.health = 30;
-    human.state.spawnProt = 0;
-    e2.want.buttons = BUTTON.FIRE | BUTTON.ADS;
-    const keep = setInterval(() => aimAtPlayer(e2), 30);
-    await waitFor(() => human.state.downed || !human.state.alive, 4000, 10);
-    clearInterval(keep);
-    e2.want.buttons = 0;
-    if (human.state.downed) human.bleedAt = match.time + 30000;
-    summary.checks.dropped = human.state.downed;
-    await sleep(1300);
-    // from the knees, the sidearm on e2's head
-    e2.player.state.health = 40;
-    await setAim({ id: e2.player.id, h: 1.64, fire: true, ads: true });
-    await waitFor(() => !human.state.downed || !e2.player.state.alive, 4000, 10);
-    await setAim(null);
-    summary.checks.unkneeled = { rose: !human.state.downed, e2Dead: !e2.player.state.alive };
-    await sleep(3600);
-  });
   await phase('reel', async () => {
     const team = human.state.team;
     match.teamScores[team - 1] = match.settings.scoreLimit || DEFAULT_SCORE_LIMIT.tdm;
@@ -362,7 +330,6 @@ try {
     commons: medalsSeen.has('headshot') && medalsSeen.has('point_blank'),
     multi: medalsSeen.has('double_kill') && medalsSeen.has('triple_kill'),
     streakTier: kills.some((k) => k.streak >= 5),
-    unkneeled: medalsSeen.has('unkneeled'),
     reel: marks.some((m) => m.name === 'reel'),
     audio: !!audio && audio.b64.length > 1000,
   };
@@ -481,13 +448,13 @@ try {
     const hi = mi + 1 < marks.length ? marks[mi + 1].from : Infinity;
     let from = m.from;
     let to = m.to;
-    const mine = summary.server.filter((e) => e.phase === m.name && (e.type === 'down' ? e.id === human.id : e.type === 'kill' && e.killer === human.id));
+    const mine = summary.server.filter((e) => e.phase === m.name && e.type === 'kill' && e.killer === human.id);
     if (m.name === 'reel') {
       from = (summary.reelClickAt || m.from) - 900;
       to = Math.min(m.to, from + 900 + 7400);
     } else if (mine.length) {
-      from = Math.max(lo, mine[0].at - (m.name === 'unkneeled' ? 1500 : 2400));
-      to = Math.min(hi, mine.at(-1).at + (m.name === 'unkneeled' ? 3900 : 3200));
+      from = Math.max(lo, mine[0].at - 2400);
+      to = Math.min(hi, mine.at(-1).at + 3200);
     }
     segs.push({ name: m.name, a: (from - t0) / 1000, b: (to - t0) / 1000 });
   });

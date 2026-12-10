@@ -755,8 +755,6 @@ test('continuity: no joint jumps through any change of stance', () => {
     slide: [PFLAG.SLIDING | PFLAG.CROUCHED, 6, 0],
     jump: [0, 4, 0],
     ads: [PFLAG.ADS, 2.5, 1],
-    // RISE: the drop to the knee and the rise out of it.
-    downed: [PFLAG.CROUCHED | PFLAG.DOWNED, 0, 0],
   };
   const names = Object.keys(STATES);
   let seed = 7;
@@ -992,8 +990,6 @@ test('death: every knee bends to the front of the hips through the whole fall an
     ['running', 0, 0, -MOVE.WALK_SPEED],
     ['crouched', PFLAG.CROUCHED, 0, 0],
     ['strafing', 0, 4, 0],
-    // RISE: a finish or a bleed-out dies from the kneel.
-    ['downed', PFLAG.CROUCHED | PFLAG.DOWNED, 0, 0],
   ];
   const random = Math.random;
   let worst = 0;
@@ -1050,8 +1046,6 @@ const FALL_STARTS = [
   ['crouched', PFLAG.CROUCHED, 0, 0],
   ['strafing', 0, 4, 0],
   ['sliding', PFLAG.SLIDING | PFLAG.CROUCHED, 0, -7],
-  // RISE: a finish or a bleed-out falls from the kneel.
-  ['downed', PFLAG.CROUCHED | PFLAG.DOWNED, 0, 0],
 ];
 const LEGS = [
   [B.THIGH_L, B.SHIN_L, B.FOOT_L, -1, 'left'],
@@ -2381,64 +2375,6 @@ test('third-person reload split: back-to-back reloads switch once each way; a we
   assert.equal(weaponDraws(s).calls, 2, 'the dropped gun is whole');
   s.dispose();
 });
-
-// RISE (CONTRACT 9.9): PFLAG.DOWNED is a kneel. One knee on the ground and the other up, the hips
-// low, the torso upright and the sidearm aimed along the view; both knees bend to the front of the
-// hips (the knee bugs of the corpse falls: tools/corpse-knees.mjs). Both teams, both levels of
-// detail. Losing the flag is the rise: back on the feet.
-for (const team of [TEAM.ALPHA, TEAM.BRAVO]) {
-  for (const lod of [0, 1]) {
-    test(`RISE: downed is a one-knee kneel with the sidearm aimed, and the rise stands it up (team ${team}, lod ${lod})`, () => {
-      const s = createSoldier(env, { team, lod, weaponId: 'p9' });
-      const view = makeView({ weaponId: 'p9', flags: BASE | PFLAG.CROUCHED | PFLAG.DOWNED });
-      // Shot down from a run: the body still carries a little speed into the kneel.
-      run(s, makeView({ weaponId: 'kr7', vz: -MOVE.WALK_SPEED }), 0.6);
-      view.x = s.animator.state.x;
-      view.z = s.animator.state.z;
-      run(s, view, 1.6);
-      const mp = s.animator.pose.mp;
-      for (const p of mp) assert.ok(Number.isFinite(p.x + p.y + p.z), 'every joint finite');
-      const kneeL = mp[B.SHIN_L];
-      const kneeR = mp[B.SHIN_R];
-      const low = Math.min(kneeL.y, kneeR.y);
-      const high = Math.max(kneeL.y, kneeR.y);
-      assert.ok(low < 0.16, `one knee on the ground (${low.toFixed(3)} m)`);
-      assert.ok(high > 0.3, `the other knee up (${high.toFixed(3)} m)`);
-      assert.ok(mp[B.FOOT_L].y > -0.03 && mp[B.FOOT_R].y > -0.03, 'no foot under the floor');
-      const pelvis = mp[B.PELVIS];
-      assert.ok(pelvis.y > 0.3 && pelvis.y < 0.52, `hips low on the knee (${pelvis.y.toFixed(3)} m)`);
-      // Upright: the head over the hips, not pitched forward over the knee.
-      const head = mp[B.HEAD];
-      // (A crouch held still leans 13 cm over the knee; on the knees the torso stays up.)
-      assert.ok(Math.abs(head.z - pelvis.z) < 0.09, `torso upright (head ${(pelvis.z - head.z).toFixed(3)} m ahead of the hips)`);
-      const headWorld = worldPoint(s.anchors.head, 0, 0, 0);
-      assert.ok(headWorld.y > 0.9 && headWorld.y < 1.25, `the head where the crouched hit zone is (${headWorld.y.toFixed(3)} m, zone 1.04)`);
-      // The sidearm up at the eye (a crouch held still keeps it at the low ready, 14 cm lower) and along the view.
-      assert.ok(s.animator.state.aim > 0.95, 'in the aim');
-      const muzzle = worldPoint(s.animator.getMuzzle(), 0, 0, 0);
-      assert.ok(Math.abs(muzzle.y - headWorld.y) < 0.08, `sidearm at eye level (${(muzzle.y - headWorld.y).toFixed(3)} m)`);
-      s.animator.getMuzzle().getWorldQuaternion(q);
-      const dir = v.set(0, 0, -1).applyQuaternion(q).clone();
-      assert.ok(dir.angleTo(new THREE.Vector3(0, 0, -1)) < 0.03, `sidearm along the view (${dir.angleTo(new THREE.Vector3(0, 0, -1)).toFixed(3)} rad off)`);
-      // Each knee bends to the front of its hip-ankle line (model -z is forward).
-      for (const [thigh, shin, foot] of [[B.THIGH_L, B.SHIN_L, B.FOOT_L], [B.THIGH_R, B.SHIN_R, B.FOOT_R]]) {
-        const hip = mp[thigh];
-        const knee = mp[shin];
-        const ankle = mp[foot];
-        const axis = new THREE.Vector3().subVectors(ankle, hip);
-        const t = new THREE.Vector3().subVectors(knee, hip).dot(axis) / axis.lengthSq();
-        const off = new THREE.Vector3().subVectors(knee, hip).addScaledVector(axis, -t);
-        assert.ok(off.z < -0.02, `${BONE_NAMES[shin]} bends forward (${(off.z * 100).toFixed(1)} cm)`);
-      }
-      // The rise: the flag goes and the soldier stands.
-      view.flags = BASE;
-      run(s, view, 1.0);
-      assert.ok(mp[B.PELVIS].y > 0.85, `stood up (${mp[B.PELVIS].y.toFixed(3)} m)`);
-      assert.ok(Math.min(mp[B.SHIN_L].y, mp[B.SHIN_R].y) > 0.35, 'no knee left on the ground');
-      s.dispose();
-    });
-  }
-}
 
 test('a gun changed mid-life with no spawn (the spawn swap, 4.2: only the players row says so) is the gun in the soldier\'s hands on the next frame', () => {
   const s = createSoldier(env, { team: TEAM.BRAVO, weaponId: 'kr7' });

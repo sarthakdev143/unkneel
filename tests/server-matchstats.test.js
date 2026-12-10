@@ -2,7 +2,7 @@
 // as the match is played and carried by every row of `matchEnd`: damage dealt and taken (the health a
 // hit removed, never more than the victim had), the time alive in the live phase, per weapon its kills,
 // shots, hits, headshot kills and damage (a shotgun shell is one shot, and one hit however many pellets
-// land), and in RISE the downs, drops, finishes, rises and bleed-outs. Bots are counted the same way.
+// land). Bots are counted the same way.
 // Every counter moves on an event (a shot, a hit, a kill, a spawn): nothing is added to a tick.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ import { applyDamage, resolveShot } from '../server/combat.js';
 import { killPlayer } from '../server/scoring.js';
 import { initMaps } from '../shared/maps/index.js';
 import { simStatus } from '../shared/simStatus.js';
-import { PHASE, PREROUND_MS, SPAWN_PROTECTION, BUTTON, RAY, ZONE, RISE, RESPAWN_DELAY } from '../shared/constants.js';
+import { PHASE, PREROUND_MS, SPAWN_PROTECTION, BUTTON, RAY, ZONE, RESPAWN_DELAY } from '../shared/constants.js';
 import { C2S } from '../shared/protocol.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { eyeHeight, chestHeight } from '../shared/pose.js';

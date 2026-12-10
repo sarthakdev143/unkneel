@@ -98,13 +98,6 @@ const EVENT_SAMPLES = [
   { type: 'streak', id: 3, count: 3, team: 1, sweepUntil: 123456 },
   { type: 'bounce', projId: 17, kind: 0, x: 2.5, y: 0.06, z: 3.5, speed: 6.3, surface: 2 },
   { type: 'rung', id: 3, rung: 4, up: true },
-  { type: 'tag', id: 7, x: 1.25, y: 0.55, z: -3.5, team: 2 },
-  { type: 'tagtake', id: 7, by: 3, confirm: true },
-  { type: 'tagend', id: 8 },
-  // RISE (CONTRACT 6.4): the drop with its bleed-out time, the finish (by hand or a bleed-out), the rise.
-  { type: 'down', id: 5, by: 3, cause: 4, ms: 9000, lag: 0 },
-  { type: 'finish', id: 5, by: 3, bleed: true },
-  { type: 'rise', id: 3, by: 6, hp: 50 },
   { type: 'ammo', id: 7, x: 1.25, y: 0.12, z: -3.5 },
   { type: 'ammotake', id: 7, by: 3, slot: 0, rounds: 30 },
   { type: 'ammoend', id: 8 },
@@ -171,7 +164,7 @@ function createWorld(seed) {
       }
       if (rng() < 0.1) p.pitch = (rng() - 0.5) * 1.4;
       if (rng() < 0.05) p.flags ^= PFLAG.CROUCHED;
-      if (p.flags & PFLAG.ALIVE && rng() < 0.03) p.flags ^= PFLAG.DOWNED | PFLAG.CROUCHED;
+      if (p.flags & PFLAG.ALIVE && rng() < 0.03) p.flags ^= PFLAG.CROUCHED;
       if (rng() < 0.02) p.weapon = Math.floor(rng() * 9);
       if (rng() < 0.01) p.health = 0, p.flags = 0;
       else if (!p.flags && rng() < 0.1) p.health = 100, p.flags = PFLAG.ALIVE, p.x = (rng() - 0.5) * 80;
@@ -243,14 +236,14 @@ test('a full frame decodes to exactly what protocol 16 decoded, for every field 
     players: [
       { id: 2, flags: PFLAG.ALIVE | PFLAG.ON_GROUND, x: 1.5, y: 0, z: -3.25, yaw: 0.5, pitch: -0.1, weapon: 0, health: 99.2, lean: -0.25 },
       { id: 5, flags: 0, x: -8, y: 3.2, z: 4, yaw: 3.1, pitch: 0, weapon: 6, health: 0, lean: 0 },
-      { id: 6, flags: PFLAG.ALIVE | PFLAG.ON_GROUND | PFLAG.CROUCHED | PFLAG.DOWNED, x: 2, y: 0, z: 7.5, yaw: -1.2, pitch: 0.2, weapon: 7, health: 61.5, lean: 0 },
+      { id: 6, flags: PFLAG.ALIVE | PFLAG.ON_GROUND | PFLAG.CROUCHED, x: 2, y: 0, z: 7.5, yaw: -1.2, pitch: 0.2, weapon: 7, health: 61.5, lean: 0 },
     ],
     projectiles: [{ id: 17, kind: 0, x: 1, y: 2.5, z: 3, owner: 2 }],
     smokes: [{ id: 12, x: 4, y: 0.1, z: -6, radius: 5, until: 31000.2 }],
     events: EVENT_SAMPLES.map((e, i) => ({ ...e, tick: 1200 - (i % SNAPSHOT_EVERY) })),
     scores: [{ id: 1, kills: 3, deaths: 1, assists: 2, score: 400, ping: 23.4, streak: 2 }],
   };
-  assert.deepEqual([...new Set(EVENT_SAMPLES.map((e) => e.type))].sort(), [...EVENT_TYPES].sort(), 'a sample of every event type on the wire (RISE: down, finish and rise too)');
+  assert.deepEqual([...new Set(EVENT_SAMPLES.map((e) => e.type))].sort(), [...EVENT_TYPES].sort(), 'a sample of every event type on the wire');
   const frame = encodeSnapshot(snap);
   assert.ok(frame instanceof Uint8Array && frame[0] === HOT.SNAPSHOT, 'a binary frame, first byte HOT.SNAPSHOT');
   const msg = decode(frame);

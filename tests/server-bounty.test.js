@@ -1,14 +1,13 @@
 // MOST WANTED (CONTRACT 6.4 "Bounty"): a life streak of BOUNTY.STREAK marks one player at a time (the highest
 // streak; a tie to whoever reached it first), ending it pays SCORE.BOUNTY and a `bounties` (XP) to whoever the
-// elimination credits, and it clears on any death, a leave and the match's end. RISE: a drop is no death (the
-// downed holder keeps it), a finish pays the finisher, a bleed-out the dropper, a rise keeps it. Kills are
+// elimination credits, and it clears on any death, a leave and the match's end. Kills are
 // fabricated with applyDamage on a live in-process match.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { applyDamage } from '../server/combat.js';
 import { initMaps, loadMap } from '../shared/maps/index.js';
-import { PHASE, ZONE, SCORE, BOUNTY, PREROUND_MS, SPAWN_PROTECTION, TEAM, RISE } from '../shared/constants.js';
+import { PHASE, ZONE, SCORE, BOUNTY, PREROUND_MS, SPAWN_PROTECTION, TEAM } from '../shared/constants.js';
 import { EVENT_CODES, packEvent, unpackEvent } from '../shared/protocol.js';
 import { scoreMatch, XP, BOTS_ONLY_XP_FACTOR } from '../server/accounts/rules.js';
 import { Senses, WANTED_PULL } from '../server/bots/senses.js';
@@ -51,7 +50,7 @@ function watch(match, fn, types = ['bounty']) {
 }
 const bounties = (match, fn) => watch(match, fn);
 
-/** `killer` eliminates `victim` (a headshot past any health: no drop in RISE). The victim is ready to die again at once. */
+/** `killer` eliminates `victim` (a headshot past any health). The victim is ready to die again at once. */
 function kill(match, killer, victim, { cause = 'kr7', zone = ZONE.HEAD } = {}) {
   const v = victim.state;
   v.spawnProt = 0;
@@ -215,7 +214,7 @@ test('the threshold is the match\'s: 0 turns the bounty off (the tools\' A/B run
 
 // ---- XP and bots ----------------------------------------------------------------------------------
 
-const tally = (extra) => ({ kills: 0, deaths: 0, assists: 0, headshots: 0, bestStreak: 0, shots: 0, hits: 0, killsBy: {}, confirms: 0, denies: 0, won: false, counted: false, botsOnly: false, ...extra });
+const tally = (extra) => ({ kills: 0, deaths: 0, assists: 0, headshots: 0, bestStreak: 0, shots: 0, hits: 0, killsBy: {}, won: false, counted: false, botsOnly: false, ...extra });
 const row = { kind: 'account', lastMatchDay: 0, streakDays: 1, matches: 10 };
 
 test('XP: every bounty ended is an XP line (XP.BOUNTY each), scaled like the rest in a bots-only match', () => {
@@ -248,8 +247,8 @@ test('bots see the holder (BotPlayerView.wanted) and fight it first when the cho
   assert.equal(views.filter((v) => v.wanted).length, 1);
   // A bot at the origin with two noticed enemies, the holder 1 m further than the other.
   const sense = new Senses(m.api, 99, { finishFrom: 10 });
-  const me = { x: 0, y: 0, z: 0, health: 100, downed: false };
-  const view = (id, x, wanted) => ({ id, alive: true, x, y: 0, z: 0, downed: false, protected: false, firing: false, wanted });
+  const me = { x: 0, y: 0, z: 0, health: 100 };
+  const view = (id, x, wanted) => ({ id, alive: true, x, y: 0, z: 0, protected: false, firing: false, wanted });
   sense.contacts = 2;
   sense.noticed[1] = 1;
   sense.noticed[2] = 1;

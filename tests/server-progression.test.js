@@ -1,5 +1,5 @@
 // progression (2026-11-29): what a kill is worth (xpForKill, the medal hook), the daily set bonus,
-// the daily draw (two core, one style, a new draw at 00:00 UTC), RISE's rise challenge, guests paid
+// the daily draw (two core, one style, a new draw at 00:00 UTC), guests paid
 // in full, and the live level-up: a level said mid-match is never above the level the record gives,
 // because it counts only XP the record is sure to pay (the guaranteed factor). Pure rules first,
 // then the server end to end.
@@ -131,15 +131,14 @@ test('drawChallenges: the day turns at 00:00 UTC: 23:59:59.999 and 00:00:00 are 
   assert.equal(seen.size, CHALLENGES.filter((c) => c.period === 'daily').length);
 });
 
-test('the daily pool: headshots, weapon classes, RISE rises (UNKNEELED), wins, assists and more; each pays XP; ids unique', () => {
+test('the daily pool: headshots, weapon classes, wins, assists and more; each pays XP; ids unique', () => {
   const byId = (id) => CHALLENGES.find((c) => c.id === id);
-  for (const id of ['d_headshots', 'd_ar', 'd_smg', 'd_rise', 'd_wins', 'd_assists', 'd_kills', 'd_matches', 'd_streak']) assert.ok(byId(id), id);
-  assert.equal(byId('d_rise').metric, 'rises');
+  for (const id of ['d_headshots', 'd_ar', 'd_smg', 'd_wins', 'd_assists', 'd_kills', 'd_matches', 'd_streak']) assert.ok(byId(id), id);
   assert.equal(byId('d_streak').mode, 'max');
   assert.ok(CHALLENGES.every((c) => c.xp > 0 && c.target > 0));
   assert.equal(new Set(CHALLENGES.map((c) => c.id)).size, CHALLENGES.length);
-  assert.equal(metricValue('rises', tally({ rises: 2 })), 2);
-  assert.equal(metricValue('rises', tally()), 0, 'an older tally without rises');
+  assert.equal(metricValue('kills', tally({ kills: 2 })), 2);
+  assert.equal(metricValue('streak', tally({ bestStreak: 4 })), 4);
 });
 
 // --------------------------------------------------------- the live level ---
@@ -158,10 +157,10 @@ test('guaranteedFactor: 1 only when the record cannot pay less: company already 
   assert.equal(guaranteedFactor({ ...fresh, matches: BOTS_ONLY_EXEMPT_MATCHES, playedMs: COUNTED_MATCH_MIN_MS }), BOTS_ONLY_XP_FACTOR, 'the 4th match is not exempt');
 });
 
-test('liveXp: what the record is sure to pay so far: kills (xpForKill), assists, confirms and denies, at the factor, rounded line by line as scoreMatch does', () => {
-  const t = tally({ kills: 3, killXp: 300, assists: 3, confirms: 1, denies: 1 });
-  assert.equal(liveXp(t, 1), 300 + 120 + 100 + 50);
-  assert.equal(liveXp(t, 0.25), 75 + 30 + 25 + 13);
+test('liveXp: what the record is sure to pay so far: kills (xpForKill) and assists, at the factor, rounded line by line as scoreMatch does', () => {
+  const t = tally({ kills: 3, killXp: 300, assists: 3 });
+  assert.equal(liveXp(t, 1), 300 + 120);
+  assert.equal(liveXp(t, 0.25), 75 + 30);
   const r = scoreMatch({ row: row(), tally: { ...t, botsOnly: true, counted: false }, wallMs: NOV14_NOON, challenges: [] });
   assert.equal(liveXp(t, 0.25), r.xpGain, 'the same rounding as the record');
 });
@@ -256,7 +255,7 @@ test('server: a guest\'s completed daily raises its xpAfter by the challenge\'s 
   const def = drawChallenges(a.conn.identity.guestId, day, 'daily')[0];
   assert.equal(def.group, 'core');
   t.store.setChallenge(id, day, def.id, def.target - 1, 0);
-  // A kills, B never does (Alpha wins); headshots, assists, rises and a 6-kill streak on top; counted.
+  // A kills, B never does (Alpha wins); headshots, assists and a 6-kill streak on top; counted.
   for (let i = 0; i < 6; i++) {
     kill(h, a, b, 'kr7');
     h.run(4);
@@ -264,7 +263,6 @@ test('server: a guest\'s completed daily raises its xpAfter by the challenge\'s 
   const pa = h.player(a);
   pa.headshots += 6;
   pa.bestStreak = 6;
-  pa.rises += 3;
   pa.score.assists += 6;
   h.match.liveStartedAt -= 130000;
   for (const p of h.match.players.values()) p.joinedAt -= 130000;
@@ -424,7 +422,6 @@ test('server: the daily set is paid once, by the match that finishes it, with no
   const pa = h.player(a);
   pa.headshots += 6;
   pa.bestStreak = 6;
-  pa.rises += 3;
   pa.score.assists += 6;
   h.match.liveStartedAt -= 130000;
   for (const p of h.match.players.values()) p.joinedAt -= 130000;
@@ -497,7 +494,6 @@ async function finishSet(t, h, c, other) {
   const pc = h.player(c);
   pc.headshots += 6;
   pc.bestStreak = 6;
-  pc.rises += 3;
   pc.score.assists += 6;
   h.match.liveStartedAt -= 130000;
   for (const p of h.match.players.values()) p.joinedAt -= 130000;
@@ -516,7 +512,7 @@ test('server: a guest\'s set paid today, merged into an account, is the account\
   // The account finishes its own three the same day: the challenges pay, the set does not.
   const draw = drawChallenges(acct.id, g.day, 'daily');
   const scored = scoreMatch({
-    row: { ...t.store.getProfile(acct.id), kind: 'account' }, tally: tally({ kills: 30, assists: 9, headshots: 9, bestStreak: 6, rises: 3, won: true, killsBy: {} }), wallMs: t.clock.now,
+    row: { ...t.store.getProfile(acct.id), kind: 'account' }, tally: tally({ kills: 30, assists: 9, headshots: 9, bestStreak: 6, won: true, killsBy: {} }), wallMs: t.clock.now,
     challenges: draw.map((def) => ({ def, periodKey: g.day, progress: 0, done: false })),
     setPaid: t.store.getChallenges(acct.id, [g.day]).some((r) => r.challengeId === SET_ID),
   });

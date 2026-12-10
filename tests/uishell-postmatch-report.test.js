@@ -37,7 +37,7 @@ const W = (id, kills, shots, hits, headshots, damage) => ({ id, kills, shots, hi
 const ROWS = [
   {
     id: 1, name: 'Vik', team: TEAM.ALPHA, kills: 27, deaths: 11, assists: 6, headshots: 9, score: 2950, bestStreak: 8, shots: 400, hits: 137,
-    damage: 3520, damageTaken: 1980, aliveMs: 432000, rises: 0, finishes: 0, downs: 0, drops: 0, bleedOuts: 0,
+    damage: 3520, damageTaken: 1980, aliveMs: 432000,
     weapons: [W('kr7', 20, 330, 120, 7, 2900), W('p9', 5, 70, 17, 2, 420), W('knife', 2, 0, 0, 0, 200), W('frag', 0, 0, 0, 0, 0)],
   },
   { id: 2, name: 'Halden', team: TEAM.ALPHA, kills: 19, deaths: 15, assists: 4, headshots: 3, score: 2175, bestStreak: 4, shots: 300, hits: 90, damage: 2400, damageTaken: 2100, aliveMs: 400000, weapons: [W('vesper', 19, 300, 90, 3, 2400)] },
@@ -76,16 +76,14 @@ test('report model, SUMMARY: your K / D / A, then one grid (score, accuracy, hea
   assert.equal(reportSummary(null, 1), null);
 });
 
-test('report model, SUMMARY: two rows in every mode (the Rise third row - the times you went down - is gone with the mode)', opts, () => {
+test('report model, SUMMARY: two rows in every mode', opts, () => {
   const { reportSummary } = mod.model;
-  const rows = ROWS.map((r) => (r.id === 1 ? { ...r, downs: 5, drops: 9, finishes: 7, rises: 4, bleedOuts: 1 } : r));
-  const s = reportSummary(resultOf(rows, { mode: 'tdm' }), 1);
+  const s = reportSummary(resultOf(ROWS, { mode: 'tdm' }), 1);
   assert.equal(s.grid.length, 2, 'two rows: the score and the damage');
   assert.deepEqual(s.grid.map((row) => row.map((c) => c.key)), [
     ['score', 'accuracy', 'headshots', 'bestStreak'],
     ['damage', 'damageTaken', 'aliveMs'],
   ]);
-  assert.ok(!s.grid.flat().some((c) => ['downs', 'finishes', 'rises'].includes(c.key)), 'and no row of the rise\'s own');
 });
 
 test('report model, WEAPONS: one row per weapon used (unused ones never), the engine render, kills, accuracy, headshots, damage', opts, () => {
@@ -466,7 +464,7 @@ test('report sheet: no blur, clip-path or inset shadow; motion by transform and 
 });
 
 test('MEDALS (streaks): opened, your medals land one at a time, the commonest first and the rarest last, with the sound of the reel; a fresh input lands them all', opts, async () => {
-  const medals = { headshot: 9, longshot: 2, revenge: 1, streak_2: 3, streak_5: 1, double_kill: 1, unkneeled: 1 };
+  const medals = { headshot: 9, longshot: 2, revenge: 1, streak_2: 3, streak_5: 1, double_kill: 1, shutdown: 1 };
   const rows = ROWS.map((r) => (r.id === 1 ? { ...r, medals } : { ...r, medals: {} }));
   const calls = [];
   const audio = { playMedalReel: (m) => calls.push(['reel', m]), stopMedalReel: () => calls.push(['stop']) };
@@ -476,13 +474,13 @@ test('MEDALS (streaks): opened, your medals land one at a time, the commonest fi
     assert.equal(screen.tab(), 'medals');
     const items = () => [...screen.el.querySelectorAll('.sh-rp__medal')];
     const landed = () => items().filter((e) => e.classList.contains('is-in')).map((e) => e.dataset.medal);
-    assert.deepEqual(items().map((e) => e.dataset.medal), ['headshot', 'longshot', 'streak_2', 'revenge', 'streak_5', 'double_kill', 'unkneeled'], 'the commonest first, the rarest last (a medal above a step of its tier)');
+    assert.deepEqual(items().map((e) => e.dataset.medal), ['headshot', 'longshot', 'streak_2', 'revenge', 'streak_5', 'double_kill', 'shutdown'], 'the commonest first, the rarest last (a medal above a step of its tier)');
     assert.deepEqual(calls.map((c) => c[0]), ['reel'], 'the sound comes from the reel, once');
     assert.deepEqual(calls[0][1], medals);
     assert.equal(landed().length, 1, 'the first lands at once');
     run(600);
     assert.ok(landed().length > 1 && landed().length < items().length, 'then one after another');
-    assert.ok(!landed().includes('unkneeled'), 'the rarest has not come yet');
+    assert.ok(!landed().includes('shutdown'), 'the rarest has not come yet');
     run(6000);
     assert.equal(landed().length, items().length, 'all landed inside six seconds');
     assert.match(items().at(-1).className, /is-rare/);

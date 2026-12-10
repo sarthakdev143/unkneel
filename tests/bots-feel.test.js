@@ -1,5 +1,5 @@
 // What a newcomer notices about recruit bots (bots-2, CONTRACT 6.6 "Bot feel"): their stray shots go low
-// (a headshot elimination skips the RISE down), they strafe in legs instead of dancing or standing like
+// (a lethal headshot eliminates at once), they strafe in legs instead of dancing or standing like
 // statues, they learn where a shot from behind came from late and roughly, and they run only from the
 // grenades they saw or heard.
 import { test } from 'node:test';

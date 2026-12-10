@@ -1,7 +1,7 @@
-// The killcam's rewind (CONTRACT 4.5, 6.4, PROTOCOL 20): `kill` and `down` carry `lag`, the ms by which
-// the shot or strike that made them was rewound (`match.time - rewind`), so the victim's replay draws
-// everyone as the killer saw them. A human's lag is its own; a bot's, a grenade's, a fall's are 0; a
-// bleed-out carries its down's. One varint on two events, nothing per snapshot.
+// The killcam's rewind (CONTRACT 4.5, 6.4, PROTOCOL 20): `kill` carries `lag`, the ms by which
+// the shot that made it was rewound (`match.time - rewind`), so the victim's replay draws
+// everyone as the killer saw them. A human's lag is its own; a bot's, a grenade's, a fall's are 0.
+// One varint on the event, nothing per snapshot.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
@@ -63,21 +63,16 @@ function shootAt(h, c, p, t, behind) {
 }
 const killsOf = (match, victim, from) => match.events.slice(from).filter((e) => e.type === 'kill' && e.victim === victim);
 
-test('PROTOCOL 20: kill and down end in lag, and a kill and a down keep it across the wire', () => {
+test('PROTOCOL 20: the kill ends in lag, and keeps it across the wire', () => {
   assert.ok(PROTOCOL_VERSION >= 20, 'the lag arrived in protocol 20');
   const kill = EVENT_WIRE.find((d) => d[0] === 'kill');
-  const down = EVENT_WIRE.find((d) => d[0] === 'down');
   assert.deepEqual(kill[2][kill[2].length - 1], ['lag', 'i'], 'the last field');
-  assert.deepEqual(down[2].map((f) => f[0]), ['id', 'by', 'cause', 'ms', 'lag']);
   const events = [
     { type: 'kill', killer: 5, victim: 1, cause: 0, headshot: true, assists: [], dist: 12, medals: 0, streak: 1, score: 100, killerHp: 88, x: 1, y: 0, z: 2, dx: 0, dz: 1, lag: 163, tick: 100 },
-    { type: 'down', id: 1, by: 5, cause: 0, ms: 9000, lag: 300, tick: 100 },
   ];
   const back = events.map((e) => unpackEvent(JSON.parse(JSON.stringify(packEvent(e, 100))), 100, 5000));
   assert.equal(back[0].lag, 163);
   assert.equal(back[0].headshot, true);
-  assert.equal(back[1].lag, 300);
-  assert.equal(back[1].ms, 9000);
 });
 
 test('a human\'s hitscan kill carries its rewind (match.time - rewind), clamped to LAG_COMP_MAX_MS', needsSim, () => {

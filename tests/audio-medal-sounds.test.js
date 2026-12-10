@@ -1,5 +1,5 @@
-// audio: the six medals that have their own sound (the board's, 2026-12-07): HEADSHOT, LONGSHOT,
-// REVENGE, FIRST BLOOD, UNKNEELED and SHUTDOWN each play their own recorded sound (three takes
+// audio: the five medals that have their own sound (the board's, 2026-12-07): HEADSHOT, LONGSHOT,
+// REVENGE, FIRST BLOOD and SHUTDOWN each play their own recorded sound (three takes
 // each, the bank choosing the one) in the medal's own place of the stamp's shared ping; every
 // other medal keeps the ping, and a rare one keeps the heavy sting.
 import test from 'node:test';
@@ -61,10 +61,10 @@ function wire() {
   };
 }
 
-test('medals: the six have their own sound in the catalogue, three recorded takes each', () => {
+test('medals: the five have their own sound in the catalogue, three recorded takes each', () => {
   const ids = new Set(buildCatalogue().map((e) => e.id));
   const index = new Map(SOUND_INDEX.map((e) => [e.id, e]));
-  assert.equal(Object.keys(MEDAL_SOUNDS).length, 6, 'six medals');
+  assert.equal(Object.keys(MEDAL_SOUNDS).length, 5, 'five medals');
   for (const [medal, sound] of Object.entries(MEDAL_SOUNDS)) {
     assert.ok(ids.has(sound), `${medal}: ${sound} is a catalogue id`);
     const entry = index.get(sound);
@@ -74,7 +74,7 @@ test('medals: the six have their own sound in the catalogue, three recorded take
   }
 });
 
-test('medals: each of the six plays its own sound, and no other medal does', () => {
+test('medals: each of the five plays its own sound, and no other medal does', () => {
   const w = wire();
   for (const [medal, sound] of Object.entries(MEDAL_SOUNDS)) {
     const before = w.count();

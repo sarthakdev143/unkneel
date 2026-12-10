@@ -1,7 +1,7 @@
 // Play of the Match's choice (CONTRACT 7.5 "Play of the Match"): game/potm.js fed real-shaped snapshots after the
-// killcam's recorder. The scoring rules (multi-takedowns, RISE's comeback, MOST WANTED's bounty, headshots,
-// longshots, the knife, a clutch, the deciding kill), the chain rules (4 s between, 5 s span, a death ends it, a drop
-// and its finish are one), every client choosing the same moment from the same stream, the memory bound of a long
+// killcam's recorder. The scoring rules (multi-takedowns, MOST WANTED's bounty, headshots,
+// longshots, the knife, a clutch, the deciding kill), the chain rules (4 s between, 5 s span, a death ends it),
+// every client choosing the same moment from the same stream, the memory bound of a long
 // match, and the late joiner (or a reconnect, or a tally that is not the server's) choosing none.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -77,7 +77,6 @@ const kill = (tick, killer, victim, o = {}) => ({ type: 'kill', tick, killer, vi
 const spawn = (tick, id) => ({ type: 'spawn', tick, id, x: 0, y: 0, z: 0, yaw: 0, w0: 0, w1: 0, tac: 0 });
 const rowsFrom = (events, ids = [1, 5, 7, 8, 9]) => ids.map((id) => ({
   id, team: id === 1 || id === 5 ? 1 : 2, kills: events.filter((e) => e.type === 'kill' && e.killer === id && e.victim !== id).length,
-  drops: events.filter((e) => e.type === 'down' && e.by === id && e.id !== id).length, rises: events.filter((e) => e.type === 'rise' && e.id === id).length,
 }));
 const result = (events, o = {}) => ({ reason: 'time', draw: false, winnerTeam: 1, winnerId: 0, rows: rowsFrom(events), mode: 'tdm', ...o });
 const at = (s) => Math.round(s * 60);

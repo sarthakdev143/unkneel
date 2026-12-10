@@ -1,6 +1,5 @@
 // The killcam's recorder (CONTRACT 7.5 "Killcam"): every snapshot's rows, the local player's own state
-// packed like a row, projectiles and events, in a ring of typed arrays that wraps without growing; the
-// down bookmark (RISE) that outlives the ring's window until a rise or a spawn; a clip frozen out of
+// packed like a row, projectiles and events, in a ring of typed arrays that wraps without growing; a clip frozen out of
 // the ring that survives the frames recorded after it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

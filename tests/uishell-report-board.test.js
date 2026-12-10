@@ -31,7 +31,6 @@ const cssText = () => readFileSync(new URL('../client/src/ui/shell/report.css', 
 const FIGURE = {
   kills: 12, deaths: 6, assists: 3, score: 1400, headshots: 4, bestStreak: 5,
   shots: 120, hits: 50, damage: 1100, damageTaken: 900, aliveMs: 300000,
-  rises: 0, finishes: 0, downs: 0, drops: 0, bleedOuts: 0,
 };
 const player = (id, name, team) => ({ id, name, team, isBot: false, ...FIGURE, weapons: [], medals: {} });
 

@@ -22,7 +22,7 @@ const q = (arr, p) => {
   return s[Math.min(s.length - 1, Math.floor(p * s.length))];
 };
 const TIERS = ['recruit', 'regular', 'veteran'];
-const botMin = (r, label) => r.per.filter((p) => (label ? p.label === label : TIERS.includes(p.label))).reduce((a, p) => a + p.aliveMin - p.downedMin, 0);
+const botMin = (r, label) => r.per.filter((p) => (label ? p.label === label : TIERS.includes(p.label))).reduce((a, p) => a + p.aliveMin, 0);
 const sum = (rs, f) => rs.reduce((a, r) => a + f(r), 0);
 const pct = (a, b) => (b ? (100 * a) / b : NaN);
 const fmt = (v, d = 1) => (typeof v === 'string' ? v : Number.isFinite(v) ? v.toFixed(d) : '-');
@@ -40,18 +40,18 @@ const lethal = (rs) => {
   const runs = recruitCells(rs);
   const kills = runs.flatMap((r) => r.kills);
   const direct = kills.filter((k) => k[8] === 'direct');
-  return { moments: runs.reduce((a, r) => a + r.downs.length, 0) + direct.length, hs: direct.filter((k) => k[5]).length };
+  return { moments: direct.length, hs: direct.filter((k) => k[5]).length };
 };
 m('headshot eliminations, % of lethal moments', (rs) => { const l = lethal(rs); return pct(l.hs, l.moments); }, 1, '<= 10');
 m('weak-human model: direct headshots % of its eliminations', (rs) => {
   const k = rs.filter((r) => r.mode === 'tdm').flatMap((r) => r.kills).filter((x) => x[0] === 'proxy');
   return pct(k.filter((x) => x[8] === 'direct' && x[5]).length, k.length);
 }, 1);
-const recruitHits = (rs) => recruitCells(rs).flatMap((r) => r.shots).filter((s) => s.label === 'recruit' && !s.sDowned && s.hit);
-m('head share of recruit hits on standing targets %', (rs) => { const h = recruitHits(rs).filter((s) => !s.tDowned); return pct(h.filter((s) => s.head).length, h.length); }, 1);
+const recruitHits = (rs) => recruitCells(rs).flatMap((r) => r.shots).filter((s) => s.label === 'recruit' && s.hit);
+m('head share of recruit hits on standing targets %', (rs) => { const h = recruitHits(rs); return pct(h.filter((s) => s.head).length, h.length); }, 1);
 m('  head hits aimed at the chest / all head hits', (rs) => { const h = recruitHits(rs).filter((s) => s.head); return `${h.filter((s) => s.aimZone === 1).length} / ${h.length}`; });
 m('  head share, first shot of a burst / later shots %', (rs) => {
-  const h = recruitHits(rs).filter((s) => !s.tDowned && s.burst !== undefined);
+  const h = recruitHits(rs).filter((s) => s.burst !== undefined);
   const a = h.filter((s) => s.burst <= 1);
   const b = h.filter((s) => s.burst > 1);
   return `${fmt(pct(a.filter((s) => s.head).length, a.length))} / ${fmt(pct(b.filter((s) => s.head).length, b.length))}`;
@@ -62,7 +62,7 @@ const allBm = (rs) => sum(rs, (r) => botMin(r));
 m('strafe reversals (>3 flips in 2 s) in fights /bm, all', (rs) => sum(rs, (r) => r.oscEp.fight) / allBm(rs), 3, '<= 0.05');
 const stillAiming = (rs, tier, style) => sum(rs, (r) => Object.entries(r.stillEp).filter(([k]) => k.startsWith(`${tier}|aiming:${style}`)).reduce((a, [, v]) => a + v, 0));
 m('recruit standing still >= 3 s in a fight (STAND) /bm, recruit cells', (rs) => stillAiming(recruitCells(rs), 'recruit', 'STAND') / recruitBm(rs), 3, '~0.39 (halved)');
-m('  of which behind a scope / on a finish /bm', (rs) => { const e = (suffix) => sum(recruitCells(rs), (r) => Object.entries(r.stillEp).filter(([k]) => k.startsWith('recruit|aiming:STAND') && k.endsWith(suffix)).reduce((a, [, v]) => a + v, 0)) / recruitBm(rs); return `${fmt(e(':scoped'), 3)} / ${fmt(e(':finish'), 3)}`; });
+m('  of which behind a scope /bm', (rs) => sum(recruitCells(rs), (r) => Object.entries(r.stillEp).filter(([k]) => k.startsWith('recruit|aiming:STAND') && k.endsWith(':scoped')).reduce((a, [, v]) => a + v, 0)) / recruitBm(rs), 3);
 for (const t of TIERS) {
   m(`  ${t}: still >= 3 s in a fight, any stance /bm, all`, (rs) => (stillAiming(rs, t, 'style') + stillAiming(rs, t, 'STAND')) / sum(rs, (r) => botMin(r, t)), 3);
 }
@@ -76,7 +76,7 @@ for (const t of TIERS) {
   });
 }
 m('frag caught within 6.5 m: fleeing / caught (all tiers)', (rs) => {
-  const recs = rs.flatMap((r) => r.frag).flat().filter((x) => x.enemy === 1 && !x.out && !x.downed);
+  const recs = rs.flatMap((r) => r.frag).flat().filter((x) => x.enemy === 1 && !x.out);
   return `${recs.filter((x) => x.fleeing).length} / ${recs.length}`;
 });
 
@@ -84,8 +84,8 @@ section('Guards: tier table (all-bot cells)');
 for (const t of TIERS) {
   m(`${t}: notice p50 ms (free)`, (rs) => q(rs.flatMap((r) => r.react).filter((x) => x[0] === t && !x[6] && x[2] && x[3] >= 0).map((x) => x[3]), 0.5), 0);
   m(`${t}: first shot p50 ms (free)`, (rs) => q(rs.flatMap((r) => r.react).filter((x) => x[0] === t && !x[6] && x[2] && x[4] >= 0).map((x) => x[4]), 0.5), 0);
-  m(`${t}: accuracy % at standing targets`, (rs) => { const s = rs.flatMap((r) => r.shots).filter((x) => x.label === t && !x.sDowned && !x.tDowned); return pct(s.filter((x) => x.hit).length, s.length); }, 1);
-  m(`${t}: accuracy % (standing shooter, all shots)`, (rs) => { const s = rs.flatMap((r) => r.shots).filter((x) => x.label === t && !x.sDowned); return pct(s.filter((x) => x.hit).length, s.length); }, 1,
+  m(`${t}: accuracy % at standing targets`, (rs) => { const s = rs.flatMap((r) => r.shots).filter((x) => x.label === t); return pct(s.filter((x) => x.hit).length, s.length); }, 1);
+  m(`${t}: accuracy % (all shots)`, (rs) => { const s = rs.flatMap((r) => r.shots).filter((x) => x.label === t); return pct(s.filter((x) => x.hit).length, s.length); }, 1,
     { recruit: '6-12', regular: '12-22', veteran: '22-35' }[t]);
   for (const mode of ['tdm']) {
     m(`${t}: ${mode} eliminations per live minute`, (rs) => { const r2 = rs.filter((r) => r.probe === 'none' && r.mode === mode && r.tier === t); return sum(r2, (r) => r.kills.length) / sum(r2, (r) => r.liveMin); }, 1);

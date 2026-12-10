@@ -101,8 +101,8 @@ test('the held-weapon helpers know the knife (slot 2); the old names are aliases
   // meleeKind and meleeBuffer (protocol 4) are plain networked numbers, stopped by death like the timer.
   assert.deepEqual(PLAYER_STATE_FIELDS.find((f) => f[0] === 'meleeKind'), ['meleeKind', 'n', 0]);
   assert.deepEqual(PLAYER_STATE_FIELDS.find((f) => f[0] === 'meleeBuffer'), ['meleeBuffer', 'n', 0]);
-  // RISE's downed (protocol 15) is appended after them.
-  assert.deepEqual(PLAYER_STATE_FIELDS.slice(-4).map((f) => f[0]), ['meleeTimer', 'meleeKind', 'meleeBuffer', 'downed'], 'appended: the wire order of every older field is kept');
+  // meleeBuffer ends the wire (protocol 31 removed RISE's downed, which was last).
+  assert.deepEqual(PLAYER_STATE_FIELDS.slice(-3).map((f) => f[0]), ['meleeTimer', 'meleeKind', 'meleeBuffer'], 'appended: the wire order of every older field is kept');
   s.meleeKind = MELEE_KIND.STAB;
   s.meleeTimer = 0.4;
   s.meleeBuffer = MELEE_KIND.SLASH + 1;

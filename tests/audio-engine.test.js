@@ -13,7 +13,7 @@ import { createBank } from '../client/src/audio/bank.js';
 import { SOUND_INDEX } from '../client/src/audio/soundIndex.js';
 import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring, KILL_STEPS, HEAD_KILL_DELAY, OUTCOME_STING_DELAY, KNIFE_FLESH_GAIN, KNIFE_KILL_GAIN, STANCE_FOLEY_GAIN, STANCE_FOLEY_GAP } from '../client/src/audio/wiring.js';
-import { createVitals, DOWNED_BEAT } from '../client/src/audio/vitals.js';
+import { createVitals } from '../client/src/audio/vitals.js';
 import { createAudio } from '../client/src/audio/index.js';
 import { HEAVY_STIFF } from '../shared/gunFeel.js';
 import {
@@ -1177,7 +1177,7 @@ test("wiring: the local knife's body hit and kill are feedback, as loud as the c
 
 test('wiring (polish 3): crouch and lean are heard, quietly: gear at 0.3 on a stance change of the living, standing player, at most one per 0.25 s', () => {
   const w = wire();
-  Object.assign(w.local, { alive: true, crouched: false, lean: 0, sliding: false, downed: false });
+  Object.assign(w.local, { alive: true, crouched: false, lean: 0, sliding: false });
   const gear = () => w.graph.started.filter((s) => idOf(w.bank, s) === 'gear');
   w.wiring.update();
   assert.equal(gear().length, 0, 'the first look is no change');
@@ -1209,8 +1209,8 @@ test('wiring (polish 3): crouch and lean are heard, quietly: gear at 0.3 on a st
   w.local.lean = 0;
   w.wiring.update();
   assert.equal(gear().length, base + 3, 'and back at the centre');
-  // Never for the slide (its own sound), the kneel (RISE), the dead, or a spawn's reset.
-  for (const [k, v] of [['sliding', true], ['downed', true], ['alive', false]]) {
+  // Never for the slide (its own sound) or the dead, or a spawn's reset.
+  for (const [k, v] of [['sliding', true], ['alive', false]]) {
     w.tick(0.5);
     w.local[k] = v;
     w.local.crouched = !w.local.crouched;

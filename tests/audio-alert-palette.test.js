@@ -1,6 +1,6 @@
 // audio: the alert layer in one voice (wave 14, CONTRACT 9.11).
 //
-// The ten match-flow stings, the two medal stings, the six named medals, the reward screen's
+// The ten match-flow stings, the two medal stings, the five named medals, the reward screen's
 // finishing sound and the five steps of the life-streak ladder are recordings from one family:
 // the game's own metal and sub weight (Kenney's Impact Sounds and Sci-Fi Sounds, every take
 // CC0 1.0). They replaced the board's orchestral takes and the glockenspiel, which the owner heard
@@ -35,7 +35,7 @@ const ALERTS = Object.freeze([
   'sting:score', 'sting:sweep', 'sting:sweep_enemy', 'sting:announce', 'sting:announce_good',
   'sting:announce_bad', 'sting:death', 'sting:countdown', 'sting:countdown_final', 'sting:draw',
   'sting:medal', 'sting:medal_big',
-  'medal:headshot', 'medal:longshot', 'medal:revenge', 'medal:first_blood', 'medal:unkneeled',
+  'medal:headshot', 'medal:longshot', 'medal:revenge', 'medal:first_blood',
   'medal:shutdown',
   'ui:complete',
   'streak:2', 'streak:3', 'streak:4', 'streak:5', 'streak:7',

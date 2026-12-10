@@ -155,7 +155,7 @@ test('the end: borrowed bodies go back and are posed live again; the victim\'s g
   assert.deepEqual(t.errors, []);
 });
 
-test('a match load makes your sidearm\'s third-person model: a down in your killcam puts it in your replay body\'s hands', async () => {
+test('a match load makes your sidearm\'s third-person model for the replay', async () => {
   const t = await setup();
   const built = [];
   t.ctx.weaponModels = { buildWeaponModel: (id, opts) => (built.push(`${id}:${opts.lod}`), null), buildEquipmentModel: () => null };

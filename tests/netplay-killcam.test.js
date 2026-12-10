@@ -2,8 +2,7 @@
 // snapshots and frames. A death plays its beat, cuts into the killer's eyes and plays out; the killer's
 // crosshair is on the victim as the killer saw it (everyone drawn `lag` behind); the respawn ends it the
 // same frame and is never held; a fresh jump press skips it, [L] (the loadout board) ends it; a fall has
-// none; RISE's two-shot plays DROPPED from the dropper's eyes, then FINISHED from the finisher's; the
-// replay's events come at the time the replay shows them, never as live events.
+// none; the replay's events come at the time the replay shows them, never as live events.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';

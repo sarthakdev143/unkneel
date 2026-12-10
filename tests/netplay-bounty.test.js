@@ -27,7 +27,7 @@ function stubGame() {
     getRemoteView: () => null,
     remotes: { markDead() {} },
     counters: { kills: 0, deaths: 0, hitsDealt: 0, hitsTaken: 0 },
-    local: { view: { x: 0, y: 1.6, z: 0 }, cur: { alive: true, downed: false } },
+    local: { view: { x: 0, y: 1.6, z: 0 }, cur: { alive: true } },
   };
   return { g, seen };
 }

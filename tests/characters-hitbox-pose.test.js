@@ -18,7 +18,7 @@ import { B, FOOT, BONE_COUNT } from '../client/src/models/character/rig.js';
 
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
 const C = PFLAG.CROUCHED;
-const DOWN = PFLAG.CROUCHED | PFLAG.DOWNED;
+const DOWN = PFLAG.CROUCHED; // the kneel is gone (protocol 31): going down is crouching
 const SL = PFLAG.SLIDING | PFLAG.CROUCHED;
 const CW = MOVE.CROUCH_SPEED;
 const DELAY = 0.1;
@@ -118,7 +118,7 @@ function run(phases, fps, parity, each, { join = 0, drop = 0, seed = 1, unposed 
     view.flags = ticks[si].flags;
     view.flagsAge = tv - si * TICK;
     view.flagsNext = ticks[Math.min(ticks.length - 1, si + SNAPSHOT_EVERY)].flags;
-    view.weaponId = view.flags & PFLAG.DOWNED ? 'p9' : 'kr7';
+    view.weaponId = 'kr7';
     view.x = a.x + (b.x - a.x) * u;
     view.z = a.z + (b.z - a.z) * u;
     view.vx = a.vx + (b.vx - a.vx) * u;

@@ -157,13 +157,13 @@ const RING3 = 180;
 const S = new Map();
 for (const p of players) {
   S.set(p.id, {
-    id: p.id, label: label(p), aliveTicks: 0, downedTicks: 0, still: 0, stillLogged: false, push: 0, pushOn: false,
+    id: p.id, label: label(p), aliveTicks: 0, still: 0, stillLogged: false, push: 0, pushOn: false,
     flips: [], lastHead: NaN, lastHeadAt: 0, oscOn: false,
     px: new Float64Array(RING5), pz: new Float64Array(RING5), py: new Float64Array(RING5), seg: new Float64Array(RING5), path: 0, run: 0,
     head: new Float64Array(RING5), turnTravel: 0, lastTravel: NaN,
     dyaw: new Float64Array(RING3), turn: 0, lastYaw: 0,
     orbitOn: false, loopOn: false, spinOn: false, spawnAt: -1e9, spawnX: 0, spawnZ: 0, lastFleeAt: -1e9,
-    kills: 0, deaths: 0, drops: 0, downs: 0, shots: 0, hits: 0,
+    kills: 0, deaths: 0, shots: 0, hits: 0,
   });
 }
 
@@ -177,10 +177,10 @@ const T = {
   area: Array.from({ length: 5 }, () => [0, 0, 0]), areaSamples: 0,
   clusterVisits: null,
   clumpSamples: 0, clumped: 0, clumpSamplesLate: 0, clumpedLate: 0,
-  shots: [], // [label, distBucket, latBucket, hit(0/1), head(0/1), onTarget, targetDowned, shooterDowned]
+  shots: [], // [label, distBucket, latBucket, hit(0/1), head(0/1), onTarget]
   unseenHits: 0, gunHits: 0, unseenLog: [], fireBlind: 0, fireTicks: 0,
   react: [], expo: [],
-  kills: [], downs: [], finishingHit: 0, finishingDropped: 0, finishingDroppedBy: {},
+  kills: [],
   blind: [], sound: [], frag: [], throws: {}, explodes: 0,
   activityTicks: {}, whyTicks: {},
   navReadyTick: -1, firstLiveTick: -1, errors: [],
@@ -197,7 +197,7 @@ function ctx(p) {
     stall: +r.stall.toFixed(2), target: bot.targetId, fight: bot.fightId, style: bot.style, holding: bot.holding, scan: bot.scanUntil > match.time,
     throwing: bot.throwPhase, scramble: bot.scrambleUntil > match.time, coverActive: bot.cover.active, why: WHY_NAMES[bot.gun.why],
     at: [+st.x.toFixed(1), +st.y.toFixed(1), +st.z.toFixed(1)], band: BANDS[band(st.x)], lane: LANES[lane(st.z)], speed: +Math.hypot(st.vx, st.vz).toFixed(2),
-    buttons: p.lastCmd.buttons, onGround: st.onGround, crouch: +st.crouchT.toFixed(2), reload: st.reloadPhase, downed: st.downed,
+    buttons: p.lastCmd.buttons, onGround: st.onGround, crouch: +st.crouchT.toFixed(2), reload: st.reloadPhase,
   };
 }
 const inc = (o, k, v = 1) => { o[k] = (o[k] || 0) + v; };
@@ -207,7 +207,6 @@ const distB = (d) => (d < 8 ? 0 : d < 20 ? 1 : d < 40 ? 2 : 3);
 // ---------------------------------------------------------------- episodic trackers
 const vis = new Map(); // reaction: key b*256+e
 const expo = new Map(); // raw LOS exposure
-const downs = new Map(); // open downs by victim id
 const blindOpen = new Map(); // victim id -> rec
 const soundOpen = [];
 const soundLast = new Map();
@@ -223,25 +222,6 @@ function closeExpo(key, ex, outcome) {
 
 // ---------------------------------------------------------------- events
 let curShot = null;
-/**
- * A bot went down or died at the hands of `byPid`: was it dropped by a third party within 2 s of last finishing
- * (fight target a downed enemy), and if the killer is on its knees (a rise), what was the victim doing?
- */
-function afterLoss(vic, byPid, now, kind) {
-  if (!vic || !vic.brain.bot) return;
-  const vs = S.get(vic.id);
-  const bot = vic.brain.bot;
-  if (vs && now - (vs.finishingAt ?? -1e9) < 2000 && byPid !== vs.finishingId && byPid !== vic.id) inc(T.finDropRecent ||= {}, vs.label);
-  const killer = byId.get(byPid);
-  if (killer && killer !== vic && killer.state.downed) {
-    const d = Math.hypot(killer.state.x - vic.state.x, killer.state.z - vic.state.z);
-    (T.kneelerVictims ||= []).push({
-      kind, label: vs ? vs.label : '?', d: +d.toFixed(1), onIt: bot.fightId === byPid ? 1 : 0, finisher: bot.senses.finishId === byPid ? 1 : 0,
-      closing: bot.closeId === byPid ? 1 : 0, style: bot.style, errand: ERRAND_NAMES[bot.errand], hp: vic.state.health,
-    });
-  }
-}
-const lastFin = new Map();
 const { createRayHit } = await imp('shared/sim/world.js');
 const _rh = createRayHit();
 let curExplode = null;
@@ -264,7 +244,6 @@ match.emit = (ev) => {
       const tgt = tid ? byId.get(tid) : null;
       let d = -1;
       let lat = -1;
-      let tDowned = 0;
       if (tgt) {
         const a = shooter.state;
         const t = tgt.state;
@@ -273,7 +252,6 @@ match.emit = (ev) => {
         d = Math.hypot(dx, dz, t.y - a.y);
         const flat = Math.hypot(dx, dz) + 1e-6;
         lat = Math.abs(t.vx * (-dz / flat) + t.vz * (dx / flat));
-        tDowned = t.downed ? 1 : 0;
         // reaction / exposure: first shot at this enemy
         const key = ev.id * 256 + tid;
         const ep = vis.get(key);
@@ -283,26 +261,15 @@ match.emit = (ev) => {
         // the enemy's exposure toward this shooter: it was shot at first
         const ex2 = expo.get(tid * 256 + ev.id);
         if (ex2 && !ex2.fireAt) ex2.enemyFirst = true;
-        // downed bookkeeping
-        const dn = downs.get(tid);
-        if (dn) {
-          dn.shots++;
-          dn.shooters.add(ev.id);
-          if (now < dn.graceEnd) dn.graceShots++;
-        }
         // blindside: the hit bot fires back at its attacker
         const bl = blindOpen.get(ev.id);
         if (bl && tid === bl.attacker && !bl.firedAt) bl.firedAt = now;
       }
-      if (shooter.state.downed) {
-        const dn = downs.get(ev.id);
-        if (dn) dn.firedBack++;
-      }
-      curShot = { burst: shooter.state.burstShots, np: bot ? +bot.aim.noisePitch.toFixed(4) : 0, hp: bot ? +(bot.aim.handPitch - bot.aim.prevPitchT).toFixed(4) : 0, sh: bot ? Math.round(now - bot.senses.hurtAt) : -1, aimZone: bot ? bot.aimZone : -1, chest: bot ? (bot.chestClear ? 1 : 0) : -1, label: s.label, d, lat, hit: 0, head: 0, onTarget: 0, tDowned, sDowned: shooter.state.downed ? 1 : 0, shooter: ev.id, tid };
+      curShot = { burst: shooter.state.burstShots, np: bot ? +bot.aim.noisePitch.toFixed(4) : 0, hp: bot ? +(bot.aim.handPitch - bot.aim.prevPitchT).toFixed(4) : 0, sh: bot ? Math.round(now - bot.senses.hurtAt) : -1, aimZone: bot ? bot.aimZone : -1, chest: bot ? (bot.chestClear ? 1 : 0) : -1, label: s.label, d, lat, hit: 0, head: 0, onTarget: 0, shooter: ev.id, tid };
       T.shots.push(curShot);
       // sound: enemies within earshot that do not know about the shooter and look away
       for (const b of players) {
-        if (!isBotP(b) || b.id === ev.id || !b.state.alive || b.state.downed || !api.isEnemy(b.id, ev.id)) continue;
+        if (!isBotP(b) || b.id === ev.id || !b.state.alive || !api.isEnemy(b.id, ev.id)) continue;
         const bb = b.brain.bot;
         if (!bb || bb.fightId || bb.targetId || bb.senses.noticed[ev.id]) continue;
         const st = b.state;
@@ -341,13 +308,8 @@ match.emit = (ev) => {
       if (r) r.dmg += ev.dmg;
       else curExplode.set(ev.victim, { victim: ev.victim, label: vic ? label(vic) : '?', enemy: api.isEnemy(ev.attacker, ev.victim) ? 1 : ev.attacker === ev.victim ? 2 : 0, fleeing: 0, dmg: ev.dmg, out: 1 });
     }
-    // RISE: a bot busy finishing a downed enemy is hit by somebody else
-    if (vic && vic.brain.bot && att && ev.attacker !== ev.victim) {
-      const fid = vic.brain.bot.fightId;
-      if (fid && fid !== ev.attacker && downs.has(fid)) T.finishingHit++;
-    }
     // blindside hit on a bot by an enemy it has not noticed, from outside its view cone
-    if (vic && isBotP(vic) && att && ev.attacker !== ev.victim && gun && vic.state.alive && !ev.fatal && !vic.state.downed && !blindOpen.has(ev.victim)) {
+    if (vic && isBotP(vic) && att && ev.attacker !== ev.victim && gun && vic.state.alive && !ev.fatal && !blindOpen.has(ev.victim)) {
       const bot = vic.brain.bot;
       const st = vic.state;
       const off = Math.abs(angleDiff(st.yaw, yawTo(st.x, st.z, ev.sx, ev.sz)));
@@ -366,14 +328,9 @@ match.emit = (ev) => {
       const kst = kp ? kp.state : null;
       const team = vic.state.team;
       const enemySpawn = kst ? Math.hypot(kst.x - spawnC[team].x, kst.z - spawnC[team].z) : -1;
-      T.kills.push([label(vic), kp ? label(kp) : '-', now - vs.spawnAt, +Math.hypot(ev.x - vs.spawnX, ev.z - vs.spawnZ).toFixed(1), +enemySpawn.toFixed(1), ev.headshot ? 1 : 0, +(ev.dist || 0).toFixed(1), CAUSE_IDS[ev.cause], lastFin.get(ev.victim)?.at === now ? (lastFin.get(ev.victim).bleed ? 'bleed' : 'finish') : 'direct']);
-    }
-    if (vic && vic.brain.bot && !downs.has(ev.victim) && lastFin.get(ev.victim)?.at !== now) {
-      const fid = vic.brain.bot.fightId;
-      if (fid && downs.has(fid)) { T.finishingDropped++; inc(T.finishingDroppedBy, label(vic)); inc(T.finDropWho ||= {}, `${label(vic)}:${ev.killer === fid ? 'byTarget' : 'byOther'}`); }
+      T.kills.push([label(vic), kp ? label(kp) : '-', now - vs.spawnAt, +Math.hypot(ev.x - vs.spawnX, ev.z - vs.spawnZ).toFixed(1), +enemySpawn.toFixed(1), ev.headshot ? 1 : 0, +(ev.dist || 0).toFixed(1), CAUSE_IDS[ev.cause], 'direct']);
     }
     if (blindOpen.has(ev.victim)) { const bl = blindOpen.get(ev.victim); bl.end = 'died'; T.blind.push(bl); blindOpen.delete(ev.victim); }
-    if (vic && !vic.state.downed && lastFin.get(ev.victim)?.at !== now) afterLoss(vic, ev.killer, now, 'kill');
   } else if (type === 'throw') {
     const tp = byId.get(ev.id);
     if (tp) inc(T.throws, `${label(tp)}:${EQUIPMENT_IDS[ev.kind]}`);
@@ -387,7 +344,7 @@ match.emit = (ev) => {
         const d = Math.hypot(st.x - ev.x, st.z - ev.z);
         if (d > 6.5 || Math.abs(st.y - ev.y) > 3) continue;
         const s = S.get(p.id);
-        curExplode.set(p.id, { victim: p.id, label: label(p), enemy: api.isEnemy(ev.owner, p.id) ? 1 : ev.owner === p.id ? 2 : 0, fleeing: now - s.lastFleeAt < 2500 ? 1 : 0, dmg: 0, d: +d.toFixed(1), downed: st.downed ? 1 : 0, out: 0 });
+        curExplode.set(p.id, { victim: p.id, label: label(p), enemy: api.isEnemy(ev.owner, p.id) ? 1 : ev.owner === p.id ? 2 : 0, fleeing: now - s.lastFleeAt < 2500 ? 1 : 0, dmg: 0, d: +d.toFixed(1), out: 0 });
       }
       T.frag.push(curExplode);
     }
@@ -443,14 +400,9 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
     const bot = p.brain.bot;
     if (!st.alive || !p.hasEntity) { s.run = 0; s.still = 0; s.push = 0; s.pushOn = false; s.flips.length = 0; s.oscOn = false; continue; }
     s.aliveTicks++;
-    if (st.downed) { s.downedTicks++; s.still = 0; s.push = 0; s.pushOn = false; s.run = 0; continue; }
     const speed = Math.hypot(st.vx, st.vz);
     if (bot && isBotP(p)) {
       if (bot.fightId || bot.targetId) s.lastEngagedAt = now;
-      if (bot.fightId && downs.has(bot.fightId)) {
-        s.finishingAt = now;
-        s.finishingId = bot.fightId;
-      }
       if (bot.fleeUntil > now) s.lastFleeAt = now;
       inc(T.activityTicks[s.label], bot.scrambleUntil > now ? 'scramble' : bot.activity);
       if (bot.fightId) inc(T.whyTicks, `${s.label}:${WHY_NAMES[bot.gun.why]}`);
@@ -471,7 +423,7 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
       s.still++;
       if (s.still === 180) {
         const aiming = bot.fightId || bot.targetId;
-        const cat = aiming ? `aiming:${bot.holding ? 'hold/cover' : bot.fightId ? (bot.style === 3 ? 'STAND' : 'style' + bot.style) : 'targetOnly'}:${WHY_NAMES[bot.gun.why]}:${st.weapons[st.slot] === 'longbow' ? 'scoped' : bot.fightId && bot.senses.finishId === bot.fightId ? 'finish' : 'gun'}` : bot.holding ? (bot.errand === 6 ? 'in cover' : 'holding') : bot.scanUntil > now ? 'scan' : bot.throwPhase ? 'throw' : bot.cover.active ? 'coverSearch' : `idle:${ERRAND_NAMES[bot.errand]}${bot.route.planning ? '+planning' : ''}`;
+        const cat = aiming ? `aiming:${bot.holding ? 'hold/cover' : bot.fightId ? (bot.style === 3 ? 'STAND' : 'style' + bot.style) : 'targetOnly'}:${WHY_NAMES[bot.gun.why]}:${st.weapons[st.slot] === 'longbow' ? 'scoped' : 'gun'}` : bot.holding ? (bot.errand === 6 ? 'in cover' : 'holding') : bot.scanUntil > now ? 'scan' : bot.throwPhase ? 'throw' : bot.cover.active ? 'coverSearch' : `idle:${ERRAND_NAMES[bot.errand]}${bot.route.planning ? '+planning' : ''}`;
         s.stillCat = cat;
         inc(T.stillEp, `${s.label}|${cat}`);
         if (!aiming && !bot.holding && T.stillLog.length < 40) T.stillLog.push({ t: +((now - 0) / 1000).toFixed(1), sinceSpawn: now - s.spawnAt, ...ctx(p) });
@@ -566,7 +518,7 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
     if (!isBotP(b) || !b.brain.bot) continue;
     const bb = b.brain.bot;
     const sen = bb.senses;
-    const alive = b.state.alive && !b.state.downed;
+    const alive = b.state.alive;
     for (const e of players) {
       if (e === b || !api.isEnemy(b.id, e.id)) continue;
       const key = b.id * 256 + e.id;
@@ -575,7 +527,7 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
       const vs = sen.visibleSince[e.id];
       if (!ep) {
         if (vs > 0 && !sen.noticed[e.id]) {
-          vis.set(key, { label: label(b), t0: vs, d: Math.hypot(e.state.x - b.state.x, e.state.z - b.state.z), free: bb.fightId === 0, noticedAt: 0, firedAt: 0, lostAt: 0, prot: e.state.spawnProt > 0 || e.state.downed });
+          vis.set(key, { label: label(b), t0: vs, d: Math.hypot(e.state.x - b.state.x, e.state.z - b.state.z), free: bb.fightId === 0, noticedAt: 0, firedAt: 0, lostAt: 0, prot: e.state.spawnProt > 0 });
         }
         continue;
       }
@@ -587,17 +539,17 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
   }
 
   if (sample) {
-    // ---- raw line-of-sight exposures (cone ignored) and downed visibility
+    // ---- raw line-of-sight exposures (cone ignored)
     for (const b of players) {
       if (!isBotP(b) || !b.brain.bot) continue;
       const bst = b.state;
-      const balive = bst.alive && !bst.downed;
+      const balive = bst.alive;
       for (const e of players) {
         if (e === b || !api.isEnemy(b.id, e.id)) continue;
         const key = b.id * 256 + e.id;
         const ex = expo.get(key);
         const est = e.state;
-        if (!balive || !est.alive || est.downed || est.spawnProt > 0) { if (ex) closeExpo(key, ex, 'gone'); continue; }
+        if (!balive || !est.alive || est.spawnProt > 0) { if (ex) closeExpo(key, ex, 'gone'); continue; }
         const d = Math.hypot(est.x - bst.x, est.z - bst.z);
         const los = d < 70 && api.canSee(b.id, e.id);
         if (los) {
@@ -607,21 +559,6 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
           } else ex.lastLos = now;
         } else if (ex && now - ex.lastLos > 500) closeExpo(key, ex, 'noShot');
       }
-    }
-    for (const dn of downs.values()) {
-      if (now < dn.graceEnd) continue;
-      const v = byId.get(dn.id);
-      if (!v || !v.state.alive) continue;
-      let any = false;
-      for (const b of players) {
-        if (!isBotP(b) || !b.brain.bot || !b.state.alive || b.state.downed || !api.isEnemy(b.id, dn.id)) continue;
-        const d = Math.hypot(v.state.x - b.state.x, v.state.z - b.state.z);
-        if (d > 30) continue;
-        dn.nearTicks += 6;
-        if (b.brain.bot.fightId === dn.id) dn.targetedTicks += 6;
-        if (api.canSee(b.id, dn.id)) { dn.seenTicks += 6; any = true; }
-      }
-      if (any) dn.anySeenTicks += 6;
     }
     // ---- area share, cluster visits, clumping
     for (const p of players) {
@@ -633,10 +570,9 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
         const node = grid.nodeAt(st.x, st.y, st.z, 0.8, 2, true);
         if (node >= 0 && grid.cluster[node] >= 0) T.clusterVisits[grid.cluster[node]]++;
       }
-      if (st.downed) continue;
       let mates = 0;
       for (const q of players) {
-        if (q === p || !q.state.alive || q.state.team !== st.team || q.state.downed) continue;
+        if (q === p || !q.state.alive || q.state.team !== st.team) continue;
         if (Math.hypot(q.state.x - st.x, q.state.z - st.z) < 3 && Math.abs(q.state.y - st.y) < 1.5) mates++;
       }
       T.clumpSamples++;
@@ -649,7 +585,7 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
   for (const [vid, bl] of blindOpen) {
     const v = byId.get(vid);
     const st = v.state;
-    if (!st.alive || st.downed) { bl.end = 'died'; T.blind.push(bl); blindOpen.delete(vid); continue; }
+    if (!st.alive) { bl.end = 'died'; T.blind.push(bl); blindOpen.delete(vid); continue; }
     const bot = v.brain.bot;
     if (!bl.turnedAt && Math.abs(angleDiff(st.yaw, yawTo(st.x, st.z, bl.sx, bl.sz))) < 0.5) bl.turnedAt = now;
     if (!bl.noticedAt && bot.senses.noticed[bl.attacker]) bl.noticedAt = now;
@@ -663,7 +599,7 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
     soundOpen.splice(i, 1);
     const b = byId.get(so.b);
     const st = b.state;
-    if (!st.alive || st.downed) continue;
+    if (!st.alive) continue;
     const bb = b.brain.bot;
     let res;
     if (bb.fightId === so.src || bb.senses.noticed[so.src]) res = 'engaged';
@@ -676,9 +612,8 @@ while (T.liveTicks < want && guard-- > 0 && !match.ended) {
 // ---------------------------------------------------------------- collect
 for (const [k, ep] of vis) closeVis(k, ep, 'end');
 for (const [k, ex] of expo) closeExpo(k, ex, 'end');
-for (const dn of downs.values()) T.downs.push({ ...dn, shooters: dn.shooters.size, end: 'open' });
 for (const bl of blindOpen.values()) { bl.end = 'end'; T.blind.push(bl); }
-const per = [...S.values()].map((s) => ({ id: s.id, label: s.label, aliveMin: +(s.aliveTicks / 3600).toFixed(2), downedMin: +(s.downedTicks / 3600).toFixed(2), kills: s.kills, deaths: s.deaths, drops: s.drops, downs: s.downs, shots: s.shots, hits: s.hits }));
+const per = [...S.values()].map((s) => ({ id: s.id, label: s.label, aliveMin: +(s.aliveTicks / 3600).toFixed(2), kills: s.kills, deaths: s.deaths, shots: s.shots, hits: s.hits }));
 const visits = T.clusterVisits ? Array.from(T.clusterVisits) : [];
 const clusters = [];
 if (grid.ready) {

@@ -1,5 +1,5 @@
 // The killcam's frame (CONTRACT 9.13, 7.5 "Killcam"): whose name the plate carries per shot, and the
-// moment's line (the gun, a headshot once, the health left; a bleed-out says so).
+// moment's line (the gun, a headshot once, the health left).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';

@@ -1,9 +1,9 @@
-// hitbox-sync stills: one remote soldier (the scan, the game's animator) through stand -> crouch -> stand ->
-// down -> rise, the server's head hit sphere drawn where the hit test has it (HITBOX r 0.16 at
+// hitbox-sync stills: one remote soldier (the scan, the game's animator) through stand -> crouch -> stand,
+// the server's head hit sphere drawn where the hit test has it (HITBOX r 0.16 at
 // headHeight(crouchT), crouchT as movement.js moves it), the drawn head anchor marked. Two views: side and front.
 // ?mode=v2: the look of a still crouch and a crouch-walk (1.0 and 2.4 m/s), no markers, side-on and head-on from
-// about 10 m at a standing player's eye height, the cameras following the soldier. ?mode=v3: a still crouch, a
-// crouch-walk and its stop, a down and the rise, the same way.
+// about 10 m at a standing player's eye height, the cameras following the soldier. ?mode=v3: a still crouch and
+// a crouch-walk and its stop, the same way.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { PFLAG, MOVE, TEAM, HITBOX, ZONE } from '../../../shared/constants.js';
@@ -88,7 +88,7 @@ function follow() {
 
 const DT = 1 / 60;
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
-// [label, seconds, crouched, downed, forward speed m/s]
+// [label, seconds, crouched, forward speed m/s]
 // v4: [label, seconds, flags, speed m/s (-1: a slide's), direction deg]
 const PHASES4 = [
   ['stand', 0.4, 0, 0, 0],
@@ -104,27 +104,23 @@ const PHASES4 = [
 ];
 const PHASES = MODE === 'v3'
   ? [
-      ['stand', 0.4, false, false, 0],
-      ['still crouch', 1.2, true, false, 0],
-      ['crouch-walk 2.4 m/s', 1.4, true, false, MOVE.CROUCH_SPEED],
-      ['crouch-walk stops', 0.8, true, false, 0],
-      ['stand', 0.4, false, false, 0],
-      ['down', 1.2, true, true, 0],
-      ['rise', 0.6, false, false, 0],
+      ['stand', 0.4, false, 0],
+      ['still crouch', 1.2, true, 0],
+      ['crouch-walk 2.4 m/s', 1.4, true, MOVE.CROUCH_SPEED],
+      ['crouch-walk stops', 0.8, true, 0],
+      ['stand', 0.4, false, 0],
     ]
   : V2
   ? [
-      ['stand', 0.4, false, false, 0],
-      ['still crouch', 1.2, true, false, 0],
-      ['crouch-walk 1.0 m/s', 1.4, true, false, 1.0],
-      ['crouch-walk 2.4 m/s', 1.4, true, false, MOVE.CROUCH_SPEED],
+      ['stand', 0.4, false, 0],
+      ['still crouch', 1.2, true, 0],
+      ['crouch-walk 1.0 m/s', 1.4, true, 1.0],
+      ['crouch-walk 2.4 m/s', 1.4, true, MOVE.CROUCH_SPEED],
     ]
   : [
-      ['stand', 0.5, false, false, 0],
-      ['crouch', 0.7, true, false, 0],
-      ['stand up', 0.7, false, false, 0],
-      ['down', 0.8, true, true, 0],
-      ['rise', 0.7, false, false, 0],
+      ['stand', 0.5, false, 0],
+      ['crouch', 0.7, true, 0],
+      ['stand up', 0.7, false, 0],
     ];
 const view = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, flags: BASE, weaponId: 'kr7', lean: 0 };
 let crouchT = 0;
@@ -134,13 +130,13 @@ let acc = 0;
 if (V4) {
   for (const [label, secs, flags, speed, deg] of PHASES4) {
     const n = Math.round(secs / DT);
-    for (let k = 0; k < n; k++) plan.push({ label, k, n, t0: acc, flags, speed, deg, crouched: (flags & PFLAG.CROUCHED) !== 0, downed: false });
+    for (let k = 0; k < n; k++) plan.push({ label, k, n, t0: acc, flags, speed, deg, crouched: (flags & PFLAG.CROUCHED) !== 0 });
     acc += secs;
   }
 } else {
-  for (const [label, secs, crouched, downed, speed] of PHASES) {
+  for (const [label, secs, crouched, speed] of PHASES) {
     const n = Math.round(secs / DT);
-    for (let k = 0; k < n; k++) plan.push({ label, k, t0: acc, crouched, downed, speed });
+    for (let k = 0; k < n; k++) plan.push({ label, k, t0: acc, crouched, speed });
     acc += secs;
   }
 }
@@ -182,11 +178,11 @@ function substep() {
       view.poseUp = pp.up;
     }
   } else {
-    view.flags = BASE | (p.crouched ? PFLAG.CROUCHED : 0) | (p.downed ? PFLAG.DOWNED : 0);
+    view.flags = BASE | (p.crouched ? PFLAG.CROUCHED : 0);
     view.vz = -p.speed;
     view.z += view.vz * DT;
   }
-  view.weaponId = p.downed ? 'p9' : 'kr7';
+  view.weaponId = 'kr7';
   crouchT = p.crouched ? Math.min(1, crouchT + DT / MOVE.CROUCH_TIME) : Math.max(0, crouchT - DT / MOVE.CROUCH_TIME);
   soldier.animator.setPose(view);
   soldier.animator.update(DT);

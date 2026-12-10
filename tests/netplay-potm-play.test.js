@@ -90,7 +90,7 @@ function match({ joinAtTick = 2, end = 13.05 } = {}) {
     snaps.push({
       tick, time: T0 + tick * TICK_MS, phase: tick < 60 ? PHASE.PREROUND : PHASE.LIVE,
       players: [row(STAR, 0, 0, 0), row(7, -3, 12, Math.PI), row(8, 3, 12, Math.PI), row(9, 6, 12, Math.PI)],
-      self: { id: YOU, alive: !dead.has(YOU), x: 20, y: 0, z: -20, yaw: 0, pitch: 0, health: 100, lean: 0, slot: 0, weapons: ['kr7', 'm9'], onGround: true, crouchT: 0, sliding: false, downed: false },
+      self: { id: YOU, alive: !dead.has(YOU), x: 20, y: 0, z: -20, yaw: 0, pitch: 0, health: 100, lean: 0, slot: 0, weapons: ['kr7', 'm9'], onGround: true, crouchT: 0, sliding: false },
       projectiles: [], smokes: [], events: pending, teamScores: [0, 0], scores: null,
     });
     pending = [];
@@ -99,7 +99,7 @@ function match({ joinAtTick = 2, end = 13.05 } = {}) {
   for (const k of fights) if (k.type === 'kill') kills.set(k.killer, (kills.get(k.killer) || 0) + 1);
   const result = {
     mode: 'tdm', reason: 'score', draw: false, winnerTeam: 1, winnerId: 0, teamScores: [0, 0],
-    rows: Object.keys(NAMES).map(Number).map((id) => ({ id, team: id === YOU || id === STAR ? 1 : 2, kills: kills.get(id) || 0, drops: 0, rises: 0 })),
+    rows: Object.keys(NAMES).map(Number).map((id) => ({ id, team: id === YOU || id === STAR ? 1 : 2, kills: kills.get(id) || 0 })),
   };
   return { snaps, result };
 }

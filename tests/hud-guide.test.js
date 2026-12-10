@@ -310,8 +310,7 @@ const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not availab
 const { createHud } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null };
 const mapDef = await loadMap('testrange');
 
-// Team Deathmatch by default: a Rise match opens on its start card (rise.js, firstmin-1), which holds the prompts
-// until it goes; the Rise test below loads it and lets it go first.
+// Team Deathmatch by default.
 function hudHarness({ profile = { degraded: false, stats: { matches: 0 } }, params = {}, device = 'kbm', guided = true, mode = 'tdm' } = {}) {
   const dom = createFakeDom();
   globalThis.document = dom.document;

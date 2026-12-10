@@ -2776,44 +2776,6 @@
    }
   ]
  },
- "medal:unkneeled": {
-  "target": -17,
-  "variants": [
-   {
-    "leadMs": 3.1,
-    "onsetMs": 3.2,
-    "peakMs": 3.5,
-    "lufs": -17.3,
-    "peakDb": -1,
-    "decodedDb": -0.83,
-    "decodeTrimDb": 0,
-    "lenMs": 343,
-    "limited": 7.8
-   },
-   {
-    "leadMs": 3.1,
-    "onsetMs": 3.2,
-    "peakMs": 3.5,
-    "lufs": -17.2,
-    "peakDb": -1,
-    "decodedDb": -1.2,
-    "decodeTrimDb": 0,
-    "lenMs": 343,
-    "limited": 7.2
-   },
-   {
-    "leadMs": 3.1,
-    "onsetMs": 3.2,
-    "peakMs": 3.5,
-    "lufs": -17.4,
-    "peakDb": -1,
-    "decodedDb": -0.85,
-    "decodeTrimDb": 0,
-    "lenMs": 343,
-    "limited": 7.8
-   }
-  ]
- },
  "pin_pull": {
   "target": -21.9,
   "variants": [

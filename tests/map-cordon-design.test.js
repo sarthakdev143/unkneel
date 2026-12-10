@@ -1,5 +1,5 @@
 // Cordon, the level-design rules of its brief (maps spike 2.1) measured on the data: three lanes
-// of the planned widths, RISE cover heights on every piece of cover the brief places, no standing
+// of the planned widths, crouch cover heights on every piece of cover the brief places, no standing
 // sight line longer than about 60 m in any lane, the links between the lanes, the raised places at
 // +3.2, the spawns behind their baffles, and the owner's asset rule (real CC0 kit props and photo
 // surfaces only: nothing generated is drawn).
@@ -28,7 +28,7 @@ const walked = (p) => {
 };
 
 /**
- * RISE cover classes (CONTRACT 5.4 / 6.4; maps spike 2): a downed player kneels with the eye at 1.05 m.
+ * Crouch cover classes (CONTRACT 5.4 / 6.4; maps spike 2): a crouched player has the eye at 1.05 m.
  * Kneel-hide reaches 1.42 for the CC0 covered car (kit_car, 1.411 m): still under a standing eye.
  */
 const CLASS = { kneel: [0.8, 1.0], hide: [1.2, 1.42], full: [1.6, Infinity] };
@@ -51,7 +51,7 @@ test('the three lanes have the planned widths: alley 8 m, street 18 m, courtyard
   }
 });
 
-test('every piece of cover the brief places has its RISE height', () => {
+test('every piece of cover the brief places has its crouch height', () => {
   const blocks = def.solids.filter((s) => (s.flags & (SOLID.BULLET_PASS | SOLID.PLAYER_PASS)) === 0 && !['floor', 'step', 'barrier'].includes(s.kind));
   const wrong = [];
   const rows = [];
@@ -66,7 +66,7 @@ test('every piece of cover the brief places has its RISE height', () => {
     }
   }
   assert.deepEqual(wrong, []);
-  assert.ok(COVER.filter((c) => c[3] === 'kneel').length >= 10 && COVER.filter((c) => c[3] === 'hide').length >= 8, 'both RISE cover kinds in every lane');
+  assert.ok(COVER.filter((c) => c[3] === 'kneel').length >= 10 && COVER.filter((c) => c[3] === 'hide').length >= 8, 'both crouch cover kinds in every lane');
   for (const [lane, [z0, z1]] of Object.entries(LANES)) {
     for (const cls of ['kneel', 'hide', 'full']) {
       assert.ok(COVER.some((c) => c[3] === cls && c[2] >= z0 && c[2] <= z1 && (c[5] || 0) === 0), `${lane} has ${cls} cover`);
@@ -185,7 +185,7 @@ test('the raised places at +3.2: the fire escape over the alley and the clinic o
     const hit = createRayHit();
     assert.ok(world.raycast(-8 * sx, 5.0, 6.15, 0, -1, 0, 3, RAY.BULLET, hit));
     assert.ok(Math.abs(hit.y - 4.1) < 0.01, `clinic sill at ${hit.y}`);
-    assert.ok(world.lineOfSight(-8 * sx, 3.2 + 1.05, 7.5, -8 * sx, 3.2 + 1.05, 0, RAY.BULLET), 'a kneeling player sees out of the clinic window');
+    assert.ok(world.lineOfSight(-8 * sx, 3.2 + 1.05, 7.5, -8 * sx, 3.2 + 1.05, 0, RAY.BULLET), 'a crouching player sees out of the clinic window');
   }
   // The corner shop: the counter at 0.95 m, windows on the street with 0.9 m sills.
   const hit = createRayHit();

@@ -8,7 +8,7 @@ import { createHarness } from '../server/testkit.js';
 import { applyDamage, spawnProjectile } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
 import {
-  PHASE, ZONE, MEDAL, PREROUND_MS, SPAWN_PROTECTION, HEALTH_MAX, MULTIKILL_WINDOW, SAVIOR_WINDOW, RISE,
+  PHASE, ZONE, MEDAL, PREROUND_MS, SPAWN_PROTECTION, HEALTH_MAX, MULTIKILL_WINDOW, SAVIOR_WINDOW,
   QUICK_DRAW_WINDOW, TICK_MS, BUZZER_BEATER_WINDOW, REVENGE_WINDOW, COMEBACK_DEATHS, BLINDSIDE_FACING,
 } from '../shared/constants.js';
 import { WEAPONS, MELEE } from '../shared/weapons.js';

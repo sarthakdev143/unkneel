@@ -62,6 +62,10 @@
 // 2026-12-08 (wave 18: the round layer): `buildId` only again, for the new shared constants of the round
 // layer (PROTOCOL 28, ROUND_MS, SCORE_LIMITS, DEFAULT_SCORE_LIMIT and ANNOUNCE.ROUND_WON in BUILD_ID); the
 // knife's streams, the melee numbers and the events came out as before (the cam kept as main's snapshot).
+// 2026-12-10 (wave 21b: the RISE purge, PROTOCOL 31, SIM_REVISION 6): `buildId`, `pred` and `server` again
+// (PlayerState lost `downed`: 73 wire fields, so every predicted and server state frame serializes
+// differently); rewritten with KNIFE_GOLDEN=write, every other stream hash, the melee numbers and the
+// events came out as before (the cam kept as main's snapshot).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
