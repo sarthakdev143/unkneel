@@ -1,8 +1,8 @@
 // The first session (CONTRACT 9.12, 9.13): what a new player is shown once, kept in this browser.
-//   - the guided first match: the match a player starts while the server says their profile has no
-//     counted match yet (`profile.stats.matches` 0; the server gave it recruit bots only, 6.1). Its
-//     prompts (hud/guide.js) are taught once each: the actions done are kept here, and Pause's SKIP
-//     TIPS ends them for good;
+//   - the guide window: the first GUIDE_MATCHES counted matches (the server's `profile.stats.matches`
+//     0, 1, 2 at match start; the first of them is also the server's guided match, recruit bots only,
+//     6.1). Its prompts (hud/guide.js) are taught once each across those matches: the actions done
+//     are kept here, and Pause's SKIP TIPS ends them for good;
 //   - the first Debrief of a counted guided match (the server says so: MatchInfo.guided): one line by
 //     its result (readyLine): READY_LINE after a kill, WARMUP_LINE (the next match has other players,
 //     Training warms up) after none, NEXT_LINE alone after a rough one. A first match the server could
@@ -19,6 +19,10 @@ export const TIPS_KEY = 'unkneel.tips';
 export const READY_KEY = 'unkneel.readyShown';
 export const TRAINING_KEY = 'unkneel.trainingHint';
 export const PULSE_KEY = 'unkneel.playPulsed';
+/** Counted matches in which the guide prompts may still run (CONTRACT 9.13), mirroring the controls
+ * card's first CONTROLS_MATCHES (ui/matchCount.js): the server's counted-match count at match start
+ * (0, 1, 2) decides, so a browser that abandons a match uncounted simply stays in its first. */
+export const GUIDE_MATCHES = 3;
 /** A first match with fewer hits landed than this, and ROUGH_DEATHS deaths for each, was rough. */
 export const ROUGH_KILLS = 3;
 export const ROUGH_DEATHS = 3;
@@ -64,6 +68,8 @@ export function isNewProfile(profile) {
 }
 
 let firstMatch = false;
+/** The match started last is inside the guide window (its first GUIDE_MATCHES counted matches). */
+let guideMatch = false;
 /** The server made the match started last a guided one (MatchInfo.guided). */
 let guidedMatch = false;
 let tipsOn = false;
@@ -78,6 +84,7 @@ let skipFlag = false;
  */
 export function noteMatchStart(profile, { offline = false, guided = false } = {}) {
   firstMatch = !offline && isNewProfile(profile);
+  guideMatch = !offline && !!profile && !profile.degraded && !!profile.stats && profile.stats.matches >= 0 && profile.stats.matches < GUIDE_MATCHES;
   guidedMatch = firstMatch && !!guided;
   tipsOn = false;
   return firstMatch;
@@ -85,6 +92,10 @@ export function noteMatchStart(profile, { offline = false, guided = false } = {}
 /** The match started last was the player's guided first match. */
 export function inFirstMatch() {
   return firstMatch;
+}
+/** The match started last is one of the player's first GUIDE_MATCHES counted matches (the prompts run). */
+export function inGuideMatch() {
+  return guideMatch;
 }
 
 // ---------------------------------------------------------------- tips ---
@@ -119,10 +130,10 @@ export function skipRequested() {
 }
 /** The guide says whether it still has something to teach in this match (Pause shows SKIP TIPS then). */
 export function setTipsActive(on) {
-  tipsOn = !!on && firstMatch && !tipsSkipped();
+  tipsOn = !!on && guideMatch && !tipsSkipped();
 }
 export function tipsActive() {
-  return tipsOn && firstMatch && !tipsSkipped();
+  return tipsOn && guideMatch && !tipsSkipped();
 }
 
 // ------------------------------------------------------------- debrief ---
@@ -176,6 +187,7 @@ export function takePlayPulse(matchesLoaded) {
 export function resetOnboardingForTests() {
   memory.clear();
   firstMatch = false;
+  guideMatch = false;
   guidedMatch = false;
   tipsOn = false;
   skipFlag = false;

@@ -1,15 +1,16 @@
-// The guided first match's prompts (CONTRACT 9.13 "Guide"): in a new player's first match (the
-// profile has no counted match yet: ui/onboarding.js), one short line at a time low in the middle of
-// the screen, clear of the crosshair and of the lines under it: the key and the word, "[R] RELOAD".
-// Which line and when is guideSteps.js; this file reads the predicted state and the bus into it and
-// paints what it says. A line goes the moment the player does its action and is never taught again
-// (the done set is kept in this browser); Pause's SKIP TIPS ends them for good. It never takes
-// input (pointer-events: none) and never shows in the pre-round (the controls card's), in Training,
-// for an automated run, or on a gamepad (there is no pad legend yet, as for the controls card).
-// Writes to the DOM only when the line changes.
+// The guide window's prompts (CONTRACT 9.13 "Guide"): in a new player's first GUIDE_MATCHES counted
+// matches (ui/onboarding.js), one short line at a time low in the middle of the screen, clear of the
+// crosshair and of the lines under it: the key and the word, "[R] RELOAD". Which line and when is
+// guideSteps.js; this file reads the predicted state and the bus into it and paints what it says.
+// A line goes the moment the player does its action and is never taught again (the done set is kept
+// in this browser); Pause's SKIP TIPS ends them for good. It never takes input (pointer-events:
+// none) and never shows in the pre-round (the controls card's), in Training, for an automated run,
+// or on a gamepad (there is no pad legend yet, as for the controls card). Writes to the DOM only
+// when the line changes.
 
 import { EV } from '../../../../shared/events.js';
-import { PHASE, RELOAD } from '../../../../shared/constants.js';
+import { PHASE, RELOAD, PFLAG, REVIVE_RADIUS_M } from '../../../../shared/constants.js';
+import { LETHAL_ID } from '../../../../shared/weapons.js';
 import { h, flag, boundKey } from './util.js';
 import { touchGlyph } from '../../input/touchControls.js';
 import { createGuide } from './guideSteps.js';
@@ -27,10 +28,26 @@ export const GUIDE_LINES = Object.freeze({
   fire: [{ keys: ['fire'], defaults: ['LMB'], glyph: 'fire', text: 'Fire' }],
   ads: [{ keys: ['ads'], defaults: ['RMB'], glyph: 'ads', text: 'Aim down sights' }],
   reload: [{ keys: ['reload'], defaults: ['R'], glyph: 'reload', text: 'Reload' }],
+  sprint: [{ keys: ['sprint'], defaults: ['Shift'], text: 'Sprint', touch: 'Push the stick all the way to sprint' }],
+  crouch: [{ keys: ['crouch'], defaults: ['C'], glyph: 'crouch', text: 'Crouch or slide' }],
+  lean: [
+    { keys: ['leanLeft'], defaults: ['Q'], glyph: 'leanLeft', text: 'Lean left' },
+    { keys: ['leanRight'], defaults: ['E'], glyph: 'leanRight', text: 'Lean right' },
+  ],
+  switch: [{ keys: ['weapon2'], defaults: ['2'], glyph: 'swap', text: 'Switch to sidearm', touch: 'Tap the sidearm' }],
+  frag: [{ keys: ['lethal'], defaults: ['G'], glyph: 'lethal', text: 'Throw a frag' }],
+  scoreboard: [{ keys: ['scoreboard'], defaults: ['Tab'], glyph: 'scoreboard', text: 'Scoreboard' }],
+  revive: [{ text: 'Reach a downed teammate' }],
 });
 /** Speed (m/s) that counts as moving, and how long it must last. */
 const MOVE_SPEED = 1;
 const MOVE_SECONDS = 0.5;
+/** Sprint held (while moving, above) that counts as having sprinted. */
+const SPRINT_SECONDS = 1;
+/** |lean| (the blend toward a side, CONTRACT 5.2 rule 14) that counts as leaning. */
+const LEAN_MIN = 0.25;
+/** Same-floor tolerance for standing by a downed ally (server/bomb.js, as hud/revive.js). */
+const FLOOR_TOL = 2;
 /** Radians of turning (yaw and pitch together) that count as having looked around; a frame's share is capped (a spawn's turn is not a look). */
 const LOOK_RADIANS = 1.2;
 const LOOK_STEP_MAX = 0.35;
@@ -58,18 +75,19 @@ export function createGuidePrompt(hud) {
   let shownDevice = '';
   let keysDirty = false;
   let moveTime = 0;
+  let sprintTime = 0;
   let looked = 0;
   let lastYaw = 0;
   let lastPitch = 0;
   let wasAlive = false;
   let liveFor = 0;
   let pending = null;
-  const frame = { t: 0, live: false, alive: false, card: false, mag: -1, magSize: 1, reserve: 0, reloading: false, liveFor: 0 };
+  const frame = { t: 0, live: false, alive: false, card: false, mag: -1, magSize: 1, reserve: 0, reloading: false, liveFor: 0, lethal: 0 };
 
   /** In this match, for this player and device, the prompts run. */
   function wanted(S) {
     const ctx = hud.ctx;
-    if (!onboarding.inFirstMatch() || ctx.params?.autoplay || ctx.session?.offline) return false;
+    if (!onboarding.inGuideMatch() || ctx.params?.autoplay || ctx.session?.offline) return false;
     return S.device === 'kbm' || S.device === 'touch';
   }
 
@@ -89,6 +107,17 @@ export function createGuidePrompt(hud) {
   });
   hud.on(EV.LOCAL_RELOAD, (p) => {
     if (p && p.stage === 'start') observe('reload');
+  });
+  // The sidearm reached (the predicted switch names its slot; 1 is the secondary, CONTRACT 5.3).
+  hud.on(EV.LOCAL_SWITCH, (p) => {
+    if (p && p.slot === 1) observe('switch');
+  });
+  // The lethal press, as the predicted equip starts cooking it.
+  hud.on(EV.LOCAL_EQUIP, (p) => {
+    if (p && p.stage === 'cook' && p.kind === LETHAL_ID) observe('frag');
+  });
+  hud.on(EV.INPUT_ACTION, (p) => {
+    if (p && p.action === 'scoreboard' && p.down) observe('scoreboard');
   });
   hud.on(EV.SETTINGS_CHANGED, (p) => {
     if (p && p.key === 'bindings') keysDirty = true;
@@ -149,8 +178,30 @@ export function createGuidePrompt(hud) {
       const step = Math.abs(turn(s.yaw, lastYaw)) + Math.abs(s.pitch - lastPitch);
       looked += Math.min(step, LOOK_STEP_MAX);
       if (looked >= LOOK_RADIANS) observe('look');
-      if (s.vx * s.vx + s.vz * s.vz > MOVE_SPEED * MOVE_SPEED) moveTime += S.dt;
+      const moving = s.vx * s.vx + s.vz * s.vz > MOVE_SPEED * MOVE_SPEED;
+      if (moving) moveTime += S.dt;
       if (moveTime >= MOVE_SECONDS) observe('move');
+      // Sprint: held a second while moving (the predicted state says sprinting only at a run).
+      if (s.sprinting && moving) sprintTime += S.dt;
+      else sprintTime = 0;
+      if (sprintTime >= SPRINT_SECONDS) observe('sprint');
+      // Crouch (a slide is crouching out of a sprint, so the state covers both; a downed player is
+      // crouched by the server and taught nothing by it) and lean either way, read off the state.
+      if (!s.downed) {
+        if (s.crouched || s.sliding) observe('crouch');
+        if (Math.abs(s.lean) > LEAN_MIN) observe('lean');
+        // Revive: standing by a downed teammate (the channel radius, ground plane, same floor:
+        // hud/revive.js reads the same from the same remote list).
+        for (const r of S.game?.getRemotePlayers?.() || []) {
+          if (r.id === s.id || r.enemy || !r.alive || (r.flags & PFLAG.DOWNED) === 0) continue;
+          const dx = r.x - s.x;
+          const dz = r.z - s.z;
+          if (dx * dx + dz * dz <= REVIVE_RADIUS_M * REVIVE_RADIUS_M && Math.abs(r.y - s.y) <= FLOOR_TOL) {
+            observe('revive');
+            break;
+          }
+        }
+      }
     }
     lastYaw = s.yaw;
     lastPitch = s.pitch;
@@ -159,6 +210,7 @@ export function createGuidePrompt(hud) {
     frame.magSize = def ? def.magSize : 1;
     frame.reserve = def ? s.reserve[s.slot] : 0;
     frame.reloading = s.reloadPhase !== RELOAD.NONE;
+    frame.lethal = s.lethalCount || 0;
   }
 
   return {
@@ -200,13 +252,14 @@ export function createGuidePrompt(hud) {
     },
     /** For `hud.guide` (a dev command): the line up, the actions done, whether more is left. */
     describe() {
-      return { first: onboarding.inFirstMatch(), shown: shownId, done: guide ? guide.done() : onboarding.tipsDone(), pending: !!guide && guide.pending(), liveFor: Math.round(liveFor), looked: Math.round(looked * 100) / 100 };
+      return { first: onboarding.inFirstMatch(), guide: onboarding.inGuideMatch(), shown: shownId, done: guide ? guide.done() : onboarding.tipsDone(), pending: !!guide && guide.pending(), liveFor: Math.round(liveFor), looked: Math.round(looked * 100) / 100 };
     },
     reset() {
       guide = null;
       shownId = '';
       pending = null;
       moveTime = 0;
+      sprintTime = 0;
       looked = 0;
       wasAlive = false;
       liveFor = 0;

@@ -4,12 +4,14 @@
 import { createSessionKind } from '../client/src/core/sessionKind.js';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { STEPS, ACTIONS, MAX_SHOW, DONE_BEAT, GAP, SPACING, createGuide } from '../client/src/ui/hud/guideSteps.js';
+import { STEPS, ACTIONS, MAX_SHOW, DONE_BEAT, GAP, SPACING, MAX_PER_MATCH, createGuide } from '../client/src/ui/hud/guideSteps.js';
 import * as onb from '../client/src/ui/onboarding.js';
 import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
-import { PHASE, TEAM } from '../shared/constants.js';
+import { PHASE, TEAM, PFLAG } from '../shared/constants.js';
+import { LETHAL_ID } from '../shared/weapons.js';
+import { GUIDE_LINES } from '../client/src/ui/hud/guide.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
 import { loadMap } from '../shared/maps/index.js';
@@ -35,31 +37,42 @@ function run(g, t0, t1, o = {}, onFrame = null) {
   return seen;
 }
 
-// firstmin-1 (the first-minute review): seven prompts in 43 s taught keys, and "G Throw a frag" downed a
-// newcomer with their own frag. The first match teaches the essentials and stops: no sprint, sidearm,
-// frag or scoreboard prompt (Settings > Controls lists them); no CHANGE LOADOUT (the death card says it).
-test('steps (firstmin-1): the five essentials, in teaching order, and nothing after them; never the frag', () => {
-  assert.deepEqual(STEPS.map((s) => s.id), ['move', 'look', 'fire', 'ads', 'reload']);
-  assert.deepEqual(ACTIONS, ['move', 'look', 'fire', 'ads', 'reload']);
-  for (const gone of ['frag', 'sidearm', 'sprint', 'crouch', 'scoreboard', 'loadout']) assert.equal(ACTIONS.includes(gone), false, gone);
+// firstmin-1 (the first-minute review) capped the first match at the five essentials: seven prompts
+// in 43 s taught keys, not the goal, and "G Throw a frag" downed a newcomer with their own frag. The
+// retention audit reversed the second half (sprint/crouch/lean/switch/frag/scoreboard were never
+// prompted and a friend's verdict was "no beginner guide"), keeping the calm: the essentials first,
+// then the rest spread by SPACING + MAX_PER_MATCH across the first GUIDE_MATCHES matches, each
+// completing the moment its action is done whenever that first happens.
+test('steps: the essentials, then sprint/crouch/lean/switch/frag/scoreboard/revive; never loadout/jump/melee', () => {
+  assert.deepEqual(STEPS.map((s) => s.id), ['move', 'look', 'fire', 'ads', 'reload', 'sprint', 'crouch', 'lean', 'switch', 'frag', 'scoreboard', 'revive']);
+  assert.deepEqual(ACTIONS, STEPS.map((s) => s.id));
+  for (const gone of ['loadout', 'jump', 'melee', 'tactical']) assert.equal(ACTIONS.includes(gone), false, gone);
+  for (const s of STEPS) assert.ok(GUIDE_LINES[s.id]?.length >= 1, `${s.id} has a line to paint`);
+  assert.deepEqual(GUIDE_LINES.lean.flatMap((p) => p.keys || []), ['leanLeft', 'leanRight'], 'lean prompts both sides (either one completes it)');
 });
 
-test('spacing (firstmin-1): one prompt every SPACING seconds at most, however quickly the player answers each; then nothing', () => {
+test('spacing: one prompt every SPACING seconds at most, at most MAX_PER_MATCH shown in a match; the next match takes the rest', () => {
   assert.equal(SPACING, 8);
+  const learn = (g) => {
+    const starts = [];
+    for (let t = 0; t <= 160; t += 1 / 30) {
+      const out = g.update(frame(t, { mag: 12 }));
+      if (out.state === 'show' && starts.at(-1)?.[0] !== out.id) starts.push([out.id, t]);
+      // A quick learner: each prompt answered 0.3 s after it shows.
+      if (out.state === 'show' && t - starts.at(-1)[1] >= 0.3) g.observe(out.id);
+    }
+    return starts;
+  };
   const g = createGuide();
-  const starts = [];
-  for (let t = 0; t <= 90; t += 1 / 30) {
-    const out = g.update(frame(t, { mag: 12 }));
-    if (out.state === 'show' && starts.at(-1)?.[0] !== out.id) starts.push([out.id, t]);
-    // A quick learner: each prompt answered 0.3 s after it shows.
-    if (out.state === 'show' && t - starts.at(-1)[1] >= 0.3) g.observe(out.id);
-  }
-  assert.deepEqual(starts.map(([id]) => id), ['move', 'look', 'fire', 'ads', 'reload']);
+  const starts = learn(g);
+  assert.deepEqual(starts.map(([id]) => id), STEPS.slice(0, MAX_PER_MATCH).map((s) => s.id), 'one match shows at most MAX_PER_MATCH prompts');
   for (let i = 1; i < starts.length; i++) {
     const gap = starts[i][1] - starts[i - 1][1];
     assert.ok(gap >= SPACING - 1e-6, `${starts[i][0]} ${gap.toFixed(2)} s after ${starts[i - 1][0]}`);
   }
-  assert.equal(g.pending(), false, 'the essentials done: nothing left to say');
+  assert.equal(g.pending(), true, 'the rest is kept for the next match in the window');
+  const rest = learn(createGuide({ done: g.done() }));
+  assert.deepEqual(rest.map(([id]) => id), STEPS.slice(MAX_PER_MATCH).map((s) => s.id), 'the next match finishes the list');
 });
 
 test('nothing in the pre-round (the controls card has it); the first prompt comes after its wait, one at a time', () => {
@@ -111,19 +124,49 @@ test('done is kept across matches: a guide made with the done set skips those pr
   assert.deepEqual(seen, [':', 'fire:show'], 'fire is the first prompt left');
 });
 
-test('relevance: reload only for a partly spent magazine with reserve; ads after fire; a frag in hand teaches nothing', () => {
+test('relevance: reload only for a partly spent magazine with reserve; ads after fire; sprint takes the slot a full/empty magazine leaves', () => {
   const g = createGuide({ done: ['move', 'look', 'fire', 'ads'] });
-  assert.deepEqual(run(g, 0, 3, { mag: 30 }), [':'], 'a full magazine: no reload prompt, and nothing else is left');
+  assert.deepEqual(run(g, 0, 3, { mag: 30 }), [':', 'sprint:show'], 'a full magazine: no reload prompt, so sprint is next');
   const h = createGuide({ done: ['move', 'look', 'fire', 'ads'] });
-  assert.deepEqual(run(h, 0, 3, { mag: 0 }), [':'], 'an empty one has its own line (hints.js): no reload prompt');
+  assert.deepEqual(run(h, 0, 3, { mag: 0 }), [':', 'sprint:show'], 'an empty one has its own line (hints.js): no reload prompt');
   const k = createGuide({ done: ['move', 'look', 'fire', 'ads'] });
-  assert.deepEqual(run(k, 0, 1, { mag: 12 }), [':', 'reload:show']);
+  assert.deepEqual(run(k, 0, 1, { mag: 12 }), [':', 'reload:show'], 'reload (due first) still beats sprint');
   const r = createGuide({ done: ['move', 'look', 'fire', 'ads'] });
-  assert.deepEqual(run(r, 0, 3, { mag: 12, reserve: 0 }), [':'], 'no reserve: nothing to reload with');
+  assert.deepEqual(run(r, 0, 3, { mag: 12, reserve: 0 }), [':', 'sprint:show'], 'no reserve: nothing to reload with');
   const a = createGuide({ done: ['move', 'look'] });
   assert.deepEqual(run(a, 0, 1.5), [':', 'fire:show'], 'fire before ads');
   const f = createGuide({ done: ACTIONS });
-  assert.deepEqual(run(f, 0, 60, (t) => ({ lethal: 1, liveFor: t })), [':'], 'frags, a sidearm, the scoreboard: never prompted');
+  assert.deepEqual(run(f, 0, 60, (t) => ({ lethal: 1, liveFor: t })), [':'], 'everything done: nothing left to say');
+});
+
+test('relevance: frag only with a frag in hand; an action done out of order (even before its step) completes it and it never shows', () => {
+  const noFrag = createGuide({ done: ACTIONS.filter((a) => a !== 'frag') });
+  assert.deepEqual(run(noFrag, 0, 8, { lethal: 0 }), [':'], 'no frag carried: no frag prompt');
+  const hasFrag = createGuide({ done: ACTIONS.filter((a) => a !== 'frag') });
+  assert.deepEqual(run(hasFrag, 0, 4, { lethal: 1 }), [':', 'frag:show']);
+  const early = createGuide({ done: ['move', 'look', 'fire', 'ads', 'reload'] });
+  early.observe('frag');
+  early.observe('lean');
+  assert.equal(early.isDone('frag'), true);
+  assert.equal(early.isDone('lean'), true, 'one side leaned is enough (either side accepted)');
+  assert.deepEqual(run(early, 0, 10), [':', 'sprint:show'], 'frag and lean never show: done before their turn');
+});
+
+test('revive: the last step, informational after scoreboard, rests only after its 40 s hold; standing by a downed ally completes it', () => {
+  const g = createGuide({ done: ACTIONS.filter((a) => a !== 'revive') });
+  const at = new Map();
+  for (let t = 0; t <= 46; t += 1 / 30) {
+    const out = g.update(frame(t));
+    if (Math.abs(t - Math.round(t)) < 1 / 60) at.set(Math.round(t), `${out.id}:${out.state}`);
+  }
+  assert.equal(at.get(10), 'revive:show', 'shown without any downed ally: it is a line to know, not a drill');
+  assert.equal(at.get(40), 'revive:show', 'still up at 40 s in all match time (its hold is 40 s on screen)');
+  assert.equal(at.get(46), ':', 'rested for this match after the hold');
+  assert.equal(g.isDone('revive'), false, 'resting is not done');
+  const h = createGuide({ done: ACTIONS.filter((a) => a !== 'revive') });
+  run(h, 0, 4);
+  h.observe('revive');
+  assert.deepEqual(h.update(frame(4.1)), { id: 'revive', state: 'done' });
 });
 
 // firstrun-1: dead, the guide's "[L] CHANGE LOADOUT" stood over the death card's own "[L] CHANGE LOADOUT".
@@ -178,6 +221,7 @@ beforeEach(() => {
 
 const newProfile = { degraded: false, stats: { matches: 0 } };
 const played = { degraded: false, stats: { matches: 1 } };
+const pastProfile = { degraded: false, stats: { matches: 3 } };
 
 test('onboarding: a first match is a new profile\'s online match; a played, degraded or missing profile, or Training, is not', () => {
   assert.equal(onb.noteMatchStart(newProfile), true);
@@ -188,12 +232,33 @@ test('onboarding: a first match is a new profile\'s online match; a played, degr
   assert.equal(onb.noteMatchStart(null), false);
 });
 
-test('onboarding: tips done are kept; SKIP TIPS ends them for good; the Pause item shows only while tips are active in a first match', () => {
+test('onboarding: the guide window is the first three counted matches: prompts (and SKIP TIPS) run in matches 1-3, never from the fourth', () => {
+  assert.equal(onb.GUIDE_MATCHES, 3);
+  for (const m of [0, 1, 2]) {
+    assert.equal(onb.noteMatchStart({ degraded: false, stats: { matches: m } }), m === 0, `matches ${m}: a first match only at 0`);
+    assert.equal(onb.inGuideMatch(), true, `matches ${m}: inside the guide window`);
+    onb.setTipsActive(true);
+    assert.equal(onb.tipsActive(), true, `matches ${m}: SKIP TIPS offered while tips are pending`);
+    onb.setTipsActive(false);
+  }
+  assert.equal(onb.noteMatchStart(pastProfile), false);
+  assert.equal(onb.inGuideMatch(), false, 'matches 3: past the window');
+  onb.setTipsActive(true);
+  assert.equal(onb.tipsActive(), false, 'past the window: no SKIP TIPS');
+  assert.equal(onb.noteMatchStart({ degraded: true, stats: { matches: 0 } }), false);
+  assert.equal(onb.inGuideMatch(), false, 'a degraded profile says nothing');
+  assert.equal(onb.noteMatchStart(newProfile, { offline: true }), false);
+  assert.equal(onb.inGuideMatch(), false, 'Training is never in the window');
+  assert.equal(onb.noteMatchStart(null), false);
+  assert.equal(onb.inGuideMatch(), false);
+});
+
+test('onboarding: tips done are kept; SKIP TIPS ends them for good; the Pause item shows only while tips are active in the guide window', () => {
   onb.saveTipsDone(['move', 'look', 'move']);
   assert.deepEqual(onb.tipsDone(), ['look', 'move']);
-  onb.noteMatchStart(played);
+  onb.noteMatchStart(pastProfile);
   onb.setTipsActive(true);
-  assert.equal(onb.tipsActive(), false, 'not a first match: no SKIP TIPS');
+  assert.equal(onb.tipsActive(), false, 'past the guide window: no SKIP TIPS');
   onb.noteMatchStart(newProfile);
   onb.setTipsActive(true);
   assert.equal(onb.tipsActive(), true);
@@ -477,9 +542,11 @@ test('widget: Pause\'s SKIP TIPS puts the line away at once and for good; the Pa
   assert.equal(next.on(), false, 'the next first match teaches nothing either');
 });
 
-test('widget: no prompts for a played profile, a degraded one, an automated run, Training or a gamepad', opts, () => {
+test('widget: no prompts past the guide window, for a degraded profile, an automated run, Training or a gamepad; a second counted match still prompts', opts, () => {
+  onb.noteMatchStart(played);
+  assert.equal(onb.inGuideMatch(), true, 'the second counted match is inside the window');
   for (const setup of [
-    { profile: { degraded: false, stats: { matches: 2 } } },
+    { profile: { degraded: false, stats: { matches: 3 } } },
     { profile: { degraded: true, stats: { matches: 0 } } },
     { params: { autoplay: true } },
     { params: { offline: true } },
@@ -492,6 +559,40 @@ test('widget: no prompts for a played profile, a degraded one, an automated run,
     h.seconds(8);
     assert.equal(h.on(), false, JSON.stringify(setup));
   }
+});
+
+test('widget: sprint (held 1 s moving), crouch (plain), lean (either side), switch (to the sidearm), frag (cook), scoreboard (press) and revive (by a downed ally) are read from the predicted state and the bus', opts, () => {
+  const h = hudHarness();
+  h.game.phase = PHASE.LIVE;
+  h.frames(2);
+  h.game.state.sprinting = true;
+  h.game.state.vx = 3;
+  h.seconds(1.2);
+  assert.ok(onb.tipsDone().includes('sprint'), 'sprint held while moving');
+  h.game.state.sprinting = false;
+  h.game.state.vx = 0;
+  h.game.state.crouched = true;
+  h.frames(2);
+  assert.ok(onb.tipsDone().includes('crouch'), 'plain crouch accepted (a slide is crouching from a sprint, and counts the same)');
+  h.game.state.crouched = false;
+  h.game.state.lean = -1;
+  h.frames(2);
+  assert.ok(onb.tipsDone().includes('lean'), 'lean left accepted');
+  h.game.state.lean = 0;
+  h.events.emit(EV.LOCAL_SWITCH, { stage: 'holster', fromId: 'hammer', toId: 'p9', slot: 1 });
+  h.frames(1);
+  assert.ok(onb.tipsDone().includes('switch'), 'weapon2 reached the sidearm');
+  h.events.emit(EV.LOCAL_EQUIP, { stage: 'cook', kind: LETHAL_ID });
+  h.frames(1);
+  assert.ok(onb.tipsDone().includes('frag'), 'lethal press (cook started)');
+  h.events.emit(EV.INPUT_ACTION, { action: 'scoreboard', down: true });
+  h.frames(1);
+  assert.ok(onb.tipsDone().includes('scoreboard'), 'scoreboard pressed');
+  h.game.state.downed = false;
+  h.game.getRemotePlayers = () => [{ id: 2, x: h.game.state.x + 1, y: h.game.state.y, z: h.game.state.z, alive: true, enemy: false, flags: PFLAG.DOWNED }];
+  h.frames(2);
+  assert.ok(onb.tipsDone().includes('revive'), 'standing by a downed teammate');
+  assert.deepEqual(h.errors, []);
 });
 
 test('widget: dead, no guide line over the death card (its own [L] CHANGE LOADOUT is the one)', opts, () => {

@@ -5,10 +5,13 @@
 //
 // The rules, after Apex's and COD Mobile's first-match prompts: one prompt at a time, each when it
 // is relevant (`when`) and only after the player has gone `wait` seconds without doing it; an
-// action done before its prompt ever showed means that prompt never shows; a prompt shown goes the
-// moment its action is done (a short `done` beat), and is never shown again (the done set is the
-// caller's to keep). A prompt nobody acts on rests after MAX_SHOW seconds on screen in all, for
-// this match. Nothing here blocks input: it only says what to show.
+// action done before its prompt ever showed (in any order) means that prompt never shows; a prompt
+// shown goes the moment its action is done (a short `done` beat), and is never shown again (the done
+// set is the caller's to keep). A prompt nobody acts on rests after MAX_SHOW seconds on screen in
+// all (a step may carry its own `hold`), for this match. The essentials teach first; the rest spread
+// across the first matches of the guide window (ui/onboarding.js): at most MAX_PER_MATCH prompts
+// show in one match, however quickly they are answered. Nothing here blocks input: it only says
+// what to show.
 
 /**
  * One frame of what the prompts depend on.
@@ -22,6 +25,7 @@
  * @property {number} reserve
  * @property {boolean} reloading
  * @property {number} liveFor    seconds this player has been in the live round
+ * @property {number} [lethal]   frags carried (the frag step is relevant only with one in hand)
  */
 
 /**
@@ -29,6 +33,7 @@
  * @property {string} id
  * @property {string[]} needs  the actions (observe ids) that complete it, all of them
  * @property {number} wait     seconds the step must have been relevant, undone, before it shows
+ * @property {number} [hold]   seconds on screen before it rests this match (MAX_SHOW when absent)
  * @property {(F: GuideFrame, g: {passed: (id: string) => boolean}) => boolean} when
  */
 
@@ -37,10 +42,14 @@
 const fighting = (F) => F.live && F.alive && !F.card;
 
 /**
- * In the order they are taught; the first relevant one wins. The essentials only, then nothing (firstmin-1:
- * seven prompts in 43 s taught keys, not the goal, and "Throw a frag" knocked a newcomer down with their own frag).
- * Sprint, crouch, the sidearm, frags and the scoreboard are never prompted: Settings > Controls lists them.
- * No CHANGE LOADOUT either: dead, the death card says it itself ([L] CHANGE LOADOUT, firstrun-1).
+ * In the order they are taught; the first relevant one wins. The essentials first (firstmin-1: seven
+ * prompts in 43 s taught keys, not the goal), then the rest the retention audit found untaught —
+ * sprint, crouch/slide, lean, the sidearm, the frag, the scoreboard, revive — spread over the guide
+ * window by SPACING and MAX_PER_MATCH, never a drill in one match. Each completes on its action
+ * whenever that first happens, shown or not, in any order; a prerequisite here is only what makes
+ * the prompt make sense (sprint needs moving, the frag needs firing taught and one in hand, revive
+ * is the last line, after the scoreboard). No CHANGE LOADOUT: dead, the death card says it itself
+ * ([L] CHANGE LOADOUT, firstrun-1). Jump and melee stay unprompted: Settings > Controls lists them.
  * @type {ReadonlyArray<Readonly<StepDef>>}
  */
 export const STEPS = Object.freeze([
@@ -50,6 +59,16 @@ export const STEPS = Object.freeze([
   { id: 'ads', needs: ['ads'], wait: 1.5, when: (F, g) => fighting(F) && g.passed('fire') },
   // A partly spent magazine: the empty one has its own line under the crosshair (hints.js).
   { id: 'reload', needs: ['reload'], wait: 0.5, when: (F, g) => fighting(F) && g.passed('fire') && F.mag > 0 && F.mag <= F.magSize * 0.6 && F.reserve > 0 && !F.reloading },
+  { id: 'sprint', needs: ['sprint'], wait: 2, when: (F, g) => fighting(F) && g.passed('move') },
+  { id: 'crouch', needs: ['crouch'], wait: 2, when: (F, g) => fighting(F) && g.passed('move') },
+  { id: 'lean', needs: ['lean'], wait: 2, when: (F, g) => fighting(F) && g.passed('move') },
+  { id: 'switch', needs: ['switch'], wait: 2, when: (F, g) => fighting(F) && g.passed('fire') },
+  { id: 'frag', needs: ['frag'], wait: 3, when: (F, g) => fighting(F) && g.passed('fire') && (F.lethal || 0) > 0 },
+  { id: 'scoreboard', needs: ['scoreboard'], wait: 3, when: (F, g) => fighting(F) && g.passed('move') },
+  // Informational and last: shown whether or not anyone is down (the revive panel itself teaches in
+  // the moment, 9.13 "Revive"); completing it is standing by a downed teammate (guide.js reads that).
+  // 40 s on screen without it and it rests, low-pressure (hold).
+  { id: 'revive', needs: ['revive'], wait: 3, hold: 40, when: (F, g) => fighting(F) && g.passed('scoreboard') },
 ].map((s) => Object.freeze(s)));
 
 /** Every action a step can need: what `observe` takes and the done set holds. */
@@ -62,6 +81,8 @@ export const DONE_BEAT = 0.6;
 export const GAP = 1.2;
 /** Seconds from one prompt's start to the next one's, at least (firstmin-1: one every ~8 s, never a drill). */
 export const SPACING = 8;
+/** Prompts that may show in one match (the rest wait for the next match of the guide window). */
+export const MAX_PER_MATCH = 6;
 
 /**
  * @param {{done?: Iterable<string>, skip?: Iterable<string>}} [opts] done = actions already done (kept
@@ -83,6 +104,8 @@ export function createGuide({ done = [], skip = [] } = {}) {
   let hiddenAt = -Infinity;
   /** When the last prompt began showing (SPACING counts from it). */
   let shownAt = -Infinity;
+  /** Prompts shown this match (MAX_PER_MATCH caps them; actions done unprompted do not count). */
+  let shownCount = 0;
   let off = false;
 
   const isDone = (id) => {
@@ -124,7 +147,7 @@ export function createGuide({ done = [], skip = [] } = {}) {
           if (isDone(current)) {
             state = 'done';
             stateAt = F.t;
-          } else if (/** @type {number} */ (shownFor.get(current)) >= MAX_SHOW) {
+          } else if (/** @type {number} */ (shownFor.get(current)) >= (step.hold ?? MAX_SHOW)) {
             rested.add(current);
             current = '';
             state = '';
@@ -141,7 +164,7 @@ export function createGuide({ done = [], skip = [] } = {}) {
           hiddenAt = F.t;
         }
       }
-      if (!current && F.t - hiddenAt >= GAP && F.t - shownAt >= SPACING) {
+      if (!current && shownCount < MAX_PER_MATCH && F.t - hiddenAt >= GAP && F.t - shownAt >= SPACING) {
         for (const s of STEPS) {
           const from = since.get(s.id);
           if (from !== undefined && F.t - from >= s.wait) {
@@ -149,6 +172,7 @@ export function createGuide({ done = [], skip = [] } = {}) {
             state = 'show';
             stateAt = F.t;
             shownAt = F.t;
+            shownCount++;
             break;
           }
         }
