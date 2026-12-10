@@ -6071,7 +6071,7 @@ getSpawnSwap() -> number   // ms left of the local player's spawn swap window (4
                            // server's answer (its re-equip is then in the prediction), or at once on an answer of 0, at most 2 s: a press
                            // within that round trip would be predicted with the old gun and never happen on the server (a phantom shot)
 getCameraMode() -> 'cinematic' | 'first' | 'death' | 'replay' | 'free'
-getReplay() -> object | null              // the killcam while it plays (7.5), Play of the Match from its card on, the outcome moment: { active, kind: 'killcam'|'potm'|'finale', phase: 'title'|'cut'|'play'|'finale', shot, shots, label, subjectId, subjectName, killerId, killerName,
+getReplay() -> object | null              // the killcam while it plays (7.5), Play of the Match from its card on, the outcome moment: { active, kind: 'killcam'|'potm'|'finale', phase: 'title'|'cut'|'play'|'finale', shot, shots, label, subjectId, subjectName, killerId, killerName, victimId (the held victim: you for a killcam, the moment's last takedown for Play of the Match, 0 in the outcome moment),
                                           // dropperId, dropperName, cause, weapon (in words), headshot, killerHp, medals: string[] (the kill's medals bits by name:
                                           // what the killer earned on you), progress 0..1, held, rate (the clock's: 0 held, 0.45 slowed), scoped, hits,
                                           // words: string[] (Play of the Match: what the moment was, potm.js momentWords), outro (its fade to black) }; null otherwise

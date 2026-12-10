@@ -949,7 +949,9 @@ function spotAtAngle(match, me, dist, a) {
 const wrapPi = (v) => Math.atan2(Math.sin(v), Math.cos(v));
 /**
  * A brain that turns to each target in turn at a human's rate (never a snap: the replay is its eyes), and fires once it
- * is on it; the next target when that one is down.
+ * is on it; the next target when that one is down. The sights stay up while it sweeps: hip fire from a turning bot
+ * scatters over metres (2.6 degrees and bloom), so the triple's span becomes a lottery against Play of the Match's
+ * chain rules (4 s between takedowns, 5 s from the first) - aimed fire finishes each foe in a few rounds.
  */
 function sweepBrain(bot, targets, { rate = 4.5, within = 0.03 } = {}) {
   let i = 0;
@@ -969,7 +971,7 @@ function sweepBrain(bot, targets, { rate = 4.5, within = 0.03 } = {}) {
       const yaw = s.yaw + Math.max(-step, Math.min(step, dy));
       const pitch = s.pitch + Math.max(-step, Math.min(step, wantPitch - s.pitch));
       const on = Math.abs(wrapPi(wantYaw - yaw)) < within && Math.abs(wantPitch - pitch) < within;
-      return { buttons: trigger(s, on ? BUTTON.FIRE : 0, BUTTON.FIRE), yaw, pitch, slot: 0 };
+      return { buttons: trigger(s, on ? BUTTON.FIRE : 0, BUTTON.FIRE) | BUTTON.ADS, yaw, pitch, slot: 0 };
     },
     onEvent() {},
     dispose() {},
@@ -986,8 +988,10 @@ async function stagePotm(m) {
   const star = bots.find((b) => b.state.team === me.state.team);
   const foes = bots.filter((b) => b.state.team !== me.state.team).slice(0, 3);
   if (!star || foes.length < 3) return null;
-  // The star's kills as the client saw them: the moment freezes on the last one's victim (the game's own
-  // record), and the check must measure THAT body, not the foe the staging planned for.
+  // The star's kills as the client saw them (the fallback record): the moment freezes on the best chain's
+  // last victim, which followPotm reads from the game's own record (getReplay().victimId); the last kill of
+  // the match need not be that body (a chain the staging spread past its span closes, and a later kill starts
+  // another), so this list is only the fallback when the record carries none.
   await page.evaluate((id) => {
     window.__starKills = [];
     window.__bl.ctx.events.on('combat:kill', (p) => {
@@ -1165,10 +1169,16 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
       if (tail && !shots.moment) {
         shots.moment = true;
         await shot(page, `${name}-4-moment`);
-        // The moment freezes on the star's LAST takedown's victim (the game's own record).
+        // The moment freezes on the game's held victim (getReplay().victimId: the best chain's last
+        // takedown). That is not always the star's last kill of the match - when the staging spreads past
+        // the chain's span the best chain closes on an earlier takedown and a later kill starts a new one,
+        // and aiming at the last kill's body reads the fan's foe separation (about 0.4 rad, 140 px here)
+        // as a crosshair error. The kill list is the fallback only.
         const kills = await page.evaluate(() => window.__starKills || []);
-        const victimId = kills.length ? kills[kills.length - 1] : victim.id;
+        const heldId = await page.evaluate(() => window.__bl.ctx.game.getReplay?.()?.victimId || 0);
+        const victimId = heldId || (kills.length ? kills[kills.length - 1] : victim.id);
         rec.victim = victimId;
+        rec.heldVictim = heldId || null;
         // What the page's roster holds of that victim at this frame (a body that is not drawn says which).
         rec.body = await page.evaluate((id) => {
           const dev = window.__bl.ctx.characters._dev;

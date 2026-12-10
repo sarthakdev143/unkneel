@@ -84,7 +84,7 @@ export function createKillcam(g) {
   const offs = [];
   /** The HUD's record (getReplay): kept current while a killcam runs, `active` false otherwise. */
   const hud = {
-    active: false, phase: 'idle', kind: 'killcam', shot: 0, shots: 0, label: 'killed', subjectId: 0, subjectName: '', killerId: 0, killerName: '',
+    active: false, phase: 'idle', kind: 'killcam', shot: 0, shots: 0, label: 'killed', subjectId: 0, subjectName: '', killerId: 0, killerName: '', victimId: 0,
     cause: '', weapon: '', headshot: false, killerHp: 0, medals: NONE, progress: 0, held: false, rate: 1, scoped: false,
     /** The slow-motion beat (7.5): how far the time is bent (0..1) under the outcome's card. */
     slow: 0,
@@ -223,6 +223,7 @@ export function createKillcam(g) {
     hud.shot = 0;
     hud.label = first.label;
     hud.subjectId = first.subject;
+    hud.victimId = g.you;
     hud.hits = 0;
     phase = 'lead';
     since = 0;
@@ -700,6 +701,9 @@ export function createKillcam(g) {
     hud.shot = 0;
     hud.label = 'potm';
     hud.subjectId = c.subject;
+    // The held victim (the chain's last takedown, clip.victim above): the freeze's body, which is not always
+    // the subject's last kill of the match (a later chain can start after the best one closes).
+    hud.victimId = c.victim;
     hud.hits = 0;
     hud.progress = 0;
     hud.held = true;
@@ -730,6 +734,7 @@ export function createKillcam(g) {
     hud.cardLabel = card.label;
     hud.cardName = card.name;
     hud.cardWords = card.words;
+    hud.victimId = 0;
     hud.subjectId = 0;
     hud.subjectName = '';
     hud.killerId = 0;

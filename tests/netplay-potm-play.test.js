@@ -124,10 +124,11 @@ test('the match ends: beat, title card, the lead\'s warm, the cut, the replay fr
   let lastView = -1;
   let outroAt = -1;
   let eye = null;
+  let victimId = 0;
   const plays = play(s, m, {
     onFrame: () => {
       const r = s.g.events && s.kc.hud.active ? s.kc.hud : null;
-      if (r && r.phase === 'title' && titleAt < 0) titleAt = s.clock.wall;
+      if (r && r.phase === 'title' && titleAt < 0) { titleAt = s.clock.wall; victimId = r.victimId; }
       if (s.kc.viewing()) {
         if (firstView < 0) firstView = s.clock.wall;
         lastView = s.clock.wall;
@@ -139,6 +140,7 @@ test('the match ends: beat, title card, the lead\'s warm, the cut, the replay fr
     },
   });
   assert.equal(plays, true);
+  assert.equal(victimId, 9, 'the record names the moment\u2019s held victim (the chain\u2019s last takedown, id 9), from the title card on');
   assert.equal(s.kc.hud.reason, 'done');
   assert.equal(s.ends.length, 1, 'MATCH_END exactly once');
   assert.deepEqual(s.seen.map((e) => `${e.phase}:${e.kind}`), ['lead:potm', 'play:potm', 'end:potm', 'end:finale']);
