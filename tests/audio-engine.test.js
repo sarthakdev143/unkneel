@@ -191,8 +191,8 @@ test('player: own shot is one voice; its tail is the reverb every round feeds', 
   assert.equal(shot.spatial, false);
   assert.equal(shot.bus, 'weapons');
   assert.ok(Math.abs(shot.when - 10.004) < 1e-9, 'ShotEvent.delay is applied');
-  assert.ok(Math.abs(shot.gain - CATEGORY.shot.gain * WEAPON_LEVEL.ar) < 1e-9);
-  assert.ok(Math.abs(shot.send - CATEGORY.shot.send * WEAPON_TAIL.ar) < 1e-9, 'a single shot feeds the tail in full');
+  assert.ok(Math.abs(shot.gain - CATEGORY.shot.gain * weaponMix('kr7').level) < 1e-9, 'at the KR-7\'s own voice level (its class level ±1.5 dB)');
+  assert.ok(Math.abs(shot.send - CATEGORY.shot.send * weaponMix('kr7').tail) < 1e-9, 'a single shot feeds the KR-7\'s tail in full');
   assert.ok(shot.send > 0.4, 'and the tail is heard');
   assert.ok(shot.fall instanceof Float32Array, 'the strip can be freed when the shot is no longer heard');
   assert.equal(graph.released.length, 0, 'nothing is released or restarted by a round');
@@ -219,6 +219,37 @@ test('player: own shot is one voice; its tail is the reverb every round feeds', 
   graph.ac.currentTime += 5;
   player.shotLocal('p9', 0);
   assert.ok(rifle.send > graph.started.at(-1).send * 1.5);
+});
+
+test('player: each gun\'s own shot carries its signature rate, low-pass cap and tail (CONTRACT 9.11), near and far', () => {
+  for (const id of Object.keys(WEAPONS)) {
+    const mix = weaponMix(id);
+    const { graph, player } = rig();
+    player.shotLocal(id, 0);
+    const local = graph.started[0];
+    assert.equal(local.rate, mix.rate, `${id}: local rate`);
+    assert.equal(local.lpHz, Math.min(22000, mix.lp), `${id}: local low-pass cap`);
+    assert.ok(Math.abs(local.gain - CATEGORY.shot.gain * mix.level) < 1e-9, `${id}: local level`);
+    assert.ok(Math.abs(local.send - CATEGORY.shot.send * mix.tail) < 1e-9, `${id}: local tail`);
+    // Another player's shot near by: the same signature under the air absorption.
+    const nearRig = rig();
+    nearRig.player.shotRemote(id, 4, 0, 1.6, -30, 0);
+    const near = nearRig.graph.started[0];
+    assert.equal(near.rate, mix.rate, `${id}: remote rate`);
+    assert.ok(near.lpHz <= mix.lp && near.lpHz <= airAbsorptionHz(30, CATEGORY.shot.air) + 1e-6, `${id}: remote lp capped by voice and air`);
+    // Far: the distant report waits in the queue, and its signature rides with it.
+    const farRig = rig();
+    farRig.player.shotRemote(id, 4, 0, 1.6, -150, 0.01);
+    farRig.graph.ac.currentTime = 10 + 0.01 + 150 / 343 - 0.03;
+    farRig.player.update();
+    const far = farRig.graph.started.at(-1);
+    assert.ok(Math.abs(far.rate - mix.rate) < 1e-6, `${id}: distant rate survives the queue (Float32 cue)`);
+    assert.ok(far.lpHz <= mix.lp, `${id}: distant low-pass cap survives the queue`);
+  }
+  // The signatures separate the guns that share a class, blind.
+  const rateOf = (id) => { const r = rig(); r.player.shotLocal(id, 0); return r.graph.started[0].rate; };
+  assert.notEqual(rateOf('p9'), rateOf('mantis'), 'the two pistols differ');
+  assert.notEqual(rateOf('hammer'), rateOf('cinder'), 'the two shotguns differ');
 });
 
 // ------------------------------------------------ gun feel Heavy (CONTRACT 7.6) ---

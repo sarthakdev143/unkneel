@@ -7634,7 +7634,15 @@ getSoundIds() -> string[]
   - **The menus.** The interface is a ladder — hover < tick < back < toggle < click < error < complete < confirm < levelup — and only its floor was lifted: the hover was 9.9 dB under the menu median and the tick 8.3 dB under, both inaudible. The reward screen's finishing sound (`ui:complete`) takes the interface pack's rising shimmer now, not a struck thud 16 dB darker than every other menu sound.
   - **The drop confirm** (`hit:confirm`) is a recorded metal ping, and it is **recorded only**: the glockenspiel tone that used to stand in its place left the game with the rest of the celesta, and a file that cannot be had leaves a hush, never a tone.
 - Everything else is synthesised, and so is every recorded id's fallback but a recorded-only one's. Each weapon `soundClass`
-  is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation.
+  is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation. On top of its class, every
+  gun's own shot and distant report carries its **gun voice** (`GUN_VOICE`, mix.js): runtime params on the recording (no new
+  files, no synth, no rebuild) — playback rate 0.88–1.12, a low-pass cap, a tail (reverb-send) multiplier and a level signed
+  by at most ±1.5 dB from its class's `WEAPON_LEVEL`, so the families' loudness ceilings hold. The signatures are distinct for
+  all eleven guns and physics-cued (longer/heavier arms lower and louder, the long rifles sharper over a longer tail, the SMG
+  and 9 mm tighter and higher); within a shared class the pair separates blind (the Mantis .45 lower and darker than the P9,
+  the Hammer pump slower and darker than the Cinder semi). `tests/audio-mix` pins the table and bounds; `tests/audio-engine`
+  pins that a local, near and queued distant shot carries its gun's rate, cap and tail. The mechanism layers baked into the
+  recordings (`tools/sfx/recipes.mjs`) are still voiced by class — per-gun mechanism recordings remain a rebuild follow-up.
 - **The announcer's voice** (`wiring.js` `VOICE_STREAKS`, `VOICE_ANNOUNCES`, `VOICE_DELAY`; the recorded
   lines, 2026-12-07). Ten real recorded voices, and only what they say. **The life-streak ladder** speaks
   at 5, 6, 7, 10, 15 and 20 kills of a life (`voice:streak5`, `streak6`, `streak7`, `streak10`, `streak15`,
@@ -7654,7 +7662,7 @@ getSoundIds() -> string[]
 
 | On | Plays |
 |---|---|
-| `LOCAL_FIRE` / `REMOTE_FIRE` | the weapon's shot (local: non-positional, full; remote: 3D at the shot origin), **scheduled `ShotEvent.delay` seconds ahead** (`play(id, { delay })`) so bursts keep the exact `fireInterval` cadence instead of the tick / snapshot grid (7.5); under the Heavy gun feel (the only one, polish 5) the local shot of KR-7, Vesper, P9, Judge and Warden goes through a body boost, at its trim, with a sub thump beside it on its strip (`HEAVY_LOW`, 7.6 Gun feel; never another player's shot) + up to 3 impact sounds per shot at `pellets[].impacts` by impact class |
+| `LOCAL_FIRE` / `REMOTE_FIRE` | the weapon's shot (local: non-positional, full; remote: 3D at the shot origin), at its gun voice's rate, low-pass cap, signed level and tail (`GUN_VOICE`, above; the distant report beyond 60 m carries the same signature through the cue queue), **scheduled `ShotEvent.delay` seconds ahead** (`play(id, { delay })`) so bursts keep the exact `fireInterval` cadence instead of the tick / snapshot grid (7.5); under the Heavy gun feel (the only one, polish 5) the local shot of KR-7, Vesper, P9, Judge and Warden goes through a body boost, at its trim, with a sub thump beside it on its strip (`HEAVY_LOW`, 7.6 Gun feel; never another player's shot) + up to 3 impact sounds per shot at `pellets[].impacts` by impact class |
 | 0.45–0.7 s after `LOCAL_FIRE` (`ejectOn: 'fire'`), `LOCAL_CYCLE` (`ejectOn: 'cycle'`), or a `REMOTE_FIRE` within 15 m | for weapons with `def.shell !== 'none'`: a casing tink for the shell type on the footstep class of the ground under the shooter (`ctx.world.groundAt`; soft surfaces: a dull thud or nothing), positional at the shooter's feet, at most 4 per second |
 | `NEAR_MISS` | supersonic crack / whizz at the closest point |
 | `LOCAL_RELOAD`, `REMOTE_RELOAD` | reload foley per gun (by id, else `def.reloadStyle`), each sound started so its hit lands on the first-person reload beat it belongs to: local follows the `stage` events (`start`, each `insert`, `end`: what has not started by then, queued or already scheduled, never plays, a seat that sounds rings on); remote schedules the whole timeline from the weapon def at the given position |

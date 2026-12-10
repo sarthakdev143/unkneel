@@ -179,6 +179,34 @@ export const HEAVY_LOW = Object.freeze({
   judge: Object.freeze({ hz: 60, amp: -0.52, body: 5, trim: -0.5 }),
   warden: Object.freeze({ hz: 60, amp: 0.8, body: 12.75, trim: -4.3 }),
 });
+/**
+ * Per-weapon shot signatures (CONTRACT 9.11): runtime params on the gun's own recorded shot and
+ * distant report, on top of its sound class's level / reach / tail. No new samples, no synth, no
+ * asset rebuild: `rate` pitches and stretches the recording, `lp` caps the strip's low-pass (Hz),
+ * `gainDb` moves the class level by at most ±1.5 dB (inside the families' LUFS ceilings) and
+ * `tailMul` scales the class's reverb send. Physics cues: longer and heavier arms sit lower and
+ * louder; the marksman and sniper rifles keep a sharp crack (high `lp`) over a longer tail; the
+ * SMG and the 9 mm pistol run higher and tighter. Within a shared class the pair separates in
+ * every param: the .45 machine pistol is lower and darker than the P9, the pump slower and
+ * darker than the semi-automatic Cinder. A weapon with no row (and an unknown id) keeps the
+ * neutral class voice. tests/audio-mix + audio-engine pin the table, the bounds and the wiring.
+ */
+export const GUN_VOICE = Object.freeze({
+  kr7: Object.freeze({ rate: 1.03, lp: 16000, gainDb: 0.4, tailMul: 0.95 }),
+  warden: Object.freeze({ rate: 0.94, lp: 9000, gainDb: 0.8, tailMul: 1.08 }),
+  vesper: Object.freeze({ rate: 1.1, lp: 17000, gainDb: -0.6, tailMul: 0.82 }),
+  hammer: Object.freeze({ rate: 0.9, lp: 5200, gainDb: 0.9, tailMul: 1.12 }),
+  longbow: Object.freeze({ rate: 0.96, lp: 14000, gainDb: 1.4, tailMul: 1.22 }),
+  bulwark: Object.freeze({ rate: 0.97, lp: 8000, gainDb: 0.5, tailMul: 1 }),
+  p9: Object.freeze({ rate: 1.08, lp: 18000, gainDb: -0.9, tailMul: 0.85 }),
+  judge: Object.freeze({ rate: 0.93, lp: 10000, gainDb: 1, tailMul: 1.05 }),
+  meridian: Object.freeze({ rate: 1.06, lp: 18000, gainDb: 1.2, tailMul: 1.18 }),
+  cinder: Object.freeze({ rate: 1.05, lp: 11000, gainDb: 0.2, tailMul: 0.98 }),
+  mantis: Object.freeze({ rate: 0.91, lp: 6500, gainDb: 1.1, tailMul: 0.9 }),
+});
+/** The neutral voice: an unknown weapon, or a gun with no signature row. */
+const NEUTRAL_VOICE = Object.freeze({ rate: 1, lp: 22000, gainDb: 0, tailMul: 1 });
+
 /** Centre and Q of the Heavy body boost (a peaking BiquadFilter): the band laptop speakers still play, little above 300 Hz. */
 export const HEAVY_BODY_HZ = 190;
 export const HEAVY_BODY_Q = 1.6;
@@ -580,17 +608,22 @@ export function handlingFamily(def) {
 }
 
 /**
- * The shot of a weapon heard by its own shooter or at a distance; `low`: its Heavy low end (HEAVY_LOW), or null.
+ * The shot of a weapon heard by its own shooter or at a distance: its sound class's level, reach
+ * and tail, signed by its own voice (GUN_VOICE: rate, low-pass cap, ±1.5 dB, tail multiplier);
+ * `low`: its Heavy low end (HEAVY_LOW), or null.
  * @param {string} weaponId
- * @returns {{level: number, reach: number, tail: number, supersonic: boolean, low: {hz: number, amp: number, body: number, trim: number}|null}}
+ * @returns {{level: number, reach: number, tail: number, rate: number, lp: number, supersonic: boolean, low: {hz: number, amp: number, body: number, trim: number}|null}}
  */
 export function weaponMix(weaponId) {
   const def = WEAPONS[weaponId];
   const cls = def ? def.soundClass : 'ar';
+  const voice = GUN_VOICE[weaponId] || NEUTRAL_VOICE;
   return {
-    level: WEAPON_LEVEL[cls] ?? 0.8,
+    level: (WEAPON_LEVEL[cls] ?? 0.8) * 10 ** (voice.gainDb / 20),
     reach: WEAPON_REACH[cls] ?? 1,
-    tail: WEAPON_TAIL[cls] ?? 1,
+    tail: (WEAPON_TAIL[cls] ?? 1) * voice.tailMul,
+    rate: voice.rate,
+    lp: voice.lp,
     supersonic: cls !== 'pistol' && cls !== 'smg' && cls !== 'shotgun',
     low: HEAVY_LOW[weaponId] || null,
   };

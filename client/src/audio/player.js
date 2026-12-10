@@ -53,6 +53,7 @@ export function createPlayer(deps) {
   const qRate = new Float32Array(QUEUE);
   const qReach = new Float32Array(QUEUE);
   const qSend = new Float32Array(QUEUE);
+  const qLp = new Float32Array(QUEUE); // per-voice low-pass cap in Hz (a gun's signature); 0 = none
   const qGroup = new Int32Array(QUEUE);
   const qBus = new Uint8Array(QUEUE); // index into BUS_INDEX (0: the category's own bus)
   const qFlags = new Uint8Array(QUEUE); // 1 spatial, 2 occlusion already known blocked, 4 occlusion already known clear
@@ -126,9 +127,10 @@ export function createPlayer(deps) {
    * @param {string|null} bus bus override
    * @param {number} [send] multiplier on the category's reverb send
    * @param {{sub: AudioBuffer, body: number}|null} [low] the Heavy gun feel's low end (a local shot, never queued)
+   * @param {number} [lpCap] ceiling on the strip's low-pass cutoff in Hz (a gun's signature voice, GUN_VOICE in mix.js); 0 = none. Rides the cue queue like the send.
    * @returns {number} voice index, -2 when queued, -1 when dropped
    */
-  function emit(rec, spatial, x, y, z, gain, rate, delay, group, reach, occ, bus, send = 1, low = null) {
+  function emit(rec, spatial, x, y, z, gain, rate, delay, group, reach, occ, bus, send = 1, low = null, lpCap = 0) {
     if (!rec || !deps.isRunning()) return -1;
     if (delay > DIRECT_MAX) {
       if (qCount >= QUEUE) return -1;
@@ -143,6 +145,7 @@ export function createPlayer(deps) {
       qRate[i] = rate;
       qReach[i] = reach;
       qSend[i] = send;
+      qLp[i] = lpCap;
       qGroup[i] = group;
       const b = bus ? BUS_INDEX.indexOf(bus) : 0;
       qBus[i] = b > 0 ? b : 0;
@@ -167,6 +170,7 @@ export function createPlayer(deps) {
         if (lpHz > OCCLUSION_HZ) lpHz = OCCLUSION_HZ;
       }
     }
+    if (lpCap > 0 && lpCap < lpHz) lpHz = lpCap;
     if (g < 0.004) return -1;
     const variant = bank.pickVariant(rec, rnd());
     const buffer = bank.buffer(rec, variant, ac, !!deps.force);
@@ -211,7 +215,7 @@ export function createPlayer(deps) {
       if (!w || !deps.isRunning()) return;
       const feed = w.mix.tail * feedTail(LOCAL_SLOT, ac.currentTime + delay);
       const low = heavy ? lowOf(w) : null;
-      emit(w.shot, false, 0, 0, 0, low ? w.mix.level * low.gain : w.mix.level, 1, delay, 0, 1, 0, null, feed, low);
+      emit(w.shot, false, 0, 0, 0, low ? w.mix.level * low.gain : w.mix.level, w.mix.rate, delay, 0, 1, 0, null, feed, low, w.mix.lp);
     },
 
     /**
@@ -231,8 +235,8 @@ export function createPlayer(deps) {
       gunfireLayers(d, layers);
       const occ = occluded(x, y, z);
       const feed = w.mix.tail * feedTail(playerId & 255, ac.currentTime + delay);
-      if (layers.near > 0.01) emit(w.shot, true, x, y, z, w.mix.level * layers.near, 1, delay, 0, w.mix.reach, occ, null, feed);
-      if (layers.far > 0.01) emit(w.distant, true, x, y, z, w.mix.level * layers.far, 1, delay + layers.delay, 0, w.mix.reach, occ, null, feed);
+      if (layers.near > 0.01) emit(w.shot, true, x, y, z, w.mix.level * layers.near, w.mix.rate, delay, 0, w.mix.reach, occ, null, feed, null, w.mix.lp);
+      if (layers.far > 0.01) emit(w.distant, true, x, y, z, w.mix.level * layers.far, w.mix.rate, delay + layers.delay, 0, w.mix.reach, occ, null, feed, null, w.mix.lp);
     },
 
     /** Drop queued cues of a group and fade its sounding voices. */
@@ -267,6 +271,7 @@ export function createPlayer(deps) {
         qRate[i] = qRate[last];
         qReach[i] = qReach[last];
         qSend[i] = qSend[last];
+        qLp[i] = qLp[last];
         qGroup[i] = qGroup[last];
         qBus[i] = qBus[last];
         qFlags[i] = qFlags[last];
@@ -295,9 +300,10 @@ export function createPlayer(deps) {
         const group = qGroup[i];
         const reach = qReach[i];
         const send = qSend[i];
+        const lpCap = qLp[i];
         const bus = qBus[i] ? BUS_INDEX[qBus[i]] : null;
         this.dropQueued(i);
-        if (!stale) emit(rec, (f & 1) !== 0, x, y, z, gain, rate, dt > 0 ? dt : 0, group, reach, f & 2 ? 1 : f & 4 ? 0 : -1, bus, send);
+        if (!stale) emit(rec, (f & 1) !== 0, x, y, z, gain, rate, dt > 0 ? dt : 0, group, reach, f & 2 ? 1 : f & 4 ? 0 : -1, bus, send, null, lpCap);
       }
     },
 

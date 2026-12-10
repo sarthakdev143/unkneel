@@ -7,7 +7,7 @@ import {
   BUSES, BUS_VOLUME_KEY, CATEGORY, DISTANT_REPORT_M, HRTF_VOICES, LOOP_VOICES, MAX_VOICES, ONE_SHOT_VOICES, SPEED_OF_SOUND,
   STEP_KIND, WEAPON_LEVEL, WEAPON_REACH, airAbsorptionHz, busVolume, distanceGain, explosionLayers, footstepClass,
   groundKind, groundKindOfSurface, gunfireLayers, healthMuffle, heartbeat, breathing, BREATH_FROM, impactClassByIndex, masterVolume, muffleHz,
-  pickVoice, reloadTimeline, shellDelay, shellShock, sliderGain, musicGain, weaponMix, BUS_PATH, WEAPON_TAIL, TAIL_MEMORY, tailFeed, pumpDelay, equipFoley, actionCycleSound,
+  pickVoice, reloadTimeline, shellDelay, shellShock, sliderGain, musicGain, weaponMix, GUN_VOICE, BUS_PATH, WEAPON_TAIL, TAIL_MEMORY, tailFeed, pumpDelay, equipFoley, actionCycleSound,
 } from '../client/src/audio/mix.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { accentOf } from '../client/src/audio/synth/mech.js';
@@ -361,7 +361,7 @@ test('weapon mix: every sound class has a level and a reach; small calibres are 
     assert.ok(WEAPON_LEVEL[c] > 0.2 && WEAPON_LEVEL[c] <= 1, c);
     assert.ok(WEAPON_REACH[c] > 0.5 && WEAPON_REACH[c] < 2, c);
   }
-  assert.equal(weaponMix('longbow').level, WEAPON_LEVEL.sniper);
+  assert.ok(Math.abs(weaponMix('longbow').level - WEAPON_LEVEL.sniper * 10 ** (GUN_VOICE.longbow.gainDb / 20)) < 1e-12, 'the longbow at its class level signed by its gun voice');
   assert.ok(weaponMix('longbow').reach > weaponMix('p9').reach);
   // how much of the place a class wakes: the long rifle most, the pistol least
   for (const c of classes) assert.ok(WEAPON_TAIL[c] >= 0.7 && WEAPON_TAIL[c] <= 1.4, c);
@@ -370,6 +370,39 @@ test('weapon mix: every sound class has a level and a reach; small calibres are 
   assert.equal(weaponMix('p9').supersonic, false);
   assert.equal(weaponMix('nope').level, WEAPON_LEVEL.ar);
   assert.ok(shellDelay(0) >= 0.45 && shellDelay(1) <= 0.7 + 1e-9);
+});
+
+test('gun voices: every weapon has its own bounded signature on top of its class (CONTRACT 9.11), inside ±1.5 dB of the class level', () => {
+  const sigs = new Map();
+  for (const w of WEAPON_LIST) {
+    const v = GUN_VOICE[w.id];
+    assert.ok(v, `${w.id} has a gun voice`);
+    assert.ok(v.rate >= 0.88 && v.rate <= 1.12, `${w.id}: rate ${v.rate}`);
+    assert.ok(v.lp >= 4000 && v.lp <= 22000, `${w.id}: lp ${v.lp}`);
+    assert.ok(Math.abs(v.gainDb) <= 1.5, `${w.id}: gainDb ${v.gainDb} (the class ceiling)`);
+    assert.ok(v.tailMul >= 0.75 && v.tailMul <= 1.3, `${w.id}: tailMul ${v.tailMul}`);
+    const mix = weaponMix(w.id);
+    const db = 20 * Math.log10(mix.level / WEAPON_LEVEL[w.soundClass]);
+    assert.ok(Math.abs(db - v.gainDb) < 1e-9 && Math.abs(db) <= 1.5, `${w.id}: played ${db.toFixed(2)} dB vs its class`);
+    assert.equal(mix.rate, v.rate, `${w.id}: weaponMix carries the rate`);
+    assert.equal(mix.lp, v.lp, `${w.id}: weaponMix carries the low-pass cap`);
+    assert.ok(Math.abs(mix.tail / WEAPON_TAIL[w.soundClass] - v.tailMul) < 1e-9, `${w.id}: weaponMix carries the tail`);
+    const key = [v.rate, v.gainDb, v.lp, v.tailMul].join('/');
+    assert.ok(!sigs.has(key), `${w.id}: signature collides with ${sigs.get(key)}`);
+    sigs.set(key, w.id);
+  }
+  assert.equal(Object.keys(GUN_VOICE).length, WEAPON_LIST.length, 'one signature per gun, no strays');
+  // Physics cues, blind-recognisable within a shared class.
+  assert.ok(GUN_VOICE.mantis.rate < GUN_VOICE.p9.rate && GUN_VOICE.mantis.lp < GUN_VOICE.p9.lp, 'the .45 machine pistol barks lower and darker than the 9 mm');
+  assert.ok(GUN_VOICE.hammer.rate < GUN_VOICE.cinder.rate && GUN_VOICE.hammer.lp < GUN_VOICE.cinder.lp, 'the pump booms slower and darker than the semi');
+  assert.ok(GUN_VOICE.vesper.rate > GUN_VOICE.kr7.rate, 'the SMG is tighter and higher than the carbine');
+  assert.ok(GUN_VOICE.warden.rate < GUN_VOICE.kr7.rate, 'the battle rifle is heavier and lower than the carbine');
+  assert.ok(weaponMix('longbow').tail > weaponMix('meridian').tail && weaponMix('meridian').tail > weaponMix('kr7').tail, 'the long rifles\' tails outlast the carbine\'s');
+  // An unknown weapon keeps the neutral class voice.
+  const nope = weaponMix('nope');
+  assert.equal(nope.level, WEAPON_LEVEL.ar);
+  assert.equal(nope.rate, 1);
+  assert.equal(nope.lp, 22000);
 });
 
 test('equipFoley: equipping on the Arsenal Board plays the item\'s own mechanism (CONTRACT 9.12), a sound the catalogue has', () => {
