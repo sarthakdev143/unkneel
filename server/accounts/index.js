@@ -23,7 +23,7 @@ import { createGoogleVerifier } from './google.js';
 import { isReferralCode, newReferralCode } from './referrals.js';
 import { BMC, verifyBmcSignature, parseBmcEvent, describeDelivery } from './support.js';
 import { drawFor, periods, touchStreak, streakBonus, utcDay, scoreMatch, SET_ID } from './rules.js';
-import { RATING, BOT_RATING, playerPerformance, rateMatch, inflateRd, mergeRatings } from './rating.js';
+import { RATING, BOT_RATING, playerPerformance, rateMatch, inflateRd, mergeRatings, skillTier } from './rating.js';
 import { createFunnel, FUNNEL, portalMetric, fromPortal } from './funnel.js';
 
 /** @typedef {import('./store.js').Store} Store */
@@ -204,6 +204,8 @@ export function createAccounts({
     return {
       kind: identity && identity.kind === 'account' ? 'account' : 'guest', name: '', xp: 0, ...levelInfo(0), heldXp: 0, equipped: { ...DEFAULT_EQUIPPED },
       owned: [], loadouts: [], loadoutSlots: 1, challenges: [], streak: { days: 0, bonusXp: 0 }, stats: emptyStats(),
+      // The visible tier of the (unknowable, degraded) rating: the first band, label only.
+      ...skillTier(RATING.START),
       referral: null, supporter: false, degraded: true,
     };
   }
@@ -343,6 +345,8 @@ export function createAccounts({
       loadoutSlots: loadoutSlotsFor(info.level),
       challenges: challengeViews(row, now),
       streak: { days: row.streakDays, bonusXp: streakBonus(row.streakDays) },
+      // The visible tier label derived from the hidden rating (rating.js skillTier): never the number.
+      ...skillTier(row.rating),
       stats: statsOf(row),
       referral: account ? referralOf(row) : null,
       supporter: row.supporter > 0,

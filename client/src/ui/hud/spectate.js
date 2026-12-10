@@ -1,0 +1,161 @@
+// While dead: spectating a living teammate, and the persistent life-streak numeral.
+// - Spectate: the local player dead (a Demolition elimination above all, where there is no respawn
+//   until the round opens) watches a living teammate's eye (cameraRig's 'spectate' mode) instead of
+//   only their own corpse. This widget owns the target: it publishes it as `ctx.spectateId` (the one
+//   context the rig and the HUD share) and cycles it with N, a plain window keydown exactly as the
+//   killcam HUD takes its skip key (hud/killcam.js): there is no input-core action for spectating,
+//   and KeyN is bound to nothing by default. shortcut: keyboard N only; a touch/gamepad cycle waits
+//   for the input owner to give spectating an action. When the watched teammate dies, the next
+//   living one takes over automatically; with none living the death camera is all there is.
+// - Streak: a persistent numeral under the killfeed, fed by the kill event's `streak` field (the
+//   killer's life streak after that kill) for the local player's own kills, cleared by death.
+//   Shown from 2: at 0/1 it would only ever say what the feed just said.
+
+import './hudSpectate.css';
+import { EV } from '../../../../shared/events.js';
+import { h, textCell, flag, upper } from './util.js';
+
+/** The life streak a numeral is worth showing (2: the first streak there is). */
+export const STREAK_MIN = 2;
+/** The key sigil the watching line names. */
+export const SPECTATE_KEY = 'N';
+
+/**
+ * The living teammates a dead player may watch, in roster order: alive remote views on the local
+ * player's team (in a mode without sides there are none: enemy views only).
+ * @param {any} game the ctx.game facade
+ * @returns {any[]}
+ */
+export function livingTeammates(game) {
+  const you = game?.getLocalId?.() || 0;
+  const mine = game?.getTeamOf?.(you) || 0;
+  const views = game?.getRemotePlayers?.() || [];
+  const out = [];
+  for (const v of views) {
+    if (!v || !v.alive || v.id === you) continue;
+    const mate = mine ? (game.getTeamOf(v.id) || 0) === mine : v.enemy === false;
+    if (mate) out.push(v);
+  }
+  return out;
+}
+
+/** @param {any} hud */
+export function createSpectate(hud) {
+  // ---- the watching line (the bounty line's slot under the minimap: never up at the same time) --
+  const watch = h('div', 'hud-watch', hud.fade);
+  watch.setAttribute('aria-live', 'polite');
+  const setWatchText = textCell(watch);
+  const setWatchOn = flag(watch, 'is-on');
+  const setWatchRoom = flag(hud.fade, 'is-watching');
+
+  // ---- the life-streak numeral (under the killfeed) --------------------------------------------
+  const streakEl = h('div', 'hud-streak', hud.fade);
+  const setStreakText = textCell(streakEl);
+  const setStreakOn = flag(streakEl, 'is-on');
+  let streak = 0;
+  let streakShown = 0;
+
+  function paintStreak() {
+    const shown = streak >= STREAK_MIN ? streak : 0;
+    if (shown === streakShown) return;
+    streakShown = shown;
+    setStreakOn(shown > 0);
+    if (shown > 0) setStreakText(`${shown} STREAK`);
+  }
+
+  hud.on(EV.KILL, (p) => {
+    if (!p) return;
+    if (p.killerRelation === 'self' && p.victimRelation !== 'self') streak = p.streak | 0;
+    else if (p.victimRelation === 'self') streak = 0;
+    else return;
+    paintStreak();
+  });
+  hud.on(EV.LOCAL_DIED, () => {
+    streak = 0;
+    paintStreak();
+  });
+
+  // ---- spectate target --------------------------------------------------------------------------
+  let target = 0;
+  let published = 0;
+  let watchShown = false;
+
+  function publish() {
+    if (published === target) return;
+    published = target;
+    hud.ctx.spectateId = target;
+  }
+
+  function cycle(game) {
+    const mates = livingTeammates(game);
+    if (mates.length === 0) return;
+    const at = mates.findIndex((v) => v.id === target);
+    target = mates[(at + 1) % mates.length].id;
+    publish();
+  }
+
+  const onKey = (e) => {
+    if (!e || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.code !== 'KeyN') return;
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (!hud.isShown()) return;
+    const game = hud.ctx.game;
+    const view = game?.getLocalView?.();
+    if (!view || !view.active || view.alive) return;
+    cycle(game);
+  };
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('keydown', onKey);
+
+  return {
+    update(S) {
+      const dead = S.view.active && !S.view.alive;
+      if (!dead) {
+        if (target !== 0) target = 0;
+        publish();
+        if (watchShown) {
+          watchShown = false;
+          setWatchOn(false);
+          setWatchRoom(false);
+        }
+        return;
+      }
+      const mates = livingTeammates(S.game);
+      // The watched teammate gone (dead, left): the next living one takes over, never a corpse.
+      if (!mates.some((v) => v.id === target)) target = mates.length ? mates[0].id : 0;
+      publish();
+      const on = target !== 0;
+      if (on !== watchShown) {
+        watchShown = on;
+        setWatchOn(on);
+        setWatchRoom(on);
+      }
+      if (on) {
+        const name = S.game.getPlayerName?.(target) || mates.find((v) => v.id === target)?.name || '';
+        setWatchText(`WATCHING ${upper(name)}`);
+      }
+    },
+    reset() {
+      streak = 0;
+      paintStreak();
+      target = 0;
+      publish();
+      watchShown = false;
+      setWatchOn(false);
+      setWatchRoom(false);
+    },
+    hidden() {
+      watchShown = false;
+      setWatchOn(false);
+      setWatchRoom(false);
+    },
+    dispose() {
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('keydown', onKey);
+      target = 0;
+      publish();
+    },
+    /** The spectated player's id, 0 = nobody (tests, dev). */
+    spectateId: () => target,
+    /** The life streak now (tests, dev). */
+    lifeStreak: () => streak,
+  };
+}

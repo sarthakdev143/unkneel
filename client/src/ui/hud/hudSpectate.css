@@ -1,0 +1,67 @@
+/* While dead (spectate.js): the watching line stands in the bounty line's slot under the minimap
+   (the two are never up together: the holder is alive, the watcher dead), and the life-streak
+   numeral stands under the killfeed. Static lines: opacity only. */
+
+/* "WATCHING <name>": the hud-wanted slot, in the plain ink (nobody is hunted here). */
+.hud-watch {
+  position: absolute;
+  left: 0;
+  top: calc(var(--hud-px) * 172);
+  display: flex;
+  align-items: center;
+  padding: calc(var(--hud-px) * 5) calc(var(--hud-px) * 28) calc(var(--hud-px) * 6) var(--hud-m);
+  background: linear-gradient(to right, rgba(6, 8, 10, 0.56), rgba(6, 8, 10, 0.34) 70%, rgba(6, 8, 10, 0));
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--hud-text-2);
+  text-shadow: var(--hud-shadow);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--bl-dur-base) var(--bl-ease), visibility 0s linear var(--bl-dur-base);
+  pointer-events: none;
+}
+.hud-watch.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}
+/* The challenge toast keeps its place under the line while the line is up (as for the bounty). */
+.hud-fade.is-watching .hud-ptoast {
+  top: calc(var(--hud-px) * 206);
+}
+/* With touch the practice tally's place under the minimap moves down: the line goes with it. */
+.hud-root.is-touch .hud-watch {
+  top: calc(var(--hud-m) + var(--hud-px) * 268);
+}
+
+/* The life streak: one numeral under the killfeed (whose six rows end at 38 + 6*22), right-aligned
+   with it; the brass, since a streak is a thing earned. */
+.hud-streak {
+  position: absolute;
+  right: var(--hud-m);
+  top: calc(var(--hud-px) * 178);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--hud-accent);
+  text-shadow: var(--hud-shadow);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--bl-dur-base) var(--bl-ease), visibility 0s linear var(--bl-dur-base);
+  pointer-events: none;
+}
+.hud-streak.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--bl-dur-base) var(--bl-ease);
+}

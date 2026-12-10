@@ -970,6 +970,42 @@ test('rig: the death camera starts outside the body, eases out to third person, 
   assert.deepEqual([w.camera.position.x, w.camera.position.y, w.camera.position.z], [0, 1.62, 0]);
 });
 
+test('rig: dead and spectating (ctx.spectateId), the camera rides the living teammate\'s eye; they fall, and it is the death camera again', () => {
+  const h = rigHarness();
+  h.state.app = 'live';
+  h.killer.yaw = 0.7;
+  h.killer.pitch = -0.1;
+  h.step();
+  assert.equal(h.rig.getMode(), 'first');
+  h.cur.alive = false;
+  h.view.alive = false;
+  h.g.ctx.spectateId = 7;
+  h.step();
+  assert.equal(h.rig.getMode(), 'spectate', 'a living teammate to ride: their eye, not the corpse');
+  assert.deepEqual([h.camera.position.x, h.camera.position.y, h.camera.position.z], [h.killer.x, h.killer.y, h.killer.z]);
+  assert.equal(h.camera.rotation.y, 0.7, 'looking where they look');
+  assert.equal(h.camera.rotation.x, -0.1);
+  assert.equal(h.camera.rotation.order, 'YXZ');
+  // They fall: spectating ends that frame; the death camera (the rig's own business) takes over.
+  h.killer.alive = false;
+  h.step();
+  assert.equal(h.rig.getMode(), 'death');
+  // An enemy is never spectated, teams known.
+  h.killer.alive = true;
+  h.g.getTeamOf = (id) => (id === 1 ? 1 : 2);
+  h.step();
+  assert.equal(h.rig.getMode(), 'death', 'the target is on the other team: no spectate');
+  // A teammate again (same team): spectate resumes.
+  h.g.getTeamOf = () => 1;
+  h.step();
+  assert.equal(h.rig.getMode(), 'spectate');
+  // Alive again: first person, spectateId irrelevant.
+  h.cur.alive = true;
+  h.view.alive = true;
+  h.step();
+  assert.equal(h.rig.getMode(), 'first');
+});
+
 test('rig: the death camera picks a clear view: never a wall a forearm from the lens, when a side has open air (firstrun-2)', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
   // A wall along the straight-behind line, 0.45 m to its side: the old elbow room (0.2 m) let the camera
   // sit there with half the frame a wall at grazing range (the firstrun-2 browser check, a shot standing).

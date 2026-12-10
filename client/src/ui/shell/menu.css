@@ -196,6 +196,18 @@
   letter-spacing: var(--bl-track-item);
   line-height: var(--bl-leading-line);
 }
+/* The skill tier on the chip (a label, never the hidden rating's number): quieter than the name. */
+.sh-home__tier {
+  flex: none;
+  color: var(--sh-m-ink-2);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
 .sh-home__gear {
   align-items: center;
   justify-content: center;

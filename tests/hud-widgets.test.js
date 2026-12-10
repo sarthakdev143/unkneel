@@ -876,6 +876,69 @@ test('the killfeed: the word of a rare medal after the victim, in the brass, for
   assert.equal(h.dom.byClass(last(), 'hud-feed__tag').classList.contains('is-on'), false);
   h.ok();
 });
+test('life streak (spectate.js): the persistent numeral under the feed follows the kill streak field, from 2, and death clears it', opts, () => {
+  const h = harness();
+  const mine = (streak) => kill({ killerId: 1, killerName: 'Vasquez', killerRelation: 'self', victimId: 4, victimName: 'Marlow', victimRelation: 'hostile', streak });
+  h.emit(EV.KILL, mine(1));
+  h.frames(1);
+  assert.equal(h.has('hud-streak', 'is-on'), false, 'one kill: no numeral yet');
+  h.emit(EV.KILL, mine(2));
+  h.frames(1);
+  assert.equal(h.has('hud-streak', 'is-on'), true);
+  assert.equal(h.text('hud-streak'), '2 STREAK');
+  h.emit(EV.KILL, mine(5));
+  h.frames(1);
+  assert.equal(h.text('hud-streak'), '5 STREAK', 'the killer\'s streak after the kill, as sent');
+  h.emit(EV.KILL, kill({ streak: 9 }));
+  h.frames(1);
+  assert.equal(h.text('hud-streak'), '5 STREAK', 'somebody else\'s streak does not move my numeral');
+  h.emit(EV.LOCAL_DIED, { killerId: 4, killerName: 'Marlow', cause: 'kr7', headshot: false, killerHp: 100, respawnAt: 0 });
+  h.frames(1);
+  assert.equal(h.has('hud-streak', 'is-on'), false, 'death clears the life streak');
+  h.ok();
+});
+
+test('spectate (spectate.js): dead, N cycles living teammates into ctx.spectateId, the line says WATCHING <name>, and a fallen teammate is replaced', opts, () => {
+  const h = harness();
+  h.key('KeyN');
+  h.frames(1);
+  assert.equal(h.ctx.spectateId || 0, 0, 'alive: N does nothing');
+  assert.equal(h.has('hud-watch', 'is-on'), false);
+  // Dead (a Demolition elimination): the first living teammate is watched, no key needed.
+  h.game.view.alive = false;
+  h.frames(1);
+  assert.equal(h.ctx.spectateId, 2, 'Okafor (id 2, ALPHA): the rig target is published');
+  assert.equal(h.has('hud-watch', 'is-on'), true);
+  assert.equal(h.text('hud-watch'), 'WATCHING OKAFOR');
+  // N cycles living teammates only (Reyes id 3, also ALPHA): enemies are never offered.
+  h.key('KeyN');
+  h.frames(1);
+  assert.equal(h.ctx.spectateId, 3);
+  assert.equal(h.text('hud-watch'), 'WATCHING REYES');
+  h.key('KeyN');
+  h.frames(1);
+  assert.equal(h.ctx.spectateId, 2, 'and wraps');
+  // The watched teammate falls: the next living one takes over on his own.
+  h.game.remotes[0].alive = false;
+  h.frames(1);
+  assert.equal(h.ctx.spectateId, 3, 'Okafor down: Reyes is watched now');
+  assert.equal(h.text('hud-watch'), 'WATCHING REYES');
+  // No teammate living: nobody to ride, the line is gone (the death camera remains).
+  h.game.remotes[1].alive = false;
+  h.frames(1);
+  assert.equal(h.ctx.spectateId, 0);
+  assert.equal(h.has('hud-watch', 'is-on'), false);
+  // A respawn clears the target even mid-watch.
+  h.game.remotes[1].alive = true;
+  h.frames(1);
+  assert.equal(h.ctx.spectateId, 3);
+  h.game.view.alive = true;
+  h.frames(1);
+  assert.equal(h.ctx.spectateId, 0, 'back alive: spectating is off');
+  assert.equal(h.has('hud-watch', 'is-on'), false);
+  h.ok();
+});
+
 test('a kill reads its own points in its line, under the running total', opts, () => {
   const h = harness();
   const rows = (hud) => hud.el('hud-poplist').querySelectorAll('.hud-poplist__row').filter((r) => !r.classList.contains('is-free'));
@@ -1614,7 +1677,7 @@ test('scope: the Steady aim feel has no blink; its body and the top step aside a
 test('aim feel: F8 does nothing (the A/B dev key is gone); a change in Settings during a match says which feel is on', opts, () => {
   const h = harness();
   const line = () => (h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '');
-  assert.equal(h.keyListeners.size, 0, 'the HUD listens for no key of its own');
+  assert.equal(h.keyListeners.size, 1, 'the HUD\'s one own key: spectate\'s N (spectate.js); F8 is not it');
   const e = h.key('F8');
   assert.equal(e.defaultPrevented, false, 'F8 is not taken');
   assert.equal(h.emitted.some(([ev]) => ev === EV.UI_SET_SETTING), false, 'and asks for nothing');
@@ -1632,7 +1695,7 @@ test('gun feel (polish 5: Heavy is the only feel): the status line has no gun fe
   for (const params of [{}, { offline: true }]) {
     const h = harness({ params });
     const line = () => (h.has('hud-status', 'is-on') ? h.text('hud-status__title') : '');
-    assert.equal(h.keyListeners.size, 0, 'the HUD has no key');
+    assert.equal(h.keyListeners.size, 1, 'the HUD\'s one own key is spectate\'s N, not F9');
     assert.equal(h.key('F9').defaultPrevented, false);
     h.ctx.settings.set('gunFeel', 'current');
     h.ctx.settings.set('gunFeel', 'heavy');

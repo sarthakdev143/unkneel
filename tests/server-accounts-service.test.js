@@ -8,6 +8,7 @@ import { testAccounts } from '../server/accounts/testkit.js';
 import { verifyGuest, signGuest, verifySession, SESSION_COOKIE } from '../server/accounts/tokens.js';
 import { AuthError } from '../server/accounts/google.js';
 import { totalXpFor } from '../shared/progression.js';
+import { skillTier, BOT_RATING, RATING } from '../server/accounts/rating.js';
 import { utcDay } from '../server/accounts/rules.js';
 
 const DAY = 86400000;
@@ -378,6 +379,36 @@ test('profileView: a level-5 account owns every unlock up to 5 and has 2 loadout
   assert.equal(gv.challenges.length, 5);
   t.accounts.sendProfile(g);
   assert.equal(profiles(g).at(-1).level, 5);
+});
+
+test('profileView tier: the visible skill tier is derived from the hidden rating (bands over the bot marks), the number itself never crosses', async () => {
+  assert.deepEqual(skillTier(RATING.START), { tier: 'Recruit', nextTier: 'Rising' });
+  assert.deepEqual(skillTier(BOT_RATING.recruit), { tier: 'Rising', nextTier: 'Regular' });
+  assert.deepEqual(skillTier(BOT_RATING.regular), { tier: 'Regular', nextTier: 'Veteran' });
+  assert.deepEqual(skillTier(BOT_RATING.veteran), { tier: 'Veteran', nextTier: 'Apex' });
+  assert.deepEqual(skillTier(BOT_RATING.veteran + 300), { tier: 'Apex', nextTier: null });
+  assert.equal(skillTier(NaN).tier, 'Recruit', 'an unknowable rating reads as the first band');
+
+  const t = await testAccounts();
+  const { profileId } = t.accounts.signInDev('Tiered');
+  const view = () => t.accounts.profileView({ kind: 'account', profileId, guestId: '' });
+  assert.equal(view().tier, 'Recruit', 'a new profile (the start rating) is Recruit');
+  assert.equal(view().nextTier, 'Rising');
+  t.store.updateProfile(profileId, { rating: BOT_RATING.regular + 25 });
+  assert.equal(view().tier, 'Regular');
+  assert.equal(view().nextTier, 'Veteran');
+  t.store.updateProfile(profileId, { rating: BOT_RATING.veteran + 900 });
+  assert.equal(view().tier, 'Apex');
+  assert.equal(view().nextTier, null, 'at the top there is no next tier');
+  const wire = JSON.stringify(view());
+  assert.doesNotMatch(wire, /"rating"|ratingRd|ratedMatches/, 'the hidden number stays off the wire');
+
+  const down = await testAccounts({ store: null });
+  const conn = fakeConn();
+  down.accounts.bindHello(conn);
+  const dv = down.accounts.profileView(conn.identity);
+  assert.equal(dv.degraded, true);
+  assert.deepEqual([dv.tier, dv.nextTier], ['Recruit', 'Rising'], 'degraded: the first band, label only');
 });
 
 test('store down: createAccounts({store: null}) binds guests with signed tokens, profileView says degraded, signInGoogle rejects with store', async () => {

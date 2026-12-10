@@ -327,6 +327,7 @@ export function createProfilePanel(ctx, shell) {
     // Who you are: the level, the title and the streak (from day 2), the Supporter mark; one hairline.
     const parts = [];
     if (profile) parts.push(`Level ${profile.level}`);
+    if (profile && typeof profile.tier === 'string' && profile.tier) parts.push(`${profile.tier} tier`);
     // A guest wears a title as an account does (its title, else Guest).
     const title = profile?.equipped?.title ? UNLOCK_BY_ID[profile.equipped.title]?.name || '' : '';
     if (title) parts.push(title);

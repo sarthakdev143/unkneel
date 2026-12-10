@@ -37,7 +37,7 @@ after(async () => {
 });
 
 /** The keys a ProfileView carries now: no access block, nothing about days, ads or invites earned. */
-const PROFILE_KEYS = ['challenges', 'degraded', 'equipped', 'heldXp', 'into', 'kind', 'level', 'loadoutSlots', 'loadouts', 'name', 'need', 'owned', 'referral', 'stats', 'streak', 'supporter', 'xp'];
+const PROFILE_KEYS = ['challenges', 'degraded', 'equipped', 'heldXp', 'into', 'kind', 'level', 'loadoutSlots', 'loadouts', 'name', 'need', 'nextTier', 'owned', 'referral', 'stats', 'streak', 'supporter', 'tier', 'xp'];
 
 test('free: on a server with accounts, a guest that has played many matches with people and an account whose old 30 days ran out both lean', needsSim, async () => {
   const t = await testAccounts();

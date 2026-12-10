@@ -11,7 +11,7 @@ import { serverNow } from './clock.js';
 import { SILENT_LOG } from './log.js';
 import { RequestBudget } from './limits.js';
 import { Room } from './room.js';
-import { pickMatch } from './accounts/rating.js';
+import { pickMatch, BOT_RATING } from './accounts/rating.js';
 import { fromPortal } from './accounts/funnel.js';
 
 export const MAX_ROOMS = 64;
@@ -20,8 +20,9 @@ export const MAX_ROOMS_PER_ADDRESS = 4;
 /** On a full server a lobby nobody has touched for this long makes way for a new room. */
 export const RECLAIM_QUIET_MS = 120000;
 /**
- * Newcomers' guided matches running at once on the server (6.1): more newcomers play ordinary Quick
- * Play meanwhile. A guided room's slot is free the moment its match ends.
+ * Newcomers' guided matches running at once on the server (6.1): past the cap a newcomer gets a
+ * fresh room of their own with the recruit clamp instead (quickPlay), never a seat in somebody
+ * else's public match. A guided room's slot is free the moment its match ends.
  */
 export const MAX_GUIDED_ROOMS = 2;
 const QUICK_PLAY_BOTS = 7;
@@ -37,12 +38,27 @@ const JOIN_PER_CONNECTION = [5, 30000];
 const JOIN_PER_ADDRESS = [16, 60000];
 const PUMP_INTERVAL_MS = 4;
 
+/**
+ * The manager's default random source (room codes and match seeds): the host CSPRNG
+ * (`crypto.getRandomValues`, the same source shared/protocol.js draws its room-code indexes from;
+ * its helper is not exported there, hence this local twin), never `Math.random`. Tests inject a
+ * seeded `random` through the constructor instead.
+ * @returns {number} uniform in [0, 1)
+ */
+function cryptoFloat() {
+  const c = globalThis.crypto;
+  if (!c || typeof c.getRandomValues !== 'function') throw new Error('RoomManager: no crypto.getRandomValues available');
+  const buf = new Uint32Array(1);
+  c.getRandomValues(buf);
+  return buf[0] / 0x100000000;
+}
+
 export class RoomManager {
   /**
    * @param {{now?: () => number, bots?: any, log?: import('./log.js').Logger, random?: () => number}} [opts]
    *   bots = the module loaded at boot, or null; random seeds matches and room codes (tests inject a seeded one)
    */
-  constructor({ now = serverNow, bots = null, log = SILENT_LOG, random = Math.random, accounts = null } = {}) {
+  constructor({ now = serverNow, bots = null, log = SILENT_LOG, random = cryptoFloat, accounts = null } = {}) {
     this.now = now;
     this.bots = bots;
     this.log = log;
@@ -99,7 +115,7 @@ export class RoomManager {
    * abandoned lobby makes way); sends the error itself.
    * Guided rooms are counted apart (MAX_GUIDED_ROOMS for the whole server): they never use up an address's
    * MAX_ROOMS_PER_ADDRESS, and opening one is not limited by it.
-   * @param {boolean} [quiet] a newcomer's guided room, which has a fallback (ordinary Quick Play): a refusal sends
+   * @param {boolean} [quiet] a newcomer's guided (or fresh recruit) room, which has a fallback (ordinary Quick Play): a refusal sends
    *   nothing and counts no violation, and a full server is a refusal (no lobby is reclaimed for it)
    * @returns {boolean} false after an `error` was sent (quiet: false, nothing sent)
    */
@@ -238,9 +254,12 @@ export class RoomManager {
    * seat; when there is none, a fresh public room with bots whose match starts at once. Either way
    * the first `roomState` the player gets already says `match`, then `matchStart` (no lobby).
    * A profile the server knows is new (`conn.skill.matches` 0: no counted match yet) gets the guided
-   * first match instead: a fresh room of its own, recruit bots only (6.1).
+   * first match instead: a fresh room of its own, recruit bots only (6.1). Its first match is always
+   * Classic, whatever mode was asked for (a first Demolition teaches nothing: objective bots are not
+   * there yet). Past the guided cap the newcomer still gets a fresh room of their own, recruit-clamped
+   * but not guided (no guided slot held, others may join it), never a seat in somebody else's match.
    * `msg.mode` picks the pool (one per mode, 6.4): the mode asked for is that mode's own pool; no
-   * mode (an older client) is the Classic pool. The guided first match is in the pool asked for too.
+   * mode (an older client) is the Classic pool.
    * @returns {Room|undefined}
    */
   quickPlay(conn, msg) {
@@ -249,12 +268,21 @@ export class RoomManager {
     if (!name) return conn.error(ERR.NAME_INVALID);
     if (!this._mayJoin(conn)) return undefined;
     // The pool is the mode asked for; no mode (an older client) is Classic (CONTRACT 4.2).
-    const pool = QUICK_PLAY_MODES.includes(msg.mode) ? msg.mode : 'tdm';
-    if (conn.skill && conn.skill.matches === 0 && this._guidedRunning() < MAX_GUIDED_ROOMS) {
-      // Its own room when one can be opened; else (MAX_GUIDED_ROOMS running, the creation budget, a full
-      // server) an ordinary Quick Play: a running match, or a new ordinary room. Never stranded.
-      const guided = this._openQuickRoom(conn, name, msg.loadout, '', true, pool);
-      if (guided !== null) return guided;
+    const requested = QUICK_PLAY_MODES.includes(msg.mode) ? msg.mode : 'tdm';
+    const newcomer = !!conn.skill && conn.skill.matches === 0;
+    const pool = newcomer ? 'tdm' : requested;
+    if (newcomer) {
+      if (this._guidedRunning() < MAX_GUIDED_ROOMS) {
+        // Its own guided room when one can be opened; a null (the cap was reached in the meantime, the
+        // creation budget, a full server: nothing sent) falls through to the fresh recruit room below.
+        const guided = this._openQuickRoom(conn, name, msg.loadout, '', true, pool);
+        if (guided !== null) return guided;
+      }
+      // Guided full: a fresh recruit-clamped room of their own instead of a public seat, so the
+      // recruit-only guarantee holds past the cap. Only when even that cannot be opened (nothing
+      // sent, quiet) does ordinary Quick Play seat them, rather than strand them.
+      const fresh = this._openQuickRoom(conn, name, msg.loadout, '', false, pool, true);
+      if (fresh !== null) return fresh;
     }
     const best = this._openPublicMatch(conn, null, pool);
     if (best && best.addHuman(conn, name, msg.loadout)) return best;
@@ -267,22 +295,38 @@ export class RoomManager {
    * @param {string} [avoid] the map the player just played
    * @param {boolean} [guided] a new profile's guided first match: on the default map (the rotation is not used)
    * @param {string} [pool] the mode of the new room, with that mode's default score limit
-   * @returns {Room|undefined|null} null: a guided room that could not be opened, nothing sent (the caller falls back)
+   * @param {boolean} [recruit] a newcomer's fresh room past the guided cap: recruit bots forced (the
+   *   room setting, and the rating the bots are aimed from clamped while they are seated), but no
+   *   guided flag, so it holds no guided slot and others may join it
+   * @returns {Room|undefined|null} null: a guided/recruit room that could not be opened, nothing sent (the caller falls back)
    */
-  _openQuickRoom(conn, name, loadout, avoid = '', guided = false, pool = 'tdm') {
-    if (!this._mayCreate(conn, guided)) return guided ? null : undefined;
-    const mapId = guided ? defaultMapId() : this._quickPlayMap(avoid);
+  _openQuickRoom(conn, name, loadout, avoid = '', guided = false, pool = 'tdm', recruit = false) {
+    const quiet = guided || recruit;
+    if (!this._mayCreate(conn, quiet)) return quiet ? null : undefined;
+    const mapId = quiet ? defaultMapId() : this._quickPlayMap(avoid);
     const settings = { ...defaultRoomSettings(defaultMapId()), mapId, botCount: QUICK_PLAY_BOTS, isPublic: true };
     // The new room plays the pool's mode, with that mode's default score limit (2026-12-06).
     settings.mode = pool;
     settings.scoreLimit = DEFAULT_SCORE_LIMIT[pool];
+    if (recruit) settings.botDifficulty = 'recruit';
     const room = this._newRoom(settings);
     room.quickPlay = true;
     room.guidedNext = guided;
     room.ownerIp = conn.ip || '';
     this.log.info(`room ${room.code} opened by "${name}" through Quick Play (${this.rooms.size} open)`);
-    const record = room.addHuman(conn, name, loadout, { starting: true });
-    const err = record ? room.startMatch(record.id) : { code: ERR.SERVER_FULL, message: undefined };
+    // The recruit clamp without the guided flag: while the newcomer is seated and the bots are aimed
+    // (startMatch), their rating reads at most the recruit mark, whatever a merge left behind it;
+    // restored the moment the match is seated (their real rating is never written).
+    const skill = recruit && conn.skill ? conn.skill : null;
+    let record;
+    let err;
+    if (skill) conn.skill = { ...skill, rating: Math.min(skill.rating, BOT_RATING.recruit) };
+    try {
+      record = room.addHuman(conn, name, loadout, { starting: true });
+      err = record ? room.startMatch(record.id) : { code: ERR.SERVER_FULL, message: undefined };
+    } finally {
+      if (skill) conn.skill = skill;
+    }
     if (err) {
       if (record) room.removePlayer(record.id, 'left');
       if (!room.destroyed) this.destroyRoom(room);

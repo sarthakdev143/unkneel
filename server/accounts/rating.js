@@ -47,6 +47,24 @@ export const RATING = Object.freeze({
 
 /** The mark of each bot tier: what a player who plays even with those bots is rated. */
 export const BOT_RATING = Object.freeze({ recruit: 800, regular: 1100, veteran: 1400 });
+/**
+ * The visible skill tier of a rating (the label a profile may show): five bands anchored on the bot
+ * marks (800/1100/1400), the top one a mark further on. The raw rating itself is never sent to a
+ * client (above); this label is derived from it on the server and nothing numeric crosses.
+ */
+export const SKILL_TIERS = Object.freeze(['Recruit', 'Rising', 'Regular', 'Veteran', 'Apex']);
+const SKILL_TIER_MIN = Object.freeze([BOT_RATING.recruit, BOT_RATING.regular, BOT_RATING.veteran, BOT_RATING.veteran + 300]);
+
+/**
+ * The tier label of a hidden rating, and the next one up (null at the top).
+ * @param {number} rating @returns {{tier: string, nextTier: string|null}}
+ */
+export function skillTier(rating) {
+  const r = typeof rating === 'number' && Number.isFinite(rating) ? rating : RATING.START;
+  let i = 0;
+  while (i < SKILL_TIER_MIN.length && r >= SKILL_TIER_MIN[i]) i++;
+  return { tier: SKILL_TIERS[i], nextTier: i + 1 < SKILL_TIERS.length ? SKILL_TIERS[i + 1] : null };
+}
 const TIERS = /** @type {BotTier[]} */ (['recruit', 'regular', 'veteran']);
 /** Bots are aimed this far under the humans they face: a fair fight with a slight edge to the people. */
 export const BOT_EDGE = 50;

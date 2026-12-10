@@ -244,10 +244,12 @@ export function createMenuScreen(ctx, shell) {
   // basic card; a guest who wears none, or no profile yet, the glyph alone.
   const avatar = h('span.sh-home__avatar.sh-card--card_basic', { 'aria-hidden': 'true' }, [avatarMark('sh-home__who')]);
   const chipName = h('span.sh-home__name');
+  // The visible skill tier (a label the server derives from the hidden rating; never a number).
+  const chipTier = h('span.sh-home__tier.is-hidden');
   const emblemN = h('b.sh-emblem__n');
   // "LV 2": a bare figure in a box said nothing (firstrun-2).
   const emblem = h('span.sh-emblem.sh-home__emblem.is-hidden', { title: '' }, [h('span.sh-home__lv', { text: 'LV' }), emblemN]);
-  const profileBtn = h('button.sh-tile.sh-tile--s.sh-home__chip', { type: 'button', data: { id: 'profile', sound: 'click' } }, [avatar, chipName, emblem]);
+  const profileBtn = h('button.sh-tile.sh-tile--s.sh-home__chip', { type: 'button', data: { id: 'profile', sound: 'click' } }, [avatar, chipName, chipTier, emblem]);
   armClick(profileBtn, () => shell.openPanel('profile'));
   const gear = h('button.sh-tile.sh-tile--s.sh-home__gear', { type: 'button', 'aria-label': 'Settings', title: 'Settings', data: { id: 'settings', sound: 'click' } }, [uiIcon('settings')]);
   armClick(gear, () => shell.openPanel('settings'));
@@ -257,7 +259,8 @@ export function createMenuScreen(ctx, shell) {
   // The next unlock (progression): "1,240 XP to Crimson camo" on a small bar, under the chip.
   const pullText = h('span.sh-home__pulltext');
   const pullFill = h('i.sh-home__pullfill');
-  const pull = h('p.sh-home__pull.is-hidden', null, [pullText, h('span.sh-home__pullbar', { 'aria-hidden': 'true' }, [pullFill])]);
+  const pullBar = h('span.sh-home__pullbar', { 'aria-hidden': 'true' }, [pullFill]);
+  const pull = h('p.sh-home__pull.is-hidden', null, [pullText, pullBar]);
   let pullKey = '';
   const corner = h('div.sh-home__corner.sh-block', { style: '--sh-i: 0' }, [profileBtn, gear, pull, screenNote]);
   let cardId = 'card_basic';
@@ -269,7 +272,8 @@ export function createMenuScreen(ctx, shell) {
     const carded = !!profile && (profile.kind === 'account' || !!worn);
     const card = carded ? worn || 'card_basic' : 'card_basic';
     const level = !profile ? 0 : Number.isFinite(profile.level) ? profile.level : levelTrack(profile.xp).level;
-    const k = `${name}|${card}|${level}|${carded}`;
+    const tier = profile && typeof profile.tier === 'string' ? profile.tier : '';
+    const k = `${name}|${card}|${level}|${carded}|${tier}`;
     if (k === chipKey) return;
     chipKey = k;
     if (card !== cardId) {
@@ -279,10 +283,12 @@ export function createMenuScreen(ctx, shell) {
     }
     setClass(avatar, 'is-guest', !carded);
     setText(chipName, name);
+    setText(chipTier, tier);
+    setClass(chipTier, 'is-hidden', !tier);
     setText(emblemN, level ? String(level) : '');
     setClass(emblem, 'is-hidden', !level);
     emblem.title = level ? `Level ${level}` : '';
-    profileBtn.setAttribute('aria-label', level ? `Profile: ${name}, level ${level}` : `Profile: ${name}`);
+    profileBtn.setAttribute('aria-label', `Profile: ${name}${level ? `, level ${level}` : ''}${tier ? `, ${tier} tier` : ''}`);
   }
 
   // ------------------------------------------------------------ backdrop ---
@@ -368,15 +374,17 @@ export function createMenuScreen(ctx, shell) {
       challenges.setAttribute('aria-label', t ? t.aria : 'Challenges');
     }
     const p = profile ? unlockPull(profile.xp) : null;
-    const pk = p ? `${p.text}|${p.fraction.toFixed(3)}` : '';
+    // The next unlock and the next skill tier share the one pull line ("Rising next").
+    const nextTier = profile && typeof profile.nextTier === 'string' && profile.nextTier ? profile.nextTier : '';
+    const pullLine = [p ? p.text : '', nextTier ? `${nextTier} next` : ''].filter(Boolean).join(' · ');
+    const pk = `${pullLine}|${p ? p.fraction.toFixed(3) : ''}`;
     if (pk !== pullKey) {
       pullKey = pk;
-      setClass(pull, 'is-hidden', !p);
+      setClass(pull, 'is-hidden', !pullLine);
       setClass(corner, 'has-pull', !!p);
-      if (p) {
-        setText(pullText, p.text);
-        pullFill.style.transform = `scaleX(${p.fraction.toFixed(3)})`;
-      }
+      setClass(pullBar, 'is-hidden', !p);
+      if (pullLine) setText(pullText, pullLine);
+      if (p) pullFill.style.transform = `scaleX(${p.fraction.toFixed(3)})`;
     }
   }
 

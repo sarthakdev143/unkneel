@@ -134,7 +134,7 @@ test('a guided match has recruit bots whatever the rating says (a profile with n
   assert.deepEqual(tiers(room), new Set(['recruit']));
 });
 
-test('friends on one Wi-Fi: five newcomers from one address in a row all get a match, two guided and three ordinary, and nobody is refused', async () => {
+test('friends on one Wi-Fi: five newcomers from one address in a row all get a match, two guided and three fresh recruit rooms of their own, and nobody is refused', async () => {
   const w = await world();
   const people = [];
   for (let i = 0; i < 5; i++) {
@@ -148,12 +148,11 @@ test('friends on one Wi-Fi: five newcomers from one address in a row all get a m
     assert.ok(rooms[i] && rooms[i].openMatch(), `newcomer ${i} is in a match`);
     assert.deepEqual(people[i].errors, [], `newcomer ${i} was told nothing went wrong`);
   }
-  assert.deepEqual(rooms.map((r) => r.match.guided), [true, true, false, false, false], 'MAX_GUIDED_ROOMS guided, the rest ordinary');
+  assert.deepEqual(rooms.map((r) => r.match.guided), [true, true, false, false, false], 'MAX_GUIDED_ROOMS guided, the rest fresh (not guided)');
   assert.equal(MAX_GUIDED_ROOMS, 2);
-  assert.equal(rooms[3].code, rooms[2].code, 'the fourth joins the third\'s ordinary match');
-  assert.equal(rooms[4].code, rooms[2].code);
-  // The overflow newcomers' ordinary match still gets recruit bots: they are new, their rating is low.
-  assert.deepEqual(tiers(rooms[2]), new Set(['recruit']));
+  // Past the cap nobody is seated in somebody else's match: each overflow newcomer has a room of their own.
+  assert.equal(new Set(rooms.map((r) => r.code)).size, 5, 'five newcomers, five rooms: no sharing past the cap');
+  for (const room of rooms.slice(2)) assert.deepEqual(tiers(room), new Set(['recruit']), 'the overflow rooms are recruit-clamped');
   // A regular player on that Wi-Fi is never refused because of guided rooms either.
   const regular = fakeConn('10.0.0.9');
   w.t.accounts.bindHello(regular);
@@ -211,13 +210,73 @@ test('MAX_GUIDED_ROOMS at once on the server: a guided room frees its slot the m
   w.play(b, 'Bravo');
   const c = w.guest();
   const rc = w.play(c, 'Charlie');
-  assert.equal(rc.match.guided, false, 'two guided already: the third newcomer plays an ordinary match');
+  assert.equal(rc.match.guided, false, 'two guided already: the third newcomer plays an ordinary (fresh recruit) match');
+  assert.ok(rc !== ra && rc.code !== ra.code, 'and it is a room of their own, not a seat in Alpha\'s guided match');
+  assert.deepEqual(tiers(rc), new Set(['recruit']));
   w.live(ra);
   await w.finish(ra);
   assert.equal(ra.match.phase, PHASE.POST, 'A is on its end screen');
   const d = w.guest();
   const rd = w.play(d, 'Delta');
   assert.equal(rd.match.guided, true, 'A\'s slot is free as soon as its match ended');
+});
+
+test('a newcomer\'s first match is Classic whatever mode was asked for, guided or past the cap', async () => {
+  const w = await world();
+  const a = w.guest();
+  w.manager.handle(a, { t: C2S.QUICK_PLAY, name: 'Bomber', mode: 'bomb' });
+  const guidedRoom = w.manager.get(a.roomCode);
+  w.manager.handle(a, { t: C2S.LOADED });
+  assert.equal(guidedRoom.match.guided, true);
+  assert.equal(guidedRoom.settings.mode, 'tdm', 'Demolition asked, Classic given: the first match teaches shooting, not objectives bots cannot play');
+  assert.equal(guidedRoom.match.mode.id, 'tdm');
+  // A second guided slot filled, then the overflow newcomer asking for Demolition gets the same Classic.
+  w.play(w.guest(), 'Second');
+  const c = w.guest();
+  w.manager.handle(c, { t: C2S.QUICK_PLAY, name: 'Third', mode: 'bomb' });
+  const fresh = w.manager.get(c.roomCode);
+  w.manager.handle(c, { t: C2S.LOADED });
+  assert.ok(fresh && fresh !== guidedRoom);
+  assert.equal(fresh.match.guided, false, 'past the cap: no guided flag');
+  assert.equal(fresh.settings.mode, 'tdm', 'still Classic first');
+  assert.deepEqual(tiers(fresh), new Set(['recruit']));
+});
+
+test('past the guided cap a newcomer is never seated in a public match: a fresh recruit room, even merged-in at a veteran rating', async () => {
+  const w = await world();
+  w.play(w.guest(), 'Alpha');
+  w.play(w.guest(), 'Bravo');
+  // A veteran public match with a seat, running now: the old cliff seated the third newcomer here.
+  const vet = w.rated(BOT_RATING.veteran + 200);
+  const vetRoom = w.play(vet, 'Veteran');
+  assert.deepEqual(tiers(vetRoom), new Set(['veteran']));
+  // The newcomer: no counted match, but rated high by a merge (the guided test\'s case, past the cap).
+  const c = w.guest();
+  const id = w.t.accounts.ensureProfile(c);
+  w.t.store.updateProfile(id, { rating: BOT_RATING.veteran + 200, ratingRd: RATING.MIN_RD, ratedMatches: 9, matches: 0 });
+  w.t.accounts.refresh(c);
+  const room = w.play(c, 'Charlie');
+  assert.ok(room !== vetRoom, 'not seated in the veteran match');
+  assert.equal(room.match.guided, false, 'no guided flag (no guided slot held)');
+  assert.deepEqual(tiers(room), new Set(['recruit']), 'recruit bots forced, whatever the merged rating says');
+  assert.equal(c.skill.rating, BOT_RATING.veteran + 200, 'the clamp was for seating only: the real rating is restored untouched');
+  // And the fresh room is an ordinary public match others may join by its code (unlike a guided one).
+  const late = w.rated(900);
+  w.manager.handle(late, { t: C2S.JOIN_ROOM, code: room.code, name: 'Late' });
+  assert.equal(late.roomCode, room.code, 'a later player may join the fresh room by code');
+  assert.deepEqual(late.errors, []);
+});
+
+test('the manager\'s default random source is the host CSPRNG, not Math.random (room codes)', async () => {
+  const manager = new RoomManager({ now: () => 0 });
+  assert.notEqual(manager.random, Math.random);
+  for (let i = 0; i < 16; i++) {
+    const v = manager.random();
+    assert.ok(v >= 0 && v < 1, `a float in [0,1): ${v}`);
+  }
+  const { generateRoomCode, normalizeRoomCode } = await import('../shared/protocol.js');
+  const code = generateRoomCode(manager.random);
+  assert.equal(normalizeRoomCode(code), code, 'a valid room code from the default source');
 });
 
 test('a guided room is never joined by its code, and its matchStart says it is guided (the client hides the code)', async () => {

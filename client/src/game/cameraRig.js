@@ -1,8 +1,10 @@
-// The only writer of the world camera (CONTRACT 7.6). Five modes: the menu
+// The only writer of the world camera (CONTRACT 7.6). Modes: the menu
 // cinematic (a spline through the map's shots), first person (the eye plus the
 // cosmetic layers of cameraFeel.js), the death camera (eases out of the body
-// to a third-person view, then turns to the killer), the killcam's replay (the
-// killer's eye, game/killcam.js; a sub-mode of the death) and the fixed free camera.
+// to a third-person view, then turns to the killer), spectating a living
+// teammate (the remote eye of `ctx.spectateId`, chosen by the HUD while dead),
+// the killcam's replay (the killer's eye, game/killcam.js; a sub-mode of the
+// death) and the fixed free camera.
 
 import { RAY, SOLID, PITCH_LIMIT } from '../../../shared/constants.js';
 import { lerp, clamp, smoothstep, dampAngle, damp, wrapAngle, yawFromDir, pitchFromDir, forwardFromYaw } from '../../../shared/math.js';
@@ -72,7 +74,7 @@ export function createCameraRig(g) {
   const pose = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, roll: 0, fov: CINEMATIC_FOV, valid: false };
   /** @type {{x:number, y:number, z:number, yaw:number, pitch:number}|null} */
   let free = null;
-  /** @type {'cinematic'|'first'|'death'|'replay'|'finale'|'free'} */
+  /** @type {'cinematic'|'first'|'death'|'spectate'|'replay'|'finale'|'free'} */
   let mode = 'cinematic';
   let path = null;
   let pathMap = null;
@@ -83,6 +85,27 @@ export function createCameraRig(g) {
   /** The outcome moment's camera (CONTRACT 7.5): where on the map's flight it is, and whether it is set. */
   const finale = { phase: 0, ready: false, clock: 0 };
 
+  /**
+   * The living teammate the HUD is spectating (`ctx.spectateId`, set by the HUD's spectate widget
+   * and cleared on respawn), as its interpolated remote view; null when there is none to ride:
+   * no target, the target is the local player, dead or gone, or not a teammate. Deathmatch has no
+   * teammates (both teams 0), so nobody is spectated there.
+   * @returns {any|null}
+   */
+  function spectateView() {
+    const id = ctx.spectateId | 0;
+    if (!id || id === g.you || typeof g.getRemoteView !== 'function') return null;
+    const v = g.getRemoteView(id);
+    if (!v || !v.alive) return null;
+    if (typeof g.getTeamOf === 'function') {
+      const mine = g.getTeamOf(g.you) || 0;
+      const theirs = g.getTeamOf(id) || 0;
+      if (mine && theirs) return mine === theirs ? v : null;
+      return v.enemy === false ? v : null;
+    }
+    return v;
+  }
+
   function decideMode() {
     if (free) return 'free';
     const state = ctx.app.getState();
@@ -90,6 +113,9 @@ export function createCameraRig(g) {
     // The outcome moment (CONTRACT 7.5): the map's own flight over the frozen battlefield.
     if (g.killcam?.finaleActive?.()) return 'finale';
     if ((state === 'preround' || state === 'live') && g.killcam?.viewing()) return 'replay';
+    // Dead and spectating a living teammate (Demolition elimination, or between deathcam and
+    // respawn): their eye replaces the corpse view; the killcam above still plays first.
+    if ((state === 'preround' || state === 'live') && local.hasEntity() && !local.cur.alive && spectateView()) return 'spectate';
     if ((state === 'preround' || state === 'live') && local.hasEntity()) return local.cur.alive ? 'first' : 'death';
     return 'cinematic';
   }
@@ -271,6 +297,20 @@ export function createCameraRig(g) {
     pose.fov = lerp(death.fromFov, DEATH_FOV, e);
   }
 
+  /** The spectated teammate's eye: their interpolated remote view, at this player's own FOV. */
+  function spectateCamera() {
+    const v = spectateView();
+    if (!v) return false;
+    pose.x = v.x;
+    pose.y = v.y;
+    pose.z = v.z;
+    pose.yaw = v.yaw || 0;
+    pose.pitch = clamp(v.pitch || 0, -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
+    pose.roll = leanRoll(v.lean || 0);
+    pose.fov = verticalFov(ctx.settings?.get?.('fov') || 90);
+    return true;
+  }
+
   /** The flight through the loaded map's shots (built once per map). */
   function currentPath() {
     const mapDef = ctx.mapDef;
@@ -375,6 +415,8 @@ export function createCameraRig(g) {
       firstPerson(dt, frame);
     } else if (mode === 'death') {
       deathCamera(dt, frame);
+    } else if (mode === 'spectate') {
+      ok = spectateCamera();
     } else if (mode === 'replay') {
       g.killcam.cameraPose(pose);
     } else if (mode === 'finale') {

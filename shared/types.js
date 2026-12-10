@@ -1434,6 +1434,8 @@
  * @property {number} loadoutSlots
  * @property {ChallengeView[]} challenges
  * @property {{days: number, bonusXp: number}} streak  bonusXp = what the next first-of-day match adds
+ * @property {string} tier      the visible skill-tier label derived server-side from the hidden rating (never the number)
+ * @property {string|null} nextTier  the tier above `tier`, null at the top
  * @property {CareerStats} stats
  * @property {ReferralView|null} referral
  * @property {boolean} supporter donated to the game: the cosmetic Supporter badge, nothing else
