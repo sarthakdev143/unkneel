@@ -7,6 +7,7 @@
 import { EV } from '../../../shared/events.js';
 import { C2S, S2C, encode } from '../../../shared/protocol.js';
 import { readHomeMode } from '../core/homeMode.js';
+import { readSquadCode } from '../core/squad.js';
 
 /** Sign-in refusals (`error` of /api/auth/google, or the HTTP status) -> what the player reads. */
 const SIGN_IN_FAILED = 'Google sign-in failed. Try again.';
@@ -171,7 +172,8 @@ export function createAccount(g, opts = {}) {
       if (g.offline) return;
       ctx.settings.set('callsign', p.name);
       // Out of a room this is a Quick Play (4.2), so it carries the mode the player plays.
-      send(C2S.PLAY_AGAIN, { name: p.name, loadout: g.getLoadout(), mode: readHomeMode() });
+      // This browser's squad (6.1) rides along too, so the group reforms through the next match.
+      send(C2S.PLAY_AGAIN, { name: p.name, loadout: g.getLoadout(), mode: readHomeMode(), squad: p.squad || readSquadCode() || undefined });
     });
   }
 

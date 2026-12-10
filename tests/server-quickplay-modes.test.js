@@ -41,6 +41,10 @@ test('every mode is a Quick Play pool: none of them is hidden behind a room', ()
   }
   assert.ok(validateMessage({ t: C2S.QUICK_PLAY, name: 'Bad', mode: 'nope' }), 'a mode outside the pools is refused');
   assert.equal(validateMessage({ t: C2S.QUICK_PLAY, name: 'Good' }), null, 'no mode is Rise (an older client)');
+  // The squad code (6.1, PROTOCOL 35): optional, a room-code-alphabet string when sent.
+  assert.equal(validateMessage({ t: C2S.QUICK_PLAY, name: 'Good', squad: 'SQUAD' }), null, 'a squad code rides along');
+  assert.ok(validateMessage({ t: C2S.QUICK_PLAY, name: 'Bad', squad: '!!!' }), 'a malformed squad is refused');
+  assert.ok(validateMessage({ t: C2S.QUICK_PLAY, name: 'Bad', squad: 7 }), 'a non-string squad is refused');
 });
 
 test('a pool seats nobody in another mode\'s match, and the room it opens plays that mode', () => {

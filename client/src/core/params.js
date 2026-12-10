@@ -3,7 +3,7 @@
 
 import { MODE_IDS, MAX_BOTS, MAX_PLAYERS, PITCH_LIMIT } from '../../../shared/constants.js';
 import { DEG2RAD, clamp, wrapAngle } from '../../../shared/math.js';
-import { normalizeRoomCode, sanitizeName } from '../../../shared/protocol.js';
+import { normalizeRoomCode, normalizeSquadCode, sanitizeName } from '../../../shared/protocol.js';
 import { isMapId } from '../../../shared/maps/index.js';
 
 /** @typedef {import('../../../shared/types.js').Params} Params */
@@ -56,6 +56,7 @@ export function parseParams(search) {
   const time = q.has('time') && q.get('time') !== '' ? Number(q.get('time')) : NaN;
   return {
     room: normalizeRoomCode(q.get('room') ?? undefined),
+    squad: normalizeSquadCode(q.get('squad') ?? undefined),
     autoplay: flag(q, 'autoplay'),
     map: map && isMapId(map) ? map : null,
     mode: mode && MODE_IDS.includes(mode) ? /** @type {any} */ (mode) : null,

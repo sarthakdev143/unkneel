@@ -9,6 +9,7 @@ import { createWorld } from '../../shared/sim/world.js';
 import { simProbe } from '../../shared/simProbe.js';
 import { parseParams } from './core/params.js';
 import { readHomeMode } from './core/homeMode.js';
+import { readSquadCode, writeSquadCode } from './core/squad.js';
 import { createSessionKind } from './core/sessionKind.js';
 import { createSettings } from './core/settings.js';
 import { wireFullscreen } from './core/fullscreen.js';
@@ -178,6 +179,9 @@ export function createApp(options = {}) {
   const doc = env.document;
 
   const params = parseParams(env.location.search);
+  // A squad link (`?squad=`, 6.1) puts this browser in that squad for good, like the room code a
+  // `?room=` link opened its join prompt for: Quick Play carries it from the first press.
+  if (params.squad) writeSquadCode(params.squad);
   // What kind of session the page runs now (7.2): a ?offline=1 deep link starts offline, Home's TRAINING
   // makes it offline in the page. The one source of truth for it; the URL only seeds it.
   const session = createSessionKind(params);
@@ -437,7 +441,7 @@ export function createApp(options = {}) {
     // The launch plays the mode this browser chose (CONTRACT 4.2): a portal launch is a Quick Play
     // like any other, and a launch that dropped the mode would be the server's own pool whatever the
     // player wants.
-    launchSent = net.send(encode(C2S.QUICK_PLAY, { name, loadout: ctx.settings.get('loadout'), mode: readHomeMode() })) === true;
+    launchSent = net.send(encode(C2S.QUICK_PLAY, { name, loadout: ctx.settings.get('loadout'), mode: readHomeMode(), squad: readSquadCode() || undefined })) === true;
   }
 
   function watchLaunch() {

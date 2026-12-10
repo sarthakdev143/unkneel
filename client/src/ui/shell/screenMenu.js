@@ -28,7 +28,8 @@ import './brand.css';
 import './menu.css';
 import { EV } from '../../../../shared/events.js';
 import { GAME_NAME, MODE_NAMES } from '../../../../shared/constants.js';
-import { sanitizeName } from '../../../../shared/protocol.js';
+import { sanitizeName, squadUrl } from '../../../../shared/protocol.js';
+import { ensureSquadCode } from '../../core/squad.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { h, setText, setClass, focusEl } from './dom.js';
@@ -216,6 +217,30 @@ export function createMenuScreen(ctx, shell) {
     [room, training],
   ];
   const tiles = h('div.sh-home__tiles', { role: 'group', 'aria-label': 'More' }, grid.flat());
+
+  // The squad (6.1): this browser's code, minted once and kept (core/squad.js). A press copies the
+  // `?squad=` link a friend opens to join it; Quick Play carries the code itself (session.js), so
+  // the group is seated together match after match. One quiet line under the grid, never a panel.
+  const squadLabel = h('span.sh-home__squadlabel', { text: 'Squad' });
+  let squadCopiedTimer = null;
+  const squadChip = h('button.sh-home__squad', { type: 'button', data: { id: 'squad', sound: 'click' }, title: 'Copy your squad link: friends who open it stay in your matches' }, [squadLabel]);
+  function paintSquad() {
+    const code = ensureSquadCode();
+    setText(squadLabel, `Squad ${code}`);
+    squadChip.setAttribute('aria-label', `Squad ${code}: copy the squad link`);
+    return code;
+  }
+  armClick(squadChip, () => {
+    const code = paintSquad();
+    const origin = typeof location !== 'undefined' ? location.origin : '';
+    const done = () => {
+      setText(squadLabel, 'Squad link copied');
+      if (squadCopiedTimer) clearTimeout(squadCopiedTimer);
+      squadCopiedTimer = setTimeout(() => paintSquad(), 1800);
+    };
+    if (origin && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) navigator.clipboard.writeText(squadUrl(origin, code)).then(done, done);
+    else done();
+  });
   const firstTile = () => grid.flat().find((b) => !b.disabled) || null;
 
   function paintKit() {
@@ -236,7 +261,7 @@ export function createMenuScreen(ctx, shell) {
   // After a rough first match: one quiet line under the grid, once (onboarding.js).
   const trainingHint = h('p.sh-home__hint.is-hidden', { text: TRAINING_LINE });
 
-  const main = h('section.sh-home__main.sh-block', { style: '--sh-i: 1', 'aria-label': 'Main menu' }, [status, updateLine.el, playWrap, tiles, trainingHint]);
+  const main = h('section.sh-home__main.sh-block', { style: '--sh-i: 1', 'aria-label': 'Main menu' }, [status, updateLine.el, playWrap, tiles, squadChip, trainingHint]);
 
   // ------------------------------------------------------ the corner ---
   // The avatar: the profile glyph (avatarMark, as Profile and the lobby: never a letter, firstrun-2) on the
@@ -342,6 +367,7 @@ export function createMenuScreen(ctx, shell) {
     quick.disabled = !ready || finding;
     modeTag.disabled = !ready || finding;
     room.disabled = finding;
+    squadChip.disabled = finding;
     // One range at a time: never while a match is found or while Training opens.
     training.disabled = finding || offline;
     setClass(cancelFind, 'is-hidden', !finding && !offline);
@@ -549,6 +575,7 @@ export function createMenuScreen(ctx, shell) {
       syncEnabled(true);
       paintAccount();
       paintKit();
+      paintSquad();
       updateLine.sync();
       // The first session: PLAY's one glow, and the Training line after a rough first match (each once).
       if (takePlayPulse(matchCount())) setClass(pulse, 'is-on', true);

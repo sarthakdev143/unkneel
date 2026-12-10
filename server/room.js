@@ -72,6 +72,8 @@ export class Room {
     this.botNameCursor = Math.floor(manager.random() * 1000);
     /** Opened by Quick Play: its next match moves on to the next map, and its matches are matchmade (6.1, 6.5). */
     this.quickPlay = false;
+    /** The squad code this room was opened with (6.1), or null: Quick Play seats that squad here first. */
+    this.squad = null;
     /** Set by the RoomManager for a new profile's first Quick Play: the next match is guided (taken by _begin). */
     this.guidedNext = false;
     this.matchesPlayed = 0;

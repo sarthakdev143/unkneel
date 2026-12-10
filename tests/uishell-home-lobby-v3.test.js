@@ -459,7 +459,7 @@ test('home v4: eight things: the logo, the chip and the gear, PLAY (the one fill
     assert.equal(logo.getAttribute('aria-label'), 'UNKNEEL');
     assert.deepEqual(all(logo, 'sh-logo__mark').concat(all(logo, 'sh-logo__word')).map((i) => i.getAttribute('src')), ['./brand/logo-mark.svg', './brand/wordmark.svg'], 'the two identity slots');
     const buttons = screen.el.querySelectorAll('button').filter((b) => !b.classList.contains('is-hidden'));
-    assert.deepEqual(buttons.map((b) => b.dataset.id), ['play', 'modes', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings'], 'PLAY and the mode tag in its corner, the grid, then the corner (Tab order too)');
+    assert.deepEqual(buttons.map((b) => b.dataset.id), ['play', 'modes', 'loadout', 'challenges', 'private', 'training', 'squad', 'profile', 'settings'], 'PLAY and the mode tag in its corner, the grid, the squad line under it, then the corner (Tab order too)');
     // One pool per mode (2026-12-06), one picker (2026-12-07): the modes live in the picker, not in a row.
     assert.equal(screen.el.querySelector('[data-id="tdm"]'), null, 'no TEAM DEATHMATCH button of its own: the picker holds every mode');
     assert.equal(screen.el.querySelector('.sh-home__modes'), null, 'and no row of labels under PLAY any more');

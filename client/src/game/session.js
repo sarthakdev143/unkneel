@@ -9,6 +9,7 @@ import { PHASE, ERR, MODE } from '../../../shared/constants.js';
 import { C2S, S2C, encode } from '../../../shared/protocol.js';
 import { sanitizeLoadout } from '../../../shared/loadouts.js';
 import { smokeAge } from '../../../shared/ballistics.js';
+import { readSquadCode } from '../core/squad.js';
 
 /** @param {any} g shared game state (see game/index.js) */
 export function createSession(g) {
@@ -387,7 +388,9 @@ export function createSession(g) {
       saveName(p.name);
       // PLAY sends the mode the player chose on Home (4.2); the server's own PLAY pool takes it when
       // the client sends none.
-      request(C2S.QUICK_PLAY, { name: p.name, loadout: g.getLoadout(), mode: p.mode });
+      // This browser's squad (6.1) rides along when it has one, so friends sharing the code are
+      // seated together; the payload's own squad, if any, wins.
+      request(C2S.QUICK_PLAY, { name: p.name, loadout: g.getLoadout(), mode: p.mode, squad: p.squad || readSquadCode() || undefined });
     });
     // Home's Cancel while a Quick Play is being answered: leave whatever room it lands in, unseen.
     on(EV.UI_CANCEL_QUICK_PLAY, () => {

@@ -5,7 +5,7 @@ import { parseParams, parseCam } from '../client/src/core/params.js';
 
 test('absent parameters are null, false or 0', () => {
   assert.deepEqual(parseParams(''), {
-    room: null, autoplay: false, map: null, mode: null, bots: null, botplay: false, cam: null, quality: null,
+    room: null, squad: null, autoplay: false, map: null, mode: null, bots: null, botplay: false, cam: null, quality: null,
     mute: false, nohud: false, time: null, offline: false, dummies: 0, moving: false, hostile: false, knife: false, classicSoldier: false, debug: false,
     touch: null, devlogin: null,
   });
@@ -45,6 +45,26 @@ test('invalid values are treated as absent', () => {
   assert.equal(p.time, null);
   assert.equal(p.dummies, 0);
   assert.equal(p.room, null);
+  assert.equal(p.squad, null);
+});
+
+test('squad codes are normalised like room codes (a ?squad= link)', () => {
+  assert.equal(parseParams('?squad=squad').squad, 'SQUAD');
+  assert.equal(parseParams('?squad=!!!').squad, null);
+  assert.equal(parseParams('').squad, null);
+});
+
+test('this browser\'s squad code: minted once, kept, and replaced only by a valid code', async () => {
+  const { readSquadCode, writeSquadCode, ensureSquadCode } = await import('../client/src/core/squad.js');
+  const mem = new Map();
+  const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
+  assert.equal(readSquadCode({ getItem: () => null }), null, 'no squad yet');
+  const minted = ensureSquadCode(storage);
+  assert.match(minted, /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5}$/, 'minted from the room-code alphabet');
+  assert.equal(ensureSquadCode(storage), minted, 'kept, not re-minted');
+  assert.equal(writeSquadCode('squad', storage), 'SQUAD', 'a link\'s code replaces it, normalised');
+  assert.equal(readSquadCode(storage), 'SQUAD');
+  assert.equal(writeSquadCode('!!!', storage), 'SQUAD', 'garbage never replaces a squad');
 });
 
 test('room codes are normalised, flags accept bare and explicit forms', () => {

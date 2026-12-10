@@ -1311,6 +1311,7 @@
  * Parsed URL parameters (ctx.params; CONTRACT 11.1). Absent parameters are null / false / 0.
  * @typedef {Object} Params
  * @property {string|null} room      normalised room code from ?room= (cleared by core once that room was left)
+ * @property {string|null} squad     normalised squad code from ?squad= (6.1: kept as this browser's squad at boot)
  * @property {boolean} autoplay
  * @property {string|null} map       a MAP_IDS id
  * @property {ModeId|null} mode

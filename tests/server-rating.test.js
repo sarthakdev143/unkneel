@@ -120,4 +120,8 @@ test('pickMatch: the closest average wins; within one BAND the busier match wins
   assert.equal(pickMatch([{ avg: 900, humans: 1 }, { avg: 1300, humans: 4 }], null), 1, 'no rating known: most humans, as before');
   assert.equal(pickMatch([{ avg: null, humans: 6 }, { avg: 1180, humans: 1 }], 1100), 1, 'a match of unknown rating comes after a known close one');
   assert.equal(pickMatch([{ avg: null, humans: 2 }], 1100), 0, '…but is still taken when it is the only one');
+  // Squad matches (6.1): a flagged match beats every closer-rated stranger match.
+  assert.equal(pickMatch([{ avg: 760, humans: 5 }, { avg: 2000, humans: 1, squad: true }], 700), 1, 'a squad match over the closest');
+  assert.equal(pickMatch([{ avg: 2000, humans: 1, squad: true }, { avg: 760, humans: 1, squad: true }], 700), 1, 'among squad matches, the rating decides');
+  assert.equal(pickMatch([{ avg: 760, humans: 5 }, { avg: 2000, humans: 1, squad: false }], 700), 0, 'an unflagged match is a stranger');
 });

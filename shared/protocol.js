@@ -1053,6 +1053,24 @@ export function inviteUrl(origin, code, portal = null) {
   return `${origin}/?${portal ? `portal=${encodeURIComponent(portal)}&` : ''}room=${code}`;
 }
 
+/**
+ * A squad code (6.1): friends share one so Quick Play seats them together through matches. It is a
+ * room code in every way that matters (the same length and alphabet, drawn by the same crypto path),
+ * normalised the same way, or null when it is not one.
+ * @param {any} raw @returns {string|null}
+ */
+export function normalizeSquadCode(raw) {
+  return normalizeRoomCode(raw);
+}
+/** @param {() => number} [rng] @returns {string} a fresh squad code (generateRoomCode's path) */
+export function generateSquadCode(rng) {
+  return generateRoomCode(rng);
+}
+/** The link that puts a friend in this squad: `?squad=`, read at boot like `?room=` (6.1). @param {string} origin @param {string} code */
+export function squadUrl(origin, code) {
+  return `${origin}/?squad=${code}`;
+}
+
 /** @param {string} mapId @returns {RoomSettings} */
 export function defaultRoomSettings(mapId) {
   return {
@@ -1137,7 +1155,7 @@ const CLIENT_CHECKS = {
   [C2S.HELLO]: (m) => (!Number.isInteger(m.v) ? 'v: integer required' : m.build !== undefined && typeof m.build !== 'string' ? 'build: string expected' : m.guest !== undefined && typeof m.guest !== 'string' ? 'guest: string expected' : null),
   [C2S.CREATE_ROOM]: (m) => (typeof m.name !== 'string' ? 'name: string required' : m.settings !== undefined && !isObj(m.settings) ? 'settings: object expected' : null),
   [C2S.JOIN_ROOM]: (m) => (typeof m.name !== 'string' ? 'name: string required' : typeof m.code !== 'string' ? 'code: string required' : null),
-  [C2S.QUICK_PLAY]: (m) => (typeof m.name !== 'string' ? 'name: string required' : null),
+  [C2S.QUICK_PLAY]: (m) => (typeof m.name !== 'string' ? 'name: string required' : m.squad !== undefined && !normalizeSquadCode(m.squad) ? 'squad: code expected' : null),
   [C2S.LEAVE_ROOM]: () => null,
   [C2S.SET_TEAM]: (m) => (m.team === 0 || m.team === 1 || m.team === 2 ? null : 'team: must be 0, 1 or 2'),
   [C2S.SET_LOADOUT]: (m) => (isObj(m.loadout) ? null : 'loadout: object required'),
@@ -1152,7 +1170,7 @@ const CLIENT_CHECKS = {
   [C2S.EQUIP]: (m) => (typeof m.kind !== 'string' ? 'kind: string required' : typeof m.id !== 'string' ? 'id: string required' : null),
   [C2S.SAVE_LOADOUT]: (m) => (!Number.isInteger(m.slot) ? 'slot: integer required' : !isObj(m.loadout) ? 'loadout: object required' : null),
   [C2S.SET_READY]: (m) => (typeof m.ready === 'boolean' ? null : 'ready: boolean required'),
-  [C2S.PLAY_AGAIN]: (m) => (typeof m.name !== 'string' ? 'name: string required' : m.loadout !== undefined && !isObj(m.loadout) ? 'loadout: object expected' : null),
+  [C2S.PLAY_AGAIN]: (m) => (typeof m.name !== 'string' ? 'name: string required' : m.loadout !== undefined && !isObj(m.loadout) ? 'loadout: object expected' : m.squad !== undefined && !normalizeSquadCode(m.squad) ? 'squad: code expected' : null),
   [C2S.BACK_TO_ROOM]: () => null,
   [C2S.HOLD_RESPAWN]: (m) => (typeof m.on === 'boolean' ? null : 'on: boolean required'),
 };

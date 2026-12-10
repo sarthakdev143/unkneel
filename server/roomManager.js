@@ -4,7 +4,7 @@
 
 import { TICK_MS, ERR, DEFAULT_SCORE_LIMIT, QUICK_PLAY_MODES } from '../shared/constants.js';
 import {
-  C2S, sanitizeName, normalizeRoomCode, generateRoomCode, defaultRoomSettings, applyRoomSettings,
+  C2S, sanitizeName, normalizeRoomCode, normalizeSquadCode, generateRoomCode, defaultRoomSettings, applyRoomSettings,
 } from '../shared/protocol.js';
 import { availableMapIds, defaultMapId, selectableMaps } from '../shared/maps/index.js';
 import { serverNow } from './clock.js';
@@ -223,16 +223,35 @@ export class RoomManager {
   _openPublicMatch(conn, skip = null, pool = 'tdm') {
     const rooms = [];
     const candidates = [];
+    const squad = normalizeSquadCode(conn.squad);
     for (const room of this.rooms.values()) {
       const match = room.openMatch();
       if (room === skip || !room.settings.isPublic || !match || match.guided || !room.hasHumanSlot() || room.joinError(conn)) continue;
       // One pool per mode (2026-12-06): a mode's pool seats nobody in another mode's match.
       if (room.settings.mode !== pool) continue;
       rooms.push(room);
-      candidates.push({ avg: room.humanRating(), humans: room.playingCount() });
+      // A squad match (6.1): flagged with this squad when it was opened, or a human in it carries
+      // the code on their connection. pickMatch prefers it over every closer-rated stranger match.
+      const squadMate = !!squad && (room.squad === squad || [...room.players.values()].some((p) => !p.isBot && p.conn && normalizeSquadCode(p.conn.squad) === squad));
+      candidates.push({ avg: room.humanRating(), humans: room.playingCount(), squad: squadMate });
     }
     const at = pickMatch(candidates, conn.skill ? conn.skill.rating : null);
     return at >= 0 ? rooms[at] : null;
+  }
+
+  /**
+   * The squad code a Quick Play / PLAY AGAIN carries (6.1), kept on the connection for the session
+   * (`conn.squad`): a valid code replaces the kept one, an absent field keeps it (PLAY AGAIN from a
+   * summary sends none), and garbage is ignored, never fatal.
+   * @param {any} conn @param {any} msg @returns {string|null} the connection's squad code
+   */
+  _squad(conn, msg) {
+    if (msg && msg.squad !== undefined) {
+      const code = normalizeSquadCode(msg.squad);
+      if (code) conn.squad = code;
+    }
+    conn.squad = normalizeSquadCode(conn.squad);
+    return conn.squad;
   }
 
   /**
@@ -267,6 +286,7 @@ export class RoomManager {
     const name = sanitizeName(msg.name);
     if (!name) return conn.error(ERR.NAME_INVALID);
     if (!this._mayJoin(conn)) return undefined;
+    this._squad(conn, msg);
     // The pool is the mode asked for; no mode (an older client) is Classic (CONTRACT 4.2).
     const requested = QUICK_PLAY_MODES.includes(msg.mode) ? msg.mode : 'tdm';
     const newcomer = !!conn.skill && conn.skill.matches === 0;
@@ -311,6 +331,8 @@ export class RoomManager {
     if (recruit) settings.botDifficulty = 'recruit';
     const room = this._newRoom(settings);
     room.quickPlay = true;
+    // Flagged with the opener's squad (6.1) so followers land in this room, whoever opens it.
+    room.squad = normalizeSquadCode(conn.squad);
     room.guidedNext = guided;
     room.ownerIp = conn.ip || '';
     this.log.info(`room ${room.code} opened by "${name}" through Quick Play (${this.rooms.size} open)`);
@@ -343,6 +365,9 @@ export class RoomManager {
    * their summary is moved). In a private room: not the summary's action (BACK TO ROOM is).
    */
   _playAgain(conn, msg) {
+    // PLAY AGAIN keeps the squad (6.1): a code it carries replaces the kept one; none keeps it, so
+    // the group reforms in this room's next match or in a mate's public match below.
+    this._squad(conn, msg);
     const room = conn.roomCode ? this.rooms.get(conn.roomCode) : null;
     if (!room) {
       this.quickPlay(conn, msg);

@@ -173,16 +173,21 @@ export function meanRating(list) {
  * BAND steps; within a step the one with more humans playing; then the first. A match whose
  * rating is unknown comes after every known one; a player whose rating is unknown gets the old
  * rule (most humans). Never -1 while there is a candidate: nobody waits for a better match.
- * @param {Array<{avg: number|null, humans: number}>} candidates @param {number|null} rating
+ * A candidate flagged `squad` (it already holds a human with the joiner's squad code, 6.1) beats
+ * every unflagged one: companionship over rating closeness. Among squad matches the rating rule
+ * above still decides.
+ * @param {Array<{avg: number|null, humans: number, squad?: boolean}>} candidates @param {number|null} rating
  * @returns {number} the index, -1 for none
  */
 export function pickMatch(candidates, rating) {
   const known = typeof rating === 'number' && Number.isFinite(rating);
+  const squads = candidates.some((c) => c.squad);
   let best = -1;
   let bestStep = Infinity;
   let bestHumans = -1;
   for (let i = 0; i < candidates.length; i++) {
     const c = candidates[i];
+    if (squads && !c.squad) continue;
     const step = !known ? 0 : typeof c.avg === 'number' ? Math.floor(Math.abs(c.avg - rating) / RATING.BAND) : Number.MAX_SAFE_INTEGER;
     if (best < 0 || step < bestStep || (step === bestStep && c.humans > bestHumans)) {
       best = i;

@@ -318,6 +318,29 @@
     animation: none;
   }
 }
+/* The squad line (6.1): this browser's code under the grid; a press copies the `?squad=` link. */
+.sh-home__squad {
+  margin: calc(8 * var(--u)) 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sh-m-ink-2);
+  font-family: var(--bl-font-body);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.sh-home__squad:hover,
+.sh-home__squad:focus-visible {
+  color: var(--sh-m-ink);
+}
+.sh-home__squad:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
 /* After a rough first match: one quiet line under the grid suggesting Training (once). */
 .sh-home__hint {
   margin: calc(4 * var(--u)) 0 0;
