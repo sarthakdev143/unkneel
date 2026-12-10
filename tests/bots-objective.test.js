@@ -1,0 +1,178 @@
+// Bots playing the objectives (21c): the BotMatchApi.objective() view that
+// tells a brain what the round is about, and the errand choice it drives
+// (carrier to the site, nearest attacker to a dropped bomb, nearest defender
+// to a planted one, everybody to the Stronghold site). Classic and Deathmatch
+// must see no objective at all.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createBotApi } from '../server/botApi.js';
+import { ERRAND, objectiveGoal } from '../server/bots/errands.js';
+
+const SITE = { id: 'crossing', name: 'THE CROSSING', min: [-4, 10], max: [4, 18] };
+// Centre (0, 14).
+
+function fakeMatch(modeId, bomb) {
+  return {
+    world: { sightLine: () => true },
+    mapDef: { sites: [SITE], spawns: { alpha: [], bravo: [], ffa: [] } },
+    mode: { id: modeId, isEnemy: (a, b) => a.team !== b.team },
+    players: new Map(),
+    botPlayers: [],
+    smokes: [],
+    projectiles: [],
+    time: 1000,
+    tick: 0,
+    phase: 2,
+    bomb,
+    random: () => 0.5,
+  };
+}
+
+const BOMB = {
+  state: 'carried', carrierId: 3, x: 1, y: 2, z: 3,
+  plantMs: 123, defuseMs: 456, defuseBy: 7, endsAt: 9999,
+  attackers: 1, defenders: 2, plantedBy: 0, round: 1,
+};
+
+test('objective(): Demolition carries the bomb fields and the site rect, in one reused object', () => {
+  const bomb = { ...BOMB };
+  const api = createBotApi(fakeMatch('bomb', bomb));
+  const o = api.objective();
+  assert.equal(o.mode, 'bomb');
+  assert.equal(o.state, 'carried');
+  assert.equal(o.carrierId, 3);
+  assert.deepEqual([o.x, o.y, o.z], [1, 2, 3]);
+  assert.equal(o.plantMs, 123);
+  assert.equal(o.defuseMs, 456);
+  assert.equal(o.defuseBy, 7);
+  assert.equal(o.endsAt, 9999);
+  assert.equal(o.attackers, 1);
+  assert.equal(o.defenders, 2);
+  assert.equal(o.site, SITE, 'the site is the map rect itself ({id, name, min, max})');
+  // Reused, and live: a change on the bomb shows on the next call.
+  bomb.state = 'planted';
+  bomb.endsAt = 4242;
+  assert.equal(api.objective(), o, 'the same object every call');
+  assert.equal(o.state, 'planted');
+  assert.equal(o.endsAt, 4242);
+});
+
+test('objective(): Stronghold has the site and no bomb; Classic/Deathmatch have neither', () => {
+  const hold = createBotApi(fakeMatch('sitehold', { ...BOMB })).objective();
+  assert.equal(hold.mode, 'sitehold');
+  assert.equal(hold.site, SITE);
+  assert.equal(hold.state, '');
+  assert.equal(hold.carrierId, 0);
+  assert.equal(hold.attackers, 0);
+
+  for (const mode of ['tdm', 'ffa']) {
+    const o = createBotApi(fakeMatch(mode, { ...BOMB })).objective();
+    assert.equal(o.mode, mode);
+    assert.equal(o.site, null, `${mode}: no objective site`);
+    assert.equal(o.state, '', `${mode}: no bomb state`);
+  }
+
+  // A match with no bomb object yet (the space between rounds) is zeros, not a throw.
+  const bare = createBotApi(fakeMatch('bomb', undefined)).objective();
+  assert.equal(bare.state, '');
+  assert.equal(bare.carrierId, 0);
+  assert.equal(bare.site, SITE);
+});
+
+/** A minimal bot-shaped stand-in for objectiveGoal: the view list plus the objective. */
+function fakeBot(id, team, players, objective) {
+  return {
+    id,
+    api: { mode: objective.mode, objective: () => objective, players: () => players },
+  };
+}
+
+function view(id, team, x, z, alive = true) {
+  return { id, team, alive, x, y: 0, z };
+}
+
+function bombObjective(over) {
+  return {
+    mode: 'bomb', state: 'carried', carrierId: 0, x: 0, y: 0, z: 0,
+    plantMs: 0, defuseMs: 0, defuseBy: 0, endsAt: 0, attackers: 1, defenders: 2, site: SITE,
+    ...over,
+  };
+}
+
+test('errand choice, Demolition carried: the carrier holds the site centre; a team-mate pushes its own patch of it', () => {
+  const obj = bombObjective({ carrierId: 3 });
+  const players = [view(3, 1, -20, 0), view(4, 1, -18, 2), view(7, 2, 20, 0)];
+  const carrier = objectiveGoal(fakeBot(3, 1, players, obj), { team: 1, x: -20, y: 0, z: 0 });
+  assert.equal(carrier.errand, ERRAND.HOLD, 'the carrier stays to plant (the plant runs while it stands in the site)');
+  assert.equal(carrier.key, 'carrier');
+  assert.deepEqual([carrier.x, carrier.z], [0, 14], 'site centre');
+
+  const mate = objectiveGoal(fakeBot(4, 1, players, obj), { team: 1, x: -18, y: 0, z: 2 });
+  assert.equal(mate.key, 'support');
+  assert.ok(mate.x >= SITE.min[0] && mate.x <= SITE.max[0] && mate.z >= SITE.min[1] && mate.z <= SITE.max[1],
+    `support goal (${mate.x}, ${mate.z}) is inside the site`);
+  // Deterministic (no per-tick jitter) and spread by bot id, not one conga point.
+  const again = objectiveGoal(fakeBot(4, 1, players, obj), { team: 1, x: -18, y: 0, z: 2 });
+  assert.deepEqual([again.x, again.z], [mate.x, mate.z], 'the same goal every tick');
+});
+
+test('errand choice, Demolition dropped: only the nearest living attacker goes for the bomb', () => {
+  // Bomb down at (10, 20): bot 5 is 2 m away, bot 6 (and a dead bot 4, closer still) are not the one.
+  const obj = bombObjective({ state: 'dropped', carrierId: 0, x: 10, y: 1, z: 20 });
+  const players = [
+    view(4, 1, 10, 21, false),
+    view(5, 1, 12, 20),
+    view(6, 1, -10, 0),
+    view(7, 2, 11, 20),
+  ];
+  const near = objectiveGoal(fakeBot(5, 1, players, obj), { team: 1, x: 12, y: 0, z: 20 });
+  assert.equal(near.key, 'pickup');
+  assert.deepEqual([near.x, near.y, near.z], [10, 1, 20], 'to the bomb itself, so the walk-over pickup lands');
+  const far = objectiveGoal(fakeBot(6, 1, players, obj), { team: 1, x: -10, y: 0, z: 0 });
+  assert.notEqual(far.key, 'pickup', 'the far attacker pushes the site instead of converging on the bomb');
+  assert.equal(far.key, 'support');
+  const dead = objectiveGoal(fakeBot(4, 1, players, obj), { team: 1, x: 10, y: 0, z: 21 });
+  assert.notEqual(dead.key, 'pickup', 'a dead attacker is not the nearest for this errand');
+});
+
+test('errand choice, Demolition planted: only the nearest defender goes to defuse; held site otherwise', () => {
+  const obj = bombObjective({ state: 'planted', carrierId: 0, x: 2, y: 0, z: 12, endsAt: 60000 });
+  const players = [view(7, 2, 3, 12), view(8, 2, -15, 0), view(3, 1, 0, 14)];
+  const near = objectiveGoal(fakeBot(7, 2, players, obj), { team: 2, x: 3, y: 0, z: 12 });
+  assert.equal(near.key, 'defuse');
+  assert.equal(near.errand, ERRAND.HOLD, 'defuse runs while it stands at the bomb');
+  assert.deepEqual([near.x, near.z], [2, 12]);
+  const far = objectiveGoal(fakeBot(8, 2, players, obj), { team: 2, x: -15, y: 0, z: 0 });
+  assert.equal(far, null, 'other defenders keep their normal errands');
+
+  // Not planted: the lowest-id living defender holds the site, the rest patrol as before.
+  const open = bombObjective({ state: 'carried', carrierId: 3 });
+  const holder = objectiveGoal(fakeBot(7, 2, players, open), { team: 2, x: 3, y: 0, z: 12 });
+  assert.equal(holder.key, 'defhold');
+  assert.equal(holder.errand, ERRAND.HOLD);
+  assert.deepEqual([holder.x, holder.z], [0, 14]);
+  const other = objectiveGoal(fakeBot(8, 2, players, open), { team: 2, x: -15, y: 0, z: 0 });
+  assert.equal(other, null, 'one defender holds; the others are left to roam');
+});
+
+test('errand choice, Stronghold: everybody\'s goal is the site, held on arrival', () => {
+  const obj = { mode: 'sitehold', state: '', carrierId: 0, x: 0, y: 0, z: 0, plantMs: 0, defuseMs: 0, defuseBy: 0, endsAt: 0, attackers: 0, defenders: 0, site: SITE };
+  const players = [view(1, 1, -20, 0), view(2, 2, 20, 0)];
+  for (const [id, team] of [[1, 1], [2, 2]]) {
+    const goal = objectiveGoal(fakeBot(id, team, players, obj), { team, x: 0, y: 0, z: 0 });
+    assert.equal(goal.key, 'sitehold');
+    assert.equal(goal.errand, ERRAND.HOLD, 'hold inside: sole presence scores');
+    assert.deepEqual([goal.x, goal.z], [0, 14]);
+  }
+});
+
+test('errand choice: modes without an objective, and brains handed an api with no objective(), see none', () => {
+  const tdm = { mode: 'tdm', state: '', carrierId: 0, x: 0, y: 0, z: 0, plantMs: 0, defuseMs: 0, defuseBy: 0, endsAt: 0, attackers: 0, defenders: 0, site: null };
+  const players = [view(1, 1, 0, 0)];
+  assert.equal(objectiveGoal(fakeBot(1, 1, players, tdm), { team: 1, x: 0, y: 0, z: 0 }), null);
+  // The fake arenas of the older bot suites have no objective() at all: no throw, no errand.
+  const bare = { id: 1, api: { mode: 'tdm', players: () => players } };
+  assert.equal(objectiveGoal(bare, { team: 1, x: 0, y: 0, z: 0 }), null);
+  const noApi = { id: 1, api: null };
+  assert.equal(objectiveGoal(noApi, { team: 1, x: 0, y: 0, z: 0 }), null);
+});

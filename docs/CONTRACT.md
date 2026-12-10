@@ -1707,6 +1707,22 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} loudness  metres at which it can be heard
  */
 /**
+ * @typedef {Object} BotObjectiveView  the round's objective as seen through BotMatchApi.objective() (6.6): one reused object, never retain
+ * @property {ModeId} mode
+ * @property {string} state          the bomb's state (BOMB_STATE.*) in Demolition, '' in every other mode
+ * @property {number} carrierId      the attacker carrying the bomb (0: none)
+ * @property {number} x              the bomb's position (where it was dropped or planted; 0 when there is none)
+ * @property {number} y
+ * @property {number} z
+ * @property {number} plantMs        plant progress, ms (0: not planting)
+ * @property {number} defuseMs       defuse progress, ms (0: not defusing)
+ * @property {number} defuseBy       the defender whose defuse is under way (0: none)
+ * @property {number} endsAt         server ms at which the planted bomb detonates (0: not planted)
+ * @property {number} attackers      TEAM.* attacking this round in Demolition (0: other modes)
+ * @property {number} defenders      TEAM.* defending this round in Demolition (0: other modes)
+ * @property {Site|null} site        mapDef.sites[0] in Demolition and Stronghold, null in Classic and Deathmatch
+ */
+/**
  * The only view of a match a bot brain may use (CONTRACT 6.6). Arrays returned
  * by players(), projectiles(), smokes(), heard() are reused: never retain them.
  * @typedef {Object} BotMatchApi
@@ -1729,6 +1745,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {(id: number) => number} flashedUntil  server ms
  * @property {(team: number) => Spawn[]} spawns     0 = FFA list
  * @property {() => number} random                  match-seeded [0, 1)
+ * @property {() => BotObjectiveView} objective     the round's objective (Demolition's bomb and site, Stronghold's site; empty elsewhere)
  */
 
 // =============================================================== accounts ===
@@ -3715,6 +3732,19 @@ are reused each tick, do not retain them):
 | `flashedUntil(id): number` | server ms until which that bot is blind |
 | `spawns(team): Spawn[]` | map spawn list (`0` = FFA) |
 | `random(): number` | match-seeded `[0, 1)`; brains MUST NOT use `Math.random` |
+| `objective(): BotObjectiveView` | the round's objective (one reused object): Demolition's bomb (`state`, `carrierId`, `x/y/z`, `plantMs`, `defuseMs`, `defuseBy`, `endsAt`, `attackers`, `defenders`) and Stronghold's site, both with `site` = `mapDef.sites[0]` (`{ id, name, min, max }`); empty (`site: null`, `state: ''`) in Classic and Deathmatch |
+
+**Objective errands** (`objectiveGoal`, `server/bots/errands.js`; applied in `roam()`, after combat): a brain
+that is asked nothing by the objective (Classic, Deathmatch, or a defender who is neither the site holder
+nor the nearest to a planted bomb) keeps its ordinary errands. In Demolition the carrier walks to the site
+centre and holds there (the plant runs while it stands in the site, 6.10); a dropped bomb is fetched by the
+nearest living attacker, and every other attacker pushes its own patch of the site, dealt out by bot id; a
+planted bomb sends the nearest living defender to it (the defuse runs while it stands there), and while it
+is not planted the lowest-id living defender holds the site. In Stronghold every bot's goal is the site
+centre, held on arrival (sole presence scores, 6.11). The objective only sets the errand `roam()` walks:
+`think()` still fights first when an enemy is noticed, and after such a fight the carrier, the fetcher and
+the defuser resume the objective instead of hunting (Brain `_fightOver`); difficulty tiers are unchanged,
+and a recruit's defuse is no faster because the server times it (6.10).
 
 Bots act through input only: aim by returning `yaw` / `pitch`, shoot with `BUTTON.FIRE`, etc. The
 server applies `recoilKick`-free cmds; a brain SHOULD add its own aim error and recoil

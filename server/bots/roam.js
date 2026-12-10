@@ -20,13 +20,53 @@ import { ALERT } from './senses.js';
 import { seekCover, pumpCover } from './cover.js';
 import {
   ERRAND, COVER, dist2, spawnCentre, sampleNear, releaseTraffic, claimTraffic, endErrand, setErrand, requestRoute, startHunt,
-  vantageFree, vantageWeight, takeVantage,
+  vantageFree, vantageWeight, takeVantage, objectiveGoal,
 } from './errands.js';
 
 const _hit = createRayHit();
 const _pt = { x: 0, y: 0, z: 0 };
 /** An enemy known to be within this many metres is met from cover, not walked up to. */
 const NEAR_LEAD = 26;
+
+/** The node for an objective point: its own floor first, then any floor near it, then a roam cluster near it. */
+function objectiveNode(bot, goal) {
+  const grid = bot.grid;
+  let node = grid.nodeAt(goal.x, goal.y, goal.z, 1.2, 6, true);
+  if (node < 0) node = grid.nodeAt(goal.x, goal.y, goal.z, 8, 10, true);
+  if (node < 0) node = sampleNear(bot, goal.x, goal.z, 0, 10);
+  return node;
+}
+
+/**
+ * Start the objective errand (errands.js objectiveGoal), if this bot has one.
+ * The direct route (no lanes): the point matters more than the lane bookkeeping.
+ * @returns {boolean} true when an objective errand is now in hand
+ */
+function startObjective(bot, me, now, goal) {
+  goal = goal || objectiveGoal(bot, me);
+  if (!goal) return false;
+  const node = objectiveNode(bot, goal);
+  if (node < 0) return false;
+  if (!setErrand(bot, me, goal.errand, node, now, false) && bot.errand !== goal.errand) return false;
+  bot.objKey = goal.key;
+  bot.scanUntil = 0;
+  return true;
+}
+
+/**
+ * The objective's say in this tick, before holding or scanning: keep the
+ * objective errand in hand (starting or switching to it as the bomb/site
+ * changes), so a state change mid-errand — the carrier falls, the bomb is
+ * planted — turns the bot around at once. Combat still outranks it: think()
+ * fights first and only roams when nobody is in sight.
+ * @returns {boolean} true when the objective owns this bot this tick
+ */
+function applyObjective(bot, me, now) {
+  const goal = objectiveGoal(bot, me);
+  if (!goal) return false;
+  if (bot.objKey === goal.key && (bot.holding || bot.errand !== ERRAND.NONE)) return true;
+  return startObjective(bot, me, now, goal);
+}
 
 /**
  * Pick what to do next and start on it.
@@ -36,6 +76,9 @@ function chooseErrand(bot, me, now) {
   const api = bot.api;
   const grid = bot.grid;
   if (!grid.ready) return false;
+  // The objective first (21c): a carrier, a defuser, the Stronghold site.
+  // Modes without one (and bots it does not ask for) fall straight through.
+  if (startObjective(bot, me, now)) return true;
   const rnd = api.random;
   const role = getRole(WEAPONS[me.weapons[0]].id);
   const teams = isTeamMode(api.mode) && me.team > 0;
@@ -349,11 +392,12 @@ export function roam(bot, me, now, dt) {
     // Nowhere to hide from an enemy that just slipped away: after it, then.
     if (found < 0 && bot.cover.why === COVER.WATCH && bot.watchId > 0) startHunt(bot, me, bot.watchId, now);
   }
+  const objective = applyObjective(bot, me, now);
   if (bot.holding) {
     hold(bot, me, now, dt);
     return;
   }
-  if (now < bot.scanUntil) {
+  if (!objective && now < bot.scanUntil) {
     // Looking a place over: a slow turn through half a circle, weapon up.
     if (now < bot.lookUntil) lookAtPoint(bot, me, dt);
     else aim.look(bot.scanBase + bot.scanDir * (1 - (bot.scanUntil - now) / 1800) * 2.6, 0, dt, 0.8);

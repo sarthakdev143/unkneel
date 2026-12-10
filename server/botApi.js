@@ -82,6 +82,11 @@ export function createBotApi(match) {
   /** @type {ReturnType<typeof createProjectileView>[]} */
   const projViews = [];
   const projPool = [];
+  /** The one objective view, refilled per call (BotMatchApi.objective, 6.6). */
+  const objectiveView = {
+    mode: match.mode.id, state: '', carrierId: 0, x: 0, y: 0, z: 0,
+    plantMs: 0, defuseMs: 0, defuseBy: 0, endsAt: 0, attackers: 0, defenders: 0, site: null,
+  };
   const smokeBlocked = (ax, ay, az, bx, by, bz) => segmentBlockedBySmoke(ax, ay, az, bx, by, bz, match.smokes, match.time);
   // What an eye sees: no solid that stops a bullet, no sight blocker (a bush, cloth, a sign
   // panel: drawn, so it hides, though bullets pass it), and no smoke.
@@ -212,6 +217,40 @@ export function createBotApi(match) {
     },
 
     smokes: () => match.smokes,
+
+    objective() {
+      const mode = match.mode.id;
+      objectiveView.mode = mode;
+      objectiveView.state = '';
+      objectiveView.carrierId = 0;
+      objectiveView.x = 0;
+      objectiveView.y = 0;
+      objectiveView.z = 0;
+      objectiveView.plantMs = 0;
+      objectiveView.defuseMs = 0;
+      objectiveView.defuseBy = 0;
+      objectiveView.endsAt = 0;
+      objectiveView.attackers = 0;
+      objectiveView.defenders = 0;
+      objectiveView.site = null;
+      if (mode !== 'bomb' && mode !== 'sitehold') return objectiveView;
+      objectiveView.site = (match.mapDef.sites && match.mapDef.sites[0]) || null;
+      if (mode === 'bomb' && match.bomb) {
+        const b = match.bomb;
+        objectiveView.state = b.state;
+        objectiveView.carrierId = b.carrierId;
+        objectiveView.x = b.x;
+        objectiveView.y = b.y;
+        objectiveView.z = b.z;
+        objectiveView.plantMs = b.plantMs;
+        objectiveView.defuseMs = b.defuseMs;
+        objectiveView.defuseBy = b.defuseBy;
+        objectiveView.endsAt = b.endsAt;
+        objectiveView.attackers = b.attackers;
+        objectiveView.defenders = b.defenders;
+      }
+      return objectiveView;
+    },
 
     flashedUntil: (id) => match.players.get(id)?.flashedUntil || 0,
     spawns: (team) => (team === 1 ? match.mapDef.spawns.alpha : team === 2 ? match.mapDef.spawns.bravo : match.mapDef.spawns.ffa),

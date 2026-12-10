@@ -77,6 +77,7 @@ export function endErrand(bot) {
   }
   bot.respondingTo = 0;
   bot.vantage = -1;
+  bot.objKey = '';
   bot.errand = ERRAND.NONE;
   bot.holding = false;
   bot.goalNode = -1;
@@ -169,4 +170,134 @@ export function startHunt(bot, me, enemyId, now) {
   bot.huntId = enemyId;
   bot.huntUntil = now + bot.skill.memory * 1000;
   return true;
+}
+
+// ---- the objective errand (21c): Demolition's bomb and Stronghold's site ----
+
+/** Reused by objectiveGoal: read it at once, never retain it. */
+const _goal = { errand: ERRAND.PUSH, key: '', x: 0, y: 0, z: 0 };
+
+/** A deterministic spread in [0, 1) from a bot id (no random: a goal must not jitter tick to tick). */
+function frac(id, mul) {
+  const v = id * mul;
+  return v - Math.floor(v);
+}
+
+/** This think's player views: the senses' cache when there is one, else the api's. */
+function viewsOf(bot) {
+  const seen = bot.senses && bot.senses.players;
+  return seen && seen.length > 0 ? seen : (bot.api.players ? bot.api.players() : []);
+}
+
+/** The living view of `team` nearest (x, z) (ties: lowest id), or 0. */
+function nearestOf(bot, team, x, z) {
+  const players = viewsOf(bot);
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < players.length; i++) {
+    const p = players[i];
+    if (!p.alive || p.team !== team) continue;
+    const d = dist2(p.x, p.z, x, z);
+    if (d < bestD || (d === bestD && (best === 0 || p.id < best))) {
+      bestD = d;
+      best = p.id;
+    }
+  }
+  return best;
+}
+
+/** The lowest-id living member of `team`, or 0. */
+function lowestOf(bot, team) {
+  const players = viewsOf(bot);
+  let best = 0;
+  for (let i = 0; i < players.length; i++) {
+    const p = players[i];
+    if (!p.alive || p.team !== team) continue;
+    if (best === 0 || p.id < best) best = p.id;
+  }
+  return best;
+}
+
+/**
+ * The objective errand this bot owes the round, if any: where to go and whether
+ * to hold there. Null in Classic/Deathmatch, and for a bot the objective does
+ * not ask anything of (a defender who is neither the site holder nor the
+ * nearest to a planted bomb), so its ordinary errands stand. Demolition: the
+ * carrier holds the site centre (the plant runs while it stands in the site),
+ * the nearest living attacker fetches a dropped bomb, the nearest living
+ * defender goes to a planted one, one defender holds the site, and every
+ * other attacker pushes its own patch of the site. Stronghold: the site
+ * centre, held. Combat still interrupts: this only sets the errand roam()
+ * walks when nobody is being fought.
+ * @param {any} bot the Bot (brain.js; needs id, api, senses)
+ * @param {import('../../shared/types.js').PlayerState} me
+ * @returns {{errand:number, key:string, x:number, y:number, z:number}|null} reused object
+ */
+export function objectiveGoal(bot, me) {
+  const api = bot && bot.api;
+  if (!api || typeof api.objective !== 'function') return null;
+  const obj = api.objective();
+  if (!obj || !obj.site) return null;
+  const cx = (obj.site.min[0] + obj.site.max[0]) * 0.5;
+  const cz = (obj.site.min[1] + obj.site.max[1]) * 0.5;
+  if (obj.mode === 'sitehold') {
+    _goal.errand = ERRAND.HOLD;
+    _goal.key = 'sitehold';
+    _goal.x = cx;
+    _goal.y = me.y;
+    _goal.z = cz;
+    return _goal;
+  }
+  if (obj.mode !== 'bomb') return null;
+  if (me.team === obj.attackers) {
+    if (obj.state === 'carried' && obj.carrierId === bot.id) {
+      _goal.errand = ERRAND.HOLD;
+      _goal.key = 'carrier';
+      _goal.x = cx;
+      _goal.y = me.y;
+      _goal.z = cz;
+      return _goal;
+    }
+    if (obj.state === 'dropped' && nearestOf(bot, obj.attackers, obj.x, obj.z) === bot.id) {
+      _goal.errand = ERRAND.PUSH;
+      _goal.key = 'pickup';
+      _goal.x = obj.x;
+      _goal.y = obj.y;
+      _goal.z = obj.z;
+      return _goal;
+    }
+    if (obj.state === 'carried' || obj.state === 'dropped' || obj.state === 'planted') {
+      // Push the site loosely: a patch of it dealt out by bot id, so the side
+      // spreads around the plant instead of queueing on its centre.
+      const fx = 0.2 + 0.6 * frac(bot.id * 7 + 1, 0.6180339887);
+      const fz = 0.2 + 0.6 * frac(bot.id * 11 + 3, 0.7548776662);
+      _goal.errand = ERRAND.PUSH;
+      _goal.key = 'support';
+      _goal.x = obj.site.min[0] + (obj.site.max[0] - obj.site.min[0]) * fx;
+      _goal.y = me.y;
+      _goal.z = obj.site.min[1] + (obj.site.max[1] - obj.site.min[1]) * fz;
+      return _goal;
+    }
+    return null;
+  }
+  if (me.team === obj.defenders) {
+    if (obj.state === 'planted') {
+      if (nearestOf(bot, obj.defenders, obj.x, obj.z) !== bot.id) return null;
+      _goal.errand = ERRAND.HOLD;
+      _goal.key = 'defuse';
+      _goal.x = obj.x;
+      _goal.y = obj.y;
+      _goal.z = obj.z;
+      return _goal;
+    }
+    if ((obj.state === 'carried' || obj.state === 'dropped' || obj.state === 'idle') && lowestOf(bot, obj.defenders) === bot.id) {
+      _goal.errand = ERRAND.HOLD;
+      _goal.key = 'defhold';
+      _goal.x = cx;
+      _goal.y = me.y;
+      _goal.z = cz;
+      return _goal;
+    }
+  }
+  return null;
 }

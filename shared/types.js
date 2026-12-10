@@ -1336,6 +1336,22 @@
  * @property {number} loudness  metres at which it can be heard
  */
 /**
+ * @typedef {Object} BotObjectiveView  the round's objective as seen through BotMatchApi.objective() (6.6): one reused object, never retain
+ * @property {ModeId} mode
+ * @property {string} state          the bomb's state (BOMB_STATE.*) in Demolition, '' in every other mode
+ * @property {number} carrierId      the attacker carrying the bomb (0: none)
+ * @property {number} x              the bomb's position (where it was dropped or planted; 0 when there is none)
+ * @property {number} y
+ * @property {number} z
+ * @property {number} plantMs        plant progress, ms (0: not planting)
+ * @property {number} defuseMs       defuse progress, ms (0: not defusing)
+ * @property {number} defuseBy       the defender whose defuse is under way (0: none)
+ * @property {number} endsAt         server ms at which the planted bomb detonates (0: not planted)
+ * @property {number} attackers      TEAM.* attacking this round in Demolition (0: other modes)
+ * @property {number} defenders      TEAM.* defending this round in Demolition (0: other modes)
+ * @property {Site|null} site        mapDef.sites[0] in Demolition and Stronghold, null in Classic and Deathmatch
+ */
+/**
  * The only view of a match a bot brain may use (CONTRACT 6.6). Arrays returned
  * by players(), projectiles(), smokes(), heard() are reused: never retain them.
  * @typedef {Object} BotMatchApi
@@ -1358,6 +1374,7 @@
  * @property {(id: number) => number} flashedUntil  server ms
  * @property {(team: number) => Spawn[]} spawns     0 = FFA list
  * @property {() => number} random                  match-seeded [0, 1)
+ * @property {() => BotObjectiveView} objective     the round's objective (Demolition's bomb and site, Stronghold's site; empty elsewhere)
  */
 
 // =============================================================== accounts ===

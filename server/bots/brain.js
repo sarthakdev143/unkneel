@@ -18,7 +18,7 @@ import { createMotion, moveButtons, isForwardOnly, canStep } from './motion.js';
 import { ensureNav, pumpNav } from './nav/cache.js';
 import { Route } from './nav/route.js';
 import { getBoard } from './team.js';
-import { ERRAND, ERRAND_NAMES, COVER, endErrand, startHunt } from './errands.js';
+import { ERRAND, ERRAND_NAMES, COVER, endErrand, startHunt, objectiveGoal } from './errands.js';
 import { roam } from './roam.js';
 import { fight, nextLeg } from './fight.js';
 import { considerUtility, dodgeGrenades } from './grenade.js';
@@ -128,6 +128,7 @@ export class Bot {
     this.nadeHead = 0;
 
     // ---- errands ----
+    this.objKey = '';
     this.errand = ERRAND.NONE;
     this.errandAt = 0;
     this.goalNode = -1;
@@ -342,6 +343,15 @@ export class Bot {
     this.fightId = 0;
     this.style = 0;
     if (this.errand === ERRAND.COVER) return;
+    // An urgent objective (21c) outranks the hunt/cover fallout below: the carrier
+    // plants, the nearest defender defuses, the nearest attacker fetches the bomb.
+    // (A threat actually in sight still interrupts through think()'s fight branch.)
+    const goal = objectiveGoal(this, me);
+    if (goal && (goal.key === 'carrier' || goal.key === 'defuse' || goal.key === 'pickup')) {
+      this.cover.active = false;
+      endErrand(this);
+      return;
+    }
     this.cover.active = false;
     endErrand(this);
     const p = this._view(lost);
