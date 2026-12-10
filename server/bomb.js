@@ -101,12 +101,13 @@ function siteFloorTops(mapDef, site) {
  * planted in it and Stronghold is held in it. With a height `y` given, the point must also be on
  * the site's floor: within SAME_FLOOR_TOLERANCE of a floor top under the rectangle. A map with
  * no solids under its site falls back to the rectangle alone (a def with nothing to stand on
- * has no floors to be on the wrong one of).
- * @param {any} mapDef @param {number} x @param {number} z @param {number} [y]
+ * has no floors to be on the wrong one of). `rect` overrides the site rectangle: Stronghold's
+ * active hardpoint (6.11), whose same-floor rule is this one's.
+ * @param {any} mapDef @param {number} x @param {number} z @param {number} [y] @param {any} [rect]
  * @returns {boolean}
  */
-export function inSite(mapDef, x, z, y) {
-  const site = mapDef && mapDef.sites && mapDef.sites[0];
+export function inSite(mapDef, x, z, y, rect) {
+  const site = rect || (mapDef && mapDef.sites && mapDef.sites[0]);
   if (!site) return false;
   if (!(x >= site.min[0] && x <= site.max[0] && z >= site.min[1] && z <= site.max[1])) return false;
   if (y === undefined) return true;

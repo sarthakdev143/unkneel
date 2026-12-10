@@ -143,6 +143,8 @@ export function build() {
   b.zone('dock_mid', 'CENTRE DOCK', [-9, 5], [9, WZ0]);
   b.zone('sorting', 'SORTING FLOOR', [-9, WZ0], [9, WZ1]);
   b.siteOf('crossing');
+  // Stronghold hardpoints (6.11): the centre column, quay to sorting floor.
+  b.hardpointOf('quay_mid').hardpointOf('crossing').hardpointOf('dock_mid').hardpointOf('sorting');
 
   // Menu and loading fly-through: down the quay, over the stacks, along the docks and back; it never crosses a wall.
   // The second shot sits inboard of the quay crane's sea legs, so the flight passes under its

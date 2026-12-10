@@ -290,6 +290,8 @@ export function build() {
   ffaSpawns(b);
   zones(b);
   b.siteOf('well');
+  // Stronghold hardpoints (6.11): well court, market square, back rooms, ruin.
+  b.hardpointOf('well').hardpointOf('square').hardpointOf('halls').hardpointOf('ruin');
 
   b.cinematic([
     { pos: [-24.5, 9.5, 3], look: [0, 1.2, -1] },

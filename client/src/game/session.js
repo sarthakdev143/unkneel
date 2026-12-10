@@ -79,6 +79,7 @@ export function createSession(g) {
     g.sweeps = [];
     g.bounty = 0;
     g.applyBomb?.(null);
+    g.applySite?.(null);
     g.deathInfo = null;
     g.economy = null;
     g.localDead = false;
@@ -177,6 +178,8 @@ export function createSession(g) {
     g.bounty = Number.isInteger(m.bounty) && m.bounty > 0 ? m.bounty : 0;
     // A joiner (or a fresh match) starts from the server's bomb as it is now (protocol 32).
     g.applyBomb?.(m.bomb || null);
+    // And from the server's hill as it is now (protocol 33).
+    g.applySite?.(m.site || null);
     // Always announced, also while loading: a newer match supersedes the load in progress (CONTRACT 7.1).
     bus.emit(EV.MATCH_INCOMING, { match: m });
   }

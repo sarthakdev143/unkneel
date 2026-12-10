@@ -114,6 +114,56 @@ export function createServerEvents(g) {
     bomb.endsAt = info.endsAt || 0;
     if (round !== undefined) bomb.round = round;
   }
+  // Stronghold's rotating hill (6.11): MatchInfo.site (applySite) seeds it for a joiner, and
+  // each `sitechange` event keeps it current - the warning ten seconds out and the switch
+  // itself. The event carries indices into MapDef.hardpoints; the rects resolve from the
+  // loaded map when it is here (the match is loading's business, the walk is the world's).
+  const site = { id: '', name: '', min: [0, 0], max: [0, 0], index: -1, nextId: '', nextName: '', nextMin: [0, 0], nextMax: [0, 0], nextIndex: -1, rotatesAt: 0, inRelocation: false };
+  g.site = site;
+  const hillsOf = () => {
+    const def = ctx.mapDef;
+    if (def && Array.isArray(def.hardpoints) && def.hardpoints.length > 0) return def.hardpoints;
+    return (def && def.sites) || null;
+  };
+  function siteFrom(hills, index, target, idKey, nameKey, minKey, maxKey) {
+    const hill = hills && hills[index];
+    if (!hill) return false;
+    target[idKey] = hill.id;
+    target[nameKey] = hill.name;
+    target[minKey] = [hill.min[0], hill.min[1]];
+    target[maxKey] = [hill.max[0], hill.max[1]];
+    return true;
+  }
+  /**
+   * The server's site (MatchInfo.site), copied into the one object the HUD reads.
+   * Null (a mode with no hill) clears it.
+   * @param {any} info
+   */
+  function applySite(info) {
+    if (!info) {
+      site.id = '';
+      site.name = '';
+      site.index = -1;
+      site.nextId = '';
+      site.nextName = '';
+      site.nextIndex = -1;
+      site.rotatesAt = 0;
+      site.inRelocation = false;
+      return;
+    }
+    site.id = info.id || '';
+    site.name = info.name || '';
+    if (Array.isArray(info.min)) site.min = [info.min[0], info.min[1]];
+    if (Array.isArray(info.max)) site.max = [info.max[0], info.max[1]];
+    site.index = Number.isInteger(info.index) ? info.index : -1;
+    site.nextId = info.nextId || '';
+    site.nextName = info.nextName || '';
+    if (Array.isArray(info.nextMin)) site.nextMin = [info.nextMin[0], info.nextMin[1]];
+    if (Array.isArray(info.nextMax)) site.nextMax = [info.nextMax[0], info.nextMax[1]];
+    site.nextIndex = Number.isInteger(info.nextIndex) ? info.nextIndex : -1;
+    site.rotatesAt = info.rotatesAt || 0;
+    site.inRelocation = !!info.inRelocation;
+  }
   const firstPersonAlive = () => g.local.hasEntity() && g.local.cur.alive && g.rig.getMode() === 'first';
 
   function nearMiss(ev) {
@@ -366,6 +416,18 @@ export function createServerEvents(g) {
         bomb.y = ev.y;
         bomb.z = ev.z;
         return;
+      // Stronghold's hill (6.11): the warning names the hill scoring now and the one it moves
+      // to; the switch makes the next hill active. Rects resolve from the loaded map.
+      case 'sitechange': {
+        const hills = hillsOf();
+        if (siteFrom(hills, ev.site, site, 'id', 'name', 'min', 'max')) site.index = ev.site;
+        else site.index = ev.site;
+        if (siteFrom(hills, ev.next, site, 'nextId', 'nextName', 'nextMin', 'nextMax')) site.nextIndex = ev.next;
+        else site.nextIndex = ev.next;
+        site.rotatesAt = ev.rotatesAt || 0;
+        site.inRelocation = !!ev.warn;
+        return;
+      }
       case 'ammo':
         rememberAmmo(ev);
         bus.emit(EV.AMMO_DROP, { action: 'spawn', id: ev.id, x: ev.x, y: ev.y, z: ev.z });
@@ -449,5 +511,5 @@ export function createServerEvents(g) {
     }
   }
 
-  return { handle, applyBomb };
+  return { handle, applyBomb, applySite };
 }

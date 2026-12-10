@@ -790,6 +790,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {{alpha:Spawn[], bravo:Spawn[], ffa:Spawn[]}} spawns
  * @property {Zone[]} zones
  * @property {Site[]} sites             the objective areas: at least one, the site's the map's (6.10, 6.11)
+ * @property {Site[]} hardpoints        Stronghold's hills (6.11): 3-4 zones the active site rotates through; sites[0] is unchanged
  * @property {LightingPreset} lighting
  * @property {{minX:number, minZ:number, maxX:number, maxZ:number}} minimap
  * @property {Opening[]} openings
@@ -1118,6 +1119,22 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} guided      a newcomer's guided first match (6.1): recruit bots, nobody else seated; the client hides the room code and its Debrief says the ready line
  * @property {number} bounty      MOST WANTED: who holds the bounty when the message is built, 0 = nobody (6.4 "Bounty")
  * @property {BombInfo|null} bomb  Demolition (6.10): the bomb's state when the message is built; null in every other mode
+ * @property {SiteInfo|null} site  Stronghold (6.11): the active hill and its next when the message is built; null in every other mode
+ */
+/**
+ * @typedef {Object} SiteInfo  Stronghold's rotating hill (6.11), on MatchInfo for a joiner; the `sitechange` event keeps it current
+ * @property {string} id         the active hardpoint's zone id
+ * @property {string} name       the active hardpoint's display name
+ * @property {Vec2Tuple} min     the active hill's rectangle [x, z]
+ * @property {Vec2Tuple} max
+ * @property {number} index      the active hill's index in MapDef.hardpoints (its letter is 'ABCD'[index])
+ * @property {string} nextId     the hill it rotates to next
+ * @property {string} nextName
+ * @property {Vec2Tuple} nextMin the next hill's rectangle [x, z]
+ * @property {Vec2Tuple} nextMax
+ * @property {number} nextIndex  the next hill's index in MapDef.hardpoints
+ * @property {number} rotatesAt  server ms the active hill stops scoring and the next takes over (0 before the match goes live)
+ * @property {boolean} inRelocation  true in the last HARDPOINT_WARN_MS before the switch: the old hill still scores
  */
 /**
  * @typedef {Object} BombInfo  the bomb's server state, every tick in Demolition (6.10)
@@ -1484,7 +1501,19 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} z
  * @property {number} by    the player whose shot blew it up (the last one to hit it), 0: nobody
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent|BombCarryEvent|BombDropEvent|BombPickupEvent|BombPlantEvent|BombPlantedEvent|BombDefuseEvent|BombDefusedEvent|BombExplodeEvent) & EventStamp} GameEvent */
+/**
+ * Stronghold's hill is relocating (6.11): `site` is the hill scoring now (the old one while
+ * `warn`), `next` the hill it moves to, both indices into MapDef.hardpoints; `rotatesAt` the
+ * server ms of the switch. Fired twice per rotation: the warning HARDPOINT_WARN_MS out
+ * (`warn` true) and the switch itself (`warn` false, `site` is the new hill).
+ * @typedef {Object} SiteChangeEvent
+ * @property {'sitechange'} type
+ * @property {number} site       index into MapDef.hardpoints of the active hill
+ * @property {number} next       index into MapDef.hardpoints of the next hill
+ * @property {boolean} warn      true: the 10 s warning (the old hill still scores); false: the switch
+ * @property {number} rotatesAt  server ms at which `next` becomes the scoring hill
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent|BombCarryEvent|BombDropEvent|BombPickupEvent|BombPlantEvent|BombPlantedEvent|BombDefuseEvent|BombDefusedEvent|BombExplodeEvent|SiteChangeEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1737,7 +1766,10 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} endsAt         server ms at which the planted bomb detonates (0: not planted)
  * @property {number} attackers      TEAM.* attacking this round in Demolition (0: other modes)
  * @property {number} defenders      TEAM.* defending this round in Demolition (0: other modes)
- * @property {Site|null} site        mapDef.sites[0] in Demolition and Stronghold, null in Classic and Deathmatch
+ * @property {Site|null} site        the objective rect (6.6): mapDef.sites[0] in Demolition, the ACTIVE hardpoint in Stronghold (6.11), null in Classic and Deathmatch
+ * @property {Site|null} nextSite    Stronghold (6.11): the hill the active one rotates to; null in every other mode
+ * @property {number} rotatesAt      Stronghold (6.11): server ms the active hill stops scoring (0 in every other mode)
+ * @property {boolean} inRelocation  Stronghold (6.11): inside the 10 s warning before the switch
  */
 /**
  * The only view of a match a bot brain may use (CONTRACT 6.6). Arrays returned
@@ -1986,7 +2018,7 @@ endpoint with the account left out (`/accounts/…/…`).
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **31**: the RISE machinery is gone (6.4) - `PlayerState.downed` and `PFLAG.DOWNED` are out, the `down`, `finish` and `rise` events are gone, every `ResultRow` carries no `downs`, `drops`, `finishes` or `rises`, the Kill Confirmed dog tags are gone (the `tag`, `tagtake` and `tagend` events and the live tags on `matchStart`), `SCORE.CONFIRM` and `SCORE.DENY` are gone and so are POTM's `CLEANUP` and `RISE`; 30 was the four match types (6.4) - **Classic**, **Deathmatch**, **Demolition** and **Stronghold** - with the bomb's own messages and a Demolition room's rounds (5 or 11); 29 was the economy (6.9): the buy client message and the economy server message (the credits, the loss streak, the kit and what was paid for each slot); 28 was a match played in rounds (6.8): a frame carries the round in play (0 in a mode that is not played in rounds); 27 was every `ResultRow` carrying Kill Confirmed's `confirms` and `denies` (the dog tags taken and denied for a teammate), so the board's C column reads the real numbers and a team's total is the sum of its rows' confirms (the owner, 2026-12-08); 26 was the Mantis .45 machine pistol, an eleventh gun and a second sidearm - the guns keep their wire indices, the knife's moves to `KNIFE_WIRE_INDEX` 11 and the kill-cause table gains the Mantis as row 10, and the One in the Chamber mode (6.4) joins the mode union; 25 was the Cinder-12, a semi-automatic 12 gauge and the eighth primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 10 and the kill-cause table gains the Cinder-12 as row 9; 24 was the props that burn (6.4 "Destructible props"), the `propblown` event (code 23) names the prop that burnt, where it burnt and who set it off, and a burnt-out prop's solid no longer stops a bullet; 23 was the medal catalogue (6.4 "Medals"), the kill event's MEDAL bits name the medals the kill won, the life streak rides on the event's `streak` and every `ResultRow` carries its medals; 22 was the Meridian .300 marksman rifle, a seventh primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 9 and the kill-cause table gains the Meridian as row 8; 21 was MOST WANTED, the `bounty` event (code 22, 4.5) and
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **33**: Stronghold is a rotating hardpoint (6.11) - `MatchInfo.site` (the active hill, its next and when it rotates) in Stronghold and `site: null` elsewhere, and the `sitechange` event (code 32: the 10 s warning and the switch itself); 32 was `MatchInfo.bomb` (Demolition state every tick); 31 was the RISE machinery gone (6.4) - `PlayerState.downed` and `PFLAG.DOWNED` are out, the `down`, `finish` and `rise` events are gone, every `ResultRow` carries no `downs`, `drops`, `finishes` or `rises`, the Kill Confirmed dog tags are gone (the `tag`, `tagtake` and `tagend` events and the live tags on `matchStart`), `SCORE.CONFIRM` and `SCORE.DENY` are gone and so are POTM's `CLEANUP` and `RISE`; 30 was the four match types (6.4) - **Classic**, **Deathmatch**, **Demolition** and **Stronghold** - with the bomb's own messages and a Demolition room's rounds (5 or 11); 29 was the economy (6.9): the buy client message and the economy server message (the credits, the loss streak, the kit and what was paid for each slot); 28 was a match played in rounds (6.8): a frame carries the round in play (0 in a mode that is not played in rounds); 27 was every `ResultRow` carrying Kill Confirmed's `confirms` and `denies` (the dog tags taken and denied for a teammate), so the board's C column reads the real numbers and a team's total is the sum of its rows' confirms (the owner, 2026-12-08); 26 was the Mantis .45 machine pistol, an eleventh gun and a second sidearm - the guns keep their wire indices, the knife's moves to `KNIFE_WIRE_INDEX` 11 and the kill-cause table gains the Mantis as row 10, and the One in the Chamber mode (6.4) joins the mode union; 25 was the Cinder-12, a semi-automatic 12 gauge and the eighth primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 10 and the kill-cause table gains the Cinder-12 as row 9; 24 was the props that burn (6.4 "Destructible props"), the `propblown` event (code 23) names the prop that burnt, where it burnt and who set it off, and a burnt-out prop's solid no longer stops a bullet; 23 was the medal catalogue (6.4 "Medals"), the kill event's MEDAL bits name the medals the kill won, the life streak rides on the event's `streak` and every `ResultRow` carries its medals; 22 was the Meridian .300 marksman rifle, a seventh primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 9 and the kill-cause table gains the Meridian as row 8; 21 was MOST WANTED, the `bounty` event (code 22, 4.5) and
   `bounty` on `MatchInfo` (6.4 "Bounty"); 20 is the killcam's `lag` at the end of `kill` and `down` (4.5), the ms
   the strike that made them was rewound (6.4), from which the victim's killcam draws everyone as the killer saw them (7.5
   "Killcam"); 19 was ammo drops from a kill (6.4a), the events `ammo` (19), `ammotake` (20) and `ammoend` (21), and the
@@ -2356,6 +2388,7 @@ pellet with positions in cm). The table lists the fields after `age`:
 | `bombdefuse` | 29 | `by:i` |
 | `bombdefused` | 30 | `by:i` |
 | `bombexplode` | 31 | `x:p` `y:p` `z:p` |
+| `sitechange` | 32 | `site:i` `next:i` `warn:b` `rotatesAt:i` |
 
 ### 4.6 `shared/protocol.js` API
 
@@ -3261,7 +3294,7 @@ Node ≥ 20, one process. `PORT` env (default 3000). `npm start` = `node server/
 | `server/modes/classic.js` | `export const classic` = CLASSIC (6.4): a 6v6 team deathmatch with **no rounds**. `{ id: 'tdm', hasTeams: true, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b) (two `PlayerState`s: `id` and `team`), spawnList(mapDef, team) -> Spawn[] (the team's own spawns), onKill(match, killer, victim, cause) (the kill is the score: the side's kills go on `match.teamScores`, and the killer's own kills on its row), scoreOf(player) -> number (the player's points), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`: the first side to `SCORE_LIMITS.tdm` **kills** (50 by default) takes the match; at the match's clock the side ahead takes it, a level score is a draw. |
 | `server/modes/deathmatch.js` | `export const deathmatch` = DEATHMATCH (6.4): twelve players, everybody hostile, **no rounds**. `{ id: 'ffa', hasTeams: false, assignTeam(room, roomPlayer) -> TeamId (TEAM.NONE), isEnemy(a, b) (everybody is an enemy of everybody), spawnList(mapDef) -> Spawn[] (the FFA spawns), onKill(match, killer, victim, cause) (the kill is the score: the killer's own kills), onRosterChange(match) (the header score follows whoever leads the kills now), scoreOf(player) -> number, getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } }`: the leader's kills are the score (`teamScores[0]`), and the first to `SCORE_LIMITS.ffa` **kills** (25 by default) takes the match. |
 | `server/modes/demolition.js` | `export const demolition` = DEMOLITION (6.4, 6.10): the bomb match. `{ id: 'bomb', hasTeams: true, rounds: true, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b), spawnList(mapDef, team) -> Spawn[], onKill(match, killer, victim, cause), onRoundStart(match, round) (the sides swap: the odd rounds ALPHA attacks, the even rounds BRAVO), scoreOf(player) -> number, progressOf(player) -> number, roundWinner(match) -> { team, id, draw } | null (the bomb decides the round: the detonation, the defuse, the defenders wiped out, or the round's clock), getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } (the rounds to win, `ceil(rounds / 2)`) }`: the sides are the attackers and the defenders (the side that does not attack in the round in play). |
-| `server/modes/stronghold.js` | `export const stronghold` = STRONGHOLD (6.4, 6.11): the site hold. `{ id: 'sitehold', hasTeams: true, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b), spawnList(mapDef, team) -> Spawn[] (**every spawn of the map**: both sides spawn at random but fair points of the whole map), onKill(match, killer, victim, cause), step(match) (the hold: a side with a living player in the site and no enemy in it scores a point a second), scoreOf(player) -> number, getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } (the hold points, `SCORE_LIMITS.sitehold`) }`. |
+| `server/modes/stronghold.js` | `export const stronghold` = STRONGHOLD (6.4, 6.11): the rotating hardpoint. `{ id: 'sitehold', hasTeams: true, assignTeam(room, roomPlayer) -> TeamId, isEnemy(a, b), spawnList(mapDef, team) -> Spawn[] (**every spawn of the map**: both sides spawn at random but fair points of the whole map), onKill(match, killer, victim, cause), step(match) (the rotation - the 10 s `sitechange` warning, then the switch - and the hold: a side with a living player in the active hill and no enemy in it scores a point a second), scoreOf(player) -> number, getWinner(match) -> { done, reason, draw, winnerTeam, winnerId } (the hold points, `SCORE_LIMITS.sitehold`) }`; also `hardpointsOf(mapDef)`, `activeHardpoint(match)`, `siteInfo(match) -> SiteInfo \| null` (6.11, on `MatchInfo.site`)`. |
 | `server/bomb.js` | The bomb's server half (6.10): `createBomb(match)`, `assignCarrier(match, round)`, `plantProgress(match)`, `defuseProgress(match)`, `stepBomb(match)`, `dropBomb(match, victim)`, `pickupBomb(match, player)`, `plantBomb(match, player)`, `defuseBomb(match, player)`, `explodeBomb(match)`, `bombInfo(match) -> BombInfo | null (state, carrierId, x, y, z, plantMs, plantMaxMs, defuseMs, defuseMaxMs, defuseBy, defuseKitMs, endsAt; null outside Demolition), on MatchInfo.bomb and in every Demolition snapshot frame (protocol 32)`. The bomb is server-owned: it is carried, dropped, picked up, planted and defused, and it is never lost. |
 
 **CLASSIC (6.4).** Two sides of six, **kills decide**, no rounds (6.8). The teams are ALPHA and BRAVO
@@ -3757,7 +3790,7 @@ are reused each tick, do not retain them):
 | `flashedUntil(id): number` | server ms until which that bot is blind |
 | `spawns(team): Spawn[]` | map spawn list (`0` = FFA) |
 | `random(): number` | match-seeded `[0, 1)`; brains MUST NOT use `Math.random` |
-| `objective(): BotObjectiveView` | the round's objective (one reused object): Demolition's bomb (`state`, `carrierId`, `x/y/z`, `plantMs`, `defuseMs`, `defuseBy`, `endsAt`, `attackers`, `defenders`) and Stronghold's site, both with `site` = `mapDef.sites[0]` (`{ id, name, min, max }`); empty (`site: null`, `state: ''`) in Classic and Deathmatch |
+| `objective(): BotObjectiveView` | the round's objective (one reused object): Demolition's bomb (`state`, `carrierId`, `x/y/z`, `plantMs`, `defuseMs`, `defuseBy`, `endsAt`, `attackers`, `defenders`) with `site` = `mapDef.sites[0]`, and Stronghold's **active hill** with `nextSite`, `rotatesAt` and `inRelocation` (6.11); empty (`site: null`, `state: ''`) in Classic and Deathmatch |
 
 **Objective errands** (`objectiveGoal`, `server/bots/errands.js`; applied in `roam()`, after combat): a brain
 that is asked nothing by the objective (Classic, Deathmatch, or a defender who is neither the site holder
@@ -3765,8 +3798,9 @@ nor the nearest to a planted bomb) keeps its ordinary errands. In Demolition the
 centre and holds there (the plant runs while it stands in the site, 6.10); a dropped bomb is fetched by the
 nearest living attacker, and every other attacker pushes its own patch of the site, dealt out by bot id; a
 planted bomb sends the nearest living defender to it (the defuse runs while it stands there), and while it
-is not planted the lowest-id living defender holds the site. In Stronghold every bot's goal is the site
-centre, held on arrival (sole presence scores, 6.11). The objective only sets the errand `roam()` walks:
+is not planted the lowest-id living defender holds the site. In Stronghold every bot's goal is the
+active hill's centre, held on arrival (sole presence scores, 6.11) - and when the hill relocates
+the errand follows it, because the goal reads `objective().site` afresh. The objective only sets the errand `roam()` walks:
 `think()` still fights first when an enemy is noticed, and after such a fight the carrier, the fetcher and
 the defuser resume the objective instead of hunting (Brain `_fightOver`); difficulty tiers are unchanged,
 and a recruit's defuse is no faster because the server times it (6.10).
@@ -4360,16 +4394,43 @@ never sees an enemy carrier there; a dropped or planted bomb shows to everyone).
 stands in the world at its position, case and blinking light, until the round ends. No new bomb
 sounds: the house rule is recorded-or-silent.
 
-### 6.11 Stronghold (the site hold)
+### 6.11 Stronghold (the rotating hardpoint)
 
-**The shape.** Two sides fight over one place: the map's **site** (`mapDef.sites[0]`). The side that
-holds it **scores**, and the score is the points it has held. There are **no rounds** (6.8) and **no
-credits** (6.9): the match is one long live phase, and it ends when a side reaches the point limit
-(`SCORE_LIMITS.sitehold` 50 / 100 / 150 / 200, 100 by default) or when the match's clock runs out.
+**The shape.** Two sides fight over **one hill at a time**: the map declares 3-4 **hardpoints**
+(`mapDef.hardpoints`, zones of the map like the site; `mapDef.sites[0]` stays Demolition's site,
+unchanged), and the active hill is only ever one of them - COD's Hardpoint, not a fixed hold. The
+side that holds the active hill **scores**, and the score is the points it has held. There are
+**no rounds** (6.8) and **no credits** (6.9): the match is one long live phase, and it ends when a
+side reaches the point limit (`SCORE_LIMITS.sitehold` 60 / 120 / 180, 120 by default) or when the
+match's clock runs out. (The mode's wire id stays `sitehold` and its display name Stronghold;
+only the play changed.)
 
-**Holding.** A side holds the site while **at least one of its living players is inside the site and
-none of the other side's living players is**. Both sides in it, or nobody in it, and nobody holds it.
-While a side holds it, it scores **one point a second** (`HOLD_POINT_MS`, 1000 ms).
+**The rotation.** The hills are visited in an order shuffled from the match seed (`mulberry32`,
+`server/modes/stronghold.js`), so the same seed replays the same match's hills. Each hill is
+active for `HARDPOINT_MS` (60000 ms) from the moment the match goes live. `HARDPOINT_WARN_MS`
+(10000 ms) before the switch the server fires `sitechange` with `warn: true` (event code 32,
+PROTOCOL 33: `site` is the hill still scoring, `next` the hill it moves to, both indices into
+`MapDef.hardpoints`, `rotatesAt` the switch's server ms) - **the old hill still scores through
+the warning**. At `rotatesAt` the next hill becomes active, the switch fires `sitechange` with
+`warn: false`, and any unfinished hold-second is given back (the hold that ends rule, below).
+`MatchInfo.site` (`SiteInfo`: the active hill's id, name, rect and index, its next, `rotatesAt`
+and `inRelocation`; null outside Stronghold) tells a joiner where the hill is; the events keep
+everyone current. A map that declares no hardpoints falls back to its one site as the only hill.
+
+**Holding.** A side holds the hill while **at least one of its living players is inside the
+active hill and none of the other side's living players is** (on the hill's own floor, as
+before). Both sides in it, or nobody in it, and nobody holds it. While a side holds it, it
+scores **one point a second** (`HOLD_POINT_MS`, 1000 ms). Standing in any other hill - the old
+one after the switch, the next one early - scores nothing.
+
+**Legibility.** The owner played Stronghold confused: no visible site, no idea why the score
+moved. The active hill is now drawn for **both sides at all times**: on the minimap as its rect
+and letter (`'ABCD'[index]`), in the world as a beacon ring and floating letter at its centre
+(`entities/siteMarker.js`), and on the HUD as one line under the compass - `HOLD SITE B` with
+the hill's countdown (`rotatesAt` on the server clock, read as the bomb's `endsAt` is). In the
+10 s warning the line reads `SITE MOVES TO C IN 10s`, the minimap outlines the next hill dashed
+and labelled NEXT, and the world ring at the next hill shows dimmer. Bots go to the active hill
+(6.6) and move on with it.
 
 **The spawns.** Both sides spawn at **random but fair** points of the whole map: the mode's spawn list
 is **every spawn of the map** (all three of the map's spawn groups), and the spawn picker
@@ -8716,7 +8777,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 32                // bump when the wire layout or the state fields change (4.1)
+PROTOCOL_VERSION = 33                // bump when the wire layout or the state fields change (4.1)
 SIM_REVISION = 6                     // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
@@ -8833,8 +8894,8 @@ MAP_MAX_LIGHTS = 16
 MAP_ACTIVE_LIGHTS = 6
 MIN_TEAM_SPAWNS = 8
 MIN_FFA_SPAWNS = 16
-SCORE_LIMITS = {tdm: [25, 50, 75, 100], ffa: [15, 25, 35, 50], bomb: [3, 6], sitehold: [50, 100, 150, 200]}   // kills (Classic, Deathmatch), rounds to win (Demolition), hold points (Stronghold)
-DEFAULT_SCORE_LIMIT = {tdm: 50, ffa: 25, bomb: 3, sitehold: 100}
+SCORE_LIMITS = {tdm: [25, 50, 75, 100], ffa: [15, 25, 35, 50], bomb: [3, 6], sitehold: [60, 120, 180]}   // kills (Classic, Deathmatch), rounds to win (Demolition), hold points (Stronghold)
+DEFAULT_SCORE_LIMIT = {tdm: 50, ffa: 25, bomb: 3, sitehold: 120}
 ROUND_MODES = ['bomb']   // the modes played in rounds (6.8): Demolition alone
 DEFAULT_TIME_LIMIT_BY_MODE = {tdm: 10, ffa: 10, bomb: 20, sitehold: 10}
 PLANT_MS = 4000
@@ -8845,7 +8906,9 @@ BOMB_BLAST_RADIUS = 9
 BOMB_BLAST_DAMAGE = 180
 BOMB_PICKUP_RADIUS = 1.2
 DEFUSE_RADIUS = 2
-HOLD_POINT_MS = 1000   // Stronghold: a point a second of holding
+HOLD_POINT_MS = 1000   // Stronghold: a point a second of holding the active hill
+HARDPOINT_MS = 60000   // Stronghold: how long each hill is active (6.11)
+HARDPOINT_WARN_MS = 10000   // Stronghold: the next hill is announced this long before the switch (6.11)
 TAG_RADIUS = 1.2
 TAG_LIFE_MS = 30000
 TAG_LIFT = 0.55

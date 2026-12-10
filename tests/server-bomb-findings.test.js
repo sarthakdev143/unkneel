@@ -13,6 +13,7 @@ import {
   PLANT_MS, DEFUSE_MS, DEFUSE_KIT_MS, ZONE,
 } from '../shared/constants.js';
 import { BOMB_STATE, inSite } from '../server/bomb.js';
+import { activeHardpoint } from '../server/modes/stronghold.js';
 
 before(async () => {
   await initMaps({ build: true });
@@ -276,9 +277,12 @@ test('F5: Stronghold counts only the site\'s own floor', () => {
   assert.equal(h.match.phase, PHASE.LIVE);
   const [alpha] = h.clients.map((c) => h.player(c)).filter((p) => p.state.team === TEAM.ALPHA);
   assert.ok(alpha);
-  for (let i = 0; i < 90; i++) { place(alpha, 0, 0, 10); h.tick(); }
+  const hill = activeHardpoint(h.match);
+  const cx = (hill.min[0] + hill.max[0]) / 2;
+  const cz = (hill.min[1] + hill.max[1]) / 2;
+  for (let i = 0; i < 90; i++) { place(alpha, cx, cz, 10); h.tick(); }
   assert.deepEqual(h.match.teamScores, [0, 0], 'a floor above holds nothing');
-  place(alpha, 0, 0);
+  place(alpha, cx, cz);
   h.run(2);
   assert.ok(h.match.teamScores[0] > 0, 'on the site\'s floor the hold scores');
 });

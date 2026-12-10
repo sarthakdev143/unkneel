@@ -399,6 +399,8 @@ const EVENT_DEFS = [
   ['bombdefuse', 29, [['by', 'i']]],
   ['bombdefused', 30, [['by', 'i']]],
   ['bombexplode', 31, [['x', 'p'], ['y', 'p'], ['z', 'p']]],
+  // Stronghold's rotating hill (6.11): the 10 s warning and the switch itself (PROTOCOL 33).
+  ['sitechange', 32, [['site', 'i'], ['next', 'i'], ['warn', 'b'], ['rotatesAt', 'i']]],
 ];
 const EVENT_BY_TYPE = new Map(EVENT_DEFS.map((d) => [d[0], d]));
 const EVENT_BY_CODE = new Map(EVENT_DEFS.map((d) => [d[1], d]));

@@ -21,7 +21,7 @@ function start(mode = 'tdm') {
   // other mode takes its own limit.
   // One still bot sits on BRAVO, the side the test kills on: a kill that wipes a side ends the
   // round (6.8), and the break that follows would bring everybody back and spoil what is measured.
-  const LIMITS = { tdm: 25, ffa: 15, sitehold: 50 };
+  const LIMITS = { tdm: 25, ffa: 15, sitehold: 120 };
   const settings = { mode, botCount: 1, timeLimit: 10, ...(mode === 'bomb' ? {} : { scoreLimit: LIMITS[mode] }) };
   const h = createHarness({ humans: 2, settings });
   h.run(LIVE_AFTER);

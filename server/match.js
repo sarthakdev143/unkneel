@@ -19,7 +19,7 @@ import { sendSnapshots, scoreRows, stepPostures } from './snapshot.js';
 import { classic } from './modes/classic.js';
 import { deathmatch } from './modes/deathmatch.js';
 import { demolition } from './modes/demolition.js';
-import { stronghold } from './modes/stronghold.js';
+import { stronghold, siteInfo } from './modes/stronghold.js';
 import { createBomb, stepBomb, dropBomb, bombInfo } from './bomb.js';
 import { bountyOnLeave } from './bounty.js';
 import { botDifficulty } from './accounts/rating.js';
@@ -106,8 +106,10 @@ export class Match {
     this.teamScores = [0, 0];
     /** The bomb (6.10): Demolition's object. Idle in every other mode. */
     this.bomb = createBomb();
-    /** Stronghold (6.11): the ms each side has held the site for, towards its next point. */
+    /** Stronghold (6.11): the ms each side has held the active hill for, towards its next point. */
     this.holdMs = [0, 0];
+    /** The match seed (its rotation order is shuffled from it, modes/stronghold.js). */
+    this.seed = seed >>> 0;
     /** Ammo drops from a kill (6.4a). Null in Demolition, whose bomb lies where the carrier fell instead. */
     this.ammoDrops = ammoDropsFor(this.mode.id);
     this.nextAmmoDropId = 1;
@@ -308,6 +310,7 @@ export class Match {
       guided: this.guided,
       bounty: this.bounty,
       bomb: bombInfo(this),
+      site: siteInfo(this),
     };
   }
 

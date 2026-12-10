@@ -65,8 +65,11 @@ export const GAME_VERSION = '1.0.0';
  * 32: MatchInfo.bomb (Demolition state every tick): the snapshot frame carries the bomb (state,
  *     carrier, position, plant/defuse progress kit-aware, endsAt) in Demolition and `bomb: null`
  *     elsewhere, so the HUD never infers progress from events (6.10).
+ * 33: Stronghold is a rotating hardpoint (6.11): MatchInfo.site (the active hill, its next and
+ *     when it rotates) in Stronghold and `site: null` elsewhere, and the `sitechange` event
+ *     (code 32: the warning ten seconds out, and the switch itself).
  */
-export const PROTOCOL_VERSION = 32;
+export const PROTOCOL_VERSION = 33;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -696,10 +699,10 @@ export const SCORE_LIMITS = Object.freeze({
   ffa: Object.freeze([15, 25, 35, 50]),
   // Rounds won (Demolition, 6.10): `ceil(rounds / 2)` of the room's rounds - 3 of 5 rounds, 6 of 11.
   bomb: Object.freeze([3, 6]),
-  // Hold points (Stronghold, 6.11): a point a second of holding the site.
-  sitehold: Object.freeze([50, 100, 150, 200]),
+  // Hold points (Stronghold, 6.11): a point a second of holding the active hill.
+  sitehold: Object.freeze([60, 120, 180]),
 });
-export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, bomb: 3, sitehold: 100 });
+export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, bomb: 3, sitehold: 120 });
 /**
  * The modes played in rounds (6.8): a match in them is a series of rounds, and the score limit
  * counts the rounds won. Demolition alone: the other three are continuous (6.8).
@@ -741,8 +744,12 @@ export const BOMB_BLAST_DAMAGE = 180;
 export const BOMB_PICKUP_RADIUS = 1.2;
 /** How close a defender has to be to the planted bomb to defuse it. */
 export const DEFUSE_RADIUS = 2;
-/** Stronghold (6.11): a side that holds the site scores a point this often. */
+/** Stronghold (6.11): a side that holds the active hill scores a point this often. */
 export const HOLD_POINT_MS = 1000;
+/** Stronghold (6.11): how long each hill is the active one before it relocates (the COD Hardpoint minute). */
+export const HARDPOINT_MS = 60000;
+/** Stronghold (6.11): the next hill is announced this long before the switch; the old hill scores until the switch. */
+export const HARDPOINT_WARN_MS = 10000;
 /** A bot not in a fight walks to a tag inside this many metres. */
 export const TAG_SEEK = 15;
 /** Minutes. */

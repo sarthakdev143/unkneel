@@ -139,6 +139,16 @@ export function createHud() {
     return bombLoad;
   }
 
+  /** Stronghold's hill (6.11): its line is a chunk of its own, asked for with a Stronghold match only. */
+  let siteLoad = null;
+  function loadSite() {
+    siteLoad ||= import('./site.js').then(
+      (m) => add('site', (h) => m.createSite(h)),
+      (err) => ctx.debug?.reportError('hud.site', err),
+    );
+    return siteLoad;
+  }
+
   /** The per-frame sample: filled once in update(), read by every widget. */
   const S = {
     /** k: the canvas scale (crosshair, hit marker, damage arcs, scope); u: k times the HUD size (everything else). */
@@ -419,6 +429,7 @@ export function createHud() {
         // The bomb's line comes with the match that has a bomb (Demolition): it is fetched behind the
         // loading screen, so it is there when the round opens.
         if (p?.match?.mode === MODE.DEMOLITION) loadBomb();
+        if (p?.match?.mode === MODE.STRONGHOLD) loadSite();
         loadMedals();
       });
       // The live level (6.7): the stamp's chunk comes with the first one; the level waits for it.
@@ -458,6 +469,7 @@ export function createHud() {
     onMatchStart(match) {
       if (match && !ctx.session?.offline) loadBounty();
       if (match && match.mode === MODE.DEMOLITION) loadBomb();
+      if (match && match.mode === MODE.STRONGHOLD) loadSite();
       if (match) loadMedals();
       engaged = false;
       died = false;

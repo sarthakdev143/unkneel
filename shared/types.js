@@ -419,6 +419,7 @@
  * @property {{alpha:Spawn[], bravo:Spawn[], ffa:Spawn[]}} spawns
  * @property {Zone[]} zones
  * @property {Site[]} sites             the objective areas: at least one, the site's the map's (6.10, 6.11)
+ * @property {Site[]} hardpoints        Stronghold's hills (6.11): 3-4 zones the active site rotates through; sites[0] is unchanged
  * @property {LightingPreset} lighting
  * @property {{minX:number, minZ:number, maxX:number, maxZ:number}} minimap
  * @property {Opening[]} openings
@@ -747,6 +748,22 @@
  * @property {boolean} guided      a newcomer's guided first match (6.1): recruit bots, nobody else seated; the client hides the room code and its Debrief says the ready line
  * @property {number} bounty      MOST WANTED: who holds the bounty when the message is built, 0 = nobody (6.4 "Bounty")
  * @property {BombInfo|null} bomb  Demolition (6.10): the bomb's state when the message is built; null in every other mode
+ * @property {SiteInfo|null} site  Stronghold (6.11): the active hill and its next when the message is built; null in every other mode
+ */
+/**
+ * @typedef {Object} SiteInfo  Stronghold's rotating hill (6.11), on MatchInfo for a joiner; the `sitechange` event keeps it current
+ * @property {string} id         the active hardpoint's zone id
+ * @property {string} name       the active hardpoint's display name
+ * @property {Vec2Tuple} min     the active hill's rectangle [x, z]
+ * @property {Vec2Tuple} max
+ * @property {number} index      the active hill's index in MapDef.hardpoints (its letter is 'ABCD'[index])
+ * @property {string} nextId     the hill it rotates to next
+ * @property {string} nextName
+ * @property {Vec2Tuple} nextMin the next hill's rectangle [x, z]
+ * @property {Vec2Tuple} nextMax
+ * @property {number} nextIndex  the next hill's index in MapDef.hardpoints
+ * @property {number} rotatesAt  server ms the active hill stops scoring and the next takes over (0 before the match goes live)
+ * @property {boolean} inRelocation  true in the last HARDPOINT_WARN_MS before the switch: the old hill still scores
  */
 /**
  * @typedef {Object} BombInfo  the bomb's server state, every tick in Demolition (6.10)
@@ -1113,7 +1130,19 @@
  * @property {number} z
  * @property {number} by    the player whose shot blew it up (the last one to hit it), 0: nobody
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent|BombCarryEvent|BombDropEvent|BombPickupEvent|BombPlantEvent|BombPlantedEvent|BombDefuseEvent|BombDefusedEvent|BombExplodeEvent) & EventStamp} GameEvent */
+/**
+ * Stronghold's hill is relocating (6.11): `site` is the hill scoring now (the old one while
+ * `warn`), `next` the hill it moves to, both indices into MapDef.hardpoints; `rotatesAt` the
+ * server ms of the switch. Fired twice per rotation: the warning HARDPOINT_WARN_MS out
+ * (`warn` true) and the switch itself (`warn` false, `site` is the new hill).
+ * @typedef {Object} SiteChangeEvent
+ * @property {'sitechange'} type
+ * @property {number} site       index into MapDef.hardpoints of the active hill
+ * @property {number} next       index into MapDef.hardpoints of the next hill
+ * @property {boolean} warn      true: the 10 s warning (the old hill still scores); false: the switch
+ * @property {number} rotatesAt  server ms at which `next` becomes the scoring hill
+ */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|FinishEvent|RiseEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent|BombCarryEvent|BombDropEvent|BombPickupEvent|BombPlantEvent|BombPlantedEvent|BombDefuseEvent|BombDefusedEvent|BombExplodeEvent|SiteChangeEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1366,7 +1395,10 @@
  * @property {number} endsAt         server ms at which the planted bomb detonates (0: not planted)
  * @property {number} attackers      TEAM.* attacking this round in Demolition (0: other modes)
  * @property {number} defenders      TEAM.* defending this round in Demolition (0: other modes)
- * @property {Site|null} site        mapDef.sites[0] in Demolition and Stronghold, null in Classic and Deathmatch
+ * @property {Site|null} site        the objective rect (6.6): mapDef.sites[0] in Demolition, the ACTIVE hardpoint in Stronghold (6.11), null in Classic and Deathmatch
+ * @property {Site|null} nextSite    Stronghold (6.11): the hill the active one rotates to; null in every other mode
+ * @property {number} rotatesAt      Stronghold (6.11): server ms the active hill stops scoring (0 in every other mode)
+ * @property {boolean} inRelocation  Stronghold (6.11): inside the 10 s warning before the switch
  */
 /**
  * The only view of a match a bot brain may use (CONTRACT 6.6). Arrays returned

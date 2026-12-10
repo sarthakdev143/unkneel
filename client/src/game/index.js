@@ -84,6 +84,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     bounty: 0,
     /** The bomb (Demolition, 6.10): its state, kept by the server's events (game/serverEvents.js). */
     bomb: null,
+    /** Stronghold's hill (6.11): its state, kept by the server's events (game/serverEvents.js). */
+    site: null,
     deathInfo: null,
     /** The economy (6.9): the balance, the loss streak, the kit and what was paid for each slot. */
     economy: null,
@@ -120,6 +122,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     handleServerEvent: (ev, snap) => serverEvents.handle(ev, snap, !silent()),
     /** The snapshot's/MatchInfo's bomb (protocol 32), copied in wholesale: the truth each tick. */
     applyBomb: (info, round) => serverEvents?.applyBomb(info, round),
+    /** MatchInfo's site (protocol 33), copied in wholesale: the truth for a joiner. */
+    applySite: (info) => serverEvents?.applySite(info),
     applySmokes: (list, time) => session.applySmokes(list, time),
     setScores: (rows, teamScores) => session.setScores(rows, teamScores),
     beginOffline: (room, you, match) => session.beginOffline(room, you, match),
@@ -467,6 +471,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     getMostWanted: () => (g.match ? g.bounty : 0),
     /** The bomb (Demolition, 6.10): its state as the server's events told it; read it, never write it. */
     getBombState: () => g.bomb,
+    /** Stronghold's hill (6.11): the server's site state, null outside Stronghold; read it, never write it. */
+    getSiteState: () => (g.site && g.site.id ? g.site : null),
     isSweepActive() {
       const team = getTeamOf(g.you);
       for (let i = 0; i < g.sweeps.length; i++) {

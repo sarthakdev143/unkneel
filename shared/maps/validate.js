@@ -165,6 +165,27 @@ export function validateMap(def, opts = {}) {
     if (siteIds.has(s.id)) problems.push(`${tag}: duplicate id "${s.id}"`);
     siteIds.add(s.id);
   });
+  // Hardpoints (Stronghold, 6.11): the hills the active site rotates through. Declared on the
+  // shipped maps (3-4 each); a loose validation pad may declare none, but any it declares are
+  // checked like sites - and a rotation needs at least three to be a rotation worth having.
+  const hardpoints = def.hardpoints || [];
+  if (hardpoints.length > 0 && hardpoints.length < 3) problems.push(`hardpoints: ${hardpoints.length} declared, at least 3 are required`);
+  const hardpointIds = new Set();
+  hardpoints.forEach((s, i) => {
+    const tag = `hardpoint ${i} (${s.id})`;
+    const rect = Array.isArray(s.min) && Array.isArray(s.max) && s.min.length === 2 && s.max.length === 2
+      && s.min.every(Number.isFinite) && s.max.every(Number.isFinite);
+    if (!rect) {
+      problems.push(`${tag}: malformed rectangle`);
+      return;
+    }
+    if (!(s.max[0] > s.min[0] && s.max[1] > s.min[1])) problems.push(`${tag}: degenerate`);
+    if (s.min[0] < b.min[0] || s.max[0] > b.max[0] || s.min[1] < b.min[2] || s.max[1] > b.max[2]) {
+      problems.push(`${tag}: outside the bounds`);
+    }
+    if (hardpointIds.has(s.id)) problems.push(`${tag}: duplicate id "${s.id}"`);
+    hardpointIds.add(s.id);
+  });
   if (!def.cinematic || def.cinematic.length < 2) problems.push('cinematic needs at least 2 shots');
 
   // Spawns.

@@ -111,6 +111,18 @@ export function createCharacters() {
     );
     return bombSceneLoad;
   }
+  /** Stronghold's hill ring and letter (siteMarker.js), loaded with a sitehold match only. */
+  let siteScene = null;
+  let siteSceneLoad = null;
+  function loadSiteScene() {
+    siteSceneLoad ||= import('./siteMarker.js').then(
+      (m) => {
+        if (ctx && !siteScene) siteScene = m.createSiteMarker(ctx, () => worldMapDef);
+      },
+      (err) => ctx?.debug?.reportError?.('characters.site', err),
+    );
+    return siteSceneLoad;
+  }
   const offs = [];
   const lodBudget = { budget: 6 };
   let lodMax = 6;
@@ -226,6 +238,7 @@ export function createCharacters() {
     replay?.end();
     marker?.hide();
     bombScene?.hide();
+    siteScene?.hide();
     worldMapDef = null;
     players?.clear();
     corpses?.clear();
@@ -326,6 +339,7 @@ export function createCharacters() {
       on(EV.MATCH_INCOMING, (p) => {
         if (p?.match && !ctx.session?.offline) loadMarker();
         if (p?.match?.mode === 'bomb' && !ctx.session?.offline) loadBombScene();
+        if (p?.match?.mode === 'sitehold' && !ctx.session?.offline) loadSiteScene();
       });
       on(EV.WORLD_LOADED, (p) => {
         worldMapDef = p?.mapDef || null;
@@ -423,6 +437,7 @@ export function createCharacters() {
       }
       marker?.update(dt, players, ctx.game?.getMostWanted?.() || 0);
       bombScene?.update(dt);
+      siteScene?.update(dt);
       grenades.update(dt);
       // The ammo boxes are the live match's: out of the replay.
       if (replaying) {
@@ -445,6 +460,8 @@ export function createCharacters() {
     loadBountyMarker: () => loadMarker().then(() => marker),
     /** Private (tests, checks): the Demolition site/bomb marker, loaded now; resolves to it. */
     loadBombMarker: () => loadBombScene().then(() => bombScene),
+    /** Private (tests, checks): the Stronghold hill marker, loaded now; resolves to it. */
+    loadSiteMarker: () => loadSiteScene().then(() => siteScene),
     getMuzzleWorld: (playerId, out) => anchorWorld(playerId, 'muzzle', out),
     getHeadWorld: (playerId, out) => anchorWorld(playerId, 'head', out),
     /**
@@ -466,6 +483,8 @@ export function createCharacters() {
       marker = null;
       bombScene?.dispose();
       bombScene = null;
+      siteScene?.dispose();
+      siteScene = null;
       if (ammoDrops) {
         ammoDrops.object.removeFromParent();
         ammoDrops.dispose();

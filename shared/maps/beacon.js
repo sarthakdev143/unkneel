@@ -149,6 +149,8 @@ export function build() {
   spawns(b);
   zones(b);
   b.siteOf('beacon_court');
+  // Stronghold hardpoints (6.11): north headland, beacon court, cliff ledge, rock shelf.
+  b.hardpointOf('north_headland').hardpointOf('beacon_court').hardpointOf('cliff_ledge_c').hardpointOf('rock_shelf');
   // THE FLIGHT: once round the site with the lighthouse always in frame. It starts on the west
   // shore, drops out over the rocks, comes in low over the water (the hero shot: the tower against
   // the last of the sun), runs east past the slipway and the boathouse, climbs the haul road,

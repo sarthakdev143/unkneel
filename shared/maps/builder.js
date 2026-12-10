@@ -147,6 +147,7 @@ export class MapBuilder {
     this._spawns = { alpha: [], bravo: [], ffa: [] };
     this._zones = [];
     this._sites = [];
+    this._hardpoints = [];
     this._openings = [];
     this._ramps = [];
     this._cables = [];
@@ -745,6 +746,19 @@ export class MapBuilder {
   }
 
   /**
+   * A Stronghold hardpoint that is one of the map's zones (6.11): its area is the zone's, so the
+   * two can never drift apart. A shipped map declares 3-4, spread over its contested ground; the
+   * active hill rotates through them. sites[0] stays Demolition's site, unchanged.
+   * @param {string} zoneId
+   */
+  hardpointOf(zoneId) {
+    const z = this._zones.find((q) => q.id === zoneId);
+    if (!z) throw new Error('hardpointOf: no zone ' + zoneId);
+    this._hardpoints.push({ id: z.id, name: z.name, min: [z.min[0], z.min[1]], max: [z.max[0], z.max[1]] });
+    return this;
+  }
+
+  /**
    * The sealed playable volume. Every face of this box must end up covered by
    * player-blocking solids (see seal() / perimeter()), and nothing a player
    * can reach may lie outside it.
@@ -924,6 +938,7 @@ export class MapBuilder {
       spawns: this._spawns,
       zones: this._zones,
       sites: this._sites,
+      hardpoints: this._hardpoints,
       lighting,
       minimap: this._minimap || { minX: b.min[0], minZ: b.min[2], maxX: b.max[0], maxZ: b.max[2] },
       openings: this._openings,

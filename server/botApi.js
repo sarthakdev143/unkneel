@@ -9,6 +9,7 @@ import { getEyePos, zoneCenter } from '../shared/pose.js';
 import { postureOffset } from '../shared/sim/posture.js';
 import { SKILLS } from './bots/skill.js';
 import { heldWeaponId } from '../shared/playerState.js';
+import { hardpointsOf, siteInfo } from './modes/stronghold.js';
 
 /** What a brain that has nothing to say returns. */
 export const IDLE_INPUT = Object.freeze({ buttons: 0, yaw: 0, pitch: 0, slot: 0 });
@@ -86,6 +87,7 @@ export function createBotApi(match) {
   const objectiveView = {
     mode: match.mode.id, state: '', carrierId: 0, x: 0, y: 0, z: 0,
     plantMs: 0, defuseMs: 0, defuseBy: 0, endsAt: 0, attackers: 0, defenders: 0, site: null,
+    nextSite: null, rotatesAt: 0, inRelocation: false,
   };
   const smokeBlocked = (ax, ay, az, bx, by, bz) => segmentBlockedBySmoke(ax, ay, az, bx, by, bz, match.smokes, match.time);
   // What an eye sees: no solid that stops a bullet, no sight blocker (a bush, cloth, a sign
@@ -233,8 +235,22 @@ export function createBotApi(match) {
       objectiveView.attackers = 0;
       objectiveView.defenders = 0;
       objectiveView.site = null;
+      objectiveView.nextSite = null;
+      objectiveView.rotatesAt = 0;
+      objectiveView.inRelocation = false;
       if (mode !== 'bomb' && mode !== 'sitehold') return objectiveView;
       objectiveView.site = (match.mapDef.sites && match.mapDef.sites[0]) || null;
+      if (mode === 'sitehold') {
+        // The errand goes to the ACTIVE hill (6.11); the next hill and the rotation clock ride along.
+        const info = siteInfo(match);
+        if (info) {
+          const hills = hardpointsOf(match.mapDef);
+          objectiveView.site = hills[info.index] || objectiveView.site;
+          objectiveView.nextSite = hills[info.nextIndex] || null;
+          objectiveView.rotatesAt = info.rotatesAt;
+          objectiveView.inRelocation = info.inRelocation;
+        }
+      }
       if (mode === 'bomb' && match.bomb) {
         const b = match.bomb;
         objectiveView.state = b.state;

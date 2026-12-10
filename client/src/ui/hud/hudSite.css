@@ -1,0 +1,38 @@
+/* Stronghold's hill (6.11) on the HUD (site.js): one line under the compass naming the site to
+   hold and its clock, turning into the relocation warning in the last ten seconds. The house
+   label role, typed colours only: no layout work, no backdrop-filter. */
+
+.hud-site {
+  display: none;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--hud-text-2);
+  text-shadow: var(--hud-outline), var(--hud-shadow);
+}
+.hud-site.is-on {
+  display: block;
+}
+.hud-site__row {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--hud-px) * 8);
+}
+/* The relocation warning: the brass the objective work uses elsewhere. */
+.hud-site__word.is-moving {
+  color: var(--hud-accent, #c9a66b);
+}
+/* The hill's own clock: the number face, the width of the numbers. */
+.hud-site__clock {
+  display: none;
+  font-stretch: var(--bl-width-num);
+  color: var(--hud-text);
+}
+.hud-site__clock.is-on {
+  display: inline;
+}

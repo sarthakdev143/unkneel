@@ -1,13 +1,86 @@
-// Stronghold: the site hold (CONTRACT 6.4, 6.11). Two sides fight over one place - the map's
-// site - and the side that holds it scores a point a second. There are no rounds (6.8) and no
-// credits (6.9): the match is one long live phase.
+// Stronghold: the rotating hardpoint (CONTRACT 6.4, 6.11). One hill at a time - a minute on
+// each of the map's hardpoints - and the side that holds the ACTIVE hill scores a point a
+// second. Ten seconds out the next hill is announced (the old one still scores until the
+// switch). There are no rounds (6.8) and no credits (6.9): the match is one long live phase.
 
 // Both sides spawn at random but fair points of the whole map: the mode's spawn list is every
 // spawn the map has, and the spawn picker scores each of them against the living enemies, the
 // hazards and the last death, so nobody spawns in front of a gun.
 
-import { TEAM, PHASE, TICK_MS, HOLD_POINT_MS } from '../../shared/constants.js';
+import { TEAM, PHASE, TICK_MS, HOLD_POINT_MS, HARDPOINT_MS, HARDPOINT_WARN_MS } from '../../shared/constants.js';
+import { mulberry32 } from '../../shared/math.js';
 import { inSite } from '../bomb.js';
+
+/**
+ * The hills a map rotates through: its declared hardpoints, or - on a pad that declares none -
+ * its one site (the old single-hold behaviour, kept so such a map still plays).
+ * @param {any} mapDef @returns {any[]}
+ */
+export function hardpointsOf(mapDef) {
+  if (mapDef && Array.isArray(mapDef.hardpoints) && mapDef.hardpoints.length > 0) return mapDef.hardpoints;
+  return (mapDef && mapDef.sites) || [];
+}
+
+/**
+ * The rotation state (match.siteRot), made once: the visit order is the map's hills shuffled by
+ * the match seed (mulberry32, so the same seed replays the same match), and the clock starts
+ * with the live phase. Read it, never keep it.
+ * @param {import('../match.js').Match} match
+ */
+function rotationOf(match) {
+  let rot = match.siteRot;
+  if (!rot) {
+    const hills = hardpointsOf(match.mapDef);
+    const order = hills.map((_, i) => i);
+    const rnd = mulberry32((match.seed >>> 0) || 1);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      const t = order[i];
+      order[i] = order[j];
+      order[j] = t;
+    }
+    rot = match.siteRot = { order, pos: 0, rotatesAt: 0, warned: false, started: false };
+  }
+  if (!rot.started && match.phase === PHASE.LIVE) {
+    rot.started = true;
+    rot.rotatesAt = match.time + HARDPOINT_MS;
+  }
+  return rot;
+}
+
+/**
+ * The hill scoring now, or null outside Stronghold / on a map with no hill at all.
+ * @param {import('../match.js').Match} match @returns {any|null}
+ */
+export function activeHardpoint(match) {
+  if (!match || !match.mode || match.mode.id !== 'sitehold') return null;
+  const hills = hardpointsOf(match.mapDef);
+  if (hills.length === 0) return null;
+  const rot = rotationOf(match);
+  return hills[rot.order[rot.pos]];
+}
+
+/**
+ * MatchInfo.site for this match (6.11): the active hill, its next and when it rotates, for a
+ * joiner. Null outside Stronghold.
+ * @param {import('../match.js').Match} match @returns {import('../../shared/types.js').SiteInfo|null}
+ */
+export function siteInfo(match) {
+  if (!match || !match.mode || match.mode.id !== 'sitehold') return null;
+  const hills = hardpointsOf(match.mapDef);
+  if (hills.length === 0) return null;
+  const rot = rotationOf(match);
+  const active = rot.order[rot.pos];
+  const next = rot.order[(rot.pos + 1) % rot.order.length];
+  const a = hills[active];
+  const n = hills[next];
+  return {
+    id: a.id, name: a.name, min: [a.min[0], a.min[1]], max: [a.max[0], a.max[1]], index: active,
+    nextId: n.id, nextName: n.name, nextMin: [n.min[0], n.min[1]], nextMax: [n.max[0], n.max[1]], nextIndex: next,
+    rotatesAt: Math.round(rot.rotatesAt),
+    inRelocation: rot.started ? (rot.warned || match.time >= rot.rotatesAt - HARDPOINT_WARN_MS) : false,
+  };
+}
 
 /** Reused by getWinner (called every live tick): read it, never keep it. */
 const _winner = { done: false, reason: 'time', draw: false, winnerTeam: TEAM.NONE, winnerId: 0 };
@@ -80,21 +153,41 @@ export const stronghold = {
   onKill() {},
 
   /**
-   * The hold (6.11): a side with a living player inside the site and no enemy inside it holds the
-   * site, and scores a point a second while it does. The hold that ends gives its unfinished
-   * second back: a point is for a whole second of holding.
+   * The hold (6.11): the rotation first (the 10 s warning, then the switch, which gives any
+   * unfinished hold-second back), then the hold itself - a side with a living player inside
+   * the ACTIVE hill and no enemy inside it scores a point a second while it does.
    * @param {import('../match.js').Match} match
    */
   step(match) {
     if (match.phase !== PHASE.LIVE) return;
-    const site = match.mapDef.sites && match.mapDef.sites[0];
-    if (!site) return;
+    const hills = hardpointsOf(match.mapDef);
+    if (hills.length === 0) return;
+    const rot = rotationOf(match);
+    const activeIdx = () => rot.order[rot.pos];
+    const nextIdx = () => rot.order[(rot.pos + 1) % rot.order.length];
+    if (!rot.warned && match.time >= rot.rotatesAt - HARDPOINT_WARN_MS) {
+      rot.warned = true;
+      match.emit({ type: 'sitechange', site: activeIdx(), next: nextIdx(), warn: true, rotatesAt: Math.round(rot.rotatesAt) });
+    }
+    while (match.time >= rot.rotatesAt) {
+      rot.pos = (rot.pos + 1) % rot.order.length;
+      rot.rotatesAt += HARDPOINT_MS;
+      rot.warned = false;
+      match.holdMs[0] = 0;
+      match.holdMs[1] = 0;
+      match.emit({ type: 'sitechange', site: activeIdx(), next: nextIdx(), warn: false, rotatesAt: Math.round(rot.rotatesAt) });
+      if (match.time >= rot.rotatesAt - HARDPOINT_WARN_MS && match.time < rot.rotatesAt) {
+        rot.warned = true;
+        match.emit({ type: 'sitechange', site: activeIdx(), next: nextIdx(), warn: true, rotatesAt: Math.round(rot.rotatesAt) });
+      }
+    }
+    const site = hills[activeIdx()];
     let alpha = 0;
     let bravo = 0;
     for (const p of match.players.values()) {
       if (!p.hasEntity || !p.state.alive) continue;
-      // Inside the site means on its floor (6.11): a player a storey above its rectangle holds nothing.
-      if (!inSite(match.mapDef, p.state.x, p.state.z, p.state.y)) continue;
+      // Inside the hill means on its floor (6.11): a player a storey above its rectangle holds nothing.
+      if (!inSite(match.mapDef, p.state.x, p.state.z, p.state.y, site)) continue;
       if (p.state.team === TEAM.ALPHA) alpha += 1;
       else if (p.state.team === TEAM.BRAVO) bravo += 1;
     }

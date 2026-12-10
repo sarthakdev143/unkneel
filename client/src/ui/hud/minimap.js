@@ -181,7 +181,7 @@ export function createMinimap(hud) {
     }
   }
 
-  function draw(S, remotes, sweep, wanted, bomb) {
+  function draw(S, remotes, sweep, wanted, bomb, hill) {
     // The circle's centre: the middle of the square above the foot.
     const c = px / 2;
     const cy = (px - FOOT * unit) / 2;
@@ -232,34 +232,49 @@ export function createMinimap(hud) {
       g.globalAlpha = 1;
     }
 
+    // World -> screen under the dial's rotation (shared by the objective rects below).
+    const proj = (wx, wz) => {
+      const dx = wx - view.x;
+      const dz = wz - view.z;
+      return [c + (dx * cos - dz * sin) * ppm, cy + (dx * sin + dz * cos) * ppm];
+    };
+    const drawRect = (min, max, letter, dashed) => {
+      const [sx0, sz0] = proj(min[0], min[1]);
+      const [sx1, sz1] = proj(max[0], max[1]);
+      const scx = (sx0 + sx1) / 2;
+      const scy = (sz0 + sz1) / 2;
+      if (Math.abs(scx - c) >= radius * 1.6 || Math.abs(scy - cy) >= radius * 1.6) return;
+      const x = Math.min(sx0, sx1);
+      const y = Math.min(sz0, sz1);
+      const w = Math.abs(sx1 - sx0);
+      const hgt = Math.abs(sz1 - sz0);
+      g.globalAlpha = dashed ? 0.06 : 0.16;
+      g.fillStyle = wantedInk;
+      g.fillRect(x, y, w, hgt);
+      g.globalAlpha = dashed ? 0.55 : 0.9;
+      g.strokeStyle = wantedInk;
+      g.lineWidth = Math.max(1, unit);
+      if (dashed) g.setLineDash([4 * unit, 3 * unit]);
+      g.strokeRect(x, y, w, hgt);
+      g.setLineDash([]);
+      g.globalAlpha = 1;
+      g.fillStyle = wantedInk;
+      g.font = `600 condensed ${Math.round(13 * unit)}px ${font}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(letter, scx, scy);
+    };
+
     // Demolition's site (6.10): the objective rect and its letter, whenever it is in range, so
     // nobody has to guess where to plant. Drawn under the blips.
     const site = mapDef && mapDef.sites && mapDef.sites[0];
-    if (bomb && site) {
-      const proj = (wx, wz) => {
-        const dx = wx - view.x;
-        const dz = wz - view.z;
-        return [c + (dx * cos - dz * sin) * ppm, cy + (dx * sin + dz * cos) * ppm];
-      };
-      const [sx0, sz0] = proj(site.min[0], site.min[1]);
-      const [sx1, sz1] = proj(site.max[0], site.max[1]);
-      const scx = (sx0 + sx1) / 2;
-      const scy = (sz0 + sz1) / 2;
-      if (Math.abs(scx - c) < radius * 1.6 && Math.abs(scy - cy) < radius * 1.6) {
-        g.globalAlpha = 0.16;
-        g.fillStyle = wantedInk;
-        g.fillRect(Math.min(sx0, sx1), Math.min(sz0, sz1), Math.abs(sx1 - sx0), Math.abs(sz1 - sz0));
-        g.globalAlpha = 0.9;
-        g.strokeStyle = wantedInk;
-        g.lineWidth = Math.max(1, unit);
-        g.strokeRect(Math.min(sx0, sx1), Math.min(sz0, sz1), Math.abs(sx1 - sx0), Math.abs(sz1 - sz0));
-        g.globalAlpha = 1;
-        g.fillStyle = wantedInk;
-        g.font = `600 condensed ${Math.round(13 * unit)}px ${font}`;
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText('A', scx, scy);
-      }
+    if (bomb && site) drawRect(site.min, site.max, 'A', false);
+
+    // Stronghold's hill (6.11): the active rect and its letter for both sides, always; in the
+    // relocation warning the next hill is outlined dashed and labelled NEXT.
+    if (hill) {
+      drawRect(hill.min, hill.max, 'ABCD'[hill.index] || '?', false);
+      if (hill.inRelocation) drawRect(hill.nextMin, hill.nextMax, 'NEXT', true);
     }
 
     const edge = radius - 6 * unit;
@@ -374,6 +389,7 @@ export function createMinimap(hud) {
       setSweep(sweep);
       const wanted = S.game.getMostWanted?.() || 0;
       const bomb = S.game.getBombState?.() || null;
+      const hill = S.game.getSiteState?.() || null;
       if (wanted !== wantedOf) {
         wantedOf = wanted;
         wantedSlot = -1;
@@ -403,6 +419,10 @@ export function createMinimap(hud) {
         sig = (Math.imul(sig, 31) + Math.round((bomb.z || 0) * 16)) | 0;
         sig = (Math.imul(sig, 31) + (bomb.state ? bomb.state.length : 0)) | 0;
       }
+      if (hill) {
+        sig = (Math.imul(sig, 31) + (hill.index | 0) * 4 + (hill.nextIndex | 0)) | 0;
+        sig = (Math.imul(sig, 31) + (hill.inRelocation ? 1 : 0)) | 0;
+      }
       let animating = sweep;
       for (let i = 0; i < remotes.length; i++) {
         const r = remotes[i];
@@ -417,7 +437,7 @@ export function createMinimap(hud) {
       }
       if ((animating || sig !== lastSig) && S.now - lastDrawAt >= MIN_REDRAW_MS) {
         lastDrawAt = S.now;
-        draw(S, remotes, sweep, wanted, bomb);
+        draw(S, remotes, sweep, wanted, bomb, hill);
         // One more frame after the last animated one clears a faded ping.
         lastSig = animating ? NaN : sig;
       }

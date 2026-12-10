@@ -225,6 +225,8 @@ export function build() {
   b.zone('east', 'EAST YARD', [7, -4], [22, 7]);
   b.zone('platform', 'PLATFORM', [7, 7], [22, 16]);
   b.siteOf('apron');
+  // Stronghold hardpoints (6.11): north lane, apron, south lane, east yard.
+  b.hardpointOf('north').hardpointOf('apron').hardpointOf('south').hardpointOf('east');
 
   b.cinematic([
     { pos: [-19, 6.5, 13], look: [0, 1.2, 0] },
