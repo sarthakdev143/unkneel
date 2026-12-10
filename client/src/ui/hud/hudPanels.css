@@ -22,6 +22,36 @@
   text-transform: none;
   text-shadow: var(--hud-shadow);
 }
+/* Team voice (PROTOCOL 38): hidden until enabled; the dot is red while your mic is live,
+   lit while a teammate speaks, and the text names the speakers (or the cap refusal). */
+.hud-chat__mic {
+  display: none;
+  align-items: center;
+  gap: calc(var(--hud-px) * 6);
+  margin-bottom: calc(var(--hud-px) * 4);
+}
+.hud-chat__mic.is-on {
+  display: flex;
+}
+.hud-chat__micdot {
+  width: calc(var(--hud-px) * 7);
+  height: calc(var(--hud-px) * 7);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+  flex: none;
+}
+.hud-chat__micdot.is-speaking {
+  background: var(--bl-accent, #d8e2ea);
+}
+.hud-chat__micdot.is-live {
+  background: #e0483c;
+}
+.hud-chat__mictext {
+  overflow-wrap: anywhere;
+}
+.hud-chat__mictext:empty {
+  display: none;
+}
 .hud-chat__log {
   display: flex;
   flex-direction: column-reverse;

@@ -1,0 +1,196 @@
+// Team voice client logic that does not need a browser: the pure roster plan
+// (who to mesh with, who offers), the mic-live rule, settings/bindings rows,
+// and the peer lifecycle against fake RTCPeerConnections. The real mic path
+// (getUserMedia, echo, two-headset audio) cannot run in CI: it needs the
+// owner's Chrome test listed in docs/CONTRACT.md 4.2.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  planVoicePeers, diffVoicePeers, micLiveOf, createVoiceChat, VOICE_PEER_CAP,
+} from '../client/src/voice/voiceChat.js';
+import { DEFAULT_BINDINGS, ACTION_IDS, cleanBindings } from '../client/src/core/bindings.js';
+import { createSettings } from '../client/src/core/settings.js';
+import { SETTING_ROWS, SETTINGS_CATEGORIES, visibleRows } from '../client/src/ui/shell/settingsModel.js';
+
+const P = (id, team, isBot = false) => ({ id, team, isBot });
+
+test('the roster plan meshes same-team humans only, and the lower id offers', () => {
+  const roster = [P(1, 1), P(2, 1), P(3, 2), P(4, 1), P(5, 1, true), P(6, 0)];
+  const mine = planVoicePeers(roster, 2);
+  assert.equal(mine.tooMany, false);
+  assert.equal(mine.teamHumans, 3, 'bots and enemies do not count toward the cap');
+  assert.deepEqual(mine.peers, [1, 4]);
+  assert.deepEqual(mine.initiate, [4], 'id 2 offers to a higher id, awaits the lower id\'s offer');
+});
+
+test('past the cap there is no mesh at all (tooMany); exactly at the cap is fine', () => {
+  const atCap = Array.from({ length: VOICE_PEER_CAP }, (_, i) => P(i + 1, 1));
+  assert.equal(planVoicePeers(atCap, 1).tooMany, false);
+  assert.equal(planVoicePeers(atCap, 1).peers.length, VOICE_PEER_CAP - 1);
+  const over = [...atCap, P(VOICE_PEER_CAP + 1, 1)];
+  const plan = planVoicePeers(over, 1);
+  assert.equal(plan.tooMany, true);
+  assert.deepEqual(plan.peers, []);
+  assert.equal(plan.teamHumans, VOICE_PEER_CAP + 1);
+});
+
+test('Deathmatch (team 0 for everyone) plans against the whole room, capped the same', () => {
+  const roster = [P(1, 0), P(2, 0), P(3, 0)];
+  assert.deepEqual(planVoicePeers(roster, 3).peers, [1, 2]);
+  assert.deepEqual(planVoicePeers(roster, 99).peers, [], 'not in the roster: no peers');
+});
+
+test('roster diffs connect only newcomers and disconnect only departures', () => {
+  assert.deepEqual(diffVoicePeers([1, 4], [4, 7]), { connect: [7], disconnect: [1] });
+  assert.deepEqual(diffVoicePeers([1, 4], [1, 4]), { connect: [], disconnect: [] });
+  assert.deepEqual(diffVoicePeers([], [3]), { connect: [3], disconnect: [] });
+});
+
+test('mic-live: master toggle gates everything, PTT gates unless open-mic', () => {
+  assert.equal(micLiveOf({ enabled: false, openMic: true, pttHeld: true }), false);
+  assert.equal(micLiveOf({ enabled: true, openMic: false, pttHeld: false }), false);
+  assert.equal(micLiveOf({ enabled: true, openMic: false, pttHeld: true }), true);
+  assert.equal(micLiveOf({ enabled: true, openMic: true, pttHeld: false }), true);
+});
+
+test('bindings: voice is KeyB push-to-talk and B was free', () => {
+  assert.ok(ACTION_IDS.includes('voice'));
+  assert.deepEqual(DEFAULT_BINDINGS.voice, ['KeyB']);
+  for (const [action, codes] of Object.entries(DEFAULT_BINDINGS)) {
+    if (action !== 'voice') assert.ok(!codes.includes('KeyB'), `${action} must not also hold KeyB by default`);
+  }
+  assert.deepEqual(cleanBindings({}).voice, ['KeyB'], 'an old profile gains the default');
+  assert.deepEqual(cleanBindings({ voice: [] }).voice, [], 'an emptied slot stays empty');
+});
+
+// ---- peer lifecycle against fakes (no real media) ---------------------------
+
+function fakeTrack() {
+  return {
+    kind: 'audio', enabled: true, stopped: false,
+    stop() { this.stopped = true; },
+  };
+}
+class FakePC {
+  constructor() {
+    FakePC.instances.push(this);
+    this.localDescription = null;
+    this.remoteDescription = null;
+    this.tracks = [];
+    this.ice = [];
+    this.closed = false;
+    this.onicecandidate = null;
+    this.ontrack = null;
+  }
+  addTrack(t) { this.tracks.push(t); }
+  async createOffer() { return { type: 'offer', sdp: 'fake-offer' }; }
+  async createAnswer() { return { type: 'answer', sdp: 'fake-answer' }; }
+  async setLocalDescription(d) { this.localDescription = d; }
+  async setRemoteDescription(d) { this.remoteDescription = d; }
+  async addIceCandidate(c) { this.ice.push(c); }
+  close() { this.closed = true; }
+}
+FakePC.instances = [];
+
+function fakeAudioCtx() {
+  const analyser = {
+    fftSize: 2048,
+    getByteTimeDomainData(arr) { arr.fill(140); }, // clearly above the speaking RMS bar
+  };
+  return { createAnalyser: () => analyser, createMediaStreamSource: () => ({ connect() {} }) };
+}
+
+function makeSide(id, roster) {
+  const sent = [];
+  const elements = [];
+  const track = fakeTrack();
+  const stream = { getTracks: () => [track] };
+  const states = [];
+  const voice = createVoiceChat({
+    send: (kind, to, data) => sent.push({ kind, to, data }),
+    mediaDevices: { getUserMedia: async () => stream },
+    PeerConnection: FakePC,
+    document: {
+      createElement: () => {
+        const el = { srcObject: null, autoplay: false, played: false, removed: false, play() { this.played = true; return Promise.resolve(); }, remove() { this.removed = true; } };
+        elements.push(el);
+        return el;
+      },
+    },
+    createAudioContext: fakeAudioCtx,
+    onState: (s) => states.push(s),
+  });
+  return { id, sent, elements, track, voice, states, roster };
+}
+
+test('two enabled sides negotiate: lower id offers, answers flow, audio attaches, speaking polls', async () => {
+  FakePC.instances.length = 0;
+  const roster = [P(1, 1), P(2, 1)];
+  const A = makeSide(1, roster);
+  const B = makeSide(2, roster);
+  // Wire A -> B and B -> A through the shape of S2C.VOICE.
+  const pump = async (from, to) => {
+    for (const m of from.sent.splice(0)) await to.voice.handleSignal({ from: from.id, kind: m.kind, data: m.data });
+  };
+  assert.equal(await A.voice.enable(), true);
+  assert.equal(await B.voice.enable(), true);
+  A.voice.setRoster(roster, 1);
+  B.voice.setRoster(roster, 2);
+  await new Promise((r) => setImmediate(r)); // connect() offers on a microtask, like a real PC
+  await pump(A, B); // the offer
+  await pump(B, A); // the answer
+  await new Promise((r) => setImmediate(r));
+  assert.ok(A.sent.length === 0 && B.sent.length === 0, 'no offer loop');
+  assert.equal(FakePC.instances.length, 2, 'one peer connection each');
+  const [pcA, pcB] = FakePC.instances;
+  assert.equal(pcA.remoteDescription?.type, 'answer');
+  assert.equal(pcB.remoteDescription?.type, 'offer');
+  // A remote stream arriving plays through its own audio element.
+  const remote = { getTracks: () => [] };
+  pcA.ontrack({ streams: [remote] });
+  assert.ok(A.elements.some((e) => e.srcObject === remote && e.played));
+  // Speaking poll reads the analyser of the remote stream.
+  assert.deepEqual(A.voice.pollSpeaking(), [2]);
+  assert.equal(A.voice.micLive(), false, 'PTT default: mic muted until the key is held');
+  A.voice.setPushToTalk(true);
+  assert.equal(A.voice.micLive(), true);
+  assert.equal(A.track.enabled, true);
+  A.voice.setPushToTalk(false);
+  assert.equal(A.track.enabled, false);
+});
+
+test('a disabled side never opens the mic and ignores offers; disable stops tracks and says leave', async () => {
+  FakePC.instances.length = 0;
+  const roster = [P(1, 1), P(2, 1)];
+  const A = makeSide(1, roster);
+  const B = makeSide(2, roster);
+  await A.voice.enable();
+  A.voice.setRoster(roster, 1);
+  await new Promise((r) => setImmediate(r));
+  const offer = A.sent.find((m) => m.kind === 'offer');
+  assert.ok(offer, 'the enabled side offered');
+  await B.voice.handleSignal({ from: 1, kind: offer.kind, data: offer.data });
+  assert.equal(FakePC.instances.length, 1, 'the disabled side built no peer connection');
+  assert.deepEqual(B.sent, [], 'and answered nothing');
+  const pc = FakePC.instances[0];
+  A.voice.disable();
+  assert.ok(A.track.stopped, 'disable stops the mic track');
+  assert.ok(pc.closed, 'and closes the peer connection');
+  assert.ok(A.sent.some((m) => m.kind === 'leave' && m.to === 2), 'the peer is told to drop us');
+});
+
+test('settings: voice rows default off and sit in Sound, open-mic under the master toggle', () => {
+  const s = createSettings({ storage: null });
+  assert.equal(s.get('voice'), false);
+  assert.equal(s.get('voiceOpenMic'), false);
+  s.set('voice', 'yes');
+  assert.equal(s.get('voice'), false, 'junk does not open the mic setting');
+  s.set('voice', true);
+  assert.equal(s.get('voice'), true);
+  const sound = SETTINGS_CATEGORIES.find((c) => c.id === 'sound');
+  assert.ok(sound.rows.includes('voice') && sound.rows.includes('voiceOpenMic'));
+  assert.equal(SETTING_ROWS.voiceOpenMic.parent, 'voice');
+  const shown = (voiceOn) => visibleRows('sound', { devices: {}, get: (k) => (k === 'voice' ? voiceOn : false), platformProvides: null }).map((r) => r.key);
+  assert.ok(!shown(false).includes('voiceOpenMic'), 'open-mic hides while voice is off');
+  assert.ok(shown(true).includes('voiceOpenMic'));
+});

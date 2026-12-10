@@ -15,7 +15,7 @@ import {
   PROTOCOL_VERSION, TICK_MS, BUTTON_MASK, PITCH_LIMIT, MAX_CMDS_PER_MESSAGE, MAX_SEQ, NAME_MIN, NAME_MAX, CHAT_MAX,
   ROOM_CODE_LENGTH, ROOM_CODE_ALPHABET, MODE, MODE_IDS, SCORE_LIMITS, DEFAULT_SCORE_LIMIT, TIME_LIMITS,
   DEFAULT_TIME_LIMIT, DEFAULT_TIME_LIMIT_BY_MODE, DEMOLITION_ROUNDS, DEFAULT_DEMOLITION_ROUNDS,
-  DEFAULT_BOT_COUNT, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, MAX_BOTS, KNIFE_SLOT,
+  DEFAULT_BOT_COUNT, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, MAX_BOTS, KNIFE_SLOT, VOICE_KINDS,
 } from './constants.js';
 import { wrapAngle, clamp } from './math.js';
 import { PLAYER_STATE_FIELDS, createPlayerState, heldWeaponId } from './playerState.js';
@@ -61,6 +61,7 @@ export const C2S = Object.freeze({
   // The contextual ping (4.5): a crosshair point for the sender's team. Not `ping`: that name is
   // the hot RTT message above, which exists only as an array frame.
   CONTEXT_PING: 'contextPing',
+  VOICE: 'voice',
 });
 /**
  * The portals a `hello` may name (`hello.portal`, CONTRACT 4.2): a page on one says so, for the server's
@@ -94,6 +95,7 @@ export const S2C = Object.freeze({
   BOMB_EXPLODE: 'bombexplode',
   // The contextual ping (4.5), relayed to the pinger's team only: {by, name, x, y, z, kind}.
   CONTEXT_PING: 'contextPing',
+  VOICE: 'voice',
 });
 /** First element of the array-encoded hot messages. */
 export const HOT = Object.freeze({ INPUT: 1, PING: 2, SNAPSHOT: 3, PONG: 4 });
@@ -1179,6 +1181,9 @@ const CLIENT_CHECKS = {
   [C2S.BACK_TO_ROOM]: () => null,
   [C2S.HOLD_RESPAWN]: (m) => (typeof m.on === 'boolean' ? null : 'on: boolean required'),
   [C2S.CONTEXT_PING]: (m) => (Number.isFinite(m.x) && Number.isFinite(m.y) && Number.isFinite(m.z) ? null : 'x, y, z: finite numbers required'),
+  // Team voice signalling (4.2): `data` is the RTCSessionDescription / RTCIceCandidate JSON the
+  // peer produced; the server shape-checks it here and bounds its size in server/validate.js.
+  [C2S.VOICE]: (m) => (!VOICE_KINDS.includes(m.kind) ? 'kind: offer, answer, ice or leave' : !Number.isInteger(m.to) ? 'to: playerId required' : m.kind === 'leave' ? (m.data === undefined || m.data === null || isObj(m.data) ? null : 'data: object expected') : !isObj(m.data) ? 'data: object required' : (m.kind === 'ice' ? (m.data.candidate === undefined || m.data.candidate === null || typeof m.data.candidate === 'string' ? null : 'data.candidate: string expected') : (!isObj(m.data) || m.data.type !== m.kind || typeof m.data.sdp !== 'string' || m.data.sdp.length === 0 ? `data: a ${m.kind} description expected` : null))),
 };
 
 /**

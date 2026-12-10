@@ -261,7 +261,7 @@ test('controls: one list in four groups, Combat first with Reload third; one act
   assert.equal(groups.combat[2].id, 'reload', 'Reload is the third line of the list');
   assert.deepEqual(labels('movement'), ['Move forward', 'Strafe left', 'Move back', 'Strafe right', 'Sprint', 'Crouch / Slide', 'Jump', 'Lean left', 'Lean right', 'Look']);
   assert.deepEqual(labels('weapons'), ['Primary', 'Sidearm', 'Knife', 'Switch weapon', 'Next weapon', 'Previous weapon', 'Zoom in', 'Zoom out']);
-  assert.deepEqual(labels('interface'), ['Scoreboard', 'Chat (all)', 'Chat (team)', 'Ping', 'Loadout', 'Mute sound', 'Fullscreen toggle', 'Spectate next player', 'Pause']);
+  assert.deepEqual(labels('interface'), ['Scoreboard', 'Chat (all)', 'Chat (team)', 'Ping', 'Push to talk (team voice)', 'Loadout', 'Mute sound', 'Fullscreen toggle', 'Spectate next player', 'Pause']);
   assert.equal(groups.movement.at(-1).fixed, 'Mouse');
   assert.equal(groups.interface.at(-1).fixed, 'Esc');
   // Notes are sentences.

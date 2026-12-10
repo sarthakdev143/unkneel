@@ -100,6 +100,10 @@ const SCHEMA = {
   aimFeel: oneOf(AIM_FEELS, AIM_FEEL_DEFAULT),
   // What the local player sees and hears of their own gun (shared/gunFeel.js): Heavy, the only feel (version 6).
   gunFeel: oneOf(GUN_FEELS, GUN_FEEL_DEFAULT),
+  // Team voice (PROTOCOL 38): both off by default; `voice` is the only key that may open the
+  // microphone (client/src/voice/voiceChat.js, loaded on first enable, never at boot).
+  voice: bool(false),
+  voiceOpenMic: bool(false),
   bindings: { def: defaultBindings(), clean: (v) => cleanBindings(v) },
 };
 

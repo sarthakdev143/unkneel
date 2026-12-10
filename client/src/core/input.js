@@ -114,6 +114,8 @@ export function createInput({ ctx, win, doc }) {
   let chatOpen = false;
   let gestureSeen = false;
   let scoreboardDown = false;
+  /** Push-to-talk (`voice`, PROTOCOL 38) is held, not tapped: its release is delivered like the scoreboard's. */
+  let voiceDown = false;
   let lastWheelAt = -1e9;
   /** @type {'kbm'|'gamepad'|'touch'} whichever device was used last. Pointer lock follows kbm. */
   let activeDevice = 'kbm';
@@ -218,6 +220,7 @@ export function createInput({ ctx, win, doc }) {
         lookX = 0;
         lookY = 0;
         releaseScoreboard();
+        releaseVoice();
       }
     }
     return mode;
@@ -406,6 +409,7 @@ export function createInput({ ctx, win, doc }) {
       default:
         if (UI_ACTIONS.has(action)) {
           if (action === 'scoreboard') scoreboardDown = true;
+          if (action === 'voice') voiceDown = true;
           emitAction(action, true);
         }
     }
@@ -749,11 +753,18 @@ export function createInput({ ctx, win, doc }) {
     emitAction('scoreboard', false);
   }
 
+  function releaseVoice() {
+    if (!voiceDown) return;
+    voiceDown = false;
+    emitAction('voice', false);
+  }
+
   function onKeyUp(e) {
     const code = e.code;
     heldCodes.delete(code);
     // The release of the scoreboard is always delivered so it can never stick.
     if (scoreboardDown && actionsOf(code)?.includes('scoreboard') && !isHeld('scoreboard')) releaseScoreboard();
+    if (voiceDown && actionsOf(code)?.includes('voice') && !isHeld('voice')) releaseVoice();
   }
 
   function nowMs() {
@@ -896,6 +907,7 @@ export function createInput({ ctx, win, doc }) {
     sprintLatched = false;
     tacLatched = false;
     releaseScoreboard();
+    releaseVoice();
     for (const [action, sources] of virtualSources) {
       for (const source of sources) setVirtualAction(source, action, false);
     }

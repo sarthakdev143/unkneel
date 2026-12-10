@@ -434,11 +434,13 @@ test('validateClientMessage accepts every well-formed client message and rejects
     { t: 'buy', slot: 'primary', id: 'kr7' },
     { t: 'buy', slot: 'tactical', id: 'flash' },
     { t: 'contextPing', x: 1, y: 2, z: 3 },
+    { t: 'voice', kind: 'offer', to: 2, data: { type: 'offer', sdp: 'v=0' } },
+    { t: 'voice', kind: 'leave', to: 2 },
     decode(encodePing(5)),
     decode(encodeInput([{ seq: 1, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 }])),
   ];
   for (const m of good) assert.equal(validateClientMessage(m), null, JSON.stringify(m));
   assert.deepEqual(good.map((m) => m.t).filter((t, i, a) => a.indexOf(t) === i).sort(), Object.values(C2S).sort(), 'every C2S type is covered');
-  const bad = [null, {}, { t: 'welcome' }, { t: 'hello' }, { t: 'hello', v: PROTOCOL_VERSION, build: 7 }, { t: 'createRoom' }, { t: 'createRoom', name: 'a', settings: 5 }, { t: 'joinRoom', name: 'a' }, { t: 'setTeam', team: 3 }, { t: 'setLoadout' }, { t: 'updateSettings', settings: [] }, { t: 'kick', id: 'x' }, { t: 'chat' }, { t: 'chat', text: 'a', team: 1 }, { t: 'toString' }, { t: 'equip', kind: 'camo' }, { t: 'saveLoadout', slot: 'a', loadout: {} }, { t: 'saveLoadout', slot: 1 }, { t: 'setReady', ready: 1 }, { t: 'playAgain' }, { t: 'playAgain', name: 'a', loadout: 5 }, { t: 'holdRespawn' }, { t: 'holdRespawn', on: 1 }, { t: 'buy', id: 'kr7' }, { t: 'buy', slot: 1, id: 'kr7' }, { t: 'buy', slot: 'primary' }, { t: 'buy', slot: 'primary', id: 7 }, { t: 'contextPing', x: NaN, y: 0, z: 0 }, { t: 'contextPing', x: 1, y: 2 }];
+  const bad = [null, {}, { t: 'welcome' }, { t: 'hello' }, { t: 'hello', v: PROTOCOL_VERSION, build: 7 }, { t: 'createRoom' }, { t: 'createRoom', name: 'a', settings: 5 }, { t: 'joinRoom', name: 'a' }, { t: 'setTeam', team: 3 }, { t: 'setLoadout' }, { t: 'updateSettings', settings: [] }, { t: 'kick', id: 'x' }, { t: 'chat' }, { t: 'chat', text: 'a', team: 1 }, { t: 'toString' }, { t: 'equip', kind: 'camo' }, { t: 'saveLoadout', slot: 'a', loadout: {} }, { t: 'saveLoadout', slot: 1 }, { t: 'setReady', ready: 1 }, { t: 'playAgain' }, { t: 'playAgain', name: 'a', loadout: 5 }, { t: 'holdRespawn' }, { t: 'holdRespawn', on: 1 }, { t: 'voice', kind: 'offer', to: 2 }, { t: 'voice', kind: 'answer', to: 2, data: { type: 'offer', sdp: 'v=0' } }, { t: 'voice', kind: 'bogus', to: 2, data: {} }, { t: 'buy', id: 'kr7' }, { t: 'buy', slot: 1, id: 'kr7' }, { t: 'buy', slot: 'primary' }, { t: 'buy', slot: 'primary', id: 7 }, { t: 'contextPing', x: NaN, y: 0, z: 0 }, { t: 'contextPing', x: 1, y: 2 }];
   for (const m of bad) assert.notEqual(validateClientMessage(m), null, JSON.stringify(m));
 });

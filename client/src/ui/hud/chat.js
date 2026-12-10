@@ -13,6 +13,15 @@ const TONE = { self: 'is-self', friendly: 'is-friendly', hostile: 'is-hostile', 
 
 export function createChat(hud) {
   const el = h('div', 'hud-chat', hud.fade);
+  // Team voice (PROTOCOL 38): the mic-live dot sits above the log, lit while the mic is
+  // live; beside it, the names of teammates speaking right now (EV.VOICE_STATE).
+  const mic = h('div', 'hud-chat__mic', el);
+  const micDot = h('span', 'hud-chat__micdot', mic);
+  const micText = h('span', 'hud-chat__mictext', mic);
+  const setMicOn = flag(mic, 'is-on');
+  const setMicLive = flag(micDot, 'is-live');
+  const setMicSpeaking = flag(micDot, 'is-speaking');
+  const setMicText = textCell(micText);
   const log = h('div', 'hud-chat__log', el);
   const lines = [];
   for (let i = 0; i < LINES; i++) {
@@ -156,6 +165,13 @@ export function createChat(hud) {
   hud.on(EV.CHAT, (p) => {
     if (hud.isShown()) push(p);
   });
+  hud.on(EV.VOICE_STATE, (p) => {
+    const speaking = Array.isArray(p?.speaking) ? p.speaking : [];
+    setMicOn(!!p?.enabled || p?.micLive || speaking.length > 0);
+    setMicLive(!!p?.micLive);
+    setMicSpeaking(speaking.length > 0);
+    setMicText(p?.tooMany ? 'Too many speakers' : speaking.map((id) => p.names?.[id] || '').filter(Boolean).join(', '));
+  });
   hud.on(EV.INPUT_ACTION, (p) => {
     if (!p.down) return;
     if (p.action === 'chat_all') openField(false);
@@ -186,6 +202,10 @@ export function createChat(hud) {
       closeField(false);
     },
     reset() {
+      setMicOn(false);
+      setMicLive(false);
+      setMicSpeaking(false);
+      setMicText('');
       closeField(false);
       for (const ln of lines) {
         ln.setOn(false);

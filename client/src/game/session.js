@@ -44,6 +44,66 @@ export function createSession(g) {
   const ROOM_REFUSALS = new Set([ERR.NAME_INVALID, ERR.ROOM_NOT_FOUND, ERR.ROOM_FULL, ERR.ALREADY_IN_ROOM, ERR.SERVER_FULL, ERR.RATE_LIMIT, ERR.NOT_ALLOWED, ERR.MAP_UNAVAILABLE, ERR.BAD_SETTINGS]);
 
   const send = (type, fields) => (g.offline ? false : ctx.net?.send(encode(type, fields)));
+
+  // Team voice (PROTOCOL 38, client/src/voice/voiceChat.js): the chunk is imported on the
+  // first enable of the Team voice setting only — never at boot, never in the first load.
+  // The microphone opens only inside that module's enable(); a portal page never enables it
+  // (the portal may forbid the mic, and its chat rules own player text there).
+  let voice = null;
+  let voiceLoading = null;
+  /** @type {number[]} ids speaking right now (the module's analyser poll) */
+  let voiceSpeaking = [];
+  let voiceTooMany = false;
+  function emitVoiceState(extra = {}) {
+    bus.emit(EV.VOICE_STATE, {
+      enabled: !!voice?.isEnabled(),
+      micLive: !!voice?.micLive(),
+      tooMany: voiceTooMany,
+      speaking: voiceSpeaking,
+      names: Object.fromEntries((g.room?.players || []).filter((p) => voiceSpeaking.includes(p.id)).map((p) => [p.id, p.name])),
+      ...extra,
+    });
+  }
+  async function ensureVoice() {
+    if (voice) return voice;
+    voiceLoading ||= import('../voice/voiceChat.js').then((m) => {
+      voice = m.createVoiceChat({
+        send: (kind, to, data) => send(C2S.VOICE, { kind, to, data }),
+        onState: (s) => {
+          if (s.enabled && s.tooMany && !voiceTooMany) bus.emit(EV.TOAST, { text: 'Too many speakers for team voice.', kind: 'warn' });
+          voiceTooMany = s.tooMany;
+          if (s.error) bus.emit(EV.TOAST, { text: s.error, kind: 'warn' });
+          emitVoiceState({ error: s.error });
+        },
+        onSpeaking: (ids) => {
+          voiceSpeaking = ids;
+          emitVoiceState();
+        },
+      });
+      voice.setOpenMic(ctx.settings.get('voiceOpenMic') === true);
+      if (g.room) voice.setRoster(g.room.players, g.you);
+      return voice;
+    }).catch(() => null);
+    return voiceLoading;
+  }
+  async function setVoiceEnabled(want) {
+    if (!want) {
+      voice?.disable();
+      voiceSpeaking = [];
+      voiceTooMany = false;
+      emitVoiceState();
+      return;
+    }
+    if (g.offline || ctx.portal?.framed) {
+      bus.emit(EV.TOAST, { text: ctx.portal?.framed ? 'Team voice is not available on this platform.' : 'Team voice needs a connection to the server.', kind: 'warn' });
+      return;
+    }
+    const v = await ensureVoice();
+    if (v) await v.enable();
+  }
+  function voiceRoster(players, you) {
+    voice?.setRoster(players, you);
+  }
   const pingPoint = { x: 0, y: 0, z: 0 };
   /** Player-written text as this page shows it: a portal's filter (9.14), else as it came. */
   const portalText = (text) => (typeof ctx.portal?.filterText === 'function' ? ctx.portal.filterText(text) : text);
@@ -112,6 +172,7 @@ export function createSession(g) {
     if (reason === 'disconnected') forgetRequests();
     g.room = null;
     g.you = 0;
+    voiceRoster([], 0);
     resetMatchState();
     if (reason !== 'disconnected' && matchWasActive) bus.emit(EV.MATCH_CLOSED, {});
     if (hadRoom) bus.emit(EV.ROOM_LEFT, kick ? { reason, kick } : { reason });
@@ -156,6 +217,7 @@ export function createSession(g) {
       if (prev.hostId !== room.hostId) bus.emit(EV.HOST_CHANGED, { id: room.hostId, name: g.getPlayerName(room.hostId), isYou: room.hostId === g.you });
     }
     bus.emit(EV.ROOM_STATE, { room, you: g.you });
+    voiceRoster(room.players, g.you);
     // The room is in its lobby while a match is known here. With a result held (the summary) it closes
     // only once the server says this player is back in the room (their own BACK TO ROOM): nothing else
     // ever takes a player off their summary. Without one (the match was stopped), it closes at once.
@@ -361,6 +423,11 @@ export function createSession(g) {
         if (g.contextPings.length > 16) g.contextPings.shift();
         return undefined;
       }
+      case S2C.VOICE:
+        // Team voice signalling (PROTOCOL 38): to the lazy voice module if it is loaded;
+        // before the first enable there is no peer to signal with, so it is dropped.
+        void voice?.handleSignal(msg);
+        return undefined;
       case S2C.IDLE_WARNING:
         // The idle kick is IDLE_WARN_MS away (ms 0: lifted by a move). Only for a match this client is in.
         if (!g.match) return undefined;
@@ -391,6 +458,17 @@ export function createSession(g) {
       for (const p of g.room?.players || []) if (p) p.name = portalText(p.name);
     });
     if (settingsOff) offs.push(settingsOff);
+    // Team voice (PROTOCOL 38): the setting is the only door to the microphone; a persisted
+    // on is honoured at wire-up, and push-to-talk rides INPUT_ACTION like the scoreboard's hold.
+    on(EV.SETTINGS_CHANGED, (p) => {
+      if (!p) return;
+      if (p.key === 'voice') void setVoiceEnabled(p.value === true);
+      else if (p.key === 'voiceOpenMic') voice?.setOpenMic(p.value === true);
+    });
+    on(EV.INPUT_ACTION, (p) => {
+      if (p?.action === 'voice') voice?.setPushToTalk(!!p.down);
+    });
+    if (ctx.settings.get('voice') === true) void setVoiceEnabled(true);
     on(EV.UI_CREATE_ROOM, (p) => {
       saveName(p.name);
       request(C2S.CREATE_ROOM, { name: p.name, loadout: g.getLoadout(), settings: p.settings || {} });
@@ -498,6 +576,7 @@ export function createSession(g) {
     wire,
     getRequestCount: () => requestsThisPage,
     dispose() {
+      voice?.disable();
       for (const off of offs) off();
       offs.length = 0;
     },

@@ -123,6 +123,8 @@ export const EV = Object.freeze({
   UI_PLAY_AGAIN: 'ui:playagain',
   UI_BACK_TO_ROOM: 'ui:backtoroom',
   UI_CANCEL_QUICK_PLAY: 'ui:cancelquickplay',
+  // ---- team voice (PROTOCOL 38) -------------------------------------------------
+  VOICE_STATE: 'voice:state',
 });
 
 /** Every valid bus string (the values of EV). */

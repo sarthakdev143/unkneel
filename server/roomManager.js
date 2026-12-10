@@ -4,13 +4,14 @@
 
 import { TICK_MS, ERR, DEFAULT_SCORE_LIMIT, QUICK_PLAY_MODES } from '../shared/constants.js';
 import {
-  C2S, sanitizeName, normalizeRoomCode, normalizeSquadCode, generateRoomCode, defaultRoomSettings, applyRoomSettings,
+  C2S, S2C, sanitizeName, normalizeRoomCode, normalizeSquadCode, generateRoomCode, defaultRoomSettings, applyRoomSettings,
 } from '../shared/protocol.js';
 import { availableMapIds, defaultMapId, selectableMaps } from '../shared/maps/index.js';
 import { serverNow } from './clock.js';
 import { SILENT_LOG } from './log.js';
 import { RequestBudget } from './limits.js';
 import { Room } from './room.js';
+import { relayVoice } from './voiceRelay.js';
 import { pickMatch, BOT_RATING } from './accounts/rating.js';
 import { fromPortal } from './accounts/funnel.js';
 
@@ -502,6 +503,14 @@ export class RoomManager {
       case C2S.CONTEXT_PING:
         err = room.contextPing(id, msg.x, msg.y, msg.z);
         break;
+      case C2S.VOICE: {
+        // Team voice signalling (PROTOCOL 38): relayed to the named teammate only, by the
+        // rules in voiceRelay.js (same team, the 6-human mesh cap, silent stale targets).
+        const relay = relayVoice(room.players, id, msg);
+        if (relay?.toId) room.players.get(relay.toId)?.conn?.sendMsg(S2C.VOICE, { from: id, kind: msg.kind, data: msg.data ?? null });
+        else if (relay?.error) err = relay.error;
+        break;
+      }
       case C2S.LOADED:
         // A stray LOADED (from a player who is not in the match, L5) changes nothing and sends nothing.
         if (room.match && room.players.get(id)?.loaded === false && room.match.onLoaded(id)) {

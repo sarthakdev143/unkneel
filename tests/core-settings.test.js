@@ -28,7 +28,7 @@ test('defaults cover every key of the Settings typedef', () => {
     'muted', 'fullscreen', 'quality', 'adsToggle', 'crouchToggle', 'leanToggle', 'showFps', 'showPing', 'killcam', 'hudSize', 'sprintToggle', 'enemyHighlight', 'enemyColor',
     'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairDynamic', 'crosshairHitColor',
-    'scopeSurround', 'aimFeel', 'gunFeel', 'bindings',
+    'scopeSurround', 'aimFeel', 'gunFeel', 'voice', 'voiceOpenMic', 'bindings',
   ]);
   const all = settings.getAll();
   assert.equal(all.leanToggle, false, 'hold to lean by default');

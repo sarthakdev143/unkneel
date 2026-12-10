@@ -83,6 +83,8 @@ export const SETTING_ROWS = Object.freeze({
   volMusic: pct('Music', 0, 1, 0.01),
   volUi: pct('Interface', 0, 1, 0.01),
   muted: choice('Mute all sound', OFF_ON),
+  voice: choice('Team voice', OFF_ON),
+  voiceOpenMic: choice('Open microphone', OFF_ON, { parent: 'voice' }),
   fullscreen: choice('Fullscreen when a match starts (bind Fullscreen in Controls to toggle it)', OFF_ON, { platformProvides: 'fullscreen' }),
   soundCheck: { label: 'Sound check', kind: 'action' },
   sensitivity: slider('Mouse sensitivity', 0.1, 10, 0.05, (n) => n.toFixed(2), { curve: 'log', fine: 0.01 }),
@@ -122,7 +124,7 @@ export const SETTING_ROWS = Object.freeze({
  */
 export const SETTINGS_CATEGORIES = Object.freeze([
   { id: 'graphics', label: 'Graphics', essentials: ['quality'], rows: ['quality', 'fov', 'fullscreen'] },
-  { id: 'sound', label: 'Sound', essentials: ['volMaster'], rows: ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted', 'soundCheck'] },
+  { id: 'sound', label: 'Sound', essentials: ['volMaster'], rows: ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted', 'voice', 'voiceOpenMic', 'soundCheck'] },
   { id: 'mouse', label: 'Mouse & Aim', essentials: ['sensitivity', 'adsSensitivity'], rows: ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity'] },
   { id: 'controls', label: 'Controls', keys: true, essentials: [], rows: [] },
   {
@@ -322,6 +324,7 @@ const CONTROL_LAYOUT = Object.freeze({
     { actions: ['chat_all'] },
     { actions: ['chat_team'] },
     { actions: ['ping'] },
+    { actions: ['voice'] },
     { actions: ['loadout'] },
     { actions: ['mute'] },
     { actions: ['fullscreen'] },

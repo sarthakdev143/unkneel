@@ -27,6 +27,12 @@ const DEFAULT_MESSAGES = {
 // a browser never sends either, so a stream of them is a flood like any other.
 const LIMITS = { chat: [4, 3000], other: [20, 1000], control: [20, 1000] };
 /**
+ * `voice`: WebRTC signalling (CONTRACT 4.1, PROTOCOL 38). ICE trickle is many small frames in
+ * the first second of a mesh (a handful per peer), so the class is far above `other` yet still
+ * bounded: past it the frames drop as RATE_LIMIT and five in ten seconds close the socket.
+ */
+export const VOICE_LIMIT = Object.freeze([100, 1000]);
+/**
  * Seconds of input an honest client can have in flight when a stall ends. A client sends one input
  * message per frame that stepped, so at most TICK_RATE a second whatever its refresh rate. When the
  * link stalls (a tunnel, the host's Wi-Fi) or the server's own loop does, it keeps sending, and
@@ -108,6 +114,7 @@ export class Connection {
       input: new TokenBucket(INPUT_LIMIT.rate, INPUT_LIMIT.windowMs, INPUT_LIMIT.burst),
       ping: new TokenBucket(PING_LIMIT.rate, PING_LIMIT.windowMs, PING_LIMIT.burst),
       chat: new SlidingWindow(LIMITS.chat[0], LIMITS.chat[1]),
+      voice: new SlidingWindow(VOICE_LIMIT[0], VOICE_LIMIT[1]),
       other: new SlidingWindow(LIMITS.other[0], LIMITS.other[1]),
       control: new SlidingWindow(LIMITS.control[0], LIMITS.control[1]),
     };
@@ -193,7 +200,7 @@ export class Connection {
 
   /**
    * True when a message of this class may pass (CONTRACT 4.1).
-   * @param {'input'|'ping'|'chat'|'other'|'control'} kind @param {number} now ms
+   * @param {'input'|'ping'|'chat'|'voice'|'other'|'control'} kind @param {number} now ms
    */
   allow(kind, now) {
     return this._limits[kind].allow(now);

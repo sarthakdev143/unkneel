@@ -63,7 +63,7 @@ test('pure helpers: clamp to 80 m then to the bounds; labels and the through-wal
   assert.equal(PING_ENEMY_M, 3);
 });
 
-test('the ping action: KeyT by default and free, a touch glyph, and the pad\u2019s D-pad left', () => {
+test('the ping action: KeyT by default and free, a touch glyph, and the pad\u2019s D-pad right', () => {
   assert.ok(ACTION_IDS.includes('ping'));
   assert.deepEqual(DEFAULT_BINDINGS.ping, ['KeyT']);
   for (const [action, codes] of Object.entries(DEFAULT_BINDINGS)) {
@@ -72,9 +72,9 @@ test('the ping action: KeyT by default and free, a touch glyph, and the pad\u201
   assert.deepEqual(bindingConflicts(defaultBindings()), {}, 'the defaults stay disjoint');
   assert.ok(TOUCH_GLYPHS.ping?.length > 0, 'the touch button has a glyph');
   const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
-  buttons[14].pressed = true; // D-pad left: D-pad up/down are lethal/tactical already
+  buttons[15].pressed = true; // D-pad right: up/down are lethal/tactical, left is spectateNext
   assert.equal(gamepadFrame({ mapping: 'standard', axes: [0, 0, 0, 0], buttons }).actions.ping, true);
-  buttons[14].pressed = false;
+  buttons[15].pressed = false;
   assert.equal(gamepadFrame({ mapping: 'standard', axes: [0, 0, 0, 0], buttons }).actions.ping, false);
 });
 

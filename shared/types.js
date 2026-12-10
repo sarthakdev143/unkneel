@@ -1211,6 +1211,8 @@
  * @property {'classic'|'steady'} aimFeel  how shots and the sniper scope are drawn (shared/aimFeel.js; display only), default 'steady'
  * @property {'heavy'} gunFeel  how the local player's own gun looks and sounds when it fires (shared/gunFeel.js; display and sound only): Heavy, the only feel (settings version 6)
  * @property {Record<string, string[]>} bindings  action -> up to two KeyboardEvent.code / 'Mouse0'..'Mouse4' / 'WheelUp' / 'WheelDown' (client/src/core/bindings.js)
+ * @property {boolean} voice        team voice chat master toggle (client/src/voice/voiceChat.js), default false: the microphone opens only while this is on
+ * @property {boolean} voiceOpenMic false = push-to-talk (the `voice` binding held), true = the mic stays live while voice is on, default false
  */
 /** @typedef {'boot'|'menu'|'lobby'|'loading'|'preround'|'live'|'postmatch'|'disconnected'} AppState */
 /**

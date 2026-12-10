@@ -112,7 +112,7 @@ test('index.html is revalidated, hashed assets are immutable, types are right', 
   assert.equal(page.headers['x-content-type-options'], 'nosniff');
   // Security headers: referrer and hardware policies ride every answer; HSTS only over https.
   assert.equal(page.headers['referrer-policy'], 'same-origin');
-  assert.equal(page.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
+  assert.equal(page.headers['permissions-policy'], 'camera=(), microphone=(self), geolocation=()', 'microphone=(self): team voice (PROTOCOL 38) may ask same-origin; camera/geolocation stay off');
   assert.equal(page.headers['content-security-policy'], "default-src 'none'; script-src 'self' 'sha256-fP8kXXY2+eM+Dbosp0iHESUI1xjfIvW4G502siZ2zW8=' 'sha256-WD4zQU0h5vwbT5L98MlKJ5x13jJEiwynckhil/+AsM4=' 'sha256-rkaPBzCU7oztJ3ZAhoANVWJS1F5Pe35dqtiXQc+WmhM=' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' wss://*.workers.dev wss://*.trycloudflare.com https://www.googleapis.com https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; worker-src 'self' blob:; frame-src 'self' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; manifest-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors *", 'the full CSP, exactly (server/static.js PAGE_CSP)');
   assert.equal(page.headers['strict-transport-security'], undefined, 'no HSTS on a plain-http request');
   const secure = await raw('/', { headers: { 'x-forwarded-proto': 'https' } });

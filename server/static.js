@@ -106,10 +106,11 @@ const IMMUTABLE = 'public, max-age=31536000, immutable';
 const REVALIDATE = 'no-cache';
 const SHORT = 'public, max-age=3600';
 /** Sent on every static response: no referrer leaks off-origin, and the hardware the game never
- *  touches (no getUserMedia anywhere in the client) stays off. A future voice feature must
- *  relax `microphone=()` deliberately. */
+ *  touches (camera, geolocation) stays off. The microphone is `microphone=(self)` for team
+ *  voice chat (PROTOCOL 38): same-origin only, and the client opens it solely on the player's
+ *  own Team voice setting — the policy permits, it never asks. */
 const REFERRER_POLICY = 'same-origin';
-const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=()';
+const PERMISSIONS_POLICY = 'camera=(), microphone=(self), geolocation=()';
 /** The full CSP the page is served under (inventoried against the client, 2026-12-10). `script-src`
  *  pins the executable inline scripts by their sha256 (tests/server-static.test.js recomputes every
  *  inline block's hash from client/index.html - and dist/index.html when built - so an edit to a boot

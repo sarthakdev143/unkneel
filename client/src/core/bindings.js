@@ -51,6 +51,8 @@ export const ACTIONS = Object.freeze(
     { action: 'mute', label: 'Mute sound', group: 'ui' },
     { action: 'fullscreen', label: 'Fullscreen toggle', group: 'ui' },
     { action: 'spectateNext', label: 'Spectate next player', group: 'ui' },
+    // Team voice push-to-talk (PROTOCOL 38): client-side only, no BUTTON bit; held = mic live (unless open-mic).
+    { action: 'voice', label: 'Push to talk (team voice)', group: 'ui', note: 'hold while team voice is on' },
   ].map((a) => Object.freeze(a)),
 );
 
@@ -100,6 +102,7 @@ export const DEFAULT_BINDINGS = Object.freeze({
   // who wants a key binds Fullscreen in Controls. spectateNext keeps its old hardcoded N, now bindable.
   fullscreen: [],
   spectateNext: ['KeyN'],
+  voice: ['KeyB'],
 });
 
 /** The slot `step` places on from `current`, wrapping round `count` slots. */

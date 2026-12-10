@@ -140,7 +140,7 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, m
       strike(conn, now, 'malformed frames');
       return;
     }
-    const kind = msg.t === C2S.INPUT ? 'input' : msg.t === C2S.CONTEXT_PING ? 'ping' : msg.t === C2S.CHAT ? 'chat' : 'other';
+    const kind = msg.t === C2S.INPUT ? 'input' : msg.t === C2S.CONTEXT_PING ? 'ping' : msg.t === C2S.CHAT ? 'chat' : msg.t === C2S.VOICE ? 'voice' : 'other';
     if (!conn.allow(kind, now)) {
       conn.error(ERR.RATE_LIMIT);
       strike(conn, now, `${kind} flood`);

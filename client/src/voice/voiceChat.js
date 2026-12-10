@@ -1,0 +1,288 @@
+// Team voice chat (CONTRACT 4.2 `voice`, PROTOCOL 38): a full WebRTC mesh between the
+// humans of one team, signalling through the game socket (`voice` frames), media direct
+// peer-to-peer — the server never hears a byte of audio and there is no media server to
+// run. Loaded lazily on the first enable of the Team voice setting (an `import()` in
+// game/session.js), never at boot and never in the first-load bundle.
+//
+// Privacy rules, in code: the microphone opens only inside `enable()` (the settings
+// toggle); there is no recording anywhere; while live, the HUD mic dot is driven by
+// `micLive()` state events. Push-to-talk is the default transmission gate.
+
+import { VOICE_PEER_CAP } from '../../../shared/constants.js';
+
+export { VOICE_PEER_CAP };
+
+const ICE_SERVERS = Object.freeze([{ urls: 'stun:stun.l.google.com:19302' }]);
+/** RMS (0..1) of an AnalyserNode's time-domain bytes above which a peer counts as speaking. */
+const SPEAKING_RMS = 0.02;
+const SPEAKING_POLL_MS = 200;
+
+/**
+ * The mesh plan for a roster: same-team humans only, and only while the team fits the cap.
+ * The lower player id offers, the higher waits — one offer per pair, no glare.
+ * @param {Array<{id:number, team:number, isBot:boolean}>} players
+ * @param {number} selfId
+ * @returns {{peers:number[], initiate:number[], tooMany:boolean, teamHumans:number}}
+ */
+export function planVoicePeers(players, selfId) {
+  const list = players || [];
+  const me = list.find((p) => p.id === selfId);
+  if (!me) return { peers: [], initiate: [], tooMany: false, teamHumans: 0 };
+  const teamHumans = list.filter((p) => !p.isBot && p.team === me.team).length;
+  if (teamHumans > VOICE_PEER_CAP) return { peers: [], initiate: [], tooMany: true, teamHumans };
+  const peers = list.filter((p) => !p.isBot && p.team === me.team && p.id !== selfId).map((p) => p.id).sort((a, b) => a - b);
+  return { peers, initiate: peers.filter((id) => selfId < id), tooMany: false, teamHumans };
+}
+
+/**
+ * @param {number[]} prev @param {number[]} next
+ * @returns {{connect:number[], disconnect:number[]}}
+ */
+export function diffVoicePeers(prev, next) {
+  const was = new Set(prev || []);
+  const is = new Set(next || []);
+  return {
+    connect: [...is].filter((id) => !was.has(id)),
+    disconnect: [...was].filter((id) => !is.has(id)),
+  };
+}
+
+/**
+ * Whether the microphone track should be live right now.
+ * @param {{enabled:boolean, openMic:boolean, pttHeld:boolean}} s @returns {boolean}
+ */
+export function micLiveOf({ enabled, openMic, pttHeld }) {
+  return !!enabled && (!!openMic || !!pttHeld);
+}
+
+/** RMS level of one analyser's latest frame, 0..1 (silence is 128 in byte time-domain data). */
+function analyserRms(analyser) {
+  if (!analyser || typeof analyser.getByteTimeDomainData !== 'function') return 0;
+  const buf = new Uint8Array(analyser.fftSize || 2048);
+  analyser.getByteTimeDomainData(buf);
+  let sum = 0;
+  for (let i = 0; i < buf.length; i++) {
+    const v = (buf[i] - 128) / 128;
+    sum += v * v;
+  }
+  return Math.sqrt(sum / buf.length);
+}
+
+/**
+ * One voice session. Every browser touchpoint is injectable (tests drive it with fakes);
+ * defaults come from the real globals, read lazily so importing this in Node is harmless.
+ * @param {object} [deps]
+ * @param {(kind:string, to:number, data:any) => void} [deps.send] relay one signalling frame
+ * @param {any} [deps.mediaDevices]
+ * @param {any} [deps.PeerConnection]
+ * @param {any} [deps.document]
+ * @param {() => any} [deps.createAudioContext] analyser source; null/absent = no speaking poll
+ * @param {(state:{enabled:boolean, micLive:boolean, tooMany:boolean, error:string|null}) => void} [deps.onState]
+ * @param {(speaking:number[]) => void} [deps.onSpeaking]
+ * @param {any} [deps.iceServers]
+ */
+export function createVoiceChat(deps = {}) {
+  const send = deps.send || (() => {});
+  const mediaDevices = deps.mediaDevices || globalThis.navigator?.mediaDevices;
+  const PeerConnection = deps.PeerConnection || globalThis.RTCPeerConnection;
+  const doc = deps.document || globalThis.document;
+  const makeAudioContext = deps.createAudioContext || (() => {
+    const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
+    return Ctor ? new Ctor() : null;
+  });
+  const iceServers = deps.iceServers || ICE_SERVERS;
+  const setTimer = deps.setInterval || ((fn, ms) => setInterval(fn, ms));
+  const clearTimer = deps.clearInterval || ((id) => clearInterval(id));
+
+  let enabled = false;
+  let openMic = false;
+  let pttHeld = false;
+  let stream = null;
+  let track = null;
+  let selfId = 0;
+  let plan = { peers: [], initiate: [], tooMany: false, teamHumans: 0 };
+  /** @type {Map<number, {pc:any, audio:any, analyser:any, pendingIce:any[]}>} */
+  const peers = new Map();
+  let audioCtx = null;
+  let pollTimer = null;
+  let lastSpeaking = '';
+
+  function state(error = null) {
+    deps.onState?.({ enabled, micLive: micLiveOf({ enabled, openMic, pttHeld }), tooMany: plan.tooMany, error });
+  }
+  function applyMic() {
+    if (track) track.enabled = micLiveOf({ enabled, openMic, pttHeld });
+  }
+
+  function attachAudio(id, entry, remoteStream) {
+    if (!remoteStream) return;
+    if (!entry.audio && doc?.createElement) {
+      const el = doc.createElement('audio');
+      el.autoplay = true;
+      entry.audio = el;
+    }
+    if (entry.audio) {
+      entry.audio.srcObject = remoteStream;
+      try {
+        const played = entry.audio.play?.();
+        played?.catch?.(() => {}); // autoplay policies: the enable click is the gesture; a refusal just waits
+      } catch { /* heard on the next track event */ }
+    }
+    if (!entry.analyser && audioCtx?.createMediaStreamSource && audioCtx?.createAnalyser) {
+      try {
+        entry.analyser = audioCtx.createAnalyser();
+        audioCtx.createMediaStreamSource(remoteStream).connect(entry.analyser);
+      } catch { entry.analyser = null; }
+    }
+  }
+
+  /** Open one peer connection (and its mic track) to `id`, offering if we are the lower id. */
+  async function connect(id) {
+    if (!enabled || peers.has(id) || !PeerConnection || !stream) return;
+    const pc = new PeerConnection({ iceServers });
+    const entry = { pc, audio: null, analyser: null, pendingIce: [] };
+    peers.set(id, entry);
+    for (const t of stream.getTracks()) pc.addTrack(t, stream);
+    pc.ontrack = (e) => attachAudio(id, entry, e.streams?.[0]);
+    pc.onicecandidate = (e) => { if (e.candidate) send('ice', id, e.candidate.toJSON ? e.candidate.toJSON() : e.candidate); };
+    if (selfId && selfId < id) {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      send('offer', id, pc.localDescription || offer);
+    }
+  }
+
+  function dropPeer(id, tell) {
+    const entry = peers.get(id);
+    if (!entry) return;
+    peers.delete(id);
+    if (tell) send('leave', id, null);
+    try { entry.audio?.remove?.(); } catch { /* gone anyway */ }
+    try { entry.pc.close(); } catch { /* already closed */ }
+  }
+
+  /** Who is speaking right now (analyser RMS over the bar), ascending ids. */
+  function pollSpeaking() {
+    const speaking = [];
+    for (const [id, entry] of peers) if (analyserRms(entry.analyser) > SPEAKING_RMS) speaking.push(id);
+    speaking.sort((a, b) => a - b);
+    const key = speaking.join(',');
+    if (key !== lastSpeaking) {
+      lastSpeaking = key;
+      deps.onSpeaking?.(speaking);
+    }
+    return speaking;
+  }
+
+  return {
+    /**
+     * Opens the microphone (the one place getUserMedia is called) and meshes with the
+     * current roster plan. False when the browser has no mic / RTCPeerConnection or the
+     * user refused: state carries the error and nothing is left open.
+     * @returns {Promise<boolean>}
+     */
+    async enable() {
+      if (enabled) return true;
+      if (!mediaDevices?.getUserMedia || !PeerConnection) {
+        state('Voice chat is not available in this browser.');
+        return false;
+      }
+      try {
+        stream = await mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      } catch (err) {
+        state(err?.name === 'NotAllowedError' ? 'Microphone access was refused.' : 'No microphone is available.');
+        return false;
+      }
+      track = stream.getTracks().find((t) => t.kind === 'audio') || stream.getTracks()[0] || null;
+      enabled = true;
+      try { audioCtx = makeAudioContext(); } catch { audioCtx = null; }
+      applyMic();
+      state();
+      for (const id of plan.peers) await connect(id);
+      if (audioCtx && !pollTimer) {
+        pollTimer = setTimer(() => pollSpeaking(), SPEAKING_POLL_MS);
+        pollTimer?.unref?.();
+      }
+      return true;
+    },
+
+    /** Sends `leave` to every peer, closes the mesh and stops the microphone track. */
+    disable() {
+      for (const id of [...peers.keys()]) dropPeer(id, true);
+      enabled = false;
+      if (pollTimer) { clearTimer(pollTimer); pollTimer = null; }
+      for (const t of stream?.getTracks() || []) { try { t.stop(); } catch { /* stopped */ } }
+      stream = null;
+      track = null;
+      try { audioCtx?.close?.(); } catch { /* gone */ }
+      audioCtx = null;
+      lastSpeaking = '';
+      state();
+    },
+
+    /**
+     * The room roster changed: re-plan the mesh. Past the cap every peer connection is
+     * torn down and state says tooMany (the UI shows "too many speakers").
+     * @param {Array<{id:number, team:number, isBot:boolean}>} players @param {number} you
+     */
+    setRoster(players, you) {
+      selfId = you || 0;
+      const next = planVoicePeers(players, selfId);
+      const { connect: added, disconnect: removed } = diffVoicePeers(plan.peers, next.peers);
+      plan = next;
+      for (const id of removed) dropPeer(id, true);
+      if (enabled) for (const id of added) void connect(id);
+      state();
+    },
+
+    /** One relayed S2C.VOICE frame. Unknown/disabled/non-peer senders are ignored. */
+    async handleSignal(msg) {
+      if (!msg || typeof msg.from !== 'number') return;
+      const { from, kind, data } = msg;
+      if (kind === 'leave') { dropPeer(from, false); return; }
+      if (!enabled || !plan.peers.includes(from)) return;
+      if (kind === 'ice') {
+        const entry = peers.get(from);
+        if (!entry) return;
+        if (entry.pc.remoteDescription) await entry.pc.addIceCandidate(data).catch(() => {});
+        else entry.pendingIce.push(data); // ICE can beat the answer; it waits for the description
+        return;
+      }
+      if (kind === 'offer') {
+        if (!peers.has(from)) await connect(from);
+        const entry = peers.get(from);
+        if (!entry) return;
+        await entry.pc.setRemoteDescription(data);
+        for (const ice of entry.pendingIce.splice(0)) await entry.pc.addIceCandidate(ice).catch(() => {});
+        const answer = await entry.pc.createAnswer();
+        await entry.pc.setLocalDescription(answer);
+        send('answer', from, entry.pc.localDescription || answer);
+        return;
+      }
+      if (kind === 'answer') {
+        const entry = peers.get(from);
+        if (!entry) return;
+        await entry.pc.setRemoteDescription(data);
+        for (const ice of entry.pendingIce.splice(0)) await entry.pc.addIceCandidate(ice).catch(() => {});
+      }
+    },
+
+    /** @param {boolean} on open-mic (the settings row) or push-to-talk */
+    setOpenMic(on) {
+      openMic = !!on;
+      applyMic();
+      state();
+    },
+    /** @param {boolean} held the `voice` binding is down */
+    setPushToTalk(held) {
+      pttHeld = !!held;
+      applyMic();
+      state();
+    },
+    isEnabled: () => enabled,
+    micLive: () => micLiveOf({ enabled, openMic, pttHeld }),
+    /** The current plan (peers/tooMany), for callers that render voice state. */
+    getPlan: () => ({ ...plan, peers: [...plan.peers] }),
+    pollSpeaking,
+  };
+}
