@@ -981,10 +981,39 @@ export function normalizeRoomCode(raw) {
   for (let i = 0; i < s.length; i++) if (!ROOM_CODE_ALPHABET.includes(s[i])) return null;
   return s;
 }
-/** @param {() => number} [rng] @returns {string} */
-export function generateRoomCode(rng = Math.random) {
+/**
+ * A uniform integer in [0, n) from the host's CSPRNG, rejection-sampled so no alphabet index is
+ * favoured: `crypto.randomInt` where a host offers it, else `crypto.getRandomValues` (present in
+ * browsers and Node alike). Room codes are guessable-by-design (short), so they must at least be
+ * drawn unpredictably. Throws where no CSPRNG exists rather than falling back to a weak one.
+ * @param {number} n @returns {number}
+ */
+function cryptoInt(n) {
+  const c = globalThis.crypto;
+  if (c && typeof c.randomInt === 'function') return c.randomInt(n);
+  if (c && typeof c.getRandomValues === 'function') {
+    const limit = 0x100000000 - (0x100000000 % n);
+    const buf = new Uint32Array(1);
+    let v;
+    do {
+      c.getRandomValues(buf);
+      v = buf[0];
+    } while (v >= limit);
+    return v % n;
+  }
+  throw new Error('generateRoomCode: no crypto.getRandomValues available');
+}
+
+/**
+ * A room code. With no `rng` the indexes come from the CSPRNG above; an injected `rng` (the
+ * deterministic tests, a seeded manager) is used as given instead.
+ * @param {() => number} [rng] @returns {string}
+ */
+export function generateRoomCode(rng) {
   let s = '';
-  for (let i = 0; i < ROOM_CODE_LENGTH; i++) s += ROOM_CODE_ALPHABET[Math.floor(rng() * ROOM_CODE_ALPHABET.length)];
+  for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
+    s += ROOM_CODE_ALPHABET[rng ? Math.floor(rng() * ROOM_CODE_ALPHABET.length) : cryptoInt(ROOM_CODE_ALPHABET.length)];
+  }
   return s;
 }
 /** @param {string} origin e.g. location.origin @param {string} code @param {string|null} [portal] */

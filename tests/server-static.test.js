@@ -79,6 +79,14 @@ test('index.html is revalidated, hashed assets are immutable, types are right', 
   assert.equal(page.headers['content-type'], 'text/html; charset=utf-8');
   assert.equal(page.headers['cache-control'], 'no-cache');
   assert.equal(page.headers['x-content-type-options'], 'nosniff');
+  // Security headers: referrer and hardware policies ride every answer; HSTS only over https.
+  assert.equal(page.headers['referrer-policy'], 'same-origin');
+  assert.equal(page.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
+  assert.match(page.headers['content-security-policy'], /frame-ancestors \*/);
+  assert.match(page.headers['content-security-policy'], /object-src 'none'/);
+  assert.equal(page.headers['strict-transport-security'], undefined, 'no HSTS on a plain-http request');
+  const secure = await raw('/', { headers: { 'x-forwarded-proto': 'https' } });
+  assert.equal(secure.headers['strict-transport-security'], 'max-age=31536000; includeSubDomains', 'HSTS when the browser used https');
   assert.equal(page.body.toString(), INDEX);
   assert.equal((await raw('/index.html')).headers['cache-control'], 'no-cache');
 

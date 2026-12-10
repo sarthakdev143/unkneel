@@ -209,10 +209,14 @@ test('no rewarded ads: /api/ads/* is a plain 404 with dev sign-in on, and the co
     for (const [env, on] of [
       [{}, false],
       [{ AD_PROVIDER: 'dev' }, false],
-      [{ DEV_LOGIN: '1' }, true],
+      // Unset NODE_ENV is production: DEV_LOGIN alone no longer opens dev sign-in.
+      [{ DEV_LOGIN: '1' }, false],
       [{ NODE_ENV: 'production' }, false],
       [{ NODE_ENV: 'production', DEV_LOGIN: '1' }, false],
       [{ NODE_ENV: ' Production ', DEV_LOGIN: '1' }, false],
+      [{ NODE_ENV: 'development', DEV_LOGIN: '1' }, true],
+      [{ NODE_ENV: ' Development ', DEV_LOGIN: '1' }, true],
+      [{ NODE_ENV: 'development' }, false],
     ]) {
       const a = await make(env);
       assert.equal(a.config().dev, on, `dev sign-in with ${JSON.stringify(env)}`);

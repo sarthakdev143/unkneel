@@ -188,19 +188,24 @@ test('stall-then-burst gains nothing: banked credit is capped', () => {
   assert.ok(burst.steps <= 10 * CMD_CREDIT_PER_TICK + CMD_CREDIT_STALL_MAX, `burst is bounded (${burst.steps})`);
 });
 
-test('sequence rule: duplicates are ignored, a gap is rejected and re-based', () => {
+test('sequence rule: duplicates are ignored, a gap is rejected and never re-based', () => {
   const q = createCmdQueue();
   assert.equal(pushCmds(q, range(50, 3)), 3);
   assert.equal(pushCmds(q, range(50, 3)), 0, 'a resent message adds nothing');
   assert.equal(pushCmds(q, [cmd(52), cmd(53)]), 1, 'only the new one');
   assert.equal(q.lastQueuedSeq, 53);
-  // gap: 54 is missing
+  // gap: 54 is missing. The base must not move (re-basing let a client skip
+  // seqs and pick its (playerId, seq) spread seeds); only filling the hole does.
   assert.equal(pushCmds(q, [cmd(55), cmd(56)]), -1);
   assert.equal(q.cmds.length, 4, 'neither cmd of the offending message was queued');
-  assert.equal(q.lastQueuedSeq, 55, 're-based so the honest client recovers');
-  assert.equal(pushCmds(q, [cmd(56), cmd(57)]), 2);
-  // a jump far ahead (seed picking) is a gap as well
+  assert.equal(q.lastQueuedSeq, 53, 'not re-based to the offending seq');
+  assert.equal(pushCmds(q, [cmd(56), cmd(57)]), -1, 'still gapped: 54 is still missing');
+  assert.equal(q.lastQueuedSeq, 53);
+  assert.equal(pushCmds(q, [cmd(54), cmd(55), cmd(56)]), 3, 'resending from the missing seq recovers');
+  assert.equal(q.lastQueuedSeq, 56);
+  // a jump far ahead (seed picking) is a gap as well, and moves nothing
   assert.equal(pushCmds(q, [cmd(900000)]), -1);
+  assert.equal(q.lastQueuedSeq, 56);
 });
 
 test('overflow drops the oldest; a respawn flush keeps the sequence position', () => {

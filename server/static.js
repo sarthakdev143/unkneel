@@ -15,7 +15,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { brotliCompress, gzip, constants as zlib } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
-import { parseProxyTrust, requestOrigin } from './address.js';
+import { parseProxyTrust, requestOrigin, secureRequest } from './address.js';
 import { GAME_NAME_PARTS } from '../shared/constants.js';
 import { fillTokens, SITE_ORIGIN_TOKEN } from '../shared/siteTokens.js';
 
@@ -105,6 +105,19 @@ const CACHE_MAX_BYTES = 64 * 1024 * 1024;
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const REVALIDATE = 'no-cache';
 const SHORT = 'public, max-age=3600';
+/** Sent on every static response: no referrer leaks off-origin, and the hardware the game never
+ *  touches (no getUserMedia anywhere in the client) stays off. A future voice feature must
+ *  relax `microphone=()` deliberately. */
+const REFERRER_POLICY = 'same-origin';
+const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=()';
+/** The only CSP directives that cannot break a known sink, sent until a full policy is inventoried:
+ *  no plugins/objects, no <base> hijack, and the game stays embeddable by the portals (their origins
+ *  are not fixed here). A full script-src/connect-src policy must first cover the three inline boot
+ *  scripts in index.html (the soldier preload, the splash controller, the build's world-asset
+ *  preload), Google Identity Services (accounts.google.com), the portal SDKs, blob:/module workers,
+ *  and the tunnel WebSocket, which is a different origin than the page on the public link. */
+const PAGE_CSP = "object-src 'none'; base-uri 'self'; frame-ancestors *";
+const HSTS = 'max-age=31536000; includeSubDomains';
 
 const LOOPBACK_PEERS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -351,6 +364,13 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
   }
 
   return async function handle(req, res) {
+    // Security headers on every answer (setHeader merges under each writeHead below, 304s included).
+    // HSTS only when the browser actually used https (secureRequest, the cookie rule's twin): on a
+    // plain-http LAN address it would pin a scheme the server does not speak.
+    res.setHeader('Referrer-Policy', REFERRER_POLICY);
+    res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
+    res.setHeader('Content-Security-Policy', PAGE_CSP);
+    if (secureRequest(req, proxyTrust)) res.setHeader('Strict-Transport-Security', HSTS);
     const pathname = requestPath(req.url);
     if (pathname === null) return plain(res, 400, 'Bad request');
     const method = req.method || 'GET';

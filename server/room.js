@@ -25,6 +25,7 @@ import { deathmatch } from './modes/deathmatch.js';
 import { demolition } from './modes/demolition.js';
 import { stronghold } from './modes/stronghold.js';
 import { meanRating } from './accounts/rating.js';
+import { randomInt } from 'node:crypto';
 
 /** Unanswered pings (2 s apart) tolerated from a player in a room, and while it loads a match map. */
 const ROOM_PING_MISSES = 15;
@@ -559,7 +560,7 @@ export class Room {
       match = new Match(this, {
         mapDef: getMap(this.settings.mapId),
         settings: this.settings,
-        seed: (this.manager.random() * 0xffffffff) >>> 0,
+        seed: randomInt(0, 0x100000000),
         startTime: this.manager.loopTime,
         bots: this.manager.bots,
         matchmade: this.quickPlay && this.settings.isPublic,

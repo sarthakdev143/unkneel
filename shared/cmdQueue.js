@@ -60,9 +60,13 @@ export function flushCmdQueue(q) {
  * - the first cmd ever fixes the base (any seq);
  * - afterwards only seq === lastQueuedSeq + 1 is queued;
  * - a lower or equal seq is ignored (duplicate);
- * - a larger seq is a gap: the rest of the message is dropped, the base moves
- *   to that seq (so an honest client recovers with its next message) and the
- *   function returns -1 (the caller counts one rate-limit violation).
+ * - a larger seq is a gap: the rest of the message is dropped and the function
+ *   returns -1 (the caller counts one rate-limit violation). The base NEVER
+ *   moves on a gap: re-basing would let a client skip seqs at will and pick
+ *   the (playerId, seq)-keyed spread seeds of its shots. The transport is
+ *   reliable and ordered, so an honest client cannot gap; only a client that
+ *   skipped numbers (or falls hopelessly behind) stays refused, which the
+ *   violation count turns into a kick.
  * Beyond CMD_QUEUE_MAX the oldest cmds are discarded unsimulated.
  * @param {CmdQueue} q
  * @param {InputCmd[]} cmds decoded by shared/protocol.js (already validated by readCmd)
@@ -75,7 +79,6 @@ export function pushCmds(q, cmds) {
     if (q.based) {
       if (cmd.seq <= q.lastQueuedSeq) continue;
       if (cmd.seq !== q.lastQueuedSeq + 1) {
-        q.lastQueuedSeq = cmd.seq;
         return -1;
       }
     }

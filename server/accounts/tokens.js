@@ -123,6 +123,10 @@ export function parseCookies(header) {
   return out;
 }
 
+// No __Host- prefix: the game is reached as localhost, a LAN address and through tunnels on
+// several hostnames, and __Host- would also demand Secure unconditionally (unusable on the
+// plain-http LAN address). The caller passes `secure` = production OR an https request
+// (accounts/http.js); HttpOnly + SameSite=Lax hold either way.
 const BASE = 'HttpOnly; SameSite=Lax; Path=/';
 
 /** @param {string} token @param {boolean} secure */

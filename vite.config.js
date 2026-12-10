@@ -264,10 +264,21 @@ export default defineConfig({
     },
   },
   server: {
-    host: true,
+    // Loopback only: tools/dev.mjs and every harness open the dev server at localhost, and a
+    // LAN-bound Vite would serve the repo root (fs.allow below) to the whole network.
+    host: '127.0.0.1',
     port: Number(process.env.VITE_PORT || 5173),
     strictPort: false,
-    fs: { allow: [resolve(import.meta.dirname)] },
+    // fs.allow stays repo-wide (shared/ and the config's own imports live outside client/), so
+    // deny must name the server's secrets itself: Vite's defaults (kept, first six) do not cover
+    // data/ (the account DB, session-secret). A user deny list replaces Vite's, hence both sets.
+    fs: {
+      allow: [resolve(import.meta.dirname)],
+      deny: [
+        '.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**',
+        '**/data/**', '**/session-secret', '**/*.db', '**/*.db-*',
+      ],
+    },
     proxy: {
       '/ws': { target: `ws://localhost:${SERVER_PORT}`, ws: true },
       '/api': { target: `http://localhost:${SERVER_PORT}` },

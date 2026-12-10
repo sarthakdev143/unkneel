@@ -357,6 +357,13 @@ test('name, chat and room code sanitising', () => {
     assert.equal(normalizeRoomCode(code), code);
     for (const ch of code) assert.ok(ROOM_CODE_ALPHABET.includes(ch));
   }
+  // With no rng the codes come from the host CSPRNG (crypto.getRandomValues / randomInt):
+  // still well-formed, and not the injected sequence's.
+  for (let i = 0; i < 20; i++) {
+    const code = generateRoomCode();
+    assert.equal(code.length, ROOM_CODE_LENGTH);
+    assert.equal(normalizeRoomCode(code), code);
+  }
   assert.equal(inviteUrl('http://host:3000', 'ABCDE'), 'http://host:3000/?room=ABCDE');
   assert.equal(inviteUrl('http://host:3000', 'ABCDE', 'poki'), 'http://host:3000/?portal=poki&room=ABCDE');
 });

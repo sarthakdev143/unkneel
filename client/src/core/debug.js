@@ -10,6 +10,10 @@ import { DEG2RAD } from '../../../shared/math.js';
 const MAX_ERRORS = 200;
 const MAX_DT = 0.1;
 const OVERLAY_INTERVAL_MS = 250;
+// window.__bl hands any script on the page the whole ctx (teleport included), so it is published
+// only by a dev build. Without Vite's env (the Node tests and harnesses) it stays published, as
+// they drive the app through it; a production build defines DEV=false and never installs it.
+const PUBLISH_BL = !import.meta.env || !!import.meta.env.DEV;
 
 /**
  * @param {object} opts
@@ -160,10 +164,12 @@ export function createDebug({ events, params, win = null }) {
       commands: () => [...commands.keys()].sort(),
     });
     if (!win) return;
-    win.__bl = bl;
+    // The global error hooks stay in every build (APP_ERROR reaches the shell's error toast);
+    // only the __bl surface and the dev overlay are dev-build only.
+    if (PUBLISH_BL) win.__bl = bl;
     win.addEventListener?.('error', (e) => reportError('window', e.error || new Error(e.message || 'script error')));
     win.addEventListener?.('unhandledrejection', (e) => reportError('promise', e.reason instanceof Error ? e.reason : new Error(String(e.reason))));
-    if (params.debug && ctx.dom?.dev && ctx.dom.dev.ownerDocument) {
+    if (PUBLISH_BL && params.debug && ctx.dom?.dev && ctx.dom.dev.ownerDocument) {
       overlayEl = ctx.dom.dev.ownerDocument.createElement('pre');
       overlayEl.className = 'dev-overlay';
       // Inline: core owns no style sheet and this is the only thing it draws.

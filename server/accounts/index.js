@@ -9,6 +9,7 @@
 // guard(), which logs a failing call site at most once a minute.
 
 import { join } from 'node:path';
+import { randomInt } from 'node:crypto';
 import { SILENT_LOG } from '../log.js';
 import { S2C } from '../../shared/protocol.js';
 import { ERR } from '../../shared/constants.js';
@@ -504,7 +505,7 @@ export function createAccounts({
       const code = typeof refCode === 'string' ? refCode.toUpperCase() : '';
       const inviter = isReferralCode(code) ? store.getByReferralCode(code) : null;
       const referredBy = inviter && inviter.kind === 'account' ? inviter.id : null;
-      const referralCode = newReferralCode(Math.random, (c) => !!store.getByReferralCode(c));
+      const referralCode = newReferralCode(() => randomInt(0, 0x100000000) / 0x100000000, (c) => !!store.getByReferralCode(c));
       row = store.createAccount({ googleSub: sub, email, name, now, referralCode, referredBy });
       if (referredBy) store.addReferral(row.id, referredBy);
     } else if ((email && row.email !== email) || (name && !row.name)) {
@@ -1104,7 +1105,10 @@ export function createAccounts({
  * @param {{env?: Record<string, string|undefined>, dataDir: string, log?: import('../log.js').Logger}} opts
  */
 export async function createAccountsFromEnv({ env = process.env, dataDir, log = SILENT_LOG }) {
-  const production = String(env.NODE_ENV || '').trim().toLowerCase() === 'production';
+  // Production unless explicitly development: a server started with NODE_ENV unset (the usual
+  // `npm start` / `npm run play`) must not grow dev-login or test-webhook behaviour by default.
+  // Local tooling opts in with NODE_ENV=development (and DEV_LOGIN=1 for dev sign-in).
+  const production = String(env.NODE_ENV || '').trim().toLowerCase() !== 'development';
   const dir = env.DATA_DIR || dataDir;
   const store = await openStore({ file: join(dir, 'breachline.db'), log });
   const secret = loadSecret({ env, dataDir: dir, production, log });

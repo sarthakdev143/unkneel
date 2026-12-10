@@ -107,6 +107,9 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
   }
   const rateLimited = limiter(RATE);
   const webhookLimited = limiter(WEBHOOK_RATE);
+  /** Cookies carry Secure on an https request, and always in production (the 180-day session must
+   *  not ride plain http just because a proxy's scheme was not believed). */
+  const cookieSecure = (req) => production || secureRequest(req, proxyTrust);
 
   /**
    * The checks every guarded POST passes, then its JSON body.
@@ -148,7 +151,7 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
   /** 200 with the profile and the session cookie, after a sign-in. */
   function signedIn(req, res, out, guestToken) {
     const identity = { kind: 'account', profileId: out.profileId, guestId: verifyGuest(accounts.secret, guestToken) || '' };
-    return sendJson(res, 200, { profile: accounts.profileView(identity), merged: out.merged, mergeCapped: !!out.mergeCapped }, { 'Set-Cookie': sessionCookie(out.sessionToken, secureRequest(req, proxyTrust)) });
+    return sendJson(res, 200, { profile: accounts.profileView(identity), merged: out.merged, mergeCapped: !!out.mergeCapped }, { 'Set-Cookie': sessionCookie(out.sessionToken, cookieSecure(req)) });
   }
 
   function signInFailed(res, err) {
@@ -193,7 +196,7 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
     if (!g.ok) return true;
     const id = accounts.sessionFromCookie(req.headers.cookie);
     if (id > 0) accounts.signOut(id);
-    res.writeHead(204, { 'Cache-Control': 'no-store', 'Set-Cookie': clearSessionCookie(secureRequest(req, proxyTrust)) });
+    res.writeHead(204, { 'Cache-Control': 'no-store', 'Set-Cookie': clearSessionCookie(cookieSecure(req)) });
     res.end();
     return true;
   }
@@ -205,7 +208,7 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
   function referral(req, res, rawPath) {
     const code = decodeSegment(rawPath.slice(3)).toUpperCase();
     const headers = { Location: '/', 'Cache-Control': 'no-store' };
-    if (isReferralCode(code)) headers['Set-Cookie'] = refCookie(code, secureRequest(req, proxyTrust));
+    if (isReferralCode(code)) headers['Set-Cookie'] = refCookie(code, cookieSecure(req));
     res.writeHead(302, headers);
     res.end();
     return true;
