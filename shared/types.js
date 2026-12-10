@@ -43,6 +43,7 @@
  * @property {number} lossStreak    the rounds lost in a row (a win clears it)
  * @property {Loadout} loadout      the kit the player carries this match
  * @property {{primary: number, secondary: number, tactical: number}} paid  what was paid for each slot's item in this buy phase (0 for the kit the player brought)
+ * @property {boolean} hasDefuseKit  whether the defuse kit (6.10) was bought this buy phase (PROTOCOL 38)
  */
 
 // ================================================================ weapons ===

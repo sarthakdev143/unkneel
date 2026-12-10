@@ -100,6 +100,22 @@ test('the kit the player carries is marked, and a row the balance cannot cover i
   assert.equal(flash.disabled, false, 'a tactical the balance covers can be pressed');
 });
 
+test('the defuse kit the ledger says is carried reads Carried and cannot be pressed again', { skip: !canStubCss }, () => {
+  dom = dom || installDom();
+  const { panel, asked } = board({ credits: 3000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 }, hasDefuseKit: true });
+  const kit = byClass(panel.el, 'sh-buy__item').find((r) => r.dataset.id === 'buy-utility-defusekit');
+  assert.ok(kit, 'the utility row exists');
+  assert.equal(textOf(byClass(kit, 'sh-buy__cost')[0]), 'Carried', 'a carried defuse kit says Carried (Wave1 F4 display gap)');
+  assert.ok(kit.classList.contains('is-mine'), 'and is marked as carried');
+  assert.equal(kit.disabled, true, 'and cannot be pressed again');
+  kit.click();
+  assert.equal(asked.length, 0, 'nothing is asked for');
+  const notYet = board({ credits: 3000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
+  const kitRow = byClass(notYet.panel.el, 'sh-buy__item').find((r) => r.dataset.id === 'buy-utility-defusekit');
+  assert.equal(textOf(byClass(kitRow, 'sh-buy__cost')[0]), '400', 'no kit carried: the price shows');
+  assert.equal(kitRow.disabled, false, 'and it can be bought');
+});
+
 test('a press asks the server: the slot and the item, and nothing else', { skip: !canStubCss }, () => {
   dom = dom || installDom();
   const { panel, asked } = board({ credits: 3000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });

@@ -100,7 +100,10 @@ export function createBuyPanel(ctx, shell) {
       const loadout = eco?.loadout || null;
       const paid = eco?.paid?.[slot] ?? 0;
       for (const [id, row] of byId) {
-        const mine = !!loadout && loadout[slot] === id;
+        // The defuse kit is no loadout slot (6.9/6.10): carried comes from the ledger's own flag
+        // (PROTOCOL 38), and a carried kit reads Carried and cannot be pressed again (the server
+        // would no-op it anyway).
+        const mine = slot === 'utility' ? !!eco?.hasDefuseKit : !!loadout && loadout[slot] === id;
         // The cost is the rule's own number (the server charges by it): a swap that costs less
         // gives the difference back, and the balance must cover what is left.
         const buy = eco ? purchase(eco.credits, row.price, paid) : null;

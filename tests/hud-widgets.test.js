@@ -923,7 +923,7 @@ test('spectate (spectate.js): dead, the spectateNext action cycles living teamma
   h.frames(1);
   assert.equal(h.ctx.spectateId, 2, 'Okafor (id 2, ALPHA): the rig target is published');
   assert.equal(h.has('hud-watch', 'is-on'), true);
-  assert.equal(h.text('hud-watch'), 'WATCHING OKAFOR');
+  assert.equal(h.text('hud-watch'), 'WATCHING OKAFOR NEXT');
   // A raw N keydown is no longer spectate's own listener: only the action cycles.
   h.key('KeyN');
   h.frames(1);
@@ -932,7 +932,7 @@ test('spectate (spectate.js): dead, the spectateNext action cycles living teamma
   next();
   h.frames(1);
   assert.equal(h.ctx.spectateId, 3);
-  assert.equal(h.text('hud-watch'), 'WATCHING REYES');
+  assert.equal(h.text('hud-watch'), 'WATCHING REYES NEXT');
   next();
   h.frames(1);
   assert.equal(h.ctx.spectateId, 2, 'and wraps');
@@ -940,7 +940,7 @@ test('spectate (spectate.js): dead, the spectateNext action cycles living teamma
   h.game.remotes[0].alive = false;
   h.frames(1);
   assert.equal(h.ctx.spectateId, 3, 'Okafor down: Reyes is watched now');
-  assert.equal(h.text('hud-watch'), 'WATCHING REYES');
+  assert.equal(h.text('hud-watch'), 'WATCHING REYES NEXT');
   // No teammate living: nobody to ride, the line is gone (the death camera remains).
   h.game.remotes[1].alive = false;
   h.frames(1);
@@ -954,6 +954,26 @@ test('spectate (spectate.js): dead, the spectateNext action cycles living teamma
   h.frames(1);
   assert.equal(h.ctx.spectateId, 0, 'back alive: spectating is off');
   assert.equal(h.has('hud-watch', 'is-on'), false);
+  h.ok();
+});
+
+test('spectate NEXT button (spectate.js): a tap on the watching line cycles the target, like spectateNext', opts, () => {
+  const h = harness();
+  const nextBtn = () => h.el('hud-watch__next');
+  assert.ok(nextBtn(), 'the NEXT button is in the watching line');
+  assert.equal(h.dom.textOf(nextBtn()), 'NEXT');
+  nextBtn().fire('pointerdown', { pointerId: 7 });
+  h.frames(1);
+  assert.equal(h.ctx.spectateId || 0, 0, 'alive: NEXT does nothing');
+  h.game.view.alive = false;
+  h.frames(1);
+  assert.equal(h.ctx.spectateId, 2);
+  nextBtn().fire('pointerdown', { pointerId: 7 });
+  h.frames(1);
+  assert.equal(h.ctx.spectateId, 3, 'a tap cycles to the next living teammate');
+  nextBtn().fire('pointerdown', { pointerId: 7 });
+  h.frames(1);
+  assert.equal(h.ctx.spectateId, 2, 'and wraps');
   h.ok();
 });
 

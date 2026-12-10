@@ -49,7 +49,7 @@ const moveStick = { x: 0, y: 0 };
 const lookStick = { x: 0, y: 0 };
 const frameOut = {
   moveX: 0, moveY: 0, lookX: 0, lookY: 0, buttons: 0,
-  actions: { swap: false, scoreboard: false, pause: false },
+  actions: { swap: false, scoreboard: false, pause: false, spectateNext: false },
 };
 
 function zeroFrame(out) {
@@ -61,6 +61,7 @@ function zeroFrame(out) {
   out.actions.swap = false;
   out.actions.scoreboard = false;
   out.actions.pause = false;
+  out.actions.spectateNext = false;
   return out;
 }
 
@@ -100,5 +101,6 @@ export function gamepadFrame(pad) {
   out.actions.swap = isPressed(buttons, 3); // Y
   out.actions.scoreboard = isPressed(buttons, 8); // Back
   out.actions.pause = isPressed(buttons, 9); // Start
+  out.actions.spectateNext = isPressed(buttons, 14); // D-pad left (free: up/down are the grenades, lean is LB/RB)
   return out;
 }

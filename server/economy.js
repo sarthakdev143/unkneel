@@ -22,7 +22,8 @@ export function createLedger() {
     lossStreak: 0,
     /** Slot -> the credits paid for the item in that slot in this buy phase (0 for the kit the player brought). */
     paid: { primary: 0, secondary: 0, tactical: 0 },
-    /** The defuse kit bought this buy phase (6.10): server-side only, never on the wire or in a loadout. */
+    /** The defuse kit bought this buy phase (6.10): the server's flag; the buyer's own ledger
+     *  (ledgerOf, PROTOCOL 38) tells that player alone it is carried, so the board can mark it. */
     hasDefuseKit: false,
     /** The player's match kill total when the round in play opened: the round's kills are the difference. */
     roundKillsBase: 0,
@@ -31,9 +32,10 @@ export function createLedger() {
 
 /**
  * The ledger as it goes on the wire (CONTRACT 6.9): the balance, the loss streak, the kit the
- * player carries and what was paid for each slot in this buy phase.
+ * player carries, what was paid for each slot in this buy phase, and whether the defuse kit is
+ * carried (PROTOCOL 38: the buy board's Utility row reads Carried from it, never from its own guess).
  * @param {any} p a MatchPlayer
- * @returns {{credits: number, lossStreak: number, loadout: object, paid: {primary: number, secondary: number, tactical: number}}}
+ * @returns {{credits: number, lossStreak: number, loadout: object, paid: {primary: number, secondary: number, tactical: number}, hasDefuseKit: boolean}}
  */
 export function ledgerOf(p) {
   return {
@@ -41,6 +43,7 @@ export function ledgerOf(p) {
     lossStreak: p.lossStreak,
     loadout: sanitizeLoadout(p.room.loadout),
     paid: { primary: p.paid.primary || 0, secondary: p.paid.secondary || 0, tactical: p.paid.tactical || 0 },
+    hasDefuseKit: p.hasDefuseKit === true,
   };
 }
 

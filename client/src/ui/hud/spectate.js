@@ -6,6 +6,10 @@
 //   (INPUT_ACTION, default N — core/input routes it like loadout; it used to hardcode KeyN here).
 //   When the watched teammate dies, the next living one takes over automatically; with none living
 //   the death camera is all there is.
+// - Touch / pad: the watching line carries a small NEXT button while it is up, because the touch
+//   layer goes away while dead. A tap routes through input.setTouchButton('spectateNext') exactly
+//   like a touch button (chat_all precedent), so the one INPUT_ACTION handler above stays the only
+//   cycling path; without an input that knows the call (previews), the tap cycles directly.
 // - Streak: a persistent numeral under the killfeed, fed by the kill event's `streak` field (the
 //   killer's life streak after that kill) for the local player's own kills, cleared by death.
 //   Shown from 2: at 0/1 it would only ever say what the feed just said.
@@ -42,6 +46,28 @@ export function createSpectate(hud) {
   const watch = h('div', 'hud-watch', hud.fade);
   watch.setAttribute('aria-live', 'polite');
   const setWatchText = textCell(watch);
+  const nextBtn = h('button', 'hud-watch__next', watch, 'NEXT');
+  nextBtn.type = 'button';
+  nextBtn.setAttribute('aria-label', 'Spectate next player');
+  nextBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const input = hud.ctx?.input;
+    if (typeof input?.setTouchButton === 'function') input.setTouchButton('spectateNext', true, 'spectate-next');
+    else {
+      // No input to route through (preview/fake): cycle here, under the INPUT_ACTION handler's guards.
+      if (!hud.isShown()) return;
+      const game = hud.ctx.game;
+      const view = game?.getLocalView?.();
+      if (!view || !view.active || view.alive) return;
+      cycle(game);
+    }
+  });
+  const releaseNext = () => {
+    const input = hud.ctx?.input;
+    if (typeof input?.setTouchButton === 'function') input.setTouchButton('spectateNext', false, 'spectate-next');
+  };
+  nextBtn.addEventListener('pointerup', releaseNext);
+  nextBtn.addEventListener('pointercancel', releaseNext);
   const setWatchOn = flag(watch, 'is-on');
   const setWatchRoom = flag(hud.fade, 'is-watching');
 

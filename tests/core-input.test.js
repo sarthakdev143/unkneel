@@ -1125,6 +1125,28 @@ test('a connected gamepad feeds held bits, weapon swap, scoreboard edges and pau
   assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true', 'scoreboard:false']);
 });
 
+test('gamepad D-pad left rides spectateNext like the key does (and releases cleanly)', () => {
+  const h = harness({ settings: { gamepadSensitivity: 1 } });
+  const pad = {
+    index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 14, value: i === 14 ? 1 : 0 })),
+  };
+  h.win.navigator.getGamepads = () => [pad];
+  h.win.fire('gamepadconnected', { gamepad: { index: 0 } });
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getMode(), 'game');
+  assert.ok(h.actions.includes('spectateNext:true'), 'D-pad left emits the spectateNext action');
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.actions.filter((a) => a === 'spectateNext:true').length, 1, 'held: one press, not a stream');
+  pad.buttons = pad.buttons.map((b, i) => ({ pressed: false, value: 0 }));
+  h.input.update({ dt: 1 / 60 });
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.isDown('spectateNext'), false, 'released cleanly');
+  pad.buttons = pad.buttons.map((b, i) => ({ pressed: i === 14, value: i === 14 ? 1 : 0 }));
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.actions.filter((a) => a === 'spectateNext:true').length, 2, 'a second press cycles again');
+});
+
 test('a gamepad button press activates input even if connection notification was missed', () => {
   const h = harness();
   h.win.navigator.getGamepads = () => [{

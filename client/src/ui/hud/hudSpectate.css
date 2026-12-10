@@ -30,6 +30,21 @@
   visibility: visible;
   transition: opacity var(--bl-dur-base) var(--bl-ease);
 }
+/* NEXT (spectate.js): the small tap target while dead. The line itself takes no pointer (it is a
+   label); only the button does, and only while the line is up (a hidden parent hides it too). */
+.hud-watch__next {
+  pointer-events: auto;
+  margin-left: calc(var(--hud-px) * 10);
+  padding: calc(var(--hud-px) * 3) calc(var(--hud-px) * 8);
+  border: 1px solid var(--hud-text-2);
+  border-radius: 0;
+  background: transparent;
+  color: var(--hud-text-2);
+  font: inherit;
+  text-transform: uppercase;
+  cursor: pointer;
+  touch-action: manipulation;
+}
 /* The challenge toast keeps its place under the line while the line is up (as for the bounty). */
 .hud-fade.is-watching .hud-ptoast {
   top: calc(var(--hud-px) * 206);

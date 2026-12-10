@@ -156,8 +156,9 @@ export const stronghold = {
 
   /**
    * The hold (6.11): the rotation first (the 10 s warning, then the switch, which gives any
-   * unfinished hold-second back), then the hold itself - a side with a living player inside
-   * the ACTIVE hill and no enemy inside it scores a point a second while it does.
+   * unfinished hold-second back), then the hold itself - a side with a standing (living, not
+   * downed) player inside the ACTIVE hill and no standing enemy inside it scores a point a
+   * second while it does.
    * @param {import('../match.js').Match} match
    */
   step(match) {
@@ -187,7 +188,9 @@ export const stronghold = {
     let alpha = 0;
     let bravo = 0;
     for (const p of match.players.values()) {
-      if (!p.hasEntity || !p.state.alive) continue;
+      // Presence means standing (6.11): a downed player on their knees neither holds nor contests
+      // the hill - they still count as alive for the match, just not as fighting presence here.
+      if (!p.hasEntity || !p.state.alive || p.state.downed) continue;
       // Inside the hill means on its floor (6.11): a player a storey above its rectangle holds nothing.
       if (!inSite(match.mapDef, p.state.x, p.state.z, p.state.y, site)) continue;
       if (p.state.team === TEAM.ALPHA) alpha += 1;

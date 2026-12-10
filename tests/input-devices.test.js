@@ -37,7 +37,7 @@ test('standard gamepad mapping produces accepted button bits and UI actions', ()
   assert.equal(mapped.buttons,
       BUTTON.FORWARD | BUTTON.LEFT | BUTTON.JUMP | BUTTON.ADS | BUTTON.RELOAD | BUTTON.SPRINT |
       BUTTON.FIRE | BUTTON.MELEE | BUTTON.LETHAL | BUTTON.TACTICAL | BUTTON.LEAN_LEFT | BUTTON.LEAN_RIGHT);
-  assert.deepEqual(mapped.actions, { swap: true, scoreboard: true, pause: true });
+  assert.deepEqual(mapped.actions, { swap: true, scoreboard: true, pause: true, spectateNext: false });
   assert.ok(mapped.lookX > 0 && mapped.lookY < 0);
 });
 
@@ -78,6 +78,18 @@ test('each stick uses a radial deadzone, so a diagonal inside the per-axis deadz
   assert.ok(Math.abs(axial - expect) < 1e-9, `radial length ${axial} vs ${expect}`);
   assert.equal(mapped.lookX, 0, 'a look diagonal inside 0.12 stays at rest');
   assert.equal(mapped.lookY, 0);
+});
+
+test('gamepad D-pad left is spectateNext (button 14, free on the standard mapping); D-pad right stays free', () => {
+  const padWith = (pressedIdx) => ({
+    mapping: 'standard', axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === pressedIdx, value: i === pressedIdx ? 1 : 0 })),
+  });
+  assert.equal(gamepadFrame(padWith(14)).actions.spectateNext, true, 'D-pad left cycles the spectate target');
+  assert.equal(gamepadFrame(padWith(14)).buttons, 0, 'and sets no movement/weapon bit (lean is the bumpers, LB/RB)');
+  assert.equal(gamepadFrame(padWith(15)).actions.spectateNext, false, 'D-pad right is not spectateNext');
+  assert.equal(gamepadFrame(padWith(-1)).actions.spectateNext, false, 'released: no spectateNext');
+  assert.equal(gamepadFrame({ mapping: '', axes: [0, 0, 0, 0], buttons: padWith(14).buttons }).actions.spectateNext, false, 'a non-standard pad contributes nothing');
 });
 
 test('gamepadFrame reuses one result object', () => {

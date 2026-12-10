@@ -71,13 +71,13 @@ export const GAME_VERSION = '1.0.0';
  * 34: teammate revive (6.4 Revive, in Classic/Demolition/Stronghold): `PlayerState.downed` returns
  *     at the end of `self` (74 wire elements), PFLAG.DOWNED, and the `down` (33) and `revived`
  *     (34) events. Not the old RISE self-rise: only a teammate's channel stands a player up.
- * 35: the `economy` message gains `hasDefuseKit` (6.9): whether the defuse kit (6.10) was bought
+ * 38: the `economy` message gains `hasDefuseKit` (6.9): whether the defuse kit (6.10) was bought
  *     this buy phase, so the buy board's Utility row can read Carried.
  * 37 (placeholder — renumbered at integration, after the ping and squad bumps land):
  *     team voice chat (4.2 `voice`): WebRTC signalling frames relayed between room teammates
  *     (`offer` / `answer` / `ice` / `leave`); the media itself never crosses this server.
  */
-export const PROTOCOL_VERSION = 37;
+export const PROTOCOL_VERSION = 38;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

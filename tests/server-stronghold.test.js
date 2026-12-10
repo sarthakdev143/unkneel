@@ -208,6 +208,65 @@ test('both sides spawn at points of the whole map: the mode\'s spawn list is eve
   }
 });
 
+/** One lethal torso hit: drops the victim on their knees (hurt() would finish them). */
+function drop(match, attacker, victim) {
+  applyDamage(match, victim, attacker.id, 999, 'kr7', ZONE.TORSO, victim.state.x, victim.state.y + 1, victim.state.z, attacker.state.x, attacker.state.y + 1.6, attacker.state.z);
+}
+
+test('a downed player alone in the hill holds nothing (6.11: presence means standing)', () => {
+  const h = start();
+  const alpha = sides(h)[TEAM.ALPHA][0];
+  const bravo = sides(h)[TEAM.BRAVO][0];
+  const far = away(h);
+  const hill = hillCentre(h);
+  place(bravo, hill.x + 2, hill.z);
+  place(alpha, hill.x, hill.z);
+  drop(h.match, bravo, alpha);
+  assert.equal(alpha.state.downed, true, 'the holder was dropped, not eliminated');
+  assert.equal(alpha.state.alive, true);
+  place(bravo, far.x, far.z);
+  place(alpha, hill.x, hill.z);
+  h.run(HOLD_POINT_MS / 1000 * 2 + 0.4);
+  assert.equal(h.match.teamScores[0], 0, 'a downed body does not hold the hill');
+  assert.equal(h.match.teamScores[1], 0);
+});
+
+test('a downed body does not block the hill either: a standing enemy holder still scores (6.11)', () => {
+  const h = start();
+  const alpha = sides(h)[TEAM.ALPHA][0];
+  const bravo = sides(h)[TEAM.BRAVO][0];
+  const hill = hillCentre(h);
+  place(alpha, hill.x, hill.z);
+  place(bravo, hill.x, hill.z);
+  drop(h.match, alpha, bravo);
+  assert.equal(bravo.state.downed, true, 'the Bravo body in the hill is downed');
+  place(bravo, hill.x, hill.z);
+  place(alpha, hill.x, hill.z);
+  h.run(HOLD_POINT_MS / 1000 + 0.4);
+  assert.equal(h.match.teamScores[0], 1, 'the downed enemy does not contest: ALPHA holds and scores');
+  assert.equal(h.match.teamScores[1], 0);
+});
+
+test('downed plus standing together score: the standing player holds it (6.11)', () => {
+  const h = start({ humans: 4 });
+  const alpha = sides(h)[TEAM.ALPHA];
+  const bravo = sides(h)[TEAM.BRAVO][0];
+  assert.equal(alpha.length, 2, 'two ALPHA holders to set up');
+  const far = away(h);
+  const hill = hillCentre(h);
+  place(bravo, hill.x + 2, hill.z);
+  place(alpha[1], far.x, far.z);
+  place(alpha[0], hill.x, hill.z);
+  drop(h.match, bravo, alpha[0]);
+  assert.equal(alpha[0].state.downed, true);
+  place(bravo, far.x, far.z);
+  place(alpha[0], hill.x, hill.z);
+  place(alpha[1], hill.x, hill.z);
+  h.run(HOLD_POINT_MS / 1000 + 0.4);
+  assert.equal(h.match.teamScores[0], 1, 'the standing teammate holds the hill the downed one cannot');
+  assert.equal(h.match.teamScores[1], 0);
+});
+
 test('a side that holds the site and a kill in the same breath keeps its points', () => {
   const h = start();
   const alpha = sides(h)[TEAM.ALPHA][0];

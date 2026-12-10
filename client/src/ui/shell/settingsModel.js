@@ -410,7 +410,7 @@ export function capLabel(code, label) {
 export const PAD_BUTTONS = Object.freeze({
   forward: 'Left stick', left: 'Left stick', back: 'Left stick', right: 'Left stick', look: 'Right stick',
   fire: 'RT', ads: 'LT', jump: 'A', crouch: 'B', reload: 'X', swap: 'Y', sprint: 'L3', melee: 'R3',
-  leanLeft: 'LB', leanRight: 'RB', lethal: 'D-pad up', tactical: 'D-pad down', pause: 'Start', scoreboard: 'Back',
+  leanLeft: 'LB', leanRight: 'RB', lethal: 'D-pad up', tactical: 'D-pad down', pause: 'Start', scoreboard: 'Back', spectateNext: 'D-pad left',
 });
 
 /** The pad button of a Controls row ('' for none). */

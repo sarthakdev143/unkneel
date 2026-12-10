@@ -339,6 +339,7 @@ export function createSession(g) {
           lossStreak: Number(msg.lossStreak) || 0,
           loadout: msg.loadout || null,
           paid: msg.paid || null,
+          hasDefuseKit: msg.hasDefuseKit === true,
         };
         if (!g.silent()) bus.emit(EV.ECONOMY, g.economy);
         return undefined;

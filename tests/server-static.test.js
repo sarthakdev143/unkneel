@@ -5,7 +5,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { request } from 'node:http';
-import { mkdtemp, mkdir, writeFile, symlink, rm, utimes } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, symlink, rm, utimes, readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,6 +74,36 @@ function raw(path, { method = 'GET', headers = {} } = {}) {
   });
 }
 
+test('the CSP hashes cover every executable inline script the page ships', async () => {
+  const csp = (await raw('/')).headers['content-security-policy'];
+  assert.ok(csp.includes("script-src 'self'"), 'script-src is pinned to self plus hashes and named origins');
+  assert.ok(!csp.split(';').some((d) => d.trim().startsWith('script-src') && d.includes("'unsafe-inline'")), 'no unsafe-inline scripts: inline boot blocks ride their sha256 hashes');
+  // Every executable inline <script> (no src; no non-JS type such as the ld+json data block) in the
+  // shipped page must hash into script-src, computed here from the file itself: editing a boot
+  // block without updating PAGE_CSP fails this test instead of silently breaking the boot.
+  const hashesOf = (html) => {
+    const out = [];
+    const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/g;
+    let m;
+    while ((m = re.exec(html))) {
+      const attrs = m[1];
+      if (/\bsrc\s*=/.test(attrs)) continue;
+      const type = /type\s*=\s*"([^"]*)"/.exec(attrs)?.[1] || '';
+      if (type && !/javascript|module|ecmascript/.test(type)) continue;
+      out.push(`'sha256-${createHash('sha256').update(m[2], 'utf8').digest('base64')}'`);
+    }
+    return out;
+  };
+  const fromSource = hashesOf(await readFile(join(ROOT, 'client', 'index.html'), 'utf8'));
+  assert.ok(fromSource.length >= 2, 'the boot inline scripts were found in client/index.html');
+  for (const hash of fromSource) assert.ok(csp.includes(hash), `${hash} (client/index.html) is in the CSP`);
+  // A build injects one more inline script (Vite's modulepreload polyfill): when dist/ exists its
+  // hashes must be covered too.
+  let built = null;
+  try { built = await readFile(join(ROOT, 'dist', 'index.html'), 'utf8'); } catch { built = null; }
+  if (built) for (const hash of hashesOf(built)) assert.ok(csp.includes(hash), `${hash} (dist/index.html) is in the CSP`);
+});
+
 test('index.html is revalidated, hashed assets are immutable, types are right', async () => {
   const page = await raw('/');
   assert.equal(page.status, 200);
@@ -82,7 +113,7 @@ test('index.html is revalidated, hashed assets are immutable, types are right', 
   // Security headers: referrer and hardware policies ride every answer; HSTS only over https.
   assert.equal(page.headers['referrer-policy'], 'same-origin');
   assert.equal(page.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
-  assert.equal(page.headers['content-security-policy'], "object-src 'none'; base-uri 'self'; frame-ancestors *", 'the full partial CSP, exactly (server/static.js PAGE_CSP)');
+  assert.equal(page.headers['content-security-policy'], "default-src 'none'; script-src 'self' 'sha256-fP8kXXY2+eM+Dbosp0iHESUI1xjfIvW4G502siZ2zW8=' 'sha256-WD4zQU0h5vwbT5L98MlKJ5x13jJEiwynckhil/+AsM4=' 'sha256-rkaPBzCU7oztJ3ZAhoANVWJS1F5Pe35dqtiXQc+WmhM=' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' wss://*.workers.dev wss://*.trycloudflare.com https://www.googleapis.com https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; worker-src 'self' blob:; frame-src 'self' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; manifest-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors *", 'the full CSP, exactly (server/static.js PAGE_CSP)');
   assert.equal(page.headers['strict-transport-security'], undefined, 'no HSTS on a plain-http request');
   const secure = await raw('/', { headers: { 'x-forwarded-proto': 'https' } });
   assert.equal(secure.headers['strict-transport-security'], 'max-age=31536000; includeSubDomains', 'HSTS when the browser used https');

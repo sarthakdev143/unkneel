@@ -110,13 +110,27 @@ const SHORT = 'public, max-age=3600';
  *  relax `microphone=()` deliberately. */
 const REFERRER_POLICY = 'same-origin';
 const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=()';
-/** The only CSP directives that cannot break a known sink, sent until a full policy is inventoried:
- *  no plugins/objects, no <base> hijack, and the game stays embeddable by the portals (their origins
- *  are not fixed here). A full script-src/connect-src policy must first cover the three inline boot
- *  scripts in index.html (the soldier preload, the splash controller, the build's world-asset
- *  preload), Google Identity Services (accounts.google.com), the portal SDKs, blob:/module workers,
- *  and the tunnel WebSocket, which is a different origin than the page on the public link. */
-const PAGE_CSP = "object-src 'none'; base-uri 'self'; frame-ancestors *";
+/** The full CSP the page is served under (inventoried against the client, 2026-12-10). `script-src`
+ *  pins the executable inline scripts by their sha256 (tests/server-static.test.js recomputes every
+ *  inline block's hash from client/index.html - and dist/index.html when built - so an edit to a boot
+ *  block that forgets this list fails the test instead of silently breaking the boot): the soldier
+ *  preload and the splash controller in index.html, plus Vite's injected modulepreload polyfill,
+ *  which only exists in the build. `style-src` keeps 'unsafe-inline' deliberately: the boot splash's
+ *  own <style> rides it, and inline style attributes/properties are written all over the canvas and
+ *  DOM code (hud/util.js styleCell et al.) - dropping it would need a hash per element. External
+ *  scripts are exactly the ones the client loads itself: Google Identity Services
+ *  (ui/shell/googleButton.js, accounts.google.com; its button iframe rides frame-src) and the portal
+ *  SDKs platform/portal.js injects (sdk.crazygames.com, game-cdn.poki.com). `connect-src` covers the
+ *  game socket (same-origin /ws, or a portal-named server meta - endpoint.js: such a host must be a
+ *  *.workers.dev / *.trycloudflare.com socket or it is blocked here) and the GSI/SDK calls.
+ *  `frame-ancestors *` stays: portals embed the game in an iframe by design (CONTRACT 9.14), so
+ *  clickjacking protection is the portals' frame, not ours. */
+const PAGE_CSP = "default-src 'none'; "
+  + "script-src 'self' 'sha256-fP8kXXY2+eM+Dbosp0iHESUI1xjfIvW4G502siZ2zW8=' 'sha256-WD4zQU0h5vwbT5L98MlKJ5x13jJEiwynckhil/+AsM4=' 'sha256-rkaPBzCU7oztJ3ZAhoANVWJS1F5Pe35dqtiXQc+WmhM=' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; "
+  + "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; "
+  + "connect-src 'self' wss://*.workers.dev wss://*.trycloudflare.com https://www.googleapis.com https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; "
+  + "worker-src 'self' blob:; frame-src 'self' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; "
+  + "manifest-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors *";
 const HSTS = 'max-age=31536000; includeSubDomains';
 
 const LOOPBACK_PEERS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);

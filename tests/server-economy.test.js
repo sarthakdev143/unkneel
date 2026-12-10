@@ -52,6 +52,7 @@ test('the buy phase opens with the starting credits, the kit the player brought,
   assert.equal(led.lossStreak, 0);
   assert.deepEqual(led.paid, { primary: 0, secondary: 0, tactical: 0 }, 'the kit the player brought is worth nothing back');
   assert.deepEqual(led.loadout, { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, 'the kit the player brought is the kit it carries');
+  assert.equal(led.hasDefuseKit, false, 'no defuse kit carried at the open');
 });
 
 test('a purchase costs its price, moves the kit and the balance together, and the server says so', () => {
@@ -398,6 +399,8 @@ test('F4: buying the kit charges once, flags the holder and leaves the loadout a
   c.send(C2S.BUY, { slot: 'utility', id: 'defusekit' });
   c.drain();
   assert.equal(mp.hasDefuseKit, true, 'the server flags the holder');
+  const led = c.economy[c.economy.length - 1];
+  assert.equal(led.hasDefuseKit, true, 'the ledger on the wire says the kit is carried (the buy board marks it, PROTOCOL 38)');
   assert.equal(mp.credits, START_CREDITS - 400, 'charged the price once');
   assert.deepEqual(mp.room.loadout, loadoutBefore, 'the kit is not a loadout slot: guns unchanged');
   // Buying it again in the same buy phase is a no-op, never a second charge.
