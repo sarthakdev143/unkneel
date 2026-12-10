@@ -31,6 +31,11 @@ function start(extra = {}) {
   if (extra.live !== false) {
     h.run(LIVE_AFTER);
     assert.equal(h.match.phase, PHASE.LIVE);
+    // The run-in is live play: a spawn inside the active hill can already have scored
+    // (seed-dependent), which every score assertion below assumes away. Start clean.
+    h.match.teamScores[0] = 0;
+    h.match.teamScores[1] = 0;
+    if (h.match.holdMs) { h.match.holdMs[0] = 0; h.match.holdMs[1] = 0; }
   }
   return h;
 }
