@@ -37,7 +37,11 @@ export const DEFAULT_LIGHTING = Object.freeze({
   fogColor: 0xb9c2c8,
   fogDensity: 0.006,
   exposure: 1.0,
-  grade: Object.freeze({ temperature: 0, tint: 0, contrast: 1.05, saturation: 1.0, splitTone: 0.25, vignette: 0.3 }),
+  // A map may author the split-tone pair instead (splitShadow/splitLight: display offsets added
+  // in the shadow / light luma bands, look.js); splitTone stays the legacy scalar strength a
+  // grade without the pair scales the house pair by. sunGlare is the preset's glare strength
+  // (look.js SUN_GLARE when a grade omits it).
+  grade: Object.freeze({ temperature: 0, tint: 0, contrast: 1.05, saturation: 1.0, splitTone: 0.25, sunGlare: 0.5, vignette: 0.3 }),
   windDir: [1, 0],
   windStrength: 0.3,
   dust: 0.3,

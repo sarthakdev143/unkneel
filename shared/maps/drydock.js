@@ -113,7 +113,10 @@ export function build() {
     fogColor: 0xe0b083,
     fogDensity: 0.0085,
     exposure: 1.12,
-    grade: { temperature: 0.24, tint: 0.02, contrast: 1.16, saturation: 0.92, splitTone: 0.72, vignette: 0.4 },
+    skyClouds: 0.4,
+    // Audit next tier: golden-hour identity — contrast pushed to 1.26, saturation near the top of
+    // the muted band, teal shade under a warm light split, and the strongest sun glare of any map.
+    grade: { temperature: 0.24, tint: 0.02, contrast: 1.26, saturation: 0.98, splitShadow: [-0.042, 0.006, 0.048], splitLight: [0.046, 0.01, -0.048], sunGlare: 0.7, vignette: 0.4 },
     windDir: [0.75, 0.66],
     windStrength: 0.4,
     dust: 0.45,

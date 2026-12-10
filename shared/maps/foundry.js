@@ -90,7 +90,8 @@ export function build() {
     // 9% haze at 40 m (firstmin-2): the distance reads, the far end of the siding fades.
     fogDensity: 0.0077,
     exposure: 1.32,
-    grade: { temperature: -0.34, tint: 0, contrast: 1.2, saturation: 0.9, splitTone: 0.6, vignette: 0.34 },
+    // Night identity: deep-blue shade under a sodium light split; the moon's glare is token.
+    grade: { temperature: -0.34, tint: 0, contrast: 1.22, saturation: 0.92, splitShadow: [-0.03, -0.004, 0.055], splitLight: [0.045, 0.014, -0.04], sunGlare: 0.2, vignette: 0.34 },
     windDir: [-0.5, 0.86],
     windStrength: 0.5,
     dust: 0.3,

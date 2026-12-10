@@ -64,8 +64,11 @@ const FRAG_MAIN = /* glsl */ `
 		float kw2 = max( 0.025, fwidth( k2 ) * 1.5 );
 		float kDark = smoothstep( 0.56 - kw1, 0.56 + kw1, k1 );
 		float kLight = smoothstep( 0.62 - kw2, 0.62 + kw2, k2 ) * ( 1.0 - kDark );
-		vec3 kTone = mix( vec3( 1.0 ), vec3( 0.68, 0.7, 0.66 ), kDark * vSurf.w );
-		kTone = mix( kTone, vec3( 1.2, 1.18, 1.1 ), kLight * vSurf.w );
+		// Audit next tier: the print's contrast fades with distance on the same kitRimFar shape
+		// (0 at 8 m, 1 at 40 m), so a far soldier reads as one value instead of noise. Zero taps.
+		float kCamo = vSurf.w * ( 1.0 - 0.6 * clamp( kitRimFar, 0.0, 1.0 ) );
+		vec3 kTone = mix( vec3( 1.0 ), vec3( 0.68, 0.7, 0.66 ), kDark * kCamo );
+		kTone = mix( kTone, vec3( 1.2, 1.18, 1.1 ), kLight * kCamo );
 		diffuseColor.rgb *= kTone;
 	}
 
@@ -105,8 +108,7 @@ const FRAG_MAIN = /* glsl */ `
 `;
 
 /**
- * The enemy highlight's numbers (FRAG_RIM, enemyGlow). With `far` = kitRimFar (0 up close, 1 from
- * about 40 m, remotePlayers.rimFar):
+ * The enemy highlight's numbers (FRAG_RIM, enemyGlow). With `far` = kitFar(kitRimFar):
  * - edge: a thin contour where the body turns away from the camera: smoothstep(lo, hi, 1 − facing),
  *   lo and hi mixed from band[0] (near) to band[1] (far), times `edge`. A soldier a few pixels tall
  *   has almost no silhouette edge, so far away the band widens. No fill (firstmin-2: the old soft rim
@@ -118,11 +120,22 @@ const FRAG_MAIN = /* glsl */ `
  *   by against a bright one.
  * Both are × the strength (kitRim.a: the setting, the hit flash); 0 turns the glow off. In the
  * material, so depth-tested like the body: never seen through a wall.
+ *
+ * Audit next tier: kitRimFar is still remotePlayers' 8..40 m shape, but the band now takes its
+ * far shape at 15 m (KIT_FAR_SCALE = (40-8)/(15-8), applied here so both soldiers remap alike),
+ * and the lift rises 1.2 -> 1.45 — one global value (there is no per-map lift plumbing), sized
+ * for the night maps (Foundry, Beacon) where dark kit sits in dark shade.
  */
+export const KIT_FAR_SCALE = 32 / 7;
+/** kitRimFar (8..40 m) remapped so the far shape lands at 15 m. @param {number} far */
+export function kitFar(far) {
+  const t = Math.min(1, Math.max(0, far)) * KIT_FAR_SCALE;
+  return t < 1 ? t : 1;
+}
 export const ENEMY_GLOW = Object.freeze({
   edge: 2.2,
   band: Object.freeze([Object.freeze([0.6, 0.8]), Object.freeze([0.4, 0.58])]),
-  lift: 1.2,
+  lift: 1.45,
   shade: 0.12,
 });
 
@@ -134,7 +147,7 @@ export const ENEMY_GLOW = Object.freeze({
  */
 export function enemyGlow(facing, strength, far, lit = 0) {
   if (!(strength > 0)) return { rim: 0, lift: 0 };
-  const t = Math.min(1, Math.max(0, far));
+  const t = kitFar(far);
   const [[lo0, hi0], [lo1, hi1]] = ENEMY_GLOW.band;
   const lo = lo0 + (lo1 - lo0) * t;
   const hi = hi0 + (hi1 - hi0) * t;
@@ -152,8 +165,9 @@ const g = (n) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
  */
 const FRAG_RIM = /* glsl */ `
 if ( kitRim.a > 0.0 ) {
+	float kitFarT = clamp( kitRimFar * ${KIT_FAR_SCALE}, 0.0, 1.0 );
 	float kitFacing = clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );
-	float kitEdge = smoothstep( mix( ${g(ENEMY_GLOW.band[0][0])}, ${g(ENEMY_GLOW.band[1][0])}, kitRimFar ), mix( ${g(ENEMY_GLOW.band[0][1])}, ${g(ENEMY_GLOW.band[1][1])}, kitRimFar ), 1.0 - kitFacing );
+	float kitEdge = smoothstep( mix( ${g(ENEMY_GLOW.band[0][0])}, ${g(ENEMY_GLOW.band[1][0])}, kitFarT ), mix( ${g(ENEMY_GLOW.band[0][1])}, ${g(ENEMY_GLOW.band[1][1])}, kitFarT ), 1.0 - kitFacing );
 	totalEmissiveRadiance += kitRim.rgb * ( kitRim.a * ${g(ENEMY_GLOW.edge)} * kitEdge );
 }
 `;

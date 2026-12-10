@@ -23,6 +23,13 @@ const ADAPT_OPEN_SECONDS = 1.1;
 const ADAPT_CLOSE_SECONDS = 0.45;
 
 const DEFAULT_GRADE = Object.freeze({ temperature: 0, tint: 0, contrast: 1.05, saturation: 1, splitTone: 0.25, vignette: 0.3 });
+/**
+ * The house split tone (graphics audit next tier): the pair a preset's `splitShadow` /
+ * `splitLight` replace outright, and what a bare `splitTone` scalar scales. Cool shade over
+ * warm light, in display-space offsets; the final pass bands them by the pixel's luma.
+ */
+export const SPLIT_SHADOW = Object.freeze([-0.03, 0.004, 0.034]);
+export const SPLIT_LIGHT = Object.freeze([0.034, 0.008, -0.036]);
 
 /**
  * Sun glare (firstmin-2: no preset below medium had any light round the sun): a soft halo the final pass
@@ -43,7 +50,7 @@ const _toSun = new THREE.Vector3();
  * (v up), strength SUN_GLARE in the frame, fading past it, 0 behind the camera.
  * @param {THREE.Vector4} out @param {THREE.PerspectiveCamera} camera @param {THREE.Vector3} dir toward the sun
  */
-export function placeSun(out, camera, dir) {
+export function placeSun(out, camera, dir, strength = SUN_GLARE) {
   const v = _toSun.copy(dir).transformDirection(camera.matrixWorldInverse);
   out.w = camera.aspect || 1;
   if (v.z > -1e-4) {
@@ -56,13 +63,13 @@ export function placeSun(out, camera, dir) {
   const t = 0.5 + 0.5 * v.y;
   const past = Math.max(Math.abs(u - 0.5) - 0.5, Math.abs(t - 0.5) - 0.5, 0);
   const k = Math.min(1, past / GLARE_EDGE);
-  out.set(u, t, SUN_GLARE * (1 - k * k * (3 - 2 * k)), out.w);
+  out.set(u, t, strength * (1 - k * k * (3 - 2 * k)), out.w);
   return out;
 }
 
 export function createLook() {
   /** Read by post.render every frame. */
-  const values = { exposure: EXPOSURE_CALIBRATION, balance: new THREE.Vector3(1, 1, 1), contrast: 1.05, saturation: 1, splitTone: 0.25, vignette: 0.3, sun: new THREE.Vector4(0.5, 0.5, 0, 1), sunTint: new THREE.Vector3(1, 1, 1) };
+  const values = { exposure: EXPOSURE_CALIBRATION, balance: new THREE.Vector3(1, 1, 1), contrast: 1.05, saturation: 1, splitTone: 0.25, splitShadow: new THREE.Vector3(...SPLIT_SHADOW).multiplyScalar(0.25), splitLight: new THREE.Vector3(...SPLIT_LIGHT).multiplyScalar(0.25), glare: SUN_GLARE, vignette: 0.3, sun: new THREE.Vector4(0.5, 0.5, 0, 1), sunTint: new THREE.Vector3(1, 1, 1) };
   let base = EXPOSURE_CALIBRATION;
   let adaptation = 1;
   /** The glare's share from the sky the camera sees (1 until update says otherwise). */
@@ -87,6 +94,12 @@ export function createLook() {
       values.contrast = clamp(Number(g.contrast) || 1, 0.8, 1.35);
       values.saturation = clamp(Number.isFinite(Number(g.saturation)) ? Number(g.saturation) : 1, 0, 1.6);
       values.splitTone = clamp(Number(g.splitTone) || 0, 0, 1);
+      // The split-tone pair: a preset's own vectors win; otherwise the house pair at its strength.
+      const pair = (v, house) => (Array.isArray(v) && v.length >= 3 ? [clamp(Number(v[0]) || 0, -0.09, 0.09), clamp(Number(v[1]) || 0, -0.09, 0.09), clamp(Number(v[2]) || 0, -0.09, 0.09)] : house.map((c) => c * values.splitTone));
+      values.splitShadow.set(...pair(g.splitShadow, SPLIT_SHADOW));
+      values.splitLight.set(...pair(g.splitLight, SPLIT_LIGHT));
+      // Per-map sun glare (grade.sunGlare); absent: the house strength.
+      values.glare = clamp(Number.isFinite(Number(g.sunGlare)) ? Number(g.sunGlare) : SUN_GLARE, 0, 0.85);
       values.vignette = clamp(Number(g.vignette) || 0, 0, 1);
       values.exposure = base * adaptation;
       // The glare takes the sun's colour, its brightest channel at 1.
@@ -97,7 +110,7 @@ export function createLook() {
 
     /** The sun's place on screen this frame (placeSun), for the final pass. @param {THREE.PerspectiveCamera} camera @param {THREE.Vector3} dir */
     placeSun(camera, dir) {
-      placeSun(values.sun, camera, dir);
+      placeSun(values.sun, camera, dir, values.glare);
       values.sun.z *= open;
     },
 

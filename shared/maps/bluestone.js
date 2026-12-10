@@ -124,7 +124,7 @@ export function build() {
     fogColor: 0xb9b3aa,
     fogDensity: 0.0094,
     exposure: 1.3,
-    grade: { temperature: 0.1, tint: 0.0, contrast: 1.2, saturation: 0.86, splitTone: 0.6, vignette: 0.34 },
+    grade: { temperature: 0.1, tint: 0.0, contrast: 1.24, saturation: 0.92, splitShadow: [-0.04, 0.004, 0.04], splitLight: [0.04, 0.008, -0.04], sunGlare: 0.6, vignette: 0.34 },
     windDir: [0.7, 0.71],
     windStrength: 0.45,
     dust: 0.3,

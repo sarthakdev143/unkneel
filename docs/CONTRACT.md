@@ -6282,7 +6282,7 @@ software renderers and unknown GPUs → `low`, integrated → `medium`, else `hi
 | `pixelRatioMax` | 1.0 | 1.25 | 1.5 | 2.0 |
 | `shadowMapSize` | 1024 | 2048 | 2048 | 4096 |
 | `ao` (GTAO) | false | false | true | true |
-| `bloom` | false | true | true | true |
+| `bloom` | true (2 mips, bloom-lite) | true | true | true |
 | `aa` | `'fxaa'` | `'fxaa'` | `'smaa'` | `'smaa'` |
 | `grain` | true | true | true | true |
 | chromatic aberration (CA taps, `DETAIL.ca`) | false | true | true | true |
@@ -6301,17 +6301,17 @@ removed `PCFSoftShadowMap`, which now only warns and falls back; frustum ≈ 70 
 `MeshStandardMaterial` gets IBL for free), exponential fog. Post chain: world pass → first-person pass → scope lens (world only, composited as a circle) → GTAO → bloom → sun glare → grade
 (+ screenFx, vignette, grain, CA) → AA → output. **The world's look** (firstmin-2: the low preset read as an asset-store
 yard, flat light, no haze, no grade): every map's `LightingPreset` is a filmic grade in the final pass's own curve
-(contrast ≥ 1.12, split tone ≥ 0.55, warm lights over cool shade, vignette ≥ 0.32, saturation ≤ 0.92), haze you can
+(contrast ≥ 1.12, a per-map split-tone pair — cool shade under warm light, in `grade.splitShadow`/`splitLight`; the legacy `splitTone` scalar scales the house pair where a grade has no pair — vignette ≥ 0.32), haze you can
 see at fighting range (its `FogExp2` 7–16% of the fog's colour at 40 m) and shade that reads as shade (sky fill
-`ambientIntensity` at most 0.36 of `sunIntensity`), pinned by tests/engine-render. Railyard is toned down at the
+`ambientIntensity` at most 0.36 of `sunIntensity`), pinned by tests/engine-render. The grades carry map identity (graphics audit, next tier; exact pins in tests/engine-render): the golden/dusk maps push contrast to 1.22–1.28 (Drydock 1.26, Railyard 1.24, Bluestone 1.24), Sandhaven bleaches warm at saturation 1.0, Cordon stays muted at 0.88 with no contrast push, and every shipped map authors its own split-tone pair and `sunGlare`. Low carries bloom-lite — a 2-mip pyramid (`DETAIL.low.bloomMips` 2) at the house threshold 1.25 / strength 0.3, under 1 ms at 1366×768 on the HD 4000 class by the audit estimate. Railyard is toned down at the
 owner's word (the firstmin-2 review: too orange, and the distance lost in haze): a dusk haze, not an orange one (fog
-`0xb4927a`, temperature at most 0.3; were `0xc4845c` and 0.42), and main's haze, at most 4% at 40 m (`fogDensity`
+`0x9a7860`, darkened from `0xb4927a` so the fogged harbour backdrop silhouettes against the dusk sky at the horizon; temperature at most 0.3; were `0xc4845c` and 0.42), and main's haze, at most 4% at 40 m (`fogDensity`
 0.005; the first cut's 0.0082, +64%, lost the enemy at 40 m). By `tools/readability.mjs` (11 dummies at 15 and
 40 m) the share of an enemy's pixels lost in its background was 0.195 on main, 0.219 with the first cut and is 0.202
 now (four runs, 0.199 to 0.207; the orange tone read better, so the rest of the gap is the price of less orange).
 Moody by its grade and shade. And **sun glare** on every
 preset (no texture tap: arithmetic in the final pass): `look.placeSun` puts the sun on screen each frame (u, v,
-strength `SUN_GLARE` 0.5, fading out over 0.3 of the frame past its edge, none behind the camera, and none
+strength the preset's `grade.sunGlare` (default `SUN_GLARE` 0.5; Drydock 0.7 and Railyard 0.65 at the strong end, Cordon 0.15 and Foundry 0.2 at the weak end), fading out over 0.3 of the frame past its edge, none behind the camera, and none
 under a roof: × smoothstep of the baked sky visibility at the camera from 0.25 to 0.7, since indoors the eye
 opens up and a brightness gate alone would light the wall you face) and the pass adds a two-lobe halo in the
 sun's colour in scene light, on bright pixels only (smoothstep 0.3 to 0.95 of the exposed luma: a dark wall or a
@@ -6336,7 +6336,7 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
   blows everything out and turns every shadow navy. `setLighting(preset)` therefore builds two
   things from the preset's `skyTurbidity`, `skyRayleigh`, `skyMie`, `skyMieG` and `sunDir`:
   1. the **visible sky** (dome or background): the addon as it is, with `cloudCoverage` the preset's
-     `skyClouds` (0 on every map but the overcast of Cordon and Bluestone, 2026-11-30: r187 draws clouds by default);
+     `skyClouds` (0 on every map but the overcast of Cordon and Bluestone, 2026-11-30, and broken cloud over Drydock 0.4 and Sandhaven 0.45: r187 draws clouds by default);
   2. the **lighting sky**, a second `Sky` instance captured into the PMREM, with
      `cloudCoverage = 0`, `showSunDisc = 0` (the `DirectionalLight` is the sun; the disc would
      count it twice) and its output desaturated to 30%:
@@ -6563,7 +6563,7 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   `rubber`, `brass`, `wood_stock`, `glass_lens`, `emissive`, `fabric`, `webbing`, `leather`,
   `skin`, `paint`, `plastic`, `foliage`. Tintable ones honour `opts.tint`. Each finish carries its own
   `envMapIntensity` (`env` in `finishes.js`): the metals high (`steel_worn`/`gunmetal` 1.35, `brass` 1.4,
-  `steel_bright` 1.5, `glass_lens` 1.6) and the matte neighbours low (`polymer` 0.65, `plastic` 0.7,
+  `steel_bright` 1.5, `glass_lens` 1.6) and the matte neighbours low (`polymer` 0.8 — raised from 0.65 so the near-black receiver stops reading as a silhouette against the sky, the audit's next tier; `plastic` 0.7,
   `rubber` 0.5, `wood_stock` 0.6, `fabric`/`webbing` 0.45), so adjacent parts separate in the
   first-person layer instead of merging into one value. The finishes are
   shared, so the viewmodel pass (2026-11-22) restyled more than the gun in the hands: the satin
@@ -6725,7 +6725,7 @@ progress (`'Generating materials'`, `'Building geometry'`, `'Baking light'`, `'P
    `renderOrder = RENDER_ORDER.STATIC_DECAL`.
 5. **Light fixtures** for `mapDef.lights` per `fixture` (emissive; the light itself is the
    engine's). A `tube` runs along world X, or along Z when `|dir.z| > |dir.x|`.
-6. **Backdrop** per `lighting.backdrop` (`harbour`, `desert`, `range`, `city`: the brick and concrete blocks round Cordon on its photo surfaces, generated geometry kept beyond the walls and in the haze; `quarry`: Bluestone's highland, hills of the photo `quarry_ground` and conifer plantation, no buildings): geometry beyond the walls
+6. **Backdrop** per `lighting.backdrop` (`harbour` — containers, quay cranes and a far-shore skyline over the water, Drydock's, Railyard's and Beacon Point's over the sea; `desert`, `range`, `city`: the brick and concrete blocks round Cordon on its photo surfaces, generated geometry kept beyond the walls and in the haze; `quarry`: Bluestone's highland, hills of the photo `quarry_ground` and conifer plantation, no buildings): geometry beyond the walls
    out to the fog so no void is ever visible from any reachable point, plus distant life (smoke
    plumes, haze).
 
@@ -7226,8 +7226,8 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   rimFar(dist)` (`remotePlayers.js`: 0 up to 8 m from the camera, 1 from 40 m), and both go to the
   soldier's material (`kitRim` = colour and strength, `kitRimFar` = `far`, per soldier). The shader
   (`kitMaterial.js` `ENEMY_GLOW`, the same on the scan and the procedural soldier) adds two
-  things, both × the strength: **a thin contour** (firstmin-2), `2.2 × smoothstep(mix(0.6, 0.4, far),
-  mix(0.8, 0.58, far), 1 − facing)`, in the highlight colour to the emitted light, and no fill: the body
+  things, both × the strength: **a thin contour** (firstmin-2), `2.2 × smoothstep(mix(0.6, 0.4, far'),
+  mix(0.8, 0.58, far'), 1 − facing)` with `far' = clamp(far × 32/7)` — the band takes its far shape at 15 m, not 40 m (graphics audit, next tier) — in the highlight colour to the emitted light, and no fill: the body
   keeps its own colours (the old soft rim `1.6 × (1 − facing)^mix(3.5, 2, far)` with a fill `mix(0.035,
   0.16, far)` was picked against it with screenshots at 15 and 40 m on every map at low, `tools/readability.mjs`:
   it read as a red blob far away and lost ground on Railyard's new haze; with 11 dummies, 15 and 40 m, the
@@ -7236,9 +7236,9 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   has no clear 40 m sight line from its spawns; Railyard, toned down in the review (9.4, the world's look: main's haze
   again), 35.0 and at 40 m 38.2 (four runs);
   far away, where a soldier is a few pixels tall, the band widens; in the material, so depth-tested: never
-  through a wall); and a lift of the body's own colours, `1.2 × albedo × (1 − smoothstep(0, 0.12, luma of
-  the lit colour))`, added to the lit colour before it is written: dark kit in shade no longer sinks
-  into a dark wall, and a sunlit body keeps the darkness it reads by against a bright one. A hit by
+  through a wall); and a lift of the body's own colours, `1.45 × albedo × (1 − smoothstep(0, 0.12, luma of
+  the lit colour))` (1.2 before the audit's next tier, raised for the night maps), added to the lit colour before it is written: dark kit in shade no longer sinks
+  into a dark wall, and a sunlit body keeps the darkness it reads by against a bright one. The procedural soldier's camo print also fades its contrast with distance on the same `kitRimFar` shape (`camo × (1 − 0.6 × far)`; the scan soldier's baked print is unchanged), so a far body reads as one value instead of noise. A hit by
   the local player flashes it white at up to 1.6 for a tenth of a second. A corpse has none
   (`corpses.add` puts it out: a body is no threat).
 - **Visibility has one source: `view.alive`.** A remote soldier is shown exactly while its
@@ -9636,7 +9636,7 @@ Cordon (92 × 72 m, mirrored about x = 0) is drawn only with photo surfaces (`ci
 
 Bluestone (104 × 80 m, mirrored about x = 0) is a working granite quarry played east-west on three tiers: the rim (+6.4 m: a haul road, block stacks and crane trucks), the pit (+0 m: cut-block stacks, the crusher plant and the block yard) and two benches (+3.2 m and +6.4 m). It is drawn only with photo surfaces (`granite*`, `quarry_ground`, `steel_*`) and the Bluestone kit (`kit_*`): no procedural prop, no decal, and every light `fixture: 'none'` (`tests/map-bluestone-design`). Its cover keeps the crouch heights (crouch shoot-over 0.8–1.0 m, crouch-hide 1.2–1.4 m, full 2.4 m and up), and every lip carries a 0.45 m kerb, low enough that a crouched player on a tier can still shoot down into the one below.
 
-Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, Railyard at dusk, Cordon's ambience, and Beacon Point's), `desert` (Sandhaven), `range` (Proving Ground, Bluestone's ambience, and Beacon Point's backdrop), the `city` backdrop (Cordon) and the `quarry` backdrop (Bluestone). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
+Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, Railyard at dusk, Cordon's ambience, and Beacon Point's ambience and backdrop, over the sea), `desert` (Sandhaven), `range` (Proving Ground, Bluestone's ambience), the `city` backdrop (Cordon) and the `quarry` backdrop (Bluestone). `DEFAULT_LIGHTING` in `shared/maps/builder.js` lists every field with a neutral value.
 
 **Bluestone** (2026-11-30, dressed with ambientCG granite, Poly Haven surfaces and its kit of Poly Haven props; `tests/map-bluestone-*` pin it): three tiers, the pit at 0 m, bench 1 and the spawn strips at 3.2 m, the rim and bench 2 at 6.4 m. Every lip carries a 0.45 m kerb under a player clip: nobody walks off a lip or stands on its kerb, and a crouched player against it shoots down over it (nothing between 0.5 and 1.6 m tall stands within 1.5 m of a lip). Stacks, machines, cabins and the crouch-hide blocks up on the tiers are capped by a clip (no gap jump lands on them): a machine's clip covers its own collision boxes, turned with it, from the top of the collider up - the size is only an approximation of them (an imported kit part keeps the asset's pivot, so its collider can sit off-centre), and a clip built from the size left the compressor's tail open to stand on. A gantry crane at x = ±20 spans the pit from the rim lip to bench 2 with its beam at 7.2-9.4 m, across a kneeling or standing eye on a +6.4 tier, so the level lines between the two high tiers stop at it while every line down into the pit passes under it. Open lines (standing eyes, sampled every 2 m): at most 60 m inside a lane, 62 m across the tiers. Each spawn strip opens only at its ramps and onto bench 1, behind screens: no spawn sees 30 m into a lane.
 

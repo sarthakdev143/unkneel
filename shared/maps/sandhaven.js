@@ -263,7 +263,10 @@ export function build() {
     fogColor: 0xdcc8a4,
     fogDensity: 0.0078,
     exposure: 0.84,
-    grade: { temperature: 0.26, tint: 0.02, contrast: 1.16, saturation: 0.86, splitTone: 0.6, vignette: 0.32 },
+    skyClouds: 0.45,
+    // Audit next tier: bleached-warm — saturation up to 1.0 (the one map that leaves the muted
+    // band), a warm-neutral shade under a hot light split, broken cloud over the late-morning sky.
+    grade: { temperature: 0.3, tint: 0.02, contrast: 1.18, saturation: 1.0, splitShadow: [-0.015, 0.008, 0.02], splitLight: [0.05, 0.02, -0.045], sunGlare: 0.55, vignette: 0.32 },
     windDir: [0.9, 0.35],
     windStrength: 0.34,
     dust: 0.6,

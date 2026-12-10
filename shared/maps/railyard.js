@@ -58,10 +58,13 @@ export function build() {
     interiorAmbient: 0.2,
     // The owner (firstmin-2 review): less orange, and main's haze again so the distance reads (more of it lost the
     // enemy at 40 m); still dusk, by the grade.
-    fogColor: 0xb4927a,
+    // Darkened from 0xb4927a (audit next tier): the fogged harbour backdrop silhouettes against
+    // the dusk sky at the horizon instead of washing into it. R-B stays a dusk haze, not orange.
+    fogColor: 0x9a7860,
     fogDensity: 0.005,
     exposure: 1.16,
-    grade: { temperature: 0.28, tint: 0.03, contrast: 1.12, saturation: 0.9, splitTone: 0.6, vignette: 0.34 },
+    // Dusk identity: contrast 1.24, purple-cool shade under an amber light split, strong glare.
+    grade: { temperature: 0.28, tint: 0.03, contrast: 1.24, saturation: 0.94, splitShadow: [-0.045, -0.002, 0.05], splitLight: [0.05, 0.012, -0.042], sunGlare: 0.65, vignette: 0.34 },
     windDir: [0.35, -0.94],
     windStrength: 0.22,
     dust: 0.12,

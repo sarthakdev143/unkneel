@@ -131,12 +131,15 @@ export function build() {
     exposure: 1.38,
     // A shade that keeps its bite but lets the ground out of the dark, and corners that fall
     // away without swallowing the lanes.
-    grade: { temperature: -0.32, tint: 0.02, contrast: 1.13, saturation: 0.9, splitTone: 0.55, vignette: 0.33 },
+    // Blue-hour identity: indigo shade under a cool horizon split, a low sun's modest glare.
+    grade: { temperature: -0.32, tint: 0.02, contrast: 1.2, saturation: 0.94, splitShadow: [-0.035, -0.002, 0.05], splitLight: [0.03, 0.008, -0.03], sunGlare: 0.35, vignette: 0.33 },
     windDir: [0.82, 0.57],
     windStrength: 0.95,
     dust: 0.22,
     ambience: 'harbour',
-    backdrop: 'range',
+    // Audit next tier: over the sea, so the harbour set beyond the walls (containers, quay
+    // cranes, tank farms, a far-shore skyline) instead of the range woodland.
+    backdrop: 'harbour',
   });
 
   terrain(b);

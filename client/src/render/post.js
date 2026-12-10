@@ -1,6 +1,6 @@
 // The post chain (CONTRACT 9.4). Passes per preset, in order:
 //
-//   low     scene -> [final + FXAA + grain (hash only, no CA taps)]   1 full-screen pass
+//   low     scene -> bloom pyramid (2 levels, bloom-lite) -> [final + FXAA + bloom + grain (hash only, no CA taps)]
 //   medium  scene -> bloom pyramid (4 levels, from half res)
 //                 -> [final + FXAA + bloom + grain + aberration]      1 full-screen pass
 //   high    scene -> GTAO 2x4 at half res -> 2 AO blurs at half res
@@ -14,7 +14,9 @@
 // on screen.
 //
 // Cost in texture taps per output pixel (the unit that scales with fill rate):
-//   low     5 on flat areas, 9 on edges (FXAA); the grain is hash arithmetic, no taps  one pass
+//   low     5 on flat areas, 9 on edges (FXAA) + 1 bloom tap; the grain is hash arithmetic, no taps.
+//           Bloom-lite's pyramid at 1366x768 is under 1 ms on the HD 4000 class (audit estimate);
+//           the same 1.25 threshold / 0.3 strength discipline as every preset bounds its glow.
 //   medium  the same + 2 aberration + 1 bloom tap, and the bloom pyramid
 //           (13-tap downs and 9-tap ups on 1/4, 1/16, ... of the pixels: ~7.5)  ~19
 //   high    final 9 (scene 1 + aberration 2 + depth 1 + AO upsample 4 + bloom 1),
@@ -107,6 +109,8 @@ export function createPost(renderer) {
     uExposure: { value: 1 },
     uBalance: { value: new THREE.Vector3(1, 1, 1) },
     uGrade: { value: new THREE.Vector4(0.1, 1, 0.25, 0.3) },
+    uSplitShadow: { value: new THREE.Vector3(-0.0075, 0.001, 0.0085) },
+    uSplitLight: { value: new THREE.Vector3(0.0085, 0.002, -0.009) },
     uNoise: { value: new THREE.Vector4(0, 0, GRAIN_AMOUNT, ABERRATION) },
     uBloom: { value: 0 },
     uAo: { value: 0 },
@@ -371,6 +375,8 @@ export function createPost(renderer) {
         getFinalMaterial({ smaa: false, ao: false, bloom: true, grain: true, ca: true }),
         // Low's grain-only final (USE_GRAIN without USE_CA), compiled here so the low switch links nothing.
         getFinalMaterial({ smaa: false, ao: false, bloom: false, grain: true, ca: false }),
+        // Low's bloom-lite final (USE_BLOOM + USE_GRAIN without USE_CA): the audit's 2-mip low bloom.
+        getFinalMaterial({ smaa: false, ao: false, bloom: true, grain: true, ca: false }),
       ];
       if (hdr) {
         toTarget.push(getAoMaterial(2, 4), getAoMaterial(3, 5), getFinalMaterial({ smaa: true, ao: true, bloom: true, grain: true, ca: true }));
@@ -381,7 +387,7 @@ export function createPost(renderer) {
     /**
      * Run the chain from the rendered scene target to the canvas.
      * @param {THREE.PerspectiveCamera} camera the world camera (depth reconstruction)
-     * @param {{exposure:number, balance:THREE.Vector3, contrast:number, saturation:number, splitTone:number, vignette:number}} look
+     * @param {{exposure:number, balance:THREE.Vector3, contrast:number, saturation:number, splitTone:number, splitShadow?:THREE.Vector3, splitLight?:THREE.Vector3, vignette:number}} look
      * @param {{damage:number, desaturation:number, flash:number, afterimage:number, shock:number, blur:number, suppression:number, capture:boolean}} fx
      * @param {number} time animation time, seconds (grain seed)
      */
@@ -429,6 +435,11 @@ export function createPost(renderer) {
       u.uExposure.value = look.exposure;
       u.uBalance.value.copy(look.balance);
       u.uGrade.value.set((look.contrast - 1) * 2, look.saturation, look.splitTone, look.vignette);
+      // The split-tone pair (zero taps): the look's vectors, or the house pair at its scalar strength.
+      if (look.splitShadow) u.uSplitShadow.value.copy(look.splitShadow);
+      else u.uSplitShadow.value.set(-0.03 * look.splitTone, 0.004 * look.splitTone, 0.034 * look.splitTone);
+      if (look.splitLight) u.uSplitLight.value.copy(look.splitLight);
+      else u.uSplitLight.value.set(0.034 * look.splitTone, 0.008 * look.splitTone, -0.036 * look.splitTone);
       if (look.sun) u.uSun.value.copy(look.sun);
       else u.uSun.value.z = 0;
       if (look.sunTint) u.uSunTint.value.copy(look.sunTint);

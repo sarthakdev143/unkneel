@@ -158,7 +158,9 @@ test('every finish id resolves and is cached per options', async () => {
   assert.equal(envOf('brass'), 1.4, 'brass env');
   assert.equal(envOf('anodized'), 1.1, 'anodized env');
   assert.equal(envOf('paint'), 0.9, 'paint env');
-  assert.equal(envOf('polymer'), 0.65, 'polymer env');
+  // Audit next tier: polymer 0.65 -> 0.8 — the receiver read near-black against the sky in stills;
+  // rubber (0.5) and fabric stay matte below it, so the separation the audit asked for still reads.
+  assert.equal(envOf('polymer'), 0.8, 'polymer env');
   assert.equal(envOf('plastic'), 0.7, 'plastic env');
   assert.equal(envOf('rubber'), 0.5, 'rubber env');
   assert.equal(envOf('wood_stock'), 0.6, 'wood_stock env');

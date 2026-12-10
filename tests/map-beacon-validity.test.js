@@ -30,7 +30,9 @@ test('beacon builds, validates and is registered under its catalogue entry', asy
   assert.equal(loaded.hash, def.hash);
   // Blue hour: the last of the sun low over the water in the south-west.
   assert.equal(def.lighting.timeOfDay, 'blue hour');
-  assert.equal(def.lighting.backdrop, 'range');
+  // Audit next tier: Beacon Point looks over the sea — the harbour set (containers, cranes,
+  // tank farms, a far-shore skyline), not the woodland range set its point sits in.
+  assert.equal(def.lighting.backdrop, 'harbour');
   assert.equal(def.lighting.ambience, 'harbour');
   assert.ok(def.lighting.sunDir[1] > 0.15 && def.lighting.sunDir[1] < 0.5, 'the sun is low');
   assert.ok(def.lighting.sunDir[2] < 0, 'and it stands over the water to the south');

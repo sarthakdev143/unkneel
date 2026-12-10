@@ -45,7 +45,11 @@ test('QUALITY is the table of CONTRACT 9.4', () => {
   assert.deepEqual(Object.keys(QUALITY), ['low', 'medium', 'high', 'ultra']);
   // Graphics audit (low filmic floor): low now carries grain (hash only, no CA taps — see the post test
   // below) and anisotropy 4; both are cheap on the HD 4000 class low targets and lift its flat floor.
-  assert.deepEqual(QUALITY.low, { pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.4, decalMax: 64, staticLights: 1, dynamicLights: 1, aoBakeSamples: 8 });
+  // Graphics-audit next tier (bloom-lite): low now carries a 2-mip bloom pyramid at the same
+  // threshold/strength discipline as every preset (1.25 / 0.3, post.js) — under 1 ms at 1366x768
+  // by the audit estimate, and the floor clamp in post.js (bloomMips >= 2) already allows it.
+  assert.deepEqual(QUALITY.low, { pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.4, decalMax: 64, staticLights: 1, dynamicLights: 1, aoBakeSamples: 8 });
+  assert.equal(DETAIL.low.bloomMips, 2, 'low: bloom-lite is a 2-mip pyramid, no more');
   assert.deepEqual(QUALITY.medium, { pixelRatioMax: 1.25, shadowMapSize: 2048, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.7, decalMax: 128, staticLights: 4, dynamicLights: 2, aoBakeSamples: 12 });
   assert.deepEqual(QUALITY.high, { pixelRatioMax: 1.5, shadowMapSize: 2048, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 8, particleScale: 1.0, decalMax: 256, staticLights: 6, dynamicLights: 3, aoBakeSamples: 16 });
   assert.deepEqual(QUALITY.ultra, { pixelRatioMax: 2.0, shadowMapSize: 4096, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 16, particleScale: 1.3, decalMax: 512, staticLights: 6, dynamicLights: 3, aoBakeSamples: 24 });
@@ -90,6 +94,15 @@ test('post: `engine.tune grainAmount 0` takes the film grain out (flyover render
   assert.equal(low.grain, 0.02, 'low now has grain at the stock amount');
   assert.ok(low.passes.some((p) => p.includes('+grain')), 'low draws the grain');
   assert.ok(!low.passes.some((p) => p.includes('+ca')), 'low draws no chromatic aberration');
+  // Bloom-lite (audit next tier): with float buffers (this fake has none, so bloom legally
+  // stays off above), low draws the 2-mip pyramid too, still with no CA taps.
+  const hdrPost = createPost({ extensions: { has: () => true } });
+  hdrPost.configure(QUALITY.low, DETAIL.low);
+  const hdrLow = hdrPost.describe();
+  assert.ok(hdrLow.passes.some((p) => p.includes('bloom 2 down + 1 up')), `low draws bloom-lite (${hdrLow.passes.join(', ')})`);
+  assert.ok(hdrLow.passes.some((p) => p.includes('+bloom')), 'low final adds the bloom');
+  assert.ok(!hdrLow.passes.some((p) => p.includes('+ca')), 'low bloom-lite still draws no chromatic aberration');
+  hdrPost.dispose();
   // The split is in the shader text itself: the CA taps live under USE_CA, the grain hash under USE_GRAIN.
   const caAt = FINAL_FRAGMENT.indexOf('#ifdef USE_CA');
   const caTap = FINAL_FRAGMENT.indexOf('uv + ca');
@@ -1053,6 +1066,29 @@ test('firstmin-2, sun glare: the sun\'s place on screen and a strength that fade
   look.update(1 / 60, 1);
   look.placeSun(camera, new THREE.Vector3(0, 0, -1));
   assert.equal(look.values.sun.z, SUN_GLARE, 'outdoors again: full');
+  // Per-map glare (audit next tier): a preset's grade.sunGlare replaces the default strength
+  // (golden/dusk maps push past it, overcast/night pull it down); indoors still gates it to 0.
+  look.setPreset({ exposure: 1, sunColor: 0xffb472, grade: { sunGlare: 0.7 } });
+  look.update(1 / 60, 1);
+  look.placeSun(camera, new THREE.Vector3(0, 0, -1));
+  assert.equal(look.values.sun.z, 0.7, 'the preset glare, in the open');
+  look.update(1 / 60, 0.05);
+  look.placeSun(camera, new THREE.Vector3(0, 0, -1));
+  assert.equal(look.values.sun.z, 0, 'the preset glare indoors: still none');
+  look.setPreset({ exposure: 1, sunColor: 0xffb472, grade: {} });
+  look.update(1 / 60, 1);
+  look.placeSun(camera, new THREE.Vector3(0, 0, -1));
+  assert.equal(look.values.sun.z, SUN_GLARE, 'no preset glare: the default strength');
+  // The split-tone pair rides on the look as two vectors the final pass uploads (zero taps):
+  // a preset pair wins; a bare splitTone scalar scales the house pair (the legacy path).
+  look.setPreset({ exposure: 1, sunColor: 0xffffff, grade: { splitTone: 1, splitShadow: [-0.04, 0.006, 0.048], splitLight: [0.046, 0.01, -0.048] } });
+  assert.deepEqual([look.values.splitShadow.x, look.values.splitShadow.y, look.values.splitShadow.z], [-0.04, 0.006, 0.048], 'the shadow tint of the pair');
+  assert.deepEqual([look.values.splitLight.x, look.values.splitLight.y, look.values.splitLight.z], [0.046, 0.01, -0.048], 'the light tint of the pair');
+  look.setPreset({ exposure: 1, sunColor: 0xffffff, grade: { splitTone: 0.5 } });
+  assert.ok(Math.abs(look.values.splitShadow.z - 0.034 * 0.5) < 1e-9, 'the scalar falls back to the house pair, halved');
+  assert.match(FINAL_FRAGMENT, /uniform vec3 uSplitShadow;/);
+  assert.match(FINAL_FRAGMENT, /uniform vec3 uSplitLight;/);
+  assert.match(FINAL_FRAGMENT, /uSplitShadow \* shadowBand \+ uSplitLight \* lightBand/, 'the pair, banded, in the final pass');
   // The final pass adds it in scene light, on bright pixels only (a dark wall in front of the sun stays dark).
   assert.match(FINAL_FRAGMENT, /uniform vec4 uSun;/);
   const glare = FINAL_FRAGMENT.match(/if \( uSun\.z > 0\.0 \) \{([^}]*)\}/);
@@ -1091,11 +1127,39 @@ test('firstmin-2, the world\'s look: every map is graded (contrast, split tone, 
       assert.ok(at40 <= 0.04, `railyard: ${(100 * at40).toFixed(1)}% haze at 40 m`);
       const f = L.fogColor;
       assert.ok(((f >> 16) & 255) - (f & 255) <= 64, `railyard: a dusk haze, not an orange one (#${f.toString(16)})`);
+      // Audit next tier: the haze colour darkens (0xb4927a -> 0x9a7860) so the fogged backdrop
+      // silhouettes against the dusk sky at the horizon instead of washing into it.
+      assert.equal(f, 0x9a7860, `railyard: fog #${f.toString(16)}`);
     }
     assert.ok(L.grade.contrast >= 1.12, `${id}: contrast ${L.grade.contrast}`);
-    assert.ok(L.grade.splitTone >= 0.55, `${id}: split tone ${L.grade.splitTone}`);
+    // Audit next tier, exact pins: golden/dusk maps push contrast 1.22-1.28, Sandhaven bleaches
+    // warm at saturation 1.0, Cordon stays the muted one at 0.88. Test Range keeps the legacy
+    // scalar split tone (its map file is outside this slice); every shipped map authors the pair.
+    const GRADE = {
+      drydock: { contrast: 1.26, saturation: 0.98, sunGlare: 0.7 },
+      sandhaven: { contrast: 1.18, saturation: 1.0, sunGlare: 0.55 },
+      railyard: { contrast: 1.24, saturation: 0.94, sunGlare: 0.65 },
+      cordon: { contrast: 1.12, saturation: 0.88, sunGlare: 0.15 },
+      bluestone: { contrast: 1.24, saturation: 0.92, sunGlare: 0.6 },
+      foundry: { contrast: 1.22, saturation: 0.92, sunGlare: 0.2 },
+      beacon: { contrast: 1.2, saturation: 0.94, sunGlare: 0.35 },
+      testrange: { contrast: 1.15, saturation: 0.9 },
+    }[id];
+    assert.equal(L.grade.contrast, GRADE.contrast, `${id}: contrast ${L.grade.contrast}`);
+    assert.equal(L.grade.saturation, GRADE.saturation, `${id}: saturation ${L.grade.saturation}`);
+    if (id === 'testrange') {
+      assert.ok(L.grade.splitTone >= 0.55, `${id}: split tone ${L.grade.splitTone}`);
+    } else {
+      assert.equal(L.grade.sunGlare, GRADE.sunGlare, `${id}: sun glare ${L.grade.sunGlare}`);
+      assert.ok(Array.isArray(L.grade.splitShadow) && Array.isArray(L.grade.splitLight), `${id}: the split-tone pair`);
+      const peak = (v) => Math.max(...v.map(Math.abs));
+      assert.ok(peak(L.grade.splitShadow) >= 0.015 && peak(L.grade.splitLight) >= 0.02, `${id}: a split tone you can see (${L.grade.splitShadow} / ${L.grade.splitLight})`);
+      assert.ok(L.grade.splitShadow[2] > 0 && L.grade.splitLight[0] > 0 && L.grade.splitLight[2] < 0, `${id}: cool shade over warm light`);
+    }
+    if (id === 'drydock') assert.ok(L.skyClouds >= 0.35 && L.skyClouds <= 0.5, `drydock: clouds ${L.skyClouds}`);
+    if (id === 'sandhaven') assert.ok(L.skyClouds >= 0.35 && L.skyClouds <= 0.5, `sandhaven: clouds ${L.skyClouds}`);
+    if (id === 'beacon') assert.equal(L.backdrop, 'harbour', 'beacon: the harbour backdrop (containers and cranes over the sea), not the woodland');
     assert.ok(L.grade.vignette >= 0.32, `${id}: vignette ${L.grade.vignette}`);
-    assert.ok(L.grade.saturation <= 0.92, `${id}: saturation ${L.grade.saturation}`);
     // The sky's fill no more than 0.36 of the sun: the shade side reads as shade. Except on a map whose
     // streets are canyons: there half of every frame is a wall facing away from the sun, and capped like the
     // open maps it went near black (an enemy stood against it unseen). Such a map holds a shade floor

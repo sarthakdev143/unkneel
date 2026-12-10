@@ -236,6 +236,8 @@ uniform vec2 uBlurTexel;
 uniform float uExposure;
 uniform vec3 uBalance;
 uniform vec4 uGrade;
+uniform vec3 uSplitShadow;
+uniform vec3 uSplitLight;
 uniform vec4 uNoise;
 uniform float uBloom;
 uniform float uAo;
@@ -424,7 +426,7 @@ void main() {
   col = mix( vec3( l ), col, uGrade.y );
   float shadowBand = smoothstep( 0.0, 0.18, l ) * ( 1.0 - smoothstep( 0.18, 0.55, l ) );
   float lightBand = smoothstep( 0.45, 0.8, l ) * ( 1.0 - smoothstep( 0.86, 1.0, l ) );
-  col += uGrade.z * ( vec3( - 0.030, 0.004, 0.034 ) * shadowBand + vec3( 0.034, 0.008, - 0.036 ) * lightBand );
+  col += uSplitShadow * shadowBand + uSplitLight * lightBand;
 
   // ---- game-driven screen effects
   float desat = uFxA.y;

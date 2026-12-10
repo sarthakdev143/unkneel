@@ -492,6 +492,14 @@ test('enemy highlight (firstmin-2): a thin contour on both soldiers, no fill (th
   // A thin band: half way round the body (facing 0.5) nothing up close; far away the band widens to it.
   assert.equal(enemyGlow(0.5, 0.5, 0).rim, 0, 'thin up close');
   assert.ok(enemyGlow(0.5, 0.5, 1).rim > 0.25 * ENEMY_GLOW.edge, 'wider far away, where a soldier is a few pixels tall');
+  // Audit next tier: the band takes its far shape at 15 m, not 40 m. kitRimFar is still the
+  // 8..40 m shape remotePlayers authors; kitMaterial remaps it (32/7) inside the shader and here.
+  // far = (15-8)/(40-8) = 0.21875 is that 15 m point: already the full far contour.
+  assert.ok(Math.abs(enemyGlow(0.5, 0.5, 0.21875).rim - enemyGlow(0.5, 0.5, 1).rim) < 1e-9, 'the far band by 15 m');
+  assert.equal(enemyGlow(0.5, 0.5, 0.1).rim, 0, 'still thin at about 11 m');
+  // The night lift (foundry/beacon shade): 1.2 -> 1.45, exact.
+  assert.equal(ENEMY_GLOW.lift, 1.45, 'the lift');
+  assert.ok(Math.abs(enemyGlow(1, 1, 0).lift - 1.45) < 1e-12, 'a shaded body lifted by 1.45x its albedo');
   assert.ok(enemyGlow(0.3, 0.5, 0).rim > 0 && enemyGlow(0.3, 0.5, 0).rim < 0.5 * ENEMY_GLOW.edge, 'its inner edge soft, not a hard line');
   assert.equal(enemyGlow(0.2, 0, 1).rim, 0, 'strength 0: no glow');
   assert.equal(enemyGlow(0.2, 0, 1).lift, 0, 'strength 0: no lift');
@@ -500,7 +508,7 @@ test('enemy highlight (firstmin-2): a thin contour on both soldiers, no fill (th
   assert.equal(enemyGlow(1, 0.5, 0, ENEMY_GLOW.shade).lift, 0, 'lit at the shade limit: no lift');
   assert.ok(enemyGlow(1, 0.5, 0, ENEMY_GLOW.shade / 2).lift < near.lift / 1.5, 'half lit: less lift');
   const f = (n) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
-  const pieces = [`mix( ${f(ENEMY_GLOW.band[0][0])}, ${f(ENEMY_GLOW.band[1][0])}, kitRimFar )`, `mix( ${f(ENEMY_GLOW.band[0][1])}, ${f(ENEMY_GLOW.band[1][1])}, kitRimFar )`, `${f(ENEMY_GLOW.edge)} * kitEdge`];
+  const pieces = [`clamp( kitRimFar * 4.571428571428571, 0.0, 1.0 )`, `mix( ${f(ENEMY_GLOW.band[0][0])}, ${f(ENEMY_GLOW.band[1][0])}, kitFarT )`, `mix( ${f(ENEMY_GLOW.band[0][1])}, ${f(ENEMY_GLOW.band[1][1])}, kitFarT )`, `${f(ENEMY_GLOW.edge)} * kitEdge`];
   for (const piece of pieces) assert.ok(KIT_RIM_GLSL.includes(piece), `the contour has ${piece}`);
   assert.ok(KIT_RIM_GLSL.includes(`totalEmissiveRadiance += kitRim.rgb * ( kitRim.a * ${f(ENEMY_GLOW.edge)} * kitEdge );`), 'the contour alone: no fill');
   assert.ok(!/location/.test(KIT_RIM_GLSL), 'no dev switch');
@@ -520,6 +528,11 @@ test('enemy highlight (firstmin-2): a thin contour on both soldiers, no fill (th
     assert.ok(fs.indexOf(KIT_LIFT_GLSL) > fs.indexOf('vec3 outgoingLight') && fs.indexOf(KIT_LIFT_GLSL) < fs.indexOf('#include <opaque_fragment>'), `${mat.name}: lifts the lit colour, before it is written`);
     assert.equal(shader.uniforms.kitRimFar, mat.userData.kitRimFar, `${mat.name}: bound to its own value`);
     assert.equal(mat.userData.kitRimFar.value, 0);
+    // Audit next tier: the procedural soldier's camo print fades its contrast with distance,
+    // reusing the same kitRimFar shape (camo x (1 - 0.6 * far)); the scan atlas keeps its print.
+    if (mat.name === 'soldier') {
+      assert.ok(shader.fragmentShader.includes('( 1.0 - 0.6 * clamp( kitRimFar, 0.0, 1.0 ) )'), 'soldier: camo contrast fades with distance');
+    }
   }
   assert.notEqual(kit.userData.kitRimFar, kits.create().userData.kitRimFar, 'each soldier has its own');
   scan.dispose();

@@ -140,7 +140,9 @@ export function build() {
     // 7-8% haze at 40 m (firstmin-2): the distance reads, and the generated blocks outside the walls soften.
     fogDensity: 0.0071,
     exposure: 1.32,
-    grade: { temperature: -0.14, tint: 0, contrast: 1.12, saturation: 0.82, splitTone: 0.55, vignette: 0.34 },
+    // Audit next tier: Cordon stays the muted one — saturation 0.88, no contrast push, a steel
+    // split, and the weakest glare (the sun is a white disc behind cloud).
+    grade: { temperature: -0.14, tint: 0, contrast: 1.12, saturation: 0.88, splitShadow: [-0.025, 0.002, 0.038], splitLight: [0.02, 0.006, -0.022], sunGlare: 0.15, vignette: 0.34 },
     windDir: [0.6, 0.8],
     windStrength: 0.25,
     dust: 0.06,
