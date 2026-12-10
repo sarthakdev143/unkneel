@@ -19,30 +19,35 @@ const ROUGH_MEAN = 0.8;
  * cavity     darkening inside concave creases (0..1)
  * wear       what shows where the finish has worn through (edges first):
  *            colour (absolute sRGB hex, or `lift` = a multiple of the base colour), roughness, metalness
+ * env        envMapIntensity: how hard the image-based light strikes, per finish. Metals sit high
+ *            (steel_worn/gunmetal 1.35, brass 1.4, steel_bright 1.5, glass 1.6) and the matte
+ *            neighbours low (polymer 0.65, rubber 0.5, fabric 0.45), so adjacent parts of a gun —
+ *            barrel against handguard, grip against receiver — separate in the first-person layer
+ *            instead of merging into one value (graphics audit, viewmodel separation).
  * @type {Record<string, any>}
  */
 export const FINISHES = Object.freeze({
   // Phosphated / blued steel: dark, satin, wearing to bright steel on edges.
-  gunmetal: { color: 0x484c52, rough: 0.4, metal: 0.75, pack: 'metal', tile: 0.2, normal: 0.7, tone: 0.3, cavity: 0.35, wear: { color: 0xa9abad, rough: 0.3, metal: 1 } },
-  steel_worn: { color: 0x70747a, rough: 0.36, metal: 1, pack: 'metal', tile: 0.2, normal: 0.9, tone: 0.4, cavity: 0.4, wear: { color: 0xbdc0c3, rough: 0.24, metal: 1 } },
-  steel_bright: { color: 0xc2c6ca, rough: 0.2, metal: 1, pack: 'metal', tile: 0.2, normal: 0.4, tone: 0.16, cavity: 0.25, wear: { color: 0xe0e3e5, rough: 0.12, metal: 1 } },
+  gunmetal: { color: 0x484c52, rough: 0.4, metal: 0.75, pack: 'metal', tile: 0.2, normal: 0.7, tone: 0.3, cavity: 0.35, env: 1.35, wear: { color: 0xa9abad, rough: 0.3, metal: 1 } },
+  steel_worn: { color: 0x70747a, rough: 0.36, metal: 1, pack: 'metal', tile: 0.2, normal: 0.9, tone: 0.4, cavity: 0.4, env: 1.35, wear: { color: 0xbdc0c3, rough: 0.24, metal: 1 } },
+  steel_bright: { color: 0xc2c6ca, rough: 0.2, metal: 1, pack: 'metal', tile: 0.2, normal: 0.4, tone: 0.16, cavity: 0.25, env: 1.5, wear: { color: 0xe0e3e5, rough: 0.12, metal: 1 } },
   // Hard-anodised aluminium: dyed oxide over metal, scratches show silver.
-  anodized: { color: 0x33363b, rough: 0.42, metal: 0.55, pack: 'metal', tile: 0.26, normal: 0.3, tone: 0.14, cavity: 0.3, wear: { color: 0xb6b9bc, rough: 0.34, metal: 1 } },
-  polymer: { color: 0x262729, rough: 0.56, metal: 0, pack: 'polymer', tile: 0.1, normal: 0.9, tone: 0.3, cavity: 0.3, wear: { lift: 1.9, rough: 0.42, metal: 0 } },
-  rubber: { color: 0x161616, rough: 0.9, metal: 0, pack: 'polymer', tile: 0.17, normal: 0.55, tone: 0.3, cavity: 0.3, wear: { lift: 2.2, rough: 0.82, metal: 0 } },
-  brass: { color: 0xb5924c, rough: 0.3, metal: 1, pack: 'metal', tile: 0.2, normal: 0.5, tone: 0.45, cavity: 0.5, wear: { color: 0xdcbb68, rough: 0.18, metal: 1 } },
-  wood_stock: { color: 0x6a4428, rough: 0.48, metal: 0, pack: 'wood', tile: 0.3, normal: 0.7, tone: 1.0, cavity: 0.4, wear: { lift: 1.45, rough: 0.72, metal: 0 } },
-  fabric: { color: 0x6b6a58, rough: 0.94, metal: 0, pack: 'weave', tile: 0.064, normal: 1.0, tone: 0.75, cavity: 0.35, wear: { lift: 1.3, rough: 1, metal: 0 } },
+  anodized: { color: 0x33363b, rough: 0.42, metal: 0.55, pack: 'metal', tile: 0.26, normal: 0.3, tone: 0.14, cavity: 0.3, env: 1.1, wear: { color: 0xb6b9bc, rough: 0.34, metal: 1 } },
+  polymer: { color: 0x262729, rough: 0.56, metal: 0, pack: 'polymer', tile: 0.1, normal: 0.9, tone: 0.3, cavity: 0.3, env: 0.65, wear: { lift: 1.9, rough: 0.42, metal: 0 } },
+  rubber: { color: 0x161616, rough: 0.9, metal: 0, pack: 'polymer', tile: 0.17, normal: 0.55, tone: 0.3, cavity: 0.3, env: 0.5, wear: { lift: 2.2, rough: 0.82, metal: 0 } },
+  brass: { color: 0xb5924c, rough: 0.3, metal: 1, pack: 'metal', tile: 0.2, normal: 0.5, tone: 0.45, cavity: 0.5, env: 1.4, wear: { color: 0xdcbb68, rough: 0.18, metal: 1 } },
+  wood_stock: { color: 0x6a4428, rough: 0.48, metal: 0, pack: 'wood', tile: 0.3, normal: 0.7, tone: 1.0, cavity: 0.4, env: 0.6, wear: { lift: 1.45, rough: 0.72, metal: 0 } },
+  fabric: { color: 0x6b6a58, rough: 0.94, metal: 0, pack: 'weave', tile: 0.064, normal: 1.0, tone: 0.75, cavity: 0.35, env: 0.45, wear: { lift: 1.3, rough: 1, metal: 0 } },
   // Nylon webbing: the same weave, coarser and with more body.
-  webbing: { color: 0x4a4a40, rough: 0.8, metal: 0, pack: 'weave', tile: 0.13, normal: 1.5, tone: 0.8, cavity: 0.4, wear: { lift: 1.35, rough: 0.9, metal: 0 } },
-  leather: { color: 0x3a2c20, rough: 0.6, metal: 0, pack: 'leather', tile: 0.12, normal: 1.0, tone: 0.6, cavity: 0.4, wear: { lift: 1.6, rough: 0.85, metal: 0 } },
-  skin: { color: 0xb98a6c, rough: 0.56, metal: 0, pack: 'leather', tile: 0.045, normal: 0.3, tone: 0.2, cavity: 0.2, wear: { lift: 1.0, rough: 0.56, metal: 0 }, wearScale: 0 },
+  webbing: { color: 0x4a4a40, rough: 0.8, metal: 0, pack: 'weave', tile: 0.13, normal: 1.5, tone: 0.8, cavity: 0.4, env: 0.45, wear: { lift: 1.35, rough: 0.9, metal: 0 } },
+  leather: { color: 0x3a2c20, rough: 0.6, metal: 0, pack: 'leather', tile: 0.12, normal: 1.0, tone: 0.6, cavity: 0.4, env: 0.55, wear: { lift: 1.6, rough: 0.85, metal: 0 } },
+  skin: { color: 0xb98a6c, rough: 0.56, metal: 0, pack: 'leather', tile: 0.045, normal: 0.3, tone: 0.2, cavity: 0.2, env: 0.5, wear: { lift: 1.0, rough: 0.56, metal: 0 }, wearScale: 0 },
   // Painted metal: chips to bare steel.
-  paint: { color: 0x7a7f84, rough: 0.48, metal: 0, pack: 'metal', tile: 0.3, normal: 0.5, tone: 0.24, cavity: 0.3, wear: { color: 0x8f9296, rough: 0.38, metal: 1 } },
-  plastic: { color: 0x3a3d40, rough: 0.5, metal: 0, pack: 'polymer', tile: 0.22, normal: 0.22, tone: 0.14, cavity: 0.25, wear: { lift: 1.5, rough: 0.6, metal: 0 } },
-  glass_lens: { color: 0x0c1a20, special: 'glass' },
-  emissive: { color: 0xff4a2a, special: 'emissive' },
-  foliage: { color: 0x4f6a36, special: 'foliage', pack: 'leafcard' },
+  paint: { color: 0x7a7f84, rough: 0.48, metal: 0, pack: 'metal', tile: 0.3, normal: 0.5, tone: 0.24, cavity: 0.3, env: 0.9, wear: { color: 0x8f9296, rough: 0.38, metal: 1 } },
+  plastic: { color: 0x3a3d40, rough: 0.5, metal: 0, pack: 'polymer', tile: 0.22, normal: 0.22, tone: 0.14, cavity: 0.25, env: 0.7, wear: { lift: 1.5, rough: 0.6, metal: 0 } },
+  glass_lens: { color: 0x0c1a20, special: 'glass', env: 1.6 },
+  emissive: { color: 0xff4a2a, special: 'emissive', env: 0.5 },
+  foliage: { color: 0x4f6a36, special: 'foliage', pack: 'leafcard', env: 0.6 },
 });
 
 /** Contract order (CONTRACT 9.5). */
@@ -167,17 +172,17 @@ export function createFinishStore(env) {
         iridescenceIOR: 1.38,
         iridescenceThicknessMinimum: 220,
         iridescenceThicknessMaximum: 480,
-        envMapIntensity: 1.6,
+        envMapIntensity: f.env ?? 1.6,
       });
     } else if (f.special === 'emissive') {
       mat = new LibraryMaterial(
-        { color: 0x000000, emissive: new THREE.Color().setHex(tint), emissiveIntensity: opts.intensity ?? 2, roughness: opts.roughness ?? 1, metalness: 0 },
+        { color: 0x000000, emissive: new THREE.Color().setHex(tint), emissiveIntensity: opts.intensity ?? 2, roughness: opts.roughness ?? 1, metalness: 0, envMapIntensity: f.env ?? 0.5 },
         { kind: 'plain', sway },
         swayUniforms,
       );
     } else if (f.special === 'foliage') {
       mat = new LibraryMaterial(
-        { color: new THREE.Color().setHex(tint), roughness: opts.roughness ?? 0.72, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide },
+        { color: new THREE.Color().setHex(tint), roughness: opts.roughness ?? 0.72, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide, envMapIntensity: f.env ?? 0.6 },
         { kind: 'plain', sway },
         swayUniforms,
       );
@@ -207,6 +212,7 @@ export function createFinishStore(env) {
           color: camo?.mean ? camo.mean.clone() : new THREE.Color().setHex(tint),
           roughness: Math.min(1, (metal ? metal.roughness : opts.roughness ?? f.rough) / ROUGH_MEAN),
           metalness: metal ? metal.metalness : f.metal,
+          envMapIntensity: f.env ?? 1,
           normalScale: new THREE.Vector2(f.normal, f.normal),
         },
         { kind: 'finish', triplanar: true, sway, ...(camo ? { camo: camo.kind, ...(camoLite ? { camoLite: true } : {}) } : {}) },

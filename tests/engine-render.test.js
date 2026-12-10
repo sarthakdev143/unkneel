@@ -16,6 +16,7 @@ import { applyShaderPatches, restoreShaderPatches } from '../client/src/render/s
 import { skyShaderPatchable } from '../client/src/render/sky.js';
 import { createEngine, QUALITY as EXPORTED_QUALITY } from '../client/src/render/index.js';
 import { createPost } from '../client/src/render/post.js';
+import { FINAL_FRAGMENT } from '../client/src/render/postShaders.js';
 import { createLensArm, createScopeLens, lensRadius, lensCameraFov, lensSpan, lensTargetSize, isLensOccluder, LENS_OCCLUDER_LAYER } from '../client/src/render/scopeLens.js';
 import { LibraryMaterial } from '../client/src/materials/shader.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
@@ -42,7 +43,9 @@ const fillBound = (r) => 30 * (r / 1.5) ** 2;
 
 test('QUALITY is the table of CONTRACT 9.4', () => {
   assert.deepEqual(Object.keys(QUALITY), ['low', 'medium', 'high', 'ultra']);
-  assert.deepEqual(QUALITY.low, { pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: false, textureSize: 512, anisotropy: 2, particleScale: 0.4, decalMax: 64, staticLights: 1, dynamicLights: 1, aoBakeSamples: 8 });
+  // Graphics audit (low filmic floor): low now carries grain (hash only, no CA taps — see the post test
+  // below) and anisotropy 4; both are cheap on the HD 4000 class low targets and lift its flat floor.
+  assert.deepEqual(QUALITY.low, { pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.4, decalMax: 64, staticLights: 1, dynamicLights: 1, aoBakeSamples: 8 });
   assert.deepEqual(QUALITY.medium, { pixelRatioMax: 1.25, shadowMapSize: 2048, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.7, decalMax: 128, staticLights: 4, dynamicLights: 2, aoBakeSamples: 12 });
   assert.deepEqual(QUALITY.high, { pixelRatioMax: 1.5, shadowMapSize: 2048, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 8, particleScale: 1.0, decalMax: 256, staticLights: 6, dynamicLights: 3, aoBakeSamples: 16 });
   assert.deepEqual(QUALITY.ultra, { pixelRatioMax: 2.0, shadowMapSize: 4096, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 16, particleScale: 1.3, decalMax: 512, staticLights: 6, dynamicLights: 3, aoBakeSamples: 24 });
@@ -79,8 +82,24 @@ test('post: `engine.tune grainAmount 0` takes the film grain out (flyover render
   assert.deepEqual(tuned.passes, stock.passes, 'the passes (and the lens fringe) stay');
   post.configure(QUALITY.medium, DETAIL.medium);
   assert.equal(post.describe().grain, 0.02, 'clearing the tune brings it back');
+  assert.ok(stock.passes.some((p) => p.includes('+ca')), 'medium keeps the chromatic aberration taps');
   post.configure(QUALITY.low, DETAIL.low);
-  assert.equal(post.describe().grain, 0, 'a preset without grain has none');
+  const low = post.describe();
+  // Graphics audit: low gets the film grain WITHOUT the two CA taps (hash only), so its single pass
+  // stays one cheap pass; medium and up keep grain + CA together.
+  assert.equal(low.grain, 0.02, 'low now has grain at the stock amount');
+  assert.ok(low.passes.some((p) => p.includes('+grain')), 'low draws the grain');
+  assert.ok(!low.passes.some((p) => p.includes('+ca')), 'low draws no chromatic aberration');
+  // The split is in the shader text itself: the CA taps live under USE_CA, the grain hash under USE_GRAIN.
+  const caAt = FINAL_FRAGMENT.indexOf('#ifdef USE_CA');
+  const caTap = FINAL_FRAGMENT.indexOf('uv + ca');
+  const caEnd = FINAL_FRAGMENT.indexOf('#endif', caAt);
+  assert.ok(caAt >= 0 && caTap > caAt && caTap < caEnd, 'the CA taps are under USE_CA');
+  const grainAt = FINAL_FRAGMENT.indexOf('#ifdef USE_GRAIN', caEnd);
+  const hashAt = FINAL_FRAGMENT.indexOf('hash12( gl_FragCoord.xy + uNoise.xy )', grainAt);
+  assert.ok(grainAt >= 0 && hashAt > grainAt, 'the grain hash is under its own USE_GRAIN');
+  assert.equal(DETAIL.low.ca, false, 'low DETAIL turns CA off');
+  for (const name of ['medium', 'high', 'ultra']) assert.equal(DETAIL[name].ca, true, `${name} DETAIL keeps CA`);
   post.dispose();
 });
 

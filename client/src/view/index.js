@@ -623,7 +623,9 @@ export function createViewmodel() {
     const open = ctx.environment?.getSkyVisibility?.(view.x, view.y, view.z);
     const target = Number.isFinite(open) ? clamp01(open) : 1;
     sky = sky < 0 ? target : sky + (target - sky) * (1 - Math.exp(-dt * 6));
-    engine?.setViewLight?.(sky, 0.35 + 0.65 * sky);
+    // Graphics audit: the indoor floor rises 0.35 -> 0.55 (sky term 0.55 + 0.45·sky, still 1.0 in the
+    // open), so the gun's finishes keep separating indoors instead of going muddy in a dark room.
+    engine?.setViewLight?.(sky, 0.55 + 0.45 * sky);
     rig.updateMatrixWorld(true);
   }
 

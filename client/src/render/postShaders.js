@@ -358,9 +358,10 @@ void main() {
       col = centre;
     #endif
     if ( uSharpen > 0.0 ) col = sharpen( uv, col, centre );
-    #ifdef USE_GRAIN
-      // Lens fringe: only the difference to the raw centre tap is added, so the
-      // anti-aliased base survives and the screen centre is untouched.
+    #ifdef USE_CA
+      // Lens fringe (USE_CA, split from the grain so low can skip these two taps): only the
+      // difference to the raw centre tap is added, so the anti-aliased base survives and the
+      // screen centre is untouched.
       vec2 ca = q * rv * uNoise.w;
       col.r += textureLod( tScene, uv + ca, 0.0 ).r - centre.r;
       col.b += textureLod( tScene, uv - ca, 0.0 ).b - centre.b;

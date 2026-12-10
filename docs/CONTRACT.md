@@ -6257,9 +6257,10 @@ software renderers and unknown GPUs → `low`, integrated → `medium`, else `hi
 | `ao` (GTAO) | false | false | true | true |
 | `bloom` | false | true | true | true |
 | `aa` | `'fxaa'` | `'fxaa'` | `'smaa'` | `'smaa'` |
-| `grain` + chromatic aberration | false | true | true | true |
+| `grain` | true | true | true | true |
+| chromatic aberration (CA taps, `DETAIL.ca`) | false | true | true | true |
 | `textureSize` | 512 | 512 | 1024 | 1024 |
-| `anisotropy` | 2 | 4 | 8 | 16 |
+| `anisotropy` | 4 | 4 | 8 | 16 |
 | `particleScale` | 0.4 | 0.7 | 1.0 | 1.3 |
 | `decalMax` | 64 | 128 | 256 | 512 |
 | `staticLights` | 1 | 4 | 6 | 6 |
@@ -6533,7 +6534,11 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   using `ctx.engine.uniforms` (wind).
 - **Finishes** (`finishId`): `gunmetal`, `steel_worn`, `steel_bright`, `anodized`, `polymer`,
   `rubber`, `brass`, `wood_stock`, `glass_lens`, `emissive`, `fabric`, `webbing`, `leather`,
-  `skin`, `paint`, `plastic`, `foliage`. Tintable ones honour `opts.tint`. The finishes are
+  `skin`, `paint`, `plastic`, `foliage`. Tintable ones honour `opts.tint`. Each finish carries its own
+  `envMapIntensity` (`env` in `finishes.js`): the metals high (`steel_worn`/`gunmetal` 1.35, `brass` 1.4,
+  `steel_bright` 1.5, `glass_lens` 1.6) and the matte neighbours low (`polymer` 0.65, `plastic` 0.7,
+  `rubber` 0.5, `wood_stock` 0.6, `fabric`/`webbing` 0.45), so adjacent parts separate in the
+  first-person layer instead of merging into one value. The finishes are
   shared, so the viewmodel pass (2026-11-22) restyled more than the gun in the hands: the satin
   `gunmetal`, `steel_worn`, `anodized`, `polymer` and the deeper `paint` relief also dress
   third-person guns and the props that use them (sedan, pickup, light fixtures, the town meshes,
@@ -7017,7 +7022,8 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
     `knifeElbow` aims it, and as the arm solver draws it, blends included) 30 cm from the eye at the
     nearest.
 - Lighting: calls `ctx.engine.setViewLight(sun, sky)` each frame using
-  `ctx.environment?.getSkyVisibility(eye)` so the weapon darkens indoors.
+  `ctx.environment?.getSkyVisibility(eye)` so the weapon darkens indoors, with the sky term floored
+  at 0.55 (`0.55 + 0.45·sky`, still 1.0 in the open) so the finishes keep separating in a dark room.
 - Own FOV: 55° vertical at the hip, blending per weapon while aiming so the sight picture matches
   `adsFov`.
 - **The replay's first-person equipment** (7.5 "Killcam", 7.5 "Play of the Match"): during the lead
@@ -9593,7 +9599,7 @@ Lighting presets carry `ambience` and `backdrop` ids: `harbour` (Drydock, Railya
 
 **Bluestone** (2026-11-30, dressed with ambientCG granite, Poly Haven surfaces and its kit of Poly Haven props; `tests/map-bluestone-*` pin it): three tiers, the pit at 0 m, bench 1 and the spawn strips at 3.2 m, the rim and bench 2 at 6.4 m. Every lip carries a 0.45 m kerb under a player clip: nobody walks off a lip or stands on its kerb, and a crouched player against it shoots down over it (nothing between 0.5 and 1.6 m tall stands within 1.5 m of a lip). Stacks, machines, cabins and the crouch-hide blocks up on the tiers are capped by a clip (no gap jump lands on them): a machine's clip covers its own collision boxes, turned with it, from the top of the collider up - the size is only an approximation of them (an imported kit part keeps the asset's pivot, so its collider can sit off-centre), and a clip built from the size left the compressor's tail open to stand on. A gantry crane at x = ±20 spans the pit from the rim lip to bench 2 with its beam at 7.2-9.4 m, across a kneeling or standing eye on a +6.4 tier, so the level lines between the two high tiers stop at it while every line down into the pit passes under it. Open lines (standing eyes, sampled every 2 m): at most 60 m inside a lane, 62 m across the tiers. Each spawn strip opens only at its ramps and onto bench 1, behind screens: no spawn sees 30 m into a lane.
 
-**Beacon Point** (2026-12-07, the seventh map; `tests/map-beacon-*` pin it): a decommissioned coastal lighthouse at blue hour, 68 x 60 m, on a headland in the north with the rock shelf and the sea six metres under it in the south. It is played on two levels - the headland's turf (0 m) and the rock shelf (-6 m) - and joined by three lanes: the WEST (CLIFF STEPS, the switchback cut into the west tongue), the CENTRE (TOWER SPINE, the stair trench cut into the cliff under the tower) and the EAST (HAUL ROAD, the ramp down the east side to the same shore). Its contested middle is the beacon court, the open ground at the tower's foot with the stair trench cut through it: the middle lane crosses it and both teams stand on it within five seconds of the first shot, and the two flank lanes are the rotations round it. Its signature is the tower - a tapered stone tower with its gallery 9.7 m over the turf and the rocks 6 m under it - and the rule it enforces is that the middle of the map is fought from the tower's foot and never across the cliff: the trench breaks the cliff edge in the middle, so the west steps and the east ramp can never see each other, and the only place the headland and the rocks meet is the tower's yard, under the gallery. Its light is the blue hour's own: a low sun over the sea in the north-east (0.31 of the vertical) laying the last of it on the tower and the water, the site's sixteen lamps (never more than six at once) carrying the ground, and a shade floor instead of the open maps' sky cap - the tower's south face never sees that sun, so the ground's own bounce (the pale gravel and the dry turf) lights what faces down or sideways, and the shaded face at eye level keeps at least a quarter of the sunlit one, measured on the map's stills (2026-12-07: 0.14 of it before the bounce, 0.39 of it after, against a sunlit ground that did not move).
+**Beacon Point** (2026-12-07, the seventh map; `tests/map-beacon-*` pin it): a decommissioned coastal lighthouse at blue hour, 68 x 60 m, on a headland in the north with the rock shelf and the sea six metres under it in the south. It is played on two levels - the headland's turf (0 m) and the rock shelf (-6 m) - and joined by three lanes: the WEST (CLIFF STEPS, the switchback cut into the west tongue), the CENTRE (TOWER SPINE, the stair trench cut into the cliff under the tower) and the EAST (HAUL ROAD, the ramp down the east side to the same shore). Its contested middle is the beacon court, the open ground at the tower's foot with the stair trench cut through it: the middle lane crosses it and both teams stand on it within five seconds of the first shot, and the two flank lanes are the rotations round it. Its signature is the tower - a tapered stone tower with its gallery 9.7 m over the turf and the rocks 6 m under it - and the rule it enforces is that the middle of the map is fought from the tower's foot and never across the cliff: the trench breaks the cliff edge in the middle, so the west steps and the east ramp can never see each other, and the only place the headland and the rocks meet is the tower's yard, under the gallery. Its light is the blue hour's own: a low sun over the sea in the north-east (0.31 of the vertical) laying the last of it on the tower and the water, the site's sixteen lamps (never more than six at once) carrying the ground, and a shade floor instead of the open maps' sky cap - the tower's south face never sees that sun, so the ground's own bounce (the pale gravel and the dry turf) lights what faces down or sideways, and the shaded face at eye level keeps at least a quarter of the sunlit one, measured on the map's stills (2026-12-07: 0.14 of it before the bounce, 0.39 of it after, against a sunlit ground that did not move). Its dressing carries weathering decals (grime at the wall bases, oil and scorch at the plant and the slipway, cracks and patches on the rock; never lettering, and never on a stair or ramp) and perimeter stores tight along its existing walls — both kept clear of the three lanes, the doorways and every spawn's first sightline.
 
 **Concealment per map** (sight blockers, 5.1 / 5.6; `tests/map-sight` pins the counts): Sandhaven
 35 bushes (some on planters, which hide a crouched player whole), 26 awnings, 12 washing lines, 5

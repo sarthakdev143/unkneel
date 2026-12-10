@@ -148,6 +148,21 @@ test('every finish id resolves and is cached per options', async () => {
     assert.notEqual(mat, m.getFinish(id, { wear: 0.9 }));
   }
   assert.ok(m.getFinish('glass_lens').isMeshPhysicalMaterial);
+  // Graphics audit (viewmodel separation): each finish carries its own envMapIntensity, so adjacent
+  // parts read apart in the first-person layer — bright metals reflect the studio env hard, the
+  // polymer/rubber grip and stock stay dull. Optical glass keeps its 1.6.
+  const envOf = (id) => m.getFinish(id).envMapIntensity;
+  assert.equal(envOf('gunmetal'), 1.35, 'gunmetal env');
+  assert.equal(envOf('steel_worn'), 1.35, 'steel_worn env');
+  assert.equal(envOf('steel_bright'), 1.5, 'steel_bright env');
+  assert.equal(envOf('brass'), 1.4, 'brass env');
+  assert.equal(envOf('anodized'), 1.1, 'anodized env');
+  assert.equal(envOf('paint'), 0.9, 'paint env');
+  assert.equal(envOf('polymer'), 0.65, 'polymer env');
+  assert.equal(envOf('plastic'), 0.7, 'plastic env');
+  assert.equal(envOf('rubber'), 0.5, 'rubber env');
+  assert.equal(envOf('wood_stock'), 0.6, 'wood_stock env');
+  assert.equal(envOf('glass_lens'), 1.6, 'glass_lens env stays 1.6');
   assert.equal(m.getFinish('emissive', { tint: 0x33ff66, intensity: 5 }).emissiveIntensity, 5);
   assert.equal(m.getFinish('emissive', { tint: 0x33ff66 }).emissive.getHex(), 0x33ff66);
   assert.equal(m.getFinish('polymer', { tint: 0x8a7a5c }).color.getHex(), 0x8a7a5c);

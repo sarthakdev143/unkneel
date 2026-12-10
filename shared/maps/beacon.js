@@ -146,6 +146,7 @@ export function build() {
   boathouse(b);
   signalStation(b);
   dressing(b);
+  weathering(b);
   spawns(b);
   zones(b);
   b.siteOf('beacon_court');
@@ -481,6 +482,135 @@ function dressing(b) {
   // It stands on the rock outside the shed, clear of its roof.
   b.prop('street_light', 18.2, ROCK_Y, 2.6, 0);
   b.light([18.2, ROCK_Y + 6.1, 1.1], { color: 0xcfe0f5, intensity: 95, range: 16, fixture: 'none' });
+
+  // Graphics audit (perimeter clutter): stores tight along the walls that already fence the site —
+  // the hut and house interiors, the yard wall's south face, the tower's east face, the cliff bases
+  // and the sea walls. Every piece keeps its collider clear of the wall it leans on (the offsets are
+  // the house pieces' own: a barrel's half-width of 0.3 m stands 0.4 m off the face), castShadow is
+  // left to the prop placer (small props cast none), and nothing stands in a lane, a doorway, the
+  // trench or the stair/ramp corridors, or within reach of a spawn's first sightline.
+  // The signal hut's stores (the door corridor at x -26.5 stays clear).
+  b.prop('generator', -31.6, TURF_Y, -28.5, 0);
+  b.prop('crate_wood_s', -28.8, TURF_Y, -28.5, 0);
+  b.prop('barrel', -31.9, TURF_Y, -25.4, 0);
+  // The keeper's house: corners of the ground floor, and stores against its south and west faces.
+  b.prop('crate_wood_s', -30.2, TURF_Y, -23, 0);
+  b.prop('barrel', -20, TURF_Y, -23, 0);
+  b.prop('sack_pile', -27.8, TURF_Y, -14.9, 0);
+  b.prop('tyre_stack', -30.2, TURF_Y, -16.9, 0);
+  b.prop('barrel', -29.8, TURF_Y, -13.3, 0);
+  b.prop('crate_wood_s', -28.6, TURF_Y, -13.3, 0);
+  b.prop('tyre_stack', -31.9, TURF_Y, -16.5, 0);
+  b.prop('cable_spool', -31.9, TURF_Y, -21.5, 90);
+  // The tower's east face, north of its existing stores.
+  b.prop('barrel', 5.6, TURF_Y, -19.2, 0);
+  b.prop('crate_wood_s', 5.7, TURF_Y, -17.6, 0);
+  // The station yard wall's south face west of the house (east of there the wall runs through the
+  // house footprint): ALPHA's back wall, dressed on the court side.
+  b.prop('barrel', -32.5, TURF_Y, -22.7, 0);
+  b.prop('tyre_stack', -31.6, TURF_Y, -22.7, 0);
+  b.prop('sack_pile', -32.4, TURF_Y, -19.9, 0);
+  // The cliff bases on the rock shelf: under the north-east land, the west tongue and the east
+  // platform — clear of the steps in the west, the trench in the middle and the haul ramp in the east.
+  b.prop('barrel', 4, ROCK_Y, -5.2, 0);
+  b.prop('tyre_stack', 7.8, ROCK_Y, -5.2, 0);
+  b.prop('cable_spool', 11.8, ROCK_Y, -5.3, 90);
+  b.prop('mooring_bollard', -29, ROCK_Y, 2.9, 0);
+  b.prop('barrel', -31, ROCK_Y, 2.9, 0);
+  b.prop('crate_wood_s', 19.2, ROCK_Y, 0.9, 0);
+  b.prop('barrel', 21, ROCK_Y, 0.9, 0);
+  // The sea walls: the south revetment's run (clear of the slipway ramp, x 20..28), and one piece
+  // against each side revetment.
+  b.prop('crate_wood_s', -28, ROCK_Y, 18.5, 0);
+  b.prop('barrel', -25.5, ROCK_Y, 18.5, 0);
+  b.prop('tyre_stack', -9, ROCK_Y, 18.5, 0);
+  b.prop('cable_spool', 13.5, ROCK_Y, 18.6, 90);
+  b.prop('barrel', -32.5, ROCK_Y, 13.8, 0);
+  b.prop('crate_wood_s', 32.5, ROCK_Y, 16.5, 0);
+  // The boathouse: against the plinth west of the shed, and inside it, clear of BRAVO's spawns.
+  b.prop('barrel', 16.9, ROCK_Y, 9.5, 0);
+  b.prop('tyre_stack', 16.9, ROCK_Y, 11, 0);
+  b.prop('crate_wood_s', 18.9, BOAT.deck, 10.6, 0);
+  b.prop('barrel', 29.1, BOAT.deck, 10.8, 0);
+}
+
+/**
+ * Graphics audit (weathering): grime at every wall base, oil and scorch where the plant and the
+ * slipway work, cracks and patches on the rock — the painted weathering the drydock tide line uses.
+ * Ground decals sit exactly on their surface (turf 0, house floor -0.02, rock -6, boathouse deck
+ * -5, gallery 9.7) and wall decals exactly on the face (room faces lie on their rectangle; the hut
+ * and shed walls are centred on their lines, thickness 0.35 / 0.3). Nothing is laid on a stair or a
+ * ramp, and no lettering of any kind: the site's one sign still names it.
+ * @param {import('./builder.js').MapBuilder} b
+ */
+function weathering(b) {
+  const ground = (kind, x, y, z, size, rot = 0, opacity = 0.6) => b.decal(kind, [x, y, z], { size, rot, opacity });
+  const grime = (pos, normal, size, opacity = 0.55) => b.decal('grime', pos, { normal, size, opacity });
+  // Ground, on the turf: the tower plant's oil, the court's edges, the yard and the haul road.
+  ground('oil_stain', -7.4, TURF_Y, -15.6, [2.2, 1.6], 20, 0.8);
+  ground('oil_stain', -8.8, TURF_Y, -18.2, [1.6, 1.2], 70, 0.65);
+  ground('crack', -8.5, TURF_Y, -8.4, [2.5, 1.6], 35, 0.55);
+  ground('patch', 8.8, TURF_Y, -9.2, [3, 2], 10, 0.4);
+  ground('sand_drift', -18, TURF_Y, -6.5, [3.5, 1.6], 80, 0.45);
+  ground('oil_stain', -20.5, TURF_Y, -25.8, [1.8, 1.3], 40, 0.65);
+  ground('puddle', -11, TURF_Y, -18, [2.4, 1.8], 0, 0.55);
+  ground('tyre_marks', 31.5, TURF_Y, -16, [4.5, 1.5], 90, 0.45);
+  // The keeper's ground floor and the signal hut's floor.
+  ground('oil_stain', -25, HOUSE.floor, -18, [1.8, 1.4], 15, 0.6);
+  ground('oil_stain', -29, TURF_Y, -27, [2, 1.5], 10, 0.6);
+  // The rock shelf: the burning barrel's scorch, the slipway's oil at the ramp foot's sides, the
+  // shore's tracks and patches, the boathouse deck and its door.
+  ground('scorch', -9.4, ROCK_Y, 11.4, [2, 2], 0, 0.85);
+  ground('oil_stain', 18.6, ROCK_Y, 16.5, [2.2, 1.6], 25, 0.7);
+  ground('oil_stain', 29.4, ROCK_Y, 16.8, [2, 1.5], 60, 0.65);
+  ground('tyre_marks', -20, ROCK_Y, 6.5, [5, 1.5], 5, 0.4);
+  ground('crack', 15, ROCK_Y, 2.8, [2.6, 1.7], 40, 0.5);
+  ground('patch', -31, ROCK_Y, 15, [3, 2.2], 15, 0.45);
+  ground('sand_drift', -24, ROCK_Y, 17.5, [3.2, 1.8], 70, 0.45);
+  ground('puddle', 10, ROCK_Y, 15, [2.6, 2], 0, 0.5);
+  ground('oil_stain', 16.8, ROCK_Y, 9, [1.4, 1.8], 80, 0.55);
+  ground('drain', 21, BOAT.deck, 12.8, [0.5, 0.9], 0, 0.8);
+  ground('oil_stain', 24, BOAT.deck, 12.2, [2, 1.5], 35, 0.7);
+  ground('manhole', 31, ROCK_Y, 13.5, [0.8, 0.8], 0, 0.75);
+  // The gallery floor, west of the shaft.
+  ground('oil_stain', -3.2, TOWER.gallery, -20.5, [1.6, 1.2], 20, 0.55);
+  // Wall bases: the tower (the south face split at the trench kerbs), the house (split at its
+  // doors), the boathouse (split at the slipway door), the hut, the yard wall, the cliff faces
+  // and the sea walls.
+  grime([-3.1, 0.35, -13], [0, 0, 1], [2.8, 0.7]);
+  grime([3.1, 0.35, -13], [0, 0, 1], [2.8, 0.7]);
+  grime([-4.5, 0.35, -17.5], [-1, 0, 0], [9, 0.7]);
+  grime([4.5, 0.35, -17.5], [1, 0, 0], [9, 0.7]);
+  grime([0, 0.35, -22], [0, 0, -1], [9, 0.7]);
+  grime([-28.5, 0.35, -14], [0, 0, 1], [4.5, 0.7]);
+  grime([-21.8, 0.35, -14], [0, 0, 1], [5.2, 0.7]);
+  grime([-19, 0.35, -19], [1, 0, 0], [9, 0.7]);
+  grime([-31, 0.35, -19], [-1, 0, 0], [9, 0.7]);
+  grime([-29.5, 0.35, -24], [0, 0, -1], [3, 0.7]);
+  grime([-23.5, 0.35, -24], [0, 0, -1], [5, 0.7]);
+  grime([17.85, BOAT.deck + 0.35, 9], [-1, 0, 0], [9.4, 0.7]);
+  grime([30.15, BOAT.deck + 0.35, 9], [1, 0, 0], [9.4, 0.7]);
+  grime([19, BOAT.deck + 0.35, 14.15], [0, 0, 1], [1.8, 0.7]);
+  grime([29, BOAT.deck + 0.35, 14.15], [0, 0, 1], [1.7, 0.7]);
+  grime([-25, 0.35, -26.9], [1, 0, 0], [4.6, 0.7]);
+  grime([-33, 0.35, -26.9], [-1, 0, 0], [4.6, 0.7]);
+  grime([-29, 0.35, -29.5], [0, 0, -1], [7.6, 0.7]);
+  grime([-27.2, 0.35, -23.4], [0, 0, 1], [11.6, 0.7]);
+  grime([-30.5, ROCK_Y + 0.35, 2], [0, 0, 1], [7, 0.7]);
+  grime([-18.5, ROCK_Y + 0.35, 2], [0, 0, 1], [13, 0.7]);
+  grime([7.75, ROCK_Y + 0.35, -6], [0, 0, 1], [12.5, 0.7]);
+  grime([22, ROCK_Y + 0.35, 0], [0, 0, 1], [16, 0.7]);
+  grime([-17, ROCK_Y + 0.35, 19.4], [0, 0, -1], [32, 0.7]);
+  grime([14.5, ROCK_Y + 0.35, 19.4], [0, 0, -1], [9, 0.7]);
+  grime([-33.4, ROCK_Y + 0.35, 11], [1, 0, 0], [17, 0.7]);
+  grime([33.4, ROCK_Y + 0.35, 10], [-1, 0, 0], [19, 0.7]);
+  // Vertical streaks where the water gets in: the house's south and west faces, the shed's timber,
+  // the hut's east stone. Kept clear of the grime bands' overlap on the same face.
+  b.decal('water_stain', [-28, 1.7, -14], { normal: [0, 0, 1], size: [1.2, 2.6], opacity: 0.55 });
+  b.decal('rust_streak', [-31, 1.8, -17], { normal: [-1, 0, 0], size: [0.5, 2], opacity: 0.6 });
+  b.decal('water_stain', [17.85, BOAT.deck + 2.6, 8], { normal: [-1, 0, 0], size: [1.4, 3], opacity: 0.5 });
+  b.decal('rust_streak', [17.85, BOAT.deck + 3.4, 11.5], { normal: [-1, 0, 0], size: [0.5, 2], opacity: 0.55 });
+  b.decal('rust_streak', [-25, 1.6, -27], { normal: [1, 0, 0], size: [0.5, 2], opacity: 0.55 });
 }
 
 // ------------------------------------------------------------- gameplay ---

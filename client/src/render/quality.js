@@ -11,7 +11,10 @@ export const QUALITY = Object.freeze({
   // low keeps one static + one dynamic light in the world (each lamp in range cost 0.5-1.1 ms of an
   // HD 4000 frame at 1366x768, docs/PERF-GPU.md): 3 spot lights or
   // fewer switch every world shader to its lite path (shaderPatches.js, materials/shader.js).
-  low: preset({ pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: false, textureSize: 512, anisotropy: 2, particleScale: 0.4, decalMax: 64, staticLights: 1, dynamicLights: 1, aoBakeSamples: 8 }),
+  // Graphics audit (low filmic floor): grain joins low (the hash only — DETAIL.low.ca leaves the two
+  // chromatic-aberration taps out, so the single low pass gains two hash evaluations and no taps) and
+  // anisotropy rises 2 -> 4, the cheap floor that stops grazing ground going to mush on the HD 4000.
+  low: preset({ pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: false, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.4, decalMax: 64, staticLights: 1, dynamicLights: 1, aoBakeSamples: 8 }),
   medium: preset({ pixelRatioMax: 1.25, shadowMapSize: 2048, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.7, decalMax: 128, staticLights: 4, dynamicLights: 2, aoBakeSamples: 12 }),
   high: preset({ pixelRatioMax: 1.5, shadowMapSize: 2048, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 8, particleScale: 1.0, decalMax: 256, staticLights: 6, dynamicLights: 3, aoBakeSamples: 16 }),
   ultra: preset({ pixelRatioMax: 2.0, shadowMapSize: 4096, ao: true, bloom: true, aa: 'smaa', grain: true, textureSize: 1024, anisotropy: 16, particleScale: 1.3, decalMax: 512, staticLights: 6, dynamicLights: 3, aoBakeSamples: 24 }),
@@ -39,10 +42,12 @@ export const DETAIL = Object.freeze({
   // for 1-4 ms more CPU from the extra state changes: the trade a fill-bound GPU wants). fxaa:
   // false skips FXAA in the final pass (about 0.7 ms there; kept on every preset, the switch is for
   // A/B runs: `engine.tune fxaa false`).
-  low: preset({ bloomMips: 0, aoSlices: 0, aoSteps: 0, shadowEvery: 3, shadowSoftness: 1.0, lensScale: 0.6, lensDepthFirst: false, viewLite: true, frontToBack: true, fxaa: true }),
-  medium: preset({ bloomMips: 4, aoSlices: 0, aoSteps: 0, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 0.6, lensDepthFirst: false, viewLite: false, frontToBack: false, fxaa: true }),
-  high: preset({ bloomMips: 5, aoSlices: 2, aoSteps: 4, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 1, lensDepthFirst: true, viewLite: false, frontToBack: false, fxaa: true }),
-  ultra: preset({ bloomMips: 6, aoSlices: 3, aoSteps: 5, shadowEvery: 1, shadowSoftness: 1.0, lensScale: 1, lensDepthFirst: true, viewLite: false, frontToBack: false, fxaa: true }),
+  // ca: the chromatic-aberration taps of the final pass (post.js USE_CA), split from grain (USE_GRAIN)
+  // so low can carry the grain hash with no extra scene taps; every other preset keeps both.
+  low: preset({ bloomMips: 0, aoSlices: 0, aoSteps: 0, shadowEvery: 3, shadowSoftness: 1.0, lensScale: 0.6, lensDepthFirst: false, viewLite: true, frontToBack: true, fxaa: true, ca: false }),
+  medium: preset({ bloomMips: 4, aoSlices: 0, aoSteps: 0, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 0.6, lensDepthFirst: false, viewLite: false, frontToBack: false, fxaa: true, ca: true }),
+  high: preset({ bloomMips: 5, aoSlices: 2, aoSteps: 4, shadowEvery: 1, shadowSoftness: 1.3, lensScale: 1, lensDepthFirst: true, viewLite: false, frontToBack: false, fxaa: true, ca: true }),
+  ultra: preset({ bloomMips: 6, aoSlices: 3, aoSteps: 5, shadowEvery: 1, shadowSoftness: 1.0, lensScale: 1, lensDepthFirst: true, viewLite: false, frontToBack: false, fxaa: true, ca: true }),
 });
 
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/;
