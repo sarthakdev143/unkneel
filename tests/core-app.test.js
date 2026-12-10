@@ -6,6 +6,7 @@ import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, FX_WAIT_MAX_MS, MATCH_WARM_MA
 import { EV } from '../shared/events.js';
 import { PHASE } from '../shared/constants.js';
 import { readHomeMode } from '../client/src/core/homeMode.js';
+import { createDebug } from '../client/src/core/debug.js';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const settle = async () => {
@@ -234,6 +235,17 @@ test('window.__bl.stats() reports the scope lens\'s draw calls (CONTRACT 9.1, 11
   assert.equal(stats().lensCalls, 0, 'an engine that reports no lens');
   h.fakes.engine.getStats = () => ({ drawCalls: 120, triangles: 9000, textures: 0, geometries: 0, lensCalls: 37, lensTriangles: 4000 });
   assert.deepEqual([stats().drawCalls, stats().lensCalls], [120, 37]);
+});
+
+test('window.__bl is published on a loopback host or with no location (the Node harness), never on a public or LAN host (11.2)', () => {
+  const publishes = (hostname) => {
+    const win = { addEventListener() {}, ...(hostname === undefined ? {} : { location: { hostname } }) };
+    createDebug({ events: { emit() {} }, params: { debug: false }, win }).install({ app: { getState: () => 'menu' } });
+    return win.__bl !== undefined;
+  };
+  for (const host of ['localhost', '127.0.0.1', '::1', '[::1]']) assert.equal(publishes(host), true, `${host} publishes __bl`);
+  for (const host of ['unkneel.pages.dev', 'example.com', '192.168.1.5']) assert.equal(publishes(host), false, `${host} must not publish __bl`);
+  assert.equal(publishes(undefined), true, 'a fake win with no location still publishes (the harness behaviour)');
 });
 
 test('a subsystem whose init throws is reported and left out; the app still boots', async () => {

@@ -8464,6 +8464,8 @@ window.__bl = {
 }
 ```
 
+`window.__bl` is installed only in a dev build or on a loopback host (`localhost`, `127.0.0.1`, `::1`): a production build served from any public or LAN hostname never installs it, and the CI checks drive a production build on localhost.
+
 Modules SHOULD register commands for manual effect checks, named `<owner>.<verb>` (examples:
 `fx.explode x y z`, `audio.play id`, `hud.killfeed`, `shell.toast text`). Two commands are part
 of the contract because integration checks call them: **`core.simprobe [mapId] [ticks]`**

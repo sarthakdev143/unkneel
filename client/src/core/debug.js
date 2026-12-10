@@ -11,9 +11,22 @@ const MAX_ERRORS = 200;
 const MAX_DT = 0.1;
 const OVERLAY_INTERVAL_MS = 250;
 // window.__bl hands any script on the page the whole ctx (teleport included), so it is published
-// only by a dev build. Without Vite's env (the Node tests and harnesses) it stays published, as
-// they drive the app through it; a production build defines DEV=false and never installs it.
-const PUBLISH_BL = !import.meta.env || !!import.meta.env.DEV;
+// only by a dev build or on a loopback host: CI checks and local dev drive a production build on
+// localhost, while a production build on any public or LAN host never installs it. A fake win
+// with no location (the Node tests and harnesses) has no hostname and stays published, as they
+// drive the app through it. Vite always defines the env in a browser build, so a present
+// hostname is decided by the strict DEV flag alone.
+const DEV_BUILD = !!import.meta.env?.DEV;
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+
+/** Whether this win may carry window.__bl: no hostname (a harness) publishes; else DEV or loopback. */
+function shouldPublishBl(win) {
+  const hostname = win?.location?.hostname;
+  if (hostname === undefined || hostname === null) return true;
+  const host = String(hostname).toLowerCase();
+  const bare = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+  return DEV_BUILD || LOOPBACK_HOSTS.has(bare);
+}
 
 /**
  * @param {object} opts
@@ -165,11 +178,12 @@ export function createDebug({ events, params, win = null }) {
     });
     if (!win) return;
     // The global error hooks stay in every build (APP_ERROR reaches the shell's error toast);
-    // only the __bl surface and the dev overlay are dev-build only.
-    if (PUBLISH_BL) win.__bl = bl;
+    // only the __bl surface and the dev overlay are dev-build-or-loopback only.
+    const publishBl = shouldPublishBl(win);
+    if (publishBl) win.__bl = bl;
     win.addEventListener?.('error', (e) => reportError('window', e.error || new Error(e.message || 'script error')));
     win.addEventListener?.('unhandledrejection', (e) => reportError('promise', e.reason instanceof Error ? e.reason : new Error(String(e.reason))));
-    if (PUBLISH_BL && params.debug && ctx.dom?.dev && ctx.dom.dev.ownerDocument) {
+    if (publishBl && params.debug && ctx.dom?.dev && ctx.dom.dev.ownerDocument) {
       overlayEl = ctx.dom.dev.ownerDocument.createElement('pre');
       overlayEl.className = 'dev-overlay';
       // Inline: core owns no style sheet and this is the only thing it draws.
