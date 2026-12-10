@@ -3938,7 +3938,7 @@ its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetc
 
 | File | Exports |
 |---|---|
-| `server/accounts/store.js` | `openStore({ file, log }) -> Promise<Store \| null>` (`file` a path, its folder created, or `':memory:'`; `null` after one `warn` when `node:sqlite` cannot load or the file cannot open or migrate, never a throw), `class Store` (synchronous, cached statements: profiles, weapon kills, challenges, referrals, webhook events, pending support, daily counts (`bumpDaily(day, metric, n)`, `raiseDaily(day, metric, value)`, `dailyCounts(from, to)`: the funnel counters); `transaction(fn)` = `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, nested calls inline), `loadSqlite()`. Files use WAL with `synchronous = NORMAL` (a commit is no fsync on the shared loop; durable across a process crash, the last commits can be lost on a power cut) and `busy_timeout = 100`; `savepoint(fn)` undoes only its own writes inside a running transaction; `durable(fn)` is a transaction committed with `synchronous = FULL` (then back to NORMAL), used for the Buy Me a Coffee dedupe + badge and the sign-out epoch, so a donation acknowledged to BMC survives a power cut. The one `ExperimentalWarning` Node prints when `node:sqlite` loads is filtered by its name and text (it has no code); every other warning prints. |
+| `server/accounts/store.js` | `openStore({ file, log }) -> Promise<Store \| null>` (`file` a path, its folder created, or `':memory:'`; `null` after one `warn` when `node:sqlite` cannot load or the file cannot open or migrate, never a throw), `class Store` (synchronous, cached statements: profiles, weapon kills, challenges, referrals, webhook events, pending support, daily counts (`bumpDaily(day, metric, n)`, `raiseDaily(day, metric, value)`, `dailyCounts(from, to)`: the funnel counters), public leaderboards (`leaderboard(board, n)`: "Leaderboards" below); `transaction(fn)` = `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, nested calls inline), `loadSqlite()`. Files use WAL with `synchronous = NORMAL` (a commit is no fsync on the shared loop; durable across a process crash, the last commits can be lost on a power cut) and `busy_timeout = 100`; `savepoint(fn)` undoes only its own writes inside a running transaction; `durable(fn)` is a transaction committed with `synchronous = FULL` (then back to NORMAL), used for the Buy Me a Coffee dedupe + badge and the sign-out epoch, so a donation acknowledged to BMC survives a power cut. The one `ExperimentalWarning` Node prints when `node:sqlite` loads is filtered by its name and text (it has no code); every other warning prints. |
 | `server/accounts/migrations.js` | `MIGRATIONS: {version, sql}[]`, each applied once in its own transaction and recorded in `migrations`. Append, never edit. |
 | `server/accounts/tokens.js` | `loadSecret`, `newGuestId`, `signGuest` / `verifyGuest` (`g.<32 hex>.<HMAC-SHA256 base64url>`), `signSession` / `verifySession` (`s.<profileId>.<epoch>.<iatSec>.<sig>`, 180 days, at most a day ahead), `parseCookies`, `sessionCookie`, `clearSessionCookie`, `refCookie` |
 | `server/accounts/google.js` | `createGoogleVerifier({ clientId, fetch, now }) -> { verify(idToken) }`, `AuthError` (`reason`: `malformed alg kid signature aud iss exp email jwks`), `JWKS_URL` |
@@ -4005,7 +4005,24 @@ machine and everyone behind an untrusted local proxy share one bucket) (429). JS
 | `POST /api/auth/dev` | `{ name, guest? }` (`sanitizeName`) | 404 in production, else as above |
 | `POST /api/auth/logout` | `{}` | 204 + the cleared cookie; the account's session epoch moves on, so every older session ends |
 | `GET /r/<code>` | | 302 `Location: /`, plus `Set-Cookie: bl_ref=<code>` when the code is well-formed |
+| `GET /api/leaderboard?board=<board>&n=<n>` | | 200 `{ board, entries }` (below); 400 `{ error: 'board' }` for an unknown board; 429 over 30/min per counted address; 503 `{ error: 'unavailable' }` without a store |
 | any other `/api/*` | | 404 JSON |
+
+**Leaderboards.** Three public boards over profile columns already persisted (`store.leaderboard(board, n)`,
+`LEADERBOARDS`/`LEADERBOARD_MAX` in `server/accounts/store.js`; `migrations.js` v1): `level` (Top rated:
+`xp` descending — level is derived from xp, so this is level then xp), `wins` and `matches` (their own
+column descending). Ties break by `xp` descending, then earliest profile (`created_at`, `id`). Rows merged
+into an account (`merged_into` set) and rows the board scores 0 are out; a row with no display name (a
+guest’s) shows as `Guest`. The answer is `{ board, entries: [{ rank, callsign, level, value, you }] }` with
+`value` the board’s column (xp / wins / matches) and `level` derived from xp, `n` clamped to 1..50 (default
+50, default board `level`). Privacy: **public by design** (a callsign is already public in every room) and
+nothing else goes out — no profile id, guest id, email, Google sub or rating, ever; `you` is true only on
+the row the request’s own session cookie names (computed per request, never cached). One answer per
+`board:n` is cached in memory for 60 s (`LEADERBOARD_CACHE_MS` in `http.js`) so a crowd cannot keep sqlite
+busy; the route is a plain public GET (no Origin/JSON checks, like `/r/<code>`) under the same 30/min/address
+limit as the auth routes. Profile’s Career page shows the level board’s top 10 under the career figures
+(no new screen, no wire change, `PROTOCOL` unchanged), your row in brass, and "Be the first legend" while
+the board holds fewer than ten.
 
 **Recording a match.** On the POST tick `buildMatchReport(match, wallNow())` freezes, for every
 human still in the match: the tally (`MatchTally`: kills, deaths, assists, headshots, best streak,

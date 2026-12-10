@@ -10,7 +10,17 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { SILENT_LOG } from '../log.js';
+import { levelInfo } from '../../shared/progression.js';
 import { MIGRATIONS } from './migrations.js';
+
+/** The public boards (CONTRACT 6.7 "Leaderboards"): fixed orderings over columns already persisted. */
+export const LEADERBOARDS = Object.freeze({
+  level: Object.freeze({ column: 'xp' }),
+  wins: Object.freeze({ column: 'wins' }),
+  matches: Object.freeze({ column: 'matches' }),
+});
+/** The most rows one leaderboard answer carries. */
+export const LEADERBOARD_MAX = 50;
 
 /**
  * @typedef {Object} ProfileRow
@@ -278,6 +288,30 @@ export class Store {
     const sql = `UPDATE profiles SET ${keys.map((k) => `${COLUMN[k]} = ?`).join(', ')} WHERE id = ?`;
     const values = keys.map((k) => (JSON_FIELDS.has(k) ? JSON.stringify(patch[k]) : patch[k] ?? null));
     this._q(sql).run(...values, id);
+  }
+
+  /**
+   * One public board (CONTRACT 6.7 "Leaderboards"): rows ordered by the board's column
+   * (xp for `level`, `wins`, `matches`), xp then earliest profile breaking ties. Merged
+   * guests and rows the board scores 0 are out. `profileId` rides along for the HTTP
+   * layer's `you` mark only; it is never sent to a client.
+   * @param {string} board @param {number} [limit] clamped to 1..LEADERBOARD_MAX
+   * @returns {Array<{rank: number, profileId: number, callsign: string, level: number, value: number}>}
+   */
+  leaderboard(board, limit = LEADERBOARD_MAX) {
+    const spec = LEADERBOARDS[board];
+    if (!spec) throw new Error(`leaderboard: unknown board "${board}"`);
+    const n = Math.max(1, Math.min(LEADERBOARD_MAX, Math.floor(Number(limit)) || LEADERBOARD_MAX));
+    const rows = this._q(
+      `SELECT id, name, xp, ${spec.column} AS value FROM profiles WHERE merged_into IS NULL AND ${spec.column} > 0 ORDER BY ${spec.column} DESC, xp DESC, created_at ASC, id ASC LIMIT ?`,
+    ).all(n);
+    return rows.map((r, i) => ({
+      rank: i + 1,
+      profileId: Number(r.id),
+      callsign: String(r.name || '').trim() || 'Guest',
+      level: levelInfo(r.xp).level,
+      value: Number(r.value),
+    }));
   }
 
   // ------------------------------------------------------- weapon kills ---

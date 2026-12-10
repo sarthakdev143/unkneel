@@ -53,6 +53,27 @@ export function callsignFit(need, room) {
   return Math.max(0.4, Math.floor(((room - 2) / need) * 1000) / 1000);
 }
 
+/**
+ * The leaderboard rows to show (CONTRACT 6.7 "Leaderboards"): sanitized copies of the API
+ * entries, your row marked — by the server's `you` (your session cookie), else your callsign
+ * (never the generic `Guest`, which many rows share).
+ * @param {any} entries @param {string} [myName]
+ */
+export function leaderRows(entries, myName = '') {
+  if (!Array.isArray(entries)) return [];
+  const me = String(myName || '').trim().toLowerCase();
+  return entries.filter((e) => e && typeof e === 'object').map((e, i) => {
+    const callsign = String(e.callsign || 'Guest');
+    return {
+      rank: Number(e.rank) || i + 1,
+      callsign,
+      level: Number(e.level) || 1,
+      value: Number(e.value) || 0,
+      you: e.you === true || (!!me && callsign !== 'Guest' && callsign.toLowerCase() === me),
+    };
+  });
+}
+
 /** Opens a share or support link in a new tab (CONTRACT 10.4: the shell's one way out to another site). */
 function openLink(url) {
   if (!url) return;
@@ -168,10 +189,51 @@ export function createProfilePanel(ctx, shell) {
 
   // --------------------------------------------------------------- career ---
   const stats = h('div.sh-prof__stats');
+  // Leaderboards (CONTRACT 6.7): the Top rated ten under the figures it is chased by; one
+  // fetch for the panel's lifetime at a time from the public board (your row marked server-side).
+  const boardHead = h('div.sh-v3__kicker.sh-prof__boardhead', { text: 'Leaderboards' });
+  const board = h('div.sh-prof__board', { 'aria-label': 'Top rated' });
+  const boardNote = h('p.sh-v3__note.sh-prof__boardnote', { text: 'Be the first legend' });
+  boardNote.hidden = true;
+  /** @type {any[]|null} the fetched entries; null until the first answer lands */
+  let boardEntries = null;
+  let boardPromise = null;
+  function renderBoard() {
+    const profile = ctx.game?.getProfile?.() || null;
+    const rows = leaderRows(boardEntries, profile?.name || shownName());
+    board.replaceChildren(
+      ...rows.map((r) =>
+        h(`div.sh-prof__brow${r.you ? '.is-you' : ''}`, null, [
+          h('span.sh-prof__brank.sh-num', { text: String(r.rank) }),
+          h('span.sh-prof__bname', { text: r.callsign }),
+          h('span.sh-prof__blevel', { text: `Level ${r.level}` }),
+          h('span.sh-prof__bvalue.sh-num', { text: formatXp(r.value) }),
+        ]),
+      ),
+    );
+    const few = boardEntries !== null && rows.length < 10;
+    boardNote.hidden = !few;
+    setText(boardNote, few ? 'Be the first legend' : '');
+  }
+  function loadBoard() {
+    if (boardPromise) return;
+    boardPromise = (async () => {
+      try {
+        if (typeof fetch !== 'function') throw new Error('no fetch');
+        const res = await fetch('/api/leaderboard?board=level&n=10', { credentials: 'same-origin' });
+        const body = res.ok ? await res.json() : null;
+        boardEntries = Array.isArray(body?.entries) ? body.entries : [];
+      } catch {
+        boardEntries = [];
+      }
+      boardPromise = null;
+      renderBoard();
+    })();
+  }
   const weekly = [challengeCard(), challengeCard()];
   const weekHead = h('div.sh-v3__kicker.sh-prof__weekhead', { text: 'This week' });
   const week = h('div.sh-prof__week', null, weekly.map((c) => c.el));
-  const career = h('section.sh-prof__page', { data: { page: 'career' }, 'aria-label': 'Career' }, [stats, weekHead, week]);
+  const career = h('section.sh-prof__page', { data: { page: 'career' }, 'aria-label': 'Career' }, [stats, boardHead, board, boardNote, weekHead, week]);
 
   // -------------------------------------------------------------- unlocks ---
   const kindTabs = KINDS.map(([id, label]) => {
@@ -360,6 +422,7 @@ export function createProfilePanel(ctx, shell) {
         ]);
       }),
     );
+    renderBoard();
     const weekList = (profile?.challenges || []).filter((c) => c.period === 'weekly').slice(0, 2);
     weekly.forEach((c, i) => {
       c.el.hidden = !weekList[i];
@@ -513,6 +576,7 @@ export function createProfilePanel(ctx, shell) {
     show() {
       if (editing) endEdit(false);
       showPage('career');
+      loadBoard();
       paint(true);
       // Laid out now (mounted): the title's width can be measured.
       fitName();

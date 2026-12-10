@@ -815,6 +815,16 @@ export function createAccounts({
       return null;
     },
 
+    /**
+     * One public leaderboard (CONTRACT 6.7 "Leaderboards"), rows as the store makes them
+     * (profileId included for the HTTP layer's `you` mark only); null when no store can answer.
+     * @param {string} board @param {number} [limit]
+     */
+    leaderboard(board, limit) {
+      if (!store) return null;
+      return guard('leaderboard', () => store.leaderboard(board, limit), null);
+    },
+
     /** Called after a socket's identity or lobby card changed in place: the server re-broadcasts its room. @type {(conn: any) => void} */
     onIdentityChanged: () => {},
 

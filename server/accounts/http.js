@@ -13,6 +13,7 @@ import { SlidingWindow } from '../limits.js';
 import { AuthError } from './google.js';
 import { sessionCookie, clearSessionCookie, parseCookies, refCookie, REF_COOKIE, verifyGuest } from './tokens.js';
 import { isReferralCode } from './referrals.js';
+import { LEADERBOARDS, LEADERBOARD_MAX } from './store.js';
 
 function decodeSegment(s) {
   try {
@@ -34,6 +35,8 @@ const RATE = [30, 60000];
 export const WEBHOOK_RATE = [120, 60000];
 /** Buckets kept before the oldest quiet ones are dropped. */
 const BUCKETS_MAX = 4096;
+/** How long one leaderboard answer is reused (CONTRACT 6.7 "Leaderboards"). */
+export const LEADERBOARD_CACHE_MS = 60000;
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
@@ -107,6 +110,9 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
   }
   const rateLimited = limiter(RATE);
   const webhookLimited = limiter(WEBHOOK_RATE);
+  const leaderboardLimited = limiter(RATE);
+  /** `board:n` -> { at, rows } (rows keep their profile ids; they never leave this closure). */
+  const leaderboardCache = new Map();
   /** Cookies carry Secure on an https request, and always in production (the 180-day session must
    *  not ride plain http just because a proxy's scheme was not believed). */
   const cookieSecure = (req) => production || secureRequest(req, proxyTrust);
@@ -214,6 +220,35 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
     return true;
   }
 
+  /**
+   * `GET /api/leaderboard?board=level|wins|matches&n=50` (CONTRACT 6.7 "Leaderboards"): public,
+   * like `/r/<code>`; rate-limited like the auth routes, and one answer per board+size is
+   * reused for a minute so a crowd cannot keep sqlite busy. The caller's own row (from its
+   * session cookie, when it has one) is marked `you`; ids and emails never go out.
+   */
+  function leaderboard(req, res, url) {
+    if (leaderboardLimited(req)) return sendJson(res, 429, { error: 'rate' }, { 'Retry-After': '60' });
+    const board = url.searchParams.get('board') ?? 'level';
+    if (!Object.hasOwn(LEADERBOARDS, board)) return sendJson(res, 400, { error: 'board' });
+    const raw = url.searchParams.get('n');
+    const parsed = raw === null ? LEADERBOARD_MAX : Math.floor(Number(raw));
+    const n = Number.isFinite(parsed) ? Math.max(1, Math.min(LEADERBOARD_MAX, parsed)) : LEADERBOARD_MAX;
+    const key = `${board}:${n}`;
+    const hit = leaderboardCache.get(key);
+    let rows = hit && Date.now() - hit.at < LEADERBOARD_CACHE_MS ? hit.rows : null;
+    if (!rows) {
+      if (!accounts.store || typeof accounts.leaderboard !== 'function') return sendJson(res, 503, { error: 'unavailable' });
+      rows = accounts.leaderboard(board, n);
+      if (!rows) return sendJson(res, 503, { error: 'unavailable' });
+      leaderboardCache.set(key, { at: Date.now(), rows });
+    }
+    const youId = typeof accounts.sessionFromCookie === 'function' ? accounts.sessionFromCookie(req.headers.cookie) : 0;
+    return sendJson(res, 200, {
+      board,
+      entries: rows.map((r) => ({ rank: r.rank, callsign: r.callsign, level: r.level, value: r.value, you: youId > 0 && r.profileId === youId })),
+    });
+  }
+
   /** Buy Me a Coffee: no Origin / JSON checks (a server calls it); the raw bytes are what is signed. */
   async function bmcWebhook(req, res) {
     if (webhookLimited(req)) return sendJson(res, 429, { error: 'rate' }, { 'Retry-After': '60' });
@@ -229,15 +264,17 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
   };
 
   return async function route(req, res) {
-    let pathname;
+    let url;
     try {
-      pathname = new URL(req.url || '/', 'http://localhost').pathname;
+      url = new URL(req.url || '/', 'http://localhost');
     } catch {
       return false;
     }
+    const pathname = url.pathname;
     const method = req.method || 'GET';
     const rawPath = String(req.url || '').split('?')[0];
     if (rawPath.startsWith('/r/') && (method === 'GET' || method === 'HEAD')) return referral(req, res, rawPath);
+    if (pathname === '/api/leaderboard' && method === 'GET') return leaderboard(req, res, url);
     if (pathname !== '/api' && !pathname.startsWith('/api/')) return false;
     const handler = method === 'POST' && Object.hasOwn(POST_ROUTES, pathname) ? POST_ROUTES[pathname] : null;
     if (handler) return handler(req, res);

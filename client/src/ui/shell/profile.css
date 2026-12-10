@@ -210,6 +210,46 @@
   padding-bottom: calc(12 * var(--u));
   border-bottom: 1px solid var(--sh-v-rule);
 }
+/* Leaderboards: a compact table under Career (rank, callsign, level, XP), your row in brass. */
+.sh-prof__boardhead {
+  margin-top: calc(30 * var(--u));
+  padding-bottom: calc(12 * var(--u));
+  border-bottom: 1px solid var(--sh-v-rule);
+}
+.sh-prof__brow {
+  display: grid;
+  grid-template-columns: calc(36 * var(--u)) minmax(0, 1fr) calc(90 * var(--u)) calc(90 * var(--u));
+  align-items: baseline;
+  gap: 0 calc(16 * var(--u));
+  padding: calc(7 * var(--u)) 0;
+  border-bottom: 1px solid var(--sh-v-rule);
+  font-family: var(--bl-font-body);
+  font-stretch: var(--bl-width-text);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-text);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-line);
+  color: var(--sh-v-ink-3);
+}
+.sh-prof__bname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sh-v-ink-2);
+}
+.sh-prof__bvalue {
+  text-align: right;
+}
+.sh-prof__brow.is-you {
+  color: var(--sh-v-accent);
+}
+.sh-prof__brow.is-you .sh-prof__bname {
+  color: var(--sh-v-ink);
+}
+.sh-prof__boardnote {
+  margin-top: calc(10 * var(--u));
+}
 .sh-prof__week {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
