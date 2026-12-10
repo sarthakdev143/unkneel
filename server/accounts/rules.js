@@ -6,6 +6,8 @@
 import { mulberry32, hashString } from '../../shared/math.js';
 import { WEAPONS } from '../../shared/weapons.js';
 import { DAILY_SET_XP } from '../../shared/progression.js';
+import { medalIds } from '../../shared/constants.js';
+import { medalXp } from '../../shared/medals.js';
 
 /** @typedef {import('../../shared/types.js').MatchTally} MatchTally */
 /** @typedef {import('../../shared/types.js').XpLine} XpLine */
@@ -31,13 +33,18 @@ export const XP = Object.freeze({
 /**
  * XP one kill pays (CONTRACT 6.7): the one place a kill is priced. The live level-up and the match
  * record both add up what this said for each kill as it happened (MatchPlayer.killXp, then
- * MatchTally.killXp). Medal XP plugs in here, from the `kill` event's `medals` mask (server/scoring.js);
- * today every kill pays XP.KILL.
- * @param {{cause?: number, headshot?: boolean, medals?: number}|null} _kill the match's `kill` event (null when it is not at hand)
+ * MatchTally.killXp). A kill pays XP.KILL plus medal XP (MEDAL_XP by tier, shared/medals.js
+ * medalXp) for every medal bit the `kill` event carries (server/scoring.js); a plain kill, or one
+ * priced with no event at hand, pays XP.KILL alone. The life streak's steps are not medal bits
+ * and pay nothing here.
+ * @param {{cause?: number, headshot?: boolean, medals?: number}|null} kill the match's `kill` event (null when it is not at hand)
  * @returns {number}
  */
-export function xpForKill(_kill) {
-  return XP.KILL;
+export function xpForKill(kill) {
+  let xp = XP.KILL;
+  const bits = kill && Number.isFinite(kill.medals) ? kill.medals : 0;
+  if (bits) for (const id of medalIds(bits)) xp += medalXp(id);
+  return xp;
 }
 
 /** XP for a tally's kills: what xpForKill credited each one (`killXp`), else XP.KILL each (an older tally). @param {MatchTally} t */
@@ -242,7 +249,8 @@ export function advance(def, before, value) {
 /**
  * The lines a match pays as it is played (kills and assists) at
  * a factor, each rounded on its own: [key, label, count, xp]. scoreMatch and liveXp share it, so the
- * live level-up adds up exactly what the record will.
+ * live level-up adds up exactly what the record will. The kills line is killsXp: XP.KILL plus the
+ * medal XP xpForKill banked per kill as it happened, so live and record mirror each other.
  * @param {MatchTally} t @param {number} factor
  * @returns {Array<[XpLine['key'], string, number, number]>}
  */

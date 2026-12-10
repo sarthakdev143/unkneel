@@ -3538,7 +3538,7 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
     10, then every 5th; past the top step every 5th repeats it); the steps are not bits.
   - Every medal and step the killer earns is counted in `MatchPlayer.medals` (id → count), which goes out as
     `ResultRow.medals` and into the accounts' `MatchTally.medals`; `medalXp(id)` (`MEDAL_XP` by tier) prices one for the
-    progression, which decides what to pay.
+    progression, which pays it per kill: `xpForKill` (6.7) adds every medal bit's XP to that kill's price.
 - **Recon Sweep**: when a killer's streak reaches a multiple of `SWEEP_EVERY_KILLS` emit `streak`
   with `sweepUntil = time + SWEEP_DURATION·1000` (FFA: `team = 0`, only that player benefits).
   Other streak milestones emit nothing.
@@ -3762,7 +3762,7 @@ its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetc
 | `server/accounts/tokens.js` | `loadSecret`, `newGuestId`, `signGuest` / `verifyGuest` (`g.<32 hex>.<HMAC-SHA256 base64url>`), `signSession` / `verifySession` (`s.<profileId>.<epoch>.<iatSec>.<sig>`, 180 days, at most a day ahead), `parseCookies`, `sessionCookie`, `clearSessionCookie`, `refCookie` |
 | `server/accounts/google.js` | `createGoogleVerifier({ clientId, fetch, now }) -> { verify(idToken) }`, `AuthError` (`reason`: `malformed alg kid signature aud iss exp email jwks`), `JWKS_URL` |
 | `server/accounts/rating.js` | the hidden skill rating, pure: `RATING`, `BOT_RATING`, `BOT_EDGE`, `expectedScore`, `playerPerformance`, `rateMatch`, `inflateRd`, `mergeRatings`, `botMix`, `botDifficulty`, `meanRating`, `pickMatch` ("Skill rating" below) |
-| `server/accounts/rules.js` | `XP`, `COUNTED_MATCH_MIN_MS`, `BOTS_ONLY_XP_FACTOR`, `utcDay`, `periods`, `touchStreak`, `streakBonus`, `CHALLENGES`, `drawChallenges`, `metricValue`, `scoreMatch`, `xpForKill` (the one place a kill is priced: the medal hook), `killsXp`, `liveXp`, `guaranteedFactor`, `drawFor`, `legacyDailyDraw`, `SET_ID` |
+| `server/accounts/rules.js` | `XP`, `COUNTED_MATCH_MIN_MS`, `BOTS_ONLY_XP_FACTOR`, `utcDay`, `periods`, `touchStreak`, `streakBonus`, `CHALLENGES`, `drawChallenges`, `metricValue`, `scoreMatch`, `xpForKill` (the one place a kill is priced: `XP.KILL` plus medal XP per medal bit), `killsXp`, `liveXp`, `guaranteedFactor`, `drawFor`, `legacyDailyDraw`, `SET_ID` |
 | `server/accounts/index.js` | `createAccounts(opts)`, `createAccountsFromEnv({ env, dataDir, log })`, the `Identity` typedef |
 | `server/accounts/live.js` | `tickChallenges(match, matchPlayer)` (the live step after a kill, an assist or a rise: prices new kills, ticks challenges, says a new level), `creditedKillXp(matchPlayer)`, `hasHumanCompany(match, matchPlayer)`, `qualifiesNow(match, matchPlayer)` |
 | `server/accounts/funnel.js` | `FUNNEL` (the metric names), `FUNNEL_METRICS`, `PORTAL_PREFIX` (`'cg:'`), `portalMetric(metric)`, `PORTAL_METRICS`, `fromPortal(conn)`, `createFunnel({ store, wallNow, log }) -> { bump(metric, day, n), started(conn), players(n, portal) }` ("Funnel counters" below) |
@@ -3844,7 +3844,7 @@ before the end is not in the report and gets nothing.
 
 | XP line | XP | When |
 |---|---|---|
-| `kills` / `assists` | `killXp` (`xpForKill` per kill: 100 today) / 40 each | always |
+| `kills` / `assists` | `killXp` (`xpForKill` per kill: `XP.KILL` 100 plus medal XP, `MEDAL_XP` by tier per medal bit on the kill, common 5 / skill 15 / rare 40; a plain kill pays 100) / 40 each | always |
 | `win` | 500 | counted and won |
 | `complete` | 250 | counted |
 | `firstOfDay` | 750 | counted, not bots-only, and the player's first such match of the UTC day of the **end** time |

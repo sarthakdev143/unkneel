@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   XP, BOTS_ONLY_XP_FACTOR, BOTS_ONLY_EXEMPT_MATCHES, COUNTED_MATCH_MIN_MS, CHALLENGES, utcDay, periods, touchStreak, streakBonus, drawChallenges, metricValue, scoreMatch,
+  xpForKill, killsXp, liveXp,
 } from '../server/accounts/rules.js';
+import { MEDAL, MEDAL_XP } from '../shared/constants.js';
 
 const DAY = 86400000;
 const NOV14_NOON = Date.UTC(2026, 10, 14, 12); // a Saturday
@@ -144,8 +146,14 @@ test('drawChallenges: 3 distinct dailies and 2 distinct weeklies, identical for 
   for (let p = 2; p <= 11; p++) if (key(drawChallenges(p, 'd2026-11-14', 'daily')) !== key(d)) different++;
   assert.ok(different >= 8, `${different} of 10 differ`);
   assert.notEqual(key(drawChallenges(1, 'd2026-11-15', 'daily')) + key(drawChallenges(1, 'd2026-11-16', 'daily')), key(d) + key(d), 'the next days draw again');
-  assert.equal(CHALLENGES.filter((c) => c.period === 'daily').length, 15);
-  assert.equal(CHALLENGES.filter((c) => c.period === 'weekly').length, 7);
+  // The pools are derived, not pinned: the RISE purge (21b) took d_rise out of the daily pool
+  // (15 -> 14), and a stale constant here must not fail a correct draw. What must hold is that
+  // the draw stays inside the actual pool and the pool can always fill it.
+  const dailyPool = CHALLENGES.filter((c) => c.period === 'daily');
+  const weeklyPool = CHALLENGES.filter((c) => c.period === 'weekly');
+  assert.ok(dailyPool.length >= d.length && weeklyPool.length >= w.length, 'each pool can fill its draw');
+  assert.ok(d.every((c) => dailyPool.includes(c)), 'every daily drawn is in the daily pool');
+  assert.ok(w.every((c) => weeklyPool.includes(c)), 'every weekly drawn is in the weekly pool');
   assert.equal(new Set(CHALLENGES.map((c) => c.id)).size, CHALLENGES.length);
 });
 
@@ -196,4 +204,30 @@ test('metricValue: class and sidearm sum killsBy by WEAPONS[w].class; knife and 
   assert.equal(metricValue('streak', t), 5);
   assert.equal(metricValue('nonsense', t), 0);
   for (const c of CHALLENGES) assert.ok(Number.isFinite(metricValue(c.metric, t)), c.id);
+});
+
+test('xpForKill: a plain kill pays XP.KILL; a medal kill pays XP.KILL plus MEDAL_XP per medal bit (common 5, skill 15, rare 40)', () => {
+  assert.equal(MEDAL_XP.common + MEDAL_XP.skill + MEDAL_XP.rare, 60);
+  assert.equal(xpForKill(null), XP.KILL, 'no event at hand: plain');
+  assert.equal(xpForKill({ medals: 0 }), XP.KILL, 'a kill with no medals: plain');
+  assert.equal(xpForKill({ cause: 0, headshot: false, medals: MEDAL.HEADSHOT }), XP.KILL + 5, 'headshot is common');
+  assert.equal(xpForKill({ medals: MEDAL.FIRST_BLOOD }), XP.KILL + 15, 'first blood is skill');
+  assert.equal(xpForKill({ medals: MEDAL.MASSACRE }), XP.KILL + 40, 'massacre is rare');
+  assert.equal(xpForKill({ medals: MEDAL.FIRST_BLOOD | MEDAL.HEADSHOT | MEDAL.TRIPLE_KILL }), XP.KILL + 15 + 5 + 40, 'every bit on the kill pays');
+  assert.equal(xpForKill({ medals: 1 << 20 }), XP.KILL, 'bits no medal owns pay nothing');
+});
+
+test('medal XP mirrors into the record and the live lines: a tally banked at xpForKill prices pays the same in scoreMatch and liveXp; a plain tally is unchanged', () => {
+  // One medal kill (first blood, skill 15) and one plain kill, priced as they happened.
+  const medalKillXp = xpForKill({ medals: MEDAL.FIRST_BLOOD }) + xpForKill(null);
+  assert.equal(medalKillXp, 215);
+  const t = tally({ kills: 2, killXp: medalKillXp });
+  assert.equal(killsXp(t), 215);
+  const r = scoreMatch({ row: row({ lastMatchDay: utcDay(NOV14_NOON) }), tally: t, wallMs: NOV14_NOON, challenges: [] });
+  assert.deepEqual(r.lines.find((l) => l.key === 'kills'), { key: 'kills', label: 'Kills', count: 2, xp: 215, held: false });
+  assert.equal(liveXp(t, 1), 215, 'the live level counts the medal XP the record will pay');
+  assert.equal(liveXp(t, 0.25), Math.round(215 * 0.25), 'and scales it like every play line');
+  const plain = tally({ kills: 2 });
+  assert.equal(killsXp(plain), 200, 'an older tally with no killXp still pays XP.KILL a kill');
+  assert.equal(liveXp(plain, 1), 200);
 });

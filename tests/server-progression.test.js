@@ -1,4 +1,4 @@
-// progression (2026-11-29): what a kill is worth (xpForKill, the medal hook), the daily set bonus,
+// progression (2026-11-29): what a kill is worth (xpForKill: XP.KILL plus medal XP per medal bit), the daily set bonus,
 // the daily draw (two core, one style, a new draw at 00:00 UTC), guests paid
 // in full, and the live level-up: a level said mid-match is never above the level the record gives,
 // because it counts only XP the record is sure to pay (the guaranteed factor). Pure rules first,
@@ -16,7 +16,7 @@ import { killPlayer } from '../server/scoring.js';
 import { buildMatchReport } from '../server/matchReport.js';
 import { tickChallenges } from '../server/accounts/live.js';
 import { initMaps } from '../shared/maps/index.js';
-import { PHASE, PREROUND_MS, SPAWN_PROTECTION } from '../shared/constants.js';
+import { PHASE, PREROUND_MS, SPAWN_PROTECTION, MEDAL } from '../shared/constants.js';
 import { S2C } from '../shared/protocol.js';
 
 const NOV14_NOON = Date.UTC(2026, 10, 14, 12);
@@ -31,9 +31,12 @@ const ch = (id, progress = 0, done = false) => ({ def: CHALLENGE_BY_ID[id], peri
 
 // ------------------------------------------------------------------ kill XP ---
 
-test('xpForKill: every kill pays XP.KILL today (the one place a kill is priced; medal XP plugs in here)', () => {
+test('xpForKill: a plain kill pays XP.KILL; a medal kill also pays MEDAL_XP for every medal bit it carries', () => {
   assert.equal(xpForKill(null), XP.KILL);
-  assert.equal(xpForKill({ cause: 0, headshot: true, medals: 0b1011 }), XP.KILL);
+  assert.equal(xpForKill({ cause: 0, headshot: false, medals: 0 }), XP.KILL, 'plain kill unchanged');
+  // 0b1011 = FIRST_BLOOD (skill 15) | HEADSHOT (common 5) | TRIPLE_KILL (rare 40).
+  assert.equal(MEDAL.FIRST_BLOOD | MEDAL.HEADSHOT | MEDAL.TRIPLE_KILL, 0b1011);
+  assert.equal(xpForKill({ cause: 0, headshot: true, medals: 0b1011 }), XP.KILL + 15 + 5 + 40);
 });
 
 test('killsXp: a tally\'s killXp (what xpForKill credited each kill) wins; an older tally pays XP.KILL a kill', () => {
@@ -238,10 +241,17 @@ test('server: a kill pays what xpForKill said, banked on the match player as it 
   kill(h, a, b);
   h.run(4);
   kill(h, a, b);
+  h.run(0.1); // a tick's snapshot carries the second kill event to the killer's client, as run(4) did the first
   const p = h.player(a);
-  assert.equal(p.killXp, 2 * XP.KILL);
+  // Priced as each kill happened (xpForKill over its kill event's medal bits: the first kill of
+  // the match earns FIRST BLOOD), banked on the match player and carried into the tally.
+  const mine = a.events.filter((e) => e.type === 'kill' && e.killer === a.id);
+  assert.equal(mine.length, 2);
+  const expected = mine.reduce((n, e) => n + xpForKill(e), 0);
+  assert.ok(expected >= 2 * XP.KILL, `${expected} covers the plain price of both kills`);
+  assert.equal(p.killXp, expected);
   const report = buildMatchReport(h.match, Date.now());
-  assert.equal(report.players.find((x) => x.id === a.id).tally.killXp, 2 * XP.KILL);
+  assert.equal(report.players.find((x) => x.id === a.id).tally.killXp, expected);
   assert.equal(report.players.find((x) => x.id === b.id).tally.killXp, 0);
 });
 

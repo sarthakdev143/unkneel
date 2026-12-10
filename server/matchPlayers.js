@@ -279,6 +279,8 @@ function runCmd(match, p, cmd) {
 function idleStep(match, p) {
   const s = p.state;
   copyInputCmd(_idleCmd, p.lastCmd);
+  // A stalled client coasts to a stop (CONTRACT 6.3): the retained yaw stands, the buttons do not.
+  _idleCmd.buttons = 0;
   const out = resetSimOut(_out);
   stepMovement(s, _idleCmd, match.world, DT, out);
   s.spawnProt = Math.max(0, s.spawnProt - DT);
