@@ -14,6 +14,7 @@
 
 import './hudKillcam.css';
 import { momentLine, plateName, potmLine } from './killcamText.js';
+import { createClipRecorder } from '../../game/clipRecorder.js';
 import { EV } from '../../../../shared/events.js';
 
 /** The plate's kicker: who did it. */
@@ -56,6 +57,34 @@ export function createKillcam(hud, u) {
   const boardLabel = h('span', 'hud-kc__keylabel', keys, 'Loadout');
   const setBoardKeyOff = flag(boardKey, 'is-off');
   const setBoardLabelOff = flag(boardLabel, 'is-off');
+  // Play of the Match's clip (7.5): the download, offered once its recording has stopped (below).
+  const saveClipEl = h('a', 'hud-kc__save', keys, 'Save clip');
+  saveClipEl.setAttribute('download', 'unkneel-potm.webm');
+  const setSaveOff = flag(saveClipEl, 'is-off', true);
+  // A tap on Save is a download, never the frame's tap-to-skip.
+  saveClipEl.addEventListener('pointerdown', (e) => { e.stopPropagation?.(); });
+  saveClipEl.addEventListener('click', (e) => { e.stopPropagation?.(); });
+  // The canvas filmed while the moment plays (the renderer's, or the page's #gl canvas: the same element).
+  const clipRecorder = createClipRecorder({ canvas: () => ctx.engine?.renderer?.domElement || ctx.dom?.canvas || null });
+  let clipGen = 0;
+  let clipTried = false;
+  let clipSpikes = 0;
+  function clearClip() {
+    clipGen++;
+    clipRecorder.dispose();
+    saveClipEl.setAttribute('href', '');
+    setSaveOff(true);
+  }
+  /** Stop the recording and offer it: the blob URL is held until the next replay or the HUD leaves the match. */
+  function keepClip() {
+    const gen = clipGen;
+    clipRecorder.stop().then((c) => {
+      if (!c || gen !== clipGen) return;
+      saveClipEl.setAttribute('href', c.url);
+      saveClipEl.setAttribute('download', c.filename);
+      setSaveOff(false);
+    });
+  }
 
   const reticle = h('div', 'hud-kc__reticle', el);
   for (let i = 0; i < 4; i++) h('i', `hud-kc__tick hud-kc__tick--${i}`, reticle);
@@ -129,6 +158,8 @@ export function createKillcam(hud, u) {
       setRootKillcam(on);
       setRootPotm(staged);
       if (!on) {
+        // The replay is gone with no outro (a skip): its recording is thrown away, and a kept clip's URL released.
+        if (clipRecorder.recording || clipRecorder.clip) clearClip();
         wasOn = false;
         potmPlaying = false;
         slowWritten = -1;
@@ -140,6 +171,9 @@ export function createKillcam(hud, u) {
       }
       if (!wasOn) {
         wasOn = true;
+        clipTried = false;
+        clipSpikes = 0;
+        if (clipRecorder.clip || clipRecorder.recording) clearClip();
         hits = r.hits;
         shot = -1;
         codes = null;
@@ -187,6 +221,23 @@ export function createKillcam(hud, u) {
       setPlaying(!title);
       setBlack(isPotm && !!r.outro);
       potmPlaying = staged && (isFinale || r.phase === 'play');
+      // Play of the Match's clip (7.5): film the play phase (never the title/cut) to the replay's end.
+      // A replay that played out is followed by the outcome moment, and the Save offers through it; a
+      // replay ended another way (a skip goes straight to the Debrief, the `!on` branch) keeps nothing.
+      // Two long frames while filming throw it away (an encode that hitches the replay is worse than no
+      // clip). Silent throughout: clipRecorder never throws.
+      if (isPotm && r.phase === 'play') {
+        if (!clipTried && !clipRecorder.recording && !clipRecorder.clip) {
+          clipTried = true;
+          clipSpikes = 0;
+          const low = ctx.engine?.getQuality?.()?.preset === 'low' || ctx.params?.quality === 'low';
+          if (!low) clipRecorder.start();
+        }
+        if (clipRecorder.recording && !r.outro && (S.dt || 0) > 0.12 && ++clipSpikes >= 2) clipRecorder.abort();
+      } else if (clipRecorder.recording) {
+        if (isFinale) keepClip();
+        else clipRecorder.abort();
+      }
       if (r.shot !== shot) {
         shot = r.shot;
         if (isPotm) {
@@ -213,6 +264,7 @@ export function createKillcam(hud, u) {
       }
     },
     hidden() {
+      if (clipRecorder.clip || clipRecorder.recording) clearClip();
       // Leaving the match after Play of the Match: its black stays under the HUD's own fade (the Debrief comes over it).
       const keepBlack = black.classList.contains('is-on');
       setOn(keepBlack);

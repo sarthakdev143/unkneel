@@ -111,3 +111,80 @@ test('Play of the Match: its card, then its frame (its title in the top bar, the
   kc.update({ game: { getReplay: () => null } });
   assert.equal(black.classList.contains('is-on'), false, 'gone by the next match');
 });
+
+test('Play of the Match clip: filmed in the play phase, Save offered as it ends, a skip keeps nothing', opts, async () => {
+  const { createKillcam } = await import('../client/src/ui/hud/killcam.js');
+  const util = await import('../client/src/ui/hud/util.js');
+  // A fake MediaRecorder (the real encode is never run under Node).
+  const made = [];
+  class FakeMediaRecorder {
+    constructor(stream, o) { this.stream = stream; this.opts = o; this.mimeType = o?.mimeType || 'video/webm'; this.state = 'inactive'; made.push(this); }
+    static isTypeSupported(m) { return m === 'video/webm'; }
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['tail']) }); this.onstop?.(); }
+    feed(t) { this.ondataavailable?.({ data: new Blob([t]) }); }
+  }
+  const prevMR = globalThis.MediaRecorder;
+  globalThis.MediaRecorder = FakeMediaRecorder;
+  const flush = () => new Promise((res) => setImmediate(res));
+  const make = () => {
+    const dom = createFakeDom();
+    globalThis.document = dom.document;
+    const skips = [];
+    const ctx = {
+      events: { emit: (n) => skips.push(n) },
+      input: { isPointerLocked: () => false, getBindings: () => [] },
+      dom: { canvas: { captureStream: (fps) => ({ tracks: [], fps }) } },
+    };
+    const root = util.h('div', 'hud-root');
+    const kc = createKillcam({ root, ctx }, { h: util.h, flag: util.flag, textCell: util.textCell, scaleCell: util.scaleCell, pulse: util.pulse, boundKey: util.boundKey });
+    let cur = { kind: 'potm', phase: 'title', label: 'potm', shot: 0, shots: 1, progress: 0, held: true, scoped: false, hits: 0, outro: false, subjectName: 'Brandt', killerName: 'Brandt', words: [], medals: [] };
+    const S = { game: { getReplay: () => cur, getViewSubject: () => null } };
+    return { dom, root, kc, S, skips, set: (r) => { cur = r; } };
+  };
+  try {
+    // A played-out moment: recording in `play` (outro included), kept at its end, Save offered under the outcome moment.
+    const a = make();
+    const save = a.dom.byClass(a.root, 'hud-kc__save');
+    assert.ok(save, 'the Save clip download is in the frame');
+    assert.equal(a.dom.textOf(save), 'Save clip');
+    assert.ok(save.classList.contains('is-off'), 'no offer before anything is recorded');
+    a.set({ ...a.S.game.getReplay(), phase: 'play', progress: 0.5 });
+    a.kc.update(a.S);
+    assert.equal(made.length, 1, 'the play phase starts one recording');
+    assert.equal(made[0].stream.fps, 30);
+    made[0].feed('head');
+    assert.ok(save.classList.contains('is-off'), 'not offered while it is still filming');
+    a.set({ ...a.S.game.getReplay(), outro: true, progress: 0.99 });
+    a.kc.update(a.S);
+    assert.ok(save.classList.contains('is-off'), 'still filming through the outro, to the replay end');
+    a.set({ ...a.S.game.getReplay(), kind: 'finale', phase: 'finale', outro: false });
+    a.kc.update(a.S);
+    await flush();
+    assert.equal(save.classList.contains('is-off'), false, 'offered once the recording stopped at the replay end');
+    assert.equal(save.attributes.download, 'unkneel-potm.webm');
+    assert.match(save.attributes.href || '', /^blob:/);
+    const tap = save.fire('pointerdown');
+    assert.equal(tap.stopped, true, 'a tap on Save never reaches the frame skip');
+    assert.equal(a.skips.length, 0);
+    // The keys row's standing order is untouched (Save is appended after Skip/Loadout).
+    const kids = a.dom.byClass(a.root, 'hud-kc__keys').children;
+    assert.equal(kids.length, 5);
+    assert.equal(kids[4], save);
+    a.kc.hidden();
+    assert.ok(save.classList.contains('is-off'), 'leaving the match releases the clip');
+    // A skip: the replay ends with no outro, and nothing is kept or offered.
+    const b = make();
+    const saveB = b.dom.byClass(b.root, 'hud-kc__save');
+    b.set({ ...b.S.game.getReplay(), phase: 'play', progress: 0.3 });
+    b.kc.update(b.S);
+    assert.equal(made.length, 2);
+    made[1].feed('partial');
+    b.set(null);
+    b.kc.update(b.S);
+    await flush();
+    assert.ok(saveB.classList.contains('is-off'), 'a skipped replay offers no clip');
+  } finally {
+    if (prevMR === undefined) delete globalThis.MediaRecorder; else globalThis.MediaRecorder = prevMR;
+  }
+});

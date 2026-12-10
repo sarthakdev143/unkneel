@@ -5069,6 +5069,16 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   (`sting:victory` / `sting:defeat` / `sting:draw`, the hit at the win); then the live world under the beat and the
   card, and the replay's own recorded game audio as a killcam's (the world's muffle open). `MATCH_END` comes when the
   replay is over, and brings the Debrief.
+- **The clip**: while its replay's `play` phase runs (never the title card or the cut), the killcam's HUD frame films
+  the game canvas (`game/clipRecorder.js`: `captureStream(30)` + `MediaRecorder`, the mime ladder
+  `video/webm;codecs=vp9`, `video/webm`, `video/mp4;codecs=avc1`, `video/mp4`, then the recorder default) and stops
+  at the replay's end. A replay that played out is followed by the outcome moment, and a **Save clip** download
+  (`a[download]`, `unkneel-potm.webm` or `.mp4` by the container filmed) sits in the frame's keys row through it,
+  holding the blob URL until the next replay or the HUD leaving the match (then it is revoked); a tap on it never
+  skips. The picture is the canvas alone (no letterbox, title card or HUD chrome) and it has no audio. Best effort
+  throughout: a hidden page, the `low` quality preset, no `captureStream`/`MediaRecorder`, two long frames while
+  filming, or any recorder failure keeps nothing and never touches the replay; a skip or any other early end
+  discards the partial recording (no clip is offered on a moment the player skipped).
 - **Check**: `tools/killcam-check.mjs --only potm` (a bot's triple ends a TDM match on its score limit: the card, the
   replay from its eyes, the last victim's body drawn and the crosshair on it, no program linked on a frame of it, the app
   `live` until it is over, then the Debrief; its CI leg `potm`). `--video` films it with the page's own audio.

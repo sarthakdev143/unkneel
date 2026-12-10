@@ -179,6 +179,18 @@
 .hud-kc__keylabel.is-off {
   display: none;
 }
+/* Play of the Match's clip (7.5): the Save download in the keys row, offered once the recording stopped.
+   It takes the pointer itself (a tap on it never skips the replay). */
+.hud-kc__save {
+  margin-left: calc(var(--hud-px) * 18);
+  color: var(--hud-accent);
+  text-decoration: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.hud-kc__save.is-off {
+  display: none;
+}
 
 /* The killer's reticle: four short ticks round the aim point, keylined; its hit ticks a small X. */
 .hud-kc__reticle,
