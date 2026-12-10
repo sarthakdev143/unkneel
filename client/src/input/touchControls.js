@@ -5,7 +5,7 @@ import { joystickVector } from './math.js';
 const TOUCH_BUTTONS = [
   ['fire', 'Fire (left hand)', 'fire-left'], ['fire', 'Fire', 'fire'],
   ['ads', 'Aim down sights', 'ads'], ['jump', 'Jump', 'jump'], ['crouch', 'Crouch', 'crouch'], ['reload', 'Reload', 'reload'],
-  ['swap', 'Swap weapon', 'swap-target'], ['melee', 'Knife', 'melee'], ['tactical', 'Tactical', 'tactical'], ['lethal', 'Frag', 'lethal'],
+  ['melee', 'Knife', 'melee'], ['tactical', 'Tactical', 'tactical'], ['lethal', 'Frag', 'lethal'],
   ['leanLeft', 'Lean left', 'lean-left'], ['leanRight', 'Lean right', 'lean-right'], ['scoreboard', 'Scoreboard', 'scoreboard'], ['pause', 'Pause', 'pause'],
   // Chat on touch (core/input press() already routes chat_all to INPUT_ACTION; the layer hides while chat is open).
   ['chat_all', 'Chat', 'chat'],
@@ -55,13 +55,23 @@ export const TOUCH_GLYPHS = {
     ['circle', { cx: 6, cy: 16, r: 0.5 }],
   ],
   pause: [['path', { d: 'M8 5v14M16 5v14' }]],
-  // Chat is a speech bubble with its tail and two lines; swap is two opposed arrows.
+  // Chat is a speech bubble with its tail and two lines; swap is two opposed arrows (the legend
+  // glyph the controls card no longer lists; kept so touchGlyph('swap') still draws).
   chat_all: [
     ['path', { d: 'M4 4h16v11H9.5L4 19V4Z' }],
     ['path', { d: 'M8 8.5h8M8 12h5' }],
   ],
   swap: [['path', { d: 'M7 8h10M14.5 4.5 18 8l-3.5 3.5M17 16H7M9.5 12.5 6 16l3.5 3.5' }]],
 };
+
+/**
+ * The weapon-slot hit areas: one invisible target per weapon card (primary, secondary, knife),
+ * laid over the card by placeSlots(). Their actions are the keyboard's own weapon1/2/3, so a tap
+ * reaches input.setTouchButton -> press() -> setSlot exactly as the Digit1/2/3 keys do.
+ */
+const SLOT_BUTTONS = [
+  ['weapon1', 'Primary weapon'], ['weapon2', 'Secondary weapon'], ['weapon3', 'Knife'],
+];
 
 /** A new <svg> drawing the icon of a touch action (the buttons, and the controls card's legend). */
 export function touchGlyph(action, parent = null) {
@@ -80,8 +90,6 @@ export function touchGlyph(action, parent = null) {
 }
 
 function addGlyph(button, action) {
-  // Swap included: its target sits over the weapon panel at low opacity (hudTouch.css), so the
-  // glyph is how a touch player knows the panel itself is the button.
   touchGlyph(action, button);
 }
 
@@ -121,7 +129,6 @@ export function createTouchControls(hud) {
   h('i', 'hud-touch__ring', joystick);
   const knob = h('i', 'hud-touch__knob', joystick);
   const controls = h('div', 'hud-touch__controls', root);
-  let swapButton = null;
   for (const [action, label, position] of TOUCH_BUTTONS) {
     const button = h('button', `hud-touch__button hud-touch__button--${position}`, controls);
     button.type = 'button';
@@ -129,8 +136,16 @@ export function createTouchControls(hud) {
     button.setAttribute('aria-pressed', 'false');
     button.setAttribute('data-touch-action', action);
     addGlyph(button, action);
-    if (action === 'swap') swapButton = button;
   }
+  // The weapon-slot hit areas carry no glyph: the card under each one draws the weapon.
+  const slotButtons = SLOT_BUTTONS.map(([action, label]) => {
+    const button = h('button', 'hud-touch__button hud-touch__button--weapon-slot', controls);
+    button.type = 'button';
+    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-pressed', 'false');
+    button.setAttribute('data-touch-action', action);
+    return button;
+  });
   // Portrait (hudTouch.css): a cover over the whole match, the turn-the-phone icon and one line.
   // A tap on it is a touch like any other, so its pointerup asks for fullscreen and the landscape
   // lock (which turns an Android phone by itself). Its pause button is the way out for a phone
@@ -159,19 +174,17 @@ export function createTouchControls(hud) {
   let chatOpen = false;
   /** The player chose "Play anyway" in portrait: the cover stays lifted for this session. */
   let portraitOk = false;
-  /** placeSwap() is work (two rects): it runs only when one of these says the weapon panel moved. */
-  let swapDirty = true;
+  /** placeSlots() is work (the card rects): it runs only when one of these says the weapon panel moved. */
+  let slotsDirty = true;
   let lastHudSizeVars = '';
-  let swapObserver = null;
+  let slotsObserver = null;
   // Set only after fullscreen succeeds. A refusal leaves it clear so the next gesture retries.
   let immersiveRequested = false;
   let fullscreenPending = false;
   let lastSize = 0;
   let lastOpacity = -1;
-  let swapW = -1;
-  let swapH = -1;
-  let swapL = -1;
-  let swapT = -1;
+  /** The last placed rect of each slot target (width, height, left, top), per SLOT_BUTTONS order. */
+  const slotPlaced = SLOT_BUTTONS.map(() => ({ w: -1, h: -1, l: -1, t: -1 }));
   const fullscreenDoc = ctx.dom.app?.ownerDocument || null;
 
   hud.on?.(EV.UI_PANEL_CHANGED, (p) => {
@@ -354,48 +367,58 @@ export function createTouchControls(hud) {
   fullscreenDoc?.addEventListener?.('fullscreenchange', onFullscreenChange);
 
   function onResize() {
-    swapDirty = true;
+    slotsDirty = true;
   }
   win.addEventListener?.('resize', onResize);
 
   /**
-   * Place the swap target over the weapon panel. Costs two rects, so update() calls it only
-   * when swapDirty (shown again, the touch size or a HUD size var changed, a resize, or the
-   * weapon panel itself resized under a ResizeObserver). Returns false while there is no panel
-   * to measure yet, which keeps the dirty flag set for the next frame.
+   * Place each weapon-slot target over its card. Costs the cards' rects, so update() calls it
+   * only when slotsDirty (shown again, the touch size or a HUD size var changed, a resize, or
+   * the weapon panel itself resized under a ResizeObserver on the panel — the anchor this file
+   * has always read). Returns false while there are no cards to measure yet, which keeps the
+   * dirty flag set for the next frame. Each target is its card plus 6 px on every side.
    */
-  function placeSwap() {
+  function placeSlots() {
     const weapon = hud.root.querySelector?.('.hud-weapon');
-    if (!swapButton || !weapon || typeof weapon.getBoundingClientRect !== 'function') return false;
+    if (!weapon) return false;
     if (typeof hud.root.getBoundingClientRect !== 'function') return false;
-    if (!swapObserver && typeof ResizeObserver === 'function') {
+    if (!slotsObserver && typeof ResizeObserver === 'function') {
       try {
-        swapObserver = new ResizeObserver(() => {
-          swapDirty = true;
+        slotsObserver = new ResizeObserver(() => {
+          slotsDirty = true;
         });
-        swapObserver.observe(weapon);
+        slotsObserver.observe(weapon);
       } catch {
-        swapObserver = null;
+        slotsObserver = null;
       }
     }
-    const weaponRect = weapon.getBoundingClientRect();
+    const cards = hud.root.querySelectorAll?.('.hud-weapon__card');
+    if (!cards || cards.length !== slotButtons.length) return false;
     const rootRect = hud.root.getBoundingClientRect();
-    if (!weaponRect || !(weaponRect.width > 0) || !(weaponRect.height > 0)) return false;
-    const width = Math.round(weaponRect.width + 24);
-    const height = Math.round(weaponRect.height + 24);
-    const left = Math.round((weaponRect.left - (rootRect.left || 0)) + weaponRect.width / 2);
-    const top = Math.round((weaponRect.top - (rootRect.top || 0)) + weaponRect.height / 2);
-    if (width === swapW && height === swapH && left === swapL && top === swapT) return true;
-    swapW = width;
-    swapH = height;
-    swapL = left;
-    swapT = top;
-    swapButton.style.width = `${width}px`;
-    swapButton.style.height = `${height}px`;
-    swapButton.style.left = `${left}px`;
-    swapButton.style.top = `${top}px`;
-    swapButton.style.bottom = 'auto';
-    swapButton.style.transform = 'translate(-50%, -50%)';
+    if (!rootRect) return false;
+    for (let i = 0; i < slotButtons.length; i++) {
+      const card = [...cards].find((c) => c.getAttribute?.('data-slot') === String(i)) || cards[i];
+      if (typeof card.getBoundingClientRect !== 'function') return false;
+      const rect = card.getBoundingClientRect();
+      if (!rect || !(rect.width > 0) || !(rect.height > 0)) return false;
+      const width = Math.round(rect.width + 12);
+      const height = Math.round(rect.height + 12);
+      const left = Math.round((rect.left - (rootRect.left || 0)) + rect.width / 2);
+      const top = Math.round((rect.top - (rootRect.top || 0)) + rect.height / 2);
+      const placed = slotPlaced[i];
+      if (width === placed.w && height === placed.h && left === placed.l && top === placed.t) continue;
+      placed.w = width;
+      placed.h = height;
+      placed.l = left;
+      placed.t = top;
+      const button = slotButtons[i];
+      button.style.width = `${width}px`;
+      button.style.height = `${height}px`;
+      button.style.left = `${left}px`;
+      button.style.top = `${top}px`;
+      button.style.bottom = 'auto';
+      button.style.transform = 'translate(-50%, -50%)';
+    }
     return true;
   }
 
@@ -412,19 +435,19 @@ export function createTouchControls(hud) {
         hud.root.classList.toggle('is-touch', shown);
         root.classList.toggle('is-hidden', !shown);
         if (!shown) stopPointers();
-        else swapDirty = true;
+        else slotsDirty = true;
       }
       const size = ctx.settings.get('touchButtonSize') ?? 64;
       const opacity = ctx.settings.get('touchButtonOpacity') ?? 0.72;
       // The HUD size vars move the weapon panel without any touch setting changing: reading the
-      // two custom properties costs no layout, unlike the rects placeSwap() would spend.
+      // two custom properties costs no layout, unlike the rects placeSlots() would spend.
       const hudSizeVars = `${hud.root.style?.getPropertyValue?.('--hud-size') || ''}|${hud.root.style?.getPropertyValue?.('--hud-k') || ''}`;
       if (hudSizeVars !== lastHudSizeVars) {
         lastHudSizeVars = hudSizeVars;
-        swapDirty = true;
+        slotsDirty = true;
       }
-      if (size !== lastSize) swapDirty = true;
-      if (shown && swapDirty && placeSwap()) swapDirty = false;
+      if (size !== lastSize) slotsDirty = true;
+      if (shown && slotsDirty && placeSlots()) slotsDirty = false;
       if (size !== lastSize) {
         lastSize = size;
         root.style.setProperty('--touch-size', `${size}px`);
@@ -447,8 +470,8 @@ export function createTouchControls(hud) {
       root.removeEventListener('touchend', onTouchEnd);
       win.removeEventListener?.('blur', stopPointers);
       win.removeEventListener?.('resize', onResize);
-      swapObserver?.disconnect?.();
-      swapObserver = null;
+      slotsObserver?.disconnect?.();
+      slotsObserver = null;
       fullscreenDoc?.removeEventListener?.('fullscreenchange', onFullscreenChange);
       root.remove();
     },

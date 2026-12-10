@@ -77,11 +77,16 @@ function rule(name) {
   return out;
 }
 
-test('mobile touch controls use icon buttons, two FIRE targets, and the weapon panel as swap target', () => {
+test('mobile touch controls use icon buttons, two FIRE targets, and one hit area per weapon card', () => {
   const h = setup();
   try {
     assert.equal(h.buttons.filter((button) => button.getAttribute('data-touch-action') === 'fire').length, 2);
-    assert.equal(h.buttons.filter((button) => button.getAttribute('data-touch-action') === 'swap').length, 1);
+    assert.equal(h.buttons.filter((button) => button.getAttribute('data-touch-action') === 'swap').length, 0, 'no single swap target any more');
+    assert.deepEqual(
+      h.buttons.filter((b) => b.classList.contains('hud-touch__button--weapon-slot')).map((b) => b.getAttribute('data-touch-action')),
+      ['weapon1', 'weapon2', 'weapon3'],
+      'three slot targets, through the weapon1/2/3 actions',
+    );
     const label = (action) => h.buttons.find((b) => b.getAttribute('data-touch-action') === action)?.getAttribute('aria-label');
     assert.deepEqual([label('lethal'), label('tactical')], ['Frag', 'Tactical']);
     for (const button of h.buttons) {
@@ -93,11 +98,12 @@ test('mobile touch controls use icon buttons, two FIRE targets, and the weapon p
       if (!isAnyway) assert.ok(button.getAttribute('aria-label'), 'controls keep accessible names');
       // The loadout's words (CONTRACT 9.12 glossary): the Frag and the Tactical, never "grenade" kinds.
       assert.doesNotMatch(button.getAttribute('aria-label') || '', /grenade/i);
-      if (!isAnyway) {
+      if (!isAnyway && !button.classList.contains('hud-touch__button--weapon-slot')) {
+        // The slot targets are invisible hit areas over weapon cards that draw their own glyphs.
         assert.ok(button.children.some((child) => child.tagName === 'SVG'), `${button.getAttribute('aria-label')} has an inline icon`);
       }
     }
-    assert.ok(buttonFor(h.buttons, 'swap', 'swap-target'), 'swap uses an invisible hit area over the bottom-centre weapon panel');
+    assert.ok(buttonFor(h.buttons, 'weapon2', 'weapon-slot'), 'each weapon slot uses an invisible hit area over its card');
     assert.equal(h.root.style.getPropertyValue('--touch-scale'), '0.875');
   } finally {
     h.close();
@@ -138,11 +144,12 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
   assert.match(touchCss, /\.hud-touch__button--lean-left\s*\{[^}]*border-radius:\s*999px;/s, 'lean controls are pills');
   assert.match(touchCss, /\.hud-root\.is-touch \.hud-weapon\s*\{[^}]*left:\s*50%;/s, 'the weapon panel sits at bottom centre on touch');
   assert.match(touchCss, /\.hud-root\.is-touch \.hud-practice\s*\{\s*top:\s*calc\(var\(--hud-m\) \+ var\(--hud-px\) \* 268\);/, 'the practice tally clears the left Fire target on touch');
-  const swap = rule('swap-target');
-  assert.equal(swap['min-height'], '48px', 'the weapon-panel hit area remains at least 48 px tall');
-  assert.equal(swap['min-width'], '48px');
-  assert.equal(swap.opacity, '0.35', 'the swap glyph shows through the panel at low opacity, not fully invisible');
-  assert.ok(swap.width !== '200px' && swap.height !== '160px', 'the swap target is not a fixed 200 by 160 box');
+  const slot = rule('weapon-slot');
+  assert.equal(slot['min-height'], '56px', 'a weapon-slot hit area is at least 56 px tall (the card it covers)');
+  assert.equal(slot['min-width'], '48px');
+  assert.equal(slot.background, 'transparent', 'the hit area draws nothing: the card under it carries the weapon');
+  assert.equal(slot.border, '0');
+  assert.ok(slot.width !== '200px' && slot.height !== '160px', 'the slot targets are sized to their cards by placeSlots(), not a fixed box');
 });
 
 test('simultaneous FIRE buttons release independently and either FIRE drag still looks', () => {
@@ -166,20 +173,31 @@ test('simultaneous FIRE buttons release independently and either FIRE drag still
   }
 });
 
-test('the swap hit area is the weapon panel plus 12 px on every side', () => {
+test('each weapon-slot hit area is its card plus 6 px on every side, centred on the card', () => {
   const h = setup();
   try {
     const weapon = h.dom.document.createElement('div');
     weapon.className = 'hud-weapon';
-    weapon.getBoundingClientRect = () => ({ left: 300, top: 280, width: 180, height: 70, right: 480, bottom: 350 });
+    for (const [slot, top] of [[0, 100], [1, 162], [2, 224]]) {
+      const card = h.dom.document.createElement('button');
+      card.className = 'hud-weapon__card';
+      card.setAttribute('data-slot', String(slot));
+      card.getBoundingClientRect = () => ({ left: 300, top, width: 180, height: 56, right: 480, bottom: top + 56 });
+      weapon.append(card);
+    }
     h.root.parentElement.append(weapon);
     h.root.parentElement.getBoundingClientRect = () => ({ left: 0, top: 0, width: 844, height: 390, right: 844, bottom: 390 });
     h.controls.update({ w: 844, h: 390, k: 0.65 });
-    const swap = buttonFor(h.buttons, 'swap', 'swap-target');
-    assert.equal(swap.style.width, '204px');
-    assert.equal(swap.style.height, '94px');
-    assert.equal(swap.style.left, '390px');
-    assert.equal(swap.style.top, '315px');
+    const slot = buttonFor(h.buttons, 'weapon2', 'weapon-slot');
+    assert.equal(slot.style.width, '192px');
+    assert.equal(slot.style.height, '68px');
+    assert.equal(slot.style.left, '390px');
+    assert.equal(slot.style.top, '190px');
+    // A tap on it reaches setTouchButton as weapon2 — the same press the Digit2 key makes.
+    // (setup() already gave every button the selector-aware closest() the handler expects.)
+    h.root.fire('pointerdown', { target: slot, pointerId: 21, clientX: 390, clientY: 190 });
+    h.root.fire('pointerup', { target: slot, pointerId: 21 });
+    assert.deepEqual(h.calls.buttons, [['weapon2', true, 21], ['weapon2', false, 21]]);
   } finally {
     h.close();
   }
@@ -438,7 +456,8 @@ test('A6: every action has its own icon; fire is not a sight, and the two grenad
     const onCover = new Set(cover ? all(cover, (node) => node.tagName === 'BUTTON') : []);
     for (const button of h.buttons) {
       const action = button.getAttribute('data-touch-action');
-      if (!action || onCover.has(button)) continue;
+      // The weapon-slot targets draw no icon: the card under each one draws its weapon's glyph.
+      if (!action || onCover.has(button) || button.classList.contains('hud-touch__button--weapon-slot')) continue;
       const icon = iconOf(button);
       assert.ok(icon, `${action} has an icon`);
       if (byAction.has(action)) assert.equal(byAction.get(action), icon, `both ${action} buttons draw the same icon`);
@@ -599,13 +618,19 @@ test('chat on touch: a chat glyph button routed as chat_all, beside scoreboard a
   }
 });
 
-test('placeSwap does not re-measure every frame: rects are read once until something changes', () => {
+test('placeSlots does not re-measure every frame: rects are read once until something changes', () => {
   const h = setup();
   try {
     const weapon = h.dom.document.createElement('div');
     weapon.className = 'hud-weapon';
     let reads = 0;
-    weapon.getBoundingClientRect = () => { reads++; return { left: 300, top: 280, width: 180, height: 70, right: 480, bottom: 350 }; };
+    for (const [slot, top] of [[0, 100], [1, 162], [2, 224]]) {
+      const card = h.dom.document.createElement('button');
+      card.className = 'hud-weapon__card';
+      card.setAttribute('data-slot', String(slot));
+      card.getBoundingClientRect = () => { reads++; return { left: 300, top, width: 180, height: 56, right: 480, bottom: top + 56 }; };
+      weapon.append(card);
+    }
     h.root.parentElement.append(weapon);
     h.root.parentElement.getBoundingClientRect = () => { reads++; return { left: 0, top: 0, width: 844, height: 390, right: 844, bottom: 390 }; };
     h.controls.update();

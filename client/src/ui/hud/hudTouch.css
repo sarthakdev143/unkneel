@@ -15,11 +15,15 @@
 .hud-root.is-dead .hud-touch {
   pointer-events: none;
 }
+/* The selector stands between the left thumb and the centre, shifted left of centre so its stack
+   (three 56 px cards) never reaches the crosshair on a short landscape screen. */
 .hud-root.is-touch .hud-weapon {
   left: 50%;
   right: auto;
-  align-items: center;
-  transform: translateX(-50%);
+  transform: translateX(calc(-50% - var(--hud-px) * 150));
+}
+.hud-root.is-touch .hud-weapon__card {
+  min-height: 56px;
 }
 .hud-root.is-touch .hud-practice {
   top: calc(var(--hud-m) + var(--hud-px) * 268);
@@ -195,31 +199,26 @@
   left: calc(100% - 168px);
   top: 20px;
 }
-/* The swap target is the weapon panel itself: invisible as a ring, but its swap glyph shows
-   through at low opacity over the panel, so a touch player can discover that tapping the
-   weapon swaps it. The glyph is a fixed small size: the button is resized to the panel. */
-.hud-touch__button--swap-target {
+/* The weapon-slot targets: invisible hit areas laid over the three weapon cards by placeSlots()
+   (touchControls.js), so a tap on a card equips that slot through the weapon1/2/3 actions. The
+   cards themselves draw the glyphs and names, so these carry no icon; a press flashes faintly. */
+.hud-touch__button--weapon-slot {
   left: 50%;
   top: auto;
   bottom: 8px;
   width: 48px;
-  height: 48px;
+  height: 56px;
   min-width: 48px;
-  min-height: 48px;
+  min-height: 56px;
   border: 0;
   border-radius: 0;
   background: transparent;
-  opacity: 0.35;
+  opacity: 1;
   scale: 1;
   transform: translate(-50%, -50%);
 }
-.hud-touch__button--swap-target svg {
-  width: 28px;
-  height: 28px;
-}
-.hud-touch__button--swap-target.is-down {
-  transform: translate(-50%, -50%) scale(0.92);
-  opacity: 0.6;
+.hud-touch__button--weapon-slot.is-down {
+  background: rgba(242, 243, 245, 0.14);
 }
 .hud-touch__joystick {
   position: absolute;

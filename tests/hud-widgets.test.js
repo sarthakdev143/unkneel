@@ -286,25 +286,27 @@ test('one shot fired writes a handful of nodes, not the HUD', opts, () => {
   h.frames(1);
   const cost = h.dom.total() - before;
   assert.ok(cost >= 1 && cost <= 4, `a magazine count change cost ${cost} writes`);
-  assert.equal(h.text('hud-weapon__mag'), String(WEAPONS[DEFAULT_LOADOUT.primary].magSize - 1));
+  assert.equal(h.dom.textOf(h.el('hud-weapon__cards').querySelectorAll('.hud-weapon__cardmag')[0]), String(WEAPONS[DEFAULT_LOADOUT.primary].magSize - 1));
   const again = h.dom.total();
   h.frames(30);
   assert.equal(h.dom.total(), again);
   h.ok();
 });
 
-test('weapon cluster: name, fire mode, magazine, reserve, equipment and the other weapon', opts, () => {
+test('weapon selector: three cards carry name, fire mode, magazine, reserve and equipment', opts, () => {
   const h = harness();
   const primary = WEAPONS[DEFAULT_LOADOUT.primary];
   const secondary = WEAPONS[DEFAULT_LOADOUT.secondary];
-  assert.equal(h.text('hud-weapon__name'), primary.name);
-  assert.equal(h.text('hud-weapon__mode'), primary.fireModeLabel);
-  assert.equal(h.text('hud-weapon__mag'), String(primary.magSize));
-  assert.equal(h.text('hud-weapon__res'), String(primary.reserve));
-  // The inventory strip lists both weapons and lights the one in hand.
-  const names = h.el('hud-inv').querySelectorAll('.hud-inv__name').map((n) => h.dom.textOf(n));
-  assert.deepEqual(names, [primary.name, secondary.name, MELEE.name], 'three rows: primary, sidearm, knife');
-  const lit = () => h.el('hud-inv').querySelectorAll('.hud-inv__row').map((n) => n.classList.contains('is-active'));
+  const cards = () => h.el('hud-weapon__cards').querySelectorAll('.hud-weapon__card');
+  const cardText = (slot, cls) => h.dom.textOf(cards()[slot].querySelectorAll(`.${cls}`)[0]);
+  assert.equal(cardText(0, 'hud-weapon__cardname'), primary.name);
+  assert.equal(cardText(0, 'hud-weapon__mode'), primary.fireModeLabel);
+  assert.equal(cardText(0, 'hud-weapon__cardmag'), String(primary.magSize));
+  assert.equal(cardText(0, 'hud-weapon__cardres'), String(primary.reserve));
+  // The cards list both weapons and the knife, always visible, and light the one in hand.
+  const names = cards().map((c) => h.dom.textOf(c.querySelectorAll('.hud-weapon__cardname')[0]));
+  assert.deepEqual(names, [primary.name, secondary.name, MELEE.name], 'three cards: primary, sidearm, knife');
+  const lit = () => cards().map((n) => n.classList.contains('is-active'));
   assert.deepEqual(lit(), [true, false, false]);
   const counts = h.el('hud-weapon__kit').querySelectorAll('.hud-equip__count').map((n) => h.dom.textOf(n));
   assert.deepEqual(counts, [String(h.game.state.lethalCount), String(h.game.state.tacticalCount)]);
@@ -316,12 +318,12 @@ test('weapon cluster: name, fire mode, magazine, reserve, equipment and the othe
   h.game.state.reserve[0] = 0;
   h.frames(1);
   assert.ok(h.has('hud-weapon', 'is-empty') && !h.has('hud-weapon', 'is-low'));
-  assert.ok(h.has('hud-weapon__res', 'is-empty'));
+  assert.ok(cards()[0].querySelectorAll('.hud-weapon__cardres')[0].classList.contains('is-empty'), 'the primary card: its reserve is spent');
   h.game.state.slot = 1;
   h.frames(1);
-  assert.equal(h.text('hud-weapon__name'), secondary.name);
+  assert.equal(cardText(1, 'hud-weapon__cardname'), secondary.name);
   assert.deepEqual(lit(), [false, true, false]);
-  assert.equal(h.text('hud-weapon__mag'), String(secondary.magSize));
+  assert.equal(cardText(1, 'hud-weapon__cardmag'), String(secondary.magSize));
   h.ok();
 });
 
@@ -335,34 +337,32 @@ test('with the knife out the HUD runs 120 frames without an error and shows no a
   s.ammo[0] = 2;
   h.frames(2);
   assert.deepEqual(hints(), ['low']);
+  const cards = () => h.el('hud-weapon__cards').querySelectorAll('.hud-weapon__card');
+  const cardText = (slot, cls) => h.dom.textOf(cards()[slot].querySelectorAll(`.${cls}`)[0]);
   s.slot = KNIFE_SLOT;
   h.frames(1);
-  assert.equal(h.text('hud-weapon__mag'), '', 'the predicted state decides, even on a frame whose view still names the gun');
+  assert.equal(cardText(2, 'hud-weapon__cardmag'), '', 'the predicted state decides, even on a frame whose view still names the gun');
   h.game.view.weaponId = 'knife';
   h.frames(2);
   assert.equal(h.has('hud-weapon', 'is-hidden'), false, 'the cluster stays: both guns and the grenades are still carried');
-  assert.equal(h.text('hud-weapon__mag'), '', 'no magazine count');
-  assert.equal(h.text('hud-weapon__res'), '', 'no reserve count');
+  assert.equal(cardText(2, 'hud-weapon__cardmag'), '', 'the knife card has no magazine count');
+  assert.equal(cardText(2, 'hud-weapon__cardres'), '', 'the knife card has no reserve count');
   assert.ok(!h.has('hud-weapon', 'is-low') && !h.has('hud-weapon', 'is-empty'), 'no magazine warning');
   assert.deepEqual(hints(), [], 'no ammo hint');
-  const names = h.el('hud-inv').querySelectorAll('.hud-inv__name').map((n) => h.dom.textOf(n));
-  assert.deepEqual(names, [primary.name, secondary.name, MELEE.name], 'the strip still lists both guns, then the knife');
-  const lit = h.el('hud-inv').querySelectorAll('.hud-inv__row').map((n) => n.classList.contains('is-active'));
-  assert.deepEqual(lit, [false, false, true], 'the knife row is the lit one');
-  const keys = h.el('hud-inv').querySelectorAll('.hud-inv__key').map((n) => h.dom.textOf(n));
+  const names = cards().map((c) => h.dom.textOf(c.querySelectorAll('.hud-weapon__cardname')[0]));
+  assert.deepEqual(names, [primary.name, secondary.name, MELEE.name], 'the cards still list both guns, then the knife');
+  const lit = cards().map((n) => n.classList.contains('is-active'));
+  assert.deepEqual(lit, [false, false, true], 'the knife card is the lit one');
+  const keys = cards().map((c) => h.dom.textOf(c.querySelectorAll('.hud-weapon__cardkey')[0]));
   assert.equal(keys[2], '3');
-  assert.equal(h.text('hud-weapon__name'), MELEE.name, 'the readout names the knife');
-  assert.equal(h.text('hud-weapon__mode'), '', 'no fire mode tag');
+  assert.equal(cardText(2, 'hud-weapon__cardname'), MELEE.name, 'the lit card names the knife');
+  assert.equal(cardText(2, 'hud-weapon__mode'), '', 'no fire mode tag');
   const d = (node) => node.firstChild.getAttribute('d');
   const knifeD = d(createGlyph('knife'));
-  assert.equal(d(h.el('hud-weapon__glyph')), knifeD, 'the readout draws the knife');
-  assert.equal(d(h.el('hud-inv').querySelectorAll('.hud-inv__glyph')[2]), knifeD, 'the knife row draws the knife');
-  assert.ok(h.has('hud-inv', 'is-hot'), 'changing weapons lights the strip');
+  assert.equal(d(cards()[2].querySelectorAll('.hud-weapon__cardglyph')[0]), knifeD, 'the knife card draws the knife');
   const counts = h.el('hud-weapon__kit').querySelectorAll('.hud-equip__count').map((n) => h.dom.textOf(n));
   assert.deepEqual(counts, [String(s.lethalCount), String(s.tacticalCount)]);
-  // Steady with the knife out: nothing is rewritten (a NaN gauge would be, every frame).
-  h.frames(130); // past the strip's 1800 ms glow (frame clock): 113 frames at 16 ms
-  assert.equal(h.has('hud-inv', 'is-hot'), false, 'the strip has settled');
+  // Steady with the knife out: nothing is rewritten.
   const before = { ...h.dom.writes };
   h.frames(120);
   assert.deepEqual(h.dom.writes, before, 'two seconds of a steady knife must not touch the DOM');
@@ -379,15 +379,15 @@ test('with the knife out the HUD runs 120 frames without an error and shows no a
   s.slot = 0;
   h.game.view.weaponId = primary.id;
   h.frames(1);
-  assert.equal(h.text('hud-weapon__mag'), '2');
-  assert.equal(h.text('hud-weapon__res'), String(s.reserve[0]));
+  assert.equal(cardText(0, 'hud-weapon__cardmag'), '2');
+  assert.equal(cardText(0, 'hud-weapon__cardres'), String(s.reserve[0]));
   assert.deepEqual(hints(), ['low']);
   h.ok();
 });
 
 test('inventory and grenade keys follow the bindings; an unbound action shows no key cap, its place kept', opts, () => {
   const h = harness();
-  const keyCaps = () => [...h.el('hud-inv').querySelectorAll('.hud-inv__key'), ...h.el('hud-weapon__kit').querySelectorAll('.hud-key')];
+  const keyCaps = () => [...h.el('hud-weapon__cards').querySelectorAll('.hud-weapon__cardkey'), ...h.el('hud-weapon__kit').querySelectorAll('.hud-key')];
   const read = () => keyCaps().map((n) => (n.classList.contains('is-unbound') ? `(${h.dom.textOf(n)})` : h.dom.textOf(n)));
   // Without bindings to ask (previews, mocks) the default keys are shown.
   assert.deepEqual(read(), ['1', '2', '3', 'G', 'F']);
@@ -397,7 +397,7 @@ test('inventory and grenade keys follow the bindings; an unbound action shows no
   h.frames(1);
   assert.deepEqual(read(), ['Q', 'E', '()', '()', 'Mouse 4']);
   // The row keeps its shape: the cap is still there (hidden), so the glyphs of the three rows line up.
-  assert.equal(h.el('hud-inv').querySelectorAll('.hud-inv__row')[2].children.length, h.el('hud-inv').querySelectorAll('.hud-inv__row')[0].children.length);
+  assert.equal(h.el('hud-weapon__cards').querySelectorAll('.hud-weapon__card')[2].children.length, h.el('hud-weapon__cards').querySelectorAll('.hud-weapon__card')[0].children.length);
   // Bound again: the cap comes back.
   keys.weapon3 = '3';
   h.frames(1);
@@ -407,6 +407,19 @@ test('inventory and grenade keys follow the bindings; an unbound action shows no
   const before = { ...h.dom.writes };
   h.frames(60);
   assert.deepEqual(h.dom.writes, before);
+  h.ok();
+});
+
+test('weapon selector: clicking a card equips its slot through input.setDesiredSlot (the weapon1/2/3 path)', opts, () => {
+  const h = harness();
+  const chosen = [];
+  h.ctx.input.setDesiredSlot = (slot) => chosen.push(slot);
+  const cards = h.el('hud-weapon__cards').querySelectorAll('.hud-weapon__card');
+  assert.equal(cards.length, 3, 'primary, secondary and the knife');
+  assert.deepEqual(cards.map((c) => c.getAttribute('data-slot')), ['0', '1', '2'], 'each card names its slot');
+  assert.deepEqual(cards.map((c) => c.tagName), ['BUTTON', 'BUTTON', 'BUTTON'], 'the cards are buttons a free cursor can press');
+  for (const card of cards) card.fire('click');
+  assert.deepEqual(chosen, [0, 1, KNIFE_SLOT], 'each click equips that card\u2019s slot, knife included');
   h.ok();
 });
 
@@ -1232,7 +1245,7 @@ test('the spawn swap prompt: the key, the words and the seconds left, right over
   assert.equal(h.dom.textOf(line()), 'L Change loadout 5', 'the key, the words, the seconds left');
   assert.equal(line().parentElement, h.el('hud-weapon'), 'in the weapon corner');
   const kids = [...line().parentElement.children];
-  assert.ok(kids.indexOf(line()) === kids.indexOf(h.el('hud-weapon__title')) - 1 && kids.indexOf(h.el('hud-inv')) < kids.indexOf(line()), 'right over the name line, under the inventory strip (which shows only after a change of weapon)');
+  assert.ok(kids.indexOf(line()) === 0 && kids.indexOf(h.el('hud-weapon__cards')) === 2, 'at the head of the corner, over the selector cards');
   const sheet = hudCss('hudVitals.css');
   assert.match(sheet, /\.hud-weapon__warn,\s*\.hud-weapon__swap\s*\{\s*background:\s*rgba\(8, 10, 12, 0\.78\)/, 'on the corner\'s chip of shade (4.5:1 over any world)');
   h.game.swap = 3200;
@@ -2288,7 +2301,7 @@ test('low ammo and no ammo sit on the ammo block, above the counter', opts, () =
   const walk = (n) => {
     if (!n || n.nodeType !== 1) return;
     if (n.classList.contains('hud-hint--low')) seen.push('low');
-    if (n.classList.contains('hud-weapon__ammo')) seen.push('ammo');
+    if (n.classList.contains('hud-weapon__cardmag') && !seen.includes('ammo')) seen.push('ammo');
     for (const c of n.children) walk(c);
   };
   walk(h.el('hud-weapon'));
@@ -2342,13 +2355,13 @@ test('the weapon corner reads over any world (firstrun-2, polish 7): its lines s
   // coldeyes-4 crop-045, 051, 056: "KR-7 AUTO", "1 [G] 2 [F]" and the weapon list faded into Sandhaven's sand.
   const sheet = hudCss('hudVitals.css');
   const rules = [...sheet.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({ sel: m[1].split(',').map((s) => s.trim()), body: m[2], at: m.index }));
-  const chip = rules.find((r) => ['.hud-weapon__title', '.hud-weapon__ammo', '.hud-weapon__kit', '.hud-inv__row', '.hud-weapon__warn'].every((s) => r.sel.includes(s)) && /background:\s*rgba\(8, 10, 12,/.test(r.body));
-  assert.ok(chip, 'the four lines, and the LOW AMMO / NO AMMO caps over the counter, share one chip rule');
+  const chip = rules.find((r) => ['.hud-weapon__card', '.hud-weapon__kit', '.hud-weapon__warn', '.hud-weapon__swap'].every((s) => r.sel.includes(s)) && /background:\s*rgba\(8, 10, 12,/.test(r.body));
+  assert.ok(chip, 'the cards, the grenade line and the LOW AMMO / NO AMMO caps share one chip rule');
   const alpha = Number(/background:\s*rgba\(8, 10, 12, ([\d.]+)\)/.exec(chip.body)[1]);
-  const quiet = rules.find((r) => ['.hud-weapon .hud-weapon__mode.hud-tag', '.hud-weapon__res', '.hud-inv__row', '.hud-weapon__kit .hud-key'].every((s) => r.sel.includes(s)));
-  assert.ok(quiet, 'the quiet words on the chips (AUTO, "/ 120", the other weapons, the keys) are one rule');
+  const quiet = rules.find((r) => ['.hud-weapon .hud-weapon__mode.hud-tag', '.hud-weapon__cardres', '.hud-weapon__card', '.hud-weapon__kit .hud-key'].every((s) => r.sel.includes(s)));
+  assert.ok(quiet, 'the quiet words on the chips (AUTO, "/ 120", the idle cards, the keys) are one rule');
   assert.match(quiet.body, /color:\s*var\(--hud-text-2\)/, 'in the second ink, never the third');
-  assert.ok(quiet.at > sheet.indexOf('.hud-inv__row {'), 'after the rules it overrides');
+  assert.ok(quiet.at > sheet.indexOf('.hud-weapon__card {'), 'after the rules it overrides');
   const tokens = readFileSync(new URL('../shared/ui/tokens.css', import.meta.url), 'utf8');
   const ink2 = /--bl-color-text-2:\s*rgba\(([^)]+)\)/.exec(tokens)[1].split(',').map(Number);
   const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -2588,11 +2601,12 @@ test('A6: on touch the pre-round loadout line has no key cap and says where the 
   h.ok();
 });
 
-test('A6: a touch-driven page shows no key caps anywhere in the HUD, and the inventory keeps its columns', () => {
+test('A6: a touch-driven page shows no key caps anywhere in the HUD, and the weapon cards stay tappable', () => {
   const css = hudCss('hud.css');
   assert.match(css, /:root\[data-input='touch'\] \.hud-key\s*\{[^}]*display:\s*none/);
-  const vitals = hudCss('hudVitals.css');
-  assert.match(vitals, /:root\[data-input='touch'\] \.hud-inv__row\s*\{[^}]*grid-template-columns:\s*auto 1fr auto/);
+  // The cards are flex rows (no key track to drop when the caps go), and on touch each is a
+  // >= 56 px tap target (hudTouch.css).
+  assert.match(hudCss('hudTouch.css'), /\.hud-root\.is-touch \.hud-weapon__card\s*\{[^}]*min-height:\s*56px/);
 });
 
 test('A5: with touch the kill feed keeps three rows, under the top-right buttons and left of the right-edge column', opts, () => {
@@ -2838,11 +2852,13 @@ test('score popup: a kill of yours reads "Eliminated NAME" under the total', opt
   h.ok();
 });
 
-test('weapon cluster: the silhouette leads the name line, the counts read "30 / 90" under it', opts, () => {
+test('weapon selector: the silhouette leads the name on each card, the counts read "30 / 90" beside it', opts, () => {
   const h = harness();
-  const title = h.el('hud-weapon__title');
-  assert.ok(title.children[0].classList.contains('hud-weapon__glyph'), 'the silhouette sits before the name');
-  assert.match(hudRule('hudVitals.css', '.hud-weapon__res::before'), /content:\s*'\/'/);
+  const card = h.el('hud-weapon__cards').querySelectorAll('.hud-weapon__card')[0];
+  const glyphAt = [...card.children].findIndex((n) => n.classList.contains('hud-weapon__cardglyph'));
+  const nameAt = [...card.children].findIndex((n) => n.classList.contains('hud-weapon__cardnamecol'));
+  assert.ok(glyphAt >= 0 && nameAt > glyphAt, 'the silhouette sits before the name');
+  assert.match(hudRule('hudVitals.css', '.hud-weapon__cardres::before'), /content:\s*'\/'/);
   assert.match(hudRule('hudVitals.css', '.hud-vitals__num::after'), /content:\s*'Health'/, '"72 HEALTH": the word after the number');
   h.ok();
 });
@@ -2889,7 +2905,7 @@ test('the clean HUD look: its own palette, no plates, no key caps, corner shadin
   assert.deepEqual(rules.sort(), [
     // streaks: a rare medal's word in the killfeed, read by the whole lobby
     '.hud-feed__line', '.hud-feed__tag', '.hud-hint--empty .hud-hint__text', '.hud-hint--low', '.hud-net__stat.is-warn .hud-net__num',
-    '.hud-vitals__stamina.is-winded > .hud-vitals__sfill', '.hud-weapon.is-low .hud-weapon__gaugefill', '.hud-weapon.is-low .hud-weapon__mag',
+    '.hud-vitals__stamina.is-winded > .hud-vitals__sfill', '.hud-weapon__card::before', '.hud-weapon__card.is-active .hud-weapon__chev', '.hud-weapon__card.is-low .hud-weapon__cardmag',
   ].sort(), `accent rules: ${rules.join(' | ')}`);
 });
 
@@ -2901,8 +2917,8 @@ test('text shadows only on static text: the ticking numbers and every box around
   assert.match(hudRule('hud.css', '.hud-score__time'), /text-shadow:\s*var\(--hud-outline\)/, 'the clock reads on a noon sky (the outline: polish 5)');
   const ticking = new Set([
     '.hud-root', '.hud-fade', '.hud-top', '.hud-score', '.hud-score__clock', '.hud-compass', '.hud-compass__read',
-    '.hud-net', '.hud-net__stat', '.hud-net__num', '.hud-vitals', '.hud-vitals__col', '.hud-vitals__num', '.hud-weapon', '.hud-weapon__main',
-    '.hud-weapon__stack', '.hud-weapon__ammo', '.hud-weapon__mag', '.hud-pre__lower', '.hud-pre__count', '.hud-pre__num', '.hud-death',
+    '.hud-net', '.hud-net__stat', '.hud-net__num', '.hud-vitals', '.hud-vitals__col', '.hud-vitals__num', '.hud-weapon', '.hud-weapon__cards',
+    '.hud-weapon__card', '.hud-weapon__cardammo', '.hud-weapon__cardmag', '.hud-pre__lower', '.hud-pre__count', '.hud-pre__num', '.hud-death',
     '.hud-death__panel', '.hud-death__hp', '.hud-death__spawn', '.hud-death__hpnum', '.hud-death__spawnnum',
     '.hud-practice', '.hud-practice__stat', '.hud-practice__num',
   ]);
@@ -3036,7 +3052,7 @@ test('Medium measures the Archivo HUD: the magazine 46, the other numerals 28, n
   const sizes = { 'var(--bl-size-hud-l)': unit('--bl-size-hud-l'), 'var(--bl-size-hud-m)': unit('--bl-size-hud-m'), 'var(--bl-size-text)': unit('--bl-size-text'), 'var(--bl-size-label)': unit('--bl-size-label') };
   assert.deepEqual(Object.values(sizes), [46, 28, 14, 12]);
   // The magazine is the big figure, health a step under it (55.2 and 33.6 px at 1080p).
-  assert.equal(hudRule('hudVitals.css', '.hud-weapon__mag').match(/font-size:\s*([^;]+);/)[1], 'var(--bl-size-hud-l)');
+  assert.equal(hudRule('hudVitals.css', '.hud-weapon__card.is-active .hud-weapon__cardmag').match(/font-size:\s*([^;]+);/)[1], 'var(--bl-size-hud-l)');
   assert.equal(hudRule('hudVitals.css', '.hud-vitals__num').match(/font-size:\s*([^;]+);/)[1], 'var(--bl-size-hud-m)');
   assert.ok(Math.abs(46 * at1080 - 55.2) < 1e-9 && Math.abs(28 * at1080 - 33.6) < 1e-9);
   // Every font size in the HUD is one of the four, at least 12 px on a 1366 x 768 laptop at Medium.
@@ -3165,7 +3181,7 @@ const spawned = { x: 0, y: 0, z: 0, yaw: 0, loadout: DEFAULT_LOADOUT };
 
 test('polish 3: the low-ammo state turning on replays the counter\'s refill pulse once', opts, () => {
   const h = harness();
-  const ammo = h.el('hud-weapon__ammo');
+  const ammo = h.el('hud-weapon__cards').querySelectorAll('.hud-weapon__cardammo')[0];
   const plays = () => ammo._plays || 0;
   const def = WEAPONS[h.game.state.weapons[0]];
   const lowAt = Math.ceil(def.magSize * 0.25);

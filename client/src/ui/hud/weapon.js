@@ -1,11 +1,16 @@
-// Weapon cluster, bottom right: silhouette, name, fire mode, magazine and
-// reserve counts with a magazine gauge, the other carried weapon, and the
-// lethal / tactical counts. Everything is read from the predicted PlayerState.
-// With the knife out (S.knife; S.def is null) there is no magazine: the counts
-// and their warnings are left out, the carried guns and the grenades stay.
+// Weapon selector, right side (desktop) / bottom centre-left (touch): three large cards,
+// primary, secondary and the knife, always on screen. The card in hand (or coming up) is lit
+// with the brass chevron and a step larger; the others sit quiet. Each card carries its
+// silhouette, name, fire mode, key hint and magazine / reserve counts — the held gun's counts
+// are the big numerals. Tapping or clicking a card equips that slot through the input's own
+// `setDesiredSlot` (the setter the weapon1/2/3 keys use); on touch the per-card hit areas in
+// touchControls.js route through `setTouchButton` instead, over these same cards. Under the
+// cards: the LOW / NO AMMO caps for the gun in hand and the grenade counts. Everything is read
+// from the predicted PlayerState. With the knife out (slot KNIFE_SLOT) the knife card is lit
+// and the gun cards keep their counts, but there is no held magazine to pulse or warn about.
 
 import { WEAPONS, EQUIPMENT, LETHAL_ID, MELEE } from '../../../../shared/weapons.js';
-import { h, textCell, intCell, flag, scaleCell, pulse, strCache, boundKey } from './util.js';
+import { h, textCell, intCell, flag, pulse, boundKey } from './util.js';
 import { createGlyph, setGlyph } from './glyphs.js';
 import { KNIFE_SLOT, PHASE } from '../../../../shared/constants.js';
 import { EV } from '../../../../shared/events.js';
@@ -13,23 +18,10 @@ import { kitPanelFor } from '../../../../shared/economy.js';
 
 /** A magazine at or below this fraction counts as low. */
 export const LOW_AMMO_FRACTION = 0.25;
-/** Gauge divisions tried for a large magazine, best first: each division is a whole number of rounds. */
-const GAUGE_DIVISIONS = [10, 8, 15, 12, 6, 5];
-
-/** How many cells the magazine gauge shows: one per round for small magazines, else an even split. */
-export function gaugeCells(magSize) {
-  if (magSize <= 16) return Math.max(1, magSize);
-  for (const n of GAUGE_DIVISIONS) if (magSize % n === 0) return n;
-  return 10;
-}
-const cellStr = strCache((n) => `${100 / n}%`);
-
-/** The inventory strip stays bright this long after a weapon change, then settles. */
-const INV_HOT_MS = 1800;
 
 /**
  * A key cap that follows the bindings. An unbound action ('') shows no cap: it is hidden but keeps
- * its place, so the inventory rows (each its own grid) keep their glyphs lined up.
+ * its place, so the cards' glyphs line up.
  */
 function keyCell(el) {
   const setText = textCell(el);
@@ -49,62 +41,75 @@ function equipCell(parent) {
   return { el, glyph, setCount: intCell(count, 0), setEmpty: flag(el, 'is-empty'), setKey: keyCell(key) };
 }
 
-/** One carried weapon in the inventory strip: key, silhouette, name, magazine / reserve. */
-function invRow(parent) {
-  const row = h('div', 'hud-inv__row', parent);
-  const key = h('span', 'hud-key hud-inv__key', row);
-  const glyph = createGlyph('kr7', 'hud-inv__glyph');
-  row.append(glyph);
-  const name = h('span', 'hud-inv__name', row);
-  const ammo = h('span', 'hud-inv__ammo', row);
+/** The slot labels a card's accessible name carries (its visible name text follows the weapon). */
+const SLOT_LABELS = ['Primary weapon', 'Secondary weapon', 'Knife'];
+
+/**
+ * One weapon card: chevron, key, silhouette, name over its fire mode, and the magazine counts.
+ * A <button> so a free cursor (or the dev viewer) can equip the slot by click; while the pointer
+ * is captured the keys do it, and on touch the hit area in touchControls.js does.
+ */
+function weaponCard(parent, slot, equip) {
+  const el = h('button', 'hud-weapon__card', parent);
+  el.type = 'button';
+  el.setAttribute('data-slot', String(slot));
+  el.setAttribute('aria-label', SLOT_LABELS[slot]);
+  el.addEventListener('click', () => equip(slot));
+  h('span', 'hud-weapon__chev', el);
+  const key = h('span', 'hud-key hud-weapon__cardkey', el);
+  const glyph = createGlyph('kr7', 'hud-weapon__cardglyph');
+  el.append(glyph);
+  const nameCol = h('span', 'hud-weapon__cardnamecol', el);
+  const name = h('span', 'hud-weapon__cardname', nameCol);
+  const mode = h('span', 'hud-tag hud-weapon__mode', nameCol);
+  const ammo = h('span', 'hud-weapon__cardammo', el);
+  const magEl = h('span', 'hud-weapon__cardmag', ammo);
+  const resEl = h('span', 'hud-weapon__cardres', ammo);
   return {
+    el,
     id: '',
     ammoKey: -1,
     glyph,
     setKey: keyCell(key),
     setName: textCell(name),
-    setAmmo: textCell(ammo),
-    setActive: flag(row, 'is-active'),
-    setDry: flag(row, 'is-dry'),
+    setMode: textCell(mode),
+    setMag: intCell(magEl, -1),
+    setRes: intCell(resEl, -1),
+    setActive: flag(el, 'is-active'),
+    setDry: flag(el, 'is-dry'),
+    setLow: flag(el, 'is-low'),
+    setEmpty: flag(el, 'is-empty'),
+    setResEmpty: flag(resEl, 'is-empty'),
+    shotTick: pulse(magEl, [{ transform: 'translate3d(0,2px,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: 90 }),
+    refill: pulse(ammo, [{ transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 200 }),
+    swapIn: pulse(el, [{ opacity: 0, transform: 'translate3d(8px,0,0) scale(1.035)' }, { opacity: 1, transform: 'translate3d(0,0,0) scale(1.035)' }], { duration: 180 }),
   };
 }
 
 export function createWeapon(hud) {
   const el = h('div', 'hud-weapon hud-plate is-hidden', hud.fade);
-  // Inventory: both weapons, always on screen, the one in hand (or coming up) lit.
-  const inv = h('div', 'hud-inv', el);
-  const rows = [invRow(inv), invRow(inv), invRow(inv)];
-  const setInvHot = flag(inv, 'is-hot');
   // The spawn swap prompt (CONTRACT 9.13): the first seconds of a life, while a loadout change still
-  // applies at once, "[L] CHANGE LOADOUT · 5", counting down; gone on the first shot or damage. Right over the
-  // name line, under the inventory strip (which shows only after a change of weapon).
+  // applies at once, "[L] CHANGE LOADOUT · 5", counting down; gone on the first shot or damage. It
+  // stands over the cards.
   const swapLine = h('div', 'hud-weapon__swap', el);
   const swapKey = h('span', 'hud-key', swapLine);
   const setSwapKey = keyCell(swapKey);
   const setSwapText = textCell(h('span', null, swapLine), 'Change loadout');
   const setSwapCount = intCell(h('span', 'hud-weapon__swapn', swapLine), 0);
   const setSwapOn = flag(swapLine, 'is-on');
-  // The name line: the gun's silhouette, its name, its fire mode ("[KR-7] KR-7 AUTO").
-  const title = h('div', 'hud-weapon__title', el);
-  const glyph = createGlyph('kr7', 'hud-weapon__glyph');
-  title.append(glyph);
-  const nameEl = h('span', 'hud-weapon__name', title);
-  const modeEl = h('span', 'hud-tag hud-weapon__mode', title);
-  const main = h('div', 'hud-weapon__main', el);
-  const stack = h('div', 'hud-weapon__stack', main);
-  // Low / no ammo are created with the other hints, then anchored here, above the counter.
-  const warn = h('div', 'hud-weapon__warn', stack);
+  // LOW AMMO / NO AMMO for the gun in hand: created with the other hints, anchored at the head of
+  // the stack, over the cards.
+  const warn = h('div', 'hud-weapon__warn', el);
   const lowHint = hud.fade.querySelector('.hud-hint--low');
   const emptyHint = hud.fade.querySelector('.hud-hint--empty');
   if (lowHint) warn.append(lowHint);
   if (emptyHint) warn.append(emptyHint);
-  const ammo = h('div', 'hud-weapon__ammo', stack);
-  const magEl = h('span', 'hud-weapon__mag', ammo);
-  h('i', 'hud-weapon__slash', ammo);
-  const resEl = h('span', 'hud-weapon__res', ammo);
-  const gauge = h('div', 'hud-bar hud-weapon__gauge', el);
-  const gaugeFill = h('i', 'hud-weapon__gaugefill', gauge);
-  h('b', 'hud-weapon__gaugecuts', gauge);
+  // The selector: both guns and the knife, always on screen, the one in hand (or coming up) lit.
+  // Clicking a card equips its slot through the input's own setter — the same `setSlot` the
+  // weapon1/2/3 keys reach (core/input.js `setDesiredSlot`); there is no other equip protocol.
+  const cardsWrap = h('div', 'hud-weapon__cards', el);
+  const equip = (slot) => hud.ctx.input?.setDesiredSlot?.(slot);
+  const cards = [weaponCard(cardsWrap, 0, equip), weaponCard(cardsWrap, 1, equip), weaponCard(cardsWrap, KNIFE_SLOT, equip)];
   const kit = h('div', 'hud-weapon__kit', el);
   const lethal = equipCell(kit);
   const tactical = equipCell(kit);
@@ -115,27 +120,19 @@ export function createWeapon(hud) {
   const keyOf = (action, fallback) => boundKey(hud.ctx, action, fallback);
 
   const setHidden = flag(el, 'is-hidden', true);
-  const setName = textCell(nameEl);
-  const setMode = textCell(modeEl);
-  const setMag = intCell(magEl, 0);
-  const setRes = intCell(resEl, 0);
   const setLow = flag(el, 'is-low');
   const setEmpty = flag(el, 'is-empty');
-  const setDry = flag(resEl, 'is-empty');
   const setSwitching = flag(el, 'is-switching');
   const setMelee = flag(el, 'is-melee');
-  const setGauge = scaleCell(gaugeFill);
-  const shotTick = pulse(magEl, [{ transform: 'translate3d(0,2px,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: 90 });
-  const refill = pulse(ammo, [{ transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 200 });
-  // A kill's ammo box topped this player up: the counter pulses once, as a reload's refill does.
-  hud.on(EV.RESUPPLY, () => refill.play());
-  const swap = pulse(title, [{ opacity: 0, transform: 'translate3d(8px,0,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: 180 });
+  // A kill's ammo box topped this player up: the held card's counter pulses once, as a reload's refill does.
+  let heldSlot = 0;
+  hud.on(EV.RESUPPLY, () => {
+    if (heldSlot !== KNIFE_SLOT) cards[heldSlot]?.refill.play();
+  });
 
-  let weaponId = '';
   let tacticalId = '';
   let lastMag = -1;
   let lastWanted = -1;
-  let hotUntil = 0;
 
   return {
     update(S) {
@@ -159,85 +156,80 @@ export function createWeapon(hud) {
       if (swapLeft > 0) setSwapCount(Math.ceil(swapLeft / 1000));
       /** The gun in the hands; null with the knife out (index.js derives both from the predicted state). */
       const def = S.def;
-      const id = def ? def.id : MELEE.id;
-      if (id !== weaponId) {
-        weaponId = id;
-        setName(def ? def.name : MELEE.name);
-        setMode(def ? def.fireModeLabel : '');
-        setGlyph(glyph, id);
-        if (def) gauge.style.setProperty('--hud-cell', cellStr(gaugeCells(def.magSize)));
-        lastMag = -1;
-        swap.play();
-      }
+      heldSlot = s.slot;
       setMelee(!def);
       setSwitching(s.nextSlot >= 0);
 
-      // Inventory strip: the weapon coming up is lit as soon as the switch starts.
+      // Cards: the weapon coming up is lit as soon as the switch starts.
       const wanted = s.nextSlot >= 0 ? s.nextSlot : s.slot;
-      const now = S.now; // the frame clock: a steady HUD stays steady under load
       if (wanted !== lastWanted) {
-        if (lastWanted >= 0) hotUntil = now + INV_HOT_MS;
+        if (lastWanted >= 0) cards[wanted]?.swapIn.play();
         lastWanted = wanted;
       }
-      setInvHot(now < hotUntil);
       for (let i = 0; i < 3; i++) {
-        const r = rows[i];
+        const c = cards[i];
         if (i === KNIFE_SLOT) {
           // The knife: always carried, no magazine, so no counts and never dry.
-          if (r.id !== MELEE.id) {
-            r.id = MELEE.id;
-            setGlyph(r.glyph, MELEE.id);
-            r.setName(MELEE.name);
+          if (c.id !== MELEE.id) {
+            c.id = MELEE.id;
+            setGlyph(c.glyph, MELEE.id);
+            c.setName(MELEE.name);
+            c.setMode('');
           }
-          r.setKey(keyOf('weapon3', '3'));
-          r.setActive(i === wanted);
+          c.setKey(keyOf('weapon3', '3'));
+          c.setMag(-1);
+          c.setRes(-1);
+          c.setResEmpty(false);
+          c.setLow(false);
+          c.setEmpty(false);
+          c.setDry(false);
+          c.setActive(i === wanted);
           continue;
         }
         const id = s.weapons[i];
-        if (id !== r.id) {
-          r.id = id;
-          setGlyph(r.glyph, id);
-          r.setName(WEAPONS[id] ? WEAPONS[id].name : '');
+        const wdef = WEAPONS[id];
+        if (id !== c.id) {
+          c.id = id;
+          setGlyph(c.glyph, id);
+          c.setName(wdef ? wdef.name : '');
+          c.setMode(wdef ? wdef.fireModeLabel : '');
+          c.ammoKey = -1;
         }
-        r.setKey(keyOf(i === 0 ? 'weapon1' : 'weapon2', String(i + 1)));
+        c.setKey(keyOf(i === 0 ? 'weapon1' : 'weapon2', String(i + 1)));
         const ammoKey = s.ammo[i] * 100000 + s.reserve[i];
-        if (ammoKey !== r.ammoKey) {
-          r.ammoKey = ammoKey;
-          r.setAmmo(`${s.ammo[i]} / ${s.reserve[i]}`);
+        if (ammoKey !== c.ammoKey) {
+          c.ammoKey = ammoKey;
+          c.setMag(s.ammo[i]);
+          c.setRes(s.reserve[i]);
         }
-        r.setActive(i === wanted);
-        r.setDry(s.ammo[i] === 0 && s.reserve[i] === 0);
+        c.setActive(i === wanted);
+        c.setDry(s.ammo[i] === 0 && s.reserve[i] === 0);
+        c.setResEmpty(s.reserve[i] === 0);
+        c.setEmpty(s.ammo[i] === 0);
+        c.setLow(!!wdef && s.ammo[i] > 0 && s.ammo[i] <= Math.ceil(wdef.magSize * LOW_AMMO_FRACTION));
       }
-      lethal.setKey(keyOf('lethal', 'G'));
-      tactical.setKey(keyOf('tactical', 'F'));
 
+      // The held gun drives the corner's low/empty flags and the counter pulses (the knife has none).
       if (def) {
-        const mag = s.ammo[s.slot];
-        const reserve = s.reserve[s.slot];
-        setMag(mag);
+        const mag = s.ammo[s.slot] === undefined ? -1 : s.ammo[s.slot];
+        const card = cards[s.slot];
         if (mag !== lastMag) {
-          if (lastMag >= 0 && mag < lastMag) shotTick.play();
-          else if (lastMag >= 0 && mag > lastMag) refill.play();
+          if (lastMag >= 0 && mag < lastMag) card?.shotTick.play();
+          else if (lastMag >= 0 && mag > lastMag) card?.refill.play();
           lastMag = mag;
         }
-        // Cached setters: these only touch the DOM when the magazine or the weapon changed.
-        setGauge(mag / def.magSize);
         setEmpty(mag === 0);
         const low = mag > 0 && mag <= Math.ceil(def.magSize * LOW_AMMO_FRACTION);
         // Low turning on replays the refill pulse once (polish 3).
-        if (setLow(low) && low) refill.play();
-        setRes(reserve);
-        setDry(reserve === 0);
+        if (setLow(low) && low) card?.refill.play();
       } else {
-        // The knife: no magazine, so no counts and no magazine warnings (a negative count is blank).
-        setMag(-1);
-        setRes(-1);
         setEmpty(false);
         setLow(false);
-        setDry(false);
         lastMag = -1;
       }
 
+      lethal.setKey(keyOf('lethal', 'G'));
+      tactical.setKey(keyOf('tactical', 'F'));
       lethal.setCount(s.lethalCount);
       lethal.setEmpty(s.lethalCount === 0);
       if (s.tactical !== tacticalId) {
@@ -248,10 +240,8 @@ export function createWeapon(hud) {
       tactical.setEmpty(s.tacticalCount === 0);
     },
     reset() {
-      weaponId = '';
       lastMag = -1;
       lastWanted = -1;
-      hotUntil = 0;
     },
   };
 }

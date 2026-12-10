@@ -1,6 +1,7 @@
 /* UNKNEEL HUD: the two bottom clusters, the clean HUD. Health bottom left ("72 HEALTH" over a
-   2 px line with the damage ghost in muted red), the weapon bottom right (its silhouette, name and
-   fire mode, then "23 / 90", then the grenades with their keys as quiet letters). No plates, no
+   2 px line with the damage ghost in muted red), the weapon selector bottom right (three cards —
+   primary, secondary, knife — each with its silhouette, name, fire mode and counts, then the
+   grenades with their keys as quiet letters). No plates, no
    frames, no key caps. The health number and the magazine tick: no text shadow on them, the corner
    shading (hud.css) carries them. */
 
@@ -161,15 +162,21 @@
 }
 
 /* ----------------------------------------------------------------- weapon --- */
+/* The selector: three cards (primary, secondary, knife), always shown. The card in hand (or coming
+   up) carries the brass chevron and bar and stands a step larger, its magazine the big figure; the
+   others sit in the quiet ink. Under the cards the LOW / NO AMMO caps for the gun in hand and the
+   grenades. A card is a <button>: a free cursor equips its slot by click (weapon.js routes it
+   through the input's setDesiredSlot), touch taps land on the hit areas touchControls.js lays over
+   the cards. Motion is transform and opacity only. */
 .hud-weapon {
   position: absolute;
   right: var(--hud-m);
   bottom: calc(var(--hud-px) * 22);
+  width: calc(var(--hud-px) * 232);
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: stretch;
   gap: calc(var(--hud-px) * 3);
-  text-align: right;
   opacity: 1;
   transition: opacity var(--bl-dur-base) var(--bl-ease);
 }
@@ -177,51 +184,11 @@
   opacity: 0;
   visibility: hidden;
 }
-/* The name line: the silhouette, "KR-7", "AUTO". */
-.hud-weapon__title {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--hud-px) * 8);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: var(--hud-text-2);
-  white-space: nowrap;
-  text-shadow: var(--hud-shadow);
-}
-.hud-weapon__mode.hud-tag {
-  margin-left: calc(var(--hud-px) * 2);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: var(--hud-text-3);
-}
-.hud-weapon__main {
-  display: flex;
-  align-items: flex-end;
-}
-/* LOW AMMO / NO AMMO: tracked brass caps on the counter they describe, not a line under the crosshair. */
-.hud-weapon__stack {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: calc(var(--hud-px) * 4);
-}
-.hud-weapon__warn {
-  display: none;
-}
-/* The spawn swap prompt (CONTRACT 9.13): one quiet line over the name line for the first seconds of a
+/* The spawn swap prompt (CONTRACT 9.13): one quiet line over the cards for the first seconds of a
    life, "[L] CHANGE LOADOUT · 5", on the corner's chip of shade; nothing moves but its count. */
 .hud-weapon__swap {
   display: none;
+  align-self: flex-end;
   align-items: center;
   gap: calc(var(--hud-px) * 7);
   font-family: var(--bl-font-display);
@@ -253,6 +220,11 @@
   margin-right: calc(var(--hud-px) * 7);
   color: var(--hud-text-2);
 }
+/* LOW AMMO / NO AMMO: tracked brass caps for the gun in hand, at the head of the stack. */
+.hud-weapon__warn {
+  display: none;
+  align-self: flex-end;
+}
 .hud-weapon__warn.is-on {
   display: flex;
   justify-content: flex-end;
@@ -278,39 +250,127 @@
   opacity: 1;
   visibility: visible;
 }
-.hud-weapon__glyph {
-  --hud-glyph-h: calc(var(--hud-px) * 14);
-  margin-right: calc(var(--hud-px) * 2);
+/* ---------------------------------------------------------- weapon cards --- */
+.hud-weapon__cards {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--hud-px) * 6);
+}
+.hud-weapon__card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--hud-px) * 9);
+  min-height: calc(var(--hud-px) * 46);
+  margin: 0;
+  padding: calc(var(--hud-px) * 7) calc(var(--hud-px) * 10) calc(var(--hud-px) * 7) calc(var(--hud-px) * 16);
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-transform: uppercase;
+  font-stretch: var(--bl-width-item);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity var(--bl-dur-fast) var(--bl-ease), transform var(--bl-dur-fast) var(--bl-ease);
+}
+/* The held card's brass bar at its left edge (the chevron's partner). */
+.hud-weapon__card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: calc(var(--hud-px) * 6);
+  bottom: calc(var(--hud-px) * 6);
+  width: var(--hud-line);
+  background: var(--hud-accent);
+  opacity: 0;
+  transition: opacity var(--bl-dur-fast) var(--bl-ease);
+}
+.hud-weapon__card.is-active {
+  color: var(--hud-text);
+  transform: scale(1.035);
+  transform-origin: right center;
+}
+.hud-weapon__card.is-active::before {
+  opacity: 1;
+}
+.hud-weapon__card:focus-visible {
+  outline: 2px solid var(--hud-text);
+  outline-offset: 2px;
+}
+/* The accent chevron: shown on the held card, keeping its place on the others so glyphs line up. */
+.hud-weapon__chev {
+  flex: none;
+  width: calc(var(--hud-px) * 7);
+  height: calc(var(--hud-px) * 7);
+  margin-right: calc(var(--hud-px) * -2);
+  border-top: var(--hud-line) solid currentColor;
+  border-right: var(--hud-line) solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0;
+  transition: opacity var(--bl-dur-fast) var(--bl-ease);
+}
+.hud-weapon__card.is-active .hud-weapon__chev {
+  color: var(--hud-accent);
+  opacity: 1;
+}
+.hud-weapon__cardkey {
+  flex: none;
+  min-width: calc(var(--hud-px) * 10);
+  text-align: center;
+}
+.hud-weapon__cardglyph {
+  --hud-glyph-h: calc(var(--hud-px) * 13);
+  flex: none;
   color: var(--hud-text-3);
   transition: opacity var(--bl-dur-fast) var(--bl-ease);
 }
-.hud-weapon.is-switching .hud-weapon__glyph {
+.hud-weapon__card.is-active .hud-weapon__cardglyph {
+  --hud-glyph-h: calc(var(--hud-px) * 16);
+  color: var(--hud-text);
+}
+.hud-weapon.is-switching .hud-weapon__card.is-active .hud-weapon__cardglyph {
   opacity: 0.45;
 }
-.hud-weapon__ammo {
+.hud-weapon__cardnamecol {
   display: flex;
-  align-items: baseline;
-  gap: calc(var(--hud-px) * 5);
-  transform-origin: right bottom;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  gap: calc(var(--hud-px) * 1);
 }
-/* The magazine ticks with every shot: no shadow, the corner shading carries it. */
-.hud-weapon__mag {
-  min-width: 2ch;
-  text-align: right;
+.hud-weapon__cardname {
   font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-num);
-  font-size: var(--bl-size-hud-l);
-  font-weight: var(--bl-weight-num);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-title);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+}
+/* The fire mode rides under the name (quiet ink: the rule at the foot of this sheet). */
+.hud-weapon__mode.hud-tag {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
   text-transform: uppercase;
 }
-/* The slash is type: "/ 90" in the reserve's own size. */
-.hud-weapon__slash {
-  display: none;
+.hud-weapon__cardammo {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: calc(var(--hud-px) * 5);
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  transform-origin: right bottom;
 }
-.hud-weapon__res {
-  min-width: 3ch;
+/* Inactive cards read their counts small; the held card's magazine is the big figure. */
+.hud-weapon__cardmag {
+  min-width: 2ch;
+  text-align: right;
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-num);
   font-size: var(--bl-size-text);
@@ -318,51 +378,47 @@
   letter-spacing: var(--bl-track-text);
   line-height: var(--bl-leading-title);
   text-transform: uppercase;
-  color: var(--hud-text-3);
-  text-align: left;
-  text-shadow: var(--hud-shadow);
 }
-.hud-weapon__res::before {
+.hud-weapon__card.is-active .hud-weapon__cardmag {
+  font-size: var(--bl-size-hud-l);
+  font-stretch: var(--bl-width-num);
+}
+.hud-weapon__card.is-low .hud-weapon__cardmag {
+  color: var(--hud-accent);
+}
+.hud-weapon__card.is-empty .hud-weapon__cardmag {
+  color: var(--hud-foe-hit);
+}
+.hud-weapon__cardres {
+  min-width: 3ch;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-num);
+  letter-spacing: var(--bl-track-text);
+  line-height: var(--bl-leading-title);
+  text-transform: uppercase;
+  text-align: left;
+}
+.hud-weapon__card.is-active .hud-weapon__cardres {
+  font-size: var(--bl-size-text);
+}
+.hud-weapon__cardres::before {
   content: '/';
   margin-right: 0.3em;
 }
-.hud-weapon__res.is-empty {
+.hud-weapon__cardres.is-empty {
   color: var(--hud-foe-hit);
 }
-.hud-weapon.is-low .hud-weapon__mag {
-  color: var(--hud-accent);
-}
-.hud-weapon.is-empty .hud-weapon__mag {
+.hud-weapon__card.is-dry .hud-weapon__cardmag,
+.hud-weapon__card.is-dry .hud-weapon__cardres {
   color: var(--hud-foe-hit);
 }
-/* The knife has no magazine: no counts. */
-.hud-weapon.is-melee .hud-weapon__ammo {
-  display: none;
-}
-.hud-weapon__gauge {
-  /* The numerals say it: no magazine bar. */
-  display: none;
-  width: calc(var(--hud-px) * 236);
-  height: calc(var(--hud-px) * 4);
-}
-.hud-weapon__gauge > .hud-weapon__gaugefill {
-  transform-origin: right center;
-}
-.hud-weapon.is-low .hud-weapon__gaugefill {
-  background: var(--hud-accent);
-}
-/* One cell per round for a small magazine, an even split of a large one (--hud-cell, set per weapon). */
-.hud-weapon__gauge {
-  --hud-cell: 10%;
-}
-.hud-weapon__gaugecuts {
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(to right, transparent 0, transparent calc(var(--hud-cell) - 1px), var(--hud-ink) calc(var(--hud-cell) - 1px), var(--hud-ink) var(--hud-cell));
-}
+/* The knife has no magazine: its card's count spans stay empty (setMag/setRes -1). */
 /* The grenades: silhouette, count, then the key as a quiet letter ("1 G   2 F"). */
 .hud-weapon__kit {
   display: flex;
+  align-self: flex-end;
   align-items: center;
   gap: calc(var(--hud-px) * 14);
   margin-top: calc(var(--hud-px) * 4);
@@ -395,118 +451,29 @@
 .hud-equip > .hud-key {
   margin-left: calc(var(--hud-px) * 1);
 }
-/* ---------------------------------------------------------- inventory -- */
-/* Both carried weapons, shown while a weapon change is fresh (is-hot): the one in hand (or coming
-   up) in full ink with a hairline at its left, the others quiet. The rest of the time the strip is
-   gone, and the corner is just the ammo. */
-.hud-inv {
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-  gap: calc(var(--hud-px) * 2);
-  padding-bottom: calc(var(--hud-px) * 6);
-  opacity: 0;
-  transform: translate3d(0, calc(var(--hud-px) * 4), 0);
-  transition: opacity var(--bl-dur-slow) var(--bl-ease), transform var(--bl-dur-slow) var(--bl-ease);
-}
-.hud-inv.is-hot {
-  opacity: 1;
-  transform: none;
-}
-.hud-inv__row {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto auto 1fr auto;
-  align-items: center;
-  gap: calc(var(--hud-px) * 9);
-  height: calc(var(--hud-px) * 22);
-  padding: 0 0 0 calc(var(--hud-px) * 10);
-  color: var(--hud-text-3);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  text-shadow: var(--hud-shadow);
-}
-.hud-inv__row::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: calc(var(--hud-px) * 5);
-  bottom: calc(var(--hud-px) * 5);
-  width: var(--hud-hair);
-  background: var(--hud-text);
-  opacity: 0;
-}
-.hud-inv__row.is-active {
-  color: var(--hud-text);
-}
-.hud-inv__row.is-active::before {
-  opacity: 1;
-}
-.hud-inv__row.is-dry .hud-inv__ammo {
-  color: var(--hud-foe-hit);
-}
-.hud-inv__key {
-  min-width: calc(var(--hud-px) * 10);
-  text-align: center;
-}
-.hud-inv__row.is-active .hud-inv__key {
-  color: var(--hud-text);
-}
-/* Touch: the key column goes (hud.css), so the rows lose that track and keep glyph, name, ammo. */
-:root[data-input='touch'] .hud-inv__row {
-  grid-template-columns: auto 1fr auto;
-}
-.hud-inv__glyph {
-  --hud-glyph-h: calc(var(--hud-px) * 12);
-}
-.hud-inv__name {
-  font-weight: var(--bl-weight-item);
-}
-.hud-inv__ammo {
-  justify-self: end;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: var(--bl-track-title);
-}
 /* Over bright ground (Sandhaven's sand at noon, Drydock's sky) the corner's lines stand on small sharp
    chips of shade that hug them, the score names' (firstrun-2: at least 4.5:1 for every label over any
    world, white included, tests/hud-widgets; the quiet words take the second ink, never the third).
    Static, painted once; each line's padding is given back by its margin, so nothing moves. */
-.hud-weapon__title,
-.hud-weapon__ammo,
+.hud-weapon__card,
 .hud-weapon__kit,
-.hud-inv__row,
 .hud-weapon__warn,
 .hud-weapon__swap {
   background: rgba(8, 10, 12, 0.78);
 }
-.hud-weapon__title,
 .hud-weapon__kit,
 .hud-weapon__warn,
 .hud-weapon__swap {
   margin: calc(var(--hud-px) * -1) calc(var(--hud-px) * -6) calc(var(--hud-px) * -1) 0;
   padding: calc(var(--hud-px) * 1) calc(var(--hud-px) * 6);
 }
-/* A breath between the prompt and the name line under it. */
+/* A breath between the prompt and the stack under it. */
 .hud-weapon__swap {
   margin-bottom: calc(var(--hud-px) * 5);
 }
-.hud-weapon__ammo {
-  margin-right: calc(var(--hud-px) * -6);
-  padding: 0 calc(var(--hud-px) * 6) calc(var(--hud-px) * 2);
-}
-.hud-inv__row {
-  margin-right: calc(var(--hud-px) * -6);
-  padding-right: calc(var(--hud-px) * 6);
-}
 .hud-weapon .hud-weapon__mode.hud-tag,
-.hud-weapon__res,
-.hud-inv__row,
+.hud-weapon__cardres,
+.hud-weapon__card,
 .hud-weapon__kit .hud-key {
   color: var(--hud-text-2);
 }
