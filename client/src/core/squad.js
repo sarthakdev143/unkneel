@@ -1,4 +1,4 @@
-// This browser's squad code (CONTRACT 6.1): friends who share it stay together through Quick Play.
+// This browser's squad code (CONTRACT 6.1): players who share it stay together through Quick Play.
 // Like Home's mode (core/homeMode.js) it lives in `core`, free of the shell, because the boot path
 // (app.js, reading `?squad=` like `?room=`), Home's chip and the session's Quick Play all need it,
 // and none may pull the shell's lazy chunk into the first load. Stored like the mode: one key in

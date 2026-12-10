@@ -77,6 +77,11 @@
 // times, the lean spread penalty and the +-15% horizontal recoil pattern (BUILD_ID hashes the
 // constants); rewritten with KNIFE_GOLDEN=write, every stream hash came out as before (leaf-diff:
 // buildId alone; the cam kept as main's snapshot).
+// 2026-12-10 (PROTOCOL 38): `buildId` only again, for the constants of PROTOCOL 35-38 (the economy
+// message's `hasDefuseKit` at 35, party squads' squad code on `quickPlay` at 36, the contextual ping
+// at 37 and team voice's VOICE_KINDS / VOICE_PEER_CAP and the 8192 frame cap at 38, all in BUILD_ID);
+// rewritten with KNIFE_GOLDEN=write, every stream hash, the melee numbers and the events came out as
+// before (leaf-diff: buildId alone; the cam kept as main's snapshot).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

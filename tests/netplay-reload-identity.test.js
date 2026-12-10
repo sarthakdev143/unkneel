@@ -74,6 +74,11 @@
 // recoil pattern, which moves the kicked aim angles the firing script carries in its cmds;
 // rewritten with RELOAD_GOLDEN=write, the protocol, the server events, the ammo and the cam came
 // out as before (leaf-diff: those streams alone).
+// 2026-12-10 (PROTOCOL 38): `buildId` and `protocol` only again, for the constants of PROTOCOL 35-38
+// (the economy message's `hasDefuseKit` at 35, party squads' squad code on `quickPlay` at 36, the
+// contextual ping at 37 and team voice's VOICE_KINDS / VOICE_PEER_CAP and the 8192 frame cap at 38,
+// all in BUILD_ID); rewritten with RELOAD_GOLDEN=write, every stream hash, the ammo and the events
+// came out as before (leaf-diff: buildId and protocol alone; the cam kept as main's snapshot).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

@@ -328,6 +328,7 @@
   font-family: var(--bl-font-body);
   font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-label);
+  font-stretch: var(--bl-width-item);
   letter-spacing: var(--bl-track-label);
   text-transform: uppercase;
   cursor: pointer;

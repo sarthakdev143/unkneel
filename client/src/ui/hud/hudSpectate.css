@@ -41,6 +41,7 @@
   background: transparent;
   color: var(--hud-text-2);
   font: inherit;
+  font-stretch: var(--bl-width-item);
   text-transform: uppercase;
   cursor: pointer;
   touch-action: manipulation;

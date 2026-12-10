@@ -223,7 +223,7 @@ export function createMenuScreen(ctx, shell) {
   // the group is seated together match after match. One quiet line under the grid, never a panel.
   const squadLabel = h('span.sh-home__squadlabel', { text: 'Squad' });
   let squadCopiedTimer = null;
-  const squadChip = h('button.sh-home__squad', { type: 'button', data: { id: 'squad', sound: 'click' }, title: 'Copy your squad link: friends who open it stay in your matches' }, [squadLabel]);
+  const squadChip = h('button.sh-home__squad', { type: 'button', data: { id: 'squad', sound: 'click' }, title: 'Copy your squad link: friends opening it stay in your matches' }, [squadLabel]);
   function paintSquad() {
     const code = ensureSquadCode();
     setText(squadLabel, `Squad ${code}`);
