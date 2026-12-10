@@ -884,17 +884,17 @@ test('stepMovement alone (the server idle step) coasts, falls and lands without 
     assert.equal(s[k], frozen[k], `${k} untouched`);
   }
   assert.deepEqual(s.ammo, frozen.ammo);
-  // The lean lives in stepMovement too: idle steps (buttons 0) bring a full lean to exactly 0 in 9.
+  // The lean lives in stepMovement too: idle steps (buttons 0) bring a full lean to exactly 0 in 12.
   const open = arena();
   const l = actor(open, 0, 0, 0);
   l.step(0, 40);
-  l.step(BUTTON.LEAN_RIGHT, 10);
+  l.step(BUTTON.LEAN_RIGHT, 20);
   assert.equal(l.state.lean, 1);
   idle.yaw = l.state.yaw;
-  for (let i = 1; i <= 9; i++) {
+  for (let i = 1; i <= 12; i++) {
     stepMovement(l.state, idle, open, DT, resetSimOut(out));
-    if (i < 9) assert.ok(l.state.lean > 0, `idle step ${i}: ${l.state.lean}`);
-    else assert.equal(l.state.lean, 0, 'the 9th idle step centres it');
+    if (i < 12) assert.ok(l.state.lean > 0, `idle step ${i}: ${l.state.lean}`);
+    else assert.equal(l.state.lean, 0, 'the 12th idle step centres it');
   }
 });
 
@@ -1558,29 +1558,29 @@ test('lean: the keys blend it in over LEAN_IN_TIME and out over LEAN_OUT_TIME; t
   const a = leanActor(arena());
   a.step(LEAN_RIGHT, 5);
   assert.ok(near(a.state.lean, 5 * LEAN_IN, 1e-12), `5 ticks in: ${a.state.lean}`);
-  a.step(LEAN_RIGHT, 4);
-  assert.ok(a.state.lean < 1, `9th tick: ${a.state.lean}`);
+  a.step(LEAN_RIGHT, 9);
+  assert.ok(a.state.lean < 1, `14th tick: ${a.state.lean}`);
   a.step(LEAN_RIGHT, 1);
-  assert.equal(a.state.lean, 1, 'the 10th tick: full');
+  assert.equal(a.state.lean, 1, 'the 15th tick: full');
   // Facing EAST the right vector is +Z.
   const e = eyeOffset(a.state);
   assert.ok(near(e.x, 0, 1e-12) && near(e.y, MOVE.EYE_STAND - 0.04, 1e-12) && near(e.z, 0.38, 1e-12), `eye offset (${e.x}, ${e.y}, ${e.z})`);
-  // Release: LEAN_OUT per tick, exactly 0 on the 9th.
-  for (let i = 1; i <= 9; i++) {
+  // Release: LEAN_OUT per tick, exactly 0 on the 12th.
+  for (let i = 1; i <= 12; i++) {
     const prev = a.state.lean;
     a.step(0, 1);
-    if (i < 9) assert.ok(near(a.state.lean, prev - LEAN_OUT, 1e-12) && a.state.lean > 0, `release tick ${i}: ${a.state.lean}`);
-    else assert.equal(a.state.lean, 0, 'the 9th release tick centres it');
+    if (i < 12) assert.ok(near(a.state.lean, prev - LEAN_OUT, 1e-12) && a.state.lean > 0, `release tick ${i}: ${a.state.lean}`);
+    else assert.equal(a.state.lean, 0, 'the 12th release tick centres it');
   }
   // Both keys: no direction, back to the centre at the out rate.
-  a.step(LEAN_RIGHT, 10);
+  a.step(LEAN_RIGHT, 20);
   assert.equal(a.state.lean, 1);
   a.step(LEAN_LEFT | LEAN_RIGHT, 1);
   assert.ok(near(a.state.lean, 1 - LEAN_OUT, 1e-12), `both keys: ${a.state.lean}`);
-  a.step(LEAN_LEFT | LEAN_RIGHT, 8);
+  a.step(LEAN_LEFT | LEAN_RIGHT, 11);
   assert.equal(a.state.lean, 0);
   // A side switch: down at the out rate, one tick at exactly 0, then up the other side at the in rate.
-  a.step(LEAN_RIGHT, 10);
+  a.step(LEAN_RIGHT, 20);
   assert.equal(a.state.lean, 1);
   let prev = 1;
   let zeros = 0;
@@ -1596,14 +1596,14 @@ test('lean: the keys blend it in over LEAN_IN_TIME and out over LEAN_OUT_TIME; t
     prev = l;
   }
   assert.equal(zeros, 1, 'exactly one tick at the centre');
-  assert.equal(full, 18, '9 ticks down, 10 up');
+  assert.equal(full, 26, '12 ticks down, 15 up');
   assert.ok(near(eyeOffset(a.state).z, -0.38, 1e-12), 'a left lean moves the eye toward -Z');
 });
 
 test('lean: none while sprinting, sliding, mantling or airborne; each sends it back to the centre at the out rate', { skip }, () => {
   // Air: from a full lean, a jump with the key held.
   const a = leanActor(arena());
-  a.step(LEAN_RIGHT, 10);
+  a.step(LEAN_RIGHT, 20);
   assert.equal(a.state.lean, 1);
   let prev = 1;
   let air = 0;
@@ -1617,7 +1617,7 @@ test('lean: none while sprinting, sliding, mantling or airborne; each sends it b
     assert.ok(!a.state.onGround);
     assert.ok(near(a.state.lean, Math.max(0, prev - LEAN_OUT), 1e-12), `airborne tick ${i}: ${prev} -> ${a.state.lean}`);
     air++;
-    if (air >= 9) assert.equal(a.state.lean, 0, `0 by the 9th airborne tick (${air})`);
+    if (air >= 12) assert.equal(a.state.lean, 0, `0 by the 12th airborne tick (${air})`);
     prev = a.state.lean;
   }
   assert.ok(landed && air > 20, `a real jump (${air} airborne ticks)`);
@@ -1649,7 +1649,7 @@ test('lean: none while sprinting, sliding, mantling or airborne; each sends it b
   // Mantle: the 1.3 m crate.
   const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
   const m = leanActor(world, 5 - MOVE.HULL_HALF - 0.1, 0, 0);
-  m.step(LEAN_RIGHT, 10);
+  m.step(LEAN_RIGHT, 20);
   assert.equal(m.state.lean, 1);
   m.step(FORWARD | JUMP | LEAN_RIGHT, 1);
   assert.ok(m.state.mantleTimer > 0, 'a mantle started');
@@ -1744,7 +1744,7 @@ test('lean: a wall cuts the lean short where the head box meets it, and it grows
   }
   // The open side leans fully; strafing away from the wall lets a right lean grow back to full.
   const a = leanActor(world);
-  a.step(LEAN_LEFT, 12);
+  a.step(LEAN_LEFT, 20);
   assert.equal(a.state.lean, -1);
   let full = false;
   for (let i = 0; i < 120 && !full; i++) {
@@ -1769,7 +1769,7 @@ test('lean: the sweep stops at a pillar the leaned head box alone would miss', {
   // A blend creeps up on the pillar a step at a time; a turn brings the whole path onto it in one tick.
   // From a full lean the other way (yaw π/2: right is −Z), the sweep, not the end box, stops it.
   const b = leanActor(world, 0, 0, 0, Math.PI / 2);
-  b.step(LEAN_RIGHT, 12);
+  b.step(LEAN_RIGHT, 20);
   assert.equal(b.state.lean, 1);
   b.cmd.yaw = -Math.PI / 4;
   b.step(LEAN_RIGHT, 1);
@@ -1783,7 +1783,7 @@ test('lean: crouched in a 1.3 m crawl space the lean still works', { skip }, () 
   const a = actor(world, 2, 0, 0);
   a.step(FORWARD | CROUCH, 150);
   assert.ok(a.state.x > 6 && a.state.x < 8.5 && !canStand(a.state, world), `inside the crawl space (x ${a.state.x})`);
-  a.step(CROUCH | LEAN_RIGHT, 12);
+  a.step(CROUCH | LEAN_RIGHT, 20);
   assert.equal(a.state.lean, 1, 'the crouched head box (top 1.05 + 0.15 m) fits under the 1.3 m roof');
 });
 

@@ -2769,8 +2769,8 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     - `leanRoll(lean) = −(LEAN_ROLL_DEG·π/180)·(t/2 + leanAmount(t)/2)` with `t = min(1, |lean|)`
       and lean's sign, radians, in the camera rig's convention (positive raises the right side): a
       right lean rolls negative. Half the linear blend and half the eased one: the eased offset
-      barely moves on the first ticks (2% after one), so the roll, which the eye reads as the lean,
-      starts at once (6% after one) and is as quick out as in. Visual only (the camera, the scope
+      barely moves on the first ticks (about 1% after one tick at `LEAN_IN_TIME`), so the roll, which the eye reads as the lean,
+      starts at once (about 4% after one) and is as quick out as in. Visual only (the camera, the scope
       reticle, the third-person head and gun); no hit test reads it.
     - `getEyePos(out, state)` adds `leanOffset(state.yaw, state.lean)` (a state without them reads 0),
       so the shot and throw origin (5.3), the camera (7.6) and every hit test agree.
@@ -2783,8 +2783,8 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     never crosses 0 within a tick: a side switch sits at 0 for one tick, then grows on the other
     side. So no lean grows while sprinting, sliding, mantling or airborne, and each of them
     returns the lean to the centre at the out rate (a jump keeps the key's intent: the lean grows
-    again from the landing tick). In ticks: held from the centre the lean is first 1 on the 10th
-    tick; released from 1 it is first exactly 0 on the 9th.
+    again from the landing tick). In ticks: held from the centre the lean is first 1 on the 15th
+    tick (0.24 s); released from 1 it is first exactly 0 on the 12th (0.20 s).
 
     **Wall clamp** (`clampLean`, run by `stepLean` after the blend on **every tick with `lean ≠
     0`**, on every path, not only while blending in: turning, crouching, standing or walking into
@@ -2801,7 +2801,10 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     2): only an obstacle thinner than that, grazed edge-on, can be stepped past, and even then the
     stored head box is clear. It never crosses 0 and never grows the lean.
 
-    **Speed and stamina.** Rule 1's `LEAN_SPEED_MULT`. Leaning spends no stamina and `winded`
+    **Speed and stamina.** Rule 1's `LEAN_SPEED_MULT`. Firing while leaned is not free either:
+    `computeSpread` (5.7) adds the movement term scaled by `|leanAmount(lean)|`, so a shot from a
+    fully leaned, stationary position is exactly as wide as one fired at full walk speed, and the
+    penalty settles back to 0 as the lean returns. Leaning spends no stamina and `winded`
     never blocks it; while a lean key blocks sprint the pool sees no sprint spend, so after
     `STAMINA_DELAY` it refills at the rest or walk rate by speed. A running tactical sprint ends
     on the tick a lean bit appears (it needs `sprinting`). Bots never press lean.
@@ -2846,7 +2849,7 @@ animate against; the order of evaluation inside one tick is the order of this li
 of the next tick are counted down: `canFire` is conservative (`fireCooldown <= 0`, `switchTimer
 <= 0`, …) and can still be `false` on the tick before a shot becomes possible. Use them for UI
 hints and bot decisions, never to predict the cadence of fire. `currentSpread(state)` is exactly
-what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
+what the next shot would use (speed fraction from `sqrt(vx² + vz²)`, plus the lean term of 5.2 rule 14 from `|leanAmount(state.lean)|`).
 
 1. **Timers**: `fireCooldown = max(fireCooldown - dt, -dt)`; `cycleTimer`, `burstTimer`,
    `meleeTimer`, `switchTimer` count down to 0; when `burstTimer` reaches 0,
@@ -2991,6 +2994,9 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`).
 
 At most one shot and one throw per tick. Recoil is **not** in the sim: the client kicks its view
 angles with `recoilKick` after each predicted shot and the next cmds carry the kicked angles.
+`recoilKick`'s horizontal kick is `horizontal × 1.4 × pattern[burstIndex % pattern.length] × (1 ± 0.15)`
+(the seeded jitter moves the pattern kick by at most 15% and never flips its side, so a spray is
+learnable shot by shot), times the ADS/crouch multiplier; the vertical kick is unchanged.
 
 ### 5.4 `shared/sim/playerSim.js`
 
@@ -3224,7 +3230,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/maps/reach.js`, `shared/maps/plan.js` | `spawnReachability`, `buildReachGrid`, `mapPlanSvg` (5.6) |
 | `shared/ui/tokens.css`, `shared/ui/layers.css` | design tokens and the page skeleton (10.2, 10.3) |
 | `shared/math.js` | `clamp clamp01 lerp invLerp remap smoothstep damp approach sign roundTo detSinCos detSin detCos detTan wrapAngle angleDiff lerpAngle dampAngle deg dirFromAngles rightFromYaw forwardFromYaw yawFromDir pitchFromDir v3 v3set v3copy v3add v3sub v3scale v3addScaled v3dot v3cross v3lenSq v3len v3distSq v3dist v3normalize v3lerp dist3 distPointSegment mulberry32 hash32 hash2 hash3 hashToUnit hashString randRange randInt randPick` and `PI TAU DEG2RAD RAD2DEG EPS` |
-| `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom)`, `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top)`, `meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count)`, `isBackstab(ax, az, vx, vz, victimYaw)`, `meleeDamage(kind, ax, az, vx, vz, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress, zoom = def.adsZoom)` (`zoom`: the lens step chosen on the client, 9.3 `getScopeZoom`), `nextZoomStep(def, zoom, dir)` (the step nearest `zoom`, a tie to the lower, moved by `sign(dir)` and held at the ends; `def.adsZoom` without steps), `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)`, `isHardLanding(speed)` (5.2 rule 7) |
+| `shared/ballistics.js` | `shotSeed(playerId, seq)`, `computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom, leanAmount = 0)` (`leanAmount`: `|leanAmount(state.lean)|` 0..1, the lean term of 5.2 rule 14), `spreadDirection(out, yaw, pitch, spread, seed, pellet)`, `damageAtDistance(def, dist)`, `zoneMultiplier(def, zone)`, `computeDamage(def, dist, zone, penMul)`, `meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top)`, `meleeTarget(out, world, kind, ex, ey, ez, dx, dy, dz, xs, ys, zs, crouchTs, count)`, `isBackstab(ax, az, vx, vz, victimYaw)`, `meleeDamage(kind, ax, az, vx, vz, victimYaw)` (6.4), `penetrationCost(surface, pathLength, solidPen)`, `penetrationDamageMul(powerLeft, penPower)`, `recoilKick(out, def, burstIndex, seed, adsProgress, crouched)`, `verticalFov(hFovDeg)`, `zoomedFov(vFovDeg, zoom)`, `adsFov(vFovDeg, def, adsProgress, zoom = def.adsZoom)` (`zoom`: the lens step chosen on the client, 9.3 `getScopeZoom`), `nextZoomStep(def, zoom, dir)` (the step nearest `zoom`, a tie to the lower, moved by `sign(dir)` and held at the ends; `def.adsZoom` without steps), `zoomSensitivityScale(vFovDeg, currentFovDeg)`, `throwVelocity(out, yaw, pitch, eq, pvx, pvz)`, `throwOrigin(out, ex, ey, ez, yaw)`, `explosionDamage(eq, dist, exposure)`, `flashEffect(out, eq, dist, facing, lineOfSight)`, `smokeRadiusAt(eq, age)`, `smokeAge(smoke, serverTimeMs)`, `smokeRadiusNow(smoke, serverTimeMs)`, `segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTimeMs)`, `moveSpeed(def, sprinting, crouched, adsProgress)`, `fallDamage(height)`, `isHardLanding(speed)` (5.2 rule 7) |
 | `shared/pose.js` | `eyeHeight(crouchT)`, `hullHeight(crouched)`, `getEyePos(out, state)` (the leaned eye), `hitboxLayout(out, crouchT)`, `chestHeight(crouchT)`, `headHeight(crouchT)`, `zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0, hx = 0, hy = 0, hz = 0)`, `leanAmount(lean)`, `leanOffset(out, yaw, lean)`, `leanRoll(lean)` (5.2 rule 14, 5.5) |
 | `shared/weapons.js` | `WEAPON_LIST WEAPON_IDS WEAPONS WEAPON_ANCHORS PRIMARY_IDS SECONDARY_IDS getWeapon getWeaponByIndex weaponIndex EQUIPMENT_LIST EQUIPMENT_IDS EQUIPMENT LETHAL_ID TACTICAL_IDS getEquipment getEquipmentByIndex equipmentIndex MELEE meleeParams meleeBaseParams setMeleeOverride KNIFE_WIRE_INDEX heldWeaponWireIndex heldWeaponFromWire CAUSE_IDS causeIndex causeName` |
 | `shared/economy.js` | `START_CREDITS` (800), `KILL_CREDITS` (200), `ROUND_WIN_CREDITS` (3000), `ROUND_LOSS_CREDITS` (1900), `ROUND_STREAK_CREDITS` (2400), `ROUND_STREAK_LONG_CREDITS` (2900), `STREAK_LONG` (4), `CREDIT_CAP` (9000), `BUY_SLOTS`, `PRICES`, `hasEconomy(mode)`, `kitPanelFor(mode, offline)` (which board the kit key opens: 'buy' in an economy match, 'loadout' everywhere else, and never 'buy' in an offline session), `priceOf(slot, id)`, `itemsFor(slot)`, `roundCredit(won, streak)`, `purchase(credits, price, paid)`, `capCredits(credits)` (the cap, 9000) - the economy's one table (6.9): the client shows the prices, the server charges them |
@@ -8850,7 +8856,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
 PROTOCOL_VERSION = 34                // bump when the wire layout or the state fields change (4.1)
-SIM_REVISION = 7                     // bump when simulation behaviour changes without a table change (4.1)
+SIM_REVISION = 8                     // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
 SNAPSHOT_EVERY = 2
@@ -8893,7 +8899,7 @@ MAX_CLIENT_FRAME_BYTES = 4096
 WS_CLOSE = {NORMAL: 1000, VERSION: 4001, ABUSE: 4008, SHUTDOWN: 4009}
 WS_PING_INTERVAL_MS = 2000
 WS_PING_MISSES = 5
-MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 10.3, FALL_GRAVITY_MULT: 1.3, LAND_SPEED_MULT: 0.82, LAND_SLOW_AIRTIME: 0.15, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_OUT_MULT: 1.6, STAMINA_SPRINT_TIME: 8, STAMINA_TAC_DRAIN: 3, STAMINA_TAC_MIN: 0.25, STAMINA_TAC_END: 0.125, STAMINA_JUMP: 0.1, STAMINA_MANTLE: 0.08, STAMINA_SLIDE: 0.06, STAMINA_DELAY: 0.9, STAMINA_REST_TIME: 4.5, STAMINA_WALK_TIME: 6.5, STAMINA_RESUME: 0.3, LEAN_DIST: 0.38, LEAN_DROP: 0.04, LEAN_ROLL_DEG: 11, LEAN_IN_TIME: 0.16, LEAN_OUT_TIME: 0.14, LEAN_SPEED_MULT: 0.85, LEAN_HEAD_HALF: 0.15, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
+MOVE = {HULL_HALF: 0.35, HULL_STAND: 1.8, HULL_CROUCH: 1.2, EYE_STAND: 1.62, EYE_CROUCH: 1.05, CROUCH_TIME: 0.16, WALK_SPEED: 4.6, SPRINT_SPEED: 6.9, CROUCH_SPEED: 2.4, BACK_MULT: 0.85, STRAFE_MULT: 0.92, ACCEL_GROUND: 40, DECEL_GROUND: 46, ACCEL_AIR: 6, GRAVITY: 20, JUMP_VELOCITY: 6.6, TERMINAL_VELOCITY: 45, STEP_UP: 0.45, SLIDE_TIME: 0.9, SLIDE_SPEED: 9, SLIDE_END_SPEED: 4.4, SLIDE_COOLDOWN: 0.8, SLIDE_MIN_SPEED: 5, FALL_SAFE: 5, FALL_LETHAL: 14, STRIDE_WALK: 1.55, STRIDE_SPRINT: 2.05, STRIDE_CROUCH: 1.25, HARD_LANDING_SPEED: 10.3, FALL_GRAVITY_MULT: 1.3, LAND_SPEED_MULT: 0.82, LAND_SLOW_AIRTIME: 0.15, TAC_SPRINT_MULT: 1.2, TAC_SPRINT_OUT_MULT: 1.6, STAMINA_SPRINT_TIME: 8, STAMINA_TAC_DRAIN: 3, STAMINA_TAC_MIN: 0.25, STAMINA_TAC_END: 0.125, STAMINA_JUMP: 0.1, STAMINA_MANTLE: 0.08, STAMINA_SLIDE: 0.06, STAMINA_DELAY: 0.9, STAMINA_REST_TIME: 4.5, STAMINA_WALK_TIME: 6.5, STAMINA_RESUME: 0.3, LEAN_DIST: 0.38, LEAN_DROP: 0.04, LEAN_ROLL_DEG: 11, LEAN_IN_TIME: 0.24, LEAN_OUT_TIME: 0.2, LEAN_SPEED_MULT: 0.85, LEAN_HEAD_HALF: 0.15, MANTLE_MIN: 0.5, MANTLE_MAX: 1.6, MANTLE_MAX_AIR: 1, MANTLE_TOP: 1.55, MANTLE_PROBE: 0.3, MANTLE_REACH: 0.85, MANTLE_TIME: 0.1, MANTLE_TIME_PER_M: 0.2, MANTLE_FORWARD_TIME: 0.2, MANTLE_EXIT_SPEED: 2.5, MANTLE_MIN_AIR: 0.1, MANTLE_AIR_VY: 3, MANTLE_CATCH_VY: 8, MANTLE_PROBE_H: 0.02, MANTLE_AIR_MARGIN: 0.05, MANTLE_TOP_SLACK: 0.002}
 HEALTH_MAX = 100
 REGEN_DELAY = 5
 REGEN_RATE = 25

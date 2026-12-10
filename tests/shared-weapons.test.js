@@ -179,8 +179,17 @@ test('spread: deterministic, unit length, inside the cone, tighter when aiming',
     assert.ok(computeSpread(w, 0, 0, true, true, 0) < hip);
     assert.ok(computeSpread(w, 0, 0, true, false, 0.01) > hip);
     assert.ok(computeSpread(w, 0.5, 0, true, false, 0) < hip && computeSpread(w, 0.5, 0, true, false, 0) > ads);
+    // Lean (owner 2026-11-21): fully leaned stationary fire pays the moving penalty; no lean (the
+    // default) is exactly the old cone, and the term clamps like the speed fraction.
+    const moveTerm = (adsF) => (computeSpread(w, adsF, 1, true, false, 0) - computeSpread(w, adsF, 0, true, false, 0));
+    assert.equal(computeSpread(w, 0, 0, true, false, 0, 1), computeSpread(w, 0, 1, true, false, 0), `${w.id}: full lean = full move at the hip`);
+    assert.equal(computeSpread(w, 1, 0, true, false, 0, 1), computeSpread(w, 1, 1, true, false, 0), `${w.id}: full lean = full move aiming`);
+    assert.ok(Math.abs(computeSpread(w, 0, 0, true, false, 0, 0.5) - (hip + moveTerm(0) * 0.5)) < 1e-12, `${w.id}: half lean pays half the move term`);
+    assert.ok(computeSpread(w, 0, 0, true, false, 0, 1) > hip && computeSpread(w, 0, 0, true, false, 0, 2) === computeSpread(w, 0, 0, true, false, 0, 1), `${w.id}: lean factor clamps to 1`);
+    assert.ok(computeSpread(w, 0, 0, true, false, 0, -1) === hip, `${w.id}: a negative lean amount clamps to 0`);
   }
   assert.equal(computeSpread(WEAPONS.longbow, 1, 0, true, false, 0), 0, 'a steady scoped sniper is perfectly accurate');
+  assert.ok(computeSpread(WEAPONS.longbow, 1, 0, true, false, 0, 1) > 0, 'but leaned, a scoped sniper pays the move penalty instead of leaning for free accuracy');
 });
 
 test('penetration: thin wood, sheet metal and plaster pass; concrete never; crates are hollow', () => {
@@ -217,6 +226,11 @@ test('recoil kicks up, is deterministic and softer when aiming or crouched', () 
       assert.deepEqual(a, b);
       assert.ok(a.pitch > 0, `${w.id} shot ${i} kicks up`);
       assert.ok(Math.abs(a.yaw) <= w.recoil.horizontal * 2 + 1e-12);
+      // Horizontal follows the weapon's pattern by burst index; the seeded jitter may move it by
+      // at most 15% of the pattern kick (it used to be an additive +-0.6 on a +-1.4 pattern).
+      const bias = w.recoil.pattern[i % w.recoil.pattern.length];
+      const patternYaw = w.recoil.horizontal * bias * 1.4;
+      assert.ok(Math.abs(a.yaw - patternYaw) <= Math.abs(patternYaw) * 0.15 + 1e-12, `${w.id} shot ${i}: yaw ${a.yaw} vs pattern ${patternYaw}`);
       assert.ok(a.pitch <= w.recoil.vertical * 1.1 * Math.max(...w.recoil.climb) + 1e-12);
       recoilKick(b, w, i, shotSeed(2, i + 1), 1, true);
       assert.ok(b.pitch < a.pitch);

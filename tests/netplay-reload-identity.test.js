@@ -69,6 +69,11 @@
 // `pred`/`server` streams of both guns (PlayerState.downed returns: 74 wire elements); rewritten with
 // RELOAD_GOLDEN=write, the sent bytes, the ammo and the events came out as before (leaf-diff: buildId,
 // protocol, pred and server streams alone).
+// 2026-12-10 (lean/recoil tuning, PROTOCOL 34, SIM_REVISION 8): `buildId`, `sent`, `aim`, `pred`,
+// `server` and `local` again (both guns): SIM_REVISION 8 in BUILD_ID, and the tighter horizontal
+// recoil pattern, which moves the kicked aim angles the firing script carries in its cmds;
+// rewritten with RELOAD_GOLDEN=write, the protocol, the server events, the ammo and the cam came
+// out as before (leaf-diff: those streams alone).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -304,12 +309,13 @@ for (const gun of GUNS) {
     assert.equal(got.digest.local, g.digest.local, "the client's own reload, fire, switch and melee events");
     assert.deepEqual(got.reloads, g.reloads, 'every reload start, insert, end and cancel');
     assert.equal(got.corrections, g.corrections, 'the server agreed as often');
-    // ...and what is drawn is not main's: a seat nudges the camera, from the first reload on and
-    // never before it.
+    // ...and what is drawn is not main's: a seat nudges the camera, and since the lean/recoil
+    // tuning (SIM_REVISION 8) the recoil yaw itself differs, so the camera parts from main's at
+    // the first shot (the script fires before its first reload) and never before it.
     assert.notEqual(got.digest.cam, g.digest.cam, "the drawn camera differs from main's");
     const firstCam = got.chunks.cam.findIndex((h, i) => h !== g.chunks.cam[i]);
-    const firstReload = r.ammo.findIndex((a) => a[5] !== RELOAD.NONE);
-    assert.ok(firstCam >= Math.floor(firstReload / CHUNK), `the camera is main's until the first reload (chunk ${firstCam}, reload at frame ${firstReload})`);
+    const firstShot = r.ammo.findIndex((a) => a[2] < def.magSize);
+    assert.ok(firstShot >= 0 && firstCam >= Math.floor(firstShot / CHUNK), `the camera is main's until the first shot (chunk ${firstCam}, shot at frame ${firstShot})`);
   });
 }
 

@@ -200,9 +200,9 @@ test('lean helpers: eased amount, eye offset along the right vector, roll; the e
 test('lean roll: the camera tilts from the first tick, the eye offset keeps its ease; symmetric in and out', () => {
   const full = (11 * Math.PI) / 180;
   const share = (lean) => -leanRoll(lean) / full;
-  // One tick of a blend from the centre (LEAN_IN_TIME is 9.6 ticks): the quadratic ease alone moved 2%.
-  const tick = 1 / 9.6;
-  assert.ok(share(tick) >= 0.06, `the roll answers the key on its first tick: ${share(tick).toFixed(3)}`);
+  // One tick of a blend from the centre (LEAN_IN_TIME is 14.4 ticks): the quadratic ease alone moved under 1%.
+  const tick = DT / MOVE.LEAN_IN_TIME;
+  assert.ok(share(tick) >= 0.035, `the roll answers the key on its first tick: ${share(tick).toFixed(3)}`);
   assert.ok(share(tick) > 2.5 * leanAmount(tick), 'faster than the eye offset at the start');
   assert.ok(Math.abs(share(0.5) - 0.5) < 1e-12, 'half way at half the blend');
   for (const t of [0.1, 0.25, 0.4]) assert.ok(Math.abs(share(t) + share(1 - t) - 1) < 1e-12, `as quick out of a lean as into it (${t})`);

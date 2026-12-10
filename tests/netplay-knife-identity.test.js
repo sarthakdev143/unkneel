@@ -73,6 +73,10 @@
 // (PlayerState.downed returns: 74 wire elements, so every predicted and server state frame serializes
 // differently); rewritten with KNIFE_GOLDEN=write, every other stream hash, the melee numbers and the
 // events came out as before (leaf-diff: buildId, pred and server streams alone).
+// 2026-12-10 (lean/recoil tuning, PROTOCOL 34, SIM_REVISION 8): `buildId` only again, for the lean
+// times, the lean spread penalty and the +-15% horizontal recoil pattern (BUILD_ID hashes the
+// constants); rewritten with KNIFE_GOLDEN=write, every stream hash came out as before (leaf-diff:
+// buildId alone; the cam kept as main's snapshot).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

@@ -16,7 +16,7 @@ import { BUTTON, RELOAD, EQUIP_PHASE, EQUIP_KIND, MOVE, FIRE_BUFFER, AUTO_RELOAD
 import { MELEE, EQUIPMENT, LETHAL_ID, meleeParams } from '../weapons.js';
 import { heldGunDef } from '../playerState.js';
 import { computeSpread, shotSeed, throwOrigin, throwVelocity } from '../ballistics.js';
-import { getEyePos, hullHeight } from '../pose.js';
+import { getEyePos, hullHeight, leanAmount } from '../pose.js';
 
 /** @typedef {import('../types.js').PlayerState} PlayerState */
 /** @typedef {import('../types.js').InputCmd} InputCmd */
@@ -447,7 +447,8 @@ export function currentSpread(state) {
   const def = heldGunDef(state);
   if (def === null) return 0; // the knife fires nothing
   const speed = Math.sqrt(state.vx * state.vx + state.vz * state.vz) / (MOVE.WALK_SPEED * def.mobility);
-  return computeSpread(def, state.adsProgress, speed, state.onGround, state.crouched, state.bloom);
+  const lean = leanAmount(state.lean);
+  return computeSpread(def, state.adsProgress, speed, state.onGround, state.crouched, state.bloom, lean < 0 ? -lean : lean);
 }
 
 /**

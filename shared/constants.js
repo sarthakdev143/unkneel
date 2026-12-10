@@ -85,8 +85,11 @@ export const PROTOCOL_VERSION = 34;
  *    PFLAG.DOWNED bit are out), so a player who is hit hard is eliminated as in every other mode
  * 7: teammate revive: a downed player kneels (5.4 rule 2a: FIRE|ADS|RELOAD kept, CROUCH forced,
  *    sidearm forced), so the sim holds a downed state again, but only a teammate's channel clears it
+ * 8: lean/fire tuning (owner 2026-11-21): LEAN_IN_TIME / LEAN_OUT_TIME slowed, a lean spread
+ *    penalty in computeSpread (5.7), and recoilKick's horizontal jitter tightened to +-15% of
+ *    the weapon pattern (ballistics behaviour, no table or wire change)
  */
-export const SIM_REVISION = 7;
+export const SIM_REVISION = 8;
 
 // ---------------------------------------------------------------- time ----
 export const TICK_RATE = 60;
@@ -295,8 +298,8 @@ export const MOVE = Object.freeze({
   LEAN_DIST: 0.38,
   LEAN_DROP: 0.04,
   LEAN_ROLL_DEG: 11,
-  LEAN_IN_TIME: 0.16,
-  LEAN_OUT_TIME: 0.14,
+  LEAN_IN_TIME: 0.24,
+  LEAN_OUT_TIME: 0.2,
   LEAN_SPEED_MULT: 0.85, // the wish speed on a ground tick with a lean direction held
   LEAN_HEAD_HALF: 0.15,
   // Mantle: JUMP + FORWARD at a ledge climbs onto it (CONTRACT 5.2 rule 12).

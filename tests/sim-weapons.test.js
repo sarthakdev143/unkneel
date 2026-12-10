@@ -794,7 +794,7 @@ test('shots carry the cmd, the eye, a reproducible seed and exactly the spread s
 
 test('a shot leaves from the leaned eye', { skip }, () => {
   const a = actor('kr7');
-  a.step(BUTTON.LEAN_RIGHT, 12);
+  a.step(BUTTON.LEAN_RIGHT, 20);
   assert.equal(a.state.lean, 1);
   a.step(BUTTON.LEAN_RIGHT | FIRE, 1);
   assert.ok(a.out.fired);
@@ -802,6 +802,34 @@ test('a shot leaves from the leaned eye', { skip }, () => {
   const eye = getEyePos({ x: 0, y: 0, z: 0 }, a.state);
   assert.deepEqual([shot.ox, shot.oy, shot.oz], [eye.x, eye.y, eye.z], 'the shot origin is getEyePos, the leaned eye');
   assert.ok(Math.abs(shot.oz - a.state.z - 0.38) <= 1e-12, `facing +X a right lean puts the eye 0.38 m toward +Z (${shot.oz - a.state.z})`);
+});
+
+test('lean: firing while leaned pays the moving spread penalty, and it settles as the lean returns', { skip }, () => {
+  const a = actor('kr7');
+  a.step(0, 40);
+  const unleaned = currentSpread(a.state);
+  a.state.lean = 1;
+  const leaned = currentSpread(a.state);
+  assert.ok(leaned > unleaned, 'currentSpread reads the lean');
+  assert.ok(Math.abs(leaned - computeSpread(WEAPONS.kr7, a.state.adsProgress, 0, a.state.onGround, a.state.crouched, a.state.bloom, 1)) < 1e-15, 'full lean = the move term at full');
+  a.state.lean = -1;
+  assert.equal(currentSpread(a.state), leaned, 'either side pays the same');
+  a.state.lean = 0;
+  assert.equal(currentSpread(a.state), unleaned, 'centred again: no penalty');
+  // Through the real step: hold the lean key until it is full, then fire stationary.
+  const b = actor('kr7');
+  b.step(0, 40);
+  const still = currentSpread(b.state);
+  b.step(BUTTON.LEAN_LEFT, 20);
+  assert.equal(b.state.lean, -1);
+  b.step(BUTTON.LEAN_LEFT | FIRE, 1);
+  assert.ok(b.out.fired);
+  assert.ok(b.out.shot.spread > still, `a leaned shot is wider than a still centred one (${b.out.shot.spread} vs ${still})`);
+  // Releasing the key returns the lean (and the penalty with it) at the out rate.
+  const wide = currentSpread(b.state);
+  b.step(0, 20);
+  assert.equal(b.state.lean, 0);
+  assert.ok(currentSpread(b.state) < wide, 'the penalty left with the lean');
 });
 
 test('lean: a shot from a leaned eye hits a target only reachable from the lean (traceBullet, then rayVsPlayer, as resolveShot does)', { skip }, () => {
@@ -839,10 +867,10 @@ test('lean: a shot from a leaned eye hits a target only reachable from the lean 
   }
   const leaned = actor('longbow', { world });
   leaned.step(ADS, ticks(1));
-  leaned.step(ADS | BUTTON.LEAN_RIGHT, 12);
+  leaned.step(ADS | BUTTON.LEAN_RIGHT, 20);
   assert.equal(leaned.state.lean, 1);
   const from = fireAt(leaned, BUTTON.LEAN_RIGHT);
-  assert.equal(from.spread, 0, 'aimed in: no spread');
+  assert.ok(Math.abs(from.spread - def.adsMoveSpread) < 1e-15, `aimed in and fully leaned: the move penalty, not the scoped zero (${from.spread})`);
   assert.ok(from.got && from.zone === ZONE.HEAD, `the leaned eye sees past the wall: ${JSON.stringify(from)}`);
   // The same aim from an unleaned eye ends in the wall.
   const upright = actor('longbow', { world });

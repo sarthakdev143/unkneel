@@ -35,17 +35,22 @@ export function shotSeed(playerId, seq) {
  * @param {boolean} onGround
  * @param {boolean} crouched
  * @param {number} bloom PlayerState.bloom (radians)
+ * @param {number} [leanAmount] |leanAmount(state.lean)|, 0..1 (clamped): a lean holds the body
+ *   off-centre, so it pays the same term as movement at that fraction — fully leaned stationary
+ *   fire is exactly as wide as fully moving fire, and it settles as the lean returns (5.2 rule 14)
  * @returns {number}
  */
-export function computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom) {
+export function computeSpread(def, adsProgress, speedFrac, onGround, crouched, bloom, leanAmount = 0) {
   const a = clamp01(adsProgress);
   const hip = def.hipSpread * (crouched ? def.crouchSpreadMult : 1);
   const base = lerp(hip, def.adsSpread, a);
-  const move = lerp(def.moveSpread, def.adsMoveSpread, a) * clamp01(speedFrac);
+  const moveTerm = lerp(def.moveSpread, def.adsMoveSpread, a);
+  const move = moveTerm * clamp01(speedFrac);
+  const lean = moveTerm * clamp01(leanAmount);
   const air = onGround ? 0 : def.airSpread;
   const bl = bloom * lerp(1, def.adsBloomMult, a);
   const pellet = def.pelletSpread * lerp(1, 0.85, a);
-  return base + move + air + bl + pellet;
+  return base + move + lean + air + bl + pellet;
 }
 
 /**
@@ -279,7 +284,9 @@ export function recoilKick(out, def, burstIndex, seed, adsProgress, crouched) {
   const jitterH = hashToUnit(hash2(seed, 0x52)) * 2 - 1;
   const mult = lerp(1, r.adsMult, clamp01(adsProgress)) * (crouched ? r.crouchMult : 1);
   out.pitch = r.vertical * climb * jitterV * mult;
-  out.yaw = r.horizontal * (bias * 1.4 + jitterH * 0.6) * mult;
+  // Horizontal follows the weapon's pattern at this burst index (the spray is learnable and
+  // pullable); the seeded jitter may only move that kick by +-15%, never flip its side.
+  out.yaw = r.horizontal * bias * 1.4 * (1 + jitterH * 0.15) * mult;
   return out;
 }
 
