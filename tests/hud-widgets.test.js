@@ -47,6 +47,11 @@ test('the HUD keeps its drawn size in a laptop browser window and shrinks in sma
   assert.ok(small > 0.74 && small < 0.76, `an 800 x 450 window: ${small}`);
   assert.equal(hudScaleFor(560, 315), 0.55, 'never below the floor');
   assert.equal(hudScaleFor(7680, 4320), 2.4, 'nor above the ceiling');
+  // The touch floor (coarse pointer, measure() in ui/hud/index.js): a landscape phone's small
+  // height holds ~0.8 instead of 0.55, so labels are not 7-8 px; desktop keeps 0.55 above.
+  assert.equal(hudScaleFor(560, 315, 0.8), 0.8, 'a raised floor holds on a tiny canvas');
+  assert.equal(hudScaleFor(800, 450, 0.8), 0.8, 'and where the window alone would give 0.75');
+  assert.equal(hudScaleFor(1366, 768, 0.8), 1, 'a full-size canvas is untouched by the floor');
 });
 
 const NAMES = ['', 'Vasquez', 'Okafor', 'Reyes', 'Marlow', 'Lindqvist', 'Tanaka'];

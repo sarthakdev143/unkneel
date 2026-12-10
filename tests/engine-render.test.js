@@ -96,10 +96,19 @@ test('auto: software, unknown and weak integrated GPUs are low, strong integrate
     'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)': 'medium',
     'Mesa Intel(R) Xe Graphics (TGL GT2)': 'medium',
     'Apple M1': 'medium',
-    'ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)': 'medium',
+    // A bare Radeon(TM) Graphics string names Vega iGPUs too: weak integrated, not medium.
+    'ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)': 'low',
+    // RX Vega is an integrated part sharing the discrete prefix: the digits decide.
+    'AMD Radeon RX Vega 8': 'low',
+    'ANGLE (AMD, Radeon RX Vega 8 Direct3D11 vs_5_0 ps_5_0, D3D11)': 'low',
+    // AMD's numbered RDNA iGPUs stay strong integrated.
+    'AMD Radeon(TM) 780M': 'medium',
+    'ANGLE (AMD, AMD Radeon(TM) 780M Direct3D11 vs_5_0 ps_5_0, D3D11)': 'medium',
     'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)': 'high',
     'GeForce GTX 980, or similar': 'high',
     'ANGLE (AMD, AMD Radeon RX 6600 XT Direct3D11 vs_5_0 ps_5_0, D3D11)': 'high',
+    'AMD Radeon RX 6600': 'high',
+    'AMD Radeon RX 7900 XTX': 'high',
     'ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)': 'high',
   };
   for (const [gpu, expected] of Object.entries(cases)) assert.equal(classifyGpu(gpu), expected, gpu || '(empty)');

@@ -10,6 +10,15 @@
   }
 }
 
+/* iOS Safari zooms a focused field whose text is under 16 px: on a coarse pointer every shell
+   input (chat, name, code fields) is at least 16 px, so focusing one never zooms the page. */
+@media (pointer: coarse) {
+  input,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 
 /* The shell is laid out for a 1440 x 960 canvas. On larger viewports the root
    carries a scale factor (--sh-k, written by index.js) and re-declares the size

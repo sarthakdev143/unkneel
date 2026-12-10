@@ -7,6 +7,8 @@ const TOUCH_BUTTONS = [
   ['ads', 'Aim down sights', 'ads'], ['jump', 'Jump', 'jump'], ['crouch', 'Crouch', 'crouch'], ['reload', 'Reload', 'reload'],
   ['swap', 'Swap weapon', 'swap-target'], ['melee', 'Knife', 'melee'], ['tactical', 'Tactical', 'tactical'], ['lethal', 'Frag', 'lethal'],
   ['leanLeft', 'Lean left', 'lean-left'], ['leanRight', 'Lean right', 'lean-right'], ['scoreboard', 'Scoreboard', 'scoreboard'], ['pause', 'Pause', 'pause'],
+  // Chat on touch (core/input press() already routes chat_all to INPUT_ACTION; the layer hides while chat is open).
+  ['chat_all', 'Chat', 'chat'],
 ];
 
 /**
@@ -53,6 +55,12 @@ export const TOUCH_GLYPHS = {
     ['circle', { cx: 6, cy: 16, r: 0.5 }],
   ],
   pause: [['path', { d: 'M8 5v14M16 5v14' }]],
+  // Chat is a speech bubble with its tail and two lines; swap is two opposed arrows.
+  chat_all: [
+    ['path', { d: 'M4 4h16v11H9.5L4 19V4Z' }],
+    ['path', { d: 'M8 8.5h8M8 12h5' }],
+  ],
+  swap: [['path', { d: 'M7 8h10M14.5 4.5 18 8l-3.5 3.5M17 16H7M9.5 12.5 6 16l3.5 3.5' }]],
 };
 
 /** A new <svg> drawing the icon of a touch action (the buttons, and the controls card's legend). */
@@ -72,7 +80,8 @@ export function touchGlyph(action, parent = null) {
 }
 
 function addGlyph(button, action) {
-  if (action === 'swap') return;
+  // Swap included: its target sits over the weapon panel at low opacity (hudTouch.css), so the
+  // glyph is how a touch player knows the panel itself is the button.
   touchGlyph(action, button);
 }
 
@@ -130,6 +139,11 @@ export function createTouchControls(hud) {
   rotate.setAttribute('aria-live', 'polite');
   rotateIcon(rotate);
   h('div', 'hud-touch__rotate-line', rotate, 'Turn your phone sideways to play');
+  // A phone whose rotation is locked (or a player who simply prefers portrait): "Play anyway"
+  // sets the session flag (is-portrait-ok, on this layer and the document) that hudTouch.css
+  // reads to lift the cover. Handled in onPointerDown below, before any look/move zone.
+  const playAnyway = h('button', 'hud-touch__rotate-anyway', rotate, 'Play anyway');
+  playAnyway.type = 'button';
   const coverPause = h('button', 'hud-touch__button hud-touch__button--pause hud-touch__rotate-pause', rotate);
   coverPause.type = 'button';
   coverPause.setAttribute('aria-label', 'Pause');
@@ -143,6 +157,12 @@ export function createTouchControls(hud) {
   let shown = false;
   let panelBlocking = false;
   let chatOpen = false;
+  /** The player chose "Play anyway" in portrait: the cover stays lifted for this session. */
+  let portraitOk = false;
+  /** placeSwap() is work (two rects): it runs only when one of these says the weapon panel moved. */
+  let swapDirty = true;
+  let lastHudSizeVars = '';
+  let swapObserver = null;
   // Set only after fullscreen succeeds. A refusal leaves it clear so the next gesture retries.
   let immersiveRequested = false;
   let fullscreenPending = false;
@@ -225,9 +245,27 @@ export function createTouchControls(hud) {
     return e.pointerType === 'mouse';
   }
 
+  function playAnywayNow() {
+    if (portraitOk) return;
+    portraitOk = true;
+    root.classList.add('is-portrait-ok');
+    hud.root.classList?.add?.('is-portrait-ok');
+    const doc = ctx.dom.app?.ownerDocument;
+    try {
+      doc?.body?.classList?.add?.('is-portrait-ok');
+    } catch {
+      // A document without a body (a test fake): the layer's own class above is the gate.
+    }
+  }
+  playAnyway.addEventListener?.('click', playAnywayNow);
+
   function onPointerDown(e) {
     if (!shown || mousePointer(e)) return;
     e.preventDefault();
+    if (e.target.closest?.('.hud-touch__rotate-anyway')) {
+      playAnywayNow();
+      return;
+    }
     const button = e.target.closest?.('[data-touch-action]');
     const id = e.pointerId;
     if (button) {
@@ -315,18 +353,39 @@ export function createTouchControls(hud) {
   win.addEventListener?.('blur', stopPointers);
   fullscreenDoc?.addEventListener?.('fullscreenchange', onFullscreenChange);
 
+  function onResize() {
+    swapDirty = true;
+  }
+  win.addEventListener?.('resize', onResize);
+
+  /**
+   * Place the swap target over the weapon panel. Costs two rects, so update() calls it only
+   * when swapDirty (shown again, the touch size or a HUD size var changed, a resize, or the
+   * weapon panel itself resized under a ResizeObserver). Returns false while there is no panel
+   * to measure yet, which keeps the dirty flag set for the next frame.
+   */
   function placeSwap() {
     const weapon = hud.root.querySelector?.('.hud-weapon');
-    if (!swapButton || !weapon || typeof weapon.getBoundingClientRect !== 'function') return;
-    if (typeof hud.root.getBoundingClientRect !== 'function') return;
+    if (!swapButton || !weapon || typeof weapon.getBoundingClientRect !== 'function') return false;
+    if (typeof hud.root.getBoundingClientRect !== 'function') return false;
+    if (!swapObserver && typeof ResizeObserver === 'function') {
+      try {
+        swapObserver = new ResizeObserver(() => {
+          swapDirty = true;
+        });
+        swapObserver.observe(weapon);
+      } catch {
+        swapObserver = null;
+      }
+    }
     const weaponRect = weapon.getBoundingClientRect();
     const rootRect = hud.root.getBoundingClientRect();
-    if (!weaponRect || !(weaponRect.width > 0) || !(weaponRect.height > 0)) return;
+    if (!weaponRect || !(weaponRect.width > 0) || !(weaponRect.height > 0)) return false;
     const width = Math.round(weaponRect.width + 24);
     const height = Math.round(weaponRect.height + 24);
     const left = Math.round((weaponRect.left - (rootRect.left || 0)) + weaponRect.width / 2);
     const top = Math.round((weaponRect.top - (rootRect.top || 0)) + weaponRect.height / 2);
-    if (width === swapW && height === swapH && left === swapL && top === swapT) return;
+    if (width === swapW && height === swapH && left === swapL && top === swapT) return true;
     swapW = width;
     swapH = height;
     swapL = left;
@@ -337,6 +396,7 @@ export function createTouchControls(hud) {
     swapButton.style.top = `${top}px`;
     swapButton.style.bottom = 'auto';
     swapButton.style.transform = 'translate(-50%, -50%)';
+    return true;
   }
 
   return {
@@ -352,10 +412,19 @@ export function createTouchControls(hud) {
         hud.root.classList.toggle('is-touch', shown);
         root.classList.toggle('is-hidden', !shown);
         if (!shown) stopPointers();
+        else swapDirty = true;
       }
-      if (shown) placeSwap();
       const size = ctx.settings.get('touchButtonSize') ?? 64;
       const opacity = ctx.settings.get('touchButtonOpacity') ?? 0.72;
+      // The HUD size vars move the weapon panel without any touch setting changing: reading the
+      // two custom properties costs no layout, unlike the rects placeSwap() would spend.
+      const hudSizeVars = `${hud.root.style?.getPropertyValue?.('--hud-size') || ''}|${hud.root.style?.getPropertyValue?.('--hud-k') || ''}`;
+      if (hudSizeVars !== lastHudSizeVars) {
+        lastHudSizeVars = hudSizeVars;
+        swapDirty = true;
+      }
+      if (size !== lastSize) swapDirty = true;
+      if (shown && swapDirty && placeSwap()) swapDirty = false;
       if (size !== lastSize) {
         lastSize = size;
         root.style.setProperty('--touch-size', `${size}px`);
@@ -377,6 +446,9 @@ export function createTouchControls(hud) {
       root.removeEventListener('lostpointercapture', onPointerEnd);
       root.removeEventListener('touchend', onTouchEnd);
       win.removeEventListener?.('blur', stopPointers);
+      win.removeEventListener?.('resize', onResize);
+      swapObserver?.disconnect?.();
+      swapObserver = null;
       fullscreenDoc?.removeEventListener?.('fullscreenchange', onFullscreenChange);
       root.remove();
     },

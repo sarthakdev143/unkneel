@@ -46,7 +46,9 @@ export const DETAIL = Object.freeze({
 });
 
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/;
-const DISCRETE = /geforce|nvidia|quadro|rtx|gtx|titan|radeon\s*(rx|pro|r9|r7 [23]|hd [5-9]\d{3})|radeon\(tm\)\s*(rx|pro)|\barc\b|firepro|tesla/;
+// AMD discrete names its cards `Radeon RX <4 digits>` (RX 6600, RX 7900 XT): the digits are
+// required, because `Radeon RX Vega 8` is an integrated Vega part sharing the prefix.
+const DISCRETE = /geforce|nvidia|quadro|rtx|gtx|titan|radeon\s*(rx\s*\d{4}|pro|r9|r7 [23]|hd [5-9]\d{3})|radeon\(tm\)\s*(rx\s*\d{4}|pro)|\barc\b|firepro|tesla/;
 const INTEGRATED = /intel|iris|uhd|hd graphics|radeon|vega|adreno|mali|powervr|apple|videocore|tegra/;
 /**
  * Integrated GPUs strong enough for the medium preset: Intel Iris Xe, Apple
@@ -55,7 +57,9 @@ const INTEGRATED = /intel|iris|uhd|hd graphics|radeon|vega|adreno|mali|powervr|a
  * PBR lighting, and starts on low (measured: an HD 4000 spends ~65 ms on one
  * medium frame at 1034x557).
  */
-const STRONG_INTEGRATED = /iris\(r\)? xe|iris xe|\bxe graphics|apple (m\d|gpu)|radeon(\(tm\))? (680|780|880|890)m|radeon\(tm\) graphics/;
+// No bare `Radeon(TM) Graphics` here: that string names Vega iGPUs too (weak, fill-bound), so
+// only AMD's numbered RDNA iGPUs (680M/780M/880M/890M) count as strong.
+const STRONG_INTEGRATED = /iris\(r\)? xe|iris xe|\bxe graphics|apple (m\d|gpu)|radeon(\(tm\))? (680|780|880|890)m/;
 
 /**
  * The preset `auto` starts from (CONTRACT 9.4): software renderers, unknown

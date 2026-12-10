@@ -28,11 +28,18 @@ const HOLD_HEIGHT = 600;
 const HOLD_WIDTH = 1024;
 const MIN_SCALE = 0.55;
 const MAX_SCALE = 2.4;
+/**
+ * The floor on a coarse-pointer (touch) canvas: at the small heights a landscape phone gives
+ * the 0.55 floor shrinks HUD labels to unreadable 7-8 px, so touch holds ~0.8 (desktop keeps
+ * MIN_SCALE). The HUD's measure() passes it only under `(pointer: coarse)`.
+ */
+export const HUD_TOUCH_MIN_SCALE = 0.8;
 
-/** The HUD scale for a canvas of w x h CSS pixels. */
-export function hudScaleFor(w, h) {
+/** The HUD scale for a canvas of w x h CSS pixels; `minScale` raises the small-window floor. */
+export function hudScaleFor(w, h, minScale = MIN_SCALE) {
+  const floor = Number.isFinite(minScale) ? Math.max(MIN_SCALE, minScale) : MIN_SCALE;
   const below = Math.min(h / HOLD_HEIGHT, w / HOLD_WIDTH);
-  if (below < 1) return Math.max(MIN_SCALE, below);
+  if (below < 1) return Math.max(floor, below);
   return Math.min(MAX_SCALE, Math.max(1, Math.min(h / DESIGN_HEIGHT, w / DESIGN_WIDTH)));
 }
 

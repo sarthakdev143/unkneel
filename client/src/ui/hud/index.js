@@ -15,7 +15,7 @@ import { kitPanelFor } from '../../../../shared/economy.js';
 import { PHASE, TEAM, KNIFE_SLOT, MODE } from '../../../../shared/constants.js';
 import { WEAPONS, MELEE } from '../../../../shared/weapons.js';
 import { heldGunDef } from '../../../../shared/playerState.js';
-import { hudSizeScale, hudScaleFor } from '../../../../shared/hudSize.js';
+import { hudSizeScale, hudScaleFor, HUD_TOUCH_MIN_SCALE } from '../../../../shared/hudSize.js';
 import { aimFeel, scopeAlpha } from '../../../../shared/aimFeel.js';
 import { h, flag, opacityCell, pulse, textCell, scaleCell, boundKey } from './util.js';
 import { createScope } from './scope.js';
@@ -34,6 +34,7 @@ import { createVitals } from './vitals.js';
 import { createWeapon } from './weapon.js';
 import { createChat } from './chat.js';
 import { createDeathCard } from './deathCard.js';
+import { createSpectate } from './spectate.js';
 import { createScoreboard } from './scoreboard.js';
 import { createControlsCard } from './controlsCard.js';
 import { createGuidePrompt } from './guide.js';
@@ -199,7 +200,10 @@ export function createHud() {
     const canvas = ctx.dom.canvas;
     const w = (canvas && canvas.clientWidth) || window.innerWidth || 1280;
     const hh = (canvas && canvas.clientHeight) || window.innerHeight || 720;
-    const rounded = Math.round(hudScaleFor(w, hh) * 100) / 100;
+    // A coarse pointer (a landscape phone) gets the higher touch floor, so its labels stay
+    // readable; a keyboard/mouse canvas keeps the desktop floor (shared/hudSize.js).
+    const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const rounded = Math.round(hudScaleFor(w, hh, coarse ? HUD_TOUCH_MIN_SCALE : undefined) * 100) / 100;
     S.w = w;
     S.h = hh;
     S.dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
@@ -356,6 +360,7 @@ export function createHud() {
       add('weapon', createWeapon);
       add('chat', createChat);
       add('deathCard', createDeathCard);
+      add('spectate', createSpectate);
       add('scoreboard', createScoreboard);
       add('controlsCard', createControlsCard);
       add('guide', createGuidePrompt);

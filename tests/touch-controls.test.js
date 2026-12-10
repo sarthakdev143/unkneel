@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { createTouchControls } from '../client/src/input/touchControls.js';
 import { createInput } from '../client/src/core/input.js';
-import { createEventBus } from '../shared/events.js';
+import { createEventBus, EV } from '../shared/events.js';
 import { BUTTON } from '../shared/constants.js';
 
 const touchCss = readFileSync(new URL('../client/src/ui/hud/hudTouch.css', import.meta.url), 'utf8');
@@ -64,10 +64,17 @@ function buttonFor(buttons, action, position) {
 }
 
 function rule(name) {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = touchCss.match(new RegExp(`\\.hud-touch__button--${escaped}\\s*\\{([^}]*)\\}`));
-  assert.ok(match, `missing touch layout rule for ${name}`);
-  return Object.fromEntries([...match[1].matchAll(/([\w-]+)\s*:\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]));
+  // Every rule whose selector list names this button exactly (the equipment column shares
+  // one size rule, then each button has its own placement rule): merge them in source order.
+  const want = `.hud-touch__button--${name}`;
+  const mine = [...touchCss.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .filter(([, selector]) => selector.split(',').some((part) => part.trim().endsWith(want)));
+  assert.ok(mine.length, `missing touch layout rule for ${name}`);
+  const out = {};
+  for (const [, , body] of mine) {
+    for (const [, key, value] of body.matchAll(/([\w-]+)\s*:\s*([^;]+);/g)) out[key] = value.trim();
+  }
+  return out;
 }
 
 test('mobile touch controls use icon buttons, two FIRE targets, and the weapon panel as swap target', () => {
@@ -78,11 +85,15 @@ test('mobile touch controls use icon buttons, two FIRE targets, and the weapon p
     const label = (action) => h.buttons.find((b) => b.getAttribute('data-touch-action') === action)?.getAttribute('aria-label');
     assert.deepEqual([label('lethal'), label('tactical')], ['Frag', 'Tactical']);
     for (const button of h.buttons) {
-      assert.ok(button.getAttribute('aria-label'), 'controls keep accessible names');
-      assert.equal(button.textContent, '', 'button labels are not drawn over the view');
+      // The portrait cover's "Play anyway" is a text button by design (it draws words, on the
+      // cover only); every in-match control is icon-only, labels not drawn over the view.
+      const isAnyway = button.classList.contains('hud-touch__rotate-anyway');
+      if (isAnyway) assert.equal(button.textContent, 'Play anyway');
+      else assert.equal(button.textContent, '', 'button labels are not drawn over the view');
+      if (!isAnyway) assert.ok(button.getAttribute('aria-label'), 'controls keep accessible names');
       // The loadout's words (CONTRACT 9.12 glossary): the Frag and the Tactical, never "grenade" kinds.
-      assert.doesNotMatch(button.getAttribute('aria-label'), /grenade/i);
-      if (!button.classList.contains('hud-touch__button--swap-target')) {
+      assert.doesNotMatch(button.getAttribute('aria-label') || '', /grenade/i);
+      if (!isAnyway) {
         assert.ok(button.children.some((child) => child.tagName === 'SVG'), `${button.getAttribute('aria-label')} has an inline icon`);
       }
     }
@@ -101,13 +112,17 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
     jump: ['60px', '93%', '82%'],
     crouch: ['52px', '76%', '86%'],
     reload: ['48px', '88%', '40%'],
-    melee: ['40px', '96%', '30%'],
-    tactical: ['40px', '96%', '41%'],
-    lethal: ['40px', '96%', '52%'],
+    // The equipment column: a 44 px floor the setting grows from (never below it at the
+    // smallest size, never scaled twice), staggered so centres stay clear at the largest
+    // size on a 390 px-tall landscape (55 px targets, ≥18% of the height apart).
+    melee: ['max(44px, calc(40px * var(--touch-scale, 1)))', '93%', '20%'],
+    tactical: ['max(44px, calc(40px * var(--touch-scale, 1)))', '96%', '38%'],
+    lethal: ['max(44px, calc(40px * var(--touch-scale, 1)))', '95%', '58%'],
     'lean-left': ['40px', '60%', '30%', '32px'],
     'lean-right': ['40px', '66%', '30%', '32px'],
     scoreboard: ['36px', 'calc(100% - 126px)', '20px'],
     pause: ['36px', 'calc(100% - 84px)', '20px'],
+    chat: ['36px', 'calc(100% - 168px)', '20px'],
   };
   for (const [name, [diameter, left, top, height = diameter]] of Object.entries(expected)) {
     const css = rule(name);
@@ -117,6 +132,8 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
     assert.equal(css.top, top, `${name} vertical placement`);
   }
   assert.match(touchCss, /scale:\s*var\(--touch-scale\)/, 'the touch-size setting scales the control targets');
+  assert.equal(rule('melee').scale, '1', 'the equipment column spells its size out instead of scaling twice');
+  assert.match(touchCss, /\.hud-touch\.is-portrait-ok \.hud-touch__rotate\s*\{[^}]*display:\s*none/s, '"Play anyway" lifts the portrait cover');
   assert.match(touchCss, /border:\s*1\.5px solid rgba\(242, 243, 245, 0\.35\)/, 'button rings stay thin and faint');
   assert.match(touchCss, /\.hud-touch__button--lean-left\s*\{[^}]*border-radius:\s*999px;/s, 'lean controls are pills');
   assert.match(touchCss, /\.hud-root\.is-touch \.hud-weapon\s*\{[^}]*left:\s*50%;/s, 'the weapon panel sits at bottom centre on touch');
@@ -124,6 +141,7 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
   const swap = rule('swap-target');
   assert.equal(swap['min-height'], '48px', 'the weapon-panel hit area remains at least 48 px tall');
   assert.equal(swap['min-width'], '48px');
+  assert.equal(swap.opacity, '0.35', 'the swap glyph shows through the panel at low opacity, not fully invisible');
   assert.ok(swap.width !== '200px' && swap.height !== '160px', 'the swap target is not a fixed 200 by 160 box');
 });
 
@@ -278,7 +296,7 @@ function inputHarness({ coarse }) {
     const set = new Set(classes);
     return { classList: { contains: (c) => set.has(c) }, parentElement: null };
   };
-  return { input, win, canvas, node };
+  return { input, win, canvas, node, events: ctx.events };
 }
 
 test('desktop: a click on "Click to resume" asks for the lock once, through its own button, not on mousedown too', () => {
@@ -420,7 +438,7 @@ test('A6: every action has its own icon; fire is not a sight, and the two grenad
     const onCover = new Set(cover ? all(cover, (node) => node.tagName === 'BUTTON') : []);
     for (const button of h.buttons) {
       const action = button.getAttribute('data-touch-action');
-      if (action === 'swap' || onCover.has(button)) continue;
+      if (!action || onCover.has(button)) continue;
       const icon = iconOf(button);
       assert.ok(icon, `${action} has an icon`);
       if (byAction.has(action)) assert.equal(byAction.get(action), icon, `both ${action} buttons draw the same icon`);
@@ -462,14 +480,25 @@ test('A7: in portrait a full-screen cover with a turn-the-phone icon and one lin
     const lines = all(cover, (node) => node.classList?.contains('hud-touch__rotate-line'));
     assert.equal(lines.length, 1, 'one line');
     assert.match(lines[0].textContent, /sideways/i);
-    const pause = all(cover, (node) => node.tagName === 'BUTTON');
+    const coverButtons = all(cover, (node) => node.tagName === 'BUTTON');
+    const pause = coverButtons.filter((b) => b.getAttribute('data-touch-action') === 'pause');
     assert.equal(pause.length, 1, 'one way out: the pause button');
-    assert.equal(pause[0].getAttribute('data-touch-action'), 'pause');
     assert.equal(pause[0].getAttribute('aria-label'), 'Pause');
     pause[0].closest = (selector) => (selector === '[data-touch-action]' ? pause[0] : null);
     h.root.fire('pointerdown', { target: pause[0], pointerId: 21, clientX: 300, clientY: 20 });
     h.root.fire('pointerup', { target: pause[0], pointerId: 21 });
     assert.deepEqual(h.calls.buttons, [['pause', true, 21], ['pause', false, 21]]);
+    // "Play anyway": a text button on the cover; pressing it sets the session flag that
+    // lifts the cover (hudTouch.css gate), and routes no touch action.
+    const anyway = coverButtons.find((b) => b.classList.contains('hud-touch__rotate-anyway'));
+    assert.ok(anyway, 'a Play-anyway text button on the cover');
+    assert.equal(anyway.textContent, 'Play anyway');
+    assert.equal(h.root.classList.contains('is-portrait-ok'), false, 'the cover is up before it is pressed');
+    anyway.closest = (selector) => (selector === '.hud-touch__rotate-anyway' ? anyway : null);
+    h.root.fire('pointerdown', { target: anyway, pointerId: 22, clientX: 200, clientY: 500 });
+    assert.equal(h.root.classList.contains('is-portrait-ok'), true, 'pressing it sets the session flag on the touch layer');
+    assert.equal(h.root.parentElement.classList.contains('is-portrait-ok'), true, 'and on the HUD root');
+    assert.equal(h.calls.buttons.length, 2, 'no touch action routes from it');
     const portrait = touchCss.slice(touchCss.indexOf('@media (orientation: portrait)'));
     // Only while touch drives: a keyboard player on a tall touch screen is not blocked.
     const rule = portrait.match(/:root\[data-input='touch'\] \.hud-touch__rotate\s*\{([^}]*)\}/);
@@ -552,5 +581,57 @@ test('A7: a tap on the cover asks for fullscreen (and so the landscape lock)', (
     else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
+  }
+});
+
+test('chat on touch: a chat glyph button routed as chat_all, beside scoreboard and pause', () => {
+  const h = setup();
+  try {
+    const chat = buttonFor(h.buttons, 'chat_all', 'chat');
+    assert.ok(chat, 'a chat button in the touch layer');
+    assert.equal(chat.getAttribute('aria-label'), 'Chat');
+    assert.ok(chat.children.some((child) => child.tagName === 'SVG'), 'chat draws its bubble glyph');
+    h.root.fire('pointerdown', { target: chat, pointerId: 31, clientX: 700, clientY: 20 });
+    h.root.fire('pointerup', { target: chat, pointerId: 31 });
+    assert.deepEqual(h.calls.buttons, [['chat_all', true, 31], ['chat_all', false, 31]], 'press and release reach setTouchButton as chat_all');
+  } finally {
+    h.close();
+  }
+});
+
+test('placeSwap does not re-measure every frame: rects are read once until something changes', () => {
+  const h = setup();
+  try {
+    const weapon = h.dom.document.createElement('div');
+    weapon.className = 'hud-weapon';
+    let reads = 0;
+    weapon.getBoundingClientRect = () => { reads++; return { left: 300, top: 280, width: 180, height: 70, right: 480, bottom: 350 }; };
+    h.root.parentElement.append(weapon);
+    h.root.parentElement.getBoundingClientRect = () => { reads++; return { left: 0, top: 0, width: 844, height: 390, right: 844, bottom: 390 }; };
+    h.controls.update();
+    const afterFirst = reads;
+    assert.ok(afterFirst >= 2, 'the first placement measures');
+    h.controls.update();
+    h.controls.update();
+    assert.equal(reads, afterFirst, 'later frames read no rects while nothing changed');
+  } finally {
+    h.close();
+  }
+});
+
+test('a touch pointerdown is a first gesture (audio unlock): noteTouch calls gesture()', () => {
+  const h = inputHarness({ coarse: true });
+  try {
+    let gestures = 0;
+    h.events.on(EV.FIRST_GESTURE, () => { gestures++; });
+    h.win.fire('pointerdown', { pointerType: 'mouse', pointerId: 40 });
+    assert.equal(gestures, 0, 'a mouse pointerdown alone is not the touch path');
+    h.win.fire('pointerdown', { pointerType: 'touch', pointerId: 41 });
+    assert.equal(gestures, 1, 'the first touch emits FIRST_GESTURE, so audio unlocks on touch');
+    assert.equal(h.input.getDevice(), 'touch', 'and takes the device');
+    h.win.fire('pointerdown', { pointerType: 'touch', pointerId: 42 });
+    assert.equal(gestures, 1, 'still once a session');
+  } finally {
+    h.input.dispose();
   }
 });

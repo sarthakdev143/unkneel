@@ -156,7 +156,11 @@ export function createAudio(opts = {}) {
     if (wanted) {
       if (ac.state !== 'running') {
         resumeAskedAt = wallMs();
-        ac.resume().catch(() => {});
+        // A refused resume (the browser's autoplay rule) must not leave `unlocked` latched:
+        // cleared here, the next gesture asks again (askAgain / a fresh FIRST_GESTURE unlock).
+        ac.resume().catch(() => {
+          if (ac && ac.state !== 'running' && ac.state !== 'closed') unlocked = false;
+        });
       }
       if (music) music.start();
       scene.refresh();
@@ -329,9 +333,18 @@ export function createAudio(opts = {}) {
       // click that started the match).
       const askAgain = () => {
         if (!ac || ac.state === 'running' || ac.state === 'closed') return;
-        if (!unlocked || settings.muted) return;
+        if (settings.muted) return;
         resumeAskedAt = wallMs();
-        ac.resume().catch(() => {});
+        // No `unlocked` gate: a resume refused at the first gesture clears it (syncRunState),
+        // and this next gesture is the retry. A granted resume re-latches it; a refusal keeps
+        // it clear, so isRunning() never claims a context the browser is still holding back.
+        ac.resume().then(() => {
+          // A granted retry is a full unlock (bank warm, loading started), not just the latch:
+          // it may settle before the FIRST_GESTURE listener of the same press runs.
+          if (ac && ac.state === 'running') unlock();
+        }, () => {
+          unlocked = false;
+        });
       };
       if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
         window.addEventListener('pointerdown', askAgain, true);

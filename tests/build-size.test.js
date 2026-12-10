@@ -500,7 +500,7 @@ function inlineScripts(html) {
  * @param {string} search
  * @returns {string[]}
  */
-function soldierPreloadHrefs(html, search) {
+function soldierPreloadHrefs(html, search, saveData = false) {
   const body = inlineScripts(html).find((s) => s.includes('soldier.bin'));
   assert.ok(body, 'built index.html has no soldier preload script');
   /** @type {string[]} */
@@ -509,8 +509,9 @@ function soldierPreloadHrefs(html, search) {
     head: { appendChild(link) { hrefs.push(link.href); } },
     createElement() { return {}; },
   };
-  const run = new Function('document', 'location', 'URLSearchParams', body);
-  run(document, { search }, URLSearchParams);
+  const navigator = { connection: { saveData } };
+  const run = new Function('document', 'location', 'URLSearchParams', 'navigator', body);
+  run(document, { search }, URLSearchParams, navigator);
   return hrefs;
 }
 
@@ -539,12 +540,17 @@ async function soldierLoaderUrls() {
   return urls;
 }
 
-test('soldier preload hrefs in the built index.html are the urls the loader requests', async () => {
+test('soldier preload hrefs in the built index.html are the urls the loader requests, minus LOD1', async () => {
   const html = await readFile(join(DIST, 'index.html'), 'utf8');
   const preloads = soldierPreloadHrefs(html, '');
   const requested = await soldierLoaderUrls();
-  assert.deepEqual([...preloads].sort(), [...requested].sort());
+  // LOD1 is needed only at distance: it loads on demand, so the first visit preloads only
+  // soldier.bin and the LOD0 textures (every preloaded href is still a loader URL).
+  const expected = requested.filter((u) => !u.includes('lod1-'));
+  assert.ok(requested.some((u) => u.includes('lod1-')), 'the loader does request LOD1 files');
+  assert.deepEqual([...preloads].sort(), [...expected].sort());
   assert.equal(soldierPreloadHrefs(html, '?classicsoldier=1').length, 0, '?classicsoldier=1 preloads nothing');
+  assert.equal(soldierPreloadHrefs(html, '', true).length, 0, 'saveData preloads nothing');
 });
 
 test('the build ships the licences of what it bundles, each once (Phosphor, MIT; Archivo and Barlow Condensed, OFL; the ambientCG detail textures, the recorded sounds, the music and the Poly Haven kit, CC0) under licenses/, with a page that links them', async () => {

@@ -416,6 +416,24 @@ test('engine: a gesture asks the browser again when it held the context back (th
     e.restore();
   }
 });
+test('engine: a refused resume clears the unlock latch, and the next gesture wins it back', async () => {
+  const e = engine();
+  try {
+    e.ac.resume = () => Promise.reject(new Error('autoplay policy'));
+    e.events.emit(EV.FIRST_GESTURE, {});
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(e.audio.isUnlocked(), false, 'a refusal does not leave unlocked latched');
+    let asks = 0;
+    e.ac.resume = () => { asks++; e.ac.state = 'running'; return Promise.resolve(); };
+    e.press('pointerdown');
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(asks, 1, 'the next gesture asked again');
+    assert.equal(e.audio.isUnlocked(), true, 'a granted retry unlocks again');
+  } finally {
+    e.restore();
+  }
+});
+
 test('engine: created suspended, runs from the first gesture, and the public API of 9.11 plays', () => {
   const e = engine();
   try {

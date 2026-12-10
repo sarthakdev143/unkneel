@@ -135,23 +135,31 @@
   left: 88%;
   top: 40%;
 }
+/* The right-edge equipment column: three targets on a 44 px floor the setting can only grow
+   past. Their size is spelled out below and `scale` is off for them, so `--touch-scale`
+   cannot shrink one under 44 px at the smallest setting (48: 40x0.75 was 30 px) nor stretch
+   the column into itself at the largest (88: 40x1.375 at 11% gaps overlapped). Centres are
+   staggered and at least 18% of the height apart: at the largest setting a target is 55 px,
+   clear of its neighbours on a 390 px-tall landscape, and clear of reload (88%, 40%) and
+   fire (84%, 64%) beside it. */
+.hud-touch__button--melee,
+.hud-touch__button--tactical,
+.hud-touch__button--lethal {
+  width: max(44px, calc(40px * var(--touch-scale, 1)));
+  height: max(44px, calc(40px * var(--touch-scale, 1)));
+  scale: 1;
+}
 .hud-touch__button--melee {
-  width: 40px;
-  height: 40px;
-  left: 96%;
-  top: 30%;
+  left: 93%;
+  top: 20%;
 }
 .hud-touch__button--tactical {
-  width: 40px;
-  height: 40px;
   left: 96%;
-  top: 41%;
+  top: 38%;
 }
 .hud-touch__button--lethal {
-  width: 40px;
-  height: 40px;
-  left: 96%;
-  top: 52%;
+  left: 95%;
+  top: 58%;
 }
 .hud-touch__button--lean-left {
   width: 40px;
@@ -179,6 +187,17 @@
   left: calc(100% - 84px);
   top: 20px;
 }
+/* Chat extends the top-right scoreboard/pause cluster one slot left (the minimap owns the
+   top-left corner): same ring size and row, clear of the kill feed, which steps under it. */
+.hud-touch__button--chat {
+  width: 36px;
+  height: 36px;
+  left: calc(100% - 168px);
+  top: 20px;
+}
+/* The swap target is the weapon panel itself: invisible as a ring, but its swap glyph shows
+   through at low opacity over the panel, so a touch player can discover that tapping the
+   weapon swaps it. The glyph is a fixed small size: the button is resized to the panel. */
 .hud-touch__button--swap-target {
   left: 50%;
   top: auto;
@@ -190,13 +209,17 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  opacity: 0;
+  opacity: 0.35;
   scale: 1;
   transform: translate(-50%, -50%);
 }
+.hud-touch__button--swap-target svg {
+  width: 28px;
+  height: 28px;
+}
 .hud-touch__button--swap-target.is-down {
   transform: translate(-50%, -50%) scale(0.92);
-  opacity: 0;
+  opacity: 0.6;
 }
 .hud-touch__joystick {
   position: absolute;
@@ -236,8 +259,9 @@
 /* Held upright, the match is covered (A7): a dark field, the turn-the-phone icon in the accent, a
    hairline and one tracked line. It takes every touch meant for the match under it (a tap still
    asks for fullscreen and the landscape lock: touchControls.js), and only its pause button, where
-   the HUD's own sits, acts. Only while touch drives (<html data-input>): a keyboard player on a tall
-   touch screen is not blocked. It goes the moment the phone is turned: no script, just the query. */
+   the HUD's own sits, and its "Play anyway" text button act. Only while touch drives
+   (<html data-input>): a keyboard player on a tall touch screen is not blocked. It goes the
+   moment the phone is turned: no script, just the query. */
 .hud-touch__rotate {
   display: none;
 }
@@ -277,4 +301,35 @@
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
   text-align: center;
+}
+/* "Play anyway": the way past the cover for a phone held portrait on purpose (its rotation
+   locked, or simply preferred there). A ≥44 px text button under the line; pressing it sets
+   is-portrait-ok for the session (touchControls.js), and the gate below lifts the cover. */
+.hud-touch__rotate-anyway {
+  min-width: 160px;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1.5px solid rgba(242, 243, 245, 0.35);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.hud-touch__rotate-anyway:focus-visible {
+  outline: 2px solid rgba(242, 243, 245, 0.9);
+  outline-offset: 3px;
+}
+/* Session flag from "Play anyway" (touchControls.js also sets it on <body>): the cover goes,
+   portrait or not, until the match layer is rebuilt. */
+.hud-root .hud-touch.is-portrait-ok .hud-touch__rotate {
+  display: none;
 }

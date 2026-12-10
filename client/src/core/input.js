@@ -736,6 +736,9 @@ export function createInput({ ctx, win, doc }) {
     const kind = e && e.pointerType;
     const type = e && e.type;
     if (kind === 'touch' || kind === 'pen' || (typeof type === 'string' && type.startsWith('touch'))) {
+      // A touch is a user gesture like a key or a click: it must unlock audio (FIRST_GESTURE),
+      // or a phone that never touches a key or mouse stays silent for the whole match.
+      gesture();
       lastTouchAt = nowMs();
       useTouch();
     }
