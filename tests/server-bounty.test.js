@@ -264,7 +264,7 @@ test('bots see the holder (BotPlayerView.wanted) and fight it first when the cho
   assert.ok(WANTED_PULL < 7);
 });
 
-test('only an enemy of the holder is paid: a teammate credited with the kill (no path does that today) ends it unpaid', async () => {
+test('only an enemy of the holder is paid: a teammate\'s same-team kill (F3: credited to nobody, CONTRACT 6.4b) ends it unpaid', async () => {
   const { killPlayer } = await import('../server/scoring.js');
   const h = live();
   const { a, foes, mates } = roster(h);
@@ -275,5 +275,7 @@ test('only an enemy of the holder is paid: a teammate credited with the kill (no
   const evs = bounties(m, () => killPlayer(m, a, mate.id, 'frag', false, a.state.x, a.state.y, a.state.z));
   assert.deepEqual(evs.map((e) => [e.id, e.prev, e.by, e.score]), [[0, a.id, 0, 0]]);
   assert.equal(mate.bounties, 0);
-  assert.equal(mate.score.score - score, SCORE.KILL, 'the kill only');
+  // F3's same-team guard (scoring.js) nulls the credit before bountyAfterKill ever sees it:
+  // no kill points, no streak, no bounty, though the death itself stands (CONTRACT 6.4b).
+  assert.equal(mate.score.score - score, 0, 'a same-team kill pays nobody anything');
 });

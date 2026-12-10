@@ -66,6 +66,9 @@
 // (PlayerState lost `downed`: 73 wire fields, so every predicted and server state frame serializes
 // differently); rewritten with KNIFE_GOLDEN=write, every other stream hash, the melee numbers and the
 // events came out as before (the cam kept as main's snapshot).
+// 2026-12-10 (PROTOCOL 33): `buildId` only again, for the new shared constants (PROTOCOL 32, then the
+// Hardpoint constants at 33, in BUILD_ID); rewritten with KNIFE_GOLDEN=write, every stream hash, the
+// melee numbers and the events came out as before (leaf-diff: buildId alone).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

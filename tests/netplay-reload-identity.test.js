@@ -62,6 +62,9 @@
 // 2026-12-10 (wave 21b: the RISE purge, PROTOCOL 31, SIM_REVISION 6): `buildId` and `protocol` again, and the
 // `pred`/`server` streams of both guns (PlayerState lost `downed`: 73 wire fields); rewritten with
 // RELOAD_GOLDEN=write, the sent bytes, the ammo and the events came out as before (the cam kept as main's).
+// 2026-12-10 (PROTOCOL 33): `buildId` and `protocol` only again (PROTOCOL 32, then the Hardpoint
+// constants at 33, in BUILD_ID); rewritten with RELOAD_GOLDEN=write, every stream hash, the ammo and
+// the events came out as before (leaf-diff: buildId and protocol alone).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

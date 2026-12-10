@@ -56,8 +56,9 @@
   position: fixed;
   right: calc(var(--hud-px) * 28);
   top: 50%;
-  font-size: calc(var(--hud-px) * 22);
-  line-height: 1;
+  font-size: var(--bl-size-hud-m);
+  font-stretch: var(--bl-width-num);
+  line-height: var(--bl-leading-title);
   color: var(--hud-accent, #c9a66b);
   text-shadow: var(--hud-outline), var(--hud-shadow);
   will-change: transform;
@@ -81,7 +82,7 @@
   display: flex;
 }
 .hud-bomb__barlabel {
-  font-size: calc(var(--bl-size-label) * 0.85);
+  font-size: var(--bl-size-label);
   color: var(--hud-text-2);
 }
 .hud-bomb__track {

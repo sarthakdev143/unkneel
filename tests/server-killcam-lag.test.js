@@ -147,7 +147,10 @@ test('bots shoot at what is there now: their kills carry lag 0', needsSim, () =>
   const ey = bot.state.y + eyeHeight(0);
   const yaw = yawFromDir(target.state.x - bot.state.x, target.state.z - bot.state.z);
   const pitch = pitchFromDir(target.state.x - bot.state.x, target.state.y + chestHeight(0) - ey, target.state.z - bot.state.z);
-  bot.brain = { think: () => ({ buttons: BUTTON.FIRE, yaw, pitch, slot: 0 }), onEvent() {}, dispose() {} };
+  // Alternate fire and release: a semi-automatic (the bot's meridian) fires once per press, so
+  // holding FIRE would take exactly one shot in the whole window and never kill.
+  let press = false;
+  bot.brain = { think: () => ({ buttons: (press = !press) ? BUTTON.FIRE : 0, yaw, pitch, slot: 0 }), onEvent() {}, dispose() {} };
   const from = match.events.length;
   h.runUntil(() => killsOf(match, target.id, from).length > 0, 3);
   assert.equal(killsOf(match, target.id, from)[0].lag, 0);

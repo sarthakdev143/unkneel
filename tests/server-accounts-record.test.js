@@ -290,7 +290,9 @@ test('live and record: alone with bots, kills tick nothing and the match pays x0
   const p = progressOf(a);
   assert.equal(p.botsOnly, true);
   assert.equal(p.xpFactor, 0.25);
-  assert.equal(p.lines.find((l) => l.key === 'kills').xp, 25);
+  // Wave1 medal XP: that kill earned 20 XP of medals, so the kills line is 120 before the
+  // factor (CONTRACT 6.7: a bots-only match pays every line x0.25, medals included).
+  assert.equal(p.lines.find((l) => l.key === 'kills').xp, 30);
   assert.ok(!p.lines.some((l) => l.key === 'firstOfDay' || l.key === 'challenge'));
   assert.ok(p.challenges.every((c) => c.after === c.before));
   const after = row(t, a);

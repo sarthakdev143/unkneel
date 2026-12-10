@@ -258,15 +258,20 @@ test('a stalled server skips time, never ticks: the match clock stays within one
   assert.ok(match.tick - ticksBefore <= 6, 'the backlog was dropped, not replayed');
 });
 
-test('a sequence gap is rejected and re-based', () => {
-  const { clients, run, manager } = setup();
+test('a sequence gap is refused and never re-based; resending the missing seq recovers', () => {
+  const { clients, run, manager, match } = setup();
   const [a] = clients;
   run(0.5);
-  const gap = a.seq + 5;
-  assert.equal(manager.handle(a.conn, { t: C2S.INPUT, cmds: [{ seq: gap, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 }] }), false, 'a gap counts as a violation');
-  a.seq = gap;
+  const p = match.players.get(a.conn.playerId);
+  const cmd = (seq) => ({ seq, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 });
+  const base = a.seq;
+  const gap = base + 5;
+  assert.equal(manager.handle(a.conn, { t: C2S.INPUT, cmds: [cmd(gap)] }), false, 'a gap counts as a violation');
+  assert.equal(p.cmdQueue.lastQueuedSeq, base, 'a gap never re-bases the queue (security S3: no sequence shopping for spread seeds)');
+  assert.equal(manager.handle(a.conn, { t: C2S.INPUT, cmds: [cmd(gap)] }), false, 'a later seq is still a gap until the missing one is resent');
+  assert.equal(manager.handle(a.conn, { t: C2S.INPUT, cmds: [cmd(base + 1)] }), true, 'resending the missing seq is accepted again');
   run(0.5);
-  assert.ok(a.seq - a.ack <= 3, 'the client recovers with its next cmds');
+  assert.ok(a.seq - a.ack <= 3, 'the client recovers once the missing seqs flow again');
 });
 
 test('leaving promotes a new host and the last human leaving destroys the room', () => {

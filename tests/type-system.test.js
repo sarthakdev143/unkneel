@@ -113,6 +113,10 @@ const SIZE_EXCEPTIONS = new Map([
   ['client/src/ui/shell/report.css .sh-rp__big', 'var(--bl-size-hud-m)'],
   // Its MEDALS tab's rare medals at that numeral size too, in the brass (streaks: the reel's last, rarest words).
   ['client/src/ui/shell/report.css .sh-rp__medal.is-rare', 'var(--bl-size-hud-m)'],
+  // The iOS zoom guard (shell.css @media (pointer: coarse)): a focused field under 16 px makes
+  // Safari zoom the page, so shell inputs are floored at exactly 16 px on a coarse pointer. A
+  // platform floor, not a type role: a role token here would reintroduce the zoom at --sh-k < 1.
+  ['client/src/ui/shell/shell.css input, textarea', '16px'],
 ]);
 const FAMILIES = new Set(['var(--bl-font-display)', 'var(--bl-font-body)', 'inherit']);
 /** Google's own button keeps Google's face (its branding rules). */
