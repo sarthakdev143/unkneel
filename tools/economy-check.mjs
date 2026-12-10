@@ -141,8 +141,14 @@ try {
   check('nothing is paid for the kit the player brought',
     led.paid.primary === 0 && led.paid.secondary === 0 && led.paid.tactical === 0
     && hp.paid.primary === 0 && hp.paid.secondary === 0 && hp.paid.tactical === 0);
+  // The balance line is written by the HUD on its first frame in the pre-round: on a slow
+  // software-GL runner that frame may not have run when the app-state poll sees 'preround'
+  // (CI 48492468244: read 47 ms after the poll, no HUD frame yet, empty line; slower low
+  // frames since the graphics audit lost a race this read used to win). Wait for the text,
+  // exactly as the board's amount is waited for below.
+  const preShown = await until(() => page.evaluate((c) => document.querySelector('.hud-pre__credits')?.textContent?.includes(String(c)), START_CREDITS), 20000);
   const preText = (await page.textContent('.hud-pre__credits').catch(() => '')) || '';
-  check('the pre-round shows the balance', preText.includes(String(START_CREDITS)), preText.trim());
+  check('the pre-round shows the balance', preShown && preText.includes(String(START_CREDITS)), preText.trim());
   if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, '01-pre-round.png') });
 
   // --------------------------------------------- the kit key, the board ----
