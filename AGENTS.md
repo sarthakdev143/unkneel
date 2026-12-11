@@ -120,6 +120,4 @@ Useful URLs on a running build:
 4. **More content:** Domination; more maps; weekly challenges and leaderboards.
 5. **Bugs and polish:**
    - the Bravo olive webbing tint needs a fabric mask;
-   - Railyard's engine-house lane gets about 12–19% of bot time (target 20%+);
-   - the knee fix's weak-pole guard has no failing test;
-   - skipping world rendering behind opaque shell screens would save power on weak GPUs.
+   - Railyard's engine-house lane gets about 12–19% of bot time (target 20%+).
