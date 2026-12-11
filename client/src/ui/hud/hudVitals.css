@@ -172,7 +172,7 @@
   position: absolute;
   right: var(--hud-m);
   bottom: calc(var(--hud-px) * 22);
-  width: calc(var(--hud-px) * 232);
+  width: calc(var(--hud-px) * 264);
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -341,6 +341,9 @@
   gap: calc(var(--hud-px) * 1);
 }
 .hud-weapon__cardname {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-text);
@@ -350,6 +353,9 @@
 }
 /* The fire mode rides under the name (quiet ink: the rule at the foot of this sheet). */
 .hud-weapon__mode.hud-tag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);

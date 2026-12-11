@@ -1559,8 +1559,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} adsToggle        false = hold to aim (default)
  * @property {boolean} crouchToggle     false = hold to crouch (default)
  * @property {boolean} leanToggle       false = hold to lean (default); true = press to lean, the same key again comes back, the other key switches sides
- * @property {boolean} showFps          default false
- * @property {boolean} showPing         default false (off: the HUD shows the ping only while it is slow)
+ * @property {boolean} showFps          default true
+ * @property {boolean} showPing         default true (online only; off: the HUD shows the ping only while it is slow)
  * @property {boolean} killcam          default true (a death replays from the killer's eyes, 7.5 "Killcam")
  * @property {'small'|'medium'|'large'} hudSize  how large the HUD is drawn (shared/hudSize.js), default 'medium'
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
@@ -2181,7 +2181,9 @@ there is no recording anywhere, and while the mic is live the HUD chat shows a r
 the names of teammates speaking (an `AnalyserNode` level per remote peer, `EV.VOICE_STATE`).
 Transmission is **push-to-talk** by default (the `voice` binding, `KeyB`, held; client-side
 only, no `BUTTON` bit) with an **open-microphone** alternative in Settings; the master toggle
-gates both. Peers mesh only within the cap (`planVoicePeers`: same-team humans, at most
+gates both. The mic closes on the release of the last held source (key, mouse button or touch
+button), on a binding change, on losing focus or leaving the game; the wheel cannot be bound to
+it (a wheel pulse has no release). Peers mesh only within the cap (`planVoicePeers`: same-team humans, at most
 `VOICE_PEER_CAP` = 6 humans of the team - 15 links; past it, no mesh and the "Too many
 speakers" notice). Per-player mute is **not** in v1 (master toggle, PTT and the indicators
 only). On a framed portal page voice stays off entirely. The static `Permissions-Policy`
@@ -3894,7 +3896,8 @@ that is asked nothing by the objective (Deathmatch, or a defender who is neither
 nor the nearest to a planted bomb) keeps its ordinary errands. **Teammate revive outranks the
 objective** (6.4 Revive): the living teammate nearest a downed ally (itself not downed) goes to
 the ally's position and holds there (`HOLD` errand); the channel is automatic and server-side
-while it stands in radius, so a bot needs no revive input. In Demolition the carrier walks to the site
+while it stands in radius, so a bot needs no revive input. A downed teammate is never chosen for
+a dropped pickup, a defuse or a site errand (it cannot act): the nearest standing one takes it. In Demolition the carrier walks to the site
 centre and holds there (the plant runs while it stands in the site, 6.10); a dropped bomb is fetched by the
 nearest living attacker, and every other attacker pushes its own patch of the site, dealt out by bot id; a
 planted bomb sends the nearest living defender to it (the defuse runs while it stands there), and while it
@@ -4473,7 +4476,8 @@ The bomb is a **server-owned object**, not a weapon: `match.bomb` (the state `ca
 
 - **The carrier dies**: the bomb drops where they fell (`bombdrop`), and the first attacker to walk
   within `BOMB_PICKUP_RADIUS` (1.2 m) of it picks it up (`bombpickup`). The bomb is never lost: it
-  lies on the map until an attacker takes it. A **downed** carrier (6.4 Revive) keeps the bomb:
+  lies on the map until an attacker takes it. A carrier who fell through the kill plane would leave
+  it below the map, where nobody can reach it: that drop is moved to a valid attacker spawn. A **downed** carrier (6.4 Revive) keeps the bomb:
   it drops only when they are finished, bleed out or leave.
 - **Planting**: the carrier stands inside the site (`mapDef.sites[0]`, the map's objective area) and the
   plant **progresses on its own** (`PLANT_MS`, 4 s) - no key and no button: the carrier's job is to
@@ -4493,6 +4497,7 @@ The bomb is a **server-owned object**, not a weapon: `match.bomb` (the state `ca
 - the **bomb detonates** - the attackers take the round;
 - the **bomb is defused** - the defenders take the round;
 - every **defender is eliminated** - the attackers take the round (the site is theirs);
+- every **attacker is eliminated** (none standing, a defender standing, no plant) - the defenders take it;
 - the **round's clock** runs out with no plant - the defenders take the round;
 - a round that ends with both sides wiped out is **drawn**, and nobody scores it.
 
@@ -4532,7 +4537,7 @@ only the play changed.)
 
 **The rotation.** The hills are visited in an order shuffled from the match seed (`mulberry32`,
 `server/modes/stronghold.js`), so the same seed replays the same match's hills. Each hill is
-active for `HARDPOINT_MS` (60000 ms) from the moment the match goes live. `HARDPOINT_WARN_MS`
+active for `HARDPOINT_MS` (60000 ms) from the moment the match goes live (the first live tick fires `sitechange` with `warn: false` and the clock, since the pre-round's `MatchInfo.site` has none yet). `HARDPOINT_WARN_MS`
 (10000 ms) before the switch the server fires `sitechange` with `warn: true` (event code 32,
 PROTOCOL 33: `site` is the hill still scoring, `next` the hill it moves to, both indices into
 `MapDef.hardpoints`, `rotatesAt` the switch's server ms) - **the old hill still scores through
@@ -4734,10 +4739,13 @@ JavaScript is off.
 `await` it stops silently if the app state is no longer `loading` or `ctx.game.getMatch()?.matchId`
 differs):
 
-1. `mapDef = await loadMap(match.mapId)`. If it rejects, or `mapDef.hash !== match.mapHash` (this
-   client was built from different map data than the server): emit
-   `EV.NET_ERROR {code:'VERSION', message}` and stop; `loaded` is never sent.
-2. `await ctx.app.loadWorld(mapDef, onProgress)` (7.4); stop if it resolved `false` (superseded).
+1. `mapDef = await loadMap(match.mapId)`, bounded by `MAP_LOAD_MAX_MS` (15 s, a lazy map chunk on a
+   slow link must not hold the loading screen). If it rejects, comes back missing or times out: emit
+   `EV.NET_ERROR {code:'LOAD_FAILED', message}` (the Reload overlay) and stop; if
+   `mapDef.hash !== match.mapHash` (this client was built from different map data than the
+   server): emit `EV.NET_ERROR {code:'VERSION', message}` and stop. `loaded` is never sent.
+2. `await ctx.app.loadWorld(mapDef, onProgress)` (7.4); stop if it resolved `false` while superseded;
+   a current build that resolved `false` without its own `LOAD_FAILED` (it threw) emits one.
 3. `onMatchStart(ctx.game.getMatch(), mapDef)` on every subsystem in init order. Players spawn only after
    MATCH_READY, so two of them put what the first frames draw into the scenes for step 4: the
    viewmodel builds the guns of the player's loadout hidden in its rig (the spawn reuses them), and
@@ -5024,9 +5032,10 @@ cmd, never sends `holdRespawn`, and **never delays the respawn**.
   spawn (never a lerp across the teleport). Setting `killcam` off: none. **A panel up at the death** (the spawn swap's
   board, the Pause: `shell.getPanel()`): none (`reason` `panel`), the player is in it and a replay would play unseen behind it.
 - **The timeline** (wall seconds from the drained `kill`): 0 to `LEAD` 0.55 the death camera, unchanged (the
-  killer's guns and two spare soldiers are made then: `REPLAY_STATE` `lead`); then the shots are frozen out of the
-  ring (copied, so the ring may move on) and the camera cuts into the subject's eye under a soft flash, its first
-  frame held `CUT` 0.12 s; then the clock: 1x, `SLOW` 0.45x over the last `SLOW_SPAN` 0.35 s, a `FREEZE` 0.25 s on the
+  killer's guns and two spare soldiers are made then: `REPLAY_STATE` `lead`); the cut waits for them, at most
+  `WARM_GRACE` 0.12 s past `LEAD` (a slow link costs the cut its grace, never the first frame's `CUT`); then the
+  shots are frozen out of the ring (copied, so the ring may move on) and the camera cuts into the subject's eye
+  under a soft flash, its first frame held `CUT` 0.12 s; then the clock: 1x, `SLOW` 0.45x over the last `SLOW_SPAN` 0.35 s, a `FREEZE` 0.25 s on the
   moment (a gun kill: 2.98 s). **The replay's clock is the wall clock's own** (the frame's own timestamp, one step
   bounded to 0.25 s so a tab in the background cannot jump it): 1x is one second of the recording per second of the
   wall, on a machine that draws five frames a second as much as on one that draws sixty - the picture judders, the
@@ -5867,6 +5876,8 @@ included). Saved settings are migrated, never reset; for a profile saved before 
 - When any action of the profile had a custom `Wheel` (one not on `swap`), `nextWeapon` and
   `prevWeapon` get no wheel default at all, even for a direction left free: that player uses the
   wheel for something else. They stay unbound unless the profile stored them.
+- The wheel is never bound to `voice` (push to talk needs a release, 2182): a stored `Wheel` on it
+  is dropped, its keyboard keys kept, and the Controls capture refuses a wheel for it.
 - `zoomIn` (`WheelUp`) and `zoomOut` (`WheelDown`), which such a profile has no entry for, follow the
   same two rules (a custom `Wheel` anywhere leaves them unbound; so does any action other than
   `nextWeapon` / `prevWeapon` holding their direction), except that `nextWeapon` and `prevWeapon`
@@ -5912,10 +5923,10 @@ default 0.55 moves to `SCOPE_SURROUND.def` (0.8). A newer record keeps those val
 A record older than 4 gets `aimFeel: 'steady'` whatever it held (the F8 A/B key saved whichever feel
 was flipped last, so a stored Classic proves no choice); a Classic picked after that is kept. A record older than 5 whose `bindings.mute` is exactly the old default `['KeyM']` gets `[]` (mute unbound, the new default); any other mute list (two keys, another key, none) is the player's own and is kept, and so is an M bound after it. A record
 older than 6 gets `gunFeel: 'heavy'` whatever it held (polish 5: Heavy is the only gun feel, 7.6), and
-the setting takes no other value (anything set or stored reads Heavy). A record older than 7 whose `showPing` is `true` gets `false` (firstmin-1: the ping is off by default and the HUD shows it by itself only while it is slow, 9.13; a stored on was the old default, never a choice); one turned on after it is kept. A
+the setting takes no other value (anything set or stored reads Heavy). A record older than 7 whose stored `showPing` is `true` gets `false` (firstmin-1: that on was the old default, never a choice; the HUD still shows a slow ping by itself, 9.13); one turned on since is kept. The frame rate and the ping now default on (the owner's call). A
 record of an older version (or one found under the former name) is written back at once, migrated,
 with its new `_v`, so each migration runs once; a fresh guest has nothing stored and gets the defaults.
-Defaults are the ones in the `Settings` typedef (among them `showFps: false`, `showPing: false`,
+Defaults are the ones in the `Settings` typedef (among them `showFps: true`, `showPing: true`,
 `quality: 'auto'`, hold-to-aim and hold-to-crouch). Every value is validated on the way in,
 whatever its source (UI, a peer, an old or hand-edited storage entry): numbers are clamped to
 their range, anything else invalid becomes the default.
@@ -8131,10 +8142,10 @@ steps back: `.hud-root.is-behind`, an opacity fade like `is-hidden`, cleared whe
 | Challenge toast (`progressToast.js`, under the minimap: the **progression lane**; with the level stamp **the lane chunk** `lane.js`, progression 2026-11-29: `import()`ed (`hud.loadLane`) with a session's first `CHALLENGE_TICK` or `LEVEL_UP`, which wait in `hud.ticksDue` / `hud.levelDue` meanwhile and are dropped with the match; both take the HUD's DOM helpers from `index.js`, so `util.js` stays in the HUD's first-load chunk): "Challenge" + label + `progress/target` + a thin bar for `TOAST_MS` (2400); a tick of the shown challenge updates it in place, others queue one at a time (at most two steps waiting: a burst never builds a line); `done` reads "Challenge complete" with `UI_SOUND complete`. **Never noisy** (progression, 2026-11-29, `toastWorthy`): a weekly shows only when done; a daily of at most `STEP_EVERY_MAX` (10) every step ("Get 8 headshot kills 2/8"); a longer one at each fifth of its target (25 kills: 5, 10, 15, 20) and when done. **The Daily set beat**: the server's `CHALLENGE_TICK { setComplete }` (6.7, sent only once the +1,000 is sure; never inferred from the profile) queues, after the challenge's own toast, "Daily set complete" · "All three done" · "+1,000 XP" (`DAILY_SET_XP`), the card in brass (a brass wash, title and count) on a full brass bar for `SET_MS` (3200), once a match, with **no sound**: only recorded sounds may play, and none is picked for it yet (the owner bans synthesised sounds, 2026-11-30; the challenge's own toast keeps main's `complete`). It waits while the level stamp holds the lane (`hud.laneUntil`; a toast it set aside comes back after it, silently); hidden while the scoreboard is held | `CHALLENGE_TICK`, `INPUT_ACTION scoreboard` |
 | Level stamp (`levelStamp.js` + `hudLevel.css`, in the lane chunk `lane.js` with the toast: never on the first screen; a level that comes before the chunk waits in `hud.levelDue`; progression 2026-11-29): in the progression lane, for `STAMP_MS` (1500, progression review: brief and bold): the new level a size up from the HUD's large numeral (a static 1.5×) in a larger notched brass frame (78 px at the design size), beside it **LEVEL UP** (brass, tracked) over what that level unlocks (`levelUnlockLine`: its lead unlock in Home's order camo, card, slot, title, badge: "Crimson camo unlocked", "Loadout slot 2 unlocked"; no line for a level that unlocks nothing), a brass rule drawing along its foot; it enters from the left (opacity and 24 px, 260 ms) and the numeral settles from 1.15×; no flare; `UI_SOUND levelup` (the recorded sting) once per stamp, and no new sound until a recorded, licence-checked one is approved by ear (the owner, 2026-11-29). Nothing over the crosshair: medals stand above it, score lines under it. It holds the lane (`hud.laneUntil`): the challenge toast steps aside and waits. A higher level meanwhile updates it in place; hidden while the scoreboard is held; `role="status"` | `LEVEL_UP`, `INPUT_ACTION scoreboard` |
 | `CLICK TO PLAY` / `CLICK TO RESUME` prompt | derived from state every frame, not from events: shown only when the pointer really needs locking: the app state is `preround` / `live` (v4: the press of PLAY or PLAY AGAIN takes the pointer by itself after a quick load, 7.7, so then the countdown stands alone; while the prompt is up in the pre-round it sits under the countdown block) && `ctx.input.getMode() === 'ui'` && `ctx.input.getDevice() === 'kbm'` (touch and a gamepad never take a lock, so they never see it) && `ctx.shell?.getPanel() == null` (with `?autoplay` the mode is `'game'` without a lock, so it never shows in automated screenshots). It says `Click to play` on entry and `Click to resume` once this match has had a lost lock (`POINTER_LOCK {locked:false}`) or the pause menu (`UI_PANEL_CHANGED {panel:'pause'}`); `onMatchStart` sets it back |
-| Ping / FPS (top right). The frame rate shows while `showFps` is on. **The ping** (firstmin-1: a red 821 ms at spawn, a spike on a loaded host, was a reviewer's first number on screen): with `showPing` off, the default (9.1), it shows **only while the connection is slow**: over `PING_HIGH` (150 ms) for `PING_SHOW_MS` (5 s) on end (a spike never shows it), and goes again once back at or under 150 ms for `PING_CLEAR_MS` (5 s); on, it stays up. A slow ping is the brass of a warning (`is-warn`, over 150 ms), red (`is-bad`) only over `PING_BAD` (300 ms); a good one the plain ink. Sampled four times a second (`netstat.js`). The scoreboard keeps every player's ping | `ctx.net.getPing()`, `ctx.debug.stats().fps`, settings `showPing` / `showFps` |
+| Ping / FPS (top right). The frame rate shows while `showFps` is on (on by default, 9.1). **The ping** (firstmin-1: a red 821 ms at spawn, a spike on a loaded host, was a reviewer's first number on screen): with `showPing` off it shows **only while the connection is slow**; on (the default) it stays up - never in Training, which has no server connection, so its lobby socket is no match ping: over `PING_HIGH` (150 ms) for `PING_SHOW_MS` (5 s) on end (a spike never shows it), and goes again once back at or under 150 ms for `PING_CLEAR_MS` (5 s); on, it stays up. A slow ping is the brass of a warning (`is-warn`, over 150 ms), red (`is-bad`) only over `PING_BAD` (300 ms); a good one the plain ink. Sampled four times a second (`netstat.js`). The scoreboard keeps every player's ping | `ctx.net.getPing()`, `ctx.debug.stats().fps`, settings `showPing` / `showFps` |
 | Chat (Enter = all, Y = team) | `INPUT_ACTION chat_*` → opens the field, emits `UI_CHAT_OPEN`; submit → `UI_CHAT_SEND` with the UI `confirm`; Esc cancels with `back`; Tab switches the channel with `toggle` (polish 4); lines from `CHAT` |
 | Scoreboard (hold Tab) | `INPUT_ACTION scoreboard`, `getScores()`, `getTeamScores()`, `getRoom().players`. One table in Deathmatch (the wide one, with the headshots); the limit line is the mode's own goal (`goalLine`, 6.4) and no score line. Two team tables in Classic, Demolition and Stronghold under the score line, each head naming the team's total by the mode's unit (KILLS / ROUNDS / POINTS). The note under the tables says what the score counts where the score is not the kills: "The score counts the rounds won, not the kills." (Demolition; its title says the same). A row's tag: BOT for a bot; HOST for the host only in a private room (firstrun-1: never in a matchmade room, where nobody hosts, nor in Training) |
-| Death card (killer, weapon, their health, respawn countdown, the loadout line; dead and unlocked with keyboard and mouse driving, it says `Click to play` / `Click to resume` by the prompt's rule, where the next-life line was). Its small line over the name is KILLED BY ("Killed by your own" over a Frag); | `getDeathInfo()`, `getServerTime()`; the key is `ctx.input.keyFor('loadout')` (default L), read when the card appears. The loadout line follows the cursor, each frame: a free one (keyboard and mouse with `ctx.input.isPointerLocked()` false: Esc pressed, autoplay; touch) gets the framed button `[L] CHANGE LOADOUT` (unbound: no key, the button still opens the panel); the mouse captured (a death keeps the lock, so the respawn costs no click) or a pad gets a key prompt, nothing clickable (`.is-prompt`, `disabled`, no frame, no pointer): the key as every key hint shows it and `LOADOUT` (`[L] LOADOUT`), or `Change loadout from the pause menu` with no key (unbound, or a pad, which has no loadout button). The economy (6.9) is Demolition's alone: there the key buys the kit and the line says `BUY` (`[L] BUY`), or `Buy from the pause menu` with no key. The key opens the board, which frees the mouse (a blocking panel releases the lock); the click that takes it back after is not a shot. Pressed (polish 4), the button sits one `--hud-px` lower (160 ms, transform; 1 ms under reduced motion) |
+| Death card (killer, weapon, their health, respawn countdown - in a mode played in rounds it reads `Next round` with no countdown, since its dead wait for the break (6.8) -, the loadout line; dead and unlocked with keyboard and mouse driving, it says `Click to play` / `Click to resume` by the prompt's rule, where the next-life line was). Its small line over the name is KILLED BY ("Killed by your own" over a Frag); | `getDeathInfo()`, `getServerTime()`; the key is `ctx.input.keyFor('loadout')` (default L), read when the card appears. The loadout line follows the cursor, each frame: a free one (keyboard and mouse with `ctx.input.isPointerLocked()` false: Esc pressed, autoplay; touch) gets the framed button `[L] CHANGE LOADOUT` (unbound: no key, the button still opens the panel); the mouse captured (a death keeps the lock, so the respawn costs no click) or a pad gets a key prompt, nothing clickable (`.is-prompt`, `disabled`, no frame, no pointer): the key as every key hint shows it and `LOADOUT` (`[L] LOADOUT`), or `Change loadout from the pause menu` with no key (unbound, or a pad, which has no loadout button). The economy (6.9) is Demolition's alone: there the key buys the kit and the line says `BUY` (`[L] BUY`), or `Buy from the pause menu` with no key. The key opens the board, which frees the mouse (a blocking panel releases the lock); the click that takes it back after is not a shot. Pressed (polish 4), the button sits one `--hud-px` lower (160 ms, transform; 1 ms under reduced motion) |
 | Killcam frame (`ui/hud/killcam.js`, `hudKillcam.css`; 7.5): a chunk the HUD asks for with an online match (its DOM helpers handed in by `index.js`). While `getReplay()`: **a thin letterbox** (two black bars, 6.5% of the height each, closing in with the cut, 200 ms, transform; gone at once with the hard cut back), **KILLCAM** in the top bar (tracked label capitals); over the bottom bar at the edge margin **who did it** in the death card's type ("Killed by" over the name in the numeral size) on a soft shade that fades out (never a box); **the moment's line** as the clip slows into the kill (from 62% of it, or held): the gun in words, Headshot (unless a medal of the kill says it), their health left, and the medals the kill carries (`kill.medals`, what the killer earned on you) in the brass; in the bottom bar a 2 px hairline of the clip's progress (scaleX) and the keys (the jump key Skip, the loadout key Loadout); at the aim point the killer's small reticle (four keylined ticks; off while it aims down its sights or through the scope, whose overlay the HUD draws for the subject) and a small X on each of its hits. The rest of the HUD steps aside (`.hud-root.is-killcam`: everything but the kill feed, moved below the top bar, the chat and the scope). **Play of the Match** (`kind` `'potm'`, 7.5): first **its title card** (`.hud-kc__card`, while `phase` is `title`): black over the world (in over 150 ms, opacity), centred, `POTM_TITLE` "Play of the Match" in the brass label capitals, a short brass rule, the player's name in the HUD's largest numeral size (`--bl-size-hud-l`), the moment's words in the quiet label capitals (`potmLine`: "Triple kill · Match winner · KR-7"); it holds through the cut (`phase` `cut`: the replay's first frame, and whatever it uploads, drawn under it) and goes as it plays (160 ms). Then the frame with "PLAY OF THE MATCH" in the brass in the top bar, no kicker, the name and the moment's words over the bottom bar, the skip key alone (no loadout key), the kill feed stepping aside too (`.hud-root.is-potm`; the chat stays); at its `outro` the black (`.hud-kc__black`) fades in over 350 ms and stays under the HUD's own fade as the Debrief comes. **The outcome moment** (`kind` `'finale'`, 7.5): the same card, but over the world instead of over black (`.hud-kc__card.is-over`: a soft scrim under the type, never a box), `MATCH COMPLETE` in the brass in the top bar and as the card's label, the outcome's big word (the brass for a win, the quiet red for a loss), the match's score in the HUD's largest numeral size and the match's best in the quiet label capitals under it; the letterbox and the progress hairline stay, the loadout key is not offered (the match is over) and the skip key is. With the pointer free a key (the jump key's codes, Enter) or a tap on the frame emits `UI_SKIP_REPLAY` | `getReplay()`, `getViewSubject()`, `getScopeOverlay()`, `ctx.input.keyFor('jump' / 'loadout')`, `ctx.input.getBindings()`, `ctx.input.isPointerLocked()` |
 | Loadout key | the HUD is the single owner of `INPUT_ACTION {action:'loadout', down:true}`: it emits `UI_OPEN_PANEL {panel:'loadout'}` (in an economy match `panel:'buy'`, 6.9: the kit is bought, not chosen) when the local player is dead, **or** alive with its spawn swap window open (`getSpawnSwap() > 0`, 4.2), **or** `getPhase()` is `LOADING` / `PREROUND` (the pre-round status line shows `[key] LOADOUT`, or `Change loadout from the pause menu` when the key is unbound or touch drives, refreshed on a bindings change and on a change of device; while the touch layer is up the line is hidden, since it would sit on the weapon selector at the bottom), and ignores the key otherwise. |
 | Flash fade of HUD elements | `FLASHED` |

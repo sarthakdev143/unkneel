@@ -169,6 +169,7 @@ export function createInput({ ctx, win, doc }) {
   const lockPayload = { locked: false };
 
   function rebuild() {
+    releaseVoice();
     bindings = cleanBindings(ctx.settings?.get?.('bindings'));
     byCode = new Map();
     for (const def of ACTIONS) {
@@ -437,9 +438,8 @@ export function createInput({ ctx, win, doc }) {
       } else if (refreshMode() === 'game') {
         press(action);
       }
-    } else if (action === 'scoreboard' && scoreboardDown && !isHeld('scoreboard')) {
-      releaseScoreboard();
-    }
+    } else if (action === 'scoreboard' && !isHeld(action)) releaseScoreboard();
+    else if (action === 'voice' && !isHeld(action)) releaseVoice();
   }
 
   const GAMEPAD_BITS = [
@@ -759,12 +759,14 @@ export function createInput({ ctx, win, doc }) {
     emitAction('voice', false);
   }
 
-  function onKeyUp(e) {
-    const code = e.code;
+  function releaseCode(code) {
     heldCodes.delete(code);
-    // The release of the scoreboard is always delivered so it can never stick.
-    if (scoreboardDown && actionsOf(code)?.includes('scoreboard') && !isHeld('scoreboard')) releaseScoreboard();
-    if (voiceDown && actionsOf(code)?.includes('voice') && !isHeld('voice')) releaseVoice();
+    if (scoreboardDown && !isHeld('scoreboard')) releaseScoreboard();
+    if (voiceDown && !isHeld('voice')) releaseVoice();
+  }
+
+  function onKeyUp(e) {
+    releaseCode(e.code);
   }
 
   function nowMs() {
@@ -829,13 +831,11 @@ export function createInput({ ctx, win, doc }) {
   }
 
   function onMouseUp(e) {
-    const code = `Mouse${e.button | 0}`;
-    heldCodes.delete(code);
-    if (scoreboardDown && actionsOf(code)?.includes('scoreboard') && !isHeld('scoreboard')) releaseScoreboard();
+    releaseCode(`Mouse${e.button | 0}`);
   }
 
   function dropMouseButtons() {
-    for (const code of [...heldCodes]) if (code.startsWith('Mouse')) heldCodes.delete(code);
+    for (const code of [...heldCodes]) if (code.startsWith('Mouse')) releaseCode(code);
   }
 
   function onMouseMove(e) {
@@ -1244,7 +1244,7 @@ export function createInput({ ctx, win, doc }) {
      * @returns {string[]} the other actions that also have the code
      */
     setBinding(action, index, code) {
-      if (!actionDef(action) || !isBindableCode(code)) return [];
+      if (!actionDef(action) || !isBindableCode(code, action)) return [];
       const next = cleanBindings(bindings);
       const alsoOn = Object.keys(next).filter((id) => id !== action && next[id].includes(code));
       const list = next[action].filter((c) => c !== code);
@@ -1271,6 +1271,7 @@ export function createInput({ ctx, win, doc }) {
       refreshMode();
     },
     dispose() {
+      releaseVoice();
       if (lockAsk) endLockAsk(lockAsk, false);
       win.removeEventListener('keydown', onKeyDown);
       win.removeEventListener('keyup', onKeyUp);

@@ -103,18 +103,14 @@ test('holdRespawn: a shape the wire accepts only as {on: boolean}', () => {
   assert.ok(RESPAWN_HOLD_MAX > RESPAWN_DELAY, 'the cap is past the normal respawn');
 });
 
-test('held while dead: no respawn at the normal time; released, the player spawns at once with the kit bought on the board', () => {
-  const { run, kill, hold, alive, clients, b, manager, victim } = setup('bomb');
+test('held while dead: no respawn at the normal time; released, the player spawns at once with the kit chosen on the board', () => {
+  const { run, kill, hold, alive, clients, b, manager } = setup();
   kill();
   hold(true);
   run(RESPAWN_DELAY + 1.5);
   assert.equal(alive(), false, 'still dead past the normal respawn: the board is open');
-  // The economy (6.9): the kit on the board is bought, not chosen, so a free change is refused and
-  // the purchase is what the next life carries.
+  // The kit chosen on the board is the kit the next life carries (9.12).
   manager.handle(b, { t: C2S.SET_LOADOUT, loadout: LONGBOW });
-  assert.equal(b.errors.length, 1, 'a free change is refused: the kit is bought');
-  victim.credits = 5000;
-  manager.handle(b, { t: C2S.BUY, slot: 'primary', id: 'longbow' });
   hold(false);
   run(2 * (TICK_MS / 1000));
   assert.equal(alive(), true, 'released after the normal time: a spawn on the next tick');

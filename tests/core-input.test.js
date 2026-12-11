@@ -526,6 +526,47 @@ test('tactical sprint: a request made while winded is dropped, not fired when th
   h.input.dispose?.();
 });
 
+test('push-to-talk releases on mouseup, but only after the last bound button is up', () => {
+  const h = harness();
+  h.input.setBinding('voice', 1, 'Mouse3');
+  h.lock();
+  h.win.fire('mousedown', { button: 3, target: h.canvas });
+  h.win.fire('mouseup', { button: 3 });
+  assert.deepEqual(h.actions, ['voice:true', 'voice:false']);
+
+  h.win.fire('mousedown', { button: 3, target: h.canvas });
+  h.key('KeyB');
+  h.win.fire('mouseup', { button: 3 });
+  assert.equal(h.actions.at(-1), 'voice:true');
+  h.up('KeyB');
+  assert.equal(h.actions.at(-1), 'voice:false');
+});
+
+test('push-to-talk releases on the last touch and on input teardown', () => {
+  const h = harness({ touch: true });
+  h.input.setTouchButton('voice', true, 1);
+  h.input.setTouchButton('voice', true, 2);
+  h.input.setTouchButton('voice', false, 1);
+  assert.deepEqual(h.actions, ['voice:true']);
+  h.input.setTouchButton('voice', false, 2);
+  assert.deepEqual(h.actions, ['voice:true', 'voice:false']);
+  h.input.setTouchButton('voice', true, 3);
+  h.input.dispose();
+  assert.deepEqual(h.actions, ['voice:true', 'voice:false', 'voice:true', 'voice:false']);
+});
+
+test('push-to-talk cannot latch on a wheel pulse or a binding change', () => {
+  const h = harness({ settings: { bindings: { voice: ['KeyB', 'WheelUp'] } } });
+  h.lock();
+  h.canvas.fire('wheel', { deltaY: -100, target: h.canvas });
+  assert.deepEqual(h.actions, []);
+  h.input.setBinding('voice', 0, 'WheelDown');
+  assert.equal(h.input.keyFor('voice'), 'B');
+  h.key('KeyB');
+  h.input.setBinding('voice', 0, 'Mouse4');
+  assert.deepEqual(h.actions, ['voice:true', 'voice:false']);
+});
+
 test('rebinding: keys, the wheel and defaults', () => {
   const h = harness();
   h.ctx.settings.set = (k, v) => {

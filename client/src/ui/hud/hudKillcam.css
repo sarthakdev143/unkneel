@@ -252,25 +252,8 @@
 }
 
 /* The rest of the HUD steps aside while the killcam plays: the kill feed, the chat and the scope stay. */
-.hud-root.is-killcam .hud-top,
-.hud-root.is-killcam .hud-map,
-.hud-root.is-killcam .hud-scrim,
-.hud-root.is-killcam .hud-vitals,
-.hud-root.is-killcam .hud-weapon,
-.hud-root.is-killcam .hud-hints,
-.hud-root.is-killcam .hud-pop,
-.hud-root.is-killcam .hud-medal,
-.hud-root.is-killcam .hud-practice,
-.hud-root.is-killcam .hud-status,
-.hud-root.is-killcam .hud-pre,
-.hud-root.is-killcam .hud-net,
-.hud-root.is-killcam .hud-dmg,
-.hud-root.is-killcam .hud-guide,
-.hud-root.is-killcam .hud-intro,
-.hud-root.is-killcam .hud-ptoast,
-.hud-root.is-killcam .hud-death,
-.hud-root.is-killcam .hud-cross,
-.hud-root.is-killcam .hud-hit {
+.hud-root.is-killcam .hud-fade > :not(.hud-feed, .hud-chat),
+.hud-root.is-killcam .hud-resume {
   opacity: 0 !important;
   visibility: hidden !important;
   transition: none !important;
@@ -404,6 +387,7 @@
    frame keeps its letterbox. */
 .hud-kc__card.is-over {
   background: transparent;
+  pointer-events: none;
 }
 /* The slow-motion beat (CONTRACT 7.5): as the time comes down under the outcome's card, the world
    itself dims and closes in. The card's own scrim (the type's) stays; this is the scene's. */

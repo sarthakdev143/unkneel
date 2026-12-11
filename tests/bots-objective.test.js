@@ -87,8 +87,8 @@ function fakeBot(id, team, players, objective) {
   };
 }
 
-function view(id, team, x, z, alive = true) {
-  return { id, team, alive, x, y: 0, z };
+function view(id, team, x, z, alive = true, downed = false) {
+  return { id, team, alive, downed, x, y: 0, z };
 }
 
 function bombObjective(over) {
@@ -153,6 +153,57 @@ test('errand choice, Demolition planted: only the nearest defender goes to defus
   assert.deepEqual([holder.x, holder.z], [0, 14]);
   const other = objectiveGoal(fakeBot(8, 2, players, open), { team: 2, x: -15, y: 0, z: 0 });
   assert.equal(other, null, 'one defender holds; the others are left to roam');
+});
+
+test('errand choice, Demolition dropped: a closer downed attacker does not take the pickup from a standing one', () => {
+  // Bomb (10, 20); downed 4 is 2 m out, standing 5 is 4 m out, standing 6 is 5 m out
+  // but nearest to the downed 4 (3 m), so revive (which outranks pickup) is 6's job.
+  const obj = bombObjective({ state: 'dropped', carrierId: 0, x: 10, y: 1, z: 20 });
+  const players = [
+    view(4, 1, 12, 20, true, true),
+    view(5, 1, 10, 24),
+    view(6, 1, 15, 20),
+    view(7, 2, 11, 20),
+  ];
+  const near = objectiveGoal(fakeBot(5, 1, players, obj), { team: 1, x: 10, y: 0, z: 24 });
+  assert.equal(near && near.key, 'pickup', 'the nearest standing attacker fetches the bomb, not the downed one');
+  assert.deepEqual([near.x, near.y, near.z], [10, 1, 20]);
+  const rescuer = objectiveGoal(fakeBot(6, 1, players, obj), { team: 1, x: 15, y: 0, z: 20 });
+  assert.equal(rescuer && rescuer.key, 'revive4', 'revive priority is unchanged: the nearest standing team-mate still goes to the downed ally');
+});
+
+test('errand choice, Demolition planted: a closer downed defender does not take the defuse from a standing one', () => {
+  // Bomb (2, 12); downed 7 is 2 m out, standing 8 is 4 m out, standing 9 is 5 m out
+  // but nearest to the downed 7 (3 m), so revive (which outranks defuse) is 9's job.
+  const obj = bombObjective({ state: 'planted', carrierId: 0, x: 2, y: 0, z: 12, endsAt: 60000 });
+  const players = [
+    view(7, 2, 4, 12, true, true),
+    view(8, 2, 2, 16),
+    view(9, 2, 7, 12),
+    view(3, 1, 0, 14),
+  ];
+  const near = objectiveGoal(fakeBot(8, 2, players, obj), { team: 2, x: 2, y: 0, z: 16 });
+  assert.equal(near && near.key, 'defuse', 'the nearest standing defender goes to defuse, not the downed one');
+  assert.deepEqual([near.x, near.z], [2, 12]);
+  const rescuer = objectiveGoal(fakeBot(9, 2, players, obj), { team: 2, x: 7, y: 0, z: 12 });
+  assert.equal(rescuer && rescuer.key, 'revive7', 'revive priority is unchanged');
+});
+
+test('errand choice, Demolition not planted: a lower-id downed defender does not take the site hold from a standing one', () => {
+  // Downed 7 is the lowest-id defender; of the standing defenders 8 is the lowest,
+  // and 9 (nearest the downed 7) owes the revive, so the site hold falls to 8.
+  const obj = bombObjective({ state: 'carried', carrierId: 3 });
+  const players = [
+    view(7, 2, 3, 12, true, true),
+    view(8, 2, -15, 0),
+    view(9, 2, 4, 12),
+    view(3, 1, -20, 0),
+  ];
+  const holder = objectiveGoal(fakeBot(8, 2, players, obj), { team: 2, x: -15, y: 0, z: 0 });
+  assert.equal(holder && holder.key, 'defhold', 'the lowest-id standing defender holds the site, not the downed one');
+  assert.deepEqual([holder.x, holder.z], [0, 14]);
+  const rescuer = objectiveGoal(fakeBot(9, 2, players, obj), { team: 2, x: 4, y: 0, z: 12 });
+  assert.equal(rescuer && rescuer.key, 'revive7', 'revive priority is unchanged');
 });
 
 test('errand choice, Stronghold: everybody\'s goal is the site, held on arrival', () => {

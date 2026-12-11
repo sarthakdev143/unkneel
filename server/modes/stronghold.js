@@ -41,10 +41,6 @@ function rotationOf(match) {
     }
     rot = match.siteRot = { order, pos: 0, rotatesAt: 0, warned: false, started: false };
   }
-  if (!rot.started && match.phase === PHASE.LIVE) {
-    rot.started = true;
-    rot.rotatesAt = match.time + HARDPOINT_MS;
-  }
   return rot;
 }
 
@@ -168,6 +164,12 @@ export const stronghold = {
     const rot = rotationOf(match);
     const activeIdx = () => rot.order[rot.pos];
     const nextIdx = () => rot.order[(rot.pos + 1) % rot.order.length];
+    // Pre-round clients received a site with no clock. Start it for everyone on the first live tick.
+    if (!rot.started) {
+      rot.started = true;
+      rot.rotatesAt = match.time + HARDPOINT_MS;
+      match.emit({ type: 'sitechange', site: activeIdx(), next: nextIdx(), warn: false, rotatesAt: Math.round(rot.rotatesAt) });
+    }
     if (!rot.warned && match.time >= rot.rotatesAt - HARDPOINT_WARN_MS) {
       rot.warned = true;
       match.emit({ type: 'sitechange', site: activeIdx(), next: nextIdx(), warn: true, rotatesAt: Math.round(rot.rotatesAt) });

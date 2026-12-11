@@ -50,6 +50,30 @@ test('the keys: the loadout key is offered in every mode (only Play of the Match
   }
 });
 
+test('a direct killcam to match highlight to outcome handoff replaces the previous player and controls', opts, async () => {
+  const { createKillcam } = await import('../client/src/ui/hud/killcam.js');
+  const util = await import('../client/src/ui/hud/util.js');
+  const dom = createFakeDom();
+  globalThis.document = dom.document;
+  const root = util.h('div', 'hud-root');
+  const kc = createKillcam({ root, ctx: {} }, util);
+  const replay = r({ kind: 'killcam', phase: 'play', shot: 0, progress: 0.9, hits: 1 });
+  const S = { game: { getReplay: () => replay } };
+  kc.update(S);
+  assert.equal(dom.textOf(dom.byClass(root, 'hud-kc__name')), 'Brandt');
+  Object.assign(replay, { kind: 'potm', phase: 'title', subjectName: 'Reyes', words: ['Double kill'] });
+  kc.update(S);
+  assert.equal(dom.textOf(dom.byClass(root, 'hud-kc__cardname')), 'Reyes');
+  assert.ok(dom.byClass(root, 'hud-kc__keys').children[2].classList.contains('is-off'));
+  replay.phase = 'play';
+  kc.update(S);
+  assert.equal(dom.textOf(dom.byClass(root, 'hud-kc__name')), 'Reyes');
+  Object.assign(replay, { kind: 'finale', phase: 'finale', cardLabel: 'Match end', cardName: 'Alpha' });
+  kc.update(S);
+  assert.equal(dom.textOf(dom.byClass(root, 'hud-kc__cardname')), 'Alpha');
+  assert.equal(dom.textOf(dom.byClass(root, 'hud-kc__name')), '');
+});
+
 test('Play of the Match: its card, then its frame (its title in the top bar, the name and its words, Skip alone), its black at the end', opts, async () => {
   const { createKillcam, POTM_TITLE } = await import('../client/src/ui/hud/killcam.js');
   const { potmLine } = await import('../client/src/ui/hud/killcamText.js');

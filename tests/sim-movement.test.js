@@ -327,6 +327,51 @@ test('step-up through stepPlayer: 0.4 m is walked onto, 0.5 m needs a jump', { s
   assert.ok(airborne > 5 && landed === 1 && near(b.state.y, 0, SKIN + 1e-9));
 });
 
+test('Railyard: walk through both upper tower entrances without crouching', { skip }, async () => {
+  const world = createWorld(await loadMap('railyard'));
+  for (const side of [-1, 1]) {
+    const a = actor(world, side * 10.6, 0, 1.82, side < 0 ? EAST : WEST);
+    a.step(FORWARD, 120);
+    const s = a.state;
+    assert.ok(!s.crouched && s.onGround && near(s.y, 3.2, 0.05) && side * s.x < 5, `stopped at x=${s.x}, y=${s.y}`);
+  }
+});
+
+test('Beacon: walk off the top of the centre stair into either side of the court', { skip }, async () => {
+  const world = createWorld(await loadMap('beacon'));
+  for (const yaw of [WEST, EAST]) {
+    const a = actor(world, 0, -6, -5.3, NORTH);
+    a.step(FORWARD, 135);
+    a.cmd.yaw = yaw;
+    a.step(FORWARD, 55);
+    assert.ok(Math.abs(a.state.x) > 3 && a.state.onGround && near(a.state.y, 0, 0.01), `stopped at x=${a.state.x}`);
+  }
+});
+
+test('Beacon: the station yard connects through the signal hut into the keeper’s house', { skip }, async () => {
+  const world = createWorld(await loadMap('beacon'));
+  const a = actor(world, -23.4, 0, -26.8, WEST);
+  a.step(FORWARD, 47);
+  a.step(0, 10);
+  assert.ok(near(a.state.x, -27, 0.15), `hut entrance blocked at x=${a.state.x}`);
+  a.cmd.yaw = SOUTH;
+  a.step(FORWARD, 77);
+  assert.ok(a.state.z > -21.5 && a.state.onGround, `house entrance blocked at z=${a.state.z}`);
+});
+
+test('Beacon: the slipway is a walkable return from the water all the way to the deck', { skip }, async () => {
+  const world = createWorld(await loadMap('beacon'));
+  for (const x of [21, 24, 27]) {
+    const a = actor(world, x, -7.6, 23, NORTH);
+    a.step(FORWARD, 142);
+    assert.ok(a.state.z < 13.5 && near(a.state.y, -5, 0.01), `x=${x} stopped at z=${a.state.z}`);
+    a.step(0, 10);
+    a.cmd.yaw = SOUTH;
+    a.step(FORWARD, 146);
+    assert.ok(a.state.z > 22.5 && near(a.state.y, -7.6, 0.01), `x=${x} stopped at z=${a.state.z}`);
+  }
+});
+
 test('stairs and ramps of testrange: walking and sprinting up or down never leaves the ground', { skip }, async () => {
   const world = createWorld(await loadMap('testrange'));
   const routes = [

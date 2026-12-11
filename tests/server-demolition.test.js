@@ -17,7 +17,7 @@ import {
   PHASE, TEAM, SPAWN_PROTECTION, PREROUND_MS, MODE_IDS, MODE_NAMES, isRoundMode, isTeamMode,
   DEFAULT_SCORE_LIMIT, DEFAULT_TIME_LIMIT_BY_MODE, DEMOLITION_ROUNDS, DEFAULT_DEMOLITION_ROUNDS,
   PLANT_MS, DEFUSE_MS, BOMB_TIMER_MS, BOMB_BLAST_RADIUS, BOMB_PICKUP_RADIUS, DEFUSE_RADIUS,
-  ZONE,
+  ZONE, RESPAWN_DELAY,
 } from '../shared/constants.js';
 import { applyRoomSettings, defaultRoomSettings } from '../shared/protocol.js';
 import { BOMB_STATE, inSite } from '../server/bomb.js';
@@ -165,6 +165,19 @@ test('the carrier falls: the bomb lies where they fell, and the next attacker to
   assert.ok(sawEvent(h, 'bombpickup'), 'the pickup is on the wire');
 });
 
+test('a round\'s dead wait for the next round: no respawn in between', () => {
+  const h = start({ humans: 4 });
+  const [attacker, defender] = [sides(h)[h.match.bomb.attackers][0], sides(h)[h.match.bomb.defenders][0]];
+  hurt(h.match, defender, attacker);
+  assert.equal(attacker.state.alive, false);
+  h.run(RESPAWN_DELAY + 1.5);
+  assert.equal(attacker.state.alive, false, 'eliminated for the round');
+  h.match.phaseEndsAt = h.match.time;
+  h.tick();
+  h.run(PREROUND_MS / 1000 + 0.3);
+  assert.equal(attacker.state.alive, true, 'the break puts everyone back');
+});
+
 test('the plant runs while the carrier stands in the site; it plants and starts the bomb\'s own clock', () => {
   const h = start();
   const bomb = h.match.bomb;
@@ -247,6 +260,91 @@ test('every defender eliminated: the attackers take the round', () => {
   h.tick();
   assert.equal(h.match.teamScores[bomb.attackers - 1], 1, 'the attackers take the round');
   assert.equal(h.match.teamScores[bomb.defenders - 1], 0, 'and the defenders take nothing');
+});
+
+test('every attacker eliminated before the plant: the defenders take the round', () => {
+  const h = start({ humans: 3 });
+  const bomb = h.match.bomb;
+  const attackers = sides(h)[bomb.attackers];
+  const defenders = sides(h)[bomb.defenders];
+  assert.ok(attackers.length, 'the attacking side is in the fight');
+  for (const a of attackers) hurt(h.match, defenders[0], a);
+  assert.ok(attackers.every((a) => !a.state.alive), 'the attackers are gone');
+  assert.equal(bomb.state, BOMB_STATE.DROPPED, 'the bomb lies on the ground, unplanted');
+  h.tick();
+  assert.equal(h.match.teamScores[bomb.defenders - 1], 1, 'the defenders take the round');
+  assert.equal(h.match.teamScores[bomb.attackers - 1], 0, 'and the attackers take nothing');
+  assert.equal(h.match.phase, PHASE.PREROUND, 'the round ends where it stands');
+});
+
+test('a downed attacker is not an eliminated one: the round runs on for the revive', () => {
+  const h = start({ humans: 3 });
+  const bomb = h.match.bomb;
+  const attackers = sides(h)[bomb.attackers];
+  const defender = sides(h)[bomb.defenders][0];
+  for (const a of attackers) {
+    applyDamage(h.match, a, defender.id, 999, 'kr7', ZONE.TORSO, a.state.x, a.state.y + 1, a.state.z, defender.state.x, defender.state.y + 1.6, defender.state.z);
+  }
+  assert.ok(attackers.every((a) => a.state.downed && a.state.alive), 'every attacker is downed, and still alive');
+  h.tick();
+  assert.equal(h.match.phase, PHASE.LIVE, 'the round is not over: they can still be revived');
+  assert.deepEqual(h.match.teamScores, [0, 0], 'and nobody scores it');
+});
+
+test('a planted bomb still decides the round when the attackers are eliminated', () => {
+  const h = start({ humans: 3 });
+  const bomb = h.match.bomb;
+  const attackers = sides(h)[bomb.attackers];
+  const defender = sides(h)[bomb.defenders][0];
+  const carrier = h.match.players.get(bomb.carrierId);
+  place(carrier, 0, 0);
+  h.run(PLANT_MS / 1000 + 0.5);
+  assert.equal(bomb.state, BOMB_STATE.PLANTED);
+  for (const a of attackers) hurt(h.match, defender, a);
+  assert.ok(attackers.every((a) => !a.state.alive), 'the attackers are gone');
+  h.tick();
+  assert.equal(h.match.phase, PHASE.LIVE, 'the planted bomb still owns the round');
+  assert.equal(bomb.state, BOMB_STATE.PLANTED);
+  assert.deepEqual(h.match.teamScores, [0, 0]);
+  // The defender defuses it: the round is the defenders' after all.
+  place(defender, bomb.x, bomb.z);
+  h.run(DEFUSE_MS / 1000 + 0.5);
+  assert.equal(bomb.state, BOMB_STATE.DEFUSED);
+  h.tick();
+  assert.equal(h.match.teamScores[bomb.defenders - 1], 1, 'the defenders take it on the defuse');
+});
+
+test('both sides wiped out: the round is drawn and nobody scores it', () => {
+  const h = start();
+  const bomb = h.match.bomb;
+  const alpha = sides(h)[TEAM.ALPHA][0];
+  const bravo = sides(h)[TEAM.BRAVO][0];
+  hurt(h.match, alpha, bravo);
+  // The last one falls to the world: no killer is credited with a wipe nobody survived.
+  applyDamage(h.match, alpha, 0, 999, 'fall', ZONE.NONE, alpha.state.x, alpha.state.y, alpha.state.z, 0, 0, 0);
+  assert.equal(bravo.state.alive, false);
+  assert.equal(alpha.state.alive, false);
+  h.tick();
+  assert.equal(h.match.phase, PHASE.PREROUND, 'the break begins');
+  assert.deepEqual(h.match.teamScores, [0, 0], 'a drawn round is nobody\'s');
+});
+
+test('an absent side is not a wiped one: the round is not scored for a side that is not in it', () => {
+  // The single human is ALPHA: round 1 is ALPHA's attack and round 2 is BRAVO's, with BRAVO absent.
+  const h = start({ humans: 1 });
+  assert.equal(h.match.bomb.attackers, TEAM.ALPHA, 'round 1 is ALPHA\'s attack');
+  h.match.phaseEndsAt = h.match.time;
+  h.tick();
+  h.run(PREROUND_MS / 1000 + 0.3);
+  assert.equal(h.match.phase, PHASE.LIVE);
+  assert.equal(h.match.round, 2);
+  const bomb = h.match.bomb;
+  assert.equal(bomb.attackers, TEAM.BRAVO, 'round 2 is BRAVO\'s attack, and BRAVO is absent');
+  assert.equal(sides(h)[TEAM.BRAVO].length, 0);
+  const before = [...h.match.teamScores];
+  h.run(1);
+  assert.equal(h.match.phase, PHASE.LIVE, 'nobody is on the attacking side, so there is no wipe to score');
+  assert.deepEqual(h.match.teamScores, before, 'and the round is not scored for the defenders');
 });
 
 test('the round\'s clock runs out with no plant: the defenders take the round', () => {

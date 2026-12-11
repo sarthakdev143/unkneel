@@ -229,7 +229,6 @@ export function createKillcam(g) {
     since = 0;
     forced = false;
     lead(picked.shots, rec.ring, info, 2);
-    emitState('lead');
   }
 
   /**
@@ -260,6 +259,14 @@ export function createKillcam(g) {
     stateEv.team = info.get(shots[shots.length - 1].subject)?.team || 0;
     stateEv.spares = spares;
     stateEv.wait = [];
+    emitState('lead');
+    warmReady = stateEv.wait.length === 0;
+    if (!warmReady) {
+      const beat = clip;
+      Promise.allSettled(stateEv.wait).then(() => {
+        if (clip === beat) warmReady = true;
+      });
+    }
   }
 
   /** Into the replay: the shots frozen out of the ring (not again for a dev replay), the flash, the first frame held. */
@@ -432,20 +439,9 @@ export function createKillcam(g) {
       // The card is opaque now: what the replay draws is made under it (the subject's guns, the bodies), and
       // the cut waits for its consumers' promises (stateEv.wait) and a few frames more.
       leadSent = true;
-      warmReady = false;
       warmFrames = 0;
       const slot = potm.slot;
       lead(clip.shots, slot.track, clip.info, clip.spares);
-      emitState('lead');
-      const beat = clip;
-      Promise.all(stateEv.wait).then(
-        () => {
-          if (clip === beat) warmReady = true;
-        },
-        () => {
-          if (clip === beat) warmReady = true;
-        },
-      );
       return;
     }
     if (!leadSent) return;
@@ -483,10 +479,9 @@ export function createKillcam(g) {
 
   /** Per frame (game.update, before the camera rig decides). */
   function update(dt, frame) {
-    if (phase === 'idle') return;
-    // The replay's clock is the wall clock's own: a machine that draws a few frames a second plays the moment
-    // at the pace it was shot (its picture judders, its timing does not drift).
+    // Sample even while idle so a later death never spends the gap between replays on its first frame.
     const step = stepOf(dt, frame);
+    if (phase === 'idle') return;
     // The outcome moment: the card is up, the camera drifts over the frozen field, the Debrief waits for it.
     if (phase === 'finale') {
       since += step;
@@ -533,7 +528,7 @@ export function createKillcam(g) {
       return;
     }
     if (phase === 'lead') {
-      if (since >= KILLCAM.LEAD) begin();
+      if (since >= KILLCAM.LEAD && (warmReady || since >= KILLCAM.LEAD + KILLCAM.WARM_GRACE)) begin();
       if (tooLate()) {
         end('late');
         return;
@@ -543,7 +538,7 @@ export function createKillcam(g) {
     if (phase === 'cut') {
       hud.held = true;
       hud.progress = 0;
-      if (since < (kind === 'potm' ? cutAt + KILLCAM.CUT : KILLCAM.LEAD + KILLCAM.CUT)) {
+      if (since < cutAt + KILLCAM.CUT) {
         if (tooLate()) {
           end('late');
           return;

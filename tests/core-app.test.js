@@ -2,7 +2,7 @@
 // error isolation (CONTRACT 7.1, 7.3, 7.5) against fake subsystems, under Node.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, FX_WAIT_MAX_MS, MATCH_WARM_MAX_MS, BOOT_LAUNCH_SHARE, LAUNCH_HOLD_MS, LAUNCH_FADE_MS, LAUNCH_SAY_MS } from '../client/src/app.js';
+import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, FX_WAIT_MAX_MS, MATCH_WARM_MAX_MS, BOOT_LAUNCH_SHARE, LAUNCH_HOLD_MS, LAUNCH_FADE_MS, LAUNCH_SAY_MS, MAP_LOAD_MAX_MS } from '../client/src/app.js';
 import { EV } from '../shared/events.js';
 import { PHASE } from '../shared/constants.js';
 import { readHomeMode } from '../client/src/core/homeMode.js';
@@ -49,7 +49,7 @@ function fakeEnv(search = '') {
 const MAP = { id: 'testrange', hash: 77, lighting: {}, lights: [], cinematic: [] };
 
 /** An app with a fake net, game, environment and two recording subsystems. */
-async function harness({ search = '', broken = null, phase = PHASE.PREROUND } = {}) {
+async function harness({ search = '', broken = null, phase = PHASE.PREROUND, loadMap = null, createWorld = null, mapLoadMaxMs = 0 } = {}) {
   const env = fakeEnv(search);
   const calls = [];
   const state = { room: null, match: null, phase };
@@ -98,9 +98,12 @@ async function harness({ search = '', broken = null, phase = PHASE.PREROUND } = 
   app = createApp({
     env,
     subsystems,
-    createWorld: (mapDef) => ({ of: mapDef.id }),
-    maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [] },
+    createWorld: createWorld || ((mapDef) => ({ of: mapDef.id })),
+    maps: { initMaps: async () => [], loadMap: loadMap || (async (id) => ({ ...MAP, id })), isMapAvailable: () => true, selectableMaps: () => [] },
+    ...(mapLoadMaxMs ? { mapLoadMaxMs } : {}),
   });
+  const netErrors = [];
+  app.ctx.events.on(EV.NET_ERROR, (p) => netErrors.push(p.code));
   const states = [];
   app.ctx.events.on(EV.APP_STATE, (p) => states.push(`${p.prev}>${p.state}`));
   const resizes = [];
@@ -109,12 +112,12 @@ async function harness({ search = '', broken = null, phase = PHASE.PREROUND } = 
   await settle();
   const emit = (name, payload) => app.ctx.events.emit(name, payload);
   /** Server says: a match on `mapId` begins. */
-  const incoming = async (matchId = 1, mapHash = MAP.hash) => {
-    state.match = { matchId, mapId: 'testrange', mapHash };
+  const incoming = async (matchId = 1, mapHash = MAP.hash, mapId = 'testrange') => {
+    state.match = { matchId, mapId, mapHash };
     emit(EV.MATCH_INCOMING, { match: state.match });
     await settle();
   };
-  return { app, ctx: app.ctx, env, calls, states, resizes, fakes, state, emit, incoming };
+  return { app, ctx: app.ctx, env, calls, states, resizes, fakes, state, emit, incoming, netErrors };
 }
 
 test('the presentation steps take the bent time; the simulation never does', async () => {
@@ -496,6 +499,62 @@ test('a world that cannot load is a load failure: disconnected (the overlay with
   assert.deepEqual(errors, ['LOAD_FAILED']);
   assert.equal(h.app.getState(), 'disconnected');
   assert.equal(h.calls.filter((c) => c.includes('.start')).length, 0, 'no world-less match');
+});
+
+test('a match whose map module rejects or comes back missing is a load failure with Reload, never a version error', async () => {
+  for (const loadMap of [async () => { throw new Error('map module 404'); }, async () => undefined]) {
+    const h = await harness({ loadMap });
+    await h.incoming(1);
+    assert.deepEqual(h.netErrors, ['LOAD_FAILED'], 'actionable: the map, not a build mismatch');
+    assert.equal(h.app.getState(), 'disconnected');
+    assert.equal(h.calls.filter((c) => c.includes('.start')).length, 0, 'no world-less match');
+  }
+});
+
+test('a match map load that never answers is bounded: LOAD_FAILED instead of an endless loading screen', async () => {
+  assert.ok(MAP_LOAD_MAX_MS >= 10000 && MAP_LOAD_MAX_MS <= 30000, String(MAP_LOAD_MAX_MS));
+  const h = await harness({ loadMap: () => new Promise(() => {}), mapLoadMaxMs: 20 });
+  await h.incoming(1);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.deepEqual(h.netErrors, ['LOAD_FAILED']);
+  assert.equal(h.app.getState(), 'disconnected');
+  assert.equal(h.calls.filter((c) => c.includes('.start')).length, 0);
+});
+
+test('a match whose world build throws is a load failure, once, not a stuck loading screen', async () => {
+  const h = await harness({ createWorld: () => { throw new Error('no world'); } });
+  await h.incoming(1);
+  assert.deepEqual(h.netErrors, ['LOAD_FAILED'], 'one message, no duplicate');
+  assert.equal(h.app.getState(), 'disconnected');
+  assert.equal(h.calls.filter((c) => c.includes('.start')).length, 0);
+  assert.ok(h.ctx.debug.errors.some((e) => e.source === 'loadWorld'), 'the throw is still reported');
+});
+
+test('a superseded match load that fails stays silent: no LOAD_FAILED for a match no longer wanted', async () => {
+  const h = await harness();
+  let releaseA;
+  const gateA = new Promise((r) => (releaseA = r));
+  h.fakes.environment.buildMap = async (mapDef) => {
+    if (mapDef.id !== 'a') return (h.fakes.environment.current = { mapDef, dispose() {} });
+    await gateA;
+    throw Object.assign(new Error('the mesher could not load'), { code: 'WORLD_UNAVAILABLE' });
+  };
+  h.state.room = { code: 'ABCDE' };
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+  await h.incoming(1, MAP.hash, 'a');
+  await h.incoming(2, MAP.hash, 'b');
+  releaseA();
+  await settle();
+  assert.deepEqual(h.netErrors, [], 'the newer match is unaffected');
+  assert.equal(h.app.getState(), 'preround');
+  assert.ok(h.calls.includes('hud.start:2:b'));
+});
+
+test('a menu backdrop whose map fails to load is only reported: no LOAD_FAILED, Home stays', async () => {
+  const h = await harness({ search: '?map=testrange', loadMap: async () => { throw new Error('map module 404'); } });
+  assert.deepEqual(h.netErrors, [], 'intentional preloading stays silent');
+  assert.equal(h.app.getState(), 'menu');
+  assert.ok(h.ctx.debug.errors.some((e) => e.source === 'backdrop'), 'but it is reported');
 });
 
 test('a lost connection shows the disconnected state except in the menu; return reconnects', async () => {
