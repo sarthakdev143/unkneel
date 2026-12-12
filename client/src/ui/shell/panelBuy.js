@@ -17,11 +17,17 @@ import { h, setText, setClass } from './dom.js';
 import { dialog } from './frame.js';
 import { button } from './controls.js';
 import { armClick } from './menuNav.js';
+import { createGlyph } from '../hud/glyphs.js';
 
 /** The board's columns, in the order the kit has them (the last is the one-off utility, 6.9). */
 const SLOT_TITLE = Object.freeze({ primary: 'Primary', secondary: 'Sidearm', tactical: 'Tactical', utility: 'Utility' });
 /** The tactical's short name: the full one ("Smoke Grenade") is too long for a row. */
 const TACTICAL_NAME = Object.freeze({ flash: 'Flash', smoke: 'Smoke' });
+
+function glyphIdOf(slot, id) {
+  if (slot === 'utility') return 'shield';
+  return id;
+}
 
 /** What an item is called on the board. */
 function nameOf(slot, id) {
@@ -39,17 +45,22 @@ export function createBuyPanel(ctx, shell) {
   const columns = [];
 
   for (const slot of BUY_SLOTS) {
-    const list = h('div.sh-buy__list');
-    const col = h('div.sh-buy__col', null, [h('div.sh-buy__coltitle', { text: SLOT_TITLE[slot] }), list]);
+    const list = h(`div.sh-buy__list.sh-buy__list--${slot}`);
+    const col = h(`div.sh-buy__col.sh-buy__col--${slot}`, null, [h('div.sh-buy__coltitle', { text: SLOT_TITLE[slot] }), list]);
     columns.push(col);
     const byId = new Map();
     rows.set(slot, byId);
     for (const item of itemsFor(slot)) {
       const cost = h('span.sh-buy__cost');
+      const glyph = createGlyph(glyphIdOf(slot, item.id), 'sh-buy__glyph');
       const row = h('button.sh-buy__item', {
         type: 'button',
         data: { id: `buy-${slot}-${item.id}`, sound: 'click' },
-      }, [h('span.sh-buy__name', { text: nameOf(slot, item.id) }), cost]);
+      }, [
+        h('div.sh-buy__top', null, [h('span.sh-buy__name', { text: nameOf(slot, item.id) })]),
+        h('div.sh-buy__art', null, [glyph]),
+        h('div.sh-buy__bot', null, [cost]),
+      ]);
       armClick(row, () => buy(slot, item.id));
       list.append(row);
       byId.set(item.id, { el: row, cost, price: item.price });
@@ -92,9 +103,9 @@ export function createBuyPanel(ctx, shell) {
   function sync() {
     const eco = economy();
     const buyable = inBuyPhase();
-    setText(creditsEl, eco ? String(eco.credits) : '--');
+    setText(creditsEl, eco ? `$ ${eco.credits}` : '$ --');
     setText(streakEl, eco && eco.lossStreak > 0 ? `${eco.lossStreak} round${eco.lossStreak === 1 ? '' : 's'} lost in a row` : '');
-    setText(noteEl, !eco ? 'This match has no economy.' : buyable ? 'A press buys it. The kit you carry is marked.' : 'The buy phase is over: the next one opens with the break.');
+    setText(noteEl, !eco ? 'This match has no economy.' : buyable ? 'Click any card to buy or swap. Equipped gear is highlighted.' : 'The buy phase is over: the next one opens with the break.');
     setClass(noteEl, 'is-over', !!eco && !buyable);
     for (const [slot, byId] of rows) {
       const loadout = eco?.loadout || null;
@@ -109,7 +120,7 @@ export function createBuyPanel(ctx, shell) {
         const buy = eco ? purchase(eco.credits, row.price, paid) : null;
         const cost = buy ? buy.cost : row.price;
         const can = !!buy && buy.ok;
-        setText(row.cost, mine ? 'Carried' : cost < 0 ? `+${-cost}` : String(cost));
+        setText(row.cost, mine ? 'CARRIED' : cost < 0 ? `+$ ${-cost}` : `$ ${cost}`);
         setClass(row.el, 'is-mine', mine);
         setClass(row.el, 'is-poor', !mine && !can);
         row.el.disabled = !eco || mine || !buyable || !can;
@@ -120,17 +131,19 @@ export function createBuyPanel(ctx, shell) {
   const view = dialog({
     name: 'buy',
     kicker: 'Buy phase',
-    title: 'Buy',
-    width: 880,
+    title: 'Combat preparation',
+    width: 920,
     body: [
-      h('div.sh-buy__head', null, [
-        h('div.sh-buy__credits', null, [h('div.sh-buy__label', { text: 'Credits' }), creditsEl]),
-        streakEl,
-      ]),
       h('div.sh-buy__cols', null, columns),
       noteEl,
     ],
-    foot: [button('Back to the match', { variant: 'ghost', sound: 'back', onClick: () => shell.closePanel(true) })],
+    foot: [
+      h('div.sh-buy__footleft', null, [
+        h('div.sh-buy__credits', null, [h('div.sh-buy__label', { text: 'Balance' }), creditsEl]),
+        streakEl,
+      ]),
+      button('Back to the match', { variant: 'ghost', sound: 'back', onClick: () => shell.closePanel(true) }),
+    ],
     onClose: () => shell.closePanel(true),
   });
 

@@ -54,11 +54,13 @@ export function createSession(g) {
   /** @type {number[]} ids speaking right now (the module's analyser poll) */
   let voiceSpeaking = [];
   let voiceTooMany = false;
+  let voiceScope = 'team';
   function emitVoiceState(extra = {}) {
     bus.emit(EV.VOICE_STATE, {
       enabled: !!voice?.isEnabled(),
       micLive: !!voice?.micLive(),
       tooMany: voiceTooMany,
+      scope: voiceScope,
       speaking: voiceSpeaking,
       names: Object.fromEntries((g.room?.players || []).filter((p) => voiceSpeaking.includes(p.id)).map((p) => [p.id, p.name])),
       ...extra,
@@ -81,6 +83,7 @@ export function createSession(g) {
         },
       });
       voice.setOpenMic(ctx.settings.get('voiceOpenMic') === true);
+      voice.setRoomVoice(voiceScope === 'room' && g.room?.settings?.isPublic === false);
       if (g.room) voice.setRoster(g.room.players, g.you);
       return voice;
     }).catch(() => null);
@@ -102,8 +105,20 @@ export function createSession(g) {
     if (v) await v.enable();
   }
   function voiceRoster(players, you) {
+    if (g.room?.settings?.isPublic && voiceScope === 'room') {
+      voiceScope = 'team';
+      voice?.setRoomVoice(false);
+    }
     voice?.setRoster(players, you);
   }
+  g.setVoiceScope = (scope) => {
+    const next = scope === 'room' && g.room?.settings?.isPublic === false ? 'room' : 'team';
+    if (voiceScope === next) return;
+    voiceScope = next;
+    voice?.setRoomVoice(voiceScope === 'room');
+    emitVoiceState();
+  };
+  g.getVoiceScope = () => voiceScope;
   const pingPoint = { x: 0, y: 0, z: 0 };
   /** Player-written text as this page shows it: a portal's filter (9.14), else as it came. */
   const portalText = (text) => (typeof ctx.portal?.filterText === 'function' ? ctx.portal.filterText(text) : text);

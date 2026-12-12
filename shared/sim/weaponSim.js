@@ -130,12 +130,20 @@ function stepEquipment(state, cmd, pressed, dt, out) {
       cancelReload(state, out);
     }
   } else if (phase === EQUIP_PHASE.COOK) {
-    state.cookTimer += dt;
-    if (state.cookTimer >= EQUIPMENT[LETHAL_ID].fuse - EPS) {
-      releaseThrow(state, cmd, out, true);
-    } else if ((cmd.buttons & BUTTON.LETHAL) === 0) {
-      state.equipPhase = EQUIP_PHASE.WINDUP;
-      state.equipTimer = 0;
+    // Hold LETHAL to aim without cooking; release to start cooking; press LETHAL again to throw.
+    if (state.equipTimer === 0) {
+      if ((cmd.buttons & BUTTON.LETHAL) === 0) {
+        state.equipTimer = 1;
+        state.cookTimer += dt;
+      }
+    } else {
+      state.cookTimer += dt;
+      if (state.cookTimer >= EQUIPMENT[LETHAL_ID].fuse - EPS) {
+        releaseThrow(state, cmd, out, true);
+      } else if ((pressed & BUTTON.LETHAL) !== 0) {
+        state.equipPhase = EQUIP_PHASE.WINDUP;
+        state.equipTimer = 0;
+      }
     }
   } else if (phase === EQUIP_PHASE.WINDUP) {
     state.equipTimer += dt;

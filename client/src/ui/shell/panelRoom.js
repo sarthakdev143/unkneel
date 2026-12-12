@@ -45,7 +45,9 @@ export function createRoomPanel(ctx, shell) {
   armClick(create, () => {
     if (create.disabled) return;
     pendingUntil = performance.now() + PENDING_MS;
-    ctx.events.emit(EV.UI_CREATE_ROOM, { name: name(), settings: { mode } });
+    const maps = ctx.game?.getSelectableMaps?.() || [];
+    const mapId = maps.length ? maps[Math.floor(Math.random() * maps.length)].id : undefined;
+    ctx.events.emit(EV.UI_CREATE_ROOM, { name: name(), settings: mapId ? { mode, mapId } : { mode } });
     sync(true);
   });
   const note = h('p.sh-room__note', { role: 'status' });

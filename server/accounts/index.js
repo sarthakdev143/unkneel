@@ -219,7 +219,7 @@ export function createAccounts({
    * @param {{rating: number, rd: number}|null} [rated] the new rating, worked out from everyone's before the match
    * @returns {import('../../shared/types.js').MatchProgress|null}
    */
-  function recordOne(person, tally, report, rated = null) {
+  function recordOne(person, tally, report, rated = null, callsign = '') {
     return store.transaction(() => {
       let row = person.profileId > 0 ? store.getProfile(person.profileId) : store.getByGuest(person.guestId);
       // A guest merged by a sign-in that landed between the POST tick and now: its account takes the match.
@@ -266,6 +266,7 @@ export function createAccounts({
         shots: row.shots + tally.shots,
         hits: row.hits + tally.hits,
         lastMatchDay: score.lastMatchDay,
+        ...(row.kind === 'guest' && callsign && callsign !== row.name ? { name: callsign } : {}),
         // The hidden rating (6.7 "Skill rating"): rateMatchPeople rated only a counted, matchmade match.
         ...(rated ? { rating: rated.rating, ratingRd: rated.rd, ratedMatches: row.ratedMatches + 1, ratedDay: utcDay(report.wallMs) } : {}),
       });
@@ -1021,7 +1022,8 @@ export function createAccounts({
             const sockets = person.sockets;
             let best = sockets[0];
             for (const pl of sockets) if (pl.tally.kills > best.tally.kills) best = pl;
-            const result = guard('record match', () => store.savepoint(() => recordOne(person, best.tally, report, ratings.get(key) || null)), null);
+            const callsign = sockets.map((pl) => String(pl.conn?.name || '').trim()).find(Boolean) || '';
+            const result = guard('record match', () => store.savepoint(() => recordOne(person, best.tally, report, ratings.get(key) || null, callsign)), null);
             if (!result) continue;
             const { profileId, firstCounted, ...progress } = result;
             if (firstCounted) {

@@ -98,6 +98,14 @@ export function createProfilePanel(ctx, shell) {
   const who = h('div.sh-v3__kicker.sh-prof__who');
   const xpBar = bar('sh-prof__bar');
   const xpText = h('div.sh-v3__note.sh-prof__xp.sh-num');
+  const nextReward = h('button.sh-prof__nextreward', {
+    type: 'button',
+    onclick: () => {
+      showPage('unlocks');
+      showKind('road');
+    },
+  });
+  nextReward.hidden = true;
   const pageLines = {};
   for (const [id, label] of [['career', 'Career'], ['unlocks', 'Unlocks'], ['invite', 'Invite']]) {
     const l = line(label, () => enterPage(id), { cls: 'sh-prof__item', data: { page: id } });
@@ -184,6 +192,7 @@ export function createProfilePanel(ctx, shell) {
     who,
     xpBar.el,
     xpText,
+    nextReward,
     menu,
   ]);
 
@@ -410,6 +419,15 @@ export function createProfilePanel(ctx, shell) {
     const xpLine = need > 0 ? `${formatXp(into)} / ${formatXp(need)} XP` : 'Max level';
     setText(xpText, bonus > 0 ? `${xpLine} · +${formatXp(bonus)} XP streak bonus today` : xpLine);
     xpText.hidden = !profile;
+    const nextUnlock = profile ? UNLOCKS.find((u) => u.level > profile.level) : null;
+    if (nextUnlock && profile) {
+      const xpLeft = Math.max(0, totalXpFor(nextUnlock.level) - (Number(profile.xp) || 0));
+      const kindName = ROAD_KIND[nextUnlock.kind] || nextUnlock.kind;
+      setText(nextReward, `Next unlock · Lv ${nextUnlock.level}: ${nextUnlock.name} (${kindName}) · ${formatXp(xpLeft)} XP to go`);
+      nextReward.hidden = false;
+    } else {
+      nextReward.hidden = true;
+    }
 
     // Career: six figures (a share in parentheses, smaller), this week's two challenges.
     const rows = careerRows(profile?.stats);
