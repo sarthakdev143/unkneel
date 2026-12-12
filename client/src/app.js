@@ -110,6 +110,8 @@ export const LIVE_WARM_MAX_MS = 3000;
 export const WORLD_LOAD_SHARE = 0.85;
 /** A match's map module (a lazy chunk on a slow link) is given this long to import and build its def. */
 export const MAP_LOAD_MAX_MS = 15000;
+/** A match's world build with no LOAD_PROGRESS for this long is treated as stalled (cancel, LOAD_FAILED). */
+export const WORLD_IDLE_MAX_MS = 30000;
 const LOAD_FAILED_MESSAGE = 'The map could not load. Reload to try again: your callsign, loadout and settings are saved.';
 /**
  * CrazyGames' launch (firstmin-1, 7.1): the boot splash holds over Home until the launch leaves it (its match's
@@ -180,6 +182,7 @@ export function createApp(options = {}) {
   const launchHoldMs = options.launchHoldMs || LAUNCH_HOLD_MS;
   const launchSayMs = options.launchSayMs || LAUNCH_SAY_MS;
   const mapLoadMaxMs = options.mapLoadMaxMs || MAP_LOAD_MAX_MS;
+  const worldIdleMaxMs = options.worldIdleMaxMs || WORLD_IDLE_MAX_MS;
   const yieldTask = options.yieldTask || nextTask;
   const doc = env.document;
 
@@ -543,7 +546,24 @@ export function createApp(options = {}) {
     const loading = worldLoader.loadWorld(mapDef, undefined, { share: WORLD_LOAD_SHARE });
     // CrazyGames' early world: this load has taken it over, or cancelled it for another map.
     matchWorldAsked();
-    const loaded = await loading;
+    // A build that stops reporting progress (a stalled prop or worker fetch) would hold the loading
+    // screen for ever: the splash's own watchdog is finished by now. Cancel it and report it as failed.
+    let idleTimer = null;
+    let offIdle = null;
+    const idle = new Promise((resolve) => {
+      const arm = () => {
+        if (idleTimer !== null) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+          worldLoader.cancel();
+          resolve(false);
+        }, worldIdleMaxMs);
+      };
+      offIdle = events.on(EV.LOAD_PROGRESS, arm);
+      arm();
+    });
+    const loaded = await Promise.race([loading, idle]);
+    if (idleTimer !== null) clearTimeout(idleTimer);
+    if (offIdle) offIdle();
     if (stale()) return;
     // A build that threw or could not finish (worldLoader resolved false without its own LOAD_FAILED).
     if (!loaded) {
@@ -837,7 +857,7 @@ export function createApp(options = {}) {
           params.room = normalizeRoomCode(invitedRoom) || params.room;
           if (state === 'menu') ctx.shell?.openPanel?.('join');
         }
-      });
+      }).catch((err) => debug.reportError('portal.init', err));
     }
     if (disposed) return app;
     ctx.input = createInput({ ctx, win: env.window, doc });

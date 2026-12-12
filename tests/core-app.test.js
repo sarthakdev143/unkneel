@@ -2,7 +2,7 @@
 // error isolation (CONTRACT 7.1, 7.3, 7.5) against fake subsystems, under Node.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, FX_WAIT_MAX_MS, MATCH_WARM_MAX_MS, BOOT_LAUNCH_SHARE, LAUNCH_HOLD_MS, LAUNCH_FADE_MS, LAUNCH_SAY_MS, MAP_LOAD_MAX_MS } from '../client/src/app.js';
+import { createApp, SUBSYSTEMS, KNIFE_WAIT_MAX_MS, FX_WAIT_MAX_MS, MATCH_WARM_MAX_MS, BOOT_LAUNCH_SHARE, LAUNCH_HOLD_MS, LAUNCH_FADE_MS, LAUNCH_SAY_MS, MAP_LOAD_MAX_MS, WORLD_IDLE_MAX_MS } from '../client/src/app.js';
 import { EV } from '../shared/events.js';
 import { PHASE } from '../shared/constants.js';
 import { readHomeMode } from '../client/src/core/homeMode.js';
@@ -49,7 +49,7 @@ function fakeEnv(search = '') {
 const MAP = { id: 'testrange', hash: 77, lighting: {}, lights: [], cinematic: [] };
 
 /** An app with a fake net, game, environment and two recording subsystems. */
-async function harness({ search = '', broken = null, phase = PHASE.PREROUND, loadMap = null, createWorld = null, mapLoadMaxMs = 0 } = {}) {
+async function harness({ search = '', broken = null, phase = PHASE.PREROUND, loadMap = null, createWorld = null, mapLoadMaxMs = 0, worldIdleMaxMs = 0 } = {}) {
   const env = fakeEnv(search);
   const calls = [];
   const state = { room: null, match: null, phase };
@@ -101,6 +101,7 @@ async function harness({ search = '', broken = null, phase = PHASE.PREROUND, loa
     createWorld: createWorld || ((mapDef) => ({ of: mapDef.id })),
     maps: { initMaps: async () => [], loadMap: loadMap || (async (id) => ({ ...MAP, id })), isMapAvailable: () => true, selectableMaps: () => [] },
     ...(mapLoadMaxMs ? { mapLoadMaxMs } : {}),
+    ...(worldIdleMaxMs ? { worldIdleMaxMs } : {}),
   });
   const netErrors = [];
   app.ctx.events.on(EV.NET_ERROR, (p) => netErrors.push(p.code));
@@ -519,6 +520,32 @@ test('a match map load that never answers is bounded: LOAD_FAILED instead of an 
   assert.deepEqual(h.netErrors, ['LOAD_FAILED']);
   assert.equal(h.app.getState(), 'disconnected');
   assert.equal(h.calls.filter((c) => c.includes('.start')).length, 0);
+});
+
+test('a match world build that stops reporting progress is bounded: LOAD_FAILED, not an endless loading screen', async () => {
+  assert.ok(WORLD_IDLE_MAX_MS >= 10000 && WORLD_IDLE_MAX_MS <= 60000, String(WORLD_IDLE_MAX_MS));
+  const h = await harness({ worldIdleMaxMs: 30 });
+  h.fakes.environment.buildMap = () => new Promise(() => {});
+  await h.incoming(1);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.deepEqual(h.netErrors, ['LOAD_FAILED'], 'one actionable message');
+  assert.equal(h.app.getState(), 'disconnected');
+  assert.equal(h.calls.filter((c) => c.includes('.start')).length, 0, 'no match without its world');
+});
+
+test('a match world build that keeps reporting progress is not cut off by the idle bound', async () => {
+  const h = await harness({ worldIdleMaxMs: 200 });
+  let finish;
+  h.fakes.environment.buildMap = () => new Promise((r) => (finish = r));
+  await h.incoming(1);
+  for (let i = 0; i < 5; i++) {
+    h.emit(EV.LOAD_PROGRESS, { progress: i / 10, label: 'Building geometry' });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(h.netErrors, [], 'progress keeps the build alive');
+  }
+  finish();
+  await settle();
+  assert.equal(h.app.getState(), 'preround');
 });
 
 test('a match whose world build throws is a load failure, once, not a stuck loading screen', async () => {
