@@ -161,6 +161,7 @@
 ---
 
 ## 12. Completed Recently (Verified)
+- **Spectator Invite Links (`?room=<code>&spectate=1`):** Added `spectate` URL param (`params.js`, `types.js`, `CONTRACT.md`) and `Copy spectator link` button in `screenLobby.js`.
 - **Frame-Rate Cap (`fpsCap`: Unlimited / 60 FPS / 30 FPS) + 30 FPS Menu Throttle:** Added `fpsCap` to Graphics Settings (`settings.js`, `settingsModel.js`, `CONTRACT.md`, `app.js`) wired to `createThermalGovernor` so laptops and phones stay cool.
 - **Spectator Multi-Cam Director + HUD Cycle Button:** `spectatorCams.js` (`first`, collision-safe `orbit`, `free`, `objective`) wired into `cameraRig.js` and `spectate.js` (`CAM` button).
 - **Live Server PVS Anti-Wallhack Default:** `server/index.js` `main()` sets `PVS_CULL=1` by default, enabling `server/pvs.js` occlusion culling in `server/snapshot.js` on all live servers.

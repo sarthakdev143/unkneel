@@ -7,7 +7,7 @@ test('absent parameters are null, false or 0', () => {
   assert.deepEqual(parseParams(''), {
     room: null, squad: null, autoplay: false, map: null, mode: null, bots: null, botplay: false, cam: null, quality: null,
     mute: false, nohud: false, time: null, offline: false, dummies: 0, moving: false, hostile: false, knife: false, classicSoldier: false, debug: false,
-    touch: null, devlogin: null,
+    touch: null, devlogin: null, spectate: false,
   });
 });
 
