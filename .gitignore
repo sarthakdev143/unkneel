@@ -6,6 +6,7 @@ dist/
 .playwright-mcp/
 .superpowers/
 data/
+backups/
 .env
 
 # Flyover renders (frames, pilots and scratch)

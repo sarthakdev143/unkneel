@@ -15,7 +15,8 @@
     "start": "node server/index.js",
     "play": "vite build && node server/index.js",
     "test": "node --test tests/*.test.js",
-    "public": "node tools/public-link.mjs"
+    "public": "node tools/public-link.mjs",
+    "backup": "node tools/backup.mjs"
   },
   "dependencies": {
     "three": "^0.187.0",
