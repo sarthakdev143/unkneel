@@ -61,6 +61,36 @@ test('rotation keeps the newest backups and leaves other files alone', () => {
   }
 });
 
+test('two backups in the same second never overwrite each other', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'unkneel-backup-'));
+  const { file, db } = walSource(dir);
+  try {
+    const out = join(dir, 'backups');
+    const now = new Date('2026-12-12T04:30:00Z');
+    const a = backupDatabase({ source: file, out, now });
+    const b = backupDatabase({ source: file, out, now });
+    assert.notEqual(a.file, b.file);
+    assert.deepEqual(readdirSync(out).sort(), ['breachline-20261212-043000.db', 'breachline-20261212-043001.db']);
+  } finally {
+    db.close();
+  }
+});
+
+test('a clock that stepped back still keeps the snapshot just written', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'unkneel-backup-'));
+  const { file, db } = walSource(dir);
+  try {
+    const out = join(dir, 'backups');
+    backupDatabase({ source: file, out, keep: 1, now: new Date('2026-12-12T04:30:10Z') });
+    const back = backupDatabase({ source: file, out, keep: 1, now: new Date('2026-12-12T04:30:05Z') });
+    assert.equal(back.ok, true);
+    assert.deepEqual(readdirSync(out), ['breachline-20261212-043005.db'], 'the newer write survives its older name');
+    assert.deepEqual(rows(back.file), [1, 2, 3]);
+  } finally {
+    db.close();
+  }
+});
+
 test('a missing source is said, not thrown', () => {
   const dir = mkdtempSync(join(tmpdir(), 'unkneel-backup-'));
   assert.deepEqual(backupDatabase({ source: join(dir, 'none.db'), out: join(dir, 'b') }), { ok: false, reason: 'missing' });

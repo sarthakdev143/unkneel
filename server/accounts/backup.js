@@ -25,12 +25,18 @@ export function backupName(now) {
 export function backupDatabase({ source, out, keep = 14, now = new Date() }) {
   if (!existsSync(source)) return { ok: false, reason: 'missing' };
   mkdirSync(out, { recursive: true });
-  const file = join(out, backupName(now));
+  // A second backup in the same second, or a clock that stepped back, must never overwrite a
+  // snapshot or out-sort the one being written: the name moves forward until it is free.
+  let at = now.getTime();
+  while (existsSync(join(out, backupName(new Date(at))))) at += 1000;
+  const file = join(out, backupName(new Date(at)));
   const db = new DatabaseSync(source);
   try {
     // A live server may hold the write lock for a moment; wait rather than fail.
     db.exec('PRAGMA busy_timeout = 5000');
     db.exec(`VACUUM INTO '${file.replaceAll('\\', '/').replaceAll("'", "''")}'`);
+  } catch {
+    return { ok: false, reason: 'vacuum' };
   } finally {
     db.close();
   }
@@ -45,7 +51,13 @@ export function backupDatabase({ source, out, keep = 14, now = new Date() }) {
     rmSync(file, { force: true });
     return { ok: false, reason: 'integrity' };
   }
-  const all = readdirSync(out).filter((f) => NAME.test(f)).sort();
-  for (const old of all.slice(0, Math.max(0, all.length - Math.max(1, keep)))) rmSync(join(out, old), { force: true });
+  // Rotate by write time, never by name (a clock that stepped back names a newer file older),
+  // and never the snapshot just written.
+  const keepN = Math.max(1, keep);
+  const older = readdirSync(out)
+    .filter((f) => NAME.test(f) && join(out, f) !== file)
+    .map((f) => ({ f, t: statSync(join(out, f)).mtimeMs }))
+    .sort((a, b) => b.t - a.t);
+  for (const { f } of older.slice(keepN - 1)) rmSync(join(out, f), { force: true });
   return { ok: true, file, size: statSync(file).size };
 }

@@ -5873,7 +5873,7 @@ included). Saved settings are migrated, never reset; for a profile saved before 
   action on the same tick (5.3 rule 2 runs first).
 - `fullscreen`, which such a profile likewise has no entry for, comes in at its default: **unbound**
   (no key fights tactical's F); a stored list is the player's own and is kept.
-- When any action of the profile had a custom `Wheel` (one not on `swap`), `nextWeapon` and
+- When any action of the profile had a custom `Wheel` (one not on `swap` or `voice`), `nextWeapon` and
   `prevWeapon` get no wheel default at all, even for a direction left free: that player uses the
   wheel for something else. They stay unbound unless the profile stored them.
 - The wheel is never bound to `voice` (push to talk needs a release, 2182): a stored `Wheel` on it

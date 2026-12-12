@@ -173,6 +173,7 @@ function browserEnv() {
  * @param {number} [options.launchHoldMs] tests: LAUNCH_HOLD_MS
  * @param {number} [options.launchSayMs] tests: LAUNCH_SAY_MS
  * @param {number} [options.mapLoadMaxMs] tests: MAP_LOAD_MAX_MS
+ * @param {number} [options.worldIdleMaxMs] tests: WORLD_IDLE_MAX_MS
  * @param {() => Promise<void>} [options.yieldTask] tests: the boot's yield between two inits (nextTask)
  */
 export function createApp(options = {}) {
@@ -516,10 +517,16 @@ export function createApp(options = {}) {
       .catch((err) => debug.reportError('backdrop', err));
   }
 
+  /** The current match load's inactivity watchdog (a newer match stops the older one's). */
+  let matchIdle = null;
+
   /** The match load sequence of CONTRACT 7.1, tagged with the match id. */
   async function loadMatch(match) {
     const matchId = match.matchId;
     const stale = () => disposed || state !== 'loading' || ctx.game?.getMatch()?.matchId !== matchId;
+    // A newer match takes over: the older load's watchdog must never fire into this one's build.
+    matchIdle?.stop();
+    matchIdle = null;
     let mapDef = null;
     let mapTimer = null;
     try {
@@ -550,11 +557,21 @@ export function createApp(options = {}) {
     // screen for ever: the splash's own watchdog is finished by now. Cancel it and report it as failed.
     let idleTimer = null;
     let offIdle = null;
+    const idleCtl = {
+      stop() {
+        if (idleTimer !== null) clearTimeout(idleTimer);
+        if (offIdle) offIdle();
+        idleTimer = null;
+        offIdle = null;
+      },
+    };
+    matchIdle = idleCtl;
     const idle = new Promise((resolve) => {
       const arm = () => {
         if (idleTimer !== null) clearTimeout(idleTimer);
         idleTimer = setTimeout(() => {
-          worldLoader.cancel();
+          // A match superseded meanwhile must not cancel the newer one's build.
+          if (!stale()) worldLoader.cancel();
           resolve(false);
         }, worldIdleMaxMs);
       };
@@ -562,8 +579,8 @@ export function createApp(options = {}) {
       arm();
     });
     const loaded = await Promise.race([loading, idle]);
-    if (idleTimer !== null) clearTimeout(idleTimer);
-    if (offIdle) offIdle();
+    idleCtl.stop();
+    if (matchIdle === idleCtl) matchIdle = null;
     if (stale()) return;
     // A build that threw or could not finish (worldLoader resolved false without its own LOAD_FAILED).
     if (!loaded) {
