@@ -65,6 +65,18 @@ export function createSiteMarker(ctx, getMapDef) {
     group.add(w);
     return w;
   });
+  const floorGeo = new THREE.PlaneGeometry(1, 1);
+  floorGeo.rotateX(-Math.PI / 2);
+  const floorMat = new THREE.MeshBasicMaterial({ color: 0xc9a66b, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+  floorMesh.name = 'stronghold-floor';
+  floorMesh.renderOrder = RENDER_ORDER.NAME_TAG;
+  group.add(floorMesh);
+  const scanMat = new THREE.MeshBasicMaterial({ color: 0xc9a66b, transparent: true, opacity: 0.48, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const scanRing = new THREE.Mesh(ringGeo, scanMat);
+  scanRing.name = 'stronghold-scan-ring';
+  scanRing.renderOrder = RENDER_ORDER.NAME_TAG;
+  group.add(scanRing);
 
   const nextMat = new THREE.MeshBasicMaterial({ color: 0xc9a66b, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   const nextRing = new THREE.Mesh(ringGeo, nextMat);
@@ -116,6 +128,8 @@ export function createSiteMarker(ctx, getMapDef) {
       walls[1].position.set(plan.x, y + 0.38, z1); walls[1].rotation.y = 0; walls[1].scale.set(sx, 1, 1);
       walls[2].position.set(x0, y + 0.38, plan.z); walls[2].rotation.y = Math.PI / 2; walls[2].scale.set(sz, 1, 1);
       walls[3].position.set(x1, y + 0.38, plan.z); walls[3].rotation.y = Math.PI / 2; walls[3].scale.set(sz, 1, 1);
+      floorMesh.position.set(plan.x, y + 0.04, plan.z);
+      floorMesh.scale.set(sx, 1, sz);
       sprite.position.set(plan.x, y + 4.2, plan.z);
       // State-reactive COD Mobile Hardpoint zone colours: neutral amber, friendly cyan, enemy red, contested pulse.
       const myTeam = ctx.game?.getLocalTeam?.() || 0;
@@ -130,6 +144,13 @@ export function createSiteMarker(ctx, getMapDef) {
       ringMat.color.setHex(zoneColor);
       pylonMat.color.setHex(zoneColor);
       wallMat.color.setHex(zoneColor);
+      floorMat.color.setHex(zoneColor);
+      scanMat.color.setHex(zoneColor);
+      const phase = ((now % 1600) / 1600);
+      scanRing.position.set(plan.x, y + 0.08 + phase * 1.25, plan.z);
+      scanRing.scale.set(k * (0.95 + phase * 0.08), 1, k * (0.95 + phase * 0.08));
+      scanMat.opacity = 0.55 * (1 - phase);
+      floorMat.opacity = site.contested ? 0.22 : site.holder ? 0.16 : 0.11;
       if (plan.letter !== shownLetter) {
         shownLetter = plan.letter;
         spriteMat.map = textures[site.index] || null;
@@ -157,6 +178,9 @@ export function createSiteMarker(ctx, getMapDef) {
       pylonMat.dispose();
       wallGeo.dispose();
       wallMat.dispose();
+      floorGeo.dispose();
+      floorMat.dispose();
+      scanMat.dispose();
       nextMat.dispose();
       for (const tex of textures) tex?.dispose();
       spriteMat.dispose();

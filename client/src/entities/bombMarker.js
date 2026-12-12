@@ -42,6 +42,16 @@ export function createBombMarker(ctx, getMapDef) {
   ring.name = 'bomb-site-ring';
   ring.renderOrder = RENDER_ORDER.NAME_TAG;
   group.add(ring);
+  // Site A plant-zone corner pylons so the plantable perimeter is unmistakable.
+  const sitePylonGeo = new THREE.CylinderGeometry(0.05, 0.08, 1.15, 8);
+  const sitePylonMat = new THREE.MeshBasicMaterial({ color: 0xc9a66b, transparent: true, opacity: 0.65, depthWrite: false, toneMapped: false });
+  const sitePylons = Array.from({ length: 4 }, (_, i) => {
+    const p = new THREE.Mesh(sitePylonGeo, sitePylonMat);
+    p.name = `bomb-site-pylon-${i}`;
+    p.renderOrder = RENDER_ORDER.NAME_TAG;
+    group.add(p);
+    return p;
+  });
   // The floating letter over the site.
   const tex = letterTexture('A', ctx.engine?.renderer);
   const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false, opacity: 0.95 });
@@ -93,11 +103,40 @@ export function createBombMarker(ctx, getMapDef) {
   bombGroup.add(light);
   bombGroup.visible = false;
   group.add(bombGroup);
+
+  // Valorant-style Spike detonation shockwave (dome + energy pillar + ground sweep).
+  const blastGroup = new THREE.Group();
+  blastGroup.name = 'bomb-blast';
+  const blastDomeGeo = new THREE.SphereGeometry(1, 20, 14);
+  const blastDomeMat = new THREE.MeshBasicMaterial({ color: 0x7ad7ff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const blastDome = new THREE.Mesh(blastDomeGeo, blastDomeMat);
+  blastDome.renderOrder = RENDER_ORDER.NAME_TAG;
+  blastGroup.add(blastDome);
+
+  const blastPillarGeo = new THREE.CylinderGeometry(0.5, 1.8, 20, 14, 1, true);
+  const blastPillarMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const blastPillar = new THREE.Mesh(blastPillarGeo, blastPillarMat);
+  blastPillar.position.y = 10;
+  blastPillar.renderOrder = RENDER_ORDER.NAME_TAG;
+  blastGroup.add(blastPillar);
+
+  const blastRingGeo = new THREE.RingGeometry(0.78, 1.0, 32);
+  blastRingGeo.rotateX(-Math.PI / 2);
+  const blastRingMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const blastRing = new THREE.Mesh(blastRingGeo, blastRingMat);
+  blastRing.position.y = 0.08;
+  blastRing.renderOrder = RENDER_ORDER.NAME_TAG;
+  blastGroup.add(blastRing);
+
+  blastGroup.visible = false;
+  group.add(blastGroup);
+
   group.visible = false;
   ctx.engine?.scene?.add(group);
   ctx.engine?.precompile?.(group);
 
   let shown = false;
+  let blastT = -1;
   return {
     group,
     /** @param {number} dt seconds */
@@ -105,16 +144,66 @@ export function createBombMarker(ctx, getMapDef) {
       const bomb = ctx.game?.getBombState?.() || null;
       const mapDef = getMapDef ? getMapDef() : null;
       const centre = bomb ? siteCentre(mapDef) : null;
-      const showSite = !!bomb && !!centre && bomb.state !== 'defused' && bomb.state !== 'exploded';
+      const exploded = !!bomb && bomb.state === 'exploded';
+      const showSite = !!bomb && !!centre && bomb.state !== 'defused' && !exploded;
+
+      if (exploded) {
+        if (blastT < 0) blastT = 0;
+        else blastT += dt || 0.016;
+        const activeBlast = blastT < 1.8;
+        group.visible = activeBlast;
+        ring.visible = false;
+        sprite.visible = false;
+        bombGroup.visible = false;
+        for (const p of sitePylons) p.visible = false;
+        blastGroup.visible = activeBlast;
+        if (activeBlast) {
+          const bx = bomb.x ?? centre?.x ?? 0;
+          const by = bomb.y ?? (centre ? siteFloor(mapDef, centre.x, centre.z) : 0);
+          const bz = bomb.z ?? centre?.z ?? 0;
+          blastGroup.position.set(bx, by, bz);
+          const p = Math.min(1, blastT / 1.8);
+          const ease = 1 - Math.pow(1 - p, 3);
+          const radius = 0.6 + ease * 19;
+          blastDome.scale.set(radius, radius, radius);
+          blastRing.scale.set(radius * 1.15, 1, radius * 1.15);
+          blastPillar.scale.set(0.6 + ease * 2.2, 1, 0.6 + ease * 2.2);
+          const fade = Math.max(0, 1 - p);
+          blastDomeMat.opacity = 0.72 * fade;
+          blastPillarMat.opacity = 0.85 * fade;
+          blastRingMat.opacity = 0.9 * fade;
+        }
+        shown = false;
+        return;
+      }
+
+      blastT = -1;
+      blastGroup.visible = false;
       group.visible = showSite;
       if (!showSite) {
         shown = false;
         return;
       }
       shown = true;
+      ring.visible = true;
+      sprite.visible = !!tex;
       const groundY = siteFloor(mapDef, centre.x, centre.z);
       ring.position.set(centre.x, groundY + 0.06, centre.z);
       sprite.position.set(centre.x, groundY + 4.2, centre.z);
+      const site = mapDef?.sites?.[0];
+      if (site && Array.isArray(site.min) && Array.isArray(site.max)) {
+        const x0 = Math.min(site.min[0], site.max[0]);
+        const x1 = Math.max(site.min[0], site.max[0]);
+        const z0 = Math.min(site.min[1], site.max[1]);
+        const z1 = Math.max(site.min[1], site.max[1]);
+        sitePylons[0].position.set(x0, groundY + 0.58, z0);
+        sitePylons[1].position.set(x1, groundY + 0.58, z0);
+        sitePylons[2].position.set(x1, groundY + 0.58, z1);
+        sitePylons[3].position.set(x0, groundY + 0.58, z1);
+        for (const p of sitePylons) p.visible = true;
+      } else {
+        for (const p of sitePylons) p.visible = false;
+      }
       const at = plantedAt(bomb);
       bombGroup.visible = !!at;
       if (at) {
@@ -132,6 +221,8 @@ export function createBombMarker(ctx, getMapDef) {
     hide() {
       group.visible = false;
       bombGroup.visible = false;
+      blastGroup.visible = false;
+      blastT = -1;
       shown = false;
     },
     state: () => ({ visible: group.visible, shown, planted: bombGroup.visible }),
@@ -139,6 +230,14 @@ export function createBombMarker(ctx, getMapDef) {
       group.removeFromParent();
       ringGeo.dispose();
       ringMat.dispose();
+      sitePylonGeo.dispose();
+      sitePylonMat.dispose();
+      blastDomeGeo.dispose();
+      blastDomeMat.dispose();
+      blastPillarGeo.dispose();
+      blastPillarMat.dispose();
+      blastRingGeo.dispose();
+      blastRingMat.dispose();
       spriteMat.map?.dispose();
       spriteMat.dispose();
       finGeo.dispose();

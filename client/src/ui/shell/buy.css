@@ -1,23 +1,26 @@
-/* The buy board (CONTRACT 6.9): the kit a player buys in the buy phase. The shell's dialog frame with
-   the identity's primitives inside: the balance at the top, the three kit columns under it, each row a
-   name and the cost the server will charge. The item the player carries carries the brass notch the
-   tiles use for their tick; a row the balance cannot cover steps back; a row that is not for sale in
-   this slot is never there. Nothing here writes a raw size: every figure comes from the type tokens. */
+/* The buy board (CONTRACT 6.9): Free Fire Clash Squad-inspired translucent visual card grid.
+   Nothing here writes a raw size: every figure comes from the type tokens. */
 
+.sh-modal--buy .sh-dialog {
+  background: rgba(14, 15, 18, 0.8);
+  backdrop-filter: blur(8px);
+}
 .sh-modal--buy .sh-dialog__body {
   display: flex;
   flex-direction: column;
-  gap: calc(16 * var(--u));
-  padding: 0 calc(32 * var(--u)) calc(22 * var(--u));
+  gap: calc(14 * var(--u));
+  padding: 0 calc(28 * var(--u)) calc(18 * var(--u));
+}
+.sh-modal--buy .sh-dialog__foot {
+  justify-content: space-between;
+  align-items: center;
 }
 
-/* The balance, the loss streak and the rule under them. */
-.sh-buy__head {
+/* The balance & streak in the footer bar, Free Fire style. */
+.sh-buy__footleft {
   display: flex;
   align-items: baseline;
   gap: calc(18 * var(--u));
-  padding-bottom: calc(12 * var(--u));
-  border-bottom: var(--bl-rule) solid rgba(236, 234, 230, 0.12);
 }
 .sh-buy__credits {
   display: flex;
@@ -50,16 +53,19 @@
   color: var(--bl-color-text-2);
 }
 
-/* The columns, one per buy slot: the loadout's three and the utility (the defuse kit). */
+/* Grid sections: Primary spans full width (4-col x 2 rows), Sidearm/Tactical/Utility share the lower row. */
 .sh-buy__cols {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: calc(22 * var(--u));
+  grid-template-columns: 3fr 2fr 1fr;
+  gap: calc(14 * var(--u));
+}
+.sh-buy__col--primary {
+  grid-column: 1 / -1;
 }
 .sh-buy__col {
   display: flex;
   flex-direction: column;
-  gap: calc(5 * var(--u));
+  gap: calc(6 * var(--u));
   min-width: 0;
 }
 .sh-buy__coltitle {
@@ -71,44 +77,86 @@
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
   color: var(--bl-color-text-2);
-  padding-bottom: calc(5 * var(--u));
-}
-.sh-buy__list {
-  display: flex;
-  flex-direction: column;
-  gap: calc(4 * var(--u));
+  padding-bottom: calc(2 * var(--u));
+  border-bottom: var(--bl-rule) solid rgba(236, 234, 230, 0.1);
 }
 
-/* A row: the item at the left, what it costs at the right. */
+.sh-buy__list {
+  display: grid;
+  gap: calc(8 * var(--u));
+}
+.sh-buy__list--primary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.sh-buy__list--secondary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sh-buy__list--tactical {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sh-buy__list--utility {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Visual weapon/gear card. */
 .sh-buy__item {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: space-between;
-  gap: calc(12 * var(--u));
+  gap: calc(6 * var(--u));
   width: 100%;
+  min-height: calc(76 * var(--u));
   margin: 0;
-  padding: calc(9 * var(--u)) calc(12 * var(--u));
+  padding: calc(8 * var(--u)) calc(10 * var(--u));
   font: inherit;
   color: var(--bl-color-text);
   text-align: left;
-  background: rgba(236, 234, 230, 0.04);
-  box-shadow: inset 0 0 0 1px rgba(236, 234, 230, 0.1);
+  background: rgba(236, 234, 230, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(236, 234, 230, 0.14);
   cursor: pointer;
-  transition: background var(--bl-dur-fast) var(--bl-ease), box-shadow var(--bl-dur-fast) var(--bl-ease);
+  transition: background var(--bl-dur-fast) var(--bl-ease), box-shadow var(--bl-dur-fast) var(--bl-ease), transform var(--bl-dur-fast) var(--bl-ease);
 }
 .sh-buy__item:hover:not(:disabled) {
-  background: rgba(236, 234, 230, 0.08);
+  background: rgba(236, 234, 230, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(236, 234, 230, 0.34);
+  transform: translateY(-1px);
+}
+.sh-buy__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
 }
 .sh-buy__name {
+  font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
+  font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
+  letter-spacing: var(--bl-track-label);
   line-height: var(--bl-leading-line);
+  text-transform: uppercase;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.sh-buy__art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(28 * var(--u));
+  opacity: 0.88;
+}
+.sh-buy__glyph {
+  max-width: 88%;
+  max-height: calc(24 * var(--u));
+  width: auto;
+  height: auto;
+  fill: var(--bl-color-text);
+}
+.sh-buy__bot {
+  display: flex;
+  justify-content: flex-end;
 }
 .sh-buy__cost {
   font-stretch: var(--bl-width-num);
@@ -119,23 +167,25 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-/* The item the player carries: the brass notch the tiles use for their tick. */
+/* The item the player carries: brass accent frame and label. */
 .sh-buy__item.is-mine {
-  background: rgba(201, 166, 107, 0.12);
+  background: rgba(201, 166, 107, 0.14);
   box-shadow: inset 0 0 0 1px var(--sh-accent);
 }
 .sh-buy__item.is-mine .sh-buy__cost {
   color: var(--sh-accent);
 }
-/* The balance cannot cover it: the row steps back but is still readable. */
+.sh-buy__item.is-mine .sh-buy__glyph {
+  fill: var(--sh-accent);
+}
+/* The balance cannot cover it: the card steps back but stays readable. */
 .sh-buy__item.is-poor {
-  opacity: 0.4;
+  opacity: 0.38;
 }
 .sh-buy__item:disabled {
   cursor: default;
 }
 
-/* The line under the board: what it says, or that the buy phase is over. */
 .sh-buy__note {
   font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-label);

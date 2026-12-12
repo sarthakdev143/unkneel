@@ -24,13 +24,14 @@ const SPEAKING_POLL_MS = 200;
  * @param {number} selfId
  * @returns {{peers:number[], initiate:number[], tooMany:boolean, teamHumans:number}}
  */
-export function planVoicePeers(players, selfId) {
+export function planVoicePeers(players, selfId, roomVoice = false) {
   const list = players || [];
   const me = list.find((p) => p.id === selfId);
   if (!me) return { peers: [], initiate: [], tooMany: false, teamHumans: 0 };
-  const teamHumans = list.filter((p) => !p.isBot && p.team === me.team).length;
-  if (teamHumans > VOICE_PEER_CAP) return { peers: [], initiate: [], tooMany: true, teamHumans };
-  const peers = list.filter((p) => !p.isBot && p.team === me.team && p.id !== selfId).map((p) => p.id).sort((a, b) => a - b);
+  const cap = roomVoice ? 12 : VOICE_PEER_CAP;
+  const teamHumans = list.filter((p) => !p.isBot && (roomVoice || p.team === me.team)).length;
+  if (teamHumans > cap) return { peers: [], initiate: [], tooMany: true, teamHumans };
+  const peers = list.filter((p) => !p.isBot && (roomVoice || p.team === me.team) && p.id !== selfId).map((p) => p.id).sort((a, b) => a - b);
   return { peers, initiate: peers.filter((id) => selfId < id), tooMany: false, teamHumans };
 }
 
@@ -82,7 +83,10 @@ function analyserRms(analyser) {
  * @param {any} [deps.iceServers]
  */
 export function createVoiceChat(deps = {}) {
-  const send = deps.send || (() => {});
+  const rawSend = deps.send || (() => {});
+  let roomVoice = false;
+  let lastPlayers = [];
+  const send = (kind, to, data) => rawSend(kind, to, roomVoice && data && typeof data === 'object' ? { ...data, scope: 'room' } : data);
   const mediaDevices = deps.mediaDevices || globalThis.navigator?.mediaDevices;
   const PeerConnection = deps.PeerConnection || globalThis.RTCPeerConnection;
   const doc = deps.document || globalThis.document;
@@ -226,13 +230,22 @@ export function createVoiceChat(deps = {}) {
      * @param {Array<{id:number, team:number, isBot:boolean}>} players @param {number} you
      */
     setRoster(players, you) {
+      lastPlayers = players || [];
       selfId = you || 0;
-      const next = planVoicePeers(players, selfId);
+      const next = planVoicePeers(lastPlayers, selfId, roomVoice);
       const { connect: added, disconnect: removed } = diffVoicePeers(plan.peers, next.peers);
       plan = next;
       for (const id of removed) dropPeer(id, true);
       if (enabled) for (const id of added) void connect(id);
       state();
+    },
+
+    /** @param {boolean} on true = Room Voice (all humans in private room), false = Team Voice */
+    setRoomVoice(on) {
+      const nextMode = !!on;
+      if (roomVoice === nextMode) return;
+      roomVoice = nextMode;
+      this.setRoster(lastPlayers, selfId);
     },
 
     /** One relayed S2C.VOICE frame. Unknown/disabled/non-peer senders are ignored. */

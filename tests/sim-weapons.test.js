@@ -1408,7 +1408,8 @@ test('a grenade thrown from the knife slot returns the hands to the knife', { sk
     assert.equal(a.out.equipStart, kind);
     // The whole throw: fire and ADS presses every tick do nothing, and the slot never changes.
     for (let i = 0; i < 200 && a.state.equipPhase !== EQUIP_PHASE.NONE; i++) {
-      a.step(i % 2 ? FIRE : ADS, 1);
+      const btn = kind === EQUIP_KIND.LETHAL && i === 1 ? LETHAL : (i % 2 ? FIRE : ADS);
+      a.step(btn, 1);
       assert.ok(a.state.slot === KNIFE_SLOT && a.state.nextSlot === -1 && !a.out.meleeStart && !a.out.fired && !a.state.aiming, 'hands busy with the grenade');
     }
     assert.equal(a.count('thrown', since), 1);
@@ -1503,16 +1504,17 @@ test('tactical grenade: wind-up, release with the documented velocity, recovery,
   }
 });
 
-test('frag: cooking shortens the fuse, holding too long goes off in the hand', { skip }, () => {
+test('frag: holding aims without cooking, releasing cooks, second press throws', { skip }, () => {
   const eq = EQUIPMENT.frag;
-  // Cook for one second, then let go.
+  // Hold to aim for 60 ticks (cookTimer stays 0), release to cook for 60 ticks, then press again to throw.
   const a = actor('kr7');
   a.step(LETHAL, 1);
   assert.equal(a.out.equipStart, EQUIP_KIND.LETHAL);
   assert.deepEqual([a.state.equipPhase, a.state.equipKind, a.state.cookTimer], [EQUIP_PHASE.COOK, EQUIP_KIND.LETHAL, 0]);
-  a.step(LETHAL, 60, (out, s) => assert.ok(s.equipPhase === EQUIP_PHASE.COOK && !out.thrown && !canFire(s)));
+  a.step(LETHAL, 60, (out, s) => assert.ok(s.equipPhase === EQUIP_PHASE.COOK && s.cookTimer === 0 && !out.thrown && !canFire(s)));
+  a.step(0, 60, (out, s) => assert.ok(s.equipPhase === EQUIP_PHASE.COOK && !out.thrown && !canFire(s)));
   assert.ok(Math.abs(a.state.cookTimer - 1) < 1e-9);
-  a.step(0, 1);
+  a.step(LETHAL, 1);
   const release = a.tick;
   assert.equal(a.state.equipPhase, EQUIP_PHASE.WINDUP);
   let action = null;
@@ -1527,22 +1529,23 @@ test('frag: cooking shortens the fuse, holding too long goes off in the hand', {
   assert.equal(a.state.equipPhase, EQUIP_PHASE.NONE);
   a.step(LETHAL, 1);
   assert.equal(a.out.equipStart, 0, 'no second frag');
-  // A quick tap is a plain throw with (almost) the full fuse.
+  // Quick tap-release then immediate second press throws with (almost) the full fuse.
   const b = actor('kr7');
   b.step(LETHAL, 1);
   b.step(0, 1);
+  b.step(LETHAL, 1);
   assert.equal(b.state.equipPhase, EQUIP_PHASE.WINDUP);
   let quick = null;
   b.step(0, 30, (out) => {
     if (out.thrown) quick = out.throwAction.fuse;
   });
   assert.ok(quick > eq.fuse - 0.25 && quick < eq.fuse);
-  // Hold it for the whole fuse: it detonates at the eye, without velocity, the moment the fuse is up.
+  // Release and leave cooking for the whole fuse: detonates at the eye, without velocity, when fuse expires.
   const c = actor('kr7');
   c.step(LETHAL, 1);
   const t = c.tick;
   let boom = null;
-  c.step(LETHAL, 250, (out, s) => {
+  c.step(0, 250, (out, s) => {
     if (out.thrown) boom = { ...out.throwAction, eye: s.y + eyeHeight(s.crouchT) };
   });
   assert.deepEqual(c.when('thrown', t), [ticks(eq.fuse)]);
@@ -1550,9 +1553,11 @@ test('frag: cooking shortens the fuse, holding too long goes off in the hand', {
   assert.deepEqual([boom.ox, boom.oy, boom.oz], [c.state.x, boom.eye, c.state.z]);
   assert.equal(c.state.lethalCount, 0);
   assert.equal(c.state.equipPhase, EQUIP_PHASE.NONE, 'and the hands recover');
-  // Released a moment before the fuse ends: thrown with whatever is left (never negative).
+  // Second press a moment before the fuse ends: thrown with whatever is left (never negative).
   const d = actor('kr7');
-  d.step(LETHAL, ticks(eq.fuse) - 3);
+  d.step(LETHAL, 1);
+  d.step(0, ticks(eq.fuse) - 4);
+  d.step(LETHAL, 1);
   let late = -1;
   d.step(0, 30, (out) => {
     if (out.thrown) late = out.throwAction.fuse;

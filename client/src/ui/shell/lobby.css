@@ -64,7 +64,7 @@
 .sh-lobby__shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgba(7, 8, 9, 0.9) 0, rgba(7, 8, 9, 0.78) 27%, rgba(7, 8, 9, 0.3) 47%, rgba(7, 8, 9, 0.34) 54%, rgba(7, 8, 9, 0.78) 66%, rgba(7, 8, 9, 0.86) 100%);
+  background: linear-gradient(90deg, rgba(7, 8, 9, 0.94) 0, rgba(7, 8, 9, 0.84) 30%, rgba(7, 8, 9, 0.36) 50%, rgba(7, 8, 9, 0.84) 68%, rgba(7, 8, 9, 0.92) 100%);
 }
 
 /* -------------------------------------------------------------- column -- */
@@ -201,6 +201,51 @@
 .sh-lobby__copy:hover {
   color: var(--sh-l-ink);
   border-bottom-color: var(--sh-l-accent);
+}
+.sh-lobby__voice {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  padding: calc(10 * var(--u)) 0;
+  border-bottom: 1px solid var(--sh-l-rule);
+}
+.sh-lobby__voicebtn {
+  padding: calc(4 * var(--u)) calc(10 * var(--u));
+  border: 1px solid var(--sh-l-rule-2);
+  border-radius: 0;
+  background: rgba(236, 234, 230, 0.04);
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-l-ink-2);
+  cursor: pointer;
+  outline: 0;
+  transition: color var(--bl-dur-fast) var(--bl-ease), border-color var(--bl-dur-fast) var(--bl-ease), background var(--bl-dur-fast) var(--bl-ease);
+}
+.sh-lobby__voicebtn[hidden] {
+  display: none;
+}
+.sh-lobby__voicebtn:hover,
+.sh-lobby__voicebtn:focus {
+  color: var(--sh-l-ink);
+  border-color: var(--sh-l-accent);
+}
+.sh-lobby__voicebtn.is-on {
+  color: var(--sh-l-ink);
+  border-color: var(--sh-l-accent);
+  background: rgba(201, 166, 107, 0.16);
+}
+.sh-lobby__micbtn {
+  margin-left: auto;
+}
+.sh-lobby__micbtn.is-on {
+  border-color: #6bc98f;
+  background: rgba(107, 201, 143, 0.16);
 }
 
 /* ------------------------------------------------------------ the menu -- */
@@ -513,11 +558,19 @@
 }
 .sh-lobby__roster {
   min-height: 0;
+  padding: calc(16 * var(--u)) calc(18 * var(--u));
+  background: rgba(11, 13, 16, 0.56);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(236, 234, 230, 0.08);
 }
 
 /* ---------------------------------------------------------------- chat -- */
 .sh-lobby__chat {
   flex: none;
+  padding: calc(12 * var(--u)) calc(16 * var(--u));
+  background: rgba(11, 13, 16, 0.56);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(236, 234, 230, 0.08);
 }
 /* A portal page whose chat is off (9.14). */
 .sh-lobby__chat[hidden] {

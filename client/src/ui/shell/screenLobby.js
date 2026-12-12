@@ -264,6 +264,43 @@ export function createLobbyScreen(ctx, shell) {
     brief,
   ]);
   const roomRow = h('div.sh-lobby__room', null, [h('span.sh-lobby__codelabel', { text: 'Room code' }), code, copyBtn, specBtn]);
+  const voiceScopeBtn = h('button.sh-lobby__voicebtn', {
+    type: 'button',
+    data: { sound: 'toggle' },
+    onclick: () => {
+      const cur = ctx.game?.getVoiceScope?.() === 'room' ? 'room' : 'team';
+      ctx.game?.setVoiceScope?.(cur === 'room' ? 'team' : 'room');
+      paintVoice();
+    },
+  });
+  const micBtn = h('button.sh-lobby__voicebtn.sh-lobby__micbtn', {
+    type: 'button',
+    data: { sound: 'toggle' },
+    onclick: () => {
+      const on = ctx.settings.get('voice') === true;
+      ctx.settings.set('voice', !on);
+      if (!on) ctx.settings.set('voiceOpenMic', true);
+      paintVoice();
+    },
+  });
+  takeFocusOnHover(voiceScopeBtn);
+  takeFocusOnHover(micBtn);
+  const voiceRow = h('div.sh-lobby__voice', null, [
+    h('span.sh-lobby__codelabel', { text: 'Voice' }),
+    voiceScopeBtn,
+    micBtn,
+  ]);
+  function paintVoice(v) {
+    const isPrivate = ctx.game?.getRoom?.()?.settings?.isPublic === false;
+    const scope = v?.scope || ctx.game?.getVoiceScope?.() || 'team';
+    const micOn = v?.enabled ?? (ctx.settings.get('voice') === true);
+    const live = v?.micLive ?? micOn;
+    voiceScopeBtn.hidden = !isPrivate;
+    setText(voiceScopeBtn, scope === 'room' ? 'Room voice' : 'Team voice');
+    setClass(voiceScopeBtn, 'is-on', scope === 'room');
+    setText(micBtn, micOn ? (live ? 'Mic: ON' : 'Mic: PTT') : 'Mic: OFF');
+    setClass(micBtn, 'is-on', micOn);
+  }
 
   // ------------------------------------------------------------- the menu ---
   const start = item('Start match', () => emit(EV.UI_START_MATCH, {}), { cls: 'sh-lobby__start', sound: 'confirm' }).el;
@@ -389,7 +426,7 @@ export function createLobbyScreen(ctx, shell) {
     setClass(rows.rounds.el, 'is-hidden', !isRoundMode(mode));
   }
 
-  const column = h('section.sh-lobby__col.sh-block', { style: '--sh-i: 0', 'aria-label': 'Room', data: { nav: 'v' } }, [head, modeBlock, roomRow, menu, setup]);
+  const column = h('section.sh-lobby__col.sh-block', { style: '--sh-i: 0', 'aria-label': 'Room', data: { nav: 'v' } }, [head, modeBlock, roomRow, voiceRow, menu, setup]);
 
   function paintKit() {
     const l = sanitizeLoadout(ctx.game?.getLoadout?.() || ctx.settings.get('loadout'));
@@ -474,6 +511,7 @@ export function createLobbyScreen(ctx, shell) {
     living.set(flyoverFor(s.mapId));
     roster.render(room, { you, host, canSwitch: !isEnding });
     syncSetup(room);
+    paintVoice();
     const humans = room.players.filter((p) => !p.isBot).length;
     const bots = room.players.length - humans;
     // Players still on the results of the last match are not back yet: they are not asked for READY.
@@ -579,6 +617,8 @@ export function createLobbyScreen(ctx, shell) {
     }),
     ctx.events.on(EV.LOADOUT_CHANGED, paintKit),
     ctx.events.on(EV.PROFILE, paintKit),
+    ctx.events.on(EV.VOICE_STATE, (v) => paintVoice(v)),
+    ctx.events.on(EV.SETTINGS_CHANGED, (p) => { if (p?.key === 'voice' || p?.key === 'voiceOpenMic') paintVoice(); }),
     ctx.events.on(EV.CHAT, addChat),
     ctx.events.on(EV.ROOM_LEFT, () => chatLog.replaceChildren(chatEmpty)),
   ];

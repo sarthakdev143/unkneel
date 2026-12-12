@@ -506,7 +506,8 @@ export class RoomManager {
       case C2S.VOICE: {
         // Team voice signalling (PROTOCOL 38): relayed to the named teammate only, by the
         // rules in voiceRelay.js (same team, the 6-human mesh cap, silent stale targets).
-        const relay = relayVoice(room.players, id, msg);
+        const roomVoice = !room.settings.isPublic && msg.data?.scope === 'room';
+        const relay = relayVoice(room.players, id, msg, roomVoice);
         if (relay?.toId) room.players.get(relay.toId)?.conn?.sendMsg(S2C.VOICE, { from: id, kind: msg.kind, data: msg.data ?? null });
         else if (relay?.error) err = relay.error;
         break;
