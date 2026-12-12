@@ -9,6 +9,7 @@ import { WEAPONS, EQUIPMENT, causeIndex, meleeParams } from '../shared/weapons.j
 import { spreadDirection, computeDamage, explosionDamage, flashEffect, meleeDamage, meleeTarget } from '../shared/ballistics.js';
 import { createBulletTrace, createRayHit, traceDamageMul } from '../shared/sim/world.js';
 import { rayVsPlayer, rayNearPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
+import { onShotOutcome } from './anticheat.js';
 import { createProjectile, launchProjectile, createProjectileOut, stepProjectile } from '../shared/sim/projectiles.js';
 import { getEyePos, zoneCenter } from '../shared/pose.js';
 import { postureOffset } from '../shared/sim/posture.js';
@@ -204,6 +205,9 @@ export function resolveShot(match, shooter, shot, rewindTime) {
   if (hit) {
     shooter.shotsHit += 1;
     weaponTally(shooter, def.id).hits += 1;
+  }
+  if (shooter.antiCheat) {
+    onShotOutcome(shooter.antiCheat, match.tick, hit, false, shooter.score?.kills || 0, shooter.shots || 0, shooter.shotsHit || 0, shooter.headshots || 0);
   }
   // The props this shot hit: the shot's own damage lands on the players first, then the props go up.
   for (let q = 0; q < _propCount; q++) damageProp(match, _propIdx[q], _propDmg[q], shooter.id);

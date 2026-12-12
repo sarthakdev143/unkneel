@@ -111,6 +111,42 @@ function tryMantle(state, yaw, world, minRise, maxRise) {
 }
 
 /**
+ * Vault over a thin barrier or through a window sill on a double-Space press:
+ * probes a face ahead, clearance above the obstacle, and an open landing spot on the far side.
+ */
+function tryVault(state, yaw, world) {
+  if (state.mantleTimer > 0) return false;
+  if (state.winded || state.stamina < MOVE.STAMINA_MANTLE - TIMER_EPS) return false;
+  detSinCos(yaw, _sc);
+  const fx = -_sc[0];
+  const fz = -_sc[1];
+  const h = MOVE.HULL_HALF - CLEARANCE_INSET;
+  const x = state.x;
+  const y = state.y;
+  const z = state.z;
+  const px = x + fx * (MOVE.MANTLE_PROBE + 0.5);
+  const pz = z + fz * (MOVE.MANTLE_PROBE + 0.5);
+  if (!world.overlapBox(px - h, y - 0.1, pz - h, px + h, y + MOVE.MANTLE_MAX_AIR, pz + h, FACE_MASK)) return false;
+  const clearY = y + MOVE.MANTLE_MAX_AIR + 0.1;
+  if (world.overlapBox(px - h, clearY, pz - h, px + h, clearY + MOVE.HULL_STAND, pz + h)) return false;
+  const tx = x + fx * 1.65;
+  const tz = z + fz * 1.65;
+  world.moveBox(tx, clearY, tz, MOVE.HULL_HALF, 0.2, 0, -2.5, 0, 0, _probe);
+  if (!_probe.onGround) return false;
+  const landY = _probe.y;
+  if (world.overlapBox(tx - h, landY + CLEARANCE_INSET, tz - h, tx + h, landY + MOVE.HULL_STAND, tz + h)) return false;
+  state.mantleTotal = MOVE.MANTLE_TIME + MOVE.MANTLE_FORWARD_TIME * 1.4;
+  state.mantleTimer = state.mantleTotal;
+  state.mantleX0 = x;
+  state.mantleY0 = y;
+  state.mantleZ0 = z;
+  state.mantleX1 = tx;
+  state.mantleY1 = landY;
+  state.mantleZ1 = tz;
+  return true;
+}
+
+/**
  * One tick of a mantle: rise to the ledge, then move onto it; on the last tick stand there,
  * walking on if FORWARD is held.
  * @param {PlayerState} state @param {InputCmd} cmd @param {CollisionWorld} world @param {number} dt @param {SimOut} out
@@ -372,11 +408,13 @@ export function stepMovement(state, cmd, world, dt, out) {
     // In the air: near the top of a jump or early in a fall, and only for a ledge above where the
     // jump carries the feet anyway (holding JUMP through a jump that clears the cover keeps it a jump).
     const airborne = !wasGround && (b & BUTTON.JUMP) !== 0 && state.vy < MOVE.MANTLE_AIR_VY && state.vy > -MOVE.MANTLE_CATCH_VY;
+    const doubleJump = !wasGround && (pressed & BUTTON.JUMP) !== 0 && state.airTime > 0 && state.airTime < 0.45;
     const stillRising = state.vy > 0 ? (state.vy * state.vy) / (2 * MOVE.GRAVITY) + AIR_MARGIN : 0;
     const airMin = stillRising > MANTLE_MIN_AIR ? stillRising : MANTLE_MIN_AIR;
     if (
       (grounded && tryMantle(state, cmd.yaw, world, MOVE.MANTLE_MIN, MOVE.MANTLE_MAX)) ||
-      (airborne && tryMantle(state, cmd.yaw, world, airMin, MOVE.MANTLE_MAX_AIR))
+      (airborne && tryMantle(state, cmd.yaw, world, airMin, MOVE.MANTLE_MAX_AIR)) ||
+      (doubleJump && tryVault(state, cmd.yaw, world))
     ) {
       if (state.sliding) endSlide(state, out);
       if (grounded) out.jumped = true;

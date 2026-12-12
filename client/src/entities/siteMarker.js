@@ -45,6 +45,27 @@ export function createSiteMarker(ctx, getMapDef) {
   ring.name = 'stronghold-site-ring';
   ring.renderOrder = RENDER_ORDER.NAME_TAG;
   group.add(ring);
+
+  // COD Mobile Hardpoint-style corner energy pylons & translucent perimeter curtain.
+  const pylonGeo = new THREE.CylinderGeometry(0.06, 0.09, 1.35, 8);
+  const pylonMat = new THREE.MeshBasicMaterial({ color: 0xc9a66b, transparent: true, opacity: 0.72, depthWrite: false, toneMapped: false });
+  const pylons = Array.from({ length: 4 }, (_, i) => {
+    const p = new THREE.Mesh(pylonGeo, pylonMat);
+    p.name = `stronghold-pylon-${i}`;
+    p.renderOrder = RENDER_ORDER.NAME_TAG;
+    group.add(p);
+    return p;
+  });
+  const wallGeo = new THREE.PlaneGeometry(1, 0.75);
+  const wallMat = new THREE.MeshBasicMaterial({ color: 0xc9a66b, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const walls = Array.from({ length: 4 }, (_, i) => {
+    const w = new THREE.Mesh(wallGeo, wallMat);
+    w.name = `stronghold-wall-${i}`;
+    w.renderOrder = RENDER_ORDER.NAME_TAG;
+    group.add(w);
+    return w;
+  });
+
   const nextMat = new THREE.MeshBasicMaterial({ color: 0xc9a66b, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   const nextRing = new THREE.Mesh(ringGeo, nextMat);
   nextRing.name = 'stronghold-site-next-ring';
@@ -81,6 +102,20 @@ export function createSiteMarker(ctx, getMapDef) {
       const k = ringScale(site.min, site.max);
       ring.position.set(plan.x, y + 0.06, plan.z);
       ring.scale.set(k, 1, k);
+      const x0 = Math.min(site.min[0], site.max[0]);
+      const x1 = Math.max(site.min[0], site.max[0]);
+      const z0 = Math.min(site.min[1], site.max[1]);
+      const z1 = Math.max(site.min[1], site.max[1]);
+      const sx = Math.max(0.5, x1 - x0);
+      const sz = Math.max(0.5, z1 - z0);
+      pylons[0].position.set(x0, y + 0.68, z0);
+      pylons[1].position.set(x1, y + 0.68, z0);
+      pylons[2].position.set(x1, y + 0.68, z1);
+      pylons[3].position.set(x0, y + 0.68, z1);
+      walls[0].position.set(plan.x, y + 0.38, z0); walls[0].rotation.y = 0; walls[0].scale.set(sx, 1, 1);
+      walls[1].position.set(plan.x, y + 0.38, z1); walls[1].rotation.y = 0; walls[1].scale.set(sx, 1, 1);
+      walls[2].position.set(x0, y + 0.38, plan.z); walls[2].rotation.y = Math.PI / 2; walls[2].scale.set(sz, 1, 1);
+      walls[3].position.set(x1, y + 0.38, plan.z); walls[3].rotation.y = Math.PI / 2; walls[3].scale.set(sz, 1, 1);
       sprite.position.set(plan.x, y + 4.2, plan.z);
       if (plan.letter !== shownLetter) {
         shownLetter = plan.letter;
@@ -105,6 +140,10 @@ export function createSiteMarker(ctx, getMapDef) {
       group.removeFromParent();
       ringGeo.dispose();
       ringMat.dispose();
+      pylonGeo.dispose();
+      pylonMat.dispose();
+      wallGeo.dispose();
+      wallMat.dispose();
       nextMat.dispose();
       for (const tex of textures) tex?.dispose();
       spriteMat.dispose();

@@ -12,6 +12,13 @@ import { createGlyph, setGlyph, GLYPHS } from './glyphs.js';
 const RESPAWN_MS = RESPAWN_DELAY * 1000;
 /** Kill causes that are gear, in the loadout's words (the Always tiles). */
 const GEAR_WORDS = Object.freeze({ frag: 'Frag', knife: 'Knife' });
+const TACTICAL_TIPS = Object.freeze([
+  'Hold Space near crates to climb · Double-tap Space to vault barriers',
+  'Hold G to aim your grenade trajectory before throwing',
+  'Standing still while firing tightens weapon spread',
+  'Use Q / E to lean around corners without exposing your body',
+  'Crouch or walk slowly to quiet your footsteps near enemies',
+]);
 
 export function createDeathCard(hud) {
   const el = h('div', 'hud-death', hud.fade);
@@ -59,6 +66,9 @@ export function createDeathCard(hud) {
   // Unlocked while dead: the full-screen prompt stays off (it would cover the card), so the card
   // says it instead, where the next-life line was: play on entry, resume once paused (A3).
   const setResumeText = textCell(h('span', 'hud-death__resume', foot), 'Click to play');
+  const tipEl = h('div', 'hud-death__tip', panel);
+  const setTip = textCell(tipEl);
+  let tipIndex = 0;
 
   const setOn = flag(el, 'is-on');
   const setKicker = textCell(kickerEl);
@@ -116,6 +126,7 @@ export function createDeathCard(hud) {
     const health = Math.max(0, Math.min(HEALTH_MAX, Math.ceil(info.killerHp || 0)));
     setHp(health);
     setHpFill(health / HEALTH_MAX);
+    setTip(TACTICAL_TIPS[tipIndex++ % TACTICAL_TIPS.length]);
   }
 
   /** The loadout line as this player can use it now: a button for a free cursor, else the key's prompt. */

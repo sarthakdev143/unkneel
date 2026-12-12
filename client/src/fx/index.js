@@ -27,6 +27,7 @@ import { createShells } from './shells.js';
 import { createSmoke, MAX_CLOUDS, CLOUD_SPRITES, SMOKE_GROUND_BAND } from './smoke.js';
 import { createViewFlash, MUZZLE, MUZZLE_LIGHT_COLOR, MUZZLE_LIGHT_SECONDS, VIEW_FLASH_SPRITES } from './muzzle.js';
 import { createAmbient } from './ambient.js';
+import { createThrowArc } from './throwArc.js';
 import { wireEvents } from './events.js';
 import { registerFxCommands } from './commands.js';
 import { randInt } from './rng.js';
@@ -155,6 +156,7 @@ export function createFx(opts = {}) {
   let smoke = null;
   let viewFlash = null;
   let ambient = null;
+  let throwArc = null;
   let events = null;
   let lastMs = 0;
   /** dispose() ran (possibly while init was still painting). */
@@ -232,14 +234,15 @@ export function createFx(opts = {}) {
     smoke = createSmoke(ctx, smokeBatch, env);
     viewFlash = createViewFlash(peers, flashBatch);
     ambient = createAmbient(ctx, peers, P, env, getScale);
+    throwArc = createThrowArc();
     ready = true;
     applyQuality(quality || { particleScale: 1, decalMax: 256 });
 
     if (engine?.scene) {
-      engine.scene.add(decals.mesh, sprites.mesh, tracerBatch.mesh, smokeBatch.mesh, smokeBatch.depthMesh, ambient.object, ...shells.meshes);
+      engine.scene.add(decals.mesh, sprites.mesh, tracerBatch.mesh, smokeBatch.mesh, smokeBatch.depthMesh, ambient.object, throwArc.object, ...shells.meshes);
       engine.viewScene?.add(flashBatch.mesh);
       // Compile every program now, not on the first shot of the match.
-      const objects = [decals.mesh, sprites.mesh, tracerBatch.mesh, smokeBatch.mesh, smokeBatch.depthMesh, ambient.object, flashBatch.mesh, ...shells.meshes];
+      const objects = [decals.mesh, sprites.mesh, tracerBatch.mesh, smokeBatch.mesh, smokeBatch.depthMesh, ambient.object, throwArc.object, flashBatch.mesh, ...shells.meshes];
       for (const object of objects) {
         const was = object.visible;
         object.visible = true;
@@ -325,6 +328,7 @@ export function createFx(opts = {}) {
 
       events?.update(dt, frame);
       ambient.update(dt, clock, eye, windX, windZ, sunColor, engine?.sun ? engine.sun.intensity : 4.2);
+      throwArc?.update(ctx.game?.getLocalState?.(), ctx.world);
       P.update(dt, clock, eye, fwd, windX, windZ);
       tracers.update(dt);
       viewFlash.update(dt);
@@ -493,6 +497,7 @@ export function createFx(opts = {}) {
       decals.clear();
       viewFlash.clear();
       ambient.clear();
+      throwArc?.clear();
       events?.clear();
     },
 
@@ -501,7 +506,7 @@ export function createFx(opts = {}) {
       if (!ready) return;
       ready = false;
       events?.dispose();
-      for (const part of [sprites, smokeBatch, tracerBatch, flashBatch, decals, shells, ambient]) part.dispose();
+      for (const part of [sprites, smokeBatch, tracerBatch, flashBatch, decals, shells, ambient, throwArc]) part?.dispose();
       texture.dispose();
     },
 

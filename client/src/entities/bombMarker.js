@@ -51,19 +51,45 @@ export function createBombMarker(ctx, getMapDef) {
   sprite.scale.set(2.2, 2.2, 1);
   sprite.visible = !!tex;
   group.add(sprite);
-  // The planted bomb: a case, a lid stripe and the blinking light (emissive only, no extra light).
+  // The planted spike/bomb: Valorant-inspired tactical core with unfolding stabilizers, rotating energy ring and accelerating beacon.
   const bombGroup = new THREE.Group();
   bombGroup.name = 'bomb-planted';
-  const caseMat = new THREE.MeshStandardMaterial({ color: 0x3a3f35, roughness: 0.7, metalness: 0.3 });
-  const caseMesh = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.28, 0.4), caseMat);
-  caseMesh.position.y = 0.14;
-  bombGroup.add(caseMesh);
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.57, 0.06, 0.42), new THREE.MeshBasicMaterial({ color: 0xc9a66b, toneMapped: false }));
-  stripe.position.y = 0.3;
-  bombGroup.add(stripe);
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.45, metalness: 0.72 });
+  const accentMat = new THREE.MeshBasicMaterial({ color: 0xc9a66b, toneMapped: false });
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0x5cc8ff, transparent: true, opacity: 0.9, toneMapped: false });
   const lightMat = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 1, toneMapped: false });
-  const light = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), lightMat);
-  light.position.set(0.15, 0.36, 0);
+
+  const baseMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.30, 0.08, 12), bodyMat);
+  baseMesh.position.y = 0.04;
+  bombGroup.add(baseMesh);
+
+  const coreSpire = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 0.46, 10), bodyMat);
+  coreSpire.position.y = 0.31;
+  bombGroup.add(coreSpire);
+
+  const energyRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 8, 20), coreMat);
+  energyRing.rotation.x = Math.PI / 2;
+  energyRing.position.y = 0.28;
+  bombGroup.add(energyRing);
+
+  const finGeo = new THREE.BoxGeometry(0.05, 0.26, 0.14);
+  const fins = [];
+  for (let i = 0; i < 3; i++) {
+    const a = (i * Math.PI * 2) / 3;
+    const fin = new THREE.Mesh(finGeo, bodyMat);
+    fin.position.set(Math.cos(a) * 0.19, 0.18, Math.sin(a) * 0.19);
+    fin.rotation.y = -a;
+    fin.rotation.z = -0.22;
+    bombGroup.add(fin);
+    fins.push(fin);
+  }
+
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 12), accentMat);
+  collar.position.y = 0.48;
+  bombGroup.add(collar);
+
+  const light = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), lightMat);
+  light.position.set(0, 0.57, 0);
   bombGroup.add(light);
   bombGroup.visible = false;
   group.add(bombGroup);
@@ -93,11 +119,15 @@ export function createBombMarker(ctx, getMapDef) {
       bombGroup.visible = !!at;
       if (at) {
         bombGroup.position.set(at.x, at.y + 0.02, at.z);
-        // Blink on the server's clock: a hard blink, no per-frame allocation.
+        // Accelerate pulse as detonation nears (2 Hz normal -> 6 Hz last 10s -> 12 Hz last 3s).
         const now = ctx.game.getServerTime?.() || 0;
-        lightMat.opacity = Math.floor(now / 500) % 2 === 0 ? 1 : 0.12;
+        const leftMs = bomb.endsAt > 0 ? Math.max(0, bomb.endsAt - now) : 40000;
+        const period = leftMs <= 3000 ? 85 : leftMs <= 10000 ? 170 : 500;
+        const on = Math.floor(now / period) % 2 === 0;
+        lightMat.opacity = on ? 1 : 0.14;
+        coreMat.opacity = bomb.defuseBy ? 1 : (on ? 0.92 : 0.45);
+        energyRing.rotation.z += (dt || 0.016) * (leftMs <= 10000 ? 4.2 : 1.8);
       }
-      void dt;
     },
     hide() {
       group.visible = false;
@@ -111,9 +141,13 @@ export function createBombMarker(ctx, getMapDef) {
       ringMat.dispose();
       spriteMat.map?.dispose();
       spriteMat.dispose();
-      for (const mesh of [caseMesh, stripe, light]) {
+      finGeo.dispose();
+      bodyMat.dispose();
+      accentMat.dispose();
+      coreMat.dispose();
+      lightMat.dispose();
+      for (const mesh of [baseMesh, coreSpire, energyRing, collar, light]) {
         mesh.geometry.dispose();
-        mesh.material.dispose();
       }
     },
   };

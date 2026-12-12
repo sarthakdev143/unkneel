@@ -25,6 +25,7 @@ import { weaponTally, startLife } from './matchStats.js';
 import { IDLE_INPUT } from './botApi.js';
 import { openSwap, closeSwap } from './spawnSwap.js';
 import { createLedger } from './economy.js';
+import { createAntiCheat, onAimStep, shouldKick } from './anticheat.js';
 
 // How far each sound carries to a bot's ears (CONTRACT 6.6).
 const HEAR_SPRINT_STEP = 14;
@@ -134,6 +135,7 @@ export function createMatchPlayer(match, roomPlayer) {
     heard: isBot ? [] : null,
     heardOut: isBot ? [] : null,
     heardPool: isBot ? [] : null,
+    antiCheat: isBot ? null : createAntiCheat(),
     // The tally the accounts record from (6.7): nothing here allocates per tick.
     /** Server ms the player entered this match. */
     joinedAt: match.time,
@@ -278,6 +280,9 @@ function runCmd(match, p, cmd) {
   const out = resetSimOut(_out);
   stepPlayer(s, cmd, match.world, DT, out);
   if (!s.alive) return;
+  if (p.antiCheat && match.phase === PHASE.LIVE) {
+    onAimStep(p.antiCheat, match.tick, cmd.yaw, cmd.pitch, out.fired);
+  }
   // Read what this step produced before combat code can touch the shared SimOut.
   const fallDamage = out.fallDamage;
   const reloadStart = out.reloadStart;
@@ -324,6 +329,11 @@ function runCmd(match, p, cmd) {
   }
   if (landed) match.hear('footstep', s.x, s.y, s.z, p.id, team, HEAR_LANDING);
   if (fallDamage > 0) fall(match, p, fallDamage);
+  if (p.antiCheat && shouldKick(p.antiCheat)) {
+    p.room?.log?.(`[anticheat] removing "${p.room?.name || p.id}" (${p.antiCheat.reason}, score=${Math.round(p.antiCheat.score)})`);
+    p.room?.removePlayer?.(p.id, 'server');
+    p.room?.conn?.close?.(1008, 'Anti-cheat');
+  }
 }
 
 /** A stalled client: the body coasts (decelerates, falls, loses its protection); no weapon step, no ack. */

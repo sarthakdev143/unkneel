@@ -16,6 +16,10 @@ export const PING_BAD = 300;
 export const PING_SHOW_MS = 5000;
 /** ...and back under for this long before it goes again. */
 export const PING_CLEAR_MS = 5000;
+/** Frame time above this (50 fps) triggers a quality-downgrade suggestion after LOW_FPS_MS. */
+export const FRAME_WARN_MS = 20;
+export const FRAME_BAD_MS = 33;
+export const LOW_FPS_MS = 5000;
 
 function stat(parent, unit) {
   const el = h('span', 'hud-net__stat is-hidden', parent);
@@ -28,6 +32,7 @@ export function createNetstat(hud) {
   const el = h('div', 'hud-net', hud.fade);
   const ping = stat(el, 'ms');
   const fps = stat(el, 'fps');
+  const ft = stat(el, 'ft');
   const settings = hud.ctx.settings;
   let showPing = !!settings?.get('showPing');
   let showFps = !!settings?.get('showFps');
@@ -35,6 +40,9 @@ export function createNetstat(hud) {
   /** Since when the ping has been over PING_HIGH (-1: it is not), and under it while shown (-1: it is not). */
   let highSince = -1;
   let lowSince = -1;
+  /** Since when frame time has stayed above FRAME_WARN_MS (-1: it has not). */
+  let slowFrameSince = -1;
+  let suggestedLow = false;
   /** Setting off: the slow connection is being said. */
   let slow = false;
 
@@ -77,12 +85,32 @@ export function createNetstat(hud) {
         ping.setBad(ms > PING_BAD);
       }
       fps.setHidden(!showFps);
-      if (showFps) fps.set(Math.round(hud.ctx.debug?.stats().fps || 0));
+      ft.setHidden(!showFps);
+      const stats = hud.ctx.debug?.stats?.();
+      const fpsVal = Math.round(stats?.fps || 0);
+      const frameMs = stats?.frameMs > 0 ? Math.round(stats.frameMs) : (fpsVal > 0 ? Math.round(1000 / fpsVal) : 0);
+      if (showFps) {
+        fps.set(fpsVal);
+        ft.set(frameMs);
+        ft.setWarn(frameMs > FRAME_WARN_MS && frameMs <= FRAME_BAD_MS);
+        ft.setBad(frameMs > FRAME_BAD_MS);
+      }
+      if (!suggestedLow && frameMs > FRAME_WARN_MS && settings?.get?.('quality') !== 'low') {
+        if (slowFrameSince < 0) slowFrameSince = S.now;
+        else if (S.now - slowFrameSince >= LOW_FPS_MS) {
+          suggestedLow = true;
+          hud.ctx.events?.emit?.(EV.HUD_STATUS, { title: 'Low FPS detected', sub: 'Try Low quality in Settings' });
+        }
+      } else {
+        slowFrameSince = -1;
+      }
     },
     reset() {
       next = 0;
       highSince = -1;
       lowSince = -1;
+      slowFrameSince = -1;
+      suggestedLow = false;
       slow = false;
     },
   };
