@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { RENDER_ORDER } from '../../../shared/constants.js';
+import { siteFloor, letterTexture } from './siteBeacon.js';
 
 /**
  * The site's centre (mapDef.sites[0]), or null when the map has no site.
@@ -26,27 +27,6 @@ export function plantedAt(bomb) {
   return { x: bomb.x, y: bomb.y, z: bomb.z };
 }
 
-function letterTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const g = canvas.getContext('2d');
-  if (!g) return null;
-  g.font = '700 96px "Archivo", "Arial Narrow", sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.lineWidth = 10;
-  g.strokeStyle = 'rgba(6, 8, 10, 0.9)';
-  g.strokeText('A', 64, 68);
-  g.fillStyle = '#c9a66b';
-  g.fillText('A', 64, 68);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.generateMipmaps = true;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearMipmapLinearFilter;
-  return texture;
-}
-
 /**
  * @param {any} ctx the app context (engine.scene, game)
  * @param {() => any} getMapDef the loaded world def (set by entities/index.js on WORLD_LOADED)
@@ -63,12 +43,13 @@ export function createBombMarker(ctx, getMapDef) {
   ring.renderOrder = RENDER_ORDER.NAME_TAG;
   group.add(ring);
   // The floating letter over the site.
-  const tex = typeof document !== 'undefined' ? letterTexture() : null;
+  const tex = letterTexture('A', ctx.engine?.renderer);
   const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false, opacity: 0.95 });
   const sprite = new THREE.Sprite(spriteMat);
   sprite.name = 'bomb-site-letter';
   sprite.renderOrder = RENDER_ORDER.NAME_TAG;
   sprite.scale.set(2.2, 2.2, 1);
+  sprite.visible = !!tex;
   group.add(sprite);
   // The planted bomb: a case, a lid stripe and the blinking light (emissive only, no extra light).
   const bombGroup = new THREE.Group();
@@ -88,12 +69,7 @@ export function createBombMarker(ctx, getMapDef) {
   group.add(bombGroup);
   group.visible = false;
   ctx.engine?.scene?.add(group);
-  try {
-    if (tex) ctx.engine?.renderer?.initTexture?.(tex);
-    ctx.engine?.precompile?.(bombGroup);
-  } catch {
-    // Uploaded at first sight instead.
-  }
+  ctx.engine?.precompile?.(group);
 
   let shown = false;
   return {
@@ -110,8 +86,7 @@ export function createBombMarker(ctx, getMapDef) {
         return;
       }
       shown = true;
-      const site = mapDef.sites[0];
-      const groundY = bomb.state === 'planted' ? bomb.y : siteFloorY(mapDef);
+      const groundY = siteFloor(mapDef, centre.x, centre.z);
       ring.position.set(centre.x, groundY + 0.06, centre.z);
       sprite.position.set(centre.x, groundY + 4.2, centre.z);
       const at = plantedAt(bomb);
@@ -136,20 +111,10 @@ export function createBombMarker(ctx, getMapDef) {
       ringMat.dispose();
       spriteMat.map?.dispose();
       spriteMat.dispose();
-      caseMat.dispose();
-      lightMat.dispose();
+      for (const mesh of [caseMesh, stripe, light]) {
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
     },
   };
-}
-
-/** The site floor's height: the highest solid top under/overlapping the site rect, else 0. */
-function siteFloorY(mapDef) {
-  const site = mapDef.sites[0];
-  let y = 0;
-  for (const s of mapDef.solids || []) {
-    if (s.min[0] <= site.max[0] && s.max[0] >= site.min[0] && s.min[2] <= site.max[1] && s.max[2] >= site.min[1]) {
-      if (s.max[1] > y) y = s.max[1];
-    }
-  }
-  return y;
 }

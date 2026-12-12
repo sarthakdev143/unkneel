@@ -49,23 +49,6 @@
 .hud-bomb__clock.is-on {
   display: inline;
 }
-/* The direction arrow to SITE A, only in the carrier's own hands: parked at the right edge,
-   mid-height, turned by transform alone (bomb.js siteArrowDeg). */
-.hud-bomb__arrow {
-  display: none;
-  position: fixed;
-  right: calc(var(--hud-px) * 28);
-  top: 50%;
-  font-size: var(--bl-size-hud-m);
-  font-stretch: var(--bl-width-num);
-  line-height: var(--bl-leading-title);
-  color: var(--hud-accent, #c9a66b);
-  text-shadow: var(--hud-outline), var(--hud-shadow);
-  will-change: transform;
-}
-.hud-bomb__arrow.is-on {
-  display: block;
-}
 /* Progress bars: a hairline track and a fill that scales from the left edge. */
 .hud-bomb__bars {
   display: flex;

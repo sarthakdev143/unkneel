@@ -4517,12 +4517,18 @@ started itself when an event arrived.
 
 **Legibility** (the owner, playing Demolition and seeing neither the bomb nor the site): SITE A
 (`mapDef.sites[0]`) is marked in the world for everyone in Demolition — a beacon ring at its
-centre and a floating `A` — and on the minimap as its rect and letter. The carrier reads
-"YOU HAVE THE BOMB — PLANT AT SITE A" with an arrow turned toward the site; a teammate carrying
-reads by name, on the compass as a tick at their bearing and on the minimap as a blip (a defender
-never sees an enemy carrier there; a dropped or planted bomb shows to everyone). A planted bomb
-stands in the world at its position, case and blinking light, until the round ends. No new bomb
-sounds: the house rule is recorded-or-silent.
+centre on the authored floor and a floating `A` — and on the minimap as its rect and letter. On
+the HUD, each side gets its task with a live bearing arrow and metre range (`client/src/ui/hud/objective.js`)
+until they reach the target's floor: the carrier sees "YOU HAVE THE BOMB — PLANT AT SITE A" (or
+"STAY STILL TO PLANT AT SITE A" on the site floor), an attacking teammate sees the carrier by name
+and the site bearing, and a defender sees "DEFEND SITE A" toward the site (never a hidden enemy
+carrier). A dropped bomb guides attackers to "RECOVER THE BOMB" and defenders to "GUARD THE DROPPED
+BOMB"; a planted bomb guides attackers to "PROTECT THE PLANTED BOMB" and defenders to "DEFUSE AT
+SITE A" (or "STAY STILL TO DEFUSE" within `DEFUSE_RADIUS` on the bomb's floor). On the compass,
+a teammate carrying shows as a tick at their bearing and on the minimap as a blip (a defender never
+sees an enemy carrier there; a dropped or planted bomb shows to everyone). A planted bomb stands in
+the world at its position, case and blinking light, until the round ends. No new bomb sounds: the
+house rule is recorded-or-silent.
 
 ### 6.11 Stronghold (the rotating hardpoint)
 
@@ -4558,11 +4564,13 @@ one after the switch, the next one early - scores nothing.
 
 **Legibility.** The owner played Stronghold confused: no visible site, no idea why the score
 moved. The active hill is now drawn for **both sides at all times**: on the minimap as its rect
-and letter (`'ABCD'[index]`), in the world as a beacon ring and floating letter at its centre
-(`entities/siteMarker.js`), and on the HUD as one line under the compass - `HOLD SITE B` with
-the hill's countdown (`rotatesAt` on the server clock, read as the bomb's `endsAt` is). In the
-10 s warning the line reads `SITE MOVES TO C IN 10s`, the minimap outlines the next hill dashed
-and labelled NEXT, and the world ring at the next hill shows dimmer. Bots go to the active hill
+and letter (`'ABCD'[index]`), in the world as a beacon ring on the authored floor and floating letter
+at its centre (`entities/siteMarker.js`), and on the HUD as one line under the compass — `HOLD SITE B`
+(or `ON SITE B` when standing on the active hill's floor) with the bearing arrow and metre range
+when outside, and the hill's countdown (`rotatesAt` on the server clock, read as the bomb's `endsAt`
+is). In the 10 s warning the line still names the scoring hill (`HOLD SITE B` / `ON SITE B`) while
+the clock reads `NEXT C IN 10s`, the minimap outlines the next hill dashed and labelled NEXT, and
+the world ring at the next hill shows dimmer. Bots go to the active hill
 (6.6) and move on with it.
 
 **The spawns.** Both sides spawn at **random but fair** points of the whole map: the mode's spawn list
