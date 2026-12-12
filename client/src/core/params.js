@@ -76,5 +76,6 @@ export function parseParams(search) {
     debug: flag(q, 'debug'),
     touch: q.has('touch') ? flag(q, 'touch') : null,
     devlogin: sanitizeName(q.get('devlogin')) || null,
+    spectate: flag(q, 'spectate'),
   };
 }

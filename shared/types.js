@@ -1335,6 +1335,7 @@
  * @property {boolean} debug
  * @property {boolean|null} touch      ?touch=1 enables touch controls; ?touch=0 disables; absent uses coarse-pointer detection
  * @property {string|null} devlogin  ?devlogin=<name>: sign in as a local test account (servers with dev sign-in only)
+ * @property {boolean} spectate      ?spectate=1 joins the room as a spectator when supported
  */
 /**
  * Render quality parameters (the `params` of EV.QUALITY_CHANGED; table in CONTRACT 9.4).

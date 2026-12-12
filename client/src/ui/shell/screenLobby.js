@@ -217,7 +217,7 @@ export function createLobbyScreen(ctx, shell) {
       });
   }
 
-  function copyInvite() {
+  function copyInvite(spectate = false) {
     const room = ctx.game?.getRoom?.();
     if (!room) return;
     const target = inviteTarget(location.origin, location.hostname, lanLinks);
@@ -227,12 +227,15 @@ export function createLobbyScreen(ctx, shell) {
       shell.toast(`Room code ${room.code}: friends join it from their invite on CrazyGames.`, 'info', 10000);
       return;
     }
-    const url = portalUrl || inviteUrl(target.origin, room.code, ctx.portal?.name);
+    const baseUrl = portalUrl || inviteUrl(target.origin, room.code, ctx.portal?.name);
+    const url = spectate ? `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}spectate=1` : baseUrl;
     const wide = target.reach === 'anyone';
     const done = () => {
-      setText(copyLabel, 'Link copied');
+      const lbl = spectate ? specLabel : copyLabel;
+      const resetTxt = spectate ? 'Copy spectator link' : 'Copy invite link';
+      setText(lbl, 'Link copied');
       clearTimeout(copiedTimer);
-      copiedTimer = setTimeout(() => setText(copyLabel, 'Copy invite link'), 1800);
+      copiedTimer = setTimeout(() => setText(lbl, resetTxt), 1800);
       shell.toast(INVITE_NOTES[target.reach], target.reach === 'machine' ? 'warn' : 'info', wide ? undefined : 10000);
     };
     const manual = () => shell.toast(`Share this link: ${url}${wide ? '' : ` (${INVITE_NOTES[target.reach]})`}`, 'info', 12000);
@@ -249,15 +252,18 @@ export function createLobbyScreen(ctx, shell) {
   const brief = h('p.sh-lobby__brief');
   const code = h('span.sh-lobby__code.sh-num', { 'aria-label': 'Room code' });
   const copyLabel = h('span', { text: 'Copy invite link' });
-  const copyBtn = h('button.sh-lobby__copy', { type: 'button', data: { sound: 'confirm' }, onclick: copyInvite }, [copyLabel]);
+  const copyBtn = h('button.sh-lobby__copy', { type: 'button', data: { sound: 'confirm' }, onclick: () => copyInvite(false) }, [copyLabel]);
+  const specLabel = h('span', { text: 'Copy spectator link' });
+  const specBtn = h('button.sh-lobby__copy', { type: 'button', data: { sound: 'confirm' }, onclick: () => copyInvite(true) }, [specLabel]);
   takeFocusOnHover(copyBtn);
+  takeFocusOnHover(specBtn);
   const head = h('header.sh-lobby__head', null, [
     h('div.sh-lobby__kicker', null, [kind, h('i.sh-lobby__dot', { 'aria-hidden': 'true', text: '·' }), hostChip]),
     mapName,
     h('p.sh-lobby__rules', null, [terms, extra]),
     brief,
   ]);
-  const roomRow = h('div.sh-lobby__room', null, [h('span.sh-lobby__codelabel', { text: 'Room code' }), code, copyBtn]);
+  const roomRow = h('div.sh-lobby__room', null, [h('span.sh-lobby__codelabel', { text: 'Room code' }), code, copyBtn, specBtn]);
 
   // ------------------------------------------------------------- the menu ---
   const start = item('Start match', () => emit(EV.UI_START_MATCH, {}), { cls: 'sh-lobby__start', sound: 'confirm' }).el;
@@ -604,6 +610,7 @@ export function createLobbyScreen(ctx, shell) {
       living.setActive(false);
       clearTimeout(copiedTimer);
       setText(copyLabel, 'Copy invite link');
+    setText(specLabel, 'Copy spectator link');
     },
     /**
      * Esc (a pad's B): closes the host's match setup; from the chat field or the teams it comes
