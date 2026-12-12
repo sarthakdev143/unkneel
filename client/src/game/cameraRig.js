@@ -66,6 +66,16 @@ export function createCameraRig(g) {
   const feel = createCameraFeel();
   const feelIn = { speed: 0, strafe: 0, onGround: true, sprinting: false, sliding: false, crouchT: 0, ads: 0 };
   const hit = createRayHit();
+const floorHit = createRayHit();
+const DEATH_FLOOR_CLEAR = 0.35;
+
+/** Prevent death/killcam cameras from dipping below the floor on slopes, stairs or low replays. */
+function clampAboveGround(pose, world) {
+  if (world && world.groundAt(pose.x, pose.y + 1.5, pose.z, 4.0, floorHit, RAY.OBJECT)) {
+    const minY = floorHit.y + DEATH_FLOOR_CLEAR;
+    if (pose.y < minY) pose.y = minY;
+  }
+}
   const fwd = { x: 0, y: 0, z: -1 };
   const arm = { x: 0, y: 0, z: 0 };
   const flight = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
@@ -262,6 +272,7 @@ export function createCameraRig(g) {
     pose.x = lerp(death.fromX, px + arm.x * reach, e);
     pose.y = lerp(death.fromY, py + arm.y * reach, e);
     pose.z = lerp(death.fromZ, pz + arm.z * reach, e);
+    clampAboveGround(pose, ctx.world);
     // Look at the body first, then turn to whoever did it (and keep following them).
     let tx = r.feetX;
     let ty = r.feetY + 0.5;
@@ -419,6 +430,7 @@ export function createCameraRig(g) {
       ok = spectateCamera();
     } else if (mode === 'replay') {
       g.killcam.cameraPose(pose);
+      clampAboveGround(pose, ctx.world);
     } else if (mode === 'finale') {
       ok = finaleCamera(dt, frame);
     } else {
