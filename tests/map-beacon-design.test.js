@@ -93,6 +93,19 @@ test('the site is 68 x 60 m: a headland in the north, a rock shelf and the sea i
   assert.ok(BOAT.deck < 0, 'the boathouse stands down on the rocks');
 });
 
+test('the sea meets the drawn slipway and extends past the play area in all three open directions', () => {
+  const { water, ramps } = def;
+  const slip = ramps.find((r) => r.dir === '-z' && r.surface === 'concrete');
+  assert.ok(water && slip && slip.min[1] < water.y && water.y < slip.max[1]);
+  // The ramp is a smooth wedge in the renderer. A plane starting at the shelf edge leaves a dry seam.
+  const fraction = (water.y - slip.min[1]) / (slip.max[1] - slip.min[1]);
+  const waterline = slip.max[2] - fraction * (slip.max[2] - slip.min[2]);
+  assert.ok(water.min[1] <= waterline, `water starts at ${water.min[1]}, past the slipway waterline ${waterline}`);
+  const width = HEAD.x1 - HEAD.x0;
+  assert.ok(water.min[0] <= HEAD.x0 - width && water.max[0] >= HEAD.x1 + width, 'sea extends offshore to either side');
+  assert.ok(water.max[1] >= HEAD.z1 + width, 'sea extends beyond the southern boundary');
+});
+
 test('three lanes run the site end to end, and each comes down the cliff in its own way', () => {
   assert.deepEqual(Object.keys(LANES), ['west', 'centre', 'east']);
   const alpha = centroid(def.spawns.alpha);

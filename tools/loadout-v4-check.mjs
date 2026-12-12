@@ -31,6 +31,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright-core';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const base = process.argv[2] || 'http://localhost:3171';
 const viewer = process.argv[3] || 'http://127.0.0.1:3172';
@@ -43,8 +44,8 @@ if (/:3000\b/.test(base)) throw new Error('never port 3000: that is the live gam
 const shots = opt('shots');
 const videos = opt('video');
 const headed = flag('headed');
-const executablePath = opt('chrome') || (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
-const browser = await chromium.launch({ executablePath, headless: !headed, args: [...(headed ? [] : ['--headless=new']), '--use-angle=d3d11', '--enable-gpu'] });
+const executablePath = opt('chrome') || chromePath();
+const browser = await chromium.launch({ executablePath, headless: !headed, args: glArgs() });
 const results = [];
 const counts = [];
 const check = (name, ok, detail = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
@@ -693,6 +694,14 @@ if (flag('paths-only') || flag('death-only') || flag('preround-only')) {
   await click('.sh-card[data-id="judge"]');
   const side = await kit(page);
   check('Mouse: one click switches the Sidearm to the Judge .44, the Primary stays', side.secondary === 'judge' && side.primary === 'longbow', JSON.stringify(side));
+  check('Laptop: all three sidearms share a row and the lower cards have room for their labels', await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('.sh-card--secondary')];
+    const labels = document.querySelectorAll('.sh-arsenal__row--second .sh-card :is(.sh-card__name, .sh-card__sub, .sh-card__class, .sh-card__short)');
+    return cards.length === 3 && cards.every((c) => c.offsetTop === cards[0].offsetTop) &&
+      [...labels].every((label) => label.scrollWidth <= label.clientWidth + 1);
+  }), '');
+  check('Mouse: a new player sees Stock and Browse camo without a wall of locks', (await text(page, '.sh-arsenal__finishname')) === 'Stock' && !(await visible(page, '.sh-sw[data-id="cobalt"]')), '');
+  await click('.sh-arsenal__browse');
   const tag = await text(page, '.sh-sw[data-id="cobalt"] .sh-sw__tag');
   check('Mouse: a locked Finish shows a lock and its level under it, no hover needed', tag === '24' && (await visible(page, '.sh-sw[data-id="cobalt"] .sh-sw__mark--lock')), String(tag));
   const worn = await page.evaluate(() => window.__bl.ctx.game.getProfile()?.equipped?.camo || 'stock');
@@ -700,6 +709,8 @@ if (flag('paths-only') || flag('death-only') || flag('preround-only')) {
   check('Mouse: a click on it says "Unlocks at level 24" right there and tries it on the gun', (await text(page, '.sh-arsenal__finishnote')) === 'Cobalt: Unlocks at level 24' && (await page.evaluate(() => document.querySelector('.sh-arsenal__hero').dataset.finish)) === 'cobalt', await text(page, '.sh-arsenal__finishnote'));
   check('Mouse: it is never equipped', (await page.evaluate(() => window.__bl.ctx.game.getProfile()?.equipped?.camo || 'stock')) === worn, worn);
   await shot(page, 'loadout-finish-locked-1366x768');
+  await click('.sh-arsenal__browse');
+  check('Mouse: hiding camo ends the preview', (await page.evaluate(() => document.querySelector('.sh-arsenal__hero').dataset.finish)) === worn, '');
   await click('.sh-tab[data-slot="1"]');
   check('Mouse: a shut tab says when it opens and changes nothing', (await text(page, '.sh-arsenal__note')) === 'Unlocks at level 5' && (await kit(page)).primary === 'longbow' && (await page.evaluate(() => document.querySelector('.sh-tab[data-slot="0"]').getAttribute('aria-selected'))) === 'true', await text(page, '.sh-arsenal__note'));
   await click('.sh-tab[data-slot="2"]');
@@ -749,7 +760,7 @@ if (flag('paths-only') || flag('death-only') || flag('preround-only')) {
   check('Keys: Enter equips the Longbow', (await kit(page)).primary === 'longbow', JSON.stringify(await kit(page)));
   await press('ArrowDown');
   const down = await active(page);
-  check('Keys: Down goes to the row under it', ['p9', 'judge', 'flash', 'smoke'].includes(down), down);
+  check('Keys: Down goes to the row under it', ['p9', 'judge', 'mantis', 'flash', 'smoke'].includes(down), down);
   for (let i = 0; i < 4 && (await active(page)) !== 'judge'; i++) await press('ArrowLeft');
   await press('Enter');
   check('Keys: Enter equips the Judge .44', (await kit(page)).secondary === 'judge', JSON.stringify(await kit(page)));
@@ -757,8 +768,10 @@ if (flag('paths-only') || flag('death-only') || flag('preround-only')) {
   check('Keys: 3 tries the third tab: "Unlocks at level 15"', (await text(page, '.sh-arsenal__note')) === 'Unlocks at level 15', await text(page, '.sh-arsenal__note'));
   await press('1');
   check('Keys: 1 is the tab in use', (await page.evaluate(() => document.querySelector('.sh-tab[data-slot="0"]').getAttribute('aria-selected'))) === 'true', '');
-  for (let i = 0; i < 4 && !(await page.evaluate(() => document.activeElement?.classList.contains('sh-sw'))); i++) await press('ArrowUp');
-  check('Keys: Up reaches the Finish strip', await page.evaluate(() => document.activeElement?.classList.contains('sh-sw')), await active(page));
+  for (let i = 0; i < 4 && (await active(page)) !== 'sh-arsenal__browse'; i++) await press('ArrowUp');
+  check('Keys: Up reaches Browse camo', (await active(page)) === 'sh-arsenal__browse', await active(page));
+  await press('Enter');
+  check('Keys: Enter reaches the Finish strip', await page.evaluate(() => document.activeElement?.classList.contains('sh-sw')), await active(page));
   for (let i = 0; i < 12 && (await page.evaluate(() => document.activeElement?.dataset?.state)) !== 'locked'; i++) await press('ArrowRight');
   const sw = await active(page);
   await press('Enter');
@@ -862,6 +875,9 @@ for (const [w, h] of [
   check(`${tag}: the board opens, nothing spills sideways`, (await panel(page)) === 'loadout' && fits, '');
   check(`${tag}: the Longbow card is on the first screen or one scroll away, and takes a tap or click`, await page.evaluate(() => !!document.querySelector('.sh-card[data-id="longbow"]')), '');
   if (touch) {
+    await page.tap('.sh-arsenal__browse');
+    check(`${tag}: Browse camo opens the swatches`, await visible(page, '.sh-sw[data-id="stock"]'), '');
+    await page.tap('.sh-arsenal__browse');
     await page.locator('.sh-card[data-id="longbow"]').scrollIntoViewIfNeeded();
     await page.tap('.sh-card[data-id="longbow"]');
   } else await clickAt(page, '.sh-card[data-id="longbow"]');

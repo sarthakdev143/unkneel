@@ -106,7 +106,7 @@ async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { goo
 const shown = (el) => !!el && el.offsetParent !== null;
 const card = (q, id) => q(`.sh-card[data-id="${id}"]`);
 
-test('arsenal: every choice is a picture card on one screen: eight primaries, two sidearms, two tacticals; the frag and the knife as Always tiles', opts, async () => {
+test('arsenal: every choice is a picture card on one screen: eight primaries, three sidearms, two tacticals; the frag and the knife as Always tiles', opts, async () => {
   await withBoard({}, async ({ q, qa }) => {
     const primaries = qa('.sh-arsenal__row[data-row="primary"] .sh-card');
     assert.deepEqual(primaries.map((c) => c.dataset.id), [...PRIMARY_IDS]);
@@ -287,8 +287,21 @@ test('arsenal tabs: an account switches slots; an empty slot puts its default in
   });
 });
 
-test('arsenal finish: twelve swatches beside the gun, "Finish · All weapons"; at level 1 Stock is worn and every other swatch shows a lock and its level', opts, async () => {
-  await withBoard({}, async ({ q, qa }) => {
+test('arsenal finish: level 1 starts on Stock, Browse camo opens twelve swatches with locks and levels', opts, async () => {
+  await withBoard({}, async ({ dom, q, qa }) => {
+    const browse = q('.sh-arsenal__browse');
+    assert.ok(shown(browse));
+    assert.match(textOf(browse), /Browse camo/);
+    assert.equal(browse.getAttribute('aria-expanded'), 'false');
+    assert.equal(textOf(q('.sh-arsenal__finishname')), 'Stock');
+    assert.ok(!shown(q('.sh-arsenal__swatches')));
+    dom.pad('ArrowUp');
+    dom.pad('ArrowRight');
+    assert.equal(dom.doc.activeElement, browse);
+    dom.padA();
+    assert.equal(browse.getAttribute('aria-expanded'), 'true');
+    assert.ok(shown(q('.sh-arsenal__swatches')));
+    assert.equal(dom.doc.activeElement, q('.sh-sw[data-id="stock"]'));
     // firstrun-2: a camo is a camo wherever a player reads it ("finish" was jargon, and RISE's finish is a kill).
     assert.equal(textOf(q('.sh-arsenal__finishhead')), 'Camo · All weapons');
     assert.equal(q('.sh-arsenal__finish').getAttribute('aria-label'), 'Camo');
@@ -314,13 +327,23 @@ test('arsenal finish: a press on a locked swatch tries it on the gun and says "U
   const models = { buildWeaponModel: (id, o) => (builds.push([id, o.camo]), null), buildEquipmentModel: () => null };
   await withBoard({ models }, async ({ dom, panel, q, sent }) => {
     builds.length = 0;
+    const browse = q('.sh-arsenal__browse');
+    dom.tap(browse);
     dom.tap(q('.sh-sw[data-id="cobalt"]'));
     assert.deepEqual(sent, [], 'never equips');
     assert.equal(textOf(q('.sh-arsenal__finishnote')), 'Cobalt: Unlocks at level 24');
     assert.equal(q('.sh-arsenal__hero').dataset.finish, 'cobalt', 'the gun wears it to try');
     assert.deepEqual(builds.at(-1), ['kr7', 'cobalt']);
+    dom.tap(browse);
+    assert.equal(q('.sh-arsenal__hero').dataset.finish, 'stock');
+    assert.equal(textOf(q('.sh-arsenal__finishnote')), '');
+    assert.equal(dom.doc.activeElement, browse);
+    assert.deepEqual(sent, []);
+    dom.press('Enter');
+    dom.tap(q('.sh-sw[data-id="cobalt"]'));
     panel.hide();
     panel.show();
+    assert.equal(browse.getAttribute('aria-expanded'), 'false');
     assert.equal(q('.sh-arsenal__hero').dataset.finish, 'stock', 'not remembered');
   });
 });
@@ -329,6 +352,7 @@ test('arsenal finish: an account presses an owned swatch: it is equipped for eve
   const profile = { level: 16, equipped: { camo: 'arctic', card: 'card_dusk', title: 't_vanguard' } };
   await withBoard({ profile, config: { google: 'g', support: '' } }, async ({ dom, q, sent }) => {
     assert.equal(q('.sh-sw[data-id="arctic"]').dataset.state, 'equipped');
+    assert.ok(shown(q('.sh-arsenal__swatches')), 'owned choices are one click away');
     assert.equal(textOf(q('.sh-arsenal__finishcap')), '');
     dom.tap(q('.sh-sw[data-id="slate"]'));
     assert.deepEqual(sent, [[EV.UI_EQUIP, { kind: 'camo', id: 'slate' }]]);

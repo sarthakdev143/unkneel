@@ -25,7 +25,7 @@ export const ARSENAL_FINISHES = Object.freeze(UNLOCKS.filter((u) => u.kind === '
 export const CARD_NOTES = Object.freeze({
   p9: 'Quick to draw',
   judge: 'Heavy hitter',
-  mantis: 'A trigger that never rests',
+  mantis: 'Rapid fire',
   flash: 'Blinds who sees it',
   smoke: 'Blocks sight lines',
 });

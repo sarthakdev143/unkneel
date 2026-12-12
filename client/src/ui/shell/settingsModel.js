@@ -124,7 +124,7 @@ export const SETTING_ROWS = Object.freeze({
  */
 export const SETTINGS_CATEGORIES = Object.freeze([
   { id: 'graphics', label: 'Graphics', essentials: ['quality'], rows: ['quality', 'fov', 'fullscreen'] },
-  { id: 'sound', label: 'Sound', essentials: ['volMaster'], rows: ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'muted', 'voice', 'voiceOpenMic', 'soundCheck'] },
+  { id: 'sound', label: 'Sound', essentials: ['volMaster'], rows: ['volMaster', 'muted', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'voice', 'voiceOpenMic', 'soundCheck'] },
   { id: 'mouse', label: 'Mouse & Aim', essentials: ['sensitivity', 'adsSensitivity'], rows: ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity'] },
   { id: 'controls', label: 'Controls', keys: true, essentials: [], rows: [] },
   {
@@ -136,6 +136,25 @@ export const SETTINGS_CATEGORIES = Object.freeze([
   { id: 'hud', label: 'HUD', essentials: ['hudSize'], rows: ['hudSize', 'showFps', 'showPing', 'killcam', 'scopeSurround'] },
   { id: 'access', label: 'Accessibility', essentials: ['enemyHighlight', 'enemyColor'], rows: ['enemyHighlight', 'enemyColor'] },
 ].map((c) => Object.freeze(c)));
+
+/** A few useful settings to look for, on the category menu. */
+export function categoryTip(id, devices, platformProvides) {
+  switch (id) {
+    case 'graphics': return platformProvides === 'fullscreen' ? 'Quality and field of view.' : 'Quality, field of view and fullscreen on match start.';
+    case 'sound': return 'Volume, mute, team voice and sound check.';
+    case 'mouse': {
+      const aim = 'Mouse sensitivity, aim sensitivity';
+      if (devices.touch && devices.gamepad) return aim + ', touch and gamepad controls.';
+      if (devices.touch) return aim + ' and touch controls.';
+      if (devices.gamepad) return aim + ' and gamepad sensitivity.';
+      return aim + ' and aim feel.';
+    }
+    case 'controls': return 'Rebind keys and choose which actions to hold or toggle.';
+    case 'crosshair': return 'Preview styles, adjust colours or import a crosshair code.';
+    case 'hud': return 'HUD size, FPS, ping, killcam and scope surround.';
+    case 'access': return 'Enemy highlight strength and colour.';
+  }
+}
 
 /** Hold or toggle, on the Controls list (they change how keys behave, not where the view turns). */
 export const HOLD_ROWS = Object.freeze([

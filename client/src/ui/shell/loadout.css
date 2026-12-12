@@ -440,6 +440,7 @@
   text-transform: none;
   color: var(--sh-v-ink);
 }
+.sh-arsenal__browse,
 .sh-arsenal__detailsbtn {
   align-self: flex-start;
   display: inline-flex;
@@ -468,15 +469,19 @@
   height: calc(11 * var(--u));
   transition: transform var(--bl-dur-fast) var(--bl-ease);
 }
+.sh-arsenal__browse[aria-expanded='true'] .sh-arsenal__detailschev,
 .sh-arsenal__detailsbtn.is-open .sh-arsenal__detailschev {
   transform: rotate(180deg);
 }
+.sh-arsenal__browse:hover,
+.sh-arsenal__browse:focus-visible,
 .sh-arsenal__detailsbtn:hover,
 .sh-arsenal__detailsbtn:focus-visible,
 .sh-arsenal__detailsbtn.is-open {
   --edge: var(--sh-a-line-2);
   color: var(--sh-v-ink);
 }
+.sh-arsenal__browse:focus-visible,
 .sh-arsenal__detailsbtn:focus-visible {
   --edge: var(--sh-v-ink);
 }
@@ -525,8 +530,24 @@
   white-space: nowrap;
   color: var(--sh-v-ink-3);
 }
-.sh-arsenal__finishname {
+.sh-arsenal__summary {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
   margin-top: calc(6 * var(--u));
+}
+.sh-arsenal__current {
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+  border: 1px solid var(--sh-a-line-2);
+}
+.sh-arsenal__browse {
+  height: calc(40 * var(--u));
+  margin: 0 0 0 auto;
+  color: var(--sh-v-accent);
+  white-space: nowrap;
+}
+.sh-arsenal__finishname {
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-item);
@@ -643,6 +664,7 @@
   margin-top: calc(4 * var(--u));
   color: var(--sh-v-accent);
 }
+.sh-arsenal__swatches[hidden],
 .sh-arsenal__finishcap:empty {
   display: none;
 }
@@ -671,11 +693,10 @@
   grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr));
   gap: var(--sh-a-gap);
 }
-/* Sidearm and Tactical two fifths each, ALWAYS (no choice, two small tiles) the last fifth: at a sixth
-   each, 1280 x 720 cut "Revolver" and "Smoke Grenade" (firstrun-1). */
+/* Three sidearms, two tacticals, then one shared column for the Always tiles. */
 .sh-arsenal__row--second {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   column-gap: var(--sh-a-gap);
 }
 .sh-arsenal__group {
@@ -689,6 +710,14 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--sh-a-gap);
+}
+@media (min-width: 761px) and (min-height: 601px) {
+  .sh-arsenal__group[data-group='secondary'] {
+    grid-column: span 3;
+  }
+  .sh-arsenal__group[data-group='secondary'] .sh-arsenal__cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 /* A card: the class small on top, the picture, the name, its role. */
@@ -891,9 +920,10 @@
 /* The second row: a picture on the left, the words on the right. */
 .sh-card--secondary,
 .sh-card--tactical {
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(min(72%, calc(122 * var(--u))), 1fr);
   grid-template-rows: auto auto minmax(0, 1fr);
-  column-gap: calc(10 * var(--u));
+  column-gap: calc(8 * var(--u));
+  padding-inline: calc(12 * var(--u)) calc(8 * var(--u));
   height: var(--sh-a-second-h);
 }
 /* A grenade stands upright: a narrower picture, more room for its name. */
@@ -986,6 +1016,7 @@
 .sh-tab,
 .sh-always,
 .sh-arsenal__back,
+.sh-arsenal__browse,
 .sh-arsenal__detailsbtn,
 .sh-sw__chip {
   --edge: var(--sh-a-line);
@@ -1001,10 +1032,12 @@
   --notch: calc(10 * var(--u));
 }
 .sh-tab,
+.sh-arsenal__browse,
 .sh-arsenal__detailsbtn,
 .sh-sw__chip {
   --notch: calc(6 * var(--u));
 }
+.sh-arsenal__browse,
 .sh-arsenal__detailsbtn,
 .sh-sw__chip {
   --face: transparent;
@@ -1018,6 +1051,7 @@
 .sh-tab::before,
 .sh-always::before,
 .sh-arsenal__back::before,
+.sh-arsenal__browse::before,
 .sh-arsenal__detailsbtn::before,
 .sh-sw__chip::before {
   content: '';

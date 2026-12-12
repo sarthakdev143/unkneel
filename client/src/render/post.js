@@ -1,6 +1,6 @@
 // The post chain (CONTRACT 9.4). Passes per preset, in order:
 //
-//   low     scene -> bloom pyramid (2 levels, bloom-lite) -> [final + FXAA + bloom + grain (hash only, no CA taps)]
+//   low     scene -> bloom pyramid (2 levels, from quarter res) -> [final + FXAA + bloom + grain (hash only, no CA taps)]
 //   medium  scene -> bloom pyramid (4 levels, from half res)
 //                 -> [final + FXAA + bloom + grain + aberration]      1 full-screen pass
 //   high    scene -> GTAO 2x4 at half res -> 2 AO blurs at half res
@@ -15,8 +15,7 @@
 //
 // Cost in texture taps per output pixel (the unit that scales with fill rate):
 //   low     5 on flat areas, 9 on edges (FXAA) + 1 bloom tap; the grain is hash arithmetic, no taps.
-//           Bloom-lite's pyramid at 1366x768 is under 1 ms on the HD 4000 class (audit estimate);
-//           the same 1.25 threshold / 0.3 strength discipline as every preset bounds its glow.
+//           Bloom-lite adds 13 taps at 1/16 and 1/64 area and 9 at 1/16 (~1.58 taps per pixel).
 //   medium  the same + 2 aberration + 1 bloom tap, and the bloom pyramid
 //           (13-tap downs and 9-tap ups on 1/4, 1/16, ... of the pixels: ~7.5)  ~19
 //   high    final 9 (scene 1 + aberration 2 + depth 1 + AO upsample 4 + bloom 1),
@@ -24,7 +23,7 @@
 //           bloom ~7.7, then SMAA's three passes                              ~25 + SMAA
 //   ultra   as high with GTAO 35 taps on a quarter of the pixels (8.8)        ~28 + SMAA
 // On a mid-range discrete GPU at 1080p the high chain is well inside the 4 ms
-// post budget; on integrated graphics the low chain is a single cheap pass.
+// post budget; on integrated graphics low draws just one full-size pass.
 // Targets: the scene is RGBA16F + 24-bit depth at full size; AO is RG16F at
 // half size; bloom levels are RGBA16F from half size down.
 
@@ -139,7 +138,7 @@ export function createPost(renderer) {
   /** @type {Map<string, THREE.ShaderMaterial>} */
   const finalMaterials = new Map();
   let smaa = null;
-  let cfg = { ao: false, bloom: false, smaa: false, fxaa: true, grain: false, ca: false, bloomMips: 0, aoSlices: 2, aoSteps: 4 };
+  let cfg = { ao: false, bloom: false, smaa: false, fxaa: true, grain: false, ca: false, levels: [], aoSlices: 2, aoSteps: 4 };
   let finalMaterial = null;
   let aoMaterial = null;
   let debugView = 0;
@@ -154,18 +153,27 @@ export function createPost(renderer) {
     return m;
   }
 
+  // Share the same target objects across presets. Preparing a switch must not resize or
+  // release anything still used by the current frame.
+  function bloomTargets(params, detail) {
+    if (!hdr || !params.bloom || !(detail.bloomMips > 0)) return [];
+    const first = detail.bloomStart === 1 ? 1 : 0;
+    return bloomMips.slice(first, first + Math.max(2, detail.bloomMips | 0));
+  }
+
   /** The chain a preset and its detail draw. */
   function cfgOf(params, detail) {
+    const levels = bloomTargets(params, detail);
     return {
       ao: hdr && !!params.ao && detail.aoSlices > 0,
-      bloom: hdr && !!params.bloom && detail.bloomMips > 0,
+      bloom: levels.length > 0,
       smaa: params.aa === 'smaa',
       fxaa: params.aa === 'fxaa' && detail.fxaa !== false,
       grain: !!params.grain,
       // Chromatic aberration rides on the grain flag unless the preset's detail turns it off
       // (DETAIL.low.ca false): low draws the hash grain with no CA scene taps.
       ca: !!params.grain && detail.ca !== false,
-      bloomMips: Math.min(MAX_BLOOM_MIPS, Math.max(2, detail.bloomMips | 0)),
+      levels,
       aoSlices: Math.max(1, detail.aoSlices | 0),
       aoSteps: Math.max(2, detail.aoSteps | 0),
     };
@@ -240,7 +248,7 @@ export function createPost(renderer) {
 
     /**
      * @param {import('../../../shared/types.js').QualityParams} params
-     * @param {{bloomMips: number, aoSlices: number, aoSteps: number, grainAmount?: number}} detail
+     * @param {{bloomMips: number, bloomStart?: number, aoSlices: number, aoSteps: number, grainAmount?: number}} detail
      *   grainAmount: a dev override of the grain's strength (`engine.tune grainAmount 0`: offline
      *   renders, where per-frame noise costs a video encoder its bitrate); the lens fringe stays
      */
@@ -290,14 +298,14 @@ export function createPost(renderer) {
      * input and SMAA's own targets and lookup textures. For the engine to allocate ahead of a preset
      * change (CONTRACT 9.4); call after prepare() (it makes the SMAA pass).
      * @param {import('../../../shared/types.js').QualityParams} params
-     * @param {{bloomMips: number, aoSlices: number}} detail
+     * @param {{bloomMips: number, bloomStart?: number, aoSlices: number}} detail
      * @returns {{targets: THREE.WebGLRenderTarget[], textures: THREE.Texture[]}}
      */
     prepareTargets(params, detail) {
       const targets = [];
       const textures = [];
       if (hdr && params.ao && detail.aoSlices > 0) targets.push(ao, aoBlur);
-      if (hdr && params.bloom && detail.bloomMips > 0) targets.push(...bloomMips.slice(0, Math.min(MAX_BLOOM_MIPS, Math.max(2, detail.bloomMips | 0))));
+      targets.push(...bloomTargets(params, detail));
       if (params.aa === 'smaa') {
         targets.push(ldr);
         if (smaa) {
@@ -346,8 +354,7 @@ export function createPost(renderer) {
         ao.dispose();
         aoBlur.dispose();
       }
-      const keep = cfg.bloom ? cfg.bloomMips : 0;
-      for (let i = keep; i < bloomMips.length; i++) bloomMips[i].dispose();
+      for (const mip of bloomMips) if (!cfg.levels.includes(mip)) mip.dispose();
       if (!cfg.smaa) {
         ldr.dispose();
         if (smaa) {
@@ -410,15 +417,16 @@ export function createPost(renderer) {
       }
 
       if (cfg.bloom) {
-        const n = cfg.bloomMips;
-        downsample(scene, bloomMips[0], BLOOM_THRESHOLD, look.exposure);
-        for (let i = 1; i < n; i++) downsample(bloomMips[i - 1], bloomMips[i], 0, 1);
+        const { levels } = cfg;
+        const n = levels.length;
+        downsample(scene, levels[0], BLOOM_THRESHOLD, look.exposure);
+        for (let i = 1; i < n; i++) downsample(levels[i - 1], levels[i], 0, 1);
         for (let i = n - 1; i > 0; i--) {
-          upUniforms.tSrc.value = bloomMips[i].texture;
-          upUniforms.uSrcTexel.value.set(1 / bloomMips[i].width, 1 / bloomMips[i].height);
-          fullscreen.draw(upMaterial, bloomMips[i - 1]);
+          upUniforms.tSrc.value = levels[i].texture;
+          upUniforms.uSrcTexel.value.set(1 / levels[i].width, 1 / levels[i].height);
+          fullscreen.draw(upMaterial, levels[i - 1]);
         }
-        u.tBloom.value = bloomMips[0].texture;
+        u.tBloom.value = levels[0].texture;
         u.uBloom.value = BLOOM_STRENGTH / n;
       } else {
         u.tBloom.value = black;
@@ -468,7 +476,7 @@ export function createPost(renderer) {
     describe() {
       const passes = [];
       if (cfg.ao) passes.push(`gtao ${cfg.aoSlices}x${cfg.aoSteps} @1/2`, 'ao-blur x2 @1/2');
-      if (cfg.bloom) passes.push(`bloom ${cfg.bloomMips} down + ${cfg.bloomMips - 1} up`);
+      if (cfg.bloom) passes.push(`bloom ${cfg.levels.length} down + ${cfg.levels.length - 1} up`);
       const sharp = u.uSharpen.value;
       passes.push(`final${cfg.fxaa ? '+fxaa' : ''}${sharp > 0 ? '+sharpen' : ''}${cfg.ao ? '+ao' : ''}${cfg.bloom ? '+bloom' : ''}${cfg.grain ? '+grain' : ''}${cfg.ca ? '+ca' : ''}`);
       if (cfg.smaa) passes.push('smaa x3');

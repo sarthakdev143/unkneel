@@ -359,6 +359,51 @@ test('Beacon: the station yard connects through the signal hut into the keeperâ€
   assert.ok(a.state.z > -21.5 && a.state.onGround, `house entrance blocked at z=${a.state.z}`);
 });
 
+function checkBeaconWalk(out, s) {
+  assert.ok(s.onGround && !s.crouched && !out.jumped, `lost standing walk at (${s.x}, ${s.y}, ${s.z})`);
+}
+
+test('Beacon: walk from the keeperâ€™s south door onto the balcony and back down the stairs', { skip }, async () => {
+  const a = actor(createWorld(await loadMap('beacon')), -24.5, 0, -13.5, NORTH);
+  const walk = (yaw, ticks) => {
+    a.cmd.yaw = yaw;
+    a.step(FORWARD, ticks, checkBeaconWalk);
+    a.step(0, 8, checkBeaconWalk);
+  };
+  const s = a.state;
+  walk(NORTH, 33); // through the south door
+  walk(WEST, 33); // turn at the foot of the stairs
+  walk(NORTH, 57);
+  assert.ok(near(s.y, 3.32, 0.01), `stairs blocked at z=${s.z}`);
+  walk(EAST, 117);
+  assert.ok(s.x > -18.6 && near(s.y, 3.32, 0.01), `balcony blocked at x=${s.x}`);
+  walk(WEST, 117);
+  walk(SOUTH, 57);
+  walk(EAST, 33);
+  walk(SOUTH, 33);
+  assert.ok(near(s.x, -24.5, 0.15) && near(s.z, -13.5, 0.15) && near(s.y, 0, 0.01), 'back outside the house');
+});
+
+for (const [place, xs, startY, startZ, yaw, ticks, endY, endZ] of [
+  ['north boathouse steps', [22, 24, 25.5], -6, 1.3, SOUTH, 60, -5, 5.7],
+  ['west shore steps', [-22, -21, -20], -7.6, 24, NORTH, 78, -6, 18.2],
+]) {
+  test(`Beacon: walk the ${place} in both directions`, { skip }, async () => {
+    const world = createWorld(await loadMap('beacon'));
+    for (const x of xs) {
+      const a = actor(world, x, startY, startZ, yaw);
+      const s = a.state;
+      a.step(FORWARD, ticks, checkBeaconWalk);
+      assert.ok(near(s.y, endY, 0.01) && near(s.z, endZ, 0.2), `ascending at x=${x} stopped at y=${s.y}, z=${s.z}`);
+      a.step(0, 8, checkBeaconWalk);
+      a.cmd.yaw = yaw === NORTH ? SOUTH : NORTH;
+      a.step(FORWARD, ticks, checkBeaconWalk);
+      a.step(0, 8, checkBeaconWalk);
+      assert.ok(near(s.y, startY, 0.01) && near(s.z, startZ, 0.15), `descending at x=${x} stopped at y=${s.y}, z=${s.z}`);
+    }
+  });
+}
+
 test('Beacon: the slipway is a walkable return from the water all the way to the deck', { skip }, async () => {
   const world = createWorld(await loadMap('beacon'));
   for (const x of [21, 24, 27]) {

@@ -23,7 +23,7 @@ import { requestSound } from './controls.js';
 import { createGentlePage, menuItem, stepLine, linesOf, createWindow, createSelection, LINE, padPresent, watchPads, keepInView, nextFrame, dropFrame, inIdle, pickOpts } from './gentle.js';
 import { createKeyList } from './panelControls.js';
 import {
-  SETTINGS_CATEGORIES, SETTING_ROWS, visibleRows, stepValue, cycleValue, rowNote, STYLE_ORDER, STYLE_NAMES, COLOR_PRESETS, SOUND_CHECK,
+  SETTINGS_CATEGORIES, SETTING_ROWS, categoryTip, visibleRows, stepValue, cycleValue, rowNote, STYLE_ORDER, STYLE_NAMES, COLOR_PRESETS, SOUND_CHECK,
   sliderFraction, sliderValueAt, parseTyped, typedText, isDefault, formatValue,
 } from './settingsModel.js';
 import { createCrosshairPreview } from './crosshairPreview.js';
@@ -113,19 +113,14 @@ export function createSettingsPanel(ctx, shell) {
   const page = createGentlePage({ name: 'settings', label: 'Settings', onBack: back });
 
   // ------------------------------------------------------------ level 1 ---
-  /** What a category holds, said in the tip as it is selected (so nothing looks empty beside it). */
-  const holds = (c) => {
-    if (c.keys) return 'Every key in one list: combat, movement, weapons, interface; hold or toggle.';
-    const names = c.rows.filter((k) => !SETTING_ROWS[k].device && !SETTING_ROWS[k].parent && SETTING_ROWS[k].platformProvides !== platformProvides).map((k, i) => (i ? SETTING_ROWS[k].label.toLowerCase() : SETTING_ROWS[k].label));
-    return `${names.join(', ')}.`;
-  };
+  const sayCategory = (id) => page.say(categoryTip(id, devices, platformProvides));
   const items = SETTINGS_CATEGORIES.map((c) => {
     const item = menuItem(c.label, () => openCategory(c.id));
     item.dataset.id = c.id;
     item.addEventListener('pointermove', () => {
       if (document.activeElement !== item) focusEl(item);
     });
-    item.addEventListener('focus', () => page.say(holds(c)));
+    item.addEventListener('focus', () => sayCategory(c.id));
     return item;
   });
   const resetLabel = h('span', { text: 'Reset to defaults' });
@@ -996,6 +991,7 @@ export function createSettingsPanel(ctx, shell) {
   function paintDevices() {
     devices.touch = ctx.input?.isTouchEnabled?.() === true;
     devices.gamepad = padPresent(ctx);
+    if (level === 'menu' && items.some((item) => item.dataset.id === 'mouse' && item === document.activeElement)) sayCategory('mouse');
     const state = cats[level];
     if (state) paintVisible(state);
   }

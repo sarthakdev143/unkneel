@@ -1,25 +1,31 @@
 // Settings and Controls v3: keyboard and gamepad parity in a real browser (CONTRACT 9.12), after the
 // 2026-11-21 friction pass (no fold, the tip, typed values, the reset mark, Controls as one list).
-//   node tools/settings-nav-check.mjs http://localhost:3141 [--headed]
+//   node tools/settings-nav-check.mjs http://localhost:3141 [--headed] [--shots dir]
 // Needs a running build (PORT=31xx npm run play). Real keys go through Playwright; the pad is driven
 // the way core/input.js does it: the d-pad and B are synthetic keydowns dispatched on the focused
 // element (dispatchMenuKey), A is a click() on the focused button. Prints PASS / FAIL lines and exits
 // non-zero on a failure. It changes settings and keys in its own browser profile only.
-import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { chromium } from 'playwright-core';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright-core');
 const base = process.argv[2] || 'http://localhost:3141';
 const headed = process.argv.includes('--headed');
-const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const shots = process.argv.includes('--shots') && process.argv[process.argv.indexOf('--shots') + 1];
 
-const browser = await chromium.launch({ executablePath: CHROME, headless: !headed, args: ['--use-angle=d3d11', '--enable-gpu'] });
+const browser = await chromium.launch({ executablePath: chromePath(), headless: !headed, args: glArgs() });
 const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const results = [];
 const check = (name, ok, detail = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function shot(name) {
+  if (!shots) return;
+  await page.mouse.move(1, 1);
+  await sleep(700);
+  await page.screenshot({ path: join(shots, name + '.png') });
+}
 const press = async (k) => {
   await page.keyboard.press(k);
   await sleep(90);
@@ -78,6 +84,14 @@ check('Down walks the categories', (await active()) === 'mouse', await active())
 check('A selected category says what it holds, in the tip', /aim sensitivity/i.test(await tip()), await tip());
 await press('ArrowUp');
 check('Up walks back', (await active()) === 'sound', await active());
+check('Sound tip mentions team voice and mute', /team voice/i.test(await tip()) && /mute/i.test(await tip()), await tip());
+await shot('settings');
+await press('Enter');
+check('Sound opens on Master volume', (await active()) === 'volMaster', await active());
+await press('ArrowDown');
+check('Mute is one step from Master volume', (await active()) === 'muted', await active());
+await shot('sound');
+await press('Escape');
 await press('ArrowUp');
 await press('ArrowUp');
 check('Up stops at the first line', (await active()) === 'graphics', await active());

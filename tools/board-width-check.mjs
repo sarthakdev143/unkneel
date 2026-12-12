@@ -1,5 +1,5 @@
-// The Arsenal Board with seven primaries: does a card name still fit? A real browser, a real board.
-// The primary row is one column per gun (CONTRACT 9.12), so a seventh gun narrows every card: this
+// The Arsenal Board: does every card name still fit? A real browser, a real board.
+// The primary row is one column per gun (CONTRACT 9.12), so adding a gun narrows every card: this
 // measures the board at the widths that matter and writes the picture to look at.
 //   PORT=3171 node server/index.js                       (never port 3000: the live game)
 //   node tools/board-width-check.mjs http://localhost:3171 <outDir> [width,height ...]
@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const base = process.argv[2] || 'http://localhost:3171';
 const outDir = process.argv[3];
@@ -15,8 +16,7 @@ const sizes = process.argv.slice(4).map((s) => s.split('x').map(Number));
 if (!outDir || !sizes.length) throw new Error('usage: node board-width-check.mjs <base> <outDir> <w>x<h> ...');
 fs.mkdirSync(outDir, { recursive: true });
 
-const chrome = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const browser = await chromium.launch({ executablePath: chrome, headless: true, args: ['--headless=new', '--use-angle=d3d11', '--enable-gpu'] });
+const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: glArgs() });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let bad = 0;
 
@@ -53,7 +53,7 @@ for (const [w, h] of sizes) {
       return { text: Math.round(text * 10) / 10, room: Math.round(room * 10) / 10, clip: text > room + 0.5, said: el.textContent.trim() };
     };
     const clipped = (full, short) => measure(full, short).clip;
-    const row = document.querySelector('.sh-cards--primary') || document.querySelector('.sh-board__row--primary');
+    const row = document.querySelector('.sh-arsenal__row[data-row="primary"] .sh-arsenal__cards');
     const cards = [...document.querySelectorAll('.sh-card')].map((c) => {
       const n = c.querySelector('.sh-card__name');
       const k = c.querySelector('.sh-card__class');
@@ -99,7 +99,7 @@ for (const [w, h] of sizes) {
   }
   console.log(`   names: ${names.join(' | ')}`);
   if (errors.length) console.log('   page errors: ' + errors.slice(0, 3).join(' | '));
-  if (clipped.length || info.pageOverflowX || info.boardOverflowX) {
+  if (errors.length || !info.cards.length || clipped.length || info.pageOverflowX || info.boardOverflowX) {
     bad++;
     console.log(`   -> ${tag}: ${clipped.length} clipped card(s)${clipped.map((c) => c.id).join(',')}`);
   }

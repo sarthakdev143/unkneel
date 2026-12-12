@@ -208,8 +208,11 @@ function terrain(b) {
   // The haul road: the ramp down the east side, from the headland to the same shore.
   b.ramp({ at: [32, ROCK_Y, 12], dir: '-z', rise: 6, run: 12, width: 3.2, surface: 'gravel' });
 
-  // The sea, south of the shore.
-  b.water(-6.9, [-36, 20], [36, 30]);
+  // Tuck the sea under the slipway at the revetment and carry it out to the horizon.
+  b.water(-6.9, [-160, 19.9], [160, 220]);
+  // A way out at the west shore as well as the slipway in the east. The last tread
+  // meets the shelf, one walkable step below the top of the revetment.
+  b.stairs({ at: [-21, GROUND_Y, 23.2], dir: '-z', rise: ROCK_Y - GROUND_Y, run: 3.2, width: 3, surface: 'granite' });
   // The revetments: the sea wall along the shore and the ends of the rock shelf.
   // They keep the sea out of the map and give the shore an edge to fight along.
   b.box([-34, -6.9, 2.1], [-33.4, -5.8, 19.8], 'granite', { kind: 'wall' });
@@ -302,7 +305,7 @@ function keeperHouse(b) {
     openings: {
       n: [{ at: 8, width: 1.6, sill: 1, head: 2.1, kind: 'window' }],
       s: [{ at: 3, width: 1.6, sill: 1, head: 2.1, kind: 'window' }],
-      e: [{ at: 4, width: 1.8, sill: 0.9, head: 2.2, kind: 'window' }],
+      e: [{ at: 4, width: 1.8, head: 2.2, kind: 'door', frame: 'wood_planks' }],
       w: [{ at: 4, width: 1.6, sill: 1, head: 2.1, kind: 'window' }],
     },
   });
@@ -332,6 +335,8 @@ function boathouse(b) {
   const { x0, x1, z0, z1, deck, slip } = BOAT;
   // The plinth: the shed stands a metre above the rock, so the floor is a perch.
   b.box([x0 - 0.4, -6.4, z0 - 0.4], [x1 + 0.4, deck, z1 + 0.4], 'concrete', { kind: 'block' });
+  // Walk in from the shore through the open north face, between the deck stores.
+  b.stairs({ at: [24, ROCK_Y, 2.1], dir: '+z', rise: deck - ROCK_Y, run: 1.5, width: 5, surface: 'concrete' });
   // The shed: timber walls on three sides, the sea side open to the slipway. The walls
   // stand on the plinth, so the shed is a room over the deck, and it is TALL: the slipway
   // door takes a boat with her mast stepped, and the eaves stand above the headland, so

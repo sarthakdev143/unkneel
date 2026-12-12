@@ -8,8 +8,11 @@
 // instantly, but the snapshot's bomb is the truth each tick and overwrites it.
 
 import './hudBomb.css';
-import { BOMB_TIMER_MS } from '../../../../shared/constants.js';
-import { h, textCell, flag, variant, clockStr, scaleCell, styleCell, rotateDeg } from './util.js';
+import { BOMB_TIMER_MS, BOMB_PICKUP_RADIUS, DEFUSE_RADIUS, TEAM } from '../../../../shared/constants.js';
+import { h, textCell, flag, variant, clockStr, scaleCell } from './util.js';
+import { SAME_FLOOR_TOLERANCE, inSite, bearingDeg, createBearing } from './objective.js';
+
+export { bearingDeg as siteArrowDeg };
 
 /** The site's letter, as every map names its one objective (mapDef.sites[0]). */
 export const SITE_LABEL = 'A';
@@ -42,22 +45,9 @@ export function bombBars(bomb, _localId, serverNow) {
   return { plant, defuse, planted };
 }
 
-/**
- * Bearing to a target as degrees clockwise from straight ahead (the minimap's rotation:
- * u = dx·cos − dz·sin to the right, v = dx·sin + dz·cos down-screen).
- * @param {{x:number, z:number, yaw:number}} view @param {number} tx @param {number} tz
- * @returns {number} −180..180
- */
-export function siteArrowDeg(view, tx, tz) {
-  const dx = tx - view.x;
-  const dz = tz - view.z;
-  const u = dx * Math.cos(view.yaw) - dz * Math.sin(view.yaw);
-  const v = dx * Math.sin(view.yaw) + dz * Math.cos(view.yaw);
-  return (Math.atan2(u, -v) * 180) / Math.PI;
-}
-
 /** The line's parts, reused every frame (the steady state allocates nothing). */
 const _line = { word: '', who: '', tone: '', clock: '' };
+const _cue = { word: '', who: '', tone: '', clock: '', showBearing: false, tx: 0, tz: 0 };
 
 /**
  * What the line says of the bomb now.
@@ -99,17 +89,85 @@ export function bombLine(game, bomb, localId) {
   return _line;
 }
 
+function bombCue(S, bomb, mapDef) {
+  const game = S.game;
+  const alive = !!(S.alive && S.state && !S.state.downed);
+  const round = game.getRound?.() || 1;
+  const attackers = round % 2 === 1 ? TEAM.ALPHA : TEAM.BRAVO;
+  const isAttacker = S.team === attackers;
+  const site = mapDef?.sites?.[0];
+  const siteX = site ? (site.min[0] + site.max[0]) / 2 : 0;
+  const siteZ = site ? (site.min[1] + site.max[1]) / 2 : 0;
+  const onSite = !!(alive && site && inSite(mapDef, S.state.x, S.state.z, S.state.y, site));
+
+  _cue.who = '';
+  _cue.tone = '';
+  _cue.clock = '';
+  _cue.showBearing = false;
+  _cue.tx = siteX;
+  _cue.tz = siteZ;
+
+  if (bomb.state === 'carried') {
+    if (bomb.carrierId === S.localId) {
+      _cue.word = onSite ? `Stay still to plant at SITE ${SITE_LABEL}` : BOMB_YOURS;
+      _cue.showBearing = alive && !!site && !onSite;
+    } else if (isAttacker) {
+      const name = bomb.carrierId ? game.getPlayerName(bomb.carrierId) : '';
+      _cue.word = name ? `${name} has the bomb` : BOMB_WORDS.carried;
+      _cue.tone = 'is-friendly';
+      _cue.showBearing = alive && !!site && !onSite;
+    } else {
+      _cue.word = `Defend SITE ${SITE_LABEL}`;
+      _cue.showBearing = alive && !!site && !onSite;
+    }
+    return _cue;
+  }
+
+  if (bomb.state === 'dropped') {
+    _cue.word = isAttacker ? 'Recover the bomb' : 'Guard the dropped bomb';
+    const hasPos = Number.isFinite(bomb.x) && Number.isFinite(bomb.z);
+    const atDropped = alive && hasPos
+      && Math.hypot(S.state.x - bomb.x, S.state.z - bomb.z) <= BOMB_PICKUP_RADIUS
+      && Math.abs(S.state.y - (bomb.y || 0)) <= SAME_FLOOR_TOLERANCE;
+    _cue.showBearing = alive && hasPos && !atDropped;
+    _cue.tx = bomb.x;
+    _cue.tz = bomb.z;
+    return _cue;
+  }
+
+  if (bomb.state === 'planted') {
+    _cue.clock = clockStr(bomb.endsAt - game.getServerTime());
+    const hasPos = Number.isFinite(bomb.x) && Number.isFinite(bomb.z);
+    _cue.tx = hasPos ? bomb.x : siteX;
+    _cue.tz = hasPos ? bomb.z : siteZ;
+    if (isAttacker) {
+      _cue.word = 'Protect the planted bomb';
+      _cue.showBearing = alive && (hasPos || !!site) && !onSite;
+    } else {
+      const atPlanted = alive && hasPos
+        && Math.hypot(S.state.x - bomb.x, S.state.z - bomb.z) <= DEFUSE_RADIUS
+        && Math.abs(S.state.y - (bomb.y || 0)) <= SAME_FLOOR_TOLERANCE;
+      _cue.word = atPlanted ? 'Stay still to defuse' : `Defuse at SITE ${SITE_LABEL}`;
+      _cue.showBearing = alive && (hasPos || !!site) && !atPlanted;
+    }
+    return _cue;
+  }
+
+  _cue.word = BOMB_WORDS[bomb.state] || '';
+  return _cue;
+}
+
 /**
  * @param {any} hud the HUD (its top bar: under the compass)
  */
 export function createBomb(hud) {
   const el = h('div', 'hud-bomb', hud.top);
   const row = h('div', 'hud-bomb__row', el);
+  const bearing = createBearing(row);
   const wordEl = h('span', 'hud-bomb__word', row);
   const whoEl = h('span', 'hud-bomb__who', row);
   const nameEl = h('span', 'hud-bomb__name', whoEl);
   const clockEl = h('span', 'hud-bomb__clock', row);
-  const arrowEl = h('span', 'hud-bomb__arrow', el, '➤');
   const barRow = h('div', 'hud-bomb__bars', el);
   const makeBar = (cls, label) => {
     const wrap = h('div', `hud-bomb__bar ${cls}`, barRow);
@@ -128,16 +186,9 @@ export function createBomb(hud) {
   const setWhoOn = variant(whoEl);
   const setTone = variant(nameEl);
   const setClockOn = variant(clockEl);
-  const setArrow = flag(arrowEl, 'is-on');
-  const setArrowRot = styleCell(arrowEl, 'transform');
   const setPlantOn = flag(plantBar.wrap, 'is-on');
   const setDefuseOn = flag(defuseBar.wrap, 'is-on');
   const setPlantedOn = flag(plantedBar.wrap, 'is-on');
-  let lastArrow = '';
-  const setArrowDeg = (deg) => {
-    const s = rotateDeg(Math.round(deg * 2));
-    if (s !== lastArrow) { lastArrow = s; setArrowRot(s); }
-  };
 
   /** The line is up while the bomb is in the round; there is none to say before it. */
   let on = false;
@@ -149,7 +200,7 @@ export function createBomb(hud) {
     setWhoOn('');
     setTone('');
     setClockOn('');
-    setArrow(false);
+    bearing.clear();
     setPlantOn(false);
     setDefuseOn(false);
     setPlantedOn(false);
@@ -165,7 +216,7 @@ export function createBomb(hud) {
         setOn(show);
       }
       if (!show) return;
-      const line = bombLine(game, bomb, S.localId);
+      const line = bombCue(S, bomb, hud.ctx?.mapDef);
       setWord(line.word);
       setWho(line.who);
       setWhoOn(line.who ? 'is-on' : '');
@@ -179,17 +230,7 @@ export function createBomb(hud) {
       if (bars.defuse !== null) defuseBar.fill(bars.defuse);
       setPlantedOn(bars.planted !== null);
       if (bars.planted !== null) plantedBar.fill(bars.planted);
-      // The carrier's arrow to SITE A: only when it is you carrying (hud.ctx.mapDef is the world).
-      const yours = bomb.state === 'carried' && bomb.carrierId === S.localId;
-      setArrow(yours);
-      if (yours) {
-        const site = hud.ctx?.mapDef?.sites?.[0];
-        if (site && S.view) {
-          const cx = (site.min[0] + site.max[0]) / 2;
-          const cz = (site.min[1] + site.max[1]) / 2;
-          setArrowDeg(siteArrowDeg(S.view, cx, cz));
-        }
-      }
+      bearing.update(line.showBearing, S.view, line.tx, line.tz);
     },
     reset() {
       on = false;
