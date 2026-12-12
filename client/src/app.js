@@ -209,7 +209,7 @@ export function createApp(options = {}) {
   let disposed = false;
   let frameId = 0;
   let hiddenTimer = null;
-  const thermal = createThermalGovernor({ fpsCap: ctx.settings.get('fpsCap') });
+  const thermal = createThermalGovernor();
   events.on(EV.SETTINGS_CHANGED, (p) => {
     if (p?.key === 'fpsCap') thermal.setFpsCap(p.value);
   });
@@ -262,6 +262,7 @@ export function createApp(options = {}) {
     world: null,
     mapDef: null,
   };
+  thermal.setFpsCap(ctx.settings.get('fpsCap'));
   const portalEnv = { ...env };
   const portal = createPortal(params, portalEnv);
   ctx.portal = portal;
