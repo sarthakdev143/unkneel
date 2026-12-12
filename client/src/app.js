@@ -209,7 +209,7 @@ export function createApp(options = {}) {
   let disposed = false;
   let frameId = 0;
   let hiddenTimer = null;
-  const thermal = createThermalGovernor({ fpsCap: settings.get('fpsCap') });
+  const thermal = createThermalGovernor({ fpsCap: ctx.settings.get('fpsCap') });
   events.on(EV.SETTINGS_CHANGED, (p) => {
     if (p?.key === 'fpsCap') thermal.setFpsCap(p.value);
   });
