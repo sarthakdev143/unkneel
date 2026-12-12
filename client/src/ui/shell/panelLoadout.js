@@ -79,6 +79,8 @@ export function createLoadoutPanel(ctx, shell) {
   let hoverId = '';
   /** A finish tried on the gun (a locked or held one), and one pressed until the server wears it. Never saved. */
   let tryFinish = null;
+  // Follow the available choices until the player opens or closes the strip.
+  let browseOpen = null;
   let pendingFinish = null;
   let detailsOpen = false;
   let modelKey = '';
@@ -156,6 +158,11 @@ export function createLoadoutPanel(ctx, shell) {
 
   // ------------------------------------------------------- the finishes ---
   const finishName = h('b.sh-arsenal__finishname');
+  const finishChip = picture(finishArt('stock'), 'sh-arsenal__current');
+  const browseLabel = h('span');
+  const browse = h('button.sh-arsenal__browse', { type: 'button', data: { sound: 'toggle' }, onclick: toggleBrowse }, [
+    browseLabel, phosphor('caret-down', 'sh-arsenal__detailschev'),
+  ]);
   const finishCap = h('p.sh-arsenal__finishcap');
   const finishNote = h('p.sh-arsenal__finishnote', { 'aria-live': 'polite' });
   const swatches = ARSENAL_FINISHES.map((id) => {
@@ -168,10 +175,11 @@ export function createLoadoutPanel(ctx, shell) {
     el.addEventListener('blur', () => paintFinishName(null));
     return { id, el, mark, tag, state: '' };
   });
+  const swatchRow = h('div.sh-arsenal__swatches', { role: 'group', 'aria-label': 'Camo' }, swatches.map((s) => s.el));
   const finish = h('section.sh-arsenal__finish', { 'aria-label': 'Camo' }, [
-    h('div.sh-arsenal__finishhead', null, [h('span', { text: 'Camo · All weapons' })]),
-    finishName,
-    h('div.sh-arsenal__swatches', { role: 'group', 'aria-label': 'Camo' }, swatches.map((s) => s.el)),
+    h('div.sh-arsenal__finishhead', { text: 'Camo · All weapons' }),
+    h('div.sh-arsenal__summary', null, [finishChip, finishName, browse]),
+    swatchRow,
     finishCap,
     finishNote,
   ]);
@@ -245,7 +253,6 @@ export function createLoadoutPanel(ctx, shell) {
   // focus (the shell's, on the primary in use) scrolls nothing.
   const scrollers = [board, hero, picks];
   const strip = primaryRow.querySelector('.sh-arsenal__cards');
-  const swatchRow = finish.querySelector('.sh-arsenal__swatches');
   let opening = false;
   el.addEventListener('focusin', (e) => {
     if (opening) {
@@ -400,6 +407,17 @@ export function createLoadoutPanel(ctx, shell) {
     setTimeout(() => card.frame.classList.remove('is-drawing'), DRAW_MS);
   }
 
+  function toggleBrowse() {
+    browseOpen = swatchRow.hidden;
+    if (!browseOpen) {
+      tryFinish = null;
+      setText(finishNote, '');
+      refreshHero();
+    }
+    paintFinish();
+    const currentSwatch = swatches.find((s) => s.id === finishOnGun());
+    focusEl(browseOpen ? (currentSwatch || swatches[0]).el : browse);
+  }
   function pressFinish(id) {
     const sw = swatches.find((s) => s.id === id);
     const v = finishView(UNLOCK_BY_ID[id], profileOf(), configOf());
@@ -425,8 +443,10 @@ export function createLoadoutPanel(ctx, shell) {
   function paintFinish() {
     const profile = profileOf();
     const config = configOf();
+    let choices = 0;
     for (const s of swatches) {
       const v = finishView(UNLOCK_BY_ID[s.id], profile, config);
+      if (v.wearable) choices++;
       s.el.dataset.state = v.state;
       s.el.setAttribute('aria-disabled', String(!v.wearable));
       s.el.setAttribute('aria-label', `${v.name}${v.note ? `. ${v.note}` : ''}`);
@@ -438,6 +458,12 @@ export function createLoadoutPanel(ctx, shell) {
       }
       setText(s.tag, v.tag);
     }
+    const open = browseOpen ?? (choices > 1);
+    swatchRow.hidden = !open;
+    finishChip.hidden = open;
+    if (!open) finishChip.setAttribute('src', BASE + finishArt(finishOnGun()));
+    browse.setAttribute('aria-expanded', String(open));
+    setText(browseLabel, open ? 'Hide camo' : 'Browse camo');
     setText(finishCap, finishCaption(profile, config));
     paintFinishName(null);
   }
@@ -503,7 +529,7 @@ export function createLoadoutPanel(ctx, shell) {
   // 1 / 2 / 3 pick a loadout tab. A pad's d-pad arrives as the same keys (core/input dispatchMenuKey).
   function navRows() {
     const rows = [[back, ...tabs.map((t) => t.el)]];
-    if (!inMatch) rows.push([detailsBtn, ...swatches.map((s) => s.el)]);
+    if (!inMatch) rows.push([detailsBtn, browse, ...(swatchRow.hidden ? [] : swatches.map((s) => s.el))]);
     else rows.push([detailsBtn]);
     rows.push(cards.filter((c) => c.slot === 'primary').map((c) => c.el));
     rows.push(cards.filter((c) => c.slot !== 'primary').map((c) => c.el));
@@ -587,6 +613,7 @@ export function createLoadoutPanel(ctx, shell) {
         scroller.scrollLeft = 0;
       }
       inMatch = !!ctx.app?.isInMatch?.();
+      browseOpen = null;
       hoverId = '';
       tryFinish = null;
       pendingFinish = null;
