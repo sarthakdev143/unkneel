@@ -192,6 +192,8 @@ export function raiseOwnPriority(env = process.env, log = createLogger(), deps =
 
 async function main() {
   const log = createLogger();
+  // Enable server-side PVS anti-wallhack culling by default on live servers.
+  process.env.PVS_CULL ??= '1';
   // A .env next to where the server is started (never in tests: only here).
   if (existsSync('.env')) {
     try {

@@ -129,13 +129,13 @@ function tryVault(state, yaw, world) {
   if (!world.overlapBox(px - h, y - 0.1, pz - h, px + h, y + MOVE.MANTLE_MAX_AIR, pz + h, FACE_MASK)) return false;
   const clearY = y + MOVE.MANTLE_MAX_AIR + 0.1;
   if (world.overlapBox(px - h, clearY, pz - h, px + h, clearY + MOVE.HULL_STAND, pz + h)) return false;
-  const tx = x + fx * 1.65;
-  const tz = z + fz * 1.65;
+  const tx = x + fx * 1.2;
+  const tz = z + fz * 1.2;
   world.moveBox(tx, clearY, tz, MOVE.HULL_HALF, 0.2, 0, -2.5, 0, 0, _probe);
   if (!_probe.onGround) return false;
   const landY = _probe.y;
   if (world.overlapBox(tx - h, landY + CLEARANCE_INSET, tz - h, tx + h, landY + MOVE.HULL_STAND, tz + h)) return false;
-  state.mantleTotal = MOVE.MANTLE_TIME + MOVE.MANTLE_FORWARD_TIME * 1.4;
+  state.mantleTotal = Math.max(0.32, MOVE.MANTLE_TIME + MOVE.MANTLE_FORWARD_TIME * 2.4);
   state.mantleTimer = state.mantleTotal;
   state.mantleX0 = x;
   state.mantleY0 = y;
