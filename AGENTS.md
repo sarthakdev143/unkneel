@@ -119,5 +119,4 @@ Useful URLs on a running build:
 3. **Production hardening** of the self-hosted server: monitoring, backups of `data/`, rate limits under real load.
 4. **More content:** Domination; more maps; weekly challenges and leaderboards.
 5. **Bugs and polish:**
-   - the Bravo olive webbing tint needs a fabric mask;
-   - Railyard's engine-house lane gets about 12–19% of bot time (target 20%+).
+   - the Bravo olive webbing tint needs a fabric mask.
