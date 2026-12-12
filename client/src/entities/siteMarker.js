@@ -117,6 +117,19 @@ export function createSiteMarker(ctx, getMapDef) {
       walls[2].position.set(x0, y + 0.38, plan.z); walls[2].rotation.y = Math.PI / 2; walls[2].scale.set(sz, 1, 1);
       walls[3].position.set(x1, y + 0.38, plan.z); walls[3].rotation.y = Math.PI / 2; walls[3].scale.set(sz, 1, 1);
       sprite.position.set(plan.x, y + 4.2, plan.z);
+      // State-reactive COD Mobile Hardpoint zone colours: neutral amber, friendly cyan, enemy red, contested pulse.
+      const myTeam = ctx.game?.getLocalTeam?.() || 0;
+      const now = ctx.game?.getServerTime?.() || 0;
+      const zoneColor = site.contested
+        ? (Math.floor(now / 220) % 2 === 0 ? 0xff5a4f : 0xffda91)
+        : site.holder && myTeam && site.holder === myTeam
+          ? 0x60b8ff
+          : site.holder && myTeam && site.holder !== myTeam
+            ? 0xff5a4f
+            : 0xc9a66b;
+      ringMat.color.setHex(zoneColor);
+      pylonMat.color.setHex(zoneColor);
+      wallMat.color.setHex(zoneColor);
       if (plan.letter !== shownLetter) {
         shownLetter = plan.letter;
         spriteMat.map = textures[site.index] || null;
