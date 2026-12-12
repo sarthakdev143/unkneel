@@ -15,6 +15,7 @@ import { createRayHit } from '../../../shared/sim/world.js';
 import { leanRoll } from '../../../shared/pose.js';
 import { createCameraFeel, cinematicSway, cinematicSwayLoop } from './cameraFeel.js';
 import { createCinematicPath } from './cinematicPath.js';
+import { createSpectatorCams } from './spectatorCams.js';
 import { SLOWMO } from './slowmo.js';
 import { FINALE_DRIFT } from './outcomeMoment.js';
 
@@ -64,6 +65,7 @@ const CAMERA_PITCH_LIMIT = PITCH_LIMIT + 0.012;
 export function createCameraRig(g) {
   const ctx = g.ctx;
   const feel = createCameraFeel();
+  const specCams = createSpectatorCams();
   const feelIn = { speed: 0, strafe: 0, onGround: true, sprinting: false, sliding: false, crouchT: 0, ads: 0 };
   const hit = createRayHit();
 const floorHit = createRayHit();
@@ -308,16 +310,29 @@ function clampAboveGround(pose, world) {
     pose.fov = lerp(death.fromFov, DEATH_FOV, e);
   }
 
-  /** The spectated teammate's eye: their interpolated remote view, at this player's own FOV. */
+  /** The spectated teammate's eye or director cam (first, orbit, free, objective). */
   function spectateCamera() {
     const v = spectateView();
-    if (!v) return false;
-    pose.x = v.x;
-    pose.y = v.y;
-    pose.z = v.z;
-    pose.yaw = v.yaw || 0;
-    pose.pitch = clamp(v.pitch || 0, -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
-    pose.roll = leanRoll(v.lean || 0);
+    if (!v && specCams.getMode() === 'first') return false;
+    if (specCams.getMode() === 'first' && v) {
+      pose.x = v.x;
+      pose.y = v.y;
+      pose.z = v.z;
+      pose.yaw = v.yaw || 0;
+      pose.pitch = clamp(v.pitch || 0, -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
+      pose.roll = leanRoll(v.lean || 0);
+      pose.fov = verticalFov(ctx.settings?.get?.('fov') || 90);
+      return true;
+    }
+    const bomb = ctx.game?.getBombState?.();
+    const site = ctx.game?.getSiteState?.() || ctx.mapDef?.sites?.[0];
+    const objective = bomb?.state === 'planted'
+      ? { x: bomb.x, y: bomb.y || 0, z: bomb.z }
+      : site && Array.isArray(site.min)
+        ? { x: (site.min[0] + site.max[0]) / 2, y: 0, z: (site.min[1] + site.max[1]) / 2 }
+        : null;
+    specCams.applyPose(pose, { target: v, objective, world: ctx.world });
+    clampAboveGround(pose, ctx.world);
     pose.fov = verticalFov(ctx.settings?.get?.('fov') || 90);
     return true;
   }
@@ -488,5 +503,8 @@ function clampAboveGround(pose, world) {
       if (len < 1e-4) return 1;
       return (-dx * Math.sin(pose.yaw) - dz * Math.cos(pose.yaw)) / len;
     },
+    /** Cycle spectator camera mode ('first' | 'orbit' | 'free' | 'objective'). */
+    cycleSpectateCam: () => specCams.cycleMode(),
+    getSpectateCamMode: () => specCams.getMode(),
   };
 }

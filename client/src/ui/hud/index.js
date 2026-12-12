@@ -35,6 +35,7 @@ import { createVitals } from './vitals.js';
 import { createWeapon } from './weapon.js';
 import { createChat } from './chat.js';
 import { createDeathCard } from './deathCard.js';
+import { createEmoteWheel } from './emoteWheel.js';
 import { createSpectate } from './spectate.js';
 import { createScoreboard } from './scoreboard.js';
 import { createControlsCard } from './controlsCard.js';
@@ -383,6 +384,7 @@ export function createHud() {
       add('weapon', createWeapon);
       add('chat', createChat);
       add('deathCard', createDeathCard);
+  add('emoteWheel', (h) => createEmoteWheel(h, (id) => ctx?.events?.emit?.(EV.UI_SOUND, { id: 'click', emote: id })));
       add('spectate', createSpectate);
       add('scoreboard', createScoreboard);
       add('controlsCard', createControlsCard);

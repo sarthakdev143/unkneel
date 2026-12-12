@@ -40,6 +40,7 @@ export function createEmoteWheel(hud, onSelect) {
   }
 
   return {
+    update() {},
     toggle() {
       open = !open;
       setOn(open);
