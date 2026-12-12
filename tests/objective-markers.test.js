@@ -100,6 +100,6 @@ test('letters have a mapped material before warmup and survive rotation until te
     }
     marker.dispose();
     assert.equal(releases, 1);
-    if (model) assert.equal(freed, 6);
+    if (model) assert.equal(freed, model.children.length * 2);
   }
 });
