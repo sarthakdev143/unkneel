@@ -33,10 +33,13 @@
     padding: 24px;
     text-align: center;
     background: rgba(6, 8, 10, 0.94);
-    color: #eceae6;
-    font-family: var(--bl-font-display, sans-serif);
-    font-size: 18px;
-    letter-spacing: 0.14em;
+    color: var(--bl-color-text);
+    font-family: var(--bl-font-display);
+    font-stretch: var(--bl-width-item);
+    font-size: var(--bl-size-item);
+    font-weight: var(--bl-weight-item);
+    letter-spacing: var(--bl-track-item);
+    line-height: var(--bl-leading-line);
     pointer-events: none;
   }
 }
