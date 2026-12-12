@@ -50,7 +50,9 @@ const STANCE = PFLAG.CROUCHED | PFLAG.SLIDING;
 const FROM_RUN_TODO =
   'open (CONTRACT 9.9): going down from a run the back foot is where the run left it (up to 48 cm behind), its knee ' +
   'reaches the floor before the hips reach the sphere: 10.4 to 12.1 cm for ~0.1 s; after 0.3 s 4.7 to 6.2 cm from ' +
-  '2.4 m/s, 9.4 to 11.4 cm from 4.6 m/s (main 8.5 to 25)';
+  '2.4 m/s, 9.4 to 11.4 cm from 4.6 m/s (main 8.5 to 25). Measured 2026-12-12: the limiter is the crouch-walk gate ' +
+  '(walkG eases at 2/s), not the knee: opening it reaches 5.5 to 7.8 cm but pops the crouch-walk seams (28.5 vs 19.7 ' +
+  'deg); what is missing is a discriminator between a down and a crouch-walk onset, which the wire does not carry';
 const SCENARIOS = [
   { name: 'crouch, stand, down, rise (still)', phases: [[1.0, 0, 0], [0.8, C, 0], [0.8, 0, 0], [1.0, DOWN, 0], [0.8, 0, 0]], bound: BOUND },
   { name: 'down from a 2.4 run', phases: [[1.0, 0, 2.4], [1.2, DOWN, 0], [0.8, 0, 0]], bound: BOUND, todo: FROM_RUN_TODO },
