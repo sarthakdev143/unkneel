@@ -6,7 +6,8 @@
 // the killcam's replay (the killer's eye, game/killcam.js; a sub-mode of the
 // death) and the fixed free camera.
 
-import { RAY, SOLID, PITCH_LIMIT } from '../../../shared/constants.js';
+import { PITCH_LIMIT, RAY, SOLID } from '../../../shared/constants.js';
+import { eyeHeight, leanOffset } from '../../../shared/pose.js';
 import { lerp, clamp, smoothstep, dampAngle, damp, wrapAngle, yawFromDir, pitchFromDir, forwardFromYaw } from '../../../shared/math.js';
 import { verticalFov } from '../../../shared/ballistics.js';
 import { aimFeel, scopeOverlayFor, scopeAlpha } from '../../../shared/aimFeel.js';
@@ -315,9 +316,10 @@ function clampAboveGround(pose, world) {
     const v = spectateView();
     if (!v && specCams.getMode() === 'first') return false;
     if (specCams.getMode() === 'first' && v) {
-      pose.x = v.x;
-      pose.y = v.y;
-      pose.z = v.z;
+      leanOffset(arm, v.yaw || 0, v.lean || 0);
+      pose.x = v.x + arm.x;
+      pose.y = v.y + eyeHeight(v.crouchT || 0);
+      pose.z = v.z + arm.z;
       pose.yaw = v.yaw || 0;
       pose.pitch = clamp(v.pitch || 0, -CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT);
       pose.roll = leanRoll(v.lean || 0);
@@ -331,7 +333,8 @@ function clampAboveGround(pose, world) {
       : site && Array.isArray(site.min)
         ? { x: (site.min[0] + site.max[0]) / 2, y: 0, z: (site.min[1] + site.max[1]) / 2 }
         : null;
-    specCams.applyPose(pose, { target: v, objective, world: ctx.world });
+    const eyeTarget = v ? { ...v, y: v.y + eyeHeight(v.crouchT || 0), feetY: v.y } : null;
+    specCams.applyPose(pose, { target: eyeTarget, objective, world: ctx.world });
     clampAboveGround(pose, ctx.world);
     pose.fov = verticalFov(ctx.settings?.get?.('fov') || 90);
     return true;

@@ -322,7 +322,8 @@ export function createRemotePlayers(env, { views: viewsOf = null, tags: tagsOn =
         e.owed = 0;
       } else animator.update(dt);
       motionEvents(e, view, dt, dist < EVENT_RANGE);
-      soldier.object.visible = true;
+      const hideFirstSpectate = game.getCameraMode?.() === 'spectate' && game.getSpectateCamMode?.() === 'first' && view.id === ctx.spectateId;
+      soldier.object.visible = !hideFirstSpectate;
       e.shown = true;
       e.x = view.x;
       e.y = view.y;
