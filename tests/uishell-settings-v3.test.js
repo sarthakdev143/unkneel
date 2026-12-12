@@ -14,7 +14,7 @@ import { SETTING_NOTES } from '../client/src/ui/shell/copy.js';
 import { panelBackdrop } from '../client/src/ui/shell/model.js';
 import { COVERING_PANELS, coversFlyover, MENU_FLYOVER_MAPS } from '../client/src/ui/shell/livingPlate.js';
 import {
-  SETTINGS_CATEGORIES, SETTING_ROWS, HOLD_ROWS, visibleRows, stepValue, cycleValue, rowNote, STYLE_ORDER, CONTROL_GROUPS, HOLD_GROUP,
+  SETTINGS_CATEGORIES, SETTING_ROWS, HOLD_ROWS, categoryTip, visibleRows, stepValue, cycleValue, rowNote, STYLE_ORDER, CONTROL_GROUPS, HOLD_GROUP,
   controlRows, conflictGroups, capsOf, sliderFraction, sliderValueAt, parseTyped, typedText, isDefault, formatValue, groundMap, SLIDER_U,
 } from '../client/src/ui/shell/settingsModel.js';
 
@@ -50,12 +50,30 @@ test('settings: seven categories, Controls among them; each opens on all its row
   // The essentials the owner named stand on their category's first view.
   assert.deepEqual(cat('graphics').essentials, ['quality']);
   assert.deepEqual(cat('sound').essentials, ['volMaster']);
+  assert.deepEqual(cat('sound').rows.slice(0, 2), ['volMaster', 'muted']);
   assert.deepEqual(cat('mouse').essentials, ['sensitivity', 'adsSensitivity'], 'aim sensitivity is an essential, not a hidden row');
   assert.deepEqual(cat('hud').essentials, ['hudSize']);
   assert.deepEqual(cat('crosshair').essentials, ['crosshairStyle', 'crosshairColor']);
   // Controls is the key list (its rows come from the bindings).
   assert.equal(cat('controls').keys, true);
   assert.deepEqual(cat('controls').rows, []);
+});
+
+test('settings: short category tips name only available devices and fullscreen', () => {
+  for (const { id } of SETTINGS_CATEGORIES) {
+    const tip = categoryTip(id, { touch: true, gamepad: true }, null);
+    assert.ok(tip && tip.length <= 64, id);
+  }
+  for (const touch of [false, true]) {
+    for (const gamepad of [false, true]) {
+      const tip = categoryTip('mouse', { touch, gamepad }, null);
+      assert.match(tip, /Mouse sensitivity, aim sensitivity/);
+      assert.equal(/touch/i.test(tip), touch);
+      assert.equal(/gamepad/i.test(tip), gamepad);
+    }
+  }
+  assert.match(categoryTip('graphics', {}, null), /fullscreen/i);
+  assert.doesNotMatch(categoryTip('graphics', {}, 'fullscreen'), /fullscreen/i);
 });
 
 test('settings: every preference has exactly one home; hold or toggle lives in Controls, the read-outs and Scope surround in HUD', () => {
