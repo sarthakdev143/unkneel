@@ -37,7 +37,8 @@ export function createCompass(hud) {
 
   let unit = 0;
   let pxPerDeg = 1;
-  let lastKey = -1;
+  let lastWhole = -1;
+  let lastOffset = -1;
 
   function bake(S) {
     unit = S.u * S.dpr;
@@ -78,7 +79,8 @@ export function createCompass(hud) {
       s.fillText(major ? NAMES[deg / 45] : String(deg), x, Math.round(14 * unit));
     }
     s.globalAlpha = 1;
-    lastKey = -1;
+    lastWhole = -1;
+    lastOffset = -1;
   }
 
   return {
@@ -106,17 +108,22 @@ export function createCompass(hud) {
         setTick(tickDx !== null);
         if (tickDx !== null) setTickX(translateX(Math.round(tickDx * 4)));
       }
-      // Quantise to a third of a device pixel: finer steps cannot be seen.
-      const key = Math.round(bearing * pxPerDeg * 3);
-      if (key === lastKey) return;
-      lastKey = key;
-      g.clearRect(0, 0, canvas.width, canvas.height);
-      g.drawImage(strip, -Math.round(bearing * pxPerDeg), 0);
+      // The readout can change while the tape is still on the same pixel.
+      const offset = Math.round(bearing * pxPerDeg);
+      if (offset !== lastOffset) {
+        lastOffset = offset;
+        g.clearRect(0, 0, canvas.width, canvas.height);
+        g.drawImage(strip, -offset, 0);
+      }
       const whole = Math.round(bearing) % 360;
-      setRead(bearingStr(whole));
+      if (whole !== lastWhole) {
+        lastWhole = whole;
+        setRead(bearingStr(whole));
+      }
     },
     reset() {
-      lastKey = -1;
+      lastWhole = -1;
+      lastOffset = -1;
       tickKey = '';
       setTick(false);
     },
