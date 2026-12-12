@@ -45,9 +45,7 @@ test('QUALITY is the table of CONTRACT 9.4', () => {
   assert.deepEqual(Object.keys(QUALITY), ['low', 'medium', 'high', 'ultra']);
   // Graphics audit (low filmic floor): low now carries grain (hash only, no CA taps — see the post test
   // below) and anisotropy 4; both are cheap on the HD 4000 class low targets and lift its flat floor.
-  // Graphics-audit next tier (bloom-lite): low now carries a 2-mip bloom pyramid at the same
-  // threshold/strength discipline as every preset (1.25 / 0.3, post.js) — under 1 ms at 1366x768
-  // by the audit estimate, and the floor clamp in post.js (bloomMips >= 2) already allows it.
+  // Low keeps the two-mip bloom pyramid at the same threshold and strength as other presets.
   assert.deepEqual(QUALITY.low, { pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.4, decalMax: 64, staticLights: 1, dynamicLights: 1, aoBakeSamples: 8 });
   assert.equal(DETAIL.low.bloomMips, 2, 'low: bloom-lite is a 2-mip pyramid, no more');
   // Medium anisotropy 4 -> 8 (wave21 stills: ground repeat/mush at grazing on drydock; medium is
@@ -73,6 +71,52 @@ test('DETAIL: only low takes the lite first-person layer and the front-to-back o
     assert.deepEqual({ viewLite: d.viewLite, frontToBack: d.frontToBack, fxaa: d.fxaa }, { viewLite: false, frontToBack: false, fxaa: true }, name);
     assert.equal(d.shadowEvery, 1, `${name} refreshes its shadow map every frame`);
   }
+});
+
+test('post: Low prepares, draws and keeps just the quarter and eighth bloom targets', () => {
+  const draws = [];
+  let target;
+  const post = createPost({
+    extensions: { has: () => true },
+    setRenderTarget(t) { target = t; },
+    render(mesh) { draws.push({ target, bloom: mesh.material.uniforms.tBloom?.value }); },
+  });
+  post.setSize(1366, 768);
+  const sizes = (list) => list.map((t) => [t.width, t.height]);
+  const medium = post.prepareTargets(QUALITY.medium, DETAIL.medium).targets;
+  assert.deepEqual(sizes(medium), [[683, 384], [341, 192], [170, 96], [85, 48]]);
+  const low = post.prepareTargets(QUALITY.low, DETAIL.low).targets;
+  assert.deepEqual(sizes(low), [[341, 192], [170, 96]]);
+  assert.equal(low[0], medium[1]);
+  assert.equal(low[1], medium[2]);
+  post.configure(QUALITY.medium, DETAIL.medium);
+  const freed = [];
+  medium.forEach((t, i) => t.addEventListener('dispose', () => freed.push(i)));
+  post.configure(QUALITY.low, DETAIL.low);
+  post.trim();
+  assert.deepEqual(freed, [0, 3]);
+
+  const look = { balance: new THREE.Vector3(1, 1, 1), exposure: 1, contrast: 1, saturation: 1, splitTone: 0, vignette: 0 };
+  const render = () => post.render(new THREE.PerspectiveCamera(), look, createScreenFx().out, 0);
+  render();
+  assert.deepEqual(draws.map((d) => d.target), [low[0], low[1], low[0], null]);
+  assert.equal(draws.at(-1).bloom, low[0].texture);
+  // Preparing a return to Medium leaves the current frame on Low until the switch.
+  const restored = post.prepareTargets(QUALITY.medium, DETAIL.medium).targets;
+  assert.deepEqual(restored, medium);
+  draws.length = 0;
+  render();
+  assert.equal(draws.at(-1).bloom, low[0].texture);
+  post.configure(QUALITY.medium, DETAIL.medium);
+  post.trim();
+  draws.length = 0;
+  render();
+  assert.deepEqual(draws.map((d) => d.target), [...medium, medium[2], medium[1], medium[0], null]);
+  assert.equal(draws.at(-1).bloom, medium[0].texture);
+  assert.deepEqual(freed, [0, 3]);
+  post.setSize(1, 1);
+  assert.deepEqual(sizes(low), [[2, 2], [2, 2]]);
+  post.dispose();
 });
 
 test('post: `engine.tune grainAmount 0` takes the film grain out (flyover renders) and leaves the rest of the pass', () => {
