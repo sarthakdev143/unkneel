@@ -117,7 +117,7 @@ export function createKillcam(hud, u) {
   const setReticle = flag(reticle, 'is-on');
   let hits = 0;
   let shot = -1;
-  let wasOn = false;
+  let lastKind = null;
   /** The slow-motion beat's amount, as last written to the card (the HUD writes only on change). */
   let slowWritten = -1;
   /** Play of the Match is playing its replay (the skip of a free pointer applies). */
@@ -160,7 +160,7 @@ export function createKillcam(hud, u) {
       if (!on) {
         // The replay is gone with no outro (a skip): its recording is thrown away, and a kept clip's URL released.
         if (clipRecorder.recording || clipRecorder.clip) clearClip();
-        wasOn = false;
+        lastKind = null;
         potmPlaying = false;
         slowWritten = -1;
         setCard(false);
@@ -169,11 +169,12 @@ export function createKillcam(hud, u) {
         setPlaying(false);
         return;
       }
-      if (!wasOn) {
-        wasOn = true;
+      // A handoff can happen in one frame, with both clips on shot zero.
+      if (lastKind !== r.kind) {
+        lastKind = r.kind;
         clipTried = false;
         clipSpikes = 0;
-        if (clipRecorder.clip || clipRecorder.recording) clearClip();
+        if (!isFinale && (clipRecorder.clip || clipRecorder.recording)) clearClip();
         hits = r.hits;
         shot = -1;
         codes = null;
@@ -240,7 +241,10 @@ export function createKillcam(hud, u) {
       }
       if (r.shot !== shot) {
         shot = r.shot;
-        if (isPotm) {
+        if (isFinale) {
+          setKicker('');
+          setName('');
+        } else if (isPotm) {
           setKicker('');
           setName(r.subjectName || r.killerName || '');
           setMoment(potmLine(r));
@@ -273,9 +277,13 @@ export function createKillcam(hud, u) {
       setPlaying(false);
       setRootKillcam(false);
       setRootPotm(false);
-      wasOn = false;
+      lastKind = null;
       potmPlaying = false;
       if (!keepBlack) setBlack(false);
+    },
+    dispose() {
+      if (typeof window !== 'undefined') window.removeEventListener?.('keydown', onKey);
+      clearClip();
     },
   };
 }

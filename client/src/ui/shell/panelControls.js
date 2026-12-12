@@ -277,8 +277,8 @@ export function createKeyList(ctx, shell, page) {
     if (!capture) return;
     const { row, action, slot } = capture;
     stopCapture();
-    if (!ctx.input?.isBindableCode?.(code)) {
-      said(row, ['That key is reserved.']);
+    if (!ctx.input?.isBindableCode?.(code, action)) {
+      said(row, [action === 'voice' && code.startsWith('Wheel') ? 'Hold a key or mouse button to talk.' : 'That key is reserved.']);
       render();
       requestSound(el, 'error');
       return;

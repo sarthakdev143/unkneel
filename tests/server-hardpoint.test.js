@@ -107,6 +107,21 @@ test('limits: Stronghold is first to 120 by default (60/120/180), PROTOCOL 38+',
   assert.ok(PROTOCOL_VERSION >= 38, '38: team voice chat; 37: the contextual ping (contextPing); 36: party squads; 35: the economy message gains hasDefuseKit (6.9); 34: teammate revive');
 });
 
+test('players present at the start receive the first hill clock as soon as Stronghold goes live', () => {
+  const h = createHarness({ humans: 2, settings: { mode: 'sitehold', botCount: 0 } });
+  assert.equal(h.match.getInfo().site.rotatesAt, 0);
+  h.run(PREROUND_MS / 1000 + 0.3);
+  assert.equal(h.match.phase, PHASE.LIVE);
+  const hill = siteInfo(h.match);
+  for (const c of h.clients) {
+    const events = c.events.filter((e) => e.type === 'sitechange');
+    assert.equal(events.length, 1);
+    const [e] = events;
+    assert.deepEqual([e.site, e.next, e.warn, e.rotatesAt], [hill.index, hill.nextIndex, false, hill.rotatesAt]);
+    assert.equal(e.rotatesAt, Math.round(h.match.liveStartedAt + HARDPOINT_MS));
+  }
+});
+
 test('MatchInfo.site: the active hill for a joiner in Stronghold, null elsewhere', () => {
   const h = start();
   const info = h.match.getInfo();

@@ -3,7 +3,7 @@
 // change loadout for the next life. Everything comes from getDeathInfo().
 
 import { EV } from '../../../../shared/events.js';
-import { HEALTH_MAX, RESPAWN_DELAY } from '../../../../shared/constants.js';
+import { HEALTH_MAX, RESPAWN_DELAY, isRoundMode } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { kitPanelFor } from '../../../../shared/economy.js';
 import { h, textCell, intCell, flag, scaleCell, pulse, boundKey } from './util.js';
@@ -71,6 +71,15 @@ export function createDeathCard(hud) {
   const setHpFill = scaleCell(hpFill);
   const setSpawn = intCell(spawnNum, -1);
   const setSpawnFill = scaleCell(spawnFill);
+  // Demolition's dead wait for the next round (6.8): there is no respawn instant to count down, so
+  // the number and its bar go away and the label says what actually happens. Written on a change.
+  let countdownShown = true;
+  const setCountdownShown = (shown) => {
+    if (shown === countdownShown) return;
+    countdownShown = shown;
+    spawnNum.style.display = shown ? '' : 'none';
+    spawnBar.style.display = shown ? '' : 'none';
+  };
   const setNext = textCell(nextEl);
   const enter = pulse(panel, [{ opacity: 0, transform: 'translate3d(0,14px,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: 220, delay: 350, fill: 'backwards' });
 
@@ -167,10 +176,17 @@ export function createDeathCard(hud) {
         describe(S, info);
       }
       describeLoadout(S.game);
-      setSpawnLabel('Respawn in');
-      const left = Math.max(0, info.respawnAt - S.game.getServerTime());
-      setSpawn(Math.ceil(left / 1000));
-      setSpawnFill(1 - Math.min(1, left / RESPAWN_MS));
+      const rounds = isRoundMode(hud.ctx.game?.getMatch?.()?.mode || '');
+      setSpawnLabel(rounds ? 'Next round' : 'Respawn in');
+      setCountdownShown(!rounds);
+      if (rounds) {
+        setSpawn(-1);
+        setSpawnFill(0);
+      } else {
+        const left = Math.max(0, info.respawnAt - S.game.getServerTime());
+        setSpawn(Math.ceil(left / 1000));
+        setSpawnFill(1 - Math.min(1, left / RESPAWN_MS));
+      }
     },
     hidden() {
       setOn(false);

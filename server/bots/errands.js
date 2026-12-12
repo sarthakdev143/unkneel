@@ -189,14 +189,14 @@ function viewsOf(bot) {
   return seen && seen.length > 0 ? seen : (bot.api.players ? bot.api.players() : []);
 }
 
-/** The living view of `team` nearest (x, z) (ties: lowest id), or 0. */
+/** The alive, not-downed view of `team` nearest (x, z) (ties: lowest id), or 0. Downed are alive but cannot pick up or defuse. */
 function nearestOf(bot, team, x, z) {
   const players = viewsOf(bot);
   let best = 0;
   let bestD = Infinity;
   for (let i = 0; i < players.length; i++) {
     const p = players[i];
-    if (!p.alive || p.team !== team) continue;
+    if (!p.alive || p.downed || p.team !== team) continue;
     const d = dist2(p.x, p.z, x, z);
     if (d < bestD || (d === bestD && (best === 0 || p.id < best))) {
       bestD = d;
@@ -206,13 +206,13 @@ function nearestOf(bot, team, x, z) {
   return best;
 }
 
-/** The lowest-id living member of `team`, or 0. */
+/** The lowest-id alive, not-downed member of `team`, or 0. */
 function lowestOf(bot, team) {
   const players = viewsOf(bot);
   let best = 0;
   for (let i = 0; i < players.length; i++) {
     const p = players[i];
-    if (!p.alive || p.team !== team) continue;
+    if (!p.alive || p.downed || p.team !== team) continue;
     if (best === 0 || p.id < best) best = p.id;
   }
   return best;

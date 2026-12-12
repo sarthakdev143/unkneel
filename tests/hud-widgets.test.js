@@ -1283,6 +1283,39 @@ test('death card: killer, weapon, their health, respawn countdown; the loadout k
   h.ok();
 });
 
+test('death card: Demolition says Next round for its dead, not a respawn countdown running to 0; a respawning mode still counts', opts, () => {
+  const h = harness();
+  const death = (over = {}) => ({ killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 60, respawnAt: h.game.serverTime + RESPAWN_DELAY * 1000, ...over });
+  h.game.view.alive = false;
+  // Demolition (6.8): the round's dead wait for the next round, so there is no respawn to count down.
+  h.game.match = { ...h.game.match, mode: 'bomb' };
+  h.game.death = death();
+  h.frames(1);
+  assert.equal(h.text('hud-death__spawnlabel'), 'Next round');
+  assert.equal(h.text('hud-death__spawnnum'), '', 'no number to run to 0');
+  assert.equal(h.el('hud-death__spawnnum').style.display, 'none', 'the countdown is put away');
+  assert.equal(h.el('hud-death__spawnbar').style.display, 'none', 'so is its bar');
+  // Long past the normal respawn delay, the card still says the next round (it used to read 0).
+  h.frames(500);
+  assert.equal(h.text('hud-death__spawnlabel'), 'Next round');
+  assert.equal(h.text('hud-death__spawnnum'), '');
+  assert.match(h.text('hud-death__next'), /Next life/, 'the loadout line stays');
+  // A mode that does respawn keeps its countdown and bar.
+  h.game.match = { ...h.game.match, mode: 'tdm' };
+  h.game.death = death();
+  h.frames(1);
+  assert.equal(h.text('hud-death__spawnlabel'), 'Respawn in');
+  assert.equal(h.text('hud-death__spawnnum'), '4');
+  assert.notEqual(h.el('hud-death__spawnnum').style.display, 'none');
+  assert.notEqual(h.el('hud-death__spawnbar').style.display, 'none');
+  // Back in Demolition the countdown goes away again.
+  h.game.match = { ...h.game.match, mode: 'bomb' };
+  h.frames(1);
+  assert.equal(h.text('hud-death__spawnlabel'), 'Next round');
+  assert.equal(h.text('hud-death__spawnnum'), '');
+  h.ok();
+});
+
 test('the spawn swap prompt: the key, the words and the seconds left, right over the weapon name while the window is open in the live round; gone at 0', opts, () => {
   const h = harness();
   const line = () => h.el('hud-weapon__swap');
@@ -1975,6 +2008,15 @@ test('one HUD through a match, Training and a match again (training-inline): the
   h.frames(2);
   assert.equal(h.text('hud-practice__shots'), '0', 'a new range, a new tally');
   assert.equal(h.text('hud-practice__heads'), '0');
+  h.ok();
+});
+
+test('Training shows FPS without reporting the lobby connection as match ping', opts, () => {
+  const h = harness({ params: { offline: true }, settings: { showFps: true, showPing: true } });
+  const [ping, fps] = h.el('hud-net').querySelectorAll('.hud-net__stat');
+  assert.ok(ping.classList.contains('is-hidden'));
+  assert.ok(!fps.classList.contains('is-hidden'));
+  assert.equal(h.dom.textOf(fps), '144 fps');
   h.ok();
 });
 

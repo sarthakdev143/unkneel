@@ -115,8 +115,10 @@ export const MAX_KEYS_PER_ACTION = 2;
 const RESERVED = new Set(['Escape', 'F5', 'F11', 'F12', 'MetaLeft', 'MetaRight', 'ContextMenu', 'Wheel']); // 'Wheel': the old single wheel code, now WheelUp / WheelDown
 const CODE_RE = /^(Key[A-Z]|Digit\d|Numpad[0-9A-Za-z]+|F\d{1,2}|Arrow(Up|Down|Left|Right)|Mouse[0-4]|Wheel(Up|Down)|[A-Za-z]+(Left|Right)?|Backquote|Minus|Equal|Bracket(Left|Right)|Backslash|Semicolon|Quote|Comma|Period|Slash)$/;
 
-/** @param {unknown} code */
-export function isBindableCode(code) {
+/** @param {unknown} code @param {string} [action] */
+export function isBindableCode(code, action) {
+  // Wheel pulses have no release event to close the microphone.
+  if (action === 'voice' && (code === 'WheelUp' || code === 'WheelDown')) return false;
   return typeof code === 'string' && code.length > 0 && code.length <= 24 && CODE_RE.test(code) && !RESERVED.has(code);
 }
 
@@ -164,13 +166,13 @@ const OLD_SWAP = 'KeyQ';
 const NEW_SWAP = 'KeyX';
 
 /** True for an action's stored list that holds the old 'Wheel' as the player's own choice (not swap's). */
-const customWheel = (id, list) => id !== 'swap' && Array.isArray(list) && list.includes('Wheel');
+const customWheel = (id, list) => id !== 'swap' && id !== 'voice' && Array.isArray(list) && list.includes('Wheel');
 
 /** One stored key list, cleaned: see cleanBindings. */
 function cleanList(id, list) {
   // The keys first, in their stored order ('Wheel' is RESERVED, so it is skipped here) ...
   const keys = [];
-  for (const code of list) if (isBindableCode(code) && !keys.includes(code)) keys.push(code);
+  for (const code of list) if (isBindableCode(code, id) && !keys.includes(code)) keys.push(code);
   keys.length = Math.min(keys.length, MAX_KEYS_PER_ACTION);
   // ... then a custom Wheel takes the slots left: it never costs the player a keyboard key, so
   // ['Space', 'Wheel'] becomes ['Space', 'WheelDown'] and ['Wheel'] becomes ['WheelDown', 'WheelUp'].

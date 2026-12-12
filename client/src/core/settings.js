@@ -82,9 +82,9 @@ const SCHEMA = {
   adsToggle: bool(false),
   crouchToggle: bool(false),
   leanToggle: bool(false), // peek & fire: hold to lean (default) or press to latch a side
-  showFps: bool(false),
+  showFps: bool(true),
   // Off: the HUD shows the ping only while the connection is slow (firstmin-1); on: always.
-  showPing: bool(false),
+  showPing: bool(true),
   // The killcam (7.5): a death replays from the killer's eyes until the respawn; off, the death camera alone.
   killcam: bool(true),
   // How large the HUD is drawn: Small, Medium (the default) or Large.
@@ -155,7 +155,7 @@ export function createSettings({ storage = null, events = null, params = null, r
   if (storedVersion < 4) values.aimFeel = AIM_FEEL_DEFAULT;
   if (storedVersion < 5 && values.bindings.mute.join() === 'KeyM') values.bindings.mute = [];
   if (storedVersion < 6) values.gunFeel = GUN_FEEL_DEFAULT;
-  if (storedVersion < 7 && values.showPing === true) values.showPing = false;
+  if (storedVersion < 7 && stored?.showPing === true) values.showPing = false;
   if (storedVersion < 8 && values.volMusic === OLD_DEFAULT_MUSIC) values.volMusic = SCHEMA.volMusic.def;
   // An older record is written back at once with its version, so each migration runs once.
   const upgraded = !!stored && typeof stored === 'object' && storedVersion < SETTINGS_VERSION;

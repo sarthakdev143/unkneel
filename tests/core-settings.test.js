@@ -135,14 +135,18 @@ test('migration (version 6, polish 5): every older record gets gunFeel heavy wha
   assert.deepEqual([old.get('aimFeel'), old.get('gunFeel')], ['steady', 'heavy']);
 });
 
-// firstmin-1: a red 821 ms in the corner at spawn was a reviewer's first number on screen. The ping is
-// hidden by default and shows by itself only while the connection is slow (hud/netstat.js); "on" in
-// Settings keeps it up for a player who wants it.
-test('migration (version 7, firstmin-1): the ping is off by default; a stored on that is only the old default goes off; a later choice is kept', () => {
-  assert.ok(SETTINGS_VERSION >= 7);
+test('FPS and ping are visible on a fresh HUD; saved opt-outs survive a reload', () => {
   const { settings } = make();
-  assert.equal(settings.get('showPing'), false, 'a fresh guest: no ping in the corner');
-  assert.equal(settings.defaults.showPing, false);
+  const saved = make({ stored: { showPing: false, showFps: false, _v: SETTINGS_VERSION } });
+  for (const key of ['showPing', 'showFps']) {
+    assert.equal(settings.get(key), true, key);
+    assert.equal(settings.defaults[key], true, key);
+    assert.equal(saved.settings.get(key), false, key);
+  }
+});
+
+test('migration (version 7): only pre-v7 records with the original ping default migrate to off', () => {
+  assert.ok(SETTINGS_VERSION >= 7);
   for (const v of [6, 3, undefined]) {
     const storage = memoryStorage({ showPing: true, showFps: true, sensitivity: 2.5, _v: v });
     const { settings: s } = make({ storage });

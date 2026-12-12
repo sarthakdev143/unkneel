@@ -41,7 +41,7 @@ export const TOWER = Object.freeze({ x0: -4.5, x1: 4.5, z0: -22, z1: -13, deck: 
 /** The keeper's house: two storeys, an internal stair, the balcony over the court. */
 export const HOUSE = Object.freeze({ x0: -31, x1: -19, z0: -24, z1: -14, floor: -0.02, upper: 3.32 });
 /** The boathouse on its slipway, down on the rock shelf in the south-east. */
-export const BOAT = Object.freeze({ x0: 18, x1: 30, z0: 4, z1: 14, deck: -5, slip: 20 });
+export const BOAT = Object.freeze({ x0: 18, x1: 30, z0: 4, z1: 14, deck: -5, slip: 22 });
 /** The beacon court: the contested middle, the open ground at the tower's foot. */
 export const COURT = Object.freeze({ x0: -12, x1: 12, z0: -13, z1: -6 });
 /** The stair trench cut into the cliff face, under the tower. */
@@ -70,7 +70,7 @@ export const LANES = Object.freeze({
       [-23.38, 0, -28.38], [-20.13, 0, -28.38], [-16.88, 0, -28.38], [-14.13, 1.05, -27.88],
       [-10.88, 0.9, -27.88], [-7.63, 0, -27.88], [-6.38, 0, -25.88], [-4.88, 2.57, -24.13],
       [-4.88, 0, -20.88], [-4.88, 0, -17.63], [-4.88, 0, -14.38], [-3.38, 0, -12.63],
-      [-0.13, -0.22, -12.63], [-0.13, -3.01, -9.13], [-0.13, -5.8, -5.88], [-0.13, -6, -2.63],
+      [-0.13, 0, -12.63], [-0.13, -3, -8.38], [-0.13, -5.8, -5.88], [-0.13, -6, -2.63],
       [-0.13, -6, 0.63], [-0.13, -6, 3.88], [3.13, -5.3, 3.88], [6.38, -6, 3.88],
       [9.63, -6, 3.88], [12.88, -6, 3.88], [16.13, -6, 3.88], [19.13, -5, 4.13],
       [20.63, -5, 5.88], [20.63, -5, 6.38],
@@ -184,22 +184,22 @@ function terrain(b) {
   b.floor([-36, -32], [36, 32], GROUND_Y, 'sand', { thickness: 1.4 });
   // The rock shelf, split so the slipway can cut through it to the water.
   b.floor([-36, -6], [36, 14], ROCK_Y, 'gravel', { thickness: 1.6 });
-  b.floor([-36, 14], [19, 20], ROCK_Y, 'gravel', { thickness: 1.6 });
-  b.floor([29, 14], [36, 20], ROCK_Y, 'gravel', { thickness: 1.6 });
+  b.floor([-36, 14], [20, 20], ROCK_Y, 'gravel', { thickness: 1.6 });
+  b.floor([28, 14], [36, 20], ROCK_Y, 'gravel', { thickness: 1.6 });
 
   // The headland: a piece of rock with the turf on top of it.
   land(b, -34, -30, -1.5, -6);     // the north-west, the signal station and the house
-  land(b, -1.5, -30, 1.5, -13);    // the spine, north of the stair trench
+  const landing = TRENCH.z0 + 1.4;
+  land(b, TRENCH.x0, -30, TRENCH.x1, landing);
   land(b, 1.5, -30, 34, -6);       // the north-east, the haul road
   land(b, -34, -6, -27, 2);        // the west tongue, west of the cliff steps
   land(b, -25, -6, -12, 2);        // the west tongue, east of the cliff steps
   land(b, 14, -6, 34, 0);          // the east platform, where the haul road lands
 
-  // The stair trench: the cliff edge is cut away in the middle and the stair is cut
-  // into it. The kerb stops anyone stepping off the lip by accident.
-  b.box([TRENCH.x0 - 0.2, TURF_Y, TRENCH.z0], [TRENCH.x0, TURF_Y + 0.4, TRENCH.z1], 'granite', { kind: 'wall' });
-  b.box([TRENCH.x1, TURF_Y, TRENCH.z0], [TRENCH.x1 + 0.2, TURF_Y + 0.4, TRENCH.z1], 'granite', { kind: 'wall' });
-  b.stairs({ at: [0, ROCK_Y, CLIFF.face], dir: '-z', rise: 5.98, run: 7.4, width: 1.8, surface: 'granite' });
+  // End both kerbs before the landing so a standing player can turn at the tower wall.
+  b.box([TRENCH.x0 - 0.2, TURF_Y, landing], [TRENCH.x0, TURF_Y + 0.4, TRENCH.z1], 'granite', { kind: 'wall' });
+  b.box([TRENCH.x1, TURF_Y, landing], [TRENCH.x1 + 0.2, TURF_Y + 0.4, TRENCH.z1], 'granite', { kind: 'wall' });
+  b.stairs({ at: [0, ROCK_Y, CLIFF.face], dir: '-z', rise: TURF_Y - ROCK_Y, run: CLIFF.face - landing, width: TRENCH.x1 - TRENCH.x0, surface: 'granite' });
 
   // The cliff steps: the switchback cut into the west tongue. Its top step lands on
   // the headland a hand's width past the lip.
@@ -214,7 +214,8 @@ function terrain(b) {
   // They keep the sea out of the map and give the shore an edge to fight along.
   b.box([-34, -6.9, 2.1], [-33.4, -5.8, 19.8], 'granite', { kind: 'wall' });
   b.box([33.4, -6.9, 0.1], [34, -5.8, 19.8], 'granite', { kind: 'wall' });
-  b.box([-33.9, -6.8, 19.4], [33.9, -5.7, 19.9], 'granite', { kind: 'wall' });
+  b.box([-33.9, ROCK_Y, 19.4], [20, -5.7, 19.9], 'granite', { kind: 'wall' });
+  b.box([28, ROCK_Y, 19.4], [33.9, -5.7, 19.9], 'granite', { kind: 'wall' });
 }
 
 /**
@@ -343,8 +344,8 @@ function boathouse(b) {
   b.box([x0 + 0.15, deck + 7.0, z0 - 0.15], [x1 - 0.15, deck + 7.4, z0 + 0.15], 'wood_planks', { kind: 'wall' });
   // The roof: corrugated sheet over the whole shed.
   b.roof([x0 - 0.5, z0 - 0.5], [x1 + 0.5, z1 + 0.5], deck + 7.4, 'metal_corrugated', { thickness: 0.25 });
-  // The slipway: the ramp that carries the boats down into the water.
-  b.ramp({ at: [24, -6.9, slip], dir: '-z', rise: 1.9, run: 6, width: 8, surface: 'concrete' });
+  // Reach the sea bed, not just the water's surface, for a walkable way back ashore.
+  b.ramp({ at: [24, GROUND_Y, slip], dir: '-z', rise: deck - GROUND_Y, run: slip - (z1 + 0.4), width: 8, surface: 'concrete' });
   // The working light over the slipway and the lamp in the shed.
   b.light([24, -1.6, 9], { color: 0xffd2a0, intensity: 70, range: 14, fixture: 'bulb' });
   b.light([24, -3.6, 17], { color: 0xcfe0f5, intensity: 45, range: 12, fixture: 'none' });
@@ -354,15 +355,16 @@ function boathouse(b) {
 
 /** The signal station: the stone hut and the wall that made ALPHA's yard. */
 function signalStation(b) {
-  // The hut: the stone room of the old fog-signal station, with its doorway south.
+  // The east door opens to the yard; the south door lines up with the keeper's house.
   const hut = { thickness: 0.35, surface: 'granite', height: 3.02 };
   b.wall([-33, -29.325], [-25, -29.325], hut);
-  b.wall([-33, -24.375], [-25, -24.375], { ...hut, openings: [{ at: 6.5, width: 1.4, head: 2.3, kind: 'door', frame: 'metal_corrugated' }] });
+  b.wall([-33, -24.375], [-25, -24.375], { ...hut, openings: [{ at: 6, width: 1.5, head: 2.3, kind: 'door', frame: 'metal_corrugated' }] });
   b.wall([-32.825, -29.15], [-32.825, -24.55], hut);
-  b.wall([-25.175, -29.15], [-25.175, -24.55], hut);
+  b.wall([-25.175, -29.15], [-25.175, -24.55], { ...hut, openings: [{ at: 2.35, width: 1.6, head: 2.3, kind: 'door', frame: 'metal_corrugated' }] });
   b.roof([-33.3, -29.8], [-24.7, -23.9], 3, 'metal_corrugated', { thickness: 0.25 });
   // The wall of the station yard: it is the cover ALPHA starts behind.
-  b.box([-33, TURF_Y, -23.8], [-21.4, TURF_Y + 1.4, -23.4], 'granite', { kind: 'wall' });
+  b.box([-33, TURF_Y, -23.8], [HOUSE.x0, TURF_Y + 1.4, -23.4], 'granite', { kind: 'wall' });
+  b.box([-25, TURF_Y, -24.4], [-21.4, TURF_Y + 1.4, HOUSE.z0], 'granite', { kind: 'wall' });
   b.box([-18.6, TURF_Y, -23.8], [-13, TURF_Y + 1.4, -23.4], 'granite', { kind: 'wall' });
   b.light([-29, 2.9, -26.5], { color: 0xffcf9a, intensity: 42, range: 11, fixture: 'bulb' });
 }
@@ -400,7 +402,7 @@ function dressing(b) {
   b.prop('rubble_pile', 12.4, TURF_Y, -8.4, 0);
 
   // The keeper's house: the rooms and the yard round it.
-  b.prop('table', -26.4, TURF_Y, -21.4, 0);
+  b.prop('table', -25.2, TURF_Y, -21.4, 0);
   b.prop('bench', -24.4, TURF_Y, -19.6, 0);
   b.prop('desk', -22.4, TURF_Y, -22.4, 0);
   b.prop('locker_row', -29.4, TURF_Y, -21.4, 90);
@@ -470,10 +472,11 @@ function dressing(b) {
 
   // The boathouse: the yard's plant and the stores under the tarp.
   b.prop('forklift', 19.4, BOAT.deck, 12.4, 0, { variant: 'yellow' });
-  b.prop('sack_pile', 22.4, BOAT.deck, 12.4, 0);
-  b.prop('crate_wood_l', 24.4, BOAT.deck, 12.4, 0);
-  b.prop('crate_wood_s', 25.6, BOAT.deck, 12.4, 0);
-  b.prop('tarp', 27.4, BOAT.deck, 12.4, 0, { variant: 'olive' });
+  // Leave room to turn along the deck at the top of the slipway.
+  b.prop('sack_pile', 22.4, BOAT.deck, 11.6, 0);
+  b.prop('crate_wood_l', 24.4, BOAT.deck, 11.6, 0);
+  b.prop('crate_wood_s', 25.6, BOAT.deck, 11.6, 0);
+  b.prop('tarp', 27.4, BOAT.deck, 11.6, 0, { variant: 'olive' });
   b.prop('cable_spool', 19.6, BOAT.deck, 5.4, 0);
   b.prop('generator', 28.6, BOAT.deck, 5.4, 0);
   b.prop('barrel', 26.4, BOAT.deck, 5.4, 0);
@@ -492,7 +495,7 @@ function dressing(b) {
   // the house pieces' own: a barrel's half-width of 0.3 m stands 0.4 m off the face), castShadow is
   // left to the prop placer (small props cast none), and nothing stands in a lane, a doorway, the
   // trench or the stair/ramp corridors, or within reach of a spawn's first sightline.
-  // The signal hut's stores (the door corridor at x -26.5 stays clear).
+  // The signal hut's stores leave the turn between its two doors clear.
   b.prop('generator', -31.6, TURF_Y, -28.5, 0);
   b.prop('crate_wood_s', -28.8, TURF_Y, -28.5, 0);
   b.prop('barrel', -31.9, TURF_Y, -25.4, 0);
@@ -508,8 +511,7 @@ function dressing(b) {
   // The tower's east face, north of its existing stores.
   b.prop('barrel', 5.6, TURF_Y, -19.2, 0);
   b.prop('crate_wood_s', 5.7, TURF_Y, -17.6, 0);
-  // The station yard wall's south face west of the house (east of there the wall runs through the
-  // house footprint): ALPHA's back wall, dressed on the court side.
+  // The station yard wall's south face west of the house.
   b.prop('barrel', -32.5, TURF_Y, -22.7, 0);
   b.prop('tyre_stack', -31.6, TURF_Y, -22.7, 0);
   b.prop('sack_pile', -32.4, TURF_Y, -19.9, 0);
@@ -595,25 +597,25 @@ function weathering(b) {
   grime([30.15, BOAT.deck + 0.35, 9], [1, 0, 0], [9.4, 0.7]);
   grime([19, BOAT.deck + 0.35, 14.15], [0, 0, 1], [1.8, 0.7]);
   grime([29, BOAT.deck + 0.35, 14.15], [0, 0, 1], [1.7, 0.7]);
-  grime([-25, 0.35, -26.9], [1, 0, 0], [4.6, 0.7]);
+  grime([-25, 0.35, -28.4], [1, 0, 0], [1.4, 0.7]);
   grime([-33, 0.35, -26.9], [-1, 0, 0], [4.6, 0.7]);
   grime([-29, 0.35, -29.5], [0, 0, -1], [7.6, 0.7]);
-  grime([-27.2, 0.35, -23.4], [0, 0, 1], [11.6, 0.7]);
+  grime([-32, 0.35, -23.4], [0, 0, 1], [2, 0.7]);
   grime([-30.5, ROCK_Y + 0.35, 2], [0, 0, 1], [7, 0.7]);
   grime([-18.5, ROCK_Y + 0.35, 2], [0, 0, 1], [13, 0.7]);
   grime([7.75, ROCK_Y + 0.35, -6], [0, 0, 1], [12.5, 0.7]);
   grime([22, ROCK_Y + 0.35, 0], [0, 0, 1], [16, 0.7]);
-  grime([-17, ROCK_Y + 0.35, 19.4], [0, 0, -1], [32, 0.7]);
-  grime([14.5, ROCK_Y + 0.35, 19.4], [0, 0, -1], [9, 0.7]);
-  grime([-33.4, ROCK_Y + 0.35, 11], [1, 0, 0], [17, 0.7]);
-  grime([33.4, ROCK_Y + 0.35, 10], [-1, 0, 0], [19, 0.7]);
+  grime([-17, ROCK_Y + 0.15, 19.4], [0, 0, -1], [32, 0.3]);
+  grime([14.5, ROCK_Y + 0.15, 19.4], [0, 0, -1], [9, 0.3]);
+  grime([-33.4, ROCK_Y + 0.1, 11], [1, 0, 0], [17, 0.2]);
+  grime([33.4, ROCK_Y + 0.1, 10], [-1, 0, 0], [19, 0.2]);
   // Vertical streaks where the water gets in: the house's south and west faces, the shed's timber,
   // the hut's east stone. Kept clear of the grime bands' overlap on the same face.
   b.decal('water_stain', [-28, 1.7, -14], { normal: [0, 0, 1], size: [1.2, 2.6], opacity: 0.55 });
   b.decal('rust_streak', [-31, 1.8, -17], { normal: [-1, 0, 0], size: [0.5, 2], opacity: 0.6 });
   b.decal('water_stain', [17.85, BOAT.deck + 2.6, 8], { normal: [-1, 0, 0], size: [1.4, 3], opacity: 0.5 });
   b.decal('rust_streak', [17.85, BOAT.deck + 3.4, 11.5], { normal: [-1, 0, 0], size: [0.5, 2], opacity: 0.55 });
-  b.decal('rust_streak', [-25, 1.6, -27], { normal: [1, 0, 0], size: [0.5, 2], opacity: 0.55 });
+  b.decal('rust_streak', [-25, 1.6, -25.3], { normal: [1, 0, 0], size: [0.5, 2], opacity: 0.55 });
 }
 
 // ------------------------------------------------------------- gameplay ---

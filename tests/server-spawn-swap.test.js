@@ -20,11 +20,12 @@ import { applyDamage } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
 import { C2S, S2C, decode, encode } from '../shared/protocol.js';
 import {
-  TICK_MS, PHASE, ZONE, BUTTON, RESPAWN_DELAY, PREROUND_MS, SPAWN_PROTECTION, SPAWN_SWAP_MS, PROTOCOL_VERSION, KNIFE_SLOT, RELOAD, EQUIP_PHASE,
+  TICK_MS, PHASE, ZONE, BUTTON, PREROUND_MS, SPAWN_PROTECTION, SPAWN_SWAP_MS, PROTOCOL_VERSION, KNIFE_SLOT, RELOAD, EQUIP_PHASE,
 } from '../shared/constants.js';
 import { WEAPONS, EQUIPMENT, LETHAL_ID, weaponIndex } from '../shared/weapons.js';
 import { createPlayerState, resetForSpawn, reequipInPlace, clonePlayerState, PLAYER_STATE_FIELDS } from '../shared/playerState.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
+import { swapOpen } from '../server/spawnSwap.js';
 
 before(() => initMaps());
 
@@ -35,27 +36,21 @@ const HAMMER = Object.freeze({ primary: 'hammer', secondary: 'p9', tactical: 'fl
 const swaps = (c) => c.conn.frames.map((f) => decode(f)).filter((m) => m && m.t === S2C.SPAWN_SWAP).map((m) => m.ms);
 
 /**
- * Two humans on the test range, the match live, `b` (the second) killed and respawned in the live
- * phase: its spawn swap window has just opened. `a` is the other player.
+ * Two humans on the test range, the match live, then `b`, a late joiner: a spawn in the live phase
+ * has just opened its spawn swap window. `a` is the first player (spawned in the pre-round, so its
+ * window is long over). In Demolition (6.10, the only economy mode, 6.9) the window is the quick buy.
  */
 function respawned(settings = {}) {
-  // Demolition (6.10) is the mode played in rounds and the only one with an economy (6.9): the kit is
-  // bought there, and the window is the quick buy. A still bot sits on BRAVO: the kill must not wipe
-  // the side, or the round would end and the break would bring the player back before its own
-  // respawn (6.8).
   const h = createHarness({ humans: 2, settings: { mode: 'bomb', botCount: 2, ...settings } });
   h.run(PREROUND_MS / 1000 + 0.5);
   assert.equal(h.match.phase, PHASE.LIVE);
-  const [a, b] = h.clients;
+  const a = h.clients[0];
   const pa = h.player(a);
-  const pb = h.player(b);
-  // Out of reach of each other's spawn protection rules: kill b in the live phase and wait out its respawn.
-  pb.state.spawnProt = 0;
   const aSwaps = swaps(a).length;
-  applyDamage(h.match, pb, pa.id, 1000, 'kr7', ZONE.HEAD, pb.state.x, pb.state.y + 1.6, pb.state.z, pa.state.x, pa.state.y + 1.6, pa.state.z);
-  assert.equal(pb.state.alive, false);
-  h.runUntil(() => pb.state.alive, RESPAWN_DELAY + 2);
+  const b = h.join('Late One');
   h.tick();
+  const pb = h.player(b);
+  assert.ok(pb.state.alive && swapOpen(h.match, pb), 'a live spawn opens the window');
   return { h, a, b, pa, pb, sb: pb.state, aSwaps };
 }
 
@@ -137,7 +132,7 @@ test('reequipInPlace keeps the slot in the hands (cmds on their way name it): th
   assert.deepEqual([s.slot, s.switchTimer], [KNIFE_SLOT, 0], 'the knife stays up: the guns change in their holsters');
 });
 
-test('a respawn opens the window: the server says so to that player alone, for SPAWN_SWAP_MS', () => {
+test('a live spawn opens the window: the server says so to that player alone, for SPAWN_SWAP_MS', () => {
   const { a, b, aSwaps } = respawned();
   assert.deepEqual(swaps(b).slice(-1), [SPAWN_SWAP_MS]);
   assert.equal(swaps(a).length, aSwaps, 'nothing for the other player');

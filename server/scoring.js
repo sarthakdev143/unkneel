@@ -193,6 +193,8 @@ export function killPlayer(match, victim, killerId, cause, headshot, sx, sy, sz)
   endLife(match, victim);
   killPlayerState(s);
   victim.respawnAt = time + RESPAWN_DELAY * 1000;
+  // In a mode played in rounds the dead stay out until the next round opens (6.8); the break respawns them.
+  victim.eliminated = !!match.mode.rounds && match.phase === PHASE.LIVE;
   victim.holdRespawn = false;
   victim.lastDeathAt = time;
   victim.lastDeathX = s.x;

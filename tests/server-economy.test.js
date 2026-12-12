@@ -10,7 +10,7 @@ import { applyDamage } from '../server/combat.js';
 import { payRound, buyBotKit, botPick, openBuyPhase } from '../server/economy.js';
 import { C2S } from '../shared/protocol.js';
 import { initMaps } from '../shared/maps/index.js';
-import { PHASE, HEALTH_MAX, PREROUND_MS, RESPAWN_DELAY, SPAWN_SWAP_MS } from '../shared/constants.js';
+import { PHASE, HEALTH_MAX, PREROUND_MS, SPAWN_SWAP_MS } from '../shared/constants.js';
 import { swapOpen } from '../server/spawnSwap.js';
 import {
   START_CREDITS, KILL_CREDITS, ROUND_WIN_CREDITS, ROUND_LOSS_CREDITS, ROUND_STREAK_CREDITS, ROUND_STREAK_LONG_CREDITS,
@@ -147,21 +147,17 @@ test('the buy phase is the pre-round: outside it, a purchase is refused', () => 
 });
 
 /**
- * A player in the live round whose life has just begun: the spawn swap window is open, so the kit
- * can still change at once - the quick buy (6.9). The player is killed and comes back, because the
- * window opens at a spawn and the pre-round's own window is only the spawn protection's.
- * @param {any} h the harness @returns {any} the local MatchPlayer, alive with its window open
+ * A player in the live round whose life has just begun: a late joiner's spawn opens the spawn swap
+ * window, so the kit can still change at once - the quick buy (6.9). The round's dead do not
+ * respawn before the next round (6.8), and the pre-round's window is only the spawn protection's.
+ * @param {any} h the harness @returns {any} the joined client and its MatchPlayer, alive with its window open
  */
 function respawned(h) {
   h.run(PREROUND_MS / 1000 + 0.5);
-  const c = h.clients[0];
+  assert.equal(h.match.phase, PHASE.LIVE);
+  const c = h.join('Late Buyer');
   const mp = h.player(c);
-  const killer = h.match.players.get(h.clients[1].id);
-  mp.state.spawnProt = 0;
-  applyDamage(h.match, mp, killer.id, 400, 'p9', 0, mp.state.x, mp.state.y + 1, mp.state.z, killer.state.x, killer.state.y + 1, killer.state.z);
-  h.run(RESPAWN_DELAY + 0.5);
-  assert.equal(h.match.phase, PHASE.LIVE, 'the round is still live: a side is not wiped');
-  assert.ok(mp.state.alive, 'the player is back in the world');
+  assert.ok(mp.state.alive, 'the late joiner is in the world');
   assert.ok(swapOpen(h.match, mp), 'the spawn swap window is open: the first seconds of a life');
   return { c, mp };
 }
@@ -208,7 +204,11 @@ test('a dead player\'s board: the kit they buy is the kit they spawn with', () =
   assert.equal(c.conn.errors.length, 0, 'the board of a dead player is a buy window');
   assert.equal(mp.credits, before - priceOf('tactical', 'smoke'), 'the balance paid the price');
   assert.equal(mp.room.loadout.tactical, 'smoke', 'the kit moved');
-  h.runUntil(() => mp.state.alive, RESPAWN_DELAY + 2);
+  // The round's dead wait for the next round (6.8): the break spawns them with the kit bought on the board.
+  h.match.phaseEndsAt = h.match.time;
+  h.tick();
+  h.run(PREROUND_MS / 1000 + 0.3);
+  assert.equal(mp.state.alive, true);
   assert.equal(mp.state.tactical, 'smoke', 'and the next life carries it');
 });
 

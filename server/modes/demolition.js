@@ -4,7 +4,8 @@
 // who attacks from one round to the next, so neither side attacks twice in a row.
 
 // A round ends when the bomb decides it - it detonates, it is defused, or the defenders are wiped
-// out - or when the round's clock runs out with no plant, and the defenders take it.
+// out - or when a side is wiped out with no plant (the other side takes it), or when the round's
+// clock runs out with no plant, and the defenders take it.
 
 import { TEAM } from '../../shared/constants.js';
 import { assignCarrier, dropBomb, BOMB_STATE } from '../bomb.js';
@@ -142,8 +143,10 @@ export const demolition = {
     if (present[di] > 0 && standing[di] === 0 && standing[ai] > 0) return sideRound(bomb.attackers);
     // Nobody standing on either side: both sides were in the fight and nobody survived.
     if (standing[0] === 0 && standing[1] === 0 && present[0] > 0 && present[1] > 0) return drawRound();
-    // The bomb is planted: its own clock decides the round.
+    // The bomb is planted: its own clock decides the round, even with every attacker down.
     if (bomb.state === BOMB_STATE.PLANTED) return null;
+    // Every attacker is dead and a defender is standing, with no bomb planted: the site is held.
+    if (present[ai] > 0 && standing[ai] === 0 && standing[di] > 0) return sideRound(bomb.defenders);
     // The round's clock ran out with no plant: the defenders held the site.
     if (match.phaseEndsAt > 0 && match.time >= match.phaseEndsAt) return sideRound(bomb.defenders);
     return null;

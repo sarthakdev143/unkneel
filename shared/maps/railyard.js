@@ -562,7 +562,7 @@ function towerSkin(b) {
     for (const [z0, z1] of [[-0.85, 0.22], [3.42, 6.55]]) {
       b.trim([x0, 0.06, z0], [x1, 6.3, z1], 'brick', { tint: 0 });
     }
-    b.trim([x0, 4.85, 0.28], [x1, 6.3, 3.22], 'brick', { tint: 0 });
+    b.trim([x0, 5.55, 0.28], [x1, 6.3, 3.22], 'brick', { tint: 0 });
   }
   b.trim([-6.22, 6.82, -1.42], [6.22, 7.0, 7.42], 'metal_corrugated', { tint: 2 });
   b.trim([-6.15, 6.48, -1.38], [6.15, 6.78, -1.12], 'metal_plate', { tint: 1 });
@@ -744,15 +744,16 @@ function tower(b) {
   });
   const wz0 = z0 + t;
   const wz1 = z1 - t;
-  // The side opening is tall enough to stand in (floor 3.2, crouch clearance 1.2).
-  // A header at 3.5 ate the last steps, so the floor had no way up.
+  // The side openings stand clear of a standing hull (1.8 m): head 5.4 over the
+  // 3.2 floor leaves 0.4 m. Both sides match, and the brick lintels in towerSkin
+  // sit 0.15 above each head.
   b.wall([x0 + t / 2, wz0], [x0 + t / 2, wz1], {
     ...wall,
-    openings: [{ at: 2.5, width: 3.0, head: 4.7 }],
+    openings: [{ at: 2.5, width: 3.0, head: 5.4 }],
   });
   b.wall([x1 - t / 2, wz0], [x1 - t / 2, wz1], {
     ...wall,
-    openings: [{ at: 2.5, width: 3.0, head: 4.7 }],
+    openings: [{ at: 2.5, width: 3.0, head: 5.4 }],
   });
   b.floor([x0 + t, wz0], [x1 - t, wz1], F1, 'concrete', { thickness: 0.22, tint: 1 });
   // Landings poke through the side openings and meet the interior slab on its edge.

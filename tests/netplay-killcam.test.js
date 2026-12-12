@@ -98,9 +98,10 @@ function fight({ T = 20_000, lag = 150, t0 = 16_000, speed = 5, extra = () => []
 
 /**
  * Play the snapshots in at their time and step frames of 1/60 s; the local player dies with its kill and
- * respawns at `respawnAt` (server ms, a spawn event). `onFrame(t)` runs after each frame.
+ * respawns at `respawnAt` (server ms, a spawn event). `onFrame(t)` runs after each frame. `frameClock` passes
+ * the game's frame (`now` in ms, increasing as performance.now does) to update, as game/index.js does.
  */
-function run(s, f, { respawnAt = f.T + 4000, until = f.T + 4500, onFrame = () => {} } = {}) {
+function run(s, f, { respawnAt = f.T + 4000, until = f.T + 4500, onFrame = () => {}, frameClock = false } = {}) {
   let next = 0;
   for (let t = f.t0; t <= until; t += 1000 / 60) {
     s.clock.server = t;
@@ -113,7 +114,7 @@ function run(s, f, { respawnAt = f.T + 4000, until = f.T + 4500, onFrame = () =>
       s.g.localDead = false;
       s.kc.record({ tick: 0, time: t + 0.5, self: null, players: [], projectiles: [], smokes: [], events: [{ type: 'spawn', id: YOU, x: 0, y: 0, z: 0, yaw: 0, w0: 0, w1: 0, tac: 0, time: t, tick: 0 }], teamScores: [0, 0], scores: null });
     }
-    s.kc.update(1 / 60);
+    s.kc.update(1 / 60, frameClock ? { now: t } : undefined);
     onFrame(t);
   }
 }
@@ -146,6 +147,31 @@ test('a death: the death camera\'s beat, the cut into the killer\'s eyes, the re
   assert.ok(Math.abs(shown - (KILLCAM.CUT + 2.978)) < 0.05, `on screen ${shown} s`);
   assert.ok(lastView < f.T + 4000, 'over before the respawn');
   assert.deepEqual(s.live, [], 'no live event from the replay');
+});
+
+test('late replay assets get a short grace period, never a stalled cut or a shortened first frame', async () => {
+  for (const stalled of [false, true]) {
+    const s = stub();
+    const f = fight();
+    const ready = Promise.withResolvers();
+    s.events.on(EV.REPLAY_STATE, (p) => {
+      if (p.phase === 'lead') p.wait.push(ready.promise);
+    });
+    run(s, f, { until: f.T + 590 });
+    assert.equal(s.kc.viewing(), false, 'assets still preparing at 0.59 s');
+    if (!stalled) {
+      ready.resolve();
+      await new Promise((resolve) => setImmediate(resolve));
+      s.kc.update(DT);
+    } else {
+      for (let i = 0; i < 7 && !s.kc.viewing(); i++) s.kc.update(DT);
+    }
+    assert.equal(s.kc.hud.phase, 'cut', 'the replay starts once ready or by 0.70 s');
+    for (let i = 0; i < 6; i++) s.kc.update(DT);
+    assert.equal(s.kc.hud.phase, 'cut', 'the first frame still gets its full cut');
+    for (let i = 0; i < 2; i++) s.kc.update(DT);
+    assert.equal(s.kc.hud.phase, 'play');
+  }
 });
 
 test('the truth: at the kill the killer\'s crosshair is on the victim as it saw it (everyone drawn lag behind)', () => {
@@ -340,6 +366,30 @@ test('a second death starts clean: its cut shows none of the last killcam (its p
   });
   assert.ok(firsts.length === 3);
   for (const f of firsts) assert.ok(f.progress < 0.05, `the cut at progress ${f.progress}`);
+});
+
+test("the beat is the same on every death with the game's frame clock: no death inherits the last one's frame time", () => {
+  const s = stub();
+  const leads = [];
+  let from = -1;
+  const death = (f) => {
+    run(s, f, {
+      frameClock: true,
+      onFrame: (t) => {
+        if (from < 0) {
+          if (s.kc.phase() === 'lead') from = t;
+        } else if (s.kc.viewing()) {
+          leads.push((t - from) / 1000);
+          from = -1;
+        }
+      },
+    });
+  };
+  death(fight());
+  death(fight({ T: 30_000, t0: 26_000 }));
+  death(fight({ T: 40_000, t0: 36_000 }));
+  assert.equal(leads.length, 3, 'three deaths, three beats');
+  for (const lead of leads) assert.ok(Math.abs(lead - KILLCAM.LEAD) < 0.05, `a beat of ${lead.toFixed(3)} s, not ${KILLCAM.LEAD}`);
 });
 
 test("the killer leaves mid-replay (its rows gone from the snapshots, its name from the room): the replay plays out from its frozen copy, from its eyes, named", () => {

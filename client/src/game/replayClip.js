@@ -6,6 +6,8 @@
 export const KILLCAM = Object.freeze({
   /** The death camera first, unchanged: the "you died" beat, while the killer's gun is built. */
   LEAD: 0.55,
+  /** Allow delayed assets one extra cut's worth of time; never wait through a respawn. */
+  WARM_GRACE: 0.12,
   /** The flash into the replay (its first frame held under it). */
   CUT: 0.12,
   /** Server time a gun or knife kill replays before the kill. */

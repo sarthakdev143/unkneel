@@ -150,8 +150,25 @@ export function assignCarrier(match) {
   match.emit({ type: 'bombcarry', by: carrier.id });
 }
 
+/** Is a point inside the map's sealed volume? A bomb outside it can never be reached. */
+function onMap(mapDef, x, y, z) {
+  const b = mapDef && mapDef.bounds;
+  if (!b) return true;
+  return x >= b.min[0] && x <= b.max[0] && y >= b.min[1] && y <= b.max[1] && z >= b.min[2] && z <= b.max[2];
+}
+
+/** A reachable spot for a bomb dropped off the map: the attackers' own spawns, then the FFA ones. */
+function recoverSpot(match) {
+  const mapDef = match.mapDef;
+  const own = match.mode?.spawnList?.(mapDef, match.bomb.attackers) || [];
+  const list = [...own, ...(mapDef.spawns?.ffa || [])];
+  return list.find((s) => onMap(mapDef, s.x, s.y, s.z)) || list[0] || { x: 0, y: 0, z: 0 };
+}
+
 /**
  * The carrier fell: the bomb lies where they fell, for the next attacker to walk over.
+ * A fall through the kill plane would drop it below the map, where nobody can reach it
+ * (6.10: the bomb is never lost): that drop is moved to a valid attacker spawn instead.
  * @param {import('./match.js').Match} match @param {any} victim the MatchPlayer that died
  */
 export function dropBomb(match, victim) {
@@ -160,9 +177,11 @@ export function dropBomb(match, victim) {
   bomb.state = BOMB_STATE.DROPPED;
   bomb.carrierId = 0;
   bomb.plantMs = 0;
-  bomb.x = victim.state.x;
-  bomb.y = victim.state.y;
-  bomb.z = victim.state.z;
+  let { x, y, z } = victim.state;
+  if (!onMap(match.mapDef, x, y, z)) ({ x, y, z } = recoverSpot(match));
+  bomb.x = x;
+  bomb.y = y;
+  bomb.z = z;
   match.emit({ type: 'bombdrop', x: bomb.x, y: bomb.y, z: bomb.z });
 }
 

@@ -1,6 +1,5 @@
 // Ping and frame rate, top right corner; the numbers are refreshed four times a second.
-// The frame rate shows only while its setting is on. The ping (firstmin-1: a red 821 ms at spawn was a
-// reviewer's first number on screen, a spike on a loaded host): with its setting off (the default) it shows
+// Both counters default on. Ping belongs to online matches; with its setting off it shows
 // only while the connection is really slow (over PING_HIGH for PING_SHOW_MS on end) and goes again once it
 // has been back under for PING_CLEAR_MS; on, it stays up. Either way a slow ping is the brass of a warning,
 // red only past PING_BAD. The scoreboard keeps every player's ping.
@@ -67,7 +66,7 @@ export function createNetstat(hud) {
       if (S.now < next) return;
       next = S.now + REFRESH_MS;
       const net = hud.ctx.net;
-      const online = !!net && typeof net.getPing === 'function';
+      const online = !hud.ctx.session?.offline && typeof net?.getPing === 'function';
       const ms = online ? Math.round(net.getPing() || 0) : 0;
       if (online) track(ms, S.now);
       const on = online && (showPing || slow);
