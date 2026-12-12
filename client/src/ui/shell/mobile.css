@@ -1,0 +1,42 @@
+/* End-to-end mobile responsive rules: safe-area insets, >= 44 px touch targets, landscape comfort. */
+
+@media (pointer: coarse) {
+  .sh-root,
+  .hud-root {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .sh-btn,
+  .hud-emote__btn,
+  .hud-death__loadout {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .hud-root {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
+@media (pointer: coarse) and (orientation: portrait) {
+  body::after {
+    content: 'ROTATE DEVICE TO LANDSCAPE TO PLAY';
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    text-align: center;
+    background: rgba(6, 8, 10, 0.94);
+    color: #eceae6;
+    font-family: var(--bl-font-display, sans-serif);
+    font-size: 18px;
+    letter-spacing: 0.14em;
+    pointer-events: none;
+  }
+}
