@@ -48,7 +48,7 @@ test('settings: seven categories, Controls among them; each opens on all its row
     assert.deepEqual(c.rows.slice(0, c.essentials.length), c.essentials, `${c.id}: its essentials are its first rows`);
   }
   // The essentials the owner named stand on their category's first view.
-  assert.deepEqual(cat('graphics').essentials, ['quality']);
+  assert.deepEqual(cat('graphics').essentials, ['quality', 'fpsCap']);
   assert.deepEqual(cat('sound').essentials, ['volMaster']);
   assert.deepEqual(cat('sound').rows.slice(0, 2), ['volMaster', 'muted']);
   assert.deepEqual(cat('mouse').essentials, ['sensitivity', 'adsSensitivity'], 'aim sensitivity is an essential, not a hidden row');
@@ -116,7 +116,7 @@ test('settings: a category shows all its rows; device rows only with the device;
   const get = (k) => values[k];
   const keys = (rows) => rows.map((r) => r.key);
   const none = { touch: false, gamepad: false };
-  assert.deepEqual(keys(visibleRows('graphics', { devices: none, get })), ['quality', 'fov', 'fullscreen'], 'Field of view stands under Quality, no fold, and the fullscreen switch with them');
+  assert.deepEqual(keys(visibleRows('graphics', { devices: none, get })), ['quality', 'fpsCap', 'fov', 'fullscreen'], 'Field of view and fpsCap stand under Quality, no fold, and the fullscreen switch with them');
   assert.deepEqual(keys(visibleRows('mouse', { devices: none, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel']);
   assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: true, gamepad: false }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize']);
   assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: false, gamepad: true }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'gamepadSensitivity']);

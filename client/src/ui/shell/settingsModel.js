@@ -76,6 +76,7 @@ const choice = (label, options, extra = {}) => ({ label, kind: 'choice', options
  */
 export const SETTING_ROWS = Object.freeze({
   quality: choice('Quality', opts(['auto', 'low', 'medium', 'high', 'ultra'])),
+  fpsCap: choice('Frame rate cap', Object.freeze([{ value: 0, label: 'Unlimited' }, { value: 60, label: '60 FPS' }, { value: 30, label: '30 FPS' }])),
   fov: slider('Field of view', 70, 110, 1, (n) => `${Math.round(n)}°`),
   volMaster: pct('Master volume', 0, 1, 0.01),
   volEffects: pct('Effects', 0, 1, 0.01),
@@ -123,7 +124,7 @@ export const SETTING_ROWS = Object.freeze({
  * rows are the Controls list.
  */
 export const SETTINGS_CATEGORIES = Object.freeze([
-  { id: 'graphics', label: 'Graphics', essentials: ['quality'], rows: ['quality', 'fov', 'fullscreen'] },
+  { id: 'graphics', label: 'Graphics', essentials: ['quality', 'fpsCap'], rows: ['quality', 'fpsCap', 'fov', 'fullscreen'] },
   { id: 'sound', label: 'Sound', essentials: ['volMaster'], rows: ['volMaster', 'muted', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'voice', 'voiceOpenMic', 'soundCheck'] },
   { id: 'mouse', label: 'Mouse & Aim', essentials: ['sensitivity', 'adsSensitivity'], rows: ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity'] },
   { id: 'controls', label: 'Controls', keys: true, essentials: [], rows: [] },

@@ -161,6 +161,9 @@
 ---
 
 ## 12. Completed Recently (Verified)
+- **Frame-Rate Cap (`fpsCap`: Unlimited / 60 FPS / 30 FPS) + 30 FPS Menu Throttle:** Added `fpsCap` to Graphics Settings (`settings.js`, `settingsModel.js`, `CONTRACT.md`, `app.js`) wired to `createThermalGovernor` so laptops and phones stay cool.
+- **Spectator Multi-Cam Director + HUD Cycle Button:** `spectatorCams.js` (`first`, collision-safe `orbit`, `free`, `objective`) wired into `cameraRig.js` and `spectate.js` (`CAM` button).
+- **Live Server PVS Anti-Wallhack Default:** `server/index.js` `main()` sets `PVS_CULL=1` by default, enabling `server/pvs.js` occlusion culling in `server/snapshot.js` on all live servers.
 - **Post-death replay (killcam) & death camera below-ground fix:** Added `clampAboveGround(pose, ctx.world)` in `client/src/game/cameraRig.js` so neither death camera nor killcam replay can dip below the floor.
 - **House door clearance fix:** Raised default door height to `2.4 m`, widened tight `drydock` doors to `1.4–1.5 m`, and moved blocking crate on `sandhaven`.
 - **Demolition & Stronghold 3D models & HUD:** Valorant-style Spike with accelerating pulse, COD Mobile Hardpoint-style corner pylons/curtains with reactive colours, task-aware HUD objective cues.
