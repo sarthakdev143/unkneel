@@ -68,7 +68,21 @@ export function createSpectate(hud) {
   };
   nextBtn.addEventListener('pointerup', releaseNext);
   nextBtn.addEventListener('pointercancel', releaseNext);
-  const setWatchOn = flag(watch, 'is-on');
+  const camBtn = h('button', 'hud-watch__next hud-watch__cam', hud.fade);
+  camBtn.type = 'button';
+  camBtn.setAttribute('aria-label', 'Cycle spectator camera');
+  const setCamText = textCell(camBtn, 'CAM: FIRST');
+  const setCamOn = flag(camBtn, 'is-on');
+  camBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const mode = hud.ctx?.game?.cycleSpectateCam?.();
+    if (mode) setCamText(`CAM: ${String(mode).toUpperCase()}`);
+  });
+  const setWatchOn = (on) => {
+    setWatchFlag(on);
+    setCamOn(on);
+  };
+  const setWatchFlag = flag(watch, 'is-on');
   const setWatchRoom = flag(hud.fade, 'is-watching');
 
   // ---- the life-streak numeral (under the killfeed) --------------------------------------------
