@@ -556,6 +556,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     /** ms left of the local player's spawn swap window (a loadout change applies at once), 0 when closed (4.3). */
     getSpawnSwap: () => g.spawnSwap?.left() || 0,
     getCameraMode: () => g.rig.getMode(),
+    cycleSpectateCam: () => g.rig.cycleSpectateCam(),
+    getSpectateCamMode: () => g.rig.getSpectateCamMode(),
     /** The killcam while it plays (7.5): the HUD's record of it, else null. */
     getReplay: () => (g.killcam?.hud.active ? g.killcam.hud : null),
     /** The slow-motion beat (CONTRACT 7.5): null when the world runs at its own speed. */
