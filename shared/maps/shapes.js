@@ -53,7 +53,7 @@ export function buildWall(b, from, to, opts) {
     const s1 = o.at + o.width / 2;
     if (s0 < cursor - EPS || s1 > len + EPS) throw new Error(`MapBuilder.wall: opening at ${o.at} (width ${o.width}) overlaps another or leaves the wall (length ${len})`);
     const sill = o.sill || 0;
-    const head = Math.min(height, o.head !== undefined ? o.head : sill > 0 ? sill + 1.1 : 2.1);
+    const head = Math.min(height, o.head !== undefined ? o.head : sill > 0 ? sill + 1.1 : 2.4);
     if (head - sill < 0.2) throw new Error('MapBuilder.wall: opening has no height');
     emit(cursor, s0, y, y + height);
     emit(s0, s1, y, y + sill);

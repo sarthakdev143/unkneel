@@ -362,7 +362,7 @@ function office(b) {
     ceilingHole: { min: [-0.72, -15.3], max: [0.72, -10.5] },
     openings: {
       n: [{ at: 3, width: 1.6, sill: 1.0, head: 2.2 }, { at: 7, width: 1.6, head: 2.2 }, { at: 11, width: 1.6, sill: 1.0, head: 2.2 }],
-      s: [{ at: 3, width: 1.2 }, { at: 7, width: 1.8, sill: 1.0, head: 2.2 }, { at: 11, width: 1.2 }],
+      s: [{ at: 3, width: 1.5 }, { at: 7, width: 1.8, sill: 1.0, head: 2.2 }, { at: 11, width: 1.5 }],
     },
   });
   b.floor([-OX + t, OZ0 + t], [OX - t, OZ1 - t], 0.08, 'tile', { thickness: 0.08, tint: 1 });
@@ -379,7 +379,7 @@ function office(b) {
     ceiling: 'concrete_dark',
     ceilingThickness: 0.25,
     openings: {
-      n: [{ at: 2, width: 1.1 }, { at: 5.4, width: 2.2, ...pane }, { at: 8.6, width: 2.2, ...pane }, { at: 12, width: 1.1 }],
+      n: [{ at: 2, width: 1.4 }, { at: 5.4, width: 2.2, ...pane }, { at: 8.6, width: 2.2, ...pane }, { at: 12, width: 1.4 }],
       s: [{ at: 2.8, width: 1.8, ...pane }, { at: 11.2, width: 1.8, ...pane }],
       w: [{ at: 3.6, width: 1.4, ...pane }],
       e: [{ at: 3.6, width: 1.4, ...pane }],
@@ -434,8 +434,8 @@ function officeHalf(b, m) {
   b.trim([-OX - 0.035, 2.2, OZ1 + 0.06], [-OX + t + 0.035, 2.27, -5.75], 'concrete', { tint: 2 });
   b.trim([-OX - 0.1, 2.4, -5.79], [-OX + t + 0.1, 2.48, -5.36], 'concrete', { tint: 2 });
   // Back room on the first floor: one door to the gallery, one to the stair landing.
-  b.wall([-2.125, -12.4], [-OX + t, -12.4], { y: F1, height: h, thickness: 0.15, surface: 'plaster', tint: 2, openings: [{ at: 2.375, width: 1.0 }] });
-  b.wall([-2.2, -12.325], [-2.2, OZ1 - t], { y: F1, height: h, thickness: 0.15, surface: 'plaster', tint: 2, openings: [{ at: 2.75, width: 1.0 }] });
+  b.wall([-2.125, -12.4], [-OX + t, -12.4], { y: F1, height: h, thickness: 0.15, surface: 'plaster', tint: 2, openings: [{ at: 2.375, width: 1.4 }] });
+  b.wall([-2.2, -12.325], [-2.2, OZ1 - t], { y: F1, height: h, thickness: 0.15, surface: 'plaster', tint: 2, openings: [{ at: 2.75, width: 1.4 }] });
   // Steel stair up to the balcony end; posts and beams under the slab.
   b.floor([-8.4, OZ0], [-OX, -16], F1, 'concrete_dark', { thickness: 0.2 });
   b.stairs({ at: [-7.7, 0, -10.6], dir: '-z', rise: F1, run: 5.4, width: 1.4, surface: 'metal_plate', tint: 1, fill: false });
@@ -594,8 +594,8 @@ function warehouseHalf(b, m) {
   // Tally office under the gallery: a plywood crib one frame bay long.
   const ply = { height: F1 - 0.25, thickness: 0.1, surface: 'wood_planks', tint: 2 };
   b.wall([-12, WZ0 + 0.44], [-12, 18.22], ply);
-  b.wall([-6, WZ0 + 0.44], [-6, 18.22], { ...ply, openings: [{ at: 1.4, width: 1.0 }] });
-  b.wall([-11.88, 18.34], [-6.12, 18.34], { ...ply, openings: [{ at: 1.0, width: 1.1 }, { at: 3.9, width: 1.6, sill: 1.0, head: 2.0 }] });
+  b.wall([-6, WZ0 + 0.44], [-6, 18.22], { ...ply, openings: [{ at: 1.4, width: 1.4 }] });
+  b.wall([-11.88, 18.34], [-6.12, 18.34], { ...ply, openings: [{ at: 1.0, width: 1.4 }, { at: 3.9, width: 1.6, sill: 1.0, head: 2.0 }] });
   wallDecal(b, 'stencil_text', [-8, 2.4, 18.39], [0, 0, 1], [2.2, 0.26], { text: m ? 'TOOL CRIB' : 'TALLY OFFICE', color: DARK, opacity: 0.75 });
   b.box([-4.07, 0, 18.26], [-3.95, F1 - 0.25, 18.42], 'metal_plate', { tint: 1 }); // end post of the stair screen
   wallDecal(b, 'poster', [-2.4, 1.6, 18.29], [0, 0, -1], [0.9, 0.7], { text: m ? 'FIRE POINT  ASSEMBLE AT GATE 2' : 'DOCK SCHEDULE  ALL BAYS' });

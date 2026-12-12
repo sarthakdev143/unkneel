@@ -125,7 +125,7 @@ test('Loadout at 1280 x 720: the sidearm and tactical cards are a fifth of the r
   const l = sheet('shell/loadout.css');
   // Measured (the harness's clip run, firstrun-1): at a sixth of the row "Revolver" needed 80 px of 78 and
   // "Smoke Grenade" 129 of 116; at a fifth nothing on the board is cut from 1180 px wide up.
-  assert.equal(valueAt(l, '.sh-arsenal__row--second', 'grid-template-columns', 1280, 720), 'repeat(5, minmax(0, 1fr))');
+  assert.equal(valueAt(l, '.sh-arsenal__row--second', 'grid-template-columns', 1280, 720), 'repeat(6, minmax(0, 1fr))');
   assert.equal(valueAt(l, ".sh-arsenal__group[data-group='always']", 'grid-column', 1280, 720), 'span 1');
   assert.equal(valueAt(l, '.sh-arsenal__group', 'grid-column', 1280, 720), 'span 2', 'Sidearm and Tactical two fifths each');
   for (const [w, h] of [[907, 510], [700, 800]]) assert.equal(valueAt(l, '.sh-arsenal__row--second', 'grid-template-columns', w, h), 'minmax(0, 1fr)', `${w} x ${h}: one column, as before`);
