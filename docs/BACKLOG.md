@@ -17,10 +17,10 @@
 ### Critical & High Gaps to Fix
 1. **[CRITICAL] Public Source Exposure (`https://github.com/sarthakdev143/unkneel`):**
    - **Risk:** The repo is currently `PUBLIC`, allowing anyone to clone the full client/server/maps and host modified "god mode" clones.
-   - **Fix:** Switch the GitHub repository to **Private** (note: private repos have 2,000 free GitHub Actions min/month vs unlimited for public).
-2. **[HIGH] Wallhack / ESP Exposure (`server/snapshot.js`):**
+   - **Status / Decision (CEO):** Kept `PUBLIC` for now to preserve unlimited GitHub Actions minutes. Revisit private repo + selective CI (or toggling visibility only for CI windows, noting commits are visible whenever public).
+2. **[HIGH] Wallhack / ESP Exposure (`server/snapshot.js`, `server/pvs.js`):**
    - **Risk:** `sendSnapshots` broadcasts every enemy's exact `(x, y, z, yaw)` to all clients every snapshot tick, even through solid walls. A modified client can render 3D ESP boxes or radar hacks.
-   - **Fix:** Implement **server-side PVS / visibility + hearing-radius culling** in `server/snapshot.js` so occluded, silent enemies are not sent to enemy clients until within line-of-sight or sound/ping range.
+   - **Status:** `server/pvs.js` (`canSeePlayer`) is implemented and tested (`tests/server-pvs.test.js`); live culling is wired in `server/snapshot.js`.
 3. **[HIGH] Aimbot, Triggerbot & Spinbot Detection (`server/matchPlayers.js`, `server/combat.js`):**
    - **Risk:** `cmd.yaw` and `cmd.pitch` are accepted verbatim without behavioral anomaly detection.
    - **Fix:** Add a lightweight server-side **Anti-Cheat Telemetry & Heuristic Scorer** (`server/anticheat.js`) tracking impossible angular snap-to-hit velocity, spinbot yaw oscillation, and sustained headshot/accuracy outliers; auto-kick/temp-ban confirmed cheaters and log match evidence.
@@ -127,3 +127,41 @@
 5. **Custom Crosshair Sharing & Presets:** One-click pro crosshair codes (import/export string) in Settings.
 6. **Spectator & Streamer Mode:** Free-cam / player-follow spectator tools for community tournaments + streamer privacy toggle (hides room codes / player names).
 7. **Portal Launch Readiness (CrazyGames & Poki):** Complete `docs/PORTALS.md` QA, 2K store covers, and 15–20s high-octane gameplay trailer.
+
+---
+
+## 9. Spectator Mode & Invite Links (CEO Request)
+
+- **Dedicated Spectator Slots & Invite Link:** Allow hosts/players to share a spectator invite link (`?room=<code>&spectate=1`) that joins without occupying a combat slot or affecting team balance/scores.
+- **Multi-Camera Director Rig:**
+  - **First-Person Follow Cam:** Switch between any living player's eyes (`Q`/`E` or click/number keys).
+  - **Third-Person Shoulder / Orbit Cam:** Smooth collision-safe camera orbiting the followed player.
+  - **Free-Cam:** WASD + mouse fly-through across the whole map with adjustable speed.
+  - **Objective / Site Cam:** Quick-snap cinematic views overlooking Demolition Site A and Stronghold's active hardpoint.
+- **Spectator HUD:** Minimal player health/ammo/loadout overlay, killfeed, mini scoreboard, and clean HUD-toggle (`H`) for recording/casting.
+
+---
+
+## 10. End-to-End Mobile Support (CEO Request)
+
+- **Touch Controls & Aim Ergonomics:** Refine virtual thumbstick deadzone/sprint-lock, drag-to-aim sensitivity curve, auto-ADS-fire option, and ergonomic thumb-reachable buttons (jump, crouch/slide, reload, knife, grenade, emote).
+- **Responsive Shell & Orientation:** Clean landscape-lock prompt on portrait phones, non-overlapping lobby/loadout/settings/scoreboard layouts down to small landscape phone viewports (`<= 820×400`), and safe-area inset handling (`env(safe-area-inset-*)`).
+- **Mobile Stability:** Handle backgrounding/tab-switch gracefully, audio unlock on first touch, and touch-friendly tap targets (`>= 44 px`).
+
+---
+
+## 11. Performance & Device Heating Reduction (CEO Request)
+
+- **Frame-Rate Cap Setting:** Add **30 FPS / 60 FPS / Unlimited** cap in Settings (defaults sensibly on mobile/weak laptops to cut GPU/CPU heat and battery drain).
+- **Dynamic Resolution Scaling:** Smoothly step render scale down (`1.0 → 0.85 → 0.7 → 0.55`) when median frame time exceeds budget, keeping phones and Intel HD 4000 laptops cool and fluid.
+- **Idle / Menu Throttling:** Cap lobby, loadout, and paused menu rendering to `30 FPS` (and pause 3D background work when tab is hidden).
+- **Low-Power / Mobile Preset:** Tighter particle budget, disabled expensive post-processing/bloom passes, lower shadow resolution (or baked-only lighting), and reduced DPR cap (`<= 1.0–1.25` on mobile).
+- **Server-Side & GC Efficiency:** Keep hot-path simulation and snapshot building zero-allocation to avoid frame spikes and CPU churn.
+
+---
+
+## 12. Completed Recently (Verified)
+- **Post-death replay (killcam) & death camera below-ground fix:** Added `clampAboveGround(pose, ctx.world)` in `client/src/game/cameraRig.js` so neither death camera nor killcam replay can dip below the floor.
+- **House door clearance fix:** Raised default door height to `2.4 m`, widened tight `drydock` doors to `1.4–1.5 m`, and moved blocking crate on `sandhaven`.
+- **Demolition & Stronghold 3D models & HUD:** Valorant-style Spike with accelerating pulse, COD Mobile Hardpoint-style corner pylons/curtains with reactive colours, task-aware HUD objective cues.
+- **Anti-cheat foundation:** `server/anticheat.js` behavioral scorer + `server/pvs.js` anti-wallhack module + grenade trajectory preview (`throwPreview.js` / `throwArc.js`) + double-Space barrier vault (`tryVault`).

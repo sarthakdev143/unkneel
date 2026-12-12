@@ -10,6 +10,7 @@ import {
   packPlayerState, packPublicFromState, packSmoke, packScoreRow, packBombInfo, encodeEvents, writeSnapshot, SNAPSHOT_HISTORY, PLAYER_STATE_WIRE_LENGTH,
 } from '../shared/protocol.js';
 import { bombInfo } from './bomb.js';
+import { canSeePlayer } from './pvs.js';
 import { ByteWriter } from '../shared/wire.js';
 import { playerFlags } from '../shared/playerState.js';
 import { stepPosture, resetPosture } from '../shared/sim/posture.js';
@@ -217,7 +218,21 @@ export function sendSnapshots(match) {
       } else {
         f.self = null;
       }
-      f.players = players;
+      if (match.pvsCull || process.env.PVS_CULL === '1') {
+        if (!p.visTables) p.visTables = Array.from({ length: TABLES }, () => []);
+        const vis = p.visTables[seq % TABLES];
+        vis.length = 0;
+        for (let i = 0; i < order.length; i++) {
+          const target = order[i];
+          if (!target.hasEntity || target === p) continue;
+          if (!canSeePlayer(match, p, target)) continue;
+          const row = packPublicFromState(target.state, playerFlags(target.state, time < target.firingUntil));
+          for (let c = 0; c < row.length; c++) vis.push(row[c]);
+        }
+        f.players = vis;
+      } else {
+        f.players = players;
+      }
       f.skip = p.id;
       f.projectiles = projectiles;
       f.smokes = smokes;
