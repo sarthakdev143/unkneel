@@ -26,6 +26,7 @@ import { createLoadoutPanel } from './panelLoadout.js';
 // imported here, where panelSettings.js was, so the cascade keeps its order, and the fades it holds (the
 // Pause's leave question and the lobby use them too) are there from boot.
 import './gentle.css';
+import './mobile.css';
 import { createPausePanel } from './panelPause.js';
 import { warmLayout } from './warm.js';
 import { createJoinPanel } from './panelJoin.js';

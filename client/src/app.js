@@ -3,6 +3,7 @@
 // live here; every subsystem is reached through ctx and may be missing.
 
 import { EV, createEventBus } from '../../shared/events.js';
+import { createThermalGovernor } from './render/thermalGovernor.js';
 import { PHASE, GAME_VERSION } from '../../shared/constants.js';
 import { initMaps, loadMap, isMapAvailable, selectableMaps } from '../../shared/maps/index.js';
 import { createWorld } from '../../shared/sim/world.js';
@@ -208,6 +209,7 @@ export function createApp(options = {}) {
   let disposed = false;
   let frameId = 0;
   let hiddenTimer = null;
+  const thermal = createThermalGovernor();
   let matchStarted = false;
   let autoplayStage = params.autoplay && !session.offline ? 'wait' : 'off';
   let portalHasInput = false;
@@ -821,6 +823,8 @@ export function createApp(options = {}) {
   function onAnimationFrame(now) {
     if (disposed) return;
     frameId = env.requestFrame(onAnimationFrame);
+    const inMenu = state === 'menu' || state === 'lobby' || state === 'postmatch';
+    if (!thermal.shouldRender(now, inMenu, false)) return;
     runFrame(now, false);
   }
 
