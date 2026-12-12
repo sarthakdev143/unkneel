@@ -79,6 +79,7 @@ const SCHEMA = {
   // toggles it. Off for the players who would rather have the browser's own window.
   fullscreen: bool(true),
   quality: oneOf(['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
+  fpsCap: oneOf([0, 60, 30], 0),
   adsToggle: bool(false),
   crouchToggle: bool(false),
   leanToggle: bool(false), // peek & fire: hold to lean (default) or press to latch a side

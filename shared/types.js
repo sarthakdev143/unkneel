@@ -1185,6 +1185,7 @@
  * @property {number} volUi             0..1, default 0.8
  * @property {boolean} muted            default false
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
+ * @property {0|60|30} fpsCap  0 = unlimited (default), 60 or 30 FPS cap to reduce heat and battery drain
  * @property {boolean} adsToggle        false = hold to aim (default)
  * @property {boolean} crouchToggle     false = hold to crouch (default)
  * @property {boolean} leanToggle       false = hold to lean (default); true = press to lean, the same key again comes back, the other key switches sides

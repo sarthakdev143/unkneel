@@ -43,6 +43,7 @@ export const SETTING_NOTES = Object.freeze({
   enemyColor: 'Yellow or magenta read better with red-green colour blindness.',
   fov: 'Wider shows more and makes distant targets smaller.',
   quality: 'Auto suits this machine. Detail changes at the next map load.',
+  fpsCap: 'Cap to 60 or 30 FPS to reduce heat and battery drain.',
   showFps: 'Frames per second in the corner of the screen during a match.',
   showPing: 'Your round trip to the server. Off, it shows only when slow.',
   killcam: 'After a death, see it again from the eyes of who got you.',

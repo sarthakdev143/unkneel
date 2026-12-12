@@ -209,7 +209,10 @@ export function createApp(options = {}) {
   let disposed = false;
   let frameId = 0;
   let hiddenTimer = null;
-  const thermal = createThermalGovernor();
+  const thermal = createThermalGovernor({ fpsCap: settings.get('fpsCap') });
+  events.on(EV.SETTINGS_CHANGED, (p) => {
+    if (p?.key === 'fpsCap') thermal.setFpsCap(p.value);
+  });
   let matchStarted = false;
   let autoplayStage = params.autoplay && !session.offline ? 'wait' : 'off';
   let portalHasInput = false;
