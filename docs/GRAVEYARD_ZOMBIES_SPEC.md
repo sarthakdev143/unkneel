@@ -187,8 +187,39 @@ Define 4 fixed machine coordinates matching `graveyard.js`. On `C2S.VENDING_BUY`
 
 ---
 
-## 8. Milestone & Verification Gate (Run After Each Step)
+## 8. Cross-Mode Studio Polish (Outside Graveyard Mode)
+
+> These upgrades apply across **Classic**, **Demolition**, and **Stronghold** (reusing the same radial HUD, audio, and FX primitives).
+
+### 8.1 Demolition & Stronghold 3D/Animation Upgrades
+- **Demolition (`client/src/entities/bombMarker.js`, `client/src/fx/blasts.js`):**
+  - **Planting & Defusing Diegetic FX:** While `bomb.defuseBy > 0`, emit animated electrical spark bursts (`client/src/fx/particles.js`) and a glowing cyan tether ring around the Spike; while planting, animate the Spike unfolding from compact cylinder to armed tripod.
+  - **Site A Holographic Zone:** Ground hazard-chevron decal texture at `mapDef.sites[0]` + pulsing corner beacons.
+  - **Detonation Polish:** Multi-stage blast (bright core flash + shockwave dome + rising ember particles + subtle `180 ms` camera trauma shake).
+- **Stronghold (`client/src/entities/siteMarker.js`, `client/src/ui/hud/site.js`):**
+  - **3D Zone Polish:** Add animated directional floor chevrons pointing to the next hill during the `10 s` relocation warning (`inRelocation === true`), plus brighter vertical corner light-beams that shift smoothly between Neutral Amber, Friendly Cyan, Enemy Red, and Contested Pulse.
+
+### 8.2 Premium Radial GUI (Knocked, Reviving, Planting, Defusing — All Modes)
+- Replace flat linear progress bars during high-tension channels (`planting`, `defusing`, `reviving`, `downed`) with a **high-contrast SVG radial arc + segmented tactical plate** (`client/src/ui/hud/objective.js`, `hudBomb.css`, `hudZombies.css`):
+  - Strictly `--bl-*` tokens, **zero `backdrop-filter`**, animate `stroke-dashoffset` / `transform` only.
+  - Show clear action keybind & time remaining (`DEFUSING · 2.4s`, `REVIVING · 1.8s`, `BLEEDOUT · 11.2s`).
+
+### 8.3 Punchy Action Vocals & Radio Callouts (All Modes)
+- Extend `client/src/audio/wiring.js` + `sampleFiles.js` (or `speechSynthesis` radio-filtered fallback, guarded for headless Node tests):
+  - **Knocked / Revive:** `"I'm down! Need a hand!"`, `"Got you—back in the fight!"`
+  - **Demolition:** `"Spike planted!"`, `"They're defusing!"`, `"Defuse complete!"`
+  - **Stronghold:** `"Zone secured!"`, `"Zone contested—push in!"`, `"New hardpoint in 10!"`
+  - **Multi-kill / Streaks:** Louder punchy stingers + callouts at `2, 3, 4, 5+` rapid kills.
+
+### 8.4 Player Retention & Addiction Loop (`server/accounts/`, `client/src/ui/shell/panelProfile.js`)
+- **3-Match Mystery Supply Drop:** Every 3 counted matches (or daily streak milestone), roll an animated Supply Drop granting an early camo, player card, or title unlock.
+- **Weapon Mastery Badges:** Track per-weapon milestones (`50 / 150 / 500` kills in `weapon_kills`) unlocking weapon-specific titles/gold badges.
+
+---
+
+## 9. Milestone & Verification Gate (Run After Each Step)
 1. **Contract & Map:** `node --test tests/shared-contract.test.js tests/shared-reach.test.js tests/shared-builder.test.js`
 2. **Sim & Weapons:** `node --test tests/sim-weapons.test.js tests/sim-movement.test.js`
 3. **UI & Type System:** `node --test tests/type-system.test.js tests/hud-widgets.test.js tests/uishell-frame-fit.test.js`
-4. **Live Build & Smoke:** `npm run build` (must stay `< 1,500` total dist files and `>= 30 FPS` 1%-low on Low preset).
+4. **Objective & Marker Integrity:** `node --test tests/objective-markers.test.js tests/bomb-legibility.test.js`
+5. **Live Build & Smoke:** `npm run build` (must stay `< 1,500` total dist files and `>= 30 FPS` 1%-low on Low preset).
