@@ -5630,6 +5630,7 @@ applied. Buttons map as follows (no new wire bits or server behavior):
 | D-pad left | `spectateNext` (cycle the spectate target while dead; in shell screens the D-pad still sends its arrow keys) |
 | D-pad right | `ping` (the discrete action of 7.7, no `BUTTON` bit; D-pad up/down were already lethal/tactical and left is spectateNext, so right is the free direction in-match) |
 | Start / Back | pause / held scoreboard |
+| Button 16 (pad extra/home, where reported) | `interact` (Graveyard vending; buttons 0–15 are all assigned above, so Interact rides the first index past the standard sixteen — a pad without one simply has no pad Interact, keyboard/touch unaffected) |
 
 In shell screens, the D-pad sends the existing arrow-key navigation, A clicks the focused button,
 B sends Escape, LB / RB send PageUp / PageDown once a press (the post-match Match report's tabs, 9.12), and

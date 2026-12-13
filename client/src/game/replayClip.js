@@ -29,7 +29,7 @@ export const KILLCAM = Object.freeze({
 });
 
 /** Causes with no hand behind them: no killcam (a short card says what happened). */
-const NO_HAND = new Set(['fall', 'world']);
+const NO_HAND = new Set(['fall', 'world', 'zombie']); // Infected deaths have no human POV to replay (M14)
 
 /**
  * @typedef {Object} ReplayShot

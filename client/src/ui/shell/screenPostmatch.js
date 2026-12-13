@@ -277,6 +277,21 @@ export function createPostmatchScreen(ctx, shell) {
     el.dataset.outcome = result;
     setPlate(result);
     setText(banner, BANNER[result] || BANNER.draw);
+    if (r.mode === 'zombies' && r.zombies) {
+      // Graveyard (M14): no team score, no MVP — wave reached, time survived, the dead put down.
+      const z = r.zombies;
+      const mins = Math.floor(z.survivalMs / 60000);
+      const secs = Math.floor((z.survivalMs % 60000) / 1000);
+      const mmss = `${mins}:${String(secs).padStart(2, '0')}`;
+      const table = (z.survivors || [])
+        .map((s) => `${ctx.game.getPlayerName?.(s.id) || 'Operator'} — ${s.kills} kills`)
+        .join(' · ');
+      setText(scoreLine, `WAVE REACHED ${z.waveReached} · SURVIVED ${mmss} · ${z.eliminated} ELIMINATED · ${z.revives} REVIVES${table ? ` — ${table}` : ''}`);
+      show(mvp, false);
+      show(figs, false);
+      renderReport();
+      return;
+    }
     const teams = isTeamMode(r.mode);
     const ownTeam = mine ? mine.team : TEAM.NONE;
     const tone = (team) => (ownTeam === TEAM.NONE ? (team === TEAM.ALPHA ? 'friend' : 'foe') : team === ownTeam ? 'friend' : 'foe');

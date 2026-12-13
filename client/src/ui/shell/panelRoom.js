@@ -19,7 +19,7 @@ import { claimCallsign } from './callsign.js';
 import { armClick } from './menuNav.js';
 import { createMenuJoinFeedback } from './menuJoin.js';
 import { createModeChooser } from './modeChooser.js';
-import { readHomeMode, writeHomeMode } from './homeMode.js';
+import { readHomeMode, writeHomeMode, HOME_MODES } from './homeMode.js';
 
 const PENDING_MS = 3000;
 
@@ -36,15 +36,24 @@ export function createRoomPanel(ctx, shell) {
   let mode = readHomeMode();
   const modeChooser = createModeChooser({
     value: mode,
+    // Graveyard only when this server offers it (welcome flag): never Quick Play, never the persisted Home mode.
+    modes: ctx.net?.getWelcome?.()?.graveyard ? [...HOME_MODES, 'zombies'] : HOME_MODES,
     onChange: (id) => {
       mode = id;
-      writeHomeMode(id);
+      writeHomeMode(id); // validates against HOME_MODES: 'zombies' is never persisted
     },
   });
   const create = h('button.sh-fill.sh-room__create', { type: 'button', data: { id: 'create', sound: 'confirm' } }, [h('span.sh-fill__label', { text: 'Create room' })]);
   armClick(create, () => {
     if (create.disabled) return;
     pendingUntil = performance.now() + PENDING_MS;
+    if (mode === 'zombies') {
+      // No mapId: the server fills the one Graveyard map (applyRoomSettings). A competitive
+      // map sent with this mode is rejected server-side, never silently swapped.
+      ctx.events.emit(EV.UI_CREATE_ROOM, { name: name(), settings: { mode } });
+      sync(true);
+      return;
+    }
     const maps = ctx.game?.getSelectableMaps?.() || [];
     const mapId = maps.length ? maps[Math.floor(Math.random() * maps.length)].id : undefined;
     ctx.events.emit(EV.UI_CREATE_ROOM, { name: name(), settings: mapId ? { mode, mapId } : { mode } });

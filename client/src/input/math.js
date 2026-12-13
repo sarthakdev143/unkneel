@@ -49,7 +49,7 @@ const moveStick = { x: 0, y: 0 };
 const lookStick = { x: 0, y: 0 };
 const frameOut = {
   moveX: 0, moveY: 0, lookX: 0, lookY: 0, buttons: 0,
-  actions: { swap: false, scoreboard: false, pause: false, spectateNext: false, ping: false },
+  actions: { swap: false, scoreboard: false, pause: false, spectateNext: false, ping: false, interact: false },
 };
 
 function zeroFrame(out) {
@@ -63,6 +63,7 @@ function zeroFrame(out) {
   out.actions.pause = false;
   out.actions.spectateNext = false;
   out.actions.ping = false;
+  out.actions.interact = false;
   return out;
 }
 
@@ -104,5 +105,8 @@ export function gamepadFrame(pad) {
   out.actions.pause = isPressed(buttons, 9); // Start
   out.actions.spectateNext = isPressed(buttons, 14); // D-pad left (free: up/down are the grenades, lean is LB/RB)
   out.actions.ping = isPressed(buttons, 15); // D-pad right (spectate took left at integration; right is free in-match)
+  // Interact (Graveyard vending): every standard button 0-15 is already assigned, so it rides
+  // button 16 (the pad's extra/home button) where the pad reports one; keyboard/touch always work.
+  out.actions.interact = isPressed(buttons, 16);
   return out;
 }

@@ -199,6 +199,16 @@
   left: calc(100% - 168px);
   top: 20px;
 }
+/* Interact extends the cluster one more slot left; contextual (Graveyard machines only). */
+.hud-touch__button--interact {
+  min-width: 44px;
+  min-height: 44px;
+  left: calc(100% - 256px);
+  top: 16px;
+}
+.hud-touch__button--interact.is-hidden {
+  display: none;
+}
 /* Ping extends the same top-right cluster one more slot left (scoreboard, pause, chat, ping). */
 .hud-touch__button--ping {
   width: 36px;

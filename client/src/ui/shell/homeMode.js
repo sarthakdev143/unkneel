@@ -10,6 +10,8 @@ export { HOME_MODES, DEFAULT_HOME_MODE, readHomeMode, writeHomeMode, onHomeMode 
 export const BOMB_MARK = 'M26 20a19 19 0 1 0 0 38a19 19 0 0 0 0-38Zm4 19a5 5 0 1 1-10 0a5 5 0 0 1 10 0ZM40 22c6-3 7-9 11-11l4 4c-4 2-5 8-11 11Z';
 /** The hold mark (Stronghold): a flag on its pole, and the ground it stands on. */
 export const HOLD_MARK = 'M12 8h5v44h-5zM17 10l28 8l-28 10zM6 52h52v5H6z';
+/** The graveyard mark (co-op vs the dead): a rounded tombstone on its plinth. */
+export const GRAVE_MARK = 'M20 56V28a12 12 0 0 1 24 0v28h6v6H14v-6Z';
 
 /** The glyph each mode's card draws: a Phosphor icon, or one of the two marks above. */
 export const MODE_ICONS = Object.freeze({
@@ -26,7 +28,7 @@ export const MODE_ICONS = Object.freeze({
  * @returns {SVGElement}
  */
 export function modeGlyph(id, cls = '') {
-  const mark = id === 'bomb' ? BOMB_MARK : id === 'sitehold' ? HOLD_MARK : '';
+  const mark = id === 'bomb' ? BOMB_MARK : id === 'sitehold' ? HOLD_MARK : id === 'zombies' ? GRAVE_MARK : '';
   if (!mark) return phosphor(MODE_ICONS[id], cls);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 64 64');

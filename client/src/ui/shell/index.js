@@ -42,6 +42,16 @@ import './challenges.css';
 import './modes.css';
 import { createSigninPanel } from './panelSignin.js';
 import { claimCallsign } from './callsign.js';
+import { VENDING_MACHINES } from '../../../../shared/constants.js';
+
+/** Within hint range (3.2 m) of a vending anchor? The panel re-checks at 4 m to close. */
+function nearestVending(st) {
+  for (const m of VENDING_MACHINES) {
+    const [ax, ay, az] = m.anchor;
+    if ((st.x - ax) ** 2 + (st.y - ay) ** 2 + (st.z - az) ** 2 <= 3.2 * 3.2) return m;
+  }
+  return null;
+}
 
 const SCREEN_FACTORIES = {
   menu: createMenuScreen,
@@ -70,6 +80,8 @@ export const LAZY_PANELS = {
   // The buy board (6.9): the kit a player buys in the buy phase. A chunk of its own like the other
   // panels: boot does not need it, and a match without an economy never asks for it.
   buy: () => import('./panelBuy.js').then((m) => m.createBuyPanel),
+  // Graveyard vending (M14): loaded only when a survivor first opens a machine.
+  vending: () => import('./panelVending.js').then((m) => m.createVendingPanel),
   // slim-boot: with gentle.js, settingsModel.js and what only they use (Controls' key list is Settings' too).
   settings: () => import('./panelSettings.js').then((m) => m.createSettingsPanel),
   controls: () => import('./panelControls.js').then((m) => m.createControlsPanel),
@@ -81,6 +93,7 @@ const PANEL_STATES = {
   loadout: ['menu', 'lobby', 'preround', 'live'],
   // The buy board (6.9): in a match only - the lobby's kit is the Arsenal's.
   buy: ['preround', 'live'],
+  vending: ['live'],
   settings: ['menu', 'lobby', 'preround', 'live'],
   controls: ['menu', 'lobby', 'preround', 'live'],
   pause: ['preround', 'live'],
@@ -636,6 +649,12 @@ export function createShell() {
         if (p.action === 'pause' && p.down) {
           if (top() === 'pause') closePanel(false);
           else openPause(false);
+        }
+        // Graveyard vending (M14): Interact opens the panel only within hint range of a
+        // machine (3.2 m); the server re-checks range/floor/sight on every buy regardless.
+        if (p.action === 'interact' && p.down && top() !== 'vending') {
+          const st = ctx.game?.getLocalState?.();
+          if (st && st.alive && !st.downed && ctx.game?.getZombiesState?.() && nearestVending(st)) openPanel('vending');
         }
         if (portalFullscreen && p.action === 'fullscreen' && p.down) notices.push('The platform provides fullscreen here.', 'info');
       });

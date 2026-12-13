@@ -1,4 +1,5 @@
 import { EV } from '../../../shared/events.js';
+import { VENDING_MACHINES } from '../../../shared/constants.js';
 import { h, svg } from '../ui/hud/util.js';
 import { joystickVector } from './math.js';
 
@@ -11,6 +12,8 @@ const TOUCH_BUTTONS = [
   ['chat_all', 'Chat', 'chat'],
   // The contextual ping (same INPUT_ACTION routing): one slot left of chat in the top cluster.
   ['ping', 'Ping', 'ping'],
+  // Graveyard vending (M14): the contextual Interact, shown only within hint range of a machine.
+  ['interact', 'Vending', 'interact'],
 ];
 
 /**
@@ -69,6 +72,11 @@ export const TOUCH_GLYPHS = {
     ['path', { d: 'M12 2.8 19 10l-7 7.2L5 10Z' }],
     ['circle', { cx: 12, cy: 10, r: 2.2 }],
     ['path', { d: 'M12 17.2V21' }],
+  ],
+  // Interact is the vending cabinet: a box, its lit window and its delivery slot.
+  interact: [
+    ['rect', { x: 6, y: 3, width: 12, height: 18, rx: 1.5 }],
+    ['path', { d: 'M9.5 6.5h5v3.5h-5zM9.5 14h5M12 17.5h.01' }],
   ],
 };
 
@@ -137,6 +145,7 @@ export function createTouchControls(hud) {
   h('i', 'hud-touch__ring', joystick);
   const knob = h('i', 'hud-touch__knob', joystick);
   const controls = h('div', 'hud-touch__controls', root);
+  let interactBtn = null;
   for (const [action, label, position] of TOUCH_BUTTONS) {
     const button = h('button', `hud-touch__button hud-touch__button--${position}`, controls);
     button.type = 'button';
@@ -144,6 +153,7 @@ export function createTouchControls(hud) {
     button.setAttribute('aria-pressed', 'false');
     button.setAttribute('data-touch-action', action);
     addGlyph(button, action);
+    if (action === 'interact') interactBtn = button;
   }
   // The weapon-slot hit areas carry no glyph: the card under each one draws the weapon.
   const slotButtons = SLOT_BUTTONS.map(([action, label]) => {
@@ -444,6 +454,19 @@ export function createTouchControls(hud) {
         root.classList.toggle('is-hidden', !shown);
         if (!shown) stopPointers();
         else slotsDirty = true;
+      }
+      // The Interact button exists only at a Graveyard machine (hint range 3.2 m); there is
+      // deliberately no touch revive button — reviving is the automatic proximity channel.
+      if (interactBtn) {
+        const st = ctx.game?.getLocalState?.();
+        let near = false;
+        if (st && st.alive && ctx.game?.getZombiesState?.()) {
+          for (const m of VENDING_MACHINES) {
+            const [ax, ay, az] = m.anchor;
+            if ((st.x - ax) ** 2 + (st.y - ay) ** 2 + (st.z - az) ** 2 <= 3.2 * 3.2) { near = true; break; }
+          }
+        }
+        interactBtn.classList.toggle('is-hidden', !near);
       }
       const size = ctx.settings.get('touchButtonSize') ?? 64;
       const opacity = ctx.settings.get('touchButtonOpacity') ?? 0.72;

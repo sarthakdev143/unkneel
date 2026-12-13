@@ -17,15 +17,18 @@ import { HOME_MODES } from '../../core/homeMode.js';
  * The strip: a label, a row of mode plates (the chosen one lit) and, with `rule`, the chosen mode's
  * line under it.
  *
- * @param {{value: string, onChange?: (id: string) => void, cls?: string, label?: boolean, rule?: boolean}} opts
+ * @param {{value: string, onChange?: (id: string) => void, cls?: string, label?: boolean, rule?: boolean, modes?: string[]}} opts
+ *   `modes` defaults to HOME_MODES; Graveyard passes [...HOME_MODES, 'zombies'] only when the
+ *   server's welcome carries the graveyard flag (never persisted as the Home mode).
  * @returns {{el: HTMLElement, value: string, setValue: (id: string) => void, plates: () => any[]}}
  */
-export function createModeChooser({ value, onChange, cls = '', label = true, rule = true }) {
-  let chosen = HOME_MODES.includes(value) ? value : HOME_MODES[0];
+export function createModeChooser({ value, onChange, cls = '', label = true, rule = true, modes = HOME_MODES }) {
+  const list2 = modes && modes.length ? modes : HOME_MODES;
+  let chosen = list2.includes(value) ? value : list2[0];
   /** @type {Map<string, any>} */
   const plates = new Map();
   const list = h('div.sh-modesel__list', { role: 'radiogroup', 'aria-label': 'Game mode' });
-  for (const id of HOME_MODES) {
+  for (const id of list2) {
     const plate = h('button.sh-modesel__plate', {
       type: 'button',
       role: 'radio',
@@ -61,7 +64,7 @@ export function createModeChooser({ value, onChange, cls = '', label = true, rul
    * @param {string} id
    */
   function choose(id) {
-    if (!HOME_MODES.includes(id)) return;
+    if (!list2.includes(id)) return;
     if (id === chosen) {
       paint();
       return;
@@ -79,7 +82,7 @@ export function createModeChooser({ value, onChange, cls = '', label = true, rul
     },
     /** The mode the room now plays: the strip follows the server without telling the caller back. */
     setValue(id) {
-      if (!HOME_MODES.includes(id)) return;
+      if (!list2.includes(id)) return;
       chosen = id;
       paint();
     },

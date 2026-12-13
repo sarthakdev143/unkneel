@@ -1,0 +1,88 @@
+/* The vending panel (Graveyard, M14): a row list over the live match. No backdrop-filter,
+   motion by transform/opacity only, touch rows at least 44 units tall. Figures are tokens. */
+
+.sh-modal--vending .sh-dialog {
+  background: rgba(12, 13, 16, 0.92);
+}
+.sh-modal--vending .sh-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  padding: 0 calc(28 * var(--u)) calc(16 * var(--u));
+}
+.sh-modal--vending .sh-dialog__foot {
+  justify-content: space-between;
+  align-items: center;
+}
+.sh-vending__list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--u));
+}
+.sh-vending__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(14 * var(--u));
+  min-height: calc(44 * var(--u));
+  padding: calc(6 * var(--u)) calc(12 * var(--u));
+  background: transparent;
+  border: 1px solid var(--bl-color-line, rgba(255, 255, 255, 0.14));
+  color: var(--bl-color-text, #e8e6df);
+  text-align: left;
+  cursor: pointer;
+}
+.sh-vending__item:hover:not(:disabled),
+.sh-vending__item:focus-visible:not(:disabled) {
+  border-color: var(--bl-color-accent, #d8b46a);
+}
+.sh-vending__item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sh-vending__item.is-mine {
+  border-color: var(--bl-color-accent, #d8b46a);
+}
+.sh-vending__name {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  text-transform: uppercase;
+}
+.sh-vending__desc {
+  font-size: var(--bl-size-label);
+  color: var(--bl-color-text-2, rgba(232, 230, 223, 0.65));
+}
+.sh-vending__cost {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-label);
+  white-space: nowrap;
+}
+.sh-vending__note {
+  min-height: calc(18 * var(--u));
+  color: var(--bl-color-text-2, rgba(232, 230, 223, 0.65));
+}
+.sh-vending__note.is-error {
+  color: #e08a5a;
+}
+.sh-vending__balance {
+  display: flex;
+  align-items: baseline;
+  gap: calc(10 * var(--u));
+}
+.sh-vending__balance-label {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  color: var(--bl-color-text-2, rgba(232, 230, 223, 0.65));
+}
+.sh-vending__amount {
+  font-family: var(--bl-font-display);
+  font-weight: var(--bl-weight-label);
+}

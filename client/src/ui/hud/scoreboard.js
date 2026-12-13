@@ -31,7 +31,12 @@ function table(parent, modifier) {
   const cols = h('div', 'hud-board__cols', el);
   h('span', 'hud-board__rank', cols, '#');
   h('span', 'hud-board__player', cols, 'Operator');
-  for (const [short, long] of COLUMNS) h('span', 'hud-board__stat', cols, short).title = long;
+  const headStats = [];
+  COLUMNS.forEach(([short, long], i) => {
+    const span = h('span', i === COLUMNS.length - 1 ? 'hud-board__stat hud-board__stat--ping' : 'hud-board__stat', cols, short);
+    span.title = long;
+    headStats.push(span);
+  });
   const rows = [];
   for (let i = 0; i < MAX_PLAYERS; i++) {
     const row = h('div', 'hud-board__row is-free', el);
@@ -55,7 +60,7 @@ function table(parent, modifier) {
       name: null,
     });
   }
-  return { el, rows, setName: textCell(name), setCount: textCell(count), setTotal: intCell(total, -1), setTone: variant(el), setHidden: flag(el, 'is-hidden'), used: 0 };
+  return { el, rows, headStats, setName: textCell(name), setCount: textCell(count), setTotal: intCell(total, -1), setTone: variant(el), setHidden: flag(el, 'is-hidden'), setZombies: flag(el, 'is-zombies'), used: 0 };
 }
 
 export function createScoreboard(hud) {
@@ -136,6 +141,41 @@ export function createScoreboard(hud) {
     for (let i = tbl.used; i < MAX_PLAYERS; i++) tbl.rows[i].setFree(true);
   }
 
+  const ZOMBIE_COLUMNS = Object.freeze(['Kills', 'Heads', 'Revives', 'Scrap', 'Ping']);
+  let zombieHeaders = false;
+  function setHeaders(zombies) {
+    if (zombies === zombieHeaders) return;
+    zombieHeaders = zombies;
+    const labels = zombies ? ZOMBIE_COLUMNS : COLUMNS.map(([short]) => short);
+    for (const tbl of [left, right]) {
+      tbl.headStats.forEach((span, i) => { span.textContent = labels[i]; });
+      tbl.setZombies(zombies);
+    }
+  }
+
+  /** Graveyard (M14): one SURVIVORS table from the snapshot rows joined to roster names; no AI row ever appears. */
+  function fillZombie(tbl, S, row, survivor, rank) {
+    const game = S.game;
+    const cells = tbl.rows[tbl.used++];
+    cells.setFree(false);
+    const name = game.getPlayerName(survivor.id);
+    if (name !== cells.name) {
+      cells.name = name;
+      cells.setName(name || 'Operator');
+    }
+    cells.setSelf(survivor.id === S.localId);
+    const remote = survivor.id === S.localId ? null : game.getRemotePlayer(survivor.id);
+    cells.setDead(survivor.id === S.localId ? S.view.active && !S.view.alive : !!remote && (!remote.alive || remote.downed));
+    cells.setTag('');
+    cells.setRank(rank);
+    cells.kills(survivor.kills);
+    cells.deaths(survivor.headshots);
+    cells.assists(survivor.revives);
+    cells.score(survivor.scrap);
+    cells.ping(-1);
+    return row;
+  }
+
   function refresh(S) {
     const game = S.game;
     const match = game.getMatch();
@@ -160,9 +200,31 @@ export function createScoreboard(hud) {
     setNote(rounds ? 'The score counts the rounds won, not the kills.' : '');
     state.title = rounds ? 'The score counts rounds won, not kills' : '';
 
+    const zombies = match.mode === 'zombies';
+    setHeaders(zombies);
     const scores = game.getScores();
     left.used = 0;
     right.used = 0;
+    if (zombies) {
+      const grave = game.getZombiesState?.() || null;
+      const survivors = grave && Array.isArray(grave.survivors) ? [...grave.survivors].sort((a, b) => b.kills - a.kills || a.id - b.id) : [];
+      for (let i = 0; i < survivors.length && left.used < MAX_PLAYERS; i++) fillZombie(left, S, i, survivors[i], i + 1);
+      left.setName('SURVIVORS');
+      left.setTone('');
+      left.setTotal(-1);
+      left.setCount('');
+      right.setHidden(true);
+      setStateHidden(true);
+      setSolo(true);
+      finish(left);
+      finish(right);
+      const total = left.used;
+      if (total !== lastCount) {
+        lastCount = total;
+        setPlayers(`${total} / ${room ? room.maxPlayers : MAX_PLAYERS} operators`);
+      }
+      return;
+    }
     if (ffa) {
       for (let i = 0; i < scores.length && left.used < MAX_PLAYERS; i++) fill(left, S, i, scores[i], i + 1);
       left.setName('Operators');
