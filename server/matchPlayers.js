@@ -26,6 +26,7 @@ import { IDLE_INPUT } from './botApi.js';
 import { openSwap, closeSwap } from './spawnSwap.js';
 import { createLedger } from './economy.js';
 import { createAntiCheat, onAimStep, shouldKick } from './anticheat.js';
+import { clearPvsTarget } from './pvs.js';
 
 // How far each sound carries to a bot's ears (CONTRACT 6.6).
 const HEAR_SPRINT_STEP = 14;
@@ -226,6 +227,7 @@ export function resolveContextPing(match, byId, x, y, z) {
 
 /** Put a player (back) into the world at the best spawn (step 7). */
 export function spawnPlayer(match, p) {
+  clearPvsTarget(match, p);
   const s = p.state;
   s.team = p.room.team;
   const sp = pickSpawn(match, p);

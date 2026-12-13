@@ -24,6 +24,7 @@ import { createBomb, stepBomb, dropBomb, bombInfo } from './bomb.js';
 import { stepRevives, bleedOutOnLeave } from './revive.js';
 import { bountyOnLeave } from './bounty.js';
 import { botDifficulty } from './accounts/rating.js';
+import { clearPvsTarget } from './pvs.js';
 
 /** @typedef {import('../shared/types.js').GameEvent} GameEvent */
 /** @typedef {import('../shared/types.js').MatchInfo} MatchInfo */
@@ -228,6 +229,7 @@ export class Match {
   removePlayer(id) {
     const p = this.players.get(id);
     if (!p) return;
+    clearPvsTarget(this, p);
     // MOST WANTED: a holder who leaves takes no bounty with it (6.4 "Bounty"; after the result nothing moves).
     if (this.phase !== PHASE.POST) bountyOnLeave(this, p);
     // A downed player who leaves bleeds out on the spot, credited to whoever dropped them (6.4 Revive).
@@ -319,6 +321,7 @@ export class Match {
 
   /** Release everything but the result (and the phase): the room may keep a finished match for its summary. */
   dispose() {
+    for (const p of this.players.values()) clearPvsTarget(this, p);
     for (const p of this.players.values()) {
       try {
         p.brain?.dispose();

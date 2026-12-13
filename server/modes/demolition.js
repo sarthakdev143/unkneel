@@ -9,6 +9,7 @@
 
 import { TEAM } from '../../shared/constants.js';
 import { assignCarrier, dropBomb, BOMB_STATE } from '../bomb.js';
+import { assignTeam } from './assignTeam.js';
 
 /** Reused by getWinner (called every live tick): read it, never keep it. */
 const _winner = { done: false, reason: 'time', draw: false, winnerTeam: TEAM.NONE, winnerId: 0 };
@@ -53,35 +54,7 @@ export const demolition = {
   /** The match is a series of rounds (6.8). */
   rounds: true,
 
-  /**
-   * The team a new player joins: the smaller team. Level teams are split by
-   * who is behind in a running match, then by who has fewer humans, and
-   * ALPHA takes what is still a tie. Players still on their summary are not
-   * on the field and do not count (as in Room.teamSize).
-   * @param {import('../room.js').Room} room @param {any} player the Room's record for the newcomer
-   * @returns {number} TEAM.ALPHA or TEAM.BRAVO
-   */
-  assignTeam(room, player) {
-    let a = 0;
-    let b = 0;
-    let humansA = 0;
-    let humansB = 0;
-    for (const p of room.players.values()) {
-      if (p === player || p.onSummary) continue;
-      if (p.team === TEAM.ALPHA) {
-        a++;
-        if (!p.isBot) humansA++;
-      } else if (p.team === TEAM.BRAVO) {
-        b++;
-        if (!p.isBot) humansB++;
-      }
-    }
-    if (a !== b) return b < a ? TEAM.BRAVO : TEAM.ALPHA;
-    const scores = room.match && !room.match.ended ? room.match.teamScores : null;
-    if (scores && scores[0] !== scores[1]) return scores[1] < scores[0] ? TEAM.BRAVO : TEAM.ALPHA;
-    if (!player.isBot && humansA !== humansB) return humansB < humansA ? TEAM.BRAVO : TEAM.ALPHA;
-    return TEAM.ALPHA;
-  },
+  assignTeam,
 
   /** @param {{id:number, team:number}} a @param {{id:number, team:number}} b two PlayerStates */
   isEnemy(a, b) {

@@ -6,8 +6,13 @@ import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { validateMessage } from '../server/validate.js';
 import { initMaps } from '../shared/maps/index.js';
-import { QUICK_PLAY_MODES, MODE_IDS, DEFAULT_SCORE_LIMIT } from '../shared/constants.js';
+import { QUICK_PLAY_MODES, MODE_IDS, DEFAULT_SCORE_LIMIT, TEAM } from '../shared/constants.js';
 import { C2S } from '../shared/protocol.js';
+import { selectableMaps, defaultMapId } from '../shared/maps/index.js';
+import { RoomManager } from '../server/roomManager.js';
+import { classic } from '../server/modes/classic.js';
+import { demolition } from '../server/modes/demolition.js';
+import { stronghold } from '../server/modes/stronghold.js';
 
 before(async () => {
   await initMaps({ build: true });
@@ -79,4 +84,27 @@ test('a pool seats nobody in another mode\'s match, and the room it opens plays 
   manager.handle(c2, { t: C2S.QUICK_PLAY, name: 'Gamma', mode: 'sitehold' });
   assert.ok(c2.roomCode, c2.errors.map((e) => e.code).join());
   assert.notEqual(c2.roomCode, a.roomCode, 'another pool never seats in it');
+});
+
+test('Quick Play deals every competitive map once per shuffled cycle and avoids an immediate repeat', () => {
+  const expected = selectableMaps().map((m) => m.id);
+  const manager = new RoomManager({ random: () => 0.42 });
+  const dealt = Array.from({ length: expected.length }, () => manager._quickPlayMap());
+  assert.notEqual(dealt[0], defaultMapId(), 'the cycle starts at a shuffled position, not always Drydock');
+  assert.deepEqual([...dealt].sort(), [...expected].sort(), 'one of each map, including maps after Drydock');
+  assert.equal(new Set(dealt).size, expected.length);
+  const previous = dealt.at(-1);
+  const next = manager._quickPlayMap(previous);
+  assert.notEqual(next, previous, 'the map just played is not dealt again');
+});
+
+test('a tied human team assignment is an injected 50/50 toss in every team mode', () => {
+  for (const random of [0, 0.499999, 0.5, 0.999999]) {
+    const room = { players: new Map(), match: null, manager: { random: () => random } };
+    const player = { isBot: false, onSummary: false };
+    const expected = random < 0.5 ? TEAM.ALPHA : TEAM.BRAVO;
+    for (const mode of [classic, demolition, stronghold]) assert.equal(mode.assignTeam(room, player), expected, `${mode.id} at ${random}`);
+  }
+  const room = { players: new Map([[1, { team: TEAM.ALPHA, isBot: false }], [2, { team: TEAM.ALPHA, isBot: false }]]), match: null, manager: { random: () => { throw new Error('not a tie'); } } };
+  for (const mode of [classic, demolition, stronghold]) assert.equal(mode.assignTeam(room, { isBot: false }), TEAM.BRAVO, `${mode.id} still balances population first`);
 });

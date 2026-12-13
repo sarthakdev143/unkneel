@@ -10,7 +10,7 @@ import {
   packPlayerState, packPublicFromState, packSmoke, packScoreRow, packBombInfo, encodeEvents, writeSnapshot, SNAPSHOT_HISTORY, PLAYER_STATE_WIRE_LENGTH,
 } from '../shared/protocol.js';
 import { bombInfo } from './bomb.js';
-import { canSeePlayer } from './pvs.js';
+import { canSeePlayer, clearPvsTarget } from './pvs.js';
 import { ByteWriter } from '../shared/wire.js';
 import { playerFlags } from '../shared/playerState.js';
 import { stepPosture, resetPosture } from '../shared/sim/posture.js';
@@ -194,6 +194,7 @@ export function sendSnapshots(match) {
       const conn = p.room.conn;
       if (!conn) continue;
       if (p.snapConn !== conn) {
+        clearPvsTarget(match, p);
         // A history belongs to one socket: its frame numbers mean nothing on another.
         p.snapConn = conn;
         for (const slot of p.snapHist) if (slot) slot.seq = 0;

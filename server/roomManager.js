@@ -7,6 +7,7 @@ import {
   C2S, S2C, sanitizeName, normalizeRoomCode, normalizeSquadCode, generateRoomCode, defaultRoomSettings, applyRoomSettings,
 } from '../shared/protocol.js';
 import { availableMapIds, defaultMapId, selectableMaps } from '../shared/maps/index.js';
+import { createMapBag } from './mapBag.js';
 import { serverNow } from './clock.js';
 import { SILENT_LOG } from './log.js';
 import { RequestBudget } from './limits.js';
@@ -76,8 +77,8 @@ export class RoomManager {
     this._joins = new RequestBudget(JOIN_PER_CONNECTION, JOIN_PER_ADDRESS);
     /** Set while a request is handled when it ran into one of those budgets (handle() reports it as a violation). */
     this._overBudget = false;
-    /** Whose turn it is among the selectable maps for the next new Quick Play room (the default map first). */
-    this._mapTurn = Math.max(0, selectableMaps().findIndex((m) => m.id === defaultMapId()));
+    /** Every healthy competitive map is dealt once per shuffled cycle. */
+    this._mapBag = createMapBag(this.random, () => selectableMaps().map((m) => m.id));
   }
 
   get size() {
@@ -255,18 +256,9 @@ export class RoomManager {
     return conn.squad;
   }
 
-  /**
-   * The map of the next new Quick Play room: the selectable maps take turns, and a player coming
-   * from a match does not get its map again straight away.
-   * @param {string} [avoid] the map just played
-   * @returns {string}
-   */
+  /** A shuffled competitive map, avoiding the map just played when another is healthy. */
   _quickPlayMap(avoid = '') {
-    const maps = selectableMaps().map((m) => m.id);
-    if (maps.length === 0) return defaultMapId();
-    let id = maps[this._mapTurn++ % maps.length];
-    if (id === avoid && maps.length > 1) id = maps[this._mapTurn++ % maps.length];
-    return id;
+    return this._mapBag.draw(avoid) || defaultMapId();
   }
 
   /**
@@ -314,7 +306,7 @@ export class RoomManager {
    * A new public room with QUICK_PLAY_BOTS bots, its match started at once. A match that cannot
    * start leaves nobody seated: the room closes again and the player gets the error.
    * @param {string} [avoid] the map the player just played
-   * @param {boolean} [guided] a new profile's guided first match: on the default map (the rotation is not used)
+   * @param {boolean} [guided] a new profile's guided first match, still on the shared shuffled rotation
    * @param {string} [pool] the mode of the new room, with that mode's default score limit
    * @param {boolean} [recruit] a newcomer's fresh room past the guided cap: recruit bots forced (the
    *   room setting, and the rating the bots are aimed from clamped while they are seated), but no
@@ -324,7 +316,7 @@ export class RoomManager {
   _openQuickRoom(conn, name, loadout, avoid = '', guided = false, pool = 'tdm', recruit = false) {
     const quiet = guided || recruit;
     if (!this._mayCreate(conn, quiet)) return quiet ? null : undefined;
-    const mapId = quiet ? defaultMapId() : this._quickPlayMap(avoid);
+    const mapId = this._quickPlayMap(avoid);
     const settings = { ...defaultRoomSettings(defaultMapId()), mapId, botCount: QUICK_PLAY_BOTS, isPublic: true };
     // The new room plays the pool's mode, with that mode's default score limit (2026-12-06).
     settings.mode = pool;
@@ -351,6 +343,7 @@ export class RoomManager {
       if (skill) conn.skill = skill;
     }
     if (err) {
+      this._mapBag.putBack(mapId);
       if (record) room.removePlayer(record.id, 'left');
       if (!room.destroyed) this.destroyRoom(room);
       conn.error(err.code, err.message);
