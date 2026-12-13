@@ -338,6 +338,7 @@ export function resolveMelee(match, attacker, rewindTime) {
     const cosHalf = Math.cos(params.halfAngle);
     let bestA = null;
     let bestD = Infinity;
+    let bestX = 0, bestZ = 0, bestYaw = 0;
     for (const a of match.horde.actors) {
       if (!a.active || !a.alive) continue;
       if (!sampleActor(match.horde, a.id, rewindTime, _aPose) || !_aPose.alive) continue;
@@ -351,14 +352,15 @@ export function resolveMelee(match, attacker, rewindTime) {
       if (d < bestD) {
         bestD = d;
         bestA = a;
+        bestX = _aPose.x; bestZ = _aPose.z; bestYaw = _aPose.yaw;
       }
     }
     if (bestA) {
-      const amount = meleeDamage(kind, s.x, s.z, bestA.x, bestA.z, bestA.yaw);
-      const cx = bestA.x;
-      const cy = bestA.y + bestA.height * 0.5;
-      const cz = bestA.z;
-      match.emit({ type: 'melee', id: attacker.id, hit: HIT_KIND.WORLD, x: cx, y: cy, z: cz, surface: -1, victim: 0, kill: false, kind });
+      // The rewound pose judges the backstab and the reach; the shared melee event names
+      // the swing's own point from the attacker's eye, like the player branch's knife point.
+      const amount = meleeDamage(kind, s.x, s.z, bestX, bestZ, bestYaw);
+      const kill = bestA.hp - amount <= 0;
+      match.emit({ type: 'melee', id: attacker.id, hit: HIT_KIND.WORLD, x: ex + ax * bestD, y: ey + ay * bestD, z: ez + az * bestD, surface: -1, victim: 0, kill, kind });
       damageZombie(match, bestA, attacker.id, amount, ZONE.TORSO, 'knife');
       return;
     }

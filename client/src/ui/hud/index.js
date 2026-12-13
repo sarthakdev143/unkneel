@@ -198,6 +198,8 @@ export function createHud() {
       ctx.events.emit(name, payload);
     },
     isShown: () => shown,
+    /** Register a lazy widget from inside another lazy chunk (the Graveyard plate rides revive.js). */
+    addWidget: (name, factory) => add(name, factory),
     /** Frame time for event handlers: events arrive during game.update, before this frame's hud.update. */
     now: () => (ctx.debug && ctx.debug.frame && ctx.debug.frame.now) || performance.now(),
     /** The level stamp holds the progression lane until then (frame time): the challenge toast waits. */

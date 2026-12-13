@@ -12,6 +12,17 @@
 .hud-board__table.is-zombies .hud-board__stat--ping {
   display: none;
 }
+/* The touch Interact button (built by zombies.js, shown only near a machine). */
+.hud-touch__button--interact {
+  min-width: 44px;
+  min-height: 44px;
+  left: calc(100% - 256px);
+  top: 16px;
+  display: none;
+}
+.is-vending-near .hud-touch__button--interact {
+  display: block;
+}
 
 .hud-zombies {
   position: absolute;
@@ -59,6 +70,10 @@
 }
 .hud-zombies__perk.is-on {
   display: inline-block;
+}
+.hud-zombies__caption {
+  color: var(--hud-ink-dim, #9a958a);
+  font-style: italic;
 }
 .hud-zombies__hint {
   display: none;

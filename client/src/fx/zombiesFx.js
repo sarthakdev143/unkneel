@@ -15,6 +15,7 @@ export function wireZombieFx(ctx, peers, P, env, getScale, blasts) {
   const zfx = createZombiesFx(P, env, getScale, blasts, {
     scene: ctx.engine?.scene || null,
     getClouds: () => ctx.game?.getZombiesState?.()?.clouds || [],
+    getEnemies: () => ctx.game?.getZombiesState?.()?.enemies || [],
     screenFlash: (intensity, seconds) => peers?.screen?.flash?.(intensity, seconds),
     reducedFlash: () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,
   });
@@ -145,7 +146,7 @@ export function createZombiesFx(P, env, getScale, blasts, deps = {}) {
       switch (name) {
         case 'grave_warn':
           lightAt(x, y, z);
-          burst(x, y, z, 14, KIND.DUST, [0.45, 0.37, 0.26], 0.8, 0.3, 0.7);
+          burst(x, y, z, 14, KIND.DUST, [0.45, 0.37, 0.26], 0.8, 0.3, 2); // the grave dirt hangs 2 s
           ring(x, y, z, 4.5, 0.6, 0.9, 0xd8c49a);
           break;
         case 'slam_warn':
@@ -172,6 +173,7 @@ export function createZombiesFx(P, env, getScale, blasts, deps = {}) {
         case 'zkill':
           lightAt(x, y + 0.8, z);
           burst(x, y, z, 10, KIND.DUST, [0.42, 0.34, 0.24], 0.7, 0.3, 0.6);
+          if (cue.value) blasts.frag(x, y + 0.8, z); // headshot kills earn the blast
           break;
         case 'nuke':
           nukeT = 0;
@@ -234,6 +236,14 @@ export function createZombiesFx(P, env, getScale, blasts, deps = {}) {
             blasts.smokePop(c.x, c.y, c.z);
           }
         }
+      }
+      // Hellfire embers: the snapshot's burn bit (flags & 4) sheds sparks off the actor.
+      for (const e of deps.getEnemies?.() || []) {
+        if (!(e.flags & 4)) continue;
+        const a = rand() * TAU;
+        P.emit(KIND.EMBER, e.x + (rand() - 0.5) * 0.7, e.y + 0.9, e.z + (rand() - 0.5) * 0.7,
+          Math.cos(a) * 0.4, 1.2 + rand(), Math.sin(a) * 0.4,
+          0.12, 2.2, 0.5 + rand() * 0.4, 1, 0.55, 0.15, 0.9, 0);
       }
       primed = true;
       for (const id of [...seenClouds]) {

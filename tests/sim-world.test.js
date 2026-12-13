@@ -587,6 +587,7 @@ test('traceBullet on testrange: wood and sheet metal pass, plaster depends on th
     return !trace.stopped;
   };
   for (const def of WEAPON_LIST) {
+    if (def.id === 'hydra') continue; // penPower 0 by design (CONTRACT 13.2): the rocket never penetrates walls
     assert.equal(through(2.5, 5.5, def), true, `${def.id} passes 100 mm of wood`);
     assert.equal(through(6.5, 9.5, def), true, `${def.id} passes sheet metal`);
     // 200 mm plaster costs 0.5: only the weapons with clearly more power than that get through.

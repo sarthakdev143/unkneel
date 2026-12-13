@@ -34,6 +34,7 @@ export function createZombieAudio(deps) {
   const raspTimers = new Map();
   let lastWave = 0;
   let bossSeen = false;
+  let wave1Rang = false;
   let disposed = false;
 
   function playAt(id, x, y, z, gain, rate) {
@@ -71,11 +72,17 @@ export function createZombieAudio(deps) {
         raspTimers.clear();
         lastWave = 0;
         bossSeen = false;
+        wave1Rang = false;
         return;
       }
-      // Wave bell: the wave number advancing out of an intermission rings once.
+      // Wave bell: the wave number advancing out of an intermission rings once — wave 1
+      // included, rung on the first sighting of its dead rather than the counter ticking.
       const wave = state.waveInfo?.wave || 0;
       if (wave > lastWave && lastWave > 0) playFlat(BELL_ID, 0.8, 1);
+      if (wave === 1 && !wave1Rang && (state.enemies?.length || 0) > 0) {
+        wave1Rang = true;
+        playFlat(BELL_ID, 0.8, 1);
+      }
       if (wave > 0) lastWave = wave;
 
       const listener = deps.getListener?.() || { x: 0, y: 0, z: 0 };
@@ -112,6 +119,7 @@ export function createZombieAudio(deps) {
       raspTimers.clear();
       lastWave = 0;
       bossSeen = false;
+      wave1Rang = false;
     },
 
     dispose() {

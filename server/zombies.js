@@ -57,7 +57,7 @@ export function createHorde(match) {
   return {
     match, entry, actors, frames, head: -1, frameSize: 0,
     nextId: 1, nextCloudId: 1, nextRocketId: 1, cueSeq: 0,
-    cues: [], clouds: [], rockets: [], pendingHits: [], pendingBlasts: [], shotReveals: new Map(),
+    cues: [], clouds: [], rockets: [], pendingHits: [], pendingBlasts: [], shotReveals: new Map(), life: new Map(),
     activeCount: 0, suppressCloud: false,
   };
 }
@@ -110,6 +110,8 @@ export function spawnActor(match, kind, x, y, z, wave) {
   a.actionUntil = 0;
   a.flags = 0;
   a.spawnedAt = match.time;
+  horde.life.set(a.id, { spawn: match.time, death: 0 });
+  if (horde.life.size > 1024) horde.life.delete(horde.life.keys().next().value);
   a.burnUntil = 0;
   a.burnOwner = 0;
   a.burnCause = '';
@@ -128,6 +130,8 @@ export function releaseActor(horde, a) {
   a.alive = false;
   a.route.clear();
   horde.activeCount--;
+  const life = horde.life?.get(a.id);
+  if (life && !life.death) life.death = horde.match.time;
 }
 
 function standingSurvivors(match) {
@@ -233,11 +237,11 @@ function resolveWindup(match, a, survivors) {
   a.flags &= ~2;
   const victim = match.players.get(w.victimId);
   if (!victim || !victim.hasEntity || !victim.state.alive || victim.state.downed) return;
-  const reach = a.kind === 'undertaker' ? 2.3 : 1.75;
+  const reach = a.kind === 'undertaker' ? 2.0 : 1.45;
   const dx = victim.state.x - a.x;
   const dy = victim.state.y - a.y;
   const dz = victim.state.z - a.z;
-  if (dx * dx + dy * dy + dz * dz > reach * reach) return;
+  if (dx * dx + dy * dy + dz * dz > reach * reach || Math.abs(dy) > 1) return;
   if (!match.world.lineOfSight(a.x, a.y + a.height * 0.6, a.z, victim.state.x, victim.state.y + 1.0, victim.state.z)) return;
   const st = zombieStats(a.kind, 1);
   match.horde.pendingHits.push({ victimId: victim.id, amount: st.dmg, sx: a.x, sy: a.y + 1.2, sz: a.z, knock: false });
@@ -268,6 +272,12 @@ function specialTick(match, a, survivors) {
       }
       if (affected.length) {
         let bestSelf = affected[0].id;
+        let bestSelfD = Infinity;
+        for (const p of affected) {
+          const s = p.state;
+          const dd = (s.x - a.x) * (s.x - a.x) + (s.y - a.y) * (s.y - a.y) + (s.z - a.z) * (s.z - a.z);
+          if (dd < bestSelfD) { bestSelfD = dd; bestSelf = p.id; }
+        }
         let bestD = Infinity;
         for (const s of match.horde.actors) {
           if (!s.active || s === a) continue;
@@ -317,7 +327,9 @@ function stepActor(match, a, survivors, plansLeft) {
   let speed = a.kind === 'sprinter' && a.running ? 6.2 : st.speed;
   if (now < a.slowUntil) speed *= 0.45;
   if (a.specialPhase === 1) speed = 0;
-  if (a.windup) speed = 0;
+  // The windup roots only the specials (Screamer/Undertaker cast in place); a shambler's
+  // lunge keeps its momentum.
+  if (a.windup && (a.kind === 'screamer' || a.kind === 'undertaker')) speed = 0;
 
   let dirX = 0;
   let dirZ = 0;
@@ -513,15 +525,18 @@ export function stepHorde(match) {
   }
   // Bloater spore clouds: one global 4 Hz hazard clock, 2 damage per tick of exposure.
   if (match.tick % 15 === 0) {
+    // One exposure tick per survivor however many clouds overlap them.
+    const exposed = new Set();
     for (const c of horde.clouds) {
       if (match.time >= c.until) continue;
       for (const p of match.players.values()) {
-        if (p.room.isBot || !p.hasEntity || !p.state.alive) continue;
+        if (p.room.isBot || !p.hasEntity || !p.state.alive || exposed.has(p.id)) continue;
         const s = p.state;
         const dx = s.x - c.x;
         const dy = s.y - c.y;
         const dz = s.z - c.z;
         if (dx * dx + dy * dy + dz * dz <= 12.25) {
+          exposed.add(p.id);
           horde.pendingHits.push({ victimId: p.id, amount: 2, sx: c.x, sy: c.y + 1, sz: c.z, knock: false });
         }
       }
@@ -562,6 +577,10 @@ function recordActors(match) {
  */
 export function sampleActor(horde, id, time, out) {
   if (!horde || horde.frameSize === 0) return false;
+  // Outside the actor's life there is no pose to sample (frames are a ring; the pooled
+  // slot's current life span is the bound).
+  const life = horde.life?.get(id);
+  if (life && (time < life.spawn || (life.death > 0 && time > life.death))) return false;
   let newer = null;
   for (let k = 0; k < horde.frameSize; k++) {
     const f = horde.frames[(horde.head - k + ACTOR_FRAMES) % ACTOR_FRAMES];
@@ -571,22 +590,15 @@ export function sampleActor(horde, id, time, out) {
         return -1;
       };
       const i = slotOf(f);
-      if (i < 0) {
-        if (!newer) return false;
-        const j = slotOf(newer);
-        if (j < 0) return false;
-        writeActor(newer, j, newer, j, 0, out);
-        return out.alive;
-      }
+      // Outside [spawn, death] there is no pose: before the spawn frame the actor did not
+      // exist, and after its last living frame it is gone (M15 review).
+      if (i < 0) return false;
       if (!newer || f.time >= time) {
         writeActor(f, i, f, i, 0, out);
         return out.alive;
       }
       const j = slotOf(newer);
-      if (j < 0) {
-        writeActor(f, i, f, i, 0, out);
-        return out.alive;
-      }
+      if (j < 0) return false; // died (or retired) between the frames: no pose past the last living one
       const span = newer.time - f.time;
       writeActor(f, i, newer, j, span > 0 ? (time - f.time) / span : 0, out);
       return out.alive;
@@ -619,14 +631,14 @@ export function damageZombie(match, a, byId, amount, zone, cause) {
   if (!horde || !a || !a.active || !a.alive || !(amount > 0) || !Number.isFinite(amount)) return 0;
   const applied = Math.min(amount, a.hp);
   a.hp -= applied;
-  if (zone !== ZONE.HEAD) pushCue(horde, 'zhit', a.id, byId || 0, a.x, a.y + 1.2, a.z, Math.round(applied));
+  if (!horde.suppressCues) pushCue(horde, 'zhit', a.id, byId || 0, a.x, a.y + 1.2, a.z, Math.round(applied));
   if (a.hp > 0) return applied;
   // Death settles before effects.
   a.alive = false;
   a.flags = 0;
   a.windup = null;
   const headshot = zone === ZONE.HEAD;
-  pushCue(horde, 'zkill', a.id, byId || 0, a.x, a.y + 1.2, a.z, headshot ? 1 : 0);
+  if (!horde.suppressCues) pushCue(horde, 'zkill', a.id, byId || 0, a.x, a.y + 1.2, a.z, headshot ? 1 : 0);
   if (a.kind === 'bloater' && !horde.suppressCloud) {
     if (horde.clouds.length >= 18) {
       let oldest = 0;
@@ -635,7 +647,7 @@ export function damageZombie(match, a, byId, amount, zone, cause) {
     }
     horde.clouds.push({ id: horde.nextCloudId++, x: a.x, y: a.y, z: a.z, until: match.time + 4000 });
   }
-  horde.suppressCloud = false;
+  if (!horde.suppressCloudHold) horde.suppressCloud = false;
   match.mode?.onZombieKilled?.(match, a, byId || 0, zone, cause);
   releaseActor(horde, a);
   return applied;

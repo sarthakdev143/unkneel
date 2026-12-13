@@ -152,6 +152,7 @@ test('vending: range, funds and owned refusals charge nothing; an exact retry re
   const msg = (over = {}) => ({ matchId: h.match.matchId, requestId: 1, machineId: 'vending_perks', itemId: 'overclock', ...over });
   const me = h.player(a);
   me.survival.scrap = 0;
+  Object.assign(me.state, { x: 120, y: 0, z: 120 }); // deterministically out of every machine's radius
   const far = buyVending(h.match, me, msg(), conn);
   assert.equal(far.code, 'range', 'too far from the machine');
   atPerksMachine(h, a, 100);

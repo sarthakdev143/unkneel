@@ -11,8 +11,8 @@ const TOUCH_BUTTONS = [
   ['chat_all', 'Chat', 'chat'],
   // The contextual ping (same INPUT_ACTION routing): one slot left of chat in the top cluster.
   ['ping', 'Ping', 'ping'],
-  // Graveyard vending (M14): the contextual Interact, shown only within hint range of a machine.
-  ['interact', 'Vending', 'interact'],
+  // The Graveyard Interact button is built by the lazy zombies HUD widget (hud/zombies.js),
+  // so neither it nor its glyph rides the first load.
 ];
 
 /**
@@ -71,11 +71,6 @@ export const TOUCH_GLYPHS = {
     ['path', { d: 'M12 2.8 19 10l-7 7.2L5 10Z' }],
     ['circle', { cx: 12, cy: 10, r: 2.2 }],
     ['path', { d: 'M12 17.2V21' }],
-  ],
-  // Interact is the vending cabinet: a box, its lit window and its delivery slot.
-  interact: [
-    ['rect', { x: 6, y: 3, width: 12, height: 18, rx: 1.5 }],
-    ['path', { d: 'M9.5 6.5h5v3.5h-5zM9.5 14h5' }],
   ],
 };
 

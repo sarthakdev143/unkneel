@@ -133,7 +133,7 @@ export const CATEGORY = Object.freeze({
  * 7.5 dB under.
  */
 export const WEAPON_LEVEL = Object.freeze({
-  sniper: 0.65, dmr: 0.61, shotgun: 0.5, br: 0.57, lmg: 0.53, revolver: 0.56, ar: 0.65, smg: 0.57, pistol: 0.5, launcher: 0.55,
+  sniper: 0.65, dmr: 0.61, shotgun: 0.5, br: 0.57, lmg: 0.53, revolver: 0.56, ar: 0.65, smg: 0.57, pistol: 0.5,
 });
 
 /**
@@ -141,7 +141,7 @@ export const WEAPON_LEVEL = Object.freeze({
  * reverb send. A long rifle rolls around the valley; a pistol barely does.
  */
 export const WEAPON_TAIL = Object.freeze({
-  sniper: 1.3, dmr: 1.25, shotgun: 1.15, br: 1.1, lmg: 1.05, revolver: 1.05, ar: 1, smg: 0.8, pistol: 0.75, launcher: 1.35,
+  sniper: 1.3, dmr: 1.25, shotgun: 1.15, br: 1.1, lmg: 1.05, revolver: 1.05, ar: 1, smg: 0.8, pistol: 0.75,
 });
 
 /** Seconds over which a shooter's recent rounds are remembered by tailFeed. */
@@ -158,7 +158,7 @@ export function tailFeed(heat) {
 
 /** How much further than an assault rifle a weapon class carries (scales ref / max). */
 export const WEAPON_REACH = Object.freeze({
-  sniper: 1.35, dmr: 1.25, shotgun: 1.05, br: 1.15, lmg: 1.15, revolver: 1, ar: 1, smg: 0.8, pistol: 0.75, launcher: 1.3,
+  sniper: 1.35, dmr: 1.25, shotgun: 1.05, br: 1.15, lmg: 1.15, revolver: 1, ar: 1, smg: 0.8, pistol: 0.75,
 });
 
 /**

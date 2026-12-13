@@ -318,9 +318,9 @@ export class RoomManager {
   _openQuickRoom(conn, name, loadout, avoid = '', guided = false, pool = 'tdm', recruit = false) {
     const quiet = guided || recruit;
     if (!this._mayCreate(conn, quiet)) return quiet ? null : undefined;
-    // A newcomer's guided first match is always the default map (6.1): the shuffled bag
-    // serves ordinary Quick Play only, so the first-ever match teaches on familiar ground.
-    const mapId = guided ? defaultMapId() : this._quickPlayMap(avoid);
+    // Every Quick Play room, guided first matches included, draws its map from the shared
+    // shuffled bag (CONTRACT 4.2): a failed start returns the draw below.
+    const mapId = this._quickPlayMap(avoid);
     const settings = { ...defaultRoomSettings(defaultMapId()), mapId, botCount: QUICK_PLAY_BOTS, isPublic: true };
     // The new room plays the pool's mode, with that mode's default score limit (2026-12-06).
     settings.mode = pool;

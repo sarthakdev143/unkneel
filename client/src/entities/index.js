@@ -132,12 +132,10 @@ export function createCharacters() {
   let flashlight = null, beamCtl = null;
   // Headlamp horror-style: always on for Graveyard survivors and on any midnight map, toggle elsewhere (in flashlight.js).
   let zombieHost = null;
-  function loadZombieScene(match) {
-    return import('./zombies.js').then(
-      (m) => { zombieHost = m.zombieHost(); return m.loadZombieScene(ctx, match); },
-      (err) => ctx?.debug?.reportError?.('characters.zombies', err),
-    );
-  }
+  const loadZombieScene = (match) => import('./zombies.js').then(
+    (m) => { zombieHost = m.zombieHost(); return m.loadZombieScene(ctx, match); },
+    (err) => ctx?.debug?.reportError?.('characters.zombies', err),
+  );
   function loadSiteScene() {
     siteSceneLoad ||= import('./siteMarker.js').then(
       (m) => {

@@ -13,7 +13,7 @@ import { getEyePos } from '../shared/pose.js';
 import { maxHealth, fireIntervalFor } from '../shared/ballistics.js';
 import { siteInfo } from './modes/stronghold.js';
 import { clampPingPoint } from '../shared/ping.js';
-import { PERK_BIT } from '../shared/constants.js';
+import { PERK_BIT, VENDING_MACHINES } from '../shared/constants.js';
 import { pushCue, launchRocket } from './zombies.js';
 import { dirFromAngles } from '../shared/math.js';
 
@@ -263,9 +263,52 @@ export function resolveContextPing(match, byId, x, y, z) {
     if (match.world && !match.world.lineOfSight(_pingEye.x, _pingEye.y, _pingEye.z, other.state.x, other.state.y + 1.4, other.state.z)) continue;
     return { ...point, kind: 'enemy' };
   }
+  // Graveyard: a seen actor pings as an enemy; a vending anchor pings as loot (order
+  // revive > enemy > defend > loot > point is kept).
+  if (match.mode?.id === 'zombies' && match.horde) {
+    for (const a of match.horde.actors) {
+      if (!a.active || !a.alive) continue;
+      const dx = a.x - point.x;
+      const dy = a.y + a.height * 0.5 - point.y;
+      const dz = a.z - point.z;
+      if (dx * dx + dy * dy + dz * dz > r2) continue;
+      if (match.world && !match.world.lineOfSight(_pingEye.x, _pingEye.y, _pingEye.z, a.x, a.y + a.height * 0.5, a.z)) continue;
+      return { ...point, kind: 'enemy' };
+    }
+  }
+  // Graveyard (M15 review): a seen actor pings enemy; the enemy kind requires sight.
+  if (match.mode?.id === 'zombies' && match.horde) {
+    for (const a of match.horde.actors) {
+      if (!a.active || !a.alive) continue;
+      const dx = a.x - point.x;
+      const dy = a.y + 0.9 - point.y;
+      const dz = a.z - point.z;
+      if (dx * dx + dy * dy + dz * dz > r2) continue;
+      if (match.world && !match.world.lineOfSight(_pingEye.x, _pingEye.y, _pingEye.z, a.x, a.y + 0.9, a.z)) continue;
+      return { ...point, kind: 'enemy' };
+    }
+  }
   const mapDef = match.mapDef;
   if (mapDef?.sites?.some((site) => inRect(point, site))) return { ...point, kind: 'defend' };
   if (match.mode?.id === 'sitehold' && match.siteControl && inRect(point, siteInfo(match))) return { ...point, kind: 'defend' };
+  if (match.mode?.id === 'zombies') {
+    for (const m of VENDING_MACHINES) {
+      const [ax, ay, az] = m.anchor;
+      const dx = ax - point.x;
+      const dy = ay + 1.2 - point.y;
+      const dz = az - point.z;
+      if (dx * dx + dy * dy + dz * dz <= 10.24) return { ...point, kind: 'loot' };
+    }
+  }
+  if (match.mode?.id === 'zombies') {
+    for (const m of VENDING_MACHINES) {
+      const a = m.anchor;
+      const dx = a[0] - point.x;
+      const dy = a[1] + 1.2 - point.y;
+      const dz = a[2] - point.z;
+      if (dx * dx + dy * dy + dz * dz <= 10.24) return { ...point, kind: 'loot' };
+    }
+  }
   for (const drop of match.ammoDrops || []) {
     const dx = drop.x - point.x;
     const dy = drop.y - point.y;
@@ -393,9 +436,16 @@ function runCmd(match, p, cmd) {
     }
     if (out.shot.weapon === 'hydra' && match.mode.id === 'zombies' && match.horde) {
       // Hydra is a real projectile: no hitscan, no pellet ends on the shared fire event.
-      match.emit({ type: 'fire', id: p.id, w: WEAPONS.hydra.index, seq: out.shot.seq, ox: out.shot.ox, oy: out.shot.oy, oz: out.shot.oz, ends: [] });
+      // At the in-flight cap the round is refunded before it is spent (M15 review): no
+      // rocket, no fire event, no lost shell.
       dirFromAngles(_rocketDir, out.shot.yaw, out.shot.pitch);
-      launchRocket(match, p.id, out.shot.ox, out.shot.oy, out.shot.oz, _rocketDir.x * 34, _rocketDir.y * 34, _rocketDir.z * 34);
+      const rocket = launchRocket(match, p.id, out.shot.ox, out.shot.oy, out.shot.oz, _rocketDir.x * 34, _rocketDir.y * 34, _rocketDir.z * 34);
+      if (rocket) {
+        match.emit({ type: 'fire', id: p.id, w: WEAPONS.hydra.index, seq: out.shot.seq, ox: out.shot.ox, oy: out.shot.oy, oz: out.shot.oz, ends: [] });
+      } else if (s.ammo[s.slot] < WEAPONS.hydra.magSize) {
+        s.ammo[s.slot]++;
+        match.mode.captureKit?.(p);
+      }
     } else {
       resolveShot(match, p, out.shot, rewind);
     }

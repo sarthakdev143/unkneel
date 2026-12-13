@@ -8,7 +8,8 @@
 // inside, with a single square root, exactly once.
 
 import * as THREE from 'three';
-import { PERK_BIT } from '../../../shared/constants.js';
+import { PERK_BIT, RAY } from '../../../shared/constants.js';
+import { createRayHit } from '../../../shared/sim/world.js';
 import { EV } from '../../../shared/events.js';
 import { getEyePos } from '../../../shared/pose.js';
 import { dirFromAngles } from '../../../shared/math.js';
@@ -33,6 +34,14 @@ export function wireFlashlight(ctx) {
 
 const _eye = { x: 0, y: 0, z: 0 };
 const _dir = { x: 0, y: 0, z: -1 };
+const _clearHit = createRayHit();
+
+/** Distance from the eye to the first obstruction along the aim (the Low cone's reach). */
+function clearDistFor(ctx, eye, dir) {
+  const world = ctx?.world;
+  if (!world?.raycast) return Infinity;
+  return world.raycast(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, 3.5, RAY.OBJECT, _clearHit) ? _clearHit.t : Infinity;
+}
 
 /**
  * One frame of the headlamp from the live game (called by entities/index.js): always on for
@@ -67,7 +76,7 @@ export function beamUpdate(ctx, fl, dyn, nightMap, dt) {
     uv: ((st.perks || 0) & PERK_BIT.UV_LIGHT) !== 0,
     t: dyn.t,
     minDist,
-    clearDist: Infinity,
+    clearDist: clearDistFor(ctx, _eye, _dir),
     low: ctx.engine.getQuality?.().preset === 'low',
     reducedFlash: !!ctx.settings?.get?.('reducedFlashes') || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,
   });
@@ -154,3 +163,4 @@ export function createFlashlight(lights, scene) {
     },
   };
 }
+        

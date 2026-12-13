@@ -46,7 +46,7 @@ export function waveInfoOf(match) {
   return {
     wave: d.wave,
     intermissionMs: Math.max(0, Math.round(d.intermissionUntil - match.time)),
-    remaining: d.reserves + (horde ? horde.activeCount : 0),
+    remaining: d.reserves + (d.pendingKinds?.length || 0) + (horde ? horde.activeCount : 0),
     nukeAt: d.nukeAt || 0,
     bossHp,
     bossMaxHp,
@@ -63,6 +63,7 @@ function openIntermission(match, wave) {
   d.intermissionUntil = match.time + 12000;
   d.stuckSince = 0;
   d.pendingGrave = null;
+  d.pendingKinds = [];
 }
 
 function rollKind(match, wave) {
@@ -103,7 +104,7 @@ function trySpawn(match) {
   const d = match.zombies;
   const horde = match.horde;
   const now = match.time;
-  if (d.reserves <= 0 || horde.activeCount >= ZOMBIE_CAP) return false;
+  if ((d.pendingKinds?.length || 0) === 0 && d.reserves <= 0 || horde.activeCount >= ZOMBIE_CAP) return false;
   const anchors = match.mapDef.spawns.bravo || [];
   if (!anchors.length) return false;
   const order = shuffledIndices(match, anchors.length);
@@ -170,13 +171,19 @@ function trySpawn(match) {
     if (!pick) return false;
   }
   let kind;
-  if (d.wave % 5 === 0 && !d.bossSpawned) {
-    kind = ZOMBIE_KIND.UNDERTAKER;
-    d.bossSpawned = true;
-  } else kind = rollKind(match, d.wave);
+  const pending = (d.pendingKinds && d.pendingKinds.length) ? d.pendingKinds[0] : null;
+  const isBoss = !pending && d.wave % 5 === 0 && !d.bossSpawned;
+  if (pending) kind = pending.kind;
+  else if (isBoss) kind = ZOMBIE_KIND.UNDERTAKER;
+  else kind = rollKind(match, d.wave);
   const a = spawnActor(match, kind, pick.x, pick.y, pick.z, d.wave);
   if (!a) return false;
-  d.reserves--;
+  if (pending) {
+    d.pendingKinds.shift();
+    a.hp = Math.max(1, Math.round(a.maxHp * (pending.hpFrac ?? 1))); // the retired dead returns as itself
+  }
+  if (isBoss) d.bossSpawned = true; // only a seated boss spends the wave's one
+  if (!pending) d.reserves--;
   d.spawned++;
   d.lastAnchor = pick.idx;
   d.stuckSince = 0;
@@ -191,11 +198,17 @@ export function settleNuke(match) {
   const buyerId = d.nukeBuyerId || 0;
   d.nukeAt = 0;
   horde.suppressCloud = true;
+  horde.suppressCloudHold = true;
   horde.suppressScrap = true;
+  horde.noCredit = true;
+  horde.suppressCues = true;
   const targets = horde.actors.filter((a) => a.active && a.alive);
   for (const a of targets) damageZombie(match, a, buyerId, Math.max(9999, a.hp), ZONE.TORSO, 'zombie');
   horde.suppressCloud = false;
+  horde.suppressCloudHold = false;
   horde.suppressScrap = false;
+  horde.noCredit = false;
+  horde.suppressCues = false;
   const buyer = buyerId ? match.players.get(buyerId) : null;
   if (buyer) ensureSurvival(buyer).scrap += 500;
   pushCue(horde, 'nuke', 0, buyerId, 0, 0, 0, targets.length);
@@ -269,7 +282,7 @@ export const zombies = {
     match.zombies = {
       wave: 1, started: true, wiped: false, everHadBody: false,
       intermissionOpen: true, intermissionUntil: match.time + 12000,
-      reserves: 6 + 4, spawned: 0, nextSpawnAt: 0, stuckSince: 0, pendingGrave: null,
+      reserves: 6 + 4, spawned: 0, nextSpawnAt: 0, stuckSince: 0, pendingGrave: null, pendingKinds: [],
       lastAnchor: -1, bossSpawned: false, totalKills: 0, totalRevives: 0,
       nukeAt: 0, nukeBuyerId: 0,
     };
@@ -294,7 +307,8 @@ export const zombies = {
     } else if (s.sidearmId) {
       p.state.weapons[1] = s.sidearmId;
     }
-    if (s.hydraAmmo && p.state.weapons[0] === 'hydra') {
+    if (s.hydraAmmo) {
+      p.state.weapons[0] = 'hydra';
       p.state.ammo[0] = s.hydraAmmo.ammo;
       p.state.reserve[0] = s.hydraAmmo.reserve;
     }
@@ -327,7 +341,7 @@ export const zombies = {
     const d = match.zombies;
     if (d) d.totalKills++;
     const by = byId ? match.players.get(byId) : null;
-    if (by && !by.room.isBot) {
+    if (by && !by.room.isBot && !match.horde.noCredit) {
       const s = ensureSurvival(by);
       s.kills++;
       if (zone === ZONE.HEAD) s.headshots++;
@@ -342,9 +356,10 @@ export const zombies = {
 
   onActorRetired(match, a) {
     const d = match.zombies;
-    if (d) d.reserves++;
+    // Exact re-queue (M15 review): the same kind at the same HP fraction comes back from
+    // the pending list — never a fresh generic reserve that could roll a different kind.
+    if (d) (d.pendingKinds ??= []).push({ kind: a.kind, hpFrac: a.maxHp > 0 ? a.hp / a.maxHp : 1 });
     clearPvsZombie(match, a.id);
-    void a;
   },
 
   getWinner(match) {
@@ -405,8 +420,12 @@ export const zombies = {
         if (owner && owner.hasEntity && owner.state.alive && !owner.state.downed) {
           const s = owner.state;
           const dist = Math.hypot(s.x - b.x, s.y + 1 - b.y, s.z - b.z);
-          if (dist <= 5.5) {
-            const amount = Math.round(((260 - (200 * dist) / 5.5) * 0.5));
+          // The owner's own splash takes the same exposure test as the horde's (M15 review).
+          let open = 0;
+          if (match.world.lineOfSight(b.x, b.y, b.z, s.x, s.y + 0.2, s.z)) open++;
+          if (match.world.lineOfSight(b.x, b.y, b.z, s.x, s.y + 1, s.z)) open++;
+          if (dist <= 5.5 && open > 0) {
+            const amount = Math.round(((260 - (200 * dist) / 5.5) * 0.5) * (open / 2));
             if (amount > 0) applyDamage(match, owner, owner.id, amount, 'hydra', ZONE.NONE, s.x, s.y + 1, s.z, b.x, b.y, b.z);
           }
         }
@@ -415,24 +434,15 @@ export const zombies = {
     for (const p of match.players.values()) if (p.hasEntity && !p.room.isBot) d.everHadBody = true;
     if (d.wiped) return;
     const now = match.time;
-    if (d.intermissionOpen) {
-      if (now >= d.intermissionUntil && horde.entry.planner) d.intermissionOpen = false;
-      return;
-    }
-    if (d.reserves > 0 && horde.activeCount < ZOMBIE_CAP && now >= (d.nextSpawnAt || 0)) {
-      trySpawn(match);
-    }
-    if (d.reserves === 0 && horde.activeCount === 0 && !(d.nukeAt && now < d.nukeAt)) {
-      waveClear(match);
-      return;
-    }
-    // Wipe: nobody standing (all-down is terminal, solo included).
-    let standing = 0;
-    for (const p of match.players.values()) {
-      if (p.room.isBot || !p.hasEntity || !p.state.alive || p.state.downed) continue;
-      standing++;
-    }
-    if (d.everHadBody && standing === 0) {
+    // Wipe first (M15 review): nobody standing is terminal wherever it falls — never let a
+    // wave-clear or an intermission return swallow the same tick's all-down.
+    const checkWipe = () => {
+      let standing = 0;
+      for (const p of match.players.values()) {
+        if (p.room.isBot || !p.hasEntity || !p.state.alive || p.state.downed) continue;
+        standing++;
+      }
+      if (!d.everHadBody || standing > 0) return false;
       d.wiped = true;
       const rows = [];
       for (const p of match.players.values()) {
@@ -447,7 +457,22 @@ export const zombies = {
         revives: d.totalRevives,
         survivors: rows,
       };
+      return true;
+    };
+    if (checkWipe()) return;
+    if (d.intermissionOpen) {
+      if (now >= d.intermissionUntil && horde.entry.planner) d.intermissionOpen = false;
+      return;
     }
+    if (((d.pendingKinds?.length || 0) > 0 || d.reserves > 0) && horde.activeCount < ZOMBIE_CAP && now >= (d.nextSpawnAt || 0)) {
+      if (!trySpawn(match)) d.nextSpawnAt = now + 250; // failed searches retry at 4 Hz, not every tick
+    }
+    if (d.reserves === 0 && (d.pendingKinds?.length || 0) === 0 && horde.activeCount === 0 && !(d.nukeAt && now < d.nukeAt)) {
+      if (checkWipe()) return;
+      waveClear(match);
+      return;
+    }
+    checkWipe();
   },
 };
 
@@ -492,17 +517,18 @@ export function buyVending(match, p, msg, conn) {
   if (item.id === 'tactical_nuke' && match.horde.activeCount === 0) return done(fail('state'));
   const gunChange = item.id === 'overkill' || item.id === 'hydra' || item.id === 'mystery_crate';
   if (gunChange && (s.reloadPhase !== 0 || s.switchTimer > 0 || s.fireCooldown > 0 || s.cycleTimer > 0 || s.meleeTimer > 0 || s.cookTimer > 0)) return done(fail('busy'));
-  let mysteryPick = null;
+  let mysteryPool = null;
   let mysterySlot = 0;
   if (item.id === 'mystery_crate') {
     mysterySlot = (ledger.perks & PERK_BIT.OVERKILL) !== 0 ? 1 : 0;
     if (s.weapons[mysterySlot] === 'hydra') return done(fail('invalid'));
-    const pool = PRIMARY_IDS.filter((id) => id !== s.weapons[0] && id !== s.weapons[1]);
-    if (!pool.length) return done(fail('owned'));
-    mysteryPick = pool[Math.floor(match.random() * pool.length)];
+    mysteryPool = PRIMARY_IDS.filter((id) => id !== s.weapons[0] && id !== s.weapons[1]);
+    if (!mysteryPool.length) return done(fail('owned'));
   }
   if (ledger.scrap < item.cost) return done(fail('funds'));
   ledger.scrap -= item.cost;
+  // The crate's roll is drawn only once the purchase is paid for: a refused buy spends no RNG.
+  const mysteryPick = mysteryPool ? mysteryPool[Math.floor(match.random() * mysteryPool.length)] : null;
   let granted = item.id;
   const kickHeld = (slot) => {
     if (s.slot === slot) {
@@ -534,11 +560,13 @@ export function buyVending(match, p, msg, conn) {
   } else if (item.id === 'ammo') {
     s.reserve[0] = WEAPONS[s.weapons[0]].reserve;
     s.reserve[1] = WEAPONS[s.weapons[1]].reserve;
+    if (s.weapons[0] === 'hydra') ledger.hydraAmmo = { ammo: s.ammo[0], reserve: s.reserve[0] };
   } else if (item.id === 'mystery_crate') {
     s.weapons[mysterySlot] = mysteryPick;
     s.ammo[mysterySlot] = WEAPONS[mysteryPick].magSize;
     s.reserve[mysterySlot] = WEAPONS[mysteryPick].reserve;
     if (mysterySlot === 1) ledger.gunBId = mysteryPick;
+    if (mysterySlot === 0) ledger.hydraAmmo = null; // slot 0 changed: the Hydra ledger no longer applies
     kickHeld(mysterySlot);
     granted = mysteryPick;
   } else if (item.id === 'tactical_nuke') {

@@ -1252,6 +1252,14 @@ export function applyRoomSettings(base, patch, allowedMapIds) {
   // Botless by construction: entering the mode without a botCount drops the inherited default
   // (an explicit botCount in the patch still fails the pair validation below).
   if (s.mode === MODE.ZOMBIES && !('botCount' in patch)) s.botCount = 0;
+  // Leaving Graveyard without a mapId must not strand the room on the graveyard map (the pair
+  // validation below rejects it): fall back to the first competitive map the server offers.
+  if (base.mode === MODE.ZOMBIES && s.mode !== MODE.ZOMBIES && !('mapId' in patch)) {
+    const fallback = allowedMapIds
+      ? ['drydock', 'sandhaven', 'railyard', 'testrange'].find((id) => allowedMapIds.includes(id)) ?? allowedMapIds.find((id) => id !== 'graveyard')
+      : undefined;
+    if (fallback) s.mapId = fallback;
+  }
   // The rounds of a Demolition match (6.10): 5 or 11. They are the room's setting, and they decide
   // the score limit, so they are read before it.
   if ('rounds' in patch) {

@@ -51,7 +51,7 @@ export function createRevive(hud) {
   if (!zombiesAsked && hud.ctx?.game?.getMatch?.()?.mode === 'zombies') {
     zombiesAsked = true;
     import('./zombies.js').then(
-      (m) => m.createZombies(hud),
+      (m) => hud.addWidget?.('zombies', (hh) => m.createZombies(hh)),
       (err) => hud.ctx?.debug?.reportError?.('hud.zombies', err),
     );
   }

@@ -4,8 +4,9 @@
 // goes through textCell/intCell so steady frames write nothing.
 
 import './hudZombies.css';
-import { PERK_BIT, VENDING_MACHINES, MAX_PLAYERS } from '../../../../shared/constants.js';
-import { h, textCell, intCell, flag } from './util.js';
+import { PERK_BIT, VENDING_MACHINES, MAX_PLAYERS, ZOMBIE_CUES } from '../../../../shared/constants.js';
+import { EV } from '../../../../shared/events.js';
+import { h, svg, textCell, intCell, flag } from './util.js';
 
 export const PERK_BADGES = Object.freeze([
   [PERK_BIT.UV_LIGHT, 'UV'],
@@ -79,6 +80,14 @@ export function zombieBoard(api) {
   return left.used;
 }
 
+/** Restore the PvP column headers after a Graveyard board dressed them (scoreboard.js). */
+export function resetZombieBoard({ left, right, labels }) {
+  for (const tbl of [left, right]) {
+    tbl.headStats.forEach((span, i) => { span.textContent = labels[i]; });
+    tbl.setZombies(false);
+  }
+}
+
 export function createZombies(hud) {
   const el = h('div', 'hud-zombies', hud.top);
   const waveEl = h('div', 'hud-zombies__wave', el);
@@ -90,6 +99,28 @@ export function createZombies(hud) {
   h('span', 'hud-zombies__scrap-label', scrapRow, ' SCRAP');
   const bossEl = h('div', 'hud-zombies__boss', el);
   const setBoss = textCell(bossEl);
+  // Captions for the major cues (M15 review): the dead have no recorded voices yet, so
+  // their shrieks and slams are captioned on the plate instead of only heard.
+  const captionEl = h('div', 'hud-zombies__caption', el);
+  const setCaption = textCell(captionEl);
+  let captionUntil = 0;
+  const CAPTIONS = {
+    sprinter_shriek: '[ shrieking ]',
+    screamer_sonic: '[ screaming ]',
+    slam_warn: '[ the ground trembles ]',
+    slam: '[ a slam ]',
+    grave_warn: '[ the earth stirs ]',
+    nuke_siren: '[ siren ]',
+    nuke: '[ detonation ]',
+    claw: '[ tearing ]',
+    cryo: '[ cold spreading ]',
+  };
+  hud.on?.(EV.ZOMBIE_CUE, (cue) => {
+    const text = CAPTIONS[ZOMBIE_CUES[cue?.code] || ''];
+    if (!text) return;
+    setCaption(text);
+    captionUntil = (hud.now?.() || performance.now()) + 3000;
+  });
   const perkRow = h('div', 'hud-zombies__perks', el);
   const badges = PERK_BADGES.map(([bit, label]) => {
     const node = h('span', 'hud-zombies__perk', perkRow, label);
@@ -98,6 +129,26 @@ export function createZombies(hud) {
   const hintEl = h('div', 'hud-zombies__hint', el, 'H — VENDING');
   const setHint = flag(hintEl, 'is-on');
   const setOn = flag(el, 'is-on');
+  // Interact opens the vending panel (the shell's handler would ride the first load; this
+  // widget only exists in Graveyard matches, so the subscription lives here). The panel
+  // itself closes beyond its 4 m radius, and the server re-checks every buy.
+  hud.on?.(EV.INPUT_ACTION, (p) => {
+    if (p?.action === 'interact' && p.down) hud.emit(EV.UI_OPEN_PANEL, { panel: 'vending' });
+  });
+  // The touch layer's Interact button, created here (lazy chunk) so the first load carries
+  // neither it nor its glyph: appended into the touch controls, shown only near a machine
+  // (the is-vending-near root class below drives its CSS in hudTouch.css).
+  const touchHost = hud.root?.querySelector?.('.hud-touch__controls');
+  if (touchHost && !touchHost.querySelector('[data-touch-action="interact"]')) {
+    const btn = h('button', 'hud-touch__button hud-touch__button--interact', touchHost);
+    btn.type = 'button';
+    btn.setAttribute('aria-label', 'Vending');
+    btn.setAttribute('aria-pressed', 'false');
+    btn.setAttribute('data-touch-action', 'interact');
+    const icon = svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.7', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' }, btn);
+    svg('rect', { x: 6, y: 3, width: 12, height: 18, rx: 1.5 }, icon);
+    svg('path', { d: 'M9.5 6.5h5v3.5h-5zM9.5 14h5' }, icon);
+  }
   // The touch layer's Interact button reads this root class instead of recomputing proximity.
   const setNearRoot = flag(hud.root, 'is-vending-near');
   let lastBadges = -1;
@@ -113,6 +164,10 @@ export function createZombies(hud) {
       setWave(plate.waveLine);
       setScrap(plate.scrap);
       setBoss(plate.bossLine);
+      if (captionUntil && (hud.now?.() || performance.now()) > captionUntil) {
+        captionUntil = 0;
+        setCaption('');
+      }
       setHint(plate.vendingHint);
       const perks = (S.state?.perks || 0) | 0;
       if (perks !== lastBadges) {
@@ -128,6 +183,8 @@ export function createZombies(hud) {
       for (const b of badges) b.set(false);
       setWave('');
       setBoss('');
+      setCaption('');
+      captionUntil = 0;
       setScrap(-1);
     },
   };

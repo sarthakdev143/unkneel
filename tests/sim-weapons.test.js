@@ -171,6 +171,35 @@ test('fire modes: auto repeats while held, semi / bolt / pump fire once per pres
   }
 });
 
+test('hydra: the 1-round special — one shot, an empty reload at its own timings, and no spread cone at all', { skip }, () => {
+  const def = WEAPONS.hydra;
+  assert.deepEqual([def.magSize, def.reserve, def.penPower], [1, 4, 0]);
+  assert.deepEqual([def.hipSpread, def.adsSpread, def.moveSpread, def.adsMoveSpread, def.airSpread], [0, 0, 0, 0, 0], 'every spread cone is zero (M12)');
+
+  const a = actor('hydra');
+  a.step(FIRE, 1);
+  assert.ok(a.out.fired && a.out.shot.weapon === 'hydra', 'one rocket away');
+  assert.equal(a.out.shot.spread, 0, 'the shot carries no spread');
+  assert.deepEqual([a.out.shot.yaw, a.out.shot.pitch], [EAST, 0], 'and leaves exactly down the aim');
+  assert.deepEqual([a.state.ammo[0], a.state.reserve[0]], [0, 4], 'the single round is spent');
+  // A fresh pull on the empty tube: click, and the empty reload starts on the same tick
+  // (the magazine-reload test's pattern: zero the tube, pull once).
+  const b = actor('hydra');
+  b.state.ammo[0] = 0;
+  b.step(FIRE, 1);
+  assert.ok(b.out.dryFire && b.out.reloadStart && !b.out.fired, 'dry fire starts the reload');
+  assert.ok(b.state.reloadEmpty);
+  const t0 = b.tick;
+  b.step(0, ticks(def.reloadEmptyTime) + 5);
+  assert.deepEqual(b.when('reloadInsert', t0), [ticks(def.reloadEmptyAmmoAt)], 'the rocket is seated at reloadEmptyAmmoAt');
+  assert.deepEqual(b.when('reloadEnd', t0), [ticks(def.reloadEmptyTime)], 'and the reload ends at reloadEmptyTime');
+  assert.deepEqual([b.state.ammo[0], b.state.reserve[0]], [1, 3], 'one round back, one reserve spent');
+  // And it fires exactly once more.
+  b.step(FIRE, 1);
+  assert.ok(b.out.fired, 'the reloaded tube fires');
+  assert.equal(b.state.ammo[0], 0);
+});
+
 test('a trigger tap is never lost: it is buffered for 0.1 s on every fire mode', { skip }, () => {
   for (const id of ['kr7', 'warden', 'p9', 'bulwark']) {
     const def = WEAPONS[id];

@@ -640,9 +640,6 @@ export function createShell() {
           if (top() === 'pause') closePanel(false);
           else openPause(false);
         }
-        // Graveyard vending (M14): Interact opens the panel in a zombies match; the panel
-        // itself closes at once beyond its 4 m radius, and the server re-checks every buy.
-        if (p.action === 'interact' && p.down && ctx.game?.getZombiesState?.()) openPanel('vending');
         if (portalFullscreen && p.action === 'fullscreen' && p.down) notices.push('The platform provides fullscreen here.', 'info');
       });
       on(EV.UI_OPEN_PANEL, (p) => openPanel(p ? p.panel : null));

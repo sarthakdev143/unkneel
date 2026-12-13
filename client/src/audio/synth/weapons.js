@@ -117,14 +117,6 @@ export const SHOT_VOICES = {
     field: { len: 0.34, first: 0.0022, dense: 2600, grow: 0.03, tau1: 0.014, tau2: 0.095, mix: 0.3, level: 0.38, lp0: 11000, lp1: 1900, fixed: [[0.0033, -0.42, 8000]] }, layout: 1,
     action: null, actionLevel: 0, drive: 2.7, lowShelf: 1, highShelf: -1, farHz: 1350, farLen: 0.7,
   },
-  // Launcher (the Hydra's class): a broad slow wave under a sharp ignition crack — the class
-  // recipe the per-weapon Hydra voice below is tuned from.
-  launcher: {
-    len: 0.52, tPos: 0.0004, low: [0.002, 0.7], pre: [0.0008, 0.15], crack: null, gap: null,
-    formants: [[180, 1.3, 7], [700, 1.5, 5], [2800, 1.6, 5]], srcLp: 0, direct: 1,
-    field: { len: 0.46, first: 0.0028, dense: 2200, grow: 0.04, tau1: 0.02, tau2: 0.14, mix: 0.36, attack: 0.001, level: 0.48, lp0: 9000, lp1: 1200, fixed: [[0.004, -0.48, 6000]] }, layout: 3,
-    action: null, actionLevel: 0, drive: 3, lowShelf: 4, highShelf: 1, farHz: 800, farLen: 0.8,
-  },
 };
 
 /**
@@ -150,9 +142,9 @@ export const WEAPON_VOICES = {
   // slow ignition pop into a huge, low gas wave that keeps swelling (the rocket motor), with
   // a short bright crack off the launch. The darkest, longest report in the catalogue.
   hydra: {
-    len: 0.52, tPos: 0.0003, low: [0.001, 0.35], pre: [0.0006, 0.15], crack: { lead: 0.0012, dur: 0.00025, amt: 1.6 }, gap: null,
+    len: 0.4, tPos: 0.0003, low: [0.001, 0.35], pre: [0.0006, 0.15], crack: { lead: 0.0012, dur: 0.00025, amt: 1.6 }, gap: null,
     formants: [[130, 1.2, 5], [420, 1.4, 6], [1600, 1.6, 4], [4200, 1.5, 9]], srcLp: 0, direct: 1,
-    field: { len: 0.48, first: 0.0026, dense: 2200, grow: 0.04, tau1: 0.02, tau2: 0.16, mix: 0.25, attack: 0.0003, level: 0.38, lp0: 9000, lp1: 1100, fixed: [[0.0035, -0.5, 6000]] }, layout: 3,
+    field: { len: 0.36, first: 0.0026, dense: 2200, grow: 0.04, tau1: 0.02, tau2: 0.16, mix: 0.25, attack: 0.0003, level: 0.3, lp0: 9000, lp1: 1100, fixed: [[0.0035, -0.5, 6000]] }, layout: 3,
     action: null, actionLevel: 0, drive: 3.4, lowShelf: 3, highShelf: -1, farHz: 700, farLen: 0.8,
   },
   // Cinder-12, the semi-automatic 12 gauge: the same wide bore as the pump

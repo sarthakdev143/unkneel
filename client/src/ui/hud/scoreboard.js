@@ -144,13 +144,6 @@ export function createScoreboard(hud) {
   // The Graveyard branch lives in the lazy zombies chunk (M15 first-load budget); this
   // board only restores the PvP headers when a non-zombies match refreshes.
   let zombieBoardFn = null;
-  function resetHeaders() {
-    if (!left.el.classList.contains('is-zombies')) return;
-    for (const tbl of [left, right]) {
-      tbl.headStats.forEach((span, i) => { span.textContent = COLUMNS[i][0]; });
-      tbl.setZombies(false);
-    }
-  }
 
   function refresh(S) {
     const game = S.game;
@@ -181,7 +174,7 @@ export function createScoreboard(hud) {
     left.used = 0;
     right.used = 0;
     if (zombies) {
-      if (!zombieBoardFn) import('./zombies.js').then((m) => { zombieBoardFn = m.zombieBoard; }, () => {});
+      if (!zombieBoardFn) import('./zombies.js').then((m) => { zombieBoardFn = m.zombieBoard; zombieBoardFn.reset = m.resetZombieBoard; }, () => {});
       if (zombieBoardFn) {
         const total = zombieBoardFn({ left, right, fill, finish, setSolo, setStateHidden, setPlayers, S, room });
         if (total !== lastCount) {
@@ -195,7 +188,7 @@ export function createScoreboard(hud) {
       }
       return;
     }
-    resetHeaders();
+    if (left.el.classList.contains('is-zombies')) zombieBoardFn?.reset?.({ left, right, labels: COLUMNS.map((c) => c[0]) });
     if (ffa) {
       for (let i = 0; i < scores.length && left.used < MAX_PLAYERS; i++) fill(left, S, i, scores[i], i + 1);
       left.setName('Operators');

@@ -113,48 +113,70 @@ function zombiesBlock(match, recipient) {
     for (const a of horde.actors) {
       if (!a.active || !a.alive || !canSeeZombie(match, viewer, a)) continue;
       let flags = a.flags;
-      if (a.kind === 'phantom' && uv) {
-        const dx = a.x - _eye.x;
-        const dy = a.y + a.height * 0.62 - _eye.y;
-        const dz = a.z - _eye.z;
-        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (a.kind === 'phantom') {
+        // A shot reveal (2.5 m / 120 ms, matchPlayers) lifts the veil for anyone, UV or not;
+        // the UV cone is the standing reveal and needs the perk.
         const shotReveal = (horde.shotReveals.get(`${a.id}:${viewer.id}`) || 0) > match.time;
-        if (shotReveal ||
-          (dist < 30 && dist > 0.01 && (dx * _aim.x + dy * _aim.y + dz * _aim.z) / dist > 0.9135 &&
-            match.world.lineOfSight(_eye.x, _eye.y, _eye.z, a.x, a.y + a.height * 0.62, a.z))) flags |= 64;
+        if (shotReveal) flags |= 64;
+        else if (uv) {
+          const dx = a.x - _eye.x;
+          const dy = a.y + a.height * 0.62 - _eye.y;
+          const dz = a.z - _eye.z;
+          const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (dist < 30 && dist > 0.01 && (dx * _aim.x + dy * _aim.y + dz * _aim.z) / dist > 0.9135 &&
+            match.world.lineOfSight(_eye.x, _eye.y, _eye.z, a.x, a.y + a.height * 0.62, a.z)) flags |= 64;
+        }
       }
+      // Bit 4 is Hellfire's burn (client embers); the rest of the flags byte is the actor's own.
+      if (a.burnUntil > match.time) flags |= 4;
       enemies.push({ id: a.id, zombieKind: a.kind, x: a.x, y: a.y, z: a.z, yaw: a.yaw, hp: Math.max(0, Math.ceil(a.hp)), flags, actionUntil: a.actionUntil || 0 });
     }
     enemies.sort((x, y) => x.id - y.id);
+    // Relevance (M15 review): 22 m, sight for rockets and non-global cues; the wire caps
+    // (clouds 18, rockets 8, cues 64 — protocol.js readRows) are never exceeded.
     for (const c of horde.clouds) {
       const dx = c.x - vs.x;
       const dy = c.y - vs.y;
       const dz = c.z - vs.z;
-      if (dx * dx + dy * dy + dz * dz <= 650.25) clouds.push({ id: c.id, x: c.x, y: c.y, z: c.z, until: c.until });
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 <= 484) clouds.push({ id: c.id, x: c.x, y: c.y, z: c.z, until: c.until, _d2: d2 });
     }
+    clouds.sort((a, b) => a._d2 - b._d2);
+    for (const c of clouds.slice(0, 18)) delete c._d2;
+    clouds.length = Math.min(clouds.length, 18);
     for (const r of horde.rockets) {
-      if (r.owner === recipient.id) {
-        rockets.push({ id: r.id, owner: r.owner, x: r.x, y: r.y, z: r.z });
-        continue;
-      }
       const dx = r.x - vs.x;
       const dy = r.y - vs.y;
       const dz = r.z - vs.z;
-      if (dx * dx + dy * dy + dz * dz <= 484) rockets.push({ id: r.id, owner: r.owner, x: r.x, y: r.y, z: r.z });
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 <= 484 && match.world.lineOfSight(_eye.x, _eye.y, _eye.z, r.x, r.y, r.z))
+        rockets.push({ id: r.id, owner: r.owner, x: r.x, y: r.y, z: r.z, _d2: d2 });
     }
+    rockets.sort((a, b) => a._d2 - b._d2);
+    for (const r of rockets.slice(0, 8)) delete r._d2;
+    rockets.length = Math.min(rockets.length, 8);
+    const globalCue = (cue) => cue.entity === 0 && cue.x === 0 && cue.y === 0 && cue.z === 0;
     for (const cue of horde.cues) {
-      if (cue.by === recipient.id) {
-        cues.push(cue);
-        continue;
-      }
-      if (cue.entity === 0 && cue.x === 0 && cue.y === 0 && cue.z === 0) {
-        cues.push(cue);
-        continue;
-      }
+      if (globalCue(cue)) { cues.push(cue); continue; }
       const dx = cue.x - vs.x;
       const dy = cue.y - vs.y;
       const dz = cue.z - vs.z;
-      if (dx * dx + dy * dy + dz * dz <= 484) cues.push(cue);
+      if (dx * dx + dy * dy + dz * dz <= 484 &&
+        match.world.lineOfSight(_eye.x, _eye.y, _eye.z, cue.x, cue.y, cue.z)) cues.push(cue);
+    }
+    if (cues.length > 64) {
+      // Own and global cues first, then the newest — coalesce, never overflow the wire cap.
+      const own = cues.filter((c) => c.by === recipient.id && !globalCue(c));
+      const glob = cues.filter(globalCue);
+      const rest = cues.filter((c) => c.by !== recipient.id && !globalCue(c)).sort((a, b) => b.id - a.id);
+      const picked = [...own.slice(-64)];
+      for (const c of [...glob, ...rest]) {
+        if (picked.length >= 64) break;
+        if (!picked.includes(c)) picked.push(c);
+      }
+      picked.sort((a, b) => a.id - b.id);
+      cues.length = 0;
+      cues.push(...picked);
     }
   }
   return packZombies({ waveInfo: waveInfoOf(match), viewId, survivors, enemies, clouds, rockets, cues });

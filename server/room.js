@@ -346,7 +346,8 @@ export class Room {
     if (!record) return fail(ERR.NOT_IN_ROOM);
     if (this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Teams are locked during a match.');
     if (!this.mode.hasTeams) return fail(ERR.NOT_ALLOWED, 'This mode has no teams.');
-    record.team = team === TEAM.ALPHA || team === TEAM.BRAVO ? team : this.mode.assignTeam(this, record);
+    record.team = this.mode.id === 'zombies' ? TEAM.ALPHA
+      : team === TEAM.ALPHA || team === TEAM.BRAVO ? team : this.mode.assignTeam(this, record);
     balanceBots(this);
     this.broadcastState();
     return null;
@@ -464,6 +465,10 @@ export class Room {
   /** A mode change: teams off in FFA; otherwise toss the first human, alternate, then add bots. */
   _reassignTeams() {
     const list = [...this.players.values()].sort(byId);
+    if (this.mode.id === 'zombies') {
+      for (const p of list) p.team = TEAM.ALPHA;
+      return;
+    }
     if (!this.mode.hasTeams) {
       for (const p of list) p.team = TEAM.NONE;
       return;

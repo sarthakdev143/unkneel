@@ -206,6 +206,7 @@ const WEAPON = {
       rack: { side: L, node: 'slide', grab: true, contact: 'pinch', at: [0, 0.005, 0.018], fingers: [0.75, 0.15, -0.64], palm: [-0.62, 0.3, -0.72], pose: 'pinch' },
     },
   },
+  // hydra: assigned below from the kr7 release grip (held exactly like the rifles).
   judge: {
     hip: { p: [0.07, -0.1, -0.31], r: [2.5, 3.5, -2] },
     reload: { p: [-0.05, 0.03, 0.05], r: [-12, 16, 34] },
@@ -216,6 +217,9 @@ const WEAPON = {
     },
   },
 };
+// The Hydra is held exactly like the rifles (LONG_GUN base); only its bolt-catch grip is its own,
+// and it is the kr7's pad hand copied to the launcher's wider receiver.
+WEAPON.hydra = { grips: { release: WEAPON.kr7.grips.release } };
 
 /**
  * The knife in the hands (weapon 3, which has no WeaponDef): the right hand holds it, the left

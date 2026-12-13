@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { ZOMBIE_CAP, ZOMBIE_CUES } from '../../../shared/constants.js';
-import { createZombieRig, poseZombie, resetPose, zombieAtlas, zombieMaterial, zombieGeometry, setPhantomCoverage } from '../models/character/zombie.js';
+import { createZombieRig, poseZombie, resetPose, zombieAtlas, zombieMaterial, zombieGeometry, setPhantomCoverage, disposeZombieGeometries } from '../models/character/zombie.js';
 
 const NEAR_BUDGET = { low: 4, medium: 6, high: 8, ultra: 10 };
 const LOD_DIST = 9;
@@ -68,6 +68,10 @@ export function createZombieScene(ctx) {
 
   let atlas = null;
   let atlasReady = false;
+  // Prewarm the shared atlas now (scene creation, off the spawn tick): painting 1024² of
+  // canvas on the first grave-rising would hitch the frame it matters most.
+  atlas = zombieAtlas(ctx.engine?.getQuality?.().preset !== 'low' && ctx.engine?.getQuality?.().preset !== 'medium');
+  atlasReady = true;
   const materials = new Map();
   const slots = [];
   for (let i = 0; i < ZOMBIE_CAP; i++) {
@@ -302,6 +306,7 @@ export function createZombieScene(ctx) {
       }
       for (const m of materials.values()) m.dispose();
       materials.clear();
+      disposeZombieGeometries(); // shared cache + atlas: rebuilt fresh by the next scene
       group.removeFromParent();
     },
   };
