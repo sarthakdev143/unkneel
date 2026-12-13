@@ -121,13 +121,13 @@ async function versionTwo(file = ':memory:') {
 test('migration 3 adds the daily counters to a version-2 database in one transaction: one new table, every old row as it was', async () => {
   const m3 = MIGRATIONS.find((m) => m.version === 3);
   assert.ok(m3, 'migration 3 exists');
-  assert.equal(MIGRATIONS.at(-1), m3);
+  assert.equal(MIGRATIONS.at(-1).version, 4, 'migration 4 (receipts + supply, M7) is the last word');
   assert.doesNotMatch(m3.sql, /\b(DROP|ALTER|UPDATE|DELETE|INSERT)\b/i, 'additive only: it creates, it never rewrites');
   const db = await versionTwo();
   const store = new Store(db);
   store.migrate();
-  assert.equal(store.applied, 1);
-  assert.deepEqual(db.prepare('SELECT version FROM migrations ORDER BY version').all().map((r) => r.version), [1, 2, 3]);
+  assert.equal(store.applied, 2, 'migrations 3 and 4 were pending on the version-2 database');
+  assert.deepEqual(db.prepare('SELECT version FROM migrations ORDER BY version').all().map((r) => r.version), [1, 2, 3, 4]);
   const cols = db.prepare('PRAGMA table_info(daily_counts)').all().map((c) => c.name);
   assert.deepEqual(cols, ['day', 'metric', 'value'], 'a day, a metric name and a number: nothing that names a player');
   const vet = store.getByGuest('veteran');

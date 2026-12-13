@@ -1130,7 +1130,7 @@ test('lobby: the host\'s match setup opens in place; a row steps with Left / Rig
 test('lobby setup: every mode the game has; Demolition counts rounds, so it has no limit row and its own rounds row', opts, async () => {
   await withScreen(lobbyFixture(), ({ screen, dom, game, events }) => {
     const plates = all(screen.el, 'sh-modesel__plate');
-    assert.equal(plates.length, MODE_IDS.length, 'every mode the game has, one plate each');
+    assert.equal(plates.length, mod.homeMode.HOME_MODES.length, 'every competitive mode, one plate each (Graveyard joins only on a welcome flag)');
     assert.deepEqual(plates.map((x) => x.dataset.id), mod.homeMode.HOME_MODES.map((id) => `mode-${id}`), 'the strip walks the picker\'s order');
   });
   await withScreen(lobbyFixture(), ({ screen, game, events }) => {
@@ -1150,7 +1150,7 @@ test('lobby setup: every mode the game has; Demolition counts rounds, so it has 
 test('lobby: the mode is chosen in one press from the strip (CONTRACT 4.2); a guest sees no strip', opts, async () => {
   await withScreen(lobbyFixture(), ({ screen, dom, sent, events }) => {
     const plates = all(screen.el, 'sh-modesel__plate');
-    assert.equal(plates.length, MODE_IDS.length, 'every mode the game has, one plate each');
+    assert.equal(plates.length, mod.homeMode.HOME_MODES.length, 'every competitive mode, one plate each (Graveyard joins only on a welcome flag)');
     const lit = plates.filter((x) => x.classList.contains('is-sel'));
     assert.equal(lit.length, 1, 'one mode is lit');
     assert.equal(lit[0].dataset.id, 'mode-tdm', 'the room\'s own mode is lit');

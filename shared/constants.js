@@ -158,7 +158,10 @@ export const PERK_BIT = Object.freeze({
 export function vendingNear(x, y, z, r = 3.2) {
   for (const m of VENDING_MACHINES) {
     const a = m.anchor;
-    if ((x - a[0]) ** 2 + (y - a[1]) ** 2 + (z - a[2]) ** 2 <= r * r) return m;
+    const dx = x - a[0];
+    const dy = y - a[1];
+    const dz = z - a[2];
+    if (dx * dx + dy * dy + dz * dz <= r * r) return m;
   }
   return null;
 }

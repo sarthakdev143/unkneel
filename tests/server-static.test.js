@@ -494,7 +494,7 @@ test('writePrecompressed writes q11 brotli and gzip-9 next to compressible files
   const { writePrecompressed } = await import('../server/precompress.js');
   const root = await mkdtemp(join(tmpdir(), 'breachline-pre-'));
   try {
-    const payload = variedPayload();
+    const payload = Buffer.concat([variedPayload(), variedPayload()]); // over the 8 KiB sibling floor
     await mkdir(join(root, 'assets'), { recursive: true });
     await mkdir(join(root, 'models'), { recursive: true });
     await writeFile(join(root, 'assets', 'app.js'), payload);

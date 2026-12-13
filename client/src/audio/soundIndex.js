@@ -27,6 +27,8 @@ export const SOUND_INDEX = Object.freeze([
   Object.freeze({ id: 'distant:cinder', cat: 'distant', variants: 2, heavy: true }),
   Object.freeze({ id: 'shot:mantis', cat: 'shot', variants: 6, heavy: true }),
   Object.freeze({ id: 'distant:mantis', cat: 'distant', variants: 2, heavy: true }),
+  Object.freeze({ id: 'shot:hydra', cat: 'shot', variants: 6, heavy: true }),
+  Object.freeze({ id: 'distant:hydra', cat: 'distant', variants: 2, heavy: true }),
   Object.freeze({ id: 'dry:rifle', cat: 'mech', variants: 2, heavy: false }),
   Object.freeze({ id: 'dry:pistol', cat: 'mech', variants: 2, heavy: false }),
   Object.freeze({ id: 'mag_out:rifle', cat: 'mech', variants: 2, heavy: false }),

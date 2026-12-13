@@ -45,7 +45,9 @@ function watch(c, h) {
   return { rec, potm, info };
 }
 
-for (const mode of MODE_IDS) {
+// Graveyard has no Play of the Match by design (M14): AI kills never arrive as kill events,
+// there is no human POV to replay, and a co-op room takes no bots — the loop skips it.
+for (const mode of MODE_IDS.filter((m) => m !== 'zombies')) {
   test(`${mode}: two clients of a real bot match see the whole match and choose the same moment`, { skip }, () => {
     const h = createHarness({ humans: 2, bots, start: false, settings: { mode, botCount: 6, botDifficulty: 'veteran' } });
     // Watched from the start: the snapshots of the match's LOADING on.

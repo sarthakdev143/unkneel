@@ -91,10 +91,9 @@ test('--returning: a guest profile with one finished match, made in the own data
   try {
     const token = await qa.returningGuest();
     assert.equal(typeof token, 'string');
-    qa.rooms._mapTurn = selectableMaps().findIndex((m) => m.id === 'sandhaven');
     const room = await quickPlayAs(qa, token);
     assert.equal(room?.match?.guided, false, 'not the guided first match: the profile has finished one');
-    assert.equal(room.settings.mapId, 'sandhaven', 'the map of the rotation');
+    assert.ok(selectableMaps().some((m) => m.id === room.settings.mapId), 'the map of the rotation (the shuffled bag, M1)');
   } finally {
     await qa.close();
     rmSync(dist, { recursive: true, force: true });

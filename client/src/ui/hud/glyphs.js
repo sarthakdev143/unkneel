@@ -159,6 +159,20 @@ export const GLYPHS = Object.freeze({
       GUARD(29.4, 16.2, 6.2) + P(31.4, 16.2, 33, 16.2, 32.2, 19.4, 31.2, 19.4) +
       P(36.6, 16.2, 41.4, 16.2, 40.4, 27.4, 37.6, 27.4),
   },
+  // Hydra RPG: the fat quiet tube, its stubby magazine, grip and stock.
+  hydra: {
+    w: 56,
+    d:
+      R(4, 10.5, 46, 5.2) + R(50, 11.4, 6, 3.4) + H(52, 12.2, 1.4, 1.8) + H(54.4, 12.2, 1.4, 1.8) +
+      R(10, 15.2, 30, 2.6) + R(12, 17.8, 7, 7.2) + H(13.4, 19.4, 4.2, 1.3) +
+      GUARD(20.5, 17.8, 5.4) + P(22.4, 17.8, 23.8, 17.8, 23, 20.4, 22.2, 20.4) +
+      P(27, 17.8, 33, 17.8, 32.4, 24.6, 29.4, 24.6) + R(33, 13.5, 8, 4.3) + R(41, 14.8, 9, 3.4),
+  },
+  // The infected (cause): a rounded tombstone.
+  zombie: {
+    w: 28,
+    d: `M6 28.6V13.4a8 8 0 0 1 16 0v15.2h3v2.4H3v-2.4z` + H(11.2, 12.4, 2.2, 8.4) + H(8, 15.4, 8.6, 2.2),
+  },
   // Combat knife: clip point blade, cross guard, ribbed handle.
   knife: {
     w: 66,

@@ -9235,7 +9235,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | 8 | `meridian` | Meridian .300 | dmr | primary | semi | 10 | 40 | 240 | 1 | 62→46 | 50 / 140 / 550 | 2 | 0.85 | 1.8 |
 | 9 | `cinder` | Cinder-12 | shotgun | primary | semi | 6 | 36 | 180 | 8 | 16→4 | 8 / 24 / 65 | 1.5 | 0.9 | 0.45 |
 | 10 | `mantis` | Mantis .45 | pistol | secondary | auto | 20 | 100 | 900 | 1 | 22→16 | 12 / 28 / 120 | 1.5 | 0.9 | 0.5 |
-| 11 | `hydra` | Hydra RPG | launcher | special | semi | 1 | 4 | 60 | 1 | 260→60 | 0 / 5.5 / 102 | 1 | 1 | 0 |
+| 11 | `hydra` | Hydra RPG | launcher | special | semi | 1 | 4 | 60 | 1 | 260→60 | 0 / 5.5 / 102 | 1 | 1 | 0.4 |
 
 **Handling** (seconds)
 

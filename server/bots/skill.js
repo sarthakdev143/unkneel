@@ -111,6 +111,9 @@ export const ROLES = Object.freeze({
   // The Cinder-12 fights like the pump (close, pushing) but it re-fires without a manual
   // cycle, so it holds its ground a little more and picks its fights a step further out.
   cinder: Object.freeze({ near: 0, ideal: 6, far: 16, adsFrom: 5, burst: [1, 1, 1], hold: 0.1, push: 0.72, scoped: false, sidearmBelow: 0 }),
+  // Hydra (Graveyard pickup, never a bot's gun in PvP): fought at rifle distance with one
+  // shot at a time and a long hold between rockets; it never pushes into its own splash.
+  hydra: Object.freeze({ near: 8, ideal: 20, far: 45, adsFrom: 8, burst: [1, 1, 1], hold: 0.6, push: 0.15, scoped: false, sidearmBelow: 6 }),
 });
 
 /** @param {string} weaponId @returns {WeaponRole} */
