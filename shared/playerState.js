@@ -101,6 +101,7 @@ export const PLAYER_STATE_FIELDS = Object.freeze([
   ['meleeBuffer', 'n', 0],
   // Teammate revive (CONTRACT 6.4): on the knees with the sidearm. Only the server sets or clears it; the sim reads it (5.4 rule 2a).
   ['downed', 'b', false],
+  ['perks', 'n', 0],
 ]);
 
 /** @param {number} [id] @returns {PlayerState} a dead, zeroed state with the default loadout */

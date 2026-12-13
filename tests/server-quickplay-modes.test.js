@@ -39,8 +39,10 @@ function conn(i) {
   };
 }
 
-test('every mode is a Quick Play pool: none of them is hidden behind a room', () => {
-  assert.deepEqual([...QUICK_PLAY_MODES].sort(), [...MODE_IDS].sort(), 'a pool per mode');
+test('every competitive mode is a Quick Play pool; Graveyard (zombies) is private-room only', () => {
+  assert.deepEqual([...QUICK_PLAY_MODES].sort(), ['bomb', 'ffa', 'sitehold', 'tdm'], 'a pool per competitive mode');
+  assert.ok(MODE_IDS.includes('zombies') && !QUICK_PLAY_MODES.includes('zombies'), 'zombies exists but is never a Quick Play pool');
+  assert.ok(validateMessage({ t: C2S.QUICK_PLAY, name: 'Good', mode: 'zombies' }), 'a zombies quickPlay is refused');
   for (const id of QUICK_PLAY_MODES) {
     assert.equal(validateMessage({ t: C2S.QUICK_PLAY, name: 'Good', mode: id }), null, `${id} is a pool`);
   }

@@ -184,6 +184,7 @@ export class RoomManager {
     if (!name) return conn.error(ERR.NAME_INVALID);
     const result = applyRoomSettings(defaultRoomSettings(defaultMapId()), msg.settings || {}, availableMapIds());
     if (!result.ok) return conn.error(ERR.BAD_SETTINGS, `Invalid room settings (${result.error}).`);
+    if (result.settings.mode === 'zombies' && process.env.ENABLE_GRAVEYARD !== '1') return conn.error(ERR.NOT_ALLOWED, 'Graveyard is not enabled on this server.');
     if (!this._mayCreate(conn)) return undefined;
     const room = this._newRoom(result.settings);
     room.ownerIp = conn.ip || '';

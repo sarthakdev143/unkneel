@@ -102,6 +102,7 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, m
       maxPlayers: MAX_PLAYERS,
       maps: selectableMaps().map((m) => ({ id: m.id, name: m.name, blurb: m.blurb })),
       defaultMapId: defaultMapId(),
+      graveyard: process.env.ENABLE_GRAVEYARD === '1',
       accounts: accounts ? accounts.config() : NO_ACCOUNTS,
       ...(extra.guestToken ? { guestToken: extra.guestToken } : {}),
       // The client bundle served here: a page running another one offers a refresh (shared/clientBuild.js).

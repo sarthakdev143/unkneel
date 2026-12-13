@@ -12,10 +12,10 @@
 /** @typedef {[number, number, number]} Vec3Tuple  [x, y, z] metres (map data) */
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
-/** @typedef {'tdm'|'ffa'|'bomb'|'sitehold'} ModeId */
-/** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'|'meridian'|'cinder'|'mantis'} WeaponId */
+/** @typedef {'tdm'|'ffa'|'bomb'|'sitehold'|'zombies'} ModeId */
+/** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'|'meridian'|'cinder'|'mantis'|'hydra'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
-/** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'|'prop'|'bomb'} CauseId  what dealt damage / killed */
+/** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'|'prop'|'bomb'|'zombie'} CauseId  what dealt damage / killed */
 
 // ================================================================ loadout ===
 
@@ -459,7 +459,7 @@
  * @property {number} id
  * @property {TeamId} team
  * @property {boolean} alive
- * @property {number} health          0..100 (float while regenerating)
+ * @property {number} health          0..100, up to 150 with Titan Tonic; float during regen
  * @property {number} spawnProt       seconds of spawn protection left
  * @property {number} x               feet centre
  * @property {number} y
@@ -497,9 +497,9 @@
  * @property {number} groundSurface   surface index under the feet, -1 airborne
  * @property {number} prevButtons     buttons of the previous cmd (edge detection)
  * @property {number} lastSeq         seq of the last cmd applied
- * @property {[WeaponId, WeaponId]} weapons  slot 0 primary, slot 1 secondary (the knife, slot 2, has no entry)
+ * @property {[WeaponId, WeaponId]} weapons  slot 0 primary, 1 sidearm or Overkill primary while standing
  * @property {'flash'|'smoke'} tactical
- * @property {0|1|2} slot             weapon currently in the hands: 0 primary, 1 secondary, 2 the knife (KNIFE_SLOT)
+ * @property {0|1|2} slot             active gun slot or KNIFE_SLOT (2)
  * @property {-1|0|1|2} nextSlot      slot being switched to while holstering, else -1
  * @property {number} switchTimer     seconds left of the holster (nextSlot >= 0) or draw (nextSlot < 0)
  * @property {[number, number]} ammo      rounds in the magazine per gun slot
@@ -527,6 +527,7 @@
  * @property {number} meleeKind       MELEE_KIND.* of the running (or last) melee: QUICK (V), SLASH (fire) or STAB (ADS) with the knife
  * @property {number} meleeBuffer     a melee press remembered during the cooldown, after the strike (5.3 rule 3): 0 none, else MELEE_KIND.* + 1
  * @property {boolean} downed         prone with slot 1; only the server drops, revives or finishes
+ * @property {number} perks           server-issued PERK_BIT mask, zero outside Graveyard
  */
 /**
  * @typedef {Object} ShotAction  one trigger pull (all pellets)
@@ -731,6 +732,28 @@
  * @property {number} id    player who earned it (the only viewer in FFA)
  * @property {number} until server ms
  */
+/** @typedef {'shambler'|'sprinter'|'bloater'|'phantom'|'screamer'|'undertaker'} ZombieKind */
+/** @typedef {'vending_perks'|'vending_arsenal'|'vending_utility'|'vending_nuke'} MachineId */
+/** @typedef {'uv_light'|'overkill'|'titan_tonic'|'overclock'|'phantom_soda'|'hellfire'|'cryo_surge'|'hydra'|'ammo'|'mystery_crate'|'tactical_nuke'} VendingItemId */
+/** @typedef {{t:'vendingBuy', matchId:number, requestId:number, machineId:MachineId, itemId:VendingItemId}} VendingBuyMsg */
+/** @typedef {{t:'vendingResult', matchId:number, requestId:number, code:'ok'|'state'|'range'|'funds'|'owned'|'busy'|'invalid'|'stale', granted:string, scrap:number}} VendingResultMsg */
+/** @typedef {{id:number, zombieKind:ZombieKind, x:number, y:number, z:number, yaw:number, hp:number, flags:number, actionUntil:number}} ZombieView */
+/** @typedef {{id:number, perks:number, scrap:number, kills:number, headshots:number, revives:number}} SurvivorRow */
+/** @typedef {{id:number, x:number, y:number, z:number, until:number}} SporeView */
+/** @typedef {{id:number, owner:number, x:number, y:number, z:number}} RocketView */
+/** @typedef {{id:number, tick:number, code:number, entity:number, by:number, x:number, y:number, z:number, value:number}} ZombieCue */
+/** @typedef {{wave:number, intermissionMs:number, remaining:number, nukeAt:number, bossHp:number, bossMaxHp:number}} WaveInfo */
+/**
+ * @typedef {Object} ZombiesState
+ * @property {WaveInfo} waveInfo
+ * @property {number} viewId  survivor whose viewpoint determines relevance, 0 if none
+ * @property {SurvivorRow[]} survivors
+ * @property {ZombieView[]} enemies
+ * @property {SporeView[]} clouds
+ * @property {RocketView[]} rockets
+ * @property {ZombieCue[]} cues
+ */
+/** @typedef {{waveReached:number, survivalMs:number, eliminated:number, revives:number, survivors:SurvivorRow[]}} SurvivalResult */
 /**
  * @typedef {Object} MatchInfo  sent with matchStart (also to a mid-match joiner)
  * @property {number} matchId
@@ -751,6 +774,7 @@
  * @property {number} bounty      MOST WANTED: who holds the bounty when the message is built, 0 = nobody (6.4 "Bounty")
  * @property {BombInfo|null} bomb  Demolition (6.10): the bomb's state when the message is built; null in every other mode
  * @property {SiteInfo|null} site  Stronghold (6.11): the active hill and its next when the message is built; null in every other mode
+ * @property {WaveInfo|null} zombies  public header only, never unfiltered actors
  */
 /**
  * @typedef {Object} SiteInfo  Stronghold's rotating hill (6.11), on MatchInfo for a joiner; the `sitechange` event keeps it current
@@ -818,7 +842,7 @@
  * @property {number} matchId
  * @property {ModeId} mode
  * @property {string} mapId
- * @property {'score'|'time'|'forfeit'} reason
+ * @property {'score'|'time'|'forfeit'|'wipe'} reason
  * @property {boolean} draw
  * @property {TeamId} winnerTeam   0 in FFA or on a draw
  * @property {number} winnerId     FFA winner id, else 0
@@ -826,6 +850,7 @@
  * @property {ResultRow[]} rows    sorted by score descending
  * @property {number} mvpId        highest score (0 if nobody scored)
  * @property {number} durationMs
+ * @property {SurvivalResult|null} zombies  final co-op totals, null in PvP
  */
 
 // =============================================================== snapshot ===
@@ -842,7 +867,7 @@
  * @property {number} yaw
  * @property {number} pitch
  * @property {number} weapon  wire index of what is in the hands: a gun's WeaponDef.index, or KNIFE_WIRE_INDEX (heldWeaponFromWire)
- * @property {number} health  integer 0..100
+ * @property {number} health  integer 0..150
  * @property {number} lean    −1 left .. 1 right, quantised to 1/100 on the wire (0 for a row without it)
  */
 /**
@@ -883,6 +908,7 @@
  * @property {BombInfo|null} bomb      Demolition (6.10): the bomb's state this tick; null in other modes
  * @property {ReviveChannel[]} revives  own team only, empty when nobody is down
  * @property {{holder:TeamId, contested:boolean}|null} control  Stronghold only
+ * @property {ZombiesState|null} zombies  per-recipient, null outside Graveyard
  */
 
 // ================================================================= events ===
@@ -1474,6 +1500,7 @@
  * @property {number} [revives]  teammates revived (6.4 Revive); absent = 0
  * @property {number} [reviveXp] what its revives earned, XP.REVIVE each banked as it happened (server/accounts/rules.js); absent = XP.REVIVE a revive
  * @property {number} bounties   MOST WANTED bounties this player ended (6.4 "Bounty")
+ * @property {number} [wavesCleared]  completed Graveyard waves witnessed alive or spectating after elimination
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
  * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day or challenges, except in its first 3 counted matches (A4)
@@ -1481,7 +1508,7 @@
 /**
  * One line of the post-match XP breakdown.
  * @typedef {Object} XpLine
- * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'dailySet'|'confirms'|'denies'|'bounty'|'revive'} key
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'dailySet'|'confirms'|'denies'|'bounty'|'revive'|'waves'} key
  * @property {string} label
  * @property {number} count
  * @property {number} xp

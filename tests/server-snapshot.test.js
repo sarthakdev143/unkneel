@@ -40,11 +40,20 @@ function expectedSnap(match, recipient) {
   const fresh = match.lastScoresTick === match.tick && match.order.length > 0;
   // The row's score is the mode's own score (6.8): the rounds won in the modes played in rounds.
   const scoreOf = match.mode.scoreOf;
+  const rev = [];
+  if (recipient.state.team) {
+    for (const p of match.order) {
+      if (p.hasEntity && p.state.alive && p.state.downed && p.state.team === recipient.state.team) {
+        rev.push(p.id, p.downBy || 0, Math.round(p.bleedAt || 0), p.reviveBy || 0, Math.floor(p.reviveMs || 0), p.reviveBlocked ? 1 : 0);
+      }
+    }
+  }
+  const control = match.mode.id === 'sitehold' ? (match.siteControl?.contested ? 3 : match.siteControl?.holder || 0) : null;
   const arr = [HOT.SNAPSHOT, match.tick, Math.round(time), recipient.hasEntity ? recipient.state.lastSeq : 0, match.phase,
     match.phaseEndsAt > 0 ? Math.max(0, Math.round(match.phaseEndsAt - time)) : 0, match.teamScores[0], match.teamScores[1], match.round,
     recipient.hasEntity ? packPlayerState(recipient.state) : 0, players, projectiles, match.smokes.map(packSmoke),
     match.events.map((ev) => packEvent(ev, match.tick)), fresh ? match.order.map((p) => packScoreRow(scoreOf ? { ...p.score, score: scoreOf(p) } : p.score)) : 0,
-    bombInfo(match) ? packBombInfo(bombInfo(match)) : 0];
+    bombInfo(match) ? packBombInfo(bombInfo(match)) : 0, rev.length ? rev : 0, control, null];
   return decodeSnapshot(JSON.parse(JSON.stringify(arr)));
 }
 

@@ -446,6 +446,7 @@ export class Room {
     if (this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Settings are locked during a match.');
     const result = applyRoomSettings(this.settings, patch, availableMapIds());
     if (!result.ok) return fail(result.error.startsWith('mapId') ? ERR.MAP_UNAVAILABLE : ERR.BAD_SETTINGS, `Invalid room settings (${result.error}).`);
+    if (result.settings.mode === 'zombies' && process.env.ENABLE_GRAVEYARD !== '1') return fail(ERR.NOT_ALLOWED, 'Graveyard is not enabled on this server.');
     // A public room has no BACK TO ROOM: the room keeps its kind while anyone is still on a summary
     // of it, so their way back stays the one their summary offers.
     if (result.settings.isPublic !== this.settings.isPublic && this.awayCount() > 0) {
@@ -575,6 +576,7 @@ export class Room {
 
   /** Create the match and send everyone who is back in the room into it (a finished match it replaces goes). */
   _begin() {
+    if (this.settings.mode === 'zombies' && process.env.ENABLE_GRAVEYARD !== '1') return fail(ERR.NOT_ALLOWED, 'Graveyard is not enabled on this server.');
     if (!isMapAvailable(this.settings.mapId)) return fail(ERR.MAP_UNAVAILABLE);
     let match;
     // A guided match is one match: the room's next one is an ordinary matchmade match.

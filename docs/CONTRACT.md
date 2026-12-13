@@ -383,10 +383,10 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 /** @typedef {[number, number, number]} Vec3Tuple  [x, y, z] metres (map data) */
 /** @typedef {[number, number]} Vec2Tuple  [x, z] metres (map data) */
 /** @typedef {0|1|2} TeamId  0 none / FFA, 1 ALPHA, 2 BRAVO */
-/** @typedef {'tdm'|'ffa'|'bomb'|'sitehold'} ModeId */
-/** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'|'meridian'|'cinder'|'mantis'} WeaponId */
+/** @typedef {'tdm'|'ffa'|'bomb'|'sitehold'|'zombies'} ModeId */
+/** @typedef {'kr7'|'warden'|'vesper'|'hammer'|'longbow'|'bulwark'|'p9'|'judge'|'meridian'|'cinder'|'mantis'|'hydra'} WeaponId */
 /** @typedef {'frag'|'flash'|'smoke'} EquipmentId */
-/** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'|'prop'|'bomb'} CauseId  what dealt damage / killed */
+/** @typedef {WeaponId|'knife'|'frag'|'fall'|'world'|'prop'|'bomb'|'zombie'} CauseId  what dealt damage / killed */
 
 // ================================================================ loadout ===
 
@@ -830,7 +830,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} id
  * @property {TeamId} team
  * @property {boolean} alive
- * @property {number} health          0..100 (float while regenerating)
+ * @property {number} health          0..100, up to 150 with Titan Tonic; float during regen
  * @property {number} spawnProt       seconds of spawn protection left
  * @property {number} x               feet centre
  * @property {number} y
@@ -868,9 +868,9 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} groundSurface   surface index under the feet, -1 airborne
  * @property {number} prevButtons     buttons of the previous cmd (edge detection)
  * @property {number} lastSeq         seq of the last cmd applied
- * @property {[WeaponId, WeaponId]} weapons  slot 0 primary, slot 1 secondary (the knife, slot 2, has no entry)
+ * @property {[WeaponId, WeaponId]} weapons  slot 0 primary, 1 sidearm or Overkill primary while standing
  * @property {'flash'|'smoke'} tactical
- * @property {0|1|2} slot             weapon currently in the hands: 0 primary, 1 secondary, 2 the knife (KNIFE_SLOT)
+ * @property {0|1|2} slot             active gun slot or KNIFE_SLOT (2)
  * @property {-1|0|1|2} nextSlot      slot being switched to while holstering, else -1
  * @property {number} switchTimer     seconds left of the holster (nextSlot >= 0) or draw (nextSlot < 0)
  * @property {[number, number]} ammo      rounds in the magazine per gun slot
@@ -898,6 +898,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} meleeKind       MELEE_KIND.* of the running (or last) melee: QUICK (V), SLASH (fire) or STAB (ADS) with the knife
  * @property {number} meleeBuffer     a melee press remembered during the cooldown, after the strike (5.3 rule 3): 0 none, else MELEE_KIND.* + 1
  * @property {boolean} downed         prone with slot 1; only the server drops, revives or finishes
+ * @property {number} perks           server-issued PERK_BIT mask, zero outside Graveyard
  */
 /**
  * @typedef {Object} ShotAction  one trigger pull (all pellets)
@@ -1102,6 +1103,28 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} id    player who earned it (the only viewer in FFA)
  * @property {number} until server ms
  */
+/** @typedef {'shambler'|'sprinter'|'bloater'|'phantom'|'screamer'|'undertaker'} ZombieKind */
+/** @typedef {'vending_perks'|'vending_arsenal'|'vending_utility'|'vending_nuke'} MachineId */
+/** @typedef {'uv_light'|'overkill'|'titan_tonic'|'overclock'|'phantom_soda'|'hellfire'|'cryo_surge'|'hydra'|'ammo'|'mystery_crate'|'tactical_nuke'} VendingItemId */
+/** @typedef {{t:'vendingBuy', matchId:number, requestId:number, machineId:MachineId, itemId:VendingItemId}} VendingBuyMsg */
+/** @typedef {{t:'vendingResult', matchId:number, requestId:number, code:'ok'|'state'|'range'|'funds'|'owned'|'busy'|'invalid'|'stale', granted:string, scrap:number}} VendingResultMsg */
+/** @typedef {{id:number, zombieKind:ZombieKind, x:number, y:number, z:number, yaw:number, hp:number, flags:number, actionUntil:number}} ZombieView */
+/** @typedef {{id:number, perks:number, scrap:number, kills:number, headshots:number, revives:number}} SurvivorRow */
+/** @typedef {{id:number, x:number, y:number, z:number, until:number}} SporeView */
+/** @typedef {{id:number, owner:number, x:number, y:number, z:number}} RocketView */
+/** @typedef {{id:number, tick:number, code:number, entity:number, by:number, x:number, y:number, z:number, value:number}} ZombieCue */
+/** @typedef {{wave:number, intermissionMs:number, remaining:number, nukeAt:number, bossHp:number, bossMaxHp:number}} WaveInfo */
+/**
+ * @typedef {Object} ZombiesState
+ * @property {WaveInfo} waveInfo
+ * @property {number} viewId  survivor whose viewpoint determines relevance, 0 if none
+ * @property {SurvivorRow[]} survivors
+ * @property {ZombieView[]} enemies
+ * @property {SporeView[]} clouds
+ * @property {RocketView[]} rockets
+ * @property {ZombieCue[]} cues
+ */
+/** @typedef {{waveReached:number, survivalMs:number, eliminated:number, revives:number, survivors:SurvivorRow[]}} SurvivalResult */
 /**
  * @typedef {Object} MatchInfo  sent with matchStart (also to a mid-match joiner)
  * @property {number} matchId
@@ -1122,6 +1145,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} bounty      MOST WANTED: who holds the bounty when the message is built, 0 = nobody (6.4 "Bounty")
  * @property {BombInfo|null} bomb  Demolition (6.10): the bomb's state when the message is built; null in every other mode
  * @property {SiteInfo|null} site  Stronghold (6.11): the active hill and its next when the message is built; null in every other mode
+ * @property {WaveInfo|null} zombies  public header only, never unfiltered actors
  */
 /**
  * @typedef {Object} SiteInfo  Stronghold's rotating hill (6.11), on MatchInfo for a joiner; the `sitechange` event keeps it current
@@ -1189,7 +1213,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} matchId
  * @property {ModeId} mode
  * @property {string} mapId
- * @property {'score'|'time'|'forfeit'} reason
+ * @property {'score'|'time'|'forfeit'|'wipe'} reason
  * @property {boolean} draw
  * @property {TeamId} winnerTeam   0 in FFA or on a draw
  * @property {number} winnerId     FFA winner id, else 0
@@ -1197,6 +1221,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {ResultRow[]} rows    sorted by score descending
  * @property {number} mvpId        highest score (0 if nobody scored)
  * @property {number} durationMs
+ * @property {SurvivalResult|null} zombies  final co-op totals, null in PvP
  */
 
 // =============================================================== snapshot ===
@@ -1213,7 +1238,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} yaw
  * @property {number} pitch
  * @property {number} weapon  wire index of what is in the hands: a gun's WeaponDef.index, or KNIFE_WIRE_INDEX (heldWeaponFromWire)
- * @property {number} health  integer 0..100
+ * @property {number} health  integer 0..150
  * @property {number} lean    −1 left .. 1 right, quantised to 1/100 on the wire (0 for a row without it)
  */
 /**
@@ -1254,6 +1279,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {BombInfo|null} bomb      Demolition (6.10): the bomb's state this tick; null in other modes
  * @property {ReviveChannel[]} revives  own team only, empty when nobody is down
  * @property {{holder:TeamId, contested:boolean}|null} control  Stronghold only
+ * @property {ZombiesState|null} zombies  per-recipient, null outside Graveyard
  */
 
 // ================================================================= events ===
@@ -1845,6 +1871,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} [revives]  teammates revived (6.4 Revive); absent = 0
  * @property {number} [reviveXp] what its revives earned, XP.REVIVE each banked as it happened (server/accounts/rules.js); absent = XP.REVIVE a revive
  * @property {number} bounties   MOST WANTED bounties this player ended (6.4 "Bounty")
+ * @property {number} [wavesCleared]  completed Graveyard waves witnessed alive or spectating after elimination
  * @property {boolean} won
  * @property {boolean} counted   had a body, is in the final rows, present >= COUNTED_MATCH_MIN_MS of live play
  * @property {boolean} botsOnly  other humans were present for less than half of the player's own live time (ruling A5): XP x0.25, no first-of-day or challenges, except in its first 3 counted matches (A4)
@@ -1852,7 +1879,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
 /**
  * One line of the post-match XP breakdown.
  * @typedef {Object} XpLine
- * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'dailySet'|'confirms'|'denies'|'bounty'|'revive'} key
+ * @property {'kills'|'assists'|'win'|'complete'|'firstOfDay'|'streak'|'challenge'|'dailySet'|'confirms'|'denies'|'bounty'|'revive'|'waves'} key
  * @property {string} label
  * @property {number} count
  * @property {number} xp
@@ -2053,7 +2080,7 @@ endpoint with the account left out (`/accounts/…/…`).
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **39**: revive channels in snapshots (4.5 `SNAP_REVIVES`) and a crawling downed player (sim rev 9: `DOWNED_SPEED` 1.2 m/s, prone eye/hull/hitbox, `DOWNED_BLEED_MS` 15000); 38 was team voice chat (4.2 `voice`) - WebRTC signalling frames relayed between room teammates; 37 was the contextual ping (4.2/4.5 `contextPing`) - a crosshair point the server clamps to `PING_MAX_M` and the map bounds and relays to the sender's team only; 36 was party squads (4.2) - `quickPlay` / `playAgain` may carry an optional squad code so friends are seated together through Quick Play; 35 was the `economy` message gains `hasDefuseKit` (6.9) - whether the defuse kit (6.10) was bought this buy phase, so the buy board's Utility row reads Carried; 34 was teammate revive (6.4 Revive) - `PlayerState.downed` at the end of `self` (74 wire elements), `PFLAG.DOWNED`, and the `down` (33) and `revived` (34) events; 33 was Stronghold, a rotating hardpoint (6.11) - `MatchInfo.site` (the active hill, its next and when it rotates) in Stronghold and `site: null` elsewhere, and the `sitechange` event (code 32: the 10 s warning and the switch itself); 32 was `MatchInfo.bomb` (Demolition state every tick); 31 was the RISE machinery gone (6.4) - `PlayerState.downed` and `PFLAG.DOWNED` are out, the `down`, `finish` and `rise` events are gone, every `ResultRow` carries no `downs`, `drops`, `finishes` or `rises`, the Kill Confirmed dog tags are gone (the `tag`, `tagtake` and `tagend` events and the live tags on `matchStart`), `SCORE.CONFIRM` and `SCORE.DENY` are gone and so are POTM's `CLEANUP` and `RISE`; 30 was the four match types (6.4) - **Classic**, **Deathmatch**, **Demolition** and **Stronghold** - with the bomb's own messages and a Demolition room's rounds (5 or 11); 29 was the economy (6.9): the buy client message and the economy server message (the credits, the loss streak, the kit and what was paid for each slot); 28 was a match played in rounds (6.8): a frame carries the round in play (0 in a mode that is not played in rounds); 27 was every `ResultRow` carrying Kill Confirmed's `confirms` and `denies` (the dog tags taken and denied for a teammate), so the board's C column reads the real numbers and a team's total is the sum of its rows' confirms (the owner, 2026-12-08); 26 was the Mantis .45 machine pistol, an eleventh gun and a second sidearm - the guns keep their wire indices, the knife's moves to `KNIFE_WIRE_INDEX` 11 and the kill-cause table gains the Mantis as row 10, and the One in the Chamber mode (6.4) joins the mode union; 25 was the Cinder-12, a semi-automatic 12 gauge and the eighth primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 10 and the kill-cause table gains the Cinder-12 as row 9; 24 was the props that burn (6.4 "Destructible props"), the `propblown` event (code 23) names the prop that burnt, where it burnt and who set it off, and a burnt-out prop's solid no longer stops a bullet; 23 was the medal catalogue (6.4 "Medals"), the kill event's MEDAL bits name the medals the kill won, the life streak rides on the event's `streak` and every `ResultRow` carries its medals; 22 was the Meridian .300 marksman rifle, a seventh primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 9 and the kill-cause table gains the Meridian as row 8; 21 was MOST WANTED, the `bounty` event (code 22, 4.5) and
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **40**: Graveyard groundwork — `perks` in `self` (75 wire elements) and the per-recipient zombies snapshot block (4.5); 39 was revive channels in snapshots (4.5 `SNAP_REVIVES`) and a crawling downed player (sim rev 9: `DOWNED_SPEED` 1.2 m/s, prone eye/hull/hitbox, `DOWNED_BLEED_MS` 15000); 38 was team voice chat (4.2 `voice`) - WebRTC signalling frames relayed between room teammates; 37 was the contextual ping (4.2/4.5 `contextPing`) - a crosshair point the server clamps to `PING_MAX_M` and the map bounds and relays to the sender's team only; 36 was party squads (4.2) - `quickPlay` / `playAgain` may carry an optional squad code so friends are seated together through Quick Play; 35 was the `economy` message gains `hasDefuseKit` (6.9) - whether the defuse kit (6.10) was bought this buy phase, so the buy board's Utility row reads Carried; 34 was teammate revive (6.4 Revive) - `PlayerState.downed` at the end of `self` (74 wire elements), `PFLAG.DOWNED`, and the `down` (33) and `revived` (34) events; 33 was Stronghold, a rotating hardpoint (6.11) - `MatchInfo.site` (the active hill, its next and when it rotates) in Stronghold and `site: null` elsewhere, and the `sitechange` event (code 32: the 10 s warning and the switch itself); 32 was `MatchInfo.bomb` (Demolition state every tick); 31 was the RISE machinery gone (6.4) - `PlayerState.downed` and `PFLAG.DOWNED` are out, the `down`, `finish` and `rise` events are gone, every `ResultRow` carries no `downs`, `drops`, `finishes` or `rises`, the Kill Confirmed dog tags are gone (the `tag`, `tagtake` and `tagend` events and the live tags on `matchStart`), `SCORE.CONFIRM` and `SCORE.DENY` are gone and so are POTM's `CLEANUP` and `RISE`; 30 was the four match types (6.4) - **Classic**, **Deathmatch**, **Demolition** and **Stronghold** - with the bomb's own messages and a Demolition room's rounds (5 or 11); 29 was the economy (6.9): the buy client message and the economy server message (the credits, the loss streak, the kit and what was paid for each slot); 28 was a match played in rounds (6.8): a frame carries the round in play (0 in a mode that is not played in rounds); 27 was every `ResultRow` carrying Kill Confirmed's `confirms` and `denies` (the dog tags taken and denied for a teammate), so the board's C column reads the real numbers and a team's total is the sum of its rows' confirms (the owner, 2026-12-08); 26 was the Mantis .45 machine pistol, an eleventh gun and a second sidearm - the guns keep their wire indices, the knife's moves to `KNIFE_WIRE_INDEX` 11 and the kill-cause table gains the Mantis as row 10, and the One in the Chamber mode (6.4) joins the mode union; 25 was the Cinder-12, a semi-automatic 12 gauge and the eighth primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 10 and the kill-cause table gains the Cinder-12 as row 9; 24 was the props that burn (6.4 "Destructible props"), the `propblown` event (code 23) names the prop that burnt, where it burnt and who set it off, and a burnt-out prop's solid no longer stops a bullet; 23 was the medal catalogue (6.4 "Medals"), the kill event's MEDAL bits name the medals the kill won, the life streak rides on the event's `streak` and every `ResultRow` carries its medals; 22 was the Meridian .300 marksman rifle, a seventh primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 9 and the kill-cause table gains the Meridian as row 8; 21 was MOST WANTED, the `bounty` event (code 22, 4.5) and
   `bounty` on `MatchInfo` (6.4 "Bounty"); 20 is the killcam's `lag` at the end of `kill` and `down` (4.5), the ms
   the strike that made them was rewound (6.4), from which the victim's killcam draws everyone as the killer saw them (7.5
   "Killcam"); 19 was ammo drops from a kill (6.4a), the events `ammo` (19), `ammotake` (20) and `ammoend` (21), and the
@@ -2420,9 +2447,9 @@ column following as sv. Rows are in the order of the Snapshot's lists.
 | 20 | `staminaDelay` | `n` | 45 | `nextSlot` | `n` | 71 | `meleeKind` | `n` |
 | 21 | `winded` | `b` | 46 | `switchTimer` | `n` | 72 | `meleeBuffer` | `n` |
 | 22 | `sliding` | `b` | 47–48 | `ammo` | `n2` | 73 | `downed` | `b` |
-| 23 | `slideTimer` | `n` | 49–50 | `reserve` | `n2` |  |  |  |
+| 23 | `slideTimer` | `n` | 49–50 | `reserve` | `n2` | 74 | `perks` | `n` |
 
-Total wire length: 74 elements.
+Total wire length: 75 elements.
 
 Event layouts (`[code, age, ...fields]`; kinds: `i` integer, `b` 0/1, `p` position in cm, `r`
 angle in mrad, `d` value ×10, `u` value ×100, `a` integer array, `E` flat `[x, y, z, kind]` per
@@ -5768,6 +5795,9 @@ consumers that predicted them can skip.
 | `UI_JOIN_ROOM` | `ui:joinroom` | `{ name, code }` | shell | game: save the `callsign` setting, → `joinRoom` (same for create / quick play) | UI |
 | `UI_QUICK_PLAY` | `ui:quickplay` | `{ name, mode? }` | shell | game → `quickPlay` | UI |
 | `UI_BUY` | `ui:buy` | `{ slot: 'primary'\|'secondary'\|'tactical', id: string }` | hud (the buy board) | game → `buy` | UI |
+| `UI_VENDING_BUY` | `ui:vendingbuy` | `{machineId,itemId}` | shell | game → `vendingBuy` | UI |
+| `VENDING_RESULT` | `game:vendingresult` | `VendingResultMsg` | game | shell | FLOW |
+| `ZOMBIE_CUE` | `game:zombiecue` | `ZombieCue` | game | characters, fx, audio, hud | SRV |
 | `UI_LEAVE_ROOM` | `ui:leaveroom` | `{}` | shell | game → `leaveRoom`, then the leave sequence below; in an offline session core closes Training first (7.1), and no `leaveRoom` goes out for its room | UI |
 | `UI_SET_TEAM` | `ui:setteam` | `{ team: 0\|1\|2 }` | shell | game → `setTeam` | UI |
 | `UI_SET_LOADOUT` | `ui:setloadout` | `{ loadout }` | shell | game: sanitise, save setting `loadout`, send `setLoadout` when in a room, emit `LOADOUT_CHANGED`. This is the ONLY way the loadout changes | UI |
@@ -9012,7 +9042,7 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 39                // bump when the wire layout or the state fields change (4.1)
+PROTOCOL_VERSION = 40                // bump when the wire layout or the state fields change (4.1)
 SIM_REVISION = 9                     // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
@@ -9031,7 +9061,7 @@ TEAM_NAMES = ['', 'CROWN', 'UNBOWED']
 MODE_IDS = ['tdm', 'ffa', 'bomb', 'sitehold']
 QUICK_PLAY_MODES = ['tdm', 'ffa', 'bomb', 'sitehold']
 MODE_NAMES = {tdm: 'Classic', ffa: 'Deathmatch', bomb: 'Demolition', sitehold: 'Stronghold'}
-MODE_TEAM_SIZE = {tdm: 6, ffa: 0, bomb: 5, sitehold: 5}
+MODE_TEAM_SIZE = {tdm: 6, ffa: 0, bomb: 5, sitehold: 5, zombies: 4}
 BOT_DIFFICULTIES = ['recruit', 'regular', 'veteran']
 NAME_MIN = 2
 NAME_MAX = 16
@@ -9137,10 +9167,10 @@ MAP_MAX_LIGHTS = 16
 MAP_ACTIVE_LIGHTS = 6
 MIN_TEAM_SPAWNS = 8
 MIN_FFA_SPAWNS = 16
-SCORE_LIMITS = {tdm: [25, 50, 75, 100], ffa: [15, 25, 35, 50], bomb: [3, 6], sitehold: [60, 120, 180]}   // kills (Classic, Deathmatch), rounds to win (Demolition), hold points (Stronghold)
-DEFAULT_SCORE_LIMIT = {tdm: 50, ffa: 25, bomb: 3, sitehold: 120}
+SCORE_LIMITS = {tdm: [25, 50, 75, 100], ffa: [15, 25, 35, 50], bomb: [3, 6], sitehold: [60, 120, 180], zombies: [0]}   // kills (Classic, Deathmatch), rounds to win (Demolition), hold points (Stronghold), open-ended (Graveyard)
+DEFAULT_SCORE_LIMIT = {tdm: 50, ffa: 25, bomb: 3, sitehold: 120, zombies: 0}
 ROUND_MODES = ['bomb']   // the modes played in rounds (6.8): Demolition alone
-DEFAULT_TIME_LIMIT_BY_MODE = {tdm: 10, ffa: 10, bomb: 20, sitehold: 10}
+DEFAULT_TIME_LIMIT_BY_MODE = {tdm: 10, ffa: 10, bomb: 20, sitehold: 10, zombies: 0}
 PLANT_MS = 4000
 DEFUSE_MS = 7000
 DEFUSE_KIT_MS = 3500

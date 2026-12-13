@@ -15,7 +15,7 @@ import {
   PROTOCOL_VERSION, TICK_MS, BUTTON_MASK, PITCH_LIMIT, MAX_CMDS_PER_MESSAGE, MAX_SEQ, NAME_MIN, NAME_MAX, CHAT_MAX,
   ROOM_CODE_LENGTH, ROOM_CODE_ALPHABET, MODE, MODE_IDS, SCORE_LIMITS, DEFAULT_SCORE_LIMIT, TIME_LIMITS,
   DEFAULT_TIME_LIMIT, DEFAULT_TIME_LIMIT_BY_MODE, DEMOLITION_ROUNDS, DEFAULT_DEMOLITION_ROUNDS,
-  DEFAULT_BOT_COUNT, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, MAX_BOTS, KNIFE_SLOT, VOICE_KINDS,
+  DEFAULT_BOT_COUNT, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, MAX_BOTS, KNIFE_SLOT, VOICE_KINDS, ZOMBIE_KINDS,
 } from './constants.js';
 import { wrapAngle, clamp } from './math.js';
 import { PLAYER_STATE_FIELDS, createPlayerState, heldWeaponId } from './playerState.js';
@@ -62,6 +62,7 @@ export const C2S = Object.freeze({
   // the hot RTT message above, which exists only as an array frame.
   CONTEXT_PING: 'contextPing',
   VOICE: 'voice',
+  VENDING_BUY: 'vendingBuy',
 });
 /**
  * The portals a `hello` may name (`hello.portal`, CONTRACT 4.2): a page on one says so, for the server's
@@ -96,6 +97,7 @@ export const S2C = Object.freeze({
   // The contextual ping (4.5), relayed to the pinger's team only: {by, name, x, y, z, kind}.
   CONTEXT_PING: 'contextPing',
   VOICE: 'voice',
+  VENDING_RESULT: 'vendingResult',
 });
 /** First element of the array-encoded hot messages. */
 export const HOT = Object.freeze({ INPUT: 1, PING: 2, SNAPSHOT: 3, PONG: 4 });
@@ -559,7 +561,8 @@ const SNAP_FRESH = 2;
 const SNAP_BOMB = 8;
 const SNAP_REVIVES = 16;
 const SNAP_CONTROL = 32;
-const SNAP_KNOWN_MASK = SNAP_SELF | SNAP_FRESH | 4 | SNAP_BOMB | SNAP_REVIVES | SNAP_CONTROL;
+const SNAP_ZOMBIES = 64;
+const SNAP_KNOWN_MASK = SNAP_SELF | SNAP_FRESH | 4 | SNAP_BOMB | SNAP_REVIVES | SNAP_CONTROL | SNAP_ZOMBIES;
 export const REVIVE_ROW = 6;
 /** The header numbers are differences from the baseline's (all of them integers on both sides). */
 const SNAP_HEAD_DELTA = 4;
@@ -833,7 +836,7 @@ export function writeSnapshot(w, cur, base, events) {
   w.uv(base ? cur.seq - base.seq : 0);
   let headDelta = !!base;
   for (let i = 0; i < HEAD.length && headDelta; i++) headDelta = wireInt(cur[HEAD[i]]) && wireInt(base[HEAD[i]]);
-  w.u8((cur.self ? SNAP_SELF : 0) | (cur.fresh ? SNAP_FRESH : 0) | (headDelta ? SNAP_HEAD_DELTA : 0) | (cur.bomb ? SNAP_BOMB : 0) | (cur.revives && cur.revives.length ? SNAP_REVIVES : 0) | (cur.control !== null && cur.control !== undefined ? SNAP_CONTROL : 0));
+  w.u8((cur.self ? SNAP_SELF : 0) | (cur.fresh ? SNAP_FRESH : 0) | (headDelta ? SNAP_HEAD_DELTA : 0) | (cur.bomb ? SNAP_BOMB : 0) | (cur.revives && cur.revives.length ? SNAP_REVIVES : 0) | (cur.control !== null && cur.control !== undefined ? SNAP_CONTROL : 0) | (cur.zombies ? SNAP_ZOMBIES : 0));
   for (let i = 0; i < HEAD.length; i++) w.num(headDelta ? cur[HEAD[i]] - base[HEAD[i]] : cur[HEAD[i]]);
   if (cur.self) writeSelf(w, cur.self, base ? base.self : null);
   writeTable(w, PUBLIC_ROW, cur.players, cur.skip, base ? base.players : NO_ROWS, base ? base.skip : -1);
@@ -851,6 +854,36 @@ export function writeSnapshot(w, cur, base, events) {
   }
   // Stronghold control (PROTOCOL 39): one byte — 0 empty, 1 ALPHA, 2 BRAVO, 3 contested.
   if (cur.control !== null && cur.control !== undefined) w.u8(cur.control);
+  // Graveyard (PROTOCOL 40): the complete per-recipient block (flag 64), never delta'd.
+  // cur.zombies is flat: {wave:[6 uv], viewId, survivors:[6/row], enemies:[id,kind,x,y,z,yaw,hp,flags,actionUntil],
+  // clouds:[id,x,y,z,until], rockets:[id,owner,x,y,z], cues:[id,tick,code,entity,by,x,y,z,value]} with
+  // positions qPos-packed and yaw qAng-packed already (see encodeSnapshot / server/snapshot.js).
+  if (cur.zombies) {
+    const z = cur.zombies;
+    for (let i = 0; i < 6; i++) w.uv(z.wave[i]);
+    w.uv(z.viewId || 0);
+    w.uv(z.survivors.length / 6);
+    for (let i = 0; i < z.survivors.length; i++) w.uv(z.survivors[i]);
+    w.uv(z.enemies.length / 9);
+    for (let i = 0; i < z.enemies.length; i += 9) {
+      w.uv(z.enemies[i]); w.uv(z.enemies[i + 1]);
+      w.num(z.enemies[i + 2]); w.num(z.enemies[i + 3]); w.num(z.enemies[i + 4]); w.num(z.enemies[i + 5]);
+      w.uv(z.enemies[i + 6]); w.uv(z.enemies[i + 7]); w.uv(z.enemies[i + 8]);
+    }
+    w.uv(z.clouds.length / 5);
+    for (let i = 0; i < z.clouds.length; i += 5) {
+      w.uv(z.clouds[i]); w.num(z.clouds[i + 1]); w.num(z.clouds[i + 2]); w.num(z.clouds[i + 3]); w.uv(z.clouds[i + 4]);
+    }
+    w.uv(z.rockets.length / 5);
+    for (let i = 0; i < z.rockets.length; i += 5) {
+      w.uv(z.rockets[i]); w.uv(z.rockets[i + 1]); w.num(z.rockets[i + 2]); w.num(z.rockets[i + 3]); w.num(z.rockets[i + 4]);
+    }
+    w.uv(z.cues.length / 9);
+    for (let i = 0; i < z.cues.length; i += 9) {
+      w.uv(z.cues[i]); w.uv(z.cues[i + 1]); w.uv(z.cues[i + 2]); w.uv(z.cues[i + 3]); w.uv(z.cues[i + 4]);
+      w.num(z.cues[i + 5]); w.num(z.cues[i + 6]); w.num(z.cues[i + 7]); w.uv(z.cues[i + 8]);
+    }
+  }
   w.bytes(events);
 }
 
@@ -869,7 +902,7 @@ export function createSnapshotReader() {
   const ring = new Array(SNAPSHOT_KEEP).fill(null);
   let newest = 0;
   /** Bytes per section of the last frame read (the load test reports them). */
-  const last = { bytes: 0, full: false, header: 0, self: 0, players: 0, projectiles: 0, smokes: 0, scores: 0, bomb: 0, revives: 0, control: 0, events: 0 };
+  const last = { bytes: 0, full: false, header: 0, self: 0, players: 0, projectiles: 0, smokes: 0, scores: 0, bomb: 0, revives: 0, control: 0, zombies: 0, events: 0 };
 
   function readFrame(bytes) {
     const r = new ByteReader(bytes);
@@ -940,14 +973,43 @@ export function createSnapshotReader() {
     if (control !== null && control > 3) malformed();
     const controlBytes = r.pos - at;
     at = r.pos;
+    let zombies = null;
+    if (flags & SNAP_ZOMBIES) {
+      const wave = [r.uv(), r.uv(), r.uv(), r.uv(), r.uv(), r.uv()];
+      const viewId = r.uv();
+      const readRows = (cols, cap, fill) => {
+        const count = r.uv();
+        if (count > cap) malformed();
+        const out = new Array(count * cols);
+        for (let i = 0; i < count; i++) fill(out, i * cols);
+        return out;
+      };
+      const survivors = readRows(6, 4, (o, k) => { for (let c = 0; c < 6; c++) o[k + c] = r.uv(); });
+      const enemies = readRows(9, 18, (o, k) => {
+        o[k] = r.uv(); o[k + 1] = r.uv();
+        if (!(o[k] >= 1) || o[k + 1] > 5) malformed();
+        o[k + 2] = r.num(); o[k + 3] = r.num(); o[k + 4] = r.num(); o[k + 5] = r.num();
+        o[k + 6] = r.uv(); o[k + 7] = r.uv(); o[k + 8] = r.uv();
+        if (o[k + 7] > 127) malformed();
+      });
+      const clouds = readRows(5, 18, (o, k) => { o[k] = r.uv(); if (!(o[k] >= 1)) malformed(); o[k + 1] = r.num(); o[k + 2] = r.num(); o[k + 3] = r.num(); o[k + 4] = r.uv(); });
+      const rockets = readRows(5, 8, (o, k) => { o[k] = r.uv(); if (!(o[k] >= 1)) malformed(); o[k + 1] = r.uv(); o[k + 2] = r.num(); o[k + 3] = r.num(); o[k + 4] = r.num(); });
+      const cues = readRows(9, 64, (o, k) => {
+        o[k] = r.uv(); o[k + 1] = r.uv(); o[k + 2] = r.uv(); o[k + 3] = r.uv(); o[k + 4] = r.uv();
+        o[k + 5] = r.num(); o[k + 6] = r.num(); o[k + 7] = r.num(); o[k + 8] = r.uv();
+      });
+      zombies = { wave, viewId, survivors, enemies, clouds, rockets, cues };
+    }
+    const zombiesBytes = r.pos - at;
+    at = r.pos;
     const events = readEvents(r);
     if (!r.done) malformed(); // bytes after the snapshot
     const snap = decodeSnapshot([HOT.SNAPSHOT, tick, time, ack, phase, timeLeft, scoreA, scoreB, round, self || 0, rowsOf(players, PUBLIC_ROW),
-      rowsOf(projectiles, PROJECTILE_ROW), rowsOf(smokes, SMOKE_ROW), events, flags & SNAP_FRESH ? rowsOf(scores, SCORE_ROW) : 0, bomb || 0, revives || 0, control]);
+      rowsOf(projectiles, PROJECTILE_ROW), rowsOf(smokes, SMOKE_ROW), events, flags & SNAP_FRESH ? rowsOf(scores, SCORE_ROW) : 0, bomb || 0, revives || 0, control, zombies]);
     // A frame that arrives after a newer one of its slot is not kept: the newer one may be acknowledged.
     const slot = seq % SNAPSHOT_KEEP;
     if (!ring[slot] || ring[slot].seq < seq) {
-      ring[slot] = { seq, tick, time, ack, phase, timeLeft, scoreA, scoreB, round, fresh: (flags & SNAP_FRESH) !== 0, self, players, skip: -1, projectiles, smokes, scores, bomb, revives, control };
+      ring[slot] = { seq, tick, time, ack, phase, timeLeft, scoreA, scoreB, round, fresh: (flags & SNAP_FRESH) !== 0, self, players, skip: -1, projectiles, smokes, scores, bomb, revives, control, zombies };
     }
     if (seq > newest) newest = seq;
     last.bytes = bytes.length;
@@ -961,6 +1023,7 @@ export function createSnapshotReader() {
     last.bomb = bombBytes;
     last.revives = revivesBytes;
     last.control = controlBytes;
+    last.zombies = zombiesBytes;
     last.events = r.pos - at;
     return snap;
   }
@@ -987,6 +1050,33 @@ export function createSnapshotReader() {
   };
 }
 
+/** Decoded ZombiesState -> the flat wire shape writeSnapshot writes (positions cm, yaw mrad). */
+function packZombies(z) {
+  const w = z.waveInfo || {};
+  return {
+    wave: [w.wave || 0, Math.max(0, Math.round(w.intermissionMs || 0)), w.remaining || 0, Math.max(0, Math.round(w.nukeAt || 0)), Math.max(0, Math.ceil(w.bossHp || 0)), Math.max(0, Math.ceil(w.bossMaxHp || 0))],
+    viewId: z.viewId || 0,
+    survivors: (z.survivors || []).flatMap((r) => [r.id, r.perks || 0, r.scrap || 0, r.kills || 0, r.headshots || 0, r.revives || 0]),
+    enemies: (z.enemies || []).flatMap((e) => [e.id, ZOMBIE_KINDS.indexOf(e.zombieKind), qPos(e.x), qPos(e.y), qPos(e.z), qAng(e.yaw), Math.max(0, Math.ceil(e.hp || 0)), e.flags || 0, Math.max(0, Math.round(e.actionUntil || 0))]),
+    clouds: (z.clouds || []).flatMap((c) => [c.id, qPos(c.x), qPos(c.y), qPos(c.z), Math.max(0, Math.round(c.until || 0))]),
+    rockets: (z.rockets || []).flatMap((r) => [r.id, r.owner || 0, qPos(r.x), qPos(r.y), qPos(r.z)]),
+    cues: (z.cues || []).flatMap((c) => [c.id, c.tick || 0, c.code || 0, c.entity || 0, c.by || 0, qPos(c.x || 0), qPos(c.y || 0), qPos(c.z || 0), c.value || 0]),
+  };
+}
+
+/** Flat wire shape -> decoded ZombiesState. */
+function unpackZombies(z) {
+  return {
+    waveInfo: { wave: z.wave[0], intermissionMs: z.wave[1], remaining: z.wave[2], nukeAt: z.wave[3], bossHp: z.wave[4], bossMaxHp: z.wave[5] },
+    viewId: z.viewId || 0,
+    survivors: rowsOf(z.survivors, 6).map((r) => ({ id: r[0], perks: r[1], scrap: r[2], kills: r[3], headshots: r[4], revives: r[5] })),
+    enemies: rowsOf(z.enemies, 9).map((r) => ({ id: r[0], zombieKind: ZOMBIE_KINDS[r[1]] || ZOMBIE_KINDS[0], x: uPos(r[2]), y: uPos(r[3]), z: uPos(r[4]), yaw: uAng(r[5]), hp: r[6], flags: r[7], actionUntil: r[8] })),
+    clouds: rowsOf(z.clouds, 5).map((r) => ({ id: r[0], x: uPos(r[1]), y: uPos(r[2]), z: uPos(r[3]), until: r[4] })),
+    rockets: rowsOf(z.rockets, 5).map((r) => ({ id: r[0], owner: r[1], x: uPos(r[2]), y: uPos(r[3]), z: uPos(r[4]) })),
+    cues: rowsOf(z.cues, 9).map((r) => ({ id: r[0], tick: r[1], code: r[2], entity: r[3], by: r[4], x: uPos(r[5]), y: uPos(r[6]), z: uPos(r[7]), value: r[8] })),
+  };
+}
+
 /** @type {ByteWriter|null} */
 let _full = null;
 /**
@@ -1002,6 +1092,7 @@ export function encodeSnapshot(s, seq = 1) {
     bomb: s.bomb ? packBombInfo(s.bomb) : null,
     revives: s.revives && s.revives.length ? s.revives.flatMap((r) => [r.id, r.by || 0, Math.round(r.bleedEndsAt || 0), r.reviveBy || 0, Math.floor(r.reviveMs || 0), r.blocked ? 1 : 0]) : null,
     control: s.control ? (s.control.contested ? 3 : s.control.holder || 0) : null,
+    zombies: s.zombies ? packZombies(s.zombies) : null,
   };
   const w = (_full ||= new ByteWriter(1024));
   w.reset();
@@ -1031,6 +1122,7 @@ export function decodeSnapshot(a) {
     bomb: a[15] ? unpackBombInfo(a[15]) : null,
     revives: a[16] ? rowsOf(a[16], REVIVE_ROW).map((r) => ({ id: r[0], by: r[1], bleedEndsAt: r[2], reviveBy: r[3], reviveMs: r[4], blocked: r[5] === 1 })) : [],
     control: a[17] === null || a[17] === undefined ? null : { holder: a[17] === 3 ? 0 : a[17], contested: a[17] === 3 },
+    zombies: a[18] ? unpackZombies(a[18]) : null,
   };
 }
 
@@ -1149,8 +1241,13 @@ export function applyRoomSettings(base, patch, allowedMapIds) {
     s.mapId = patch.mapId;
   }
   if ('mode' in patch) {
-    if (!MODE_IDS.includes(patch.mode)) return { ok: false, error: 'mode: must be tdm, ffa, bomb or sitehold' };
+    if (!MODE_IDS.includes(patch.mode)) return { ok: false, error: 'mode: must be tdm, ffa, bomb, sitehold or zombies' };
     s.mode = patch.mode;
+  }
+  // Graveyard has exactly one map: entering the mode without a mapId selects it (when built).
+  if (s.mode === MODE.ZOMBIES && !('mapId' in patch)) {
+    if (allowedMapIds && !allowedMapIds.includes('graveyard')) return { ok: false, error: 'mapId: graveyard unavailable' };
+    s.mapId = 'graveyard';
   }
   // The rounds of a Demolition match (6.10): 5 or 11. They are the room's setting, and they decide
   // the score limit, so they are read before it.
@@ -1192,6 +1289,16 @@ export function applyRoomSettings(base, patch, allowedMapIds) {
     if (typeof patch.isPublic !== 'boolean') return { ok: false, error: 'isPublic: must be boolean' };
     s.isPublic = patch.isPublic;
   }
+  // The effective pair is validated whole (Graveyard: private, botless, open-ended, one map).
+  if (s.mode === MODE.ZOMBIES) {
+    if (s.mapId !== 'graveyard') return { ok: false, error: 'mapId: Graveyard plays on the graveyard map' };
+    if (s.isPublic) return { ok: false, error: 'isPublic: Graveyard is a private room mode' };
+    if (s.botCount > 0) return { ok: false, error: 'botCount: Graveyard has no bots' };
+    s.scoreLimit = 0;
+    s.timeLimit = 0;
+  } else if (s.mapId === 'graveyard') {
+    return { ok: false, error: 'mapId: graveyard is Graveyard only' };
+  }
   return { ok: true, settings: s };
 }
 
@@ -1220,6 +1327,15 @@ const CLIENT_CHECKS = {
   [C2S.BACK_TO_ROOM]: () => null,
   [C2S.HOLD_RESPAWN]: (m) => (typeof m.on === 'boolean' ? null : 'on: boolean required'),
   [C2S.CONTEXT_PING]: (m) => (Number.isFinite(m.x) && Number.isFinite(m.y) && Number.isFinite(m.z) ? null : 'x, y, z: finite numbers required'),
+  [C2S.VENDING_BUY]: (m) => {
+    const keys = Object.keys(m);
+    if (keys.length !== 5 || !keys.includes('t') || !keys.includes('matchId') || !keys.includes('requestId') || !keys.includes('machineId') || !keys.includes('itemId')) return 'vendingBuy: exact fields required';
+    if (!Number.isSafeInteger(m.matchId) || m.matchId < 1) return 'matchId: positive integer required';
+    if (!Number.isInteger(m.requestId) || m.requestId < 1 || m.requestId > 2147483647) return 'requestId: integer out of range';
+    if (typeof m.machineId !== 'string' || !m.machineId || m.machineId.length > 24) return 'machineId: string required';
+    if (typeof m.itemId !== 'string' || !m.itemId || m.itemId.length > 24) return 'itemId: string required';
+    return null;
+  },
   // Team voice signalling (4.2): `data` is the RTCSessionDescription / RTCIceCandidate JSON the
   // peer produced; the server shape-checks it here and bounds its size in server/validate.js.
   [C2S.VOICE]: (m) => (!VOICE_KINDS.includes(m.kind) ? 'kind: offer, answer, ice or leave' : !Number.isInteger(m.to) ? 'to: playerId required' : m.kind === 'leave' ? (m.data === undefined || m.data === null || isObj(m.data) ? null : 'data: object expected') : !isObj(m.data) ? 'data: object required' : (m.kind === 'ice' ? (m.data.candidate === undefined || m.data.candidate === null || typeof m.data.candidate === 'string' ? null : 'data.candidate: string expected') : (!isObj(m.data) || m.data.type !== m.kind || typeof m.data.sdp !== 'string' || m.data.sdp.length === 0 ? `data: a ${m.kind} description expected` : null))),

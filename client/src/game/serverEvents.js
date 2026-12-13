@@ -570,5 +570,20 @@ export function createServerEvents(g) {
     g.events.emit(EV.ACTION_CUE, { id, by: by || 0, x: x || 0, y: y || 0, z: z || 0 });
   }
 
-  return { handle, applyBomb, applySite, applyRevives, applyControl, emitCue };
+  let lastCueId = 0;
+  /** The snapshot's zombies block (protocol 40): stored whole; cues emit once, in id order. */
+  function applyZombies(state, emit = true) {
+    g.zombiesState = state || null;
+    if (!state) {
+      lastCueId = 0;
+      return;
+    }
+    for (const cue of state.cues || []) {
+      if (cue.id <= lastCueId) continue;
+      lastCueId = cue.id;
+      if (emit) g.events.emit(EV.ZOMBIE_CUE, cue);
+    }
+  }
+
+  return { handle, applyBomb, applySite, applyRevives, applyControl, emitCue, applyZombies };
 }

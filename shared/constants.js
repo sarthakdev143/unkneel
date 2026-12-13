@@ -81,8 +81,11 @@ export const GAME_VERSION = '1.0.0';
  *     (`offer` / `answer` / `ice` / `leave`); the media itself never crosses this server.
  * 39: revive state in snapshots (4.5 `SNAP_REVIVES`): each recipient's own team sees its downed
  *     players' bleed-out deadlines and channel progress; a downed player crawls (sim rev 9).
+ * 40: Graveyard groundwork: `perks` joins PlayerState (75 wire elements) and snapshots gain
+ *     the per-recipient zombies block (4.5 `SNAP_ZOMBIES`) plus Stronghold control moved
+ *     from 39's layout byte (unchanged); the mode itself ships behind ENABLE_GRAVEYARD.
  */
-export const PROTOCOL_VERSION = 39;
+export const PROTOCOL_VERSION = 40;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -135,19 +138,55 @@ export const TEAM_KEYS = Object.freeze(['ffa', 'alpha', 'bravo']);
 // The four match types (CONTRACT 6.4): Classic, Deathmatch, Demolition and Stronghold. The wire's
 // ids are the ones the game has always used for the two that survive it (tdm, ffa); the two new ones
 // carry their own (bomb, sitehold).
-export const MODE = Object.freeze({ CLASSIC: 'tdm', DEATHMATCH: 'ffa', DEMOLITION: 'bomb', STRONGHOLD: 'sitehold' });
-export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'bomb', 'sitehold']);
+export const MODE = Object.freeze({ CLASSIC: 'tdm', DEATHMATCH: 'ffa', DEMOLITION: 'bomb', STRONGHOLD: 'sitehold', ZOMBIES: 'zombies' });
+export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'bomb', 'sitehold', 'zombies']);
+export const ZOMBIE_KIND = Object.freeze({
+  SHAMBLER: 'shambler', SPRINTER: 'sprinter', BLOATER: 'bloater',
+  PHANTOM: 'phantom', SCREAMER: 'screamer', UNDERTAKER: 'undertaker',
+});
+export const ZOMBIE_KINDS = Object.freeze(Object.values(ZOMBIE_KIND));
+export const ZOMBIE_CAP = 18;
+export const ZOMBIE_CUES = Object.freeze([
+  'sprinter_shriek', 'screamer_sonic', 'slam_warn', 'slam', 'cryo', 'hydra_hit',
+  'nuke_siren', 'nuke', 'zkill', 'zhit', 'claw', 'purchase', 'grave_warn',
+]);
+export const PERK_BIT = Object.freeze({
+  UV_LIGHT: 1, OVERKILL: 2, TITAN_TONIC: 4, OVERCLOCK: 8,
+  PHANTOM_SODA: 16, HELLFIRE: 32, CRYO_SURGE: 64,
+});
+/** The vending catalogue (playbook M12): index is the purchase cue's `value`. */
+export const VENDING_CATALOG = Object.freeze([
+  Object.freeze({ id: 'uv_light', machineId: 'vending_utility', cost: 250, bit: 1 }),
+  Object.freeze({ id: 'overkill', machineId: 'vending_arsenal', cost: 600, bit: 2 }),
+  Object.freeze({ id: 'titan_tonic', machineId: 'vending_perks', cost: 400, bit: 4 }),
+  Object.freeze({ id: 'overclock', machineId: 'vending_perks', cost: 650, bit: 8 }),
+  Object.freeze({ id: 'phantom_soda', machineId: 'vending_perks', cost: 450, bit: 16 }),
+  Object.freeze({ id: 'hellfire', machineId: 'vending_perks', cost: 750, bit: 32 }),
+  Object.freeze({ id: 'cryo_surge', machineId: 'vending_perks', cost: 550, bit: 64 }),
+  Object.freeze({ id: 'hydra', machineId: 'vending_arsenal', cost: 1000, bit: 0 }),
+  Object.freeze({ id: 'ammo', machineId: 'vending_utility', cost: 150, bit: 0 }),
+  Object.freeze({ id: 'mystery_crate', machineId: 'vending_arsenal', cost: 350, bit: 0 }),
+  Object.freeze({ id: 'tactical_nuke', machineId: 'vending_nuke', cost: 2500, bit: 0 }),
+]);
+
+/** Vending machine interaction anchors `[x,y,z]` on the floor (the cabinet stands `offset` behind). */
+export const VENDING_MACHINES = Object.freeze([
+  Object.freeze({ id: 'vending_perks', anchor: Object.freeze([7.5, 0, 10.5]), offset: Object.freeze([0.8, 0]) }),
+  Object.freeze({ id: 'vending_arsenal', anchor: Object.freeze([-7.5, 0, 19.5]), offset: Object.freeze([-0.8, 0]) }),
+  Object.freeze({ id: 'vending_utility', anchor: Object.freeze([20, 0, 0]), offset: Object.freeze([0.8, 0]) }),
+  Object.freeze({ id: 'vending_nuke', anchor: Object.freeze([0, 2, -24]), offset: Object.freeze([0, -0.8]) }),
+]);
 /**
  * The Quick Play pools (`quickPlay.mode`): one per mode (2026-12-06, Home's mode row). PLAY's is Classic
  * (also when no mode is sent, so an older client still lands in Classic).
  */
 export const QUICK_PLAY_MODES = Object.freeze(['tdm', 'ffa', 'bomb', 'sitehold']);
-export const MODE_NAMES = Object.freeze({ tdm: 'Classic', ffa: 'Deathmatch', bomb: 'Demolition', sitehold: 'Stronghold' });
+export const MODE_NAMES = Object.freeze({ tdm: 'Classic', ffa: 'Deathmatch', bomb: 'Demolition', sitehold: 'Stronghold', zombies: 'Graveyard' });
 /**
  * The sides a mode plays with: Classic 6v6, Demolition 5v5, Stronghold 5v5; Deathmatch has no sides
  * (twelve operators, one each) and its 0 says so.
  */
-export const MODE_TEAM_SIZE = Object.freeze({ tdm: 6, ffa: 0, bomb: 5, sitehold: 5 });
+export const MODE_TEAM_SIZE = Object.freeze({ tdm: 6, ffa: 0, bomb: 5, sitehold: 5, zombies: 4 });
 
 /**
  * How many players a mode's room seats: two sides of MODE_TEAM_SIZE, or the whole lobby for the
@@ -156,13 +195,14 @@ export const MODE_TEAM_SIZE = Object.freeze({ tdm: 6, ffa: 0, bomb: 5, sitehold:
  * @returns {number}
  */
 export function maxPlayersFor(mode) {
+  if (mode === MODE.ZOMBIES) return 4;
   const size = MODE_TEAM_SIZE[mode] ?? 0;
   return size ? size * 2 : MAX_PLAYERS;
 }
 
-/** Classic, Demolition and Stronghold share a side. Deathmatch does not. @param {string} mode */
+/** Classic, Demolition, Stronghold and Graveyard share a side. Deathmatch does not. @param {string} mode */
 export function isTeamMode(mode) {
-  return mode === MODE.CLASSIC || mode === MODE.DEMOLITION || mode === MODE.STRONGHOLD;
+  return mode === MODE.CLASSIC || mode === MODE.DEMOLITION || mode === MODE.STRONGHOLD || mode === MODE.ZOMBIES;
 }
 export const BOT_DIFFICULTIES = Object.freeze(['recruit', 'regular', 'veteran']);
 export const NAME_MIN = 2;
@@ -762,8 +802,9 @@ export const SCORE_LIMITS = Object.freeze({
   bomb: Object.freeze([3, 6]),
   // Hold points (Stronghold, 6.11): a point a second of holding the active hill.
   sitehold: Object.freeze([60, 120, 180]),
+  zombies: Object.freeze([0]),
 });
-export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, bomb: 3, sitehold: 120 });
+export const DEFAULT_SCORE_LIMIT = Object.freeze({ tdm: 50, ffa: 25, bomb: 3, sitehold: 120, zombies: 0 });
 /**
  * The modes played in rounds (6.8): a match in them is a series of rounds, and the score limit
  * counts the rounds won. Demolition alone: the other three are continuous (6.8).
@@ -779,7 +820,7 @@ export const DEFAULT_DEMOLITION_ROUNDS = 5;
  * The match's own clock, per mode, in minutes. Demolition's is the long one: eleven rounds of ninety
  * seconds and the breaks between them are longer than a single match's time limit.
  */
-export const DEFAULT_TIME_LIMIT_BY_MODE = Object.freeze({ tdm: 10, ffa: 10, bomb: 20, sitehold: 10 });
+export const DEFAULT_TIME_LIMIT_BY_MODE = Object.freeze({ tdm: 10, ffa: 10, bomb: 20, sitehold: 10, zombies: 0 });
 /** Is this mode played in rounds? @param {string} mode */
 export const isRoundMode = (mode) => ROUND_MODES.includes(mode);
 

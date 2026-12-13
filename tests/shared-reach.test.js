@@ -171,7 +171,7 @@ test('maps: mantling opens no container tops, roofs or anything else at their he
  * opens: the tower's batter is capped by a player clip, so the gallery is the stair's alone.
  * Every map must be listed.
  */
-const GAP_TOP = { drydock: 2.6, testrange: 0, sandhaven: 4.45, railyard: 0, cordon: 0, bluestone: 0, foundry: 0, beacon: 9.7 };
+const GAP_TOP = { drydock: 2.6, testrange: 0, sandhaven: 4.45, railyard: 0, cordon: 0, bluestone: 0, foundry: 0, beacon: 9.7, graveyard: 0 };
 /** Roofs are play space only at first-floor level (terraces, the office's floor): never above this. */
 const ROOF_TOP = 3.3;
 
