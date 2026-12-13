@@ -1,131 +1,194 @@
-# UNKNEEL — `GRAVEYARD` Co-op Zombie Survival Specification (A+ Studio Blueprint)
+# UNKNEEL — `GRAVEYARD` Co-op Zombie Survival: Studio Implementation Playbook
 
-**Status:** Approved Design Spec (Ready for Implementation)  
-**Target Mode:** `MODE.ZOMBIES` (`'zombies'`) · **Map:** `graveyard` (`shared/maps/graveyard.js`)  
-**Team Structure:** All Human Operators (`Team 1`, 1–6 players co-op) vs. Server-Authoritative AI Horde (`Team 2`)  
-**Performance Floor:** `>= 30 FPS` 1%-low on Intel HD 4000 Low Preset (no `backdrop-filter` in HUD, pooled particles, bounded lights)  
-**Security Rule:** 100% server-authoritative damage, scrap, vending purchases, revives, and wave progression.
-
----
-
-## 1. Creative Direction & Fear Engineering
-The mode is engineered specifically to trigger **adrenaline and psychological tension**:
-1. **Information Deprivation:** Pure extreme-dark moonlight (`fogFar: 16–20 m`) where players see only what their **weapon-mounted flashlight** illuminates.
-2. **Audio-First Threat Detection:** You *hear* a Sprinter or Stalker behind you in the fog before you see it.
-3. **Forced Risk-Reward:** The Chapel is defensible, **but all Vending Machines stand in the open Courtyard/Crypts**, forcing players to leave safety between or mid-wave.
-4. **Co-op Dependency:** Being knocked starts a `15 s` bleedout timer; teammates must sprint into the fog to revive you.
+> **Audience:** Any engineer or AI coding agent implementing this mode.  
+> **Rule #1 — Do Not Reinvent Existing Systems:** UNKNEEL already has battle-tested `server/revive.js`, `client/src/fx/blasts.js`, `client/src/fx/particles.js`, `shared/maps/builder.js`, and `tests/type-system.test.js`. **Reuse them.**  
+> **Rule #2 — Repo Hard Laws (Will Fail CI If Violated):**
+> 1. `tests/shared-contract.test.js` pins `shared/types.js` **verbatim** to `docs/CONTRACT.md`. Whenever you change a type in `shared/types.js`, update the matching block in `docs/CONTRACT.md` in the same commit.
+> 2. `tests/type-system.test.js` enforces `--bl-font-*`, `--bl-size-*`, `--bl-width-*`, `--bl-weight-*`, `--bl-leading-*` tokens on **all** shell and HUD CSS. **Never write raw `px` or `rem` font sizes.**
+> 3. **Zero `backdrop-filter`** in any HUD stylesheet (`client/src/ui/hud/*.css`). Intel HD 4000 drops below 30 FPS if you blur live 3D frames.
+> 4. **Zero per-frame DOM or heap allocations** in `client/src/ui/hud/` `update()` loops. Pre-allocate DOM nodes and Three.js geometries/materials once in `create*()`, mutate `.transform` / `.opacity` / `setText` only on change.
+> 5. **100% Server Authority:** Never trust client damage, scrap, perk ownership, zombie kills, or revive completion.
 
 ---
 
-## 2. Protocol & Contract Updates (`docs/CONTRACT.md` & `shared/types.js`)
-> Remember: `tests/shared-contract.test.js` pins `shared/types.js` verbatim to `docs/CONTRACT.md`. Update both together.
+## 0. Exact File Map (What to Touch vs. What to Reuse)
 
-### 2.1 New Constants (`shared/constants.js`)
-- `MODE.ZOMBIES = 'zombies'` (`MODE_NAMES.zombies = 'Graveyard'`)
-- `ZOMBIE_KIND`: `'shambler' | 'sprinter' | 'bloater' | 'phantom' | 'screamer' | 'undertaker'`
-- `PERK_ID`: `'uv_light' | 'overkill' | 'titan_tonic' | 'overclock' | 'phantom_soda' | 'hellfire' | 'cryo_surge'`
-- `VENDING_ITEM_ID`: all `PERK_ID`s + `'hydra_rpg' | 'tactical_nuke' | 'mystery_crate' | 'ammo_refill'`
-- `PLAYER_LIFE_STATE`: `'alive' | 'downed' | 'dead'`
-
-### 2.2 Wire Additions
-- **C2S:**
-  - `C2S.VENDING_BUY`: `{ machineId: string, itemId: string }` (server validates proximity `<= 3.0 m`, wave/scrap eligibility, and applies effect)
-  - `C2S.REVIVE`: `{ targetId: number, active: boolean }` (server validates proximity `<= 2.5 m`, target `downed`, `3.0 s` hold channel)
-- **S2C / Snapshot:**
-  - `zombiesState`: `{ wave: number, intermissionMs: number, remaining: number, scrap: number, nukeFlashAt: number }`
-  - Per-player snapshot additions: `downed: boolean`, `bleedoutMs: number`, `reviveProgress: number`, `perks: number` (bitmask), `zombieKind?: string`
-
----
-
-## 3. Map Architecture: `shared/maps/graveyard.js`
-A compact, atmospheric `64 m × 64 m` gothic churchyard built for flashlight CQB and kite loops:
-
-| Zone | Gameplay Role | Cover & Traversal |
+| Responsibility | Exact File Path | Action |
 |---|---|---|
-| **Central Chapel** | Primary holdout; 2 barred/vaultable windows + front arch | Vaultable pews (`tryVault`), tight chokepoints |
-| **Courtyard Plaza** | High-risk open hub holding **2 Vending Machines** | Low stone fountain + iron fence |
-| **Misty Tombstone Yard** | Kite loop with **vaultable headstones** (`0.9 m–1.1 m`) | `tryVault` / `tryClimb` lanes |
-| **Mausoleum Crypts** | Pitch-black tight corridors + **1 Vending Machine** | Pillar peek-angles, ambush flanks |
-| **Bell Tower Ruins** | High-ground catwalk + **1 Vending Machine (Nuke/Heavy)** | Mantle crates (`Space` hold) |
-| **Fog Perimeter Graves** | 8+ server-validated AI spawn points hidden in fog | Out of sight (`> 18 m` from players) |
-
-**Lighting & Fog:**
-- Sky/Fog: `#04060a`, exponential fog density tuned so silhouettes vanish past `18 m`.
-- Ambient light: dim cool moonlight (`#162033`, low intensity) + **Thunder Flashes** during Boss waves (brief `120 ms` directional flash + distant thunder).
-
----
-
-## 4. Flashlight System & Dark-World Rendering (`client/src/render/`)
-- **Standard Weapon Flashlight:**
-  - Attached to local player viewmodel (`SpotLight` on High/Medium; lightweight additive projected cone + point fill on Low/HD 4000 so it stays `>= 30 FPS`).
-  - **Proximity Flicker:** When any zombie is within `6.0 m`, flashlight intensity jitters organically (`0.35–1.0`) to spike tension.
-- **UV Floodlight Upgrade (Vending Machine):**
-  - Widens cone angle (`28° → 48°`), extends range (`18 m → 32 m`), shifts tint to crisp UV-white, and **reveals `Phantom` zombies** (stripping their stealth opacity from `0.12` to `1.0`).
+| Mode & Zombie Constants | `shared/constants.js` | Add `MODE.ZOMBIES`, `ZOMBIE_KIND`, `PERK_BIT`, `VENDING_CATALOG` |
+| Shared Wire Types | `shared/types.js` + `docs/CONTRACT.md` | Add `zombiesState`, `VendingBuyMsg`, `perks` bitmask, `zombieKind` |
+| Weapon & Perk Sim | `shared/weapons.js` + `shared/sim/weaponSim.js` | Add `hydra` RPG, `overkill` 2nd primary slot, `overclock` fire/reload mult |
+| Graveyard Map | `shared/maps/graveyard.js` + `shared/maps/index.js` | Register `'graveyard'` using `builder.js` / `shapes.js` |
+| Zombie Mode Rules | `server/modes/zombies.js` (new) + `server/modes/index.js` | Wave loop, team-1 co-op vs team-2 AI, scrap & vending validation |
+| Zombie AI Brain | `server/zombies.js` (new) + `server/match.js` | 6 zombie archetypes, pathing, flashlight-aggro, Undertaker boss slam |
+| Downed / Revive | `server/revive.js` (**REUSE EXISTING**) | Enable `revive: true` for `MODE.ZOMBIES`; zombies down players |
+| Flashlight & Dark Fog | `client/src/render/flashlight.js` (new) + `client/src/render/index.js` | Weapon cone light, `<6m` proximity flicker, UV Floodlight upgrade |
+| Nuke / Frost / Fire FX | `client/src/fx/zombiesFx.js` (new) + `client/src/fx/blasts.js` | Nuke whiteout + dome + pillar, Cryo ring, Hellfire embers |
+| Vending 3D Props | `client/src/entities/vendingMarker.js` (new) | 4 glowing Courtyard/Crypt machines + `[E] BUY` world prompt |
+| Horror Audio & Vocals | `client/src/audio/zombieAudio.js` (new) + `client/src/audio/wiring.js` | Spatial rasps, Sprinter shriek, heartbeat `<35 HP`, action vocals |
+| Zombies & Revive HUD | `client/src/ui/hud/zombies.js` + `hudZombies.css` | Wave/Scrap/Perks plate, radial Revive gauge, through-fog `+ REVIVE` pin |
+| Vending Radial/Modal | `client/src/ui/shell/panelVending.js` + `vending.css` | Clean `--bl-*` tokenized buy board for perks, RPG, Nuke, Mystery Crate |
 
 ---
 
-## 5. Zombie Archetypes (`server/zombies.js`)
+## 1. Constants, Protocol & Contract (`shared/constants.js`, `shared/types.js`, `docs/CONTRACT.md`)
 
-| Archetype | Unlock Wave | HP (Base) | Speed | Special Mechanic & Fear Hook |
+Add to `shared/constants.js`:
+```js
+export const MODE = Object.freeze({ CLASSIC: 'tdm', DEATHMATCH: 'ffa', DEMOLITION: 'bomb', STRONGHOLD: 'sitehold', ZOMBIES: 'zombies' });
+export const MODE_IDS = Object.freeze(['tdm', 'ffa', 'bomb', 'sitehold', 'zombies']);
+export const MODE_NAMES = Object.freeze({ tdm: 'Classic', ffa: 'Deathmatch', bomb: 'Demolition', sitehold: 'Stronghold', zombies: 'Graveyard' });
+
+export const ZOMBIE_KIND = Object.freeze({
+  SHAMBLER: 'shambler',
+  SPRINTER: 'sprinter',
+  BLOATER: 'bloater',
+  PHANTOM: 'phantom',
+  SCREAMER: 'screamer',
+  UNDERTAKER: 'undertaker',
+});
+
+export const PERK_BIT = Object.freeze({
+  UV_LIGHT: 1 << 0,
+  OVERKILL: 1 << 1,
+  TITAN_TONIC: 1 << 2,
+  OVERCLOCK: 1 << 3,
+  PHANTOM_SODA: 1 << 4,
+  HELLFIRE: 1 << 5,
+  CRYO_SURGE: 1 << 6,
+});
+```
+> **Important Quick Play Density Rule:** Keep `QUICK_PLAY_MODES` focused on `'tdm'` (or keep `zombies` in Private Room + selectable modes) unless player concurrency is high, so Quick Play humans are never diluted into empty lobbies.
+
+Add to `C2S` in `shared/constants.js` & `server/validate.js`:
+- `C2S.VENDING_BUY`: `{ machineId: string, itemId: string }` — validate `typeof msg.machineId === 'string' && msg.machineId.length <= 24`, same for `itemId`.
+
+Add to `Snapshot` / `MatchInfo` in `shared/types.js` & `docs/CONTRACT.md`:
+- `zombies`: `null | { wave: number, intermissionMs: number, remaining: number, scrap: number, nukeAt: number, bossHp: number, bossMaxHp: number }`
+- On `PlayerSnapshot`: `perks: number` (bitmask of `PERK_BIT`), `zombieKind: string` (`''` for humans).
+
+---
+
+## 2. Map Blueprint: `shared/maps/graveyard.js`
+Use `shared/maps/builder.js` (`solid`, `crate`, `door`, `window`, `ramp`) and **verify with `node --test tests/shared-reach.test.js tests/shared-builder.test.js`**!
+
+### 2.1 Exact Dimensions & Zones (`64 m × 64 m`, `x: -32..32`, `z: -32..32`)
+1. **Central Chapel (`x: -8..8, z: -10..6`):**
+   - Walls `3.6 m` tall, front double archway (`width: 2.8 m, height: 2.6 m` — never `< 1.3 m` width or `< 2.4 m` height!).
+   - 2 side windows (`sill: 1.0 m, openingHeight: 1.4 m`) so players can **double-Space vault** (`tryVault`) out of the Chapel when cornered!
+   - 4 stone pews (`height: 0.95 m`) usable as vault/climb cover.
+2. **Courtyard Plaza (`x: -10..10, z: 8..22`):**
+   - Open moonlit cobble square with a central stone fountain (`radius: 2.2 m, height: 1.0 m`).
+   - **Vending Machine #1 (`vending_perks`):** Northeast corner `(7.5, 0, 10.5)`.
+   - **Vending Machine #2 (`vending_arsenal`):** Southwest corner `(-7.5, 0, 19.5)`.
+3. **Misty Tombstone Yard (`x: -28..-10, z: -18..20`):**
+   - 14–18 staggered headstones (`0.9 m × 0.35 m × 1.05 m` — exact `tryVault` height!) + 2 mausoleum pillars for kiting trains of zombies.
+4. **Mausoleum Crypts (`x: 10..28, z: -18..18`):**
+   - Pitch-black stone corridors (`width: 2.8 m`), pillar peek-angles, and **Vending Machine #3 (`vending_utility`)** at `(20, 0, 0)`.
+5. **Bell Tower Ruins (`x: -10..10, z: -28..-12`):**
+   - Elevated platform (`y: 2.0 m`) reached via stone ramp + climbable crates (`Space` hold), holding **Vending Machine #4 (`vending_nuke`)** at `(0, 2.0, -24)`.
+6. **Fog Perimeter Zombie Spawns:**
+   - 10 spawn nodes around `|x| = 29` or `|z| = 29` hidden inside the fog. Server picks spawns `>= 18 m` away from all living players so zombies **never pop in visibly**.
+
+### 2.2 Extreme-Dark Palette & Fog Recipe
+- Sky / Fog color: `#030508`
+- `THREE.FogExp2(0x030508, 0.085)` — visibility drops to near-zero beyond `18 m`!
+- Ambient / Hemisphere light: `0x101828` at `0.22` intensity (cool moonlight silhouette only, pitch black inside Crypts).
+- **Boss Wave Thunder:** Every `5` waves (or on Undertaker spawn), pulse a `DirectionalLight` to `1.8` intensity for `90 ms`, then decay to `0` over `220 ms` + play distant thunder.
+
+---
+
+## 3. Fear-Engineered Flashlight (`client/src/render/flashlight.js`)
+**HD 4000 Rule:** Never enable shadow maps on the flashlight (`castShadow = false`).
+1. **High / Medium Preset:** Attach one `THREE.SpotLight(0xfff4dc, 3.2, 22, Math.PI / 6.5, 0.45, 1.4)` to the camera/weapon rig, aiming along camera forward.
+2. **Low Preset (HD 4000 Safe):** Use a cheap `PointLight` at `camera.position + forward * 3.5` (`intensity: 2.0, distance: 14, decay: 1.5`) + an additive soft cone mesh (`MeshBasicMaterial`, `depthWrite: false`, `opacity: 0.08`) so low-end GPUs still get a crisp flashlight beam at `>= 30 FPS`.
+3. **Proximity Fear Flicker (Exact Formula):**
+   - Compute `minDist` to nearest alive zombie on each frame.
+   - If `minDist < 6.0`, compute `threat = 1 - minDist / 6.0`.
+   - Modulate intensity with high-frequency deterministic noise: `flicker = (Math.sin(t * 47) * Math.sin(t * 23) > (0.65 - threat * 0.55)) ? 0.25 : 1.0`.
+   - Result: Your beam stutters in the dark right before a Sprinter lunges!
+4. **UV Floodlight Upgrade (`PERK_BIT.UV_LIGHT`):**
+   - Color shifts to `0xd8ecff`, `angle` widens (`Math.PI / 6.5` → `Math.PI / 4.2`), `distance` extends (`22 m` → `34 m`), `intensity` `3.2` → `5.2`.
+   - In `remotePlayers.js`, any `Phantom` zombie (`zombieKind === 'phantom'`) renders at `opacity = 0.12` unless inside local player's UV cone (`dot(toZombie, camForward) > cos(24°) && dist < 30`) OR within `2.5 m` of a muzzle flash — then snaps to `opacity = 0.95`!
+
+---
+
+## 4. Six Zombie Archetypes & Server AI (`server/zombies.js`)
+
+Run zombie AI in `Match` tick (`20 Hz` server tick or `60 Hz` movement step). **Cap active simultaneous zombies at `18`**; queue remaining wave count in `reserves` and spawn as active zombies die.
+
+| Kind | HP Formula | Speed | Attack Dmg / Cooldown | AI & Special Behavior |
 |---|---|---|---|---|
-| **Shambler** | Wave 1+ | 100 | `3.1 m/s` | Relentless pack swarm; groans in directional 3D audio |
-| **Sprinter** | Wave 2+ | 85 | `6.2 m/s` | Low crouch; **shrieks and sprints** the instant a flashlight beam hits it |
-| **Bloater** | Wave 3+ | 220 | `2.6 m/s` | Faint toxic-green glow in fog; explodes into spore cloud (`3.5 m` DoT) on death |
-| **Phantom** | Wave 4+ | 130 | `4.8 m/s` | Near-invisible (`12%` opacity) in fog until hit by **UV Floodlight** or muzzle flash |
-| **Screamer** | Wave 6+ | 150 | `3.4 m/s` | Emits a sonic shriek every `8 s` (subtle HUD distortion + pulls nearby zombies to you) |
-| **The Undertaker (Boss)** | Every 5th Wave | 1800+ | `3.8 m/s` | Hulking armoured gravekeeper; heavy footsteps (camera shake) + ground-slam shockwave (`4 m` knockback) |
+| `shambler` | `90 + wave * 12` | `3.1 m/s` | `18 / 1.1 s` | Direct path + flank offset (`±1.2 m`) so packs surround rather than single-file |
+| `sprinter` | `75 + wave * 8` | `6.2 m/s` | `15 / 0.8 s` | Starts at `2.8 m/s` stalk; when player aims within `18°` & `< 16 m` (lit by flashlight!), emits `sprinter_shriek` event and charges at `6.2 m/s` |
+| `bloater` | `200 + wave * 25` | `2.5 m/s` | `25 / 1.4 s` | Emits toxic green aura (`0x44ff66`); on death spawns `3.5 m` toxic cloud (`8 dmg/s` for `4 s`) using `smoke`/blast FX |
+| `phantom` | `110 + wave * 15` | `4.9 m/s` | `22 / 1.0 s` | Translucent (`0.12` alpha) unless hit by **UV Floodlight**; circles behind player's facing yaw (`dot < 0`) |
+| `screamer` | `140 + wave * 16` | `3.3 m/s` | `12 / 1.2 s` | Every `8.0 s`, triggers `screamer_sonic` event: applies `1.8 s` mild aim-sway/HUD vignette within `14 m` and aggros nearby zombies |
+| `undertaker` | `1600 + wave * 320` | `3.7 m/s` | `40 / 1.5 s` | Spawns every 5th wave (`5, 10, 15...`); every `7 s` performs **Grave Slam** (`4.5 m` radius, `30` damage + upward knockback + camera shake) |
 
-**Wave Scaling:**
-- `count = 6 + wave * 4` (capped active simultaneous zombies at `18` for server/client FPS stability; reserves trickle in as kills happen).
-- Scrap rewards: Kill `+25`, Headshot `+40`, Boss Assist/Kill `+250`, Wave Clear `+150`.
-
----
-
-## 6. Vending Machines, Crazy Power-Ups & Special Weapons
-
-4 glowing physical **Vending Machine** props in the world (`[E]` to open/buy when within `3 m`, or quick-buy radial):
-
-| Item / Perk | Cost (Scrap) | Effect |
-|---|---|---|
-| **UV Floodlight** | `400` | Bigger, wider, brighter flashlight cone; reveals `Phantom` zombies |
-| **Titan Tonic** | `500` | `+100 Max HP` + passive `4 HP/s` regen after `4 s` out of combat |
-| **Overclock Brew** | `650` | `+45%` fire rate + `2x` reload speed |
-| **Phantom Soda** | `450` | `+25%` move speed + unlimited sprint stamina |
-| **Hellfire Rounds** | `750` | Bullets ignite zombies (`15 dmg/s` for `3 s`) + glowing ember sparks in dark |
-| **Cryo Surge** | `700` | Reloading emits a `4 m` frost shockwave that slows zombies by `55%` for `3 s` |
-| **Overkill (Dual Primary)** | `1200` | Unlocks **2nd Primary weapon slot** (`1` & `2` both hold full primaries; `3` sidearm, `4` knife) |
-| **Hydra Rocket Launcher** | `1400` | Heavy explosive RPG (`4` rockets + refillable); `5.5 m` splash radius + ragdoll impulse |
-| **Tactical Nuke / Bomb** | `2500` | `3 s` siren countdown → **whiteout flash + shockwave dome wiping all active zombies** + `+500` bonus scrap |
-| **Mystery Crate** | `950` | `2 s` spin animation; drops a random high-tier gun (`Bulwark`, `Longbow .338`, `Cinder-12`, or `Hydra RPG`) |
+**Wave Progression:**
+- `totalZombies = 6 + wave * 4`
+- `intermissionMs = 12000` (`12 s` between waves with church bell + `"Wave X incoming"` callout; players can also buy mid-wave).
+- **No Headshot-Only Immunity, Big Headshot Reward:** Headshots deal `2.2x` damage (`+40` scrap vs `+25` body kill) and trigger crisp skull-crack feedback.
 
 ---
 
-## 7. Horror Audio, SFX & Punchy Action Vocals (`client/src/audio/`)
-- **Spatial Horror Ambience:** Night wind bed, distant crows, dry twig snaps, directional zombie rasps/growls.
-- **Heartbeat & Tension:** Low-pass heartbeat thump ramps up whenever `HP < 35` or a Sprinter/Boss is within `6 m`.
-- **Action Vocals (Voice / Radio Callouts):**
-  - Downed: `"I'm down! Need a hand!"` / `"Pick me up, quick!"`
-  - Reviving / Saved: `"Got you—stay in the fight!"` / `"Back on my feet!"`
-  - Power-ups & Wave: `"Overclocked!"`, `"Tactical Nuke incoming!"`, `"Watch the fog—wave inbound!"`, `"Boss sighted!"`
-  - Vending Machine jingle + metallic can drop + fizzy drink open foley on purchase.
+## 5. Vending Machines, Perks & Crazy Weapons
+
+### 5.1 Server-Authoritative Vending (`server/modes/zombies.js`)
+Define 4 fixed machine coordinates matching `graveyard.js`. On `C2S.VENDING_BUY`:
+1. Reject if player is dead/downed or distance to `machineId` `> 3.2 m`.
+2. Check player `scrap >= item.cost` and not already owning one-time perk (`(player.perks & item.bit) === 0`).
+3. Deduct `scrap`, set perk bit / grant weapon / trigger Nuke, broadcast updated `zombiesState` + play vending jingle!
+
+### 5.2 Exact Weapon & Perk Implementation Details
+- **Dual Primary (`PERK_BIT.OVERKILL`):**
+  - Extend `PlayerState` in `shared/sim/weaponSim.js` with `slot === 0` (Primary A), `slot === 1` (Primary B when `overkill` bit set, else Sidearm), `slot === 2` (Sidearm), `slot === 3` (Knife) — OR keep `slot 0..2` and store `secondaryPrimaryId` that swaps into slot `1`! Keeping `slot 0/1/2` and letting `Overkill` put a second primary gun into `slot 1` (replacing sidearm, or adding `slot 3` knife) avoids breaking weapon-switch invariants.
+- **Overclock Brew (`PERK_BIT.OVERCLOCK`):**
+  - In `shared/sim/weaponSim.js`, multiply `fireInterval` by `0.68` (`+45%` fire rate) and `reloadTime` by `0.5` (`2x` reload speed).
+- **Hellfire Rounds (`PERK_BIT.HELLFIRE`):**
+  - On server hit in `server/combat.js`, attach `{ burnTicks: 180, burnDps: 15, ownerId }` to the hit zombie. Client renders orange ember particles (`client/src/fx/particles.js`) on burning zombies.
+- **Cryo Surge (`PERK_BIT.CRYO_SURGE`):**
+  - When `reloadStart` fires with `PERK_BIT.CRYO_SURGE`, server applies `3.0 s` `0.45x` speed slow to all zombies within `4.0 m`, and client spawns an expanding cyan ground ring (`client/src/fx/blasts.js`).
+- **Hydra Rocket Launcher (`hydra` in `shared/weapons.js`):**
+  - Projectile speed `34 m/s`, `1` round mag, `4` reserve, `2.1 s` reload. On impact: `5.5 m` splash radius (`260` center damage falling to `60` at edge), `50%` reduced self-damage so players don't instakill themselves in tight crypts.
+- **Tactical Nuke (`tactical_nuke`, `2500` scrap):**
+  - Server sets `nukeAt = now + 3000`, plays `nuke_siren` for all players.
+  - At `nukeAt`: kills all currently active zombies (deals `9999` damage, credits `+500` scrap to buyer), triggers a `900 ms` whiteout screen fade (`client/src/ui/hud/`), and spawns a massive expanding `SphereGeometry` shockwave + vertical energy pillar (`client/src/fx/zombiesFx.js`).
 
 ---
 
-## 8. Knocked / Revive System & Premium Radial GUI (`client/src/ui/hud/`)
-- **Downed State (`15 s` Bleedout):**
-  - Instead of dying instantly, HP hits `0` → player drops to crawl stance (`0.55 m` eye height, `1.2 m/s` crawl), sidearm still usable!
-  - Pulsing red vignette + `DOWNED · 14.2s` tactical plate.
-  - **Through-Fog Teammate Beacon:** All living teammates see a glowing pulsing `+ REVIVE` chevron + distance (`12M`) over the downed player.
-- **Reviving (`3.0 s` Channel):**
-  - Holding `[E]` near a downed teammate displays a **crisp segmented radial/bar Revive Gauge** (`REVIVING KIRA — 2.1s`) for both players.
-  - Completed revive restores `50 HP` + `2 s` spawn grace + `"Got you!"` vocal.
-- **HUD Strict Rules:**
-  - All new CSS (`hudZombies.css`) uses `--bl-*` typography tokens (`type-system.test.js` compliant) and **zero `backdrop-filter`** for Intel HD 4000.
+## 6. Knocked / Downed, Revive & Horror Audio/Vocals
+
+### 6.1 Reuse `server/revive.js`!
+- Set `revive: true` for `MODE.ZOMBIES`.
+- **Difference from PvP:** In `ZOMBIES`, players can be revived **unlimited times** across waves (do not lock after 1st revive per match — reset `revivedThisLife` on each revive or wave clear), and `DOWNED_BLEED_MS = 15000` (`15 s`).
+- While downed, player moves at `1.2 m/s` crawl speed (`eyeHeight = 0.55 m`) and can still fire their sidearm!
+
+### 6.2 Action Vocals & Horror Audio (`client/src/audio/zombieAudio.js`)
+- **Spatial Ambience:** Loop low wind bed + occasional randomized crow/twig pan (`StereoPannerNode`) at low gain so headphones feel eerie.
+- **Heartbeat System:** Single pooled `OscillatorNode` (`48 Hz` thump) or heartbeat sample triggered on interval: `900 ms` at `HP < 35`, accelerating to `420 ms` when a Sprinter/Undertaker is `< 5 m`.
+- **Action Vocals (Play with `speechSynthesis` radio-filtered fallback OR recorded `.ogg`/`.wav` clips in `sampleFiles.js` — never crash headless Node tests where `window.speechSynthesis` is undefined!):**
+  - On downed: `"I'm down! Need a hand!"`
+  - On revive start/complete: `"Got you—stay in the fight!"` / `"Back on my feet!"`
+  - On Nuke purchase: `"Tactical Nuke incoming!"`
+  - On Boss wave: `"The Undertaker is here—watch the fog!"`
+  - On Overclock / Mystery Crate: `"Overclocked!"` / `"Jackpot!"`
 
 ---
 
-## 9. Implementation Order & QA Gate
-1. **Milestone 1 — Contracts & Map:** Update `docs/CONTRACT.md` + `shared/types.js` + `shared/constants.js` + `shared/maps/graveyard.js`. Gate: `tests/shared-contract.test.js`, `tests/shared-reach.test.js`.
-2. **Milestone 2 — Zombie AI, Waves & Knocked/Revive (`server/zombies.js`):** Server-authoritative spawning, 6 archetypes, `15 s` bleedout + `[E]` revive. Gate: deterministic unit tests for wave scaling, revive bounds, and anti-cheat.
-3. **Milestone 3 — Vending Machines, Dual Primary, Hydra RPG & Nuke:** Perk bitmask in `shared/sim/weaponSim.js` + `server/match.js`. Gate: `tests/sim-weapons.test.js` + economy/scrap server validation tests.
-4. **Milestone 4 — Flashlight, Horror Audio, Vocals & Radial GUI:** Client lighting, `hudZombies.css`, spatial SFX, and Nuke shockwave. Gate: `tests/type-system.test.js`, `tests/hud-widgets.test.js`, and HD 4000 `>= 30 FPS` 1%-low check.
+## 7. Premium Radial & Segmented GUI (`client/src/ui/hud/zombies.js`, `hudZombies.css`)
+- **CSS Rules:** Only `--bl-*` typography tokens (`--bl-size-label`, `--bl-size-item`, `--bl-width-num`), **no `backdrop-filter`**, animate only `transform` and `opacity`.
+- **Widgets:**
+  1. **Wave & Scrap Plate (Top-Left/Under Compass):** Dark `rgba(10, 12, 16, 0.78)` plate with `2px` crimson/brass top accent: `WAVE 04 · 14 REMAINING` + `$ 1,450 SCRAP`.
+  2. **Active Perks Strip (Bottom-Left above Health):** Crisp SVG badge icons for each active `PERK_BIT` (Titan, Overclock, UV, Hellfire, Cryo, Overkill).
+  3. **Downed / Revive Radial Gauge (Center-Bottom):** When downed or reviving a teammate (`[E]`), show a crisp segmented progress bar + countdown (`REVIVING KIRA · 2.1s` or `BLEEDOUT · 13.4s`).
+  4. **Through-Fog `+ REVIVE` Beacon:** Projected 2D screen marker (`x, y` via `camera.project`, hidden behind camera) showing pulsing red `+ REVIVE · 9M` over any downed teammate so you can sprint straight to them in pitch-black fog.
+
+---
+
+## 8. Milestone & Verification Gate (Run After Each Step)
+1. **Contract & Map:** `node --test tests/shared-contract.test.js tests/shared-reach.test.js tests/shared-builder.test.js`
+2. **Sim & Weapons:** `node --test tests/sim-weapons.test.js tests/sim-movement.test.js`
+3. **UI & Type System:** `node --test tests/type-system.test.js tests/hud-widgets.test.js tests/uishell-frame-fit.test.js`
+4. **Live Build & Smoke:** `npm run build` (must stay `< 1,500` total dist files and `>= 30 FPS` 1%-low on Low preset).
