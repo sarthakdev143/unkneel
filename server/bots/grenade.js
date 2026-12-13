@@ -16,7 +16,7 @@ import { eyeHeight } from '../../shared/pose.js';
 import { angleDiff } from '../../shared/math.js';
 import { canStep } from './motion.js';
 
-const PHASE = Object.freeze({ NONE: 0, AIM: 1, COOK: 2, RELEASE: 3 });
+const PHASE = Object.freeze({ NONE: 0, AIM: 1, COOK: 2, RELEASE: 3, THROW: 4 });
 const SIM_DT = 1 / 30;
 /** A frag is cooked at most this long: the bot is a standing target while it holds one. */
 const MAX_COOK = 0.9;
@@ -162,8 +162,15 @@ export function runThrow(bot, me, now, dt) {
   aim.look(bot.throwYaw, bot.throwPitch, dt, 1.8);
   bot.wishX = 0;
   bot.wishZ = 0;
-  // Never stand there for ever: a throw that has not left after 2.5 s is dropped (releasing the button throws a pulled pin).
+  // Never stand there for ever: a throw that has not left after 2.5 s is dropped — unless the
+  // pin is already pulled and cooking, in which case it is thrown at once, never carried.
   if (now - bot.throwAt > 2500) {
+    if (bot.throwLethal && bot.throwPhase === PHASE.RELEASE && me.equipPhase === EQUIP_PHASE.COOK) {
+      bot.throwPhase = PHASE.THROW;
+      bot.throwHeld = 0;
+      bot.buttons |= button;
+      return true;
+    }
     bot.throwPhase = PHASE.NONE;
     return false;
   }
@@ -177,15 +184,32 @@ export function runThrow(bot, me, now, dt) {
       }
       return true;
     case PHASE.COOK:
-      // Holding LETHAL cooks; letting go starts the wind-up.
+      // The shipped flow (ce29d222): holding LETHAL aims without cooking; the release starts
+      // the cook and a second press throws. Hold briefly so the equip registers, then let go
+      // and let the solved cook time burn with the button up.
       bot.throwHeld += dt;
+      bot.buttons |= button;
       if (me.equipKind !== kind && bot.throwHeld > 0.1) {
         bot.throwPhase = PHASE.NONE;
         return false;
       }
-      if (bot.throwHeld < bot.throwCook) bot.buttons |= button;
-      else bot.throwPhase = PHASE.RELEASE;
+      if (bot.throwHeld >= 0.15) {
+        bot.throwPhase = PHASE.RELEASE;
+        bot.throwHeld = 0;
+      }
       return true;
+    case PHASE.RELEASE:
+      if (bot.throwLethal) {
+        // Button up: the fuse is burning. After the solved cook, press again to throw.
+        bot.throwHeld += dt;
+        if (bot.throwHeld >= bot.throwCook) {
+          bot.throwPhase = PHASE.THROW;
+          bot.throwHeld = 0;
+          bot.buttons |= button;
+        }
+        return true;
+      }
+      // Tactical: fall through to the shared hold-the-aim default below.
     default:
       // Hold the aim until the grenade has left the hand.
       bot.throwHeld += dt;
