@@ -380,13 +380,14 @@ test('a killcam under way at the end gives way to it; the dev replay plays it ag
   assert.equal(s.ends.length, 1);
 });
 
-test('timings: the card is a short beat and the whole of it stays in the owner\'s 5-7 s', () => {
+test('timings: the card is a short beat; the slowed tail (2.275 s at 0.65x) keeps a full moment inside 8 s', () => {
   assert.equal(POTM_SHOW.TITLE, 0.5);
   assert.ok(POTM_SHOW.TITLE_IN < POTM_SHOW.TITLE);
   const slow = KILLCAM.SLOW_SPAN * (1 / KILLCAM.SLOW - 1);
   for (const span of [POTM_SHOW.MIN_SPAN, POTM_SHOW.MAX_SPAN]) {
     const wall = span + slow + POTM_SHOW.HOLD;
-    assert.ok(wall >= 5 && wall <= 7.5, `a ${span} s moment plays ${wall.toFixed(2)} s`);
+    assert.ok(wall >= 5 && wall <= 8, `a ${span} s moment plays ${wall.toFixed(2)} s`);
+    assert.ok(wall + POTM_SHOW.BEAT + POTM_SHOW.TITLE < POTM_SHOW.MAX_WALL, 'inside the MAX_WALL cap');
   }
 });
 

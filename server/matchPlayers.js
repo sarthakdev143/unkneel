@@ -6,8 +6,11 @@
 
 import {
   DT, PHASE, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_HOLD_MAX, KILL_PLANE_MARGIN, FIRING_FLAG_MS, LAG_COMP_MAX_MS, PITCH_LIMIT,
-  ANGLE_DECIMALS, ZONE, STEP_KIND, SPAWN_PROTECTION, BUTTON, PING_ENEMY_M,
+  ANGLE_DECIMALS, ZONE, STEP_KIND, SPAWN_PROTECTION, BUTTON, PING_ENEMY_M, RAY,
 } from '../shared/constants.js';
+import { createRayHit } from '../shared/sim/world.js';
+import { getEyePos } from '../shared/pose.js';
+import { siteInfo } from './modes/stronghold.js';
 import { clampPingPoint } from '../shared/ping.js';
 import { clamp, roundTo, wrapAngle } from '../shared/math.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
@@ -206,21 +209,62 @@ export function createMatchPlayer(match, roomPlayer) {
  * @param {number} x @param {number} y @param {number} z the claimed point
  * @returns {{x:number, y:number, z:number, kind:'enemy'|'point'}|null}
  */
+const _pingEye = { x: 0, y: 0, z: 0 };
+const _pingHit = createRayHit();
+/** XZ containment in a site rect ([x,z] pairs), for the ping's `defend` kind. */
+function inRect(point, rect) {
+  return !!rect && point.x >= rect.min[0] && point.x <= rect.max[0] && point.z >= rect.min[1] && point.z <= rect.max[1];
+}
+
 export function resolveContextPing(match, byId, x, y, z) {
   if (!match || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
   const me = match.players.get(byId);
   if (!me || !me.hasEntity || !me.state.alive) return null;
   const s = me.state;
-  const point = clampPingPoint(s.x, s.y, s.z, x, y, z, match.mapDef?.bounds || null);
+  let point = clampPingPoint(s.x, s.y, s.z, x, y, z, match.mapDef?.bounds || null);
+  // Clip to the first solid the pinger's eye actually sees toward the point (a hit within
+  // half a metre is the pinger's own cover/inside-geometry noise, never a clip).
+  if (match.world) {
+    getEyePos(_pingEye, s);
+    const dx = point.x - _pingEye.x;
+    const dy = point.y - _pingEye.y;
+    const dz = point.z - _pingEye.z;
+    const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (dist > 0.5 && match.world.raycast(_pingEye.x, _pingEye.y, _pingEye.z, dx / dist, dy / dist, dz / dist, dist, RAY.BULLET, _pingHit) && _pingHit.t > 0.5) {
+      point = { x: _pingHit.x, y: _pingHit.y, z: _pingHit.z };
+    }
+  }
   const r2 = PING_ENEMY_M * PING_ENEMY_M;
+  const near = (o) => {
+    const dx = o.state.x - point.x;
+    const dy = o.state.y - point.y;
+    const dz = o.state.z - point.z;
+    return dx * dx + dy * dy + dz * dz <= r2;
+  };
   const hasTeams = !!match.mode?.hasTeams;
+  // Priority: revive (a downed teammate) > enemy (seen, hostile) > defend > loot > point.
+  if (hasTeams) {
+    for (const other of match.players.values()) {
+      if (other.id === byId || !other.hasEntity || !other.state.alive || !other.state.downed) continue;
+      if (other.state.team === s.team && near(other)) return { ...point, kind: 'revive' };
+    }
+  }
   for (const other of match.players.values()) {
-    if (other.id === byId || !other.state.alive) continue;
+    if (other.id === byId || !other.hasEntity || !other.state.alive) continue;
     if (hasTeams && other.state.team === s.team) continue;
-    const dx = other.state.x - point.x;
-    const dy = other.state.y - point.y;
-    const dz = other.state.z - point.z;
-    if (dx * dx + dy * dy + dz * dz <= r2) return { ...point, kind: 'enemy' };
+    if (!near(other)) continue;
+    // An enemy ping only names what the pinger can actually see.
+    if (match.world && !match.world.lineOfSight(_pingEye.x, _pingEye.y, _pingEye.z, other.state.x, other.state.y + 1.4, other.state.z)) continue;
+    return { ...point, kind: 'enemy' };
+  }
+  const mapDef = match.mapDef;
+  if (mapDef?.sites?.some((site) => inRect(point, site))) return { ...point, kind: 'defend' };
+  if (match.mode?.id === 'sitehold' && match.siteControl && inRect(point, siteInfo(match))) return { ...point, kind: 'defend' };
+  for (const drop of match.ammoDrops || []) {
+    const dx = drop.x - point.x;
+    const dy = drop.y - point.y;
+    const dz = drop.z - point.z;
+    if (dx * dx + dy * dy + dz * dz <= 1.44) return { ...point, kind: 'loot' };
   }
   return { ...point, kind: 'point' };
 }

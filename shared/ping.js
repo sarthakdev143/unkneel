@@ -38,13 +38,21 @@ export function clampPingPoint(px, py, pz, x, y, z, bounds = null) {
 /** The world marker's label: `Ana — ENEMY HERE` for an enemy ping, `Ana pinged` for a point. */
 export function pingLabel(kind, name) {
   const who = String(name || '');
-  return kind === 'enemy' ? `${who} — ENEMY HERE` : `${who} pinged`;
+  if (kind === 'enemy') return `${who} — ENEMY HERE`;
+  if (kind === 'revive') return `${who} — TEAMMATE DOWN`;
+  if (kind === 'defend') return `${who} — DEFEND HERE`;
+  if (kind === 'loot') return `${who} — SUPPLIES`;
+  return `${who} pinged`;
 }
 
 /** The HUD line under the compass: `Ana pinged an enemy` / `Ana pinged a point`. */
 export function pingLine(kind, name) {
   const who = String(name || '');
-  return kind === 'enemy' ? `${who} pinged an enemy` : `${who} pinged a point`;
+  if (kind === 'enemy') return `${who} pinged an enemy`;
+  if (kind === 'revive') return `${who} pinged a downed teammate`;
+  if (kind === 'defend') return `${who} pinged a point to defend`;
+  if (kind === 'loot') return `${who} pinged supplies`;
+  return `${who} pinged a point`;
 }
 
 /** The marker's strength: full with a clear line of sight, stepped down (never off) through a wall. */

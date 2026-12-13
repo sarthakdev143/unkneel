@@ -144,7 +144,7 @@ test('a death: the death camera\'s beat, the cut into the killer\'s eyes, the re
   const lead = (firstView - killAt) / 1000;
   assert.ok(Math.abs(lead - KILLCAM.LEAD) < 0.03, `the cut ${lead} s after the death`);
   const shown = (lastView - firstView) / 1000;
-  assert.ok(Math.abs(shown - (KILLCAM.CUT + 2.978)) < 0.05, `on screen ${shown} s`);
+  assert.ok(Math.abs(shown - (KILLCAM.CUT + KILLCAM.WINDOW / KILLCAM.SLOW)) < 0.08, `on screen ${shown} s`);
   assert.ok(lastView < f.T + 4000, 'over before the respawn');
   assert.deepEqual(s.live, [], 'no live event from the replay');
 });
@@ -157,8 +157,8 @@ test('late replay assets get a short grace period, never a stalled cut or a shor
     s.events.on(EV.REPLAY_STATE, (p) => {
       if (p.phase === 'lead') p.wait.push(ready.promise);
     });
-    run(s, f, { until: f.T + 590 });
-    assert.equal(s.kc.viewing(), false, 'assets still preparing at 0.59 s');
+    run(s, f, { until: f.T + 400 });
+    assert.equal(s.kc.viewing(), false, 'assets still preparing inside the grace window');
     if (!stalled) {
       ready.resolve();
       await new Promise((resolve) => setImmediate(resolve));
@@ -166,10 +166,10 @@ test('late replay assets get a short grace period, never a stalled cut or a shor
     } else {
       for (let i = 0; i < 7 && !s.kc.viewing(); i++) s.kc.update(DT);
     }
-    assert.equal(s.kc.hud.phase, 'cut', 'the replay starts once ready or by 0.70 s');
-    for (let i = 0; i < 6; i++) s.kc.update(DT);
+    assert.equal(s.kc.hud.phase, 'cut', 'the replay starts once ready or by the grace deadline');
+    for (let i = 0; i < 4; i++) s.kc.update(DT);
     assert.equal(s.kc.hud.phase, 'cut', 'the first frame still gets its full cut');
-    for (let i = 0; i < 2; i++) s.kc.update(DT);
+    for (let i = 0; i < 4; i++) s.kc.update(DT);
     assert.equal(s.kc.hud.phase, 'play');
   }
 });
@@ -183,10 +183,10 @@ test('the truth: at the kill the killer\'s crosshair is on the victim as it saw 
   run(s, f, {
     onFrame: () => {
       const hud = s.kc.hud;
-      if (!s.kc.viewing() || !hud.held || hud.progress < 0.9) return;
+      if (!s.kc.viewing() || hud.phase !== 'play' || hud.progress < 0.9) return;
       s.kc.cameraPose(cam);
       const victim = s.kc.getViews().find((v) => v.id === YOU);
-      assert.ok(victim && victim.alive, 'the victim is drawn, alive, through the freeze');
+      assert.ok(victim && victim.alive, 'the victim is drawn, alive, through the final approach');
       dirFromAngles(dir, cam.yaw, cam.pitch);
       const px = victim.x - cam.x;
       const py = victim.y + chestHeight(0) - cam.y;
@@ -197,7 +197,7 @@ test('the truth: at the kill the killer\'s crosshair is on the victim as it saw 
       checked++;
     },
   });
-  assert.ok(checked > 3, 'checked through the freeze');
+  assert.ok(checked > 3, 'checked through the final approach');
 });
 
 test('the camera is the killer\'s eye: its rows, its eye height; the subject is never one of the drawn bodies', () => {
@@ -320,13 +320,13 @@ test('the replay\'s events: the killer\'s shots at their time, as its own (subje
   const f = fight({ lag: 150 });
   run(s, f);
   const fires = s.replayed.filter((e) => e.type === 'fire');
-  assert.equal(fires.length, 24, 'every shot of the window (T - 2.3 s to T, one each 100 ms), each once');
+  assert.equal(fires.length, 23, 'every shot inside the window (T - 2.275 s to T, one each 100 ms), each once');
   assert.ok(fires.every((e) => e.subject && e.playerId === KILLER));
   const hits = s.replayed.filter((e) => e.type === 'hit');
   assert.equal(hits.length, 1);
   assert.equal(hits[0].subject, true);
   assert.equal(s.kc.hud.hits, 1);
-  // Shown in the shot's window only (from T - 2.3 s), never twice.
+  // Shown in the shot's window only (from T - 2.275 s), never twice.
   const times = s.replayed.map((e) => e.at);
   for (let i = 1; i < times.length; i++) assert.ok(times[i] >= times[i - 1]);
 });

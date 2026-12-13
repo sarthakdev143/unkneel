@@ -435,7 +435,7 @@ export function createSession(g) {
         if (!g.match || !Number.isFinite(msg.x) || !Number.isFinite(msg.y) || !Number.isFinite(msg.z)) return undefined;
         g.contextPings.push({
           by: msg.by | 0, name: typeof msg.name === 'string' ? msg.name : '', x: msg.x, y: msg.y, z: msg.z,
-          kind: msg.kind === 'enemy' ? 'enemy' : 'point',
+          kind: ['enemy', 'revive', 'defend', 'loot'].includes(msg.kind) ? msg.kind : 'point',
           at: ctx.debug?.frame?.now || performance.now(),
         });
         if (g.contextPings.length > 16) g.contextPings.shift();

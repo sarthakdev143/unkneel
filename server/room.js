@@ -657,8 +657,9 @@ export class Room {
     const ping = resolveContextPing(this.match, id, x, y, z);
     if (!ping) return null;
     const frame = encode(S2C.CONTEXT_PING, { by: id, name: record.name, x: ping.x, y: ping.y, z: ping.z, kind: ping.kind });
+    const selfOnly = !this.mode.hasTeams;
     for (const p of this.players.values()) {
-      if (p.conn && p.team === record.team) p.conn.send(frame);
+      if (p.conn && (p.id === id || (!selfOnly && p.team === record.team))) p.conn.send(frame);
     }
     return null;
   }

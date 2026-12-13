@@ -113,7 +113,7 @@ function field() {
     const s = h.player(c).state;
     s.x = x; s.y = y; s.z = z; s.alive = true;
   };
-  place(sender, 0, 0, 0);
+  place(sender, 0, 0, 6);
   place(mate, -5, 0, -5);
   place(enemy, 10, 0, 0);
   for (const c of clients) c.conn.take();
