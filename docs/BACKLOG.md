@@ -169,3 +169,25 @@
 - **House door clearance fix:** Raised default door height to `2.4 m`, widened tight `drydock` doors to `1.4–1.5 m`, and moved blocking crate on `sandhaven`.
 - **Demolition & Stronghold 3D models & HUD:** Valorant-style Spike with accelerating pulse, COD Mobile Hardpoint-style corner pylons/curtains with reactive colours, task-aware HUD objective cues.
 - **Anti-cheat foundation:** `server/anticheat.js` behavioral scorer + `server/pvs.js` anti-wallhack module + grenade trajectory preview (`throwPreview.js` / `throwArc.js`) + double-Space barrier vault (`tryVault`).
+- **Buy Menu, Grenade Flow, Room Voice & Profile:** Free Fire Clash Squad-inspired Buy grid, `G` hold-to-aim / release-to-cook / 2nd-press-to-throw, randomized Private Room default map + Room Voice vs Team Voice + Mic On/Off, persisted guest callsigns on Leaderboard, Profile Next Unlock banner, Spike detonation shockwave & unfolding fins, Stronghold zone floor glow + rising scan ring, and framed tactical HUD objective plates.
+
+---
+
+## 13. `GRAVEYARD` Co-op Zombie Survival Mode (CEO Approved)
+
+- **Core Loop:** All human players on Team 1 vs escalating AI Zombie waves on Team 2 in an extreme-dark **Graveyard** map (Chapel, Mausoleum Crypts, Misty Tombstone Yard, Courtyard).
+- **Fear & Atmosphere:** Pitch-black fog (`14–18m`), weapon-mounted flashlight that **flickers** when zombies are nearby, 3D horror audio (wind, crows, directional rasps, rising heartbeat under `35 HP` or nearby Sprinters), and thunder flashes during Boss waves.
+- **Zombie Archetypes:**
+  - **Shambler:** Relentless swarm from fog graves.
+  - **Sprinter:** Crouched stalker that shrieks and charges when lit by a flashlight.
+  - **Bloater:** Toxic-glowing carrier that explodes into a spore cloud on death.
+  - **Phantom:** Near-invisible in fog until revealed by an upgraded UV Floodlight.
+  - **Screamer:** Emits disorienting sonic shrieks that attract nearby zombies.
+  - **The Undertaker (Every 5th Wave):** Armoured gravekeeper boss with ground-slam shockwave.
+- **Vending Machines (Between Waves / Courtyard Risk-Reward):**
+  - **UV Floodlight Upgrade:** Bigger, brighter, wider flashlight cone that reveals Phantoms.
+  - **Dual Primary ("Overkill"):** Carry two primary weapons simultaneously.
+  - **Hydra Rocket Launcher:** Heavy explosive splash launcher.
+  - **Tactical Nuke / Graveyard Bomb:** Rare purchase that wipes active zombies with a massive shockwave + `"Tactical Nuke!"` vocal.
+  - **Titan Tonic** (`+100 Max HP` + regen), **Overclock Brew** (`+45%` fire rate & `2x` reload), **Phantom Soda** (`+25%` speed), **Hellfire Rounds** (burn DoT), **Cryo Surge** (frost pulse on reload).
+- **Co-op Downed / Revive + Action Vocals:** `15s` bleedout timer when knocked, radial revive HUD + teammate beacons through fog, and punchy action/callout vocals (`"I'm down! Need a hand!"`, `"Got you!"`, `"Nuke deployed!"`).
