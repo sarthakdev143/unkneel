@@ -191,16 +191,6 @@
   align-items: center;
   padding: 0 0 0 calc(var(--hud-px) * 10);
 }
-/* Graveyard (M14): four stat columns, no ping track. */
-.hud-board__table.is-zombies .hud-board__cols,
-.hud-board__table.is-zombies .hud-board__row {
-  grid-template-columns:
-    calc(var(--hud-px) * 22) minmax(0, 1fr) calc(var(--hud-px) * 34) calc(var(--hud-px) * 34) calc(var(--hud-px) * 34)
-    calc(var(--hud-px) * 60);
-}
-.hud-board__table.is-zombies .hud-board__stat--ping {
-  display: none;
-}
 .hud-board__cols {
   height: calc(var(--hud-px) * 32);
   font-family: var(--bl-font-display);

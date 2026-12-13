@@ -18,6 +18,9 @@
  */
 export const HOME_MODES = Object.freeze(['tdm', 'ffa', 'bomb', 'sitehold']);
 
+/** The room strips' mode list: Graveyard joins only on a server that offers it (welcome flag). */
+export const roomModes = (net) => (net?.getWelcome?.()?.graveyard ? [...HOME_MODES, 'zombies'] : HOME_MODES);
+
 /** The mode Home opens on, and the one a browser that has chosen none plays. */
 export const DEFAULT_HOME_MODE = 'tdm';
 

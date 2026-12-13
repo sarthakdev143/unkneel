@@ -20,7 +20,7 @@ test('beam: owning the slot excludes it from flash allocation and decay', () => 
   const cam = new THREE.PerspectiveCamera();
   cam.position.set(0, 1.6, 0);
   lights.setBeam(true, 0, 1.6, 0, 0, 0, -1, false, 1);
-  assert.equal(lights.beamActive(), true);
+  assert.equal(lights.dynamics[0].light.intensity, 3.2);
   const slot0 = lights.dynamics[0];
   assert.equal(slot0.light.intensity, 3.2);
   assert.equal(slot0.light.distance, 22);
@@ -38,7 +38,7 @@ test('beam: owning the slot excludes it from flash allocation and decay', () => 
   assert.ok(slot0.light.angle > Math.PI / 6.5);
   // Release restores a plain flash slot.
   lights.setBeam(false, 0, 0, 0, 0, 0, -1, false, 1);
-  assert.equal(lights.beamActive(), false);
+  assert.equal(lights.dynamics[0].duration >= lights.dynamics[0].age, true);
   assert.equal(slot0.light.intensity, 0);
   assert.equal(slot0.light.angle, Math.PI);
   lights.flash(2, 1, 2, 0xffffff, 50, 8, 0.3);

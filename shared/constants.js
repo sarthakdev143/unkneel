@@ -154,6 +154,15 @@ export const PERK_BIT = Object.freeze({
   UV_LIGHT: 1, OVERKILL: 2, TITAN_TONIC: 4, OVERCLOCK: 8,
   PHANTOM_SODA: 16, HELLFIRE: 32, CRYO_SURGE: 64,
 });
+/** Within `r` metres of a vending anchor (the client hint radius; the server re-checks). */
+export function vendingNear(x, y, z, r = 3.2) {
+  for (const m of VENDING_MACHINES) {
+    const a = m.anchor;
+    if ((x - a[0]) ** 2 + (y - a[1]) ** 2 + (z - a[2]) ** 2 <= r * r) return m;
+  }
+  return null;
+}
+
 /** The vending catalogue (playbook M12): index is the purchase cue's `value`. */
 export const VENDING_CATALOG = Object.freeze([
   Object.freeze({ id: 'uv_light', machineId: 'vending_utility', cost: 250, bit: 1 }),

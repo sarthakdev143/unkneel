@@ -141,39 +141,15 @@ export function createScoreboard(hud) {
     for (let i = tbl.used; i < MAX_PLAYERS; i++) tbl.rows[i].setFree(true);
   }
 
-  const ZOMBIE_COLUMNS = Object.freeze(['Kills', 'Heads', 'Revives', 'Scrap', 'Ping']);
-  let zombieHeaders = false;
-  function setHeaders(zombies) {
-    if (zombies === zombieHeaders) return;
-    zombieHeaders = zombies;
-    const labels = zombies ? ZOMBIE_COLUMNS : COLUMNS.map(([short]) => short);
+  // The Graveyard branch lives in the lazy zombies chunk (M15 first-load budget); this
+  // board only restores the PvP headers when a non-zombies match refreshes.
+  let zombieBoardFn = null;
+  function resetHeaders() {
+    if (!left.el.classList.contains('is-zombies')) return;
     for (const tbl of [left, right]) {
-      tbl.headStats.forEach((span, i) => { span.textContent = labels[i]; });
-      tbl.setZombies(zombies);
+      tbl.headStats.forEach((span, i) => { span.textContent = COLUMNS[i][0]; });
+      tbl.setZombies(false);
     }
-  }
-
-  /** Graveyard (M14): one SURVIVORS table from the snapshot rows joined to roster names; no AI row ever appears. */
-  function fillZombie(tbl, S, row, survivor, rank) {
-    const game = S.game;
-    const cells = tbl.rows[tbl.used++];
-    cells.setFree(false);
-    const name = game.getPlayerName(survivor.id);
-    if (name !== cells.name) {
-      cells.name = name;
-      cells.setName(name || 'Operator');
-    }
-    cells.setSelf(survivor.id === S.localId);
-    const remote = survivor.id === S.localId ? null : game.getRemotePlayer(survivor.id);
-    cells.setDead(survivor.id === S.localId ? S.view.active && !S.view.alive : !!remote && (!remote.alive || remote.downed));
-    cells.setTag('');
-    cells.setRank(rank);
-    cells.kills(survivor.kills);
-    cells.deaths(survivor.headshots);
-    cells.assists(survivor.revives);
-    cells.score(survivor.scrap);
-    cells.ping(-1);
-    return row;
   }
 
   function refresh(S) {
@@ -201,30 +177,25 @@ export function createScoreboard(hud) {
     state.title = rounds ? 'The score counts rounds won, not kills' : '';
 
     const zombies = match.mode === 'zombies';
-    setHeaders(zombies);
     const scores = game.getScores();
     left.used = 0;
     right.used = 0;
     if (zombies) {
-      const grave = game.getZombiesState?.() || null;
-      const survivors = grave && Array.isArray(grave.survivors) ? [...grave.survivors].sort((a, b) => b.kills - a.kills || a.id - b.id) : [];
-      for (let i = 0; i < survivors.length && left.used < MAX_PLAYERS; i++) fillZombie(left, S, i, survivors[i], i + 1);
-      left.setName('SURVIVORS');
-      left.setTone('');
-      left.setTotal(-1);
-      left.setCount('');
-      right.setHidden(true);
-      setStateHidden(true);
-      setSolo(true);
-      finish(left);
-      finish(right);
-      const total = left.used;
-      if (total !== lastCount) {
-        lastCount = total;
-        setPlayers(`${total} / ${room ? room.maxPlayers : MAX_PLAYERS} operators`);
+      if (!zombieBoardFn) import('./zombies.js').then((m) => { zombieBoardFn = m.zombieBoard; }, () => {});
+      if (zombieBoardFn) {
+        const total = zombieBoardFn({ left, right, fill, finish, setSolo, setStateHidden, setPlayers, S, room });
+        if (total !== lastCount) {
+          lastCount = total;
+          setPlayers(`${total} / ${room ? room.maxPlayers : MAX_PLAYERS} operators`);
+        }
+      } else {
+        right.setHidden(true);
+        setStateHidden(true);
+        setSolo(true);
       }
       return;
     }
+    resetHeaders();
     if (ffa) {
       for (let i = 0; i < scores.length && left.used < MAX_PLAYERS; i++) fill(left, S, i, scores[i], i + 1);
       left.setName('Operators');

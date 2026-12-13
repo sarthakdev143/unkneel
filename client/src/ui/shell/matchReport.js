@@ -46,6 +46,15 @@ function board(rows, opts) {
   return h(`section.sh-pb${variant}`, { 'aria-label': opts.title }, [head, colRow, ...body]);
 }
 
+/** The Graveyard debrief line: wave reached, time survived, the dead put down, the survivors. */
+export function zombieScoreLine(z, nameOf) {
+  const mins = Math.floor(z.survivalMs / 60000);
+  const secs = Math.floor((z.survivalMs % 60000) / 1000);
+  const mmss = `${mins}:${String(secs).padStart(2, '0')}`;
+  const table = (z.survivors || []).map((s) => `${nameOf(s.id) || 'Operator'} — ${s.kills} kills`).join(' · ');
+  return `WAVE REACHED ${z.waveReached} · SURVIVED ${mmss} · ${z.eliminated} ELIMINATED · ${z.revives} REVIVES${table ? ` — ${table}` : ''}`;
+}
+
 /**
  * @param {{sound: (id: string) => void, base?: string, reel?: (medals: Record<string, number>) => void, stopReel?: () => void}} opts
  *   the shell's UI sounds; the public folder's base; the medal reel's sound (ctx.audio.playMedalReel) and its stop
@@ -319,6 +328,8 @@ export function createMatchReport(opts) {
     },
     /** Whether SUMMARY's entrance, or the medal reel, is still running. */
     playing: () => playing || reel.playing,
+    /** The Graveyard debrief line (M14): wave reached, time survived, the dead put down, the survivors. */
+    zombieLine: (z, nameOf) => zombieScoreLine(z, nameOf),
   };
 
   function paint(now, silent) {

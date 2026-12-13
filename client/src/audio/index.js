@@ -20,7 +20,6 @@ import { createSamples, gunSampleIds, sampleOrder, mapSampleIds, matchFoleyIds }
 import { createPlayer } from './player.js';
 import { createScene } from './scene.js';
 import { createVitals } from './vitals.js';
-import { createZombieAudio, graveHeartInterval } from './zombieAudio.js';
 import { createWiring } from './wiring.js';
 import { takeAudioContext } from '../core/audioContext.js';
 
@@ -61,6 +60,7 @@ export function createAudio(opts = {}) {
   /** @type {ReturnType<typeof createWiring>|null} */
   let wiring = null;
   let zombieAudio = null;
+  let disposedFlag = false;
   /** @type {ReturnType<typeof createMusicFiles>|null} drop-in music files (browser only) */
   let music = null;
   /** The reactive in-match music (9.11): a chunk, loaded only when the manifest lists a reactive slot or the dev hook asks. @type {any} */
@@ -324,16 +324,10 @@ export function createAudio(opts = {}) {
       scene = createScene({ ...deps, player, music, reactive: setReactive });
       vitals = createVitals({ ...deps, player });
       wiring = createWiring({ ctx, bank, player, vitals, graph, music, playUi: (id) => api.playUi(id), now: () => clock });
-      zombieAudio = createZombieAudio({
-        bank,
-        player,
-        isRunning,
-        getState: () => ctx.game?.getZombiesState?.() || null,
-        getListener: () => {
-          const p = ctx.engine?.camera?.position;
-          return p ? { x: p.x, y: p.y, z: p.z } : null;
-        },
-      });
+      // Lazy chunk (M15 first-load budget): the Graveyard soundscape joins after boot.
+      import('./zombieAudio.js').then((m) => {
+        if (!disposedFlag) zombieAudio = m.wireZombieAudio(ctx, bank, player, isRunning);
+      }).catch(() => {});
       applyVolumes();
 
       const on = (name, fn) => offs.push(ctx.events.on(name, fn));
@@ -487,9 +481,7 @@ export function createAudio(opts = {}) {
       // The stamina pool (CONTRACT 5.2 rule 13) of the predicted local player, full when nobody is alive.
       const st = ctx.game?.getLocalState?.();
       const living = !!(v && v.active && v.alive && st);
-      const graveState = ctx.game?.getZombiesState?.() || null;
-      const camP = ctx.engine?.camera?.position;
-      const graveInterval = graveState && living && camP ? graveHeartInterval(hp, graveState, camP) : 0;
+      const graveInterval = zombieAudio && living ? zombieAudio.heartInterval(hp, ctx.game?.getZombiesState?.(), ctx.engine?.camera?.position) : 0;
       vitals.update(dt, hp, living ? st.stamina : 1, living ? st.winded : false, graveInterval);
       zombieAudio?.update(dt);
       // The world's time factor (7.5): before the early return, so a muted game still keeps its rate.
@@ -555,6 +547,7 @@ export function createAudio(opts = {}) {
     },
 
     dispose() {
+      disposedFlag = true;
       clearTimeout(suspendTimer);
       clearTimeout(idleTimer);
       for (const off of offs) off();

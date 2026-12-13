@@ -8,6 +8,30 @@ import * as THREE from 'three';
 import { KIND } from './kinds.js';
 import { rand } from './rng.js';
 import { ZOMBIE_CUES } from '../../../shared/constants.js';
+import { EV } from '../../../shared/events.js';
+
+/** Wire-up (fx/index.js lazy-imports this chunk): construct + cue subscription in one call. */
+export function wireZombieFx(ctx, peers, P, env, getScale, blasts) {
+  const zfx = createZombiesFx(P, env, getScale, blasts, {
+    scene: ctx.engine?.scene || null,
+    getClouds: () => ctx.game?.getZombiesState?.()?.clouds || [],
+    screenFlash: (intensity, seconds) => peers?.screen?.flash?.(intensity, seconds),
+    reducedFlash: () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,
+  });
+  ctx.events?.on?.(EV.ZOMBIE_CUE, (cue) => zfx.onCue(cue));
+  ctx.events?.on?.(EV.MATCH_END, () => zfx.clear());
+  ctx.events?.on?.(EV.MATCH_INCOMING, () => zfx.clear());
+  // Warm the ring programs now, never on the first warning (fx/index.js precompile pass).
+  for (const r of zfx._dev.rings) {
+    try {
+      const was = r.mesh.visible;
+      r.mesh.visible = true;
+      ctx.engine?.precompile?.(r.mesh);
+      r.mesh.visible = was;
+    } catch { /* the first cue compiles then, as anywhere else */ }
+  }
+  return zfx;
+}
 
 const TAU = Math.PI * 2;
 

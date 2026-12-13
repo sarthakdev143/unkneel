@@ -18,6 +18,46 @@ const FLAG_SLAM = 32;
 const FLAG_REVEAL = 64;
 
 /**
+ * Owns the scene lifecycle for entities/index.js (kept in this lazy chunk for the first-load
+ * budget): loads are invalidated by match ID, a stale scene is disposed when replaced.
+ */
+let _host = null;
+/** The singleton host (entities/index.js lazy-imports this chunk and asks here). */
+export function loadZombieScene(ctx, match) {
+  _host ||= hostZombieScene(ctx);
+  return _host.load(match);
+}
+export function zombieHost() {
+  return _host;
+}
+
+export function hostZombieScene(ctx) {
+  let scene = null;
+  let load = null;
+  let forId = 0;
+  return {
+    get scene() { return scene; },
+    load(match) {
+      const id = match?.matchId ?? match?.id ?? 0;
+      if (scene && forId === id) return load;
+      forId = id;
+      load = Promise.resolve().then(() => {
+        if (forId !== id) return null;
+        scene?.dispose?.();
+        scene = createZombieScene(ctx);
+        scene.onMatchStart?.();
+        return scene;
+      });
+      return load;
+    },
+    clear: () => scene?.clear?.(),
+    update: (dt) => scene?.update(dt),
+    onMatchStart: () => scene?.onMatchStart?.(),
+    dispose: () => { scene?.dispose?.(); scene = null; },
+  };
+}
+
+/**
  * @param {any} ctx the app context (engine.scene/camera, game.getZombiesState)
  */
 export function createZombieScene(ctx) {

@@ -9,7 +9,6 @@
 
 import * as THREE from 'three';
 import { RENDER_ORDER, SOLID, RAY } from '../../../shared/constants.js';
-import { EV } from '../../../shared/events.js';
 import { getSurface, getSurfaceByIndex } from '../../../shared/materials.js';
 import { WEAPONS, EQUIPMENT } from '../../../shared/weapons.js';
 import { createRayHit } from '../../../shared/sim/world.js';
@@ -22,7 +21,6 @@ import { createEnv } from './env.js';
 import { createPeers } from './peers.js';
 import { createEmitters } from './emitters.js';
 import { createBlasts } from './blasts.js';
-import { createZombiesFx } from './zombiesFx.js';
 import { createDecals } from './decals.js';
 import { createTracers } from './tracers.js';
 import { createShells } from './shells.js';
@@ -231,13 +229,9 @@ export function createFx(opts = {}) {
     env = createEnv(ctx, peers);
     emit = createEmitters(P, env, getScale);
     blasts = createBlasts(P, env, getScale);
-    zombiesFx = createZombiesFx(P, env, getScale, blasts, {
-      scene: engine?.scene || null,
-      getClouds: () => ctx.game?.getZombiesState?.()?.clouds || [],
-      screenFlash: (intensity, seconds) => peers?.screen?.flash?.(intensity, seconds),
-      reducedFlash: () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,
-    });
-    ctx.events?.on?.(EV.ZOMBIE_CUE, (cue) => zombiesFx?.onCue(cue));
+    // Lazy chunk (M15 first-load budget): the Graveyard cue presentation is not boot code.
+    const { wireZombieFx } = await import('./zombiesFx.js');
+    zombiesFx = wireZombieFx(ctx, peers, P, env, getScale, blasts);
     decals = createDecals(decalAtlas, DECAL_CAPACITY, anisotropy);
     tracers = createTracers(tracerBatch, TRACER_CAPACITY);
     shells = createShells(ctx, SHELL_CAPACITY);
@@ -252,7 +246,7 @@ export function createFx(opts = {}) {
       engine.scene.add(decals.mesh, sprites.mesh, tracerBatch.mesh, smokeBatch.mesh, smokeBatch.depthMesh, ambient.object, throwArc.object, ...shells.meshes);
       engine.viewScene?.add(flashBatch.mesh);
       // Compile every program now, not on the first shot of the match.
-      const objects = [decals.mesh, sprites.mesh, tracerBatch.mesh, smokeBatch.mesh, smokeBatch.depthMesh, ambient.object, throwArc.object, flashBatch.mesh, ...shells.meshes, ...zombiesFx._dev.rings.map((r) => r.mesh)];
+      const objects = [decals.mesh, sprites.mesh, tracerBatch.mesh, smokeBatch.mesh, smokeBatch.depthMesh, ambient.object, throwArc.object, flashBatch.mesh, ...shells.meshes];
       for (const object of objects) {
         const was = object.visible;
         object.visible = true;
@@ -519,7 +513,6 @@ export function createFx(opts = {}) {
       viewFlash.clear();
       ambient.clear();
       throwArc?.clear();
-      zombiesFx?.clear();
       events?.clear();
     },
 

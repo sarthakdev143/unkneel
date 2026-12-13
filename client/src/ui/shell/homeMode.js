@@ -4,7 +4,7 @@
 
 import { phosphor } from './phosphor.js';
 
-export { HOME_MODES, DEFAULT_HOME_MODE, readHomeMode, writeHomeMode, onHomeMode } from '../../core/homeMode.js';
+export { HOME_MODES, DEFAULT_HOME_MODE, readHomeMode, writeHomeMode, onHomeMode, roomModes } from '../../core/homeMode.js';
 
 /** The bomb mark (Demolition): the body, the fuse and the spark, in the ink of the card that shows it. */
 export const BOMB_MARK = 'M26 20a19 19 0 1 0 0 38a19 19 0 0 0 0-38Zm4 19a5 5 0 1 1-10 0a5 5 0 0 1 10 0ZM40 22c6-3 7-9 11-11l4 4c-4 2-5 8-11 11Z';

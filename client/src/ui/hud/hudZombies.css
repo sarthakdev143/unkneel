@@ -1,6 +1,17 @@
-/* The Graveyard plate (M14): wave, scrap, boss and perks, top-left under the compass.
-   Token roles only (title for the wave line, label for the rest); visibility is classes,
-   never layout. */
+/* The Graveyard plate (M14) and the scoreboard's survivor table (four stat columns, no ping
+   track — the table is dressed by zombieBoard in zombies.js, so these rules ride this lazy
+   sheet instead of the first-load board sheet).
+   Token roles only; visibility is classes, never layout. */
+
+.hud-board__table.is-zombies .hud-board__cols,
+.hud-board__table.is-zombies .hud-board__row {
+  grid-template-columns:
+    calc(var(--hud-px) * 22) minmax(0, 1fr) calc(var(--hud-px) * 34) calc(var(--hud-px) * 34) calc(var(--hud-px) * 34)
+    calc(var(--hud-px) * 60);
+}
+.hud-board__table.is-zombies .hud-board__stat--ping {
+  display: none;
+}
 
 .hud-zombies {
   position: absolute;

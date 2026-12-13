@@ -466,12 +466,8 @@ export function createInput({ ctx, win, doc }) {
   }
 
   function gamepadActionDown(mapped, action) {
-    if (action === 'swap') return mapped.actions.swap;
-    if (action === 'scoreboard') return mapped.actions.scoreboard;
-    if (action === 'pause') return mapped.actions.pause;
-    if (action === 'spectateNext') return mapped.actions.spectateNext;
-    if (action === 'ping') return mapped.actions.ping;
-    if (action === 'interact') return mapped.actions.interact;
+    const direct = mapped.actions[action];
+    if (direct !== undefined) return direct;
     const bit = actionDef(action)?.bit || 0;
     return bit !== 0 && (mapped.buttons & bit) !== 0;
   }
@@ -482,12 +478,7 @@ export function createInput({ ctx, win, doc }) {
       gamepadEngaged = false;
     }
     previousGamepad.buttons = 0;
-    previousGamepad.swap = false;
-    previousGamepad.scoreboard = false;
-    previousGamepad.pause = false;
-    previousGamepad.spectateNext = false;
-    previousGamepad.ping = false;
-    previousGamepad.interact = false;
+    for (const k in previousGamepad) if (k !== 'buttons') previousGamepad[k] = false;
     dpadWasDown[0] = false;
     dpadWasDown[1] = false;
     dpadWasDown[2] = false;
@@ -593,12 +584,7 @@ export function createInput({ ctx, win, doc }) {
 
   function rememberPad(mapped, buttons) {
     previousGamepad.buttons = mapped.buttons;
-    previousGamepad.swap = mapped.actions.swap;
-    previousGamepad.spectateNext = mapped.actions.spectateNext;
-    previousGamepad.scoreboard = mapped.actions.scoreboard;
-    previousGamepad.pause = mapped.actions.pause;
-    previousGamepad.ping = mapped.actions.ping;
-    previousGamepad.interact = mapped.actions.interact;
+    for (const k in mapped.actions) previousGamepad[k] = mapped.actions[k];
     for (let i = 0; i < DPAD_MENU.length; i++) dpadWasDown[i] = padButtonDown(buttons, DPAD_MENU[i].index);
   }
 
@@ -686,13 +672,7 @@ export function createInput({ ctx, win, doc }) {
       lookY += mapped.lookY * dt * 900 * sensitivity;
       for (let i = 0; i < DPAD_MENU.length; i++) dpadWasDown[i] = padButtonDown(buttons, DPAD_MENU[i].index);
     }
-    previousGamepad.buttons = mapped.buttons;
-    previousGamepad.swap = mapped.actions.swap;
-    previousGamepad.spectateNext = mapped.actions.spectateNext;
-    previousGamepad.scoreboard = mapped.actions.scoreboard;
-    previousGamepad.pause = mapped.actions.pause;
-    previousGamepad.ping = mapped.actions.ping;
-    previousGamepad.interact = mapped.actions.interact;
+    rememberPad(mapped, buttons);
   }
 
   function onGamepadConnected(e) {

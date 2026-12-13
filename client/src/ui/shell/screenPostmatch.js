@@ -278,15 +278,8 @@ export function createPostmatchScreen(ctx, shell) {
     setPlate(result);
     setText(banner, BANNER[result] || BANNER.draw);
     if (r.mode === 'zombies' && r.zombies) {
-      // Graveyard (M14): no team score, no MVP — wave reached, time survived, the dead put down.
-      const z = r.zombies;
-      const mins = Math.floor(z.survivalMs / 60000);
-      const secs = Math.floor((z.survivalMs % 60000) / 1000);
-      const mmss = `${mins}:${String(secs).padStart(2, '0')}`;
-      const table = (z.survivors || [])
-        .map((s) => `${ctx.game.getPlayerName?.(s.id) || 'Operator'} — ${s.kills} kills`)
-        .join(' · ');
-      setText(scoreLine, `WAVE REACHED ${z.waveReached} · SURVIVED ${mmss} · ${z.eliminated} ELIMINATED · ${z.revives} REVIVES${table ? ` — ${table}` : ''}`);
+      // Graveyard (M14): no team score, no MVP — the line itself lives in the report chunk.
+      setText(scoreLine, report?.zombieLine ? report.zombieLine(r.zombies, (id) => ctx.game.getPlayerName?.(id)) : '');
       show(mvp, false);
       show(figs, false);
       renderReport();
@@ -378,7 +371,10 @@ export function createPostmatchScreen(ctx, shell) {
             stopReel: () => ctx.audio?.stopMedalReel?.(),
           });
           reportSlot.append(report.el);
-          if (el.isConnected) renderReport();
+          if (el.isConnected) {
+            renderReport();
+            if (ctx.game?.getResult?.()?.mode === 'zombies') render();
+          }
           return report;
         })
         .catch(() => {

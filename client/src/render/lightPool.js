@@ -282,33 +282,20 @@ export function createLightPool(scene, viewScene) {
       const nx = dx / len;
       const ny = dy / len;
       const nz = dz / len;
+      // point = the Low pool variant (flashlight.js places it ahead of the eye).
+      const cfg = point
+        ? [uv ? 20 : 14, uv ? Math.PI / 4.2 : POINT_CONE, uv ? 0.45 : POINT_PENUMBRA, 1.5, uv ? 2.6 : 2]
+        : [uv ? 34 : 22, uv ? Math.PI / 4.2 : Math.PI / 6.5, 0.45, 1.4, uv ? 5.2 : 3.2];
       for (const light of [d.light, d.mirror]) {
         light.position.set(x, y, z);
         light.target.position.set(x + nx * 8, y + ny * 8, z + nz * 8);
         light.target.updateMatrixWorld();
         light.color.setHex(uv ? 0xd8ecff : 0xfff4dc);
-        if (point) {
-          // Low/mobile: the pool's point-style spot (flashlight.js places it ahead of the eye).
-          light.distance = uv ? 20 : 14;
-          light.angle = uv ? Math.PI / 4.2 : POINT_CONE;
-          light.penumbra = uv ? 0.45 : POINT_PENUMBRA;
-          light.decay = 1.5;
-          light.intensity = (uv ? 2.6 : 2) * Math.max(0, scale);
-        } else {
-          light.distance = uv ? 34 : 22;
-          light.angle = uv ? Math.PI / 4.2 : Math.PI / 6.5;
-          light.penumbra = 0.45;
-          light.decay = 1.4;
-          light.intensity = (uv ? 5.2 : 3.2) * Math.max(0, scale);
-        }
+        [light.distance, light.angle, light.penumbra, light.decay] = cfg;
+        light.intensity = cfg[4] * Math.max(0, scale);
         light.castShadow = false;
         light.updateMatrixWorld();
       }
-    },
-
-    /** Whether the reserved beam slot is currently owned (diagnostics/tests). */
-    beamActive() {
-      return beamOwned;
     },
 
     /** Pooled dynamic point light; the oldest free one is reused when all are busy. */

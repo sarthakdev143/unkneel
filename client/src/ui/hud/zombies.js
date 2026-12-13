@@ -4,7 +4,7 @@
 // goes through textCell/intCell so steady frames write nothing.
 
 import './hudZombies.css';
-import { PERK_BIT, VENDING_MACHINES } from '../../../../shared/constants.js';
+import { PERK_BIT, VENDING_MACHINES, MAX_PLAYERS } from '../../../../shared/constants.js';
 import { h, textCell, intCell, flag } from './util.js';
 
 export const PERK_BADGES = Object.freeze([
@@ -46,6 +46,39 @@ export function zombiesPlate(state, localId, localPos) {
   };
 }
 
+const ZOMBIE_COLUMNS = Object.freeze(['Kills', 'Heads', 'Revives', 'Scrap', 'Ping']);
+
+/**
+ * The scoreboard's Graveyard branch (M14), kept in this lazy chunk so PvP never pays for it:
+ * one SURVIVORS table from the snapshot rows (reshaped onto the normal fill), Bravo hidden.
+ */
+export function zombieBoard(api) {
+  const { left, right, fill, finish, setSolo, setStateHidden, setPlayers, S, room } = api;
+  for (const tbl of [left, right]) {
+    tbl.headStats.forEach((span, i) => { span.textContent = ZOMBIE_COLUMNS[i]; });
+    tbl.setZombies(true);
+  }
+  const grave = S.game.getZombiesState?.() || null;
+  const survivors = grave && Array.isArray(grave.survivors) ? [...grave.survivors].sort((a, b) => b.kills - a.kills || a.id - b.id) : [];
+  left.used = 0;
+  right.used = 0;
+  for (let i = 0; i < survivors.length && left.used < MAX_PLAYERS; i++) {
+    const s = survivors[i];
+    fill(left, S, i, { id: s.id, kills: s.kills, deaths: s.headshots, assists: s.revives, score: s.scrap, ping: -1 }, i + 1);
+  }
+  left.setName('SURVIVORS');
+  left.setTone('');
+  left.setTotal(-1);
+  left.setCount('');
+  right.setHidden(true);
+  setStateHidden(true);
+  setSolo(true);
+  finish(left);
+  finish(right);
+  setPlayers(`${left.used} / ${room ? room.maxPlayers : MAX_PLAYERS} operators`);
+  return left.used;
+}
+
 export function createZombies(hud) {
   const el = h('div', 'hud-zombies', hud.top);
   const waveEl = h('div', 'hud-zombies__wave', el);
@@ -65,6 +98,8 @@ export function createZombies(hud) {
   const hintEl = h('div', 'hud-zombies__hint', el, 'H — VENDING');
   const setHint = flag(hintEl, 'is-on');
   const setOn = flag(el, 'is-on');
+  // The touch layer's Interact button reads this root class instead of recomputing proximity.
+  const setNearRoot = flag(hud.root, 'is-vending-near');
   let lastBadges = -1;
 
   return {
@@ -73,6 +108,7 @@ export function createZombies(hud) {
       const state = game?.getZombiesState?.() || null;
       const plate = state ? zombiesPlate(state, S.localId, S.state) : null;
       setOn(!!plate);
+      setNearRoot(!!plate && plate.vendingHint);
       if (!plate) return;
       setWave(plate.waveLine);
       setScrap(plate.scrap);
@@ -86,6 +122,7 @@ export function createZombies(hud) {
     },
     reset() {
       setOn(false);
+      setNearRoot(false);
       setHint(false);
       lastBadges = -1;
       for (const b of badges) b.set(false);

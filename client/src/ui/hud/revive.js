@@ -43,7 +43,18 @@ export function inReviveRadius(view, r) {
 /**
  * @param {any} hud the HUD (its top bar: under the compass, with the bomb/site lines)
  */
+let zombiesAsked = false;
+
 export function createRevive(hud) {
+  // The Graveyard plate (M14) rides this chunk's matches (revive modes include zombies):
+  // asked for here so the HUD index carries no Graveyard code of its own.
+  if (!zombiesAsked && hud.ctx?.game?.getMatch?.()?.mode === 'zombies') {
+    zombiesAsked = true;
+    import('./zombies.js').then(
+      (m) => m.createZombies(hud),
+      (err) => hud.ctx?.debug?.reportError?.('hud.zombies', err),
+    );
+  }
   const el = h('div', 'hud-revive', hud.top);
   const row = h('div', 'hud-revive__row', el);
   const wordEl = h('span', 'hud-revive__word', row);

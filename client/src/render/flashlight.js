@@ -8,6 +8,70 @@
 // inside, with a single square root, exactly once.
 
 import * as THREE from 'three';
+import { PERK_BIT } from '../../../shared/constants.js';
+import { EV } from '../../../shared/events.js';
+import { getEyePos } from '../../../shared/pose.js';
+import { dirFromAngles } from '../../../shared/math.js';
+
+/**
+ * Wire-up (entities/index.js lazy-imports this chunk): build the controller, own the PvP
+ * toggle subscription and the per-frame state. Returns { fl, dyn } for the caller's update.
+ */
+export function wireFlashlight(ctx) {
+  if (!ctx?.engine?.setBeam) return null;
+  const fl = createFlashlight(ctx.engine, ctx.engine.scene || null);
+  const dyn = { pvpBeam: false, t: 0 };
+  ctx.events?.on?.(EV.INPUT_ACTION, (p) => {
+    if (p?.action === 'flashlight' && p.down) dyn.pvpBeam = !dyn.pvpBeam;
+  });
+  return {
+    fl,
+    update: (dt, nightMap) => beamUpdate(ctx, fl, dyn, nightMap, dt),
+    reset: () => { dyn.pvpBeam = false; },
+  };
+}
+
+const _eye = { x: 0, y: 0, z: 0 };
+const _dir = { x: 0, y: 0, z: -1 };
+
+/**
+ * One frame of the headlamp from the live game (called by entities/index.js): always on for
+ * Graveyard survivors and on any midnight map, the PvP toggle elsewhere. `dyn` is the caller's
+ * mutable {pvpBeam, t} state; `nightMap` is the loaded map's midnight flag.
+ */
+export function beamUpdate(ctx, fl, dyn, nightMap, dt) {
+  if (!fl || !ctx?.engine?.setBeam) return;
+  dyn.t += dt;
+  const st = ctx.game?.getLocalState?.();
+  const grave = ctx.game?.getZombiesState?.() || null;
+  const on = !!st && st.alive && (!!grave || nightMap || dyn.pvpBeam);
+  if (!on) {
+    fl.release();
+    return;
+  }
+  getEyePos(_eye, st);
+  dirFromAngles(_dir, st.yaw, st.pitch);
+  let minDist = Infinity;
+  if (grave && Array.isArray(grave.enemies)) {
+    let best = Infinity;
+    for (const e of grave.enemies) {
+      const d2 = (e.x - _eye.x) ** 2 + (e.y + 1 - _eye.y) ** 2 + (e.z - _eye.z) ** 2;
+      if (d2 < best) best = d2;
+    }
+    if (best < Infinity) minDist = Math.sqrt(best);
+  }
+  fl.set({
+    enabled: true,
+    x: _eye.x, y: _eye.y, z: _eye.z,
+    dx: _dir.x, dy: _dir.y, dz: _dir.z,
+    uv: ((st.perks || 0) & PERK_BIT.UV_LIGHT) !== 0,
+    t: dyn.t,
+    minDist,
+    clearDist: Infinity,
+    low: ctx.engine.getQuality?.().preset === 'low',
+    reducedFlash: !!ctx.settings?.get?.('reducedFlashes') || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,
+  });
+}
 
 /** Threat flicker factor at game-clock time `t` (seconds) and nearest-enemy distance. */
 export function flickerScale(t, minDist) {

@@ -42,16 +42,6 @@ import './challenges.css';
 import './modes.css';
 import { createSigninPanel } from './panelSignin.js';
 import { claimCallsign } from './callsign.js';
-import { VENDING_MACHINES } from '../../../../shared/constants.js';
-
-/** Within hint range (3.2 m) of a vending anchor? The panel re-checks at 4 m to close. */
-function nearestVending(st) {
-  for (const m of VENDING_MACHINES) {
-    const [ax, ay, az] = m.anchor;
-    if ((st.x - ax) ** 2 + (st.y - ay) ** 2 + (st.z - az) ** 2 <= 3.2 * 3.2) return m;
-  }
-  return null;
-}
 
 const SCREEN_FACTORIES = {
   menu: createMenuScreen,
@@ -650,12 +640,9 @@ export function createShell() {
           if (top() === 'pause') closePanel(false);
           else openPause(false);
         }
-        // Graveyard vending (M14): Interact opens the panel only within hint range of a
-        // machine (3.2 m); the server re-checks range/floor/sight on every buy regardless.
-        if (p.action === 'interact' && p.down && top() !== 'vending') {
-          const st = ctx.game?.getLocalState?.();
-          if (st && st.alive && !st.downed && ctx.game?.getZombiesState?.() && nearestVending(st)) openPanel('vending');
-        }
+        // Graveyard vending (M14): Interact opens the panel in a zombies match; the panel
+        // itself closes at once beyond its 4 m radius, and the server re-checks every buy.
+        if (p.action === 'interact' && p.down && ctx.game?.getZombiesState?.()) openPanel('vending');
         if (portalFullscreen && p.action === 'fullscreen' && p.down) notices.push('The platform provides fullscreen here.', 'info');
       });
       on(EV.UI_OPEN_PANEL, (p) => openPanel(p ? p.panel : null));

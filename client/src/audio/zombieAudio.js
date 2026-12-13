@@ -121,6 +121,22 @@ export function createZombieAudio(deps) {
   };
 }
 
+/** Wire-up (audio/index.js lazy-imports this chunk): build from the audio context. */
+export function wireZombieAudio(ctx, bank, player, isRunning) {
+  const za = createZombieAudio({
+    bank,
+    player,
+    isRunning,
+    getState: () => ctx.game?.getZombiesState?.() || null,
+    getListener: () => {
+      const p = ctx.engine?.camera?.position;
+      return p ? { x: p.x, y: p.y, z: p.z } : null;
+    },
+  });
+  za.heartInterval = graveHeartInterval;
+  return za;
+}
+
 /** The Graveyard heartbeat interval, or 0 for the PvP curve. Pure, for the vitals call site. */
 export function graveHeartInterval(hp, state, listener) {
   if (!state || !listener || !(hp > 0)) return 0;

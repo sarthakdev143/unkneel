@@ -22,7 +22,7 @@ import { sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { createLeaveConfirm, LEAVE_ROOM_ASK } from './leaveConfirm.js';
 import { createModeChooser } from './modeChooser.js';
-import { readHomeMode, HOME_MODES } from './homeMode.js';
+import { readHomeMode, roomModes } from './homeMode.js';
 import { h, setText, setClass, focusEl, focusables } from './dom.js';
 import { textField, requestSound } from './controls.js';
 import { hint } from './frame.js';
@@ -184,7 +184,7 @@ export function createLobbyScreen(ctx, shell) {
   // and the strip is where it is seen - never a stepper inside a panel that is closed by default.
   const modeChooser = createModeChooser({
     value: readHomeMode(),
-    modes: ctx.net?.getWelcome?.()?.graveyard ? [...HOME_MODES, 'zombies'] : HOME_MODES,
+    modes: roomModes(ctx.net),
     rule: false,
     onChange: (id) => {
       // The room's mode is the room's business: the browser's own mode (what Home's PLAY plays) is

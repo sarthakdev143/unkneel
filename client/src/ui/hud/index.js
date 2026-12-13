@@ -162,15 +162,6 @@ export function createHud() {
   }
   const hasRevive = (mode) => mode === MODE.CLASSIC || mode === MODE.DEMOLITION || mode === MODE.STRONGHOLD || mode === MODE.ZOMBIES;
 
-  /** The Graveyard plate (M14): a chunk of its own, asked for with a zombies match only. */
-  let zombiesLoad = null;
-  function loadZombies() {
-    zombiesLoad ||= import('./zombies.js').then(
-      (m) => add('zombies', (h) => m.createZombies(h)),
-      (err) => ctx.debug?.reportError('hud.zombies', err),
-    );
-    return zombiesLoad;
-  }
 
   /** The per-frame sample: filled once in update(), read by every widget. */
   const S = {
@@ -456,7 +447,6 @@ export function createHud() {
         if (p?.match?.mode === MODE.DEMOLITION) loadBomb();
         if (p?.match?.mode === MODE.STRONGHOLD) loadSite();
         if (hasRevive(p?.match?.mode)) loadRevive();
-        if (p?.match?.mode === MODE.ZOMBIES) loadZombies();
         loadMedals();
       });
       // The live level (6.7): the stamp's chunk comes with the first one; the level waits for it.
@@ -498,7 +488,6 @@ export function createHud() {
       if (match && match.mode === MODE.DEMOLITION) loadBomb();
       if (match && match.mode === MODE.STRONGHOLD) loadSite();
       if (match && hasRevive(match.mode)) loadRevive();
-      if (match && match.mode === MODE.ZOMBIES) loadZombies();
       if (match) loadMedals();
       engaged = false;
       died = false;

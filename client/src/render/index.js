@@ -978,15 +978,9 @@ export function createEngine() {
       lights.update(dt, time, camera);
       if (sunPulseT >= 0) {
         sunPulseT += dt;
-        const hold = 0.09;
-        const back = 0.22;
-        if (sunPulseT >= hold + back) {
-          sunPulseT = -1;
-          shadowRig.setSun(lighting.sunDir, lighting.sunColor, sunBase);
-        } else {
-          const k = sunPulseT <= hold ? 1 : 1 - (sunPulseT - hold) / back;
-          shadowRig.setSun(lighting.sunDir, lighting.sunColor, sunBase + (1.8 - sunBase) * k);
-        }
+        const k = sunPulseT < 0.09 ? 1 : Math.max(0, 1 - (sunPulseT - 0.09) / 0.22);
+        shadowRig.setSun(lighting.sunDir, lighting.sunColor, sunBase + (1.8 - sunBase) * k);
+        if (k === 0) sunPulseT = -1;
       }
       look.update(dt, skyVisibility());
       fx.update(dt);

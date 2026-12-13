@@ -1,5 +1,4 @@
 import { EV } from '../../../shared/events.js';
-import { VENDING_MACHINES } from '../../../shared/constants.js';
 import { h, svg } from '../ui/hud/util.js';
 import { joystickVector } from './math.js';
 
@@ -76,7 +75,7 @@ export const TOUCH_GLYPHS = {
   // Interact is the vending cabinet: a box, its lit window and its delivery slot.
   interact: [
     ['rect', { x: 6, y: 3, width: 12, height: 18, rx: 1.5 }],
-    ['path', { d: 'M9.5 6.5h5v3.5h-5zM9.5 14h5M12 17.5h.01' }],
+    ['path', { d: 'M9.5 6.5h5v3.5h-5zM9.5 14h5' }],
   ],
 };
 
@@ -145,7 +144,6 @@ export function createTouchControls(hud) {
   h('i', 'hud-touch__ring', joystick);
   const knob = h('i', 'hud-touch__knob', joystick);
   const controls = h('div', 'hud-touch__controls', root);
-  let interactBtn = null;
   for (const [action, label, position] of TOUCH_BUTTONS) {
     const button = h('button', `hud-touch__button hud-touch__button--${position}`, controls);
     button.type = 'button';
@@ -153,7 +151,6 @@ export function createTouchControls(hud) {
     button.setAttribute('aria-pressed', 'false');
     button.setAttribute('data-touch-action', action);
     addGlyph(button, action);
-    if (action === 'interact') interactBtn = button;
   }
   // The weapon-slot hit areas carry no glyph: the card under each one draws the weapon.
   const slotButtons = SLOT_BUTTONS.map(([action, label]) => {
@@ -455,19 +452,8 @@ export function createTouchControls(hud) {
         if (!shown) stopPointers();
         else slotsDirty = true;
       }
-      // The Interact button exists only at a Graveyard machine (hint range 3.2 m); there is
-      // deliberately no touch revive button — reviving is the automatic proximity channel.
-      if (interactBtn) {
-        const st = ctx.game?.getLocalState?.();
-        let near = false;
-        if (st && st.alive && ctx.game?.getZombiesState?.()) {
-          for (const m of VENDING_MACHINES) {
-            const [ax, ay, az] = m.anchor;
-            if ((st.x - ax) ** 2 + (st.y - ay) ** 2 + (st.z - az) ** 2 <= 3.2 * 3.2) { near = true; break; }
-          }
-        }
-        interactBtn.classList.toggle('is-hidden', !near);
-      }
+      // The Interact button's visibility is CSS (.is-vending-near on the HUD root, set by the
+      // Graveyard HUD plate); there is deliberately no touch revive button — proximity channel.
       const size = ctx.settings.get('touchButtonSize') ?? 64;
       const opacity = ctx.settings.get('touchButtonOpacity') ?? 0.72;
       // The HUD size vars move the weapon panel without any touch setting changing: reading the
