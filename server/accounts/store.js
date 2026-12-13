@@ -326,6 +326,30 @@ export class Store {
     return this._q('SELECT weapon, kills FROM weapon_kills WHERE profile_id = ? ORDER BY kills DESC, weapon').all(id).map((r) => ({ weapon: r.weapon, kills: r.kills }));
   }
 
+  // ------------------------------------------------- receipts & supply ---
+  /** Claim a match report for a profile once. @returns {boolean} true only the first time. */
+  addReceipt(id, recordKey) {
+    const r = this._q('INSERT INTO match_receipts (profile_id, record_key) VALUES (?, ?) ON CONFLICT (profile_id, record_key) DO NOTHING').run(id, recordKey);
+    return r.changes > 0;
+  }
+
+  /** @returns {string[]} unlock ids granted by supply drops */
+  supplyUnlocks(id) {
+    return this._q('SELECT unlock_id FROM supply_unlocks WHERE profile_id = ? ORDER BY unlock_id').all(id).map((r) => r.unlock_id);
+  }
+
+  grantSupplyUnlock(id, unlockId) {
+    this._q('INSERT INTO supply_unlocks (profile_id, unlock_id) VALUES (?, ?) ON CONFLICT (profile_id, unlock_id) DO NOTHING').run(id, unlockId);
+  }
+
+  /** Union a merged guest's receipts and supply grants into the account (the guest keeps none). */
+  moveReceiptsAndSupply(fromId, toId) {
+    this._q('INSERT INTO match_receipts (profile_id, record_key) SELECT ?, record_key FROM match_receipts WHERE profile_id = ? ON CONFLICT (profile_id, record_key) DO NOTHING').run(toId, fromId);
+    this._q('DELETE FROM match_receipts WHERE profile_id = ?').run(fromId);
+    this._q('INSERT INTO supply_unlocks (profile_id, unlock_id) SELECT ?, unlock_id FROM supply_unlocks WHERE profile_id = ? ON CONFLICT (profile_id, unlock_id) DO NOTHING').run(toId, fromId);
+    this._q('DELETE FROM supply_unlocks WHERE profile_id = ?').run(fromId);
+  }
+
   // --------------------------------------------------------- challenges ---
   /** @param {number} id @param {string[]} periodKeys */
   getChallenges(id, periodKeys) {

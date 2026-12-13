@@ -90,5 +90,5 @@ export function buildMatchReport(match, wallMs) {
     if (!p.hasEntity) continue;
     lobby.push({ id: p.id, bot: p.room.isBot ? p.botDifficulty || 'regular' : '', kills: p.score.kills, deaths: p.score.deaths, assists: p.score.assists });
   }
-  return { matchId: match.matchId, endedAt: match.time, wallMs, players, rated: !!match.matchmade, lobby };
+  return { matchId: match.matchId, recordKey: match.recordKey || null, endedAt: match.time, wallMs, players, rated: !!match.matchmade, lobby };
 }

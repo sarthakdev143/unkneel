@@ -29,7 +29,7 @@
 import './postmatch.css';
 import { EV } from '../../../../shared/events.js';
 import { TEAM, TEAM_NAMES, ERR, isRoundMode, isTeamMode } from '../../../../shared/constants.js';
-import { levelInfo } from '../../../../shared/progression.js';
+import { levelInfo, UNLOCK_BY_ID } from '../../../../shared/progression.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { keepInView, reveal } from './v3.js';
 import { uiIcon } from './phosphor.js';
@@ -520,8 +520,12 @@ export function createPostmatchScreen(ctx, shell) {
     levelled = false;
     xpKey = '';
     buildBreakdown(progress);
-    setText(unlock, unlockLine(progress.unlocked));
-    show(unlock, (progress.unlocked || []).length > 0);
+    const supply = progress.supplyDrop;
+    const supplyName = supply && !supply.exhausted ? UNLOCK_BY_ID[supply.unlockId]?.name : null;
+    const supplyText = supplyName ? `Supply drop: ${supplyName}` : supply?.exhausted ? 'Supply drop: collection complete' : '';
+    const masteryText = (progress.masteryGained || []).map((m) => `${m.weapon.toUpperCase()} ${['', 'Bronze', 'Silver', 'Gold'][m.tier]}`).join(' · ');
+    setText(unlock, [unlockLine(progress.unlocked), supplyText, masteryText ? `Mastery: ${masteryText}` : ''].filter(Boolean).join(' · '));
+    show(unlock, (progress.unlocked || []).length > 0 || !!supplyText || !!masteryText);
     revealFor = null;
     show(revealSlot, false);
     show(daily, false);

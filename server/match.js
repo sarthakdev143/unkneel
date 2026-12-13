@@ -24,6 +24,7 @@ import { createBomb, stepBomb, dropBomb, bombInfo } from './bomb.js';
 import { stepRevives, bleedOutOnLeave } from './revive.js';
 import { bountyOnLeave } from './bounty.js';
 import { botDifficulty } from './accounts/rating.js';
+import { randomUUID } from 'node:crypto';
 import { clearPvsTarget } from './pvs.js';
 
 /** @typedef {import('../shared/types.js').GameEvent} GameEvent */
@@ -48,6 +49,8 @@ export class Match {
   constructor(room, { mapDef, settings, seed, startTime, bots, matchmade = false, guided = false, quickStart = false, bountyStreak = BOUNTY.STREAK }) {
     this.room = room;
     this.matchId = nextMatchId++;
+    /** Survives a process restart (unlike matchId): the accounts receipt key for this match. */
+    this.recordKey = randomUUID();
     this.mapDef = mapDef;
     // Its own collision world: a match may burn a car, and that must not burn in another match on the
     // same map. The grid is built once, here, at the match's start (about a millisecond), never in a tick.

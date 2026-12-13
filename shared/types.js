@@ -1527,7 +1527,8 @@
  * @property {number} need
  * @property {number} heldXp
  * @property {{camo: string, card: string, title: string}} equipped
- * @property {string[]} owned   usable unlock ids: every unlock up to the level (accounts and guests alike)
+ * @property {string[]} owned   usable level and supply unlock ids
+ * @property {Array<{weapon:WeaponId, kills:number, tier:0|1|2|3}>} mastery
  * @property {Loadout[]} loadouts
  * @property {number} loadoutSlots
  * @property {ChallengeView[]} challenges
@@ -1555,6 +1556,8 @@
  * @property {Array<{id: string, label: string, period: 'daily'|'weekly', before: number, after: number, target: number, done: boolean, xp: number}>} challenges
  * @property {boolean} held       the player is a guest (paid as an account is; its unlocks are its own, by level)
  * @property {number} heldXp      the guest's held XP after this match (only XP held before 2026-11-29; banked at sign-in)
+ * @property {{unlockId:string, exhausted:boolean}|null} supplyDrop
+ * @property {Array<{weapon:WeaponId, tier:1|2|3}>} masteryGained
  */
 /**
  * A live challenge tick during a match.

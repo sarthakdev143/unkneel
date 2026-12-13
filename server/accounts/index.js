@@ -14,6 +14,7 @@ import { SILENT_LOG } from '../log.js';
 import { S2C } from '../../shared/protocol.js';
 import { ERR } from '../../shared/constants.js';
 import { sanitizeLoadout } from '../../shared/loadouts.js';
+import { WEAPON_IDS } from '../../shared/weapons.js';
 import { levelInfo, UNLOCKS, UNLOCK_BY_ID, loadoutSlotsFor, unlocksBetween, LOADOUT_SLOT_LEVELS } from '../../shared/progression.js';
 import { SlidingWindow } from '../limits.js';
 import { openStore } from './store.js';
@@ -154,12 +155,35 @@ export function createAccounts({
     }
   }
 
-  /** What a row wears, kept only while its level still allows it (a guest's as an account's). */
+  /** Weapon mastery tiers (playbook M7): 50 bronze, 150 silver, 500 gold per gun. */
+  function masteryTier(kills) {
+    return kills >= 500 ? 3 : kills >= 150 ? 2 : kills >= 50 ? 1 : 0;
+  }
+
+  function masteryOf(row) {
+    if (!row || row.id <= 0) return [];
+    const by = new Map(store.weaponKills(row.id).map((r) => [r.weapon, r.kills]));
+    return WEAPON_IDS.filter((id) => by.has(id)).map((id) => ({ weapon: id, kills: by.get(id), tier: masteryTier(by.get(id)) }));
+  }
+
+  function supplyIdsOf(row) {
+    return row && row.id > 0 ? store.supplyUnlocks(row.id) : [];
+  }
+
+  /** Level grants plus supply-drop grants: the one entitlement every surface reads. */
+  function ownedIdsOf(row, level) {
+    const ids = new Set(UNLOCKS.filter((u) => u.level <= level && (row.id > 0 || DEFAULT_EQUIPPED[u.kind] === u.id)).map((u) => u.id));
+    for (const id of supplyIdsOf(row)) ids.add(id);
+    return ids;
+  }
+
+  /** What a row wears, kept only while its level (or a supply grant) still allows it. */
   function equippedOf(row, level) {
+    const supply = new Set(supplyIdsOf(row));
     const pick = (kind, fallback) => {
       const id = row.equipped && row.equipped[kind];
       const u = typeof id === 'string' ? UNLOCK_BY_ID[id] : null;
-      return u && u.kind === kind && u.level <= level ? id : fallback;
+      return u && u.kind === kind && (u.level <= level || supply.has(id)) ? id : fallback;
     };
     return { camo: pick('camo', 'stock'), card: pick('card', 'card_basic'), title: pick('title', '') };
   }
@@ -204,7 +228,7 @@ export function createAccounts({
   function degradedView(identity) {
     return {
       kind: identity && identity.kind === 'account' ? 'account' : 'guest', name: '', xp: 0, ...levelInfo(0), heldXp: 0, equipped: { ...DEFAULT_EQUIPPED },
-      owned: [], loadouts: [], loadoutSlots: 1, challenges: [], streak: { days: 0, bonusXp: 0 }, stats: emptyStats(),
+      owned: [], mastery: [], loadouts: [], loadoutSlots: 1, challenges: [], streak: { days: 0, bonusXp: 0 }, stats: emptyStats(),
       // The visible tier of the (unknowable, degraded) rating: the first band, label only.
       ...skillTier(RATING.START),
       referral: null, supporter: false, degraded: true,
@@ -235,6 +259,11 @@ export function createAccounts({
           dry = true;
         }
       }
+      // A retried report (same record key) credits nobody twice: the receipt is claimed
+      // inside this transaction, before any total moves, and rolls back with a failure.
+      const recordKey = report.recordKey || null;
+      if (!dry && recordKey && row.id > 0 && !store.addReceipt(row.id, recordKey)) return null;
+      const killsBefore = dry ? new Map() : new Map(store.weaponKills(row.id).map((r) => [r.weapon, r.kills]));
       const per = periods(report.wallMs);
       const stored = dry ? [] : store.getChallenges(row.id, [per.daily.key, per.weekly.key]);
       const challenges = [];
@@ -271,6 +300,23 @@ export function createAccounts({
         ...(rated ? { rating: rated.rating, ratingRd: rated.rd, ratedMatches: row.ratedMatches + 1, ratedDay: utcDay(report.wallMs) } : {}),
       });
       if (!dry) store.addWeaponKills(row.id, tally.killsBy);
+      const masteryGained = [];
+      if (!dry) {
+        for (const m of masteryOf(row)) {
+          if (m.tier > masteryTier(killsBefore.get(m.weapon) || 0)) masteryGained.push({ weapon: m.weapon, tier: m.tier });
+        }
+      }
+      // Every third counted match: one uniform supply drop above the post-award level.
+      let supplyDrop = null;
+      if (!dry && counted && (row.matches + 1) % 3 === 0) {
+        const owned = ownedIdsOf(row, levelInfo(xpAfter).level);
+        const pool = UNLOCKS.filter((u) => (u.kind === 'camo' || u.kind === 'card' || u.kind === 'title') && u.level > levelInfo(xpAfter).level && !owned.has(u.id));
+        if (pool.length > 0) {
+          const pick = pool[randomInt(pool.length)];
+          store.grantSupplyUnlock(row.id, pick.id);
+          supplyDrop = { unlockId: pick.id, exhausted: false };
+        } else supplyDrop = { unlockId: '', exhausted: true };
+      }
       for (const u of score.challengeUpdates) {
         if (dry || (u.after === u.before && !u.completedNow)) continue;
         store.setChallenge(row.id, u.periodKey, u.def.id, u.after, u.done ? report.wallMs : 0);
@@ -294,6 +340,8 @@ export function createAccounts({
         })),
         held: row.kind === 'guest',
         heldXp: heldAfter,
+        supplyDrop,
+        masteryGained,
         profileId: row.id,
         // For the funnel counters only (recordMatch takes it off before `progress` goes out).
         firstCounted: counted && row.matches === 0,
@@ -342,7 +390,8 @@ export function createAccounts({
       equipped: equippedOf(row, info.level),
       // A guest with no row yet (it has earned nothing: I1) has nothing to keep a pick in, so it owns
       // only what it wears; its first match that earns something makes the row.
-      owned: UNLOCKS.filter((u) => u.level <= info.level && (row.id > 0 || DEFAULT_EQUIPPED[u.kind] === u.id)).map((u) => u.id),
+      owned: [...ownedIdsOf(row, info.level)],
+      mastery: masteryOf(row),
       loadouts: row.loadouts || [],
       loadoutSlots: loadoutSlotsFor(info.level),
       challenges: challengeViews(row, now),
@@ -776,7 +825,7 @@ export function createAccounts({
       if (!row && identity.kind === 'account') return notAllowed('Your progress cannot be saved right now.');
       const level = row ? levelInfo(row.xp).level : 1;
       const u = id && Object.hasOwn(UNLOCK_BY_ID, id) ? UNLOCK_BY_ID[id] : null;
-      if (id && (!u || u.kind !== kind || u.level > level)) return notAllowed('Not unlocked yet.');
+      if (id && (!u || u.kind !== kind || (u.level > level && !supplyIdsOf(row).includes(id)))) return notAllowed('Not unlocked yet.');
       // A guest that has earned nothing yet has no row to keep a pick in (I1): what it wears already is
       // fine, anything else waits for its first match.
       if (!row) return (DEFAULT_EQUIPPED[kind] || '') === id ? null : notAllowed('Play a match first to wear that.');
@@ -899,6 +948,7 @@ export function createAccounts({
         const kills = {};
         for (const r of store.weaponKills(g.id)) kills[r.weapon] = r.kills;
         store.addWeaponKills(accountId, kills);
+        store.moveReceiptsAndSupply(g.id, accountId);
         // A set the guest was paid today stays paid for the account: one set bonus a person a day.
         for (const x of store.getChallenges(g.id, [periods(wallNow()).daily.key])) {
           if (x.challengeId === SET_ID) store.setChallenge(accountId, x.periodKey, SET_ID, 1, x.doneAt || wallNow());
