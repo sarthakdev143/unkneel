@@ -279,10 +279,11 @@ const shell = { closePanel() {}, toast() {} };
 // ------------------------------------------------------------------- Settings ---
 const tip = (panel) => panel.el.querySelector('.sh-gentle__tip').textContent;
 
-test('settings: categories first; a click opens one on all its rows (no fold); Left / Right step; Esc steps back, then lets the page close', opts, async () => {
+test('settings: categories first; a click opens one on all its rows (no fold); Left / Right step; Esc steps back, then lets the page close', opts, async (t) => {
   const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
   const { ctx, set } = makeCtx();
   const panel = createSettingsPanel(ctx, shell);
+  t.after(() => { panel.hide(); panel.dispose(); });
   panel.show();
   panel.focusTarget().focus();
   assert.equal(active(), 'graphics');
@@ -305,6 +306,8 @@ test('settings: categories first; a click opens one on all its rows (no fold); L
   const fov = panel.el.querySelector('[data-key="fov"]');
   assert.equal(fov.hidden, false, 'Field of view stands under Quality: nothing waits behind a fold');
   assert.equal(panel.el.querySelector('[data-more]'), null, 'there is no More options line');
+  key('ArrowDown');
+  assert.equal(active(), 'fpsCap', 'the frame-rate cap row stands under Quality (M2)');
   key('ArrowDown');
   assert.equal(active(), 'fov');
   key('ArrowRight');
