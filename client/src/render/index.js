@@ -126,6 +126,8 @@ export function createEngine() {
   let overBudget = 0;
   /** The pixel-ratio cap applyPixelRatio last computed (the governor's ceiling). */
   let pixelCap = 1;
+  /** The thermal ladder step applyPixelRatio last used (Low only). */
+  let lastThermalScale = 1;
   /**
    * Latched once the auto governor holds the ratio below its cap with nothing on trial: frames are
    * limited by pixels, so a discrete GPU draws the scope lens depth-first too. Reset by a preset change.
@@ -275,7 +277,10 @@ export function createEngine() {
     const cap = pixelRatioCap(lastDpr, QUALITY[presetName].pixelRatioMax, width, height, renderer.capabilities.maxTextureSize || 8192);
     governor.setCap(cap);
     pixelCap = cap;
-    pixelRatio = pinnedRatio > 0 ? pinnedRatio : auto ? governor.ratio : cap;
+    // One writer per preset: Low/mobile steps are the thermal ladder's, every other
+    // preset keeps the evidence-based adaptive governor.
+    const thermalScale = presetName === 'low' ? ctx?.thermal?.getRenderScale?.() : undefined;
+    pixelRatio = pinnedRatio > 0 ? pinnedRatio : thermalScale !== undefined ? cap * thermalScale : auto ? governor.ratio : cap;
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
     renderer.getDrawingBufferSize(bufferSize);
@@ -334,9 +339,13 @@ export function createEngine() {
     const params = QUALITY[presetName];
     detail = detailNow();
     governor.reset(pixelRatioCap(globalThis.devicePixelRatio || 1, params.pixelRatioMax, width, height));
+    ctx?.thermal?.reset?.();
     governor.pause(GOVERNOR_GRACE_SECONDS);
     applyPixelRatio();
     shadowRig.setQuality(params.shadowMapSize, detail.shadowSoftness);
+    // Low has no live sun shadow pass: the baked light carries contact shading, and the
+    // warm-up variant reads the same switch (shadowUnit checks renderer.shadowMap.enabled).
+    if (renderer) renderer.shadowMap.enabled = presetName !== 'low';
     worldGate.warm();
     lights.setLimits(detail.staticLights ?? params.staticLights, detail.dynamicLights ?? params.dynamicLights, !!detail.viewLite);
     fillBound = false;
@@ -911,7 +920,14 @@ export function createEngine() {
         // Dragging the window to another monitor or zooming changes this without a resize.
         if ((globalThis.devicePixelRatio || 1) !== lastDpr) applyPixelRatio();
       }
-      if (auto && !(pinnedRatio > 0)) {
+      if (presetName === 'low' && !(pinnedRatio > 0)) {
+        const s = ctx?.thermal?.getRenderScale?.();
+        if (s !== undefined && s !== lastThermalScale) {
+          lastThermalScale = s;
+          applyPixelRatio();
+        }
+      }
+      if (auto && presetName !== 'low' && !(pinnedRatio > 0)) {
         // While a world is building (the loading screen, or the menu backdrop)
         // frames are slow for reasons the pixel ratio cannot fix: do not count them.
         // Behind an opaque screen nothing of the world is drawn: those frames say nothing either.

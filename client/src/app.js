@@ -232,6 +232,7 @@ export function createApp(options = {}) {
 
   const ctx = {
     app: null,
+    thermal,
     events,
     settings: createSettings({ storage: env.storage, events, params, reportError: (s, e) => debug.reportError(s, e) }),
     input: null,
@@ -824,11 +825,17 @@ export function createApp(options = {}) {
     debug.endFrame();
   }
 
+  let lastRenderedAt = -Infinity;
   function onAnimationFrame(now) {
     if (disposed) return;
     frameId = env.requestFrame(onAnimationFrame);
     const inMenu = state === 'menu' || state === 'lobby' || state === 'postmatch';
     if (!thermal.shouldRender(now, inMenu, false)) return;
+    // One thermal sample per rendered frame, from the gap since the last one actually
+    // rendered: cap waits are the target itself, loading and tab-resume gaps say nothing.
+    const gap = now - lastRenderedAt;
+    lastRenderedAt = now;
+    if (Number.isFinite(lastRenderedAt) && gap > 0 && gap <= 250 && state !== 'loading') thermal.recordFrame(gap, now);
     runFrame(now, false);
   }
 

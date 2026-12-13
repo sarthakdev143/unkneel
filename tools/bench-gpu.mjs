@@ -213,9 +213,13 @@ async function measure(page, opts) {
     let shadowCalls = 0;
     // engine.render's own CPU time per frame (it includes any wait on the GPU's command queue).
     const renderMs = [];
+    // Actual render timestamps: the RAF intervals above also count callbacks the
+    // thermal governor skipped (app.shouldRender), which never reach the GPU.
+    const renderStamps = [];
     const render = engine.render;
     engine.render = function timedRender(...args) {
       const t0 = performance.now();
+      renderStamps.push(t0);
       try {
         return render.apply(this, args);
       } finally {
@@ -260,6 +264,7 @@ async function measure(page, opts) {
       fps: 1000 / q(0.5),
       fpsMean: (1000 * intervals.length) / Math.max(1, intervals.reduce((a, b) => a + b, 0)),
       intervals: intervals.map((v) => Math.round(v * 100) / 100),
+      renderIntervals: renderStamps.slice(1).map((v, i) => Math.round((v - renderStamps[i]) * 100) / 100),
       // A timer that is on but timed no frame: nothing was drawn (the world hidden behind a screen).
       gpu: gpu && gpu.enabled ? { frames: gpu.frames, total: gpu.frames > 0 ? gpu.total.mean : 0, ...Object.fromEntries(Object.entries(gpu.passes).map(([k, v]) => [k, gpu.frames > 0 ? v.mean : 0])) } : null,
       gpuTrace: gpu?.trace ?? null,
@@ -372,12 +377,16 @@ const PASSES = ['total', 'shadow', 'world', 'view', 'lens', 'post', 'other'];
 function summarise(samples) {
   const pick = (f) => median(samples.map(f).filter((v) => Number.isFinite(v)));
   const pooled = samples.flatMap((s) => s.intervals);
+  const rendered = samples.flatMap((s) => s.renderIntervals || []);
   const gpu = samples.every((s) => s.gpu) ? Object.fromEntries(PASSES.map((k) => [k, r2(pick((s) => s.gpu[k]))])) : null;
   return {
     fpsMedian: r1(pick((s) => s.fps)),
     fpsMean: r1((1000 * pooled.length) / Math.max(1, pooled.reduce((a, b) => a + b, 0))),
     fpsWorst: r1(Math.min(...samples.map((s) => s.fps))),
     fpsLow1: r1(1000 / quantile(pooled, 0.99)),
+    // The release floor is measured on frames that actually rendered.
+    renderFpsLow1: rendered.length ? r1(1000 / quantile(rendered, 0.99)) : null,
+    renders: rendered.length + (samples.length ? 1 : 0),
     gpu,
     renderMs: r2(pick((s) => s.renderMs)),
     drawCalls: Math.round(pick((s) => s.drawCalls)),
@@ -394,7 +403,7 @@ function summarise(samples) {
 function line(label, s) {
   const g = s.gpu;
   return (
-    `${label}  mean ${String(s.fpsMean).padStart(5)} fps ${String(s.fpsMedian).padStart(5)} worst ${String(s.fpsWorst).padStart(5)} 1% ${String(s.fpsLow1).padStart(5)}  ` +
+    `${label}  mean ${String(s.fpsMean).padStart(5)} fps ${String(s.fpsMedian).padStart(5)} worst ${String(s.fpsWorst).padStart(5)} 1% ${String(s.fpsLow1).padStart(5)} render1% ${String(s.renderFpsLow1 ?? '-').padStart(5)}  ` +
     (g ? `gpu ${String(g.total).padStart(5)} [sh ${g.shadow} w ${g.world} v ${g.view} l ${g.lens} p ${g.post}]  ` : '') +
     `render ${s.renderMs} ms  ${s.drawCalls}/${s.drawCallsMax} calls  sh ${s.shadowCalls}  ${Math.round(s.triangles / 1000)}k tris  pr ${s.pixelRatio} ${s.preset}` +
     (s.longestMs ? `  longest ${s.longestMs} ms` : '') +
