@@ -13,6 +13,10 @@ import { WS_CLOSE, ERR, MAX_CLIENT_FRAME_BYTES, CHAT_MAX, WS_PING_INTERVAL_MS, W
 
 let server;
 const sockets = new Set();
+// Adversarial wire tests, not PVS tests (culling has tests/server-pvs.test.js): opt this file's
+// server out, since startServer now defaults PVS on and testrange lanes would cull the very
+// players these tests assert on (the 'host is in the world' snapshot checks).
+process.env.PVS_CULL = '0';
 
 before(async () => {
   server = await startServer({ port: 0, quiet: true });
@@ -107,7 +111,7 @@ test('malformed JSON and binary frames are refused; the fifth within ten seconds
   assert.equal(await c.closed, WS_CLOSE.ABUSE);
   assert.deepEqual(c.errors(), [ERR.BAD_MESSAGE, ERR.BAD_MESSAGE, ERR.BAD_MESSAGE, ERR.BAD_MESSAGE, ERR.BAD_MESSAGE]);
   const ok = await fetch(`http://127.0.0.1:${server.port}/healthz`);
-  assert.equal(await ok.text(), 'ok', 'the server is fine');
+  assert.equal(JSON.parse(await ok.text()).status, 'ok', 'the server is fine (healthz reports live state)');
 });
 
 test('an oversized frame ends the connection without touching anyone else', async () => {
