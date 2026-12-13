@@ -19,7 +19,7 @@ const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} !~ ${
 const DEG = Math.PI / 180;
 
 test('arsenal matches the spec table', () => {
-  assert.deepEqual(WEAPON_IDS, ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'p9', 'judge', 'meridian', 'cinder', 'mantis']);
+  assert.deepEqual(WEAPON_IDS, ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'p9', 'judge', 'meridian', 'cinder', 'mantis', 'hydra']);
   assert.deepEqual(PRIMARY_IDS, ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'meridian', 'cinder']);
   assert.deepEqual(SECONDARY_IDS, ['p9', 'judge', 'mantis']);
   const spec = {
@@ -34,6 +34,7 @@ test('arsenal matches the spec table', () => {
     meridian: ['semi', 10, 240, 62, 46, 1],
     cinder: ['semi', 6, 180, 16, 4, 8],
     mantis: ['auto', 20, 900, 22, 16, 1],
+    hydra: ['semi', 1, 60, 260, 60, 1],
   };
   for (const [id, [mode, mag, rpm, near_, far, pellets]] of Object.entries(spec)) {
     const w = WEAPONS[id];
@@ -169,6 +170,7 @@ test('spread: deterministic, unit length, inside the cone, tighter when aiming',
   assert.ok(a.x !== b.x && a.x !== c.x, 'seq and pellet index both change the direction');
   assert.notEqual(shotSeed(1, 5), shotSeed(5, 1));
   for (const w of WEAPON_LIST) {
+    if (w.id === 'hydra') continue; // zero-spread launcher by design (playbook M12): every cone is 0
     const hip = computeSpread(w, 0, 0, true, false, 0);
     const ads = computeSpread(w, 1, 0, true, false, 0);
     near(hip, w.hipSpread + w.pelletSpread, 1e-12);
@@ -307,8 +309,10 @@ test('equipment, melee and kill causes', () => {
   assert.equal(MELEE.reach, 2.0);
   assert.equal(MELEE.cooldown, 0.9);
   assert.ok(MELEE.damage >= HEALTH_MAX && MELEE.strikeDelay < MELEE.swingTime && MELEE.swingTime < MELEE.cooldown);
-  assert.deepEqual(CAUSE_IDS, [...WEAPON_IDS, 'knife', 'frag', 'fall', 'world', 'prop', 'bomb']);
-  assert.equal(causeIndex('knife'), 11);
+  assert.deepEqual(CAUSE_IDS, [...WEAPON_IDS, 'knife', 'frag', 'fall', 'world', 'prop', 'bomb', 'zombie']);
+  assert.equal(causeIndex('hydra'), 11, 'the Hydra is the eleventh gun cause');
+  assert.equal(causeIndex('knife'), 12);
+  assert.equal(causeIndex('zombie'), 18, 'the infected are the last kill cause');
   assert.equal(causeIndex('mantis'), 10, 'the Mantis is the tenth kill cause');
   assert.equal(causeIndex('cinder'), 9, 'the Cinder-12 is the ninth kill cause');
   assert.equal(causeIndex('meridian'), 8, 'the Meridian is the eighth kill cause');

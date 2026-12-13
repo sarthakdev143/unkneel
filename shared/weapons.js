@@ -760,6 +760,23 @@ const RAW = [
     weight: 1.15,
     ui: { damage: 38, range: 26, fireRate: 90, mobility: 86, control: 56 },
   },
+  {
+    id: 'hydra', name: 'Hydra RPG', class: 'launcher', classLabel: 'LAUNCHER', slotType: 'special',
+    desc: 'A Graveyard-only explosive pickup.', caliber: 'Hydra', fireMode: 'semi',
+    magSize: 1, reserve: 4, rpm: 60, dmgNear: 260, dmgFar: 60, rangeNear: 0, rangeFar: 5.5,
+    maxRange: 102, headMult: 1, limbMult: 1, penPower: 0, adsTime: 0.35, adsZoom: 1.15,
+    adsMoveMult: 0.65, optic: 'irons', mobility: 0.84, sprintOutTime: 0.3, drawTime: 0.55,
+    holsterTime: 0.3, reloadTime: 2.1, reloadAmmoAt: 1.7, reloadEmptyTime: 2.1,
+    reloadEmptyAmmoAt: 1.7, hipSpread: 0, adsSpread: 0, moveSpread: 0, adsMoveSpread: 0,
+    airSpread: 0, bloomPerShot: 0, bloomMax: 0, bloomDecay: 0, adsBloomMult: 0,
+    recoil: {
+      vertical: 2 * D, horizontal: 0.2 * D, climb: [1], pattern: [0], adsMult: 1,
+      crouchMult: 0.9, recovery: 7 * D, resetTime: 0.4, punch: 1.2 * D,
+    },
+    tracerEvery: 0, shell: 'none', ejectOn: 'none', soundClass: 'shotgun', loudness: 80,
+    holdPose: 'rifle', reloadStyle: 'mag_rifle', action: 'bolt', parts: ['mag', 'bolt', 'trigger'],
+    length: 1.05, weight: 5, ui: { damage: 100, range: 55, fireRate: 8, mobility: 35, control: 30 },
+  },
 ];
 
 const FIRE_MODE_LABEL = { auto: 'AUTO', semi: 'SEMI', bolt: 'BOLT', pump: 'PUMP' };
@@ -1005,8 +1022,8 @@ export function heldWeaponFromWire(index) {
  * Everything that can appear as the `cause` of a hit or kill, in wire-index
  * order: the ten weapons, then knife, frag, fall, world (kill plane), prop (a prop that went up).
  */
-export const CAUSE_IDS = Object.freeze([...WEAPON_IDS, 'knife', 'frag', 'fall', 'world', 'prop', 'bomb']);
-const CAUSE_NAMES = { knife: MELEE.name, frag: 'Frag Grenade', fall: 'Fall', world: 'Out of Bounds', prop: 'Explosion', bomb: 'Bomb' };
+export const CAUSE_IDS = Object.freeze([...WEAPON_IDS, 'knife', 'frag', 'fall', 'world', 'prop', 'bomb', 'zombie']);
+const CAUSE_NAMES = { knife: MELEE.name, frag: 'Frag Grenade', fall: 'Fall', world: 'Out of Bounds', prop: 'Explosion', bomb: 'Bomb', zombie: 'Infected' };
 
 /** @param {string} id @returns {number} wire index or -1 */
 export function causeIndex(id) {

@@ -148,6 +148,7 @@ test('fire rate: every weapon holds its rpm over 10 s to well under 1 %, on an e
 
 test('fire modes: auto repeats while held, semi / bolt / pump fire once per press', { skip }, () => {
   for (const def of WEAPON_LIST) {
+    if (def.id === 'hydra') continue; // 1-round special launcher: covered by the Graveyard tests
     const a = actor(def.id);
     a.step(FIRE, 120);
     const held = a.count('fired');
@@ -232,7 +233,7 @@ test('bolt and pump actions: the cycle starts after cycleDelay and blocks the ne
 
 // ------------------------------------------------------------- reloads ----
 test('magazine reload: timings, accounting, empty variant, partial reserve, refusals', { skip }, () => {
-  for (const def of WEAPON_LIST.filter((w) => w.reloadType === 'mag')) {
+  for (const def of WEAPON_LIST.filter((w) => w.reloadType === 'mag' && w.id !== 'hydra')) { // hydra: 1-round mag, covered by the Graveyard tests
     // Tactical reload after 3 shots.
     const a = actor(def.id);
     for (let i = 0; i < 3; i++) {
@@ -553,6 +554,7 @@ test('shell reload interrupted by one trigger press: exactly one shot when SHELL
 // ------------------------------------------------------- sprint-out -------
 test('one FIRE tap while sprinting: exactly one shot sprintOutTime later, then the sprint resumes (all 10 weapons)', { skip }, () => {
   for (const def of WEAPON_LIST) {
+    if (def.id === 'hydra') continue; // the shot empties its 1-round mag and auto-reloads; sprint timing differs by design
     const a = actor(def.id);
     a.step(FORWARD | SPRINT, 40, (out, s, t) => {
       if (t > a.tick - 20) assert.ok(s.sprinting);
@@ -586,6 +588,7 @@ test('one FIRE tap while sprinting: exactly one shot sprintOutTime later, then t
 // -------------------------------------------------------------- ADS -------
 test('ADS: takes adsTime each way, tightens the spread, and adsIn / adsOut always pair', { skip }, () => {
   for (const def of WEAPON_LIST) {
+    if (def.id === 'hydra') continue; // zero spread hip and ADS by design; aiming tightens nothing
     const a = actor(def.id);
     const hip = currentSpread(a.state);
     const n = ticks(def.adsTime);

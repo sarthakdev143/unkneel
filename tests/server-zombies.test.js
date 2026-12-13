@@ -7,6 +7,10 @@ import { initMaps } from '../shared/maps/index.js';
 import { PHASE, TEAM, ZONE, PREROUND_MS, SPAWN_PROTECTION, BUTTON } from '../shared/constants.js';
 import { spawnActor, damageZombie } from '../server/zombies.js';
 import { applyDamage } from '../server/combat.js';
+import { buyVending } from '../server/modes/zombies.js';
+import { PERK_BIT } from '../shared/constants.js';
+import { fireIntervalFor, speedScaleFor, maxHealth } from '../shared/ballistics.js';
+import { WEAPONS } from '../shared/weapons.js';
 
 before(async () => {
   process.env.ENABLE_GRAVEYARD = '1';
@@ -131,4 +135,106 @@ test('mid-wave join waits without a body until the wave clears', async () => {
   h.run(0.2);
   assert.equal(lp.hasEntity, true, 'body at the intermission');
   assert.equal(d.intermissionOpen, true);
+});
+
+/** Place a player at the perks machine anchor with scrap to spend. */
+function atPerksMachine(h, client, scrap = 5000) {
+  const p = h.player(client);
+  Object.assign(p.state, { x: 7.5, y: 0, z: 10.5, vx: 0, vy: 0, vz: 0, spawnProt: 0 });
+  p.survival.scrap = scrap;
+  return p;
+}
+
+test('vending: range, funds and owned refusals charge nothing; an exact retry resends', async () => {
+  const h = setup(2);
+  const [a] = h.clients;
+  const conn = {};
+  const msg = (over = {}) => ({ matchId: h.match.matchId, requestId: 1, machineId: 'vending_perks', itemId: 'overclock', ...over });
+  const me = h.player(a);
+  me.survival.scrap = 0;
+  const far = buyVending(h.match, me, msg(), conn);
+  assert.equal(far.code, 'range', 'too far from the machine');
+  atPerksMachine(h, a, 100);
+  assert.equal(buyVending(h.match, me, msg({ requestId: 2 }), conn).code, 'funds');
+  assert.equal(me.survival.scrap, 100, 'a refusal never deducts');
+  me.survival.scrap = 1000;
+  const ok = buyVending(h.match, me, msg({ requestId: 3 }), conn);
+  assert.equal(ok.code, 'ok');
+  assert.equal(me.survival.scrap, 350);
+  assert.ok((me.state.perks & PERK_BIT.OVERCLOCK) !== 0);
+  const retry = buyVending(h.match, me, msg({ requestId: 3 }), conn);
+  assert.deepEqual(retry, ok, 'an exact retry resends the cached result');
+  assert.equal(me.survival.scrap, 350, 'and never charges twice');
+  assert.equal(buyVending(h.match, me, msg({ requestId: 4 }), conn).code, 'owned', 'the perk is had (new request)');
+  assert.equal(buyVending(h.match, me, msg({ requestId: 3, itemId: 'titan_tonic' }), conn).code, 'stale', 'same id, different payload');
+});
+
+test('perk modifiers: overclock interval/reload, phantom speed (not crawling), titan ceiling', async () => {
+  assert.equal(fireIntervalFor(WEAPONS.kr7, PERK_BIT.OVERCLOCK), WEAPONS.kr7.fireInterval * 0.68);
+  assert.equal(fireIntervalFor(WEAPONS.kr7, 0), WEAPONS.kr7.fireInterval);
+  assert.equal(speedScaleFor(PERK_BIT.PHANTOM_SODA, false), 1.25);
+  assert.equal(speedScaleFor(PERK_BIT.PHANTOM_SODA, true), 1, 'the crawl is absolute');
+  assert.equal(maxHealth(PERK_BIT.TITAN_TONIC), 150);
+  assert.equal(maxHealth(0), 100);
+});
+
+test('overkill: downed fights with the stowed sidearm, revive brings the second primary back', async () => {
+  const h = setup(2);
+  const [a, b] = h.clients;
+  const me = atPerksMachine(h, a, 5000);
+  const conn = {};
+  // Overkill is sold at the arsenal machine.
+  Object.assign(me.state, { x: -7.5, y: 0, z: 19.5 });
+  const bought = buyVending(h.match, me, { matchId: h.match.matchId, requestId: 1, machineId: 'vending_arsenal', itemId: 'overkill' }, conn);
+  assert.equal(bought.code, 'ok');
+  assert.equal(me.state.weapons[1], 'vesper');
+  const sidearm = me.survival.sidearmSave.id;
+  // Step into open ground first: standing up inside the machine's collider would block the revive.
+  Object.assign(me.state, { x: 3, y: 0, z: 16, vx: 0, vy: 0, vz: 0 });
+  applyDamage(h.match, me, 0, 999, 'zombie', ZONE.TORSO, me.state.x, me.state.y + 1, me.state.z, me.state.x, me.state.y + 1, me.state.z - 3);
+  assert.equal(me.state.downed, true);
+  assert.equal(me.state.weapons[1], sidearm, 'the sidearm comes back up while downed');
+  assert.equal(me.state.slot, 1);
+  const mate = h.player(b);
+  Object.assign(mate.state, { x: me.state.x + 1, y: me.state.y, z: me.state.z, spawnProt: 0 });
+  h.run(4);
+  assert.equal(me.state.downed, false, 'revived by the channel');
+  assert.equal(me.state.weapons[1], 'vesper', 'the second primary returns on standing');
+});
+
+test('hydra: purchase replaces the primary and the rocket kills downrange', async () => {
+  const h = setup(2);
+  const [a] = h.clients;
+  const me = atPerksMachine(h, a, 5000);
+  Object.assign(me.state, { x: -7.5, y: 0, z: 19.5 });
+  const conn = {};
+  const bought = buyVending(h.match, me, { matchId: h.match.matchId, requestId: 1, machineId: 'vending_arsenal', itemId: 'hydra' }, conn);
+  assert.equal(bought.code, 'ok');
+  assert.equal(me.state.weapons[0], 'hydra');
+  const z = spawnActor(h.match, 'shambler', me.state.x, me.state.y, me.state.z - 6, 1);
+  h.run(0.7); // let the draw finish and the actor walk a little
+  a.yaw = Math.atan2(-(z.x - me.state.x), -(z.z - me.state.z));
+  a.pitch = 0;
+  a.buttons = BUTTON.FIRE;
+  h.run(0.6);
+  a.buttons = 0;
+  assert.equal(z.active, false, 'the rocket settled the actor');
+  assert.ok(me.survival.kills >= 1, 'the kill is credited to the launcher');
+});
+
+test('nuke: settles every active actor once, reserves untouched, buyer paid 500', async () => {
+  const h = setup(2);
+  const [a] = h.clients;
+  const me = atPerksMachine(h, a, 5000);
+  Object.assign(me.state, { x: 0, y: 2, z: -24 });
+  const z = spawnActor(h.match, 'shambler', me.state.x + 4, me.state.y, me.state.z, 1);
+  const reservesBefore = h.match.zombies.reserves;
+  const conn = {};
+  const bought = buyVending(h.match, me, { matchId: h.match.matchId, requestId: 1, machineId: 'vending_nuke', itemId: 'tactical_nuke' }, conn);
+  assert.equal(bought.code, 'ok');
+  assert.equal(me.survival.scrap, 2500, 'charged 2500');
+  h.run(3.2);
+  assert.equal(z.active, false, 'the active actor is settled');
+  assert.equal(h.match.zombies.reserves, reservesBefore, 'reserves are untouched');
+  assert.equal(me.survival.scrap, 3000, 'the +500 buyer bonus lands once');
 });

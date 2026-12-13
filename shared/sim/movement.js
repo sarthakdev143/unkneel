@@ -8,7 +8,7 @@
 
 import { BUTTON, LEAN_BUTTONS, MOVE, RELOAD, EQUIP_PHASE, STEP_KIND, RAY, SOLID, DOWNED_SPEED } from '../constants.js';
 import { heldGunDef } from '../playerState.js';
-import { moveSpeed, fallDamage } from '../ballistics.js';
+import { moveSpeed, fallDamage, speedScaleFor } from '../ballistics.js';
 import { hullHeight, eyeHeight, leanOffset } from '../pose.js';
 import { detSinCos } from '../math.js';
 import { createMoveResult } from './world.js';
@@ -511,6 +511,7 @@ export function stepMovement(state, cmd, world, dt, out) {
       if (f < 0) target *= MOVE.BACK_MULT;
       else if (f === 0) target *= MOVE.STRAFE_MULT;
       if (leanDir !== 0 && wasGround) target *= MOVE.LEAN_SPEED_MULT;
+      target *= speedScaleFor(state.perks || 0, state.downed);
       if (state.downed) target = DOWNED_SPEED;
     }
     if (wasGround) {

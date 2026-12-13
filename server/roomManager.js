@@ -13,6 +13,7 @@ import { SILENT_LOG } from './log.js';
 import { RequestBudget } from './limits.js';
 import { Room } from './room.js';
 import { relayVoice } from './voiceRelay.js';
+import { buyVending } from './modes/zombies.js';
 import { pickMatch, BOT_RATING } from './accounts/rating.js';
 import { fromPortal } from './accounts/funnel.js';
 
@@ -504,6 +505,15 @@ export class RoomManager {
         const relay = relayVoice(room.players, id, msg, roomVoice);
         if (relay?.toId) room.players.get(relay.toId)?.conn?.sendMsg(S2C.VOICE, { from: id, kind: msg.kind, data: msg.data ?? null });
         else if (relay?.error) err = relay.error;
+        break;
+      }
+      case C2S.VENDING_BUY: {
+        const match = room.match;
+        const p = match && match.mode.id === 'zombies' ? match.players.get(id) : null;
+        const res = p && match.mode.id === 'zombies'
+          ? buyVending(match, p, msg, conn)
+          : { matchId: msg.matchId, requestId: msg.requestId, code: 'state', granted: '', scrap: 0 };
+        conn.sendMsg(S2C.VENDING_RESULT, res);
         break;
       }
       case C2S.LOADED:

@@ -3,7 +3,7 @@
 // state, allocates in the hot path, or imports the collision world (the
 // knife's meleeTarget is handed one for its line-of-sight test).
 
-import { MAX_PEN_PATH, PEN_MIN_DAMAGE_MUL, ZONE, MOVE, SMOKE_BLOCK_FRACTION, HITBOX } from './constants.js';
+import { MAX_PEN_PATH, PEN_MIN_DAMAGE_MUL, ZONE, MOVE, SMOKE_BLOCK_FRACTION, HITBOX, PERK_BIT, HEALTH_MAX } from './constants.js';
 import { clamp, clamp01, lerp, smoothstep, hash2, hashToUnit, distPointSegment, detSinCos, detCos, TAU, DEG2RAD, RAD2DEG } from './math.js';
 import { EQUIPMENT, MELEE, meleeParams } from './weapons.js';
 import { hitboxLayout } from './pose.js';
@@ -458,6 +458,21 @@ export function segmentBlockedBySmoke(ax, ay, az, bx, by, bz, smokes, serverTime
  * @param {boolean} sprinting @param {boolean} crouched
  * @param {number} adsProgress 0..1
  */
+/** Effective fire interval with Overclock (Graveyard): the one place the perk touches cadence. */
+export function fireIntervalFor(def, perks) {
+  return def.fireInterval * ((perks & PERK_BIT.OVERCLOCK) !== 0 ? 0.68 : 1);
+}
+
+/** Standing speed scale with Phantom Soda; a downed crawl is absolute and never scaled. */
+export function speedScaleFor(perks, downed) {
+  return !downed && (perks & PERK_BIT.PHANTOM_SODA) !== 0 ? 1.25 : 1;
+}
+
+/** Health ceiling with Titan Tonic (Graveyard), the normal 100 everywhere else. */
+export function maxHealth(perks) {
+  return (perks & PERK_BIT.TITAN_TONIC) !== 0 ? 150 : HEALTH_MAX;
+}
+
 export function moveSpeed(def, sprinting, crouched, adsProgress) {
   const base = crouched ? MOVE.CROUCH_SPEED : sprinting ? MOVE.SPRINT_SPEED : MOVE.WALK_SPEED;
   if (def === null) return base * MELEE.speedMult;

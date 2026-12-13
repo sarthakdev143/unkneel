@@ -10,10 +10,14 @@ import {
 } from '../shared/constants.js';
 import { createRayHit } from '../shared/sim/world.js';
 import { getEyePos } from '../shared/pose.js';
+import { maxHealth, fireIntervalFor } from '../shared/ballistics.js';
 import { siteInfo } from './modes/stronghold.js';
 import { clampPingPoint } from '../shared/ping.js';
 import { PERK_BIT } from '../shared/constants.js';
-import { pushCue } from './zombies.js';
+import { pushCue, launchRocket } from './zombies.js';
+import { dirFromAngles } from '../shared/math.js';
+
+const _rocketDir = { x: 0, y: 0, z: -1 };
 import { clamp, roundTo, wrapAngle } from '../shared/math.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPosture } from '../shared/sim/posture.js';
@@ -277,6 +281,7 @@ export function spawnPlayer(match, p) {
   const s = p.state;
   s.team = p.room.team;
   const sp = pickSpawn(match, p);
+  if (match.mode.captureKit) match.mode.captureKit(p);
   resetForSpawn(s, sp.x, sp.y, sp.z, sp.yaw, sanitizeLoadout(p.room.loadout));
   // A fresh life: never downed, never revived yet (server/revive.js).
   p.bleedAt = 0;
@@ -360,11 +365,26 @@ function runCmd(match, p, cmd) {
   // The killcam (4.5): a kill or down this strike makes carries how far it was rewound.
   match.hitLag = time - rewind;
   if (out.fired) {
+    // Fire-rate diagnostic (M12): sim times are the truth; a gap under 90% of the
+    // perk-aware interval on the same slot is logged, never kicked on one sample.
+    if (p._lastShotSlot === s.slot && p._lastShotAt !== undefined) {
+      const expected = fireIntervalFor(WEAPONS[out.shot.weapon], s.perks || 0) * 1000;
+      if (time - p._lastShotAt < expected * 0.9) p.room?.log?.(`fire-rate diagnostic: "${p.room?.name || p.id}" fired ${Math.round(time - p._lastShotAt)}ms after the last round (expected ~${Math.round(expected)}ms)`);
+    }
+    p._lastShotAt = time;
+    p._lastShotSlot = s.slot;
     p.shots += 1;
     weaponTally(p, out.shot.weapon).shots += 1;
     p.firingUntil = time + FIRING_FLAG_MS;
     match.hear('gunfire', s.x, s.y, s.z, p.id, team, WEAPONS[out.shot.weapon].loudness);
-    resolveShot(match, p, out.shot, rewind);
+    if (out.shot.weapon === 'hydra' && match.mode.id === 'zombies' && match.horde) {
+      // Hydra is a real projectile: no hitscan, no pellet ends on the shared fire event.
+      match.emit({ type: 'fire', id: p.id, w: WEAPONS.hydra.index, seq: out.shot.seq, ox: out.shot.ox, oy: out.shot.oy, oz: out.shot.oz, ends: [] });
+      dirFromAngles(_rocketDir, out.shot.yaw, out.shot.pitch);
+      launchRocket(match, p.id, out.shot.ox, out.shot.oy, out.shot.oz, _rocketDir.x * 34, _rocketDir.y * 34, _rocketDir.z * 34);
+    } else {
+      resolveShot(match, p, out.shot, rewind);
+    }
   }
   if (reloadStart) {
     // A reload only ever starts with a gun in the hands (the knife has no magazine: 5.3 rule 6).
@@ -500,7 +520,8 @@ export function stepRegenAndRespawn(match) {
     if (s.alive) {
       // On the knees (6.4 Revive) nothing heals: the down health only ever goes down.
       if (s.downed) continue;
-      if (s.health < HEALTH_MAX && time - p.lastDamageAt >= REGEN_DELAY * 1000) s.health = Math.min(HEALTH_MAX, s.health + REGEN_RATE * DT);
+      const cap = maxHealth(s.perks || 0);
+      if (s.health < cap && time - p.lastDamageAt >= REGEN_DELAY * 1000) s.health = Math.min(cap, s.health + REGEN_RATE * DT);
     } else if (!p.eliminated && canSpawn && time >= p.respawnAt && (!p.holdRespawn || time >= p.lastDeathAt + RESPAWN_HOLD_MAX * 1000)) {
       spawnPlayer(match, p);
     }

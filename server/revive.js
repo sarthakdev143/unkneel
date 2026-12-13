@@ -47,6 +47,19 @@ export function dropsOnLethal(match, victim, cause, zone) {
  * @param {string} cause @param {number} sx source of the damage @param {number} sy @param {number} sz
  */
 export function dropPlayer(match, victim, byId, cause, sx, sy, sz) {
+  // Graveyard Overkill: the downed crawl fights with the stowed sidearm, both triples kept.
+  const sv = victim.survival;
+  if (sv) {
+    if (sv.gunBId) {
+      sv.primaryBSave = { id: victim.state.weapons[1], ammo: victim.state.ammo[1], reserve: victim.state.reserve[1] };
+      if (sv.sidearmSave) {
+        victim.state.weapons[1] = sv.sidearmSave.id;
+        victim.state.ammo[1] = sv.sidearmSave.ammo;
+        victim.state.reserve[1] = sv.sidearmSave.reserve;
+      }
+    }
+    if (victim.state.weapons[0] === 'hydra') sv.hydraAmmo = { ammo: victim.state.ammo[0], reserve: victim.state.reserve[0] };
+  }
   downPlayerState(victim.state, DOWNED_HEALTH);
   victim.bleedAt = match.time + DOWNED_BLEED_MS;
   victim.downBy = byId;
@@ -88,6 +101,14 @@ export function finishDowned(match, victim, attackerId, cause, headshot, sx, sy,
  * @param {import('./match.js').Match} match @param {any} victim MatchPlayer @param {any} reviver MatchPlayer
  */
 export function revivePlayer(match, victim, reviver) {
+  const sv = victim.survival;
+  if (sv && sv.gunBId && sv.primaryBSave) {
+    sv.sidearmSave = { id: victim.state.weapons[1], ammo: victim.state.ammo[1], reserve: victim.state.reserve[1] };
+    victim.state.weapons[1] = sv.primaryBSave.id;
+    victim.state.ammo[1] = sv.primaryBSave.ammo;
+    victim.state.reserve[1] = sv.primaryBSave.reserve;
+  }
+  if (sv && victim.state.weapons[0] === 'hydra') sv.hydraAmmo = { ammo: victim.state.ammo[0], reserve: victim.state.reserve[0] };
   undownPlayerState(victim.state, REVIVED_HEALTH);
   victim.revivedThisLife = match.mode.id !== 'zombies';
   victim.bleedAt = 0;

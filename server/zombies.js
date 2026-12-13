@@ -5,9 +5,9 @@
 // imports damageZombie from here.
 
 import {
-  DT, PHASE, TEAM, ZONE, MOVE, ZOMBIE_KIND, ZOMBIE_KINDS, ZOMBIE_CAP, ZOMBIE_CUES, HISTORY_MS, TICK_MS,
+  DT, PHASE, TEAM, ZONE, MOVE, RAY, ZOMBIE_KIND, ZOMBIE_KINDS, ZOMBIE_CAP, ZOMBIE_CUES, HISTORY_MS, TICK_MS,
 } from '../shared/constants.js';
-import { createMoveResult } from '../shared/sim/world.js';
+import { createMoveResult, createRayHit } from '../shared/sim/world.js';
 import { Route, ROUTE } from './bots/nav/route.js';
 import { ensureNav, pumpNav } from './bots/nav/cache.js';
 import { lerpAngle } from '../shared/math.js';
@@ -57,7 +57,7 @@ export function createHorde(match) {
   return {
     match, entry, actors, frames, head: -1, frameSize: 0,
     nextId: 1, nextCloudId: 1, nextRocketId: 1, cueSeq: 0,
-    cues: [], clouds: [], rockets: [], pendingHits: [],
+    cues: [], clouds: [], rockets: [], pendingHits: [], pendingBlasts: [],
     activeCount: 0, suppressCloud: false,
   };
 }
@@ -409,6 +409,76 @@ function stepActor(match, a, survivors, plansLeft) {
   }
 }
 
+const _rHit = createRayHit();
+
+/** Launch a Hydra rocket (34 m/s, straight). Returns null at the in-flight caps. */
+export function launchRocket(match, ownerId, x, y, z, vx, vy, vz) {
+  const horde = match.horde;
+  if (!horde) return null;
+  let owned = 0;
+  for (const r of horde.rockets) if (r.owner === ownerId) owned++;
+  if (owned >= 2 || horde.rockets.length >= 8) return null;
+  const r = { id: horde.nextRocketId++, owner: ownerId, x, y, z, vx, vy, vz, born: match.time };
+  horde.rockets.push(r);
+  return r;
+}
+
+function stepRockets(match) {
+  const horde = match.horde;
+  const world = match.world;
+  for (let i = horde.rockets.length - 1; i >= 0; i--) {
+    const r = horde.rockets[i];
+    let impacted = false;
+    let ix = r.x;
+    let iy = r.y;
+    let iz = r.z;
+    const steps = 4;
+    for (let s = 1; s <= steps && !impacted; s++) {
+      const tm = s / steps;
+      const px0 = r.x + r.vx * DT * ((s - 1) / steps);
+      const py0 = r.y + r.vy * DT * ((s - 1) / steps);
+      const pz0 = r.z + r.vz * DT * ((s - 1) / steps);
+      const px = r.x + r.vx * DT * tm;
+      const py = r.y + r.vy * DT * tm;
+      const pz = r.z + r.vz * DT * tm;
+      const dx = px - px0;
+      const dy = py - py0;
+      const dz = pz - pz0;
+      const segLen = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+      if (world.raycast(px0, py0, pz0, dx / segLen, dy / segLen, dz / segLen, segLen, RAY.BULLET, _rHit)) {
+        ix = _rHit.x;
+        iy = _rHit.y;
+        iz = _rHit.z;
+        impacted = true;
+        break;
+      }
+      for (const a of horde.actors) {
+        if (!a.active || !a.alive) continue;
+        const adx = px - a.x;
+        const adz = pz - a.z;
+        if (adx * adx + adz * adz <= (a.half + 0.3) * (a.half + 0.3) && py >= a.y - 0.2 && py <= a.y + a.height + 0.2) {
+          ix = px;
+          iy = py;
+          iz = pz;
+          impacted = true;
+          break;
+        }
+      }
+    }
+    if (impacted) {
+      horde.pendingBlasts.push({ x: ix, y: iy, z: iz, by: r.owner, cause: 'hydra' });
+      pushCue(horde, 'hydra_hit', r.id, r.owner, ix, iy, iz, 0);
+      horde.rockets.splice(i, 1);
+    } else if (match.time - r.born > 3000) {
+      horde.rockets.splice(i, 1);
+    } else {
+      r.x += r.vx * DT;
+      r.y += r.vy * DT;
+      r.z += r.vz * DT;
+    }
+  }
+}
+
 /** One horde tick (60 Hz; decisions stagger at 20 Hz inside). */
 export function stepHorde(match) {
   const horde = match.horde;
@@ -458,6 +528,7 @@ export function stepHorde(match) {
     }
     horde.clouds = horde.clouds.filter((c) => match.time < c.until);
   }
+  stepRockets(match);
   recordActors(match);
 }
 

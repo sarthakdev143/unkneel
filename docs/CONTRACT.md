@@ -437,9 +437,9 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {WeaponId} id
  * @property {number} index           wire index (position in WEAPON_IDS)
  * @property {string} name            display name
- * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'dmr'|'lmg'|'pistol'|'revolver'} class
+ * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'dmr'|'lmg'|'pistol'|'revolver'|'launcher'} class
  * @property {string} classLabel      e.g. 'ASSAULT RIFLE'
- * @property {'primary'|'secondary'} slotType
+ * @property {'primary'|'secondary'|'special'} slotType
  * @property {string} desc            one-line loadout description
  * @property {string} caliber         flavour label
  * @property {'auto'|'semi'|'bolt'|'pump'} fireMode
@@ -2166,6 +2166,7 @@ endpoint with the account left out (`/accounts/…/…`).
 | `setTeam` | `team: 0\|1\|2` | Lobby only, TDM only (`0` = auto: smaller team). During a match → `NOT_ALLOWED`. | `roomState` |
 | `setLoadout` | `loadout: Loadout` | The kit the player carries (the Arsenal in the lobby and in the menu). **In a match it is refused in Demolition**, the economy mode (6.9): `NOT_ALLOWED` "The kit is bought, not chosen." (the kit changes through a purchase, the `buy` row below). In the other three modes it is free: the kit is chosen from the Arsenal. **It takes effect at once in the pre-round** (the living player is re-equipped where it stands, and a `spawn` event says it) **and in the spawn swap window** (the gun in the hands changes at once, and the sender is told how much of the window is left); outside the window the change waits for the next spawn (9.12). Sanitised. | `roomState`; in a match, `spawnSwap {ms}` to the sender (the time left in the window, or 0 when it is closed and the kit waits for the next spawn) |
 | `buy` (`C2S.BUY`) | `slot: 'primary'\|'secondary'\|'tactical'`, `id: string` | In a room, in a match of an economy mode (6.9), in the **buy window**: the pre-round (the buy phase), the spawn swap window (the first seconds of a life - a quick buy) or a dead player's board while the round is live (the kit for the life they are waiting for). The item must be sold in that slot (`shared/economy.js`), and the balance must cover the cost (the difference between the item's price and what was paid for the item in that slot in this buy phase): a swap that costs less refunds the difference. The purchase applies at once: in the pre-round the player is re-equipped where it stands (`resetForSpawn(state, state.x, state.y, state.z, state.yaw, loadout)` in place plus a `spawn` event, so everyone sees the new gun before the round opens); in the spawn swap window the weapon changes in the hands (`reequipInPlace(state, loadout)`: only the weapon side changes, the new guns with their spawn ammo, the tactical and both grenade counts as at a spawn, every weapon action stopped (a cook is put away), the gun in the held slot drawn; position, movement, health, the spawn protection and its clock (`spawnedAt`), the ADS blend and the slot in the hands stay, a switch under way lands on its target), with **no** `spawn` event (others see the gun change in the `players` row) and the window's end not moved: several purchases in one window each apply, each to the new kit's spawn ammo, never more; a dead player's purchase waits for their next spawn, and the kit they buy is the kit they spawn with. A purchase of the item already in that slot changes nothing and is not charged. | `economy` to the buyer; errors `NOT_ALLOWED` ("Not enough credits.", "The buy phase is over.", "This mode has no economy."), `BAD_MESSAGE` |
+| `vendingBuy` (`C2S.VENDING_BUY`) | `matchId`, `requestId`, `machineId`, `itemId` (`VendingBuyMsg`) | In a live Graveyard match, including intermission, from a standing survivor at the machine. Rate class `other`. | `vendingResult` to requester; malformed messages follow `BAD_MESSAGE` |
 | `updateSettings` | `settings: Partial<RoomSettings>` | Host only, lobby only. `applyRoomSettings(current, settings, availableMapIds())`. **`isPublic` cannot change while anyone is still on a summary** (`onSummary`): `NOT_ALLOWED` "Visibility can change once everyone is back from the results." (a public room has no BACK TO ROOM, so their way back stays the one their summary offers; the rest of the setup is free). Changing `mode` to one without teams (`ffa`) sets every team to 0; to a team mode re-assigns teams alternately. Bot roster is re-synced. | `roomState`; errors `NOT_HOST`, `NOT_ALLOWED`, `BAD_SETTINGS`, `MAP_UNAVAILABLE` |
 | `startMatch` | — | Host only, in the lobby only (a finished public room: `NOT_ALLOWED` "This match is over. Press Play again for the next one."). **The match takes every human who is back in the room** (no `onSummary`), ready or not: READY is only a word to the host. **A player still on their summary is never pulled in**: no `matchStart`, no seat, no snapshots, and not on the field for teams and bots; their summary stays until they press BACK TO ROOM (`backToRoom`), which then seats them in this match. The host plays the match it starts (their own `onSummary` is cleared). | `roomState`, then `matchStart` to every human back in the room; errors `NOT_HOST`, `NOT_ALLOWED`, `MAP_UNAVAILABLE` |
 | `kick` | `id: number` | Host only, any phase, human or bot target (kicking a bot lowers `botCount` by one). | `kicked` to the target, `roomState`; errors `NOT_HOST`, `NOT_ALLOWED` |
@@ -2186,7 +2187,7 @@ endpoint with the account left out (`/accounts/…/…`).
 
 | `t` (constant) | Fields | When |
 |---|---|---|
-| `welcome` (`S2C.WELCOME`) | `v`, `build` (the server's `BUILD_ID`), `serverTime` (`serverNow()`), `tickRate: 60`, `snapshotRate: 30`, `maxPlayers: 12`, `maps: Array<{id, name, blurb}>` (the lobby picker: `selectableMaps()`), `defaultMapId`, `accounts: AccountConfig` (all empty / false / 0 on a server without the accounts service), `guestToken?: string` (only when the server minted a new guest: the client stores it and sends it in every later `hello`), `client?: string` (the client bundle the server serves: the file name of the hashed entry script its `dist/index.html` loads, e.g. `main-CXNt22gP.js`, read when it starts, `server/clientBuild.js`; absent without a build. Optional and additive, so `PROTOCOL` is unchanged: `BUILD_ID` hashes the gameplay tables only, and a ship of the client alone leaves it as it was. A page that runs another bundle takes it as a trigger: it fetches its own `index.html` afresh (`cache: 'no-store'`, once per bundle named) and offers "Update available · Refresh" on Home and the Debrief, 9.12, only if that page names another entry (the page asks the same question once a minute, so a tab left open across a ship learns of it without a reconnect), so a copy hosted elsewhere or a dist rebuilt under a running server never shows a prompt a refresh cannot clear; `shared/clientBuild.js`, `updateLine.js`) | Reply to `hello`. |
+| `welcome` (`S2C.WELCOME`) | `v`, `build` (the server's `BUILD_ID`), `serverTime` (`serverNow()`), `tickRate: 60`, `snapshotRate: 30`, `maxPlayers: 12`, `maps: Array<{id, name, blurb}>` (the lobby picker: `selectableMaps()`), `defaultMapId`, `graveyard: boolean` (true only when the server runs with `ENABLE_GRAVEYARD=1`; the mode is then offered in private rooms only), `accounts: AccountConfig` (all empty / false / 0 on a server without the accounts service), `guestToken?: string` (only when the server minted a new guest: the client stores it and sends it in every later `hello`), `client?: string` (the client bundle the server serves: the file name of the hashed entry script its `dist/index.html` loads, e.g. `main-CXNt22gP.js`, read when it starts, `server/clientBuild.js`; absent without a build. Optional and additive, so `PROTOCOL` is unchanged: `BUILD_ID` hashes the gameplay tables only, and a ship of the client alone leaves it as it was. A page that runs another bundle takes it as a trigger: it fetches its own `index.html` afresh (`cache: 'no-store'`, once per bundle named) and offers "Update available · Refresh" on Home and the Debrief, 9.12, only if that page names another entry (the page asks the same question once a minute, so a tab left open across a ship learns of it without a reconnect), so a copy hosted elsewhere or a dist rebuilt under a running server never shows a prompt a refresh cannot clear; `shared/clientBuild.js`, `updateLine.js`) | Reply to `hello`. |
 | `profile` (`S2C.PROFILE`) | `profile: ProfileView` | Right after `welcome`, and on every change of 6.7 (sign-in rebind, a recorded match, an equip, a donation). Never sent by a server without the accounts service. |
 | `progress` (`S2C.PROGRESS`) | `progress: MatchProgress` | Once per human per match, after `matchEnd`, when the server has recorded what the match earned (6.7); followed by a `profile`. |
 | `challenge` (`S2C.CHALLENGE`) | `tick: ChallengeTick`, or `level: number`, or `setComplete: true` | During a match: `tick` when a kill, an assist or a rise moved one of the recipient's active challenges; `level` (progression, 2026-11-29) when the XP the match is sure to pay so far reaches a new level, once per level (6.7 "The live level"); `setComplete` (progression review) once, when the day's set is done and the record is sure to pay it (6.7). One of the three per message. Optional and additive, so `PROTOCOL` is unchanged: a client that reads only `tick` ignores a `level` message, and `ChallengeTick.period` is new and optional too. |
@@ -2202,6 +2203,7 @@ endpoint with the account left out (`/accounts/…/…`).
 | `idleWarning` (`S2C.IDLE_WARNING`) | `ms: number` | During `LIVE`, once per idle spell: the recipient's input (the buttons, yaw and pitch of its cmds; the Pause and the loadout board included) has not changed for `IDLE_KICK_MS − IDLE_WARN_MS` (180 − 15 s, `server/matchFlow.js`, checked once a second), and `ms` is the time left before the idle `kicked` (about 15 000). `ms: 0` lifts it: sent on the tick its input changes again (`matchPlayers.js`); a later idle spell is warned again. Never sent outside a match; a match that ends or a room left ends it unsaid. |
 | `spawnSwap` (`S2C.SPAWN_SWAP`) | `ms: number` | **The spawn swap window** (4.2, 6.9: in an economy match it is the quick buy), to its player alone (never to a bot): `ms: SPAWN_SWAP_MS` at a spawn in `LIVE` (it opens), `ms: SPAWN_PROTECTION·1000` at a spawn before it (a pre-round or loading spawn's window ends with its protection, so none of it is left, unprotected, for the live round: a late loader's prompt shows at most what is left of its protection), `ms: 0` when it closes early (said once, on the tick of the shot, throw, swing or damage). Running out at `SPAWN_SWAP_MS` is not said: the client counts it down. The client only shows the window (`game.getSpawnSwap()`, 9.3); the server decides. |
 | `economy` (`S2C.ECONOMY`) | `credits: number`, `lossStreak: number`, `loadout: Loadout`, `paid: {primary: number, secondary: number, tactical: number}`, `hasDefuseKit: boolean` (PROTOCOL 38) | To a player alone whenever its balance or its kit changed (6.9): the round's pay and every purchase. The kit is the player's own, for this match; `paid` is what was paid for the item in each slot in this buy phase (0 for the kit the player brought), so the board can show the true cost of a swap (the difference the server will charge); `hasDefuseKit` says whether the defuse kit (6.10) was bought this buy phase, so the board's Utility row can read Carried. Never sent outside an economy match. |
+| `vendingResult` (`S2C.VENDING_RESULT`) | `matchId`, `requestId`, `code`, `granted`, `scrap` (`VendingResultMsg`) | Private acknowledgement. `granted` is the actual gun or item id on success, empty on refusal. Snapshots own gameplay state. |
 | `bombdrop` (`S2C.BOMB_DROP`) | `x: number`, `y: number`, `z: number` | Demolition only (6.10): the bomb's carrier died and the bomb lies where they fell. |
 | `bombpickup` (`S2C.BOMB_PICKUP`) | `by: number` | Demolition only (6.10): an attacker took the bomb off the ground. |
 | `bombplant` (`S2C.BOMB_PLANT`) | `by: number`, `x: number`, `y: number`, `z: number` | Demolition only (6.10): the plant began - the carrier is in the site. The HUD draws the plant's progress itself. |
@@ -2992,8 +2994,8 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`, plus the 
 4. **Equipment**.
    - LETHAL press edge, `lethalCount > 0`, hands not busy: `equipPhase = COOK`,
      `equipKind = LETHAL`, `equipTimer = 0`, `cookTimer = 0`, `out.equipStart = EQUIP_KIND.LETHAL`,
-     abort any reload. While `COOK`: `cookTimer += dt`; when LETHAL is released →
-     `equipPhase = WINDUP`, `equipTimer = 0`. If `cookTimer >= fuse` while still held: throw
+     abort any reload. While `COOK`: holding LETHAL only aims (no cooking); releasing LETHAL starts the cook (`equipTimer = 1`); a fresh LETHAL press edge →
+     `equipPhase = WINDUP`, `equipTimer = 0`. If `cookTimer >= fuse` while cooking: throw
      immediately with `fuse = 0` and zero velocity from the eye (it detonates in the hand).
    - TACTICAL press edge, `tacticalCount > 0`, hands not busy: `equipPhase = WINDUP`,
      `equipKind = TACTICAL`, `equipTimer = 0`, `out.equipStart = EQUIP_KIND.TACTICAL`, abort any
@@ -9221,6 +9223,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | 8 | `meridian` | Meridian .300 | dmr | primary | semi | 10 | 40 | 240 | 1 | 62→46 | 50 / 140 / 550 | 2 | 0.85 | 1.8 |
 | 9 | `cinder` | Cinder-12 | shotgun | primary | semi | 6 | 36 | 180 | 8 | 16→4 | 8 / 24 / 65 | 1.5 | 0.9 | 0.45 |
 | 10 | `mantis` | Mantis .45 | pistol | secondary | auto | 20 | 100 | 900 | 1 | 22→16 | 12 / 28 / 120 | 1.5 | 0.9 | 0.5 |
+| 11 | `hydra` | Hydra RPG | launcher | special | semi | 1 | 4 | 60 | 1 | 260→60 | 0 / 5.5 / 102 | 1 | 1 | 0 |
 
 **Handling** (seconds)
 
@@ -9237,6 +9240,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | `meridian` | 0.32 | 4× | scope4x | no | 0.5 | 0.94 | 0.28 | 0.44 | 0.22 | — |
 | `cinder` | 0.24 | 1.1× | bead | no | 0.8 | 0.98 | 0.22 | 0.38 | 0.19 | — |
 | `mantis` | 0.17 | 1.1× | irons | no | 0.92 | 1.04 | 0.12 | 0.24 | 0.14 | — |
+| `hydra` | 0.35 | 1.15× | irons | no | 0.65 | 0.84 | 0.3 | 0.55 | 0.3 | — |
 
 **Reload** (seconds; "ammoAt" = the ammo-in point)
 
@@ -9253,6 +9257,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | `meridian` | mag | 2.6 | 1.8 | 3.2 | 1.9 | — |
 | `cinder` | shell | — | — | — | — | 0.35 / 0.5 / 0.32 / 0.3 / 0.6 |
 | `mantis` | mag | 1.9 | 1.3 | 2.3 | 1.55 | — |
+| `hydra` | mag | 2.1 | 1.7 | 2.1 | 1.7 | — |
 
 **Spread** (cone half-angles; `computeSpread` in 5.7)
 
@@ -9269,22 +9274,24 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | `meridian` | 4.2 | 0.02 | 2.6 | 0.4 | 5 | 0.8 | 0 | 0.9 | 2.4 | 4 | 0.25 |
 | `cinder` | 1 | 0.45 | 0.7 | 0.15 | 1.8 | 0.8 | 3 | 0 | 0 | 6 | 1 |
 | `mantis` | 2.6 | 0.35 | 1.1 | 0.2 | 2.8 | 0.8 | 0 | 0.42 | 2.4 | 5 | 0.5 |
+| `hydra` | 0 | 0 | 0 | 0 | 0 | 0.8 | 0 | 0 | 0 | 0 | 0 |
 
 **Recoil** (client view kick; `recoilKick`)
 
 | id | vertical° | horizontal° | climb | pattern | adsMult | crouchMult | recovery°/s | resetTime | punch° |
 |---|---|---|---|---|---|---|---|---|---|
-| `kr7` | 0.42 | 0.16 | 1.5 1.25 1.1 1 0.95 0.9 | 0.1 0.35 0.5 0.3 -0.1 -0.45 -0.6 -0.3 0.15 0.5 0.4 -0.2 | 0.75 | 0.85 | 9 | 0.28 | 0.35 |
-| `warden` | 1.15 | 0.3 | 1 1.05 1.1 | 0.3 -0.4 0.5 -0.2 0.1 -0.5 | 0.8 | 0.85 | 10 | 0.45 | 0.7 |
-| `vesper` | 0.36 | 0.22 | 1.4 1.2 1.05 1 0.95 | -0.2 0.3 0.55 0.2 -0.35 -0.6 -0.15 0.4 0.6 -0.1 -0.5 0.25 | 0.8 | 0.85 | 10 | 0.25 | 0.28 |
-| `hammer` | 3.4 | 0.8 | 1 | 0.3 -0.3 0.5 -0.5 | 0.9 | 0.9 | 14 | 0.9 | 1.6 |
+| `kr7` | 0.42 | 0.16 | 1 1.16 1.32 1.05 0.98 0.95 | 0.1 0.35 0.5 0.3 -0.1 -0.45 -0.6 -0.3 0.15 0.5 0.4 -0.2 | 0.75 | 0.85 | 9 | 0.28 | 0.35 |
+| `warden` | 1.15 | 0.3 | 1 1.16 1.32 1.05 0.98 0.95 | 0.3 -0.4 0.5 -0.2 0.1 -0.5 | 0.8 | 0.85 | 10 | 0.45 | 0.7 |
+| `vesper` | 0.32 | 0.25 | 1.15 1.05 1 0.95 0.9 | -0.5 0.65 -0.35 0.55 -0.65 0.3 | 0.8 | 0.85 | 10 | 0.25 | 0.28 |
+| `hammer` | 3.4 | 0.8 | 1 | 0.3 -0.3 0.5 -0.5 | 0.9 | 0.9 | 14 | 0.9 | 1.8 |
 | `longbow` | 4.2 | 0.5 | 1 | 0.4 -0.4 | 0.85 | 0.85 | 12 | 1.4 | 2.2 |
-| `bulwark` | 0.46 | 0.22 | 1.6 1.3 1.1 1 0.9 0.8 0.75 | 0.2 0.5 0.3 -0.2 -0.5 -0.4 0.1 0.45 0.2 -0.35 -0.55 0 0.4 -0.15 | 0.65 | 0.7 | 7 | 0.32 | 0.42 |
+| `bulwark` | 0.46 | 0.22 | 1 1.08 1.16 1.24 1.32 1.4 1.12 1.05 | 0.2 0.5 0.3 -0.2 -0.5 -0.4 0.1 0.45 0.2 -0.35 -0.55 0 0.4 -0.15 | 0.65 | 0.7 | 7 | 0.32 | 0.42 |
 | `p9` | 0.95 | 0.25 | 1 1.05 1.1 | 0.2 -0.3 0.4 -0.2 | 0.85 | 0.9 | 12 | 0.35 | 0.6 |
 | `judge` | 2.6 | 0.5 | 1 | 0.3 -0.4 0.2 -0.3 | 0.9 | 0.9 | 12 | 0.6 | 1.4 |
 | `meridian` | 2.1 | 0.32 | 1 1.1 1.2 | 0.35 -0.45 0.55 -0.25 | 0.85 | 0.85 | 9 | 0.5 | 1.1 |
-| `cinder` | 2.9 | 0.7 | 1 | 0.25 -0.25 0.4 -0.4 | 0.85 | 0.9 | 13 | 0.75 | 1.5 |
-| `mantis` | 0.8 | 0.35 | 1 0.95 0.9 0.85 0.8 0.75 | 0.2 -0.3 0.45 -0.35 0.15 0.5 -0.2 0.4 -0.45 0.25 | 0.8 | 0.85 | 11 | 0.32 | 0.5 |
+| `cinder` | 2.9 | 0.7 | 1 | 0.25 -0.25 0.4 -0.4 | 0.85 | 0.9 | 13 | 0.75 | 1.6 |
+| `mantis` | 0.55 | 0.35 | 1.15 1.05 1 0.95 0.9 | 0.5 -0.65 0.35 -0.55 0.65 -0.3 | 0.8 | 0.85 | 11 | 0.32 | 0.48 |
+| `hydra` | 2 | 0.2 | 1 | 0 | 1 | 0.9 | 7 | 0.4 | 1.2 |
 
 **Presentation**
 
@@ -9301,6 +9308,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | `meridian` | 1 | rifle | fire | dmr | 95 | rifle | mag_rifle | bolt | `mag` `bolt` `trigger` | 1.1 | 5.2 | .300 Magnum |
 | `cinder` | 0 | shotgun | fire | shotgun | 78 | shotgun | shell | bolt | `bolt` `trigger` | 0.98 | 3.7 | 12 gauge |
 | `mantis` | 2 | pistol | fire | pistol | 58 | pistol | mag_pistol | slide | `mag` `slide` `trigger` | 0.26 | 1.15 | .45 ACP |
+| `hydra` | 0 | none | none | shotgun | 80 | rifle | mag_rifle | bolt | `mag` `bolt` `trigger` | 1.05 | 5 | Hydra |
 
 **UI** (stat bars 0–100)
 
@@ -9317,6 +9325,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | `meridian` | MARKSMAN RIFLE | SEMI | 92 | 92 | 28 | 50 | 42 | Semi-automatic marksman rifle with a 4x scope. One round to the head at any range. |
 | `cinder` | SHOTGUN | SEMI | 90 | 20 | 26 | 64 | 44 | Semi-automatic 12 gauge. One shell a pull, eight pellets a blast, the next one right behind it. |
 | `mantis` | MACHINE PISTOL | AUTO | 38 | 26 | 90 | 86 | 56 | Twenty rounds and a trigger that never rests. It empties faster than you think. |
+| `hydra` | LAUNCHER | SEMI | 100 | 55 | 8 | 35 | 30 | A Graveyard-only explosive pickup. |
 
 ### 13.3 Equipment, melee, kill causes, loadout presets
 
@@ -9388,11 +9397,14 @@ body by `atan(r / d)`, `r` the torso's radius or, over the head, the head's (`me
 | 8 | `meridian` | Meridian .300 |
 | 9 | `cinder` | Cinder-12 |
 | 10 | `mantis` | Mantis .45 |
-| 11 | `knife` | Combat Knife |
-| 12 | `frag` | Frag Grenade |
-| 13 | `fall` | Fall |
-| 14 | `world` | Out of Bounds |
-| 15 | `prop` | Explosion |
+| 11 | `hydra` | Hydra RPG |
+| 12 | `knife` | Combat Knife |
+| 13 | `frag` | Frag Grenade |
+| 14 | `fall` | Fall |
+| 15 | `world` | Out of Bounds |
+| 16 | `prop` | Explosion |
+| 17 | `bomb` | Bomb |
+| 18 | `zombie` | Infected |
 
 **Loadout presets** (`LOADOUT_PRESETS`; default loadout = `assault`; the loadout slots start as `LOADOUT_SLOT_DEFAULTS` = assault, cqb, recon; `primaryRole(id)` is the name of the preset built on a Primary, the Arsenal Board's card subtitle). A loadout is valid when `primary` ∈ `PRIMARY_IDS` (kr7, warden, vesper, hammer, longbow, bulwark, meridian, cinder), `secondary` ∈ `SECONDARY_IDS` (p9, judge, mantis), `tactical` ∈ `TACTICAL_IDS` (flash, smoke).
 

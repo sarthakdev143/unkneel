@@ -2,7 +2,8 @@
 // ledgers, spawn legality, wave clears, wipe. AI lives in server/zombies.js;
 // damage to survivors routes through combat applyDamage with cause 'zombie'.
 
-import { TEAM, PHASE, ZONE, ZOMBIE_KIND, ZOMBIE_CAP, REVIVED_HEALTH } from '../../shared/constants.js';
+import { TEAM, PHASE, ZONE, ZOMBIE_KIND, ZOMBIE_CAP, REVIVED_HEALTH, PERK_BIT, VENDING_CATALOG, VENDING_MACHINES } from '../../shared/constants.js';
+import { WEAPONS, PRIMARY_IDS } from '../../shared/weapons.js';
 import { createHorde, spawnActor, stepHorde, damageZombie, pushCue } from '../zombies.js';
 import { applyDamage } from '../combat.js';
 import { spawnPlayer, createEntity } from '../matchPlayers.js';
@@ -16,7 +17,7 @@ export function ensureSurvival(p) {
   if (!p.survival) {
     p.survival = {
       scrap: 0, perks: 0, kills: 0, headshots: 0, revives: 0, wavesCleared: 0,
-      sidearmId: '', stowed: null, hydraAmmo: null, witnessed: false,
+      sidearmId: '', sidearmSave: null, gunBId: null, primaryBSave: null, hydraAmmo: null, witnessed: false,
     };
   }
   return p.survival;
@@ -280,9 +281,32 @@ export const zombies = {
   armSpawn(p) {
     const s = ensureSurvival(p);
     if (!s.sidearmId) s.sidearmId = p.state.weapons[1];
-    if (p.state.weapons.length > 1 && s.sidearmId) p.state.weapons[1] = s.sidearmId;
+    if (s.gunBId) {
+      p.state.weapons[1] = s.gunBId;
+      if (s.primaryBSave) {
+        p.state.ammo[1] = s.primaryBSave.ammo;
+        p.state.reserve[1] = s.primaryBSave.reserve;
+      }
+    } else if (s.sidearmSave) {
+      p.state.weapons[1] = s.sidearmSave.id;
+      p.state.ammo[1] = s.sidearmSave.ammo;
+      p.state.reserve[1] = s.sidearmSave.reserve;
+    } else if (s.sidearmId) {
+      p.state.weapons[1] = s.sidearmId;
+    }
+    if (s.hydraAmmo && p.state.weapons[0] === 'hydra') {
+      p.state.ammo[0] = s.hydraAmmo.ammo;
+      p.state.reserve[0] = s.hydraAmmo.reserve;
+    }
     p.state.perks = s.perks || 0;
+    if ((s.perks & PERK_BIT.TITAN_TONIC) !== 0) p.state.health = Math.max(p.state.health, 150);
     s.witnessed = true;
+  },
+
+  captureKit(p) {
+    const s = p.survival;
+    if (!s) return;
+    if (p.state.weapons[0] === 'hydra') s.hydraAmmo = { ammo: p.state.ammo[0], reserve: p.state.reserve[0] };
   },
 
   onRevive(match, reviver) {
@@ -356,6 +380,38 @@ export const zombies = {
     }
     settleNuke(match);
     stepHorde(match);
+    if (horde.pendingBlasts.length) {
+      const blasts = horde.pendingBlasts;
+      horde.pendingBlasts = [];
+      for (const b of blasts) {
+        for (const a of horde.actors) {
+          if (!a.active || !a.alive) continue;
+          const cx = a.x;
+          const cy = a.y + a.height * 0.62;
+          const cz = a.z;
+          const dx = cx - b.x;
+          const dy = cy - b.y;
+          const dz = cz - b.z;
+          const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (dist > 5.5) continue;
+          let open = 0;
+          if (match.world.lineOfSight(b.x, b.y, b.z, a.x, a.y + 0.2, a.z)) open++;
+          if (match.world.lineOfSight(b.x, b.y, b.z, cx, cy, cz)) open++;
+          const falloff = Math.max(0, (260 - (200 * dist) / 5.5) * (open / 2));
+          const amount = Math.round(falloff);
+          if (amount > 0) damageZombie(match, a, b.by, amount, ZONE.TORSO, 'hydra');
+        }
+        const owner = match.players.get(b.by);
+        if (owner && owner.hasEntity && owner.state.alive && !owner.state.downed) {
+          const s = owner.state;
+          const dist = Math.hypot(s.x - b.x, s.y + 1 - b.y, s.z - b.z);
+          if (dist <= 5.5) {
+            const amount = Math.round(((260 - (200 * dist) / 5.5) * 0.5));
+            if (amount > 0) applyDamage(match, owner, owner.id, amount, 'hydra', ZONE.NONE, s.x, s.y + 1, s.z, b.x, b.y, b.z);
+          }
+        }
+      }
+    }
     for (const p of match.players.values()) if (p.hasEntity && !p.room.isBot) d.everHadBody = true;
     if (d.wiped) return;
     const now = match.time;
@@ -394,4 +450,103 @@ export const zombies = {
     }
   },
 };
+
+/**
+ * One vending purchase, server-authoritative (playbook M12). Validates state, the
+ * machine/item pairing, range+floor+sight, ownership, busy hands and funds — in that
+ * order — then deducts and grants atomically. An exact retry resends the cached result.
+ * @returns {{matchId:number, requestId:number, code:string, granted:string, scrap:number}}
+ */
+export function buyVending(match, p, msg, conn) {
+  const d = match.zombies;
+  const base = { matchId: msg.matchId, requestId: msg.requestId };
+  const ledgerOf = (pl) => (pl && pl.survival) || null;
+  const fail = (code) => ({ ...base, code, granted: '', scrap: ledgerOf(p)?.scrap || 0 });
+  const cache = conn._vendingCache;
+  if (cache && cache.matchId === msg.matchId) {
+    if (cache.requestId === msg.requestId && cache.machineId === msg.machineId && cache.itemId === msg.itemId) return cache.result;
+    if (msg.requestId <= cache.requestId) return fail('stale');
+  }
+  const done = (result) => {
+    conn._vendingCache = { matchId: msg.matchId, requestId: msg.requestId, machineId: msg.machineId, itemId: msg.itemId, result };
+    return result;
+  };
+  if (msg.matchId !== match.matchId) return fail('stale');
+  if (!p || !d || match.phase !== PHASE.LIVE) return done(fail('state'));
+  const s = p.state;
+  if (!p.hasEntity || !s.alive || s.downed) return done(fail('state'));
+  const item = VENDING_CATALOG.find((i) => i.id === msg.itemId);
+  const machine = VENDING_MACHINES.find((m) => m.id === msg.machineId);
+  if (!item || !machine || item.machineId !== msg.machineId) return done(fail('invalid'));
+  const [ax, ay, az] = machine.anchor;
+  const dx = s.x - ax;
+  const dy = s.y - ay;
+  const dz = s.z - az;
+  if (dx * dx + dy * dy + dz * dz > 10.24 || Math.abs(dy) > 1 ||
+    (match.world && !match.world.lineOfSight(s.x, s.y + 1.62, s.z, ax, ay + 1.2, az))) return done(fail('range'));
+  const ledger = ensureSurvival(p);
+  if (item.bit && (ledger.perks & item.bit) !== 0) return done(fail('owned'));
+  if (item.id === 'hydra' && s.weapons[0] === 'hydra') return done(fail('owned'));
+  if (item.id === 'ammo' && s.reserve[0] >= WEAPONS[s.weapons[0]].reserve && s.reserve[1] >= WEAPONS[s.weapons[1]].reserve) return done(fail('owned'));
+  if (item.id === 'tactical_nuke' && d.nukeAt) return done(fail('busy'));
+  if (item.id === 'tactical_nuke' && match.horde.activeCount === 0) return done(fail('state'));
+  const gunChange = item.id === 'overkill' || item.id === 'hydra' || item.id === 'mystery_crate';
+  if (gunChange && (s.reloadPhase !== 0 || s.switchTimer > 0 || s.fireCooldown > 0 || s.cycleTimer > 0 || s.meleeTimer > 0 || s.cookTimer > 0)) return done(fail('busy'));
+  let mysteryPick = null;
+  let mysterySlot = 0;
+  if (item.id === 'mystery_crate') {
+    mysterySlot = (ledger.perks & PERK_BIT.OVERKILL) !== 0 ? 1 : 0;
+    if (s.weapons[mysterySlot] === 'hydra') return done(fail('invalid'));
+    const pool = PRIMARY_IDS.filter((id) => id !== s.weapons[0] && id !== s.weapons[1]);
+    if (!pool.length) return done(fail('owned'));
+    mysteryPick = pool[Math.floor(match.random() * pool.length)];
+  }
+  if (ledger.scrap < item.cost) return done(fail('funds'));
+  ledger.scrap -= item.cost;
+  let granted = item.id;
+  const kickHeld = (slot) => {
+    if (s.slot === slot) {
+      s.switchTimer = WEAPONS[s.weapons[slot]].drawTime;
+      s.bloom = 0;
+      s.burstShots = 0;
+    }
+  };
+  if (item.bit) {
+    ledger.perks |= item.bit;
+    s.perks = ledger.perks;
+    if (item.bit === PERK_BIT.TITAN_TONIC) s.health = Math.min(150, s.health + 50);
+  }
+  if (item.id === 'overkill') {
+    ledger.sidearmSave = { id: s.weapons[1], ammo: s.ammo[1], reserve: s.reserve[1] };
+    const gunB = ['vesper', 'kr7'].find((id) => id !== s.weapons[0] && id !== s.weapons[1]) || 'vesper';
+    ledger.gunBId = gunB;
+    s.weapons[1] = gunB;
+    s.ammo[1] = WEAPONS[gunB].magSize;
+    s.reserve[1] = WEAPONS[gunB].reserve;
+    kickHeld(1);
+    granted = gunB;
+  } else if (item.id === 'hydra') {
+    s.weapons[0] = 'hydra';
+    s.ammo[0] = 1;
+    s.reserve[0] = 4;
+    ledger.hydraAmmo = { ammo: 1, reserve: 4 };
+    kickHeld(0);
+  } else if (item.id === 'ammo') {
+    s.reserve[0] = WEAPONS[s.weapons[0]].reserve;
+    s.reserve[1] = WEAPONS[s.weapons[1]].reserve;
+  } else if (item.id === 'mystery_crate') {
+    s.weapons[mysterySlot] = mysteryPick;
+    s.ammo[mysterySlot] = WEAPONS[mysteryPick].magSize;
+    s.reserve[mysterySlot] = WEAPONS[mysteryPick].reserve;
+    if (mysterySlot === 1) ledger.gunBId = mysteryPick;
+    kickHeld(mysterySlot);
+    granted = mysteryPick;
+  } else if (item.id === 'tactical_nuke') {
+    d.nukeAt = match.time + 3000;
+    d.nukeBuyerId = p.id;
+    pushCue(match.horde, 'nuke_siren', 0, p.id, 0, 0, 0, 0);
+  }
+  pushCue(match.horde, 'purchase', 0, p.id, ax, ay + 1.2, az, VENDING_CATALOG.indexOf(item));
+  return done({ ...base, code: 'ok', granted, scrap: ledger.scrap });
+}
 

@@ -103,17 +103,22 @@ test('a 3-tick starve while cooking a grenade does not throw it, and ADS stays u
   b.events.length = 0;
   a.buttons = BUTTON.LETHAL;
   h.run(0.6);
-  assert.equal(a.self.equipPhase, EQUIP_PHASE.COOK, 'cooking');
+  assert.equal(a.self.equipPhase, EQUIP_PHASE.COOK, 'held: aiming, not yet cooking');
+  assert.equal(a.self.cookTimer, 0, 'holding LETHAL does not cook (aim)');
+  a.buttons = 0; // release starts the cook
+  h.run(0.4);
+  assert.equal(a.self.equipPhase, EQUIP_PHASE.COOK, 'cooking after release');
   const cooked = a.self.cookTimer;
+  assert.ok(cooked > 0.3);
   hitch(h, a);
   h.run(0.2);
   assert.equal(a.self.equipPhase, EQUIP_PHASE.COOK, 'still cooking after the hitch');
   assert.ok(a.self.cookTimer > cooked);
   assert.ok(!b.events.some((e) => e.type === 'throw'), 'no throw');
-  a.buttons = 0;
+  a.buttons = BUTTON.LETHAL; // second press throws
   h.run(0.5);
   const thrown = b.events.filter((e) => e.type === 'throw' && e.id === a.id);
-  assert.equal(thrown.length, 1, 'released: thrown once');
+  assert.equal(thrown.length, 1, 'second press: thrown once');
   assert.ok(thrown[0].fuse < 3.2 - 0.7, `the fuse kept burning through the hitch (${thrown[0].fuse.toFixed(2)} s left)`);
 
   a.buttons = BUTTON.ADS;

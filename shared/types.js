@@ -66,9 +66,9 @@
  * @property {WeaponId} id
  * @property {number} index           wire index (position in WEAPON_IDS)
  * @property {string} name            display name
- * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'dmr'|'lmg'|'pistol'|'revolver'} class
+ * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'dmr'|'lmg'|'pistol'|'revolver'|'launcher'} class
  * @property {string} classLabel      e.g. 'ASSAULT RIFLE'
- * @property {'primary'|'secondary'} slotType
+ * @property {'primary'|'secondary'|'special'} slotType
  * @property {string} desc            one-line loadout description
  * @property {string} caliber         flavour label
  * @property {'auto'|'semi'|'bolt'|'pump'} fireMode
