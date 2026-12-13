@@ -219,14 +219,14 @@ Define 4 fixed machine coordinates matching `graveyard.js`. On `C2S.VENDING_BUY`
 
 ## 9. 3D Visuals, Scoreboard, Mobile Touch & Anti-Cheat Compatibility
 
-### 9.1 Distinct 3D Zombie Silhouettes (Zero Heavy Assets, HD 4000 Safe)
-Reuse the existing character rig in `client/src/entities/remotePlayers.js` (no external `.glb` bloat; stay under CrazyGames' `1,500`-file limit):
-- `shambler`: pale ash skin tint, hunched neck, standard `1.0x` scale.
-- `sprinter`: `0.92x` height, forward lean pitch (`+0.35 rad`), glowing `#ff3b30` eyes.
-- `bloater`: `1.25x` torso width, pulsing `#44ff66` emissive chest/belly core.
-- `phantom`: `transparent: true, opacity: 0.12` (snaps to `0.95` inside UV Floodlight cone).
-- `screamer`: `1.05x` height, pulsing `#c060ff` collar ring that expands on sonic shriek.
-- `undertaker`: `1.45x` uniform scale, dark iron armour tint, glowing `#ff9f2e` lantern-core on shoulder.
+### 9.1 Ultra-Realistic PBR Zombie Models & Animations (No Ugly Single-Color Silhouettes)
+Never use flat single-color silhouettes or neon cartoon glows. Build zombies using **procedural multi-layer PBR canvas textures** (necrotic skin albedo + grime/wound normal & roughness maps + torn tactical/civilian clothing) baked once at load, paired with distinct anatomical poses and skeletal motion:
+- `shambler`: Pale necrotic skin texture with dried bloodstains & torn workwear; asymmetric limping gait, head tilted `22°`, outstretched reaching arms.
+- `sprinter`: Gaunt dark-veined skin + ragged clothes; predatory low-forward sprint lean, frantic arm stride, subtle wet eye specular catchlight (not neon spheres).
+- `bloater`: Swollen asymmetric torso with mottled diseased tissue & wet-sheen (`roughness: 0.25`) PBR texture; heavy lumbering sway, realistic billowing spore-mist burst on death.
+- `phantom`: Tattered charcoal-hooded stalker that blends naturally into real darkness/fog until revealed by your flashlight beam (real shadow/fog concealment, not cheap neon transparency).
+- `screamer`: Emaciated frame in torn rags; head snaps violently backward with jaw-open posture during sonic shriek.
+- `undertaker`: `1.45x` hulking gravekeeper in weathered iron shoulder plates & stained leather coat, carrying a heavy rusted shovel/axe and a warm-amber flickering oil lantern.
 
 ### 9.2 Scoreboard, Post-Match & Mobile Touch
 - **Scoreboard (`client/src/ui/hud/scoreboard.js`):** In `MODE.ZOMBIES`, display a single **Survivors (Team 1)** table (`Kills · Headshots · Revives · Scrap`) and hide Team 2 AI zombie rows.
@@ -282,10 +282,18 @@ Reuse the existing character rig in `client/src/entities/remotePlayers.js` (no e
 - Downed players can crawl behind cover toward teammates and still fire their sidearm while bleeding out (`15 s`).
 - Update `client/src/entities/remotePlayers.js` to render a clear prone/crawling 3rd-person pose when `downed === true`.
 
-### 11.4 Additional AAA CTO Recommendations
-- **3D Tactical Ping System (`Middle Mouse` / `Z`):** Context-sensitive world ping (`ENEMY HERE`, `DEFEND SITE`, `NEED REVIVE`) visible to teammates without needing voice chat.
-- **Killcam & Play of the Match Polish:** Slow-motion final-kill / Play of the Match camera with clean HUD banner.
-- **Audio & UI Outside the Match:** Richer weapon-fire bass/crack layering, surface-aware footsteps (concrete/metal/gravel/wood), animated Supply Drop crate opening in `panelProfile.js`, and cleaner post-match progression breakdown.
+### 11.4 Scalable Ultra-Realistic Graphics (Low-End Laptops to High-End PCs — All Modes)
+Every mode (Classic, Demolition, Stronghold, Graveyard) should look gritty, grounded, and tactile while scaling cleanly across hardware:
+- **High / Ultra Preset (Dedicated GPUs):**
+  - `PCFSoftShadowMap` directional shadows, ACES Filmic tone mapping, crisp PBR metalness/roughness separation on gun receivers & wet concrete/steel, dynamic muzzle-flash point lights, real `SpotLight` weapon flashlight, high-density brass shells + surface-aware sparks/concrete dust/wood splinters.
+- **Low / Intel HD 4000 / Mobile Preset (`>= 30 FPS` 1%-low Floor):**
+  - Baked lightmaps + high-contrast normal/roughness textures (preserves gritty realism without expensive real-time shadow passes), pooled particle cap, automatic dynamic resolution scaling (`1.0 → 0.85 → 0.70`), `30/60 FPS` thermal governor, zero `backdrop-filter` in HUD.
+
+### 11.5 Additional AAA Systems (Fully Specified)
+- **3D Tactical Ping System (`Middle Mouse` / `Z`):** Raycasts from camera to world surface; broadcasts `C2S.PING { x, y, z, kind }` (`'enemy' | 'defend' | 'revive' | 'loot'`). Teammates see a crisp 3D projected icon + distance (`18M`) for `6 s` with a subtle radio chirp.
+- **Killcam & Play of the Match Polish:** `3.5 s` slow-motion (`0.65x` playback) final-kill / multi-kill replay with clean operator card banner (`PLAY OF THE MATCH · KIRA · TRIPLE KILL`).
+- **Surface-Aware Footsteps & Foley (`client/src/audio/`):** Tag map solids with material surface (`concrete`, `metal`, `gravel`, `wood`) so footsteps, bullet impacts, and shell casings sound physically grounded.
+- **Animated Supply Drop & Mastery (`panelProfile.js`):** 3-match milestone crate reveal animation + per-weapon `50 / 150 / 500` kill mastery badges.
 
 ---
 
