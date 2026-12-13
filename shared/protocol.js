@@ -1051,7 +1051,7 @@ export function createSnapshotReader() {
 }
 
 /** Decoded ZombiesState -> the flat wire shape writeSnapshot writes (positions cm, yaw mrad). */
-function packZombies(z) {
+export function packZombies(z) {
   const w = z.waveInfo || {};
   return {
     wave: [w.wave || 0, Math.max(0, Math.round(w.intermissionMs || 0)), w.remaining || 0, Math.max(0, Math.round(w.nukeAt || 0)), Math.max(0, Math.ceil(w.bossHp || 0)), Math.max(0, Math.ceil(w.bossMaxHp || 0))],

@@ -25,7 +25,7 @@ import { medalXp } from '../../shared/medals.js';
  */
 
 export const XP = Object.freeze({
-  KILL: 100, ASSIST: 40, WIN: 500, COMPLETE: 250, FIRST_OF_DAY: 750, STREAK_STEP: 100, STREAK_MAX_STEPS: 6, CONFIRM: 100, DENY: 50, BOUNTY: 250, REVIVE: 150,
+  KILL: 100, ASSIST: 40, WIN: 500, COMPLETE: 250, FIRST_OF_DAY: 750, STREAK_STEP: 100, STREAK_MAX_STEPS: 6, CONFIRM: 100, DENY: 50, BOUNTY: 250, REVIVE: 150, WAVE: 100,
   /** All three of the day's challenges done: once, in the match that finishes the set (shared/progression.js). */
   DAILY_SET: DAILY_SET_XP,
 });
@@ -267,6 +267,8 @@ function playLines(t, factor) {
     ['bounty', (t.bounties || 0) === 1 ? 'Bounty' : 'Bounties', t.bounties || 0, scale((t.bounties || 0) * XP.BOUNTY)],
     // Teammate revive (6.4 Revive): each teammate this player stood back up, banked as it happened.
     ['revive', (t.revives || 0) === 1 ? 'Revive' : 'Revives', t.revives || 0, scale(revivesXp(t))],
+    // Graveyard waves cleared (M14): only in co-op tallies that carry the count.
+    ...((t.wavesCleared || 0) > 0 ? [['waves', 'Waves cleared', t.wavesCleared, scale(t.wavesCleared * XP.WAVE)]] : []),
   ];
 }
 

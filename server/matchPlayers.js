@@ -12,6 +12,8 @@ import { createRayHit } from '../shared/sim/world.js';
 import { getEyePos } from '../shared/pose.js';
 import { siteInfo } from './modes/stronghold.js';
 import { clampPingPoint } from '../shared/ping.js';
+import { PERK_BIT } from '../shared/constants.js';
+import { pushCue } from './zombies.js';
 import { clamp, roundTo, wrapAngle } from '../shared/math.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPosture } from '../shared/sim/posture.js';
@@ -305,6 +307,8 @@ export function emitSpawn(match, p) {
 /** Give a loaded player its body. */
 export function createEntity(match, p) {
   if (p.hasEntity) return;
+  // Graveyard: joining mid-wave waits as an observer until the next intermission.
+  if (match.mode.id === 'zombies' && match.zombies && !match.zombies.intermissionOpen && !p.survival?.witnessed) return;
   p.hasEntity = true;
   p.state.team = p.room.team;
   p.cmdQueue.credit = CMD_CREDIT_START;
@@ -366,6 +370,21 @@ function runCmd(match, p, cmd) {
     // A reload only ever starts with a gun in the hands (the knife has no magazine: 5.3 rule 6).
     match.emit({ type: 'reload', id: p.id, w: weaponIndex(s.weapons[s.slot]), empty: s.reloadEmpty });
     match.hear('reload', s.x, s.y, s.z, p.id, team, HEAR_RELOAD);
+    // Cryo Surge (Graveyard): the reload start slows nearby actors for 3 s.
+    if (match.mode.id === 'zombies' && match.horde && (s.perks & PERK_BIT.CRYO_SURGE) !== 0) {
+      let slowed = false;
+      for (const a of match.horde.actors) {
+        if (!a.active || !a.alive) continue;
+        const dx = a.x - s.x;
+        const dy = a.y - s.y;
+        const dz = a.z - s.z;
+        if (dx * dx + dy * dy + dz * dz <= 16) {
+          a.slowUntil = Math.max(a.slowUntil, time + 3000);
+          slowed = true;
+        }
+      }
+      if (slowed) pushCue(match.horde, 'cryo', 0, p.id, s.x, s.y + 0.3, s.z, 0);
+    }
   }
   if (meleeStrike) resolveMelee(match, p, rewind);
   match.hitLag = 0;

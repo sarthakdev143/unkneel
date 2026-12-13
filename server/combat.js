@@ -3,10 +3,11 @@
 // place health changes. Nothing here allocates per shot except the event
 // records that travel in the next snapshot.
 
-import { ZONE, HIT_KIND, RAY, PROJECTILE_RADIUS, MAX_PLAYERS, PHASE, PROP_BLAST, PROP_DAMAGE_SCALE } from '../shared/constants.js';
+import { ZONE, HIT_KIND, RAY, PROJECTILE_RADIUS, MAX_PLAYERS, PHASE, PROP_BLAST, PROP_DAMAGE_SCALE, PERK_BIT } from '../shared/constants.js';
+import { damageZombie, sampleActor } from './zombies.js';
 import { PROPS } from '../shared/props.js';
 import { WEAPONS, EQUIPMENT, causeIndex, meleeParams } from '../shared/weapons.js';
-import { spreadDirection, computeDamage, explosionDamage, flashEffect, meleeDamage, meleeTarget } from '../shared/ballistics.js';
+import { spreadDirection, computeDamage, damageAtDistance, explosionDamage, flashEffect, meleeDamage, meleeTarget } from '../shared/ballistics.js';
 import { createBulletTrace, createRayHit, traceDamageMul } from '../shared/sim/world.js';
 import { rayVsPlayer, rayNearPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
 import { onShotOutcome } from './anticheat.js';
@@ -52,6 +53,11 @@ const _tPz = new Float64Array(SLOTS);
 const _dmg = new Float64Array(SLOTS);
 const _bestDmg = new Float64Array(SLOTS);
 const _zone = new Int8Array(SLOTS);
+const _aPose = { x: 0, y: 0, z: 0, yaw: 0, scale: 1, scaleX: 1, alive: false };
+const _aDmg = new Float64Array(18);
+const _aBest = new Float64Array(18);
+const _aZone = new Int8Array(18);
+const _aActor = new Array(18).fill(null);
 const _hx = new Float64Array(SLOTS);
 const _hy = new Float64Array(SLOTS);
 const _hz = new Float64Array(SLOTS);
@@ -173,13 +179,39 @@ export function resolveShot(match, shooter, shot, rewindTime) {
         bestZone = _hit.zone;
       }
     }
-    const ex = ox + dx * bestT;
-    const ey = oy + dy * bestT;
-    const ez = oz + dz * bestT;
+    // Graveyard actors at the same rewind, tested in actor-local scaled space.
+    let actorSlot = -1;
+    let actorT = Infinity;
+    let actorZone = ZONE.NONE;
+    let actorRef = null;
+    if (match.horde) {
+      for (const a of match.horde.actors) {
+        if (!a.active || !a.alive) continue;
+        if (!sampleActor(match.horde, a.id, rewindTime, _aPose) || !_aPose.alive) continue;
+        const sy = _aPose.scale;
+        const sxz = sy * _aPose.scaleX;
+        if (!rayNearPlayer(ox, oy, oz, dx, dy, dz, bestT, _aPose.x, _aPose.y, _aPose.z, 1.2 * sxz)) continue;
+        const lx = (ox - _aPose.x) / sxz;
+        const ly = (oy - _aPose.y) / sy;
+        const lz = (oz - _aPose.z) / sxz;
+        const ldx = dx / sxz;
+        const ldy = dy / sy;
+        const ldz = dz / sxz;
+        const llen = Math.sqrt(ldx * ldx + ldy * ldy + ldz * ldz) || 1;
+        if (!rayVsPlayer(lx, ly, lz, ldx / llen, ldy / llen, ldz / llen, bestT * llen, 0, 0, 0, 0, _hit, _aPose.yaw, 0, 0, 0, 0, false)) continue;
+        const wt = _hit.t / llen;
+        if (wt < actorT && wt < bestT) {
+          actorT = wt;
+          actorSlot = a.slot;
+          actorZone = _hit.zone;
+          actorRef = a;
+        }
+      }
+    }
+    let ex = ox + dx * bestT;
+    let ey = oy + dy * bestT;
+    let ez = oz + dz * bestT;
     const e = i * 4;
-    ends[e] = ex;
-    ends[e + 1] = ey;
-    ends[e + 2] = ez;
     if (best >= 0) {
       const dmg = computeDamage(def, bestT, bestZone, traceDamageMul(_trace, bestT));
       _dmg[best] += dmg;
@@ -190,8 +222,32 @@ export function resolveShot(match, shooter, shot, rewindTime) {
         _hy[best] = ey;
         _hz[best] = ez;
       }
+      ends[e] = ex;
+      ends[e + 1] = ey;
+      ends[e + 2] = ez;
       ends[e + 3] = HIT_KIND.PLAYER;
+    } else if (actorSlot >= 0) {
+      // Leak-safe: the shared fire event carries the trace's world end, never the actor's point.
+      const base = damageAtDistance(def, actorT) * traceDamageMul(_trace, actorT);
+      const zm = actorZone === ZONE.HEAD ? 2.2 : actorZone === ZONE.LIMB ? def.limbMult : 1;
+      const admg = base * zm;
+      _aDmg[actorSlot] += admg;
+      if (admg > _aBest[actorSlot]) {
+        _aBest[actorSlot] = admg;
+        _aZone[actorSlot] = actorZone;
+        _aActor[actorSlot] = actorRef;
+      }
+      ex = ox + dx * _trace.endT;
+      ey = oy + dy * _trace.endT;
+      ez = oz + dz * _trace.endT;
+      ends[e] = ex;
+      ends[e + 1] = ey;
+      ends[e + 2] = ez;
+      ends[e + 3] = _trace.stopped ? HIT_KIND.WORLD : HIT_KIND.NONE;
     } else {
+      ends[e] = ex;
+      ends[e + 1] = ey;
+      ends[e + 2] = ez;
       ends[e + 3] = _trace.stopped ? HIT_KIND.WORLD : HIT_KIND.NONE;
     }
   }
@@ -204,13 +260,34 @@ export function resolveShot(match, shooter, shot, rewindTime) {
       applyDamage(match, _targets[k], shooter.id, amount, def.id, _zone[k], _hx[k], _hy[k], _hz[k], ox, oy, oz);
     }
   }
+  let actorHit = false;
+  if (match.horde) {
+    const hellfire = (shooter.state.perks & PERK_BIT.HELLFIRE) !== 0;
+    for (let sIdx = 0; sIdx < 18; sIdx++) {
+      const amount = Math.round(_aDmg[sIdx]);
+      const a = _aActor[sIdx];
+      _aDmg[sIdx] = 0;
+      _aBest[sIdx] = 0;
+      _aActor[sIdx] = null;
+      if (!a || amount <= 0) continue;
+      const applied = damageZombie(match, a, shooter.id, amount, _aZone[sIdx], def.id);
+      if (applied > 0) {
+        actorHit = true;
+        if (hellfire && a.active) {
+          a.burnUntil = match.time + 3000;
+          a.burnOwner = shooter.id;
+          a.burnCause = def.id;
+        }
+      }
+    }
+  }
   // One shot that damaged anyone, however many pellets or targets (accuracy, 6.7; the weapon's too).
-  if (hit) {
+  if (hit || actorHit) {
     shooter.shotsHit += 1;
     weaponTally(shooter, def.id).hits += 1;
   }
   if (shooter.antiCheat) {
-    onShotOutcome(shooter.antiCheat, match.tick, hit, false, shooter.score?.kills || 0, shooter.shots || 0, shooter.shotsHit || 0, shooter.headshots || 0);
+    onShotOutcome(shooter.antiCheat, match.tick, hit || actorHit, false, shooter.score?.kills || 0, shooter.shots || 0, shooter.shotsHit || 0, shooter.headshots || 0);
   }
   // The props this shot hit: the shot's own damage lands on the players first, then the props go up.
   for (let q = 0; q < _propCount; q++) damageProp(match, _propIdx[q], _propDmg[q], shooter.id);
@@ -255,6 +332,37 @@ export function resolveMelee(match, attacker, rewindTime) {
     return;
   }
   releaseTargets();
+  // Graveyard actors: same reach/cone, nearest wins; the shared event names no AI victim.
+  if (match.horde) {
+    const params = meleeParams(kind);
+    const cosHalf = Math.cos(params.halfAngle);
+    let bestA = null;
+    let bestD = Infinity;
+    for (const a of match.horde.actors) {
+      if (!a.active || !a.alive) continue;
+      if (!sampleActor(match.horde, a.id, rewindTime, _aPose) || !_aPose.alive) continue;
+      const dx = _aPose.x - ex;
+      const dy = _aPose.y + a.height * 0.5 - ey;
+      const dz = _aPose.z - ez;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > reach * reach) continue;
+      const d = Math.sqrt(d2) || 1;
+      if ((dx * ax + dy * ay + dz * az) / d < cosHalf) continue;
+      if (d < bestD) {
+        bestD = d;
+        bestA = a;
+      }
+    }
+    if (bestA) {
+      const amount = meleeDamage(kind, s.x, s.z, bestA.x, bestA.z, bestA.yaw);
+      const cx = bestA.x;
+      const cy = bestA.y + bestA.height * 0.5;
+      const cz = bestA.z;
+      match.emit({ type: 'melee', id: attacker.id, hit: HIT_KIND.WORLD, x: cx, y: cy, z: cz, surface: -1, victim: 0, kill: false, kind });
+      damageZombie(match, bestA, attacker.id, amount, ZONE.TORSO, 'knife');
+      return;
+    }
+  }
   if (world.raycast(ex, ey, ez, ax, ay, az, reach, RAY.BULLET, _ray)) {
     match.emit({ type: 'melee', id: attacker.id, hit: HIT_KIND.WORLD, x: _ray.x, y: _ray.y, z: _ray.z, surface: _ray.surface, victim: 0, kill: false, kind });
   } else {
@@ -319,6 +427,24 @@ function fragDamage(match, p, eq) {
   }
   const thrower = match.players.get(p.owner);
   if (thrower) fragOne(match, p, eq, thrower, cy);
+  if (match.horde) {
+    for (const a of match.horde.actors) {
+      if (!a.active || !a.alive) continue;
+      const cx = a.x;
+      const cyy = a.y + a.height * 0.62;
+      const cz = a.z;
+      const dx = cx - p.x;
+      const dy = cyy - cy;
+      const dz = cz - p.z;
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (dist >= eq.radius) continue;
+      let open = 0;
+      if (match.world.lineOfSight(p.x, cy, p.z, a.x, a.y + 0.2, a.z)) open++;
+      if (match.world.lineOfSight(p.x, cy, p.z, cx, cyy, cz)) open++;
+      const amount = Math.round(explosionDamage(eq, dist, open / 2));
+      if (amount > 0) damageZombie(match, a, p.owner, amount, ZONE.NONE, 'frag');
+    }
+  }
 }
 
 /**
@@ -377,6 +503,24 @@ function blowProp(match, index, by) {
   for (const target of match.players.values()) {
     if (teams && creditTeam && target.id !== by && target.state.team === creditTeam) continue;
     propBlastOne(match, target, blast, prop.x, y, prop.z, by);
+  }
+  if (match.horde) {
+    for (const a of match.horde.actors) {
+      if (!a.active || !a.alive) continue;
+      const cx = a.x;
+      const cyy = a.y + a.height * 0.62;
+      const cz = a.z;
+      const dx = cx - prop.x;
+      const dy = cyy - y;
+      const dz = cz - prop.z;
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (dist >= blast.radius) continue;
+      let open = 0;
+      if (match.world.lineOfSight(prop.x, y, prop.z, a.x, a.y + 0.2, a.z, RAY.SHOT)) open++;
+      if (match.world.lineOfSight(prop.x, y, prop.z, cx, cyy, cz, RAY.SHOT)) open++;
+      const amount = Math.round(explosionDamage(blast, dist, open / 2));
+      if (amount > 0) damageZombie(match, a, by, amount, ZONE.NONE, 'prop');
+    }
   }
 }
 

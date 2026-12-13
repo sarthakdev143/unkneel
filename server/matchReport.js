@@ -3,7 +3,7 @@
 // the end screen. The accounts service records XP, stats and challenges from
 // it after the tick; nothing here touches the store.
 
-import { COUNTED_MATCH_MIN_MS } from './accounts/rules.js';
+import { COUNTED_MATCH_MIN_MS, XP } from './accounts/rules.js';
 import { creditedKillXp, creditedReviveXp } from './accounts/live.js';
 
 /**
@@ -71,9 +71,14 @@ export function buildMatchReport(match, wallMs) {
       identity: conn.identity || null,
       team,
       tally: {
-        kills: p.score.kills, deaths: p.score.deaths, assists: p.score.assists, headshots: p.headshots, bestStreak: p.bestStreak,
-        killXp: creditedKillXp(p), bounties: p.bounties || 0, revives: p.revives || 0, reviveXp: creditedReviveXp(p),
+        kills: match.mode.id === 'zombies' && p.survival ? p.survival.kills : p.score.kills,
+        deaths: p.score.deaths, assists: p.score.assists,
+        headshots: match.mode.id === 'zombies' && p.survival ? p.survival.headshots : p.headshots,
+        bestStreak: p.bestStreak,
+        killXp: match.mode.id === 'zombies' && p.survival ? p.survival.kills * XP.KILL : creditedKillXp(p),
+        bounties: p.bounties || 0, revives: p.revives || 0, reviveXp: creditedReviveXp(p),
         shots: p.shots, hits: p.shotsHit, killsBy: { ...p.killsBy }, won, counted, botsOnly: false,
+        wavesCleared: p.survival?.wavesCleared || 0,
         medals: { ...p.medals },
       },
     });

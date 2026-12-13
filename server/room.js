@@ -26,6 +26,7 @@ import { classic } from './modes/classic.js';
 import { deathmatch } from './modes/deathmatch.js';
 import { demolition } from './modes/demolition.js';
 import { stronghold } from './modes/stronghold.js';
+import { zombies } from './modes/zombies.js';
 import { meanRating } from './accounts/rating.js';
 import { randomInt } from 'node:crypto';
 
@@ -33,7 +34,7 @@ import { randomInt } from 'node:crypto';
 const ROOM_PING_MISSES = 15;
 const LOADING_PING_MISSES = 30;
 
-const MODES = { tdm: classic, ffa: deathmatch, bomb: demolition, sitehold: stronghold };
+const MODES = { tdm: classic, ffa: deathmatch, bomb: demolition, sitehold: stronghold, zombies };
 /** A lobby nobody has touched for this long is closed and its players sent back to the menu. */
 export const LOBBY_IDLE_MS = 15 * 60000;
 const fail = (code, message) => ({ code, message });

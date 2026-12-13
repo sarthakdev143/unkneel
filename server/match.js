@@ -20,6 +20,7 @@ import { classic } from './modes/classic.js';
 import { deathmatch } from './modes/deathmatch.js';
 import { demolition } from './modes/demolition.js';
 import { stronghold, siteInfo } from './modes/stronghold.js';
+import { zombies, waveInfoOf } from './modes/zombies.js';
 import { createBomb, stepBomb, dropBomb, bombInfo } from './bomb.js';
 import { stepRevives, bleedOutOnLeave } from './revive.js';
 import { bountyOnLeave } from './bounty.js';
@@ -30,7 +31,7 @@ import { clearPvsTarget } from './pvs.js';
 /** @typedef {import('../shared/types.js').GameEvent} GameEvent */
 /** @typedef {import('../shared/types.js').MatchInfo} MatchInfo */
 
-const MODES = { tdm: classic, ffa: deathmatch, bomb: demolition, sitehold: stronghold };
+const MODES = { tdm: classic, ffa: deathmatch, bomb: demolition, sitehold: stronghold, zombies };
 const BLAST_SLOTS = 8;
 let nextMatchId = 1;
 
@@ -319,6 +320,7 @@ export class Match {
       bounty: this.bounty,
       bomb: bombInfo(this),
       site: siteInfo(this),
+      zombies: this.mode.id === 'zombies' ? waveInfoOf(this) : null,
     };
   }
 

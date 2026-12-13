@@ -89,3 +89,39 @@ export function canSeePlayer(match, viewer, target) {
   }
   return !!previous && previous.generation === generation && previous.team === target.state.team && match.time - previous.at < PVS_LINGER_MS;
 }
+
+/**
+ * Graveyard relevance (playbook M10): a hard 22 m gate from the viewer's feet to the
+ * actor's feet wins over every other rule (fog, sound, attacks, boss); inside it the
+ * same geometric samples apply with their own linger cache. ≤6 m is audible and
+ * always shown. @param {any} match @param {any} viewer MatchPlayer @param {any} a actor
+ */
+export function canSeeZombie(match, viewer, a) {
+  if (!viewer || !a || !a.active || !a.alive || !viewer.hasEntity || !match.world) return false;
+  const dx = a.x - viewer.state.x;
+  const dy = a.y - viewer.state.y;
+  const dz = a.z - viewer.state.z;
+  const distSq = dx * dx + dy * dy + dz * dz;
+  const cache = viewer.pvsZombieSeen || (viewer.pvsZombieSeen = new Map());
+  if (distSq > 484) {
+    cache.delete(a.id);
+    return false;
+  }
+  if (distSq <= 36) return true;
+  getEyePos(_eyeA, viewer.state);
+  const seen =
+    clearRay(match.world, _eyeA.x, _eyeA.y, _eyeA.z, a.x, a.y + a.height * 0.62, a.z) ||
+    clearRay(match.world, _eyeA.x, _eyeA.y, _eyeA.z, a.x, a.y + a.height * 0.92, a.z);
+  const previous = cache.get(a.id);
+  if (seen) {
+    if (previous) previous.at = match.time;
+    else cache.set(a.id, { at: match.time });
+    return true;
+  }
+  return !!previous && match.time - previous.at < PVS_LINGER_MS;
+}
+
+/** Drop an actor from every viewer's zombie cache (despawn/retire). */
+export function clearPvsZombie(match, actorId) {
+  for (const viewer of match.players.values()) viewer.pvsZombieSeen?.delete(actorId);
+}

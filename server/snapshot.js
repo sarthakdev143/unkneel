@@ -5,12 +5,14 @@
 // What a client rebuilds is exactly the full frame of protocol 16 (tests/server-snapshot.test.js
 // holds the two together).
 
-import { TICK_RATE } from '../shared/constants.js';
+import { TICK_RATE, PERK_BIT } from '../shared/constants.js';
 import {
-  packPlayerState, packPublicFromState, packSmoke, packScoreRow, packBombInfo, encodeEvents, writeSnapshot, SNAPSHOT_HISTORY, PLAYER_STATE_WIRE_LENGTH,
+  packPlayerState, packPublicFromState, packSmoke, packScoreRow, packBombInfo, encodeEvents, writeSnapshot, packZombies, SNAPSHOT_HISTORY, PLAYER_STATE_WIRE_LENGTH,
 } from '../shared/protocol.js';
 import { bombInfo } from './bomb.js';
-import { canSeePlayer, clearPvsTarget } from './pvs.js';
+import { canSeePlayer, canSeeZombie, clearPvsTarget } from './pvs.js';
+import { waveInfoOf, ensureSurvival, survivorRow } from './modes/zombies.js';
+import { dirFromAngles } from '../shared/math.js';
 import { ByteWriter } from '../shared/wire.js';
 import { playerFlags } from '../shared/playerState.js';
 import { stepPosture, resetPosture } from '../shared/sim/posture.js';
@@ -33,7 +35,7 @@ const TABLES = SNAPSHOT_HISTORY + 1;
 function frameRecord() {
   return {
     seq: 0, tick: 0, time: 0, ack: 0, phase: 0, timeLeft: 0, scoreA: 0, scoreB: 0, round: 0, fresh: false,
-    self: null, selfBuf: new Float64Array(PLAYER_STATE_WIRE_LENGTH), players: NO_ROWS, skip: -1, projectiles: NO_ROWS, smokes: NO_ROWS, scores: NO_ROWS, bomb: null, revives: null, control: null,
+    self: null, selfBuf: new Float64Array(PLAYER_STATE_WIRE_LENGTH), players: NO_ROWS, skip: -1, projectiles: NO_ROWS, smokes: NO_ROWS, scores: NO_ROWS, bomb: null, revives: null, control: null, zombies: null,
   };
 }
 /** The frame being written (its history slot may hold its own baseline: it is copied in afterwards). */
@@ -64,6 +66,93 @@ function keep(slot, f) {
   slot.bomb = f.bomb;
   slot.revives = f.revives;
   slot.control = f.control;
+  slot.zombies = f.zombies;
+}
+
+const _aim = { x: 0, y: 0, z: 0 };
+const _eye = { x: 0, y: 0, z: 0 };
+
+/** The per-recipient Graveyard block (protocol 40): relevance-filtered actors, clouds,
+ *  rockets and cues from the view survivor's viewpoint; never shared between recipients. */
+function zombiesBlock(match, recipient) {
+  const horde = match.horde;
+  if (match.mode.id !== 'zombies' || !horde || !match.zombies) return null;
+  let viewId = 0;
+  let viewer = null;
+  if (recipient.hasEntity && recipient.state.alive) {
+    viewId = recipient.id;
+    viewer = recipient;
+  } else {
+    for (const p of match.order) {
+      if (p.room.isBot || !p.hasEntity || !p.state.alive || p.state.downed) continue;
+      if (!viewer || p.id < viewer.id) viewer = p;
+    }
+    if (viewer) viewId = viewer.id;
+  }
+  const survivors = [];
+  for (const p of match.order) {
+    if (p.room.isBot) continue;
+    ensureSurvival(p);
+    survivors.push(survivorRow(p));
+  }
+  survivors.sort((x, y) => x.id - y.id);
+  const enemies = [];
+  const clouds = [];
+  const rockets = [];
+  const cues = [];
+  if (viewer) {
+    const vs = viewer.state;
+    dirFromAngles(_aim, vs.yaw, vs.pitch);
+    _eye.x = vs.x;
+    _eye.y = vs.y + 1.62;
+    _eye.z = vs.z;
+    const uv = (vs.perks & PERK_BIT.UV_LIGHT) !== 0;
+    for (const a of horde.actors) {
+      if (!a.active || !a.alive || !canSeeZombie(match, viewer, a)) continue;
+      let flags = a.flags;
+      if (a.kind === 'phantom' && uv) {
+        const dx = a.x - _eye.x;
+        const dy = a.y + a.height * 0.62 - _eye.y;
+        const dz = a.z - _eye.z;
+        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (dist < 30 && dist > 0.01 && (dx * _aim.x + dy * _aim.y + dz * _aim.z) / dist > 0.9135 &&
+          match.world.lineOfSight(_eye.x, _eye.y, _eye.z, a.x, a.y + a.height * 0.62, a.z)) flags |= 64;
+      }
+      enemies.push({ id: a.id, zombieKind: a.kind, x: a.x, y: a.y, z: a.z, yaw: a.yaw, hp: Math.max(0, Math.ceil(a.hp)), flags, actionUntil: a.actionUntil || 0 });
+    }
+    enemies.sort((x, y) => x.id - y.id);
+    for (const c of horde.clouds) {
+      const dx = c.x - vs.x;
+      const dy = c.y - vs.y;
+      const dz = c.z - vs.z;
+      if (dx * dx + dy * dy + dz * dz <= 650.25) clouds.push({ id: c.id, x: c.x, y: c.y, z: c.z, until: c.until });
+    }
+    for (const r of horde.rockets) {
+      if (r.owner === recipient.id) {
+        rockets.push({ id: r.id, owner: r.owner, x: r.x, y: r.y, z: r.z });
+        continue;
+      }
+      const dx = r.x - vs.x;
+      const dy = r.y - vs.y;
+      const dz = r.z - vs.z;
+      if (dx * dx + dy * dy + dz * dz <= 484) rockets.push({ id: r.id, owner: r.owner, x: r.x, y: r.y, z: r.z });
+    }
+    for (const cue of horde.cues) {
+      if (cue.by === recipient.id) {
+        cues.push(cue);
+        continue;
+      }
+      if (cue.entity === 0 && cue.x === 0 && cue.y === 0 && cue.z === 0) {
+        cues.push(cue);
+        continue;
+      }
+      const dx = cue.x - vs.x;
+      const dy = cue.y - vs.y;
+      const dz = cue.z - vs.z;
+      if (dx * dx + dy * dy + dz * dz <= 484) cues.push(cue);
+    }
+  }
+  return packZombies({ waveInfo: waveInfoOf(match), viewId, survivors, enemies, clouds, rockets, cues });
 }
 
 /** Flat revive rows [id, downBy, bleedEndsAt, reviveBy, reviveMs, blocked] for the recipient's own downed teammates, or null. */
@@ -257,6 +346,7 @@ export function sendSnapshots(match) {
       f.control = match.mode.id === 'sitehold'
         ? (match.siteControl?.contested ? 3 : match.siteControl?.holder || 0)
         : null;
+      f.zombies = zombiesBlock(match, p);
       _w.reset();
       writeSnapshot(_w, f, base, events);
       // A copy per recipient (a socket may still hold the bytes it was given), from Node's pooled slabs.
@@ -266,6 +356,7 @@ export function sendSnapshots(match) {
       const at = seq % SNAPSHOT_HISTORY;
       keep(p.snapHist[at] || (p.snapHist[at] = frameRecord()), f);
     }
+    if (match.horde) match.horde.cues.length = 0;
   }
   match.events.length = 0;
 }

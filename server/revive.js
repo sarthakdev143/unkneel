@@ -33,7 +33,9 @@ import { XP } from './accounts/rules.js';
 export function dropsOnLethal(match, victim, cause, zone) {
   if (!match.mode.revive) return false;
   const s = victim.state;
-  if (s.downed || victim.revivedThisLife) return false;
+  if (s.downed) return false;
+  // Graveyard revives are unlimited across waves; every PvP mode stays once per life.
+  if (victim.revivedThisLife && match.mode.id !== 'zombies') return false;
   if (cause === 'fall' || cause === 'world' || cause === 'knife' || cause === 'bomb') return false;
   return zone !== ZONE.HEAD;
 }
@@ -87,7 +89,7 @@ export function finishDowned(match, victim, attackerId, cause, headshot, sx, sy,
  */
 export function revivePlayer(match, victim, reviver) {
   undownPlayerState(victim.state, REVIVED_HEALTH);
-  victim.revivedThisLife = true;
+  victim.revivedThisLife = match.mode.id !== 'zombies';
   victim.bleedAt = 0;
   victim.downBy = 0;
   victim.reviveBy = 0;
@@ -97,6 +99,7 @@ export function revivePlayer(match, victim, reviver) {
   reviver.revives = (reviver.revives || 0) + 1;
   reviver.reviveXp = (reviver.reviveXp || 0) + XP.REVIVE;
   match.emit({ type: 'revived', id: victim.id, by: reviver.id });
+  match.mode.onRevive?.(match, reviver, victim);
   // A revive moves the live level (6.7): its tick, as a kill's (accounts/live.js).
   tickChallenges(match, reviver);
 }
