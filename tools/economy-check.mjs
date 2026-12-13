@@ -89,7 +89,7 @@ const clientLedgerAt = async (credits) => {
 };
 /** The balance the board shows, once it is the server's balance. */
 const boardAmountAt = async (credits) => {
-  const shown = await until(() => page.evaluate((c) => document.querySelector('.sh-buy__amount')?.textContent?.trim() === String(c), credits), 20000);
+  const shown = await until(() => page.evaluate((c) => document.querySelector('.sh-buy__amount')?.textContent?.trim() === `$ ${c}`, credits), 20000);
   return { shown, amount: (await page.textContent('.sh-buy__amount').catch(() => '')) || '' };
 };
 /** The board, opened if it is not: the kit key opens it, and a panel stays a panel. */
@@ -165,11 +165,11 @@ try {
     const parts = row.id.split('-');
     const slot = parts[1];
     const item = parts[2];
-    if (carried[slot] === item) return row.cost !== 'Carried' || !row.mine;
+    if (carried[slot] === item) return row.cost !== 'CARRIED' || !row.mine;
     const price = priceOf(slot, item);
     if (price < 0) return true;
     const cost = price - (led.paid[slot] || 0);
-    return row.cost !== (cost < 0 ? `+${-cost}` : String(cost));
+    return row.cost !== (cost < 0 ? `+$ ${-cost}` : `$ ${cost}`);
   });
   check('the board shows the true cost of every row', b.rows.length > 0 && wrong.length === 0,
     wrong.length ? wrong.map((r) => `${r.id} shows "${r.cost}"`).join(', ') : `${b.rows.length} rows`);
@@ -186,11 +186,11 @@ try {
   check('what was paid for the slot is remembered', hp.paid.tactical === 300 && led.paid.tactical === 300);
   b = await board();
   const shownBuy = await boardAmountAt(START_CREDITS - 300);
-  check('the board shows the balance the server sent', shownBuy.shown && shownBuy.amount.trim() === String(START_CREDITS - 300), shownBuy.amount.trim());
+  check('the board shows the balance the server sent', shownBuy.shown && shownBuy.amount.trim() === `$ ${START_CREDITS - 300}`, shownBuy.amount.trim());
 
   // --------------------------------------------------- the refund ----
   const flashCost = (await page.textContent('.sh-buy__item[data-id="buy-tactical-flash"] .sh-buy__cost').catch(() => '')) || '';
-  check('a cheaper swap says what it refunds', flashCost.trim() === '+50', flashCost.trim());
+  check('a cheaper swap says what it refunds', flashCost.trim() === '+$ 50', flashCost.trim());
   await ensureBoard();
   await page.click('.sh-buy__item[data-id="buy-tactical-flash"]');
   const refunded = await until(() => human().credits === START_CREDITS - 250, 20000);
@@ -217,7 +217,7 @@ try {
     const el = document.querySelector('.sh-buy__item[data-id="buy-primary-vesper"]');
     return { disabled: !!(el && el.disabled), poor: !!(el && el.classList.contains('is-poor')), cost: el?.querySelector('.sh-buy__cost')?.textContent?.trim() || '' };
   });
-  check('an item the player cannot afford cannot be pressed', poor.disabled && poor.poor && poor.cost === '1600', JSON.stringify(poor));
+  check('an item the player cannot afford cannot be pressed', poor.disabled && poor.poor && poor.cost === '$ 1600', JSON.stringify(poor));
 
   // ------------------------------------------- the Arsenal is refused ----
   const primaryBefore = human().room.loadout.primary;
@@ -301,7 +301,7 @@ try {
   led = await clientLedger();
   hp = human();
   const vesperCost = (await page.textContent('.sh-buy__item[data-id="buy-primary-vesper"] .sh-buy__cost').catch(() => '')) || '';
-  check('the board shows the full price of a primary again', vesperCost.trim() === '1600', vesperCost.trim());
+  check('the board shows the full price of a primary again', vesperCost.trim() === '$ 1600', vesperCost.trim());
   const beforePrimary = hp.credits;
   await ensureBoard();
   await page.click('.sh-buy__item[data-id="buy-primary-vesper"]');
@@ -312,7 +312,7 @@ try {
   check('a primary can be bought in the buy phase', boughtPrimary && toldPrimary.told && hp.credits === beforePrimary - 1600 && hp.paid.primary === 1600,
     `kit ${hp.room.loadout.primary}, credits ${hp.credits}`);
   const shownPrimary = await boardAmountAt(beforePrimary - 1600);
-  check('the board shows the balance after the purchase', shownPrimary.shown && shownPrimary.amount.trim() === String(beforePrimary - 1600), shownPrimary.amount.trim());
+  check('the board shows the balance after the purchase', shownPrimary.shown && shownPrimary.amount.trim() === `$ ${beforePrimary - 1600}`, shownPrimary.amount.trim());
   if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, '03-buy-board-after.png') });
 } catch (err) {
   check('the check ran to the end', false, err && err.message ? err.message : String(err));
