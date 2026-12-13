@@ -52,6 +52,15 @@ export function createBombMarker(ctx, getMapDef) {
     group.add(p);
     return p;
   });
+  const siteWallGeo = new THREE.PlaneGeometry(1, 0.48);
+  const siteWallMat = new THREE.MeshBasicMaterial({ color: 0xc9a66b, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const siteWalls = Array.from({ length: 4 }, (_, i) => {
+    const w = new THREE.Mesh(siteWallGeo, siteWallMat);
+    w.name = `bomb-site-wall-${i}`;
+    w.renderOrder = RENDER_ORDER.NAME_TAG;
+    group.add(w);
+    return w;
+  });
   // The floating letter over the site.
   const tex = letterTexture('A', ctx.engine?.renderer);
   const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false, opacity: 0.95 });
@@ -156,6 +165,7 @@ export function createBombMarker(ctx, getMapDef) {
         sprite.visible = false;
         bombGroup.visible = false;
         for (const p of sitePylons) p.visible = false;
+        for (const w of siteWalls) w.visible = false;
         blastGroup.visible = activeBlast;
         if (activeBlast) {
           const bx = bomb.x ?? centre?.x ?? 0;
@@ -201,8 +211,16 @@ export function createBombMarker(ctx, getMapDef) {
         sitePylons[2].position.set(x1, groundY + 0.58, z1);
         sitePylons[3].position.set(x0, groundY + 0.58, z1);
         for (const p of sitePylons) p.visible = true;
+        const sx = Math.max(0.5, x1 - x0);
+        const sz = Math.max(0.5, z1 - z0);
+        siteWalls[0].position.set(centre.x, groundY + 0.24, z0); siteWalls[0].rotation.y = 0; siteWalls[0].scale.set(sx, 1, 1);
+        siteWalls[1].position.set(centre.x, groundY + 0.24, z1); siteWalls[1].rotation.y = 0; siteWalls[1].scale.set(sx, 1, 1);
+        siteWalls[2].position.set(x0, groundY + 0.24, centre.z); siteWalls[2].rotation.y = Math.PI / 2; siteWalls[2].scale.set(sz, 1, 1);
+        siteWalls[3].position.set(x1, groundY + 0.24, centre.z); siteWalls[3].rotation.y = Math.PI / 2; siteWalls[3].scale.set(sz, 1, 1);
+        for (const w of siteWalls) w.visible = true;
       } else {
         for (const p of sitePylons) p.visible = false;
+        for (const w of siteWalls) w.visible = false;
       }
       const at = plantedAt(bomb);
       bombGroup.visible = !!at;
@@ -214,8 +232,11 @@ export function createBombMarker(ctx, getMapDef) {
         const period = leftMs <= 3000 ? 85 : leftMs <= 10000 ? 170 : 500;
         const on = Math.floor(now / period) % 2 === 0;
         lightMat.opacity = on ? 1 : 0.14;
-        coreMat.opacity = bomb.defuseBy ? 1 : (on ? 0.92 : 0.45);
-        energyRing.rotation.z += (dt || 0.016) * (leftMs <= 10000 ? 4.2 : 1.8);
+        coreMat.opacity = bomb.defuseBy ? (Math.floor(now / 70) % 2 === 0 ? 1 : 0.3) : (on ? 0.92 : 0.45);
+        energyRing.rotation.z += (dt || 0.016) * (bomb.defuseBy ? 8.5 : leftMs <= 10000 ? 4.2 : 1.8);
+        const pulse = Math.sin(now * 0.008);
+        coreSpire.position.y = 0.31 + pulse * 0.025;
+        for (const fin of fins) fin.rotation.z = -0.26 - pulse * 0.06;
       }
     },
     hide() {
@@ -232,6 +253,8 @@ export function createBombMarker(ctx, getMapDef) {
       ringMat.dispose();
       sitePylonGeo.dispose();
       sitePylonMat.dispose();
+      siteWallGeo.dispose();
+      siteWallMat.dispose();
       blastDomeGeo.dispose();
       blastDomeMat.dispose();
       blastPillarGeo.dispose();

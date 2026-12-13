@@ -8,6 +8,10 @@
   flex-direction: column;
   align-items: center;
   gap: calc(var(--hud-px) * 6);
+  padding: calc(var(--hud-px) * 6) calc(var(--hud-px) * 14);
+  background: rgba(10, 12, 16, 0.72);
+  border: 1px solid rgba(236, 234, 230, 0.16);
+  border-top: 2px solid var(--hud-accent, #c9a66b);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -69,9 +73,10 @@
   color: var(--hud-text-2);
 }
 .hud-bomb__track {
-  width: calc(var(--hud-px) * 180);
-  height: calc(var(--hud-px) * 4);
-  background: rgba(230, 232, 234, 0.18);
+  width: calc(var(--hud-px) * 220);
+  height: calc(var(--hud-px) * 8);
+  background: rgba(230, 232, 234, 0.14);
+  border: 1px solid rgba(230, 232, 234, 0.22);
   overflow: hidden;
 }
 .hud-bomb__fill {

@@ -4,6 +4,10 @@
 
 .hud-site {
   display: none;
+  padding: calc(var(--hud-px) * 5) calc(var(--hud-px) * 14);
+  background: rgba(10, 12, 16, 0.72);
+  border: 1px solid rgba(236, 234, 230, 0.16);
+  border-left: 3px solid var(--hud-accent, #c9a66b);
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
