@@ -417,3 +417,18 @@ test('explosion, flash, smoke, throw and movement helpers', () => {
   const apex = (MOVE.JUMP_VELOCITY * MOVE.JUMP_VELOCITY) / (2 * MOVE.GRAVITY);
   assert.ok(apex > 1.0 && apex < 1.2, `jump apex ${apex} clears 1.0 m cover`);
 });
+
+test('recoil signatures: each class kicks its own way (playbook M3)', () => {
+  const sig = (id) => [WEAPONS[id].recoil.vertical / DEG, WEAPONS[id].recoil.horizontal / DEG, WEAPONS[id].recoil.punch / DEG];
+  assert.deepEqual(sig('vesper').map((v) => Math.round(v * 100) / 100), [0.32, 0.25, 0.28]);
+  assert.deepEqual(sig('mantis').map((v) => Math.round(v * 100) / 100), [0.55, 0.35, 0.48]);
+  assert.deepEqual(WEAPONS.vesper.recoil.climb, [1.15, 1.05, 1, 0.95, 0.9]);
+  assert.deepEqual(WEAPONS.mantis.recoil.pattern, WEAPONS.vesper.recoil.pattern.map((v) => -v), 'Mantis mirrors the Vesper pattern');
+  assert.deepEqual(WEAPONS.kr7.recoil.climb, [1, 1.16, 1.32, 1.05, 0.98, 0.95], 'three-shot rifle climb');
+  assert.deepEqual(WEAPONS.warden.recoil.climb, WEAPONS.kr7.recoil.climb);
+  assert.deepEqual(sig('hammer').map((v) => Math.round(v * 100) / 100), [3.4, 0.8, 1.8]);
+  assert.deepEqual(sig('cinder').map((v) => Math.round(v * 100) / 100), [2.9, 0.7, 1.6]);
+  assert.deepEqual(WEAPONS.bulwark.recoil.climb, [1, 1.08, 1.16, 1.24, 1.32, 1.4, 1.12, 1.05], 'LMG climb settles after round six');
+  assert.equal(Math.round(WEAPONS.hammer.adsSpread / DEG * 100) / 100, 0.6);
+  assert.equal(Math.round(WEAPONS.cinder.adsSpread / DEG * 100) / 100, 0.45);
+});

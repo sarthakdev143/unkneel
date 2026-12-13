@@ -5531,7 +5531,7 @@ touch button ever renders under 44 CSS px in either dimension (the floor wins ov
 the right-edge equipment column staggers so its floored buttons cannot overlap at maximum size).
 The column also carries the chat button (the same `chat_all` action the keyboard opens), and the
 top-right cluster carries one more 36 px ring to the left of chat for the contextual ping (the same
-`ping` action `KeyT` presses, a diamond glyph; `hudTouch.css` `.hud-touch__button--ping`). In
+`ping` action (middle mouse / `Z` by default) presses, a diamond glyph; `hudTouch.css` `.hud-touch__button--ping`). In
 portrait the touch layer covers the screen with a turn-sideways prompt that always offers a
 "Play anyway" escape (a session flag), so a rotation-locked phone is never hard-blocked.
 `touchSensitivity` multiplies touch deltas before the usual aim sensitivity, ADS scaling and
@@ -5861,7 +5861,7 @@ wrapping; every slot always holds something, so none is skipped); wheel up / dow
 variable-zoom scope in / out while scoped (`zoomIn` / `zoomOut`; a zoom takes the press from weapon
 switching on the same key, and the pair raises no duplicate warning) · `Q` / `E` lean left / right (hold, or toggle:
 `leanToggle`; 5.2 rule 14) · `X` last weapon (the slot held before the current one) · `G` lethal (hold to cook) · `F` tactical · `V` melee · `I` inspect weapon (the bindable `inspect` action, combat group: a client-side viewmodel flourish only — no `BUTTON` bit, the server never sees it, `PROTOCOL` unchanged; while it plays, input suppresses `FIRE` and a fire press cancels it without shooting, 9.8) · `Tab` scoreboard ·
-`Enter` chat (all) · `Y` chat (team) · `T` ping (the contextual ping: mark what the crosshair points at for the team, 4.5/9.13; `KeyT` was free in the defaults, and a profile saved before the action takes it only while free, like `spectateNext` below) · `L` loadout (while dead, before the match starts, or just after you spawn: the spawn swap window; in an economy match it opens the buy board, 6.9) · `Esc` pause ·
+`Enter` chat (all) · `U` chat (team) · middle mouse / `Z` ping (the contextual ping: mark what the crosshair points at for the team, 4.5/9.13; a profile saved before the action takes its defaults only while free, like `spectateNext` below; settings v10 moves an untouched `KeyT` ping and `KeyY` team chat to these keys once, never a player's own list) · `I`/`Y` inspect · `H` interact and `J` flashlight (client-side actions, no sim bit) · `L` loadout (while dead, before the match starts, or just after you spawn: the spawn swap window; in an economy match it opens the buy board, 6.9) · `Esc` pause ·
 mute has **no key by default** (polish 3, 2026-11-26: many shooters use M for the map, and M had muted the owner's game for days; Settings > Sound keeps Mute, and a key bound to `mute` in Controls toggles it: core toggles the `muted` setting itself) · `N` spectate next player (while dead, 9.13; the bindable `spectateNext` action, whose old hardcoded N this replaces) · `fullscreen` has **no key by default** (2026-12-10: it used to hardcode F, tactical's key, so one press threw a flashbang and toggled the screen; the automatic ask on match start (9.1 "Fullscreen") is the primary path, and a key bound to `fullscreen` in Controls toggles it: core/input routes it to `INPUT_ACTION` like `loadout`, and `core/fullscreen.js` subscribes to that — no key listener of its own). In `'game'` mode `preventDefault` is applied to
 every bound key. Listener phase, editable targets and which actions fire in which mode are pinned
 in 7.7.
@@ -5876,7 +5876,7 @@ included). Saved settings are migrated, never reset; for a profile saved before 
   `jump: ['Space', 'Wheel']` becomes `['Space', 'WheelDown']`, and `jump: ['Wheel']` becomes
   `['WheelDown', 'WheelUp']`.
 - `weapon3` (`Digit3`), `nextWeapon` (`WheelDown`), `prevWeapon` (`WheelUp`), `spectateNext`
-  (`KeyN` — a custom N elsewhere blocks it the same way), `inspect` (`KeyI`, also only when no other action holds it) and `ping` (`KeyT`, likewise), which such a
+  (`KeyN` — a custom N elsewhere blocks it the same way), `inspect` (`KeyI`, also only when no other action holds it) and `ping` (`Mouse1`/`KeyZ`, likewise), which such a
   profile has no entry for, get their default key only when no other action already holds it after
   the step above; otherwise they are left unbound (the Controls row says "Not bound"). A key the
   player had put on another action is never also given to a switch, which would swallow that

@@ -7,7 +7,7 @@ import { initMaps } from '../shared/maps/index.js';
 import { C2S, S2C, validateClientMessage, PROTOCOL_VERSION } from '../shared/protocol.js';
 import { PING_MAX_M, PING_ENEMY_M } from '../shared/constants.js';
 import { clampPingPoint, pingLabel, pingLine, pingOpacity } from '../shared/ping.js';
-import { ACTION_IDS, DEFAULT_BINDINGS, defaultBindings, bindingConflicts } from '../client/src/core/bindings.js';
+import { ACTION_IDS, DEFAULT_BINDINGS, defaultBindings, bindingConflicts, migrateBindingDefaults } from '../client/src/core/bindings.js';
 import { gamepadFrame } from '../client/src/input/math.js';
 import { TOUCH_GLYPHS } from '../client/src/input/touchControls.js';
 import { Connection, PING_LIMIT } from '../server/connection.js';
@@ -65,10 +65,18 @@ test('pure helpers: clamp to 80 m then to the bounds; labels and the through-wal
 
 test('the ping action: KeyT by default and free, a touch glyph, and the pad\u2019s D-pad right', () => {
   assert.ok(ACTION_IDS.includes('ping'));
-  assert.deepEqual(DEFAULT_BINDINGS.ping, ['KeyT']);
+  assert.deepEqual(DEFAULT_BINDINGS.ping, ['Mouse1', 'KeyZ']);
   for (const [action, codes] of Object.entries(DEFAULT_BINDINGS)) {
-    if (action !== 'ping') assert.ok(!codes.includes('KeyT'), `KeyT is free of ${action}`);
+    if (action !== 'ping') assert.ok(!codes.includes('Mouse1') && !codes.includes('KeyZ'), `the ping keys are free of ${action}`);
   }
+  // The v10 one-time move: exact old defaults migrate, a player's own list never does.
+  const old = { ...defaultBindings(), ping: ['KeyT'], chat_team: ['KeyY'], inspect: ['KeyI'] };
+  const moved = migrateBindingDefaults(old);
+  assert.deepEqual([moved.ping, moved.chat_team, moved.inspect], [['Mouse1', 'KeyZ'], ['KeyU'], ['KeyI', 'KeyY']]);
+  const own = { ...old, ping: ['KeyT', 'KeyX'], chat_team: [] };
+  assert.deepEqual([migrateBindingDefaults(own).ping, migrateBindingDefaults(own).chat_team], [['KeyT', 'KeyX'], []]);
+  const blocked = { ...old, reload: ['KeyZ'] };
+  assert.deepEqual(migrateBindingDefaults(blocked).ping, ['KeyT'], 'a held new code keeps the old ping key');
   assert.deepEqual(bindingConflicts(defaultBindings()), {}, 'the defaults stay disjoint');
   assert.ok(TOUCH_GLYPHS.ping?.length > 0, 'the touch button has a glyph');
   const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
