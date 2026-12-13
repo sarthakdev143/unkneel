@@ -217,9 +217,48 @@ Define 4 fixed machine coordinates matching `graveyard.js`. On `C2S.VENDING_BUY`
 
 ---
 
-## 9. Milestone & Verification Gate (Run After Each Step)
+## 9. 3D Visuals, Scoreboard, Mobile Touch & Anti-Cheat Compatibility
+
+### 9.1 Distinct 3D Zombie Silhouettes (Zero Heavy Assets, HD 4000 Safe)
+Reuse the existing character rig in `client/src/entities/remotePlayers.js` (no external `.glb` bloat; stay under CrazyGames' `1,500`-file limit):
+- `shambler`: pale ash skin tint, hunched neck, standard `1.0x` scale.
+- `sprinter`: `0.92x` height, forward lean pitch (`+0.35 rad`), glowing `#ff3b30` eyes.
+- `bloater`: `1.25x` torso width, pulsing `#44ff66` emissive chest/belly core.
+- `phantom`: `transparent: true, opacity: 0.12` (snaps to `0.95` inside UV Floodlight cone).
+- `screamer`: `1.05x` height, pulsing `#c060ff` collar ring that expands on sonic shriek.
+- `undertaker`: `1.45x` uniform scale, dark iron armour tint, glowing `#ff9f2e` lantern-core on shoulder.
+
+### 9.2 Scoreboard, Post-Match & Mobile Touch
+- **Scoreboard (`client/src/ui/hud/scoreboard.js`):** In `MODE.ZOMBIES`, display a single **Survivors (Team 1)** table (`Kills · Headshots · Revives · Scrap`) and hide Team 2 AI zombie rows.
+- **Post-Match (`screenPostmatch.js`):** Show `WAVE REACHED`, `SURVIVAL TIME`, `ZOMBIES ELIMINATED`, and `REVIVES`, awarding XP scaled by wave reached.
+- **Mobile Touch:** Show a context-sensitive `[REVIVE]` / `[VENDING]` touch button (`>= 44 px` target) whenever within `2.5 m` of a downed teammate or `3.2 m` of a Vending Machine.
+
+### 9.3 Anti-Cheat & PVS Compatibility (Critical!)
+- **`server/anticheat.js`:** Multiply allowed max fire-rate & move-speed ceilings by the player's active `PERK_BIT.OVERCLOCK` (`1.47x` fire rate) and `PERK_BIT.PHANTOM_SODA` (`1.25x` speed) so legitimate perked players are **never** false-flagged!
+- **`server/pvs.js`:** In `MODE.ZOMBIES`, cull any zombie entity `> 22 m` away from the player (beyond the `#030508` fog wall) so wallhack clients cannot see spawn graves in the fog.
+
+---
+
+## 10. Exact 12-Step Execution Order (For Implementation Agent)
+1. Update `docs/CONTRACT.md` + `shared/types.js` + `shared/constants.js` + `server/validate.js` → run `tests/shared-contract.test.js`.
+2. Build `shared/maps/graveyard.js` + register in `shared/maps/index.js` → run `tests/shared-reach.test.js tests/shared-builder.test.js`.
+3. Add `hydra` RPG + `PERK_BIT` modifiers (`OVERCLOCK`, `OVERKILL`, `PHANTOM_SODA`) to `shared/weapons.js` & `shared/sim/weaponSim.js` → run `tests/sim-weapons.test.js tests/sim-movement.test.js`.
+4. Implement `server/modes/zombies.js` & `server/zombies.js` (6 archetypes, waves, scrap, vending validation) + wire `server/revive.js` unlimited revives.
+5. Update `server/anticheat.js` (perk ceilings) & `server/pvs.js` (`22 m` fog cull) → run `tests/server-anticheat.test.js tests/server-pvs.test.js`.
+6. Build `client/src/render/flashlight.js` (proximity flicker + UV Floodlight) & `client/src/entities/vendingMarker.js`.
+7. Update `client/src/entities/remotePlayers.js` for the 6 zombie silhouettes & `Phantom` UV reveal.
+8. Add Nuke shockwave/whiteout, Cryo ring, Bloater spore cloud & Hellfire embers in `client/src/fx/zombiesFx.js` + `blasts.js`.
+9. Upgrade Demolition (`bombMarker.js` sparks/unfolding/embers) & Stronghold (`siteMarker.js` relocation chevrons).
+10. Build `client/src/audio/zombieAudio.js` & extend `wiring.js` (spatial rasps, heartbeat, action vocals across all modes).
+11. Build `client/src/ui/hud/zombies.js`, `hudZombies.css`, radial action gauges (`objective.js`, `hudBomb.css`), `panelVending.js` (`vending.css`), and scoreboard/mobile touch hooks → run `tests/type-system.test.js tests/hud-widgets.test.js tests/uishell-frame-fit.test.js`.
+12. Add 3-Match Mystery Supply Drop & Weapon Mastery badges in `server/accounts/` & `panelProfile.js`, then run `npm run build` and verify `>= 30 FPS` 1%-low on Low preset.
+
+---
+
+## 11. Milestone & Verification Gate (Run After Each Step)
 1. **Contract & Map:** `node --test tests/shared-contract.test.js tests/shared-reach.test.js tests/shared-builder.test.js`
 2. **Sim & Weapons:** `node --test tests/sim-weapons.test.js tests/sim-movement.test.js`
-3. **UI & Type System:** `node --test tests/type-system.test.js tests/hud-widgets.test.js tests/uishell-frame-fit.test.js`
-4. **Objective & Marker Integrity:** `node --test tests/objective-markers.test.js tests/bomb-legibility.test.js`
-5. **Live Build & Smoke:** `npm run build` (must stay `< 1,500` total dist files and `>= 30 FPS` 1%-low on Low preset).
+3. **Security & Anti-Cheat:** `node --test tests/server-anticheat.test.js tests/server-pvs.test.js`
+4. **UI & Type System:** `node --test tests/type-system.test.js tests/hud-widgets.test.js tests/uishell-frame-fit.test.js`
+5. **Objective & Marker Integrity:** `node --test tests/objective-markers.test.js tests/bomb-legibility.test.js`
+6. **Live Build & Smoke:** `npm run build` (must stay `< 1,500` total dist files and `>= 30 FPS` 1%-low on Low preset).
