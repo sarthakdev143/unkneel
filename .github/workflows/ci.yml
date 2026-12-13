@@ -36,7 +36,11 @@ jobs:
       - name: Production build
         run: npx vite build
       - name: Full test suite
-        run: node --test --test-concurrency=2 tests/*.test.js
+        # --test-force-exit: on Linux a couple of test files' processes linger on open handles
+        # after their tests pass (2026-12-13: the suite ran clean for ~2.5 min, then two files
+        # never exited and starved the queue until the 45 min job timeout). Force-exit ends a
+        # file's process once its tests are done; a genuinely hung test still times out the job.
+        run: node --test --test-concurrency=2 --test-force-exit tests/*.test.js
 
   browser:
     needs: test
