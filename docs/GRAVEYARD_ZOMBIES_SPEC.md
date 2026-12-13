@@ -255,7 +255,41 @@ Reuse the existing character rig in `client/src/entities/remotePlayers.js` (no e
 
 ---
 
-## 11. Milestone & Verification Gate (Run After Each Step)
+## 11. Whole-Game Bug Fixes, Gunplay Realism, Crawling & AAA Roadmap
+
+### 11.1 Critical Gameplay Bugs to Fix
+1. **Enemies Randomly Disappearing (`server/pvs.js`):**
+   - **Root Cause:** Strict single-ray PVS occlusion culling drops an enemy player the instant their center ray grazes a crate/doorframe.
+   - **Fix:** Check multi-point visibility (head, left/right shoulders, feet) with `+1.2 m` bounding padding AND add a `180 ms` linger hysteresis before culling an enemy that just stepped behind cover. Enemies never pop out mid-peek, while cross-map wallhacks remain blocked.
+2. **Map & Team Bias (`Drydock` & `Crown`):**
+   - **Map Rotation (`server/roomManager.js`):** Replace fixed `defaultMapId()` start with a shuffled/random map index across all 7 selectable maps (`drydock`, `sandhaven`, `railyard`, `cordon`, `bluestone`, `foundry`, `beacon`) on server boot and Quick Play room creation.
+   - **Team Assignment (`server/room.js`):** Randomize initial team (`Crown` vs `Unbowed`) for solo players when teams are tied (`50/50` coin flip instead of always placing the first human on `Crown`).
+
+### 11.2 Realistic Gunplay, Recoil Differentiation & Combat Juice
+- **Distinct Per-Weapon Recoil & Handling (`shared/weapons.js`, `shared/sim/weaponSim.js`):**
+  - Give every weapon class a unique recoil signature instead of uniform kick:
+    - **SMGs (`Vesper-9`, `Mantis .45`):** Fast fire rate, low vertical climb, snappy horizontal jitter, rapid ADS.
+    - **Rifles (`KR-7`, `Warden-H`):** Distinct 3-shot burst climb followed by controllable horizontal drift.
+    - **Shotguns (`Hammer-12`, `Cinder-12`):** Heavy camera punch + upward kick + tight pellet spread in ADS.
+    - **Snipers (`Longbow .338`, `Meridian .300`):** Scope sway while standing, heavy bolt-cycle kick, crisp recovery.
+    - **LMG (`Bulwark`):** Sustained-fire climb that stabilizes slightly after round 6.
+- **First-Person Feel & Smoothness (`client/src/view/`, `client/src/fx/`):**
+  - Weapon inspect (`I` / `Y`), subtle strafe/sprint tilt, landing compression dip, ejected brass shells (`shells.js`), surface-aware impact sparks/dust (`decals.js`), and rim-lit enemy silhouettes so players never disappear into dark corners.
+  - **Dynamic Resolution Scaling:** Step render scale (`1.0 → 0.85 → 0.70`) automatically when frame time exceeds budget to keep Intel HD 4000 & mobile smooth and cool.
+
+### 11.3 Crawling When Knocked (All Modes with Revive)
+- Update `shared/sim/movement.js` & `server/revive.js` so `PlayerState.downed` allows **crawling at `1.2 m/s`** (`eyeHeight = 0.55 m`, crouch/prone collision hull) instead of locking the player in place!
+- Downed players can crawl behind cover toward teammates and still fire their sidearm while bleeding out (`15 s`).
+- Update `client/src/entities/remotePlayers.js` to render a clear prone/crawling 3rd-person pose when `downed === true`.
+
+### 11.4 Additional AAA CTO Recommendations
+- **3D Tactical Ping System (`Middle Mouse` / `Z`):** Context-sensitive world ping (`ENEMY HERE`, `DEFEND SITE`, `NEED REVIVE`) visible to teammates without needing voice chat.
+- **Killcam & Play of the Match Polish:** Slow-motion final-kill / Play of the Match camera with clean HUD banner.
+- **Audio & UI Outside the Match:** Richer weapon-fire bass/crack layering, surface-aware footsteps (concrete/metal/gravel/wood), animated Supply Drop crate opening in `panelProfile.js`, and cleaner post-match progression breakdown.
+
+---
+
+## 12. Milestone & Verification Gate (Run After Each Step)
 1. **Contract & Map:** `node --test tests/shared-contract.test.js tests/shared-reach.test.js tests/shared-builder.test.js`
 2. **Sim & Weapons:** `node --test tests/sim-weapons.test.js tests/sim-movement.test.js`
 3. **Security & Anti-Cheat:** `node --test tests/server-anticheat.test.js tests/server-pvs.test.js`
