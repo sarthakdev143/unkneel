@@ -22,10 +22,14 @@ const _hit = createRayHit();
 export function canSeePlayer(match, viewer, target) {
   if (!viewer || !target || !target.hasEntity) return false;
   if (viewer === target) return true;
+  // Fail closed: a viewer with no entity is not in the world yet (still loading), so there is
+  // nothing they may legitimately see — and seating an unloaded connection must not feed it
+  // everyone's rows. (Dead players keep their entity and are unaffected.)
+  if (!viewer.hasEntity) return false;
   if (match.mode?.hasTeams && viewer.state.team === target.state.team) return true;
   if (target.wanted) return true;
   if (match.time < target.firingUntil) return true;
-  if (!viewer.hasEntity || !match.world) return true;
+  if (!match.world) return true;
 
   const dx = target.state.x - viewer.state.x;
   const dy = target.state.y - viewer.state.y;

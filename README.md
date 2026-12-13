@@ -2,11 +2,15 @@
 
 UNKNEEL is a multiplayer tactical first-person shooter that runs in a desktop browser. One
 person starts the server, shares a link, and 2 to 12 players (optionally padded with bots) are in a
-match a few seconds later: Team Deathmatch or Free-For-All, ten weapons, grenades, loadouts,
-killstreaks, a lobby with chat, and an end-of-match scoreboard.
+match a few seconds later: Classic (team deathmatch with revive), Deathmatch, Demolition or
+Stronghold; eleven weapons, grenades, loadouts, killstreaks, a lobby with chat, and an
+end-of-match scoreboard.
 
-Everything is original and generated in code at load time: models, textures, sounds, maps. There
-are no accounts, no database, no telemetry and no requests to anyone but your own server.
+Everything is original and generated in code at load time: models, textures, sounds, maps.
+Accounts are optional (play as a guest, or sign in with Google); progress lives in a SQLite
+database on the host (`DATA_DIR`, see below). The only telemetry is anonymous daily funnel
+counters in that same database — no third-party requests, and no requests to anyone but your
+own server (plus Google sign-in, when you use it).
 
 ## Requirements
 
@@ -81,15 +85,14 @@ their last motion for up to 100 ms, then hold still until the updates arrive. Me
 messages (a rough mobile link): 231 ms ping, other players drawn 190 ms in the past and moving on
 extrapolation for 3% of frames, and 34 small corrections to your own position, the largest 14 cm.
 
-What a full room costs, measured with `node tools/loadtest.mjs` (12 players on Drydock, server
-on a laptop CPU):
+What a full room costs, measured with `node tools/load-test.mjs` (12 clients on loopback, server
+on a laptop CPU; `docs/performance-2026-12-12.md`):
 
 | | |
 | --- | --- |
-| Server CPU | 3 to 6% of one core (0.5 to 0.8 ms per 60 Hz tick; under 5 ms at p99) |
-| Download per player | about 180 kbit/s |
-| Upload per player | about 17 kbit/s |
-| Host's upload | about 2 Mbit/s for 11 friends while the host also plays on that machine |
+| Server CPU | one 60 Hz tick p95 1.43 ms / p99 1.87 ms for a full 12-player match |
+| Download per player | about 4.3 KB/s (about 35 kbit/s): binary delta snapshots averaging 149 bytes |
+| Host's upload | about 0.63 Mbit/s total for a full room of 12 |
 | World updates | 30 a second; on a Windows host 17 to 50 ms apart instead of an even 33 (the system timer ticks every 16 ms), which the 100 ms of interpolation absorbs |
 
 So any connection that streams video can play, and a home connection can host a full room if its
@@ -284,25 +287,26 @@ Set through environment variables:
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `3000` | TCP port for the page and the WebSocket. |
-| `HOST` | all interfaces | Address to bind, e.g. `127.0.0.1` behind a local reverse proxy. |
+| `HOST` | all interfaces (loopback when `TRUST_PROXY` is on) | Address to bind, e.g. `127.0.0.1` behind a local reverse proxy. With proxy trust on and no `HOST`, the server binds loopback only: the proxy/tunnel is its only caller, so the origin is not also reachable unproxied on the LAN. |
 | `MAX_CONNECTIONS` | `512` | Sockets accepted at once. |
 | `TRUST_PROXY` | off | `1`: believe `X-Forwarded-For` (and `X-Forwarded-Proto`, `X-Forwarded-Host`) from a proxy or tunnel on this machine. A list of addresses: also from those proxies. See the reverse proxy notes. |
 | `PROXY_HOPS` | `1` | How many proxies stand in front of the server (which entry of `X-Forwarded-For` is the player). |
 | `DATA_DIR` | `data/` in the project | Where the accounts database (`breachline.db`) and the generated session secret live. |
 | `GOOGLE_CLIENT_ID` | not set | The Google OAuth client id for "Sign in with Google". Not set: the button says sign-in is not set up. |
-| `SESSION_SECRET` | generated | Signs guest and session tokens; at least 32 characters. Not set: a random one is written to `DATA_DIR/session-secret` (with a warning in production). |
+| `SESSION_SECRET` | generated | Signs guest and session tokens; at least 32 characters with at least 10 distinct ones (in production a degenerate secret like 40 identical characters is refused). Not set: a random one is written to `DATA_DIR/session-secret` (with a warning in production). |
 | `BMC_WEBHOOK_SECRET` | not set | The Buy Me a Coffee webhook secret. Not set: the webhook answers 503. |
 | `BMC_PAGE_URL` | not set | Your Buy Me a Coffee page, for the optional "Support the game" link. |
 | `DEV_LOGIN` | off | `1`: `?devlogin=<name>` test accounts, for local testing. Ignored with `NODE_ENV=production`. Never on a server others can reach. |
 | `NODE_ENV` | not set | `production` keeps test sign-in off even with `DEV_LOGIN=1`, and acknowledges BMC test events without giving the badge. |
 
-All of them can live in a `.env` file in the folder you start the server from (`.env.example`
-lists them); variables already set in the environment win.
+All of them can live in a `.env` file in the folder you start the server from, or — when that
+folder has none — in a `.env` beside `DATA_DIR` (`.env.example` lists them); variables already
+set in the environment win.
 
 Fixed limits: 64 rooms, 12 players per room; per remote address 32 connections, 4 open rooms,
 12 new rooms and 16 joins a minute (connections from the machine itself are not counted unless
-`TRUST_PROXY` tells the server who is behind them). `GET /healthz` answers `200 ok` for
-monitoring. `GET /lan.json` lists the server's network addresses, and answers only a browser on
+`TRUST_PROXY` tells the server who is behind them). `GET /healthz` answers `200` with live
+state as JSON (`status`, `rooms`, `build`) for monitoring. `GET /lan.json` lists the server's network addresses, and answers only a browser on
 the server's own machine (at `localhost`, not through a proxy or tunnel): the lobby's invite
 link uses it so a host playing at `localhost` hands out an address friends can open.
 `GET /robots.txt` and `GET /sitemap.xml` are written for whatever address the server is reached
@@ -367,8 +371,11 @@ while `BMC_PAGE_URL` is not set.
 ### Data and backups
 
 Accounts and progress live in `DATA_DIR/breachline.db` (SQLite) plus its `-wal` file; the
-generated session secret is `DATA_DIR/session-secret`. To back up, copy the folder while the
-server is stopped, or take a live copy with `sqlite3 data/breachline.db ".backup backup.db"`.
+generated session secret is `DATA_DIR/session-secret`. **Back up with `npm run backup`**
+(`tools/backup.mjs`): it reads through the WAL with `VACUUM INTO`, integrity-checks the copy
+and keeps the newest 14 in `backups/`. Copying just `breachline.db` while the server runs
+silently loses everything still in the `-wal` — recent accounts included. Schedule the backup
+daily (and copy `session-secret` with it: without it every signed token dies with the disk).
 With Docker, mount the folder: `-v ./data:/app/data` (the Compose snippet above does).
 
 ## Controls

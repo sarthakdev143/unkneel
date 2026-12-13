@@ -1,6 +1,8 @@
 # CI for UNKNEEL: the full test suite and the production build run on GitHub's runners instead of the
-# owner's laptop (which also hosts the live game and has little RAM). Every push to a work branch runs it;
-# main is shipped by hand after review, so it is not re-run on push. Builders read the result with
+# owner's laptop (which also hosts the live game and has little RAM). Every push runs it — main
+# included: main is shipped by hand after review, which is exactly why the shipping branch must be
+# gated too (it was exempt until 2026-12-13, so merged code players received had no required green
+# run). A red main means: do not deploy. Builders read the result with
 #   gh run watch   or   gh run list --branch <branch> --limit 1
 #
 # The `browser` job then runs the in-browser checks (tools/*-check.mjs, tools/portal-qa.mjs), one runner
@@ -11,7 +13,6 @@
 name: ci
 on:
   push:
-    branches-ignore: [main]
   workflow_dispatch:
     inputs:
       checks:

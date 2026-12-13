@@ -237,7 +237,7 @@ test('HEAD, conditional requests and other methods', async () => {
   assert.equal(plainWs.headers.upgrade, 'websocket');
   const health = await raw('/healthz');
   assert.equal(health.status, 200);
-  assert.equal(health.body.toString(), 'ok');
+  assert.equal(JSON.parse(health.body.toString()).status, 'ok', 'a started server reports state, not a bare ok');
   assert.equal(health.headers['cache-control'], 'no-store');
   assert.equal((await raw('/healthz', { method: 'HEAD' })).body.length, 0);
 });

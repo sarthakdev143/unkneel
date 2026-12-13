@@ -10,6 +10,9 @@ import { KNIFE_WIRE_INDEX } from '../shared/weapons.js';
 
 let server;
 const sockets = new Set();
+// These are wire-protocol tests (everybody sees everybody), not PVS tests — culling has its own
+// (tests/server-pvs.test.js). startServer now defaults PVS on; opt this file's server out.
+process.env.PVS_CULL = '0';
 
 before(async () => {
   server = await startServer({ port: 0, quiet: true });
@@ -67,7 +70,10 @@ async function greeted() {
 test('healthz answers and unknown assets are 404', async () => {
   const ok = await fetch(`http://127.0.0.1:${server.port}/healthz`);
   assert.equal(ok.status, 200);
-  assert.equal(await ok.text(), 'ok');
+  const health = JSON.parse(await ok.text());
+  assert.equal(health.status, 'ok');
+  assert.equal(typeof health.rooms, 'number', 'healthz reports live room count, not a bare ok');
+  assert.equal(typeof health.build, 'string', 'and the build being served');
   const missing = await fetch(`http://127.0.0.1:${server.port}/assets/nope.js`);
   assert.equal(missing.status, 404);
   const page = await fetch(`http://127.0.0.1:${server.port}/some/deep/link`);
@@ -249,6 +255,24 @@ test('over a socket a cmd with slot 2 draws the knife, which the others see; slo
   assert.equal(seen, KNIFE_WIRE_INDEX, 'a held knife is KNIFE_WIRE_INDEX to everyone else');
 
   assert.ok(await hold(7, (s) => s.slot === 0 && s.nextSlot === -1 && s.switchTimer <= 0), 'slot 7 is decoded as 0: back to the primary');
+  host.ws.close();
+  guest.ws.close();
+  await host.closed;
+  await guest.closed;
+});
+
+test('chat and callsigns are profanity-masked by the server before relay (a raw socket cannot bypass it)', async () => {
+  const host = await greeted();
+  host.send(encode(C2S.CREATE_ROOM, { name: 'shit', settings: { mapId: 'testrange', botCount: 0, mode: 'ffa' } }));
+  const created = await host.next(S2C.ROOM_STATE);
+  assert.equal(created.room.players[0].name, '****', 'the callsign itself is masked in room state');
+  const guest = await greeted();
+  guest.send(encode(C2S.JOIN_ROOM, { name: 'Guest', code: created.room.code }));
+  await guest.next(S2C.ROOM_STATE);
+  guest.send(encode(C2S.CHAT, { text: 'gg shit, Harriet f***ing gg' }));
+  let chat = await host.next(S2C.CHAT);
+  while (chat.from === 0) chat = await host.next(S2C.CHAT);
+  assert.equal(chat.text, 'gg ****, Harriet f***ing gg', 'profane words masked whole, names the filter is tuned to spare untouched');
   host.ws.close();
   guest.ws.close();
   await host.closed;

@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { musicManifest } from './tools/music.mjs';
 import { fillTokens } from './shared/siteTokens.js';
@@ -15,6 +15,15 @@ import { assetPreloadScript } from './client/src/world/assetPreload.js';
 import { QUALITY } from './client/src/render/quality.js';
 
 const SERVER_PORT = Number(process.env.PORT || 3000);
+
+// Portal build (`npm run build:portal`, tools/portal-build.mjs sets UNKNEEL_PORTAL_BUILD=1): the
+// bundle is uploaded to the portal's CDN and served from a path nobody here controls, so every
+// asset URL must be relative, the site tokens are baked in (no game server fills them per
+// request), and the game server is named by UNKNEEL_PORTAL_SERVER (a fixed https origin, e.g.
+// the deployed workers.dev host — the meta endpoint.js reads). The normal build is untouched.
+const PORTAL_BUILD = process.env.UNKNEEL_PORTAL_BUILD === '1';
+const PORTAL_SERVER = process.env.UNKNEEL_PORTAL_SERVER || '';
+const ASSET_PREFIX = PORTAL_BUILD ? './' : '/';
 
 // index.html names its own origin and the game with placeholders that the game server fills in
 // per request (fillTokens, shared/siteTokens.js) and the build keeps as they are. The dev server
@@ -39,6 +48,48 @@ const siteTokensInDev = {
     });
   },
 };
+
+/**
+ * Portal build only: bake the site tokens into index.html and site.webmanifest (no game server
+ * fills them per request on a portal CDN), relativise the origin-rooted social tags, and name
+ * the game server when UNKNEEL_PORTAL_SERVER is set (endpoint.js reads that meta).
+ */
+function portalTokens() {
+  let outDir = resolve(import.meta.dirname, 'dist');
+  return {
+    name: 'portal-tokens',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    buildStart() {
+      if (!PORTAL_BUILD) return;
+      if (!PORTAL_SERVER) this.warn('portal build without UNKNEEL_PORTAL_SERVER: the uploaded page will try its own host at /ws and fail to find the game');
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        if (!PORTAL_BUILD) return html;
+        let out = fillTokens(html, '');
+        out = out
+          .replaceAll('content="/og-image.jpg"', 'content="og-image.jpg"')
+          .replaceAll('"image": "/og-image.jpg"', '"image": "og-image.jpg"')
+          .replace('href="/"', 'href="./"')
+          .replace('href="/favicon.svg"', 'href="./favicon.svg"')
+          .replaceAll('"url": "/"', '"url": "./"');
+        if (PORTAL_SERVER) out = out.replace('</head>', `  <meta name="unkneel-server" content="${PORTAL_SERVER}">\n  </head>`);
+        return out;
+      },
+    },
+    // Public-dir files are copied outside the bundle, so the manifest's tokens are filled on
+    // disk after the write (the game server does the same per request in a normal deploy).
+    closeBundle() {
+      if (!PORTAL_BUILD) return;
+      const file = resolve(outDir, 'site.webmanifest');
+      if (existsSync(file)) writeFileSync(file, fillTokens(readFileSync(file, 'utf8'), ''));
+    },
+  };
+}
 
 /**
  * One chunk per folder boot always loads, so the many small dynamic imports
@@ -95,7 +146,7 @@ function bootPreloads() {
         // 3.9 s late). Preloaded with the boot chunks.
         for (const chunk of chunks) {
           if (!/[\\/]client[\\/]src[\\/]world[\\/]assetCodec\.js$/.test(chunk.facadeModuleId || '')) continue;
-          const href = `/${chunk.fileName}`;
+          const href = `${ASSET_PREFIX}${chunk.fileName}`;
           if (seen.has(href) || html.includes(`href="${href}"`)) continue;
           seen.add(href);
           tags.push({ tag: 'link', injectTo: 'head', attrs: { rel: 'modulepreload', crossorigin: true, href } });
@@ -106,7 +157,7 @@ function bootPreloads() {
           for (const file of [chunk.fileName, ...(chunk.imports || [])]) {
             const item = byName.get(file);
             if (!want(item)) continue;
-            const href = `/${file}`;
+            const href = `${ASSET_PREFIX}${file}`;
             if (seen.has(href) || html.includes(`href="${href}"`) || html.includes(`href='${href}'`)) continue;
             seen.add(href);
             tags.push({ tag: 'link', injectTo: 'head', attrs: { rel: 'modulepreload', crossorigin: true, href } });
@@ -175,9 +226,9 @@ function worldAssets() {
         for (const [rays, bytes] of Object.entries(a.light)) {
           const name = assetFileName(a.id, `light${rays}`, bytes);
           files.push({ fileName: name, source: bytes });
-          light[rays] = `/${name}`;
+          light[rays] = `${ASSET_PREFIX}${name}`;
         }
-        maps[a.id] = { mesh: `/${mesh}`, light };
+        maps[a.id] = { mesh: `${ASSET_PREFIX}${mesh}`, light };
       }
       // The default map as the client's boot finds it (initMaps, then the first selectable map), from the maps module
       // itself: an absolute URL, so the config's bundler cannot inline a copy whose map imports would not resolve (a
@@ -229,10 +280,12 @@ function precompressDist() {
 // Client lives in ./client, shared simulation code in ./shared (imported by
 // both the browser bundle and the Node server), production bundle in ./dist.
 export default defineConfig({
+  // Portal uploads are served from a path we do not control: relative asset URLs throughout.
+  base: PORTAL_BUILD ? './' : undefined,
   root: 'client',
   publicDir: 'public',
   // drop-in music: client/public/music/<slot>.<ext> -> music/manifest.json
-  plugins: [musicManifest(), brandSlots(), licencePages(), siteTokensInDev, bootPreloads(), worldAssets(), precompressDist()],
+  plugins: [musicManifest(), brandSlots(), licencePages(), siteTokensInDev, portalTokens(), bootPreloads(), worldAssets(), precompressDist()],
   // One dependency cache per dev-server port: several dev servers run side by
   // side on this machine, and a shared cache is rewritten under a running
   // server whenever another one discovers a new three/addons import.

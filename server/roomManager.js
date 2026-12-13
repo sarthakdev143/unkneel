@@ -14,6 +14,13 @@ import { Room } from './room.js';
 import { relayVoice } from './voiceRelay.js';
 import { pickMatch, BOT_RATING } from './accounts/rating.js';
 import { fromPortal } from './accounts/funnel.js';
+import { maskProfanity } from '../shared/wordFilter.js';
+
+/** A callsign as the server broadcasts it: sanitized, then profanity-masked (CONTRACT 9.14). */
+function cleanName(raw) {
+  const n = sanitizeName(raw);
+  return n ? maskProfanity(n) : n;
+}
 
 export const MAX_ROOMS = 64;
 /** Rooms one remote address may have open at once (addresses the server cannot tell apart are not counted). */
@@ -23,9 +30,12 @@ export const RECLAIM_QUIET_MS = 120000;
 /**
  * Newcomers' guided matches running at once on the server (6.1): past the cap a newcomer gets a
  * fresh room of their own with the recruit clamp instead (quickPlay), never a seat in somebody
- * else's public match. A guided room's slot is free the moment its match ends.
+ * else's public match. A guided room's slot is free the moment its match ends. Raised from 2 so a
+ * portal-launch surge of first-timers is guided, not just the first two: a guided room replaces
+ * the unguided recruit room the newcomer would get anyway, so the cap is a labelling limit, not
+ * extra matches.
  */
-export const MAX_GUIDED_ROOMS = 2;
+export const MAX_GUIDED_ROOMS = 8;
 const QUICK_PLAY_BOTS = 7;
 const PING_REFRESH_MS = 2000;
 const SLOW_TICK_MS = 500;
@@ -179,7 +189,7 @@ export class RoomManager {
   /** @returns {Room|undefined} the new room, or undefined after sending an `error` */
   create(conn, msg) {
     if (conn.roomCode) return conn.error(ERR.ALREADY_IN_ROOM);
-    const name = sanitizeName(msg.name);
+    const name = cleanName(msg.name);
     if (!name) return conn.error(ERR.NAME_INVALID);
     const result = applyRoomSettings(defaultRoomSettings(defaultMapId()), msg.settings || {}, availableMapIds());
     if (!result.ok) return conn.error(ERR.BAD_SETTINGS, `Invalid room settings (${result.error}).`);
@@ -194,7 +204,7 @@ export class RoomManager {
   /** @returns {Room|undefined} */
   join(conn, msg) {
     if (conn.roomCode) return conn.error(ERR.ALREADY_IN_ROOM);
-    const name = sanitizeName(msg.name);
+    const name = cleanName(msg.name);
     if (!name) return conn.error(ERR.NAME_INVALID);
     // Every attempt counts, found or not: hopping in and out of a room and guessing codes are both throttled.
     if (!this._mayJoin(conn)) return undefined;
@@ -284,7 +294,7 @@ export class RoomManager {
    */
   quickPlay(conn, msg) {
     if (conn.roomCode) return conn.error(ERR.ALREADY_IN_ROOM);
-    const name = sanitizeName(msg.name);
+    const name = cleanName(msg.name);
     if (!name) return conn.error(ERR.NAME_INVALID);
     if (!this._mayJoin(conn)) return undefined;
     this._squad(conn, msg);
@@ -384,7 +394,7 @@ export class RoomManager {
     if (!record || !record.onSummary) return;
     if (!this._mayJoin(conn)) return;
     room.touch(id);
-    const name = sanitizeName(msg.name) || record.name;
+    const name = cleanName(msg.name) || record.name;
     const loadout = msg.loadout || record.loadout;
     if (!room.openMatch()) {
       // PLAY AGAIN stays in the pool it was played in (a Demolition summary finds another Demolition match).

@@ -10,7 +10,7 @@
 import { EV } from '../../../shared/events.js';
 import { PHASE } from '../../../shared/constants.js';
 import { normalizeRoomCode, sanitizeName } from '../../../shared/protocol.js';
-import { maskProfanity } from './wordFilter.js';
+import { maskProfanity } from '../../../shared/wordFilter.js';
 import { readHomeMode } from '../core/homeMode.js';
 
 const ROOM_THROTTLE_MS = 250;

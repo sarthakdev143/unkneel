@@ -135,18 +135,17 @@ test('hit from behind: a recruit knows where from only after its hurtDelay, and 
   assert.ok(mean > (8 * Math.PI) / 180, `and not exactly (mean ${((mean * 180) / Math.PI).toFixed(0)} degrees off)`);
 });
 
-test('hit from behind: a veteran knows where from at once and exactly; a regular in between', () => {
-  const sen = hurtSenses('veteran', 3);
-  sen.hurt(9, 0, 1.6, 20, 1000, 0, 0);
-  assert.equal(sen.alertKind, ALERT.DAMAGE, 'at once');
-  assert.equal(sen.alertX, 0);
-  assert.equal(sen.alertZ, 20);
-  assert.equal(sen.hurtKnownAt, 1000);
+test('hit from behind: a veteran knows where from almost at once and almost exactly — a floor, never perfect; a regular in between', () => {
   const r = getSkill('regular');
   const v = getSkill('veteran');
   const c = getSkill('recruit');
-  assert.ok(v.hurtDelay === 0 && v.hurtDelayRand === 0 && v.hurtError === 0, 'veteran: as before');
+  assert.ok(v.hurtDelay > 0 && v.hurtDelay + v.hurtDelayRand < r.hurtDelay && v.hurtError > 0 && v.hurtError < r.hurtError, 'veteran: short delay, small error, never zero');
   assert.ok(r.hurtDelay > 0 && r.hurtDelay + r.hurtDelayRand < c.hurtDelay + c.hurtDelayRand && r.hurtError > 0 && r.hurtError < c.hurtError, 'regular: in between');
+  const sen = hurtSenses('veteran', 3);
+  sen.hurt(9, 0, 1.6, 20, 1000, 0, 0);
+  assert.ok(sen.hurtPendingAt >= 1060 && sen.hurtPendingAt <= 1100, `placement waits out the veteran delay (${sen.hurtPendingAt})`);
+  const off = Math.atan2(Math.abs(sen.pendingX), sen.pendingZ);
+  assert.ok(off <= v.hurtError + 1e-9, `direction within hurtError (${(off * 180) / Math.PI} degrees)`);
 });
 
 // ---- grenades: only the ones it saw or heard.

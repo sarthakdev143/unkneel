@@ -49,7 +49,7 @@ and the v3 SDK script itself:
   the session starts on the low preset unless the player chose one (Ultra starts on auto).
 - A signed-in CrazyGames user plays under their username (cut to 16 characters, `NAME_MAX`).
 - `muteAudio` mutes the game; `disableChat` hides chat; chat and callsigns pass a profanity filter
-  (`client/src/platform/wordFilter.js`), tuned to miss a word rather than mask a real name (Harshit,
+  (`shared/wordFilter.js`, tuned to miss a word rather than mask a real name (Harshit,
   Yamashita, Nazir, Wankhede, Slutsky pass; a clean list of names from many languages is tested).
 - No Google sign-in, no Buy Me a Coffee link, no Profile Invite page, no off-platform invite link, no
   leave-page prompt, no game-requested fullscreen.
@@ -62,10 +62,16 @@ and the v3 SDK script itself:
 
 ### Known CrazyGames gaps
 
-- **Delivery.** Submit the game as an iframe URL (`https://unkneel.pages.dev/?portal=crazygames`).
-  An uploaded build does not work yet: Vite emits root-absolute asset paths (CrazyGames requires
-  relative ones), `index.html` keeps site tokens the server fills per request, and the game server's
-  address comes from a meta tag the Worker injects per request (the quick tunnel changes address).
+- **Delivery.** Two paths. (a) Iframe URL (`https://unkneel.pages.dev/?portal=crazygames`), which
+  works today. (b) Uploaded build since 2026-12-13: `UNKNEEL_PORTAL_SERVER=https://<fixed public
+  server origin> npm run build:portal` (`tools/portal-build.mjs`) emits relative asset URLs
+  (`base: './'` + plugin prefixes), bakes the site tokens into `index.html`/`site.webmanifest`,
+  names the server in a `<meta name="unkneel-server">` (point it at the fixed workers.dev host —
+  the quick-tunnel address rotates and must never be baked in), and skips precompressed siblings.
+  Caveats of the uploaded build: HTTP account routes (`/api/...`, incl. the leaderboard) are
+  same-origin and there is no CORS, so over the socket guests play fully but those HTTP calls
+  fail soft in-portal; and the bundle is ~1,340 files (1,035 of them audio) against the
+  1,500-file cap — trim unused audio variants before uploading if the cap tightens.
 - **Full Launch account integration** (not done): `getUserToken()` checked on the server against
   CrazyGames' JWKS and the game's id, progress keyed by the CrazyGames `userId`. Guest progress is kept
   today by the game's own guest token in the frame's storage. Usernames longer than 16 characters are

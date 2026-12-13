@@ -1,10 +1,10 @@
-// The portal chat and callsign filter (client/src/platform/wordFilter.js, CONTRACT 9.14): CrazyGames
+// The portal chat and callsign filter (shared/wordFilter.js, CONTRACT 9.14): CrazyGames
 // requires chat moderation, at least a profanity filter. A word it knows is masked whole, with the
 // text's length and every other character kept; ordinary words and real names that merely contain
 // one are not. It runs on every callsign, so a missed word is better than a masked name.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { maskProfanity } from '../client/src/platform/wordFilter.js';
+import { maskProfanity } from '../shared/wordFilter.js';
 
 const masked = (word) => '*'.repeat(word.length);
 

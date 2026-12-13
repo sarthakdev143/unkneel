@@ -594,10 +594,10 @@ export function createAccounts({
           guestRow = null;
         }
       }
-      if (!guestId) {
-        guestId = newGuestId();
-        reply.guestToken = signGuest(secret, guestId);
-      }
+      if (!guestId) guestId = newGuestId();
+      // Always (re)mint: a returning guest's token rotates to the dated form (and a legacy
+      // undated token is upgraded), so the one in localStorage is never older than this hello.
+      reply.guestToken = signGuest(secret, guestId);
       const gid = guestId;
       const sessionId = conn.sessionProfileId > 0 ? conn.sessionProfileId : 0;
       const today = utcDay(now);

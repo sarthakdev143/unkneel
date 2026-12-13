@@ -1,7 +1,10 @@
-// The portal profanity filter (CONTRACT 9.14). CrazyGames requires chat moderation, at minimum a
+// The profanity filter (CONTRACT 9.14). CrazyGames requires chat moderation, at minimum a
 // profanity filter (docs.crazygames.com/requirements/multiplayer/), and the callsigns players see
-// are free text too. Part of the CrazyGames chunk (platform/crazygames.js), so the normal site never
-// downloads this list.
+// are free text too. Enforced server-side (server/room.js chat, server/roomManager.js callsigns,
+// server/accounts/http.js profile names) so a raw socket client cannot bypass it the way it could
+// the old client-only filter; the CrazyGames chunk (client/src/platform/crazygames.js) also masks
+// locally. Deliberately NOT imported by shared/protocol.js: the normal site must not download
+// this list in its first-load chunk (tests/build-size.test.js).
 //
 // A word is a run of letters and digits (with @ and $ as letters). Only a word with a letter is
 // read; it is lowercased, its accents dropped and its digit spellings undone (sh1t, a55), and then

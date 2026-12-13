@@ -7,6 +7,7 @@
 // and stay under 30 requests a minute per address.
 
 import { sanitizeName } from '../../shared/protocol.js';
+import { maskProfanity } from '../../shared/wordFilter.js';
 import { SILENT_LOG } from '../log.js';
 import { clientAddress, sameOrigin, secureRequest, parseProxyTrust } from '../address.js';
 import { SlidingWindow } from '../limits.js';
@@ -187,7 +188,8 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
     const g = await guarded(req, res);
     if (!g.ok) return true;
     const { name, guest } = g.body;
-    const clean = typeof name === 'string' ? sanitizeName(name) : null;
+    const dirty = typeof name === 'string' ? sanitizeName(name) : null;
+    const clean = dirty ? maskProfanity(dirty) : dirty;
     if (!clean || !optionalString(guest, GUEST_MAX)) return sendJson(res, 400, { error: 'fields' });
     if (!accounts.store) return sendJson(res, 503, { error: 'unavailable' });
     try {

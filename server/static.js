@@ -242,14 +242,14 @@ async function statFile(file) {
 
 /**
  * @param {string} distDir folder that holds index.html and assets/
- * @param {{lanLinks?: () => string[], proxyTrust?: import('./address.js').ProxyTrust, gameName?: ReadonlyArray<string>}} [opts] lanLinks: the
+ * @param {{lanLinks?: () => string[], proxyTrust?: import('./address.js').ProxyTrust, gameName?: ReadonlyArray<string>, health?: (() => Record<string, unknown>) | null}} [opts] lanLinks: the
  *   addresses other machines on the network can open the game at (`/lan.json`, answered only to a
  *   browser on this machine); proxyTrust: whose X-Forwarded-Proto / X-Forwarded-Host name the
  *   page's origin (address.js; default: nobody's); gameName: the name's two halves (tests only;
- *   default GAME_NAME_PARTS)
+ *   default GAME_NAME_PARTS); health: live state for /healthz (default null: a bare 'ok')
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<void>}
  */
-export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxyTrust(undefined), gameName = GAME_NAME_PARTS } = {}) {
+export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxyTrust(undefined), gameName = GAME_NAME_PARTS, health = null } = {}) {
   const root = resolve(distDir);
   let realRoot = '';
   /** Real path of root/index.html once it exists. @type {string|null} */
@@ -390,7 +390,11 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
     if (pathname === null) return plain(res, 400, 'Bad request');
     const method = req.method || 'GET';
     if (method !== 'GET' && method !== 'HEAD') return plain(res, 405, 'Method not allowed', { Allow: 'GET, HEAD' });
-    if (pathname === '/healthz') return plain(res, 200, 'ok');
+    // With a health provider (the real server) the answer carries live state — rooms, build — so a
+    // wedged process cannot pass as healthy on a bare 'ok'; without one (tests, tools) it stays 'ok'.
+    if (pathname === '/healthz') return health
+      ? plain(res, 200, JSON.stringify({ status: 'ok', ...health() }), { 'Content-Type': 'application/json; charset=utf-8' })
+      : plain(res, 200, 'ok');
     // The host's invite link: a page opened at localhost would otherwise hand out a localhost link.
     if (pathname === '/lan.json') {
       if (!lanLinks || !fromThisMachine(req)) return plain(res, 404, 'Not found');

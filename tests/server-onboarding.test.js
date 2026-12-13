@@ -134,7 +134,7 @@ test('a guided match has recruit bots whatever the rating says (a profile with n
   assert.deepEqual(tiers(room), new Set(['recruit']));
 });
 
-test('friends on one Wi-Fi: five newcomers from one address in a row all get a match, two guided and three fresh recruit rooms of their own, and nobody is refused', async () => {
+test('friends on one Wi-Fi: five newcomers from one address in a row all get a match (all guided, under the cap), in rooms of their own, and nobody is refused', async () => {
   const w = await world();
   const people = [];
   for (let i = 0; i < 5; i++) {
@@ -148,11 +148,10 @@ test('friends on one Wi-Fi: five newcomers from one address in a row all get a m
     assert.ok(rooms[i] && rooms[i].openMatch(), `newcomer ${i} is in a match`);
     assert.deepEqual(people[i].errors, [], `newcomer ${i} was told nothing went wrong`);
   }
-  assert.deepEqual(rooms.map((r) => r.match.guided), [true, true, false, false, false], 'MAX_GUIDED_ROOMS guided, the rest fresh (not guided)');
-  assert.equal(MAX_GUIDED_ROOMS, 2);
-  // Past the cap nobody is seated in somebody else's match: each overflow newcomer has a room of their own.
-  assert.equal(new Set(rooms.map((r) => r.code)).size, 5, 'five newcomers, five rooms: no sharing past the cap');
-  for (const room of rooms.slice(2)) assert.deepEqual(tiers(room), new Set(['recruit']), 'the overflow rooms are recruit-clamped');
+  assert.deepEqual(rooms.map((r) => r.match.guided), [true, true, true, true, true], 'under the cap every newcomer is guided');
+  assert.equal(MAX_GUIDED_ROOMS, 8);
+  // Guided or not, nobody is seated in somebody else's match: each newcomer has a room of their own.
+  assert.equal(new Set(rooms.map((r) => r.code)).size, 5, 'five newcomers, five rooms: no sharing');
   // A regular player on that Wi-Fi is never refused because of guided rooms either.
   const regular = fakeConn('10.0.0.9');
   w.t.accounts.bindHello(regular);
@@ -204,20 +203,16 @@ test('guided rooms do not count toward an address\'s room limit: with four ordin
 
 test('MAX_GUIDED_ROOMS at once on the server: a guided room frees its slot the moment its match ends', async () => {
   const w = await world();
-  const a = w.guest();
-  const ra = w.play(a, 'Alpha');
-  const b = w.guest();
-  w.play(b, 'Bravo');
-  const c = w.guest();
-  const rc = w.play(c, 'Charlie');
-  assert.equal(rc.match.guided, false, 'two guided already: the third newcomer plays an ordinary (fresh recruit) match');
+  const ra = w.play(w.guest(), 'Alpha');
+  for (let i = 1; i < MAX_GUIDED_ROOMS; i++) w.play(w.guest(), `New ${i}`);
+  const rc = w.play(w.guest(), 'Overflow');
+  assert.equal(rc.match.guided, false, 'the cap full: the next newcomer plays an ordinary (fresh recruit) match');
   assert.ok(rc !== ra && rc.code !== ra.code, 'and it is a room of their own, not a seat in Alpha\'s guided match');
   assert.deepEqual(tiers(rc), new Set(['recruit']));
   w.live(ra);
   await w.finish(ra);
   assert.equal(ra.match.phase, PHASE.POST, 'A is on its end screen');
-  const d = w.guest();
-  const rd = w.play(d, 'Delta');
+  const rd = w.play(w.guest(), 'Delta');
   assert.equal(rd.match.guided, true, 'A\'s slot is free as soon as its match ended');
 });
 
@@ -230,8 +225,8 @@ test('a newcomer\'s first match is Classic whatever mode was asked for, guided o
   assert.equal(guidedRoom.match.guided, true);
   assert.equal(guidedRoom.settings.mode, 'tdm', 'Demolition asked, Classic given: the first match teaches shooting, not objectives bots cannot play');
   assert.equal(guidedRoom.match.mode.id, 'tdm');
-  // A second guided slot filled, then the overflow newcomer asking for Demolition gets the same Classic.
-  w.play(w.guest(), 'Second');
+  // The remaining guided slots filled, then the overflow newcomer asking for Demolition gets the same Classic.
+  for (let i = 1; i < MAX_GUIDED_ROOMS; i++) w.play(w.guest(), `New ${i}`);
   const c = w.guest();
   w.manager.handle(c, { t: C2S.QUICK_PLAY, name: 'Third', mode: 'bomb' });
   const fresh = w.manager.get(c.roomCode);
@@ -244,9 +239,8 @@ test('a newcomer\'s first match is Classic whatever mode was asked for, guided o
 
 test('past the guided cap a newcomer is never seated in a public match: a fresh recruit room, even merged-in at a veteran rating', async () => {
   const w = await world();
-  w.play(w.guest(), 'Alpha');
-  w.play(w.guest(), 'Bravo');
-  // A veteran public match with a seat, running now: the old cliff seated the third newcomer here.
+  for (let i = 0; i < MAX_GUIDED_ROOMS; i++) w.play(w.guest(), `New ${i}`);
+  // A veteran public match with a seat, running now: the old cliff seated the overflow newcomer here.
   const vet = w.rated(BOT_RATING.veteran + 200);
   const vetRoom = w.play(vet, 'Veteran');
   assert.deepEqual(tiers(vetRoom), new Set(['veteran']));

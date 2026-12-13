@@ -48,7 +48,8 @@ test('bindHello: a guest gets a signed token but no row until it has progress; t
   assert.deepEqual(t.accounts.profileView(a.identity).challenges, view.challenges, 'and stay the same');
 
   const b = fakeConn();
-  assert.deepEqual(t.accounts.bindHello(b, reply.guestToken), {}, 'no new token for a known guest');
+  const rotated = t.accounts.bindHello(b, reply.guestToken).guestToken;
+  assert.equal(verifyGuest(secretOf(t.accounts), rotated), guestId, 'a known guest\'s token rotates (same guest, fresh dated token)');
   assert.equal(b.identity.guestId, guestId);
 
   // The first progress creates the row (streak day 1), in one transaction, and every socket of the guest adopts it.
@@ -82,7 +83,7 @@ test('bindHello: a guest gets a signed token but no row until it has progress; t
   const fresh = await testAccounts();
   const d = fakeConn();
   const token = signGuest(secretOf(fresh.accounts), 'f'.repeat(32));
-  assert.deepEqual(fresh.accounts.bindHello(d, token), {});
+  assert.equal(verifyGuest(secretOf(fresh.accounts), fresh.accounts.bindHello(d, token).guestToken), 'f'.repeat(32), 'the wiped-row guest keeps its id, token rotated');
   assert.deepEqual(d.identity, { kind: 'guest', profileId: 0, guestId: 'f'.repeat(32) });
 
   t.accounts.detach(a);
@@ -95,7 +96,7 @@ test('bindHello: a session profile id from the upgrade binds the account and kee
   const conn = fakeConn();
   conn.sessionProfileId = profileId;
   const guestToken = signGuest(secretOf(t.accounts), 'a'.repeat(32));
-  assert.deepEqual(t.accounts.bindHello(conn, guestToken), {});
+  assert.equal(verifyGuest(secretOf(t.accounts), t.accounts.bindHello(conn, guestToken).guestToken), 'a'.repeat(32), 'the hello guest token rotates like any guest\'s');
   assert.deepEqual(conn.identity, { kind: 'account', profileId, guestId: 'a'.repeat(32) });
   assert.equal(t.store.getByGuest('a'.repeat(32)), null, 'no guest row is made for an account socket');
   assert.equal(t.accounts.profileView(conn.identity).kind, 'account');
@@ -419,7 +420,7 @@ test('store down: createAccounts({store: null}) binds guests with signed tokens,
   assert.ok(verifyGuest(secretOf(t.accounts), reply.guestToken));
   assert.deepEqual(conn.identity, { kind: 'guest', profileId: 0, guestId: verifyGuest(secretOf(t.accounts), reply.guestToken) });
   const again = fakeConn();
-  assert.deepEqual(t.accounts.bindHello(again, reply.guestToken), {}, 'a valid token keeps its id even without a store');
+  assert.equal(verifyGuest(secretOf(t.accounts), t.accounts.bindHello(again, reply.guestToken).guestToken), conn.identity.guestId, 'a valid token keeps its id even without a store (rotated)');
   const view = t.accounts.profileView(conn.identity);
   assert.equal(view.degraded, true);
   assert.equal(view.level, 1);

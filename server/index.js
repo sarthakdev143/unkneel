@@ -3,7 +3,8 @@
 //   PORT=3000 node server/index.js
 //
 // Environment: PORT (default 3000), HOST (bind address, default all
-// interfaces), MAX_CONNECTIONS (default 512), TRUST_PROXY (1 = believe the
+// interfaces — loopback when TRUST_PROXY is on, since a trusted local proxy/tunnel is then the
+// only legitimate caller), MAX_CONNECTIONS (default 512), TRUST_PROXY (1 = believe the
 // X-Forwarded-For, -Proto and -Host of a proxy or tunnel on this machine; a list
 // of addresses = also of those proxies), PROXY_HOPS (proxies in front, default 1).
 // Accounts (CONTRACT 6.7): DATA_DIR, GOOGLE_CLIENT_ID, SESSION_SECRET,
@@ -89,6 +90,9 @@ export async function startServer({
   clientBuild = readClientBuild(distDir),
 } = {}) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`PORT must be an integer 0..65535 (got "${process.env.PORT}")`);
+  // PVS anti-wallhack culling is on for every server started through here (live, tools, previews);
+  // PVS_CULL=0 opts out explicitly. It used to be set only in main(), so tool servers ran unculled.
+  process.env.PVS_CULL ??= '1';
   const log = createLogger({ quiet });
   await initMaps({ build: true });
   // Rule I3: the bots module is optional and loaded exactly once, here.
@@ -103,14 +107,20 @@ export async function startServer({
   if (accounts) accounts.onIdentityChanged = (conn) => rooms.refreshPlayer(conn);
   let listeningPort = port;
   const proxyTrust = parseProxyTrust(trustProxy, proxyHops);
+  // Behind a trusted proxy/tunnel on this machine the origin's only legitimate caller is loopback:
+  // bind there (unless HOST says otherwise) so the plain-HTTP origin is not also reachable,
+  // unproxied and uncounted, on every LAN interface. Direct self-hosting (no proxy trust) is
+  // unaffected and keeps its LAN addresses.
+  const bindHost = host ?? (proxyTrust.enabled ? '127.0.0.1' : undefined);
   const routes = accounts ? createAccountRoutes(accounts, { proxyTrust, production: !!accounts.production, log }) : null;
   // Never-played guests and old challenge rows are pruned now and once a day (I1).
   if (accounts) accounts.startMaintenance();
   const serveStatic = createStaticHandler(distDir, {
     // Inside a container the interfaces are the container's own: no address worth sharing.
     // Bound to one address (HOST, e.g. loopback behind a proxy): only that one is reachable.
-    lanLinks: () => (inContainer() || (host && host !== '0.0.0.0' && host !== '::') ? [] : lanAddresses().map((a) => `http://${a}:${listeningPort}`)),
+    lanLinks: () => (inContainer() || (bindHost && bindHost !== '0.0.0.0' && bindHost !== '::') ? [] : lanAddresses().map((a) => `http://${a}:${listeningPort}`)),
     proxyTrust,
+    health: () => ({ rooms: rooms.size, build: BUILD_ID }),
   });
   const http = createServer((req, res) => {
     // The accounts routes (/api, /r/) answer first; everything else is the static site.
@@ -139,7 +149,7 @@ export async function startServer({
   http.on('clientError', answerClientError);
   await new Promise((done, fail) => {
     http.once('error', fail);
-    http.listen(port, host, () => {
+    http.listen(port, bindHost, () => {
       http.off('error', fail);
       done(undefined);
     });
@@ -154,7 +164,7 @@ export async function startServer({
     log.info('running in a container: share http://<address of the host machine>:<published port> (the left side of -p)');
   } else {
     const lan = lanAddresses();
-    if (lan.length > 0 && !host) log.info(`on your network: ${lan.map((a) => `http://${a}:${actualPort}`).join('  ')}`);
+    if (lan.length > 0 && !bindHost) log.info(`on your network: ${lan.map((a) => `http://${a}:${actualPort}`).join('  ')}`);
   }
   if (!existsSync(join(distDir, 'index.html'))) log.warn(`no built client in ${distDir}: run "npm run build" (the game server itself is up)`);
   let closed = null;
@@ -192,15 +202,21 @@ export function raiseOwnPriority(env = process.env, log = createLogger(), deps =
 
 async function main() {
   const log = createLogger();
-  // Enable server-side PVS anti-wallhack culling by default on live servers.
-  process.env.PVS_CULL ??= '1';
-  // A .env next to where the server is started (never in tests: only here).
-  if (existsSync('.env')) {
+  // A .env next to where the server is started, else the one beside DATA_DIR (never in tests:
+  // only here). The fallback matters: the live loop runs the server from the live worktree but
+  // keeps DATA_DIR (and its .env) in another checkout — cwd-only loading silently left
+  // GOOGLE_CLIENT_ID/SESSION_SECRET unset there. loadEnvFile never overrides a variable the
+  // launcher already set (DATA_DIR, TRUST_PROXY, ...).
+  const envFiles = ['.env'];
+  if (process.env.DATA_DIR) envFiles.push(join(process.env.DATA_DIR, '..', '.env'));
+  for (const file of envFiles) {
+    if (!existsSync(file)) continue;
     try {
-      process.loadEnvFile('.env');
+      process.loadEnvFile(file);
     } catch (err) {
-      log.warn(`could not read .env (${err && err.message})`);
+      log.warn(`could not read ${file} (${err && err.message})`);
     }
+    break;
   }
   raiseOwnPriority(process.env, log);
   let accounts = null;

@@ -71,7 +71,9 @@ export const SKILLS = Object.freeze({
     aimNoise: 0.54 * D, slop: 0.125, noiseSpeed: 0.055, noiseRange: 0.28, lag: 0.12, lead: 0.78, recoilComp: 0.7,
     trigger: 1.05, burstScale: 0.9, pauseScale: 0.85, tapScale: 1.0, headAim: 0.22, lowMiss: 0, triggerHigh: 0,
     strafe: 0.95, crouch: 0.45, coverHealth: 48, coverUse: 0.9, grenade: 0.5, memory: 10, hearing: 0.95, flinch: 0.9 * D, sprint: 1, tacSprint: 0.9,
-    hurtDelay: 0, hurtDelayRand: 0, hurtError: 0, nadeSpot: 1,
+    // A floor, never perfect: even a veteran needs a beat to place an unseen hit, and is a few
+    // degrees off — perfect instant hit-source information reads as a wallhack to a human.
+    hurtDelay: 0.06, hurtDelayRand: 0.04, hurtError: 6 * D, nadeSpot: 1,
   }),
 });
 

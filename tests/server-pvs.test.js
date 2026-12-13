@@ -38,3 +38,22 @@ test('canSeePlayer culls distant silent enemies behind solid walls while keeping
   farHidden.wanted = true;
   assert.equal(canSeePlayer(match, viewer, farHidden), true, 'wanted target is always revealed');
 });
+
+test('a viewer with no entity in the world (never loaded) sees nobody, whatever the exceptions', () => {
+  const world = new CollisionWorld({
+    id: 'pvs-test-unloaded',
+    bounds: { min: [-60, -2, -60], max: [60, 20, 60] },
+    solids: [{ min: [-60, -1, -60], max: [60, 0, 60], surface: 'concrete', kind: 'floor' }],
+  });
+  const match = { world, time: 1000, mode: { hasTeams: true } };
+  // Seated in the match but never loaded/spawned: no entity, so no world position to see from.
+  // Joining and staying unloaded must not become a free wallhack feed.
+  const unloaded = { id: 9, hasEntity: false, state: createPlayerState(9), wanted: false, firingUntil: -1 };
+  unloaded.state.team = TEAM.ALPHA;
+  const teammate = player(3, TEAM.ALPHA, 0, 0, -20);
+  const enemy = player(2, TEAM.BRAVO, 0, 0, -20);
+  enemy.wanted = true;
+  enemy.firingUntil = 1500;
+  assert.equal(canSeePlayer(match, unloaded, teammate), false, 'not even teammates');
+  assert.equal(canSeePlayer(match, unloaded, enemy), false, 'not firing or wanted enemies either');
+});

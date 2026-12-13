@@ -4,7 +4,7 @@ Read this before touching the code. It is the guide for every coding agent (Open
 
 ## What this is
 
-**UNKNEEL** (formerly BREACHLINE: some package names, storage keys and comments still say so) is a browser multiplayer tactical FPS. Modes are TDM and FFA, up to 12 players, with bots.
+**UNKNEEL** (formerly BREACHLINE: some package names, storage keys and comments still say so) is a browser multiplayer tactical FPS. Modes are Classic, Deathmatch, Demolition and Stronghold, up to 12 players, with bots.
 
 - **Client:** three.js r187 with a vanilla DOM UI, built by Vite.
 - **Server:** an authoritative Node WebSocket server (`ws`).
@@ -22,7 +22,7 @@ Read this before touching the code. It is the guide for every coding agent (Open
 | `client/dev/viewer.html` | The asset and UI viewer. Use `?asset=ui:lobby`, `ui:postmatch` and so on, or the HUD scenes, to see screens without a server |
 | `docs/CONTRACT.md` | **The spec, and it is authoritative.** Behaviour, the wire format, events and budgets all live here |
 | `docs/SPEC.md`, `docs/MUSIC.md` | Background |
-| `tests/` | `node --test`: about 1,300 tests, each file named for its area |
+| `tests/` | `node --test`: 300 files, about 3,300 tests, each file named for its area |
 | `tools/` | Dev server, bot client, load test, screenshot helpers |
 
 ## Commands (Windows: PowerShell and Git Bash both work)
@@ -75,12 +75,13 @@ Useful URLs on a running build:
    - the sim time-budget tests.
 8. **Look at your change.** For anything visual, build it and take a screenshot. The repo's `playwright-core` with the system Chrome, run headless with `--use-angle=d3d11 --enable-gpu`, works. Judge the picture yourself before you call it done. A shot waits for the shell to settle (a picture taken the moment a panel appears is a picture of the cross-fade, the screen behind still showing through it) and parks the pointer out of the way.
 
-## Current state (2026-11-18, night)
+## Current state (2026-12-13)
 
 - **`main`:** everything below is merged after review (usually 2–4 review rounds) and is live on the owner's PC at :3000 and at **https://unkneel.pages.dev** (also unkneel.sarthak-fathom.workers.dev).
   - Gameplay: movement, stamina, lean, scopes, crosshairs, the knife, per-gun reloads, camos, accounts and progression.
-  - Modes: **Classic, Deathmatch, Demolition and Stronghold** (`server/modes/*`; the wire ids `tdm`, `ffa`, `bomb` and `sitehold`; PROTOCOL 30).
-  - Maps: Drydock, Sandhaven, **Railyard** (a dusk freight yard) and Test Range.
+  - Modes: **Classic, Deathmatch, Demolition and Stronghold** (`server/modes/*`; the wire ids `tdm`, `ffa`, `bomb` and `sitehold`; PROTOCOL 38).
+  - Maps: Drydock, Sandhaven, Railyard, Cordon, Bluestone, Foundry, Beacon Point, plus the dev-only Test Range (`shared/maps/index.js`).
+  - Liveops that already shipped (do not re-backlog them): daily + weekly challenges, streaks, public leaderboards, hidden Elo/Glicko rating with visible tiers, spectator cameras.
   - **Touch controls and gamepad** (`client/src/input/*`). The last-used device decides pointer lock.
   - **Load speed:**
     - precompressed brotli and gzip siblings at build (`server/precompress.js`);
@@ -90,16 +91,15 @@ Useful URLs on a running build:
   - **Hosting:** `npm run public` (a Cloudflare Worker at a fixed address, plus a quick tunnel to the PC).
     - Pages come through the Worker, and so does the WebSocket: the client connects to its own pages.dev/workers.dev host at `/ws` and the Worker proxies the upgrade to the tunnel, overwriting `X-Forwarded-For` with `CF-Connecting-IP`. No `<meta name="unkneel-server">` is injected (that meta is portal-only naming in `client/src/net/endpoint.js`), so the tunnel hostname is never published; it rotates when the link loop restarts.
     - A watchdog restarts a tunnel that stops answering.
-    - The server runs with `TRUST_PROXY=1 PROXY_HOPS=2`.
+    - The server runs with `TRUST_PROXY=1 PROXY_HOPS=2` (which also binds the origin to loopback: a trusted proxy means the tunnel is the only caller). Its `.env` is loaded from the working folder, else beside `DATA_DIR` — the live loop's `DATA_DIR` is the codebase checkout's `data/`, and that is where the live `.env` must live.
+    - Two remotes exist for this one repo: `sarthakdev` (current, == local `main`) and `origin` (`sarthakdev143-lite`, ~226 commits stale at the 2026-12-13 audit). Until the owner prunes one, treat `sarthakdev` as the backup of record and never push `main` to `origin` expecting it to be current.
     - **The public server on port 3000 runs from its own worktree, `../unkneel-live`, pinned to `main`**, with `DATA_DIR` pointing at this checkout's `data/`. Never use port 3000 yourself, never kill node processes you did not start (stop yours by PID), and never restart the public server from your branch.
 - **UI direction, chosen by the owner:** **cinematic minimal** (concept 2 in `../unkneel-art/ui-concepts/direction-2/`).
   - Full-bleed AI key-art plates (`client/public/art/*`, `client/public/keyart/*`).
   - Type: the Archivo system (2026-11-20, CONTRACT 10.2): condensed 600 capitals for titles, items and labels, sentences at the normal width, four sizes a screen; only PAUSED stays thin.
   - Small tracked caps labels, hairline rules, an accent chevron for the selected item.
   - No glass panels, no `backdrop-filter`, no filled CTA slabs.
-- **Branch `ui-cinematic`:** every screen rebuilt in that direction: home, loading, settings, controls, profile, loadout, the dialogs, lobby, post-match and HUD.
-  - It is reviewed, merged with the current main, and its tests pass.
-  - It waits only for the **owner's approval** before it merges to main. The owner previews it at :3100.
+- **Branch `ui-cinematic`: merged.** Every screen rebuilt in that direction (home, loading, settings, controls, profile, loadout, the dialogs, lobby, post-match and HUD) is on `main` (verified ancestor of main at the 2026-12-13 audit: 950 behind, 0 ahead — do not re-ship it; audit what is live instead). The old :3100 preview note is history.
 - **Branch `ui-lobby`:** superseded by the cinematic direction. Do not merge it.
 - **Owner config, not set yet:**
   - `GOOGLE_CLIENT_ID` and `SESSION_SECRET`;
@@ -109,14 +109,25 @@ Useful URLs on a running build:
 
 ## Backlog, by priority
 
-1. **Ship `ui-cinematic`** once the owner approves.
-   - Then generate a Railyard loading plate in the same Flow style as the other three, since `keyart/railyard.webp` is an engine render.
-   - Generate an empty-armoury loadout plate too.
-2. **Submit to the web game portals** (CrazyGames, Poki): `docs/PORTALS.md`.
-   - Store covers: generated in Flow (`../unkneel-art/store/`); download the 2K versions.
-   - A 15–20 s gameplay preview video (record on the owner's PC; headless capture is too choppy).
-   - Portal QA with `?portal=`.
-3. **Production hardening** of the self-hosted server: monitoring, backups of `data/`, rate limits under real load.
-4. **More content:** Domination; more maps; weekly challenges and leaderboards.
+(Resquenced 2026-12-13 after the CTO audit. `ui-cinematic` shipped; weekly challenges and
+leaderboards shipped; Domination was cut — Stronghold already owns point-hold.)
+
+1. **Production hardening, continued:** scheduled daily `npm run backup` including
+   `session-secret` (never run by schedule before the audit — the DB's rows lived only in its
+   WAL), a proven restore drill, and moving live hosting off the owner's PC when budget allows
+   (free VPS-tier or not at all: the tunnel stays a dev convenience).
+2. **Submit to CrazyGames first** (`docs/PORTALS.md`): relative-path portal build, store covers
+   (`../unkneel-art/store/`), a 15–20 s gameplay preview video, portal QA with `?portal=`.
+   Poki only after written answers on chat/Google/external-backend policy — its variant needs
+   chat and Google sign-in off.
+3. **Retention instrumentation:** time-to-first-kill and first→second match conversion in the
+   funnel; tune the first three matches from data. Weapon balance (Mantis vs Vesper in
+   Demolition, Cinder vs Hammer, the flat 0.25–0.33 s auto TTK band) only with telemetry or a
+   playtest — not blind.
+4. **Release discipline:** one canonical remote (`sarthakdev` today), prune the 157-worktree /
+   474-branch sprawl (merged + clean only; archive the rest cold), CI gates `main`.
 5. **Bugs and polish:**
    - the Bravo olive webbing tint needs a fabric mask.
+
+Explicitly not backlog: Domination, new maps/weapons (until the 7-map rotation has telemetry),
+battle pass, ranked below the human-density gate (median ≥4 humans per Quick Play match).

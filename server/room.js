@@ -10,6 +10,7 @@
 
 import { maxPlayersFor, TEAM, PHASE, ERR, SUMMARY_IDLE_MS } from '../shared/constants.js';
 import { S2C, encode, applyRoomSettings, sanitizeChat } from '../shared/protocol.js';
+import { maskProfanity } from '../shared/wordFilter.js';
 import { sanitizeLoadout } from '../shared/loadouts.js';
 import { availableMapIds, getMap, isMapAvailable, selectableMaps } from '../shared/maps/index.js';
 import { resetForSpawn, reequipInPlace } from '../shared/playerState.js';
@@ -615,7 +616,9 @@ export class Room {
   chat(id, text, team) {
     const record = this.players.get(id);
     if (!record) return fail(ERR.NOT_IN_ROOM);
-    const clean = sanitizeChat(text);
+    // Masked server-side, before any relay: a client-only filter is bypassed by a raw socket.
+    const dirty = sanitizeChat(text);
+    const clean = dirty ? maskProfanity(dirty) : dirty;
     if (!clean) return null;
     const teamOnly = !!team && this.mode.hasTeams;
     const frame = encode(S2C.CHAT, { from: id, name: record.name, team: teamOnly, text: clean, time: this.now() });
