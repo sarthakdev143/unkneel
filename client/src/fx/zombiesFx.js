@@ -83,6 +83,7 @@ export function createZombiesFx(P, env, getScale, blasts, deps = {}) {
 
   let primed = false;
   const seenClouds = new Set();
+  const emberAcc = new Map();
 
   function lightAt(x, y, z) {
     const e = env.sample(x, y, z, 8);
@@ -237,14 +238,25 @@ export function createZombiesFx(P, env, getScale, blasts, deps = {}) {
           }
         }
       }
-      // Hellfire embers: the snapshot's burn bit (flags & 4) sheds sparks off the actor.
-      for (const e of deps.getEnemies?.() || []) {
+      // Hellfire embers: the snapshot's burn bit (flags & 4) sheds sparks off the actor,
+      // throttled per actor to ≤6/s so a burning horde cannot starve the shared pool.
+      const burning = deps.getEnemies?.() || [];
+      const liveBurn = new Set();
+      for (const e of burning) {
         if (!(e.flags & 4)) continue;
-        const a = rand() * TAU;
-        P.emit(KIND.EMBER, e.x + (rand() - 0.5) * 0.7, e.y + 0.9, e.z + (rand() - 0.5) * 0.7,
-          Math.cos(a) * 0.4, 1.2 + rand(), Math.sin(a) * 0.4,
-          0.12, 2.2, 0.5 + rand() * 0.4, 1, 0.55, 0.15, 0.9, 0);
+        liveBurn.add(e.id);
+        const acc = (emberAcc.get(e.id) || 0) + dt;
+        if (acc >= 1 / 6) {
+          emberAcc.set(e.id, Math.min(acc - 1 / 6, 1 / 6));
+          const a = rand() * TAU;
+          P.emit(KIND.EMBER, e.x + (rand() - 0.5) * 0.7, e.y + 0.9, e.z + (rand() - 0.5) * 0.7,
+            Math.cos(a) * 0.4, 1.2 + rand(), Math.sin(a) * 0.4,
+            0.12, 2.2, 0.5 + rand() * 0.4, 1, 0.55, 0.15, 0.9, 0);
+        } else {
+          emberAcc.set(e.id, acc);
+        }
       }
+      for (const id of [...emberAcc.keys()]) if (!liveBurn.has(id)) emberAcc.delete(id);
       primed = true;
       for (const id of [...seenClouds]) {
         if (!nowIds.has(id)) {

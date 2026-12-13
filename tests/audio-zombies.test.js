@@ -75,22 +75,31 @@ test('cues: shriek comes from the actor, the nuke flat, the wave bell rings once
   assert.equal(ats.at(-1).x, -4);
   cue('nuke');
   assert.equal(flats.at(-1).rec.id, 'explosion:frag');
-  za.update(0.016); // establish wave 1 as the baseline, no bell for entry
-  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, 0);
-  // Wave advancing rings the bell once; a held wave does not ring again.
-  ref.current = { enemies: [], waveInfo: { wave: 2 } };
+  // The bell rings once at wave entry — the intermission counting down to zero — wave 1
+  // included; a held wave never re-rings it.
+  ref.current = { enemies: [], waveInfo: { wave: 1, intermissionMs: 12000 } };
+  za.update(0.016);
+  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, 0, 'no bell during the intermission');
+  ref.current = { enemies: [], waveInfo: { wave: 1, intermissionMs: 0 } };
+  za.update(0.016);
+  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, 1, 'wave 1 entry rings');
+  za.update(0.016);
+  za.update(0.016);
+  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, 1, 'a held wave does not re-ring');
+  ref.current = { enemies: [], waveInfo: { wave: 2, intermissionMs: 12000 } };
+  za.update(0.016);
+  ref.current = { enemies: [], waveInfo: { wave: 2, intermissionMs: 0 } };
   za.update(0.016);
   const bells = flats.filter((f) => f.rec.id === 'sting:medal').length;
-  za.update(0.016);
-  za.update(0.016);
-  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, bells);
-  assert.ok(bells >= 1);
-  // Leaving Graveyard clears the bell memory: re-entry at wave 2 rings again on advance only.
+  assert.equal(bells, 2, 'wave 2 entry rings too');
+  // Leaving Graveyard clears the bell memory: re-entry rings again at the next entry.
   ref.current = null;
   za.update(0.016);
-  ref.current = { enemies: [], waveInfo: { wave: 2 } };
+  ref.current = { enemies: [], waveInfo: { wave: 2, intermissionMs: 12000 } };
   za.update(0.016);
-  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, bells);
+  ref.current = { enemies: [], waveInfo: { wave: 2, intermissionMs: 0 } };
+  za.update(0.016);
+  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, bells + 1);
   za.dispose();
 });
 

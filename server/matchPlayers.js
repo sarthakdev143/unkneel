@@ -276,18 +276,6 @@ export function resolveContextPing(match, byId, x, y, z) {
       return { ...point, kind: 'enemy' };
     }
   }
-  // Graveyard (M15 review): a seen actor pings enemy; the enemy kind requires sight.
-  if (match.mode?.id === 'zombies' && match.horde) {
-    for (const a of match.horde.actors) {
-      if (!a.active || !a.alive) continue;
-      const dx = a.x - point.x;
-      const dy = a.y + 0.9 - point.y;
-      const dz = a.z - point.z;
-      if (dx * dx + dy * dy + dz * dz > r2) continue;
-      if (match.world && !match.world.lineOfSight(_pingEye.x, _pingEye.y, _pingEye.z, a.x, a.y + 0.9, a.z)) continue;
-      return { ...point, kind: 'enemy' };
-    }
-  }
   const mapDef = match.mapDef;
   if (mapDef?.sites?.some((site) => inRect(point, site))) return { ...point, kind: 'defend' };
   if (match.mode?.id === 'sitehold' && match.siteControl && inRect(point, siteInfo(match))) return { ...point, kind: 'defend' };
@@ -297,15 +285,6 @@ export function resolveContextPing(match, byId, x, y, z) {
       const dx = ax - point.x;
       const dy = ay + 1.2 - point.y;
       const dz = az - point.z;
-      if (dx * dx + dy * dy + dz * dz <= 10.24) return { ...point, kind: 'loot' };
-    }
-  }
-  if (match.mode?.id === 'zombies') {
-    for (const m of VENDING_MACHINES) {
-      const a = m.anchor;
-      const dx = a[0] - point.x;
-      const dy = a[1] + 1.2 - point.y;
-      const dz = a[2] - point.z;
       if (dx * dx + dy * dy + dz * dz <= 10.24) return { ...point, kind: 'loot' };
     }
   }
