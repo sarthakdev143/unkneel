@@ -526,7 +526,7 @@
  * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > cooldown - swingTime of meleeKind)
  * @property {number} meleeKind       MELEE_KIND.* of the running (or last) melee: QUICK (V), SLASH (fire) or STAB (ADS) with the knife
  * @property {number} meleeBuffer     a melee press remembered during the cooldown, after the strike (5.3 rule 3): 0 none, else MELEE_KIND.* + 1
- * @property {boolean} downed         teammate revive (6.4): on the knees with the sidearm until a teammate revives them, they are finished or they bleed out
+ * @property {boolean} downed         prone with slot 1; only the server drops, revives or finishes
  */
 /**
  * @typedef {Object} ShotAction  one trigger pull (all pellets)
@@ -861,6 +861,7 @@
  * @property {number} radius full radius in metres
  * @property {number} until  server ms when it is gone (started at until - duration)
  */
+/** @typedef {{id:number, by:number, bleedEndsAt:number, reviveBy:number, reviveMs:number, blocked:boolean}} ReviveChannel */
 /**
  * Decoded snapshot.
  * @typedef {Object} Snapshot
@@ -878,6 +879,7 @@
  * @property {GameEvent[]} events  everything that happened since the previous snapshot, in order
  * @property {ScoreRow[]|null} scores  present only when the scoreboard changed (and once a second for pings)
  * @property {BombInfo|null} bomb      Demolition (6.10): the bomb's state this tick; null in other modes
+ * @property {ReviveChannel[]} revives  own team only, empty when nobody is down
  */
 
 // ================================================================= events ===

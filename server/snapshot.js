@@ -33,7 +33,7 @@ const TABLES = SNAPSHOT_HISTORY + 1;
 function frameRecord() {
   return {
     seq: 0, tick: 0, time: 0, ack: 0, phase: 0, timeLeft: 0, scoreA: 0, scoreB: 0, round: 0, fresh: false,
-    self: null, selfBuf: new Float64Array(PLAYER_STATE_WIRE_LENGTH), players: NO_ROWS, skip: -1, projectiles: NO_ROWS, smokes: NO_ROWS, scores: NO_ROWS, bomb: null,
+    self: null, selfBuf: new Float64Array(PLAYER_STATE_WIRE_LENGTH), players: NO_ROWS, skip: -1, projectiles: NO_ROWS, smokes: NO_ROWS, scores: NO_ROWS, bomb: null, revives: null,
   };
 }
 /** The frame being written (its history slot may hold its own baseline: it is copied in afterwards). */
@@ -62,6 +62,19 @@ function keep(slot, f) {
   slot.smokes = f.smokes;
   slot.scores = f.scores;
   slot.bomb = f.bomb;
+  slot.revives = f.revives;
+}
+
+/** Flat revive rows [id, downBy, bleedEndsAt, reviveBy, reviveMs, blocked] for the recipient's own downed teammates, or null. */
+function reviveRows(match, recipient) {
+  const team = recipient.state.team;
+  if (!team) return null;
+  let out = null;
+  for (const p of match.order) {
+    if (!p.hasEntity || !p.state.alive || !p.state.downed || p.state.team !== team) continue;
+    (out ||= []).push(p.id, p.downBy || 0, Math.round(p.bleedAt || 0), p.reviveBy || 0, Math.floor(p.reviveMs || 0), p.reviveBlocked ? 1 : 0);
+  }
+  return out;
 }
 
 /** Refresh every ScoreRow's ping from its connection. */
@@ -239,6 +252,7 @@ export function sendSnapshots(match) {
       f.smokes = smokes;
       f.scores = scores;
       f.bomb = bomb;
+      f.revives = reviveRows(match, p);
       _w.reset();
       writeSnapshot(_w, f, base, events);
       // A copy per recipient (a socket may still hold the bytes it was given), from Node's pooled slabs.

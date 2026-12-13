@@ -526,5 +526,15 @@ export function createServerEvents(g) {
     }
   }
 
-  return { handle, applyBomb, applySite };
+  /** The snapshot's revive rows are the complete truth for the local team (PROTOCOL 39). */
+  function applyRevives(rows) {
+    const seen = new Set();
+    for (const r of rows || []) {
+      seen.add(r.id);
+      downs[r.id] = { by: r.by, bleedEndsAt: r.bleedEndsAt, reviveBy: r.reviveBy, reviveMs: r.reviveMs, blocked: !!r.blocked };
+    }
+    for (const id of Object.keys(downs)) if (!seen.has(Number(id))) delete downs[id];
+  }
+
+  return { handle, applyBomb, applySite, applyRevives };
 }

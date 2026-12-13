@@ -52,7 +52,7 @@ export function clipShotOnPlayers(shot, views, results) {
       const crouchT = (v.flags & PFLAG.CROUCHED) !== 0 ? 1 : 0;
       // The leaned body as drawn (CONTRACT 5.5): the interpolated yaw and lean, the head where its posture has it.
       postureOffset(_poseOff, v.poseAhead || 0, v.poseRight || 0, v.poseUp || 0, v.yaw);
-      if (rayVsPlayer(shot.ox, shot.oy, shot.oz, p.dx, p.dy, p.dz, best, v.x, v.y, v.z, crouchT, _hit, v.yaw, v.lean, _poseOff.x, _poseOff.y, _poseOff.z) && _hit.t < best) {
+      if (rayVsPlayer(shot.ox, shot.oy, shot.oz, p.dx, p.dy, p.dz, best, v.x, v.y, v.z, crouchT, _hit, v.yaw, v.lean, _poseOff.x, _poseOff.y, _poseOff.z, (v.flags & PFLAG.DOWNED) !== 0) && _hit.t < best) {
         best = _hit.t;
         victim = v.id;
         zone = _hit.zone;

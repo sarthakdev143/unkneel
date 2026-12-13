@@ -897,7 +897,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} meleeTimer      seconds left of the melee cooldown (swing in progress while > cooldown - swingTime of meleeKind)
  * @property {number} meleeKind       MELEE_KIND.* of the running (or last) melee: QUICK (V), SLASH (fire) or STAB (ADS) with the knife
  * @property {number} meleeBuffer     a melee press remembered during the cooldown, after the strike (5.3 rule 3): 0 none, else MELEE_KIND.* + 1
- * @property {boolean} downed         teammate revive (6.4): on the knees with the sidearm until a teammate revives them, they are finished or they bleed out
+ * @property {boolean} downed         prone with slot 1; only the server drops, revives or finishes
  */
 /**
  * @typedef {Object} ShotAction  one trigger pull (all pellets)
@@ -1232,6 +1232,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} radius full radius in metres
  * @property {number} until  server ms when it is gone (started at until - duration)
  */
+/** @typedef {{id:number, by:number, bleedEndsAt:number, reviveBy:number, reviveMs:number, blocked:boolean}} ReviveChannel */
 /**
  * Decoded snapshot.
  * @typedef {Object} Snapshot
@@ -1249,6 +1250,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {GameEvent[]} events  everything that happened since the previous snapshot, in order
  * @property {ScoreRow[]|null} scores  present only when the scoreboard changed (and once a second for pings)
  * @property {BombInfo|null} bomb      Demolition (6.10): the bomb's state this tick; null in other modes
+ * @property {ReviveChannel[]} revives  own team only, empty when nobody is down
  */
 
 // ================================================================= events ===
@@ -2045,7 +2047,7 @@ endpoint with the account left out (`/accounts/…/…`).
   (finite numbers, wrapped / clamped angles, `slot` 0, 1 or `KNIFE_SLOT` (2) with anything else
   read as 0, `seq` an integer 1..`MAX_SEQ`) and no input message carries more than
   `MAX_CMDS_PER_MESSAGE` cmds.
-- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **38**: team voice chat (4.2 `voice`) - WebRTC signalling frames relayed between room teammates; 37 was the contextual ping (4.2/4.5 `contextPing`) - a crosshair point the server clamps to `PING_MAX_M` and the map bounds and relays to the sender's team only; 36 was party squads (4.2) - `quickPlay` / `playAgain` may carry an optional squad code so friends are seated together through Quick Play; 35 was the `economy` message gains `hasDefuseKit` (6.9) - whether the defuse kit (6.10) was bought this buy phase, so the buy board's Utility row reads Carried; 34 was teammate revive (6.4 Revive) - `PlayerState.downed` at the end of `self` (74 wire elements), `PFLAG.DOWNED`, and the `down` (33) and `revived` (34) events; 33 was Stronghold, a rotating hardpoint (6.11) - `MatchInfo.site` (the active hill, its next and when it rotates) in Stronghold and `site: null` elsewhere, and the `sitechange` event (code 32: the 10 s warning and the switch itself); 32 was `MatchInfo.bomb` (Demolition state every tick); 31 was the RISE machinery gone (6.4) - `PlayerState.downed` and `PFLAG.DOWNED` are out, the `down`, `finish` and `rise` events are gone, every `ResultRow` carries no `downs`, `drops`, `finishes` or `rises`, the Kill Confirmed dog tags are gone (the `tag`, `tagtake` and `tagend` events and the live tags on `matchStart`), `SCORE.CONFIRM` and `SCORE.DENY` are gone and so are POTM's `CLEANUP` and `RISE`; 30 was the four match types (6.4) - **Classic**, **Deathmatch**, **Demolition** and **Stronghold** - with the bomb's own messages and a Demolition room's rounds (5 or 11); 29 was the economy (6.9): the buy client message and the economy server message (the credits, the loss streak, the kit and what was paid for each slot); 28 was a match played in rounds (6.8): a frame carries the round in play (0 in a mode that is not played in rounds); 27 was every `ResultRow` carrying Kill Confirmed's `confirms` and `denies` (the dog tags taken and denied for a teammate), so the board's C column reads the real numbers and a team's total is the sum of its rows' confirms (the owner, 2026-12-08); 26 was the Mantis .45 machine pistol, an eleventh gun and a second sidearm - the guns keep their wire indices, the knife's moves to `KNIFE_WIRE_INDEX` 11 and the kill-cause table gains the Mantis as row 10, and the One in the Chamber mode (6.4) joins the mode union; 25 was the Cinder-12, a semi-automatic 12 gauge and the eighth primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 10 and the kill-cause table gains the Cinder-12 as row 9; 24 was the props that burn (6.4 "Destructible props"), the `propblown` event (code 23) names the prop that burnt, where it burnt and who set it off, and a burnt-out prop's solid no longer stops a bullet; 23 was the medal catalogue (6.4 "Medals"), the kill event's MEDAL bits name the medals the kill won, the life streak rides on the event's `streak` and every `ResultRow` carries its medals; 22 was the Meridian .300 marksman rifle, a seventh primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 9 and the kill-cause table gains the Meridian as row 8; 21 was MOST WANTED, the `bounty` event (code 22, 4.5) and
+- **Versioning.** `hello` carries `v: PROTOCOL_VERSION` (currently **39**: revive channels in snapshots (4.5 `SNAP_REVIVES`) and a crawling downed player (sim rev 9: `DOWNED_SPEED` 1.2 m/s, prone eye/hull/hitbox, `DOWNED_BLEED_MS` 15000); 38 was team voice chat (4.2 `voice`) - WebRTC signalling frames relayed between room teammates; 37 was the contextual ping (4.2/4.5 `contextPing`) - a crosshair point the server clamps to `PING_MAX_M` and the map bounds and relays to the sender's team only; 36 was party squads (4.2) - `quickPlay` / `playAgain` may carry an optional squad code so friends are seated together through Quick Play; 35 was the `economy` message gains `hasDefuseKit` (6.9) - whether the defuse kit (6.10) was bought this buy phase, so the buy board's Utility row reads Carried; 34 was teammate revive (6.4 Revive) - `PlayerState.downed` at the end of `self` (74 wire elements), `PFLAG.DOWNED`, and the `down` (33) and `revived` (34) events; 33 was Stronghold, a rotating hardpoint (6.11) - `MatchInfo.site` (the active hill, its next and when it rotates) in Stronghold and `site: null` elsewhere, and the `sitechange` event (code 32: the 10 s warning and the switch itself); 32 was `MatchInfo.bomb` (Demolition state every tick); 31 was the RISE machinery gone (6.4) - `PlayerState.downed` and `PFLAG.DOWNED` are out, the `down`, `finish` and `rise` events are gone, every `ResultRow` carries no `downs`, `drops`, `finishes` or `rises`, the Kill Confirmed dog tags are gone (the `tag`, `tagtake` and `tagend` events and the live tags on `matchStart`), `SCORE.CONFIRM` and `SCORE.DENY` are gone and so are POTM's `CLEANUP` and `RISE`; 30 was the four match types (6.4) - **Classic**, **Deathmatch**, **Demolition** and **Stronghold** - with the bomb's own messages and a Demolition room's rounds (5 or 11); 29 was the economy (6.9): the buy client message and the economy server message (the credits, the loss streak, the kit and what was paid for each slot); 28 was a match played in rounds (6.8): a frame carries the round in play (0 in a mode that is not played in rounds); 27 was every `ResultRow` carrying Kill Confirmed's `confirms` and `denies` (the dog tags taken and denied for a teammate), so the board's C column reads the real numbers and a team's total is the sum of its rows' confirms (the owner, 2026-12-08); 26 was the Mantis .45 machine pistol, an eleventh gun and a second sidearm - the guns keep their wire indices, the knife's moves to `KNIFE_WIRE_INDEX` 11 and the kill-cause table gains the Mantis as row 10, and the One in the Chamber mode (6.4) joins the mode union; 25 was the Cinder-12, a semi-automatic 12 gauge and the eighth primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 10 and the kill-cause table gains the Cinder-12 as row 9; 24 was the props that burn (6.4 "Destructible props"), the `propblown` event (code 23) names the prop that burnt, where it burnt and who set it off, and a burnt-out prop's solid no longer stops a bullet; 23 was the medal catalogue (6.4 "Medals"), the kill event's MEDAL bits name the medals the kill won, the life streak rides on the event's `streak` and every `ResultRow` carries its medals; 22 was the Meridian .300 marksman rifle, a seventh primary — the guns keep their wire indices, the knife’s moves to `KNIFE_WIRE_INDEX` 9 and the kill-cause table gains the Meridian as row 8; 21 was MOST WANTED, the `bounty` event (code 22, 4.5) and
   `bounty` on `MatchInfo` (6.4 "Bounty"); 20 is the killcam's `lag` at the end of `kill` and `down` (4.5), the ms
   the strike that made them was rewound (6.4), from which the victim's killcam draws everyone as the killer saw them (7.5
   "Killcam"); 19 was ammo drops from a kill (6.4a), the events `ammo` (19), `ammotake` (20) and `ammoend` (21), and the
@@ -2299,7 +2301,7 @@ a raw float64 follows), so -0 travels as 0, as in JSON.
 u8  3                     HOT.SNAPSHOT
 uv  seq                   frame number on this socket: 1, 2, 3 ... (Connection.snapSeq)
 uv  back                  seq − the baseline's seq; 0 = a whole frame (no baseline)
-u8  flags                 1 self present · 2 scores fresh · 4 header as differences from the baseline's · 8 bomb present (Demolition)
+u8  flags                 1 self present · 2 scores fresh · 4 header as differences from the baseline's · 8 bomb present (Demolition) · 16 revives present (own team's downed players)
 num tick, time, ack, phase, timeLeft, scoreAlpha, scoreBravo, round  (or their differences: flag 4)
 [self]                    with a baseline self: uv count, then per changed field uv (index − previous
                           index − 1) and num value; without one: all 74 values as num
@@ -2309,6 +2311,9 @@ table smokes              width 6
 table scores              width 7 · the table as it stands; it is `scores` of the Snapshot only when fresh
 [bomb]                    flag 8 (Demolition, 6.10): the 12 packBombInfo numbers as num, whole every
                           frame and never delta'd, so the client reads the server's bomb each tick
+[revives]                 flag 16 (PROTOCOL 39): uv count (≤12), then per downed teammate six uv:
+                          id, downBy, bleedEndsAt ms, reviveBy, reviveMs, blocked (0/1); complete
+                          every frame it is present, never delta'd; absent means no teammate is down
 events                    uv count; per event uv code, uv age, then its fields as packEvent quantised
                           them: b a byte, a / E uv length + num each, every other kind num
 ```
@@ -3742,7 +3747,10 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   lethal gun damage to body or limb (`zone != HEAD`) and lethal blast damage (`frag`, `prop`;
   zone `NONE`) drop the victim onto the knees at `DOWNED_HEALTH` (30) with the sidearm in the
   hands (5.4 rule 2a), and emit `down` (`id`, `by` the dropper — its own id for its own grenade —
-  `bleedEndsAt`, server ms = drop + `DOWNED_BLEED_MS`, 12 s). Always instant elimination: a
+  `bleedEndsAt`, server ms = drop + `DOWNED_BLEED_MS`, 15 s). While downed the player is prone
+  (`DOWNED_EYE`/`DOWNED_HULL`, oriented prone hit capsules): they crawl at `DOWNED_SPEED`
+  (1.2 m/s, movement buttons kept, no jump/sprint/vault/mantle) with the sidearm, and each
+  snapshot carries their team's revive rows (`SNAP_REVIVES`, 4.5). Always instant elimination: a
   lethal headshot, the knife, a fall, the kill plane, the bomb's detonation cause (`bomb`), a
   second lethal after a revive, and lethal damage to a player already downed (a finish, credited
   to the finisher or, with no enemy hand in it, to the dropper). There is **no grace**
@@ -3760,7 +3768,10 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
     the defuse (6.10): progress **pauses** while the reviver is out of radius and is **preserved**
     when a reviver dies, leaves or goes down (the owner resets, the progress does not); the
     owner is **sticky** until then, and is otherwise the lowest-id teammate in radius. Progress
-    is lost only when the victim is finished or bleeds out. Enemies never channel. On completion
+    is lost only when the victim is finished or bleeds out. Enemies never channel. At full
+    progress the victim stands only with crouched-hull clearance above the prone hull;
+    blocked, progress holds at `REVIVE_MS` with `blocked` set in their team's rows until they
+    crawl clear. On completion
     the victim stands at `REVIVED_HEALTH` (40) with the primary in the hands, **no** spawn
     protection, the damage log cleared, and `revivedThisLife` set: the next lethal hit eliminates
     (once per life); a spawn clears it. The reviver is paid `XP.REVIVE` (150, 6.7, banked live)
@@ -8992,8 +9003,8 @@ Generated from `shared/`. If a number here ever differs from the code, the code 
 
 ```js
 GAME_VERSION = '1.0.0'          // BUILD_ID (shared/build.js) = GAME_VERSION + '+' + RULES_HASH
-PROTOCOL_VERSION = 38                // bump when the wire layout or the state fields change (4.1)
-SIM_REVISION = 8                     // bump when simulation behaviour changes without a table change (4.1)
+PROTOCOL_VERSION = 39                // bump when the wire layout or the state fields change (4.1)
+SIM_REVISION = 9                     // bump when simulation behaviour changes without a table change (4.1)
 TICK_RATE = 60
 SNAPSHOT_RATE = 30
 SNAPSHOT_EVERY = 2
@@ -9045,7 +9056,10 @@ RESPAWN_HOLD_MAX = 10
 SPAWN_PROTECTION = 1.5
 SPAWN_SWAP_MS = 5000          // the spawn swap window (4.2 setLoadout, 4.3 spawnSwap)
 DOWNED_HEALTH = 30            // teammate revive (6.4 Revive): health on the knees
-DOWNED_BLEED_MS = 12000       // teammate revive: the bleed-out clock
+DOWNED_BLEED_MS = 15000       // teammate revive: the bleed-out clock
+DOWNED_SPEED = 1.2            // teammate revive: crawl speed, m/s
+DOWNED_EYE = 0.55             // teammate revive: prone eye height, m
+DOWNED_HULL = 0.72            // teammate revive: prone hull height, m
 REVIVE_MS = 3500              // teammate revive: the channel
 REVIVE_RADIUS_M = 2           // teammate revive: channel radius, metres
 REVIVED_HEALTH = 40           // teammate revive: health after a revive

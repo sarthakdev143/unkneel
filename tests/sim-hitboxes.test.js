@@ -591,3 +591,14 @@ test('meleeTarget: the nearest body whose axis point is inside the attack reach 
   const n = Math.hypot(dy, 0.3);
   assert.equal(pick(MELEE_KIND.STAB, [0], [-0.3], open, [1], [0, dy / n, -0.3 / n]), 0, 'looked at, it is hit');
 });
+
+test('prone (downed) hit zones lie along the ground behind the eyes', () => {
+  const prone = (oy, ox = 0) => rayVsPlayer(ox, oy, 5, 0, 0, -1, 50, 0, 0, 0, 1, hit, 0, 0, 0, 0, 0, true) ? hit.zone : ZONE.NONE;
+  assert.equal(prone(0.3), ZONE.LIMB, 'a low shot from behind first meets the legs capsule');
+  assert.equal(prone(0.55), ZONE.HEAD, 'a shot at prone eye height takes the head');
+  assert.equal(prone(1.2), ZONE.NONE, 'a shot over the prone body misses');
+  assert.equal(eyeHeight(1, true), 0.55);
+  const layout = { legsTop: 0, torsoTop: 0, headY: 0 };
+  hitboxLayout(layout, 1, true);
+  assert.deepEqual([layout.legsTop, layout.torsoTop, layout.headY], [0.2, 0.42, 0.55]);
+});

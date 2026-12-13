@@ -268,6 +268,22 @@ test('a full frame decodes to exactly what protocol 16 decoded, for every field 
   assert.equal(decode(new Uint8Array([HOT.SNAPSHOT])), null);
 });
 
+test('revive rows (protocol 39): survive a full frame, absent reads empty, unknown flags are refused', () => {
+  const snap = {
+    tick: 900, time: 15000, ack: 1, phase: PHASE.LIVE, timeLeft: 0, teamScores: [0, 0], round: 0, self: null,
+    players: [], projectiles: [], smokes: [], events: [], scores: null, bomb: null,
+    revives: [{ id: 3, by: 5, bleedEndsAt: 30000, reviveBy: 2, reviveMs: 1234, blocked: false }, { id: 4, by: 0, bleedEndsAt: 31000, reviveBy: 0, reviveMs: 3500, blocked: true }],
+  };
+  const out = decode(encodeSnapshot(snap)).snap;
+  assert.deepEqual(out.revives, snap.revives);
+  const none = decode(encodeSnapshot({ ...snap, revives: [] })).snap;
+  assert.deepEqual(none.revives, [], 'no block on the wire reads as nobody down');
+  const frame = encodeSnapshot(snap);
+  const mutated = Uint8Array.from(frame);
+  mutated[3] |= 32; // an unknown snapshot section bit
+  assert.equal(createSnapshotReader().read(mutated), null, 'unknown flags are refused, never guessed at');
+});
+
 test('deltas: through loss, reordering and late, lost, bogus or reset acks, every frame a reader decodes equals the full frame', () => {
   for (const seed of [1, 2, 3, 4]) {
     const next = createWorld(seed);

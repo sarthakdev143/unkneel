@@ -339,6 +339,8 @@ export function downPlayerState(s, health) {
   stopHands(s);
   s.downed = true;
   s.health = health;
+  s.vx = 0;
+  s.vz = 0;
   s.spawnProt = 0;
   s.sprinting = false;
   s.tacSprinting = false;

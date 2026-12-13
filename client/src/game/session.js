@@ -354,6 +354,8 @@ export function createSession(g) {
     }
     // The bomb (protocol 32): the snapshot's is the truth this tick, after the instant events.
     if (snap.bomb) g.applyBomb?.(snap.bomb, g.round);
+    // Revive rows (protocol 39): complete every frame; an offline snapshot without the block keeps event-seeded state.
+    if (Array.isArray(snap.revives)) g.applyRevives?.(snap.revives);
     if (snap.smokes.length > 0 || g.smokes.length > 0) applySmokes(snap.smokes, snap.time);
     const scoreChanged = snap.teamScores[0] !== g.teamScores[0] || snap.teamScores[1] !== g.teamScores[1];
     if (snap.scores || scoreChanged) setScores(snap.scores, snap.teamScores);

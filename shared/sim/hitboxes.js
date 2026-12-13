@@ -10,6 +10,7 @@
 
 import { HITBOX, MOVE, ZONE } from '../constants.js';
 import { hitboxLayout, leanOffset } from '../pose.js';
+import { detSinCos } from '../math.js';
 
 /** @typedef {import('../types.js').PlayerHit} PlayerHit */
 
@@ -27,7 +28,8 @@ const _lean = { x: 0, y: 0, z: 0 };
  * array because a double handed to a function the JIT did not inline is boxed
  * on the heap, once per argument and call.
  */
-const _in = new Float64Array(16);
+const _in = new Float64Array(17);
+const _sc = new Float64Array(2);
 
 /** @returns {PlayerHit} */
 export function createPlayerHit() {
@@ -55,7 +57,7 @@ export function createPlayerHit() {
  * @param {number} [hz]
  * @returns {boolean}
  */
-export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out, yaw = 0, lean = 0, hx = 0, hy = 0, hz = 0) {
+export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT, out, yaw = 0, lean = 0, hx = 0, hy = 0, hz = 0, downed = false) {
   _in[0] = ox;
   _in[1] = oy;
   _in[2] = oz;
@@ -72,7 +74,44 @@ export function rayVsPlayer(ox, oy, oz, dx, dy, dz, maxDist, px, py, pz, crouchT
   _in[13] = hx || 0;
   _in[14] = hy || 0;
   _in[15] = hz || 0;
+  _in[16] = downed ? 1 : 0;
   return hitZones(out);
+}
+
+/**
+ * Entry t of a ray into a capsule (segment a..b, radius r) in player space, or -1.
+ * Closest-approach between the ray (unit direction, s >= 0) and the segment, refined
+ * once after clamping; entry is backed off along the ray by the remaining radius.
+ */
+function capsuleEntry(ox, oy, oz, dx, dy, dz, ax, ay, az, bx, by, bz, r) {
+  const ex = bx - ax;
+  const ey = by - ay;
+  const ez = bz - az;
+  const rx = ax - ox;
+  const ry = ay - oy;
+  const rz = az - oz;
+  const de = dx * ex + dy * ey + dz * ez;
+  const e2 = ex * ex + ey * ey + ez * ez;
+  const dr = dx * rx + dy * ry + dz * rz;
+  const er = ex * rx + ey * ry + ez * rz;
+  const denom = e2 - de * de;
+  let u = denom > 1e-12 ? (er - de * dr) / denom : 0;
+  u = u < 0 ? 0 : u > 1 ? 1 : u;
+  let s = dr + de * u;
+  if (s < 0) {
+    s = 0;
+    u = e2 > 1e-12 ? (er + (dx * rx + dy * ry + dz * rz) * 0) / e2 : 0;
+    u = u < 0 ? 0 : u > 1 ? 1 : u;
+    s = dr + de * u;
+    if (s < 0) s = 0;
+  }
+  const px = ox + dx * s - (ax + ex * u);
+  const py = oy + dy * s - (ay + ey * u);
+  const pz = oz + dz * s - (az + ez * u);
+  const d2 = px * px + py * py + pz * pz;
+  if (d2 > r * r) return -1;
+  const back = Math.sqrt(r * r - d2);
+  return s - back > 0 ? s - back : 0;
 }
 
 /**
@@ -97,6 +136,45 @@ function hitZones(out) {
   const rz = oz - _in[9];
   let best = -1;
   let zone = ZONE.NONE;
+
+  // Prone (downed): the body lies along the ground behind the eyes — torso capsule from the
+  // collision centre back 0.45 m, legs a further 0.45 m, head sphere at the prone eye height.
+  if (_in[16] === 1) {
+    detSinCos(_in[11], _sc);
+    const fx = -_sc[0];
+    const fz = -_sc[1];
+    const torso = capsuleEntry(rx, ry, rz, dx, dy, dz, 0, 0.22, 0, -fx * 0.45, 0.20, -fz * 0.45, HITBOX.TORSO_RADIUS);
+    if (torso >= 0 && torso <= maxDist) {
+      best = torso;
+      zone = ZONE.TORSO;
+    }
+    const legs = capsuleEntry(rx, ry, rz, dx, dy, dz, -fx * 0.45, 0.16, -fz * 0.45, -fx * 0.9, 0.13, -fz * 0.9, HITBOX.LEGS_RADIUS);
+    if (legs >= 0 && legs <= maxDist && (best < 0 || legs < best)) {
+      best = legs;
+      zone = ZONE.LIMB;
+    }
+    const hb2 = rx * dx + (ry - 0.55) * dy + rz * dz;
+    const hc2 = rx * rx + (ry - 0.55) * (ry - 0.55) + rz * rz - HITBOX.HEAD_RADIUS * HITBOX.HEAD_RADIUS;
+    const dd = dx * dx + dy * dy + dz * dz;
+    if (dd > PARALLEL) {
+      const disc = hb2 * hb2 - dd * hc2;
+      if (!(hc2 > 0 && hb2 > 0) && disc >= 0) {
+        const entry = (-hb2 - Math.sqrt(disc)) / dd;
+        const t = entry > 0 ? entry : 0;
+        if (t <= maxDist && (best < 0 || t <= best || (zone === ZONE.TORSO && t <= best + HEAD_PRIORITY))) {
+          best = t;
+          zone = ZONE.HEAD;
+        }
+      }
+    }
+    if (best < 0) return false;
+    out.t = best;
+    out.zone = zone;
+    out.x = ox + dx * best;
+    out.y = oy + dy * best;
+    out.z = oz + dz * best;
+    return true;
+  }
 
   // A lean (CONTRACT 5.5): the head moves by the whole eye offset, the upper torso by half of it.
   const leaned = _in[12] !== 0;

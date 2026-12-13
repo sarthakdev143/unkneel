@@ -24,7 +24,7 @@ const _dir = { x: 0, y: 0, z: -1 };
 const _trace = createBulletTrace();
 const _hit = createPlayerHit();
 const _ray = createRayHit();
-const _pose = { x: 0, y: 0, z: 0, crouchT: 0, yaw: 0, lean: 0, ahead: 0, right: 0, up: 0, alive: false };
+const _pose = { x: 0, y: 0, z: 0, crouchT: 0, yaw: 0, lean: 0, ahead: 0, right: 0, up: 0, alive: false, downed: false };
 /** hitbox-pose: a body's head posture offset in the world (shared/sim/posture.js). */
 const _po = { x: 0, y: 0, z: 0 };
 const _eye = { x: 0, y: 0, z: 0 };
@@ -45,6 +45,7 @@ const _tz = new Float64Array(SLOTS);
 const _tCrouch = new Float64Array(SLOTS);
 const _tYaw = new Float64Array(SLOTS);
 const _tLean = new Float64Array(SLOTS);
+const _tDown = new Uint8Array(SLOTS);
 const _tPx = new Float64Array(SLOTS);
 const _tPy = new Float64Array(SLOTS);
 const _tPz = new Float64Array(SLOTS);
@@ -93,6 +94,7 @@ function gatherTargets(match, shooter, rewindTime) {
       _tCrouch[n] = _pose.crouchT;
       _tYaw[n] = _pose.yaw;
       _tLean[n] = _pose.lean;
+      _tDown[n] = _pose.downed ? 1 : 0;
       postureOffset(_po, _pose.ahead, _pose.right, _pose.up, _pose.yaw);
     } else {
       _tx[n] = t.x;
@@ -101,6 +103,7 @@ function gatherTargets(match, shooter, rewindTime) {
       _tCrouch[n] = t.crouchT;
       _tYaw[n] = t.yaw;
       _tLean[n] = t.lean;
+      _tDown[n] = t.downed ? 1 : 0;
       const pp = target.posture;
       if (pp) postureOffset(_po, pp.ahead, pp.right, pp.up, t.yaw);
       else _po.x = _po.y = _po.z = 0;
@@ -164,7 +167,7 @@ export function resolveShot(match, shooter, shot, rewindTime) {
     let bestZone = ZONE.NONE;
     for (let k = 0; k < count; k++) {
       if (!rayNearPlayer(ox, oy, oz, dx, dy, dz, bestT, _tx[k], _ty[k], _tz[k])) continue;
-      if (rayVsPlayer(ox, oy, oz, dx, dy, dz, bestT, _tx[k], _ty[k], _tz[k], _tCrouch[k], _hit, _tYaw[k], _tLean[k], _tPx[k], _tPy[k], _tPz[k]) && _hit.t < bestT) {
+      if (rayVsPlayer(ox, oy, oz, dx, dy, dz, bestT, _tx[k], _ty[k], _tz[k], _tCrouch[k], _hit, _tYaw[k], _tLean[k], _tPx[k], _tPy[k], _tPz[k], _tDown[k] === 1) && _hit.t < bestT) {
         bestT = _hit.t;
         best = k;
         bestZone = _hit.zone;

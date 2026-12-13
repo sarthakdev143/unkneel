@@ -324,7 +324,7 @@ export class Locomotion {
     this.run = lerp(this.gait ? 1 : 0, this.run, decay(10, dt));
     if (grounded && !this.grounded) touchDown(this);
     this.grounded = grounded;
-    if (grounded) {
+    if (grounded && (S.down || 0) <= 0.5) {
       if (!this.gait && speed > GAIT_ON) startGait(this);
       else if (this.gait && speed < GAIT_OFF) stopGait(this);
     } else if (this.gait) this.gait = false;
@@ -434,6 +434,8 @@ export class Locomotion {
     let h = lerp(standH, crouchH, S.crouch);
     h = lerp(h, 1.0, S.air * 0.6);
     h = lerp(h, 0.27, S.slide);
+    // Prone (downed): the pelvis drops toward the ground behind the raised sidearm.
+    if (S.down) h = lerp(h, 0.30, Math.min(1, S.down));
     this.height = h + bob + Math.max(-0.22, this.landDip) * (1 - S.slide);
     const idleSway = Math.sin(S.time * 0.55) * 0.012 * (1 - this.run) * (1 - S.crouch);
     // Weight moves over the stance foot.
@@ -442,7 +444,8 @@ export class Locomotion {
     const leanTarget =
       0.12 * (1 - this.run) * (1 - S.crouch) +
       (runAmt * 0.14 + sprintAmt * 0.17) * (fwdSpeed < 0 ? -1 : 1) * Math.min(1, Math.abs(fwdSpeed) / 3) +
-      S.crouch * lerp(0.42, 0.2, this.kneelDown);
+      S.crouch * lerp(0.42, 0.2, this.kneelDown) +
+      (S.down || 0) * 0.75;
     this.lean = lerp(leanTarget, this.lean, decay(9, dt));
     this.twist = Math.sin(cyc - 0.4 * Math.PI) * (0.07 + 0.07 * runAmt) * this.run;
     // The hip of the swinging leg drops a little.

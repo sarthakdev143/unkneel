@@ -79,8 +79,10 @@ export const GAME_VERSION = '1.0.0';
  *     80 m and relayed to the sender's team (the `ping` type is the hot RTT probe, hence the name).
  * 38: team voice chat (4.2 `voice`): WebRTC signalling frames relayed between room teammates
  *     (`offer` / `answer` / `ice` / `leave`); the media itself never crosses this server.
+ * 39: revive state in snapshots (4.5 `SNAP_REVIVES`): each recipient's own team sees its downed
+ *     players' bleed-out deadlines and channel progress; a downed player crawls (sim rev 9).
  */
-export const PROTOCOL_VERSION = 38;
+export const PROTOCOL_VERSION = 39;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -96,8 +98,10 @@ export const PROTOCOL_VERSION = 38;
  * 8: lean/fire tuning (owner 2026-11-21): LEAN_IN_TIME / LEAN_OUT_TIME slowed, a lean spread
  *    penalty in computeSpread (5.7), and recoilKick's horizontal jitter tightened to +-15% of
  *    the weapon pattern (ballistics behaviour, no table or wire change)
+ * 9: a downed player crawls: movement buttons kept, speed clamped to DOWNED_SPEED, prone
+ *    eye/hull/hitbox (shared/pose.js), no vault, mantle, sprint or jump while down
  */
-export const SIM_REVISION = 8;
+export const SIM_REVISION = 9;
 
 // ---------------------------------------------------------------- time ----
 export const TICK_RATE = 60;
@@ -368,7 +372,10 @@ export const SPAWN_SWAP_MS = 5000;
  *   REVIVED_HEALTH  health after a revive, with no spawn protection and once per life
  */
 export const DOWNED_HEALTH = 30;
-export const DOWNED_BLEED_MS = 12000;
+export const DOWNED_BLEED_MS = 15000;
+export const DOWNED_SPEED = 1.2;
+export const DOWNED_EYE = 0.55;
+export const DOWNED_HULL = 0.72;
 export const REVIVE_MS = 3500;
 export const REVIVE_RADIUS_M = 2;
 export const REVIVED_HEALTH = 40;

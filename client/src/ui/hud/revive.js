@@ -1,9 +1,8 @@
 // Teammate revive (6.4) on the HUD: a chunk of its own, loaded in the revive modes only
 // (Classic, Demolition, Stronghold; hud/index.js). Two faces: the downed player's own panel
 // (the bleed-out clock, on server time like the bomb's) and, for everyone else, the nearest
-// downed teammate's name with a channel bar. The bar is timed locally from entering the
-// revive radius (the server's progress is the truth and pauses identically; the `revived`
-// event corrects the picture) — acceptable v1, this file only draws.
+// downed teammate's name with a channel bar. Progress is the server's (protocol 39 revive
+// rows via game.getDownState), never estimated here; this file only draws.
 
 import './hudRevive.css';
 import { PFLAG, REVIVE_MS, REVIVE_RADIUS_M } from '../../../../shared/constants.js';
@@ -94,14 +93,10 @@ export function createRevive(hud) {
           const name = game.getPlayerName?.(ally.id) || '';
           setWord(name ? `${name} IS DOWN — REACH THEM` : 'TEAMMATE DOWN — REACH THEM');
           setClock('');
-          setSub('');
-          if (ally.id !== chanId) {
-            chanId = ally.id;
-            chanMs = 0;
-          }
-          if (inReviveRadius(S.view, ally)) chanMs += S.dt * 1000;
-          const frac = Math.min(1, chanMs / REVIVE_MS);
-          setBarOn(frac > 0);
+          const down = game.getDownState?.(ally.id);
+          const frac = down ? Math.min(1, Math.max(0, (down.reviveMs || 0) / REVIVE_MS)) : 0;
+          setSub(down?.blocked ? 'CRAWL CLEAR' : inReviveRadius(S.view, ally) ? '' : 'GET INTO THE RADIUS');
+          setBarOn(frac > 0 || !!down?.blocked);
           if (frac > 0) fill(frac);
         } else {
           chanId = 0;
