@@ -558,7 +558,8 @@ const SNAP_SELF = 1;
 const SNAP_FRESH = 2;
 const SNAP_BOMB = 8;
 const SNAP_REVIVES = 16;
-const SNAP_KNOWN_MASK = SNAP_SELF | SNAP_FRESH | 4 | SNAP_BOMB | SNAP_REVIVES;
+const SNAP_CONTROL = 32;
+const SNAP_KNOWN_MASK = SNAP_SELF | SNAP_FRESH | 4 | SNAP_BOMB | SNAP_REVIVES | SNAP_CONTROL;
 export const REVIVE_ROW = 6;
 /** The header numbers are differences from the baseline's (all of them integers on both sides). */
 const SNAP_HEAD_DELTA = 4;
@@ -832,7 +833,7 @@ export function writeSnapshot(w, cur, base, events) {
   w.uv(base ? cur.seq - base.seq : 0);
   let headDelta = !!base;
   for (let i = 0; i < HEAD.length && headDelta; i++) headDelta = wireInt(cur[HEAD[i]]) && wireInt(base[HEAD[i]]);
-  w.u8((cur.self ? SNAP_SELF : 0) | (cur.fresh ? SNAP_FRESH : 0) | (headDelta ? SNAP_HEAD_DELTA : 0) | (cur.bomb ? SNAP_BOMB : 0) | (cur.revives && cur.revives.length ? SNAP_REVIVES : 0));
+  w.u8((cur.self ? SNAP_SELF : 0) | (cur.fresh ? SNAP_FRESH : 0) | (headDelta ? SNAP_HEAD_DELTA : 0) | (cur.bomb ? SNAP_BOMB : 0) | (cur.revives && cur.revives.length ? SNAP_REVIVES : 0) | (cur.control !== null && cur.control !== undefined ? SNAP_CONTROL : 0));
   for (let i = 0; i < HEAD.length; i++) w.num(headDelta ? cur[HEAD[i]] - base[HEAD[i]] : cur[HEAD[i]]);
   if (cur.self) writeSelf(w, cur.self, base ? base.self : null);
   writeTable(w, PUBLIC_ROW, cur.players, cur.skip, base ? base.players : NO_ROWS, base ? base.skip : -1);
@@ -848,6 +849,8 @@ export function writeSnapshot(w, cur, base, events) {
     w.uv(cur.revives.length / REVIVE_ROW);
     for (let i = 0; i < cur.revives.length; i++) w.uv(cur.revives[i]);
   }
+  // Stronghold control (PROTOCOL 39): one byte — 0 empty, 1 ALPHA, 2 BRAVO, 3 contested.
+  if (cur.control !== null && cur.control !== undefined) w.u8(cur.control);
   w.bytes(events);
 }
 
@@ -866,7 +869,7 @@ export function createSnapshotReader() {
   const ring = new Array(SNAPSHOT_KEEP).fill(null);
   let newest = 0;
   /** Bytes per section of the last frame read (the load test reports them). */
-  const last = { bytes: 0, full: false, header: 0, self: 0, players: 0, projectiles: 0, smokes: 0, scores: 0, bomb: 0, revives: 0, events: 0 };
+  const last = { bytes: 0, full: false, header: 0, self: 0, players: 0, projectiles: 0, smokes: 0, scores: 0, bomb: 0, revives: 0, control: 0, events: 0 };
 
   function readFrame(bytes) {
     const r = new ByteReader(bytes);
@@ -933,14 +936,18 @@ export function createSnapshotReader() {
     }
     const revivesBytes = r.pos - at;
     at = r.pos;
+    const control = flags & SNAP_CONTROL ? r.u8() : null;
+    if (control !== null && control > 3) malformed();
+    const controlBytes = r.pos - at;
+    at = r.pos;
     const events = readEvents(r);
     if (!r.done) malformed(); // bytes after the snapshot
     const snap = decodeSnapshot([HOT.SNAPSHOT, tick, time, ack, phase, timeLeft, scoreA, scoreB, round, self || 0, rowsOf(players, PUBLIC_ROW),
-      rowsOf(projectiles, PROJECTILE_ROW), rowsOf(smokes, SMOKE_ROW), events, flags & SNAP_FRESH ? rowsOf(scores, SCORE_ROW) : 0, bomb || 0, revives || 0]);
+      rowsOf(projectiles, PROJECTILE_ROW), rowsOf(smokes, SMOKE_ROW), events, flags & SNAP_FRESH ? rowsOf(scores, SCORE_ROW) : 0, bomb || 0, revives || 0, control]);
     // A frame that arrives after a newer one of its slot is not kept: the newer one may be acknowledged.
     const slot = seq % SNAPSHOT_KEEP;
     if (!ring[slot] || ring[slot].seq < seq) {
-      ring[slot] = { seq, tick, time, ack, phase, timeLeft, scoreA, scoreB, round, fresh: (flags & SNAP_FRESH) !== 0, self, players, skip: -1, projectiles, smokes, scores, bomb, revives };
+      ring[slot] = { seq, tick, time, ack, phase, timeLeft, scoreA, scoreB, round, fresh: (flags & SNAP_FRESH) !== 0, self, players, skip: -1, projectiles, smokes, scores, bomb, revives, control };
     }
     if (seq > newest) newest = seq;
     last.bytes = bytes.length;
@@ -953,6 +960,7 @@ export function createSnapshotReader() {
     last.scores = scoreBytes;
     last.bomb = bombBytes;
     last.revives = revivesBytes;
+    last.control = controlBytes;
     last.events = r.pos - at;
     return snap;
   }
@@ -993,6 +1001,7 @@ export function encodeSnapshot(s, seq = 1) {
     projectiles: s.projectiles.flatMap(packProjectile), smokes: s.smokes.flatMap(packSmoke), scores: s.scores ? s.scores.flatMap(packScoreRow) : NO_ROWS,
     bomb: s.bomb ? packBombInfo(s.bomb) : null,
     revives: s.revives && s.revives.length ? s.revives.flatMap((r) => [r.id, r.by || 0, Math.round(r.bleedEndsAt || 0), r.reviveBy || 0, Math.floor(r.reviveMs || 0), r.blocked ? 1 : 0]) : null,
+    control: s.control ? (s.control.contested ? 3 : s.control.holder || 0) : null,
   };
   const w = (_full ||= new ByteWriter(1024));
   w.reset();
@@ -1021,6 +1030,7 @@ export function decodeSnapshot(a) {
     scores: a[14] ? a[14].map(unpackScoreRow) : null,
     bomb: a[15] ? unpackBombInfo(a[15]) : null,
     revives: a[16] ? rowsOf(a[16], REVIVE_ROW).map((r) => ({ id: r[0], by: r[1], bleedEndsAt: r[2], reviveBy: r[3], reviveMs: r[4], blocked: r[5] === 1 })) : [],
+    control: a[17] === null || a[17] === undefined ? null : { holder: a[17] === 3 ? 0 : a[17], contested: a[17] === 3 },
   };
 }
 

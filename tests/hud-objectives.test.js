@@ -131,3 +131,24 @@ test('Stronghold still names the scoring hill during a move, then follows the ne
   ui.hidden();
   assert.ok(!on('hud-site'));
 });
+
+test('the radial gauge shows the defuse channel from server progress, paused when it stalls', (t) => {
+  const { bomb, draw, find, text, on } = fixture(t, createBomb);
+  bomb.state = 'planted';
+  bomb.carrierId = 0;
+  bomb.defuseBy = 2;
+  bomb.defuseMs = 3500;
+  bomb.defuseMaxMs = 7000;
+  bomb.endsAt = 0;
+  draw();
+  assert.ok(on('hud-action'), 'the gauge is up during a defuse');
+  assert.equal(text('hud-action__label'), 'DEFUSING');
+  assert.equal(text('hud-action__time'), '3.5s');
+  assert.equal(find('hud-action').getAttribute('aria-valuenow'), '50');
+  draw();
+  assert.ok(find('hud-action').classList.contains('is-paused'), 'unchanged server ms reads paused');
+  bomb.defuseMs = 4200;
+  draw();
+  assert.ok(!find('hud-action').classList.contains('is-paused'), 'advancing progress clears the pause');
+  assert.equal(text('hud-action__time'), '2.8s');
+});

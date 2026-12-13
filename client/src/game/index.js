@@ -129,6 +129,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     applySite: (info) => serverEvents?.applySite(info),
     /** The snapshot's revive rows (protocol 39): the truth for the channel gauges. */
     applyRevives: (rows) => serverEvents?.applyRevives(rows),
+    /** Stronghold control (protocol 39): merged into the site state. */
+    applyControl: (c) => serverEvents?.applyControl(c),
     applySmokes: (list, time) => session.applySmokes(list, time),
     setScores: (rows, teamScores) => session.setScores(rows, teamScores),
     beginOffline: (room, you, match) => session.beginOffline(room, you, match),

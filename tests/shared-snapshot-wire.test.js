@@ -278,6 +278,10 @@ test('revive rows (protocol 39): survive a full frame, absent reads empty, unkno
   assert.deepEqual(out.revives, snap.revives);
   const none = decode(encodeSnapshot({ ...snap, revives: [] })).snap;
   assert.deepEqual(none.revives, [], 'no block on the wire reads as nobody down');
+  const contested = decode(encodeSnapshot({ ...snap, control: { holder: 0, contested: true } })).snap;
+  assert.deepEqual(contested.control, { holder: 0, contested: true }, 'control rides the frame as one byte');
+  const held = decode(encodeSnapshot({ ...snap, control: { holder: 2, contested: false } })).snap;
+  assert.deepEqual(held.control, { holder: 2, contested: false });
   const frame = encodeSnapshot(snap);
   const mutated = Uint8Array.from(frame);
   mutated[3] |= 32; // an unknown snapshot section bit

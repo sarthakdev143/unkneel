@@ -48,6 +48,7 @@ export const EV = Object.freeze({
   SWEEP: 'match:sweep',
   IDLE_WARNING: 'match:idle',
   GUN_RUNG: 'match:rung',
+  ACTION_CUE: 'audio:action',
   AMMO_DROP: 'world:ammodrop',
   // ---- 8.4 local player, predicted -----------------------------------------
   LOCAL_FIRE: 'local:fire',

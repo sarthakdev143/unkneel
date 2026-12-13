@@ -10,7 +10,7 @@
 import './hudBomb.css';
 import { BOMB_TIMER_MS, BOMB_PICKUP_RADIUS, DEFUSE_RADIUS, TEAM } from '../../../../shared/constants.js';
 import { h, textCell, flag, variant, clockStr, scaleCell } from './util.js';
-import { SAME_FLOOR_TOLERANCE, inSite, bearingDeg, createBearing } from './objective.js';
+import { SAME_FLOOR_TOLERANCE, inSite, bearingDeg, createBearing, createActionGauge } from './objective.js';
 
 export { bearingDeg as siteArrowDeg };
 
@@ -179,6 +179,8 @@ export function createBomb(hud) {
   const plantBar = makeBar('hud-bomb__bar--plant', 'Planting');
   const defuseBar = makeBar('hud-bomb__bar--defuse', 'Defusing');
   const plantedBar = makeBar('hud-bomb__bar--planted', 'Detonation');
+  const gauge = createActionGauge(el);
+  let lastDefuseMs = -1;
   const setWord = textCell(wordEl);
   const setWho = textCell(nameEl);
   const setClock = textCell(clockEl);
@@ -201,6 +203,8 @@ export function createBomb(hud) {
     setTone('');
     setClockOn('');
     bearing.clear();
+    gauge.reset();
+    lastDefuseMs = -1;
     setPlantOn(false);
     setDefuseOn(false);
     setPlantedOn(false);
@@ -230,6 +234,15 @@ export function createBomb(hud) {
       if (bars.defuse !== null) defuseBar.fill(bars.defuse);
       setPlantedOn(bars.planted !== null);
       if (bars.planted !== null) plantedBar.fill(bars.planted);
+      // One primary channel on the radial gauge: planting beats defusing; a stalled
+      // defuse (same server ms as last frame) reads paused until it advances again.
+      if (bars.plant !== null) {
+        gauge.set('PLANTING', bars.plant, Math.max(0, Math.ceil(((bomb.plantMaxMs || 0) - (bomb.plantMs || 0)) / 100)), false);
+      } else if (bars.defuse !== null) {
+        const paused = bomb.defuseMs === lastDefuseMs;
+        gauge.set('DEFUSING', bars.defuse, Math.max(0, Math.ceil(((bomb.defuseMaxMs || 0) - (bomb.defuseMs || 0)) / 100)), paused);
+      } else gauge.reset();
+      lastDefuseMs = bomb.defuseMs || -1;
       bearing.update(line.showBearing, S.view, line.tx, line.tz);
     },
     reset() {

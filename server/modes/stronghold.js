@@ -76,6 +76,8 @@ export function siteInfo(match) {
     nextId: n.id, nextName: n.name, nextMin: [n.min[0], n.min[1]], nextMax: [n.max[0], n.max[1]], nextIndex: next,
     rotatesAt: Math.round(rot.rotatesAt),
     inRelocation: rot.started ? (rot.warned || match.time >= rot.rotatesAt - HARDPOINT_WARN_MS) : false,
+    holder: match.siteControl?.holder || 0,
+    contested: !!match.siteControl?.contested,
   };
 }
 
@@ -172,6 +174,7 @@ export const stronghold = {
       else if (p.state.team === TEAM.BRAVO) bravo += 1;
     }
     const holder = alpha > 0 && bravo === 0 ? TEAM.ALPHA : bravo > 0 && alpha === 0 ? TEAM.BRAVO : TEAM.NONE;
+    match.siteControl = { holder, contested: alpha > 0 && bravo > 0 };
     for (let t = 0; t < 2; t++) if (t + 1 !== holder) match.holdMs[t] = 0;
     if (!holder) return;
     const i = holder - 1;

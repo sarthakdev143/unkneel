@@ -1137,6 +1137,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} nextIndex  the next hill's index in MapDef.hardpoints
  * @property {number} rotatesAt  server ms the active hill stops scoring and the next takes over (0 before the match goes live)
  * @property {boolean} inRelocation  true in the last HARDPOINT_WARN_MS before the switch: the old hill still scores
+ * @property {TeamId} holder        0 when empty or contested
+ * @property {boolean} contested    both teams standing inside on this floor
  */
 /**
  * @typedef {Object} BombInfo  the bomb's server state, every tick in Demolition (6.10)
@@ -1251,6 +1253,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {ScoreRow[]|null} scores  present only when the scoreboard changed (and once a second for pings)
  * @property {BombInfo|null} bomb      Demolition (6.10): the bomb's state this tick; null in other modes
  * @property {ReviveChannel[]} revives  own team only, empty when nobody is down
+ * @property {{holder:TeamId, contested:boolean}|null} control  Stronghold only
  */
 
 // ================================================================= events ===
@@ -5681,6 +5684,7 @@ modules read the current state from the getters in their `onMatchStart`.
 | `ECONOMY` | `economy:credits` | `{ credits: number, lossStreak: number, loadout: Loadout, paid: {primary: number, secondary: number, tactical: number}, hasDefuseKit: boolean }` what was paid for the item in each slot in this buy phase (0 for the kit the player brought), and whether the defuse kit was bought this buy phase (PROTOCOL 38) | game | hud | FLOW |
 | `ANNOUNCE` | `match:announce` | `{ code (ANNOUNCE.*), team, id, relation: 'friendly'\|'hostile'\|'neutral' }` | game | hud (status line), audio | FLOW |
 | `GUN_RUNG` | `match:rung` | `{ playerId, rung, up: boolean, weaponId }` a Gun Game promotion (`up: true`) or demotion. `weaponId` is the ladder weapon for `rung`. **Gun Game is gone with the mode (6.4): the event is never sent.** | - | - | FLOW |
+| `ACTION_CUE` | `audio:action` | `{id,by,x,y,z}` | game | audio, hud | SRV |
 | `AMMO_DROP` | `world:ammodrop` | `{ action: 'spawn'\|'take'\|'end', id, x?, y?, z? }` an ammo box dropped by a kill appeared, was taken, or expired (6.4a) | game | characters (the cans) | SRV |
 | `SWEEP` | `match:sweep` | `{ playerId, team, until, friendly: boolean }` a Recon Sweep started | game | hud (minimap + banner), audio | FLOW |
 | `IDLE_WARNING` | `match:idle` | `{ ms: number }` the server's `idleWarning` (4.3): the idle kick is `ms` away; `ms: 0` lifts it (the player moved). Only for the match this client is in | game | shell (the countdown over every panel) | FLOW |

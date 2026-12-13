@@ -356,6 +356,7 @@ export function createSession(g) {
     if (snap.bomb) g.applyBomb?.(snap.bomb, g.round);
     // Revive rows (protocol 39): complete every frame; an offline snapshot without the block keeps event-seeded state.
     if (Array.isArray(snap.revives)) g.applyRevives?.(snap.revives);
+    if (snap.control !== undefined) g.applyControl?.(snap.control);
     if (snap.smokes.length > 0 || g.smokes.length > 0) applySmokes(snap.smokes, snap.time);
     const scoreChanged = snap.teamScores[0] !== g.teamScores[0] || snap.teamScores[1] !== g.teamScores[1];
     if (snap.scores || scoreChanged) setScores(snap.scores, snap.teamScores);

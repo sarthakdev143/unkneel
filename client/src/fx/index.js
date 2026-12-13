@@ -359,6 +359,16 @@ export function createFx(opts = {}) {
       peers.flashLight(x + dx * 0.15, y + dy * 0.15, z + dz * 0.15, MUZZLE_LIGHT_COLOR, look.light, look.range, MUZZLE_LIGHT_SECONDS);
     },
 
+    /** A small metal spark burst (defuse work on the spike): 3–5 sparks, quality-scaled. */
+    sparks(x, y, z) {
+      if (!ready) return;
+      const dist = cameraDistance(x, y, z);
+      if (dist > LOD_NONE) return;
+      const e = env.sample(x, y + 0.3, z, 8);
+      P.setEnv(e.sun, e.sky, e.ground, e.lamp);
+      emit.impact(x, y, z, 0, 1, 0, 'metal', 0.6, dist < LOD_NEAR ? 0 : 1, false);
+    },
+
     spawnTracer(ax, ay, az, bx, by, bz, weaponId) {
       if (!ready) return;
       const def = WEAPONS[weaponId];

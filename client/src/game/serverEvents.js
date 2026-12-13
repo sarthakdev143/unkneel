@@ -272,10 +272,12 @@ export function createServerEvents(g) {
       }
       case 'down': {
         downs[ev.id] = { by: ev.by, bleedEndsAt: ev.bleedEndsAt };
+        emitCue('down', ev.id, 0, 0, 0);
         return;
       }
       case 'revived': {
         delete downs[ev.id];
+        emitCue('revived', ev.by, 0, 0, 0);
         return;
       }
       case 'kill': {
@@ -284,7 +286,13 @@ export function createServerEvents(g) {
         const local = ev.victim === you;
         // The pose timeline is 100 ms behind: the victim's view is dead from this moment on (CONTRACT 7.5).
         g.remotes.markDead(ev.victim);
-        if (ev.killer === you && !local) g.counters.kills += 1;
+        if (ev.killer === you && !local) {
+          g.counters.kills += 1;
+          if (ev.streak === 2) emitCue('double_kill', you, ev.x, ev.y, ev.z);
+          else if (ev.streak === 3) emitCue('triple_kill', you, ev.x, ev.y, ev.z);
+          else if (ev.streak === 4) emitCue('quad_kill', you, ev.x, ev.y, ev.z);
+          else if (ev.streak >= 5) emitCue('rampage', you, ev.x, ev.y, ev.z);
+        }
         if (local) {
           g.counters.deaths += 1;
           ctx.input?.resetSlots();
@@ -409,18 +417,21 @@ export function createServerEvents(g) {
         bomb.y = ev.y;
         bomb.z = ev.z;
         bomb.endsAt = ev.endsAt;
+        emitCue('bomb_planted', ev.by || 0, ev.x, ev.y, ev.z);
         return;
       case 'bombdefuse':
         // The defuse is under way: the bomb stays planted until it is defused, so the defuse is no
         // state of its own here either. Its owner and progress arrive on the snapshot's bomb.
         if (bomb.defuseBy !== ev.by) bomb.defuseMs = 0;
         bomb.defuseBy = ev.by;
+        emitCue('defusing', ev.by, bomb.x, bomb.y, bomb.z);
         return;
       case 'bombdefused':
         bomb.state = 'defused';
         bomb.carrierId = 0;
         bomb.defuseMs = 0;
         bomb.defuseBy = 0;
+        emitCue('defused', ev.by || 0, bomb.x, bomb.y, bomb.z);
         return;
       case 'bombexplode':
         bomb.state = 'exploded';
@@ -441,6 +452,7 @@ export function createServerEvents(g) {
         else site.nextIndex = ev.next;
         site.rotatesAt = ev.rotatesAt || 0;
         site.inRelocation = !!ev.warn;
+        if (ev.warn) emitCue('new_hardpoint', 0, 0, 0, 0);
         return;
       }
       case 'ammo':
@@ -536,5 +548,27 @@ export function createServerEvents(g) {
     for (const id of Object.keys(downs)) if (!seen.has(Number(id))) delete downs[id];
   }
 
-  return { handle, applyBomb, applySite, applyRevives };
+  /** Stronghold control (protocol 39): merged into the site the marker and HUD already read. */
+  function applyControl(c) {
+    if (!g.site || !g.site.id) return;
+    const prevHolder = g.site.holder || 0;
+    const prevContested = !!g.site.contested;
+    g.site.holder = c ? c.holder || 0 : 0;
+    g.site.contested = !!c?.contested;
+    const mine = (g.you && g.getTeamOf?.(g.you)) || 0;
+    if (g.site.holder && g.site.holder === mine && prevHolder !== mine) emitCue('zone_secured', 0, g.site.x || 0, g.site.y || 0, g.site.z || 0);
+    if (g.site.contested && !prevContested) emitCue('zone_contested', 0, g.site.x || 0, g.site.y || 0, g.site.z || 0);
+  }
+
+  const _cueSeen = new Map();
+  function emitCue(id, by, x, y, z) {
+    const key = `${id}:${by}`;
+    const now = g.now?.() || 0;
+    const last = _cueSeen.get(key) || -Infinity;
+    if (now - last < 250) return;
+    _cueSeen.set(key, now);
+    g.events.emit(EV.ACTION_CUE, { id, by: by || 0, x: x || 0, y: y || 0, z: z || 0 });
+  }
+
+  return { handle, applyBomb, applySite, applyRevives, applyControl, emitCue };
 }

@@ -766,6 +766,8 @@
  * @property {number} nextIndex  the next hill's index in MapDef.hardpoints
  * @property {number} rotatesAt  server ms the active hill stops scoring and the next takes over (0 before the match goes live)
  * @property {boolean} inRelocation  true in the last HARDPOINT_WARN_MS before the switch: the old hill still scores
+ * @property {TeamId} holder        0 when empty or contested
+ * @property {boolean} contested    both teams standing inside on this floor
  */
 /**
  * @typedef {Object} BombInfo  the bomb's server state, every tick in Demolition (6.10)
@@ -880,6 +882,7 @@
  * @property {ScoreRow[]|null} scores  present only when the scoreboard changed (and once a second for pings)
  * @property {BombInfo|null} bomb      Demolition (6.10): the bomb's state this tick; null in other modes
  * @property {ReviveChannel[]} revives  own team only, empty when nobody is down
+ * @property {{holder:TeamId, contested:boolean}|null} control  Stronghold only
  */
 
 // ================================================================= events ===
