@@ -1249,6 +1249,9 @@ export function applyRoomSettings(base, patch, allowedMapIds) {
     if (allowedMapIds && !allowedMapIds.includes('graveyard')) return { ok: false, error: 'mapId: graveyard unavailable' };
     s.mapId = 'graveyard';
   }
+  // Botless by construction: entering the mode without a botCount drops the inherited default
+  // (an explicit botCount in the patch still fails the pair validation below).
+  if (s.mode === MODE.ZOMBIES && !('botCount' in patch)) s.botCount = 0;
   // The rounds of a Demolition match (6.10): 5 or 11. They are the room's setting, and they decide
   // the score limit, so they are read before it.
   if ('rounds' in patch) {

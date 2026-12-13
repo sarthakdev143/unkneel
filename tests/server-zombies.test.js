@@ -239,6 +239,18 @@ test('nuke: settles every active actor once, reserves untouched, buyer paid 500'
   assert.equal(me.survival.scrap, 3000, 'the +500 buyer bonus lands once');
 });
 
+test('room settings: entering Graveyard fills map and drops inherited bots; explicit bots refused', async () => {
+  const { applyRoomSettings, defaultRoomSettings } = await import('../shared/protocol.js');
+  const base = defaultRoomSettings('drydock');
+  assert.ok(base.botCount > 0, 'the default room has bots (the panel create inherits them)');
+  const filled = applyRoomSettings(base, { mode: 'zombies' }, ['drydock', 'graveyard']);
+  assert.equal(filled.ok, true);
+  assert.equal(filled.settings.mapId, 'graveyard');
+  assert.equal(filled.settings.botCount, 0);
+  const explicit = applyRoomSettings(base, { mode: 'zombies', botCount: 3 }, ['drydock', 'graveyard']);
+  assert.equal(explicit.ok, false, 'an explicit botCount is refused, never silently dropped');
+});
+
 test('phantom shot-reveal: an accepted shot near a Phantom reveals it to the shooter for 120 ms', async () => {
   const h = setup(2);
   const [a] = h.clients;
