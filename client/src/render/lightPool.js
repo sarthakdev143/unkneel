@@ -109,6 +109,8 @@ export function createLightPool(scene, viewScene) {
   let rankIn = 0;
   let staticLimit = MAP_ACTIVE_LIGHTS;
   let dynamicLimit = DYNAMIC_LIGHTS;
+  // The reserved steady beam slot (flashlight.js): dynamics[0] while owned. Flashes never take it.
+  let beamOwned = false;
 
   const byScore = (a, b) => defs[a].score - defs[b].score;
 
@@ -251,12 +253,71 @@ export function createLightPool(scene, viewScene) {
       rankIn = 0;
     },
 
-    /** Pooled dynamic point light; the oldest one is reused when all are busy. */
+    /**
+     * The reserved steady weapon beam (Graveyard flashlight). While owned, dynamics[0] is excluded
+     * from flash allocation and lifetime decay; releasing restores point defaults so the slot is a
+     * plain flash again. `uv` selects the wider UV cone; `scale` is the caller's flicker factor.
+     */
+    setBeam(enabled, x, y, z, dx, dy, dz, uv, scale = 1, point = false) {
+      const d = dynamics[0];
+      if (!d) return;
+      if (!enabled) {
+        if (beamOwned) {
+          beamOwned = false;
+          d.age = d.duration;
+          for (const light of [d.light, d.mirror]) {
+            light.intensity = 0;
+            light.angle = POINT_CONE;
+            light.penumbra = POINT_PENUMBRA;
+            light.decay = 2;
+            light.distance = 10;
+          }
+        }
+        return;
+      }
+      beamOwned = true;
+      d.age = 0;
+      d.duration = Number.POSITIVE_INFINITY;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      const nx = dx / len;
+      const ny = dy / len;
+      const nz = dz / len;
+      for (const light of [d.light, d.mirror]) {
+        light.position.set(x, y, z);
+        light.target.position.set(x + nx * 8, y + ny * 8, z + nz * 8);
+        light.target.updateMatrixWorld();
+        light.color.setHex(uv ? 0xd8ecff : 0xfff4dc);
+        if (point) {
+          // Low/mobile: the pool's point-style spot (flashlight.js places it ahead of the eye).
+          light.distance = uv ? 20 : 14;
+          light.angle = uv ? Math.PI / 4.2 : POINT_CONE;
+          light.penumbra = uv ? 0.45 : POINT_PENUMBRA;
+          light.decay = 1.5;
+          light.intensity = (uv ? 2.6 : 2) * Math.max(0, scale);
+        } else {
+          light.distance = uv ? 34 : 22;
+          light.angle = uv ? Math.PI / 4.2 : Math.PI / 6.5;
+          light.penumbra = 0.45;
+          light.decay = 1.4;
+          light.intensity = (uv ? 5.2 : 3.2) * Math.max(0, scale);
+        }
+        light.castShadow = false;
+        light.updateMatrixWorld();
+      }
+    },
+
+    /** Whether the reserved beam slot is currently owned (diagnostics/tests). */
+    beamActive() {
+      return beamOwned;
+    },
+
+    /** Pooled dynamic point light; the oldest free one is reused when all are busy. */
     flash(x, y, z, colorHex, intensity, range, duration) {
       const limit = Math.max(1, Math.min(dynamicLimit, dynamics.length));
-      let pick = dynamics[0];
+      let pick = null;
       let best = -1;
       for (let i = 0; i < limit; i++) {
+        if (beamOwned && i === 0) continue;
         const d = dynamics[i];
         const progress = d.age >= d.duration ? Infinity : d.age / d.duration;
         if (progress > best) {
@@ -264,6 +325,7 @@ export function createLightPool(scene, viewScene) {
           pick = d;
         }
       }
+      if (!pick) return; // the only slot in the limit is the owned beam: sprite-only flash (Low)
       pick.peak = Math.max(0, intensity);
       pick.duration = Math.max(duration, 0.001);
       pick.age = 0;
@@ -309,6 +371,7 @@ export function createLightPool(scene, viewScene) {
         slot.light.intensity = d.intensity * STATIC_LIGHT_SCALE * ease * flickerFactor(d.flicker, time, d.seed);
       }
       for (const d of dynamics) {
+        if (beamOwned && d === dynamics[0]) continue; // the beam owns its slot until released
         if (d.age >= d.duration) continue;
         d.age += dt;
         const k = d.age >= d.duration ? 0 : 1 - d.age / d.duration;

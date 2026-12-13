@@ -76,8 +76,9 @@ export function createPlayer(deps) {
   const weapons = {};
   for (const w of WEAPON_LIST) {
     weapons[w.id] = {
-      shot: bank.get(`shot:${w.id}`),
-      distant: bank.get(`distant:${w.id}`),
+      // The Hydra launcher (Graveyard special) has no recording of its own yet: the Cinder's blast carries it, deepened by its voice.
+      shot: bank.get(`shot:${w.id}`) || (w.slotType === 'special' ? bank.get('shot:cinder') : null),
+      distant: bank.get(`distant:${w.id}`) || (w.slotType === 'special' ? bank.get('distant:cinder') : null),
       mix: weaponMix(w.id),
       low: null,
     };

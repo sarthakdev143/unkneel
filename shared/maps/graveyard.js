@@ -17,8 +17,9 @@ export function build() {
   b.ground('gravel');
   b.perimeter({ height: 4, thickness: 0.6, surface: 'granite_block' });
   b.lighting({
+    ambience: 'graveyard',
     timeOfDay: 'midnight', sunDir: [-0.36, 0.65, -0.67], sunColor: 0x8098b8,
-    sunIntensity: 0.32, ambientIntensity: 0.22, interiorAmbient: 0,
+    sunIntensity: 1.05, ambientIntensity: 0.3, interiorAmbient: 0,
     fogColor: 0x030508, fogDensity: 0.085, exposure: 1, dust: 0.08,
   });
 

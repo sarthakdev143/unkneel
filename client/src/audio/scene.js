@@ -27,6 +27,11 @@ export const AMBIENCE = Object.freeze({
     every: [7, 16],
     shots: [['amb:crow', 3, 0.9], ['amb:halyard', 3, 0.9], ['amb:gust', 4, 1], ['amb:dog', 1, 0.6], ['amb:creak', 1, 0.6]],
   },
+  graveyard: {
+    beds: [['amb:wind', 0.8]],
+    every: [9, 23],
+    shots: [['amb:crow', 5, 0.8], ['amb:creak', 3, 0.7], ['amb:gust', 2, 0.8]],
+  },
 });
 
 const EMITTER_SOUND = { generator: 'emit:generator', ac: 'emit:ac', fire: 'emit:fire' };

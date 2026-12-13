@@ -238,3 +238,21 @@ test('nuke: settles every active actor once, reserves untouched, buyer paid 500'
   assert.equal(h.match.zombies.reserves, reservesBefore, 'reserves are untouched');
   assert.equal(me.survival.scrap, 3000, 'the +500 buyer bonus lands once');
 });
+
+test('phantom shot-reveal: an accepted shot near a Phantom reveals it to the shooter for 120 ms', async () => {
+  const h = setup(2);
+  const [a] = h.clients;
+  const me = h.player(a);
+  Object.assign(me.state, { x: 3, y: 0, z: 16, vx: 0, vy: 0, vz: 0, spawnProt: 0 });
+  // 2 m to the side, well outside any aim cone; open ground yaws +Z, so aim away from it.
+  const ph = spawnActor(h.match, 'phantom', me.state.x + 2, me.state.y, me.state.z, 1);
+  a.yaw = Math.PI;
+  a.pitch = 0;
+  a.buttons = BUTTON.FIRE;
+  h.tick();
+  a.buttons = 0;
+  const until = h.match.horde.shotReveals.get(`${ph.id}:${me.id}`);
+  assert.ok(until > h.match.time, 'the reveal is armed');
+  assert.ok(until <= h.match.time + 120, 'and lasts at most the 120 ms window');
+  assert.ok(me.shots > 0, 'through an accepted shot, not a blocked one');
+});

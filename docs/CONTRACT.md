@@ -773,7 +773,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {Vec2Tuple} windDir     unit horizontal [x, z]
  * @property {number} windStrength   0..1
  * @property {number} dust           0..1 airborne dust density
- * @property {'harbour'|'desert'|'range'} ambience  audio ambience bed
+ * @property {'harbour'|'desert'|'range'|'graveyard'} ambience  audio ambience bed
  * @property {'harbour'|'desert'|'range'} backdrop  what the environment builds beyond the walls
  */
 /**
@@ -6265,6 +6265,17 @@ uniforms: { time: {value}, windDir: {value: THREE.Vector2}, windStrength: {value
 setLighting(preset: LightingPreset)                 // sun, sky, PMREM environment, fog, exposure, grade, wind
 setStaticLights(lights: LightDef[])                 // [] clears. The nearest MAP_ACTIVE_LIGHTS (6) to the camera are live, faded in / out
 flashLight(x, y, z, colorHex, intensity, range, duration)   // pooled dynamic point light (<= 3 live; reuses the oldest)
+setBeam(enabled, x, y, z, dx, dy, dz, uv, scale, point)     // the reserved steady beam slot (flashlight.js): dynamics[0] while owned, excluded from
+     // flash allocation and decay; release restores point defaults. UV widens/cools it; `point` is the Low
+     // point-style variant. Light count and shadow flags never change.
+pulseSun()                                                  // boss-arrival thunder (Graveyard): the sun pulses to 1.8 for 90 ms and returns to the
+     // preset's base over 220 ms; any setLighting (map exit/seek) cancels it
+     // Graveyard night (a preset with timeOfDay 'midnight'): the captured sky puts the sun below the
+     // horizon with no disc, so dome and environment fall to the fog horizon; the directional sun
+     // still lights (moonlight, preset intensity) and the preset's dim ambient is all that fills.
+     // The dead (entities/zombies.js, models/character/zombie.js): 18 pooled rigs on the shared
+     // skeleton, one skinned draw each, fed only by the zombies snapshot block; the Phantom's
+     // screen-door coverage is 0.12 concealed / 0.95 revealed (server flag 64, per viewer).
 setViewLight(sun: number, sky: number)              // 0..1 multipliers for the first-person layer's sun and image-based light (viewmodel calls each frame)
 setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for the NEXT render() only (every render() takes and clears it; the camera
      // rig calls it each frame the scope is up, 7.6): `amount` 0..1 fades it in (above 1 counts as 1), `fovDeg` is the vertical FOV it

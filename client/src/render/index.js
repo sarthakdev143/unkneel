@@ -236,6 +236,8 @@ export function createEngine() {
   /** The sky's capture is put off (setLighting): made by ensureCapture, before anything draws the world. */
   let capturePending = false;
   let sunBase = 4.2;
+  /** Boss-arrival thunder pulse (Graveyard): seconds since pulseSun(), or -1 idle. */
+  let sunPulseT = -1;
   let envBase = 0.09;
   let viewSunAmount = 1;
   let viewSkyAmount = 1;
@@ -657,6 +659,7 @@ export function createEngine() {
     shadowRig.setSun(p.sunDir, p.sunColor, p.sunIntensity);
     shadowRig.setBounds(ctx?.mapDef?.bounds);
     sunBase = p.sunIntensity;
+    sunPulseT = -1; // a new preset (map exit/seek) cancels any thunder pulse
     const g = p.groundBounce;
     bounce.groundColor.setHex(g ? g.color : 0);
     bounce.intensity = g ? Math.max(0, g.intensity) : 0;
@@ -831,6 +834,14 @@ export function createEngine() {
     flashLight(x, y, z, colorHex, intensity, range, duration) {
       lights.flash(x, y, z, colorHex, intensity, range, duration);
     },
+    /** The reserved steady beam slot (flashlight.js); never steals a flash slot. */
+    setBeam(enabled, x, y, z, dx, dy, dz, uv, scale, point) {
+      lights.setBeam(enabled, x, y, z, dx, dy, dz, uv, scale, point);
+    },
+    /** Boss thunder (Graveyard): pulse the sun to 1.8 for 90 ms, back to the preset base over 220 ms. */
+    pulseSun() {
+      sunPulseT = 0;
+    },
     setViewLight(sunAmount, skyAmount) {
       // A value that is not a number leaves the layer fully lit rather than black.
       viewSunAmount = Number.isFinite(sunAmount) ? clamp(sunAmount, 0, 1) : 1;
@@ -965,6 +976,18 @@ export function createEngine() {
         renderer.shadowMap.needsUpdate = true;
       }
       lights.update(dt, time, camera);
+      if (sunPulseT >= 0) {
+        sunPulseT += dt;
+        const hold = 0.09;
+        const back = 0.22;
+        if (sunPulseT >= hold + back) {
+          sunPulseT = -1;
+          shadowRig.setSun(lighting.sunDir, lighting.sunColor, sunBase);
+        } else {
+          const k = sunPulseT <= hold ? 1 : 1 - (sunPulseT - hold) / back;
+          shadowRig.setSun(lighting.sunDir, lighting.sunColor, sunBase + (1.8 - sunBase) * k);
+        }
+      }
       look.update(dt, skyVisibility());
       fx.update(dt);
       preview.update(dt);

@@ -57,7 +57,7 @@ export function createHorde(match) {
   return {
     match, entry, actors, frames, head: -1, frameSize: 0,
     nextId: 1, nextCloudId: 1, nextRocketId: 1, cueSeq: 0,
-    cues: [], clouds: [], rockets: [], pendingHits: [], pendingBlasts: [],
+    cues: [], clouds: [], rockets: [], pendingHits: [], pendingBlasts: [], shotReveals: new Map(),
     activeCount: 0, suppressCloud: false,
   };
 }

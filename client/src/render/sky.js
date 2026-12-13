@@ -305,8 +305,14 @@ export function createSky(renderer) {
      */
     apply(preset, fogColor, sunColor) {
       sunDir.set(preset.sunDir[0], preset.sunDir[1], preset.sunDir[2]).normalize();
+      // Graveyard night (playbook M13): no sun disc, the sun below the horizon, so both the dome and
+      // the captured environment fall to the fog horizon (#030508 on the map preset) with only the
+      // preset's dim ambient (0.22) left. Day presets are untouched.
+      const night = preset.timeOfDay === 'midnight';
+      if (night) sunDir.y = -0.35;
+      sunDir.normalize();
       configure(lightSky, preset, sunDir, false);
-      configure(dome, preset, sunDir, true);
+      configure(dome, preset, sunDir, !night);
 
       // Measure the dome as the addon draws it, cap the aureole relative to the
       // dome's median, then measure what is actually captured.

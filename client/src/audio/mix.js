@@ -203,6 +203,7 @@ export const GUN_VOICE = Object.freeze({
   meridian: Object.freeze({ rate: 1.06, lp: 18000, gainDb: 1.2, tailMul: 1.18 }),
   cinder: Object.freeze({ rate: 1.05, lp: 11000, gainDb: 0.2, tailMul: 0.98 }),
   mantis: Object.freeze({ rate: 0.91, lp: 6500, gainDb: 1.1, tailMul: 0.9 }),
+  hydra: Object.freeze({ rate: 0.88, lp: 4200, gainDb: 1.4, tailMul: 1.28 }),
 });
 /** The neutral voice: an unknown weapon, or a gun with no signature row. */
 const NEUTRAL_VOICE = Object.freeze({ rate: 1, lp: 22000, gainDb: 0, tailMul: 1 });
@@ -595,7 +596,7 @@ export function reloadTimeline(def, empty, shells = 0) {
  */
 const EQUIP_FOLEY = Object.freeze({
   kr7: 'charge:rifle', warden: 'charge:rifle', meridian: 'charge:rifle', vesper: 'charge:smg', hammer: 'cycle:pump', cinder: 'cycle:pump', longbow: 'bolt:close', bulwark: 'belt:close',
-  p9: 'release:pistol', mantis: 'release:pistol', judge: 'cyl:close', flash: 'pin_pull', smoke: 'pin_pull',
+  p9: 'release:pistol', mantis: 'release:pistol', judge: 'cyl:close', hydra: 'charge:rifle', flash: 'pin_pull', smoke: 'pin_pull',
 });
 /** @param {any} id a weapon or tactical id @returns {string|null} a catalogue sound id */
 export function equipFoley(id) {

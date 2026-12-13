@@ -16,7 +16,10 @@
 import * as THREE from 'three';
 import { WEAPONS, causeIndex } from '../../../shared/weapons.js';
 import { EV } from '../../../shared/events.js';
-import { PFLAG } from '../../../shared/constants.js';
+import { PFLAG, PERK_BIT } from '../../../shared/constants.js';
+import { getEyePos } from '../../../shared/pose.js';
+import { dirFromAngles } from '../../../shared/math.js';
+import { createFlashlight } from '../render/flashlight.js';
 import { createSoldier } from '../models/character/soldier.js';
 import { loadScanSoldier, clearScanSoldier, prepareScanTextures } from '../models/character/scanSoldier.js';
 import { createKitMaterials } from '../models/character/kitMaterial.js';
@@ -127,6 +130,67 @@ export function createCharacters() {
   /** Stronghold's hill ring and letter (siteMarker.js), loaded with a sitehold match only. */
   let siteScene = null;
   let siteSceneLoad = null;
+  /** Graveyard's dead (zombies.js), loaded with a zombies match only. */
+  let zombieScene = null;
+  /** The weapon light (render/flashlight.js): always on for Graveyard survivors, toggle otherwise. */
+  let flashlight = null;
+  let pvpBeam = false;
+  let beamClock = 0;
+  const _eye = { x: 0, y: 0, z: 0 };
+  const _dir = { x: 0, y: 0, z: -1 };
+  function updateBeam(dt) {
+    if (!flashlight || !ctx?.engine?.setBeam) return;
+    beamClock += dt;
+    const st = ctx.game?.getLocalState?.();
+    const grave = ctx.game?.getZombiesState?.() || null;
+    // Headlamp horror-style: always on for Graveyard survivors and on any midnight map, toggle elsewhere.
+    const nightMap = worldMapDef?.lighting?.timeOfDay === 'midnight';
+    const on = !!st && st.alive && (!!grave || nightMap || pvpBeam);
+    if (!on) {
+      flashlight.release();
+      return;
+    }
+    getEyePos(_eye, st);
+    dirFromAngles(_dir, st.yaw, st.pitch);
+    let minDist = Infinity;
+    if (grave && Array.isArray(grave.enemies)) {
+      let best = Infinity;
+      for (const e of grave.enemies) {
+        const d2 = (e.x - _eye.x) ** 2 + (e.y + 1 - _eye.y) ** 2 + (e.z - _eye.z) ** 2;
+        if (d2 < best) best = d2;
+      }
+      if (best < Infinity) minDist = Math.sqrt(best);
+    }
+    flashlight.set({
+      enabled: true,
+      x: _eye.x, y: _eye.y, z: _eye.z,
+      dx: _dir.x, dy: _dir.y, dz: _dir.z,
+      uv: ((st.perks || 0) & PERK_BIT.UV_LIGHT) !== 0,
+      t: beamClock,
+      minDist,
+      clearDist: Infinity,
+      low: ctx.engine.getQuality?.().preset === 'low',
+      reducedFlash: !!ctx.settings?.get?.('reducedFlashes') || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,
+    });
+  }
+  let zombieSceneLoad = null;
+  let zombieMatchId = 0;
+  function loadZombieScene(match) {
+    const id = match?.matchId ?? match?.id ?? 0;
+    if (zombieScene && zombieMatchId === id) return zombieSceneLoad;
+    zombieMatchId = id;
+    zombieSceneLoad = import('./zombies.js').then(
+      (m) => {
+        if (ctx && zombieMatchId === id) {
+          zombieScene?.dispose?.();
+          zombieScene = m.createZombieScene(ctx);
+          zombieScene.onMatchStart?.();
+        }
+      },
+      (err) => ctx?.debug?.reportError?.('characters.zombies', err),
+    );
+    return zombieSceneLoad;
+  }
   function loadSiteScene() {
     siteSceneLoad ||= import('./siteMarker.js').then(
       (m) => {
@@ -253,6 +317,8 @@ export function createCharacters() {
     pingScene?.hide();
     bombScene?.hide();
     siteScene?.hide();
+    zombieScene?.clear?.();
+    flashlight?.release();
     worldMapDef = null;
     players?.clear();
     corpses?.clear();
@@ -340,9 +406,13 @@ export function createCharacters() {
       players = createRemotePlayers(env);
       corpses = createCorpses(env);
       grenades = createGrenades(env);
+      flashlight = ctx.engine?.setBeam ? createFlashlight(ctx.engine, ctx.engine.scene || null) : null;
       const on = (name, fn) => offs.push(ctx.events.on(name, fn));
       const soldierOf = (id) => players?.get(id)?.soldier || null;
       on(EV.PLAYER_LEFT, (p) => players?.remove(p.id));
+      on(EV.INPUT_ACTION, (p) => {
+        if (p?.action === 'flashlight' && p.down) pvpBeam = !pvpBeam;
+      });
       // The name tags' size on screen follows the view (a canvas read before layout is 300 x 150: RESIZE follows at boot).
       on(EV.RESIZE, (p) => players?.setView(p.width, p.height));
       on(EV.WORLD_UNLOADED, clearWorld);
@@ -355,6 +425,7 @@ export function createCharacters() {
         if (p?.match && !ctx.session?.offline) loadPingScene();
         if (p?.match?.mode === 'bomb' && !ctx.session?.offline) loadBombScene();
         if (p?.match?.mode === 'sitehold' && !ctx.session?.offline) loadSiteScene();
+        if (p?.match?.mode === 'zombies' && !ctx.session?.offline) loadZombieScene(p.match);
       });
       on(EV.WORLD_LOADED, (p) => {
         worldMapDef = p?.mapDef || null;
@@ -406,6 +477,7 @@ export function createCharacters() {
       warmed = true;
     },
     onMatchStart(match) {
+      zombieScene?.onMatchStart?.();
       if (!ctx?.session?.offline) loadReplay();
       players?.clear();
       corpses?.clear();
@@ -454,6 +526,8 @@ export function createCharacters() {
       pingScene?.update(dt, ctx.game?.getContextPings?.() || []);
       bombScene?.update(dt);
       siteScene?.update(dt);
+      zombieScene?.update(dt);
+      updateBeam(dt);
       grenades.update(dt);
       // The ammo boxes are the live match's: out of the replay.
       if (replaying) {
@@ -480,6 +554,9 @@ export function createCharacters() {
     loadBombMarker: () => loadBombScene().then(() => bombScene),
     /** Private (tests, checks): the Stronghold hill marker, loaded now; resolves to it. */
     loadSiteMarker: () => loadSiteScene().then(() => siteScene),
+    /** Private (tests, checks): the Graveyard dead, loaded now. */
+    loadZombieScene: (match) => loadZombieScene(match).then(() => zombieScene),
+    _zombieScene: () => zombieScene,
     getMuzzleWorld: (playerId, out) => anchorWorld(playerId, 'muzzle', out),
     getHeadWorld: (playerId, out) => anchorWorld(playerId, 'head', out),
     /**
@@ -505,6 +582,11 @@ export function createCharacters() {
       bombScene = null;
       siteScene?.dispose();
       siteScene = null;
+      zombieScene?.dispose();
+      zombieScene = null;
+      flashlight?.dispose();
+      flashlight = null;
+      pvpBeam = false;
       if (ammoDrops) {
         ammoDrops.object.removeFromParent();
         ammoDrops.dispose();

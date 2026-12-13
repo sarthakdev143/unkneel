@@ -302,6 +302,7 @@ const RELOAD_CUES = {
   p9: { tactical: [['gear', 'pre', 0], ['mag_out:pistol', 'pre', 1], ['mag_in:pistol', 'insert', 2]], empty: [['release:pistol', 'post', 3]] },
   mantis: { tactical: [['gear', 'pre', 0], ['mag_out:pistol', 'pre', 1], ['mag_in:pistol', 'insert', 2]], empty: [['release:pistol', 'post', 3]] },
   judge: { tactical: [['gear', 'pre', 0], ['cyl:open', 'pre', 1], ['cyl:eject', 'pre', 2], ['cyl:load', 'insert', 3], ['cyl:close', 'post', 4]], empty: [] },
+  hydra: { tactical: [['gear', 'pre', 0], ['mag_out:rifle', 'pre', 1], ['mag_in:rifle', 'insert', 2]], empty: [['release:rifle', 'post', 3]] },
 };
 
 test('reload sounds land on the first-person beats, for every gun, tactical and empty', () => {

@@ -83,7 +83,7 @@ export function createVitals(deps) {
      * @param {number} [stamina] the local player's stamina 0..1 (1 when nobody is alive)
      * @param {boolean} [winded] spent to 0 (CONTRACT 5.2 rule 13): its start gasps once
      */
-    update(dt, hp, stamina = 1, winded = false) {
+    update(dt, hp, stamina = 1, winded = false, graveInterval = 0) {
       if (impulseDur > 0) {
         impulseT += dt;
         if (impulseT >= impulseDur) {
@@ -101,6 +101,13 @@ export function createVitals(deps) {
         graph.setMuffleHz(muffleHz(m), 0.06);
       }
       heartbeat(hp, beat);
+      // Graveyard override (playbook M13): co-op terror replaces the PvP curve's interval,
+      // with a minimum audible gain when proximity alone triggers it. PvP passes 0.
+      if (graveInterval > 0) {
+        beat.interval = graveInterval;
+        if (beat.gain <= 0) beat.gain = 0.3;
+        if (beatTimer > graveInterval) beatTimer = graveInterval;
+      }
       if (beat.gain > 0) {
         beatTimer -= dt;
         if (beatTimer <= 0) {

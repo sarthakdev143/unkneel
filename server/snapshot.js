@@ -107,6 +107,9 @@ function zombiesBlock(match, recipient) {
     _eye.y = vs.y + 1.62;
     _eye.z = vs.z;
     const uv = (vs.perks & PERK_BIT.UV_LIGHT) !== 0;
+  if (horde.shotReveals.size > 256) {
+    for (const [k, until] of horde.shotReveals) if (until <= match.time) horde.shotReveals.delete(k);
+  }
     for (const a of horde.actors) {
       if (!a.active || !a.alive || !canSeeZombie(match, viewer, a)) continue;
       let flags = a.flags;
@@ -115,8 +118,10 @@ function zombiesBlock(match, recipient) {
         const dy = a.y + a.height * 0.62 - _eye.y;
         const dz = a.z - _eye.z;
         const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (dist < 30 && dist > 0.01 && (dx * _aim.x + dy * _aim.y + dz * _aim.z) / dist > 0.9135 &&
-          match.world.lineOfSight(_eye.x, _eye.y, _eye.z, a.x, a.y + a.height * 0.62, a.z)) flags |= 64;
+        const shotReveal = (horde.shotReveals.get(`${a.id}:${viewer.id}`) || 0) > match.time;
+        if (shotReveal ||
+          (dist < 30 && dist > 0.01 && (dx * _aim.x + dy * _aim.y + dz * _aim.z) / dist > 0.9135 &&
+            match.world.lineOfSight(_eye.x, _eye.y, _eye.z, a.x, a.y + a.height * 0.62, a.z))) flags |= 64;
       }
       enemies.push({ id: a.id, zombieKind: a.kind, x: a.x, y: a.y, z: a.z, yaw: a.yaw, hp: Math.max(0, Math.ceil(a.hp)), flags, actionUntil: a.actionUntil || 0 });
     }

@@ -377,6 +377,20 @@ function runCmd(match, p, cmd) {
     weaponTally(p, out.shot.weapon).shots += 1;
     p.firingUntil = time + FIRING_FLAG_MS;
     match.hear('gunfire', s.x, s.y, s.z, p.id, team, WEAPONS[out.shot.weapon].loudness);
+    // Phantom shot-reveal (M13): an accepted shot origin near a Phantom with a clear line
+    // reveals it to that viewer for 120 ms, even outside the UV cone test.
+    if (match.mode.id === 'zombies' && match.horde) {
+      for (const a of match.horde.actors) {
+        if (!a.active || !a.alive || a.kind !== 'phantom') continue;
+        const dx = a.x - out.shot.ox;
+        const dy = a.y + a.height * 0.62 - out.shot.oy;
+        const dz = a.z - out.shot.oz;
+        if (dx * dx + dy * dy + dz * dz <= 6.25 &&
+          match.world.lineOfSight(out.shot.ox, out.shot.oy, out.shot.oz, a.x, a.y + a.height * 0.62, a.z)) {
+          match.horde.shotReveals.set(`${a.id}:${p.id}`, time + 120);
+        }
+      }
+    }
     if (out.shot.weapon === 'hydra' && match.mode.id === 'zombies' && match.horde) {
       // Hydra is a real projectile: no hitscan, no pellet ends on the shared fire event.
       match.emit({ type: 'fire', id: p.id, w: WEAPONS.hydra.index, seq: out.shot.seq, ox: out.shot.ox, oy: out.shot.oy, oz: out.shot.oz, ends: [] });

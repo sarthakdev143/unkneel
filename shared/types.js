@@ -402,7 +402,7 @@
  * @property {Vec2Tuple} windDir     unit horizontal [x, z]
  * @property {number} windStrength   0..1
  * @property {number} dust           0..1 airborne dust density
- * @property {'harbour'|'desert'|'range'} ambience  audio ambience bed
+ * @property {'harbour'|'desert'|'range'|'graveyard'} ambience  audio ambience bed
  * @property {'harbour'|'desert'|'range'} backdrop  what the environment builds beyond the walls
  */
 /**
