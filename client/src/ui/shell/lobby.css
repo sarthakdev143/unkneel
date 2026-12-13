@@ -225,7 +225,7 @@
   color: var(--sh-l-ink-2);
   cursor: pointer;
   outline: 0;
-  transition: color var(--bl-dur-fast) var(--bl-ease), border-color var(--bl-dur-fast) var(--bl-ease), background var(--bl-dur-fast) var(--bl-ease);
+  transition: color var(--bl-dur-fast) var(--bl-ease), border-color var(--bl-dur-fast) var(--bl-ease);
 }
 .sh-lobby__voicebtn[hidden] {
   display: none;
@@ -559,8 +559,7 @@
 .sh-lobby__roster {
   min-height: 0;
   padding: calc(16 * var(--u)) calc(18 * var(--u));
-  background: rgba(11, 13, 16, 0.56);
-  backdrop-filter: blur(6px);
+  background: rgba(11, 13, 16, 0.72);
   border: 1px solid rgba(236, 234, 230, 0.08);
 }
 
@@ -568,8 +567,7 @@
 .sh-lobby__chat {
   flex: none;
   padding: calc(12 * var(--u)) calc(16 * var(--u));
-  background: rgba(11, 13, 16, 0.56);
-  backdrop-filter: blur(6px);
+  background: rgba(11, 13, 16, 0.72);
   border: 1px solid rgba(236, 234, 230, 0.08);
 }
 /* A portal page whose chat is off (9.14). */

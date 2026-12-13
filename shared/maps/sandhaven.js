@@ -876,7 +876,7 @@ function sideHall(b, east) {
   b.prop('shelf_rack', -14.4, 0.08, 14, 90);
   b.prop('pallet_stack', -11.2, 0.08, 15.9);
   b.prop('crate_wood_m', -12.6, 0.08, 16);
-  b.prop('crate_wood_l', -6.8, 0.08, 10.6);
+  b.prop('crate_wood_l', -6.8, 0.08, 12.2);
   b.prop(east ? 'cardboard_boxes' : 'sack_pile', -9.6, 0.08, 12);
   b.prop('barrel', -5.75, 0.08, 16.3, 0, { variant: east ? 'blue' : 'red' });
   gd(b, 'oil_stain', -9.4, 14.6, [1.4, 1.1], { y: 0.08, opacity: 0.5 });

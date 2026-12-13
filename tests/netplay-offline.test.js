@@ -479,8 +479,10 @@ test('offline: a frag flies, bounces, explodes, hurts the thrower and kills at t
   const { game, h } = o;
   const enemy = game.getRemotePlayers()[0];
   o.run(40);
-  // Thrown at an enemy 9 m away.
+  // Thrown at an enemy 9 m away. Hold aims, release cooks, a second press throws (the shipped flow).
   o.face(enemy, 9, 2.6);
+  o.run(1, BUTTON.LETHAL);
+  o.run(1);
   o.run(1, BUTTON.LETHAL);
   let seen = 0;
   let maxCount = 0;
@@ -514,7 +516,9 @@ test('offline: a frag flies, bounces, explodes, hurts the thrower and kills at t
   s.run(40);
   s.game.teleport(OPEN.x, OPEN.y, OPEN.z, 0, 0);
   // Frame by frame: on the death's own frame the view is no longer first person (no viewmodel, firstrun-2).
-  for (let i = 0; i < Math.round(EQUIPMENT.frag.fuse * 60) + 20 && s.game.getLocalView().alive; i++) s.run(1, BUTTON.LETHAL);
+  // Hold aims, the release cooks, and the fuse runs out in the hand from there.
+  s.run(1, BUTTON.LETHAL);
+  for (let i = 0; i < Math.round(EQUIPMENT.frag.fuse * 60) + 20 && s.game.getLocalView().alive; i++) s.run(1);
   assert.equal(s.game.getLocalView().alive, false, 'a frag held to the end kills its owner');
   assert.deepEqual([s.game.getCameraMode(), s.game.getLocalView().firstPerson], ['death', false], 'the death camera and no arms from frame 0');
   const damaged = s.h.last(EV.LOCAL_DAMAGED);

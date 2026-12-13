@@ -410,7 +410,7 @@ function office(b) {
   wallDecal(b, 'stencil_text', [0, roofY + 0.36, OZ1], [0, 0, 1], [4.6, 0.42], { text: 'PORT OF HALVERN', color: DARK, opacity: 0.8 });
   wallDecal(b, 'grime', [0, 0.72, OZ1], [0, 0, 1], [6.4, 0.5], { opacity: 0.4 });
   wallDecal(b, 'water_stain', [5.9, 5.2, OZ1], [0, 0, 1], [1.4, 2.2], { opacity: 0.45 });
-  wallDecal(b, 'water_stain', [-6.1, 5.4, OZ0], [0, 0, -1], [1.2, 1.8], { opacity: 0.4 });
+  wallDecal(b, 'water_stain', [-6.3, 4.8, OZ0], [0, 0, -1], [1.2, 1.8], { opacity: 0.4 });
   wallDecal(b, 'poster', [1.6, 1.55, OZ0], [0, 0, -1], [0.6, 0.85], { text: 'TIDE TABLES' });
   wallDecal(b, 'poster', [-1.7, 1.5, OZ0], [0, 0, -1], [0.55, 0.8], { text: 'NOTICE TO MARINERS' });
   wallDecal(b, 'poster', [1.9, 1.7, OZ1 - t], [0, 0, -1], [0.9, 0.6], { text: 'BERTH PLAN' });
@@ -470,7 +470,7 @@ function officeHalf(b, m) {
   ]);
   b.light([-3.8, F1 - 0.5, -12.9], { color: 0xffd9a8, intensity: 30, range: 8, fixture: 'bulb' });
   wallDecal(b, 'poster', [-OX + t, 1.6, -13.4], [1, 0, 0], [0.6, 0.85], { text: m ? 'CUSTOMS DECLARATIONS' : 'SAFETY FIRST' });
-  wallDecal(b, 'stencil_text', [-4, 2.42, OZ1], [0, 0, 1], [1.5, 0.22], { text: m ? 'DISPATCH' : 'RECEPTION', color: WHITE, opacity: 0.8 });
+  wallDecal(b, 'stencil_text', [-4, 2.55, OZ1], [0, 0, 1], [1.5, 0.22], { text: m ? 'DISPATCH' : 'RECEPTION', color: WHITE, opacity: 0.8 });
   wallDecal(b, 'grime', [-5.85, 0.95, OZ1], [0, 0, 1], [2.2, 0.9], { opacity: 0.4 });
   wallDecal(b, 'rust_streak', [-6.2, 1.7, OZ1], [0, 0, 1], [0.5, 1.5], { opacity: 0.4 });
 }
