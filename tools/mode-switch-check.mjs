@@ -342,6 +342,11 @@ const base = `http://127.0.0.1:${PORT}/`;
         if (!active) await sleep(500);
       }
       check('graveyard: wave 1 spawns the dead', active > 0, `${active} active`);
+      const rigsVisible = await page.waitForFunction(() => {
+        const horde = window.__bl?.ctx.characters?._zombieScene()?.object;
+        return horde?.visible && horde.children.some((o) => o.visible && !!o.getObjectByName('zombie-body'));
+      }, null, { timeout: 15000 }).then(() => true, () => false);
+      check('graveyard: the first match draws skinned enemies from the live horde', rigsVisible);
       // Wipe: everybody down twice (down, then finished) ends the run with a survival result.
       const matchRef = room.match;
       for (const p of matchRef.players.values()) {

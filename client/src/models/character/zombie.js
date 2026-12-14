@@ -137,13 +137,10 @@ function heightToNormal(hcanvas, size, strength = 2.2) {
   return out;
 }
 
-let atlasCache = null;
-
-/** The one shared atlas: { map, normalMap, orm} THREE textures, or null without a document. */
+/** The scene's shared atlas: { map, normalMap, orm } textures, or null without a canvas. */
 export function zombieAtlas(high) {
   if (typeof document === 'undefined') return null;
   const size = high ? 1024 : 512;
-  if (atlasCache && atlasCache.size === size) return atlasCache.atlas;
   const albedo = canvas(size);
   const height = canvas(size);
   const orm = canvas(size);
@@ -185,9 +182,7 @@ export function zombieAtlas(high) {
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     return t;
   };
-  const atlas = { map: mk(albedo, true), normalMap: mk(normalC, false), orm: mk(orm, false), size };
-  atlasCache = { size, atlas };
-  return atlas;
+  return { map: mk(albedo, true), normalMap: mk(normalC, false), orm: mk(orm, false) };
 }
 
 function islandRect(kind, region) {
@@ -327,7 +322,6 @@ export function zombieGeometry(kind, lod) {
 export function disposeZombieGeometries() {
   for (const geo of geoCache.values()) geo.dispose();
   geoCache.clear();
-  atlasCache = null;
 }
 
 /**
@@ -457,13 +451,9 @@ export function poseZombie(rig, phase, move, action = 'walk', fallK = 0) {
   void _q;
 }
 
-/** Materials: one MeshStandardMaterial per kind over the shared atlas. */
-export function zombieMaterial(kind, atlas, phantomCoverage) {
-  if (!atlas) {
-    // Headless (tests, no canvas): a plain material of the kind's cloth tint; the atlas path is identical otherwise.
-    return new THREE.MeshStandardMaterial({ color: kind === 'phantom' ? 0x4a5058 : 0x77705e, roughness: 0.9, metalness: 0 });
-  }
-  const mat = new THREE.MeshStandardMaterial({
+/** One persistent material per kind and Phantom reveal state, over the scene atlas. */
+export function zombieMaterial(kind, atlas, phantomCoverage = 0.12) {
+  const mat = new THREE.MeshStandardMaterial(atlas ? {
     map: atlas.map,
     normalMap: atlas.normalMap,
     normalScale: new THREE.Vector2(0.7, 0.7),
@@ -472,25 +462,18 @@ export function zombieMaterial(kind, atlas, phantomCoverage) {
     roughness: 1,
     metalness: 1,
     color: kind === 'phantom' ? 0x9aa0a8 : 0xffffff,
-  });
+  } : { color: kind === 'phantom' ? 0x4a5058 : 0x77705e, roughness: 0.9, metalness: 0 });
   if (kind === 'phantom') {
-    // Screen-door concealment: stable hashed discard in the fragment shader, depth kept,
-    // no shared mutation between actors (each Phantom owns its material clone).
+    // Concealed and revealed share the program, with a fixed coverage uniform on each material.
+    mat.userData.coverage = phantomCoverage;
     mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uCoverage = { value: phantomCoverage ?? 0.12 };
+      shader.uniforms.uCoverage = { value: phantomCoverage };
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uCoverage;')
         .replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) > uCoverage) discard;');
-      mat.userData.shader = shader;
     };
     mat.customProgramCacheKey = () => 'zombie-phantom';
   }
   return mat;
 }
 
-/** Set a Phantom actor's screen-door coverage (0.12 concealed, 0.95 revealed). */
-export function setPhantomCoverage(material, coverage) {
-  const shader = material.userData.shader;
-  if (shader) shader.uniforms.uCoverage.value = coverage;
-  material.userData.coverage = coverage;
-}

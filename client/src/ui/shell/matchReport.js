@@ -13,6 +13,7 @@
 
 import './report.css';
 import { TEAM, TEAM_NAMES, isTeamMode } from '../../../../shared/constants.js';
+import { survivalScore } from '../../game/outcomeMoment.js';
 import { scoreUnit } from '../modeGoal.js';
 import { getMapMeta } from '../../../../shared/maps/index.js';
 import { h, setText, setClass } from './dom.js';
@@ -48,11 +49,9 @@ function board(rows, opts) {
 
 /** The Graveyard debrief line: wave reached, time survived, the dead put down, the survivors. */
 export function zombieScoreLine(z, nameOf) {
-  const mins = Math.floor(z.survivalMs / 60000);
-  const secs = Math.floor((z.survivalMs % 60000) / 1000);
-  const mmss = `${mins}:${String(secs).padStart(2, '0')}`;
+  const { wave, stats } = survivalScore(z);
   const table = (z.survivors || []).map((s) => `${nameOf(s.id) || 'Operator'} — ${s.kills} kills`).join(' · ');
-  return `WAVE REACHED ${z.waveReached} · SURVIVED ${mmss} · ${z.eliminated} ELIMINATED · ${z.revives} REVIVES${table ? ` — ${table}` : ''}`;
+  return `${wave} · ${stats} · ${z.revives} REVIVES${table ? ` — ${table}` : ''}`;
 }
 
 /**

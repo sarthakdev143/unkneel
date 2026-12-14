@@ -132,10 +132,11 @@ export function createCharacters() {
   let flashlight = null, beamCtl = null;
   // Headlamp horror-style: always on for Graveyard survivors and on any midnight map, toggle elsewhere (in flashlight.js).
   let zombieHost = null;
-  const loadZombieScene = (match) => import('./zombies.js').then(
-    (m) => { zombieHost = m.zombieHost(); return m.loadZombieScene(ctx, match); },
-    (err) => ctx?.debug?.reportError?.('characters.zombies', err),
-  );
+  const loadZombieScene = (match) => import('./zombies.js').then((m) => {
+    if (!env || ctx.game?.getMatch?.()?.matchId !== match.matchId) return null;
+    zombieHost ||= m.hostZombieScene(ctx);
+    return zombieHost.load(match);
+  }).catch((err) => ctx?.debug?.reportError?.('characters.zombies', err));
   function loadSiteScene() {
     siteSceneLoad ||= import('./siteMarker.js').then(
       (m) => {
@@ -362,7 +363,10 @@ export function createCharacters() {
       // The name tags' size on screen follows the view (a canvas read before layout is 300 x 150: RESIZE follows at boot).
       on(EV.RESIZE, (p) => players?.setView(p.width, p.height));
       on(EV.WORLD_UNLOADED, clearWorld);
-      on(EV.MATCH_CLOSED, clearWorld);
+      on(EV.MATCH_CLOSED, () => {
+        clearWorld();
+        zombieHost?.dispose();
+      });
       on(EV.MATCH_READY, dropWarmSoldier);
       on(EV.MATCH_CLOSED, dropWarmSoldier);
       on(EV.AMMO_DROP, onAmmoDrop);
@@ -500,7 +504,7 @@ export function createCharacters() {
     /** Private (tests, checks): the Stronghold hill marker, loaded now; resolves to it. */
     loadSiteMarker: () => loadSiteScene().then(() => siteScene),
     /** Private (tests, checks): the Graveyard dead, loaded now. */
-    loadZombieScene: (match) => loadZombieScene(match).then(() => zombieHost?.scene),
+    loadZombieScene,
     _zombieScene: () => zombieHost?.scene,
     getMuzzleWorld: (playerId, out) => anchorWorld(playerId, 'muzzle', out),
     getHeadWorld: (playerId, out) => anchorWorld(playerId, 'head', out),

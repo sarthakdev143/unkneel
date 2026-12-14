@@ -6,7 +6,7 @@
 import './hudZombies.css';
 import { PERK_BIT, VENDING_MACHINES, MAX_PLAYERS, ZOMBIE_CUES } from '../../../../shared/constants.js';
 import { EV } from '../../../../shared/events.js';
-import { h, svg, textCell, intCell, flag } from './util.js';
+import { h, svg, textCell, intCell, flag, boundKey } from './util.js';
 
 export const PERK_BADGES = Object.freeze([
   [PERK_BIT.UV_LIGHT, 'UV'],
@@ -128,7 +128,9 @@ export function createZombies(hud) {
     const node = h('span', 'hud-zombies__perk', perkRow, label);
     return { bit, set: flag(node, 'is-on') };
   });
-  const hintEl = h('div', 'hud-zombies__hint', el, 'H — VENDING');
+  const hintEl = h('div', 'hud-zombies__hint', el);
+  const setHintText = textCell(hintEl, 'VENDING');
+  let hintKey = '';
   const setHint = flag(hintEl, 'is-on');
   const setOn = flag(el, 'is-on');
   // Interact opens the vending panel (the shell's handler would ride the first load; this
@@ -171,6 +173,13 @@ export function createZombies(hud) {
         setCaption('');
       }
       setHint(plate.vendingHint);
+      if (plate.vendingHint) {
+        const key = S.device === 'kbm' ? boundKey(hud.ctx, 'interact', 'H') : '';
+        if (key !== hintKey) {
+          hintKey = key;
+          setHintText(key ? `${key} — VENDING` : 'VENDING');
+        }
+      }
       const perks = (S.state?.perks || 0) | 0;
       if (perks !== lastBadges) {
         lastBadges = perks;

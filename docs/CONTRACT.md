@@ -5227,8 +5227,9 @@ before, the match ended in a cut from the last frame to the Debrief's summary.
 - **The card** (the HUD's, over the world, not a black screen): `MATCH COMPLETE` in the brass label capitals, the
   outcome's big word (`VICTORY`, `DEFEAT` or `DRAW`), a short brass rule, the match's score below it (the Debrief's
   own line: the teams' score in team modes, else your place in the field) and the match's best under that
-  (`MVP`, the name, the kills). The score line is `debriefScore`'s own (the shell's), and a test holds the two
-  against each other, so the card and the Debrief never disagree.
+   (`MVP`, the name, the kills). The score line is `debriefScore`'s own (the shell's), and a test holds the two
+   against each other, so the card and the Debrief never disagree. In Graveyard the card instead shows the
+   wave reached, time survived and number of infected eliminated, using the same figures as the Debrief.
 - **The camera**: the map's own flight (the one the menu flies, 7.6), cut to the shot nearest the player and
   drifting slowly over the frozen battlefield (`FINALE_DRIFT` 2.2 m/s, the cinematic FOV). The world is frozen: the
   server stopped the match, so this is a held frame, not a live one.
@@ -6281,6 +6282,11 @@ pulseSun()                                                  // boss-arrival thun
      // The dead (entities/zombies.js, models/character/zombie.js): 18 pooled rigs on the shared
      // skeleton, one skinned draw each, fed only by the zombies snapshot block; the Phantom's
      // screen-door coverage is 0.12 concealed / 0.95 revealed (server flag 64, per viewer).
+     // The rig pool updates from the first Graveyard match. A returned slot reuses its rig for the
+     // same kind; replacements release the previous skeleton. The mode requires its horde assets
+     // before joining, with hidden far rigs and both LOD meshes staged during deployment, so a
+     // shader or a near-LOD swap in play builds nothing. Phantom materials stay warm across their
+     // slots; leaving releases the pool and its atlas.
 setViewLight(sun: number, sky: number)              // 0..1 multipliers for the first-person layer's sun and image-based light (viewmodel calls each frame)
 setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for the NEXT render() only (every render() takes and clears it; the camera
      // rig calls it each frame the scope is up, 7.6): `amount` 0..1 fades it in (above 1 counts as 1), `fovDeg` is the vertical FOV it
@@ -8119,6 +8125,8 @@ definition under it in the reel; the other medals' names stand on their own.
 
 In a Graveyard match the PvP score header and Demolition markers are hidden. The match goal is
 survival, and wave and local scrap sit below the minimap, clear of the compass and centre announcements.
+The nearby vending prompt shows the player's Interact key on keyboard and omits the key for touch,
+gamepad or an unbound action.
 
 ```js
 setVisible(visible: boolean)       // false with ?nohud=1

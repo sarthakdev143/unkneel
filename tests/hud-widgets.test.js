@@ -228,6 +228,34 @@ test('Graveyard mounts its wave HUD after playing Classic in the same page', opt
   h.hud.dispose();
 });
 
+test('the nearby vendor prompt follows the Interact binding and input device', opts, async () => {
+  const h = harness();
+  await import('../client/src/ui/hud/revive.js');
+  h.game.match = { ...h.game.match, mode: 'zombies', mapId: 'graveyard' };
+  h.game.getZombiesState = () => ({ waveInfo: { wave: 1, remaining: 10 }, survivors: [] });
+  Object.assign(h.game.getLocalState(), { x: 7.5, y: 0, z: 10.5 });
+  let key = 'K';
+  let device = 'kbm';
+  h.ctx.input.keyFor = (action) => action === 'interact' ? key : '';
+  h.ctx.input.getDevice = () => device;
+  h.emit(EV.MATCH_INCOMING, { match: h.game.match });
+  h.hud.onMatchStart(h.game.match);
+  h.frames();
+  await import('../client/src/ui/hud/zombies.js');
+  h.frames(2);
+  assert.ok(h.has('hud-zombies__hint', 'is-on'));
+  assert.equal(h.text('hud-zombies__hint'), 'K — VENDING');
+  key = '';
+  h.frames();
+  assert.equal(h.text('hud-zombies__hint'), 'VENDING', 'unbound keyboard does not claim a key');
+  key = 'K';
+  device = 'touch';
+  h.frames();
+  assert.equal(h.text('hud-zombies__hint'), 'VENDING', 'touch does not show a keyboard key');
+  h.ok();
+  h.hud.dispose();
+});
+
 test('mounts one hidden root in the HUD layer and shows it only in preround and live', opts, () => {
   const h = harness();
   assert.equal(h.layer.children.length, 1);

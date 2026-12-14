@@ -5,8 +5,8 @@
 // no weapon rack, no name, no RemotePlayerView: these are never players.
 
 import * as THREE from 'three';
-import { ZOMBIE_CAP, ZOMBIE_CUES } from '../../../shared/constants.js';
-import { createZombieRig, poseZombie, resetPose, zombieAtlas, zombieMaterial, zombieGeometry, setPhantomCoverage, disposeZombieGeometries } from '../models/character/zombie.js';
+import { ZOMBIE_CAP, ZOMBIE_CUES, ZOMBIE_KINDS } from '../../../shared/constants.js';
+import { createZombieRig, poseZombie, resetPose, zombieAtlas, zombieMaterial, zombieGeometry, disposeZombieGeometries } from '../models/character/zombie.js';
 
 const NEAR_BUDGET = { low: 4, medium: 6, high: 8, ultra: 10 };
 const LOD_DIST = 9;
@@ -18,42 +18,30 @@ const FLAG_SLAM = 32;
 const FLAG_REVEAL = 64;
 
 /**
- * Owns the scene lifecycle for entities/index.js (kept in this lazy chunk for the first-load
- * budget): loads are invalidated by match ID, a stale scene is disposed when replaced.
+ * Owns the scene lifecycle for one character manager (kept in this lazy chunk for the
+ * first-load budget): loads are invalidated by match ID, and the old scene is disposed.
  */
-let _host = null;
-/** The singleton host (entities/index.js lazy-imports this chunk and asks here). */
-export function loadZombieScene(ctx, match) {
-  _host ||= hostZombieScene(ctx);
-  return _host.load(match);
-}
-export function zombieHost() {
-  return _host;
-}
-
 export function hostZombieScene(ctx) {
   let scene = null;
-  let load = null;
-  let forId = 0;
+  let forId = null;
   return {
     get scene() { return scene; },
     load(match) {
       const id = match?.matchId ?? match?.id ?? 0;
-      if (scene && forId === id) return load;
+      if (scene && forId === id) return scene;
+      scene?.dispose();
       forId = id;
-      load = Promise.resolve().then(() => {
-        if (forId !== id) return null;
-        scene?.dispose?.();
-        scene = createZombieScene(ctx);
-        scene.onMatchStart?.();
-        return scene;
-      });
-      return load;
+      scene = createZombieScene(ctx);
+      scene.prepare();
+      return scene;
     },
     clear: () => scene?.clear?.(),
     update: (dt) => scene?.update(dt),
-    onMatchStart: () => scene?.onMatchStart?.(),
-    dispose: () => { scene?.dispose?.(); scene = null; },
+    dispose() {
+      forId = null;
+      scene?.dispose();
+      scene = null;
+    },
   };
 }
 
@@ -66,17 +54,13 @@ export function createZombieScene(ctx) {
   group.visible = false;
   ctx.engine?.scene?.add(group);
 
-  let atlas = null;
-  let atlasReady = false;
-  // Prewarm the shared atlas now (scene creation, off the spawn tick): painting 1024² of
-  // canvas on the first grave-rising would hitch the frame it matters most.
-  atlas = zombieAtlas(ctx.engine?.getQuality?.().preset !== 'low' && ctx.engine?.getQuality?.().preset !== 'medium');
-  atlasReady = true;
+  const preset = ctx.engine?.getQuality?.().preset;
+  const atlas = zombieAtlas(preset !== 'low' && preset !== 'medium');
   const materials = new Map();
   const slots = [];
   for (let i = 0; i < ZOMBIE_CAP; i++) {
     slots.push({
-      id: 0, kind: '', rig: null, material: null, lod: 1, near: false,
+      id: 0, kind: '', rig: null, lod: 1, near: false,
       prev: null, cur: null, t: 0, span: 0.1, phase: 0, lastX: 0, lastZ: 0,
       moveBlend: 0, falling: 0, shriekT: 0, seen: false,
     });
@@ -84,19 +68,21 @@ export function createZombieScene(ctx) {
   let lastState = null;
   let bossSeen = false;
 
-  function materialFor(kind) {
-    if (!atlasReady) {
-      atlas = zombieAtlas(ctx.engine?.getQuality?.().preset !== 'low' && ctx.engine?.getQuality?.().preset !== 'medium');
-      atlasReady = true;
-    }
-    let m = materials.get(kind);
+  function materialFor(kind, revealed = false) {
+    const key = revealed ? 'phantom-revealed' : kind;
+    let m = materials.get(key);
     if (!m) {
-      m = zombieMaterial(kind, atlas);
-      materials.set(kind, m);
+      m = zombieMaterial(kind, atlas, revealed ? 0.95 : 0.12);
+      materials.set(key, m);
     }
-    // Phantoms get a shared screen-door material per scene; coverage is per actor via
-    // material clones would multiply programs, so the scene clones once per live phantom slot.
     return m;
+  }
+
+  function disposeRig(slot) {
+    if (!slot.rig) return;
+    group.remove(slot.rig.object);
+    slot.rig.mesh.skeleton.dispose();
+    slot.rig = null;
   }
 
   function rigFor(slot, kind, lod) {
@@ -107,27 +93,22 @@ export function createZombieScene(ctx) {
       }
       return slot.rig;
     }
-    if (slot.rig) {
-      group.remove(slot.rig.object);
-      if (slot.material && slot.ownMaterial) slot.material.dispose();
-    }
-    let material = materialFor(kind);
-    slot.ownMaterial = false;
-    if (kind === 'phantom') {
-      material = zombieMaterial(kind, atlas, 0.12);
-      slot.ownMaterial = true;
-    }
-    slot.material = material;
+    disposeRig(slot);
     slot.kind = kind;
     slot.lod = lod;
-    slot.rig = createZombieRig(kind, lod, material);
+    slot.rig = createZombieRig(kind, lod, materialFor(kind));
     group.add(slot.rig.object);
     return slot.rig;
   }
 
-  function freeSlot() {
-    for (const s of slots) if (!s.seen) return s;
-    return null;
+  function freeSlot(kind) {
+    let fallback = null;
+    for (const s of slots) {
+      if (s.seen) continue;
+      if (s.kind === kind) return s;
+      if (!fallback || (fallback.rig && !s.rig)) fallback = s;
+    }
+    return fallback;
   }
 
   function slotOf(id) {
@@ -154,6 +135,17 @@ export function createZombieScene(ctx) {
 
   return {
     object: group,
+
+    prepare() {
+      // The real meshes are hidden in the scene so prepareScenes can link and draw them during deployment.
+      for (let i = 0; i < ZOMBIE_KINDS.length; i++) {
+        rigFor(slots[i], ZOMBIE_KINDS[i], 1).object.visible = false;
+        zombieGeometry(ZOMBIE_KINDS[i], 0); // the near mesh too: a LOD swap in play must build nothing
+      }
+      const revealed = rigFor(slots[ZOMBIE_KINDS.length], 'phantom', 1);
+      revealed.mesh.material = materialFor('phantom', true);
+      revealed.object.visible = false;
+    },
 
     clear() {
       hideAll();
@@ -194,22 +186,36 @@ export function createZombieScene(ctx) {
       if (bossNow && !bossSeen) ctx.engine?.pulseSun?.();
       bossSeen = bossNow;
 
-      const present = new Set();
+      if (fresh) {
+        const present = new Set();
+        for (const row of rows) present.add(row.id);
+        for (const s of slots) {
+          if (!s.seen || present.has(s.id)) continue;
+          s.seen = false;
+          s.cur = null;
+          s.prev = null;
+          if (s.rig) {
+            s.rig.object.visible = false;
+            resetPose(s.rig);
+          }
+        }
+      }
       for (const row of rows) {
-        present.add(row.id);
         let slot = slotOf(row.id);
         if (!slot) {
-          slot = freeSlot();
+          slot = freeSlot(row.zombieKind);
           if (!slot) continue;
           slot.id = row.id;
           slot.seen = true;
           slot.prev = null;
           slot.cur = null;
-          slot.rig = null;
-          slot.kind = '';
+          slot.near = false;
           slot.phase = 0;
+          slot.lastX = row.x;
+          slot.lastZ = row.z;
           slot.moveBlend = 0;
           slot.falling = 0;
+          slot.shriekT = 0;
         }
         if (fresh) {
           slot.prev = slot.cur || { x: row.x, y: row.y, z: row.z, yaw: row.yaw };
@@ -221,18 +227,6 @@ export function createZombieScene(ctx) {
           if (cues && cues.includes('sprinter_shriek')) slot.shriekT = 0.5;
         }
       }
-      for (const s of slots) {
-        if (s.seen && !present.has(s.id)) {
-          s.seen = false;
-          s.cur = null;
-          s.prev = null;
-          if (s.rig) {
-            s.rig.object.visible = false;
-            resetPose(s.rig);
-          }
-        }
-      }
-
       // Near-LOD budget: nearest actors (the boss first) on near geometry, 9 m ± 1 m hysteresis.
       const preset = ctx.engine?.getQuality?.().preset || 'medium';
       const budget = NEAR_BUDGET[preset] ?? 6;
@@ -282,8 +276,8 @@ export function createZombieScene(ctx) {
         rig.object.visible = true;
         rig.object.position.set(x, y, z);
         rig.object.rotation.set(0, yaw, 0);
-        if (cur.zombieKind === 'phantom' && s.material) {
-          setPhantomCoverage(s.material, (cur.flags & FLAG_REVEAL) !== 0 ? 0.95 : 0.12);
+        if (cur.zombieKind === 'phantom') {
+          rig.mesh.material = materialFor('phantom', (cur.flags & FLAG_REVEAL) !== 0);
         }
         let action = 'walk';
         if (s.falling > 0) action = 'fall';
@@ -300,13 +294,13 @@ export function createZombieScene(ctx) {
 
     dispose() {
       hideAll();
-      for (const s of slots) {
-        if (s.rig) group.remove(s.rig.object);
-        if (s.material && s.ownMaterial) s.material.dispose();
-      }
+      for (const s of slots) disposeRig(s);
       for (const m of materials.values()) m.dispose();
       materials.clear();
-      disposeZombieGeometries(); // shared cache + atlas: rebuilt fresh by the next scene
+      atlas?.map.dispose();
+      atlas?.normalMap.dispose();
+      atlas?.orm.dispose();
+      disposeZombieGeometries();
       group.removeFromParent();
     },
   };
