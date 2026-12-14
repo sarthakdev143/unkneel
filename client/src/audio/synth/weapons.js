@@ -138,6 +138,15 @@ export const WEAPON_VOICES = {
     field: { len: 0.16, first: 0.0022, dense: 2700, grow: 0.028, tau1: 0.011, tau2: 0.04, mix: 0.3, level: 0.28, lp0: 10000, lp1: 2100, fixed: [[0.0028, -0.4, 8000]] }, layout: 5,
     action: 'pistol', actionLevel: 0.13, drive: 2.2, lowShelf: -2, highShelf: -8, farHz: 1500, farLen: 0.5,
   },
+  // Hydra RPG (Graveyard launcher): shares the shotgun class, sounds like nothing else — a
+  // slow ignition pop into a huge, low gas wave that keeps swelling (the rocket motor), with
+  // a short bright crack off the launch. The darkest, longest report in the catalogue.
+  hydra: {
+    len: 0.4, tPos: 0.0003, low: [0.001, 0.35], pre: [0.0006, 0.15], crack: { lead: 0.0012, dur: 0.00025, amt: 1.6 }, gap: null,
+    formants: [[130, 1.2, 5], [420, 1.4, 6], [1600, 1.6, 4], [4200, 1.5, 9]], srcLp: 0, direct: 1,
+    field: { len: 0.36, first: 0.0026, dense: 2200, grow: 0.04, tau1: 0.02, tau2: 0.16, mix: 0.25, attack: 0.0003, level: 0.3, lp0: 9000, lp1: 1100, fixed: [[0.0035, -0.5, 6000]] }, layout: 3,
+    action: null, actionLevel: 0, drive: 3.4, lowShelf: 3, highShelf: -1, farHz: 700, farLen: 0.8,
+  },
   // Cinder-12, the semi-automatic 12 gauge: the same wide bore as the pump
   // shotgun, but the shot is one sharp blast instead of a swelling boom.
   // There is no pump to time, and the action cycles itself while the report

@@ -1,0 +1,122 @@
+// M13 zombie audio: the exact heartbeat boundaries (34/35 HP, 4.99/5.00 m), the four-rasp
+// budget over the nearest actors only, cue mapping, and silence for absent actors.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createZombieAudio, graveHeartInterval } from '../client/src/audio/zombieAudio.js';
+import { createVitals } from '../client/src/audio/vitals.js';
+import { ZOMBIE_CUES } from '../shared/constants.js';
+
+const listener = { x: 0, y: 0, z: 0 };
+const enemy = (id, kind, d) => ({ id, zombieKind: kind, x: d, y: 0, z: 0, hp: 100, flags: 1 });
+const state = (enemies) => ({ enemies, waveInfo: { wave: 1 } });
+
+test('grave heartbeat: 0.900 s under 35 HP, 0.420 s with a sprinter or undertaker inside 5 m', () => {
+  assert.equal(graveHeartInterval(35, state([]), listener), 0, '35 HP is the PvP curve boundary');
+  assert.equal(graveHeartInterval(34, state([]), listener), 0.9);
+  assert.equal(graveHeartInterval(100, state([enemy(1, 'sprinter', 4.99)]), listener), 0.42);
+  assert.equal(graveHeartInterval(100, state([enemy(1, 'sprinter', 5.0)]), listener), 0);
+  assert.equal(graveHeartInterval(100, state([enemy(1, 'undertaker', 4.5)]), listener), 0.42);
+  assert.equal(graveHeartInterval(100, state([enemy(1, 'shambler', 3)]), listener), 0, 'only sprinter/undertaker proximity counts');
+  assert.equal(graveHeartInterval(20, state([enemy(1, 'sprinter', 4)]), listener), 0.42, 'danger wins over low HP');
+  assert.equal(graveHeartInterval(0, state([enemy(1, 'sprinter', 4)]), listener), 0, 'the dead have no pulse');
+  assert.equal(graveHeartInterval(20, null, listener), 0);
+});
+
+function fakeAudio(stateRef) {
+  const ats = [];
+  const flats = [];
+  const bank = { get: (id) => ({ id }) };
+  const player = {
+    at: (rec, x, y, z, gain, rate) => ats.push({ rec, x, y, z, gain, rate }),
+    flat: (rec, gain, rate) => flats.push({ rec, gain, rate }),
+    emit: () => 0,
+    cancelGroup: () => {},
+  };
+  const za = createZombieAudio({
+    bank,
+    player,
+    isRunning: () => true,
+    getState: () => stateRef.current,
+    getListener: () => listener,
+    random: () => 0.5,
+  });
+  return { za, ats, flats };
+}
+
+test('rasps: only the four nearest actors, staggered, and silent once absent', () => {
+  const ref = {
+    current: state([
+      enemy(1, 'shambler', 30), enemy(2, 'sprinter', 20), enemy(3, 'bloater', 10),
+      enemy(4, 'phantom', 5), enemy(5, 'screamer', 2), enemy(6, 'undertaker', 40),
+    ]),
+  };
+  const { za, ats } = fakeAudio(ref);
+  for (let i = 0; i < 60; i++) za.update(0.1); // 6 s
+  const heard = new Set(ats.map((a) => a.x));
+  assert.ok(ats.length > 0, 'rasps sound');
+  assert.ok(heard.has(2) && heard.has(5) && heard.has(10) && heard.has(20), 'the four nearest rasp');
+  assert.ok(!heard.has(30) && !heard.has(40), 'the far two stay silent');
+  assert.ok(ats.every((a) => a.rate > 0.5 && a.rate < 1.6));
+  // Everyone gone: timers cleared, nothing more plays.
+  const n = ats.length;
+  ref.current = state([]);
+  za.update(0.1);
+  for (let i = 0; i < 30; i++) za.update(0.1);
+  assert.equal(ats.length, n);
+  za.dispose();
+});
+
+test('cues: shriek comes from the actor, the nuke flat, the wave bell rings once', () => {
+  const ref = { current: state([enemy(9, 'undertaker', 8)]) };
+  const { za, ats, flats } = fakeAudio(ref);
+  const cue = (name, x) => za.onCue({ code: ZOMBIE_CUES.indexOf(name), entity: 9, by: 0, x, y: 0, z: 0, value: 0 });
+  cue('sprinter_shriek', -4);
+  assert.equal(ats.at(-1).rec.id, 'sting:announce');
+  assert.equal(ats.at(-1).x, -4);
+  cue('nuke');
+  assert.equal(flats.at(-1).rec.id, 'explosion:frag');
+  // The bell rings once at wave entry — the intermission counting down to zero — wave 1
+  // included; a held wave never re-rings it.
+  ref.current = { enemies: [], waveInfo: { wave: 1, intermissionMs: 12000 } };
+  za.update(0.016);
+  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, 0, 'no bell during the intermission');
+  ref.current = { enemies: [], waveInfo: { wave: 1, intermissionMs: 0 } };
+  za.update(0.016);
+  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, 1, 'wave 1 entry rings');
+  za.update(0.016);
+  za.update(0.016);
+  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, 1, 'a held wave does not re-ring');
+  ref.current = { enemies: [], waveInfo: { wave: 2, intermissionMs: 12000 } };
+  za.update(0.016);
+  ref.current = { enemies: [], waveInfo: { wave: 2, intermissionMs: 0 } };
+  za.update(0.016);
+  const bells = flats.filter((f) => f.rec.id === 'sting:medal').length;
+  assert.equal(bells, 2, 'wave 2 entry rings too');
+  // Leaving Graveyard clears the bell memory: re-entry rings again at the next entry.
+  ref.current = null;
+  za.update(0.016);
+  ref.current = { enemies: [], waveInfo: { wave: 2, intermissionMs: 12000 } };
+  za.update(0.016);
+  ref.current = { enemies: [], waveInfo: { wave: 2, intermissionMs: 0 } };
+  za.update(0.016);
+  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, bells + 1);
+  za.dispose();
+});
+
+test('vitals: the Graveyard interval replaces the PvP curve with a minimum audible gain', () => {
+  const beats = [];
+  const deps = {
+    graph: { setMuffleHz: () => {} },
+    bank: { get: (id) => ({ id }) },
+    player: { emit: (rec, ...a) => { beats.push(rec.id); return 0; }, cancelGroup: () => {} },
+    isRunning: () => true,
+  };
+  const vitals = createVitals(deps);
+  // PvP: full HP, no grave override — silence.
+  for (let i = 0; i < 50; i++) vitals.update(0.1, 100, 1, false, 0);
+  assert.equal(beats.length, 0);
+  // Proximity-only danger at full HP: beats at the 0.42 s override.
+  for (let i = 0; i < 30; i++) vitals.update(0.1, 100, 1, false, 0.42);
+  assert.ok(beats.filter((b) => b === 'heartbeat').length >= 5, `fast grave beats (${beats.length})`);
+  vitals.reset();
+});

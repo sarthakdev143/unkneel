@@ -17,6 +17,8 @@ export function createSession(g) {
   const bus = g.events;
   const offs = [];
   let lastCountdown = -1;
+  let vendingRequestSeq = 0;
+  let vendingPending = null;
 
   /**
    * Room requests (create, join, Quick Play) sent and answered so far. The server answers each, in
@@ -158,6 +160,9 @@ export function createSession(g) {
     g.contextPings.length = 0;
     g.applyBomb?.(null);
     g.applySite?.(null);
+    g.applyZombies?.(null);
+    vendingRequestSeq = 0;
+    vendingPending = null;
     g.deathInfo = null;
     g.economy = null;
     g.localDead = false;
@@ -354,6 +359,10 @@ export function createSession(g) {
     }
     // The bomb (protocol 32): the snapshot's is the truth this tick, after the instant events.
     if (snap.bomb) g.applyBomb?.(snap.bomb, g.round);
+    // Revive rows (protocol 39): complete every frame; an offline snapshot without the block keeps event-seeded state.
+    if (Array.isArray(snap.revives)) g.applyRevives?.(snap.revives);
+    if (snap.control !== undefined) g.applyControl?.(snap.control);
+    if (snap.zombies !== undefined) g.applyZombies?.(snap.zombies, emit);
     if (snap.smokes.length > 0 || g.smokes.length > 0) applySmokes(snap.smokes, snap.time);
     const scoreChanged = snap.teamScores[0] !== g.teamScores[0] || snap.teamScores[1] !== g.teamScores[1];
     if (snap.scores || scoreChanged) setScores(snap.scores, snap.teamScores);
@@ -432,10 +441,16 @@ export function createSession(g) {
         if (!g.match || !Number.isFinite(msg.x) || !Number.isFinite(msg.y) || !Number.isFinite(msg.z)) return undefined;
         g.contextPings.push({
           by: msg.by | 0, name: typeof msg.name === 'string' ? msg.name : '', x: msg.x, y: msg.y, z: msg.z,
-          kind: msg.kind === 'enemy' ? 'enemy' : 'point',
+          kind: ['enemy', 'revive', 'defend', 'loot'].includes(msg.kind) ? msg.kind : 'point',
           at: ctx.debug?.frame?.now || performance.now(),
         });
         if (g.contextPings.length > 16) g.contextPings.shift();
+        return undefined;
+      }
+      case S2C.VENDING_RESULT: {
+        // Private acknowledgement: forward to the shell; the pending slot clears only on an exact match.
+        if (vendingPending && msg.matchId === vendingPending.matchId && msg.requestId === vendingPending.requestId) vendingPending = null;
+        bus.emit(EV.VENDING_RESULT, msg);
         return undefined;
       }
       case S2C.VOICE:
@@ -520,6 +535,13 @@ export function createSession(g) {
     on(EV.UI_SET_TEAM, (p) => send(C2S.SET_TEAM, { team: p.team }));
     // The buy board (6.9): a press asks the server, which decides what it costs and says the balance.
     on(EV.UI_BUY, (p) => send(C2S.BUY, { slot: p.slot, id: p.id }));
+    // Vending (Graveyard): one outstanding request per match; the server decides every grant.
+    on(EV.UI_VENDING_BUY, (p) => {
+      if (!g.match || vendingPending || !p || typeof p.machineId !== 'string' || typeof p.itemId !== 'string') return;
+      const requestId = ++vendingRequestSeq;
+      vendingPending = { matchId: g.match.matchId, requestId };
+      send(C2S.VENDING_BUY, { matchId: g.match.matchId, requestId, machineId: p.machineId, itemId: p.itemId });
+    });
     on(EV.UI_UPDATE_ROOM_SETTINGS, (p) => send(C2S.UPDATE_SETTINGS, { settings: p.settings }));
     on(EV.UI_START_MATCH, () => send(C2S.START_MATCH));
     on(EV.UI_KICK, (p) => send(C2S.KICK, { id: p.id }));

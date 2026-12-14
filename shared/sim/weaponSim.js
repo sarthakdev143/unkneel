@@ -12,10 +12,10 @@
 // slash (repeated while held), the ADS button a stab, and the ADS, reload and
 // fire rules do nothing.
 
-import { BUTTON, RELOAD, EQUIP_PHASE, EQUIP_KIND, MOVE, FIRE_BUFFER, AUTO_RELOAD_WAIT, THROW_WINDUP, THROW_RECOVER, PROJECTILE_RADIUS, KNIFE_SLOT, MELEE_KIND } from '../constants.js';
+import { BUTTON, RELOAD, EQUIP_PHASE, EQUIP_KIND, MOVE, FIRE_BUFFER, AUTO_RELOAD_WAIT, THROW_WINDUP, THROW_RECOVER, PROJECTILE_RADIUS, KNIFE_SLOT, MELEE_KIND, PERK_BIT } from '../constants.js';
 import { MELEE, EQUIPMENT, LETHAL_ID, meleeParams } from '../weapons.js';
 import { heldGunDef } from '../playerState.js';
-import { computeSpread, shotSeed, throwOrigin, throwVelocity } from '../ballistics.js';
+import { computeSpread, shotSeed, throwOrigin, throwVelocity, fireIntervalFor } from '../ballistics.js';
 import { getEyePos, hullHeight, leanAmount } from '../pose.js';
 
 /** @typedef {import('../types.js').PlayerState} PlayerState */
@@ -240,7 +240,7 @@ function fireShot(state, cmd, def, dt, out) {
   state.ammo[slot] -= 1;
   // Adding to the (slightly negative) cooldown instead of resetting it carries
   // the fraction of a tick over, so the average rate is exactly the rpm.
-  state.fireCooldown += def.fireInterval;
+  state.fireCooldown += fireIntervalFor(def, state.perks || 0);
   const bloom = state.bloom + def.bloomPerShot;
   state.bloom = bloom < def.bloomMax ? bloom : def.bloomMax;
   state.burstShots += 1;
@@ -409,14 +409,16 @@ export function stepWeapons(state, cmd, dt, out) {
   // A trigger pull on an empty, idle weapon clicks (and starts the reload below if it can).
   if (firePress && state.ammo[slot] === 0 && !busy && state.reloadPhase === RELOAD.NONE) out.dryFire = true;
   if (state.reloadPhase !== RELOAD.NONE) {
-    advanceReload(state, def, dt, firePress, out);
+    // Overclock doubles the reload clock only (advanceReload's phases are in base seconds).
+    advanceReload(state, def, (state.perks & PERK_BIT.OVERCLOCK) !== 0 ? dt * 2 : dt, firePress, out);
   } else if (!busy && state.cycleTimer <= 0 && state.ammo[slot] < def.magSize && state.reserve[slot] > 0) {
     const empty = state.ammo[slot] === 0;
     // An empty magazine reloads by itself: at once on a release or a pull, and with the trigger
     // still held once min(fireInterval, AUTO_RELOAD_WAIT) has passed since the last round, on the
     // fire clock (fireCooldown counts the interval down): an automatic on the tick its next round
     // would have fired, a slow gun 0.2 s after its round.
-    const heldDone = def.fireInterval > AUTO_RELOAD_WAIT ? def.fireInterval - AUTO_RELOAD_WAIT : 0;
+    const effInterval = fireIntervalFor(def, state.perks || 0);
+    const heldDone = effInterval > AUTO_RELOAD_WAIT ? effInterval - AUTO_RELOAD_WAIT : 0;
     if ((pressed & BUTTON.RELOAD) !== 0 || (empty && (!fireHeld || firePress || state.fireCooldown <= heldDone + EPS))) {
       state.reloadEmpty = empty;
       state.reloadTimer = 0;

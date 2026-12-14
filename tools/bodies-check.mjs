@@ -45,6 +45,8 @@ mkdirSync(SHOTS, { recursive: true });
 
 const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-bodies-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
+// A software WebGL runner can spend seconds on one frame under load; a picture is not a game assertion.
+const SHOT_TIMEOUT = process.env.UNKNEEL_GL === 'swiftshader' ? 240000 : 30000;
 const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts, host: '127.0.0.1' });
 const browser = await chromium.launch({
   executablePath: chromePath(),
@@ -283,7 +285,7 @@ async function holdStill(match, page) {
 async function runMatch(page, label) {
   await sleep(1500);
   const shotPath = resolve(SHOTS, `${label}.png`);
-  await page.screenshot({ path: shotPath });
+  await page.screenshot({ path: shotPath, timeout: SHOT_TIMEOUT });
   const r = await page.evaluate(INSPECT, null);
   console.log(`\n== ${label}: ${r.count} soldiers in the scene, ${r.views.length} living remote players  (${shotPath})`);
   console.log(`   vertex arrays without position, whole scene (${r.probed} objects drawn): ${r.broken.length ? r.broken.join(', ') : 'none'}`);
@@ -317,7 +319,7 @@ async function runMatch(page, label) {
     const bad = !s.bodyDrawn || (s.px && s.px.body < 30) || s.vaoMain === false || s.vaoShadow === false || s.nan;
     if (bad) {
       missing++;
-      await page.screenshot({ path: resolve(SHOTS, `${label}-miss-${id}-${range}m.png`) });
+      await page.screenshot({ path: resolve(SHOTS, `${label}-miss-${id}-${range}m.png`), timeout: SHOT_TIMEOUT });
     }
     if (s.shot) writeFileSync(resolve(SHOTS, `${label}-alone-${id}-${range}m${bad ? '-MISS' : ''}.jpg`), Buffer.from(s.shot.split(',')[1], 'base64'));
     delete s.shot;

@@ -149,7 +149,7 @@ test('UI actions: down edges in game mode, the scoreboard release always', () =>
   h.key('Tab', { repeat: true });
   assert.equal(h.input.isDown('scoreboard'), true);
   h.key('Enter');
-  h.key('KeyY');
+  h.key('KeyU');
   h.key('KeyL');
   h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'loadout', blocking: true });
   h.up('Tab');
@@ -819,7 +819,7 @@ test('fullscreen and spectateNext ride INPUT_ACTION like the other ui actions; F
 
 test('inspect: combat action on KeyI by default, routed like loadout, never a sim bit', () => {
   const d = defaultBindings();
-  assert.deepEqual(d.inspect, ['KeyI'], 'KeyI is free in DEFAULT_BINDINGS and is inspect\'s default');
+  assert.deepEqual(d.inspect, ['KeyI', 'KeyY'], 'KeyI/KeyY are free in DEFAULT_BINDINGS and are inspect\'s defaults');
   assert.deepEqual(bindingConflicts(d), {}, 'no conflict: the disjoint-defaults pin still holds');
   const def = ACTION_IDS.includes('inspect');
   assert.equal(def, true, 'inspect is in ACTION_IDS');
@@ -830,7 +830,7 @@ test('inspect: combat action on KeyI by default, routed like loadout, never a si
   assert.equal(h.input.getButtons() & BUTTON.FIRE, 0, 'inspect itself carries no BUTTON bit');
   assert.equal(h.input.getButtons(), 0, 'and no other bit either: the server never sees inspect');
   // A profile saved before inspect existed gets KeyI only while it is free.
-  assert.deepEqual(cleanBindings({ weapon1: ['Digit1'] }).inspect, ['KeyI']);
+  assert.deepEqual(cleanBindings({ weapon1: ['Digit1'] }).inspect, ['KeyI', 'KeyY'], 'a profile from before inspect gets both defaults while they are free');
   assert.deepEqual(cleanBindings({ reload: ['KeyI'] }).inspect, [], 'KeyI already taken: inspect stays unbound, never a silent conflict');
   assert.deepEqual(cleanBindings({ inspect: [] }).inspect, [], 'the player\'s own empty list is kept');
 });

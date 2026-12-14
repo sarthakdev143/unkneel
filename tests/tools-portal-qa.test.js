@@ -47,7 +47,7 @@ async function quickPlay(qa) {
   }
 }
 
-test('--accounts: accounts on a temporary data folder, so a fresh profile gets the guided first match on the default map; the folder is gone after the run', async () => {
+test('--accounts: accounts on a temporary data folder, so a fresh profile gets the guided first match through the bag; the folder is gone after the run', async () => {
   const dist = emptyDist();
   const qa = await startQaServer({ port: 0, accounts: true, distDir: dist });
   try {
@@ -55,7 +55,7 @@ test('--accounts: accounts on a temporary data folder, so a fresh profile gets t
     assert.notEqual(resolve(qa.dataDir), resolve(ROOT, 'data'), 'never the repo\'s data/');
     const room = await quickPlay(qa);
     assert.equal(room?.match?.guided, true, 'the newcomer\'s match is the guided one');
-    assert.equal(room.settings.mapId, defaultMapId(), 'on the default map');
+    assert.ok(selectableMaps().some((m) => m.id === room.settings.mapId), 'on a competitive map from the bag');
   } finally {
     await qa.close();
     rmSync(dist, { recursive: true, force: true });
@@ -91,10 +91,9 @@ test('--returning: a guest profile with one finished match, made in the own data
   try {
     const token = await qa.returningGuest();
     assert.equal(typeof token, 'string');
-    qa.rooms._mapTurn = selectableMaps().findIndex((m) => m.id === 'sandhaven');
     const room = await quickPlayAs(qa, token);
     assert.equal(room?.match?.guided, false, 'not the guided first match: the profile has finished one');
-    assert.equal(room.settings.mapId, 'sandhaven', 'the map of the rotation');
+    assert.ok(selectableMaps().some((m) => m.id === room.settings.mapId), 'the map of the rotation (the shuffled bag, M1)');
   } finally {
     await qa.close();
     rmSync(dist, { recursive: true, force: true });

@@ -79,6 +79,10 @@
 // contextual ping at 37 and team voice's VOICE_KINDS / VOICE_PEER_CAP and the 8192 frame cap at 38,
 // all in BUILD_ID); rewritten with RELOAD_GOLDEN=write, every stream hash, the ammo and the events
 // came out as before (leaf-diff: buildId and protocol alone; the cam kept as main's snapshot).
+// 2026-12-13 (Graveyard, PROTOCOL 39-40): `buildId`, `protocol` and the `pred`/`server` streams again
+// (PlayerState.perks appended: 75 wire elements, the Hydra in the weapon table and its kill cause);
+// rewritten with RELOAD_GOLDEN=write, the sent bytes, the aim, the ammo and the events came out as
+// before (leaf-diff: buildId, protocol, pred and server alone).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

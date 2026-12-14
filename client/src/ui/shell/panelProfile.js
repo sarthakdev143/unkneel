@@ -431,6 +431,9 @@ export function createProfilePanel(ctx, shell) {
 
     // Career: six figures (a share in parentheses, smaller), this week's two challenges.
     const rows = careerRows(profile?.stats);
+    for (const m of profile?.mastery || []) {
+      if (m.tier > 0) rows.push([`${m.weapon.toUpperCase()} mastery`, `${['', 'Bronze', 'Silver', 'Gold'][m.tier]} · ${m.kills}`]);
+    }
     stats.replaceChildren(
       ...rows.map(([label, value]) => {
         const m = /^(.*?) \((.*)\)$/.exec(value);

@@ -150,6 +150,7 @@ export function createFx(opts = {}) {
   let peers = null;
   let emit = null;
   let blasts = null;
+  let zombiesFx = null;
   let decals = null;
   let tracers = null;
   let shells = null;
@@ -228,6 +229,9 @@ export function createFx(opts = {}) {
     env = createEnv(ctx, peers);
     emit = createEmitters(P, env, getScale);
     blasts = createBlasts(P, env, getScale);
+    // Lazy chunk (M15 first-load budget): the Graveyard cue presentation is not boot code.
+    const { wireZombieFx } = await import('./zombiesFx.js');
+    zombiesFx = wireZombieFx(ctx, peers, P, env, getScale, blasts);
     decals = createDecals(decalAtlas, DECAL_CAPACITY, anisotropy);
     tracers = createTracers(tracerBatch, TRACER_CAPACITY);
     shells = createShells(ctx, SHELL_CAPACITY);
@@ -327,6 +331,7 @@ export function createFx(opts = {}) {
       const windZ = wind ? wind.windDir.value.y * strength : 0;
 
       events?.update(dt, frame);
+      zombiesFx?.update(dt, frame ? frame.serverTime : 0);
       ambient.update(dt, clock, eye, windX, windZ, sunColor, engine?.sun ? engine.sun.intensity : 4.2);
       throwArc?.update(ctx.game?.getLocalState?.(), ctx.world);
       P.update(dt, clock, eye, fwd, windX, windZ);
@@ -357,6 +362,16 @@ export function createFx(opts = {}) {
       }
       emit.muzzleWisp(x, y, z, dx, dy, dz, look.k);
       peers.flashLight(x + dx * 0.15, y + dy * 0.15, z + dz * 0.15, MUZZLE_LIGHT_COLOR, look.light, look.range, MUZZLE_LIGHT_SECONDS);
+    },
+
+    /** A small metal spark burst (defuse work on the spike): 3–5 sparks, quality-scaled. */
+    sparks(x, y, z) {
+      if (!ready) return;
+      const dist = cameraDistance(x, y, z);
+      if (dist > LOD_NONE) return;
+      const e = env.sample(x, y + 0.3, z, 8);
+      P.setEnv(e.sun, e.sky, e.ground, e.lamp);
+      emit.impact(x, y, z, 0, 1, 0, 'metal', 0.6, dist < LOD_NEAR ? 0 : 1, false);
     },
 
     spawnTracer(ax, ay, az, bx, by, bz, weaponId) {

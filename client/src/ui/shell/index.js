@@ -70,6 +70,8 @@ export const LAZY_PANELS = {
   // The buy board (6.9): the kit a player buys in the buy phase. A chunk of its own like the other
   // panels: boot does not need it, and a match without an economy never asks for it.
   buy: () => import('./panelBuy.js').then((m) => m.createBuyPanel),
+  // Graveyard vending (M14): loaded only when a survivor first opens a machine.
+  vending: () => import('./panelVending.js').then((m) => m.createVendingPanel),
   // slim-boot: with gentle.js, settingsModel.js and what only they use (Controls' key list is Settings' too).
   settings: () => import('./panelSettings.js').then((m) => m.createSettingsPanel),
   controls: () => import('./panelControls.js').then((m) => m.createControlsPanel),
@@ -81,6 +83,7 @@ const PANEL_STATES = {
   loadout: ['menu', 'lobby', 'preround', 'live'],
   // The buy board (6.9): in a match only - the lobby's kit is the Arsenal's.
   buy: ['preround', 'live'],
+  vending: ['live'],
   settings: ['menu', 'lobby', 'preround', 'live'],
   controls: ['menu', 'lobby', 'preround', 'live'],
   pause: ['preround', 'live'],

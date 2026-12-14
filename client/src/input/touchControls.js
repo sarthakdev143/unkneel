@@ -11,6 +11,8 @@ const TOUCH_BUTTONS = [
   ['chat_all', 'Chat', 'chat'],
   // The contextual ping (same INPUT_ACTION routing): one slot left of chat in the top cluster.
   ['ping', 'Ping', 'ping'],
+  // The Graveyard Interact button is built by the lazy zombies HUD widget (hud/zombies.js),
+  // so neither it nor its glyph rides the first load.
 ];
 
 /**
@@ -445,6 +447,8 @@ export function createTouchControls(hud) {
         if (!shown) stopPointers();
         else slotsDirty = true;
       }
+      // The Interact button's visibility is CSS (.is-vending-near on the HUD root, set by the
+      // Graveyard HUD plate); there is deliberately no touch revive button — proximity channel.
       const size = ctx.settings.get('touchButtonSize') ?? 64;
       const opacity = ctx.settings.get('touchButtonOpacity') ?? 0.72;
       // The HUD size vars move the weapon panel without any touch setting changing: reading the

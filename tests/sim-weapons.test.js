@@ -148,6 +148,7 @@ test('fire rate: every weapon holds its rpm over 10 s to well under 1 %, on an e
 
 test('fire modes: auto repeats while held, semi / bolt / pump fire once per press', { skip }, () => {
   for (const def of WEAPON_LIST) {
+    if (def.id === 'hydra') continue; // 1-round special launcher: covered by the Graveyard tests
     const a = actor(def.id);
     a.step(FIRE, 120);
     const held = a.count('fired');
@@ -168,6 +169,35 @@ test('fire modes: auto repeats while held, semi / bolt / pump fire once per pres
     assert.equal(b.count('fired'), 4, `${def.id}: four taps, four shots`);
     assert.equal(b.state.ammo[0], def.magSize - 4);
   }
+});
+
+test('hydra: the 1-round special — one shot, an empty reload at its own timings, and no spread cone at all', { skip }, () => {
+  const def = WEAPONS.hydra;
+  assert.deepEqual([def.magSize, def.reserve, def.penPower], [1, 4, 0]);
+  assert.deepEqual([def.hipSpread, def.adsSpread, def.moveSpread, def.adsMoveSpread, def.airSpread], [0, 0, 0, 0, 0], 'every spread cone is zero (M12)');
+
+  const a = actor('hydra');
+  a.step(FIRE, 1);
+  assert.ok(a.out.fired && a.out.shot.weapon === 'hydra', 'one rocket away');
+  assert.equal(a.out.shot.spread, 0, 'the shot carries no spread');
+  assert.deepEqual([a.out.shot.yaw, a.out.shot.pitch], [EAST, 0], 'and leaves exactly down the aim');
+  assert.deepEqual([a.state.ammo[0], a.state.reserve[0]], [0, 4], 'the single round is spent');
+  // A fresh pull on the empty tube: click, and the empty reload starts on the same tick
+  // (the magazine-reload test's pattern: zero the tube, pull once).
+  const b = actor('hydra');
+  b.state.ammo[0] = 0;
+  b.step(FIRE, 1);
+  assert.ok(b.out.dryFire && b.out.reloadStart && !b.out.fired, 'dry fire starts the reload');
+  assert.ok(b.state.reloadEmpty);
+  const t0 = b.tick;
+  b.step(0, ticks(def.reloadEmptyTime) + 5);
+  assert.deepEqual(b.when('reloadInsert', t0), [ticks(def.reloadEmptyAmmoAt)], 'the rocket is seated at reloadEmptyAmmoAt');
+  assert.deepEqual(b.when('reloadEnd', t0), [ticks(def.reloadEmptyTime)], 'and the reload ends at reloadEmptyTime');
+  assert.deepEqual([b.state.ammo[0], b.state.reserve[0]], [1, 3], 'one round back, one reserve spent');
+  // And it fires exactly once more.
+  b.step(FIRE, 1);
+  assert.ok(b.out.fired, 'the reloaded tube fires');
+  assert.equal(b.state.ammo[0], 0);
 });
 
 test('a trigger tap is never lost: it is buffered for 0.1 s on every fire mode', { skip }, () => {
@@ -232,7 +262,7 @@ test('bolt and pump actions: the cycle starts after cycleDelay and blocks the ne
 
 // ------------------------------------------------------------- reloads ----
 test('magazine reload: timings, accounting, empty variant, partial reserve, refusals', { skip }, () => {
-  for (const def of WEAPON_LIST.filter((w) => w.reloadType === 'mag')) {
+  for (const def of WEAPON_LIST.filter((w) => w.reloadType === 'mag' && w.id !== 'hydra')) { // hydra: 1-round mag, covered by the Graveyard tests
     // Tactical reload after 3 shots.
     const a = actor(def.id);
     for (let i = 0; i < 3; i++) {
@@ -553,6 +583,7 @@ test('shell reload interrupted by one trigger press: exactly one shot when SHELL
 // ------------------------------------------------------- sprint-out -------
 test('one FIRE tap while sprinting: exactly one shot sprintOutTime later, then the sprint resumes (all 10 weapons)', { skip }, () => {
   for (const def of WEAPON_LIST) {
+    if (def.id === 'hydra') continue; // the shot empties its 1-round mag and auto-reloads; sprint timing differs by design
     const a = actor(def.id);
     a.step(FORWARD | SPRINT, 40, (out, s, t) => {
       if (t > a.tick - 20) assert.ok(s.sprinting);
@@ -586,6 +617,7 @@ test('one FIRE tap while sprinting: exactly one shot sprintOutTime later, then t
 // -------------------------------------------------------------- ADS -------
 test('ADS: takes adsTime each way, tightens the spread, and adsIn / adsOut always pair', { skip }, () => {
   for (const def of WEAPON_LIST) {
+    if (def.id === 'hydra') continue; // zero spread hip and ADS by design; aiming tightens nothing
     const a = actor(def.id);
     const hip = currentSpread(a.state);
     const n = ticks(def.adsTime);

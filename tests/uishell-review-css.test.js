@@ -41,7 +41,7 @@ test('the lobby veil keeps the map a presence: dark behind the column and the te
   // v3: the rows are hairlines on the veil, so the veil carries their legibility: dark on the left
   // (the column) and on the right (the teams), light over the middle where the map shows.
   const shade = block(lobby, '.sh-lobby__shade');
-  assert.match(shade, /linear-gradient\(90deg,\s*rgba\(7,\s*8,\s*9,\s*0\.9\)\s*0,[^;]*0\.3\)\s*47%[^;]*rgba\(7,\s*8,\s*9,\s*0\.86\)\s*100%\)/);
+  assert.match(shade, /linear-gradient\(90deg,\s*rgba\(7,\s*8,\s*9,\s*0\.94\)\s*0,[^;]*0\.36\)\s*50%[^;]*rgba\(7,\s*8,\s*9,\s*0\.92\)\s*100%\)/);
   assert.doesNotMatch(lobby, /backdrop-filter/);
   assert.doesNotMatch(block(roster, '.sh-roster__row'), /background:/, 'no plates under the rows');
   assert.match(block(roster, '.sh-roster__row'), /border-bottom:\s*1px solid/, 'a hairline a row');

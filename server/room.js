@@ -12,6 +12,7 @@ import { maxPlayersFor, TEAM, PHASE, ERR, SUMMARY_IDLE_MS } from '../shared/cons
 import { S2C, encode, applyRoomSettings, sanitizeChat } from '../shared/protocol.js';
 import { sanitizeLoadout } from '../shared/loadouts.js';
 import { availableMapIds, getMap, isMapAvailable, selectableMaps } from '../shared/maps/index.js';
+import { createMapBag } from './mapBag.js';
 import { resetForSpawn, reequipInPlace } from '../shared/playerState.js';
 import { swapOpen } from './spawnSwap.js';
 import { hasEconomy } from '../shared/economy.js';
@@ -25,6 +26,7 @@ import { classic } from './modes/classic.js';
 import { deathmatch } from './modes/deathmatch.js';
 import { demolition } from './modes/demolition.js';
 import { stronghold } from './modes/stronghold.js';
+import { zombies } from './modes/zombies.js';
 import { meanRating } from './accounts/rating.js';
 import { randomInt } from 'node:crypto';
 
@@ -32,7 +34,7 @@ import { randomInt } from 'node:crypto';
 const ROOM_PING_MISSES = 15;
 const LOADING_PING_MISSES = 30;
 
-const MODES = { tdm: classic, ffa: deathmatch, bomb: demolition, sitehold: stronghold };
+const MODES = { tdm: classic, ffa: deathmatch, bomb: demolition, sitehold: stronghold, zombies };
 /** A lobby nobody has touched for this long is closed and its players sent back to the menu. */
 export const LOBBY_IDLE_MS = 15 * 60000;
 const fail = (code, message) => ({ code, message });
@@ -73,6 +75,8 @@ export class Room {
     this.botNameCursor = Math.floor(manager.random() * 1000);
     /** Opened by Quick Play: its next match moves on to the next map, and its matches are matchmade (6.1, 6.5). */
     this.quickPlay = false;
+    this._mapBag = createMapBag(manager.random, () => selectableMaps().map((m) => m.id));
+    this._mapBag.reset(settings.mapId);
     /** The squad code this room was opened with (6.1), or null: Quick Play seats that squad here first. */
     this.squad = null;
     /** Set by the RoomManager for a new profile's first Quick Play: the next match is guided (taken by _begin). */
@@ -342,7 +346,8 @@ export class Room {
     if (!record) return fail(ERR.NOT_IN_ROOM);
     if (this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Teams are locked during a match.');
     if (!this.mode.hasTeams) return fail(ERR.NOT_ALLOWED, 'This mode has no teams.');
-    record.team = team === TEAM.ALPHA || team === TEAM.BRAVO ? team : this.mode.assignTeam(this, record);
+    record.team = this.mode.id === 'zombies' ? TEAM.ALPHA
+      : team === TEAM.ALPHA || team === TEAM.BRAVO ? team : this.mode.assignTeam(this, record);
     balanceBots(this);
     this.broadcastState();
     return null;
@@ -443,6 +448,7 @@ export class Room {
     if (this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Settings are locked during a match.');
     const result = applyRoomSettings(this.settings, patch, availableMapIds());
     if (!result.ok) return fail(result.error.startsWith('mapId') ? ERR.MAP_UNAVAILABLE : ERR.BAD_SETTINGS, `Invalid room settings (${result.error}).`);
+    if (result.settings.mode === 'zombies' && process.env.ENABLE_GRAVEYARD !== '1') return fail(ERR.NOT_ALLOWED, 'Graveyard is not enabled on this server.');
     // A public room has no BACK TO ROOM: the room keeps its kind while anyone is still on a summary
     // of it, so their way back stays the one their summary offers.
     if (result.settings.isPublic !== this.settings.isPublic && this.awayCount() > 0) {
@@ -456,11 +462,32 @@ export class Room {
     return null;
   }
 
-  /** A mode change: no teams outside TDM, alternating teams (in id order) in TDM. */
+  /** A mode change: teams off in FFA; otherwise toss the first human, alternate, then add bots. */
   _reassignTeams() {
     const list = [...this.players.values()].sort(byId);
-    const teams = this.mode.hasTeams;
-    for (let i = 0; i < list.length; i++) list[i].team = !teams ? TEAM.NONE : i % 2 === 0 ? TEAM.ALPHA : TEAM.BRAVO;
+    if (this.mode.id === 'zombies') {
+      for (const p of list) p.team = TEAM.ALPHA;
+      return;
+    }
+    if (!this.mode.hasTeams) {
+      for (const p of list) p.team = TEAM.NONE;
+      return;
+    }
+    const humans = list.filter((p) => !p.isBot);
+    const bots = list.filter((p) => p.isBot);
+    const first = humans.length > 0 && this.manager.random() < 0.5 ? TEAM.ALPHA : TEAM.BRAVO;
+    let a = 0;
+    let b = 0;
+    for (const p of humans) {
+      p.team = (a + b) % 2 === 0 ? first : first === TEAM.ALPHA ? TEAM.BRAVO : TEAM.ALPHA;
+      if (p.team === TEAM.ALPHA) a++;
+      else b++;
+    }
+    for (const p of bots) {
+      p.team = a <= b ? TEAM.ALPHA : TEAM.BRAVO;
+      if (p.team === TEAM.ALPHA) a++;
+      else b++;
+    }
   }
 
   /**
@@ -526,7 +553,8 @@ export class Room {
     this._rotateQuickPlayMap();
     const err = this._begin();
     if (err) {
-      // Nothing started: the room and this player stay on the summary.
+      // Nothing started: the draw is returned and this player stays on the summary.
+      if (this.quickPlay) this._mapBag.putBack(this.settings.mapId);
       record.onSummary = true;
       this.settings = { ...this.settings, mapId };
     }
@@ -545,15 +573,16 @@ export class Room {
     if (match && record.conn) record.conn.sendMsg(S2C.MATCH_START, { match: match.getInfo() });
   }
 
-  /** Quick Play rooms move on to the next map between matches. */
+  /** Quick Play rooms deal their next shuffled map between matches. */
   _rotateQuickPlayMap() {
     if (!this.quickPlay) return;
-    const maps = selectableMaps().map((m) => m.id);
-    if (maps.length > 1) this.settings = { ...this.settings, mapId: maps[(maps.indexOf(this.settings.mapId) + 1) % maps.length] };
+    const mapId = this._mapBag.draw(this.settings.mapId);
+    if (mapId) this.settings = { ...this.settings, mapId };
   }
 
   /** Create the match and send everyone who is back in the room into it (a finished match it replaces goes). */
   _begin() {
+    if (this.settings.mode === 'zombies' && process.env.ENABLE_GRAVEYARD !== '1') return fail(ERR.NOT_ALLOWED, 'Graveyard is not enabled on this server.');
     if (!isMapAvailable(this.settings.mapId)) return fail(ERR.MAP_UNAVAILABLE);
     let match;
     // A guided match is one match: the room's next one is an ordinary matchmade match.
@@ -636,8 +665,9 @@ export class Room {
     const ping = resolveContextPing(this.match, id, x, y, z);
     if (!ping) return null;
     const frame = encode(S2C.CONTEXT_PING, { by: id, name: record.name, x: ping.x, y: ping.y, z: ping.z, kind: ping.kind });
+    const selfOnly = !this.mode.hasTeams;
     for (const p of this.players.values()) {
-      if (p.conn && p.team === record.team) p.conn.send(frame);
+      if (p.conn && (p.id === id || (!selfOnly && p.team === record.team))) p.conn.send(frame);
     }
     return null;
   }

@@ -109,7 +109,7 @@ test('Demolition is a team mode played in rounds, and its limit is the rounds a 
   assert.equal(applyRoomSettings(base, { mode: 'bomb', rounds: 7 }).ok, false);
   // A mode outside the four is not a mode at all.
   assert.equal(applyRoomSettings(base, { mode: 'arena' }).ok, false);
-  assert.equal(applyRoomSettings(base, { mode: 'arena' }).error, 'mode: must be tdm, ffa, bomb or sitehold');
+  assert.equal(applyRoomSettings(base, { mode: 'arena' }).error, 'mode: must be tdm, ffa, bomb, sitehold or zombies');
 });
 
 test('the sides swap who attacks from one round to the next, and the bomb is carried by an attacker', () => {

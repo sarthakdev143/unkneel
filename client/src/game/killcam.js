@@ -557,6 +557,9 @@ export function createKillcam(g) {
       return;
     }
     if (at.done) {
+      // Dispatch the moment's own events (the hit stamped at the kill) before ending:
+      // a clip with no freeze segment never samples its final time otherwise.
+      if (shotIndex >= 0) sample(shotIndex, at.time, step);
       end('done');
       return;
     }

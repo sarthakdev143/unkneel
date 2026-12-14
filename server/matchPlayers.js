@@ -6,9 +6,18 @@
 
 import {
   DT, PHASE, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_HOLD_MAX, KILL_PLANE_MARGIN, FIRING_FLAG_MS, LAG_COMP_MAX_MS, PITCH_LIMIT,
-  ANGLE_DECIMALS, ZONE, STEP_KIND, SPAWN_PROTECTION, BUTTON, PING_ENEMY_M,
+  ANGLE_DECIMALS, ZONE, STEP_KIND, SPAWN_PROTECTION, BUTTON, PING_ENEMY_M, RAY,
 } from '../shared/constants.js';
+import { createRayHit } from '../shared/sim/world.js';
+import { getEyePos } from '../shared/pose.js';
+import { maxHealth, fireIntervalFor } from '../shared/ballistics.js';
+import { siteInfo } from './modes/stronghold.js';
 import { clampPingPoint } from '../shared/ping.js';
+import { PERK_BIT, VENDING_MACHINES } from '../shared/constants.js';
+import { pushCue, launchRocket } from './zombies.js';
+import { dirFromAngles } from '../shared/math.js';
+
+const _rocketDir = { x: 0, y: 0, z: -1 };
 import { clamp, roundTo, wrapAngle } from '../shared/math.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPosture } from '../shared/sim/posture.js';
@@ -26,6 +35,7 @@ import { IDLE_INPUT } from './botApi.js';
 import { openSwap, closeSwap } from './spawnSwap.js';
 import { createLedger } from './economy.js';
 import { createAntiCheat, onAimStep, shouldKick } from './anticheat.js';
+import { clearPvsTarget } from './pvs.js';
 
 // How far each sound carries to a bot's ears (CONTRACT 6.6).
 const HEAR_SPRINT_STEP = 14;
@@ -205,30 +215,95 @@ export function createMatchPlayer(match, roomPlayer) {
  * @param {number} x @param {number} y @param {number} z the claimed point
  * @returns {{x:number, y:number, z:number, kind:'enemy'|'point'}|null}
  */
+const _pingEye = { x: 0, y: 0, z: 0 };
+const _pingHit = createRayHit();
+/** XZ containment in a site rect ([x,z] pairs), for the ping's `defend` kind. */
+function inRect(point, rect) {
+  return !!rect && point.x >= rect.min[0] && point.x <= rect.max[0] && point.z >= rect.min[1] && point.z <= rect.max[1];
+}
+
 export function resolveContextPing(match, byId, x, y, z) {
   if (!match || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
   const me = match.players.get(byId);
   if (!me || !me.hasEntity || !me.state.alive) return null;
   const s = me.state;
-  const point = clampPingPoint(s.x, s.y, s.z, x, y, z, match.mapDef?.bounds || null);
+  let point = clampPingPoint(s.x, s.y, s.z, x, y, z, match.mapDef?.bounds || null);
+  // Clip to the first solid the pinger's eye actually sees toward the point (a hit within
+  // half a metre is the pinger's own cover/inside-geometry noise, never a clip).
+  if (match.world) {
+    getEyePos(_pingEye, s);
+    const dx = point.x - _pingEye.x;
+    const dy = point.y - _pingEye.y;
+    const dz = point.z - _pingEye.z;
+    const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (dist > 0.5 && match.world.raycast(_pingEye.x, _pingEye.y, _pingEye.z, dx / dist, dy / dist, dz / dist, dist, RAY.BULLET, _pingHit) && _pingHit.t > 0.5) {
+      point = { x: _pingHit.x, y: _pingHit.y, z: _pingHit.z };
+    }
+  }
   const r2 = PING_ENEMY_M * PING_ENEMY_M;
+  const near = (o) => {
+    const dx = o.state.x - point.x;
+    const dy = o.state.y - point.y;
+    const dz = o.state.z - point.z;
+    return dx * dx + dy * dy + dz * dz <= r2;
+  };
   const hasTeams = !!match.mode?.hasTeams;
+  // Priority: revive (a downed teammate) > enemy (seen, hostile) > defend > loot > point.
+  if (hasTeams) {
+    for (const other of match.players.values()) {
+      if (other.id === byId || !other.hasEntity || !other.state.alive || !other.state.downed) continue;
+      if (other.state.team === s.team && near(other)) return { ...point, kind: 'revive' };
+    }
+  }
   for (const other of match.players.values()) {
-    if (other.id === byId || !other.state.alive) continue;
+    if (other.id === byId || !other.hasEntity || !other.state.alive) continue;
     if (hasTeams && other.state.team === s.team) continue;
-    const dx = other.state.x - point.x;
-    const dy = other.state.y - point.y;
-    const dz = other.state.z - point.z;
-    if (dx * dx + dy * dy + dz * dz <= r2) return { ...point, kind: 'enemy' };
+    if (!near(other)) continue;
+    // An enemy ping only names what the pinger can actually see.
+    if (match.world && !match.world.lineOfSight(_pingEye.x, _pingEye.y, _pingEye.z, other.state.x, other.state.y + 1.4, other.state.z)) continue;
+    return { ...point, kind: 'enemy' };
+  }
+  // Graveyard: a seen actor pings as an enemy; a vending anchor pings as loot (order
+  // revive > enemy > defend > loot > point is kept).
+  if (match.mode?.id === 'zombies' && match.horde) {
+    for (const a of match.horde.actors) {
+      if (!a.active || !a.alive) continue;
+      const dx = a.x - point.x;
+      const dy = a.y + a.height * 0.5 - point.y;
+      const dz = a.z - point.z;
+      if (dx * dx + dy * dy + dz * dz > r2) continue;
+      if (match.world && !match.world.lineOfSight(_pingEye.x, _pingEye.y, _pingEye.z, a.x, a.y + a.height * 0.5, a.z)) continue;
+      return { ...point, kind: 'enemy' };
+    }
+  }
+  const mapDef = match.mapDef;
+  if (mapDef?.sites?.some((site) => inRect(point, site))) return { ...point, kind: 'defend' };
+  if (match.mode?.id === 'sitehold' && match.siteControl && inRect(point, siteInfo(match))) return { ...point, kind: 'defend' };
+  if (match.mode?.id === 'zombies') {
+    for (const m of VENDING_MACHINES) {
+      const [ax, ay, az] = m.anchor;
+      const dx = ax - point.x;
+      const dy = ay + 1.2 - point.y;
+      const dz = az - point.z;
+      if (dx * dx + dy * dy + dz * dz <= 10.24) return { ...point, kind: 'loot' };
+    }
+  }
+  for (const drop of match.ammoDrops || []) {
+    const dx = drop.x - point.x;
+    const dy = drop.y - point.y;
+    const dz = drop.z - point.z;
+    if (dx * dx + dy * dy + dz * dz <= 1.44) return { ...point, kind: 'loot' };
   }
   return { ...point, kind: 'point' };
 }
 
 /** Put a player (back) into the world at the best spawn (step 7). */
 export function spawnPlayer(match, p) {
+  clearPvsTarget(match, p);
   const s = p.state;
   s.team = p.room.team;
   const sp = pickSpawn(match, p);
+  if (match.mode.captureKit) match.mode.captureKit(p);
   resetForSpawn(s, sp.x, sp.y, sp.z, sp.yaw, sanitizeLoadout(p.room.loadout));
   // A fresh life: never downed, never revived yet (server/revive.js).
   p.bleedAt = 0;
@@ -259,6 +334,8 @@ export function emitSpawn(match, p) {
 /** Give a loaded player its body. */
 export function createEntity(match, p) {
   if (p.hasEntity) return;
+  // Graveyard: joining mid-wave waits as an observer until the next intermission.
+  if (match.mode.id === 'zombies' && match.zombies && !match.zombies.intermissionOpen && !p.survival?.witnessed) return;
   p.hasEntity = true;
   p.state.team = p.room.team;
   p.cmdQueue.credit = CMD_CREDIT_START;
@@ -310,16 +387,67 @@ function runCmd(match, p, cmd) {
   // The killcam (4.5): a kill or down this strike makes carries how far it was rewound.
   match.hitLag = time - rewind;
   if (out.fired) {
+    // Fire-rate diagnostic (M12): sim times are the truth; a gap under 90% of the
+    // perk-aware interval on the same slot is logged, never kicked on one sample.
+    if (p._lastShotSlot === s.slot && p._lastShotAt !== undefined) {
+      const expected = fireIntervalFor(WEAPONS[out.shot.weapon], s.perks || 0) * 1000;
+      if (time - p._lastShotAt < expected * 0.9) p.room?.log?.(`fire-rate diagnostic: "${p.room?.name || p.id}" fired ${Math.round(time - p._lastShotAt)}ms after the last round (expected ~${Math.round(expected)}ms)`);
+    }
+    p._lastShotAt = time;
+    p._lastShotSlot = s.slot;
     p.shots += 1;
     weaponTally(p, out.shot.weapon).shots += 1;
     p.firingUntil = time + FIRING_FLAG_MS;
     match.hear('gunfire', s.x, s.y, s.z, p.id, team, WEAPONS[out.shot.weapon].loudness);
-    resolveShot(match, p, out.shot, rewind);
+    // Phantom shot-reveal (M13): an accepted shot origin near a Phantom with a clear line
+    // reveals it to that viewer for 120 ms, even outside the UV cone test.
+    if (match.mode.id === 'zombies' && match.horde) {
+      for (const a of match.horde.actors) {
+        if (!a.active || !a.alive || a.kind !== 'phantom') continue;
+        const dx = a.x - out.shot.ox;
+        const dy = a.y + a.height * 0.62 - out.shot.oy;
+        const dz = a.z - out.shot.oz;
+        if (dx * dx + dy * dy + dz * dz <= 6.25 &&
+          match.world.lineOfSight(out.shot.ox, out.shot.oy, out.shot.oz, a.x, a.y + a.height * 0.62, a.z)) {
+          match.horde.shotReveals.set(`${a.id}:${p.id}`, time + 120);
+        }
+      }
+    }
+    if (out.shot.weapon === 'hydra' && match.mode.id === 'zombies' && match.horde) {
+      // Hydra is a real projectile: no hitscan, no pellet ends on the shared fire event.
+      // At the in-flight cap the round is refunded before it is spent (M15 review): no
+      // rocket, no fire event, no lost shell.
+      dirFromAngles(_rocketDir, out.shot.yaw, out.shot.pitch);
+      const rocket = launchRocket(match, p.id, out.shot.ox, out.shot.oy, out.shot.oz, _rocketDir.x * 34, _rocketDir.y * 34, _rocketDir.z * 34);
+      if (rocket) {
+        match.emit({ type: 'fire', id: p.id, w: WEAPONS.hydra.index, seq: out.shot.seq, ox: out.shot.ox, oy: out.shot.oy, oz: out.shot.oz, ends: [] });
+      } else if (s.ammo[s.slot] < WEAPONS.hydra.magSize) {
+        s.ammo[s.slot]++;
+        match.mode.captureKit?.(p);
+      }
+    } else {
+      resolveShot(match, p, out.shot, rewind);
+    }
   }
   if (reloadStart) {
     // A reload only ever starts with a gun in the hands (the knife has no magazine: 5.3 rule 6).
     match.emit({ type: 'reload', id: p.id, w: weaponIndex(s.weapons[s.slot]), empty: s.reloadEmpty });
     match.hear('reload', s.x, s.y, s.z, p.id, team, HEAR_RELOAD);
+    // Cryo Surge (Graveyard): the reload start slows nearby actors for 3 s.
+    if (match.mode.id === 'zombies' && match.horde && (s.perks & PERK_BIT.CRYO_SURGE) !== 0) {
+      let slowed = false;
+      for (const a of match.horde.actors) {
+        if (!a.active || !a.alive) continue;
+        const dx = a.x - s.x;
+        const dy = a.y - s.y;
+        const dz = a.z - s.z;
+        if (dx * dx + dy * dy + dz * dz <= 16) {
+          a.slowUntil = Math.max(a.slowUntil, time + 3000);
+          slowed = true;
+        }
+      }
+      if (slowed) pushCue(match.horde, 'cryo', 0, p.id, s.x, s.y + 0.3, s.z, 0);
+    }
   }
   if (meleeStrike) resolveMelee(match, p, rewind);
   match.hitLag = 0;
@@ -435,7 +563,8 @@ export function stepRegenAndRespawn(match) {
     if (s.alive) {
       // On the knees (6.4 Revive) nothing heals: the down health only ever goes down.
       if (s.downed) continue;
-      if (s.health < HEALTH_MAX && time - p.lastDamageAt >= REGEN_DELAY * 1000) s.health = Math.min(HEALTH_MAX, s.health + REGEN_RATE * DT);
+      const cap = maxHealth(s.perks || 0);
+      if (s.health < cap && time - p.lastDamageAt >= REGEN_DELAY * 1000) s.health = Math.min(cap, s.health + REGEN_RATE * DT);
     } else if (!p.eliminated && canSpawn && time >= p.respawnAt && (!p.holdRespawn || time >= p.lastDeathAt + RESPAWN_HOLD_MAX * 1000)) {
       spawnPlayer(match, p);
     }

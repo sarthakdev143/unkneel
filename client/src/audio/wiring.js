@@ -657,6 +657,13 @@ export function createWiring(deps) {
     else if (ev.code === ANNOUNCE.ONE_MINUTE || ev.code === ANNOUNCE.TIED) player.flat(sting('announce'));
   });
   on(EV.COUNTDOWN, (ev) => player.flat(sting(ev.final ? 'countdown_final' : 'countdown')));
+  // Action cues (M5): confirmed edges only, played with the recorded stings (no new
+  // voice lines in the bank yet); danger cues sound bad, good ones good, streaks good.
+  on(EV.ACTION_CUE, (ev) => {
+    const good = ev.id === 'revived' || ev.id === 'defused' || ev.id === 'zone_secured' || ev.id.endsWith('_kill') || ev.id === 'rampage';
+    const bad = ev.id === 'down' || ev.id === 'defusing' || ev.id === 'zone_contested';
+    player.flat(sting(good ? 'announce_good' : bad ? 'announce_bad' : 'announce'));
+  });
   // The match begins for the player when the app goes live: the preround running out in front of
   // them, or a match that was already live when its load finished (Quick Play into a running match,
   // a load that outlasted the preround: game events are silent while loading). Once per match.

@@ -31,7 +31,12 @@ function table(parent, modifier) {
   const cols = h('div', 'hud-board__cols', el);
   h('span', 'hud-board__rank', cols, '#');
   h('span', 'hud-board__player', cols, 'Operator');
-  for (const [short, long] of COLUMNS) h('span', 'hud-board__stat', cols, short).title = long;
+  const headStats = [];
+  COLUMNS.forEach(([short, long], i) => {
+    const span = h('span', i === COLUMNS.length - 1 ? 'hud-board__stat hud-board__stat--ping' : 'hud-board__stat', cols, short);
+    span.title = long;
+    headStats.push(span);
+  });
   const rows = [];
   for (let i = 0; i < MAX_PLAYERS; i++) {
     const row = h('div', 'hud-board__row is-free', el);
@@ -55,7 +60,7 @@ function table(parent, modifier) {
       name: null,
     });
   }
-  return { el, rows, setName: textCell(name), setCount: textCell(count), setTotal: intCell(total, -1), setTone: variant(el), setHidden: flag(el, 'is-hidden'), used: 0 };
+  return { el, rows, headStats, setName: textCell(name), setCount: textCell(count), setTotal: intCell(total, -1), setTone: variant(el), setHidden: flag(el, 'is-hidden'), setZombies: flag(el, 'is-zombies'), used: 0 };
 }
 
 export function createScoreboard(hud) {
@@ -136,6 +141,10 @@ export function createScoreboard(hud) {
     for (let i = tbl.used; i < MAX_PLAYERS; i++) tbl.rows[i].setFree(true);
   }
 
+  // The Graveyard branch lives in the lazy zombies chunk (M15 first-load budget); this
+  // board only restores the PvP headers when a non-zombies match refreshes.
+  let zombieBoardFn = null;
+
   function refresh(S) {
     const game = S.game;
     const match = game.getMatch();
@@ -160,9 +169,26 @@ export function createScoreboard(hud) {
     setNote(rounds ? 'The score counts the rounds won, not the kills.' : '');
     state.title = rounds ? 'The score counts rounds won, not kills' : '';
 
+    const zombies = match.mode === 'zombies';
     const scores = game.getScores();
     left.used = 0;
     right.used = 0;
+    if (zombies) {
+      if (!zombieBoardFn) import('./zombies.js').then((m) => { zombieBoardFn = m.zombieBoard; zombieBoardFn.reset = m.resetZombieBoard; }, () => {});
+      if (zombieBoardFn) {
+        const total = zombieBoardFn({ left, right, fill, finish, setSolo, setStateHidden, setPlayers, S, room });
+        if (total !== lastCount) {
+          lastCount = total;
+          setPlayers(`${total} / ${room ? room.maxPlayers : MAX_PLAYERS} operators`);
+        }
+      } else {
+        right.setHidden(true);
+        setStateHidden(true);
+        setSolo(true);
+      }
+      return;
+    }
+    if (left.el.classList.contains('is-zombies')) zombieBoardFn?.reset?.({ left, right, labels: COLUMNS.map((c) => c[0]) });
     if (ffa) {
       for (let i = 0; i < scores.length && left.used < MAX_PLAYERS; i++) fill(left, S, i, scores[i], i + 1);
       left.setName('Operators');

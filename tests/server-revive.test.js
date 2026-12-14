@@ -75,8 +75,8 @@ test('modes: revive is on in Classic, Demolition and Stronghold, off in Deathmat
 });
 
 test('wire: downed is the 74th PlayerState field and round-trips; down/revived are events 33/34', () => {
-  assert.equal(PLAYER_STATE_FIELDS.length, 71, 'downed is the 71st field (74 wire elements, protocol 33 had 73)');
-  assert.equal(PLAYER_STATE_WIRE_LENGTH, 74);
+  assert.equal(PLAYER_STATE_FIELDS.at(-2)[0], 'downed', 'downed is second-to-last since protocol 34 (perks appended it in 40)');
+  assert.equal(PLAYER_STATE_WIRE_LENGTH, 75);
   const s = createPlayerState(3);
   s.downed = true;
   const back = unpackPlayerState(packPlayerState(s));
@@ -194,31 +194,31 @@ test('a downed player who eliminates an enemy stays downed (no self-rise)', () =
 test('channel: a teammate in radius revives after REVIVE_MS; progress pauses out of radius and the owner is sticky', () => {
   const { h, match, victim, mate, enemy } = liveTdm();
   const y = victim.state.y;
-  place(victim, 0, y, 0);
-  place(mate, 12, y, 0);
-  place(enemy, -12, y, 0);
+  place(victim, 8, y, 8);
+  place(mate, 20, y, 8);
+  place(enemy, -4, y, 8);
   hit(match, victim, enemy.id, 999, 'kr7', ZONE.TORSO);
   // Enemy in radius cannot channel.
-  place(enemy, 1, y, 0);
+  place(enemy, 9, y, 8);
   h.run(1);
   assert.equal(victim.reviveMs, 0, 'an enemy channels nothing');
   // A floor above cannot channel either (one direct step, before gravity has its say).
-  place(enemy, -12, y, 0);
-  place(mate, 1, y + 5, 0);
+  place(enemy, -4, y, 8);
+  place(mate, 9, y + 5, 8);
   stepRevives(match);
   assert.equal(victim.reviveMs, 0, 'another floor channels nothing');
   // Teammate channels a second, leaves (progress preserved, owner sticky), comes back, finishes.
-  place(mate, 1, y, 0);
+  place(mate, 9, y, 8);
   h.run(1);
   assert.ok(victim.reviveMs > 500 && victim.reviveMs < REVIVE_MS, 'channel under way');
   assert.equal(victim.reviveBy, mate.id);
-  place(mate, 12, y, 0);
+  place(mate, 20, y, 8);
   const held = victim.reviveMs;
   h.run(2);
   assert.equal(victim.state.downed, true, 'paused out of radius');
   assert.equal(victim.reviveMs, held, 'progress preserved');
   assert.equal(victim.reviveBy, mate.id, 'owner is sticky');
-  place(mate, 1, y, 0);
+  place(mate, 9, y, 8);
   h.run(REVIVE_MS / 1000);
   const ev = h.clients.flatMap((c) => c.events);
   assert.equal(victim.state.downed, false, 'revived');
@@ -248,9 +248,9 @@ test('reviver death resets the owner, not the progress; the next teammate finish
   const enemy = ps.find((p) => p.state.team === TEAM.BRAVO);
   assert.ok(victim && mate && mate2 && enemy, '3v3 seated');
   const y = victim.state.y;
-  place(victim, 0, y, 0);
-  place(mate, 1, y, 0);
-  place(enemy, -12, y, 0);
+  place(victim, 8, y, 8);
+  place(mate, 9, y, 8);
+  place(enemy, -4, y, 8);
   hit(match, victim, enemy.id, 999, 'kr7', ZONE.TORSO);
   h.run(1.5);
   const held = victim.reviveMs;
@@ -260,7 +260,7 @@ test('reviver death resets the owner, not the progress; the next teammate finish
   h.tick();
   assert.equal(victim.reviveBy, 0, 'owner cleared on death');
   assert.equal(victim.reviveMs, held, 'progress kept');
-  place(mate2, 1, y, 0);
+  place(mate2, 9, y, 8);
   h.run(REVIVE_MS / 1000);
   assert.equal(victim.state.downed, false, 'the next teammate completes it');
   assert.equal(mate2.revives, 1);
@@ -322,7 +322,7 @@ test('XP: a revive pays XP.REVIVE on its own line, live and in the record', () =
   assert.equal(liveXp(tally, 1), 100 + 2 * XP.REVIVE, 'the live level counts it too');
 });
 
-test('sim rule 2a: a downed player keeps FIRE|ADS|RELOAD, is forced to crouch and the sidearm', () => {
+test('sim rule 2a: a downed player keeps crawl+FIRE|ADS|RELOAD, is forced to crouch and the sidearm', () => {
   const b = new MapBuilder({ id: 'revivesim', name: 'Revive Sim' });
   b.bounds([-50, -0.5, -50], [50, 30, 50]);
   b.ground('concrete');
@@ -348,8 +348,8 @@ test('sim rule 2a: a downed player keeps FIRE|ADS|RELOAD, is forced to crouch an
     assert.equal(out.meleeStart, false, 'no knife on the knees');
     cmd.seq++;
   }
-  assert.equal(s.x, 0, 'no walk on the knees');
-  assert.equal(s.z, 0);
+  assert.equal(s.x, 0, 'no strafe on the knees (yaw 0, FORWARD held)');
+  assert.ok(s.z < -0.3 && s.z > -1.2, `crawls forward at DOWNED_SPEED (z=${s.z.toFixed(2)} after 30 ticks)`);
   assert.equal(s.slot, 1, 'the sidearm stays out');
   assert.equal(s.crouched, true, 'forced crouch (the kneel)');
   assert.ok(fired, 'but it can fire its sidearm');

@@ -551,3 +551,52 @@ test('post-match: the summary has no clock in either kind of room (no returnAt, 
     assert.ok(h.room.players.get(a.id).onSummary, 'the player is still on their summary');
   }
 });
+
+test('M7: a retried report (same record key) credits nobody twice', async () => {
+  const { t, h } = await setup();
+  const [a] = h.clients;
+  age(h, 130000);
+  await finish(h);
+  const r = row(t, a);
+  assert.equal(r.matches, 1, 'counted once');
+  const report = buildMatchReport(h.match, t.clock.now);
+  assert.ok(report.recordKey, 'the report carries the match record key');
+  t.accounts.recordMatch(report);
+  t.accounts.recordMatch(report);
+  assert.equal(row(t, a).matches, 1, 'the receipt refuses the duplicate');
+  assert.equal(row(t, a).xp, r.xp, 'no double XP');
+});
+
+test('M7: the third counted match grants one supply drop above level, owned thereafter', async () => {
+  const t = await testAccounts();
+  const guest = t.store.createGuest('s'.repeat(32), 1);
+  const conn = { id: 910, identity: { kind: 'guest', profileId: guest.id, guestId: guest.guestId }, frames: [], sendMsg(type, f) { this.frames.push({ t: type, ...f }); } };
+  const tally = { kills: 1, deaths: 0, assists: 0, headshots: 0, bestStreak: 1, shots: 2, hits: 1, killsBy: { kr7: 1 }, won: false, counted: true, botsOnly: false };
+  const report = (recordKey) => ({ matchId: 88, recordKey, endedAt: 0, wallMs: t.clock.now, players: [{ id: 1, conn, identity: conn.identity, team: 1, tally: { ...tally, killsBy: { ...tally.killsBy } } }] });
+  t.accounts.recordMatch(report('supply-1'));
+  t.accounts.recordMatch(report('supply-2'));
+  assert.equal(t.store.supplyUnlocks(guest.id).length, 0, 'no drop before the third counted match');
+  t.accounts.recordMatch(report('supply-3'));
+  const granted = t.store.supplyUnlocks(guest.id);
+  assert.equal(granted.length, 1, 'exactly one grant');
+  const progress = conn.frames.filter((f) => f.t === 'progress').at(-1).progress;
+  assert.deepEqual(progress.supplyDrop, { unlockId: granted[0], exhausted: false });
+  const view = t.accounts.profileView(conn.identity);
+  assert.ok(view.owned.includes(granted[0]), 'the grant is owned in the profile view');
+  t.accounts.recordMatch(report('supply-3'));
+  assert.equal(t.store.supplyUnlocks(guest.id).length, 1, 'a retried third report grants nothing more');
+});
+
+test('M7: weapon mastery tiers cross at 50/150/500 and a supply grant is equippable', async () => {
+  const { t, h } = await setup();
+  const [a, b] = h.clients;
+  age(h, 130000);
+  await finish(h);
+  const r = row(t, a);
+  t.store.addWeaponKills(r.id, { kr7: 49 });
+  assert.deepEqual(t.store.weaponKills(r.id), [{ weapon: 'kr7', kills: 49 }]);
+  assert.deepEqual(t.accounts.profileView(a.conn.identity)?.mastery, [{ weapon: 'kr7', kills: 49, tier: 0 }]);
+  t.store.grantSupplyUnlock(r.id, 'camo_test_supply');
+  assert.ok(t.store.supplyUnlocks(r.id).includes('camo_test_supply'));
+  void b;
+});

@@ -91,7 +91,7 @@ test('catalogue: ids are unique and cover everything the game plays', () => {
     assert.ok(SHOT_VOICES[w.soundClass], `sound class ${w.soundClass} has a recipe`);
     if (w.cycleTime > 0) assert.ok(byId.has(`cycle:${w.action}`), `manual action ${w.action}`);
   }
-  assert.equal(new Set(Object.values(WEAPONS).map((w) => w.soundClass)).size, 9, 'ten weapons, nine sound classes');
+  assert.equal(new Set(Object.values(WEAPONS).map((w) => w.soundClass)).size, 9, 'twelve weapons, nine sound classes (mantis shares pistol, cinder and hydra share shotgun)');
 });
 
 test('every sound renders: finite, within full scale, audible, ends on silence', () => {

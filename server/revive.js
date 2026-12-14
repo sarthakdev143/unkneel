@@ -17,7 +17,7 @@
 //   stands the player up at REVIVED_HEALTH with no spawn protection and the damage log cleared.
 // - A downed player who leaves the match bleeds out on the spot (Match.removePlayer).
 
-import { PHASE, TICK_MS, ZONE, DOWNED_HEALTH, DOWNED_BLEED_MS, REVIVE_MS, REVIVE_RADIUS_M, REVIVED_HEALTH } from '../shared/constants.js';
+import { PHASE, TICK_MS, ZONE, DOWNED_HEALTH, DOWNED_BLEED_MS, DOWNED_HULL, MOVE, REVIVE_MS, REVIVE_RADIUS_M, REVIVED_HEALTH } from '../shared/constants.js';
 import { downPlayerState, undownPlayerState } from '../shared/playerState.js';
 import { killPlayer, clearDamageLog } from './scoring.js';
 import { SAME_FLOOR_TOLERANCE } from './bomb.js';
@@ -33,7 +33,9 @@ import { XP } from './accounts/rules.js';
 export function dropsOnLethal(match, victim, cause, zone) {
   if (!match.mode.revive) return false;
   const s = victim.state;
-  if (s.downed || victim.revivedThisLife) return false;
+  if (s.downed) return false;
+  // Graveyard revives are unlimited across waves; every PvP mode stays once per life.
+  if (victim.revivedThisLife && match.mode.id !== 'zombies') return false;
   if (cause === 'fall' || cause === 'world' || cause === 'knife' || cause === 'bomb') return false;
   return zone !== ZONE.HEAD;
 }
@@ -45,6 +47,19 @@ export function dropsOnLethal(match, victim, cause, zone) {
  * @param {string} cause @param {number} sx source of the damage @param {number} sy @param {number} sz
  */
 export function dropPlayer(match, victim, byId, cause, sx, sy, sz) {
+  // Graveyard Overkill: the downed crawl fights with the stowed sidearm, both triples kept.
+  const sv = victim.survival;
+  if (sv) {
+    if (sv.gunBId) {
+      sv.primaryBSave = { id: victim.state.weapons[1], ammo: victim.state.ammo[1], reserve: victim.state.reserve[1] };
+      if (sv.sidearmSave) {
+        victim.state.weapons[1] = sv.sidearmSave.id;
+        victim.state.ammo[1] = sv.sidearmSave.ammo;
+        victim.state.reserve[1] = sv.sidearmSave.reserve;
+      }
+    }
+    if (victim.state.weapons[0] === 'hydra') sv.hydraAmmo = { ammo: victim.state.ammo[0], reserve: victim.state.reserve[0] };
+  }
   downPlayerState(victim.state, DOWNED_HEALTH);
   victim.bleedAt = match.time + DOWNED_BLEED_MS;
   victim.downBy = byId;
@@ -54,6 +69,7 @@ export function dropPlayer(match, victim, byId, cause, sx, sy, sz) {
   victim.downSz = sz;
   victim.reviveBy = 0;
   victim.reviveMs = 0;
+  victim.reviveBlocked = false;
   match.emit({ type: 'down', id: victim.id, by: byId, bleedEndsAt: victim.bleedAt });
 }
 
@@ -85,16 +101,26 @@ export function finishDowned(match, victim, attackerId, cause, headshot, sx, sy,
  * @param {import('./match.js').Match} match @param {any} victim MatchPlayer @param {any} reviver MatchPlayer
  */
 export function revivePlayer(match, victim, reviver) {
+  const sv = victim.survival;
+  if (sv && sv.gunBId && sv.primaryBSave) {
+    sv.sidearmSave = { id: victim.state.weapons[1], ammo: victim.state.ammo[1], reserve: victim.state.reserve[1] };
+    victim.state.weapons[1] = sv.primaryBSave.id;
+    victim.state.ammo[1] = sv.primaryBSave.ammo;
+    victim.state.reserve[1] = sv.primaryBSave.reserve;
+  }
+  if (sv && victim.state.weapons[0] === 'hydra') sv.hydraAmmo = { ammo: victim.state.ammo[0], reserve: victim.state.reserve[0] };
   undownPlayerState(victim.state, REVIVED_HEALTH);
-  victim.revivedThisLife = true;
+  victim.revivedThisLife = match.mode.id !== 'zombies';
   victim.bleedAt = 0;
   victim.downBy = 0;
   victim.reviveBy = 0;
   victim.reviveMs = 0;
+  victim.reviveBlocked = false;
   clearDamageLog(victim);
   reviver.revives = (reviver.revives || 0) + 1;
   reviver.reviveXp = (reviver.reviveXp || 0) + XP.REVIVE;
   match.emit({ type: 'revived', id: victim.id, by: reviver.id });
+  match.mode.onRevive?.(match, reviver, victim);
   // A revive moves the live level (6.7): its tick, as a kill's (accounts/live.js).
   tickChallenges(match, reviver);
 }
@@ -144,7 +170,16 @@ export function stepRevives(match) {
     }
     if (reviver && inRadius(p, reviver)) {
       p.reviveMs += TICK_MS;
-      if (p.reviveMs >= REVIVE_MS) revivePlayer(match, p, reviver);
+      if (p.reviveMs >= REVIVE_MS) {
+        // Standing up needs the crouched hull clear above the prone one: pause at full
+        // progress (blocked) until the victim crawls clear; never pop through a ceiling.
+        const s = p.state;
+        const h = MOVE.HULL_HALF - 0.05;
+        const blocked = match.world.overlapBox(s.x - h, s.y + DOWNED_HULL, s.z - h, s.x + h, s.y + MOVE.HULL_CROUCH, s.z + h);
+        p.reviveBlocked = blocked;
+        if (blocked) p.reviveMs = REVIVE_MS;
+        else revivePlayer(match, p, reviver);
+      } else p.reviveBlocked = false;
     }
   }
 }

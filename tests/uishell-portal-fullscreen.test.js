@@ -118,6 +118,6 @@ test('the Settings row for it is not shown where the platform provides it', () =
   const none = { touch: false, gamepad: false };
   const get = () => true;
   const keys = (rows) => rows.map((r) => r.key);
-  assert.deepEqual(keys(visibleRows('graphics', { devices: none, get })), ['quality', 'fov', 'fullscreen'], 'elsewhere the row is there');
-  assert.deepEqual(keys(visibleRows('graphics', { devices: none, get, platformProvides: 'fullscreen' })), ['quality', 'fov'], 'in such a portal it is not');
+  assert.deepEqual(keys(visibleRows('graphics', { devices: none, get })), ['quality', 'fpsCap', 'fov', 'fullscreen'], 'elsewhere the row is there');
+  assert.deepEqual(keys(visibleRows('graphics', { devices: none, get, platformProvides: 'fullscreen' })), ['quality', 'fpsCap', 'fov'], 'in such a portal it is not');
 });

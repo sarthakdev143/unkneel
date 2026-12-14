@@ -982,7 +982,7 @@ test('rig: dead and spectating (ctx.spectateId), the camera rides the living tea
   h.g.ctx.spectateId = 7;
   h.step();
   assert.equal(h.rig.getMode(), 'spectate', 'a living teammate to ride: their eye, not the corpse');
-  assert.deepEqual([h.camera.position.x, h.camera.position.y, h.camera.position.z], [h.killer.x, h.killer.y, h.killer.z]);
+  assert.deepEqual([h.camera.position.x, h.camera.position.y, h.camera.position.z], [h.killer.x, h.killer.y + 1.62, h.killer.z], 'the spectate camera rides the eye (feet + eye height)');
   assert.equal(h.camera.rotation.y, 0.7, 'looking where they look');
   assert.equal(h.camera.rotation.x, -0.1);
   assert.equal(h.camera.rotation.order, 'YXZ');

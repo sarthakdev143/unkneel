@@ -127,6 +127,13 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     applyBomb: (info, round) => serverEvents?.applyBomb(info, round),
     /** MatchInfo's site (protocol 33), copied in wholesale: the truth for a joiner. */
     applySite: (info) => serverEvents?.applySite(info),
+    /** The snapshot's revive rows (protocol 39): the truth for the channel gauges. */
+    applyRevives: (rows) => serverEvents?.applyRevives(rows),
+    /** Stronghold control (protocol 39): merged into the site state. */
+    applyControl: (c) => serverEvents?.applyControl(c),
+    /** The latest zombies block (protocol 40), or null outside Graveyard. */
+    applyZombies: (state, emit) => serverEvents?.applyZombies(state, emit),
+    getZombiesState: () => g.zombiesState || null,
     applySmokes: (list, time) => session.applySmokes(list, time),
     setScores: (rows, teamScores) => session.setScores(rows, teamScores),
     beginOffline: (room, you, match) => session.beginOffline(room, you, match),
@@ -286,7 +293,7 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
       if (!v.alive) continue;
       // hitbox-pose: the head where its posture has it (the view's offset)
       postureOffset(_poseOff, v.poseAhead || 0, v.poseRight || 0, v.poseUp || 0, v.yaw);
-      if (rayVsPlayer(view.x, view.y, view.z, aim.x, aim.y, aim.z, best, v.x, v.y, v.z, v.flags & PFLAG.CROUCHED ? 1 : 0, playerHit, v.yaw, v.lean, _poseOff.x, _poseOff.y, _poseOff.z) && playerHit.t < best) {
+      if (rayVsPlayer(view.x, view.y, view.z, aim.x, aim.y, aim.z, best, v.x, v.y, v.z, v.flags & PFLAG.CROUCHED ? 1 : 0, playerHit, v.yaw, v.lean, _poseOff.x, _poseOff.y, _poseOff.z, (v.flags & PFLAG.DOWNED) !== 0) && playerHit.t < best) {
         best = playerHit.t;
         found = v;
       }

@@ -1,7 +1,7 @@
 // Player body geometry helpers shared by the sim, the server (hit tests, bot
 // aiming), the camera rig and the character renderer. Pure functions.
 
-import { MOVE, HITBOX, ZONE } from './constants.js';
+import { MOVE, HITBOX, ZONE, DOWNED_EYE, DOWNED_HULL } from './constants.js';
 import { lerp, clamp01, detSinCos } from './math.js';
 
 /** @typedef {import('./types.js').Vec3Like} Vec3Like */
@@ -58,13 +58,13 @@ export function leanRoll(lean) {
   return -LEAN_ROLL * (0.5 * (a < 0 ? -t : t) + 0.5 * a);
 }
 
-/** Eye height above the feet for a crouch fraction (0 standing .. 1 crouched). */
-export function eyeHeight(crouchT) {
-  return lerp(MOVE.EYE_STAND, MOVE.EYE_CROUCH, clamp01(crouchT));
+/** Eye height above the feet for a crouch fraction (0 standing .. 1 crouched); a downed player lies prone. */
+export function eyeHeight(crouchT, downed = false) {
+  return downed ? DOWNED_EYE : lerp(MOVE.EYE_STAND, MOVE.EYE_CROUCH, clamp01(crouchT));
 }
-/** Collision hull height for the boolean crouch state. */
-export function hullHeight(crouched) {
-  return crouched ? MOVE.HULL_CROUCH : MOVE.HULL_STAND;
+/** Collision hull height for the boolean crouch state; a downed player is prone-height. */
+export function hullHeight(crouched, downed = false) {
+  return downed ? DOWNED_HULL : crouched ? MOVE.HULL_CROUCH : MOVE.HULL_STAND;
 }
 const _eyeLean = { x: 0, y: 0, z: 0 };
 /**
@@ -76,7 +76,7 @@ const _eyeLean = { x: 0, y: 0, z: 0 };
  */
 export function getEyePos(out, state) {
   out.x = state.x;
-  out.y = state.y + eyeHeight(state.crouchT);
+  out.y = state.y + eyeHeight(state.crouchT, state.downed);
   out.z = state.z;
   const lean = state.lean || 0;
   if (lean !== 0) {
@@ -92,7 +92,13 @@ export function getEyePos(out, state) {
  * @param {{legsTop:number, torsoTop:number, headY:number}} out
  * @param {number} crouchT
  */
-export function hitboxLayout(out, crouchT) {
+export function hitboxLayout(out, crouchT, downed = false) {
+  if (downed) {
+    out.legsTop = 0.20;
+    out.torsoTop = 0.42;
+    out.headY = DOWNED_EYE;
+    return out;
+  }
   const t = clamp01(crouchT);
   out.legsTop = lerp(HITBOX.STAND.legsTop, HITBOX.CROUCH.legsTop, t);
   out.torsoTop = lerp(HITBOX.STAND.torsoTop, HITBOX.CROUCH.torsoTop, t);
@@ -100,15 +106,16 @@ export function hitboxLayout(out, crouchT) {
   return out;
 }
 /** Height above the feet of the centre of the chest (default aim point for bots, explosion tests). */
-export function chestHeight(crouchT) {
+export function chestHeight(crouchT, downed = false) {
+  if (downed) return 0.31;
   const t = clamp01(crouchT);
   const legs = lerp(HITBOX.STAND.legsTop, HITBOX.CROUCH.legsTop, t);
   const torso = lerp(HITBOX.STAND.torsoTop, HITBOX.CROUCH.torsoTop, t);
   return legs + (torso - legs) * 0.62;
 }
 /** Height above the feet of the head centre. */
-export function headHeight(crouchT) {
-  return lerp(HITBOX.STAND.headY, HITBOX.CROUCH.headY, clamp01(crouchT));
+export function headHeight(crouchT, downed = false) {
+  return downed ? DOWNED_EYE : lerp(HITBOX.STAND.headY, HITBOX.CROUCH.headY, clamp01(crouchT));
 }
 const _zoneLean = { x: 0, y: 0, z: 0 };
 /**
@@ -125,8 +132,19 @@ const _zoneLean = { x: 0, y: 0, z: 0 };
  * @param {number} [hy]
  * @param {number} [hz]
  */
-export function zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0, hx = 0, hy = 0, hz = 0) {
+export function zoneCenter(out, x, y, z, crouchT, zone, yaw = 0, lean = 0, hx = 0, hy = 0, hz = 0, downed = false) {
   const t = clamp01(crouchT);
+  if (downed) {
+    out.x = x;
+    out.z = z;
+    out.y = y + (zone === ZONE.HEAD ? DOWNED_EYE : zone === ZONE.LIMB ? 0.10 : chestHeight(t, true));
+    if (zone === ZONE.HEAD) {
+      out.x += hx || 0;
+      out.y += hy || 0;
+      out.z += hz || 0;
+    }
+    return out;
+  }
   const legs = lerp(HITBOX.STAND.legsTop, HITBOX.CROUCH.legsTop, t);
   out.x = x;
   out.z = z;

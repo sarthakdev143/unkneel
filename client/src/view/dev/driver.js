@@ -240,7 +240,7 @@ export function createDriver(stageCtx, opts) {
   const loadout = sanitizeLoadout({ ...DEFAULT_LOADOUT, ...(def.slotType === 'primary' ? { primary: def.id } : { secondary: def.id }), tactical: script === 'smoke' ? 'smoke' : 'flash' });
   // reload_fire's trigger pull: just after the insert on a magazine gun, half way through the second shell on a shell gun.
   const fireAt = def.reloadType === 'shell' ? def.reloadStartTime + 1.5 * def.shellTime : def.reloadAmmoAt + 0.15;
-  const input = { buttons: 0, slot: 0, yaw: 0, pitch: 0, homeSlot: knife ? KNIFE_SLOT : def.slotType === 'primary' ? 0 : 1, fireAt };
+  const input = { buttons: 0, slot: 0, yaw: 0, pitch: 0, homeSlot: knife ? KNIFE_SLOT : def.slotType === 'secondary' ? 1 : 0, fireAt };
   let time = 0;
   let seq = 0;
   let strikes = 0;
@@ -267,6 +267,13 @@ export function createDriver(stageCtx, opts) {
     chain.reset();
     cur.team = Number(opts.team) || 1;
     resetForSpawn(cur, 0, 0, 0, 0, loadout);
+    // A special-slot weapon (the Hydra) is no loadout pick: like the Graveyard vending, it
+    // replaces the primary in hand directly, past the sanitizer.
+    if (def.slotType === 'special') {
+      cur.weapons[0] = def.id;
+      cur.ammo[0] = def.magSize;
+      cur.reserve[0] = def.reserve;
+    }
     cur.spawnProt = 0;
     cur.slot = input.homeSlot;
     cur.switchTimer = script === 'draw' ? def.drawTime : KNIFE_DRAWN.has(script) ? MELEE.drawTime : 0;

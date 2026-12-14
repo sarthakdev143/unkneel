@@ -6,7 +6,14 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { brotliCompressSync, gzipSync, constants as zlib } from 'node:zlib';
-import { COMPRESSIBLE_EXTENSIONS, COMPRESS_MIN_BYTES, COMPRESS_MAX_BYTES } from './static.js';
+import { COMPRESSIBLE_EXTENSIONS, COMPRESS_MAX_BYTES } from './static.js';
+
+/**
+ * Build-time siblings only from 8 KiB up (the M15 dist file budget: every .br/.gz counts):
+ * smaller files are compressed on the fly by the static server instead, at no measurable
+ * cost for a few KiB. The serving threshold itself (COMPRESS_MIN_BYTES) is unchanged.
+ */
+export const PRECOMPRESS_MIN_BYTES = 8192;
 
 const SKIP = new Set(['index.html', 'site.webmanifest']);
 
@@ -29,7 +36,7 @@ export async function writePrecompressed(dir) {
     if (ext === '.br' || ext === '.gz' || SKIP.has(basename(ent.name).toLowerCase())) continue;
     if (!COMPRESSIBLE_EXTENSIONS.has(ext)) continue;
     const info = await stat(file);
-    if (info.size < COMPRESS_MIN_BYTES || info.size > COMPRESS_MAX_BYTES) continue;
+    if (info.size < PRECOMPRESS_MIN_BYTES || info.size > COMPRESS_MAX_BYTES) continue;
     const raw = await readFile(file);
     // Gzip already (the world assets, CONTRACT 9.7): a sibling would only cost the build time.
     if (raw[0] === 0x1f && raw[1] === 0x8b) continue;

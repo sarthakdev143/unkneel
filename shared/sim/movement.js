@@ -6,9 +6,9 @@
 // the same tick (the server calls it alone for the idle steps of a stalled
 // player).
 
-import { BUTTON, LEAN_BUTTONS, MOVE, RELOAD, EQUIP_PHASE, STEP_KIND, RAY, SOLID } from '../constants.js';
+import { BUTTON, LEAN_BUTTONS, MOVE, RELOAD, EQUIP_PHASE, STEP_KIND, RAY, SOLID, DOWNED_SPEED } from '../constants.js';
 import { heldGunDef } from '../playerState.js';
-import { moveSpeed, fallDamage } from '../ballistics.js';
+import { moveSpeed, fallDamage, speedScaleFor } from '../ballistics.js';
 import { hullHeight, eyeHeight, leanOffset } from '../pose.js';
 import { detSinCos } from '../math.js';
 import { createMoveResult } from './world.js';
@@ -402,7 +402,7 @@ export function stepMovement(state, cmd, world, dt, out) {
   // ---- mantle: JUMP + FORWARD at a ledge, on a press from the ground or held in the air ------
   // Judged before a slide start (the mantle reads nothing a start would change): CROUCH + JUMP at a
   // ledge while sprinting is a mantle and no slide at all (rule 5: no cost, no event, no cooldown).
-  const forwardOnly = (b & BUTTON.FORWARD) !== 0 && (b & BUTTON.BACK) === 0;
+  const forwardOnly = !state.downed && (b & BUTTON.FORWARD) !== 0 && (b & BUTTON.BACK) === 0;
   if (forwardOnly) {
     const grounded = (pressed & BUTTON.JUMP) !== 0 && wasGround;
     // In the air: near the top of a jump or early in a fall, and only for a ledge above where the
@@ -428,7 +428,7 @@ export function stepMovement(state, cmd, world, dt, out) {
   }
 
   // ---- slide start ---------------------------------------------------------------
-  if (!wasSliding && (pressed & BUTTON.CROUCH) !== 0 && sprintReady && !state.crouched && state.slideCooldown <= 0) {
+  if (!state.downed && !wasSliding && (pressed & BUTTON.CROUCH) !== 0 && sprintReady && !state.crouched && state.slideCooldown <= 0) {
     // "While sprinting" is judged on this tick's sprint conditions, not on last
     // tick's flag, so a slide also works on the first grounded tick after a
     // sprint-jump lands (the flag itself is down while airborne). That landing kept only
@@ -448,7 +448,8 @@ export function stepMovement(state, cmd, world, dt, out) {
   // ---- stance -------------------------------------------------------------
   // canStand is asked at most once per tick (0 = unknown, 1 = yes, 2 = no).
   let standRoom = 0;
-  if (state.sliding || crouchHeld) {
+  if (state.downed) state.crouched = true;
+  else if (state.sliding || crouchHeld) {
     state.crouched = true;
   } else if (state.crouched) {
     standRoom = canStand(state, world) ? 1 : 2;
@@ -458,7 +459,7 @@ export function stepMovement(state, cmd, world, dt, out) {
   // ---- jump ---------------------------------------------------------------
   let jumped = false;
   let slideJump = false;
-  if ((pressed & BUTTON.JUMP) !== 0 && wasGround) {
+  if (!state.downed && (pressed & BUTTON.JUMP) !== 0 && wasGround) {
     if (state.crouched && standRoom === 0) standRoom = canStand(state, world) ? 1 : 2;
     if (!state.crouched || standRoom === 1) {
       jumped = true;
@@ -476,7 +477,7 @@ export function stepMovement(state, cmd, world, dt, out) {
 
   // ---- sprint -------------------------------------------------------------
   // A winded player walks (rule 13); sprintReady itself stays stamina-free, it also gates slides.
-  state.sprinting = sprintReady && !state.winded && !state.crouched && !state.sliding;
+  state.sprinting = !state.downed && sprintReady && !state.winded && !state.crouched && !state.sliding;
   stepTacSprint(state, b, pressed, wasGround);
   // The drain is judged here, before the end of the tick takes the flag down in the air: a tactical
   // sprint (its airborne carry included) STAMINA_TAC_DRAIN times as fast as a sprint.
@@ -510,6 +511,8 @@ export function stepMovement(state, cmd, world, dt, out) {
       if (f < 0) target *= MOVE.BACK_MULT;
       else if (f === 0) target *= MOVE.STRAFE_MULT;
       if (leanDir !== 0 && wasGround) target *= MOVE.LEAN_SPEED_MULT;
+      target *= speedScaleFor(state.perks || 0, state.downed);
+      if (state.downed) target = DOWNED_SPEED;
     }
     if (wasGround) {
       // Straight-line approach to the wish velocity: crisp starts, stops and strafe changes.
@@ -556,7 +559,7 @@ export function stepMovement(state, cmd, world, dt, out) {
   const fallSpeed = state.vy < 0 ? -state.vy : 0;
   // Step-up and the ground snap only act on a walking player.
   const stepUp = wasGround && !jumped ? MOVE.STEP_UP : 0;
-  world.moveBox(state.x, state.y, state.z, MOVE.HULL_HALF, hullHeight(state.crouched), state.vx * dt, state.vy * dt, state.vz * dt, stepUp, _move);
+  world.moveBox(state.x, state.y, state.z, MOVE.HULL_HALF, hullHeight(state.crouched, state.downed), state.vx * dt, state.vy * dt, state.vz * dt, stepUp, _move);
   state.x = _move.x;
   state.y = _move.y;
   state.z = _move.z;

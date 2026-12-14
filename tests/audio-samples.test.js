@@ -26,7 +26,8 @@ import { SOUND_INDEX } from '../client/src/audio/soundIndex.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO = join(ROOT, 'client', 'public', 'audio');
-const GUNS = WEAPON_LIST.filter((w) => w.soundClass);
+// Hydra (slotType 'special') has no recording yet; its boom lands with the Graveyard presentation pass (M13).
+const GUNS = WEAPON_LIST.filter((w) => w.soundClass && w.slotType !== 'special');
 /**
  * Both formats together, and what one browser downloads (one format); the world block has its own
  * (audio-world). Both are the measured size plus 10%, as they have been since the budgets split.

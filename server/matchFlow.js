@@ -182,6 +182,7 @@ function buildResult(match, reason, draw, winnerTeam, winnerId) {
     rows,
     mvpId: rows.length > 0 && rows[0].score > 0 ? rows[0].id : 0,
     durationMs: Math.max(0, Math.round(match.time - match.liveStartedAt)),
+    zombies: match.zombieResult || null,
   };
 }
 
@@ -403,16 +404,17 @@ export function stepPhase(match) {
           return true;
         }
       }
-      if (!flow.minuteWarned && match.matchEndsAt - time <= 60000) {
+      const coop = match.mode.id === 'zombies';
+      if (!coop && !flow.minuteWarned && match.matchEndsAt - time <= 60000) {
         flow.minuteWarned = true;
         if (match.settings.timeLimit > 1) announce(match, ANNOUNCE.ONE_MINUTE, 0, 0);
       }
-      if (match.mode.hasTeams) announceLead(match, flow);
-      announceNearVictory(match, flow);
+      if (!coop && match.mode.hasTeams) announceLead(match, flow);
+      if (!coop) announceNearVictory(match, flow);
       if (match.tick % HOUSEKEEPING_TICKS !== 0) return false;
       // Who played with whom, for the bots-only rule of the accounts (6.7, ruling A5).
       samplePresence(match, (HOUSEKEEPING_TICKS * 1000) / TICK_RATE);
-      if (checkForfeit(match, flow)) return true;
+      if (!coop && checkForfeit(match, flow)) return true;
       const idle = findIdle(match);
       // May destroy the room when it was the last human: the caller checks match.ended.
       if (idle) match.room?.removePlayer(idle, 'idle');

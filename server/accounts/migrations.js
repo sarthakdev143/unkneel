@@ -116,4 +116,21 @@ CREATE TABLE daily_counts (
 ) WITHOUT ROWID;
 `,
   }),
+  // Match receipts (dedupe a retried report) and supply-drop grants (playbook M7): both keyed
+  // by the real profile id, written inside the record transaction or not at all.
+  Object.freeze({
+    version: 4,
+    sql: `
+CREATE TABLE match_receipts (
+  profile_id INTEGER NOT NULL REFERENCES profiles(id),
+  record_key TEXT NOT NULL,
+  PRIMARY KEY (profile_id, record_key)
+);
+CREATE TABLE supply_unlocks (
+  profile_id INTEGER NOT NULL REFERENCES profiles(id),
+  unlock_id TEXT NOT NULL,
+  PRIMARY KEY (profile_id, unlock_id)
+);
+`,
+  }),
 ]);

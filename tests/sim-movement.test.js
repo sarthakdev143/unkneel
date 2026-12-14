@@ -1895,3 +1895,29 @@ test('lean: turning, crouching and strafing in a corner never put the head in a 
   }
   assert.ok(partial > 0, 'the walls cut the lean short on some ticks');
 });
+
+test('downed: crawls at 1.2 m/s straight and diagonal, prone eye, no jump', () => {
+  const world = arena();
+  const a = actor(world, 0, 0, 0, EAST);
+  a.state.downed = true;
+  a.state.crouched = true;
+  a.step(FORWARD, 30);
+  assert.ok(Math.abs(hspeed(a.state) - 1.2) < 0.02, `settled crawl speed ${hspeed(a.state)}`);
+  const x0 = a.state.x;
+  a.step(FORWARD, 30);
+  assert.ok(Math.abs(a.state.x - x0 - 0.6) < 0.02, `30 ticks at crawl speed move ${(a.state.x - x0).toFixed(3)} m`);
+  const eye = { x: 0, y: 0, z: 0 };
+  getEyePos(eye, a.state);
+  assert.ok(Math.abs(eye.y - 0.55) < 1e-9, 'prone eye height');
+  a.step(JUMP, 3);
+  assert.equal(a.state.y, 0, 'no jump while downed');
+  const d = actor(world, 0, 0, 0, EAST);
+  d.state.downed = true;
+  d.state.crouched = true;
+  d.step(FORWARD | RIGHT, 30);
+  const dx0 = d.state.x;
+  const dz0 = d.state.z;
+  d.step(FORWARD | RIGHT, 30);
+  const moved = Math.hypot(d.state.x - dx0, d.state.z - dz0);
+  assert.ok(Math.abs(moved - 0.6) < 0.02, `diagonal crawl is clamped too (${moved.toFixed(3)} m)`);
+});

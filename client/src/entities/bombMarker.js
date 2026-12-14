@@ -146,6 +146,8 @@ export function createBombMarker(ctx, getMapDef) {
 
   let shown = false;
   let blastT = -1;
+  let lastDefuseMs = -1;
+  let lastSparkAt = 0;
   return {
     group,
     /** @param {number} dt seconds */
@@ -222,7 +224,13 @@ export function createBombMarker(ctx, getMapDef) {
         for (const p of sitePylons) p.visible = false;
         for (const w of siteWalls) w.visible = false;
       }
-      const at = plantedAt(bomb);
+      let at = plantedAt(bomb);
+      // Planting (local carrier, server progress): the spike unfolds at the carrier's feet.
+      const planting = !at && bomb.state === 'carried' && bomb.plantMs > 0 && bomb.carrierId === ctx.game?.getLocalId?.();
+      if (planting) {
+        const s = ctx.game.getLocalState?.();
+        if (s) at = { x: s.x, y: s.y, z: s.z };
+      }
       bombGroup.visible = !!at;
       if (at) {
         bombGroup.position.set(at.x, at.y + 0.02, at.z);
@@ -235,8 +243,21 @@ export function createBombMarker(ctx, getMapDef) {
         coreMat.opacity = bomb.defuseBy ? (Math.floor(now / 70) % 2 === 0 ? 1 : 0.3) : (on ? 0.92 : 0.45);
         energyRing.rotation.z += (dt || 0.016) * (bomb.defuseBy ? 8.5 : leftMs <= 10000 ? 4.2 : 1.8);
         const pulse = Math.sin(now * 0.008);
-        coreSpire.position.y = 0.31 + pulse * 0.025;
-        for (const fin of fins) fin.rotation.z = -0.26 - pulse * 0.06;
+        if (planting) {
+          const p = Math.min(1, (bomb.plantMs || 0) / Math.max(1, bomb.plantMaxMs || 1));
+          const unfold = p * p * (3 - 2 * p);
+          for (const fin of fins) fin.rotation.z = -0.05 - unfold * 0.8;
+          coreSpire.position.y = 0.12 + Math.max(0, (p - 0.35) / 0.65) * 0.19 + pulse * 0.01;
+        } else {
+          coreSpire.position.y = 0.31 + pulse * 0.025;
+          for (const fin of fins) fin.rotation.z = -0.85 - pulse * 0.06;
+        }
+        // Defuse sparks while the channel advances (never on a stalled one).
+        if (!planting && bomb.defuseBy && bomb.defuseMs > lastDefuseMs && now - lastSparkAt >= 100) {
+          lastSparkAt = now;
+          ctx.fx?.sparks?.(at.x, at.y + 0.3, at.z);
+        }
+        lastDefuseMs = bomb.defuseMs || -1;
       }
     },
     hide() {

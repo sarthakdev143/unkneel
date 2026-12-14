@@ -25,7 +25,7 @@ test('defaults cover every key of the Settings typedef', () => {
   const { settings } = make();
   assert.deepEqual(SETTING_KEYS, [
     'callsign', 'loadout', 'sensitivity', 'adsSensitivity', 'invertY', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity', 'fov', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi',
-    'muted', 'fullscreen', 'quality', 'adsToggle', 'crouchToggle', 'leanToggle', 'showFps', 'showPing', 'killcam', 'hudSize', 'sprintToggle', 'enemyHighlight', 'enemyColor',
+    'muted', 'fullscreen', 'quality', 'fpsCap', 'adsToggle', 'crouchToggle', 'leanToggle', 'showFps', 'showPing', 'killcam', 'hudSize', 'sprintToggle', 'enemyHighlight', 'enemyColor',
     'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairDynamic', 'crosshairHitColor',
     'scopeSurround', 'aimFeel', 'gunFeel', 'voice', 'voiceOpenMic', 'bindings',
@@ -179,7 +179,7 @@ test('migration (version 8): Music is 35 % by default; a stored 70 % that is onl
 // The owner's pass (2026-12-07): the game asks for the whole screen when a match starts, and F
 // toggles it. A record that never knew the switch is on (it was never a choice before).
 test('migration (version 9): the fullscreen switch is on by default; a stored off is kept', () => {
-  assert.equal(SETTINGS_VERSION, 9);
+  assert.equal(SETTINGS_VERSION, 10);
   const { settings } = make();
   assert.equal(settings.get('fullscreen'), true, 'a fresh guest: the game asks for the whole screen');
   assert.equal(settings.defaults.fullscreen, true);

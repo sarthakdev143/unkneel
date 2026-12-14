@@ -626,12 +626,19 @@ test('the knife has a sample of its own through draw, idle, every attack, a thro
       sample();
     }
   }
-  // A frag thrown with the knife out, then a sprint.
+  // A frag thrown with the knife out, then a sprint. Hold aims, release cooks, press throws:
+  // the throw clears the hands before the sprint, so the sprint sample is its own.
   for (let i = 0; i < 40; i++) {
     step(BUTTON.LETHAL, KNIFE_SLOT);
     sample();
   }
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 30; i++) {
+    step(0, KNIFE_SLOT);
+    sample();
+  }
+  step(BUTTON.LETHAL, KNIFE_SLOT);
+  sample();
+  for (let i = 0; i < 60; i++) {
     step(0, KNIFE_SLOT);
     sample();
   }

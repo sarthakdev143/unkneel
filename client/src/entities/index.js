@@ -127,6 +127,15 @@ export function createCharacters() {
   /** Stronghold's hill ring and letter (siteMarker.js), loaded with a sitehold match only. */
   let siteScene = null;
   let siteSceneLoad = null;
+  /** Graveyard's dead (zombies.js), loaded with a zombies match only. */
+  /** The weapon light (render/flashlight.js): always on for Graveyard survivors, toggle otherwise. */
+  let flashlight = null, beamCtl = null;
+  // Headlamp horror-style: always on for Graveyard survivors and on any midnight map, toggle elsewhere (in flashlight.js).
+  let zombieHost = null;
+  const loadZombieScene = (match) => import('./zombies.js').then(
+    (m) => { zombieHost = m.zombieHost(); return m.loadZombieScene(ctx, match); },
+    (err) => ctx?.debug?.reportError?.('characters.zombies', err),
+  );
   function loadSiteScene() {
     siteSceneLoad ||= import('./siteMarker.js').then(
       (m) => {
@@ -253,6 +262,8 @@ export function createCharacters() {
     pingScene?.hide();
     bombScene?.hide();
     siteScene?.hide();
+    zombieHost?.clear();
+    flashlight?.release();
     worldMapDef = null;
     players?.clear();
     corpses?.clear();
@@ -340,6 +351,11 @@ export function createCharacters() {
       players = createRemotePlayers(env);
       corpses = createCorpses(env);
       grenades = createGrenades(env);
+      // Lazy chunk (M15 first-load budget): the headlamp controller joins after boot.
+      import('../render/flashlight.js').then((m) => {
+        const w = m.wireFlashlight(ctx);
+        if (w) { flashlight = w.fl; beamCtl = w; }
+      }).catch(() => {});
       const on = (name, fn) => offs.push(ctx.events.on(name, fn));
       const soldierOf = (id) => players?.get(id)?.soldier || null;
       on(EV.PLAYER_LEFT, (p) => players?.remove(p.id));
@@ -355,6 +371,7 @@ export function createCharacters() {
         if (p?.match && !ctx.session?.offline) loadPingScene();
         if (p?.match?.mode === 'bomb' && !ctx.session?.offline) loadBombScene();
         if (p?.match?.mode === 'sitehold' && !ctx.session?.offline) loadSiteScene();
+        if (p?.match?.mode === 'zombies' && !ctx.session?.offline) loadZombieScene(p.match);
       });
       on(EV.WORLD_LOADED, (p) => {
         worldMapDef = p?.mapDef || null;
@@ -454,6 +471,8 @@ export function createCharacters() {
       pingScene?.update(dt, ctx.game?.getContextPings?.() || []);
       bombScene?.update(dt);
       siteScene?.update(dt);
+      zombieHost?.update(dt);
+      beamCtl?.update(dt, worldMapDef?.lighting?.timeOfDay === 'midnight');
       grenades.update(dt);
       // The ammo boxes are the live match's: out of the replay.
       if (replaying) {
@@ -480,6 +499,9 @@ export function createCharacters() {
     loadBombMarker: () => loadBombScene().then(() => bombScene),
     /** Private (tests, checks): the Stronghold hill marker, loaded now; resolves to it. */
     loadSiteMarker: () => loadSiteScene().then(() => siteScene),
+    /** Private (tests, checks): the Graveyard dead, loaded now. */
+    loadZombieScene: (match) => loadZombieScene(match).then(() => zombieHost?.scene),
+    _zombieScene: () => zombieHost?.scene,
     getMuzzleWorld: (playerId, out) => anchorWorld(playerId, 'muzzle', out),
     getHeadWorld: (playerId, out) => anchorWorld(playerId, 'head', out),
     /**
@@ -505,6 +527,10 @@ export function createCharacters() {
       bombScene = null;
       siteScene?.dispose();
       siteScene = null;
+      zombieHost?.dispose();
+      zombieHost = null;
+      flashlight?.dispose();
+      flashlight = null;
       if (ammoDrops) {
         ammoDrops.object.removeFromParent();
         ammoDrops.dispose();

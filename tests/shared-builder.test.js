@@ -585,14 +585,16 @@ test('perimeter() builds visible walls on the bounds and seals the map', () => {
 });
 
 test('map registry tolerates missing map files and falls back to the dev map', async () => {
-  assert.deepEqual(MAP_IDS, ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon', 'testrange']);
+  assert.deepEqual(MAP_IDS, ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon', 'graveyard', 'testrange']);
   const metas = await initMaps({ build: true });
-  assert.deepEqual(metas.map((m) => m.id), ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon', 'testrange']);
+  assert.deepEqual(metas.map((m) => m.id), ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon', 'graveyard', 'testrange']);
   assert.equal(isMapAvailable('testrange'), true);
   assert.equal(isMapId('drydock'), true);
   assert.equal(isMapId('nope'), false);
   assert.equal(isMapAvailable('nope'), false);
-  assert.deepEqual(listMaps().map((m) => m.id), ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon'], 'dev maps are hidden by default (only the Proving Ground is dev-only)');
+  assert.deepEqual(listMaps().map((m) => m.id), ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon', 'graveyard'], 'dev maps are hidden by default (only the Proving Ground is dev-only)');
+  assert.deepEqual(selectableMaps().map((m) => m.id), ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon'], 'the competitive rotation excludes Graveyard');
+  assert.deepEqual(selectableMaps('zombies').map((m) => m.id), ['graveyard'], 'Graveyard mode offers only its own map');
   assert.equal(getMapMeta('testrange').devOnly, true);
   assert.equal(getMapMeta('nope'), null);
   const selectable = selectableMaps();
@@ -604,8 +606,8 @@ test('map registry tolerates missing map files and falls back to the dev map', a
     assert.equal(defaultMapId(), 'testrange');
   } else {
     assert.ok(selectable.every((m) => !m.devOnly));
-    assert.deepEqual(real.map((m) => m.id), ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon'], 'the rotation: Cordon and Bluestone joined it on the owner\'s word (2026-12-06), and Beacon Point with the seventh map (2026-12-07)');
-    assert.equal(defaultMapId(), real[0].id);
+    assert.deepEqual(real.map((m) => m.id).filter((id) => id !== 'graveyard'), ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon'], 'the rotation: Cordon and Bluestone joined it on the owner\'s word (2026-12-06), and Beacon Point with the seventh map (2026-12-07); Graveyard is co-op only');
+    assert.equal(defaultMapId(), 'drydock');
   }
   for (const m of metas) {
     if (m.available) {
@@ -637,7 +639,7 @@ test('map registry: concurrent loads share one import, and the Vite glob names e
   const src = readFileSync(new URL('../shared/maps/index.js', import.meta.url), 'utf8');
   const glob = src.slice(src.indexOf('import.meta.glob(['), src.indexOf('])', src.indexOf('import.meta.glob([')));
   assert.ok(glob.length > 0);
-  for (const id of ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon', 'testrange']) {
+  for (const id of ['drydock', 'sandhaven', 'railyard', 'cordon', 'bluestone', 'foundry', 'beacon', 'graveyard', 'testrange']) {
     assert.ok(MAP_IDS.includes(id));
     assert.ok(glob.includes(`'./${id}.js'`), `import.meta.glob in shared/maps/index.js must list ./${id}.js`);
   }

@@ -4,17 +4,17 @@
 
 /** The killcam's timings, in seconds (client presentation only: never on the wire, not in BUILD_ID). */
 export const KILLCAM = Object.freeze({
-  /** The death camera first, unchanged: the "you died" beat, while the killer's gun is built. */
-  LEAD: 0.55,
+  /** The death camera first: the "you died" beat, while the killer's gun is built. */
+  LEAD: 0.30,
   /** Allow delayed assets one extra cut's worth of time; never wait through a respawn. */
   WARM_GRACE: 0.12,
   /** The flash into the replay (its first frame held under it). */
-  CUT: 0.12,
-  /** Server time a gun or knife kill replays before the kill. */
-  WINDOW: 2.3,
-  /** The last stretch before the moment plays slowed, at this speed. */
-  SLOW_SPAN: 0.35,
-  SLOW: 0.45,
+  CUT: 0.10,
+  /** Server time a gun or knife kill replays before the kill (3.5 wall s at SLOW). */
+  WINDOW: 2.275,
+  /** The last stretch before the moment plays slowed, at this speed (the whole window). */
+  SLOW_SPAN: 2.275,
+  SLOW: 0.65,
   /** The moment held, with the plate. */
   FREEZE: 0.25,
   /** A frag kill starts this long before the throw, never more than FRAG_MAX before the kill (no slow motion then). */
@@ -29,7 +29,7 @@ export const KILLCAM = Object.freeze({
 });
 
 /** Causes with no hand behind them: no killcam (a short card says what happened). */
-const NO_HAND = new Set(['fall', 'world']);
+const NO_HAND = new Set(['fall', 'world', 'zombie']); // Infected deaths have no human POV to replay (M14)
 
 /**
  * @typedef {Object} ReplayShot
@@ -71,7 +71,11 @@ export function chooseClip(d) {
     push(shots, d, d.killer, from, T, T, d.lag, from >= standard, true, 'killed');
     return { shots, reason: shots.length ? 'frag' : 'missing' };
   }
-  push(shots, d, d.killer, T - K.WINDOW * 1000, T, T, d.lag, true, true, 'killed');
+  // A full window already ends on the moment at 3.5 wall s: no extra freeze before the
+  // respawn (the last frame holds in the remaining slack); a trimmed shot keeps its hold.
+  const from = T - K.WINDOW * 1000;
+  const at = d.availableFrom(d.killer, from, T);
+  push(shots, d, d.killer, from, T, T, d.lag, true, !(at >= 0 && at <= from), 'killed');
   return { shots, reason: shots.length ? 'kill' : 'missing' };
 }
 

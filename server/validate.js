@@ -3,7 +3,7 @@
 // length before any room code sees it. Unknown extra keys are ignored.
 
 import { validateClientMessage, C2S, HELLO_PORTALS } from '../shared/protocol.js';
-import { NAME_MAX, CHAT_MAX, ROOM_CODE_LENGTH, QUICK_PLAY_MODES, VOICE_DATA_MAX_BYTES } from '../shared/constants.js';
+import { NAME_MAX, CHAT_MAX, ROOM_CODE_LENGTH, QUICK_PLAY_MODES, VOICE_DATA_MAX_BYTES, VENDING_CATALOG, VENDING_MACHINES } from '../shared/constants.js';
 import { LOADOUT_SLOT_LEVELS } from '../shared/progression.js';
 
 /** Raw callsigns may carry characters sanitizeName strips; anything longer is not a callsign. */
@@ -66,6 +66,7 @@ const CHECKS = {
   [C2S.PLAY_AGAIN]: (m) => checkName(m) || checkLoadout(m.loadout),
   // The shape check already requires finite numbers; this bounds their size before the clamp.
   [C2S.CONTEXT_PING]: (m) => (Math.abs(m.x) <= 10000 && Math.abs(m.y) <= 10000 && Math.abs(m.z) <= 10000 ? null : 'x, y, z: out of range'),
+  [C2S.VENDING_BUY]: (m) => (VENDING_MACHINES.some((x) => x.id === m.machineId) && VENDING_CATALOG.some((x) => x.id === m.itemId) ? null : 'vendingBuy: unknown machine or item'),
   // Team voice (PROTOCOL 38): the target id's range, and the data payload bounded whole (the
   // 8 KB frame cap already bounds it on the wire; this keeps the rule where message sizes live).
   [C2S.VOICE]: (m) => (!isInt(m.to, 1, 255) ? 'to: 1..255 expected' : m.data === undefined || m.data === null ? null : JSON.stringify(m.data).length <= VOICE_DATA_MAX_BYTES ? null : 'data: too large'),

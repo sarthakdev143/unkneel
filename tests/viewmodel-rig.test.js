@@ -92,8 +92,11 @@ test('hands stay on the weapon through every shot', { skip }, () => {
       const model = rig.children.find((c) => c.name === `viewmodel-weapon:${id}`);
       gun.p.copy(model.position);
       gun.q.copy(model.quaternion);
-      // The firing hand of a bolt action leaves for the bolt; its support hand never moves.
-      for (const [name, side] of manual ? [['gripL', 1]] : [['gripL', 1], ['gripR', 0]]) {
+      // The firing hand of a bolt action leaves for the bolt; its support hand never moves —
+      // except in a reload, when it rightly leaves gripL for the magazine (a 1-round gun
+      // reloads inside this window; gripR stays on the grip throughout).
+      const reloading = driver.state.reloadPhase !== RELOAD.NONE;
+      for (const [name, side] of manual ? [['gripL', 1]] : reloading ? [['gripR', 0]] : [['gripL', 1], ['gripR', 0]]) {
         const g = ref.grips[name];
         const n = model.userData.anchors[g.name] || model.userData.parts[g.name];
         node.p.copy(n.position);

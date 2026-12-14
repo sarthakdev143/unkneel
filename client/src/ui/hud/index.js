@@ -160,7 +160,8 @@ export function createHud() {
     );
     return reviveLoad;
   }
-  const hasRevive = (mode) => mode === MODE.CLASSIC || mode === MODE.DEMOLITION || mode === MODE.STRONGHOLD;
+  const hasRevive = (mode) => mode === MODE.CLASSIC || mode === MODE.DEMOLITION || mode === MODE.STRONGHOLD || mode === MODE.ZOMBIES;
+
 
   /** The per-frame sample: filled once in update(), read by every widget. */
   const S = {
@@ -197,6 +198,8 @@ export function createHud() {
       ctx.events.emit(name, payload);
     },
     isShown: () => shown,
+    /** Register a lazy widget from inside another lazy chunk (the Graveyard plate rides revive.js). */
+    addWidget: (name, factory) => add(name, factory),
     /** Frame time for event handlers: events arrive during game.update, before this frame's hud.update. */
     now: () => (ctx.debug && ctx.debug.frame && ctx.debug.frame.now) || performance.now(),
     /** The level stamp holds the progression lane until then (frame time): the challenge toast waits. */

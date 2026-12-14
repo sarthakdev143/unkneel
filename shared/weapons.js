@@ -76,7 +76,7 @@ const RAW = [
     recoil: {
       vertical: 0.42 * D,
       horizontal: 0.16 * D,
-      climb: [1.5, 1.25, 1.1, 1.0, 0.95, 0.9],
+      climb: [1, 1.16, 1.32, 1.05, 0.98, 0.95],
       pattern: [0.1, 0.35, 0.5, 0.3, -0.1, -0.45, -0.6, -0.3, 0.15, 0.5, 0.4, -0.2],
       adsMult: 0.75,
       crouchMult: 0.85,
@@ -139,7 +139,7 @@ const RAW = [
     recoil: {
       vertical: 1.15 * D,
       horizontal: 0.3 * D,
-      climb: [1.0, 1.05, 1.1],
+      climb: [1, 1.16, 1.32, 1.05, 0.98, 0.95],
       pattern: [0.3, -0.4, 0.5, -0.2, 0.1, -0.5],
       adsMult: 0.8,
       crouchMult: 0.85,
@@ -199,10 +199,10 @@ const RAW = [
     bloomDecay: 7 * D,
     adsBloomMult: 0.5,
     recoil: {
-      vertical: 0.36 * D,
-      horizontal: 0.22 * D,
-      climb: [1.4, 1.2, 1.05, 1.0, 0.95],
-      pattern: [-0.2, 0.3, 0.55, 0.2, -0.35, -0.6, -0.15, 0.4, 0.6, -0.1, -0.5, 0.25],
+      vertical: 0.32 * D,
+      horizontal: 0.25 * D,
+      climb: [1.15, 1.05, 1, 0.95, 0.9],
+      pattern: [-0.5, 0.65, -0.35, 0.55, -0.65, 0.3],
       adsMult: 0.8,
       crouchMult: 0.85,
       recovery: 10 * D,
@@ -279,7 +279,7 @@ const RAW = [
       crouchMult: 0.9,
       recovery: 14 * D,
       resetTime: 0.9,
-      punch: 1.6 * D,
+      punch: 1.8 * D,
     },
     tracerEvery: 0,
     shell: 'shotgun',
@@ -405,7 +405,7 @@ const RAW = [
     recoil: {
       vertical: 0.46 * D,
       horizontal: 0.22 * D,
-      climb: [1.6, 1.3, 1.1, 1.0, 0.9, 0.8, 0.75],
+      climb: [1, 1.08, 1.16, 1.24, 1.32, 1.4, 1.12, 1.05],
       pattern: [0.2, 0.5, 0.3, -0.2, -0.5, -0.4, 0.1, 0.45, 0.2, -0.35, -0.55, 0.0, 0.4, -0.15],
       adsMult: 0.65,
       crouchMult: 0.7,
@@ -679,7 +679,7 @@ const RAW = [
       crouchMult: 0.9,
       recovery: 13 * D,
       resetTime: 0.75,
-      punch: 1.5 * D,
+      punch: 1.6 * D,
     },
     tracerEvery: 0,
     shell: 'shotgun',
@@ -738,15 +738,15 @@ const RAW = [
     bloomDecay: 5 * D,
     adsBloomMult: 0.5,
     recoil: {
-      vertical: 0.8 * D,
+      vertical: 0.55 * D,
       horizontal: 0.35 * D,
-      climb: [1.0, 0.95, 0.9, 0.85, 0.8, 0.75],
-      pattern: [0.2, -0.3, 0.45, -0.35, 0.15, 0.5, -0.2, 0.4, -0.45, 0.25],
+      climb: [1.15, 1.05, 1, 0.95, 0.9],
+      pattern: [0.5, -0.65, 0.35, -0.55, 0.65, -0.3],
       adsMult: 0.8,
       crouchMult: 0.85,
       recovery: 11 * D,
       resetTime: 0.32,
-      punch: 0.5 * D,
+      punch: 0.48 * D,
     },
     tracerEvery: 2,
     shell: 'pistol',
@@ -759,6 +759,23 @@ const RAW = [
     length: 0.26,
     weight: 1.15,
     ui: { damage: 38, range: 26, fireRate: 90, mobility: 86, control: 56 },
+  },
+  {
+    id: 'hydra', name: 'Hydra RPG', class: 'launcher', classLabel: 'LAUNCHER', slotType: 'special',
+    desc: 'A Graveyard-only explosive pickup.', caliber: 'Hydra', fireMode: 'semi',
+    magSize: 1, reserve: 4, rpm: 60, dmgNear: 260, dmgFar: 60, rangeNear: 0, rangeFar: 5.5,
+    maxRange: 102, headMult: 1, limbMult: 1, penPower: 0, adsTime: 0.35, adsZoom: 1.15,
+    adsMoveMult: 0.65, optic: 'irons', mobility: 0.84, sprintOutTime: 0.3, drawTime: 0.55,
+    holsterTime: 0.3, reloadTime: 2.1, reloadAmmoAt: 1.7, reloadEmptyTime: 2.1,
+    reloadEmptyAmmoAt: 1.7, hipSpread: 0, adsSpread: 0, moveSpread: 0, adsMoveSpread: 0,
+    airSpread: 0, bloomPerShot: 0, bloomMax: 0, bloomDecay: 0, adsBloomMult: 0,
+    recoil: {
+      vertical: 2 * D, horizontal: 0.2 * D, climb: [1], pattern: [0], adsMult: 1,
+      crouchMult: 0.9, recovery: 7 * D, resetTime: 0.4, punch: 1.2 * D,
+    },
+    tracerEvery: 0, shell: 'none', ejectOn: 'none', soundClass: 'shotgun', loudness: 80,
+    holdPose: 'rifle', reloadStyle: 'mag_rifle', action: 'bolt', parts: ['mag', 'bolt', 'trigger'],
+    length: 1.05, weight: 5, ui: { damage: 100, range: 55, fireRate: 8, mobility: 35, control: 30 },
   },
 ];
 
@@ -1005,8 +1022,8 @@ export function heldWeaponFromWire(index) {
  * Everything that can appear as the `cause` of a hit or kill, in wire-index
  * order: the ten weapons, then knife, frag, fall, world (kill plane), prop (a prop that went up).
  */
-export const CAUSE_IDS = Object.freeze([...WEAPON_IDS, 'knife', 'frag', 'fall', 'world', 'prop', 'bomb']);
-const CAUSE_NAMES = { knife: MELEE.name, frag: 'Frag Grenade', fall: 'Fall', world: 'Out of Bounds', prop: 'Explosion', bomb: 'Bomb' };
+export const CAUSE_IDS = Object.freeze([...WEAPON_IDS, 'knife', 'frag', 'fall', 'world', 'prop', 'bomb', 'zombie']);
+const CAUSE_NAMES = { knife: MELEE.name, frag: 'Frag Grenade', fall: 'Fall', world: 'Out of Bounds', prop: 'Explosion', bomb: 'Bomb', zombie: 'Infected' };
 
 /** @param {string} id @returns {number} wire index or -1 */
 export function causeIndex(id) {

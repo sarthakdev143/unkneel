@@ -259,6 +259,9 @@ export function createStatus(hud) {
       default:
     }
   });
+  hud.on(EV.HUD_STATUS, (p) => {
+    if (p?.title) announce('notice', p.title, p.sub || '', '');
+  });
   hud.on(EV.SWEEP, (p) => {
     if (p.friendly) announce('sweep', 'Recon sweep online', 'Enemies on your map', 'is-friendly');
     else announce('sweep', 'Enemy recon sweep', 'You are on their map', 'is-hostile');

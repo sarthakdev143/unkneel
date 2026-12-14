@@ -48,6 +48,7 @@ export const EV = Object.freeze({
   SWEEP: 'match:sweep',
   IDLE_WARNING: 'match:idle',
   GUN_RUNG: 'match:rung',
+  ACTION_CUE: 'audio:action',
   AMMO_DROP: 'world:ammodrop',
   // ---- 8.4 local player, predicted -----------------------------------------
   LOCAL_FIRE: 'local:fire',
@@ -95,6 +96,10 @@ export const EV = Object.freeze({
   UI_SET_TEAM: 'ui:setteam',
   UI_SET_LOADOUT: 'ui:setloadout',
   UI_BUY: 'ui:buy',
+  UI_VENDING_BUY: 'ui:vendingbuy',
+  VENDING_RESULT: 'game:vendingresult',
+  ZOMBIE_CUE: 'game:zombiecue',
+  HUD_STATUS: 'hud:status',
   UI_UPDATE_ROOM_SETTINGS: 'ui:roomsettings',
   UI_START_MATCH: 'ui:startmatch',
   UI_KICK: 'ui:kick',

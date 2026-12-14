@@ -14,6 +14,7 @@ import { S2C } from '../shared/protocol.js';
  */
 export function openSwap(match, p) {
   p.swapUntil = 0;
+  if (match.mode?.id === 'zombies') return; // Graveyard: no spawn swap — the kit changes only at vending (M12) or the next spawn
   if (p.room.isBot) return;
   const ms = match.phase === PHASE.LIVE ? SPAWN_SWAP_MS : Math.min(SPAWN_SWAP_MS, SPAWN_PROTECTION * 1000);
   p.swapUntil = match.time + ms;

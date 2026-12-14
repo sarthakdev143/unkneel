@@ -176,7 +176,7 @@ test('a kill reaches every client as hit + kill, scores update and the victim re
   assert.equal(killer.score.kills, 1);
   assert.equal(victim.score.deaths, 1);
   assert.equal(killer.roundScore, 0, 'Classic has no rounds: a kill is the score of a side, not of a round (6.8)');
-  assert.deepEqual(match.teamScores, [1, 0], 'the side\'s kills are the score the side holds');
+  assert.deepEqual(match.teamScores, killer.state.team === 1 ? [1, 0] : [0, 1], 'the side\'s kills are the score the side holds');
   assert.ok(a.scores && a.scores.some((r) => r.id === killer.id && r.kills === 1 && r.score === 125), 'the scoreboard row reached the client');
   b.events.length = 0;
   run(RESPAWN_DELAY + 0.3);
@@ -213,7 +213,15 @@ test('a scripted player shoots the other one dead through the real sim', { skip:
   a.buttons = BUTTON.FIRE;
   a.events.length = 0;
   b.events.length = 0;
-  run(2);
+  run(0.7);
+  // The first burst drops the target (revive): re-aim at the prone chest to finish it.
+  if (target.downed) {
+    const ey2 = target.y + 0.3 - (shooter.y + eyeHeight(0));
+    a.pitch = roundTo(pitchFromDir(ex, ey2, ez), 5);
+  }
+  a.events.length = 0;
+  b.events.length = 0;
+  run(1.3);
   const types = b.events.map((e) => e.type);
   assert.ok(types.includes('fire'), 'the other client saw the shots');
   assert.ok(types.includes('hit'), 'the shots hit');

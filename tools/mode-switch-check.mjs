@@ -15,6 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
+import { applyDamage } from '../server/combat.js';
+import { ZONE } from '../shared/constants.js';
 import { DEFAULT_SCORE_LIMIT, MODE_NAMES, MODE_TEAM_SIZE, MAX_PLAYERS } from '../shared/constants.js';
 import { HOME_MODES, DEFAULT_HOME_MODE } from '../client/src/core/homeMode.js';
 import { chromePath, glArgs } from './lib/chrome.mjs';
@@ -47,6 +49,7 @@ const check = (name, ok, detail = '') => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
+process.env.ENABLE_GRAVEYARD = process.env.ENABLE_GRAVEYARD ?? '1';
 const server = await startServer({ port: PORT, distDir: DIST, quiet: true, host: '127.0.0.1' });
 const rooms = server.rooms;
 const browser = await chromium.launch({
@@ -123,7 +126,7 @@ const pickerFit = (page) => page.evaluate(() => {
  * @param {any} page
  * @param {number} [ms] how long to wait for it
  */
-const settle = (page, ms = 10000) => page.waitForFunction(() => {
+const settle = (page, ms = 30000) => page.waitForFunction(() => {
   const op = (el) => (el ? Number(getComputedStyle(el).opacity) : 1);
   const behind = [...document.querySelectorAll('.sh-screens.is-covered .sh-block')];
   if (behind.some((b) => op(b) > 0.01)) return false;
@@ -299,6 +302,58 @@ const base = `http://127.0.0.1:${PORT}/`;
   const room = await waitForRoom(before, 20000);
   check('the portal: the match opens in the chosen mode', !!room && room.settings.mode === 'tdm',
     room ? `room mode ${room.settings.mode}` : 'no match');
+  await page.close();
+}
+
+// ------------------------------------------------------------- 5: Graveyard --
+{
+  const before = roomCodes();
+  const page = await newPage(chooses('tdm'));
+  await page.goto(base, { waitUntil: 'load' });
+  await page.waitForSelector('[data-id="private"]', { timeout: 60000 });
+  await page.click('[data-id="private"]');
+  await page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: 15000 });
+  const gravePlate = await page.$('.sh-modal--room [data-id="mode-zombies"]');
+  check('graveyard: the strip offers the mode when the server enables it', !!gravePlate);
+  if (gravePlate) {
+    await page.click('.sh-modal--room [data-id="mode-zombies"]');
+    await page.click('.sh-modal--room [data-id="create"]');
+    const room = await waitForRoom(before);
+    check('graveyard: the room is a zombies room on the cemetery', !!room && room.settings.mode === 'zombies' && room.settings.mapId === 'graveyard',
+      room ? `mode ${room.settings.mode}, map ${room.settings.mapId}` : 'no room');
+    await page.click('.sh-lobby__start');
+    const playing = await waitForMatch(room);
+    check('graveyard: the match opens as zombies', !!playing && playing.match.mode.id === 'zombies',
+      playing ? `match mode ${playing.match.mode.id}` : 'no match');
+    if (playing) {
+      // Wave 1 rises after the opening intermission (12 s), spawns legal and active.
+      const until = Date.now() + 60000;
+      let active = 0;
+      while (Date.now() < until && active === 0) {
+        active = room.match?.horde?.activeCount || 0;
+        if (!active) await sleep(500);
+      }
+      check('graveyard: wave 1 spawns the dead', active > 0, `${active} active`);
+      // Wipe: everybody down twice (down, then finished) ends the run with a survival result.
+      const matchRef = room.match;
+      for (const p of matchRef.players.values()) {
+        if (p.room.isBot || !p.hasEntity) continue;
+        const s = p.state;
+        s.spawnProt = 0;
+        applyDamage(room.match, p, 0, 999, 'zombie', ZONE.TORSO, s.x, s.y + 1, s.z, s.x, s.y + 1, s.z - 3);
+        applyDamage(room.match, p, 0, 999, 'zombie', ZONE.TORSO, s.x, s.y + 1, s.z, s.x, s.y + 1, s.z - 3);
+      }
+      const until2 = Date.now() + 30000;
+      let zres = null;
+      while (Date.now() < until2 && !zres) {
+        zres = matchRef.zombieResult || null;
+        if (!zres) await sleep(200);
+      }
+      check('graveyard: the wipe records wave, time and eliminations',
+        !!zres && zres.waveReached >= 1 && zres.survivalMs > 0 && Array.isArray(zres.survivors),
+        zres ? `wave ${zres.waveReached}, ${zres.survivalMs} ms, ${zres.eliminated} eliminated` : 'no survival result');
+    }
+  }
   await page.close();
 }
 

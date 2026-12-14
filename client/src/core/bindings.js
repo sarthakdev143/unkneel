@@ -47,6 +47,8 @@ export const ACTIONS = Object.freeze(
     { action: 'chat_all', label: 'Chat (all)', group: 'ui' },
     { action: 'chat_team', label: 'Chat (team)', group: 'ui' },
     { action: 'ping', label: 'Ping', group: 'ui', note: 'mark what the crosshair points at, for your team' },
+    { action: 'interact', label: 'Interact (vending)', group: 'ui', note: 'open the vending machine in reach (Graveyard)' },
+    { action: 'flashlight', label: 'Flashlight', group: 'ui', note: 'weapon light on/off (Graveyard: always on)' },
     { action: 'loadout', label: 'Loadout', group: 'ui', note: 'while dead, before the match starts, or just after you spawn' },
     { action: 'mute', label: 'Mute sound', group: 'ui' },
     { action: 'fullscreen', label: 'Fullscreen toggle', group: 'ui' },
@@ -88,11 +90,13 @@ export const DEFAULT_BINDINGS = Object.freeze({
   lethal: ['KeyG'],
   tactical: ['KeyF'],
   melee: ['KeyV'],
-  inspect: ['KeyI'],
+  inspect: ['KeyI', 'KeyY'],
   scoreboard: ['Tab'],
   chat_all: ['Enter'],
-  chat_team: ['KeyY'],
-  ping: ['KeyT'],
+  chat_team: ['KeyU'],
+  ping: ['Mouse1', 'KeyZ'],
+  interact: ['KeyH'],
+  flashlight: ['KeyJ'],
   loadout: ['KeyL'],
   // No key (polish 3): M is the map in many shooters, and it had muted the owner's game for days.
   // Settings > Sound keeps Mute; settings.js version 5 unbinds a stored default M.
@@ -153,7 +157,29 @@ const NEW_DEFAULTS = Object.freeze([
   ['inspect', 'KeyI'],
   ['voice', 'KeyB'],
   ['ping', 'KeyT'],
+  ['interact', 'KeyH'],
+  ['flashlight', 'KeyJ'],
 ]);
+
+/**
+ * The one-time move off the old exact defaults (settings v10): team chat
+ * KeyY -> KeyU (freeing Y for inspect's second key) and ping KeyT ->
+ * Mouse1/KeyZ, each only when the stored list is exactly the old default
+ * and the new code is held by no other action. Any other list, including
+ * an intentional empty one, is the player's own and stays.
+ * @param {Record<string, string[]>} bindings
+ * @returns {Record<string, string[]>} a fresh copy with any moves applied
+ */
+export function migrateBindingDefaults(bindings) {
+  const out = {};
+  for (const id of ACTION_IDS) out[id] = Array.isArray(bindings?.[id]) ? bindings[id].slice() : (DEFAULT_BINDINGS[id] || []).slice();
+  const heldByOther = (code, except) => ACTION_IDS.some((id) => id !== except && out[id].includes(code));
+  const exact = (id, list) => Array.isArray(bindings?.[id]) && bindings[id].length === list.length && list.every((c, i) => bindings[id][i] === c);
+  if (exact('chat_team', ['KeyY']) && !heldByOther('KeyU', 'chat_team')) out.chat_team = ['KeyU'];
+  if (exact('inspect', ['KeyI']) && !heldByOther('KeyY', 'inspect')) out.inspect = ['KeyI', 'KeyY'];
+  if (exact('ping', ['KeyT']) && !heldByOther('Mouse1', 'ping') && !heldByOther('KeyZ', 'ping')) out.ping = ['Mouse1', 'KeyZ'];
+  return out;
+}
 /**
  * Pairs that may hold the same key without a duplicate warning or blocking a default: a zoom takes
  * the press while scoped and weapon cycling gets it otherwise (input.js pressCode).

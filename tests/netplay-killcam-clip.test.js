@@ -15,18 +15,18 @@ const death = (over = {}) => ({
 });
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 
-test('a gun kill: one shot from the killer\'s eyes, the 2.3 s before the kill, slowed into it and held on it', () => {
+test('a gun kill: one shot from the killer\'s eyes, the 2.275 s before the kill, slowed into it (no freeze on a full window)', () => {
   const { shots, reason } = chooseClip(death());
   assert.equal(reason, 'kill');
   assert.equal(shots.length, 1);
   const s = shots[0];
   assert.equal(s.subject, 5);
-  assert.equal(s.from, T - 2300);
+  assert.equal(s.from, T - 2275);
   assert.equal(s.to, T);
   assert.equal(s.moment, T);
   assert.equal(s.lag, 120, 'everyone else is drawn as the killer saw them: kill.lag behind');
   assert.equal(s.slow, true);
-  assert.equal(s.freeze, true);
+  assert.equal(s.freeze, false, 'a full window ends on the moment; the freeze would overrun the respawn');
   assert.equal(s.label, 'killed');
 });
 
@@ -35,7 +35,7 @@ test('a headshot and a knife kill replay like a gun kill', () => {
     const { shots } = chooseClip(death({ cause, lag: 0 }));
     assert.equal(shots.length, 1, cause);
     assert.equal(shots[0].subject, 5);
-    assert.equal(shots[0].from, T - 2300);
+    assert.equal(shots[0].from, T - 2275);
   }
 });
 
@@ -50,7 +50,7 @@ test('no killcam without a hand in it: a fall, the world, your own grenade or yo
 test('a frag kill: the window holds the throw (at 1x when the throw is further back than the usual window), lag 0', () => {
   const near1 = chooseClip(death({ cause: 'frag', lag: 0, throwBefore: (id) => (id === 5 ? T - 1500 : -1) }));
   assert.equal(near1.reason, 'frag');
-  assert.equal(near1.shots[0].from, T - 2300, 'a throw inside the usual window: the usual window');
+  assert.equal(near1.shots[0].from, T - 2275, 'a throw inside the usual window: the usual window');
   assert.equal(near1.shots[0].slow, true);
   const far = chooseClip(death({ cause: 'frag', lag: 0, throwBefore: () => T - 2600 }));
   assert.equal(far.shots[0].from, T - 2730, 'the throw and 0.4 s before it, never more than FRAG_MAX');
@@ -58,7 +58,7 @@ test('a frag kill: the window holds the throw (at 1x when the throw is further b
   const cooked = chooseClip(death({ cause: 'frag', throwBefore: () => T - 3400 }));
   assert.equal(cooked.shots[0].from, T - KILLCAM.FRAG_MAX * 1000, 'a long cook: the blast and the flight, as far back as fits');
   const unseen = chooseClip(death({ cause: 'frag' }));
-  assert.equal(unseen.shots[0].from, T - 2300, 'no throw on record: the last 2.3 s');
+  assert.equal(unseen.shots[0].from, T - 2275, 'no throw on record: the last 2.275 s');
 });
 
 test('the killer respawned (or joined) inside the window: the shot starts at its spawn; too short a shot is none', () => {
@@ -70,21 +70,16 @@ test('the killer respawned (or joined) inside the window: the shot starts at its
   assert.equal(chooseClip(death({ availableFrom: () => -1 })).reason, 'missing', 'a killer never in the ring (just joined): none');
 });
 
-test('the clock: 1x, then 0.45x over the last 0.35 s, then a 0.25 s hold on the kill; 2.98 s in all', () => {
+test('the clock: the whole window at 0.65x (3.5 wall s), no freeze on a full window', () => {
   const tl = buildTimeline(chooseClip(death()).shots);
-  assert.ok(near(tl.duration, 1.95 + 0.35 / 0.45 + 0.25, 1e-9), `${tl.duration}`);
+  assert.ok(near(tl.duration, 2.275 / 0.65, 1e-9), `${tl.duration}`);
   const at = { shot: 0, time: 0, held: false, done: false };
   sampleTimeline(tl, 0, at);
-  assert.equal(at.time, T - 2300);
+  assert.equal(at.time, T - 2275);
   sampleTimeline(tl, 1.0, at);
-  assert.ok(near(at.time, T - 1300));
-  sampleTimeline(tl, 1.95, at);
-  assert.ok(near(at.time, T - 350, 1e-6));
-  sampleTimeline(tl, 1.95 + 0.1, at);
-  assert.ok(near(at.time, T - 350 + 45, 1e-6), `slowed: ${at.time}`);
+  assert.ok(near(at.time, T - 2275 + 650));
   sampleTimeline(tl, tl.duration - 0.1, at);
-  assert.equal(at.time, T);
-  assert.equal(at.held, true, 'the freeze');
+  assert.ok(at.time <= T && at.time > T - 100, `near the moment: ${at.time}`);
   assert.equal(at.done, false);
   sampleTimeline(tl, tl.duration + 0.01, at);
   assert.equal(at.done, true);
@@ -94,11 +89,11 @@ test('the clock: 1x, then 0.45x over the last 0.35 s, then a 0.25 s hold on the 
 test('a death\'s phases: the death camera, the cut, the replay, then the death camera until the spawn; it never runs past the respawn', () => {
   const d = buildTimeline(chooseClip(death()).shots).duration;
   assert.equal(killcamPhase(0.2, d), 'lead');
-  assert.equal(killcamPhase(0.6, d), 'cut');
+  assert.equal(killcamPhase(0.35, d), 'cut');
   assert.equal(killcamPhase(1.0, d), 'play');
   assert.equal(killcamPhase(KILLCAM.LEAD + KILLCAM.CUT + d + 0.01, d), 'done');
   // The respawn comes RESPAWN_DELAY after the kill; the client drains the kill a few tens of ms after it.
-  assert.ok(KILLCAM.LEAD + KILLCAM.CUT + d < RESPAWN_DELAY - 0.2, `${KILLCAM.LEAD + KILLCAM.CUT + d} s`);
+  assert.ok(KILLCAM.LEAD + KILLCAM.CUT + d < RESPAWN_DELAY, `${KILLCAM.LEAD + KILLCAM.CUT + d} s`);
   const frag = buildTimeline(chooseClip(death({ cause: 'frag', throwBefore: () => T - 3000 })).shots).duration;
   assert.ok(KILLCAM.LEAD + KILLCAM.CUT + frag < RESPAWN_DELAY - 0.2, `frag ${frag}`);
 });

@@ -14,7 +14,7 @@ const SLOTS = MAX_PLAYERS + 4;
 const STRIDE = 9;
 
 function createFrame() {
-  return { time: -1, count: 0, ids: new Int32Array(SLOTS), v: new Float64Array(SLOTS * STRIDE), alive: new Uint8Array(SLOTS) };
+  return { time: -1, count: 0, ids: new Int32Array(SLOTS), v: new Float64Array(SLOTS * STRIDE), alive: new Uint8Array(SLOTS), down: new Uint8Array(SLOTS) };
 }
 
 function slotOf(frame, id) {
@@ -37,6 +37,8 @@ function write(a, i, b, j, t, out) {
   out.right = a.v[p + 7] + (b.v[q + 7] - a.v[p + 7]) * u;
   out.up = a.v[p + 8] + (b.v[q + 8] - a.v[p + 8]) * u;
   out.alive = a.alive[i] === 1 && b.alive[j] === 1;
+  // Prone is a life state, not a blend: never interpolate across the drop/revive edge.
+  out.downed = (u < 1 ? a.down[i] : b.down[j]) === 1;
   return true;
 }
 
@@ -74,6 +76,7 @@ export class History {
       f.v[k + 7] = pp ? pp.right : 0;
       f.v[k + 8] = pp ? pp.up : 0;
       f.alive[n] = s.alive ? 1 : 0;
+      f.down[n] = s.downed ? 1 : 0;
       n++;
     }
     f.count = n;
@@ -104,7 +107,7 @@ export class History {
    * Where was a player at `time`? Linear interpolation between recorded ticks,
    * clamped to the recorded range.
    * @param {number} playerId @param {number} time server ms
-   * @param {{x:number, y:number, z:number, crouchT:number, yaw:number, lean:number, ahead:number, right:number, up:number, alive:boolean}} out  yaw the short way round, lean and the posture linearly
+   * @param {{x:number, y:number, z:number, crouchT:number, yaw:number, lean:number, ahead:number, right:number, up:number, alive:boolean, downed:boolean}} out  yaw the short way round, lean and the posture linearly; downed is never interpolated across its edge
    * @returns {boolean} false when the player is not in the history
    */
   sample(playerId, time, out) {

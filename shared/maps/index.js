@@ -23,6 +23,7 @@ const CATALOGUE = [
   { id: 'bluestone', name: 'Bluestone', blurb: 'Working granite quarry under a grey highland sky. A rim road, a pit of cut-block stacks round the crusher, and benches that shoot down into it.', devOnly: false },
   { id: 'foundry', name: 'Foundry', blurb: 'Night-shift steel foundry. A rail siding under a container gantry, a casting hall over a molten pour pit, and a cooling yard that flanks the lot.', devOnly: false },
   { id: 'beacon', name: 'Beacon Point', blurb: 'A decommissioned coastal lighthouse at blue hour. A cliff-top tower, the keeper\'s house, a boathouse on the slipway and the rocks below.', devOnly: false },
+  { id: 'graveyard', name: 'Graveyard', blurb: 'Survive the night together.', devOnly: false },
   { id: 'testrange', name: 'Proving Ground', blurb: 'Compact training yard with a two-storey office, cover lanes and a vehicle ramp.', devOnly: true },
 ];
 
@@ -42,7 +43,7 @@ let initPromise = null;
  */
 let viteLoaders = null;
 try {
-  viteLoaders = import.meta.glob(['./drydock.js', './sandhaven.js', './railyard.js', './cordon.js', './bluestone.js', './foundry.js', './beacon.js', './testrange.js']);
+  viteLoaders = import.meta.glob(['./drydock.js', './sandhaven.js', './railyard.js', './cordon.js', './bluestone.js', './foundry.js', './beacon.js', './graveyard.js', './testrange.js']);
 } catch {
   viteLoaders = null;
 }
@@ -131,10 +132,11 @@ export function listMaps(opts = {}) {
  * none yet - the available dev maps, so the game is playable from day one.
  * @returns {MapMeta[]}
  */
-export function selectableMaps() {
+export function selectableMaps(mode = 'tdm') {
   const all = listMaps({ includeDev: true }).filter((m) => m.available);
-  const real = all.filter((m) => !m.devOnly);
-  return real.length > 0 ? real : all;
+  if (mode === 'zombies') return all.filter((m) => m.id === 'graveyard');
+  const real = all.filter((m) => !m.devOnly && m.id !== 'graveyard');
+  return real.length > 0 ? real : all.filter((m) => m.id !== 'graveyard');
 }
 
 /**

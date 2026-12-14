@@ -275,13 +275,13 @@ test('controls: one list in four groups, Combat first with Reload third; one act
   const labels = (id) => groups[id].map((r) => r.label);
   assert.deepEqual(labels('combat'), ['Fire', 'Aim down sights', 'Reload', 'Quick knife', 'Frag', 'Tactical', 'Inspect weapon']);
   assert.equal(groups.combat.at(-1).id, 'inspect', 'inspect closes the Combat group');
-  assert.deepEqual(capsOf(groups.combat.at(-1)).map((c) => c.key), ['I', ''], 'inspect defaults to I, second slot open');
+  assert.deepEqual(capsOf(groups.combat.at(-1)).map((c) => c.key), ['I', 'Y'], 'inspect defaults to I, second slot Y (M3)');
   assert.equal(groups.combat[2].id, 'reload', 'Reload is the third line of the list');
   assert.deepEqual(labels('movement'), ['Move forward', 'Strafe left', 'Move back', 'Strafe right', 'Sprint', 'Crouch / Slide', 'Jump', 'Lean left', 'Lean right', 'Look']);
   assert.deepEqual(labels('weapons'), ['Primary', 'Sidearm', 'Knife', 'Switch weapon', 'Next weapon', 'Previous weapon', 'Zoom in', 'Zoom out']);
-  assert.deepEqual(labels('interface'), ['Scoreboard', 'Chat (all)', 'Chat (team)', 'Ping', 'Push to talk (team voice)', 'Loadout', 'Mute sound', 'Fullscreen toggle', 'Spectate next player', 'Pause']);
+  assert.deepEqual(labels('interface'), ['Scoreboard', 'Chat (all)', 'Chat (team)', 'Ping', 'Push to talk (team voice)', 'Loadout', 'Mute sound', 'Fullscreen toggle', 'Spectate next player', 'Pause', 'Interact (vending)', 'Flashlight']);
   assert.equal(groups.movement.at(-1).fixed, 'Mouse');
-  assert.equal(groups.interface.at(-1).fixed, 'Esc');
+  assert.equal(groups.interface.find((r) => r.id === 'pause').fixed, 'Esc');
   // Notes are sentences.
   assert.equal(groups.movement[4].note, 'Press again while sprinting for a tactical sprint.');
   assert.equal(groups.combat[4].note, 'Hold to cook.');

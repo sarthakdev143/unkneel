@@ -20,15 +20,18 @@ import { classic } from './modes/classic.js';
 import { deathmatch } from './modes/deathmatch.js';
 import { demolition } from './modes/demolition.js';
 import { stronghold, siteInfo } from './modes/stronghold.js';
+import { zombies, waveInfoOf } from './modes/zombies.js';
 import { createBomb, stepBomb, dropBomb, bombInfo } from './bomb.js';
 import { stepRevives, bleedOutOnLeave } from './revive.js';
 import { bountyOnLeave } from './bounty.js';
 import { botDifficulty } from './accounts/rating.js';
+import { randomUUID } from 'node:crypto';
+import { clearPvsTarget } from './pvs.js';
 
 /** @typedef {import('../shared/types.js').GameEvent} GameEvent */
 /** @typedef {import('../shared/types.js').MatchInfo} MatchInfo */
 
-const MODES = { tdm: classic, ffa: deathmatch, bomb: demolition, sitehold: stronghold };
+const MODES = { tdm: classic, ffa: deathmatch, bomb: demolition, sitehold: stronghold, zombies };
 const BLAST_SLOTS = 8;
 let nextMatchId = 1;
 
@@ -47,6 +50,8 @@ export class Match {
   constructor(room, { mapDef, settings, seed, startTime, bots, matchmade = false, guided = false, quickStart = false, bountyStreak = BOUNTY.STREAK }) {
     this.room = room;
     this.matchId = nextMatchId++;
+    /** Survives a process restart (unlike matchId): the accounts receipt key for this match. */
+    this.recordKey = randomUUID();
     this.mapDef = mapDef;
     // Its own collision world: a match may burn a car, and that must not burn in another match on the
     // same map. The grid is built once, here, at the match's start (about a millisecond), never in a tick.
@@ -228,6 +233,7 @@ export class Match {
   removePlayer(id) {
     const p = this.players.get(id);
     if (!p) return;
+    clearPvsTarget(this, p);
     // MOST WANTED: a holder who leaves takes no bounty with it (6.4 "Bounty"; after the result nothing moves).
     if (this.phase !== PHASE.POST) bountyOnLeave(this, p);
     // A downed player who leaves bleeds out on the spot, credited to whoever dropped them (6.4 Revive).
@@ -314,11 +320,13 @@ export class Match {
       bounty: this.bounty,
       bomb: bombInfo(this),
       site: siteInfo(this),
+      zombies: this.mode.id === 'zombies' ? waveInfoOf(this) : null,
     };
   }
 
   /** Release everything but the result (and the phase): the room may keep a finished match for its summary. */
   dispose() {
+    for (const p of this.players.values()) clearPvsTarget(this, p);
     for (const p of this.players.values()) {
       try {
         p.brain?.dispose();

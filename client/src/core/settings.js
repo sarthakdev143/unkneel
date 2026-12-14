@@ -10,7 +10,7 @@ import { SCOPE_SURROUND } from '../../../shared/scope.js';
 import { AIM_FEELS, AIM_FEEL_DEFAULT } from '../../../shared/aimFeel.js';
 import { GUN_FEELS, GUN_FEEL_DEFAULT } from '../../../shared/gunFeel.js';
 import { HUD_SIZES, HUD_SIZE_DEFAULT } from '../../../shared/hudSize.js';
-import { cleanBindings, defaultBindings } from './bindings.js';
+import { cleanBindings, defaultBindings, migrateBindingDefaults } from './bindings.js';
 
 /** @typedef {import('../../../shared/types.js').Settings} Settings */
 
@@ -32,8 +32,11 @@ const SAVE_DELAY_MS = 250;
  * hud/netstat.js): a stored showPing true is exactly the old default, never a choice, so it goes off.
  * Version 8 moved the default Music volume from 0.7 to 0.35 (the reactive in-match music, 9.11, plays under the
  * gunfire by default): a stored volMusic that is still exactly the old default follows.
+ * Version 10 moves the untouched old binding defaults once (bindings.migrateBindingDefaults):
+ * team chat KeyY -> KeyU, inspect gains KeyY, ping KeyT -> Mouse1/KeyZ, only where the new
+ * codes are free; a player's own lists, empty included, are kept.
  */
-export const SETTINGS_VERSION = 9;
+export const SETTINGS_VERSION = 10;
 const OLD_DEFAULT_MUSIC = 0.7;
 export const DEFAULT_FOV = 103;
 const OLD_DEFAULT_FOV = 90;
@@ -158,6 +161,7 @@ export function createSettings({ storage = null, events = null, params = null, r
   if (storedVersion < 6) values.gunFeel = GUN_FEEL_DEFAULT;
   if (storedVersion < 7 && stored?.showPing === true) values.showPing = false;
   if (storedVersion < 8 && values.volMusic === OLD_DEFAULT_MUSIC) values.volMusic = SCHEMA.volMusic.def;
+  if (storedVersion < 10) values.bindings = migrateBindingDefaults(values.bindings);
   // An older record is written back at once with its version, so each migration runs once.
   const upgraded = !!stored && typeof stored === 'object' && storedVersion < SETTINGS_VERSION;
 

@@ -179,7 +179,9 @@ test('without a server there is no match to find: the picker\'s PLAY waits', opt
 test('the picker offers every mode the wire has, and only those (one list, one order)', opts, () => {
   // A mode added to the wire (MODE_IDS) and forgotten in the picker (HOME_MODES) would be a mode
   // nobody can choose: the two lists are the same set, and the picker walks HOME_MODES' order.
-  assert.deepEqual([...HOME_MODES].sort(), [...MODE_IDS].sort(), 'the picker and the wire hold the same modes');
+  // Graveyard (M14) is the one deliberate exception: HOME_MODES never changes, and the chooser's
+  // `modes` parameter carries 'zombies' only when the server's welcome offers it.
+  assert.deepEqual([...HOME_MODES].sort(), [...MODE_IDS].filter((m) => m !== 'zombies').sort(), 'HOME_MODES is the wire minus Graveyard');
   assert.equal(new Set(HOME_MODES).size, HOME_MODES.length, 'no mode twice');
   assert.ok(HOME_MODES.includes(DEFAULT_HOME_MODE), 'the default mode is one of them');
 });

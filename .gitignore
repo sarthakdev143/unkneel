@@ -1,5 +1,6 @@
 node_modules/
 dist/
+ci-out/
 .shots/
 .claude-logs/
 *.log

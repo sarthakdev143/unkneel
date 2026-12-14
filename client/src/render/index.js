@@ -126,6 +126,8 @@ export function createEngine() {
   let overBudget = 0;
   /** The pixel-ratio cap applyPixelRatio last computed (the governor's ceiling). */
   let pixelCap = 1;
+  /** The thermal ladder step applyPixelRatio last used (Low only). */
+  let lastThermalScale = 1;
   /**
    * Latched once the auto governor holds the ratio below its cap with nothing on trial: frames are
    * limited by pixels, so a discrete GPU draws the scope lens depth-first too. Reset by a preset change.
@@ -234,6 +236,8 @@ export function createEngine() {
   /** The sky's capture is put off (setLighting): made by ensureCapture, before anything draws the world. */
   let capturePending = false;
   let sunBase = 4.2;
+  /** Boss-arrival thunder pulse (Graveyard): seconds since pulseSun(), or -1 idle. */
+  let sunPulseT = -1;
   let envBase = 0.09;
   let viewSunAmount = 1;
   let viewSkyAmount = 1;
@@ -275,7 +279,10 @@ export function createEngine() {
     const cap = pixelRatioCap(lastDpr, QUALITY[presetName].pixelRatioMax, width, height, renderer.capabilities.maxTextureSize || 8192);
     governor.setCap(cap);
     pixelCap = cap;
-    pixelRatio = pinnedRatio > 0 ? pinnedRatio : auto ? governor.ratio : cap;
+    // One writer per preset: Low/mobile steps are the thermal ladder's, every other
+    // preset keeps the evidence-based adaptive governor.
+    const thermalScale = presetName === 'low' ? ctx?.thermal?.getRenderScale?.() : undefined;
+    pixelRatio = pinnedRatio > 0 ? pinnedRatio : thermalScale !== undefined ? cap * thermalScale : auto ? governor.ratio : cap;
     renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
     renderer.getDrawingBufferSize(bufferSize);
@@ -334,9 +341,13 @@ export function createEngine() {
     const params = QUALITY[presetName];
     detail = detailNow();
     governor.reset(pixelRatioCap(globalThis.devicePixelRatio || 1, params.pixelRatioMax, width, height));
+    ctx?.thermal?.reset?.();
     governor.pause(GOVERNOR_GRACE_SECONDS);
     applyPixelRatio();
     shadowRig.setQuality(params.shadowMapSize, detail.shadowSoftness);
+    // Low has no live sun shadow pass: the baked light carries contact shading, and the
+    // warm-up variant reads the same switch (shadowUnit checks renderer.shadowMap.enabled).
+    if (renderer) renderer.shadowMap.enabled = presetName !== 'low';
     worldGate.warm();
     lights.setLimits(detail.staticLights ?? params.staticLights, detail.dynamicLights ?? params.dynamicLights, !!detail.viewLite);
     fillBound = false;
@@ -648,6 +659,7 @@ export function createEngine() {
     shadowRig.setSun(p.sunDir, p.sunColor, p.sunIntensity);
     shadowRig.setBounds(ctx?.mapDef?.bounds);
     sunBase = p.sunIntensity;
+    sunPulseT = -1; // a new preset (map exit/seek) cancels any thunder pulse
     const g = p.groundBounce;
     bounce.groundColor.setHex(g ? g.color : 0);
     bounce.intensity = g ? Math.max(0, g.intensity) : 0;
@@ -822,6 +834,14 @@ export function createEngine() {
     flashLight(x, y, z, colorHex, intensity, range, duration) {
       lights.flash(x, y, z, colorHex, intensity, range, duration);
     },
+    /** The reserved steady beam slot (flashlight.js); never steals a flash slot. */
+    setBeam(enabled, x, y, z, dx, dy, dz, uv, scale, point) {
+      lights.setBeam(enabled, x, y, z, dx, dy, dz, uv, scale, point);
+    },
+    /** Boss thunder (Graveyard): pulse the sun to 1.8 for 90 ms, back to the preset base over 220 ms. */
+    pulseSun() {
+      sunPulseT = 0;
+    },
     setViewLight(sunAmount, skyAmount) {
       // A value that is not a number leaves the layer fully lit rather than black.
       viewSunAmount = Number.isFinite(sunAmount) ? clamp(sunAmount, 0, 1) : 1;
@@ -911,7 +931,14 @@ export function createEngine() {
         // Dragging the window to another monitor or zooming changes this without a resize.
         if ((globalThis.devicePixelRatio || 1) !== lastDpr) applyPixelRatio();
       }
-      if (auto && !(pinnedRatio > 0)) {
+      if (presetName === 'low' && !(pinnedRatio > 0)) {
+        const s = ctx?.thermal?.getRenderScale?.();
+        if (s !== undefined && s !== lastThermalScale) {
+          lastThermalScale = s;
+          applyPixelRatio();
+        }
+      }
+      if (auto && presetName !== 'low' && !(pinnedRatio > 0)) {
         // While a world is building (the loading screen, or the menu backdrop)
         // frames are slow for reasons the pixel ratio cannot fix: do not count them.
         // Behind an opaque screen nothing of the world is drawn: those frames say nothing either.
@@ -949,6 +976,12 @@ export function createEngine() {
         renderer.shadowMap.needsUpdate = true;
       }
       lights.update(dt, time, camera);
+      if (sunPulseT >= 0) {
+        sunPulseT += dt;
+        const k = sunPulseT < 0.09 ? 1 : Math.max(0, 1 - (sunPulseT - 0.09) / 0.22);
+        shadowRig.setSun(lighting.sunDir, lighting.sunColor, sunBase + (1.8 - sunBase) * k);
+        if (k === 0) sunPulseT = -1;
+      }
       look.update(dt, skyVisibility());
       fx.update(dt);
       preview.update(dt);
