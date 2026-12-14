@@ -92,8 +92,17 @@ export function registerEngineCommands(ctx, parts) {
 
   // engine.gpu on | off | reset | trace | (nothing: read) -> GPU ms per pass (gpuTimer.js; tools/bench-gpu.mjs); trace adds every frame's total
   register('engine.gpu', (cmd) => {
-    const timer = parts.getGpuTimer?.() || (cmd !== undefined && parts.loadGpuTimer?.(), null);
-    if (!timer) return cmd === undefined ? null : { pending: true };
+    let timer = parts.getGpuTimer?.();
+    if (!timer) {
+      if (cmd === undefined) return null;
+      // The first command loads the timer's chunk, then applies itself (one-shot semantics).
+      parts.loadGpuTimer?.()?.then((loaded) => {
+        if (!loaded) return;
+        if (cmd === 'on' || cmd === 'off') loaded.enable(cmd === 'on');
+        else if (cmd === 'reset') loaded.reset();
+      });
+      return { pending: true };
+    }
     if (cmd === 'on' || cmd === 'off') timer.enable(cmd === 'on');
     else if (cmd === 'reset') timer.reset();
     return { supported: timer.supported, enabled: timer.enabled, ...timer.read({ trace: cmd === 'trace' }) };

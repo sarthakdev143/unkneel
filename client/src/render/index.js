@@ -140,6 +140,10 @@ export function createEngine() {
       if (!renderer || disposed) return null;
       gpuTimer = m.createGpuTimer(gl);
       return gpuTimer;
+    }).then((timer) => {
+      // A null (asked before the renderer existed) is not cached: a later ask loads for real.
+      if (!timer) gpuTimerLoad = null;
+      return timer;
     });
     return gpuTimerLoad;
   }

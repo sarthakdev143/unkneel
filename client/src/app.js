@@ -606,14 +606,20 @@ export function createApp(options = {}) {
     const deploying = (f) => {
       if (!stale()) events.emit(EV.LOAD_PROGRESS, { progress: WORLD_LOAD_SHARE + (1 - WORLD_LOAD_SHARE) * Math.min(1, Math.max(0, f)), label: 'Deploying' });
     };
-    // The effect batches and Graveyard rigs go in the scene before the warm-up is planned.
-    const fx = Promise.resolve(ctx.fx?.whenReady?.(FX_WAIT_MAX_MS)).catch(() => false);
-    const horde = live.mode === 'zombies' && ctx.characters?.loadZombieScene?.(live);
-    const assets = await Promise.race([Promise.all([fx, horde]), new Promise((r) => setTimeout(r, FX_WAIT_MAX_MS))]);
+    // The effect batches and Graveyard rigs go in the scene before the warm-up is planned. Each
+    // waits on its own clock: a slow effect load must not be read as a missing horde.
+    const expired = () => new Promise((r) => setTimeout(() => r(false), FX_WAIT_MAX_MS));
+    await Promise.race([Promise.resolve(ctx.fx?.whenReady?.(FX_WAIT_MAX_MS)).catch(() => false), expired()]);
     if (stale()) return;
-    if (live.mode === 'zombies' && !assets?.[1]) {
-      events.emit(EV.NET_ERROR, { code: 'LOAD_FAILED', message: LOAD_FAILED_MESSAGE });
-      return;
+    if (live.mode === 'zombies') {
+      // A horde that cannot load means invisible enemies: refuse the match instead. A timeout is a
+      // failure too, so retry rather than play without the dead.
+      const horde = await Promise.race([ctx.characters?.loadZombieScene?.(live), expired()]);
+      if (stale()) return;
+      if (!horde) {
+        events.emit(EV.NET_ERROR, { code: 'LOAD_FAILED', message: LOAD_FAILED_MESSAGE });
+        return;
+      }
     }
     // The knife's choreography is waited for alongside (KNIFE_WAIT_MAX_MS at most): never a swing without it.
     const knife = Promise.resolve(ctx.viewmodel?.whenKnifeReady?.(KNIFE_WAIT_MAX_MS)).catch(() => false);

@@ -6283,8 +6283,9 @@ pulseSun()                                                  // boss-arrival thun
      // skeleton, one skinned draw each, fed only by the zombies snapshot block; the Phantom's
      // screen-door coverage is 0.12 concealed / 0.95 revealed (server flag 64, per viewer).
      // The rig pool updates from the first Graveyard match. A returned slot reuses its rig for the
-     // same kind; replacements release the previous skeleton. The mode requires its horde assets
-     // before joining, with hidden far rigs and both LOD meshes staged during deployment, so a
+     // same kind; replacements release the previous skeleton. The mode loads its horde assets
+     // during the match load, before the first frame (a failure shows the load error, never an
+     // enemy-less match), with hidden far rigs and both LOD meshes staged during deployment, so a
      // shader or a near-LOD swap in play builds nothing. Phantom materials stay warm across their
      // slots; leaving releases the pool and its atlas.
 setViewLight(sun: number, sky: number)              // 0..1 multipliers for the first-person layer's sun and image-based light (viewmodel calls each frame)
