@@ -144,6 +144,10 @@ export function createEngine() {
       // A null (asked before the renderer existed) is not cached: a later ask loads for real.
       if (!timer) gpuTimerLoad = null;
       return timer;
+    }).catch(() => {
+      // A failed chunk import is not cached either (and never an unhandled rejection here).
+      gpuTimerLoad = null;
+      return null;
     });
     return gpuTimerLoad;
   }

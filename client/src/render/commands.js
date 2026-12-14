@@ -91,8 +91,10 @@ export function registerEngineCommands(ctx, parts) {
   });
 
   // engine.gpu on | off | reset | trace | (nothing: read) -> GPU ms per pass (gpuTimer.js; tools/bench-gpu.mjs); trace adds every frame's total
+  /** A `trace` asked for before the timer loaded: the next read answers it. */
+  let traceNext = false;
   register('engine.gpu', (cmd) => {
-    let timer = parts.getGpuTimer?.();
+    const timer = parts.getGpuTimer?.();
     if (!timer) {
       if (cmd === undefined) return null;
       // The first command loads the timer's chunk, then applies itself (one-shot semantics).
@@ -100,12 +102,18 @@ export function registerEngineCommands(ctx, parts) {
         if (!loaded) return;
         if (cmd === 'on' || cmd === 'off') loaded.enable(cmd === 'on');
         else if (cmd === 'reset') loaded.reset();
+        else if (cmd === 'trace') {
+          loaded.enable(true);
+          traceNext = true;
+        }
       });
       return { pending: true };
     }
     if (cmd === 'on' || cmd === 'off') timer.enable(cmd === 'on');
     else if (cmd === 'reset') timer.reset();
-    return { supported: timer.supported, enabled: timer.enabled, ...timer.read({ trace: cmd === 'trace' }) };
+    const trace = cmd === 'trace' || traceNext;
+    traceNext = false;
+    return { supported: timer.supported, enabled: timer.enabled, ...timer.read({ trace }) };
   });
 
   // engine.scale <ratio> | off -> pin the pixel ratio (benchmarks: render scale without resizing the window)

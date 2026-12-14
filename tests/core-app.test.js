@@ -49,7 +49,7 @@ function fakeEnv(search = '') {
 const MAP = { id: 'testrange', hash: 77, lighting: {}, lights: [], cinematic: [] };
 
 /** An app with a fake net, game, environment and two recording subsystems. */
-async function harness({ search = '', broken = null, phase = PHASE.PREROUND, loadMap = null, createWorld = null, mapLoadMaxMs = 0, worldIdleMaxMs = 0 } = {}) {
+async function harness({ search = '', broken = null, phase = PHASE.PREROUND, loadMap = null, createWorld = null, mapLoadMaxMs = 0, worldIdleMaxMs = 0, hordeLoad = null, fxWaitMaxMs = 0 } = {}) {
   const env = fakeEnv(search);
   const calls = [];
   const state = { room: null, match: null, phase };
@@ -93,6 +93,7 @@ async function harness({ search = '', broken = null, phase = PHASE.PREROUND, loa
       },
     },
     hud: record('hud'),
+    ...(hordeLoad ? { characters: { ...record('characters'), loadZombieScene: hordeLoad } } : {}),
   };
   const subsystems = Object.keys(fakes).map((key) => ({ key, factory: 'make', load: async () => ({ make: () => fakes[key] }) }));
   app = createApp({
@@ -102,6 +103,7 @@ async function harness({ search = '', broken = null, phase = PHASE.PREROUND, loa
     maps: { initMaps: async () => [], loadMap: loadMap || (async (id) => ({ ...MAP, id })), isMapAvailable: () => true, selectableMaps: () => [] },
     ...(mapLoadMaxMs ? { mapLoadMaxMs } : {}),
     ...(worldIdleMaxMs ? { worldIdleMaxMs } : {}),
+    ...(fxWaitMaxMs ? { fxWaitMaxMs } : {}),
   });
   const netErrors = [];
   app.ctx.events.on(EV.NET_ERROR, (p) => netErrors.push(p.code));
@@ -113,8 +115,8 @@ async function harness({ search = '', broken = null, phase = PHASE.PREROUND, loa
   await settle();
   const emit = (name, payload) => app.ctx.events.emit(name, payload);
   /** Server says: a match on `mapId` begins. */
-  const incoming = async (matchId = 1, mapHash = MAP.hash, mapId = 'testrange') => {
-    state.match = { matchId, mapId, mapHash };
+  const incoming = async (matchId = 1, mapHash = MAP.hash, mapId = 'testrange', mode = null) => {
+    state.match = { matchId, mapId, mapHash, ...(mode ? { mode } : {}) };
     emit(EV.MATCH_INCOMING, { match: state.match });
     await settle();
   };
@@ -477,6 +479,30 @@ test('a superseded load never starts the match', async () => {
   await settle();
   assert.equal(h.app.getState(), 'menu');
   assert.equal(h.calls.filter((c) => c.includes('.start')).length, 0);
+});
+
+test('a Graveyard match loads its horde before starting; a horde that cannot load refuses the match', async () => {
+  const ok = await harness({ hordeLoad: async () => ({ object: {} }) });
+  await ok.incoming(1, MAP.hash, 'graveyard', 'zombies');
+  assert.deepEqual(ok.netErrors, []);
+  assert.equal(ok.app.getState(), 'preround');
+  assert.ok(ok.calls.includes('characters.start:1:graveyard'));
+
+  const bad = await harness({ hordeLoad: async () => null });
+  const ready = [];
+  bad.ctx.events.on(EV.MATCH_READY, () => ready.push(1));
+  await bad.incoming(1, MAP.hash, 'graveyard', 'zombies');
+  assert.deepEqual(bad.netErrors, ['LOAD_FAILED']);
+  assert.equal(bad.app.getState(), 'disconnected');
+  assert.deepEqual(ready, [], 'the match never becomes playable without its enemies');
+});
+
+test('a horde load that never answers is bounded: LOAD_FAILED, not an endless loading screen', async () => {
+  const h = await harness({ hordeLoad: () => new Promise(() => {}), fxWaitMaxMs: 20 });
+  await h.incoming(1, MAP.hash, 'graveyard', 'zombies');
+  await new Promise((r) => setTimeout(r, 60));
+  assert.deepEqual(h.netErrors, ['LOAD_FAILED']);
+  assert.equal(h.app.getState(), 'disconnected');
 });
 
 test('a map hash mismatch is a version error: disconnected, loaded is never sent', async () => {
