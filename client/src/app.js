@@ -615,12 +615,14 @@ export function createApp(options = {}) {
       return Promise.race([p, new Promise((r) => { timer = setTimeout(() => r(false), fxWaitMaxMs); })]).finally(() => clearTimeout(timer));
     };
     const horde = live.mode === 'zombies' ? ctx.characters?.loadZombieScene?.(live) : null;
+    // Both clocks are armed now, so the worst case is one wait, not two.
+    const hordeWait = horde ? bounded(horde) : null;
     await bounded(Promise.resolve(ctx.fx?.whenReady?.(fxWaitMaxMs)).catch(() => false));
     if (stale()) return;
-    if (horde) {
-      // A horde that cannot load means invisible enemies: refuse the match instead. A timeout is a
-      // failure too, so retry rather than play without the dead.
-      const loaded = await bounded(horde);
+    if (live.mode === 'zombies') {
+      // A horde that cannot load (or has no manager) means invisible enemies: refuse the match.
+      // A timeout is a failure too, so retry rather than play without the dead.
+      const loaded = hordeWait ? await hordeWait : false;
       if (stale()) return;
       if (!loaded) {
         events.emit(EV.NET_ERROR, { code: 'LOAD_FAILED', message: LOAD_FAILED_MESSAGE });
