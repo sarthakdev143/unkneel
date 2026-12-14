@@ -168,6 +168,8 @@ const base = `http://127.0.0.1:${PORT}/`;
     `the last plate ends at ${fit.lastBottom}, the body at ${fit.bodyBottom}, ${fit.scrolls} px of scroll`);
   // The screen behind the picker is out of the way: under a panel the shell's blocks fade out and
   // the scrim rises, so nothing of Home shows through the dialog's field, over the plates' marks.
+  // The fade is a transition: read the opacity after it settles, not on the frame the panel appears.
+  await settle(page);
   const behind = await page.evaluate(() => [...document.querySelectorAll('.sh-screens.is-covered .sh-block')]
     .map((b) => Number(getComputedStyle(b).opacity)));
   check('the picker: the screen behind the picker is out of the way',
@@ -326,6 +328,12 @@ const base = `http://127.0.0.1:${PORT}/`;
     check('graveyard: the match opens as zombies', !!playing && playing.match.mode.id === 'zombies',
       playing ? `match mode ${playing.match.mode.id}` : 'no match');
     if (playing) {
+      const plate = page.locator('.hud-zombies.is-on');
+      const plateVisible = await plate.waitFor({ timeout: 45000 }).then(() => true, () => false);
+      check('graveyard: the browser draws the wave and local scrap from live snapshots', plateVisible
+        && /^WAVE \d{2} (?:INCOMING · \d+S|· \d+ REMAINING)$/.test(await plate.locator('.hud-zombies__wave').textContent())
+        && /^\d+$/.test(await plate.locator('.hud-zombies__scrap-value').textContent()));
+      check('graveyard: the PvP score header is hidden', !(await page.locator('.hud-score').isVisible()));
       // Wave 1 rises after the opening intermission (12 s), spawns legal and active.
       const until = Date.now() + 60000;
       let active = 0;

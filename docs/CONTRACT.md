@@ -6106,6 +6106,8 @@ getTeamScores() -> [number, number]
 getScores() -> ScoreRow[]                 // sorted by score desc, then id
 getScore(id) -> ScoreRow | null
 getResult() -> MatchResult | null
+getZombiesState() -> ZombiesState | null   // latest per-recipient Graveyard snapshot block (4.5); cleared on match reset
+getBombState() -> BombInfo | null          // Demolition's authoritative bomb state (6.10); null in every other mode
 isSweepActive() -> boolean                // enemies currently revealed to the local player
 getMostWanted() -> number                 // MOST WANTED: the bounty's holder (the local player's own id too), 0 = nobody (6.4 "Bounty")
 getServerTime() -> number                 // same as ctx.net.serverNow()
@@ -6274,7 +6276,8 @@ pulseSun()                                                  // boss-arrival thun
      // preset's base over 220 ms; any setLighting (map exit/seek) cancels it
      // Graveyard night (a preset with timeOfDay 'midnight'): the captured sky puts the sun below the
      // horizon with no disc, so dome and environment fall to the fog horizon; the directional sun
-     // still lights (moonlight, preset intensity) and the preset's dim ambient is all that fills.
+     // still lights (moonlight). Warm practical lamps mark the chapel arch and the courtyard vendors;
+     // the opening view faces those routes, with fog leaving at least half the scene signal at 18 m.
      // The dead (entities/zombies.js, models/character/zombie.js): 18 pooled rigs on the shared
      // skeleton, one skinned draw each, fed only by the zombies snapshot block; the Phantom's
      // screen-door coverage is 0.12 concealed / 0.95 revealed (server flag 64, per viewer).
@@ -8113,6 +8116,9 @@ MASSACRE) and the life one (kills in one life: the ladder). Each of those medals
 definition under it in the reel; the other medals' names stand on their own.
 
 ### 9.13 hud — `ctx.hud`
+
+In a Graveyard match the PvP score header and Demolition markers are hidden. The match goal is
+survival, and wave and local scrap sit below the minimap, clear of the compass and centre announcements.
 
 ```js
 setVisible(visible: boolean)       // false with ?nohud=1

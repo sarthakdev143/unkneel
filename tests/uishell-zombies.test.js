@@ -109,6 +109,8 @@ test('HUD plate: wave padding, scrap from the local row, boss line only while it
   assert.equal(plate.bossLine, 'UNDERTAKER 1,842 / 3,200');
   const calm = zombiesPlate({ waveInfo: { wave: 1, remaining: 10, bossHp: 0, bossMaxHp: 0 }, survivors: [] }, 7, null);
   assert.equal(calm.bossLine, '');
+  const incoming = zombiesPlate({ waveInfo: { wave: 2, remaining: 14, intermissionMs: 8500, bossHp: 0, bossMaxHp: 0 }, survivors: [] }, 7, null);
+  assert.equal(incoming.waveLine, 'WAVE 02 INCOMING · 9S', 'the intermission counts the wave in');
   assert.equal(zombiesPlate(null, 7, null), null);
 });
 

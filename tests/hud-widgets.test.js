@@ -198,6 +198,36 @@ function harness({ params = {}, settings = {} } = {}) {
 
 const kill = (over = {}) => ({ killerId: 4, victimId: 2, cause: 'kr7', headshot: false, assists: [], distance: 20, medals: 0, streak: 1, killerName: 'Marlow', victimName: 'Okafor', killerRelation: 'hostile', victimRelation: 'friendly', ...over });
 
+test('Graveyard mounts its wave HUD after playing Classic in the same page', opts, async () => {
+  const h = harness();
+  await import('../client/src/ui/hud/revive.js');
+  h.hud.onMatchEnd();
+  assert.equal(h.el('hud-zombies'), null, 'Classic does not mount Graveyard UI');
+
+  h.game.match = { ...h.game.match, mode: 'zombies', mapId: 'graveyard' };
+  h.game.getZombiesState = () => ({
+    waveInfo: { wave: 1, remaining: 8, bossHp: 0, bossMaxHp: 0 },
+    survivors: [{ id: 1, scrap: 150 }],
+  });
+  h.emit(EV.MATCH_INCOMING, { match: h.game.match });
+  h.hud.onMatchStart(h.game.match);
+  h.frames();
+  await import('../client/src/ui/hud/zombies.js');
+  h.frames();
+  assert.ok(h.el('hud-zombies')?.classList.contains('is-on'));
+  assert.equal(h.text('hud-zombies__wave'), 'WAVE 01 · 8 REMAINING');
+  assert.equal(h.text('hud-zombies__scrap-value'), '150');
+  assert.equal(h.text('hud-score__limit'), 'Survive the horde');
+  h.game.match = { ...h.game.match, mode: 'tdm', scoreLimit: 50 };
+  h.game.getZombiesState = () => null;
+  h.hud.onMatchStart(h.game.match);
+  h.frames();
+  assert.equal(h.text('hud-score__limit'), 'First to 50 kills');
+  assert.ok(!h.has('hud-zombies', 'is-on'), 'the wave HUD clears for Classic');
+  h.ok();
+  h.hud.dispose();
+});
+
 test('mounts one hidden root in the HUD layer and shows it only in preround and live', opts, () => {
   const h = harness();
   assert.equal(h.layer.children.length, 1);

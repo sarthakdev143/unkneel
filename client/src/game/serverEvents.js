@@ -92,27 +92,22 @@ export function createServerEvents(g) {
   // The bomb (Demolition, 6.10): where it is and what it is doing. The events below seed it
   // instantly, but every snapshot's bomb (protocol 32) and MatchInfo.bomb overwrite it wholesale
   // (applyBomb): the snapshot is the truth each tick, the events are only the early word.
-  const bomb = { state: 'idle', carrierId: 0, x: 0, y: 0, z: 0, plantMs: 0, plantMaxMs: 0, defuseMs: 0, defuseMaxMs: 0, defuseBy: 0, defuseKitMs: 0, endsAt: 0, round: 0 };
-  g.bomb = bomb;
+  const bomb = { round: 0 };
+  g.bomb = null;
   /**
    * The server's bomb (a snapshot's or MatchInfo's), copied into the one object the HUD reads.
-   * Null (a mode with no bomb) resets it to idle.
+   * Null (a mode with no bomb) leaves no objective for the map to draw.
    * @param {any} info @param {number} [round]
    */
   function applyBomb(info, round) {
     if (!info) {
-      bomb.state = 'idle'; bomb.carrierId = 0; bomb.x = 0; bomb.y = 0; bomb.z = 0;
-      bomb.plantMs = 0; bomb.plantMaxMs = 0; bomb.defuseMs = 0; bomb.defuseMaxMs = 0; bomb.defuseBy = 0; bomb.defuseKitMs = 0; bomb.endsAt = 0;
+      g.bomb = null;
       return;
     }
+    Object.assign(bomb, info);
     bomb.state = info.state || 'idle';
-    bomb.carrierId = info.carrierId | 0;
-    bomb.x = info.x || 0; bomb.y = info.y || 0; bomb.z = info.z || 0;
-    bomb.plantMs = info.plantMs || 0; bomb.plantMaxMs = info.plantMaxMs || 0;
-    bomb.defuseMs = info.defuseMs || 0; bomb.defuseMaxMs = info.defuseMaxMs || 0;
-    bomb.defuseBy = info.defuseBy | 0; bomb.defuseKitMs = info.defuseKitMs || 0;
-    bomb.endsAt = info.endsAt || 0;
     if (round !== undefined) bomb.round = round;
+    g.bomb = bomb;
   }
   // Stronghold's rotating hill (6.11): MatchInfo.site (applySite) seeds it for a joiner, and
   // each `sitechange` event keeps it current - the warning ten seconds out and the switch

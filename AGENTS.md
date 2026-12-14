@@ -75,6 +75,13 @@ Useful URLs on a running build:
    - the sim time-budget tests.
 8. **Look at your change.** For anything visual, build it and take a screenshot. The repo's `playwright-core` with the system Chrome, run headless with `--use-angle=d3d11 --enable-gpu`, works. Judge the picture yourself before you call it done. A shot waits for the shell to settle (a picture taken the moment a panel appears is a picture of the cross-fade, the screen behind still showing through it) and parks the pointer out of the way.
 
+## Gameplay release gate
+
+- Load `gravitas` for engineering work and `gravitas-highstakes` for production work. Record acceptance criteria and fresh evidence for the exact release candidate.
+- Before fixing a player-facing issue, reproduce it via the normal player path. Study relevant public game implementations and shipped references before redesigning a system; record the source and what applies to UNKNEEL.
+- Before giving the owner a build or publishing it, personally play the affected flow on the candidate: enter from the normal menu, use normal player inputs, finish the relevant loop, and return to the menu. Check movement, gun feedback, visuals, sound, HUD and mode readability together. For co-op or multiplayer changes, use two independent clients and exercise the player-to-player interactions. A passing test, bot run, menu screenshot or WebSocket handshake alone does not clear this gate.
+- Review captures against the intended experience and record the build, mode, hardware, quality setting, and gaps. If a core feature is hard to discover, unreadable, broken, or unverified, keep the candidate out of production.
+
 ## Current state (2026-11-18, night)
 
 - **`main`:** everything below is merged after review (usually 2–4 review rounds) and is live on the owner's PC at :3000 and at **https://unkneel.pages.dev** (also unkneel.sarthak-fathom.workers.dev).

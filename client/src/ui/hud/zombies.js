@@ -27,7 +27,7 @@ const commas = (n) => String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(
  */
 export function zombiesPlate(state, localId, localPos) {
   if (!state || !state.waveInfo) return null;
-  const { wave, remaining, bossHp, bossMaxHp } = state.waveInfo;
+  const { wave, remaining, bossHp, bossMaxHp, intermissionMs } = state.waveInfo;
   const row = Array.isArray(state.survivors) ? state.survivors.find((s) => s.id === localId) : null;
   let vendingHint = false;
   if (localPos) {
@@ -40,7 +40,9 @@ export function zombiesPlate(state, localId, localPos) {
     }
   }
   return {
-    waveLine: `WAVE ${pad2(wave)} · ${remaining} REMAINING`,
+    waveLine: intermissionMs > 0
+      ? `WAVE ${pad2(wave)} INCOMING · ${Math.ceil(intermissionMs / 1000)}S`
+      : `WAVE ${pad2(wave)} · ${remaining} REMAINING`,
     scrap: row ? row.scrap : 0,
     bossLine: bossMaxHp > 0 ? `UNDERTAKER ${commas(bossHp)} / ${commas(bossMaxHp)}` : '',
     vendingHint,
@@ -89,7 +91,7 @@ export function resetZombieBoard({ left, right, labels }) {
 }
 
 export function createZombies(hud) {
-  const el = h('div', 'hud-zombies', hud.top);
+  const el = h('div', 'hud-zombies', hud.fade);
   const waveEl = h('div', 'hud-zombies__wave', el);
   const setWave = textCell(waveEl);
   const scrapRow = h('div', 'hud-zombies__scrap', el);
