@@ -15,8 +15,10 @@ test('thermal governor enforces FPS caps, menu 30 FPS throttle, hidden-tab pause
   let t = 0;
   for (let i = 0; i < 20; i++) gov.recordFrame(30, (t += 30));
   assert.equal(gov.getRenderScale(), 0.85, 'sustained hot frames step render scale down');
-  for (let i = 0; i < 90; i++) gov.recordFrame(10, (t += 25));
-  assert.equal(gov.getRenderScale(), 1.0, 'sustained cool frames restore render scale after the cooldown');
+  for (let i = 0; i < 900; i++) gov.recordFrame(10, (t += 25));
+  assert.equal(gov.getRenderScale(), 0.85, 'cool frames do not bounce the ladder back up in a run');
+  gov.reset();
+  assert.equal(gov.getRenderScale(), 1.0, 'a new match starts at full render scale');
 
   // The ladder has no fourth rung, a neutral sample eases the hot count instead of
   // resetting it (a vsync-quantized frame must not stall the ladder), and steps are 2 s apart.

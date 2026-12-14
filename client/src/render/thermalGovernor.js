@@ -1,8 +1,10 @@
 // Thermal & frame-rate governor: the Low/mobile render-scale ladder and the
 // presentation cap. Pure logic (no DOM/three.js): unit-tested under Node.
-// The ladder is exactly 1.00 -> 0.85 -> 0.70 (no fourth rung): a step needs
-// 20 hot samples (>1.05x budget) or 90 cool ones (<0.80x), and steps are at
-// least 2 s apart. A neutral sample (a vsync-quantized 16.7 ms frame) only
+// The ladder is exactly 1.00 -> 0.85 -> 0.70 (no fourth rung): a step down
+// needs 20 hot samples (>1.05x budget) and steps are at least 2 s apart. It
+// never steps back up within a run: each step reallocates the targets (1-2 s on
+// an HD 4000) and a rung that was too slow is re-entered only after reset() at
+// the next match. A neutral sample (a vsync-quantized 16.7 ms frame) only
 // eases the hot count by one instead of resetting it: resetting stalled the
 // ladder on a display whose frames straddle the budget. A cool sample still
 // resets it. At the floor, frames under 25 FPS for 90 frames (3.6-4.5 s) cap
@@ -17,8 +19,8 @@ export const SCALE_STEPS = Object.freeze([1.0, 0.85, 0.7]);
 const HOT_FACTOR = 1.05;
 const COOL_FACTOR = 0.80;
 const HOT_FRAMES = 20;
-const COOL_FRAMES = 90;
 const STEP_COOLDOWN_MS = 2000;
+
 // The cap is a safety net for a machine already below 30 FPS at the floor, never for one
 // that holds 30+ with spikes: at 0.70 on an HD 4000 the work is ~17 ms and capping to 30
 // FPS halved a playable ride. Counters ease rather than reset, so isolated spikes neither
@@ -40,7 +42,6 @@ export function createThermalGovernor(opts = {}) {
   let lastRenderMs = -Infinity;
   let scaleIndex = 0;
   let hotFrames = 0;
-  let coolFrames = 0;
   let lastStepAt = -Infinity;
   let clockMs = 0;
   let overFrames = 0;
@@ -89,25 +90,17 @@ export function createThermalGovernor(opts = {}) {
       const target = fpsCap > 0 ? 1000 / fpsCap : 1000 / 60;
       if (frameMs > target * HOT_FACTOR) {
         hotFrames += 1;
-        coolFrames = 0;
         if (hotFrames >= HOT_FRAMES && scaleIndex < SCALE_STEPS.length - 1 && now - lastStepAt >= STEP_COOLDOWN_MS) {
           scaleIndex += 1;
           hotFrames = 0;
           lastStepAt = now;
         }
       } else if (frameMs < target * COOL_FACTOR) {
-        coolFrames += 1;
         hotFrames = 0;
-        if (coolFrames >= COOL_FRAMES && scaleIndex > 0 && now - lastStepAt >= STEP_COOLDOWN_MS) {
-          scaleIndex -= 1;
-          coolFrames = 0;
-          lastStepAt = now;
-        }
       } else {
         // A neutral frame (16.7 ms at 60 Hz, or 25 ms for a 40 Hz display) neither
         // proves the machine is fine nor resets progress; a cool frame does reset.
         hotFrames = Math.max(0, hotFrames - 1);
-        coolFrames = 0;
       }
       if (!autoCapped) {
         if (scaleIndex === SCALE_STEPS.length - 1 && frameMs > AUTO_CAP_OVER_MS) {
@@ -137,7 +130,6 @@ export function createThermalGovernor(opts = {}) {
       lastRenderMs = -Infinity;
       scaleIndex = 0;
       hotFrames = 0;
-      coolFrames = 0;
       lastStepAt = -Infinity;
       clockMs = 0;
       overFrames = 0;

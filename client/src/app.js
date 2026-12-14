@@ -530,6 +530,8 @@ export function createApp(options = {}) {
   /** The match load sequence of CONTRACT 7.1, tagged with the match id. */
   async function loadMatch(match) {
     const matchId = match.matchId;
+    // The render-scale ladder is down-only within a match; each one starts from the top again.
+    thermal.reset();
     const stale = () => disposed || state !== 'loading' || ctx.game?.getMatch()?.matchId !== matchId;
     // A newer match takes over: the older load's watchdog must never fire into this one's build.
     matchIdle?.stop();
