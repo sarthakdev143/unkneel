@@ -623,10 +623,14 @@ async function followDeath(page, name, { expectKillcam = true, onLead = null, fr
       shotTaken.mid = true;
       await shot(page, `${name}-3-mid`);
     }
-    // The moment: the held kill (the last frame of its clip).
-    if (!shotTaken.moment && f.replay && f.replay.held && f.replay.progress > 0.9) {
-      shotTaken.moment = true;
-      await shot(page, `${name}-4-moment`);
+    // The moment: the clip's end. A trimmed shot holds it (FREEZE); a full window carries none and ends on the
+    // moment inside the respawn slack (CONTRACT 7.5), so that one is read on its last frames before `done`.
+    const tail = !!f.replay && (f.replay.held ? f.replay.progress > 0.9 : f.replay.progress > 0.97);
+    if (tail) {
+      if (!shotTaken.moment) {
+        shotTaken.moment = true;
+        await shot(page, `${name}-4-moment`);
+      }
       rec.pixels = await page.evaluate(PIXELS);
     }
     if (!shotTaken.back && rec.firstReplay > 0 && f.mode === 'death') {

@@ -126,7 +126,7 @@ const pickerFit = (page) => page.evaluate(() => {
  * @param {any} page
  * @param {number} [ms] how long to wait for it
  */
-const settle = (page, ms = 10000) => page.waitForFunction(() => {
+const settle = (page, ms = 30000) => page.waitForFunction(() => {
   const op = (el) => (el ? Number(getComputedStyle(el).opacity) : 1);
   const behind = [...document.querySelectorAll('.sh-screens.is-covered .sh-block')];
   if (behind.some((b) => op(b) > 0.01)) return false;

@@ -120,6 +120,8 @@ const browser = await chromium.launch({
   headless: !flag('headed'),
   args: ['--mute-audio', ...glArgs(), `--window-size=${W + 40},${H + 160}`],
 });
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+
 let failed = false;
 try {
   const context = await browser.newContext({ viewport: { width: W, height: H } });
@@ -131,7 +133,8 @@ try {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   const shot = async (what, clip) => {
     const path = resolve(OUT, `${NAME}-${what}.png`);
-    await page.screenshot({ path, ...(clip ? { clip } : {}) }).catch((e) => errors.push(`shot ${what}: ${e.message}`));
+    // A software WebGL runner can spend seconds on a frame under load; a picture is not a game assertion.
+    await page.screenshot({ path, timeout: SOFTWARE ? 240000 : 30000, ...(clip ? { clip } : {}) }).catch((e) => errors.push(`shot ${what}: ${e.message}`));
     report.shots.push(path);
   };
   const state = () => page.evaluate(() => window.__bl?.state?.() || 'boot');
