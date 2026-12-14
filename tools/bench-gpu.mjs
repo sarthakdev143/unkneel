@@ -202,6 +202,8 @@ async function measure(page, opts) {
     const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
     if (o.pose) bl.teleport(o.pose.x, o.pose.y, o.pose.z, o.pose.yaw, 0);
     for (let i = 0; i < o.settle; i++) await nextFrame();
+    // The timer is a chunk of its own: its first ask loads it, and the window starts after.
+    await engine.loadGpuTimer?.();
     ctx.debug.exec('engine.gpu', 'reset');
     ctx.debug.exec('app.profile', 'on');
     // Programs before and after: a shader compiled inside the window is a hitch the precompile missed.
@@ -319,7 +321,10 @@ async function runPage(browser, map, exp, base) {
   }
   // Settle: textures upload, the light pool ranks, the bots spread out.
   await page.waitForTimeout(MODE === 'match' ? 8000 : 4000);
-  await page.evaluate(() => window.__bl.ctx.debug.exec('engine.gpu', 'on'));
+  await page.evaluate(async () => {
+    await window.__bl.ctx.engine.loadGpuTimer?.();
+    window.__bl.ctx.debug.exec('engine.gpu', 'on');
+  });
   let code = EXPERIMENTS[exp];
   if (exp.startsWith('js:')) code = exp.slice(3);
   // tune:<key>=<value>[;<key>=<value>] -> the engine.tune dev command (engine-private switches).

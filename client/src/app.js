@@ -17,7 +17,6 @@ import { wireFullscreen } from './core/fullscreen.js';
 import { createInput } from './core/input.js';
 import { createDebug } from './core/debug.js';
 import { createWorldLoader } from './core/worldLoader.js';
-import { createBotplay } from './core/botplay.js';
 import { createPortal } from './platform/portal.js';
 import { normalizeRoomCode, sanitizeName, encode, C2S, S2C } from '../../shared/protocol.js';
 
@@ -963,7 +962,6 @@ export function createApp(options = {}) {
     bootStep(bootTotal);
     // The platform may have asked for silence before the audio existed.
     if (platformMuted) applyTransientMute();
-    if (params.botplay) ctx.input.setOverride(createBotplay(ctx));
     env.window.addEventListener('resize', emitResize);
     env.window.addEventListener('pagehide', flushSettings);
     env.window.addEventListener('beforeunload', onBeforeUnload);

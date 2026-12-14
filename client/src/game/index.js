@@ -455,6 +455,11 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
       }
       if (ctx.params.cam) g.rig.setFree(ctx.params.cam);
       registerCommands();
+      if (ctx.params.botplay) {
+        return import('../core/botplay.js').then((m) => {
+          if (!disposed) ctx.input.setOverride(m.createBotplay(ctx));
+        }).catch((err) => ctx.debug.reportError('game.botplay', err));
+      }
     },
     update,
     dispose() {
