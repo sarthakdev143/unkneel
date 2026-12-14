@@ -99,6 +99,7 @@ export const EV = Object.freeze({
   UI_VENDING_BUY: 'ui:vendingbuy',
   VENDING_RESULT: 'game:vendingresult',
   ZOMBIE_CUE: 'game:zombiecue',
+  HUD_STATUS: 'hud:status',
   UI_UPDATE_ROOM_SETTINGS: 'ui:roomsettings',
   UI_START_MATCH: 'ui:startmatch',
   UI_KICK: 'ui:kick',

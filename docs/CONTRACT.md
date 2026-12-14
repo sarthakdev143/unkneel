@@ -5801,6 +5801,7 @@ consumers that predicted them can skip.
 | `UI_VENDING_BUY` | `ui:vendingbuy` | `{machineId,itemId}` | shell | game → `vendingBuy` | UI |
 | `VENDING_RESULT` | `game:vendingresult` | `VendingResultMsg` | game | shell | FLOW |
 | `ZOMBIE_CUE` | `game:zombiecue` | `ZombieCue` | game | characters, fx, audio, hud | SRV |
+| `HUD_STATUS` | `hud:status` | `{ title, sub }` | hud (netstat's low-FPS suggestion) | hud (status line) | UI |
 | `UI_LEAVE_ROOM` | `ui:leaveroom` | `{}` | shell | game → `leaveRoom`, then the leave sequence below; in an offline session core closes Training first (7.1), and no `leaveRoom` goes out for its room | UI |
 | `UI_SET_TEAM` | `ui:setteam` | `{ team: 0\|1\|2 }` | shell | game → `setTeam` | UI |
 | `UI_SET_LOADOUT` | `ui:setloadout` | `{ loadout }` | shell | game: sanitise, save setting `loadout`, send `setLoadout` when in a room, emit `LOADOUT_CHANGED`. This is the ONLY way the loadout changes | UI |
