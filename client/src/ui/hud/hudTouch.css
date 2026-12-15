@@ -28,6 +28,32 @@
 .hud-root.is-touch .hud-practice {
   top: calc(var(--hud-m) + var(--hud-px) * 268);
 }
+@media (orientation: landscape) {
+  .hud-root.is-touch .hud-practice:not(.is-hidden) {
+    top: auto;
+    bottom: var(--hud-m);
+    left: calc(50% + var(--hud-px) * 10);
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    gap: calc(var(--hud-px) * 5) calc(var(--hud-px) * 12);
+    padding: calc(var(--hud-px) * 6) calc(var(--hud-px) * 8);
+    background: var(--hud-band);
+  }
+}
+/* Very short landscape (a 320 px phone): two columns would reach the crouch target, so the tally
+   keeps one column beside the weapon cards, each label after its number. */
+@media (orientation: landscape) and (max-height: 359px) {
+  .hud-root.is-touch .hud-practice:not(.is-hidden) {
+    grid-template-columns: max-content;
+    gap: calc(var(--hud-px) * 2) 0;
+    padding: calc(var(--hud-px) * 4) calc(var(--hud-px) * 6);
+  }
+  .hud-root.is-touch .hud-practice .hud-practice__stat {
+    flex-direction: row;
+    align-items: baseline;
+    gap: calc(var(--hud-px) * 4);
+  }
+}
 /* The pre-round loadout line would sit on the weapon cluster, which is at the bottom centre on
    touch: it goes, and the controls card and the pause menu say where the loadout is. */
 .hud-root.is-touch .hud-pre__hint {
