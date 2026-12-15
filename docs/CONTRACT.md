@@ -4316,11 +4316,12 @@ has no table yet.
   in-process peak). Nothing else knows or stores the portal: no id, no address, no profile field.
 - `tools/stats.mjs` prints the table above for every player, and when any `cg:` row is in the period a second one,
   **"CrazyGames only"**, of the `cg:` twins (`--json`: `cg`, one entry per day like `days`; empty without such rows).
-- **Third-party analytics, optional** (2026-12-15, the owner's request): GA4 and Microsoft Clarity load only when the
+- **Third-party analytics, optional** (2026-12-15, the owner's request): GA4 (or a Tag Manager container, which loads the GA4 tag inside it) and Microsoft Clarity load only when the
   owner sets `GA_ID` / `CLARITY_ID` (below), never by default. The server fills `__GA_ID__` and `__CLARITY_ID__` in
   `client/index.html`'s two metas on every rendered page (`shared/siteTokens.js`); `client/src/app.js` reads them
   after the boot, on an idle callback (a 1.5 s timer where `requestIdleCallback` is missing, as in Safari), so a weak
-  machine's first load is never charged for it, and injects each tag once (the GA4 queue and config call, Clarity's
+  machine's first load is never charged for it, and injects each tag once (the GA4 queue and config call, or a
+  `GTM-` container's `gtm.js` and its `gtm.start` push; Clarity's
   queue stub and project script). **No portal page gets one**
   (`?portal=` in the URL: CrazyGames and Poki do not allow third-party analytics in their frames), and with both ids
   empty no third-party script is ever requested. The CSP (`server/static.js`) allows the analytics origins for this.
@@ -4341,7 +4342,7 @@ folder when there is one, never overriding a variable already set; `.env.example
 | `SESSION_SECRET` | generated | ≥ 32 characters; otherwise 32 random bytes (hex) are written once to `DATA_DIR/session-secret` (mode 0600), with a `warn` in production; an unwritable folder gives an in-memory secret and a `warn` |
 | `BMC_WEBHOOK_SECRET` | `''` | the Buy Me a Coffee webhook secret; `''` = the webhook answers 503 |
 | `BMC_PAGE_URL` | `''` | `welcome.accounts.support` |
-| `GA_ID` | `''` | the owner's GA4 measurement id (`G-…`) for the optional analytics (6.7); `''` = not loaded |
+| `GA_ID` | `''` | the owner's GA4 measurement id (`G-…`) or Tag Manager container id (`GTM-…`) for the optional analytics (6.7); a `GTM-` id loads `gtm.js` with its dataLayer bootstrap, and the container's own tags (its GA4 tag among them) load from there; `''` = not loaded |
 | `CLARITY_ID` | `''` | the owner's Microsoft Clarity project id; `''` = not loaded |
 | `DEV_LOGIN` | off | `1` turns on dev sign-in (ruling A6); ignored in production (with a `warn`) |
 | `NODE_ENV` | | `production` (any case, trimmed) keeps dev sign-in off whatever `DEV_LOGIN` says, and acknowledges BMC test events without giving the badge |

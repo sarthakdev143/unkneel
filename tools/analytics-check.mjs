@@ -32,10 +32,10 @@ const check = (name, ok, detail = '') => {
  * vendors' own second-level scripts and beacons are not exercised (their hosts are intercepted);
  * the origins they need are pinned by tests/server-static's CSP.
  */
-async function run({ ids, url, browser }) {
+async function run({ ids, ga = GA, url, browser }) {
   const saved = { GA_ID: process.env.GA_ID, CLARITY_ID: process.env.CLARITY_ID };
   if (ids) {
-    process.env.GA_ID = GA;
+    process.env.GA_ID = ga;
     process.env.CLARITY_ID = CLARITY;
   } else {
     delete process.env.GA_ID;
@@ -86,10 +86,18 @@ try {
   const on = await run({ ids: true, url: '', browser });
   check('with ids: the page names the configured GA4 id', on.ga === GA, on.ga);
   check('with ids: the page names the configured Clarity id', on.clarity === CLARITY, on.clarity);
-  check('with ids: one GA4 script element, naming the id', on.scripts.filter((u) => u.includes(`googletagmanager.com/gtag/js?id=${GA}`)).length === 1, on.scripts.join(' '));
+  check('with a GA4 id: one gtag element, naming the id', on.scripts.filter((u) => u.includes(`googletagmanager.com/gtag/js?id=${GA}`)).length === 1, on.scripts.join(' '));
   check('with ids: one Clarity script element, naming the id', on.scripts.filter((u) => u.includes(`clarity.ms/tag/${CLARITY}`)).length === 1);
   check('with ids: both were requested once', on.requests.length === 2, on.requests.join(' '));
   check('with ids: the GA queue holds the js and config calls', on.dataLayer === 2, String(on.dataLayer));
+
+  // The owner's own container (2026-12-15): a Tag Manager id loads gtm.js and its dataLayer bootstrap.
+  const GTM = 'GTM-TEST1234';
+  const container = await run({ ids: true, ga: GTM, url: '', browser });
+  check('with a container id: one gtm element, naming the container', container.scripts.filter((u) => u.includes(`googletagmanager.com/gtm.js?id=${GTM}`)).length === 1, container.scripts.join(' '));
+  check('with a container id: no gtag element', container.scripts.filter((u) => u.includes('gtag/js')).length === 0);
+  check('with a container id: the container queue holds its start', container.dataLayer === 1, String(container.dataLayer));
+  check('with a container id: gtm and Clarity were requested once each', container.requests.length === 2, container.requests.join(' '));
 
   const portal = await run({ ids: true, url: '?portal=crazygames', browser });
   check('a portal page: no analytics at all', portal.requests.length === 0 && portal.scripts.length === 0, portal.requests.join(' '));

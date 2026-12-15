@@ -1007,10 +1007,14 @@ export function createApp(options = {}) {
         const cl = doc.querySelector?.('meta[name="clarity-id"]')?.content;
         if ((!ga && !cl) || new URLSearchParams(win.location?.search || '').has('portal')) return;
         const tag = (url) => { const s = doc.createElement('script'); s.async = true; s.src = url; doc.head.append(s); };
-        if (ga) {
-          tag(`https://www.googletagmanager.com/gtag/js?id=${ga}`);
-          win.dataLayer = win.dataLayer || [];
+        win.dataLayer = win.dataLayer || [];
+        if (ga && ga.startsWith('GTM-')) {
+          // A Tag Manager container (the owner's, 2026-12-15): its own bootstrap, the tags inside it load the rest.
+          win.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
+          tag(`https://www.googletagmanager.com/gtm.js?id=${ga}`);
+        } else if (ga) {
           win.gtag = (...args) => win.dataLayer.push(args);
+          tag(`https://www.googletagmanager.com/gtag/js?id=${ga}`);
           win.gtag('js', new Date());
           win.gtag('config', ga);
         }
