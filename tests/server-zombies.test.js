@@ -3,6 +3,8 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
+import { testAccounts } from '../server/accounts/testkit.js';
+import { XP } from '../server/accounts/rules.js';
 import { initMaps } from '../shared/maps/index.js';
 import { PHASE, TEAM, ZONE, PREROUND_MS, SPAWN_PROTECTION, BUTTON, ZOMBIE_CUES } from '../shared/constants.js';
 import { spawnActor, damageZombie } from '../server/zombies.js';
@@ -139,6 +141,52 @@ test('wipe: all-down ends the run and the result carries the totals', async () =
   assert.ok(h.match.zombieResult, 'totals frozen');
   assert.equal(h.match.zombieResult.waveReached, 1);
   assert.equal(h.match.zombieResult.survivors.length, 2);
+});
+
+test('post-match: a wiped Graveyard run reports its wave, survival, scrap and the wave XP it paid', async () => {
+  const t = await testAccounts();
+  const h = createHarness({ humans: 2, settings: { mode: 'zombies', mapId: 'graveyard', isPublic: false, botCount: 0 }, accounts: t.accounts });
+  h.run(LIVE_AFTER);
+  const [a, b] = h.clients;
+  const me = h.player(a);
+  h.run(13);
+  // Clear wave 1 with gunfire from the local player: each kill pays the run's own scrap ledger.
+  h.match.zombies.reserves = 0;
+  for (const actor of [...h.match.horde.actors]) {
+    if (actor.active) damageZombie(h.match, actor, me.id, 99999, ZONE.TORSO, 'kr7');
+  }
+  h.tick();
+  assert.equal(me.survival.wavesCleared, 1);
+  const scrap = me.survival.scrap;
+  const kills = me.survival.kills;
+  assert.ok(scrap > 0, 'the wave paid the run some scrap (' + scrap + ')');
+  assert.ok(kills > 0, 'and the kills are the run own tally (' + kills + ')');
+  for (const c of [a, b]) {
+    const p = h.player(c);
+    applyDamage(h.match, p, 0, 999, 'zombie', ZONE.TORSO, p.state.x, p.state.y + 1, p.state.z, p.state.x, p.state.y + 1, p.state.z - 3);
+  }
+  h.runUntil(() => h.match.phase === PHASE.POST, 4);
+  await new Promise((resolve) => setImmediate(resolve));
+  h.drain();
+  // The outcome the client draws its Debrief from: the wave, the survival, and each survivor's own ledger.
+  assert.ok(a.result, 'MATCH_END reached the client');
+  const z = a.result.zombies;
+  assert.ok(z, 'with the Graveyard totals');
+  assert.equal(z.waveReached, me.survival.wavesCleared + 1, 'the wave the squad died on');
+  assert.ok(z.survivalMs > 0, 'the time survived (' + z.survivalMs + ' ms)');
+  const mine = z.survivors.find((r) => r.id === me.id);
+  assert.ok(mine, 'the local player is among the survivors');
+  assert.equal(mine.scrap, scrap, 'the scrap it earned, not a locally counted one');
+  assert.equal(mine.kills, kills, 'and the kills it made');
+  // The record the server banked: the waves cleared pay the WAVE line, and the lines add up to the gain.
+  const p = a.progress;
+  assert.ok(p, 'PROGRESS reached the client');
+  const waves = p.lines.find((l) => l.key === 'waves');
+  assert.ok(waves, 'the waves line is paid: ' + p.lines.map((l) => l.key).join(','));
+  assert.equal(waves.count, 1);
+  assert.equal(waves.xp, waves.held ? 0 : XP.WAVE, 'at XP.WAVE a wave');
+  assert.equal(p.lines.find((l) => l.key === 'kills').count, kills, 'the kills line counts the run kills');
+  assert.equal(p.xpAfter - p.xpBefore, p.lines.filter((l) => !l.held).reduce((s, l) => s + l.xp, 0));
 });
 
 test('mid-wave join waits without a body until the wave clears', async () => {
