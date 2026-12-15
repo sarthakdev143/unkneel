@@ -176,6 +176,34 @@ test('vending: range, funds and owned refusals charge nothing; an exact retry re
   me.state.reloadPhase = RELOAD.NONE;
 });
 
+test('vending: a compromised client cannot forge cost, perks or position', async () => {
+  const h = setup(2);
+  const [a, b] = h.clients;
+  const conn = {};
+  const me = h.player(a);
+  const mate = h.player(b);
+  // Out of range, but the message claims the machine's own position and a huge scrap balance.
+  Object.assign(me.state, { x: 120, y: 0, z: 120, spawnProt: 0 });
+  me.survival.scrap = 0;
+  const forged = buyVending(h.match, me, {
+    matchId: h.match.matchId, requestId: 1, machineId: 'vending_perks', itemId: 'overclock',
+    cost: 0, scrap: 99999, perks: 0, player: mate.id, x: 7.5, y: 0, z: 10.5,
+  }, conn);
+  assert.equal(forged.code, 'range', "the server reads its own position, never the message's");
+  assert.equal(me.survival.scrap, 0, 'the forged scrap balance grants nothing');
+  // In range with a forged price, perk mask and buyer: the catalogue price is charged, only its own bit granted.
+  atPerksMachine(h, a, 1000);
+  const paid = buyVending(h.match, me, {
+    matchId: h.match.matchId, requestId: 2, machineId: 'vending_perks', itemId: 'titan_tonic',
+    cost: 0, perks: PERK_BIT.OVERCLOCK, player: mate.id,
+  }, conn);
+  assert.equal(paid.code, 'ok');
+  assert.equal(me.survival.scrap, 600, 'the catalogue price (400), not the forged one');
+  assert.ok((me.state.perks & PERK_BIT.TITAN_TONIC) !== 0);
+  assert.equal(me.state.perks & PERK_BIT.OVERCLOCK, 0, 'the forged perk mask grants nothing');
+  assert.equal(mate.survival?.scrap ?? 0, 0, "nobody else's ledger is charged");
+});
+
 test('perk modifiers: overclock interval/reload, phantom speed (not crawling), titan ceiling', async () => {
   assert.equal(fireIntervalFor(WEAPONS.kr7, PERK_BIT.OVERCLOCK), WEAPONS.kr7.fireInterval * 0.68);
   assert.equal(fireIntervalFor(WEAPONS.kr7, 0), WEAPONS.kr7.fireInterval);
