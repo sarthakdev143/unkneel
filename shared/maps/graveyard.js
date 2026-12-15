@@ -160,6 +160,68 @@ export function build() {
   b.box([-0.09, 0, 25.92], [0.09, 3.2, 26.08], 'metal_plate'); // gate lamp post
   b.light([0, 3.35, 26], { color: 0xffc48a, intensity: 75, range: 13, fixture: 'lantern' });
 
+  // ---- Dressing (phase b, brief §3.5): deterministic scatter, both builds agree ----
+  const hash01 = (n) => { let x = (n * 2654435761) >>> 0; x ^= x >>> 15; x = (x * 2246822519) >>> 0; x ^= x >>> 13; return (x >>> 0) / 4294967296; };
+  const roofed = [[-9, -13, 9, 7], [-29, -29, -17, -19], [14, -13, 29, 7], [18, -27, 28, -19], [29, -24, 31.5, -20], [-10, -28, 10, -18]];
+  const inRoofed = (x, z) => roofed.some(([a, b2, c, d]) => x >= a && x <= c && z >= b2 && z <= d);
+  let bushN = 0;
+  for (let i = 0; bushN < 105 && i < 700; i++) {
+    const x = -30 + hash01(i * 3 + 1) * 60;
+    const z = -30 + hash01(i * 3 + 2) * 60;
+    if (inRoofed(x, z)) continue;
+    b.prop('bush', x, 0, z, Math.floor(hash01(i * 3 + 3) * 360));
+    bushN++;
+  }
+  for (let i = 0; i < 18; i++) {
+    b.prop('traffic_cone', -2.9, 0, 11 + i * 0.95, Math.floor(hash01(i * 5 + 31) * 360));
+    b.prop('traffic_cone', 2.9, 0, 11.47 + i * 0.95, Math.floor(hash01(i * 5 + 37) * 360));
+  }
+  for (let i = 0; i < 6; i++) {
+    const z = -16 + i * 8 + (hash01(i * 7 + 41) - 0.5) * 2;
+    b.prop('rubble_pile', -30.2, 0, z, Math.floor(hash01(i * 7 + 43) * 4) * 90);
+    b.prop('rubble_pile', 30.2, 0, z + 4, Math.floor(hash01(i * 7 + 47) * 4) * 90);
+    b.prop('rubble_pile', -24 + i * 9.6, 0, -30.2, Math.floor(hash01(i * 7 + 53) * 4) * 90);
+  }
+  for (const [x, z, yaw] of [[-27, -11, 0], [-19, 4, 90], [-26, 7, 0], [-14, -14, 180], [-30, 2, 90], [-15, -11, 0]]) b.prop('dead_tree', x, 0, z, yaw);
+  // Corner stacks and clusters (cover at lane edges, never narrowing a passage).
+  b.prop('crate_wood_l', -8.2, 0, -12); b.prop('crate_wood_l', 7.8, 0, -11.8);
+  b.prop('barrel', -8, 0, 5.8, 0, { variant: 'rust' }); b.prop('barrel', 8, 0, 5.8, 0, { variant: 'blue' });
+  b.prop('crate_wood_l', -28.2, 0, -20.2); b.prop('barrel', -18.2, 0, -28.2, 0, { variant: 'olive' });
+  b.prop('crate_wood_l', 14.9, 0, -6.5); b.prop('crate_wood_l', 28, 0, 2);
+  b.prop('barrel', 20.5, 0, 6, 0, { variant: 'rust' }); b.prop('barrel', 22.5, 0, -12, 0, { variant: 'blue' });
+  b.prop('barrel', 29.5, 0, -17.5, 0, { variant: 'olive' }); b.prop('barrel', 17.5, 0, -17, 0, { variant: 'red' });
+  b.prop('crate_wood_m', 12, 0, 12); b.prop('crate_wood_m', -14, 0, 20);
+  b.prop('barrel', 13, 0, 17, 0, { variant: 'rust' }); b.prop('barrel', -13, 0, 17, 0, { variant: 'blue' });
+  b.prop('crate_wood_m', -9, 2, -19); b.prop('crate_wood_m', 9, 2, -19);
+  b.prop('barrel', 9, 2, -21, 0, { variant: 'rust' });
+  b.prop('barrel', -4.6, 0, 28, 0, { variant: 'rust' }); b.prop('barrel', 4.6, 0, 28, 0, { variant: 'olive' });
+  b.prop('crate_wood_m', -13, 0, -12); b.prop('crate_wood_m', -29, 0, 8);
+  // Ground wear across the lot (terrace top gets its own few at y=2); wall pieces last.
+  const GROUND_DECALS = ['oil_stain', 'crack', 'tyre_marks', 'puddle', 'patch', 'scorch', 'sand_drift', 'photo_patch'];
+  let dn = 0;
+  for (let gx = -30; gx <= 30; gx += 3) {
+    for (let gz = -30; gz <= 30; gz += 3) {
+      const h1 = hash01(dn * 7 + 11);
+      dn++;
+      if (h1 < 0.42) continue;
+      const x = gx + (hash01(dn * 13 + 5) - 0.5) * 1.6;
+      const z = gz + (hash01(dn * 17 + 3) - 0.5) * 1.6;
+      if (x > -10.5 && x < 10.5 && z > -28.5 && z < -17.5) continue; // terrace solid footprint
+      b.decal(GROUND_DECALS[dn % GROUND_DECALS.length], [x, 0.02, z], { size: [1.1 + hash01(dn * 19 + 7) * 1.6, 1.1 + hash01(dn * 23 + 13) * 1.4], rot: Math.floor(hash01(dn * 29 + 17) * 360) });
+    }
+  }
+  for (let i = 0; i < 10; i++) {
+    b.decal(GROUND_DECALS[i % GROUND_DECALS.length], [-8 + i * 1.8 + (hash01(i * 7 + 61) - 0.5), 2.02, -26 + hash01(i * 11 + 67) * 6], { size: [1.4, 1.2], rot: Math.floor(hash01(i * 13 + 71) * 360) });
+  }
+  b.decal('stencil_text', [0, 2.1, 6.84], { normal: [0, 0, -1], size: [4, 1.2], text: 'CHAPEL' });
+  b.decal('stencil_text', [0, 0.03, 24], { size: [4, 1.5], text: 'GATE' });
+  b.decal('stencil_text', [23, 0.03, -16], { size: [4, 1.2], text: 'KEEPER' });
+  b.decal('poster', [13.84, 1.8, -6], { normal: [-1, 0, 0], size: [3, 1.8], text: 'CRYPTS' });
+  b.decal('graffiti', [23, 1.6, -18.84], { normal: [0, 0, 1], size: [3, 1.5] });
+  b.decal('water_stain', [-8.84, 2, -8], { normal: [1, 0, 0], size: [1, 2.2] });
+  b.decal('water_stain', [-8.84, 2, 3], { normal: [1, 0, 0], size: [1, 2.2] });
+  b.decal('rust_streak', [21.34, 1.8, 2], { normal: [-1, 0, 0], size: [1, 2.4] });
+
   // ---- Vending cabinets (anchors are the shared VENDING_MACHINES table) ----
   b.box([8.3, 0, 9.95], [9.4, 2.1, 11.05], 'metal_plate'); // perks (7.5,0,10.5)
   b.box([-9.4, 0, 18.95], [-8.3, 2.1, 20.05], 'metal_plate'); // arsenal (-7.5,0,19.5)

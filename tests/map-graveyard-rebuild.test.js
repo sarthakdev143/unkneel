@@ -52,6 +52,12 @@ test('bell terrace is solid to the ground at y=2 (no crawlspace underneath)', ()
   assert.ok(slab, 'a solid terrace slab covers the boss arena to y=2');
 });
 
+test('density floors (brief D-1): props >= 200, decals >= 220, solids <= 1200', () => {
+  assert.ok(map.props.length >= 200, `props ${map.props.length} >= 200`);
+  assert.ok(map.decals.length >= 220, `decals ${map.decals.length} >= 220`);
+  assert.ok(map.solids.length <= 1200, `solids ${map.solids.length} <= 1200`);
+});
+
 test('spawns: 8 survivor, 16 director anchors, >=16 ffa', () => {
   assert.equal(map.spawns.alpha.length, 8);
   assert.equal(map.spawns.bravo.length, 16);
