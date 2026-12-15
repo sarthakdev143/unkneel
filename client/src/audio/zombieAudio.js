@@ -53,8 +53,12 @@ export function createZombieAudio(deps) {
     const clip = CLIP_BY_CUE[name];
     if (!clip) return;
     const [id, gain, rate] = clip;
-    if (name === 'nuke') playFlat(id, gain, rate);
-    else playAt(id, cue.x, cue.y, cue.z, gain, rate);
+    if (name === 'nuke') {
+      // Layered, not Hydra's single frag: the far sub under the crack (brief A-2 until a
+      // dedicated zmb:nuke_blast recording lands).
+      playFlat(id, gain, rate);
+      playFlat('explosion:frag_far', 0.9, 0.65);
+    } else playAt(id, cue.x, cue.y, cue.z, gain, rate);
   }
 
   return {

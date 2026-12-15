@@ -74,7 +74,10 @@ test('cues: shriek comes from the actor, the nuke flat, the wave bell rings once
   assert.equal(ats.at(-1).rec.id, 'sting:announce');
   assert.equal(ats.at(-1).x, -4);
   cue('nuke');
-  assert.equal(flats.at(-1).rec.id, 'explosion:frag');
+  assert.deepEqual(flats.slice(-2).map((f) => f.rec.id), ['explosion:frag', 'explosion:frag_far'], 'nuke layers the far sub under the crack, flat');
+  cue('hydra_hit', 3);
+  assert.equal(ats.at(-1).rec.id, 'explosion:frag', 'hydra hit stays the single positioned frag');
+  assert.equal(ats.at(-1).x, 3);
   // The bell rings once at wave entry — the intermission counting down to zero — wave 1
   // included; a held wave never re-rings it.
   ref.current = { enemies: [], waveInfo: { wave: 1, intermissionMs: 12000 } };
