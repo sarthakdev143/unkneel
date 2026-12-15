@@ -135,18 +135,25 @@ test('hit from behind: a recruit knows where from only after its hurtDelay, and 
   assert.ok(mean > (8 * Math.PI) / 180, `and not exactly (mean ${((mean * 180) / Math.PI).toFixed(0)} degrees off)`);
 });
 
-test('hit from behind: a veteran knows where from at once and exactly; a regular in between', () => {
+test('hit from behind: a veteran knows where from almost at once, slightly roughly; a regular in between', () => {
+  const v = getSkill('veteran');
+  const r = getSkill('regular');
+  const c = getSkill('recruit');
+  assert.ok(v.hurtDelay > 0 && v.hurtDelay + v.hurtDelayRand < r.hurtDelay + r.hurtDelayRand, 'veteran: fast, not free');
+  assert.ok(v.hurtError > 0 && v.hurtError < r.hurtError && r.hurtError < c.hurtError, 'veteran: smallest error, never exact');
   const sen = hurtSenses('veteran', 3);
   sen.hurt(9, 0, 1.6, 20, 1000, 0, 0);
-  assert.equal(sen.alertKind, ALERT.DAMAGE, 'at once');
-  assert.equal(sen.alertX, 0);
-  assert.equal(sen.alertZ, 20);
-  assert.equal(sen.hurtKnownAt, 1000);
-  const r = getSkill('regular');
-  const v = getSkill('veteran');
-  const c = getSkill('recruit');
-  assert.ok(v.hurtDelay === 0 && v.hurtDelayRand === 0 && v.hurtError === 0, 'veteran: as before');
-  assert.ok(r.hurtDelay > 0 && r.hurtDelay + r.hurtDelayRand < c.hurtDelay + c.hurtDelayRand && r.hurtError > 0 && r.hurtError < c.hurtError, 'regular: in between');
+  assert.equal(sen.attackerId, 9, 'it feels the hit at once');
+  assert.equal(sen.alertKind, ALERT.NONE, 'but direction is not known instantly');
+  let knownAt = 0;
+  for (let t = 1000; t <= 1400 && !knownAt; t += 1000 / 60) {
+    sen.update(ME, t, Math.round(t / 16), 0, 0, false, 0);
+    if (sen.alertKind === ALERT.DAMAGE) knownAt = t;
+  }
+  assert.ok(knownAt >= 1000 + v.hurtDelay * 1000 - 1 && knownAt <= 1000 + (v.hurtDelay + v.hurtDelayRand) * 1000 + 20, `known after ${(knownAt - 1000).toFixed(0)} ms`);
+  const err = Math.abs(Math.atan2(sen.alertX, sen.alertZ));
+  assert.ok(err <= v.hurtError + 1e-6, 'never more than hurtError off');
+  assert.ok(Math.abs(Math.hypot(sen.alertX, sen.alertZ) - 20) < 1e-3, 'at the right distance');
 });
 
 // ---- grenades: only the ones it saw or heard.

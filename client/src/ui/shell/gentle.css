@@ -129,10 +129,21 @@
 .sh-gentle__level--scroll {
   position: relative;
   overflow-y: auto;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bl-color-hairline) transparent;
   overscroll-behavior: contain;
 }
 .sh-gentle__level--scroll::-webkit-scrollbar {
+  width: 3px;
+}
+.sh-gentle__level--scroll::-webkit-scrollbar-track,
+.sh-gentle__level--scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.sh-gentle__level--scroll::-webkit-scrollbar-thumb {
+  background: var(--bl-color-hairline);
+}
+.sh-gentle__level--scroll::-webkit-scrollbar-button {
   display: none;
 }
 .sh-gentle__head.is-new,
@@ -343,10 +354,21 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bl-color-hairline) transparent;
   overscroll-behavior: contain;
 }
 .sh-gentle__win::-webkit-scrollbar {
+  width: 3px;
+}
+.sh-gentle__win::-webkit-scrollbar-track,
+.sh-gentle__win::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.sh-gentle__win::-webkit-scrollbar-thumb {
+  background: var(--bl-color-hairline);
+}
+.sh-gentle__win::-webkit-scrollbar-button {
   display: none;
 }
 .sh-gentle__win.is-clip-b {
