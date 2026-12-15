@@ -1,0 +1,32 @@
+# UNKNEEL on Cloudflare Workers + Durable Objects (Free plan).
+# The game server (server/ + shared/) runs inside the GameRoom Durable Object;
+# the built client (../dist) is served from Workers Static Assets by the same Worker,
+# so the client keeps connecting to wss://<same host>/ws.
+name = "fps-server"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+# server/ modules import node:crypto (randomUUID in match.js, randomFillSync in
+# connection.js); the nodejs_compat flag provides those on Workers.
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "../dist"
+binding = "ASSETS"
+# The Worker always runs first (for /ws routing and index token filling);
+# without this, matching assets are served directly and the Worker never sees them.
+run_worker_first = true
+# Unknown paths serve the client (its router takes over), like server/static.js.
+not_found_handling = "single-page-application"
+
+[durable_objects]
+bindings = [{ name = "GAME_ROOM", class_name = "GameRoom" }]
+
+# SQLite-backed Durable Objects are the only kind the Free plan can create.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameRoom"]
+
+# Optional: analytics ids filled into index.html, like GA_ID/CLARITY_ID on the Node server.
+# [vars]
+# GA_ID = ""
+# CLARITY_ID = ""
