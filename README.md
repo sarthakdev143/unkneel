@@ -228,27 +228,33 @@ For a game that is open to strangers, start the server with `TRUST_PROXY=1` (see
 so the limits and kicks apply per player. Either way the invite link's preview (picture and
 title in WhatsApp or Discord) points at the tunnel's `https://` address.
 
-#### A link that never changes, free (Cloudflare Pages + quick tunnel)
+#### A link that never changes, free (Cloudflare + a named tunnel)
 
-A quick tunnel's address changes every time it starts. `npm run public` keeps one fixed address
-instead, `https://unkneel.pages.dev`, with no domain and no cost:
+`npm run public` keeps one fixed address, `https://unkneel.pages.dev`, with no domain and no
+cost. The path in is a **named** Cloudflare tunnel (created once, run by the `cloudflared`
+connector service): players → Pages (`_worker.js` proxies to the Worker) → the workers.dev
+Worker → a Workers VPC service pinned to `127.0.0.1:3000` through that tunnel → the game
+server. The address never rotates, so a PC or tunnel restart needs no redeploy (an account-less
+quick tunnel mints a new hostname per start, and a deployed Worker naming a dead one takes
+everybody down — that is why this link does not use one).
 
-1. Install `cloudflared` (put `cloudflared.exe` in your user folder or on `PATH`, or set
-   `CLOUDFLARED=<path>`).
+1. Create the named tunnel once and run its connector: `cloudflared tunnel create unkneel`
+   (or any name; `TUNNEL_NAME` to choose another), then install it as a service
+   (`cloudflared service install`) so it starts with the PC.
 2. In `.env` at the repo root: `CLOUDFLARE_API_TOKEN` (an account token with **Cloudflare Pages:
-   Edit** and **Workers Scripts: Edit**) and `CLOUDFLARE_ACCOUNT_ID`.
+   Edit**, **Workers Scripts: Edit** and the tunnel/VPC permissions) and `CLOUDFLARE_ACCOUNT_ID`.
 3. Start the game behind it: `TRUST_PROXY=1 PROXY_HOPS=2 npm run play`, and in a second terminal
    `npm run public`.
 
-`npm run public` starts a quick tunnel to `localhost:3000` (`PORT` to change) and deploys a small
-forwarding script (`_worker.js`) to a Pages project (`PAGES_PROJECT`, default `unkneel`, created on
-first use) and the same code as a Worker (`WORKER_NAME`, default `unkneel`, at
-`unkneel.<your-subdomain>.workers.dev`, so older links keep working). Pages are served through it,
-named after the address players used, and the game's WebSocket goes straight to the tunnel (the
-page names it, CONTRACT 4), so play skips the extra hop. Both are redeployed whenever the tunnel
-restarts, and a tunnel that stops answering three health checks in a row is restarted. While the
-PC or the server is down the link shows "UNKNEEL is restarting". The free plans allow 100,000
-requests a day; a WebSocket counts once, however long the match.
+`npm run public` deploys the Worker (`WORKER_NAME`, default `unkneel`, at
+`unkneel.<your-subdomain>.workers.dev`, so older links keep working) with its VPC service
+binding (`VPC_SERVICE_NAME`, default `unkneel-live`) and a forwarding script (`_worker.js`) to a
+Pages project (`PAGES_PROJECT`, default `unkneel`, created on first use). Both front doors are
+named after the address players used, and the game's WebSocket rides the same path. The loop
+retries until the tunnel connector is connected, redeploys the path if the public health check
+fails three times while the local server answers (healing drift), and stops at "UNKNEEL is
+restarting" while the PC or the server is down. The free plans allow 100,000 requests a day;
+a WebSocket counts once, however long the match.
 
 ### Docker
 

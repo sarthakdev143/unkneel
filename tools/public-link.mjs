@@ -1,53 +1,55 @@
 // A stable public address for the game on this PC, free, with no domain:
 //
-//   players -> https://unkneel.pages.dev                 (a Pages project, fixed address: the one to share)
-//              https://<worker>.<subdomain>.workers.dev  (the same code as a Worker, for links already out)
-//           -> https://<random>.trycloudflare.com          (a Cloudflare quick tunnel, new each start)
-//           -> http://localhost:PORT                        (npm run play)
+//   players -> https://unkneel.pages.dev                  (a Pages project: proxies to the Worker below)
+//              https://<worker>.<subdomain>.workers.dev   (a Worker with a VPC service binding)
+//           -> Workers VPC service -> named tunnel -> http://127.0.0.1:PORT (the game server)
 //
-// The Worker forwards every request, WebSockets included, and names the address players used
-// (X-Forwarded-Host / -Proto / -For), so start the server with TRUST_PROXY=1 PROXY_HOPS=2.
-// The tunnel's hostname is never published in a page (no <meta name="unkneel-server">): the
-// client connects to its own pages.dev/workers.dev host at /ws and this Worker proxies the
-// upgrade, overwriting any spoofed X-Forwarded-For with CF-Connecting-IP (CONTRACT 4).
-// Each time the tunnel starts this script re-deploys the Worker with the tunnel's new address,
-// and it restarts the tunnel if it ever stops.
+// The named tunnel (created once with `cloudflared tunnel create`, run by the Cloudflare
+// service on this PC) is the only way in, and its address never changes: a PC or tunnel restart
+// needs no redeploy and no new hostname. (The account-less quick tunnel this used before minted
+// a random *.trycloudflare.com per start; when a restart left the deployed Worker naming a dead
+// hostname, every player got the Worker's 503. That rotation is what this design removes.)
+// The VPC service (ensureVpcService) pins the Worker to 127.0.0.1:PORT through that tunnel.
+//
+// Both front doors forward every request, WebSockets included, and name the address players used
+// (X-Forwarded-Host / -Proto / -For), so start the server with TRUST_PROXY=1 PROXY_HOPS=2. The
+// Worker overwrites any spoofed X-Forwarded-For with CF-Connecting-IP (CONTRACT 4); the server
+// reads the chain from the right, clamping a shorter chain to its whole list.
 //
 // The Pages deployment also holds the build's static files (tools/pages-assets.mjs), so they come
 // from Cloudflare's edge instead of the laptop's Wi-Fi: hashed build files, models, art, audio,
-// fonts, icons. Pages, the API, the socket and anything the server fills in still come through the
-// tunnel, and so does any file the edge does not hold (CONTRACT 4). The script watches dist/: when
-// a ship rewrites it, the plain forwarder goes out at once (no file of the old build is served next
-// to the new server), and once the new build is served and uploaded, a deployment with its files.
-// Deployments go through one queue, always to the newest tunnel; uploads never hold them up, so a
-// tunnel restart goes out at once. While an upload fails the plain forwarder stays live (everything
-// through the tunnel, as before) and the tries back off, then stop (createFrontDoor).
+// fonts, icons. Pages, the API, the socket and anything the server fills in still come through
+// the Worker, and so does any file the edge does not hold (CONTRACT 4). The script watches dist/:
+// when a ship rewrites it, the plain forwarder goes out at once (no file of the old build is
+// served next to the new server), and once the new build is served and uploaded, a deployment
+// with its files. Deployments go through one queue; uploads never hold them up. While an upload
+// fails the plain forwarder stays live (everything through the Worker, as before) and the tries
+// back off, then stop (createFrontDoor). A watchdog redeploys the Worker if the public health
+// check fails while the local server answers (config drift heals itself).
 //
-//   node tools/public-link.mjs            (PORT, WORKER_NAME, PAGES_PROJECT, PAGES_BRANCH, CLOUDFLARED from the environment;
+//   node tools/public-link.mjs            (PORT, WORKER_NAME, PAGES_PROJECT, PAGES_BRANCH,
+//                                         TUNNEL_NAME, VPC_SERVICE_NAME from the environment;
 //                                         PAGES_BRANCH other than main: a preview, to try this whole loop on another tunnel)
-//   node tools/public-link.mjs --deploy-pages --branch <name> --origin https://<x>.trycloudflare.com --dist <dir>
+//   node tools/public-link.mjs --deploy-pages --branch <name> --dist <dir>
 //       one deployment of the Pages project and exit: a preview at https://<name>.<project>.pages.dev,
-//       or (--branch main, deliberately) production
+//       or (--branch main, deliberately) production. The Worker/VPC end is ensured first (idempotent).
 //
-// Needs cloudflared (on PATH, in %USERPROFILE%\cloudflared.exe, or CLOUDFLARED=<path>) and, in
-// .env at the repo root, CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (the CLOUDFARE_ spelling
-// is accepted too). The token needs Workers Scripts: Edit. Secrets are never printed.
+// Needs the named tunnel's connector running (`cloudflared service install` + `tunnel run`, or
+// the connector already installed) and, in .env at the repo root, CLOUDFLARE_API_TOKEN and
+// CLOUDFLARE_ACCOUNT_ID (the CLOUDFARE_ spelling is accepted too). The token needs Workers
+// Scripts: Edit and the tunnel/VPC read-write permissions. Secrets are never printed.
 
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyPriority } from '../server/priority.js';
 import { MIME_TYPES } from '../server/static.js';
 import { EDGE_CACHE, edgeRoute, distVersion, collectAssets, uploadAssets, apiPathForLog } from './pages-assets.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const API = 'https://api.cloudflare.com/client/v4';
 const API_TIMEOUT_MS = 60_000;
-const RESTART_MS = 5000;
-/** Tunnel health checks: how often, how long each may take, how many failures in a row restart it. */
+/** Health checks: how often, how long each may take, how many failures in a row redeploy the Worker. */
 const HEALTH_EVERY_MS = 60_000;
 const HEALTH_TIMEOUT_MS = 15_000;
 const HEALTH_FAILS = 3;
@@ -59,18 +61,14 @@ const RETRY_CAP_MS = 30 * 60_000;
 const UPLOAD_TRIES = 6;
 
 /**
- * A quick tunnel's address: hyphen-joined random words. Never api.trycloudflare.com, which a failed
- * request for a tunnel names in the line cloudflared prints before it exits.
+ * The address Pages proxies to: the workers.dev Worker (its name and the account's subdomain).
+ * Anything else would make the Pages project an open proxy to an arbitrary host.
  */
-const QUICK_TUNNEL = /^https:\/\/[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com$/;
+const WORKER_TARGET = /^https:\/\/[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*\.workers\.dev$/;
 
-/** The quick tunnel's address in a line of cloudflared's log, or null. @param {string} line */
-export function parseTunnelUrl(line) {
-  for (const m of String(line || '').matchAll(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/gi)) {
-    const url = m[0].toLowerCase();
-    if (QUICK_TUNNEL.test(url)) return url;
-  }
-  return null;
+/** A Pages branch name (''/spaces/specials would deploy somewhere unintended). @param {string} branch */
+export function assertBranch(branch) {
+  if (!/^[a-z0-9][a-z0-9-]{0,27}$/i.test(branch || '')) throw new Error(`not a branch name: ${branch}`);
 }
 
 /**
@@ -116,52 +114,38 @@ async function edgeFile(request, env, url) {
 }
 
 /**
- * The Worker's source: forward everything to `origin`, keeping the method, body and headers
- * (a WebSocket upgrade passes straight through the fetch below), and say which address the
- * player used. With `edge` (the Pages deployment that holds the static files) those come
- * from the edge first (edgeFile returns null for an Upgrade, so /ws always forwards).
+ * The forwarding core both front doors share, as generated source. `base` is the URL the request
+ * path is resolved against ('http://guest.internal' through the VPC binding, whose configured
+ * host:port always routes; the workers.dev address from Pages, checked below), and `invoke` is
+ * the fetch call that reaches the game server. A path is never resolved against `base` unchecked:
+ * "//host/x" would be a protocol-relative reference to another host (and "/\host" parses the
+ * same), so such paths are refused and the resolved origin is verified.
  *
- * X-Forwarded-For trust basis (PROXY_HOPS=2, CONTRACT 4): the browser cannot spoof its
- * counted address on this path. CF-Connecting-IP is set by Cloudflare's edge from the real
- * peer; the Worker overwrites X-Forwarded-For with it (deleting it when absent, so a
- * client-supplied value never survives), then the tunnel edge appends the Cloudflare edge
- * IP it sees on the Worker's subrequest. The server receives [clientIP, edgeIP] and
- * PROXY_HOPS=2 picks clientIP. The page never names the tunnel, so its hostname is not
- * published; it is rotated on every tunnel restart (the old hostname dies with the tunnel).
- * @param {string} origin https://<random>.trycloudflare.com
- * @param {{edge?: boolean}} [opts]
+ * X-Forwarded-For trust basis (PROXY_HOPS=2, CONTRACT 4): CF-Connecting-IP is set by Cloudflare's
+ * edge from the real peer; the front door overwrites X-Forwarded-For with it (deleting it when
+ * absent, so a client-supplied value never survives). The server reads the chain from the right
+ * and clamps a shorter chain to its whole list (server/address.js), so the counted address is
+ * the real client IP whether or not the tunnel appends its own entry. No page ever names an
+ * internal address: the client connects to its own host's /ws and the upgrade is proxied here.
+ * @param {{base: string, invoke: string, checkOrigin?: boolean, urlDeclared?: boolean}} opts
  */
-export function workerSource(origin, { edge = false } = {}) {
-  if (!QUICK_TUNNEL.test(origin)) throw new Error(`not a quick tunnel address: ${origin}`);
-  return `// Generated by tools/public-link.mjs: forwards the game to the tunnel on the owner's PC.
-const ORIGIN = ${JSON.stringify(origin)};
-${edge ? edgeSource() : ''}export default {
-  async fetch(request${edge ? ', env' : ''}) {
-    const url = new URL(request.url);
-    // The tunnel and nothing else. A path is never resolved against ORIGIN: "//host/x" would be a
-    // protocol-relative reference to another host (and "/\\host" parses the same). Such paths are
-    // refused; any other path and query are set on a copy of ORIGIN, which keeps its host.
+function forwardSource({ base, invoke, checkOrigin = false, urlDeclared = false }) {
+  return `${urlDeclared ? '' : '    const url = new URL(request.url);\n'}    // The game server and nothing else. A path is never resolved against the base unchecked.
     const refuse = () => new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
     if (url.pathname.startsWith('//') || url.pathname.includes('\\\\')) return refuse();
-${edge ? '    const file = await edgeFile(request, env, url);\n    if (file) return file;\n' : ''}    const target = new URL(ORIGIN);
-    target.pathname = url.pathname;
-    target.search = url.search;
-    if (target.origin !== ORIGIN) return refuse();
-    const headers = new Headers(request.headers);
+    const target = new URL(url.pathname + url.search, ${JSON.stringify(base)});
+${checkOrigin ? `    if (target.origin !== ${JSON.stringify(base)}) return refuse();\n` : ''}    const headers = new Headers(request.headers);
     headers.set('X-Forwarded-Host', url.host);
     headers.set('X-Forwarded-Proto', 'https');
-    // Overwrite, never append: a browser-supplied X-Forwarded-For is discarded here. The
-    // tunnel edge appends its own entry on the way in, giving [clientIP, edgeIP] (hops=2).
+    // Overwrite, never append: a browser-supplied X-Forwarded-For is discarded here.
     const ip = request.headers.get('CF-Connecting-IP');
     if (ip) headers.set('X-Forwarded-For', ip); else headers.delete('X-Forwarded-For');
     const down = () => new Response('UNKNEEL is restarting. Try again in a minute.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '30', 'Cache-Control': 'no-store' } });
     try {
-      const res = await fetch(target, { method: request.method, headers, body: request.body, redirect: 'manual' });
-      // 52x: Cloudflare could not reach the tunnel (the PC or the game server is down).
+      const res = await ${invoke};
+      // 52x: Cloudflare could not reach the origin (the PC or the game server is down).
       if (res.status >= 520 && res.status <= 530) return down();
       if (!(res.headers.get('Content-Type') || '').includes('text/html')) return res;
-      // Never name the tunnel in the page: the client falls back to this host's /ws and the
-      // upgrade is proxied above, so the tunnel hostname reaches no browser (CONTRACT 4).
       // HTML stays uncached (its origin tokens vary by the host the player reached).
       const page = new Response(res.body, res);
       page.headers.set('Cache-Control', 'no-store');
@@ -171,7 +155,39 @@ ${edge ? '    const file = await edgeFile(request, env, url);\n    if (file) ret
     } catch {
       return down();
     }
-  },
+`;
+}
+
+/**
+ * The workers.dev Worker's source: forward everything to the game server through the VPC service
+ * binding (env.GUEST, pinned to 127.0.0.1:PORT on the named tunnel), WebSocket upgrades included.
+ * Deployed by deployWorker; it never names a tunnel hostname, so there is nothing to rotate.
+ */
+export function vpcWorkerSource() {
+  return `// Generated by tools/public-link.mjs: forwards the game to the server on the owner's PC,
+// through the Workers VPC service on the named tunnel (127.0.0.1:PORT there).
+export default {
+  async fetch(request, env) {
+${forwardSource({ base: 'http://guest.internal', invoke: "env.GUEST.fetch(target, { method: request.method, headers, body: request.body, redirect: 'manual' })" })}  },
+};
+`;
+}
+
+/**
+ * The Pages deployment's _worker.js source: static files the deployment holds come from the edge
+ * first (with `edge`, env.ASSETS; an Upgrade always falls through), everything else is proxied to
+ * the workers.dev Worker at `target`. Pages deployments take no VPC binding, so the Worker is
+ * the one hop that reaches the tunnel.
+ * @param {string} target https://<worker>.<subdomain>.workers.dev
+ * @param {{edge?: boolean}} [opts]
+ */
+export function pagesWorkerSource(target, { edge = false } = {}) {
+  if (!WORKER_TARGET.test(target || '')) throw new Error(`not a workers.dev address: ${target}`);
+  return `// Generated by tools/public-link.mjs: forwards the game to the workers.dev Worker, which reaches
+// the server on the owner's PC through a VPC service on the named tunnel.
+${edge ? edgeSource() : ''}export default {
+  async fetch(request${edge ? ', env' : ''}) {
+${edge ? '    const url = new URL(request.url);\n    const file = await edgeFile(request, env, url);\n    if (file) return file;\n' : ''}${forwardSource({ base: target, invoke: "fetch(target, { method: request.method, headers, body: request.body, redirect: 'manual' })", checkOrigin: true, urlDeclared: edge })}  },
 };
 `;
 }
@@ -205,32 +221,97 @@ async function api(creds, path, init = {}, fetchImpl = fetch) {
   return body.result;
 }
 
-/** Uploads the Worker and turns on its workers.dev address; returns that address. */
-export async function deployWorker(creds, name, origin) {
+/**
+ * The one healthy named tunnel to use: the named one when `name` is given, else the only healthy
+ * tunnel on the account. A named tunnel is created once (`cloudflared tunnel create <name>`) and
+ * its connector run (`cloudflared service install`, then `tunnel run <name>`); this only finds
+ * it. Throws with that guidance when there is nothing unambiguous to use.
+ * @param {{token: string, account: string}} creds @param {string|null} name @param {typeof fetch} [fetchImpl]
+ */
+export async function findNamedTunnel(creds, name, fetchImpl = fetch) {
+  const tunnels = await api(creds, `/accounts/${creds.account}/cfd_tunnel?is_deleted=false`, {}, fetchImpl);
+  const healthy = (tunnels || []).filter((t) => t.status === 'healthy');
+  if (name) {
+    const found = healthy.find((t) => t.name === name);
+    if (found) return found;
+    throw new Error(`named tunnel "${name}" is not connected (healthy: ${healthy.map((t) => t.name).join(', ') || 'none'}); create it with \`cloudflared tunnel create ${name}\` and run its connector (cloudflared service install)`);
+  }
+  if (healthy.length === 1) return healthy[0];
+  if (healthy.length === 0) throw new Error('no healthy named tunnel on the account; create one with `cloudflared tunnel create <name>` and run its connector (cloudflared service install), or set TUNNEL_NAME');
+  throw new Error(`several healthy named tunnels (${healthy.map((t) => t.name).join(', ')}): set TUNNEL_NAME to pick one`);
+}
+
+/**
+ * The VPC service that pins the Worker to 127.0.0.1:port through the named tunnel: found by name
+ * (its port verified, so a stale service can never silently point at another program), else
+ * created. Reaching an existing healthy service needs no API write at all.
+ * @param {{token: string, account: string}} creds
+ * @param {{name: string, port: number, tunnelId: string}} want
+ * @param {typeof fetch} [fetchImpl]
+ * @returns {Promise<string>} the service_id
+ */
+export async function ensureVpcService(creds, { name, port, tunnelId }, fetchImpl = fetch) {
+  const path = `/accounts/${creds.account}/connectivity/directory/services`;
+  const services = await api(creds, path, {}, fetchImpl);
+  const found = (services || []).find((s) => s.name === name);
+  if (found) {
+    if (found.type !== 'http' || found.http_port !== port) {
+      throw new Error(`VPC service "${name}" exists but points at ${found.type}${found.http_port ? ` port ${found.http_port}` : ''}, not http port ${port}; delete it in the dashboard/API or set VPC_SERVICE_NAME to a fresh name`);
+    }
+    return found.service_id;
+  }
+  const created = await api(creds, path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, type: 'http', http_port: port, host: { ipv4: '127.0.0.1', network: { tunnel_id: tunnelId } } }),
+  }, fetchImpl);
+  if (!created?.service_id) throw new Error(`creating VPC service "${name}" returned no service_id`);
+  return created.service_id;
+}
+
+/** Uploads the Worker (with its VPC service binding) and turns on its workers.dev address; returns that address. */
+export async function deployWorker(creds, name, serviceId, fetchImpl = fetch) {
   const form = new FormData();
-  form.append('metadata', new Blob([JSON.stringify({ main_module: 'worker.js', compatibility_date: '2025-01-01' })], { type: 'application/json' }));
-  form.append('worker.js', new Blob([workerSource(origin)], { type: 'application/javascript+module' }), 'worker.js');
-  await api(creds, `/accounts/${creds.account}/workers/scripts/${name}`, { method: 'PUT', body: form });
+  form.append('metadata', new Blob([JSON.stringify({
+    main_module: 'worker.js', compatibility_date: '2025-01-01',
+    bindings: [{ type: 'vpc_service', name: 'GUEST', service_id: serviceId }],
+  })], { type: 'application/json' }));
+  form.append('worker.js', new Blob([vpcWorkerSource()], { type: 'application/javascript+module' }), 'worker.js');
+  await api(creds, `/accounts/${creds.account}/workers/scripts/${name}`, { method: 'PUT', body: form }, fetchImpl);
   await api(creds, `/accounts/${creds.account}/workers/scripts/${name}/subdomain`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ enabled: true, previews_enabled: false }),
-  });
-  const sub = await api(creds, `/accounts/${creds.account}/workers/subdomain`);
+  }, fetchImpl);
+  const sub = await api(creds, `/accounts/${creds.account}/workers/subdomain`, {}, fetchImpl);
   return `https://${name}.${sub.subdomain}.workers.dev`;
 }
 
 /**
+ * The whole stable path, resolved and deployed: named tunnel -> VPC service -> Worker. Returns
+ * the workers.dev address Pages proxies to. Idempotent: every step reuses what is already right,
+ * so the watchdog can call it again to heal drift.
+ * @param {{token: string, account: string}} creds
+ * @param {{port: number, tunnelName: string|null, serviceName: string, workerName: string}} want
+ * @param {typeof fetch} [fetchImpl]
+ */
+export async function resolveTarget(creds, { port, tunnelName, serviceName, workerName }, fetchImpl = fetch) {
+  const tunnel = await findNamedTunnel(creds, tunnelName, fetchImpl);
+  const serviceId = await ensureVpcService(creds, { name: serviceName, port, tunnelId: tunnel.id }, fetchImpl);
+  return deployWorker(creds, workerName, serviceId, fetchImpl);
+}
+
+/**
  * A deployment of the Pages project. Without a manifest: no static files, every request goes to
- * `_worker.js`, the same forwarding code as the Worker (the plain forwarder). With one (from
+ * `_worker.js`, the same forwarding code as the proxy (the plain forwarder). With one (from
  * uploadAssets): the files it names, and the Worker that serves them from the edge. Branch main is
  * production (<project>.pages.dev); any other is a preview at <branch>.<project>.pages.dev.
- * @param {string} origin
+ * @param {string} target https://<worker>.<subdomain>.workers.dev (see pagesWorkerSource)
  * @param {{manifest?: Record<string, string>|null, branch?: string}} [opts]
  */
-export function pagesDeployForm(origin, { manifest = null, branch = 'main' } = {}) {
-  if (!/^[a-z0-9][a-z0-9-]{0,27}$/i.test(branch)) throw new Error(`not a branch name: ${branch}`);
-  const source = workerSource(origin, { edge: Boolean(manifest) });
+export function pagesDeployForm(target, { manifest = null, branch = 'main' } = {}) {
+  assertBranch(branch);
+  const source = pagesWorkerSource(target, { edge: Boolean(manifest) });
   const form = new FormData();
   form.append('manifest', manifest ? JSON.stringify(manifest) : '{}');
   form.append('branch', branch);
@@ -257,10 +338,10 @@ export async function prepareAssets(creds, project, distDir, { fetchImpl = fetch
  * One deployment of the Pages project (created on first use), and nothing else: no reading, no
  * upload. With `manifest` (from prepareAssets) the deployment holds those files and the Worker
  * serves them from the edge; without, it is the plain forwarder. Returns its addresses.
- * @param {{token: string, account: string}} creds @param {string} project @param {string} origin
+ * @param {{token: string, account: string}} creds @param {string} project @param {string} target
  * @param {{manifest?: Record<string, string>|null, branch?: string, fetchImpl?: typeof fetch}} [opts]
  */
-export async function deployPages(creds, project, origin, { manifest = null, branch = 'main', fetchImpl = fetch } = {}) {
+export async function deployPages(creds, project, target, { manifest = null, branch = 'main', fetchImpl = fetch } = {}) {
   const base = `/accounts/${creds.account}/pages/projects`;
   let info = await api(creds, `${base}/${project}`, {}, fetchImpl).catch(() => null);
   if (!info) {
@@ -268,7 +349,7 @@ export async function deployPages(creds, project, origin, { manifest = null, bra
     // let the deployment itself say if the project is really missing.
     info = await api(creds, base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: project, production_branch: 'main' }) }, fetchImpl).catch(() => null);
   }
-  const result = await api(creds, `${base}/${project}/deployments`, { method: 'POST', body: pagesDeployForm(origin, { manifest, branch }) }, fetchImpl);
+  const result = await api(creds, `${base}/${project}/deployments`, { method: 'POST', body: pagesDeployForm(target, { manifest, branch }) }, fetchImpl);
   const host = info?.subdomain || `${project}.pages.dev`;
   // A preview's own address (Pages lower-cases the branch for it); main is production's.
   const url = branch === 'main' ? `https://${host}` : `https://${branch.toLowerCase()}.${host}`;
@@ -299,23 +380,26 @@ export function retryDelay(fails, baseMs = RETRY_BASE_MS, capMs = RETRY_CAP_MS) 
 }
 
 /**
- * The two front doors and what they hold, kept by main() while the tunnel runs.
- * - Deployments (quick requests) go through one queue, in order, each naming the newest tunnel; a
- *   deployment identical to the live one (same tunnel, same files) is skipped.
+ * The Pages front door and what it holds, kept by main() while the link runs. The workers.dev
+ * Worker (the other door) is deployed once by resolveTarget: its address never changes, so only
+ * Pages needs managing here.
+ * - Deployments go through one queue, in order, each naming the target; a deployment identical
+ *   to the live one (same target, same files) is skipped.
  * - Uploads (slow) run outside that queue, one at a time, so nothing ever waits on one.
- * - `tunnelUp(url)`: a new tunnel. Both doors point at it at once: Pages with the files of an
- *   unchanged build when their manifest is known (the plain forwarder if that deployment fails),
- *   otherwise the plain forwarder, the files following from the polls.
+ * - `up(target)`: the doors go live at the target: Pages with the files of an unchanged build
+ *   when their manifest is known (the plain forwarder if that deployment fails), otherwise the
+ *   plain forwarder, the files following from the polls.
  * - `poll()`: one look at dist/ (distAction). The edge copy is withdrawn as soon as the build
  *   changes; a served build is uploaded, then deployed if the build has not changed meanwhile.
+ *   While nothing has been deployed yet (the boot deployment failed), the plain forwarder is
+ *   retried from the polls, backing off like any failure.
  * - A failure changes nothing that is live (an upload only ever runs while the plain forwarder is
  *   live). The next try waits retryDelay (1 min doubling, at most 30 min); one build's upload is
  *   given up after `uploadTries` failures in a row, in one log line, until the build changes or
  *   public-link restarts.
  * @param {{
  *   prepare: () => Promise<{version: string, manifest: Record<string, string>, files: number, uploaded: number, uploadedBytes: number}|null>,
- *   post: (origin: string, manifest: Record<string, string>|null) => Promise<{url: string, edge: boolean, files: number}>,
- *   deployWorker: (url: string) => Promise<string>,
+ *   post: (target: string, manifest: Record<string, string>|null) => Promise<{url: string, edge: boolean, files: number}>,
  *   version: () => Promise<string|null>,
  *   healthy: () => Promise<boolean>,
  *   now?: () => number,
@@ -323,16 +407,16 @@ export function retryDelay(fails, baseMs = RETRY_BASE_MS, capMs = RETRY_CAP_MS) 
  *   retryBaseMs?: number, retryCapMs?: number, uploadTries?: number,
  * }} deps
  */
-export function createFrontDoor({ prepare, post, deployWorker, version, healthy, now = Date.now, log = console, retryBaseMs = RETRY_BASE_MS, retryCapMs = RETRY_CAP_MS, uploadTries = UPLOAD_TRIES }) {
+export function createFrontDoor({ prepare, post, version, healthy, now = Date.now, log = console, retryBaseMs = RETRY_BASE_MS, retryCapMs = RETRY_CAP_MS, uploadTries = UPLOAD_TRIES }) {
   const state = {
-    /** The newest tunnel: every deployment names it. */
-    origin: /** @type {string|null} */ (null),
-    /** The tunnel the doors point at once a deployment to it worked (the watchdog checks it). */
+    /** The workers.dev address Pages proxies to: every deployment names it. */
+    target: /** @type {string|null} */ (null),
+    /** The target the door is live at once a deployment to it worked (the watchdog checks it). */
     live: /** @type {string|null} */ (null),
     /** The build whose files the live deployment holds (null: the plain forwarder), and their manifest. */
     deployed: /** @type {string|null} */ (null),
     manifest: /** @type {Record<string, string>|null} */ (null),
-    /** The live deployment: its tunnel and files (a deployment just like it is skipped). */
+    /** The live deployment: its target and files (a deployment just like it is skipped). */
     posted: /** @type {string|null} */ (null),
     seen: /** @type {string|null} */ (null),
     /** Backing off: failures in a row for build `failing`, no try before `retryAt`, `gaveUp` on a build's upload. */
@@ -341,11 +425,6 @@ export function createFrontDoor({ prepare, post, deployWorker, version, healthy,
     retryAt: 0,
     gaveUp: /** @type {string|null} */ (null),
     uploading: false,
-    /** The tunnel each door was last deployed to; a door left behind by a failed deployment is moved by the polls, backing off. */
-    pagesAt: /** @type {string|null} */ (null),
-    workerAt: /** @type {string|null} */ (null),
-    repairFails: 0,
-    repairAt: 0,
   };
   let queue = Promise.resolve();
   let queued = 0;
@@ -358,12 +437,11 @@ export function createFrontDoor({ prepare, post, deployWorker, version, healthy,
     return run;
   };
   const filesKey = (manifest) => (manifest ? createHash('sha256').update(JSON.stringify(Object.entries(manifest).sort())).digest('hex') : 'forwarder');
-  /** One Pages deployment naming the newest tunnel (inside the queue); skipped when the live one is the same. */
+  /** One Pages deployment naming the target (inside the queue); skipped when the live one is the same. */
   const deploy = async (manifest, build) => {
-    const key = `${state.origin} ${filesKey(manifest)}`;
-    const out = key === state.posted ? null : await post(/** @type {string} */ (state.origin), manifest);
+    const key = `${state.target} ${filesKey(manifest)}`;
+    const out = key === state.posted ? null : await post(/** @type {string} */ (state.target), manifest);
     state.posted = key;
-    state.pagesAt = state.origin;
     state.deployed = manifest ? build : null;
     state.manifest = manifest;
     return out;
@@ -378,7 +456,7 @@ export function createFrontDoor({ prepare, post, deployWorker, version, healthy,
     if (upload && state.fails >= uploadTries) {
       state.gaveUp = build;
       state.retryAt = 0;
-      log.error(`[public-link] gave up uploading the build's static files after ${state.fails} tries (${err.message}): everything goes through the tunnel until the next build or a restart of public-link`);
+      log.error(`[public-link] gave up uploading the build's static files after ${state.fails} tries (${err.message}): everything goes through the Worker until the next build or a restart of public-link`);
       return;
     }
     const wait = retryDelay(state.fails, retryBaseMs, retryCapMs);
@@ -388,42 +466,6 @@ export function createFrontDoor({ prepare, post, deployWorker, version, healthy,
   const succeeded = () => {
     state.fails = 0;
     state.retryAt = 0;
-  };
-  /**
-   * A door a tunnel restart could not move (its deployment failed) still names the old, dead
-   * tunnel: move it (Pages as the plain forwarder; the files follow from the polls), backing off
-   * like any failure. Runs inside the queue at each poll, never behind an upload.
-   */
-  const repair = async () => {
-    const url = state.origin;
-    if (!url || (state.pagesAt === url && state.workerAt === url) || now() < state.repairAt) return;
-    let failure = null;
-    if (state.pagesAt !== url) {
-      try {
-        const out = await deploy(null, null);
-        if (out) log.log(`[public-link] moved ${out.url} to the tunnel ${url} (${describe(out)})`);
-      } catch (err) {
-        failure = err;
-      }
-    }
-    if (state.workerAt !== url) {
-      try {
-        log.log(`[public-link] moved ${await deployWorker(url)} to the tunnel ${url}`);
-        state.workerAt = url;
-      } catch (err) {
-        failure = failure || err;
-      }
-    }
-    if (state.pagesAt === url || state.workerAt === url) state.live = url;
-    if (!failure) {
-      state.repairFails = 0;
-      state.repairAt = 0;
-      return;
-    }
-    state.repairFails++;
-    const wait = retryDelay(state.repairFails, retryBaseMs, retryCapMs);
-    state.repairAt = now() + wait;
-    log.error(`[public-link] a front door still names an old tunnel (${failure.message}): next try in ${Math.round(wait / 1000)} s`);
   };
   /** Uploads a served build outside the queue, then deploys it if it is still the build on disk. */
   const upload = async (build) => {
@@ -449,11 +491,11 @@ export function createFrontDoor({ prepare, post, deployWorker, version, healthy,
   };
   return {
     state,
-    /** @param {string} url */
-    tunnelUp(url) {
-      state.origin = url;
+    /** @param {string} target the workers.dev address Pages proxies to */
+    up(target) {
+      state.target = target;
       return serially(async () => {
-        if (state.origin !== url) return { live: false }; // a newer tunnel came up; its own job follows
+        if (state.target !== target) return { live: false }; // a newer target came up; its own job follows
         const current = await version();
         state.seen = current;
         const front = async () => {
@@ -466,24 +508,21 @@ export function createFrontDoor({ prepare, post, deployWorker, version, healthy,
           }
           return deploy(null, null);
         };
-        const [pages, worker] = await Promise.allSettled([front(), deployWorker(url)]);
-        if (pages.status === 'rejected') log.error(`[public-link] could not deploy the Pages project: ${pages.reason.message}`);
-        if (worker.status === 'rejected') log.error(`[public-link] could not deploy the Worker: ${worker.reason.message}`);
-        else state.workerAt = url;
-        const links = [];
-        if (pages.status === 'fulfilled') links.push(`${pages.value?.url || 'Pages (unchanged)'} (${state.deployed ? `${Object.keys(state.manifest || {}).length} static files on the edge` : 'no static files yet: everything through the tunnel'})`);
-        if (worker.status === 'fulfilled') links.push(worker.value);
-        if (!links.length) return { live: false };
-        state.live = url;
-        log.log(`[public-link] live: ${links.join('  and  ')}  (tunnel ${url})`);
-        return { live: true };
+        try {
+          const out = await front();
+          state.live = target;
+          log.log(`[public-link] live: ${out?.url || 'Pages (unchanged)'} (${state.deployed ? `${Object.keys(state.manifest || {}).length} static files on the edge` : 'no static files yet: everything through the Worker'})  (Worker ${target})`);
+          return { live: true };
+        } catch (err) {
+          log.error(`[public-link] could not deploy the Pages project: ${err.message}`);
+          return { live: false };
+        }
       });
     },
     poll() {
-      if (!state.origin || queued) return null;
+      if (!state.target || queued) return null;
       return serially(async () => {
-        await repair();
-        // One upload at a time; the repair above never waits for it.
+        // One upload at a time.
         if (state.uploading) return null;
         const current = await version();
         if (current !== state.failing) {
@@ -493,6 +532,20 @@ export function createFrontDoor({ prepare, post, deployWorker, version, healthy,
           state.retryAt = 0;
         }
         const at = now();
+        // Nothing deployed yet (the boot deployment failed): the plain forwarder goes out here,
+        // backing off like any failure, so a Pages outage at boot heals itself from the polls.
+        if (!state.posted) {
+          if (at < state.retryAt) return null;
+          try {
+            const out = await deploy(null, null);
+            succeeded();
+            state.live = state.target;
+            if (out) log.log(`[public-link] deployed ${out.url} (${describe(out)})`);
+          } catch (err) {
+            failed(current, false, err);
+          }
+          return null;
+        }
         let action = distAction(state, { version: current, healthy: true, now: at });
         if (action === 'assets') action = distAction(state, { version: current, healthy: await healthy(), now: at });
         state.seen = current;
@@ -513,16 +566,15 @@ export function createFrontDoor({ prepare, post, deployWorker, version, healthy,
 
 /**
  * Command-line options. --deploy-pages makes one deployment and exits; it needs an explicit
- * --branch (main is production), --origin (the tunnel) and --dist (the build that server serves),
- * never a default.
+ * --branch (main is production) and --dist (the build the server serves), never a default.
  * @param {string[]} argv
  */
 export function parseArgs(argv) {
-  const out = { deployPages: false, branch: null, origin: null, dist: null };
+  const out = { deployPages: false, branch: null, dist: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--deploy-pages') out.deployPages = true;
-    else if (arg === '--branch' || arg === '--origin' || arg === '--dist') {
+    else if (arg === '--branch' || arg === '--dist') {
       const value = argv[++i];
       if (!value || value.startsWith('--')) throw new Error(`${arg} needs a value`);
       out[arg.slice(2)] = value;
@@ -530,10 +582,9 @@ export function parseArgs(argv) {
   }
   if (out.deployPages) {
     if (!out.branch) throw new Error('--deploy-pages needs --branch <name> (main is production)');
-    if (!out.origin) throw new Error('--deploy-pages needs --origin https://<x>.trycloudflare.com');
+    assertBranch(out.branch);
     // Never this checkout's own dist/ by default: on main, a build the live server does not serve.
-    if (!out.dist) throw new Error('--deploy-pages needs --dist <the build the server at --origin serves>');
-    workerSource(out.origin);
+    if (!out.dist) throw new Error('--deploy-pages needs --dist <the build the server serves>');
   }
   return out;
 }
@@ -549,12 +600,12 @@ async function localHealthy(port) {
 
 /** One line on what a Pages deployment holds. */
 function describe(out) {
-  return out.edge ? `${out.files} static files on the edge` : 'no static files: everything through the tunnel';
+  return out.edge ? `${out.files} static files on the edge` : 'no static files: everything through the Worker';
 }
 
 /**
- * Counts failed tunnel health checks: `record(ok)` is true once `limit` checks in a row have
- * failed (a quick tunnel can die while cloudflared keeps running), then the count starts over.
+ * Counts failed public health checks: `record(ok)` is true once `limit` checks in a row have
+ * failed, then the count starts over.
  * @param {number} limit
  */
 export function createWatchdog(limit) {
@@ -572,29 +623,6 @@ export function createWatchdog(limit) {
   };
 }
 
-function cloudflaredPath() {
-  if (process.env.CLOUDFLARED) return process.env.CLOUDFLARED;
-  for (const p of [join(homedir(), 'cloudflared.exe'), join(homedir(), 'cloudflared', 'cloudflared.exe')]) if (existsSync(p)) return p;
-  return 'cloudflared';
-}
-
-let tunnelPriorityWarned = false;
-
-/**
- * Every packet of every player passes through the tunnel: cloudflared gets the game server's
- * priority (server/priority.js). A refusal is said once, not at every tunnel restart.
- * @param {number} pid @param {Record<string, string|undefined>} [env] @param {{warn: (m: string) => void}} [log]
- * @param {{setPriority?: Function, platform?: string}} [deps]
- */
-export function raiseTunnelPriority(pid, env = process.env, log = console, deps = {}) {
-  const result = applyPriority(env.SERVER_PRIORITY, { ...deps, pid });
-  if (!result.applied && !tunnelPriorityWarned) {
-    tunnelPriorityWarned = true;
-    log.warn(`[public-link] could not set the tunnel's priority to ${result.level} (${result.error}): it keeps its priority`);
-  }
-  return result;
-}
-
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const port = Number(process.env.PORT || 3000);
@@ -602,84 +630,82 @@ async function main() {
   const project = process.env.PAGES_PROJECT || 'unkneel';
   const creds = credentials();
   const distDir = resolve(args.dist || join(ROOT, 'dist'));
+  const want = {
+    port,
+    tunnelName: process.env.TUNNEL_NAME || null,
+    serviceName: process.env.VPC_SERVICE_NAME || 'unkneel-live',
+    workerName: name,
+  };
   if (args.deployPages) {
+    // The Worker end is ensured first (idempotent), so the proxy target is the live one.
+    const target = await resolveTarget(creds, want);
     const set = await prepareAssets(creds, project, distDir);
-    const out = await deployPages(creds, project, /** @type {string} */ (args.origin), { manifest: set?.manifest ?? null, branch: /** @type {string} */ (args.branch) });
+    const out = await deployPages(creds, project, target, { manifest: set?.manifest ?? null, branch: /** @type {string} */ (args.branch) });
     console.log(`[public-link] deployed branch ${args.branch} (${describe(out)}): ${[...out.aliases, out.deployment].filter(Boolean).join('  ')}`);
     return;
   }
   const branch = process.env.PAGES_BRANCH || 'main';
-  pagesDeployForm('https://branch-name-check.trycloudflare.com', { branch }); // a bad PAGES_BRANCH stops here, not at the first deployment
-  const bin = cloudflaredPath();
-  let stopping = false;
-  let child = null;
+  assertBranch(branch); // a bad PAGES_BRANCH stops here, not at the first deployment
   const dog = createWatchdog(HEALTH_FAILS);
   const door = createFrontDoor({
     prepare: () => prepareAssets(creds, project, distDir),
-    post: (origin, manifest) => deployPages(creds, project, origin, { manifest, branch }),
-    deployWorker: (url) => deployWorker(creds, name, url),
+    post: (target, manifest) => deployPages(creds, project, target, { manifest, branch }),
     version: () => distVersion(distDir),
     healthy: () => localHealthy(port),
   });
-
-  const start = () => {
-    console.log(`[public-link] starting a tunnel to http://localhost:${port}`);
-    door.state.live = null;
-    dog.reset();
-    child = spawn(bin, ['tunnel', '--no-autoupdate', '--url', `http://localhost:${port}`], { stdio: ['ignore', 'pipe', 'pipe'] });
-    if (child.pid) raiseTunnelPriority(child.pid);
-    let deployed = false;
-    const onData = (chunk) => {
-      if (deployed) return;
-      const url = parseTunnelUrl(chunk.toString());
-      if (!url) return;
-      deployed = true;
-      // Both front doors point at the new tunnel: the Pages address (the one to share, with the
-      // build's static files when the server is up) and the older workers.dev address (links
-      // already out there keep working).
-      void door.tunnelUp(url);
-    };
-    child.stdout.on('data', onData);
-    child.stderr.on('data', onData);
-    child.on('error', (err) => {
-      console.error(`[public-link] cloudflared did not start (${err.message}). Install it, or set CLOUDFLARED to its path.`);
-      process.exit(1);
-    });
-    child.on('exit', (code) => {
-      if (stopping) return;
-      console.error(`[public-link] the tunnel stopped (code ${code}); restarting in ${RESTART_MS / 1000} s`);
-      setTimeout(start, RESTART_MS);
-    });
-    return child;
+  let stopping = false;
+  /** @type {string|null} */
+  let target = null;
+  let booting = false;
+  // Resolve the stable path (named tunnel -> VPC service -> Worker) and bring Pages up at it.
+  // Retried by the interval below until it first succeeds: the tunnel connector may still be
+  // starting when this loop starts at logon.
+  const boot = async () => {
+    if (booting || stopping) return;
+    booting = true;
+    try {
+      target = await resolveTarget(creds, want);
+      dog.reset();
+      await door.up(target);
+    } catch (err) {
+      console.error(`[public-link] the public link is not up yet (${err.message}): retrying in ${HEALTH_EVERY_MS / 1000} s`);
+      target = null;
+    } finally {
+      booting = false;
+    }
   };
-
-  start();
-  // A quick tunnel can stop answering while cloudflared keeps running (a network change, an
-  // edge reset). Check it through its own address; after a few failures in a row, restart it:
-  // the exit handler starts a new tunnel and redeploys the Worker to its new address.
+  await boot();
+  setInterval(() => {
+    if (!stopping && !target) void boot();
+  }, HEALTH_EVERY_MS).unref?.();
+  // Watchdog: the public address through the Worker. While the local server answers but the
+  // public one does not (config drift, a wedged deployment), redeploy the whole path; while the
+  // local server itself is down there is nothing here to fix (its own loop/guard restarts it).
   setInterval(async () => {
-    const tunnelUrl = door.state.live;
-    if (!tunnelUrl || stopping) return;
+    if (!target || stopping) return;
+    // While the game server itself is down there is nothing here to fix (its own loop/guard
+    // restarts it); only a public failure with a healthy local server means drift to heal.
+    if (!(await localHealthy(port))) { dog.reset(); return; }
     let ok = false;
     try {
-      ok = (await fetch(`${tunnelUrl}/healthz`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) })).ok;
+      ok = (await fetch(`${target}/healthz`, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) })).ok;
     } catch {
       ok = false;
     }
     if (dog.record(ok)) {
-      console.error(`[public-link] the tunnel stopped answering (${HEALTH_FAILS} checks); restarting it`);
+      console.error(`[public-link] the public address stopped answering (${HEALTH_FAILS} checks); redeploying the Worker and Pages deployment`);
       door.state.live = null;
-      child?.kill();
+      target = null;
+      void boot();
     }
   }, HEALTH_EVERY_MS).unref?.();
   // A ship rewrites dist/ and restarts the server: the edge copy of the old build is withdrawn at
   // once, and the new build's files go up once it is served (createFrontDoor, distAction).
   setInterval(() => {
-    if (!stopping) void door.poll();
+    if (!stopping && target) void door.poll();
   }, DIST_POLL_MS).unref?.();
   const stop = () => {
     stopping = true;
-    child?.kill();
     process.exit(0);
   };
   process.on('SIGINT', stop);

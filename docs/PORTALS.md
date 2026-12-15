@@ -65,7 +65,8 @@ and the v3 SDK script itself:
 - **Delivery.** Submit the game as an iframe URL (`https://unkneel.pages.dev/?portal=crazygames`).
   An uploaded build does not work yet: Vite emits root-absolute asset paths (CrazyGames requires
   relative ones), `index.html` keeps site tokens the server fills per request, and the game server's
-  address comes from a meta tag the Worker injects per request (the quick tunnel changes address).
+  address comes from a meta tag the front door's Worker injects per request (the public link's
+  address is fixed, so no meta is injected there today).
 - **Full Launch account integration** (not done): `getUserToken()` checked on the server against
   CrazyGames' JWKS and the game's id, progress keyed by the CrazyGames `userId`. Guest progress is kept
   today by the game's own guest token in the frame's storage. Usernames longer than 16 characters are
