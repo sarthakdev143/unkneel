@@ -30,13 +30,19 @@ const FIT_MARGIN = 1.08;
  * @param {THREE.Scene} scene @param {boolean} room
  */
 export function addStudioLights(scene, room) {
-  const key = new THREE.DirectionalLight(0xfff0dc, 4.4);
-  key.position.set(-2.2, 3.2, 3.0);
-  const rim = new THREE.DirectionalLight(0xc8dcff, 3.6);
-  rim.position.set(2.6, 1.8, -3.2);
-  const fill = new THREE.DirectionalLight(0xe8ecf2, 0.9);
-  fill.position.set(1.5, -0.6, 2.8);
-  scene.add(key, rim, fill);
+  // Spots, not directionals, and four of them: materials/shader.js lites a program while
+  // NUM_SPOT_LIGHTS < 4 (the low preset's match path), so four spots here compile this
+  // stage's programs with the full finish. Decay 0 keeps the directional rig's look.
+  for (const [color, intensity, x, y, z] of [
+    [0xfff0dc, 4.4, -2.2, 3.2, 3.0],
+    [0xc8dcff, 3.6, 2.6, 1.8, -3.2],
+    [0xe8ecf2, 0.9, 1.5, -0.6, 2.8],
+    [0xffffff, 0.8, 0.4, 3.4, -0.8],
+  ]) {
+    const spot = new THREE.SpotLight(color, intensity, 0, 0.7, 1, 0);
+    spot.position.set(x, y, z);
+    scene.add(spot, spot.target);
+  }
   if (!room) scene.add(new THREE.HemisphereLight(0xdfe6ee, 0x2a2622, 2.2));
 }
 

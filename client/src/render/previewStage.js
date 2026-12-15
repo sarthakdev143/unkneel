@@ -27,14 +27,23 @@ export function createPreviewStage(renderer, fullscreen) {
   pivot.add(holder);
   scene.add(pivot);
 
-  // Three-point studio light: warm key from the upper left, cool rim from behind, soft front fill.
-  const key = new THREE.DirectionalLight(0xfff0dc, 4.4);
-  key.position.set(-2.2, 3.2, 3.0);
-  const rim = new THREE.DirectionalLight(0xc8dcff, 3.6);
-  rim.position.set(2.6, 1.8, -3.2);
-  const fill = new THREE.DirectionalLight(0xe8ecf2, 0.9);
-  fill.position.set(1.5, -0.6, 2.8);
-  scene.add(key, rim, fill);
+  // Studio light: warm key from the upper left, cool rim from behind, soft front fill, a top light.
+  // Spots, not directionals, and four of them: materials/shader.js lites a program while
+  // NUM_SPOT_LIGHTS < 4 (the low preset's match path), and three derives that count from the
+  // scene drawn, so four spots here compile the preview's programs with the full finish
+  // (triplanar normals, edge wear, cavity dirt) without touching the match path. Decay 0 and
+  // a wide penumbra keep the old directional rig's look.
+  const spots = [
+    [0xfff0dc, 4.4, -2.2, 3.2, 3.0],
+    [0xc8dcff, 3.6, 2.6, 1.8, -3.2],
+    [0xe8ecf2, 0.9, 1.5, -0.6, 2.8],
+    [0xffffff, 0.8, 0.4, 3.4, -0.8],
+  ].map(([color, intensity, x, y, z]) => {
+    const spot = new THREE.SpotLight(color, intensity, 0, 0.7, 1, 0);
+    spot.position.set(x, y, z);
+    scene.add(spot, spot.target);
+    return spot;
+  });
   scene.environmentIntensity = 1.0;
 
   let target = null;
@@ -180,9 +189,7 @@ export function createPreviewStage(renderer, fullscreen) {
       target?.dispose();
       envTarget?.dispose();
       blit.dispose();
-      key.dispose();
-      rim.dispose();
-      fill.dispose();
+      for (const spot of spots) spot.dispose();
     },
   };
 }
