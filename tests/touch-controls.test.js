@@ -143,7 +143,8 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
   assert.match(touchCss, /border:\s*1\.5px solid rgba\(242, 243, 245, 0\.35\)/, 'button rings stay thin and faint');
   assert.match(touchCss, /\.hud-touch__button--lean-left\s*\{[^}]*border-radius:\s*999px;/s, 'lean controls are pills');
   assert.match(touchCss, /\.hud-root\.is-touch \.hud-weapon\s*\{[^}]*left:\s*50%;/s, 'the weapon panel sits at bottom centre on touch');
-  assert.match(touchCss, /\.hud-root\.is-touch \.hud-practice\s*\{\s*top:\s*calc\(var\(--hud-m\) \+ var\(--hud-px\) \* 268\);/, 'the practice tally clears the left Fire target on touch');
+  assert.match(touchCss, /\.hud-root\.is-touch \.hud-practice:not\(\.is-hidden\)\s*\{[^}]*left:\s*calc\(50% \+[^;]+;[^}]*grid-template-columns:\s*repeat\(2, max-content\);/s, 'the visible practice tally fits between the weapons and the right controls on landscape touch');
+  assert.match(touchCss, /max-height:\s*359px\)\s*\{\s*\.hud-root\.is-touch \.hud-practice:not\(\.is-hidden\)\s*\{[^}]*grid-template-columns:\s*max-content;/s, 'on a very short landscape screen the tally stacks in one narrow column');
   const slot = rule('weapon-slot');
   assert.equal(slot['min-height'], '56px', 'a weapon-slot hit area is at least 56 px tall (the card it covers)');
   assert.equal(slot['min-width'], '48px');

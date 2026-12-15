@@ -5575,7 +5575,9 @@ lean pills below the compass, and scoreboard / pause beside the ping readout. Th
 clears the crosshair on a short landscape screen. Each card has its own hit area in the touch
 layer — the card plus 6 px on every side, at least 48 × 56 px — carrying the `weapon1` / `weapon2` /
 `weapon3` actions, so tapping a card equips that slot by the same press the Digit1/2/3 keys make;
-there is no single swap target on touch. `touchButtonSize` is 48..88 px, default 64. At 64, round controls range
+there is no single swap target on touch. In landscape Training the practice tally is two columns
+at the bottom between the weapon cards and the right controls, so it stays readable. `touchButtonSize`
+is 48..88 px, default 64. At 64, round controls range
 from 36 to 84 CSS px and lean pills are 40 × 32 px; the setting scales them by size/64, but no
 touch button ever renders under 44 CSS px in either dimension (the floor wins over the scale, and
 the right-edge equipment column staggers so its floored buttons cannot overlap at maximum size).
