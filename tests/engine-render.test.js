@@ -5,6 +5,8 @@
 // No WebGL context is needed for any of it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { MAP_ACTIVE_LIGHTS } from '../shared/constants.js';
@@ -71,6 +73,13 @@ test('DETAIL: only low takes the lite first-person layer and the front-to-back o
     assert.deepEqual({ viewLite: d.viewLite, frontToBack: d.frontToBack, fxaa: d.fxaa }, { viewLite: false, frontToBack: false, fxaa: true }, name);
     assert.equal(d.shadowEvery, 1, `${name} refreshes its shadow map every frame`);
   }
+});
+
+test('Tier 2.5: low draws its reduced sun shadow pass (1024, every third frame), never disabled', () => {
+  assert.equal(QUALITY.low.shadowMapSize, 1024, 'low sun shadow map is the reduced size');
+  assert.equal(DETAIL.low.shadowEvery, 3, 'low refreshes the sun shadow map every third frame');
+  const src = readFileSync(fileURLToPath(new URL('../client/src/render/index.js', import.meta.url)), 'utf8');
+  assert.doesNotMatch(src, /shadowMap\.enabled = presetName !== 'low'/, 'applyQuality must not switch the shadow map off on low');
 });
 
 test('post: Low prepares, draws and keeps just the quarter and eighth bloom targets', () => {

@@ -361,9 +361,8 @@ export function createEngine() {
     governor.pause(GOVERNOR_GRACE_SECONDS);
     applyPixelRatio();
     shadowRig.setQuality(params.shadowMapSize, detail.shadowSoftness);
-    // Low has no live sun shadow pass: the baked light carries contact shading, and the
-    // warm-up variant reads the same switch (shadowUnit checks renderer.shadowMap.enabled).
-    if (renderer) renderer.shadowMap.enabled = presetName !== 'low';
+    // Every preset draws the sun shadow pass (Tier 2.5): low at its reduced 1024 map,
+    // refreshed every third frame (DETAIL.shadowEvery) — the shadow map is never switched off.
     worldGate.warm();
     lights.setLimits(detail.staticLights ?? params.staticLights, detail.dynamicLights ?? params.dynamicLights, !!detail.viewLite);
     fillBound = false;

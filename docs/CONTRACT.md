@@ -6613,6 +6613,9 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
 | viewmodel (arms, weapon), everything in `viewScene` | viewmodel, fx | no | no |
 | particles, tracers, smoke, muzzle flashes, fx decals, name tags | fx, characters | no | no (fx decals: yes) |
 
+Every preset draws the one sun shadow map (Tier 2.5): low at its reduced 1024 map, refreshed
+every third frame (`DETAIL.low.shadowEvery`); the pass is never switched off by preset.
+
 - **Budgets** (preset `high`). Main colour pass of `scene` + `viewScene`: ≤ 250 draw calls,
   ≤ 700k triangles, split as environment 170 (static world 60 + props 110, including decals,
   water, cables, fixtures and backdrop), characters 50 (soldiers, held weapons, corpses, name
