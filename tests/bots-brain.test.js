@@ -236,6 +236,17 @@ for (const difficulty of ['recruit', 'regular', 'veteran']) {
   });
 }
 
+test('faults: a brain that keeps throwing is recreated, not benched to a statue', { skip }, () => {
+  const arena = duel('regular');
+  const brain = arena.bodies.get(1).brain;
+  const first = brain.bot;
+  brain.bot.think = () => { throw new Error('boom'); };
+  for (let i = 0; i < 12; i++) brain.think(DT);
+  assert.notEqual(brain.bot, first, 'a fresh Bot replaced the faulty one');
+  assert.equal(brain.faults, 0, 'fault counter reset after recreation');
+  assert.ok(brain.think(DT), 'the recreated brain thinks');
+});
+
 test('no line of sight (wall or smoke): 30 s without a single trigger press, still moving and finite', { skip }, () => {
   for (const difficulty of ['recruit', 'veteran']) {
     const arena = duel(difficulty, { seed: 3 });

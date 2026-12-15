@@ -33,6 +33,8 @@ export const BOT_NAMES = Object.freeze([
 const DIFFICULTIES = ['recruit', 'regular', 'veteran'];
 /** A brain that keeps throwing is handed back to the server, which benches it. */
 const MAX_FAULTS = 5;
+/** Fresh brains granted in one match before the server benches the bot for good. */
+const MAX_RECREATIONS = 3;
 
 /**
  * Start warming up the navigation of the match's map. Returns at once: the
@@ -51,20 +53,41 @@ export function prepareBots(api) {
  * @returns {import('../../shared/types.js').BotBrain}
  */
 export function createBotBrain(api, playerId, difficulty) {
-  const bot = new Bot(api, playerId, DIFFICULTIES.includes(difficulty) ? difficulty : 'regular');
+  const tier = DIFFICULTIES.includes(difficulty) ? difficulty : 'regular';
+  let bot = new Bot(api, playerId, tier);
   let faults = 0;
+  let recreations = 0;
+  /** A fresh Bot behind the same wrapper: decisions restart, the seat does not idle out. */
+  const recreate = () => {
+    bot = new Bot(api, playerId, tier);
+    faults = 0;
+    recreations++;
+  };
   return {
     /** The bot behind the brain, for the dev harness and tests. */
-    bot,
+    get bot() {
+      return bot;
+    },
     think(dt) {
       try {
-        return bot.think(dt);
+        const out = bot.think(dt);
+        faults = 0;
+        return out;
       } catch (err) {
         // One bad tick must not turn a bot into a statue for the rest of the match:
-        // start its decisions over. A brain that keeps failing is the server's to bench.
+        // recover in place, and a brain that keeps failing is recreated fresh.
+        // Only a brain that burns every recreation is handed to the server to bench.
         faults++;
         bot.lastError = err;
-        if (faults > MAX_FAULTS) throw err;
+        if (faults > MAX_FAULTS) {
+          if (recreations >= MAX_RECREATIONS) throw err;
+          try {
+            recreate();
+          } catch {
+            throw err;
+          }
+          return bot.out;
+        }
         bot.recover();
         return bot.out;
       }
@@ -72,10 +95,18 @@ export function createBotBrain(api, playerId, difficulty) {
     onEvent(ev) {
       try {
         bot.onEvent(ev);
+        faults = 0;
       } catch (err) {
         faults++;
         bot.lastError = err;
-        if (faults > MAX_FAULTS) throw err;
+        if (faults > MAX_FAULTS) {
+          if (recreations >= MAX_RECREATIONS) throw err;
+          try {
+            recreate();
+          } catch {
+            throw err;
+          }
+        }
       }
     },
     dispose() {
