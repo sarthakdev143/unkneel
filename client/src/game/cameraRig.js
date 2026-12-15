@@ -75,6 +75,9 @@ const DEATH_FLOOR_CLEAR = 0.35;
 /** Prevent death/killcam cameras from dipping below the floor on slopes, stairs or low replays. */
 function clampAboveGround(pose, world) {
   if (world && world.groundAt(pose.x, pose.y + 1.5, pose.z, 4.0, floorHit, RAY.OBJECT)) {
+    // A hit at the ray's own start (t 0) is the solid the camera is inside or under, never the floor
+    // below it: lifting to it put a killcam 1.85 m up, a hull over the scene (killcam-check, 12).
+    if (floorHit.t <= 1e-3) return;
     const minY = floorHit.y + DEATH_FLOOR_CLEAR;
     if (pose.y < minY) pose.y = minY;
   }

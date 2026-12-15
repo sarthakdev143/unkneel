@@ -970,6 +970,28 @@ test('rig: the death camera starts outside the body, eases out to third person, 
   assert.deepEqual([w.camera.position.x, w.camera.position.y, w.camera.position.z], [0, 1.62, 0]);
 });
 
+test('rig: a replay under an overhang keeps its own eye, not a hull above the scene', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
+  // A solid the floor ray starts inside (a camera under a ledge) is not a floor under it: the clamp
+  // lifted a killcam 1.5 m and its clearance, a hull above the scene, and the victim left the screen.
+  const h = rigHarness((b) => b.box([-1, 3, -1], [1, 5, 1], 'concrete'));
+  h.state.app = 'live';
+  h.g.killcam = {
+    viewing: () => true,
+    cameraPose(pose) {
+      pose.x = 0; pose.y = 1.7; pose.z = 0; pose.yaw = 0; pose.pitch = 0; pose.roll = 0; pose.fov = verticalFov(90);
+    },
+  };
+  h.step();
+  assert.equal(h.rig.getMode(), 'replay');
+  assert.equal(h.camera.position.y, 1.7, 'the recorded eye, untouched');
+  // A camera below the floor is still lifted onto it: that is the clamp's own job.
+  h.g.killcam.cameraPose = (pose) => {
+    pose.x = 0; pose.y = -0.7; pose.z = 0; pose.yaw = 0; pose.pitch = 0; pose.roll = 0; pose.fov = verticalFov(90);
+  };
+  h.step();
+  assert.ok(h.camera.position.y > -0.6, `lifted out of the floor (${h.camera.position.y.toFixed(2)})`);
+});
+
 test('rig: dead and spectating (ctx.spectateId), the camera rides the living teammate\'s eye; they fall, and it is the death camera again', () => {
   const h = rigHarness();
   h.state.app = 'live';

@@ -200,7 +200,19 @@ const PIXELS = (victimId) => {
       if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 18) changed++;
     }
   }
-  return { body: Math.round(changed / (css * css)), off: Math.round(off), inFront: ndc.z < 1 };
+  const cp = cam.getWorldPosition(cam.position.clone());
+  const diag = {
+    mode: ctx.game.getCameraMode?.(),
+    camY: Math.round(cp.y * 100) / 100,
+    chestY: Math.round(p.y * 100) / 100,
+    dy: Math.round((cp.y - p.y) * 100) / 100,
+    dist: Math.round(cp.distanceTo(p) * 100) / 100,
+    sx: Math.round(sx),
+    sy: Math.round(sy),
+    vis: soldier.object.visible,
+    inScene: !!soldier.object.parent,
+  };
+  return { body: Math.round(changed / (css * css)), off: Math.round(off), inFront: ndc.z < 1, diag };
 };
 
 /** The page's audio is being rendered in the lockstep (a video run with --audio). */
