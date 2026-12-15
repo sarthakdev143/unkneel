@@ -8,7 +8,7 @@ import { PHASE, TEAM, ZONE, PREROUND_MS, SPAWN_PROTECTION, BUTTON } from '../sha
 import { spawnActor, damageZombie } from '../server/zombies.js';
 import { applyDamage } from '../server/combat.js';
 import { buyVending } from '../server/modes/zombies.js';
-import { PERK_BIT } from '../shared/constants.js';
+import { PERK_BIT, RELOAD } from '../shared/constants.js';
 import { fireIntervalFor, speedScaleFor, maxHealth } from '../shared/ballistics.js';
 import { WEAPONS } from '../shared/weapons.js';
 
@@ -168,6 +168,12 @@ test('vending: range, funds and owned refusals charge nothing; an exact retry re
   assert.equal(me.survival.scrap, 350, 'and never charges twice');
   assert.equal(buyVending(h.match, me, msg({ requestId: 4 }), conn).code, 'owned', 'the perk is had (new request)');
   assert.equal(buyVending(h.match, me, msg({ requestId: 3, itemId: 'titan_tonic' }), conn).code, 'stale', 'same id, different payload');
+  // Busy hands: a gun-changing item (Overkill at the arsenal) waits for the reload.
+  Object.assign(me.state, { x: -7.5, y: 0, z: 19.5, reloadPhase: RELOAD.MAG });
+  const busy = buyVending(h.match, me, { matchId: h.match.matchId, requestId: 5, machineId: 'vending_arsenal', itemId: 'overkill' }, conn);
+  assert.equal(busy.code, 'busy');
+  assert.equal(me.survival.scrap, 350, 'a busy refusal charges nothing');
+  me.state.reloadPhase = RELOAD.NONE;
 });
 
 test('perk modifiers: overclock interval/reload, phantom speed (not crawling), titan ceiling', async () => {
@@ -221,6 +227,24 @@ test('hydra: purchase replaces the primary and the rocket kills downrange', asyn
   a.buttons = 0;
   assert.equal(z.active, false, 'the rocket settled the actor');
   assert.ok(me.survival.kills >= 1, 'the kill is credited to the launcher');
+});
+
+test('hydra self-splash: 130 at the centre, falling off with distance', async () => {
+  const h = setup(1);
+  const [a] = h.clients;
+  const me = h.player(a);
+  // In the open courtyard, at the Titan Tonic ceiling so a centre blast is survivable and exact.
+  Object.assign(me.state, { x: 3, y: 0, z: 16, vx: 0, vy: 0, vz: 0, spawnProt: 0, health: 150 });
+  me.state.perks |= PERK_BIT.TITAN_TONIC;
+  const s = me.state;
+  const blast = (dx) => h.match.horde.pendingBlasts.push({ x: s.x + dx, y: s.y + 1, z: s.z, by: me.id, cause: 'hydra' });
+  blast(0);
+  h.tick();
+  assert.equal(s.health, 20, 'a blast on the body takes 130');
+  s.health = 150;
+  blast(4);
+  h.tick();
+  assert.equal(s.health, 93, 'four metres off, 57 (the falloff)');
 });
 
 test('nuke: settles every active actor once, reserves untouched, buyer paid 500', async () => {
