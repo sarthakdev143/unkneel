@@ -58,14 +58,17 @@ function cryptoFloat() {
 
 export class RoomManager {
   /**
-   * @param {{now?: () => number, bots?: any, log?: import('./log.js').Logger, random?: () => number}} [opts]
-   *   bots = the module loaded at boot, or null; random seeds matches and room codes (tests inject a seeded one)
+   * @param {{now?: () => number, bots?: any, log?: import('./log.js').Logger, random?: () => number, matchSeed?: (() => number)|null}} [opts]
+   *   bots = the module loaded at boot, or null; random seeds room codes (tests inject a seeded one);
+   *   matchSeed, when given, seeds each match (tests: the same seed replays the same match)
    */
-  constructor({ now = serverNow, bots = null, log = SILENT_LOG, random = cryptoFloat, accounts = null } = {}) {
+  constructor({ now = serverNow, bots = null, log = SILENT_LOG, random = cryptoFloat, accounts = null, matchSeed = null } = {}) {
     this.now = now;
     this.bots = bots;
     this.log = log;
     this.random = random;
+    /** Tests only: a deterministic match seed. Production draws a fresh cryptographic one per match. */
+    this.matchSeed = matchSeed;
     /** The accounts service (server/accounts, CONTRACT 6.7), or null. */
     this.accounts = accounts;
     /** @type {Map<string, Room>} */
