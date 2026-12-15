@@ -675,9 +675,10 @@ async function main() {
     }
   };
   await boot();
+  // Not unref'd: with no child process to spawn, these timers are what keep this process alive.
   setInterval(() => {
     if (!stopping && !target) void boot();
-  }, HEALTH_EVERY_MS).unref?.();
+  }, HEALTH_EVERY_MS);
   // Watchdog: the public address through the Worker. While the local server answers but the
   // public one does not (config drift, a wedged deployment), redeploy the whole path; while the
   // local server itself is down there is nothing here to fix (its own loop/guard restarts it).
@@ -698,12 +699,12 @@ async function main() {
       target = null;
       void boot();
     }
-  }, HEALTH_EVERY_MS).unref?.();
+  }, HEALTH_EVERY_MS);
   // A ship rewrites dist/ and restarts the server: the edge copy of the old build is withdrawn at
   // once, and the new build's files go up once it is served (createFrontDoor, distAction).
   setInterval(() => {
     if (!stopping && target) void door.poll();
-  }, DIST_POLL_MS).unref?.();
+  }, DIST_POLL_MS);
   const stop = () => {
     stopping = true;
     process.exit(0);
