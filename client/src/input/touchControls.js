@@ -11,6 +11,9 @@ const TOUCH_BUTTONS = [
   ['chat_all', 'Chat', 'chat'],
   // The contextual ping (same INPUT_ACTION routing): one slot left of chat in the top cluster.
   ['ping', 'Ping', 'ping'],
+  // Loadout/Buy (same INPUT_ACTION routing): extends the top cluster one slot left of ping,
+  // so touch reaches the buy board in the buy phase without the pause menu.
+  ['loadout', 'Loadout', 'loadout'],
   // The Graveyard Interact button is built by the lazy zombies HUD widget (hud/zombies.js),
   // so neither it nor its glyph rides the first load.
 ];
@@ -71,6 +74,11 @@ export const TOUCH_GLYPHS = {
     ['path', { d: 'M12 2.8 19 10l-7 7.2L5 10Z' }],
     ['circle', { cx: 12, cy: 10, r: 2.2 }],
     ['path', { d: 'M12 17.2V21' }],
+  ],
+  // Loadout is a kit bag: body, handle and the strap across it.
+  loadout: [
+    ['rect', { x: 4, y: 8, width: 16, height: 12, rx: 2 }],
+    ['path', { d: 'M9 8V6a3 3 0 0 1 6 0v2M4 13h16' }],
   ],
 };
 

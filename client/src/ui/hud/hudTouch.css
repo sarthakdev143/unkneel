@@ -232,6 +232,13 @@
   left: calc(100% - 210px);
   top: 20px;
 }
+/* Loadout extends the cluster one more slot left (…ping, loadout): the buy board in touch reach. */
+.hud-touch__button--loadout {
+  width: 36px;
+  height: 36px;
+  left: calc(100% - 252px);
+  top: 20px;
+}
 /* The weapon-slot targets: invisible hit areas laid over the three weapon cards by placeSlots()
    (touchControls.js), so a tap on a card equips that slot through the weapon1/2/3 actions. The
    cards themselves draw the glyphs and names, so these carry no icon; a press flashes faintly. */

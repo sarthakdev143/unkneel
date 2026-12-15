@@ -129,6 +129,7 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
     scoreboard: ['36px', 'calc(100% - 126px)', '20px'],
     pause: ['36px', 'calc(100% - 84px)', '20px'],
     chat: ['36px', 'calc(100% - 168px)', '20px'],
+    loadout: ['36px', 'calc(100% - 252px)', '20px'],
   };
   for (const [name, [diameter, left, top, height = diameter]] of Object.entries(expected)) {
     const css = rule(name);
