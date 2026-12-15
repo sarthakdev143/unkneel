@@ -260,6 +260,20 @@ test('skip: a fresh jump press after 0.3 s ends it; a jump held since the death 
   assert.equal(s.seen.at(-1).reason, 'skip');
 });
 
+test('skip: the HUD tap (UI_SKIP_REPLAY) ends a regular killcam after the guard', () => {
+  const s = stub();
+  let tapped = false;
+  run(s, fight(), {
+    onFrame: () => {
+      if (!tapped && s.kc.viewing() && s.kc.hud.progress > 0.4) {
+        tapped = true;
+        s.events.emit(EV.UI_SKIP_REPLAY, {});
+      }
+    },
+  });
+  assert.equal(s.seen.at(-1).reason, 'skip', 'a touch tap skips the regular killcam, not only potm/finale');
+});
+
 test('[L]: the kit board opening ends it at once (the board takes the screen; the respawn hold is the board\'s as ever)', () => {
   // The kit board is the Arsenal, or the buy board in an economy match (6.9): either one ends the replay.
   for (const panel of ['loadout', 'buy']) {

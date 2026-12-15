@@ -122,6 +122,8 @@ export function createKillcam(hud, u) {
   let slowWritten = -1;
   /** Play of the Match is playing its replay (the skip of a free pointer applies). */
   let potmPlaying = false;
+  /** Any replay is on screen (a touch tap skips a regular killcam too: no jump button while dead). */
+  let replayOn = false;
 
   const skipNow = () => ctx.events?.emit?.(EV.UI_SKIP_REPLAY, {});
   /** The jump key's codes as bound (Space by default), and Enter. */
@@ -142,7 +144,7 @@ export function createKillcam(hud, u) {
   };
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('keydown', onKey);
   el.addEventListener('pointerdown', () => {
-    if (potmPlaying) skipNow();
+    if (potmPlaying || replayOn) skipNow();
   });
 
   return {
@@ -150,6 +152,7 @@ export function createKillcam(hud, u) {
     update(S) {
       const r = S.game?.getReplay?.() || null;
       const on = !!r;
+      replayOn = on;
       const isPotm = on && r.kind === 'potm';
       const isFinale = on && r.kind === 'finale';
       const staged = isPotm || isFinale;
@@ -178,7 +181,7 @@ export function createKillcam(hud, u) {
         hits = r.hits;
         shot = -1;
         codes = null;
-        setSkipKey(boundKey(ctx, 'jump', 'Space') || 'Space');
+        setSkipKey(S.device === 'touch' ? 'Tap' : boundKey(ctx, 'jump', 'Space') || 'Space');
         setBoardKey(boundKey(ctx, 'loadout', 'L') || 'L');
         // Play of the Match (the match is over): no loadout key.
         const noBoard = staged;

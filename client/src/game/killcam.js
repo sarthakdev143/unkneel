@@ -772,6 +772,8 @@ export function createKillcam(g) {
     if (kind === 'potm' && phase === 'play' && wall >= KILLCAM.SKIP_GUARD) end('skip');
     // The outcome moment: a key or a tap skips it too (the same guard, so a trigger finger cannot).
     else if (kind === 'finale' && since >= KILLCAM.SKIP_GUARD) end('skip');
+    // A regular killcam: a touch tap (the jump button is hidden while dead on touch) skips it.
+    else if (kind === 'killcam' && phase === 'play' && wall >= KILLCAM.SKIP_GUARD) end('skip');
   });
   // MATCH_END ends a killcam; Play of the Match emits it itself, once its replay is over.
   on(EV.MATCH_END, () => {
