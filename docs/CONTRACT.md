@@ -4664,6 +4664,31 @@ numbers read the same two numbers.
 
 
 
+### 6.12 Graveyard (the horde)
+
+**Waves scale with party size** (`server/modes/zombies.js`): with `p` humans in the match,
+reserves for wave `w` are `round((6 + 4w) × (0.55 + 0.45p))` (`waveReserves`), the spawn interval is
+`max(250, round(400 / (0.55 + 0.45p)))` ms (`spawnIntervalMs`), and the wave boss's HP is
+multiplied by `0.7 + 0.3p` (`bossHpMult`). Solo (`p = 1`) is the unscaled base. There is no general
+HP-by-party factor. At wave ≥ 5 the kind floors apply on top of `rollKind`'s unlock bands:
+every 10th reserve is a screamer, every 8th a bloater. The boss trigger is unchanged (one
+undertaker per wave divisible by 5, as reserves run out). Kind bodies: shambler/sprinter/phantom/
+screamer 0.70 × 1.80 m, bloater 0.84 × 1.80 m, undertaker 0.84 × 2.20 m — every authored door is
+≥ 1.8 m wide with head ≥ 2.45 m so the boss fits the map it haunts.
+
+**Solo grace.** With exactly one human in the match, their first bleed-out of a wave
+self-revives them at `REVIVED_HEALTH` instead of wiping the run (`server/revive.js`); the flag
+resets when a wave opens. A second down that wave bleeds out for real, and a down with the grace
+spent (or a death by any other road) wipes immediately. Parties of two or more are unchanged:
+a down is a down, and all-down is a wipe.
+
+**The director** spawns from the map's `bravo` anchors (the map authors them; zombies never
+fields bravo as a team). Eligibility is unchanged (a nav node, ≥ 18 m from every living survivor,
+unseen within 22 m). When every anchor is blocked, the fallback searches a perimeter ring
+derived from the map bounds (inset 3 m, 2 m sampling) at 2 s, and telegraphs a grave at the
+farthest legal ring point at 5 s, its height read from the nav node there. No map coordinate
+is hard-coded in the director.
+
 ### 7.1 App state machine (`core`)
 
 `AppState`: `'boot' | 'menu' | 'lobby' | 'loading' | 'preround' | 'live' | 'postmatch' | 'disconnected'`.

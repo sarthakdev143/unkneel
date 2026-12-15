@@ -53,10 +53,36 @@ export function waveInfoOf(match) {
   };
 }
 
+/** Humans in this match (the wave-scaling party size, brief W-1). */
+function humanCount(match) {
+  let n = 0;
+  for (const p of match.players.values()) if (!p.room.isBot) n++;
+  return n;
+}
+
+/** Reserves for a wave at `humans` survivors: round((6 + 4w) x (0.55 + 0.45p)). Solo (p=1) is the unchanged base. */
+export function waveReserves(wave, humans) {
+  const p = Math.max(1, humans | 0);
+  return Math.round((6 + 4 * wave) * (0.55 + 0.45 * p));
+}
+
+/** Ms between director spawns at `humans` survivors, floored at 250 ms. */
+export function spawnIntervalMs(humans) {
+  const p = Math.max(1, humans | 0);
+  return Math.max(250, Math.round(400 / (0.55 + 0.45 * p)));
+}
+
+/** Boss HP multiplier at `humans` survivors (no general HP-by-party factor — brief W-1). */
+export function bossHpMult(humans) {
+  const p = Math.max(1, humans | 0);
+  return 0.7 + 0.3 * p;
+}
+
 function openIntermission(match, wave) {
   const d = match.zombies;
   d.wave = wave;
-  d.reserves = 6 + 4 * wave;
+  d.reserves = waveReserves(wave, humanCount(match));
+  d.soloReviveUsed = false;
   d.spawned = 0;
   d.bossSpawned = false;
   d.intermissionOpen = true;
@@ -100,6 +126,15 @@ function shuffledIndices(match, n) {
   return idx;
 }
 
+/** Fallback ring: perimeter points inset 3 m from the map bounds, 2 m sampling (brief W-4). */
+function perimeterPoints(match) {
+  const b = match.mapDef.bounds;
+  const pts = [];
+  for (let v = b.min[2] + 3; v <= b.max[2] - 3; v += 2) pts.push([b.max[0] - 3, v], [b.min[0] + 3, v]);
+  for (let v = b.min[0] + 3; v <= b.max[0] - 3; v += 2) pts.push([v, b.max[2] - 3], [v, b.min[2] + 3]);
+  return pts;
+}
+
 function trySpawn(match) {
   const d = match.zombies;
   const horde = match.horde;
@@ -130,12 +165,10 @@ function trySpawn(match) {
     if (d.stuckSince === 0) d.stuckSince = now;
     // After 2 s: walkable perimeter points at 2 m spacing.
     if (now - d.stuckSince >= 2000) {
-      outer: for (let v = -29; v <= 29; v += 2) {
-        for (const [x, z] of [[29, v], [-29, v], [v, 29], [v, -29]]) {
-          if (spotEligible(match, x, 0, z)) {
-            pick = { x, y: 0, z, idx: -2 };
-            break outer;
-          }
+      outer: for (const [x, z] of perimeterPoints(match)) {
+        if (spotEligible(match, x, 0, z)) {
+          pick = { x, y: 0, z, idx: -2 };
+          break outer;
         }
       }
     }
@@ -143,18 +176,19 @@ function trySpawn(match) {
     if (!pick && now - d.stuckSince >= 5000 && !d.pendingGrave) {
       let best = null;
       let bestD = -1;
-      for (let v = -29; v <= 29; v += 2) {
-        for (const [x, z] of [[29, v], [-29, v], [v, 29], [v, -29]]) {
-          let minD = Infinity;
-          for (const p of match.players.values()) {
-            if (p.room.isBot || !p.hasEntity || !p.state.alive) continue;
-            const dd = Math.hypot(x - p.state.x, z - p.state.z);
-            if (dd < minD) minD = dd;
-          }
-          if (minD >= 18 && minD > bestD && horde.entry.grid.nodeAt(x, 0, z, 1.2, 4, true) >= 0) {
-            bestD = minD;
-            best = { x, y: 0, z };
-          }
+      for (const [x, z] of perimeterPoints(match)) {
+        let minD = Infinity;
+        for (const p of match.players.values()) {
+          if (p.room.isBot || !p.hasEntity || !p.state.alive) continue;
+          const dd = Math.hypot(x - p.state.x, z - p.state.z);
+          if (dd < minD) minD = dd;
+        }
+        const node = horde.entry.grid.nodeAt(x, 0, z, 1.2, 4, true);
+        if (minD >= 18 && minD > bestD && node >= 0) {
+          const pos = [];
+          horde.entry.grid.nodePos(node, pos);
+          bestD = minD;
+          best = { x, y: pos[1], z };
         }
       }
       if (best) {
@@ -175,6 +209,8 @@ function trySpawn(match) {
   const isBoss = !pending && d.wave % 5 === 0 && !d.bossSpawned;
   if (pending) kind = pending.kind;
   else if (isBoss) kind = ZOMBIE_KIND.UNDERTAKER;
+  else if (d.wave >= 5 && (d.spawned + 1) % 10 === 0) kind = ZOMBIE_KIND.SCREAMER;
+  else if (d.wave >= 5 && (d.spawned + 1) % 8 === 0) kind = ZOMBIE_KIND.BLOATER;
   else kind = rollKind(match, d.wave);
   const a = spawnActor(match, kind, pick.x, pick.y, pick.z, d.wave);
   if (!a) return false;
@@ -182,12 +218,17 @@ function trySpawn(match) {
     d.pendingKinds.shift();
     a.hp = Math.max(1, Math.round(a.maxHp * (pending.hpFrac ?? 1))); // the retired dead returns as itself
   }
-  if (isBoss) d.bossSpawned = true; // only a seated boss spends the wave's one
+  if (isBoss) {
+    const mult = bossHpMult(humanCount(match));
+    a.maxHp = Math.round(a.maxHp * mult);
+    a.hp = Math.round(a.hp * mult);
+    d.bossSpawned = true; // only a seated boss spends the wave's one
+  }
   if (!pending) d.reserves--;
   d.spawned++;
   d.lastAnchor = pick.idx;
   d.stuckSince = 0;
-  d.nextSpawnAt = now + 400;
+  d.nextSpawnAt = now + spawnIntervalMs(humanCount(match));
   return true;
 }
 
@@ -282,7 +323,7 @@ export const zombies = {
     match.zombies = {
       wave: 1, started: true, wiped: false, everHadBody: false,
       intermissionOpen: true, intermissionUntil: match.time + 12000,
-      reserves: 6 + 4, spawned: 0, nextSpawnAt: 0, stuckSince: 0, pendingGrave: null, pendingKinds: [],
+      reserves: waveReserves(1, humanCount(match)), spawned: 0, nextSpawnAt: 0, stuckSince: 0, pendingGrave: null, pendingKinds: [], soloReviveUsed: false,
       lastAnchor: -1, bossSpawned: false, totalKills: 0, totalRevives: 0,
       nukeAt: 0, nukeBuyerId: 0,
     };
@@ -443,6 +484,13 @@ export const zombies = {
         standing++;
       }
       if (!d.everHadBody || standing > 0) return false;
+      // Solo grace (brief W-3): the only human down (not dead) with this wave's self-revive
+      // unspent is not a wipe yet — revive.js stands them back up at bleed-out.
+      if (!d.soloReviveUsed && humanCount(match) === 1) {
+        for (const p of match.players.values()) {
+          if (!p.room.isBot && p.state.alive && p.state.downed) return false;
+        }
+      }
       d.wiped = true;
       const rows = [];
       for (const p of match.players.values()) {

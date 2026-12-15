@@ -6,10 +6,10 @@ import { createHarness } from '../server/testkit.js';
 import { testAccounts } from '../server/accounts/testkit.js';
 import { XP } from '../server/accounts/rules.js';
 import { initMaps } from '../shared/maps/index.js';
-import { PHASE, TEAM, ZONE, PREROUND_MS, SPAWN_PROTECTION, BUTTON, ZOMBIE_CUES } from '../shared/constants.js';
+import { PHASE, TEAM, ZONE, PREROUND_MS, SPAWN_PROTECTION, BUTTON, ZOMBIE_CUES, DOWNED_BLEED_MS, REVIVED_HEALTH } from '../shared/constants.js';
 import { spawnActor, damageZombie } from '../server/zombies.js';
 import { applyDamage } from '../server/combat.js';
-import { buyVending } from '../server/modes/zombies.js';
+import { buyVending, waveReserves, spawnIntervalMs, bossHpMult } from '../server/modes/zombies.js';
 import { PERK_BIT, RELOAD } from '../shared/constants.js';
 import { fireIntervalFor, speedScaleFor, maxHealth } from '../shared/ballistics.js';
 import { WEAPONS } from '../shared/weapons.js';
@@ -34,7 +34,7 @@ test('director: a 12 s intermission, then wave 1 spawns are legal (18 m+, unseen
   const d = h.match.zombies;
   assert.ok(d.intermissionOpen, 'wave 1 opens with an intermission');
   assert.equal(d.wave, 1);
-  assert.equal(d.reserves, 10, 'wave 1 = 6 + 4');
+  assert.equal(d.reserves, 15, 'wave 1 with 2 humans = round((6 + 4) x 1.45)');
   h.run(13);
   assert.ok(h.match.horde.activeCount > 0, `zombies spawned (${h.match.horde.activeCount})`);
   assert.ok(h.match.horde.activeCount <= 18);
@@ -69,6 +69,63 @@ test('director: wave 5 seats the Undertaker first at 3,200 HP; wave 1 rolls only
   const kinds = new Set([...h.match.horde.actors].filter((a) => a.active).map((a) => a.kind));
   assert.ok(kinds.size > 0, 'wave 1 spawned');
   assert.deepEqual([...kinds], ['shambler'], 'nothing but shamblers at wave 1');
+});
+
+test('wave scaling (brief W-1): reserves, spawn interval and boss HP by human count', () => {
+  assert.equal(waveReserves(1, 1), 10);
+  assert.equal(waveReserves(5, 1), 26);
+  assert.equal(waveReserves(10, 1), 46);
+  assert.equal(waveReserves(1, 2), 15);
+  assert.equal(waveReserves(5, 2), 38);
+  assert.equal(waveReserves(10, 2), 67);
+  assert.equal(waveReserves(1, 4), 24);
+  assert.equal(waveReserves(10, 4), 108);
+  assert.equal(spawnIntervalMs(1), 400);
+  assert.ok(spawnIntervalMs(2) < 400 && spawnIntervalMs(2) >= 250);
+  assert.equal(spawnIntervalMs(4), 250);
+  assert.equal(bossHpMult(1), 1);
+  assert.ok(Math.abs(bossHpMult(2) - 1.3) < 1e-9);
+  assert.ok(Math.abs(bossHpMult(4) - 1.9) < 1e-9);
+});
+
+test('solo: the first down of a wave self-revives at bleed-out; the second wipes', async () => {
+  const h = setup(1);
+  const [a] = h.clients;
+  const me = h.player(a);
+  const d = h.match.zombies;
+  d.reserves = 5; // >0 so no wave-clear resets the solo flag mid-test
+  d.intermissionUntil = h.match.time + 120000; // hold the director off for the whole test
+  h.run(13);
+  for (const actor of [...h.match.horde.actors]) if (actor.active) damageZombie(h.match, actor, me.id, 99999, ZONE.TORSO, 'kr7');
+  const drop = () => applyDamage(h.match, me, 0, 999, 'zombie', ZONE.TORSO, me.state.x, me.state.y + 1, me.state.z, me.state.x, me.state.y + 1, me.state.z - 3);
+  drop();
+  assert.equal(me.state.downed, true, 'first down');
+  h.run(DOWNED_BLEED_MS / 1000 + 0.5);
+  assert.equal(me.state.downed, false, 'solo self-revive instead of the wipe');
+  assert.ok(me.state.health >= REVIVED_HEALTH, `stands at revive health (regenerating: ${me.state.health})`);
+  assert.equal(d.wiped, false);
+  drop();
+  assert.equal(me.state.downed, true, 'down again in the same wave');
+  h.run(0.5);
+  assert.equal(d.wiped, true, 'second down with the self-revive spent wipes the run at once');
+  const w = h.match.mode.getWinner(h.match);
+  assert.equal(w.done, true);
+  assert.equal(w.reason, 'wipe');
+});
+
+test('kind floors (brief W-2): every 8th reserve is a bloater, every 10th a screamer, at wave 5+', async () => {
+  for (const [spawned, want] of [[7, 'bloater'], [9, 'screamer']]) {
+    const h = setup(1);
+    const d = h.match.zombies;
+    Object.assign(d, { wave: 5, reserves: 30, spawned, pendingKinds: [], bossSpawned: true, intermissionOpen: false, intermissionUntil: 0, nextSpawnAt: 0 });
+    let fresh = null;
+    for (let i = 0; i < 600 && !fresh; i++) {
+      h.tick();
+      fresh = h.match.horde.actors.find((x) => x.active && x.spawnedAt >= h.match.time - 100);
+    }
+    assert.ok(fresh, `ordinal ${spawned + 1} spawned`);
+    assert.equal(fresh.kind, want, `reserve ordinal ${spawned + 1} is the floored ${want}`);
+  }
 });
 
 test('combat credit: a gun kill pays the ledger once, headshot pays more', async () => {
@@ -118,7 +175,7 @@ test('wave clear: killing the roster opens the next intermission and stands the 
   h.tick();
   assert.equal(d.wave, 2, 'wave advanced');
   assert.equal(d.intermissionOpen, true);
-  assert.equal(d.reserves, 14, 'wave 2 = 6 + 8');
+  assert.equal(d.reserves, 20, 'wave 2 with 2 humans = round((6 + 8) x 1.45)');
   assert.equal(me.state.downed, false, 'auto-stood at the clear');
   assert.equal(me.survival.wavesCleared, 1);
 });

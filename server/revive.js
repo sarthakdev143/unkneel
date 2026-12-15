@@ -152,7 +152,16 @@ export function stepRevives(match) {
     if (!p.hasEntity || !p.state.alive || !p.state.downed) continue;
     p.lastInputChangeAt = Math.min(time, p.lastInputChangeAt + TICK_MS);
     if (time >= p.bleedAt) {
-      finishDowned(match, p, 0, p.downCause, false, p.downSx, p.downSy, p.downSz);
+      // Solo Graveyard (brief W-3): the only human's first bleed-out of a wave self-revives
+      // instead of wiping the run; the second down that wave bleeds out for real.
+      const solo = match.mode.id === 'zombies' && match.zombies && !p.room.isBot && !match.zombies.soloReviveUsed
+        && [...match.players.values()].filter((q) => !q.room.isBot).length === 1;
+      if (solo) {
+        match.zombies.soloReviveUsed = true;
+        revivePlayer(match, p, p);
+      } else {
+        finishDowned(match, p, 0, p.downCause, false, p.downSx, p.downSy, p.downSz);
+      }
       continue;
     }
     let reviver = p.reviveBy ? match.players.get(p.reviveBy) || null : null;
