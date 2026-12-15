@@ -397,7 +397,7 @@ test('the CrazyGames split: a socket whose hello said crazygames counts every me
 });
 
 test('hello.portal on the real server: exactly "crazygames" counts under cg:, anything else of any type is none, and no hello is ever refused for it', async () => {
-  for (const [value, want] of [['crazygames', 'crazygames'], ['CrazyGames', ''], ['poki', ''], ['', ''], [42, ''], [true, ''], [null, ''], [undefined, ''], [{ name: 'crazygames' }, ''], [['crazygames'], ''], ['crazygames '.repeat(50), '']]) {
+  for (const [value, want] of [['crazygames', 'crazygames'], ['CrazyGames', ''], ['poki', 'poki'], ['', ''], [42, ''], [true, ''], [null, ''], [undefined, ''], [{ name: 'crazygames' }, ''], [['crazygames'], ''], ['crazygames '.repeat(50), '']]) {
     assert.equal(helloPortal(value), want, JSON.stringify(value));
   }
   const t = await testAccounts();

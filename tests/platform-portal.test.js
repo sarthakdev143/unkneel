@@ -1018,7 +1018,7 @@ test('CrazyGames chunk: answered while the app is still booting, the launch\'s Q
   assert.deepEqual(sent, [{ name: 'Vik', mode: readHomeMode() }], 'on reaching Home, in the mode this browser plays');
 });
 test('portal: framed only inside a real CrazyGames page (ancestor origin or referrer); the URL opened on its own is not', async () => {
-  const { framedByCrazyGames } = await import('../client/src/platform/portal.js');
+  const { framedByCrazyGames, framedByPoki } = await import('../client/src/platform/portal.js');
   const top = {};
   const page = ({ framed = true, ancestors = [], referrer = '' } = {}) => {
     const win = { location: { ancestorOrigins: ancestors.length || framed ? Object.assign([...ancestors], { length: ancestors.length }) : undefined }, document: { referrer } };
@@ -1037,10 +1037,18 @@ test('portal: framed only inside a real CrazyGames page (ancestor origin or refe
   assert.equal(framedByCrazyGames(page({ ancestors: ['https://notcrazygames.com'] })), false);
   assert.equal(framedByCrazyGames(page({ referrer: 'not a url' })), false);
   assert.equal(framedByCrazyGames(null), false);
-  // createPortal exposes it for the hello: only for CrazyGames.
+  // createPortal exposes it for the hello: framed by that portal only.
   const framedWin = page({ ancestors: ['https://www.crazygames.com'] });
   assert.equal(createPortal({ portal: 'crazygames' }, { window: framedWin, document: framedWin.document }).framed, true);
   assert.equal(createPortal({ portal: 'poki' }, { window: framedWin, document: framedWin.document }).framed, false);
+  const pokiWin = page({ ancestors: ['https://www.poki.com'] });
+  assert.equal(framedByPoki(pokiWin), true);
+  assert.equal(framedByPoki(page({ referrer: 'https://www.poki.com/g/x' })), true, 'Poki: the referrer');
+  assert.equal(framedByPoki(page({ framed: false, referrer: 'https://www.poki.com/' })), false, 'Poki opened on its own is not framed');
+  assert.equal(framedByPoki(page({ ancestors: ['https://poki.evil.example'] })), false);
+  assert.equal(framedByPoki(framedWin), false, 'a CrazyGames frame is not a Poki frame');
+  assert.equal(framedByPoki(null), false);
+  assert.equal(createPortal({ portal: 'poki' }, { window: pokiWin, document: pokiWin.document }).framed, true);
   const alone = page({ framed: false });
   assert.equal(createPortal({ portal: 'crazygames' }, { window: alone, document: alone.document }).framed, false);
 });

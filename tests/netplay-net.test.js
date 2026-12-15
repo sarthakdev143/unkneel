@@ -455,7 +455,7 @@ test('net: hello carries the stored guest token; a welcome with guestToken store
   assert.equal(storage.map.get(GUEST_KEY), 'g.new.token');
 });
 
-test('net: a CrazyGames page says so in every hello (portal: crazygames, for the funnel split on the server); Poki and the normal site say nothing', () => {
+test('net: a CrazyGames or Poki page says so in every hello (portal: crazygames / poki, for the funnel split on the server); an unframed portal URL and the normal site say nothing', () => {
   const cg = harness({ portal: { name: 'crazygames', framed: true } });
   cg.net.connect();
   cg.sockets[0].open();
@@ -464,8 +464,12 @@ test('net: a CrazyGames page says so in every hello (portal: crazygames, for the
   cg.advance(1000);
   cg.sockets[1].open();
   assert.equal(cg.sockets[1].messages()[0].portal, 'crazygames', 'a reconnect says it again');
-  // The CrazyGames URL opened on its own (not framed by CrazyGames) is not counted as CrazyGames.
-  for (const portal of [{ name: 'crazygames', framed: false }, { name: 'crazygames' }, { name: 'poki', framed: true }, { name: 'poki' }, { name: null }, null]) {
+  const pk = harness({ portal: { name: 'poki', framed: true } });
+  pk.net.connect();
+  pk.sockets[0].open();
+  assert.deepEqual(pk.sockets[0].messages()[0], { t: C2S.HELLO, v: PROTOCOL_VERSION, build: BUILD_ID, portal: 'poki' });
+  // A portal URL opened on its own (not framed by that portal) is not counted as that portal.
+  for (const portal of [{ name: 'crazygames', framed: false }, { name: 'crazygames' }, { name: 'poki', framed: false }, { name: 'poki' }, { name: null }, null]) {
     const h = harness({ portal });
     h.net.connect();
     h.sockets[0].open();

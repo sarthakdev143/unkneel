@@ -68,7 +68,7 @@ export const C2S = Object.freeze({
  * The portals a `hello` may name (`hello.portal`, CONTRACT 4.2): a page on one says so, for the server's
  * funnel counters only. The server takes exactly these strings and treats anything else as none.
  */
-export const HELLO_PORTALS = Object.freeze(['crazygames']);
+export const HELLO_PORTALS = Object.freeze(['crazygames', 'poki']);
 /** Server -> client message types. */
 export const S2C = Object.freeze({
   WELCOME: 'welcome',

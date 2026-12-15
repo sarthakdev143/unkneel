@@ -22,15 +22,17 @@ const CG_PLAY_THROTTLE_MS = 1050;
 
 /** A CrazyGames host: crazygames.com and its country domains, any subdomain (games.crazygames.com). */
 const CRAZYGAMES_HOST = /(^|\.)crazygames\.(com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/i;
+/** A Poki host: poki.com, any subdomain (www.poki.com). */
+const POKI_HOST = /(^|\.)poki\.com$/i;
 
 /**
- * The page really runs inside a CrazyGames page: it is framed, and an ancestor origin
- * (location.ancestorOrigins, Chromium and Safari) or the referrer (Firefox) is a CrazyGames host.
- * `?portal=crazygames` opened on its own (the owner, a friend, a test) is not, so the server's
- * CrazyGames-only funnel counts players who came through the portal (CONTRACT 4.2 `hello.portal`).
- * @param {any} win
+ * The page really runs inside a portal page: it is framed, and an ancestor origin
+ * (location.ancestorOrigins, Chromium and Safari) or the referrer (Firefox) is a host matching
+ * `hostRe`. A `?portal=…` page opened on its own (the owner, a friend, a test) is not, so the
+ * server's funnel counts only players who came through a portal (CONTRACT 4.2 `hello.portal`).
+ * @param {any} win @param {RegExp} hostRe
  */
-export function framedByCrazyGames(win) {
+function framedByHost(win, hostRe) {
   try {
     if (!win || win.top === win.self) return false;
   } catch {
@@ -50,11 +52,21 @@ export function framedByCrazyGames(win) {
   }
   return urls.some((u) => {
     try {
-      return CRAZYGAMES_HOST.test(new URL(u).hostname);
+      return hostRe.test(new URL(u).hostname);
     } catch {
       return false;
     }
   });
+}
+
+/** The page really runs inside a CrazyGames page (see framedByHost). @param {any} win */
+export function framedByCrazyGames(win) {
+  return framedByHost(win, CRAZYGAMES_HOST);
+}
+
+/** The page really runs inside a Poki page (see framedByHost). @param {any} win */
+export function framedByPoki(win) {
+  return framedByHost(win, POKI_HOST);
 }
 
 /** Portal SDKs are optional integrations: a missing or blocked script must never stop the game. */
@@ -296,8 +308,8 @@ export function createPortal(params = {}, env = {}) {
 
   const api = {
     name,
-    /** Inside a real CrazyGames page (framedByCrazyGames): only then does the hello say `portal`. */
-    framed: name === 'crazygames' && framedByCrazyGames(win),
+    /** Inside a real portal page (framedByCrazyGames / framedByPoki): only then does the hello say `portal`. */
+    framed: name === 'crazygames' ? framedByCrazyGames(win) : name === 'poki' ? framedByPoki(win) : false,
     init,
     loadingStart: () => setHook('loading', true),
     loadingStop: () => setHook('loading', false),
