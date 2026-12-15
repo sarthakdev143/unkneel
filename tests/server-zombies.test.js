@@ -4,7 +4,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { initMaps } from '../shared/maps/index.js';
-import { PHASE, TEAM, ZONE, PREROUND_MS, SPAWN_PROTECTION, BUTTON } from '../shared/constants.js';
+import { PHASE, TEAM, ZONE, PREROUND_MS, SPAWN_PROTECTION, BUTTON, ZOMBIE_CUES } from '../shared/constants.js';
 import { spawnActor, damageZombie } from '../server/zombies.js';
 import { applyDamage } from '../server/combat.js';
 import { buyVending } from '../server/modes/zombies.js';
@@ -197,6 +197,13 @@ test('vending: range, funds and owned refusals charge nothing; an exact retry re
   assert.equal(busy.code, 'busy');
   assert.equal(me.survival.scrap, 350, 'a busy refusal charges nothing');
   me.state.reloadPhase = RELOAD.NONE;
+  // The utility machine: ammo is owned once both weapons sit at full reserve.
+  Object.assign(me.state, { x: 20, y: 0, z: 0 });
+  me.state.reserve[0] = WEAPONS[me.state.weapons[0]].reserve;
+  me.state.reserve[1] = WEAPONS[me.state.weapons[1]].reserve;
+  const ammo = buyVending(h.match, me, { matchId: h.match.matchId, requestId: 6, machineId: 'vending_utility', itemId: 'ammo' }, conn);
+  assert.equal(ammo.code, 'owned');
+  assert.equal(me.survival.scrap, 350, 'an owned refusal charges nothing');
 });
 
 test('vending: a compromised client cannot forge cost, perks or position', async () => {
@@ -319,6 +326,43 @@ test('nuke: settles every active actor once, reserves untouched, buyer paid 500'
   // With the nuke settled and nothing active, a fresh buy is refused as state.
   assert.equal(buyVending(h.match, me, { matchId: h.match.matchId, requestId: 3, machineId: 'vending_nuke', itemId: 'tactical_nuke' }, conn).code, 'state');
   assert.equal(me.survival.scrap, 3000);
+});
+
+test('bloater: its death leaves a spore cloud that hurts only whoever stands in it', async () => {
+  const h = setup(1);
+  const [a] = h.clients;
+  const me = h.player(a);
+  Object.assign(me.state, { x: 3, y: 0, z: 16, vx: 0, vy: 0, vz: 0, spawnProt: 0 });
+  const z = spawnActor(h.match, 'bloater', 3, 0, 16.5, 1);
+  damageZombie(h.match, z, me.id, 99999, ZONE.TORSO, 'kr7');
+  assert.equal(h.match.horde.clouds.length, 1, 'one cloud at its body');
+  const health = me.state.health;
+  h.run(1);
+  assert.ok(me.state.health < health, `the cloud hurt the survivor in it (${health} -> ${me.state.health})`);
+  // Out of its 3.5 m radius the same cloud is harmless.
+  Object.assign(me.state, { x: 12, y: 0, z: 16 });
+  const out = me.state.health;
+  h.run(0.5);
+  assert.ok(me.state.health >= out, 'no damage away from the cloud');
+});
+
+test('screamer: its wind-up is flagged, then its sonic names a survivor in sight', async () => {
+  const h = setup(1);
+  const [a] = h.clients;
+  const me = h.player(a);
+  Object.assign(me.state, { x: 3, y: 0, z: 16, vx: 0, vy: 0, vz: 0, spawnProt: 0 });
+  const z = spawnActor(h.match, 'screamer', 3, 0, 20, 1);
+  z.specialAt = h.match.time;
+  const sonic = ZOMBIE_CUES.indexOf('screamer_sonic');
+  let windup = false;
+  let named = false;
+  for (let i = 0; i < 90 && !named; i++) {
+    h.tick();
+    if (z.flags & 16) windup = true;
+    named = h.match.horde.cues.some((c) => c.code === sonic && c.by === me.id);
+  }
+  assert.ok(windup, 'the sonic wind-up flag was up');
+  assert.ok(named, 'the sonic cue named the survivor in sight');
 });
 
 test('room settings: entering Graveyard fills map and drops inherited bots; explicit bots refused', async () => {
