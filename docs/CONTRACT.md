@@ -3004,8 +3004,13 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`, plus the 
 4. **Equipment**.
    - LETHAL press edge, `lethalCount > 0`, hands not busy: `equipPhase = COOK`,
      `equipKind = LETHAL`, `equipTimer = 0`, `cookTimer = 0`, `out.equipStart = EQUIP_KIND.LETHAL`,
-     abort any reload. While `COOK`: holding LETHAL only aims (no cooking); releasing LETHAL starts the cook (`equipTimer = 1`); a fresh LETHAL press edge →
-     `equipPhase = WINDUP`, `equipTimer = 0`. If `cookTimer >= fuse` while cooking: throw
+     abort any reload. While `COOK` (pin in): a tap (hold under 0.25 s) latches the frag in hand
+     (`equipTimer = 0`, no cooking); holding LETHAL only aims (`equipTimer` counts the hold, no
+     cooking) and releasing after a hold throws with the pin in. A fresh LETHAL press edge from
+     the ready latch, or a CROUCH press edge while aiming, pulls the pin: `cookTimer` runs while
+     held or latched cooking in hand; a quick release re-latches it, a release after a hold → 
+     `equipPhase = WINDUP`, `equipTimer = 0`, and a fresh LETHAL press from the cooking latch
+     throws cooked the same way. If `cookTimer >= fuse` while cooking: throw
      immediately with `fuse = 0` and zero velocity from the eye (it detonates in the hand).
    - TACTICAL press edge, `tacticalCount > 0`, hands not busy: `equipPhase = WINDUP`,
      `equipKind = TACTICAL`, `equipTimer = 0`, `out.equipStart = EQUIP_KIND.TACTICAL`, abort any
@@ -5943,7 +5948,7 @@ Bindings (fixed): `W A S D` move · mouse look · `LMB` fire · `RMB` aim · `Sh
 wrapping; every slot always holds something, so none is skipped); wheel up / down also zoom a
 variable-zoom scope in / out while scoped (`zoomIn` / `zoomOut`; a zoom takes the press from weapon
 switching on the same key, and the pair raises no duplicate warning) · `Q` / `E` lean left / right (hold, or toggle:
-`leanToggle`; 5.2 rule 14) · `X` last weapon (the slot held before the current one) · `G` lethal (hold to cook) · `F` tactical · `V` melee · `I` inspect weapon (the bindable `inspect` action, combat group: a client-side viewmodel flourish only — no `BUTTON` bit, the server never sees it, `PROTOCOL` unchanged; while it plays, input suppresses `FIRE` and a fire press cancels it without shooting, 9.8) · `Tab` scoreboard ·
+`leanToggle`; 5.2 rule 14) · `X` last weapon (the slot held before the current one) · `G` lethal (tap to ready/cook, hold to aim, release to throw; C cooks while aiming) · `F` tactical · `V` melee · `I` inspect weapon (the bindable `inspect` action, combat group: a client-side viewmodel flourish only — no `BUTTON` bit, the server never sees it, `PROTOCOL` unchanged; while it plays, input suppresses `FIRE` and a fire press cancels it without shooting, 9.8) · `Tab` scoreboard ·
 `Enter` chat (all) · `U` chat (team) · middle mouse / `Z` ping (the contextual ping: mark what the crosshair points at for the team, 4.5/9.13; a profile saved before the action takes its defaults only while free, like `spectateNext` below; settings v10 moves an untouched `KeyT` ping and `KeyY` team chat to these keys once, never a player's own list) · `I`/`Y` inspect · `H` interact and `J` flashlight (client-side actions, no sim bit) · `L` loadout (while dead, before the match starts, or just after you spawn: the spawn swap window; in an economy match it opens the buy board, 6.9) · `Esc` pause ·
 mute has **no key by default** (polish 3, 2026-11-26: many shooters use M for the map, and M had muted the owner's game for days; Settings > Sound keeps Mute, and a key bound to `mute` in Controls toggles it: core toggles the `muted` setting itself) · `N` spectate next player (while dead, 9.13; the bindable `spectateNext` action, whose old hardcoded N this replaces) · `fullscreen` has **no key by default** (2026-12-10: it used to hardcode F, tactical's key, so one press threw a flashbang and toggled the screen; the automatic ask on match start (9.1 "Fullscreen") is the primary path, and a key bound to `fullscreen` in Controls toggles it: core/input routes it to `INPUT_ACTION` like `loadout`, and `core/fullscreen.js` subscribes to that — no key listener of its own). In `'game'` mode `preventDefault` is applied to
 every bound key. Listener phase, editable targets and which actions fire in which mode are pinned
@@ -9385,7 +9390,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 
 ### 13.3 Equipment, melee, kill causes, loadout presets
 
-**Equipment** (`EQUIPMENT_LIST`; lethal slot is always `frag`, tactical is `flash` or `smoke`). Descriptions: `frag` — Hold to cook, release to throw. 3.2 second fuse. · `flash` — Blinds and deafens anyone looking at it. Turn away to soften the hit. · `smoke` — A dense five metre cloud for fourteen seconds. Blocks sight lines, not bullets.
+**Equipment** (`EQUIPMENT_LIST`; lethal slot is always `frag`, tactical is `flash` or `smoke`). Descriptions: `frag` — Tap G to ready it. Hold to aim, release to throw. Tap G again — or press C while aiming — to cook. 3.2 second fuse. · `flash` — Blinds and deafens anyone looking at it. Turn away to soften the hit. · `smoke` — A dense five metre cloud for fourteen seconds. Blocks sight lines, not bullets.
 
 | field | `frag` (#0) | `flash` (#1) | `smoke` (#2) |
 |---|---|---|---|

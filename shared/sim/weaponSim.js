@@ -36,6 +36,8 @@ const EPS = 1e-9;
  * hull faces.
  */
 const THROW_INSET = PROJECTILE_RADIUS + 0.01;
+/** A tap (shorter hold) latches the frag in hand; a longer hold aims, and releasing throws. */
+const EQUIP_TAP_WINDOW = 0.25;
 
 const _eye = { x: 0, y: 0, z: 0 };
 const _vec = { x: 0, y: 0, z: 0 };
@@ -130,24 +132,43 @@ function stepEquipment(state, cmd, pressed, dt, out) {
       cancelReload(state, out);
     }
   } else if (phase === EQUIP_PHASE.COOK) {
-    // Hold LETHAL to aim without cooking; release to start cooking; press LETHAL again to throw.
-    if (state.equipTimer === 0) {
-      if ((cmd.buttons & BUTTON.LETHAL) === 0) {
-        state.equipTimer = 1;
+    // Tap LETHAL to ready the frag (latched in hand, pin in); hold to aim;
+    // release after a hold to throw. A fresh LETHAL press from the ready
+    // latch — or CROUCH (C) pressed while aiming — pulls the pin: the fuse
+    // burns while held or latched, and the next release (after a hold) or
+    // press from the cooking latch throws the cooked frag.
+    const held = (cmd.buttons & BUTTON.LETHAL) !== 0;
+    const edge = (pressed & BUTTON.LETHAL) !== 0;
+    const wasCooking = state.cookTimer > 0;
+    const cooking = wasCooking
+      || (held && (pressed & BUTTON.CROUCH) !== 0)
+      || (held && edge && state.equipTimer === 0);
+    if (held && wasCooking && edge && state.equipTimer === 0) {
+      state.equipPhase = EQUIP_PHASE.WINDUP;
+      state.equipTimer = 0;
+    } else if (held) {
+      state.equipTimer += dt;
+      if (cooking) {
         state.cookTimer += dt;
+        if (state.cookTimer >= EQUIPMENT[LETHAL_ID].fuse - EPS) releaseThrow(state, cmd, out, true);
       }
-    } else {
+    } else if (cooking) {
       state.cookTimer += dt;
-      if (state.cookTimer >= EQUIPMENT[LETHAL_ID].fuse - EPS) {
-        releaseThrow(state, cmd, out, true);
-      } else if ((pressed & BUTTON.LETHAL) !== 0) {
+      if (state.cookTimer >= EQUIPMENT[LETHAL_ID].fuse - EPS) releaseThrow(state, cmd, out, true);
+      else if (state.equipTimer < EQUIP_TAP_WINDOW) state.equipTimer = 0;
+      else {
         state.equipPhase = EQUIP_PHASE.WINDUP;
         state.equipTimer = 0;
       }
+    } else if (state.equipTimer < EQUIP_TAP_WINDOW) {
+      state.equipTimer = 0;
+    } else {
+      state.equipPhase = EQUIP_PHASE.WINDUP;
+      state.equipTimer = 0;
     }
   } else if (phase === EQUIP_PHASE.WINDUP) {
     state.equipTimer += dt;
-    if (state.equipKind === EQUIP_KIND.LETHAL) state.cookTimer += dt;
+    if (state.equipKind === EQUIP_KIND.LETHAL && state.cookTimer > 0) state.cookTimer += dt;
     if (state.equipTimer >= THROW_WINDUP - EPS) releaseThrow(state, cmd, out, false);
   } else {
     state.equipTimer += dt;

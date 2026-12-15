@@ -184,28 +184,30 @@ export function runThrow(bot, me, now, dt) {
       }
       return true;
     case PHASE.COOK:
-      // The shipped flow (ce29d222): holding LETHAL aims without cooking; the release starts
-      // the cook and a second press throws. Hold briefly so the equip registers, then let go
-      // and let the solved cook time burn with the button up.
+      // Hold LETHAL to aim and CROUCH (C) to cook while aiming; the fuse burns
+      // with both held. Hold at least past the tap window so the release throws.
       bot.throwHeld += dt;
-      bot.buttons |= button;
+      bot.buttons |= button | BUTTON.CROUCH;
       if (me.equipKind !== kind && bot.throwHeld > 0.1) {
         bot.throwPhase = PHASE.NONE;
         return false;
       }
-      if (bot.throwHeld >= 0.15) {
+      if (bot.throwHeld >= Math.max(bot.throwCook, 0.3)) {
         bot.throwPhase = PHASE.RELEASE;
         bot.throwHeld = 0;
       }
       return true;
     case PHASE.RELEASE:
       if (bot.throwLethal) {
-        // Button up: the fuse is burning. After the solved cook, press again to throw.
+        // Button up after a hold: the cooked frag throws. Still cooking in
+        // hand (latched): a fresh press throws it.
         bot.throwHeld += dt;
-        if (bot.throwHeld >= bot.throwCook) {
-          bot.throwPhase = PHASE.THROW;
-          bot.throwHeld = 0;
+        if (me.equipPhase === EQUIP_PHASE.COOK && me.cookTimer > 0) {
           bot.buttons |= button;
+        } else if ((me.equipPhase === EQUIP_PHASE.RECOVER || me.equipPhase === EQUIP_PHASE.NONE) && bot.throwHeld > 0.1) {
+          bot.throwPhase = PHASE.NONE;
+          bot.stats.throws++;
+          return false;
         }
         return true;
       }

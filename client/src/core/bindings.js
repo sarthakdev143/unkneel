@@ -38,7 +38,7 @@ export const ACTIONS = Object.freeze(
     { action: 'zoomIn', label: 'Zoom in', group: 'combat', note: 'sniper scope only' },
     { action: 'zoomOut', label: 'Zoom out', group: 'combat', note: 'sniper scope only' },
     { action: 'swap', label: 'Switch weapon', group: 'combat', note: 'back to the weapon you had before' },
-    { action: 'lethal', label: 'Frag', group: 'combat', bit: BUTTON.LETHAL, note: 'hold to cook' },
+    { action: 'lethal', label: 'Frag', group: 'combat', bit: BUTTON.LETHAL, note: 'tap to ready/cook, hold to aim, release to throw' },
     { action: 'tactical', label: 'Tactical', group: 'combat', bit: BUTTON.TACTICAL },
     { action: 'melee', label: 'Quick knife', group: 'combat', bit: BUTTON.MELEE },
     // Client-side only (CONTRACT 9.1): no BUTTON bit, the server never sees it; input suppresses fire while it plays (9.8).

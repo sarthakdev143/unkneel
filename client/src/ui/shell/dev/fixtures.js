@@ -38,7 +38,7 @@ const BINDINGS = [
   ['zoomIn', 'Zoom in', 'combat', ['WheelUp'], ['Wheel up'], true, 'sniper scope only'],
   ['zoomOut', 'Zoom out', 'combat', ['WheelDown'], ['Wheel down'], true, 'sniper scope only'],
   ['swap', 'Switch weapon', 'combat', ['KeyX'], ['X'], true, 'back to the weapon you had before'],
-  ['lethal', 'Frag', 'combat', ['KeyG'], ['G'], true, 'hold to cook'],
+  ['lethal', 'Frag', 'combat', ['KeyG'], ['G'], true, 'tap to ready/cook, hold to aim, release to throw'],
   ['tactical', 'Tactical', 'combat', ['KeyF'], ['F']],
   ['melee', 'Quick knife', 'combat', ['KeyV'], ['V']],
   ['scoreboard', 'Scoreboard', 'ui', ['Tab'], ['Tab']],

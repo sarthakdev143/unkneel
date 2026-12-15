@@ -1440,7 +1440,7 @@ test('a grenade thrown from the knife slot returns the hands to the knife', { sk
     assert.equal(a.out.equipStart, kind);
     // The whole throw: fire and ADS presses every tick do nothing, and the slot never changes.
     for (let i = 0; i < 200 && a.state.equipPhase !== EQUIP_PHASE.NONE; i++) {
-      const btn = kind === EQUIP_KIND.LETHAL && i === 1 ? LETHAL : (i % 2 ? FIRE : ADS);
+      const btn = kind === EQUIP_KIND.LETHAL && i < 20 ? LETHAL : (i % 2 ? FIRE : ADS);
       a.step(btn, 1);
       assert.ok(a.state.slot === KNIFE_SLOT && a.state.nextSlot === -1 && !a.out.meleeStart && !a.out.fired && !a.state.aiming, 'hands busy with the grenade');
     }
@@ -1536,16 +1536,22 @@ test('tactical grenade: wind-up, release with the documented velocity, recovery,
   }
 });
 
-test('frag: holding aims without cooking, releasing cooks, second press throws', { skip }, () => {
+test('frag: tap to ready, tap again to cook, press to throw; hold-release throws pin-in; C cooks while aiming', { skip }, () => {
   const eq = EQUIPMENT.frag;
-  // Hold to aim for 60 ticks (cookTimer stays 0), release to cook for 60 ticks, then press again to throw.
+  // Tap to ready (latched in hand, pin in), tap again to cook, let it burn, press to throw cooked.
   const a = actor('kr7');
   a.step(LETHAL, 1);
   assert.equal(a.out.equipStart, EQUIP_KIND.LETHAL);
   assert.deepEqual([a.state.equipPhase, a.state.equipKind, a.state.cookTimer], [EQUIP_PHASE.COOK, EQUIP_KIND.LETHAL, 0]);
-  a.step(LETHAL, 60, (out, s) => assert.ok(s.equipPhase === EQUIP_PHASE.COOK && s.cookTimer === 0 && !out.thrown && !canFire(s)));
+  a.step(0, 1);
+  assert.deepEqual([a.state.equipPhase, a.state.cookTimer], [EQUIP_PHASE.COOK, 0], 'quick tap latches ready, pin in');
+  assert.ok(!a.out.thrown && !canFire(a.state));
+  a.step(LETHAL, 1);
+  assert.ok(a.state.cookTimer > 0, 'second press pulls the pin');
+  a.step(0, 1);
   a.step(0, 60, (out, s) => assert.ok(s.equipPhase === EQUIP_PHASE.COOK && !out.thrown && !canFire(s)));
-  assert.ok(Math.abs(a.state.cookTimer - 1) < 1e-9);
+  assert.ok(Math.abs(a.state.cookTimer - 62 * DT) < 1e-9, `cookTimer ${a.state.cookTimer}`);
+  const cookedBefore = a.state.cookTimer;
   a.step(LETHAL, 1);
   const release = a.tick;
   assert.equal(a.state.equipPhase, EQUIP_PHASE.WINDUP);
@@ -1554,47 +1560,64 @@ test('frag: holding aims without cooking, releasing cooks, second press throws',
     if (out.thrown) action = { ...out.throwAction };
   });
   assert.deepEqual(a.when('thrown', release), [ticks(THROW_WINDUP)]);
-  const cooked = (61 + ticks(THROW_WINDUP)) * DT;
+  const cooked = cookedBefore + ticks(THROW_WINDUP) * DT;
   assert.ok(Math.abs(action.fuse - (eq.fuse - cooked)) < 1e-9, `fuse ${action.fuse}: ${eq.fuse} minus ${cooked} s in the hand`);
   assert.equal(action.kind, 'frag');
   assert.deepEqual([a.state.lethalCount, a.state.tacticalCount], [0, EQUIPMENT.flash.count]);
   assert.equal(a.state.equipPhase, EQUIP_PHASE.NONE);
   a.step(LETHAL, 1);
   assert.equal(a.out.equipStart, 0, 'no second frag');
-  // Quick tap-release then immediate second press throws with (almost) the full fuse.
+  // Hold to aim (pin in, cookTimer stays 0), release throws with the full fuse.
   const b = actor('kr7');
   b.step(LETHAL, 1);
+  b.step(LETHAL, 60, (out, s) => assert.ok(s.equipPhase === EQUIP_PHASE.COOK && s.cookTimer === 0 && !out.thrown && !canFire(s)));
   b.step(0, 1);
-  b.step(LETHAL, 1);
-  assert.equal(b.state.equipPhase, EQUIP_PHASE.WINDUP);
+  assert.equal(b.state.equipPhase, EQUIP_PHASE.WINDUP, 'release after a hold throws');
   let quick = null;
   b.step(0, 30, (out) => {
     if (out.thrown) quick = out.throwAction.fuse;
   });
-  assert.ok(quick > eq.fuse - 0.25 && quick < eq.fuse);
-  // Release and leave cooking for the whole fuse: detonates at the eye, without velocity, when fuse expires.
+  assert.ok(Math.abs(quick - eq.fuse) < 1e-9, `pin-in throw fuse ${quick}`);
+  // Cook and leave it: detonates at the eye, without velocity, when the fuse expires.
   const c = actor('kr7');
   c.step(LETHAL, 1);
-  const t = c.tick;
+  c.step(0, 1);
+  c.step(LETHAL, 1);
+  const t = c.tick; // the cook-entry tick already burned its first tick
   let boom = null;
   c.step(0, 250, (out, s) => {
     if (out.thrown) boom = { ...out.throwAction, eye: s.y + eyeHeight(s.crouchT) };
   });
-  assert.deepEqual(c.when('thrown', t), [ticks(eq.fuse)]);
+  assert.deepEqual(c.when('thrown', t), [ticks(eq.fuse) - 1]);
   assert.deepEqual([boom.fuse, boom.vx, boom.vy, boom.vz], [0, 0, 0, 0]);
   assert.deepEqual([boom.ox, boom.oy, boom.oz], [c.state.x, boom.eye, c.state.z]);
   assert.equal(c.state.lethalCount, 0);
   assert.equal(c.state.equipPhase, EQUIP_PHASE.NONE, 'and the hands recover');
-  // Second press a moment before the fuse ends: thrown with whatever is left (never negative).
+  // Press a moment before the fuse ends: thrown with whatever is left (never negative).
   const d = actor('kr7');
   d.step(LETHAL, 1);
-  d.step(0, ticks(eq.fuse) - 4);
+  d.step(0, 1);
   d.step(LETHAL, 1);
+  d.step(0, ticks(eq.fuse) - 5);
+  d.step(LETHAL, 1);
+  assert.equal(d.state.equipPhase, EQUIP_PHASE.WINDUP);
   let late = -1;
   d.step(0, 30, (out) => {
     if (out.thrown) late = out.throwAction.fuse;
   });
   assert.equal(late, 0);
+  // C while aiming cooks without a second G press; releasing after the hold throws cooked.
+  const e = actor('kr7');
+  e.step(LETHAL, 1);
+  e.step(LETHAL, 30, (out, s) => assert.ok(s.cookTimer === 0 && !out.thrown));
+  e.step(LETHAL | CROUCH, 30, (out, s) => assert.ok(s.equipPhase === EQUIP_PHASE.COOK && !out.thrown));
+  assert.ok(e.state.cookTimer > 0.4, `C while aiming cooks (${e.state.cookTimer})`);
+  const eCooked = e.state.cookTimer;
+  e.step(0, 1);
+  assert.equal(e.state.equipPhase, EQUIP_PHASE.WINDUP, 'release after C-cook throws');
+  let eFuse = null;
+  e.step(0, 40, (out) => { if (out.thrown) eFuse = out.throwAction.fuse; });
+  assert.ok(Math.abs(eFuse - (eq.fuse - eCooked - DT - ticks(THROW_WINDUP) * DT)) < 1e-9, `C-cook fuse ${eFuse}`);
 });
 
 test('a grenade thrown while hugging a wall starts in free space and comes back off the wall', { skip }, () => {

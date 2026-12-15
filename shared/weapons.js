@@ -837,7 +837,7 @@ export const EQUIPMENT_LIST = deepFreeze([
     index: 0,
     name: 'Frag Grenade',
     slot: 'lethal',
-    desc: 'Hold to cook, release to throw. 3.2 second fuse.',
+    desc: 'Tap G to ready it. Hold to aim, release to throw. Tap G again — or press C while aiming — to cook. 3.2 second fuse.',
     count: 1,
     cookable: true,
     fuse: 3.2,
