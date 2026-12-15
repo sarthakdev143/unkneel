@@ -206,15 +206,21 @@ test('errand choice, Demolition not planted: a lower-id downed defender does not
   assert.equal(rescuer && rescuer.key, 'revive7', 'revive priority is unchanged');
 });
 
-test('errand choice, Stronghold: everybody\'s goal is the site, held on arrival', () => {
+test('errand choice, Stronghold: everybody\'s goal is the site, held on arrival, spread by bot id', () => {
   const obj = { mode: 'sitehold', state: '', carrierId: 0, x: 0, y: 0, z: 0, plantMs: 0, defuseMs: 0, defuseBy: 0, endsAt: 0, attackers: 0, defenders: 0, site: SITE };
   const players = [view(1, 1, -20, 0), view(2, 2, 20, 0)];
+  const goals = [];
   for (const [id, team] of [[1, 1], [2, 2]]) {
     const goal = objectiveGoal(fakeBot(id, team, players, obj), { team, x: 0, y: 0, z: 0 });
     assert.equal(goal.key, 'sitehold');
     assert.equal(goal.errand, ERRAND.HOLD, 'hold inside: sole presence scores');
-    assert.deepEqual([goal.x, goal.z], [0, 14]);
+    assert.ok(goal.x >= SITE.min[0] && goal.x <= SITE.max[0] && goal.z >= SITE.min[1] && goal.z <= SITE.max[1],
+      `goal (${goal.x}, ${goal.z}) is inside the site`);
+    goals.push([goal.x, goal.z]); // _goal is reused: snapshot the point now
+    const again = objectiveGoal(fakeBot(id, team, players, obj), { team, x: 0, y: 0, z: 0 });
+    assert.deepEqual([again.x, again.z], [goal.x, goal.z], 'the same patch every tick');
   }
+  assert.notDeepEqual(goals[0], goals[1], 'bots spread over the hill instead of piling on its centre');
 });
 
 test('errand choice, revive: two downed allies are covered by their nearest standing mates', () => {
@@ -244,7 +250,7 @@ test('errand choice, Stronghold: near rotation the goal pre-positions on the nex
   });
   const soon = objectiveGoal(mk({}, 50000), { team: 1, x: 0, y: 0, z: 0 });
   assert.equal(soon && soon.key, 'sitehold-next', 'within 8 s of rotation: head to the next hill');
-  assert.deepEqual([soon.x, soon.z], [-25, -25]);
+  assert.ok(soon.x >= -30 && soon.x <= -20 && soon.z >= -30 && soon.z <= -20, `pre-position (${soon.x}, ${soon.z}) is spread inside the next hill`);
   const far = objectiveGoal(mk({}, 10000), { team: 1, x: 0, y: 0, z: 0 });
   assert.equal(far && far.key, 'sitehold', 'rotation far away: hold the current hill');
   const relocating = objectiveGoal(mk({ inRelocation: true }, 10000), { team: 1, x: 0, y: 0, z: 0 });

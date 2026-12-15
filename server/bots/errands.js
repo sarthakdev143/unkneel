@@ -277,22 +277,31 @@ export function objectiveGoal(bot, me) {
   const cx = (obj.site.min[0] + obj.site.max[0]) * 0.5;
   const cz = (obj.site.min[1] + obj.site.max[1]) * 0.5;
   if (obj.mode === 'sitehold') {
+    // Spread by bot id over the hill (the support patch Demolition uses), so a whole side
+    // does not pile onto one centre point and contest itself out of scoring.
+    const patch = (site) => {
+      const fx = 0.2 + 0.6 * frac(bot.id * 7 + 1, 0.6180339887);
+      const fz = 0.2 + 0.6 * frac(bot.id * 11 + 3, 0.7548776662);
+      return [site.min[0] + (site.max[0] - site.min[0]) * fx, site.min[1] + (site.max[1] - site.min[1]) * fz];
+    };
     // Rotation imminent (or under way): pre-position on the next hill instead of
     // holding the centre that is about to stop scoring.
     const now = typeof api.time === 'function' ? api.time() : 0;
     if (obj.nextSite && (obj.inRelocation || (obj.rotatesAt > 0 && now > 0 && obj.rotatesAt - now < 8000))) {
+      const [px, pz] = patch(obj.nextSite);
       _goal.errand = ERRAND.HOLD;
       _goal.key = 'sitehold-next';
-      _goal.x = (obj.nextSite.min[0] + obj.nextSite.max[0]) * 0.5;
+      _goal.x = px;
       _goal.y = me.y;
-      _goal.z = (obj.nextSite.min[1] + obj.nextSite.max[1]) * 0.5;
+      _goal.z = pz;
       return _goal;
     }
+    const [px, pz] = patch(obj.site);
     _goal.errand = ERRAND.HOLD;
     _goal.key = 'sitehold';
-    _goal.x = cx;
+    _goal.x = px;
     _goal.y = me.y;
-    _goal.z = cz;
+    _goal.z = pz;
     return _goal;
   }
   if (obj.mode !== 'bomb') return null;
