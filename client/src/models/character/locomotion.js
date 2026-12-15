@@ -481,7 +481,9 @@ export class Locomotion {
     const gate = S.posed ? 1 - this.walkW * (1 - (S.crouchTo === 1 ? S.crouch * S.crouch : 0)) : 1 - this.walkW;
     const ease = WALK_EASE * dt;
     // (a view with the posture offset holds the head on its sphere through the walk too: the lean is in the target)
-    this.walkG = notWalk ? 1 : gate > this.walkG + ease ? this.walkG + ease : gate < this.walkG - ease ? this.walkG - ease : gate;
+    // A downed body falls prone at once: no ease (the crouch-walk gate is what held the head
+    // off its sphere for ~0.1 s on a down-from-a-run; S.down is the discriminator it lacked).
+    this.walkG = notWalk || (S.down || 0) > 0.5 ? 1 : gate > this.walkG + ease ? this.walkG + ease : gate < this.walkG - ease ? this.walkG - ease : gate;
     w = this.headW * (1 - S.slideIn);
     // This frame's head before any offset: last frame's head on the pelvis, on this frame's pelvis (with last frame's
     // reach drop). The offset relaxes, then takes whatever of that is past the tolerance, held inside the stance

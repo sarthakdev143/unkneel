@@ -341,7 +341,9 @@ export function createAnimator(soldier) {
       const aim = aiming ? 1 : 0;
       S.aim = aim + (S.aim - aim) * (aiming ? fast : Math.exp(-7 * dt));
       const down = downed ? 1 : 0;
-      S.down = down + (S.down - down) * Math.exp((downed ? -10 : -14) * dt);
+      // Going down is instant (the server hitbox is prone from the down tick; easing it left
+      // the drawn head up to 21.8 cm off its sphere — hitbox-sync). Getting up eases out.
+      S.down = downed ? 1 : down + (S.down - down) * Math.exp(-14 * dt);
       let turned = (S.yaw - S.prevYaw) % TAU;
       if (turned > Math.PI) turned -= TAU;
       else if (turned < -Math.PI) turned += TAU;
