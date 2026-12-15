@@ -421,7 +421,7 @@
  * @property {{alpha:Spawn[], bravo:Spawn[], ffa:Spawn[]}} spawns
  * @property {Zone[]} zones
  * @property {Site[]} sites             the objective areas: at least one, the site's the map's (6.10, 6.11)
- * @property {Site[]} hardpoints        Stronghold's hills (6.11): 3-4 zones the active site rotates through; sites[0] is unchanged
+ * @property {Site[]} hardpoints        Stronghold's hills (6.11): 3-4 zones the active site rotates through; sites[0]/sites[1] are Demolition's two sites (6.10)
  * @property {LightingPreset} lighting
  * @property {{minX:number, minZ:number, maxX:number, maxZ:number}} minimap
  * @property {Opening[]} openings
@@ -1452,7 +1452,7 @@
  * @property {number} endsAt         server ms at which the planted bomb detonates (0: not planted)
  * @property {number} attackers      TEAM.* attacking this round in Demolition (0: other modes)
  * @property {number} defenders      TEAM.* defending this round in Demolition (0: other modes)
- * @property {Site|null} site        the objective rect (6.6): mapDef.sites[0] in Demolition, the ACTIVE hardpoint in Stronghold (6.11), null in Classic and Deathmatch
+ * @property {Site|null} site        the objective rect (6.6): the round's assigned site in Demolition (6.10), the ACTIVE hardpoint in Stronghold (6.11), null in Classic and Deathmatch
  * @property {Site|null} nextSite    Stronghold (6.11): the hill the active one rotates to; null in every other mode
  * @property {number} rotatesAt      Stronghold (6.11): server ms the active hill stops scoring (0 in every other mode)
  * @property {boolean} inRelocation  Stronghold (6.11): inside the 10 s warning before the switch

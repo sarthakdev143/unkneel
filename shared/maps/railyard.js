@@ -99,6 +99,7 @@ export function build() {
   b.zone('tower_c', 'SWITCH TOWER', [-8, -14.5], [8, 12.05]);
   b.zone('house_c', 'ENGINE HOUSE', [-8, 12.05], [8, 44]);
   b.siteOf('tower_c');
+  b.siteOf('track_c'); // Demolition site B (Tier 2.1)
   // Stronghold hardpoints (6.11): the centre column, north track to engine house.
   b.hardpointOf('track_c').hardpointOf('tower_c').hardpointOf('house_c');
 

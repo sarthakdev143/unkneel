@@ -146,6 +146,7 @@ export function build() {
   b.zone('dock_mid', 'CENTRE DOCK', [-9, 5], [9, WZ0]);
   b.zone('sorting', 'SORTING FLOOR', [-9, WZ0], [9, WZ1]);
   b.siteOf('crossing');
+  b.siteOf('sorting'); // Demolition site B (Tier 2.1): rounds 3-4, 7-8... plant here
   // Stronghold hardpoints (6.11): the centre column, quay to sorting floor.
   b.hardpointOf('quay_mid').hardpointOf('crossing').hardpointOf('dock_mid').hardpointOf('sorting');
 

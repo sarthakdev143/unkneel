@@ -153,6 +153,7 @@ export function build() {
   spawns(b);
   zones(b);
   b.siteOf('beacon_court');
+  b.siteOf('north_headland'); // Demolition site B (Tier 2.1)
   // Stronghold hardpoints (6.11): north headland, beacon court, cliff ledge, rock shelf.
   b.hardpointOf('north_headland').hardpointOf('beacon_court').hardpointOf('cliff_ledge_c').hardpointOf('rock_shelf');
   // THE FLIGHT: once round the site with the lighthouse always in frame. It starts on the west

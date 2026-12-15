@@ -161,6 +161,7 @@ export function build() {
   b.zone('bench1_c', 'MID BENCH', [-8, BENCH1_Z], [8, BENCH2_Z]);
   b.zone('bench2_c', 'TOP BENCH', [-8, BENCH2_Z], [8, 40]);
   b.siteOf('crusher_c');
+  b.siteOf('yard_c'); // Demolition site B (Tier 2.1)
   // Stronghold hardpoints (6.11): the centre column, haul road down the benches.
   b.hardpointOf('road_c').hardpointOf('crusher_c').hardpointOf('yard_c').hardpointOf('bench1_c');
 

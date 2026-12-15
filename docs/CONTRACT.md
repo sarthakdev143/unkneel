@@ -792,7 +792,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {{alpha:Spawn[], bravo:Spawn[], ffa:Spawn[]}} spawns
  * @property {Zone[]} zones
  * @property {Site[]} sites             the objective areas: at least one, the site's the map's (6.10, 6.11)
- * @property {Site[]} hardpoints        Stronghold's hills (6.11): 3-4 zones the active site rotates through; sites[0] is unchanged
+ * @property {Site[]} hardpoints        Stronghold's hills (6.11): 3-4 zones the active site rotates through; sites[0]/sites[1] are Demolition's two sites (6.10)
  * @property {LightingPreset} lighting
  * @property {{minX:number, minZ:number, maxX:number, maxZ:number}} minimap
  * @property {Opening[]} openings
@@ -1823,7 +1823,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} endsAt         server ms at which the planted bomb detonates (0: not planted)
  * @property {number} attackers      TEAM.* attacking this round in Demolition (0: other modes)
  * @property {number} defenders      TEAM.* defending this round in Demolition (0: other modes)
- * @property {Site|null} site        the objective rect (6.6): mapDef.sites[0] in Demolition, the ACTIVE hardpoint in Stronghold (6.11), null in Classic and Deathmatch
+ * @property {Site|null} site        the objective rect (6.6): the round's assigned site in Demolition (6.10), the ACTIVE hardpoint in Stronghold (6.11), null in Classic and Deathmatch
  * @property {Site|null} nextSite    Stronghold (6.11): the hill the active one rotates to; null in every other mode
  * @property {number} rotatesAt      Stronghold (6.11): server ms the active hill stops scoring (0 in every other mode)
  * @property {boolean} inRelocation  Stronghold (6.11): inside the 10 s warning before the switch
@@ -3953,7 +3953,7 @@ are reused each tick, do not retain them):
 | `flashedUntil(id): number` | server ms until which that bot is blind |
 | `spawns(team): Spawn[]` | map spawn list (`0` = FFA) |
 | `random(): number` | match-seeded `[0, 1)`; brains MUST NOT use `Math.random` |
-| `objective(): BotObjectiveView` | the round's objective (one reused object): Demolition's bomb (`state`, `carrierId`, `x/y/z`, `plantMs`, `defuseMs`, `defuseBy`, `endsAt`, `attackers`, `defenders`) with `site` = `mapDef.sites[0]`, and Stronghold's **active hill** with `nextSite`, `rotatesAt` and `inRelocation` (6.11); empty (`site: null`, `state: ''`) in Classic and Deathmatch |
+| `objective(): BotObjectiveView` | the round's objective (one reused object): Demolition's bomb (`state`, `carrierId`, `x/y/z`, `plantMs`, `defuseMs`, `defuseBy`, `endsAt`, `attackers`, `defenders`) with `site` = the round's assigned site (`demolitionSite(mapDef, round)`, 6.10), and Stronghold's **active hill** with `nextSite`, `rotatesAt` and `inRelocation` (6.11); empty (`site: null`, `state: ''`) in Classic and Deathmatch |
 
 **Objective errands** (`objectiveGoal`, `server/bots/errands.js`; applied in `roam()`, after combat): a brain
 that is asked nothing by the objective (Deathmatch, or a defender who is neither the site holder
@@ -4558,7 +4558,13 @@ The bomb is a **server-owned object**, not a weapon: `match.bomb` (the state `ca
   lies on the map until an attacker takes it. A carrier who fell through the kill plane would leave
   it below the map, where nobody can reach it: that drop is moved to a valid attacker spawn. A **downed** carrier (6.4 Revive) keeps the bomb:
   it drops only when they are finished, bleed out or leave.
-- **Planting**: the carrier stands inside the site (`mapDef.sites[0]`, the map's objective area) and the
+- **Planting**: every map authors **two sites** (`mapDef.sites[0]` and `sites[1]`, both zones of the
+  map), and a round is assigned one of them: rounds 1-2 plant at site A (`sites[0]`), rounds 3-4 at
+  site B (`sites[1]`), alternating in round pairs (`demolitionSiteIndex(round, count)` in
+  `shared/constants.js`, derived from the round alone - no wire change, server and client read the
+  same site). Over a four-round cycle each side attacks and defends both sites, so neither side
+  camps one site all match. Only the assigned site takes the plant. The carrier stands inside the
+  assigned site and the
   plant **progresses on its own** (`PLANT_MS`, 4 s) - no key and no button: the carrier's job is to
   stay in the site. Leaving the site pauses the plant; coming back continues it, and so does being
   downed in the site (a downed carrier's plant does not progress, 6.4 Revive). When it completes the
@@ -4597,13 +4603,14 @@ it is `null` outside Demolition. The snapshot is the truth each tick: the HUD's 
 detonation bars, the carrier line and the minimap blip read it, never a progress the client
 started itself when an event arrived.
 
-**Legibility** (the owner, playing Demolition and seeing neither the bomb nor the site): SITE A
-(`mapDef.sites[0]`) is marked in the world for everyone in Demolition — a beacon ring at its
-centre on the authored floor and a floating `A` — and on the minimap as its rect and letter. On
-the HUD, each side gets its task with a live bearing arrow and metre range (`client/src/ui/hud/objective.js`)
-until they reach the target's floor: the carrier sees "YOU HAVE THE BOMB — PLANT AT SITE A" (or
-"STAY STILL TO PLANT AT SITE A" on the site floor), an attacking teammate sees the carrier by name
-and the site bearing, and a defender sees "DEFEND SITE A" toward the site (never a hidden enemy
+**Legibility** (the owner, playing Demolition and seeing neither the bomb nor the site): the
+round's assigned site is marked in the world for everyone in Demolition — a beacon ring at its
+centre on the authored floor and its floating letter (`A` or `B`) — and on the minimap as its rect
+and letter. On the HUD, each side gets its task with a live bearing arrow and metre range
+(`client/src/ui/hud/objective.js`) until they reach the target's floor: the carrier sees "YOU HAVE
+THE BOMB — PLANT AT SITE A" (or "STAY STILL TO PLANT AT SITE A" on the site floor), an attacking
+teammate sees the carrier by name and the site bearing, and a defender sees "DEFEND SITE A" toward
+the site (never a hidden enemy
 carrier). A dropped bomb guides attackers to "RECOVER THE BOMB" and defenders to "GUARD THE DROPPED
 BOMB"; a planted bomb guides attackers to "PROTECT THE PLANTED BOMB" and defenders to "DEFUSE AT
 SITE A" (or "STAY STILL TO DEFUSE" within `DEFUSE_RADIUS` on the bomb's floor). On the compass,
@@ -4615,8 +4622,9 @@ house rule is recorded-or-silent.
 ### 6.11 Stronghold (the rotating hardpoint)
 
 **The shape.** Two sides fight over **one hill at a time**: the map declares 3-4 **hardpoints**
-(`mapDef.hardpoints`, zones of the map like the site; `mapDef.sites[0]` stays Demolition's site,
-unchanged), and the active hill is only ever one of them - COD's Hardpoint, not a fixed hold. The
+(`mapDef.hardpoints`, zones of the map like the sites; `mapDef.sites[0]`/`sites[1]` stay
+Demolition's two assigned sites, 6.10), and the active hill is only ever one of them - COD's
+Hardpoint, not a fixed hold. The
 side that holds the active hill **scores**, and the score is the points it has held. There are
 **no rounds** (6.8) and **no credits** (6.9): the match is one long live phase, and it ends when a
 side reaches the point limit (`SCORE_LIMITS.sitehold` 60 / 120 / 180, 120 by default) or when the

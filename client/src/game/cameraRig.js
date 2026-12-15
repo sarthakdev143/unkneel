@@ -6,7 +6,7 @@
 // the killcam's replay (the killer's eye, game/killcam.js; a sub-mode of the
 // death) and the fixed free camera.
 
-import { PITCH_LIMIT, RAY, SOLID } from '../../../shared/constants.js';
+import { PITCH_LIMIT, RAY, SOLID, demolitionSite } from '../../../shared/constants.js';
 import { eyeHeight, leanOffset } from '../../../shared/pose.js';
 import { lerp, clamp, smoothstep, dampAngle, damp, wrapAngle, yawFromDir, pitchFromDir, forwardFromYaw } from '../../../shared/math.js';
 import { verticalFov } from '../../../shared/ballistics.js';
@@ -330,7 +330,7 @@ function clampAboveGround(pose, world) {
       return true;
     }
     const bomb = ctx.game?.getBombState?.();
-    const site = ctx.game?.getSiteState?.() || ctx.mapDef?.sites?.[0];
+    const site = ctx.game?.getSiteState?.() || demolitionSite(ctx.mapDef, ctx.game?.getRound?.() || 1);
     const objective = bomb?.state === 'planted'
       ? { x: bomb.x, y: bomb.y || 0, z: bomb.z }
       : site && Array.isArray(site.min)

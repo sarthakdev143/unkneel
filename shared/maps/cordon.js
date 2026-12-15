@@ -176,6 +176,7 @@ export function build() {
   b.zone('arch_c', 'ARCH', [-7, 6], [7, 16]);
   b.zone('court_c', 'COURTYARD', [-7, 16], [7, 36]);
   b.siteOf('street_c');
+  b.siteOf('arch_c'); // Demolition site B (Tier 2.1)
   // Stronghold hardpoints (6.11): the centre column, shutter alley to courtyard.
   b.hardpointOf('alley_c').hardpointOf('street_c').hardpointOf('arch_c').hardpointOf('court_c');
 

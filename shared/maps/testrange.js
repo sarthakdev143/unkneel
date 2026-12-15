@@ -225,6 +225,7 @@ export function build() {
   b.zone('east', 'EAST YARD', [7, -4], [22, 7]);
   b.zone('platform', 'PLATFORM', [7, 7], [22, 16]);
   b.siteOf('apron');
+  b.siteOf('north'); // Demolition site B (Tier 2.1)
   // Stronghold hardpoints (6.11): north lane, apron, south lane, east yard.
   b.hardpointOf('north').hardpointOf('apron').hardpointOf('south').hardpointOf('east');
 

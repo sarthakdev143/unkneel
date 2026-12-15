@@ -10,7 +10,7 @@
 // frame slower than the ping (a software renderer) never loses it.
 
 import { EV } from '../../../../shared/events.js';
-import { MINIMAP_FIRE_PING, BOUNTY, PFLAG, PING_MINIMAP_S } from '../../../../shared/constants.js';
+import { MINIMAP_FIRE_PING, BOUNTY, PFLAG, PING_MINIMAP_S, demolitionSiteIndex } from '../../../../shared/constants.js';
 import { h, textCell, flag, cssVar } from './util.js';
 import { bakeMap } from './minimapBake.js';
 
@@ -266,10 +266,11 @@ export function createMinimap(hud) {
       g.fillText(letter, scx, scy);
     };
 
-    // Demolition's site (6.10): the objective rect and its letter, whenever it is in range, so
-    // nobody has to guess where to plant. Drawn under the blips.
-    const site = mapDef && mapDef.sites && mapDef.sites[0];
-    if (bomb && site) drawRect(site.min, site.max, 'A', false);
+    // Demolition's assigned site (6.10 Tier 2.1): the objective rect and its letter, whenever it
+    // is in range, so nobody has to guess where to plant. Drawn under the blips.
+    const siteIdx = demolitionSiteIndex(S.game.getRound?.() || 1, mapDef?.sites?.length || 0);
+    const site = mapDef && mapDef.sites && mapDef.sites[siteIdx];
+    if (bomb && site) drawRect(site.min, site.max, 'AB'[siteIdx] || 'A', false);
 
     // Stronghold's hill (6.11): the active rect and its letter for both sides, always; in the
     // relocation warning the next hill is outlined dashed and labelled NEXT.

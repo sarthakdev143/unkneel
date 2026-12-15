@@ -293,6 +293,7 @@ export function build() {
   ffaSpawns(b);
   zones(b);
   b.siteOf('well');
+  b.siteOf('halls'); // Demolition site B (Tier 2.1)
   // Stronghold hardpoints (6.11): well court, market square, back rooms, ruin.
   b.hardpointOf('well').hardpointOf('square').hardpointOf('halls').hardpointOf('ruin');
 

@@ -114,6 +114,7 @@ export function build() {
   spawns(b);
   zones(b);
   b.siteOf('bank_c');
+  b.siteOf('hall_n'); // Demolition site B (Tier 2.1)
   // Stronghold hardpoints (6.11): the centre column, silo bank through the casting hall to the slag pit.
   b.hardpointOf('bank_c').hardpointOf('hall_n').hardpointOf('hall_s').hardpointOf('slag_c');
   b.cinematic([

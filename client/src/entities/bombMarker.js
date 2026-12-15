@@ -1,19 +1,21 @@
-// Demolition legibility in the world (6.10): SITE A's beacon ring and floating letter for every
-// player, and the planted bomb itself — a small case with a blinking light — where it was planted.
+// Demolition legibility in the world (6.10): the assigned site's beacon ring and floating letter
+// (A in rounds 1-2, B in 3-4, Tier 2.1) for every player, and the planted bomb itself — a small
+// case with a blinking light — where it was planted.
 // A chunk of its own (entities/index.js loads it with a Demolition match). One ring, one sprite
 // and three boxes: nothing that costs an HD 4000 anything when the round is not in Demolition.
 // The bomb's state is the server's every tick (game.getBombState); this only draws it.
 
 import * as THREE from 'three';
-import { RENDER_ORDER } from '../../../shared/constants.js';
+import { RENDER_ORDER, demolitionSite, demolitionSiteIndex } from '../../../shared/constants.js';
 import { siteFloor, letterTexture } from './siteBeacon.js';
 
 /**
- * The site's centre (mapDef.sites[0]), or null when the map has no site.
- * @param {any} mapDef @returns {{x:number, z:number}|null}
+ * The assigned site's centre for a round (6.10 Tier 2.1), or null when the map has no site.
+ * @param {any} mapDef @param {number} [round] the round in play (defaults to site A)
+ * @returns {{x:number, z:number}|null}
  */
-export function siteCentre(mapDef) {
-  const site = mapDef && mapDef.sites && mapDef.sites[0];
+export function siteCentre(mapDef, round) {
+  const site = demolitionSite(mapDef, round || 1);
   if (!site) return null;
   return { x: (site.min[0] + site.max[0]) / 2, z: (site.min[1] + site.max[1]) / 2 };
 }
@@ -61,15 +63,17 @@ export function createBombMarker(ctx, getMapDef) {
     group.add(w);
     return w;
   });
-  // The floating letter over the site.
-  const tex = letterTexture('A', ctx.engine?.renderer);
-  const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false, opacity: 0.95 });
+  // The floating letter over the site: both letters are made once, swapped by assigned round.
+  const texA = letterTexture('A', ctx.engine?.renderer);
+  const texB = letterTexture('B', ctx.engine?.renderer);
+  const spriteMat = new THREE.SpriteMaterial({ map: texA, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false, opacity: 0.95 });
   const sprite = new THREE.Sprite(spriteMat);
   sprite.name = 'bomb-site-letter';
   sprite.renderOrder = RENDER_ORDER.NAME_TAG;
   sprite.scale.set(2.2, 2.2, 1);
-  sprite.visible = !!tex;
+  sprite.visible = !!texA;
   group.add(sprite);
+  let letterIdx = 0;
   // The planted spike/bomb: Valorant-inspired tactical core with unfolding stabilizers, rotating energy ring and accelerating beacon.
   const bombGroup = new THREE.Group();
   bombGroup.name = 'bomb-planted';
@@ -154,7 +158,8 @@ export function createBombMarker(ctx, getMapDef) {
     update(dt) {
       const bomb = ctx.game?.getBombState?.() || null;
       const mapDef = getMapDef ? getMapDef() : null;
-      const centre = bomb ? siteCentre(mapDef) : null;
+      const round = ctx.game?.getRound?.() || 1;
+      const centre = bomb ? siteCentre(mapDef, round) : null;
       const exploded = !!bomb && bomb.state === 'exploded';
       const showSite = !!bomb && !!centre && bomb.state !== 'defused' && !exploded;
 
@@ -198,11 +203,17 @@ export function createBombMarker(ctx, getMapDef) {
       }
       shown = true;
       ring.visible = true;
-      sprite.visible = !!tex;
+      const idx = demolitionSiteIndex(round, mapDef?.sites?.length || 0);
+      if (idx !== letterIdx) {
+        letterIdx = idx;
+        spriteMat.map = idx === 1 ? texB : texA;
+        spriteMat.needsUpdate = true;
+      }
+      sprite.visible = !!spriteMat.map;
       const groundY = siteFloor(mapDef, centre.x, centre.z);
       ring.position.set(centre.x, groundY + 0.06, centre.z);
       sprite.position.set(centre.x, groundY + 4.2, centre.z);
-      const site = mapDef?.sites?.[0];
+      const site = demolitionSite(mapDef, round);
       if (site && Array.isArray(site.min) && Array.isArray(site.max)) {
         const x0 = Math.min(site.min[0], site.max[0]);
         const x1 = Math.max(site.min[0], site.max[0]);
@@ -282,7 +293,8 @@ export function createBombMarker(ctx, getMapDef) {
       blastPillarMat.dispose();
       blastRingGeo.dispose();
       blastRingMat.dispose();
-      spriteMat.map?.dispose();
+      texA?.dispose();
+      texB?.dispose();
       spriteMat.dispose();
       finGeo.dispose();
       bodyMat.dispose();

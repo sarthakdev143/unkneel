@@ -260,6 +260,7 @@ export function build() {
   b.zone('courtyard', 'COURTYARD', [-32, 10], [32, 22]);
   b.zone('gate', 'GATE', [-32, 22], [32, 32]);
   b.siteOf('courtyard');
+  b.siteOf('chapel'); // Demolition site B (Tier 2.1)
   b.hardpointOf('crypts').hardpointOf('bell').hardpointOf('chapel');
 
   b.cinematic([

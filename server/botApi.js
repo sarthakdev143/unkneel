@@ -3,7 +3,7 @@
 // idle substitute a missing or broken brain is replaced with. The brains
 // themselves live in server/bots and are never imported here (rule I3).
 
-import { ZONE } from '../shared/constants.js';
+import { ZONE, demolitionSite } from '../shared/constants.js';
 import { segmentBlockedBySmoke } from '../shared/ballistics.js';
 import { getEyePos, zoneCenter } from '../shared/pose.js';
 import { postureOffset } from '../shared/sim/posture.js';
@@ -238,7 +238,11 @@ export function createBotApi(match) {
       objectiveView.rotatesAt = 0;
       objectiveView.inRelocation = false;
       if (mode !== 'bomb' && mode !== 'sitehold') return objectiveView;
-      objectiveView.site = (match.mapDef.sites && match.mapDef.sites[0]) || null;
+      // Demolition's site is the round's assigned one (6.10, Tier 2.1); Stronghold overrides
+      // with the active hill below (its sites[0] fallback only seeds a no-hardpoints def).
+      objectiveView.site = mode === 'bomb'
+        ? demolitionSite(match.mapDef, match.round)
+        : (match.mapDef.sites && match.mapDef.sites[0]) || null;
       if (mode === 'sitehold') {
         // The errand goes to the ACTIVE hill (6.11); the next hill and the rotation clock ride along.
         const info = siteInfo(match);

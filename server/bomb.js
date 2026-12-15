@@ -5,7 +5,7 @@
 
 import {
   TEAM, PHASE, TICK_MS, PLANT_MS, DEFUSE_MS, DEFUSE_KIT_MS, BOMB_TIMER_MS, BOMB_PICKUP_RADIUS, DEFUSE_RADIUS,
-  BOMB_BLAST_RADIUS, BOMB_BLAST_DAMAGE,
+  BOMB_BLAST_RADIUS, BOMB_BLAST_DAMAGE, demolitionSite,
 } from '../shared/constants.js';
 import { applyDamage } from './combat.js';
 
@@ -255,7 +255,9 @@ function plant(match) {
   if (!carrier || !carrier.hasEntity || !carrier.state.alive) return;
   // A downed carrier keeps the bomb (6.4 Revive) but cannot plant from their knees (6.10).
   if (carrier.state.downed) return;
-  if (!inSite(match.mapDef, carrier.state.x, carrier.state.z, carrier.state.y)) return;
+  // Only the round's assigned site takes the plant (6.10, Tier 2.1): rounds 1-2 plant at
+  // sites[0], rounds 3-4 at sites[1], so neither side camps one site all match.
+  if (!inSite(match.mapDef, carrier.state.x, carrier.state.z, carrier.state.y, demolitionSite(match.mapDef, match.round))) return;
   if (!isStill(carrier)) return;
   if (bomb.plantMs === 0) match.emit({ type: 'bombplant', by: carrier.id });
   bomb.plantMs += TICK_MS;

@@ -106,6 +106,15 @@ test('HUD bomb line: yours says PLANT AT SITE A; a teammate is named; planted na
   assert.equal(planted.clock, '0:40');
 });
 
+test('HUD bomb line: rounds 3-4 name SITE B (the assigned site rotated, Tier 2.1)', () => {
+  const base = { carrierId: 0, plantMs: 0, plantMaxMs: PLANT_MS, defuseMs: 0, defuseMaxMs: DEFUSE_MS, defuseBy: 0, defuseKitMs: DEFUSE_MS, endsAt: 0 };
+  const gameR3 = { ...fakeGame, getRound: () => 3 };
+  assert.match(bombLine(gameR3, { ...base, state: 'carried', carrierId: 3 }, 3).word, /plant at SITE B/i);
+  assert.match(bombLine(gameR3, { ...base, state: 'planted', endsAt: 100000 + BOMB_TIMER_MS }, 9).word, /SITE B/);
+  const gameR2 = { ...fakeGame, getRound: () => 2 };
+  assert.match(bombLine(gameR2, { ...base, state: 'planted', endsAt: 100000 + BOMB_TIMER_MS }, 9).word, /SITE A/);
+});
+
 test('HUD bars: plant, defuse (kit-aware) and planted countdown fractions, clamped', () => {
   const base = { carrierId: 3, plantMs: 2000, plantMaxMs: PLANT_MS, defuseMs: 1750, defuseMaxMs: DEFUSE_KIT_MS, defuseBy: 7, defuseKitMs: DEFUSE_KIT_MS, x: 0, y: 0, z: 0 };
   const carried = bombBars({ ...base, state: 'carried', endsAt: 0 }, 9, 100000);
@@ -145,9 +154,11 @@ test('minimap bomb marker: attackers see the carrier, defenders only dropped/pla
   assert.equal(bombMinimapMarker(null, {}), null);
 });
 
-test('world site marker data: centre of sites[0]; the planted model only when planted', () => {
-  const mapDef = { sites: [{ min: [-4, -2], max: [6, 8] }] };
+test('world site marker data: centre of the assigned site; the planted model only when planted', () => {
+  const mapDef = { sites: [{ min: [-4, -2], max: [6, 8] }, { min: [20, 10], max: [30, 20] }] };
   assert.deepEqual(siteCentre(mapDef), { x: 1, z: 3 });
+  assert.deepEqual(siteCentre(mapDef, 2), { x: 1, z: 3 }, 'rounds 1-2: site A');
+  assert.deepEqual(siteCentre(mapDef, 3), { x: 25, z: 15 }, 'rounds 3-4: site B (Tier 2.1)');
   assert.equal(siteCentre({}), null);
   assert.deepEqual(plantedAt({ state: 'planted', x: 1, y: 2, z: 3 }), { x: 1, y: 2, z: 3 });
   assert.equal(plantedAt({ state: 'carried', x: 1, y: 2, z: 3 }), null);

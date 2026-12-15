@@ -752,7 +752,7 @@ export class MapBuilder {
   /**
    * A Stronghold hardpoint that is one of the map's zones (6.11): its area is the zone's, so the
    * two can never drift apart. A shipped map declares 3-4, spread over its contested ground; the
-   * active hill rotates through them. sites[0] stays Demolition's site, unchanged.
+   * active hill rotates through them. sites[0]/sites[1] stay Demolition's two sites (6.10).
    * @param {string} zoneId
    */
   hardpointOf(zoneId) {

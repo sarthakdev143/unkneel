@@ -17,7 +17,7 @@ import {
   PHASE, TEAM, SPAWN_PROTECTION, PREROUND_MS, MODE_IDS, MODE_NAMES, isRoundMode, isTeamMode,
   DEFAULT_SCORE_LIMIT, DEFAULT_TIME_LIMIT_BY_MODE, DEMOLITION_ROUNDS, DEFAULT_DEMOLITION_ROUNDS,
   PLANT_MS, DEFUSE_MS, BOMB_TIMER_MS, BOMB_BLAST_RADIUS, BOMB_PICKUP_RADIUS, DEFUSE_RADIUS,
-  ZONE, RESPAWN_DELAY,
+  ZONE, RESPAWN_DELAY, demolitionSiteIndex, demolitionSite,
 } from '../shared/constants.js';
 import { applyRoomSettings, defaultRoomSettings } from '../shared/protocol.js';
 import { BOMB_STATE, inSite } from '../server/bomb.js';
@@ -134,6 +134,44 @@ test('the sides swap who attacks from one round to the next, and the bomb is car
     }
     assert.deepEqual(attackers, [TEAM.ALPHA, TEAM.BRAVO, TEAM.ALPHA], 'neither side attacks twice in a row');
   }
+});
+
+test('Tier 2.1: the assigned site rotates in round pairs, and only it takes the plant', () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((r) => demolitionSiteIndex(r, 2)), [0, 0, 1, 1, 0, 0],
+    'rounds 1-2 site A, 3-4 site B: both sides attack both sites over a four-round cycle');
+  assert.equal(demolitionSiteIndex(3, 1), 0, 'a one-site map always assigns its only site');
+  assert.equal(demolitionSiteIndex(3, 0), 0);
+  const h = start({ humans: 4 });
+  const sites = h.match.mapDef.sites;
+  assert.equal(sites.length, 2, 'testrange authors two sites');
+  assert.equal(demolitionSite(h.match.mapDef, 1), sites[0]);
+  assert.equal(demolitionSite(h.match.mapDef, 3), sites[1]);
+  const centre = (s) => [(s.min[0] + s.max[0]) / 2, (s.min[1] + s.max[1]) / 2];
+  // Round 1 is assigned sites[0]: the carrier standing in sites[1] plants nothing.
+  let bomb = h.match.bomb;
+  let carrier = h.match.players.get(bomb.carrierId);
+  place(carrier, ...centre(sites[1]));
+  h.run(PLANT_MS / 1000 + 0.5);
+  assert.equal(bomb.state, BOMB_STATE.CARRIED, 'round 1: the unassigned site takes no plant');
+  assert.equal(bomb.plantMs, 0);
+  // End rounds 1 and 2 on the clock (no plant), landing live in round 3.
+  for (let round = 1; round <= 2; round++) {
+    h.match.phaseEndsAt = h.match.time;
+    h.tick();
+    h.run(PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3);
+    assert.equal(h.match.round, round + 1);
+    assert.equal(h.match.phase, PHASE.LIVE);
+  }
+  // Round 3 is assigned sites[1]: sites[0] now refuses the plant, sites[1] takes it.
+  bomb = h.match.bomb;
+  carrier = h.match.players.get(bomb.carrierId);
+  place(carrier, ...centre(sites[0]));
+  h.run(PLANT_MS / 1000 + 0.5);
+  assert.equal(bomb.state, BOMB_STATE.CARRIED, 'round 3: sites[0] is no longer the assigned site');
+  assert.equal(bomb.plantMs, 0);
+  place(carrier, ...centre(sites[1]));
+  h.run(PLANT_MS / 1000 + 0.5);
+  assert.equal(bomb.state, BOMB_STATE.PLANTED, 'round 3: the assigned site takes the plant');
 });
 
 test('the carrier falls: the bomb lies where they fell, and the next attacker to walk over it takes it', () => {

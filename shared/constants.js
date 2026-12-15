@@ -204,6 +204,34 @@ export function maxPlayersFor(mode) {
 export function isTeamMode(mode) {
   return mode === MODE.CLASSIC || mode === MODE.DEMOLITION || mode === MODE.STRONGHOLD || mode === MODE.ZOMBIES;
 }
+
+/**
+ * Which of a map's Demolition sites a round is assigned (6.10, Tier 2.1): the assignment rotates
+ * in round pairs — rounds 1-2 site 0, 3-4 site 1, then around — so over a four-round cycle each
+ * side attacks (and defends) both sites, never camping one all match. Derived from the round
+ * alone: the server plants only there and every client reads the same site from the same round,
+ * with no wire change. A map with fewer than two sites assigns its only one.
+ * @param {number} round the round in play (1-based)
+ * @param {number} siteCount how many sites the map authors
+ * @returns {number} the assigned site's index
+ */
+export function demolitionSiteIndex(round, siteCount) {
+  if (!siteCount || siteCount < 2) return 0;
+  const r = Math.max(1, round || 1);
+  return Math.floor((r - 1) / 2) % siteCount;
+}
+
+/**
+ * The site a Demolition round is assigned to (6.10): `mapDef.sites[demolitionSiteIndex(round)]`,
+ * or null when the map authors no site.
+ * @param {any} mapDef @param {number} round
+ * @returns {any} the assigned site rect, or null
+ */
+export function demolitionSite(mapDef, round) {
+  const sites = mapDef && mapDef.sites;
+  if (!sites || sites.length === 0) return null;
+  return sites[demolitionSiteIndex(round, sites.length)] || sites[0];
+}
 export const BOT_DIFFICULTIES = Object.freeze(['recruit', 'regular', 'veteran']);
 export const NAME_MIN = 2;
 export const NAME_MAX = 16;
