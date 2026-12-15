@@ -201,10 +201,14 @@ const PIXELS = (victimId) => {
     }
   }
   const cp = cam.getWorldPosition(cam.position.clone());
+  const feet = soldier.object.getWorldPosition(soldier.object.position.clone());
+  const headA = soldier.anchors.head ? soldier.anchors.head.getWorldPosition(soldier.anchors.head.position.clone()) : null;
   const diag = {
     mode: ctx.game.getCameraMode?.(),
     camY: Math.round(cp.y * 100) / 100,
     chestY: Math.round(p.y * 100) / 100,
+    feetY: Math.round(feet.y * 100) / 100,
+    headY: headA ? Math.round(headA.y * 100) / 100 : null,
     dy: Math.round((cp.y - p.y) * 100) / 100,
     dist: Math.round(cp.distanceTo(p) * 100) / 100,
     sx: Math.round(sx),
@@ -558,8 +562,13 @@ function aimBrain(bot, target, { buttons = BUTTON.FIRE, slot = 0, zone = 'chest'
     think() {
       const s = bot.state;
       const t = target.state;
-      const ey = s.y + eyeHeight(s.crouchT);
-      const ty = t.y + (zone === 'head' ? headHeight(t.crouchT) : chestHeight(t.crouchT));
+      const ey = s.y + eyeHeight(s.crouchT, s.downed);
+      // A downed target is finished at the head: the sim's prone torso capsule tops out at ~0.52 m
+      // while the rendered body kneels with its chest anchor at ~0.78 m, so aiming at the prone
+      // chest point (0.31 m) puts the killcam crosshair on the model's shins; the prone head
+      // sphere (centre 0.55 m, radius 0.16 m) is the finish a player actually takes, and a
+      // headshot is what finishes a downed player in the sim (server/combat.js).
+      const ty = t.downed ? t.y + 0.65 : t.y + (zone === 'head' ? headHeight(t.crouchT, t.downed) : chestHeight(t.crouchT, t.downed));
       const want = t.alive ? buttons : 0;
       const fire = trigger(s, want, buttons & BUTTON.FIRE);
       return { buttons: fire | (want ? sights : 0), yaw: yawFromDir(t.x - s.x, t.z - s.z), pitch: pitchFromDir(t.x - s.x, ty - ey, t.z - s.z), slot };
@@ -848,11 +857,12 @@ function stagedWhy(killer, me, match) {
   const gun = k.slot < 2 ? k.weapons[k.slot] : 'the knife';
   if (!k.alive) return 'the killer died';
   if (k.slot < 2 && k.ammo[k.slot] <= 0) return `the killer had no rounds for the ${gun}`;
-  const chest = t.y + chestHeight(t.crouchT);
-  const eye = k.y + eyeHeight(k.crouchT);
+  const chest = t.y + chestHeight(t.crouchT, t.downed);
+  const eye = k.y + eyeHeight(k.crouchT, k.downed);
   if (!match.world.lineOfSight(k.x, eye, k.z, t.x, chest, t.z, RAY.BULLET)) return 'the killer had no line of sight';
   const d = Math.hypot(k.x - t.x, k.z - t.z);
   if (d > 30) return `the killer was ${d.toFixed(0)} m off, out of its place`;
+  if (t.downed) return `the player was downed (prone, ${Math.round(t.health)} hp) but the finishing shot never landed (${d.toFixed(1)} m, the ${gun} at ${(currentSpread(k) * 180 / Math.PI).toFixed(1)} degrees of spread)`;
   return `the shot never landed (${d.toFixed(1)} m, the ${gun} at ${(currentSpread(k) * 180 / Math.PI).toFixed(1)} degrees of spread)`;
 }
 
@@ -896,8 +906,12 @@ async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot 
   killer.state.spawnProt = 0;
   aimBrain(killer, me, { buttons: buttons | BUTTON.ADS, slot, zone });
   // The staged health is held while the round is waited for: the player's own regeneration would
-  // otherwise heal the 45 hp back to 100 before a round landed, and it would not be fatal.
-  if (!(await untilDead(page, 6, () => { if (me.state.alive) me.state.health = health; }))) {
+  // otherwise heal the 45 hp back to 100 before a round landed, and it would not be fatal. A
+  // downed player is not held: its health is the sim's downed pool (30 hp, bleeding out), and a
+  // lethal torso round in Classic only downs — the rig then aims at the prone body (aimBrain
+  // passes `downed` to the pose heights) and the next aimed round finishes it. Overwriting the
+  // downed pool every frame would fight the bleed-out and keep the staging alive forever.
+  if (!(await untilDead(page, 6, () => { if (me.state.alive && !me.state.downed) me.state.health = health; }))) {
     fail(`${name}: the player was not killed (${stagedWhy(killer, me, m.match)})`);
     killer.brain = IDLE_BRAIN;
     return null;
@@ -935,7 +949,16 @@ async function fragDeath(m, name) {
   const T = 0.9;
   const oy = s.y + 1.5;
   spawnProjectile(match, killer, { kind: 'frag', ox: s.x, oy, oz: s.z, vx: (t.x - s.x) / T, vy: (t.y + 0.4 - oy + 0.5 * 9.81 * T * T) / T, vz: (t.z - s.z) / T, fuse: 1.3 });
-  if (!(await untilDead(page))) return fail(`${name}: the frag did not kill`);
+  // In Classic the blast only downs the player (Revive): the killcam kill is the finish. Once the
+  // explosion has downed the player, the killer's frag finishes them (applyDamage, as fallDeath
+  // stages its fall): the recorded death is still the frag's.
+  let finished = false;
+  if (!(await untilDead(page, 6, () => {
+    if (!finished && me.state.downed) {
+      finished = true;
+      applyDamage(match, me, killer.id, 1000, 'frag', ZONE.TORSO, s.x, oy, s.z, me.state.x, me.state.y + 0.3, me.state.z);
+    }
+  }))) return fail(`${name}: the frag did not kill`);
   killer.brain = IDLE_BRAIN;
   return followDeath(page, name);
 }
@@ -978,8 +1001,8 @@ function sweepBrain(bot, targets, { rate = 4.5, within = 0.03 } = {}) {
       while (i < targets.length && !targets[i].state.alive) i++;
       const t = targets[i];
       if (!t) return { buttons: 0, yaw: s.yaw, pitch: s.pitch, slot: 0 };
-      const ey = s.y + eyeHeight(s.crouchT);
-      const ty = t.state.y + chestHeight(t.state.crouchT);
+      const ey = s.y + eyeHeight(s.crouchT, s.downed);
+      const ty = t.state.y + chestHeight(t.state.crouchT, t.state.downed);
       const wantYaw = yawFromDir(t.state.x - s.x, t.state.z - s.z);
       const wantPitch = pitchFromDir(t.state.x - s.x, ty - ey, t.state.z - s.z);
       const step = rate * (dt > 0 && dt < 1 ? dt : DT / 1000);

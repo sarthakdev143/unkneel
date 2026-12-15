@@ -153,8 +153,10 @@ function aimBrain(bot, target, { buttons = BUTTON.FIRE, zone = 'chest', old = fa
     think() {
       const s = bot.state;
       const t = target.state;
-      const ey = s.y + eyeHeight(s.crouchT);
-      const ty = t.y + (zone === 'head' ? headHeight(t.crouchT) : chestHeight(t.crouchT));
+      const ey = s.y + eyeHeight(s.crouchT, s.downed);
+      // A downed target is finished at the head (the rig's rule): the prone head sphere centre is
+      // 0.55 m with radius 0.16 m, and 0.65 m is inside it while near the rendered kneel chest.
+      const ty = t.downed ? t.y + 0.65 : t.y + (zone === 'head' ? headHeight(t.crouchT, t.downed) : chestHeight(t.crouchT, t.downed));
       const want = t.alive ? buttons : 0;
       const fire = old ? trigger(s, want, buttons) : trigger(s, want, buttons & BUTTON.FIRE);
       const held = old ? 0 : (want ? sights : 0);
@@ -255,6 +257,53 @@ test('the staged kill lands on the first round, whatever the round is fired on',
   }
 });
 
+/**
+ * The torso staging (the rig's default gun deaths: gun-, skip-, board-low): staged at HEALTH hp
+ * and aimed at the chest. In Classic the first lethal round only DOWNs the player (no kill, no
+ * killcam — Revive, 6.4); the kill the rig waits for is the NEXT aimed round finishing the prone
+ * body. This is the CI failure "skip-low: the player was not killed (the shot never landed)":
+ * the rig then overwrote the downed pool every frame and kept aiming at standing chest height
+ * (~0.75 m) over the prone body (~0.31 m), so the finishing rounds flew over it. The mirrored
+ * staging here ticks one frame at a time so the down is observed before the kill.
+ */
+function stagedDownFinish({ offset = 0 } = {}) {
+  const { h, me, bots } = liveMatch();
+  const killer = bots.find((b) => b.state.team !== me.state.team && b.state.alive);
+  assert.ok(killer, 'a living enemy bot to stage the kill with');
+  const at = spotNear(h.match, me, DIST, killer);
+  assert.ok(at, `a clear spot ${DIST} m from the player`);
+  place(killer, at);
+  readyGun(killer.state, STAGE_WEAPON);
+  h.run(offset / 60);
+  aimBrain(killer, me, { buttons: BUTTON.ADS });
+  h.run(2.5);
+  me.state.health = HEALTH;
+  me.state.spawnProt = 0;
+  killer.state.spawnProt = 0;
+  aimBrain(killer, me, { buttons: BUTTON.FIRE | BUTTON.ADS, zone: 'chest' });
+  let downedAt = -1;
+  let killAt = -1;
+  let downedHp = -1;
+  for (let tick = 0; tick < 60 * 8 && killAt < 0; tick++) {
+    h.run(1 / 60);
+    if (downedAt < 0 && me.state.downed) { downedAt = tick; downedHp = Math.round(me.state.health); }
+    const events = h.clients[0].events;
+    if (events.some((e) => e.type === 'kill' && e.victim === me.id)) killAt = tick;
+  }
+  const rounds = h.clients[0].events.filter((e) => e.type === 'fire' && e.id === killer.id).length;
+  return { downed: downedAt >= 0, downedHp, downBeforeKill: downedAt >= 0 && killAt > downedAt, killed: killAt >= 0, rounds };
+}
+
+test('a lethal torso round downs the player first, and the aimed finish kills the prone body', () => {
+  for (let offset = 0; offset < 6; offset++) {
+    const r = stagedDownFinish({ offset });
+    assert.equal(r.downed, true, `offset ${offset}: the lethal torso round never downed the player`);
+    assert.ok(r.downedHp > 0 && r.downedHp < HEALTH, `offset ${offset}: the downed pool was ${r.downedHp} hp, expected the sim's downed pool under the staged ${HEALTH}`);
+    assert.equal(r.downBeforeKill, true, `offset ${offset}: the player was killed without a down in between (downed=${r.downed}, rounds=${r.rounds})`);
+    assert.equal(r.killed, true, `offset ${offset}: the finishing round never landed on the prone body (${r.rounds} rounds fired)`);
+  }
+});
+
 test('the staging before the fix landed the first round on the man only by luck', () => {
   let firstRoundOnTarget = 0;
   const rounds = [];
@@ -310,7 +359,9 @@ test('the rig stages the kill the way this test stages it', () => {
   assert.match(rig, /no living enemy bot to stage the kill with/, 'the rig must say that no killer was there');
   assert.match(rig, /the player was not killed \(\$\{stagedWhy/, 'the rig must say why the kill did not come');
   assert.match(rig, /function stagedWhy\(/, 'the rig must name the missing condition');
-  assert.match(rig, /if \(me\.state\.alive\) me\.state\.health = health;/, 'the rig must hold the staged health while the round is waited for');
+  assert.match(rig, /if \(me\.state\.alive && !me\.state\.downed\) me\.state\.health = health;/, 'the rig must hold the staged health while the round is waited for, but never overwrite a downed player\'s pool');
+  assert.match(rig, /chestHeight\(t\.crouchT, t\.downed\)/, 'the rig must aim at the prone body of a downed player, not at standing chest height');
+  assert.match(rig, /the player was downed \(prone/, 'the rig must say when the first round only downed the player');
   assert.match(rig, /groundBelow\(w, x, s\.y \+ 0\.25, z\)/, 'the rig must stand the killer on the floor the map has under the spot');
   assert.match(rig, /RAY\.SHOT/, 'the sight must be a shot\'s line: a wall stops it, a body does not');
   assert.match(rig, /lane: true, fire: true, ignore/, 'the rig must ask for a clear lane and a clear line of fire');

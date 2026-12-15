@@ -92,11 +92,12 @@ const boardAmountAt = async (credits) => {
   const shown = await until(() => page.evaluate((c) => document.querySelector('.sh-buy__amount')?.textContent?.trim() === `$ ${c}`, credits), 20000);
   return { shown, amount: (await page.textContent('.sh-buy__amount').catch(() => '')) || '' };
 };
-/** The board, opened if it is not: the kit key opens it, and a panel stays a panel. */
+/** Open the board with the kit key if it isn't active. A closing panel's rows linger during its fade. */
 const ensureBoard = async () => {
-  if ((await page.locator('.sh-buy__item').count()) > 0) return true;
+  const open = () => page.evaluate(() => window.__bl.ctx.shell.getPanel() === 'buy');
+  if (await open()) return true;
   await page.keyboard.press('KeyL');
-  return until(() => page.locator('.sh-buy__item').count().then((n) => n > 0), 20000);
+  return until(open, 20000);
 };
 /** What the board says, as the page sees it. */
 const board = () => page.evaluate(() => ({
@@ -227,6 +228,7 @@ try {
   check('the Arsenal is refused in an economy match', !!kitErr && kitErr.message === 'The kit is bought, not chosen.', JSON.stringify(kitErr));
   check('a refused kit leaves the kit alone', human().room.loadout.primary === primaryBefore);
   await page.evaluate((kit) => window.__bl.ctx.settings.set('loadout', kit), { ...carried });
+  await page.getByRole('button', { name: 'Back to the match' }).click();
 
   // ------------------------------------------------- the rounds' pay ----
   const pays = [];
@@ -298,12 +300,14 @@ try {
   }
 
   // ------------------------------------------- a primary, next buy phase ----
+  const nextBuyPhase = await until(() => page.evaluate((phase) => window.__bl.ctx.game.getPhase() === phase, PHASE.PREROUND), 20000);
+  if (!nextBuyPhase) throw new Error('the client did not enter the next buy phase');
+  if (!(await ensureBoard())) throw new Error('the buy board did not open in the next buy phase');
   led = await clientLedger();
   hp = human();
   const vesperCost = (await page.textContent('.sh-buy__item[data-id="buy-primary-vesper"] .sh-buy__cost').catch(() => '')) || '';
   check('the board shows the full price of a primary again', vesperCost.trim() === '$ 1600', vesperCost.trim());
   const beforePrimary = hp.credits;
-  await ensureBoard();
   await page.click('.sh-buy__item[data-id="buy-primary-vesper"]');
   const boughtPrimary = await until(() => human().room.loadout.primary === 'vesper', 20000);
   const toldPrimary = await clientLedgerAt(beforePrimary - 1600);
