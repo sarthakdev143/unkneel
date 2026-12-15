@@ -66,6 +66,13 @@ test('the presets bake with the ray counts the build makes light files for', asy
   assert.ok(rays.includes(NODE_RAYS));
 });
 
+test('trim: a clipped window is barred, a plain window is not', () => {
+  const mk = (clip) => buildTrimSolids({ solids: [], openings: [{ kind: 'window', axis: 'x', x: 0, y: 2, z: 0, width: 3, height: 1.4, thickness: 0.25, surface: 'brick', frame: 'metal_plate', ...(clip ? { clip: true } : {}) }] });
+  const bars = (trims) => trims.filter((b) => b.max[0] - b.min[0] < 0.1 && Math.abs(b.min[1] - 1.3) < 1e-6 && Math.abs(b.max[1] - 2.7) < 1e-6);
+  assert.ok(bars(mk(true)).length >= 5, 'clipped pane carries bars a player can read at a glance');
+  assert.equal(bars(mk(false)).length, 0, 'plain pane carries none');
+});
+
 test('a mesh and a light survive the container bit for bit (drydock)', async () => {
   const mapDef = await loadMap('drydock');
   const tileSize = await libraryTileSize();

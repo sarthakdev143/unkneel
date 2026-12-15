@@ -96,6 +96,10 @@ function addOpeningFrames(mapDef, out) {
       const reach = st.proud + 0.045;
       box(a0 - (leftWall ? C + 0.03 : 0), y0 - 0.05, t0 - reach + st.proud, a1 + (rightWall ? C + 0.03 : 0), y0 + L, t1 + reach - st.proud);
     }
+    if (isWindow && o.clip) {
+      // Barred: a clipped pane (shots pass, bodies do not) reads as barred at a glance.
+      for (let bx = a0 + 0.45; bx < a1 - 0.2; bx += 0.45) box(bx - 0.025, y0, t - 0.03, bx + 0.025, y1, t + 0.03, true);
+    }
   }
 }
 

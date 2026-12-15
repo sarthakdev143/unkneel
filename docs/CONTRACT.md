@@ -718,6 +718,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} thickness wall thickness
  * @property {string} surface   wall surface id
  * @property {string} frame     frame surface id ('' = no frame)
+ * @property {boolean} [clip]   hole filled with a player clip (shots pass, players do not); drawn barred
  */
 /**
  * @typedef {Object} RampVisual  smooth wedge drawn instead of the hidden collision steps

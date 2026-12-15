@@ -78,6 +78,7 @@ export function buildWall(b, from, to, opts) {
       thickness,
       surface,
       frame: o.frame !== undefined ? o.frame : 'wood_planks',
+      clip: !!o.clip,
     });
   }
   emit(cursor, len, y, y + height);
