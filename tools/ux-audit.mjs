@@ -262,7 +262,7 @@ try {
 }
 console.log('\n== summary');
 for (const f of findings) console.log(`   ${f.screen}/${f.vp}: contrast ${f.contrast}, tap ${f.targets}, past-frame ${f.overflow}, cut ${f.clipped}, overlapping ${f.collide}, type sizes ${f.sizes}, backdrop ${f.backdrop}, layout transitions ${f.motion}`);
-const hard = findings.filter((f) => f.horizontal || f.focusLost || f.crashed);
+const hard = findings.filter((f) => f.horizontal || f.focusLost || f.crashed || f.clipped > 0 || f.collide > 0 || f.targets > 0);
 if (STRICT && hard.length) {
   console.log(`\nSTRICT: ${hard.length} screen(s) with a hard finding`);
   process.exit(1);

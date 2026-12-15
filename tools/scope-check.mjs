@@ -236,8 +236,8 @@ try {
             : modelScope
               ? ''
               : '  (the HUD overlay draws this scope)';
-    console.log(`${gun.padEnd(10)} centre luma ${m.luma.toFixed(4)} (world ${m.refLuma.toFixed(4)}, max ${m.max.toFixed(4)}), world through the bore ${(m.match * 100).toFixed(1)}%${note}${want && (black || !seesWorld) ? '  FAIL' : ''}`);
-    if (want && (black || !seesWorld)) failed = true;
+    console.log(`${gun.padEnd(10)} centre luma ${m.luma.toFixed(4)} (world ${m.refLuma.toFixed(4)}, max ${m.max.toFixed(4)}), world through the bore ${(m.match * 100).toFixed(1)}%${note}${!otherFrame || (want && (black || !seesWorld)) ? '  FAIL' : ''}`);
+    if (!otherFrame || (want && (black || !seesWorld))) failed = true;
   }
   await context.close();
 } finally {

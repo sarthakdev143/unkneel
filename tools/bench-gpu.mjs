@@ -417,6 +417,7 @@ function line(label, s) {
 }
 
 const results = { when: new Date().toISOString(), uncapped: UNCAPPED, builds: BUILDS, quality: QUALITY, mode: MODE, size: [WIDTH, HEIGHT], cpus: os.cpus().length, spots: SPOTS, headings: HEADINGS, frames: FRAMES, runs: [] };
+let failedRuns = 0;
 const variants = BUILDS.flatMap((build) => EXPS.map((name) => ({ build, name, label: BUILDS.length > 1 ? `${build.label}/${name}` : name })));
 for (let rep = 0; rep < REPEAT; rep++) {
   for (const map of MAPS) {
@@ -427,8 +428,10 @@ for (let rep = 0; rep < REPEAT; rep++) {
         out = await runMap(map, name, build.url);
       } catch (err) {
         console.log(`${map.padEnd(10)} ${exp.padEnd(14)} rep ${rep}  FAILED: ${String(err.message || err).split('\n')[0]}`);
+        failedRuns++;
         continue;
       }
+      if (out.errors.length) failedRuns++;
       const sum = summarise(out.samples);
       if (!TRACE) for (const s of out.samples) delete s.intervals;
       results.runs.push({ rep, map, exp, summary: sum, auto: out.auto, samples: out.samples, errors: out.errors });
@@ -480,3 +483,5 @@ if (OUT) {
   writeFileSync(OUT, `${JSON.stringify(results, null, 1)}\n`);
   console.log(`\nwrote ${OUT}`);
 }
+if (failedRuns) console.log(`\n${failedRuns} run(s) FAILED`);
+process.exit(failedRuns ? 1 : 0);
