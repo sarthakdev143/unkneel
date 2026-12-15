@@ -138,7 +138,9 @@ test('the page under another spelling of its name never goes out raw (a case-ins
   for (const path of ['/INDEX.HTML', '/Index.html', '/INDEX~1.HTM', '/index.html.', '/index.html%20', '/index.html::$DATA']) {
     const res = await raw(open, path);
     const body = res.body.toString('utf8');
-    assert.ok(!body.includes('__SITE_ORIGIN__'), `${path}: no raw placeholder (status ${res.status})`);
+    for (const token of ['__SITE_ORIGIN__', '__GA_ID__', '__CLARITY_ID__']) {
+      assert.ok(!body.includes(token), `${path}: no raw ${token} (status ${res.status})`);
+    }
     if (res.status === 200) assert.equal(head(body).link('canonical'), `${ORIGIN}/`, `${path}: the filled-in page`);
     else assert.equal(res.status, 404, path);
   }

@@ -23,7 +23,7 @@ const brotliAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
 
 // The page and manifest tokens live in shared/siteTokens.js (the Vite config fills them too).
-export { SITE_ORIGIN_TOKEN, GAME_NAME_TOKEN, GAME_NAME_HEAD_TOKEN, GAME_NAME_TAIL_TOKEN, fillTokens } from '../shared/siteTokens.js';
+export { SITE_ORIGIN_TOKEN, GAME_NAME_TOKEN, GAME_NAME_HEAD_TOKEN, GAME_NAME_TAIL_TOKEN, GA_ID_TOKEN, CLARITY_ID_TOKEN, fillTokens } from '../shared/siteTokens.js';
 /** Files filled in per request (origin and name tokens): revalidated, never a byte range. */
 const RENDERED_FILES = new Set(['/site.webmanifest']);
 /** Request headers a per-origin response depends on. */
@@ -126,10 +126,13 @@ const PERMISSIONS_POLICY = 'camera=(), microphone=(self), geolocation=()';
  *  *.workers.dev / *.trycloudflare.com socket or it is blocked here) and the GSI/SDK calls.
  *  `frame-ancestors *` stays: portals embed the game in an iframe by design (CONTRACT 9.14), so
  *  clickjacking protection is the portals' frame, not ours. */
+//  The analytics origins (www.googletagmanager.com, www.clarity.ms and where they send) are
+//  allowed for the owner's optional GA4 and Clarity (platform/analytics.js): the page loads
+//  neither unless GA_ID / CLARITY_ID are set, so the origins are a permission, not a request.
 const PAGE_CSP = "default-src 'none'; "
-  + "script-src 'self' 'sha256-fP8kXXY2+eM+Dbosp0iHESUI1xjfIvW4G502siZ2zW8=' 'sha256-WD4zQU0h5vwbT5L98MlKJ5x13jJEiwynckhil/+AsM4=' 'sha256-rkaPBzCU7oztJ3ZAhoANVWJS1F5Pe35dqtiXQc+WmhM=' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; "
-  + "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; "
-  + "connect-src 'self' wss://*.workers.dev wss://*.trycloudflare.com https://www.googleapis.com https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; "
+  + "script-src 'self' 'sha256-fP8kXXY2+eM+Dbosp0iHESUI1xjfIvW4G502siZ2zW8=' 'sha256-WD4zQU0h5vwbT5L98MlKJ5x13jJEiwynckhil/+AsM4=' 'sha256-rkaPBzCU7oztJ3ZAhoANVWJS1F5Pe35dqtiXQc+WmhM=' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com https://www.googletagmanager.com https://www.clarity.ms; "
+  + "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.google-analytics.com https://*.clarity.ms; font-src 'self' data:; media-src 'self' blob: data:; "
+  + "connect-src 'self' wss://*.workers.dev wss://*.trycloudflare.com https://www.googleapis.com https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms; "
   + "worker-src 'self' blob:; frame-src 'self' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; "
   + "manifest-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors *";
 const HSTS = 'max-age=31536000; includeSubDomains';
@@ -242,14 +245,20 @@ async function statFile(file) {
 
 /**
  * @param {string} distDir folder that holds index.html and assets/
- * @param {{lanLinks?: () => string[], proxyTrust?: import('./address.js').ProxyTrust, gameName?: ReadonlyArray<string>}} [opts] lanLinks: the
+ * @param {{lanLinks?: () => string[], proxyTrust?: import('./address.js').ProxyTrust, gameName?: ReadonlyArray<string>, analytics?: {ga?: string, clarity?: string}}} [opts] lanLinks: the
  *   addresses other machines on the network can open the game at (`/lan.json`, answered only to a
  *   browser on this machine); proxyTrust: whose X-Forwarded-Proto / X-Forwarded-Host name the
  *   page's origin (address.js; default: nobody's); gameName: the name's two halves (tests only;
- *   default GAME_NAME_PARTS)
+ *   default GAME_NAME_PARTS); analytics: the owner's GA4 and Clarity ids, from GA_ID and
+ *   CLARITY_ID (none by default: the page loads no third-party script)
  * @returns {(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => Promise<void>}
  */
-export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxyTrust(undefined), gameName = GAME_NAME_PARTS } = {}) {
+export function createStaticHandler(distDir, {
+  lanLinks,
+  proxyTrust = parseProxyTrust(undefined),
+  gameName = GAME_NAME_PARTS,
+  analytics = { ga: process.env.GA_ID || '', clarity: process.env.CLARITY_ID || '' },
+} = {}) {
   const root = resolve(distDir);
   let realRoot = '';
   /** Real path of root/index.html once it exists. @type {string|null} */
@@ -279,7 +288,7 @@ export function createStaticHandler(distDir, { lanLinks, proxyTrust = parseProxy
           if (sources.get(file)?.text === text) sources.delete(file);
         });
       }
-      page = { body: Buffer.from(fillTokens(await source.text, origin, gameName), 'utf8'), br: null, gzip: null };
+      page = { body: Buffer.from(fillTokens(await source.text, origin, gameName, analytics), 'utf8'), br: null, gzip: null };
     }
     rendered.set(key, page);
     while (rendered.size > RENDERED_MAX) rendered.delete(rendered.keys().next().value);

@@ -118,6 +118,11 @@ jobs:
           - check: economy
             group: economy
             run: node tools/economy-check.mjs --headless --port 3175 --shots ci-out
+          # The owner's optional analytics (6.7): GA4 and Clarity load only when the server names
+          # their ids, once each, and never inside a portal's iframe (the hosts are intercepted).
+          - check: analytics
+            group: analytics
+            run: node tools/analytics-check.mjs --port 3166
     name: browser (${{ matrix.check }})
     defaults:
       run:
