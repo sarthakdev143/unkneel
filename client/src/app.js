@@ -1003,9 +1003,9 @@ export function createApp(options = {}) {
     const later = win.requestIdleCallback || (win.setTimeout && ((fn) => win.setTimeout(fn, 1500)));
     if (later) {
       later(() => {
-        const ga = doc.querySelector('meta[name="ga-id"]')?.content;
-        const cl = doc.querySelector('meta[name="clarity-id"]')?.content;
-        if ((!ga && !cl) || new URLSearchParams(win.location.search).has('portal')) return;
+        const ga = doc.querySelector?.('meta[name="ga-id"]')?.content;
+        const cl = doc.querySelector?.('meta[name="clarity-id"]')?.content;
+        if ((!ga && !cl) || new URLSearchParams(win.location?.search || '').has('portal')) return;
         const tag = (url) => { const s = doc.createElement('script'); s.async = true; s.src = url; doc.head.append(s); };
         if (ga) {
           tag(`https://www.googletagmanager.com/gtag/js?id=${ga}`);
