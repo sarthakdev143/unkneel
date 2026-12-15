@@ -435,7 +435,7 @@ export class Locomotion {
     h = lerp(h, 1.0, S.air * 0.6);
     h = lerp(h, 0.27, S.slide);
     // Prone (downed): the pelvis drops toward the ground behind the raised sidearm.
-    if (S.down) h = lerp(h, 0.30, Math.min(1, S.down));
+    if (S.down) h = lerp(h, 0.17, Math.min(1, S.down));
     this.height = h + bob + Math.max(-0.22, this.landDip) * (1 - S.slide);
     const idleSway = Math.sin(S.time * 0.55) * 0.012 * (1 - this.run) * (1 - S.crouch);
     // Weight moves over the stance foot.
@@ -445,7 +445,7 @@ export class Locomotion {
       0.12 * (1 - this.run) * (1 - S.crouch) +
       (runAmt * 0.14 + sprintAmt * 0.17) * (fwdSpeed < 0 ? -1 : 1) * Math.min(1, Math.abs(fwdSpeed) / 3) +
       S.crouch * lerp(0.42, 0.2, this.kneelDown) +
-      (S.down || 0) * 0.75;
+      (S.down || 0) * 1.05;
     this.lean = lerp(leanTarget, this.lean, decay(9, dt));
     this.twist = Math.sin(cyc - 0.4 * Math.PI) * (0.07 + 0.07 * runAmt) * this.run;
     // The hip of the swinging leg drops a little.
@@ -493,7 +493,7 @@ export class Locomotion {
     if (this.headRelY === this.headRelY) {
       const a = leanAmount(S.lean);
       // hitbox-pose: a remote view carries the head's posture offset (shared/sim/posture.js): the sphere is there
-      const ey = this.height - this.reachDrop + this.headRelY + fy - (headHeight(S.crouch) - MOVE.LEAN_DROP * (a < 0 ? -a : a) + S.poseUp);
+      const ey = this.height - this.reachDrop + this.headRelY + fy - (headHeight(S.crouch, (S.down || 0) > 0.5) - MOVE.LEAN_DROP * (a < 0 ? -a : a) + S.poseUp);
       const ez = this.hipZ + this.headRelZ + fz + S.poseAhead;
       fy -= ey > HEAD_TOL ? ey - HEAD_TOL : ey < -HEAD_TOL ? ey + HEAD_TOL : 0;
       fz -= ez > HEAD_TOL ? ez - HEAD_TOL : ez < -HEAD_TOL ? ez + HEAD_TOL : 0;

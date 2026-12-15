@@ -303,7 +303,7 @@ function headClear(state, world, eyeY, p) {
  */
 function clampLean(state, world, lean) {
   const h = MOVE.LEAN_HEAD_HALF - CLEARANCE_INSET;
-  const eyeY = state.y + eyeHeight(state.crouchT);
+  const eyeY = state.y + eyeHeight(state.crouchT, state.downed);
   leanOffset(_leanOff, state.yaw, lean);
   const ox = _leanOff.x;
   const oy = _leanOff.y;

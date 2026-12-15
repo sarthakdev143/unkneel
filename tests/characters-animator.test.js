@@ -169,6 +169,14 @@ test('crouch brings the head down to the crouched hit zone', () => {
   s.dispose();
 });
 
+test('downed brings the head down to the prone hit zone', () => {
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  run(s, makeView({ flags: BASE | PFLAG.DOWNED }), 1.5);
+  const head = worldPoint(s.anchors.head, 0, 0, 0);
+  assert.ok(head.y > 0.4 && head.y < 0.7, `downed head centre at ${head.y.toFixed(3)} (hit zone 0.55)`);
+  s.dispose();
+});
+
 for (const id of WEAPON_IDS) {
   test(`hold: both hands on the ${id} and the muzzle along the view`, () => {
     const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: id });
