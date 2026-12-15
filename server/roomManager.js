@@ -271,9 +271,9 @@ export class RoomManager {
    * seat; when there is none, a fresh public room with bots whose match starts at once. Either way
    * the first `roomState` the player gets already says `match`, then `matchStart` (no lobby).
    * A profile the server knows is new (`conn.skill.matches` 0: no counted match yet) gets the guided
-   * first match instead: a fresh room of its own, recruit bots only (6.1). Its first match is always
-   * Classic, whatever mode was asked for (a first Demolition teaches nothing: objective bots are not
-   * there yet). Past the guided cap the newcomer still gets a fresh room of their own, recruit-clamped
+   * first match instead: a fresh room of its own, recruit bots only (6.1). The mode asked for is
+   * honoured: a newcomer who picked Demolition gets a guided Demolition room, never a silent
+   * Classic. Past the guided cap the newcomer still gets a fresh room of their own, recruit-clamped
    * but not guided (no guided slot held, others may join it), never a seat in somebody else's match.
    * `msg.mode` picks the pool (one per mode, 6.4): the mode asked for is that mode's own pool; no
    * mode (an older client) is the Classic pool.
@@ -288,7 +288,7 @@ export class RoomManager {
     // The pool is the mode asked for; no mode (an older client) is Classic (CONTRACT 4.2).
     const requested = QUICK_PLAY_MODES.includes(msg.mode) ? msg.mode : 'tdm';
     const newcomer = !!conn.skill && conn.skill.matches === 0;
-    const pool = newcomer ? 'tdm' : requested;
+    const pool = requested;
     if (newcomer) {
       if (this._guidedRunning() < MAX_GUIDED_ROOMS) {
         // Its own guided room when one can be opened; a null (the cap was reached in the meantime, the

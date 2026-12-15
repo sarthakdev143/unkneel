@@ -221,16 +221,17 @@ test('MAX_GUIDED_ROOMS at once on the server: a guided room frees its slot the m
   assert.equal(rd.match.guided, true, 'A\'s slot is free as soon as its match ended');
 });
 
-test('a newcomer\'s first match is Classic whatever mode was asked for, guided or past the cap', async () => {
+test('a newcomer\'s first match honours the mode asked for, guided or past the cap', async () => {
   const w = await world();
   const a = w.guest();
   w.manager.handle(a, { t: C2S.QUICK_PLAY, name: 'Bomber', mode: 'bomb' });
   const guidedRoom = w.manager.get(a.roomCode);
   w.manager.handle(a, { t: C2S.LOADED });
   assert.equal(guidedRoom.match.guided, true);
-  assert.equal(guidedRoom.settings.mode, 'tdm', 'Demolition asked, Classic given: the first match teaches shooting, not objectives bots cannot play');
-  assert.equal(guidedRoom.match.mode.id, 'tdm');
-  // A second guided slot filled, then the overflow newcomer asking for Demolition gets the same Classic.
+  assert.equal(guidedRoom.settings.mode, 'bomb', 'Demolition asked, Demolition given: the picker is never silently overridden');
+  assert.equal(guidedRoom.match.mode.id, 'bomb');
+  assert.deepEqual(tiers(guidedRoom), new Set(['recruit']));
+  // A second guided slot filled, then the overflow newcomer asking for Demolition gets Demolition too.
   w.play(w.guest(), 'Second');
   const c = w.guest();
   w.manager.handle(c, { t: C2S.QUICK_PLAY, name: 'Third', mode: 'bomb' });
@@ -238,7 +239,7 @@ test('a newcomer\'s first match is Classic whatever mode was asked for, guided o
   w.manager.handle(c, { t: C2S.LOADED });
   assert.ok(fresh && fresh !== guidedRoom);
   assert.equal(fresh.match.guided, false, 'past the cap: no guided flag');
-  assert.equal(fresh.settings.mode, 'tdm', 'still Classic first');
+  assert.equal(fresh.settings.mode, 'bomb', 'still the asked-for mode past the cap');
   assert.deepEqual(tiers(fresh), new Set(['recruit']));
 });
 

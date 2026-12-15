@@ -88,6 +88,21 @@ test('a pool seats nobody in another mode\'s match, and the room it opens plays 
   assert.notEqual(c2.roomCode, a.roomCode, 'another pool never seats in it');
 });
 
+test('a newcomer who picks a mode plays that mode guided, not a forced Classic', () => {
+  const h = createHarness({ humans: 1, settings: { mode: 'tdm', isPublic: true, botCount: 0 } });
+  h.run(0.1);
+  const c = conn(99);
+  c.skill = { matches: 0 };
+  h.manager.handle(c, { t: C2S.QUICK_PLAY, name: 'Newbie', mode: 'bomb' });
+  assert.ok(c.roomCode, c.errors.map((e) => e.code).join());
+  const room = h.manager.get(c.roomCode);
+  assert.equal(room.settings.mode, 'bomb', 'the mode asked for is honoured for a newcomer');
+  assert.equal(room.match.mode.id, 'bomb');
+  assert.equal(room.match.guided, true, 'still the guided first match: own room, recruit bots');
+  const bots = [...room.match.players.values()].filter((p) => p.brain);
+  assert.ok(bots.length > 0 && bots.every((p) => p.botDifficulty === 'recruit'), 'recruit bots only');
+});
+
 test('Quick Play deals every competitive map once per shuffled cycle and avoids an immediate repeat', () => {
   const expected = selectableMaps().map((m) => m.id);
   const manager = new RoomManager({ random: () => 0.42 });
