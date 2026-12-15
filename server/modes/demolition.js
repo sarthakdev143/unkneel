@@ -109,6 +109,9 @@ export const demolition = {
     const bomb = match.bomb;
     if (bomb.state === BOMB_STATE.DEFUSED) return sideRound(bomb.defenders);
     if (bomb.state === BOMB_STATE.EXPLODED) return sideRound(bomb.attackers);
+    // The bomb is planted: its own clock decides the round (Tier 2.2 precedence) — no wipe or
+    // draw may preempt the detonation or the defuse, whoever is still standing.
+    if (bomb.state === BOMB_STATE.PLANTED) return null;
     const { present, standing } = sides(match);
     const ai = bomb.attackers - 1;
     const di = bomb.defenders - 1;
@@ -116,8 +119,6 @@ export const demolition = {
     if (present[di] > 0 && standing[di] === 0 && standing[ai] > 0) return sideRound(bomb.attackers);
     // Nobody standing on either side: both sides were in the fight and nobody survived.
     if (standing[0] === 0 && standing[1] === 0 && present[0] > 0 && present[1] > 0) return drawRound();
-    // The bomb is planted: its own clock decides the round, even with every attacker down.
-    if (bomb.state === BOMB_STATE.PLANTED) return null;
     // Every attacker is dead and a defender is standing, with no bomb planted: the site is held.
     if (present[ai] > 0 && standing[ai] === 0 && standing[di] > 0) return sideRound(bomb.defenders);
     // The round's clock ran out with no plant: the defenders held the site.

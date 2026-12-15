@@ -314,6 +314,28 @@ test('a planted bomb still decides the round when the attackers are eliminated',
   assert.equal(h.match.teamScores[bomb.defenders - 1], 1, 'the defenders take it on the defuse');
 });
 
+test('a planted bomb owns the round even when both sides are eliminated (Tier 2.2 precedence)', () => {
+  const h = start({ humans: 4 });
+  const bomb = h.match.bomb;
+  const carrier = h.match.players.get(bomb.carrierId);
+  place(carrier, 0, 0);
+  h.run(PLANT_MS / 1000 + 0.5);
+  assert.equal(bomb.state, BOMB_STATE.PLANTED);
+  const players = [...h.match.players.values()];
+  const other = players.find((p) => p.id !== carrier.id);
+  for (const p of players) hurt(h.match, p.id === carrier.id ? other : carrier, p);
+  assert.ok(players.every((p) => !p.state.alive), 'everybody is eliminated');
+  h.tick();
+  assert.equal(h.match.phase, PHASE.LIVE, 'the planted bomb still owns the round: no draw, no wipe score');
+  assert.equal(bomb.state, BOMB_STATE.PLANTED);
+  assert.deepEqual(h.match.teamScores, [0, 0]);
+  bomb.endsAt = h.match.time - 1;
+  h.tick();
+  assert.equal(bomb.state, BOMB_STATE.EXPLODED);
+  h.tick();
+  assert.equal(h.match.teamScores[bomb.attackers - 1], 1, 'the detonation takes the round for the attackers');
+});
+
 test('both sides wiped out: the round is drawn and nobody scores it', () => {
   const h = start();
   const bomb = h.match.bomb;

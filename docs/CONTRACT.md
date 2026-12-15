@@ -4579,6 +4579,9 @@ The bomb is a **server-owned object**, not a weapon: `match.bomb` (the state `ca
 - every **attacker is eliminated** (none standing, a defender standing, no plant) - the defenders take it;
 - the **round's clock** runs out with no plant - the defenders take the round;
 - a round that ends with both sides wiped out is **drawn**, and nobody scores it.
+- **A planted bomb owns the round**: once planted, no wipe and no draw preempts its clock - the
+  round is decided by the detonation or the defuse even if every player on both sides is
+  eliminated first.
 
 **The match ends** when a side reaches `ceil(rounds / 2)` rounds won (the score limit), or when the
 match's own clock runs out (the side ahead in rounds takes it; a level score is a draw).
