@@ -241,13 +241,16 @@ export function objectiveGoal(bot, me) {
   // bomb/site errand: a downed ally bleeds out in seconds.
   if (me.team > 0 && !me.downed) {
     const players = viewsOf(bot);
-    let ally = null;
+    const downedAllies = [];
     for (let i = 0; i < players.length; i++) {
       const p = players[i];
       if (!p.alive || !p.downed || p.team !== me.team || p.id === bot.id) continue;
-      if (!ally || p.id < ally.id) ally = p;
+      downedAllies.push(p);
     }
-    if (ally) {
+    // Nearest downed ally first: with two allies down, each standing mate takes its nearest
+    // (the lowest-id-only rule starved the second ally of any rescuer).
+    downedAllies.sort((a, b) => dist2(a.x, a.z, me.x, me.z) - dist2(b.x, b.z, me.x, me.z) || a.id - b.id);
+    for (const ally of downedAllies) {
       let best = 0;
       let bestD = Infinity;
       for (let i = 0; i < players.length; i++) {
@@ -274,6 +277,17 @@ export function objectiveGoal(bot, me) {
   const cx = (obj.site.min[0] + obj.site.max[0]) * 0.5;
   const cz = (obj.site.min[1] + obj.site.max[1]) * 0.5;
   if (obj.mode === 'sitehold') {
+    // Rotation imminent (or under way): pre-position on the next hill instead of
+    // holding the centre that is about to stop scoring.
+    const now = typeof api.time === 'function' ? api.time() : 0;
+    if (obj.nextSite && (obj.inRelocation || (obj.rotatesAt > 0 && now > 0 && obj.rotatesAt - now < 8000))) {
+      _goal.errand = ERRAND.HOLD;
+      _goal.key = 'sitehold-next';
+      _goal.x = (obj.nextSite.min[0] + obj.nextSite.max[0]) * 0.5;
+      _goal.y = me.y;
+      _goal.z = (obj.nextSite.min[1] + obj.nextSite.max[1]) * 0.5;
+      return _goal;
+    }
     _goal.errand = ERRAND.HOLD;
     _goal.key = 'sitehold';
     _goal.x = cx;

@@ -217,6 +217,40 @@ test('errand choice, Stronghold: everybody\'s goal is the site, held on arrival'
   }
 });
 
+test('errand choice, revive: two downed allies are covered by their nearest standing mates', () => {
+  const obj = bombObjective({ carrierId: 5 });
+  const players = [
+    view(2, 1, 0, 10, true, true),
+    view(9, 1, 20, 10, true, true),
+    view(5, 1, 1, 10),
+    view(6, 1, 19, 10),
+  ];
+  const a = objectiveGoal(fakeBot(5, 1, players, obj), { team: 1, x: 1, y: 0, z: 10 });
+  assert.equal(a && a.key, 'revive2');
+  const b = objectiveGoal(fakeBot(6, 1, players, obj), { team: 1, x: 19, y: 0, z: 10 });
+  assert.equal(b && b.key, 'revive9', 'the second downed ally gets its nearest rescuer, not starved by the lowest-id rule');
+});
+
+test('errand choice, Stronghold: near rotation the goal pre-positions on the next hill', () => {
+  const players = [view(1, 1, -20, 0), view(2, 2, 20, 0)];
+  const mk = (over, now) => ({
+    id: 1,
+    api: {
+      mode: 'sitehold',
+      objective: () => ({ mode: 'sitehold', state: '', carrierId: 0, x: 0, y: 0, z: 0, plantMs: 0, defuseMs: 0, defuseBy: 0, endsAt: 0, attackers: 0, defenders: 0, site: SITE, nextSite: { min: [-30, -30], max: [-20, -20] }, rotatesAt: 54000, inRelocation: false, ...over }),
+      players: () => players,
+      time: () => now,
+    },
+  });
+  const soon = objectiveGoal(mk({}, 50000), { team: 1, x: 0, y: 0, z: 0 });
+  assert.equal(soon && soon.key, 'sitehold-next', 'within 8 s of rotation: head to the next hill');
+  assert.deepEqual([soon.x, soon.z], [-25, -25]);
+  const far = objectiveGoal(mk({}, 10000), { team: 1, x: 0, y: 0, z: 0 });
+  assert.equal(far && far.key, 'sitehold', 'rotation far away: hold the current hill');
+  const relocating = objectiveGoal(mk({ inRelocation: true }, 10000), { team: 1, x: 0, y: 0, z: 0 });
+  assert.equal(relocating && relocating.key, 'sitehold-next', 'during relocation: the next hill is the goal');
+});
+
 test('errand choice: modes without an objective, and brains handed an api with no objective(), see none', () => {
   const tdm = { mode: 'tdm', state: '', carrierId: 0, x: 0, y: 0, z: 0, plantMs: 0, defuseMs: 0, defuseBy: 0, endsAt: 0, attackers: 0, defenders: 0, site: null };
   const players = [view(1, 1, 0, 0)];
