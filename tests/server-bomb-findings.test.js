@@ -383,3 +383,27 @@ test('F6: a bomb detonating on the match\'s final tick scores its round before t
   assert.equal(h.match.result.winnerTeam, bomb.attackers);
   assert.equal(h.match.result.reason, 'score', 'the round, not the clock, decided the match');
 });
+
+test('blast LOS: a victim behind a wall inside the radius takes no blast damage', () => {
+  const h = start({ humans: 4 });
+  const bomb = plantBomb(h);
+  const bystanders = [...h.match.players.values()].filter((p) => p.id !== bomb.carrierId && p.id !== bomb.plantedBy);
+  assert.ok(bystanders.length >= 2, 'two bystanders to stage');
+  // Stage the planted bomb just south of the office wall (z -5.25..-5): one victim in the
+  // open on the south side, one inside the radius on the north side behind the wall.
+  const world = h.match.world;
+  Object.assign(bomb, { x: 13, y: 0, z: -3.8 });
+  assert.ok(world.lineOfSight(bomb.x, bomb.y + 1, bomb.z, 13, 1, -1), 'staging: open spot really is open');
+  assert.equal(world.lineOfSight(bomb.x, bomb.y + 1, bomb.z, 13, 1, -6.5), false, 'staging: walled spot really is walled');
+  const [openP, walledP] = bystanders;
+  place(openP, 13, -1);
+  place(walledP, 13, -6.5);
+  const openHp = openP.state.health;
+  const walledHp = walledP.state.health;
+  bomb.endsAt = h.match.time - 1;
+  h.tick();
+  assert.equal(bomb.state, BOMB_STATE.EXPLODED);
+  assert.ok(openP.state.health < openHp || openP.state.downed || !openP.state.alive, 'the open victim takes the blast');
+  assert.equal(walledP.state.health, walledHp, 'the walled victim is untouched');
+  assert.equal(walledP.state.downed, false);
+});

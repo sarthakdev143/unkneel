@@ -326,6 +326,8 @@ function explode(match) {
     const dy = p.state.y - bomb.y;
     const dz = p.state.z - bomb.z;
     if (dx * dx + dy * dy + dz * dz > BOMB_BLAST_RADIUS * BOMB_BLAST_RADIUS) continue;
+    // The blast is stopped by walls (the zombie blast's rule): no line of sight, no damage.
+    if (!match.world.lineOfSight(bomb.x, bomb.y + 1, bomb.z, p.state.x, p.state.y + 1, p.state.z)) continue;
     applyDamage(match, p, 0, BOMB_BLAST_DAMAGE, 'bomb', 0, bomb.x, bomb.y + 1, bomb.z, bomb.x, bomb.y + 1, bomb.z);
   }
 }
