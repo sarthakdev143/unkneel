@@ -227,6 +227,64 @@ test('F4: a defender with the defuse kit defuses in DEFUSE_KIT_MS, without one i
   assert.equal(bomb.state, BOMB_STATE.DEFUSED, 'through by 4 s: the kit\'s 3.5 s, not 7 s');
 });
 
+// ------------------------------------------------------- stillness gate --
+
+test('stillness: a moving or airborne carrier cannot plant; standing still plants', () => {
+  const h = start();
+  const bomb = h.match.bomb;
+  const carrier = h.match.players.get(bomb.carrierId);
+  // Sprinting through the site: no plant progress, however long it runs.
+  const plantTicks = Math.ceil(PLANT_MS / 1000 * 60) + 30;
+  for (let i = 0; i < plantTicks; i++) {
+    place(carrier, 0, 0);
+    carrier.state.vx = 3;
+    h.tick();
+  }
+  assert.equal(bomb.state, BOMB_STATE.CARRIED, 'a moving carrier never plants');
+  assert.equal(bomb.plantMs, 0, 'no plant progress while moving');
+  // Airborne over the site: no plant either.
+  for (let i = 0; i < 60; i++) {
+    Object.assign(carrier.state, { x: 0, y: 1.5, z: 0, vx: 0, vy: 2, vz: 0, onGround: false });
+    h.tick();
+  }
+  assert.equal(bomb.state, BOMB_STATE.CARRIED, 'an airborne carrier never plants');
+  assert.equal(bomb.plantMs, 0);
+  // Standing still on the floor: the plant runs.
+  place(carrier, 0, 0);
+  h.run(PLANT_MS / 1000 + 0.5);
+  assert.equal(bomb.state, BOMB_STATE.PLANTED, 'a still carrier plants');
+});
+
+test('stillness: a moving defender cannot defuse; moving pauses an owned defuse', () => {
+  const h = start();
+  const bomb = plantBomb(h);
+  const defender = sides(h)[bomb.defenders][0];
+  const defuseTicks = Math.ceil(DEFUSE_MS / 1000 * 60) + 30;
+  for (let i = 0; i < defuseTicks; i++) {
+    place(defender, bomb.x, bomb.z);
+    defender.state.vx = 3;
+    h.tick();
+  }
+  assert.equal(bomb.state, BOMB_STATE.PLANTED, 'a moving defender never defuses');
+  assert.equal(bomb.defuseMs, 0, 'no defuse progress while moving');
+  // Stand still: the defuse runs.
+  place(defender, bomb.x, bomb.z);
+  h.run(2);
+  const progress = bomb.defuseMs;
+  assert.ok(progress > 1500, `the defuse is under way (${progress} ms)`);
+  // Start moving: the owned defuse pauses with its progress kept.
+  for (let i = 0; i < 60; i++) {
+    Object.assign(defender.state, { x: bomb.x, y: bomb.y, z: bomb.z, vx: 3, vy: 0, vz: 0, onGround: true });
+    h.tick();
+  }
+  assert.equal(bomb.defuseMs, progress, 'moving pauses the owned defuse');
+  assert.equal(bomb.state, BOMB_STATE.PLANTED);
+  // Still again: it finishes.
+  place(defender, bomb.x, bomb.z);
+  h.run(DEFUSE_MS / 1000 + 0.5);
+  assert.equal(bomb.state, BOMB_STATE.DEFUSED, 'a still defender finishes the defuse');
+});
+
 // --------------------------------------------------------------------- F5 --
 
 test('F5: the plant needs the carrier on the site\'s floor, not merely above its rectangle', () => {
@@ -238,10 +296,11 @@ test('F5: the plant needs the carrier on the site\'s floor, not merely above its
   for (let i = 0; i < 15; i++) { place(carrier, 0, 0, 10); h.tick(); }
   assert.equal(bomb.plantMs, 0, 'no plant through the floor');
   assert.equal(bomb.state, BOMB_STATE.CARRIED);
-  // Within the same-floor tolerance (a jump's height): the plant runs.
+  // Within the same-floor tolerance (a jump's height): once landed and still, the plant runs
+  // (airborne does not count — the stillness gate above).
   place(carrier, 0, 0, 1.5);
-  h.tick(); h.tick(); h.tick();
-  assert.ok(bomb.plantMs > 0, 'the plant runs on the site\'s own floor');
+  h.run(1);
+  assert.ok(bomb.plantMs > 0, 'the plant runs on the site\'s own floor once landed');
 });
 
 test('F5: pickup and defuse respect the bomb\'s floor', () => {

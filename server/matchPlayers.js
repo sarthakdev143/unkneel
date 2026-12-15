@@ -6,7 +6,7 @@
 
 import {
   DT, PHASE, HEALTH_MAX, REGEN_DELAY, REGEN_RATE, RESPAWN_HOLD_MAX, KILL_PLANE_MARGIN, FIRING_FLAG_MS, LAG_COMP_MAX_MS, PITCH_LIMIT,
-  ANGLE_DECIMALS, ZONE, STEP_KIND, SPAWN_PROTECTION, BUTTON, PING_ENEMY_M, RAY,
+  ANGLE_DECIMALS, ZONE, STEP_KIND, SPAWN_PROTECTION, BUTTON, PING_ENEMY_M, RAY, WS_CLOSE,
 } from '../shared/constants.js';
 import { createRayHit } from '../shared/sim/world.js';
 import { getEyePos } from '../shared/pose.js';
@@ -56,6 +56,46 @@ const QUICK_DRAW_ASK_MS = 2000;
 
 const _out = createSimOut();
 const _idleCmd = createInputCmd();
+
+/** Interpolation allowance on top of measured RTT for the lag-comp rewind bound (ms). */
+const LAG_COMP_ALLOWANCE_MS = 200;
+
+/**
+ * The server instant a human shot is validated against. The client's claimed
+ * render time (`cmd.rt`) may rewind at most the socket's measured RTT plus
+ * the interpolation allowance (honest claims sit at interpDelay + half-RTT,
+ * interpDelay ≤ 250 ms), capped at LAG_COMP_MAX_MS; a flat 300 ms bound let
+ * any client rewind every target by 300 ms regardless of its link.
+ * @param {number} rt client-claimed render time (server clock ms; <= 0 before clock sync)
+ * @param {number} time server now (same clock)
+ * @param {number} rtt measured socket RTT ms (WS ping/pong; 0 when unknown)
+ * @returns {number} the rewind instant
+ */
+export function lagRewindMs(rt, time, rtt) {
+  if (!(rt > 0)) return time;
+  const maxRewind = Math.min(LAG_COMP_MAX_MS, (rtt || 0) + LAG_COMP_ALLOWANCE_MS);
+  return clamp(rt, time - maxRewind, time);
+}
+
+/**
+ * Anti-cheat enforcement: bar the connection from this room, remove the
+ * player through the Room (which drops them from the match and tells them
+ * why), and close with the abuse code — a retryable 1008 let a flagged
+ * cheater reconnect in a second with nothing sticking.
+ * @param {import('./match.js').Match} match
+ * @param {any} p the match player
+ * @returns {boolean} true when kicked
+ */
+export function enforceAntiCheat(match, p) {
+  if (!p.antiCheat || !shouldKick(p.antiCheat)) return false;
+  const room = match?.room;
+  const conn = p.room?.conn;
+  room?.log?.(`[anticheat] removing "${p.room?.name || p.id}" (${p.antiCheat.reason}, score=${Math.round(p.antiCheat.score)})`);
+  if (room?.bars && conn) room.bars.bar(conn, room.now ? room.now() : 0);
+  room?.removePlayer?.(p.id, 'server');
+  conn?.close?.(WS_CLOSE.ABUSE, 'Anti-cheat');
+  return true;
+}
 
 /**
  * @param {import('./match.js').Match} match
@@ -383,7 +423,7 @@ function runCmd(match, p, cmd) {
   // The spawn swap window ends with the first shot, throw or swing of the life (no ammo to farm).
   if (p.swapUntil !== 0 && (out.fired || out.thrown || out.meleeStart)) closeSwap(match, p);
   // Bots shoot at what is there now; humans at what they saw (lag compensation, 6.4).
-  const rewind = p.brain || cmd.rt <= 0 ? time : clamp(cmd.rt, time - LAG_COMP_MAX_MS, time);
+  const rewind = p.brain ? time : lagRewindMs(cmd.rt, time, p.room?.conn?.rtt);
   // The killcam (4.5): a kill or down this strike makes carries how far it was rewound.
   match.hitLag = time - rewind;
   if (out.fired) {
@@ -391,7 +431,7 @@ function runCmd(match, p, cmd) {
     // perk-aware interval on the same slot is logged, never kicked on one sample.
     if (p._lastShotSlot === s.slot && p._lastShotAt !== undefined) {
       const expected = fireIntervalFor(WEAPONS[out.shot.weapon], s.perks || 0) * 1000;
-      if (time - p._lastShotAt < expected * 0.9) p.room?.log?.(`fire-rate diagnostic: "${p.room?.name || p.id}" fired ${Math.round(time - p._lastShotAt)}ms after the last round (expected ~${Math.round(expected)}ms)`);
+      if (time - p._lastShotAt < expected * 0.9) match.room?.log?.(`fire-rate diagnostic: "${p.room?.name || p.id}" fired ${Math.round(time - p._lastShotAt)}ms after the last round (expected ~${Math.round(expected)}ms)`);
     }
     p._lastShotAt = time;
     p._lastShotSlot = s.slot;
@@ -457,11 +497,7 @@ function runCmd(match, p, cmd) {
   }
   if (landed) match.hear('footstep', s.x, s.y, s.z, p.id, team, HEAR_LANDING);
   if (fallDamage > 0) fall(match, p, fallDamage);
-  if (p.antiCheat && shouldKick(p.antiCheat)) {
-    p.room?.log?.(`[anticheat] removing "${p.room?.name || p.id}" (${p.antiCheat.reason}, score=${Math.round(p.antiCheat.score)})`);
-    p.room?.removePlayer?.(p.id, 'server');
-    p.room?.conn?.close?.(1008, 'Anti-cheat');
-  }
+  enforceAntiCheat(match, p);
 }
 
 /** A stalled client: the body coasts (decelerates, falls, loses its protection); no weapon step, no ack. */

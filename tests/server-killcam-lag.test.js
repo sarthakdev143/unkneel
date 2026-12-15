@@ -75,7 +75,7 @@ test('PROTOCOL 20: the kill ends in lag, and keeps it across the wire', () => {
   assert.equal(back[0].headshot, true);
 });
 
-test('a human\'s hitscan kill carries its rewind (match.time - rewind), clamped to LAG_COMP_MAX_MS', needsSim, () => {
+test('a human\'s hitscan kill carries its rewind (match.time - rewind), bounded by measured RTT + allowance', needsSim, () => {
   for (const behind of [150, 900]) {
     const h = live({ humans: 2 });
     const [a, b] = h.clients;
@@ -93,7 +93,7 @@ test('a human\'s hitscan kill carries its rewind (match.time - rewind), clamped 
     shootAt(h, a, shooter, target, behind);
     h.runUntil(() => killsOf(match, target.id, from).length > 0, 3);
     const kill = killsOf(match, target.id, from)[0];
-    const want = Math.min(behind, LAG_COMP_MAX_MS);
+    const want = Math.min(behind, LAG_COMP_MAX_MS, (shooter.room?.conn?.rtt || 0) + 200);
     assert.ok(Math.abs(kill.lag - want) <= 20, `behind ${behind}: lag ${kill.lag}, want about ${want}`);
     assert.equal(kill.killer, shooter.id);
   }

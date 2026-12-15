@@ -116,6 +116,19 @@ export function inSite(mapDef, x, z, y, rect) {
   return tops.some((t) => Math.abs(y - t) <= SAME_FLOOR_TOLERANCE);
 }
 
+/**
+ * Plant/defuse stillness (6.10): the HUD tells the carrier and the defuser to stand still, and
+ * the server now means it. 0.5 m/s sits well below crouch-walking (2.4 m/s, the slowest
+ * intentional locomotion) and above standstill settle drift; airborne never counts.
+ * @param {any} p the MatchPlayer
+ * @returns {boolean}
+ */
+const STILL_SPEED = 0.5;
+function isStill(p) {
+  const s = p.state;
+  return s.onGround && (s.vx * s.vx + s.vz * s.vz) < STILL_SPEED * STILL_SPEED;
+}
+
 /** Is the player at the bomb (within `radius` on the ground and on its floor)? */
 function atBomb(p, bomb, radius) {
   const dx = p.state.x - bomb.x;
@@ -243,6 +256,7 @@ function plant(match) {
   // A downed carrier keeps the bomb (6.4 Revive) but cannot plant from their knees (6.10).
   if (carrier.state.downed) return;
   if (!inSite(match.mapDef, carrier.state.x, carrier.state.z, carrier.state.y)) return;
+  if (!isStill(carrier)) return;
   if (bomb.plantMs === 0) match.emit({ type: 'bombplant', by: carrier.id });
   bomb.plantMs += TICK_MS;
   if (bomb.plantMs < PLANT_MS) return;
@@ -271,11 +285,14 @@ function defuse(match) {
   }
   // A downed owner cannot defuse from their knees: the defuse pauses, as it does out of reach.
   if (owner && owner.state.downed) return;
+  // A moving or airborne owner pauses the defuse the same way (stillness, 6.10).
+  if (owner && !isStill(owner)) return;
   if (!owner) {
     let candidate = null;
     for (const p of match.players.values()) {
       if (!p.hasEntity || !p.state.alive || p.state.downed) continue;
       if (p.state.team !== bomb.defenders) continue;
+      if (!isStill(p)) continue;
       if (!atBomb(p, bomb, DEFUSE_RADIUS)) continue;
       if (!candidate || p.id < candidate.id) candidate = p;
     }
