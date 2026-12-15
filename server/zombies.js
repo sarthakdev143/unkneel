@@ -17,10 +17,10 @@ export const ACTOR_FRAMES = Math.ceil(HISTORY_MS / TICK_MS) + 4;
 const KIND_STATS = Object.freeze({
   shambler: { hp: (w) => 90 + 12 * w, speed: 3.1, dmg: 18, cooldown: 1.1, half: 0.35, height: 1.8, scale: 1 },
   sprinter: { hp: (w) => 75 + 8 * w, speed: 2.8, dmg: 15, cooldown: 0.8, half: 0.35, height: 1.8, scale: 1 },
-  bloater: { hp: (w) => 200 + 25 * w, speed: 2.5, dmg: 25, cooldown: 1.4, half: 0.50, height: 1.8, scale: 1 },
+  bloater: { hp: (w) => 200 + 25 * w, speed: 2.5, dmg: 25, cooldown: 1.4, half: 0.42, height: 1.8, scale: 1 },
   phantom: { hp: (w) => 110 + 15 * w, speed: 4.9, dmg: 22, cooldown: 1.0, half: 0.35, height: 1.8, scale: 1 },
   screamer: { hp: (w) => 140 + 16 * w, speed: 3.3, dmg: 12, cooldown: 1.2, half: 0.35, height: 1.8, scale: 1 },
-  undertaker: { hp: (w) => 1600 + 320 * w, speed: 3.7, dmg: 40, cooldown: 1.5, half: 0.51, height: 2.61, scale: 1.45 },
+  undertaker: { hp: (w) => 1600 + 320 * w, speed: 3.7, dmg: 40, cooldown: 1.5, half: 0.42, height: 2.20, scale: 1.22 },
 });
 
 export function zombieStats(kind, wave) {

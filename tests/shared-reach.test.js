@@ -166,12 +166,14 @@ test('maps: mantling opens no container tops, roofs or anything else at their he
  * their stairs, every kiosk, T-wall and the hut is lidded, and the rails of the fire escape are a clip
  * taller than a jump. Bluestone: nothing. Its tiers, the crusher deck and roof and the
  * gantry are on the walked route, and every stack, machine and lip kerb is capped by a clip.
+ * Graveyard: the crypt locker tops (1.9 m), reached by a jump from the sarcophagi beside them;
+ * everything else (terrace, roofs, altar) is on the walked/mantled route or out of jump reach.
  * Beacon Point: the gallery's own deck (9.7 m) - the grid cannot claim the deck's north-east corner,
  * where a hull overhangs the edge, and a jump from the stair's landing reaches it. Nothing else
  * opens: the tower's batter is capped by a player clip, so the gallery is the stair's alone.
  * Every map must be listed.
  */
-const GAP_TOP = { drydock: 2.6, testrange: 0, sandhaven: 4.45, railyard: 0, cordon: 0, bluestone: 0, foundry: 0, beacon: 9.7, graveyard: 0 };
+const GAP_TOP = { drydock: 2.6, testrange: 0, sandhaven: 4.45, railyard: 0, cordon: 0, bluestone: 0, foundry: 0, beacon: 9.7, graveyard: 1.9 };
 /** Roofs are play space only at first-floor level (terraces, the office's floor): never above this. */
 const ROOF_TOP = 3.3;
 
