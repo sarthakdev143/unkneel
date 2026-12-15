@@ -6,7 +6,7 @@
 import './hudZombies.css';
 import { PERK_BIT, VENDING_MACHINES, MAX_PLAYERS, ZOMBIE_CUES } from '../../../../shared/constants.js';
 import { EV } from '../../../../shared/events.js';
-import { h, svg, textCell, intCell, flag } from './util.js';
+import { h, svg, textCell, intCell, flag, boundKey } from './util.js';
 
 export const PERK_BADGES = Object.freeze([
   [PERK_BIT.UV_LIGHT, 'UV'],
@@ -27,7 +27,7 @@ const commas = (n) => String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(
  */
 export function zombiesPlate(state, localId, localPos) {
   if (!state || !state.waveInfo) return null;
-  const { wave, remaining, bossHp, bossMaxHp } = state.waveInfo;
+  const { wave, remaining, bossHp, bossMaxHp, intermissionMs } = state.waveInfo;
   const row = Array.isArray(state.survivors) ? state.survivors.find((s) => s.id === localId) : null;
   let vendingHint = false;
   if (localPos) {
@@ -40,7 +40,9 @@ export function zombiesPlate(state, localId, localPos) {
     }
   }
   return {
-    waveLine: `WAVE ${pad2(wave)} · ${remaining} REMAINING`,
+    waveLine: intermissionMs > 0
+      ? `WAVE ${pad2(wave)} INCOMING · ${Math.ceil(intermissionMs / 1000)}S`
+      : `WAVE ${pad2(wave)} · ${remaining} REMAINING`,
     scrap: row ? row.scrap : 0,
     bossLine: bossMaxHp > 0 ? `UNDERTAKER ${commas(bossHp)} / ${commas(bossMaxHp)}` : '',
     vendingHint,
@@ -89,7 +91,7 @@ export function resetZombieBoard({ left, right, labels }) {
 }
 
 export function createZombies(hud) {
-  const el = h('div', 'hud-zombies', hud.top);
+  const el = h('div', 'hud-zombies', hud.fade);
   const waveEl = h('div', 'hud-zombies__wave', el);
   const setWave = textCell(waveEl);
   const scrapRow = h('div', 'hud-zombies__scrap', el);
@@ -126,7 +128,9 @@ export function createZombies(hud) {
     const node = h('span', 'hud-zombies__perk', perkRow, label);
     return { bit, set: flag(node, 'is-on') };
   });
-  const hintEl = h('div', 'hud-zombies__hint', el, 'H — VENDING');
+  const hintEl = h('div', 'hud-zombies__hint', el);
+  const setHintText = textCell(hintEl, 'VENDING');
+  let hintKey = '';
   const setHint = flag(hintEl, 'is-on');
   const setOn = flag(el, 'is-on');
   // Interact opens the vending panel (the shell's handler would ride the first load; this
@@ -169,6 +173,13 @@ export function createZombies(hud) {
         setCaption('');
       }
       setHint(plate.vendingHint);
+      if (plate.vendingHint) {
+        const key = S.device === 'kbm' ? boundKey(hud.ctx, 'interact', 'H') : '';
+        if (key !== hintKey) {
+          hintKey = key;
+          setHintText(key ? `${key} — VENDING` : 'VENDING');
+        }
+      }
       const perks = (S.state?.perks || 0) | 0;
       if (perks !== lastBadges) {
         lastBadges = perks;

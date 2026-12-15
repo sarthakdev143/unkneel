@@ -100,9 +100,11 @@ function push(shots, d, subject, from, to, moment, lag, slow, freeze, label) {
 /**
  * The replay's wall clock as segments: each shot at 1x, slowed into its moment when `slow`, held on it
  * when `freeze`, and a cut (its first frame held) before every shot after the first.
- * @param {ReplayShot[]} shots @returns {{segments: ClockSegment[], duration: number}}
+ * @param {ReplayShot[]} shots
+ * @param {{SLOW_SPAN: number, SLOW: number}} [timing] the replay's slow-motion span and rate
+ * @returns {{segments: ClockSegment[], duration: number}}
  */
-export function buildTimeline(shots) {
+export function buildTimeline(shots, { SLOW_SPAN: slowSpan, SLOW: slowRate } = KILLCAM) {
   const K = KILLCAM;
   /** @type {ClockSegment[]} */
   const segments = [];
@@ -116,9 +118,9 @@ export function buildTimeline(shots) {
   for (let i = 0; i < shots.length; i++) {
     const s = shots[i];
     if (i > 0) add(i, s.from, s.from, 1, K.CUT);
-    const slowFrom = s.slow ? Math.max(s.from, s.moment - K.SLOW_SPAN * 1000) : s.moment;
+    const slowFrom = s.slow ? Math.max(s.from, s.moment - slowSpan * 1000) : s.moment;
     add(i, s.from, slowFrom, 1);
-    if (s.slow) add(i, slowFrom, s.moment, K.SLOW);
+    if (s.slow) add(i, slowFrom, s.moment, slowRate);
     if (s.freeze) add(i, s.moment, s.moment, 1, s.hold > 0 ? s.hold : K.FREEZE);
     else add(i, s.moment, s.to, 1);
   }

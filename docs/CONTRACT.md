@@ -5177,7 +5177,8 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   shotgun's shells, the revolver's empty cases); the card holds
   `TITLE` (0.5 s) at least, until every promise the lead's consumers put in its `wait` list has settled and
   `WARM_FRAMES` (4) frames more are drawn (the warm draw's), but never past `WARM_MAX` (2 s); then the killcam's cut (the
-  soft flash, its first frame held `CUT`), the replay at 1x, slowed into the moment (`SLOW` over `SLOW_SPAN`), and **held
+  soft flash, its first frame held `CUT`), the replay at 1x, slowed into the moment (its own `POTM_SHOW.SLOW`: 0.45x
+  over `POTM_SHOW.SLOW_SPAN`: 0.35 s of server time), and **held
   on it** `HOLD` (1.6 s) with the last victim standing, its last `OUTRO` (0.55 s) fading to black (`getReplay().outro`).
   Its wall length: 5.43 s (a 3.4 s window) to 6.93 s (4.9 s). Then `REPLAY_STATE` `end` and **`MATCH_END`, held back
   until now**: the app goes to `postmatch` (7.1) and the Debrief comes as ever (Play again, Main menu; nothing is
@@ -5227,8 +5228,9 @@ before, the match ended in a cut from the last frame to the Debrief's summary.
 - **The card** (the HUD's, over the world, not a black screen): `MATCH COMPLETE` in the brass label capitals, the
   outcome's big word (`VICTORY`, `DEFEAT` or `DRAW`), a short brass rule, the match's score below it (the Debrief's
   own line: the teams' score in team modes, else your place in the field) and the match's best under that
-  (`MVP`, the name, the kills). The score line is `debriefScore`'s own (the shell's), and a test holds the two
-  against each other, so the card and the Debrief never disagree.
+   (`MVP`, the name, the kills). The score line is `debriefScore`'s own (the shell's), and a test holds the two
+   against each other, so the card and the Debrief never disagree. In Graveyard the card instead shows the
+   wave reached, time survived and number of infected eliminated, using the same figures as the Debrief.
 - **The camera**: the map's own flight (the one the menu flies, 7.6), cut to the shot nearest the player and
   drifting slowly over the frozen battlefield (`FINALE_DRIFT` 2.2 m/s, the cinematic FOV). The world is frozen: the
   server stopped the match, so this is a held frame, not a live one.
@@ -5573,7 +5575,9 @@ lean pills below the compass, and scoreboard / pause beside the ping readout. Th
 clears the crosshair on a short landscape screen. Each card has its own hit area in the touch
 layer — the card plus 6 px on every side, at least 48 × 56 px — carrying the `weapon1` / `weapon2` /
 `weapon3` actions, so tapping a card equips that slot by the same press the Digit1/2/3 keys make;
-there is no single swap target on touch. `touchButtonSize` is 48..88 px, default 64. At 64, round controls range
+there is no single swap target on touch. In landscape Training the practice tally is two columns
+at the bottom between the weapon cards and the right controls, so it stays readable. `touchButtonSize`
+is 48..88 px, default 64. At 64, round controls range
 from 36 to 84 CSS px and lean pills are 40 × 32 px; the setting scales them by size/64, but no
 touch button ever renders under 44 CSS px in either dimension (the floor wins over the scale, and
 the right-edge equipment column staggers so its floored buttons cannot overlap at maximum size).
@@ -6106,6 +6110,8 @@ getTeamScores() -> [number, number]
 getScores() -> ScoreRow[]                 // sorted by score desc, then id
 getScore(id) -> ScoreRow | null
 getResult() -> MatchResult | null
+getZombiesState() -> ZombiesState | null   // latest per-recipient Graveyard snapshot block (4.5); cleared on match reset
+getBombState() -> BombInfo | null          // Demolition's authoritative bomb state (6.10); null in every other mode
 isSweepActive() -> boolean                // enemies currently revealed to the local player
 getMostWanted() -> number                 // MOST WANTED: the bounty's holder (the local player's own id too), 0 = nobody (6.4 "Bounty")
 getServerTime() -> number                 // same as ctx.net.serverNow()
@@ -6274,10 +6280,17 @@ pulseSun()                                                  // boss-arrival thun
      // preset's base over 220 ms; any setLighting (map exit/seek) cancels it
      // Graveyard night (a preset with timeOfDay 'midnight'): the captured sky puts the sun below the
      // horizon with no disc, so dome and environment fall to the fog horizon; the directional sun
-     // still lights (moonlight, preset intensity) and the preset's dim ambient is all that fills.
+     // still lights (moonlight). Warm practical lamps mark the chapel arch and the courtyard vendors;
+     // the opening view faces those routes, with fog leaving at least half the scene signal at 18 m.
      // The dead (entities/zombies.js, models/character/zombie.js): 18 pooled rigs on the shared
      // skeleton, one skinned draw each, fed only by the zombies snapshot block; the Phantom's
      // screen-door coverage is 0.12 concealed / 0.95 revealed (server flag 64, per viewer).
+     // The rig pool updates from the first Graveyard match. A returned slot reuses its rig for the
+     // same kind; replacements release the previous skeleton. The mode loads its horde assets
+     // during the match load, before the first frame (a failure shows the load error, never an
+     // enemy-less match), with hidden far rigs and both LOD meshes staged during deployment, so a
+     // shader or a near-LOD swap in play builds nothing. Phantom materials stay warm across their
+     // slots; leaving releases the pool and its atlas.
 setViewLight(sun: number, sky: number)              // 0..1 multipliers for the first-person layer's sun and image-based light (viewmodel calls each frame)
 setScopeLens(amount: number, fovDeg: number)        // arms the scope lens for the NEXT render() only (every render() takes and clears it; the camera
      // rig calls it each frame the scope is up, 7.6): `amount` 0..1 fades it in (above 1 counts as 1), `fovDeg` is the vertical FOV it
@@ -8113,6 +8126,11 @@ MASSACRE) and the life one (kills in one life: the ladder). Each of those medals
 definition under it in the reel; the other medals' names stand on their own.
 
 ### 9.13 hud — `ctx.hud`
+
+In a Graveyard match the PvP score header and Demolition markers are hidden. The match goal is
+survival, and wave and local scrap sit below the minimap, clear of the compass and centre announcements.
+The nearby vending prompt shows the player's Interact key on keyboard and omits the key for touch,
+gamepad or an unbound action.
 
 ```js
 setVisible(visible: boolean)       // false with ?nohud=1

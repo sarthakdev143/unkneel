@@ -30,6 +30,9 @@ export const POTM_SHOW = Object.freeze({
   WARM_MAX: 2.0,
   /** Frames drawn under the card after the warm is ready (the warm draw's own frames). */
   WARM_FRAMES: 4,
+  /** Play the lead-up at full speed; slow only the last 350 ms before the takedown. */
+  SLOW_SPAN: 0.35,
+  SLOW: 0.45,
   /** The moment held at the end; its last OUTRO seconds fade to black. */
   HOLD: 1.6,
   OUTRO: 0.55,

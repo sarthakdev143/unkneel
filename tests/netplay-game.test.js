@@ -472,6 +472,62 @@ test('match flow: the result outcome is relative to the local player; a stopped 
   assert.equal(c.game.getResult(), null);
 });
 
+test('Graveyard exposes the latest server state to client systems and clears it on leave', () => {
+  const s = lobby();
+  assert.equal(s.game.getZombiesState(), null);
+  assert.equal(s.game.getBombState(), null, 'no bomb objective before a match says there is one');
+  s.link.push(s.server.roomState(1, 'match'));
+  const start = s.server.matchStart();
+  start.match.mode = 'zombies';
+  s.link.push(start);
+  s.frame();
+  assert.equal(s.game.getMatch()?.mode, 'zombies');
+  assert.equal(s.game.getBombState(), null, 'a Graveyard match has no Demolition site or bomb');
+  const zombies = {
+    waveInfo: { wave: 1, remaining: 8, bossHp: 0, bossMaxHp: 0 },
+    survivors: [{ id: 1, scrap: 150 }],
+    enemies: [], clouds: [], rockets: [], cues: [],
+  };
+  s.link.push({
+    t: S2C.SNAPSHOT,
+    snap: {
+      seq: 1, tick: 1, time: s.link.now(), phase: PHASE.LIVE, timeLeft: 0,
+      self: null, players: [], events: [], projectiles: [], smokes: [], teamScores: [0, 0],
+      zombies,
+    },
+  });
+  s.frame(1);
+  assert.deepEqual(s.h.errors, []);
+  assert.equal(s.game.getZombiesState(), zombies);
+  s.h.events.emit(EV.UI_LEAVE_ROOM, {});
+  assert.equal(s.game.getZombiesState(), null);
+  s.game.dispose();
+});
+
+test('Demolition exposes its site even when the bomb is idle; Classic exposes no bomb state', () => {
+  const s = lobby();
+  s.link.push(s.server.roomState(1, 'match'));
+  s.link.push(s.server.matchStart());
+  s.frame();
+  assert.equal(s.game.getBombState(), null);
+  s.server.matchId++;
+  const demo = s.server.matchStart();
+  demo.match.mode = 'bomb';
+  s.link.push(demo);
+  s.frame();
+  s.link.push({
+    t: S2C.SNAPSHOT,
+    snap: {
+      seq: 1, tick: 1, time: s.link.now(), phase: PHASE.LIVE, timeLeft: 0,
+      self: null, players: [], events: [], projectiles: [], smokes: [], teamScores: [0, 0],
+      bomb: { state: 'idle' },
+    },
+  });
+  s.frame(1);
+  assert.equal(s.game.getBombState()?.state, 'idle');
+  s.game.dispose();
+});
+
 test('loading is silent: state is applied, FLOW / SRV events wait, MATCH_INCOMING and NET events do not', { skip: needSim }, () => {
   const s = lobby();
   s.server.players.get(2).spawn = mapDef.spawns.bravo[0];

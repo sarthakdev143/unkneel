@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { ZOMBIE_KINDS, zombieGeometry, zombieMaterial, createZombieRig, poseZombie, resetPose } from '../client/src/models/character/zombie.js';
 import { createZombieScene } from '../client/src/entities/zombies.js';
 import { B } from '../client/src/models/character/rig.js';
-import { ZOMBIE_CUES } from '../shared/constants.js';
+import { ZOMBIE_CAP, ZOMBIE_CUES } from '../shared/constants.js';
 
 function tris(geo) {
   return Math.floor((geo.index ? geo.index.count : geo.getAttribute('position').count) / 3);
@@ -102,6 +102,45 @@ test('scene: rows appear interpolated, absence returns the slot, boss arrival pu
   zs.dispose();
 });
 
+test('scene: repeated entrants reuse their slot without accumulating rigs or bone textures', () => {
+  const state = { current: null };
+  const { ctx } = fakeCtx(state);
+  const zs = createZombieScene(ctx);
+  const update = (enemies) => {
+    state.current = { enemies, cues: [] };
+    zs.update(1 / 60);
+  };
+
+  update([row(1, 'shambler', 0, -6)]);
+  const original = zs.object.children[0];
+  const skeleton = zs._slots()[0].rig.mesh.skeleton;
+  const boneTexture = skeleton.computeBoneTexture().boneTexture;
+  let texturesDisposed = 0;
+  boneTexture.addEventListener('dispose', () => { texturesDisposed++; });
+  update([]);
+  update([row(2, 'shambler', 0, -15)]);
+  assert.deepEqual(zs.object.children.map((o) => o.uuid), [original.uuid], 'same kind reuses the existing rig');
+  assert.equal(texturesDisposed, 0, 'the reused skeleton keeps its texture');
+
+  const others = Array.from({ length: ZOMBIE_CAP - 1 }, (_, i) => row(10 + i, 'shambler', 0, -16));
+  update([row(2, 'shambler', 0, -15), ...others]);
+  update([row(3, 'phantom', 0, -6), ...others]);
+  assert.equal(zs.object.children.length, ZOMBIE_CAP, 'a full pool replaces the vacant rig instead of growing');
+  assert.equal(texturesDisposed, 1, 'replaced rig releases its bone texture');
+  const phantomRig = zs._slots()[0].rig;
+  const phantom = phantomRig.mesh.skeleton.computeBoneTexture();
+  const material = phantomRig.mesh.material;
+  let materialsDisposed = 0;
+  material.addEventListener('dispose', () => { materialsDisposed++; });
+  update([row(4, 'shambler', 0, -6), ...others]);
+  assert.equal(phantom.boneTexture, null, 'the outgoing Phantom releases its skeleton');
+  assert.equal(materialsDisposed, 0, 'the scene retains the warmed Phantom material');
+  update([row(5, 'phantom', 0, -6), ...others]);
+  assert.equal(zs._slots()[0].rig.mesh.material, material, 'a later Phantom reuses the warmed material');
+  zs.dispose();
+  assert.equal(materialsDisposed, 1, 'scene disposal releases the retained material');
+});
+
 function slotOf(slots, id) {
   return slots.find((s) => s.id === id && s.seen) || slots.find((s) => s.id === id);
 }
@@ -126,9 +165,9 @@ test('scene: a windup-flagged row poses the attack, a revealed Phantom gets full
   assert.ok(boneX(shambler.rig, B.UPARM_L) > 1.5, 'windup arms are up');
   const revealed = slots.find((s) => s.seen && s.id === 4);
   const hidden = slots.find((s) => s.seen && s.id === 5);
-  assert.equal(revealed.material.userData.coverage, 0.95);
-  assert.equal(hidden.material.userData.coverage, 0.12);
-  assert.notEqual(revealed.material, hidden.material, 'no shared material mutation between Phantoms');
+  assert.equal(revealed.rig.mesh.material.userData.coverage, 0.95);
+  assert.equal(hidden.rig.mesh.material.userData.coverage, 0.12);
+  assert.notEqual(revealed.rig.mesh.material, hidden.rig.mesh.material, 'Phantoms select a material without overriding another actor');
   // A zkill cue collapses the actor briefly.
   const zk = ZOMBIE_CUES.indexOf('zkill');
   state.current = {

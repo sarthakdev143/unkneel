@@ -52,7 +52,22 @@ export function mvpLine(result) {
   return `MVP · ${mvp.name} · ${mvp.kills} ${mvp.kills === 1 ? 'KILL' : 'KILLS'}`;
 }
 
+/** The survival figures shared by the outcome card and Debrief. */
+export function survivalScore(z) {
+  if (!z) return { wave: '', stats: '' };
+  const mins = Math.floor(z.survivalMs / 60000);
+  const secs = Math.floor(z.survivalMs / 1000) % 60;
+  return {
+    wave: `WAVE REACHED ${z.waveReached}`,
+    stats: `SURVIVED ${mins}:${String(secs).padStart(2, '0')} · ${z.eliminated} ELIMINATED`,
+  };
+}
+
 /** The card's three lines: its label, the score and the MVP. */
 export function outcomeCard(result, you) {
+  if (result?.mode === 'zombies') {
+    const { wave, stats } = survivalScore(result.zombies);
+    return { label: CARD_LABEL, name: wave, words: stats };
+  }
   return { label: CARD_LABEL, name: scoreLine(result, you), words: mvpLine(result) };
 }

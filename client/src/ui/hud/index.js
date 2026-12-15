@@ -198,8 +198,8 @@ export function createHud() {
       ctx.events.emit(name, payload);
     },
     isShown: () => shown,
-    /** Register a lazy widget from inside another lazy chunk (the Graveyard plate rides revive.js). */
-    addWidget: (name, factory) => add(name, factory),
+    /** Register a mode widget from inside a lazy HUD chunk. */
+    addWidget: add,
     /** Frame time for event handlers: events arrive during game.update, before this frame's hud.update. */
     now: () => (ctx.debug && ctx.debug.frame && ctx.debug.frame.now) || performance.now(),
     /** The level stamp holds the progression lane until then (frame time): the challenge toast waits. */
@@ -487,9 +487,9 @@ export function createHud() {
     },
     onMatchStart(match) {
       if (match && !ctx.session?.offline) loadBounty();
-      if (match && match.mode === MODE.DEMOLITION) loadBomb();
-      if (match && match.mode === MODE.STRONGHOLD) loadSite();
-      if (match && hasRevive(match.mode)) loadRevive();
+      if (match?.mode === MODE.DEMOLITION) loadBomb();
+      if (match?.mode === MODE.STRONGHOLD) loadSite();
+      if (hasRevive(match?.mode)) loadRevive();
       if (match) loadMedals();
       engaged = false;
       died = false;

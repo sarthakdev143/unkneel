@@ -25,7 +25,6 @@ import { createFullscreen } from './fullscreen.js';
 import { applyShaderPatches, restoreShaderPatches } from './shaderPatches.js';
 import { VIEW_DEPTH_RANGE } from './postShaders.js';
 import { registerEngineCommands } from './commands.js';
-import { createGpuTimer } from './gpuTimer.js';
 import { createWorldGate } from './worldGate.js';
 import { createProgramQueue, compileAside, LINKS_IN_FLIGHT, COMPILE_BUDGET_MS, LOADING_BUDGET_MS } from './programQueue.js';
 import { createPresetSwitch, canStage } from './presetSwitch.js';
@@ -133,8 +132,25 @@ export function createEngine() {
    * limited by pixels, so a discrete GPU draws the scope lens depth-first too. Reset by a preset change.
    */
   let fillBound = false;
-  /** GPU time per pass (dev / benchmark: `engine.gpu on`); issues no query until switched on. */
+  /** GPU time per pass (dev / benchmark: `engine.gpu on`); its chunk loads on the first ask. */
   let gpuTimer = null;
+  let gpuTimerLoad = null;
+  function loadGpuTimer() {
+    gpuTimerLoad ||= import('./gpuTimer.js').then((m) => {
+      if (!renderer || disposed) return null;
+      gpuTimer = m.createGpuTimer(gl);
+      return gpuTimer;
+    }).then((timer) => {
+      // A null (asked before the renderer existed) is not cached: a later ask loads for real.
+      if (!timer) gpuTimerLoad = null;
+      return timer;
+    }).catch(() => {
+      // A failed chunk import is not cached either (and never an unhandled rejection here).
+      gpuTimerLoad = null;
+      return null;
+    });
+    return gpuTimerLoad;
+  }
   /** A pixel ratio pinned by the `engine.scale` dev command (benchmarks); 0 = none. */
   let pinnedRatio = 0;
   /** Dev overrides of the preset's DETAIL (`engine.tune key value`): A/B one switch at a time. */
@@ -752,7 +768,6 @@ export function createEngine() {
       gl = renderer.getContext();
       gpuName = readGpuName();
       parallelCompile = !!renderer.extensions.has('KHR_parallel_shader_compile');
-      gpuTimer = createGpuTimer(gl);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       // The post chain tone-maps; these only govern what is ever drawn straight to the canvas.
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -824,7 +839,7 @@ export function createEngine() {
       setLighting(DEFAULT_LIGHTING);
       // (The lens compiled with the preset, in setQuality above.)
       post.precompile();
-      registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor, getGpuTimer: () => gpuTimer, pinPixelRatio, tuneDetail });
+      registerEngineCommands(ctx, { engine, fx, lights, shadowRig, getPost: () => post, getSky: () => sky, getGpu: () => gpuName, getLook: () => look.values, getGovernor: () => governor, getGpuTimer: () => gpuTimer, loadGpuTimer, pinPixelRatio, tuneDetail });
     },
 
     setLighting,
@@ -860,6 +875,8 @@ export function createEngine() {
     screenFx: fx.api,
     setQuality,
     getQuality: () => ({ preset: presetName, auto, pixelRatio, params: QUALITY[presetName], pending: presets.pending(), progress: presets.progress() }),
+    /** The dev GPU timer's chunk, loaded on demand (engine.gpu, benchmark tools). */
+    loadGpuTimer: () => (gpuTimer ? Promise.resolve(gpuTimer) : loadGpuTimer()),
     /**
      * Run `hook.enter(preset)` before and `hook.exit()` after each compile of a preset being prepared
      * (CONTRACT 9.4): a module whose materials the preset changes (the camo shader on low) shows them
@@ -1200,7 +1217,7 @@ export function createEngine() {
       viewSun.dispose();
       restoreShaderPatches();
       gpuTimer?.dispose();
-      gpuTimer = null;
+      gpuTimer = gpuTimerLoad = null;
       renderer?.dispose();
       renderer = null;
       sky = post = lensPass = preview = previewQuad = null;

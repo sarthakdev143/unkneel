@@ -131,9 +131,7 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     applyRevives: (rows) => serverEvents?.applyRevives(rows),
     /** Stronghold control (protocol 39): merged into the site state. */
     applyControl: (c) => serverEvents?.applyControl(c),
-    /** The latest zombies block (protocol 40), or null outside Graveyard. */
     applyZombies: (state, emit) => serverEvents?.applyZombies(state, emit),
-    getZombiesState: () => g.zombiesState || null,
     applySmokes: (list, time) => session.applySmokes(list, time),
     setScores: (rows, teamScores) => session.setScores(rows, teamScores),
     beginOffline: (room, you, match) => session.beginOffline(room, you, match),
@@ -457,6 +455,11 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
       }
       if (ctx.params.cam) g.rig.setFree(ctx.params.cam);
       registerCommands();
+      if (ctx.params.botplay) {
+        return import('../core/botplay.js').then((m) => {
+          if (!disposed) ctx.input.setOverride(m.createBotplay(ctx));
+        }).catch((err) => ctx.debug.reportError('game.botplay', err));
+      }
     },
     update,
     dispose() {
@@ -498,12 +501,14 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
     getResult: () => g.result,
     /** MOST WANTED: the bounty's holder (the local player's id when it is the local player), 0 = nobody. */
     getMostWanted: () => (g.match ? g.bounty : 0),
-    /** The bomb (Demolition, 6.10): its state as the server's events told it; read it, never write it. */
+    /** The bomb state (6.10), or null when Demolition is not being played. */
     getBombState: () => g.bomb,
     /** Stronghold's hill (6.11): the server's site state, null outside Stronghold; read it, never write it. */
     getSiteState: () => (g.site && g.site.id ? g.site : null),
     /** Teammate revive (6.4): a downed player's { by, bleedEndsAt } by id, or null; read it, never write it. */
     getDownState: (id) => (g.downs && g.downs[id]) || null,
+    /** The latest per-recipient Graveyard snapshot block, or null outside the match. */
+    getZombiesState: () => g.zombiesState || null,
     isSweepActive() {
       const team = getTeamOf(g.you);
       for (let i = 0; i < g.sweeps.length; i++) {

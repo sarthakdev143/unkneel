@@ -677,7 +677,7 @@ export function createKillcam(g) {
     ids.delete(c.subject);
     const info = slot.info;
     clip = {
-      shots: [shot], timeline: buildTimeline([shot]), info, kill: null, mode: g.room?.settings?.mode || result?.mode || '', kind: 'potm',
+      shots: [shot], timeline: buildTimeline([shot], POTM_SHOW), info, kill: null, mode: g.room?.settings?.mode || result?.mode || '', kind: 'potm',
       stores: potmStores, source: slotSource, victim: c.victim, spares: Math.min(8, ids.size),
     };
     lastClip = clip;

@@ -28,5 +28,6 @@ export function scoreUnit(mode) {
  * @returns {string}
  */
 export function goalLine(mode, limit) {
+  if (mode === MODE.ZOMBIES) return 'Survive the horde';
   return `First to ${limit} ${scoreUnit(mode)}`;
 }

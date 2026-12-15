@@ -97,6 +97,33 @@ test('public surface of CONTRACT 9.9', async () => {
   for (const name of ['handR', 'handL', 'head', 'chest']) assert.ok(built.object.getObjectByName(name), name);
 });
 
+test('the first Graveyard match draws snapshot enemies and clears them on leaving', async () => {
+  const t = await setup([]);
+  const match = { matchId: 1, mode: 'zombies', mapId: 'graveyard' };
+  let currentMatch = match;
+  t.ctx.game.getMatch = () => currentMatch;
+  t.ctx.game.getZombiesState = () => currentMatch && {
+    enemies: [{ id: 91, zombieKind: 'shambler', x: 0, y: 0, z: -6, yaw: 0, flags: 0, hp: 50 }],
+    cues: [],
+  };
+  t.events.emit(EV.MATCH_INCOMING, { match });
+  for (let i = 0; i < 100 && !t.scene.getObjectByName('zombies'); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  const horde = t.scene.getObjectByName('zombies');
+  assert.ok(horde?.children.length >= 6 && horde.children.every((o) => !o.visible), 'every kind is staged before the first live draw');
+  t.frame();
+  assert.ok(horde.visible, 'the initial match owns its horde');
+  assert.ok(horde.children.some((o) => o.visible && o.getObjectByName('zombie-body')), 'a snapshot activates a skinned mesh');
+  currentMatch = null;
+  t.events.emit(EV.MATCH_CLOSED, {});
+  t.frame();
+  assert.equal(t.scene.getObjectByName('zombies'), undefined, 'leaving releases the horde');
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+  assert.equal(t.scene.getObjectByName('zombies'), undefined);
+});
+
 test('one soldier per remote view, shown exactly while the view is alive', async () => {
   const views = [remote(2), remote(3), remote(4)];
   const t = await setup(views);

@@ -1,5 +1,5 @@
 // Teammate revive (6.4) on the HUD: a chunk of its own, loaded in the revive modes only
-// (Classic, Demolition, Stronghold; hud/index.js). Two faces: the downed player's own panel
+// (Classic, Demolition, Stronghold, Graveyard; hud/index.js). Two faces: the downed player's own panel
 // (the bleed-out clock, on server time like the bomb's) and, for everyone else, the nearest
 // downed teammate's name with a channel bar. Progress is the server's (protocol 39 revive
 // rows via game.getDownState), never estimated here; this file only draws.
@@ -43,18 +43,7 @@ export function inReviveRadius(view, r) {
 /**
  * @param {any} hud the HUD (its top bar: under the compass, with the bomb/site lines)
  */
-let zombiesAsked = false;
-
 export function createRevive(hud) {
-  // The Graveyard plate (M14) rides this chunk's matches (revive modes include zombies):
-  // asked for here so the HUD index carries no Graveyard code of its own.
-  if (!zombiesAsked && hud.ctx?.game?.getMatch?.()?.mode === 'zombies') {
-    zombiesAsked = true;
-    import('./zombies.js').then(
-      (m) => hud.addWidget?.('zombies', (hh) => m.createZombies(hh)),
-      (err) => hud.ctx?.debug?.reportError?.('hud.zombies', err),
-    );
-  }
   const el = h('div', 'hud-revive', hud.top);
   const row = h('div', 'hud-revive__row', el);
   const wordEl = h('span', 'hud-revive__word', row);
@@ -70,6 +59,7 @@ export function createRevive(hud) {
   const setSub = textCell(subEl);
   const setBarOn = flag(barWrap, 'is-on');
   let on = false;
+  let zombiesAsked = false;
   /** The ally being channeled locally and this client's own timing of it (ms). */
   let chanId = 0;
   let chanMs = 0;
@@ -86,6 +76,14 @@ export function createRevive(hud) {
   return {
     update(S) {
       const game = S.game;
+      // This widget can outlive a Classic match. Load the wave HUD from the first Graveyard snapshot.
+      if (!zombiesAsked && game.getZombiesState?.()) {
+        zombiesAsked = true;
+        import('./zombies.js').then(
+          (m) => hud.addWidget('zombies', m.createZombies),
+          (err) => hud.ctx?.debug?.reportError?.('hud.zombies', err),
+        );
+      }
       const selfDown = !!(S.state && S.state.downed);
       let show = false;
       if (selfDown) {

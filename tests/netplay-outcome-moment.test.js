@@ -111,6 +111,17 @@ test('the card is the Debrief own score line, and says the match best', () => {
   assert.equal(outcomeCard(RESULT, YOU).name, scoreLine(RESULT, YOU));
 });
 
+test('a Graveyard wipe reports how long the squad survived instead of a team score or MVP', () => {
+  const s = stub({ mode: 'zombies' });
+  const result = { ...RESULT, mode: 'zombies', teamScores: [0, 0], zombies: {
+    waveReached: 4, survivalMs: 125000, eliminated: 41, revives: 3, survivors: [],
+  } };
+  assert.equal(end(s, result, 'defeat'), true);
+  assert.equal(s.kc.hud.cardName, 'WAVE REACHED 4');
+  assert.equal(s.kc.hud.cardWords, 'SURVIVED 2:05 · 41 ELIMINATED');
+  assert.equal(outcomeCard({ ...result, zombies: null }, YOU).name, '');
+});
+
 test('a fresh jump press skips the moment (a key held down is no press)', () => {
   const s = stub();
   end(s);

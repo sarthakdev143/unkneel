@@ -592,7 +592,7 @@ export class Room {
       match = new Match(this, {
         mapDef: getMap(this.settings.mapId),
         settings: this.settings,
-        seed: randomInt(0, 0x100000000),
+        seed: this.manager.matchSeed ? this.manager.matchSeed() : randomInt(0, 0x100000000),
         startTime: this.manager.loopTime,
         bots: this.manager.bots,
         matchmade: this.quickPlay && this.settings.isPublic,

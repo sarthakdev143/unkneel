@@ -17,7 +17,6 @@ import { wireFullscreen } from './core/fullscreen.js';
 import { createInput } from './core/input.js';
 import { createDebug } from './core/debug.js';
 import { createWorldLoader } from './core/worldLoader.js';
-import { createBotplay } from './core/botplay.js';
 import { createPortal } from './platform/portal.js';
 import { normalizeRoomCode, sanitizeName, encode, C2S, S2C } from '../../shared/protocol.js';
 
@@ -175,6 +174,7 @@ function browserEnv() {
  * @param {number} [options.launchSayMs] tests: LAUNCH_SAY_MS
  * @param {number} [options.mapLoadMaxMs] tests: MAP_LOAD_MAX_MS
  * @param {number} [options.worldIdleMaxMs] tests: WORLD_IDLE_MAX_MS
+ * @param {number} [options.fxWaitMaxMs] tests: FX_WAIT_MAX_MS
  * @param {() => Promise<void>} [options.yieldTask] tests: the boot's yield between two inits (nextTask)
  */
 export function createApp(options = {}) {
@@ -185,6 +185,7 @@ export function createApp(options = {}) {
   const launchSayMs = options.launchSayMs || LAUNCH_SAY_MS;
   const mapLoadMaxMs = options.mapLoadMaxMs || MAP_LOAD_MAX_MS;
   const worldIdleMaxMs = options.worldIdleMaxMs || WORLD_IDLE_MAX_MS;
+  const fxWaitMaxMs = options.fxWaitMaxMs || FX_WAIT_MAX_MS;
   const yieldTask = options.yieldTask || nextTask;
   const doc = env.document;
 
@@ -530,6 +531,8 @@ export function createApp(options = {}) {
   /** The match load sequence of CONTRACT 7.1, tagged with the match id. */
   async function loadMatch(match) {
     const matchId = match.matchId;
+    // The render-scale ladder is down-only within a match; each one starts from the top again.
+    thermal.reset();
     const stale = () => disposed || state !== 'loading' || ctx.game?.getMatch()?.matchId !== matchId;
     // A newer match takes over: the older load's watchdog must never fire into this one's build.
     matchIdle?.stop();
@@ -605,9 +608,27 @@ export function createApp(options = {}) {
     const deploying = (f) => {
       if (!stale()) events.emit(EV.LOAD_PROGRESS, { progress: WORLD_LOAD_SHARE + (1 - WORLD_LOAD_SHARE) * Math.min(1, Math.max(0, f)), label: 'Deploying' });
     };
-    // fx first (FX_WAIT_MAX_MS at most): its batches go in the scene before the warm-up is planned.
-    await Promise.race([Promise.resolve(ctx.fx?.whenReady?.(FX_WAIT_MAX_MS)).catch(() => false), new Promise((r) => setTimeout(r, FX_WAIT_MAX_MS))]);
+    // The effect batches and Graveyard rigs go in the scene before the warm-up is planned. They
+    // start together but wait on separate clocks: a slow effect load is no missing horde.
+    const bounded = (p) => {
+      let timer;
+      return Promise.race([p, new Promise((r) => { timer = setTimeout(() => r(false), fxWaitMaxMs); })]).finally(() => clearTimeout(timer));
+    };
+    const horde = live.mode === 'zombies' ? ctx.characters?.loadZombieScene?.(live) : null;
+    // Both clocks are armed now, so the worst case is one wait, not two.
+    const hordeWait = horde ? bounded(horde) : null;
+    await bounded(Promise.resolve(ctx.fx?.whenReady?.(fxWaitMaxMs)).catch(() => false));
     if (stale()) return;
+    if (live.mode === 'zombies') {
+      // A horde that cannot load (or has no manager) means invisible enemies: refuse the match.
+      // A timeout is a failure too, so retry rather than play without the dead.
+      const loaded = hordeWait ? await hordeWait : false;
+      if (stale()) return;
+      if (!loaded) {
+        events.emit(EV.NET_ERROR, { code: 'LOAD_FAILED', message: LOAD_FAILED_MESSAGE });
+        return;
+      }
+    }
     // The knife's choreography is waited for alongside (KNIFE_WAIT_MAX_MS at most): never a swing without it.
     const knife = Promise.resolve(ctx.viewmodel?.whenKnifeReady?.(KNIFE_WAIT_MAX_MS)).catch(() => false);
     const warm = Promise.resolve(ctx.engine?.prepareScenes?.(deploying)).catch(() => false);
@@ -955,7 +976,6 @@ export function createApp(options = {}) {
     bootStep(bootTotal);
     // The platform may have asked for silence before the audio existed.
     if (platformMuted) applyTransientMute();
-    if (params.botplay) ctx.input.setOverride(createBotplay(ctx));
     env.window.addEventListener('resize', emitResize);
     env.window.addEventListener('pagehide', flushSettings);
     env.window.addEventListener('beforeunload', onBeforeUnload);

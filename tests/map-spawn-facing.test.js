@@ -35,8 +35,45 @@ function view(world, hit, x, y, z, yaw) {
   return { mean: sum / 7, near };
 }
 
+test('Graveyard: the courtyard starts see through the chapel arch rather than into a perimeter wall', { skip }, async () => {
+  const { build } = await import('../shared/maps/graveyard.js');
+  const map = build();
+  const world = createWorld(map);
+  const hit = createRayHit();
+  const starts = map.spawns.alpha.filter((spawn) => spawn.z === 12);
+  assert.equal(starts.length, 4);
+  for (const spawn of starts) {
+    // 10 m reaches past the chapel wall plane (8.49 m along a 45 degree yaw from the near row), so a
+    // sealed arch would be hit, not missed by the ray's range.
+    assert.equal(world.raycast(spawn.x, spawn.y + EYE, spawn.z,
+      -Math.sin(spawn.yaw), 0, -Math.cos(spawn.yaw), 10, RAY.BULLET, hit), false,
+    `spawn at ${spawn.x}, ${spawn.z} faces a clear route through the arch`);
+  }
+});
+
 test('the rule covers every map of the catalogue', () => {
   assert.deepEqual([...MAP_IDS].sort(), ['beacon', 'bluestone', 'cordon', 'drydock', 'foundry', 'graveyard', 'railyard', 'sandhaven', 'testrange'], 'a new map: it is checked below like the others');
+});
+
+test('Graveyard opens toward the lit courtyard routes instead of the perimeter', async () => {
+  const { build } = await import('../shared/maps/graveyard.js');
+  const map = build();
+  const world = createWorld(map);
+  const hit = createRayHit();
+  for (const spawn of map.spawns.alpha) {
+    const dx = -Math.sin(spawn.yaw);
+    const dz = -Math.cos(spawn.yaw);
+    assert.ok(dz < 0, `spawn at ${spawn.x}, ${spawn.z} faces toward the courtyard or chapel`);
+    if (spawn.z === 12) {
+      assert.equal(world.raycast(spawn.x, EYE, spawn.z, dx, 0, dz, 10, RAY.BULLET, hit), false,
+        'the near row sees through the chapel arch');
+    }
+  }
+  assert.ok(map.lights.filter(({ pos: [, , z] }) => z >= 6 && z <= 22).length >= 2,
+    'courtyard approaches have practical light sources');
+  assert.equal(map.lighting.timeOfDay, 'midnight');
+  assert.ok(Math.exp(-((map.lighting.fogDensity * 18) ** 2)) >= 0.5,
+    'distance fog leaves at least half the scene signal at 18 m');
 });
 
 for (const name of MAP_IDS) {
