@@ -1165,12 +1165,9 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
         shots.mid = true;
         await shot(page, `${name}-3-mid`);
       }
-      // The moment: the clip's end - the last takedown's victim, held in the replay. The picture is read
-      // on every frame of the clip's tail and the last one is kept: a clip's length depends on the
-      // staging (the star's kills can come in a row or spread out), and a frame taken at a guessed
-      // progress can be the star aiming at the body it has already left.
-      const tail = !film && r && r.held && r.progress >= 0.98;
-      if (tail && !shots.moment) {
+      // Capture the held victim before the HUD fades to black; keep reading the world pixels at the tail.
+      const held = !film && r?.phase === 'play' && r.held;
+      if (held && !shots.moment) {
         shots.moment = true;
         await shot(page, `${name}-4-moment`);
         // The moment freezes on the game's held victim (getReplay().victimId: the best chain's last
@@ -1191,7 +1188,7 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
         }, victimId);
         rec.words = await page.evaluate(() => [...(window.__bl.ctx.game.getReplay()?.words || [])]);
       }
-      if (tail) rec.pixels = await page.evaluate(PIXELS, rec.victim);
+      if (held && r.progress >= 0.98) rec.pixels = await page.evaluate(PIXELS, rec.victim);
     }
     if (f.app === 'postmatch' && rec.postmatch < 0) rec.postmatch = t;
     if (rec.postmatch > 0 && t - rec.postmatch > (film ? 1.6 : 1.2)) {

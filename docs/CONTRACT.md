@@ -5177,7 +5177,8 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   shotgun's shells, the revolver's empty cases); the card holds
   `TITLE` (0.5 s) at least, until every promise the lead's consumers put in its `wait` list has settled and
   `WARM_FRAMES` (4) frames more are drawn (the warm draw's), but never past `WARM_MAX` (2 s); then the killcam's cut (the
-  soft flash, its first frame held `CUT`), the replay at 1x, slowed into the moment (`SLOW` over `SLOW_SPAN`), and **held
+  soft flash, its first frame held `CUT`), the replay at 1x, slowed into the moment (its own `POTM_SHOW.SLOW`: 0.45x
+  over `POTM_SHOW.SLOW_SPAN`: 0.35 s of server time), and **held
   on it** `HOLD` (1.6 s) with the last victim standing, its last `OUTRO` (0.55 s) fading to black (`getReplay().outro`).
   Its wall length: 5.43 s (a 3.4 s window) to 6.93 s (4.9 s). Then `REPLAY_STATE` `end` and **`MATCH_END`, held back
   until now**: the app goes to `postmatch` (7.1) and the Debrief comes as ever (Play again, Main menu; nothing is

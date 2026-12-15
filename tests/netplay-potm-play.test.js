@@ -56,9 +56,9 @@ const kill = (tick, killer, victim, o = {}) => ({ type: 'kill', tick, killer, vi
  * A match: the star at (0, 0, 0) facing +z takes down three enemies standing 12 m ahead (a triple, the last at
  * 13 s), after the local player's single kill at 3 s; it ends on the last kill (its score limit).
  */
-function match({ joinAtTick = 2, end = 13.05 } = {}) {
+function match({ joinAtTick = 2, end = 13.05, firstTakedown = 10 } = {}) {
   const fights = [kill(at(3), YOU, 9), { type: 'spawn', tick: at(7.5), id: 9, x: 6, y: 0, z: 12, yaw: 0, w0: 0, w1: 0, tac: 0 },
-    kill(at(10), STAR, 7), kill(at(11.5), STAR, 8, { headshot: true }), kill(at(13), STAR, 9, { lag: 90 })];
+    kill(at(firstTakedown), STAR, 7), kill(at(11.5), STAR, 8, { headshot: true }), kill(at(13), STAR, 9, { lag: 90 })];
   for (const k of fights) if (k.type === 'kill' && k.killer === STAR) {
     k.dx = 0;
     k.dz = 1;
@@ -380,15 +380,23 @@ test('a killcam under way at the end gives way to it; the dev replay plays it ag
   assert.equal(s.ends.length, 1);
 });
 
-test('timings: the card is a short beat; the slowed tail (2.275 s at 0.65x) keeps a full moment inside 8 s', () => {
-  assert.equal(POTM_SHOW.TITLE, 0.5);
-  assert.ok(POTM_SHOW.TITLE_IN < POTM_SHOW.TITLE);
-  const slow = KILLCAM.SLOW_SPAN * (1 / KILLCAM.SLOW - 1);
-  for (const span of [POTM_SHOW.MIN_SPAN, POTM_SHOW.MAX_SPAN]) {
-    const wall = span + slow + POTM_SHOW.HOLD;
-    assert.ok(wall >= 5 && wall <= 8, `a ${span} s moment plays ${wall.toFixed(2)} s`);
-    assert.ok(wall + POTM_SHOW.BEAT + POTM_SHOW.TITLE < POTM_SHOW.MAX_WALL, 'inside the MAX_WALL cap');
-  }
+test('a full 4.9 s Play of the Match keeps its short slow-motion finish and 1.6 s hold', () => {
+  const s = stub();
+  const m = match({ firstTakedown: 8.2 });
+  let cutAt = -1;
+  let heldAt = -1;
+  play(s, m, {
+    onFrame: () => {
+      if (s.kc.phase() === 'cut' && cutAt < 0) cutAt = s.clock.wall;
+      if (s.kc.phase() === 'play' && s.kc.hud.held && heldAt < 0) heldAt = s.clock.wall;
+    },
+  });
+  const ended = s.seen.find((e) => e.kind === 'potm' && e.phase === 'end');
+  assert.equal(ended?.reason, 'done');
+  assert.ok(cutAt >= 0 && heldAt > cutAt, 'the replay cut and held the last victim');
+  const duration = ended.at - cutAt;
+  assert.ok(Math.abs(duration - (6.93 + KILLCAM.CUT)) < 0.035, `the full replay ran ${duration.toFixed(2)} s`);
+  assert.ok(Math.abs(ended.at - heldAt - 1.6) < 0.035, 'the held moment lasts 1.6 s');
 });
 
 test('a machine too slow to play it in time: the Debrief at MAX_WALL on the wall clock, whatever the replay\'s clock says', () => {
