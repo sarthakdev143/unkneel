@@ -61,7 +61,7 @@ function board(economy, { phase = PHASE.PREROUND, spawnSwap = 0, view = null } =
 test('the board shows the balance and the loss streak the server sent', { skip: !canStubCss }, () => {
   dom = dom || installDom();
   const { panel } = board({ credits: 2450, lossStreak: 2, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
-  assert.equal(textOf(byClass(panel.el, 'sh-buy__amount')[0]), '$ 2450', 'the balance is the server\'s');
+  assert.equal(textOf(byClass(panel.el, 'sh-buy__amount')[0]), '2450 Scrap', 'the balance is the server\'s');
   assert.match(textOf(byClass(panel.el, 'sh-buy__streak')[0]), /2 rounds lost in a row/, 'the loss streak is the server\'s');
 });
 
@@ -74,15 +74,15 @@ test('a row shows the cost the server will charge: the price less what was paid 
   const kr7 = rows.find((r) => r.dataset.id === 'buy-primary-kr7');
   const warden = rows.find((r) => r.dataset.id === 'buy-primary-warden');
   const costOf = (row) => textOf(byClass(row, 'sh-buy__cost')[0]);
-  assert.equal(costOf(kr7), '$ 0', 'the gun the slot already paid for costs nothing to swap to');
-  assert.equal(costOf(warden), `$ ${priceOf('primary', 'warden') - 1700}`, 'a dearer gun costs only the difference');
+  assert.equal(costOf(kr7), '0 Scrap', 'the gun the slot already paid for costs nothing to swap to');
+  assert.equal(costOf(warden), `${priceOf('primary', 'warden') - 1700} Scrap`, 'a dearer gun costs only the difference');
 });
 
 test('a swap that costs less says so: the difference comes back', { skip: !canStubCss }, () => {
   dom = dom || installDom();
   const { panel } = board({ credits: 4000, lossStreak: 0, loadout: { primary: 'warden', secondary: 'p9', tactical: 'flash' }, paid: { primary: 2400, secondary: 0, tactical: 0 } });
   const vesper = byClass(panel.el, 'sh-buy__item').find((r) => r.dataset.id === 'buy-primary-vesper');
-  assert.equal(textOf(byClass(vesper, 'sh-buy__cost')[0]), `+$ ${2400 - priceOf('primary', 'vesper')}`, 'the board says the difference comes back');
+  assert.equal(textOf(byClass(vesper, 'sh-buy__cost')[0]), `+${2400 - priceOf('primary', 'vesper')} Scrap`, 'the board says the difference comes back');
 });
 
 test('the kit the player carries is marked, and a row the balance cannot cover is shut', { skip: !canStubCss }, () => {
@@ -112,7 +112,7 @@ test('the defuse kit the ledger says is carried reads Carried and cannot be pres
   assert.equal(asked.length, 0, 'nothing is asked for');
   const notYet = board({ credits: 3000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
   const kitRow = byClass(notYet.panel.el, 'sh-buy__item').find((r) => r.dataset.id === 'buy-utility-defusekit');
-  assert.equal(textOf(byClass(kitRow, 'sh-buy__cost')[0]), '$ 400', 'no kit carried: the price shows');
+  assert.equal(textOf(byClass(kitRow, 'sh-buy__cost')[0]), '400 Scrap', 'no kit carried: the price shows');
   assert.equal(kitRow.disabled, false, 'and it can be bought');
 });
 
@@ -169,5 +169,5 @@ test('the kit key opens the buy board in an economy match and the Arsenal everyw
 test('the balance the player starts with is the one the board shows first', { skip: !canStubCss }, () => {
   dom = dom || installDom();
   const { panel } = board({ credits: START_CREDITS, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
-  assert.equal(textOf(byClass(panel.el, 'sh-buy__amount')[0]), `$ ${START_CREDITS}`);
+  assert.equal(textOf(byClass(panel.el, 'sh-buy__amount')[0]), `${START_CREDITS} Scrap`);
 });

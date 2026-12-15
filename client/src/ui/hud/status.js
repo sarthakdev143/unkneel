@@ -379,7 +379,7 @@ export function createStatus(hud) {
       }
       // The economy (6.9): the balance the buy phase spends, and the loss streak that pays better.
       const eco = S.game.getEconomy?.() || null;
-      const money = eco ? `${eco.credits} credits${eco.lossStreak > 0 ? ` \u00b7 ${eco.lossStreak} lost in a row` : ''}` : '';
+      const money = eco ? `${eco.credits} Scrap${eco.lossStreak > 0 ? ` \u00b7 ${eco.lossStreak} lost in a row` : ''}` : '';
       if (money !== lastMoney) {
         lastMoney = money;
         setCredits(money);

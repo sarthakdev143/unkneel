@@ -1131,7 +1131,7 @@ test('pre-round economy: the balance line is written on the first HUD frame in t
   assert.equal(h.text('hud-pre__credits'), '', 'no HUD frame since entering the pre-round: nothing written yet');
   h.frames(1);
   assert.equal(h.root.classList.contains('is-hidden'), false, 'preround: root shown');
-  assert.equal(h.text('hud-pre__credits'), '800 credits', 'the pre-round shows the balance');
+  assert.equal(h.text('hud-pre__credits'), '800 Scrap', 'the pre-round shows the balance');
   assert.ok(h.has('hud-pre__credits', 'is-on'));
   h.ok();
 });

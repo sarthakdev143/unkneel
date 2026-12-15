@@ -17,7 +17,7 @@ export const HINT_RANGE_M = 3.2;
 export const CLOSE_RANGE_M = 4.0;
 
 export const REFUSAL_TEXT = Object.freeze({
-  funds: 'Not enough scrap.',
+  funds: 'Not enough Scrap.',
   owned: 'Already owned.',
   busy: 'Hands busy — finish that first.',
   range: 'Too far from the machine.',
@@ -151,12 +151,12 @@ export function createVendingPanel(ctx, shell) {
     }
     const row = localRow();
     const scrap = row ? row.scrap : 0;
-    setText(balanceEl, `$ ${scrap}`);
+    setText(balanceEl, `${scrap} Scrap`);
     const perks = (st.perks || 0) | (row?.perks || 0);
     for (const { el, costEl, item } of rows.values()) {
       const owned = itemOwned(item, perks, st.weapons);
       const locked = item.id === 'tactical_nuke' && grave.waveInfo?.nukeAt > 0;
-      setText(costEl, owned ? 'OWNED' : locked ? 'INBOUND' : `$ ${item.cost}`);
+      setText(costEl, owned ? 'OWNED' : locked ? 'INBOUND' : `${item.cost} Scrap`);
       setClass(el, 'is-mine', owned);
       el.disabled = pending || owned || locked || scrap < item.cost;
     }
@@ -185,7 +185,7 @@ export function createVendingPanel(ctx, shell) {
     width: 560,
     body: [listEl, noteEl],
     foot: [
-      h('div.sh-vending__balance', null, [h('span.sh-vending__balance-label', { text: 'Scrap' }), balanceEl]),
+      h('div.sh-vending__balance', null, [balanceEl]),
       button('Back to the fight', { variant: 'ghost', sound: 'back', onClick: () => shell.closePanel(true) }),
     ],
     onClose: () => shell.closePanel(true),

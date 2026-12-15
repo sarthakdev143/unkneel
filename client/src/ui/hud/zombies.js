@@ -95,10 +95,9 @@ export function createZombies(hud) {
   const waveEl = h('div', 'hud-zombies__wave', el);
   const setWave = textCell(waveEl);
   const scrapRow = h('div', 'hud-zombies__scrap', el);
-  h('span', 'hud-zombies__scrap-label', scrapRow, '$ ');
   const scrapEl = h('span', 'hud-zombies__scrap-value', scrapRow);
   const setScrap = intCell(scrapEl);
-  h('span', 'hud-zombies__scrap-label', scrapRow, ' SCRAP');
+  h('span', 'hud-zombies__scrap-label', scrapRow, ' Scrap');
   const bossEl = h('div', 'hud-zombies__boss', el);
   const setBoss = textCell(bossEl);
   // Captions for the major cues (M15 review): the dead have no recorded voices yet, so

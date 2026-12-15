@@ -284,7 +284,7 @@ test('controls: one list in four groups, Combat first with Reload third; one act
   assert.equal(groups.interface.find((r) => r.id === 'pause').fixed, 'Esc');
   // Notes are sentences.
   assert.equal(groups.movement[4].note, 'Press again while sprinting for a tactical sprint.');
-  assert.equal(groups.combat[4].note, 'Hold to cook.');
+  assert.equal(groups.combat[4].note, 'Tap to ready/cook, hold to aim, release to throw.');
   assert.equal(groups.weapons[6].note, 'Sniper scope only.');
   // An action this page does not know is never lost: it joins Interface.
   const extra = controlRows([...bindingRows(), { action: 'mystery', label: 'Mystery', note: '', group: 'zzz', rebindable: true, codes: ['KeyK'], keys: ['K'], alsoOn: [] }]);

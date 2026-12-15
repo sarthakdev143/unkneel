@@ -103,7 +103,7 @@ export function createBuyPanel(ctx, shell) {
   function sync() {
     const eco = economy();
     const buyable = inBuyPhase();
-    setText(creditsEl, eco ? `$ ${eco.credits}` : '$ --');
+    setText(creditsEl, eco ? `${eco.credits} Scrap` : '-- Scrap');
     setText(streakEl, eco && eco.lossStreak > 0 ? `${eco.lossStreak} round${eco.lossStreak === 1 ? '' : 's'} lost in a row` : '');
     setText(noteEl, !eco ? 'This match has no economy.' : buyable ? 'Click any card to buy or swap. Equipped gear is highlighted.' : 'The buy phase is over: the next one opens with the break.');
     setClass(noteEl, 'is-over', !!eco && !buyable);
@@ -120,7 +120,7 @@ export function createBuyPanel(ctx, shell) {
         const buy = eco ? purchase(eco.credits, row.price, paid) : null;
         const cost = buy ? buy.cost : row.price;
         const can = !!buy && buy.ok;
-        setText(row.cost, mine ? 'CARRIED' : cost < 0 ? `+$ ${-cost}` : `$ ${cost}`);
+        setText(row.cost, mine ? 'CARRIED' : cost < 0 ? `+${-cost} Scrap` : `${cost} Scrap`);
         setClass(row.el, 'is-mine', mine);
         setClass(row.el, 'is-poor', !mine && !can);
         row.el.disabled = !eco || mine || !buyable || !can;
