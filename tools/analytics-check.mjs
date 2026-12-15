@@ -26,7 +26,12 @@ const check = (name, ok, detail = '') => {
   if (!ok) failures.push(name);
 };
 
-/** Serve dist/ with the given ids in the environment, open the page, and list the analytics requests it made. */
+/**
+ * Serve dist/ with the given ids in the environment, open the page, and read what it did: the
+ * analytics requests made, the ids the page carried and the script elements it injected. The
+ * vendors' own second-level scripts and beacons are not exercised (their hosts are intercepted);
+ * the origins they need are pinned by tests/server-static's CSP.
+ */
 async function run({ ids, url, browser }) {
   const saved = { GA_ID: process.env.GA_ID, CLARITY_ID: process.env.CLARITY_ID };
   if (ids) {
@@ -52,6 +57,15 @@ async function run({ ids, url, browser }) {
     const until = Date.now() + 30000;
     if (ids && !url) while (requests.length < 2 && Date.now() < until) await page.waitForTimeout(250);
     else await page.waitForTimeout(4000);
+    return {
+      requests,
+      ...(await page.evaluate(() => ({
+        ga: document.querySelector('meta[name="ga-id"]')?.content || '',
+        clarity: document.querySelector('meta[name="clarity-id"]')?.content || '',
+        scripts: [...document.querySelectorAll('script[src]')].map((s) => s.src).filter((src) => /googletagmanager|clarity/.test(src)),
+        dataLayer: window.dataLayer?.length || 0,
+      }))),
+    };
   } finally {
     await page.close();
     await server.close();
@@ -70,16 +84,19 @@ const browser = await chromium.launch({
 });
 try {
   const on = await run({ ids: true, url: '', browser });
-  check('with ids: the GA4 tag loads once', on.filter((u) => u.includes('googletagmanager.com/gtag/js')).length === 1, on.join(' '));
-  check('with ids: it names the configured GA4 id', on.some((u) => u.includes(`id=${GA}`)));
-  check('with ids: the Clarity tag loads once', on.filter((u) => u.includes(`clarity.ms/tag/${CLARITY}`)).length === 1);
-  check('with ids: nothing else from the analytics hosts', on.length === 2, on.join(' '));
+  check('with ids: the page names the configured GA4 id', on.ga === GA, on.ga);
+  check('with ids: the page names the configured Clarity id', on.clarity === CLARITY, on.clarity);
+  check('with ids: one GA4 script element, naming the id', on.scripts.filter((u) => u.includes(`googletagmanager.com/gtag/js?id=${GA}`)).length === 1, on.scripts.join(' '));
+  check('with ids: one Clarity script element, naming the id', on.scripts.filter((u) => u.includes(`clarity.ms/tag/${CLARITY}`)).length === 1);
+  check('with ids: both were requested once', on.requests.length === 2, on.requests.join(' '));
+  check('with ids: the GA queue holds the js and config calls', on.dataLayer === 2, String(on.dataLayer));
 
   const portal = await run({ ids: true, url: '?portal=crazygames', browser });
-  check('a portal page: no analytics at all', portal.length === 0, portal.join(' '));
+  check('a portal page: no analytics at all', portal.requests.length === 0 && portal.scripts.length === 0, portal.requests.join(' '));
+  check('a portal page: the ids are still on the page', portal.ga === GA && portal.clarity === CLARITY);
 
   const off = await run({ ids: false, url: '', browser });
-  check('no ids: no analytics at all', off.length === 0, off.join(' '));
+  check('no ids: no analytics at all', off.requests.length === 0 && off.scripts.length === 0, off.requests.join(' '));
 } finally {
   await browser.close();
 }

@@ -4319,13 +4319,15 @@ has no table yet.
 - **Third-party analytics, optional** (2026-12-15, the owner's request): GA4 and Microsoft Clarity load only when the
   owner sets `GA_ID` / `CLARITY_ID` (below), never by default. The server fills `__GA_ID__` and `__CLARITY_ID__` in
   `client/index.html`'s two metas on every rendered page (`shared/siteTokens.js`); `client/src/app.js` reads them
-  after the boot, on an idle callback, so a weak machine's first load is never charged for it, and injects each tag
-  once (the GA4 queue and config call, Clarity's queue stub and project script). **No portal page gets one**
+  after the boot, on an idle callback (a 1.5 s timer where `requestIdleCallback` is missing, as in Safari), so a weak
+  machine's first load is never charged for it, and injects each tag once (the GA4 queue and config call, Clarity's
+  queue stub and project script). **No portal page gets one**
   (`?portal=` in the URL: CrazyGames and Poki do not allow third-party analytics in their frames), and with both ids
   empty no third-party script is ever requested. The CSP (`server/static.js`) allows the analytics origins for this.
   Both services set their own cookies: a consent gate is the owner's decision and is not built. The check
-  `tools/analytics-check.mjs` (browser, with the ids set in the server's environment and the analytics hosts
-  intercepted) pins it.
+  `tools/analytics-check.mjs` (browser; the ids in the server's environment, the analytics hosts intercepted) pins
+  the page's ids, the injected tag URLs, the GA queue, and that a portal page and an unconfigured server load none;
+  the vendors' second-level scripts and beacons are not exercised there (their origins are pinned by the CSP test).
 
 **Wall clock.** Accounts use `wallNow()` (2.3), never `serverNow()`.
 

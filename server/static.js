@@ -126,13 +126,14 @@ const PERMISSIONS_POLICY = 'camera=(), microphone=(self), geolocation=()';
  *  *.workers.dev / *.trycloudflare.com socket or it is blocked here) and the GSI/SDK calls.
  *  `frame-ancestors *` stays: portals embed the game in an iframe by design (CONTRACT 9.14), so
  *  clickjacking protection is the portals' frame, not ours. */
-//  The analytics origins (www.googletagmanager.com, www.clarity.ms and where they send) are
-//  allowed for the owner's optional GA4 and Clarity (platform/analytics.js): the page loads
-//  neither unless GA_ID / CLARITY_ID are set, so the origins are a permission, not a request.
+//  The analytics origins are allowed for the owner's optional GA4 and Clarity (app.js, 6.7), as
+//  Microsoft's and Google's own guidance lists them: GA4 loads and sends from *.googletagmanager.com
+//  and *.google-analytics.com; Clarity loads from *.clarity.ms and sends to it and c.bing.com. The
+//  page loads none of them unless GA_ID / CLARITY_ID are set: a permission, not a request.
 const PAGE_CSP = "default-src 'none'; "
-  + "script-src 'self' 'sha256-fP8kXXY2+eM+Dbosp0iHESUI1xjfIvW4G502siZ2zW8=' 'sha256-WD4zQU0h5vwbT5L98MlKJ5x13jJEiwynckhil/+AsM4=' 'sha256-rkaPBzCU7oztJ3ZAhoANVWJS1F5Pe35dqtiXQc+WmhM=' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com https://www.googletagmanager.com https://www.clarity.ms; "
-  + "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.google-analytics.com https://*.clarity.ms; font-src 'self' data:; media-src 'self' blob: data:; "
-  + "connect-src 'self' wss://*.workers.dev wss://*.trycloudflare.com https://www.googleapis.com https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms; "
+  + "script-src 'self' 'sha256-fP8kXXY2+eM+Dbosp0iHESUI1xjfIvW4G502siZ2zW8=' 'sha256-WD4zQU0h5vwbT5L98MlKJ5x13jJEiwynckhil/+AsM4=' 'sha256-rkaPBzCU7oztJ3ZAhoANVWJS1F5Pe35dqtiXQc+WmhM=' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com https://*.googletagmanager.com https://*.clarity.ms; "
+  + "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.google-analytics.com https://*.clarity.ms https://c.bing.com; font-src 'self' data:; media-src 'self' blob: data:; "
+  + "connect-src 'self' wss://*.workers.dev wss://*.trycloudflare.com https://www.googleapis.com https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com https://*.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com; "
   + "worker-src 'self' blob:; frame-src 'self' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; "
   + "manifest-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors *";
 const HSTS = 'max-age=31536000; includeSubDomains';

@@ -46,6 +46,29 @@ test('director: a 12 s intermission, then wave 1 spawns are legal (18 m+, unseen
   }
 });
 
+test('director: wave 5 seats the Undertaker first at 3,200 HP; wave 1 rolls only shamblers', async () => {
+  const h = setup(1);
+  const d = h.match.zombies;
+  // Let the director spawn now (the opening intermission would otherwise hold it).
+  Object.assign(d, { wave: 5, reserves: 30, pendingKinds: [], bossSpawned: false, intermissionOpen: false, intermissionUntil: 0 });
+  let boss = null;
+  for (let i = 0; i < 600 && !boss; i++) {
+    h.tick();
+    boss = h.match.horde.actors.find((a) => a.active && a.kind === 'undertaker');
+  }
+  assert.ok(boss, 'the wave 5 boss spawned');
+  assert.equal(boss.hp, 3200, '1600 + 320 x 5');
+  assert.equal(boss.maxHp, 3200);
+  assert.equal(d.bossSpawned, true, 'the wave spends its one boss');
+  // Wave 1: every kind is locked to the shambler until its wave.
+  for (const actor of h.match.horde.actors) if (actor.active) damageZombie(h.match, actor, h.player(h.clients[0]).id, 99999, ZONE.TORSO, 'kr7');
+  Object.assign(d, { wave: 1, reserves: 20, pendingKinds: [], bossSpawned: false, intermissionOpen: false, intermissionUntil: 0 });
+  h.run(4);
+  const kinds = new Set([...h.match.horde.actors].filter((a) => a.active).map((a) => a.kind));
+  assert.ok(kinds.size > 0, 'wave 1 spawned');
+  assert.deepEqual([...kinds], ['shambler'], 'nothing but shamblers at wave 1');
+});
+
 test('combat credit: a gun kill pays the ledger once, headshot pays more', async () => {
   const h = setup(2);
   const [a] = h.clients;
@@ -286,10 +309,16 @@ test('nuke: settles every active actor once, reserves untouched, buyer paid 500'
   const bought = buyVending(h.match, me, { matchId: h.match.matchId, requestId: 1, machineId: 'vending_nuke', itemId: 'tactical_nuke' }, conn);
   assert.equal(bought.code, 'ok');
   assert.equal(me.survival.scrap, 2500, 'charged 2500');
+  // A second buy while the first is inbound is refused as busy, and charges nothing.
+  assert.equal(buyVending(h.match, me, { matchId: h.match.matchId, requestId: 2, machineId: 'vending_nuke', itemId: 'tactical_nuke' }, conn).code, 'busy');
+  assert.equal(me.survival.scrap, 2500);
   h.run(3.2);
   assert.equal(z.active, false, 'the active actor is settled');
   assert.equal(h.match.zombies.reserves, reservesBefore, 'reserves are untouched');
   assert.equal(me.survival.scrap, 3000, 'the +500 buyer bonus lands once');
+  // With the nuke settled and nothing active, a fresh buy is refused as state.
+  assert.equal(buyVending(h.match, me, { matchId: h.match.matchId, requestId: 3, machineId: 'vending_nuke', itemId: 'tactical_nuke' }, conn).code, 'state');
+  assert.equal(me.survival.scrap, 3000);
 });
 
 test('room settings: entering Graveyard fills map and drops inherited bots; explicit bots refused', async () => {

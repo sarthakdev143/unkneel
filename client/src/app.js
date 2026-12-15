@@ -996,23 +996,26 @@ export function createApp(options = {}) {
     startBackdrop();
     frameId = env.requestFrame(onAnimationFrame);
     if (doc.hidden) onVisibility();
-    // The owner's optional analytics (6.7): on idle, only when the page names an id, never in a
-    // portal's iframe. Kept lean: the first-load budget has only a few hundred bytes of room.
-    if (env.window.requestIdleCallback) {
-      env.window.requestIdleCallback(() => {
+    // The owner's optional analytics (6.7): on idle (a timer where there is no requestIdleCallback,
+    // Safari), only when the page names an id, never in a portal's iframe. Kept lean: the first-load
+    // budget has only a few hundred bytes of room.
+    const win = env.window;
+    const later = win.requestIdleCallback || (win.setTimeout && ((fn) => win.setTimeout(fn, 1500)));
+    if (later) {
+      later(() => {
         const ga = doc.querySelector('meta[name="ga-id"]')?.content;
         const cl = doc.querySelector('meta[name="clarity-id"]')?.content;
-        if ((!ga && !cl) || new URLSearchParams(env.window.location.search).has('portal')) return;
+        if ((!ga && !cl) || new URLSearchParams(win.location.search).has('portal')) return;
         const tag = (url) => { const s = doc.createElement('script'); s.async = true; s.src = url; doc.head.append(s); };
         if (ga) {
           tag(`https://www.googletagmanager.com/gtag/js?id=${ga}`);
-          env.window.dataLayer = env.window.dataLayer || [];
-          env.window.gtag = (...args) => env.window.dataLayer.push(args);
-          env.window.gtag('js', new Date());
-          env.window.gtag('config', ga);
+          win.dataLayer = win.dataLayer || [];
+          win.gtag = (...args) => win.dataLayer.push(args);
+          win.gtag('js', new Date());
+          win.gtag('config', ga);
         }
         if (cl) {
-          env.window.clarity = env.window.clarity || ((...args) => (env.window.clarity.q = env.window.clarity.q || []).push(args));
+          win.clarity = win.clarity || ((...args) => (win.clarity.q = win.clarity.q || []).push(args));
           tag(`https://www.clarity.ms/tag/${cl}`);
         }
       });
