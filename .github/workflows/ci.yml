@@ -36,6 +36,13 @@ jobs:
         run: npx vite build
       - name: Full test suite
         run: node --test --test-concurrency=2 tests/*.test.js
+      # Tier 6.5 ratchet: line coverage (Node's built-in reporter, no new dependency) must
+      # stay within a point of the measured baseline. The suite's exit under instrumentation
+      # is ignored (timing suites flake under coverage overhead; the plain run above gates).
+      - name: Coverage ratchet
+        run: |
+          node --experimental-test-coverage --test-coverage-include='**/server/**' --test-coverage-include='**/shared/**' --test-coverage-include='**/client/src/**' --test --test-concurrency=2 tests/*.test.js > coverage.txt 2>&1 || true
+          node tools/coverage-check.mjs coverage.txt
 
   browser:
     # Post-merge main runs the suite only (above); the software-WebGL legs are branch/dispatch work.
