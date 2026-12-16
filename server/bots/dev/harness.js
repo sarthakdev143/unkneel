@@ -169,6 +169,7 @@ export async function runMatch(opts) {
   let liveTicks = 0;
   let worstTick = 0;
   let tickMs = 0;
+  const tickSamples = [];
   const still = {};
   const why = WHY_NAMES.map(() => 0);
   const walk = { ticks: 0, slowed: 0, clear: [0, 0, 0, 0] };
@@ -188,6 +189,7 @@ export async function runMatch(opts) {
     if (match.phase !== PHASE.LIVE) continue;
     liveTicks++;
     tickMs += ms;
+    tickSamples.push(ms);
     if (ms > worstTick) worstTick = ms;
     for (let i = 0; i < players.length; i++) {
       const p = players[i];
@@ -297,6 +299,8 @@ export async function runMatch(opts) {
   }
   const planner = entry.planner ? { ...entry.planner.stats } : null;
   const pct = (v) => +((v / aliveTicks) * 100).toFixed(1);
+  const sortedTicks = [...tickSamples].sort((a, b) => a - b);
+  const tickAt = (q) => +(sortedTicks[Math.min(sortedTicks.length - 1, Math.floor(sortedTicks.length * q))] || 0).toFixed(3);
   const result = {
     map: mapDef.id, mode, difficulty, bots: count, seed, liveMinutes: +liveMinutes.toFixed(2),
     kills, killsPerMinute: +(kills / (liveMinutes || 1)).toFixed(2), suicides, headshots, causes,
@@ -326,7 +330,7 @@ export async function runMatch(opts) {
     thinkP99Us: +((thinkSamples[Math.floor(thinkSamples.length * 0.99)] || 0) * 1000).toFixed(1),
     thinkP999Us: +((thinkSamples[Math.floor(thinkSamples.length * 0.999)] || 0) * 1000).toFixed(1),
     thinkMaxMs: +Math.max(...stat.map((s) => s.thinkMax)).toFixed(2),
-    tickMsMean: +(tickMs / (liveTicks || 1)).toFixed(3), tickMsWorst: +worstTick.toFixed(2),
+    tickMsMean: +(tickMs / (liveTicks || 1)).toFixed(3), tickMsMedian: tickAt(0.5), tickMsP99: tickAt(0.99), tickMsWorst: +worstTick.toFixed(2),
     navReadyTick, navBuildMs: +entry.grid.buildMs.toFixed(1), navSlices: entry.grid.buildSlices, navWorstSliceMs: +entry.grid.buildWorstMs.toFixed(2),
     penalisedClusters: entry.grid.penalised,
     planner, routeStats, botStats,

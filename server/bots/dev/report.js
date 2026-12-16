@@ -34,7 +34,7 @@ export function detail(r) {
     `    fight ticks % by trigger state ${JSON.stringify(r.fightShare)}`,
     `    walking a route: ${r.walkSlowedShare} % of ticks under half speed; cells of clearance 0/1/2/3+ ${r.walkClearShare.join('/')} %`,
     `    stuck episodes ${r.stuckEpisodes}, loiter episodes ${r.loiterEpisodes}, standing still % by activity ${JSON.stringify(r.stillShare)}`,
-    `    think p99.9 ${r.thinkP999Us} us, max ${r.thinkMaxMs} ms, tick mean ${r.tickMsMean} ms, worst ${r.tickMsWorst} ms, wall ${r.wallMs} ms${r.endedEarly ? ', MATCH ENDED EARLY' : ''}`,
+    `    think p99.9 ${r.thinkP999Us} us, max ${r.thinkMaxMs} ms, tick mean ${r.tickMsMean} ms, median ${r.tickMsMedian} ms, p99 ${r.tickMsP99} ms, worst ${r.tickMsWorst} ms, wall ${r.wallMs} ms${r.endedEarly ? ', MATCH ENDED EARLY' : ''}`,
   ];
   for (const e of r.stuckLog) lines.push(`    STUCK ${JSON.stringify(e)}`);
   if (r.faults || r.errors.length) lines.push(`    FAULTS ${r.faults}: ${r.errors.join('\n      ')}`);

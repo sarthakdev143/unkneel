@@ -1,7 +1,8 @@
 // Tick cost guard (CONTRACT 6.3: Match.step <= 2 ms for 12 players). Twelve
 // players, bullets and grenades for thirty simulated seconds; the numbers are
-// printed as diagnostics. The assertions only trip when the loop has become
-// catastrophically slow, so a busy machine does not fail the suite.
+// printed as diagnostics. The 2 ms budget is asserted on the median and mean
+// tick and the tail at one whole tick frame (p99 < TICK_MS): statistics a busy
+// machine moves little, unlike a single worst tick (Tier 6.3).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
@@ -111,8 +112,13 @@ test('tick cost with 12 players and grenades stays far under the 2 ms budget', (
   t.diagnostic(line('12 humans (12 snapshot recipients)', allHumans));
   for (const r of [mostlyBots, allHumans]) {
     assert.ok(r.throws > 20 && r.fires > 300, `the scenario is busy (${r.fires} shots, ${r.throws} grenades)`);
-    // Budget 2 ms. Typical on this class of machine: mean 0.03 - 0.05 ms. Fail only on a gross regression.
+    // CONTRACT 6.3's 2 ms step budget, on the typical tick and the average. Measured idle
+    // 2026-12-16 on the dev machine: mean 0.25-0.36 ms, median 0.18-0.27 ms — several-fold
+    // headroom for a slower runner, while a real regression trips both. The tail bound is
+    // one whole tick frame: p99 over TICK_MS means the server cannot hold 60 Hz (idle p99
+    // measured 1.4-1.7 ms). The max tick is GC-noisy and stays a diagnostic, not a guard.
     assert.ok(r.median < 2, `median tick ${r.median.toFixed(3)} ms is over the whole 2 ms budget`);
-    assert.ok(r.mean < 4, `mean tick ${r.mean.toFixed(3)} ms`);
+    assert.ok(r.mean < 2, `mean tick ${r.mean.toFixed(3)} ms is over the 2 ms budget`);
+    assert.ok(r.p99 < TICK_MS, `p99 tick ${r.p99.toFixed(3)} ms is over a whole ${TICK_MS.toFixed(2)} ms tick frame`);
   }
 });
