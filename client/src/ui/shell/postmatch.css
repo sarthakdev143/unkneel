@@ -205,9 +205,6 @@
 .sh-post__team.is-friend {
   color: var(--sh-v-friend);
 }
-.sh-post__team.is-foe {
-  color: var(--sh-v-foe);
-}
 .sh-post__points {
   color: var(--sh-v-ink);
   font-variant-numeric: tabular-nums;

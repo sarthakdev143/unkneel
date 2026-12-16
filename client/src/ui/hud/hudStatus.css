@@ -120,7 +120,6 @@
   visibility: visible;
   transition: opacity var(--bl-dur-slow) var(--bl-ease);
 }
-.hud-pre__kicker,
 .hud-pre__terms {
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);

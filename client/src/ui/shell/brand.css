@@ -194,9 +194,6 @@
 .sh-tile--s {
   --sh-notch: var(--sh-notch-s);
 }
-.sh-tile--l {
-  --sh-notch: var(--sh-notch-l);
-}
 .sh-tile__label {
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-item);

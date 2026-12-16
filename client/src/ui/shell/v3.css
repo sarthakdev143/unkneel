@@ -201,11 +201,6 @@
   top: calc(7 * var(--u));
   bottom: calc(7 * var(--u));
 }
-/* Leave room warms to the foe colour when selected. */
-.sh-vi--leave:focus {
-  color: var(--sh-v-foe);
-}
-
 /* ------------------------------------------------------------------ foot -- */
 /* "[Esc] Back" at the foot: a button (a click closes too); on touch "‹ Back". */
 .sh-v3__foot {

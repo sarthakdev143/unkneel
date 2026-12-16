@@ -4,11 +4,11 @@
    Motion is opacity / transform only (a hover may fade a colour or a hairline:
    paint, never layout). The form controls live in controls.css.
 
-   The look is console premium (direction 3): solid rounded graphite plates,
-   Archivo capitals for what you act on (the type roles of CONTRACT 10.2), white for the primary action and
-   for the selection ring, one teal accent for progress. No glass anywhere:
-   nothing blurs what is behind it. (Panels of the phase-2 pages keep their
-   dark field with a hairline edge until they are redesigned.) */
+   What survives here is what current JS emits: the panel and its tickless
+   corner class, the label/title type roles, the button family, the key cap,
+   toasts and the crosshair arms. The direction-3 plate/card/chip/cta/slot/
+   heading/list/rule/bar vocabulary was deleted as unemitted (Wave 4 strata
+   sweep); Archivo capitals and the white primary action remain the look. */
 @import './controls.css';
 
 /* ---------------------------------------------------------------- panel -- */
@@ -22,15 +22,6 @@
     inset 0 0 0 var(--bl-rule, 1px) var(--bl-color-rule-strong),
     var(--bl-shadow-panel);
   pointer-events: auto;
-}
-.bl-panel--raised {
-  background: var(--bl-color-panel-raised);
-}
-.bl-panel--solid {
-  background: var(--bl-color-panel-solid);
-}
-.bl-panel--flush {
-  padding: 0;
 }
 /* Corner ticks belonged to the framed look: the class stays, the ticks are gone. */
 .bl-panel--ticks::before {
@@ -57,55 +48,6 @@
   line-height: var(--bl-leading-title);
   text-transform: uppercase;
   color: var(--bl-color-text);
-}
-/* Chips: small tracked capitals in a hairline frame. */
-.bl-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--bl-space-1);
-  height: calc(20px * var(--bl-ui-scale, 1));
-  padding: 0 calc(7px * var(--bl-ui-scale, 1)) 0 calc(8px * var(--bl-ui-scale, 1));
-  background: none;
-  border: 0;
-  border-radius: 0;
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) var(--bl-color-rule-strong);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--bl-color-text-dim);
-}
-.bl-tag--plain {
-  height: auto;
-  padding: 0;
-  box-shadow: none;
-}
-.bl-tag--accent {
-  color: var(--bl-color-accent);
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) color-mix(in srgb, var(--bl-color-accent) 50%, transparent);
-}
-.bl-tag--solid {
-  background: var(--bl-color-accent);
-  box-shadow: none;
-  color: var(--bl-color-accent-ink);
-  font-weight: var(--bl-weight-item);
-}
-.bl-tag--friendly {
-  color: var(--bl-color-friendly);
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) color-mix(in srgb, var(--bl-color-friendly) 45%, transparent);
-}
-.bl-tag--hostile,
-.bl-tag--danger {
-  color: var(--bl-color-danger);
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) color-mix(in srgb, var(--bl-color-danger) 45%, transparent);
-}
-.bl-tag--good {
-  color: var(--bl-color-good);
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) color-mix(in srgb, var(--bl-color-good) 45%, transparent);
 }
 
 /* --------------------------------------------------------------- button -- */
@@ -195,17 +137,6 @@
 .bl-btn--ghost:focus-visible {
   color: var(--bl-color-text);
 }
-.bl-btn--lg {
-  height: calc(52px * var(--bl-ui-scale, 1));
-  padding: 0 calc(24px * var(--bl-ui-scale, 1));
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-}
 .bl-btn--sm {
   height: calc(30px * var(--bl-ui-scale, 1));
   padding: 0 calc(11px * var(--bl-ui-scale, 1));
@@ -238,322 +169,7 @@
   margin-right: calc(-6px * var(--bl-ui-scale, 1));
 }
 
-/* -------------------------------------------- plate, card, chip, slot, cta -- */
-/* A plate: an opaque graphite tile for what to know (challenges, a setting, a team row). */
-.bl-plate {
-  position: relative;
-  background: var(--bl-color-tile);
-  border-radius: var(--bl-radius-4);
-}
-/* A card: a tile with art for what to do. The art covers it, a scrim rises from the bottom where
-   the type sits, and the selection is a white ring drawn by its own layer (no layout change). */
-.bl-card {
-  position: relative;
-  isolation: isolate;
-  display: block;
-  overflow: hidden;
-  background: var(--bl-color-tile);
-  border-radius: var(--bl-radius-4);
-  color: var(--bl-color-text);
-  text-align: left;
-}
-.bl-card__art {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--bl-color-tile) center / cover no-repeat;
-  opacity: 0;
-  transition: opacity var(--bl-dur-slow) var(--bl-ease);
-}
-.bl-card__art.is-ready {
-  opacity: 1;
-}
-.bl-card__art::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(0deg, rgba(10, 12, 14, 0.96) 0, rgba(10, 12, 14, 0.7) 34%, rgba(10, 12, 14, 0) 64%);
-}
-.bl-card__body {
-  position: absolute;
-  left: calc(18px * var(--bl-ui-scale, 1));
-  right: calc(18px * var(--bl-ui-scale, 1));
-  bottom: calc(16px * var(--bl-ui-scale, 1));
-}
-.bl-card__kicker {
-  display: block;
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--bl-color-text-2);
-}
-.bl-card__title {
-  display: block;
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--bl-color-text);
-}
-.bl-card__sub {
-  display: block;
-  margin-top: calc(4px * var(--bl-ui-scale, 1));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  white-space: nowrap;
-  color: var(--bl-color-text-2);
-}
-.bl-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 calc(3px * var(--bl-ui-scale, 1)) transparent;
-  pointer-events: none;
-  transition: box-shadow var(--bl-dur-fast) var(--bl-ease);
-}
-.bl-card.is-sel::after {
-  box-shadow:
-    inset 0 0 0 calc(3px * var(--bl-ui-scale, 1)) var(--bl-color-focus),
-    0 0 0 calc(4px * var(--bl-ui-scale, 1)) rgba(255, 255, 255, 0.12);
-}
-.bl-card:disabled,
-.bl-card.is-disabled {
-  cursor: default;
-}
-.bl-card:disabled > :not(.bl-card__art),
-.bl-card.is-disabled > :not(.bl-card__art) {
-  opacity: 0.5;
-}
-.bl-card:disabled.is-sel::after,
-.bl-card.is-disabled.is-sel::after {
-  box-shadow: inset 0 0 0 calc(3px * var(--bl-ui-scale, 1)) rgba(255, 255, 255, 0.35);
-}
-/* A chip: a small solid tag (a mode, a limit, "Resets in…", "You are the host"). */
-.bl-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(6px * var(--bl-ui-scale, 1));
-  height: calc(26px * var(--bl-ui-scale, 1));
-  padding: 0 calc(10px * var(--bl-ui-scale, 1));
-  background: var(--bl-color-tile-2);
-  border-radius: var(--bl-radius-2);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--bl-color-text-2);
-}
-.bl-chip--accent {
-  background: var(--bl-color-accent);
-  color: var(--bl-color-accent-ink);
-}
-.bl-chip--dark {
-  background: rgba(14, 16, 19, 0.85);
-  color: var(--bl-color-text);
-}
-/* A dashed slot: an open place (invite a friend). */
-.bl-slot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: calc(6px * var(--bl-ui-scale, 1));
-  background: transparent;
-  border: calc(2px * var(--bl-ui-scale, 1)) dashed var(--bl-color-slot);
-  border-radius: calc(10px * var(--bl-ui-scale, 1));
-  color: var(--bl-color-text-3);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  transition: color var(--bl-dur-fast) var(--bl-ease), border-color var(--bl-dur-fast) var(--bl-ease);
-}
-.bl-slot:hover:not(:disabled),
-.bl-slot:focus-visible {
-  outline: none;
-  border-color: rgba(255, 255, 255, 0.5);
-  color: var(--bl-color-text);
-}
-/* The big white action (START MATCH): a white plate with a kicker, a large title and a dark key cap. */
-.bl-cta {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: calc(20px * var(--bl-ui-scale, 1)) calc(22px * var(--bl-ui-scale, 1));
-  background: var(--bl-color-cta);
-  border-radius: var(--bl-radius-4);
-  box-shadow: 0 0 0 calc(4px * var(--bl-ui-scale, 1)) rgba(255, 255, 255, 0.14);
-  color: var(--bl-color-cta-ink);
-  text-align: left;
-  transition: transform var(--bl-dur-fast) var(--bl-ease), box-shadow var(--bl-dur-fast) var(--bl-ease);
-}
-.bl-cta:hover:not(:disabled),
-.bl-cta:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 calc(5px * var(--bl-ui-scale, 1)) rgba(255, 255, 255, 0.3);
-}
-.bl-cta:active:not(:disabled) {
-  transform: translateY(1px);
-}
-.bl-cta:disabled {
-  opacity: 0.45;
-  box-shadow: none;
-}
-.bl-cta__kicker {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: #4a515b;
-}
-.bl-cta__title {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-title);
-  font-size: var(--bl-size-title);
-  font-weight: var(--bl-weight-title);
-  letter-spacing: var(--bl-track-title);
-  line-height: var(--bl-leading-title);
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.bl-cta .bl-kbd {
-  position: absolute;
-  right: calc(18px * var(--bl-ui-scale, 1));
-  bottom: calc(20px * var(--bl-ui-scale, 1));
-}
-/* A section heading on a plate, with an optional chip on the right. */
-.bl-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: calc(12px * var(--bl-ui-scale, 1));
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-item);
-  letter-spacing: var(--bl-track-item);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--bl-color-text);
-}
-/* Small tracked capitals: a label over a value. */
-.bl-cap {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--bl-color-text-2);
-}
 
-/* ------------------------------------------------------- list and rules -- */
-.bl-list {
-  display: flex;
-  flex-direction: column;
-  gap: calc(2px * var(--bl-ui-scale, 1));
-  pointer-events: auto;
-}
-.bl-list__row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--bl-space-3);
-  min-height: calc(36px * var(--bl-ui-scale, 1));
-  padding: 0 var(--bl-space-3);
-  border: 0;
-  border-radius: 0;
-  text-align: left;
-}
-/* A selectable row: tint on hover; the current one filled, with an accent edge. */
-.bl-list__row--action {
-  width: 100%;
-  isolation: isolate;
-  overflow: hidden;
-  cursor: pointer;
-}
-.bl-list__row--action::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--bl-color-text);
-  opacity: 0;
-  transition: opacity var(--bl-dur-fast) var(--bl-ease);
-  pointer-events: none;
-}
-.bl-list__row--action:hover:not(:disabled)::before,
-.bl-list__row--action:focus-visible::before {
-  opacity: 0.04;
-}
-.bl-list__row--action::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: calc(2px * var(--bl-ui-scale, 1));
-  background: var(--bl-color-accent);
-  transform: scaleY(0);
-  transition: transform var(--bl-dur-base) var(--bl-ease);
-  pointer-events: none;
-}
-.bl-list__row.is-active::before {
-  background: var(--bl-color-text);
-  opacity: 0.06;
-}
-.bl-list__row.is-active::after {
-  transform: scaleY(1);
-}
-.bl-rule {
-  display: block;
-  width: 100%;
-  height: var(--bl-rule);
-  margin: 0;
-  border: 0;
-  background: var(--bl-color-rule);
-  flex: none;
-}
-.bl-rule--strong {
-  background: var(--bl-color-rule-strong);
-}
-.bl-rule--v {
-  width: var(--bl-rule);
-  height: auto;
-  align-self: stretch;
-}
 
 /* -------------------------------------------------------- kbd, bar, toast -- */
 /* A key cap: a small solid plate in the display face. The solid white one sits on an art card, the
@@ -578,48 +194,6 @@
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
   white-space: nowrap;
-}
-.bl-kbd--solid {
-  background: var(--bl-color-cta);
-  color: var(--bl-color-cta-ink);
-}
-.bl-kbd--ink {
-  background: var(--bl-color-cta-ink);
-  color: var(--bl-color-cta);
-}
-/* A stat bar: a hairline track, the value lit. */
-.bl-bar {
-  position: relative;
-  display: block;
-  height: calc(2px * var(--bl-ui-scale, 1));
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 0;
-  overflow: hidden;
-}
-.bl-bar > span {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: var(--bl-color-text);
-  transform-origin: left center;
-  transition: transform var(--bl-dur-slow) var(--bl-ease);
-}
-.bl-bar--neutral > span {
-  background: var(--bl-color-text);
-}
-.bl-bar--good > span {
-  background: var(--bl-color-good);
-}
-.bl-bar--friendly > span {
-  background: var(--bl-color-friendly);
-}
-.bl-bar--hostile > span {
-  background: var(--bl-color-hostile);
-}
-/* Stat bars were ten cells; one clean continuous bar reads better. The class stays. */
-.bl-bar--segmented {
-  -webkit-mask-image: none;
-  mask-image: none;
 }
 /* A notice: a solid dark field with a hairline edge and its kind's colour down the left. */
 .bl-toast {

@@ -72,16 +72,6 @@
   align-items: baseline;
   gap: calc(10 * var(--u));
 }
-.sh-vending__balance-label {
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  color: var(--bl-color-text-2, rgba(232, 230, 223, 0.65));
-}
 .sh-vending__amount {
   font-family: var(--bl-font-display);
   font-weight: var(--bl-weight-label);

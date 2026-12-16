@@ -144,34 +144,11 @@ test('no stale gold: every accent tint in the UI sheets follows the token', () =
 });
 
 // ------------------------------------------------------------- primitives ---
-test('primitives: plate, art card, chip, key cap, white primary, cycler, dashed slot and heading', () => {
+test('primitives: key cap, white primary and cycler survive (plate/card/chip/cta/slot/heading deleted as unemitted)', () => {
   const c = css('client/src/ui/styles/components.css');
-  const plate = rule(c, '.bl-plate');
-  assert.ok(plate, '.bl-plate');
-  assert.match(plate, /background:\s*var\(--bl-color-tile\)/);
-  assert.match(plate, /border-radius:\s*var\(--bl-radius-4\)/);
-
-  const card = rule(c, '.bl-card');
-  assert.ok(card, '.bl-card');
-  assert.match(card, /border-radius:\s*var\(--bl-radius-4\)/);
-  assert.match(card, /overflow:\s*hidden/);
-  assert.ok(rule(c, '.bl-card__art'), 'the art layer');
-  assert.match(rule(c, '.bl-card__art::after'), /linear-gradient\(0deg/, 'a scrim from the bottom where the type sits');
-  for (const part of ['.bl-card__body', '.bl-card__kicker', '.bl-card__title', '.bl-card__sub']) assert.ok(rule(c, part), part);
-  // The selection is a white ring on the card, drawn by its own layer (no layout change).
-  assert.match(rule(c, '.bl-card.is-sel::after'), /box-shadow:[^;]*#fff|box-shadow:[^;]*var\(--bl-color-focus\)/);
-
-  const chip = rule(c, '.bl-chip');
-  assert.ok(chip, '.bl-chip');
-  assert.match(chip, /background:\s*var\(--bl-color-tile-2\)/);
-  assert.match(chip, /border-radius:\s*var\(--bl-radius-2\)/);
-  assert.match(rule(c, '.bl-chip--accent'), /background:\s*var\(--bl-color-accent\)/);
-
   const kbd = rule(c, '.bl-kbd');
   assert.match(kbd, /background:\s*var\(--bl-color-tile-3\)/, 'a key cap is a small solid plate');
   assert.match(kbd, /border-radius:\s*var\(--bl-radius-2\)/);
-  assert.match(rule(c, '.bl-kbd--solid'), /background:\s*var\(--bl-color-cta\)/, 'the white cap on an art card');
-  assert.match(rule(c, '.bl-kbd--ink'), /background:\s*var\(--bl-color-cta-ink\)/, 'the dark cap on the white action');
 
   const primary = rule(c, '.bl-btn--primary');
   assert.match(primary, /background:\s*var\(--bl-color-cta\)/, 'the primary action is white');
@@ -180,23 +157,9 @@ test('primitives: plate, art card, chip, key cap, white primary, cycler, dashed 
   assert.match(btn, /border-radius:\s*var\(--bl-radius-3\)/);
   assert.match(btn, /background:\s*var\(--bl-color-tile-2\)/, 'buttons are solid plates, not outlines');
 
-  const cta = rule(c, '.bl-cta');
-  assert.ok(cta, '.bl-cta: the big white action card');
-  assert.match(cta, /background:\s*var\(--bl-color-cta\)/);
-
   const ctl = css('client/src/ui/styles/controls.css');
   assert.ok(rule(ctl, '.bl-cycler'), '.bl-cycler');
   assert.match(rule(ctl, '.bl-cycler__btn'), /background:\s*var\(--bl-color-tile-3\)/);
-
-  const slot = rule(c, '.bl-slot');
-  assert.ok(slot, '.bl-slot');
-  assert.match(slot, /dashed/);
-  assert.match(slot, /var\(--bl-color-slot\)/);
-
-  const heading = rule(c, '.bl-heading');
-  assert.ok(heading, '.bl-heading');
-  assert.match(heading, /font-family:\s*var\(--bl-font-display\)/);
-  assert.match(rule(c, '.bl-cap'), /text-transform:\s*uppercase/, 'the small tracked caps label');
 });
 
 // ------------------------------------------------------ the level track ---

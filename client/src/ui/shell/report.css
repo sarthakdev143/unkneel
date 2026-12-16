@@ -401,9 +401,6 @@
 .sh-pb__name.is-friend {
   color: var(--sh-v-friend);
 }
-.sh-pb__name.is-foe {
-  color: var(--sh-v-foe);
-}
 /* The number at the head of a board and what it counts. */
 .sh-pb__totalwrap {
   display: inline-flex;
