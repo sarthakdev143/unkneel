@@ -97,7 +97,7 @@ test('bullet-hole decals: NO_DECAL marks every solid whose faces are not what th
 test('build identity and the state fields the revised rules need', () => {
   assert.match(BUILD_ID, /^\d+\.\d+\.\d+\+[0-9a-f]{8}$/);
   assert.ok(BUILD_ID.startsWith(`${GAME_VERSION}+`) && BUILD_ID.endsWith(RULES_HASH));
-  assert.equal(PROTOCOL_VERSION, 41); // Graveyard Quick Play and the welcome.graveyard flag (CONTRACT 4.2).
+  assert.equal(PROTOCOL_VERSION, 42); // 42: the crouch-down discriminator (9.9); 41: Graveyard Quick Play (CONTRACT 4.2).
   const names = PLAYER_STATE_FIELDS.map((f) => f[0]);
   assert.ok(names.includes('aiming') && names.indexOf('aiming') === names.indexOf('adsProgress') + 1);
   // The stamina pool (CONTRACT 5.2 rule 13) replaces the tactical charge, right after tacSprinting.
@@ -107,9 +107,10 @@ test('build identity and the state fields the revised rules need', () => {
   assert.deepEqual(names.slice(names.indexOf('stamina'), names.indexOf('stamina') + 3), ['stamina', 'staminaDelay', 'winded']);
   // The landing slow-down's airtime (CONTRACT 5.2 rule 9), right after fallPeakY.
   assert.equal(names.indexOf('airTime'), names.indexOf('fallPeakY') + 1);
-  assert.equal(PLAYER_STATE_WIRE_LENGTH, 75); // + meleeKind (the knife slot), + meleeBuffer (the melee press buffer), tacCharge -> stamina, staminaDelay, winded, + airTime, + lean, + downed (teammate revive, protocol 34), + perks (Graveyard, protocol 40, appended last)
-  assert.equal(names[names.length - 1], 'perks');
-  assert.equal(names[names.length - 2], 'downed');
+  assert.equal(PLAYER_STATE_WIRE_LENGTH, 76); // + meleeKind (the knife slot), + meleeBuffer (the melee press buffer), tacCharge -> stamina, staminaDelay, winded, + airTime, + lean, + downed (teammate revive, protocol 34), + perks (Graveyard, protocol 40), + crouchDown (9.9 crouch-down discriminator, protocol 42, appended last)
+  assert.equal(names[names.length - 1], 'crouchDown');
+  assert.equal(names[names.length - 2], 'perks');
+  assert.equal(names[names.length - 3], 'downed');
   // The lean (CONTRACT 5.2 rule 14), right after crouchT.
   assert.equal(names.indexOf('lean'), names.indexOf('crouchT') + 1);
   // The mantle (CONTRACT 5.2 rule 12) lives entirely in networked fields, right after the slide's.

@@ -103,8 +103,8 @@ test('the held-weapon helpers know the knife (slot 2); the old names are aliases
   assert.deepEqual(PLAYER_STATE_FIELDS.find((f) => f[0] === 'meleeBuffer'), ['meleeBuffer', 'n', 0]);
   // downed (protocol 34, teammate revive) is appended after meleeBuffer, which ended the wire
   // since the protocol 31 purge took the old RISE downed: the wire order of every older field
-  // is kept, and the new field goes last.
-  assert.deepEqual(PLAYER_STATE_FIELDS.slice(-3).map((f) => f[0]), ['meleeBuffer', 'downed', 'perks'], 'appended: the wire order of every older field is kept');
+  // is kept, and the new field goes last (perks in 40, crouchDown in 42).
+  assert.deepEqual(PLAYER_STATE_FIELDS.slice(-4).map((f) => f[0]), ['meleeBuffer', 'downed', 'perks', 'crouchDown'], 'appended: the wire order of every older field is kept');
   s.meleeKind = MELEE_KIND.STAB;
   s.meleeTimer = 0.4;
   s.meleeBuffer = MELEE_KIND.SLASH + 1;

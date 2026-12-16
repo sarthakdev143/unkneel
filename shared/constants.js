@@ -86,8 +86,11 @@ export const GAME_VERSION = '1.0.0';
  *     from 39's layout byte (unchanged); the mode itself ships behind ENABLE_GRAVEYARD.
  * 41: Graveyard joins Quick Play (4.2 `quickPlay` mode `zombies` validates; a fifth pool) and
  *     the Home picker (HOME_MODES), still refused at room creation unless ENABLE_GRAVEYARD.
+ * 42: the crouch-down discriminator (9.9 hitbox-sync): `crouchDown` joins PlayerState (76 wire
+ *     elements) and PFLAG.CROUCH_DOWN (16384) — a crouch that began from a run: pressed with no move
+ *     button held at a ground speed of at least CROUCH_SPEED, latched while crouchT > 0.
  */
-export const PROTOCOL_VERSION = 41;
+export const PROTOCOL_VERSION = 42;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -707,6 +710,7 @@ export const PFLAG = Object.freeze({
   MELEE: 2048, // knife swing in progress
   STAB: 4096, // ... and it is a stab (meleeKind STAB): others can show the stab from its first tick
   DOWNED: 8192, // teammate revive (6.4): on the knees with the sidearm (PlayerState.downed)
+  CROUCH_DOWN: 16384, // a crouch begun from a run (PlayerState.crouchDown; 9.9 hitbox-sync)
 });
 export const FIRING_FLAG_MS = 150;
 

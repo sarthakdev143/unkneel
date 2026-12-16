@@ -102,6 +102,9 @@ export const PLAYER_STATE_FIELDS = Object.freeze([
   // Teammate revive (CONTRACT 6.4): on the knees with the sidearm. Only the server sets or clears it; the sim reads it (5.4 rule 2a).
   ['downed', 'b', false],
   ['perks', 'n', 0],
+  // Hitbox-sync (9.9): the crouch began from a run (movement.js): the drawn head takes the hit
+  // sphere's offset at once instead of waiting out a crouch-walk's ease. Latched while crouchT > 0.
+  ['crouchDown', 'b', false],
 ]);
 
 /** @param {number} [id] @returns {PlayerState} a dead, zeroed state with the default loadout */
@@ -422,6 +425,7 @@ export function playerFlags(s, firing) {
   if (s.equipPhase === EQUIP_PHASE.COOK || s.equipPhase === EQUIP_PHASE.WINDUP) f |= PFLAG.EQUIP;
   if (s.meleeTimer > 0) f |= s.meleeKind === MELEE_KIND.STAB ? PFLAG.MELEE | PFLAG.STAB : PFLAG.MELEE;
   if (s.downed) f |= PFLAG.DOWNED;
+  if (s.crouchDown) f |= PFLAG.CROUCH_DOWN;
   return f;
 }
 

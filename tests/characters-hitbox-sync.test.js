@@ -6,19 +6,25 @@
 // interpolated). Before this the drawn head trailed the sphere by up to 25 cm for half a second after a crouch
 // or a down, and 52 of 792 shots at the visible head scored a body hit or a miss. The correction must not put a
 // knee through the floor, lift a foot off it, pop a bone or a hip harder than main, or touch a slide or a
-// crouch-walk: those keep main's pose (their head off the sphere is a known mismatch, CONTRACT 9.9). Pure
-// three.js maths.
+// crouch-walk: those keep main's pose (their head off the sphere is a known mismatch, CONTRACT 9.9). A down
+// from a run takes the wire's PFLAG.CROUCH_DOWN (sim `crouchDown`: crouch pressed with no move button held,
+// at speed) so its drawn head takes the sphere's offset at once, held to the measured floor's bound (BOUND_DOWN).
+// Pure three.js maths, plus one stepPlayer check of the discriminator's rule.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { PFLAG, MOVE, TEAM, ZONE, SNAPSHOT_EVERY, DT as TICK } from '../shared/constants.js';
+import { PFLAG, MOVE, TEAM, ZONE, SNAPSHOT_EVERY, DT as TICK, BUTTON } from '../shared/constants.js';
 import { headHeight } from '../shared/pose.js';
 import { rayVsPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
 import { createSoldier } from '../client/src/models/character/soldier.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
 import { createWeaponRack } from '../client/src/models/character/weaponRack.js';
 import { B, FOOT, BONE_COUNT } from '../client/src/models/character/rig.js';
+import { MapBuilder } from '../shared/maps/builder.js';
+import { createWorld } from '../shared/sim/world.js';
+import { stepPlayer, createSimOut, resetSimOut, createInputCmd } from '../shared/sim/playerSim.js';
+import { createPlayerState, resetForSpawn, playerFlags } from '../shared/playerState.js';
 
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
 const C = PFLAG.CROUCHED;
@@ -30,6 +36,14 @@ const CW = MOVE.CROUCH_SPEED;
 const env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null) };
 /** The bound: the drawn head's centre (the `head` anchor) within this of the hit sphere's centre. */
 const BOUND = 0.08;
+/**
+ * Down from a run (9.9): the wire's PFLAG.CROUCH_DOWN opens the crouch-walk gate at once, but the back
+ * foot is left up to 48 cm behind by the run, its leg at full stretch, and the head offset can only sit
+ * on the pelvis (never past the standing hips): the floor is what that leg's reach leaves, 10.1 to 11.4 cm
+ * (2026-12-16: 10.1/11.1/10.8 from 2.4 m/s and 11.4/10.0/10.7 from 4.6 m/s at 30/60/144 fps; oracle with
+ * the gate forced from the first crouched frame 8.7-11.1 and 6.2-11.4). 12 cm = that floor + margin.
+ */
+const BOUND_DOWN = 0.12;
 /** No knee joint lower than this (main's lowest in a kneel is 2.2 cm). */
 const KNEE_FLOOR = 0.02;
 /** Heel and ball of a planted foot: no deeper than this. The kneel's curled-under back toes sink 5.1 cm on main: TOE_FLOOR. */
@@ -43,20 +57,14 @@ const STANCE = PFLAG.CROUCHED | PFLAG.SLIDING;
 
 /**
  * Scenarios: { name, phases: [[seconds, flags, speed m/s (-1: a slide's decaying speed), direction deg (0 ahead,
- * 90 right)]...], bound, todo }. The velocity goes toward each phase's at ACCEL_GROUND, as the sim's does. bound null:
- * a crouch-walk, held to main's pose instead (its lean keeps the head off the sphere on main too). todo: the head
- * bound is an open gap, reported (not failed) with its numbers; the knees and feet are still held.
+ * 90 right)]...], bound }. The velocity goes toward each phase's at ACCEL_GROUND, as the sim's does; speed 0 is
+ * no move button held. bound null: a crouch-walk, held to main's pose instead (its lean keeps the head off the
+ * sphere on main too). The knees and feet are held on every scenario.
  */
-const FROM_RUN_TODO =
-  'open (CONTRACT 9.9): going down from a run the back foot is where the run left it (up to 48 cm behind), its knee ' +
-  'reaches the floor before the hips reach the sphere: 10.4 to 12.1 cm for ~0.1 s; after 0.3 s 4.7 to 6.2 cm from ' +
-  '2.4 m/s, 9.4 to 11.4 cm from 4.6 m/s (main 8.5 to 25). Measured 2026-12-12: the limiter is the crouch-walk gate ' +
-  '(walkG eases at 2/s), not the knee: opening it reaches 5.5 to 7.8 cm but pops the crouch-walk seams (28.5 vs 19.7 ' +
-  'deg); what is missing is a discriminator between a down and a crouch-walk onset, which the wire does not carry';
 const SCENARIOS = [
   { name: 'crouch, stand, down, rise (still)', phases: [[1.0, 0, 0], [0.8, C, 0], [0.8, 0, 0], [1.0, DOWN, 0], [0.8, 0, 0]], bound: BOUND },
-  { name: 'down from a 2.4 run', phases: [[1.0, 0, 2.4], [1.2, DOWN, 0], [0.8, 0, 0]], bound: BOUND, todo: FROM_RUN_TODO },
-  { name: 'down from a 4.6 run', phases: [[1.0, 0, MOVE.WALK_SPEED], [1.2, DOWN, 0]], bound: BOUND, todo: FROM_RUN_TODO },
+  { name: 'down from a 2.4 run', phases: [[1.0, 0, 2.4], [1.2, DOWN, 0], [0.8, 0, 0]], bound: BOUND_DOWN },
+  { name: 'down from a 4.6 run', phases: [[1.0, 0, MOVE.WALK_SPEED], [1.2, DOWN, 0]], bound: BOUND_DOWN },
   { name: 'slide into a crouch', phases: [[0.8, PFLAG.SPRINTING, MOVE.SPRINT_SPEED], [MOVE.SLIDE_TIME, SLIDE, -1], [1.0, C, 0]], bound: BOUND },
 ];
 for (const deg of [0, 45, 90, 135, 180, 225, 270, 315]) {
@@ -99,6 +107,8 @@ function lastChange(ticks, tv) {
 function simulate(phases, parity) {
   const ticks = [];
   let crouchT = 0;
+  /** movement.js's crouchDown latch: set on a crouch flip from a run, cleared when crouchT reaches 0. */
+  let crouchDown = false;
   let x = 0;
   let z = 0;
   let vx = 0;
@@ -107,6 +117,8 @@ function simulate(phases, parity) {
     const n = Math.round(secs / TICK) + (p === 0 ? parity : 0);
     const a = (deg * Math.PI) / 180;
     for (let k = 0; k < n; k++) {
+      const wasCrouched = (ticks.length > 0 ? ticks[ticks.length - 1].flags : BASE) & PFLAG.CROUCHED;
+      const speedBefore = Math.sqrt(vx * vx + vz * vz); // the sim's stance section reads last tick's velocity
       if (speed < 0) {
         vx = 0;
         vz = -(MOVE.SLIDE_SPEED + (MOVE.SLIDE_END_SPEED - MOVE.SLIDE_SPEED) * (k / n));
@@ -125,11 +137,16 @@ function simulate(phases, parity) {
           vz += (dz / d) * step;
         }
       }
+      // movement.js: a crouch begun from a run — no move button held (speed 0 is the released stick),
+      // at or over CROUCH_SPEED, not sliding or downed — latches crouchDown while crouchT > 0
+      const crouched = (flags & PFLAG.CROUCHED) !== 0;
+      if (crouched && !wasCrouched && speed === 0 && (flags & (PFLAG.SLIDING | PFLAG.DOWNED)) === 0 && speedBefore >= MOVE.CROUCH_SPEED) crouchDown = true;
       // movement.js blendCrouch, on the tick
-      crouchT = flags & PFLAG.CROUCHED ? Math.min(1, crouchT + TICK / MOVE.CROUCH_TIME) : Math.max(0, crouchT - TICK / MOVE.CROUCH_TIME);
+      crouchT = crouched ? Math.min(1, crouchT + TICK / MOVE.CROUCH_TIME) : Math.max(0, crouchT - TICK / MOVE.CROUCH_TIME);
+      if (crouchT === 0) crouchDown = false;
       x += vx * TICK;
       z += vz * TICK;
-      ticks.push({ flags: BASE | flags, crouchT, x, z, vx, vz });
+      ticks.push({ flags: BASE | flags | (crouchDown ? PFLAG.CROUCH_DOWN : 0), crouchT, x, z, vx, vz });
     }
   });
   return ticks;
@@ -205,18 +222,9 @@ function held(f, phases) {
   return !(standing && moving && (f.since > 0.4 || f.tv < phases[0][0]));
 }
 
-for (const { name, phases, bound, todo } of SCENARIOS) {
+for (const { name, phases, bound } of SCENARIOS) {
   for (const fps of FPS) {
-    if (todo) {
-      test(`hitbox-sync: ${name} at ${fps} fps: head within ${bound * 100} cm of the sphere`, { todo }, () => {
-        let worst = 0;
-        for (const parity of [0, 1]) run(phases, fps, parity, (f) => {
-          if (held(f, phases)) worst = Math.max(worst, f.head.distanceTo(f.centre));
-        });
-        assert.ok(worst <= bound, `head ${(worst * 100).toFixed(1)} cm from the sphere`);
-      });
-    }
-    const what = bound && !todo ? `head within ${bound * 100} cm of the sphere, ` : '';
+    const what = bound ? `head within ${bound * 100} cm of the sphere, ` : '';
     test(`hitbox-sync: ${name} at ${fps} fps: ${what}no knee under ${KNEE_FLOOR * 100} cm, the feet on the floor`, () => {
       let worst = { d: 0, tv: 0, parity: 0 };
       let knee = { y: 9, tv: 0 };
@@ -236,7 +244,7 @@ for (const { name, phases, bound, todo } of SCENARIOS) {
         });
       }
       const wrong = [];
-      if (bound && !todo && worst.d > bound) wrong.push(`head ${(worst.d * 100).toFixed(1)} cm from the sphere at ${worst.tv.toFixed(3)} s (parity ${worst.parity})`);
+      if (bound && worst.d > bound) wrong.push(`head ${(worst.d * 100).toFixed(1)} cm from the sphere at ${worst.tv.toFixed(3)} s (parity ${worst.parity})`);
       if (knee.y < KNEE_FLOOR) wrong.push(`a knee joint ${(knee.y * 100).toFixed(1)} cm above the floor at ${knee.tv.toFixed(3)} s`);
       if (sole < SOLE_FLOOR) wrong.push(`a heel or ball ${(-sole * 100).toFixed(1)} cm under the floor`);
       if (toe < TOE_FLOOR) wrong.push(`a toe ${(-toe * 100).toFixed(1)} cm under the floor`);
@@ -384,8 +392,8 @@ test('hitbox-sync: a shot at the visible head scores HEAD on every held frame of
   const misses = [];
   let shots = 0;
   let exit = 0;
-  for (const { name, phases, bound, todo } of SCENARIOS) {
-    if (!bound || todo) continue; // the down-from-a-run gap is already reported as todo above (its head is off the sphere for ~0.1 s)
+  for (const { name, phases, bound } of SCENARIOS) {
+    if (!bound) continue; // a crouch-walk keeps main's pose (a known mismatch, its lean)
     for (const fps of FPS) {
       for (const parity of [0, 1]) {
         run(phases, fps, parity, (f) => {
@@ -418,4 +426,91 @@ test('hitbox-sync: a shot at the visible head scores HEAD on every held frame of
   assert.equal(misses.length, 0, `${misses.length}/${shots} shots at the drawn head did not score HEAD: ${misses.slice(0, 8).join(', ')}`);
   // the slide's own ease-out (its first SLIDE_EXIT): 12 miss here, 28 on main
   assert.ok(exit <= 24, `${exit} shots missed in the frames a slide eases out`);
+});
+
+test('hitbox-sync: CROUCH_DOWN is a crouch begun from a run (no move button held, at speed), latched while crouchT > 0', () => {
+  const b = new MapBuilder({ id: 'crouchdown', name: 'Crouch Down' });
+  b.bounds([-50, -0.5, -50], [50, 30, 50]);
+  b.ground('concrete');
+  const world = createWorld(b.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false }));
+  const out = createSimOut();
+  const cmd = createInputCmd();
+  const fresh = () => {
+    const s = resetForSpawn(createPlayerState(7), 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+    s.spawnProt = 0;
+    s.switchTimer = 0;
+    s.prevButtons = 0;
+    return s;
+  };
+  const step = (s, buttons, n = 1) => {
+    for (let i = 0; i < n; i++) {
+      cmd.seq++;
+      cmd.buttons = buttons;
+      resetSimOut(out);
+      stepPlayer(s, cmd, world, TICK, out);
+    }
+  };
+  const bit = (s) => (playerFlags(s, false) & PFLAG.CROUCH_DOWN) !== 0;
+  const speed = (s) => Math.hypot(s.vx, s.vz);
+
+  // Down from a run: release everything, press crouch. The flip at exactly CROUCH_SPEED is still a run.
+  for (const run of [MOVE.CROUCH_SPEED, MOVE.WALK_SPEED]) {
+    const s = fresh();
+    step(s, BUTTON.FORWARD, 40);
+    s.vx = 0;
+    s.vz = -run; // a run at the exact speed (the velocity the flip tick reads)
+    step(s, BUTTON.CROUCH);
+    assert.equal(s.crouched, true);
+    assert.equal(s.crouchDown, true, `a crouch from a ${run} m/s run is a down`);
+    assert.ok(bit(s) && (s.crouchT > 0));
+    // latched while crouchT > 0 (crouch let go: the blend runs out, then the bit clears)
+    let latched = 0;
+    while (s.crouchT > 0) {
+      assert.equal(bit(s), true, 'latched while crouchT > 0');
+      latched++;
+      step(s, 0);
+    }
+    assert.ok(latched > 0 && latched <= Math.ceil(MOVE.CROUCH_TIME / TICK) + 1);
+    assert.equal(s.crouchDown, false, 'cleared at crouchT 0');
+    assert.equal(bit(s), false);
+  }
+  // Just under CROUCH_SPEED: a nearly stopped player crouching is no down.
+  {
+    const s = fresh();
+    step(s, BUTTON.FORWARD, 40);
+    s.vx = 0;
+    s.vz = -(MOVE.CROUCH_SPEED * 0.99);
+    step(s, BUTTON.CROUCH);
+    assert.equal(s.crouched, true);
+    assert.equal(s.crouchDown, false);
+  }
+
+  // A crouch-walk onset: crouch pressed while a move button is held. Never a down.
+  {
+    const s = fresh();
+    step(s, BUTTON.FORWARD, 40);
+    for (let i = 0; i < 30; i++) {
+      step(s, BUTTON.FORWARD | BUTTON.CROUCH);
+      assert.equal(bit(s), false, 'crouch-walk onset is not a down');
+    }
+  }
+
+  // A stop, then a crouch: no speed. Not a down.
+  {
+    const s = fresh();
+    step(s, BUTTON.FORWARD, 40);
+    step(s, 0, 12);
+    assert.ok(speed(s) < 0.5);
+    step(s, BUTTON.CROUCH);
+    assert.equal(s.crouchDown, false);
+  }
+
+  // A slide: crouch pressed while sprinting. Not a down.
+  {
+    const s = fresh();
+    step(s, BUTTON.FORWARD | BUTTON.SPRINT, 40);
+    step(s, BUTTON.FORWARD | BUTTON.SPRINT | BUTTON.CROUCH);
+    assert.equal(s.sliding, true);
+    assert.equal(s.crouchDown, false);
+  }
 });

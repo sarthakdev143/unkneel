@@ -86,6 +86,10 @@
 // Waves 2-3 (demolitionSiteIndex's helpers in shared/constants, in BUILD_ID); rewritten with
 // KNIFE_GOLDEN=write, every stream hash, the melee numbers and the events came out as before
 // (leaf-diff: buildId alone; the cam kept as main's snapshot).
+// 2026-12-16 (hitbox-sync, PROTOCOL 42): `buildId` and the `pred`/`server` streams again
+// (PlayerState.crouchDown appended: 76 wire elements); rewritten with KNIFE_GOLDEN=write, every
+// other stream hash, the melee numbers and the events came out as before (leaf-diff: buildId,
+// pred and server alone).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

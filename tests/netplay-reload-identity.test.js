@@ -87,6 +87,10 @@
 // Waves 2-3 (demolitionSiteIndex's helpers in shared/constants, in BUILD_ID); rewritten with
 // RELOAD_GOLDEN=write, every stream hash, the ammo and the events came out as before (leaf-diff:
 // buildId alone).
+// 2026-12-16 (hitbox-sync, PROTOCOL 42): `buildId`, `protocol` and the `pred`/`server` streams again
+// (PlayerState.crouchDown appended: 76 wire elements); rewritten with RELOAD_GOLDEN=write, the sent
+// bytes, the aim, the ammo and the events came out as before (leaf-diff: buildId, protocol, pred
+// and server alone).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

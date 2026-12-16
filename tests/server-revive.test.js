@@ -74,9 +74,10 @@ test('modes: revive is on in Classic, Demolition and Stronghold, off in Deathmat
   assert.ok(!deathmatch.revive);
 });
 
-test('wire: downed is the 74th PlayerState field and round-trips; down/revived are events 33/34', () => {
-  assert.equal(PLAYER_STATE_FIELDS.at(-2)[0], 'downed', 'downed is second-to-last since protocol 34 (perks appended it in 40)');
-  assert.equal(PLAYER_STATE_WIRE_LENGTH, 75);
+test('wire: downed stays before perks and crouchDown (protocol 42); round-trips; down/revived are events 33/34', () => {
+  assert.equal(PLAYER_STATE_FIELDS.at(-3)[0], 'downed', 'downed since protocol 34; perks appended in 40, crouchDown in 42');
+  assert.equal(PLAYER_STATE_FIELDS.at(-1)[0], 'crouchDown');
+  assert.equal(PLAYER_STATE_WIRE_LENGTH, 76);
   const s = createPlayerState(3);
   s.downed = true;
   const back = unpackPlayerState(packPlayerState(s));

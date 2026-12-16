@@ -254,6 +254,8 @@ function blendCrouch(state, dt) {
   } else if (state.crouchT > 0) {
     state.crouchT = state.crouchT - blend > TIMER_EPS ? state.crouchT - blend : 0;
   }
+  // The crouch-down latch (9.9 hitbox-sync) lasts exactly as long as the crouch blend runs.
+  if (state.crouchT === 0) state.crouchDown = false;
 }
 
 /**
@@ -335,7 +337,7 @@ function clampLean(state, world, lean) {
 /**
  * Advance one player's movement by one tick. Reads cmd.buttons / cmd.yaw and
  * state.prevButtons (edges); writes position, velocity, onGround, crouched,
- * crouchT, lean, sprinting, tacSprinting, sliding + slide fields, mantle fields,
+ * crouchT, crouchDown (9.9 hitbox-sync), lean, sprinting, tacSprinting, sliding + slide fields, mantle fields,
  * the stamina pool (stamina, staminaDelay, winded), fallPeakY, airTime, stepDist,
  * groundSurface. Sets out.jumped / landed / landSpeed / fallDamage /
  * slideStart / slideEnd / footstep / footstepSurface / footstepKind / stepY
@@ -446,6 +448,7 @@ export function stepMovement(state, cmd, world, dt, out) {
   }
 
   // ---- stance -------------------------------------------------------------
+  const wasCrouched = state.crouched;
   // canStand is asked at most once per tick (0 = unknown, 1 = yes, 2 = no).
   let standRoom = 0;
   if (state.downed) state.crouched = true;
@@ -455,6 +458,16 @@ export function stepMovement(state, cmd, world, dt, out) {
     standRoom = canStand(state, world) ? 1 : 2;
     if (standRoom === 1) state.crouched = false;
   }
+  // Crouch down (9.9 hitbox-sync): a crouch begun from a run — pressed with no move button held,
+  // at a ground speed of at least CROUCH_SPEED (a run at the crouch-walk's own speed is still a run;
+  // a crouch-walk has a move button held). Latched in crouchDown while crouchT > 0 (blendCrouch
+  // clears it): the wire's PFLAG.CROUCH_DOWN tells the drawn head to take the hit sphere's offset
+  // at once rather than wait out the crouch-walk's ease.
+  if (
+    state.crouched && !wasCrouched && wasGround && !state.sliding && !state.downed &&
+    (b & (BUTTON.FORWARD | BUTTON.BACK | BUTTON.LEFT | BUTTON.RIGHT)) === 0 &&
+    state.vx * state.vx + state.vz * state.vz >= MOVE.CROUCH_SPEED * MOVE.CROUCH_SPEED
+  ) state.crouchDown = true;
 
   // ---- jump ---------------------------------------------------------------
   let jumped = false;

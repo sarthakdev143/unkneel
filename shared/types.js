@@ -529,6 +529,7 @@
  * @property {number} meleeBuffer     a melee press remembered during the cooldown, after the strike (5.3 rule 3): 0 none, else MELEE_KIND.* + 1
  * @property {boolean} downed         prone with slot 1; only the server drops, revives or finishes
  * @property {number} perks           server-issued PERK_BIT mask, zero outside Graveyard
+ * @property {boolean} crouchDown     9.9 hitbox-sync: the crouch began from a run (movement.js), latched while crouchT > 0 (PFLAG.CROUCH_DOWN)
  */
 /**
  * @typedef {Object} ShotAction  one trigger pull (all pellets)

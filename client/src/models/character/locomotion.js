@@ -482,8 +482,12 @@ export class Locomotion {
     const notWalk = ((S.flags | S.flagsNext) & PFLAG.SLIDING) !== 0;
     // (nor is the gait a slide's last speed starts: a walk only SLIDE_SETTLE s after the slide)
     this.sinceSlide = (S.flags & PFLAG.SLIDING) !== 0 ? 0 : this.sinceSlide + dt;
-    const gaitW = notWalk || this.sinceSlide < SLIDE_SETTLE ? 0 : this.run;
-    const lean = notWalk ? 0 : S.crouch * (1 - this.kneelDown);
+    // Crouch down (9.9 hitbox-sync): the sim's CROUCH_DOWN says the crouch began from a run (pressed
+    // with no move button held, at speed), so there is no crouch-walk to defer to: the gate opens
+    // and the walk's weight goes at once, as for a downed body. Latched while the sim's crouchT > 0.
+    const down = ((S.flags | S.flagsNext) & PFLAG.CROUCH_DOWN) !== 0;
+    const gaitW = notWalk || down || this.sinceSlide < SLIDE_SETTLE ? 0 : this.run;
+    const lean = notWalk || down ? 0 : S.crouch * (1 - this.kneelDown);
     const held = this.walkW < lean ? this.walkW : lean;
     this.walkW = gaitW > held ? gaitW : held;
     // a posed view holds the head on its sphere through a crouch-walk (its lean is in the target), coming in as the
@@ -493,7 +497,7 @@ export class Locomotion {
     // (a view with the posture offset holds the head on its sphere through the walk too: the lean is in the target)
     // A downed body falls prone at once: no ease (the crouch-walk gate is what held the head
     // off its sphere for ~0.1 s on a down-from-a-run; S.down is the discriminator it lacked).
-    this.walkG = notWalk || (S.down || 0) > 0.5 ? 1 : gate > this.walkG + ease ? this.walkG + ease : gate < this.walkG - ease ? this.walkG - ease : gate;
+    this.walkG = notWalk || down || (S.down || 0) > 0.5 ? 1 : gate > this.walkG + ease ? this.walkG + ease : gate < this.walkG - ease ? this.walkG - ease : gate;
     w = this.headW * (1 - S.slideIn);
     // This frame's head before any offset: last frame's head on the pelvis, on this frame's pelvis (with last frame's
     // reach drop). The offset relaxes, then takes whatever of that is past the tolerance, held inside the stance

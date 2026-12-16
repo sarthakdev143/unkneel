@@ -33,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 41, '41: Graveyard Quick Play and the welcome.graveyard flag (CONTRACT 4.2)');
+  assert.equal(PROTOCOL_VERSION, 42, '42: crouchDown in self and PFLAG.CROUCH_DOWN (CONTRACT 9.9); 41 was Graveyard Quick Play');
   for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
   assert.equal(S2C.PROFILE, 'profile');
   assert.equal(S2C.PROGRESS, 'progress');
@@ -156,6 +156,16 @@ test('a stab in progress is PFLAG.STAB in the public flags, from its first tick 
   }
 });
 
+test('a crouch begun from a run is PFLAG.CROUCH_DOWN (bit 14), carried in the public flags', () => {
+  const s = resetForSpawn(createPlayerState(4), 0, 0, 0, 0, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
+  const flags = () => unpackPublicPlayer(packPublicFromState(s, playerFlags(s, false))).flags;
+  assert.equal(PFLAG.CROUCH_DOWN, 16384);
+  assert.equal(flags() & PFLAG.CROUCH_DOWN, 0, 'not crouched down');
+  s.crouchDown = true;
+  assert.equal(flags() & PFLAG.CROUCH_DOWN, PFLAG.CROUCH_DOWN);
+  for (const [k, v] of Object.entries(PFLAG)) if (k !== 'CROUCH_DOWN') assert.equal(v & PFLAG.CROUCH_DOWN, 0, `of its own (${k})`);
+});
+
 test('PlayerState packing is exact (reconciliation depends on it)', () => {
   for (let seed = 1; seed <= 50; seed++) {
     const s = randomState(seed);
@@ -178,17 +188,19 @@ test('PlayerState packing is exact (reconciliation depends on it)', () => {
   // Protocol 31: RISE's downed (last, 74) is gone (73).
   // Protocol 34: teammate revive's downed returns, last (74).
   // Protocol 40: perks appended after downed (75).
-  assert.equal(PLAYER_STATE_WIRE_LENGTH, 75);
+  // Protocol 42: crouchDown appended after perks (76).
+  assert.equal(PLAYER_STATE_WIRE_LENGTH, 76);
   const leaned = createPlayerState(4);
   leaned.lean = 0.4375;
   assert.equal(unpackPlayerState(JSON.parse(JSON.stringify(packPlayerState(leaned)))).lean, 0.4375, 'the lean survives the self round trip exactly');
   const buffered = createPlayerState(3);
   buffered.meleeBuffer = MELEE_KIND.STAB + 1;
   const wire = packPlayerState(buffered);
-  // meleeBuffer stays where protocol 4 put it; downed is second-to-last since protocol 34, perks last since 40.
-  assert.equal(wire[PLAYER_STATE_WIRE_LENGTH - 3], MELEE_KIND.STAB + 1);
-  assert.equal(wire[PLAYER_STATE_WIRE_LENGTH - 2], 0, 'downed, unset here');
-  assert.equal(wire[PLAYER_STATE_WIRE_LENGTH - 1], 0, 'perks, unset here');
+  // meleeBuffer stays where protocol 4 put it; downed is third-to-last since protocol 34, perks second-to-last since 40, crouchDown last since 42.
+  assert.equal(wire[PLAYER_STATE_WIRE_LENGTH - 4], MELEE_KIND.STAB + 1);
+  assert.equal(wire[PLAYER_STATE_WIRE_LENGTH - 3], 0, 'downed, unset here');
+  assert.equal(wire[PLAYER_STATE_WIRE_LENGTH - 2], 0, 'perks, unset here');
+  assert.equal(wire[PLAYER_STATE_WIRE_LENGTH - 1], 0, 'crouchDown, unset here');
   assert.equal(unpackPlayerState(JSON.parse(JSON.stringify(wire))).meleeBuffer, MELEE_KIND.STAB + 1);
 });
 
