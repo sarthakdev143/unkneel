@@ -7,6 +7,12 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { parseEstablished, createGuard, GUARD_HOLD_MS, parseSteps } from '../tools/load-test.mjs';
 
+test('Tier 5.6: the polish-era check scripts are gone (their passes are baseline behaviour now)', () => {
+  for (const name of ['polish-2-check.mjs', 'polish-3-check.mjs', 'polish-4-check.mjs', 'ux-3-check.mjs']) {
+    assert.equal(existsSync(new URL(`../tools/${name}`, import.meta.url)), false, `${name} deleted`);
+  }
+});
+
 test('Tier 5.6: the duplicate loadtest.mjs is gone; load-test.mjs is the one capacity test', () => {
   assert.equal(existsSync(new URL('../tools/loadtest.mjs', import.meta.url)), false, 'tools/loadtest.mjs deleted');
   assert.equal(existsSync(new URL('../tools/load-test.mjs', import.meta.url)), true, 'tools/load-test.mjs stays');
