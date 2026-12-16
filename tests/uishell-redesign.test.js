@@ -268,7 +268,7 @@ test('cycler: a value with ‹ › on a tile; steps through its options, stops a
   });
 });
 
-test('cycler: a count shows − and +, and keys.js leaves Left / Right to it', async () => {
+test('cycler: a count shows − and +', async () => {
   await withControlsDom(async (dom) => {
     const { cycler } = await import('../client/src/ui/shell/controls.js');
     const c = cycler({ label: 'Bots', count: true, options: [0, 1, 2].map((n) => ({ value: n, label: String(n) })), value: 0 });
@@ -279,7 +279,6 @@ test('cycler: a count shows − and +, and keys.js leaves Left / Right to it', a
     plus.fire('click');
     assert.equal(dom.byClass(c.el, 'bl-cycler__value').textContent, '1');
   });
-  assert.match(read('client/src/ui/shell/keys.js'), /OWN_HORIZONTAL = [^;]*\.bl-cycler/);
 });
 
 // --------------------------------------------------------------- the menu ---
@@ -343,23 +342,25 @@ const GUEST = { kind: 'guest', name: 'Vik', level: 2, xp: 900, into: 100, need: 
     { id: 'w1', period: 'weekly', label: 'Get 150 kills', progress: 3, target: 150, xp: 3000, done: false, endsAt: Date.now() + 86400e3 },
   ] };
 
-async function menuFixture({ profile = GUEST, status = 'open', loadout, config = { google: '', support: '' } } = {}) {
+async function menuFixture({ profile = GUEST, status = 'open', loadout, config = { google: '', support: '' }, session } = {}) {
   const { createMenuScreen } = await import('../client/src/ui/shell/screenMenu.js');
   const { createEventBus } = await import('../shared/events.js');
   const events = createEventBus();
   const opened = [];
+  const sounds = [];
   const ctx = {
     events,
     settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined) },
     params: {},
+    session,
     net: { getStatus: () => status, getPing: () => 20 },
     input: { getBindings: () => [] },
     game: { getProfile: () => profile, getAccountConfig: () => config, getAccountStatus: () => ({ status: 'guest' }), ...(loadout ? { getLoadout: () => loadout } : {}) },
   };
-  const shell = { sound() {}, toast() {}, openPanel: (p) => opened.push(p), isJoinDismissed: () => false };
+  const shell = { sound: (id) => sounds.push(id), toast() {}, openPanel: (p) => opened.push(p), isJoinDismissed: () => false };
   const screen = createMenuScreen(ctx, shell);
   screen.show();
-  return { screen, ctx, events, opened };
+  return { screen, ctx, events, opened, sounds };
 }
 
 /**
@@ -542,25 +543,99 @@ test('menu: the arrows cross from the grid to the corner and back, in the captur
 
 // The pad and the keys walk Home through these mechanisms; the real browser run is
 // tools/nav-check-home-lobby.mjs and the keys.js walk is tests/uishell-home-lobby-v3.
-test('menu keys: one capture-phase walk of the screen as drawn; no text field on Home to trap a pad', () => {
+test('menu keys: no text field on Home to trap a pad; a disabled control is stepped over; Esc cancels a search with the ✕\'s sound', domOpts, async () => {
+  await withScreenDom(async (dom) => {
+    const { screen } = await menuFixture();
+    assert.equal(screen.el.querySelectorAll('input').length, 0, 'Home has no field (the callsign is edited in Profile)');
+    assert.equal(screen.el.querySelectorAll('textarea').length, 0);
+    // Offline there is nothing to step back from on Home: Esc is the cancel, with the ✕'s sound.
+    const off = await menuFixture({ session: { offline: true } });
+    assert.equal(off.screen.onEscape(), true);
+    assert.deepEqual(off.sounds, ['back']);
+    // Finding a match disables Training: the arrows step over a disabled control, never land on it.
+    const byId = (id) => screen.el.querySelectorAll('button').find((b) => b.dataset.id === id);
+    const play = byId('play');
+    const challenges = byId('challenges');
+    const training = byId('training');
+    play.focus();
+    play.fire('click');
+    assert.equal(training.disabled, true, 'Training waits while a match is found');
+    challenges.focus();
+    screen.el.fire('keydown', { key: 'ArrowDown', target: challenges });
+    assert.notEqual(dom.document.activeElement, training, 'never the disabled control');
+    assert.equal(dom.document.activeElement, challenges, 'the walk stays on the last enabled one');
+  });
+});
+
+// The one mechanism a fake DOM cannot show (it has no capture phase): the walk is registered on the
+// screen in the capture phase, before any control's own handler. The real walk is
+// tools/nav-check-home-lobby.mjs.
+test('menu keys: the walk is registered in the capture phase', () => {
   const src = read('client/src/ui/shell/screenMenu.js');
-  assert.doesNotMatch(src, /textField\(/, 'Home has no field (the callsign is edited in Profile)');
   assert.match(src, /shell\.sound\('hover'\);\n\s*\}, true\);/, 'in the capture phase');
-  assert.match(src, /while \(next && next\.disabled\) next = neighbour\(next, e\.key\);/, 'a disabled control is stepped over, never a dead end');
-  // A search, or Training opening (training-inline): one step back, the ✕'s sound (behaviour: uishell-home-lobby-v3).
-  assert.match(src, /onEscape\(\) \{\s*if \(finding \|\| ctx\.session\?\.offline\) \{\s*shell\.sound\('back'\);\s*cancelFinding\(\);/, 'Esc (B) cancels a search, with the ✕\'s sound (polish 3)');
 });
 
 // Review of phase 1 (2026-11-19): a gamepad was trapped in the code field, Profile was off the
-// arrow walk and the lobby opened on Leave room. The behaviour is checked in a real browser by
-// tools/nav-check-home-lobby.mjs (keys and the pad's synthetic keydowns) and through keys.js in
-// tests/uishell-home-lobby-v3; these pin the mechanisms they rely on.
-test('keys: Tab steps on from a field outside the Tab order, Left / Right step past text fields, views name their first control', () => {
-  const src = read('client/src/ui/shell/keys.js');
-  assert.match(src, /area\.contains\(active\)\) next = stepFrom\(list, active, e\.shiftKey\)/, 'Tab from a tabindex -1 field goes on in document order');
-  assert.match(src, /axis === 'h' \? focusables\(group\)\.filter\(\(x\) => x === el \|\| !ownsCaret\(x\)\)/, 'the Left / Right walk skips text fields');
-  assert.match(src, /querySelector\('\[data-nav-first\]'\)/, 'a view may name the control it opens on');
-  const lobby = read('client/src/ui/shell/screenLobby.js');
-  assert.match(lobby, /if \(b === main\) b\.dataset\.navFirst = ''/, 'the lobby opens on its main action (START, READY or JOIN MATCH), not Leave room');
-  assert.match(lobby, /h\('section\.sh-lobby__col\.sh-block', \{[^}]*data: \{ nav: 'v' \}/, 'the room column is one Up / Down walk, Leave room its last line');
+// arrow walk and the lobby opened on Leave room. The lobby's first control and its room column are
+// checked through the real keys.js walk in tests/uishell-home-lobby-v3; the keys themselves here:
+test('keys: Tab steps on from a field outside the Tab order, Left / Right step past text fields, a cycler keeps Left / Right, views name their first control', domOpts, async () => {
+  const { installDom } = await import('./support/v3dom.js');
+  const { createKeys } = await import('../client/src/ui/shell/keys.js');
+  const dom = installDom();
+  const el = (tag) => dom.doc.createElement(tag);
+  const button = () => el('button');
+  const root = el('div');
+  // A Left / Right row with a text field kept out of the Tab order (tabindex -1) between two buttons.
+  const row = el('div');
+  row.setAttribute('data-nav', 'h');
+  const first = button();
+  const field = el('input');
+  field.type = 'text';
+  field.setAttribute('tabindex', '-1');
+  const second = button();
+  const typed = el('input');
+  typed.type = 'text';
+  const third = button();
+  row.append(first, field, second, typed, third);
+  // A row holding a cycler (it steps its own value with Left / Right) and another control after it.
+  const crow = el('div');
+  crow.setAttribute('data-nav', 'h');
+  const cycler = el('span');
+  cycler.classList.add('bl-cycler');
+  const cPrev = button();
+  const cNext = button();
+  cycler.append(cPrev, cNext);
+  const after = button();
+  crow.append(cycler, after);
+  // A view that names the control it opens on.
+  const vrow = el('div');
+  vrow.setAttribute('data-nav', 'v');
+  const a = button();
+  const b = button();
+  b.setAttribute('data-nav-first', '');
+  vrow.append(a, b);
+  root.append(row, crow, vrow);
+  dom.doc.body.append(root);
+  const keys = createKeys({ roots: [root], scope: () => root, onEscape: () => false, onMove() {} });
+  keys.setActive(true);
+  try {
+    first.focus();
+    dom.key('ArrowRight');
+    assert.equal(dom.doc.activeElement, second, 'past the text field rather than into it');
+    dom.key('ArrowRight');
+    assert.equal(dom.doc.activeElement, third, 'past a focusable text field too');
+    cPrev.focus();
+    const kept = dom.key('ArrowRight');
+    assert.equal(dom.doc.activeElement, cPrev, 'the cycler keeps Left / Right for itself');
+    assert.equal(kept.defaultPrevented, false);
+    field.focus();
+    dom.key('Tab');
+    assert.equal(dom.doc.activeElement, second, 'Tab from a tabindex -1 field goes on in document order');
+    dom.doc.activeElement.blur();
+    dom.key('ArrowDown');
+    assert.equal(dom.doc.activeElement, b, 'the view opens on its named first control');
+  } finally {
+    keys.dispose();
+    dom.restore();
+  }
 });

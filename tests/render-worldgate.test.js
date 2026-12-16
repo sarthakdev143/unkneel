@@ -1,11 +1,14 @@
 // The world is not drawn behind an opaque shell screen (shared/screens.js, client/src/render/worldGate.js,
 // CONTRACT 9.4 setWorldVisible, 9.12): which screens cover the canvas, what each app state shows,
 // and the engine's gate (warm-up frames after a world load while hidden, back at once when shown).
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { OPAQUE_SCREENS, worldVisibleUnder, worldVisibleInState } from '../shared/screens.js';
 import { createWorldGate, WORLD_WARM_FRAMES } from '../client/src/render/worldGate.js';
+
+const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
 test('screens: menu, lobby, loading and post-match cover the canvas; a match and the disconnected overlay do not', () => {
   assert.deepEqual([...OPAQUE_SCREENS].sort(), ['loading', 'lobby', 'menu', 'postmatch']);
@@ -114,8 +117,77 @@ test('world gate: warmFrames(n) draws n frames behind the screen and resolves on
   assert.equal(shown, true);
 });
 
-// The two ends of the signal, pinned in their sources: the shell's root screens do not load in Node
-// (their modules import CSS), and render() needs a WebGL context.
+// The shell's end of the signal, on the shell itself: which screens cover the canvas, and when the
+// engine is told (the state changes, not every frame; after the new screen is up).
+test('the shell tells the engine on every root screen change, after the new screen is up, and shows the world when it goes', opts, async () => {
+  const { installDom } = await import('./support/v3dom.js');
+  const { EV, createEventBus } = await import('../shared/events.js');
+  const { createShell } = await import('../client/src/ui/shell/index.js');
+  const dom = installDom();
+  const events = createEventBus();
+  let state = 'menu';
+  const shellLayer = dom.doc.createElement('div');
+  const overlay = dom.doc.createElement('div');
+  dom.doc.body.append(shellLayer, overlay);
+  // What the engine is told, and what stood on screen at that moment.
+  const told = [];
+  const host = () => shellLayer.querySelector('.sh-screens');
+  const ctx = {
+    events,
+    params: {},
+    dom: { shell: shellLayer, overlay },
+    debug: { reportError() {}, registerCommand() {} },
+    settings: { get: () => undefined },
+    app: { getState: () => state, getPrevState: () => 'menu', isInMatch: () => false },
+    game: {
+      getRoom: () => null, getLocalId: () => 1, getProfile: () => null, getAccountConfig: () => null,
+      getLoadout: () => null, getMatch: () => null, getResult: () => null, getPhase: () => 0,
+      getTeamOf: () => 1, getPlayerName: () => 'Vik', getScores: () => [], getTeamScores: () => [0, 0],
+      getPhaseTimeLeft: () => 0,
+    },
+    engine: {
+      setWorldVisible: (visible) => told.push({ visible, screens: host().children.map((c) => c.className) }),
+    },
+    net: { getStatus: () => 'open', getPing: () => 20 },
+  };
+  const shell = createShell();
+  shell.init(ctx);
+  const go = (next) => {
+    const prev = state;
+    state = next;
+    events.emit(EV.APP_STATE, { state: next, prev });
+  };
+  try {
+    // Home: the world is hidden, and Home is already up when the engine hears it.
+    assert.equal(told.length, 1);
+    assert.equal(told[0].visible, false);
+    assert.ok(told[0].screens.some((c) => c.includes('sh-menu')), `Home is up: ${told[0].screens}`);
+    // The same state again is the same screen: nothing to say.
+    go('menu');
+    assert.equal(told.length, 1, 'only a screen change tells the engine');
+    // A match: the world is drawn, nothing over it.
+    go('live');
+    assert.equal(told.at(-1).visible, true);
+    // A match load: hidden, and the loading screen is already up.
+    go('loading');
+    assert.equal(told.at(-1).visible, false);
+    assert.ok(told.at(-1).screens.some((c) => c.includes('sh-loading')), `the loading screen is up: ${told.at(-1).screens}`);
+    // The end screen covers the canvas too.
+    go('postmatch');
+    assert.equal(told.at(-1).visible, false);
+    assert.ok(told.at(-1).screens.some((c) => c.includes('sh-post')), `the end screen is up: ${told.at(-1).screens}`);
+    // A disposed shell leaves the world shown (the next shell, or a bare canvas, draws it).
+    shell.dispose();
+    assert.deepEqual(told.at(-1), { visible: true, screens: told.at(-1).screens });
+  } finally {
+    shell.dispose();
+    dom.restore();
+  }
+});
+
+// The engine's end of the signal, pinned in its source: render() needs a WebGL context and
+// createEngine() only exposes its members before init (tests/engine-render), so the gate's inputs at
+// a world load and a hidden frame are unobservable here without a production hook.
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 /** The text of a block in `src`: from `head` to the closing brace at the head's indent. */
 function block(src, head) {
@@ -126,17 +198,6 @@ function block(src, head) {
   assert.ok(end > at, `${head}: no closing brace`);
   return src.slice(at, end + indent.length + 2);
 }
-
-test('the shell tells the engine on every root screen change, after the new screen is up, and shows the world when it goes', () => {
-  const src = source('client/src/ui/shell/index.js');
-  assert.match(src, /import \{ worldVisibleUnder \} from '\.\.\/\.\.\/\.\.\/\.\.\/shared\/screens\.js';/);
-  const show = block(src, 'function showScreen(name) {');
-  const call = show.indexOf('ctx.engine?.setWorldVisible?.(worldVisibleUnder(screen ? name : null));');
-  assert.ok(call > 0, 'showScreen passes worldVisibleUnder(the screen now up) to the engine');
-  assert.ok(call > show.indexOf('screen = next;'), 'after the new screen replaced the old one');
-  assert.ok(call > show.indexOf('if (next === screen) return;'), 'and only when the screen changed');
-  assert.match(block(src, 'dispose() {'), /ctx\.engine\?\.setWorldVisible\?\.\(true\);/, 'a disposed shell leaves the world shown');
-});
 
 test('engine: a world built during a match load is not warm-drawn (the app state says so): prepareScenes does it', () => {
   const src = source('client/src/render/index.js');
