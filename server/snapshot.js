@@ -343,7 +343,9 @@ export function sendSnapshots(match) {
       f.scoreB = match.teamScores[1];
       f.round = match.round;
       f.fresh = fresh;
-      if (p.hasEntity) {
+      // A spectator's self is its never-spawned state (alive false): the client spectates
+      // through the same dead-view path as a fallen player, with no body of its own.
+      if (p.hasEntity || p.room.spectator) {
         f.selfBuf.set(packPlayerState(p.state));
         f.self = f.selfBuf;
       } else {

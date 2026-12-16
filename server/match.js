@@ -190,7 +190,7 @@ export class Match {
     const p = createMatchPlayer(this, roomPlayer);
     this.players.set(p.id, p);
     const accounts = this.room?.manager?.accounts;
-    if (accounts && !roomPlayer.isBot && roomPlayer.conn) {
+    if (accounts && !roomPlayer.isBot && !roomPlayer.spectator && roomPlayer.conn) {
       // A human's active challenges and its XP, for the live ticks and the live level of this match (6.7).
       p.live = accounts.liveChallenges(roomPlayer.conn.identity);
       p.liveXp = accounts.liveXp?.(roomPlayer.conn.identity) || null;
@@ -211,7 +211,7 @@ export class Match {
       }
     }
     this._reindex();
-    if (p.loaded && this.phase !== PHASE.LOADING && this.phase !== PHASE.POST) createEntity(this, p);
+    if (p.loaded && !roomPlayer.spectator && this.phase !== PHASE.LOADING && this.phase !== PHASE.POST) createEntity(this, p);
     return p;
   }
 
@@ -286,7 +286,7 @@ export class Match {
     p.lastInputChangeAt = this.time;
     p.idleYaw = p.state.yaw;
     p.idlePitch = p.state.pitch;
-    if (this.phase !== PHASE.LOADING && this.phase !== PHASE.POST) createEntity(this, p);
+    if (!p.room.spectator && this.phase !== PHASE.LOADING && this.phase !== PHASE.POST) createEntity(this, p);
     preroundOnLoad(this);
     return true;
   }

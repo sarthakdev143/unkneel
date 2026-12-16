@@ -39,6 +39,8 @@ const MODES = { tdm: classic, ffa: deathmatch, bomb: demolition, sitehold: stron
 export const LOBBY_IDLE_MS = 15 * 60000;
 /** How long a dropped socket's seat is held mid-match for a same-identity rejoin (Tier 2.6). */
 export const REJOIN_GRACE_MS = 45000;
+/** Spectator seats beyond the playing cap (Tier 2.6): watchers, never bodies. */
+export const MAX_SPECTATORS = 4;
 
 /**
  * The rejoin key of a socket's bound identity (accounts Identity: an account by profile id,
@@ -129,9 +131,16 @@ export class Room {
     return out;
   }
 
+  /** Playing humans: spectators watch from outside the cap and are not counted here. */
   humanCount() {
     let n = 0;
-    for (const p of this.players.values()) if (!p.isBot) n++;
+    for (const p of this.players.values()) if (!p.isBot && !p.spectator) n++;
+    return n;
+  }
+
+  spectatorCount() {
+    let n = 0;
+    for (const p of this.players.values()) if (p.spectator) n++;
     return n;
   }
 
@@ -260,10 +269,10 @@ export class Room {
    * @returns {any|null} the new player record, or null when the room cannot seat this
    *   connection (full of humans; `joinError` gives the other reasons)
    */
-  addHuman(conn, name, loadout, { starting = false } = {}) {
+  addHuman(conn, name, loadout, { starting = false, spectator = false } = {}) {
     const now = this.now();
     if (this.destroyed || this.finished || this.ids.available === 0 || this.bars.isBarred(conn, now)) return null;
-    if (this.players.size >= this.maxPlayers()) {
+    if (!spectator && this.players.size - this.spectatorCount() >= this.maxPlayers()) {
       const bot = botToRemove(this);
       if (!bot) return null;
       this.drop(bot.id);
@@ -272,11 +281,11 @@ export class Room {
     // A connection that hops in and out is announced once, not every time.
     const announce = !first && this.notices.announce(conn, now);
     const record = {
-      id: this.ids.take(), name: this.uniqueName(name), team: TEAM.NONE, isBot: false, loadout: sanitizeLoadout(loadout), conn, loaded: false,
+      id: this.ids.take(), name: this.uniqueName(name), team: TEAM.NONE, isBot: false, spectator: !!spectator, loadout: sanitizeLoadout(loadout), conn, loaded: false,
       ready: false, onSummary: false, seat: this.seats++, quiet: !first && !announce, activeAt: now, summaryAt: 0, goneAt: 0, identityKey: null,
     };
     this.players.set(record.id, record);
-    record.team = this.mode.assignTeam(this, record);
+    record.team = spectator ? TEAM.NONE : this.mode.assignTeam(this, record);
     conn.roomCode = this.code;
     conn.playerId = record.id;
     conn.name = record.name;
@@ -409,6 +418,7 @@ export class Room {
   setTeam(id, team) {
     const record = this.players.get(id);
     if (!record) return fail(ERR.NOT_IN_ROOM);
+    if (record.spectator) return fail(ERR.NOT_ALLOWED, 'Spectators do not pick a team.');
     if (this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Teams are locked during a match.');
     if (!this.mode.hasTeams) return fail(ERR.NOT_ALLOWED, 'This mode has no teams.');
     if (this.mode.id !== 'zombies' && (team === TEAM.ALPHA || team === TEAM.BRAVO) && team !== record.team) {
@@ -771,7 +781,7 @@ export class Room {
         id: p.id, name: p.name, team: p.team, isBot: p.isBot, isHost: p.id === this.hostId, loadout: p.loadout,
         ping: p.conn ? Math.round(p.conn.rtt) || 0 : 0, loaded: !!p.loaded && inMatch,
         level: c.level, title: c.title, card: c.card, camo: c.camo, supporter: c.supporter, guest: c.guest, ready: !!p.ready,
-        onSummary: !!p.onSummary,
+        onSummary: !!p.onSummary, spectator: !!p.spectator,
       };
     });
     return { code: this.code, hostId: this.hostId, phase: this.phase, settings: { ...this.settings }, players, maxPlayers: this.maxPlayers() };

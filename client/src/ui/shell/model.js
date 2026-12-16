@@ -394,7 +394,11 @@ export function netStatusView(s) {
  */
 export function rosterGroups(players, mode) {
   if (!isTeamMode(mode)) return [{ team: TEAM.NONE, name: 'No teams', players: players.slice() }];
-  return [TEAM.ALPHA, TEAM.BRAVO].map((team) => ({ team, name: TEAM_NAMES[team], players: players.filter((p) => p.team === team) }));
+  const groups = [TEAM.ALPHA, TEAM.BRAVO].map((team) => ({ team, name: TEAM_NAMES[team], players: players.filter((p) => p.team === team) }));
+  // Spectators (Tier 2.6) sit outside the teams: their own quiet group when any are watching.
+  const watching = players.filter((p) => p.spectator);
+  if (watching.length > 0) groups.push({ team: TEAM.NONE, name: 'Spectators', players: watching });
+  return groups;
 }
 
 /**

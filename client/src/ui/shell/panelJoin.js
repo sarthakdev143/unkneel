@@ -52,7 +52,7 @@ export function createJoinPanel(ctx, shell) {
       return false;
     }
     pendingUntil = performance.now() + PENDING_MS;
-    ctx.events.emit(EV.UI_JOIN_ROOM, { name, code: room });
+    ctx.events.emit(EV.UI_JOIN_ROOM, { name, code: room, spectator: !!ctx.params.spectate });
     return sync();
   }
   function sync() {
@@ -64,7 +64,7 @@ export function createJoinPanel(ctx, shell) {
     joinBtn.disabled = !online || pending;
     setClass(note, 'is-invalid', invalid || !!refusal);
     setClass(code, 'is-invalid', !!refusal);
-    setText(note, refusal ? refusal : invalid ? `A callsign is ${CALLSIGN_HELP}.` : pending ? 'Asking the room to let you in.' : online ? 'You join the room as soon as you confirm. If a match is running you drop straight into it.' : 'Waiting for the server connection.');
+    setText(note, refusal ? refusal : invalid ? `A callsign is ${CALLSIGN_HELP}.` : pending ? 'Asking the room to let you in.' : online ? (ctx.params.spectate ? 'You join as a spectator and watch the match.' : 'You join the room as soon as you confirm. If a match is running you drop straight into it.') : 'Waiting for the server connection.');
   }
 
   const view = dialog({

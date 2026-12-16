@@ -1318,7 +1318,7 @@ const CLIENT_CHECKS = {
   // `build` is optional here on purpose: a stale client without it must reach the VERSION reply, not BAD_MESSAGE.
   [C2S.HELLO]: (m) => (!Number.isInteger(m.v) ? 'v: integer required' : m.build !== undefined && typeof m.build !== 'string' ? 'build: string expected' : m.guest !== undefined && typeof m.guest !== 'string' ? 'guest: string expected' : null),
   [C2S.CREATE_ROOM]: (m) => (typeof m.name !== 'string' ? 'name: string required' : m.settings !== undefined && !isObj(m.settings) ? 'settings: object expected' : null),
-  [C2S.JOIN_ROOM]: (m) => (typeof m.name !== 'string' ? 'name: string required' : typeof m.code !== 'string' ? 'code: string required' : null),
+  [C2S.JOIN_ROOM]: (m) => (typeof m.name !== 'string' ? 'name: string required' : typeof m.code !== 'string' ? 'code: string required' : m.spectator !== undefined && typeof m.spectator !== 'boolean' ? 'spectator: boolean required' : null),
   [C2S.QUICK_PLAY]: (m) => (typeof m.name !== 'string' ? 'name: string required' : m.squad !== undefined && !normalizeSquadCode(m.squad) ? 'squad: code expected' : null),
   [C2S.LEAVE_ROOM]: () => null,
   [C2S.SET_TEAM]: (m) => (m.team === 0 || m.team === 1 || m.team === 2 ? null : 'team: must be 0, 1 or 2'),

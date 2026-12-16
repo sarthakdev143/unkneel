@@ -506,7 +506,7 @@ export function createSession(g) {
     });
     on(EV.UI_JOIN_ROOM, (p) => {
       saveName(p.name);
-      request(C2S.JOIN_ROOM, { code: p.code, name: p.name, loadout: g.getLoadout() });
+      request(C2S.JOIN_ROOM, { code: p.code, name: p.name, loadout: g.getLoadout(), ...(p.spectator === true ? { spectator: true } : {}) });
     });
     on(EV.UI_QUICK_PLAY, (p) => {
       saveName(p.name);

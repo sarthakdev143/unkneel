@@ -96,7 +96,8 @@ export function syncBots(room) {
   if (room.match && room.match.phase === PHASE.POST) return;
   const humans = room.humanCount();
   const want = Math.max(0, Math.min(room.maxPlayers() - humans,room.settings.botCount, MAX_PLAYERS - humans));
-  let have = room.players.size - humans;
+  let have = 0;
+  for (const p of room.players.values()) if (p.isBot) have++;
   while (have > want) {
     const bot = botToRemove(room);
     if (!bot) break;

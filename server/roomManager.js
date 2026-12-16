@@ -11,7 +11,7 @@ import { createMapBag } from './mapBag.js';
 import { serverNow } from './clock.js';
 import { SILENT_LOG } from './log.js';
 import { RequestBudget } from './limits.js';
-import { Room, rejoinKey } from './room.js';
+import { Room, rejoinKey, MAX_SPECTATORS } from './room.js';
 import { relayVoice } from './voiceRelay.js';
 import { buyVending } from './modes/zombies.js';
 import { pickMatch, BOT_RATING } from './accounts/rating.js';
@@ -212,6 +212,15 @@ export class RoomManager {
     const held = room.findSuspended(rejoinKey(conn));
     if (held) {
       room.rebind(held, conn);
+      return room;
+    }
+    // Spectating (Tier 2.6): outside the playing cap, inside its own — every other refusal
+    // (barred, guided, finished) still applies exactly as for a player.
+    if (msg.spectator === true) {
+      const refusal = room.joinError(conn);
+      if (refusal && refusal.code !== ERR.ROOM_FULL) return conn.error(refusal.code, refusal.message);
+      if (room.spectatorCount() >= MAX_SPECTATORS) return conn.error(ERR.NOT_ALLOWED, 'Spectator seats are full in this room.');
+      if (!room.addHuman(conn, name, msg.loadout, { spectator: true })) return conn.error(ERR.ROOM_FULL);
       return room;
     }
     const refusal = room.joinError(conn);

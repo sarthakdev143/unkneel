@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { RoomManager, MAX_ROOMS } from '../server/roomManager.js';
 import { KICK_BAR_MS } from '../server/roomAccess.js';
 import { createHarness, fakeConn } from '../server/testkit.js';
-import { REJOIN_GRACE_MS } from '../server/room.js';
+import { REJOIN_GRACE_MS, MAX_SPECTATORS } from '../server/room.js';
 import { initMaps, getMap, registerMap, selectableMaps, defaultMapId } from '../shared/maps/index.js';
 import { C2S, S2C } from '../shared/protocol.js';
 import { ERR, TEAM, PHASE, MAX_PLAYERS, PREROUND_MS, CHAT_MAX, TICK_MS } from '../shared/constants.js';
@@ -31,6 +31,50 @@ const sizes = (room) => {
 };
 const botsOf = (room) => [...room.players.values()].filter((p) => p.isBot);
 const errorCodes = (c) => c.conn.errors.map((e) => e.code);
+
+test('Tier 2.6: a spectator joins bodiless, watches snapshots, takes no playing seat, and is capped', () => {
+  const h = createHarness({ humans: 2, start: false, settings: { botCount: 0 } });
+  const [a] = h.clients;
+  const spec = fakeConn();
+  h.manager.handle(spec, { t: C2S.JOIN_ROOM, code: h.room.code, name: 'Watcher', spectator: true });
+  assert.ok(spec.playerId > 0, 'the spectator is seated');
+  const rec = h.room.players.get(spec.playerId);
+  assert.equal(rec.spectator, true);
+  assert.equal(rec.team, TEAM.NONE, 'spectators sit outside the teams');
+  assert.equal(h.room.humanCount(), 2, 'a spectator takes no playing seat');
+  assert.equal(h.room.getState().players.find((p) => p.id === rec.id).spectator, true, 'the roster row flags it');
+  a.send(C2S.START_MATCH);
+  for (const c of h.clients) c.send(C2S.LOADED);
+  h.manager.handle(spec, { t: C2S.LOADED });
+  h.run(PREROUND_MS / 1000 + 3);
+  assert.equal(h.match.phase, PHASE.LIVE);
+  const mp = h.match.players.get(rec.id);
+  assert.ok(mp, 'the spectator has a match seat');
+  assert.equal(mp.hasEntity, false, 'but no body');
+  spec.take();
+  h.run(1);
+  assert.ok(spec.take().some((f) => f && f.t === S2C.SNAPSHOT), 'the spectator receives snapshots');
+  // Its input is dropped whole: no body ever moves.
+  h.manager.handle(spec, { t: C2S.INPUT, cmds: [{ seq: 1, buttons: 255, yaw: 1, pitch: 0, slot: 0, rt: 0 }], ack: 0 });
+  h.run(0.5);
+  assert.equal(mp.hasEntity, false);
+  assert.equal(mp.state.alive, false);
+  // The cap: MAX_SPECTATORS seats, the next watcher is refused.
+  const extras = [];
+  for (let i = 1; i < MAX_SPECTATORS; i++) {
+    const c = fakeConn();
+    h.manager.handle(c, { t: C2S.JOIN_ROOM, code: h.room.code, name: `Watcher ${i}`, spectator: true });
+    assert.ok(c.playerId > 0, `spectator ${i} seated`);
+    extras.push(c);
+  }
+  const late = fakeConn();
+  h.manager.handle(late, { t: C2S.JOIN_ROOM, code: h.room.code, name: 'Too Late', spectator: true });
+  assert.equal(late.playerId, 0, 'past the cap there is no seat');
+  assert.ok(late.errors.some((e) => e.code === ERR.NOT_ALLOWED), 'and the refusal says why');
+  // Leaving releases the spectator seat at once.
+  h.manager.handle(spec, { t: C2S.LEAVE_ROOM });
+  assert.equal(h.room.players.has(rec.id), false);
+});
 
 test('Tier 2.6: a dropped socket mid-match holds its seat through the grace; the same identity rebinds it', () => {
   const h = createHarness({ humans: 2 });

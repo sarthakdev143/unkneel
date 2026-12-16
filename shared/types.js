@@ -707,6 +707,7 @@
  * @property {boolean} ready    ready for the next match (said in the lobby); cleared when a match starts
  * @property {boolean} onSummary still on the summary of a match they played: not back in the room yet (private:
  *                              BACK TO ROOM; public: PLAY AGAIN). Never put into a match by anybody else
+ * @property {boolean} spectator watching from outside the playing cap (Tier 2.6): team NONE, no body in the match
  */
 /**
  * @typedef {Object} RoomState  full lobby state, re-sent on every change

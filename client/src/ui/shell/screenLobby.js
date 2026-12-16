@@ -513,13 +513,14 @@ export function createLobbyScreen(ctx, shell) {
     roster.render(room, { you, host, canSwitch: !isEnding });
     syncSetup(room);
     paintVoice();
-    const humans = room.players.filter((p) => !p.isBot).length;
-    const bots = room.players.length - humans;
+    const watching = room.players.filter((p) => p.spectator).length;
+    const humans = room.players.filter((p) => !p.isBot && !p.spectator).length;
+    const bots = room.players.filter((p) => p.isBot).length;
     // Players still on the results of the last match are not back yet: they are not asked for READY.
     const back = room.players.filter((p) => !p.onSummary);
     const away = room.players.length - back.length;
     const summary = readySummary(back, room.hostId);
-    const others = back.filter((p) => !p.isBot && p.id !== room.hostId);
+    const others = back.filter((p) => !p.isBot && !p.spectator && p.id !== room.hostId);
     const allReady = others.length > 0 && others.every((p) => p.ready);
     const awayNote = away > 0 ? ` · ${away} on results` : '';
     meReady = !!room.players.find((p) => p.id === you)?.ready;
@@ -533,9 +534,9 @@ export function createLobbyScreen(ctx, shell) {
             ? `Ready, waiting for ${hostName}`
             : `Waiting for ${hostName} to start`,
     );
-    setText(readyCount, `${plural(humans, 'player', 'players')} and ${plural(bots, 'bot', 'bots')} · ${room.players.length} of ${room.maxPlayers}`);
+    setText(readyCount, `${plural(humans, 'player', 'players')} and ${plural(bots, 'bot', 'bots')}${watching > 0 ? ` · ${plural(watching, 'watching', 'watching')}` : ''} · ${humans + bots} of ${room.maxPlayers}`);
     // A tick a seat: the ready players and the host bright, bots dim, the rest open.
-    const key = room.players.map((p) => (p.isBot ? 'b' : p.ready || p.id === room.hostId ? 'r' : 'w')).join('').padEnd(room.maxPlayers, 'o');
+    const key = room.players.filter((p) => !p.spectator).map((p) => (p.isBot ? 'b' : p.ready || p.id === room.hostId ? 'r' : 'w')).join('').padEnd(room.maxPlayers, 'o');
     if (key !== seatKey) {
       seatKey = key;
       seats.replaceChildren(...[...key].map((k) => h(`i.sh-lobby__seat.is-${k === 'r' ? 'ready' : k === 'b' ? 'bot' : k === 'w' ? 'waiting' : 'open'}`)));

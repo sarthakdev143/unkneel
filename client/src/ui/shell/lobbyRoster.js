@@ -55,6 +55,7 @@ export function createRoster(ctx, opts = {}) {
     // the summary of the last match is not back yet: "On results" (the room shows who is back).
     const asks = !p.isBot && !p.isHost;
     const sub = [
+      p.spectator ? h('span.sh-roster__mark', { text: 'Spectating' }) : null,
       p.isHost ? h('span.sh-roster__mark', { text: 'Host' }) : null,
       self ? h('span.sh-roster__mark.sh-roster__mark--you', { text: 'You' }) : null,
       !p.isBot && p.onSummary ? h('span.sh-roster__ready.is-away', { text: 'On results' }) : null,
@@ -67,7 +68,7 @@ export function createRoster(ctx, opts = {}) {
     const avatar = p.isBot
       ? h('span.sh-roster__av.sh-roster__av--bot', { 'aria-hidden': 'true' }, [icon('robot')])
       : h(`span.sh-roster__av.sh-card--${p.card || 'card_basic'}`, { 'aria-hidden': 'true' }, [avatarMark('sh-roster__who')]);
-    const primary = WEAPONS[sanitizeLoadout(p.loadout).primary]?.name || '';
+    const primary = p.spectator ? '' : WEAPONS[sanitizeLoadout(p.loadout).primary]?.name || '';
     return h(`div.sh-roster__row${self ? '.sh-roster__row--self' : ''}${p.isHost ? '.sh-roster__row--host' : ''}${p.isBot ? '.sh-roster__row--bot' : ''}`, null, [
       avatar,
       h('span.sh-roster__name', null, [
@@ -104,7 +105,7 @@ export function createRoster(ctx, opts = {}) {
     const tdm = isTeamMode(room.settings.mode);
     const myTeam = room.players.find((p) => p.id === view.you)?.team || TEAM.NONE;
     const skill = SKILL[room.settings.botDifficulty] || room.settings.botDifficulty || '';
-    const sig = `${view.you}|${view.host}|${view.canSwitch}|${room.settings.mode}|${skill}|${room.maxPlayers}|${room.players.map((p) => `${p.id}:${p.name}:${p.team}:${p.isHost ? 1 : 0}:${p.isBot ? 1 : 0}:${p.loadout.primary}:${p.loadout.secondary}:${p.level}:${p.title}:${p.card}:${p.supporter ? 1 : 0}:${p.ready ? 1 : 0}:${p.onSummary ? 1 : 0}`).join(',')}`;
+    const sig = `${view.you}|${view.host}|${view.canSwitch}|${room.settings.mode}|${skill}|${room.maxPlayers}|${room.players.map((p) => `${p.id}:${p.name}:${p.team}:${p.isHost ? 1 : 0}:${p.isBot ? 1 : 0}:${p.spectator ? 1 : 0}:${p.loadout.primary}:${p.loadout.secondary}:${p.level}:${p.title}:${p.card}:${p.supporter ? 1 : 0}:${p.ready ? 1 : 0}:${p.onSummary ? 1 : 0}`).join(',')}`;
     if (sig !== signature) {
       signature = sig;
       // Keyboard focus survives the rebuild: the same control if it still exists,
@@ -114,14 +115,16 @@ export function createRoster(ctx, opts = {}) {
       const focusAt = focused ? focusables(body).indexOf(focused) : -1;
       pings.clear();
       const groups = rosterGroups(room.players, room.settings.mode);
-      // Free places are shown as invite rows, split evenly between the teams (two a team at most).
-      const free = Math.max(0, room.maxPlayers - room.players.length);
+      // Free places are shown as invite rows, split evenly between the teams (two a team at most);
+      // spectators sit outside the playing cap, so they neither fill nor open a place.
+      const free = Math.max(0, room.maxPlayers - room.players.filter((p) => !p.spectator).length);
       body.classList.toggle('is-one', groups.length === 1);
       body.replaceChildren(
         ...groups.map((g) => {
-          const open = inviteRows(openSlots(room.maxPlayers, groups.length, g.players.length, free));
+          const specGroup = tdm && g.team === TEAM.NONE;
+          const open = specGroup ? 0 : inviteRows(openSlots(room.maxPlayers, groups.length, g.players.length, free));
           const mine = tdm && g.team === myTeam;
-          const canJoin = tdm && view.canSwitch && g.team !== myTeam;
+          const canJoin = tdm && view.canSwitch && g.team !== TEAM.NONE && g.team !== myTeam;
           const join = canJoin ? h('button.sh-roster__join', { type: 'button', data: { sound: 'toggle', team: String(g.team) }, onclick: () => ctx.events.emit(EV.UI_SET_TEAM, { team: g.team }) }, [h('span', { text: `Join ${word(g.name)}` })]) : null;
           const invites = [];
           for (let i = 0; i < open; i++) invites.push(inviteRow());
@@ -132,7 +135,7 @@ export function createRoster(ctx, opts = {}) {
             h('div.sh-roster__grouphead', null, [
               h('span.sh-roster__team', null, [h('span', { text: g.team === TEAM.NONE ? 'Operators' : word(g.name) }), mine ? h('small.sh-roster__yours', { text: 'Your team' }) : null]),
               join,
-              h('span.sh-roster__teamcount.sh-num', { text: groupTally(g.players.length, room.maxPlayers, groups.length) }),
+              h('span.sh-roster__teamcount.sh-num', { text: specGroup ? String(g.players.length) : groupTally(g.players.length, room.maxPlayers, groups.length) }),
             ]),
             list,
           ]);

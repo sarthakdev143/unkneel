@@ -374,9 +374,9 @@ export function emitSpawn(match, p) {
   });
 }
 
-/** Give a loaded player its body. */
+/** Give a loaded player its body. A spectator never gets one (Tier 2.6). */
 export function createEntity(match, p) {
-  if (p.hasEntity) return;
+  if (p.hasEntity || p.room.spectator) return;
   // Graveyard: joining mid-wave waits as an observer until the next intermission.
   if (match.mode.id === 'zombies' && match.zombies && !match.zombies.intermissionOpen && !p.survival?.witnessed) return;
   p.hasEntity = true;
