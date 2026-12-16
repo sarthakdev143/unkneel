@@ -73,6 +73,9 @@ export function nextLeg(bot, now, rnd) {
   }
   bot.strafeUntil = now + STRAFE_MIN_MS + rnd() * STRAFE_SPAN_MS;
   bot.strafeBlocked = false;
+  // Lean into this leg (skill.lean): the bit follows strafeDir in brain.js, so a wall turn
+  // keeps the lean on the move's side without another roll.
+  bot.leanOn = rnd() < (bot.skill?.lean ?? 0);
 }
 
 /**

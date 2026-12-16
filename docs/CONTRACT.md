@@ -4009,11 +4009,15 @@ bot (9). One subtraction per candidate: nothing else costs.
   without a trigger press, for `STEP_MS` (0.3 s) plus up to `STEP_RAND_MS` (0.25 s), probed for the whole walk it
   takes (`sideStep`: a random side, the other, then each at half the length; none if nothing fits a ledge or a
   wall): nobody fights like a statue.
-  Each tier keeps its own share of fights strafed (`strafe`).
+  Each tier keeps its own share of fights strafed (`strafe`). A leg may be leaned into (`lean`:
+  regular 0.35, veteran 0.65, recruit never — the lean bit follows the leg's side, cleared with
+  no target), and a closing fighter may slide its approach home (`slide`: regular 0.3, veteran
+  0.6, rate-rolled per tick while moving forward on a known or heard enemy 4–16 m out; the
+  fight continues crouched out of the slide).
 - **Shot from somewhere it did not see** (`Senses.hurt`): a bot feels a hit at once (`attackerId`, `hurtAt`: the
   pain, the flinch, the cover it wants when low), but knows where it came from only after its tier's `hurtDelay`
-  plus up to `hurtDelayRand` (recruit 0.3 + 0.2 s, regular 0.12 + 0.1 s, veteran 0), and then as a direction off by
-  up to `hurtError` either way about the bot (recruit 30°, regular 12°, veteran 0) at the right distance
+  plus up to `hurtDelayRand` (recruit 0.3 + 0.2 s, regular 0.12 + 0.1 s, veteran 0.08 + 0.04 s), and then as a direction off by
+  up to `hurtError` either way about the bot (recruit 30°, regular 12°, veteran 8°) at the right distance
   (`hurtX/Y/Z`, `hurtKnownAt`). A second hit before then is placed with the first. Everything that acts on where a
   hit came from uses that and waits for it: the damage alert (the head turn, the ambush cover of `heed`), a
   crossfire's cover in a fight. Hit by

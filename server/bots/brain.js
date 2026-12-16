@@ -4,7 +4,7 @@
 // The bot knows the match only through BotMatchApi and acts only through its
 // buttons and view angles, exactly as a player does.
 
-import { BUTTON, PHASE } from '../../shared/constants.js';
+import { BUTTON, LEAN_BUTTONS, PHASE } from '../../shared/constants.js';
 import { WEAPON_IDS, WEAPONS } from '../../shared/weapons.js';
 import { recoilKick, shotSeed } from '../../shared/ballistics.js';
 import { eyeHeight } from '../../shared/pose.js';
@@ -85,6 +85,8 @@ export class Bot {
     this.styleAt = 0;
     this.strafeDir = 1;
     this.strafeUntil = 0;
+    /** Leaning into this strafe leg (rolled per leg in fight.js nextLeg; sign follows strafeDir). */
+    this.leanOn = false;
     this.strafeBlocked = false;
     /** When the strafe last turned back (fight.js nextLeg / wallTurn). */
     this.strafeTurnAt = -1e9;
@@ -435,6 +437,25 @@ export class Bot {
       // with BOT_TAC_STAMINA in the pool, stays up while it lasts, and drops when it ends.
       if (this.tacMood && this.targetId === 0 && (me.tacSprinting || (me.sprinting && me.stamina >= BOT_TAC_STAMINA))) b |= BUTTON.TAC_SPRINT;
     }
+    // Slide the approach home (skill.slide): closing on a known or hunted enemy, a crouch
+    // press at sprint speed starts the sim's slide (sprintReady needs the SPRINT bit and a
+    // bare hip on the pulse tick); the fight then continues crouched out of it. Rate-rolled
+    // per tick so the slide comes at a believable moment in the approach, not always at 16 m.
+    const slideDist = this.targetId ? this.fightDist
+      : this.huntId && this.senses.seenAt[this.huntId] > 0
+        ? Math.hypot(this.senses.lastX[this.huntId] - me.x, this.senses.lastZ[this.huntId] - me.z)
+        : this.senses.alertId && now - this.senses.alertAt < 3000
+          ? Math.hypot(this.senses.alertX - me.x, this.senses.alertZ - me.z)
+          : Infinity;
+    if ((b & BUTTON.FORWARD) !== 0 && (b & (BUTTON.FIRE | BUTTON.ADS | LEAN_BUTTONS)) === 0
+      && me.onGround && !me.sliding && me.slideCooldown <= 0 && !this.crouch
+      && slideDist > 4 && slideDist < 16 && this.api.random() < this.skill.slide * dt * 2) {
+      b |= BUTTON.CROUCH | BUTTON.SPRINT;
+      this.crouch = true;
+    }
+    // Lean into the strafe while fighting (skill.lean, rolled per leg in fight.js).
+    if (this.targetId && this.leanOn) b |= this.strafeDir > 0 ? BUTTON.LEAN_RIGHT : BUTTON.LEAN_LEFT;
+    else if (!this.targetId) this.leanOn = false;
     if (this.jump && (me.prevButtons & BUTTON.JUMP) === 0) b |= BUTTON.JUMP;
     out.buttons = b;
     out.yaw = yaw;

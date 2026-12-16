@@ -321,6 +321,75 @@ test('tactical sprint: a roaming veteran uses it on its runs, never while it has
   assert.equal(fightTac, 0, 'not while it fights');
 });
 
+test('lean and slide: a veteran leans into its strafe and slides its approach; a recruit never does', () => {
+  const fight = duel('veteran', { seed: 5 });
+  fight.sight = 'always';
+  let leanTicks = 0;
+  fight.run(1800, (body, fields) => {
+    if (fields.buttons & LEAN_BUTTONS) leanTicks++;
+  });
+  assert.ok(leanTicks > 20, `veteran leans in fights (${leanTicks} ticks)`);
+  // The slide, primed (a full approach rarely sprints in the arena: roam wishes strafe):
+  // a veteran at sprint speed toward a known enemy pulses CROUCH+SPRINT through
+  // _applyWishes and the sim starts the slide; a recruit under the same priming never does.
+  const approach = createArena({ seed: 5 });
+  approach.add(1, 1, -14, 6.5, EAST);
+  approach.add(2, 2, TARGET.x, TARGET.z, Math.PI / 2);
+  approach.brain(1, 'veteran');
+  const prime = (arena) => {
+    const body = arena.bodies.get(1);
+    const bot = body.brain.bot;
+    bot.targetId = 2;
+    bot.sprint = true;
+    bot.crouch = false;
+    bot.leanOn = false;
+    bot.fightDist = 10;
+    bot.wishX = 1;
+    bot.wishZ = 0;
+    bot.aim.yaw = EAST;
+    // Drive the pulse directly: wishes -> _applyWishes -> one sim step, repeated (the roll
+    // is per-tick; a veteran pulses within a few dozen tries, a recruit never).
+    for (let i = 0; i < 300 && !body.state.sliding; i++) {
+      body.state.vx = 6;
+      body.state.vz = 0;
+      body.state.sprinting = true;
+      body.state.slideCooldown = 0;
+      body.state.reloadPhase = 0;
+      body.state.equipPhase = 0;
+      bot._applyWishes(body.state, arena.time, DT);
+      const cmd = body.cmd;
+      cmd.seq = body.state.lastSeq + 1;
+      cmd.buttons = bot.out.buttons;
+      cmd.yaw = bot.out.yaw;
+      cmd.pitch = 0;
+      cmd.slot = bot.out.slot;
+      cmd.rt = arena.time;
+      stepPlayer(body.state, cmd, arena.api.world, DT, resetSimOut(body.out));
+    }
+    return body;
+  };
+  const vet = prime(approach);
+  assert.ok(vet.brain.bot.crouch, 'the veteran pulses into the slide (crouch follows)');
+  assert.ok(vet.state.sliding, 'the sim is sliding');
+  const shyArena = createArena({ seed: 5 });
+  shyArena.add(1, 1, -14, 6.5, EAST);
+  shyArena.add(2, 2, TARGET.x, TARGET.z, Math.PI / 2);
+  shyArena.brain(1, 'recruit');
+  const shyBody = prime(shyArena);
+  assert.equal(shyBody.brain.bot.crouch, false, 'recruit does not pulse into a crouch');
+  assert.equal(shyBody.state.sliding, false, 'recruit does not slide');
+  const shy = duel('recruit', { seed: 5 });
+  shy.sight = 'always';
+  let rLean = 0;
+  let rSlid = false;
+  shy.run(1800, (body, fields) => {
+    if (fields.buttons & LEAN_BUTTONS) rLean++;
+    if (body.state.sliding) rSlid = true;
+  });
+  assert.equal(rLean, 0, 'recruit never leans');
+  assert.equal(rSlid, false, 'recruit never slides');
+});
+
 test('sight that comes and goes: every trigger tick is a tick with sight', () => {
   const arena = duel('veteran', { seed: 11 });
   const flicker = mulberry32(99);
