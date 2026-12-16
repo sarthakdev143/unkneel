@@ -17,10 +17,11 @@
 // the same distances; tints, lettering, dressing and the odd prop (a sedan for
 // a pickup, tyres for barrels) differ per side so it reads as a town and not
 // as a mirror. Two walk levels: the ground and SH (upstairs rooms, terraces,
-// the ruin slab). Windows are too low to climb through on purpose (sill 1.0,
-// 1.1 m of opening): a window is a firing position, a door is a route. Doors
-// never line up through a house and every lane mouth is a dog-leg, so no
-// sight line runs from one half of the town into the other.
+// the ruin slab). Windows are honest about what they are: ground-floor windows
+// are low (sill 0.45, 1.4 m of opening) and crouch-clear routes, upper-floor
+// windows are raised (sill 1.6) and barred firing positions (clip). A door is a
+// route. Doors never line up through a house and every lane mouth is a dog-leg,
+// so no sight line runs from one half of the town into the other.
 
 import { MapBuilder, stretchCoord, unstretchCoord } from './builder.js';
 
@@ -512,10 +513,10 @@ function alleyHouse(b, east) {
     storeys: 1, storeyHeight: SH, thickness: 0.25, wall: 'plaster', wallTint: tint, floor: 'tile', floorTint: 2,
     slab: 'concrete', roofTint: ROOF, parapet: 0,
     openings: [{
-      n: [{ at: 3, width: 1.2, sill: 1 }, { at: 8.5, width: 1.2 }],
-      w: [{ at: 2.2, width: 1.2, sill: 1 }, { at: 10, width: 1.2 }],
-      e: [{ at: 3, width: 1.2 }, { at: 10, width: 1.4, sill: 1 }],
-      s: [{ at: 9.5, width: 1.4, sill: 1 }],
+      n: [{ at: 3, width: 1.2, sill: 0.45, head: 1.85 }, { at: 8.5, width: 1.2 }],
+      w: [{ at: 2.2, width: 1.2, sill: 0.45, head: 1.85 }, { at: 10, width: 1.2 }],
+      e: [{ at: 3, width: 1.2 }, { at: 10, width: 1.4, sill: 0.45, head: 1.85 }],
+      s: [{ at: 9.5, width: 1.4, sill: 0.45, head: 1.85 }],
     }],
   });
   b.wall([-29.25, -20], [-18.25, -20], { height: SH - 0.25, thickness: 0.15, surface: 'plaster', tint, openings: [{ at: 5, width: 1.3 }] });
@@ -543,18 +544,18 @@ function alleyHouse(b, east) {
   });
 
   facade(b, 'n', -26.5, [
-    ['sh', -26.5, 1, 1.2, shut],
+    ['sh', -26.5, 0.45, 1.2, shut, 1.4],
     ['aw', -21, 2.9, east ? 'canvas' : 'blue'], ['lamp', -19.6, 2.2, 0.6], ['stain', -24.2, 2.3, 0.8, 1.6], ['crack', -28.4, 2, 1.1, 15],
   ]);
   facade(b, 'w', -29.5, [
-    ['sh', -24.3, 1, 1.2, shut],
+    ['sh', -24.3, 0.45, 1.2, shut, 1.4],
     ['leaf', -15, shut], ['poster', -19.6, 1.6, east ? 'LOST GOAT' : 'WELL IS DRY'], ['stain', -21.4, 2.4, 0.8, 1.5],
   ]);
   facade(b, 'e', -18, [
-    ['sh', -16.5, 1, 1.4, shut],
+    ['sh', -16.5, 0.45, 1.4, shut, 1.4],
     ['leaf', -24.8, shut, 0.9], ['text', -19.6, 2.5, 1.4, east ? 'NO 14' : 'NO 9'], ['graf', -20, 1.4, 1.4],
   ]);
-  facade(b, 's', -13, [['sh', -20, 1, 1.4, shut], ['stain', -19.2, 2.4, 0.7, 1.4]]);
+  facade(b, 's', -13, [['sh', -20, 0.45, 1.4, shut, 1.4], ['stain', -19.2, 2.4, 0.7, 1.4]]);
   skirt(b, -29.5, -26.5, -18, -13, { n: [[-21, 1.2]], w: [[-16.5, 1.2]], e: [[-23.5, 1.2]], s: [[-25, 5.72]] });
   facade(b, 's', -19.925, [['poster', -27.2, 1.6, east ? 'RUGS MENDED' : 'KILN DAYS'], ['crack', -21.6, 1.9, 1.1, 20]]);
   facade(b, 's', -26.25, [['stain', -23.6, 2, 0.8, 1.6], ['text', -28.6, 1.9, 0.9, east ? 'LOT 6' : 'LOT 2', INK, 0.5]]);
@@ -591,9 +592,9 @@ function overlook(b, east) {
     ceilingHole: { min: [-10.4, -22.75], max: [-6, -21.5] },
     openings: {
       n: [{ at: 1.75, width: 1.2 }],
-      s: [{ at: 6, width: 1.2, sill: 1 }, { at: 8.75, width: 1.4 }],
-      e: [{ at: 3, width: 1.2, sill: 1 }, { at: 6.5, width: 1.2 }],
-      w: [{ at: 6, width: 1, sill: 1 }],
+      s: [{ at: 6, width: 1.2, sill: 0.45, head: 1.85 }, { at: 8.75, width: 1.4 }],
+      e: [{ at: 3, width: 1.2, sill: 0.45, head: 1.85 }, { at: 6.5, width: 1.2 }],
+      w: [{ at: 6, width: 1, sill: 0.45, head: 1.85 }],
     },
   });
   b.stairs({ at: [-6, 0.08, -22.15], dir: '-x', rise: SH - 0.08, run: 4.4, width: 1.2, surface: 'concrete', tint: 2 });
@@ -603,9 +604,9 @@ function overlook(b, east) {
     y: SH, height: SH - 0.25, thickness: 0.25, wall: 'plaster', wallTint: tint, ceiling: 'concrete', ceilingTint: 2, ceilingThickness: 0.25,
     openings: {
       n: [{ at: 1.75, width: 1.1 }, { at: 9.25, width: 1.1 }],
-      s: [{ at: 2.5, width: 1.3, sill: 1 }, { at: 5.5, width: 1.3, sill: 1 }, { at: 8.5, width: 1.3, sill: 1 }],
-      e: [{ at: 3, width: 1.3, sill: 1 }],
-      w: [{ at: 3, width: 1, sill: 1 }],
+      s: [{ at: 2.5, width: 1.3, sill: 1.6, clip: true }, { at: 5.5, width: 1.3, sill: 1.6, clip: true }, { at: 8.5, width: 1.3, sill: 1.6, clip: true }],
+      e: [{ at: 3, width: 1.3, sill: 1.6, clip: true }],
+      w: [{ at: 3, width: 1, sill: 1.6, clip: true }],
     },
   });
   b.room([-14.5, -19], [-3.5, -13], { y: 2 * SH, height: 0.45, thickness: 0.25, wall: 'plaster', wallTint: tint });
@@ -640,20 +641,20 @@ function overlook(b, east) {
   b.trim([-2.4, 2.75, -13.94], [-2.15, 3.05, -13.06], 'sandstone', { tint: STONE_PALE });
 
   facade(b, 's', -13, [
-    ['sh', -12, SH + 1, 1.3, shut], ['sh', -9, SH + 1, 1.3, shut], ['sh', -6, SH + 1, 1.3, shut], ['sh', -8.5, 1, 1.2, shut],
+    ['sh', -12, SH + 1.6, 1.3, shut], ['sh', -9, SH + 1.6, 1.3, shut], ['sh', -6, SH + 1.6, 1.3, shut], ['sh', -8.5, 0.45, 1.2, shut, 1.4],
     ['band', -14.5, -3.5, SH, 0.14, STONE_PALE],
-    ...(east ? [['band', -14.5, -3.5, 5.5, 0.12, STONE_PALE], ['bw', -10.5, 5.88, shut, 0.5, 0.3], ['bw', -7.5, 5.88, shut, 0.5, 0.3]] : [['beams', -13.7, -4.3, 5.95, 7]]),
+    ...(east ? [['band', -14.5, -3.5, 5.98, 0.12, STONE_PALE]] : [['beams', -13.7, -4.3, 5.95, 7]]),
     ['aw', -5.75, 2.9, east ? 'red' : 'canvas'],
     ['sign', -8.5, 2.5, 2.3, east ? 'COFFEE HOUSE' : 'TEA HOUSE', east ? P_GREEN : P_RED],
     ['stain', -12, 3.78, 0.7, 0.8], ['stain', -6, 3.78, 0.7, 0.8], ['crack', -4.2, 1.4, 1, 60],
   ]);
   facade(b, 'e', -3.5, [
-    ['sh', -20, 1, 1.2, shut], ['sh', -16, SH + 1, 1.3, shut], ['band', -23, -14, SH, 0.14, STONE_PALE],
+    ['sh', -20, 0.45, 1.2, shut, 1.4], ['sh', -16, SH + 1.6, 1.3, shut], ['band', -23, -14, SH, 0.14, STONE_PALE],
     ['leaf', -18.1, shut, 1],
     ['lamp', -15.3, 2.2, 0.7], ['stain', -21.6, 2.2, 0.8, 1.6], ['poster', -22.2, 1.6, east ? 'CARAVAN MON' : 'MARKET FRI'],
   ]);
   facade(b, 'w', -14.5, [
-    ['sh', -17, 1, 1, shut], ['sh', -16, SH + 1, 1, shut], ['band', -23, -21.7, SH, 0.14, STONE_PALE], ['band', -20.3, -13, SH, 0.14, STONE_PALE],
+    ['sh', -17, 0.45, 1, shut, 1.4], ['sh', -16, SH + 1.6, 1, shut], ['band', -23, -21.7, SH, 0.14, STONE_PALE], ['band', -20.3, -13, SH, 0.14, STONE_PALE],
     ['stain', -19.4, 2.3, 0.8, 1.5], ['pipe', -20.6, 0.5],
   ]);
   facade(b, 'n', -23, [
@@ -707,13 +708,13 @@ function gatehouse(b, east) {
     openings: [
       {
         w: [{ at: 3, width: 1.2 }],
-        e: [{ at: 1.7, width: 1.2, sill: 1 }, { at: 6, width: 1.2 }],
-        n: [{ at: 4, width: 1.4, sill: 1 }],
+        e: [{ at: 1.7, width: 1.2, sill: 0.45, head: 1.85 }, { at: 6, width: 1.2 }],
+        n: [{ at: 4, width: 1.4, sill: 0.45, head: 1.85 }],
       },
       {
-        e: [{ at: 2.5, width: 1.3, sill: 1 }, { at: 5.5, width: 1.3, sill: 1 }, { at: 9.6, width: 1.1 }],
-        n: [{ at: 4, width: 1.3, sill: 1 }],
-        s: [{ at: 6.5, width: 1.2, sill: 1 }],
+        e: [{ at: 2.5, width: 1.3, sill: 1.6, clip: true }, { at: 5.5, width: 1.3, sill: 1.6, clip: true }, { at: 9.6, width: 1.1 }],
+        n: [{ at: 4, width: 1.3, sill: 1.6, clip: true }],
+        s: [{ at: 6.5, width: 1.2, sill: 1.6, clip: true }],
       },
     ],
   });
@@ -740,14 +741,14 @@ function gatehouse(b, east) {
   b.trim([-18.26, 2.6, -8.16], [-17.74, 2.7, -7], 'sandstone', { tint: STONE_PALE });
 
   facade(b, 'e', -18, [
-    ['sh', -5.3, 1, 1.2, shut], ['sh', -4.5, SH + 1, 1.3, shut], ['sh', -1.5, SH + 1, 1.3, shut],
+    ['sh', -5.3, 0.45, 1.2, shut, 1.4], ['sh', -4.5, SH + 1.6, 1.3, shut], ['sh', -1.5, SH + 1.6, 1.3, shut],
     ['band', -7, 1.9, SH, 0.14, STONE_PALE],
     ['beams', -6.3, 4.3, 5.95, 7], ['aw', -1, 2.9, east ? 'blue' : 'olive'], ['lamp', 0.3, 2.2, 0.7],
     ['sign', -4.4, 2.45, 2.2, east ? 'TOLL HOUSE' : 'GATE OFFICE', P_BROWN], ['leaf', 3.85, shut, 0.9, SH],
     ['stain', -4.5, 3.78, 0.7, 0.8], ['stain', -1.5, 3.78, 0.7, 0.8],
   ]);
   facade(b, 'n', -7, [
-    ['sh', -22, 1, 1.4, shut], ['sh', -22, SH + 1, 1.3, shut], ['band', -26, -18, SH, 0.14, STONE_PALE],
+    ['sh', -22, 0.45, 1.4, shut, 1.4], ['sh', -22, SH + 1.6, 1.3, shut], ['band', -26, -18, SH, 0.14, STONE_PALE],
     ['stain', -19.6, 5.4, 0.8, 1.6], ['poster', -24.6, 1.6, east ? 'TOLLS DUE' : 'ALL CARTS STOP'], ['pipe', -19.8, 0.5],
   ]);
   facade(b, 'w', -26, [
@@ -757,7 +758,7 @@ function gatehouse(b, east) {
     ['stain', 3.6, 5.5, 0.8, 1.6],
   ]);
   facade(b, 's', 5, [
-    ['sh', -19.5, SH + 1, 1.2, shut], ['bw', -23.4, 1.05, shut], ['band', -26, -18.2, SH, 0.14, STONE_PALE],
+    ['sh', -19.5, SH + 1.6, 1.2, shut], ['bw', -23.4, 1.05, shut], ['band', -26, -18.2, SH, 0.14, STONE_PALE],
     ['stain', -22, 5.4, 0.9, 1.7], ['crack', -24.6, 2.2, 1.2, 100],
   ]);
   skirt(b, -26, -7, -18, 5, { w: [[-4, 1.2]], e: [[-1, 1.2], [2.6, 2.92]] });
@@ -848,7 +849,7 @@ function sideHall(b, east) {
     y: 0, height: 3.2, thickness: 0.25, wall: 'plaster', wallTint: tint, sides: 'nse',
     floor: 'concrete', floorTint: 1, ceiling: 'concrete', ceilingTint: 2, ceilingThickness: 0.25,
     openings: {
-      n: [{ at: 4, width: 1.6, head: 2.3 }, { at: 7.6, width: 1.4, sill: 1 }],
+      n: [{ at: 4, width: 1.6, head: 2.3 }, { at: 7.6, width: 1.4, sill: 0.45, head: 1.85 }],
       s: [{ at: 7.2, width: 1.8, head: 2.4 }],
       e: [{ at: 2.2, width: 1.2 }],
     },
@@ -860,7 +861,7 @@ function sideHall(b, east) {
   b.clip([-15, 3.45, 11], [-5, 5.6, 17]);
   b.light([-10, 2.85, 14], { color: 0xf2ecd8, intensity: 40, range: 10, fixture: 'tube', flicker: 0.12 });
   facade(b, 'n', 11, [
-    ['sh', -7.4, 1, 1.4, shut],
+    ['sh', -7.4, 0.45, 1.4, shut, 1.4],
     ['aw', -11, 3.05, east ? 'olive' : 'canvas'], ['text', -11, 2.55, 1.5, east ? 'HALL 3' : 'HALL 1', INK, 0.7],
     ['lamp', -9.6, 2.3, 0.6], ['stain', -13.4, 2.3, 0.8, 1.6], ['poster', -5.45, 1.6, east ? 'SCALES TESTED' : 'NO CREDIT'],
     ['aw', -7.4, 3.05, east ? 'red' : 'blue'], ['crack', -13.6, 1.2, 1.1, 40],

@@ -320,7 +320,7 @@ const wire = (b, a, c, opts) => b.cable(a, c, opts);
  * openings the courses stop at. windows: [[a, y, kind?], ...] bottom centre of each window: glazed
  * (kit_window in brick jambs under a concrete lintel, on a concrete sill) or shuttered (kit_shutter_low
  * over a sill), about one in four shuttered unless `kind` says. fronts: [[a, kind], ...] FRONTS at the
- * ground floor. pipes: [a, ...] downpipes from the ground to a hopper under the coping. courses: false
+ * ground floor, only over a real opening carved into the mass behind them. pipes: [a, ...] downpipes from the ground to a hopper under the coping. courses: false
  * for the upper wall a block shows over a lower neighbour (the coping only). coping: false for a small
  * building whose roof slab is its coping (kiosk()).
  */
@@ -470,10 +470,12 @@ function centre(b) {
     hole(-6.7, 0, -22.7, 6.7, 3.6, -12.3, { ceil: CONC }),
     hole(-5.2, 0, -23, -3.6, 2.3, -22.7),
     hole(3.6, 0, -23, 5.2, 2.3, -22.7),
-    hole(-1.1, 0, -12.3, 1.1, 2.3, -12),
+    hole(-6.5, 0.45, -23, -5.5, 2.0, -22.7),
+    hole(-0.74, 0, -12.3, 0.74, 2.81, -12),
     hole(-6, 0.9, -12.3, -3, 2.2, -12),
     hole(3, 0.9, -12.3, 6, 2.2, -12),
   ]);
+  b.clip([-6.5, 0.45, -23], [-5.5, 2.0, -22.7]);
   b.clip([-6, 0.9, -12.3], [-3, 2.2, -12]);
   b.clip([3, 0.9, -12.3], [6, 2.2, -12]);
   // The counter (0.95 m): a kneeling player behind it shoots over it with the head showing.
@@ -485,8 +487,8 @@ function centre(b) {
     b.clip([x0, 2.4, -20], [x1, 3.6, -19.6]);
   }
   b.light([0, 3.3, -17.5], { color: WARM, intensity: 30, range: 11, fixture: 'none' });
-  facade(b, { axis: 'z', face: -23, dir: -1, a0: -7, a1: 7, top: 9.6, holes: [[-5.2, -3.6, 0, 2.3], [3.6, 5.2, 0, 2.3]], windows: grid([-5, 0, 5], [4.2, 7.2]), pipes: [-6.6] });
-  facade(b, { axis: 'z', face: -12, dir: 1, a0: -7, a1: 7, top: 9.6, holes: [[-6, 6, 0, 2.3]], windows: grid([-5, 0, 5], [4.2, 7.2]), pipes: [6.6] });
+  facade(b, { axis: 'z', face: -23, dir: -1, a0: -7, a1: 7, top: 9.6, holes: [[-5.2, -3.6, 0, 2.3], [3.6, 5.2, 0, 2.3]], windows: grid([-5, 0, 5], [4.2, 7.2]), fronts: [[-6.0, 'tag']], pipes: [-6.6] });
+  facade(b, { axis: 'z', face: -12, dir: 1, a0: -7, a1: 7, top: 9.6, holes: [[-6, 6, 0, 2.3]], windows: grid([-5, 0, 5], [4.2, 7.2]), fronts: [[0, 'glass']], pipes: [6.6] });
   fix(b, 'kit_wall_lamp', -1.7, 2.3, -12, 's');
   // The corner shop is still trading: its sign, the morning's delivery, a camera over the door.
   b.prop('kit_chalkboard', 1.9, 0, -11.15, 0);
@@ -511,9 +513,9 @@ function centre(b) {
   b.box([-1.5, 0, -7.5], [1.5, 2.9, 6], CONC, { kind: 'block' });
   b.box([-1.6, 2.9, -7.6], [1.6, 3.06, 6], CONC, { kind: 'block' });
   lid(b, -1.6, 3.06, -7.6, 1.6, 6);
-  // The guards' windows down both long sides (one west, one east still shuttered), a door on each.
-  facade(b, { axis: 'x', face: -1.5, dir: -1, a0: -7.5, a1: 6, top: 2.9, windows: [[-4.5, 0.85, 'glass'], [-0.5, 0.85, 'shutter']], fronts: [[3.0, 'door']], courses: false, coping: false });
-  facade(b, { axis: 'x', face: 1.5, dir: 1, a0: -7.5, a1: 6, top: 2.9, windows: [[-4.5, 0.85, 'shutter'], [-0.5, 0.85, 'glass']], fronts: [[3.0, 'door']], courses: false, coping: false });
+  // The guards' windows down both long sides (one west, one east still shuttered); the hut is solid.
+  facade(b, { axis: 'x', face: -1.5, dir: -1, a0: -7.5, a1: 6, top: 2.9, windows: [[-4.5, 0.85, 'glass'], [-0.5, 0.85, 'shutter']], courses: false, coping: false });
+  facade(b, { axis: 'x', face: 1.5, dir: 1, a0: -7.5, a1: 6, top: 2.9, windows: [[-4.5, 0.85, 'shutter'], [-0.5, 0.85, 'glass']], courses: false, coping: false });
   fix(b, 'kit_aircon', 0.6, 1.4, -7.5, 'n');
   fix(b, 'kit_security_light', -0.7, 2.4, -7.5, 'n');
   fix(b, 'kit_wall_lamp', 0, 2.3, 6, 's');
@@ -586,7 +588,6 @@ function factory(b) {
     axis: 'z', face: z1, dir: 1, a0: x0, a1: -1, top: h,
     holes: bays.map(([a, c]) => [a, c, 0, 3.75]),
     windows: grid([-43, -39, -35, -31, -27, -23.75, -19, -15, -11.75, -7, -3], [5.2]),
-    fronts: [[-33, 'tag'], [-17.75, 'door'], [-29, 'tag']],
     pipes: [-37.2, -20.5],
   });
   fix(b, 'kit_security_light', -41.5, 4.15, z1, 's');
@@ -623,17 +624,16 @@ function northRow(b) {
     axis: 'z', face: -23, dir: -1, a0: -37, a1: -7, top: 9.6,
     holes: [[-27, -24, 0, 3.6], [-22.0, -20.8, 0, 2.3], [-19.0, -14.2, 2.4, 5.4]],
     windows: grid(north, [4.2, 7.2], deck),
-    fronts: [[-33, 'tag'], [-12.5, 'door']],
+    fronts: [[-21.4, 'door']],
     pipes: [-33.9, -8.0],
   });
   facade(b, {
     axis: 'z', face: -12, dir: 1, a0: -37, a1: -7, top: 9.6,
     holes: [[-27, -24, 0, 3.6], [-30, -28, 0, 3.0]],
     windows: grid(north, [4.2, 7.2]),
-    fronts: [[-34.8, 'door'], [-22.3, 'door'], [-19.5, 'shop'], [-15.5, 'glass'], [-10.0, 'shop']],
     pipes: [-23.5, -7.5],
   });
-  facade(b, { axis: 'x', face: -37, dir: -1, a0: -23, a1: -12, top: 11.2, windows: grid([-20, -15], [4.2, 7.2]), fronts: [[-17.5, 'door']], pipes: [-22.5] });
+  facade(b, { axis: 'x', face: -37, dir: -1, a0: -23, a1: -12, top: 11.2, windows: grid([-20, -15], [4.2, 7.2]), pipes: [-22.5] });
   // Mass A stands 1.6 m over its neighbours: its upper east wall shows.
   facade(b, { axis: 'x', face: -27, dir: 1, a0: -23, a1: -12, top: 11.2, courses: false });
   fix(b, 'kit_wall_lamp', -22.6, 2.4, -23, 'n');
@@ -698,7 +698,6 @@ function street(b) {
   // T-wall run off the west mouth.
   kiosk(b, -22, -9, -17.6, -7.1, 2.6, CONC);
   facade(b, { axis: 'z', face: -7.1, dir: 1, a0: -22, a1: -17.6, top: 2.6, windows: [[-19.8, 0.62, b.isMirrored ? 'shutter' : 'glass']], courses: false, coping: false });
-  facade(b, { axis: 'x', face: -22, dir: -1, a0: -9, a1: -7.1, top: 2.6, fronts: [[-8.05, 'door']], courses: false, coping: false });
   fix(b, 'kit_camera', -17.6, 2.25, -7.35, 'e');
   fix(b, 'kit_aircon', -17.6, 1.2, -8.05, 'e');
   tWall(b, 'z', -31.2, -6.5, -1.0, 3.0);
@@ -737,6 +736,7 @@ function southRow(b) {
     hole(-17.5, 2.95, 6.3, -13, 6.0, 7.7, { ceil: CONC }),
     clinic,
     hole(-20.4, 0, 6, -18.6, 2.4, 6.3),
+    hole(-14.42, 0.45, 6, -11.58, 2.47, 6.3),
     hole(-15, 0, 15.7, -13, 2.4, 16),
     hole(-9.5, F1 + 0.9, 6, -6.5, F1 + 2.0, 6.3),
   ];
@@ -748,6 +748,7 @@ function southRow(b) {
     const [x0, z0, x1, z1, h] = CLINIC;
     carve(b, [x0, 0, z0], [x1, h, z1], BRICK, voids);
   }
+  b.clip([-14.42, 0.45, 6], [-11.58, 2.47, 6.3]);
   b.clip([-9.5, F1 + 0.9, 6], [-6.5, F1 + 2.0, 6.3]);
   b.stairs({ at: [-17.5, 0, 7.0], dir: '+x', rise: F1, run: 4.5, width: 1.4, surface: CONC });
   b.prop('kit_crates_tall', -7.0, F1, 11.35, 0);
@@ -756,17 +757,16 @@ function southRow(b) {
     axis: 'z', face: 6, dir: -1, a0: -37, a1: -3, top: 7.2,
     holes: [[-20.4, -18.6, 0, 2.4], [-9.5, -6.5, 4.1, 5.2]],
     windows: grid([-35, -31, -27, -23.5, -20, -16, -4.6], [4.3]),
-    fronts: [[-33.4, 'door'], [-25.0, 'glass'], [-12.6, 'shop'], [-9.0, 'tag'], [-5.0, 'door']],
+    fronts: [[-13.0, 'shop']],
     pipes: [-32.3, -18.0],
   });
   facade(b, {
     axis: 'z', face: 16, dir: 1, a0: -37, a1: -3, top: 7.2,
     holes: [[-15, -13, 0, 2.4]],
     windows: grid([-35, -31, -27, -23.5, -19, -10, -6], [4.3]),
-    fronts: [[-33.0, 'door'], [-21.3, 'glass'], [-12.0, 'tag']],
     pipes: [-29.0, -16.8],
   });
-  facade(b, { axis: 'x', face: -37, dir: -1, a0: 6, a1: 16, top: 8.0, windows: grid([8.5, 13.5], [4.3]), fronts: [[11.0, 'door']], pipes: [6.5] });
+  facade(b, { axis: 'x', face: -37, dir: -1, a0: 6, a1: 16, top: 8.0, windows: grid([8.5, 13.5], [4.3]), pipes: [6.5] });
   facade(b, { axis: 'x', face: -22, dir: 1, a0: 6, a1: 16, top: 8.0, courses: false });
   fix(b, 'kit_shutter_wide', -15.6, 0.3, 6, 'n');
   fix(b, 'kit_wall_lamp', -21.0, 2.5, 6, 'n');
@@ -813,7 +813,6 @@ function housing(b) {
     axis: 'z', face: z0, dir: -1, a0: x0, a1: -1, top: h,
     holes: [[-9, -5.5, 0, 3.2]],
     windows: grid([-35, -31, -27, -23, -19, -15, -11, -7, -3], [4.2, 7.4]),
-    fronts: [[-27, 'glass'], [-17.5, 'door'], [-12.6, 'glass']],
     pipes: [-29.0, -5.0],
   });
   facade(b, { axis: 'x', face: x0, dir: -1, a0: z0, a1: z1, top: h, windows: [[34, 4.2], [34, 7.4]] });
