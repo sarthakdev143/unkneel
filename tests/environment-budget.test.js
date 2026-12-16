@@ -94,32 +94,56 @@ test('the slicer accounts for every slice and gives uninterruptible steps one of
   assert.equal(slicer.cancelled, true);
 });
 
+/**
+ * Why the machine looks oversubscribed, or null when it looks healthy. os.loadavg() is [0,0,0] on
+ * Windows, so the guard also measures this process's own CPU over a half-second busy spin: a
+ * descheduled process spends wall-clock time without CPU. Best of two spins separates an idle box
+ * (0.88-1.03 on Windows, Node 24) from an oversubscribed one (0.31 with eight spinners on four
+ * cores, 0.75-0.88 with other work running). A 100 ms spin was too short: Windows CPU accounting
+ * ticks at ~15.6 ms and read 0.28-0.78 on an idle box.
+ */
+function oversubscribed() {
+  const load = os.loadavg()[0];
+  if (load > os.cpus().length * 0.75) return `machine load ${load.toFixed(1)} on ${os.cpus().length} cores`;
+  let ratio = 0;
+  for (let i = 0; i < 2; i++) {
+    const cpu = process.cpuUsage();
+    const t0 = performance.now();
+    while (performance.now() - t0 < 500);
+    const wall = performance.now() - t0;
+    const used = process.cpuUsage(cpu);
+    ratio = Math.max(ratio, (used.user + used.system) / 1000 / wall);
+  }
+  return ratio < 0.9 ? `a 500 ms busy spin got ${(ratio * 100).toFixed(0)}% CPU` : null;
+}
+
 test('a map build never runs longer than 12 ms without yielding', async (t) => {
   // Wall-clock: meaningless while the machine is oversubscribed (other test files run beside this one).
-  const busy = () => os.loadavg()[0] > os.cpus().length * 0.75;
-  if (busy()) return t.skip(`machine load ${os.loadavg()[0].toFixed(1)} on ${os.cpus().length} cores`);
+  const busy = oversubscribed();
+  if (busy) return t.skip(`machine is oversubscribed: ${busy}`);
   const mapDef = await loadMap('testrange');
   const world = createWorld(mapDef);
-  let best = null;
-  let starved = 0;
-  // The first build of a process runs on cold code; a preempted or collected slice is not the
-  // build's doing either: the best of a few builds is what the build itself costs.
-  for (let attempt = 0; attempt < 5 && !(best && best.longestSliceMs <= SLICE_LIMIT_MS); attempt++) {
+  // Judge the median of three builds: the first build runs on cold code and one preempted or
+  // collected slice is not the build's doing, but a sustained overrun shows in the median. Best-of-5
+  // hid sustained overload: it kept the single fastest of five builds.
+  const builds = [];
+  for (let attempt = 0; attempt < 3; attempt++) {
     const { env } = await make({ world, mapDef });
-    const cpu = process.cpuUsage();
-    const wall = performance.now();
     const handle = await env.buildMap(mapDef);
-    const used = process.cpuUsage(cpu);
-    const elapsed = performance.now() - wall;
     assert.ok(handle);
-    const stats = env.dev.stats();
-    // A build that got clearly less CPU than wall time was waiting for a core, not working.
-    if ((used.user + used.system) / 1000 < elapsed * 0.7) starved++;
-    if (!best || stats.longestSliceMs < best.longestSliceMs) best = stats;
+    builds.push(env.dev.stats());
     handle.dispose();
     env.dispose();
   }
-  if (best.longestSliceMs > SLICE_LIMIT_MS && (starved > 0 || busy())) return t.skip(`the process was starved of CPU during ${starved} builds (longest slice ${best.longestSliceMs} ms)`);
-  assert.ok(best.longestSliceMs <= SLICE_LIMIT_MS, `longest slice ${best.longestSliceMs} ms in "${best.longestSliceIn}" (overruns ${JSON.stringify(best.overruns)})`);
+  builds.sort((a, b) => a.longestSliceMs - b.longestSliceMs);
+  const median = builds[1];
+  // A build yields through setTimeout(0), so its wall time includes sleep that is not CPU starvation
+  // (a healthy build reads ~0.5 on CPU/wall): if the median is over the limit, probe the machine
+  // again to tell starvation from a real overrun.
+  if (median.longestSliceMs > SLICE_LIMIT_MS) {
+    const starved = oversubscribed();
+    if (starved) return t.skip(`the machine became oversubscribed during the builds: ${starved} (median longest slice ${median.longestSliceMs} ms)`);
+  }
+  assert.ok(median.longestSliceMs <= SLICE_LIMIT_MS, `median longest slice ${median.longestSliceMs} ms in "${median.longestSliceIn}" (builds ${builds.map((b) => b.longestSliceMs).join('/')} ms, overruns ${JSON.stringify(median.overruns)})`);
   return undefined;
 });

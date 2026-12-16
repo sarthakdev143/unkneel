@@ -1,7 +1,11 @@
 // Micro-benchmarks of the shared simulation. They LOG throughput and the heap
-// churn per call, and fail only when something is catastrophically slow or
-// starts allocating objects in a hot path. Targets on the build machine:
-// stepPlayer > 300k steps/s, raycast > 200k rays/s.
+// churn per call, and fail when a hot path drops below its asserted floor or
+// starts allocating objects. The floors are ~50-60% of the slowest of three
+// runs on the dev machine (Node 24, 4-core i5-3320M, 2026-12-16): stepPlayer
+// 228k steps/s, moveBox 667k moves/s, raycast 576k rays/s, traceBullet 467k
+// traces/s, 1900-solid raycast 626k rays/s, 1900-solid moveBox 931k moves/s.
+// (The original ">300k steps/s, >200k rays/s" figures were build-machine
+// targets, not floors this hardware backs; the asserted floors are below.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stepPlayer, createPlayerState, resetForSpawn, createSimOut, resetSimOut, createInputCmd } from '../shared/sim/playerSim.js';
@@ -152,9 +156,9 @@ test('benchmark: stepPlayer, moveBox and the weapon step', async (t) => {
     t.diagnostic(line);
     console.log(`[sim-bench] ${line}`);
   }
-  // Catastrophe guards only: an order of magnitude under the targets.
-  assert.ok(steps > 30000, `stepPlayer is catastrophically slow: ${fmt(steps)} steps/s`);
-  assert.ok(moves > 30000, `moveBox is catastrophically slow: ${fmt(moves)} moves/s`);
+  // Floors: ~50-60% of the slowest measured run on the dev machine (see the header).
+  assert.ok(steps > 120000, `stepPlayer is below its floor (120k steps/s): ${fmt(steps)} steps/s`);
+  assert.ok(moves > 400000, `moveBox is below its floor (400k moves/s): ${fmt(moves)} moves/s`);
   // Allocation guards. The sim creates no objects, arrays or closures per
   // step. What the heap can still see is a boxed number where the JIT did not
   // inline a call that returns a float; the busy step measures ~52 bytes on
@@ -229,8 +233,8 @@ test('benchmark: raycast, traceBullet, lineOfSight and hit zones', async (t) => 
   }
   t.diagnostic(`testrange: ${map.solids.length} solids`);
   assert.ok(sink > 0);
-  assert.ok(results[0][2] > 20000, `raycast is catastrophically slow: ${fmt(results[0][2])} rays/s`);
-  assert.ok(results[1][2] > 10000, `traceBullet is catastrophically slow: ${fmt(results[1][2])} traces/s`);
+  assert.ok(results[0][2] > 300000, `raycast is below its floor (300k rays/s): ${fmt(results[0][2])} rays/s`);
+  assert.ok(results[1][2] > 250000, `traceBullet is below its floor (250k traces/s): ${fmt(results[1][2])} traces/s`);
   for (const [name, , , bytes] of results) assert.ok(!(bytes > allocLimit(16, 300)), `${name.trim()} allocates ${bytes} bytes per call`);
 });
 
@@ -287,5 +291,5 @@ test('benchmark: a 1900-solid world keeps raycast and moveBox inside their budge
     console.log(`[sim-bench] ${line}`);
   }
   assert.ok(hits > 0);
-  assert.ok(rayRate > 20000 && moveRate > 20000, 'catastrophically slow on a full-size map');
+  assert.ok(rayRate > 350000 && moveRate > 500000, `below the 1900-solid floors (350k rays/s, 500k moves/s): ${fmt(rayRate)} rays/s, ${fmt(moveRate)} moves/s`);
 });

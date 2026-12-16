@@ -14,7 +14,9 @@
 // checks that it managed it (the world behind is bright) and says so when it did not, and it fails if the
 // reference frame turned out to be the picture itself, which would make the comparison prove nothing.
 // CI: the screenshot and the numbers are the artifact; the check fails when a gun in --must-see does not
-// show the world.
+// show the world. Every gun in --must-see must be in --guns and must have a model scope this viewer
+// can photograph: a HUD-overlay scope (the Longbow's 8x) stands the rig down, so there is no model
+// scope or reference frame to measure and naming it in --must-see fails loudly before launch.
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
@@ -29,7 +31,7 @@ const PORT = Number(flag(process.argv, 'port', 3139));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the preview)');
 const OUT = resolve(ROOT, flag(process.argv, 'out', '.shots/scope'));
 const GUNS = flag(process.argv, 'guns', 'meridian,warden,longbow').split(',').map((s) => s.trim()).filter(Boolean);
-/** The guns whose scope must show the world (the others are reported only). */
+/** The guns whose scope must show the world (the others are reported only); each must be a model-scope gun in --guns. */
 const MUST_SEE = flag(process.argv, 'must-see', 'meridian').split(',').map((s) => s.trim()).filter(Boolean);
 const HEADED = process.argv.includes('--headed');
 /** The centre of the picture: the scope's bore is on the camera's axis at full ADS. */
@@ -45,6 +47,23 @@ const BRIGHT = 0.3;
 /** The reference frame must differ from the picture by at least this much, or it is the same frame. */
 const DIFFER = 0.01;
 const VIEW = { width: 1280, height: 720 };
+
+// A gun in --must-see must be judgeable here: it has to be among --guns and it has to have a model
+// scope this viewer can photograph. A scope the HUD overlay draws (the Longbow's 8x) stands the rig
+// down at full ADS, so there is no model scope or reference frame to measure — gating it would pass
+// nothing. Fail loudly before starting vite or the browser.
+for (const gun of MUST_SEE) {
+  const def = WEAPONS[gun];
+  if (!def || def.scopeOverlay) {
+    console.error(`${gun}: unverifiable in MUST_SEE — ${def ? 'the HUD overlay draws this scope; the viewer has no model scope to measure' : 'unknown weapon'}`);
+    process.exit(1);
+  }
+  if (!GUNS.includes(gun)) {
+    console.error(`${gun}: unverifiable in MUST_SEE — not in --guns, so it is never checked`);
+    process.exit(1);
+  }
+}
+
 mkdirSync(OUT, { recursive: true });
 
 // The project's own vite config (root: client), so the dev pages are served where they live (/dev/...).
@@ -172,9 +191,20 @@ try {
   page.on('pageerror', (e) => console.log('PAGE ERROR:', e.message));
   for (const gun of GUNS) {
     const def = WEAPONS[gun];
+    if (!def) {
+      console.log(`${gun.padEnd(10)} VIEWER ERROR unknown weapon`);
+      report.guns[gun] = { modelScope: false, unverifiable: true, mustSee: MUST_SEE.includes(gun) };
+      failed = true;
+      continue;
+    }
     // A scope the HUD overlay draws (the Longbow's 8x) is not in the picture at all: the rig stands
-    // down for it, so there is no model scope to measure. Only a model scope is judged.
-    const modelScope = !!def && !def.scopeOverlay;
+    // down for it, so there is no model scope or reference frame to measure. Reported unverifiable;
+    // it can never be gated (the MUST_SEE check above rejects it).
+    if (def.scopeOverlay) {
+      console.log(`${gun.padEnd(10)} unverifiable: the HUD overlay draws this scope (no model scope to measure)`);
+      report.guns[gun] = { modelScope: false, unverifiable: true, mustSee: MUST_SEE.includes(gun) };
+      continue;
+    }
     const url = `http://127.0.0.1:${PORT}/dev/viewer.html?asset=viewmodel:${gun}&vm=ads&at=1`;
     await page.goto(url, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(() => window.__viewer && (window.__viewer.ready || window.__viewer.error), null, { timeout: 120000, polling: 200 });
@@ -220,8 +250,8 @@ try {
     // The reference frame must be another frame: if it is the picture itself, the comparison proves
     // nothing and the check fails rather than passes.
     const otherFrame = m.differ >= DIFFER;
-    const seesWorld = modelScope ? m.match >= MATCH && otherFrame : true;
-    report.guns[gun] = { luma: +m.luma.toFixed(4), max: +m.max.toFixed(4), refLuma: +m.refLuma.toFixed(4), behind: +behind.toFixed(4), match: +m.match.toFixed(3), differ: +m.differ.toFixed(3), modelScope, black, seesWorld, mustSee: want };
+    const seesWorld = m.match >= MATCH && otherFrame;
+    report.guns[gun] = { luma: +m.luma.toFixed(4), max: +m.max.toFixed(4), refLuma: +m.refLuma.toFixed(4), behind: +behind.toFixed(4), match: +m.match.toFixed(3), differ: +m.differ.toFixed(3), modelScope: true, black, seesWorld, mustSee: want };
     const note = !otherFrame
       ? '  THE REFERENCE IS THE PICTURE: the comparison proves nothing'
       : black
@@ -230,9 +260,7 @@ try {
           ? '  CLOSED: something is drawn over the world'
           : behind < BRIGHT
             ? '  (the world behind the scope is dark: the check is weaker)'
-            : modelScope
-              ? ''
-              : '  (the HUD overlay draws this scope)';
+            : '';
     console.log(`${gun.padEnd(10)} centre luma ${m.luma.toFixed(4)} (world ${m.refLuma.toFixed(4)}, max ${m.max.toFixed(4)}), world through the bore ${(m.match * 100).toFixed(1)}%${note}${!otherFrame || (want && (black || !seesWorld)) ? '  FAIL' : ''}`);
     if (!otherFrame || (want && (black || !seesWorld))) failed = true;
   }
@@ -242,5 +270,6 @@ try {
   await vite.close();
 }
 writeFileSync(join(OUT, 'scope.json'), `${JSON.stringify(report, null, 2)}\n`);
-console.log(failed ? 'FAIL: a scope does not show the world' : 'PASS: every scope shows the world');
+const unverifiable = Object.entries(report.guns).filter(([, g]) => g.unverifiable).map(([name]) => name);
+console.log(failed ? 'FAIL: a scope does not show the world' : `PASS: every gated scope shows the world${unverifiable.length ? ` (unverifiable here, not gated: ${unverifiable.join(', ')})` : ''}`);
 process.exit(failed ? 1 : 0);
