@@ -124,12 +124,15 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
     melee: ['max(44px, calc(40px * var(--touch-scale, 1)))', '93%', '20%'],
     tactical: ['max(44px, calc(40px * var(--touch-scale, 1)))', '96%', '38%'],
     lethal: ['max(44px, calc(40px * var(--touch-scale, 1)))', '95%', '58%'],
-    'lean-left': ['40px', '60%', '30%', '32px'],
-    'lean-right': ['40px', '66%', '30%', '32px'],
-    scoreboard: ['36px', 'calc(100% - 126px)', '20px'],
-    pause: ['36px', 'calc(100% - 84px)', '20px'],
-    chat: ['36px', 'calc(100% - 168px)', '20px'],
-    loadout: ['36px', 'calc(100% - 252px)', '20px'],
+    // Lean pills and the top-right cluster share the equipment column's 44 px floor
+    // (critique §1.2/§10.3): the size setting grows them, never shrinks them under 44 px.
+    'lean-left': ['max(44px, calc(40px * var(--touch-scale, 1)))', '56%', '30%'],
+    'lean-right': ['max(44px, calc(40px * var(--touch-scale, 1)))', '68%', '30%'],
+    scoreboard: ['max(44px, calc(40px * var(--touch-scale, 1)))', 'calc(100% - 134px)', '28px'],
+    pause: ['max(44px, calc(40px * var(--touch-scale, 1)))', 'calc(100% - 84px)', '28px'],
+    chat: ['max(44px, calc(40px * var(--touch-scale, 1)))', 'calc(100% - 184px)', '28px'],
+    ping: ['max(44px, calc(40px * var(--touch-scale, 1)))', 'calc(100% - 234px)', '28px'],
+    loadout: ['max(44px, calc(40px * var(--touch-scale, 1)))', 'calc(100% - 284px)', '28px'],
   };
   for (const [name, [diameter, left, top, height = diameter]] of Object.entries(expected)) {
     const css = rule(name);
@@ -140,6 +143,8 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
   }
   assert.match(touchCss, /scale:\s*var\(--touch-scale\)/, 'the touch-size setting scales the control targets');
   assert.equal(rule('melee').scale, '1', 'the equipment column spells its size out instead of scaling twice');
+  assert.equal(rule('scoreboard').scale, '1', 'the top-right cluster spells its 44 px floor out instead of scaling twice');
+  assert.equal(rule('lean-left').scale, '1', 'lean pills keep their 44 px floor at the smallest size setting');
   assert.match(touchCss, /\.hud-touch\.is-portrait-ok \.hud-touch__rotate\s*\{[^}]*display:\s*none/s, '"Play anyway" lifts the portrait cover');
   assert.match(touchCss, /border:\s*1\.5px solid rgba\(242, 243, 245, 0\.35\)/, 'button rings stay thin and faint');
   assert.match(touchCss, /\.hud-touch__button--lean-left\s*\{[^}]*border-radius:\s*999px;/s, 'lean controls are pills');
