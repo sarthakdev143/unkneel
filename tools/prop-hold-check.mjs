@@ -9,16 +9,14 @@
 // all three: a box that overreaches in every build is a finding, a box that overreaches
 // in one is a tall carton. It prints what it finds and fails when one of the asked-for
 // props is found, so a fix can be gated.
+import { flagEq } from './lib/argv.mjs';
 import { pathToFileURL } from 'node:url';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
-const arg = (name, def) => {
-  const a = args.find((x) => x.startsWith('--' + name + '='));
-  return a ? a.slice(name.length + 3) : def;
-};
+const arg = (name, def) => flagEq(args, name, def);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const only = arg('only', '').split(',').map((s) => s.trim()).filter(Boolean);
 const json = arg('json', '');

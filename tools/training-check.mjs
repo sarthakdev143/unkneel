@@ -14,6 +14,7 @@
 // --no-training leaves Training out of the loop (Home -> PLAY -> match -> Home): the memory a page grows
 // by without it. --no-match leaves the match out (Home -> Training -> Home): every loop on the same
 // world, so any growth is Training's own. Exits 1 on any failed check. Waits while anyone plays on :3000.
+import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { execSync } from 'node:child_process';
@@ -25,10 +26,7 @@ import { EV } from '../shared/events.js';
 import { BUTTON } from '../shared/constants.js';
 
 const argv = process.argv.slice(2);
-const arg = (name, fallback) => {
-  const at = argv.indexOf(`--${name}`);
-  return at >= 0 ? argv[at + 1] : fallback;
-};
+const arg = (name, fallback) => flagValue(argv, name, fallback);
 const flag = (name) => argv.includes(`--${name}`);
 const PORT = Number(arg('port', 3185));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');

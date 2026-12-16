@@ -20,6 +20,7 @@
 // Out (--out, default .shots/spawn-swap): screenshots and summary.json.
 //   npx vite build && node tools/spawn-swap-check.mjs --port=3187 [--dist=dist] [--out=<dir>] [--quality=low]
 // Never port 3000 (the live game) or 3100 (the owner's preview). One visible window, about a minute.
+import { flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
@@ -28,7 +29,7 @@ import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
-const arg = (name, def) => (args.find((a) => a.startsWith(`--${name}=`)) || `--${name}=${def}`).slice(name.length + 3);
+const arg = (name, def) => flagEq(args, name, def);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', '.shots/spawn-swap'));
 mkdirSync(out, { recursive: true });

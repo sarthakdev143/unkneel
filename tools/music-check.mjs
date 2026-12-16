@@ -20,6 +20,7 @@
 // they are; the live mode runs the dev server). Never port 3000 (the live game) or
 // 3100 (the preview). CI: the numbers are the artifact; the check fails when the
 // music is under the bar or does not start.
+import { flagEq } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -30,10 +31,7 @@ import { chromePath, glArgs } from './lib/chrome.mjs';
 import { scanMusic } from './music.mjs';
 
 const args = process.argv.slice(2);
-const arg = (name, def) => {
-  const a = args.find((x) => x.startsWith('--' + name + '='));
-  return a ? a.slice(name.length + 3) : def;
-};
+const arg = (name, def) => flagEq(args, name, def);
 const MODE = arg('mode', 'level');
 const PORT_BASE = Number(arg('port', 3141));
 if (PORT_BASE === 3000 || PORT_BASE === 3100 || PORT_BASE === 3099) throw new Error('never 3000 (the live game) or 3100 (the preview)');

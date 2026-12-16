@@ -3,6 +3,7 @@
 // this process (a fresh public room every run); headless Chrome with the GPU.
 //   node tools/perf-play.mjs [--port=3146] [--pick=ultra|none] [--dist=<dir>] [--profile]
 // Never port 3000 (the live game).
+import { flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
@@ -12,7 +13,7 @@ import { startServer } from '../server/index.js';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 const args = process.argv.slice(2);
-const opt = (name, fallback) => (args.find((a) => a.startsWith(`--${name}=`)) || `--${name}=${fallback}`).slice(name.length + 3);
+const opt = (name, fallback) => flagEq(args, name, fallback);
 const port = Number(opt('port', 3146));
 if (port === 3000) throw new Error('never port 3000: the live game runs there');
 const pick = opt('pick', 'ultra');

@@ -10,6 +10,7 @@
 // --measure=N: no pictures (the screencast costs frames), the Longbow only, N scope cycles a feel at
 // quality low: the jump of a scoped round and the blink frames at the game's own frame rate.
 // Never port 3000 (the live game). Opens a visible window for about two minutes. Needs ffmpeg.
+import { flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
@@ -23,7 +24,7 @@ import { BUTTON } from '../shared/constants.js';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 const args = process.argv.slice(2);
-const arg = (name, def) => (args.find((a) => a.startsWith(`--${name}=`)) || `--${name}=${def}`).slice(name.length + 3);
+const arg = (name, def) => flagEq(args, name, def);
 const port = Number(arg('port', 3137));
 if (port === 3000) throw new Error('never port 3000: the live game runs there');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');

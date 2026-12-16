@@ -14,6 +14,7 @@
 //
 // Headless Chrome with the GPU (AGENTS.md rule 8), or as tools/lib/chrome.mjs says (CHROME, UNKNEEL_GL=swiftshader
 // on a GitHub runner). Never port 3000 (the live game).
+import { flag } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
@@ -23,10 +24,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 const argv = process.argv.slice(2);
-const arg = (name, fallback) => {
-  const at = argv.indexOf(`--${name}`);
-  return at >= 0 ? argv[at + 1] : fallback;
-};
+const arg = (name, fallback) => flag(argv, name, fallback);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { chromePath, glArgs } = await import('./lib/chrome.mjs');
 const LAUNCH = { executablePath: chromePath(), headless: true, args: glArgs() };

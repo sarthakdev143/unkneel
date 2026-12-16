@@ -9,16 +9,14 @@
 // It prints the props that are flagged (all of them, or the ones asked for) and fails when one of
 // the asked-for props is flagged, so a fix can be gated. It reads the checkout's own modules (no
 // browser, no build): the props are geometry, and the fit report measures geometry.
+import { flagEq } from './lib/argv.mjs';
 import { pathToFileURL } from 'node:url';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
-const arg = (name, def) => {
-  const a = args.find((x) => x.startsWith('--' + name + '='));
-  return a ? a.slice(name.length + 3) : def;
-};
+const arg = (name, def) => flagEq(args, name, def);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const only = arg('only', '').split(',').map((s) => s.trim()).filter(Boolean);
 const json = arg('json', '');

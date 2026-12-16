@@ -10,6 +10,7 @@
 // --profile records a CPU profile of the main thread from the page load to gameplay and prints the
 // heaviest functions (self time) and files. Headless Chrome with the GPU (AGENTS.md rule 8). Never
 // port 3000 (the live game).
+import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
@@ -20,10 +21,7 @@ import { startServer } from '../server/index.js';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 const argv = process.argv.slice(2);
-const arg = (name, fallback) => {
-  const at = argv.indexOf(`--${name}`);
-  return at >= 0 ? argv[at + 1] : fallback;
-};
+const arg = (name, fallback) => flagValue(argv, name, fallback);
 const flag = (name) => argv.includes(`--${name}`);
 const PORT = Number(arg('port', 3150));
 if (PORT === 3000) throw new Error('never port 3000: the live game runs there');

@@ -16,6 +16,7 @@
 // at most 1.5 dB more than Current).
 //   node tools/gunfeel-audio.mjs [--port=3174] [--guns=kr7,warden] [--json=<file>] [--low='{"kr7":{"hz":65,"amp":0.5,"body":6}}']
 // It serves this checkout's files itself (no Vite, no game server). Never port 3000 (the live game).
+import { flagEq } from './lib/argv.mjs';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -25,10 +26,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 const args = process.argv.slice(2);
-const arg = (name, def) => {
-  const a = args.find((x) => x.startsWith(`--${name}=`));
-  return a ? a.slice(name.length + 3) : def;
-};
+const arg = (name, def) => flagEq(args, name, def);
 const PORT = Number(arg('port', 3174));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');

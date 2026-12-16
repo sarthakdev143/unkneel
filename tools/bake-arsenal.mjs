@@ -8,6 +8,7 @@
 //     [--chrome <chrome.exe>]
 //
 // Never port 3000 (the live game). A short job: about a minute on an HD 4000.
+import { flag } from './lib/argv.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,10 +18,7 @@ import { chromium } from 'playwright-core';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 const argv = process.argv.slice(2);
-const opt = (k, d) => {
-  const i = argv.indexOf(`--${k}`);
-  return i < 0 ? d : argv[i + 1];
-};
+const opt = (k, d) => flag(argv, k, d);
 const port = Number(process.env.VITE_PORT || 3172);
 if (port === 3000 || port === 5173) throw new Error('use a free port of your own (VITE_PORT), never 3000 or 5173');
 const only = opt('only', '') ? new Set(opt('only', '').split(',')) : null;

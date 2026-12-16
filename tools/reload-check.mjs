@@ -16,6 +16,7 @@
 //   node tools/reload-check.mjs --third --port=3171 [--dist=dist] [--out=<dir>]
 //   node tools/reload-check.mjs --measure --port=3171 --quality=low [--rounds=3] [--dist=dist] [--out=<dir>]
 //   node tools/reload-check.mjs --sbs <before dir> <after dir> --out=<dir>    (side-by-side MP4s only)
+import { flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
@@ -25,7 +26,7 @@ import { execFileSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
-const arg = (name, def) => (args.find((a) => a.startsWith(`--${name}=`)) || `--${name}=${def}`).slice(name.length + 3);
+const arg = (name, def) => flagEq(args, name, def);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', join(root, 'reload-check')));
 mkdirSync(out, { recursive: true });

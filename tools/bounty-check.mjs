@@ -8,6 +8,7 @@
 //   npx vite build && node tools/bounty-check.mjs [--port=3172] [--dist=dist] [--out=<dir>] [--quality=low] [--views=1280x720,907x510] [--headed]
 // CI (a runner, software WebGL): CHROME=/usr/bin/google-chrome UNKNEEL_GL=swiftshader node tools/bounty-check.mjs --out=ci-out
 // Never port 3000 (the live game) or 3100 (the owner's preview).
+import { flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +18,7 @@ import { chromePath, glArgs } from './lib/chrome.mjs';
 import { holdMatchClocks } from './lib/endMatch.mjs';
 
 const args = process.argv.slice(2);
-const arg = (name, def) => (args.find((a) => a.startsWith(`--${name}=`)) || `--${name}=${def}`).slice(name.length + 3);
+const arg = (name, def) => flagEq(args, name, def);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', join(root, '.shots', 'bounty')));
 mkdirSync(out, { recursive: true });

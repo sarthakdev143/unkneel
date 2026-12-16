@@ -7,6 +7,7 @@
 //       [--quality high] [--size 1600x900] [--port 3163] [--settle 4500]
 //
 // The poses file: { "<name>": [x, y, z, lookX, lookY, lookZ], ... } (world metres, y the eye). Never port 3000.
+import { flag } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
@@ -17,10 +18,7 @@ import { chromePath, glArgs } from './lib/chrome.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 const argv = process.argv.slice(2);
-const arg = (name, fallback) => {
-  const at = argv.indexOf(`--${name}`);
-  return at >= 0 ? argv[at + 1] : fallback;
-};
+const arg = (name, fallback) => flag(argv, name, fallback);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MAP = arg('map', '');
 const POSES = JSON.parse(readFileSync(resolve(arg('poses', '')), 'utf8'));

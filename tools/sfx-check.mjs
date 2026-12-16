@@ -16,6 +16,7 @@
 // It serves this checkout own files (the level mode imports the client modules as they are;
 // the live mode runs the built client, or the dev server when there is no build).
 // Never port 3000 (the live game) or 3100 (the preview).
+import { flagEq } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -27,10 +28,7 @@ import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
 
 const args = process.argv.slice(2);
-const arg = (name, def) => {
-  const a = args.find((x) => x.startsWith('--' + name + '='));
-  return a ? a.slice(name.length + 3) : def;
-};
+const arg = (name, def) => flagEq(args, name, def);
 const MODE = arg('mode', 'level');
 const PORT_BASE = Number(arg('port', 3143));
 if (PORT_BASE === 3000 || PORT_BASE === 3100 || PORT_BASE === 3099) throw new Error('never 3000 (the live game) or 3100 (the preview)');
