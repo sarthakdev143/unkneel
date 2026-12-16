@@ -217,10 +217,15 @@ export function createServerEvents(g) {
       }
       case 'hit': {
         const cause = CAUSE_IDS[ev.cause] || 'world';
-        if (ev.attacker === you && ev.victim !== you) g.counters.hitsDealt += 1;
-        if (ev.victim === you) {
-          g.counters.hitsTaken += 1;
-          if (firstPersonAlive() || ev.fatal) g.rig.feel.onDamage(ev.dmg, g.rig.sideOf(ev.sx, ev.sz), g.rig.frontOf(ev.sx, ev.sz));
+        const absorbed = !!ev.absorbed;
+        // An absorbed hit (spawn protection) removed no health: feedback for the shooter only,
+        // never a hit dealt/taken, blood, a flinch, a damage arc or a damage sound.
+        if (!absorbed) {
+          if (ev.attacker === you && ev.victim !== you) g.counters.hitsDealt += 1;
+          if (ev.victim === you) {
+            g.counters.hitsTaken += 1;
+            if (firstPersonAlive() || ev.fatal) g.rig.feel.onDamage(ev.dmg, g.rig.sideOf(ev.sx, ev.sz), g.rig.frontOf(ev.sx, ev.sz));
+          }
         }
         if (!emit) return;
         pHit.victimId = ev.victim;
@@ -239,7 +244,7 @@ export function createServerEvents(g) {
         pHit.victimLocal = ev.victim === you;
         pHit.attackerLocal = ev.attacker === you;
         const held = replay();
-        if (!held) bus.emit(EV.HIT, pHit);
+        if (!held && !absorbed) bus.emit(EV.HIT, pHit);
         // The local player's own hits after its death (its frag still in the air): held back too.
         if (ev.attacker === you && ev.victim !== you && !held) {
           pDealt.victimId = ev.victim;
@@ -247,12 +252,13 @@ export function createServerEvents(g) {
           pDealt.zone = ev.zone;
           pDealt.headshot = ev.zone === ZONE.HEAD;
           pDealt.fatal = ev.fatal;
+          pDealt.absorbed = absorbed;
           pDealt.x = ev.x;
           pDealt.y = ev.y;
           pDealt.z = ev.z;
           bus.emit(EV.HIT_DEALT, pDealt);
         }
-        if (ev.victim === you) {
+        if (ev.victim === you && !absorbed) {
           pDamaged.attackerId = ev.attacker;
           pDamaged.damage = ev.dmg;
           pDamaged.health = ev.hp;

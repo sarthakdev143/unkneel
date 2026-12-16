@@ -98,11 +98,14 @@ export function createCrosshair(hud) {
     dirty = true;
   });
   hud.on(EV.HIT_DEALT, (p) => {
-    setHitKind(p.fatal ? (p.headshot ? 'is-killhead' : 'is-kill') : p.headshot ? 'is-head' : '');
+    // An absorbed hit (spawn protection) deals nothing: its own muted marker, and the numeral
+    // path (`dmg > 0`) stays shut, so it never shows a +0.
+    const kind = p.absorbed ? 'is-absorbed' : p.fatal ? (p.headshot ? 'is-killhead' : 'is-kill') : p.headshot ? 'is-head' : '';
+    setHitKind(kind);
     const dmg = Math.round(p.damage || 0);
     if (dmg > 0) {
       setDmgText(String(dmg));
-      setDmgKind(p.fatal ? (p.headshot ? 'is-killhead' : 'is-kill') : p.headshot ? 'is-head' : '');
+      setDmgKind(kind);
       dmgPulse.play();
     }
     if (p.fatal) {

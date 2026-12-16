@@ -955,6 +955,7 @@
  * @property {number} sx        source position (attacker eye or explosion centre)
  * @property {number} sy
  * @property {number} sz
+ * @property {boolean} absorbed  spawn protection absorbed the whole hit (dmg 0, fatal false)
  */
 /**
  * @typedef {Object} KillEvent

@@ -360,13 +360,24 @@ test('frag: enemies and the thrower are hurt, teammates and spawn-protected play
   const explode = a.events.find((e) => e.type === 'explode');
   assert.ok(explode && explode.kind === equipmentIndex('frag') && explode.owner === thrower.id);
   const hits = a.events.filter((e) => e.type === 'hit');
-  assert.deepEqual(hits.map((e) => e.victim).sort(), [thrower.id, enemy.id].sort(), 'only the thrower and the unprotected enemy');
+  assert.deepEqual(hits.map((e) => e.victim).sort(), [thrower.id, enemy.id, guarded.id].sort(), 'the thrower, the unprotected enemy and the protected player (an absorbed notice)');
   for (const hit of hits) {
     assert.equal(CAUSE_IDS[hit.cause], 'frag');
     assert.equal(hit.zone, ZONE.NONE);
     assert.equal(hit.attacker, thrower.id);
+  }
+  const dealt = hits.filter((e) => e.victim !== guarded.id);
+  assert.equal(dealt.length, 2);
+  for (const hit of dealt) {
+    assert.equal(hit.absorbed, false, 'an unprotected hit is not absorbed');
     assert.ok(hit.dmg > EQUIPMENT.frag.minDamage && hit.dmg < EQUIPMENT.frag.maxDamage, `falloff damage at 3 m (${hit.dmg})`);
   }
+  const absorbed = hits.filter((e) => e.victim === guarded.id);
+  assert.equal(absorbed.length, 1, 'the protected player gets one absorbed notice');
+  assert.equal(absorbed[0].absorbed, true);
+  assert.equal(absorbed[0].dmg, 0, 'spawn protection absorbed the whole blast');
+  assert.equal(absorbed[0].fatal, false);
+  assert.equal(absorbed[0].hp, HEALTH_MAX);
   assert.equal(mate.state.health, HEALTH_MAX, 'no friendly fire');
   assert.equal(guarded.state.health, HEALTH_MAX, 'spawn protection blocks the blast');
   assert.ok(a.events.some((e) => e.type === 'throw' && e.projId === explode.projId));

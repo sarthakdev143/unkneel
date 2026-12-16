@@ -232,6 +232,7 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
           soldierOf(p.playerId)?.animator.throwEquip(p.kind);
           return;
         case 'hit':
+          if (p.absorbed) return;
           if (!p.fatal && !p.victimSubject) soldierOf(p.victimId)?.animator.flinch(p.x - p.sx, p.z - p.sz, p.cause === 'knife' ? knifeFlinch : 1);
           // The subject's hit: its confirmation on the body, as it saw it.
           if (p.subject) roster.flash(p.victimId);

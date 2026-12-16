@@ -349,10 +349,12 @@ export function createKillcam(g) {
         break;
       }
       case 'hit':
-        if (own(ev.attacker) && ev.victim !== ev.attacker) hud.hits++;
+        // An absorbed hit (spawn protection) dealt nothing: no hit tick and no flinch or flash.
+        if (own(ev.attacker) && ev.victim !== ev.attacker && !ev.absorbed) hud.hits++;
         out = {
           type: 'hit', subject: own(ev.attacker), victimId: ev.victim, attackerId: ev.attacker, damage: ev.dmg, zone: ev.zone, x: ev.x, y: ev.y, z: ev.z,
           fatal: ev.fatal, cause: CAUSE_IDS[ev.cause] || 'world', victimHp: ev.hp, sx: ev.sx, sy: ev.sy, sz: ev.sz, victimSubject: own(ev.victim),
+          absorbed: ev.absorbed === true,
         };
         break;
       case 'reload': {

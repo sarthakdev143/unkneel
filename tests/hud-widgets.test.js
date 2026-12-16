@@ -650,6 +650,20 @@ test('hitmarker tells a hit, a headshot and a kill apart', opts, () => {
   h.ok();
 });
 
+test('an absorbed hit draws its own shield-grey marker and shows no numeral', opts, () => {
+  const h = harness();
+  const hit = h.el('hud-hit');
+  const kinds = () => ['is-head', 'is-kill', 'is-killhead', 'is-absorbed'].filter((c) => hit.classList.contains(c)).join(',');
+  h.emit(EV.HIT_DEALT, { victimId: 4, damage: 0, zone: 1, headshot: false, fatal: false, absorbed: true, x: 0, y: 0, z: 0 });
+  assert.equal(kinds(), 'is-absorbed');
+  assert.equal(h.text('hud-hitdmg__num'), '', 'an absorbed hit shows no +0 numeral');
+  // A normal hit clears the absorbed state; the numeral lane still works.
+  h.emit(EV.HIT_DEALT, { victimId: 4, damage: 30, zone: 1, headshot: false, fatal: false, absorbed: false, x: 0, y: 0, z: 0 });
+  assert.equal(kinds(), '');
+  assert.equal(h.text('hud-hitdmg__num'), '30');
+  h.ok();
+});
+
 test('damage numbers: the numeral shows the dealt damage, coloured by hit kind', opts, () => {
   const h = harness();
   const el = h.el('hud-hitdmg');

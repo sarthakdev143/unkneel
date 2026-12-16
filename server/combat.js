@@ -648,7 +648,15 @@ export function applyDamage(match, victim, attackerId, amount, cause, zone, px, 
   const s = victim.state;
   if (!victim.hasEntity || !s.alive || !(amount > 0) || match.phase === PHASE.POST) return;
   const environmental = cause === 'fall' || cause === 'world';
-  if (s.spawnProt > 0 && !environmental) return;
+  if (s.spawnProt > 0 && !environmental) {
+    // Spawn protection absorbs the hit whole: no damage, but the shooter still gets the notice
+    // (the hitmarker's muted absorbed state) instead of a miss. Same 'hit' path, same rate class.
+    match.emit({
+      type: 'hit', victim: victim.id, attacker: attackerId, dmg: 0, zone,
+      x: px, y: py, z: pz, hp: Math.ceil(Math.max(s.health, 0)), fatal: false, cause: causeIndex(cause), sx, sy, sz, absorbed: true,
+    });
+    return;
+  }
   const time = match.time;
   const before = s.health;
   s.health -= amount;
@@ -676,7 +684,7 @@ export function applyDamage(match, victim, attackerId, amount, cause, zone, px, 
   const source = environmental ? 0 : attackerId;
   match.emit({
     type: 'hit', victim: victim.id, attacker: source, dmg: Math.round(amount), zone,
-    x: px, y: py, z: pz, hp: Math.ceil(Math.max(s.health, 0)), fatal, cause: causeIndex(cause), sx, sy, sz,
+    x: px, y: py, z: pz, hp: Math.ceil(Math.max(s.health, 0)), fatal, cause: causeIndex(cause), sx, sy, sz, absorbed: false,
   });
   // Teammate revive (6.4 Revive): a lethal body/blast hit drops instead of eliminating, once
   // per life; a downed player is finished by any headshot or by lethal damage, never dropped again.

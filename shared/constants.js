@@ -89,8 +89,10 @@ export const GAME_VERSION = '1.0.0';
  * 42: the crouch-down discriminator (9.9 hitbox-sync): `crouchDown` joins PlayerState (76 wire
  *     elements) and PFLAG.CROUCH_DOWN (16384) — a crouch that began from a run: pressed with no move
  *     button held at a ground speed of at least CROUCH_SPEED, latched while crouchT > 0.
+ * 43: absorbed hits (4.5 `hit` gains `absorbed`): a hit spawn protection absorbed whole is told to
+ *     the shooter as an absorbed notice (dmg 0) instead of nothing; HIT_DEALT carries the flag.
  */
-export const PROTOCOL_VERSION = 42;
+export const PROTOCOL_VERSION = 43;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

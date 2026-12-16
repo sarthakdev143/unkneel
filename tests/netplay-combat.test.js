@@ -375,6 +375,22 @@ test('camera: explosions shake by distance, damage flinches, the view angles nev
   assert.ok(Math.abs(cam.rotation.z) < 1e-4);
 });
 
+test('an absorbed hit (spawn protection) tells the shooter only: no HIT, no damage arc, no hit-taken feedback', () => {
+  const c = connectClient({ createGame, world, mapDef });
+  const view = c.game.getLocalView();
+  const counts = { hit: c.h.count(EV.HIT), dealt: c.h.count(EV.HIT_DEALT), damaged: c.h.count(EV.LOCAL_DAMAGED) };
+  c.server.emit({ type: 'hit', victim: 2, attacker: 1, dmg: 0, zone: 1, x: view.x, y: view.y, z: view.z - 10, hp: 100, fatal: false, cause: 0, sx: view.x, sy: view.y, sz: view.z, absorbed: true });
+  c.server.emit({ type: 'hit', victim: 1, attacker: 2, dmg: 0, zone: 1, x: view.x, y: view.y + 1.2, z: view.z, hp: 100, fatal: false, cause: 0, sx: view.x, sy: view.y, sz: view.z - 10, absorbed: true });
+  c.run(4);
+  assert.equal(c.h.count(EV.HIT), counts.hit, 'an absorbed hit draws no blood and no flinch');
+  assert.equal(c.h.count(EV.LOCAL_DAMAGED), counts.damaged, 'and no damage arc on the protected victim');
+  assert.equal(c.h.count(EV.HIT_DEALT), counts.dealt + 1, 'the shooter gets one notice, the victim none');
+  const dealt = c.h.last(EV.HIT_DEALT);
+  assert.equal(dealt.victimId, 2);
+  assert.equal(dealt.absorbed, true);
+  assert.equal(dealt.damage, 0, 'an absorbed hit dealt nothing');
+});
+
 test('remote fire: REMOTE_FIRE keeps its cadence delay and an enemy pellet passing the camera is a NEAR_MISS', () => {
   const c = connectClient({ createGame, world, mapDef });
   const view = c.game.getLocalView();

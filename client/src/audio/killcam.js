@@ -35,7 +35,7 @@ export function wireKillcam({ on, player, vitals, handling, sounds, impacts, rem
         return;
       }
       case 'hit':
-        if (!ev.subject || ev.victimSubject) return;
+        if (!ev.subject || ev.victimSubject || ev.absorbed) return;
         if (ev.fatal) {
           // As the local player's kill sounds (a headshot's ring first), never through its streak's state.
           if (ev.zone === ZONE.HEAD) player.flat(sounds.head, KILLCAM_MARKER_GAIN);

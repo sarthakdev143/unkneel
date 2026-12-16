@@ -83,6 +83,11 @@
 .hud-hit.is-killhead .hud-hit__ring {
   border-color: var(--hud-foe-hit);
 }
+/* An absorbed hit (spawn protection, 4.5 `hit.absorbed`): the body-tier strokes in the muted third
+   ink — shield-grey says "no damage", where white is a hit and foe red a kill. */
+.hud-hit.is-absorbed .hud-hit__arm > i {
+  background: var(--hud-text-3);
+}
 
 /* The damage numeral: what the hitmarker implies, said plainly above the aim point — white
    for a hit, brass for a headshot, foe red for a kill (the hitmarker's own colours). */
