@@ -7,8 +7,8 @@
 // opened or migrated, it logs one warning and returns null, and the server
 // plays on in degraded mode (CONTRACT 6.7).
 
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { SILENT_LOG } from '../log.js';
 import { levelInfo } from '../../shared/progression.js';
 import { MIGRATIONS } from './migrations.js';
@@ -21,6 +21,24 @@ export const LEADERBOARDS = Object.freeze({
 });
 /** The most rows one leaderboard answer carries. */
 export const LEADERBOARD_MAX = 50;
+
+/** The accounts database file (Tier 5.8 rename from the game's BREACHLINE days). */
+export const DB_FILE = 'unkneel.db';
+/** The pre-rename database file: honoured when it is the one on disk, so no account is ever stranded. */
+export const LEGACY_DB_FILE = 'breachline.db';
+
+/**
+ * The database file to open in `dir`: the new name when it exists, else the legacy game-name
+ * file when that exists (an existing deployment's only copy), else the new name (fresh install).
+ * @param {string} dir
+ * @returns {string}
+ */
+export function resolveDbFile(dir) {
+  const fresh = join(dir, DB_FILE);
+  if (existsSync(fresh)) return fresh;
+  const legacy = join(dir, LEGACY_DB_FILE);
+  return existsSync(legacy) ? legacy : fresh;
+}
 
 /**
  * @typedef {Object} ProfileRow

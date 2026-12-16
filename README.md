@@ -294,7 +294,7 @@ Set through environment variables:
 | `MAX_CONNECTIONS` | `512` | Sockets accepted at once. |
 | `TRUST_PROXY` | off | `1`: believe `X-Forwarded-For` (and `X-Forwarded-Proto`, `X-Forwarded-Host`) from a proxy or tunnel on this machine. A list of addresses: also from those proxies. See the reverse proxy notes. |
 | `PROXY_HOPS` | `1` | How many proxies stand in front of the server (which entry of `X-Forwarded-For` is the player). |
-| `DATA_DIR` | `data/` in the project | Where the accounts database (`breachline.db`) and the generated session secret live. |
+| `DATA_DIR` | `data/` in the project | Where the accounts database (`unkneel.db`; a lone legacy `breachline.db` is honoured) and the generated session secret live. |
 | `GOOGLE_CLIENT_ID` | not set | The Google OAuth client id for "Sign in with Google". Not set: the button says sign-in is not set up. |
 | `SESSION_SECRET` | generated | Signs guest and session tokens; at least 32 characters. Not set: a random one is written to `DATA_DIR/session-secret` (with a warning in production). |
 | `BMC_WEBHOOK_SECRET` | not set | The Buy Me a Coffee webhook secret. Not set: the webhook answers 503. |
@@ -372,9 +372,10 @@ while `BMC_PAGE_URL` is not set.
 
 ### Data and backups
 
-Accounts and progress live in `DATA_DIR/breachline.db` (SQLite) plus its `-wal` file; the
+Accounts and progress live in `DATA_DIR/unkneel.db` (SQLite) plus its `-wal` file (a lone
+pre-rename `breachline.db` is still opened when no `unkneel.db` exists); the
 generated session secret is `DATA_DIR/session-secret`. To back up, copy the folder while the
-server is stopped, or take a live copy with `sqlite3 data/breachline.db ".backup backup.db"`.
+server is stopped, or take a live copy with `sqlite3 data/unkneel.db ".backup backup.db"`.
 With Docker, mount the folder: `-v ./data:/app/data` (the Compose snippet above does).
 
 ## Controls

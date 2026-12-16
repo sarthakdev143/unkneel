@@ -15,7 +15,7 @@ import { startServer } from '../server/index.js';
 import { PHASE } from '../shared/constants.js';
 import { holdMatchClocks } from './lib/endMatch.mjs';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
-import { openStore } from '../server/accounts/store.js';
+import { openStore, resolveDbFile } from '../server/accounts/store.js';
 import { parseEstablished } from './load-test.mjs';
 
 /**
@@ -56,7 +56,7 @@ export async function startQaServer({ port, accounts = false, distDir, quiet = t
       service.detach(conn);
       if (!guestToken || !(id > 0)) throw new Error('no guest profile could be made');
       // The service's own store is private: a second connection to the same database file writes the count.
-      const store = await openStore({ file: join(dataDir, 'breachline.db') });
+      const store = await openStore({ file: resolveDbFile(dataDir) });
       try {
         store.updateProfile(id, { matches: 1 });
       } finally {

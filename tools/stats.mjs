@@ -8,12 +8,13 @@
 // Every player is the first table. When the period has any CrazyGames twin (`cg:<metric>`: sockets whose
 // hello said portal crazygames), a second table, "CrazyGames only", gives those (--json: `cg`).
 //
-// The database is <folder>/breachline.db: --data, else DATA_DIR (also from a .env in this folder),
-// else the repo's data/ folder.
+// The database is resolveDbFile(<folder>) (unkneel.db, honouring a lone legacy breachline.db):
+// --data, else DATA_DIR (also from a .env in this folder), else the repo's data/ folder.
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FUNNEL, FUNNEL_METRICS, PORTAL_PREFIX } from '../server/accounts/funnel.js';
+import { resolveDbFile } from '../server/accounts/store.js';
 import { utcDay } from '../server/accounts/rules.js';
 
 const DAY_MS = 86400000;
@@ -130,7 +131,7 @@ function main() {
     }
   }
   const dir = typeof flags.data === 'string' ? flags.data : process.env.DATA_DIR || join(REPO_ROOT, 'data');
-  const file = resolve(typeof flags.db === 'string' ? flags.db : join(dir, 'breachline.db'));
+  const file = resolve(typeof flags.db === 'string' ? flags.db : resolveDbFile(dir));
   if (!existsSync(file)) {
     console.error(`stats: no database at ${file} (--data=<folder> or --db=<file>)`);
     process.exit(1);

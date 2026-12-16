@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
-import { openStore } from '../server/accounts/store.js';
+import { openStore, resolveDbFile } from '../server/accounts/store.js';
 import { createAccounts } from '../server/accounts/index.js';
 import { signGuest, newGuestId } from '../server/accounts/tokens.js';
 import { periods, drawChallenges, utcDay } from '../server/accounts/rules.js';
@@ -61,7 +61,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------------------------ the server ---
 const data = mkdtempSync(join(tmpdir(), 'unkneel-progression-check-'));
-const store = await openStore({ file: join(data, 'breachline.db') });
+const store = await openStore({ file: resolveDbFile(data) });
 const secret = randomBytes(32);
 const accounts = createAccounts({ store, secret });
 const server = await startServer({ port: PORT, distDir: resolve(ROOT, 'dist'), quiet: true, accounts, host: '127.0.0.1' });

@@ -1,5 +1,5 @@
 // Backups of the accounts store. The live database runs in WAL mode, so its newest
-// rows sit in the -wal file: copying breachline.db would lose them. VACUUM INTO reads
+// rows sit in the -wal file: copying the .db file would lose them. VACUUM INTO reads
 // the database through its WAL and writes one consistent, compact file; the copy is
 // then opened and integrity-checked before old backups are rotated away. No account
 // row is read, so nothing secret can be printed.
@@ -8,13 +8,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** The names this module makes: anything else in the folder is not touched by the rotation. */
-const NAME = /^breachline-\d{8}-\d{6}\.db$/;
+/** The names this module makes (the pre-rename breachline- prefix included, so old backups rotate too). */
+const NAME = /^(?:unkneel|breachline)-\d{8}-\d{6}\.db$/;
 
-/** UTC to the second: breachline-20261212-043000.db */
+/** UTC to the second: unkneel-20261212-043000.db */
 export function backupName(now) {
   const s = now.toISOString().replace(/[-:T]/g, '');
-  return `breachline-${s.slice(0, 8)}-${s.slice(8, 14)}.db`;
+  return `unkneel-${s.slice(0, 8)}-${s.slice(8, 14)}.db`;
 }
 
 /**

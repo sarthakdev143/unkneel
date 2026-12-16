@@ -3,14 +3,15 @@
 // WAL, so the newest accounts are kept, checks the copy, and keeps the newest ones.
 //
 //   node tools/backup.mjs [outDir]
-//     DATA_DIR   where breachline.db lives (the server's own; default <repo>/data)
+//     DATA_DIR   where the accounts database lives (resolveDbFile's pick; default <repo>/data)
 //     BACKUP_KEEP  how many snapshots to keep (default 14)
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { backupDatabase } from '../server/accounts/backup.js';
+import { resolveDbFile } from '../server/accounts/store.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const source = join(process.env.DATA_DIR || join(root, 'data'), 'breachline.db');
+const source = resolveDbFile(process.env.DATA_DIR || join(root, 'data'));
 const out = resolve(process.argv[2] || join(root, 'backups'));
 const keep = Number(process.env.BACKUP_KEEP) || 14;
 const r = backupDatabase({ source, out, keep });

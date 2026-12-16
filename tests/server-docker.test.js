@@ -65,4 +65,5 @@ test('docker: the runtime stage has a writable DATA_DIR volume owned by node', (
   assert.ok(user > chown, 'before the image drops to USER node');
   assert.match(runtime, /^VOLUME \["\/app\/data"\]$/m, 'and is a volume');
   assert.ok(ignored('data/breachline.db', ignoreRules()), 'a local data/ folder never enters the build context');
+  assert.ok(ignored('data/unkneel.db', ignoreRules()), 'and neither does the renamed database');
 });

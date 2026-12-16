@@ -17,7 +17,7 @@ import { sanitizeLoadout } from '../../shared/loadouts.js';
 import { WEAPON_IDS } from '../../shared/weapons.js';
 import { levelInfo, UNLOCKS, UNLOCK_BY_ID, loadoutSlotsFor, unlocksBetween, LOADOUT_SLOT_LEVELS } from '../../shared/progression.js';
 import { SlidingWindow } from '../limits.js';
-import { openStore } from './store.js';
+import { openStore, resolveDbFile } from './store.js';
 import {
   loadSecret, newGuestId, signGuest, verifyGuest, signSession, verifySession, parseCookies, SESSION_COOKIE,
 } from './tokens.js';
@@ -1172,7 +1172,8 @@ export async function createAccountsFromEnv({ env = process.env, dataDir, log = 
   // Local tooling opts in with NODE_ENV=development (and DEV_LOGIN=1 for dev sign-in).
   const production = String(env.NODE_ENV || '').trim().toLowerCase() !== 'development';
   const dir = env.DATA_DIR || dataDir;
-  const store = await openStore({ file: join(dir, 'breachline.db'), log });
+  const dbFile = resolveDbFile(dir);
+  const store = await openStore({ file: dbFile, log });
   const secret = loadSecret({ env, dataDir: dir, production, log });
   // Ruling A6: dev sign-in is opt-in, and never in production.
   const devLogin = env.DEV_LOGIN === '1' && !production;
@@ -1187,6 +1188,6 @@ export async function createAccountsFromEnv({ env = process.env, dataDir, log = 
     supportUrl: env.BMC_PAGE_URL || '',
     bmcSecret: env.BMC_WEBHOOK_SECRET || '',
   });
-  log.info(`accounts: ${store ? `saving to ${join(dir, 'breachline.db')}` : 'no database (degraded: progress is not saved)'}; Google sign-in ${accounts.config().google ? 'on' : 'not set up'}`);
+  log.info(`accounts: ${store ? `saving to ${dbFile}` : 'no database (degraded: progress is not saved)'}; Google sign-in ${accounts.config().google ? 'on' : 'not set up'}`);
   return accounts;
 }
