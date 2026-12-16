@@ -3,321 +3,354 @@
 // the first focus is sensible and Tab follows the screen. Keys are pressed for real, and a pad is
 // played the way client/src/core/input.js plays it: the d-pad and B as a synthetic keydown dispatched
 // on the focused element (dispatchMenuKey), A as a click() on the focused button.
-//   npx vite build && PORT=3163 node server/index.js        (never port 3000: the live game)
-//   npm run dev  (or any Vite dev server on the worktree)    for the post-match viewer fixture
-//   node tools/nav-check-screens-v3.mjs http://localhost:3163 http://127.0.0.1:5173 [--chrome <chrome.exe>]
-// The first URL is a running build (Loadout and Profile are opened from Home; the death card's
-// "[L] Change loadout" in a real match against bots on the test range); the second a Vite dev server
-// (the post-match plays on the viewer's fixtures: a public room on a live clock, a private room's host
-// and member, a guest's sign-in door; Profile's SIGN OUT and SIGN IN). Narrow windows (844 x 390,
-// 390 x 844) check the focus stays in view. Exits 1 on any failure (a match in which nobody dies in
-// 150 s prints SKIP for the death card).
+//   node tools/nav-check-screens-v3.mjs --boot=3163 --viewer=http://127.0.0.1:5173 [--chrome=<chrome>]
+//   node tools/nav-check-screens-v3.mjs --url=http://localhost:3163 --viewer=http://127.0.0.1:5173
+// The old positional form (<base> <viewer> [--chrome <path>]) keeps working; a base of "-"
+// checks the post-match alone. --boot boots the game build (never port 3000); the viewer is
+// a Vite dev server (npm run dev:client) for the post-match fixtures (a public room on a live
+// clock, a private room's host and member, a guest's sign-in door; Profile's SIGN OUT and
+// SIGN IN). Narrow windows (844 x 390, 390 x 844) check the focus stays in view. Exits 1 on
+// any failure (a match in which nobody dies in 150 s prints SKIP for the death card).
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { chromePath, glArgs } from './lib/chrome.mjs';
+import { parseFlags, flag } from './lib/argv.mjs';
+import { bootToolServer } from './lib/bootServer.mjs';
 
-const base = process.argv[2] || 'http://localhost:3163';
-const viewer = process.argv[3] || 'http://127.0.0.1:5173';
-const at = process.argv.indexOf('--chrome');
-const executablePath = at > 0 ? process.argv[at + 1] : process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined;
-const browser = await chromium.launch({ executablePath, args: ['--headless=new', '--use-angle=d3d11', '--enable-gpu'] });
-const results = [];
-const check = (name, ok, detail = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function driver(page) {
+/**
+ * The tool's argv (Tier 5.6: the shared dialect; positionals and the space-form --chrome
+ * survive as compat). `base` null means --boot supplies it; base "-" is viewer-only mode.
+ * @param {string[]} argv
+ * @returns {{base: string | null, viewer: string | null, chrome: string | null, boot: number | null}}
+ */
+export function resolveArgs(argv) {
+  const flags = parseFlags(argv);
+  const pos = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--chrome') { i++; continue; }
+    if (!argv[i].startsWith('--')) pos.push(argv[i]);
+  }
   return {
-    /** The focused control, named as a player would. */
-    active: () =>
-      page.evaluate(() => {
-        const a = document.activeElement;
-        if (!a || a === document.body) return 'none';
-        const label = a.querySelector?.('.sh-vi__label, .sh-fill__label, .sh-tile__label');
-        if (a.classList.contains('sh-kit')) return `kit:${a.dataset.kit}`;
-        if (a.classList.contains('sh-post__xp')) return 'XP';
-        return a.dataset.id || a.dataset.kind || a.getAttribute('aria-label') || (label ? label.textContent : '') || a.textContent.trim() || a.className;
-      }),
-    press: async (k) => {
-      await page.keyboard.press(k);
-      await sleep(120);
-    },
-    /** A pad's d-pad or B, as core/input.js sends it: a bubbling keydown on the focused element. */
-    pad: async (key) => {
-      await page.evaluate((k) => (document.activeElement || window).dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, bubbles: true, cancelable: true })), key);
-      await sleep(120);
-    },
-    /** Pad A: core/input.js clicks the focused element when it is a button. */
-    padA: async () => {
-      await page.evaluate(() => document.activeElement?.matches?.('button') && document.activeElement.click());
-      await sleep(180);
-    },
-    /** Is the element on screen (laid out and not hidden)? */
-    shown: (selector) =>
-      page.evaluate((s) => {
-        const el = document.querySelector(s);
-        if (!el) return false;
-        const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
-      }, selector),
+    base: (typeof flags.url === 'string' && flags.url) || pos[0] || null,
+    viewer: (typeof flags.viewer === 'string' && flags.viewer) || pos[1] || null,
+    chrome: (typeof flags.chrome === 'string' && flags.chrome) || flag(argv, 'chrome', null) || null,
+    boot: flags.boot === undefined ? null : flags.boot === true ? 0 : Number(flags.boot),
   };
 }
 
-// ------------------------------------------------------------- post-match ---
-{
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const { base: wantedBase, viewer: wantedViewer, chrome, boot } = resolveArgs(process.argv.slice(2));
+  const booted = boot !== null && wantedBase !== '-' ? await bootToolServer({ port: boot }) : null;
+  const base = (wantedBase || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3163')).replace(/\/$/, '');
+  const viewer = (wantedViewer || 'http://127.0.0.1:5173').replace(/\/$/, '');
+  const browser = await chromium.launch({ executablePath: chrome || chromePath(), args: ['--headless=new', ...glArgs()] });
+  const results = [];
+  const check = (name, ok, detail = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function driver(page) {
+    return {
+      /** The focused control, named as a player would. */
+      active: () =>
+        page.evaluate(() => {
+          const a = document.activeElement;
+          if (!a || a === document.body) return 'none';
+          const label = a.querySelector?.('.sh-vi__label, .sh-fill__label, .sh-tile__label');
+          if (a.classList.contains('sh-kit')) return `kit:${a.dataset.kit}`;
+          if (a.classList.contains('sh-post__xp')) return 'XP';
+          return a.dataset.id || a.dataset.kind || a.getAttribute('aria-label') || (label ? label.textContent : '') || a.textContent.trim() || a.className;
+        }),
+      press: async (k) => {
+        await page.keyboard.press(k);
+        await sleep(120);
+      },
+      /** A pad's d-pad or B, as core/input.js sends it: a bubbling keydown on the focused element. */
+      pad: async (key) => {
+        await page.evaluate((k) => (document.activeElement || window).dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, bubbles: true, cancelable: true })), key);
+        await sleep(120);
+      },
+      /** Pad A: core/input.js clicks the focused element when it is a button. */
+      padA: async () => {
+        await page.evaluate(() => document.activeElement?.matches?.('button') && document.activeElement.click());
+        await sleep(180);
+      },
+      /** Is the element on screen (laid out and not hidden)? */
+      shown: (selector) =>
+        page.evaluate((s) => {
+          const el = document.querySelector(s);
+          if (!el) return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+        }, selector),
+    };
+  }
+
+  // ------------------------------------------------------------- post-match ---
+  {
+    const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const d = driver(page);
+    await page.goto(`${viewer}/dev/viewer.html?asset=ui:postmatch:live`);
+    await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
+    const phase = () => page.evaluate(() => document.querySelector('.sh-post')?.dataset.phase);
+    // v4, the Clean Debrief: everything at once, PLAY AGAIN focused from the first frame, the XP filling.
+    check('Debrief: the buttons are up at once, PLAY AGAIN has the focus', (await d.shown('.sh-post__menu .sh-post__again')) && (await d.active()) === 'Play again', `${await phase()} / ${await d.active()}`);
+    await sleep(900);
+    check('Debrief: the XP fills', (await phase()) === 'xp', await phase());
+    await d.press('KeyX');
+    await sleep(300);
+    check('Debrief: a fresh key skips the XP to the end', (await phase()) === 'rest', await phase());
+    // The Match report (CONTRACT 9.12, 2026-11-23) stands on the right: past its 0.6 s guard the same key
+    // ends SUMMARY's entrance, which simply stands; B closes nothing (the report never goes).
+    const tab = () => page.evaluate(() => document.querySelector('.sh-rp__tab[aria-selected="true"]')?.dataset.tab || 'none');
+    const playing = () => page.evaluate(() => !!document.querySelector('.sh-rp.is-playing'));
+    check('Debrief: the same key ends the report\'s entrance; SUMMARY stands complete', (await d.shown('.sh-rp__summary')) && !(await playing()) && (await tab()) === 'summary', `${await tab()} / playing ${await playing()}`);
+    await d.pad('Escape');
+    check('PAD: B closes nothing: the report stays on SUMMARY, the focus on PLAY AGAIN', (await d.shown('.sh-post__report')) && (await tab()) === 'summary' && (await d.active()) === 'Play again', `${await tab()} / ${await d.active()}`);
+    // The report's tabs: the d-pad's Left / Right and the bumpers (PageUp / PageDown), anywhere on the screen.
+    await d.pad('ArrowRight');
+    check('PAD: Right steps the report to MEDALS, the focus stays put', (await tab()) === 'medals' && (await d.shown('.sh-rp__medals')) && (await d.active()) === 'Play again', `${await tab()} / ${await d.active()}`);
+    await d.pad('PageDown');
+    check('PAD: RB steps it to WEAPONS', (await tab()) === 'weapons' && (await d.shown('.sh-rp__weapons')), await tab());
+    await d.pad('PageDown');
+    check('PAD: RB again steps it to SCOREBOARD', (await tab()) === 'board' && (await d.shown('.sh-rp__board')), await tab());
+    await d.pad('PageDown');
+    check('PAD: RB once more goes round to SUMMARY', (await tab()) === 'summary', await tab());
+    const walk = [];
+    for (let i = 0; i < 3; i++) {
+      await d.pad('ArrowDown');
+      walk.push(await d.active());
+    }
+    check('PAD: the d-pad walks the menu (nothing counts down, no Cancel), and stops at the end', walk.join(',') === 'Scoreboard,Main menu,Main menu', walk.join(','));
+    await d.press('ArrowUp');
+    check('Post-match: Up walks back', (await d.active()) === 'Scoreboard', await d.active());
+    await d.press('Enter');
+    check('Post-match: Enter on SCOREBOARD shows the report\'s SCOREBOARD tab', (await tab()) === 'board' && (await d.shown('.sh-rp__board')), await tab());
+    await d.press('ArrowUp');
+    check('Post-match: the tab stays while the focus walks', (await tab()) === 'board' && (await d.active()) === 'Play again', `${await tab()} / ${await d.active()}`);
+    await d.pad('Escape');
+    check('PAD: B leaves the report on its tab', (await tab()) === 'board' && (await d.shown('.sh-rp__board')) && (await d.active()) === 'Play again', `${await tab()} / ${await d.active()}`);
+    await d.press('ArrowUp');
+    await d.press('ArrowUp');
+    await d.press('ArrowUp');
+    check('Post-match: Up from PLAY AGAIN reaches the XP bar', (await d.active()) === 'XP', await d.active());
+    await d.padA();
+    check('PAD: A on the XP bar opens the breakdown on the right', await d.shown('.sh-post__breakdown'), '');
+    await d.pad('ArrowRight');
+    await d.pad('PageDown');
+    check('PAD: under the open breakdown the d-pad and bumpers leave the report\'s tab alone', (await tab()) === 'board', await tab());
+    await d.press('Escape');
+    check('Post-match: Esc closes the breakdown onto the bar', !(await d.shown('.sh-post__breakdown')) && (await d.active()) === 'XP', await d.active());
+    const tabs = [];
+    for (let i = 0; i < 4; i++) {
+      await d.press('Tab');
+      tabs.push(await d.active());
+    }
+    check('Post-match: Tab follows the screen and wraps', tabs.join(',') === 'Play again,Scoreboard,Main menu,XP', tabs.join(','));
+    await d.press('ArrowDown');
+    await d.pad('Escape');
+    const sent = await page.evaluate(() => (window.__shellSent || []).map(([n, p]) => `${n}:${JSON.stringify(p)}`));
+    check('PAD: B with no door open sends nothing (nothing to cancel)', sent.length === 0, sent.join(' | '));
+    await d.padA();
+    const sent2 = await page.evaluate(() => (window.__shellSent || []).map(([n]) => n));
+    check('PAD: A on PLAY AGAIN sends it', sent2.some((n) => n === 'ui:playagain'), sent2.join(','));
+    check('Post-match: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
+    await page.close();
+  }
+
+  // ------------------------------------- private rooms, the guest door, profile sign in / out ---
+  /** A settled viewer fixture with the focus on `focus`. */
+  async function fixture(asset, focus) {
+    const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${viewer}/dev/viewer.html?asset=${asset}${focus ? `&focus=${focus}` : ''}`);
+    await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
+    await sleep(1200);
+    return { page, d: driver(page), errors, sent: () => page.evaluate(() => (window.__shellSent || []).map(([n, p]) => `${n}:${JSON.stringify(p)}`)) };
+  }
+  {
+    // A private room, host and member alike: BACK TO ROOM (no READY, no start on the summary).
+    for (const [asset, who] of [['ui:postmatch', 'host'], ['ui:postmatch:private', 'member']]) {
+      const f = await fixture(asset, '.sh-post__again');
+      check(`Private ${who}: BACK TO ROOM has the focus`, (await f.d.active()) === 'Back to room', await f.d.active());
+      await f.d.padA();
+      const sent = await f.sent();
+      check(`PAD: A on the ${who}'s BACK TO ROOM sends it (never READY or a start)`, sent.length === 1 && sent[0].startsWith('ui:backtoroom'), sent.join(' | '));
+      check(`Private ${who}: no page errors`, f.errors.length === 0, f.errors.slice(0, 2).join(' | '));
+      await f.page.close();
+    }
+    // A guest (v4): one line to sign in, under the XP: Up from the main button reaches it.
+    const guest = await fixture('ui:postmatch:guest', '.sh-post__again');
+    await guest.d.pad('ArrowUp');
+    // The viewer mocks Google's button as a real button beside the line (the real one is a frame the walk never stops on).
+    if ((await guest.d.active()) === 'Sign in with Google') await guest.d.pad('ArrowUp');
+    check('Guest: the d-pad reaches "Sign in to keep your progress" (Up from the main button)', (await guest.d.active()) === 'Sign in to keep your progress', await guest.d.active());
+    await guest.d.padA();
+    await sleep(400);
+    check('PAD: A on it opens the sign-in page', await guest.page.evaluate(() => !!document.querySelector('.sh-modal--signin')), '');
+    await guest.d.pad('Escape');
+    await sleep(300);
+    check('PAD: B closes the sign-in page back to the post-match', await guest.page.evaluate(() => !document.querySelector('.sh-modal--signin') || document.querySelector('.sh-modal--signin').classList.contains('is-leaving')), '');
+    await guest.page.close();
+    // Profile: SIGN OUT for an account, SIGN IN for a guest.
+    const account = await fixture('ui:profile');
+    for (let i = 0; i < 4; i++) await account.d.pad('ArrowDown');
+    check('Profile (account): the d-pad reaches SIGN OUT (after CHANGE CALLSIGN)', (await account.d.active()) === 'Sign out', await account.d.active());
+    await account.d.padA();
+    await sleep(300);
+    check('PAD: A on SIGN OUT signs out', await account.page.evaluate(() => [...document.querySelectorAll('.sh-toast')].some((t) => /sign out/i.test(t.textContent))), '');
+    await account.page.close();
+    const g = await fixture('ui:profile:guest');
+    for (let i = 0; i < 4; i++) await g.d.pad('ArrowDown');
+    check('Profile (guest): the d-pad reaches SIGN IN (after CHANGE CALLSIGN)', (await g.d.active()) === 'Sign in', await g.d.active());
+    await g.d.padA();
+    await sleep(400);
+    check('PAD: A on SIGN IN opens the sign-in page', await g.page.evaluate(() => !!document.querySelector('.sh-modal--signin')), '');
+    await g.page.close();
+  }
+
+  // ------------------------------------------------------ loadout and profile ---
+  // (a build URL of "-" checks the post-match alone)
+  if (base === '-') {
+    console.log(results.join('\n'));
+    await browser.close();
+    await booted?.close?.();
+    process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);
+  }
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const d = driver(page);
-  await page.goto(`${viewer}/dev/viewer.html?asset=ui:postmatch:live`);
-  await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
-  const phase = () => page.evaluate(() => document.querySelector('.sh-post')?.dataset.phase);
-  // v4, the Clean Debrief: everything at once, PLAY AGAIN focused from the first frame, the XP filling.
-  check('Debrief: the buttons are up at once, PLAY AGAIN has the focus', (await d.shown('.sh-post__menu .sh-post__again')) && (await d.active()) === 'Play again', `${await phase()} / ${await d.active()}`);
-  await sleep(900);
-  check('Debrief: the XP fills', (await phase()) === 'xp', await phase());
-  await d.press('KeyX');
-  await sleep(300);
-  check('Debrief: a fresh key skips the XP to the end', (await phase()) === 'rest', await phase());
-  // The Match report (CONTRACT 9.12, 2026-11-23) stands on the right: past its 0.6 s guard the same key
-  // ends SUMMARY's entrance, which simply stands; B closes nothing (the report never goes).
-  const tab = () => page.evaluate(() => document.querySelector('.sh-rp__tab[aria-selected="true"]')?.dataset.tab || 'none');
-  const playing = () => page.evaluate(() => !!document.querySelector('.sh-rp.is-playing'));
-  check('Debrief: the same key ends the report\'s entrance; SUMMARY stands complete', (await d.shown('.sh-rp__summary')) && !(await playing()) && (await tab()) === 'summary', `${await tab()} / playing ${await playing()}`);
-  await d.pad('Escape');
-  check('PAD: B closes nothing: the report stays on SUMMARY, the focus on PLAY AGAIN', (await d.shown('.sh-post__report')) && (await tab()) === 'summary' && (await d.active()) === 'Play again', `${await tab()} / ${await d.active()}`);
-  // The report's tabs: the d-pad's Left / Right and the bumpers (PageUp / PageDown), anywhere on the screen.
-  await d.pad('ArrowRight');
-  check('PAD: Right steps the report to WEAPONS, the focus stays put', (await tab()) === 'weapons' && (await d.shown('.sh-rp__weapons')) && (await d.active()) === 'Play again', `${await tab()} / ${await d.active()}`);
-  await d.pad('PageDown');
-  check('PAD: RB steps it to SCOREBOARD', (await tab()) === 'board' && (await d.shown('.sh-rp__board')), await tab());
-  await d.pad('PageDown');
-  check('PAD: RB again goes round to SUMMARY', (await tab()) === 'summary', await tab());
-  const walk = [];
-  for (let i = 0; i < 3; i++) {
-    await d.pad('ArrowDown');
-    walk.push(await d.active());
-  }
-  check('PAD: the d-pad walks the menu (nothing counts down, no Cancel), and stops at the end', walk.join(',') === 'Scoreboard,Main menu,Main menu', walk.join(','));
-  await d.press('ArrowUp');
-  check('Post-match: Up walks back', (await d.active()) === 'Scoreboard', await d.active());
-  await d.press('Enter');
-  check('Post-match: Enter on SCOREBOARD shows the report\'s SCOREBOARD tab', (await tab()) === 'board' && (await d.shown('.sh-rp__board')), await tab());
-  await d.press('ArrowUp');
-  check('Post-match: the tab stays while the focus walks', (await tab()) === 'board' && (await d.active()) === 'Play again', `${await tab()} / ${await d.active()}`);
-  await d.pad('Escape');
-  check('PAD: B leaves the report on its tab', (await tab()) === 'board' && (await d.shown('.sh-rp__board')) && (await d.active()) === 'Play again', `${await tab()} / ${await d.active()}`);
-  await d.press('ArrowUp');
-  await d.press('ArrowUp');
-  await d.press('ArrowUp');
-  check('Post-match: Up from PLAY AGAIN reaches the XP bar', (await d.active()) === 'XP', await d.active());
+  const panel = () => page.evaluate(() => window.__unkneel?.ctx?.shell?.getPanel?.());
+  const open = async (name) => {
+    await page.evaluate((n) => window.__unkneel.exec('shell.panel', n), name);
+    await sleep(500);
+  };
+  await page.goto(`${base}/?mute=1`);
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+  await sleep(800);
+
+  // The Loadout (the Arsenal Board) has its own check: tools/loadout-v4-check.mjs.
+
+  await open('profile');
+  check('Profile: opens on CAREER, Career on show', (await d.active()) === 'Career' && (await d.shown('.sh-prof__page[data-page="career"]')), await d.active());
+  await d.pad('ArrowDown');
+  check('PAD: d-pad Down selects UNLOCKS and shows its page', (await d.active()) === 'Unlocks' && (await d.shown('.sh-prof__page[data-page="unlocks"]')), await d.active());
   await d.padA();
-  check('PAD: A on the XP bar opens the breakdown on the right', await d.shown('.sh-post__breakdown'), '');
+  check('PAD: A goes into the kinds', (await d.active()) === 'camo', await d.active());
   await d.pad('ArrowRight');
-  await d.pad('PageDown');
-  check('PAD: under the open breakdown the d-pad and bumpers leave the report\'s tab alone', (await tab()) === 'board', await tab());
-  await d.press('Escape');
-  check('Post-match: Esc closes the breakdown onto the bar', !(await d.shown('.sh-post__breakdown')) && (await d.active()) === 'XP', await d.active());
-  const tabs = [];
-  for (let i = 0; i < 4; i++) {
-    await d.press('Tab');
-    tabs.push(await d.active());
-  }
-  check('Post-match: Tab follows the screen and wraps', tabs.join(',') === 'Play again,Scoreboard,Main menu,XP', tabs.join(','));
+  check('PAD: d-pad Right shows the next kind', (await d.active()) === 'card', await d.active());
+  await d.pad('ArrowDown');
+  check('PAD: d-pad Down goes into the tiles', await page.evaluate(() => document.activeElement?.classList.contains('sh-utile')), await d.active());
+  await d.pad('Escape');
+  check('PAD: B comes back to UNLOCKS', (await d.active()) === 'Unlocks', await d.active());
   await d.press('ArrowDown');
-  await d.pad('Escape');
-  const sent = await page.evaluate(() => (window.__shellSent || []).map(([n, p]) => `${n}:${JSON.stringify(p)}`));
-  check('PAD: B with no door open sends nothing (nothing to cancel)', sent.length === 0, sent.join(' | '));
-  await d.padA();
-  const sent2 = await page.evaluate(() => (window.__shellSent || []).map(([n]) => n));
-  check('PAD: A on PLAY AGAIN sends it', sent2.some((n) => n === 'ui:playagain'), sent2.join(','));
-  check('Post-match: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
+  await d.press('Enter');
+  check('Profile: Enter on INVITE goes onto COPY (no text field)', (await d.active()) === 'Copy' && (await page.evaluate(() => [...document.querySelectorAll('.sh-prof input')].filter((i) => i.offsetParent !== null).length)) === 0, await d.active());
+  await d.pad('ArrowDown');
+  check('PAD: d-pad Down reaches the share buttons', (await d.active()) === 'WhatsApp', await d.active());
+  await d.pad('ArrowLeft');
+  check('PAD: d-pad Left at the edge comes back to INVITE', (await d.active()) === 'Invite', await d.active());
+  await d.press('Escape');
+  check('Profile: Esc on the menu closes the page', (await panel()) === null, String(await panel()));
+
+  check('Build: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await page.close();
-}
 
-// ------------------------------------- private rooms, the guest door, profile sign in / out ---
-/** A settled viewer fixture with the focus on `focus`. */
-async function fixture(asset, focus) {
-  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${viewer}/dev/viewer.html?asset=${asset}${focus ? `&focus=${focus}` : ''}`);
-  await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
-  await sleep(1200);
-  return { page, d: driver(page), errors, sent: () => page.evaluate(() => (window.__shellSent || []).map(([n, p]) => `${n}:${JSON.stringify(p)}`)) };
-}
-{
-  // A private room, host and member alike: BACK TO ROOM (no READY, no start on the summary).
-  for (const [asset, who] of [['ui:postmatch', 'host'], ['ui:postmatch:private', 'member']]) {
-    const f = await fixture(asset, '.sh-post__again');
-    check(`Private ${who}: BACK TO ROOM has the focus`, (await f.d.active()) === 'Back to room', await f.d.active());
-    await f.d.padA();
-    const sent = await f.sent();
-    check(`PAD: A on the ${who}'s BACK TO ROOM sends it (never READY or a start)`, sent.length === 1 && sent[0].startsWith('ui:backtoroom'), sent.join(' | '));
-    check(`Private ${who}: no page errors`, f.errors.length === 0, f.errors.slice(0, 2).join(' | '));
-    await f.page.close();
+  // ------------------------------------------------- loadout from the death card ---
+  // A real match against bots on the test range, the local player standing still: when the bots kill
+  // it, the death card's "[L] Change loadout" opens the loadout over the match.
+  {
+    const pm = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    const merr = [];
+    pm.on('pageerror', (e) => merr.push(e.message));
+    const md = driver(pm);
+    await pm.goto(`${base}/?autoplay=1&map=testrange&bots=7&mute=1&quality=low`);
+    await pm.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
+    const died = await pm.waitForFunction(() => document.querySelector('.hud-death.is-on'), null, { timeout: 150000 }).then(
+      () => true,
+      () => false,
+    );
+    if (!died) results.push('SKIP  Death card: no death came in 150 s (the [L] path was not checked)');
+    else {
+      await sleep(500);
+      // Holding the scoreboard while dead: the death card (which shows itself with visibility: visible)
+      // steps back with the rest of the HUD; the chat stands over its scrim.
+      const board = (down) => pm.evaluate((d) => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: d }), down);
+      await board(true);
+      await sleep(300);
+      const held = await pm.evaluate(() => ['.hud-board', '.hud-death', '.hud-death__loadout'].map((s) => getComputedStyle(document.querySelector(s)).visibility));
+      check('Board held while dead: the board shows, the death card and its button step back', held.join(',') === 'visible,hidden,hidden', held.join(','));
+      await board(false);
+      await sleep(300);
+      // The killcam plays over the death (the card steps aside with the rest of the HUD while
+      // it runs), so the button is not there to click: [L] is the way in, as the card's own
+      // prompt says, and opening the board holds the respawn.
+      await pm.keyboard.press('KeyL');
+      await sleep(500);
+      const over = await pm.evaluate(() => [window.__unkneel.ctx.shell.getPanel(), document.querySelector('.sh-loadout')?.dataset.ground]);
+      check('Death card: [L] Change loadout opens the loadout over the match', over[0] === 'loadout' && over[1] === 'match', over.join(' / '));
+      const primary = await pm.evaluate(() => window.__unkneel.ctx.game.getLoadout()?.primary);
+      check('Death card: the loadout opens on the primary in use', (await md.active()) === primary, `${await md.active()} / ${primary}`);
+      await md.pad('Escape');
+      check('PAD: B closes the page (back to the match)', (await pm.evaluate(() => window.__unkneel.ctx.shell.getPanel())) === null, '');
+    }
+    check('Match: no page errors', merr.length === 0, merr.slice(0, 2).join(' | '));
+    await pm.close();
   }
-  // A guest (v4): one line to sign in, under the XP: Up from the main button reaches it.
-  const guest = await fixture('ui:postmatch:guest', '.sh-post__again');
-  await guest.d.pad('ArrowUp');
-  // The viewer mocks Google's button as a real button beside the line (the real one is a frame the walk never stops on).
-  if ((await guest.d.active()) === 'Sign in with Google') await guest.d.pad('ArrowUp');
-  check('Guest: the d-pad reaches "Sign in to keep your progress" (Up from the main button)', (await guest.d.active()) === 'Sign in to keep your progress', await guest.d.active());
-  await guest.d.padA();
-  await sleep(400);
-  check('PAD: A on it opens the sign-in page', await guest.page.evaluate(() => !!document.querySelector('.sh-modal--signin')), '');
-  await guest.d.pad('Escape');
-  await sleep(300);
-  check('PAD: B closes the sign-in page back to the post-match', await guest.page.evaluate(() => !document.querySelector('.sh-modal--signin') || document.querySelector('.sh-modal--signin').classList.contains('is-leaving')), '');
-  await guest.page.close();
-  // Profile: SIGN OUT for an account, SIGN IN for a guest.
-  const account = await fixture('ui:profile');
-  for (let i = 0; i < 4; i++) await account.d.pad('ArrowDown');
-  check('Profile (account): the d-pad reaches SIGN OUT (after CHANGE CALLSIGN)', (await account.d.active()) === 'Sign out', await account.d.active());
-  await account.d.padA();
-  await sleep(300);
-  check('PAD: A on SIGN OUT signs out', await account.page.evaluate(() => [...document.querySelectorAll('.sh-toast')].some((t) => /sign out/i.test(t.textContent))), '');
-  await account.page.close();
-  const g = await fixture('ui:profile:guest');
-  for (let i = 0; i < 4; i++) await g.d.pad('ArrowDown');
-  check('Profile (guest): the d-pad reaches SIGN IN (after CHANGE CALLSIGN)', (await g.d.active()) === 'Sign in', await g.d.active());
-  await g.d.padA();
-  await sleep(400);
-  check('PAD: A on SIGN IN opens the sign-in page', await g.page.evaluate(() => !!document.querySelector('.sh-modal--signin')), '');
-  await g.page.close();
-}
 
-// ------------------------------------------------------ loadout and profile ---
-// (a build URL of "-" checks the post-match alone)
-if (base === '-') {
+  // --------------------------------------------------------- narrow windows ---
+  // Below 1000 px wide each screen is one scrolling column: the focused control, and a door the keys
+  // open, must come into view.
+  const inView = (p, selector) =>
+    p.evaluate((s) => {
+      const el = s ? document.querySelector(s) : document.activeElement;
+      if (!el || el === document.body) return false;
+      const r = el.getBoundingClientRect();
+      return r.height > 0 && r.top >= -1 && r.top < innerHeight - 8;
+    }, selector);
+  for (const [w, h] of [
+    [844, 390],
+    [390, 844],
+  ]) {
+    const tag = `${w}x${h}`;
+    const pm = await browser.newPage({ viewport: { width: w, height: h } });
+    const pd = driver(pm);
+    await pm.goto(`${viewer}/dev/viewer.html?asset=ui:postmatch:live`);
+    await pm.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
+    await sleep(2300);
+    await pd.press('KeyX');
+    await sleep(400);
+    for (let i = 0; i < 3; i++) await pd.pad('ArrowDown');
+    check(`${tag} post-match: the walk keeps the focused line in view`, ['Main menu', 'Leave room'].includes(await pd.active()) && (await inView(pm)), await pd.active());
+    await pd.press('ArrowUp');
+    await pd.press('Enter');
+    const pmTab = await pm.evaluate(() => document.querySelector('.sh-rp__tab[aria-selected="true"]')?.dataset.tab || 'none');
+    check(`${tag} post-match: SCOREBOARD from the menu brings the report's SCOREBOARD tab into view`, pmTab === 'board' && (await inView(pm, '.sh-rp__board')), pmTab);
+    await pd.press('ArrowUp');
+    check(`${tag} post-match: Up brings the focus back into view`, ['Play again', 'Back to room'].includes(await pd.active()) && (await inView(pm)), await pd.active());
+    await pm.close();
+
+    const pb = await browser.newPage({ viewport: { width: w, height: h } });
+    const bd = driver(pb);
+    await pb.goto(`${base}/?mute=1`);
+    await pb.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+    await sleep(800);
+    await pb.evaluate(() => window.__unkneel.exec('shell.panel', 'profile'));
+    await sleep(500);
+    await bd.pad('ArrowDown');
+    await bd.padA();
+    await bd.pad('ArrowDown');
+    check(`${tag} profile: a tile under the menu comes into view`, (await pb.evaluate(() => document.activeElement?.classList.contains('sh-utile'))) && (await inView(pb)), await bd.active());
+    await pb.close();
+  }
   console.log(results.join('\n'));
   await browser.close();
+  await booted?.close?.();
   process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);
 }
-const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
-const errors = [];
-page.on('pageerror', (e) => errors.push(e.message));
-const d = driver(page);
-const panel = () => page.evaluate(() => window.__unkneel?.ctx?.shell?.getPanel?.());
-const open = async (name) => {
-  await page.evaluate((n) => window.__unkneel.exec('shell.panel', n), name);
-  await sleep(500);
-};
-await page.goto(`${base}/?mute=1`);
-await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
-await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
-await sleep(800);
-
-// The Loadout (the Arsenal Board) has its own check: tools/loadout-v4-check.mjs.
-
-await open('profile');
-check('Profile: opens on CAREER, Career on show', (await d.active()) === 'Career' && (await d.shown('.sh-prof__page[data-page="career"]')), await d.active());
-await d.pad('ArrowDown');
-check('PAD: d-pad Down selects UNLOCKS and shows its page', (await d.active()) === 'Unlocks' && (await d.shown('.sh-prof__page[data-page="unlocks"]')), await d.active());
-await d.padA();
-check('PAD: A goes into the kinds', (await d.active()) === 'camo', await d.active());
-await d.pad('ArrowRight');
-check('PAD: d-pad Right shows the next kind', (await d.active()) === 'card', await d.active());
-await d.pad('ArrowDown');
-check('PAD: d-pad Down goes into the tiles', await page.evaluate(() => document.activeElement?.classList.contains('sh-utile')), await d.active());
-await d.pad('Escape');
-check('PAD: B comes back to UNLOCKS', (await d.active()) === 'Unlocks', await d.active());
-await d.press('ArrowDown');
-await d.press('Enter');
-check('Profile: Enter on INVITE goes onto COPY (no text field)', (await d.active()) === 'Copy' && (await page.evaluate(() => [...document.querySelectorAll('.sh-prof input')].filter((i) => i.offsetParent !== null).length)) === 0, await d.active());
-await d.pad('ArrowDown');
-check('PAD: d-pad Down reaches the share buttons', (await d.active()) === 'WhatsApp', await d.active());
-await d.pad('ArrowLeft');
-check('PAD: d-pad Left at the edge comes back to INVITE', (await d.active()) === 'Invite', await d.active());
-await d.press('Escape');
-check('Profile: Esc on the menu closes the page', (await panel()) === null, String(await panel()));
-
-check('Build: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
-await page.close();
-
-// ------------------------------------------------- loadout from the death card ---
-// A real match against bots on the test range, the local player standing still: when the bots kill
-// it, the death card's "[L] Change loadout" opens the loadout over the match.
-{
-  const pm = await browser.newPage({ viewport: { width: 1366, height: 768 } });
-  const merr = [];
-  pm.on('pageerror', (e) => merr.push(e.message));
-  const md = driver(pm);
-  await pm.goto(`${base}/?autoplay=1&map=testrange&bots=7&mute=1&quality=low`);
-  await pm.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
-  const died = await pm.waitForFunction(() => document.querySelector('.hud-death.is-on'), null, { timeout: 150000 }).then(
-    () => true,
-    () => false,
-  );
-  if (!died) results.push('SKIP  Death card: no death came in 150 s (the [L] path was not checked)');
-  else {
-    await sleep(500);
-    // Holding the scoreboard while dead: the death card (which shows itself with visibility: visible)
-    // steps back with the rest of the HUD; the chat stands over its scrim.
-    const board = (down) => pm.evaluate((d) => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: d }), down);
-    await board(true);
-    await sleep(300);
-    const held = await pm.evaluate(() => ['.hud-board', '.hud-death', '.hud-death__loadout'].map((s) => getComputedStyle(document.querySelector(s)).visibility));
-    check('Board held while dead: the board shows, the death card and its button step back', held.join(',') === 'visible,hidden,hidden', held.join(','));
-    await board(false);
-    await sleep(300);
-    const stack = await pm.evaluate(() => [getComputedStyle(document.querySelector('.hud-death')).visibility, getComputedStyle(document.querySelector('.hud-fade')).isolation, getComputedStyle(document.querySelector('.hud-chat')).zIndex]);
-    check('Board let go: the death card is back; the chat stands over its scrim', stack.join(',') === 'visible,isolate,1', stack.join(','));
-    await pm.click('.hud-death__loadout');
-    await sleep(500);
-    const over = await pm.evaluate(() => [window.__unkneel.ctx.shell.getPanel(), document.querySelector('.sh-loadout')?.dataset.ground]);
-    check('Death card: [L] Change loadout opens the loadout over the match', over[0] === 'loadout' && over[1] === 'match', over.join(' / '));
-    const primary = await pm.evaluate(() => window.__unkneel.ctx.game.getLoadout()?.primary);
-    check('Death card: the loadout opens on the primary in use', (await md.active()) === primary, `${await md.active()} / ${primary}`);
-    await md.pad('Escape');
-    check('PAD: B closes the page (back to the match)', (await pm.evaluate(() => window.__unkneel.ctx.shell.getPanel())) === null, '');
-  }
-  check('Match: no page errors', merr.length === 0, merr.slice(0, 2).join(' | '));
-  await pm.close();
-}
-
-// --------------------------------------------------------- narrow windows ---
-// Below 1000 px wide each screen is one scrolling column: the focused control, and a door the keys
-// open, must come into view.
-const inView = (p, selector) =>
-  p.evaluate((s) => {
-    const el = s ? document.querySelector(s) : document.activeElement;
-    if (!el || el === document.body) return false;
-    const r = el.getBoundingClientRect();
-    return r.height > 0 && r.top >= -1 && r.top < innerHeight - 8;
-  }, selector);
-for (const [w, h] of [
-  [844, 390],
-  [390, 844],
-]) {
-  const tag = `${w}x${h}`;
-  const pm = await browser.newPage({ viewport: { width: w, height: h } });
-  const pd = driver(pm);
-  await pm.goto(`${viewer}/dev/viewer.html?asset=ui:postmatch:live`);
-  await pm.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
-  await sleep(2300);
-  await pd.press('KeyX');
-  await sleep(400);
-  for (let i = 0; i < 3; i++) await pd.pad('ArrowDown');
-  check(`${tag} post-match: the walk keeps the focused line in view`, ['Main menu', 'Leave room'].includes(await pd.active()) && (await inView(pm)), await pd.active());
-  await pd.press('ArrowUp');
-  await pd.press('Enter');
-  const pmTab = await pm.evaluate(() => document.querySelector('.sh-rp__tab[aria-selected="true"]')?.dataset.tab || 'none');
-  check(`${tag} post-match: SCOREBOARD from the menu brings the report's SCOREBOARD tab into view`, pmTab === 'board' && (await inView(pm, '.sh-rp__board')), pmTab);
-  await pd.press('ArrowUp');
-  check(`${tag} post-match: Up brings the focus back into view`, ['Play again', 'Back to room'].includes(await pd.active()) && (await inView(pm)), await pd.active());
-  await pm.close();
-
-  const pb = await browser.newPage({ viewport: { width: w, height: h } });
-  const bd = driver(pb);
-  await pb.goto(`${base}/?mute=1`);
-  await pb.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
-  await sleep(800);
-  await pb.evaluate(() => window.__unkneel.exec('shell.panel', 'profile'));
-  await sleep(500);
-  await bd.pad('ArrowDown');
-  await bd.padA();
-  await bd.pad('ArrowDown');
-  check(`${tag} profile: a tile under the menu comes into view`, (await pb.evaluate(() => document.activeElement?.classList.contains('sh-utile'))) && (await inView(pb)), await bd.active());
-  await pb.close();
-}
-console.log(results.join('\n'));
-await browser.close();
-process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);

@@ -1,0 +1,20 @@
+// tools/nav-check-screens-v3.mjs (Tier 5.6 tail): the shared argv dialect with the old
+// two-positional form (game base, viewer) and space-form --chrome kept. A base of "-"
+// stays viewer-only; --boot leaves base null for the booted server.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveArgs } from '../tools/nav-check-screens-v3.mjs';
+
+test('nav-check-screens-v3 argv: positional pair, flags, viewer-only dash', () => {
+  assert.deepEqual(resolveArgs(['http://game', 'http://viewer']), { base: 'http://game', viewer: 'http://viewer', chrome: null, boot: null }, 'the old positional pair as before');
+  assert.deepEqual(resolveArgs(['--boot=3163', '--viewer=http://v']), { base: null, viewer: 'http://v', chrome: null, boot: 3163 }, '--boot leaves the game base to the booted server');
+  assert.equal(resolveArgs(['--boot']).boot, 0, 'a bare --boot is an ephemeral port');
+  assert.equal(resolveArgs(['-']).base, '-', 'the viewer-only dash survives');
+  assert.equal(resolveArgs(['--url=-']).base, '-', '...also as a flag value');
+  const spaced = resolveArgs(['http://g', 'http://v', '--chrome', 'C:\\chrome.exe']);
+  assert.equal(spaced.chrome, 'C:\\chrome.exe', 'the space-form --chrome still reads');
+  assert.deepEqual([spaced.base, spaced.viewer], ['http://g', 'http://v'], '...and its value is not taken as a positional');
+  assert.equal(resolveArgs(['http://pos', '--url=http://flag']).base, 'http://flag', 'the flag wins over the positional');
+  assert.equal(resolveArgs(['http://g', 'http://pos-v', '--viewer=http://flag-v']).viewer, 'http://flag-v', 'the viewer flag wins over the positional viewer');
+  assert.equal(resolveArgs([]).viewer, null, 'no viewer anywhere: the caller supplies the default');
+});
