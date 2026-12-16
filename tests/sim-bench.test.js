@@ -37,9 +37,12 @@ function rate(fn, n) {
  * Heap bytes allocated per call of `fn(n)`: the median growth of heapUsed
  * over batches small enough that no scavenge runs in between (a batch that a
  * GC shrank is discarded). 0 means the code allocates nothing at all, not even
- * boxed numbers.
+ * boxed numbers. 81 rounds of 3000 (critic round 2 / Tier 6.3): at 41x1500 a
+ * loaded machine once read 64.4 B/step against a true ~8 — measurement noise,
+ * not allocation; the wider median averages it out while a real regression
+ * (dictionary-mode state, ~150 B/step) still trips the guard.
  */
-function bytesPerOp(fn, batch = 1500, rounds = 41) {
+function bytesPerOp(fn, batch = 3000, rounds = 81) {
   fn(60000);
   const overhead = [];
   const samples = [];
@@ -154,7 +157,8 @@ test('benchmark: stepPlayer, moveBox and the weapon step', async (t) => {
   assert.ok(moves > 30000, `moveBox is catastrophically slow: ${fmt(moves)} moves/s`);
   // Allocation guards. The sim creates no objects, arrays or closures per
   // step. What the heap can still see is a boxed number where the JIT did not
-  // inline a call that returns a float; the busy step measures about 8 bytes.
+  // inline a call that returns a float; the busy step measures ~52 bytes on
+  // the dev machine (Node 24), the rest being measurement weather.
   // (createPlayerState returns an object with fast properties: a state built
   // through computed keys would stay in V8's dictionary mode and box every
   // float written to it, 150 bytes per step. The 64-byte limit catches that.)

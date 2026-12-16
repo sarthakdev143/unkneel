@@ -432,11 +432,11 @@ test('offline: a frag flies, bounces, explodes, hurts the thrower and kills at t
   const { game, h } = o;
   const enemy = game.getRemotePlayers()[0];
   o.run(40);
-  // Thrown at an enemy 9 m away. Hold aims, release cooks, a second press throws (the shipped flow).
+  // Thrown at an enemy 9 m away. Hold aims past the tap window, release throws pin-in (the shipped flow).
   o.face(enemy, 9, 2.6);
   o.run(1, BUTTON.LETHAL);
+  o.run(30, BUTTON.LETHAL);
   o.run(1);
-  o.run(1, BUTTON.LETHAL);
   let seen = 0;
   let maxCount = 0;
   h.events.on(EV.EXPLOSION, () => assert.equal(game.getProjectiles().length, 0, 'the grenade is gone before its explosion is shown'));
@@ -469,7 +469,9 @@ test('offline: a frag flies, bounces, explodes, hurts the thrower and kills at t
   s.run(40);
   s.game.teleport(OPEN.x, OPEN.y, OPEN.z, 0, 0);
   // Frame by frame: on the death's own frame the view is no longer first person (no viewmodel, firstrun-2).
-  // Hold aims, the release cooks, and the fuse runs out in the hand from there.
+  // Tap to ready, tap again to cook, and the fuse runs out in the hand from there.
+  s.run(1, BUTTON.LETHAL);
+  s.run(1);
   s.run(1, BUTTON.LETHAL);
   for (let i = 0; i < Math.round(EQUIPMENT.frag.fuse * 60) + 20 && s.game.getLocalView().alive; i++) s.run(1);
   assert.equal(s.game.getLocalView().alive, false, 'a frag held to the end kills its owner');

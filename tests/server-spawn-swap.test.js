@@ -199,11 +199,9 @@ const CLOSERS = {
   },
   throw(h, b) {
     h.run(READY);
-    b.buttons = BUTTON.LETHAL; // hold to aim
-    h.run(0.1);
-    b.buttons = 0; // release starts cooking
-    h.tick();
-    b.buttons = BUTTON.LETHAL; // second press throws
+    b.buttons = BUTTON.LETHAL; // hold to aim, past the tap window
+    h.run(0.35);
+    b.buttons = 0; // release throws pin-in
     h.runUntil(() => h.player(b).state.lethalCount === 0 && h.player(b).state.equipPhase === EQUIP_PHASE.NONE, 3);
   },
   knife(h, b) {
