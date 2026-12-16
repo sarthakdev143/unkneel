@@ -1,0 +1,17 @@
+// tools/settings-nav-check.mjs (Tier 5.6 tail): the shared argv dialect with the old
+// positional base and space-form --shots kept. Flags win; --boot leaves base null for
+// the booted server; the space-form value token is not mistaken for the base.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveArgs } from '../tools/settings-nav-check.mjs';
+
+test('settings-nav argv: old positional form, new flags, space-form compat', () => {
+  assert.deepEqual(resolveArgs(['http://localhost:3141']), { base: 'http://localhost:3141', headed: false, shots: null, boot: null }, 'positional base as before');
+  assert.deepEqual(resolveArgs(['--boot=3141', '--headed', '--shots=.shots/s']), { base: null, headed: true, shots: '.shots/s', boot: 3141 }, 'flag form with a booted base');
+  assert.equal(resolveArgs(['--boot']).boot, 0, 'a bare --boot is an ephemeral port');
+  assert.equal(resolveArgs(['http://x', '--shots', 'dir']).shots, 'dir', 'the space-form --shots still reads');
+  assert.equal(resolveArgs(['http://x', '--shots', 'dir']).base, 'http://x', '...and its value is not taken as the base');
+  assert.equal(resolveArgs(['http://pos', '--url=http://flag']).base, 'http://flag', 'the flag wins over the positional');
+  assert.equal(resolveArgs([]).base, null, 'no base and no boot: the caller supplies the default');
+  assert.equal(resolveArgs(['--headed']).headed, true);
+});
