@@ -496,9 +496,9 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {'fire'|'cycle'|'none'} ejectOn             when the casing leaves
  * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'dmr'|'lmg'|'pistol'|'revolver'} soundClass
  * @property {number} loudness        metres at which bots hear the shot
- * @property {'rifle'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'} holdPose  third-person hold
- * @property {'mag_rifle'|'mag_smg'|'shell'|'mag_bolt'|'belt_box'|'mag_pistol'|'cylinder'} reloadStyle  choreography id
- * @property {'bolt'|'slide'|'pump'|'bolt_manual'|'cylinder'} action  the part that cycles when firing
+ * @property {'rifle'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'|'launcher'} holdPose  third-person hold
+ * @property {'mag_rifle'|'mag_smg'|'shell'|'mag_bolt'|'belt_box'|'mag_pistol'|'cylinder'|'launcher'} reloadStyle  choreography id
+ * @property {'bolt'|'slide'|'pump'|'bolt_manual'|'cylinder'|'none'} action  the part that cycles when firing
  * @property {string[]} parts         animatable named parts the weapon model must expose
  * @property {string[]} anchors       anchor nodes the weapon model must expose (the five common ones + 'port' / 'load' on hand-loaded weapons)
  * @property {number} length          overall model length in metres
@@ -9412,7 +9412,7 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | `meridian` | 1 | rifle | fire | dmr | 95 | rifle | mag_rifle | bolt | `mag` `bolt` `trigger` | 1.1 | 5.2 | .300 Magnum |
 | `cinder` | 0 | shotgun | fire | shotgun | 78 | shotgun | shell | bolt | `bolt` `trigger` | 0.98 | 3.7 | 12 gauge |
 | `mantis` | 2 | pistol | fire | pistol | 58 | pistol | mag_pistol | slide | `mag` `slide` `trigger` | 0.26 | 1.15 | .45 ACP |
-| `hydra` | 0 | none | none | shotgun | 80 | rifle | mag_rifle | bolt | `mag` `bolt` `trigger` | 1.05 | 5 | Hydra |
+| `hydra` | 0 | none | none | shotgun | 80 | launcher | launcher | none | `trigger` | 1.05 | 5 | Hydra |
 
 **UI** (stat bars 0–100)
 
