@@ -8881,8 +8881,9 @@ second frame; and not before every contact sheet the preview opened is complete)
   reduction read 60 times a second and the level of a footstep at 1.0 s heard through it, Current and Heavy.
 - `tools/dev.mjs` (owner `core`) — starts `server/index.js` and `vite` together (`PORT`,
   `VITE_PORT` env).
-- `tools/bot-audit.mjs` (bots) — `node tools/bot-audit.mjs <map> <mode> <tier> <seed> <minutes> [none|proxy|idle|mid]
-  [--out=dir]` or `--grid [--shift=n] [--probe=p] [--mode=m] [--tier=t] [--resume] [--out=dir]` (the audit's 30 cells and a frozen newcomer
+- `tools/bot-audit.mjs` (bots) — `node tools/bot-audit.mjs --map=<m> --mode=<m> --tier=<t> --seed=<n> --minutes=<n>
+  [--probe=p] [--out=dir]` (the positional `<map> <mode> <tier> <seed> <minutes> [none|proxy|idle|mid]` still reads)
+  or `--grid [--shift=n] [--probe=p] [--mode=m] [--tier=t] [--resume] [--out=dir]` (the audit's 30 cells and a frozen newcomer
   at its spawn, one child process each, in turn, at the lowest CPU priority; `--shift` adds n to every seed for more
   matches of the same cells, `--probe`, `--mode` and `--tier` play only those cells, `--resume` skips cells already written; the
   weak-human model is the bot code with a skill table under recruit's, bots-2's recruit values included): in-process bot-only
