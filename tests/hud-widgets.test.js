@@ -1657,7 +1657,7 @@ test('click to resume: derived from input mode and panel, asks for the pointer i
   h.ok();
 });
 
-test('scope: the body fades with getScopeOverlay(); only the vignette follows the sway', opts, () => {
+test('scope: the body fades with getScopeOverlay(); the vignette and the reticle follow the sway', opts, () => {
   const h = harness({ settings: { aimFeel: 'classic' } });
   const scope = h.el('hud-scope');
   const body = h.el('hud-scope__body');
@@ -1687,11 +1687,49 @@ test('scope: the body fades with getScopeOverlay(); only the vignette follows th
   assert.equal(drift[0].style.transform, `translate3d(${-limit}px,0,0)`);
   assert.equal(drift[1].style.transform, `translate3d(0,${limit}px,0)`);
   for (const cls of ['hud-scope__veil', 'hud-scope__ring', 'hud-scope__lens']) assert.equal(h.el(cls).style.transform, '', `${cls} is fixed`);
-  assert.equal(reticle.style.transform, '', 'the reticle never leaves the centre');
+  assert.equal(reticle.style.transform, `translateX(-50%) translate3d(${-limit}px,${limit}px,0)`, 'the reticle rides the same drift: it marks the bore');
   assert.equal(h.el('hud-top').style.opacity, '0', 'header and compass step aside at full zoom');
   h.game.scope = 0;
   h.frames(1);
   assert.equal(h.el('hud-top').style.opacity, '1');
+  h.ok();
+});
+
+test('scope: the reticle marks the bore, so it walks with the rifle sway (the viewmodel\'s own sway source)', opts, () => {
+  const h = harness();
+  const reticle = h.el('hud-scope__reticle');
+  h.game.view.scopeFov = 9.4;
+  const focal = 720 / 2 / Math.tan((9.4 * Math.PI) / 360);
+  const q = (rad) => Math.round(-Math.tan(rad) * focal * 4) / 4;
+  // Not scoped: no overlay, so however the rifle sways the reticle writes nothing.
+  h.env.sway = { x: 0.01, y: 0.01 };
+  h.frames(2);
+  assert.equal(reticle.style.transform, '', 'scoped off: nothing written');
+  // Scoped in on a still rifle: it rests centred (CSS' own translateX(-50%)) with no inline transform.
+  h.env.sway = null;
+  h.game.scope = 1;
+  h.frames(190);
+  assert.equal(reticle.style.transform, '', 'sway zero: centred');
+  for (const cls of ['hud-scope__pip', 'hud-scope__fine', 'hud-scope__post']) assert.equal(h.el(cls).style.transform, '', `${cls} rides the reticle group`);
+  // Known sway: the wires and pip move to the bore, projected through the lens FOV, on the same
+  // quarter-pixel grid and clamp as the vignette drift (the same sway value source, not a second one).
+  h.env.sway = { x: 0.001, y: -0.0005 };
+  h.frames(1);
+  assert.equal(reticle.style.transform, `translateX(-50%) translate3d(${q(0.001)}px,${q(-0.0005)}px,0)`, 'the reticle is where the bore points');
+  const steady = { ...h.dom.writes };
+  h.frames(300);
+  assert.deepEqual(h.dom.writes, steady, 'a steady sway writes nothing');
+  // Held within 4% of the height, like the vignette.
+  h.env.sway = { x: 0.5, y: -0.5 };
+  h.frames(1);
+  const limit = Math.round(720 * 0.04 * 4) / 4;
+  assert.equal(reticle.style.transform, `translateX(-50%) translate3d(${-limit}px,${limit}px,0)`);
+  // Back to zero: centred again, and the lean still turns it with the picture.
+  h.env.sway = null;
+  h.game.view.lean = 1;
+  h.frames(2);
+  assert.ok(!/translate3d/.test(reticle.style.transform), `sway zero: no offset (${reticle.style.transform})`);
+  assert.match(reticle.style.transform, /translateX\(-50%\) rotate\(/, 'the lean turn is kept');
   h.ok();
 });
 
