@@ -418,7 +418,8 @@
   border-bottom: 1px solid var(--sh-v-rule);
   white-space: nowrap;
 }
-.sh-arsenal__detail dt {
+.sh-arsenal__detail dt,
+.sh-arsenal__pattern-label {
   font-family: var(--bl-font-display);
   font-stretch: var(--bl-width-item);
   font-size: var(--bl-size-label);
@@ -428,7 +429,8 @@
   text-transform: uppercase;
   color: var(--sh-v-ink-3);
 }
-.sh-arsenal__detail dd {
+.sh-arsenal__detail dd,
+.sh-arsenal__pattern dd {
   margin: 0;
   font-family: var(--bl-font-body);
   font-stretch: var(--bl-width-text);
@@ -439,6 +441,42 @@
   font-variant-numeric: tabular-nums;
   text-transform: none;
   color: var(--sh-v-ink);
+}
+/* The recoil pattern: where the aim walks in one held burst, origin dot to last shot. */
+.sh-arsenal__pattern {
+  grid-column: 1 / -1;
+  padding: calc(10 * var(--u)) 0 calc(2 * var(--u));
+}
+.sh-arsenal__pattern dd {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  color: var(--sh-v-ink-2);
+}
+.sh-arsenal__pattern-caption {
+  display: grid;
+  gap: calc(3 * var(--u));
+}
+.sh-arsenal__pattern-svg {
+  display: block;
+  width: calc(76 * var(--u));
+  height: calc(64 * var(--u));
+}
+.sh-arsenal__pattern-guide {
+  stroke: var(--sh-v-rule);
+  stroke-dasharray: 2 3;
+}
+.sh-arsenal__pattern-line {
+  stroke: var(--sh-v-ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.sh-arsenal__pattern-origin {
+  fill: var(--sh-v-accent);
+}
+.sh-arsenal__pattern-end {
+  fill: var(--sh-v-ink);
 }
 .sh-arsenal__browse,
 .sh-arsenal__detailsbtn {

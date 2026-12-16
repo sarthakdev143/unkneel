@@ -127,7 +127,8 @@ test('arsenal: every glyph is a Phosphor icon (one family, one weight); no hand-
   await withBoard({}, async ({ panel }) => {
     const svgs = [...panel.el.querySelectorAll('svg')];
     assert.ok(svgs.length > 0);
-    for (const svg of svgs) assert.ok(svg.classList.contains('sh-ph'), svg.className);
+    // The recoil-pattern chart is data, not a glyph: the one svg that is not a Phosphor icon.
+    for (const svg of svgs) assert.ok(svg.classList.contains('sh-ph') || svg.classList.contains('sh-arsenal__pattern-svg'), svg.className);
   });
   // One copy, where the build ships it (client/public is copied as is): licenses/phosphor.txt.
   const licence = readFileSync(new URL('../client/public/licenses/phosphor.txt', import.meta.url), 'utf8');
@@ -397,6 +398,37 @@ test('arsenal: DETAILS shows the rest of the numbers in place of the bars, close
     panel.hide();
     panel.show();
     assert.equal(q('.sh-arsenal__detailsbtn').getAttribute('aria-expanded'), 'false', 'not remembered');
+  });
+});
+
+test('arsenal: DETAILS previews the recoil pattern — origin plus one point a shot, gone for a tactical', opts, async () => {
+  await withBoard({}, async ({ dom, q }) => {
+    const btn = q('.sh-arsenal__detailsbtn');
+    dom.tap(btn);
+    const pattern = q('.sh-arsenal__pattern');
+    assert.ok(pattern, 'the pattern preview exists');
+    assert.ok(shown(pattern), 'it shows with DETAILS open');
+    const line = pattern.querySelector('.sh-arsenal__pattern-line');
+    assert.ok(line, 'the trace line exists');
+    const points = String(line.getAttribute('points')).trim().split(/\s+/).filter(Boolean);
+    assert.equal(points.length, 17, 'origin plus the KR-7 burst of sixteen');
+    const chart = pattern.querySelector('svg');
+    const [, , width, height] = chart.getAttribute('viewBox').split(' ').map(Number);
+    for (const pt of points) {
+      const [x, y] = pt.split(',').map(Number);
+      assert.ok(x >= 0 && x <= width && y >= 0 && y <= height, `${pt} inside the chart box`);
+    }
+    assert.equal(textOf(pattern.querySelector('.sh-arsenal__pattern-label')), 'Recoil pattern');
+    const caption = () => Array.from(q('.sh-arsenal__pattern-caption').children, textOf);
+    assert.deepEqual(caption(), ['16 shots', 'Hip fire']);
+    card(q, 'longbow').fire('pointerenter', { pointerType: 'mouse' });
+    assert.deepEqual(caption(), ['First shot', 'Hip fire'], 'the bolt-action rifle has a single-shot preview');
+    assert.equal(q('.sh-arsenal__pattern-line').getAttribute('points').trim().split(/\s+/).length, 2);
+    // A tactical bursts nothing: hovering one clears the preview, the details stay open.
+    card(q, 'smoke').fire('pointerenter', { pointerType: 'mouse' });
+    assert.match(textOf(q('.sh-arsenal__name')), /Smoke/);
+    assert.equal(q('.sh-arsenal__pattern'), null, 'no pattern for a tactical');
+    assert.ok(shown(q('.sh-arsenal__details')), 'the details stay open');
   });
 });
 

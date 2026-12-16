@@ -10,8 +10,8 @@ import { LOADOUT_SLOT_DEFAULTS } from '../shared/loadouts.js';
 import { computeDamage } from '../shared/ballistics.js';
 import { ZONE } from '../shared/constants.js';
 import {
-  ARSENAL_STATS, statBars, statNumbers, rangeBand, classLine, detailRows, finishView, finishCaption, tabView, spatialNext, logicalRect,
-  CARD_NOTES, SHORT_CLASS, arsenalArt, finishArt, ARSENAL_FINISHES,
+  ARSENAL_STATS, statBars, statNumbers, rangeBand, classLine, detailRows, recoilTrace, recoilChartPoints, finishView, finishCaption, tabView, spatialNext, logicalRect,
+  CARD_NOTES, SHORT_CLASS, arsenalArt, finishArt, ARSENAL_FINISHES, RECOIL_CHART,
 } from '../client/src/ui/shell/arsenalModel.js';
 
 const account = (level, o = {}) => ({ kind: 'account', name: 'Vik', level, loadoutSlots: level >= 15 ? 3 : level >= 5 ? 2 : 1, loadouts: [], owned: UNLOCKS.filter((u) => u.level <= level).map((u) => u.id), equipped: { camo: 'stock' }, ...o });
@@ -133,6 +133,52 @@ test('detailRows: DETAILS holds what the bars do not say (no second rate of fire
   }
   const flash = detailRows(EQUIPMENT.flash);
   assert.ok(flash.length >= 3 && flash.every(([l, v]) => typeof l === 'string' && typeof v === 'string'));
+});
+
+test('recoilTrace: the shared recoil data, shot by shot for one trigger pull', () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} != ${b}`);
+  for (const id of [...PRIMARY_IDS, ...SECONDARY_IDS]) {
+    const def = WEAPONS[id];
+    const trace = recoilTrace(def);
+    const shots = def.fireMode === 'auto' ? Math.min(def.magSize, 16) : 1;
+    assert.equal(trace.length, shots, `${id}: automatic burst or one shot, capped by the magazine`);
+    // Recomputed straight from the weapon record (shared/ballistics.js recoilKick without its jitter).
+    let x = 0;
+    let y = 0;
+    trace.forEach((p, i) => {
+      y += def.recoil.vertical * def.recoil.climb[Math.min(i, def.recoil.climb.length - 1)];
+      x += def.recoil.horizontal * def.recoil.pattern[i % def.recoil.pattern.length] * 1.4;
+      near(p.x, x);
+      near(p.y, y);
+    });
+    assert.ok(trace.every((p, i) => i === 0 || p.y > trace[i - 1].y), `${id}: the aim climbs every shot`);
+  }
+  const kr7 = recoilTrace(WEAPONS.kr7);
+  assert.deepEqual(recoilTrace({ ...WEAPONS.kr7, magSize: 1 }), kr7.slice(0, 1), 'a one-round weapon still kicks once');
+  assert.deepEqual(recoilTrace(EQUIPMENT.flash), [], 'a tactical has no burst to preview');
+  assert.deepEqual(recoilTrace(null), []);
+});
+
+test('recoilChartPoints: the trace mapped into its box at one scale, origin first, inside the padding', () => {
+  const { width: W, height: H } = RECOIL_CHART;
+  const PAD = 5;
+  for (const id of [...PRIMARY_IDS, ...SECONDARY_IDS]) {
+    const pts = recoilChartPoints(WEAPONS[id]);
+    const trace = recoilTrace(WEAPONS[id]);
+    assert.equal(pts.length, trace.length + 1, `${id}: origin plus one point a shot`);
+    for (const p of pts) assert.ok(p.x >= PAD - 1e-9 && p.x <= W - PAD + 1e-9 && p.y >= PAD - 1e-9 && p.y <= H - PAD + 1e-9, `${id}: ${JSON.stringify(p)} outside its box`);
+    assert.ok(pts.every((p, i) => i === 0 || p.y < pts[i - 1].y), `${id}: up the page is up the climb`);
+    const scale = (pts[0].y - pts[1].y) / trace[0].y;
+    for (const [i, p] of trace.entries()) {
+      assert.ok(Math.abs(pts[0].x - pts[i + 1].x - p.x * scale) < 1e-9, `${id}: horizontal drift uses the vertical scale`);
+      assert.ok(Math.abs(pts[0].y - pts[i + 1].y - p.y * scale) < 1e-9, `${id}: vertical climb uses the same scale on each step`);
+    }
+  }
+  // The KR-7's first burst step: pattern[0] is positive, and positive yaw is left, so the chart moves left.
+  const pts = recoilChartPoints(WEAPONS.kr7);
+  assert.ok(pts[1].x < pts[0].x, 'the first kick drifts left on the page');
+  assert.equal(pts[0].x, W / 2, 'the origin is on the guide');
+  assert.deepEqual(recoilChartPoints(EQUIPMENT.flash), []);
 });
 
 test('finishView: an owned finish is wearable; a locked one carries a lock and its level under the swatch, and says so on a press', () => {

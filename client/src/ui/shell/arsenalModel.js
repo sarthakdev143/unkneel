@@ -155,6 +155,50 @@ export function detailRows(def) {
   ];
 }
 
+export const RECOIL_CHART = Object.freeze({ width: 76, height: 64 });
+
+/**
+ * The nominal aim walk of one trigger pull, from the shared recoil record: each shot adds its
+ * vertical climb (shared/ballistics.js recoilKick, minus its seeded jitter) and its patterned
+ * horizontal bias, so the points are where the aim has walked after 1, 2, … shots.
+ * Positive x is left (positive yaw), positive y is up (positive pitch), in radians.
+ * @param {import('../../../../shared/types.js').WeaponDef|import('../../../../shared/types.js').EquipmentDef|null} def
+ * @returns {Array<{x: number, y: number}>} a burst for automatic guns, one kick for single fire, empty for gear
+ */
+export function recoilTrace(def) {
+  if (!def || !('recoil' in def)) return [];
+  const r = def.recoil;
+  const n = Math.min(def.fireMode === 'auto' ? 16 : 1, def.magSize);
+  const out = [];
+  let x = 0;
+  let y = 0;
+  for (let i = 0; i < n; i++) {
+    y += r.vertical * r.climb[Math.min(i, r.climb.length - 1)];
+    x += r.horizontal * r.pattern[i % r.pattern.length] * 1.4;
+    out.push({ x, y });
+  }
+  return out;
+}
+
+/**
+ * The trace as chart points for a w×h box: the origin first, then one point a shot, at one
+ * uniform scale about the original aim (bottom centre). Screen x is mirrored (positive yaw
+ * is left) and screen y inverted (climb is up).
+ * @param {Parameters<typeof recoilTrace>[0]} def
+ * @returns {Array<{x: number, y: number}>}
+ */
+export function recoilChartPoints(def) {
+  const trace = recoilTrace(def);
+  if (!trace.length) return [];
+  const { width, height } = RECOIL_CHART;
+  const raw = [{ x: 0, y: 0 }, ...trace];
+  const maxDrift = Math.max(...trace.map((p) => Math.abs(p.x)));
+  const rise = trace.at(-1).y;
+  const scale = Math.min((width / 2 - 5) / maxDrift, (height - 10) / rise);
+  if (!Number.isFinite(scale)) return [];
+  return raw.map((p) => ({ x: width / 2 - p.x * scale, y: height - 5 - p.y * scale }));
+}
+
 /**
  * What a finish swatch shows and does for this player. The server lets a profile wear what its level
  * has unlocked (one finish for every weapon, `equipped.camo`), an account's or a guest's alike (it

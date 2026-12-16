@@ -28,8 +28,8 @@ import { ground } from './frame.js';
 import { reveal } from './v3.js';
 import { slotSaver, createSlotModel, PANEL_PLATES, boardPick } from './model.js';
 import {
-  ARSENAL_STATS, ARSENAL_FINISHES, CARD_NOTES, SHORT_CLASS, statBars, statNumbers, classLine, detailRows, finishView, finishCaption, tabView, spatialNext, logicalRect,
-  arsenalArt, finishArt,
+  ARSENAL_STATS, ARSENAL_FINISHES, CARD_NOTES, SHORT_CLASS, statBars, statNumbers, classLine, detailRows, recoilChartPoints, finishView, finishCaption, tabView, spatialNext, logicalRect,
+  arsenalArt, finishArt, RECOIL_CHART,
 } from './arsenalModel.js';
 import { phosphor } from './phosphor.js';
 import { createStageHost } from './stageHost.js';
@@ -59,6 +59,14 @@ function revealAcross(strip, target) {
   const r = target.getBoundingClientRect();
   if (r.left < box.left) strip.scrollLeft += r.left - box.left - 16;
   else if (r.right > box.right) strip.scrollLeft += r.right - box.right + 16;
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+/** One SVG node with attributes (the recoil chart; icons come from phosphor.js). */
+function svgEl(tag, attrs) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const k of Object.keys(attrs)) el.setAttribute(k, String(attrs[k]));
+  return el;
 }
 
 /** An engine-baked picture: decorative (the card names it), never dragged. */
@@ -312,6 +320,30 @@ export function createLoadoutPanel(ctx, shell) {
   }
   function paintDetails(def) {
     details.replaceChildren(...detailRows(def).map(([label, value]) => h('div.sh-arsenal__detail', null, [h('dt', { text: label }), h('dd.sh-num', { text: value })])));
+    // Preview where the aim walks with one trigger pull.
+    const pts = recoilChartPoints(def);
+    if (!pts.length) return;
+    const num = (n) => Math.round(n * 10) / 10;
+    const { width, height } = RECOIL_CHART;
+    const shots = pts.length - 1;
+    const chart = svgEl('svg', {
+      class: 'sh-arsenal__pattern-svg', viewBox: `0 0 ${width} ${height}`, role: 'img',
+      'aria-label': 'Nominal aim climb and sideways drift, starting at the bottom dot', focusable: 'false',
+    });
+    chart.append(svgEl('line', { class: 'sh-arsenal__pattern-guide', x1: pts[0].x, x2: pts[0].x, y1: 5, y2: pts[0].y }));
+    chart.append(svgEl('polyline', { class: 'sh-arsenal__pattern-line', points: pts.map((p) => `${num(p.x)},${num(p.y)}`).join(' '), fill: 'none' }));
+    chart.append(svgEl('circle', { class: 'sh-arsenal__pattern-origin', cx: num(pts[0].x), cy: num(pts[0].y), r: 2 }));
+    chart.append(svgEl('circle', { class: 'sh-arsenal__pattern-end', cx: num(pts[pts.length - 1].x), cy: num(pts[pts.length - 1].y), r: 2 }));
+    details.append(h('div.sh-arsenal__pattern', null, [
+      h('dt.sh-arsenal__pattern-label', { text: 'Recoil pattern' }),
+      h('dd', null, [
+        chart,
+        h('span.sh-arsenal__pattern-caption', null, [
+          h('span', { text: shots === 1 ? 'First shot' : `${shots} shots` }),
+          h('span', { text: 'Hip fire' }),
+        ]),
+      ]),
+    ]));
   }
   /** The hero shows one item: its name, class and range, its bars against the one in its slot (a grenade: its line). */
   function present(id) {
