@@ -24,7 +24,7 @@ export function build() {
   b.lighting({
     ambience: 'graveyard',
     timeOfDay: 'midnight', sunDir: [-0.36, 0.65, -0.67], sunColor: 0x8098b8,
-    sunIntensity: 1.4, ambientIntensity: 0.7, interiorAmbient: 0.3,
+    sunIntensity: 2.0, ambientIntensity: 0.7, interiorAmbient: 0.3,
     fogColor: 0x111b2c, fogDensity: 0.009, exposure: 1.3, dust: 0.08,
     grade: { temperature: -0.2, tint: 0, contrast: 1.2, saturation: 0.9, splitShadow: [-0.025, -0.005, 0.05], splitLight: [0.04, 0.012, -0.035], sunGlare: 0.25, vignette: 0.34 },
   });

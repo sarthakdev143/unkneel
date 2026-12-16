@@ -192,9 +192,14 @@ DECISION S-1: **max clear line 28 m** (eye 1.62 → target 1.4, grid-sampled
 → chapel door z7 ≈21 m open, 28 m frame-to-frame. Elsewhere: tomb rows cut
 west ≤12 m; crypt centre wall caps at 15 m; terrace pillars ≤14 m diagonals;
 interiors room-scale ≤11 m. No spawn→anchor LOS ≤22 m (director seen-range,
-`modes/zombies.js:89`). Keep current midnight grade (`fogDensity 0.009`,
-`sunIntensity 1.4`, `ambientIntensity 0.45`, `exposure 1.3` — geometry and
-fixtures change, the night grade doesn't).
+`modes/zombies.js:89`). Midnight grade, re-measured in phase (c) (mean luma
+and near-black share over the 8 zone centres, low preset, pointer parked;
+`fogDensity 0.009`, `exposure 1.3` unchanged): at `sunIntensity 1.4,
+ambientIntensity 0.7` the courtyard read 13.1 / 46%; at 0.5 it read 9.6 /
+52.5% (too dark: the shaded wall and ground went to black); at `sunIntensity
+2.0, ambientIntensity 0.7` every zone reads better (courtyard 18.6 / 34.7%,
+others 26-34) and the sky fill stays under CONTRACT's 0.36 of the sun
+(0.35). The moonlight was raised, not the fill.
 Cover discipline: 0.5–1.6 m solids are cover; standable tops (benches,
 sarcophagi, altar) get `b.clip()` from top to +0.6 (jump apex ≈1.03 m —
 unclipped 0.95 m block is a perch). No authored 0.9–1.7 m gap a zombie can
@@ -410,11 +415,16 @@ containment re-asserted; `?quality=low`+`high` shots from 8 zone centres
 (settle+parked pointer, rule 8) judged readable at low; draw calls/tris
 from `stats()` recorded vs CONTRACT 9.4 (≤250/≤700k) as gate note — no
 automated pin exists (§25 honesty), don't claim one.
-**(d) Audio.** Recordings `zmb-*`/`amb-graveyard-1`, regenerated
-`sampleFiles.js`, `zombieAudio.js`, `scene.js`, audio test. Done: every
-§5 id resolves (no null zombie clips), nuke≠hydra + per-kind family pinned,
-nearest-4 cap holds, −14 LUFS spot-check, no `explosion:frag` in nuke/boss
-paths (grep).
+**(d) Audio.** Baked samples `zmb-*`/`amb-graveyard-1` (in-house synthesis
+rendered offline by `tools/sfx/graveyard.mjs`; no imported recordings),
+regenerated `sampleFiles.js` and `soundIndex.js`, `zombieAudio.js`,
+`scene.js`, audio test. Done: every §5 id resolves in the browser's sample
+bank (no null zombie clips; the bank loads no synth recipe), nuke≠hydra +
+per-kind family pinned, nearest-4 cap holds, one-shot cues at −14 LUFS
+(measured; the nuke limited to −16.3, the bed −22 mean), Graveyard cues load
+only with the Graveyard map, no `explosion:frag` in nuke/boss paths (grep).
+Owner recordings can still replace any id under the same name through
+`tools/sfx/recipes.mjs`.
 **(e) Playtest gate (AGENTS.md release gate).** Evidence only. Done on
 candidate: solo menu→Graveyard→W1–W5 with boss entering chapel door (§12.1
 repro now passes), down→self-revive once→wipe on second; 2 clients co-op
