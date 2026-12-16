@@ -121,6 +121,32 @@ test('Settings, under about 560 px of height: every category is visible without 
   assert.equal(px(valueAt(g, '.sh-gentle__item', 'height', 1280, 720)), 44);
 });
 
+test('Settings and Controls on a short screen (max-height: 560px): targets keep their floor (44 u rows, 36 u quiet), a name wraps instead of an ellipsis, and the scroll takes the difference; desktop is unchanged', () => {
+  const g = sheet('shell/gentle.css');
+  for (const [w, h] of [[907, 510], [821, 462], [844, 390]]) {
+    assert.equal(px(valueAt(g, '.sh-gentle__item', 'height', w, h)), 44, `${w} x ${h}: a category line`);
+    assert.equal(px(valueAt(g, '.sh-gentle__item--quiet', 'height', w, h)), 36, `${w} x ${h}: a quiet line`);
+    assert.equal(px(valueAt(g, '.sh-gentle__line', 'min-height', w, h)), 44, `${w} x ${h}: a row`);
+    assert.equal(px(valueAt(g, '.sh-gentle__row--key .sh-gentle__line', 'min-height', w, h)), 44, `${w} x ${h}: a key row`);
+    // A label wraps rather than cutting the setting's name; the brass tick is centred in the taller row.
+    assert.equal(valueAt(g, '.sh-gentle__label', 'white-space', w, h), 'normal', `${w} x ${h}: the label wraps`);
+    assert.equal(valueAt(g, '.sh-gentle__label', 'text-overflow', w, h), 'clip', `${w} x ${h}: no ellipsis`);
+    assert.equal(valueAt(g, '.sh-gentle__label', 'overflow', w, h), 'visible', `${w} x ${h}: nothing cut`);
+    assert.equal(valueAt(g, '.sh-gentle__title', 'white-space', w, h), 'normal', `${w} x ${h}: a long title wraps`);
+    assert.equal(px(valueAt(g, '.sh-gentle__row::before', 'top', w, h)), 11, `${w} x ${h}: the tick is centred in the 44 u row`);
+    assert.equal(px(valueAt(g, '.sh-gentle__row--key::before', 'top', w, h)), 11, `${w} x ${h}: the key row's tick`);
+    // The levels' own scroll containers take what the taller lines push out (the Settings menu level,
+    // and the rows' window in both panels).
+    assert.equal(valueAt(g, '.sh-gentle__win', 'overflow-y', w, h), 'auto', `${w} x ${h}: the rows scroll`);
+    assert.equal(valueAt(g, '.sh-gentle__level--scroll', 'overflow-y', w, h), 'auto', `${w} x ${h}: the menu scrolls`);
+  }
+  // Desktop keeps the approved layout: 44 u categories, 46 u rows, a nowrap label, title never wrapped.
+  assert.equal(px(valueAt(g, '.sh-gentle__line', 'min-height', 1280, 720)), 46);
+  assert.equal(valueAt(g, '.sh-gentle__label', 'white-space', 1280, 720), 'nowrap');
+  assert.equal(valueAt(g, '.sh-gentle__label', 'text-overflow', 1280, 720), 'ellipsis');
+  assert.equal(valueAt(g, '.sh-gentle__title', 'white-space', 1280, 720), 'nowrap');
+});
+
 test('Loadout at 1280 x 720: the sidearm and tactical cards are a fifth of the row (ALWAYS, which is no choice, takes one), so "Revolver" and "Smoke Grenade" are never cut; short windows keep their one column', () => {
   const l = sheet('shell/loadout.css');
   // Measured (the harness's clip run, firstrun-1): at a sixth of the row "Revolver" needed 80 px of 78 and
