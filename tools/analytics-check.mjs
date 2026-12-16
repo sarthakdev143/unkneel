@@ -11,13 +11,10 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { startServer } from '../server/index.js';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = Number(arg('port', 3165));
+const PORT = Number(flag(process.argv, 'port', 3165));
 if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
 const GA = 'G-TEST12345';
 const CLARITY = 'claritytest1';

@@ -5,6 +5,7 @@
 // put six metres in front of the local player, and the page holds the mouse (fire) for half a second.
 // Opens a visible window for about two minutes; never port 3000 (the live game).
 import { bootToolServer } from './lib/bootServer.mjs';
+import { flagEq } from './lib/argv.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,9 +17,9 @@ import { ZONE } from '../shared/constants.js';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 const args = process.argv.slice(2);
-const port = Number((args.find((a) => a.startsWith('--port=')) || '--port=3144').slice(7));
+const port = Number(flagEq(args, 'port', '3144'));
 /** Another build to serve (a before / after comparison): --dist=<dir>. */
-const distArg = (args.find((a) => a.startsWith('--dist=')) || '').slice(7);
+const distArg = flagEq(args, 'dist', '');
 if (port === 3000) throw new Error('never port 3000: the live game runs there');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');

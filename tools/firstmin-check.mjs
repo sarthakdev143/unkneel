@@ -24,24 +24,20 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startQaServer } from './portal-qa-server.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
-const flag = (name) => process.argv.includes(`--${name}`);
-const PORT = Number(arg('port', 3271));
+const PORT = Number(flag(process.argv, 'port', 3271));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const DIST = resolve(arg('dist', resolve(ROOT, 'dist')));
-const OUT = resolve(arg('out', '.shots/firstmin-1'));
-const TAG = arg('tag', 'run');
-const [W, H] = String(arg('size', '1280x720')).split('x').map(Number);
-const PORTAL = arg('portal', '');
+const DIST = resolve(flag(process.argv, 'dist', resolve(ROOT, 'dist')));
+const OUT = resolve(flag(process.argv, 'out', '.shots/firstmin-1'));
+const TAG = flag(process.argv, 'tag', 'run');
+const [W, H] = String(flag(process.argv, 'size', '1280x720')).split('x').map(Number);
+const PORTAL = flag(process.argv, 'portal', '');
 const CG = PORTAL === 'crazygames';
-const ACCOUNTS = !flag('no-accounts');
+const ACCOUNTS = !process.argv.includes('--no-accounts');
 const NAME = `${TAG}-${W}x${H}${CG ? '-cg' : ''}${ACCOUNTS ? '' : '-quick'}`;
-const executablePath = arg('chrome', chromePath());
+const executablePath = flag(process.argv, 'chrome', chromePath());
 const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 const CAST = resolve(OUT, `cast-${NAME}`);
 mkdirSync(CAST, { recursive: true });
@@ -117,7 +113,7 @@ const report = { tag: TAG, size: `${W}x${H}`, portal: PORTAL || null, dist: DIST
 const qa = await startQaServer({ port: PORT, accounts: ACCOUNTS, distDir: DIST });
 const browser = await chromium.launch({
   executablePath,
-  headless: !flag('headed'),
+  headless: !process.argv.includes('--headed'),
   args: ['--mute-audio', ...glArgs(), `--window-size=${W + 40},${H + 160}`],
 });
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
@@ -269,7 +265,7 @@ try {
 }
 console.log(JSON.stringify({ name: NAME, keyArt: report.keyArt, homeEverPressable: report.homeEverPressable, gaps: report.gaps, clipped: Object.fromEntries(Object.entries(report.clipped).map(([k, v]) => [k, (v || []).map((c) => c.text)])), firstPrompt: report.firstPrompt, ping: report.ping, errors: (report.errors || []).slice(0, 5) }, null, 1));
 // --strict: the page's errors and clipped words fail the run too.
-const wrong = flag('strict') && !failed ? [...(report.errors || []).map((e) => `page error: ${e}`), ...Object.entries(report.clipped).flatMap(([at, list]) => (list || []).map((c) => `clipped in ${at}: "${c.text}"`))] : [];
+const wrong = process.argv.includes('--strict') && !failed ? [...(report.errors || []).map((e) => `page error: ${e}`), ...Object.entries(report.clipped).flatMap(([at, list]) => (list || []).map((c) => `clipped in ${at}: "${c.text}"`))] : [];
 for (const w of wrong) console.log(`FAIL  ${w}`);
-if (flag('strict')) console.log(failed || wrong.length ? `\nFAIL (${failed ? 'the run failed' : wrong.length})` : '\nPASS');
+if (process.argv.includes('--strict')) console.log(failed || wrong.length ? `\nFAIL (${failed ? 'the run failed' : wrong.length})` : '\nPASS');
 process.exit(failed || wrong.length ? 1 : 0);

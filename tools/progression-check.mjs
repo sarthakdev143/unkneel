@@ -34,22 +34,19 @@ import { PHASE } from '../shared/constants.js';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { STRIP, injectTimeStrip, buildPreview } from './lib/previewClip.mjs';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
-const PORT = Number(arg('port', 3291));
+const PORT = Number(flag(process.argv, 'port', 3291));
 if (PORT === 3000 || PORT === 3160) throw new Error('never port 3000 (the live game) nor 3160 (the owner\'s preview)');
-const [W, H] = arg('size', '1280x720').split('x').map(Number);
-const SHOTS = arg('shots', '');
-const PREVIEW = arg('preview', '');
-const VIDEO = arg('video', PREVIEW ? resolve(dirname(resolve(PREVIEW)), 'preview-frames') : '');
+const [W, H] = flag(process.argv, 'size', '1280x720').split('x').map(Number);
+const SHOTS = flag(process.argv, 'shots', '');
+const PREVIEW = flag(process.argv, 'preview', '');
+const VIDEO = flag(process.argv, 'video', PREVIEW ? resolve(dirname(resolve(PREVIEW)), 'preview-frames') : '');
 const HEADED = process.argv.includes('--headed');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const executablePath = arg('chrome', chromePath());
+const executablePath = flag(process.argv, 'chrome', chromePath());
 /** A slow machine (software WebGL on a runner): the short waits, times this. */
-const SLOW = Number(arg('slow', '1')) || 1;
+const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
 const tag = `${W}x${H}`;
 for (const dir of [SHOTS, VIDEO]) if (dir) mkdirSync(dir, { recursive: true });
 

@@ -7,14 +7,11 @@ import { pathToFileURL } from 'node:url';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { endMatchNow } from './lib/endMatch.mjs';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
-const ROOT = resolve(arg('root', resolve(dirname(fileURLToPath(import.meta.url)), '..')));
-const ROOMS = Number(arg('rooms', 8));
-const SECONDS = Number(arg('seconds', 10));
+const ROOT = resolve(flag(process.argv, 'root', resolve(dirname(fileURLToPath(import.meta.url)), '..')));
+const ROOMS = Number(flag(process.argv, 'rooms', 8));
+const SECONDS = Number(flag(process.argv, 'seconds', 10));
 const load = (rel) => import(pathToFileURL(resolve(ROOT, rel)).href);
 
 const { RoomManager } = await load('server/roomManager.js');

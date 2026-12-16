@@ -27,18 +27,15 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
 import { MODE_NAMES } from '../shared/constants.js';
 import { HOME_MODES, DEFAULT_HOME_MODE } from '../client/src/core/homeMode.js';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
-const PORT = Number(arg('port', 3153));
+const PORT = Number(flag(process.argv, 'port', 3153));
 if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
-const SHOTS = arg('shots', '');
+const SHOTS = flag(process.argv, 'shots', '');
 const HEADLESS = process.argv.includes('--headless');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
-const SIZES = arg('sizes', '1366x768,1280x720,1536x864,1920x1080,907x510,844x390t,390x844t,1024x768t')
+const executablePath = flag(process.argv, 'chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const SIZES = flag(process.argv, 'sizes', '1366x768,1280x720,1536x864,1920x1080,907x510,844x390t,390x844t,1024x768t')
   .split(',')
   .map((s) => {
     const m = s.trim().match(/^(\d+)x(\d+)(t?)$/);

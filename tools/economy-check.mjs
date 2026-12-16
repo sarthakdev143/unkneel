@@ -16,18 +16,15 @@ import { bootToolServer } from './lib/bootServer.mjs';
 import { PHASE } from '../shared/constants.js';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { BUY_SLOTS, CREDIT_CAP, START_CREDITS, priceOf } from '../shared/economy.js';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
-const PORT = Number(arg('port', 3175));
+const PORT = Number(flag(process.argv, 'port', 3175));
 if (PORT === 3000 || PORT === 3100) throw new Error("never 3000 (the live game) or 3100 (the owner's preview)");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DIST = path.resolve(arg('dist', path.resolve(ROOT, 'dist')));
-const SHOTS = arg('shots', '');
+const DIST = path.resolve(flag(process.argv, 'dist', path.resolve(ROOT, 'dist')));
+const SHOTS = flag(process.argv, 'shots', '');
 const HEADED = !process.argv.includes('--headless');
-const executablePath = arg('chrome', chromePath());
+const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
 
 const results = [];

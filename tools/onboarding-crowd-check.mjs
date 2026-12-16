@@ -14,17 +14,14 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { MAX_GUIDED_ROOMS } from '../server/roomManager.js';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
-const PORT = Number(arg('port', 3161));
+const PORT = Number(flag(process.argv, 'port', 3161));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const HEADLESS = process.argv.includes('--headless');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SHOTS = arg('shots', '.shots/onboarding');
-const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const SHOTS = flag(process.argv, 'shots', '.shots/onboarding');
+const executablePath = flag(process.argv, 'chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
 const WIFI = '203.0.113.7';
 const PLAYERS = 5;
 const VIEW = { width: 800, height: 450 };

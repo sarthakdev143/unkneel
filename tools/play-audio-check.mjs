@@ -29,16 +29,13 @@ import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromePath, glArgs } from './lib/chrome.mjs';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf('--' + name);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = Number(arg('port', 3179));
+const PORT = Number(flag(process.argv, 'port', 3179));
 if (PORT === 3000 || PORT === 3100) throw new Error("never 3000 (the live game) or 3100 (the owner's preview)");
-const PAGE_URL = arg('url', '');
-const OUT = resolve(ROOT, arg('out', '.shots/play-audio'));
+const PAGE_URL = flag(process.argv, 'url', '');
+const OUT = resolve(ROOT, flag(process.argv, 'out', '.shots/play-audio'));
 /** Under this at the speaker a transient is not heard at all (the house's bar, 9.11). */
 const MIN_PEAK_DB = -34;
 /** How far over the floor the player's own shot must be: the world alone must not pass for the gun. */

@@ -18,19 +18,16 @@ import { medalIds } from '../shared/constants.js';
 import { streakStep, medalTier } from '../shared/medals.js';
 import * as bots from '../server/bots/index.js';
 import { ensureNav } from '../server/bots/nav/cache.js';
+import { flag } from './lib/argv.mjs';
 
 const { TICK_MS, PHASE, TEAM, MEDALS, STREAKS } = constants;
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
-const MATCHES = Number(arg('matches', 6));
-const BOTS = Number(arg('bots', 8));
-const SEED = Number(arg('seed', 1));
+const MATCHES = Number(flag(process.argv, 'matches', 6));
+const BOTS = Number(flag(process.argv, 'bots', 8));
+const SEED = Number(flag(process.argv, 'seed', 1));
 const QUIET = process.argv.includes('--quiet');
-const JSON_OUT = arg('json', '');
-const MODES = arg('modes', 'tdm,ffa,bomb,sitehold').split(',').filter(Boolean);
-const TIERS = arg('tiers', 'recruit,regular,veteran').split(',').filter(Boolean);
+const JSON_OUT = flag(process.argv, 'json', '');
+const MODES = flag(process.argv, 'modes', 'tdm,ffa,bomb,sitehold').split(',').filter(Boolean);
+const TIERS = flag(process.argv, 'tiers', 'recruit,regular,veteran').split(',').filter(Boolean);
 try {
   setPriority(19);
 } catch {
@@ -38,7 +35,7 @@ try {
 }
 
 await initMaps({ build: true });
-const mapIds = (arg('maps', '') || 'drydock,sandhaven,railyard').split(',').filter((id) => availableMapIds().includes(id));
+const mapIds = (flag(process.argv, 'maps', '') || 'drydock,sandhaven,railyard').split(',').filter((id) => availableMapIds().includes(id));
 if (mapIds.length === 0) throw new Error('no maps');
 const { Match } = await import('../server/match.js');
 

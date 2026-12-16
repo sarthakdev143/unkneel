@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MUTATIONS } from '../tools/mutation.mjs';
+import { MUTATIONS, resolveArgs } from '../tools/mutation.mjs';
 
 test('mutation anchors: each finds exactly one line and changes it', () => {
   assert.ok(MUTATIONS.length >= 3, 'the core three (movement, weapons, hitboxes) are present');
@@ -14,4 +14,12 @@ test('mutation anchors: each finds exactly one line and changes it', () => {
     assert.notEqual(m.replace, m.find, `${m.name}: the mutation changes something`);
     assert.ok(m.tests.length > 0 && m.tests.every((t) => t.endsWith('.test.js')), `${m.name}: suites named`);
   }
+});
+
+test('mutation argv (Tier 5.6): --name wins over the positional, --list is bare', () => {
+  assert.deepEqual(resolveArgs(['movement']), { name: 'movement', list: false }, 'the positional name as before');
+  assert.deepEqual(resolveArgs(['--name=weapons']), { name: 'weapons', list: false }, 'the flag form');
+  assert.deepEqual(resolveArgs(['pos', '--name=flag']), { name: 'flag', list: false }, 'the flag wins');
+  assert.deepEqual(resolveArgs(['--list']), { name: null, list: true }, '--list');
+  assert.deepEqual(resolveArgs([]), { name: null, list: false }, 'bare: run them all');
 });

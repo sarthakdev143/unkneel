@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseFlags, flag as flagAfter } from './lib/argv.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -75,9 +76,20 @@ function runMutation(m) {
   return killed;
 }
 
+/**
+ * The tool's argv (Tier 5.6: the shared dialect; the positional mutation name survives).
+ * @param {string[]} argv @returns {{name: string | null, list: boolean}}
+ */
+export function resolveArgs(argv) {
+  const flags = parseFlags(argv);
+  const flagged = (typeof flags.name === 'string' && flags.name) || flagAfter(argv, 'name', null) || null;
+  const pos = argv.filter((a) => !a.startsWith('--'));
+  return { name: flagged || pos[0] || null, list: flags.list === true || argv.includes('--list') };
+}
+
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-const args = isMain ? process.argv.slice(2) : [];
-if (isMain && args.includes('--list')) {
+const { name: wanted, list } = isMain ? resolveArgs(process.argv.slice(2)) : { name: null, list: false };
+if (isMain && list) {
   for (const m of MUTATIONS) {
     checkAnchor(m);
     console.log(`${m.name}\n  ${m.file} -> ${m.tests.join(', ')}`);
@@ -85,7 +97,6 @@ if (isMain && args.includes('--list')) {
   process.exit(0);
 }
 if (isMain) {
-  const wanted = args[0];
   const selected = wanted ? MUTATIONS.filter((m) => m.name.startsWith(wanted)) : MUTATIONS;
   if (!selected.length) {
     console.error(`no mutation named "${wanted}" (try --list)`);

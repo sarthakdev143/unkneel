@@ -18,17 +18,14 @@ import { C2S } from '../shared/protocol.js';
 import { PHASE, PREROUND_MS, TICK_MS } from '../shared/constants.js';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { mulberry32 } from '../shared/math.js';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
-const STRONG = Number(arg('strong', 11));
-const WEAK = Number(arg('weak', 10));
-const SKILL = Number(arg('skill', 1500));
-const LOW = Number(arg('low', 650));
+const STRONG = Number(flag(process.argv, 'strong', 11));
+const WEAK = Number(flag(process.argv, 'weak', 10));
+const SKILL = Number(flag(process.argv, 'skill', 1500));
+const LOW = Number(flag(process.argv, 'low', 650));
 const FIGHTS = 70;
-const rnd = mulberry32(Number(arg('seed', 7)));
+const rnd = mulberry32(Number(flag(process.argv, 'seed', 7)));
 
 await initMaps({ build: true });
 const t = await testAccounts();
@@ -97,7 +94,7 @@ const lines = [
 ];
 const text = lines.join('\n');
 console.log(text);
-const out = arg('out', '');
+const out = flag(process.argv, 'out', '');
 if (out) writeFileSync(out, `${text}\n`);
 t.accounts.close();
 process.exit(0);

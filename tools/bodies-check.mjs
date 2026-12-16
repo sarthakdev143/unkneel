@@ -18,21 +18,18 @@ import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { holdMatchClocks } from './lib/endMatch.mjs';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = Number(arg('port', 3171));
+const PORT = Number(flag(process.argv, 'port', 3171));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
-const DIST = resolve(ROOT, arg('dist', 'dist'));
+const DIST = resolve(ROOT, flag(process.argv, 'dist', 'dist'));
 const HEADED = process.argv.includes('--headed');
-const QUALITY = arg('quality', '');
+const QUALITY = flag(process.argv, 'quality', '');
 /** --map <id>: the map of the ordinary match (Drydock by default; a new map checks its own). */
-const MAP = arg('map', 'drydock');
-const SHOTS = arg('shots', '.shots/bodies');
-const RESPAWNS = Number(arg('respawns', 0));
+const MAP = flag(process.argv, 'map', 'drydock');
+const SHOTS = flag(process.argv, 'shots', '.shots/bodies');
+const RESPAWNS = Number(flag(process.argv, 'respawns', 0));
 const STILL = process.argv.includes('--still');
 const STRICT = process.argv.includes('--strict');
 const { startServer } = await import(pathToFileURL(resolve(ROOT, 'server/index.js')).href);

@@ -22,18 +22,15 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { WEAPONS } from '../shared/weapons.js';
 import { chromePath, glArgs } from './lib/chrome.mjs';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = Number(arg('port', 3139));
+const PORT = Number(flag(process.argv, 'port', 3139));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the preview)');
-const OUT = resolve(ROOT, arg('out', '.shots/scope'));
-const GUNS = arg('guns', 'meridian,warden,longbow').split(',').map((s) => s.trim()).filter(Boolean);
+const OUT = resolve(ROOT, flag(process.argv, 'out', '.shots/scope'));
+const GUNS = flag(process.argv, 'guns', 'meridian,warden,longbow').split(',').map((s) => s.trim()).filter(Boolean);
 /** The guns whose scope must show the world (the others are reported only). */
-const MUST_SEE = arg('must-see', 'meridian').split(',').map((s) => s.trim()).filter(Boolean);
+const MUST_SEE = flag(process.argv, 'must-see', 'meridian').split(',').map((s) => s.trim()).filter(Boolean);
 const HEADED = process.argv.includes('--headed');
 /** The centre of the picture: the scope's bore is on the camera's axis at full ADS. */
 const BOX = 96;

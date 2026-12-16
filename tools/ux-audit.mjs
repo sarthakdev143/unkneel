@@ -11,13 +11,10 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { startServer } from '../server/index.js';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = Number(arg('port', 3168));
+const PORT = Number(flag(process.argv, 'port', 3168));
 if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
 const STRICT = process.argv.includes('--strict');
 // The screens every player meets, and the windows they meet them in: a desktop, a portal frame
@@ -189,7 +186,7 @@ const AUDIT = () => {
 };
 
 const rank = (list) => list.slice().sort((a, b) => (a.ratio ?? 99) - (b.ratio ?? 99));
-const only = String(arg('only', '')).split(',').filter(Boolean);
+const only = String(flag(process.argv, 'only', '')).split(',').filter(Boolean);
 if (only.some((name) => !SCREENS.some((screen) => screen.name === name))) throw new Error(`Unknown screen in --only: ${only.join(', ')}`);
 const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: [...glArgs(), '--mute-audio'] });
 const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist') });

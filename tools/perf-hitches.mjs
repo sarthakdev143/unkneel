@@ -13,6 +13,7 @@
 // Needs a running build (PORT=31xx npm run play; never 3000, the live game) except for session. Its own
 // browser profile: nothing of the player's.
 import { bootToolServer } from './lib/bootServer.mjs';
+import { flagEq } from './lib/argv.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +23,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 const args = process.argv.slice(2);
 const scenario = args.find((a) => !a.startsWith('-') && !/^https?:/.test(a)) || 'ultra-menu';
-const port = Number((args.find((a) => a.startsWith('--port=')) || '--port=3143').slice(7));
+const port = Number(flagEq(args, 'port', '3143'));
 if (port === 3000) throw new Error('never port 3000: the live game runs there');
 /** The session's own server (it ends the match from the server side). */
 let server = null;
@@ -34,7 +35,7 @@ if (scenario === 'session') {
 const base = server ? `http://127.0.0.1:${port}` : args.find((a) => /^https?:/.test(a)) || 'http://localhost:3141';
 const headed = args.includes('--headed');
 const profiling = args.includes('--profile');
-const map = (args.find((a) => a.startsWith('--map=')) || '--map=drydock').slice(6);
+const map = flagEq(args, 'map', 'drydock');
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

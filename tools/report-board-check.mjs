@@ -17,17 +17,14 @@ import { chromium } from 'playwright-core';
 import { MODE_TEAM_SIZE } from '../shared/constants.js';
 import { boardColumns } from '../client/src/ui/shell/reportModel.js';
 import { chromePath, glArgs } from './lib/chrome.mjs';
+import { flag } from './lib/argv.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const flag = (name, fallback) => {
-  const i = args.indexOf(name);
-  return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
-};
-const outDir = resolve(flag('--out', 'ci-out/report'));
-const port = Number(flag('--port', '5174'));
-const viewer = flag('--viewer', '');
-const sizes = flag('--sizes', '1280x720,1920x1080').split(',').map((s) => s.split('x').map(Number));
+const outDir = resolve(flag(args, 'out', 'ci-out/report'));
+const port = Number(flag(args, 'port', '5174'));
+const viewer = flag(args, 'viewer', '');
+const sizes = flag(args, 'sizes', '1280x720,1920x1080').split(',').map((s) => s.split('x').map(Number));
 mkdirSync(outDir, { recursive: true });
 
 /**

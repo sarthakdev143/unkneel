@@ -40,22 +40,19 @@ import { execFileSync } from 'node:child_process';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { kitPanelFor } from '../shared/economy.js';
 import { holdMatchClocks } from './lib/endMatch.mjs';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = Number(arg('port', 3173));
+const PORT = Number(flag(process.argv, 'port', 3173));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
-const DIST = resolve(ROOT, arg('dist', 'dist'));
+const DIST = resolve(ROOT, flag(process.argv, 'dist', 'dist'));
 const HEADED = process.argv.includes('--headed');
-const QUALITY = arg('quality', 'low');
-const SHOTS = resolve(arg('shots', '.shots/killcam'));
-const ONLY = arg('only', '') ? new Set(arg('only', '').split(',')) : null;
+const QUALITY = flag(process.argv, 'quality', 'low');
+const SHOTS = resolve(flag(process.argv, 'shots', '.shots/killcam'));
+const ONLY = flag(process.argv, 'only', '') ? new Set(flag(process.argv, 'only', '').split(',')) : null;
 /** The dice the server's rooms draw with (the match's seed): the same number stages the same match. 0 = the server's own dice. */
-const SEED = Number(arg('seed', 0)) || 0;
-const VIDEO = arg('video', '');
+const SEED = Number(flag(process.argv, 'seed', 0)) || 0;
+const VIDEO = flag(process.argv, 'video', '');
 /** The clip's sound: the page's own audio, rendered offline in the lockstep (video runs only; the page is not muted then). */
 const AUDIO = !!VIDEO && !process.argv.includes('--no-audio');
 /** Software WebGL (CI's SwiftShader): frame costs are a runner's, not a player's. */
@@ -77,7 +74,7 @@ const { createRayHit } = await imp('shared/sim/world.js');
 const { PROBE_INSTALL, probeEpisodes, reportReplay, replayPrograms } = await imp('tools/lib/replayprobe.mjs');
 
 /** The page's size (`--view 821x462` on CI, CrazyGames' smallest frame: software WebGL pays per pixel). */
-const [VIEW_W, VIEW_H] = String(arg('view', '1280x720')).split('x').map(Number);
+const [VIEW_W, VIEW_H] = String(flag(process.argv, 'view', '1280x720')).split('x').map(Number);
 const VIEW = { width: VIEW_W || 1280, height: VIEW_H || 720 };
 const DT = 1000 / 60;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1650,7 +1647,7 @@ async function recordPotmVideo() {
     // Video frame k shows the world after its two steps: the sound of those steps belongs to it, a frame earlier.
     const wav = await page.evaluate(([a, b]) => window.__audioFinish(a, b), [1 / 30, (n + 1) / 30]);
     audioOn = false;
-    const wavPath = arg('audio', join(SHOTS, 'potm-audio.wav'));
+    const wavPath = flag(process.argv, 'audio', join(SHOTS, 'potm-audio.wav'));
     writeFileSync(wavPath, Buffer.from(wav.b64, 'base64'));
     console.log(`audio: ${wav.played} sounds started, peak ${wav.peak.toFixed(3)} -> ${wavPath}`);
     report.push({ name: 'audio', played: wav.played, peak: wav.peak, out: wavPath });

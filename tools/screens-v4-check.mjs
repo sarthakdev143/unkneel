@@ -21,20 +21,16 @@ import { startServer } from '../server/index.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { PHASE } from '../shared/constants.js';
 import { endMatchNow } from './lib/endMatch.mjs';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
-const flag = (name) => process.argv.includes(`--${name}`);
-const PORT = Number(arg('port', 3191));
+const PORT = Number(flag(process.argv, 'port', 3191));
 if (PORT === 3000 || PORT === 3160) throw new Error('never port 3000 (the live game) nor 3160 (the owner\'s preview)');
-const INPUT = arg('input', 'mouse');
-const HEADED = flag('headed');
-const VIDEO = arg('video', '');
-const SHOTS = arg('shots', '');
+const INPUT = flag(process.argv, 'input', 'mouse');
+const HEADED = process.argv.includes('--headed');
+const VIDEO = flag(process.argv, 'video', '');
+const SHOTS = flag(process.argv, 'shots', '');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const executablePath = flag(process.argv, 'chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
 
 const results = [];
 const budgets = {};

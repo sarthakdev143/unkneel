@@ -15,17 +15,14 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
 import { PHASE } from '../shared/constants.js';
 import { endMatchNow } from './lib/endMatch.mjs';
+import { flag } from './lib/argv.mjs';
 
-const arg = (name, fallback) => {
-  const at = process.argv.indexOf(`--${name}`);
-  return at > 0 ? process.argv[at + 1] : fallback;
-};
-const PORT = Number(arg('port', 3147));
+const PORT = Number(flag(process.argv, 'port', 3147));
 if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
-const WAIT_S = Number(arg('wait', 60));
-const SHOTS = arg('shots', '');
+const WAIT_S = Number(flag(process.argv, 'wait', 60));
+const SHOTS = flag(process.argv, 'shots', '');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const executablePath = arg('chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const executablePath = flag(process.argv, 'chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
 
 const results = [];
 const check = (name, ok, detail = '') => {
