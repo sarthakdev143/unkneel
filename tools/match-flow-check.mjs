@@ -43,20 +43,20 @@ async function openPage(label) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
   await page.goto(`http://127.0.0.1:${PORT}/?mute=1&quality=low`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
-  await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
   // Every app state from here on, and every match that reaches this client.
   await page.evaluate(() => {
     window.__flow = { states: [], incoming: 0 };
-    window.__bl.ctx.events.on('app:state', (p) => window.__flow.states.push(p.state));
-    window.__bl.ctx.events.on('match:incoming', () => window.__flow.incoming++);
+    window.__unkneel.ctx.events.on('app:state', (p) => window.__flow.states.push(p.state));
+    window.__unkneel.ctx.events.on('match:incoming', () => window.__flow.incoming++);
   });
   return page;
 }
-const state = (page) => page.evaluate(() => window.__bl.ctx.app.getState());
+const state = (page) => page.evaluate(() => window.__unkneel.ctx.app.getState());
 const flow = (page) => page.evaluate(() => ({ ...window.__flow, states: [...window.__flow.states] }));
-const waitState = (page, list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__bl.ctx.app.getState()), list, { timeout, polling: 100 });
-const roomOf = (page) => page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+const waitState = (page, list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel.ctx.app.getState()), list, { timeout, polling: 100 });
+const roomOf = (page) => page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
 const shot = async (page, name) => SHOTS && page.screenshot({ path: resolve(SHOTS, `${name}.png`) });
 const menuWords = (page) => page.evaluate(() => [...document.querySelectorAll('.sh-post__menu button')].filter((b) => b.offsetParent !== null).map((b) => b.querySelector('.sh-fill__label, .sh-tile__label').textContent));
 
@@ -133,8 +133,8 @@ try {
   await A.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: 30000 });
   await A.evaluate(() => {
     window.__flow.asked = { play: 0, cancel: 0 };
-    window.__bl.ctx.events.on('ui:quickplay', () => window.__flow.asked.play++);
-    window.__bl.ctx.events.on('ui:cancelquickplay', () => window.__flow.asked.cancel++);
+    window.__unkneel.ctx.events.on('ui:quickplay', () => window.__flow.asked.play++);
+    window.__unkneel.ctx.events.on('ui:cancelquickplay', () => window.__flow.asked.cancel++);
     document.querySelector('[data-id="play"]').focus();
   });
   for (let i = 0; i < 12; i++) await A.keyboard.down('Enter');
@@ -147,12 +147,12 @@ try {
   // ------------------------------------------------------------ private ---
   const H = await openPage('Host');
   const M = await openPage('Member');
-  await H.evaluate(() => window.__bl.ctx.events.emit('ui:createroom', { name: 'Host', settings: { botCount: 2 } }));
+  await H.evaluate(() => window.__unkneel.ctx.events.emit('ui:createroom', { name: 'Host', settings: { botCount: 2 } }));
   await waitState(H, ['lobby']);
   const pcode = await roomOf(H);
-  await M.evaluate((c) => window.__bl.ctx.events.emit('ui:joinroom', { name: 'Member', code: c }), pcode);
+  await M.evaluate((c) => window.__unkneel.ctx.events.emit('ui:joinroom', { name: 'Member', code: c }), pcode);
   await waitState(M, ['lobby']);
-  await H.evaluate(() => window.__bl.ctx.events.emit('ui:startmatch', {}));
+  await H.evaluate(() => window.__unkneel.ctx.events.emit('ui:startmatch', {}));
   await Promise.all([waitState(H, ['preround', 'live']), waitState(M, ['preround', 'live'])]);
   await endMatch(pcode);
   await Promise.all([waitState(H, ['postmatch'], 60000), waitState(M, ['postmatch'], 60000)]);
@@ -172,7 +172,7 @@ try {
   check('the lobby shows who is still on the results', onResults);
   await shot(H, '04-lobby-on-results');
   const mIncoming = (await flow(M)).incoming;
-  await H.evaluate(() => window.__bl.ctx.events.emit('ui:startmatch', {}));
+  await H.evaluate(() => window.__unkneel.ctx.events.emit('ui:startmatch', {}));
   await waitState(H, ['preround', 'live']);
   await sleep(5000);
   check('the host\'s START never pulls the member off their summary', (await state(M)) === 'postmatch' && (await flow(M)).incoming === mIncoming);

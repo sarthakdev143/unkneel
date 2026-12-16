@@ -49,11 +49,11 @@ page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 const url = `${BASE}/?autoplay=1&botplay=1&map=${MAP}&bots=${BOTS}&mute=1&quality=${QUALITY}`;
 console.log(url);
 await page.goto(url);
-await page.waitForFunction(() => window.__bl?.ready && window.__bl.ctx?.game?.getLocalId?.(), null, { timeout: 300000, polling: 500 });
+await page.waitForFunction(() => window.__unkneel?.ready && window.__unkneel.ctx?.game?.getLocalId?.(), null, { timeout: 300000, polling: 500 });
 await page.addScriptTag({ content: bundle.outputFiles[0].text });
 await page.waitForTimeout(2000);
 await page.evaluate(({ SHOTS, EVERY, CLIPS, CLIP_FRAMES }) => {
-  const ctx = window.__bl.ctx;
+  const ctx = window.__unkneel.ctx;
   const engine = ctx.engine;
   const scene = engine.scene;
   const cam = engine.camera;

@@ -194,8 +194,8 @@ try {
     const page = await openPage({ width: size.w, height: size.h }, { hasTouch: size.touch, isMobile: size.touch });
     page.on('pageerror', (e) => errors.push(`${size.name}: ${e.message}`));
     await page.goto(`http://127.0.0.1:${PORT}/?mute=1&quality=low`);
-    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
-    await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
+    await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
     await page.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: 30000 });
     // The blocks' entrance and the fonts settle.
     await page.evaluate(() => document.fonts?.ready);
@@ -278,7 +278,7 @@ try {
     // A press on the tag while a match is found does nothing (it is disabled).
     const asked = await page.evaluate(() => {
       let n = 0;
-      const off = window.__bl.ctx.events.on('ui:quickplay', () => n++);
+      const off = window.__unkneel.ctx.events.on('ui:quickplay', () => n++);
       document.querySelector('[data-id="modes"]').click();
       off();
       return n;
@@ -301,12 +301,12 @@ try {
   const page = await openPage({ width: 1366, height: 768 });
   page.on('pageerror', (e) => errors.push(`real: ${e.message}`));
   await page.goto(`http://127.0.0.1:${PORT}/?mute=1&quality=low`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
   await page.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: 60000 });
   await page.click('[data-id="play"]');
-  await page.waitForFunction(() => ['loading', 'preround', 'live'].includes(window.__bl.ctx.app.getState()), null, { timeout: 120000 });
+  await page.waitForFunction(() => ['loading', 'preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: 120000 });
   check('a real PLAY still lands in a match', true);
-  const mode = await page.evaluate(() => window.__bl.ctx.game?.getMatch?.()?.mode || '');
+  const mode = await page.evaluate(() => window.__unkneel.ctx.game?.getMatch?.()?.mode || '');
   check(`and PLAY's match is the chosen mode ("${mode}")`, mode === 'tdm', mode);
   await page.close();
 } catch (err) {

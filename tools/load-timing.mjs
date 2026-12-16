@@ -48,12 +48,12 @@ const TIMELINE = () => {
     if (T.marks[name] === undefined) T.marks[name] = Math.round(performance.now());
   };
   const watch = setInterval(() => {
-    const events = window.__bl?.ctx?.events;
+    const events = window.__unkneel?.ctx?.events;
     if (!events) return;
     clearInterval(watch);
     mark('app');
     // Programs linked so far, at each step of the load (renderer.info.programs).
-    const R = () => window.__bl?.ctx?.engine?.renderer;
+    const R = () => window.__unkneel?.ctx?.engine?.renderer;
     T.programs = {};
     const progs = (name) => {
       const list = R()?.info?.programs || [];
@@ -131,21 +131,21 @@ async function oneLoad(context, label) {
     }
     const q = QUALITY === 'auto' ? '' : `&quality=${QUALITY}`;
     await page.goto(`http://127.0.0.1:${PORT}/?mute=1${q}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'commit' });
-    await page.waitForFunction(() => window.__bl?.state?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 120000, polling: 20 });
+    await page.waitForFunction(() => window.__unkneel?.state?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 120000, polling: 20 });
     const clickAt = await page.evaluate(() => Math.round(performance.now()));
     // A DOM click: at 907x510 main's Home puts the mode tag in PLAY's corner (the compact layout is another branch's).
     await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-id="play"]')).click());
-    await page.waitForFunction(() => window.__bl.state() === 'live', null, { timeout: 180000, polling: 20 });
+    await page.waitForFunction(() => window.__unkneel.state() === 'live', null, { timeout: 180000, polling: 20 });
     const stopNow = await page.evaluate(() => performance.now());
     const out = await page.evaluate(() => {
-      const ctx = window.__bl.ctx;
+      const ctx = window.__unkneel.ctx;
       let env = null;
       let mats = null;
       try {
-        env = window.__bl.exec('environment.stats');
+        env = window.__unkneel.exec('environment.stats');
       } catch {}
       try {
-        mats = window.__bl.exec('materials.stats');
+        mats = window.__unkneel.exec('materials.stats');
       } catch {}
       return { T: window.__lt, env, mats, preset: ctx.engine?.getQuality?.()?.preset, gpu: ctx.engine?.getGpuName?.() || '' };
     });

@@ -139,9 +139,9 @@ async function home(size = [1366, 768], touch = false, video = '') {
   return f;
 }
 async function waitHome(page) {
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
-  await page.waitForFunction(() => window.__bl?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
-  await page.waitForFunction(() => !!window.__bl?.ctx?.game?.getProfile?.(), null, { timeout: 30000 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+  await page.waitForFunction(() => !!window.__unkneel?.ctx?.game?.getProfile?.(), null, { timeout: 30000 }).catch(() => {});
   await sleep(600);
 }
 /**
@@ -180,8 +180,8 @@ function mouse(page, quick = false) {
     },
   };
 }
-const kit = (page) => page.evaluate(() => window.__bl.ctx.game.getLoadout?.() || window.__bl.ctx.settings.get('loadout'));
-const panel = (page) => page.evaluate(() => window.__bl.ctx.shell.getPanel());
+const kit = (page) => page.evaluate(() => window.__unkneel.ctx.game.getLoadout?.() || window.__unkneel.ctx.settings.get('loadout'));
+const panel = (page) => page.evaluate(() => window.__unkneel.ctx.shell.getPanel());
 const text = (page, sel) => page.evaluate((s) => document.querySelector(s)?.textContent?.trim() ?? null, sel);
 const active = (page) => page.evaluate(() => document.activeElement?.dataset?.id || document.activeElement?.dataset?.slot || document.activeElement?.className || 'none');
 const visible = (page, sel) =>
@@ -208,7 +208,7 @@ async function toLongbow(page, door, name, quick = false) {
   await m.click(door);
   const opened = await page.waitForSelector('.sh-card[data-id="longbow"]', { state: 'visible', timeout: 15000 }).then(() => true, () => false);
   if (!opened) {
-    const why = await page.evaluate(() => ({ state: window.__bl.ctx.app.getState(), panel: window.__bl.ctx.shell.getPanel(), alive: window.__bl.ctx.game.getLocalView?.()?.alive }));
+    const why = await page.evaluate(() => ({ state: window.__unkneel.ctx.app.getState(), panel: window.__unkneel.ctx.shell.getPanel(), alive: window.__unkneel.ctx.game.getLocalView?.()?.alive }));
     check(`Path ${name}: the door opens the board`, false, JSON.stringify(why));
     return { note: null };
   }
@@ -232,7 +232,7 @@ if (!flag('death-only') && !flag('preround-only')) {
   // Setting up (not counted): Home's PRIVATE ROOM makes a room; the player stands in its lobby.
   await clickAt(page, '.sh-home__tile--private');
   await clickAt(page, '.sh-room__create');
-  await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'lobby', null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'lobby', null, { timeout: 30000 });
   await sleep(headed ? 1500 : 800);
   await toLongbow(page, '.sh-lobby__kit', 'from the private-room lobby');
   await clickAt(page, '.sh-arsenal__back');
@@ -245,14 +245,14 @@ if (!flag('death-only') && !flag('preround-only')) {
 if (!flag('death-only') && !flag('preround-only')) {
   const { page, errors, close } = await fresh([1366, 768], false, 'path-3-pause');
   await page.goto(`${base}/?offline=1&map=testrange&mute=1&quality=low`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 });
   await sleep(1200);
   // Setting up (not counted): the spawn swap window (4.2) has passed. A pick inside it closes every
   // panel by the click (CONTRACT 9.12), so the board this path measures would be gone before its
   // BACK button could be pressed.
-  await page.waitForFunction(() => !(window.__bl?.ctx?.game?.getSpawnSwap?.() > 0), null, { timeout: 30000 }).catch(() => {});
+  await page.waitForFunction(() => !(window.__unkneel?.ctx?.game?.getSpawnSwap?.() > 0), null, { timeout: 30000 }).catch(() => {});
   // Setting up (not counted): the Pause is open (Esc in play).
-  await page.evaluate(() => window.__bl.exec('shell.panel', 'pause'));
+  await page.evaluate(() => window.__unkneel.exec('shell.panel', 'pause'));
   await sleep(600);
   const door = await page.evaluate(() => {
     const b = [...document.querySelectorAll('.sh-pause button')].find((x) => x.textContent.trim().toLowerCase() === 'loadout');
@@ -289,7 +289,7 @@ if (flag('death')) {
   // What happened, for the log: the panels, the app states, the deaths, picks and spawns (page time).
   const watch = () =>
     page.evaluate(() => {
-      const ev = window.__bl.ctx.events;
+      const ev = window.__unkneel.ctx.events;
       const t0 = performance.now();
       const at = () => (performance.now() - t0) / 1000;
       window.__lv4 = [];
@@ -319,15 +319,15 @@ if (flag('death')) {
   const times = () => page.evaluate(() => ({ ...window.__lv4t }));
   const startMatch = async () => {
     await page.goto(matchUrl);
-    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
     await watch();
   };
   await page.goto(matchUrl);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
   await page.__rec?.();
   await watch();
   let matches = 1;
-  const waitAlive = (ms) => page.waitForFunction(() => window.__bl.ctx.game.getLocalView?.()?.alive === true, null, { timeout: ms, polling: 50 }).then(() => true, () => false);
+  const waitAlive = (ms) => page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView?.()?.alive === true, null, { timeout: ms, polling: 50 }).then(() => true, () => false);
   /**
    * The next death, once its card is settled (in, at full strength, no animation running: a box
    * measured while it rises 14 px and clicked after is the miss item 8 found), in one round trip,
@@ -338,7 +338,7 @@ if (flag('death')) {
       const d = await page
         .waitForFunction(
           () => {
-            if (window.__bl.ctx.app.getState() === 'postmatch') return { k: 'over' };
+            if (window.__unkneel.ctx.app.getState() === 'postmatch') return { k: 'over' };
             const card = document.querySelector('.hud-death.is-on');
             const b = card && card.querySelector('.hud-death__loadout');
             const panelEl = card && card.querySelector('.hud-death__panel');
@@ -347,10 +347,10 @@ if (flag('death')) {
             const x = r.left + r.width / 2;
             const y = r.top + r.height / 2;
             const hit = document.elementFromPoint(x, y);
-            const l = window.__bl.ctx.game.getLoadout?.() || window.__bl.ctx.settings.get('loadout');
+            const l = window.__unkneel.ctx.game.getLoadout?.() || window.__unkneel.ctx.settings.get('loadout');
             return {
               k: 'dead', x, y, top: !!hit && (hit === b || b.contains(hit)), cover: hit ? `${hit.tagName.toLowerCase()}.${String(hit.className).split(' ')[0]}` : 'nothing',
-              alive: window.__bl.ctx.game.getLocalView?.()?.alive === true, captured: !!document.pointerLockElement, prompt: b.classList.contains('is-prompt'), primary: l.primary,
+              alive: window.__unkneel.ctx.game.getLocalView?.()?.alive === true, captured: !!document.pointerLockElement, prompt: b.classList.contains('is-prompt'), primary: l.primary,
             };
           },
           null,
@@ -474,7 +474,7 @@ if (flag('death')) {
       const target = other(d.primary);
       const o = await openBoard(d, target).catch((e) => ({ at: null, why: String(e.message || e) }));
       await page.waitForFunction((ms) => performance.now() - window.__lv4mark >= ms, atMs, { timeout: 20000, polling: 100 }).catch(() => {});
-      const held = await page.evaluate(() => ({ dead: window.__bl.ctx.game.getLocalView?.()?.alive === false, panel: window.__bl.ctx.shell.getPanel(), at: (performance.now() - window.__lv4mark) / 1000 }));
+      const held = await page.evaluate(() => ({ dead: window.__unkneel.ctx.game.getLocalView?.()?.alive === false, panel: window.__unkneel.ctx.shell.getPanel(), at: (performance.now() - window.__lv4mark) / 1000 }));
       const acted = await act(o, held);
       const t0 = Date.now();
       const up = await waitAlive(5000);
@@ -536,12 +536,12 @@ if (flag('death')) {
   for (let k = 0; k < 6 && !idle; k++) {
     await page.bringToFront();
     await page.evaluate(() => {
-      if (!document.pointerLockElement) window.__bl.ctx.events.emit('ui:pointerlock', {});
+      if (!document.pointerLockElement) window.__unkneel.ctx.events.emit('ui:pointerlock', {});
     });
     const first = await page
       .waitForFunction(
         () => {
-          if (window.__bl.ctx.app.getState() === 'postmatch') return { k: 'over' };
+          if (window.__unkneel.ctx.app.getState() === 'postmatch') return { k: 'over' };
           const b = document.querySelector('.hud-death.is-on .hud-death__loadout');
           if (!b) return null;
           const r = b.getBoundingClientRect();
@@ -573,13 +573,13 @@ if (flag('death')) {
       }, first);
       console.log(`item 8: ${shift}`);
     }
-    await page.waitForFunction(() => window.__bl.ctx.game.getLocalView?.()?.alive === true, null, { timeout: 15000 }).catch(() => {});
+    await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView?.()?.alive === true, null, { timeout: 15000 }).catch(() => {});
     if (!first.captured) {
       console.log('death left alone: the mouse was free at this death (not this check); next');
       continue;
     }
     await sleep(500);
-    const after = await page.evaluate(() => ({ locked: !!document.pointerLockElement, panel: window.__bl.ctx.shell.getPanel(), mode: window.__bl.ctx.input.getMode(), died: window.__lv4t.died, spawned: window.__lv4t.spawned }));
+    const after = await page.evaluate(() => ({ locked: !!document.pointerLockElement, panel: window.__unkneel.ctx.shell.getPanel(), mode: window.__unkneel.ctx.input.getMode(), died: window.__lv4t.died, spawned: window.__lv4t.spawned }));
     const gap = after.spawned - after.died;
     idle = first.prompt && after.locked && after.panel == null && after.mode === 'game' && gap > 3.5 && gap < 4.7 ? 'ok' : JSON.stringify({ prompt: first.prompt, ...after, gap });
     console.log(`death left alone: the line ${first.prompt ? 'a prompt' : 'a button'}; respawned ${gap.toFixed(2)} s after the death; then ${JSON.stringify({ locked: after.locked, panel: after.panel, mode: after.mode })}`);
@@ -594,12 +594,12 @@ if (flag('preround')) {
   const { page, errors, close } = await home([1366, 768], false, '');
   await clickAt(page, '.sh-home__tile--private');
   await clickAt(page, '.sh-room__create');
-  await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'lobby', null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'lobby', null, { timeout: 30000 });
   await sleep(800);
   await clickAt(page, '.sh-lobby__start');
-  await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'preround', null, { timeout: 120000, polling: 100 });
+  await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'preround', null, { timeout: 120000, polling: 100 });
   await page.evaluate(() => {
-    const ev = window.__bl.ctx.events;
+    const ev = window.__unkneel.ctx.events;
     window.__pr = { fires: 0, liveAt: 0, closedAt: 0 };
     ev.on('local:fire', () => window.__pr.fires++);
     ev.on('app:state', (p) => {
@@ -612,9 +612,9 @@ if (flag('preround')) {
   const centre = [683, 430];
   const look = () =>
     page.evaluate(() => {
-      const s = window.__bl.ctx.game.getLocalState?.();
+      const s = window.__unkneel.ctx.game.getLocalState?.();
       return {
-        state: window.__bl.ctx.app.getState(), panel: window.__bl.ctx.shell.getPanel(), mode: window.__bl.ctx.input.getMode(), locked: !!document.pointerLockElement,
+        state: window.__unkneel.ctx.app.getState(), panel: window.__unkneel.ctx.shell.getPanel(), mode: window.__unkneel.ctx.input.getMode(), locked: !!document.pointerLockElement,
         prompt: !!document.querySelector('.hud-resume.is-on'), primary: s ? s.weapons[0] : '', x: s ? s.x : 0, z: s ? s.z : 0, fires: window.__pr.fires,
         closedAfterLive: window.__pr.closedAt && window.__pr.liveAt ? (window.__pr.closedAt - window.__pr.liveAt) / 1000 : null,
       };
@@ -624,17 +624,17 @@ if (flag('preround')) {
   await page.mouse.click(...centre);
   await sleep(400);
   const pre = await look();
-  const atPress = await page.evaluate(() => ({ state: window.__bl.ctx.app.getState(), phase: window.__bl.ctx.game.getPhase(), endsIn: window.__bl.ctx.game.getMatch?.()?.phaseEndsAt - window.__bl.ctx.game.getServerTime(), mode: window.__bl.ctx.input.getMode() }));
+  const atPress = await page.evaluate(() => ({ state: window.__unkneel.ctx.app.getState(), phase: window.__unkneel.ctx.game.getPhase(), endsIn: window.__unkneel.ctx.game.getMatch?.()?.phaseEndsAt - window.__unkneel.ctx.game.getServerTime(), mode: window.__unkneel.ctx.input.getMode() }));
   console.log(`pre-round: at the L press ${JSON.stringify(atPress)}`);
   await page.keyboard.press('KeyL');
-  const opened = await page.waitForFunction(() => window.__bl.ctx.shell.getPanel() === 'loadout', null, { timeout: 3000, polling: 100 }).then(() => true, () => false);
+  const opened = await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', null, { timeout: 3000, polling: 100 }).then(() => true, () => false);
   let pickedIn = '';
   if (opened) {
     await clickAt(page, '.sh-card[data-id="longbow"]');
     pickedIn = (await look()).state;
   }
-  await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'live', null, { timeout: 15000, polling: 100 }).catch(() => {});
-  await page.waitForFunction(() => window.__bl.ctx.shell.getPanel() == null, null, { timeout: 3000, polling: 100 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'live', null, { timeout: 15000, polling: 100 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() == null, null, { timeout: 3000, polling: 100 }).catch(() => {});
   await sleep(300);
   const live = await look();
   // One click into the game: the pointer back, not a shot.
@@ -704,10 +704,10 @@ if (flag('paths-only') || flag('death-only') || flag('preround-only')) {
   await click('.sh-arsenal__browse');
   const tag = await text(page, '.sh-sw[data-id="cobalt"] .sh-sw__tag');
   check('Mouse: a locked Finish shows a lock and its level under it, no hover needed', tag === '24' && (await visible(page, '.sh-sw[data-id="cobalt"] .sh-sw__mark--lock')), String(tag));
-  const worn = await page.evaluate(() => window.__bl.ctx.game.getProfile()?.equipped?.camo || 'stock');
+  const worn = await page.evaluate(() => window.__unkneel.ctx.game.getProfile()?.equipped?.camo || 'stock');
   await click('.sh-sw[data-id="cobalt"]');
   check('Mouse: a click on it says "Unlocks at level 24" right there and tries it on the gun', (await text(page, '.sh-arsenal__finishnote')) === 'Cobalt: Unlocks at level 24' && (await page.evaluate(() => document.querySelector('.sh-arsenal__hero').dataset.finish)) === 'cobalt', await text(page, '.sh-arsenal__finishnote'));
-  check('Mouse: it is never equipped', (await page.evaluate(() => window.__bl.ctx.game.getProfile()?.equipped?.camo || 'stock')) === worn, worn);
+  check('Mouse: it is never equipped', (await page.evaluate(() => window.__unkneel.ctx.game.getProfile()?.equipped?.camo || 'stock')) === worn, worn);
   await shot(page, 'loadout-finish-locked-1366x768');
   await click('.sh-arsenal__browse');
   check('Mouse: hiding camo ends the preview', (await page.evaluate(() => document.querySelector('.sh-arsenal__hero').dataset.finish)) === worn, '');
@@ -720,7 +720,7 @@ if (flag('paths-only') || flag('death-only') || flag('preround-only')) {
   const line = await text(page, '.sh-home__gun');
   check('Mouse: Home\'s LOADOUT tile shows the new primary', line === 'Longbow .338' && (await page.evaluate(() => /longbow\.webp$/.test(document.querySelector('.sh-home__render')?.getAttribute('src') || ''))), line);
   await page.reload();
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
   await sleep(800);
   const kept = await kit(page);
   check('Mouse: the kit survives a reload', kept.primary === 'longbow' && kept.secondary === 'judge', JSON.stringify(kept));

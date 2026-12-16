@@ -51,7 +51,7 @@ async function run({ ids, ga = GA, url, browser }) {
   });
   try {
     await page.goto(`http://127.0.0.1:${server.port}/${url}`, { waitUntil: 'domcontentloaded', timeout: 90000 });
-    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000, polling: 250 });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000, polling: 250 });
     // The tags start on an idle callback after the boot: wait for both where they should come,
     // and a quiet stretch where they must not.
     const until = Date.now() + 30000;

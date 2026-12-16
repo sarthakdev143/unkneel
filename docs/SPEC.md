@@ -398,7 +398,7 @@ humans join.
   adds bots, starts immediately, does not require pointer lock. `&botplay=1` drives the local
   player with a simple wander-and-shoot script. `&cam=x,y,z,yawDeg,pitchDeg` freezes a free
   camera at a pose. `&quality=low|medium|high|ultra`, `&mute=1`, `&nohud=1`, `&time=<s>`.
-- `window.__bl`: `{ app, ready (true once in a live match), errors[], stats() → {fps, frameMs,
+- `window.__unkneel`: `{ app, ready (true once in a live match), errors[], stats() → {fps, frameMs,
   drawCalls, triangles, textures, geometries, ping, players}, teleport(x,y,z,yawDeg,pitchDeg),
   setQuality(p), exec(name, ...args) }`.
 - `client/dev/viewer.html?asset=<kind>:<id>&cam=...` renders one asset on a neutral lit stage

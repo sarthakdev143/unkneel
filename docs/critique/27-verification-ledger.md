@@ -283,7 +283,7 @@ Source: `verify-24-lifecycle.md` (207 lines).
   `game.update` ⇒ unbounded net queue for page life (composes §24.1 +
   §11.6); cross-tab settings clobber (no `storage` listener, whole-
   record debounced writes); cancelled water build leaks its part.
-- **REFUTED:** `window.__bl` ships on public hosts (dev/loopback only,
+- **REFUTED:** `window.__unkneel` ships on public hosts (dev/loopback only,
   `debug.js:19-29`); preview-stage "each open builds" false in-match
   (`stageHost` lazy-once + linger). Reconnect wipe CONFIRMED but timing
   corrected: 9 s silence tolerance — not "any 2 s hiccup".

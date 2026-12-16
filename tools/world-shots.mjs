@@ -51,7 +51,7 @@ async function shoot(overrides = {}) {
       const errors = [];
       page.on('pageerror', (e) => errors.push(String(e)));
       await page.goto(`http://127.0.0.1:${PORT}/?offline=1&map=${map}&dummies=0&mute=1&nohud=1&time=12&quality=${QUALITY}${EXTRA ? `&${EXTRA}` : ''}`);
-      await page.waitForFunction(() => ['preround', 'live'].includes(window.__bl?.state?.()), null, { timeout: 180000, polling: 100 });
+      await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel?.state?.()), null, { timeout: 180000, polling: 100 });
       await sleep(2500);
       const POSES = arg('poses', '');
       const named = POSES ? POSES.split(';').filter(Boolean).map((p) => {
@@ -59,10 +59,10 @@ async function shoot(overrides = {}) {
         const [x, y, z, yawDeg, pitchDeg] = c.split(',').map(Number);
         return { name, at: [x, y, z, (yawDeg * Math.PI) / 180, (pitchDeg * Math.PI) / 180] };
       }) : null;
-      const shots = named ? named : await page.evaluate(() => window.__bl.ctx.mapDef.cinematic.map((s) => ({ pos: s.pos, look: s.look })));
+      const shots = named ? named : await page.evaluate(() => window.__unkneel.ctx.mapDef.cinematic.map((s) => ({ pos: s.pos, look: s.look })));
       const stats = await page.evaluate(() => {
         try {
-          return window.__bl.exec('environment.stats');
+          return window.__unkneel.exec('environment.stats');
         } catch {
           return null;
         }
@@ -70,7 +70,7 @@ async function shoot(overrides = {}) {
       // FNV-1a over every world mesh's attributes and index, in order: a build from the assets and
       // one by code (?worldbake=0) must hash the same.
       const hash = await page.evaluate(() => {
-        const group = window.__bl.ctx.environment?.current?.group;
+        const group = window.__unkneel.ctx.environment?.current?.group;
         if (!group) return 'n/a';
         let h = 0x811c9dc5;
         for (const o of group.children) {
@@ -93,16 +93,16 @@ async function shoot(overrides = {}) {
           const dz = look[2] - pos[2];
           at = [pos[0], pos[1], pos[2], Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz))];
         }
-        await page.evaluate(([x, y, z, yw, p]) => window.__bl.ctx.game.setFreeCamera({ x, y, z, yaw: yw, pitch: p }), at);
+        await page.evaluate(([x, y, z, yw, p]) => window.__unkneel.ctx.game.setFreeCamera({ x, y, z, yaw: yw, pitch: p }), at);
         // The eye adaptation (render/look.js) settles over a few seconds; particles drift regardless.
         await sleep(Number(arg('settle', 6000)));
         const file = named ? `${map}-${shots[i].name}.png` : `${map}-${i}.png`;
         await page.screenshot({ path: join(OUT, file) });
-        const info = await page.evaluate(() => window.__bl.ctx.engine.getStats?.() ?? null).catch(() => null);
+        const info = await page.evaluate(() => window.__unkneel.ctx.engine.getStats?.() ?? null).catch(() => null);
         console.log(`SHOT ${file} ${JSON.stringify(info)}`);
       }
       // What went wrong in the page (a texture that failed, a pack that timed out): the shots alone hide it.
-      const pageErrors = await page.evaluate(() => (window.__bl.errors || []).map((e) => `${e.source || ''}: ${e.message || e}`).slice(0, 12)).catch(() => []);
+      const pageErrors = await page.evaluate(() => (window.__unkneel.errors || []).map((e) => `${e.source || ''}: ${e.message || e}`).slice(0, 12)).catch(() => []);
       if (pageErrors.length) console.log(`ERRORS ${map}: ${JSON.stringify(pageErrors)}`);
       hashes[map] = { hash, asset: stats?.asset ?? null };
       console.log(`${map}: world hash ${hash}, ${shots.length} shots${stats ? `, build ${stats.buildMs} ms${stats.asset ? ` (asset ${stats.asset})` : ''}` : ''}${errors.length ? `, page errors: ${errors.join(' | ')}` : ''}`);

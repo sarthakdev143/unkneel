@@ -49,7 +49,7 @@ else is engineering.
 | 2.7 | **One load-test tool, one Chrome launcher, one argv dialect** across `tools/` (§4.7); graduate the ~40 `*-check.mjs` snowflakes into the CI matrix legs they already mirror (`ci.yml` browser job) or delete the duplicates. Fix `botclient.mjs` spawnSwap staleness (§4.14) or delete it for the harness that works. | §4.7, §4.14, §25.5 | L |
 | 2.8 | **Delete redesign-strata test files** (`uishell-polish-*`, `-v3`, `-v4` pins) as their layers die in 2.5; replace with behaviour tests for the surviving screens. This is the item that makes 2.5 possible. | §4.3, §4.12, §22.6 | L |
 | 2.9 | **Root hygiene**: `suite*.log` ×5, `breachline-showcase.png` 1.6 MB, `knife-check/`, stale QA shot dirs (§4.22, §24.13) — gitignore + delete; add a pre-commit size check. | §4.22 | S |
-| 2.10 | **Rename the product once**: `breachline` → `unkneel` in package name, `window.__bl` (604 refs) → `__unkneel` with a migration alias, `.bl-` CSS prefix. Do it before portal submission makes `__bl` permanent (§4.18). | §4.18 | M |
+| 2.10 | **Rename the product once**: `breachline` → `unkneel` in package name, `window.__unkneel` (604 refs) → `__unkneel` with a migration alias, `.bl-` CSS prefix. Do it before portal submission makes `__unkneel` permanent (§4.18). | §4.18 | M |
 
 ### Phase 3 — make verification able to fail (the suite honesty pass)
 

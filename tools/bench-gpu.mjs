@@ -179,7 +179,7 @@ async function launch() {
 /** The fixed spots of a map: team spawns, alternating sides, each facing the map's centre first. */
 async function spotsFor(page) {
   return page.evaluate((count) => {
-    const def = window.__bl.ctx.mapDef;
+    const def = window.__unkneel.ctx.mapDef;
     const b = def.bounds;
     const cx = (b.min[0] + b.max[0]) / 2;
     const cz = (b.min[2] + b.max[2]) / 2;
@@ -196,7 +196,7 @@ async function spotsFor(page) {
  */
 async function measure(page, opts) {
   return page.evaluate(async (o) => {
-    const bl = window.__bl;
+    const bl = window.__unkneel;
     const ctx = bl.ctx;
     const engine = ctx.engine;
     const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
@@ -291,7 +291,7 @@ async function settleAuto(page, hold = 6, max = 75) {
   let since = Date.now();
   while (Date.now() - t0 < max * 1000) {
     const s = await page.evaluate(() => {
-      const i = window.__bl.ctx.debug.exec('engine.info');
+      const i = window.__unkneel.ctx.debug.exec('engine.info');
       return { ratio: i.pixelRatio, trial: i.trial, preset: i.preset };
     });
     const key = `${s.preset}:${s.ratio}`;
@@ -315,15 +315,15 @@ async function runPage(browser, map, exp, base) {
   await page.addStyleTag({ content: '.hud-resume { display: none !important; }' });
   if (MODE === 'menu') {
     // The home screen with its backdrop world built (ready only turns true in a match).
-    await page.waitForFunction(() => window.__bl?.state?.() === 'menu' && window.__bl.ctx?.app?.getLoadedMapId?.(), null, { timeout: 300000, polling: 500 });
+    await page.waitForFunction(() => window.__unkneel?.state?.() === 'menu' && window.__unkneel.ctx?.app?.getLoadedMapId?.(), null, { timeout: 300000, polling: 500 });
   } else {
-    await page.waitForFunction(() => window.__bl?.ready && window.__bl.ctx?.mapDef, null, { timeout: 300000, polling: 500 });
+    await page.waitForFunction(() => window.__unkneel?.ready && window.__unkneel.ctx?.mapDef, null, { timeout: 300000, polling: 500 });
   }
   // Settle: textures upload, the light pool ranks, the bots spread out.
   await page.waitForTimeout(MODE === 'match' ? 8000 : 4000);
   await page.evaluate(async () => {
-    await window.__bl.ctx.engine.loadGpuTimer?.();
-    window.__bl.ctx.debug.exec('engine.gpu', 'on');
+    await window.__unkneel.ctx.engine.loadGpuTimer?.();
+    window.__unkneel.ctx.debug.exec('engine.gpu', 'on');
   });
   let code = EXPERIMENTS[exp];
   if (exp.startsWith('js:')) code = exp.slice(3);
@@ -331,7 +331,7 @@ async function runPage(browser, map, exp, base) {
   if (exp.startsWith('tune:')) code = exp.slice(5).split(';').map((kv) => `c.debug.exec('engine.tune', ${JSON.stringify(kv.split('=')[0])}, ${JSON.stringify(kv.split('=')[1])})`).join(';');
   if (code) {
     await page.evaluate(async (src) => {
-      const c = window.__bl.ctx;
+      const c = window.__unkneel.ctx;
       const e = c.engine;
       // eslint-disable-next-line no-new-func
       new Function('c', 'e', src)(c, e);
@@ -349,7 +349,7 @@ async function runPage(browser, map, exp, base) {
     for (let i = 0; i < spots.length; i++) {
       if (SHOTS) {
         mkdirSync(SHOTS, { recursive: true });
-        await page.evaluate((s) => window.__bl.teleport(s.x, s.y, s.z, s.yaw, 0), spots[i]);
+        await page.evaluate((s) => window.__unkneel.teleport(s.x, s.y, s.z, s.yaw, 0), spots[i]);
         await page.waitForTimeout(800);
         await page.screenshot({ path: join(SHOTS, `${map}-${QUALITY}-${exp.replace(/[^\w.-]+/g, '_')}-${i}.png`) });
       }

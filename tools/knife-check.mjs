@@ -128,7 +128,7 @@ function puppet() {
 /** In the page: frame times, knife events and the input the script holds. */
 function instrument() {
   const L = (window.__kc = { frames: [], events: [], buttons: 0, slot: 0, phase: 'setup', programs: {} });
-  const R = window.__bl.ctx.engine.renderer;
+  const R = window.__unkneel.ctx.engine.renderer;
   let known = new Set(R.info.programs || []);
   /** The programs linked since the last call, put down to `phase`. */
   L.programsFor = (phase) => {
@@ -144,7 +144,7 @@ function instrument() {
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
-  const bl = window.__bl;
+  const bl = window.__unkneel;
   const ev = (name, fn) => bl.ctx.events.on(name, (p) => L.events.push({ t: performance.now(), wall: Date.now(), phase: L.phase, name, ...fn(p) }));
   ev('local:melee', (p) => ({ stage: p.stage, kind: p.kind, hit: p.hit }));
   ev('combat:melee', (p) => ({ local: p.local, hit: p.hit, kind: p.kind, kill: p.kill, victim: p.victimId }));
@@ -163,13 +163,13 @@ try {
     } catch {}
   });
   await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=ffa&bots=2&mute=1&quality=${quality}`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
-  await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
   await sleep(2000);
   await page.evaluate(instrument);
   await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
 
-  const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+  const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const match = server.rooms.get(code)?.match;
   if (!match) throw new Error('no match on the server');
   const all = () => [...match.players.values()];
@@ -310,7 +310,7 @@ try {
   }
   if (!measure) await cdp.send('Page.stopScreencast').catch(() => {});
   const log = await page.evaluate(() => ({ frames: window.__kc.frames, events: window.__kc.events, programs: window.__kc.programs }));
-  await page.evaluate(() => window.__bl.ctx.input.setOverride(null));
+  await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
 
   // ---- the numbers ----
   const stats = (ds) => {
@@ -401,12 +401,12 @@ async function training() {
       } catch {}
     });
     await page.goto(`http://127.0.0.1:${port}/?offline=1&map=testrange&dummies=0&hostile=1&knife=1&mute=1&quality=${quality}`);
-    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
-    await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
+    await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
     await sleep(1500);
     await page.evaluate(() => {
       const L = (window.__kc = { events: [], buttons: 0, slot: 0, phase: 'setup' });
-      const bl = window.__bl;
+      const bl = window.__unkneel;
       // Wall-clock time (as the screencast stamps its frames) of every knife event.
       const wall = () => performance.timeOrigin + performance.now();
       const ev = (name, fn) => bl.ctx.events.on(name, (p) => L.events.push({ wall: wall(), phase: L.phase, name, ...fn(p) }));
@@ -426,8 +426,8 @@ async function training() {
     await sleep(1200);
     /** The target `i` of the knife lab; stand `dist` metres from it along the spawn's facing, it turned `turn` off facing the player. */
     const stand = (i, dist, turn = 0) => page.evaluate(([i, dist, turn]) => {
-      const g = window.__bl.ctx.game;
-      const sp = window.__bl.ctx.mapDef.spawns.alpha[0];
+      const g = window.__unkneel.ctx.game;
+      const sp = window.__unkneel.ctx.mapDef.spawns.alpha[0];
       const d = g.getRemotePlayers().filter((v) => v.enemy)[i];
       const fx = -Math.sin(sp.yaw);
       const fz = -Math.cos(sp.yaw);
@@ -437,12 +437,12 @@ async function training() {
       return { id: d.id, alive: d.alive };
     }, [i, dist, turn]);
     const setHealth = (i, hp) => page.evaluate(([i, hp]) => {
-      const d = window.__bl.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i];
+      const d = window.__unkneel.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i];
       d.health = hp;
     }, [i, hp]);
-    const waitAlive = (i) => page.waitForFunction((i) => window.__bl.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i].alive && !(window.__bl.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i].prot > 0), i, { timeout: 15000, polling: 100 });
+    const waitAlive = (i) => page.waitForFunction((i) => window.__unkneel.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i].alive && !(window.__unkneel.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i].prot > 0), i, { timeout: 15000, polling: 100 });
     const where = () => page.evaluate(() => {
-      const s = window.__bl.ctx.game.getLocalState();
+      const s = window.__unkneel.ctx.game.getLocalState();
       return { x: s.x, z: s.z };
     });
     const hold = async (b, ms) => {
@@ -458,7 +458,7 @@ async function training() {
       const b = await where();
       moves.push(+Math.hypot(b.x - a.x, b.z - a.z).toFixed(3));
     };
-    const yard = () => page.evaluate(() => window.__bl.ctx.game.teleport(-11, 0, 6, -Math.PI / 2, 0));
+    const yard = () => page.evaluate(() => window.__unkneel.ctx.game.teleport(-11, 0, 6, -Math.PI / 2, 0));
     const marks = [];
     const phase = async (name, fn) => {
       await page.evaluate((n) => (window.__kc.phase = n), name);
@@ -519,7 +519,7 @@ async function training() {
     }
     await cdp.send('Page.stopScreencast').catch(() => {});
     const log = await page.evaluate(() => window.__kc.events);
-    await page.evaluate(() => window.__bl.ctx.input.setOverride(null));
+    await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     for (const v of PLAN) {
       const evs = log.filter((e) => e.phase.startsWith(`${v.id}-`));
       const strikes = [];
@@ -671,10 +671,10 @@ async function promptCheck() {
       } catch {}
     });
     await page.goto(`http://127.0.0.1:${port}/?mute=1&quality=low`);
-    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 120000, polling: 250 });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 120000, polling: 250 });
     await sleep(2500);
     const own = await page.evaluate(() => document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src'));
-    note('home on the bundle it was served', { own, served: await page.evaluate(() => window.__bl.ctx.net.getWelcome()?.client), line: await line() });
+    note('home on the bundle it was served', { own, served: await page.evaluate(() => window.__unkneel.ctx.net.getWelcome()?.client), line: await line() });
     await page.screenshot({ path: join(out, 'prompt-before.png') });
     // A ship: the server goes down and comes back on another client bundle.
     await server.close();
@@ -687,7 +687,7 @@ async function promptCheck() {
       const el = document.querySelector('.sh-update');
       return !!el && !el.hidden && !el.classList.contains('is-hidden');
     }, null, { timeout: 60000, polling: 250 }).then(() => true, () => false);
-    note('the tab reconnected; Home shows the line', { shown, line: await line(), status: await page.evaluate(() => window.__bl.ctx.net.getStatus()) });
+    note('the tab reconnected; Home shows the line', { shown, line: await line(), status: await page.evaluate(() => window.__unkneel.ctx.net.getStatus()) });
     await sleep(600);
     await page.screenshot({ path: join(out, 'prompt-home.png') });
     const box = await page.evaluate(() => {
@@ -702,14 +702,14 @@ async function promptCheck() {
     note('pressed: the page reloaded', { reloaded });
     // The server still names the new bundle this rehearsal never built, so the line comes back;
     // with the server on the real bundle again it goes away.
-    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 120000, polling: 250 });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 120000, polling: 250 });
     await server.close();
     await sleep(1500);
     shipped = '';
     server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1' });
     const gone = await page.waitForFunction(() => {
       const el = document.querySelector('.sh-update');
-      return window.__bl.ctx.net?.getStatus?.() === 'open' && !!el && (el.hidden || el.classList.contains('is-hidden'));
+      return window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!el && (el.hidden || el.classList.contains('is-hidden'));
     }, null, { timeout: 60000, polling: 250 }).then(() => true, () => false);
     await sleep(1600);
     note('back on the real bundle: no line', { gone, line: await line() });

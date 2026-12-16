@@ -200,14 +200,14 @@ try {
       const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height }, hasTouch: !!vp.touch });
       try {
         await page.goto(`http://127.0.0.1:${server.port}/?quality=low`, { waitUntil: 'domcontentloaded', timeout: 90000 });
-        await page.waitForFunction(() => window.__bl?.state?.() === 'menu', null, { timeout: 120000, polling: 250 });
+        await page.waitForFunction(() => window.__unkneel?.state?.() === 'menu', null, { timeout: 120000, polling: 250 });
         for (const id of screen.select || []) {
           const control = page.locator(`button[data-id="${id}"]`).filter({ visible: true });
           if (vp.touch) await control.tap({ timeout: 30000 });
           else await control.click({ timeout: 30000 });
         }
         if (screen.name === 'hud') {
-          await page.waitForFunction(() => window.__bl.state() === 'live', null, { timeout: 120000, polling: 250 });
+          await page.waitForFunction(() => window.__unkneel.state() === 'live', null, { timeout: 120000, polling: 250 });
           if (!vp.touch) {
             await page.mouse.click(vp.width / 2, vp.height / 2);
             await page.waitForFunction(() => !!document.pointerLockElement, null, { timeout: 20000, polling: 200 });
@@ -217,7 +217,7 @@ try {
         } else if (screen.select) {
           // Controls is a category level inside the settings panel (panelSettings), so the top
           // panel stays 'settings' there; from the lobby it opens as its own panel.
-          await page.waitForFunction((name) => { const p = window.__bl.ctx.shell.getPanel(); return p === name || (name === 'controls' && p === 'settings'); }, screen.name, { timeout: 30000, polling: 250 });
+          await page.waitForFunction((name) => { const p = window.__unkneel.ctx.shell.getPanel(); return p === name || (name === 'controls' && p === 'settings'); }, screen.name, { timeout: 30000, polling: 250 });
         }
         await page.evaluate(() => document.fonts.ready);
         await page.mouse.move(vp.width / 2, vp.height / 2);

@@ -876,7 +876,7 @@ The server computes every XP line, challenge tick, stat, unlock and day from `Ma
   - Run the CONTRACT 12 PLAY recipe with `bots=5&botplay=1`.
   - Then `curl -i -X POST -H "Origin: http://localhost:<port>" -H "Content-Type: application/json" -d "{\"name\":\"Tester\"}" http://localhost:<port>/api/auth/dev`.
   - Expected:
-    - `window.__bl.errors` is empty;
+    - `window.__unkneel.errors` is empty;
     - the server log has no `accounts:` error lines;
     - the curl answer is `200` with an `HttpOnly; SameSite=Lax` `bl_session` cookie;
     - `node -e` with `DatabaseSync` on `<tmp>/breachline.db` lists one `guest` row (the PLAY page) and one `account` row (`dev:tester`).

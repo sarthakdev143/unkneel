@@ -81,10 +81,10 @@ const human = () => (room ? [...room.match.players.values()].find((p) => !p.room
 /** The bots in this match. */
 const bots = () => (room ? [...room.match.players.values()].filter((p) => p.room.isBot) : []);
 /** The client's own ledger: the numbers the board is drawn from. */
-const clientLedger = () => page.evaluate(() => window.__bl.ctx.game.getEconomy());
+const clientLedger = () => page.evaluate(() => window.__unkneel.ctx.game.getEconomy());
 /** The client's ledger, once it agrees with the server's balance: the message is in flight until it is. */
 const clientLedgerAt = async (credits) => {
-  const told = await until(() => page.evaluate((c) => window.__bl.ctx.game.getEconomy()?.credits === c, credits), 20000);
+  const told = await until(() => page.evaluate((c) => window.__unkneel.ctx.game.getEconomy()?.credits === c, credits), 20000);
   return { told, led: await clientLedger() };
 };
 /** The balance the board shows, once it is the server's balance. */
@@ -94,7 +94,7 @@ const boardAmountAt = async (credits) => {
 };
 /** Open the board with the kit key if it isn't active. A closing panel's rows linger during its fade. */
 const ensureBoard = async () => {
-  const open = () => page.evaluate(() => window.__bl.ctx.shell.getPanel() === 'buy');
+  const open = () => page.evaluate(() => window.__unkneel.ctx.shell.getPanel() === 'buy');
   if (await open()) return true;
   await page.keyboard.press('KeyL');
   return until(open, 20000);
@@ -130,8 +130,8 @@ try {
   check('the browser is in an economy match', !!room && room.settings.mode === 'bomb' && room.match.mode.id === 'bomb',
     room ? `room ${room.code}, match mode ${room.match.mode.id}` : 'no room');
   if (!room) throw new Error('the room never came');
-  await until(() => page.evaluate(() => !!window.__bl?.ctx?.game?.getEconomy?.()), 60000);
-  await until(() => page.evaluate(() => window.__bl?.ctx?.app?.getState?.() === 'preround'), 120000, 120);
+  await until(() => page.evaluate(() => !!window.__unkneel?.ctx?.game?.getEconomy?.()), 60000);
+  await until(() => page.evaluate(() => window.__unkneel?.ctx?.app?.getState?.() === 'preround'), 120000, 120);
 
   // ------------------------------------------------- the buy phase opens ----
   let led = await clientLedger();
@@ -205,9 +205,9 @@ try {
   // -------------------------------------------- what cannot be bought ----
   await page.evaluate(() => {
     window.__ecoErr = [];
-    window.__bl.ctx.events.on('net:error', (p) => window.__ecoErr.push({ code: p?.code, message: p?.message }));
+    window.__unkneel.ctx.events.on('net:error', (p) => window.__ecoErr.push({ code: p?.code, message: p?.message }));
   });
-  await page.evaluate(() => window.__bl.ctx.events.emit('ui:buy', { slot: 'primary', id: 'bulwark' }));
+  await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:buy', { slot: 'primary', id: 'bulwark' }));
   const refused = await until(() => page.evaluate(() => (window.__ecoErr || []).length > 0), 20000);
   const refusal = refused ? await page.evaluate(() => window.__ecoErr[0]) : null;
   check('the server refuses what the player cannot afford',
@@ -222,12 +222,12 @@ try {
 
   // ------------------------------------------- the Arsenal is refused ----
   const primaryBefore = human().room.loadout.primary;
-  await page.evaluate(() => window.__bl.ctx.events.emit('ui:setloadout', { loadout: { primary: 'bulwark', secondary: 'judge', tactical: 'smoke' } }));
+  await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:setloadout', { loadout: { primary: 'bulwark', secondary: 'judge', tactical: 'smoke' } }));
   const kitRefused = await until(() => page.evaluate(() => (window.__ecoErr || []).length > 1), 20000);
   const kitErr = kitRefused ? await page.evaluate(() => window.__ecoErr[window.__ecoErr.length - 1]) : null;
   check('the Arsenal is refused in an economy match', !!kitErr && kitErr.message === 'The kit is bought, not chosen.', JSON.stringify(kitErr));
   check('a refused kit leaves the kit alone', human().room.loadout.primary === primaryBefore);
-  await page.evaluate((kit) => window.__bl.ctx.settings.set('loadout', kit), { ...carried });
+  await page.evaluate((kit) => window.__unkneel.ctx.settings.set('loadout', kit), { ...carried });
   await page.getByRole('button', { name: 'Back to the match' }).click();
 
   // ------------------------------------------------- the rounds' pay ----
@@ -268,7 +268,7 @@ try {
     check(`round ${round}: the balance never passes the cap`, after.credits <= CREDIT_CAP, `${after.credits}`);
     check(`round ${round}: a new buy phase forgets what was paid`,
       human().paid.primary === 0 && human().paid.secondary === 0 && human().paid.tactical === 0);
-    const told = await until(() => page.evaluate((c) => window.__bl.ctx.game.getEconomy()?.credits === c, after.credits), 20000);
+    const told = await until(() => page.evaluate((c) => window.__unkneel.ctx.game.getEconomy()?.credits === c, after.credits), 20000);
     led = await clientLedger();
     check(`round ${round}: the client is told the new balance`, told && led.credits === after.credits,
       `client ${led && led.credits}, server ${after.credits}`);
@@ -300,7 +300,7 @@ try {
   }
 
   // ------------------------------------------- a primary, next buy phase ----
-  const nextBuyPhase = await until(() => page.evaluate((phase) => window.__bl.ctx.game.getPhase() === phase, PHASE.PREROUND), 20000);
+  const nextBuyPhase = await until(() => page.evaluate((phase) => window.__unkneel.ctx.game.getPhase() === phase, PHASE.PREROUND), 20000);
   if (!nextBuyPhase) throw new Error('the client did not enter the next buy phase');
   if (!(await ensureBoard())) throw new Error('the buy board did not open in the next buy phase');
   led = await clientLedger();

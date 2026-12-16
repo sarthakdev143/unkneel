@@ -74,12 +74,12 @@ async function openPage(label, query = '?mute=1&quality=low') {
   return page;
 }
 async function toHome(page) {
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
-  await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
-  await page.waitForFunction(() => !!window.__bl.ctx.game?.getProfile?.(), null, { timeout: 30000 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+  await page.waitForFunction(() => !!window.__unkneel.ctx.game?.getProfile?.(), null, { timeout: 30000 }).catch(() => {});
 }
-const waitState = (page, list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__bl.ctx.app.getState()), list, { timeout, polling: 100 });
-const roomOf = (page) => page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+const waitState = (page, list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel.ctx.app.getState()), list, { timeout, polling: 100 });
+const roomOf = (page) => page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
 const shot = async (page, name) => SHOTS && page.screenshot({ path: resolve(SHOTS, `${LABEL}-${name}.png`) });
 async function press(page, sel) {
   const box = await page.evaluate((s) => {
@@ -107,7 +107,7 @@ async function playToLive(page) {
 async function me(page) {
   const code = await roomOf(page);
   const room = rooms.get(code);
-  const id = await page.evaluate(() => window.__bl.ctx.game.getLocalId());
+  const id = await page.evaluate(() => window.__unkneel.ctx.game.getLocalId());
   return { room, match: room?.match, mp: room?.match?.players.get(id) };
 }
 
@@ -127,7 +127,7 @@ try {
       for (const p of match.players.values()) p.joinedAt -= 130000;
       endMatchNow(match, 50);
       await waitState(page, ['postmatch'], 30000);
-      await page.waitForFunction(() => !!window.__bl.ctx.game.getProgress?.(), null, { timeout: 15000 }).catch(() => {});
+      await page.waitForFunction(() => !!window.__unkneel.ctx.game.getProgress?.(), null, { timeout: 15000 }).catch(() => {});
       await sleep(3200);
       const line = await page.evaluate(() => {
         const el = document.querySelector('.sh-post__ready');
@@ -135,7 +135,7 @@ try {
         const r = el.getBoundingClientRect();
         return { text: el.textContent, lines: Math.round(r.height / parseFloat(getComputedStyle(el).lineHeight || '16')) };
       });
-      const shown = await page.evaluate(() => window.__bl.ctx.game.getResult().rows.find((r) => r.id === window.__bl.ctx.game.getLocalId())?.kills ?? -1);
+      const shown = await page.evaluate(() => window.__unkneel.ctx.game.getResult().rows.find((r) => r.id === window.__unkneel.ctx.game.getLocalId())?.kills ?? -1);
       await shot(page, `debrief-${kills}kill`);
       check(`debrief ${kills}: the result says ${kills} kill(s)`, shown === kills, `${shown}`);
       if (kills === 0) check('debrief 0 kills: one honest line, naming Training', /^Next match has other players/.test(line.text) && /Training/.test(line.text), line.text);
@@ -173,17 +173,17 @@ try {
       }
       return false;
     };
-    const panel = () => page.evaluate(() => window.__bl.ctx.shell.getPanel?.() || null);
+    const panel = () => page.evaluate(() => window.__unkneel.ctx.shell.getPanel?.() || null);
     /** The lock goes (the game's own release: no browser cooldown); a lost lock opens the Pause, as Esc does. */
     const toPause = async () => {
-      await page.evaluate(() => window.__bl.ctx.input.exitPointerLock());
-      await page.waitForFunction(() => window.__bl.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000 });
+      await page.evaluate(() => window.__unkneel.ctx.input.exitPointerLock());
+      await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000 });
       await sleep(500);
     };
     /** ...and the Pause closed without a click (closed from here): CLICK TO RESUME over the match. */
     const release = async () => {
       await toPause();
-      await page.evaluate(() => window.__bl.ctx.shell.closeAll());
+      await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());
       return waitPill();
     };
     const reload = async () => {
@@ -272,17 +272,17 @@ try {
       const bot = [...match.players.values()].find((p) => p.room.isBot && p.room.team !== mp.room.team);
       const s0 = mp.shots;
       killPlayer(match, mp, bot.id, 'kr7', false, mp.state.x, mp.state.y, mp.state.z);
-      await page.waitForFunction(() => !window.__bl.ctx.game.getLocalView().alive, null, { timeout: 10000 });
+      await page.waitForFunction(() => !window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 10000 });
       await sleep(1200);
       await page.keyboard.press('KeyL');
       await sleep(900);
-      if ((await page.evaluate(() => window.__bl.ctx.shell.getPanel?.())) !== 'loadout') await press(page, '.hud-death__loadout');
-      await page.waitForFunction(() => window.__bl.ctx.shell.getPanel?.() === 'loadout', null, { timeout: 5000 });
+      if ((await page.evaluate(() => window.__unkneel.ctx.shell.getPanel?.())) !== 'loadout') await press(page, '.hud-death__loadout');
+      await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel?.() === 'loadout', null, { timeout: 5000 });
       await sleep(700);
       await shot(page, 'lock-death-loadout');
       // A primary card that is not the one in use: picking it closes the board while dead.
       await press(page, '.sh-card--primary:not([aria-pressed="true"])');
-      await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 20000 });
+      await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 20000 });
       await sleep(700);
       const s1 = (await me(page)).mp.shots;
       check('lock after respawn: the card click that closed the board fired nothing', s1 === s0, `${s0} -> ${s1}`);
@@ -298,17 +298,17 @@ try {
 
     // After the Loadout board from Pause, alive: BACK closes it and asks for the mouse.
     {
-      await page.evaluate(() => window.__bl.ctx.shell.openPanel('pause'));
-      await page.waitForFunction(() => window.__bl.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000 });
+      await page.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
+      await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000 });
       await sleep(400);
       await press(page, '.sh-pause__item:nth-child(2)');
-      await page.waitForFunction(() => window.__bl.ctx.shell.getPanel?.() === 'loadout', null, { timeout: 5000 });
+      await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel?.() === 'loadout', null, { timeout: 5000 });
       await sleep(700);
       const s0 = await shots();
       await press(page, '.sh-arsenal__back');
       await sleep(900);
       const s1 = await shots();
-      const panel = await page.evaluate(() => window.__bl.ctx.shell.getPanel?.());
+      const panel = await page.evaluate(() => window.__unkneel.ctx.shell.getPanel?.());
       check('lock after the Loadout board: BACK fired nothing', s1 === s0, `${s0} -> ${s1}, panel ${panel}`);
       if (panel === 'pause') {
         // BACK goes back to the Pause: RESUME (a click) takes the mouse.
@@ -331,7 +331,7 @@ try {
   // --------------------------------------------------------------- tags ---
   if (ONLY.has('tags')) {
     const page = await openPage('tags', '?offline=1&map=drydock&dummies=8&mute=1&quality=medium');
-    await page.waitForFunction(() => window.__bl?.ready && window.__bl.ctx.game.getLocalView()?.alive, null, { timeout: 240000, polling: 500 });
+    await page.waitForFunction(() => window.__unkneel?.ready && window.__unkneel.ctx.game.getLocalView()?.alive, null, { timeout: 240000, polling: 500 });
     await sleep(2000);
     // Hide the practice HUD's clutter? No: the tags are judged with the HUD as a player sees it.
     const scenes = [
@@ -344,7 +344,7 @@ try {
     ];
     for (const [name, cam, mates, foes] of scenes) {
       const m = await page.evaluate(async ({ cam, mates, foes }) => {
-        const ctx = window.__bl.ctx;
+        const ctx = window.__unkneel.ctx;
         const views = ctx.game.getRemotePlayers();
         const friends = views.filter((v) => !v.enemy);
         const enemies = views.filter((v) => v.enemy);

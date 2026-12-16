@@ -32,7 +32,7 @@ export const PROBE_INSTALL = () => {
   const MAX_SUBTREE = 8;
   /** The frames kept per replay: the ones where something appeared or was made. */
   const MAX_EVENTS = 80;
-  const ctx = window.__bl.ctx;
+  const ctx = window.__unkneel.ctx;
   const scene = () => ctx.engine?.scene || null;
 
   /**

@@ -96,7 +96,7 @@ await page.addInitScript(
     }
     const tc = (window.__tc = { live: 0, home: 0, flyover: 0 });
     setInterval(() => {
-      const bl = window.__bl;
+      const bl = window.__unkneel;
       try {
         const st = bl?.ctx?.app?.getState?.();
         const g = bl?.ctx?.game;
@@ -133,7 +133,7 @@ async function until(fn, a, timeout = 120000, what = 'condition') {
     await sleep(25);
   }
 }
-const state = () => evalSafe(() => window.__bl?.ctx?.app?.getState?.() || '');
+const state = () => evalSafe(() => window.__unkneel?.ctx?.app?.getState?.() || '');
 const homeReady = () => until(() => window.__tc?.home || 0, null, 180000, 'Home interactive');
 
 /** Press a control in one turn and re-arm the stopwatch: returns the press's wall time. */
@@ -147,7 +147,7 @@ const press = (selector, arm) =>
   }, [selector, arm]);
 
 async function openPause() {
-  await evalSafe(() => window.__bl.ctx.shell.openPanel('pause'));
+  await evalSafe(() => window.__unkneel.ctx.shell.openPanel('pause'));
   await until(() => !!document.querySelector('.sh-pause__item--leave') && document.querySelector('.sh-pause__item--leave').offsetParent !== null, null, 10000, 'the pause');
 }
 /** LEAVE then the confirm's LEAVE; returns the wall time of the second press (the leave itself). */
@@ -160,7 +160,7 @@ async function leaveFromPause() {
 /** Stand at ALPHA spawn 0 facing its way (the first knife target 1.6 m ahead, facing back) and fire. */
 async function shootTarget() {
   const placed = await evalSafe((fire) => {
-    const bl = window.__bl;
+    const bl = window.__unkneel;
     const sp = bl.ctx.mapDef.spawns.alpha[0];
     const s = bl.ctx.game.getLocalState();
     // Aimed at the first knife target's chest where it stands (else straight ahead along the spawn).
@@ -182,17 +182,17 @@ async function shootTarget() {
   await sleep(2200);
   const out = await evalSafe(() => {
     window.__fire = 0;
-    window.__bl.ctx.input.setOverride(null);
+    window.__unkneel.ctx.input.setOverride(null);
     window.__hitOff?.();
     const num = (c) => Number(document.querySelector(c)?.textContent || 0);
     const out = { hits: window.__hits, shots: num('.hud-practice__shots'), tallyHits: num('.hud-practice__hits'), tally: !document.querySelector('.hud-practice')?.classList.contains('is-hidden') };
     if (out.hits === 0) {
       // What the range looked like (a miss to explain).
-      const g = window.__bl.ctx.game;
+      const g = window.__unkneel.ctx.game;
       const v = g.getLocalView();
       const r = (n) => Math.round(n * 100) / 100;
       out.why = {
-        map: window.__bl.ctx.mapDef?.id, cam: g.getCameraMode(), state: window.__bl.ctx.app.getState(),
+        map: window.__unkneel.ctx.mapDef?.id, cam: g.getCameraMode(), state: window.__unkneel.ctx.app.getState(),
         me: { x: r(v.x), y: r(v.y), z: r(v.z), yaw: r(v.yaw), pitch: r(v.pitch), alive: v.alive, weapon: v.weaponId },
         targets: g.getRemotePlayers().filter((d) => /Knife/.test(d.name)).map((d) => ({ n: d.name, x: r(d.x), y: r(d.y), z: r(d.z), alive: d.alive, hp: d.health })),
       };
@@ -218,7 +218,7 @@ async function sample() {
   for (let i = 0; i < 3; i++) await cdp.send('HeapProfiler.collectGarbage').catch(() => {});
   const heap = await cdp.send('Runtime.getHeapUsage').catch(() => ({ usedSize: 0 }));
   const page_ = await evalSafe((names) => {
-    const ctx = window.__bl.ctx;
+    const ctx = window.__unkneel.ctx;
     const info = ctx.engine?.renderer?.info;
     let objects = 0;
     ctx.engine?.scene?.traverse?.(() => objects++);
@@ -265,7 +265,7 @@ try {
       check(`loop ${loop}: Training opens (${L.openMs} ms) and Knife 1 stands where it should and takes the shots`, shotRes.hits > 0 && shotRes.tally && shotRes.tallyHits > 0 && shotRes.placed >= 0 && shotRes.placed < 0.3, JSON.stringify(shotRes));
       await shot(tag('range-shot'));
       const practice = await evalSafe(() => ({
-        tags: window.__bl.ctx.game.getRemotePlayers().length,
+        tags: window.__unkneel.ctx.game.getRemotePlayers().length,
         header: document.querySelector('.hud-header, .hud-score')?.innerText?.replace(/\s+/g, ' ').slice(0, 80) || '',
       }));
       L.practice = practice;
@@ -282,7 +282,7 @@ try {
       L.returnMs = r1 - r0;
       const fly = await until(() => window.__tc?.flyover || 0, null, 15000, 'the flyover').catch(() => 0);
       L.flyoverMs = fly ? fly - r0 : null;
-      const back = await evalSafe(() => ({ url: location.pathname + location.search, state: window.__bl.ctx.app.getState() }));
+      const back = await evalSafe(() => ({ url: location.pathname + location.search, state: window.__unkneel.ctx.app.getState() }));
       check(`loop ${loop}: LEAVE TRAINING is Home again (${L.returnMs} ms; flyover at ${L.flyoverMs} ms)`, back.state === 'menu', JSON.stringify(back));
       await sleep(400);
       await shot(tag('home-back'));
@@ -297,10 +297,10 @@ try {
       continue;
     }
     const m0 = await press('[data-id="play"]', 'live');
-    await until(() => window.__bl?.ready && ['preround', 'live'].includes(window.__bl.ctx.app.getState()), null, 120000, 'the match');
+    await until(() => window.__unkneel?.ready && ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, 120000, 'the match');
     L.playMs = Date.now() - m0;
     await sleep(2500);
-    const inMatch = await evalSafe(() => ({ room: window.__bl.ctx.game.getRoom()?.code || '', session: window.__bl.ctx.session?.kind || 'n/a', tally: !document.querySelector('.hud-practice')?.classList.contains('is-hidden') }));
+    const inMatch = await evalSafe(() => ({ room: window.__unkneel.ctx.game.getRoom()?.code || '', session: window.__unkneel.ctx.session?.kind || 'n/a', tally: !document.querySelector('.hud-practice')?.classList.contains('is-hidden') }));
     check(`loop ${loop}: PLAY is an online match (${inMatch.room}), no practice tally`, inMatch.room && inMatch.room !== 'LOCAL' && !inMatch.tally, JSON.stringify(inMatch));
     await shot(tag('match'));
     await openPause();

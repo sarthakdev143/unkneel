@@ -109,11 +109,11 @@ state with no error anywhere.
 
 ### Minor (compounding)
 
-11. **`window.__bl` (604 references, §4.18) is lifecycle plumbing by
+11. **`window.__unkneel` (604 references, §4.18) is lifecycle plumbing by
     global**: tools and tests hang off a debug global that production
     ships. Anything that can be written by the console can be written
     by a malicious page embedding the game in an iframe (§13 portals)
-    — cross-frame lifecycle interference is one `__bl` assignment away.
+    — cross-frame lifecycle interference is one `__unkneel` assignment away.
 
 12. **Boot preloading is a config-time guess** (`vite.config.js:75-119`,
     `bootPreloads`, MIN=8000 B): chunks ≥8 KB that the entry dynamically

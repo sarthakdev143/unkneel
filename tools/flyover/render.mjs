@@ -137,7 +137,7 @@ page.on('console', (m) => {
   if (m.type() === 'error' || m.type() === 'warning') console.error(`[console.${m.type()}]`, m.text());
 });
 await page.goto(`${origin}/?map=${encodeURIComponent(map)}&quality=${quality}`, { waitUntil: 'load' });
-await page.waitForFunction((id) => window.__bl?.app?.getLoadedMapId?.() === id, map, { timeout: 180_000, polling: 250 });
+await page.waitForFunction((id) => window.__unkneel?.app?.getLoadedMapId?.() === id, map, { timeout: 180_000, polling: 250 });
 // Let the shell settle and the world's last uploads land.
 await page.waitForTimeout(1500);
 
@@ -147,7 +147,7 @@ const setup = await page.evaluate(
     const style = document.createElement('style');
     style.textContent = '#layer-shell,#layer-hud,#layer-overlay,#layer-dev,#boot-splash{display:none!important}';
     document.head.append(style);
-    const bl = window.__bl;
+    const bl = window.__unkneel;
     const engine = bl.ctx.engine;
     engine.setWorldVisible(true);
     bl.exec('engine.tune', 'grainAmount', '0');

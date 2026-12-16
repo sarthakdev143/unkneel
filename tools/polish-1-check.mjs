@@ -62,15 +62,15 @@ async function openPage(label, viewport = VIEW) {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
   await page.goto(`http://127.0.0.1:${PORT}/?mute=1&quality=low`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
-  await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
-  await page.waitForFunction(() => !!window.__bl.ctx.game?.getProfile?.(), null, { timeout: 30000 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+  await page.waitForFunction(() => !!window.__unkneel.ctx.game?.getProfile?.(), null, { timeout: 30000 }).catch(() => {});
   return page;
 }
-const state = (page) => page.evaluate(() => window.__bl.ctx.app.getState());
-const waitState = (page, list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__bl.ctx.app.getState()), list, { timeout, polling: 100 });
-const roomOf = (page) => page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
-const panelOf = (page) => page.evaluate(() => window.__bl.ctx.shell.getPanel());
+const state = (page) => page.evaluate(() => window.__unkneel.ctx.app.getState());
+const waitState = (page, list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel.ctx.app.getState()), list, { timeout, polling: 100 });
+const roomOf = (page) => page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
+const panelOf = (page) => page.evaluate(() => window.__unkneel.ctx.shell.getPanel());
 const shot = async (page, name) => SHOTS && page.screenshot({ path: resolve(SHOTS, `${name}.png`) });
 /** A real mouse click in the middle of the first visible element matching `sel`. */
 async function press(page, sel) {
@@ -138,7 +138,7 @@ try {
     const A = await openPage('debrief');
     if (ONLY.has('tabs')) {
       await press(A, '[data-id="loadout"]');
-      await A.waitForFunction(() => window.__bl.ctx.shell.getPanel() === 'loadout');
+      await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout');
       await sleep(600);
       await press(A, '.sh-card[data-id="longbow"]');
       await sleep(500);
@@ -149,14 +149,14 @@ try {
       const always = await A.evaluate(() => [...document.querySelectorAll('.sh-always')].map((t) => ({ lock: !!t.querySelector('.sh-always__lock, [class*="lock"]'), button: t.tagName === 'BUTTON' || t.tabIndex >= 0 })));
       check('ALWAYS tiles: no padlock, nothing to press', always.length === 2 && always.every((t) => !t.lock && !t.button), JSON.stringify(always));
       await press(A, '.sh-arsenal__back');
-      await A.waitForFunction(() => window.__bl.ctx.shell.getPanel() === null);
+      await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === null);
     }
     if (ONLY.has('debrief')) {
       const code = await playToLive(A);
-      await A.evaluate(() => window.__bl.ctx.shell.openPanel('pause'));
+      await A.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
       await sleep(400);
       await press(A, '.sh-pause__item:nth-child(2)');
-      await A.waitForFunction(() => window.__bl.ctx.shell.getPanel() === 'loadout');
+      await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout');
       await sleep(400);
       await press(A, '.sh-card[data-id="longbow"]');
       await sleep(300);
@@ -182,10 +182,10 @@ try {
       await waitState(A, ['live'], 120000);
       const code2 = await roomOf(A);
       for (let i = 0; i < 300 && rooms.get(code2)?.match?.phase !== PHASE.LIVE; i++) await sleep(100);
-      await A.evaluate(() => window.__bl.ctx.shell.openPanel('pause'));
+      await A.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
       await sleep(400);
       await press(A, '.sh-pause__item:nth-child(3)');
-      await A.waitForFunction(() => window.__bl.ctx.shell.getPanel() === 'settings');
+      await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'settings');
       await sleep(400);
       endMatch(code2);
       await waitState(A, ['postmatch'], 30000);
@@ -207,7 +207,7 @@ try {
       await sleep(1500);
       const after = await A.evaluate(() => {
         const hud = document.querySelector('.hud-root');
-        return { hudHidden: !hud || hud.classList.contains('is-hidden') || getComputedStyle(hud).visibility === 'hidden', panel: window.__bl.ctx.shell.getPanel() };
+        return { hudHidden: !hud || hud.classList.contains('is-hidden') || getComputedStyle(hud).visibility === 'hidden', panel: window.__unkneel.ctx.shell.getPanel() };
       });
       await A.keyboard.up('Tab');
       check('match end with the scoreboard held (Tab): the Debrief shows, the HUD board is gone', boardUp && (await visible(A, '.sh-post')) && after.hudHidden && after.panel === null, JSON.stringify({ boardUp, ...after }));
@@ -222,10 +222,10 @@ try {
   if (ONLY.has('idle')) {
     const B = await openPage('idle');
     const code = await playToLive(B);
-    await B.evaluate(() => window.__bl.ctx.shell.openPanel('pause'));
+    await B.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
     await sleep(400);
     await press(B, '.sh-pause__item:nth-child(2)');
-    await B.waitForFunction(() => window.__bl.ctx.shell.getPanel() === 'loadout');
+    await B.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout');
     await sleep(500);
     windIdle(code, 16000);
     await B.waitForFunction(() => !!document.querySelector('.sh-idle.is-on'), null, { timeout: 5000 }).catch(() => {});
@@ -237,7 +237,7 @@ try {
       el.style.pointerEvents = 'auto';
       const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       el.style.pointerEvents = '';
-      return { text: el.textContent.replace(/\s+/g, ' ').trim(), onTop: !!at && el.contains(at), panel: window.__bl.ctx.shell.getPanel() };
+      return { text: el.textContent.replace(/\s+/g, ' ').trim(), onTop: !!at && el.contains(at), panel: window.__unkneel.ctx.shell.getPanel() };
     });
     check('the idle warning shows over the Loadout board', !!warn && warn.onTop && warn.panel === 'loadout', JSON.stringify(warn));
     check('it says why, when and what to do', !!warn && /removed for inactivity in 1[0-9] s/i.test(warn.text) && /move to stay/i.test(warn.text), warn?.text);
@@ -250,7 +250,7 @@ try {
     // clicks and waits can outlast the 15 s left on a loaded machine: the server's clock is moved back
     // (the warning stays said: it is lifted only by a move), so the kick never lands mid-step.
     windIdle(code, 60000);
-    await B.evaluate(() => window.__bl.ctx.shell.closeAll());
+    await B.evaluate(() => window.__unkneel.ctx.shell.closeAll());
     await sleep(300);
     // Unlocked, the keys drive nothing: the click that takes the pointer back, then a step. Chrome
     // refuses a lock asked for too soon after one was released, so the click is tried again until it holds.
@@ -269,9 +269,9 @@ try {
       await sleep(400);
       await B.keyboard.up('KeyW');
     } else {
-      await B.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 1, dx: 0, dy: 0, slot: 0 })));
+      await B.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 1, dx: 0, dy: 0, slot: 0 })));
       await sleep(400);
-      await B.evaluate(() => window.__bl.ctx.input.setOverride(null));
+      await B.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     }
     console.log(`      (the step: ${locked ? 'W with the pointer locked' : 'the input override, no lock granted'})`);
     await B.waitForFunction(() => !document.querySelector('.sh-idle.is-on'), null, { timeout: 3000 }).catch(() => {});
@@ -283,7 +283,7 @@ try {
     })();
     check('and the server counts the move', idleNow < 5000, `${Math.round(idleNow)} ms idle`);
     // Idle again, on the Pause this time: the warning, then the removal with its reason.
-    await B.evaluate(() => window.__bl.ctx.shell.openPanel('pause'));
+    await B.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
     await sleep(400);
     windIdle(code, 16000);
     await B.waitForFunction(() => !!document.querySelector('.sh-idle.is-on'), null, { timeout: 5000 }).catch(() => {});
@@ -303,7 +303,7 @@ try {
   if (ONLY.has('menus')) {
     const D = await openPage('menus');
     await press(D, '[data-id="challenges"]');
-    await D.waitForFunction(() => window.__bl.ctx.shell.getPanel() === 'challenges');
+    await D.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'challenges');
     await sleep(700);
     const chl = await D.evaluate(() => {
       const rows = [...document.querySelectorAll('.sh-chl__row')];
@@ -312,10 +312,10 @@ try {
     check('Challenges: progress ("N / M" and a bar), no checkbox', chl.rows > 0 && chl.marks === 0 && chl.bars === chl.rows && chl.counts.every((c) => /\d+ \/ \d+|Done/.test(c)), JSON.stringify(chl));
     await shot(D, 'challenges');
     await D.keyboard.press('Escape');
-    await D.waitForFunction(() => window.__bl.ctx.shell.getPanel() === null);
+    await D.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === null);
     await sleep(300);
     await press(D, '[data-id="profile"]');
-    await D.waitForFunction(() => window.__bl.ctx.shell.getPanel() === 'profile');
+    await D.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'profile');
     await sleep(700);
     await press(D, '.sh-prof__rename');
     await D.waitForFunction(() => document.activeElement?.classList.contains('sh-prof__namefield'));
@@ -348,7 +348,7 @@ try {
   if (ONLY.has('phone')) {
     const P = await openPage('phone', { width: 390, height: 844 });
     await press(P, '[data-id="loadout"]');
-    await P.waitForFunction(() => window.__bl.ctx.shell.getPanel() === 'loadout');
+    await P.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout');
     await sleep(700);
     // The primaries are a strip that scrolls sideways here: the click scrolls the Longbow into view first.
     await P.locator('.sh-card[data-id="longbow"]').click();
@@ -425,7 +425,7 @@ try {
       const title = el.querySelector('.hud-status__title');
       return { on: el.classList.contains('is-on'), top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width, h: r.height, text: title.textContent, font: parseFloat(getComputedStyle(title).fontSize) };
     });
-    const emit = (name, p) => C.evaluate(([n, x]) => window.__bl.ctx.events.emit(n, x), [name, p]);
+    const emit = (name, p) => C.evaluate(([n, x]) => window.__unkneel.ctx.events.emit(n, x), [name, p]);
     const cases = [
       ['banner-lead-lost', 'match:announce', { code: ANNOUNCE.LEAD_TAKEN, team: TEAM.BRAVO, id: 0, relation: 'hostile' }],
       ['banner-tied', 'match:announce', { code: ANNOUNCE.TIED, team: 0, id: 0, relation: 'neutral' }],

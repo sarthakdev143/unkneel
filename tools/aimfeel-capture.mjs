@@ -49,7 +49,7 @@ const measure = { port, view: VIEW, sessions: {} };
 function instrument() {
   const L = (window.__cap = { frames: [], buttons: 0, shots: 0, marks: [] });
   const tick = () => {
-    const bl = window.__bl;
+    const bl = window.__unkneel;
     const game = bl?.ctx?.game;
     const cam = bl?.ctx?.engine?.camera;
     if (game && cam && game.getCameraMode?.() === 'first') {
@@ -79,15 +79,15 @@ async function session(name, script) {
     } catch {}
   }, LOADOUTS[name]);
   await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=tdm&bots=1&mute=1&quality=${video ? 'medium' : 'low'}`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
-  await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
   await sleep(2500);
   // The bot stands still 24 m down the range, a little right of the aim (in the lens, never hit).
-  const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+  const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const match = server.rooms.get(code)?.match;
   const players = match ? [...match.players.values()] : [];
   const aim = await page.evaluate(() => {
-    const c = window.__bl.ctx.engine.camera;
+    const c = window.__unkneel.ctx.engine.camera;
     const e = c.matrixWorld.elements;
     return { x: c.position.x, y: c.position.y, z: c.position.z, dx: -e[8], dz: -e[10] };
   });
@@ -104,7 +104,7 @@ async function session(name, script) {
   }
   await page.evaluate(instrument);
   await page.evaluate((fire) => {
-    const bl = window.__bl;
+    const bl = window.__unkneel;
     bl.ctx.events.on('local:fire', () => window.__cap.shots++);
     bl.ctx.input.setOverride(() => ({ buttons: window.__cap.buttons, dx: 0, dy: 0, slot: -1 }));
     void fire;
@@ -139,18 +139,18 @@ async function session(name, script) {
     feelNow = feel;
     if (feel === 'steady') {
       // The setting changed in the match, as Settings > Mouse & Aim does (the status line says "Aim feel: Steady").
-      await page.evaluate(() => window.__bl.ctx.events.emit('ui:setsetting', { key: 'aimFeel', value: 'steady' }));
+      await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:setsetting', { key: 'aimFeel', value: 'steady' }));
       await sleep(400);
       if (video) await page.screenshot({ path: join(out, `${name}-feel-toast.png`) });
       await sleep(900);
     }
-    const now = await page.evaluate(() => window.__bl.ctx.settings.get('aimFeel'));
+    const now = await page.evaluate(() => window.__unkneel.ctx.settings.get('aimFeel'));
     if (now !== feel) throw new Error(`${name}: the feel is ${now}, wanted ${feel}`);
     await script(clip, feel);
   }
   await cdp.send('Page.stopScreencast').catch(() => {});
   const frames = await page.evaluate(() => window.__cap.frames);
-  await page.evaluate(() => window.__bl.ctx.input.setOverride(null));
+  await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
   await context.close();
   return { frames, shots, marks };
 }

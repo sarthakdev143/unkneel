@@ -1,4 +1,4 @@
-// Dev commands for manual checks (CONTRACT 11.2: `window.__bl.exec(name, ...args)`).
+// Dev commands for manual checks (CONTRACT 11.2: `window.__unkneel.exec(name, ...args)`).
 
 import { Vector3 } from 'three';
 

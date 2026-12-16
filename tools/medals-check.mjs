@@ -103,7 +103,7 @@ function frameClock(C) {
 /** In the page: the event log and the aim-driver. */
 function instrument() {
   const L = (window.__rc = { events: [], buttons: 0, slot: 0, phase: 'setup', aim: null, onTarget: false });
-  const ctx = window.__bl.ctx;
+  const ctx = window.__unkneel.ctx;
   const ev = (name, fn) => ctx.events.on(name, (p) => L.events.push({ t: Date.now(), phase: L.phase, name, ...fn(p) }));
   ev('combat:kill', (p) => ({ killer: p.killerId, victim: p.victimId, medals: p.medals, streak: p.streak, rel: p.killerRelation }));
   ev('local:fire', () => ({}));
@@ -153,15 +153,15 @@ try {
     } catch {}
   });
   await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=tdm&bots=5&quality=${quality}`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
-  await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
   await page.evaluate(`window.BUTTON_FIRE = ${BUTTON.FIRE}; window.BUTTON_ADS = ${BUTTON.ADS};`);
   await page.evaluate(instrument);
   // a gesture: the audio unlocks on it
   await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
   await page.mouse.click(VIEW.width / 2, VIEW.height / 2);
 
-  const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+  const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const match = server.rooms.get(code)?.match;
   if (!match) throw new Error('no match on the server');
   const all = () => [...match.players.values()];
@@ -299,7 +299,7 @@ try {
   await phase('reel', async () => {
     const team = human.state.team;
     match.teamScores[team - 1] = match.settings.scoreLimit || DEFAULT_SCORE_LIMIT.tdm;
-    await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'postmatch', null, { timeout: 20000, polling: 100 });
+    await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'postmatch', null, { timeout: 20000, polling: 100 });
     await page.waitForFunction(() => !!document.querySelector('.sh-rp__tab[data-tab="medals"]'), null, { timeout: 20000, polling: 100 });
     await sleep(1200);
     summary.reelClickAt = Date.now();

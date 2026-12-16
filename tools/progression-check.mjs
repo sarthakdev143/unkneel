@@ -102,7 +102,7 @@ await page.addInitScript((t) => {
   // The app's own timeline (ms since load), printed if the walk fails: states, the socket, the room, toasts.
   window.__steps = [];
   const watch = setInterval(() => {
-    const events = window.__bl?.ctx?.events;
+    const events = window.__unkneel?.ctx?.events;
     if (!events) return;
     clearInterval(watch);
     const at = (name, detail) => window.__steps.push(`${Math.round(performance.now())} ${name}${detail === undefined ? '' : ` ${detail}`}`);
@@ -199,8 +199,8 @@ async function recorder() {
 }
 
 const shot = async (name) => SHOTS && page.screenshot({ path: resolve(SHOTS, `${tag}-${name}.png`) });
-const appState = () => page.evaluate(() => window.__bl?.ctx?.app?.getState?.());
-const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__bl?.ctx?.app?.getState?.()), list, { timeout, polling: 100 });
+const appState = () => page.evaluate(() => window.__unkneel?.ctx?.app?.getState?.());
+const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel?.ctx?.app?.getState?.()), list, { timeout, polling: 100 });
 const text = (sel) => page.evaluate((s) => document.querySelector(s)?.textContent || '', sel);
 
 let rec = null;
@@ -208,7 +208,7 @@ try {
   // The DOM is enough: the app says when it is ready (menu); a loaded laptop can take its time over the assets.
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 60000 * SLOW });
   await waitState(['menu'], 180000);
-  await page.waitForFunction(() => (window.__bl?.ctx?.game?.getProfile?.()?.challenges || []).length > 0, null, { timeout: 30000 * SLOW });
+  await page.waitForFunction(() => (window.__unkneel?.ctx?.game?.getProfile?.()?.challenges || []).length > 0, null, { timeout: 30000 * SLOW });
   // A headless page left in the background may stop producing frames (and with them the HUD's updates).
   await page.bringToFront();
   rec = await recorder();
@@ -231,7 +231,7 @@ try {
   // ------------------------------------------------------------ the match ---
   await page.click('[data-id="play"]');
   await waitState(['live'], 180000);
-  const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+  const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const room = server.rooms.get(code);
   for (let i = 0; i < 200 && room?.match?.phase !== PHASE.LIVE; i++) await sleep(100);
   const match = room.match;
@@ -253,7 +253,7 @@ try {
     window.__lane = [];
     const note = (el) => {
       if (!(el instanceof Element) || !el.matches('.hud-lvl, .hud-ptoast')) return;
-      window.__lane.push({ cls: el.className, title: el.querySelector('.hud-ptoast__title, .hud-lvl__n')?.textContent || '', frame: window.__bl.ctx.debug.frame.now, wall: Date.now(), pt: performance.now() });
+      window.__lane.push({ cls: el.className, title: el.querySelector('.hud-ptoast__title, .hud-lvl__n')?.textContent || '', frame: window.__unkneel.ctx.debug.frame.now, wall: Date.now(), pt: performance.now() });
     };
     new MutationObserver((list) => {
       for (const m of list) {
@@ -263,10 +263,10 @@ try {
     }).observe(document.getElementById('layer-hud'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
     // The longest wall-clock stretch with no new frame, from here on: the HUD times its lane by frames.
     window.__stall = 0;
-    let lastFrame = window.__bl.ctx.debug.frame.now;
+    let lastFrame = window.__unkneel.ctx.debug.frame.now;
     let lastAt = performance.now();
     setInterval(() => {
-      const f = window.__bl.ctx.debug.frame.now;
+      const f = window.__unkneel.ctx.debug.frame.now;
       const t = performance.now();
       if (f !== lastFrame) {
         lastFrame = f;
@@ -276,9 +276,9 @@ try {
   });
   /** The page's frame clock moved this much in `ms` of wall time: a starved run (no frames) is not evidence. */
   const frameRate = async (ms) => {
-    const a = await page.evaluate(() => window.__bl.ctx.debug.frame.now);
+    const a = await page.evaluate(() => window.__unkneel.ctx.debug.frame.now);
     await sleep(ms);
-    const b = await page.evaluate(() => window.__bl.ctx.debug.frame.now);
+    const b = await page.evaluate(() => window.__unkneel.ctx.debug.frame.now);
     return (b - a) / ms;
   };
   const fed = await frameRate(1000);
@@ -295,7 +295,7 @@ try {
   };
   kill();
   await sleep(1200);
-  if (PREVIEW) await page.evaluate(() => window.__bl.exec('audio.trace', 'on'));
+  if (PREVIEW) await page.evaluate(() => window.__unkneel.exec('audio.trace', 'on'));
   const closeHud = rec?.open();
   kill();
   await laneHas('hud-lvl.*is-active', '18');
@@ -360,7 +360,7 @@ try {
     await sleep(1600);
     rec.preview.segs.push([postAt + 150, eqAt + 1200]);
     rec.preview.trace = await page.evaluate(() => {
-      const tr = window.__bl.exec('audio.trace', 'off') || [];
+      const tr = window.__unkneel.exec('audio.trace', 'off') || [];
       const bufs = [];
       const index = new Map();
       const events = tr.map((e) => {

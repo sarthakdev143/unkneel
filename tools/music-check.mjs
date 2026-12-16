@@ -285,10 +285,10 @@ async function liveMode() {
       };
     });
     await page.goto('http://127.0.0.1:' + PORT + '/?debug=1', { waitUntil: 'load', timeout: 180000 });
-    // The app is up when its context is (window.__bl): the whole boot can take minutes in
+    // The app is up when its context is (window.__unkneel): the whole boot can take minutes in
     // software WebGL on a runner, and the music does not wait for the first frame.
-    await page.waitForFunction(() => !!window.__bl, null, { timeout: 240000, polling: 250 });
-    const state = await page.evaluate(() => window.__bl.state());
+    await page.waitForFunction(() => !!window.__unkneel, null, { timeout: 240000, polling: 250 });
+    const state = await page.evaluate(() => window.__unkneel.state());
     console.log('the app is up: ' + state);
     // A click is the gesture that unlocks the sound.
     await page.mouse.click(640, 360);
@@ -297,13 +297,13 @@ async function liveMode() {
     for (let i = 0; i < 90 && !slot; i++) {
       await page.waitForTimeout(1000);
       slot = await page.evaluate(() => {
-        try { return window.__bl.exec('audio.stats').musicFile; } catch { return null; }
+        try { return window.__unkneel.exec('audio.stats').musicFile; } catch { return null; }
       });
     }
     const measured = await page.evaluate(() => window.__sample(4000));
     const stats = await page.evaluate(() => {
       let s = null;
-      try { s = window.__bl.exec('audio.stats'); } catch { s = null; }
+      try { s = window.__unkneel.exec('audio.stats'); } catch { s = null; }
       const media = (window.__media || []).map((el) => ({ src: el.currentSrc || el.src, paused: el.paused, currentTime: +el.currentTime.toFixed(2), readyState: el.readyState, error: el.error ? el.error.code : null }));
       return { stats: s, media, plays: window.__playLog || [], meter: !!window.__meter };
     });

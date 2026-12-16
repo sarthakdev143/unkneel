@@ -30,9 +30,9 @@ page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 const url = `${BASE}/?${Q}&mute=1&quality=${QUALITY}`;
 console.log(url);
 await page.goto(url);
-await page.waitForFunction(() => window.__bl?.ready, null, { timeout: 240000, polling: 500 });
+await page.waitForFunction(() => window.__unkneel?.ready, null, { timeout: 240000, polling: 500 });
 await page.evaluate(() => {
-  const ctx = window.__bl.ctx;
+  const ctx = window.__unkneel.ctx;
   const engine = ctx.engine;
   const P = (window.__p3 = { frames: 0, checks: 0, aliveNoView: 0, viewNoSoldier: 0, soldierWrongPlace: 0, episodes: [], spawns: 0, deaths: 0 });
   const life = new Map();

@@ -4,7 +4,7 @@
 //   node tools/soldier-visibility.mjs --url=http://localhost:3000 --q="autoplay=1&botplay=1&map=drydock&bots=7"
 //        [--quality=low] [--shots=40] [--every=1500] [--out=.shots/visibility]
 //
-// Every `every` ms the page's loop is held, one frame is stepped (__bl.app.frame), and in that same
+// Every `every` ms the page's loop is held, one frame is stepped (__unkneel.app.frame), and in that same
 // task the canvas is read three ways: as drawn (A), with every soldier hidden (B) and with only the
 // soldiers drawn (S, against the same frame with nothing, E: their full silhouettes, soldiers
 // occluding soldiers). Per soldier on screen: its silhouette pixels (S != E), the visible ones
@@ -41,7 +41,7 @@ page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 const url = `${BASE}/?${Q}&mute=1&quality=${QUALITY}`;
 console.log(url);
 await page.goto(url);
-await page.waitForFunction(() => window.__bl?.ready, null, { timeout: 240000, polling: 500 });
+await page.waitForFunction(() => window.__unkneel?.ready, null, { timeout: 240000, polling: 500 });
 await page.waitForTimeout(4000);
 await page.evaluate(() => {
   const real = window.requestAnimationFrame.bind(window);
@@ -53,14 +53,14 @@ await page.evaluate(() => {
 });
 
 const analyse = () => page.evaluate(() => {
-  const ctx = window.__bl.ctx;
+  const ctx = window.__unkneel.ctx;
   const engine = ctx.engine;
   const renderer = engine.renderer;
   const gl = renderer.getContext();
   const scene = engine.scene;
   const cam = engine.camera;
   const now = performance.now();
-  window.__bl.app.frame(now);
+  window.__unkneel.app.frame(now);
   const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
   const read = () => { renderer.setRenderTarget(null); const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
   const A = read();

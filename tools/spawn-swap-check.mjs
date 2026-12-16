@@ -73,7 +73,7 @@ try {
     } catch {}
   });
   await page.goto(`http://127.0.0.1:${port}/?mute=1&quality=${quality}`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 180000, polling: 250 });
   await sleep(800);
   const press = async (sel) => {
     const el = page.locator(sel).first();
@@ -85,15 +85,15 @@ try {
   // A private room from Home (Home's own way in), on the test range, started by its host.
   await press('.sh-home__tile--private');
   await press('.sh-room__create');
-  await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'lobby', null, { timeout: 30000, polling: 100 });
-  const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+  await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'lobby', null, { timeout: 30000, polling: 100 });
+  const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const room = server.rooms.get(code);
   if (!room) throw new Error('no room on the server');
   room.updateSettings(room.hostId, { mapId: 'testrange', mode: 'tdm', botCount: 2 });
   await sleep(600);
   await press('.sh-lobby__start');
-  await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'live', null, { timeout: 180000, polling: 250 });
-  await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+  await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'live', null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
   const match = room.match;
   if (!match) throw new Error('no match on the server');
   const all = () => [...match.players.values()];
@@ -106,7 +106,7 @@ try {
   }
   const page$ = {
     state: () => page.evaluate(() => {
-      const ctx = window.__bl.ctx;
+      const ctx = window.__unkneel.ctx;
       const g = ctx.game;
       const s = g.getLocalState();
       const chip = document.querySelector('.hud-weapon__swap');
@@ -133,9 +133,9 @@ try {
     s.spawnProt = 0;
     const by = all().find((p) => p.brain);
     applyDamage(match, human, by ? by.id : 0, 1000, 'kr7', ZONE.HEAD, s.x, s.y + 1.6, s.z, s.x + 4, s.y + 1.6, s.z);
-    await waitPage(() => !window.__bl.ctx.game.getLocalView().alive, 5000);
+    await waitPage(() => !window.__unkneel.ctx.game.getLocalView().alive, 5000);
     if (hold) return;
-    await waitPage(() => window.__bl.ctx.game.getLocalView().alive, 15000);
+    await waitPage(() => window.__unkneel.ctx.game.getLocalView().alive, 15000);
   }
 
   /** The pointer, taken by a real click on CLICK TO PLAY / CLICK TO RESUME (Chrome may refuse one right after a release). */
@@ -165,7 +165,7 @@ try {
     const P = (window.__ss = { downAt: 0, inHandsAt: 0, want: '', long: [], emits: [], changes: [] });
     // How long the pick's own work takes on the main thread (the board, the session, the viewmodel's
     // build of the new guns), and every LOADOUT_CHANGED (pending: next spawn).
-    const bus = window.__bl.ctx.events;
+    const bus = window.__unkneel.ctx.events;
     const emit = bus.emit.bind(bus);
     bus.emit = (name, payload) => {
       if (name !== 'ui:setloadout') return emit(name, payload);
@@ -183,7 +183,7 @@ try {
       }).observe({ type: 'longtask', buffered: false });
     } catch {}
     const tick = () => {
-      const s = window.__bl.ctx.game.getLocalState();
+      const s = window.__unkneel.ctx.game.getLocalState();
       if (P.want && !P.inHandsAt && s && s.weapons[0] === P.want) P.inHandsAt = performance.now();
       requestAnimationFrame(tick);
     };
@@ -200,7 +200,7 @@ try {
   // L at once (on a loaded machine a screenshot first would eat the window): the prompt is shot in the next life.
   await dieAndRespawn();
   await key('KeyL');
-  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 8000);
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', 8000);
   await sleep(300);
   let st = await page$.state();
   await shot('swap-2-board-now');
@@ -235,7 +235,7 @@ try {
 
   // ---- fired: the next life shoots first --------------------------------------------------------
   await dieAndRespawn();
-  await waitPage(() => window.__bl.ctx.game.getSpawnSwap() > 0, 3000).catch(() => {});
+  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, 3000).catch(() => {});
   st = await page$.state();
   await shot('swap-1-prompt');
   check('the prompt is up at the respawn', /Change loadout/.test(st.chip) && st.swap > 0, { chip: st.chip, swap: st.swap });
@@ -252,10 +252,10 @@ try {
   check('L does nothing after the window', (await page$.state()).panel === null, {});
   // The Pause's Loadout: Esc frees the pointer and opens the Pause.
   await esc();
-  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'pause', 8000);
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'pause', 8000);
   await sleep(300);
   await page.locator('button.sh-pause__item', { hasText: /^Loadout$/i }).first().click();
-  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 8000);
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', 8000);
   await sleep(450);
   st = await page$.state();
   await shot('fired-2-board-next');
@@ -266,12 +266,12 @@ try {
   st = await page$.state();
   check('the pick waits: the board stays, the hands keep the Longbow', st.panel === 'loadout' && human.state.weapons[0] === 'longbow' && st.weapons?.[0] === 'longbow', { panel: st.panel, weapons: st.weapons });
   await key('Escape');
-  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'pause', 8000);
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'pause', 8000);
   await sleep(300);
   // RESUME: back to the match with the pointer; the HUD's line about the pick is still up.
   await page.bringToFront();
   await page.locator('button.sh-pause__item').first().click();
-  await waitPage(() => window.__bl.ctx.shell.getPanel() === null, 3000).catch(() => {});
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null, 3000).catch(() => {});
   await sleep(150);
   await shot('fired-3-saved-next-spawn');
   st = await page$.state();
@@ -294,7 +294,7 @@ try {
   // view's own space: which gun is in the hands, and where.
   await page.evaluate(() => {
     const M = (window.__mz = []);
-    const eng = window.__bl.ctx.engine;
+    const eng = window.__unkneel.ctx.engine;
     const vm = (eng.viewScene || eng.viewCamera).getObjectByName('viewmodel');
     const t0 = performance.now();
     const tick = () => {
@@ -306,14 +306,14 @@ try {
           y = c.position.y;
         }
       }
-      const s = window.__bl.ctx.game.getLocalState();
+      const s = window.__unkneel.ctx.game.getLocalState();
       M.push([Math.round(performance.now() - t0), vm.visible ? shown : '', +y.toFixed(3), s ? s.weapons[s.slot] || '' : '', s ? +s.switchTimer.toFixed(4) : 0]);
       if (M.length < 400) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
   await sleep(150);
-  await page.evaluate(() => window.__bl.ctx.events.emit('ui:setloadout', { loadout: { primary: 'bulwark', secondary: 'p9', tactical: 'flash' } }));
+  await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:setloadout', { loadout: { primary: 'bulwark', secondary: 'p9', tactical: 'flash' } }));
   await sleep(900);
   await cdp.send('Page.stopScreencast');
   const mz = await page.evaluate(() => window.__mz.slice());
@@ -329,7 +329,7 @@ try {
   // ---- blind: the board up in the window, then a hit (the window shuts): the board goes at once ------------
   await dieAndRespawn();
   await key('KeyL');
-  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 8000);
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', 8000);
   await sleep(300);
   {
     const s = human.state;
@@ -338,11 +338,11 @@ try {
     await page.evaluate(() => {
       window.__ss.hitAt = 0;
       window.__ss.closedAt = 0;
-      window.__bl.ctx.events.on('combat:damaged', () => (window.__ss.hitAt ||= performance.now()));
-      window.__bl.ctx.events.on('ui:panelchanged', (p) => !p?.panel && (window.__ss.closedAt ||= performance.now()));
+      window.__unkneel.ctx.events.on('combat:damaged', () => (window.__ss.hitAt ||= performance.now()));
+      window.__unkneel.ctx.events.on('ui:panelchanged', (p) => !p?.panel && (window.__ss.closedAt ||= performance.now()));
     });
     applyDamage(match, human, by ? by.id : 0, 30, 'kr7', ZONE.TORSO, s.x, s.y + 1.2, s.z, s.x + 4, s.y + 1.6, s.z);
-    await waitPage(() => window.__bl.ctx.shell.getPanel() === null, 3000).catch(() => {});
+    await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null, 3000).catch(() => {});
     await sleep(250);
     const blind = await page$.state();
     const gap = await page.evaluate(() => Math.round(window.__ss.closedAt - window.__ss.hitAt));
@@ -355,15 +355,15 @@ try {
 
   // ---- runout: the board left open while the window runs out: it closes with it ------------------------
   await dieAndRespawn();
-  await waitPage(() => window.__bl.ctx.game.getSpawnSwap() > 0, 2000).catch(() => {});
+  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, 2000).catch(() => {});
   console.log(`runout: before L ${JSON.stringify(await page$.state())}`);
   await page.bringToFront();
   await key('KeyL');
-  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 8000);
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', 8000);
   await sleep(300);
   const before = (await page$.state()).note;
   await shot('runout-1-board-now');
-  await waitPage(() => window.__bl.ctx.shell.getPanel() === null, SPAWN_SWAP_MS + 1500).catch(() => {});
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null, SPAWN_SWAP_MS + 1500).catch(() => {});
   await sleep(250);
   const after = await page$.state();
   await shot('runout-2-board-closed');
@@ -376,8 +376,8 @@ try {
   await dieAndRespawn({ hold: true });
   await sleep(300);
   await key('KeyL');
-  await waitPage(() => window.__bl.ctx.shell.getPanel() === 'loadout', 8000);
-  await waitPage(() => window.__bl.ctx.game.getLocalView().alive, RESPAWN_HOLD_MAX * 1000 + 3000);
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', 8000);
+  await waitPage(() => window.__unkneel.ctx.game.getLocalView().alive, RESPAWN_HOLD_MAX * 1000 + 3000);
   await sleep(400);
   st = await page$.state();
   await shot('resume-1-click-to-resume');

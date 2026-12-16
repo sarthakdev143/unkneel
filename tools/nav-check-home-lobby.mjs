@@ -41,12 +41,12 @@ const padA = async () => {
   await sleep(150);
 };
 const focus = (selector) => page.evaluate((s) => document.querySelector(s)?.focus(), selector);
-const state = () => page.evaluate(() => window.__bl?.ctx?.app?.getState?.());
+const state = () => page.evaluate(() => window.__unkneel?.ctx?.app?.getState?.());
 const dialog = (name) => page.evaluate((n) => !!document.querySelector(`.sh-modal--${n}`), name);
 
 await page.goto(`${base}/?mute=1`);
-await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
-await page.waitForFunction(() => window.__bl?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
 await page.waitForFunction(() => !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 10000 });
 await sleep(600);
 await focus('[data-id="play"]');
@@ -108,7 +108,7 @@ await press('Enter');
 await sleep(300);
 await focus('.sh-room__create');
 await page.keyboard.down('Enter');
-await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'lobby', null, { timeout: 30000 });
+await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'lobby', null, { timeout: 30000 });
 await sleep(900);
 check('Lobby: the room opens on START MATCH', (await active()) === 'Start match', await active());
 for (let i = 0; i < 4; i++) {

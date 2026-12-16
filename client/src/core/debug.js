@@ -1,4 +1,4 @@
-// ctx.debug: the error log, frame timing, dev commands and window.__bl
+// ctx.debug: the error log, frame timing, dev commands and window.__unkneel
 // (CONTRACT 9.1, 11.2). Also owns the FrameInfo object of the main loop and
 // the small dev overlay in #layer-dev (?debug=1).
 
@@ -10,7 +10,7 @@ import { DEG2RAD } from '../../../shared/math.js';
 const MAX_ERRORS = 200;
 const MAX_DT = 0.1;
 const OVERLAY_INTERVAL_MS = 250;
-// window.__bl hands any script on the page the whole ctx (teleport included), so it is published
+// window.__unkneel hands any script on the page the whole ctx (teleport included), so it is published
 // only by a dev build or on a loopback host: CI checks and local dev drive a production build on
 // localhost, while a production build on any public or LAN host never installs it. A fake win
 // with no location (the Node tests and harnesses) has no hostname and stays published, as they
@@ -19,7 +19,7 @@ const OVERLAY_INTERVAL_MS = 250;
 const DEV_BUILD = !!import.meta.env?.DEV;
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
-/** Whether this win may carry window.__bl: no hostname (a harness) publishes; else DEV or loopback. */
+/** Whether this win may carry window.__unkneel: no hostname (a harness) publishes; else DEV or loopback. */
 function shouldPublishBl(win) {
   const hostname = win?.location?.hostname;
   if (hostname === undefined || hostname === null) return true;
@@ -32,7 +32,7 @@ function shouldPublishBl(win) {
  * @param {object} opts
  * @param {import('../../../shared/events.js').EventBus} opts.events
  * @param {import('../../../shared/types.js').Params} opts.params
- * @param {any} [opts.win] the global object window.__bl is installed on (null: not installed)
+ * @param {any} [opts.win] the global object window.__unkneel is installed on (null: not installed)
  */
 export function createDebug({ events, params, win = null }) {
   /** @type {Array<{time:number, source:string, message:string, stack:string}>} */
@@ -104,7 +104,7 @@ export function createDebug({ events, params, win = null }) {
 
   function exec(name, ...args) {
     const fn = commands.get(name);
-    if (!fn) throw new Error(`unknown command "${name}" (see window.__bl.commands())`);
+    if (!fn) throw new Error(`unknown command "${name}" (see window.__unkneel.commands())`);
     return fn(...args);
   }
 
@@ -156,7 +156,7 @@ export function createDebug({ events, params, win = null }) {
   }
 
   /**
-   * Publish window.__bl and hook the global error events. Called once the
+   * Publish window.__unkneel and hook the global error events. Called once the
    * ctx object exists.
    * @param {any} context ctx
    */
@@ -178,9 +178,9 @@ export function createDebug({ events, params, win = null }) {
     });
     if (!win) return;
     // The global error hooks stay in every build (APP_ERROR reaches the shell's error toast);
-    // only the __bl surface and the dev overlay are dev-build-or-loopback only.
+    // only the __unkneel surface and the dev overlay are dev-build-or-loopback only.
     const publishBl = shouldPublishBl(win);
-    if (publishBl) win.__bl = bl;
+    if (publishBl) win.__unkneel = bl;
     win.addEventListener?.('error', (e) => reportError('window', e.error || new Error(e.message || 'script error')));
     win.addEventListener?.('unhandledrejection', (e) => reportError('promise', e.reason instanceof Error ? e.reason : new Error(String(e.reason))));
     if (publishBl && params.debug && ctx.dom?.dev && ctx.dom.dev.ownerDocument) {

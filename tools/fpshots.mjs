@@ -39,18 +39,18 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 let failed = false;
 page.on('pageerror', (e) => { failed = true; console.log('[pageerror]', e.message); });
 await page.goto(`${BASE}/?offline=1&map=${MAP}&mute=1&quality=${QUALITY}`);
-await page.waitForFunction(() => window.__bl?.ready, null, { timeout: 240000, polling: 500 });
+await page.waitForFunction(() => window.__unkneel?.ready, null, { timeout: 240000, polling: 500 });
 await page.evaluate(() => {
   window.__fp = { buttons: 0, slot: 0 };
   const out = { buttons: 0, dx: 0, dy: 0, slot: 0 };
-  window.__bl.ctx.input.setOverride(() => {
+  window.__unkneel.ctx.input.setOverride(() => {
     out.buttons = window.__fp.buttons;
     out.slot = window.__fp.slot;
     return out;
   });
 });
 const ls = () => page.evaluate(() => {
-  const s = window.__bl.ctx.game.getLocalState();
+  const s = window.__unkneel.ctx.game.getLocalState();
   return { w: [...s.weapons], slot: s.slot, sw: s.switchTimer, eq: s.equipPhase, ads: s.adsProgress, rp: s.reloadPhase, rt: s.reloadTimer, ammo: [...s.ammo], cook: s.cookTimer, melee: s.meleeTimer, alive: s.alive, cy: s.cycleTimer, fc: s.fireCooldown };
 });
 const set = (buttons, slot) => page.evaluate(([b, s]) => { window.__fp.buttons = b; if (s !== undefined) window.__fp.slot = s; }, [buttons, slot]);
@@ -74,7 +74,7 @@ const snap = async (name) => {
 for (const [primary, secondary] of PAIRS) {
   if (ONLY && !ONLY.includes(primary)) continue;
   await set(0, 0);
-  await page.evaluate(([p, s]) => window.__bl.ctx.events.emit('ui:setloadout', { loadout: { primary: p, secondary: s, tactical: 'flash' } }), [primary, secondary]);
+  await page.evaluate(([p, s]) => window.__unkneel.ctx.events.emit('ui:setloadout', { loadout: { primary: p, secondary: s, tactical: 'flash' } }), [primary, secondary]);
   await until((s) => s.w[0] === primary && s.slot === 0 && s.sw <= 0 && s.eq === 0, `${primary} equipped`);
   await page.waitForTimeout(1500);
   await snap(`${primary}-hip`);
@@ -120,11 +120,11 @@ if (!ONLY) {
   await set(0);
   await page.waitForTimeout(4000);
   // Mouse released: the paused, unlocked state.
-  await page.evaluate(() => window.__bl.ctx.input.setOverride(null));
+  await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
   await page.waitForTimeout(2500);
   await snap('unlocked');
 }
-console.log('errors', JSON.stringify(await page.evaluate(() => window.__bl.errors)));
+console.log('errors', JSON.stringify(await page.evaluate(() => window.__unkneel.errors)));
 await browser.close();
 console.log(failed ? 'fpshots: FAIL' : 'fpshots: OK');
 process.exit(failed ? 1 : 0);

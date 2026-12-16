@@ -26,11 +26,11 @@ for (const [w, h] of sizes) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`${base}/?mute=1`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
-  await page.waitForFunction(() => window.__bl?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
   await sleep(700);
   await page.click('.sh-home__tile--loadout');
-  await page.waitForFunction(() => window.__bl?.ctx?.shell?.getPanel?.() === 'loadout', null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.shell?.getPanel?.() === 'loadout', null, { timeout: 30000 });
   await sleep(2200);
   const info = await page.evaluate(() => {
     // The text's own width (a Range over the text node) against the room it has: a clipped line is

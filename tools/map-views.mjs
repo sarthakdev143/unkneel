@@ -42,11 +42,11 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(`http://127.0.0.1:${PORT}/?offline=1&map=${MAP}&dummies=0&mute=1&nohud=1&time=12&quality=${QUALITY}`);
-  await page.waitForFunction(() => ['preround', 'live'].includes(window.__bl?.state?.()), null, { timeout: 300000, polling: 100 });
+  await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel?.state?.()), null, { timeout: 300000, polling: 100 });
   await sleep(2500);
   const stats = await page.evaluate(() => {
     try {
-      return window.__bl.exec('environment.stats');
+      return window.__unkneel.exec('environment.stats');
     } catch {
       return null;
     }
@@ -57,7 +57,7 @@ try {
     const dz = lz - z;
     const yaw = Math.atan2(-dx, -dz);
     const pitch = Math.atan2(dy, Math.hypot(dx, dz));
-    await page.evaluate(([px, py, pz, yw, p]) => window.__bl.ctx.game.setFreeCamera({ x: px, y: py, z: pz, yaw: yw, pitch: p }), [x, y, z, yaw, pitch]);
+    await page.evaluate(([px, py, pz, yw, p]) => window.__unkneel.ctx.game.setFreeCamera({ x: px, y: py, z: pz, yaw: yw, pitch: p }), [x, y, z, yaw, pitch]);
     await sleep(SETTLE);
     await page.screenshot({ path: join(OUT, `${MAP}-${name}.png`) });
   }

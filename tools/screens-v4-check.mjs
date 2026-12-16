@@ -115,8 +115,8 @@ await page.addInitScript(() => {
   }
 });
 
-const state = () => page.evaluate(() => window.__bl?.ctx?.app?.getState?.());
-const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__bl?.ctx?.app?.getState?.()), list, { timeout, polling: 100 });
+const state = () => page.evaluate(() => window.__unkneel?.ctx?.app?.getState?.());
+const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel?.ctx?.app?.getState?.()), list, { timeout, polling: 100 });
 const shot = async (name) => SHOTS && page.screenshot({ path: resolve(SHOTS, `${name}.png`) });
 const focusedId = () => page.evaluate(() => document.activeElement?.dataset?.id || document.activeElement?.className || '');
 const locked = () => page.evaluate(() => document.pointerLockElement === document.querySelector('canvas#gl'));
@@ -144,7 +144,7 @@ async function back(closeSelector) {
 
 /** End the room's running match from the server side, once it is live. */
 async function endMatch() {
-  const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+  const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   for (let i = 0; i < 300; i++) {
     const room = server.rooms.get(code);
     if (room?.match && room.match.phase === PHASE.LIVE) {
@@ -161,13 +161,13 @@ try {
   const t0 = Date.now();
   mark('boot');
   await page.goto(`http://127.0.0.1:${PORT}/?quality=low&mute=1`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
   check('first visit: the boot lands on Home', true, `${Date.now() - t0} ms to Home`);
   await page.waitForFunction(() => !document.getElementById('boot-splash'), null, { timeout: 5000 });
   check('the splash is gone once it lands (no black flash, no stage words)', true);
   mark('home');
-  await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]').disabled, null, { timeout: 60000 });
-  await page.waitForFunction(() => window.__bl.ctx.game?.getProfile?.(), null, { timeout: 20000 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]').disabled, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game?.getProfile?.(), null, { timeout: 20000 }).catch(() => {});
   await sleep(800);
   await shot('home');
   const home = await page.evaluate(() => ({
@@ -241,7 +241,7 @@ try {
     let extra = 0;
     if (!inControl) {
       // The load outlived the press's activation: the one click on the match.
-      await page.waitForFunction((live) => window.__bl.ctx.game.getPhase?.() === live, PHASE.LIVE, { timeout: 30000 }).catch(() => {});
+      await page.waitForFunction((live) => window.__unkneel.ctx.game.getPhase?.() === live, PHASE.LIVE, { timeout: 30000 }).catch(() => {});
       await page.mouse.click(683, 420);
       extra = 1;
       await sleep(500);
@@ -252,7 +252,7 @@ try {
     // Pause, and RESUME in one input.
     mark('pause-resume');
     await page.evaluate(() => document.exitPointerLock());
-    await page.waitForFunction(() => window.__bl.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000 });
     await shot('pause');
     // On film the pause is held long enough to be seen (the press itself is the same one).
     if (VIDEO) await sleep(1500);

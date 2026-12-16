@@ -107,7 +107,7 @@ const MOCK_SDK = String.raw`(() => {
   const q = new URLSearchParams(location.search);
   const t0 = performance.now();
   const log = [];
-  const state = () => { try { return window.__bl?.state?.() || null; } catch { return null; } };
+  const state = () => { try { return window.__unkneel?.state?.() || null; } catch { return null; } };
   const note = (method, args, extra) => {
     const call = { t: Math.round(performance.now()), method, args: args === undefined ? null : JSON.parse(JSON.stringify(args)), state: state(), ...(extra || {}) };
     log.push(call);
@@ -170,7 +170,7 @@ const MOCK_SDK = String.raw`(() => {
   const timeline = [];
   const at = (name, detail) => timeline.push({ t: Math.round(performance.now()), name, ...(detail === undefined ? {} : { detail }) });
   const watch = setInterval(() => {
-    const events = window.__bl?.ctx?.events;
+    const events = window.__unkneel?.ctx?.events;
     if (!events) return;
     clearInterval(watch);
     events.on('ui:panelchanged', (p) => panels.push(p?.panel || null));
@@ -203,12 +203,12 @@ const MOCK_SDK = String.raw`(() => {
     const keys = ['net', 'engine', 'materials', 'weaponModels', 'environment', 'characters', 'viewmodel', 'fx', 'audio', 'game', 'hud', 'shell'];
     const up = new Set();
     const poll = setInterval(() => {
-      const ctx = window.__bl?.ctx;
+      const ctx = window.__unkneel?.ctx;
       let b = false;
       try { b = !!ctx?.app?.isBuildingWorld?.(); } catch {}
       if (b !== building) at('build', (building = b) ? 'start' : 'end');
       for (const k of keys) if (!up.has(k) && ctx?.[k]) { up.add(k); at('init', k); }
-      if (up.size === keys.length && window.__bl?.state?.() === 'live') clearInterval(poll);
+      if (up.size === keys.length && window.__unkneel?.state?.() === 'live') clearInterval(poll);
     }, 10);
     let label = '';
     events.on('load:progress', (p) => {
@@ -354,13 +354,13 @@ async function openPortal(label, query = '', { guest = null } = {}) {
   const frame = await frameEl.contentFrame();
   // Booted and connected: Home, or already past it (instant multiplayer and invites leave Home at once).
   await frame.waitForFunction(() => {
-    const s = window.__bl?.state?.();
-    return !!s && s !== 'boot' && window.__bl.ctx.net?.getStatus?.() === 'open';
+    const s = window.__unkneel?.state?.();
+    return !!s && s !== 'boot' && window.__unkneel.ctx.net?.getStatus?.() === 'open';
   }, null, { timeout: 180000, polling: 100 });
   return { context, page, frame, label, sdkConsole, menuMs: Date.now() - t0 };
 }
-const state = (frame) => frame.evaluate(() => window.__bl.state());
-const waitState = (frame, list, timeout = 120000) => frame.waitForFunction((l) => l.includes(window.__bl.state()), list, { timeout, polling: 100 });
+const state = (frame) => frame.evaluate(() => window.__unkneel.state());
+const waitState = (frame, list, timeout = 120000) => frame.waitForFunction((l) => l.includes(window.__unkneel.state()), list, { timeout, polling: 100 });
 const calls = (frame) => frame.evaluate(() => (window.__cg ? window.__cg.log.map((c) => ({ ...c })) : []));
 const shot = async (page, name) => (await page.$('#game-iframe')).screenshot({ path: resolve(SHOTS, `${name}-${FRAME_W}x${FRAME_H}.png`) });
 const locked = (frame) => frame.evaluate(() => document.pointerLockElement === document.getElementById('gl'));
@@ -454,15 +454,15 @@ async function timingRuns(count) {
     if (flag('profile-load')) {
       // What the frame loop itself costs behind the loading screen (app.profile, ms per frame by step).
       await waitState(P.frame, ['loading'], 60000);
-      await P.frame.evaluate(() => window.__bl.exec('app.profile', 'on'));
+      await P.frame.evaluate(() => window.__unkneel.exec('app.profile', 'on'));
       await waitState(P.frame, ['preround', 'live'], 120000);
-      frameCost = await P.frame.evaluate(() => window.__bl.exec('app.profile'));
+      frameCost = await P.frame.evaluate(() => window.__unkneel.exec('app.profile'));
       console.log('frame loop while loading:', JSON.stringify(frameCost));
     }
     // The clock sync as the round begins (load-3: the ping burst now lands during the boot's long tasks).
     await waitState(P.frame, ['preround', 'live'], 120000);
     const netStats = await P.frame.evaluate(() => {
-      const n = window.__bl.exec('net.stats');
+      const n = window.__unkneel.exec('net.stats');
       return n ? { ping: n.ping, bestRtt: n.bestRtt, jitter: n.jitter, offset: n.offset, samples: n.samples } : null;
     });
     await waitState(P.frame, ['live'], 120000);
@@ -481,21 +481,21 @@ async function timingRuns(count) {
     // The SDK's calls as the full run checks them, and the room reported (load-3: a returning browser's room
     // is joined at Home's first frame, perhaps before the CrazyGames chunk is in; its report waits for it).
     checkLog(`timing ${i + 1}`, sdkLog);
-    const roomCode = await P.frame.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+    const roomCode = await P.frame.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
     check(`timing ${i + 1}: CrazyGames was told of the room`, !!roomCode && sdkLog.some((c) => c.method === 'updateRoom' && !c.dropped && c.args?.roomId === roomCode), roomCode);
     // When the chunk came in (its settings listener) against the first room joined: a roster drained before it
     // was not filtered (the next roomState is).
     const chunkAt = sdkLog.find((c) => c.method === 'addSettingsChangeListener')?.t ?? null;
     const firstJoin = (await P.frame.evaluate(() => window.__cg.timeline.find((e) => e.name === 'room:joined')?.t)) ?? null;
     console.log(`  CrazyGames chunk in at ${chunkAt} ms, the first room joined at ${firstJoin} ms`);
-    const quality = await P.frame.evaluate(() => window.__bl.ctx.engine?.getQuality?.()?.preset || null);
+    const quality = await P.frame.evaluate(() => window.__unkneel.ctx.engine?.getQuality?.()?.preset || null);
     // The match it timed: its map, guided or not, and whether the room was fresh (a pre-round shown).
-    const code = await P.frame.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+    const code = await P.frame.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
     const room = code ? rooms.get(code) : null;
     const match = { map: room?.settings?.mapId ?? null, guided: !!room?.match?.guided, fresh: tl.some((e) => e.name === 'state' && e.detail === 'preround'), joined: !!host && code === host.code };
     // The world build's own profile (environment.stats): ms per step, and the slicer's busy time.
     const build = await P.frame.evaluate(() => {
-      const b = window.__bl.exec('environment.stats');
+      const b = window.__unkneel.exec('environment.stats');
       // What the world draws (the display rule: the same before and after), and its profile.
       return b ? { meshes: b.meshes, triangles: b.triangles, instances: b.instances, decals: b.decals, phases: b.phases, busyMs: b.busyMs, asset: b.asset, buildMs: b.buildMs, longestSliceMs: b.longestSliceMs } : null;
     });
@@ -508,7 +508,7 @@ async function timingRuns(count) {
     if (build) console.log(`  build ${build.buildMs} ms (asset ${build.asset}), ${build.meshes} meshes, ${build.triangles} triangles, ${build.instances} instances, decals ${JSON.stringify(build.decals)}: ${build.phases.map(([n, ms]) => `${n} ${ms}`).join(' | ')}`);
     // The textures the load made (materials.stats): how many, at what size, and their generation ms.
     const textures = await P.frame.evaluate(() => {
-      const m = window.__bl.exec('materials.stats');
+      const m = window.__unkneel.exec('materials.stats');
       if (!m) return null;
       const sum = (list) => list.reduce((t, r) => t + (r.ms || 0), 0);
       return { size: m.textureSize, surfaces: m.surfaces.length, surfaceMs: sum(m.surfaces), packs: m.packs.length, packMs: sum(m.packs), slowest: [...m.surfaces, ...m.packs].sort((x, y) => y.ms - x.ms).slice(0, 4).map((r) => `${r.id} ${r.ms}`) };
@@ -525,10 +525,10 @@ async function timingRuns(count) {
       for (const s of [2, 10]) {
         await sleep(Math.max(0, liveAt + s * 1000 - Date.now()));
         const at = await P.frame.evaluate(() => {
-          const p = window.__bl.ctx.game.getLocalState();
+          const p = window.__unkneel.ctx.game.getLocalState();
           // The input state too: a load quick enough to fall inside the browser's transient activation takes
           // the pointer lock by itself (core/input.js), a slower one shows "Click to play" and its veil.
-          const input = window.__bl.ctx.input;
+          const input = window.__unkneel.ctx.input;
           const ua = navigator.userActivation;
           return p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +p.yaw.toFixed(3), alive: p.alive, mode: input?.getMode?.(), device: input?.getDevice?.(), locked: !!document.pointerLockElement, activated: !!ua?.hasBeenActive, focus: document.hasFocus() } : null;
         });
@@ -591,7 +591,7 @@ try {
     // would read a stop it never asked for and fail a healthy adapter (wave 16, run 47907213524).
     // The room is this tool's, so for the length of the run the clock is pushed away and the forfeit
     // grace is held open; the end of the match is still told by the clock, as match-flow-check does.
-    const liveCode = await A.frame.evaluate(() => window.__bl.ctx.game.getRoom()?.code);
+    const liveCode = await A.frame.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code);
     const liveRoom = rooms.get(liveCode);
     const liveHold = setInterval(() => holdMatchOpen(liveRoom?.match), 250);
     let log = await calls(A.frame);
@@ -615,7 +615,7 @@ try {
     }
     check('pointer lock is granted inside the cross-origin frame', await locked(A.frame));
     check('keyboard focus is in the frame', await A.frame.evaluate(() => document.hasFocus()));
-    const where = () => A.frame.evaluate(() => { const s = window.__bl.ctx.game.getLocalState(); return s ? { x: s.x, z: s.z, alive: s.alive } : null; });
+    const where = () => A.frame.evaluate(() => { const s = window.__unkneel.ctx.game.getLocalState(); return s ? { x: s.x, z: s.z, alive: s.alive } : null; });
     const before = await where();
     // The frames drawn while W is held: the sim steps at most MAX_STEPS_PER_FRAME a frame, so a machine
     // drawing a few frames a second (software WebGL on a CI runner) walks a fraction of the way in 1.2 s.
@@ -655,8 +655,8 @@ try {
     await sleep(250);
     const escReleased = !(await locked(A.frame));
     if (!escReleased) await A.frame.evaluate(() => document.exitPointerLock());
-    await A.frame.waitForFunction(() => window.__bl.ctx.shell?.getPanel?.() === 'pause', null, { timeout: 5000 }).catch(() => {});
-    const paused = await A.frame.evaluate(() => window.__bl.ctx.shell?.getPanel?.());
+    await A.frame.waitForFunction(() => window.__unkneel.ctx.shell?.getPanel?.() === 'pause', null, { timeout: 5000 }).catch(() => {});
+    const paused = await A.frame.evaluate(() => window.__unkneel.ctx.shell?.getPanel?.());
     check('Esc (or a lost lock) opens the pause', paused === 'pause', `${paused}${escReleased ? '' : '; automation\'s Esc left the lock, released by script'}`);
     await sleep(150);
     await shot(A.page, '03-paused');
@@ -664,19 +664,19 @@ try {
     await sleep(2600);
     // Chrome may refuse the lock to that press (its cooldown after a lock is left): the menu then says
     // "Click to resume", and a second press does it, as a player's would.
-    if (!(await locked(A.frame)) && (await A.frame.evaluate(() => window.__bl.ctx.shell?.getPanel?.())) === 'pause') {
+    if (!(await locked(A.frame)) && (await A.frame.evaluate(() => window.__unkneel.ctx.shell?.getPanel?.())) === 'pause') {
       await A.frame.getByRole('button', { name: /resume/i }).first().click();
       await sleep(2000);
     }
     log = await calls(A.frame);
     const playCalls = log.filter((c) => (c.method === 'gameplayStart' || c.method === 'gameplayStop') && !c.dropped);
-    const afterResume = await A.frame.evaluate(() => ({ panel: window.__bl.ctx.shell?.getPanel?.() || null, locked: !!document.pointerLockElement, focus: document.hasFocus(), resume: [...document.querySelectorAll('button')].find((b) => /resum/i.test(b.textContent))?.textContent?.trim() || null }));
+    const afterResume = await A.frame.evaluate(() => ({ panel: window.__unkneel.ctx.shell?.getPanel?.() || null, locked: !!document.pointerLockElement, focus: document.hasFocus(), resume: [...document.querySelectorAll('button')].find((b) => /resum/i.test(b.textContent))?.textContent?.trim() || null }));
     check('pause: a gameplayStop; resume: a gameplayStart after it, never dropped', playCalls.at(-1)?.method === 'gameplayStart' && playCalls.filter((c) => c.method === 'gameplayStart').length > startsBefore && playCalls.some((c) => c.method === 'gameplayStop'), `${playCalls.slice(-4).map((c) => `${c.method}@${c.t}[${c.state}]`).join(' ')} ${JSON.stringify(afterResume)}`);
     // Inside the SDK's 1 s throttle in a real page: the adapter is told stop, start, stop, start within
     // 0.6 s (a death and a respawn twice; told directly, so nothing else in the game reacts). The
     // platform must end on "playing" with no call dropped.
     await A.frame.evaluate(async () => {
-      const portal = window.__bl.ctx.portal;
+      const portal = window.__unkneel.ctx.portal;
       for (const playing of [false, true, false, true]) {
         if (playing) portal.gameplayStart();
         else portal.gameplayStop();
@@ -692,7 +692,7 @@ try {
     // would push that clock away again and the match would never end.)
     clearInterval(liveHold);
     // The match ends (the server's clock, as tools/match-flow-check.mjs does).
-    const code = await A.frame.evaluate(() => window.__bl.ctx.game.getRoom()?.code);
+    const code = await A.frame.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code);
     const room = rooms.get(code);
     if (room?.match && room.match.phase === PHASE.LIVE) endMatchNow(room.match);
     await waitState(A.frame, ['postmatch'], 60000);
@@ -732,13 +732,13 @@ try {
     await A.frame.evaluate(() => (window.__samePage = true));
     await sleep(1200);
     await A.frame.evaluate(() => document.querySelector('[data-id="training"]').click());
-    await A.frame.waitForFunction(() => window.__bl?.ready && window.__bl.ctx.app.getState() === 'live' && window.__bl.ctx.session?.offline, null, { timeout: 120000 });
+    await A.frame.waitForFunction(() => window.__unkneel?.ready && window.__unkneel.ctx.app.getState() === 'live' && window.__unkneel.ctx.session?.offline, null, { timeout: 120000 });
     await sleep(1800);
     let tlog = (await calls(A.frame)).slice(trainingFrom);
     check('Training: in the page, gameplayStart while in the range', (await A.frame.evaluate(() => window.__samePage === true)) && tlog.some((c) => c.method === 'gameplayStart' && !c.dropped && c.state === 'live'), tlog.map((c) => `${c.method}[${c.state}]`).join(' '));
     check('Training: its room is never reported (no invite to a room that does not exist)', !tlog.some((c) => c.method === 'updateRoom'), tlog.filter((c) => c.method === 'updateRoom').map((c) => JSON.stringify(c.args)).join(' '));
     await shot(A.page, '05-training');
-    await A.frame.evaluate(() => window.__bl.ctx.shell.openPanel('pause'));
+    await A.frame.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
     await A.frame.waitForSelector('.sh-pause__item--leave');
     await A.frame.evaluate(() => document.querySelector('.sh-pause__item--leave').click());
     await A.frame.evaluate(() => document.querySelector('[data-id="leave-yes"]').click());
@@ -746,7 +746,7 @@ try {
     await sleep(1800);
     tlog = (await calls(A.frame)).slice(trainingFrom);
     const lastTraining = tlog.filter((c) => (c.method === 'gameplayStart' || c.method === 'gameplayStop') && !c.dropped).at(-1);
-    check('Training left: gameplayStop, Home in the same page, online', lastTraining?.method === 'gameplayStop' && (await A.frame.evaluate(() => window.__samePage === true && !window.__bl.ctx.session.offline)), `${lastTraining?.method}@${lastTraining?.t}[${lastTraining?.state}]`);
+    check('Training left: gameplayStop, Home in the same page, online', lastTraining?.method === 'gameplayStop' && (await A.frame.evaluate(() => window.__samePage === true && !window.__unkneel.ctx.session.offline)), `${lastTraining?.method}@${lastTraining?.t}[${lastTraining?.state}]`);
     log = await calls(A.frame);
     checkLog('public match', log);
     report.runs.publicMatch = { menuMs: A.menuMs, firstGameplayMs: firstStart?.t ?? null, log };
@@ -780,7 +780,7 @@ try {
     const C = await openPortal('C', `roomCode=${inviteCode}`);
     await waitState(C.frame, ['lobby', 'preround', 'live'], 30000);
     await sleep(800);
-    const cRoom = await C.frame.evaluate(() => window.__bl.ctx.game.getRoom()?.code);
+    const cRoom = await C.frame.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code);
     check('an invite link joins the friend\'s room with no click', cRoom === inviteCode, `${cRoom} / ${inviteCode}`);
     const humans = rooms.get(inviteCode)?.players ? [...rooms.get(inviteCode).players.values()].filter((p) => !p.isBot).length : -1;
     check('the room now holds both players', humans === 2, String(humans));

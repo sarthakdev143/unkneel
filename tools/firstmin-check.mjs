@@ -70,7 +70,7 @@ const PROBE = String.raw`(() => {
   const T = () => Math.round(performance.now());
   window.__fm = { states: [], homeUp: [], lastHome: null };
   setInterval(() => {
-    const bl = window.__bl;
+    const bl = window.__unkneel;
     const st = bl && bl.state ? bl.state() : 'boot';
     const last = window.__fm.states.at(-1);
     if (!last || last.state !== st) window.__fm.states.push({ t: T(), state: st });
@@ -137,8 +137,8 @@ try {
     await page.screenshot({ path, timeout: SOFTWARE ? 240000 : 30000, ...(clip ? { clip } : {}) }).catch((e) => errors.push(`shot ${what}: ${e.message}`));
     report.shots.push(path);
   };
-  const state = () => page.evaluate(() => window.__bl?.state?.() || 'boot');
-  const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__bl?.state?.()), list, { timeout, polling: 50 });
+  const state = () => page.evaluate(() => window.__unkneel?.state?.() || 'boot');
+  const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel?.state?.()), list, { timeout, polling: 50 });
 
   // The screencast: every frame the compositor makes, stamped on arrival (ms after the navigation began).
   const cdp = await context.newCDPSession(page);
@@ -159,7 +159,7 @@ try {
 
   if (!CG) {
     await waitState(['menu'], 180000);
-    await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+    await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
     await sleep(1800);
     await shot('home');
     const card = await page.evaluate(() => {
@@ -183,7 +183,7 @@ try {
     const probe = new Image();
     probe.src = 'keyart/drydock.webp';
     const layers = [...document.querySelectorAll('.sh-loading .sh-art__img')];
-    return { state: window.__bl?.state?.(), completeAtOnce: probe.complete, width: probe.naturalWidth, layers: layers.length, on: layers.filter((l) => l.classList.contains('is-on')).length, opacity: layers.map((l) => getComputedStyle(l).opacity) };
+    return { state: window.__unkneel?.state?.(), completeAtOnce: probe.complete, width: probe.naturalWidth, layers: layers.length, on: layers.filter((l) => l.classList.contains('is-on')).length, opacity: layers.map((l) => getComputedStyle(l).opacity) };
   });
   await sleep(450);
   if ((await state()) === 'loading') await shot('loading-b');
@@ -216,7 +216,7 @@ try {
   report.ping = {};
   for (const ms of [40, 260, 420]) {
     await page.evaluate((v) => {
-      window.__bl.ctx.net.getPing = () => v;
+      window.__unkneel.ctx.net.getPing = () => v;
     }, ms);
     await sleep(6500);
     const corner = await page.evaluate(() => {

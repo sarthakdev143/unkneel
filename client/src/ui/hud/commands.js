@@ -1,5 +1,5 @@
 // Dev commands for checking HUD elements by hand (CONTRACT 11.2):
-// window.__bl.exec('hud.killfeed'), 'hud.hit', 'hud.damage', ... Each one
+// window.__unkneel.exec('hud.killfeed'), 'hud.hit', 'hud.damage', ... Each one
 // injects the same bus event the game would emit, so the real handlers run.
 
 import { EV } from '../../../../shared/events.js';

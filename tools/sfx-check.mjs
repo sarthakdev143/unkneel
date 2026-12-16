@@ -306,21 +306,21 @@ async function liveMode() {
       };
     });
     await page.goto('http://127.0.0.1:' + PORT + '/?debug=1', { waitUntil: 'load', timeout: 180000 });
-    await page.waitForFunction(() => !!window.__bl, null, { timeout: 240000, polling: 250 });
+    await page.waitForFunction(() => !!window.__unkneel, null, { timeout: 240000, polling: 250 });
     // the audio module registers its commands when it starts: wait for them
-    await page.waitForFunction(() => { try { window.__bl.exec('audio.stats'); return true; } catch (e) { return false; } }, null, { timeout: 240000, polling: 500 });
+    await page.waitForFunction(() => { try { window.__unkneel.exec('audio.stats'); return true; } catch (e) { return false; } }, null, { timeout: 240000, polling: 500 });
     // the sound is unlocked without a click (the browser is allowed to start audio on its own)
-    await page.evaluate(() => window.__bl.exec('audio.unlock'));
+    await page.evaluate(() => window.__unkneel.exec('audio.unlock'));
     let running = false;
     for (let i = 0; i < 30 && !running; i++) {
       await page.waitForTimeout(500);
-      running = await page.evaluate(() => { try { return !!window.__bl.exec('audio.stats').running; } catch (e) { return false; } });
+      running = await page.evaluate(() => { try { return !!window.__unkneel.exec('audio.stats').running; } catch (e) { return false; } });
     }
     if (!running) { console.log('  FAIL: the sound never started (the context is not running)'); failed = true; }
     // every recording is loaded before the measure: a sound without its file is silent
     let loaded = null;
     for (let i = 0; i < 180; i++) {
-      loaded = await page.evaluate(() => { try { return window.__bl.exec('audio.stats').samples; } catch (e) { return null; } });
+      loaded = await page.evaluate(() => { try { return window.__unkneel.exec('audio.stats').samples; } catch (e) { return null; } });
       if (loaded && loaded.total > 0 && loaded.ready + loaded.failed >= loaded.total) break;
       await page.waitForTimeout(1000);
     }
@@ -331,7 +331,7 @@ async function liveMode() {
     console.log('the floor (nothing playing): ' + fixed(db(floor ? floor.rms : 0)) + ' dBFS RMS, ' + fixed(db(floor ? floor.peak : 0)) + ' dBFS peak');
     for (const it of ITEMS) {
       const m = await page.evaluate(async (id) => {
-        try { window.__bl.exec('audio.play', id); } catch (e) { return { error: String(e && e.message) }; }
+        try { window.__unkneel.exec('audio.play', id); } catch (e) { return { error: String(e && e.message) }; }
         return await window.__sample(1500);
       }, it.id);
       if (!m || m.error) { console.log(it.id.padEnd(22) + ' ERROR ' + (m ? m.error : 'no measurement')); failed = true; continue; }

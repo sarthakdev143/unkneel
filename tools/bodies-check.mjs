@@ -60,7 +60,7 @@ const browser = await chromium.launch({
 /** In the page: which soldiers' bodies and guns reached the main pass over the next frames. */
 const INSPECT = async (aim) => {
   const aimAt = aim ? aim.id : null;
-  const ctx = window.__bl.ctx;
+  const ctx = window.__unkneel.ctx;
   const scene = ctx.engine.scene;
   const frames = (n) => new Promise((r) => {
     const step = () => (n-- <= 0 ? r() : requestAnimationFrame(step));
@@ -269,7 +269,7 @@ let failures = 0;
  */
 async function holdStill(match, page) {
   if (!STILL || !match) return () => {};
-  await page.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 })));
+  await page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 })));
   const hold = () => {
     for (const mp of match.players.values()) {
       if (mp.room?.isBot) mp.brain = IDLE_BRAIN;
@@ -327,7 +327,7 @@ async function runMatch(page, label) {
     const { px, diag, who, dist, lod } = s;
     console.log(`   ${bad ? 'MISS' : 'ok  '} ${who} at ${dist} m, geometry ${lod}: body ${px?.body} px, gun ${px?.gun} px, body vertex array main ${s.vaoMain} shadow ${s.vaoShadow}${px?.bodyOnClonedGeometry !== undefined ? `, body on a cloned geometry ${px.bodyOnClonedGeometry} px` : ''}${bad ? ` ${JSON.stringify({ diag, bodyDrawn: s.bodyDrawn, fade: s.fade, nan: s.nan })}` : ''}`);
   }
-  await page.evaluate(() => window.__bl.ctx.game.setFreeCamera(null));
+  await page.evaluate(() => window.__unkneel.ctx.game.setFreeCamera(null));
   console.log(`   bodies not drawn: ${missing}; floating guns: ${floating}; broken vertex arrays seen: ${brokenVaos}; skipped: ${skipped}`);
   if (skipped > r.views.length) failures++;
   if (missing > 0 || floating > 0 || brokenVaos > 0) failures++;
@@ -356,12 +356,12 @@ try {
     const page = await context.newPage();
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
     await page.goto(`http://127.0.0.1:${PORT}/?mute=1${QUALITY ? `&quality=${QUALITY}` : ''}`);
-    await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
-    await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open' && !!window.__bl.ctx.game.getProfile() && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000 });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
+    await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!window.__unkneel.ctx.game.getProfile() && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000 });
     await sleep(1000);
     await page.click('[data-id="play"]');
-    await page.waitForFunction(() => ['preround', 'live'].includes(window.__bl.ctx.app.getState()), null, { timeout: 120000, polling: 100 });
-    const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+    await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: 120000, polling: 100 });
+    const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
     const room = server.rooms.get(code);
     console.log(`guided: ${!!room?.match?.guided}, players ${room?.match?.players.size}`);
     const release = await holdStill(room?.match, page);
@@ -375,8 +375,8 @@ try {
     const page = await context.newPage();
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
     await page.goto(`http://127.0.0.1:${PORT}/?mute=1&autoplay=1&map=${MAP}&bots=7${QUALITY ? `&quality=${QUALITY}` : ''}`);
-    await page.waitForFunction(() => ['preround', 'live'].includes(window.__bl?.ctx?.app?.getState?.()), null, { timeout: 180000, polling: 200 });
-    const room = server.rooms.get(await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null));
+    await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel?.ctx?.app?.getState?.()), null, { timeout: 180000, polling: 200 });
+    const room = server.rooms.get(await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null));
     console.log(`normal: guided ${!!room?.match?.guided}, mode ${room?.match?.mode}, players ${room?.match?.players.size}`);
     const release = await holdStill(room?.match, page);
     await runMatch(page, `normal-spawn${QUALITY ? `-${QUALITY}` : ''}`);

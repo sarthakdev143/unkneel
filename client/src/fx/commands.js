@@ -1,4 +1,4 @@
-// Dev commands for manual effect checks (CONTRACT 11.2): window.__bl.exec('fx.explode', 'frag', x, y, z).
+// Dev commands for manual effect checks (CONTRACT 11.2): window.__unkneel.exec('fx.explode', 'frag', x, y, z).
 // With no position an effect appears about six metres in front of the camera.
 
 import { createBulletTrace, createRayHit } from '../../../shared/sim/world.js';

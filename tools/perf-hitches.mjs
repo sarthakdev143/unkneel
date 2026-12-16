@@ -69,8 +69,8 @@ await page.addInitScript(() => {
 });
 
 const cdp = await page.context().newCDPSession(page);
-const state = () => page.evaluate(() => window.__bl?.ctx?.app?.getState?.());
-const waitState = (list, timeout = 180000) => page.waitForFunction((l) => l.includes(window.__bl?.ctx?.app?.getState?.()), list, { timeout, polling: 100 });
+const state = () => page.evaluate(() => window.__unkneel?.ctx?.app?.getState?.());
+const waitState = (list, timeout = 180000) => page.waitForFunction((l) => l.includes(window.__unkneel?.ctx?.app?.getState?.()), list, { timeout, polling: 100 });
 const mark = (name) => page.evaluate((n) => window.__hitch.mark(n), name);
 const report = [];
 
@@ -168,17 +168,17 @@ async function act(name, fn, span = 3000) {
 /** Pick Ultra as the Settings page does, then wait until it is in force (the engine prepares it first). */
 async function pickUltra() {
   const t0 = Date.now();
-  await page.evaluate(() => window.__bl.ctx.settings.set('quality', 'ultra'));
-  await page.waitForFunction(() => window.__bl.ctx.engine.getQuality().preset === 'ultra', null, { timeout: 300000, polling: 250 });
+  await page.evaluate(() => window.__unkneel.ctx.settings.set('quality', 'ultra'));
+  await page.waitForFunction(() => window.__unkneel.ctx.engine.getQuality().preset === 'ultra', null, { timeout: 300000, polling: 250 });
   await mark('ultra in force');
   report.push(`  Ultra in force ${((Date.now() - t0) / 1000).toFixed(1)} s after the pick`);
 }
 
 const quietCheck = async () => {
   const q = await page.evaluate(() => {
-    const e = window.__bl.ctx.engine;
+    const e = window.__unkneel.ctx.engine;
     const gl = e.renderer.getContext();
-    return { ...e.getQuality(), parallel: !!gl.getExtension('KHR_parallel_shader_compile'), programs: e.renderer.info.programs?.length, map: window.__bl.ctx.app.getLoadedMapId?.() };
+    return { ...e.getQuality(), parallel: !!gl.getExtension('KHR_parallel_shader_compile'), programs: e.renderer.info.programs?.length, map: window.__unkneel.ctx.app.getLoadedMapId?.() };
   });
   report.push(`preset ${q.preset} (auto ${q.auto}), pixel ratio ${q.pixelRatio}, programs ${q.programs}, KHR_parallel_shader_compile ${q.parallel}, map ${q.map}`);
 };
@@ -188,7 +188,7 @@ async function home() {
   await waitState(['menu']);
   await mark('home');
   // The menu's backdrop world builds in the background: measure what comes after it.
-  await page.waitForFunction(() => window.__bl.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
   await sleep(4000);
   await window_('home', 60000);
 }
@@ -205,7 +205,7 @@ if (scenario === 'boot') {
     await page.goto(`${base}/?mute=1`);
     await waitState(['menu']);
     await mark('home');
-    await page.waitForFunction(() => window.__bl.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
+    await page.waitForFunction(() => window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
     await sleep(4000);
   });
   await window_('home', 60000);
@@ -234,7 +234,7 @@ if (scenario === 'boot') {
   await session();
 }
 } finally {
-  const errs = await page.evaluate(() => window.__bl?.errors?.map?.((e) => `${e.source}: ${e.message}`) || []).catch(() => []);
+  const errs = await page.evaluate(() => window.__unkneel?.errors?.map?.((e) => `${e.source}: ${e.message}`) || []).catch(() => []);
   console.log(report.join('\n'));
   if (errs.length || errors.length) console.log(`errors: ${[...errs, ...errors].slice(0, 8).join(' | ')}`);
   await browser.close();
@@ -245,14 +245,14 @@ if (scenario === 'boot') {
 async function session() {
   await page.goto(`${base}/?mute=1&botplay=1`);
   await waitState(['menu']);
-  await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000 });
-  await page.waitForFunction(() => window.__bl.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
   await sleep(3000);
   await window_('boot to Home (backdrop built)', 1e9, 0);
   await page.evaluate(() => {
     const H = window.__hitch;
     H.seen = { fire: 0, death: 0, kill: 0, died: 0, spawn: 0 };
-    const bl = window.__bl;
+    const bl = window.__unkneel;
     const on = (ev, key, pred = () => true) =>
       bl.ctx.events.on(ev, (p) => {
         if (!pred(p)) return;
@@ -271,24 +271,24 @@ async function session() {
     await page.click('[data-id="play"]');
     await waitState(['preround', 'live']);
   }, 5000);
-  const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+  const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   await waitState(['live'], 120000);
   for (let i = 0; i < 180 && (await seen()).kill === 0; i++) await sleep(1000);
   report.push(`events so far: ${JSON.stringify(await seen())}`);
   await window_('first fire', 1500);
   await window_('first death', 2000);
   if ((await seen()).kill > 0) await window_('first kill', 2000);
-  const action = (name, down) => page.evaluate(([a, d]) => window.__bl.ctx.events.emit('input:action', { action: a, down: d }), [name, down]);
+  const action = (name, down) => page.evaluate(([a, d]) => window.__unkneel.ctx.events.emit('input:action', { action: a, down: d }), [name, down]);
   await act('scoreboard', async () => {
     await action('scoreboard', true);
     await sleep(1500);
     await action('scoreboard', false);
   }, 800);
-  await act('loadout board', () => page.evaluate(() => window.__bl.exec('shell.panel', 'loadout')), 2000);
-  await page.evaluate(() => window.__bl.exec('shell.panel', null));
+  await act('loadout board', () => page.evaluate(() => window.__unkneel.exec('shell.panel', 'loadout')), 2000);
+  await page.evaluate(() => window.__unkneel.exec('shell.panel', null));
   await sleep(1500);
   await act('pause', () => page.keyboard.press('Escape'), 1500);
-  await page.evaluate(() => window.__bl.exec('shell.panel', null));
+  await page.evaluate(() => window.__unkneel.exec('shell.panel', null));
   for (let i = 0; i < 180 && (await seen()).died === 0; i++) await sleep(1000);
   await window_('first died', 3000);
   for (let i = 0; i < 30 && (await seen()).spawn === 0; i++) await sleep(1000);

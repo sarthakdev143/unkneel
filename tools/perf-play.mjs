@@ -37,32 +37,32 @@ try {
     }).observe({ type: 'long-animation-frame' });
   });
   await page.goto(`http://127.0.0.1:${port}/?mute=1`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && window.__bl.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
-  await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000 });
   await sleep(4000);
   await page.evaluate(() => {
     const H = window.__x;
-    window.__bl.ctx.events.on('app:state', (p) => {
+    window.__unkneel.ctx.events.on('app:state', (p) => {
       if ((p.state === 'preround' || p.state === 'live') && !H.marks.ready) {
         H.marks.ready = performance.now();
         // The programs made from here on were linked in the match's own frames.
-        const R = window.__bl.ctx.engine.renderer;
+        const R = window.__unkneel.ctx.engine.renderer;
         H.atReady = new Set(R.info.programs);
         setTimeout(() => {
           H.madeInMatch = R.info.programs.filter((p) => !H.atReady.has(p)).map((p) => `${p.name || '?'}:${p.cacheKey.split(',').slice(0, 3).join('/')}`);
         }, 3000);
       }
     });
-    window.__bl.ctx.events.on('quality:changed', (p) => {
+    window.__unkneel.ctx.events.on('quality:changed', (p) => {
       if (H.marks.click && !H.marks.commit) H.marks.commit = performance.now();
       H.marks.commitPreset = p.preset;
     });
   });
   if (pick !== 'none') {
-    await page.evaluate((p) => window.__bl.ctx.settings.set('quality', p), pick);
+    await page.evaluate((p) => window.__unkneel.ctx.settings.set('quality', p), pick);
     await sleep(3000);
   }
-  const pendingAtPlay = await page.evaluate(() => window.__bl.ctx.engine.getQuality().pending);
+  const pendingAtPlay = await page.evaluate(() => window.__unkneel.ctx.engine.getQuality().pending);
   const cdp = profiling ? await page.context().newCDPSession(page) : null;
   if (cdp) {
     await cdp.send('Profiler.enable');
@@ -104,7 +104,7 @@ try {
     }
     profileLines = [...incl.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, v]) => `  ${v.toFixed(1).padStart(7)} ms  ${k}`);
   }
-  if (pick !== 'none') await page.waitForFunction((p) => window.__bl.ctx.engine.getQuality().preset === p, pick, { timeout: 300000, polling: 250 }).catch(() => {});
+  if (pick !== 'none') await page.waitForFunction((p) => window.__unkneel.ctx.engine.getQuality().preset === p, pick, { timeout: 300000, polling: 250 }).catch(() => {});
   await sleep(3000);
   const r = await page.evaluate(() => {
     const H = window.__x;

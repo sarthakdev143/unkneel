@@ -66,8 +66,8 @@ try {
   url.searchParams.set('mute', '1');
   url.searchParams.set('quality', 'low');
   await page.goto(url.href, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction('window.__bl && typeof window.__bl.commands === "function" && window.__bl.commands().includes("core.simprobe")', null, { timeout: 120000, polling: 250 });
-  remote = await page.evaluate(([id, n]) => window.__bl.exec('core.simprobe', id, n), [mapId, ticks]);
+  await page.waitForFunction('window.__unkneel && typeof window.__unkneel.commands === "function" && window.__unkneel.commands().includes("core.simprobe")', null, { timeout: 120000, polling: 250 });
+  remote = await page.evaluate(([id, n]) => window.__unkneel.exec('core.simprobe', id, n), [mapId, ticks]);
   agent = await page.evaluate('navigator.userAgent');
 } catch (err) {
   console.error(`simparity: the browser run failed: ${err.message}`);

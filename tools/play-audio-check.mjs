@@ -138,10 +138,10 @@ try {
   await page.goto(URL_TO_OPEN, { waitUntil: 'load', timeout: 180000 });
 
   // The game's own debug hooks: the audio commands live there.
-  await page.waitForFunction(() => !!window.__bl, null, { timeout: 240000, polling: 250 });
+  await page.waitForFunction(() => !!window.__unkneel, null, { timeout: 240000, polling: 250 });
   await page.waitForFunction(() => {
     try {
-      window.__bl.exec('audio.stats');
+      window.__unkneel.exec('audio.stats');
       return true;
     } catch (e) {
       return false;
@@ -149,7 +149,7 @@ try {
   }, null, { timeout: 240000, polling: 500 });
 
   // Before any click: the sound is not on. The browser's rule, left in force.
-  const before = await page.evaluate(() => window.__bl.exec('audio.stats'));
+  const before = await page.evaluate(() => window.__unkneel.exec('audio.stats'));
   report.states.before = { state: before.state, running: before.running, unlocked: before.unlocked };
   console.log('before the click: ' + JSON.stringify(report.states.before));
   if (before.running) fail('the sound was already running before any click: the check is not testing the click');
@@ -170,13 +170,13 @@ try {
     await sleep(500);
     running = await page.evaluate(() => {
       try {
-        return !!window.__bl.exec('audio.stats').running;
+        return !!window.__unkneel.exec('audio.stats').running;
       } catch (e) {
         return false;
       }
     });
   }
-  const after = await page.evaluate(() => window.__bl.exec('audio.stats'));
+  const after = await page.evaluate(() => window.__unkneel.exec('audio.stats'));
   report.states.after = { state: after.state, running: after.running, unlocked: after.unlocked };
   console.log('after the click: ' + JSON.stringify(report.states.after));
   if (!running) fail('the sound did not start on the click (the context is not running)');
@@ -187,7 +187,7 @@ try {
     await sleep(500);
     state = await page.evaluate(() => {
       try {
-        return String(window.__bl.state());
+        return String(window.__unkneel.state());
       } catch (e) {
         return '';
       }
@@ -201,7 +201,7 @@ try {
   for (let i = 0; i < 180; i++) {
     samples = await page.evaluate(() => {
       try {
-        return window.__bl.exec('audio.stats').samples;
+        return window.__unkneel.exec('audio.stats').samples;
       } catch (e) {
         return null;
       }
@@ -245,7 +245,7 @@ try {
     if (!locked) console.log('  (skipped: the shot needs the mouse; run it headed, or with --require-shot to make it a failure)');
     await sleep(600); // the press that lands the lock is never a shot
     const ammo = async () => page.evaluate(() => {
-      const s = window.__bl?.ctx?.game?.getLocalState?.();
+      const s = window.__unkneel?.ctx?.game?.getLocalState?.();
       if (!s) return null;
       if (Array.isArray(s.ammo)) return s.ammo[0];
       if (typeof s.ammo === 'number') return s.ammo;
@@ -271,7 +271,7 @@ try {
   }
   const voices = await page.evaluate(() => {
     try {
-      return window.__bl.exec('audio.voices');
+      return window.__unkneel.exec('audio.voices');
     } catch (e) {
       return null;
     }

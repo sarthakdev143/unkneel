@@ -722,13 +722,13 @@ New UI sound ids `xp`, `levelup`, `unlock` and `complete` go into:
   - Run `PORT=<port> DATA_DIR=<tmp> node server/index.js` and vite.
   - Run `tools/shot.mjs` on `http://localhost:<vport>/?devlogin=Tester&botplay=1&mute=1&quality=low` with `--timeout=600000` and an `--eval` that does four things:
     1. Waits for `ctx.game.getProfile()?.kind === 'account'`.
-    2. Emits `UI_CREATE_ROOM { name: 'Tester', settings: { mode: 'tdm', scoreLimit: 25, timeLimit: 5, botCount: 5, isPublic: true } }`, then `UI_START_MATCH`, through `window.__bl.ctx.events`.
+    2. Emits `UI_CREATE_ROOM { name: 'Tester', settings: { mode: 'tdm', scoreLimit: 25, timeLimit: 5, botCount: 5, isPublic: true } }`, then `UI_START_MATCH`, through `window.__unkneel.ctx.events`.
     3. Waits for `ctx.app.getState() === 'postmatch'` and a non-null `ctx.game.getProgress()`.
     4. Waits until the state leaves `postmatch` for `loading`: the 8 s requeue of a public room.
   - The eval then returns the JSON `{ errors, progress, profile, states }`.
   - Shoot one more PNG while the post-match screen is up.
   - Expected:
-    - `window.__bl.errors` is empty;
+    - `window.__unkneel.errors` is empty;
     - `progress.lines` is non-empty and `xpAfter > xpBefore`;
     - the state goes `postmatch` → `loading` without passing through `lobby`;
     - the database lists the `dev:tester` account with `xp > 0`.

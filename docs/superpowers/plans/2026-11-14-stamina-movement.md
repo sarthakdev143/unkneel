@@ -501,7 +501,7 @@ Removing `tacCharge` is atomic. The sim, every reader (client tac request, bots)
   - Run `PORT=<port> node server/index.js` and vite.
   - Run the PLAY command from CONTRACT 12, with `bots=5&botplay=1`.
   - Expected:
-    - `window.__bl.errors` is empty;
+    - `window.__unkneel.errors` is empty;
     - the netcode counters show no corrections beyond joins, deaths and respawns;
     - the score shows a played match.
   - Stop both servers.

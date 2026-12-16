@@ -89,7 +89,7 @@
 //   air). Every colliding prop must keep its solid vertices within 3 cm of its boxes and fill
 //   them as far as its silhouette allows. Geometry that by the catalogue does not collide (the
 //   crown of a tree, a crane's girders, a canopy) or is small dressing (a mug) goes inside
-//   kit.nonSolid(). A mismatch is reported: window.__bl.exec('environment.fit') in the app, the
+//   kit.nonSolid(). A mismatch is reported: window.__unkneel.exec('environment.fit') in the app, the
 //   note the viewer logs, and tests/environment-props.test.js.
 // * Nothing is a plain box: bevel the edges that catch light (5 - 15 mm reads well), build boards
 //   as boards, add the bolts, bands, hinges and handles a real one has.

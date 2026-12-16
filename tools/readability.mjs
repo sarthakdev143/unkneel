@@ -47,11 +47,11 @@ for (const map of MAPS) {
   page.on('pageerror', (e) => console.log('[pageerror]', e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) console.log('[console]', m.text().slice(0, 400)); });
   await page.goto(`${BASE}/?offline=1&map=${map}&dummies=11&mute=1&nohud=1&quality=${QUALITY}${EXTRA}`);
-  await page.waitForFunction(() => window.__bl?.ready, null, { timeout: 240000, polling: 500 });
-  if (HIGHLIGHT) await page.evaluate((v) => window.__bl.ctx.settings.set('enemyHighlight', v), HIGHLIGHT);
+  await page.waitForFunction(() => window.__unkneel?.ready, null, { timeout: 240000, polling: 500 });
+  if (HIGHLIGHT) await page.evaluate((v) => window.__unkneel.ctx.settings.set('enemyHighlight', v), HIGHLIGHT);
   await page.waitForTimeout(2500);
   const spots = await page.evaluate(({ ranges, per }) => {
-    const ctx = window.__bl.ctx;
+    const ctx = window.__unkneel.ctx;
     const w = ctx.world;
     const hit = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, solid: -1, surface: 0 };
     const enemies = ctx.game.getRemotePlayers().filter((v) => v.alive && v.enemy).slice(0, per);
@@ -97,17 +97,17 @@ for (const map of MAPS) {
   });
   let n = 0;
   for (const s of spots) {
-    await page.evaluate((p) => window.__bl.teleport(p.x, p.y, p.z, p.yawDeg, p.pitchDeg), s);
+    await page.evaluate((p) => window.__unkneel.teleport(p.x, p.y, p.z, p.yawDeg, p.pitchDeg), s);
     await page.waitForTimeout(700);
     await page.evaluate(() => window.__hold());
     await page.waitForTimeout(50);
     const m = await page.evaluate((targetId) => {
-      const ctx = window.__bl.ctx;
+      const ctx = window.__unkneel.ctx;
       const engine = ctx.engine;
       const renderer = engine.renderer;
       const gl = renderer.getContext();
       const scene = engine.scene;
-      window.__bl.app.frame(performance.now());
+      window.__unkneel.app.frame(performance.now());
       const w = gl.drawingBufferWidth;
       const h = gl.drawingBufferHeight;
       const read = () => { renderer.setRenderTarget(null); const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };

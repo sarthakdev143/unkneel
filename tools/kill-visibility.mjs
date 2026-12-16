@@ -45,11 +45,11 @@ page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 const url = `${BASE}/?autoplay=1&botplay=1&map=${MAP}&bots=7&mute=1&quality=${QUALITY}`;
 console.log(url);
 await page.goto(url);
-await page.waitForFunction(() => window.__bl?.ready && window.__bl.ctx?.game?.getLocalId?.(), null, { timeout: 300000, polling: 500 });
+await page.waitForFunction(() => window.__unkneel?.ready && window.__unkneel.ctx?.game?.getLocalId?.(), null, { timeout: 300000, polling: 500 });
 await page.waitForTimeout(3000);
 
 await page.evaluate(() => {
-  const ctx = window.__bl.ctx;
+  const ctx = window.__unkneel.ctx;
   const engine = ctx.engine;
   const renderer = engine.renderer;
   const cam = engine.camera;
@@ -186,7 +186,7 @@ let seen = 0;
 let lastState = '';
 while (Date.now() < until) {
   await page.waitForTimeout(4000);
-  const d = await page.evaluate(() => ({ kills: window.__kills.map(({ png, ...r }) => ({ ...r, png: !!png })), stats: window.__stats, state: window.__bl.state() }));
+  const d = await page.evaluate(() => ({ kills: window.__kills.map(({ png, ...r }) => ({ ...r, png: !!png })), stats: window.__stats, state: window.__unkneel.state() }));
   for (const r of d.kills.slice(seen)) {
     seen++;
     console.log(`${LABEL} ${MAP} kill ${seen}: ${r.killer} -> ${r.victim}${r.local ? ' (local ' + r.local + ')' : ''} ${r.cause} ${typeof r.dist === 'number' ? r.dist.toFixed(1) : '?'} m  silhouette ${r.sil} px, visible ${r.vis} px  los ${r.los} sight ${r.sight}${r.png ? '  [shot]' : ''}`);

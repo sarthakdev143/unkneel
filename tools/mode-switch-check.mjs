@@ -343,7 +343,7 @@ const base = `http://127.0.0.1:${PORT}/`;
       }
       check('graveyard: wave 1 spawns the dead', active > 0, `${active} active`);
       const rigsVisible = await page.waitForFunction(() => {
-        const horde = window.__bl?.ctx.characters?._zombieScene()?.object;
+        const horde = window.__unkneel?.ctx.characters?._zombieScene()?.object;
         return horde?.visible && horde.children.some((o) => o.visible && !!o.getObjectByName('zombie-body'));
       }, null, { timeout: 15000 }).then(() => true, () => false);
       check('graveyard: the first match draws skinned enemies from the live horde', rigsVisible);

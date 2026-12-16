@@ -77,7 +77,7 @@ Any owner may add private dev harness pages under its own source folder in a `de
 `client/public/brand/` it shares with the shell and the favicon), the `App` state machine, the main loop and frame order, building `ctx`
 (`ctx.events = createEventBus()` from `shared/events.js`), loading and supervising subsystems,
 persisted settings, keyboard / mouse / pointer-lock input and its mapping to `BUTTON` bits, URL
-params, `window.__bl`, the asset viewer, `mockGame` and dev harness pages, `tools/dev.mjs`. Loads
+params, `window.__unkneel`, the asset viewer, `mockGame` and dev harness pages, `tools/dev.mjs`. Loads
 fonts and style sheets in `main.js` (10.3). MUST NOT: contain gameplay rules, touch three.js scene
 content (one exception: the fallback camera of 7.6 when `ctx.game` is null), open sockets, render
 UI other than the boot splash and the dev overlay (`#layer-dev`), or edit `shared/events.js`.
@@ -347,7 +347,7 @@ Rule: a stamp named `…At`, `until` or `time` is server ms; a field named `…T
 - **Pooled payloads:** objects handed to you by `ctx.game` getters or as the payload of a bus
   event may be reused by their producer after your handler returns. Copy the numbers you need;
   never keep the reference.
-- Errors: a subsystem method that throws is caught by `app`, logged to `window.__bl.errors`, and
+- Errors: a subsystem method that throws is caught by `app`, logged to `window.__unkneel.errors`, and
   the app keeps running. Do not swallow your own errors silently; do not `alert`.
 - Player-visible text is English, upper-case for labels, no emoji, no placeholder copy.
 
@@ -6059,7 +6059,7 @@ errors: Array<{ time, source, message, stack }>
 reportError(source: string, err)
 stats() -> { fps, frameMs, drawCalls, triangles, textures, geometries, ping, players, lensCalls }
      // lensCalls: engine.getStats().lensCalls (the scope lens's world pass, 0 without a lens); the dev overlay adds "+N lens" after the calls
-registerCommand(name: string, fn: (...args) => any)        // callable as window.__bl.exec(name, ...args)
+registerCommand(name: string, fn: (...args) => any)        // callable as window.__unkneel.exec(name, ...args)
 log(...args)                                               // console.debug unless params.debug
 frame: FrameInfo                                           // the reused object of the current frame (7.2)
 ```
@@ -8710,10 +8710,10 @@ invalid values are treated as absent. "Applied by" names the one module that act
 | `debug=1` | Verbose logging, error toasts, dev overlay in `#layer-dev`. | core, shell |
 | `devlogin=<name>` | Sign in as the local test account `<name>` (cleaned with `sanitizeName`, else `null`): after the first `NET_STATUS open`, `game` POSTs `/api/auth/dev` once, only when `welcome.accounts.dev` is true (6.7). | game |
 
-### 11.2 `window.__bl` (installed by `core/debug.js`)
+### 11.2 `window.__unkneel` (installed by `core/debug.js`)
 
 ```js
-window.__bl = {
+window.__unkneel = {
   app, ctx,
   ready,                 // true once the app state is 'live' and the first frame of it has rendered
   state(),               // current AppState
@@ -8726,7 +8726,7 @@ window.__bl = {
 }
 ```
 
-`window.__bl` is installed only in a dev build or on a loopback host (`localhost`, `127.0.0.1`, `::1`): a production build served from any public or LAN hostname never installs it, and the CI checks drive a production build on localhost.
+`window.__unkneel` is installed only in a dev build or on a loopback host (`localhost`, `127.0.0.1`, `::1`): a production build served from any public or LAN hostname never installs it, and the CI checks drive a production build on localhost.
 
 Modules SHOULD register commands for manual effect checks, named `<owner>.<verb>` (examples:
 `fx.explode x y z`, `audio.play id`, `hud.killfeed`, `shell.toast text`). Two commands are part
@@ -8997,7 +8997,7 @@ Lines in `tools/shot.mjs` output that are **not** failures: the Vite dev server 
 open page whenever any owner saves a file under `shared/` or a file your page imports, which
 shows up as `[requestfailed] … net::ERR_ABORTED` and as a repeated `VIEWER READY`. A
 `[pageerror]`, a `VIEWER ERROR`, a non-zero exit code, an `[http 404]` or `[http 500]` line, or
-an entry in `window.__bl.errors` is a failure.
+an entry in `window.__unkneel.errors` is a failure.
 
 Common building blocks:
 
@@ -9034,8 +9034,8 @@ node tools/simparity.mjs --url=http://localhost:<port>/ --map=<id>
 #      so the eval itself waits). Start `PORT=<your PORT> node server/index.js &` first; stop
 #      both servers afterwards.
 node tools/shot.mjs "http://localhost:<port>/?autoplay=1&map=testrange&mode=tdm&bots=5&botplay=1&mute=1&quality=low" .shots/<owner>/play.png \
-  --waitFor="window.__bl && window.__bl.ready" --wait=500 --timeout=120000 \
-  --eval="new Promise((done) => setTimeout(() => done(JSON.stringify({ errors: window.__bl.errors, stats: window.__bl.stats(), net: window.__bl.exec('game.netstats'), scores: window.__bl.ctx.game.getTeamScores() })), 20000))"
+  --waitFor="window.__unkneel && window.__unkneel.ready" --wait=500 --timeout=120000 \
+  --eval="new Promise((done) => setTimeout(() => done(JSON.stringify({ errors: window.__unkneel.errors, stats: window.__unkneel.stats(), net: window.__unkneel.exec('game.netstats'), scores: window.__unkneel.ctx.game.getTeamScores() })), 20000))"
 ```
 
 Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar.
@@ -9065,11 +9065,11 @@ Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar
 
 | Owner | S | B entry | T | V / other |
 |---|---|---|---|---|
-| core | `client/src/core client/dev` + `node --check tools/dev.mjs client/src/main.js client/src/app.js` | `client/src/main.js` | `tests/core-*.test.js` (settings validation incl. `reset()` keeping callsign / loadout, params parsing incl. `cam` in radians, the app state machine and `loadWorld` serialisation of 7.1 / 7.4 against fake subsystems) | shot of `/` (menu; works with every peer missing: errors are shown, not thrown) and of `/dev/viewer.html?asset=prop:crate_wood_m`; `/?map=testrange&cam=0,6,14,0,-20&mute=1` shows the world (no netplay needed); `/?offline=1&map=testrange` reaches `window.__bl.ready`; recipes PLAY and PAR |
+| core | `client/src/core client/dev` + `node --check tools/dev.mjs client/src/main.js client/src/app.js` | `client/src/main.js` | `tests/core-*.test.js` (settings validation incl. `reset()` keeping callsign / loadout, params parsing incl. `cam` in radians, the app state machine and `loadWorld` serialisation of 7.1 / 7.4 against fake subsystems) | shot of `/` (menu; works with every peer missing: errors are shown, not thrown) and of `/dev/viewer.html?asset=prop:crate_wood_m`; `/?map=testrange&cam=0,6,14,0,-20&mute=1` shows the world (no netplay needed); `/?offline=1&map=testrange` reaches `window.__unkneel.ready`; recipes PLAY and PAR |
 | sim | `shared/sim` | — | `tests/sim-*.test.js`: determinism (same cmds → identical states), collision / step-up / **ground snap: walking and sprinting down the testrange stairs and ramp never clears `onGround` and never sets `out.landed`** / slide / fall damage, raycast and `traceBullet` (wood wall passes, concrete stops, crate prop passes for the shotgun), every weapon rule of 5.3 including: one FIRE tap while sprinting gives exactly one shot `sprintOutTime` later for all 8 weapons and sprint resumes afterwards; one press during `SHELL_LOOP` gives exactly one shot after `SHELL_END`; `adsIn` / `adsOut` always pair; `subTick` keeps a held burst on the `fireInterval` grid; `rayVsPlayer` zones; no stray `PlayerState` fields. The existing `tests/shared-*.test.js` must still pass (among them `shared-determinism`: no engine-dependent `Math` on the simulation path) | `node -e "import('./shared/sim/playerSim.js')"`; recipe SIM; recipe PAR after any change |
 | server | `server` (excluding `server/bots`) + `node --check tools/botclient.mjs` | — | `tests/server-*.test.js`: room lifecycle, host promotion, settings validation (a room on `testrange` is accepted after a non-dev map was registered), join during `POST` gets no `matchStart`, an in-process match with stub brains running 60 simulated seconds, **clock**: after a simulated 500 ms stall `pump(t)` leaves `t − match.time < TICK_MS`; **input**: a 3-tick starve while LETHAL / FIRE / ADS are held causes no throw, no second shot and no ADS drop; 180 cmds/s are simulated at ≤ 1.05 steps per tick; a `seq` gap is rejected and re-based; a cold `{"t":"input"}` frame is refused; **respawn**: die on slot 1 → no `switchStart` in the first second after the spawn; spawn protection blocks frag damage; `matchEnd` is sent after the snapshot carrying the last kill; lag-comp history (shot and melee); snapshot encode / decode. Combat tests fabricate a `ShotAction` and call `resolveShot` directly. `tests/integration-botmatch.test.js`: real bots on `testrange`, 60 simulated seconds, at least one kill, no exception, no NaN (skips only while `server/bots/index.js` is absent) | `PORT=<port> node server/index.js &` then `curl -s localhost:<port>/healthz`; `node tools/botclient.mjs --url=ws://localhost:<port>/ws --n=4 --seconds=10`; kill by port. `README.md` commands are run once as written |
 | bots | `server/bots` | — | `tests/bots-*.test.js`: nav grid on `testrange` connects every spawn pair and agrees with `spawnReachability`, `prepareBots` returns within 2 ms, a brain against a fake `BotMatchApi` never returns NaN and never fires without `canSee`, think time budget; `tests/bots-sight.test.js`: in a real `Match`, a bot never picks up an enemy hidden by sight blockers alone, aims only at the parts of one partly in view, and turns to the gunfire of a hidden one without shooting | — |
-| netplay | `client/src/net client/src/game` | `client/src/game/index.js` and `client/src/net/index.js` | `tests/netplay-*.test.js`: interpolation buffer incl. the adaptive `interpDelay`, the death / respawn rules for `RemotePlayerView.alive`, reconciliation (replay equals straight run), dead cmds carry `buttons 0 / slot 0`, the leave sequence order of 8.6, clock sync filter, no reconnect after close 4001 / 4008 (pure logic files must import without a DOM) | `/?offline=1&map=testrange&dummies=4&mute=1` → `--waitFor="window.__bl && window.__bl.ready"`; recipe PLAY, where `game.netstats` must show corrections only for the join, deaths and respawns (a healthy local run: about 5 in 1500 reconciles, none naming `x`, `z`, `vx` or `vz` alone); recipe PAR |
+| netplay | `client/src/net client/src/game` | `client/src/game/index.js` and `client/src/net/index.js` | `tests/netplay-*.test.js`: interpolation buffer incl. the adaptive `interpDelay`, the death / respawn rules for `RemotePlayerView.alive`, reconciliation (replay equals straight run), dead cmds carry `buttons 0 / slot 0`, the leave sequence order of 8.6, clock sync filter, no reconnect after close 4001 / 4008 (pure logic files must import without a DOM) | `/?offline=1&map=testrange&dummies=4&mute=1` → `--waitFor="window.__unkneel && window.__unkneel.ready"`; recipe PLAY, where `game.netstats` must show corrections only for the join, deaths and respawns (a healthy local run: about 5 in 1500 reconciles, none naming `x`, `z`, `vx` or `vz` alone); recipe PAR |
 | engine | `client/src/render` | `client/src/render/index.js` | — | own harness `client/src/render/dev/harness.html` (sky, sun shadow, a few test meshes, every `screenFx` call) → shots per quality preset |
 | materials | `client/src/materials` | `client/src/materials/index.js` | `tests/materials-*.test.js` (catalogue coverage: every `SURFACE_IDS` entry and finish id resolves) | V `material:<id>` for all 20 surfaces + finishes (a contact sheet is fine) |
 | environment | `client/src/world` | `client/src/world/index.js` | `tests/environment-*.test.js` (every `PROP_IDS` entry has a builder — pure registry check; a cancelled `buildMap` resolves `null` if the builder imports under Node) | V `prop:<id>` for every prop, `map:testrange` from 3 camera poses (`cam=`) |

@@ -74,7 +74,7 @@ try {
       export const injectQuery = (u) => u; export class ErrorOverlay {}`,
   }));
   await page.goto(url, { waitUntil: 'load', timeout: 120000 });
-  if (app) await page.waitForFunction('window.__bl && window.__bl.ready', null, { timeout: 600000, polling: 250 });
+  if (app) await page.waitForFunction('window.__unkneel && window.__unkneel.ready', null, { timeout: 600000, polling: 250 });
   else {
     await page.waitForFunction('window.__viewer && (window.__viewer.ready || window.__viewer.error)', null, { timeout: 600000, polling: 250 });
     if (await page.evaluate('window.__viewer.error')) failed = true;
@@ -85,7 +85,7 @@ try {
     requestAnimationFrame(step);
   }), n);
   if (app) {
-    console.log(`STATS ${JSON.stringify(await page.evaluate("window.__bl.exec('environment.stats')"))}`);
+    console.log(`STATS ${JSON.stringify(await page.evaluate("window.__unkneel.exec('environment.stats')"))}`);
     await page.evaluate(() => {
       for (const id of ['layer-shell', 'layer-hud', 'layer-overlay', 'layer-dev']) {
         const el = document.getElementById(id);
@@ -95,14 +95,14 @@ try {
     for (const pose of poseList) {
       const [name, coords] = pose.split(':');
       const [x, y, z, yaw, pitch] = coords.split(',').map(Number);
-      await page.evaluate((p) => window.__bl.ctx.game.setFreeCamera({ x: p[0], y: p[1], z: p[2], yaw: (p[3] * Math.PI) / 180, pitch: (p[4] * Math.PI) / 180 }), [x, y, z, yaw, pitch]);
+      await page.evaluate((p) => window.__unkneel.ctx.game.setFreeCamera({ x: p[0], y: p[1], z: p[2], yaw: (p[3] * Math.PI) / 180, pitch: (p[4] * Math.PI) / 180 }), [x, y, z, yaw, pitch]);
       await frames(4);
-      const info = await page.evaluate(() => ({ stats: window.__bl.ctx.engine.getStats(), errors: window.__bl.errors.length, sky: window.__bl.ctx.environment.getSkyVisibility(window.__bl.ctx.engine.camera.position.x, window.__bl.ctx.engine.camera.position.y, window.__bl.ctx.engine.camera.position.z) }));
+      const info = await page.evaluate(() => ({ stats: window.__unkneel.ctx.engine.getStats(), errors: window.__unkneel.errors.length, sky: window.__unkneel.ctx.environment.getSkyVisibility(window.__unkneel.ctx.engine.camera.position.x, window.__unkneel.ctx.engine.camera.position.y, window.__unkneel.ctx.engine.camera.position.z) }));
       const file = `${out}-${name}.png`;
       await page.screenshot({ path: file });
       console.log(`SHOT ${file} ${JSON.stringify(info)}`);
     }
-    const errors = await page.evaluate(() => window.__bl.errors.map((e) => `${e.source || ''}: ${e.message || e}`).slice(0, 8));
+    const errors = await page.evaluate(() => window.__unkneel.errors.map((e) => `${e.source || ''}: ${e.message || e}`).slice(0, 8));
     console.log(`ERRORS ${JSON.stringify(errors)}`);
   } else if (props) {
     const angles = String(flags.angles || '35').split(',').map(Number);

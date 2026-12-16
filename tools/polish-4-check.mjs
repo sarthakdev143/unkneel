@@ -57,7 +57,7 @@ const SEASONED = () => {
 /** In the page: the UI sounds asked for, and a hand that freezes (and thaws) the page's own animations. */
 function hooks() {
   const P = (window.__p4 = { frozen: [], sounds: [] });
-  window.__bl.ctx.events.on('ui:sound', (p) => P.sounds.push(p.id));
+  window.__unkneel.ctx.events.on('ui:sound', (p) => P.sounds.push(p.id));
   P.take = () => P.sounds.splice(0);
   /** Freezes the running animations of `selector` (its `pseudo` element's, if given) `at` ms in. */
   P.freeze = (selector, pseudo, at) =>
@@ -88,7 +88,7 @@ const browser = await chromium.launch({
   headless: true,
   args: ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--mute-audio', `--window-size=${VIEW.width},${VIEW.height}`, '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
 });
-const waitState = (page, states, ms = 180000) => page.waitForFunction((s) => s.includes(window.__bl?.ctx?.app?.getState?.()), states, { timeout: ms, polling: 100 });
+const waitState = (page, states, ms = 180000) => page.waitForFunction((s) => s.includes(window.__unkneel?.ctx?.app?.getState?.()), states, { timeout: ms, polling: 100 });
 const center = async (page, selector) => {
   const b = await page.locator(selector).first().boundingBox();
   if (!b) throw new Error(`${selector}: not on screen`);
@@ -124,7 +124,7 @@ async function run() {
   try {
     await page.goto(`http://127.0.0.1:${PORT}/?quality=${QUALITY}`);
     await waitState(page, ['menu']);
-    await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000, polling: 200 });
+    await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000, polling: 200 });
     await sleep(2000);
     await page.evaluate(hooks);
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 86, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
@@ -209,14 +209,14 @@ async function run() {
     // --------------------------------------------------------- the match, Pause ---
     await page.click('[data-id="play"]');
     await waitState(page, ['live']);
-    const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+    const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
     const match = server.rooms.get(code)?.match;
     if (!match) throw new Error('no match on the server');
     for (const p of match.players.values()) if (p.brain) p.brain = IDLE_BRAIN;
     await sleep(2500);
     await take(page);
     t0 = Date.now();
-    await page.evaluate(() => window.__bl.ctx.events.emit('input:action', { action: 'pause', down: true }));
+    await page.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'pause', down: true }));
     await page.waitForSelector('.sh-pause__item', { state: 'visible', timeout: 5000 });
     await sleep(900);
     const opened = await take(page);
@@ -260,7 +260,7 @@ async function run() {
     // The viewer's progress (levels 13 to 15, two unlocks) in place of the server's, which has none.
     const progress = makeProgress({});
     await page.evaluate((p) => {
-      window.__bl.ctx.game.getProgress = () => p;
+      window.__unkneel.ctx.game.getProgress = () => p;
     }, progress);
     if (match.phase !== PHASE.LIVE) throw new Error('the match is not live');
     endMatchNow(match);
@@ -331,7 +331,7 @@ async function lobbyRun() {
   try {
     await page.goto(`http://127.0.0.1:${PORT}/?quality=${QUALITY}`);
     await waitState(page, ['menu']);
-    await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000, polling: 200 });
+    await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000, polling: 200 });
     await sleep(1500);
     await page.evaluate(hooks);
     await page.click('[data-id="private"]');

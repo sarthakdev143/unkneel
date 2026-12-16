@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // First-person clips at real speed (offline practice): the page's loop is stopped and frames are
-// stepped at exactly 1/60 s through __bl.app.frame, with a screenshot after each kept frame, so the
+// stepped at exactly 1/60 s through __unkneel.app.frame, with a screenshot after each kept frame, so the
 // clip plays at real speed whatever the capture costs. Buttons follow a script (SCRIPTS below:
 // scope, scopefire, lean, leanads, leanfire, leanmove). Writes the frames, log.json (ADS progress
 // and lean per frame) and clip.mp4 (ffmpeg).
@@ -52,11 +52,11 @@ page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 const url = `${BASE}/?offline=1&map=${MAP}&dummies=${DUMMIES}&mute=1&quality=${QUALITY}${EXTRA ? `&${EXTRA}` : ''}`;
 console.log(url);
 await page.goto(url);
-await page.waitForFunction(() => window.__bl?.ready, null, { timeout: 240000, polling: 500 });
+await page.waitForFunction(() => window.__unkneel?.ready, null, { timeout: 240000, polling: 500 });
 await page.evaluate(() => {
   window.__fp = { buttons: 0, slot: 0, dx: 0, dy: 0 };
   const out = { buttons: 0, dx: 0, dy: 0, slot: 0 };
-  window.__bl.ctx.input.setOverride(() => {
+  window.__unkneel.ctx.input.setOverride(() => {
     out.buttons = window.__fp.buttons;
     out.slot = window.__fp.slot;
     out.dx = window.__fp.dx;
@@ -67,14 +67,14 @@ await page.evaluate(() => {
   });
 });
 const primary = WEAPON === 'p9' || WEAPON === 'judge' ? 'kr7' : WEAPON;
-await page.evaluate((p) => window.__bl.ctx.events.emit('ui:setloadout', { loadout: { primary: p, secondary: 'p9', tactical: 'flash' } }), primary);
+await page.evaluate((p) => window.__unkneel.ctx.events.emit('ui:setloadout', { loadout: { primary: p, secondary: 'p9', tactical: 'flash' } }), primary);
 const deadline = Date.now() + 60000;
 while (Date.now() < deadline) {
-  const ok = await page.evaluate((p) => { const s = window.__bl.ctx.game.getLocalState(); return s.weapons[0] === p && s.switchTimer <= 0 && s.equipPhase === 0; }, primary);
+  const ok = await page.evaluate((p) => { const s = window.__unkneel.ctx.game.getLocalState(); return s.weapons[0] === p && s.switchTimer <= 0 && s.equipPhase === 0; }, primary);
   if (ok) break;
   await page.waitForTimeout(200);
 }
-if (POSE) await page.evaluate((p) => window.__bl.teleport(...p), POSE);
+if (POSE) await page.evaluate((p) => window.__unkneel.teleport(...p), POSE);
 await page.waitForTimeout(1500);
 
 // Stop the page's own loop; from here frames are stepped.
@@ -89,9 +89,9 @@ await page.waitForTimeout(200);
 const step = (n) => page.evaluate(([n, dt]) => {
   for (let i = 0; i < n; i++) {
     window.__vt += dt;
-    window.__bl.app.frame(window.__vt);
+    window.__unkneel.app.frame(window.__vt);
   }
-  const s = window.__bl.ctx.game.getLocalState();
+  const s = window.__unkneel.ctx.game.getLocalState();
   return { ads: s.adsProgress, lean: s.lean };
 }, [n, 1000 / 60]);
 // Settle a few frames.

@@ -47,13 +47,13 @@ const active = () =>
     if (!a || a === document.body) return 'none';
     return a.dataset?.key || a.dataset?.row || a.dataset?.id || (a.dataset?.more ? 'more' : '') || a.getAttribute('aria-label') || a.className;
   });
-const setting = (k) => page.evaluate((key) => window.__bl.ctx.settings.get(key), k);
+const setting = (k) => page.evaluate((key) => window.__unkneel.ctx.settings.get(key), k);
 /** The page's tip: the selected line's one explanation. */
 const tip = () => page.evaluate(() => [...document.querySelectorAll('.sh-panels .sh-gentle__tip')].map((n) => n.textContent).join(' '));
-const panel = () => page.evaluate(() => window.__bl.ctx.shell.getPanel());
+const panel = () => page.evaluate(() => window.__unkneel.ctx.shell.getPanel());
 const head = () => page.evaluate(() => [...document.querySelectorAll('.sh-panels .sh-gentle__kicker, .sh-panels .sh-gentle__title')].map((n) => n.textContent).join(' / '));
 const open = async (name) => {
-  await page.evaluate((n) => window.__bl.exec('shell.panel', n), name);
+  await page.evaluate((n) => window.__unkneel.exec('shell.panel', n), name);
   await sleep(400);
 };
 /** The focused line stands wholly inside the rows' window. */
@@ -68,7 +68,7 @@ const inView = () =>
   });
 
 await page.goto(`${base}/?mute=1`);
-await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
 await sleep(1500);
 
 // ------------------------------------------------------------- Settings ---
@@ -237,7 +237,7 @@ await press('Enter');
 check('Enter waits for a key: "Press a key…" on the row', await page.evaluate(() => !!document.querySelector('.sh-gentle__key--listen')));
 await press('KeyX');
 await sleep(150);
-const reload = await page.evaluate(() => window.__bl.ctx.settings.get('bindings').reload);
+const reload = await page.evaluate(() => window.__unkneel.ctx.settings.get('bindings').reload);
 check('The key is bound to the second slot', JSON.stringify(reload) === '["KeyR","KeyX"]', JSON.stringify(reload));
 check('Focus stays on the row after a rebind', (await active()) === 'reload', await active());
 check('A key that does two things: the tip says so, the key in brass', /now also triggers Switch weapon/.test(await tip()) && (await page.evaluate(() => !!document.activeElement.querySelector('.sh-gentle__key--warn'))), await tip());
@@ -251,12 +251,12 @@ await pad('Escape');
 check('PAD: B cancels the wait, focus on the row', !(await page.evaluate(() => !!document.querySelector('.sh-gentle__key--listen'))) && (await active()) === 'reload', await active());
 await padA();
 await pad('ArrowDown');
-check('PAD: the d-pad never binds a key; it cancels and moves on', (await active()) === 'melee' && JSON.stringify(await page.evaluate(() => window.__bl.ctx.settings.get('bindings').reload)) === '["KeyR","KeyX"]', await active());
+check('PAD: the d-pad never binds a key; it cancels and moves on', (await active()) === 'melee' && JSON.stringify(await page.evaluate(() => window.__unkneel.ctx.settings.get('bindings').reload)) === '["KeyR","KeyX"]', await active());
 // Backspace clears the selected key.
 await press('ArrowUp');
 await press('ArrowRight');
 await press('Backspace');
-check('Backspace on a selected key clears it', JSON.stringify(await page.evaluate(() => window.__bl.ctx.settings.get('bindings').reload)) === '["KeyR"]');
+check('Backspace on a selected key clears it', JSON.stringify(await page.evaluate(() => window.__unkneel.ctx.settings.get('bindings').reload)) === '["KeyR"]');
 // Hold or toggle, in the same list.
 await page.evaluate(() => document.querySelector('.sh-modal--controls [data-key="adsToggle"]').focus());
 await press('ArrowRight');
@@ -320,20 +320,20 @@ await sleep(300);
 await page.locator('.sh-modal--settings [data-row="reload"] .sh-gentle__key').first().click();
 check('MOUSE: Settings > Controls, one click on Reload\'s key waits for a key', await page.evaluate(() => !!document.querySelector('.sh-modal--settings [data-row="reload"] .sh-gentle__key--listen')));
 await press('KeyT');
-check('MOUSE: …and the next key binds it', JSON.stringify(await page.evaluate(() => window.__bl.ctx.settings.get('bindings').reload)) === '["KeyT"]');
+check('MOUSE: …and the next key binds it', JSON.stringify(await page.evaluate(() => window.__unkneel.ctx.settings.get('bindings').reload)) === '["KeyT"]');
 await press('Escape');
 await press('Escape');
 await open('controls');
 await page.locator('.sh-modal--controls [data-row="swap"] .sh-gentle__key').first().click();
 check('MOUSE: one click on a key of a row lower in the list waits for a key', await page.evaluate(() => !!document.querySelector('[data-row="swap"] .sh-gentle__key--listen')));
 await press('KeyB');
-check('MOUSE: …and the next key binds it', JSON.stringify(await page.evaluate(() => window.__bl.ctx.settings.get('bindings').swap)) === '["KeyB"]');
+check('MOUSE: …and the next key binds it', JSON.stringify(await page.evaluate(() => window.__unkneel.ctx.settings.get('bindings').swap)) === '["KeyB"]');
 await press('Escape');
 
 // --------------------------------------------------------------- touch ---
 const touchFoot = await page.evaluate(() => {
   document.documentElement.dataset.input = 'touch';
-  window.__bl.exec('shell.panel', 'settings');
+  window.__unkneel.exec('shell.panel', 'settings');
   const foot = document.querySelector('.sh-modal--settings .sh-gentle__foot');
   const b = foot.querySelector('b');
   const out = foot.getBoundingClientRect().height > 0 && getComputedStyle(b).display === 'none';
@@ -352,9 +352,9 @@ check('Tapping Back closes the page', (await panel()) === null, String(await pan
   const tp = await ctxTouch.newPage();
   tp.on('pageerror', (e) => errors.push(e.message));
   await tp.goto(`${base}/?mute=1&touch=1`);
-  await tp.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+  await tp.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
   await sleep(1200);
-  await tp.evaluate(() => window.__bl.exec('shell.panel', 'settings'));
+  await tp.evaluate(() => window.__unkneel.exec('shell.panel', 'settings'));
   await sleep(400);
   const tap = async (sel, text) => {
     const loc = text ? tp.locator(sel, { hasText: text }) : tp.locator(sel);
@@ -364,16 +364,16 @@ check('Tapping Back closes the page', (await panel()) === null, String(await pan
   };
   await tap('.sh-gentle__item[data-id="graphics"]');
   await tap('[data-key="quality"] .sh-gentle__opt', 'Low');
-  check('TOUCH: a tap opens a category and a tap picks an option', (await tp.evaluate(() => window.__bl.ctx.settings.get('quality'))) === 'low');
+  check('TOUCH: a tap opens a category and a tap picks an option', (await tp.evaluate(() => window.__unkneel.ctx.settings.get('quality'))) === 'low');
   await tap('.sh-modal--settings .sh-gentle__foot');
   await tap('.sh-modal--settings .sh-gentle__foot');
-  check('TOUCH: Back taps out level by level', (await tp.evaluate(() => window.__bl.ctx.shell.getPanel())) === null);
+  check('TOUCH: Back taps out level by level', (await tp.evaluate(() => window.__unkneel.ctx.shell.getPanel())) === null);
   await ctxTouch.close();
 }
 
 // ------------------------------------------------------------- a match ---
 await page.goto(`${base}/?mute=1&offline=1&map=drydock&dummies=2&quality=low`);
-await page.waitForFunction(() => ['live', 'preround'].includes(window.__bl?.ctx?.app?.getState?.()), null, { timeout: 120000 });
+await page.waitForFunction(() => ['live', 'preround'].includes(window.__unkneel?.ctx?.app?.getState?.()), null, { timeout: 120000 });
 await sleep(1500);
 await open('pause');
 await page.evaluate(() => [...document.querySelectorAll('.sh-pause__item')].find((b) => /settings/i.test(b.textContent)).focus());

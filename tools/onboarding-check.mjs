@@ -67,8 +67,8 @@ try {
     shotN++;
     await page.screenshot({ path: resolve(SHOTS, `${String(shotN).padStart(2, '0')}-${name}.png`) });
   };
-  const state = () => page.evaluate(() => window.__bl.ctx.app.getState());
-  const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__bl.ctx.app.getState()), list, { timeout, polling: 100 });
+  const state = () => page.evaluate(() => window.__unkneel.ctx.app.getState());
+  const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel.ctx.app.getState()), list, { timeout, polling: 100 });
   const prompt = () => page.evaluate(() => {
     const el = document.querySelector('.hud-guide');
     if (!el || !el.classList.contains('is-on')) return '';
@@ -96,23 +96,23 @@ try {
     }
     return false;
   };
-  const roomOfPage = () => page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+  const roomOfPage = () => page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const me = async () => {
     const code = await roomOfPage();
     const room = rooms.get(code);
-    const id = await page.evaluate(() => window.__bl.ctx.game.getLocalId());
+    const id = await page.evaluate(() => window.__unkneel.ctx.game.getLocalId());
     return { room, match: room?.match, mp: room?.match?.players.get(id) };
   };
 
   // ------------------------------------------------------------------- Home ---
   await page.goto(`http://127.0.0.1:${PORT}/?quality=low&mute=1`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
-  await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open' && !!window.__bl.ctx.game.getProfile(), null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!window.__unkneel.ctx.game.getProfile(), null, { timeout: 60000 });
   const pulsing = await page.evaluate(() => document.querySelector('.sh-home__pulse')?.classList.contains('is-on'));
   await sleep(1150);
   await shot('home-play-pulse');
   check('Home: PLAY pulses once for a brand-new browser', !!pulsing);
-  const profile = await page.evaluate(() => window.__bl.ctx.game.getProfile());
+  const profile = await page.evaluate(() => window.__unkneel.ctx.game.getProfile());
   check('the server says this profile is new (no counted match)', profile && profile.stats.matches === 0 && !profile.degraded);
   check('the profile carries no rating (hidden)', !/rating/i.test(JSON.stringify(profile)));
 
@@ -141,9 +141,9 @@ try {
       await sleep(ms);
       await page.keyboard.up(code);
     } else {
-      await page.evaluate((b) => window.__bl.ctx.input.setOverride(() => ({ buttons: b, dx: 0, dy: 0, slot: -1 })), bits);
+      await page.evaluate((b) => window.__unkneel.ctx.input.setOverride(() => ({ buttons: b, dx: 0, dy: 0, slot: -1 })), bits);
       await sleep(ms);
-      await page.evaluate(() => window.__bl.ctx.input.setOverride(null));
+      await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     }
   };
   const mouse = async (button, ms, bits) => {
@@ -155,12 +155,12 @@ try {
       await press('', ms, bits);
     }
   };
-  await page.waitForFunction(() => window.__bl.ctx.game.getPhase() === 2, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000 });
 
   const step = async (n, name, re, act) => {
     const p = await waitPrompt(re);
     if (p) await shot(`prompt-${String(n).padStart(2, '0')}-${name}`);
-    const why = p ? '' : JSON.stringify(await page.evaluate(() => window.__bl.exec('hud.guide')));
+    const why = p ? '' : JSON.stringify(await page.evaluate(() => window.__unkneel.exec('hud.guide')));
     check(`prompt ${n}: ${name}`, !!p, p || `never showed: ${why}`);
     if (!p) return;
     await act();
@@ -183,9 +183,9 @@ try {
     if (await page.evaluate(() => document.querySelector('.hud-guide').classList.contains('is-done'))) return;
     console.log('      (synthetic mouse moves did not turn the view under the lock: the override turns it)');
     // Per frame: held until the Guide has seen the turn (a busy machine draws fewer frames).
-    await page.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: 25, dy: 0, slot: -1 })));
-    await page.waitForFunction(() => document.querySelector('.hud-guide').classList.contains('is-done') || window.__bl.exec('hud.guide')?.done.includes('look'), null, { timeout: 6000 }).catch(() => {});
-    await page.evaluate(() => window.__bl.ctx.input.setOverride(null));
+    await page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 25, dy: 0, slot: -1 })));
+    await page.waitForFunction(() => document.querySelector('.hud-guide').classList.contains('is-done') || window.__unkneel.exec('hud.guide')?.done.includes('look'), null, { timeout: 6000 }).catch(() => {});
+    await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
   });
   await step(3, 'fire', /Fire$/, () => mouse('left', 150, BUTTON.FIRE));
   await step(4, 'aim down sights', /Aim down sights$/, () => mouse('right', 700, BUTTON.ADS));
@@ -211,22 +211,22 @@ try {
   await step(7, 'sidearm', /Switch to sidearm$/, async () => {
     if (locked) await press('Digit2', 120);
     else {
-      await page.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 1 })));
+      await page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 1 })));
       await sleep(800);
-      await page.evaluate(() => window.__bl.ctx.input.setOverride(null));
+      await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     }
   });
   await step(8, 'frag', /Throw a frag$/, () => press('KeyG', 300, BUTTON.LETHAL));
 
   // Pause while the Scoreboard prompt is still to come: SKIP TIPS is offered.
   // (A synthetic Esc under the pointer lock only ends the lock in Chrome: the shell opens the Pause, as Esc does.)
-  await page.evaluate(() => window.__bl.ctx.shell.openPanel('pause'));
-  await page.waitForFunction(() => window.__bl.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000 }).catch(() => {});
+  await page.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
+  await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000 }).catch(() => {});
   await sleep(500);
   const pauseWords = await page.evaluate(() => [...document.querySelectorAll('.sh-pause__item')].map((b) => b.textContent.trim()));
   await shot('pause-skip-tips');
   check('Pause offers SKIP TIPS while tips are pending', pauseWords.includes('Skip tips'), pauseWords.join(' | '));
-  await page.evaluate(() => window.__bl.ctx.shell.closeAll());
+  await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());
   await sleep(1300);
   locked = false;
   for (let i = 0; i < 8 && !locked; i++) {
@@ -239,7 +239,7 @@ try {
   // Forty seconds into the round: the Scoreboard prompt (it may be up already).
   await step(9, 'scoreboard', /Scoreboard$/, async () => {
     if (locked) await press('Tab', 700);
-    else await page.evaluate(() => window.__bl.ctx.events.emit('input:action', { action: 'scoreboard', down: true }));
+    else await page.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: true }));
   });
 
   // A death (dealt here, through the server): the death card's own loadout line, and no prompt over it
@@ -258,11 +258,11 @@ try {
   check('dead: one loadout line, the death card\'s; no prompt over it', !dead.guide && /loadout/i.test(dead.card), JSON.stringify(dead));
   await page.keyboard.press('KeyL');
   await sleep(900);
-  if ((await page.evaluate(() => window.__bl.ctx.shell.getPanel?.())) !== 'loadout') await page.evaluate(() => window.__bl.ctx.events.emit('ui:openpanel', { panel: 'loadout' }));
+  if ((await page.evaluate(() => window.__unkneel.ctx.shell.getPanel?.())) !== 'loadout') await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:openpanel', { panel: 'loadout' }));
   await sleep(800);
   await shot('loadout-from-death');
-  await page.evaluate(() => window.__bl.ctx.shell.closeAll());
-  await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 20000 }).catch(() => {});
+  await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 20000 }).catch(() => {});
   await sleep(1300);
   locked = false;
   for (let i = 0; i < 8 && !locked; i++) {
@@ -281,7 +281,7 @@ try {
     endMatchNow(match, 50);
   }
   await waitState(['postmatch'], 30000);
-  await page.waitForFunction(() => !!window.__bl.ctx.game.getProgress?.(), null, { timeout: 15000 }).catch(() => {});
+  await page.waitForFunction(() => !!window.__unkneel.ctx.game.getProgress?.(), null, { timeout: 15000 }).catch(() => {});
   await sleep(3200);
   const ready = await page.evaluate(() => {
     const el = document.querySelector('.sh-post__ready');
@@ -289,8 +289,8 @@ try {
   });
   await shot('debrief-ready-line');
   const mine = await page.evaluate(() => {
-    const r = window.__bl.ctx.game.getResult();
-    return { mode: r.mode, row: r.rows.find((x) => x.id === window.__bl.ctx.game.getLocalId()) || null };
+    const r = window.__unkneel.ctx.game.getResult();
+    return { mode: r.mode, row: r.rows.find((x) => x.id === window.__unkneel.ctx.game.getLocalId()) || null };
   });
   const kills = landedHits(mine.row, mine.mode);
   const deaths = mine.row ? mine.row.deaths : 0;
@@ -321,7 +321,7 @@ try {
   const tiers2 = [...second.match.players.values()].filter((p) => p.room.isBot).map((p) => p.botDifficulty);
   check('the second PLAY is not guided', second.match.guided === false && second.match.matchmade === true, tiers2.join(','));
   await sleep(2500);
-  await page.waitForFunction(() => window.__bl.ctx.game.getPhase() === 2, null, { timeout: 30000 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000 }).catch(() => {});
   await sleep(4000);
   check('and teaches nothing', (await prompt()) === '');
   await shot('second-match-no-prompts');

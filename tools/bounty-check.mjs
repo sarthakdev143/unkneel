@@ -52,7 +52,7 @@ function puppet() {
 /** In the page: the aim-driver on the input override (a remote player's body at `h` m, `off` radians to the side). */
 function instrument() {
   const L = (window.__bc = { aim: null });
-  const ctx = window.__bl.ctx;
+  const ctx = window.__unkneel.ctx;
   const PER_RAD = 1 / 0.0022;
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   ctx.input.setOverride((frame) => {
@@ -80,7 +80,7 @@ function instrument() {
 /** In the page: the marker's pixels (the frame drawn with it, then without it), its state, the HUD's words. */
 async function look(pixels = true) {
   return page.evaluate(async (pixels) => {
-    const ctx = window.__bl.ctx;
+    const ctx = window.__unkneel.ctx;
     const marker = await ctx.characters.loadBountyMarker();
     const state = marker ? marker.state() : null;
     let px = -1;
@@ -120,7 +120,7 @@ async function look(pixels = true) {
     const line = document.querySelector('.hud-wanted');
     return {
       holder: ctx.game.getMostWanted(), you: ctx.game.getLocalId(), marker: state, markerPx: px, mapBrass, dial,
-      hud: window.__bl.commands().includes('hud.bounty') ? window.__bl.exec('hud.bounty') : null,
+      hud: window.__unkneel.commands().includes('hud.bounty') ? window.__unkneel.exec('hud.bounty') : null,
       view: (() => {
         const v = ctx.game.getRemotePlayer(ctx.game.getMostWanted());
         return v ? { alive: v.alive, enemy: v.enemy, flags: v.flags, x: Math.round(v.x), z: Math.round(v.z) } : null;
@@ -147,10 +147,10 @@ try {
     } catch {}
   });
   await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=tdm&bots=3&mute=1&quality=${quality}`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 240000, polling: 250 });
-  await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 60000, polling: 100 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 240000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 60000, polling: 100 });
   await page.evaluate(instrument);
-  const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+  const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const match = server.rooms.get(code)?.match;
   if (!match) throw new Error('no match on the server');
   const all = () => [...match.players.values()];
@@ -180,7 +180,7 @@ try {
   };
   // The bots fought until they became puppets: a human killed meanwhile respawns first (then it is staged).
   for (const end = Date.now() + 30000; !(human.hasEntity && human.state.alive) && Date.now() < end; ) await sleep(200);
-  await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 200 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 200 });
   for (const b of puppets.values()) {
     if (!b.player.state.alive) b.player.respawnAt = match.time;
   }
@@ -189,7 +189,7 @@ try {
   Object.assign(human.state, { x: PLAYER_AT.x, y: 0, z: PLAYER_AT.z, vx: 0, vy: 0, vz: 0, onGround: true, fallPeakY: 0, pitch: 0 });
   await sleep(1500);
   const setAim = (aim) => page.evaluate((a) => (window.__bc.aim = a), aim);
-  const holderIs = (id, ms = 30000) => page.waitForFunction((x) => window.__bl.ctx.game.getMostWanted() === x, id, { timeout: ms, polling: 100 });
+  const holderIs = (id, ms = 30000) => page.waitForFunction((x) => window.__unkneel.ctx.game.getMostWanted() === x, id, { timeout: ms, polling: 100 });
   /** Give `p` the bounty: a streak over everyone's, then the election. */
   const crown = (p, streak) => {
     p.score.streak = streak;

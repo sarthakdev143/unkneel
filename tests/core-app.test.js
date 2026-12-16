@@ -163,9 +163,9 @@ test('boot initialises in order, resizes once, connects once and enters the menu
   assert.equal(h.fakes.net.connects, 1);
   assert.equal(h.app.getState(), 'menu');
   assert.equal(h.app.isInMatch(), false);
-  assert.equal(h.env.window.__bl.app, h.app);
-  assert.equal(h.env.window.__bl.state(), 'menu');
-  assert.equal(h.env.window.__bl.ready, false);
+  assert.equal(h.env.window.__unkneel.app, h.app);
+  assert.equal(h.env.window.__unkneel.state(), 'menu');
+  assert.equal(h.env.window.__unkneel.ready, false);
 });
 
 test('the app with no portal query inserts no SDK script', async () => {
@@ -234,23 +234,23 @@ test('a broken subsystem still advances the boot line to the end, and the splash
   app.dispose();
 });
 
-test('window.__bl.stats() reports the scope lens\'s draw calls (CONTRACT 9.1, 11.2)', async () => {
+test('window.__unkneel.stats() reports the scope lens\'s draw calls (CONTRACT 9.1, 11.2)', async () => {
   const h = await harness();
-  const stats = h.env.window.__bl.stats;
+  const stats = h.env.window.__unkneel.stats;
   assert.deepEqual(Object.keys(stats()), ['fps', 'frameMs', 'drawCalls', 'triangles', 'textures', 'geometries', 'ping', 'players', 'lensCalls']);
   assert.equal(stats().lensCalls, 0, 'an engine that reports no lens');
   h.fakes.engine.getStats = () => ({ drawCalls: 120, triangles: 9000, textures: 0, geometries: 0, lensCalls: 37, lensTriangles: 4000 });
   assert.deepEqual([stats().drawCalls, stats().lensCalls], [120, 37]);
 });
 
-test('window.__bl is published on a loopback host or with no location (the Node harness), never on a public or LAN host (11.2)', () => {
+test('window.__unkneel is published on a loopback host or with no location (the Node harness), never on a public or LAN host (11.2)', () => {
   const publishes = (hostname) => {
     const win = { addEventListener() {}, ...(hostname === undefined ? {} : { location: { hostname } }) };
     createDebug({ events: { emit() {} }, params: { debug: false }, win }).install({ app: { getState: () => 'menu' } });
-    return win.__bl !== undefined;
+    return win.__unkneel !== undefined;
   };
-  for (const host of ['localhost', '127.0.0.1', '::1', '[::1]']) assert.equal(publishes(host), true, `${host} publishes __bl`);
-  for (const host of ['unkneel.pages.dev', 'example.com', '192.168.1.5']) assert.equal(publishes(host), false, `${host} must not publish __bl`);
+  for (const host of ['localhost', '127.0.0.1', '::1', '[::1]']) assert.equal(publishes(host), true, `${host} publishes __unkneel`);
+  for (const host of ['unkneel.pages.dev', 'example.com', '192.168.1.5']) assert.equal(publishes(host), false, `${host} must not publish __unkneel`);
   assert.equal(publishes(undefined), true, 'a fake win with no location still publishes (the harness behaviour)');
 });
 
@@ -300,12 +300,12 @@ test('a match loads, starts every subsystem in order and follows the phases to t
 
   h.emit(EV.PHASE_CHANGED, { phase: PHASE.LIVE, prev: PHASE.PREROUND, endsAt: 0 });
   assert.equal(h.app.getState(), 'live');
-  assert.equal(h.env.window.__bl.ready, false, 'not ready before a live frame was rendered');
+  assert.equal(h.env.window.__unkneel.ready, false, 'not ready before a live frame was rendered');
   h.app.frame(16);
-  assert.equal(h.env.window.__bl.ready, true);
+  assert.equal(h.env.window.__unkneel.ready, true);
   h.emit(EV.MATCH_END, { result: {}, outcome: 'victory' });
   assert.equal(h.app.getState(), 'postmatch');
-  assert.equal(h.env.window.__bl.ready, false);
+  assert.equal(h.env.window.__unkneel.ready, false);
   h.emit(EV.MATCH_CLOSED, {});
   assert.equal(h.app.getState(), 'lobby');
   assert.deepEqual(h.calls.filter((c) => c.endsWith('.end')), ['hud.end', 'game.end', 'environment.end', 'engine.end', 'net.end'], 'onMatchEnd runs in reverse init order');

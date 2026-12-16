@@ -18,7 +18,7 @@ UNPROVEN.
 | 8 | Device switch re-decides pointer lock | UNPROVEN as stated; one residual found |
 | 9 | Preview stages leak per panel open | PARTLY — dev/prod conflated; "each open builds" wrong in-match |
 | 10 | Reconnect wipes match, no grace | CONFIRMED; "2-second hiccup" overstated |
-| 11 | `window.__bl` shipped to production/iframes | REFUTED for public hosts |
+| 11 | `window.__unkneel` shipped to production/iframes | REFUTED for public hosts |
 | 12 | Boot preloads are build-config regexes | CONFIRMED (lines) |
 | 13 | Suite logs accumulate at root | CONFIRMED (presence; sizes not re-measured) |
 | 14 | `window.__envPreview` global | CONFIRMED, dev-viewer only |
@@ -171,7 +171,7 @@ wipe requires an actual close, then is immediate/final.
 
 ### 11–14. Minors
 
-11. REFUTED for public hosts: `window.__bl` only dev/loopback/host-less
+11. REFUTED for public hosts: `window.__unkneel` only dev/loopback/host-less
 (`client/src/core/debug.js:19-29,182-183`; rationale `:180-181`). Iframe claim fails. ("604
 references" not recounted.)
 12. CONFIRMED: `bootPreloads` MIN=8000 (`vite.config.js:75-76`), assetCodec scan
@@ -203,5 +203,5 @@ there, plus the water cancel leak in §3.
 
 *Gaps (honest): no soak/heap measurement done and no browser session run, so all
 accumulation/leak verdicts rest on static reading; server-side profile JSON versioning, §25
-dev/prod chunking, `__bl` counts, suite-log sizes, and `onMatchEnd` bodies were not
+dev/prod chunking, `__unkneel` counts, suite-log sizes, and `onMatchEnd` bodies were not
 audited.*

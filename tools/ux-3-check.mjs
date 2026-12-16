@@ -73,12 +73,12 @@ async function openPage(label, init = null) {
   return page;
 }
 async function toHome(page) {
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
-  await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
-  await page.waitForFunction(() => !!window.__bl.ctx.game?.getProfile?.(), null, { timeout: 30000 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+  await page.waitForFunction(() => !!window.__unkneel.ctx.game?.getProfile?.(), null, { timeout: 30000 }).catch(() => {});
 }
-const waitState = (page, list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__bl.ctx.app.getState()), list, { timeout, polling: 'raf' });
-const roomOf = (page) => page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+const waitState = (page, list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel.ctx.app.getState()), list, { timeout, polling: 'raf' });
+const roomOf = (page) => page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
 const shot = async (page, name) => SHOTS && page.screenshot({ path: path.resolve(SHOTS, `${name}.png`) });
 async function centre(page, sel) {
   return page.evaluate((s) => {
@@ -106,7 +106,7 @@ async function playToLive(page) {
 }
 async function me(page) {
   const room = rooms.get(await roomOf(page));
-  const id = await page.evaluate(() => window.__bl.ctx.game.getLocalId());
+  const id = await page.evaluate(() => window.__unkneel.ctx.game.getLocalId());
   return { match: room?.match, mp: room?.match?.players.get(id) };
 }
 /** Stats credited on the server, then the match ended by its clock with time enough behind it to count. */
@@ -186,7 +186,7 @@ try {
   if (ONLY.has('steady')) {
     const page = await openPage('steady-fresh');
     await toHome(page);
-    const feel = await page.evaluate(() => window.__bl.ctx.settings.get('aimFeel'));
+    const feel = await page.evaluate(() => window.__unkneel.ctx.settings.get('aimFeel'));
     check('steady: a fresh guest is on Steady', feel === 'steady', feel);
     await page.context().close();
 
@@ -194,15 +194,15 @@ try {
     const old = { fn: ([key, rec]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, rec); }, arg: [SETTINGS_KEY, JSON.stringify({ aimFeel: 'classic', sensitivity: 2.5, _v: 3 })] };
     const page2 = await openPage('steady-migrate', old);
     await toHome(page2);
-    const moved = await page2.evaluate((k) => ({ feel: window.__bl.ctx.settings.get('aimFeel'), sens: window.__bl.ctx.settings.get('sensitivity'), stored: JSON.parse(localStorage.getItem(k)) }), SETTINGS_KEY);
+    const moved = await page2.evaluate((k) => ({ feel: window.__unkneel.ctx.settings.get('aimFeel'), sens: window.__unkneel.ctx.settings.get('sensitivity'), stored: JSON.parse(localStorage.getItem(k)) }), SETTINGS_KEY);
     check('steady: a Classic stored before the migration is Steady once, the record rewritten (version 4), the rest kept', moved.feel === 'steady' && moved.stored._v === 4 && moved.stored.aimFeel === 'steady' && moved.sens === 2.5, JSON.stringify({ feel: moved.feel, v: moved.stored._v, sens: moved.sens }));
     await page2.evaluate(() => {
-      window.__bl.ctx.events.emit('ui:setsetting', { key: 'aimFeel', value: 'classic' });
-      window.__bl.ctx.settings.flush();
+      window.__unkneel.ctx.events.emit('ui:setsetting', { key: 'aimFeel', value: 'classic' });
+      window.__unkneel.ctx.settings.flush();
     });
     await page2.reload();
     await toHome(page2);
-    const kept = await page2.evaluate(() => window.__bl.ctx.settings.get('aimFeel'));
+    const kept = await page2.evaluate(() => window.__unkneel.ctx.settings.get('aimFeel'));
     check('steady: a Classic picked after the migration survives a reload', kept === 'classic', kept);
     await page2.context().close();
   }

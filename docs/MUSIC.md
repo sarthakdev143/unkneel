@@ -108,9 +108,9 @@ the tempo and the seam of each track), which `tests/music-files.test.js` pins.
 
 ## 5. Trying a file before it ships
 
-Open the game with `?debug=1` and run `__bl.exec('audio.musictry', 'lift')` in the console: a button
+Open the game with `?debug=1` and run `__unkneel.exec('audio.musictry', 'lift')` in the console: a button
 appears to choose a local file (or pass a URL and a BPM as the next two arguments).
-`__bl.exec('audio.musicstate', 'lift')` holds a state; with no argument the match decides again.
+`__unkneel.exec('audio.musicstate', 'lift')` holds a state; with no argument the match decides again.
 
 ## 6. What is not allowed
 

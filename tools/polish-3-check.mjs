@@ -84,7 +84,7 @@ const SEASONED = () => {
 /** In the page: freeze the animations of `selector` `at` ms in, the next time `event` fires (and `when(p)`). */
 function hooks() {
   const P = (window.__p3 = { frozen: [], hits: {}, sounds: [] });
-  const ctx = window.__bl.ctx;
+  const ctx = window.__unkneel.ctx;
   // Every UI sound the page asks for (the press, the search, the guide): hover aside.
   ctx.events.on('ui:sound', (p) => p.id !== 'hover' && P.sounds.push(p.id));
   P.freeze = (selector, at) => new Promise((done) => {
@@ -118,11 +118,11 @@ function hooks() {
   };
 }
 const waitHit = (page, name, ms = 20000) => page.waitForFunction((n) => ['frozen', 'missed'].includes(window.__p3.hits[n]), name, { timeout: ms, polling: 30 }).then(() => page.evaluate((n) => window.__p3.hits[n], name));
-const waitState = (page, states, ms = 180000) => page.waitForFunction((s) => s.includes(window.__bl?.ctx?.app?.getState?.()), states, { timeout: ms, polling: 100 });
+const waitState = (page, states, ms = 180000) => page.waitForFunction((s) => s.includes(window.__unkneel?.ctx?.app?.getState?.()), states, { timeout: ms, polling: 100 });
 
 /** The match the page is in, its human and bots; the bots stand still (IDLE_BRAIN). */
 async function matchOf(page) {
-  const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+  const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const match = server.rooms.get(code)?.match;
   if (!match) throw new Error('no match on the server');
   const all = [...match.players.values()];
@@ -157,7 +157,7 @@ function shoot(match, human, bot, zone) {
 async function homeToMatch(page, beats, shots) {
   await page.goto(`http://127.0.0.1:${PORT}/?quality=${QUALITY}`);
   await waitState(page, ['menu']);
-  await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000, polling: 200 });
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000, polling: 200 });
   await sleep(2500);
   await page.evaluate(hooks);
   // A tile pressed (Challenges): a unit lower while held; the release opens its panel, Esc closes it.
@@ -195,7 +195,7 @@ async function homeToMatch(page, beats, shots) {
   }
   // PLAY: the loading screen fades in over the flyover (frozen 90 ms into its 180 for the shot).
   if (shots) await page.evaluate(() => window.__p3.arm('loading', 'app:state', '.sh-loading', 90, (p) => p.state === 'loading'));
-  else await page.evaluate(() => window.__bl.ctx.events.on('app:state', (p) => p.state === 'loading' && (window.__p3.loadingAt = Date.now())));
+  else await page.evaluate(() => window.__unkneel.ctx.events.on('app:state', (p) => p.state === 'loading' && (window.__p3.loadingAt = Date.now())));
   beats.play = Date.now();
   await page.click('[data-id="play"]');
   if (shots) {
@@ -213,8 +213,8 @@ async function homeToMatch(page, beats, shots) {
     beats.loading = await page.evaluate(() => window.__p3.loadingAt);
   }
   await waitState(page, ['live']);
-  await page.waitForFunction(() => window.__bl.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
-  await page.evaluate(() => window.__bl.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 })));
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+  await page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 })));
   await sleep(1500);
 }
 
@@ -303,7 +303,7 @@ async function shotsRun() {
     const by = enemies.find((b) => b.state.alive) || e2;
     human.state.spawnProt = 0;
     applyDamage(match, human, by.id, 1000, 'kr7', ZONE.HEAD, human.state.x, human.state.y + 1.6, human.state.z, by.state.x, by.state.y + 1.6, by.state.z);
-    await page.waitForFunction(() => !window.__bl.ctx.game.getLocalView().alive, null, { timeout: 15000, polling: 50 });
+    await page.waitForFunction(() => !window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 15000, polling: 50 });
     await page.evaluate(() => window.__p3.arm('veil', 'local:spawned', '.hud-veil', 60));
     const veil = await waitHit(page, 'veil', 30000);
     const vop = await page.evaluate(() => getComputedStyle(document.querySelector('.hud-veil')).opacity);

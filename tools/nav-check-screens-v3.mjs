@@ -195,14 +195,14 @@ const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const d = driver(page);
-const panel = () => page.evaluate(() => window.__bl?.ctx?.shell?.getPanel?.());
+const panel = () => page.evaluate(() => window.__unkneel?.ctx?.shell?.getPanel?.());
 const open = async (name) => {
-  await page.evaluate((n) => window.__bl.exec('shell.panel', n), name);
+  await page.evaluate((n) => window.__unkneel.exec('shell.panel', n), name);
   await sleep(500);
 };
 await page.goto(`${base}/?mute=1`);
-await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
-await page.waitForFunction(() => window.__bl?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
 await sleep(800);
 
 // The Loadout (the Arsenal Board) has its own check: tools/loadout-v4-check.mjs.
@@ -241,7 +241,7 @@ await page.close();
   pm.on('pageerror', (e) => merr.push(e.message));
   const md = driver(pm);
   await pm.goto(`${base}/?autoplay=1&map=testrange&bots=7&mute=1&quality=low`);
-  await pm.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
+  await pm.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
   const died = await pm.waitForFunction(() => document.querySelector('.hud-death.is-on'), null, { timeout: 150000 }).then(
     () => true,
     () => false,
@@ -251,7 +251,7 @@ await page.close();
     await sleep(500);
     // Holding the scoreboard while dead: the death card (which shows itself with visibility: visible)
     // steps back with the rest of the HUD; the chat stands over its scrim.
-    const board = (down) => pm.evaluate((d) => window.__bl.ctx.events.emit('input:action', { action: 'scoreboard', down: d }), down);
+    const board = (down) => pm.evaluate((d) => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: d }), down);
     await board(true);
     await sleep(300);
     const held = await pm.evaluate(() => ['.hud-board', '.hud-death', '.hud-death__loadout'].map((s) => getComputedStyle(document.querySelector(s)).visibility));
@@ -262,12 +262,12 @@ await page.close();
     check('Board let go: the death card is back; the chat stands over its scrim', stack.join(',') === 'visible,isolate,1', stack.join(','));
     await pm.click('.hud-death__loadout');
     await sleep(500);
-    const over = await pm.evaluate(() => [window.__bl.ctx.shell.getPanel(), document.querySelector('.sh-loadout')?.dataset.ground]);
+    const over = await pm.evaluate(() => [window.__unkneel.ctx.shell.getPanel(), document.querySelector('.sh-loadout')?.dataset.ground]);
     check('Death card: [L] Change loadout opens the loadout over the match', over[0] === 'loadout' && over[1] === 'match', over.join(' / '));
-    const primary = await pm.evaluate(() => window.__bl.ctx.game.getLoadout()?.primary);
+    const primary = await pm.evaluate(() => window.__unkneel.ctx.game.getLoadout()?.primary);
     check('Death card: the loadout opens on the primary in use', (await md.active()) === primary, `${await md.active()} / ${primary}`);
     await md.pad('Escape');
-    check('PAD: B closes the page (back to the match)', (await pm.evaluate(() => window.__bl.ctx.shell.getPanel())) === null, '');
+    check('PAD: B closes the page (back to the match)', (await pm.evaluate(() => window.__unkneel.ctx.shell.getPanel())) === null, '');
   }
   check('Match: no page errors', merr.length === 0, merr.slice(0, 2).join(' | '));
   await pm.close();
@@ -308,9 +308,9 @@ for (const [w, h] of [
   const pb = await browser.newPage({ viewport: { width: w, height: h } });
   const bd = driver(pb);
   await pb.goto(`${base}/?mute=1`);
-  await pb.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+  await pb.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
   await sleep(800);
-  await pb.evaluate(() => window.__bl.exec('shell.panel', 'profile'));
+  await pb.evaluate(() => window.__unkneel.exec('shell.panel', 'profile'));
   await sleep(500);
   await bd.pad('ArrowDown');
   await bd.padA();

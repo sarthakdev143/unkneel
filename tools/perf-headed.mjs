@@ -59,12 +59,12 @@ const windowOf = async (name, span) =>
   );
 try {
   await page.goto(`http://127.0.0.1:${port}/?mute=1`);
-  await page.waitForFunction(() => window.__bl?.ctx?.app?.getState?.() === 'menu' && window.__bl.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
-  await page.waitForFunction(() => window.__bl.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000 });
   await sleep(3000);
   await page.evaluate(() => {
     const H = window.__hitch;
-    const bl = window.__bl;
+    const bl = window.__unkneel;
     bl.ctx.events.on('player:died', (p) => {
       if (!p.local && p.killerId === bl.ctx.game.getLocalId() && !H.marks['first kill']) H.mark('first kill');
       if (!H.marks['first death']) H.mark('first death');
@@ -74,9 +74,9 @@ try {
     });
   });
   await page.click('[data-id="play"]');
-  await page.waitForFunction(() => ['preround', 'live'].includes(window.__bl.ctx.app.getState()), null, { timeout: 120000, polling: 100 });
+  await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: 120000, polling: 100 });
   report.push(await windowOf('first match frame', 3000));
-  await page.waitForFunction(() => window.__bl.ctx.app.getState() === 'live', null, { timeout: 120000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'live', null, { timeout: 120000, polling: 250 });
   await sleep(2500);
 
   // A real pointer lock, released by Esc: the browser lets the lock go, the game opens the Pause.
@@ -92,15 +92,15 @@ try {
   const viaKey = await page.evaluate(() => !document.pointerLockElement);
   if (!viaKey) await page.evaluate(() => document.exitPointerLock());
   await sleep(1500);
-  const panel = await page.evaluate(() => window.__bl.ctx.shell.getPanel());
+  const panel = await page.evaluate(() => window.__unkneel.ctx.shell.getPanel());
   report.push(`${await windowOf('esc releases the lock', 1500)} (lock taken: ${locked}, released by the key: ${viaKey}, panel after: ${panel})`);
 
   // Back in, then a kill: a still bot at 1 health six metres ahead, and half a second of fire.
-  await page.evaluate(() => window.__bl.exec('shell.panel', null));
+  await page.evaluate(() => window.__unkneel.exec('shell.panel', null));
   await sleep(1200);
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await sleep(1500);
-  const code = await page.evaluate(() => window.__bl.ctx.game.getRoom()?.code || null);
+  const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const match = server.rooms.get(code)?.match;
   const players = match ? [...match.players.values()] : [];
   const human = players.find((p) => !p.brain && p.state?.alive);
@@ -113,7 +113,7 @@ try {
   const target = bots.find((b) => b.state.alive && (!human || !b.state.team || b.state.team !== human.state.team));
   // Where the page really looks: six metres along its camera.
   const aim = await page.evaluate(() => {
-    const c = window.__bl.ctx.engine.camera;
+    const c = window.__unkneel.ctx.engine.camera;
     const e = c.matrixWorld.elements;
     return { x: c.position.x, y: c.position.y, z: c.position.z, dx: -e[8], dy: -e[9], dz: -e[10] };
   });
@@ -129,8 +129,8 @@ try {
     const H = window.__hitch;
     H.fired = 0;
     H.hits = 0;
-    window.__bl.ctx.events.on('local:fire', () => H.fired++);
-    window.__bl.ctx.events.on('combat:hit', () => H.hits++);
+    window.__unkneel.ctx.events.on('local:fire', () => H.fired++);
+    window.__unkneel.ctx.events.on('combat:hit', () => H.hits++);
   });
   await sleep(600);
   await page.mouse.down();
@@ -146,22 +146,22 @@ try {
     applyDamage(match, target, human.id, 1000, 'kr7', ZONE.BODY ?? 1, target.state.x, target.state.y + 1.2, target.state.z, s.x, s.y + 1.6, s.z);
   }
   await sleep(2500);
-  const shots = await page.evaluate((id) => { const r = window.__bl.ctx.game.getRemotePlayer?.(id); const c = window.__bl.ctx.engine.camera.position; return { fired: window.__hitch.fired, hits: window.__hitch.hits, target: r ? [r.x, r.y, r.z].map((v) => +(+v).toFixed(1)) : null, cam: [c.x, c.y, c.z].map((v) => +v.toFixed(1)) }; }, target?.id);
+  const shots = await page.evaluate((id) => { const r = window.__unkneel.ctx.game.getRemotePlayer?.(id); const c = window.__unkneel.ctx.engine.camera.position; return { fired: window.__hitch.fired, hits: window.__hitch.hits, target: r ? [r.x, r.y, r.z].map((v) => +(+v).toFixed(1)) : null, cam: [c.x, c.y, c.z].map((v) => +v.toFixed(1)) }; }, target?.id);
   report.push(`${await windowOf('first kill', 2000)} (scored by ${byServer ? 'the server for the player' : 'the shots'}; ${JSON.stringify(shots)})`);
   report.push(await windowOf('first death', 2000));
 
   // The scoreboard held, then the Loadout board, each for the first time this match.
   await page.evaluate(() => {
     window.__hitch.mark('scoreboard');
-    window.__bl.ctx.events.emit('input:action', { action: 'scoreboard', down: true });
+    window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: true });
   });
   await sleep(1200);
-  await page.evaluate(() => window.__bl.ctx.events.emit('input:action', { action: 'scoreboard', down: false }));
+  await page.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: false }));
   report.push(await windowOf('scoreboard', 1000));
   await sleep(800);
   await page.evaluate(() => {
     window.__hitch.mark('loadout board');
-    window.__bl.exec('shell.panel', 'loadout');
+    window.__unkneel.exec('shell.panel', 'loadout');
   });
   await sleep(1500);
   report.push(await windowOf('loadout board', 1500));

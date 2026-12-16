@@ -730,10 +730,10 @@
   - Mutation check: in `cameraRig`, arm the lens without the `v.alive` condition. The rig test's death-mode case must fail; then restore it.
   - **In-game check:**
     - Start `PORT=<port+1> node server/index.js` and `VITE_PORT=<port> npx vite --port <port> --strictPort` (§12).
-    - Run `node tools/shot.mjs "http://localhost:<port>/?offline=1&map=testrange&dummies=5&hostile=1&quality=<q>&mute=1" .shots/scope/z<Z>-<q>.png --waitFor="window.__bl && window.__bl.ready" --timeout=120000` with this eval:
+    - Run `node tools/shot.mjs "http://localhost:<port>/?offline=1&map=testrange&dummies=5&hostile=1&quality=<q>&mute=1" .shots/scope/z<Z>-<q>.png --waitFor="window.__unkneel && window.__unkneel.ready" --timeout=120000` with this eval:
 
       ```
-      --eval="(async () => { const b = window.__bl, c = b.ctx, wait = (ms) => new Promise((r) => setTimeout(r, ms)); c.settings.set('loadout', { primary: 'longbow', secondary: 'p9', tactical: 'flash' }); b.exec('game.respawn'); await wait(1500); c.input.setOverride(() => ({ buttons: 256, dx: 0, dy: 0, slot: 0 })); await wait(1500); for (let i = 0; i < N; i++) c.game.stepScopeZoom(DIR); await wait(500); return JSON.stringify({ zoom: c.game.getScopeZoom(), engine: c.engine.getStats(), bl: b.stats() }); })()"
+      --eval="(async () => { const b = window.__unkneel, c = b.ctx, wait = (ms) => new Promise((r) => setTimeout(r, ms)); c.settings.set('loadout', { primary: 'longbow', secondary: 'p9', tactical: 'flash' }); b.exec('game.respawn'); await wait(1500); c.input.setOverride(() => ({ buttons: 256, dx: 0, dy: 0, slot: 0 })); await wait(1500); for (let i = 0; i < N; i++) c.game.stepScopeZoom(DIR); await wait(500); return JSON.stringify({ zoom: c.game.getScopeZoom(), engine: c.engine.getStats(), bl: b.stats() }); })()"
       ```
 
     - Zoom settings: Z 4 is `N=2 DIR=-1`; 6 is `N=1 DIR=-1`; 8 is `N=0`; 10 is `N=1 DIR=1`.
@@ -746,7 +746,7 @@
       - A shot taken mid-fade (wait 1250 ms instead of 1500 after the override) shows the world and the lens blended in the circle, never black. That is what the `amount >= 1` guard on the hole is for.
       - Until Task 7 the black tube still drifts with the sway; that is expected.
   - **Performance:**
-    - With the same URL at `quality=low` and `quality=medium`, record `window.__bl.stats()` fps and `engine.getStats()` calls unscoped (no override) and scoped at 8×. Use a 5 s average for each.
+    - With the same URL at `quality=low` and `quality=medium`, record `window.__unkneel.stats()` fps and `engine.getStats()` calls unscoped (no override) and scoped at 8×. Use a 5 s average for each.
     - Report the numbers in the task report.
     - The plan's own bar for "no visible frame drop": on an Intel HD 4000 machine, if available, the scoped fps stays within 5% of unscoped. Without one, report the numbers and state that the HD 4000 run is still owed.
 - [ ] **Step 6: Commit** `"Engine: the scope lens pass (world only, composited as a circle); the world stays at the hip"`.
