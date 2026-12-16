@@ -72,13 +72,16 @@ function zeroFrame(out) {
  * The returned object is reused. A pad whose mapping is not `'standard'` contributes nothing:
  * a throttle or pedal resting at -1 must not spin the view.
  */
-export function gamepadFrame(pad) {
+/** A stick deadzone from settings: bad values keep the old default, and 0.9 is the ceiling so 1 - dz never hits 0. */
+const cleanDeadzone = (v, fallback) => (Number.isFinite(v) ? clamp(v, 0, 0.9) : fallback);
+
+export function gamepadFrame(pad, deadzones) {
   const out = frameOut;
   if (!pad || pad.mapping !== 'standard') return zeroFrame(out);
   const axes = pad.axes || [];
   const buttons = pad.buttons || [];
-  curveStick(axes[0], axes[1], 0.18, 2, moveStick);
-  curveStick(axes[2], axes[3], 0.12, 2, lookStick);
+  curveStick(axes[0], axes[1], cleanDeadzone(deadzones?.move, 0.18), 2, moveStick);
+  curveStick(axes[2], axes[3], cleanDeadzone(deadzones?.look, 0.12), 2, lookStick);
   out.moveX = moveStick.x;
   out.moveY = moveStick.y;
   out.lookX = lookStick.x;

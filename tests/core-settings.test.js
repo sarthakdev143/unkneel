@@ -24,7 +24,7 @@ function make(opts = {}) {
 test('defaults cover every key of the Settings typedef', () => {
   const { settings } = make();
   assert.deepEqual(SETTING_KEYS, [
-    'callsign', 'loadout', 'sensitivity', 'adsSensitivity', 'invertY', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity', 'fov', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi',
+    'callsign', 'loadout', 'sensitivity', 'adsSensitivity', 'invertY', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity', 'gamepadDeadzoneMove', 'gamepadDeadzoneLook', 'fov', 'volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volUi',
     'muted', 'fullscreen', 'quality', 'fpsCap', 'adsToggle', 'crouchToggle', 'leanToggle', 'showFps', 'showPing', 'killcam', 'hudSize', 'sprintToggle', 'enemyHighlight', 'enemyColor',
     'crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairOutline',
     'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairOpacity', 'crosshairDynamic', 'crosshairHitColor',
@@ -48,6 +48,8 @@ test('defaults cover every key of the Settings typedef', () => {
   assert.equal(all.touchButtonOpacity, 0.72);
   assert.equal(all.touchButtonSize, 64);
   assert.equal(all.gamepadSensitivity, 1);
+  assert.equal(all.gamepadDeadzoneMove, 0.18, 'the move stick keeps its old deadzone');
+  assert.equal(all.gamepadDeadzoneLook, 0.12, 'and so does the look stick');
   assert.equal(all.fov, 103);
   assert.equal(all.volMaster, 0.8);
   assert.equal(all.quality, 'auto');
@@ -358,6 +360,26 @@ test('touch and gamepad preferences validate and persist in the existing setting
     ['touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity'].map((key) => second.settings.get(key)),
     [4, 0.2, 88, 0.5],
   );
+});
+
+test('gamepad stick deadzones validate, clamp to 0..0.4 and persist', () => {
+  const { settings, storage } = make();
+  assert.equal(settings.get('gamepadDeadzoneMove'), 0.18);
+  assert.equal(settings.get('gamepadDeadzoneLook'), 0.12);
+  settings.set('gamepadDeadzoneMove', 0.3);
+  settings.set('gamepadDeadzoneLook', 0.25);
+  assert.equal(settings.get('gamepadDeadzoneMove'), 0.3);
+  assert.equal(settings.get('gamepadDeadzoneLook'), 0.25);
+  settings.set('gamepadDeadzoneMove', 1);
+  assert.equal(settings.get('gamepadDeadzoneMove'), 0.4, '0.4 is the widest');
+  settings.set('gamepadDeadzoneLook', -1);
+  assert.equal(settings.get('gamepadDeadzoneLook'), 0, '0 is no deadzone');
+  settings.set('gamepadDeadzoneLook', 'nope');
+  assert.equal(settings.get('gamepadDeadzoneLook'), 0.12, 'anything else is the default');
+  settings.set('gamepadDeadzoneMove', 0.05);
+  settings.flush();
+  const second = make({ storage });
+  assert.deepEqual([second.settings.get('gamepadDeadzoneMove'), second.settings.get('gamepadDeadzoneLook')], [0.05, 0.12]);
 });
 
 test('reset restores everything except callsign and loadout, one event per changed key', () => {

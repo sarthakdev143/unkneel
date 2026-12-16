@@ -96,6 +96,8 @@ export const SETTING_ROWS = Object.freeze({
   touchButtonOpacity: pct('Touch button opacity', 0.2, 1, 0.05, { device: 'touch' }),
   touchButtonSize: slider('Touch button size', 48, 88, 2, px, { device: 'touch' }),
   gamepadSensitivity: slider('Gamepad sensitivity', 0.2, 4, 0.1, (n) => `${n.toFixed(1)}x`, { device: 'gamepad' }),
+  gamepadDeadzoneMove: slider('Move stick deadzone', 0, 0.4, 0.01, percent, { unit: '%', device: 'gamepad' }),
+  gamepadDeadzoneLook: slider('Look stick deadzone', 0, 0.4, 0.01, percent, { unit: '%', device: 'gamepad' }),
   crosshairStyle: { label: 'Style', kind: 'style' },
   crosshairColor: { label: 'Colour', kind: 'color' },
   crosshairSize: slider('Size', 1, 20, 1, px),
@@ -126,7 +128,7 @@ export const SETTING_ROWS = Object.freeze({
 export const SETTINGS_CATEGORIES = Object.freeze([
   { id: 'graphics', label: 'Graphics', essentials: ['quality', 'fpsCap'], rows: ['quality', 'fpsCap', 'fov', 'fullscreen'] },
   { id: 'sound', label: 'Sound', essentials: ['volMaster'], rows: ['volMaster', 'muted', 'volEffects', 'volAmbience', 'volMusic', 'volUi', 'voice', 'voiceOpenMic', 'soundCheck'] },
-  { id: 'mouse', label: 'Mouse & Aim', essentials: ['sensitivity', 'adsSensitivity'], rows: ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity'] },
+  { id: 'mouse', label: 'Mouse & Aim', essentials: ['sensitivity', 'adsSensitivity'], rows: ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize', 'gamepadSensitivity', 'gamepadDeadzoneMove', 'gamepadDeadzoneLook'] },
   { id: 'controls', label: 'Controls', keys: true, essentials: [], rows: [] },
   {
     id: 'crosshair',

@@ -35,6 +35,8 @@ export const SETTING_NOTES = Object.freeze({
   touchButtonOpacity: 'How visible the in-match touch buttons are.',
   touchButtonSize: 'Scales the mobile touch-control layout.',
   gamepadSensitivity: 'How quickly the view turns with the right stick.',
+  gamepadDeadzoneMove: 'How far the left stick moves before your soldier does.',
+  gamepadDeadzoneLook: 'How far the right stick moves before the view turns.',
   adsToggle: 'Hold the aim button to aim, or press once to stay aimed.',
   crouchToggle: 'Hold the crouch key to stay low, or press once to switch stance.',
   leanToggle: 'Hold a lean key to lean, or press once to stay leaned.',

@@ -634,7 +634,7 @@ export function createInput({ ctx, win, doc }) {
       discardHeldPad = false;
       return;
     }
-    const mapped = gamepadFrame(pad);
+    const mapped = gamepadFrame(pad, { move: ctx.settings.get('gamepadDeadzoneMove'), look: ctx.settings.get('gamepadDeadzoneLook') });
     const buttons = pad.buttons;
     if (discardHeldPad) {
       discardHeldPad = false;

@@ -1210,6 +1210,8 @@
  * @property {number} touchButtonOpacity 0.2..1, default 0.72
  * @property {number} touchButtonSize   48..88 px, default 64
  * @property {number} gamepadSensitivity 0.2..4 multiplier for right-stick look, default 1
+ * @property {number} gamepadDeadzoneMove 0..0.4 radial deadzone for the left stick, default 0.18
+ * @property {number} gamepadDeadzoneLook 0..0.4 radial deadzone for the right stick, default 0.12
  * @property {number} fov               70..110 horizontal degrees at 16:9, default 103
  * @property {number} volMaster         0..1, default 0.8
  * @property {number} volEffects        0..1, default 1

@@ -1581,6 +1581,8 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} touchButtonOpacity 0.2..1, default 0.72
  * @property {number} touchButtonSize   48..88 px, default 64
  * @property {number} gamepadSensitivity 0.2..4 multiplier for right-stick look, default 1
+ * @property {number} gamepadDeadzoneMove 0..0.4 radial deadzone for the left stick, default 0.18
+ * @property {number} gamepadDeadzoneLook 0..0.4 radial deadzone for the right stick, default 0.12
  * @property {number} fov               70..110 horizontal degrees at 16:9, default 103
  * @property {number} volMaster         0..1, default 0.8
  * @property {number} volEffects        0..1, default 1
@@ -5685,7 +5687,8 @@ Only a pad with `gamepad.mapping === 'standard'` is read, so a throttle or a ped
 cannot spin the view. The list is indexed once per `input.update` (null slots are skipped, so a
 pad in a later slot keeps working). A button, or either stick past 0.5 on the raw axes, makes the
 gamepad the last-used device; connecting one does not. A stick inside 0.5 does not. Each stick
-uses one radial deadzone and a squared curve (move 0.18, look 0.12) once the pad is already the
+uses one radial deadzone and a squared curve (defaults: move 0.18, look 0.12; the player can
+set each from 0 to 0.4 as `gamepadDeadzoneMove` / `gamepadDeadzoneLook`, exponent fixed at 2) once the pad is already the
 device, not a deadzone per axis. Left stick directions map to the existing movement bits;
 right-stick axes are scaled by `gamepadSensitivity`. No aim assist is
 applied. Buttons map as follows (no new wire bits or server behavior):

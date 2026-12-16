@@ -1280,6 +1280,30 @@ test('once a pad is the device, look still uses the 0.12 deadzone', () => {
   assert.ok(look.dx > 0, `a right stick at 0.15 still looks (${look.dx})`);
 });
 
+test('the look deadzone comes from settings: 0.15 rests inside a 0.2 look deadzone', () => {
+  const h = harness({ settings: { gamepadSensitivity: 1, gamepadDeadzoneLook: 0.2 } });
+  const pad = standardPad({ down: [7], axes: [0, 0, 0.15, 0] });
+  h.win.navigator.getGamepads = () => [pad];
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getMode(), 'game');
+  pad.buttons[7] = { pressed: false, value: 0 };
+  h.input.update({ dt: 1 / 60 });
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 0, dy: 0 }, 'the stick is still');
+});
+
+test('the move deadzone comes from settings: 0.25 sets no movement bit inside a 0.3 deadzone', () => {
+  const pad = standardPad({ down: [7], axes: [0.25, 0, 0, 0] });
+  const wide = harness({ settings: { gamepadDeadzoneMove: 0.3 } });
+  wide.win.navigator.getGamepads = () => [pad];
+  wide.input.update({ dt: 1 / 60 });
+  assert.equal(wide.input.getMode(), 'game');
+  assert.equal(wide.input.getButtons() & BUTTON.RIGHT, 0, 'inside the deadzone');
+  const dflt = harness();
+  dflt.win.navigator.getGamepads = () => [pad];
+  dflt.input.update({ dt: 1 / 60 });
+  assert.equal(dflt.input.getButtons() & BUTTON.RIGHT, BUTTON.RIGHT, 'the default 0.18 still moves');
+});
+
 test('a pad used in the menu does not jump or crouch until that button is released', () => {
   const h = harness();
   const resume = {

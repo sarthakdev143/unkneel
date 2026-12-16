@@ -96,6 +96,38 @@ test('gamepad D-pad left is spectateNext (button 14, free on the standard mappin
   assert.equal(gamepadFrame({ mapping: '', axes: [0, 0, 0, 0], buttons: padWith(14).buttons }).actions.spectateNext, false, 'a non-standard pad contributes nothing');
 });
 
+test('gamepadFrame takes one deadzone per stick, so a player can widen or narrow it', () => {
+  const pad = { mapping: 'standard', axes: [0.25, 0, 0.15, 0], buttons: [] };
+  const custom = gamepadFrame(pad, { move: 0.3, look: 0.2 });
+  assert.equal(custom.moveX, 0, 'inside a 0.3 move deadzone: no movement');
+  assert.equal(custom.moveY, 0);
+  assert.equal(custom.lookX, 0, 'inside a 0.2 look deadzone: no look');
+  assert.equal(custom.lookY, 0);
+  const narrow = gamepadFrame(pad, { move: 0.2, look: 0.1 });
+  assert.ok(narrow.moveX > 0 && narrow.lookX > 0, 'the same stick passes a narrower deadzone');
+});
+
+test('gamepadFrame without a second argument keeps the 0.18 move and 0.12 look deadzones', () => {
+  const pad = { mapping: 'standard', axes: [0.25, 0, 0.5, 0], buttons: [] };
+  const base = { ...gamepadFrame(pad) };
+  assert.ok(Math.abs(base.moveX - ((0.25 - 0.18) / 0.82) ** 2) < 1e-9, `move ${base.moveX}`);
+  assert.ok(Math.abs(base.lookX - ((0.5 - 0.12) / 0.88) ** 2) < 1e-9, `look ${base.lookX}`);
+  assert.deepEqual({ ...gamepadFrame(pad, { move: 0.18, look: 0.12 }) }, base, 'an explicit 0.18 / 0.12 is the same frame');
+});
+
+test('a deadzone that is not a number falls back, and an extreme one stays in a safe range', () => {
+  const pad = { mapping: 'standard', axes: [0.25, 0, 0.5, 0], buttons: [] };
+  const base = { ...gamepadFrame(pad) };
+  assert.deepEqual({ ...gamepadFrame(pad, { move: NaN, look: NaN }) }, base, 'NaN: the defaults');
+  assert.deepEqual({ ...gamepadFrame(pad, { move: undefined, look: '0.2' }) }, base, 'missing, or not a number: the defaults');
+  assert.deepEqual({ ...gamepadFrame(pad, null) }, base, 'no object at all: the defaults');
+  const clamped = gamepadFrame({ mapping: 'standard', axes: [0.95, 0, 0.95, 0], buttons: [] }, { move: 5, look: 5 });
+  assert.ok(Number.isFinite(clamped.moveX) && clamped.moveX > 0, `a 0.9 deadzone still divides (${clamped.moveX})`);
+  assert.ok(Number.isFinite(clamped.lookX) && clamped.lookX > 0);
+  const open = gamepadFrame({ mapping: 'standard', axes: [0.02, 0, 0, 0], buttons: [] }, { move: -1 });
+  assert.ok(open.moveX > 0, 'a negative deadzone is 0: any movement counts');
+});
+
 test('gamepadFrame reuses one result object', () => {
   const pad = { mapping: 'standard', axes: [0, 0, 0, 0], buttons: [] };
   assert.equal(gamepadFrame(pad), gamepadFrame(pad));

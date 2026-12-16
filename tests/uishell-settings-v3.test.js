@@ -89,7 +89,7 @@ test('settings: every preference has exactly one home; hold or toggle lives in C
   const where = (key) => homes.get(key)[0];
   for (const key of ['adsToggle', 'crouchToggle', 'leanToggle', 'sprintToggle']) assert.equal(where(key), 'controls', key);
   for (const key of ['hudSize', 'showFps', 'showPing', 'scopeSurround']) assert.equal(where(key), 'hud', key);
-  for (const key of ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'touchSensitivity', 'gamepadSensitivity']) assert.equal(where(key), 'mouse', key);
+  for (const key of ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'touchSensitivity', 'gamepadSensitivity', 'gamepadDeadzoneMove', 'gamepadDeadzoneLook']) assert.equal(where(key), 'mouse', key);
   assert.equal(homes.get('gunFeel'), undefined, 'no Gun feel row (polish 5: Heavy is the only feel)');
   assert.deepEqual(SETTING_ROWS.hudSize.options.map((o) => o.value), [...HUD_SIZES]);
   assert.deepEqual(SETTING_ROWS.hudSize.options.map((o) => o.label), ['Small', 'Medium', 'Large']);
@@ -119,7 +119,7 @@ test('settings: a category shows all its rows; device rows only with the device;
   assert.deepEqual(keys(visibleRows('graphics', { devices: none, get })), ['quality', 'fpsCap', 'fov', 'fullscreen'], 'Field of view and fpsCap stand under Quality, no fold, and the fullscreen switch with them');
   assert.deepEqual(keys(visibleRows('mouse', { devices: none, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel']);
   assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: true, gamepad: false }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'touchSensitivity', 'touchButtonOpacity', 'touchButtonSize']);
-  assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: false, gamepad: true }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'gamepadSensitivity']);
+  assert.deepEqual(keys(visibleRows('mouse', { devices: { touch: false, gamepad: true }, get })), ['sensitivity', 'adsSensitivity', 'invertY', 'aimFeel', 'gamepadSensitivity', 'gamepadDeadzoneMove', 'gamepadDeadzoneLook']);
   const xh = visibleRows('crosshair', { devices: none, get });
   assert.deepEqual(keys(xh).slice(0, 2), ['crosshairStyle', 'crosshairColor']);
   assert.ok(keys(xh).includes('crosshairOutlineOpacity'), 'Outline is on: its opacity shows');

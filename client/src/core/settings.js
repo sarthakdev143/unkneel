@@ -71,6 +71,9 @@ const SCHEMA = {
   touchButtonOpacity: num(0.2, 1, 0.72),
   touchButtonSize: num(48, 88, 64),
   gamepadSensitivity: num(0.2, 4, 1),
+  // Radial stick deadzones (input/math.js gamepadFrame): the defaults are the old hardcoded 0.18 / 0.12.
+  gamepadDeadzoneMove: num(0, 0.4, 0.18),
+  gamepadDeadzoneLook: num(0, 0.4, 0.12),
   fov: num(70, 110, DEFAULT_FOV),
   volMaster: num(0, 1, 0.8),
   volEffects: num(0, 1, 1),
