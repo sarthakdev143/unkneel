@@ -7,6 +7,7 @@
 // player chooses. Pure: no DOM, no clock of its own (tests/uishell-rewards.test.js).
 
 import { levelInfo, totalXpFor } from '../../../../shared/progression.js';
+import { clamp01 } from '../../../../shared/math.js';
 
 export const TIMING = Object.freeze({
   LINE_GAP: 380,
@@ -31,7 +32,6 @@ export const SKIP_GRACE_MS = 400;
 /** @typedef {{kind: 'line'|'bar'|'burst'|'unlock'|'challenge', index: number, at: number, dur: number, sound: 'xp'|'levelup'|'unlock'|'complete'|'', from?: number, to?: number}} Step */
 /** @typedef {{steps: Step[], total: number, scale: number}} Timeline */
 
-const clamp01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x);
 const easeOutCubic = (x) => 1 - (1 - x) ** 3;
 /** 0..1 through a step at time t. */
 const through = (s, t) => (s.dur > 0 ? clamp01((t - s.at) / s.dur) : t >= s.at ? 1 : 0);

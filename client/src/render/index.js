@@ -9,6 +9,7 @@
 // -> canvas -> preview viewport on top.
 
 import * as THREE from 'three';
+import { clamp } from '../../../shared/math.js';
 import { EV } from '../../../shared/events.js';
 import { DEFAULT_LIGHTING } from '../../../shared/maps/builder.js';
 import { QUALITY, DETAIL, QUALITY_PRESETS, SHADOW, classifyGpu, createGovernor, createShadowClock, lensDepthFirst, lensDepthFirstCandidate, pixelRatioCap, provesFillBound, sharpenFor } from './quality.js';
@@ -33,7 +34,6 @@ import { drawAhead } from './warmDraw.js';
 export { QUALITY };
 
 const noop = () => {};
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 /** Frames of a fresh world or preset say nothing about steady load: the governor waits this long. */
 const GOVERNOR_GRACE_SECONDS = 3;
 const DPR_POLL_SECONDS = 1;

@@ -1,3 +1,4 @@
+import { clamp } from '../../shared/math.js';
 // The hidden skill rating (CONTRACT 6.7 "Skill rating"): one number per profile and how sure it
 // is, moved after each matchmade match by how the player did against everyone else in it. It
 // sets the bots a Quick Play match gets (6.5) and which public match Quick Play picks (6.1). It
@@ -71,7 +72,6 @@ export const BOT_EDGE = 50;
 /** The golden ratio's fraction: spreads bot ids evenly over [0, 1) whatever their count. */
 const SPREAD = 0.6180339887498949;
 
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 /** Elo's expected score of a player rated `r` against one rated `opp`. */
 export function expectedScore(r, opp) {

@@ -5,6 +5,7 @@
 // the engine applies what these functions decide, and the unit tests pin them.
 
 import { getSurface, getSurfaceByIndex, isSurfaceId } from '../../../shared/materials.js';
+import { clamp01, smoothstep } from '../../../shared/math.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 // (mech.js reads KNIFE_STAB_THRUST from this module only inside its builders, so the cycle is safe.)
 import { accentOf } from './beats.js';
@@ -40,11 +41,7 @@ export const BUS_PATH = Object.freeze({
   weapons: 'world', foley: 'world', impacts: 'world', ambience: 'world', music: 'pre', stings: 'pre', body: 'pre', ui: 'direct',
 });
 
-const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const smooth = (a, b, v) => {
-  const t = clamp01((v - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
+const smooth = smoothstep;
 
 /** Slider position 0..1 -> linear gain (a square law: half way is about -12 dB). */
 export function sliderGain(v) {

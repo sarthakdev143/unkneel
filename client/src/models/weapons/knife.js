@@ -6,6 +6,7 @@
 // cross-guard, olive drab scales milled into a diamond grip.
 
 import { Geo, UV_PER_M, extrudeX, extrudeZ, clipPoly, circlePts } from './parts.js';
+import { clamp } from '../../../../shared/math.js';
 
 const STOCK = 0.0046; // thickness of the blade stock and the tang
 const Z_ROOT = -0.06; // front face of the guard: the blade starts here
@@ -16,7 +17,6 @@ const Y_TIP = 0.003;
 const SCALE = 0.0074; // thickness of one scale
 const SCALES = 0x45493a;
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const ramp = (v, a, b) => clamp((v - a) / (b - a), 0, 1);
 
 /**

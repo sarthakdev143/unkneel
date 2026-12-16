@@ -2,8 +2,8 @@
 // the eye adaptation that opens the exposure up indoors.
 
 import * as THREE from 'three';
+import { clamp } from '../../../shared/math.js';
 
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 /**
  * Photographic calibration of the final exposure. LightingPreset.exposure 1.0

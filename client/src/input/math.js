@@ -1,6 +1,6 @@
 import { BUTTON } from '../../../shared/constants.js';
+import { clamp } from '../../../shared/math.js';
 
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 export function joystickVector(dx, dy, radius, deadzone = 0.12) {
   const distance = radius > 0 ? Math.hypot(dx, dy) / radius : 0;

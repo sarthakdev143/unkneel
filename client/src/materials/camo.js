@@ -24,6 +24,7 @@
 // average, never sparkle.
 
 import * as THREE from 'three';
+import { clamp01 } from '../../../shared/math.js';
 import { CAMO_PATTERN_KINDS, camoSpec } from '../../../shared/progression.js';
 import { makeDataTexture } from './library.js';
 
@@ -322,7 +323,6 @@ export const CAMO_FRAG_APPLY_LOW = /* glsl */ `
 `;
 
 const fract = (x) => x - Math.floor(x);
-const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const mix = (a, b, t) => a + (b - a) * t;
 const smooth = (e0, e1, x) => {
   const t = clamp01((x - e0) / (e1 - e0 || 1));

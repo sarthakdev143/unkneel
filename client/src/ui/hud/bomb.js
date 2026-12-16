@@ -9,6 +9,7 @@
 // bomb is the truth each tick and overwrites it.
 
 import './hudBomb.css';
+import { clamp01 } from '../../../../shared/math.js';
 import { BOMB_TIMER_MS, BOMB_PICKUP_RADIUS, DEFUSE_RADIUS, TEAM, demolitionSiteIndex } from '../../../../shared/constants.js';
 import { h, textCell, flag, variant, clockStr, scaleCell } from './util.js';
 import { SAME_FLOOR_TOLERANCE, inSite, bearingDeg, createBearing, createActionGauge } from './objective.js';
@@ -32,7 +33,6 @@ export const BOMB_YOURS = `You have the bomb — plant at SITE ${SITE_LABEL}`;
 const siteLetter = (round, siteCount) => (demolitionSiteIndex(round, siteCount) === 1 ? 'B' : 'A');
 const yoursFor = (label) => `You have the bomb — plant at SITE ${label}`;
 
-const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const frac = (v, max) => (max > 0 ? clamp01(v / max) : null);
 
 /**

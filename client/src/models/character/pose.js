@@ -3,6 +3,7 @@
 // the write-back into the bones. Everything works on preallocated objects.
 
 import * as THREE from 'three';
+import { lerp } from '../../../../shared/math.js';
 import { BONE_COUNT, BONE_PARENT, REST, LEN } from './rig.js';
 
 const _a = new THREE.Vector3();
@@ -353,7 +354,7 @@ export function lerpBy(v, b) {
 // Scalar helpers. Each is at most 27 bytes of bytecode, the size V8 always inlines whatever the
 // caller's inlining budget: called like this they never box a float (see ANG above).
 /** a -> b by t. */
-export const lerp = (a, b, t) => a + (b - a) * t;
+export { lerp };
 /** Clamp to 0..1. */
 export const sat = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
 /** Smoothstep polynomial on an already clamped t. */

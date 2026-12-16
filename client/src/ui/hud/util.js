@@ -1,3 +1,4 @@
+import { clamp01, smoothstep } from '../../../../shared/math.js';
 // HUD plumbing: DOM helpers whose writes only happen when a value changes,
 // string caches (so the steady state allocates nothing) and persistent
 // Web Animations that restart without forcing a layout.
@@ -206,14 +207,8 @@ export function upper(text) {
   return String(text || '').toUpperCase();
 }
 
-export function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
-export function smooth(a, b, v) {
-  const t = clamp01((v - a) / (b - a));
-  return t * t * (3 - 2 * t);
-}
+export { clamp01 };
+export const smooth = smoothstep;
 
 /**
  * A CSS custom property as the element sees it (a design token or one of the HUD's own), for the

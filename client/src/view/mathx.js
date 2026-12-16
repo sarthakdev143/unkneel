@@ -3,18 +3,11 @@
 // Nothing here allocates after module load.
 
 import * as THREE from 'three';
+import { clamp, clamp01, lerp } from '../../../shared/math.js';
 
 export const DEG = Math.PI / 180;
 
-export function clamp01(x) {
-  return x < 0 ? 0 : x > 1 ? 1 : x;
-}
-export function clamp(x, lo, hi) {
-  return x < lo ? lo : x > hi ? hi : x;
-}
-export function lerp(a, b, t) {
-  return a + (b - a) * t;
-}
+export { clamp, clamp01, lerp };
 /** 0..1 position of `t` inside [t0, t1], clamped. */
 export function ramp(t, t0, t1) {
   if (t1 <= t0) return t >= t1 ? 1 : 0;

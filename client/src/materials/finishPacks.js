@@ -1,3 +1,4 @@
+import { clamp01 } from '../../../shared/math.js';
 // Detail packs shared by the finishes (gunmetal, polymer, fabric, …). A pack
 // is a small tileable texture pair projected onto models in object space:
 //   normal  RG8    micro relief
@@ -7,7 +8,6 @@
 // `tile` is the real size one repeat was designed for, in metres; it sets the
 // physical strength of the normal map.
 
-const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 /** Threads between two heavy ripstop threads (the weave has size / 8 threads a tile: 32 at 256 px). */
 const RIPSTOP = 4;
 
