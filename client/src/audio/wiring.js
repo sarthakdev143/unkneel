@@ -249,8 +249,9 @@ export function createWiring(deps) {
     if (due - lastShellAt < 1 / SHELL_MAX_PER_SECOND) return;
     lastShellAt = due;
     const r = h.shell[groundUnder(x, eyeY, z)];
-    // a pace to the shooter's right-rear, on the ground
-    player.emit(r, true, x + (rnd() - 0.5) * 1.2, eyeY - EYE_TO_FEET, z + (rnd() - 0.5) * 1.2, local ? 0.8 : 1, 1, delay, 0, 1, 0, null);
+    // a pace to the shooter's right-rear, on the ground: the local player's own feet are clear by
+    // construction; a remote shooter's casing is a world position and is tested
+    player.emit(r, true, x + (rnd() - 0.5) * 1.2, eyeY - EYE_TO_FEET, z + (rnd() - 0.5) * 1.2, local ? 0.8 : 1, 1, delay, 0, 1, local ? 0 : -1, null);
   }
 
   /** Up to three world or flesh impacts of one shot. */
@@ -264,11 +265,12 @@ export function createWiring(deps) {
         const dy = im.y - ev.oy;
         const dz = im.z - ev.oz;
         const travel = Math.sqrt(dx * dx + dy * dy + dz * dz) / 600; // the round takes this long to get there
-        player.emit(impactBySurface[im.surface] || impactBySurface[0], true, im.x, im.y, im.z, 1, 1, ev.delay + travel, 0, 1, 0, null);
+        // the impact and a ricochet are world positions: their occlusion is tested when they sound
+        player.emit(impactBySurface[im.surface] || impactBySurface[0], true, im.x, im.y, im.z, 1, 1, ev.delay + travel, 0, 1, -1, null);
         n++;
-        if (hardSurface[im.surface] && im.mul === 0 && rnd() < 0.14) player.emit(ricochet, true, im.x, im.y, im.z, 1, 1, ev.delay + travel + 0.01, 0, 1, 0, null);
+        if (hardSurface[im.surface] && im.mul === 0 && rnd() < 0.14) player.emit(ricochet, true, im.x, im.y, im.z, 1, 1, ev.delay + travel + 0.01, 0, 1, -1, null);
       } else if (p.hit === HIT_KIND.PLAYER) {
-        player.emit(flesh, true, p.ex, p.ey, p.ez, 1, 1, ev.delay, 0, 1, 0, null);
+        player.emit(flesh, true, p.ex, p.ey, p.ez, 1, 1, ev.delay, 0, 1, -1, null);
         n++;
       }
     }
@@ -309,8 +311,9 @@ export function createWiring(deps) {
   on(EV.NEAR_MISS, (ev) => {
     const supersonic = player.weapons[ev.weaponId]?.mix.supersonic;
     const close = 1 - Math.min(1, (ev.distance || 0) / 2.5) * 0.5;
-    if (supersonic) player.emit(crack, true, ev.x, ev.y, ev.z, close, 1, 0, 0, 1, 0, null);
-    player.emit(whizz, true, ev.x, ev.y, ev.z, close * (supersonic ? 0.6 : 1), 1, supersonic ? 0.012 : 0, 0, 1, 0, null);
+    // the crack and the whizz are where the round passed: a world position, tested
+    if (supersonic) player.emit(crack, true, ev.x, ev.y, ev.z, close, 1, 0, 0, 1, -1, null);
+    player.emit(whizz, true, ev.x, ev.y, ev.z, close * (supersonic ? 0.6 : 1), 1, supersonic ? 0.012 : 0, 0, 1, -1, null);
   });
 
   on(EV.LOCAL_DRY_FIRE, (ev) => player.flat(handling[ev.weaponId]?.dry));
@@ -516,7 +519,8 @@ export function createWiring(deps) {
       if (ev.kind === 'sprint' && (++localStepCount & 1) === 0) player.emit(gear, false, 0, 0, 0, 0.7, 1, 0.04, 0, 1, 0, null);
     } else {
       player.emit(r, true, ev.x, ev.y + 0.1, ev.z, k.gain, k.rate, 0, 0, 1, -1, null);
-      if (ev.kind === 'sprint' && rnd() < 0.5) player.emit(gear, true, ev.x, ev.y + 1, ev.z, 1.6, 1, 0.04, 0, 1, 0, null);
+      // another player's gear is at their body: a world position, tested
+      if (ev.kind === 'sprint' && rnd() < 0.5) player.emit(gear, true, ev.x, ev.y + 1, ev.z, 1.6, 1, 0.04, 0, 1, -1, null);
     }
     bank.foot(r, -1); // a step too far away to be heard never picked: its foot must not stick to the next
   });

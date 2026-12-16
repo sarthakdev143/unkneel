@@ -541,7 +541,7 @@ function wire(extra = {}) {
   const ctx = { events, world: null, game: { getLocalView: () => ({ active: true, alive: true, x: 0, y: 1.6, z: 0, health: 100 }), getLocalState: () => local } };
   const vitals = { setMuffle: (a, s) => calls.muffle.push([a, s]), tinnitus: (a, s) => calls.tinnitus.push([a, s]), reset() {} };
   let clock = 100;
-  const wiring = createWiring({ ctx, bank: r.bank, player: r.player, vitals, graph: r.graph, playUi: (id) => calls.ui.push(id), now: () => clock, random: steady, music: extra.music });
+  const wiring = createWiring({ ctx, bank: r.bank, player: r.player, vitals, graph: r.graph, playUi: (id) => calls.ui.push(id), now: () => clock, random: extra.random || steady, music: extra.music });
   return { ...r, ctx, events, calls, wiring, local, tick: (s) => (clock += s) };
 }
 const idOf = (bank, started) => bank.records.find((rec) => rec.buffers.includes(started.buffer))?.id;
@@ -721,6 +721,60 @@ test('wiring: remote reload occlusion is tested from the gun anchor, not the fee
     assert.ok(Math.abs(t[0] - gun.x) < 1e-5 && Math.abs(t[1] - gun.y) < 1e-5 && Math.abs(t[2] - gun.z) < 1e-5, `from the gun: ${t}`);
   }
   for (const s of cues) assert.ok(s.lpHz <= OCCLUSION_HZ + 1e-9, `behind the wall, capped: ${s.lpHz}`);
+});
+
+test('wiring: a positional impact behind a wall takes the occlusion tier, one query at the impact', () => {
+  // The impact point is a real world position: the listener's line to it is tested, once, when it
+  // sounds (critique 13.4: a known position is never declared clear).
+  const world = solidWorld({ surface: SURFACES.concrete.index, thickness: 1 });
+  const w = wire({ world });
+  const shot = () => {
+    const ev = createShotEvent();
+    Object.assign(ev, { local: true, weaponId: 'kr7', delay: 0, ox: 0, oy: 1.6, oz: 0, pelletCount: 1 });
+    Object.assign(ev.pellets[0].impacts[0], { x: 0, y: 1.2, z: -10, surface: SURFACES.metal_plate.index, mul: 1 });
+    ev.pellets[0].count = 1;
+    return ev;
+  };
+  w.events.emit(EV.LOCAL_FIRE, shot());
+  const impact = w.graph.started.find((s) => idOf(w.bank, s) === 'impact:metal');
+  assert.ok(impact, 'the impact sounds');
+  assert.equal(world.queries, 1, 'one firstSolid query for the impact');
+  assert.ok(impact.lpHz <= OCCLUSION_TIERS[2].hz + 1e-9, `behind the wall, capped: ${impact.lpHz}`);
+  const open = wire();
+  open.events.emit(EV.LOCAL_FIRE, shot());
+  const clear = open.graph.started.find((s) => idOf(open.bank, s) === 'impact:metal');
+  assert.ok(Math.abs(impact.gain - clear.gain * OCCLUSION_TIERS[2].gain) < 1e-9, `exactly the wall's gain: ${impact.gain} vs ${clear.gain}`);
+});
+
+test('wiring: the local player\'s own and the interface\'s flat cues are never tested against the world', () => {
+  const world = solidWorld({ surface: SURFACES.concrete.index, thickness: 1 });
+  const w = wire({ world });
+  w.events.emit(EV.FOOTSTEP, { playerId: 1, local: true, x: 0, y: 0, z: 0, surface: 'concrete', kind: 'sprint' });
+  const step = w.graph.started.find((s) => idOf(w.bank, s) === 'step:concrete');
+  assert.ok(step, 'the local step sounds');
+  assert.equal(step.spatial, false, 'not positional');
+  assert.equal(world.queries, 0, 'a flat cue is never tested');
+  assert.ok(step.lpHz > OCCLUSION_TIERS[1].hz, `no occlusion cap: ${step.lpHz}`);
+  w.events.emit(EV.RESUPPLY, {});
+  const gear = w.graph.started.at(-1);
+  assert.equal(idOf(w.bank, gear), 'gear', 'the resupply foley is the gear');
+  assert.equal(gear.spatial, false);
+  assert.equal(world.queries, 0, 'the interface\'s foley is never tested');
+});
+
+test('wiring: a near miss and another player\'s sprint gear are positional, and tested', () => {
+  const world = solidWorld({ surface: SURFACES.concrete.index, thickness: 1 });
+  const w = wire({ world, random: () => 0.4 });
+  w.events.emit(EV.NEAR_MISS, { weaponId: 'kr7', distance: 1, x: 0, y: 1.5, z: -6 });
+  const whizz = w.graph.started.find((s) => idOf(w.bank, s) === 'whizz');
+  assert.ok(whizz && whizz.lpHz <= OCCLUSION_TIERS[2].hz + 1e-9, `the whizz behind the wall is capped: ${whizz && whizz.lpHz}`);
+  assert.ok(world.queries >= 1, 'the near miss was tested');
+  const before = world.queries;
+  w.events.emit(EV.FOOTSTEP, { playerId: 2, local: false, x: 0, y: 0, z: -6, surface: 'concrete', kind: 'sprint' });
+  const gear = w.graph.started.find((s) => idOf(w.bank, s) === 'gear');
+  assert.ok(gear && gear.spatial === true, 'the gear is positional');
+  assert.ok(gear.lpHz <= OCCLUSION_TIERS[2].hz + 1e-9, `the gear behind the wall is capped: ${gear && gear.lpHz}`);
+  assert.ok(world.queries > before, 'the gear was tested');
 });
 
 test('wiring: a trigger cut silences the reload sounds still to come, even those the graph already holds', () => {
