@@ -93,9 +93,9 @@ test('sandhaven spawn counts and budgets', () => {
   assert.ok(def.solids.length <= 1900, `solids ${def.solids.length} > 1900`);
   assert.ok(def.props.length <= 450, `props ${def.props.length} > 450`);
   assert.ok(def.lights.length <= MAP_MAX_LIGHTS, `lights ${def.lights.length}`);
-  // The 86 x 70 m plan with its market square opened up: 100 x 82 m (MapBuilder.stretch), two walk levels.
+  // The 86 x 70 m plan with its market square opened up 14 m wider: 100 x 70 m (MapBuilder.stretch), two walk levels.
   assert.equal(def.bounds.max[0] - def.bounds.min[0], 100);
-  assert.equal(def.bounds.max[2] - def.bounds.min[2], 82);
+  assert.equal(def.bounds.max[2] - def.bounds.min[2], 70);
 });
 
 test('sandhaven: every spawn reaches every other spawn (spawnReachability)', () => {
@@ -167,7 +167,7 @@ test('sandhaven: both teams travel the same distance to every contested position
     assert.ok(Math.abs(a.avg - b.avg) <= 1.5, `${name}: alpha walks ${a.avg.toFixed(1)} m, bravo ${b.avg.toFixed(1)} m`);
     assert.ok(Math.abs(a.min - b.min) <= 1.5, `${name}: nearest alpha spawn ${a.min.toFixed(1)} m, bravo ${b.min.toFixed(1)} m`);
   }
-  // The centre is contested: nobody gets there in under 6 s of sprinting (6.9 m/s), nobody needs more than 14 s.
+  // The centre is contested: nobody gets there in under 6 s of sprinting (6.9 m/s); the average is about 10 s.
   for (const name of ['fountain', 'well', 'hall']) {
     const d = perTeam.alpha[name].avg;
     assert.ok(d > 41 && d < 97, `${name} is ${d.toFixed(1)} m from the alpha spawns`);

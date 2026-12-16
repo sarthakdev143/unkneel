@@ -270,9 +270,9 @@ test('sandhaven: no eye-level sight line through the town is longer than 72 m', 
       }
     }
   }
-  // The plan capped this at 56 m; the market square was opened up 14 m wide and 12 m deep
-  // (playtest: "still congested"), which lengthens the diagonals across it. 72 m keeps the
-  // longest of them within the range of the longest lanes of the genre.
+  // The plan capped this at 56 m; the market square was opened up 14 m wide (MapBuilder.stretch), which
+  // lengthens the diagonals across it. 72 m keeps the longest of them within the range of the longest
+  // lanes of the genre.
   assert.ok(longest <= 72, `longest sight line ${longest.toFixed(1)} m ${where}`);
   assert.ok(longest >= 35, 'the square should still offer a long shot');
 });

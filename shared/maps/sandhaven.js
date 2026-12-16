@@ -1,8 +1,8 @@
 // Sandhaven: a sun-bleached walled desert town at late morning. Authored as the
-// 86 x 70 m plan below and built 100 x 82 m: MapBuilder.stretch() opens the
-// market square 14 m wider and 12 m deeper along seams that cross only house
-// walls, roofs and loose dressing (see STRETCH; planToWorld() maps the plan's
-// coordinates into the built map).
+// 86 x 70 m plan below and built 100 x 70 m: MapBuilder.stretch() opens the
+// market square 14 m wider along a seam that crosses only house walls, roofs
+// and loose dressing (see STRETCH; planToWorld() maps the plan's coordinates
+// into the built map).
 //
 // Plan (north is -Z, east is +X). The teams start in walled yards behind the
 // west and east gates; three lanes run between them:
@@ -221,12 +221,12 @@ function planter(b, x, z, w, d, h = 0.85) {
 
 /** @returns {import('../types.js').MapDef} */
 /**
- * Seams of MapBuilder.stretch(): the market square grows both ways (x = +-15 runs down its east and
- * west sides, z = +-9 along its north and south edges). The gate yards keep the plan's shape, so
- * every spawn's view through its gate is exactly the one the plan was tuned for. Each line crosses
- * only house walls, roofs, the plank and loose dressing: no stair, door or window.
+ * Seams of MapBuilder.stretch(): the market square grows 14 m wider (x = +-15 runs down its east and
+ * west sides). The z axis stays the plan's 70 m: the gate yards keep the plan's shape, so every
+ * spawn's view through its gate is exactly the one the plan was tuned for. The line crosses only
+ * house walls, roofs, the plank and loose dressing: no stair, door or window.
  */
-export const STRETCH = Object.freeze({ x: [[15, 7]], z: [[9, 6]] });
+export const STRETCH = Object.freeze({ x: [[15, 7]], z: [] });
 
 /** Where a point of the plan (the coordinates written in this file) lies in the built map. */
 export function planToWorld(x, z) {
@@ -1178,7 +1178,7 @@ function teamSpawns(b) {
   b.spawn('alpha', -41, 0.03, -3, E);
   b.spawn('alpha', -41, 0.03, 3.5, E);
   b.spawn('alpha', -38.8, 0.03, 6.2, -30);
-  b.spawn('alpha', -40.5, 0.03, 9.2, E);
+  b.spawn('alpha', -40.5, 0.03, 9.2, -120); // faces the yard wall's doorway, not the truck's tail (tests/map-spawn-facing)
   b.spawn('alpha', -39.5, 0, -15.5, -50);
   b.spawn('alpha', -36, 0, -17.5, -45);
   b.spawn('alpha', -39.5, 0, 15, E);

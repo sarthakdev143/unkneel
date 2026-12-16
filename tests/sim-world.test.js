@@ -519,7 +519,10 @@ test('sightLine agrees with the brute-force reference (solids and blockers) on 6
     else blocked++;
     if (viaBlocker) byBlocker++;
   }
-  assert.ok(clear > 300 && blocked > 1000 && byBlocker > 500, `${clear} clear, ${blocked} blocked, ${byBlocker} by a blocker`);
+  // Coverage floor (not correctness): both branches must be exercised deeply. Sandhaven shrank
+  // 82 -> 70 m deep (2026-12-17 transit fix), so the same seeded sampling finds fewer clear
+  // segments (304 -> 278); 250 keeps the clear branch substantial without letting a stale map pass.
+  assert.ok(clear > 250 && blocked > 1000 && byBlocker > 500, `${clear} clear, ${blocked} blocked, ${byBlocker} by a blocker`);
 });
 
 // -------------------------------------------------------------- bullets ----
