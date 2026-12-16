@@ -5,10 +5,16 @@
 // exactly as against server/gateway.js.
 //
 // Transport adaptations, and only these:
-// - A DO WebSocket has no `ping()` and the edge answers protocol pings itself,
-//   so the gateway's heartbeat sweep is not run (conn.rtt therefore stays 0;
-//   liveness is the close event the edge fires for a dead peer). The hello
-//   timeout reap from that sweep is kept.
+// - A DO socket has no `ping()` and the edge answers protocol pings itself, so
+//   the gateway's heartbeat cannot be mirrored: it measures a round trip it
+//   starts with a ping frame, and the client answers no server-started probe
+//   (its only ping/pong exchange is the one it starts). Liveness is therefore
+//   the peer's own traffic — the client pings every PING_INTERVAL_MS and sends
+//   inputs — reaped at the same budget the gateway's unanswered pings allow
+//   (WS_PING_MISSES x WS_PING_INTERVAL_MS, widened by the room's pingGrace
+//   exactly as Connection.heartbeat widens it), and conn.rtt stays 0: lag comp
+//   keeps the 200 ms allowance floor here until the client echoes a probe.
+//   The hello timeout reap from that sweep is kept.
 // - accept() (not the hibernation API): the 60 Hz loop must tick between
 //   messages, so the object stays resident while anyone is connected and the
 //   interval is cleared when the last player leaves. Duration is billed for
@@ -24,6 +30,7 @@ import { serverNow } from '../../server/clock.js';
 import { C2S, S2C, decode, encodePong } from '../../shared/protocol.js';
 import {
   PROTOCOL_VERSION, TICK_RATE, SNAPSHOT_RATE, MAX_PLAYERS, TICK_MS, ERR, WS_CLOSE,
+  WS_PING_INTERVAL_MS, WS_PING_MISSES,
 } from '../../shared/constants.js';
 import { BUILD_ID } from '../../shared/build.js';
 import { initMaps, selectableMaps, defaultMapId } from '../../shared/maps/index.js';
@@ -33,12 +40,20 @@ import {
 } from '../../server/gatewayConstants.js';
 
 const LOG = { info: (...a) => console.log('[gameroom]', ...a), warn: (...a) => console.warn('[gameroom]', ...a), error: (...a) => console.error('[gameroom]', ...a) };
+/**
+ * The sweep's cadence: four times per shared ping interval, which is the gateway's own
+ * 500 ms (server/gateway.js SWEEP_INTERVAL_MS), taken from the shared interval so the
+ * two hosts cannot drift.
+ */
+const SWEEP_MS = WS_PING_INTERVAL_MS / 4;
 
 /**
  * The `ws` surface server/connection.js drives, over a Durable Object socket:
  * emitter-style `on`, readyState/bufferedAmount, send/close/terminate. There is
  * no ping() on a DO socket (the edge handles protocol pings invisibly), so
- * ping is a no-op and the heartbeat sweep that would consume pongs is not run.
+ * ping is a no-op and `Connection.heartbeat` is never called on this
+ * transport: it counts a miss per interval it cannot probe, and would drop
+ * every live socket after WS_PING_MISSES of them.
  */
 class DosWs {
   /** @param {WebSocket} socket the accepted server side of a WebSocketPair */
@@ -75,12 +90,22 @@ class DosWs {
 }
 
 export class GameRoom {
-  constructor(state, env) {
+  /**
+   * @param {DurableObjectState} state
+   * @param {any} env
+   * @param {() => number} [clock] ms, the time base of the sweep (tests inject one, as
+   *   `Connection`'s own clock parameter allows; production is performance.now())
+   */
+  constructor(state, env, clock = () => performance.now()) {
     this.ctx = state;
     this.env = env;
+    /** The sweep's clock; the connections are created on it too, so createdAt compares with it. */
+    this.clock = clock;
     this.manager = new RoomManager({ bots: botsModule, accounts: null, log: LOG });
     /** @type {Set<Connection>} */
     this.connections = new Set();
+    /** @type {Map<Connection, number>} when each socket last sent anything, ms on `clock` */
+    this.lastSeen = new Map();
     /** @type {Map<string, number>} sockets per counted address (CF-Connecting-IP) */
     this.perAddress = new Map();
     /** @type {Map<string, number>} address -> server ms until which it gets no new socket */
@@ -120,6 +145,8 @@ export class GameRoom {
   /** server/gateway.js onMessage, minus the accounts binding (accounts: null here). */
   onMessage(conn, raw, isBinary) {
     if (conn.closed) return;
+    // A frame of any kind is this transport's liveness proof (see the header: there is no ping).
+    this.lastSeen.set(conn, this.clock());
     const now = serverNow();
     const msg = isBinary ? null : decode(typeof raw === 'string' ? raw : new TextDecoder().decode(raw));
     if (!msg) {
@@ -165,6 +192,7 @@ export class GameRoom {
 
   onClose(conn) {
     if (!this.connections.delete(conn)) return;
+    this.lastSeen.delete(conn);
     if (conn.ip) {
       const n = (this.perAddress.get(conn.ip) || 1) - 1;
       if (n > 0) this.perAddress.set(conn.ip, n);
@@ -198,19 +226,38 @@ export class GameRoom {
     this.timer = null;
   }
 
+  /**
+   * The gateway's sweep (server/gateway.js:245), with its heartbeat replaced by the silence
+   * budget that heartbeat amounts to (see the header): a greeted peer that has said nothing for
+   * WS_PING_MISSES x WS_PING_INTERVAL_MS — widened by the room's pingGrace exactly as
+   * server/connection.js:235 widens it — is gone, and a socket that never said hello closes at
+   * HELLO_TIMEOUT_MS. Address bookkeeping ages out here too, on the server clock.
+   * @param {number} now ms on this room's clock
+   */
+  sweep(now) {
+    for (const conn of this.connections) {
+      if (!conn.greeted) {
+        if (now - conn.createdAt > HELLO_TIMEOUT_MS) conn.close(CLOSE_POLICY);
+        continue;
+      }
+      const limit = conn.pingGrace ? Math.max(WS_PING_MISSES, conn.pingGrace()) : WS_PING_MISSES;
+      const silent = now - (this.lastSeen.get(conn) ?? conn.createdAt);
+      if (silent <= WS_PING_INTERVAL_MS * limit) continue;
+      conn.dropReason = `${Math.round(silent / 1000)} s silent`;
+      conn.terminate();
+    }
+    const serverTime = serverNow();
+    for (const [ip, until] of this.refusedUntil) if (until <= serverTime) this.refusedUntil.delete(ip);
+    for (const [ip, stamps] of this.recentConnects) {
+      if (stamps.length === 0 || serverTime - stamps[stamps.length - 1] >= CONNECTS_PER_ADDRESS[1]) this.recentConnects.delete(ip);
+    }
+  }
+
   tick() {
-    const now = performance.now();
-    // The gateway sweep's hello reap (its heartbeat pings cannot run here: see DosWs).
-    if (now - this._sweepAt >= 500) {
+    const now = this.clock();
+    if (now - this._sweepAt >= SWEEP_MS) {
       this._sweepAt = now;
-      for (const conn of this.connections) {
-        if (!conn.greeted && now - conn.createdAt > HELLO_TIMEOUT_MS) conn.close(CLOSE_POLICY);
-      }
-      const serverTime = serverNow();
-      for (const [ip, until] of this.refusedUntil) if (until <= serverTime) this.refusedUntil.delete(ip);
-      for (const [ip, stamps] of this.recentConnects) {
-        if (stamps.length === 0 || serverTime - stamps[stamps.length - 1] >= CONNECTS_PER_ADDRESS[1]) this.recentConnects.delete(ip);
-      }
+      this.sweep(now);
     }
     try {
       this.manager.pump(now);
@@ -239,8 +286,9 @@ export class GameRoom {
     // socket is open; stopLoop clears the timer when the last one leaves.
     server.accept();
     const ws = new DosWs(server);
-    const conn = new Connection(ws, ip);
+    const conn = new Connection(ws, ip, this.clock);
     this.connections.add(conn);
+    this.lastSeen.set(conn, this.clock());
     if (ip) this.perAddress.set(ip, (this.perAddress.get(ip) || 0) + 1);
     ws.on('message', (raw, isBinary) => {
       try { this.onMessage(conn, raw, isBinary); } catch (err) { LOG.error(`message handler failed for connection #${conn.id}`, err); }

@@ -91,8 +91,12 @@ limits, gateway message classification/strikes/hello/welcome flow.
 Adapted, transport only:
 
 - DO sockets have no `ping()`: the heartbeat/RTT measurement cannot run
-  (the edge answers protocol pings itself). Liveness is the close event;
-  `conn.rtt` stays 0, so lobby ping readouts are meaningless on this host.
+  (the edge answers protocol pings itself, and the client answers no
+  server-started probe). Liveness is the peer's own traffic, reaped after
+  `WS_PING_MISSES` x `WS_PING_INTERVAL_MS` of silence (the gateway's own
+  budget, sweep in `GameRoom.sweep`); `conn.rtt` stays 0 until the client
+  echoes a server probe, so lag compensation keeps its 200 ms floor and
+  lobby ping readouts are meaningless on this host.
 - `run_worker_first = true` on assets, so the Worker (not the asset layer)
   answers `/` and fills the site tokens in `index.html` per request, like
   `server/static.js` does. Token filling is `shared/siteTokens.js`, shared.
