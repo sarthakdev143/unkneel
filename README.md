@@ -81,7 +81,7 @@ their last motion for up to 100 ms, then hold still until the updates arrive. Me
 messages (a rough mobile link): 231 ms ping, other players drawn 190 ms in the past and moving on
 extrapolation for 3% of frames, and 34 small corrections to your own position, the largest 14 cm.
 
-What a full room costs, measured with `node tools/loadtest.mjs` (12 players on Drydock, server
+What a full room costs, measured with `node tools/load-test.mjs` (12 players, server
 on a laptop CPU):
 
 | | |
@@ -455,12 +455,13 @@ and protocol checks. It exits non-zero on any protocol error:
 node tools/botclient.mjs --url=ws://localhost:3000/ws --n=8 --seconds=60 --bots=4
 ```
 
-`tools/loadtest.mjs` starts its own server, fills a room with those clients and reports what the
-room costs: milliseconds per tick, CPU, event-loop delay and the bandwidth to and from each
-player. It exits non-zero on a protocol error or when a tick at p99 takes over half its budget:
+`tools/load-test.mjs` (the capacity test) starts its own fresh server per step, fills rooms with
+synthetic players speaking the real protocol, and reports what each room costs: milliseconds per
+tick against the 16.7 ms budget, server CPU, event-loop delay, memory and the bandwidth to and
+from each player. It refuses to run while anyone is connected to the public server on :3000:
 
 ```sh
-node tools/loadtest.mjs --n=12 --seconds=40 --map=drydock
+node tools/load-test.mjs --steps=2,12 --seconds=40
 ```
 
 In a development build (`npm run dev`) the address parameters `&lag=<ms>&jitter=<ms>&loss=<pct>`

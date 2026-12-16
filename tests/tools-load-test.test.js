@@ -4,7 +4,14 @@
 // ESTABLISHED for a few seconds (the server's 5 s keep-alive); a player's WebSocket stays for minutes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { parseEstablished, createGuard, GUARD_HOLD_MS, parseSteps } from '../tools/load-test.mjs';
+
+test('Tier 5.6: the duplicate loadtest.mjs is gone; load-test.mjs is the one capacity test', () => {
+  assert.equal(existsSync(new URL('../tools/loadtest.mjs', import.meta.url)), false, 'tools/loadtest.mjs deleted');
+  assert.equal(existsSync(new URL('../tools/load-test.mjs', import.meta.url)), true, 'tools/load-test.mjs stays');
+  assert.equal(existsSync(new URL('../tools/botclient.mjs', import.meta.url)), true, 'botclient stays (the §12 gate drives it)');
+});
 
 const NETSTAT = [
   'Active Connections',
