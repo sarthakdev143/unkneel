@@ -24,6 +24,29 @@ const LOCAL_SLOT = 256;
 const BUS_INDEX = Object.freeze(['', ...BUSES]);
 
 /**
+ * The records each weapon plays, resolved once. The Hydra launcher (Graveyard special) has
+ * no recording of its own yet: in the game its bank record exists but stays silent (the bank
+ * holds no recipes and no files ever install for it), so the Cinder's blast carries it,
+ * deepened by its voice — a silent special record must not shadow that fallback merely by
+ * existing. A normal weapon keeps its own record even while silent at capture (its files
+ * flip it audible on install, into the same object).
+ * @param {{get: (id: string) => any}} bank
+ * @returns {Record<string, {shot: any, distant: any, mix: any, low: null}>}
+ */
+export function resolveWeaponRecords(bank) {
+  const weapons = {};
+  for (const w of WEAPON_LIST) {
+    const special = w.slotType === 'special';
+    const own = (kind) => {
+      const rec = bank.get(`${kind}:${w.id}`);
+      return !rec || rec.silent ? (special ? bank.get(`${kind}:cinder`) : rec) : rec;
+    };
+    weapons[w.id] = { shot: own('shot'), distant: own('distant'), mix: weaponMix(w.id), low: null };
+  }
+  return weapons;
+}
+
+/**
  * @param {{
  *   graph: ReturnType<typeof import('./graph.js').createGraph>,
  *   bank: ReturnType<typeof import('./bank.js').createBank>,
@@ -73,16 +96,7 @@ export function createPlayer(deps) {
   }
 
   /** Weapon sound records resolved once. `low`: the Heavy gun feel's thump and body boost, built at its first use. */
-  const weapons = {};
-  for (const w of WEAPON_LIST) {
-    weapons[w.id] = {
-      // The Hydra launcher (Graveyard special) has no recording of its own yet: the Cinder's blast carries it, deepened by its voice.
-      shot: bank.get(`shot:${w.id}`) || (w.slotType === 'special' ? bank.get('shot:cinder') : null),
-      distant: bank.get(`distant:${w.id}`) || (w.slotType === 'special' ? bank.get('distant:cinder') : null),
-      mix: weaponMix(w.id),
-      low: null,
-    };
-  }
+  const weapons = resolveWeaponRecords(bank);
 
   /**
    * The Heavy low end of a weapon (CONTRACT 7.6 Gun feel), or null: for graph.start its thump buffer and
