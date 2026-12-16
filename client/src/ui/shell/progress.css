@@ -136,11 +136,6 @@
   transform-origin: left center;
   transition: transform 600ms var(--bl-ease);
 }
-/* Driven frame by frame (the post-match timeline): no transition. */
-.sh-xpbar--live .sh-xpbar__fill {
-  transition: none;
-}
-
 /* ---------------------------------------------------------------- flame -- */
 .sh-flame {
   display: inline-flex;

@@ -247,21 +247,6 @@
   box-shadow: 0 0 0 0.5px var(--sh-pause-foe);
 }
 
-/* The key hint at the foot: "[Esc] Resume". */
-.sh-pause__foot {
-  position: absolute;
-  left: calc(72 * var(--u));
-  bottom: calc(30 * var(--u));
-}
-.sh-pause__foot .sh-hint {
-  color: var(--sh-pause-ink-3);
-}
-.sh-pause__foot .sh-hint .bl-kbd {
-  margin-right: calc(2 * var(--u));
-  letter-spacing: var(--bl-track-item);
-  color: var(--sh-pause-ink-2);
-}
-
 /* A short screen and a finger (UX journey A2): a phone held sideways is 844 x 390 or smaller. RESUME
    and LEAVE MATCH must both be on the first screen, down to 568 x 320. */
 
@@ -302,11 +287,6 @@
   .sh-pause__item--leave {
     margin-top: calc(6 * var(--u));
   }
-  .sh-pause__foot {
-    left: auto;
-    right: calc(32 * var(--u));
-    bottom: calc(14 * var(--u));
-  }
 }
 
 /* Short and wide (a phone on its side): two columns. The titles and the match state on the left,
@@ -346,12 +326,6 @@
     scrollbar-width: thin;
     scrollbar-color: var(--sh-pause-ink-4) transparent;
   }
-}
-
-/* A finger has no Esc key: while touch drives (core/input writes <html data-input>) the
-   "[Esc] Resume" hint goes. */
-:root[data-input='touch'] .sh-pause__foot {
-  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

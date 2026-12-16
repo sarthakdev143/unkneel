@@ -20,7 +20,7 @@
 }
 /* THE MOTIF: the one shape every notched element is cut to, declared once (each element reads it
    with its own --sh-notch). Swapping this line swaps the motif. */
-:where(.sh-fill, .sh-tile, .sh-tile::before, .sh-emblem, .sh-count) {
+:where(.sh-fill, .sh-tile, .sh-tile::before, .sh-emblem) {
   --sh-motif: polygon(var(--sh-notch) 0, 100% 0, 100% 100%, 0 100%, 0 var(--sh-notch));
 }
 
@@ -209,29 +209,6 @@
   flex: none;
   width: calc(24 * var(--u));
   height: calc(24 * var(--u));
-}
-
-/* A small count (the CHALLENGES tile): the accent's figure on an accent hairline, an S notch (the
-   screen's one fill stays its next action). */
-.sh-count {
-  --sh-notch: var(--sh-notch-s);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: calc(22 * var(--u));
-  height: calc(22 * var(--u));
-  padding: 0 calc(6 * var(--u));
-  box-sizing: border-box;
-  color: var(--sh-accent);
-  background: rgba(201, 166, 107, 0.14);
-  box-shadow: inset 0 0 0 1px var(--sh-accent);
-  clip-path: var(--sh-motif);
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-num);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-num);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--bl-leading-title);
 }
 
 /* ----------------------------------------------------- level emblem -- */

@@ -96,10 +96,6 @@ test('A2: under 500 px tall the menu is compact at any width', () => {
   assert.match(rule(m, '.sh-pause__sub'), /display:\s*none/, 'the sub line goes first');
 });
 
-test('A2: a finger has no Esc: the key hint goes while touch drives', () => {
-  assert.match(rule(css, ":root[data-input='touch'] .sh-pause__foot"), /display:\s*none/);
-});
-
 // ------------------------------------------------------------------ the panel, in a fake DOM ---
 const domOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 

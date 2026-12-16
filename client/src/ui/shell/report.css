@@ -153,11 +153,6 @@
 }
 
 /* ------------------------------------------------------------ summary -- */
-.sh-rp__summary {
-  display: flex;
-  flex-direction: column;
-  gap: calc(18 * var(--u));
-}
 .sh-rp__kda {
   display: flex;
   gap: calc(40 * var(--u));

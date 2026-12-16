@@ -180,7 +180,6 @@ test('key hints: one style everywhere outside Settings and Controls, "[ESC] BACK
     ['client/src/ui/shell/v3.css', '.sh-v3__foot > b'],
     ['client/src/ui/shell/v3.css', '.sh-v3__keys > b'],
     ['client/src/ui/shell/lobby.css', '.sh-lobby__hints .sh-hint .bl-kbd'],
-    ['client/src/ui/shell/pause.css', '.sh-pause__foot .sh-hint .bl-kbd'],
   ]) {
     const found = blocks(sheet(rel), sel);
     assert.ok(found.length > 0, `${rel}: ${sel}`);

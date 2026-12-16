@@ -344,9 +344,6 @@
 .sh-dialog--page .sh-dialog__foot .bl-btn--primary {
   color: var(--bl-color-text);
 }
-.sh-dialog--page .sh-dialog__foot .bl-btn--danger {
-  color: var(--bl-color-danger);
-}
 .sh-dialog--page .sh-dialog__actions {
   gap: calc(28 * var(--u));
 }

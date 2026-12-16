@@ -195,16 +195,6 @@
 .bl-btn--ghost:focus-visible {
   color: var(--bl-color-text);
 }
-.bl-btn--danger {
-  color: var(--bl-color-danger);
-}
-.bl-btn--danger::before {
-  background: var(--bl-color-danger);
-}
-.bl-btn--danger:hover:not(:disabled)::before,
-.bl-btn--danger:focus-visible::before {
-  opacity: 0.14;
-}
 .bl-btn--lg {
   height: calc(52px * var(--bl-ui-scale, 1));
   padding: 0 calc(24px * var(--bl-ui-scale, 1));
