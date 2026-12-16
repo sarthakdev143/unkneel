@@ -32,6 +32,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Tier 7.7: dependency vulnerabilities gate the build (high and above; currently zero).
+      - name: Dependency audit
+        run: npm audit --audit-level=high
       - name: Production build
         run: npx vite build
       - name: Full test suite
