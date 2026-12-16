@@ -9,7 +9,6 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
   .bl-btn,
-  .hud-emote__btn,
   .hud-death__loadout {
     min-height: 44px;
     min-width: 44px;
