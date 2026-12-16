@@ -2611,6 +2611,7 @@ export class CollisionWorld {
   raycast(ox, oy, oz, dx, dy, dz, maxDist, mask, out: RayHit) -> boolean
   traceBullet(ox, oy, oz, dx, dy, dz, maxDist, penPower, out: BulletTrace) -> BulletTrace
   lineOfSight(ax, ay, az, bx, by, bz, mask = RAY.BULLET) -> boolean
+  firstSolid(ax, ay, az, bx, by, bz, out, mask = RAY.BULLET) -> boolean   // nearest solid on the open segment a -> b
   sightBlockers;                      // mapDef.sightBlockers (an empty list when the map has none)
   sightBlocked(ax, ay, az, bx, by, bz) -> boolean   // the open segment crosses a sight blocker
   sightLine(ax, ay, az, bx, by, bz) -> boolean      // what an eye sees: lineOfSight(RAY.BULLET) && !sightBlocked
@@ -2670,6 +2671,12 @@ Semantics:
   entry `t`. `penPower <= 0` never penetrates.
 - **`traceDamageMul(trace, t)`**: the `mul` of the last impact with `impact.t <= t`, or 1.
 - **`lineOfSight`**: true when no solid (per mask) intersects the open segment.
+- **`firstSolid`**: the nearest solid (per mask) on the open segment `a -> b`, by the same rule as
+  `lineOfSight`: a hit at exactly `b` does not count, and a segment starting inside a solid hits it
+  at `t = 0`. Filled into `out` only when it returns true (`solid`, `surface`, `t`, `x`, `y`, `z`,
+  `thickness`); false for a clear or zero-length segment. `thickness` is the length of solid the
+  segment crosses inside that first solid: `min(exit, len) - t` (clamped by the segment's far end;
+  the first solid only, not cumulative). It allocates nothing; the caller owns `out`.
 - **Sight blockers** (`MapDef.sightBlockers`, 5.6): boxes that stop the eye and nothing else —
   foliage, cloth, sign panels, canopies: drawn, so they hide what is behind them, but bullets,
   bodies, grenades, the camera, AO and audio pass them. They sit in a grid of their own; no other

@@ -344,6 +344,50 @@ export class CollisionWorld {
   }
 
   /**
+   * The nearest solid on the open segment a -> b (the same rule as lineOfSight:
+   * a hit at exactly b does not count; a segment starting inside a solid hits it
+   * at t = 0), with the length of that solid the segment crosses inside it.
+   * @param {number} ax @param {number} ay @param {number} az
+   * @param {number} bx @param {number} by @param {number} bz
+   * @param {{solid:number, surface:number, t:number, x:number, y:number, z:number, thickness:number}} out
+   *   filled only when the function returns true
+   * @param {number} [mask] default RAY.BULLET (vision)
+   * @returns {boolean} true when a solid blocks the segment
+   */
+  firstSolid(ax, ay, az, bx, by, bz, out, mask = RAY.BULLET) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const dz = bz - az;
+    const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    // A zero-length (or NaN) segment has no open interior to block.
+    if (!(len > 1e-9)) return false;
+    const inv = 1 / len;
+    const g = this._grid;
+    const ray = g.ray;
+    ray[RAY_OX] = ax;
+    ray[RAY_OY] = ay;
+    ray[RAY_OZ] = az;
+    ray[RAY_DX] = dx * inv;
+    ray[RAY_DY] = dy * inv;
+    ray[RAY_DZ] = dz * inv;
+    ray[RAY_TMIN] = 0;
+    ray[RAY_TMAX] = len;
+    const i = g.castRay(mask, -1, -1, -1, false);
+    if (i < 0) return false;
+    const t = ray[RAY_HIT];
+    // The nearest hit is at the far end: the segment is open there, so it is clear.
+    if (t >= len) return false;
+    out.t = t;
+    out.x = ax + dx * inv * t;
+    out.y = ay + dy * inv * t;
+    out.z = az + dz * inv * t;
+    out.solid = i;
+    out.surface = g.surface[i];
+    out.thickness = (ray[RAY_EXIT] < len ? ray[RAY_EXIT] : len) - t;
+    return true;
+  }
+
+  /**
    * Does the open segment a -> b cross a sight blocker (MapDef.sightBlockers: foliage, cloth,
    * a sign panel)? The same open-segment rule as lineOfSight: ending on a blocker's face is
    * not crossing it; starting or ending inside one is.

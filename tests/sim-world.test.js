@@ -350,6 +350,98 @@ test('lineOfSight agrees with the brute-force reference on 6k random segments', 
   assert.ok(clear > 500 && blocked > 2000, `${clear} clear, ${blocked} blocked`);
 });
 
+// ----------------------------------------------------------- firstSolid ----
+test('firstSolid agrees with raycast and lineOfSight on 2k random segments', async () => {
+  const map = await loadMap('testrange');
+  const world = createWorld(map);
+  const rng = mulberry32(4242);
+  const hit = createRayHit();
+  const out = { solid: -1, surface: 0, t: 0, x: 0, y: 0, z: 0, thickness: 0 };
+  let solid = 0;
+  let clear = 0;
+  for (let n = 0; n < 2000; n++) {
+    const a = randomPoint(rng, map.bounds);
+    const b = n % 4 === 0 ? a.map((v) => v + (rng() - 0.5) * 3) : randomPoint(rng, map.bounds);
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const dz = b[2] - a[2];
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-6) continue;
+    const mask = [RAY.BULLET, RAY.PLAYER, RAY.ALL][n % 3];
+    const blocked = world.firstSolid(a[0], a[1], a[2], b[0], b[1], b[2], out, mask);
+    assert.equal(blocked, !world.lineOfSight(a[0], a[1], a[2], b[0], b[1], b[2], mask), `segment ${n} agrees with lineOfSight`);
+    const cast = world.raycast(a[0], a[1], a[2], dx / len, dy / len, dz / len, len, mask, hit);
+    if (!blocked) {
+      assert.ok(!cast || hit.t >= len - 1e-9, `segment ${n}: clear means raycast finds nothing on the open segment`);
+      clear++;
+      continue;
+    }
+    solid++;
+    assert.ok(cast, `segment ${n}: raycast sees the solid firstSolid reports`);
+    assert.equal(out.solid, hit.solid, `segment ${n}: nearest solid`);
+    assert.equal(out.surface, hit.surface, `segment ${n}: surface`);
+    assert.ok(Math.abs(out.t - hit.t) < 1e-9, `segment ${n}: t ${out.t} vs ${hit.t}`);
+    assert.ok(
+      Math.abs(out.x - hit.x) < 1e-9 && Math.abs(out.y - hit.y) < 1e-9 && Math.abs(out.z - hit.z) < 1e-9,
+      `segment ${n}: hit point`,
+    );
+    assert.ok(out.t >= 0 && out.t < len, `segment ${n}: t ${out.t} on the open segment`);
+    assert.ok(out.thickness > 0 && out.thickness <= len - out.t + 1e-9, `segment ${n}: thickness ${out.thickness} inside the segment`);
+  }
+  assert.ok(solid > 500 && clear > 50, `${solid} blocked, ${clear} clear`);
+});
+
+test('firstSolid thickness: the solid crossed along the segment, clamped to it', () => {
+  const world = arena((b) => {
+    b.box([4, 0, -4], [4.2, 3, 4], 'concrete'); // a wall 0.2 m thick in x
+    b.box([8, 0, -1], [12, 3, 1], 'concrete'); // 4 m thick in x
+  });
+  const out = { solid: -1, surface: 0, t: 0, x: 0, y: 0, z: 0, thickness: 0 };
+  // Square on: t = 4, thickness = the wall's 0.2 m.
+  assert.ok(world.firstSolid(0, 1, 0, 10, 1, 0, out));
+  assert.ok(Math.abs(out.t - 4) < 1e-9, `t ${out.t}`);
+  assert.ok(Math.abs(out.x - 4) < 1e-9 && Math.abs(out.y - 1) < 1e-9 && Math.abs(out.z) < 1e-9, 'hit point');
+  assert.ok(Math.abs(out.thickness - 0.2) < 1e-9, `thickness ${out.thickness}`);
+  // At 45° the same wall is crossed for 0.2 / cos 45 = 0.283 m.
+  assert.ok(world.firstSolid(0, 1, -4, 8, 1, 4, out));
+  assert.ok(out.thickness > 0.2, `an angled crossing is longer (${out.thickness})`);
+  assert.ok(Math.abs(out.thickness - 0.2 * Math.SQRT2) < 1e-9, `45° crossing ${out.thickness}`);
+  // A solid deeper than the segment: thickness stops at the segment's end.
+  assert.ok(world.firstSolid(6, 1, 0, 9, 1, 0, out));
+  assert.ok(Math.abs(out.t - 2) < 1e-9, `t ${out.t}`);
+  assert.ok(Math.abs(out.thickness - 1) < 1e-9, `clamped to the segment (${out.thickness})`);
+  assert.ok(out.thickness <= 9 - 6 - out.t + 1e-9);
+  // The first solid only: the far wall adds nothing.
+  assert.ok(world.firstSolid(0, 1, 0, 20, 1, 0, out));
+  assert.ok(Math.abs(out.thickness - 0.2) < 1e-9, `first solid only (${out.thickness})`);
+});
+
+test('firstSolid: the open segment, an inside start, a degenerate segment and masks', () => {
+  const world = arena((b) => {
+    b.barrier([4, 0, -2], [4.2, 3, 2]);
+    b.box([12, 0, -2], [12.2, 3, 2], 'glass', { flags: SOLID.PLAYER_PASS });
+  });
+  const out = { solid: -1, surface: 0, t: 0, x: 0, y: 0, z: 0, thickness: 0 };
+  const probe = (ax, ay, az, bx, by, bz, mask) => world.firstSolid(ax, ay, az, bx, by, bz, out, mask);
+  assert.equal(probe(10, 1, 0, 12, 1, 0), false, 'the open segment ends ON the wall face');
+  assert.equal(probe(12.2, 1, 0, 20, 1, 0), false, 'and may start on one');
+  assert.equal(probe(12.1, 1, 0, 20, 1, 0), true, 'starting inside a solid hits at t = 0');
+  assert.equal(out.t, 0);
+  assert.ok(Math.abs(out.x - 12.1) < 1e-9 && Math.abs(out.thickness - 0.1) < 1e-9, `inside start thickness ${out.thickness}`);
+  assert.equal(probe(3, 1, 0, 3, 1, 0), false, 'degenerate segment');
+  // Masks: vision (the default) passes the barrier and stops at the glass; players stop at the barrier.
+  assert.equal(probe(0, 1, 0, 6, 1, 0), false, 'vision passes the barrier');
+  assert.equal(probe(0, 1, 0, 13, 1, 0), true, 'vision stops at the glass');
+  assert.ok(Math.abs(out.t - 12) < 1e-9, `vision t ${out.t}`);
+  assert.equal(probe(0, 1, 0, 13, 1, 0, RAY.PLAYER), true, 'players stop at the barrier');
+  assert.ok(Math.abs(out.t - 4) < 1e-9, `player t ${out.t}`);
+  // No allocation when the caller owns `out`: the same object is filled again.
+  const again = { solid: -1, surface: 0, t: 0, x: 0, y: 0, z: 0, thickness: 0 };
+  assert.ok(world.firstSolid(0, 1, 0, 13, 1, 0, again, RAY.PLAYER));
+  assert.equal(again.solid, out.solid);
+  assert.equal(again.surface, out.surface);
+});
+
 // -------------------------------------------------------- sight blockers ----
 test('sightLine: a sight blocker stops the eye and nothing else; lineOfSight, bullets and bodies are unchanged', () => {
   const world = arena((b) => {
