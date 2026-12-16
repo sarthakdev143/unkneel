@@ -282,9 +282,15 @@ export function createAccounts({
       const withPeople = counted && (!tally.botsOnly || score.exempt);
       const xpAfter = row.xp + score.xpGain;
       const heldAfter = row.heldXp + score.heldGain;
+      // This week's XP (CONTRACT 6.7 "Leaderboards", the `weekly` board): it counts the same xpGain the
+      // row's xp takes, so nothing that pays no XP moves it; a new week (or an old row's '' key) resets it.
+      const week = score.xpGain > 0
+        ? (row.weekKey === per.weekly.key ? { weekXp: row.weekXp + score.xpGain } : { weekKey: per.weekly.key, weekXp: score.xpGain })
+        : {};
       if (!dry) store.updateProfile(row.id, {
         xp: xpAfter,
         heldXp: heldAfter,
+        ...week,
         matches: row.matches + (counted ? 1 : 0),
         humanMatches: row.humanMatches + (withPeople ? 1 : 0),
         wins: row.wins + (counted && tally.won ? 1 : 0),
@@ -374,7 +380,7 @@ export function createAccounts({
       id: 0, kind: 'guest', guestId, googleSub: null, email: null, name: '', mergedInto: null, createdAt: wallNow(), xp: 0, heldXp: 0, matches: 0,
       humanMatches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, lastMatchDay: -1, streakDays: 0, lastLoginDay: -1,
       sessionEpoch: 0, referralCode: null, referredBy: null, leanUntil: 0, supporter: 0, equipped: {}, loadouts: [], adsWatched: 0, friendsSpent: 0,
-      rating: RATING.START, ratingRd: RATING.START_RD, ratedMatches: 0, ratedDay: -1,
+      rating: RATING.START, ratingRd: RATING.START_RD, ratedMatches: 0, ratedDay: -1, weekKey: '', weekXp: 0,
     };
   }
 
@@ -868,11 +874,12 @@ export function createAccounts({
     /**
      * One public leaderboard (CONTRACT 6.7 "Leaderboards"), rows as the store makes them
      * (profileId included for the HTTP layer's `you` mark only); null when no store can answer.
+     * The `weekly` board is the week of the accounts wall clock (never the client's).
      * @param {string} board @param {number} [limit]
      */
     leaderboard(board, limit) {
       if (!store) return null;
-      return guard('leaderboard', () => store.leaderboard(board, limit), null);
+      return guard('leaderboard', () => store.leaderboard(board, limit, periods(wallNow()).weekly.key), null);
     },
 
     /** Called after a socket's identity or lobby card changed in place: the server re-broadcasts its room. @type {(conn: any) => void} */

@@ -65,7 +65,7 @@ test('profile leaderboard: Career shows the top rated fetched from the API, your
     { rank: 2, callsign: 'Vik', level: 37, value: 50000, you: true },
   ];
   await withBoard(entries, async ({ q, calls }) => {
-    assert.deepEqual(calls, ['/api/leaderboard?board=level&n=10']);
+    assert.deepEqual(calls, ['/api/leaderboard?board=level&n=10', '/api/leaderboard?board=weekly&n=1']);
     const rows = [...q('.sh-prof__board').querySelectorAll('.sh-prof__brow')];
     assert.equal(rows.length, 2);
     assert.match(textOf(rows[0]), /^1Ace/);
@@ -73,6 +73,10 @@ test('profile leaderboard: Career shows the top rated fetched from the API, your
     assert.ok(rows[1].classList.contains('is-you'), 'your row is highlighted');
     assert.equal(textOf(q('.sh-prof__boardnote')), 'Be the first legend', 'fewer than ten on the board');
     assert.equal(textOf(q('.sh-prof__page[data-page="career"] .sh-v3__kicker') || q('.sh-prof__boardhead')), 'Leaderboards');
+    const weekRows = [...q('.sh-prof__weekboard').querySelectorAll('.sh-prof__brow')];
+    assert.equal(weekRows.length, 1, 'one line: the week\'s top earner');
+    assert.match(textOf(weekRows[0]), /^1Ace.*Level 12/);
+    assert.equal(q('.sh-prof__weekboard').hidden, false);
   });
 });
 
@@ -80,5 +84,6 @@ test('profile leaderboard: an empty board is the first legend, with no rows', op
   await withBoard([], async ({ q }) => {
     assert.equal(q('.sh-prof__board').querySelectorAll('.sh-prof__brow').length, 0);
     assert.equal(textOf(q('.sh-prof__boardnote')), 'Be the first legend');
+    assert.equal(q('.sh-prof__weekboard').hidden, true, 'no weekly line while nobody played this week');
   });
 });

@@ -18,6 +18,8 @@ export const LEADERBOARDS = Object.freeze({
   level: Object.freeze({ column: 'xp' }),
   wins: Object.freeze({ column: 'wins' }),
   matches: Object.freeze({ column: 'matches' }),
+  // This week's XP only: `keyColumn` pins the rows to the week asked for (`leaderboard`'s third argument).
+  weekly: Object.freeze({ column: 'week_xp', keyColumn: 'week_key' }),
 });
 /** The most rows one leaderboard answer carries. */
 export const LEADERBOARD_MAX = 50;
@@ -77,13 +79,15 @@ export function resolveDbFile(dir) {
  * @property {number} ratingRd     how unsure that rating is
  * @property {number} ratedMatches matches that moved it
  * @property {number} ratedDay     UTC day of the last match that moved it (-1: none): rd widens from it
+ * @property {string} weekKey      `periods().weekly.key` of `weekXp` ('' before it: the first record resets)
+ * @property {number} weekXp       XP earned in `weekKey` (the `weekly` board's column)
  */
 
 const PROFILE_FIELDS = [
   'id', 'kind', 'guestId', 'googleSub', 'email', 'name', 'mergedInto', 'createdAt', 'xp', 'heldXp', 'matches', 'humanMatches', 'wins',
   'kills', 'deaths', 'assists', 'headshots', 'shots', 'hits', 'lastMatchDay', 'streakDays', 'lastLoginDay', 'sessionEpoch',
   'referralCode', 'referredBy', 'leanUntil', 'supporter', 'equipped', 'loadouts', 'adsWatched', 'friendsSpent',
-  'rating', 'ratingRd', 'ratedMatches', 'ratedDay',
+  'rating', 'ratingRd', 'ratedMatches', 'ratedDay', 'weekKey', 'weekXp',
 ];
 const snake = (name) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 /** camelCase field -> column */
@@ -310,19 +314,23 @@ export class Store {
 
   /**
    * One public board (CONTRACT 6.7 "Leaderboards"): rows ordered by the board's column
-   * (xp for `level`, `wins`, `matches`), xp then earliest profile breaking ties. Merged
-   * guests and rows the board scores 0 are out. `profileId` rides along for the HTTP
-   * layer's `you` mark only; it is never sent to a client.
+   * (xp for `level`, `wins`, `matches`, `week_xp` for `weekly`), xp then earliest profile
+   * breaking ties. Merged guests and rows the board scores 0 are out. A board with a
+   * `keyColumn` (`weekly`) shows only the rows whose key is `weekKey` (the caller's week:
+   * last week's rows never show). `profileId` rides along for the HTTP layer's `you` mark
+   * only; it is never sent to a client.
    * @param {string} board @param {number} [limit] clamped to 1..LEADERBOARD_MAX
+   * @param {string} [weekKey] `periods().weekly.key` the `weekly` board asks for ('' matches nothing)
    * @returns {Array<{rank: number, profileId: number, callsign: string, level: number, value: number}>}
    */
-  leaderboard(board, limit = LEADERBOARD_MAX) {
+  leaderboard(board, limit = LEADERBOARD_MAX, weekKey = '') {
     const spec = LEADERBOARDS[board];
     if (!spec) throw new Error(`leaderboard: unknown board "${board}"`);
     const n = Math.max(1, Math.min(LEADERBOARD_MAX, Math.floor(Number(limit)) || LEADERBOARD_MAX));
+    const keyed = spec.keyColumn ? ` AND ${spec.keyColumn} = ?` : '';
     const rows = this._q(
-      `SELECT id, name, xp, ${spec.column} AS value FROM profiles WHERE merged_into IS NULL AND ${spec.column} > 0 ORDER BY ${spec.column} DESC, xp DESC, created_at ASC, id ASC LIMIT ?`,
-    ).all(n);
+      `SELECT id, name, xp, ${spec.column} AS value FROM profiles WHERE merged_into IS NULL AND ${spec.column} > 0${keyed} ORDER BY ${spec.column} DESC, xp DESC, created_at ASC, id ASC LIMIT ?`,
+    ).all(...(spec.keyColumn ? [String(weekKey)] : []), n);
     return rows.map((r, i) => ({
       rank: i + 1,
       profileId: Number(r.id),

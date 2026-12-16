@@ -133,4 +133,14 @@ CREATE TABLE supply_unlocks (
 );
 `,
   }),
+  // This week's XP (CONTRACT 6.7 "Leaderboards", the `weekly` board): the period key (`periods().weekly.key`,
+  // e.g. 'w2026-11-09') and the XP earned in it. Empty / 0 for rows written before it: the first record
+  // resets both. Adds columns only: nothing is dropped or rewritten.
+  Object.freeze({
+    version: 5,
+    sql: `
+ALTER TABLE profiles ADD COLUMN week_key TEXT NOT NULL DEFAULT '';
+ALTER TABLE profiles ADD COLUMN week_xp INTEGER NOT NULL DEFAULT 0;
+`,
+  }),
 ]);

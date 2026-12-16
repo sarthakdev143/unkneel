@@ -204,22 +204,28 @@ export function createProfilePanel(ctx, shell) {
   const board = h('div.sh-prof__board', { 'aria-label': 'Top rated' });
   const boardNote = h('p.sh-v3__note.sh-prof__boardnote', { text: 'Be the first legend' });
   boardNote.hidden = true;
+  // This week's board (the `weekly` board): one line, the week's top earner, in the same row as the level board.
+  const weekBoard = h('div.sh-prof__board.sh-prof__weekboard', { 'aria-label': 'Top this week' });
+  weekBoard.hidden = true;
   /** @type {any[]|null} the fetched entries; null until the first answer lands */
   let boardEntries = null;
+  /** @type {any[]|null} the weekly board's entries (one line: the top earner) */
+  let weekEntries = null;
   let boardPromise = null;
+  const boardLine = (r) =>
+    h(`div.sh-prof__brow${r.you ? '.is-you' : ''}`, null, [
+      h('span.sh-prof__brank.sh-num', { text: String(r.rank) }),
+      h('span.sh-prof__bname', { text: r.callsign }),
+      h('span.sh-prof__blevel', { text: `Level ${r.level}` }),
+      h('span.sh-prof__bvalue.sh-num', { text: formatXp(r.value) }),
+    ]);
   function renderBoard() {
     const profile = ctx.game?.getProfile?.() || null;
     const rows = leaderRows(boardEntries, profile?.name || shownName());
-    board.replaceChildren(
-      ...rows.map((r) =>
-        h(`div.sh-prof__brow${r.you ? '.is-you' : ''}`, null, [
-          h('span.sh-prof__brank.sh-num', { text: String(r.rank) }),
-          h('span.sh-prof__bname', { text: r.callsign }),
-          h('span.sh-prof__blevel', { text: `Level ${r.level}` }),
-          h('span.sh-prof__bvalue.sh-num', { text: formatXp(r.value) }),
-        ]),
-      ),
-    );
+    board.replaceChildren(...rows.map(boardLine));
+    const top = leaderRows(weekEntries, profile?.name || shownName()).slice(0, 1);
+    weekBoard.replaceChildren(...top.map(boardLine));
+    weekBoard.hidden = top.length === 0;
     const few = boardEntries !== null && rows.length < 10;
     boardNote.hidden = !few;
     setText(boardNote, few ? 'Be the first legend' : '');
@@ -229,11 +235,17 @@ export function createProfilePanel(ctx, shell) {
     boardPromise = (async () => {
       try {
         if (typeof fetch !== 'function') throw new Error('no fetch');
-        const res = await fetch('/api/leaderboard?board=level&n=10', { credentials: 'same-origin' });
+        const [res, weekRes] = await Promise.all([
+          fetch('/api/leaderboard?board=level&n=10', { credentials: 'same-origin' }),
+          fetch('/api/leaderboard?board=weekly&n=1', { credentials: 'same-origin' }),
+        ]);
         const body = res.ok ? await res.json() : null;
+        const weekBody = weekRes.ok ? await weekRes.json() : null;
         boardEntries = Array.isArray(body?.entries) ? body.entries : [];
+        weekEntries = Array.isArray(weekBody?.entries) ? weekBody.entries : [];
       } catch {
         boardEntries = [];
+        weekEntries = [];
       }
       boardPromise = null;
       renderBoard();
@@ -242,7 +254,7 @@ export function createProfilePanel(ctx, shell) {
   const weekly = [challengeCard(), challengeCard()];
   const weekHead = h('div.sh-v3__kicker.sh-prof__weekhead', { text: 'This week' });
   const week = h('div.sh-prof__week', null, weekly.map((c) => c.el));
-  const career = h('section.sh-prof__page', { data: { page: 'career' }, 'aria-label': 'Career' }, [stats, boardHead, board, boardNote, weekHead, week]);
+  const career = h('section.sh-prof__page', { data: { page: 'career' }, 'aria-label': 'Career' }, [stats, boardHead, board, boardNote, weekHead, week, weekBoard]);
 
   // -------------------------------------------------------------- unlocks ---
   const kindTabs = KINDS.map(([id, label]) => {

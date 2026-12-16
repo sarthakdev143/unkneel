@@ -221,7 +221,7 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
   }
 
   /**
-   * `GET /api/leaderboard?board=level|wins|matches&n=50` (CONTRACT 6.7 "Leaderboards"): public,
+   * `GET /api/leaderboard?board=level|wins|matches|weekly&n=50` (CONTRACT 6.7 "Leaderboards"): public,
    * like `/r/<code>`; rate-limited like the auth routes, and one answer per board+size is
    * reused for a minute so a crowd cannot keep sqlite busy. The caller's own row (from its
    * session cookie, when it has one) is marked `you`; ids and emails never go out.
