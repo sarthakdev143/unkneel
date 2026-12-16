@@ -18,7 +18,10 @@ import { dialog } from './frame.js';
 import { button } from './controls.js';
 import { armClick } from './menuNav.js';
 import { createGlyph } from '../hud/glyphs.js';
+import { statNumbers } from './arsenalModel.js';
 
+/** The stats a weapon card carries, in the Arsenal's order (arsenalModel.js statNumbers); mobility stays there. */
+const CARD_STATS = Object.freeze(['damage', 'range', 'fireRate']);
 /** The board's columns, in the order the kit has them (the last is the one-off utility, 6.9). */
 const SLOT_TITLE = Object.freeze({ primary: 'Primary', secondary: 'Sidearm', tactical: 'Tactical', utility: 'Utility' });
 /** The tactical's short name: the full one ("Smoke Grenade") is too long for a row. */
@@ -53,17 +56,26 @@ export function createBuyPanel(ctx, shell) {
     for (const item of itemsFor(slot)) {
       const cost = h('span.sh-buy__cost');
       const glyph = createGlyph(glyphIdOf(slot, item.id), 'sh-buy__glyph');
+      // A weapon's real numbers, the same ones the Arsenal's bars read (arsenalModel.js statNumbers);
+      // gear has no weapon def, so a tactical or the kit carries no stat line.
+      const def = WEAPONS[item.id];
+      const stats = !def ? [] : CARD_STATS.map((key) => {
+        const value = h('span.sh-buy__statv');
+        const delta = h('span.sh-buy__delta', { data: { sign: '' } });
+        return { key, el: h('span.sh-buy__stat', { data: { stat: key } }, [value, delta]), value, delta };
+      });
       const row = h('button.sh-buy__item', {
         type: 'button',
         data: { id: `buy-${slot}-${item.id}`, sound: 'click' },
       }, [
         h('div.sh-buy__top', null, [h('span.sh-buy__name', { text: nameOf(slot, item.id) })]),
         h('div.sh-buy__art', null, [glyph]),
+        stats.length ? h('div.sh-buy__stats', null, stats.map((s) => s.el)) : null,
         h('div.sh-buy__bot', null, [cost]),
       ]);
       armClick(row, () => buy(slot, item.id));
       list.append(row);
-      byId.set(item.id, { el: row, cost, price: item.price });
+      byId.set(item.id, { el: row, cost, price: item.price, def, stats });
     }
   }
 
@@ -105,7 +117,7 @@ export function createBuyPanel(ctx, shell) {
     const buyable = inBuyPhase();
     setText(creditsEl, eco ? `${eco.credits} Scrap` : '-- Scrap');
     setText(streakEl, eco && eco.lossStreak > 0 ? `${eco.lossStreak} round${eco.lossStreak === 1 ? '' : 's'} lost in a row` : '');
-    setText(noteEl, !eco ? 'This match has no economy.' : buyable ? 'Click any card to buy or swap. Equipped gear is highlighted.' : 'The buy phase is over: the next one opens with the break.');
+    setText(noteEl, !eco ? 'This match has no economy.' : buyable ? 'Press a card to buy or swap: each shows its damage, range and fire rate. Equipped gear is highlighted.' : 'The buy phase is over: the next one opens with the break.');
     setClass(noteEl, 'is-over', !!eco && !buyable);
     for (const [slot, byId] of rows) {
       const loadout = eco?.loadout || null;
@@ -124,6 +136,16 @@ export function createBuyPanel(ctx, shell) {
         setClass(row.el, 'is-mine', mine);
         setClass(row.el, 'is-poor', !mine && !can);
         row.el.disabled = !eco || mine || !buyable || !can;
+        // What the gun does, and what it adds or gives up against the one in its slot (the Arsenal's
+        // own numbers, arsenalModel.js statNumbers): the same def the server shoots with.
+        if (row.def) {
+          const nums = Object.fromEntries(statNumbers(row.def, WEAPONS[loadout?.[slot]]).map((n) => [n.key, n]));
+          for (const s of row.stats) {
+            setText(s.value, nums[s.key].text);
+            setText(s.delta, nums[s.key].delta);
+            s.delta.dataset.sign = nums[s.key].sign;
+          }
+        }
       }
     }
   }

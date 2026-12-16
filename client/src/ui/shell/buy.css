@@ -154,11 +154,39 @@
   height: auto;
   fill: var(--bl-color-text);
 }
+/* A weapon's numbers under the picture: the same values the Arsenal's bars read (arsenalModel.js
+   statNumbers), and the difference against the gun in its slot. */
+.sh-buy__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--u)) calc(10 * var(--u));
+  min-width: 0;
+}
+.sh-buy__stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: calc(4 * var(--u));
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  line-height: var(--bl-leading-line);
+  color: var(--bl-color-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sh-buy__delta:empty {
+  display: none;
+}
+.sh-buy__delta[data-sign='gain'] {
+  color: var(--sh-a-gain);
+}
+.sh-buy__delta[data-sign='loss'] {
+  color: var(--sh-a-loss);
+}
 .sh-buy__bot {
   display: flex;
   justify-content: flex-end;
-}
-.sh-buy__cost {
+}.sh-buy__cost {
   font-stretch: var(--bl-width-num);
   font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-num);

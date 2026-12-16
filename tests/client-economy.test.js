@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
 import { MODE_IDS, PHASE } from '../shared/constants.js';
 import { hasEconomy, kitPanelFor, priceOf, START_CREDITS } from '../shared/economy.js';
+import { WEAPONS } from '../shared/weapons.js';
+import { statNumbers } from '../client/src/ui/shell/arsenalModel.js';
 import { installDom, textOf } from './support/v3dom.js';
 
 const { createBuyPanel } = canStubCss ? await import('../client/src/ui/shell/panelBuy.js') : { createBuyPanel: null };
@@ -89,6 +91,53 @@ test('the kit the player carries is marked, and a row the balance cannot cover i
   assert.ok(warden.classList.contains('is-poor'), 'a gun the balance cannot cover steps back');
   assert.equal(warden.disabled, true, 'and cannot be pressed');
   assert.equal(flash.disabled, false, 'a tactical the balance covers can be pressed');
+});
+
+// Critique 10.11: the board showed a name, a picture and a price, never a number. A weapon card
+// carries the same real stats the Arsenal's bars carry (arsenalModel.js statNumbers), and the
+// difference against the gun in that slot, so a swap can be judged before it is bought.
+const CARD_STATS = ['damage', 'range', 'fireRate'];
+const cardStats = (row) => byClass(row, 'sh-buy__stat').map((el) => ({ key: el.dataset.stat, text: textOf(el), sign: byClass(el, 'sh-buy__delta')[0]?.dataset.sign }));
+/** What the Arsenal's own formatter says a card should read. */
+const expectedStats = (id, base) => statNumbers(WEAPONS[id], base ? WEAPONS[base] : null)
+  .filter((n) => CARD_STATS.includes(n.key))
+  .map((n) => ({ key: n.key, text: `${n.text}${n.delta}`, sign: n.sign }));
+
+test('a weapon card shows its shared-def stats, and the difference against the gun in its slot', { skip: !canStubCss }, () => {
+  dom = dom || installDom();
+  const eco = { credits: 4000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } };
+  const { panel } = board(eco);
+  const row = (id) => byClass(panel.el, 'sh-buy__item').find((r) => r.dataset.id === id);
+  assert.deepEqual(cardStats(row('buy-primary-warden')), expectedStats('warden', 'kr7'), 'the Warden reads its own damage, range and rate, and what it adds or gives up against the KR-7');
+  assert.deepEqual(cardStats(row('buy-primary-kr7')), expectedStats('kr7', 'kr7'), 'the gun in the slot reads its own numbers, with no difference against itself');
+  assert.deepEqual(cardStats(row('buy-secondary-p9')), expectedStats('p9', 'p9'), 'a sidearm reads its own numbers against the sidearm in its slot');
+  // The gear has no weapon def: no stat line to show.
+  assert.equal(byClass(row('buy-tactical-flash'), 'sh-buy__stat').length, 0, 'a tactical carries no weapon stat line');
+});
+
+test('the stats leave the carried and the shut rows as they were', { skip: !canStubCss }, () => {
+  dom = dom || installDom();
+  // The balance covers the KR-7 but not the Warden: the shut row keeps its refusal and its numbers.
+  const { panel, asked } = board({ credits: 300, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
+  const row = (id) => byClass(panel.el, 'sh-buy__item').find((r) => r.dataset.id === id);
+  const kr7 = row('buy-primary-kr7');
+  assert.ok(kr7.classList.contains('is-mine'), 'the carried gun is still marked');
+  assert.equal(textOf(byClass(kr7, 'sh-buy__cost')[0]), 'CARRIED', 'and still says CARRIED');
+  assert.equal(kr7.disabled, true, 'and still cannot be pressed');
+  const warden = row('buy-primary-warden');
+  assert.ok(warden.classList.contains('is-poor'), 'the gun the balance cannot cover still steps back');
+  assert.equal(warden.disabled, true, 'and still cannot be pressed');
+  assert.ok(cardStats(warden).length > 0, 'a shut card still says what it would buy');
+  warden.click();
+  assert.equal(asked.length, 0, 'and a press on it still asks for nothing');
+});
+
+test('the board says what the cards now show', { skip: !canStubCss }, () => {
+  dom = dom || installDom();
+  const { panel } = board({ credits: 3000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
+  const note = textOf(byClass(panel.el, 'sh-buy__note')[0]);
+  assert.match(note, /damage/i, 'the note names the stats the cards carry');
+  assert.match(note, /fire rate/i, 'and the third of them');
 });
 
 test('the defuse kit the ledger says is carried reads Carried and cannot be pressed again', { skip: !canStubCss }, () => {
