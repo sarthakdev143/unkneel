@@ -73,6 +73,8 @@ export function createSession(g) {
     voiceLoading ||= import('../voice/voiceChat.js').then((m) => {
       voice = m.createVoiceChat({
         send: (kind, to, data) => send(C2S.VOICE, { kind, to, data }),
+        // ICE/setup failures are logged, never thrown; no TURN credentials exist yet, so ICE stays STUN-only.
+        onError: (where, err) => ctx.debug?.reportError?.(`voice.${where}`, err),
         onState: (s) => {
           if (s.enabled && s.tooMany && !voiceTooMany) bus.emit(EV.TOAST, { text: 'Too many speakers for team voice.', kind: 'warn' });
           voiceTooMany = s.tooMany;

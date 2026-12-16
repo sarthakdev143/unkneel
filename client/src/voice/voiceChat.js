@@ -81,6 +81,8 @@ function analyserRms(analyser) {
  * @param {(state:{enabled:boolean, micLive:boolean, tooMany:boolean, error:string|null}) => void} [deps.onState]
  * @param {(speaking:number[]) => void} [deps.onSpeaking]
  * @param {any} [deps.iceServers]
+ * @param {any[]} [deps.turn] TURN relay entries appended to the public STUN server; absent/empty = STUN-only (the shipped default)
+ * @param {(where:string, err:any) => void} [deps.onError] ICE and peer-setup failures, for logging; never thrown (10.12)
  */
 export function createVoiceChat(deps = {}) {
   const rawSend = deps.send || (() => {});
@@ -94,7 +96,9 @@ export function createVoiceChat(deps = {}) {
     const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
     return Ctor ? new Ctor() : null;
   });
-  const iceServers = deps.iceServers || ICE_SERVERS;
+  const turn = Array.isArray(deps.turn) ? deps.turn : [];
+  const iceServers = deps.iceServers || (turn.length ? [...ICE_SERVERS, ...turn] : ICE_SERVERS);
+  const report = (where, err) => { try { deps.onError?.(where, err); } catch { /* a failing reporter never breaks voice */ } };
   const setTimer = deps.setInterval || ((fn, ms) => setInterval(fn, ms));
   const clearTimer = deps.clearInterval || ((id) => clearInterval(id));
 
@@ -149,10 +153,15 @@ export function createVoiceChat(deps = {}) {
     for (const t of stream.getTracks()) pc.addTrack(t, stream);
     pc.ontrack = (e) => attachAudio(id, entry, e.streams?.[0]);
     pc.onicecandidate = (e) => { if (e.candidate) send('ice', id, e.candidate.toJSON ? e.candidate.toJSON() : e.candidate); };
-    if (selfId && selfId < id) {
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      send('offer', id, pc.localDescription || offer);
+    pc.onicecandidateerror = (e) => report('ice.candidate', e);
+    try {
+      if (selfId && selfId < id) {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        send('offer', id, pc.localDescription || offer);
+      }
+    } catch (err) {
+      report('connect', err);
     }
   }
 
@@ -257,7 +266,7 @@ export function createVoiceChat(deps = {}) {
       if (kind === 'ice') {
         const entry = peers.get(from);
         if (!entry) return;
-        if (entry.pc.remoteDescription) await entry.pc.addIceCandidate(data).catch(() => {});
+        if (entry.pc.remoteDescription) await entry.pc.addIceCandidate(data).catch((err) => report('ice', err));
         else entry.pendingIce.push(data); // ICE can beat the answer; it waits for the description
         return;
       }
@@ -265,18 +274,26 @@ export function createVoiceChat(deps = {}) {
         if (!peers.has(from)) await connect(from);
         const entry = peers.get(from);
         if (!entry) return;
-        await entry.pc.setRemoteDescription(data);
-        for (const ice of entry.pendingIce.splice(0)) await entry.pc.addIceCandidate(ice).catch(() => {});
-        const answer = await entry.pc.createAnswer();
-        await entry.pc.setLocalDescription(answer);
-        send('answer', from, entry.pc.localDescription || answer);
+        try {
+          await entry.pc.setRemoteDescription(data);
+          for (const ice of entry.pendingIce.splice(0)) await entry.pc.addIceCandidate(ice).catch((err) => report('ice', err));
+          const answer = await entry.pc.createAnswer();
+          await entry.pc.setLocalDescription(answer);
+          send('answer', from, entry.pc.localDescription || answer);
+        } catch (err) {
+          report('offer', err); // a broken pair degrades to no audio; other peers are unaffected
+        }
         return;
       }
       if (kind === 'answer') {
         const entry = peers.get(from);
         if (!entry) return;
-        await entry.pc.setRemoteDescription(data);
-        for (const ice of entry.pendingIce.splice(0)) await entry.pc.addIceCandidate(ice).catch(() => {});
+        try {
+          await entry.pc.setRemoteDescription(data);
+          for (const ice of entry.pendingIce.splice(0)) await entry.pc.addIceCandidate(ice).catch((err) => report('ice', err));
+        } catch (err) {
+          report('answer', err);
+        }
       }
     },
 

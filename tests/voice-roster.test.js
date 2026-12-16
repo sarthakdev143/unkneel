@@ -72,14 +72,16 @@ function fakeTrack() {
   };
 }
 class FakePC {
-  constructor() {
+  constructor(config) {
     FakePC.instances.push(this);
+    this.config = config;
     this.localDescription = null;
     this.remoteDescription = null;
     this.tracks = [];
     this.ice = [];
     this.closed = false;
     this.onicecandidate = null;
+    this.onicecandidateerror = null;
     this.ontrack = null;
   }
   addTrack(t) { this.tracks.push(t); }
@@ -100,12 +102,13 @@ function fakeAudioCtx() {
   return { createAnalyser: () => analyser, createMediaStreamSource: () => ({ connect() {} }) };
 }
 
-function makeSide(id, roster) {
+function makeSide(id, roster, extra = {}) {
   const sent = [];
   const elements = [];
   const track = fakeTrack();
   const stream = { getTracks: () => [track] };
   const states = [];
+  const errors = [];
   const voice = createVoiceChat({
     send: (kind, to, data) => sent.push({ kind, to, data }),
     mediaDevices: { getUserMedia: async () => stream },
@@ -119,8 +122,10 @@ function makeSide(id, roster) {
     },
     createAudioContext: fakeAudioCtx,
     onState: (s) => states.push(s),
+    onError: (where, err) => errors.push({ where, err }),
+    ...extra,
   });
-  return { id, sent, elements, track, voice, states, roster };
+  return { id, sent, elements, track, voice, states, errors, roster };
 }
 
 test('two enabled sides negotiate: lower id offers, answers flow, audio attaches, speaking polls', async () => {
@@ -145,6 +150,9 @@ test('two enabled sides negotiate: lower id offers, answers flow, audio attaches
   const [pcA, pcB] = FakePC.instances;
   assert.equal(pcA.remoteDescription?.type, 'answer');
   assert.equal(pcB.remoteDescription?.type, 'offer');
+  // No TURN configured: today's STUN-only path, and a clean mesh reports no ICE errors (10.12).
+  assert.deepEqual(pcA.config.iceServers, [{ urls: 'stun:stun.l.google.com:19302' }]);
+  assert.deepEqual(A.errors, []);
   // A remote stream arriving plays through its own audio element.
   const remote = { getTracks: () => [] };
   pcA.ontrack({ streams: [remote] });
@@ -193,4 +201,59 @@ test('settings: voice rows default off and sit in Sound, open-mic under the mast
   const shown = (voiceOn) => visibleRows('sound', { devices: {}, get: (k) => (k === 'voice' ? voiceOn : false), platformProvides: null }).map((r) => r.key);
   assert.ok(!shown(false).includes('voiceOpenMic'), 'open-mic hides while voice is off');
   assert.ok(shown(true).includes('voiceOpenMic'));
+});
+
+// ---- reachability: TURN-ready ICE config and reported ICE failures (10.12) --
+
+test('voice ICE config defaults to the public STUN server only (unchanged)', async () => {
+  FakePC.instances.length = 0;
+  const roster = [P(1, 1), P(2, 1)];
+  const A = makeSide(1, roster);
+  await A.voice.enable();
+  A.voice.setRoster(roster, 1);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(FakePC.instances[0].config.iceServers, [{ urls: 'stun:stun.l.google.com:19302' }]);
+});
+
+test('configured TURN entries are appended after STUN', async () => {
+  FakePC.instances.length = 0;
+  const roster = [P(1, 1), P(2, 1)];
+  const turn = [{ urls: 'turn:relay.example:3478', username: 'u', credential: 'c' }];
+  const A = makeSide(1, roster, { turn });
+  await A.voice.enable();
+  A.voice.setRoster(roster, 1);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(FakePC.instances[0].config.iceServers, [{ urls: 'stun:stun.l.google.com:19302' }, ...turn]);
+});
+
+test('ICE candidate failures reach the error channel and never throw into the voice path', async () => {
+  FakePC.instances.length = 0;
+  const roster = [P(1, 1), P(2, 1)];
+  const A = makeSide(1, roster);
+  await A.voice.enable();
+  A.voice.setRoster(roster, 1);
+  await new Promise((r) => setImmediate(r));
+  const pc = FakePC.instances[0];
+  assert.doesNotThrow(() => pc.onicecandidateerror({ errorCode: 701, errorText: 'no relay' }));
+  assert.equal(A.errors[0]?.where, 'ice.candidate');
+  // A candidate the browser refuses is reported, not swallowed, and signalling still resolves.
+  await A.voice.handleSignal({ from: 2, kind: 'answer', data: { type: 'answer', sdp: 'fake-answer' } });
+  const boom = new Error('addIceCandidate refused');
+  pc.addIceCandidate = async () => { throw boom; };
+  await A.voice.handleSignal({ from: 2, kind: 'ice', data: { candidate: 'x' } });
+  assert.ok(A.errors.some((e) => e.where === 'ice' && e.err === boom));
+});
+
+test('a peer setup failure is reported, not thrown: enable() and signalling still resolve', async () => {
+  FakePC.instances.length = 0;
+  class FlakyPC extends FakePC {
+    async createOffer() { throw new Error('setup failed'); }
+  }
+  const roster = [P(1, 1), P(2, 1)];
+  const A = makeSide(1, roster, { PeerConnection: FlakyPC });
+  assert.equal(await A.voice.enable(), true);
+  A.voice.setRoster(roster, 1);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(A.errors[0]?.where, 'connect');
+  assert.match(A.errors[0].err.message, /setup failed/);
 });
