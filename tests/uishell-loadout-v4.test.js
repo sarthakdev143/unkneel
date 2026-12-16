@@ -127,8 +127,15 @@ test('arsenal: every glyph is a Phosphor icon (one family, one weight); no hand-
   await withBoard({}, async ({ panel }) => {
     const svgs = [...panel.el.querySelectorAll('svg')];
     assert.ok(svgs.length > 0);
-    // The recoil-pattern chart is data, not a glyph: the one svg that is not a Phosphor icon.
-    for (const svg of svgs) assert.ok(svg.classList.contains('sh-ph') || svg.classList.contains('sh-arsenal__pattern-svg'), svg.className);
+    // The recoil-pattern chart is data, not a glyph: the one non-Phosphor svg, and only inside
+    // its .sh-arsenal__pattern cell — a hand-drawn glyph cannot escape the family check by
+    // borrowing the chart's class name elsewhere on the board.
+    const chartSvgs = [...panel.el.querySelectorAll('.sh-arsenal__pattern svg')];
+    assert.equal(chartSvgs.length, 1, 'exactly one chart svg, in the pattern cell');
+    for (const svg of svgs) {
+      const isChart = chartSvgs.includes(svg) && svg.classList.contains('sh-arsenal__pattern-svg');
+      assert.ok(svg.classList.contains('sh-ph') || isChart, svg.className);
+    }
   });
   // One copy, where the build ships it (client/public is copied as is): licenses/phosphor.txt.
   const licence = readFileSync(new URL('../client/public/licenses/phosphor.txt', import.meta.url), 'utf8');

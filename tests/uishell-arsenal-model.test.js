@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { WEAPONS, PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS, EQUIPMENT } from '../shared/weapons.js';
 import { UNLOCKS, UNLOCK_BY_ID } from '../shared/progression.js';
 import { LOADOUT_SLOT_DEFAULTS } from '../shared/loadouts.js';
-import { computeDamage } from '../shared/ballistics.js';
+import { computeDamage, recoilKick } from '../shared/ballistics.js';
 import { ZONE } from '../shared/constants.js';
 import {
   ARSENAL_STATS, statBars, statNumbers, rangeBand, classLine, detailRows, recoilTrace, recoilChartPoints, finishView, finishCaption, tabView, spatialNext, logicalRect,
@@ -136,20 +136,34 @@ test('detailRows: DETAILS holds what the bars do not say (no second rate of fire
 });
 
 test('recoilTrace: the shared recoil data, shot by shot for one trigger pull', () => {
-  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} != ${b}`);
   for (const id of [...PRIMARY_IDS, ...SECONDARY_IDS]) {
     const def = WEAPONS[id];
     const trace = recoilTrace(def);
     const shots = def.fireMode === 'auto' ? Math.min(def.magSize, 16) : 1;
     assert.equal(trace.length, shots, `${id}: automatic burst or one shot, capped by the magazine`);
-    // Recomputed straight from the weapon record (shared/ballistics.js recoilKick without its jitter).
-    let x = 0;
-    let y = 0;
+    // Fidelity to the real kick, not to a copied formula: each preview step is recoilKick's
+    // nominal (jitter-free, hip, standing) kick, so a live recoilKick for the same burst index
+    // must land inside its seeded jitter envelope around the preview step (±10% pitch,
+    // ±15% yaw, never flipping the yaw's side). A joint edit that drifts recoilKick's climb
+    // indexing, pattern walk or 1.4 factor breaks this even if both sides were edited together.
+    const kick = { pitch: 0, yaw: 0 };
+    let px = 0;
+    let py = 0;
     trace.forEach((p, i) => {
-      y += def.recoil.vertical * def.recoil.climb[Math.min(i, def.recoil.climb.length - 1)];
-      x += def.recoil.horizontal * def.recoil.pattern[i % def.recoil.pattern.length] * 1.4;
-      near(p.x, x);
-      near(p.y, y);
+      recoilKick(kick, def, i, 987654 + i, 0, false);
+      const dy = p.y - py;
+      const dx = p.x - px;
+      assert.ok(dy > 0, `${id} shot ${i}: the preview climbs`);
+      const pitchRatio = kick.pitch / dy;
+      assert.ok(pitchRatio >= 0.89 && pitchRatio <= 1.11, `${id} shot ${i}: kick pitch ${kick.pitch} outside the jitter envelope of preview ${dy}`);
+      if (Math.abs(dx) < 1e-12) {
+        assert.equal(kick.yaw, 0, `${id} shot ${i}: no patterned drift, no kick yaw`);
+      } else {
+        const yawRatio = kick.yaw / dx;
+        assert.ok(yawRatio >= 0.84 && yawRatio <= 1.16, `${id} shot ${i}: kick yaw ${kick.yaw} outside the jitter envelope of preview ${dx}`);
+      }
+      px = p.x;
+      py = p.y;
     });
     assert.ok(trace.every((p, i) => i === 0 || p.y > trace[i - 1].y), `${id}: the aim climbs every shot`);
   }

@@ -85,8 +85,8 @@ if (args.includes('--training')) {
   process.exit(0);
 }
 if (args.includes('--prompt')) {
-  await promptCheck();
-  process.exit(0);
+  const ok = await promptCheck();
+  process.exit(ok ? 0 : 1);
 }
 if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const distDir = resolve(arg('dist', join(root, 'dist')));
@@ -724,4 +724,5 @@ async function promptCheck() {
     await browser.close().catch(() => {});
     await server.close().catch(() => {});
   }
+  return report.ok === true;
 }

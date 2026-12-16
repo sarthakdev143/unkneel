@@ -278,33 +278,38 @@ try {
   if (args.includes('--sustained')) {
     const s = await page.evaluate((o) => window.__sustained(o), { low: LOW ? JSON.parse(LOW) : null });
     console.log('scene        feel     compressor reduction max / mean   footstep at 1.0 s   momentary');
+    let sustainedOk = true;
     for (const [name, x] of Object.entries(s)) {
       for (const feel of ['current', 'heavy']) {
         const y = x[feel];
         console.log(`${name.padEnd(12)} ${feel.padEnd(8)} ${y.redMax.toFixed(2).padStart(6)} / ${y.redMean.toFixed(2).padStart(6)} dB          ${y.stepDb.toFixed(2).padStart(7)} dB      ${y.momentary.toFixed(2)} LUFS`);
       }
       const duck = x.current.stepDb - x.heavy.stepDb;
+      if (duck > 1.5) sustainedOk = false;
       console.log(`${name.padEnd(12)} Heavy ducks the footstep ${duck.toFixed(2)} dB more than Current: ${duck <= 1.5 ? 'PASS' : 'FAIL'} (bar 1.5 dB)`);
     }
     await browser.close();
     server.close();
-    process.exit(0);
+    process.exit(sustainedOk ? 0 : 1);
   }
   if (args.includes('--probe')) console.log(JSON.stringify(await page.evaluate((o) => window.__probe(o), { guns })));
   const r = await page.evaluate((o) => window.__run(o), { guns, low: LOW ? JSON.parse(LOW) : null });
   const pct = (v) => `${(v * 100).toFixed(1)}%`;
   const sgn = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
   console.log('gun      under150 (whole)   first100ms        150-300Hz           above150  peak dBFS (delta)       momentary LUFS (delta)   out');
+  let anyFail = false;
   for (const id of guns) {
     const x = r[id];
     const pass = id in { kr7: 1, vesper: 1, p9: 1, judge: 1, warden: 1 }
       ? (x.low150[1] >= 0.15 && x.bodyDb >= 3 && x.momentaryDelta <= 1 && x.maxOut < 0.85 ? 'PASS' : 'FAIL')
       : (Math.abs(x.peakDelta) < 1e-6 && Math.abs(x.bodyDb) < 1e-6 ? 'same' : 'CHANGED');
+    if (pass !== 'PASS' && pass !== 'same') anyFail = true;
     console.log(`${id.padEnd(8)} ${pct(x.low150[0]).padStart(6)} -> ${pct(x.low150[1]).padStart(6)}  ${pct(x.first100low150[0]).padStart(6)} -> ${pct(x.first100low150[1]).padStart(6)}  ${sgn(x.bodyDb).padStart(6)} dB (${pct(x.bodyShare[0])} -> ${pct(x.bodyShare[1])})  ${sgn(x.above150Db).padStart(6)} dB  ${x.peakDbfs[0].toFixed(1)} -> ${x.peakDbfs[1].toFixed(1)} (${sgn(x.peakDelta)})  ${x.momentary[0].toFixed(1)} -> ${x.momentary[1].toFixed(1)} (${sgn(x.momentaryDelta)})  ${x.maxOut.toFixed(3)} ${pass}`);
   }
   if (args.includes('--spectrum')) for (const id of guns) for (const k of [0, 1]) console.log(id.padEnd(8), k ? 'heavy  ' : 'current', [100, 150, 200, 250, 300, 400, 600, 1000, 2000, 24000].map((e, j) => '<' + e + ' ' + (r[id].bins[k][j] * 100).toFixed(1) + '%').join('  '));
   if (args.includes('--peaks')) for (const id of guns) console.log(id, 'peak at (ms after the shot) current', r[id].peakMs[0].join(' '), '| heavy', r[id].peakMs[1].join(' '));
   if (JSON_OUT) await writeFile(JSON_OUT, JSON.stringify(r, null, 1));
+  process.exitCode = anyFail ? 1 : 0;
 } finally {
   await browser.close();
   server.close();

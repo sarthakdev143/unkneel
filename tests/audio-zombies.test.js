@@ -2,7 +2,7 @@
 // budget over the nearest actors only, cue mapping, and silence for absent actors.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { statSync } from 'node:fs';
+import { statSync, readdirSync } from 'node:fs';
 import { createZombieAudio, graveHeartInterval } from '../client/src/audio/zombieAudio.js';
 import { createVitals } from '../client/src/audio/vitals.js';
 import { createScene } from '../client/src/audio/scene.js';
@@ -34,6 +34,16 @@ test('Graveyard cues have browser samples and are requested with Graveyard only'
     }
   }
   assert.ok(SAMPLE_FILES['amb:graveyard'].loop, 'the bed has explicit loop points');
+  // Reverse direction: every baked zmb/amb-graveyard clip on disk is claimed by the catalogue,
+  // so the offline bake (tools/sfx/graveyard.mjs) cannot silently ship files a browser never loads.
+  const claimed = new Set();
+  for (const cue of buildCatalogue().filter(({ id }) => id.startsWith('zmb:') || id === 'amb:graveyard')) {
+    for (const file of SAMPLE_FILES[cue.id].files) claimed.add(file);
+  }
+  const onDisk = readdirSync(new URL('../client/public/audio/', import.meta.url))
+    .filter((f) => /^zmb-.*\.mp3$/.test(f) || /^amb-graveyard-.*\.mp3$/.test(f))
+    .map((f) => f.replace(/\.mp3$/, ''));
+  assert.deepEqual([...onDisk].sort(), [...claimed].sort(), 'every baked Graveyard clip is loaded by the browser bank, and every claimed clip is baked');
   scene.setWorld({ lighting: { ambience: 'range' } });
   assert.ok(scene.wantedIds().every((id) => !id.startsWith('zmb:') && id !== 'amb:graveyard'));
   assert.ok(sampleOrder().every((id) => !id.startsWith('zmb:') && id !== 'amb:graveyard'), 'ordinary startup does not fetch Graveyard assets');
