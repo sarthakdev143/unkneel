@@ -142,7 +142,8 @@ export class Senses {
   /**
    * The bot was hit from (sx, sy, sz). It feels it at once; where from it knows after its tier's hurtDelay
    * (plus up to hurtDelayRand), and as a direction off by up to hurtError either way (recruits: 0.3-0.5 s,
-   * 30 degrees; veterans: at once, exactly). Then the damage alert is raised there.
+   * 30 degrees; regulars: 0.12-0.22 s, 12 degrees; veterans: 0.08-0.12 s, 8 degrees). Then the damage
+   * alert is raised there.
    * @param {number} [meX] @param {number} [meZ] where the bot stands (the error turns about it)
    */
   hurt(attackerId, sx, sy, sz, now, meX = sx, meZ = sz) {

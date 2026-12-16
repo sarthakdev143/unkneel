@@ -379,7 +379,7 @@ export function roam(bot, me, now, dt) {
   heed(bot, me, now);
 
   if (!bot.grid.ready) {
-    degraded(bot, me, now, dt);
+    // No nav yet (PREROUND warm-up): stand at spawn like a joining player, don't wander blind.
     return;
   }
   if (bot.cover.active) {

@@ -612,7 +612,7 @@ test('dead, or before the match is live: no buttons at all', () => {
   assert.equal(arena.bodies.get(1).log.blindFire, 0);
 });
 
-test('before the nav grid is ready the bot still moves (degraded mode), and takes the grid up when it arrives', () => {
+test('before the nav grid is ready the bot stands at spawn (like a joining player), then moves once it arrives', () => {
   const arena = createArena({ seed: 4, navReady: false });
   arena.add(1, 1, SHOOTER.x, SHOOTER.z, EAST);
   const brain = arena.brain(1, 'regular');
@@ -620,16 +620,26 @@ test('before the nav grid is ready the bot still moves (degraded mode), and take
   assert.equal(bot.grid.ready, false);
   const start = { x: arena.bodies.get(1).state.x, z: arena.bodies.get(1).state.z };
   let moved = 0;
+  let movedAfter = 0;
   let ticksToReady = -1;
+  let readyAt = start;
   for (let i = 0; i < 1500; i++) {
     arena.step((body, fields) => assertFields(fields, 'during the warm-up'));
     const s = arena.bodies.get(1).state;
-    if (!bot.grid.ready) moved = Math.max(moved, Math.hypot(s.x - start.x, s.z - start.z));
-    else if (ticksToReady < 0) ticksToReady = i;
+    if (!bot.grid.ready) {
+      moved = Math.max(moved, Math.hypot(s.x - start.x, s.z - start.z));
+    } else {
+      if (ticksToReady < 0) {
+        ticksToReady = i;
+        readyAt = { x: s.x, z: s.z };
+      }
+      movedAfter = Math.max(movedAfter, Math.hypot(s.x - readyAt.x, s.z - readyAt.z));
+    }
   }
   // One slice per tick from think(): the test range is ready within a few seconds of ticks.
   assert.ok(ticksToReady > 0, 'the brains themselves drive the warm-up to the end');
-  assert.ok(moved > 1, `it walked before the grid was there (${moved.toFixed(1)} m)`);
+  assert.ok(moved <= 0.05, `it stays at spawn before the grid is there (${moved.toFixed(2)} m)`);
+  assert.ok(movedAfter > 1, `it walks once the grid is ready (${movedAfter.toFixed(1)} m)`);
   assert.ok(bot.route.stats.requests > 0, 'with the grid ready it plans routes');
   clearNavCache();
 });

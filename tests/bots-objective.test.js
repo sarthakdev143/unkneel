@@ -83,7 +83,8 @@ test('objective(): Stronghold has the site and no bomb; Classic/Deathmatch have 
 function fakeBot(id, team, players, objective) {
   return {
     id,
-    api: { mode: objective.mode, objective: () => objective, players: () => players },
+    senses: { players },
+    api: { mode: objective.mode, objective: () => objective },
   };
 }
 

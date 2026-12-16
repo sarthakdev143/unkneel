@@ -139,6 +139,10 @@ test('hit from behind: a veteran knows where from almost at once, slightly rough
   const v = getSkill('veteran');
   const r = getSkill('regular');
   const c = getSkill('recruit');
+  const D = Math.PI / 180;
+  assert.equal(v.hurtDelay, 0.08, 'veteran: hurtDelay 80 ms');
+  assert.equal(v.hurtDelayRand, 0.04, 'veteran: hurtDelayRand 40 ms');
+  assert.equal(v.hurtError, 8 * D, 'veteran: hurtError 8 degrees');
   assert.ok(v.hurtDelay > 0 && v.hurtDelay + v.hurtDelayRand < r.hurtDelay + r.hurtDelayRand, 'veteran: fast, not free');
   assert.ok(v.hurtError > 0 && v.hurtError < r.hurtError && r.hurtError < c.hurtError, 'veteran: smallest error, never exact');
   const sen = hurtSenses('veteran', 3);

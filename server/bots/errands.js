@@ -183,10 +183,9 @@ function frac(id, mul) {
   return v - Math.floor(v);
 }
 
-/** This think's player views: the senses' cache when there is one, else the api's. */
+/** This think's player views, from the senses' cache. */
 function viewsOf(bot) {
-  const seen = bot.senses && bot.senses.players;
-  return seen && seen.length > 0 ? seen : (bot.api.players ? bot.api.players() : []);
+  return (bot.senses && bot.senses.players) || [];
 }
 
 /** The alive, not-downed view of `team` nearest (x, z) (ties: lowest id), or 0. Downed are alive but cannot pick up or defuse. */
