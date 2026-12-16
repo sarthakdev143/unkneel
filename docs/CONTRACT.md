@@ -8335,13 +8335,17 @@ heavy sting), and the stamp stands longer (1.4 s common, 1.8 s skill, 2.4 s rare
 loads only the selected portal's official SDK script, and every operation safely no-ops if the SDK
 is unavailable. App and UI boot proceed while SDK initialization runs; early lifecycle hooks keep
 their latest state or no-op, and SDK initialization failure never blocks the game. The app reports
-boot/match loading, live play, pauses, local death/respawn, and post-match transitions. Ads run only
+boot/match loading, live play, pauses, local death/respawn, and post-match transitions. CrazyGames'
+`game.happytime()` fires once when a match's play starts — not on boot, the menu or a resume — and
+the next match's loading resets it; Poki has no `happytime()`, and its `gameplayStart` is its play
+signal. Ads run only
 after an explicit press of a public summary's PLAY AGAIN (nothing on the summary is ever pressed
 automatically), never on BACK TO ROOM, MAIN MENU or LEAVE ROOM (CrazyGames prohibits ads on
 navigational buttons). Game input is blocked before the request; audio
 is muted transiently only when playback starts and never changes the saved mute preference. Input
-and audio are restored on finish, failure, thrown SDK calls, or the 30-second fallback. Requests are
-throttled to one per three minutes. A user-triggered `UI_PLAY_AGAIN` is emitted after the ad resolves,
+and audio are restored on finish, failure, thrown SDK calls, or the 30-second fallback. A shown ad
+starts the three-minute cooldown (`lastAdAt` stamps when the SDK reports the ad started); a failed or
+unfilled request starts none, so the next press may retry at once. A user-triggered `UI_PLAY_AGAIN` is emitted after the ad resolves,
 so its 5 s refusal window starts at submission; automatic requests submit directly. Poki's
 `gameLoadingFinished` conversion metric is called once
 after the first completed app load when the SDK is available, even if SDK init finishes late, and

@@ -300,6 +300,42 @@ test('each portal calls its documented lifecycle and ad methods', async (t) => {
   assert.equal(poki.scripts[0].src, 'https://game-cdn.poki.com/scripts/v2/poki-sdk.js');
 });
 
+test('CrazyGames happytime fires once when play begins in a match, never on boot or the menu, once again in the next match; no SDK is safe', async (t) => {
+  const h = harness(t);
+  datedTimers(h);
+  const sdk = crazySdk(h.state.calls);
+  sdk.CrazyGames.SDK.game.happytime = () => h.state.calls.push('happytime');
+  Object.assign(globalThis, sdk);
+  const portal = createPortal({ portal: 'crazygames' }, h.env);
+  await portal.init();
+  await portal.loadingStart(); // boot
+  await portal.loadingStop(); // the menu
+  assert.equal(h.state.calls.filter((call) => call === 'happytime').length, 0, 'not on boot or the menu');
+  h.state.now = 1000;
+  await portal.loadingStart(); // a match loads
+  await portal.loadingStop();
+  await portal.gameplayStart(); // live: play begins
+  assert.deepEqual(h.state.calls.filter((call) => call === 'gameplayStart' || call === 'happytime'), ['gameplayStart', 'happytime']);
+  h.state.now = 2200;
+  await portal.gameplayStop(); // a pause
+  h.state.now = 2300;
+  await portal.gameplayStart(); // resume, same match
+  h.state.now = 3500;
+  runDue(h);
+  assert.equal(h.state.calls.filter((call) => call === 'happytime').length, 1, 'once in a match, not on every resume');
+  h.state.now = 4000;
+  await portal.gameplayStop(); // the match ends
+  h.state.now = 5000;
+  await portal.loadingStart(); // the next match
+  await portal.loadingStop();
+  await portal.gameplayStart();
+  assert.equal(h.state.calls.filter((call) => call === 'happytime').length, 2, 'once in the next match');
+
+  const blocked = createPortal({ portal: 'crazygames' }, harness(t, { fail: true }).env);
+  await assert.doesNotReject(blocked.gameplayStart());
+  assert.equal(blocked.name, 'crazygames');
+});
+
 test('Poki reports gameLoadingFinished only once for the portal session', async (t) => {
   const h = harness(t);
   Object.assign(globalThis, pokiSdk(h.state.calls));
@@ -367,6 +403,7 @@ test('commercialBreak is throttled to once per three minutes', async (t) => {
   const sdk = crazySdk(h.state.calls);
   sdk.CrazyGames.SDK.ad.requestAd = (type, callbacks) => {
     h.state.calls.push(`ad:${type}`);
+    callbacks.adStarted();
     callbacks.adFinished();
   };
   Object.assign(globalThis, sdk);
@@ -377,6 +414,41 @@ test('commercialBreak is throttled to once per three minutes', async (t) => {
   h.state.now = 180000;
   await portal.commercialBreak();
   assert.equal(h.state.calls.filter((call) => call === 'ad:midgame').length, 2);
+});
+
+test('a failed or unfilled ad request does not start the cooldown; the next trigger retries at once, and only a shown ad holds it', async (t) => {
+  const h = harness(t);
+  const sdk = crazySdk(h.state.calls);
+  const requested = [];
+  let mode = 'error';
+  const requestAd = (type, callbacks) => {
+    requested.push(type);
+    h.state.calls.push(`ad:${type}`);
+    if (mode === 'error') return callbacks.adError();
+    if (mode === 'throw') throw new Error('ad request threw');
+    callbacks.adStarted();
+    callbacks.adFinished();
+    return undefined;
+  };
+  sdk.CrazyGames.SDK.ad.requestAd = requestAd;
+  Object.assign(globalThis, sdk);
+  const portal = createPortal({ portal: 'crazygames' }, h.env);
+  await portal.commercialBreak(); // unfilled: adError, no ad shown
+  h.state.now = 1;
+  mode = 'throw';
+  await assert.doesNotReject(portal.commercialBreak());
+  h.state.now = 2;
+  sdk.CrazyGames.SDK.ad.requestAd = undefined; // no ad method at all
+  await portal.commercialBreak();
+  sdk.CrazyGames.SDK.ad.requestAd = requestAd;
+  h.state.now = 3;
+  mode = 'ok';
+  await portal.commercialBreak(); // 3 ms after the first: still allowed; this one shows
+  assert.equal(requested.length, 3, 'each failed request left the next trigger free');
+  assert.deepEqual(h.state.calls.filter((call) => call === 'mute' || call === 'unmute'), ['mute', 'unmute'], 'only the ad that showed muted');
+  h.state.now = 1000;
+  await portal.commercialBreak();
+  assert.equal(requested.length, 3, 'the shown ad starts the cooldown');
 });
 
 test('SDK load failure leaves every hook safe and ad request resolves', async (t) => {

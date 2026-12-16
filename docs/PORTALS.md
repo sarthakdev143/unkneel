@@ -72,7 +72,8 @@ and the v3 SDK script itself:
   today by the game's own guest token in the frame's storage. Usernames longer than 16 characters are
   cut. The Data module is not used.
 - **Ads.** Basic Launch has none (the SDK disables them). The only ad request is the existing midgame
-  break on a public summary's PLAY AGAIN; no rewarded ads, no `happytime`.
+  break on a public summary's PLAY AGAIN; no rewarded ads. `happytime()` fires once when a match's
+  play starts (not on boot or the menu).
 - **Time to gameplay** (QA ≤ 20 s for externally hosted games; CrazyGames times it to the first
   `gameplayStart`). The page now goes from load into a Quick Play by itself, builds no menu backdrop
   and starts on the low preset. Cold loads in the 907×510 frame on the owner's laptop

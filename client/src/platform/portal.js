@@ -91,6 +91,8 @@ export function createPortal(params = {}, env = {}) {
   let pokiLoadingFinished = false;
   let lastAdAt = -Infinity;
   const crazy = name === 'crazygames';
+  /** CrazyGames' happytime: said once when a match's play starts, until the next match loads. */
+  let happySent = false;
   /** When gameplayStart / gameplayStop last reached CrazyGames (now()), and the call held meanwhile. */
   const lastPlay = {};
   let playTimer = null;
@@ -141,6 +143,10 @@ export function createPortal(params = {}, env = {}) {
       sdkPlaying = playing;
       lastPlay[method] = now();
       safeCall(() => game[method]?.call(game));
+      if (playing && !happySent) {
+        happySent = true;
+        safeCall(() => game.happytime?.call(game));
+      }
     } else if (name === 'poki' && sdkInstance) {
       if (loading && !sdkLoading) {
         sdkLoading = true;
@@ -216,15 +222,14 @@ export function createPortal(params = {}, env = {}) {
     if (key === 'loading') {
       loading = value;
       if (name === 'poki' && value) pokiLoadingStarted = true;
+      if (value) happySent = false;
     } else playing = value;
     return invoke(sync);
   }
 
   async function commercialBreak() {
     if (!name) return;
-    const at = now();
-    if (at - lastAdAt < AD_INTERVAL_MS) return;
-    lastAdAt = at;
+    if (now() - lastAdAt < AD_INTERVAL_MS) return;
     const sdkInstance = await init();
     if (!sdkInstance) return;
     await new Promise((resolve) => {
@@ -234,6 +239,7 @@ export function createPortal(params = {}, env = {}) {
       function onStarted() {
         if (started || finished) return;
         started = true;
+        lastAdAt = now(); // only a shown ad starts the cooldown: a failed request may retry at once
         safeCall(() => env.onAdStart?.());
       }
       function finish() {
