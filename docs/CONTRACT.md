@@ -8927,8 +8927,8 @@ second frame; and not before every contact sheet the preview opened is complete)
   against the room it has (a clipped line is one whose text is wider than its box), and says which card
   is cut. It is how the seventh gun's narrower cards were found: the class line said "LIGHT MACHINE
   G..." at 1280 and below, so a card too narrow for its class now says the shooter's short word
-  (`SHORT_CLASS`) instead, and nothing on the board is cut from 1180 px wide up. Takes a running build
-  on a free port (never 3000); exits 1 when a card is cut.
+  (`SHORT_CLASS`) instead, and nothing on the board is cut from 1180 px wide up. `--boot[=<port>]`
+  boots a build on a free port (never 3000), `--url=` uses a running one; exits 1 when a card is cut.
 - `tools/nav-check-home-lobby.mjs`, `tools/settings-nav-check.mjs` and `tools/nav-check-screens-v3.mjs` (owner
   `uishell`) — real-browser keyboard and gamepad checks of the v3 screens (Home and the Lobby; Settings and
   Controls; Post-match and Profile): real keys, and a pad played the way `core/input.js` plays it (the
