@@ -15,49 +15,11 @@
 // fixed fill light). A lost context is reported (onLost) and never drawn into.
 
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createFrameGate } from './model.js';
+import { ELEVATION, BASE_YAW, addStudioLights, studioEnvironment, placeOnStage, stageFitDistance } from '../../render/studio.js';
 
-const ELEVATION = 0.16;
-/** Weapons are authored facing -Z: a quarter turn shows the profile, muzzle to the left. */
-const BASE_YAW = Math.PI / 2;
-const FIT_MARGIN = 1.08;
-
-/**
- * The workbench's studio light (the stage's, and the arsenal card bake's: client/dev/arsenal.js):
- * a warm key from the upper left, a cool rim from behind, a soft front fill; without the studio
- * environment (`room` false) a sky / floor fill too, so the metal is not black (no PMREM pass).
- * @param {THREE.Scene} scene @param {boolean} room
- */
-export function addStudioLights(scene, room) {
-  // Spots, not directionals, and four of them: materials/shader.js lites a program while
-  // NUM_SPOT_LIGHTS < 4 (the low preset's match path), so four spots here compile this
-  // stage's programs with the full finish. Decay 0 keeps the directional rig's look.
-  for (const [color, intensity, x, y, z] of [
-    [0xfff0dc, 4.4, -2.2, 3.2, 3.0],
-    [0xc8dcff, 3.6, 2.6, 1.8, -3.2],
-    [0xe8ecf2, 0.9, 1.5, -0.6, 2.8],
-    [0xffffff, 0.8, 0.4, 3.4, -0.8],
-  ]) {
-    const spot = new THREE.SpotLight(color, intensity, 0, 0.7, 1, 0);
-    spot.position.set(x, y, z);
-    scene.add(spot, spot.target);
-  }
-  if (!room) scene.add(new THREE.HemisphereLight(0xdfe6ee, 0x2a2622, 2.2));
-}
-
-/**
- * The PMREM studio environment (RoomEnvironment) the workbench reflects.
- * @param {THREE.WebGLRenderer} renderer @param {number} [size] @returns {THREE.WebGLRenderTarget}
- */
-export function studioEnvironment(renderer, size) {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const studio = new RoomEnvironment();
-  const env = pmrem.fromScene(studio, 0.03, 0.1, 100, { size: Number(size) > 0 ? Number(size) : 128 });
-  studio.dispose?.();
-  pmrem.dispose();
-  return env;
-}
+// The arsenal card bake (client/dev/arsenal.js) takes the studio helpers from here.
+export { addStudioLights, studioEnvironment } from '../../render/studio.js';
 
 /**
  * @param {HTMLElement} host the viewport element; the canvas fills it
@@ -144,16 +106,7 @@ export function createPreviewStage(host, opts = {}) {
       }
       if (lost) return;
       ensureEnvironment();
-      holder.position.set(0, 0, 0);
-      holder.add(object);
-      pivot.rotation.set(0, 0, 0);
-      pivot.updateMatrixWorld(true);
-      box.setFromObject(object);
-      if (box.isEmpty()) box.set(new THREE.Vector3(-0.1, -0.1, -0.1), new THREE.Vector3(0.1, 0.1, 0.1));
-      box.getCenter(centre);
-      box.getSize(extent);
-      // Turn about the object's centre, not its authored origin.
-      holder.position.copy(centre).multiplyScalar(-1);
+      placeOnStage(holder, object, pivot, box, centre, extent);
       angle = 0;
       // Compile its programs off the frame (a camo's, a weapon not shown yet): this canvas shares the
       // game's thread, and over a match a synchronous link would stall the game. Until they are
@@ -182,9 +135,7 @@ export function createPreviewStage(host, opts = {}) {
       if (width < 4 || height < 4) return;
       if (!gate.tick(dt, spin > 0)) return;
       const aspect = width / height;
-      const tanV = Math.tan((camera.fov * Math.PI) / 360);
-      const sweep = Math.hypot(extent.x, extent.z) / 2;
-      const dist = Math.max(extent.y / 2 / tanV, sweep / (tanV * aspect)) * FIT_MARGIN + sweep * 0.35;
+      const dist = stageFitDistance(extent, aspect, camera.fov);
       camera.aspect = aspect;
       camera.position.set(0, Math.sin(ELEVATION) * dist, Math.cos(ELEVATION) * dist);
       camera.lookAt(0, 0, 0);

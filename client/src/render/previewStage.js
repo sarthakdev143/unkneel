@@ -5,15 +5,11 @@
 // loadout weapon has clean edges whatever the game's anti-aliasing is.
 
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { passMaterial } from './fullscreen.js';
 import { PREVIEW_FRAGMENT } from './postShaders.js';
+import { ELEVATION, BASE_YAW, addStudioLights, studioEnvironment, placeOnStage, stageFitDistance } from './studio.js';
 
 const MAX_EDGE = 2048;
-const ELEVATION = 0.16;
-/** Weapons are authored facing -Z: a quarter turn shows the profile, barrel to the left. */
-const BASE_YAW = Math.PI / 2;
-const FIT_MARGIN = 1.08;
 
 /**
  * @param {THREE.WebGLRenderer} renderer
@@ -27,23 +23,8 @@ export function createPreviewStage(renderer, fullscreen) {
   pivot.add(holder);
   scene.add(pivot);
 
-  // Studio light: warm key from the upper left, cool rim from behind, soft front fill, a top light.
-  // Spots, not directionals, and four of them: materials/shader.js lites a program while
-  // NUM_SPOT_LIGHTS < 4 (the low preset's match path), and three derives that count from the
-  // scene drawn, so four spots here compile the preview's programs with the full finish
-  // (triplanar normals, edge wear, cavity dirt) without touching the match path. Decay 0 and
-  // a wide penumbra keep the old directional rig's look.
-  const spots = [
-    [0xfff0dc, 4.4, -2.2, 3.2, 3.0],
-    [0xc8dcff, 3.6, 2.6, 1.8, -3.2],
-    [0xe8ecf2, 0.9, 1.5, -0.6, 2.8],
-    [0xffffff, 0.8, 0.4, 3.4, -0.8],
-  ].map(([color, intensity, x, y, z]) => {
-    const spot = new THREE.SpotLight(color, intensity, 0, 0.7, 1, 0);
-    spot.position.set(x, y, z);
-    scene.add(spot, spot.target);
-    return spot;
-  });
+  // Studio light (studio.js): four spots, so the preview's programs compile at the full finish.
+  const spots = addStudioLights(scene, true);
   scene.environmentIntensity = 1.0;
 
   let target = null;
@@ -61,11 +42,7 @@ export function createPreviewStage(renderer, fullscreen) {
 
   function ensureEnvironment() {
     if (envTarget) return;
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const room = new RoomEnvironment();
-    envTarget = pmrem.fromScene(room, 0.03);
-    room.dispose?.();
-    pmrem.dispose();
+    envTarget = studioEnvironment(renderer);
     scene.environment = envTarget.texture;
   }
 
@@ -80,16 +57,7 @@ export function createPreviewStage(renderer, fullscreen) {
       clearObject();
       if (!opts || !opts.object || !opts.element) return;
       const object = opts.object;
-      holder.add(object);
-      holder.position.set(0, 0, 0);
-      pivot.rotation.set(0, 0, 0);
-      pivot.updateMatrixWorld(true);
-      box.setFromObject(object);
-      if (box.isEmpty()) box.set(new THREE.Vector3(-0.1, -0.1, -0.1), new THREE.Vector3(0.1, 0.1, 0.1));
-      box.getCenter(centre);
-      box.getSize(extent);
-      // Spin about the object's centre, not its authored origin.
-      holder.position.copy(centre).multiplyScalar(-1);
+      placeOnStage(holder, object, pivot, box, centre, extent);
       active = {
         object,
         element: opts.element,
@@ -147,10 +115,7 @@ export function createPreviewStage(renderer, fullscreen) {
       const aspect = w / h;
       camera.fov = active.fov;
       camera.aspect = aspect;
-      const tanV = Math.tan((active.fov * Math.PI) / 360);
-      const sweep = Math.hypot(extent.x, extent.z) / 2;
-      const fit = Math.max(extent.y / 2 / tanV, sweep / (tanV * aspect)) * FIT_MARGIN + sweep * 0.35;
-      const dist = active.distance ?? fit;
+      const dist = active.distance ?? stageFitDistance(extent, aspect, active.fov);
       camera.position.set(0, Math.sin(ELEVATION) * dist, Math.cos(ELEVATION) * dist);
       camera.lookAt(0, 0, 0);
       camera.near = Math.max(0.01, dist * 0.05);
