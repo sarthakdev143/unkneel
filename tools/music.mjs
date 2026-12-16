@@ -58,7 +58,7 @@ export function scanMusic(dir = MUSIC_DIR) {
 /** Vite plugin: /music/manifest.json in dev, music/manifest.json in the build. */
 export function musicManifest(dir = MUSIC_DIR) {
   return {
-    name: 'breachline-music-manifest',
+    name: 'unkneel-music-manifest',
     configureServer(server) {
       server.middlewares.use('/music/manifest.json', (_req, res) => {
         res.setHeader('Content-Type', 'application/json; charset=utf-8');

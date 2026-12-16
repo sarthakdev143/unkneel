@@ -31,7 +31,7 @@ let base;
 const children = [];
 
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'breachline-static-'));
+  dir = await mkdtemp(join(tmpdir(), 'unkneel-static-'));
   dist = join(dir, 'dist');
   await mkdir(join(dist, 'assets'), { recursive: true });
   await writeFile(join(dist, 'index.html'), INDEX);
@@ -492,7 +492,7 @@ test('build-time brotli and gzip siblings are what the static server sends', asy
 
 test('writePrecompressed writes q11 brotli and gzip-9 next to compressible files', async () => {
   const { writePrecompressed } = await import('../server/precompress.js');
-  const root = await mkdtemp(join(tmpdir(), 'breachline-pre-'));
+  const root = await mkdtemp(join(tmpdir(), 'unkneel-pre-'));
   try {
     const payload = Buffer.concat([variedPayload(), variedPayload()]); // over the 8 KiB sibling floor
     await mkdir(join(root, 'assets'), { recursive: true });

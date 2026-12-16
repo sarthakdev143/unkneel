@@ -59,7 +59,7 @@ function viteBuild(outDir) {
 }
 
 before(async () => {
-  scratch = await mkdtemp(join(tmpdir(), 'breachline-build-size-'));
+  scratch = await mkdtemp(join(tmpdir(), 'unkneel-build-size-'));
   DIST = join(scratch, 'dist');
   await viteBuild(DIST);
   // The world assets (CONTRACT 9.7) come from a cache; a first build after a change to the map,
@@ -237,7 +237,7 @@ test('total: every JS and CSS file the page can reach, lazy chunks included, sta
 });
 
 test('the split: everything the entry names is first load (static, import(), its preload map); a non-entry chunk\'s import() is lazy', async () => {
-  const dist = await mkdtemp(join(tmpdir(), 'breachline-split-'));
+  const dist = await mkdtemp(join(tmpdir(), 'unkneel-split-'));
   try {
     const { mkdir, writeFile } = await import('node:fs/promises');
     await mkdir(join(dist, 'assets'));

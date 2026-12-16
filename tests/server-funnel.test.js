@@ -448,7 +448,7 @@ test('hello.portal on the real server: exactly "crazygames" counts under cg:, an
 });
 
 test('tools/stats.mjs reads the counters read-only and prints each day; a version-2 database is reported, never migrated', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'bl-funnel-'));
+  const dir = mkdtempSync(join(tmpdir(), 'unkneel-funnel-'));
   try {
     const file = join(dir, 'breachline.db');
     const store = await openStore({ file });
@@ -485,7 +485,7 @@ test('tools/stats.mjs reads the counters read-only and prints each day; a versio
 });
 
 test('tools/stats.mjs: a second table, "CrazyGames only", when any cg: row is in the period; none without', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'bl-funnel-cg-'));
+  const dir = mkdtempSync(join(tmpdir(), 'unkneel-funnel-cg-'));
   try {
     const file = join(dir, 'breachline.db');
     const store = await openStore({ file });

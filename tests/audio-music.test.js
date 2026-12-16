@@ -9,7 +9,7 @@ import { scanMusic } from '../tools/music.mjs';
 import { createMusicFiles, parseManifest, MUSIC_SLOTS, MUSIC_FILE_GAIN, REACTIVE_SLOTS } from '../client/src/audio/musicFiles.js';
 
 test('the manifest lists one file per known slot, preferring the better codec', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'breachline-music-'));
+  const dir = await mkdtemp(join(tmpdir(), 'unkneel-music-'));
   try {
     assert.deepEqual(scanMusic(join(dir, 'missing')), {}, 'no folder, no music');
     for (const f of ['Menu.MP3', 'menu.ogg', 'victory.m4a', 'defeat.wav', 'lobby.mp3', 'match.txt', 'notes.md']) await writeFile(join(dir, f), 'x');

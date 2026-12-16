@@ -27,7 +27,7 @@ let trusting; // TRUST_PROXY=1 (the test client connects from loopback)
 let own; // a dist/ that carries its own robots.txt
 
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'breachline-seo-'));
+  dir = await mkdtemp(join(tmpdir(), 'unkneel-seo-'));
   dist = join(dir, 'dist');
   await cp(join(ROOT, 'client', 'public'), dist, { recursive: true });
   // The build writes favicon.svg from the logo-mark slot (tools/brandSlots.mjs); this dist does the same.
