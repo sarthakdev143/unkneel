@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBotApi } from '../server/botApi.js';
 import { ERRAND, objectiveGoal } from '../server/bots/errands.js';
+import { BOMB_PICKUP_RADIUS, DEFUSE_RADIUS } from '../shared/constants.js';
 
 const SITE = { id: 'crossing', name: 'THE CROSSING', min: [-4, 10], max: [4, 18] };
 // Centre (0, 14).
@@ -79,11 +80,36 @@ test('objective(): Stronghold has the site and no bomb; Classic/Deathmatch have 
   assert.equal(bare.site, SITE);
 });
 
-/** A minimal bot-shaped stand-in for objectiveGoal: the view list plus the objective. */
-function fakeBot(id, team, players, objective) {
+/**
+ * A minimal bot-shaped stand-in for objectiveGoal: the objective plus senses with the team-mates it has seen.
+ * `seen` is the ids of the team-mates it remembers (all living team-mates when omitted; `[]` = none).
+ * `players` is still the live list the senses were fed from (a brain never reads it for a position).
+ * @param {number[]|null} [seen]
+ */
+function fakeBot(id, team, players, objective, seen = null) {
+  const senses = {
+    players,
+    allies: 0,
+    allyMemoryMs: 8000,
+    allySeenAt: new Float64Array(256),
+    allyX: new Float32Array(256),
+    allyY: new Float32Array(256),
+    allyZ: new Float32Array(256),
+    allyDowned: new Uint8Array(256),
+  };
+  for (const p of players) {
+    if (p.id === id || p.team !== team || !p.alive) continue;
+    senses.allies++;
+    if (seen && !seen.includes(p.id)) continue;
+    senses.allySeenAt[p.id] = 1;
+    senses.allyX[p.id] = p.x;
+    senses.allyY[p.id] = p.y;
+    senses.allyZ[p.id] = p.z;
+    senses.allyDowned[p.id] = p.downed ? 1 : 0;
+  }
   return {
     id,
-    senses: { players },
+    senses,
     api: { mode: objective.mode, objective: () => objective },
   };
 }
@@ -236,6 +262,72 @@ test('errand choice, revive: two downed allies are covered by their nearest stan
   assert.equal(a && a.key, 'revive2');
   const b = objectiveGoal(fakeBot(6, 1, players, obj), { team: 1, x: 19, y: 0, z: 10 });
   assert.equal(b && b.key, 'revive9', 'the second downed ally gets its nearest rescuer, not starved by the lowest-id rule');
+});
+
+test('errand choice, Demolition dropped: an unseen attacker is not overlooked — every standing attacker heads to the bomb, spread by id', () => {
+  const obj = bombObjective({ state: 'dropped', carrierId: 0, x: 10, y: 1, z: 20 });
+  const players = [view(5, 1, 11, 20), view(6, 1, -10, 0)];
+  // Bot 6 has never seen 5: the live list still holds 5's true position, which must not be used.
+  const far = objectiveGoal(fakeBot(6, 1, players, obj, []), { team: 1, x: -10, y: 0, z: 0 });
+  assert.equal(far && far.key, 'pickup', 'a team-mate it never saw nearer the bomb does not take the pickup it never knew of');
+  assert.ok(Math.hypot(far.x - 10, far.z - 20) <= BOMB_PICKUP_RADIUS, 'its own point is inside the pickup radius so the walk-over works');
+  assert.ok(far.x !== 10 || far.z !== 20, 'not the exact bomb point');
+  const farX = far.x; // _goal is reused: snapshot the point now
+  const farZ = far.z;
+  const near = objectiveGoal(fakeBot(5, 1, players, obj, []), { team: 1, x: 11, y: 0, z: 20 });
+  assert.equal(near && near.key, 'pickup');
+  assert.ok(Math.hypot(near.x - 10, near.z - 20) <= BOMB_PICKUP_RADIUS);
+  assert.ok(near.x !== farX || near.z !== farZ, 'spread by bot id, not piled on one point');
+});
+
+test('errand choice, Demolition planted: with an unseen team-mate, every standing defender heads to the bomb, spread inside the defuse radius', () => {
+  const obj = bombObjective({ state: 'planted', carrierId: 0, x: 2, y: 0, z: 12, endsAt: 60000 });
+  const players = [view(7, 2, 3, 12), view(8, 2, -15, 0), view(9, 2, 7, 12), view(3, 1, 0, 14)];
+  const far = objectiveGoal(fakeBot(8, 2, players, obj, []), { team: 2, x: -15, y: 0, z: 0 });
+  assert.equal(far && far.key, 'defuse', 'a defender that saw nobody still knows the planted bomb is its job');
+  assert.ok(Math.hypot(far.x - 2, far.z - 12) <= DEFUSE_RADIUS, 'own point inside the defuse radius');
+  assert.ok(far.x !== 2 || far.z !== 12, 'not the exact bomb point');
+  const farX = far.x; // _goal is reused: snapshot the point now
+  const farZ = far.z;
+  const one = objectiveGoal(fakeBot(7, 2, players, obj, []), { team: 2, x: 3, y: 0, z: 12 });
+  assert.ok(one && one.key === 'defuse' && (one.x !== farX || one.z !== farZ), 'patches differ by bot id');
+  // Seeing one team-mate is not seeing the whole team: still unknown, still own patches.
+  const partial = objectiveGoal(fakeBot(8, 2, players, obj, [9]), { team: 2, x: -15, y: 0, z: 0 });
+  assert.equal(partial && partial.key, 'defuse');
+});
+
+test('errand choice, Demolition not planted: with an unseen defender, every standing defender holds its own patch of the site', () => {
+  const obj = bombObjective({ state: 'carried', carrierId: 3 });
+  const players = [view(8, 2, -15, 0), view(9, 2, 4, 12), view(3, 1, -20, 0)];
+  const holder = objectiveGoal(fakeBot(9, 2, players, obj, []), { team: 2, x: 4, y: 0, z: 12 });
+  assert.equal(holder && holder.key, 'defhold', 'not left roaming because an unseen lower-id team-mate exists');
+  assert.equal(holder.errand, ERRAND.HOLD);
+  assert.ok(holder.x >= SITE.min[0] && holder.x <= SITE.max[0] && holder.z >= SITE.min[1] && holder.z <= SITE.max[1],
+    'its own patch is inside the site');
+  assert.ok(holder.x !== 0 || holder.z !== 14, 'not piled on the site centre');
+});
+
+test('errand choice, Demolition dropped: a team-mate last seen longer ago than the tier memory is forgotten, and fresh sight restores the election', () => {
+  const obj = bombObjective({ state: 'dropped', carrierId: 0, x: 10, y: 1, z: 20 });
+  const players = [view(5, 1, 11, 20), view(6, 1, -10, 0)];
+  const bot = fakeBot(6, 1, players, obj, [5]);
+  bot.senses.allyMemoryMs = 7000;
+  bot.api.time = () => 100000;
+  bot.senses.allySeenAt[5] = 90000; // seen 10 s ago: past the 7 s memory
+  const stale = objectiveGoal(bot, { team: 1, x: -10, y: 0, z: 0 });
+  assert.equal(stale && stale.key, 'pickup', 'a stale sighting does not make 6 defer to 5');
+  bot.senses.allySeenAt[5] = 96000; // seen 4 s ago: fresh
+  const fresh = objectiveGoal(bot, { team: 1, x: -10, y: 0, z: 0 });
+  assert.equal(fresh && fresh.key, 'support', 'with 5 observed nearer the bomb, 6 pushes the site instead');
+});
+
+test('errand choice, revive: a downed team-mate the bot has not seen is not revived by telepathy', () => {
+  const obj = bombObjective({ state: 'dropped', carrierId: 0, x: 10, y: 1, z: 20 });
+  const players = [view(4, 1, 12, 20, true, true), view(5, 1, 10, 24), view(6, 1, 15, 20)];
+  const bot = fakeBot(6, 1, players, obj, []);
+  const goal = objectiveGoal(bot, { team: 1, x: 15, y: 0, z: 20 });
+  assert.notEqual(goal && goal.key, 'revive4', 'no revive for a team-mate it never saw downed');
+  assert.equal(goal && goal.key, 'pickup', 'it heads for the dropped bomb with the rest of the team it has not seen');
 });
 
 test('errand choice, Stronghold: near rotation the goal pre-positions on the next hill', () => {

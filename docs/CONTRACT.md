@@ -3990,7 +3990,12 @@ active hill's centre, held on arrival (sole presence scores, 6.11) - and when th
 the errand follows it, because the goal reads `objective().site` afresh. The objective only sets the errand `roam()` walks:
 `think()` still fights first when an enemy is noticed, and after such a fight the carrier, the fetcher and
 the defuser resume the objective instead of hunting (Brain `_fightOver`); difficulty tiers are unchanged,
-and a recruit's defuse is no faster because the server times it (6.10).
+and a recruit's defuse is no faster because the server times it (6.10). Teammate knowledge is memory,
+not ground truth: senses records last-seen positions (within the tier's memory TTL) and down/revived
+events for allies it has actually seen; objective elections run over observed teammates only, and when
+any living teammate is unseen every standing attacker/defender takes its own `frac()` patch of the
+bomb/site instead of an election (with everyone observed, the nearest/lowest elections above are
+unchanged). A bot revives only an ally it has observed down.
 
 Bots act through input only: aim by returning `yaw` / `pitch`, shoot with `BUTTON.FIRE`, etc. The
 server applies `recoilKick`-free cmds; a brain SHOULD add its own aim error and recoil

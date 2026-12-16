@@ -1,12 +1,13 @@
 // What one bot knows about the people around it: who it can see (a field of
 // view cone, then the match's own line-of-sight test, which also stops at
 // smoke and at what hides without stopping bullets: bushes, cloth, sign
-// panels), who it has noticed, where it last saw each enemy, and what it has
-// heard. Seeing is not noticing: awareness of a figure in view builds up over
-// a reaction time (longer for a small, still figure in the corner of the eye,
-// shorter for one that is firing) and fades again when the figure is out of
-// view, so glimpses add up and a glance is not enough. Nothing here reads more
-// of the match than BotMatchApi offers, and nothing is noticed through a wall.
+// panels), who it has noticed, where it last saw each enemy, where (and
+// whether downed) it last saw each team-mate, and what it has heard. Seeing is
+// not noticing: awareness of a figure in view builds up over a reaction time
+// (longer for a small, still figure in the corner of the eye, shorter for one
+// that is firing) and fades again when the figure is out of view, so glimpses
+// add up and a glance is not enough. Nothing here reads more of the match than
+// BotMatchApi offers, and nothing is noticed through a wall.
 
 import { eyeHeight } from '../../shared/pose.js';
 
@@ -62,6 +63,19 @@ export class Senses {
     this.lastZ = new Float32Array(MAX_ID);
     this.lastVx = new Float32Array(MAX_ID);
     this.lastVz = new Float32Array(MAX_ID);
+    /**
+     * Team-mates: where each was last seen (in the view cone with a clear line), when, and whether it was
+     * downed then (or by a down/revived event since). No awareness builds for a team-mate: sight is enough.
+     */
+    this.allySeenAt = new Float64Array(MAX_ID);
+    this.allyX = new Float32Array(MAX_ID);
+    this.allyY = new Float32Array(MAX_ID);
+    this.allyZ = new Float32Array(MAX_ID);
+    this.allyDowned = new Uint8Array(MAX_ID);
+    /** How long (ms) a sighting of a team-mate is remembered: the tier's memory. */
+    this.allyMemoryMs = (skill.memory || 0) * 1000;
+    /** Living team-mates in the match (the roster's knowledge, not sight). */
+    this.allies = 0;
     /** Number of enemies noticed right now. */
     this.contacts = 0;
     /** Living enemies in the match (the scoreboard's knowledge, not sight). */
@@ -113,6 +127,9 @@ export class Senses {
     this.testedAt.fill(0);
     this.noticed.fill(0);
     this.seenAt.fill(0);
+    this.allySeenAt.fill(0);
+    this.allyDowned.fill(0);
+    this.allies = 0;
     this.contacts = 0;
     this.alertKind = ALERT.NONE;
     this.alertAt = 0;
@@ -208,20 +225,31 @@ export class Senses {
     const range = skill.viewRange;
     let contacts = 0;
     let enemies = 0;
+    let allies = 0;
     for (let i = 0; i < players.length; i++) {
       const p = players[i];
       const pid = p.id;
       if (pid === id || pid >= MAX_ID) continue;
-      if (!p.alive || !api.isEnemy(id, pid)) {
+      const enemy = api.isEnemy(id, pid);
+      if (!p.alive) {
         if (this.noticed[pid] || this.visibleSince[pid] > 0) this._lose(pid);
-        // A dead enemy is not hunted.
-        if (!p.alive) this.seenAt[pid] = 0;
+        // A dead enemy is not hunted; a dead team-mate is forgotten.
+        this.seenAt[pid] = 0;
+        if (!enemy) {
+          this.allySeenAt[pid] = 0;
+          this.allyDowned[pid] = 0;
+        }
         continue;
       }
-      enemies++;
-      if (pid !== focusId && (pid + tick) % STAGGER !== 0) {
-        contacts += this.noticed[pid];
-        continue;
+      if (!enemy) {
+        allies++;
+        if ((pid + tick) % STAGGER !== 0) continue;
+      } else {
+        enemies++;
+        if (pid !== focusId && (pid + tick) % STAGGER !== 0) {
+          contacts += this.noticed[pid];
+          continue;
+        }
       }
       const dx = p.x - me.x;
       const dz = p.z - me.z;
@@ -234,7 +262,7 @@ export class Senses {
         // The view is a cone, not a slab: steep angles up or down fall outside it too.
         const steep = Math.abs(Math.atan2(dy, flat + 1e-3) - pitch) > 0.95;
         if ((cosAng >= skill.fovCos && !steep) || flat < TOUCH_RANGE) {
-          if (pid === focusId) {
+          if (enemy && pid === focusId) {
             // The enemy being fought: which parts show, for the aim (fight.js aims only at those).
             const mask = api.sightMask(id, pid);
             sees = mask !== 0;
@@ -242,6 +270,17 @@ export class Senses {
             this.focusMask = mask;
           } else sees = api.canSee(id, pid);
         }
+      }
+      if (!enemy) {
+        // A team-mate in sight: only where it was and whether it was down (last-sensed, never awareness).
+        if (sees) {
+          this.allySeenAt[pid] = now;
+          this.allyX[pid] = p.x;
+          this.allyY[pid] = p.y;
+          this.allyZ[pid] = p.z;
+          this.allyDowned[pid] = p.downed ? 1 : 0;
+        }
+        continue;
       }
       this.visible[pid] = sees ? 1 : 0;
       // Seconds since this enemy was last looked for (a tick for the one being fought, a few for the others).
@@ -276,6 +315,7 @@ export class Senses {
     }
     this.contacts = contacts;
     this.enemies = enemies;
+    this.allies = allies;
     this._hear(me, now);
   }
 

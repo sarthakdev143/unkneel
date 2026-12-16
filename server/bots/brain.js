@@ -514,12 +514,28 @@ export class Bot {
         this.senses.hurt(ev.attacker, ev.sx, ev.sy, ev.sz, this.api.time(), me ? me.x : ev.sx, me ? me.z : ev.sz);
         if (ev.attacker !== 0) this.aim.flinch();
       }
+    } else if (type === 'down' || type === 'revived') {
+      const id = ev.id;
+      const downed = this.senses.allyDowned;
+      if (id !== this.id && id > 0 && id < downed.length && !this.api.isEnemy(this.id, id)) {
+        downed[id] = type === 'down' ? 1 : 0;
+      }
     } else if (type === 'kill') {
       const victim = ev.victim;
       if (victim === this.targetId) this.targetId = 0;
       if (victim === this.huntId) this.huntId = 0;
       if (victim === this.watchId) this.watchId = 0;
-      if (this.side && (victim === this.id || !this.api.isEnemy(this.id, victim))) {
+      const self = victim === this.id;
+      const enemy = !self && this.api.isEnemy(this.id, victim);
+      if (!self && !enemy) {
+        // A dead team-mate is forgotten: no reviving or electing it.
+        const seenAt = this.senses.allySeenAt;
+        if (victim > 0 && victim < seenAt.length) {
+          seenAt[victim] = 0;
+          this.senses.allyDowned[victim] = 0;
+        }
+      }
+      if (this.side && (self || !enemy)) {
         this.side.death(this.grid.zoneAt(ev.x, ev.y, ev.z), ev.tick * 256 + victim);
       }
     }

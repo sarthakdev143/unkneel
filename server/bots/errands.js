@@ -5,6 +5,7 @@
 // bookkeeping); which errand to take and what to do along the way is roam.js.
 
 import { NODE } from './nav/grid.js';
+import { BOMB_PICKUP_RADIUS, DEFUSE_RADIUS } from '../../shared/constants.js';
 
 export const ERRAND = Object.freeze({ NONE: 0, PUSH: 1, PATROL: 2, HOLD: 3, HUNT: 4, CHECK: 5, COVER: 6, PEEK: 7 });
 export const ERRAND_NAMES = Object.freeze(['none', 'push', 'patrol', 'hold', 'hunt', 'check', 'cover', 'peek']);
@@ -176,6 +177,11 @@ export function startHunt(bot, me, enemyId, now) {
 
 /** Reused by objectiveGoal: read it at once, never retain it. */
 const _goal = { errand: ERRAND.PUSH, key: '', x: 0, y: 0, z: 0 };
+/** Reused by the patch helpers: read it at once. */
+const _patch = [0, 0];
+/** Reused by viewsOf: read it at once. */
+const _views = [];
+const _viewPool = [];
 
 /** A deterministic spread in [0, 1) from a bot id (no random: a goal must not jitter tick to tick). */
 function frac(id, mul) {
@@ -183,14 +189,89 @@ function frac(id, mul) {
   return v - Math.floor(v);
 }
 
-/** This think's player views, from the senses' cache. */
-function viewsOf(bot) {
-  return (bot.senses && bot.senses.players) || [];
+/** This bot's own two fractions (0.2 .. 0.8) of anything, from its id: the same point every tick. */
+function botPatch(id) {
+  _patch[0] = 0.2 + 0.6 * frac(id * 7 + 1, 0.6180339887);
+  _patch[1] = 0.2 + 0.6 * frac(id * 11 + 3, 0.7548776662);
+  return _patch;
+}
+
+/** This bot's own patch of a map rect (a site), reused. */
+function sitePatch(id, site) {
+  const f = botPatch(id);
+  const fx = f[0];
+  const fz = f[1];
+  _patch[0] = site.min[0] + (site.max[0] - site.min[0]) * fx;
+  _patch[1] = site.min[1] + (site.max[1] - site.min[1]) * fz;
+  return _patch;
+}
+
+/** This bot's own patch inside radius r around (x, z), reused (always inside the radius: at most 0.85 r out). */
+function aroundPatch(id, x, z, r) {
+  const f = botPatch(id);
+  const fx = f[0];
+  const fz = f[1];
+  _patch[0] = x + (fx - 0.5) * 2 * r;
+  _patch[1] = z + (fz - 0.5) * 2 * r;
+  return _patch;
+}
+
+/**
+ * The bot itself, then the living team-mates it has seen within its memory, where each was last seen and
+ * whether it was downed (last sight or a down/revived event since). No unseen team-mate and no enemy.
+ * Reused: read it at once, never retain it.
+ */
+function viewsOf(bot, me) {
+  const s = bot.senses;
+  const api = bot.api;
+  const now = api && typeof api.time === 'function' ? api.time() : 0;
+  // The bot's own state: `me` when full, else the live view of itself (a partial stand-in in tests).
+  let selfAlive = me.alive !== false;
+  let selfDowned = !!me.downed;
+  if (s && s.players) {
+    for (let i = 0; i < s.players.length; i++) {
+      const p = s.players[i];
+      if (p.id !== bot.id) continue;
+      selfAlive = p.alive;
+      selfDowned = !!p.downed;
+      break;
+    }
+  }
+  let n = 0;
+  let v = _viewPool[0] || (_viewPool[0] = { id: 0, team: 0, alive: true, downed: false, x: 0, y: 0, z: 0 });
+  v.id = bot.id;
+  v.team = me.team;
+  v.alive = selfAlive;
+  v.downed = selfDowned;
+  v.x = me.x;
+  v.y = me.y;
+  v.z = me.z;
+  _views[n++] = v;
+  if (s && s.allySeenAt) {
+    const seen = s.allySeenAt;
+    const downed = s.allyDowned;
+    const ttl = s.allyMemoryMs > 0 ? s.allyMemoryMs : 8000;
+    for (let pid = 1; pid < seen.length; pid++) {
+      if (pid === bot.id) continue;
+      const at = seen[pid];
+      if (at <= 0 || now - at > ttl) continue;
+      v = _viewPool[n] || (_viewPool[n] = { id: 0, team: 0, alive: true, downed: false, x: 0, y: 0, z: 0 });
+      v.id = pid;
+      v.team = me.team;
+      v.alive = true;
+      v.downed = downed[pid] === 1;
+      v.x = s.allyX[pid];
+      v.y = s.allyY[pid];
+      v.z = s.allyZ[pid];
+      _views[n++] = v;
+    }
+  }
+  _views.length = n;
+  return _views;
 }
 
 /** The alive, not-downed view of `team` nearest (x, z) (ties: lowest id), or 0. Downed are alive but cannot pick up or defuse. */
-function nearestOf(bot, team, x, z) {
-  const players = viewsOf(bot);
+function nearestOf(players, team, x, z) {
   let best = 0;
   let bestD = Infinity;
   for (let i = 0; i < players.length; i++) {
@@ -206,8 +287,7 @@ function nearestOf(bot, team, x, z) {
 }
 
 /** The lowest-id alive, not-downed member of `team`, or 0. */
-function lowestOf(bot, team) {
-  const players = viewsOf(bot);
+function lowestOf(players, team) {
   let best = 0;
   for (let i = 0; i < players.length; i++) {
     const p = players[i];
@@ -225,9 +305,13 @@ function lowestOf(bot, team) {
  * carrier holds the site centre (the plant runs while it stands in the site),
  * the nearest living attacker fetches a dropped bomb, the nearest living
  * defender goes to a planted one, one defender holds the site, and every
- * other attacker pushes its own patch of the site. Stronghold: the site
- * centre, held. Combat still interrupts: this only sets the errand roam()
- * walks when nobody is being fought.
+ * other attacker pushes its own patch of the site. A team-mate the bot has
+ * not seen (or has forgotten) is not known: then every standing attacker or
+ * defender takes its own id-spread patch at the objective (inside the pickup
+ * or defuse radius, or inside the site) instead of the whole side electing
+ * from half a team. Stronghold: the site centre, held, spread by id. Combat
+ * still interrupts: this only sets the errand roam() walks when nobody is
+ * being fought.
  * @param {any} bot the Bot (brain.js; needs id, api, senses)
  * @param {import('../../shared/types.js').PlayerState} me
  * @returns {{errand:number, key:string, x:number, y:number, z:number}|null} reused object
@@ -235,11 +319,14 @@ function lowestOf(bot, team) {
 export function objectiveGoal(bot, me) {
   const api = bot && bot.api;
   if (!api || typeof api.objective !== 'function') return null;
+  const players = viewsOf(bot, me);
+  // Every living team-mate has been seen recently: elections over `players` are the whole team's.
+  // Otherwise someone on the team is unseen, so nearest/lowest cannot be known and id patches decide.
+  const unknown = players.length - 1 < ((bot.senses && bot.senses.allies) || 0);
   // Teammate revive (6.4): the living teammate nearest a downed ally goes to them and holds
   // there; the channel itself is automatic and server-side (server/revive.js). Outranks the
-  // bomb/site errand: a downed ally bleeds out in seconds.
+  // bomb/site errand: a downed ally bleeds out in seconds. Only an ally it has seen downed counts.
   if (me.team > 0 && !me.downed) {
-    const players = viewsOf(bot);
     const downedAllies = [];
     for (let i = 0; i < players.length; i++) {
       const p = players[i];
@@ -278,29 +365,21 @@ export function objectiveGoal(bot, me) {
   if (obj.mode === 'sitehold') {
     // Spread by bot id over the hill (the support patch Demolition uses), so a whole side
     // does not pile onto one centre point and contest itself out of scoring.
-    const patch = (site) => {
-      const fx = 0.2 + 0.6 * frac(bot.id * 7 + 1, 0.6180339887);
-      const fz = 0.2 + 0.6 * frac(bot.id * 11 + 3, 0.7548776662);
-      return [site.min[0] + (site.max[0] - site.min[0]) * fx, site.min[1] + (site.max[1] - site.min[1]) * fz];
-    };
     // Rotation imminent (or under way): pre-position on the next hill instead of
     // holding the centre that is about to stop scoring.
     const now = typeof api.time === 'function' ? api.time() : 0;
+    let site = obj.site;
+    let key = 'sitehold';
     if (obj.nextSite && (obj.inRelocation || (obj.rotatesAt > 0 && now > 0 && obj.rotatesAt - now < 8000))) {
-      const [px, pz] = patch(obj.nextSite);
-      _goal.errand = ERRAND.HOLD;
-      _goal.key = 'sitehold-next';
-      _goal.x = px;
-      _goal.y = me.y;
-      _goal.z = pz;
-      return _goal;
+      site = obj.nextSite;
+      key = 'sitehold-next';
     }
-    const [px, pz] = patch(obj.site);
+    sitePatch(bot.id, site);
     _goal.errand = ERRAND.HOLD;
-    _goal.key = 'sitehold';
-    _goal.x = px;
+    _goal.key = key;
+    _goal.x = _patch[0];
     _goal.y = me.y;
-    _goal.z = pz;
+    _goal.z = _patch[1];
     return _goal;
   }
   if (obj.mode !== 'bomb') return null;
@@ -313,31 +392,58 @@ export function objectiveGoal(bot, me) {
       _goal.z = cz;
       return _goal;
     }
-    if (obj.state === 'dropped' && nearestOf(bot, obj.attackers, obj.x, obj.z) === bot.id) {
-      _goal.errand = ERRAND.PUSH;
-      _goal.key = 'pickup';
-      _goal.x = obj.x;
-      _goal.y = obj.y;
-      _goal.z = obj.z;
-      return _goal;
+    if (obj.state === 'dropped') {
+      if (unknown) {
+        if (!me.downed) {
+          // Unseen team-mates: every standing attacker takes its own point inside the pickup
+          // radius around the bomb, so one of them walks it over and none piles on one spot.
+          aroundPatch(bot.id, obj.x, obj.z, BOMB_PICKUP_RADIUS);
+          _goal.errand = ERRAND.PUSH;
+          _goal.key = 'pickup';
+          _goal.x = _patch[0];
+          _goal.y = obj.y;
+          _goal.z = _patch[1];
+          return _goal;
+        }
+      } else if (nearestOf(players, obj.attackers, obj.x, obj.z) === bot.id) {
+        _goal.errand = ERRAND.PUSH;
+        _goal.key = 'pickup';
+        _goal.x = obj.x;
+        _goal.y = obj.y;
+        _goal.z = obj.z;
+        return _goal;
+      }
     }
     if (obj.state === 'carried' || obj.state === 'dropped' || obj.state === 'planted') {
       // Push the site loosely: a patch of it dealt out by bot id, so the side
       // spreads around the plant instead of queueing on its centre.
-      const fx = 0.2 + 0.6 * frac(bot.id * 7 + 1, 0.6180339887);
-      const fz = 0.2 + 0.6 * frac(bot.id * 11 + 3, 0.7548776662);
+      sitePatch(bot.id, obj.site);
       _goal.errand = ERRAND.PUSH;
       _goal.key = 'support';
-      _goal.x = obj.site.min[0] + (obj.site.max[0] - obj.site.min[0]) * fx;
+      _goal.x = _patch[0];
       _goal.y = me.y;
-      _goal.z = obj.site.min[1] + (obj.site.max[1] - obj.site.min[1]) * fz;
+      _goal.z = _patch[1];
       return _goal;
     }
     return null;
   }
   if (me.team === obj.defenders) {
     if (obj.state === 'planted') {
-      if (nearestOf(bot, obj.defenders, obj.x, obj.z) !== bot.id) return null;
+      if (unknown) {
+        if (!me.downed) {
+          // Unseen team-mates: every standing defender takes its own point inside the defuse
+          // radius around the bomb (the server makes the lowest standing one owner).
+          aroundPatch(bot.id, obj.x, obj.z, DEFUSE_RADIUS);
+          _goal.errand = ERRAND.HOLD;
+          _goal.key = 'defuse';
+          _goal.x = _patch[0];
+          _goal.y = obj.y;
+          _goal.z = _patch[1];
+          return _goal;
+        }
+        return null;
+      }
+      if (nearestOf(players, obj.defenders, obj.x, obj.z) !== bot.id) return null;
       _goal.errand = ERRAND.HOLD;
       _goal.key = 'defuse';
       _goal.x = obj.x;
@@ -345,7 +451,19 @@ export function objectiveGoal(bot, me) {
       _goal.z = obj.z;
       return _goal;
     }
-    if ((obj.state === 'carried' || obj.state === 'dropped' || obj.state === 'idle') && lowestOf(bot, obj.defenders) === bot.id) {
+    if (obj.state === 'carried' || obj.state === 'dropped' || obj.state === 'idle') {
+      if (unknown) {
+        if (me.downed) return null;
+        // Unseen team-mates: every standing defender holds its own patch of the site.
+        sitePatch(bot.id, obj.site);
+        _goal.errand = ERRAND.HOLD;
+        _goal.key = 'defhold';
+        _goal.x = _patch[0];
+        _goal.y = me.y;
+        _goal.z = _patch[1];
+        return _goal;
+      }
+      if (lowestOf(players, obj.defenders) !== bot.id) return null;
       _goal.errand = ERRAND.HOLD;
       _goal.key = 'defhold';
       _goal.x = cx;
