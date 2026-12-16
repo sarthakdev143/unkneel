@@ -303,12 +303,21 @@ test('leave: state is cleared first, then MATCH_CLOSED (if a match was active), 
   assert.deepEqual(order, ['closed', 'kicked']);
   assert.equal(c.game.getRoom(), null);
 
-  // A lost connection: ROOM_LEFT {disconnected} only (the NET_STATUS row owns the transition).
+  // A lost connection mid-match (Tier 2.6): the seat is held for a rejoin — nothing leaves,
+  // room and match survive the drop, and the reconnect asks to rebind the same seat.
   c = connectClient({ createGame, world, mapDef });
   const lost = [];
   c.h.events.on(EV.MATCH_CLOSED, () => lost.push('closed'));
   c.h.events.on(EV.ROOM_LEFT, (p) => lost.push(p.reason));
+  const code = c.game.getRoom().code;
   c.h.events.emit(EV.NET_STATUS, { status: 'closed', attempt: 0, intentional: false });
+  assert.deepEqual(lost, [], 'no leave while the seat is held');
+  assert.ok(c.game.getRoom() && c.game.getMatch(), 'room and match survive the drop');
+  c.h.events.emit(EV.NET_STATUS, { status: 'open' });
+  assert.equal(c.link.sent.at(-1).t, C2S.JOIN_ROOM, 'the reconnect asks to rebind');
+  assert.equal(c.link.sent.at(-1).code, code, 'to the same room');
+  // An intentional close still leaves at once.
+  c.h.events.emit(EV.NET_STATUS, { status: 'closed', attempt: 0, intentional: true });
   assert.deepEqual(lost, ['disconnected']);
   assert.deepEqual([c.game.getRoom(), c.game.getMatch()], [null, null]);
 

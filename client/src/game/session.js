@@ -163,6 +163,7 @@ export function createSession(g) {
     g.applyZombies?.(null);
     vendingRequestSeq = 0;
     vendingPending = null;
+    g.suspended = false;
     g.deathInfo = null;
     g.economy = null;
     g.localDead = false;
@@ -598,11 +599,29 @@ export function createSession(g) {
       else send(C2S.LOADED);
     });
     on(EV.NET_STATUS, (p) => {
-      if (p.status !== 'closed') return;
-      // With a room or not (a request still on its way, the boot's launch Quick Play): the socket's requests go
-      // with it. Training's room is its own: a lost socket never leaves it.
-      if (g.room && !g.offline) leave('disconnected');
-      else forgetRequests();
+      if (p.status === 'closed') {
+        // Mid-match an involuntary drop holds the seat for a rejoin (Tier 2.6): room and match
+        // state stay, and the reconnect below rebinds the same seat by identity. The server
+        // releases the hold after its grace when nobody comes back; an intentional close and
+        // every non-match room keep the leave path. Training's room is its own either way.
+        if (g.room && g.match && !g.offline && !p.intentional) {
+          g.suspended = true;
+          return;
+        }
+        // With a room or not (a request still on its way, the boot's launch Quick Play): the socket's requests go
+        // with it.
+        if (g.room && !g.offline) leave('disconnected');
+        else forgetRequests();
+        return;
+      }
+      if (p.status === 'open' && g.suspended && g.room && !g.offline) {
+        // Reconnecting: ask to rebind the held seat (sent without request accounting — the
+        // roomState that answers it has a previous room, which never counted as an answer).
+        // The server rebinds by identity when the seat is still held; past the grace this is
+        // an ordinary join (in progress, or the refusal the error path already speaks).
+        g.suspended = false;
+        send(C2S.JOIN_ROOM, { code: g.room.code, name: g.getPlayerName?.(g.you), loadout: g.getLoadout() });
+      }
     });
     on(EV.VISIBILITY, (p) => {
       if (!p.hidden) g.local.dropBacklog();
@@ -620,6 +639,15 @@ export function createSession(g) {
     handleMessage,
     leave,
     beginMatch,
+    /** Mid-match socket lost, seat held for a rejoin (Tier 2.6): the app may offer the way back. */
+    isSuspended: () => !!g.suspended,
+    /** Give up the held match (the disconnected overlay's way back to the menu): the server
+     *  releases the seat when its grace expires — the socket is gone either way. */
+    cancelRejoin() {
+      if (!g.suspended) return;
+      g.suspended = false;
+      leave('disconnected');
+    },
     /** Training begins (9.3): a room request still unanswered is cancelled, as Home's CANCEL does. */
     cancelRequests() {
       if (answeredRequests >= sentRequests) return;

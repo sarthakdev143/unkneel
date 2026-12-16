@@ -738,7 +738,16 @@ export function createApp(options = {}) {
         return;
       }
       // In Training (an offline session) a lost socket changes nothing: net keeps retrying.
-      if (p.status === 'closed' && !p.intentional && !session.offline && state !== 'menu' && state !== 'boot' && state !== 'disconnected') disconnect();
+      // Mid-match the seat is held for a rejoin (Tier 2.6): the overlay shows, the match is not
+      // ended, and the reconnect returns straight to the phase it dropped from.
+      if (p.status === 'closed' && !p.intentional && !session.offline && state !== 'menu' && state !== 'boot' && state !== 'disconnected') {
+        disconnect(!!ctx.game?.getRoom() && !!ctx.game?.getMatch());
+      }
+      if (p.status === 'open' && state === 'disconnected' && seatHeld) {
+        seatHeld = false;
+        const phase = ctx.game ? ctx.game.getPhase() : PHASE.LIVE;
+        setState(phase === PHASE.LIVE ? 'live' : phase === PHASE.POST ? 'postmatch' : 'preround');
+      }
     });
     events.on(EV.NET_ERROR, (p) => {
       if (p?.code === 'VERSION') portal.loadingStop();
@@ -752,6 +761,8 @@ export function createApp(options = {}) {
     });
     events.on(EV.UI_RETURN_TO_MENU, () => {
       if (state !== 'disconnected') return;
+      seatHeld = false;
+      session.cancelRejoin?.();
       setState('menu');
       guard('net.connect', () => ctx.net?.connect());
     });
@@ -780,12 +791,16 @@ export function createApp(options = {}) {
     if (ctx.net?.getStatus?.() === 'idle') guard('net.connect', () => ctx.net.connect());
   }
 
-  function disconnect() {
+  /** A mid-match drop whose seat the server holds for a rejoin (Tier 2.6): overlay only, no teardown. */
+  let seatHeld = false;
+  function disconnect(held = false) {
     // Never the overlay over a running range: Training ends first.
     if (session.offline) stopTraining();
+    seatHeld = held;
     const wasInMatch = MATCH_STATES.has(state);
     setState('disconnected');
-    if (wasInMatch) endMatch();
+    if (held) releasePointer();
+    else if (wasInMatch) endMatch();
     else releasePointer();
   }
 

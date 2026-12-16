@@ -37,6 +37,21 @@ const LOADING_PING_MISSES = 30;
 const MODES = { tdm: classic, ffa: deathmatch, bomb: demolition, sitehold: stronghold, zombies };
 /** A lobby nobody has touched for this long is closed and its players sent back to the menu. */
 export const LOBBY_IDLE_MS = 15 * 60000;
+/** How long a dropped socket's seat is held mid-match for a same-identity rejoin (Tier 2.6). */
+export const REJOIN_GRACE_MS = 45000;
+
+/**
+ * The rejoin key of a socket's bound identity (accounts Identity: an account by profile id,
+ * else the guest id its token proved), or null when the socket has no identity to prove.
+ * @param {any} conn
+ * @returns {string|null}
+ */
+export function rejoinKey(conn) {
+  const id = conn && conn.identity;
+  if (!id) return null;
+  if (id.profileId > 0) return `a:${id.profileId}`;
+  return id.guestId ? `g:${id.guestId}` : null;
+}
 const fail = (code, message) => ({ code, message });
 /** Lobby cards (6.7): a bot shows no level; a human without an account record is a level-1 guest. */
 const BOT_CARD = Object.freeze({ level: 0, title: '', card: 'card_basic', camo: 'stock', supporter: false, guest: false });
@@ -258,7 +273,7 @@ export class Room {
     const announce = !first && this.notices.announce(conn, now);
     const record = {
       id: this.ids.take(), name: this.uniqueName(name), team: TEAM.NONE, isBot: false, loadout: sanitizeLoadout(loadout), conn, loaded: false,
-      ready: false, onSummary: false, seat: this.seats++, quiet: !first && !announce, activeAt: now, summaryAt: 0,
+      ready: false, onSummary: false, seat: this.seats++, quiet: !first && !announce, activeAt: now, summaryAt: 0, goneAt: 0, identityKey: null,
     };
     this.players.set(record.id, record);
     record.team = this.mode.assignTeam(this, record);
@@ -319,6 +334,56 @@ export class Room {
     if (!record.isBot) this._stopIfDeserted();
     this.syncBots();
     this.broadcastState();
+  }
+
+  /**
+   * A socket dropped mid-match (Tier 2.6): the seat is held — roster place, team and match
+   * entity — for REJOIN_GRACE_MS, so the client's automatic reconnect can rebind the same
+   * identity to it (findSuspended/rebind) instead of dumping the player to the menu. Only a
+   * running match with a provable identity holds; lobby seats, summary seats and explicit
+   * leaves (the manager forces those) release at once. The held entity idles (no socket, no
+   * input) until it is rebound or the grace expires in tickSlow.
+   * @param {any} conn @returns {boolean} whether the seat was held
+   */
+  suspend(conn) {
+    const record = this.players.get(conn.playerId);
+    if (!record || record.isBot || record.onSummary || !this.openMatch()) return false;
+    const key = rejoinKey(conn);
+    if (!key) return false;
+    record.identityKey = key;
+    record.goneAt = this.now();
+    record.conn = null;
+    conn.roomCode = null;
+    conn.playerId = 0;
+    conn.pingGrace = null;
+    this.log(`"${record.name}" dropped — seat held for a rejoin`);
+    return true;
+  }
+
+  /** The held seat of an identity in this room's running match, if any (Tier 2.6). */
+  findSuspended(key) {
+    if (!key || !this.openMatch()) return null;
+    for (const p of this.players.values()) {
+      if (!p.isBot && p.goneAt > 0 && p.identityKey === key) return p;
+    }
+    return null;
+  }
+
+  /** Rebind a held seat to a reconnected socket (Tier 2.6): same id, team and match entity. */
+  rebind(record, conn) {
+    record.conn = conn;
+    record.goneAt = 0;
+    record.identityKey = null;
+    conn.roomCode = this.code;
+    conn.playerId = record.id;
+    conn.pingGrace = () => (this.phase === 'match' && !record.loaded ? LOADING_PING_MISSES : ROOM_PING_MISSES);
+    this.lastActivityAt = this.now();
+    this.broadcastState();
+    const match = this.openMatch();
+    if (match) conn.sendMsg(S2C.MATCH_START, { match: match.getInfo() });
+    this.systemChat(`${record.name} rejoined`);
+    this.log(`"${record.name}" rejoined as #${record.id}`);
+    return record;
   }
 
   /**
@@ -818,6 +883,14 @@ export class Room {
   tickSlow(now) {
     if (this.settings.isPublic) this._summaryCap(now);
     if (this.destroyed) return;
+    // Held seats expire (Tier 2.6): past their grace, or at once once no match is running.
+    for (const p of [...this.players.values()]) {
+      if (p.isBot || !(p.goneAt > 0)) continue;
+      if (this.openMatch() && now - p.goneAt < REJOIN_GRACE_MS) continue;
+      this.log(`"${p.name}" did not return — seat released`);
+      this.removePlayer(p.id, 'left');
+      if (this.destroyed) return;
+    }
     if (this.phase === 'lobby') {
       if (now - this.lastActivityAt >= LOBBY_IDLE_MS) this.evictAll('idle', 'nobody touched the lobby for a long time');
     } else if (this.openMatch() && balanceBots(this)) {

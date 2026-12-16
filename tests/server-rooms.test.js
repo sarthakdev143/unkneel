@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { RoomManager, MAX_ROOMS } from '../server/roomManager.js';
 import { KICK_BAR_MS } from '../server/roomAccess.js';
 import { createHarness, fakeConn } from '../server/testkit.js';
+import { REJOIN_GRACE_MS } from '../server/room.js';
 import { initMaps, getMap, registerMap, selectableMaps, defaultMapId } from '../shared/maps/index.js';
 import { C2S, S2C } from '../shared/protocol.js';
 import { ERR, TEAM, PHASE, MAX_PLAYERS, PREROUND_MS, CHAT_MAX, TICK_MS } from '../shared/constants.js';
@@ -30,6 +31,46 @@ const sizes = (room) => {
 };
 const botsOf = (room) => [...room.players.values()].filter((p) => p.isBot);
 const errorCodes = (c) => c.conn.errors.map((e) => e.code);
+
+test('Tier 2.6: a dropped socket mid-match holds its seat through the grace; the same identity rebinds it', () => {
+  const h = createHarness({ humans: 2 });
+  const [a, b] = h.clients;
+  h.run(PREROUND_MS / 1000 + 3);
+  assert.equal(h.match.phase, PHASE.LIVE);
+  a.conn.identity = { kind: 'guest', profileId: 0, guestId: 'guest-rejoin' };
+  b.conn.identity = { kind: 'guest', profileId: 0, guestId: 'guest-b' };
+  const id = a.id;
+  const code = h.room.code;
+  h.manager.leave(a.conn);
+  assert.ok(h.room.players.has(id), 'the seat is held after the socket drops');
+  assert.equal(h.room.players.get(id).conn, null, 'no socket on the held seat');
+  assert.ok(h.match.players.has(id), 'the entity stays in the match');
+  h.run(3);
+  assert.ok(h.room.players.has(id), 'still held inside the grace');
+  // A different identity joining does not take the held seat (it gets its own).
+  const stranger = fakeConn();
+  stranger.identity = { kind: 'guest', profileId: 0, guestId: 'someone-else' };
+  h.manager.handle(stranger, { t: C2S.JOIN_ROOM, code, name: 'Stranger' });
+  assert.notEqual(stranger.playerId, id, 'a stranger does not take the held seat');
+  if (stranger.playerId) h.room.removePlayer(stranger.playerId);
+  // The same identity reconnects: it rebinds to the same seat, team and match.
+  const back = fakeConn();
+  back.identity = { kind: 'guest', profileId: 0, guestId: 'guest-rejoin' };
+  h.manager.handle(back, { t: C2S.JOIN_ROOM, code, name: 'Alpha One' });
+  assert.equal(back.playerId, id, 'rebound to the same player id');
+  assert.equal(h.room.players.get(id).conn, back, 'the seat points at the new socket');
+  const msgs = back.take();
+  assert.ok(msgs.some((m) => m.t === S2C.ROOM_STATE), 'room state resent');
+  assert.ok(msgs.some((m) => m.t === S2C.MATCH_START && m.match.matchId === h.match.matchId), 'match info resent');
+  // An explicit leave releases at once, grace or not.
+  b.send(C2S.LEAVE_ROOM);
+  assert.equal(h.room.players.has(b.id), false, 'an explicit leave is not held');
+  // Drop again and let the grace expire: the seat is released.
+  h.manager.leave(back);
+  assert.ok(h.room.players.has(id), 'held again after the second drop');
+  h.run(REJOIN_GRACE_MS / 1000 + 2);
+  assert.equal(h.room.players.has(id), false, 'the seat is released after the grace');
+});
 
 test('create, join and leave: ids, host promotion to the lowest id, system chat and room destruction', () => {
   const h = createHarness({ humans: 3, start: false });

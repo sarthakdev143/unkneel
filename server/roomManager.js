@@ -11,7 +11,7 @@ import { createMapBag } from './mapBag.js';
 import { serverNow } from './clock.js';
 import { SILENT_LOG } from './log.js';
 import { RequestBudget } from './limits.js';
-import { Room } from './room.js';
+import { Room, rejoinKey } from './room.js';
 import { relayVoice } from './voiceRelay.js';
 import { buyVending } from './modes/zombies.js';
 import { pickMatch, BOT_RATING } from './accounts/rating.js';
@@ -207,6 +207,13 @@ export class RoomManager {
     const code = normalizeRoomCode(msg.code);
     const room = code ? this.rooms.get(code) : null;
     if (!room) return conn.error(ERR.ROOM_NOT_FOUND);
+    // A same-identity rejoin (Tier 2.6): the held seat rebinds before any full/bar refusal —
+    // the seat was never released, so nothing about it can refuse.
+    const held = room.findSuspended(rejoinKey(conn));
+    if (held) {
+      room.rebind(held, conn);
+      return room;
+    }
     const refusal = room.joinError(conn);
     if (refusal) return conn.error(refusal.code, refusal.message);
     if (!room.addHuman(conn, name, msg.loadout)) return conn.error(ERR.ROOM_FULL);
@@ -409,8 +416,12 @@ export class RoomManager {
     if (room && !room.destroyed) room.broadcastState();
   }
 
-  /** Leave the current room (also called when a socket closes). */
-  leave(conn) {
+  /**
+   * Leave the current room. A dropped socket mid-match holds its seat for a same-identity
+   * rejoin (Tier 2.6, room.suspend) unless `force` — an explicit leave, an abuse strike.
+   * @param {any} conn @param {boolean} [force]
+   */
+  leave(conn, force = false) {
     const room = conn.roomCode ? this.rooms.get(conn.roomCode) : null;
     if (!room) {
       conn.roomCode = null;
@@ -418,6 +429,7 @@ export class RoomManager {
       conn.pingGrace = null;
       return;
     }
+    if (!force && room.suspend(conn)) return;
     room.removePlayer(conn.playerId, 'left');
   }
 
@@ -438,7 +450,7 @@ export class RoomManager {
         else this.quickPlay(conn, msg);
         return !this._overBudget;
       case C2S.LEAVE_ROOM:
-        this.leave(conn);
+        this.leave(conn, true);
         return true;
       case C2S.EQUIP:
       case C2S.SAVE_LOADOUT: {

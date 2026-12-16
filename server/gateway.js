@@ -115,9 +115,9 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, m
     if (!conn.violation(now)) return;
     log.warn(`connection #${conn.id} closed for abuse (${why})`);
     if (conn.ip) refusedUntil.set(conn.ip, now + ABUSE_REFUSE_MS);
-    // Out of its room at once, not when the socket finally goes.
+    // Out of its room at once, not when the socket finally goes (forced: no rejoin hold).
     try {
-      rooms.leave(conn);
+      rooms.leave(conn, true);
     } catch (err) {
       log.error(`leave failed for connection #${conn.id}`, err);
     }
