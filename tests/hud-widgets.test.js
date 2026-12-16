@@ -2777,10 +2777,11 @@ test('A5: with touch the kill feed keeps three rows, under the top-right buttons
   const touchCss = hudCss('hudTouch.css');
   const rule = touchCss.match(/\.hud-root\.is-touch \.hud-feed\s*\{([^}]*)\}/);
   assert.ok(rule, 'a touch layout rule for the feed');
-  // The scoreboard and pause buttons: 36 px rings centred 20 px from the top, scaled by --touch-scale.
-  assert.match(rule[1], /top:\s*calc\(20px \+ 18px \* var\(--touch-scale, 1\) \+ \d+px\)/);
-  // The right-edge column (knife, grenades): 40 px rings centred at 96%.
-  assert.match(rule[1], /right:\s*calc\(4% \+ 20px \* var\(--touch-scale, 1\) \+ \d+px\)/);
+  // The scoreboard and pause buttons: 44 px rings (the floor the size setting only grows past),
+  // centred 28 px from the top.
+  assert.match(rule[1], /top:\s*calc\(28px \+ max\(22px, 20px \* var\(--touch-scale, 1\)\) \+ \d+px\)/);
+  // The right-edge column (knife, grenades) keeps clear of the feed by its ring radius at 96%.
+  assert.match(rule[1], /right:\s*calc\(4% \+ max\(22px, 20px \* var\(--touch-scale, 1\)\) \+ \d+px\)/);
   touch.ok();
   plain.ok();
 });
