@@ -378,7 +378,9 @@ test('debrief polish 4: the unlock line waits for the rest, then comes in with o
     assert.equal(screen.phase(), 'rest');
     assert.equal(sounds.includes('unlock'), q('.sh-post__unlock').hidden === false, "only main's unlock line (no reveal) keeps its unlock");
   });
-  await withPost({ progress: { level: 20, frac: 0.1, kills: 2 } }, ({ q, screen, run, sounds }) => {
+  // The flattened curve: with the default challenge lines this fixture now climbs 20 -> 22 and unlocks
+  // t_specialist; without them it still climbs 20 -> 21 and unlocks nothing.
+  await withPost({ progress: { level: 20, frac: 0.1, kills: 2, challenges: [] } }, ({ q, screen, run, sounds }) => {
     run(3000);
     assert.equal(screen.phase(), 'rest');
     assert.equal(q('.sh-post__unlock').hidden, true, 'nothing unlocked: no line');

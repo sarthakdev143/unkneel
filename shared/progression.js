@@ -11,14 +11,16 @@
 export const LEVEL_MAX = 100;
 
 /**
- * XP from `level` to the next one: quick at first (about a match per level),
- * then a smooth quadratic climb; 0 at LEVEL_MAX.
+ * XP from `level` to the next one: quick at first (about a match per level), then a steady climb
+ * flattened by (1 + n/15), so the late levels are a grind that ends: `totalXpFor(LEVEL_MAX)` is
+ * 319,660, about 200 typical counted matches (1,600 XP: a kill, the win, the completion and the
+ * first of the day). 0 at LEVEL_MAX.
  * @param {number} level
  */
 export function xpToNext(level) {
   if (!(level >= 1) || level >= LEVEL_MAX) return 0;
   const n = level - 1;
-  return 10 * Math.round((800 + 120 * n + 3 * n * n) / 10);
+  return 10 * Math.round((800 + 120 * n + 3 * n * n) / (1 + n / 15) / 10);
 }
 
 const TOTAL = [0, 0];

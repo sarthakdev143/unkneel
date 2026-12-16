@@ -7,22 +7,28 @@ import {
   CAMO_PATTERN_KINDS, CAMO_PATTERNS, CAMO_MAX_VALUE, CAMO_METAL_MAX, CAMO_WARMUP, camoSpec, camoMean,
 } from '../shared/progression.js';
 
-test('curve: xpToNext 1→800, 2→920, 3→1050, 4→1190, 10→2120, 99→41370, 100→0; |totalXpFor(100) − 1616967| ≤ 500', () => {
+test('curve: xpToNext 1→800, 2→870, 3→930, 4→990, 10→1330, 99→5490, 100→0; totalXpFor(100) = 319660 ≈ 200 typical counted matches', () => {
   assert.equal(LEVEL_MAX, 100);
-  const want = { 1: 800, 2: 920, 3: 1050, 4: 1190, 10: 2120, 99: 41370, 100: 0 };
+  const want = { 1: 800, 2: 870, 3: 930, 4: 990, 10: 1330, 99: 5490, 100: 0 };
   for (const [level, xp] of Object.entries(want)) assert.equal(xpToNext(Number(level)), xp, `level ${level}`);
   assert.equal(totalXpFor(1), 0);
   assert.equal(totalXpFor(2), 800);
-  assert.equal(totalXpFor(3), 1720);
-  assert.ok(Math.abs(totalXpFor(100) - 1616967) <= 500, `totalXpFor(100) = ${totalXpFor(100)}`);
+  assert.equal(totalXpFor(3), 1670);
+  assert.equal(totalXpFor(100), 319660);
+  // A typical counted match: 1 kill (100) + win (500) + complete (250) + first of day (750) = 1,600
+  // (the counted TDM win in tests/server-accounts-record.test.js). Level 100 is 200 ± 25 of those.
+  const TYPICAL_MATCH_XP = 1600;
+  assert.ok(Math.abs(totalXpFor(100) / TYPICAL_MATCH_XP - 200) <= 25, `level 100 is ${totalXpFor(100) / TYPICAL_MATCH_XP} typical matches`);
+  // Early pacing: cumulative XP to level 10 stays within ±25% of the old quadratic's 12,140.
+  assert.ok(Math.abs(totalXpFor(10) / 12140 - 1) <= 0.25, `level 10 is ${totalXpFor(10)} XP`);
   for (let l = 1; l < LEVEL_MAX; l++) assert.ok(xpToNext(l + 1) >= xpToNext(l) || l + 1 === LEVEL_MAX, `monotone at ${l}`);
 });
 
-test('levelInfo: 0 → {1,0,800}; 799 → level 1; 800 → {2,0,920}; 3020 → {4,250,1190}; 10^9 → {100,0,0}', () => {
+test('levelInfo: 0 → {1,0,800}; 799 → level 1; 800 → {2,0,870}; 2850 → {4,250,990}; 10^9 → {100,0,0}', () => {
   assert.deepEqual(levelInfo(0), { level: 1, into: 0, need: 800 });
   assert.equal(levelInfo(799).level, 1);
-  assert.deepEqual(levelInfo(800), { level: 2, into: 0, need: 920 });
-  assert.deepEqual(levelInfo(3020), { level: 4, into: 250, need: 1190 });
+  assert.deepEqual(levelInfo(800), { level: 2, into: 0, need: 870 });
+  assert.deepEqual(levelInfo(2850), { level: 4, into: 250, need: 990 });
   assert.deepEqual(levelInfo(1e9), { level: 100, into: 0, need: 0 });
   assert.deepEqual(levelInfo(totalXpFor(100)), { level: 100, into: 0, need: 0 });
   assert.deepEqual(levelInfo(totalXpFor(100) - 1), { level: 99, into: xpToNext(99) - 1, need: xpToNext(99) });

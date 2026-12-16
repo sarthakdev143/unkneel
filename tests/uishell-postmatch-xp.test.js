@@ -169,7 +169,7 @@ test('post-match: the match that fired a drop says the drop, and no countdown', 
   }, { progress: QUIET, supplyDrop: { unlockId: '', exhausted: true }, profile: makeProfile({ stats: { matches: 3 } }) });
   withScreen(({ screen }) => {
     // The line keeps its shape: one sentence per source, joined the way the rest of them are.
-    assert.equal(unlockText(screen), 'Unlocked: Dusk player card +1 more · Supply drop: Olive Drab');
+    assert.equal(unlockText(screen), 'Unlocked: Dusk player card +2 more · Supply drop: Olive Drab');
   }, { supplyDrop: { unlockId: 'olive', exhausted: false }, profile: makeProfile({ stats: { matches: 6 } }) });
 });
 

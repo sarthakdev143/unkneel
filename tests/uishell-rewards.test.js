@@ -30,7 +30,8 @@ test('timeline: lines start LINE_GAP apart and count to their xp; the total ends
 });
 
 test('timeline: a two-level climb gives two bursts and lands at levelInfo(xpAfter) with its fraction', () => {
-  const p = makeProgress();
+  // The flattened curve: the default fixture (6,540 XP) now climbs four levels; this one climbs two (13 -> 15).
+  const p = makeProgress({ challenges: [], kills: 8, assists: 2, streakDays: 1 });
   assert.equal(p.levelAfter - p.levelBefore, 2, 'the fixture climbs two levels');
   const tl = buildTimeline(p);
   assert.equal(steps(tl, 'burst').length, 2);
