@@ -8,6 +8,8 @@
 export function createFakeDom() {
   /** @type {Writes} */
   const writes = { text: 0, cls: 0, style: 0, attr: 0, tree: 0, canvas: 0, anim: 0 };
+  /** Every canvas element created, in order — including off-tree bake strips a widget keeps private. */
+  const canvases = [];
   const doc = { activeElement: null };
 
   function classList(node) {
@@ -223,6 +225,7 @@ export function createFakeDom() {
     };
     node.classList = classList(node);
     node.style = styleOf();
+    if (node.tagName === 'CANVAS') canvases.push(node);
     return node;
   }
 
@@ -262,5 +265,5 @@ export function createFakeDom() {
   }
   const total = () => writes.text + writes.cls + writes.style + writes.attr + writes.tree + writes.canvas;
 
-  return { document: doc, writes, total, textOf, byClass, getComputedStyle: (el) => el.style };
+  return { document: doc, writes, total, textOf, byClass, canvases, getComputedStyle: (el) => el.style };
 }

@@ -2464,12 +2464,34 @@ test('NO AMMO uses the HUD\'s warning colour, the brass', () => {
 });
 
 test('the compass tape: bright ticks with a 1px edge, its ink and face read from the style sheets; the zone label carries the edge', () => {
-  const js = readFileSync(new URL('../client/src/ui/hud/compass.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(js, /rgba\(242, 243, 245, 0\.6\)/, 'minor ticks are not a washed 0.6 grey');
-  assert.match(js, /shadowBlur = (?:1\b|Math\.max\(1,)/, 'the tape shadow is a soft 1px, not a wide blur');
-  assert.match(js, /cssVar\(hud\.root, '--bl-font-display'/, 'the face is the token (the capitals face): a font swap is one line');
-  assert.match(js, /cssVar\(hud\.root, '--hud-text'/);
-  assert.doesNotMatch(js, /#4fe0bf/, 'no teal north: one brass accent, and not here');
+  // Behaviour, not literals (Tier 6.1): the tape is baked onto an off-tree strip canvas;
+  // the fake DOM registers every canvas made, so the widest one (the strip holds 460
+  // degrees against the tape's 100) carries the recorded bake.
+  const h = harness();
+  h.frames(2);
+  const tape = h.el('hud-compass__tape');
+  assert.ok(tape, 'the tape canvas exists');
+  const strip = h.dom.canvases.reduce((a, b) => (b.width > a.width ? b : a), h.dom.canvases[0]);
+  assert.ok(strip && strip.width > tape.width, 'the bake strip is wider than the visible tape');
+  const calls = strip._ctx._calls;
+  const sets = (key) => calls.filter((c) => c[0] === key).map((c) => c[2]);
+  assert.ok(sets('shadowBlur').includes(1), 'the tape shadow is a soft 1px at scale 1, not a wide blur');
+  const fills = sets('fillStyle');
+  assert.ok(!fills.some((v) => String(v).includes('242, 243, 245')), 'minor ticks are not a washed grey');
+  assert.ok(!fills.some((v) => String(v).includes('#4fe0bf')), 'no teal north: one brass accent, and not here');
+  assert.ok(!sets('shadowColor').some((v) => String(v).includes('#4fe0bf')), 'no teal in the shadow either');
+  const fonts = sets('font');
+  assert.ok(fonts.length && fonts.every((v) => String(v).includes('Archivo')), 'the fallback face is the capitals face until the token lands');
+  const minor = calls.findIndex((c, i) => c[0] === 'globalAlpha' && c[2] === 0.6 && calls[i + 1]?.[0] === 'fillRect' && calls[i + 1][4] === 3);
+  assert.ok(minor >= 0, 'minor ticks are the short (3px) ticks at 0.6 strength');
+  // Token flow: set both tokens, force a rebake, the sentinel ink and face reach the strip.
+  h.root.style.setProperty('--hud-text', 'rgb(7, 7, 7)');
+  h.root.style.setProperty('--bl-font-display', 'sentinel-face');
+  h.ctx.settings.set('hudSize', 'large');
+  h.frames(2);
+  const calls2 = strip._ctx._calls;
+  assert.ok(calls2.filter((c) => c[0] === 'fillStyle').some((c) => c[2] === 'rgb(7, 7, 7)'), 'the ink comes from the --hud-text token');
+  assert.ok(calls2.filter((c) => c[0] === 'font').some((c) => String(c[2]).includes('sentinel-face')), 'the face is the --bl-font-display token: a font swap is one line');
   const css = readFileSync(new URL('../client/src/ui/hud/hud.css', import.meta.url), 'utf8');
   const zone = css.match(/\.hud-map__zone \{[^}]*\}/);
   assert.ok(zone, '.hud-map__zone has a rule');
