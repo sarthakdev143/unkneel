@@ -8,6 +8,17 @@ const SPIN_YAW_RAD = 2.6;
 const SNAP_YAW_RAD = 1.4;
 const SNAP_PITCH_RAD = 1.1;
 const SCORE_DECAY_PER_TICK = 0.05;
+// Statistical suspicion is judged per window of shots, not on one cumulative sample:
+// honest fixtures sit at 34% hits / 33% headshot kills at best (the post-match rows),
+// so 55% / 60% is inhuman for a whole window, and the old 75% / 85% one-shot sample
+// both missed mild cheats and let one hot round trip it.
+const STAT_WINDOW_SHOTS = 12;
+const STAT_WINDOW_MIN_KILLS = 3;
+const STAT_HOT_HIT_RATIO = 0.55;
+const STAT_HOT_HEADSHOT_RATIO = 0.6;
+const STAT_FREE_WINDOWS = 2; // a streak this long is luck, not a cheat
+const STAT_SCORE_PER_WINDOW = 12; // nine hot windows after the allowance reach the kick score
+const STAT_DECAY_PER_WINDOW = 24; // one clean window clears two windows of credit
 
 export function createAntiCheat() {
   return {
@@ -17,7 +28,11 @@ export function createAntiCheat() {
     lastSnapTick: -1e9,
     spinStrikes: 0,
     snapHits: 0,
-    statFlagged: false,
+    /** The cumulative tallies at the start of the current stat window. */
+    window: { kills: 0, shots: 0, shotsHit: 0, headshots: 0 },
+    hotStreak: 0,
+    /** The part of `score` earned from statistics; aim decay never eats it. */
+    statScore: 0,
     score: 0,
     reason: '',
   };
@@ -44,8 +59,8 @@ export function onAimStep(ac, tick, yaw, pitch, firing) {
     if (dyaw > SNAP_YAW_RAD || dpitch > SNAP_PITCH_RAD) {
       ac.lastSnapTick = tick;
     }
-    if (ac.score > 0 && !firing) {
-      ac.score = Math.max(0, ac.score - SCORE_DECAY_PER_TICK);
+    if (ac.score > ac.statScore && !firing) {
+      ac.score = Math.max(ac.statScore, ac.score - SCORE_DECAY_PER_TICK);
     }
   }
   ac.lastYaw = yaw;
@@ -71,11 +86,28 @@ export function onShotOutcome(ac, tick, hit, _headshot, kills, shots, shotsHit, 
     ac.score += 35;
     ac.reason = 'aimbot-snap';
   }
-  if (!ac.statFlagged && kills >= 12 && shots >= 20 && headshots / kills >= 0.85 && shotsHit / shots >= 0.75) {
-    ac.statFlagged = true;
-    ac.score += 50;
-    ac.reason = ac.reason || 'stat-outlier';
+  const w = ac.window;
+  if (shots - w.shots < STAT_WINDOW_SHOTS) return;
+  const dKills = kills - w.kills;
+  const dShots = shots - w.shots;
+  const dHits = shotsHit - w.shotsHit;
+  const dHeads = headshots - w.headshots;
+  ac.window = { kills, shots, shotsHit, headshots };
+  const hot = dKills >= STAT_WINDOW_MIN_KILLS
+    && dHeads / dKills >= STAT_HOT_HEADSHOT_RATIO
+    && dHits / dShots >= STAT_HOT_HIT_RATIO;
+  if (hot) {
+    ac.hotStreak += 1;
+    if (ac.hotStreak > STAT_FREE_WINDOWS) {
+      ac.statScore += STAT_SCORE_PER_WINDOW;
+      ac.score += STAT_SCORE_PER_WINDOW;
+      ac.reason = ac.reason || 'stat-outlier';
+    }
+    return;
   }
+  ac.hotStreak = 0;
+  ac.statScore = Math.max(0, ac.statScore - STAT_DECAY_PER_WINDOW);
+  ac.score = Math.max(ac.statScore, ac.score - STAT_DECAY_PER_WINDOW);
 }
 
 /** @param {ReturnType<createAntiCheat>} ac */

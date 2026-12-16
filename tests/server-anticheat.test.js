@@ -17,6 +17,61 @@ test('normal aim and occasional flicks never trigger a kick', () => {
   assert.equal(ac.score, 0);
 });
 
+// Statistical suspicion is windowed: the shooter's cumulative match totals are
+// sampled every 12 shots, and only consecutive elevated windows (>=3 kills,
+// >=55% hits, >=60% headshot kills) score. Honest fixture distributions sit far
+// below those lines: 34% accuracy / 33% headshot kills is the best row in
+// tests/uishell-postmatch-report.test.js:30, 31% / 21% the career row in
+// tests/uishell-model.test.js:497, bot recruits 7.6-10.0% (CONTRACT 6.4).
+function shooter() {
+  const ac = createAntiCheat();
+  const s = { ac, t: 0, shots: 0, hits: 0, kills: 0, headshots: 0 };
+  // One 12-shot window: `hit` and `kill` counts of it, `head` of those kills by a headshot.
+  s.window = (hit, kill, head = 0) => {
+    for (let i = 0; i < 12; i++) {
+      s.t += 10;
+      s.shots += 1;
+      if (i < hit) s.hits += 1;
+      if (i < kill) {
+        s.kills += 1;
+        if (i < head) s.headshots += 1;
+      }
+      onShotOutcome(s.ac, s.t, i < hit, i < head, s.kills, s.shots, s.hits, s.headshots);
+    }
+  };
+  return s;
+}
+
+test('a lucky streak (one hot window) never flags', () => {
+  const s = shooter();
+  // One hot round: 75% hits and every kill a headshot — a hot window, not a cheat.
+  s.window(9, 4, 4);
+  assert.equal(shouldKick(s.ac), false);
+  assert.equal(s.ac.score, 0);
+  // Ordinary play after it stays ordinary.
+  for (let w = 0; w < 6; w++) s.window(4, 1);
+  assert.equal(shouldKick(s.ac), false);
+  assert.equal(s.ac.score, 0);
+});
+
+test('sustained mild-inhuman aim flags once it holds across several windows', () => {
+  const s = shooter();
+  // 58% hits, 75% headshot kills: above any honest row in the fixtures, below the old 75%/85%.
+  for (let w = 0; w < 3; w++) s.window(7, 4, 3);
+  assert.equal(shouldKick(s.ac), false, 'the first two windows are the streak allowance');
+  for (let w = 0; w < 8; w++) s.window(7, 4, 3);
+  assert.equal(shouldKick(s.ac), true, 'statistics alone reach the kick threshold');
+});
+
+test('clean windows decay the sustained-stat score back to zero', () => {
+  const s = shooter();
+  for (let w = 0; w < 5; w++) s.window(7, 4, 3);
+  assert.ok(s.ac.score > 0);
+  for (let w = 0; w < 2; w++) s.window(3, 1);
+  assert.equal(s.ac.score, 0);
+  assert.equal(shouldKick(s.ac), false);
+});
+
 test('repeated spinbot firing or inhuman snap-to-hit triggers anti-cheat kick', () => {
   const spin = createAntiCheat();
   for (let t = 1; t <= 6; t++) {
