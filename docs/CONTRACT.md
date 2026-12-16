@@ -8890,7 +8890,8 @@ second frame; and not before every contact sheet the preview opened is complete)
   matches with what a newcomer notices about the bots recorded per cell as JSON outside the repo (default the OS
   temp folder): headshot eliminations, strafe reversals and standing still in fights,
   turning to a shot from behind, grenade dodges, and the guards (reaction, first shot, accuracy, kill rates, spawn
-  kills, clumping, idle / wall-push / orbit rates, fire without sight). `tools/bot-audit-report.mjs <dir> [<dir2>]` prints the bots-2 targets and guards, two
+  kills, clumping, idle / wall-push / orbit rates, fire without sight). `tools/bot-audit-report.mjs --dirs=<dir>[,<dir2>]`
+  (or positional `<dir> [<dir2>]`) prints the bots-2 targets and guards, two
   folders side by side (before, after).
 - `tools/simparity.mjs` (owner `core`) — `node tools/simparity.mjs --url=http://localhost:<port>/
   [--map=testrange] [--ticks=3000]`: runs `simProbe` (section 5) in Node and, through
