@@ -534,7 +534,7 @@ test('player: a queued cue keeps its bus and send, and is dropped when its momen
 
 /** A minimal ctx for the wiring: real bus, fake game. */
 function wire(extra = {}) {
-  const r = rig();
+  const r = rig(extra ?? {});
   const events = createEventBus({ onError: (err) => { throw err; } });
   const calls = { muffle: [], tinnitus: [], ui: [] };
   const local = { reloadPhase: 0, reloadEmpty: false, slot: 0, weapons: ['hammer', 'p9'] };
@@ -633,6 +633,94 @@ test('wiring: local reload follows the stage events; cancel silences what was qu
   assert.ok(w.player.queued() >= 1);
   w.events.emit(EV.LOCAL_RELOAD, { stage: 'cancel', weaponId: 'kr7', empty: false, shell: false });
   assert.equal(w.player.queued(), 0);
+});
+
+/** Flush every queued cue up to `to` on the audio clock. */
+function stepTo(w, to) {
+  for (let t = w.graph.ac.currentTime; t <= to + 1e-9; t += 1 / 60) {
+    w.graph.ac.currentTime = Math.min(t, to);
+    w.player.update();
+  }
+  w.graph.ac.currentTime = to;
+  w.player.update();
+}
+/** The cue's position matches `p` (the cue queue stores float32). */
+function at(s, p, msg) {
+  assert.ok(Math.abs(s.x - p[0]) < 1e-5 && Math.abs(s.y - p[1]) < 1e-5 && Math.abs(s.z - p[2]) < 1e-5, `${msg}: ${[s.x, s.y, s.z]}`);
+}
+
+test('wiring: remote reload cues sound at the remote soldier\'s gun anchor, not a fixed offset over the feet', () => {
+  const w = wire();
+  const anchors = [{ x: 3.25, y: 1.05, z: -2.5 }, { x: 3.1, y: 0.64, z: -2.2 }];
+  let n = 0;
+  const asked = [];
+  w.ctx.characters = {
+    getMuzzleWorld(id, out) {
+      asked.push(id);
+      Object.assign(out, anchors[Math.min(n++, anchors.length - 1)]);
+      return out;
+    },
+  };
+  w.events.emit(EV.REMOTE_RELOAD, { playerId: 4, weaponId: 'kr7', empty: false, x: 3, y: 0, z: -2.5 });
+  stepTo(w, w.graph.ac.currentTime + WEAPONS.kr7.reloadTime + 0.1);
+  const tactical = w.graph.started.splice(0);
+  assert.ok(tactical.length >= 2, `the tactical reload's cues sounded: ${tactical.length}`);
+  for (const s of tactical) at(s, [anchors[0].x, anchors[0].y, anchors[0].z], 'at the gun');
+  w.events.emit(EV.REMOTE_RELOAD, { playerId: 4, weaponId: 'kr7', empty: true, x: 3, y: 0, z: -2.5 });
+  stepTo(w, w.graph.ac.currentTime + WEAPONS.kr7.reloadEmptyTime + 0.1);
+  const empty = w.graph.started.splice(0);
+  assert.ok(empty.length >= 3, `the empty reload's cues sounded: ${empty.length}`);
+  for (const s of empty) at(s, [anchors[1].x, anchors[1].y, anchors[1].z], 'at the gun');
+  assert.equal(asked.length, 2, 'one anchor read per event');
+  assert.ok(asked.every((id) => id === 4), 'asked for the actor that reloads');
+});
+
+test('wiring: remote reload without a gun anchor keeps the old point over the event\'s feet', () => {
+  const w = wire();
+  // no characters subsystem: the event's own feet plus the chest-height offset
+  w.events.emit(EV.REMOTE_RELOAD, { playerId: 5, weaponId: 'kr7', empty: true, x: 1, y: 0.5, z: -6 });
+  stepTo(w, w.graph.ac.currentTime + WEAPONS.kr7.reloadEmptyTime + 0.1);
+  let cues = w.graph.started.splice(0);
+  assert.ok(cues.length >= 2);
+  for (const s of cues) at(s, [1, 1.7, -6], 'chest height over the feet');
+  // soldiers loaded, this actor not drawn: the same fallback
+  w.ctx.characters = { getMuzzleWorld: () => null };
+  w.events.emit(EV.REMOTE_RELOAD, { playerId: 5, weaponId: 'kr7', empty: false, x: 1, y: 0.5, z: -6 });
+  stepTo(w, w.graph.ac.currentTime + WEAPONS.kr7.reloadTime + 0.1);
+  cues = w.graph.started.splice(0);
+  assert.ok(cues.length >= 2);
+  for (const s of cues) at(s, [1, 1.7, -6], 'chest height over the feet');
+});
+
+test('wiring: remote reload occlusion is tested from the gun anchor, not the feet', () => {
+  const targets = [];
+  const world = {
+    firstSolid(ax, ay, az, bx, by, bz, out) {
+      targets.push([bx, by, bz]);
+      out.solid = 1;
+      out.surface = SURFACES.metal_plate.index;
+      out.t = 0.5;
+      out.thickness = 2;
+      out.x = bx;
+      out.y = by;
+      out.z = bz;
+      return true;
+    },
+    lineOfSight() {
+      throw new Error('a world with firstSolid is asked that way');
+    },
+  };
+  const w = wire({ world });
+  const gun = { x: 4, y: 1.1, z: -3 };
+  w.ctx.characters = { getMuzzleWorld: (id, out) => Object.assign(out, gun) };
+  w.events.emit(EV.REMOTE_RELOAD, { playerId: 4, weaponId: 'kr7', empty: false, x: 4, y: 0, z: -3 });
+  stepTo(w, w.graph.ac.currentTime + WEAPONS.kr7.reloadTime + 0.1);
+  const cues = w.graph.started;
+  assert.ok(cues.length >= 2 && targets.length >= 1, `wall queried: ${targets.length}, cues: ${cues.length}`);
+  for (const t of targets) {
+    assert.ok(Math.abs(t[0] - gun.x) < 1e-5 && Math.abs(t[1] - gun.y) < 1e-5 && Math.abs(t[2] - gun.z) < 1e-5, `from the gun: ${t}`);
+  }
+  for (const s of cues) assert.ok(s.lpHz <= OCCLUSION_HZ + 1e-9, `behind the wall, capped: ${s.lpHz}`);
 });
 
 test('wiring: a trigger cut silences the reload sounds still to come, even those the graph already holds', () => {

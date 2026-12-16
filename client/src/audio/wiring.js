@@ -354,13 +354,20 @@ export function createWiring(deps) {
   });
 
   on(EV.REMOTE_RELOAD, remoteReload);
+  const remoteGun = { x: 0, y: 0, z: 0 }; // scratch for the anchor read, never retained
   function remoteReload(ev) {
     const h = handling[ev.weaponId];
     if (!h) return;
     const group = GROUP.RELOAD_REMOTE + (ev.playerId & 255);
     player.cancelGroup(group, 0.05);
+    // At the gun, not a fixed offset over the feet (critique 13.5): the soldier's third-person muzzle
+    // when it is drawn, else the event's feet plus the old chest-height point.
+    const gun = ctx.characters?.getMuzzleWorld?.(ev.playerId, remoteGun);
+    const x = gun ? gun.x : ev.x;
+    const y = gun ? gun.y : ev.y + 1.2;
+    const z = gun ? gun.z : ev.z;
     const cues = ev.empty ? h.reloadEmpty : h.reload;
-    for (const c of cues) player.emit(c.rec, true, ev.x, ev.y + 1.2, ev.z, c.gain, 1, c.t, group, 1, -1, null);
+    for (const c of cues) player.emit(c.rec, true, x, y, z, c.gain, 1, c.t, group, 1, -1, null);
   }
 
   // ---------------------------------------------------------- handling ----
