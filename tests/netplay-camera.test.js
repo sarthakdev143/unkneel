@@ -16,7 +16,6 @@ import { verticalFov } from '../shared/ballistics.js';
 import { leanRoll } from '../shared/pose.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 
 const still = { speed: 0, strafe: 0, onGround: true, sprinting: false, sliding: false, crouchT: 0, ads: 0 };
 
@@ -716,7 +715,7 @@ test('cinematic: what cannot be flown over is not flown: the camera cuts to the 
   assert.ok(Math.min(...seen) > 15, `each shot is on screen for a while (${seen})`);
 });
 
-test('cinematic: on every map the flight is clear of the scenery, inside the bounds, slow and steady', { skip: simStatus().world ? false : 'world.js is a placeholder' }, async (t) => {
+test('cinematic: on every map the flight is clear of the scenery, inside the bounds, slow and steady', async (t) => {
   for (const id of MAP_IDS) {
     let def;
     try {
@@ -899,7 +898,7 @@ test('rig: the scope lens is armed only in first person, alive and scoped on a s
   assert.deepEqual(free.calls, [], 'the free camera');
 });
 
-test('rig: the death camera starts outside the body, eases out to third person, then turns to the killer', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
+test('rig: the death camera starts outside the body, eases out to third person, then turns to the killer', () => {
   const h = rigHarness();
   h.state.app = 'live';
   h.view.yaw = Math.PI; // facing +Z (south): "behind" is north, away from the wall
@@ -970,7 +969,7 @@ test('rig: the death camera starts outside the body, eases out to third person, 
   assert.deepEqual([w.camera.position.x, w.camera.position.y, w.camera.position.z], [0, 1.62, 0]);
 });
 
-test('rig: a replay under an overhang keeps its own eye, not a hull above the scene', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
+test('rig: a replay under an overhang keeps its own eye, not a hull above the scene', () => {
   // A solid the floor ray starts inside (a camera under a ledge) is not a floor under it: the clamp
   // lifted a killcam 1.5 m and its clearance, a hull above the scene, and the victim left the screen.
   const h = rigHarness((b) => b.box([-1, 3, -1], [1, 5, 1], 'concrete'));
@@ -1028,7 +1027,7 @@ test('rig: dead and spectating (ctx.spectateId), the camera rides the living tea
   assert.equal(h.rig.getMode(), 'first');
 });
 
-test('rig: the death camera picks a clear view: never a wall a forearm from the lens, when a side has open air (firstrun-2)', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
+test('rig: the death camera picks a clear view: never a wall a forearm from the lens, when a side has open air (firstrun-2)', () => {
   // A wall along the straight-behind line, 0.45 m to its side: the old elbow room (0.2 m) let the camera
   // sit there with half the frame a wall at grazing range (the firstrun-2 browser check, a shot standing).
   const h = rigHarness((b) => b.box([0.45, 0, -5], [0.65, 4, -0.4], 'concrete', { kind: 'wall' }));
@@ -1088,7 +1087,7 @@ test('rig: the death camera picks a clear view: never a wall a forearm from the 
   assert.equal(box.g.ctx.world.overlapBox(bc.x - 0.19, bc.y - 0.19, bc.z - 0.19, bc.x + 0.19, bc.y + 0.19, bc.z + 0.19, SOLID.CLIP), false, 'clear of the walls');
 });
 
-test('rig: the death camera turns to the killer only while it can see them: a killer behind a wall leaves it on the body (firstrun-2)', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
+test('rig: the death camera turns to the killer only while it can see them: a killer behind a wall leaves it on the body (firstrun-2)', () => {
   // A wall across the north, between the camera's place behind the body and the killer beyond it.
   const h = rigHarness((b) => b.box([-8, 0, -6.4], [8, 4, -6], 'concrete', { kind: 'wall' }));
   h.state.app = 'live';
@@ -1129,7 +1128,7 @@ test('rig: the death camera turns to the killer only while it can see them: a ki
   assert.ok(off(h.camera.rotation.y, yawTo(0, 0)) < 0.05, 'back on the body');
 });
 
-test('rig: the death camera passes invisible player clips as if they were not there', { skip: simStatus().world ? false : 'world.js is a placeholder' }, () => {
+test('rig: the death camera passes invisible player clips as if they were not there', () => {
   const h = rigHarness((b) => b.clip([-3, 0, -4], [3, 4, -0.8])); // a clip filling the space behind the body
   h.state.app = 'live';
   h.view.yaw = Math.PI; // facing south: behind is north, into the clip

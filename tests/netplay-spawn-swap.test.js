@@ -12,10 +12,7 @@ import { S2C, C2S } from '../shared/protocol.js';
 import { reequipInPlace } from '../shared/playerState.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const sim = simStatus();
-const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 const LONGBOW = Object.freeze({ primary: 'longbow', secondary: 'judge', tactical: 'smoke' });
 
 let mapDef = null;
@@ -37,7 +34,7 @@ function live() {
   return { ...c, open, changes };
 }
 
-test('the window is the server\'s word: closed until it says so, then counting down from SPAWN_SWAP_MS to 0', { skip: needSim }, () => {
+test('the window is the server\'s word: closed until it says so, then counting down from SPAWN_SWAP_MS to 0', () => {
   const c = live();
   assert.equal(c.game.getSpawnSwap(), 0, 'no window without the server');
   c.open();
@@ -51,7 +48,7 @@ test('the window is the server\'s word: closed until it says so, then counting d
   assert.equal(c.game.getSpawnSwap(), 0);
 });
 
-test('the window closes on the player\'s own shot at once, and a late answer never reopens it', { skip: needSim }, () => {
+test('the window closes on the player\'s own shot at once, and a late answer never reopens it', () => {
   const c = live();
   c.open();
   c.run(30, BUTTON.FIRE);
@@ -67,7 +64,7 @@ for (const [name, payload] of [
   [EV.LOCAL_MELEE, { stage: 'start', kind: 0, hit: 0, surface: '' }],
   [EV.LOCAL_EQUIP, { stage: 'throw', kind: 'frag' }],
 ]) {
-  test(`the window closes on ${name}`, { skip: needSim }, () => {
+  test(`the window closes on ${name}`, () => {
     const c = live();
     c.open();
     c.h.events.emit(name, payload);
@@ -75,7 +72,7 @@ for (const [name, payload] of [
   });
 }
 
-test('a cook or a reload does not close it (only the throw and the shot do)', { skip: needSim }, () => {
+test('a cook or a reload does not close it (only the throw and the shot do)', () => {
   const c = live();
   c.open();
   c.h.events.emit(EV.LOCAL_EQUIP, { stage: 'cook', kind: 'frag' });
@@ -83,7 +80,7 @@ test('a cook or a reload does not close it (only the throw and the shot do)', { 
   assert.ok(c.game.getSpawnSwap() > 0);
 });
 
-test('a change in the window applies now (not pending); the server\'s answer confirms it, or sends it to the next spawn', { skip: needSim }, () => {
+test('a change in the window applies now (not pending); the server\'s answer confirms it, or sends it to the next spawn', () => {
   const c = live();
   c.open();
   c.h.events.emit(EV.UI_SET_LOADOUT, { loadout: LONGBOW });
@@ -103,7 +100,7 @@ test('a change in the window applies now (not pending); the server\'s answer con
   assert.deepEqual(c.changes().slice(-1), [{ loadout: LONGBOW, pending: true }], 'closed: next spawn, as before');
 });
 
-test('a death forgets the window; the next life has none until the server opens one', { skip: needSim }, () => {
+test('a death forgets the window; the next life has none until the server opens one', () => {
   const c = live();
   c.open();
   c.server.kill(1, 2);
@@ -118,7 +115,7 @@ test('a death forgets the window; the next life has none until the server opens 
   assert.ok(c.game.getSpawnSwap() > 0);
 });
 
-test('the server\'s re-equip lands in the prediction as it is: the new guns, no spawn, the body where it was', { skip: needSim }, () => {
+test('the server\'s re-equip lands in the prediction as it is: the new guns, no spawn, the body where it was', () => {
   const c = live();
   c.open();
   const spawns = c.h.count(EV.LOCAL_SPAWNED);
@@ -152,7 +149,7 @@ async function training() {
   return { h, game, run, exec: (name, ...args) => h.commands.get(name)(...args) };
 }
 
-test('Training: a spawn opens the same window (L and the prompt), it runs out and closes on a shot; a change still applies at once there', { skip: needSim }, async () => {
+test('Training: a spawn opens the same window (L and the prompt), it runs out and closes on a shot; a change still applies at once there', async () => {
   const t = await training();
   assert.equal(t.game.getLocalView().alive, true);
   assert.ok(t.game.getSpawnSwap() > SPAWN_SWAP_MS - 200, `${t.game.getSpawnSwap()}`);
@@ -176,7 +173,7 @@ test('Training: a spawn opens the same window (L and the prompt), it runs out an
   assert.equal(t.game.getSpawnSwap(), 0, 'dead: no window');
 });
 
-test('no phantom shot: after a pick in the window, the trigger (and the grenades) wait until the server\'s re-equip is in the prediction', { skip: needSim }, () => {
+test('no phantom shot: after a pick in the window, the trigger (and the grenades) wait until the server\'s re-equip is in the prediction', () => {
   const c = live();
   c.open();
   c.run(40);
@@ -203,7 +200,7 @@ test('no phantom shot: after a pick in the window, the trigger (and the grenades
   assert.ok(sent.some((b) => (b & BUTTON.FIRE) !== 0), 'the trigger goes out again once the new gun is in the prediction');
 });
 
-test('no phantom shot, the other answer: a pick the server took for the next spawn (0) gives the trigger back at once', { skip: needSim }, () => {
+test('no phantom shot, the other answer: a pick the server took for the next spawn (0) gives the trigger back at once', () => {
   const c = live();
   c.open();
   c.run(40);

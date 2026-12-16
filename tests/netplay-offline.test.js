@@ -15,10 +15,7 @@ import { angleDiff } from '../shared/math.js';
 import { SCOPE_IN_FROM } from '../shared/scope.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const sim = simStatus();
-const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const close = (a, b, eps) => Math.abs(a - b) <= eps;
 
@@ -59,7 +56,7 @@ async function offline(params = { dummies: 4 }, settings = {}) {
   return { h, game, run, face, exec: (name, ...args) => h.commands.get(name)(...args) };
 }
 
-test('offline: a room, a LIVE match and the local player at ALPHA spawn 0, without a socket', { skip: needSim }, async () => {
+test('offline: a room, a LIVE match and the local player at ALPHA spawn 0, without a socket', async () => {
   const o = await offline();
   const { game, h } = o;
   assert.deepEqual(h.names().filter((n) => [EV.ROOM_JOINED, EV.ROOM_STATE, EV.MATCH_INCOMING, EV.MATCH_READY, EV.PLAYER_SPAWNED, EV.LOCAL_SPAWNED].includes(n)),
@@ -104,7 +101,7 @@ test('offline: a room, a LIVE match and the local player at ALPHA spawn 0, witho
   assert.ok(Math.hypot(solo.game.getLocalView().x - sp.x, solo.game.getLocalView().z - sp.z) > 2);
 });
 
-test('offline &moving: enemy targets strafe side to side near their spawn, through real collision; teammates stand', { skip: needSim }, async () => {
+test('offline &moving: enemy targets strafe side to side near their spawn, through real collision; teammates stand', async () => {
   const o = await offline({ dummies: 4, moving: true });
   const views = o.game.getRemotePlayers();
   const start = views.map((d) => ({ id: d.id, x: d.x, z: d.z, enemy: d.enemy }));
@@ -129,7 +126,7 @@ test('offline &moving: enemy targets strafe side to side near their spawn, throu
   assert.ok(moving > 0, 'the views carry the velocity (the soldiers animate a walk)');
 });
 
-test('offline: leaning moves the eye along the right vector and the shot leaves from it', { skip: needSim }, async () => {
+test('offline: leaning moves the eye along the right vector and the shot leaves from it', async () => {
   const o = await offline();
   const { game, h } = o;
   o.run(40); // weapon draw
@@ -148,7 +145,7 @@ test('offline: leaning moves the eye along the right vector and the shot leaves 
   assert.ok(Math.abs(fire.ox - view.x) < 1e-6 && Math.abs(fire.oz - view.z) < 1e-6, `the shot leaves from the leaned eye: (${fire.ox}, ${fire.oz}) vs (${view.x}, ${view.z})`);
 });
 
-test('offline: dummies take damage, die, respawn; teammates and the protected are safe', { skip: needSim }, async () => {
+test('offline: dummies take damage, die, respawn; teammates and the protected are safe', async () => {
   const o = await offline();
   const { game, h } = o;
   const [enemy, friend] = game.getRemotePlayers();
@@ -207,7 +204,7 @@ test('offline: dummies take damage, die, respawn; teammates and the protected ar
   assert.equal(h.errors.length, 0);
 });
 
-test('offline: the crosshair finds no enemy behind a sight blocker, only the part of him that shows', { skip: needSim }, async () => {
+test('offline: the crosshair finds no enemy behind a sight blocker, only the part of him that shows', async () => {
   const o = await offline();
   const { game, h } = o;
   const [enemy] = game.getRemotePlayers();
@@ -228,7 +225,7 @@ test('offline: the crosshair finds no enemy behind a sight blocker, only the par
   h.ctx.world = world;
 });
 
-test('offline: the crosshair finds no enemy behind a wall or inside a smoke cloud (so no red crosshair and no enemy name tag)', { skip: needSim }, async () => {
+test('offline: the crosshair finds no enemy behind a wall or inside a smoke cloud (so no red crosshair and no enemy name tag)', async () => {
   const o = await offline();
   const { game, h } = o;
   const [enemy] = game.getRemotePlayers();
@@ -259,7 +256,7 @@ test('offline: the crosshair finds no enemy behind a wall or inside a smoke clou
   assert.equal(game.getCrosshairTarget()?.id, enemy.id, 'the cloud gone: a target again');
 });
 
-test('offline: wounds regenerate; the knife kills in one strike', { skip: needSim }, async () => {
+test('offline: wounds regenerate; the knife kills in one strike', async () => {
   const o = await offline();
   const { game, h } = o;
   const enemy = game.getRemotePlayers()[0];
@@ -313,7 +310,7 @@ test('offline: wounds regenerate; the knife kills in one strike', { skip: needSi
   assert.deepEqual([guessOf().stage, guessOf().hit, guessOf().surface], ['strike', HIT_KIND.WORLD, wallHit.surface]);
 });
 
-test('offline: the knife slashes for 55 and stabs for 150; a slash in the back kills', { skip: needSim }, async () => {
+test('offline: the knife slashes for 55 and stabs for 150; a slash in the back kills', async () => {
   const o = await offline();
   const { game, h } = o;
   const [front, back] = game.getRemotePlayers().filter((d) => d.enemy);
@@ -354,7 +351,7 @@ test('offline: the knife slashes for 55 and stabs for 150; a slash in the back k
   assert.equal(game.getLocalView().weaponId, 'knife');
 });
 
-test('offline: FIRE held with the knife slashes again each time the cooldown ends; ADS held stabs once; a shoulder point-blank is a hit', { skip: needSim }, async () => {
+test('offline: FIRE held with the knife slashes again each time the cooldown ends; ADS held stabs once; a shoulder point-blank is a hit', async () => {
   const o = await offline();
   const { game, h } = o;
   const enemy = game.getRemotePlayers().find((d) => d.enemy);
@@ -395,7 +392,7 @@ test('offline: FIRE held with the knife slashes again each time the cooldown end
   assert.equal(h.errors.length, 0);
 });
 
-test('offline, the New knife: a hit kicks nothing; a slash only turns the head a little with its arc, hit or miss, never in pitch', { skip: needSim }, async () => {
+test('offline, the New knife: a hit kicks nothing; a slash only turns the head a little with its arc, hit or miss, never in pitch', async () => {
   const o = await offline();
   const { game, h } = o;
   const enemy = game.getRemotePlayers().find((d) => d.enemy);
@@ -430,7 +427,7 @@ test('offline, the New knife: a hit kicks nothing; a slash only turns the head a
   assert.equal(h.errors.length, 0);
 });
 
-test('offline: a frag flies, bounces, explodes, hurts the thrower and kills at the feet; respawn follows', { skip: needSim }, async () => {
+test('offline: a frag flies, bounces, explodes, hurts the thrower and kills at the feet; respawn follows', async () => {
   const o = await offline();
   const { game, h } = o;
   const enemy = game.getRemotePlayers()[0];
@@ -501,7 +498,7 @@ test('offline: a frag flies, bounces, explodes, hurts the thrower and kills at t
   assert.equal(s.h.errors.length, 0);
 });
 
-test('offline: smoke clouds start and end, a flashbang blinds, a fall hurts', { skip: needSim }, async () => {
+test('offline: smoke clouds start and end, a flashbang blinds, a fall hurts', async () => {
   const o = await offline({ dummies: 0 }, { loadout: { primary: 'kr7', secondary: 'p9', tactical: 'smoke' } });
   const { game, h } = o;
   o.run(40);
@@ -546,7 +543,7 @@ test('offline: smoke clouds start and end, a flashbang blinds, a fall hurts', { 
   assert.equal(d.game.getLocalView().alive, true, 'the dev respawn is immediate');
 });
 
-test('offline: the loadout applies at once to a living player; leaving returns to the menu', { skip: needSim }, async () => {
+test('offline: the loadout applies at once to a living player; leaving returns to the menu', async () => {
   const o = await offline();
   const { game, h } = o;
   o.run(60, BUTTON.FORWARD);
@@ -565,7 +562,7 @@ test('offline: the loadout applies at once to a living player; leaving returns t
 });
 
 // The three Longbow tests below are the Classic aim feel's lens (Steady's: tests/netplay-aimfeel).
-test('offline: the Longbow steps 4/6/8/10× while scoped, keeps the step per weapon and through death; the knife and the sidearm take none', { skip: needSim }, async () => {
+test('offline: the Longbow steps 4/6/8/10× while scoped, keeps the step per weapon and through death; the knife and the sidearm take none', async () => {
   const o = await offline({ dummies: 0 }, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' }, aimFeel: 'classic' });
   const { game, h, run } = o;
   const longbow = WEAPONS.longbow;
@@ -625,7 +622,7 @@ test('offline: the Longbow steps 4/6/8/10× while scoped, keeps the step per wea
   assert.equal(h.errors.length, 0);
 });
 
-test('offline: the Longbow turns at hip speed while the world is still at the hip FOV, in and out; the Warden keeps its blend', { skip: needSim }, async () => {
+test('offline: the Longbow turns at hip speed while the world is still at the hip FOV, in and out; the Warden keeps its blend', async () => {
   /** Frames of 100-count turns while ADS rises (or falls): [adsProgress, yaw made] pairs. */
   const sweep = async (primary, down) => {
     const o = await offline({ dummies: 0 }, { loadout: { primary, secondary: 'p9', tactical: 'flash' }, aimFeel: 'classic' });
@@ -657,7 +654,7 @@ test('offline: the Longbow turns at hip speed while the world is still at the hi
   }
 });
 
-test('offline: scoped on the Longbow the world stays at the hip and the lens carries the zoom', { skip: needSim }, async () => {
+test('offline: scoped on the Longbow the world stays at the hip and the lens carries the zoom', async () => {
   const o = await offline({ dummies: 0 }, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' }, aimFeel: 'classic' });
   const { game, h, run } = o;
   const lenses = [];
@@ -690,7 +687,7 @@ test('offline: scoped on the Longbow the world stays at the hip and the lens car
   assert.equal(h.errors.length + w.h.errors.length, 0);
 });
 
-test('offline: the respawn is held while the board is up after a death, released at its close or at RESPAWN_HOLD_MAX', { skip: needSim }, async () => {
+test('offline: the respawn is held while the board is up after a death, released at its close or at RESPAWN_HOLD_MAX', async () => {
   const { RESPAWN_HOLD_MAX } = await import('../shared/constants.js');
   const o = await offline();
   const board = (up) => o.h.events.emit(EV.UI_PANEL_CHANGED, { panel: up ? 'loadout' : null, blocking: up });

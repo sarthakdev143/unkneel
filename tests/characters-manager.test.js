@@ -11,7 +11,6 @@ import { causeIndex } from '../shared/weapons.js';
 import { PFLAG, MOVE, TEAM, CORPSE_LINGER } from '../shared/constants.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 import { createCharacters, NEAR_LENS } from '../client/src/entities/index.js';
 import { createSoldierPool } from '../client/src/entities/pool.js';
 import { createKitMaterials } from '../client/src/models/character/kitMaterial.js';
@@ -167,7 +166,7 @@ test('anchors: muzzle and head of a visible remote soldier', async () => {
   t.characters.dispose();
 });
 
-test('derived movement events for remote players', { skip: simStatus().world ? false : 'shared/sim/world.js is a placeholder' }, async () => {
+test('derived movement events for remote players', async () => {
   const views = [remote(2, { x: 0, z: 0, vz: -MOVE.WALK_SPEED })];
   const t = await setup(views);
   const got = { step: [], jump: 0, land: [], slide: [] };
@@ -619,7 +618,7 @@ test('budget with real lod 1 weapons: 11 remote soldiers within 50 draw calls, a
   weaponModels.dispose();
 });
 
-test('feet find the real ground: a step under one foot', { skip: simStatus().world ? false : 'shared/sim/world.js is a placeholder' }, async () => {
+test('feet find the real ground: a step under one foot', async () => {
   // A 0.2 m platform covering everything in front of z = -0.08: the leading (left) foot of the idle stance stands on it.
   const b = new MapBuilder({ id: 'characters_step', name: 'Step', blurb: 'One step for the foot placement test.' });
   b.bounds([-20, -0.5, -20], [20, 12, 20]);

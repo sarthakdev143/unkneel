@@ -8,7 +8,6 @@ import { applyDamage } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
 import { encode, decode, C2S, S2C } from '../shared/protocol.js';
 import { TICK_MS, PHASE, SNAPSHOT_EVERY, ZONE, BUTTON, RESPAWN_DELAY, PREROUND_MS, TEAM, RAY } from '../shared/constants.js';
-import { simStatus } from '../shared/simStatus.js';
 import { chestHeight, eyeHeight } from '../shared/pose.js';
 import { yawFromDir, pitchFromDir, roundTo } from '../shared/math.js';
 
@@ -185,7 +184,7 @@ test('a kill reaches every client as hit + kill, scores update and the victim re
   assert.equal(b.self.health, 100);
 });
 
-test('a scripted player shoots the other one dead through the real sim', { skip: simStatus().all ? false : `shared/sim placeholders: ${simStatus().placeholders.join(', ')}` }, () => {
+test('a scripted player shoots the other one dead through the real sim', () => {
   const { clients, run, match } = setup();
   const [a, b] = clients;
   run(PREROUND_MS / 1000 + 2.5);

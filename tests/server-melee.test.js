@@ -1,14 +1,13 @@
 // The knife on the server (CONTRACT 6.4): the quick melee, the slash and the
 // stab resolve with meleeParams(state.meleeKind); a hit from behind is lethal;
 // a blade that meets a wall names its surface; the melee event says whether
-// the hit killed. Real CollisionWorld on the test range: the tests skip per
-// simStatus. The slot clamps of the wire are in shared-protocol.test.js.
+// the hit killed. Real CollisionWorld on the test range. The slot clamps of the wire are in
+// shared-protocol.test.js.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { resolveMelee } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
-import { simStatus } from '../shared/simStatus.js';
 import { PHASE, HIT_KIND, RAY, PREROUND_MS, SPAWN_PROTECTION, HEALTH_MAX, BUTTON, KNIFE_SLOT, MELEE_KIND, PFLAG } from '../shared/constants.js';
 import { CAUSE_IDS, meleeParams } from '../shared/weapons.js';
 import { SURFACE_IDS } from '../shared/materials.js';
@@ -20,8 +19,6 @@ before(async () => {
   await initMaps({ build: true });
 });
 
-const status = simStatus();
-const needsSim = { skip: status.all ? false : `shared/sim placeholders: ${status.placeholders.join(', ')}` };
 const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
 const DEG = Math.PI / 180;
 /** Eye to chest of a standing body (negative: the chest is lower). */
@@ -139,7 +136,7 @@ function fromEye(attacker, ev) {
   return Math.hypot(ev.x - s.x, ev.y - (s.y + eyeHeight(0)), ev.z - s.z);
 }
 
-test('a slash deals 55, a stab 150, a quick melee 150', needsSim, () => {
+test('a slash deals 55, a stab 150, a quick melee 150', () => {
   // A still bot sits on BRAVO: the killing blow must not wipe the side, or the round would end
   // and the break would wipe the state the strikes are measured on (6.8).
   const h = live({ humans: 2, settings: { botCount: 1 } });
@@ -199,7 +196,7 @@ test('a slash deals 55, a stab 150, a quick melee 150', needsSim, () => {
   assert.deepEqual([quick.melee.kill, slash.melee.kill, stab.melee.kill], [true, false, true], 'the melee event says whether the hit killed');
 });
 
-test('the stab reaches 2.4 m and the slash does not', needsSim, () => {
+test('the stab reaches 2.4 m and the slash does not', () => {
   const h = live({ humans: 2 });
   assert.equal(meleeParams(STAB).reach, 2.4);
   // Eye to chest: hypot(2.3, 0.33) = 2.32 m, past the slash's 2.0 and inside the stab's 2.4.
@@ -235,7 +232,7 @@ test('the stab reaches 2.4 m and the slash does not', needsSim, () => {
   assert.equal(stab[0].kill, true);
 });
 
-test("a slash from behind (within 60° of the victim's facing) kills", needsSim, () => {
+test("a slash from behind (within 60° of the victim's facing) kills", () => {
   const h = live({ humans: 2 });
   const cases = [
     [0, 150, true, 'from right behind'],
@@ -264,7 +261,7 @@ test("a slash from behind (within 60° of the victim's facing) kills", needsSim,
   }
 });
 
-test("a back-stab is decided by where the attacker stands, not where it looks; overlapping bodies have no back", needsSim, () => {
+test("a back-stab is decided by where the attacker stands, not where it looks; overlapping bodies have no back", () => {
   const h = live({ humans: 2 });
   // The target 25 degrees to the side of the aim (inside the slash's 32).
   const cases = [
@@ -288,7 +285,7 @@ test("a back-stab is decided by where the attacker stands, not where it looks; o
   }
 });
 
-test("the back-stab reads the victim's facing where the attacker saw it (rewound)", needsSim, () => {
+test("the back-stab reads the victim's facing where the attacker saw it (rewound)", () => {
   const h = live({ humans: 2 });
   for (const [then, now, dmg, label] of [
     [0, Math.PI, 150, 'its back was turned when the attacker struck, it has turned round since'],
@@ -305,7 +302,7 @@ test("the back-stab reads the victim's facing where the attacker saw it (rewound
   }
 });
 
-test('every kind hits a standing enemy 0.4, 0.7 and 1.0 m away, aimed level, at the belt or at the head', needsSim, () => {
+test('every kind hits a standing enemy 0.4, 0.7 and 1.0 m away, aimed level, at the belt or at the head', () => {
   const h = live({ humans: 2 });
   for (const dist of [0.4, 0.7, 1.0]) {
     for (const [aimY, where] of [[eyeHeight(0), 'level'], [1.0, 'the belt'], [headHeight(0), 'the head']]) {
@@ -321,7 +318,7 @@ test('every kind hits a standing enemy 0.4, 0.7 and 1.0 m away, aimed level, at 
   }
 });
 
-test('each kind has its own cone, widened by the body: at 1.5 m, 25° off the aim all three hit, 34° not the stab, 41° only the slash, 46° none', needsSim, () => {
+test('each kind has its own cone, widened by the body: at 1.5 m, 25° off the aim all three hit, 34° not the stab, 41° only the slash, 46° none', () => {
   const h = live({ humans: 2 });
   // Aimed level, 1.5 m from the axis point: + atan(0.3 / 1.5) = 11.3 degrees on each kind's
   // half-angle, so the quick melee reaches 39.3 degrees, the slash 43.3, the stab 31.3.
@@ -342,7 +339,7 @@ test('each kind has its own cone, widened by the body: at 1.5 m, 25° off the ai
   }
 });
 
-test('point-blank, a crosshair on the shoulder hits with every kind; past the 60° cap nothing does', needsSim, () => {
+test('point-blank, a crosshair on the shoulder hits with every kind; past the 60° cap nothing does', () => {
   const h = live({ humans: 2 });
   // Level at eye height (1.62 m, above the 1.5 m torso top: beside the head), 0.4 m away, the aim
   // turned 38.7 degrees passes 0.25 m from the body's axis. + atan(0.3 / 0.4) = 36.9 degrees: the
@@ -371,7 +368,7 @@ test('point-blank, a crosshair on the shoulder hits with every kind; past the 60
   }
 });
 
-test('over the head the cone widens by the head, not the torso: a hand past the half-angle above it misses', needsSim, () => {
+test('over the head the cone widens by the head, not the torso: a hand past the half-angle above it misses', () => {
   const h = live({ humans: 2 });
   // 1 m away, aimed up past the head centre: the axis point is the head centre and the cone widens
   // by atan(HEAD_RADIUS 0.16 / 1) = 9.1 degrees (the torso's 0.3 would give 16.7). 13 degrees past
@@ -388,7 +385,7 @@ test('over the head the cone widens by the head, not the torso: a hand past the 
   }
 });
 
-test("a knife into a wall reports the wall's surface", needsSim, () => {
+test("a knife into a wall reports the wall's surface", () => {
   const h = live({ humans: 2 });
   const match = h.match;
   const attacker = h.player(h.clients[0]);
@@ -426,7 +423,7 @@ test("a knife into a wall reports the wall's surface", needsSim, () => {
   }
 });
 
-test('a bot that asks for slot 2 draws the knife; 3, -1 or 2.5 mean the primary', needsSim, () => {
+test('a bot that asks for slot 2 draws the knife; 3, -1 or 2.5 mean the primary', () => {
   const h = live({ humans: 1, bots: BOT_STUB, settings: { botCount: 1 } });
   const bot = [...h.match.players.values()].find((p) => p.brain);
   const s = bot.state;

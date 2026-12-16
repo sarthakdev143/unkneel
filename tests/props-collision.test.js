@@ -11,10 +11,7 @@ import assert from 'node:assert/strict';
 import { createWorld, createBulletTrace } from '../shared/sim/world.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { PEN_MIN_DAMAGE_MUL } from '../shared/constants.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const st = simStatus();
-const skip = st.world ? false : 'shared/sim/world.js is a placeholder';
 
 /** A flat 60 x 60 m concrete yard (ground top at y = 0) plus the props `build` adds. */
 function yard(build) {
@@ -42,7 +39,7 @@ function shoot(world, from, to, penPower = 1.0) {
 
 const near = (v, want, tol = 0.02) => Math.abs(v - want) <= tol;
 
-test('a bullet under a table passes through it: the space under the top is air', { skip }, () => {
+test('a bullet under a table passes through it: the space under the top is air', () => {
   const world = yard((b) => b.prop('table', 0, 0, 0));
   // A round through the open space under the top (the top is at 0.732, the legs are at the corners).
   const shot = shoot(world, [-3, 0.3, 0], [3, 0.3, 0]);
@@ -54,7 +51,7 @@ test('a bullet under a table passes through it: the space under the top is air',
   assert.ok(near(high.at(0)[0], -0.798), `it stops at the top's edge, not in the air (${high.at(0)})`);
 });
 
-test('a bullet over a bench passes between the slats and stops at them', { skip }, () => {
+test('a bullet over a bench passes between the slats and stops at them', () => {
   const world = yard((b) => b.prop('bench', 0, 0, 0));
   // The seat is at 0.408-0.448: a round above it flies over the bench.
   const over = shoot(world, [-3, 0.6, 0], [3, 0.6, 0]);
@@ -72,7 +69,7 @@ test('a bullet over a bench passes between the slats and stops at them', { skip 
   assert.ok(near(seat.at(0)[0], -0.798), `it stops at the seat's edge (${seat.at(0)})`);
 });
 
-test('the pickup\'s load bed is open: a round goes down into it and stops at its floor', { skip }, () => {
+test('the pickup\'s load bed is open: a round goes down into it and stops at its floor', () => {
   const world = yard((b) => b.prop('pickup', 0, 0, 0));
   // Straight down into the middle of the bed (the bed runs z 0.53 to 2.585).
   const down = shoot(world, [0, 3, 1.5], [0, 0, 1.5]);
@@ -87,7 +84,7 @@ test('the pickup\'s load bed is open: a round goes down into it and stops at its
   assert.ok(near(wall.at(0)[0], -0.92), `it enters at the bed's outer wall (${wall.at(0)})`);
 });
 
-test('under a car is air, and its glass is penetrable', { skip }, () => {
+test('under a car is air, and its glass is penetrable', () => {
   const world = yard((b) => b.prop('sedan', 0, 0, 0));
   // Under the car: nothing is drawn there, so nothing may stop a round.
   const under = shoot(world, [-3, 0.12, 0], [3, 0.12, 0]);
@@ -102,7 +99,7 @@ test('under a car is air, and its glass is penetrable', { skip }, () => {
   assert.ok(near(flank.at(0)[0], -0.87), `it stops at the door's skin (${flank.at(0)})`);
 });
 
-test('a desk has a knee hole: a round goes through it, and the top is cover', { skip }, () => {
+test('a desk has a knee hole: a round goes through it, and the top is cover', () => {
   const world = yard((b) => b.prop('desk', 0, 0, 0));
   // The knee hole: under the top, between the panel leg and the pedestal.
   const knee = shoot(world, [-0.6, 0.4, 0], [0.2, 0.4, 0]);
@@ -113,7 +110,7 @@ test('a desk has a knee hole: a round goes through it, and the top is cover', { 
   assert.ok(near(top.at(0)[0], -0.748), `it stops at the top's edge (${top.at(0)})`);
 });
 
-test('a round that grazes a thin panel still goes through it, a little weaker', { skip }, () => {
+test('a round that grazes a thin panel still goes through it, a little weaker', () => {
   // The wallbang case (the owner's "things like wallbang"): the top of a table is 4.4 cm of wood,
   // so a round crosses it and comes out with less power than it went in with.
   const world = yard((b) => b.prop('table', 0, 0, 0));

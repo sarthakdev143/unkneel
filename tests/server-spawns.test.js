@@ -7,7 +7,6 @@ import { createHarness } from '../server/testkit.js';
 import { pickSpawn, SPAWN_REUSE_MS, SPAWN_MIN_ENEMY_DIST } from '../server/spawns.js';
 import { spawnProjectile } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
-import { simStatus } from '../shared/simStatus.js';
 import { PHASE, TEAM, PREROUND_MS, SPAWN_PROTECTION, TICK_MS } from '../shared/constants.js';
 import { EQUIPMENT } from '../shared/weapons.js';
 import { mulberry32 } from '../shared/math.js';
@@ -20,8 +19,6 @@ before(async () => {
   await initMaps({ build: true });
 });
 
-const status = simStatus();
-const needsWorld = { skip: status.world ? false : 'shared/sim/world.js is a placeholder' };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 function live(opts) {
@@ -122,7 +119,7 @@ test('a spawn is not reused within three seconds', () => {
   assert.ok(match.mapDef.spawns.alpha.includes(later), 'with nobody around, back on the team side');
 });
 
-test('never next to an enemy, and out of sight whenever the map allows it', needsWorld, () => {
+test('never next to an enemy, and out of sight whenever the map allows it', () => {
   const h = live({ humans: 8 });
   const match = h.match;
   const me = h.player(h.clients[0]);
@@ -164,7 +161,7 @@ test('never next to an enemy, and out of sight whenever the map allows it', need
   assert.equal(cleanPicked, cleanAvailable);
 });
 
-test('a spawn an enemy could only see through a sight blocker counts as unseen: it beats a nearer-to-nothing open one', needsWorld, () => {
+test('a spawn an enemy could only see through a sight blocker counts as unseen: it beats a nearer-to-nothing open one', () => {
   // A yard: the enemy at the origin; alpha spawn A 15 m east behind a cloth screen (a trim marked
   // sight, 0.9 to 2.2 m up, which a bullet passes), alpha spawn B 30 m west in the open.
   const b = new MapBuilder({ id: 'spawnscreen', name: 'Spawn Screen' });
@@ -202,7 +199,7 @@ test('a spawn an enemy could only see through a sight blocker counts as unseen: 
   match.dispose();
 });
 
-test('TDM keeps to the team side while it is safe and leaves it when it is camped', needsWorld, () => {
+test('TDM keeps to the team side while it is safe and leaves it when it is camped', () => {
   const h = live({ humans: 8 });
   const match = h.match;
   const me = h.player(h.clients[0]);

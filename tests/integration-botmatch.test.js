@@ -6,7 +6,6 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { initMaps } from '../shared/maps/index.js';
-import { simStatus } from '../shared/simStatus.js';
 import { PHASE, BUTTON, PREROUND_MS, TICK_MS, MAX_PLAYERS } from '../shared/constants.js';
 import { PLAYER_STATE_FIELDS } from '../shared/playerState.js';
 import { CAUSE_IDS, WEAPON_IDS } from '../shared/weapons.js';
@@ -18,10 +17,7 @@ try {
 } catch (err) {
   botsError = String((err && err.message) || err).split('\n')[0];
 }
-const status = simStatus();
-const skip = !bots
-  ? `server/bots/index.js not present yet (${botsError})`
-  : !status.all ? `shared/sim placeholders: ${status.placeholders.join(', ')}` : false;
+const skip = !bots ? `server/bots/index.js not present yet (${botsError})` : false;
 
 before(async () => {
   await initMaps({ build: true });
@@ -41,7 +37,7 @@ function assertFiniteStates(match, when) {
 }
 
 for (const mode of ['tdm', 'ffa']) {
-  test(`real bots play 60 simulated seconds of ${mode.toUpperCase()} on testrange: kills, no exception, no NaN`, { skip }, (t) => {
+  test(`real bots play 60 simulated seconds of ${mode.toUpperCase()} on testrange: kills, no exception, no NaN`, (t) => {
     const h = createHarness({ humans: 1, bots, settings: { mode, botCount: 7, botDifficulty: 'regular' } });
     const [me] = h.clients;
     const match = h.match;

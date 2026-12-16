@@ -12,14 +12,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { simStatus } from '../shared/simStatus.js';
 import { MELEE_KIND } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
 import { traceKnife } from '../client/src/view/dev/knifeTrace.js';
 import { SLASH_HANG, SLASH_STOP } from '../client/src/view/knifeArc.js';
 
-const sim = simStatus();
-const skip = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 const SL = meleeParams(MELEE_KIND.SLASH);
 const ST = meleeParams(MELEE_KIND.STAB);
 const ACT_MELEE = 5;
@@ -55,7 +52,7 @@ function view(script, kind, hz) {
   return out;
 }
 
-test('the slash reads at 30 and 40 fps: 6 / 8 frames from the press to the contact, a cock-back seen, a cut over several frames, no jump of the point bigger than the stab\'s', { skip }, () => {
+test('the slash reads at 30 and 40 fps: 6 / 8 frames from the press to the contact, a cock-back seen, a cut over several frames, no jump of the point bigger than the stab\'s', () => {
   for (const [hz, frames, load, drive] of [[30, 6, 3, 3], [40, 8, 4, 4]]) {
     const s = view('knife_slash', MELEE_KIND.SLASH, hz);
     const st = view('knife_stab', MELEE_KIND.STAB, hz);

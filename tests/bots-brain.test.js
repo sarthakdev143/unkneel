@@ -7,7 +7,6 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { initMaps, loadMap } from '../shared/maps/index.js';
-import { simStatus } from '../shared/simStatus.js';
 import { createWorld } from '../shared/sim/world.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPlayerState, resetForSpawn, killPlayerState, createInputCmd, createSimOut, resetSimOut, heldWeaponId } from '../shared/playerState.js';
@@ -22,8 +21,6 @@ import { SKILLS } from '../server/bots/skill.js';
 import { ERRAND } from '../server/bots/errands.js';
 import { roam } from '../server/bots/roam.js';
 
-const status = simStatus();
-const skip = status.all ? false : `shared/sim placeholders: ${status.placeholders.join(', ')}`;
 
 let mapDef;
 let world;
@@ -217,7 +214,7 @@ function duel(difficulty, opts = {}) {
   return arena;
 }
 
-test('the fake arena is what the test thinks it is: open ground, line of sight between the two', { skip }, () => {
+test('the fake arena is what the test thinks it is: open ground, line of sight between the two', () => {
   const arena = duel('regular');
   arena.canSeeCalls = 0;
   assert.equal(arena.api.canSee(1, 2), true, 'shooter and target see each other');
@@ -226,7 +223,7 @@ test('the fake arena is what the test thinks it is: open ground, line of sight b
 });
 
 for (const difficulty of ['recruit', 'regular', 'veteran']) {
-  test(`${difficulty}: 40 s against a visible enemy: finite output every tick, shots fired, never without canSee`, { skip }, () => {
+  test(`${difficulty}: 40 s against a visible enemy: finite output every tick, shots fired, never without canSee`, () => {
     const arena = duel(difficulty, { seed: 7 });
     arena.run(2400, (body, fields) => assertFields(fields, `at tick ${arena.tick}`));
     const log = arena.bodies.get(1).log;
@@ -236,7 +233,7 @@ for (const difficulty of ['recruit', 'regular', 'veteran']) {
   });
 }
 
-test('faults: a brain that keeps throwing is recreated, not benched to a statue', { skip }, () => {
+test('faults: a brain that keeps throwing is recreated, not benched to a statue', () => {
   const arena = duel('regular');
   const brain = arena.bodies.get(1).brain;
   const first = brain.bot;
@@ -247,7 +244,7 @@ test('faults: a brain that keeps throwing is recreated, not benched to a statue'
   assert.ok(brain.think(DT), 'the recreated brain thinks');
 });
 
-test('no line of sight (wall or smoke): 30 s without a single trigger press, still moving and finite', { skip }, () => {
+test('no line of sight (wall or smoke): 30 s without a single trigger press, still moving and finite', () => {
   for (const difficulty of ['recruit', 'veteran']) {
     const arena = duel(difficulty, { seed: 3 });
     arena.sight = 'never';
@@ -265,7 +262,7 @@ test('no line of sight (wall or smoke): 30 s without a single trigger press, sti
   }
 });
 
-test('tactical sprint: a roaming veteran uses it on its runs, never while it has an enemy in sight', { skip }, () => {
+test('tactical sprint: a roaming veteran uses it on its runs, never while it has an enemy in sight', () => {
   const roam = duel('veteran', { seed: 5, silent: true });
   roam.sight = 'never';
   let tac = 0;
@@ -324,7 +321,7 @@ test('tactical sprint: a roaming veteran uses it on its runs, never while it has
   assert.equal(fightTac, 0, 'not while it fights');
 });
 
-test('sight that comes and goes: every trigger tick is a tick with sight', { skip }, () => {
+test('sight that comes and goes: every trigger tick is a tick with sight', () => {
   const arena = duel('veteran', { seed: 11 });
   const flicker = mulberry32(99);
   let visible = true;
@@ -341,7 +338,7 @@ test('sight that comes and goes: every trigger tick is a tick with sight', { ski
   assert.equal(log.blindFire, 0);
 });
 
-test('flashed: no trigger while blind, and the view does not track the enemy', { skip }, () => {
+test('flashed: no trigger while blind, and the view does not track the enemy', () => {
   const arena = duel('veteran', { seed: 5 });
   arena.flashedUntil = arena.time + 4000;
   arena.run(230, (body, fields) => assertFields(fields, 'while flashed'));
@@ -352,7 +349,7 @@ test('flashed: no trigger while blind, and the view does not track the enemy', {
   assert.ok(log.shots > 0, 'it shoots once it can see again');
 });
 
-test('reaction and aim: no shot before the reaction time, no snap turn, recruits slower than veterans', { skip }, () => {
+test('reaction and aim: no shot before the reaction time, no snap turn, recruits slower than veterans', () => {
   const first = {};
   for (const difficulty of ['recruit', 'regular', 'veteran']) {
     const times = [];
@@ -387,7 +384,7 @@ test('reaction and aim: no shot before the reaction time, no snap turn, recruits
   assert.ok(first.recruit > first.veteran, `a recruit takes longer to get its first shot off (${first.recruit.toFixed(0)} ms) than a veteran (${first.veteran.toFixed(0)} ms)`);
 });
 
-test('accuracy is a matter of skill: a veteran hits a standing target more often than a recruit, neither always', { skip }, () => {
+test('accuracy is a matter of skill: a veteran hits a standing target more often than a recruit, neither always', () => {
   /** Shots whose direction passes within a body's width of the target, of all shots. */
   function accuracy(difficulty) {
     let shots = 0;
@@ -420,7 +417,7 @@ test('accuracy is a matter of skill: a veteran hits a standing target more often
   assert.ok(recruit.share > 0.05, 'a recruit does hit now and then');
 });
 
-test('a silent, motionless enemy in the open is still found: by a veteran soon, by a recruit eventually', { skip }, () => {
+test('a silent, motionless enemy in the open is still found: by a veteran soon, by a recruit eventually', () => {
   const found = {};
   for (const difficulty of ['recruit', 'veteran']) {
     let sum = 0;
@@ -445,7 +442,7 @@ test('a silent, motionless enemy in the open is still found: by a veteran soon, 
   assert.ok(found.veteran <= found.recruit, `a veteran finds it sooner (${found.veteran.toFixed(1)} s) than a recruit (${found.recruit.toFixed(1)} s)`);
 });
 
-test('sitting in cover with the knife out is never "fit to come out": no ammo is read for slot 2', { skip }, () => {
+test('sitting in cover with the knife out is never "fit to come out": no ammo is read for slot 2', () => {
   // `me.ammo[me.slot] > 0` is `undefined > 0` on the knife slot. The guard is explicit (heldGunDef), so
   // the test hands the bot a third ammo cell that would pass the check: only the guard keeps it in.
   const arena = duel('veteran', { seed: 8 });
@@ -471,7 +468,7 @@ test('sitting in cover with the knife out is never "fit to come out": no ammo is
   assert.ok(bot.holdUntil <= 5300, 'control: with a gun up and ammo, it does come out soon');
 });
 
-test('a bot whose body is held on the knife slot keeps thinking: no fault, and no slash or stab by accident', { skip }, () => {
+test('a bot whose body is held on the knife slot keeps thinking: no fault, and no slash or stab by accident', () => {
   // Brains never ask for slot 2, so a bot holds the knife only until its gun is back up. Here
   // the cmd keeps it on the knife for the whole run: in a fight, after losing the enemy, roaming.
   const arena = duel('veteran', { seed: 8 });
@@ -525,7 +522,7 @@ test('a bot whose body is held on the knife slot keeps thinking: no fault, and n
   assert.equal(ob.brain.bot.fightId, 0, 'the fight is over');
 });
 
-test('dead, or before the match is live: no buttons at all', { skip }, () => {
+test('dead, or before the match is live: no buttons at all', () => {
   const arena = duel('regular', { seed: 2 });
   arena.phase = PHASE.PREROUND;
   arena.run(120, (body, fields) => {
@@ -546,7 +543,7 @@ test('dead, or before the match is live: no buttons at all', { skip }, () => {
   assert.equal(arena.bodies.get(1).log.blindFire, 0);
 });
 
-test('before the nav grid is ready the bot still moves (degraded mode), and takes the grid up when it arrives', { skip }, () => {
+test('before the nav grid is ready the bot still moves (degraded mode), and takes the grid up when it arrives', () => {
   const arena = createArena({ seed: 4, navReady: false });
   arena.add(1, 1, SHOOTER.x, SHOOTER.z, EAST);
   const brain = arena.brain(1, 'regular');
@@ -568,7 +565,7 @@ test('before the nav grid is ready the bot still moves (degraded mode), and take
   clearNavCache();
 });
 
-test('odd input: unknown difficulty, events about strangers, dispose', { skip }, () => {
+test('odd input: unknown difficulty, events about strangers, dispose', () => {
   const arena = createArena({ seed: 6 });
   arena.add(1, 0, SHOOTER.x, SHOOTER.z, EAST);
   const brain = createBotBrain(arena.api, 1, /** @type {any} */ ('nightmare'));
@@ -595,7 +592,7 @@ test('odd input: unknown difficulty, events about strangers, dispose', { skip },
   assert.equal(brain.faults, 0);
 });
 
-test('think time: well under 0.3 ms per bot per tick with eight bots at it', { skip }, () => {
+test('think time: well under 0.3 ms per bot per tick with eight bots at it', () => {
   const arena = createArena({ seed: 8, mode: 'tdm' });
   const loadouts = ['kr7', 'warden', 'vesper', 'hammer', 'longbow', 'bulwark', 'kr7', 'vesper'];
   for (let i = 0; i < 8; i++) {
@@ -629,7 +626,7 @@ test('think time: well under 0.3 ms per bot per tick with eight bots at it', { s
 });
 
 
-test('footwork (bots-2): a recruit fighting from where it stands side-steps every few seconds, and its strafe never flips five times in 2 s', { skip }, () => {
+test('footwork (bots-2): a recruit fighting from where it stands side-steps every few seconds, and its strafe never flips five times in 2 s', () => {
   let standTicks = 0;
   let longestStill = 0;
   let mostFlips = 0;

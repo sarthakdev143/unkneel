@@ -9,7 +9,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MapBuilder } from '../shared/maps/builder.js';
-import { simStatus } from '../shared/simStatus.js';
 import { TEAM, PHASE, TICK_MS, BUTTON, ZONE } from '../shared/constants.js';
 import { botLoadout } from '../shared/loadouts.js';
 import { getEyePos, zoneCenter } from '../shared/pose.js';
@@ -26,8 +25,6 @@ try {
 } catch (err) {
   why = `server/match.js not usable yet (${String((err && err.message) || err).split('\n')[0]})`;
 }
-const status = simStatus();
-const skip = !Match ? why : !status.all ? `shared/sim placeholders: ${status.placeholders.join(', ')}` : false;
 
 const HEAD = 1 << ZONE.HEAD;
 const CHEST = 1 << ZONE.TORSO;
@@ -131,7 +128,7 @@ function duel(mapDef, { bot, target, botYaw = SOUTH, difficulty = 'veteran', see
 
 const CROUCH = () => ({ buttons: BUTTON.CROUCH, yaw: 0, pitch: 0, slot: 0 });
 
-test('the lab is what the tests think it is: only sight blockers hide the targets, bullets pass them', { skip }, () => {
+test('the lab is what the tests think it is: only sight blockers hide the targets, bullets pass them', () => {
   const map = lab();
   const props = (type) => map.props.map((p, i) => [p, i]).filter(([p]) => p.type === type).map(([, i]) => i);
   assert.equal(map.sightBlockers.filter((s) => props('bush').includes(s.prop)).length, 1);
@@ -151,7 +148,7 @@ test('the lab is what the tests think it is: only sight blockers hide the target
   d.match.dispose();
 });
 
-test('canSee and sightMask: every sample blocked is unseen; a partial view shows exactly the parts in view', { skip }, () => {
+test('canSee and sightMask: every sample blocked is unseen; a partial view shows exactly the parts in view', () => {
   const map = lab();
   // Crouched behind the bush on its planter: the planter hides the legs, the bush the chest and head.
   let d = duel(map, { bot: [0, 0, -12], target: [0, 0, 1.2], script: CROUCH });
@@ -192,7 +189,7 @@ test('canSee and sightMask: every sample blocked is unseen; a partial view shows
   d.match.dispose();
 });
 
-test('a bot never picks up an enemy hidden behind a bush, though a bullet would pass: control, the same spot without the bush', { skip }, () => {
+test('a bot never picks up an enemy hidden behind a bush, though a bullet would pass: control, the same spot without the bush', () => {
   for (const seed of [1, 2, 3]) {
     const d = duel(lab(), { bot: [0, 0, -12], target: [0, 0, 1.2], script: CROUCH, seed });
     d.run(600);
@@ -210,7 +207,7 @@ test('a bot never picks up an enemy hidden behind a bush, though a bullet would 
   c.match.dispose();
 });
 
-test('a bot sees an enemy partly in view and aims only at what shows: the chest under a sign, the legs under a screen', { skip }, () => {
+test('a bot sees an enemy partly in view and aims only at what shows: the chest under a sign, the legs under a screen', () => {
   let aimedHead = 0;
   for (const seed of [1, 2, 3, 4]) {
     // Under the sign: head hidden. Veterans like the head; none may aim there.
@@ -235,7 +232,7 @@ test('a bot sees an enemy partly in view and aims only at what shows: the chest 
   s.match.dispose();
 });
 
-test('a hidden enemy that fires is heard: the bot turns toward the noise, never shoots, never sees him', { skip }, () => {
+test('a hidden enemy that fires is heard: the bot turns toward the noise, never shoots, never sees him', () => {
   // The target fires short bursts into the sky from behind the bush; the bot faces away to begin with.
   const script = (tick) => ({ buttons: BUTTON.CROUCH | (tick % 40 < 6 ? BUTTON.FIRE : 0) | (tick % 400 === 200 ? BUTTON.RELOAD : 0), yaw: 0, pitch: 1.2, slot: 0 });
   // The target's gun is pinned here: the scenario is about hearing a gun, not about which gun

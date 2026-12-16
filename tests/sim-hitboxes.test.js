@@ -10,10 +10,7 @@ import { hitboxLayout, eyeHeight, headHeight, chestHeight, zoneCenter, leanOffse
 import { mulberry32, dirFromAngles } from '../shared/math.js';
 import { isBackstab, meleeDamage, meleeAxisPoint, meleeTarget } from '../shared/ballistics.js';
 import { MELEE, meleeParams } from '../shared/weapons.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const st = simStatus();
-const skip = st.hitboxes ? false : 'shared/sim/hitboxes.js is a placeholder';
 
 const hit = createPlayerHit();
 /** Level shot along +X from 5 m west of a player standing at the origin. */
@@ -42,7 +39,7 @@ function zoneAt(x, y, z, layout, off = NO_LEAN) {
   return ZONE.NONE;
 }
 
-test('standing zones: limbs below the hips, torso to the shoulders, head above them', { skip }, () => {
+test('standing zones: limbs below the hips, torso to the shoulders, head above them', () => {
   assert.equal(createPlayerHit().zone, ZONE.NONE);
   assert.equal(level(0.05), ZONE.LIMB);
   assert.equal(level(0.5), ZONE.LIMB);
@@ -93,7 +90,7 @@ test('standing zones: limbs below the hips, torso to the shoulders, head above t
   }
 });
 
-test('crouching and sliding lower every zone; the blend is linear in crouchT', { skip }, () => {
+test('crouching and sliding lower every zone; the blend is linear in crouchT', () => {
   // A shot at standing head height misses a crouched player entirely.
   assert.equal(level(1.64, 1), ZONE.NONE);
   assert.equal(level(1.3, 1), ZONE.NONE);
@@ -118,7 +115,7 @@ test('crouching and sliding lower every zone; the blend is linear in crouchT', {
   assert.ok(HITBOX.TORSO_RADIUS <= MOVE.HULL_HALF);
 });
 
-test('nearest entry wins, with the head favoured within 5 cm behind a torso entry', { skip }, () => {
+test('nearest entry wins, with the head favoured within 5 cm behind a torso entry', () => {
   // Level shot at y = 1.49: torso entry at 4.70, head entry at 5 - sqrt(0.16^2 - 0.15^2) = 4.944: torso.
   assert.equal(level(1.49), ZONE.TORSO);
   // Steeply from above the shoulder line the head is entered first.
@@ -181,7 +178,7 @@ test('nearest entry wins, with the head favoured within 5 cm behind a torso entr
   assert.ok(favoured > 20 && plain > 5000, `${favoured} favoured head hits, ${plain} plain`);
 });
 
-test('a leaned body: the head moves the whole eye offset, the upper torso half of it, the pelvis and legs not at all', { skip }, () => {
+test('a leaned body: the head moves the whole eye offset, the upper torso half of it, the pelvis and legs not at all', () => {
   // Yaw 0 (right = +X), feet at the origin; rays along +Z from z = -5.
   const along = (x, y, lean, crouchT = 0) => (rayVsPlayer(x, y, -5, 0, 0, 1, 50, 0, 0, 0, crouchT, hit, 0, lean) ? hit.zone : false);
   const rows = [
@@ -205,7 +202,7 @@ test('a leaned body: the head moves the whole eye offset, the upper torso half o
   assert.equal(along(0.38, 1.0, 1, 1), ZONE.HEAD);
 });
 
-test('rayVsPlayer agrees with a brute-force march for random shots, stances and positions', { skip }, () => {
+test('rayVsPlayer agrees with a brute-force march for random shots, stances and positions', () => {
   const rng = mulberry32(2718);
   // Yaw and lean from their own generator, so the shots of the upright body stay what they were.
   const lrng = mulberry32(31415);
@@ -289,7 +286,7 @@ test('rayVsPlayer agrees with a brute-force march for random shots, stances and 
   assert.ok(counts[ZONE.HEAD] > 1000 && counts[ZONE.TORSO] > 4000 && counts[ZONE.LIMB] > 3000 && counts[ZONE.NONE] > 5000, `coverage ${counts}`);
 });
 
-test('range, inside starts and vertical shots', { skip }, () => {
+test('range, inside starts and vertical shots', () => {
   // maxDist: the torso surface is 4.7 m away.
   assert.equal(rayVsPlayer(-5, 1.2, 0, 1, 0, 0, 4.69, 0, 0, 0, 0, hit), false);
   assert.equal(rayVsPlayer(-5, 1.2, 0, 1, 0, 0, 4.71, 0, 0, 0, 0, hit), true);
@@ -324,7 +321,7 @@ test('range, inside starts and vertical shots', { skip }, () => {
   assert.deepEqual(keep, { t: 9, zone: 9, x: 9, y: 9, z: 9 });
 });
 
-test('rayNearPlayer is a sound broad phase and an exact near-miss test', { skip }, () => {
+test('rayNearPlayer is a sound broad phase and an exact near-miss test', () => {
   const rng = mulberry32(161803);
   let near = 0;
   let far = 0;
@@ -378,7 +375,7 @@ test('rayNearPlayer is a sound broad phase and an exact near-miss test', { skip 
   assert.equal(rayNearPlayer(3, 1, 0, 1, 0, 0, 50, 0, 0, 0), false, 'pointing away');
 });
 
-test('rayNearPlayer stays a sound broad phase for a leaned body', { skip }, () => {
+test('rayNearPlayer stays a sound broad phase for a leaned body', () => {
   const rng = mulberry32(5150);
   let hits = 0;
   for (let n = 0; n < 2000; n++) {

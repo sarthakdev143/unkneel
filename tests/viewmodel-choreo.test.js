@@ -8,7 +8,6 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { WEAPON_LIST, WEAPONS, MELEE, meleeParams } from '../shared/weapons.js';
 import { BUTTON, DT, RELOAD, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
-import { simStatus } from '../shared/simStatus.js';
 import { createWorld } from '../shared/sim/world.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPlayerState, resetForSpawn, createInputCmd, createSimOut, resetSimOut, heldWeaponId } from '../shared/playerState.js';
@@ -486,7 +485,7 @@ test("cinder: the semi-automatic's action cycles on an empty close; it has no fo
   }
   for (let t = 0; t <= def.reloadEndTime + 1e-9; t += 0.005) assert.equal(parts(t, false).bolt, 0, `a tactical close never cycles the action (${t.toFixed(3)} s)`);
 });
-test('the state sampler follows the real sim through a reload, a cycle and a knife swing', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
+test('the state sampler follows the real sim through a reload, a cycle and a knife swing', () => {
   const world = pad();
   const st = createPlayerState(1);
   const cmd = createInputCmd();
@@ -561,7 +560,7 @@ function knifeRun() {
   return { st, out, step, knifeOut };
 }
 
-test('the knife has a sample of its own through draw, idle, every attack, a throw, a sprint and the holster', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
+test('the knife has a sample of its own through draw, idle, every attack, a throw, a sprint and the holster', () => {
   const { st, step } = knifeRun();
   const S = createSample();
   const actions = createActions();
@@ -640,7 +639,7 @@ test('the knife has a sample of its own through draw, idle, every attack, a thro
   assert.deepEqual([...seen].sort(), ['draw', 'holster', 'idle', 'quick', 'slash', 'sprint', 'stab', 'throw']);
 });
 
-test('the swing clock is each attack\'s own: a slash, a stab and the quick melee end at their swingTime', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
+test('the swing clock is each attack\'s own: a slash, a stab and the quick melee end at their swingTime', () => {
   for (const [button, kind] of [[BUTTON.FIRE, MELEE_KIND.SLASH], [BUTTON.ADS, MELEE_KIND.STAB], [BUTTON.MELEE, MELEE_KIND.QUICK]]) {
     const { st, step, knifeOut } = knifeRun();
     const S = createSample();
@@ -659,7 +658,7 @@ test('the swing clock is each attack\'s own: a slash, a stab and the quick melee
   }
 });
 
-test('the quick melee from a gun crosses the middle of the view at its strike', { skip: simStatus().weapons ? false : 'weapon sim is a placeholder' }, () => {
+test('the quick melee from a gun crosses the middle of the view at its strike', () => {
   const { st, out, step } = knifeRun();
   const S = createSample();
   step(0, 0);

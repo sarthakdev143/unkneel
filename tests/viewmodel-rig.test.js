@@ -6,7 +6,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { simStatus } from '../shared/simStatus.js';
 import { createWorld } from '../shared/sim/world.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { WEAPON_IDS, WEAPONS, meleeParams } from '../shared/weapons.js';
@@ -30,7 +29,6 @@ import * as NEW_KNIFE from '../client/src/view/knifeArc.js';
 setNewKnife(NEW_KNIFE);
 
 
-const skip = simStatus().weapons ? false : 'weapon sim is a placeholder';
 
 function pad() {
   const b = new MapBuilder({ id: 'vm_pad', name: 'Pad', blurb: 'Flat pad for the viewmodel tests.' });
@@ -61,7 +59,7 @@ function stage(weapon, script, real = null) {
 }
 
 
-test('hands stay on the weapon through every shot', { skip }, () => {
+test('hands stay on the weapon through every shot', () => {
   const gun = frame();
   const node = frame();
   const target = frame();
@@ -97,7 +95,7 @@ test('hands stay on the weapon through every shot', { skip }, () => {
   }
 });
 
-test('gun feel: under Heavy the five fire on HEAVY_STIFF\'s softer spring, the others on their own; Current passes none', { skip }, () => {
+test('gun feel: under Heavy the five fire on HEAVY_STIFF\'s softer spring, the others on their own; Current passes none', () => {
   const cases = [
     ['kr7', 'heavy', 0.75], ['vesper', 'heavy', 0.9], ['p9', 'heavy', 0.95], ['judge', 'heavy', 0.75], ['warden', 'heavy', 0.7],
     ['bulwark', 'heavy', undefined], ['longbow', 'heavy', undefined], ['hammer', 'heavy', undefined],
@@ -120,7 +118,7 @@ test('gun feel: under Heavy the five fire on HEAVY_STIFF\'s softer spring, the o
   }
 });
 
-test('the knife is rigid in the fist and takes turns with the weapon', { skip }, () => {
+test('the knife is rigid in the fist and takes turns with the weapon', () => {
   const { driver, vm, rig } = stage('kr7', 'melee');
   const first = new THREE.Vector3();
   const local = new THREE.Vector3();
@@ -144,7 +142,7 @@ test('the knife is rigid in the fist and takes turns with the weapon', { skip },
   vm.dispose();
 });
 
-test('the knife sits rigid in the right fist outside the draw flip, and the trail draws only during an attack', { skip }, () => {
+test('the knife sits rigid in the right fist outside the draw flip, and the trail draws only during an attack', () => {
   const { driver, vm, rig } = stage('kr7', 'knife_combo');
   const first = new THREE.Vector3();
   const local = new THREE.Vector3();
@@ -186,7 +184,7 @@ test('the knife sits rigid in the right fist outside the draw flip, and the trai
   vm.dispose();
 });
 
-test('the gun goes away for the knife and comes back for itself: knife, gun, knife', { skip }, () => {
+test('the gun goes away for the knife and comes back for itself: knife, gun, knife', () => {
   const { driver, vm, rig } = stage('kr7', 'knife_switch');
   let gunUp = 0;
   let knifeUp = 0;
@@ -211,7 +209,7 @@ test('the gun goes away for the knife and comes back for itself: knife, gun, kni
   vm.dispose();
 });
 
-test('every knife script poses finitely, inside the draw budget and never near the eye (the stance poses included)', { skip }, () => {
+test('every knife script poses finitely, inside the draw budget and never near the eye (the stance poses included)', () => {
   const tip = new THREE.Vector3();
   const pommel = new THREE.Vector3();
   for (const script of SCRIPTS.filter((s) => s.startsWith('knife_'))) {
@@ -236,7 +234,7 @@ test('every knife script poses finitely, inside the draw budget and never near t
   }
 });
 
-test('the draw-call count knows that a transparent double-sided material is drawn twice', { skip }, () => {
+test('the draw-call count knows that a transparent double-sided material is drawn twice', () => {
   const { driver, vm, rig } = stage('kr7', 'knife_idle');
   driver.stepTo(0.2, (dt, fr) => vm.update(dt, fr));
   const base = vm._dev.stats().calls;
@@ -281,7 +279,7 @@ function stillFrom(frames) {
 const holdFrames = (ms) => [Math.floor(ms / (1000 * DT)), Math.ceil(ms / (1000 * DT))];
 const within = (n, [lo, hi]) => n >= lo && n <= hi;
 
-test('FIRE held: a late answer for one slash neither holds nor finishes the next, which has not struck yet', { skip }, () => {
+test('FIRE held: a late answer for one slash neither holds nor finishes the next, which has not struck yet', () => {
   // knife_holdair: FIRE held at nothing, every strike guessing a miss, the answers left to the test.
   // Every slash of the chain is a slash, so only "has this swing struck yet" tells slash N's answer
   // (a kill) from slash N + 1's.
@@ -318,7 +316,7 @@ test('FIRE held: a late answer for one slash neither holds nor finishes the next
   assert.ok(inTime.sent && !same(inTime.frames, plain.frames), 'in time it plays');
 });
 
-test('a confirmation for another swing, or too late for this one, neither holds the blade nor plays the finisher', { skip }, () => {
+test('a confirmation for another swing, or too late for this one, neither holds the blade nor plays the finisher', () => {
   const kill = (kind) => ({ playerId: 1, local: true, hit: 2, x: 0, y: 1.5, z: -1, surface: '', victimId: 2, kill: true, kind });
   const plain = afterStrike(knifeRun('knife_miss', 1.2));
   /** A kill confirmed `delay` seconds after the stab's strike (or of another `kind`). */
@@ -341,7 +339,7 @@ test('a confirmation for another swing, or too late for this one, neither holds 
   assert.ok(!same(confirmedKill(0.05, 2), plain), 'in time it plays');
 });
 
-test('the knife eases out of the sprint pose instead of snapping, also into a slash', { skip }, () => {
+test('the knife eases out of the sprint pose instead of snapping, also into a slash', () => {
   const step = (frames, from, to) => {
     let most = 0;
     for (let i = 1; i < frames.length; i++) if (frames[i].time >= from && frames[i].time <= to) most = Math.max(most, frames[i].tip.distanceTo(frames[i - 1].tip));
@@ -359,7 +357,7 @@ test('the knife eases out of the sprint pose instead of snapping, also into a sl
   assert.ok(fromSprint < slash + 0.012, `a slash out of a sprint moves at most ${(fromSprint * 100).toFixed(2)} cm a frame (a slash from the hold: ${(slash * 100).toFixed(2)})`);
 });
 
-test('a cooked grenade is only drawn while the weapon is down, and the rig stays in its draw budget', { skip }, () => {
+test('a cooked grenade is only drawn while the weapon is down, and the rig stays in its draw budget', () => {
   const { driver, vm, rig } = stage('kr7', 'throw');
   let held = 0;
   let most = 0;
@@ -378,7 +376,7 @@ test('a cooked grenade is only drawn while the weapon is down, and the rig stays
   vm.dispose();
 });
 
-test('reload_fire: the trigger after the insert ends a magazine reload early; on the shotgun it closes the action', { skip }, () => {
+test('reload_fire: the trigger after the insert ends a magazine reload early; on the shotgun it closes the action', () => {
   {
     const def = WEAPONS.kr7;
     const driver = createDriver({ world: pad() }, { weapon: 'kr7', script: 'reload_fire' });
@@ -434,7 +432,7 @@ function sweep(id, script, until) {
   vm.dispose();
 }
 
-test('every reload, tactical and empty, poses finite hands on the stand-in rig and ends with the magazine seated', { skip }, () => {
+test('every reload, tactical and empty, poses finite hands on the stand-in rig and ends with the magazine seated', () => {
   for (const id of WEAPON_IDS) {
     for (const script of ['reload', 'reload_empty']) sweep(id, script, reloadSeconds(WEAPONS[id], script === 'reload_empty') + 0.3);
   }
@@ -449,7 +447,7 @@ async function realModels() {
   return real;
 }
 
-test('every real gun stays inside the 12-call viewmodel budget: at rest, firing, aimed, aimed firing and through both reloads', { skip }, async () => {
+test('every real gun stays inside the 12-call viewmodel budget: at rest, firing, aimed, aimed firing and through both reloads', async () => {
   // The other budget checks run on stand-ins. The props of the hand-loaded reloads (the speed
   // loader is 4 calls, a shell 3) put the judge at 15 and the hammer at 14 before the rig drew
   // each material once (createWeaponRig: mergeByMaterial).
@@ -473,7 +471,7 @@ test('every real gun stays inside the 12-call viewmodel budget: at rest, firing,
   }
 });
 
-test('merged meshes: one skeleton per rig, and their own copy of each material, so none is drawn both skinned and plain; the copy follows its finish', { skip }, async () => {
+test('merged meshes: one skeleton per rig, and their own copy of each material, so none is drawn both skinned and plain; the copy follows its finish', async () => {
   // One skeleton: one bone texture upload a frame per rig. A material drawn by a skinned and a plain
   // mesh in one frame (the p9's polymer: the merged body and the magazine) makes three re-derive
   // the program at each switch.
@@ -513,7 +511,7 @@ test('merged meshes: one skeleton per rig, and their own copy of each material, 
   }
 });
 
-test('one draw call per material: every piece of a merged mesh still moves with its own node, vertex for vertex, and the revolver still shows its empty chambers', { skip }, async () => {
+test('one draw call per material: every piece of a merged mesh still moves with its own node, vertex for vertex, and the revolver still shows its empty chambers', async () => {
   const real = await realModels();
   const p = new THREE.Vector3();
   const want = new THREE.Vector3();
@@ -586,7 +584,7 @@ test("the bulwark's cover opens rear edge up and goes home on reset", async () =
   createWeaponRig(null, 'bulwark').applyParts(parts);
 });
 
-test('the shell is in the fingers until its insert tick, and a cut-short reload ends with the hand on the pump', { skip }, () => {
+test('the shell is in the fingers until its insert tick, and a cut-short reload ends with the hand on the pump', () => {
   {
     const { driver, vm, rig } = stage('hammer', 'reload');
     const seen = [];
@@ -641,7 +639,7 @@ test('the shell is in the fingers until its insert tick, and a cut-short reload 
   }
 });
 
-test('the revolver reload throws its empties and leaves the chambers empty until the loader seats', { skip }, () => {
+test('the revolver reload throws its empties and leaves the chambers empty until the loader seats', () => {
   const { driver, vm, rig } = stage('judge', 'reload');
   const flying = [];
   driver.stepTo(2.7, (dt, fr) => {
@@ -654,7 +652,7 @@ test('the revolver reload throws its empties and leaves the chambers empty until
   vm.dispose();
 });
 
-test('the P9 drops its magazine: the gun\'s own mag part falls clear and is hidden, the fresh one shows only after; nothing is built for it, reload after reload', { skip }, async () => {
+test('the P9 drops its magazine: the gun\'s own mag part falls clear and is hidden, the fresh one shows only after; nothing is built for it, reload after reload', async () => {
   const real = await realModels();
   for (const script of ['reload', 'reload_empty']) {
     const { driver, vm, rig } = stage('p9', script, real);
@@ -720,7 +718,7 @@ test('the P9 drops its magazine: the gun\'s own mag part falls clear and is hidd
   assert.equal(rig.parent, null, 'dispose takes the rig away');
 });
 
-test("the P9's dropped magazine keeps where it was let go only from one frame to the next: a new drop (a late first frame) starts afresh", { skip }, () => {
+test("the P9's dropped magazine keeps where it was let go only from one frame to the next: a new drop (a late first frame) starts afresh", () => {
   const w = createWeaponRig(null, 'p9');
   const kit = createKit();
   const ap = createActionPose();
@@ -748,7 +746,7 @@ test("the P9's dropped magazine keeps where it was let go only from one frame to
   w.dispose();
 });
 
-test('the Judge lets its empty speed loader go: the same prop falls free from the hand and is hidden, before the end', { skip }, () => {
+test('the Judge lets its empty speed loader go: the same prop falls free from the hand and is hidden, before the end', () => {
   const { driver, vm, rig } = stage('judge', 'reload');
   const def = WEAPONS.judge;
   const times = cylinderTimes(def);
@@ -784,7 +782,7 @@ test('the Judge lets its empty speed loader go: the same prop falls free from th
   vm.dispose();
 });
 
-test('camo rebuild frees the merged meshes: each merged geometry and the rig skeleton of the old gun are disposed, once', { skip }, async () => {
+test('camo rebuild frees the merged meshes: each merged geometry and the rig skeleton of the old gun are disposed, once', async () => {
   // The merged geometry and the skeleton are the rig's own; a camo change rebuilds the rig, so a
   // leak there would grow with every camo the player tries.
   const real = await realModels();
@@ -814,7 +812,7 @@ test('camo rebuild frees the merged meshes: each merged geometry and the rig ske
   vm.dispose();
 });
 
-test('camo: a new local camo rebuilds the held gun at its next draw, never mid-reload, and the gun stays drawn', { skip }, () => {
+test('camo: a new local camo rebuilds the held gun at its next draw, never mid-reload, and the gun stays drawn', () => {
   const { driver, vm, rig } = stage('kr7', 'reload');
   const built = [];
   const models = driver.ctx.weaponModels;
@@ -844,7 +842,7 @@ test('camo: a new local camo rebuilds the held gun at its next draw, never mid-r
   assert.equal(now[0].visible, true, 'the new gun is drawn');
 });
 
-test('camo programs: at its init the view compiles the camo warm-up (weaponModels.buildCamoWarmup, plain and skinned) hidden in the first-person scene, once, and drops it; building guns warms nothing more', { skip }, async () => {
+test('camo programs: at its init the view compiles the camo warm-up (weaponModels.buildCamoWarmup, plain and skinned) hidden in the first-person scene, once, and drops it; building guns warms nothing more', async () => {
   const viewCamera = new THREE.PerspectiveCamera(55, 16 / 9, 0.01, 10);
   const viewScene = new THREE.Scene();
   viewScene.add(viewCamera);
@@ -898,7 +896,7 @@ test('camo programs: at its init the view compiles the camo warm-up (weaponModel
   vm.dispose();
 });
 
-test('camo programs (I1): the warm-up holds every (pattern kind program, plain or skinned) a real first-person rig draws a camo with, for every weapon and every camo kind', { skip }, async () => {
+test('camo programs (I1): the warm-up holds every (pattern kind program, plain or skinned) a real first-person rig draws a camo with, for every weapon and every camo kind', async () => {
   const materials = createMaterials({ textureSize: 64, loaders: {} });
   await materials.init({ debug: { reportError() {}, registerCommand() {} } });
   const models = createWeaponModels({ prewarm: false });
@@ -934,7 +932,7 @@ test('camo programs (I1): the warm-up holds every (pattern kind program, plain o
   materials.dispose();
 });
 
-test('a match load builds the loadout\'s guns hidden in the rig for the warm-up, and the spawn finds them built', { skip }, () => {
+test('a match load builds the loadout\'s guns hidden in the rig for the warm-up, and the spawn finds them built', () => {
   const { driver, vm, rig } = stage('kr7', 'idle');
   driver.ctx.settings = { get: (key) => (key === 'loadout' ? { primary: 'vesper', secondary: 'p9', tactical: 'smoke' } : undefined) };
   driver.ctx.engine.precompile = () => Promise.resolve();
@@ -966,7 +964,7 @@ function killcamStage() {
   return { ...st, release, box, view, state, replay, sized, armsShown, settle: () => new Promise((r) => setTimeout(r, 0)) };
 }
 
-test('the killcam beat warm draw never strands the hands: a cut in the middle of it draws arms and a full-size gun', { skip }, async () => {
+test('the killcam beat warm draw never strands the hands: a cut in the middle of it draws arms and a full-size gun', async () => {
   const k = killcamStage();
   k.driver.stepTo(0.2, (dt, fr) => k.vm.update(dt, fr));
   k.replay('lead', false);
@@ -990,7 +988,7 @@ test('the killcam beat warm draw never strands the hands: a cut in the middle of
   k.vm.dispose();
 });
 
-test("a two-shot's guns are warmed each in its holder's camo: neither cut builds a gun (the dropper in Crimson, the finisher stock)", { skip }, async () => {
+test("a two-shot's guns are warmed each in its holder's camo: neither cut builds a gun (the dropper in Crimson, the finisher stock)", async () => {
   const k = killcamStage();
   const made = [];
   k.driver.ctx.engine.precompile = (model) => {
@@ -1020,7 +1018,7 @@ test("a two-shot's guns are warmed each in its holder's camo: neither cut builds
   k.vm.dispose();
 });
 
-test('the killcam beat warm draw never runs on the living: a link that comes after the killcam warms nothing', { skip }, async () => {
+test('the killcam beat warm draw never runs on the living: a link that comes after the killcam warms nothing', async () => {
   const k = killcamStage();
   k.driver.stepTo(0.2, (dt, fr) => k.vm.update(dt, fr));
   k.replay('lead', false);
@@ -1041,7 +1039,7 @@ test('the killcam beat warm draw never runs on the living: a link that comes aft
   k.vm.dispose();
 });
 
-test('inspect on the rig: the gun turns through the flourish, ends at 1.6 s, cancels on demand and never starts mid-reload', { skip }, () => {
+test('inspect on the rig: the gun turns through the flourish, ends at 1.6 s, cancels on demand and never starts mid-reload', () => {
   const { driver, vm, rig } = stage('kr7', 'idle');
   const gun = () => rig.children.find((c) => c.name === 'viewmodel-weapon:kr7');
   let home = null;

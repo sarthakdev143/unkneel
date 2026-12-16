@@ -7,16 +7,13 @@ import assert from 'node:assert/strict';
 import { build } from '../shared/maps/railyard.js';
 import { buildReachGrid } from '../shared/maps/reach.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 import { SOLID, RAY, MOVE } from '../shared/constants.js';
 
 const def = build();
 const grid = buildReachGrid(def);
 const b = def.bounds;
 const EYE = 1.62;
-const sim = simStatus();
-const needWorld = sim.world ? false : `shared/sim/world.js is a placeholder (${sim.placeholders.join(', ')})`;
-const world = sim.world ? createWorld(def) : null;
+const world = createWorld(def);
 
 const root = grid.nodeAt(def.spawns.alpha[0].x, 0, def.spawns.alpha[0].z);
 const reach = grid.flood(root);
@@ -197,7 +194,7 @@ test('both teams need the same time to every contested point', () => {
   }
 });
 
-test('no spawn sees an enemy spawn', { skip: needWorld }, () => {
+test('no spawn sees an enemy spawn', () => {
   const los = (ax, ay, az, bx, by, bz) => world.lineOfSight(ax, ay, az, bx, by, bz, RAY.BULLET);
   for (const a of def.spawns.alpha) {
     for (const c of def.spawns.bravo) {
@@ -206,7 +203,7 @@ test('no spawn sees an enemy spawn', { skip: needWorld }, () => {
   }
 });
 
-test('the north rail path is the long sight line; a spawn does not look down it', { skip: needWorld }, () => {
+test('the north rail path is the long sight line; a spawn does not look down it', () => {
   const los = (p, q) => world.lineOfSight(p[0], p[1] + EYE, p[2], q[0], q[1] + EYE, q[2], RAY.BULLET);
   assert.ok(los([-30, 0, -35.6], [30, 0, -35.6]), 'the north path is one long sight line');
   // The engine house is broken up: no end-to-end shot down the shed.
@@ -226,7 +223,7 @@ test('the north rail path is the long sight line; a spawn does not look down it'
   assert.ok(deepest < 28, `a spawn sees ${deepest.toFixed(1)} m into a lane`);
 });
 
-test('a shot at tank height meets the shell, and the wagon sign is on it', { skip: needWorld }, () => {
+test('a shot at tank height meets the shell, and the wagon sign is on it', () => {
   const tanks = def.rounds.filter((r) => r.surface === 'painted_metal' && r.radius > 0.5);
   assert.equal(tanks.length, 2);
   const hit = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, solid: -1, surface: 0 };
@@ -255,7 +252,7 @@ test('a shot at tank height meets the shell, and the wagon sign is on it', { ski
   }
 });
 
-test('a low shot passes the open belly between a wagon\'s wheel sets', { skip: needWorld }, () => {
+test('a low shot passes the open belly between a wagon\'s wheel sets', () => {
   const hit = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, solid: -1, surface: 0 };
   // Centre boxcar south face z = -28.6; west tank south face z = -20.2. x is midway between the bogies.
   const shots = [

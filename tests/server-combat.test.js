@@ -1,14 +1,12 @@
 // Combat resolution against a real CollisionWorld: lag compensation for shots
 // and melee, pellets, spawn protection and grenades. Shots are fabricated
-// ShotActions handed to resolveShot; the tests that need real collision skip
-// per simStatus. Kill bookkeeping is in server-scoring.test.js.
+// ShotActions handed to resolveShot. Kill bookkeeping is in server-scoring.test.js.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { resolveShot, resolveMelee, spawnProjectile } from '../server/combat.js';
 import { History } from '../server/history.js';
 import { initMaps } from '../shared/maps/index.js';
-import { simStatus } from '../shared/simStatus.js';
 import { PHASE, ZONE, HIT_KIND, MEDAL, SCORE, RAY, PREROUND_MS, SPAWN_PROTECTION, HEALTH_MAX, TICK_MS, BUTTON, DOWNED_BLEED_MS } from '../shared/constants.js';
 import { WEAPONS, EQUIPMENT, MELEE, CAUSE_IDS, equipmentIndex } from '../shared/weapons.js';
 import { computeDamage } from '../shared/ballistics.js';
@@ -20,8 +18,6 @@ before(async () => {
   await initMaps({ build: true });
 });
 
-const status = simStatus();
-const needsSim = { skip: status.all ? false : `shared/sim placeholders: ${status.placeholders.join(', ')}` };
 const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
 /** Bots that do exactly what the test writes into `inputs.get(id)`. */
 const BOT_STUB = {
@@ -150,7 +146,7 @@ test('History: interpolates between ticks, clamps to its range and knows who was
   assert.equal(out.lean, 1);
 });
 
-test('lag compensation: a rewound leaned target is hit at its leaned head, and only there', needsSim, () => {
+test('lag compensation: a rewound leaned target is hit at its leaned head, and only there', () => {
   const h = live({ humans: 2 });
   const [a, b] = h.clients;
   const match = h.match;
@@ -186,7 +182,7 @@ test('lag compensation: a rewound leaned target is hit at its leaned head, and o
   assert.ok(!missed.some((e) => e.type === 'hit' && e.zone === ZONE.HEAD), 'no head hit where the unleaned head would be');
 });
 
-test('bot api: a player view carries lean', needsSim, () => {
+test('bot api: a player view carries lean', () => {
   const h = live({ humans: 2 });
   const p = h.player(h.clients[0]);
   p.state.lean = -0.625;
@@ -194,7 +190,7 @@ test('bot api: a player view carries lean', needsSim, () => {
   assert.equal(view.lean, -0.625);
 });
 
-test('lag compensation: a shot hits where the target was at the rewind time', needsSim, () => {
+test('lag compensation: a shot hits where the target was at the rewind time', () => {
   const h = live({ humans: 2 });
   const [a, b] = h.clients;
   const match = h.match;
@@ -241,7 +237,7 @@ test('lag compensation: a shot hits where the target was at the rewind time', ne
   assert.ok(mid.some((e) => e.type === 'hit'), 'poses are interpolated between ticks');
 });
 
-test('a head shot is a head shot, pellets add up, teammates and protected players are passed through', needsSim, () => {
+test('a head shot is a head shot, pellets add up, teammates and protected players are passed through', () => {
   const h = live({ humans: 4 });
   const [a, b, c, d] = h.clients; // teams: a ALPHA, b BRAVO, c ALPHA, d BRAVO
   const match = h.match;
@@ -291,7 +287,7 @@ test('a head shot is a head shot, pellets add up, teammates and protected player
   assert.ok(hits[0].dmg >= Math.round(WEAPONS.hammer.dmgNear * WEAPONS.hammer.limbMult * onTarget) - 1, `the pellets add up (${hits[0].dmg})`);
 });
 
-test('melee uses the same rewind: the knife hits who was in reach when the attacker struck', needsSim, () => {
+test('melee uses the same rewind: the knife hits who was in reach when the attacker struck', () => {
   const h = live({ humans: 2 });
   const [a, b] = h.clients;
   const match = h.match;
@@ -339,7 +335,7 @@ function detonate(h, thrower, kind, x, y, z) {
   spawnProjectile(h.match, thrower, { kind, ox: x, oy: y, oz: z, vx: 0, vy: 0, vz: 0, fuse: 0.001 });
 }
 
-test('frag: enemies and the thrower are hurt, teammates and spawn-protected players are not', needsSim, () => {
+test('frag: enemies and the thrower are hurt, teammates and spawn-protected players are not', () => {
   const h = live({ humans: 4 });
   const [a, b, c, d] = h.clients;
   const match = h.match;
@@ -377,7 +373,7 @@ test('frag: enemies and the thrower are hurt, teammates and spawn-protected play
   assert.equal(match.projectiles.length, 0);
 });
 
-test('frag: cover blocks the blast, and killing yourself is a suicide nobody scores for', needsSim, () => {
+test('frag: cover blocks the blast, and killing yourself is a suicide nobody scores for', () => {
   const h = live({ humans: 2 });
   const [a, b] = h.clients;
   const match = h.match;
@@ -426,7 +422,7 @@ test('frag: cover blocks the blast, and killing yourself is a suicide nobody sco
   assert.equal(match.firstBlood, false, 'and it is not first blood');
 });
 
-test('frag: a body leaned out past cover is exposed by its leaned head and chest (the hit zones follow the lean)', needsSim, () => {
+test('frag: a body leaned out past cover is exposed by its leaned head and chest (the hit zones follow the lean)', () => {
   const h = live({ humans: 2 });
   const [a, b] = h.clients;
   const match = h.match;
@@ -481,7 +477,7 @@ test('frag: a body leaned out past cover is exposed by its leaned head and chest
   assert.ok(enemy.state.health < HEALTH_MAX, `leaned out: the blast reaches the leaned head and chest (health ${enemy.state.health})`);
 });
 
-test('smoke becomes a cloud in the snapshots and expires; a flash blinds bots that look at it', needsSim, () => {
+test('smoke becomes a cloud in the snapshots and expires; a flash blinds bots that look at it', () => {
   const h = live({ humans: 1, bots: BOT_STUB, settings: { botCount: 2 } });
   const [a] = h.clients;
   const match = h.match;
@@ -521,7 +517,7 @@ test('smoke becomes a cloud in the snapshots and expires; a flash blinds bots th
   assert.equal(bots[0].state.health, HEALTH_MAX, 'a flash does no damage');
 });
 
-test('after the result nobody is a target: a late bullet and a late knife pass through and report no hit', needsSim, () => {
+test('after the result nobody is a target: a late bullet and a late knife pass through and report no hit', () => {
   const h = live({ humans: 2 });
   const [a, b] = h.clients;
   const match = h.match;

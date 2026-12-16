@@ -16,11 +16,8 @@ import { EV } from '../shared/events.js';
 import { surfaceIndex } from '../shared/materials.js';
 import { buildReachGrid } from '../shared/maps/reach.js';
 import { yawFromDir } from '../shared/math.js';
-import { simStatus } from '../shared/simStatus.js';
 import { leanAmount } from '../shared/pose.js';
 
-const st = simStatus();
-const skip = st.world && st.movement ? false : `placeholder sim: ${st.placeholders.join(', ')}`;
 
 const { FORWARD, BACK, LEFT, RIGHT, JUMP, CROUCH, SPRINT, FIRE, ADS } = BUTTON;
 const EAST = -Math.PI / 2; // forward = +X
@@ -66,7 +63,7 @@ function actor(world, x, y, z, yaw = EAST, loadout = KR7) {
 const hspeed = (s) => Math.hypot(s.vx, s.vz);
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
 
-test('walk, strafe, backpedal, sprint and crouch speeds; snappy start and stop', { skip }, () => {
+test('walk, strafe, backpedal, sprint and crouch speeds; snappy start and stop', () => {
   const world = arena();
   // Full walk speed after 4.6 / 40 s (7 ticks), not sooner; straight along the view direction.
   for (const yaw of [EAST, SOUTH, NORTH, WEST, 0.7, -2.2]) {
@@ -127,7 +124,7 @@ test('walk, strafe, backpedal, sprint and crouch speeds; snappy start and stop',
   assert.ok(near(a.state.vx, MOVE.WALK_SPEED - MOVE.DECEL_GROUND * DT));
 });
 
-test('sprint: forward only, on the ground, hands free; it resumes by itself', { skip }, () => {
+test('sprint: forward only, on the ground, hands free; it resumes by itself', () => {
   const world = arena();
   const a = actor(world, 0, 0, 0);
   a.step(0, 40); // the spawn draw is over
@@ -184,7 +181,7 @@ test('sprint: forward only, on the ground, hands free; it resumes by itself', { 
   assert.ok(landed && a.state.sprinting);
 });
 
-test('jump: one per press, apex just over a metre, lands where physics says', { skip }, () => {
+test('jump: one per press, apex just over a metre, lands where physics says', () => {
   const world = arena();
   const a = actor(world, 0, 0, 0);
   a.step(0, 5);
@@ -247,7 +244,7 @@ test('jump: one per press, apex just over a metre, lands where physics says', { 
   assert.ok(bumped && c.state.onGround);
 });
 
-test('a jump clears a 1.0 m crate from any take-off distance, and never a 1.3 m one (beyond mantle reach)', { skip }, () => {
+test('a jump clears a 1.0 m crate from any take-off distance, and never a 1.3 m one (beyond mantle reach)', () => {
   const world = arena((b) => {
     b.box([5, 0, -1], [7, 1.0, 1], 'wood_crate');
     b.box([5, 0, 9], [7, 1.3, 11], 'wood_crate');
@@ -284,7 +281,7 @@ test('a jump clears a 1.0 m crate from any take-off distance, and never a 1.3 m 
   assert.ok(near(a.state.x, 5 - MOVE.HULL_HALF - SKIN) && a.state.vx === 0);
 });
 
-test('step-up through stepPlayer: 0.4 m is walked onto, 0.5 m needs a jump', { skip }, () => {
+test('step-up through stepPlayer: 0.4 m is walked onto, 0.5 m needs a jump', () => {
   const world = arena((b) => {
     b.box([3, 0, -1], [6, 0.4, 1], 'concrete');
     b.box([3, 0, 9], [6, 0.5, 11], 'concrete');
@@ -327,7 +324,7 @@ test('step-up through stepPlayer: 0.4 m is walked onto, 0.5 m needs a jump', { s
   assert.ok(airborne > 5 && landed === 1 && near(b.state.y, 0, SKIN + 1e-9));
 });
 
-test('Railyard: walk through both upper tower entrances without crouching', { skip }, async () => {
+test('Railyard: walk through both upper tower entrances without crouching', async () => {
   const world = createWorld(await loadMap('railyard'));
   for (const side of [-1, 1]) {
     const a = actor(world, side * 10.6, 0, 1.82, side < 0 ? EAST : WEST);
@@ -337,7 +334,7 @@ test('Railyard: walk through both upper tower entrances without crouching', { sk
   }
 });
 
-test('Beacon: walk off the top of the centre stair into either side of the court', { skip }, async () => {
+test('Beacon: walk off the top of the centre stair into either side of the court', async () => {
   const world = createWorld(await loadMap('beacon'));
   for (const yaw of [WEST, EAST]) {
     const a = actor(world, 0, -6, -5.3, NORTH);
@@ -348,7 +345,7 @@ test('Beacon: walk off the top of the centre stair into either side of the court
   }
 });
 
-test('Beacon: the station yard connects through the signal hut into the keeper’s house', { skip }, async () => {
+test('Beacon: the station yard connects through the signal hut into the keeper’s house', async () => {
   const world = createWorld(await loadMap('beacon'));
   const a = actor(world, -23.4, 0, -26.8, WEST);
   a.step(FORWARD, 47);
@@ -363,7 +360,7 @@ function checkBeaconWalk(out, s) {
   assert.ok(s.onGround && !s.crouched && !out.jumped, `lost standing walk at (${s.x}, ${s.y}, ${s.z})`);
 }
 
-test('Beacon: walk from the keeper’s south door onto the balcony and back down the stairs', { skip }, async () => {
+test('Beacon: walk from the keeper’s south door onto the balcony and back down the stairs', async () => {
   const a = actor(createWorld(await loadMap('beacon')), -24.5, 0, -13.5, NORTH);
   const walk = (yaw, ticks) => {
     a.cmd.yaw = yaw;
@@ -388,7 +385,7 @@ for (const [place, xs, startY, startZ, yaw, ticks, endY, endZ] of [
   ['north boathouse steps', [22, 24, 25.5], -6, 1.3, SOUTH, 60, -5, 5.7],
   ['west shore steps', [-22, -21, -20], -7.6, 24, NORTH, 78, -6, 18.2],
 ]) {
-  test(`Beacon: walk the ${place} in both directions`, { skip }, async () => {
+  test(`Beacon: walk the ${place} in both directions`, async () => {
     const world = createWorld(await loadMap('beacon'));
     for (const x of xs) {
       const a = actor(world, x, startY, startZ, yaw);
@@ -404,7 +401,7 @@ for (const [place, xs, startY, startZ, yaw, ticks, endY, endZ] of [
   });
 }
 
-test('Beacon: the slipway is a walkable return from the water all the way to the deck', { skip }, async () => {
+test('Beacon: the slipway is a walkable return from the water all the way to the deck', async () => {
   const world = createWorld(await loadMap('beacon'));
   for (const x of [21, 24, 27]) {
     const a = actor(world, x, -7.6, 23, NORTH);
@@ -417,7 +414,7 @@ test('Beacon: the slipway is a walkable return from the water all the way to the
   }
 });
 
-test('stairs and ramps of testrange: walking and sprinting up or down never leaves the ground', { skip }, async () => {
+test('stairs and ramps of testrange: walking and sprinting up or down never leaves the ground', async () => {
   const world = createWorld(await loadMap('testrange'));
   const routes = [
     // [name, start, yaw, target height, direction]
@@ -483,7 +480,7 @@ test('stairs and ramps of testrange: walking and sprinting up or down never leav
   assert.ok(slidTicks >= 40 && a.state.y < 0.01 && a.state.z < 5.6, `slid down the steps (${slidTicks} ticks, z ${a.state.z})`);
 });
 
-test('crouch: fits under a 1.3 m opening, cannot stand or jump inside, stands up again outside', { skip }, () => {
+test('crouch: fits under a 1.3 m opening, cannot stand or jump inside, stands up again outside', () => {
   const world = arena((b) => {
     b.box([5, 1.3, -2], [9, 3, 2], 'concrete'); // a 4 m long, 1.3 m high crawl space
   });
@@ -540,7 +537,7 @@ test('crouch: fits under a 1.3 m opening, cannot stand or jump inside, stands up
   assert.ok(k.out.jumped && k.state.crouched);
 });
 
-test('slide: sprint + crouch, 0.75 s from 8.5 to 4.2 m/s with no steering, then a 1 s cooldown', { skip }, () => {
+test('slide: sprint + crouch, 0.75 s from 8.5 to 4.2 m/s with no steering, then a 1 s cooldown', () => {
   const world = arena();
   const a = actor(world, 0, 0, 0);
   a.step(FORWARD | SPRINT, 30);
@@ -634,7 +631,7 @@ test('slide: sprint + crouch, 0.75 s from 8.5 to 4.2 m/s with no steering, then 
   assert.ok(!j.out.slideStart && !j.state.sliding);
 });
 
-test('slide: ends against a wall, when the ground ends, and passes under low cover', { skip }, () => {
+test('slide: ends against a wall, when the ground ends, and passes under low cover', () => {
   const world = arena((b) => {
     b.wall([10, -3], [10, 3], { height: 3, thickness: 0.2 });
     b.box([-10, 0, 10], [3, 2, 14], 'concrete'); // a 2 m high deck ending at x = 3
@@ -683,7 +680,7 @@ test('slide: ends against a wall, when the ground ends, and passes under low cov
   assert.ok(!s2.state.crouched && s2.state.sprinting, 'back on its feet and sprinting');
 });
 
-test('landing: after more than LAND_SLOW_AIRTIME in the air, horizontal speed × LAND_SPEED_MULT once, then the ground acceleration takes over; a short hop and a mantle are not slowed', { skip }, () => {
+test('landing: after more than LAND_SLOW_AIRTIME in the air, horizontal speed × LAND_SPEED_MULT once, then the ground acceleration takes over; a short hop and a mantle are not slowed', () => {
   const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
   // A KR-7 sprint jump, FORWARD | SPRINT held throughout.
   const a = actor(world, -38, 0, 10);
@@ -738,7 +735,7 @@ test('landing: after more than LAND_SLOW_AIRTIME in the air, horizontal speed ×
   assert.ok(mantleLanded);
 });
 
-test('slide: a sprint-jump with the Bulwark still slides on the first grounded tick', { skip }, () => {
+test('slide: a sprint-jump with the Bulwark still slides on the first grounded tick', () => {
   const a = actor(arena(), -38, 0, 0, EAST, { primary: 'bulwark', secondary: 'p9', tactical: 'flash' });
   a.step(0, 60);
   a.step(FORWARD | SPRINT, 30);
@@ -752,7 +749,7 @@ test('slide: a sprint-jump with the Bulwark still slides on the first grounded t
   assert.ok(a.out.slideStart, 'still a slide on the first grounded tick');
 });
 
-test('pressing into a wall at an angle keeps the full tangential speed', { skip }, () => {
+test('pressing into a wall at an angle keeps the full tangential speed', () => {
   const world = arena((b) => b.wall([5, -30], [5, 30], { height: 3, thickness: 0.2 }));
   for (const [yaw, buttons, speed] of [[EAST + 0.6, FORWARD, MOVE.WALK_SPEED], [EAST - 0.9, FORWARD | SPRINT, MOVE.SPRINT_SPEED], [EAST + 0.3, FORWARD | CROUCH, MOVE.CROUCH_SPEED]]) {
     const a = actor(world, 3, 0, 0, yaw);
@@ -772,7 +769,7 @@ test('pressing into a wall at an angle keeps the full tangential speed', { skip 
   }
 });
 
-test('falls: no damage below 5 m, linear to lethal at 14 m, measured from the highest point', { skip }, () => {
+test('falls: no damage below 5 m, linear to lethal at 14 m, measured from the highest point', () => {
   const heights = [2, 4.9, 6, 8, 11, 14.5];
   const world = arena((b) => {
     heights.forEach((h, i) => b.box([-10, 0, i * 6 - 1.5], [0, h, i * 6 + 1.5], 'concrete'));
@@ -818,7 +815,7 @@ test('falls: no damage below 5 m, linear to lethal at 14 m, measured from the hi
   assert.ok(damage > 5 && damage < 12, `jumping off 4.9 m: ${damage} damage (about (4.9 + 1.03 - 5) / 9 * 100)`);
 });
 
-test('hard landing (M2): a 0.55 m jump-off is not hard, a 2.1 m walk-off is, in the sim and in the land event', { skip }, () => {
+test('hard landing (M2): a 0.55 m jump-off is not hard, a 2.1 m walk-off is, in the sim and in the land event', () => {
   const world = arena((b) => {
     b.box([-10, 0, -1.5], [0, 0.55, 1.5], 'concrete');
     b.box([-10, 0, 4.5], [0, 2.1, 7.5], 'concrete');
@@ -853,7 +850,7 @@ test('hard landing (M2): a 0.55 m jump-off is not hard, a 2.1 m walk-off is, in 
   assert.deepEqual(lands.map((l) => l.hard), [false, true], 'the land events say the same');
 });
 
-test('footsteps: one per stride on the surface underfoot, by gait', { skip }, () => {
+test('footsteps: one per stride on the surface underfoot, by gait', () => {
   const world = arena((b) => {
     b.floor([0, -3], [30, 3], 0.02, 'wood_planks', { thickness: 0.02 });
     b.floor([30, -3], [60, 3], 0.02, 'metal_plate', { thickness: 0.02 });
@@ -904,7 +901,7 @@ test('footsteps: one per stride on the surface underfoot, by gait', { skip }, ()
   assert.equal(pushing, 0, 'walking on the spot against a wall is silent');
 });
 
-test('air control: momentum is kept, input only bends or brakes it', { skip }, () => {
+test('air control: momentum is kept, input only bends or brakes it', () => {
   const world = arena();
   // No input in the air: horizontal velocity does not change at all.
   const a = actor(world, 0, 0, 0);
@@ -948,7 +945,7 @@ test('air control: momentum is kept, input only bends or brakes it', { skip }, (
   assert.ok(near(f.y, 25 - MOVE.TERMINAL_VELOCITY * DT));
 });
 
-test('stepMovement alone (the server idle step) coasts, falls and lands without touching weapon or input state', { skip }, () => {
+test('stepMovement alone (the server idle step) coasts, falls and lands without touching weapon or input state', () => {
   const world = arena((b) => b.box([-10, 0, -2], [3, 2, 2], 'concrete'));
   const a = actor(world, 2.3, 2, 0);
   a.step(FORWARD | SPRINT, 12);
@@ -988,7 +985,7 @@ test('stepMovement alone (the server idle step) coasts, falls and lands without 
   }
 });
 
-test('never stuck on walkable ground: the sim performs every flat, step and jump move of the reachability grid', { skip }, async () => {
+test('never stuck on walkable ground: the sim performs every flat, step and jump move of the reachability grid', async () => {
   // shared/maps/reach.js is the model map authors and bots trust: a column grid
   // (0.25 m) whose neighbouring nodes are connected when the height difference
   // is at most a jump. Whatever it calls a move between two nodes, a player
@@ -1061,7 +1058,7 @@ test('never stuck on walkable ground: the sim performs every flat, step and jump
 });
 
 // ---------------------------------------------- stamina and tactical sprint ---
-test('stamina: a sprint drains 1/STAMINA_SPRINT_TIME per second; at 0 the player is winded and walks, and the sprint comes back by itself at STAMINA_RESUME', { skip }, () => {
+test('stamina: a sprint drains 1/STAMINA_SPRINT_TIME per second; at 0 the player is winded and walks, and the sprint comes back by itself at STAMINA_RESUME', () => {
   const a = actor(arena(), -38, 0, 0);
   const sprintTicks = MOVE.STAMINA_SPRINT_TIME / DT; // 480
   a.step(SPRINT | FORWARD, 60);
@@ -1098,7 +1095,7 @@ test('stamina: a sprint drains 1/STAMINA_SPRINT_TIME per second; at 0 the player
   assert.ok(Math.abs(flips[0].tick - 172) <= 1, `the sprint came back ${flips[0].tick} ticks after the pool emptied`);
 });
 
-test('stamina: recovery waits STAMINA_DELAY, then refills in STAMINA_REST_TIME standing or crouched and STAMINA_WALK_TIME on the move, and stops at exactly 1', { skip }, () => {
+test('stamina: recovery waits STAMINA_DELAY, then refills in STAMINA_REST_TIME standing or crouched and STAMINA_WALK_TIME on the move, and stops at exactly 1', () => {
   const world = arena();
   const rest = MOVE.STAMINA_REST_TIME / DT; // 270 ticks
   const walk = MOVE.STAMINA_WALK_TIME / DT; // 390 ticks
@@ -1132,7 +1129,7 @@ test('stamina: recovery waits STAMINA_DELAY, then refills in STAMINA_REST_TIME s
   assert.ok(d.state.stamina > spent, 'the refill starts on the 55th tick');
 });
 
-test('stamina: a jump costs STAMINA_JUMP, a slide STAMINA_SLIDE, a mantle STAMINA_MANTLE, each also on an empty pool, which leaves the player winded', { skip }, () => {
+test('stamina: a jump costs STAMINA_JUMP, a slide STAMINA_SLIDE, a mantle STAMINA_MANTLE, each also on an empty pool, which leaves the player winded', () => {
   const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
   // A slide start costs STAMINA_SLIDE; the slide tick is no sprint tick, so nothing drains on it.
   const a = actor(world, -38, 0, 10);
@@ -1171,7 +1168,7 @@ test('stamina: a jump costs STAMINA_JUMP, a slide STAMINA_SLIDE, a mantle STAMIN
   assert.equal(s.state.winded, true);
 });
 
-test('stamina (M6): CROUCH + JUMP at a ledge while sprinting is a mantle and no slide at all (one cost, no slide events or cooldown); a slide from an earlier tick keeps its cost', { skip }, () => {
+test('stamina (M6): CROUCH + JUMP at a ledge while sprinting is a mantle and no slide at all (one cost, no slide events or cooldown); a slide from an earlier tick keeps its cost', () => {
   const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
   const face = 5 - MOVE.HULL_HALF;
   /** Sprint at the crate from 10 m out until the hull front is within 0.2 m of its face. */
@@ -1225,7 +1222,7 @@ test('winded walks never slide: every gun and the knife walk under SLIDE_MIN_SPE
   }
 });
 
-test('winded only from an empty pool: a sprint stopped at 20% starts again at once; a respawn refills the pool', { skip }, () => {
+test('winded only from an empty pool: a sprint stopped at 20% starts again at once; a respawn refills the pool', () => {
   const world = arena();
   const a = actor(world, -38, 0, 0);
   a.state.stamina = 0.2;
@@ -1245,7 +1242,7 @@ test('winded only from an empty pool: a sprint stopped at 20% starts again at on
   assert.deepEqual([s.stamina, s.staminaDelay, s.winded], [1, 0, false], 'a new life starts with a full pool');
 });
 
-test('tactical sprint: TAC_SPRINT on a sprint runs TAC_SPRINT_MULT faster and drains STAMINA_TAC_DRAIN times as fast; at STAMINA_TAC_END it gives way to a plain sprint, winded at 0', { skip }, () => {
+test('tactical sprint: TAC_SPRINT on a sprint runs TAC_SPRINT_MULT faster and drains STAMINA_TAC_DRAIN times as fast; at STAMINA_TAC_END it gives way to a plain sprint, winded at 0', () => {
   const TAC = BUTTON.TAC_SPRINT;
   const a = actor(arena(), -38, 0, 0);
   a.step(SPRINT | FORWARD, 20);
@@ -1309,7 +1306,7 @@ test('tactical sprint: TAC_SPRINT on a sprint runs TAC_SPRINT_MULT faster and dr
   assert.equal(b.state.tacSprinting, true, 'at STAMINA_TAC_MIN: it starts');
 });
 
-test('tactical sprint (m3): the pool ends it in one place, the spend that reaches STAMINA_TAC_END; the continue gate reads only the keys and the sprint', { skip }, () => {
+test('tactical sprint (m3): the pool ends it in one place, the spend that reaches STAMINA_TAC_END; the continue gate reads only the keys and the sprint', () => {
   const TAC = BUTTON.TAC_SPRINT;
   const a = actor(arena(), -38, 0, 0);
   a.step(SPRINT | FORWARD, 20);
@@ -1323,7 +1320,7 @@ test('tactical sprint (m3): the pool ends it in one place, the spend that reache
   assert.ok(!a.state.tacSprinting && a.state.sprinting, 'then a plain sprint');
 });
 
-test('tactical sprint: one per press; held on after the pool runs dry it does not pulse back on', { skip }, () => {
+test('tactical sprint: one per press; held on after the pool runs dry it does not pulse back on', () => {
   const TAC = BUTTON.TAC_SPRINT;
   const a = actor(arena(), -38, 0, 0);
   a.step(SPRINT | FORWARD, 10);
@@ -1343,7 +1340,7 @@ test('tactical sprint: one per press; held on after the pool runs dry it does no
   assert.equal(a.state.tacSprinting, true);
 });
 
-test('tactical sprint: carries through a jump and goes on after the landing; air speed is unchanged', { skip }, () => {
+test('tactical sprint: carries through a jump and goes on after the landing; air speed is unchanged', () => {
   const TAC = BUTTON.TAC_SPRINT;
   const run = (tac) => {
     const a = actor(arena(), -38, 0, 0);
@@ -1375,7 +1372,7 @@ test('tactical sprint: carries through a jump and goes on after the landing; air
   assert.equal(a.state.tacSprinting, false);
 });
 
-test('tactical sprint: only on a sprint, and the weapon comes up TAC_SPRINT_OUT_MULT slower after it', { skip }, () => {
+test('tactical sprint: only on a sprint, and the weapon comes up TAC_SPRINT_OUT_MULT slower after it', () => {
   const TAC = BUTTON.TAC_SPRINT;
   const a = actor(arena(), -38, 0, 0);
   a.step(FORWARD | TAC, 20);
@@ -1416,7 +1413,7 @@ function hullFree(world, s) {
 const withinCaps = (s) => Math.hypot(s.vx, s.vz) <= MOVE.SLIDE_SPEED + 1e-9 && s.vy <= MOVE.JUMP_VELOCITY + 1e-9;
 const mantleTicks = (rise) => Math.ceil((MOVE.MANTLE_TIME + MOVE.MANTLE_TIME_PER_M * rise + MOVE.MANTLE_FORWARD_TIME) / DT - 1e-6);
 
-test('mantle: jump while pushing into chest-high cover climbs onto it along a clear path', { skip }, () => {
+test('mantle: jump while pushing into chest-high cover climbs onto it along a clear path', () => {
   const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
   const startX = 5 - MOVE.HULL_HALF - 0.1;
   const a = actor(world, startX, 0, 0);
@@ -1445,7 +1442,7 @@ test('mantle: jump while pushing into chest-high cover climbs onto it along a cl
   assert.ok(a.state.vx > 0 && near(a.state.vy, 0), 'and walks on from there');
 });
 
-test('mantle: refused when too high, under a roof, above MANTLE_TOP or out of reach; a plain jump instead', { skip }, () => {
+test('mantle: refused when too high, under a roof, above MANTLE_TOP or out of reach; a plain jump instead', () => {
   const world = arena((b) => {
     b.box([5, 0, -1], [7, 1.7, 1], 'concrete'); // too high from the ground
     b.box([5, 0, 9], [7, 1.2, 11], 'concrete'); // low cover under a roof: no room to stand on it
@@ -1476,7 +1473,7 @@ test('mantle: refused when too high, under a roof, above MANTLE_TOP or out of re
   assert.equal(still.state.mantleTimer, 0);
 });
 
-test('mantle: holding jump and forward mid-air pulls up onto a ledge the jump alone cannot make', { skip }, () => {
+test('mantle: holding jump and forward mid-air pulls up onto a ledge the jump alone cannot make', () => {
   const world = arena((b) => b.box([5, 0, -1], [7, 1.5, 1], 'wood_crate'));
   // Take off out of mantle reach, keep JUMP held: once the face is near, the hands catch the top.
   const a = actor(world, 5 - MOVE.HULL_HALF - 1.2, 0, 0);
@@ -1499,7 +1496,7 @@ test('mantle: holding jump and forward mid-air pulls up onto a ledge the jump al
   assert.ok(b.state.y < 0.01 && b.state.x < 5 - MOVE.HULL_HALF);
 });
 
-test('mantle: from the highest ledge a mantle takes, no jump (JUMP held) gets onto a container', { skip }, () => {
+test('mantle: from the highest ledge a mantle takes, no jump (JUMP held) gets onto a container', () => {
   const top = MOVE.MANTLE_TOP;
   const world = arena((b) => {
     b.box([-10, 0, -3], [4, top, 3], 'concrete'); // the highest mantleable cover, wide enough to run on
@@ -1522,7 +1519,7 @@ test('mantle: from the highest ledge a mantle takes, no jump (JUMP held) gets on
   }
 });
 
-test('mantle: a jump at the foot of a stair flight stays a jump (steps are no ledge)', { skip }, () => {
+test('mantle: a jump at the foot of a stair flight stays a jump (steps are no ledge)', () => {
   const world = arena((b) => b.stairs({ at: [3, 0, 0], dir: '+x', rise: 3.2, run: 5 }));
   let mantles = 0;
   for (const startX of [0.2, 0.6, 1.0, 1.4, 1.8, 2.2, 2.6]) {
@@ -1535,7 +1532,7 @@ test('mantle: a jump at the foot of a stair flight stays a jump (steps are no le
   assert.equal(mantles, 0, 'no stair jump became a climb');
 });
 
-test('mantle: holding JUMP through a jump that clears the cover keeps it a jump', { skip }, () => {
+test('mantle: holding JUMP through a jump that clears the cover keeps it a jump', () => {
   const world = arena((b) => b.box([5, 0, -1], [7, 1.0, 1], 'wood_crate'));
   for (const lead of [0.5, 0.8, 1.1, 1.5]) {
     for (const run of [FORWARD, FORWARD | SPRINT]) {
@@ -1559,7 +1556,7 @@ test('mantle: holding JUMP through a jump that clears the cover keeps it a jump'
   }
 });
 
-test('mantle: a fall too fast to catch is not caught, and hurts as a fall', { skip }, () => {
+test('mantle: a fall too fast to catch is not caught, and hurts as a fall', () => {
   // Straight down a 12 m drop beside a 1.4 m ledge, pushing into it (JUMP held) once the feet are under its top.
   const world = arena((b) => b.box([MOVE.HULL_HALF + 0.05, 0, -1], [3, 1.4, 1], 'wood_crate'));
   const fall = (fromY) => {
@@ -1580,7 +1577,7 @@ test('mantle: a fall too fast to catch is not caught, and hurts as a fall', { sk
   assert.equal(fall(2.2).mantled, true, 'a short drop past the ledge is still caught');
 });
 
-test('mantle: no knife swing, throw or reload starts mid-climb; stamina waits out its delay during the climb', { skip }, () => {
+test('mantle: no knife swing, throw or reload starts mid-climb; stamina waits out its delay during the climb', () => {
   const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
   const a = actor(world, 5 - MOVE.HULL_HALF - 0.1, 0, 0);
   // Hands otherwise free: the spawn draw is over and a round is spent (so a reload could start).
@@ -1599,7 +1596,7 @@ test('mantle: no knife swing, throw or reload starts mid-climb; stamina waits ou
   assert.equal(a.state.stamina, stamina, 'stamina waits out its delay during the climb');
 });
 
-test('mantle: no shooting or aiming on the way up, the weapon comes up after; replays are exact', { skip }, () => {
+test('mantle: no shooting or aiming on the way up, the weapon comes up after; replays are exact', () => {
   const world = arena((b) => b.box([5, 0, -1], [7, 1.3, 1], 'wood_crate'));
   const a = actor(world, 5 - MOVE.HULL_HALF - 0.1, 0, 0);
   a.step(FORWARD | JUMP, 1);
@@ -1644,7 +1641,7 @@ function eyeOffset(s) {
   return { x: e.x - s.x, y: e.y - s.y, z: e.z - s.z };
 }
 
-test('lean: the keys blend it in over LEAN_IN_TIME and out over LEAN_OUT_TIME; the eye moves leanAmount × LEAN_DIST along the right vector and LEAN_DROP down', { skip }, () => {
+test('lean: the keys blend it in over LEAN_IN_TIME and out over LEAN_OUT_TIME; the eye moves leanAmount × LEAN_DIST along the right vector and LEAN_DROP down', () => {
   const a = leanActor(arena());
   a.step(LEAN_RIGHT, 5);
   assert.ok(near(a.state.lean, 5 * LEAN_IN, 1e-12), `5 ticks in: ${a.state.lean}`);
@@ -1690,7 +1687,7 @@ test('lean: the keys blend it in over LEAN_IN_TIME and out over LEAN_OUT_TIME; t
   assert.ok(near(eyeOffset(a.state).z, -0.38, 1e-12), 'a left lean moves the eye toward -Z');
 });
 
-test('lean: none while sprinting, sliding, mantling or airborne; each sends it back to the centre at the out rate', { skip }, () => {
+test('lean: none while sprinting, sliding, mantling or airborne; each sends it back to the centre at the out rate', () => {
   // Air: from a full lean, a jump with the key held.
   const a = leanActor(arena());
   a.step(LEAN_RIGHT, 20);
@@ -1757,7 +1754,7 @@ test('lean: none while sprinting, sliding, mantling or airborne; each sends it b
   assert.ok(m.state.lean > 0, 'on the ledge it grows again');
 });
 
-test('lean: a lean key blocks sprint, tactical sprint and slide starts and costs no stamina; walking leaned is LEAN_SPEED_MULT slower', { skip }, () => {
+test('lean: a lean key blocks sprint, tactical sprint and slide starts and costs no stamina; walking leaned is LEAN_SPEED_MULT slower', () => {
   const w = leanActor(arena(), -38, 0, 0);
   w.step(FORWARD | LEAN_RIGHT, 60);
   assert.ok(near(hspeed(w.state), MOVE.WALK_SPEED * MOVE.LEAN_SPEED_MULT), `leaned walk: ${hspeed(w.state)}`);
@@ -1799,7 +1796,7 @@ test('lean: a lean key blocks sprint, tactical sprint and slide starts and costs
   assert.ok(t.state.sprinting);
 });
 
-test('lean: death, respawn and the server idle step leave no lean', { skip }, () => {
+test('lean: death, respawn and the server idle step leave no lean', () => {
   const s = createPlayerState(1);
   s.lean = 1;
   killPlayerState(s);
@@ -1817,7 +1814,7 @@ function headInWall(world, s, inset = 1e-7) {
   return world.overlapBox(e.x - h, e.y - h, e.z - h, e.x + h, e.y + h, e.z + h);
 }
 
-test('lean: a wall cuts the lean short where the head box meets it, and it grows back once clear', { skip }, () => {
+test('lean: a wall cuts the lean short where the head box meets it, and it grows back once clear', () => {
   // Facing EAST the right vector is +Z; the wall face is 5 cm past the hull.
   const world = arena((b) => b.box([-2, 0, 0.4], [2, 3, 0.6], 'concrete'));
   const lo = 0.4 - MOVE.LEAN_HEAD_HALF - 0.003;
@@ -1847,7 +1844,7 @@ test('lean: a wall cuts the lean short where the head box meets it, and it grows
   assert.ok(full, 'clear of the wall, the lean is full again');
 });
 
-test('lean: the sweep stops at a pillar the leaned head box alone would miss', { skip }, () => {
+test('lean: the sweep stops at a pillar the leaned head box alone would miss', () => {
   // Right ≈ (0.707, 0, 0.707). The full-lean head box starts at z 0.1187 and the hull ends at x 0.35,
   // so both miss this pillar, but the head crosses it at about 78% of the offset.
   const world = arena((b) => b.box([0.36, 0, 0.06], [0.4, 2.5, 0.1], 'concrete'));
@@ -1868,7 +1865,7 @@ test('lean: the sweep stops at a pillar the leaned head box alone would miss', {
   assert.ok(!headInWall(world, b.state));
 });
 
-test('lean: crouched in a 1.3 m crawl space the lean still works', { skip }, () => {
+test('lean: crouched in a 1.3 m crawl space the lean still works', () => {
   const world = arena((b) => b.box([5, 1.3, -2], [9, 3, 2], 'concrete'));
   const a = actor(world, 2, 0, 0);
   a.step(FORWARD | CROUCH, 150);
@@ -1877,7 +1874,7 @@ test('lean: crouched in a 1.3 m crawl space the lean still works', { skip }, () 
   assert.equal(a.state.lean, 1, 'the crouched head box (top 1.05 + 0.15 m) fits under the 1.3 m roof');
 });
 
-test('lean: turning, crouching and strafing in a corner never put the head in a wall', { skip }, () => {
+test('lean: turning, crouching and strafing in a corner never put the head in a wall', () => {
   const world = arena((b) => {
     b.box([0.4, 0, -2], [0.6, 3, 2], 'concrete');
     b.box([-2, 0, 0.4], [2, 3, 0.6], 'concrete');

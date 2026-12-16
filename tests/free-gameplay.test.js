@@ -13,15 +13,12 @@ import { startServer } from '../server/index.js';
 import { createHarness } from '../server/testkit.js';
 import { testAccounts } from '../server/accounts/testkit.js';
 import { initMaps } from '../shared/maps/index.js';
-import { simStatus } from '../shared/simStatus.js';
 import { BUTTON, GAME_NAME, PHASE, PREROUND_MS, SPAWN_PROTECTION } from '../shared/constants.js';
 import { C2S, S2C, decode, encode, PROTOCOL_VERSION } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import WebSocket from 'ws';
 import { EV } from '../shared/events.js';
 
-const status = simStatus();
-const needsSim = { skip: status.all ? false : `shared/sim placeholders: ${status.placeholders.join(', ')}` };
 const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
 const DAY = 86400000;
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -39,7 +36,7 @@ after(async () => {
 /** The keys a ProfileView carries now: no access block, nothing about days, ads or invites earned. */
 const PROFILE_KEYS = ['challenges', 'degraded', 'equipped', 'heldXp', 'into', 'kind', 'level', 'loadoutSlots', 'loadouts', 'mastery', 'name', 'need', 'nextTier', 'owned', 'referral', 'stats', 'streak', 'supporter', 'tier', 'xp'];
 
-test('free: on a server with accounts, a guest that has played many matches with people and an account whose old 30 days ran out both lean', needsSim, async () => {
+test('free: on a server with accounts, a guest that has played many matches with people and an account whose old 30 days ran out both lean', async () => {
   const t = await testAccounts();
   // startServer wires the accounts into the match exactly as production does.
   const server = await startServer({ port: 0, quiet: true, distDir: dist, accounts: t.accounts });

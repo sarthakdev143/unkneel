@@ -7,7 +7,6 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { initMaps, loadMap } from '../shared/maps/index.js';
-import { simStatus } from '../shared/simStatus.js';
 
 let runMatch = null;
 let why = '';
@@ -17,8 +16,6 @@ try {
 } catch (err) {
   why = `server/match.js not usable yet (${String((err && err.message) || err).split('\n')[0]})`;
 }
-const status = simStatus();
-const skip = !runMatch ? why : !status.all ? `shared/sim placeholders: ${status.placeholders.join(', ')}` : false;
 
 let mapDef;
 /** @type {Record<string, any>} */
@@ -47,7 +44,7 @@ function assertHealthy(r, label) {
   assert.ok(r.planner.failed <= r.planner.solved * 0.05, `${label}: few route requests failed (${r.planner.failed} of ${r.planner.solved})`);
 }
 
-test('eight regular bots, team deathmatch: a healthy two minutes', { skip }, async () => {
+test('eight regular bots, team deathmatch: a healthy two minutes', async () => {
   const r = await run('tdm', { coldNav: true });
   assertHealthy(r, 'TDM');
   assert.ok(r.navReadyTick > 0, 'the nav grid was built during the match, by the brains, a slice a tick');
@@ -59,12 +56,12 @@ test('eight regular bots, team deathmatch: a healthy two minutes', { skip }, asy
   assert.ok(Object.keys(r.weapons).length >= 5, `weapons fired: ${Object.keys(r.weapons).join(', ')}`);
 });
 
-test('eight regular bots, free-for-all: a healthy two minutes', { skip }, async () => {
+test('eight regular bots, free-for-all: a healthy two minutes', async () => {
   const r = await run('ffa', { mode: 'ffa', seed: 2 });
   assertHealthy(r, 'FFA');
 });
 
-test('difficulties feel different: recruits miss more than veterans, and kill more slowly', { skip }, async () => {
+test('difficulties feel different: recruits miss more than veterans, and kill more slowly', async () => {
   const recruit = await run('recruit', { difficulty: 'recruit', seed: 3 });
   const veteran = await run('veteran', { difficulty: 'veteran', seed: 3 });
   assertHealthy(recruit, 'recruit');
@@ -75,7 +72,7 @@ test('difficulties feel different: recruits miss more than veterans, and kill mo
   assert.ok(recruit.killsPerMinute < veteran.killsPerMinute, `recruits ${recruit.killsPerMinute}, veterans ${veteran.killsPerMinute} kills a minute`);
 });
 
-test('twelve bots (a full room) stay inside the time budget', { skip }, async () => {
+test('twelve bots (a full room) stay inside the time budget', async () => {
   const r = await run('full', { bots: 12, seed: 4, minutes: 1 });
   assertHealthy(r, 'twelve bots');
   // The match step itself: the contract allows 2 ms for twelve players on a mid-range CPU.

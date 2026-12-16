@@ -6,15 +6,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { createEnvironment } from '../client/src/world/index.js';
 import { meshStaticWorld } from '../client/src/world/staticWorld.js';
 import { createSlicer } from '../client/src/world/util.js';
 import { BACKDROP_RENDER_ORDER } from '../client/src/world/backdrop.js';
 
-const world = simStatus().world;
-const SKIP_WORLD = world ? false : 'shared/sim/world.js is a placeholder';
 
 async function make(ctx = {}) {
   const errors = [];
@@ -56,7 +53,7 @@ test('a newer buildMap supersedes one in flight', async () => {
   assert.equal(env.current, null);
 });
 
-test('buildMap reports labelled progress and a complete handle', { skip: SKIP_WORLD }, async () => {
+test('buildMap reports labelled progress and a complete handle', async () => {
   const mapDef = await loadMap('testrange');
   const { env, errors } = await make({ world: createWorld(mapDef), mapDef });
   const labels = [];

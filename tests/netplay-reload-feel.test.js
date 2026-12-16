@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WEAPONS } from '../shared/weapons.js';
 import { BUTTON, DT, RELOAD } from '../shared/constants.js';
-import { simStatus } from '../shared/simStatus.js';
 import { createWorld } from '../shared/sim/world.js';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
@@ -17,7 +16,6 @@ import { reloadPlan } from '../client/src/view/reloads.js';
 import { cylinderBeats } from '../client/src/view/reloadsHand.js';
 
 const DEG = 180 / Math.PI;
-const skip = simStatus().weapons ? false : 'weapon sim is a placeholder';
 
 function pad() {
   const b = new MapBuilder({ id: 'rf_pad', name: 'Pad', blurb: 'Flat pad for the reload feel tests.' });
@@ -119,7 +117,7 @@ function run(id, empty, mode = 'first') {
   return { fired, insert, start };
 }
 
-test('reload feel: the seat lands on the sim\'s insert tick, each beat once; nothing in third person', { skip }, () => {
+test('reload feel: the seat lands on the sim\'s insert tick, each beat once; nothing in third person', () => {
   for (const id of ['p9', 'judge']) {
     for (const empty of [false, true]) {
       const name = `${id} ${empty ? 'empty' : 'tactical'}`;

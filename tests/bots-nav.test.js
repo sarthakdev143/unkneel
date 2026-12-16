@@ -5,7 +5,6 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { initMaps, loadMap } from '../shared/maps/index.js';
-import { simStatus } from '../shared/simStatus.js';
 import { createWorld } from '../shared/sim/world.js';
 import { buildReachGrid, spawnReachability } from '../shared/maps/reach.js';
 import { MOVE } from '../shared/constants.js';
@@ -16,8 +15,6 @@ import { Planner, createJob, JOB, FAIL_NAMES } from '../server/bots/nav/planner.
 import { NODE, WALK_DY, storeyOf } from '../server/bots/nav/grid.js';
 import { WP, WAYPOINT_MAX } from '../server/bots/nav/smooth.js';
 
-const status = simStatus();
-const skip = status.world ? false : 'shared/sim/world.js is a placeholder';
 
 let mapDef;
 let world;
@@ -60,7 +57,6 @@ before(async () => {
   await initMaps({ build: true });
   mapDef = await loadMap('testrange');
   world = createWorld(mapDef);
-  if (skip) return;
   const mine = buildAll();
   grid = mine.grid;
   slices = mine.slices;
@@ -73,7 +69,7 @@ test('callsigns: at least 32, 3-12 characters, unique', () => {
   for (const name of BOT_NAMES) assert.match(name, /^[A-Za-z][A-Za-z ]{2,11}$/);
 });
 
-test('reach model: the grid is shared/maps/reach.js node for node and flood for flood', { skip }, () => {
+test('reach model: the grid is shared/maps/reach.js node for node and flood for flood', () => {
   const reach = buildReachGrid(mapDef);
   assert.equal(bare.nodeCount, reach.nodeCount);
   for (let i = 0; i < reach.nodeCount; i++) {
@@ -93,7 +89,7 @@ test('reach model: the grid is shared/maps/reach.js node for node and flood for 
   assert.equal(diff, 0, 'the same nodes are reachable from the first spawn');
 });
 
-test('bots model: nodes are the reach nodes; it only takes moves away, never adds one', { skip }, () => {
+test('bots model: nodes are the reach nodes; it only takes moves away, never adds one', () => {
   assert.equal(grid.nodeCount, bare.nodeCount);
   let removed = 0;
   let total = 0;
@@ -115,7 +111,7 @@ test('bots model: nodes are the reach nodes; it only takes moves away, never add
   assert.ok(removed > 0 && removed < total * 0.12, `the simulation rules remove some moves, but few (${removed} of ${total})`);
 });
 
-test('every spawn is on the main component and every spawn pair has a route, as spawnReachability says', { skip }, () => {
+test('every spawn is on the main component and every spawn pair has a route, as spawnReachability says', () => {
   const reach = spawnReachability(mapDef);
   assert.equal(reach.ok, true, 'reach.js: every spawn reaches every other');
   const spawns = allSpawns();
@@ -145,7 +141,7 @@ test('every spawn is on the main component and every spawn pair has a route, as 
   assert.equal(routes, nodes.length * (nodes.length - 1));
 });
 
-test('routes: finite waypoints, legs flagged for what they need, upper floor reached by walking', { skip }, () => {
+test('routes: finite waypoints, legs flagged for what they need, upper floor reached by walking', () => {
   assert.ok(grid.upperClusters.length > 0, 'the test range has an upper floor the bots can reach');
   const planner = new Planner(grid);
   const job = createJob();
@@ -171,7 +167,7 @@ test('routes: finite waypoints, legs flagged for what they need, upper floor rea
   }
 });
 
-test('route variety: different seeds give different routes between far spawns', { skip }, () => {
+test('route variety: different seeds give different routes between far spawns', () => {
   const planner = new Planner(grid);
   const a = mapDef.spawns.alpha[0];
   const b = mapDef.spawns.bravo[mapDef.spawns.bravo.length - 1];
@@ -201,7 +197,7 @@ test('route variety: different seeds give different routes between far spawns', 
   assert.deepEqual(Array.from(one.wNode.subarray(0, one.count)), Array.from(two.wNode.subarray(0, two.count)));
 });
 
-test('planning is time-sliced: a request pumped a few units at a time ends in the same route', { skip }, () => {
+test('planning is time-sliced: a request pumped a few units at a time ends in the same route', () => {
   const planner = new Planner(grid);
   const a = mapDef.spawns.alpha[1];
   const b = mapDef.spawns.bravo[2];
@@ -231,7 +227,7 @@ test('planning is time-sliced: a request pumped a few units at a time ends in th
   assert.ok(planner.solveNow(whole));
 });
 
-test('clearance: nodes against walls and ledges have none, and routes keep to the roomy cells where they can', { skip }, () => {
+test('clearance: nodes against walls and ledges have none, and routes keep to the roomy cells where they can', () => {
   let walled = 0;
   let roomy = 0;
   for (let a = 0; a < grid.nodeCount; a++) {
@@ -254,7 +250,7 @@ test('clearance: nodes against walls and ledges have none, and routes keep to th
   assert.ok(tight / planner.pathLen < 0.15, `a cross-map path hugs a wall on few of its cells (${tight} of ${planner.pathLen})`);
 });
 
-test('simulation rules: no walking along thin tops, no jump into a crouch space, crouch nodes are reachable crouched', { skip }, () => {
+test('simulation rules: no walking along thin tops, no jump into a crouch space, crouch nodes are reachable crouched', () => {
   let thinWalks = 0;
   let badJumps = 0;
   for (let a = 0; a < grid.nodeCount; a++) {
@@ -270,7 +266,7 @@ test('simulation rules: no walking along thin tops, no jump into a crouch space,
   assert.equal(badJumps, 0);
 });
 
-test('the build is sliced, cached per map, and prepareBots only starts it', { skip }, async () => {
+test('the build is sliced, cached per map, and prepareBots only starts it', async () => {
   assert.ok(slices > 5, `the test range takes several slices of ${SLICE_MS} ms (${slices})`);
   const api = { world, mapDef };
   // The contract gives prepareBots 2 ms. Take the best of a few cold calls: the machine may be busy.

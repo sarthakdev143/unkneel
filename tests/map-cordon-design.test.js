@@ -8,16 +8,13 @@ import assert from 'node:assert/strict';
 import { build, COVER, LANES } from '../shared/maps/cordon.js';
 import { buildReachGrid } from '../shared/maps/reach.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 import { PROPS } from '../shared/props.js';
 import { SOLID, RAY, MOVE, MAP_MAX_LIGHTS } from '../shared/constants.js';
 
 const def = build();
 const grid = buildReachGrid(def);
 const EYE = 1.62;
-const sim = simStatus();
-const needWorld = sim.world ? false : `shared/sim/world.js is a placeholder (${sim.placeholders.join(', ')})`;
-const world = sim.world ? createWorld(def) : null;
+const world = createWorld(def);
 const root = grid.nodeAt(def.spawns.alpha[0].x, 0, def.spawns.alpha[0].z);
 const reach = grid.flood(root);
 const back = grid.flood(root, true);
@@ -35,7 +32,7 @@ const CLASS = { kneel: [0.8, 1.0], hide: [1.2, 1.42], full: [1.6, Infinity] };
 /** Longest standing sight line a lane may hold (the brief: "at most about 60 m"). */
 const LANE_SIGHT_MAX = 60;
 
-test('the three lanes have the planned widths: alley 8 m, street 18 m, courtyard 16 m', { skip: needWorld }, () => {
+test('the three lanes have the planned widths: alley 8 m, street 18 m, courtyard 16 m', () => {
   const hit = createRayHit();
   const want = { alley: 8, street: 18, courtyard: 16 };
   for (const [lane, [z0, z1]] of Object.entries(LANES)) {
@@ -74,7 +71,7 @@ test('every piece of cover the brief places has its crouch height', () => {
   }
 });
 
-test(`no standing sight line in a lane is longer than ${LANE_SIGHT_MAX} m`, { skip: needWorld }, (t) => {
+test(`no standing sight line in a lane is longer than ${LANE_SIGHT_MAX} m`, (t) => {
   for (const [lane, [z0, z1]] of Object.entries(LANES)) {
     const pts = [];
     for (let x = -36.5; x <= 36.5; x += 1) {
@@ -166,7 +163,7 @@ test('the links between the lanes: garage passes, the corner shop, the laundroma
   assert.ok(dist([-2.2, 0, 4.5], [0, 0, 17.5]) < 18, 'arch: street to courtyard');
 });
 
-test('the raised places at +3.2: the fire escape over the alley and the clinic over the street', { skip: needWorld }, () => {
+test('the raised places at +3.2: the fire escape over the alley and the clinic over the street', () => {
   for (const sx of [1, -1]) {
     const escape = def.props.find((p) => p.type === 'kit_fire_escape' && Math.sign(p.x) === -sx);
     assert.ok(escape, 'the CC0 fire-escape landing');
@@ -197,7 +194,7 @@ test('the raised places at +3.2: the fire escape over the alley and the clinic o
   }
 });
 
-test('spawns: three groups a team behind the gate baffles, one per lane exit; none sees an enemy spawn or far into a lane', { skip: needWorld }, (t) => {
+test('spawns: three groups a team behind the gate baffles, one per lane exit; none sees an enemy spawn or far into a lane', (t) => {
   for (const team of ['alpha', 'bravo']) {
     const list = def.spawns[team];
     const groups = Object.entries(LANES).map(([lane, [z0, z1]]) => [lane, list.filter((s) => s.z >= z0 - 1 && s.z <= z1 + 1).length]);

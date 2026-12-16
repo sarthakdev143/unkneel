@@ -7,7 +7,6 @@ import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { spawnProjectile, applyDamage } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
-import { simStatus } from '../shared/simStatus.js';
 import { PHASE, PREROUND_MS, SPAWN_PROTECTION, RAY, BUTTON, PROTOCOL_VERSION, LAG_COMP_MAX_MS, ZONE } from '../shared/constants.js';
 import { packEvent, unpackEvent, EVENT_WIRE } from '../shared/protocol.js';
 import { eyeHeight, chestHeight } from '../shared/pose.js';
@@ -17,8 +16,6 @@ before(async () => {
   await initMaps({ build: true });
 });
 
-const status = simStatus();
-const needsSim = { skip: status.all ? false : `shared/sim placeholders: ${status.placeholders.join(', ')}` };
 const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
 
 function live(opts) {
@@ -75,7 +72,7 @@ test('PROTOCOL 20: the kill ends in lag, and keeps it across the wire', () => {
   assert.equal(back[0].headshot, true);
 });
 
-test('a human\'s hitscan kill carries its rewind (match.time - rewind), bounded by measured RTT + allowance', needsSim, () => {
+test('a human\'s hitscan kill carries its rewind (match.time - rewind), bounded by measured RTT + allowance', () => {
   for (const behind of [150, 900]) {
     const h = live({ humans: 2 });
     const [a, b] = h.clients;
@@ -99,7 +96,7 @@ test('a human\'s hitscan kill carries its rewind (match.time - rewind), bounded 
   }
 });
 
-test('a frag kill in the same tick as a human\'s rewound shot carries lag 0; so does a fall', needsSim, () => {
+test('a frag kill in the same tick as a human\'s rewound shot carries lag 0; so does a fall', () => {
   const h = live({ humans: 3 });
   const [a, b, c] = h.clients;
   const match = h.match;
@@ -135,7 +132,7 @@ test('a frag kill in the same tick as a human\'s rewound shot carries lag 0; so 
   assert.equal(fall.lag, 0);
 });
 
-test('bots shoot at what is there now: their kills carry lag 0', needsSim, () => {
+test('bots shoot at what is there now: their kills carry lag 0', () => {
   const h = live({ humans: 1, settings: { botCount: 3 } });
   const match = h.match;
   // Bots' rewind is the present (6.4): a kill made in runCmd by a brain carries 0.

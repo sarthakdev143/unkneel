@@ -21,11 +21,8 @@ import { EV, createEventBus } from '../shared/events.js';
 import { BUTTON, TICK_MS } from '../shared/constants.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 
 const { GUN_FEELS, GUN_FEEL_DEFAULT, HEAVY_STIFF, HEAVY_TRACER_PELLETS, isHeavy } = gunFeel;
-const sim = simStatus();
-const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The five guns Heavy changes (the brief's measured six minus Hammer, the control case). */
 const FIVE = ['kr7', 'vesper', 'p9', 'judge', 'warden'];
@@ -263,7 +260,7 @@ const RIFLE = [
   { n: 40 },
 ];
 
-test('bullets: the same inputs send the same bytes and make the same prediction, server state and bullets in both feels, flipped mid-burst', { skip: needSim }, () => {
+test('bullets: the same inputs send the same bytes and make the same prediction, server state and bullets in both feels, flipped mid-burst', () => {
   const current = play(RIFLE, () => 'current');
   const heavy = play(RIFLE, () => 'heavy');
   const flipped = play(RIFLE, (i) => (Math.floor(i / 9) % 2 ? 'heavy' : 'current'));

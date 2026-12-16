@@ -82,6 +82,10 @@
 // at 37 and team voice's VOICE_KINDS / VOICE_PEER_CAP and the 8192 frame cap at 38, all in BUILD_ID);
 // rewritten with KNIFE_GOLDEN=write, every stream hash, the melee numbers and the events came out as
 // before (leaf-diff: buildId alone; the cam kept as main's snapshot).
+// 2026-12-16 (Tier 5, knifeOld deleted): `buildId` only again, for the new shared constants of
+// Waves 2-3 (demolitionSiteIndex's helpers in shared/constants, in BUILD_ID); rewritten with
+// KNIFE_GOLDEN=write, every stream hash, the melee numbers and the events came out as before
+// (leaf-diff: buildId alone; the cam kept as main's snapshot).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -101,10 +105,7 @@ import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createSimOut, resetSimOut } from '../shared/playerState.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const sim = simStatus();
-const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 const GOLDEN = fileURLToPath(new URL('./support/knife-identity.golden.json', import.meta.url));
 /** The commit the golden was written on: main before the knife feel pass. */
 const MAIN = '2120635';
@@ -305,7 +306,7 @@ function digest(r) {
 let run = null;
 const once = () => (run ||= play());
 
-test('knife identity: the run swings, hits, kills and back-stabs (the script does what it says)', { skip: needSim }, () => {
+test('knife identity: the run swings, hits, kills and back-stabs (the script does what it says)', () => {
   const r = once();
   const ev = knifeEvents(r);
   const melee = ev.filter((e) => e.type === 'melee' && e.id === 1);
@@ -324,7 +325,7 @@ test('knife identity: the run swings, hits, kills and back-stabs (the script doe
   assert.ok(r.deltas > 100, `${r.deltas} snapshots went as deltas`);
 });
 
-test('knife identity: the bytes sent, the aim, the prediction, the server\'s state and every strike are main\'s', { skip: needSim }, () => {
+test('knife identity: the bytes sent, the aim, the prediction, the server\'s state and every strike are main\'s', () => {
   const r = once();
   const got = {
     main: MAIN,
@@ -375,7 +376,7 @@ test('knife identity: the bytes sent, the aim, the prediction, the server\'s sta
   assert.ok(firstCam >= 0 && firstCam * CHUNK < 120, `the camera differs from the first swings on (chunk ${firstCam})`);
 });
 
-test('knife identity: the same run twice in one process is the same (the hashes see only the inputs)', { skip: needSim }, () => {
+test('knife identity: the same run twice in one process is the same (the hashes see only the inputs)', () => {
   const a = once();
   const b = play();
   assert.deepEqual(digest(b), digest(a));

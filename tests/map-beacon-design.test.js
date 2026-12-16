@@ -9,15 +9,12 @@ import assert from 'node:assert/strict';
 import { build, HEAD, LEVEL, CLIFF, TOWER, HOUSE, BOAT, COURT, TRENCH, LANES } from '../shared/maps/beacon.js';
 import { buildReachGrid } from '../shared/maps/reach.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 import { MOVE, RAY, MAP_ACTIVE_LIGHTS, MAP_MAX_LIGHTS } from '../shared/constants.js';
 
 const def = build();
 const grid = buildReachGrid(def);
 const worldSolids = def.solids.slice(0, def.worldSolidCount);
-const sim = simStatus();
-const needWorld = sim.world ? false : `shared/sim/world.js is a placeholder (${sim.placeholders.join(', ')})`;
-const world = sim.world ? createWorld(def) : null;
+const world = createWorld(def);
 const hit = createRayHit();
 const EYE = 1.62;
 const DEG = Math.PI / 180;
@@ -215,7 +212,7 @@ test('the teams start at opposite ends of the site, each behind its own cover', 
   assert.ok(def.spawns.ffa.some((s) => s.y < -4), 'a spawn on the rock shelf');
 });
 
-test('no spawn faces a wall: the way out or the fight is in front of every man', { skip: needWorld }, () => {
+test('no spawn faces a wall: the way out or the fight is in front of every man', () => {
   const walled = [];
   for (const team of ['alpha', 'bravo', 'ffa']) {
     def.spawns[team].forEach((sp, i) => {

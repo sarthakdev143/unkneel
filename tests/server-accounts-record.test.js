@@ -11,7 +11,6 @@ import { resolveShot } from '../server/combat.js';
 import { killPlayer, logDamage } from '../server/scoring.js';
 import { buildMatchReport } from '../server/matchReport.js';
 import { initMaps } from '../shared/maps/index.js';
-import { simStatus } from '../shared/simStatus.js';
 import { PHASE, PREROUND_MS, SPAWN_PROTECTION, BUTTON, RAY, TEAM } from '../shared/constants.js';
 import { S2C } from '../shared/protocol.js';
 import { WEAPONS } from '../shared/weapons.js';
@@ -24,7 +23,6 @@ before(async () => {
   await initMaps({ build: true });
 });
 
-const needsSim = { skip: simStatus().all ? false : 'shared/sim placeholders' };
 const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -88,7 +86,7 @@ function shotAt(shooter, tx, ty, tz, weapon, seq) {
   };
 }
 
-test('tally: shots count trigger pulls, shotsHit counts shots that damaged anyone (a shotgun with 3 pellets on target is one hit), killsBy counts the cause', needsSim, async () => {
+test('tally: shots count trigger pulls, shotsHit counts shots that damaged anyone (a shotgun with 3 pellets on target is one hit), killsBy counts the cause', async () => {
   const { h } = await setup();
   const [a, b] = h.clients;
   const shooter = h.player(a);

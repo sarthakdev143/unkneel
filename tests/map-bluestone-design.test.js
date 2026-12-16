@@ -9,16 +9,13 @@ import { PROPS } from '../shared/props.js';
 import { SURFACES } from '../shared/materials.js';
 import { buildReachGrid } from '../shared/maps/reach.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 import { SOLID, RAY, MOVE } from '../shared/constants.js';
 
 const def = build();
 const grid = buildReachGrid(def);
 const EYE = MOVE.EYE_STAND;
 const KNEEL = MOVE.EYE_CROUCH;
-const sim = simStatus();
-const needWorld = sim.world ? false : `shared/sim/world.js is a placeholder (${sim.placeholders.join(', ')})`;
-const world = sim.world ? createWorld(def) : null;
+const world = createWorld(def);
 
 const root = grid.nodeAt(def.spawns.alpha[0].x, def.spawns.alpha[0].y, def.spawns.alpha[0].z);
 const reach = grid.flood(root);
@@ -202,7 +199,7 @@ test('a crouched player against a kerb shoots down into the tier below; no berm 
   assert.deepEqual(berms.map((s) => `${s.min} .. ${s.max}`), []);
 });
 
-test('K1, a crouched player on the bench 1 kerb shoots a pit target 11 m away', { skip: needWorld }, () => {
+test('K1, a crouched player on the bench 1 kerb shoots a pit target 11 m away', () => {
   const eye = [-22, T1 + KNEEL, BENCH1_Z + KERB_T + MOVE.HULL_HALF];
   const target = [-16.8, 1.2, -0.4];
   assert.ok(world.lineOfSight(eye[0], eye[1], eye[2], target[0], target[1], target[2], RAY.BULLET), 'over the kerb');
@@ -264,7 +261,7 @@ test('nothing tall is stood on: stacks, the plant, the crane and the kit props u
   assert.deepEqual([...new Set(perched)].slice(0, 6), []);
 });
 
-test('sight lines: no more than 60 m inside a lane, about 60 m across the tiers (standing eyes, every 2 m)', { skip: needWorld }, () => {
+test('sight lines: no more than 60 m inside a lane, about 60 m across the tiers (standing eyes, every 2 m)', () => {
   const STEP = 2;
   const pts = [];
   const seen = new Set();
@@ -308,7 +305,7 @@ test('sight lines: no more than 60 m inside a lane, about 60 m across the tiers 
   assert.ok(longest[0] <= 62, `${longest[0].toFixed(1)} m from ${longest[1]} to ${longest[2]}`);
 });
 
-test('the crane beams stand across the eye of a crouching or standing player on a +6.4 tier, from the rim lip to bench 2', { skip: needWorld }, () => {
+test('the crane beams stand across the eye of a crouching or standing player on a +6.4 tier, from the rim lip to bench 2', () => {
   // The girder of each: an I-section, flanges and web, solid from its foot to its top over the whole span.
   for (const side of [-1, 1]) {
     const parts = def.solids.filter((s) => s.kind === 'block' && s.prop < 0 && Math.abs((s.min[0] + s.max[0]) / 2 - side * Math.abs(CRANE_X)) < 0.01 && s.min[1] >= CRANE_Y[0] - 1e-6 && s.max[1] <= CRANE_Y[1] + 1e-6 && s.max[2] - s.min[2] > 30);
@@ -326,7 +323,7 @@ test('the crane beams stand across the eye of a crouching or standing player on 
   assert.ok(world.lineOfSight(CRANE_X + 4, T2 + KNEEL, RIM_Z - 0.65, CRANE_X - 2, 1.2, RIM_Z + 8, RAY.BULLET), 'from the rim lip down past the crane');
 });
 
-test('spawns: none sees an enemy spawn or far into a lane, and none faces a spawn an enemy may take', { skip: needWorld }, () => {
+test('spawns: none sees an enemy spawn or far into a lane, and none faces a spawn an enemy may take', () => {
   const los = (a, b, h) => world.lineOfSight(a.x, a.y + EYE, a.z, b[0], b[1] + h, b[2], RAY.BULLET);
   for (const a of def.spawns.alpha) {
     for (const c of def.spawns.bravo) assert.ok(!los(a, [c.x, c.y, c.z], EYE), `spawn ${[a.x, a.z]} sees spawn ${[c.x, c.z]}`);

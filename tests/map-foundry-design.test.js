@@ -8,15 +8,12 @@ import assert from 'node:assert/strict';
 import { build, HALL, PIT, KERB, BRIDGE, CENTRE_LINE, ANNEXE, SIDING, BANK, SLAG, LOT } from '../shared/maps/foundry.js';
 import { buildReachGrid } from '../shared/maps/reach.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 import { MOVE, RAY } from '../shared/constants.js';
 
 const def = build();
 const grid = buildReachGrid(def);
 const EYE = 1.62;
-const sim = simStatus();
-const needWorld = sim.world ? false : `shared/sim/world.js is a placeholder (${sim.placeholders.join(', ')})`;
-const world = sim.world ? createWorld(def) : null;
+const world = createWorld(def);
 const nodeOf = (p) => grid.nodeAt(p[0], p[1], p[2], 0.5);
 const worldSolids = def.solids.slice(0, def.worldSolidCount);
 
@@ -151,7 +148,7 @@ test('the two catwalk bridges are the only way over the well, and the well is en
   assert.equal(fromBravo[floorNode], -1, 'nor from the other side');
 });
 
-test('the central line is broken at floor level and open from the bridge', { skip: needWorld }, () => {
+test('the central line is broken at floor level and open from the bridge', () => {
   const los = (a, b) => world.lineOfSight(a[0], a[1], a[2], b[0], b[1], b[2], RAY.BULLET);
   // Across the well, and nothing else: the kerb is what breaks the line.
   assert.ok(!los([-4.5, EYE, 0], [4.5, EYE, 0]), 'a standing man cannot see across the well');

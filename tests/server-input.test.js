@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { applyDamage } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
-import { simStatus } from '../shared/simStatus.js';
 import { C2S } from '../shared/protocol.js';
 import {
   PHASE, BUTTON, ZONE, EQUIP_PHASE, PREROUND_MS, RESPAWN_DELAY, SPAWN_PROTECTION, TICK_MS, CMD_QUEUE_MAX, CMD_CREDIT_PER_TICK,
@@ -18,8 +17,6 @@ before(async () => {
   await initMaps({ build: true });
 });
 
-const status = simStatus();
-const needsSim = { skip: status.all ? false : `shared/sim placeholders: ${status.placeholders.join(', ')}` };
 const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
 
 function live(loadout, settings = {}) {
@@ -47,7 +44,7 @@ function hitch(h, c, ticks = 3) {
   c.sending = true;
 }
 
-test('a 3-tick starve with FIRE held on a semi-automatic causes no second shot', needsSim, () => {
+test('a 3-tick starve with FIRE held on a semi-automatic causes no second shot', () => {
   const h = live({ primary: 'warden', secondary: 'p9', tactical: 'flash' });
   const [a, b] = h.clients;
   assert.equal(WEAPONS[a.self.weapons[0]].fireMode, 'semi');
@@ -72,7 +69,7 @@ test('a 3-tick starve with FIRE held on a semi-automatic causes no second shot',
   assert.equal(shots(), 2);
 });
 
-test('auto-reload: the server reloads a magazine emptied with FIRE held without the trigger being let go, and a held automatic fires again after it', needsSim, () => {
+test('auto-reload: the server reloads a magazine emptied with FIRE held without the trigger being let go, and a held automatic fires again after it', () => {
   for (const primary of ['warden', 'kr7']) {
     const h = live({ primary, secondary: 'p9', tactical: 'flash' });
     const [a, b] = h.clients;
@@ -97,7 +94,7 @@ test('auto-reload: the server reloads a magazine emptied with FIRE held without 
   }
 });
 
-test('a 3-tick starve while cooking a grenade does not throw it, and ADS stays up', needsSim, () => {
+test('a 3-tick starve while cooking a grenade does not throw it, and ADS stays up', () => {
   const h = live();
   const [a, b] = h.clients;
   b.events.length = 0;
@@ -133,7 +130,7 @@ test('a 3-tick starve while cooking a grenade does not throw it, and ADS stays u
   }
 });
 
-test('180 cmds a second are simulated at no more than 1.05 steps per tick', needsSim, () => {
+test('180 cmds a second are simulated at no more than 1.05 steps per tick', () => {
   const h = live();
   const [a] = h.clients;
   const p = h.player(a);
@@ -196,7 +193,7 @@ test('a sequence gap is refused and never re-based, duplicates are ignored, bad 
   assert.equal(MAX_CMDS_PER_MESSAGE, 8);
 });
 
-test('a stalled client coasts: the body stops, spawn protection runs out, nothing is acknowledged', needsSim, () => {
+test('a stalled client coasts: the body stops, spawn protection runs out, nothing is acknowledged', () => {
   // A still bot on each side: the death must not wipe ALPHA, or the round would end and the break
   // would bring the player back before its own respawn (6.8).
   const h = createHarness({ humans: 2, settings: { botCount: 2 } });
@@ -230,7 +227,7 @@ test('a stalled client coasts: the body stops, spawn protection runs out, nothin
   assert.ok(a.seq - a.ack <= 2);
 });
 
-test('dying on the secondary: the respawn draws the primary once, with no weapon switch in the first second', needsSim, () => {
+test('dying on the secondary: the respawn draws the primary once, with no weapon switch in the first second', () => {
   // A still bot on each side: the death must not wipe ALPHA, or the round would end and the break
   // would bring the player back before its own respawn (6.8).
   const h = live(null, { botCount: 2 });
@@ -261,7 +258,7 @@ test('dying on the secondary: the respawn draws the primary once, with no weapon
   assert.equal(timer, 0);
 });
 
-test('a client predicting with the shared sim agrees with every acknowledged state, through jitter and hitches', needsSim, async () => {
+test('a client predicting with the shared sim agrees with every acknowledged state, through jitter and hitches', async () => {
   const { createWorld } = await import('../shared/sim/world.js');
   const { stepPlayer } = await import('../shared/sim/playerSim.js');
   const { clonePlayerState, playerStatesEqual, createSimOut, resetSimOut, PLAYER_STATE_FIELDS } = await import('../shared/playerState.js');

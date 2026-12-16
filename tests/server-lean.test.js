@@ -5,12 +5,9 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { initMaps } from '../shared/maps/index.js';
-import { simStatus } from '../shared/simStatus.js';
 import { BUTTON, LEAN_BUTTONS, PHASE, PREROUND_MS, SPAWN_PROTECTION } from '../shared/constants.js';
 import { S2C, decode } from '../shared/protocol.js';
 
-const status = simStatus();
-const needsSim = { skip: status.all ? false : `shared/sim placeholders: ${status.placeholders.join(', ')}` };
 const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
 
 before(async () => {
@@ -25,7 +22,7 @@ function live() {
   return h;
 }
 
-test('lean: every human leans with the bits it sends, and a held lean key blocks its sprint', needsSim, () => {
+test('lean: every human leans with the bits it sends, and a held lean key blocks its sprint', () => {
   const h = live();
   const [a, b] = h.clients;
   a.buttons = BUTTON.LEAN_RIGHT;
@@ -38,14 +35,14 @@ test('lean: every human leans with the bits it sends, and a held lean key blocks
   assert.equal(sb.prevButtons & LEAN_BUTTONS, BUTTON.LEAN_LEFT, 'the sim saw the bits as sent');
 });
 
-test('lean: roomState carries no lean flag', needsSim, () => {
+test('lean: roomState carries no lean flag', () => {
   const h = live();
   const frames = h.clients[0].conn.frames.map(decode).filter((m) => m && m.t === S2C.ROOM_STATE);
   assert.ok(frames.length > 0);
   for (const m of frames) assert.deepEqual(Object.keys(m).sort(), ['room', 't', 'you']);
 });
 
-test('lean: held lean keys are not fresh input on every tick (the AFK clock sees a steady hand)', needsSim, () => {
+test('lean: held lean keys are not fresh input on every tick (the AFK clock sees a steady hand)', () => {
   const h = live();
   const [a] = h.clients;
   a.buttons = BUTTON.LEAN_RIGHT;
@@ -56,7 +53,7 @@ test('lean: held lean keys are not fresh input on every tick (the AFK clock sees
   assert.equal(h.player(a).state.lean, 1);
 });
 
-test('lean: a mid-match joiner leans from its first live ticks', needsSim, () => {
+test('lean: a mid-match joiner leans from its first live ticks', () => {
   const h = live();
   const c = h.join('Late One');
   h.runUntil(() => !!h.player(c)?.state.alive && h.player(c).state.spawnProt === 0, 10);

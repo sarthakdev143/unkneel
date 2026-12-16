@@ -14,10 +14,7 @@ import { TEAM, TICK_MS, BUTTON, ERR, RAY } from '../shared/constants.js';
 import { yawFromDir, pitchFromDir } from '../shared/math.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const sim = simStatus();
-const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 let mapDef = null;
@@ -78,7 +75,7 @@ function onlinePage(gameOpts) {
   return { server, link, h, game, frame, run, openTraining, leaveTraining, untilLoading, sent, polled: () => polled };
 }
 
-test('Training in the page: start, stop, start again; each session its own authority, nothing of it left behind', { skip: needSim }, async () => {
+test('Training in the page: start, stop, start again; each session its own authority, nothing of it left behind', async () => {
   const p = onlinePage();
   const { h, game } = p;
   p.openTraining();
@@ -123,7 +120,7 @@ test('Training in the page: start, stop, start again; each session its own autho
   assert.equal(h.errors.length, 0, h.errors.map((e) => e.err?.stack || e.err).join('\n'));
 });
 
-test('Training left mid-load: before its chunk lands nothing is fabricated; during the loading screen it closes; the next start is whole', { skip: needSim }, async () => {
+test('Training left mid-load: before its chunk lands nothing is fabricated; during the loading screen it closes; the next start is whole', async () => {
   const p = onlinePage();
   const { h, game } = p;
   // Pressed and left at once (the chunk, loadMap and the knife targets' chunk still on their way).
@@ -167,7 +164,7 @@ test('Training left mid-load: before its chunk lands nothing is fabricated; duri
   assert.equal(h.errors.length, 0);
 });
 
-test('Training left while its authority starts (its map and the knife targets chunk on their way): that authority never fabricates its room', { skip: needSim }, async () => {
+test('Training left while its authority starts (its map and the knife targets chunk on their way): that authority never fabricates its room', async () => {
   let made = 0;
   let leave = null;
   const p = onlinePage({
@@ -200,7 +197,7 @@ test('Training left while its authority starts (its map and the knife targets ch
 });
 
 
-test('Training: a car on the range is shot until it goes up (this authority keeps its own hit points, 6.4b)', { skip: needSim }, async () => {
+test('Training: a car on the range is shot until it goes up (this authority keeps its own hit points, 6.4b)', async () => {
   const p = onlinePage();
   const { h, game } = p;
   p.openTraining();
@@ -242,7 +239,7 @@ test('Training: a car on the range is shot until it goes up (this authority keep
   assert.equal(world.overlapBox(...box(at.x, at.y, at.z), RAY.PLAYER), true, 'but the wreck is still cover');
   assert.equal(h.errors.length, 0, 'no page error');
 });
-test('Training then PLAY: the online match is the server\'s again (LOADED sent, input sent, no targets, no local resolution)', { skip: needSim }, async () => {
+test('Training then PLAY: the online match is the server\'s again (LOADED sent, input sent, no targets, no local resolution)', async () => {
   const p = onlinePage();
   const { h, game, server, link } = p;
   p.openTraining();
@@ -273,7 +270,7 @@ test('Training then PLAY: the online match is the server\'s again (LOADED sent, 
   assert.equal(h.errors.length, 0);
 });
 
-test('Training while the server speaks: its room and match frames are not Training\'s; the account is still heard; the queue is drained', { skip: needSim }, async () => {
+test('Training while the server speaks: its room and match frames are not Training\'s; the account is still heard; the queue is drained', async () => {
   const p = onlinePage();
   const { h, game, server, link } = p;
   p.openTraining();
@@ -306,7 +303,7 @@ test('Training while the server speaks: its room and match frames are not Traini
   assert.equal(h.errors.length, 0);
 });
 
-test('Training and room requests: one unanswered is cancelled as Training starts; its answer in Training is counted; PLAY afterwards lands in its room', { skip: needSim }, async () => {
+test('Training and room requests: one unanswered is cancelled as Training starts; its answer in Training is counted; PLAY afterwards lands in its room', async () => {
   const p = onlinePage();
   const { h, game, server, link } = p;
   h.events.emit(EV.UI_QUICK_PLAY, { name: 'Tester' });
@@ -333,7 +330,7 @@ test('Training and room requests: one unanswered is cancelled as Training starts
   assert.equal(h.errors.length, 0);
 });
 
-test('Training and a refused request: the refusal of one cancelled as Training began is counted and never said over the range; PLAY afterwards lands', { skip: needSim }, async () => {
+test('Training and a refused request: the refusal of one cancelled as Training began is counted and never said over the range; PLAY afterwards lands', async () => {
   const p = onlinePage();
   const { h, game, server, link } = p;
   h.events.emit(EV.UI_JOIN_ROOM, { name: 'Tester', code: 'ABCDE' });
@@ -354,7 +351,7 @@ test('Training and a refused request: the refusal of one cancelled as Training b
   assert.equal(h.errors.length, 0);
 });
 
-test('Training through a socket reconnect: it plays on; the requests the socket took with it are forgotten; PLAY afterwards lands', { skip: needSim }, async () => {
+test('Training through a socket reconnect: it plays on; the requests the socket took with it are forgotten; PLAY afterwards lands', async () => {
   const p = onlinePage();
   const { h, game, server, link } = p;
   h.events.emit(EV.UI_QUICK_PLAY, { name: 'Tester' });
@@ -381,7 +378,7 @@ test('Training through a socket reconnect: it plays on; the requests the socket 
   assert.equal(h.errors.length, 0);
 });
 
-test('Training that cannot open (its chunk refused): the session ends again, a toast says so, and the next press tries afresh', { skip: needSim }, async () => {
+test('Training that cannot open (its chunk refused): the session ends again, a toast says so, and the next press tries afresh', async () => {
   let refuse = true;
   const p = onlinePage({ loadOffline: () => (refuse ? Promise.reject(new Error('chunk refused')) : import('../client/src/game/offline.js')) });
   const { h, game } = p;

@@ -9,11 +9,9 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import { MAP_IDS, loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 import { createEnvironment } from '../client/src/world/index.js';
 import { SLICE_LIMIT_MS, createSlicer } from '../client/src/world/util.js';
 
-const SKIP_WORLD = simStatus().world ? false : 'shared/sim/world.js is a placeholder';
 const TRIANGLE_BUDGET = 450000;
 const WORLD_DRAWS = 60;
 const DRESSING_DRAWS = 110;
@@ -28,7 +26,7 @@ async function make(ctx = {}) {
   return { env, errors };
 }
 
-test('every map stays inside the triangle and draw-call budgets', { skip: SKIP_WORLD }, async () => {
+test('every map stays inside the triangle and draw-call budgets', async () => {
   const { env, errors } = await make();
   for (const id of MAP_IDS) {
     const mapDef = await loadMap(id);
@@ -47,7 +45,7 @@ test('every map stays inside the triangle and draw-call budgets', { skip: SKIP_W
   env.dispose();
 });
 
-test('buildMap reports a map that draws more than the triangle budget', { skip: SKIP_WORLD }, async () => {
+test('buildMap reports a map that draws more than the triangle budget', async () => {
   const { env, errors } = await make();
   const mapDef = await loadMap('testrange');
   // The same map with its props repeated until it cannot fit.
@@ -94,7 +92,7 @@ test('the slicer accounts for every slice and gives uninterruptible steps one of
   assert.equal(slicer.cancelled, true);
 });
 
-test('a map build never runs longer than 12 ms without yielding', { skip: SKIP_WORLD }, async (t) => {
+test('a map build never runs longer than 12 ms without yielding', async (t) => {
   // Wall-clock: meaningless while the machine is oversubscribed (other test files run beside this one).
   const busy = () => os.loadavg()[0] > os.cpus().length * 0.75;
   if (busy()) return t.skip(`machine load ${os.loadavg()[0].toFixed(1)} on ${os.cpus().length} cores`);

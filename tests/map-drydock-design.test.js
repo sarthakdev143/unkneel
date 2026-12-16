@@ -8,16 +8,13 @@ import assert from 'node:assert/strict';
 import { build, planToWorld, worldToPlan } from '../shared/maps/drydock.js';
 import { buildReachGrid } from '../shared/maps/reach.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 import { SOLID, RAY, MOVE } from '../shared/constants.js';
 
 const def = build();
 const grid = buildReachGrid(def);
 const b = def.bounds;
 const EYE = 1.62;
-const sim = simStatus();
-const needWorld = sim.world ? false : `shared/sim/world.js is a placeholder (${sim.placeholders.join(', ')})`;
-const world = sim.world ? createWorld(def) : null;
+const world = createWorld(def);
 
 /** A plan point [x, y, z] (the coordinates written in drydock.js) in the built, opened-up map. */
 const W = (p) => { const [x, z] = planToWorld(p[0], p[2]); return [x, p[1], z]; };
@@ -199,7 +196,7 @@ test('every strong position has at least two approaches, every interior two entr
   assert.ok(approaches(inPlan(regions.warehouse)).length >= 6, 'the warehouse has three loading doors and doors at both ends');
 });
 
-test('no spawn sees an enemy spawn, and none sees deep into a lane', { skip: needWorld }, () => {
+test('no spawn sees an enemy spawn, and none sees deep into a lane', () => {
   const los = (ax, ay, az, bx, by, bz) => world.lineOfSight(ax, ay, az, bx, by, bz, RAY.BULLET);
   for (const a of def.spawns.alpha) {
     for (const c of def.spawns.bravo) {
@@ -222,7 +219,7 @@ test('no spawn sees an enemy spawn, and none sees deep into a lane', { skip: nee
   assert.ok(deepest < 22, `a spawn sees ${deepest.toFixed(1)} m into a lane`);
 });
 
-test('the quay carries the long sight line; the maze, docks and warehouse stay short', { skip: needWorld }, () => {
+test('the quay carries the long sight line; the maze, docks and warehouse stay short', () => {
   const los = (p, q) => world.lineOfSight(p[0], p[1] + EYE, p[2], q[0], q[1] + EYE, q[2], RAY.BULLET);
   const plos = (p, q) => los(W(p), W(q));
   // Edge walk, end to end.
@@ -285,7 +282,7 @@ test('the middle is open ground: wide alleys either side of the office', () => {
   }
 });
 
-test('open ground has cover within reach everywhere', { skip: needWorld }, () => {
+test('open ground has cover within reach everywhere', () => {
   const cover = def.solids.filter((s) => (s.flags & SOLID.BULLET_PASS) === 0 && s.kind !== 'floor' && s.kind !== 'roof' && s.kind !== 'step');
   let worst = 0;
   let where = null;

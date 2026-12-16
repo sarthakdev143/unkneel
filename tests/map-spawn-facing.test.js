@@ -10,7 +10,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP_IDS } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 import { RAY } from '../shared/constants.js';
 
 const SPAWN_VIEW_MIN = 5;
@@ -18,8 +17,6 @@ const SPAWN_NEAR_MIN = 1.5;
 const EYE = 1.62;
 const RANGE = 40;
 const DEG = Math.PI / 180;
-const sim = simStatus();
-const skip = sim.world ? false : `shared/sim/world.js is a placeholder (${sim.placeholders.join(', ')})`;
 
 /** Mean and nearest free distance over the central +-15 degrees of a yaw (yaw 0 looks along -Z). */
 function view(world, hit, x, y, z, yaw) {
@@ -35,7 +32,7 @@ function view(world, hit, x, y, z, yaw) {
   return { mean: sum / 7, near };
 }
 
-test('Graveyard: the courtyard starts see through the chapel arch rather than into a perimeter wall', { skip }, async () => {
+test('Graveyard: the courtyard starts see through the chapel arch rather than into a perimeter wall', async () => {
   const { build } = await import('../shared/maps/graveyard.js');
   const map = build();
   const world = createWorld(map);
@@ -77,7 +74,7 @@ test('Graveyard opens toward the lit courtyard routes instead of the perimeter',
 });
 
 for (const name of MAP_IDS) {
-  test(`${name}: no spawn faces a wall (at least ${SPAWN_VIEW_MIN} m of view over its central 30 degrees, nothing nearer than ${SPAWN_NEAR_MIN} m)`, { skip }, async () => {
+  test(`${name}: no spawn faces a wall (at least ${SPAWN_VIEW_MIN} m of view over its central 30 degrees, nothing nearer than ${SPAWN_NEAR_MIN} m)`, async () => {
     const { build } = await import(`../shared/maps/${name}.js`);
     const def = build();
     const world = createWorld(def);
@@ -114,7 +111,7 @@ test('spawn-on-spawn: every map players meet on is checked (all but the dev maps
 });
 
 for (const name of PLAYED) {
-  test(`${name}: no spawn faces a spawn an enemy may take (within ${SPAWN_AIM_DEG} degrees and ${SPAWN_AIM_RANGE} m, in sight)`, { skip }, async () => {
+  test(`${name}: no spawn faces a spawn an enemy may take (within ${SPAWN_AIM_DEG} degrees and ${SPAWN_AIM_RANGE} m, in sight)`, async () => {
     const { build } = await import(`../shared/maps/${name}.js`);
     const def = build();
     const world = createWorld(def);

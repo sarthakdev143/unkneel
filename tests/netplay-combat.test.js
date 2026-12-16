@@ -13,10 +13,7 @@ import { BUTTON, TICK_MS, TEAM, PFLAG, HIT_KIND, ZONE, RAY, SNAPSHOT_EVERY, DT, 
 import { createShotEvent } from '../shared/simEvents.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld, createRayHit } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const sim = simStatus();
-const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 
 let mapDef = null;
 let world = null;
@@ -25,7 +22,7 @@ before(async () => {
   world = createWorld(mapDef);
 });
 
-test('remote timeline: a kill hides the soldier at once, the respawn shows it interpDelay later', { skip: needSim }, () => {
+test('remote timeline: a kill hides the soldier at once, the respawn shows it interpDelay later', () => {
   const c = connectClient({ createGame, world, mapDef, up: 20, down: 20 });
   const rook = () => c.game.getRemotePlayer(2);
   assert.equal(rook().alive, true);
@@ -174,7 +171,7 @@ function clearSpotAhead() {
   return { x: sp.x + fx * d, y: sp.y, z: sp.z + fz * d, yaw: sp.yaw + Math.PI, d };
 }
 
-test('local fire: predicted LOCAL_FIRE is clipped on the enemy; hits wait for the server; recoil moves the aim', { skip: needSim }, () => {
+test('local fire: predicted LOCAL_FIRE is clipped on the enemy; hits wait for the server; recoil moves the aim', () => {
   const spot = clearSpotAhead();
   const c = connectClient({ createGame, world, mapDef, others: [{ id: 2, team: TEAM.BRAVO, name: 'Rook', spawn: spot }, { id: 3, team: TEAM.ALPHA, name: 'Vik', spawn: mapDef.spawns.alpha[4] }] });
   const sp = mapDef.spawns.alpha[0];
@@ -205,7 +202,7 @@ test('local fire: predicted LOCAL_FIRE is clipped on the enemy; hits wait for th
   assert.ok(Math.abs(origin.y - (sp.y + 1.62)) < 0.01 && Math.abs(Math.hypot(dir.x, dir.y, dir.z) - 1) < 1e-9);
 });
 
-test('own grenade: predicted on the throw tick, adopted by the throw event, gone with the explosion', { skip: needSim }, () => {
+test('own grenade: predicted on the throw tick, adopted by the throw event, gone with the explosion', () => {
   for (const [label, link] of [['LAN', { up: 2, down: 2 }], ['200 ms', { up: 100, down: 100 }]]) {
     const c = connectClient({ createGame, world, mapDef, ...link });
     c.h.input.dy = -150; // look up a little so it flies
@@ -266,7 +263,7 @@ test('own grenade: predicted on the throw tick, adopted by the throw event, gone
   }
 });
 
-test('own grenade: a throw the server never confirms disappears after 500 ms (+ ping)', { skip: needSim }, () => {
+test('own grenade: a throw the server never confirms disappears after 500 ms (+ ping)', () => {
   const c = connectClient({ createGame, world, mapDef, up: 5, down: 5 });
   c.run(45);
   // The server "rejects" the throw: no projectile, no throw event.
@@ -291,7 +288,7 @@ test('own grenade: a throw the server never confirms disappears after 500 ms (+ 
   assert.equal(c.stats().grenades.rejected, 1);
 });
 
-test("remote grenade: interpolated from its launch point, dropped at its explode event; the remote thrower's bounce is announced", { skip: needSim }, () => {
+test("remote grenade: interpolated from its launch point, dropped at its explode event; the remote thrower's bounce is announced", () => {
   const spot = clearSpotAhead();
   const c = connectClient({ createGame, world, mapDef, up: 20, down: 20, others: [{ id: 2, team: TEAM.BRAVO, name: 'Rook', spawn: spot }] });
   const rook = c.server.players.get(2);
@@ -331,7 +328,7 @@ test("remote grenade: interpolated from its launch point, dropped at its explode
   assert.ok(c.h.last(EV.EXPLOSION).distance > 0);
 });
 
-test('camera: explosions shake by distance, damage flinches, the view angles never move', { skip: needSim }, () => {
+test('camera: explosions shake by distance, damage flinches, the view angles never move', () => {
   const c = connectClient({ createGame, world, mapDef });
   const cam = c.h.ctx.engine.camera;
   const view = c.game.getLocalView();
@@ -378,7 +375,7 @@ test('camera: explosions shake by distance, damage flinches, the view angles nev
   assert.ok(Math.abs(cam.rotation.z) < 1e-4);
 });
 
-test('remote fire: REMOTE_FIRE keeps its cadence delay and an enemy pellet passing the camera is a NEAR_MISS', { skip: needSim }, () => {
+test('remote fire: REMOTE_FIRE keeps its cadence delay and an enemy pellet passing the camera is a NEAR_MISS', () => {
   const c = connectClient({ createGame, world, mapDef });
   const view = c.game.getLocalView();
   const ends = [view.x + 30 * Math.cos(view.yaw), view.y + 0.5, view.z - 30 * Math.sin(view.yaw), HIT_KIND.NONE];
@@ -404,7 +401,7 @@ test('remote fire: REMOTE_FIRE keeps its cadence delay and an enemy pellet passi
   assert.equal(c.h.count(EV.NEAR_MISS), 1);
 });
 
-test('respawn delay stamp and the death info', { skip: needSim }, () => {
+test('respawn delay stamp and the death info', () => {
   const c = connectClient({ createGame, world, mapDef });
   c.server.kill(1, 2, 'longbow');
   c.run(6);
@@ -445,7 +442,7 @@ function longestLane() {
   return best;
 }
 
-test('lag compensation contract: cmd.rt is exactly the moment the drawn remote pose belongs to', { skip: needSim }, () => {
+test('lag compensation contract: cmd.rt is exactly the moment the drawn remote pose belongs to', () => {
   for (const [label, link, frameMs] of [['LAN', { up: 2, down: 2 }, 1000 / 60], ['200 ms', { up: 100, down: 100 }, 1000 / 144], ['120 ms, 40 fps', { up: 60, down: 60 }, 25]]) {
     // A puppet walking a straight line at constant speed, so its true position at any server time is known.
     const lane = longestLane();
@@ -500,7 +497,7 @@ test('lag compensation contract: cmd.rt is exactly the moment the drawn remote p
   }
 });
 
-test('the respawn hold: the board up while dead sends holdRespawn on, its close off (after the pick); a new death sends it again', { skip: needSim }, () => {
+test('the respawn hold: the board up while dead sends holdRespawn on, its close off (after the pick); a new death sends it again', () => {
   const c = connectClient({ createGame, world, mapDef });
   const holds = () => c.link.sent.filter((m) => m.t === C2S.HOLD_RESPAWN).map((m) => m.on);
   const board = (up) => c.h.events.emit(EV.UI_PANEL_CHANGED, { panel: up ? 'loadout' : null, blocking: up });
@@ -536,7 +533,7 @@ test('the respawn hold: the board up while dead sends holdRespawn on, its close 
   assert.deepEqual(holds(), [true, false, true, true]);
 });
 
-test('the popup stacks (streaks): a headshot kill sends the headshot points first, then the kill points, named (newest on top: the kill over its bonus)', { skip: needSim }, () => {
+test('the popup stacks (streaks): a headshot kill sends the headshot points first, then the kill points, named (newest on top: the kill over its bonus)', () => {
   const c = connectClient({ createGame, world, mapDef, up: 20, down: 20 });
   const s = c.server.players.get(2).state;
   c.server.emit({ type: 'kill', killer: 1, victim: 2, cause: 0, headshot: true, assists: [], dist: 12, medals: MEDAL.HEADSHOT, streak: 1, score: SCORE.KILL + SCORE.HEADSHOT, killerHp: 80, x: s.x, y: s.y, z: s.z, dx: -1, dz: 0 });

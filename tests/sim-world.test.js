@@ -11,10 +11,7 @@ import { WEAPONS, WEAPON_LIST } from '../shared/weapons.js';
 import { getSurfaceByIndex, surfaceIndex } from '../shared/materials.js';
 import { penetrationCost, penetrationDamageMul } from '../shared/ballistics.js';
 import { mulberry32 } from '../shared/math.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const st = simStatus();
-const skip = st.world ? false : 'shared/sim/world.js is a placeholder';
 
 const SKIN = 0.001;
 const HW = MOVE.HULL_HALF;
@@ -122,7 +119,7 @@ function randomPoint(rng, b, margin = 0) {
 }
 
 // -------------------------------------------------------------- raycast ----
-test('raycast agrees with a brute-force scan of every solid on 20k random rays', { skip }, async () => {
+test('raycast agrees with a brute-force scan of every solid on 20k random rays', async () => {
   const map = await loadMap('testrange');
   const world = createWorld(map);
   const rng = mulberry32(20240611);
@@ -176,7 +173,7 @@ test('raycast agrees with a brute-force scan of every solid on 20k random rays',
   assert.ok(hits > 12000 && misses > 500 && insideStarts > 100, `mix of outcomes (${hits} hits, ${misses} misses, ${insideStarts} inside starts)`);
 });
 
-test('axis-aligned and planar rays (zero direction components) match the reference too', { skip }, async () => {
+test('axis-aligned and planar rays (zero direction components) match the reference too', async () => {
   const map = await loadMap('testrange');
   const world = createWorld(map);
   const rng = mulberry32(99);
@@ -199,7 +196,7 @@ test('axis-aligned and planar rays (zero direction components) match the referen
   assert.ok(checked > 3000, `${checked} hits compared`);
 });
 
-test('ray edge cases: inside starts, surface starts, zero range, bad input', { skip }, () => {
+test('ray edge cases: inside starts, surface starts, zero range, bad input', () => {
   const world = arena((b) => {
     b.box([4, 0, -1], [6, 2, 1], 'brick');
   });
@@ -268,7 +265,7 @@ test('ray edge cases: inside starts, surface starts, zero range, bad input', { s
   assert.deepEqual([mv.x, mv.y, mv.z, mv.onGround, mv.groundSolid, mv.hitX, mv.hitY, mv.hitZ], [1, -1, 1, false, -1, false, false, false]);
 });
 
-test('masks: barriers stop players not bullets, trim stops nothing, bulletPass props stop players only', { skip }, async () => {
+test('masks: barriers stop players not bullets, trim stops nothing, bulletPass props stop players only', async () => {
   const world = arena((b) => {
     b.barrier([4, 0, -2], [4.2, 3, 2]);
     b.trim([8, 0, -2], [8.2, 3, 2], 'wood_planks');
@@ -324,7 +321,7 @@ test('masks: barriers stop players not bullets, trim stops nothing, bulletPass p
   assert.equal(range.isCovered(13, 1, -8, 0.5), false, 'nothing within half a metre');
 });
 
-test('lineOfSight agrees with the brute-force reference on 6k random segments', { skip }, async () => {
+test('lineOfSight agrees with the brute-force reference on 6k random segments', async () => {
   const map = await loadMap('testrange');
   const world = createWorld(map);
   const rng = mulberry32(31337);
@@ -354,7 +351,7 @@ test('lineOfSight agrees with the brute-force reference on 6k random segments', 
 });
 
 // -------------------------------------------------------- sight blockers ----
-test('sightLine: a sight blocker stops the eye and nothing else; lineOfSight, bullets and bodies are unchanged', { skip }, () => {
+test('sightLine: a sight blocker stops the eye and nothing else; lineOfSight, bullets and bodies are unchanged', () => {
   const world = arena((b) => {
     // A bush on the line x = 0 (its dense core, about 0.05 .. 0.8 m), a cloth screen at x = 6, a wall at x = 12.
     b.prop('bush', 0, 0, 0, 30);
@@ -394,7 +391,7 @@ test('sightLine: a sight blocker stops the eye and nothing else; lineOfSight, bu
   assert.equal(bare.sightLine(0, 1, 0, 6, 1, 0), false);
 });
 
-test('sightLine agrees with the brute-force reference (solids and blockers) on 6k random segments of sandhaven', { skip }, async () => {
+test('sightLine agrees with the brute-force reference (solids and blockers) on 6k random segments of sandhaven', async () => {
   const map = await loadMap('sandhaven');
   const world = createWorld(map);
   assert.ok(map.sightBlockers.length > 50, `sandhaven has its bushes, awnings and washing (${map.sightBlockers.length})`);
@@ -434,7 +431,7 @@ test('sightLine agrees with the brute-force reference (solids and blockers) on 6
 });
 
 // -------------------------------------------------------------- bullets ----
-test('traceBullet: entry and exit distances give the true path length at any angle', { skip }, () => {
+test('traceBullet: entry and exit distances give the true path length at any angle', () => {
   // A 0.1 m wood wall (x 4.95 .. 5.05), 4 m high.
   const world = arena((b) => {
     b.wall([5, -25], [5, 25], { height: 4, thickness: 0.1, surface: 'wood_planks' });
@@ -480,7 +477,7 @@ test('traceBullet: entry and exit distances give the true path length at any ang
   assert.deepEqual([trace.count, trace.stopped, trace.endT], [0, false, 20]);
 });
 
-test('traceBullet: power budget, the penetration limit, overlaps and range ends', { skip }, () => {
+test('traceBullet: power budget, the penetration limit, overlaps and range ends', () => {
   const world = arena((b) => {
     // Four 2 cm plywood sheets one metre apart, then concrete.
     for (const x of [2, 3, 4, 5]) b.wall([x, -3], [x, 3], { height: 3, thickness: 0.02, surface: 'wood_planks' });
@@ -577,7 +574,7 @@ test('traceBullet: power budget, the penetration limit, overlaps and range ends'
   assert.ok(trace.impacts.every((im) => records.has(im)) && new Set(trace.impacts).size === trace.impacts.length);
 });
 
-test('traceBullet on testrange: wood and sheet metal pass, plaster depends on the weapon, concrete never, crates are hollow', { skip }, async () => {
+test('traceBullet on testrange: wood and sheet metal pass, plaster depends on the weapon, concrete never, crates are hollow', async () => {
   const map = await loadMap('testrange');
   const world = createWorld(map);
   const trace = createBulletTrace();
@@ -618,7 +615,7 @@ test('traceBullet on testrange: wood and sheet metal pass, plaster depends on th
   assert.ok(trace.stopped && trace.count === 1);
 });
 
-test('traceBullet agrees with a sort-everything reference on 6k random shots', { skip }, async () => {
+test('traceBullet agrees with a sort-everything reference on 6k random shots', async () => {
   const map = await loadMap('testrange');
   const world = createWorld(map);
   const rng = mulberry32(8086);
@@ -664,7 +661,7 @@ test('traceBullet agrees with a sort-everything reference on 6k random shots', {
 });
 
 // ------------------------------------------------------------- moveBox -----
-test('moveBox never tunnels and keeps a 1 mm skin', { skip }, () => {
+test('moveBox never tunnels and keeps a 1 mm skin', () => {
   const world = arena((b) => {
     b.wall([5, -5], [5, 5], { height: 3, thickness: 0.05, surface: 'metal_corrugated' }); // x 4.975 .. 5.025
     b.floor([-5, 10], [5, 20], 3, 'metal_plate', { thickness: 0.05 }); // a thin deck at y = 3
@@ -694,7 +691,7 @@ test('moveBox never tunnels and keeps a 1 mm skin', { skip }, () => {
   assert.ok(mv.y >= 3 + SKIN - 1e-12 && mv.hitY);
 });
 
-test('moveBox slides along walls, rests in corners without jitter and reports the ground it stands on', { skip }, () => {
+test('moveBox slides along walls, rests in corners without jitter and reports the ground it stands on', () => {
   const world = arena((b) => {
     b.wall([5, -10], [5, 10], { height: 3, thickness: 0.2 }); // face at x = 4.9
     b.wall([-10, 5], [4.9, 5], { height: 3, thickness: 0.2 }); // face at z = 4.9
@@ -754,7 +751,7 @@ test('moveBox slides along walls, rests in corners without jitter and reports th
   assert.deepEqual([mv.onGround, mv.groundSolid], [false, -1]);
 });
 
-test('moveBox step-up: 0.4 m is climbed, 0.5 m blocks, and only when the lifted box fits', { skip }, () => {
+test('moveBox step-up: 0.4 m is climbed, 0.5 m blocks, and only when the lifted box fits', () => {
   const world = arena((b) => {
     b.box([2, 0, -1], [4, 0.4, 1], 'concrete'); // climbable
     b.box([2, 0, 9], [4, 0.5, 11], 'concrete'); // too tall
@@ -792,7 +789,7 @@ test('moveBox step-up: 0.4 m is climbed, 0.5 m blocks, and only when the lifted 
   assert.ok(y <= SKIN + 1e-12);
 });
 
-test('moveBox ground snap: follows drops up to stepUp, leaves bigger ones to gravity', { skip }, () => {
+test('moveBox ground snap: follows drops up to stepUp, leaves bigger ones to gravity', () => {
   const world = arena((b) => {
     b.box([2, 0, -1], [3, 0.4, 1], 'wood_planks');
     b.box([2, 0, 9], [3, 0.5, 11], 'wood_planks');
@@ -820,7 +817,7 @@ test('moveBox ground snap: follows drops up to stepUp, leaves bigger ones to gra
   assert.ok(!mv.onGround && Math.abs(mv.y - 0.45) < 1e-12);
 });
 
-test('moveBox edge cases: a hop that lands on nothing is no step; a box touching or slightly inside a surface never sinks deeper', { skip }, () => {
+test('moveBox edge cases: a hop that lands on nothing is no step; a box touching or slightly inside a surface never sinks deeper', () => {
   const world = arena((b) => {
     b.box([5, 0, -1], [5.05, 0.3, 1], 'metal_plate'); // a low, 5 cm thin rail
     b.wall([10, 9], [10, 13], { height: 3, thickness: 0.4 }); // faces at x = 9.8 and 10.2
@@ -866,7 +863,7 @@ test('moveBox edge cases: a hop that lands on nothing is no step; a box touching
   }
 });
 
-test('moveBox fuzz on testrange: 60k random sweeps from free positions never end inside a solid', { skip }, async () => {
+test('moveBox fuzz on testrange: 60k random sweeps from free positions never end inside a solid', async () => {
   const map = await loadMap('testrange');
   const world = createWorld(map);
   const blockers = map.solids.filter((s) => (s.flags & SOLID.PLAYER_PASS) === 0);

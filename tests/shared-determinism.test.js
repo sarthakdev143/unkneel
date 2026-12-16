@@ -12,7 +12,6 @@ import { spreadDirection, throwVelocity, throwOrigin } from '../shared/ballistic
 import { EQUIPMENT } from '../shared/weapons.js';
 import { MAP_IDS, loadMap } from '../shared/maps/index.js';
 import { simProbe } from '../shared/simProbe.js';
-import { simStatus } from '../shared/simStatus.js';
 
 const root = new URL('../shared/', import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, root), 'utf8');
@@ -137,7 +136,7 @@ test('everything derived from angles is built on detSinCos', () => {
   assert.ok(Math.abs(Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z) - EQUIPMENT.frag.throwSpeed) < 1e-9);
 });
 
-test('simProbe is repeatable and exercises movement, shots and throws', { skip: simStatus().all ? false : 'placeholder sim' }, async (t) => {
+test('simProbe is repeatable and exercises movement, shots and throws', async (t) => {
   const def = await loadMap('testrange');
   const a = simProbe(def);
   const b = simProbe(def);

@@ -64,7 +64,7 @@ something, work around it inside your own module and report the gap in your fina
 | `map-drydock` | `shared/maps/drydock.js` | — | `export function build()` |
 | `map-sandhaven` | `shared/maps/sandhaven.js` | — | `export function build()` |
 | `map-railyard` | `shared/maps/railyard.js` | — | `export function build()` |
-| architect | `docs/CONTRACT.md`, `vite.config.js`, `shared/**` except `shared/sim/*` bodies and the map files (`drydock.js`, `sandhaven.js`, `railyard.js`). This includes `shared/events.js` (`EV` + the bus), `shared/simEvents.js`, `shared/simStatus.js`, `shared/build.js`, `shared/cmdQueue.js`, `shared/simProbe.js`, `shared/maps/reach.js`, `shared/maps/plan.js`, `shared/ui/tokens.css`, `shared/ui/layers.css` and `tests/shared-*.test.js` | — | — |
+| architect | `docs/CONTRACT.md`, `vite.config.js`, `shared/**` except `shared/sim/*` bodies and the map files (`drydock.js`, `sandhaven.js`, `railyard.js`). This includes `shared/events.js` (`EV` + the bus), `shared/simEvents.js`, `shared/build.js`, `shared/cmdQueue.js`, `shared/simProbe.js`, `shared/maps/reach.js`, `shared/maps/plan.js`, `shared/ui/tokens.css`, `shared/ui/layers.css` and `tests/shared-*.test.js` | — | — |
 
 Tests: every owner may add `tests/<owner>-*.test.js` (flat, no sub-folders; `npm test` runs
 `node --test tests/*.test.js`; rules in section 12, block T). Screenshots go to `.shots/<owner>/`.
@@ -85,8 +85,8 @@ UI other than the boot splash and the dev overlay (`#layer-dev`), or edit `share
 **sim** — Implements the bodies of `shared/sim/world.js`, `movement.js`, `weaponSim.js`,
 `playerSim.js`, `hitboxes.js` to the semantics of section 5, and owns `shared/sim/projectiles.js`
 (already a complete reference implementation of 5.8; keep its semantics). Order of work:
-`world.js` and `hitboxes.js` first (every other owner's checks depend on real collision; see
-`simStatus()` in 12), then movement and weapons. MUST NOT: change any exported
+`world.js` and `hitboxes.js` first (every other owner's checks depend on real collision),
+then movement and weapons. MUST NOT: change any exported
 signature, add fields to `PlayerState` / `SimOut` (ask the architect file `shared/playerState.js`
 to change instead and report it), allocate in step functions, use `Math.random`, `Date`, any
 engine-dependent `Math` function (the determinism rule at the top of section 5), or any
@@ -178,10 +178,10 @@ green, and `/?autoplay=1&map=testrange&bots=5&botplay=1` runs menu → lobby →
 pre-round → live play against bots → death and respawn → post-match → lobby. Nobody starts from
 an empty folder:
 
-- **`shared/` is complete and real**, including the simulation (`simStatus().all` is `true`).
+- **`shared/` is complete and real**, including the simulation.
   Import it, never re-create or stub any of it: everything listed in 5.7, including
   `shared/events.js` (`EV` and `createEventBus`), `shared/simEvents.js`, `shared/cmdQueue.js`,
-  `shared/simStatus.js`, `shared/simProbe.js`, `shared/build.js`, `shared/sim/*`,
+  `shared/simProbe.js`, `shared/build.js`, `shared/sim/*`,
   `shared/maps/reach.js`, `shared/maps/plan.js`, `shared/ui/tokens.css`, `shared/ui/layers.css`.
 - **`core` is complete, not a skeleton**: `client/index.html`, `main.js`, `app.js`, `core/*`,
   the viewer in `client/dev/*` (`viewer.js`, the pinned `stage.js`, `mockGame.js`),
@@ -2560,10 +2560,9 @@ no clocks, no reads outside the arguments, no reliance on object key order.
 
 The simulation is implemented and tested (`world.js` with its internal `grid.js` and
 `boxMove.js`, `movement.js`, `weaponSim.js`, `playerSim.js`, `hitboxes.js`, `projectiles.js`); the
-exported signatures below are final. `shared/simStatus.js` still exports
-`simStatus() -> { world, hitboxes, movement, weapons, all, placeholders: string[] }` (probed by
-behaviour; `all` is `true` today), and tests keep reading it as section 12 says, so a regression
-to a placeholder can never make a suite pass trivially.
+exported signatures below are final. (The `simStatus()` placeholder probe was deleted with the
+Tier 5 pass, 2026-12-16: the simulation is real, its suites run ungated, and a reverted sim file
+fails them by assertion, not by skip.)
 
 **Determinism across engines (hard rule).** "Bit-identical" has to hold between a Node server
 and every browser, and the JavaScript `Math` library is not the same everywhere: `Math.sin`,
@@ -3316,7 +3315,6 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/medals.js` | `createKillFacts()`, `decideMedals(facts) -> MEDAL bits`, `multiKillBit(chain)`, `streakStep(n) -> STREAKS entry \| null`, `MEDAL_DESC`, `medalInfo(id)`, `medalTier(id)`, `medalVoiced(id)`, `medalXp(id)`, `bestMedal(ids, streak)`, `killMedals(bits, streak) -> {ids, best, tier, voice, streak}` (one kill's stamp, stinger and word; `streak` is the life streak it counted), `bestOf(ids)`, `streakLine(n) -> '5 KILLS WITHOUT DYING'` (what a life streak counts, in words), `MEDAL_GROUPS` (`in-a-row`, `without-dying`: the two streaks the game counts), `medalGroup(id) -> group id \| ''`, `reelPlan(medals)` (each entry carries its `group` and, for the two streaks, its `desc`), `REEL_SPAN`, `REEL_STEP` (6.4 Medals; never in the simulation, never in the first load) |
 | `shared/events.js` | `EV`, `EVENT_NAMES`, `isEventName(name)`, `createEventBus({ onError? })` (section 8) |
 | `shared/simEvents.js` | `createSimEventEmitter(emit) -> { emitStep(out, prev, state, world), shotEvent }`, `createShotEvent()`, `createPelletTrace()`, `fillLocalShot(ev, shot, state, world)`, `fillRemoteShot(ev, fireEvent, world, ads, delay)`, `MAX_PELLETS` — THE translation of a `SimOut` into the events of 8.4 and of a server `fire` into a `ShotEvent`; `game` and the viewer's `mockGame` MUST use it |
-| `shared/simStatus.js` | `simStatus()` (see the top of this section) |
 | `shared/simProbe.js` | `simProbe(mapDef, { ticks = 3000, seed }?) -> { hash, ticks, shots, throws, map }` — the cross-engine determinism probe (top of this section) |
 | `shared/cmdQueue.js` | `createCmdQueue()`, `pushCmds(q, cmds) -> accepted \| -1`, `planTick(q) -> n \| TICK_WAIT \| TICK_IDLE`, `shiftCmd(q)`, `flushCmdQueue(q)`, `TICK_WAIT`, `TICK_IDLE`, `CMD_CREDIT_START` — THE server input-queue policy of 4.5 and 6.3 step 3 (sequence rule, catch-up, step credit, starve grace), unit-tested; `server/match.js` MUST use it for every human player |
 | `shared/build.js` | `BUILD_ID`, `RULES_HASH` (4.1) |
@@ -8840,9 +8838,7 @@ mapping), so viewmodel / hud / fx / audio previews animate from real timers and 
 Scripts (`anim`): `idle`, `walk`, `sprint`, `fire`, `reload`, `ads`, `switch`, `melee`, `throw`,
 `cycle`, `dead`, `leanleft`, `leanright`, `leanads` (the lean, plus ADS for `leanads`, held 1.6 s
 then upright 1.0 s, on a 2.6 s loop; the mock view carries the leaned eye and `lean`, and the
-viewer's first-person camera rolls by `leanRoll(view.lean)`). (Should `simStatus().weapons` ever be false again, the scripts cannot produce
-events: the viewer then prints `VIEWER NOTE sim placeholder` and previews render their static
-pose.)
+viewer's first-person camera rolls by `leanRoll(view.lean)`).
 
 Besides the getters, `mockGame` exposes a small control surface for previews, as
 `stage.ctx.game.dev` (it exists only on the mock; real code never touches it):
@@ -9027,8 +9023,8 @@ lsof -ti tcp:<port> | xargs -r kill
 node --input-type=module -e "import { loadMap } from './shared/maps/index.js'; import { mapPlanSvg } from './shared/maps/plan.js'; import { writeFileSync, mkdirSync } from 'node:fs'; mkdirSync('.shots/<owner>', { recursive: true }); writeFileSync('.shots/<owner>/plan-y0.svg', mapPlanSvg(await loadMap('<id>'), { y: 0, scale: 14 }));"
 node tools/shot.mjs "file://$PWD/.shots/<owner>/plan-y0.svg" .shots/<owner>/plan-y0.png --width=1400 --height=1200 --wait=300
 
-# SIM  which shared/sim files are still placeholders (today: all true, placeholders [])
-node -e "import('./shared/simStatus.js').then(m => console.log(m.simStatus()))"
+# SIM  the shared simulation steps a real map identically every run (the cross-engine probe)
+node --input-type=module -e "import { loadMap } from './shared/maps/index.js'; import { simProbe } from './shared/simProbe.js'; console.log(simProbe(await loadMap('testrange')))"
 
 # PAR  the browser simulates exactly like the server (needs a running client: vite, or the built bundle on your PORT)
 node tools/simparity.mjs --url=http://localhost:<port>/ --map=<id>
@@ -9054,15 +9050,14 @@ Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar
   MUST finish in under 20 s per file.
 - A test that needs a peer's module MUST `import()` it dynamically and skip, with the reason,
   when the file is absent (`{ skip: 'server/bots/index.js not present yet' }`).
-- A test whose outcome depends on real collision, hit zones, movement or weapon rules MUST read
-  `simStatus()` (`shared/simStatus.js`) and **skip with that reason if the part it needs is a
-  placeholder**. The simulation is real today, so nothing skips; the rule keeps a broken or
-  reverted sim file from letting such a test pass on a flat floor without testing anything.
-  Integration runs the suite with `BL_REQUIRE_SIM=1`, which turns any placeholder into a failure.
+- A test whose outcome depends on real collision, hit zones, movement or weapon rules runs
+  against the real sim, unconditionally (the `simStatus()` placeholder probe was deleted with
+  it, Tier 5 2026-12-16): a broken or reverted sim file fails such a test by assertion, never
+  by skip.
 - Only the integration step runs `vite build` / `npm run build` / `npm run play`: they empty
   `dist/`, which another owner's server may be serving.
 - **The integration gate** (what the tree passes today and must still pass with your work in
-  it): `BL_REQUIRE_SIM=1 npm test`; `npx vite build` without warnings; recipe PLAY on the Vite
+  it): `npm test`; `npx vite build` without warnings; recipe PLAY on the Vite
   server and on the built bundle with `errors: []` and no `[pageerror]`; recipe PAR printing
   `simparity: OK` for every available map; `node tools/botclient.mjs --url=ws://localhost:<PORT>/ws
   --n=2 --seconds=30 --bots=4` ending with `botclient: OK`; and every public member of section
@@ -9071,9 +9066,9 @@ Then **look at the PNG** (Read tool) and judge it against the SPEC's product bar
 | Owner | S | B entry | T | V / other |
 |---|---|---|---|---|
 | core | `client/src/core client/dev` + `node --check tools/dev.mjs client/src/main.js client/src/app.js` | `client/src/main.js` | `tests/core-*.test.js` (settings validation incl. `reset()` keeping callsign / loadout, params parsing incl. `cam` in radians, the app state machine and `loadWorld` serialisation of 7.1 / 7.4 against fake subsystems) | shot of `/` (menu; works with every peer missing: errors are shown, not thrown) and of `/dev/viewer.html?asset=prop:crate_wood_m`; `/?map=testrange&cam=0,6,14,0,-20&mute=1` shows the world (no netplay needed); `/?offline=1&map=testrange` reaches `window.__bl.ready`; recipes PLAY and PAR |
-| sim | `shared/sim` | — | `tests/sim-*.test.js`: determinism (same cmds → identical states), collision / step-up / **ground snap: walking and sprinting down the testrange stairs and ramp never clears `onGround` and never sets `out.landed`** / slide / fall damage, raycast and `traceBullet` (wood wall passes, concrete stops, crate prop passes for the shotgun), every weapon rule of 5.3 including: one FIRE tap while sprinting gives exactly one shot `sprintOutTime` later for all 8 weapons and sprint resumes afterwards; one press during `SHELL_LOOP` gives exactly one shot after `SHELL_END`; `adsIn` / `adsOut` always pair; `subTick` keeps a held burst on the `fireInterval` grid; `rayVsPlayer` zones; no stray `PlayerState` fields. The existing `tests/shared-*.test.js` must still pass (among them `shared-determinism`: no engine-dependent `Math` on the simulation path), and `simStatus().all` must stay `true` | `node -e "import('./shared/sim/playerSim.js')"`; recipe SIM; recipe PAR after any change |
-| server | `server` (excluding `server/bots`) + `node --check tools/botclient.mjs` | — | `tests/server-*.test.js`: room lifecycle, host promotion, settings validation (a room on `testrange` is accepted after a non-dev map was registered), join during `POST` gets no `matchStart`, an in-process match with stub brains running 60 simulated seconds, **clock**: after a simulated 500 ms stall `pump(t)` leaves `t − match.time < TICK_MS`; **input**: a 3-tick starve while LETHAL / FIRE / ADS are held causes no throw, no second shot and no ADS drop; 180 cmds/s are simulated at ≤ 1.05 steps per tick; a `seq` gap is rejected and re-based; a cold `{"t":"input"}` frame is refused; **respawn**: die on slot 1 → no `switchStart` in the first second after the spawn; spawn protection blocks frag damage; `matchEnd` is sent after the snapshot carrying the last kill; lag-comp history (shot and melee); snapshot encode / decode. Combat tests fabricate a `ShotAction` and call `resolveShot` directly, and skip per `simStatus()`. `tests/integration-botmatch.test.js`: real bots on `testrange`, 60 simulated seconds, at least one kill, no exception, no NaN (skips while `server/bots/index.js` is absent or `simStatus().all` is false) | `PORT=<port> node server/index.js &` then `curl -s localhost:<port>/healthz`; `node tools/botclient.mjs --url=ws://localhost:<port>/ws --n=4 --seconds=10`; kill by port. `README.md` commands are run once as written |
-| bots | `server/bots` | — | `tests/bots-*.test.js`: nav grid on `testrange` connects every spawn pair and agrees with `spawnReachability` (skip per `simStatus().world`), `prepareBots` returns within 2 ms, a brain against a fake `BotMatchApi` never returns NaN and never fires without `canSee`, think time budget; `tests/bots-sight.test.js`: in a real `Match`, a bot never picks up an enemy hidden by sight blockers alone, aims only at the parts of one partly in view, and turns to the gunfire of a hidden one without shooting | — |
+| sim | `shared/sim` | — | `tests/sim-*.test.js`: determinism (same cmds → identical states), collision / step-up / **ground snap: walking and sprinting down the testrange stairs and ramp never clears `onGround` and never sets `out.landed`** / slide / fall damage, raycast and `traceBullet` (wood wall passes, concrete stops, crate prop passes for the shotgun), every weapon rule of 5.3 including: one FIRE tap while sprinting gives exactly one shot `sprintOutTime` later for all 8 weapons and sprint resumes afterwards; one press during `SHELL_LOOP` gives exactly one shot after `SHELL_END`; `adsIn` / `adsOut` always pair; `subTick` keeps a held burst on the `fireInterval` grid; `rayVsPlayer` zones; no stray `PlayerState` fields. The existing `tests/shared-*.test.js` must still pass (among them `shared-determinism`: no engine-dependent `Math` on the simulation path) | `node -e "import('./shared/sim/playerSim.js')"`; recipe SIM; recipe PAR after any change |
+| server | `server` (excluding `server/bots`) + `node --check tools/botclient.mjs` | — | `tests/server-*.test.js`: room lifecycle, host promotion, settings validation (a room on `testrange` is accepted after a non-dev map was registered), join during `POST` gets no `matchStart`, an in-process match with stub brains running 60 simulated seconds, **clock**: after a simulated 500 ms stall `pump(t)` leaves `t − match.time < TICK_MS`; **input**: a 3-tick starve while LETHAL / FIRE / ADS are held causes no throw, no second shot and no ADS drop; 180 cmds/s are simulated at ≤ 1.05 steps per tick; a `seq` gap is rejected and re-based; a cold `{"t":"input"}` frame is refused; **respawn**: die on slot 1 → no `switchStart` in the first second after the spawn; spawn protection blocks frag damage; `matchEnd` is sent after the snapshot carrying the last kill; lag-comp history (shot and melee); snapshot encode / decode. Combat tests fabricate a `ShotAction` and call `resolveShot` directly. `tests/integration-botmatch.test.js`: real bots on `testrange`, 60 simulated seconds, at least one kill, no exception, no NaN (skips only while `server/bots/index.js` is absent) | `PORT=<port> node server/index.js &` then `curl -s localhost:<port>/healthz`; `node tools/botclient.mjs --url=ws://localhost:<port>/ws --n=4 --seconds=10`; kill by port. `README.md` commands are run once as written |
+| bots | `server/bots` | — | `tests/bots-*.test.js`: nav grid on `testrange` connects every spawn pair and agrees with `spawnReachability`, `prepareBots` returns within 2 ms, a brain against a fake `BotMatchApi` never returns NaN and never fires without `canSee`, think time budget; `tests/bots-sight.test.js`: in a real `Match`, a bot never picks up an enemy hidden by sight blockers alone, aims only at the parts of one partly in view, and turns to the gunfire of a hidden one without shooting | — |
 | netplay | `client/src/net client/src/game` | `client/src/game/index.js` and `client/src/net/index.js` | `tests/netplay-*.test.js`: interpolation buffer incl. the adaptive `interpDelay`, the death / respawn rules for `RemotePlayerView.alive`, reconciliation (replay equals straight run), dead cmds carry `buttons 0 / slot 0`, the leave sequence order of 8.6, clock sync filter, no reconnect after close 4001 / 4008 (pure logic files must import without a DOM) | `/?offline=1&map=testrange&dummies=4&mute=1` → `--waitFor="window.__bl && window.__bl.ready"`; recipe PLAY, where `game.netstats` must show corrections only for the join, deaths and respawns (a healthy local run: about 5 in 1500 reconciles, none naming `x`, `z`, `vx` or `vz` alone); recipe PAR |
 | engine | `client/src/render` | `client/src/render/index.js` | — | own harness `client/src/render/dev/harness.html` (sky, sun shadow, a few test meshes, every `screenFx` call) → shots per quality preset |
 | materials | `client/src/materials` | `client/src/materials/index.js` | `tests/materials-*.test.js` (catalogue coverage: every `SURFACE_IDS` entry and finish id resolves) | V `material:<id>` for all 20 surfaces + finishes (a contact sheet is fine) |

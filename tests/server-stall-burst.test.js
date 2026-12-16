@@ -22,10 +22,7 @@ import { PROTOCOL_VERSION, TICK_RATE, MAX_STEPS_PER_FRAME } from '../shared/cons
 import { BUILD_ID } from '../shared/build.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const sim = simStatus();
-const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 
 let mapDef = null;
 let world = null;
@@ -172,7 +169,7 @@ function client(name) {
   return timelines.get(name);
 }
 
-test('stall bursts: a link or server stall of 0.5-3 s delivers its input at once, and none of it is refused (30, 60, 144 Hz)', { skip: needSim }, () => {
+test('stall bursts: a link or server stall of 0.5-3 s delivers its input at once, and none of it is refused (30, 60, 144 Hz)', () => {
   const { pings } = pingTimeline(14000);
   const bursts = {};
   for (const rate of ['30 Hz', '60 Hz', '144 Hz']) {
@@ -188,7 +185,7 @@ test('stall bursts: a link or server stall of 0.5-3 s delivers its input at once
   assert.ok(bursts['60 Hz 1100'] > 60, 'the burst outgrows what the second after it leaves room for');
 });
 
-test('stall bursts: the Wi-Fi pattern (stalls back to back) and the server loop stalling 1.7 s', { skip: needSim }, () => {
+test('stall bursts: the Wi-Fi pattern (stalls back to back) and the server loop stalling 1.7 s', () => {
   const { pings } = pingTimeline(14000);
   for (const rate of ['60 Hz', '144 Hz']) {
     const sends = [...client(rate), ...pings];
@@ -205,7 +202,7 @@ test('stall bursts: the Wi-Fi pattern (stalls back to back) and the server loop 
   }
 });
 
-test('stall bursts: the longest silence a client sits through before it gives the socket up itself; all of it passes', { skip: needSim }, () => {
+test('stall bursts: the longest silence a client sits through before it gives the socket up itself; all of it passes', () => {
   const { pings, gaveUpAt } = pingTimeline(14000, 1000);
   assert.ok(gaveUpAt !== null, 'the client drops a silent socket');
   const silence = gaveUpAt - 1000;
@@ -219,7 +216,7 @@ test('stall bursts: the longest silence a client sits through before it gives th
   }
 });
 
-test('stall bursts: a hidden tab keeps the match alive on its timer; a stall up to the server\'s 30 s ping grace passes', { skip: needSim }, () => {
+test('stall bursts: a hidden tab keeps the match alive on its timer; a stall up to the server\'s 30 s ping grace passes', () => {
   for (const name of ['hidden tab, 100 ms timer', 'hidden tab, 1 s timer']) {
     const sends = client(name);
     assert.ok(sends.filter((s) => s.kind === 'input').length <= 34 * 10 + 1, `${name}: at most one message a timer tick`);
@@ -230,7 +227,7 @@ test('stall bursts: a hidden tab keeps the match alive on its timer; a stall up 
   }
 });
 
-test('stall bursts: a client whose page stalls sends one bounded message when it wakes, never its backlog', { skip: needSim }, () => {
+test('stall bursts: a client whose page stalls sends one bounded message when it wakes, never its backlog', () => {
   const sends = inputTimeline([...every(1000 / 60, 2000), 2000, ...every(1000 / 60, 2000)]);
   const inputs = sends.filter((s) => s.kind === 'input');
   const woke = inputs.findIndex((s, i) => i > 0 && s.at - inputs[i - 1].at > 1000);

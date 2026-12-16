@@ -17,11 +17,8 @@ import { createPlayerState, clonePlayerState, resetForSpawn, playerStatesEqual, 
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 import { mulberry32 } from '../shared/math.js';
 
-const sim = simStatus();
-const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 
 let mapDef = null;
 let world = null;
@@ -59,7 +56,7 @@ function spawned(id = 1) {
   return s;
 }
 
-test('cmds: seq +1, quantised angles, neutral while dead, no buttons outside LIVE', { skip: needSim }, () => {
+test('cmds: seq +1, quantised angles, neutral while dead, no buttons outside LIVE', () => {
   const pred = createPrediction();
   pred.adopt(spawned());
   let cmd = pred.step(world, 7.123456789, 9, 1234.6, BUTTON.FORWARD | BUTTON.FIRE, 1, true);
@@ -84,7 +81,7 @@ test('cmds: seq +1, quantised angles, neutral while dead, no buttons outside LIV
   assert.equal(pred.getSeq(), 7);
 });
 
-test('reconcile: a replay on top of the server state equals the straight run', { skip: needSim }, () => {
+test('reconcile: a replay on top of the server state equals the straight run', () => {
   const pred = createPrediction();
   const start = spawned();
   pred.adopt(start);
@@ -141,7 +138,7 @@ test('reconcile: a replay on top of the server state equals the straight run', {
   assert.equal(pred.stats.replays, 1);
 });
 
-test('reconcile: a stab remembered during a slash cooldown replays from the server\'s state to the same tick', { skip: needSim }, () => {
+test('reconcile: a stab remembered during a slash cooldown replays from the server\'s state to the same tick', () => {
   const pred = createPrediction();
   const start = spawned();
   pred.adopt(start);
@@ -176,7 +173,7 @@ test('reconcile: a stab remembered during a slash cooldown replays from the serv
   for (const k of ['meleeKind', 'meleeTimer', 'meleeBuffer']) assert.equal(pred.cur[k], server[k], `${k}: the stab replayed to the same tick as the server ran it`);
 });
 
-test('reconcile: a sprint into the winded edge replays the pool exactly', { skip: needSim }, () => {
+test('reconcile: a sprint into the winded edge replays the pool exactly', () => {
   const pred = createPrediction();
   const start = spawned();
   pred.adopt(start);
@@ -223,7 +220,7 @@ test('reconcile: a sprint into the winded edge replays the pool exactly', { skip
   assert.ok(pred.cur.winded && pred.cur.stamina === 0 && pred.stats.fields.staminaDelay >= 1, `the correction is recorded against the pool: ${pred.stats.last}`);
 });
 
-test('reconcile (m4): a tactical sprint that gives way to a plain sprint replays the edge on the server\'s cmd', { skip: needSim }, () => {
+test('reconcile (m4): a tactical sprint that gives way to a plain sprint replays the edge on the server\'s cmd', () => {
   const pred = createPrediction();
   const start = spawned();
   pred.adopt(start);
@@ -272,7 +269,7 @@ test('reconcile (m4): a tactical sprint that gives way to a plain sprint replays
   assert.ok(pred.cur.sprinting && !pred.cur.tacSprinting, 'the replay ends in the plain sprint');
 });
 
-test('reconcile: an auto-reload with the trigger held replays to the tick the server ran it', { skip: needSim }, () => {
+test('reconcile: an auto-reload with the trigger held replays to the tick the server ran it', () => {
   const pred = createPrediction();
   const start = createPlayerState(1);
   start.team = TEAM.ALPHA;
@@ -313,7 +310,7 @@ test('reconcile: an auto-reload with the trigger held replays to the tick the se
   assert.deepEqual([pred.cur.ammo[0], pred.cur.reserve[0]], [server.ammo[0], server.reserve[0]]);
 });
 
-test('reconcile: a lean replays exactly', { skip: needSim }, () => {
+test('reconcile: a lean replays exactly', () => {
   const pred = createPrediction();
   const start = spawned();
   pred.adopt(start);
@@ -356,7 +353,7 @@ test('reconcile: a lean replays exactly', { skip: needSim }, () => {
   assert.ok(pred.stats.fields.lean >= 1, `the correction is recorded against the lean: ${pred.stats.last}`);
 });
 
-test('reconcile: adoption, stale cmds of an earlier entity, deaths and respawns', { skip: needSim }, () => {
+test('reconcile: adoption, stale cmds of an earlier entity, deaths and respawns', () => {
   const pred = createPrediction();
   assert.equal(pred.hasEntity(), false);
   assert.equal(pred.reconcile(spawned(), 0, world), RECONCILE.ADOPTED, 'the first self is simply taken');
@@ -417,7 +414,7 @@ for (const [label, opts, frameMs] of [
   ['200 ms round trip with jitter, 30 fps', { up: 100, down: 100, jitter: (() => { const r = mulberry32(5); return () => r() * 30; })() }, 1000 / 30],
   ['200 ms round trip, uneven frames', { up: 100, down: 100 }, 0],
 ]) {
-  test(`loop: ${label}: the prediction is never corrected and every cmd is simulated once`, { skip: needSim }, () => {
+  test(`loop: ${label}: the prediction is never corrected and every cmd is simulated once`, () => {
     const c = connect(opts);
     const rng = mulberry32(99);
     const base = c.stats();
@@ -452,7 +449,7 @@ for (const [label, opts, frameMs] of [
   });
 }
 
-test('loop: a 250 ms stall of the link (a Wi-Fi hiccup) is waited out: no snap back, and the server is back in step within half a second', { skip: needSim }, () => {
+test('loop: a 250 ms stall of the link (a Wi-Fi hiccup) is waited out: no snap back, and the server is back in step within half a second', () => {
   // Both directions hold everything sent inside the stall until it ends (TCP keeps the order).
   const stall = { from: Infinity, to: -Infinity };
   let link = null;
@@ -479,7 +476,7 @@ test('loop: a 250 ms stall of the link (a Wi-Fi hiccup) is waited out: no snap b
   assert.ok(behind() <= before + 2, `the server is back in step: ${before} cmds behind before the stall, ${behind()} after`);
 });
 
-test('loop: death and respawn are the only corrections; the view cuts to the spawn', { skip: needSim }, () => {
+test('loop: death and respawn are the only corrections; the view cuts to the spawn', () => {
   const c = connect({ up: 40, down: 40 });
   const run = (frames, buttons = BUTTON.FORWARD) => {
     for (let i = 0; i < frames; i++) {
@@ -543,7 +540,7 @@ test('loop: death and respawn are the only corrections; the view cuts to the spa
   assert.equal(c.stats().corrections, st.corrections, 'and nothing afterwards');
 });
 
-test('loop: a small server disagreement is smoothed away, a large one snaps', { skip: needSim }, () => {
+test('loop: a small server disagreement is smoothed away, a large one snaps', () => {
   const c = connect({ up: 20, down: 20 });
   const run = (frames, each) => {
     for (let i = 0; i < frames; i++) {
@@ -582,7 +579,7 @@ test('loop: a small server disagreement is smoothed away, a large one snaps', { 
   assert.equal(c.stats().corrSizes[4] - c.joined.corrSizes[4], 1, 'and the 9 m one is a snap');
 });
 
-test('loop: a client hitch is absorbed by the starve grace; a stalled client is coasted and reconciles', { skip: needSim }, () => {
+test('loop: a client hitch is absorbed by the starve grace; a stalled client is coasted and reconciles', () => {
   const c = connect({ up: 30, down: 30 });
   const walk = (frames, ms = TICK_MS) => {
     for (let i = 0; i < frames; i++) {

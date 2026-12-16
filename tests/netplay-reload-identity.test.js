@@ -83,6 +83,10 @@
 // (PlayerState.perks appended: 75 wire elements, the Hydra in the weapon table and its kill cause);
 // rewritten with RELOAD_GOLDEN=write, the sent bytes, the aim, the ammo and the events came out as
 // before (leaf-diff: buildId, protocol, pred and server alone).
+// 2026-12-16 (Tier 5, simStatus deleted): `buildId` only again, for the new shared constants of
+// Waves 2-3 (demolitionSiteIndex's helpers in shared/constants, in BUILD_ID); rewritten with
+// RELOAD_GOLDEN=write, every stream hash, the ammo and the events came out as before (leaf-diff:
+// buildId alone).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -96,10 +100,7 @@ import { WEAPONS } from '../shared/weapons.js';
 import { BUILD_ID } from '../shared/build.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const sim = simStatus();
-const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 const GOLDEN = fileURLToPath(new URL('./support/reload-identity.golden.json', import.meta.url));
 /** The commit the golden was written on: main before the reload feel pass. */
 const MAIN = '7919bd8';
@@ -251,7 +252,7 @@ const once = (gun) => {
 const reloadsOf = (r) => r.local.filter((e) => e.name === EV.LOCAL_RELOAD).map((e) => e.payload?.stage ?? e.stage);
 
 for (const gun of GUNS) {
-  test(`reload identity, ${gun}: the run reloads tactical and empty, and cuts reloads short with the trigger, a switch and V`, { skip: needSim }, () => {
+  test(`reload identity, ${gun}: the run reloads tactical and empty, and cuts reloads short with the trigger, a switch and V`, () => {
     const r = once(gun);
     const def = WEAPONS[gun];
     const stages = reloadsOf(r);
@@ -270,7 +271,7 @@ for (const gun of GUNS) {
     assert.ok(r.acks.filter((a) => a > 0).length > r.acks.length * 0.9, 'the snapshots came as deltas against what the input acknowledged');
   });
 
-  test(`reload identity, ${gun}: the bytes sent, the aim, the prediction, the ammo, the server's state and every event are main's`, { skip: needSim }, () => {
+  test(`reload identity, ${gun}: the bytes sent, the aim, the prediction, the ammo, the server's state and every event are main's`, () => {
     const r = once(gun);
     const def = WEAPONS[gun];
     const got = {
@@ -328,7 +329,7 @@ for (const gun of GUNS) {
   });
 }
 
-test('reload identity: the same run twice in one process is the same (the hashes see only the inputs)', { skip: needSim }, () => {
+test('reload identity: the same run twice in one process is the same (the hashes see only the inputs)', () => {
   const a = once('p9');
   const b = play('p9');
   assert.deepEqual(digest(b), digest(a));

@@ -22,10 +22,7 @@ import { EV } from '../shared/events.js';
 import { BUTTON, TICK_MS } from '../shared/constants.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const sim = simStatus();
-const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 const CLASSIC = aimFeel('classic');
 const STEADY = aimFeel('steady');
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -302,7 +299,7 @@ function assertSameHits(a, b, label) {
   assert.equal(b.corrections, a.corrections, `${label}: the server agreed as often`);
 }
 
-test('identical bullets: an aimed KR-7 spray pulled down against the climb, and a hip burst', { skip: needSim }, () => {
+test('identical bullets: an aimed KR-7 spray pulled down against the climb, and a hip burst', () => {
   const a = play('assault', RIFLE, () => 'classic');
   const b = play('assault', RIFLE, () => 'steady');
   assert.ok(a.shots.filter((s) => s.ads).length >= 10, `at least 10 aimed rounds (${a.shots.filter((s) => s.ads).length})`);
@@ -315,7 +312,7 @@ test('identical bullets: an aimed KR-7 spray pulled down against the climb, and 
   assert.notDeepStrictEqual(b.cam, a.cam);
 });
 
-test('identical bullets: Longbow scoped shots, zoom steps and scope-in / scope-out', { skip: needSim }, (t) => {
+test('identical bullets: Longbow scoped shots, zoom steps and scope-in / scope-out', (t) => {
   const a = play('recon', SNIPER, () => 'classic');
   const b = play('recon', SNIPER, () => 'steady');
   assert.equal(a.shots.length, 2, 'two rounds');
@@ -343,13 +340,13 @@ test('identical bullets: Longbow scoped shots, zoom steps and scope-in / scope-o
   assert.ok(jb > 0.14 && jb < 0.2, `Steady: ${(jb * 100).toFixed(1)}% of the lens`);
 });
 
-test('identical bullets: flipping the feel mid-burst and mid-scope changes nothing that is sent', { skip: needSim }, () => {
+test('identical bullets: flipping the feel mid-burst and mid-scope changes nothing that is sent', () => {
   const flip = (i) => (Math.floor(i / 7) % 2 ? 'steady' : 'classic');
   assertSameHits(play('assault', RIFLE, () => 'classic'), play('assault', RIFLE, flip), 'KR-7 flipped');
   assertSameHits(play('recon', SNIPER, () => 'classic'), play('recon', SNIPER, flip), 'Longbow flipped');
 });
 
-test('the one difference: through the Longbow lens the mouse turns the view by that lens (the zoom step), as every step does', { skip: needSim }, () => {
+test('the one difference: through the Longbow lens the mouse turns the view by that lens (the zoom step), as every step does', () => {
   const turn = (feel) => {
     const rec = play('recon', [{ n: 90, buttons: ADS }, { n: 1, buttons: ADS, dx: 10 }], () => feel);
     const n = rec.aim.length;

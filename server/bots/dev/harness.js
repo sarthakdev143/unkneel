@@ -22,7 +22,6 @@ import { initMaps, loadMap, availableMapIds, getMapError } from '../../../shared
 import { TICK_MS, PHASE, TEAM, BUTTON, MOVE } from '../../../shared/constants.js';
 import { WEAPONS, WEAPON_IDS, CAUSE_IDS, EQUIPMENT_IDS } from '../../../shared/weapons.js';
 import { botLoadout } from '../../../shared/loadouts.js';
-import { simStatus } from '../../../shared/simStatus.js';
 import { writeFileSync } from 'node:fs';
 import * as bots from '../index.js';
 import { ensureNav, clearNavCache } from '../nav/cache.js';
@@ -342,8 +341,6 @@ export async function runMatch(opts) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const status = simStatus();
-  if (!status.all) console.log(`WARNING: shared/sim placeholders: ${status.placeholders.join(', ')}`);
   await initMaps({ build: true });
   const wanted = args.maps || ['testrange', 'drydock', 'sandhaven'];
   const available = availableMapIds();

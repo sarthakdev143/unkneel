@@ -10,7 +10,6 @@ import { MapBuilder } from '../../shared/maps/builder.js';
 import { leanRoll } from '../../shared/pose.js';
 import { loadMap, isMapId } from '../../shared/maps/index.js';
 import { createWorld } from '../../shared/sim/world.js';
-import { simStatus } from '../../shared/simStatus.js';
 import { WEAPONS } from '../../shared/weapons.js';
 import { parseParams } from '../src/core/params.js';
 import { createSettings } from '../src/core/settings.js';
@@ -206,7 +205,6 @@ async function main() {
   ctx.game = createMockGame(ctx, { weapon, script: scripted ? anim : null });
   // For harnesses (dev only): the renderer (info.programs) and the ctx (the mock player's camo).
   viewer.dev = { renderer: stage.renderer, scene: stage.scene, camera: stage.camera, ctx };
-  if (scripted && !simStatus().weapons) console.log('VIEWER NOTE sim placeholder');
 
   const mod = await load(KINDS[kind]);
   const provider = mod.previews && mod.previews[kind];

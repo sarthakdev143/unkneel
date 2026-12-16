@@ -12,10 +12,7 @@ import { rayVsPlayer, rayNearPlayer, createPlayerHit } from '../shared/sim/hitbo
 import { loadMap } from '../shared/maps/index.js';
 import { DT, RAY, BUTTON } from '../shared/constants.js';
 import { mulberry32 } from '../shared/math.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const st = simStatus();
-const skip = st.all ? false : `placeholder sim: ${st.placeholders.join(', ')}`;
 
 const LOADOUT = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
 
@@ -88,7 +85,7 @@ function driver(world, state) {
   };
 }
 
-test('benchmark: stepPlayer, moveBox and the weapon step', { skip }, async (t) => {
+test('benchmark: stepPlayer, moveBox and the weapon step', async (t) => {
   const world = createWorld(await loadMap('testrange'));
   const state = resetForSpawn(createPlayerState(1), -9, 0, 14.7, 0, LOADOUT);
   const run = driver(world, state);
@@ -167,7 +164,7 @@ test('benchmark: stepPlayer, moveBox and the weapon step', { skip }, async (t) =
   assert.ok(!(stepBytes > allocLimit(64, 900)), `stepPlayer allocates ${stepBytes} bytes per step`);
 });
 
-test('benchmark: raycast, traceBullet, lineOfSight and hit zones', { skip }, async (t) => {
+test('benchmark: raycast, traceBullet, lineOfSight and hit zones', async (t) => {
   const map = await loadMap('testrange');
   const world = createWorld(map);
   const rng = mulberry32(7);
@@ -233,7 +230,7 @@ test('benchmark: raycast, traceBullet, lineOfSight and hit zones', { skip }, asy
   for (const [name, , , bytes] of results) assert.ok(!(bytes > allocLimit(16, 300)), `${name.trim()} allocates ${bytes} bytes per call`);
 });
 
-test('benchmark: a 1900-solid world keeps raycast and moveBox inside their budgets', { skip }, (t) => {
+test('benchmark: a 1900-solid world keeps raycast and moveBox inside their budgets', (t) => {
   // A synthetic map as dense as the real ones are allowed to be (CONTRACT 5.6):
   // 85 x 70 m, two storeys, 1900 boxes.
   const rng = mulberry32(1900);

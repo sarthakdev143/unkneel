@@ -15,10 +15,7 @@ import { BUTTON, DT, HIT_KIND, KNIFE_SLOT } from '../shared/constants.js';
 import { MELEE } from '../shared/weapons.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const sim = simStatus();
-const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 let mapDef = null;
@@ -61,7 +58,7 @@ async function boot({ offline = true, params = {} } = {}) {
   return { h, game, run, pressK };
 }
 
-test('one knife: K does nothing, in Training or online; the knife is New everywhere', { skip: needSim }, async () => {
+test('one knife: K does nothing, in Training or online; the knife is New everywhere', async () => {
   for (const offline of [true, false]) {
     const o = await boot(offline ? { params: { dummies: 0, hostile: true, knife: true } } : { offline: false });
     o.pressK();
@@ -132,7 +129,7 @@ function swing(o, button) {
   return { ticks, hit: answers[0].hit, kill: answers[0].kill, dealt: h.log.slice(from).filter((e) => e.name === EV.HIT_DEALT).map((e) => e.payload.damage), moved: Math.hypot(after.x - x0, after.z - z0) };
 }
 
-test('Training: the near target stands in reach, and the knife lands its blows on its own ticks, with no lunge', { skip: needSim }, async () => {
+test('Training: the near target stands in reach, and the knife lands its blows on its own ticks, with no lunge', async () => {
   const o = await training();
   const s = o.game.getLocalState();
   const near = o.pit[0];

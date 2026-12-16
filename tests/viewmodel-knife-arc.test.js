@@ -26,7 +26,6 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { simStatus } from '../shared/simStatus.js';
 import { MELEE_KIND } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
 import { traceKnife, knifeMetrics, cameraOnHit } from '../client/src/view/dev/knifeTrace.js';
@@ -42,7 +41,6 @@ import { HIP_FOV, KNIFE_TUNE } from '../client/src/view/tuning.js';
 import { createSample, ACT } from '../client/src/view/sample.js';
 import { frame } from '../client/src/view/mathx.js';
 
-const skip = simStatus().weapons ? false : 'weapon sim is a placeholder';
 const JERK_MAX = 100000;
 const DV_MAX = 1;
 const LENS_MAX = 1.5;
@@ -66,7 +64,6 @@ const CASES = [
 ];
 const traces = new Map();
 before(() => {
-  if (skip) return;
   for (const [name, script, seconds, enemy] of CASES) traces.set(name, traceKnife({ script, seconds, enemy, hz: HZ }));
 });
 const metrics = (name) => knifeMetrics(traces.get(name));
@@ -96,7 +93,7 @@ test('the viewmodel brings the New knife\'s chunk in itself, at init, and says s
   }
 });
 
-test('no sudden push: the point of the blade never jumps in speed, its jerk stays under a minimum-jerk arm\'s', { skip }, () => {
+test('no sudden push: the point of the blade never jumps in speed, its jerk stays under a minimum-jerk arm\'s', () => {
   for (const [name] of CASES) {
     const m = metrics(name);
     assert.ok(m.tip.jmax <= JERK_MAX, `${name}: jerk ${Math.round(m.tip.jmax)} m/s³ at ${m.tip.jAt.toFixed(3)} s`);
@@ -105,7 +102,7 @@ test('no sudden push: the point of the blade never jumps in speed, its jerk stay
   }
 });
 
-test('no jab toward the lens: the point never comes at the eye faster than 1.5 m/s', { skip }, () => {
+test('no jab toward the lens: the point never comes at the eye faster than 1.5 m/s', () => {
   for (const [name] of CASES) {
     const m = metrics(name);
     assert.ok(m.tip.toward <= LENS_MAX, `${name}: ${m.tip.toward.toFixed(2)} m/s toward the lens at ${m.tip.towardAt.toFixed(3)} s`);
@@ -114,7 +111,7 @@ test('no jab toward the lens: the point never comes at the eye faster than 1.5 m
   }
 });
 
-test('the slashes cut across the view: the grip keeps to one depth within 3 cm, the point travels five times further across than along the view', { skip }, () => {
+test('the slashes cut across the view: the grip keeps to one depth within 3 cm, the point travels five times further across than along the view', () => {
   for (const name of ['one slash, a hit', 'left click held 3 s (the chain)']) {
     const n = metrics(name);
     // The grip's depth over the whole run (the hold included).
@@ -124,7 +121,7 @@ test('the slashes cut across the view: the grip keeps to one depth within 3 cm, 
   }
 });
 
-test('the camera: a hit adds nothing to it, nothing pitches, and its turn with the arc is a curve, never a punch', { skip }, () => {
+test('the camera: a hit adds nothing to it, nothing pitches, and its turn with the arc is a curve, never a punch', () => {
   const onHit = cameraOnHit(traces.get('left click held, every slash a hit'), traceKnife({ script: 'knife_holdair', seconds: 2.0, enemy: false, hz: HZ }));
   assert.ok(onHit.deg <= 0.05 && onHit.pitch === 0 && onHit.metres === 0, `a hit moves the camera ${onHit.deg.toFixed(3)}°`);
   for (const [name] of CASES) {
@@ -142,7 +139,7 @@ test('the camera: a hit adds nothing to it, nothing pitches, and its turn with t
   assert.equal(knifeArcEnvelope(0.15, KNIFE_ARC_CURVE_OTHER), 1);
 });
 
-test('the hit-stop eases: the swing\'s clock slows through the contact and speeds up again without a step', { skip }, () => {
+test('the hit-stop eases: the swing\'s clock slows through the contact and speeds up again without a step', () => {
   for (const name of ['one slash, a hit', 'right click: the stab, a hit', 'a slash that kills', 'V with the knife in the hands', 'a hit the server confirms late']) {
     const c = metrics(name).clock;
     assert.ok(c.maxRateStep <= 0.1, `${name}: the clock's rate steps ${c.maxRateStep.toFixed(3)} in a frame`);
@@ -280,7 +277,7 @@ test('every New attack stays in the frame and never comes within 12 cm of the ey
   assert.ok(Math.abs(arcTrackTime(MELEE_KIND.QUICK, meleeParams(MELEE_KIND.QUICK).strikeDelay) - SL.strikeDelay) < 1e-9);
 });
 
-test('held left click is one chain: the knife never goes back to the hold between a forehand and its backhand', { skip }, () => {
+test('held left click is one chain: the knife never goes back to the hold between a forehand and its backhand', () => {
   const tr = traces.get('left click held 3 s (the chain)');
   const hold = frame();
   evalArc(ARC_FOREHAND, 0, hold);
@@ -303,7 +300,7 @@ test('held left click is one chain: the knife never goes back to the hold betwee
 // The knife is a chunk fetched after boot; a match load waits for it (app.js KNIFE_WAIT_MAX_MS),
 // and until it lands the knife slot draws the hold.
 
-test('the head\'s turn follows each attack\'s own contact: the slash\'s peaks at 0.25 s (its strike at 0.2), the stab\'s as approved at 0.15 s', { skip }, () => {
+test('the head\'s turn follows each attack\'s own contact: the slash\'s peaks at 0.25 s (its strike at 0.2), the stab\'s as approved at 0.15 s', () => {
   for (const [name, peak] of [['one slash, a hit', KNIFE_ARC_CURVE[1]], ['right click: the stab, a hit', KNIFE_ARC_CURVE_OTHER[1]]]) {
     const tr = traces.get(name);
     const start = tr.events.find((e) => e.type === 'start').t;

@@ -10,7 +10,6 @@ import { createHarness } from '../server/testkit.js';
 import { applyDamage, resolveShot } from '../server/combat.js';
 import { killPlayer } from '../server/scoring.js';
 import { initMaps } from '../shared/maps/index.js';
-import { simStatus } from '../shared/simStatus.js';
 import { PHASE, PREROUND_MS, SPAWN_PROTECTION, BUTTON, RAY, ZONE, RESPAWN_DELAY } from '../shared/constants.js';
 import { C2S } from '../shared/protocol.js';
 import { WEAPONS } from '../shared/weapons.js';
@@ -28,7 +27,6 @@ before(async () => {
   await initMaps({ build: true });
 });
 
-const needsSim = { skip: simStatus().all ? false : 'shared/sim placeholders' };
 const LIVE_AFTER = PREROUND_MS / 1000 + SPAWN_PROTECTION + 0.3;
 
 function live(opts = {}) {
@@ -136,7 +134,7 @@ test('an enemy\'s frag: its damage lands on weapons.frag, a row of its own on th
 });
 
 
-test('per weapon: a shotgun shell is one shot and one hit however many pellets land; kills and headshot kills by weapon; only weapons used, most kills first', needsSim, () => {
+test('per weapon: a shotgun shell is one shot and one hit however many pellets land; kills and headshot kills by weapon; only weapons used, most kills first', () => {
   // The economy (6.9) is Demolition's alone, and there the pre-round is the buy phase: the
   // shotgun this test shoots is the one it buys.
   const h = createHarness({ humans: 2, settings: { botCount: 0, timeLimit: 10, mode: 'bomb' } });
@@ -238,7 +236,7 @@ test('time alive: the live phase only (not the pre-round), closed at each death,
 
 
 
-test('bots are counted the same way: their weapons add up to their rows, alive time within the match', { skip: !bots || !simStatus().all ? 'bots or sim unavailable' : false }, () => {
+test('bots are counted the same way: their weapons add up to their rows, alive time within the match', () => {
   const h = createHarness({ humans: 1, bots, settings: { mode: 'tdm', botCount: 5, botDifficulty: 'regular', timeLimit: 10 } });
   h.run(LIVE_AFTER + 40);
   finish(h);

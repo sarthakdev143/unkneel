@@ -13,11 +13,8 @@ import { loadMap } from '../shared/maps/index.js';
 import { BUTTON, BUTTON_MASK, LEAN_BUTTONS, DT, MOVE, SOLID, RELOAD, EQUIP_PHASE, PITCH_LIMIT, KNIFE_SLOT, MELEE_KIND } from '../shared/constants.js';
 import { WEAPONS, PRIMARY_IDS, SECONDARY_IDS, MELEE } from '../shared/weapons.js';
 import { mulberry32, roundTo, wrapAngle } from '../shared/math.js';
-import { simStatus } from '../shared/simStatus.js';
 import * as pose from '../shared/pose.js';
 
-const st = simStatus();
-const skip = st.all ? false : `placeholder sim: ${st.placeholders.join(', ')}`;
 
 /** A seeded stream of plausible-but-hostile InputCmds: held keys, taps, spins, slot flips (the knife included). */
 function cmdStream(seed) {
@@ -75,7 +72,7 @@ function allSpawns(map) {
   return [...map.spawns.alpha, ...map.spawns.bravo, ...map.spawns.ffa];
 }
 
-test('identical cmd streams give bit-identical states and actions on every tick', { skip }, async () => {
+test('identical cmd streams give bit-identical states and actions on every tick', async () => {
   const map = await loadMap('testrange');
   const worldA = createWorld(map);
   const worldB = createWorld(map); // a second world instance: no hidden per-world state may leak into results
@@ -105,7 +102,7 @@ test('identical cmd streams give bit-identical states and actions on every tick'
   assert.ok(heldSlashes > 10, `the streams repeated slashes by holding FIRE (${heldSlashes})`);
 });
 
-test('replaying from a mid-run copy reproduces the straight run (reconciliation property)', { skip }, async () => {
+test('replaying from a mid-run copy reproduces the straight run (reconciliation property)', async () => {
   const world = createWorld(await loadMap('testrange'));
   const next = cmdStream(77);
   const cmds = [];
@@ -130,7 +127,7 @@ test('replaying from a mid-run copy reproduces the straight run (reconciliation 
   }
 });
 
-test('fuzz: 200k random steps never overlap a solid, leave the map, fall through the floor or break a speed cap', { skip }, async () => {
+test('fuzz: 200k random steps never overlap a solid, leave the map, fall through the floor or break a speed cap', async () => {
   const map = await loadMap('testrange');
   const world = createWorld(map);
   const spawns = allSpawns(map);
@@ -273,7 +270,7 @@ test('fuzz: 200k random steps never overlap a solid, leave the map, fall through
   assert.ok(clampedTicks > 0, `walls cut leans short (${clampedTicks} ticks)`);
 });
 
-test('the sim keeps PlayerState canonical: no stray fields, arrays reused, SimOut records reused', { skip }, async () => {
+test('the sim keeps PlayerState canonical: no stray fields, arrays reused, SimOut records reused', async () => {
   const world = createWorld(await loadMap('testrange'));
   const s = resetForSpawn(createPlayerState(5), -20.5, 0, 9, -1.5708, loadoutFor(0));
   const names = PLAYER_STATE_FIELDS.map((f) => f[0]);
@@ -300,7 +297,7 @@ test('the sim keeps PlayerState canonical: no stray fields, arrays reused, SimOu
   assert.ok(Number.isInteger(s.tacticalCount) && s.tacticalCount >= 0);
 });
 
-test('a dead player only records the cmd; spawn protection runs down and is given up by attacking', { skip }, async () => {
+test('a dead player only records the cmd; spawn protection runs down and is given up by attacking', async () => {
   const world = createWorld(await loadMap('testrange'));
   const out = createSimOut();
   const dead = killPlayerState(resetForSpawn(createPlayerState(4), -10, 0, -13, 0, loadoutFor(0)));

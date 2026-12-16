@@ -15,10 +15,7 @@ import { eyeHeight, getEyePos, headHeight } from '../shared/pose.js';
 import { rayVsPlayer, createPlayerHit } from '../shared/sim/hitboxes.js';
 import { createBulletTrace } from '../shared/sim/world.js';
 import { mulberry32 } from '../shared/math.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const st = simStatus();
-const skip = st.all ? false : `placeholder sim: ${st.placeholders.join(', ')}`;
 
 const { FORWARD, CROUCH, SPRINT, FIRE, ADS, MELEE: MELEE_BTN, LETHAL, TACTICAL, JUMP } = BUTTON;
 const RELOAD_BTN = BUTTON.RELOAD;
@@ -108,7 +105,7 @@ const hspeed = (s) => Math.hypot(s.vx, s.vz);
 const heldWait = (def) => ticks(Math.min(def.fireInterval, AUTO_RELOAD_WAIT) - DT);
 
 // ---------------------------------------------------------- fire rate -----
-test('fire rate: every weapon holds its rpm over 10 s to well under 1 %, on an exact sub-tick grid', { skip }, () => {
+test('fire rate: every weapon holds its rpm over 10 s to well under 1 %, on an exact sub-tick grid', () => {
   for (const def of WEAPON_LIST) {
     const a = actor(def.id);
     const shots = [];
@@ -146,7 +143,7 @@ test('fire rate: every weapon holds its rpm over 10 s to well under 1 %, on an e
   }
 });
 
-test('fire modes: auto repeats while held, semi / bolt / pump fire once per press', { skip }, () => {
+test('fire modes: auto repeats while held, semi / bolt / pump fire once per press', () => {
   for (const def of WEAPON_LIST) {
     if (def.id === 'hydra') continue; // 1-round special launcher: covered by the Graveyard tests
     const a = actor(def.id);
@@ -171,7 +168,7 @@ test('fire modes: auto repeats while held, semi / bolt / pump fire once per pres
   }
 });
 
-test('hydra: the 1-round special — one shot, an empty reload at its own timings, and no spread cone at all', { skip }, () => {
+test('hydra: the 1-round special — one shot, an empty reload at its own timings, and no spread cone at all', () => {
   const def = WEAPONS.hydra;
   assert.deepEqual([def.magSize, def.reserve, def.penPower], [1, 4, 0]);
   assert.deepEqual([def.hipSpread, def.adsSpread, def.moveSpread, def.adsMoveSpread, def.airSpread], [0, 0, 0, 0, 0], 'every spread cone is zero (M12)');
@@ -200,7 +197,7 @@ test('hydra: the 1-round special — one shot, an empty reload at its own timing
   assert.equal(b.state.ammo[0], 0);
 });
 
-test('a trigger tap is never lost: it is buffered for 0.1 s on every fire mode', { skip }, () => {
+test('a trigger tap is never lost: it is buffered for 0.1 s on every fire mode', () => {
   for (const id of ['kr7', 'warden', 'p9', 'bulwark']) {
     const def = WEAPONS[id];
     const a = actor(id);
@@ -231,7 +228,7 @@ test('a trigger tap is never lost: it is buffered for 0.1 s on every fire mode',
   assert.equal(a.state.ammo[0], WEAPONS.kr7.magSize);
 });
 
-test('bolt and pump actions: the cycle starts after cycleDelay and blocks the next shot', { skip }, () => {
+test('bolt and pump actions: the cycle starts after cycleDelay and blocks the next shot', () => {
   for (const id of ['longbow', 'hammer']) {
     const def = WEAPONS[id];
     const a = actor(id);
@@ -261,7 +258,7 @@ test('bolt and pump actions: the cycle starts after cycleDelay and blocks the ne
 });
 
 // ------------------------------------------------------------- reloads ----
-test('magazine reload: timings, accounting, empty variant, partial reserve, refusals', { skip }, () => {
+test('magazine reload: timings, accounting, empty variant, partial reserve, refusals', () => {
   for (const def of WEAPON_LIST.filter((w) => w.reloadType === 'mag' && w.id !== 'hydra')) { // hydra: 1-round mag, covered by the Graveyard tests
     // Tactical reload after 3 shots.
     const a = actor(def.id);
@@ -332,7 +329,7 @@ test('magazine reload: timings, accounting, empty variant, partial reserve, refu
   }
 });
 
-test('auto-reload: emptied with the trigger held, every gun reloads by itself when the fire interval ends; after it an automatic fires again on the reloadEnd tick, the others wait for a fresh press', { skip }, () => {
+test('auto-reload: emptied with the trigger held, every gun reloads by itself when the fire interval ends; after it an automatic fires again on the reloadEnd tick, the others wait for a fresh press', () => {
   for (const def of WEAPON_LIST) {
     const a = actor(def.id);
     a.state.ammo[0] = 1;
@@ -395,7 +392,7 @@ test('auto-reload: emptied with the trigger held, every gun reloads by itself wh
   assert.equal(d.count('dryFire'), 0);
 });
 
-test('auto-reload in a held burst (m1): an automatic reloads on the tick its next round would have fired; a slow gun waits at most AUTO_RELOAD_WAIT, 12 ticks after a round on time, 11 after one from rest', { skip }, () => {
+test('auto-reload in a held burst (m1): an automatic reloads on the tick its next round would have fired; a slow gun waits at most AUTO_RELOAD_WAIT, 12 ticks after a round on time, 11 after one from rest', () => {
   for (const def of WEAPON_LIST.filter((w) => w.fireMode === 'auto')) {
     // Two guns held from rest: one empties after 3 rounds, the other fires a 4th.
     const three = actor(def.id);
@@ -442,7 +439,7 @@ test('auto-reload in a held burst (m1): an automatic reloads on the tick its nex
   }
 });
 
-test('magazine reload: cancel loses nothing, a pull after the insert ends it and fires at once', { skip }, () => {
+test('magazine reload: cancel loses nothing, a pull after the insert ends it and fires at once', () => {
   const def = WEAPONS.kr7;
   // Switch away before the rounds are in: magazine untouched.
   const a = actor('kr7');
@@ -492,7 +489,7 @@ test('magazine reload: cancel loses nothing, a pull after the insert ends it and
   }
 });
 
-test('shell reload: one shell per cycle, start and end phases, empty variant', { skip }, () => {
+test('shell reload: one shell per cycle, start and end phases, empty variant', () => {
   const def = WEAPONS.hammer;
   const a = actor('hammer');
   a.state.ammo[0] = 3;
@@ -528,7 +525,7 @@ test('shell reload: one shell per cycle, start and end phases, empty variant', {
   assert.deepEqual([b.state.ammo[0], b.state.reserve[0]], [2, 0]);
 });
 
-test('shell reload interrupted by one trigger press: exactly one shot when SHELL_END finishes', { skip }, () => {
+test('shell reload interrupted by one trigger press: exactly one shot when SHELL_END finishes', () => {
   const def = WEAPONS.hammer;
   const start = ticks(def.reloadStartTime);
   const loop = ticks(def.shellTime);
@@ -581,7 +578,7 @@ test('shell reload interrupted by one trigger press: exactly one shot when SHELL
 });
 
 // ------------------------------------------------------- sprint-out -------
-test('one FIRE tap while sprinting: exactly one shot sprintOutTime later, then the sprint resumes (all 10 weapons)', { skip }, () => {
+test('one FIRE tap while sprinting: exactly one shot sprintOutTime later, then the sprint resumes (all 10 weapons)', () => {
   for (const def of WEAPON_LIST) {
     if (def.id === 'hydra') continue; // the shot empties its 1-round mag and auto-reloads; sprint timing differs by design
     const a = actor(def.id);
@@ -615,7 +612,7 @@ test('one FIRE tap while sprinting: exactly one shot sprintOutTime later, then t
 });
 
 // -------------------------------------------------------------- ADS -------
-test('ADS: takes adsTime each way, tightens the spread, and adsIn / adsOut always pair', { skip }, () => {
+test('ADS: takes adsTime each way, tightens the spread, and adsIn / adsOut always pair', () => {
   for (const def of WEAPON_LIST) {
     if (def.id === 'hydra') continue; // zero spread hip and ADS by design; aiming tightens nothing
     const a = actor(def.id);
@@ -687,7 +684,7 @@ test('ADS: takes adsTime each way, tightens the spread, and adsIn / adsOut alway
 });
 
 // ---------------------------------------------------------- switching -----
-test('weapon switch: holster then draw, exact timings, per-slot ammo, reload abort, no shots in between', { skip }, () => {
+test('weapon switch: holster then draw, exact timings, per-slot ammo, reload abort, no shots in between', () => {
   for (const [primary, secondary] of [['kr7', 'p9'], ['bulwark', 'judge'], ['longbow', 'p9'], ['hammer', 'judge']]) {
     const from = WEAPONS[primary];
     const to = WEAPONS[secondary];
@@ -752,7 +749,7 @@ test('weapon switch: holster then draw, exact timings, per-slot ammo, reload abo
 });
 
 // ------------------------------------------------- spread, bloom, seed ----
-test('shots carry the cmd, the eye, a reproducible seed and exactly the spread shown on the crosshair', { skip }, () => {
+test('shots carry the cmd, the eye, a reproducible seed and exactly the spread shown on the crosshair', () => {
   const a = actor('kr7', { id: 42 });
   a.cmd.pitch = -0.125;
   a.step(FORWARD, 20);
@@ -824,7 +821,7 @@ test('shots carry the cmd, the eye, a reproducible seed and exactly the spread s
   assert.ok(currentSpread(d.state) > standing + WEAPONS.kr7.airSpread * 0.99, 'airborne shots are wild');
 });
 
-test('a shot leaves from the leaned eye', { skip }, () => {
+test('a shot leaves from the leaned eye', () => {
   const a = actor('kr7');
   a.step(BUTTON.LEAN_RIGHT, 20);
   assert.equal(a.state.lean, 1);
@@ -836,7 +833,7 @@ test('a shot leaves from the leaned eye', { skip }, () => {
   assert.ok(Math.abs(shot.oz - a.state.z - 0.38) <= 1e-12, `facing +X a right lean puts the eye 0.38 m toward +Z (${shot.oz - a.state.z})`);
 });
 
-test('lean: firing while leaned pays the moving spread penalty, and it settles as the lean returns', { skip }, () => {
+test('lean: firing while leaned pays the moving spread penalty, and it settles as the lean returns', () => {
   const a = actor('kr7');
   a.step(0, 40);
   const unleaned = currentSpread(a.state);
@@ -864,7 +861,7 @@ test('lean: firing while leaned pays the moving spread penalty, and it settles a
   assert.ok(currentSpread(b.state) < wide, 'the penalty left with the lean');
 });
 
-test('lean: a shot from a leaned eye hits a target only reachable from the lean (traceBullet, then rayVsPlayer, as resolveShot does)', { skip }, () => {
+test('lean: a shot from a leaned eye hits a target only reachable from the lean (traceBullet, then rayVsPlayer, as resolveShot does)', () => {
   // A wall in front of the shooter ends at z 0.2; the target's head is at z 0.6 behind it, 4 m away.
   const b = new MapBuilder({ id: 'simtest', name: 'Sim Test' });
   b.bounds([-20, -0.5, -20], [20, 30, 20]);
@@ -913,7 +910,7 @@ test('lean: a shot from a leaned eye hits a target only reachable from the lean 
 });
 
 // ---------------------------------------------------------------- melee ---
-test('melee: strike after strikeDelay, hands busy for swingTime, cooldown, aborts a reload', { skip }, () => {
+test('melee: strike after strikeDelay, hands busy for swingTime, cooldown, aborts a reload', () => {
   const a = actor('kr7');
   a.state.ammo[0] = 10;
   a.step(RELOAD_BTN, 1);
@@ -963,7 +960,7 @@ test('melee: strike after strikeDelay, hands busy for swingTime, cooldown, abort
 });
 
 // ------------------------------------------------------- the knife slot ---
-test('cmd.slot 2 draws the knife in MELEE.drawTime; the gun arrays are untouched', { skip }, () => {
+test('cmd.slot 2 draws the knife in MELEE.drawTime; the gun arrays are untouched', () => {
   for (const [primary, secondary] of [['kr7', 'p9'], ['hammer', 'judge']]) {
     const gun = WEAPONS[primary];
     const side = WEAPONS[secondary];
@@ -1010,7 +1007,7 @@ test('cmd.slot 2 draws the knife in MELEE.drawTime; the gun arrays are untouched
   }
 });
 
-test('on the knife, fire is a slash and ADS a stab; each strikes once at its strike delay', { skip }, () => {
+test('on the knife, fire is a slash and ADS a stab; each strikes once at its strike delay', () => {
   for (const [button, kind, name] of [[FIRE, MELEE_KIND.SLASH, 'slash'], [ADS, MELEE_KIND.STAB, 'stab']]) {
     const p = meleeParams(kind);
     const strikeAt = p.cooldown - p.strikeDelay;
@@ -1069,7 +1066,7 @@ test('on the knife, fire is a slash and ADS a stab; each strikes once at its str
   assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.SLASH);
 });
 
-test('the slash-to-stab unlock tick: blocked one tick before the cooldown ends, allowed on the tick it ends', { skip }, () => {
+test('the slash-to-stab unlock tick: blocked one tick before the cooldown ends, allowed on the tick it ends', () => {
   // The slash starts on tick 0 and its cooldown ends on tick `ticks(cooldown)` (36): ADS pressed on tick 35
   // is still blocked (it is remembered and starts the stab on tick 36), on tick 36 it starts the stab.
   const slash = meleeParams(MELEE_KIND.SLASH);
@@ -1090,7 +1087,7 @@ test('the slash-to-stab unlock tick: blocked one tick before the cooldown ends, 
   assert.ok(unlocked.out.meleeStart && unlocked.state.meleeKind === MELEE_KIND.STAB, `ADS on tick ${n} starts the stab`);
 });
 
-test('on the knife, FIRE held repeats the slash: each next one starts on the tick the cooldown ends', { skip }, () => {
+test('on the knife, FIRE held repeats the slash: each next one starts on the tick the cooldown ends', () => {
   const slash = meleeParams(MELEE_KIND.SLASH);
   const stab = meleeParams(MELEE_KIND.STAB);
   const gap = ticks(slash.cooldown);
@@ -1163,7 +1160,7 @@ test('on the knife, FIRE held repeats the slash: each next one starts on the tic
   assert.ok(d.count('fired') > 5 && d.count('meleeStart') === 0);
 });
 
-test('melee press buffer: a press after the strike starts its attack on the exact tick the cooldown ends', { skip }, () => {
+test('melee press buffer: a press after the strike starts its attack on the exact tick the cooldown ends', () => {
   const slash = meleeParams(MELEE_KIND.SLASH);
   const stab = meleeParams(MELEE_KIND.STAB);
   const gap = ticks(slash.cooldown);
@@ -1316,7 +1313,7 @@ test('melee press buffer: a press after the strike starts its attack on the exac
   assert.equal(q.state.meleeBuffer, 0);
 });
 
-test('on the knife there is no ADS, no reload and no shot', { skip }, () => {
+test('on the knife there is no ADS, no reload and no shot', () => {
   const a = drawKnife(actor('kr7'));
   // Partly and fully empty magazines: on a gun either would reload (the empty one by itself).
   a.state.ammo[0] = 0;
@@ -1349,7 +1346,7 @@ test('on the knife there is no ADS, no reload and no shot', { skip }, () => {
   assert.ok(a.state.slot === 0 && a.state.reloadPhase === RELOAD.MAG && a.count('reloadStart') === 1);
 });
 
-test('V is a quick melee from any slot, the knife included', { skip }, () => {
+test('V is a quick melee from any slot, the knife included', () => {
   for (const slot of [0, 1, KNIFE_SLOT]) {
     const a = actor('kr7');
     if (slot === KNIFE_SLOT) drawKnife(a);
@@ -1384,7 +1381,7 @@ test('V is a quick melee from any slot, the knife included', { skip }, () => {
   assert.ok(b.out.meleeStart && b.state.meleeKind === MELEE_KIND.QUICK, 'V during the draw');
 });
 
-test('a reload in progress is aborted by switching to the knife, nothing inserted is lost', { skip }, () => {
+test('a reload in progress is aborted by switching to the knife, nothing inserted is lost', () => {
   const def = WEAPONS.kr7;
   // Before the insert: the magazine is untouched.
   const a = actor('kr7');
@@ -1432,7 +1429,7 @@ test('a reload in progress is aborted by switching to the knife, nothing inserte
   assert.equal(c.state.ammo[0] + c.state.reserve[0], 1 + shell.reserve, 'no shell lost or made');
 });
 
-test('a grenade thrown from the knife slot returns the hands to the knife', { skip }, () => {
+test('a grenade thrown from the knife slot returns the hands to the knife', () => {
   for (const [button, kind] of [[TACTICAL, EQUIP_KIND.TACTICAL], [LETHAL, EQUIP_KIND.LETHAL]]) {
     const a = drawKnife(actor('kr7'));
     const since = a.tick;
@@ -1455,7 +1452,7 @@ test('a grenade thrown from the knife slot returns the hands to the knife', { sk
   }
 });
 
-test('a spawn always starts on the primary', { skip }, () => {
+test('a spawn always starts on the primary', () => {
   const loadout = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
   // Killed mid-slash with the knife out, then respawned.
   const a = drawKnife(actor('kr7'));
@@ -1475,7 +1472,7 @@ test('a spawn always starts on the primary', { skip }, () => {
   }
 });
 
-test('holding the knife the player moves at MELEE.speedMult', { skip }, () => {
+test('holding the knife the player moves at MELEE.speedMult', () => {
   const near = (v, want) => Math.abs(v - want) < 1e-9;
   const a = drawKnife(actor('kr7'));
   a.step(FORWARD, 60);
@@ -1492,7 +1489,7 @@ test('holding the knife the player moves at MELEE.speedMult', { skip }, () => {
 });
 
 // ------------------------------------------------------------ grenades ----
-test('tactical grenade: wind-up, release with the documented velocity, recovery, counts', { skip }, () => {
+test('tactical grenade: wind-up, release with the documented velocity, recovery, counts', () => {
   for (const kind of ['flash', 'smoke']) {
     const eq = EQUIPMENT[kind];
     const a = actor('kr7', { tactical: kind });
@@ -1536,7 +1533,7 @@ test('tactical grenade: wind-up, release with the documented velocity, recovery,
   }
 });
 
-test('frag: tap to ready, tap again to cook, press to throw; hold-release throws pin-in; C cooks while aiming', { skip }, () => {
+test('frag: tap to ready, tap again to cook, press to throw; hold-release throws pin-in; C cooks while aiming', () => {
   const eq = EQUIPMENT.frag;
   // Tap to ready (latched in hand, pin in), tap again to cook, let it burn, press to throw cooked.
   const a = actor('kr7');
@@ -1620,7 +1617,7 @@ test('frag: tap to ready, tap again to cook, press to throw; hold-release throws
   assert.ok(Math.abs(eFuse - (eq.fuse - eCooked - DT - ticks(THROW_WINDUP) * DT)) < 1e-9, `C-cook fuse ${eFuse}`);
 });
 
-test('a grenade thrown while hugging a wall starts in free space and comes back off the wall', { skip }, () => {
+test('a grenade thrown while hugging a wall starts in free space and comes back off the wall', () => {
   const world = yard(); // wall face at x = 19.9 for z in 10 .. 30
   for (const yaw of [EAST, EAST + 0.6, EAST - 0.75, EAST + 1.2]) {
     const a = actor('kr7', { x: 19.9 - MOVE.HULL_HALF - 0.001, z: 20, yaw });
@@ -1646,7 +1643,7 @@ test('a grenade thrown while hugging a wall starts in free space and comes back 
 });
 
 // ---------------------------------------------------------------- fuzz ----
-test('fuzz: random inputs never break ammo accounting, cadence, timers or the action protocol', { skip }, () => {
+test('fuzz: random inputs never break ammo accounting, cadence, timers or the action protocol', () => {
   const world = yard();
   const rng = mulberry32(600613);
   let stabs = 0;
@@ -1791,7 +1788,7 @@ test('fuzz: random inputs never break ammo accounting, cadence, timers or the ac
   assert.ok(buffered > 20, `attacks started by a press remembered during a cooldown: ${buffered}`);
 });
 
-test('stepWeapons alone needs no world and no movement step', { skip }, () => {
+test('stepWeapons alone needs no world and no movement step', () => {
   const s = resetForSpawn(createPlayerState(1), 0, 0, 0, 0, { primary: 'vesper', secondary: 'p9', tactical: 'smoke' });
   s.prevButtons = 0;
   const out = createSimOut();

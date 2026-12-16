@@ -10,10 +10,7 @@ import { TICK_MS, TEAM, PHASE, BUTTON, LEAN_BUTTONS } from '../shared/constants.
 import { S2C, C2S } from '../shared/protocol.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
-import { simStatus } from '../shared/simStatus.js';
 
-const sim = simStatus();
-const needSim = sim.all ? false : `shared/sim placeholder: ${sim.placeholders.join(', ')}`;
 
 let mapDef = null;
 let world = null;
@@ -42,7 +39,7 @@ function lobby() {
   return { server, link, h, game, frame };
 }
 
-test('lean: free for every player, the client predicts the lean and sends the bits as pressed', { skip: needSim }, () => {
+test('lean: free for every player, the client predicts the lean and sends the bits as pressed', () => {
   const c = connectClient({ createGame, world, mapDef });
   assert.equal('canLean' in c.game, false, 'no access to ask about');
   const sent = [];
@@ -252,7 +249,7 @@ test('intents: UI events become protocol messages; the loadout is saved and anno
   assert.notEqual(s.link.sent.at(-1).loadout.primary, 'nonsense');
 });
 
-test('idle warning: the server idleWarning becomes IDLE_WARNING {ms} for the match this client is in; ms 0 lifts it', { skip: needSim }, () => {
+test('idle warning: the server idleWarning becomes IDLE_WARNING {ms} for the match this client is in; ms 0 lifts it', () => {
   const c = connectClient({ createGame, world, mapDef });
   const got = [];
   c.h.events.on(EV.IDLE_WARNING, (p) => got.push(p.ms));
@@ -273,7 +270,7 @@ test('idle warning: the server idleWarning becomes IDLE_WARNING {ms} for the mat
   assert.deepEqual(none, []);
 });
 
-test('leave: state is cleared first, then MATCH_CLOSED (if a match was active), then ROOM_LEFT', { skip: needSim }, () => {
+test('leave: state is cleared first, then MATCH_CLOSED (if a match was active), then ROOM_LEFT', () => {
   // From a running match.
   let c = connectClient({ createGame, world, mapDef });
   const seen = [];
@@ -339,7 +336,7 @@ function roomWith(c, phase, away) {
   return state;
 }
 
-test('the summary stays: a room in its lobby or playing on without the local player never closes it; only the answer to their own BACK TO ROOM does', { skip: needSim }, () => {
+test('the summary stays: a room in its lobby or playing on without the local player never closes it; only the answer to their own BACK TO ROOM does', () => {
   const c = connectClient({ createGame, world, mapDef });
   const result = { matchId: 1, mode: 'tdm', mapId: 'testrange', reason: 'score', draw: false, winnerTeam: TEAM.ALPHA, winnerId: 0, teamScores: [50, 3], rows: [], mvpId: 1, durationMs: 1 };
   c.link.push({ t: S2C.MATCH_END, result });
@@ -366,7 +363,7 @@ test('the summary stays: a room in its lobby or playing on without the local pla
   assert.equal(c.game.getResult(), null);
 });
 
-test('a public PLAY AGAIN that moves the player: the new room is a join, the summary stays until its matchStart, then loading', { skip: needSim }, () => {
+test('a public PLAY AGAIN that moves the player: the new room is a join, the summary stays until its matchStart, then loading', () => {
   const c = connectClient({ createGame, world, mapDef });
   const result = { matchId: 1, mode: 'tdm', mapId: 'testrange', reason: 'score', draw: false, winnerTeam: TEAM.ALPHA, winnerId: 0, teamScores: [50, 3], rows: [], mvpId: 1, durationMs: 1 };
   c.link.push({ t: S2C.MATCH_END, result });
@@ -449,7 +446,7 @@ test('Quick Play: a room that is playing is never shown as a lobby; a cancelled 
 
 
 
-test('match flow: the result outcome is relative to the local player; a stopped match (the lobby, no result held) closes at once', { skip: needSim }, () => {
+test('match flow: the result outcome is relative to the local player; a stopped match (the lobby, no result held) closes at once', () => {
   const stopped = connectClient({ createGame, world, mapDef });
   stopped.link.push(stopped.server.roomState(1, 'lobby'));
   stopped.frame();
@@ -537,7 +534,7 @@ test('Demolition exposes its site even when the bomb is idle; Classic exposes no
   s.game.dispose();
 });
 
-test('loading is silent: state is applied, FLOW / SRV events wait, MATCH_INCOMING and NET events do not', { skip: needSim }, () => {
+test('loading is silent: state is applied, FLOW / SRV events wait, MATCH_INCOMING and NET events do not', () => {
   const s = lobby();
   s.server.players.get(2).spawn = mapDef.spawns.bravo[0];
   s.link.push(s.server.roomState(1));

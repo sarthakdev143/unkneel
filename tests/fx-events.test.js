@@ -10,14 +10,12 @@ import { EV, createEventBus } from '../shared/events.js';
 import { createWorld, createBulletTrace } from '../shared/sim/world.js';
 import { createShotEvent } from '../shared/simEvents.js';
 import { loadMap } from '../shared/maps/index.js';
-import { simStatus } from '../shared/simStatus.js';
 import { WEAPONS, EQUIPMENT } from '../shared/weapons.js';
 import { HIT_KIND, RENDER_ORDER, PFLAG, HITBOX, SOLID } from '../shared/constants.js';
 import { hitboxLayout, eyeHeight } from '../shared/pose.js';
 import { smoothstep } from '../shared/math.js';
 import { createFx } from '../client/src/fx/index.js';
 
-const skip = simStatus().world ? false : 'shared/sim/world.js is a placeholder: no real impacts to test against';
 const mapDef = await loadMap('testrange');
 
 /** A ctx with the bus, the world and recording stand-ins for the engine and the debug registry. */
@@ -201,7 +199,7 @@ test('screen effects follow the events and the local health', async () => {
   fx.dispose();
 });
 
-test('a frag leaves fire, a light pulse and a scorch mark; a flashbang a light pulse; blood needs a bullet', { skip }, async () => {
+test('a frag leaves fire, a light pulse and a scorch mark; a flashbang a light pulse; blood needs a bullet', async () => {
   const { ctx, fx, stats, named } = await makeCtx();
   ctx.events.emit(EV.EXPLOSION, { kind: 'frag', x: 2, y: 0.05, z: -4, ownerId: 2, projId: 4, distance: 5 });
   assert.equal(named('flashLight').length, 1);
@@ -289,7 +287,7 @@ test('a knife wound on the local victim finds the feet the way the local view fi
   fx.dispose();
 });
 
-test('shots leave tracers on the weapon\'s cadence, impacts, holes and casings', { skip }, async () => {
+test('shots leave tracers on the weapon\'s cadence, impacts, holes and casings', async () => {
   const { ctx, fx, stats, named, step } = await makeCtx();
   // The ground a few metres ahead: always a world impact.
   const local = shotAt(ctx.world, 'kr7', [0, 1.7, 0], [0.5, 0, -6], true);
@@ -352,7 +350,7 @@ function hammerShot(world, local) {
   return ev;
 }
 
-test('gun feel: Heavy draws a tracer on every local shot, to 3 of the Hammer\'s 8 pellets; Current keeps the weapon\'s cadence', { skip }, async () => {
+test('gun feel: Heavy draws a tracer on every local shot, to 3 of the Hammer\'s 8 pellets; Current keeps the weapon\'s cadence', async () => {
   for (const feel of ['current', 'heavy']) {
     const { ctx, fx, tracers } = await feelCtx(feel);
     for (const id of ['kr7', 'vesper', 'p9', 'judge', 'warden', 'bulwark', 'longbow']) {
@@ -382,7 +380,7 @@ test('gun feel: Heavy draws a tracer on every local shot, to 3 of the Hammer\'s 
   }
 });
 
-test('gun feel: other players\' tracers land on the same shots in both feels (local shots still count)', { skip }, async () => {
+test('gun feel: other players\' tracers land on the same shots in both feels (local shots still count)', async () => {
   // Local and remote KR-7 rounds interleaved: the per-weapon counter is shared, so Heavy must count its local rounds too.
   const order = 'LRRLRLLRRRLRLRRLLLRR';
   const remoteTracers = {};
@@ -478,7 +476,7 @@ test('pools stay inside their budgets and scale with the quality preset', async 
   fx.dispose();
 });
 
-test('a peer that throws costs one detail and one report, never the effect', { skip }, async () => {
+test('a peer that throws costs one detail and one report, never the effect', async () => {
   const boom = () => {
     throw new Error('half-built peer');
   };
