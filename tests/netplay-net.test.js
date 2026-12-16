@@ -3,7 +3,7 @@
 // back-off, the closes that are final, liveness and the dev latency simulator.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createNet } from '../client/src/net/index.js';
+import { createNet, MAX_QUEUED_FRAMES } from '../client/src/net/index.js';
 import { createGuestStore, GUEST_KEY } from '../client/src/net/identity.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { PROTOCOL_VERSION, S2C, C2S, encode, decode, encodePong, encodeSnapshot, writeSnapshot, encodeEvents } from '../shared/protocol.js';
@@ -358,6 +358,26 @@ test('net: a socket rebuilds its snapshot deltas and acknowledges the newest; a 
   assert.equal(h.net.poll(), null, 'a delta against the frames of the old socket is refused');
   s2.receive(frame(1, null, 400).bytes.buffer);
   assert.equal(h.net.poll().snap.players[0].x, 4);
+});
+
+test('net: the receive queue is bounded; a flood keeps the newest frames and counts the ones it dropped', () => {
+  const h = harness();
+  const s = h.establish();
+  // A page that stopped draining (rAF paused in a hidden tab, a stalled main thread): frames pile up.
+  const N = 300;
+  for (let i = 0; i < N; i++) s.receive(encode(S2C.ERROR, { code: `E${i}`, message: 'flood' }));
+  const st = h.commands.get('net.stats')();
+  assert.equal(st.queued, MAX_QUEUED_FRAMES, 'the queue stops at its bound');
+  assert.equal(st.dropped, N - MAX_QUEUED_FRAMES, 'every frame dropped is counted');
+  const drained = [];
+  for (let msg = h.net.poll(); msg; msg = h.net.poll()) drained.push(msg.code);
+  assert.equal(drained.length, MAX_QUEUED_FRAMES, 'the drain is bounded too: one frame never fires a storm');
+  assert.equal(drained[0], `E${N - MAX_QUEUED_FRAMES}`, 'the oldest are the ones dropped');
+  assert.equal(drained.at(-1), `E${N - 1}`, 'the newest frame survived');
+  // Once drained, the queue fills again from nothing: the bound costs no slot.
+  s.receive(encode(S2C.ERROR, { code: 'after', message: 'one' }));
+  assert.equal(h.net.poll().code, 'after');
+  assert.equal(h.commands.get('net.stats')().queued, 0);
 });
 
 test('net: snapshots are stamped with their arrival time; a socket that fails to construct retries', () => {

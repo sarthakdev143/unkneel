@@ -7,7 +7,7 @@
 import { EV } from '../../../shared/events.js';
 import { PROTOCOL_VERSION, C2S, S2C, HELLO_PORTALS, encode, decode, encodePing, createSnapshotReader } from '../../../shared/protocol.js';
 import { BUILD_ID } from '../../../shared/build.js';
-import { PING_INTERVAL_MS, WS_CLOSE } from '../../../shared/constants.js';
+import { PING_INTERVAL_MS, WS_CLOSE, SNAPSHOT_RATE } from '../../../shared/constants.js';
 import { createClockSync } from './clockSync.js';
 import { isFinalClose, backoffDelayMs } from './reconnect.js';
 import { createLatencySim, parseLatencyParams } from './latencySim.js';
@@ -33,6 +33,13 @@ const ABNORMAL_CLOSE = 1006;
 /** "No timestamp" for the liveness bookkeeping (0 is a valid clock reading). */
 const NONE = -1;
 const OPEN = 1;
+/**
+ * Frames the receive queue keeps at most: two seconds at `SNAPSHOT_RATE`. A page that stopped draining
+ * (rAF paused in a hidden tab, a stalled thread) has no use for older state — it cannot be drawn, since
+ * interpolation only reaches `INTERP_DELAY_MAX_MS` (250 ms) back — and draining minutes of backlog in
+ * one frame is an event storm. Two seconds leaves room for the events of a stall on top of that window.
+ */
+export const MAX_QUEUED_FRAMES = SNAPSHOT_RATE * 2;
 
 const realTimers = {
   setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -82,7 +89,7 @@ export function createNet(options = {}) {
   /** Exact send time of the pings in flight, keyed by the rounded value on the wire. */
   const pingTimes = new Map();
   const statusPayload = { status: 'idle', attempt: 0, intentional: false };
-  const counters = { connects: 0, closes: 0, lastCloseCode: 0, sent: 0, received: 0, timeouts: 0 };
+  const counters = { connects: 0, closes: 0, lastCloseCode: 0, sent: 0, received: 0, dropped: 0, timeouts: 0 };
 
   const getLocation = () => options.location || globalThis.location || { protocol: 'http:', host: 'localhost', search: '' };
   const getSocketClass = () => options.WebSocket || globalThis.WebSocket;
@@ -158,6 +165,11 @@ export function createNet(options = {}) {
         }
       }
       queue.push(msg);
+      if (queue.length - head > MAX_QUEUED_FRAMES) {
+        // Over the bound: the oldest goes (stale state cannot be drawn) and is counted in `net.stats`.
+        queue.splice(head, 1);
+        counters.dropped += 1;
+      }
     }
   }
 

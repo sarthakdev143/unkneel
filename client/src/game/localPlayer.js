@@ -5,7 +5,7 @@
 // aim.js (view angles) and prediction.js (cmd ring, replay).
 
 import { EV } from '../../../shared/events.js';
-import { DT, PHASE, MAX_STEPS_PER_FRAME, MAX_CMDS_PER_MESSAGE, HIT_KIND } from '../../../shared/constants.js';
+import { DT, PHASE, MAX_STEPS_PER_FRAME, MAX_CMDS_PER_MESSAGE, HIT_KIND, TICK_MS } from '../../../shared/constants.js';
 import { lerp, smoothstep } from '../../../shared/math.js';
 import { currentSpread } from '../../../shared/sim/weaponSim.js';
 import { copyPlayerState, heldGunDef, heldWeaponId } from '../../../shared/playerState.js';
@@ -38,6 +38,8 @@ export function createLocalPlayer(g) {
   const kick = { pitch: 0, yaw: 0 };
   const clip = createClipResults();
   let acc = 0;
+  /** The rt of the last cmd built: a clock resync may step renderTime back, rt never goes back. */
+  let lastRt = 0;
   let errX = 0;
   let errY = 0;
   let errZ = 0;
@@ -121,6 +123,7 @@ export function createLocalPlayer(g) {
   function reset() {
     pred.drop();
     acc = 0;
+    lastRt = 0;
     resetRender();
     view.active = false;
     view.alive = false;
@@ -179,7 +182,7 @@ export function createLocalPlayer(g) {
     aim.update(dt, def.recoil.recovery, recoveryDelay(def.fireInterval));
   }
 
-  function fixedStep(frame) {
+  function fixedStep(rt) {
     // Always read the devices, so a press made while input is gated cannot fire later. A pick in the
     // spawn swap window holds the trigger until its re-equip is in the prediction (no phantom shot).
     const buttons = ctx.input.getButtons() & ~(g.spawnSwap?.heldButtons() || 0);
@@ -187,7 +190,9 @@ export function createLocalPlayer(g) {
     g.buttonsNow = buttons;
     g.buttonSteps = (g.buttonSteps | 0) + 1;
     const slot = ctx.input.getDesiredSlot();
-    const cmd = pred.step(ctx.world, aim.getYaw(), aim.getPitch(), frame.renderTime, buttons, slot, g.phase === PHASE.LIVE);
+    // rt is the time of the tick this step simulates (see `step`), never behind the cmd before it.
+    if (rt > lastRt) lastRt = rt;
+    const cmd = pred.step(ctx.world, aim.getYaw(), aim.getPitch(), lastRt, buttons, slot, g.phase === PHASE.LIVE);
     const out = pred.out;
     stepOffset -= out.stepY;
     if (out.fired) {
@@ -223,9 +228,14 @@ export function createLocalPlayer(g) {
     frameNow = frame.now;
     acc += dt;
     sendList.length = 0;
+    // The fixed steps of one frame simulate different ticks. Count them first: each cmd is stamped
+    // with the tick it simulates (the last one is the frame's render time), so lag compensation rewinds
+    // to what the player saw at that tick instead of one stamp for the whole catch-up frame.
+    let planned = 0;
+    for (let owed = acc; owed >= DT && planned < MAX_STEPS_PER_FRAME; owed -= DT) planned += 1;
     let n = 0;
     while (acc >= DT && n < MAX_STEPS_PER_FRAME) {
-      fixedStep(frame);
+      fixedStep(frame.renderTime - (planned - 1 - n) * TICK_MS);
       acc -= DT;
       n++;
     }

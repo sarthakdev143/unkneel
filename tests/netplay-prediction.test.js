@@ -10,7 +10,7 @@ import { EV, createEventBus } from '../shared/events.js';
 import { createLocalPlayer } from '../client/src/game/localPlayer.js';
 import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND, MOVE, RESPAWN_DELAY, CMD_STARVE_GRACE_TICKS, CMD_STALL_GRACE_TICKS } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
-import { packPlayerState, unpackPlayerState } from '../shared/protocol.js';
+import { packPlayerState, unpackPlayerState, C2S } from '../shared/protocol.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
 import { createPlayerState, clonePlayerState, resetForSpawn, playerStatesEqual, createSimOut, resetSimOut, killPlayerState, heldWeaponId } from '../shared/playerState.js';
 
@@ -612,6 +612,25 @@ test('loop: a client hitch is absorbed by the starve grace; a stalled client is 
   walk(120);
   assert.equal(c.stats().corrections, settled, 'back in step afterwards');
   assert.equal(c.game.getPhase(), PHASE.LIVE);
+});
+
+test('rt: a catch-up frame stamps each cmd at its own tick; the last one is the frame the player saw', () => {
+  const c = connect();
+  c.run(60);
+  const before = c.link.sent.length;
+  const f = c.frame(60); // 60 ms owed in one frame: three fixed steps
+  const msg = c.link.sent.slice(before).find((m) => m.t === C2S.INPUT);
+  assert.equal(msg.cmds.length, 3, 'three cmds in one message');
+  const rt = msg.cmds.map((cmd) => cmd.rt);
+  assert.deepEqual(rt, [0, 1, 2].map((k) => Math.round(f.renderTime - (2 - k) * TICK_MS)), 'each cmd claims the tick it simulates');
+  assert.ok(rt[0] < rt[1] && rt[1] < rt[2], `strictly increasing (${rt.join(', ')})`);
+  assert.equal(rt[2], Math.round(f.renderTime), 'the newest cmd is the frame render time');
+  // A one-step frame is unchanged: its cmd is the frame's render time.
+  const before2 = c.link.sent.length;
+  const f2 = c.frame(TICK_MS);
+  const msg2 = c.link.sent.slice(before2).find((m) => m.t === C2S.INPUT);
+  assert.equal(msg2.cmds.length, 1);
+  assert.equal(msg2.cmds[0].rt, Math.round(f2.renderTime));
 });
 
 

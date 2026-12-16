@@ -499,10 +499,12 @@ test('lag compensation contract: cmd.rt is exactly the moment the drawn remote p
         worst = Math.max(worst, err);
         checked += 1;
       }
-      // ...and every cmd built in this frame says so.
+      // ...and every cmd built in this frame says the tick it simulated: the last one is that render time,
+      // each earlier step of a catch-up frame one tick older (the server rewinds targets to cmd.rt).
       for (const msg of c.link.sent.slice(sentBefore)) {
         if (msg.t !== 'input') continue;
-        for (const cmd of msg.cmds) assert.equal(cmd.rt, Math.round(f.renderTime), `${label}: rt is the render time of the frame`);
+        const n = msg.cmds.length;
+        msg.cmds.forEach((cmd, i) => assert.equal(cmd.rt, Math.round(f.renderTime - (n - 1 - i) * TICK_MS), `${label}: rt is the tick this cmd simulates`));
       }
       assert.ok(Math.abs(f.serverTime - f.renderTime - c.game.getInterpDelay()) < 1e-6);
     }

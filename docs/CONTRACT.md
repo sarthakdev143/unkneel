@@ -5143,9 +5143,14 @@ as drawn, leaned or not.
 `downLag` is an exponentially smoothed `ctx.net.serverNow() − snapshot.time` measured when each
 snapshot arrives (time constant ≈ 1 s); `interpDelay` starts at `INTERP_DELAY_MS` and moves
 toward `target` by at most 5% of real time (50 ms per second), so remote motion never jumps. On
-a LAN it stays at 100 ms; at 200 ms RTT it settles near 170 ms. `cmd.rt` is always
-`round(frame.renderTime)`, i.e. exactly what was drawn, so lag compensation needs no change
-(the server still clamps the rewind to `LAG_COMP_MAX_MS`).
+a LAN it stays at 100 ms; at 200 ms RTT it settles near 170 ms. `cmd.rt` is the tick each cmd
+simulates — the frame's `renderTime` for the last step, one `TICK_MS` earlier per extra catch-up
+step, never going backwards across frames (`localPlayer.js`) — so lag compensation rewinds to what
+was drawn at that tick (the server still clamps the rewind to `LAG_COMP_MAX_MS`, which the extra
+≤66.7 ms fits inside). The receive queue holds at most `MAX_QUEUED_FRAMES` (2 s at
+`SNAPSHOT_RATE`, `net/index.js`): past that the oldest frame is dropped and counted in
+`net.stats`, since state older than the interp window can never be drawn and draining it would
+storm events.
 
 **Two timelines, reconciled.** Snapshot *events* are applied when a snapshot is drained (now);
 remote *poses* are drawn `interpDelay` in the past. `game` MUST bridge them so no consumer sees a
