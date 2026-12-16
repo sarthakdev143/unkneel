@@ -24,7 +24,7 @@ export function build() {
   b.lighting({
     ambience: 'graveyard',
     timeOfDay: 'midnight', sunDir: [-0.36, 0.65, -0.67], sunColor: 0x8098b8,
-    sunIntensity: 1.4, ambientIntensity: 0.45, interiorAmbient: 0,
+    sunIntensity: 1.4, ambientIntensity: 0.7, interiorAmbient: 0.3,
     fogColor: 0x111b2c, fogDensity: 0.009, exposure: 1.3, dust: 0.08,
     grade: { temperature: -0.2, tint: 0, contrast: 1.2, saturation: 0.9, splitShadow: [-0.025, -0.005, 0.05], splitLight: [0.04, 0.012, -0.035], sunGlare: 0.25, vignette: 0.34 },
   });
@@ -48,7 +48,7 @@ export function build() {
     }
   }
   b.box([-0.65, 0, -11.65], [0.65, 1.3, -10.35], STONE); // altar block, mantle-only
-  b.light([0, 3.4, -3], { color: 0xffc48a, intensity: 95, range: 13, fixture: 'lantern' });
+  b.light([0, 3.4, -3], { color: 0xffc48a, intensity: 150, range: 17, fixture: 'lantern' });
 
   // ---- Mausoleum (x -29..-17, z -29..-19): crypt interior, doors south+east ----
   b.wall([-29, -29], [-17, -29], { height: 3.4, surface: STONE });
@@ -61,7 +61,7 @@ export function build() {
   }
   b.prop('shelf_rack', -26, 0, -28.1, 0);
   b.prop('shelf_rack', -21, 0, -28.1, 0);
-  b.light([-23, 2.8, -24], { color: 0xf4d7a2, intensity: 65, range: 12, fixture: 'lantern' });
+  b.light([-23, 2.8, -24], { color: 0xf4d7a2, intensity: 105, range: 14, fixture: 'lantern' });
 
   // ---- Crypts (x 14..29, z -13..7): twin halls, figure-of-eight loop ----
   const cryptDoor = (at, width) => ({ at, width, head: 2.6, kind: 'door' });
@@ -76,9 +76,9 @@ export function build() {
   }
   b.prop('locker_row', 17, 0, -12.2, 0);
   b.prop('locker_row', 25, 0, -12.2, 0);
-  b.light([20.8, 2.8, -3], { color: 0xf4d7a2, intensity: 65, range: 12, fixture: 'bulb' });
-  b.light([15, 2.8, -11], { color: 0xf4d7a2, intensity: 60, range: 11, fixture: 'lantern' });
-  b.light([28, 2.8, 5], { color: 0xf4d7a2, intensity: 60, range: 11, fixture: 'lantern' });
+  b.light([20.8, 2.8, -3], { color: 0xf4d7a2, intensity: 95, range: 14, fixture: 'bulb' });
+  b.light([15, 2.8, -11], { color: 0xf4d7a2, intensity: 85, range: 13, fixture: 'lantern' });
+  b.light([28, 2.8, 5], { color: 0xf4d7a2, intensity: 85, range: 13, fixture: 'lantern' });
 
   // ---- Keeper's hut (x 18..28, z -27..-19): wood, front/back rooms ----
   const hutDoor = (at) => ({ at, width: 1.8, head: 2.5, kind: 'door' });
@@ -91,7 +91,7 @@ export function build() {
   b.prop('desk', 20, 0, -25.5);
   b.prop('table', 24, 0, -24.5);
   b.prop('locker_row', 27, 0, -20.5, 90);
-  b.light([23, 2.3, -21], { color: 0xffe2b8, intensity: 55, range: 11, fixture: 'bulb' });
+  b.light([23, 2.3, -21], { color: 0xffe2b8, intensity: 85, range: 13, fixture: 'bulb' });
   // Shed (x 29..31.5, z -24..-20): open east, roof at 2.6
   b.wall([29, -24], [29, -20], { height: 2.6, surface: 'wood_planks' });
   b.wall([29, -24], [31.5, -24], { height: 2.6, surface: 'wood_planks' });
@@ -115,7 +115,7 @@ export function build() {
   b.prop('rubble_pile', -4, 2, -19);
   b.prop('rubble_pile', 5, 2, -27);
   b.box([8.75, 2, -26.75], [9.25, 2.9, -26.25], 'metal_plate'); // fire barrel body
-  b.light([9, 3.05, -26.5], { color: 0xffb36b, intensity: 70, range: 12, fixture: 'lantern' });
+  b.light([9, 3.05, -26.5], { color: 0xffb36b, intensity: 95, range: 14, fixture: 'lantern' });
 
   // ---- Tombstone field (x -30..-13, z -13..8): rows with >=1.6 m in-row gaps ----
   for (let row = 0; row < 4; row++) {
@@ -136,7 +136,7 @@ export function build() {
     b.prop('bush', x, 0, z, yaw);
   }
   b.box([-20.07, 0, -0.07], [-19.93, 2.4, 0.07], 'metal_plate'); // tomb post the light tops
-  b.light([-20, 2.55, 0], { color: 0xc8d4e8, intensity: 55, range: 14, fixture: 'bulb' });
+  b.light([-20, 2.55, 0], { color: 0xc8d4e8, intensity: 75, range: 15, fixture: 'bulb' });
 
   // ---- Courtyard (z 10..22): fountain, cover stacks, vending pads ----
   b.prop('fountain', 0, 0, 16);
@@ -158,7 +158,7 @@ export function build() {
   b.box([-8, 0, 29.85], [-5, 1.2, 30.15], 'metal_plate');
   b.prop('power_pole', -14, 0, 24);
   b.box([-0.09, 0, 25.92], [0.09, 3.2, 26.08], 'metal_plate'); // gate lamp post
-  b.light([0, 3.35, 26], { color: 0xffc48a, intensity: 75, range: 13, fixture: 'lantern' });
+  b.light([0, 3.35, 26], { color: 0xffc48a, intensity: 90, range: 14, fixture: 'lantern' });
 
   // ---- Dressing (phase b, brief §3.5): deterministic scatter, both builds agree ----
   const hash01 = (n) => { let x = (n * 2654435761) >>> 0; x ^= x >>> 15; x = (x * 2246822519) >>> 0; x ^= x >>> 13; return (x >>> 0) / 4294967296; };
