@@ -2,19 +2,10 @@
 // Owner complaint: played Demolition, completely confused, didn't see the bomb, where to plant,
 // where is the site. bombInfo carries plant/defuse progress kit-aware; the snapshot carries it
 // every tick (and MatchInfo for a joiner); the HUD bars, minimap marker and site centre read it.
+import { canStubCss } from './support/cssStub.js';
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 
 import { createHarness } from '../server/testkit.js';
 import { initMaps } from '../shared/maps/index.js';

@@ -5,9 +5,9 @@
 // keeps its colour on its way; a RISE newcomer's drops count for the first Debrief's line; one word,
 // kills, for the score; and the sheets' small motions (the tile press, the loading screen's fade in,
 // the Debrief's arrival). The HUD's and audio's parts are in hud-widgets, hud-guide and audio-engine.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { installDom, textOf } from './support/v3dom.js';
@@ -16,15 +16,6 @@ import * as onb from '../client/src/ui/onboarding.js';
 import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
 import { matchTerms, matchChips, reasonLabel } from '../client/src/ui/shell/model.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
   ? {

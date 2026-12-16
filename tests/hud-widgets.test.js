@@ -3,9 +3,9 @@
 // with their contract payloads, and the tests read back what the HUD wrote.
 // The headline check is the budget rule of CONTRACT 9.13: a steady state
 // writes nothing to the DOM, and a change writes only what changed.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { PHASE, TEAM, TEAM_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND, BOUNTY, PFLAG } from '../shared/constants.js';
@@ -25,15 +25,6 @@ import { PING_HIGH, PING_BAD, PING_SHOW_MS, PING_CLEAR_MS } from '../client/src/
 import { createSessionKind } from '../client/src/core/sessionKind.js';
 
 // index.js imports its style sheets; under Node they are empty modules.
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const { createHud, hudScaleFor } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null, hudScaleFor: null };
 const mapDef = await loadMap('testrange');

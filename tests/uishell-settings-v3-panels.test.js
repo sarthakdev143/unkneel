@@ -1,21 +1,12 @@
 // Settings and Controls v3 (panelSettings.js, panelControls.js) under a small stand-in DOM: the
 // levels, the keys a keyboard and a pad send, the device rows, the typed value, the reset mark and
 // the key capture. The same behaviour is checked in a real browser by tools/settings-nav-check.mjs.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { createEventBus, EV } from '../shared/events.js';
 import { createSettings } from '../client/src/core/settings.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
 // ------------------------------------------------------------ the stand-in DOM ---

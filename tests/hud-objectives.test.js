@@ -1,15 +1,8 @@
+import './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
 import { TEAM } from '../shared/constants.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
-
-registerHooks({
-  load(url, context, next) {
-    if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-    return next(url, context);
-  },
-});
 const { createBomb } = await import('../client/src/ui/hud/bomb.js');
 const { createSite } = await import('../client/src/ui/hud/site.js');
 

@@ -1,21 +1,12 @@
 // Profile leaderboards (6.7 "Leaderboards"): a compact Top rated list under the
 // Career figures, fetched once from GET /api/leaderboard, your row highlighted,
 // and "Be the first legend" while the board holds fewer than ten.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { installDom, textOf } from './support/v3dom.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
   ? {

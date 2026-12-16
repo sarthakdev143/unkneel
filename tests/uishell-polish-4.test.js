@@ -7,24 +7,15 @@
 // settle). Settings and Controls are in uishell-settings-v3-panels, the Debrief's unlock in
 // uishell-postmatch-v3, Profile in uishell-profile-v3, the HUD's chat in hud-widgets, F9 in
 // netplay-gunfeel.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
 import { installDom } from './support/v3dom.js';
 import { parseSheet } from './support/cssCascade.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
   ? {

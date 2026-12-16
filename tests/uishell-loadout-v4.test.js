@@ -4,25 +4,16 @@
 // listening as the shell does (window, capture phase), so a key takes the real path; a pad's d-pad
 // and B are untrusted keydowns on the focused element and pad A an untrusted click (core/input.js).
 // The browser run is tools/loadout-v4-check.mjs.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS, WEAPONS } from '../shared/weapons.js';
 import { LOADOUT_SLOT_DEFAULTS } from '../shared/loadouts.js';
 import { PHASE } from '../shared/constants.js';
 import { installDom, textOf, focusName } from './support/v3dom.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
   ? {

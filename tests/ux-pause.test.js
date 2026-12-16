@@ -9,11 +9,11 @@
 // MATCH must both be on the first screen, so below 500 px of height the menu moves into a second
 // column, and a finger sees no "[Esc] Resume". Checked in a browser at 844 x 390, 667 x 375 and
 // 568 x 320; these pin the rules.
+import { canStubCss } from './support/cssStub.js';
 import { createSessionKind } from '../client/src/core/sessionKind.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -101,15 +101,6 @@ test('A2: a finger has no Esc: the key hint goes while touch drives', () => {
 });
 
 // ------------------------------------------------------------------ the panel, in a fake DOM ---
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const domOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
 async function withPause(run, params = {}, mode = 'tdm') {

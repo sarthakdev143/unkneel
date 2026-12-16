@@ -4,23 +4,14 @@
 // of tests/support/v3dom.js with keys.js listening on window, as the shell does: real key order, a
 // pad's d-pad and B as untrusted keydowns on the focused element, pad A as an untrusted click. The
 // real browser run is tools/nav-check-screens-v3.mjs.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { TEAM, TEAM_NAMES } from '../shared/constants.js';
 import { installDom, textOf, focusName } from './support/v3dom.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
   ? {

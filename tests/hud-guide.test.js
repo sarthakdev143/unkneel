@@ -1,12 +1,12 @@
 // The guided first match on the client (CONTRACT 9.13 "Guide", 9.12): the pure prompt sequencer
 // (hud/guideSteps.js), the first-session state (ui/onboarding.js), and the HUD widget driven frame
 // by frame in the fake DOM (one prompt at a time, gone once done, nothing written in a steady state).
+import { canStubCss } from './support/cssStub.js';
 import { createSessionKind } from '../client/src/core/sessionKind.js';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { STEPS, ACTIONS, MAX_SHOW, DONE_BEAT, GAP, SPACING, MAX_PER_MATCH, createGuide } from '../client/src/ui/hud/guideSteps.js';
 import * as onb from '../client/src/ui/onboarding.js';
-import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { PHASE, TEAM, PFLAG } from '../shared/constants.js';
@@ -362,15 +362,6 @@ test('onboarding: blocked storage still remembers for the page', () => {
 
 // ------------------------------------------------------------- the widget ---
 // The real createHud() in the counting fake DOM, as tests/hud-widgets.test.js drives it.
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const { createHud } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null };
 const mapDef = await loadMap('testrange');

@@ -4,22 +4,13 @@
 // end of SPAWN_SWAP_MS; a pick closes it already), every panel closes and the pointer is asked back
 // (CLICK TO RESUME if the browser refuses), so a hit, or the death that follows, is seen at once. The
 // shell as a whole on the small DOM of tests/support/v3dom.js.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { PHASE } from '../shared/constants.js';
 import { installDom } from './support/v3dom.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss ? { shell: await import('../client/src/ui/shell/index.js') } : null;
 

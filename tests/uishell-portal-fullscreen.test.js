@@ -5,24 +5,15 @@
 // it is everywhere else: the feature's own switch says so for the session only (never saved), the
 // Settings row for it is not shown (the platform owns it there), and F says so instead of asking.
 // On the small DOM of tests/support/v3dom.js.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { installDom, textOf } from './support/v3dom.js';
 import { createSettings, SETTINGS_KEY } from '../client/src/core/settings.js';
 import { portalOwnsFullscreen } from '../client/src/ui/shell/model.js';
 import { visibleRows } from '../client/src/ui/shell/settingsModel.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss ? await import('../client/src/ui/shell/index.js') : null;
 

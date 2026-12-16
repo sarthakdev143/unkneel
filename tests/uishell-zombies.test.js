@@ -2,22 +2,13 @@
 // the welcome flag is set, a zombies room create sends no mapId, the vending panel's pure
 // helpers (hint radius, owned, refusal text), the HUD plate lines, the zombie death card's
 // no-hand clip, the pad's Interact and the waves XP line.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { HOME_MODES } from '../client/src/core/homeMode.js';
 import { installDom } from './support/v3dom.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const skip = canStubCss ? false : 'node:module registerHooks is not available in this Node version';
 
 test('mode chooser: zombies only when the passed list carries it', { skip }, async () => {

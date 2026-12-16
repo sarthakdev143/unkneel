@@ -1,14 +1,8 @@
+import './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 
-registerHooks({
-  load(url, context, next) {
-    if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-    return next(url, context);
-  },
-});
 
 const { createEmoteWheel, EMOTES } = await import('../client/src/ui/hud/emoteWheel.js');
 

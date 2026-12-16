@@ -1,6 +1,7 @@
 // Contextual ping (CONTRACT 4.5 `contextPing`, 9.13): a crosshair point relayed to the sender's
 // team only, clamped by the server to 80 m and to the map, rate-limited per connection, and the
 // pure label/clamp helpers the world marker and the HUD line share.
+import { canStubCss } from './support/cssStub.js';
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { initMaps } from '../shared/maps/index.js';
@@ -15,19 +16,10 @@ import { createHarness } from '../server/testkit.js';
 import * as THREE from 'three';
 import { createPingMarker } from '../client/src/entities/pingMarker.js';
 import { RENDER_ORDER } from '../shared/constants.js';
-import * as nodeModule from 'node:module';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { EV } from '../shared/events.js';
 
 // ping.js imports its style sheet; under Node it is an empty module (as in hud-widgets.test.js).
-if (typeof nodeModule.registerHooks === 'function') {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const { createPing } = await import('../client/src/ui/hud/ping.js');
 
 before(async () => {

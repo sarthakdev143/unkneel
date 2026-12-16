@@ -2,24 +2,15 @@
 // CHALLENGES tile (today's three and the time to the reset), the daily set row of the Challenges
 // panel, and the Debrief's unlock reveal (its own chunk): which unlock it shows, its art, and EQUIP,
 // which sets it for the next match in one press and says so only once the server has.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { ERR } from '../shared/constants.js';
 import { totalXpFor, DAILY_SET_XP, UNLOCK_BY_ID } from '../shared/progression.js';
 import { unlockPull, dailyTile } from '../client/src/ui/shell/model.js';
 import { installDom, textOf } from './support/v3dom.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const reveal = canStubCss ? await import('../client/src/ui/shell/unlockReveal.js') : null;
 const { dailySet } = canStubCss ? await import('../client/src/ui/shell/panelChallenges.js') : {};

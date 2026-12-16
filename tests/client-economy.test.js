@@ -2,23 +2,14 @@
 // and what a press asks for. The board never works the price out itself: it shows the cost the
 // server will charge (the item's price less what was paid for the item in that slot in this buy
 // phase), it marks the kit the player carries, and it disables what the balance cannot cover.
+import { canStubCss } from './support/cssStub.js';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { MODE_IDS, PHASE } from '../shared/constants.js';
 import { hasEconomy, kitPanelFor, priceOf, START_CREDITS } from '../shared/economy.js';
 import { installDom, textOf } from './support/v3dom.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const { createBuyPanel } = canStubCss ? await import('../client/src/ui/shell/panelBuy.js') : { createBuyPanel: null };
 
 let dom = null;

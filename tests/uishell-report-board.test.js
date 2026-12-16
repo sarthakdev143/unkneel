@@ -3,23 +3,14 @@
 // wraps onto a second line, under the name, so the rows stop lining up. The confirms column is gone with
 // its mode, so every mode's board has the columns every mode has. This pins the two halves together: the
 // cells the view builds, and the tracks the style sheet gives them.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as nodeModule from 'node:module';
 import { installDom, textOf } from './support/v3dom.js';
 import { MODE_IDS, TEAM, isTeamMode } from '../shared/constants.js';
 import { scoreUnit } from '../client/src/ui/modeGoal.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss ? await import('../client/src/ui/shell/matchReport.js') : null;
 const model = canStubCss ? await import('../client/src/ui/shell/reportModel.js') : null;

@@ -2,25 +2,16 @@
 // Home's one quiet Training line after a rough first match, PLAY's single pulse, and Pause's SKIP
 // TIPS while the guided match's prompts have something left to say. On the small DOM of
 // tests/support/v3dom.js, as the other shell screens are tested.
+import { canStubCss } from './support/cssStub.js';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
 import { installDom, textOf } from './support/v3dom.js';
 import * as onb from '../client/src/ui/onboarding.js';
 import { MATCH_COUNT_KEY } from '../client/src/ui/matchCount.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
   ? {

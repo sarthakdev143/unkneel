@@ -2,11 +2,11 @@
 // CONTRACT 9.12, 9.13): no plates, type on hairlines over the picture. What the HUD's two show is
 // pinned in tests/hud-widgets.test.js (their text, their states); this file pins how they stand on
 // the match (the scrims, the HUD stepping back) and what the loading screen says.
+import { canStubCss } from './support/cssStub.js';
 import { createSessionKind } from '../client/src/core/sessionKind.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as nodeModule from 'node:module';
 import { createEventBus } from '../shared/events.js';
 import { installDom, textOf } from './support/v3dom.js';
 import { parseSheet, computed } from './support/cssCascade.js';
@@ -22,15 +22,6 @@ const chainOf = (...steps) =>
     return { tag: tag || 'div', classes };
   });
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 /** The declarations of the rule whose selector is exactly `selector`. */

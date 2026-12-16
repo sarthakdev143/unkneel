@@ -2,25 +2,16 @@
 // Private room dialogs), the identity slots (one logo mark, one wordmark, one icon set, one motif
 // variable) and the pure helpers behind them. Home itself is pinned in uishell-home-lobby-v3, the
 // Debrief in uishell-postmatch-v3, boot in boot-splash and core-app.
+import { canStubCss } from './support/cssStub.js';
 import { createSessionKind, TRAINING_FAILED } from '../client/src/core/sessionKind.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { installDom, textOf } from './support/v3dom.js';
 import { homeStatus, dailyLeft, challengeGroups, HOME_STATUS_GRACE_MS, TRAINING_OPEN_MS } from '../client/src/ui/shell/model.js';
 import { brandMarkup, inlineBrand, BRAND_SLOTS } from '../tools/brandSlots.mjs';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 

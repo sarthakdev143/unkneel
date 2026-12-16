@@ -1,24 +1,15 @@
 // The UI review's post-match fix (docs/UI-REVIEW.md §6): the cinematic skin keeps main's vertical
 // itemized XP list — one row per source, label, multiplier, a dotted leader and the amount —
 // instead of inline chips. The reward timeline, sounds, skip gate and requeue are untouched.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
 import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
 import { formatXp } from '../client/src/ui/shell/model.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const screenModule = canStubCss ? await import('../client/src/ui/shell/screenPostmatch.js') : null;
 const screenOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 

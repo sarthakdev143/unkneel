@@ -1,25 +1,16 @@
 // UX journey, stream B (docs/UX-JOURNEY.md B1-B11): the shell's menu, panels and notices.
 // One test per item, against the real screens under a counting fake DOM (the CSS imports are
 // stubbed) and against the style sheets.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as nodeModule from 'node:module';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { MAP_IDS, getMapMeta } from '../shared/maps/index.js';
 import { UNLOCK_BY_ID } from '../shared/progression.js';
 import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
 const css = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');

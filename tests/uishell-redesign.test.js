@@ -3,10 +3,10 @@
 // accent, solid rounded plates (no glass), and the shared primitives the menu and the lobby are
 // built from: plate, art card, chip, key cap, the white primary action, the cycler (‹ ›), the
 // dashed slot and the section heading.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import * as nodeModule from 'node:module';
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const css = (rel) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
@@ -321,15 +321,6 @@ test('cycler: a count shows − and +, and keys.js leaves Left / Right to it', a
 
 // --------------------------------------------------------------- the menu ---
 /** The screens import their sheets: under Node those imports are empty modules. */
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const domOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
 /** A fake DOM with what the shell screens read, a frozen clock and the globals they touch. */

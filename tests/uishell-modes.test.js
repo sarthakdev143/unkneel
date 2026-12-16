@@ -1,23 +1,14 @@
 // The mode picker (2026-12-07, CONTRACT 9.12): the mode switcher. PLAY's corner names the mode it plays
 // lit, and its PLAY starts a Quick match in the chosen mode. On the small DOM of tests/support/v3dom.js.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { MODE_IDS, MODE_NAMES, MODE_TEAM_SIZE, DEFAULT_SCORE_LIMIT, DEFAULT_DEMOLITION_ROUNDS, MAX_PLAYERS } from '../shared/constants.js';
 import { HOME_MODES, DEFAULT_HOME_MODE } from '../client/src/core/homeMode.js';
 import { modeTagline, modeFacts } from '../client/src/ui/shell/model.js';
 import { installDom, textOf } from './support/v3dom.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss ? await import('../client/src/ui/shell/index.js') : null;
 

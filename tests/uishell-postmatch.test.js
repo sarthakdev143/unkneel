@@ -1,23 +1,14 @@
 // The summary's main button on the actual post-match screen: PLAY AGAIN (public) with ads held open
 // across a screen lifecycle change, BACK TO ROOM (private), and nothing that ever sends by itself.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
 import { makeProgress } from '../client/src/ui/shell/dev/fixtures.js';
 import { buildTimeline } from '../client/src/ui/shell/rewardTimeline.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const screenModule = canStubCss ? await import('../client/src/ui/shell/screenPostmatch.js') : null;
 const screenOpts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 

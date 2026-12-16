@@ -2,23 +2,14 @@
 // truncate (the LVL tag and title chip go first), the host picks the map in the match setup
 // (v3: a row like the others, the room's flyover the picture of the choice), and the mode explainer
 // (modeBrief) is shown for hosts and non-hosts alike.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { DEFAULT_LOADOUT, botLoadout } from '../shared/loadouts.js';
 import { TEAM } from '../shared/constants.js';
 import { modeBrief } from '../client/src/ui/shell/model.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const { createLobbyScreen } = canStubCss ? await import('../client/src/ui/shell/screenLobby.js') : { createLobbyScreen: null };
 const { createRoster } = canStubCss ? await import('../client/src/ui/shell/lobbyRoster.js') : { createRoster: null };

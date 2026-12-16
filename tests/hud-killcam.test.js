@@ -1,8 +1,8 @@
 // The killcam's frame (CONTRACT 9.13, 7.5 "Killcam"): whose name the plate carries per shot, and the
 // moment's line (the gun, a headshot once, the health left).
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 import { momentLine, plateName } from '../client/src/ui/hud/killcamText.js';
 import { MODE_IDS } from '../shared/constants.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
@@ -21,15 +21,6 @@ test('a headshot is said once: on the line, or by its medal when the kill carrie
 
 
 // The chunk itself on a counting fake DOM (its style sheet stubbed under Node).
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
 test('the keys: the loadout key is offered in every mode (only Play of the Match leaves it out)', opts, async () => {

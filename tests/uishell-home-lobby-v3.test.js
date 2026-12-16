@@ -7,25 +7,16 @@
 // stands in for the browser, with the few CSS rules that hide things (is-hidden, the closed code
 // boxes, the closed match setup) so the walk skips what a player cannot see. The real browser run
 // is tools/nav-check-home-lobby.mjs.
+import { canStubCss } from './support/cssStub.js';
 import { createSessionKind, TRAINING_FAILED } from '../client/src/core/sessionKind.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { DEFAULT_LOADOUT, botLoadout } from '../shared/loadouts.js';
 import { TEAM, MODE_IDS } from '../shared/constants.js';
 import { modeBrief, TRAINING_OPEN_MS } from '../client/src/ui/shell/model.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
   ? {

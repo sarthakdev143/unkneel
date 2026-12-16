@@ -3,12 +3,12 @@
 // nothing to say so. The server now names the client bundle it serves (the hashed entry script of
 // dist/index.html) in every welcome; a page running another one shows "Update available · Refresh"
 // on Home and on the Debrief (never in a match), and a press reloads.
+import { canStubCss } from './support/cssStub.js';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import * as nodeModule from 'node:module';
 import WebSocket from 'ws';
 import { entryAssetName, entryOfHtml, updateAvailable } from '../shared/clientBuild.js';
 import { readClientBuild } from '../server/clientBuild.js';
@@ -20,15 +20,6 @@ import { TEAM } from '../shared/constants.js';
 import { ownClientBuild, setOwnClientBuild, clientUpdateDue, pollClientUpdate, POLL_MS } from '../client/src/ui/shell/updateLine.js';
 import { installDom, textOf } from './support/v3dom.js';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
   ? {

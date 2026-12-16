@@ -3,19 +3,10 @@
 // (`sitechange`, warn), scoring is 1 pt/s for sole presence in the ACTIVE hill only, and the
 // first side to the limit (60/120/180, 120 by default) wins. MatchInfo.site tells a joiner
 // where the hill is; the minimap, the HUD line and the world ring show it to both sides.
+import { canStubCss } from './support/cssStub.js';
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import * as nodeModule from 'node:module';
 
-const canStubCss = typeof nodeModule.registerHooks === 'function';
-if (canStubCss) {
-  nodeModule.registerHooks({
-    load(url, context, nextLoad) {
-      if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
-      return nextLoad(url, context);
-    },
-  });
-}
 
 import { createHarness } from '../server/testkit.js';
 import { initMaps, getMap, MAP_IDS } from '../shared/maps/index.js';
