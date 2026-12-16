@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // GPU benchmark: frame rate and GPU time per pass on the machine's real GPU (docs/PERF-GPU.md).
 //
-//   node tools/bench-gpu.mjs [--url=http://localhost:3000] [--maps=drydock,sandhaven,railyard,testrange]
+//   node tools/bench-gpu.mjs [--url=http://localhost:3000 | --boot=<port>] [--maps=drydock,sandhaven,railyard,testrange]
 //        [--quality=low|medium|high|ultra|auto] [--exp=base,noshadow,...] [--repeat=3]
 //        [--spots=3] [--headings=8] [--frames=60] [--settle=20] [--sweep=<deg> --seconds=6]
 //        [--mode=views|match|menu] [--bots=7] [--samples=6] [--width=1366] [--height=768] [--uncapped]
@@ -31,7 +31,9 @@
 // pass (EXT_disjoint_timer_query_webgl2 via `engine.gpu`: shadow, world, view = first-person
 // layer, lens, post, other; it misses the browser's compositing, so rank fixes by the frame
 // interval and use these for the split between passes), engine.render's CPU time (it includes
-// any wait on the GPU command queue), draw calls, triangles and the pixel ratio. With
+// any wait on the GPU command queue), draw calls, triangles and the pixel ratio. At
+// --quality=high the CONTRACT 9.4 draw budgets are asserted (lib/budgets.mjs) and a breach
+// fails the run. With
 // --quality=auto the run first waits for the governor to settle and records the ratio it chose.
 // Experiments switch one thing off in the page (EXPERIMENTS): its cost is the difference against
 // `base` on the same spots. Every run gets a fresh browser. Other jobs on this machine skew
@@ -39,6 +41,8 @@
 // interleaved with the others) and read the medians over repeats.
 
 import { parseFlags } from './lib/argv.mjs';
+import { budgetBreaches } from './lib/budgets.mjs';
+import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -46,7 +50,9 @@ import os from 'node:os';
 
 const flags = parseFlags();
 const num = (v, d) => (v === undefined || v === true || !Number.isFinite(Number(v)) ? d : Number(v));
-const BASE = String(flags.url || 'http://localhost:3000').replace(/\/$/, '');
+/** --boot=<port>: boot the real server in-process on that port (never 3000) instead of needing --url. */
+const booted = flags.boot ? await bootToolServer({ port: Number(flags.boot) }) : null;
+const BASE = String(flags.url || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3000')).replace(/\/$/, '');
 /** --builds=before=http://localhost:3317,after=http://localhost:3318: the same runs against several builds, interleaved. */
 const BUILDS = flags.builds
   ? String(flags.builds).split(',').map((kv) => {
@@ -209,6 +215,7 @@ async function measure(page, opts) {
     const calls = [];
     const tris = [];
     let shadowCalls = 0;
+    let shadowTriangles = 0;
     // engine.render's own CPU time per frame (it includes any wait on the GPU's command queue).
     const renderMs = [];
     // Actual render timestamps: the RAF intervals above also count callbacks the
@@ -237,6 +244,7 @@ async function measure(page, opts) {
           calls.push(s.drawCalls);
           tris.push(s.triangles);
           shadowCalls = Math.max(shadowCalls, s.shadowCalls);
+          shadowTriangles = Math.max(shadowTriangles, s.shadowTriangles);
           const more = o.sweep || !o.pose ? t < o.seconds : intervals.length < o.frames;
           if (more) requestAnimationFrame(step);
           else done();
@@ -271,6 +279,7 @@ async function measure(page, opts) {
       drawCalls: Math.round(avg(calls)),
       triangles: Math.round(avg(tris)),
       shadowCalls,
+      shadowTriangles,
       cpuSteps: cpu ? cpu.ms : null,
       pixelRatio: info.pixelRatio,
       preset: info.preset,
@@ -394,6 +403,7 @@ function summarise(samples) {
     drawCallsMax: Math.max(...samples.map((s) => s.drawCalls)),
     triangles: Math.round(pick((s) => s.triangles)),
     shadowCalls: Math.max(...samples.map((s) => s.shadowCalls)),
+    shadowTriangles: Math.max(...samples.map((s) => s.shadowTriangles || 0)),
     pixelRatio: r2(pick((s) => s.pixelRatio)),
     preset: samples[0]?.preset,
     programsAdded: samples.reduce((n, s) => n + (s.programsAdded || 0), 0),
@@ -466,6 +476,7 @@ results.table = Object.fromEntries(
         drawCalls: pick((s) => s.drawCalls),
         drawCallsMax: pick((s) => s.drawCallsMax),
         shadowCalls: pick((s) => s.shadowCalls),
+        shadowTriangles: pick((s) => s.shadowTriangles),
         triangles: pick((s) => s.triangles),
         pixelRatio: pick((s) => s.pixelRatio),
         preset: list[0].preset,
@@ -475,9 +486,20 @@ results.table = Object.fromEntries(
 );
 console.log(`\nmedian over repeats (${QUALITY}, ${WIDTH}x${HEIGHT})`);
 for (const [key, s] of Object.entries(results.table)) console.log(line(`${key.padEnd(28)} x${s.runs}`, s));
+// CONTRACT 9.4 budgets hold the high preset to its numbers (Tier 6.2): a breach fails the run.
+let budgetFailed = 0;
+if (QUALITY === 'high') {
+  const breaches = budgetBreaches(results.table);
+  if (breaches.length) {
+    budgetFailed = 1;
+    console.log('\nDRAW BUDGET BREACHES (CONTRACT 9.4, preset high):');
+    for (const b of breaches) console.log(`  ${b}`);
+  }
+}
 if (OUT) {
   writeFileSync(OUT, `${JSON.stringify(results, null, 1)}\n`);
   console.log(`\nwrote ${OUT}`);
 }
 if (failedRuns) console.log(`\n${failedRuns} run(s) FAILED`);
-process.exit(failedRuns ? 1 : 0);
+await booted?.close?.();
+process.exit(failedRuns || budgetFailed ? 1 : 0);

@@ -132,6 +132,9 @@ jobs:
           - check: analytics
             group: analytics
             run: node tools/analytics-check.mjs --port 3166
+          # CONTRACT 9.4 draw budgets (Tier 6.2) are asserted by bench-gpu at --quality=high;
+          # its CI leg joins once drydock's shadow pass is back under 350k tris (measured
+          # 360,139 on 2026-12-16 — a live breach the assert correctly refuses to pass).
     name: browser (${{ matrix.check }})
     defaults:
       run:
