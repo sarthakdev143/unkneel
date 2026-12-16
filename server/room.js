@@ -346,6 +346,19 @@ export class Room {
     if (!record) return fail(ERR.NOT_IN_ROOM);
     if (this.phase !== 'lobby') return fail(ERR.NOT_ALLOWED, 'Teams are locked during a match.');
     if (!this.mode.hasTeams) return fail(ERR.NOT_ALLOWED, 'This mode has no teams.');
+    if (this.mode.id !== 'zombies' && (team === TEAM.ALPHA || team === TEAM.BRAVO) && team !== record.team) {
+      // Human balance cap (Tier 2.6): a pick may not leave the humans more than one apart —
+      // no stacking a fuller side in the lobby. Bots re-balance after an allowed move.
+      const other = team === TEAM.ALPHA ? TEAM.BRAVO : TEAM.ALPHA;
+      let mine = 0;
+      let theirs = 0;
+      for (const p of this.players.values()) {
+        if (p === record || p.isBot || p.onSummary) continue;
+        if (p.team === team) mine++;
+        else if (p.team === other) theirs++;
+      }
+      if (mine + 1 > theirs + 1) return fail(ERR.NOT_ALLOWED, 'That side already has more players — teams stay within one of each other.');
+    }
     record.team = this.mode.id === 'zombies' ? TEAM.ALPHA
       : team === TEAM.ALPHA || team === TEAM.BRAVO ? team : this.mode.assignTeam(this, record);
     balanceBots(this);

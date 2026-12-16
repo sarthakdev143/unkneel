@@ -168,6 +168,24 @@ test('a room on the dev map is still accepted after a real map was registered', 
   assert.equal(manager.get(c.roomCode).match.mapDef.id, 'unit_arena');
 });
 
+test('Tier 2.6: a lobby team pick that would stack the humans more than one apart is refused', () => {
+  const h = createHarness({ humans: 4, start: false, settings: { botCount: 0, mode: 'tdm' } });
+  const humans = [...h.room.players.values()].filter((p) => !p.isBot);
+  const count = (team) => humans.filter((p) => p.team === team).length;
+  assert.deepEqual([count(TEAM.ALPHA), count(TEAM.BRAVO)], [2, 2], 'balanced on join');
+  const alphaClient = h.clients.find((cl) => h.room.players.get(cl.id).team === TEAM.ALPHA);
+  assert.ok(alphaClient);
+  // Picking BRAVO would make it 1 v 3: refused, and the player stays put.
+  alphaClient.send(C2S.SET_TEAM, { team: TEAM.BRAVO });
+  assert.ok(alphaClient.conn.errors.some((e) => e.code === ERR.NOT_ALLOWED), 'the stacking pick is refused');
+  assert.equal(h.room.players.get(alphaClient.id).team, TEAM.ALPHA, 'and the player stays put');
+  assert.deepEqual([count(TEAM.ALPHA), count(TEAM.BRAVO)], [2, 2], 'still balanced');
+  // Picking the side you are already on is still fine.
+  alphaClient.conn.errors.length = 0;
+  alphaClient.send(C2S.SET_TEAM, { team: TEAM.ALPHA });
+  assert.deepEqual(alphaClient.conn.errors, []);
+});
+
 test('bots fill to botCount, take real callsigns, balance the teams and make room for humans', () => {
   const h = createHarness({ humans: 1, bots: stubBots, start: false, settings: { botCount: 5 } });
   const [a] = h.clients;
