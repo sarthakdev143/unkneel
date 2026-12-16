@@ -1797,7 +1797,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} firing     fired within FIRING_FLAG_MS
  * @property {boolean} newcomer   RISE: the human of a newcomer's guided match (MatchPlayer.newcomer), finished gently (6.6)
  * @property {boolean} wanted     MOST WANTED: it holds the bounty (6.4 "Bounty"); a bot fights it first when the choice is close (6.6)
- * @property {boolean} downed     teammate revive (6.4): on the knees with the sidearm (PlayerState.downed); still alive, still engageable
+ * @property {boolean} downed     teammate revive (6.4): prone, legs trailing, with the sidearm (PlayerState.downed); still alive, still engageable
  */
 /**
  * @typedef {Object} HeardSound

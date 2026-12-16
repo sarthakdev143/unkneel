@@ -24,6 +24,12 @@ export const KNEEL = Object.freeze([
   Object.freeze({ x: -0.135, z: -0.35, yaw: 0.06 }),
   Object.freeze({ x: 0.13, z: 0.26, yaw: -0.1 }),
 ]);
+/** Prone (downed) marks: both feet trailed behind the pelvis along the ground, toes splayed
+ *  (the hitbox's legs capsule runs from the origin back 0.9 m; the pelvis sits ~0.38 back). */
+export const PRONE = Object.freeze([
+  Object.freeze({ x: -0.16, z: 1.02, yaw: 0.3 }),
+  Object.freeze({ x: 0.16, z: 0.95, yaw: -0.3 }),
+]);
 
 /** @param {0|1} index 0 = left, 1 = right */
 export function makeFoot(index) {

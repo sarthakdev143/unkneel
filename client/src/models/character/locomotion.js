@@ -16,7 +16,7 @@
 import * as THREE from 'three';
 import { MOVE, PFLAG } from '../../../../shared/constants.js';
 import { B, FOOT } from './rig.js';
-import { GAIT_ON, GAIT_OFF, STANCE_LEN, STANCE_LEN_CROUCH, LEG_REACH, HOME, KNEEL, makeFoot, strideFor } from './gait.js';
+import { GAIT_ON, GAIT_OFF, STANCE_LEN, STANCE_LEN_CROUCH, LEG_REACH, HOME, KNEEL, PRONE, makeFoot, strideFor } from './gait.js';
 import { startGait, stopGait, touchDown, cycleFoot, idleFoot } from './footwork.js';
 import { solveLimb, ikResult, ANG, quatYXZ, BLEND, slerpBy, lerpBy, lerp, smooth, decay, SPRING_STEP } from './pose.js';
 import { headHeight, leanAmount } from '../../../../shared/pose.js';
@@ -104,6 +104,8 @@ export class Locomotion {
     this.plants = 0;
     this.lastPlant = 0;
     this.kneel = 0;
+    /** This frame's downed weight (S.down, set in updateGait): prone marks/poles/pelvis follow it. */
+    this.down = 0;
     this.grounded = true;
     this.bob = 0;
     this.lean = 0;
@@ -234,10 +236,14 @@ export class Locomotion {
     const k = this.kneel;
     const h = HOME[f.index];
     const n = KNEEL[f.index];
-    out.x = lerp(h.x, n.x, k);
+    const p = PRONE[f.index];
+    const d = this.down || 0;
+    // Downed (d): the marks blend on to prone — feet trailed behind the pelvis along the
+    // ground, where the hitbox's legs capsule lies (Tier 5.8 follow-up: legs, not a kneel).
+    out.x = lerp(lerp(h.x, n.x, k), p.x, d);
     out.y = 0;
-    out.z = lerp(h.z, n.z, k);
-    this.markYaw = lerp(h.yaw, n.yaw, k);
+    out.z = lerp(lerp(h.z, n.z, k), p.z, d);
+    this.markYaw = lerp(lerp(h.yaw, n.yaw, k), p.yaw, d);
   }
 
   /**
@@ -318,9 +324,11 @@ export class Locomotion {
     this.gaitYaw = lerp(gaitTarget, this.gaitYaw, decay(12, dt));
     this.hipYaw = lerp(Math.max(-HIP_YAW_MAX, Math.min(HIP_YAW_MAX, this.gaitYaw * 0.55)), this.hipYaw, decay(10, dt));
     // The kneel: a crouch that has stopped comes down onto the knee, whatever is left of the speed.
-    // A downed player (S.down, teammate revive) is on the knee at any speed, and comes down quicker.
+    // A downed player (S.down, teammate revive) kneels at any speed — and trails both legs prone
+    // (mark/PRONE, the pelvis back at hipZ 0.46) — and comes down quicker.
     const kneelTarget = Math.max(S.crouch * (1 - smooth((speed - 0.25) / 0.5)), S.down || 0) * (grounded ? 1 : 0);
     this.kneel = lerp(kneelTarget, this.kneel, decay(S.down > 0.5 ? 14 : 9, dt));
+    this.down = S.down || 0;
     this.run = lerp(this.gait ? 1 : 0, this.run, decay(10, dt));
     if (grounded && !this.grounded) touchDown(this);
     this.grounded = grounded;
@@ -452,6 +460,8 @@ export class Locomotion {
     this.roll = -Math.sin(cyc + duty * Math.PI) * 0.035 * this.run;
     const hipZ = lerp(lerp(0.045, 0.02 - 0.04 * runAmt, this.run), lerp(0.0, 0.13, this.kneelDown), S.crouch);
     this.hipZ = lerp(lerp(hipZ, 0.06, S.slide), this.hipZ, decay(12, dt));
+    // Prone: the pelvis sits back along the torso capsule (centre to -0.45 m), legs trailing.
+    this.hipZ = lerp(this.hipZ, 0.46, S.down || 0);
     const sideLean = (S.mvx / Math.max(S.speed, 1)) * 0.05 * this.run;
     // A lean carries the hips a little toward it; the planted feet do not follow (their targets are their own).
     pose.pelvis.x = this.sway + leanAmount(S.lean || 0) * LEAN_HIP_SHIFT;
@@ -513,6 +523,13 @@ export class Locomotion {
     this.headFixY = (fy < loY ? loY : fy > hiY ? hiY : fy) * this.walkG;
     this.headFixZ = (fz < loZ ? loZ : fz > hiZ ? hiZ : fz) * this.walkG;
     this.headFixX = (fx < -hiX ? -hiX : fx > hiX ? hiX : fx) * this.walkG;
+    // Prone: the pelvis is placed directly (back along the capsule, on the ground) and the
+    // head correction — shaped for a pelvis at the origin — would lift it off the ground.
+    if ((S.down || 0) > 0.5) {
+      this.headFixY = 0;
+      this.headFixZ = 0;
+      this.headFixX = 0;
+    }
     pose.pelvis.x += this.headFixX;
     pose.pelvis.y = this.height + this.headFixY;
     pose.pelvis.z = this.hipZ + this.headFixZ;
@@ -562,7 +579,8 @@ export class Locomotion {
     // just enough (secant steps: with a planted foot a knee rises faster or slower than the hips). The floor is
     // KNEE_MIN_STEP while the back knee is still on its way down and KNEE_MIN once the kneel has planted it.
     const on = this.headFixY > 1e-4 || this.headFixY < -1e-4 || this.headFixZ > 1e-4 || this.headFixZ < -1e-4 || this.headFixX > 1e-4 || this.headFixX < -1e-4;
-    const floor = KNEE_MIN_STEP + (KNEE_MIN - KNEE_MIN_STEP) * this.kneelDown;
+    // Prone knees rest on the ground: the floor drops away with the downed weight.
+    const floor = lerp(KNEE_MIN_STEP + (KNEE_MIN - KNEE_MIN_STEP) * this.kneelDown, 0.01, this.down || 0);
     let raised = 0;
     let lastLow = 0;
     let lastRaised = 0;
@@ -658,9 +676,9 @@ export class Locomotion {
     const yaw = f.yaw;
     let by = f.ball.y + f.holdY + f.gy;
     if (right) {
-      // Kneeling: the rear foot is up on its toes.
-      pitch = lerp(pitch, -1.25, this.kneelDown);
-      by += 0.02 * this.kneelDown;
+      // Kneeling: the rear foot is up on its toes (not prone: the trailed foot lies flat).
+      pitch = lerp(pitch, -1.25, this.kneelDown * (1 - (this.down || 0)));
+      by += 0.02 * this.kneelDown * (1 - (this.down || 0));
     }
     f.footPitch = pitch;
     ANG[0] = pitch;
@@ -687,6 +705,11 @@ export class Locomotion {
       BLEND[0] = this.kneelDown;
       if (right) lerpBy(f.pole, _w2.set(0.12, -0.62, -1));
       else lerpBy(f.pole, _w2.set(-0.16, 0.7, -1));
+    }
+    if ((this.down || 0) > 0.01) {
+      // Prone: both knees bow down toward the ground along the trailed legs.
+      BLEND[0] = this.down;
+      lerpBy(f.pole, _w2.set(f.side * 1, -0.12, 0.15));
     }
     if (free > 0) {
       const left = free * Math.exp(-20 * this.dt);

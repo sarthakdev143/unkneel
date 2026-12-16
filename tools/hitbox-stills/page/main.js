@@ -101,6 +101,8 @@ const PHASES4 = [
   ['sprint', 0.8, PFLAG.SPRINTING, MOVE.SPRINT_SPEED, 0],
   ['slide', MOVE.SLIDE_TIME, PFLAG.SLIDING | PFLAG.CROUCHED, -1, 0],
   ['slide ends in a crouch', 1.0, PFLAG.CROUCHED, 0, 0],
+  ['stand', 0.4, 0, 0, 0],
+  ['downed', 1.2, PFLAG.DOWNED, 0, 0],
 ];
 const PHASES = MODE === 'v3'
   ? [
@@ -189,7 +191,7 @@ function substep() {
   soldier.object.updateMatrixWorld(true);
   soldier.anchors.head.getWorldPosition(head);
   if (pp) posture.postureOffset(po, pp.ahead, pp.right, pp.up, 0);
-  zoneCenter(zc, view.x, view.y, view.z, crouchT, ZONE.HEAD, 0, 0, po.x, po.y, po.z);
+  zoneCenter(zc, view.x, view.y, view.z, crouchT, ZONE.HEAD, 0, 0, po.x, po.y, po.z, ((p.flags || 0) & PFLAG.DOWNED) !== 0);
   sphere.position.set(zc.x, zc.y, zc.z);
   dot.position.copy(head);
   last = { label: p.label, k: p.k, d: head.distanceTo(sphere.position), crouchT };

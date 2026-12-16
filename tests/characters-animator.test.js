@@ -194,6 +194,21 @@ test('downed brings the head down to the prone hit zone', () => {
   s.dispose();
 });
 
+test('downed: the legs trail prone behind the pelvis with the knees low (the hitbox lies along the ground)', () => {
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  run(s, makeView({ flags: BASE | PFLAG.DOWNED }), 2.5);
+  const pelvis = worldPoint(s.bones[B.PELVIS], 0, 0, 0);
+  const footL = worldPoint(s.bones[B.FOOT_L], 0, 0, 0);
+  const footR = worldPoint(s.bones[B.FOOT_R], 0, 0, 0);
+  const shinL = worldPoint(s.bones[B.SHIN_L], 0, 0, 0);
+  const shinR = worldPoint(s.bones[B.SHIN_R], 0, 0, 0);
+  // Model space faces -Z: behind is +Z. The prone capsule runs from the origin back 0.9 m.
+  assert.ok(pelvis.z > 0.25, `pelvis sits back along the torso capsule (${pelvis.z.toFixed(2)})`);
+  assert.ok(footL.z > pelvis.z + 0.25 && footR.z > pelvis.z + 0.25, `feet trail behind the pelvis (${footL.z.toFixed(2)}, ${footR.z.toFixed(2)})`);
+  assert.ok(shinL.y < 0.3 && shinR.y < 0.3, `knees stay low (${shinL.y.toFixed(2)}, ${shinR.y.toFixed(2)})`);
+  s.dispose();
+});
+
 for (const id of WEAPON_IDS) {
   test(`hold: both hands on the ${id} and the muzzle along the view`, () => {
     const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: id });
