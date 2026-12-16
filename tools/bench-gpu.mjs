@@ -43,6 +43,7 @@
 import { parseFlags } from './lib/argv.mjs';
 import { budgetBreaches } from './lib/budgets.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
+import { glArgs, chromePath } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -84,7 +85,7 @@ const TRACE = !!flags.trace;
  * throughput), not the medians. Default: the browser's own 60 Hz, as players see it.
  */
 const UNCAPPED = !!flags.uncapped;
-const CHROME = process.env.CHROME_BIN || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = process.env.CHROME_BIN || chromePath();
 
 /**
  * Page-side switches, run once after the world is loaded (JS source with `c` = ctx, `e` = ctx.engine).
@@ -167,12 +168,12 @@ function urlFor(map, base) {
 }
 
 async function launch() {
-  if (!existsSync(CHROME)) throw new Error(`Chrome not found at ${CHROME} (set CHROME_BIN)`);
+  if (CHROME && !existsSync(CHROME)) throw new Error(`Chrome not found at ${CHROME} (set CHROME_BIN or CHROME)`);
   return chromium.launch({
     executablePath: CHROME,
     headless: true,
     args: [
-      '--headless=new', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', ...(UNCAPPED ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []),
+      '--headless=new', ...glArgs(), '--ignore-gpu-blocklist', ...(UNCAPPED ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []),
       '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
     ],
   });

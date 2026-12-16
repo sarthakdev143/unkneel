@@ -53,6 +53,34 @@ test('every catalogue prop has a builder that produces geometry', async () => {
   env.dispose();
 });
 
+test('shadow casting: props under 0.75 m and flush props cast nothing, a barrel still does (CONTRACT 9.4)', async () => {
+  const env = await make();
+  const casters = (id) => {
+    const object = env.buildProp(id, {});
+    let cast = 0;
+    let seen = 0;
+    object.traverse((o) => {
+      if (!o.isMesh) return;
+      seen++;
+      if (o.castShadow) cast++;
+    });
+    assert.ok(seen > 0, `${id}: no meshes`);
+    return cast;
+  };
+  // 0.55 m bollard and 0.7 m cone: under the threshold; their contact decals ground them.
+  assert.equal(casters('mooring_bollard'), 0, 'mooring_bollard (0.55 m) casts no shadow');
+  assert.equal(casters('traffic_cone'), 0, 'traffic_cone (0.7 m) casts no shadow');
+  // Flush: a manhole cover is 0.07 m tall however wide it is.
+  assert.equal(casters('kit_manhole'), 0, 'kit_manhole (0.07 m tall) casts no shadow');
+  // Low: an ammo crate is 0.4 m tall; cardboard boxes are under 1 m across and 0.75 m tall.
+  assert.equal(casters('ammo_crate'), 0, 'ammo_crate (0.4 m tall) casts no shadow');
+  assert.equal(casters('cardboard_boxes'), 0, 'cardboard_boxes (0.9 m across, 0.7 m tall) casts no shadow');
+  // Controls: a 0.9 m barrel and a wide sack pile (1.4 m across, 0.7 m tall) are real casters.
+  assert.ok(casters('barrel') > 0, 'barrel (0.9 m) still casts');
+  assert.ok(casters('sack_pile') > 0, 'sack_pile (1.4 m across) still casts');
+  env.dispose();
+});
+
 test('every prop visual fits its collision boxes', async () => {
   const env = await make();
   for (const id of PROP_IDS) env.buildProp(id, { variant: PROPS[id].variants[0] });

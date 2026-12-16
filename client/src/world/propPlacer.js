@@ -21,7 +21,19 @@ const _v = new THREE.Vector3();
 const _xz = [0, 0];
 
 /** Props whose largest dimension is under this cast no shadow (CONTRACT 9.4). */
-const SMALL_PROP = 0.5;
+const SMALL_PROP = 0.75;
+/** Props lower than this (manhole covers, pallets, ammo crates) cast no shadow either: flush enough that their contact decal is the whole effect. */
+const LOW_PROP = 0.5;
+
+/** Whether a prop of this definition casts a sun shadow (CONTRACT 9.4 shadow table). */
+function propCasts(def) {
+  const largest = Math.max(def.size[0], def.size[1], def.size[2]);
+  const height = def.size[1];
+  if (largest < SMALL_PROP || height < LOW_PROP) return false;
+  // Small and low together (cardboard boxes, kit boxes): a sub-metre prop's sun patch is
+  // texel-sized at map scale, and the contact decal already grounds it.
+  return largest >= 1 || height >= SMALL_PROP;
+}
 /** Probe offsets (x, z as a share of the footprint; y as a share of the height) for the ambient light on a prop. */
 const PROBES = [0, 1.02, 0, 0.56, 0.8, 0, -0.56, 0.8, 0, 0, 0.8, 0.56, 0, 0.8, -0.56];
 
@@ -159,7 +171,7 @@ export async function placeProps(args) {
   // one draw call per slot, everything else shares one merged mesh per material. Start with all
   // repeated groups and give up the least rewarding ones until the total fits.
   const list = [...groups.values()].filter((g) => g.model && g.model.parts.length > 0);
-  const casts = (g) => Math.max(g.def.size[0], g.def.size[1], g.def.size[2]) >= SMALL_PROP;
+  const casts = (g) => propCasts(g.def);
   const mergeKey = (g, part) => `${access.resolve(part.desc).uuid}|${casts(g) && part.shadow ? 1 : 0}`;
   const candidates = list.filter((g) => g.insts.length >= 2).sort((a, b) => (b.insts.length - 1) * b.model.triangles - (a.insts.length - 1) * a.model.triangles);
   let instanced = new Set(candidates);
@@ -300,7 +312,7 @@ export function buildSingleProp(registry, access, propId, opts = {}) {
   const model = registry.model(propId, meta.variantTint ? def.variants[0] : variant, shapes > 1 ? seed % shapes : 0, { seed });
   const inst = { type: propId, x: 0, y: 0, z: 0, yaw: 0, variant, text: opts.text || '', seed };
   const tone = [1, 1, 1];
-  const castShadow = Math.max(def.size[0], def.size[1], def.size[2]) >= SMALL_PROP;
+  const castShadow = propCasts(def);
   for (const part of model.parts) {
     const geometry = part.mesh.build();
     if (!geometry) continue;

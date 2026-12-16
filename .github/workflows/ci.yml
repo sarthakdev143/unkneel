@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, modes, economy (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, modes, economy, budgets (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -132,9 +132,14 @@ jobs:
           - check: analytics
             group: analytics
             run: node tools/analytics-check.mjs --port 3166
-          # CONTRACT 9.4 draw budgets (Tier 6.2) are asserted by bench-gpu at --quality=high;
-          # its CI leg joins once drydock's shadow pass is back under 350k tris (measured
-          # 360,139 on 2026-12-16 — a live breach the assert correctly refuses to pass).
+          # CONTRACT 9.4 draw budgets at preset high (Tier 6.2): bench-gpu samples the real
+          # engine counters and fails on any breach. Locally measured 2026-12-16: drydock
+          # shadow 342,155 tris, sandhaven 331,093 (both under 350k after the small/low-prop
+          # caster rule). Cordon still breaches (383,856 — kit_window casters; its leg joins
+          # after that audit). Counts are viewport-independent, hence the small size.
+          - check: budgets
+            group: budgets
+            run: node tools/bench-gpu.mjs --boot=3199 --maps=drydock,sandhaven --quality=high --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450
     name: browser (${{ matrix.check }})
     defaults:
       run:
