@@ -523,6 +523,34 @@ export function createPostmatchScreen(ctx, shell) {
     show(factor, !!note);
   }
 
+  /**
+   * The unlock line's supply sentence: what this match dropped, or the countdown to the next one.
+   * A drop fires on every third counted match (server/accounts: `(row.matches + 1) % 3 === 0`), so after
+   * the profile's counted total — which includes the match just played — the drop is `3 - (total % 3)` away.
+   */
+  function supplySentence(progress, profile) {
+    const supply = progress.supplyDrop;
+    if (supply) {
+      // The cycle just turned: on the match a drop fires, a countdown would only repeat the reveal with "in 3 matches".
+      if (supply.exhausted) return 'Supply drop: collection complete';
+      const name = UNLOCK_BY_ID[supply.unlockId]?.name;
+      return name ? `Supply drop: ${name}` : '';
+    }
+    // No counter to trust: an offline or degraded account never says when the next drop comes.
+    if (!profile || profile.degraded || !profile.stats) return '';
+    const n = 3 - (profile.stats.matches % 3);
+    return `Supply drop in ${n} ${n === 1 ? 'match' : 'matches'}`;
+  }
+
+  /** The one unlock line: what the match unlocked, the supply sentence, the mastery. Reads the profile fresh (its push lands after progress). */
+  function paintUnlock(progress) {
+    const masteryText = (progress.masteryGained || []).map((m) => `${m.weapon.toUpperCase()} ${['', 'Bronze', 'Silver', 'Gold'][m.tier]}`).join(' · ');
+    const supplyText = supplySentence(progress, ctx.game?.getProfile?.() || null);
+    setText(unlock, [unlockLine(progress.unlocked), supplyText, masteryText ? `Mastery: ${masteryText}` : ''].filter(Boolean).join(' · '));
+    // The reveal stands in this line's place once it is in.
+    show(unlock, !revealFor && ((progress.unlocked || []).length > 0 || !!supplyText || !!masteryText));
+  }
+
   function startFill(progress) {
     fillFor = progress;
     fillStart = seek ? shownAt + DEBRIEF.ENTER_MS : Math.max(now(), shownAt + DEBRIEF.ENTER_MS);
@@ -531,15 +559,10 @@ export function createPostmatchScreen(ctx, shell) {
     levelled = false;
     xpKey = '';
     buildBreakdown(progress);
-    const supply = progress.supplyDrop;
-    const supplyName = supply && !supply.exhausted ? UNLOCK_BY_ID[supply.unlockId]?.name : null;
-    const supplyText = supplyName ? `Supply drop: ${supplyName}` : supply?.exhausted ? 'Supply drop: collection complete' : '';
-    const masteryText = (progress.masteryGained || []).map((m) => `${m.weapon.toUpperCase()} ${['', 'Bronze', 'Silver', 'Gold'][m.tier]}`).join(' · ');
-    setText(unlock, [unlockLine(progress.unlocked), supplyText, masteryText ? `Mastery: ${masteryText}` : ''].filter(Boolean).join(' · '));
-    show(unlock, (progress.unlocked || []).length > 0 || !!supplyText || !!masteryText);
     revealFor = null;
     show(revealSlot, false);
     show(daily, false);
+    paintUnlock(progress);
     pullKey = '';
     loadReveal(progress);
     if (!reduced && !seek) shell.sound('xp');
@@ -649,8 +672,11 @@ export function createPostmatchScreen(ctx, shell) {
       paintAgain();
     }),
     ctx.events.on(EV.PROFILE, () => {
-      // A guest who signed in: the line goes, nothing is held any more.
-      if (fillFor) buildBreakdown(fillFor);
+      // A guest who signed in: the line goes, nothing is held any more. A finished match's profile push lands
+      // after its progress, so the unlock line reads the fresh total too (the supply countdown counts on it).
+      if (!fillFor) return;
+      buildBreakdown(fillFor);
+      paintUnlock(fillFor);
     }),
     ctx.events.on(EV.NET_ERROR, (p) => {
       // M1: a refused press (the join budget, a full server, the map) comes back, saying so.
