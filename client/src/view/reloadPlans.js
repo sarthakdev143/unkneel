@@ -19,11 +19,11 @@ export const MAG_FALL = 0.27;
 
 /** Which builder reloads a gun: by id, else by its reload style. */
 const KIND_BY_ID = Object.freeze({ kr7: 'rifle', warden: 'marksman', meridian: 'marksman', vesper: 'smg', longbow: 'bolt', bulwark: 'box', p9: 'pistol' });
-const KIND_BY_STYLE = Object.freeze({ mag_rifle: 'rifle', mag_smg: 'smg', mag_bolt: 'bolt', belt_box: 'box', mag_pistol: 'pistol' });
+const KIND_BY_STYLE = Object.freeze({ mag_rifle: 'rifle', mag_smg: 'smg', mag_bolt: 'bolt', belt_box: 'box', mag_pistol: 'pistol', launcher: 'launcher' });
 
 /**
  * @param {import('../../../shared/types.js').WeaponDef} def
- * @returns {'rifle'|'marksman'|'smg'|'bolt'|'box'|'pistol'}
+ * @returns {'rifle'|'marksman'|'smg'|'bolt'|'box'|'pistol'|'launcher'}
  */
 export function reloadKind(def) {
   return KIND_BY_ID[def.id] || KIND_BY_STYLE[def.reloadStyle] || 'rifle';
@@ -545,6 +545,28 @@ export const BUILDERS = Object.freeze({
     beat(p, 'mag_out', magLeaves(p.mag));
     beat(p, 'mag_in', A);
     if (empty) beat(p, 'release', p.boltDone);
+  },
+  /**
+   * hydra: one rocket up the tube, not a magazine swap. The support hand leaves the fore-end
+   * for the belt and brings the rocket back up to push it home at A; the gun rocks with it.
+   */
+  launcher(p) {
+    const { A, D, empty } = p;
+    p.hand = [
+      [0.06 * A, 0.3 * A, 'lowL', EASE.IO, -0.05, -0.01, 0.03],
+      [0.34 * A, 0.72 * A, 'gripL', EASE.IO, -0.03, 0.04, 0.02],
+    ];
+    p.gunW = [
+      [0, 0, EASE.LIN],
+      [0.17 * A, 1, EASE.IO],
+      [A + 0.3 * D, 1, EASE.LIN],
+      [A + 0.97 * D, 0, EASE.IO],
+    ];
+    p.seatKick = 1.4;
+    p.strip = [0.24 * A, 0.42 * A];
+    beat(p, 'mag_out', 0.25 * A);
+    beat(p, 'mag_in', A);
+    if (empty) beat(p, 'release', A + 0.35 * D);
   },
 });
 

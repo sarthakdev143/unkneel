@@ -57,6 +57,16 @@ test('arsenal matches the spec table', () => {
   assert.equal(WEAPONS.kr7.limbMult, 0.9);
 });
 
+test('hydra: an RPG of its own — launcher hold and reload, no cycling action, no magazine or bolt', () => {
+  const w = WEAPONS.hydra;
+  assert.equal(w.class, 'launcher');
+  assert.equal(w.holdPose, 'launcher');
+  assert.equal(w.reloadStyle, 'launcher');
+  assert.equal(w.action, 'none');
+  assert.deepEqual(w.parts, ['trigger']);
+  assert.deepEqual([w.reloadTime, w.reloadAmmoAt, w.reloadEmptyTime, w.reloadEmptyAmmoAt], [2.1, 1.7, 2.1, 1.7], 'the reload timings are unchanged');
+});
+
 test('every weapon def is complete and internally consistent', () => {
   const numeric = ['magSize', 'reserve', 'rpm', 'fireInterval', 'pellets', 'pelletSpread', 'dmgNear', 'dmgFar', 'rangeNear', 'rangeFar', 'maxRange', 'headMult', 'limbMult', 'penPower', 'adsTime', 'adsZoom', 'adsMoveMult', 'mobility', 'sprintOutTime', 'drawTime', 'holsterTime', 'reloadTime', 'reloadAmmoAt', 'reloadEmptyTime', 'reloadEmptyAmmoAt', 'reloadStartTime', 'shellTime', 'shellAmmoAt', 'reloadEndTime', 'reloadEndEmptyTime', 'cycleTime', 'cycleDelay', 'hipSpread', 'adsSpread', 'moveSpread', 'adsMoveSpread', 'airSpread', 'crouchSpreadMult', 'bloomPerShot', 'bloomMax', 'bloomDecay', 'adsBloomMult', 'tracerEvery', 'loudness', 'length', 'weight'];
   const strings = ['id', 'name', 'class', 'classLabel', 'slotType', 'desc', 'caliber', 'fireMode', 'fireModeLabel', 'optic', 'reloadType', 'shell', 'ejectOn', 'soundClass', 'holdPose', 'reloadStyle', 'action'];

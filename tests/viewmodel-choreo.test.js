@@ -23,6 +23,7 @@ import { leanRoll } from '../shared/pose.js';
 import { buildArm, fingerBindFrames, BONES_PER_ARM } from '../client/src/view/handGeo.js';
 import { POSES, POSE_SIZE, blendPose } from '../client/src/view/fingerPoses.js';
 import { tuningFor, KNIFE_TUNE, HIP_FOV, FREE, LOCK_BACK } from '../client/src/view/tuning.js';
+import { HOLD, holdOf } from '../client/src/models/character/holdPoses.js';
 import { createActions, knifeTrailWindow, knifeFrame, knifePose, knifeElbow, quickKnifeFrame, KNIFE_TIP, KNIFE_TRAIL_INNER, KNIFE_CONTACT, INSPECT_TIME, inspectPose, inspectSpin } from '../client/src/view/actions.js';
 import { createActionPose } from '../client/src/view/choreo.js';
 import { createKnifeTrail, TRAIL_POINTS, TRAIL_FADE, TRAIL_PEAK, TRAIL_SOFT } from '../client/src/view/knifeTrail.js';
@@ -34,7 +35,7 @@ import * as NEW_KNIFE from '../client/src/view/knifeArc.js';
 setNewKnife(NEW_KNIFE);
 
 
-const MAG_WEAPONS = WEAPON_LIST.filter((w) => w.reloadType === 'mag' && w.reloadStyle !== 'cylinder');
+const MAG_WEAPONS = WEAPON_LIST.filter((w) => w.reloadType === 'mag' && w.reloadStyle !== 'cylinder' && w.reloadStyle !== 'launcher');
 
 function pad() {
   const b = new MapBuilder({ id: 'vm_pad', name: 'Pad', blurb: 'Flat pad for the viewmodel tests.' });
@@ -96,6 +97,55 @@ test('every gun reloads its own way', () => {
   for (const def of MAG_WEAPONS) {
     for (const empty of [false, true]) assert.equal(reloadPlan(def, empty).kind, reloadKind(def), `${def.id}: the plan is built by its kind`);
   }
+});
+
+test('hydra: the launcher reload is its own kind — a single rocket into the tube, no magazine swap', () => {
+  const def = WEAPONS.hydra;
+  assert.equal(reloadKind(def), 'launcher');
+  assert.equal(reloadKind({ id: 'x', reloadStyle: 'launcher' }), 'launcher', 'an unknown launcher falls back on its reload style');
+  const grips = tuningFor('hydra').grips;
+  for (const empty of [false, true]) {
+    const plan = reloadPlan(def, empty);
+    const name = `hydra ${empty ? 'empty' : 'tactical'}`;
+    const A = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
+    const T = empty ? def.reloadEmptyTime : def.reloadTime;
+    assert.equal(plan.kind, 'launcher');
+    assert.equal(plan.A, A, `${name}: ammo time`);
+    assert.equal(plan.T, T, `${name}: total time`);
+    assert.equal(plan.mag, null, `${name}: no magazine`);
+    assert.equal(plan.bolt, null, `${name}: no bolt`);
+    assert.equal(plan.right, null, `${name}: the firing hand stays on the grip`);
+    assert.ok(plan.strip[0] < plan.strip[1] && plan.strip[1] < A, `${name}: the strip accent lies before the insert`);
+    for (const key of plan.hand) assert.ok(key[1] <= T + 1e-9, `${name}: support hand done by the end (${key[2]})`);
+    assert.equal(plan.hand[plan.hand.length - 1][2], 'gripL', `${name}: support hand ends on the fore-end`);
+    for (const row of plan.hand) assert.ok(row[2] in grips || row[2] in FREE, `${name}: target "${row[2]}" exists`);
+    assert.equal(evalScalar(plan.gunW, T), 0, `${name}: gun back in the hold at the end`);
+    assert.ok(plan.gunW[plan.gunW.length - 1][0] <= T, `${name}: gun pose done by the end`);
+    assert.ok(Array.isArray(plan.beats) && plan.beats.length >= 2, `${name}: has beats`);
+    for (let i = 0; i < plan.beats.length; i++) {
+      if (i > 0) assert.ok(plan.beats[i].t >= plan.beats[i - 1].t, `${name}: ${plan.beats[i].id} after ${plan.beats[i - 1].id}`);
+      assert.ok(plan.beats[i].t > 0 && plan.beats[i].t < T, `${name}: ${plan.beats[i].id} at ${plan.beats[i].t} inside (0, ${T})`);
+    }
+    const at = (id) => plan.beats.find((b) => b.id === id);
+    assert.ok(at('mag_out') && at('mag_out').t < A, `${name}: mag_out before A`);
+    assert.ok(at('mag_in') && at('mag_in').t === A, `${name}: the rocket is seated exactly at A`);
+    const action = plan.beats.some((b) => b.id === 'charge' || b.id === 'release' || b.id === 'bolt_close');
+    assert.equal(action, empty, `${name}: an action beat ${empty ? 'on' : 'never on'} this reload`);
+    assert.ok(plan.homeKick > 0 && Number.isFinite(plan.homeKick), `${name}: homeKick`);
+  }
+});
+
+test('hydra: a hold pose of its own, not the rifle', () => {
+  const def = WEAPONS.hydra;
+  assert.equal(def.holdPose, 'launcher');
+  assert.equal(holdOf(def), HOLD.launcher, 'the launcher hold is its own entry');
+  assert.notEqual(HOLD.launcher, HOLD.rifle);
+  assert.equal(HOLD.launcher.support, 'guard', 'the support hand carries the tube');
+  const t = tuningFor('hydra');
+  assert.ok(t.grips.gripR && t.grips.gripL, 'both hands have a grip');
+  assert.equal(t.grips.mag, undefined, 'no magazine grip');
+  assert.equal(t.grips.bolt, undefined, 'no bolt grip');
+  assert.equal(t.grips.release, undefined, 'no bolt-catch grip');
 });
 
 test('reload beats: sorted, inside (0, T), mag_out before A, mag_in exactly at A, an action beat only on empty', () => {
@@ -885,7 +935,7 @@ test('every weapon has a fitted hold and the poses blend cleanly', () => {
       assert.ok(onGun, `${def.id}.${name}: holds "${g.node}", which the weapon has`);
     }
     assert.ok(t.adsFov > 10 && t.adsFov <= 55, `${def.id}: ads fov`);
-    if (def.reloadType === 'mag' && def.reloadStyle !== 'cylinder') assert.ok(t.grips.mag, `${def.id}: a grip on the magazine`);
+    if (def.reloadType === 'mag' && def.reloadStyle !== 'cylinder' && def.reloadStyle !== 'launcher') assert.ok(t.grips.mag, `${def.id}: a grip on the magazine`);
     if (def.action === 'bolt_manual' || def.reloadStyle === 'mag_rifle' || def.reloadStyle === 'mag_smg' || def.reloadStyle === 'belt_box') assert.ok(t.grips.bolt, `${def.id}: a grip on the bolt`);
   }
   assert.ok(WEAPONS.judge && tuningFor('judge').grips.cyl, 'revolver: cradle grip');

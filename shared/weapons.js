@@ -774,7 +774,7 @@ const RAW = [
       crouchMult: 0.9, recovery: 7 * D, resetTime: 0.4, punch: 1.2 * D,
     },
     tracerEvery: 0, shell: 'none', ejectOn: 'none', soundClass: 'shotgun', loudness: 80,
-    holdPose: 'rifle', reloadStyle: 'mag_rifle', action: 'bolt', parts: ['mag', 'bolt', 'trigger'],
+    holdPose: 'launcher', reloadStyle: 'launcher', action: 'none', parts: ['trigger'],
     length: 1.05, weight: 5, ui: { damage: 100, range: 55, fireRate: 8, mobility: 35, control: 30 },
   },
 ];

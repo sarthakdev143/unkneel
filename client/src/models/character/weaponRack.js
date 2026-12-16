@@ -24,6 +24,7 @@ const CLASS_SHAPE = Object.freeze({
   shotgun: { gripL: [0, 0.018, -0.36], sight: [0, 0.075, 0.08], bore: 0.05, stock: 0.3 },
   sniper: { gripL: [0, 0.01, -0.34], sight: [0, 0.1, 0.02], bore: 0.055, stock: 0.32 },
   lmg: { gripL: [0, 0.0, -0.36], sight: [0, 0.095, 0.07], bore: 0.055, stock: 0.28 },
+  launcher: { gripL: [0, -0.01, -0.36], sight: [0, 0.1, 0.06], bore: 0.06, stock: 0.14 },
   pistol: { gripL: [0, -0.03, -0.08], sight: [0, 0.045, 0.1], bore: 0.03, stock: 0 },
 });
 

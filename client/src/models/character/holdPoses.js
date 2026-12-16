@@ -57,6 +57,12 @@ export const HOLD = Object.freeze({
     relief: 0.14, eye: [0.045, -0.005, 0], ready: [0.1, -0.3, 0.06], readyRoll: 0.16, blade: -0.34, cheek: -0.11, support: 'guard', kick: 0.8,
     carry: [0.12, -0.16, -0.22], carryRot: [0.5, 0.55, -0.3], oneHandSprint: false,
   },
+  launcher: {
+    // A rocket tube carried on the shoulder: the support hand under the fore-tube, the firing
+    // hand on the rear pistol grip, the tube riding higher than a rifle and rocking back on a shot.
+    relief: 0.12, eye: [0.045, -0.005, 0], ready: [0.03, -0.1, 0.05], readyRoll: 0.14, blade: -0.5, cheek: -0.08, support: 'guard', kick: 2.6,
+    carry: [0.12, -0.13, -0.22], carryRot: [0.55, 0.68, -0.38], oneHandSprint: false,
+  },
   pistol: {
     relief: 0.4, eye: [-0.03, -0.004, 0], ready: [0.0, -0.11, 0.13], readyRoll: 0, blade: 0, cheek: 0, support: 'wrap', kick: 1.0,
     carry: [0.21, -0.26, -0.14], carryRot: [-0.35, 0.05, 0], oneHandSprint: true,

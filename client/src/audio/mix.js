@@ -544,10 +544,11 @@ const RELOAD_KINDS = {
     ],
     empty: [],
   },
+  launcher: { tactical: [['mag_out:rifle', 'mag_out', 0.25, 0, 'pre'], ['mag_in:rifle', 'mag_in', 1, 0, 'insert']], empty: [['release:rifle', 'release', 1, 0.35, 'post']] },
 };
 /** Which row set a gun uses: by id, else by its reload style (the view's reloadKind, mirrored). */
 const RELOAD_KIND_BY_ID = { kr7: 'rifle', warden: 'marksman', meridian: 'marksman', vesper: 'smg', longbow: 'bolt', bulwark: 'box', p9: 'pistol', judge: 'cylinder' };
-const RELOAD_KIND_BY_STYLE = { mag_rifle: 'rifle', mag_smg: 'smg', mag_bolt: 'bolt', belt_box: 'box', mag_pistol: 'pistol', cylinder: 'cylinder' };
+const RELOAD_KIND_BY_STYLE = { mag_rifle: 'rifle', mag_smg: 'smg', mag_bolt: 'bolt', belt_box: 'box', mag_pistol: 'pistol', cylinder: 'cylinder', launcher: 'launcher' };
 /** The rack's forward slam in a shell gun's close, as a share of reloadEndEmptyTime (view/reloadsHand.js RACK). */
 const RACK_SLAM = 0.8;
 

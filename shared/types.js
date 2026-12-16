@@ -125,9 +125,9 @@
  * @property {'fire'|'cycle'|'none'} ejectOn             when the casing leaves
  * @property {'ar'|'br'|'smg'|'shotgun'|'sniper'|'dmr'|'lmg'|'pistol'|'revolver'} soundClass
  * @property {number} loudness        metres at which bots hear the shot
- * @property {'rifle'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'} holdPose  third-person hold
- * @property {'mag_rifle'|'mag_smg'|'shell'|'mag_bolt'|'belt_box'|'mag_pistol'|'cylinder'} reloadStyle  choreography id
- * @property {'bolt'|'slide'|'pump'|'bolt_manual'|'cylinder'} action  the part that cycles when firing
+ * @property {'rifle'|'smg'|'shotgun'|'sniper'|'lmg'|'pistol'|'launcher'} holdPose  third-person hold
+ * @property {'mag_rifle'|'mag_smg'|'shell'|'mag_bolt'|'belt_box'|'mag_pistol'|'cylinder'|'launcher'} reloadStyle  choreography id
+ * @property {'bolt'|'slide'|'pump'|'bolt_manual'|'cylinder'|'none'} action  the part that cycles when firing
  * @property {string[]} parts         animatable named parts the weapon model must expose
  * @property {string[]} anchors       anchor nodes the weapon model must expose (the five common ones + 'port' / 'load' on hand-loaded weapons)
  * @property {number} length          overall model length in metres
