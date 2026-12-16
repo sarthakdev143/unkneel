@@ -14,7 +14,7 @@ import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startServer } from '../server/index.js';
+import { bootToolServer } from './lib/bootServer.mjs';
 import { applyDamage } from '../server/combat.js';
 import { ZONE } from '../shared/constants.js';
 import { DEFAULT_SCORE_LIMIT, MODE_NAMES, MODE_TEAM_SIZE, MAX_PLAYERS } from '../shared/constants.js';
@@ -50,7 +50,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
 process.env.ENABLE_GRAVEYARD = process.env.ENABLE_GRAVEYARD ?? '1';
-const server = await startServer({ port: PORT, distDir: DIST, quiet: true, host: '127.0.0.1' });
+const server = await bootToolServer({ port: PORT, distDir: DIST });
 const rooms = server.rooms;
 const browser = await chromium.launch({
   executablePath,

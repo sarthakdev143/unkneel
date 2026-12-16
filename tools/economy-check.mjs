@@ -12,7 +12,7 @@ import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startServer } from '../server/index.js';
+import { bootToolServer } from './lib/bootServer.mjs';
 import { PHASE } from '../shared/constants.js';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { BUY_SLOTS, CREDIT_CAP, START_CREDITS, priceOf } from '../shared/economy.js';
@@ -47,7 +47,7 @@ const until = async (fn, ms = 20000, step = 60) => {
 };
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
-const server = await startServer({ port: PORT, distDir: DIST, quiet: true, host: '127.0.0.1' });
+const server = await bootToolServer({ port: PORT, distDir: DIST });
 const rooms = server.rooms;
 const browser = await chromium.launch({
   executablePath,

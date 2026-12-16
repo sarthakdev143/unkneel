@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
-import { startServer } from '../server/index.js';
+import { bootToolServer } from './lib/bootServer.mjs';
 import { PHASE } from '../shared/constants.js';
 import { holdMatchClocks } from './lib/endMatch.mjs';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
@@ -31,7 +31,7 @@ export async function startQaServer({ port, accounts = false, distDir, quiet = t
   let server;
   try {
     if (dataDir) service = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
-    server = await startServer({ port, distDir, quiet, accounts: service, host: '127.0.0.1' });
+    server = await bootToolServer({ port, distDir, quiet, accounts: service });
   } catch (err) {
     service?.close?.();
     removeData();
