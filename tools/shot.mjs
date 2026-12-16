@@ -14,6 +14,7 @@
 //
 // NOTE: this machine has NO GPU. Rendering is software — expect 1-5 fps at 720p.
 // Never judge performance from here; only judge correctness and looks.
+import { parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -39,12 +40,7 @@ function findChrome() {
 
 const args = process.argv.slice(2);
 const positional = args.filter((a) => !a.startsWith('--'));
-const flags = Object.fromEntries(
-  args.filter((a) => a.startsWith('--')).map((a) => {
-    const i = a.indexOf('=');
-    return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-  }),
-);
+const flags = parseFlags(args);
 const [url, outArg] = positional;
 if (!url || !outArg) {
   console.error('usage: node tools/shot.mjs <url> <out.png> [--wait=ms] [--eval=js] [--waitFor=js] [--shots=N --interval=ms]');

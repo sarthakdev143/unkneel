@@ -37,6 +37,7 @@
 // `netstat -ano` must show no player on --guard-port. The tunnel's health check holds one connection
 // for a few seconds about once a minute; a connection held for GUARD_HOLD_MS, or two at once, is a
 // player: the step stops at once and the run ends (exit 2). Only processes this tool started are stopped.
+import { parseFlags } from './lib/argv.mjs';
 import { spawn, execFile } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, tmpdir, homedir } from 'node:os';
@@ -926,10 +927,7 @@ function row(r) {
 }
 
 async function main() {
-  const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-    const i = a.indexOf('=');
-    return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-  }));
+  const flags = parseFlags();
   if (flags.role === 'server') {
     await serverRole(flags);
     return;

@@ -10,6 +10,7 @@
 //
 // The database is resolveDbFile(<folder>) (unkneel.db, honouring a lone legacy breachline.db):
 // --data, else DATA_DIR (also from a .env in this folder), else the repo's data/ folder.
+import { parseFlags } from './lib/argv.mjs';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -119,10 +120,7 @@ export function formatFunnel(file, result) {
 }
 
 function main() {
-  const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-    const i = a.indexOf('=');
-    return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-  }));
+  const flags = parseFlags();
   if (!flags.data && !flags.db && !process.env.DATA_DIR && existsSync('.env')) {
     try {
       process.loadEnvFile('.env');

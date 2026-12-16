@@ -8,16 +8,14 @@
 //
 // Prints one line per step, "twoplayer: OK" at the end, exit 1 on failure.
 // Software WebGL on a GPU-less box: expect very low frame rates, timeouts are generous.
+import { parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-  const i = a.indexOf('=');
-  return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-}));
+const flags = parseFlags();
 const BASE = String(flags.url || 'http://localhost:3300').replace(/\/$/, '');
 const OUT = resolve(String(flags.out || '.shots/two'));
 const MAP = flags.map ? String(flags.map) : '';

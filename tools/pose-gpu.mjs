@@ -10,15 +10,13 @@
 //        [--seconds=120] [--shots=24] [--every=10000] [--out=.shots/pose-gpu]
 //
 // The checker is bundled with esbuild into the page (window.PoseCheck).
+import { parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 
-const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-  const i = a.indexOf('=');
-  return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-}));
+const flags = parseFlags();
 const BASE = String(flags.url || 'http://localhost:3131');
 const MAP = String(flags.map || 'drydock');
 const BOTS = Number(flags.bots || 7);

@@ -14,6 +14,7 @@
 // --see-through gives the bots the old vision for comparison: sight blockers do not stop their eyes
 // (nor the spawn checks); the judging of kills is unchanged. --list prints every unseen kill.
 // Dev tool only: it reaches into server/match.js, which the bots module never does.
+import { parseFlags } from './lib/argv.mjs';
 import { initMaps, loadMap } from '../shared/maps/index.js';
 import { TICK_MS, PHASE, TEAM, ZONE } from '../shared/constants.js';
 import { CAUSE_IDS, WEAPONS } from '../shared/weapons.js';
@@ -23,10 +24,7 @@ import * as bots from '../server/bots/index.js';
 import { ensureNav } from '../server/bots/nav/cache.js';
 import { Match } from '../server/match.js';
 
-const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-  const i = a.indexOf('=');
-  return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-}));
+const flags = parseFlags();
 const maps = String(flags.maps || 'drydock,sandhaven,railyard').split(',');
 const seeds = String(flags.seeds || '1,2,3,4').split(',').map(Number);
 const minutes = Number(flags.minutes || 6);

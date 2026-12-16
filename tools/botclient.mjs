@@ -11,18 +11,14 @@
 // printed once a second and at the end. Exits 1 on any protocol error: an
 // `error` message from the server, an undecodable frame, an unexpected close,
 // a snapshot that goes backwards or an ack ahead of what was sent.
+import { parseFlags } from './lib/argv.mjs';
 import WebSocket from 'ws';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode, encodeInput, encodePing, createSnapshotReader } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { BUTTON, DT, PHASE, PHASE_NAMES, PING_INTERVAL_MS, MAX_CMDS_PER_MESSAGE, ANGLE_DECIMALS, PITCH_LIMIT } from '../shared/constants.js';
 import { roundTo, wrapAngle, clamp, mulberry32 } from '../shared/math.js';
 
-const flags = Object.fromEntries(
-  process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-    const i = a.indexOf('=');
-    return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-  }),
-);
+const flags = parseFlags();
 if (flags.help || flags.h) {
   console.log('usage: node tools/botclient.mjs --url=ws://host:port/ws [--room=CODE] [--n=4] [--seconds=30] [--map=id] [--mode=tdm|ffa] [--bots=0] [--quiet]');
   process.exit(0);

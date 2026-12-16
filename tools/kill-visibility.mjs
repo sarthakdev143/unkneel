@@ -15,14 +15,12 @@
 //
 // Writes <out>/<label>-<map>/kills.json and a picture of every kill with the killer hidden (his
 // silhouette hatched in magenta). tools/concealed-kills.mjs is the headless, high-volume counterpart.
+import { parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-  const i = a.indexOf('=');
-  return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-}));
+const flags = parseFlags();
 if (!flags.url) {
   console.error('kill-visibility: pass --url=http://localhost:<port> (never the live server on 3000)');
   process.exit(2);

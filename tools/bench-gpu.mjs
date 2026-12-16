@@ -38,17 +38,13 @@
 // numbers: use --repeat >= 3 (each repeat runs the whole experiment list again, so `base` is
 // interleaved with the others) and read the medians over repeats.
 
+import { parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import os from 'node:os';
 
-const flags = Object.fromEntries(
-  process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-    const i = a.indexOf('=');
-    return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-  }),
-);
+const flags = parseFlags();
 const num = (v, d) => (v === undefined || v === true || !Number.isFinite(Number(v)) ? d : Number(v));
 const BASE = String(flags.url || 'http://localhost:3000').replace(/\/$/, '');
 /** --builds=before=http://localhost:3317,after=http://localhost:3318: the same runs against several builds, interleaved. */

@@ -8,6 +8,7 @@
 //   node tools/simparity.mjs --url=http://localhost:<port>/ [--map=testrange] [--ticks=3000]
 // The URL is a running client (Vite dev server or the built bundle served by
 // server/index.js). Exit code 0 = identical, 1 = different, 2 = could not run.
+import { parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -33,12 +34,7 @@ function findChrome() {
   throw new Error('No Chromium binary found; set CHROME_BIN');
 }
 
-const flags = Object.fromEntries(
-  process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-    const i = a.indexOf('=');
-    return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-  }),
-);
+const flags = parseFlags();
 if (!flags.url || flags.url === true) {
   console.error('usage: node tools/simparity.mjs --url=http://localhost:<port>/ [--map=testrange] [--ticks=3000]');
   process.exit(2);

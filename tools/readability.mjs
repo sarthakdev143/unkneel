@@ -15,15 +15,13 @@
 //   lost    share of silhouette pixels with |dL| < 10 and a colour difference under 24: pixels that
 //           read as background
 // plus a crop of A around the enemy (scaled up) for the eye. Same spots every run.
+import { parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-  const i = a.indexOf('=');
-  return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-}));
+const flags = parseFlags();
 const BASE = String(flags.url || 'http://localhost:3000').replace(/\/$/, '');
 const MAPS = String(flags.maps || 'drydock,sandhaven,railyard').split(',').filter(Boolean);
 const QUALITY = String(flags.quality || 'low');

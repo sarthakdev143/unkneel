@@ -22,16 +22,12 @@
 //                               [--trace=variant:start:seed:mirror:fps]
 //
 // --root measures another checkout (another worktree) with this same script, for before and after.
+import { parseFlags } from './lib/argv.mjs';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
-const flags = Object.fromEntries(
-  process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-    const i = a.indexOf('=');
-    return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-  }),
-);
+const flags = parseFlags();
 const root = resolve(flags.root || fileURLToPath(new URL('..', import.meta.url)));
 const imp = (p) => import(pathToFileURL(resolve(root, p)).href);
 

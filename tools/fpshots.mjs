@@ -3,15 +3,13 @@
 // secondary, the knife and a cooked frag, staged offline through the input override.
 //
 //   node tools/fpshots.mjs --url=http://127.0.0.1:3300 [--out=.shots/fp] [--map=testrange] [--quality=high]
+import { parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-  const i = a.indexOf('=');
-  return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-}));
+const flags = parseFlags();
 const BASE = String(flags.url || 'http://127.0.0.1:3300').replace(/\/$/, '');
 const OUT = resolve(String(flags.out || '.shots/fp'));
 const MAP = String(flags.map || 'testrange');

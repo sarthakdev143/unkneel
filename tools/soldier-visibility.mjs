@@ -14,14 +14,12 @@
 // sight and a low visible share is one to look at; culled, sunk or half drawn soldiers show here.
 // (Concealment props have no solid, so a soldier behind a bush or a sign board is "clear" and
 // hidden: look at the shot.)
+import { parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-  const i = a.indexOf('=');
-  return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-}));
+const flags = parseFlags();
 const BASE = String(flags.url || 'http://localhost:3000');
 const Q = String(flags.q || 'autoplay=1&botplay=1&map=drydock&bots=7');
 const QUALITY = String(flags.quality || 'low');

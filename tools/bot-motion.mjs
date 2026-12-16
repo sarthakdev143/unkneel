@@ -23,6 +23,7 @@
 // --human adds one idle human (the first-time player of the report): its snapshot frames are what
 // a client receives, and --capture saves them (one JSON file per run) for tools/pose-sanity.mjs.
 // Dev tool only: it reaches into server/match.js, which the bots module never does.
+import { parseFlags } from './lib/argv.mjs';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { initMaps, loadMap } from '../shared/maps/index.js';
@@ -35,10 +36,7 @@ import { ERRAND_NAMES } from '../server/bots/errands.js';
 import { Match } from '../server/match.js';
 import { fakeConn } from '../server/testkit.js';
 
-const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-  const i = a.indexOf('=');
-  return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-}));
+const flags = parseFlags();
 const maps = String(flags.maps || 'drydock,sandhaven,railyard').split(',');
 const seeds = String(flags.seeds || '1,2').split(',').map(Number);
 const minutes = Number(flags.minutes || 4);

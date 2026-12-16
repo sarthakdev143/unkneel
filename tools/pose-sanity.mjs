@@ -18,6 +18,7 @@
 //
 // Output: per measure, the frames past its limit (living soldiers and corpses apart), the episodes
 // (runs of such frames), the worst value and what the soldier was doing at its worst moments.
+import { parseFlags } from './lib/argv.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { PFLAG, MOVE, TEAM, MELEE_KIND } from '../shared/constants.js';
@@ -33,10 +34,7 @@ import { Pose } from '../client/src/models/character/pose.js';
 import { BONE_COUNT } from '../client/src/models/character/rig.js';
 import { posesPng, jointsOf } from './lib/stickfig.mjs';
 
-const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-  const i = a.indexOf('=');
-  return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-}));
+const flags = parseFlags();
 const SEED = Number(flags.seed || 1);
 // die() draws its variant from Math.random: seeded, so a finding can be replayed.
 Math.random = mulberry32(SEED * 7919 + 13);

@@ -6,15 +6,13 @@
 // and lean per frame) and clip.mp4 (ffmpeg).
 //   node tools/fpclip.mjs --url=http://localhost:3000 --script=scope --weapon=longbow [--out=.shots/clip-scope-longbow]
 //        [--quality=medium] [--map=testrange] [--pose=x,y,z,yawDeg,pitchDeg] [--fps=30] [--w=1280 --h=720] [--dummies=4]
+import { parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-  const i = a.indexOf('=');
-  return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-}));
+const flags = parseFlags();
 const BASE = String(flags.url || 'http://localhost:3000');
 const MAP = String(flags.map || 'testrange');
 const QUALITY = String(flags.quality || 'medium');

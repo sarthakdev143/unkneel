@@ -6,14 +6,12 @@
 //
 //   node tools/soldier-presence.mjs --url=http://localhost:3000 --q="autoplay=1&botplay=1&map=drydock&bots=9"
 //        [--quality=low] [--seconds=90] [--out=.shots/presence]
+import { parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
-  const i = a.indexOf('=');
-  return i === -1 ? [a.slice(2), true] : [a.slice(2, i), a.slice(i + 1)];
-}));
+const flags = parseFlags();
 const BASE = String(flags.url || 'http://localhost:3000');
 const Q = String(flags.q || 'autoplay=1&botplay=1&map=drydock&bots=9');
 const QUALITY = String(flags.quality || 'low');
