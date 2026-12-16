@@ -364,6 +364,15 @@ export function createFx(opts = {}) {
       peers.flashLight(x + dx * 0.15, y + dy * 0.15, z + dz * 0.15, MUZZLE_LIGHT_COLOR, look.light, look.range, MUZZLE_LIGHT_SECONDS);
     },
 
+    /** Scope glint: one hot star sprite at an aiming enemy's scope as it bears on the player. */
+    glint(x, y, z) {
+      if (!ready) return;
+      const e = env.sample(x, y + 0.2, z, 4);
+      P.setEnv(e.sun, e.sky, P.NO_GROUND, e.lamp);
+      P.emit(KIND.GLOW, x, y, z, 0, 0, 0, 0.55, 0.3, 0.16, 1, 0.95, 0.8, 0.5, 1);
+      P.emit(KIND.STAR, x, y, z, 0, 0, 0, 0.3, 0.4, 0.16, 1, 0.97, 0.85, 1, 1);
+    },
+
     /** A small metal spark burst (defuse work on the spike): 3–5 sparks, quality-scaled. */
     sparks(x, y, z) {
       if (!ready) return;

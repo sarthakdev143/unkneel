@@ -19,6 +19,26 @@ const EVENT_RANGE = 40;
 /** Beyond this the animation runs every other frame. */
 const HALF_RATE_RANGE = 45;
 const TAG_RANGE = 120;
+/** Scope glint: an aiming enemy's glass flashes only inside this range and cone. */
+const GLINT_RANGE = 70;
+const GLINT_COS = Math.cos((12 * Math.PI) / 180);
+
+/**
+ * Whether this soldier's scope glints at the local eye this frame: an enemy, aiming
+ * (PFLAG.ADS), within glint range and bearing on the eye within ~12 degrees.
+ * Pure (the caller places the sprite), so the gating is unit-testable.
+ * @param {{enemy: boolean, flags: number, x: number, z: number, yaw: number}} view
+ * @param {number} lx @param {number} lz local eye position (camera)
+ * @returns {boolean}
+ */
+export function scopeGlintDue(view, lx, lz) {
+  if (!view?.enemy || (view.flags & PFLAG.ADS) === 0) return false;
+  const dx = lx - view.x;
+  const dz = lz - view.z;
+  const d2 = dx * dx + dz * dz;
+  if (d2 > GLINT_RANGE * GLINT_RANGE || d2 < 1e-6) return false;
+  return (dx * -Math.sin(view.yaw) + dz * -Math.cos(view.yaw)) / Math.sqrt(d2) > GLINT_COS;
+}
 const _v = new THREE.Vector3();
 const NO_VIEWS = Object.freeze([]);
 /** The replay roster's entries have no name tag. */
@@ -321,6 +341,15 @@ export function createRemotePlayers(env, { views: viewsOf = null, tags: tagsOn =
         animator.update(dt + e.owed);
         e.owed = 0;
       } else animator.update(dt);
+      // Scope glint: an enemy aiming at the local eye flashes its scope glass (fx.glint).
+      e.glintCool = (e.glintCool || 0) - dt;
+      if (e.glintCool <= 0 && cam && scopeGlintDue(view, cam.x, cam.z)) {
+        animator.headModel(_v);
+        const c = Math.cos(view.yaw);
+        const s = Math.sin(view.yaw);
+        ctx.fx?.glint?.(view.x + _v.x * c + (_v.z - 0.38) * s, view.y + _v.y + 0.02, view.z - _v.x * s + (_v.z - 0.38) * c);
+        e.glintCool = 0.12;
+      }
       motionEvents(e, view, dt, dist < EVENT_RANGE);
       const hideFirstSpectate = game.getCameraMode?.() === 'spectate' && game.getSpectateCamMode?.() === 'first' && view.id === ctx.spectateId;
       soldier.object.visible = !hideFirstSpectate;
