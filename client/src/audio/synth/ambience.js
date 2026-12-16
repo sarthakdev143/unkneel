@@ -234,6 +234,7 @@ export function ambienceSounds() {
     { id: 'amb:range', cat: 'bed', variants: 1, heavy: true, render: () => windBed(0x2a46e, { loop: 12, lowHz: 230, airHz: 900, air: 0.3, gustLo: 0.4, whistle: 0, whistleHz: 0, rustle: 0.3, peak: 0.45 }) },
     { id: 'amb:harbour', cat: 'bed', variants: 1, heavy: true, render: () => harbourBed(0x4a2b02) },
     { id: 'amb:room', cat: 'bed', variants: 1, heavy: true, render: () => roomBed(0x2003) },
+    { id: 'amb:graveyard', cat: 'bed', variants: 1, heavy: true, render: () => windBed(0x67a7, { loop: 24, lowHz: 180, airHz: 900, air: 0.4, gustLo: 0.5, whistle: 0.18, whistleHz: 700, rustle: 0.15, peak: 0.5 }) },
     { id: 'emit:generator', cat: 'emitter', variants: 1, heavy: true, render: () => generator(0x6e4) },
     { id: 'emit:ac', cat: 'emitter', variants: 1, heavy: true, render: () => condenser(0xac) },
     { id: 'emit:fire', cat: 'emitter', variants: 1, heavy: true, render: () => barrelFire(0xf12e) },

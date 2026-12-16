@@ -1,27 +1,38 @@
 // Graveyard spatial sound (playbook M13): nearest-actor rasps on a seeded stagger, priority
-// cue one-shots, the wave bell and the boss's thunder. There are no zombie recordings yet, so
-// cues ride the nearest recorded sounds in the bank (the bell is a real bell impact; the shriek
-// and sonic borrow announce/sweep stings; the nuke blast is the frag explosion) — swap the ids
-// here when owner recordings land. Null clips are skipped silently, and nothing sounds for an
-// actor the snapshot does not carry: no positional sound for absent actors, ever.
+// cue one-shots, the wave bell and the boss's thunder. Voices ride the synthesised zmb:
+// family (synth/zombies.js; GRAVEYARD-REBUILD §5 decisions A-1/A-2) — recorded replacements
+// land through tools/sfx/recipes.mjs under the same ids with no wiring change. The nuke is
+// its own flat blast (never Hydra's positioned frag); hydra_hit keeps explosion:frag.
+// Null clips are skipped silently, and nothing sounds for an actor the snapshot does not
+// carry: no positional sound for absent actors, ever.
 
 import { ZOMBIE_CUES } from '../../../shared/constants.js';
 
-const RASP_ID = 'amb:creak';
+/** Per-kind rasps (the nearest-4 stagger in update()): every kind its own family. */
+const RASP_BY_KIND = Object.freeze({
+  shambler: 'zmb:shambler',
+  sprinter: 'zmb:sprinter',
+  bloater: 'zmb:bloater',
+  phantom: 'zmb:phantom',
+  screamer: 'zmb:screamer',
+  undertaker: 'zmb:undertaker',
+});
 const CLIP_BY_CUE = {
-  sprinter_shriek: ['sting:announce', 0.9, 1.3],
-  screamer_sonic: ['sting:sweep', 0.9, 0.8],
-  slam: ['hit:taken', 1, 0.7],
-  slam_warn: ['sting:countdown', 0.5, 1],
-  nuke_siren: ['sting:countdown_final', 0.8, 1],
-  nuke: ['explosion:frag', 1, 0.8],
+  sprinter_shriek: ['zmb:sprinter', 0.9, 1.15],
+  screamer_sonic: ['zmb:screamer_sonic', 0.95, 1],
+  slam: ['zmb:boss_slam', 1, 1],
+  slam_warn: ['zmb:boss_slam_warn', 0.9, 1],
+  nuke_siren: ['zmb:nuke_siren', 0.85, 1],
+  nuke: ['zmb:nuke_blast', 1, 1],
   hydra_hit: ['explosion:frag', 0.7, 1],
-  claw: ['hit:marker', 0.7, 0.8],
-  zkill: ['hit:kill', 0.8, 1],
-  cryo: ['sting:sweep_enemy', 0.6, 1.2],
+  claw: ['zmb:claw', 0.85, 1],
+  zhit: ['zmb:zhit', 0.85, 1],
+  zkill: ['zmb:zkill', 0.85, 1],
+  cryo: ['zmb:cryo', 0.8, 1],
+  grave_warn: ['zmb:grave_warn', 0.9, 1],
 };
-const BELL_ID = 'sting:medal';
-const THUNDER_ID = 'explosion:frag_far';
+const BELL_ID = 'zmb:wave_bell';
+const THUNDER_ID = 'zmb:boss_thunder';
 
 /**
  * @param {{bank: any, player: any, isRunning: () => boolean,
@@ -54,10 +65,8 @@ export function createZombieAudio(deps) {
     if (!clip) return;
     const [id, gain, rate] = clip;
     if (name === 'nuke') {
-      // Layered, not Hydra's single frag: the far sub under the crack (brief A-2 until a
-      // dedicated zmb:nuke_blast recording lands).
+      // Flat and alone (brief A-2): its own blast, never Hydra's positioned frag layered.
       playFlat(id, gain, rate);
-      playFlat('explosion:frag_far', 0.9, 0.65);
     } else playAt(id, cue.x, cue.y, cue.z, gain, rate);
   }
 
@@ -110,8 +119,8 @@ export function createZombieAudio(deps) {
         }
         t -= dt;
         if (t <= 0) {
-          const rate = e.zombieKind === 'sprinter' ? 1.35 : e.zombieKind === 'undertaker' ? 0.65 : 0.9 + rand() * 0.25;
-          playAt(RASP_ID, e.x, e.y + 1, e.z, 0.55, rate);
+          const rate = e.zombieKind === 'sprinter' || e.zombieKind === 'undertaker' ? 1 : 0.9 + rand() * 0.25;
+          playAt(RASP_BY_KIND[e.zombieKind] || RASP_BY_KIND.shambler, e.x, e.y + 1, e.z, 0.55, rate);
           t = 2 + rand() * 3;
         }
         raspTimers.set(e.id, t);

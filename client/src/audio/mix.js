@@ -118,6 +118,9 @@ export const CATEGORY = Object.freeze({
   bed: { bus: 'ambience', gain: 0.7, ref: 1, max: 1, rolloff: 1, send: 0, prio: 10, pitchVar: 0, gainVar: 0, air: 0 },
   ambient: { bus: 'ambience', gain: 0.55, ref: 60, max: 1000, rolloff: 0.35, send: 0.05, prio: 1, pitchVar: 0.06, gainVar: 0.2, air: 0 },
   emitter: { bus: 'ambience', gain: 0.6, ref: 2.5, max: 28, rolloff: 1.1, send: 0.1, prio: 10, pitchVar: 0, gainVar: 0, air: 1 },
+  // zombie voices and Graveyard cues (zmb:*, synth/zombies.js): positional like a shout —
+  // clear across a courtyard, gone past the walls' worth of distance the rolloff models
+  zombie: { bus: 'body', gain: 0.85, ref: 6, max: 80, rolloff: 0.85, send: 0.3, prio: 7, pitchVar: 0.03, gainVar: 0.08, air: 0.5 },
 });
 
 /**

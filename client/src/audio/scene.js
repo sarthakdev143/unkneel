@@ -28,7 +28,7 @@ export const AMBIENCE = Object.freeze({
     shots: [['amb:crow', 3, 0.9], ['amb:halyard', 3, 0.9], ['amb:gust', 4, 1], ['amb:dog', 1, 0.6], ['amb:creak', 1, 0.6]],
   },
   graveyard: {
-    beds: [['amb:wind', 0.8]],
+    beds: [['amb:graveyard', 1], ['amb:wind', 0.4]],
     every: [9, 23],
     shots: [['amb:crow', 5, 0.8], ['amb:creak', 3, 0.7], ['amb:gust', 2, 0.8]],
   },

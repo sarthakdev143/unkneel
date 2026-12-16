@@ -55,6 +55,7 @@ test('rasps: only the four nearest actors, staggered, and silent once absent', (
   const heard = new Set(ats.map((a) => a.x));
   assert.ok(ats.length > 0, 'rasps sound');
   assert.ok(heard.has(2) && heard.has(5) && heard.has(10) && heard.has(20), 'the four nearest rasp');
+  assert.deepEqual(new Set(ats.map((a) => a.rec.id)), new Set(['zmb:screamer', 'zmb:phantom', 'zmb:bloater', 'zmb:sprinter']), 'each kind rasps in its own family (phase d)');
   assert.ok(!heard.has(30) && !heard.has(40), 'the far two stay silent');
   assert.ok(ats.every((a) => a.rate > 0.5 && a.rate < 1.6));
   // Everyone gone: timers cleared, nothing more plays.
@@ -71,10 +72,12 @@ test('cues: shriek comes from the actor, the nuke flat, the wave bell rings once
   const { za, ats, flats } = fakeAudio(ref);
   const cue = (name, x) => za.onCue({ code: ZOMBIE_CUES.indexOf(name), entity: 9, by: 0, x, y: 0, z: 0, value: 0 });
   cue('sprinter_shriek', -4);
-  assert.equal(ats.at(-1).rec.id, 'sting:announce');
+  assert.equal(ats.at(-1).rec.id, 'zmb:sprinter');
   assert.equal(ats.at(-1).x, -4);
+  const flatsBefore = flats.length;
   cue('nuke');
-  assert.deepEqual(flats.slice(-2).map((f) => f.rec.id), ['explosion:frag', 'explosion:frag_far'], 'nuke layers the far sub under the crack, flat');
+  assert.equal(flats.length, flatsBefore + 1, 'the nuke is one flat blast, not a layer');
+  assert.equal(flats.at(-1).rec.id, 'zmb:nuke_blast', 'nuke has its own blast id, flat (A-2)');
   cue('hydra_hit', 3);
   assert.equal(ats.at(-1).rec.id, 'explosion:frag', 'hydra hit stays the single positioned frag');
   assert.equal(ats.at(-1).x, 3);
@@ -82,18 +85,18 @@ test('cues: shriek comes from the actor, the nuke flat, the wave bell rings once
   // included; a held wave never re-rings it.
   ref.current = { enemies: [], waveInfo: { wave: 1, intermissionMs: 12000 } };
   za.update(0.016);
-  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, 0, 'no bell during the intermission');
+  assert.equal(flats.filter((f) => f.rec.id === 'zmb:wave_bell').length, 0, 'no bell during the intermission');
   ref.current = { enemies: [], waveInfo: { wave: 1, intermissionMs: 0 } };
   za.update(0.016);
-  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, 1, 'wave 1 entry rings');
+  assert.equal(flats.filter((f) => f.rec.id === 'zmb:wave_bell').length, 1, 'wave 1 entry rings');
   za.update(0.016);
   za.update(0.016);
-  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, 1, 'a held wave does not re-ring');
+  assert.equal(flats.filter((f) => f.rec.id === 'zmb:wave_bell').length, 1, 'a held wave does not re-ring');
   ref.current = { enemies: [], waveInfo: { wave: 2, intermissionMs: 12000 } };
   za.update(0.016);
   ref.current = { enemies: [], waveInfo: { wave: 2, intermissionMs: 0 } };
   za.update(0.016);
-  const bells = flats.filter((f) => f.rec.id === 'sting:medal').length;
+  const bells = flats.filter((f) => f.rec.id === 'zmb:wave_bell').length;
   assert.equal(bells, 2, 'wave 2 entry rings too');
   // Leaving Graveyard clears the bell memory: re-entry rings again at the next entry.
   ref.current = null;
@@ -102,7 +105,7 @@ test('cues: shriek comes from the actor, the nuke flat, the wave bell rings once
   za.update(0.016);
   ref.current = { enemies: [], waveInfo: { wave: 2, intermissionMs: 0 } };
   za.update(0.016);
-  assert.equal(flats.filter((f) => f.rec.id === 'sting:medal').length, bells + 1);
+  assert.equal(flats.filter((f) => f.rec.id === 'zmb:wave_bell').length, bells + 1);
   za.dispose();
 });
 
