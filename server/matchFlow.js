@@ -12,8 +12,8 @@ import { bountyOnEnd } from './bounty.js';
 import { hasEconomy } from '../shared/economy.js';
 import { payRound, openBuyPhase, buyBotKit, sendLedgers } from './economy.js';
 
-/** A human whose input has not changed for this long while the round is live is removed. */
-export const IDLE_KICK_MS = 180000;
+/** A human with no meaningful input change for this long while the round is live is removed (Tier 2.6: 120 s). */
+export const IDLE_KICK_MS = 120000;
 /** That human is warned (`idleWarning`, once per idle spell) this long before the kick. */
 export const IDLE_WARN_MS = 15000;
 /** Lead announcements are at least this far apart. */
@@ -358,7 +358,7 @@ export function stepPhase(match) {
       }
       // The idle clock only runs while the round is live, and it is armed with the match's FIRST
       // round: a later round does not reset it, or the rounds would keep an idle player alive for ever
-      // (the idle kick is 180 s, and a round is 90 s).
+      // (the idle kick is 120 s, and a round is 90 s).
       if (!match.mode.rounds || firstRound) for (const p of match.players.values()) p.lastInputChangeAt = time;
       // MATCH LIVE is the match's own opening, and in the modes played in rounds (6.8) the opening of
       // every round: the client names the round it is in from this line, so it is announced every time.

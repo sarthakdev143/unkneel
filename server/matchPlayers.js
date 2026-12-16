@@ -166,6 +166,9 @@ export function createMatchPlayer(match, roomPlayer) {
     /** @type {Record<string, number>} medal and streak step id -> times earned this match (ResultRow.medals) */
     medals: {},
     lastInputChangeAt: match.time,
+    /** The look direction at the last meaningful input (the idle clock's anchor, stepHuman). */
+    idleYaw: 0,
+    idlePitch: 0,
     /** Told it will be removed for inactivity (matchFlow): lifted by its next input change. */
     idleWarned: false,
     /** Server ms of the last (re)spawn or pre-round re-equip: the start of the spawn protection. */
@@ -530,6 +533,17 @@ function stepBot(match, p) {
   runCmd(match, p, cmd);
 }
 
+/** Radians of accumulated look movement that count as activity for the idle clock (Tier 2.6). */
+const IDLE_MOVE_RAD = 0.05;
+
+/** Has the view moved at least IDLE_MOVE_RAD (yaw wrapped, pitch plain) from the idle anchor? */
+function idleLooked(p, cmd) {
+  let dy = cmd.yaw - p.idleYaw;
+  while (dy > Math.PI) dy -= 2 * Math.PI;
+  while (dy < -Math.PI) dy += 2 * Math.PI;
+  return Math.abs(dy) + Math.abs(cmd.pitch - p.idlePitch) >= IDLE_MOVE_RAD;
+}
+
 /** The idle warning (matchFlow) is over: the player moved. */
 function liftIdleWarning(p) {
   p.idleWarned = false;
@@ -544,10 +558,15 @@ function stepHuman(match, p) {
     for (let i = 0; i < plan; i++) {
       const cmd = shiftCmd(queue);
       if (!cmd) break;
-      // Compared with the buttons as sent: runCmd masks `last` (no buttons outside the live phase),
-      // and keys held through that must not count as fresh input every tick.
-      if (cmd.buttons !== p.lastSentButtons || cmd.yaw !== last.yaw || cmd.pitch !== last.pitch) {
+      // The idle clock (Tier 2.6): a buttons change, or looking at least IDLE_MOVE_RAD away
+      // from where the last meaningful input left the view. Sub-epsilon jitter (a resting
+      // hand, a drifting stick) must not hold the clock off forever. Compared with the
+      // buttons as sent: runCmd masks `last` (no buttons outside the live phase), and keys
+      // held through that must not count as fresh input every tick.
+      if (cmd.buttons !== p.lastSentButtons || idleLooked(p, cmd)) {
         p.lastInputChangeAt = match.time;
+        p.idleYaw = cmd.yaw;
+        p.idlePitch = cmd.pitch;
         if (p.idleWarned) liftIdleWarning(p);
       }
       p.lastSentButtons = cmd.buttons;

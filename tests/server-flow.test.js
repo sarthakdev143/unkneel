@@ -340,7 +340,24 @@ test('Deathmatch announces near victory for the player, and no team lead', () =>
   assert.equal(announcements(a).filter((x) => x.code === ANNOUNCE.NEAR_VICTORY).length, 1, 'said once');
 });
 
-test('an idle human is removed after 180 s of live play; an active one stays', () => {
+test('Tier 2.6: micro yaw jitter below the movement epsilon does not reset the idle clock', () => {
+  const h = createHarness({ humans: 2 });
+  const [a, b] = h.clients;
+  h.run(LIVE_AFTER);
+  // a's client wiggles its yaw by 4 mrad every second (a resting hand, a stuck stick):
+  // never a real look-around, so the idle kick must still land on the limit.
+  const seconds = IDLE_KICK_MS / 1000;
+  for (let s = 0; s < seconds + 4; s++) {
+    a.yaw = s % 2 === 0 ? 0.004 : 0;
+    b.yaw = (s % 10) / 10;
+    h.run(1);
+    if (a.kicked) break;
+  }
+  assert.equal(a.kicked, 'idle', 'sub-epsilon jitter is still idle');
+  assert.equal(b.kicked, null, 'real looking-around still counts as activity');
+});
+
+test('an idle human is removed after 120 s of live play; an active one stays', () => {
   const h = createHarness({ humans: 3 });
   const [a, b, c] = h.clients;
   h.run(LIVE_AFTER);

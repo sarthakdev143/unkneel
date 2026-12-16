@@ -284,6 +284,8 @@ export class Match {
     p.loaded = true;
     p.room.loaded = true;
     p.lastInputChangeAt = this.time;
+    p.idleYaw = p.state.yaw;
+    p.idlePitch = p.state.pitch;
     if (this.phase !== PHASE.LOADING && this.phase !== PHASE.POST) createEntity(this, p);
     preroundOnLoad(this);
     return true;
