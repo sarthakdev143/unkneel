@@ -17,6 +17,26 @@
   gap: calc(12 * var(--u));
 }
 
+/* With Graveyard's plate (five), three a row in two rows: the fifth plate must not fall
+   below the fold at 1280x720 — discoverability is the point of offering it. Four-plate
+   servers (no welcome flag) keep the two-by-two above untouched. The plates compact a
+   step (smaller glyph, tighter padding, untracked facts) so two rows of three still
+   stand without a scroll at 720p, and the facts row fits its narrower plate. */
+.sh-mode__grid:has(> .sh-mode__card:nth-child(5)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sh-mode__grid:has(> .sh-mode__card:nth-child(5)) .sh-mode__card {
+  padding: calc(12 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u));
+}
+.sh-mode__grid:has(> .sh-mode__card:nth-child(5)) .sh-mode__icon {
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+}
+.sh-mode__grid:has(> .sh-mode__card:nth-child(5)) .sh-mode__condition,
+.sh-mode__grid:has(> .sh-mode__card:nth-child(5)) .sh-mode__length {
+  letter-spacing: 0;
+}
+
 /* A plate: the glyph at the top, then what the match is, then the rule in a sentence. */
 .sh-mode__card {
   display: flex;

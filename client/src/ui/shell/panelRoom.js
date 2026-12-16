@@ -36,11 +36,11 @@ export function createRoomPanel(ctx, shell) {
   let mode = readHomeMode();
   const modeChooser = createModeChooser({
     value: mode,
-    // Graveyard only when this server offers it (welcome flag): never Quick Play, never the persisted Home mode.
+    // Graveyard only when this server offers it (welcome flag).
     modes: roomModes(ctx.net),
     onChange: (id) => {
       mode = id;
-      writeHomeMode(id); // validates against HOME_MODES: 'zombies' is never persisted
+      writeHomeMode(id); // validates against HOME_MODES (zombies included when offered)
     },
   });
   const create = h('button.sh-fill.sh-room__create', { type: 'button', data: { id: 'create', sound: 'confirm' } }, [h('span.sh-fill__label', { text: 'Create room' })]);

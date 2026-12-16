@@ -34,7 +34,7 @@ async function withShell(fn, { online = true } = {}) {
     app: { getState: () => 'menu', getPrevState: () => 'menu', isInMatch: () => false },
     game: { getProfile: () => null, getAccountConfig: () => null, getLoadout: () => null, getLocalView: () => ({ alive: true }) },
     engine: null,
-    net: online ? { getStatus: () => 'open', getPing: () => 20 } : undefined,
+    net: online ? { getStatus: () => 'open', getPing: () => 20, getWelcome: () => ({ graveyard: true }) } : undefined,
   };
   const sent = [];
   events.on(EV.UI_QUICK_PLAY, (p) => sent.push(p));
@@ -77,9 +77,8 @@ test('the picker: a card per mode, the chosen one lit, and each card says the mo
     for (const id of HOME_MODES) {
       const text = textOf(card(list, `mode-${id}`));
       const facts = modeFacts(id);
-      const size = MODE_TEAM_SIZE[id] ?? 0;
       assert.match(text, new RegExp(MODE_NAMES[id].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `${id}: the card names its mode`);
-      assert.match(text, new RegExp(size ? `${size} v ${size}` : `${MAX_PLAYERS} SOLO`), `${id}: the card says the shape of the match`);
+      assert.match(text, new RegExp(facts.shape.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `${id}: the card says the shape of the match`);
       assert.ok(text.includes(facts.condition), `${id}: the card says what it is won by (${facts.condition})`);
       assert.ok(text.includes(facts.length), `${id}: the card says how long it runs (${facts.length})`);
       assert.ok(text.includes(modeTagline(id)), `${id}: the card says the mode's rule`);
@@ -88,6 +87,7 @@ test('the picker: a card per mode, the chosen one lit, and each card says the mo
     assert.ok(textOf(card(list, 'mode-tdm')).includes(`FIRST TO ${DEFAULT_SCORE_LIMIT.tdm} KILLS`), 'Classic is won on kills');
     assert.ok(textOf(card(list, 'mode-bomb')).includes('PLANT OR DEFUSE'), 'Demolition is won by the bomb');
     assert.ok(textOf(card(list, 'mode-sitehold')).includes('HOLD THE SITE'), 'Stronghold is won by holding the site');
+    assert.ok(textOf(card(list, 'mode-zombies')).includes('HOLD THE WAVES'), 'Graveyard is won by holding the waves');
     assert.ok(textOf(card(list, 'mode-bomb')).includes(`${DEFAULT_DEMOLITION_ROUNDS} ROUNDS`), 'Demolition says how many rounds');
     assert.deepEqual(sent, [], 'nothing asked for yet: a picker is not a match request');
   });
@@ -170,9 +170,9 @@ test('without a server there is no match to find: the picker\'s PLAY waits', opt
 test('the picker offers every mode the wire has, and only those (one list, one order)', opts, () => {
   // A mode added to the wire (MODE_IDS) and forgotten in the picker (HOME_MODES) would be a mode
   // nobody can choose: the two lists are the same set, and the picker walks HOME_MODES' order.
-  // Graveyard (M14) is the one deliberate exception: HOME_MODES never changes, and the chooser's
-  // `modes` parameter carries 'zombies' only when the server's welcome offers it.
-  assert.deepEqual([...HOME_MODES].sort(), [...MODE_IDS].filter((m) => m !== 'zombies').sort(), 'HOME_MODES is the wire minus Graveyard');
+  // Graveyard is in the set now; the chooser's `modes` parameter (roomModes) hides it on servers
+  // whose welcome does not offer it, so it is never chosen where it cannot be played.
+  assert.deepEqual([...HOME_MODES].sort(), [...MODE_IDS].sort(), 'HOME_MODES is the wire set, Graveyard included');
   assert.equal(new Set(HOME_MODES).size, HOME_MODES.length, 'no mode twice');
   assert.ok(HOME_MODES.includes(DEFAULT_HOME_MODE), 'the default mode is one of them');
 });

@@ -228,11 +228,12 @@ export function rulesLine(mode, scoreLimit, minutes) {
  */
 export function modeFacts(mode, scoreLimit = DEFAULT_SCORE_LIMIT[mode], minutes = DEFAULT_TIME_LIMIT) {
   const size = MODE_TEAM_SIZE[mode] ?? 0;
-  const shape = size ? `${size} v ${size}` : `${MAX_PLAYERS} SOLO`;
+  const shape = mode === 'zombies' ? `${size} SURVIVORS` : size ? `${size} v ${size}` : `${MAX_PLAYERS} SOLO`;
   const condition = mode === 'bomb' ? 'PLANT OR DEFUSE'
     : mode === 'sitehold' ? 'HOLD THE SITE'
+    : mode === 'zombies' ? 'HOLD THE WAVES'
     : `FIRST TO ${scoreLimit} KILLS`;
-  const length = mode === 'bomb' ? `${DEFAULT_DEMOLITION_ROUNDS} ROUNDS` : `${minutes} MINUTE MATCH`;
+  const length = mode === 'bomb' ? `${DEFAULT_DEMOLITION_ROUNDS} ROUNDS` : mode === 'zombies' ? 'ENDLESS WAVES' : `${minutes} MINUTE MATCH`;
   return { shape, condition, length };
 }
 
@@ -247,6 +248,7 @@ const VERSUS = `${word(TEAM_NAMES[TEAM.ALPHA])} against ${word(TEAM_NAMES[TEAM.B
  * @param {'tdm'|'ffa'|'bomb'|'sitehold'} mode
  */
 export function modeTagline(mode) {
+  if (mode === 'zombies') return 'Four survivors. Hold the waves, spend your scrap, do not stop moving.';
   if (mode === 'ffa') return 'Twelve of you, alone. The kills decide it: the first to the kill limit takes it.';
   if (mode === 'bomb') return 'Five a side, in rounds: the attackers plant the bomb, the defenders defuse it.';
   if (mode === 'sitehold') return 'Five a side, one place: the side that holds it scores a point a second.';

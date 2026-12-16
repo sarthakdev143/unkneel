@@ -1,6 +1,6 @@
 // Game mode (CONTRACT 9.12): the mode switcher. PLAY's card names the mode it plays; a press on that
-// name opens this picker - the four match types as four plates, the chosen one lit - and the foot's
-// PLAY starts a Quick match in the chosen mode.
+// name opens this picker - every match type the server offers as a plate (Graveyard only where the
+// server enables it), the chosen one lit - and the foot's PLAY starts a Quick match in the chosen mode.
 //
 // A plate says what the mode IS, not only what it is called: the shape of the match (six a side,
 // twelve alone, five a side), what it is won by (the first to fifty kills, plant or defuse, hold the
@@ -22,16 +22,19 @@ import { dialog } from './frame.js';
 import { modeTagline, modeFacts } from './model.js';
 import { armClick } from './menuNav.js';
 import { claimCallsign } from './callsign.js';
-import { HOME_MODES, readHomeMode, writeHomeMode, modeGlyph } from './homeMode.js';
+import { roomModes, readHomeMode, writeHomeMode, modeGlyph } from './homeMode.js';
 
 export function createModesPanel(ctx, shell) {
+  /** The modes this server offers (Graveyard only where enabled — never plate an unplayable mode). */
+  const modes = roomModes(ctx.net);
   /** The mode the picker shows chosen (the browser's own, until the player chooses another). */
   let chosen = readHomeMode();
+  if (!modes.includes(chosen)) chosen = modes[0];
   /** @type {Map<string, any>} */
   const cards = new Map();
 
   const list = h('div.sh-mode__grid', { role: 'radiogroup', 'aria-label': 'Game mode' });
-  for (const id of HOME_MODES) {
+  for (const id of modes) {
     const facts = modeFacts(id);
     const card = h('button.sh-tile.sh-mode__card', {
       type: 'button',
@@ -89,7 +92,7 @@ export function createModesPanel(ctx, shell) {
    * @param {string} id
    */
   function choose(id) {
-    if (!HOME_MODES.includes(id)) return;
+    if (!modes.includes(id)) return;
     chosen = id;
     writeHomeMode(id);
     paint();
@@ -108,12 +111,12 @@ export function createModesPanel(ctx, shell) {
   // grid is two a row, so left and right are one plate and up and down are a row.
   view.box.addEventListener('keydown', (e) => {
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-    const at = HOME_MODES.findIndex((id) => cards.get(id) === e.target);
+    const at = modes.findIndex((id) => cards.get(id) === e.target);
     if (at < 0) return;
     e.preventDefault();
     e.stopPropagation();
     const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' ? -2 : 2;
-    const next = HOME_MODES[(at + step + HOME_MODES.length * 2) % HOME_MODES.length];
+    const next = modes[(at + step + modes.length * 2) % modes.length];
     focusEl(cards.get(next));
     choose(next);
     shell.sound?.('hover');

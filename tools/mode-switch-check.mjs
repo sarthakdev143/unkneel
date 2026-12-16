@@ -17,8 +17,9 @@ import { fileURLToPath } from 'node:url';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { applyDamage } from '../server/combat.js';
 import { ZONE } from '../shared/constants.js';
-import { DEFAULT_SCORE_LIMIT, MODE_NAMES, MODE_TEAM_SIZE, MAX_PLAYERS } from '../shared/constants.js';
+import { DEFAULT_SCORE_LIMIT, MODE_NAMES } from '../shared/constants.js';
 import { HOME_MODES, DEFAULT_HOME_MODE } from '../client/src/core/homeMode.js';
+import { modeFacts } from '../client/src/ui/shell/model.js';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { flag } from './lib/argv.mjs';
 
@@ -34,9 +35,10 @@ const VIEW = { width: 1366, height: 768 };
 /**
  * What a plate says about its mode, read from the shared tables (never a number fitted to one
  * sample): the shape of the match (six a side, twelve alone, five a side) and what it is won by.
+ * Sourced from the picker's own modeFacts so the check cannot drift from the plates.
  */
-const shapeOf = (id) => (MODE_TEAM_SIZE[id] ? `${MODE_TEAM_SIZE[id]} v ${MODE_TEAM_SIZE[id]}` : `${MAX_PLAYERS} SOLO`);
-const conditionOf = (id) => (id === 'bomb' ? 'PLANT OR DEFUSE' : id === 'sitehold' ? 'HOLD THE SITE' : `FIRST TO ${DEFAULT_SCORE_LIMIT[id]} KILLS`);
+const shapeOf = (id) => modeFacts(id).shape;
+const conditionOf = (id) => modeFacts(id).condition;
 
 const results = [];
 const check = (name, ok, detail = '') => {

@@ -84,8 +84,10 @@ export const GAME_VERSION = '1.0.0';
  * 40: Graveyard groundwork: `perks` joins PlayerState (75 wire elements) and snapshots gain
  *     the per-recipient zombies block (4.5 `SNAP_ZOMBIES`) plus Stronghold control moved
  *     from 39's layout byte (unchanged); the mode itself ships behind ENABLE_GRAVEYARD.
+ * 41: Graveyard joins Quick Play (4.2 `quickPlay` mode `zombies` validates; a fifth pool) and
+ *     the Home picker (HOME_MODES), still refused at room creation unless ENABLE_GRAVEYARD.
  */
-export const PROTOCOL_VERSION = 40;
+export const PROTOCOL_VERSION = 41;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
@@ -180,7 +182,7 @@ export const VENDING_MACHINES = Object.freeze([
  * The Quick Play pools (`quickPlay.mode`): one per mode (2026-12-06, Home's mode row). PLAY's is Classic
  * (also when no mode is sent, so an older client still lands in Classic).
  */
-export const QUICK_PLAY_MODES = Object.freeze(['tdm', 'ffa', 'bomb', 'sitehold']);
+export const QUICK_PLAY_MODES = Object.freeze(['tdm', 'ffa', 'bomb', 'sitehold', 'zombies']);
 export const MODE_NAMES = Object.freeze({ tdm: 'Classic', ffa: 'Deathmatch', bomb: 'Demolition', sitehold: 'Stronghold', zombies: 'Graveyard' });
 /**
  * The sides a mode plays with: Classic 6v6, Demolition 5v5, Stronghold 5v5; Deathmatch has no sides

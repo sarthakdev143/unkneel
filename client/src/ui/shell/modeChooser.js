@@ -18,8 +18,8 @@ import { HOME_MODES } from '../../core/homeMode.js';
  * line under it.
  *
  * @param {{value: string, onChange?: (id: string) => void, cls?: string, label?: boolean, rule?: boolean, modes?: string[]}} opts
- *   `modes` defaults to HOME_MODES; Graveyard passes [...HOME_MODES, 'zombies'] only when the
- *   server's welcome carries the graveyard flag (never persisted as the Home mode).
+ *   `modes` defaults to HOME_MODES; callers pass roomModes(net) so Graveyard appears only
+ *   when the server's welcome carries the graveyard flag.
  * @returns {{el: HTMLElement, value: string, setValue: (id: string) => void, plates: () => any[]}}
  */
 export function createModeChooser({ value, onChange, cls = '', label = true, rule = true, modes = HOME_MODES }) {

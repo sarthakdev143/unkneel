@@ -9,17 +9,19 @@
 
 /**
  * The modes Home offers, in the picker's order (2026-12-09, CONTRACT 4.2): one Quick Play pool per mode,
- * so every mode the game has is one press from Home. There are four of them: Classic, Deathmatch,
- * Demolition and Stronghold.
+ * so every mode the game has is one press from Home. There are five of them: Classic, Deathmatch,
+ * Demolition, Stronghold and Graveyard.
  *
  * This one list is the order the player sees everywhere - the picker's cards, the private room's strip
  * and the lobby's strip all walk it. The wire's `MODE_IDS` (shared/constants.js) stays the canonical
  * *set* the server validates against, not an order: two orders would be one more thing to get wrong.
+ * Graveyard is the one mode gated by the server (welcome flag, ENABLE_GRAVEYARD): strips that ask
+ * the server (`roomModes`) hide it there, so it is never offered where it cannot be played.
  */
-export const HOME_MODES = Object.freeze(['tdm', 'ffa', 'bomb', 'sitehold']);
+export const HOME_MODES = Object.freeze(['tdm', 'ffa', 'bomb', 'sitehold', 'zombies']);
 
-/** The room strips' mode list: Graveyard joins only on a server that offers it (welcome flag). */
-export const roomModes = (net) => (net?.getWelcome?.()?.graveyard ? [...HOME_MODES, 'zombies'] : HOME_MODES);
+/** The mode list a strip may offer: Graveyard only on a server that offers it (welcome flag). */
+export const roomModes = (net) => (net?.getWelcome?.()?.graveyard ? HOME_MODES : HOME_MODES.filter((m) => m !== 'zombies'));
 
 /** The mode Home opens on, and the one a browser that has chosen none plays. */
 export const DEFAULT_HOME_MODE = 'tdm';

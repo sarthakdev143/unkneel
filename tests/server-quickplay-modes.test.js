@@ -14,6 +14,9 @@ import { classic } from '../server/modes/classic.js';
 import { demolition } from '../server/modes/demolition.js';
 import { stronghold } from '../server/modes/stronghold.js';
 
+// Graveyard is a pool now: its rooms need the server gate open, as in server-zombies.test.js.
+process.env.ENABLE_GRAVEYARD = '1';
+
 before(async () => {
   await initMaps({ build: true });
 });
@@ -39,10 +42,10 @@ function conn(i) {
   };
 }
 
-test('every competitive mode is a Quick Play pool; Graveyard (zombies) is private-room only', () => {
-  assert.deepEqual([...QUICK_PLAY_MODES].sort(), ['bomb', 'ffa', 'sitehold', 'tdm'], 'a pool per competitive mode');
-  assert.ok(MODE_IDS.includes('zombies') && !QUICK_PLAY_MODES.includes('zombies'), 'zombies exists but is never a Quick Play pool');
-  assert.ok(validateMessage({ t: C2S.QUICK_PLAY, name: 'Good', mode: 'zombies' }), 'a zombies quickPlay is refused');
+test('every mode is a Quick Play pool, Graveyard included (the server env gate still refuses its rooms when disabled)', () => {
+  assert.deepEqual([...QUICK_PLAY_MODES].sort(), ['bomb', 'ffa', 'sitehold', 'tdm', 'zombies'], 'a pool per mode');
+  assert.ok(MODE_IDS.includes('zombies') && QUICK_PLAY_MODES.includes('zombies'), 'zombies is a Quick Play pool');
+  assert.equal(validateMessage({ t: C2S.QUICK_PLAY, name: 'Good', mode: 'zombies' }), null, 'a zombies quickPlay validates (room creation still checks ENABLE_GRAVEYARD)');
   for (const id of QUICK_PLAY_MODES) {
     assert.equal(validateMessage({ t: C2S.QUICK_PLAY, name: 'Good', mode: id }), null, `${id} is a pool`);
   }
