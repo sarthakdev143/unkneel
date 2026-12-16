@@ -55,6 +55,10 @@ const VERT_PARS = /* glsl */ `
 	varying vec3 vBlObjPos;
 	varying vec3 vBlObjNormal;
 #endif
+// Rotation and uniform scale: divide by the squared column lengths, then multiply.
+vec3 blInvScale( mat3 m, vec3 v ) {
+	return m * ( v / vec3( max( dot( m[ 0 ], m[ 0 ] ), 1e-8 ), max( dot( m[ 1 ], m[ 1 ] ), 1e-8 ), max( dot( m[ 2 ], m[ 2 ] ), 1e-8 ) ) );
+}
 `;
 
 const VERT_BEGIN = /* glsl */ `
@@ -82,8 +86,12 @@ const VERT_BEGIN = /* glsl */ `
 		float blAmp = sway * ( 0.015 + 0.2 * blWindStrength );
 		vec3 blPush = vec3( blWindDir.x, 0.0, blWindDir.y ) * ( blGust + 0.55 ) * blAmp;
 		blPush.y = ( sin( blPhase * 3.3 + blSp.x * 2.1 + blSp.z * 1.7 ) * 0.3 - 0.2 * abs( blGust ) ) * blAmp;
-		// World-space push back into object space (rotation and uniform scale).
-		transformed += ( blPush * mat3( modelMatrix ) ) / max( dot( modelMatrix[ 0 ].xyz, modelMatrix[ 0 ].xyz ), 1e-8 );
+		// World-space push back into object space: the inverse of model * instance, applied model first.
+		vec3 blBack = blInvScale( transpose( mat3( modelMatrix ) ), blPush );
+		#ifdef USE_INSTANCING
+			blBack = blInvScale( transpose( mat3( instanceMatrix ) ), blBack );
+		#endif
+		transformed += blBack;
 	}
 #endif
 `;
@@ -97,7 +105,11 @@ const VERT_END = /* glsl */ `
 		#endif
 		blWp = modelMatrix * blWp;
 		vBlWorld = blWp.xyz;
-		vBlWNormal = mat3( modelMatrix ) * objectNormal;
+		vec3 blN = objectNormal;
+		#ifdef USE_INSTANCING
+			blN = blInvScale( mat3( instanceMatrix ), blN );
+		#endif
+		vBlWNormal = blInvScale( mat3( modelMatrix ), blN );
 		vBlBake = bake;
 	}
 #endif

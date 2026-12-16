@@ -294,8 +294,7 @@ float tapLuma( vec2 uv ) {
   float l = luma( fetch( uv ) ) * uExposure;
   return sqrt( l / ( 1.0 + l ) );
 }
-vec3 antialias( vec2 uv, out vec3 centre ) {
-  centre = fetch( uv );
+vec3 antialias( vec2 uv, vec3 centre ) {
   float lNW = tapLuma( uv + vec2( - 1.0, - 1.0 ) * uTexel );
   float lNE = tapLuma( uv + vec2( 1.0, - 1.0 ) * uTexel );
   float lSW = tapLuma( uv + vec2( - 1.0, 1.0 ) * uTexel );
@@ -352,14 +351,14 @@ void main() {
     }
     col = acc / 6.0;
   } else {
-    vec3 centre;
+    vec3 centre = fetch( uv );
+    // Sharpen before AA, so the edge filter sees the restored edge.
+    if ( uSharpen > 0.0 ) centre = sharpen( uv, centre, centre );
     #ifdef AA_FXAA
       col = antialias( uv, centre );
     #else
-      centre = fetch( uv );
       col = centre;
     #endif
-    if ( uSharpen > 0.0 ) col = sharpen( uv, col, centre );
     #ifdef USE_CA
       // Lens fringe (USE_CA, split from the grain so low can skip these two taps): only the
       // difference to the raw centre tap is added, so the anti-aliased base survives and the

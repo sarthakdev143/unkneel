@@ -1151,6 +1151,14 @@ test('firstmin-2, sun glare: the sun\'s place on screen and a strength that fade
   assert.match(glare[1], /smoothstep\( [\d.]+, [\d.]+, luma\( col \) \* uExposure \)/, 'gated by the pixel\'s brightness');
 });
 
+test('final pass: sharpen runs before FXAA and only sharpens the centre tap, so the edge filter sees the restored edge', () => {
+  const sharpenAt = FINAL_FRAGMENT.indexOf('if ( uSharpen > 0.0 ) centre = sharpen( uv, centre, centre );');
+  const aaAt = FINAL_FRAGMENT.indexOf('col = antialias( uv, centre );');
+  assert.ok(sharpenAt > 0, 'sharpen takes the centre for both colour and clamp');
+  assert.ok(aaAt > sharpenAt, 'sharpen call before the antialias call');
+  assert.ok(!FINAL_FRAGMENT.includes('sharpen( uv, col, centre )'), 'no separate col/centre pair');
+});
+
 /**
  * Maps that keep a shade floor instead of the sky-fill cap (the lead, 2026-11-30): what the shaded wall at
  * eye level measured against the sunlit one on the map's HD 4000 stills, and the most sky fill allowed.

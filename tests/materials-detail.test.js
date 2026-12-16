@@ -279,3 +279,13 @@ test('detail: it stays under the surface: pore-scale features, gentle strengths,
   assert.ok(Number(fade[1]) <= 2 && Number(fade[2]) <= 4, `full within ${fade[1]} m, gone by ${fade[2]} m`);
   m.dispose();
 });
+
+test('detail: the world normal follows instancing and model scale with inverse scaling, never a bare mat3(modelMatrix) * objectNormal', () => {
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  applyShaderFeatures(shader, { kind: 'plain', world: true }, {});
+  const vs = shader.vertexShader;
+  assert.doesNotMatch(vs, /vBlWNormal\s*=\s*mat3\(\s*modelMatrix\s*\)\s*\*\s*objectNormal/);
+  const end = vs.slice(vs.indexOf('vBlWorld = blWp.xyz;'));
+  assert.match(end, /#ifdef USE_INSTANCING\s*\n\s*blN = blInvScale\( mat3\( instanceMatrix \), blN \);\s*\n\s*#endif/, 'instance inverse-scale block');
+  assert.match(end, /vBlWNormal = blInvScale\( mat3\( modelMatrix \), blN \);/);
+});
