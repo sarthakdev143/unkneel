@@ -558,6 +558,11 @@ test('the one-shot deploy takes an explicit branch and build, never a default', 
   assert.throws(() => parseArgs(['--deploy-pages', '--branch', 'bad branch!', '--dist', 'D:/x/dist']), /not a branch name/);
   assert.throws(() => parseArgs(['--deploy-pages', '--branch', 'x', '--origin', 'https://x.workers.dev', '--dist', 'D:/x/dist']), /unknown/);
   assert.throws(() => parseArgs(['--what']), /unknown/);
+  // The --name=value spelling (Tier 5.6): same values, same refusals.
+  assert.deepEqual(parseArgs(['--deploy-pages', '--branch=main', '--dist=D:/x/dist']), { deployPages: true, branch: 'main', dist: 'D:/x/dist' });
+  assert.throws(() => parseArgs(['--deploy-pages', '--dist=D:/x/dist']), /--branch/);
+  assert.throws(() => parseArgs(['--deploy-pages', '--branch=', '--dist=D:/x/dist']), /--branch/);
+  assert.throws(() => parseArgs(['--origin=https://x.workers.dev']), /unknown/);
 });
 
 test('an API error names the endpoint but never the account', async () => {

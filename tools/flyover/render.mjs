@@ -46,16 +46,12 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { flag } from '../lib/argv.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
 const argv = process.argv.slice(2);
 const map = argv[0];
-const opt = (k, d) => {
-  const i = argv.indexOf(`--${k}`);
-  return i < 0 ? d : argv[i + 1];
-};
-const flag = (k) => argv.includes(`--${k}`);
 if (!map || map.startsWith('--')) {
   console.error('usage: node tools/flyover/render.mjs <map> [--lap 45] [--start 0] [--pilot 0.3:5] [--publish] ...');
   process.exit(2);
@@ -64,20 +60,20 @@ if (!map || map.startsWith('--')) {
 /** Where each map's loop starts: a strong establishing view (the video always fades in on frame 0). */
 const START = { drydock: 0, sandhaven: 0, railyard: 0, testrange: 0, cordon: 0 };
 // --size WxH: the output size (1600 x 900 by default; the maps brief's owner checkpoint is 1280 x 720).
-const [W, H] = String(opt('size', '1600x900')).split('x').map(Number);
-const fps = Number(opt('fps', 30));
-const scale = Number(opt('scale', 2));
-const quality = opt('quality', 'ultra');
-const prerollS = Number(opt('preroll', 3));
-const warmS = Number(opt('warm', 6));
-const maxBytes = Number(opt('max-mb', 8)) * 1024 * 1024;
+const [W, H] = String(flag(argv, 'size', '1600x900')).split('x').map(Number);
+const fps = Number(flag(argv, 'fps', 30));
+const scale = Number(flag(argv, 'scale', 2));
+const quality = flag(argv, 'quality', 'ultra');
+const prerollS = Number(flag(argv, 'preroll', 3));
+const warmS = Number(flag(argv, 'warm', 6));
+const maxBytes = Number(flag(argv, 'max-mb', 8)) * 1024 * 1024;
 const out = path.join(here, 'out', map);
-const review = opt('review', null);
+const review = flag(argv, 'review', null);
 fs.mkdirSync(out, { recursive: true });
 
 // ------------------------------------------------------------- server ---
 let server = null;
-let origin = opt('url', null);
+let origin = flag(argv, 'url', null);
 async function up(url) {
   for (let i = 0; i < 100; i++) {
     try {
@@ -92,9 +88,9 @@ async function up(url) {
 }
 if (!origin) {
   // The game server, in this process, on a port of its own and without accounts (no data/ folder).
-  const port = Number(opt('port', 3151));
+  const port = Number(flag(argv, 'port', 3151));
   if (port === 3000) throw new Error('never port 3000');
-  const distDir = path.resolve(opt('dist', path.join(root, 'dist')));
+  const distDir = path.resolve(flag(argv, 'dist', path.join(root, 'dist')));
   if (!fs.existsSync(path.join(distDir, 'index.html'))) throw new Error(`no build in ${distDir}: run npx vite build first`);
   const { startServer } = await import('../../server/index.js');
   server = await bootToolServer({ port, distDir: distDir });
@@ -225,16 +221,16 @@ console.log(`  preset ${info.preset} (auto ${info.auto}), pixel ratio ${info.pix
 if (!glChosen() && /swiftshader|llvmpipe|software/i.test(info.gpu || '')) throw new Error('software rendering: no GPU');
 if (info.preset !== quality || info.auto) throw new Error(`preset is ${info.preset} (auto ${info.auto}), wanted ${quality}`);
 if (!pathLap || pathLap.cuts !== 0) console.warn('  the path has cuts:', pathLap);
-const lapS = Number(opt('lap', Math.min(45, pathLap.duration)));
+const lapS = Number(flag(argv, 'lap', Math.min(45, pathLap.duration)));
 const N = Math.round(lapS * fps);
-const start = Number(opt('start', START[map] ?? 0));
+const start = Number(flag(argv, 'start', START[map] ?? 0));
 console.log(`  path lap ${pathLap.duration.toFixed(1)} s (${pathLap.length.toFixed(0)} m of path), loop ${lapS} s = ${N} frames, x${(pathLap.duration / lapS).toFixed(2)} the menu's pace, start ${start}`);
 
 const phaseOf = (i) => start + i / N;
 // Motion blur: `blur` sub-frames spread evenly over `shutter` of the frame interval, centred on the
 // frame (camera and world both stepped to each), averaged. Without it a 30 fps pan judders.
-const blur = Math.max(1, Math.round(Number(opt('blur', 3))));
-const shutter = Number(opt('shutter', 0.5));
+const blur = Math.max(1, Math.round(Number(flag(argv, 'blur', 3))));
+const shutter = Number(flag(argv, 'shutter', 0.5));
 const subsOf = (i) => Array.from({ length: blur }, (_, j) => {
   const k = blur === 1 ? i : i + shutter * ((j + 0.5) / blur - 0.5);
   return [k, phaseOf(k)];
@@ -268,8 +264,8 @@ fs.rmSync(frames, { recursive: true, force: true });
 fs.mkdirSync(frames, { recursive: true });
 let kept = 0;
 let seam = null;
-const pilot = opt('pilot', null);
-const stills = Number(opt('stills', 0));
+const pilot = flag(argv, 'pilot', null);
+const stills = Number(flag(argv, 'stills', 0));
 if (stills) {
   // A contact sheet of the lap (to choose where the loop starts): `stills` views, evenly spaced.
   const dir = path.join(out, 'stills');
@@ -384,7 +380,7 @@ function encode(crf) {
   ], { stdio: 'inherit' });
   return fs.statSync(mp4).size;
 }
-let crf = Number(opt('crf', 0));
+let crf = Number(flag(argv, 'crf', 0));
 let size;
 if (crf) {
   size = encode(crf);
@@ -417,7 +413,7 @@ if (review) {
   fs.mkdirSync(review, { recursive: true });
   fs.copyFileSync(x3, path.join(review, `${map}${pilot ? '-pilot' : ''}-x3.mp4`));
 }
-if (flag('publish') && !pilot) {
+if (argv.includes('--publish') && !pilot) {
   const dest = path.join(root, 'client', 'public', 'art', 'flyover');
   fs.mkdirSync(dest, { recursive: true });
   fs.copyFileSync(mp4, path.join(dest, `${map}.mp4`));

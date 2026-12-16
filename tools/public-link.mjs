@@ -578,6 +578,10 @@ export function parseArgs(argv) {
       const value = argv[++i];
       if (!value || value.startsWith('--')) throw new Error(`${arg} needs a value`);
       out[arg.slice(2)] = value;
+    } else if (arg.startsWith('--branch=') || arg.startsWith('--dist=')) {
+      // The --name=value spelling (the shared tools dialect); an empty value is caught
+      // by the deploy checks below, as a missing one is.
+      out[arg.slice(2, arg.indexOf('='))] = arg.slice(arg.indexOf('=') + 1);
     } else throw new Error(`unknown argument: ${arg}`);
   }
   if (out.deployPages) {
