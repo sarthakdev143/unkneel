@@ -39,6 +39,7 @@ const PRE_PAD = 0.003;
 /** Groups of recipes (recipe.group), each its own block in the table and in the licence list. */
 const GROUPS = {
   world: { tag: 'rec-world', title: 'the world, impacts, body and ambience (tools/sfx/world.mjs)', heading: 'The world, impacts, body and ambience (rec-world)' },
+  graveyard: { tag: 'graveyard', title: 'the baked Graveyard cues (tools/sfx/graveyard.mjs)', heading: 'Graveyard cues' },
 };
 
 const args = process.argv.slice(2);
@@ -429,6 +430,16 @@ const md = [
   ...Object.entries(GROUPS).flatMap(([g, { heading }]) => {
     const mine = groupRows(g);
     if (!mine.length) return [];
+    if (g === 'graveyard') return [
+      `## ${heading}`,
+      '',
+      'In-house synthesis baked offline by `tools/sfx/graveyard.mjs`. These clips contain no imported recordings.',
+      '',
+      '| Sound id | Files (`.webm` Opus and `.mp3`) |',
+      '|---|---|',
+      ...mine.map(({ r, line }) => `| \`${r.id}\` | ${filesOf(line).join(', ')} |`),
+      '',
+    ];
     const keys = [...new Set(mine.flatMap(({ r }) => r.sources))].sort();
     return [
       `## ${heading}`,

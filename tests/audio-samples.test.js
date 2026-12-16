@@ -63,9 +63,13 @@ const GUNS = WEAPON_LIST.filter((w) => w.soundClass && w.slotType !== 'special')
  * are 24,875 B of that (both formats) and 10,703 B of it (Opus): a .45 ACP machine pistol, one
  * recording (a Heckler & Koch USP fired once, close, outdoors) cut three ways. Its far report is
  * in the world block, which has its own budget (audio-world).
+ * Re-baselined for the Graveyard's baked cues (2026-12-16): 2,971,303 B of both formats and
+ * 1,241,451 B of Opus. The Graveyard group (19 ids, tools/sfx/graveyard.mjs) is 858,719 B of that
+ * (385,303 B Opus); it loads only with the Graveyard map (recordedOnly.js PER_MAP), so a player
+ * who never enters it downloads none of it.
  */
-const BUDGET_ALL = 2402149;
-const BUDGET_ONE = 973570;
+const BUDGET_ALL = 2971303;
+const BUDGET_ONE = 1241451;
 
 test('samples: every gun, the hit feedback, the stingers and the interface have recorded files', () => {
   assert.equal(GUNS.length, 11);

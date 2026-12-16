@@ -6,6 +6,7 @@
 import { PROPS } from '../../../shared/props.js';
 import { WEAPON_IDS } from '../../../shared/weapons.js';
 import { CATEGORY, airAbsorptionHz, distanceGain } from './mix.js';
+import { GRAVEYARD_AUDIO_IDS } from './recordedOnly.js';
 
 /**
  * Per ambience id: the bed loops and the one-shots heard now and then.
@@ -251,7 +252,9 @@ export function createScene(deps) {
   /** The sounds of the loaded place: its beds, the room tone, its far one-shots and its emitters ([] without a world). */
   function wantedIds() {
     if (!preset) return [];
-    return [...new Set([...preset.beds.map((b) => b[0]), 'amb:room', ...preset.shots.map((x) => x[0]), ...emitters.map((e) => EMITTER_SOUND[e.kind])])];
+    const amb = [...preset.beds.map((b) => b[0]), 'amb:room', ...preset.shots.map((x) => x[0]), ...emitters.map((e) => EMITTER_SOUND[e.kind])];
+    if (preset === AMBIENCE.graveyard) amb.push(...GRAVEYARD_AUDIO_IDS);
+    return [...new Set(amb)];
   }
 
   return {

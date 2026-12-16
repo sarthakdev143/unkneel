@@ -9,6 +9,8 @@
 //
 // Each builder keeps its ids in its own block, sorted, so that branches merge without a fight.
 
+import { SOUND_INDEX } from './soundIndex.js';
+
 // ---- rec-world: the world, impacts, body and ambience ----
 /** Heard in a fight: loaded after the guns, the most frequent first. */
 export const WORLD_COMBAT_IDS = Object.freeze([
@@ -83,8 +85,9 @@ export const VOICE_IDS = Object.freeze([
 export const RECORDED_ONLY = Object.freeze(new Set([...WORLD_COMBAT_IDS, ...WORLD_AMBIENCE_IDS, ...FOLEY_IDS, ...Object.keys(WORLD_CUT), ...Object.keys(FOLEY_CUT)]));
 /** Loaded after the guns, in this order. */
 export const AFTER_GUNS = Object.freeze([...WORLD_COMBAT_IDS]);
+export const GRAVEYARD_AUDIO_IDS = Object.freeze(SOUND_INDEX.filter(({ id, cat }) => cat === 'zombie' || id === 'amb:graveyard').map(({ id }) => id));
 /** Loaded only for the map that is loaded. */
-export const PER_MAP = Object.freeze(new Set(WORLD_AMBIENCE_IDS));
+export const PER_MAP = Object.freeze(new Set([...WORLD_AMBIENCE_IDS, ...GRAVEYARD_AUDIO_IDS]));
 /** Held while a match loads and fetched at low priority: their first use waits for nothing else. */
 export const FOREGROUND_LATER = Object.freeze(new Set(FOLEY_IDS));
 /** Cut ids and why: silent wherever recordings are played. */

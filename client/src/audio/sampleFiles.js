@@ -202,4 +202,25 @@ export const SAMPLE_FILES = Object.freeze({
   'tinnitus': Object.freeze({ files: Object.freeze(['tinnitus-1']), v: '5d1e0fb420', bytes: 98545, ms: 5357, hz: 3785, hp200: 0, sources: Object.freeze(['tuningForks']) }),
   'whizz': Object.freeze({ files: Object.freeze(['whizz-1', 'whizz-2', 'whizz-3']), v: 'e57e1165d2', bytes: 17166, ms: 134, hz: 2888, hp200: 0, sources: Object.freeze(['ricoDesert', 'slingFlyby']) }),
   // ---- end rec-world ----
+  // ---- graveyard: the baked Graveyard cues (tools/sfx/graveyard.mjs) ----
+  'amb:graveyard': Object.freeze({ files: Object.freeze(['amb-graveyard-1']), v: '00ddc23551', bytes: 250163, ms: 34541, hz: 317, hp200: 3.1, loop: Object.freeze([0.12, 18.12]), sources: Object.freeze([]) }),
+  'zmb:bloater': Object.freeze({ files: Object.freeze(['zmb-bloater-1', 'zmb-bloater-2', 'zmb-bloater-3']), v: '080613e97a', bytes: 61743, ms: 1923, hz: 211, hp200: 4, sources: Object.freeze([]), leads: Object.freeze([0.01, 0.011, 0.01]) }),
+  'zmb:boss_slam': Object.freeze({ files: Object.freeze(['zmb-boss-slam-1']), v: '25c5e2dc40', bytes: 6781, ms: 510, hz: 771, hp200: 2.1, sources: Object.freeze([]) }),
+  'zmb:boss_slam_warn': Object.freeze({ files: Object.freeze(['zmb-boss-slam-warn-1']), v: 'e4b9d8bfe5', bytes: 11458, ms: 953, hz: 173, hp200: 4.4, sources: Object.freeze([]), leads: Object.freeze([0.051]) }),
+  'zmb:boss_thunder': Object.freeze({ files: Object.freeze(['zmb-boss-thunder-1']), v: 'e872689dd6', bytes: 20888, ms: 2000, hz: 259, hp200: 3.9, sources: Object.freeze([]) }),
+  'zmb:claw': Object.freeze({ files: Object.freeze(['zmb-claw-1', 'zmb-claw-2', 'zmb-claw-3']), v: 'ff1052adc7', bytes: 14758, ms: 164, hz: 3996, hp200: 0, sources: Object.freeze([]) }),
+  'zmb:cryo': Object.freeze({ files: Object.freeze(['zmb-cryo-1']), v: 'b911663882', bytes: 10764, ms: 797, hz: 1824, hp200: 0, sources: Object.freeze([]) }),
+  'zmb:grave_warn': Object.freeze({ files: Object.freeze(['zmb-grave-warn-1']), v: 'adac7c7461', bytes: 21438, ms: 2001, hz: 236, hp200: 2.5, sources: Object.freeze([]) }),
+  'zmb:nuke_blast': Object.freeze({ files: Object.freeze(['zmb-nuke-blast-1']), v: '1576bc4cb8', bytes: 34475, ms: 2799, hz: 3777, hp200: 0.6, sources: Object.freeze([]) }),
+  'zmb:nuke_siren': Object.freeze({ files: Object.freeze(['zmb-nuke-siren-1']), v: 'c06795a05e', bytes: 18076, ms: 793, hz: 917, hp200: 0, sources: Object.freeze([]) }),
+  'zmb:phantom': Object.freeze({ files: Object.freeze(['zmb-phantom-1', 'zmb-phantom-2', 'zmb-phantom-3']), v: '994e21fecf', bytes: 60041, ms: 1906, hz: 1931, hp200: 0, sources: Object.freeze([]), leads: Object.freeze([0.056, 0.061, 0.063]) }),
+  'zmb:screamer': Object.freeze({ files: Object.freeze(['zmb-screamer-1', 'zmb-screamer-2', 'zmb-screamer-3']), v: 'b202c368b7', bytes: 39601, ms: 1009, hz: 1543, hp200: 0, sources: Object.freeze([]), leads: Object.freeze([0.053, 0.062, 0.06]) }),
+  'zmb:screamer_sonic': Object.freeze({ files: Object.freeze(['zmb-screamer-sonic-1']), v: '7d15cb497c', bytes: 6631, ms: 546, hz: 1748, hp200: 0, sources: Object.freeze([]) }),
+  'zmb:shambler': Object.freeze({ files: Object.freeze(['zmb-shambler-1', 'zmb-shambler-2', 'zmb-shambler-3']), v: '6d9d944c2b', bytes: 67614, ms: 1749, hz: 385, hp200: 4.2, sources: Object.freeze([]), leads: Object.freeze([0.013, 0.015, 0.013]) }),
+  'zmb:sprinter': Object.freeze({ files: Object.freeze(['zmb-sprinter-1', 'zmb-sprinter-2', 'zmb-sprinter-3']), v: 'fea54058f6', bytes: 29047, ms: 783, hz: 2256, hp200: 0, sources: Object.freeze([]) }),
+  'zmb:undertaker': Object.freeze({ files: Object.freeze(['zmb-undertaker-1', 'zmb-undertaker-2', 'zmb-undertaker-3']), v: '10f0fbdb7a', bytes: 85197, ms: 2087, hz: 172, hp200: 5.3, sources: Object.freeze([]) }),
+  'zmb:wave_bell': Object.freeze({ files: Object.freeze(['zmb-wave-bell-1', 'zmb-wave-bell-2']), v: '3a5ad11d07', bytes: 80462, ms: 3196, hz: 243, hp200: 3.4, sources: Object.freeze([]) }),
+  'zmb:zhit': Object.freeze({ files: Object.freeze(['zmb-zhit-1', 'zmb-zhit-2', 'zmb-zhit-3']), v: 'dcdcdf1505', bytes: 12435, ms: 303, hz: 297, hp200: 5.2, sources: Object.freeze([]) }),
+  'zmb:zkill': Object.freeze({ files: Object.freeze(['zmb-zkill-1', 'zmb-zkill-2', 'zmb-zkill-3']), v: '54f311ab8d', bytes: 26394, ms: 785, hz: 743, hp200: 0.3, sources: Object.freeze([]) }),
+  // ---- end graveyard ----
 });

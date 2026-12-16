@@ -24,6 +24,7 @@ import { KENNEY_RECIPES, KENNEY_REFERENCE_LUFS } from './kenney.mjs';
 import { room } from './dna.mjs';
 // ---- rec-world ----
 import { WORLD_RECIPES } from './world.mjs';
+import { GRAVEYARD_RECIPES } from './graveyard.mjs';
 // ---- end rec-world ----
 
 /**
@@ -643,5 +644,6 @@ export const RECIPES = [
   ...UI_BOARD_RECIPES,
   // ---- rec-world: the world, impacts, body and ambience, recorded only (world.mjs, its own sorted block) ----
   ...WORLD_RECIPES,
+  ...GRAVEYARD_RECIPES,
   // ---- end rec-world ----
 ];

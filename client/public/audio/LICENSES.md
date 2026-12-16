@@ -52,8 +52,8 @@ The announcer's voice lines are the exception: three of their five sources are *
 | dramaticHit | Dramatic Hit | qubodup | https://freesound.org/people/qubodup/sounds/222517/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | victory: cymbal and bass hit (itself made from CC0 sounds by LloydEvans09 and snakebarney) |
 | sparkHeavy | Impact Sounds: impactMetal_heavy_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the alerts: a heavy metal hit |
 | lowImpact | Cinematic Low Pitch Impact | Jofae | https://freesound.org/people/Jofae/sounds/408141/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | defeat: the low impact |
-| sparkMedium | Impact Sounds: impactMetal_medium_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the alerts: a metal hit |
 | pingTin | Impact Sounds: impactTin_medium_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the alerts: a small metal ping |
+| sparkMedium | Impact Sounds: impactMetal_medium_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the alerts: a metal hit |
 | uiTick2 | Interface Sounds: tick_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a tick |
 | uiTick1 | Interface Sounds: tick_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a tick |
 | uiTick4 | Interface Sounds: tick_004.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/interface-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the interface: a tick |
@@ -122,8 +122,6 @@ The announcer's voice lines are the exception: three of their five sources are *
 | imp_impactPlate_light_000 | Impact Sounds: impactPlate_light_000 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a light plate: a step up the ladder |
 | imp_impactPlate_light_001 | Impact Sounds: impactPlate_light_001 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a light plate: a step up the ladder |
 | imp_impactPlate_light_002 | Impact Sounds: impactPlate_light_002 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a light plate: a step up the ladder |
-| imp_impactWood_medium_000 | Impact Sounds: impactWood_medium_000 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a wooden knock: the clock |
-| imp_impactWood_medium_004 | Impact Sounds: impactWood_medium_004 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a wooden knock: the clock |
 | imp_impactPlate_heavy_003 | Impact Sounds: impactPlate_heavy_003 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a heavy plate: a wide, ringing hit |
 | imp_impactPlate_heavy_001 | Impact Sounds: impactPlate_heavy_001 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a heavy plate: a wide, ringing hit |
 | imp_impactPlate_heavy_004 | Impact Sounds: impactPlate_heavy_004 | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | a heavy plate: a wide, ringing hit |
@@ -432,7 +430,7 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | tuningForks | tim ring tone sharp.wav | martian | https://freesound.org/people/martian/sounds/19308/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | tinnitus: very large tuning forks ringing |
 | tyreBike | tire_thump.wav | ChemiCatz | https://freesound.org/people/ChemiCatz/sounds/267921/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:rubber: bicycle tyre hits |
 | tyrePunch | Punching rubber tire.WAV | DDT197 | https://freesound.org/people/DDT197/sounds/445781/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:rubber: a rubber tyre punched (a see-saw's shock absorber) |
-| usp45 | Heckler & Koch USP45 | areniporgen | https://freesound.org/people/areniporgen/sounds/734062/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) (page: "Creative Commons 0"): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | Mantis .45 machine pistol (a .45 ACP pistol, one round, recorded close outdoors) |
+| usp45 | Heckler & Koch USP45 | areniporgen | https://freesound.org/people/areniporgen/sounds/734062/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) (page: "Creative Commons 0"): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author.": "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | Mantis .45 machine pistol (a .45 ACP pistol, one round, recorded close outdoors) |
 | wharfWater | Hollow Wharf | Travesia_Sonora | https://freesound.org/people/Travesia_Sonora/sounds/332268/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:harbour: water sloshing under a wharf, Auckland harbour |
 | whipChain | Real Steel Chain-whip  (Multiple cracks) | modusmogulus | https://freesound.org/people/modusmogulus/sounds/791469/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | crack: a steel chain-whip cracking (a whip's crack is a sonic boom, like a passing round's) |
 | whipCracks | Whip Cracks.WAV | G.Lamont | https://freesound.org/people/G.Lamont/sounds/118068/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | crack: a whip cracked again and again |
@@ -506,6 +504,32 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | `shell:shotgun:wood` | shell-shotgun-wood-1, shell-shotgun-wood-2, shell-shotgun-wood-3 | hull12Wood |
 | `tinnitus` | tinnitus-1 | tuningForks |
 | `whizz` | whizz-1, whizz-2, whizz-3 | ricoDesert, slingFlyby |
+
+## Graveyard cues
+
+In-house synthesis baked offline by `tools/sfx/graveyard.mjs`. These clips contain no imported recordings.
+
+| Sound id | Files (`.webm` Opus and `.mp3`) |
+|---|---|
+| `amb:graveyard` | amb-graveyard-1 |
+| `zmb:bloater` | zmb-bloater-1, zmb-bloater-2, zmb-bloater-3 |
+| `zmb:boss_slam` | zmb-boss-slam-1 |
+| `zmb:boss_slam_warn` | zmb-boss-slam-warn-1 |
+| `zmb:boss_thunder` | zmb-boss-thunder-1 |
+| `zmb:claw` | zmb-claw-1, zmb-claw-2, zmb-claw-3 |
+| `zmb:cryo` | zmb-cryo-1 |
+| `zmb:grave_warn` | zmb-grave-warn-1 |
+| `zmb:nuke_blast` | zmb-nuke-blast-1 |
+| `zmb:nuke_siren` | zmb-nuke-siren-1 |
+| `zmb:phantom` | zmb-phantom-1, zmb-phantom-2, zmb-phantom-3 |
+| `zmb:screamer` | zmb-screamer-1, zmb-screamer-2, zmb-screamer-3 |
+| `zmb:screamer_sonic` | zmb-screamer-sonic-1 |
+| `zmb:shambler` | zmb-shambler-1, zmb-shambler-2, zmb-shambler-3 |
+| `zmb:sprinter` | zmb-sprinter-1, zmb-sprinter-2, zmb-sprinter-3 |
+| `zmb:undertaker` | zmb-undertaker-1, zmb-undertaker-2, zmb-undertaker-3 |
+| `zmb:wave_bell` | zmb-wave-bell-1, zmb-wave-bell-2 |
+| `zmb:zhit` | zmb-zhit-1, zmb-zhit-2, zmb-zhit-3 |
+| `zmb:zkill` | zmb-zkill-1, zmb-zkill-2, zmb-zkill-3 |
 
 Layers marked as synthesised in `tools/sfx/recipes.mjs` (gun mechanisms, low thumps, pads) are made
 by the game's own synthesiser (`client/src/audio/synth/`).

@@ -89,19 +89,28 @@ function bloater(v) {
   const rnd = makeRng(0xb10a7 + v * 7919);
   const dur = rr(rnd, 1.8, 2.5);
   const n = len(dur);
-  const x = brown(n, rnd);
-  lp1(x, 260);
-  normalize(x, 1);
+  const body = brown(n, rnd);
+  lp1(body, 260);
+  normalize(body, 1);
   const bub = white(n, rnd);
   lp1(bub, rr(rnd, 3, 6));
   normalize(bub, 1);
-  for (let i = 0; i < n; i++) {
-    const u = i / n;
-    x[i] *= (0.45 + 0.55 * Math.abs(bub[i])) * Math.sin(Math.PI * u);
-  }
   const thump = sweepSine(n, rr(rnd, 62, 78), 44, 0.4, SR);
   swell(thump, dur * 0.3, dur * 0.3, dur * 0.4);
-  mixInto(x, thump, 0.7);
+  // The wet boil: resonant pops and fizz in the mids, so a laptop speaker keeps it (hp200).
+  const pops = white(n, rnd);
+  biquad(pops, 'bp', rr(rnd, 430, 520), 5, 10);
+  const sizzle = white(n, rnd);
+  biquad(sizzle, 'bp', rr(rnd, 820, 980), 6, 10);
+  normalize(pops, 1);
+  normalize(sizzle, 1);
+  const x = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const u = i / n;
+    const breath = Math.abs(bub[i]);
+    const wet = Math.max(0, bub[i]) ** 2;
+    x[i] = Math.sin(Math.PI * u) * (body[i] * (0.3 + 0.3 * breath) + thump[i] * 0.25 + (pops[i] * 0.6 + sizzle[i] * 0.45) * (0.35 + 0.65 * wet));
+  }
   return finish(x, 0.85);
 }
 
@@ -169,7 +178,12 @@ function bossThunder(v) {
   const crack = white(len(0.3), rnd);
   hp1(crack, 1800);
   decay(crack, 0.03);
-  mixInto(x, crack, 0.7, 0.08);
+  mixInto(x, normalize(crack, 1), 1.5, 0.08);
+  // Grinding stone in the mids, so the boom is still a crack on a laptop speaker (hp200).
+  const grind = white(n, rnd);
+  biquad(grind, 'bp', 420, 1.4, 10);
+  decay2(grind, 0.2, 0.6, 0.4);
+  mixInto(x, normalize(grind, 1), 0.9, 0.05);
   mixInto(x, sweepSine(n, 72, 34, 0.3, SR), 0.8);
   return finish(x, 0.95);
 }
@@ -183,6 +197,10 @@ function bossSlamWarn() {
   normalize(x, 1);
   swell(x, 0.55, 0.15, 0.3);
   mixInto(x, sweepSine(n, 52, 44, 0.6, SR), 0.6, 0.1);
+  // The raised arms' debris trickle: mid-band ticks over the rumble (hp200).
+  const trickle = grains(n, rnd, 26, 0.6, 0.003, SR, 1.1, 0.06);
+  biquad(trickle, 'bp', 900, 1.2);
+  mixInto(x, normalize(trickle, 1), 1.6);
   return finish(x, 0.8);
 }
 
@@ -194,14 +212,15 @@ function bossSlam() {
   const drop = sweepSine(len(0.5), 98, 36, 0.09, SR);
   fadeIn(drop, 0.003);
   decay(drop, 0.16);
-  mixInto(x, drop, 1);
+  mixInto(x, drop, 0.7);
+  // The crunch carries the slam on a laptop speaker (hp200): its grinding mids over the sub drop.
   const crunch = white(len(0.5), rnd);
-  lp1(crunch, 900);
+  biquad(crunch, 'bp', 820, 1.1, 10);
   decay(crunch, 0.1);
-  mixInto(x, crunch, 0.8, 0.01);
+  mixInto(x, normalize(crunch, 1), 1.1, 0.01);
   const debris = grains(n, rnd, 14, 0.5, 0.002, SR, 1.4, 0.05);
   biquad(debris, 'bp', 2800, 0.8);
-  mixInto(x, normalize(debris, 1), 0.3);
+  mixInto(x, normalize(debris, 1), 0.5);
   return finish(x, 0.95);
 }
 
@@ -238,9 +257,14 @@ function zhit(v) {
   const rnd = makeRng(0x2417 + v * 7919);
   const n = len(0.3);
   const x = white(n, rnd);
-  lp1(x, 520);
+  lp1(x, 1200);
   decay(x, 0.05);
-  mixInto(x, sweepSine(n, 150, 72, 0.05, SR), 0.7);
+  // The wet squelch sits in the mids over the thud, so it is heard on a laptop speaker (hp200).
+  const squelch = white(n, rnd);
+  biquad(squelch, 'bp', 760, 3, 9);
+  decay(squelch, 0.035);
+  mixInto(x, normalize(squelch, 1), 1.2);
+  mixInto(x, sweepSine(n, 150, 72, 0.05, SR), 0.4);
   return finish(x, 0.85);
 }
 
@@ -275,6 +299,11 @@ function graveWarn() {
   normalize(x, 1);
   swell(x, 1.1, 0.5, 0.4);
   mixInto(x, sweepSine(n, 46, 40, 0.7, SR), 0.5);
+  // Dirt shifting in the mids over the rumble: a warning a laptop speaker can hear (hp200).
+  const shift = white(n, rnd);
+  biquad(shift, 'bp', 380, 1.3, 10);
+  swell(shift, 1.1, 0.5, 0.4);
+  mixInto(x, normalize(shift, 1), 0.9);
   return finish(x, 0.8);
 }
 

@@ -151,6 +151,22 @@
    }
   ]
  },
+ "amb:graveyard": {
+  "target": -22,
+  "variants": [
+   {
+    "leadMs": 0,
+    "onsetMs": 2,
+    "peakMs": 12420.1,
+    "lufs": -22,
+    "peakDb": -8.7,
+    "decodedDb": -8.9,
+    "decodeTrimDb": 0,
+    "lenMs": 18240,
+    "limited": 0
+   }
+  ]
+ },
  "amb:halyard": {
   "target": -17.5,
   "variants": [
@@ -4534,7 +4550,6 @@
    }
   ]
  },
-
  "sting:score": {
   "target": -24,
   "variants": [
@@ -5472,6 +5487,503 @@
     "decodedDb": -1.94,
     "decodeTrimDb": 0,
     "lenMs": 2001,
+    "limited": 0
+   }
+  ]
+ },
+ "zmb:bloater": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 10.1,
+    "onsetMs": 308.8,
+    "peakMs": 787.7,
+    "lufs": -14,
+    "peakDb": -1,
+    "decodedDb": -0.44,
+    "decodeTrimDb": 0,
+    "lenMs": 1957,
+    "limited": 0.2
+   },
+   {
+    "leadMs": 10.6,
+    "onsetMs": 248.7,
+    "peakMs": 770,
+    "lufs": -14,
+    "peakDb": -1,
+    "decodedDb": -1.35,
+    "decodeTrimDb": 0,
+    "lenMs": 1900,
+    "limited": 0.3
+   },
+   {
+    "leadMs": 9.9,
+    "onsetMs": 250.1,
+    "peakMs": 951.6,
+    "lufs": -14,
+    "peakDb": -1.2,
+    "decodedDb": -1.22,
+    "decodeTrimDb": 0,
+    "lenMs": 2056,
+    "limited": 0
+   }
+  ]
+ },
+ "zmb:boss_slam": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 3.4,
+    "onsetMs": 4.4,
+    "peakMs": 15.4,
+    "lufs": -15.7,
+    "peakDb": -2,
+    "decodedDb": -1.24,
+    "decodeTrimDb": 0,
+    "lenMs": 583,
+    "limited": 3
+   }
+  ]
+ },
+ "zmb:boss_slam_warn": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 51,
+    "onsetMs": 105.8,
+    "peakMs": 283.3,
+    "lufs": -15.2,
+    "peakDb": -1,
+    "decodedDb": -1.01,
+    "decodeTrimDb": 0,
+    "lenMs": 963,
+    "limited": 3
+   }
+  ]
+ },
+ "zmb:boss_thunder": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 3.1,
+    "onsetMs": 3.8,
+    "peakMs": 85.3,
+    "lufs": -14.1,
+    "peakDb": -1,
+    "decodedDb": -0.74,
+    "decodeTrimDb": 0,
+    "lenMs": 2013,
+    "limited": 1.9
+   }
+  ]
+ },
+ "zmb:claw": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 3,
+    "onsetMs": 3.2,
+    "peakMs": 3.6,
+    "lufs": -17.2,
+    "peakDb": -3,
+    "decodedDb": -1.55,
+    "decodeTrimDb": 0,
+    "lenMs": 381,
+    "limited": 3
+   },
+   {
+    "leadMs": 3,
+    "onsetMs": 3.4,
+    "peakMs": 3.5,
+    "lufs": -17,
+    "peakDb": -2,
+    "decodedDb": -1.07,
+    "decodeTrimDb": 0,
+    "lenMs": 362,
+    "limited": 3
+   },
+   {
+    "leadMs": 3,
+    "onsetMs": 3.2,
+    "peakMs": 3.7,
+    "lufs": -16.1,
+    "peakDb": -2,
+    "decodedDb": -1.7,
+    "decodeTrimDb": 0,
+    "lenMs": 420,
+    "limited": 3
+   }
+  ]
+ },
+ "zmb:cryo": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 3.6,
+    "onsetMs": 7.4,
+    "peakMs": 31.8,
+    "lufs": -14,
+    "peakDb": -2.7,
+    "decodedDb": -3.37,
+    "decodeTrimDb": 0,
+    "lenMs": 863,
+    "limited": 0
+   }
+  ]
+ },
+ "zmb:grave_warn": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 3.2,
+    "onsetMs": 14.7,
+    "peakMs": 940.5,
+    "lufs": -14.1,
+    "peakDb": -1,
+    "decodedDb": -1.47,
+    "decodeTrimDb": 0,
+    "lenMs": 2013,
+    "limited": 0.4
+   }
+  ]
+ },
+ "zmb:nuke_blast": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 3.1,
+    "onsetMs": 3.3,
+    "peakMs": 4.3,
+    "lufs": -16.3,
+    "peakDb": -3,
+    "decodedDb": -1.03,
+    "decodeTrimDb": 0,
+    "lenMs": 2813,
+    "limited": 3
+   }
+  ]
+ },
+ "zmb:nuke_siren": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 6.4,
+    "onsetMs": 20.2,
+    "peakMs": 53.1,
+    "lufs": -14,
+    "peakDb": -10.7,
+    "decodedDb": -10.39,
+    "decodeTrimDb": 0,
+    "lenMs": 1672,
+    "limited": 0
+   }
+  ]
+ },
+ "zmb:phantom": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 56.4,
+    "onsetMs": 369.5,
+    "peakMs": 1345.5,
+    "lufs": -14,
+    "peakDb": -5.3,
+    "decodedDb": -4.42,
+    "decodeTrimDb": 0,
+    "lenMs": 1987,
+    "limited": 0
+   },
+   {
+    "leadMs": 60.6,
+    "onsetMs": 340.8,
+    "peakMs": 848.2,
+    "lufs": -14,
+    "peakDb": -4.2,
+    "decodedDb": -3.85,
+    "decodeTrimDb": 0,
+    "lenMs": 1765,
+    "limited": 0
+   },
+   {
+    "leadMs": 63.1,
+    "onsetMs": 397.8,
+    "peakMs": 971.9,
+    "lufs": -14,
+    "peakDb": -4.9,
+    "decodedDb": -4.14,
+    "decodeTrimDb": 0,
+    "lenMs": 1906,
+    "limited": 0
+   }
+  ]
+ },
+ "zmb:screamer": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 53.3,
+    "onsetMs": 311.1,
+    "peakMs": 788.7,
+    "lufs": -14,
+    "peakDb": -3.2,
+    "decodedDb": -2.84,
+    "decodeTrimDb": 0,
+    "lenMs": 1025,
+    "limited": 0
+   },
+   {
+    "leadMs": 62.1,
+    "onsetMs": 470.7,
+    "peakMs": 1071.9,
+    "lufs": -14,
+    "peakDb": -3.7,
+    "decodedDb": -3.37,
+    "decodeTrimDb": 0,
+    "lenMs": 1272,
+    "limited": 0
+   },
+   {
+    "leadMs": 60.5,
+    "onsetMs": 375.2,
+    "peakMs": 932.3,
+    "lufs": -14,
+    "peakDb": -3.6,
+    "decodedDb": -3.21,
+    "decodeTrimDb": 0,
+    "lenMs": 1226,
+    "limited": 0
+   }
+  ]
+ },
+ "zmb:screamer_sonic": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 3,
+    "onsetMs": 4.8,
+    "peakMs": 16.4,
+    "lufs": -14,
+    "peakDb": -2.6,
+    "decodedDb": -3,
+    "decodeTrimDb": 0,
+    "lenMs": 563,
+    "limited": 0
+   }
+  ]
+ },
+ "zmb:shambler": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 13.2,
+    "onsetMs": 162.3,
+    "peakMs": 773.5,
+    "lufs": -14,
+    "peakDb": -3.6,
+    "decodedDb": -2.19,
+    "decodeTrimDb": 0,
+    "lenMs": 1768,
+    "limited": 0
+   },
+   {
+    "leadMs": 14.8,
+    "onsetMs": 168,
+    "peakMs": 1107.3,
+    "lufs": -14,
+    "peakDb": -2.5,
+    "decodedDb": -1.23,
+    "decodeTrimDb": 0,
+    "lenMs": 1834,
+    "limited": 0
+   },
+   {
+    "leadMs": 12.9,
+    "onsetMs": 170.6,
+    "peakMs": 724.3,
+    "lufs": -14,
+    "peakDb": -3.3,
+    "decodedDb": -2.5,
+    "decodeTrimDb": 0,
+    "lenMs": 1864,
+    "limited": 0
+   }
+  ]
+ },
+ "zmb:sprinter": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 3.1,
+    "onsetMs": 18.4,
+    "peakMs": 418,
+    "lufs": -14,
+    "peakDb": -4.9,
+    "decodedDb": -5.68,
+    "decodeTrimDb": 0,
+    "lenMs": 799,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.2,
+    "onsetMs": 44.4,
+    "peakMs": 366.5,
+    "lufs": -14,
+    "peakDb": -5.1,
+    "decodedDb": -5.36,
+    "decodeTrimDb": 0,
+    "lenMs": 930,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.1,
+    "onsetMs": 33.8,
+    "peakMs": 310.4,
+    "lufs": -14,
+    "peakDb": -4.3,
+    "decodedDb": -4.95,
+    "decodeTrimDb": 0,
+    "lenMs": 733,
+    "limited": 0
+   }
+  ]
+ },
+ "zmb:undertaker": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 3.2,
+    "onsetMs": 5.7,
+    "peakMs": 377.3,
+    "lufs": -14.3,
+    "peakDb": -3,
+    "decodedDb": -0.4,
+    "decodeTrimDb": 0,
+    "lenMs": 2098,
+    "limited": 2.4
+   },
+   {
+    "leadMs": 3.2,
+    "onsetMs": 5.8,
+    "peakMs": 356,
+    "lufs": -14.2,
+    "peakDb": -3,
+    "decodedDb": -0.53,
+    "decodeTrimDb": 0,
+    "lenMs": 2331,
+    "limited": 2.1
+   },
+   {
+    "leadMs": 3.2,
+    "onsetMs": 5.9,
+    "peakMs": 381.3,
+    "lufs": -14.2,
+    "peakDb": -3,
+    "decodedDb": -1.01,
+    "decodeTrimDb": 0,
+    "lenMs": 2118,
+    "limited": 2.6
+   }
+  ]
+ },
+ "zmb:wave_bell": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 3.4,
+    "onsetMs": 5.6,
+    "peakMs": 50.7,
+    "lufs": -14,
+    "peakDb": -3.4,
+    "decodedDb": -3.66,
+    "decodeTrimDb": 0,
+    "lenMs": 3213,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.5,
+    "onsetMs": 5.4,
+    "peakMs": 59.4,
+    "lufs": -14,
+    "peakDb": -3.3,
+    "decodedDb": -3.3,
+    "decodeTrimDb": 0,
+    "lenMs": 3213,
+    "limited": 0
+   }
+  ]
+ },
+ "zmb:zhit": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 3.1,
+    "onsetMs": 3.3,
+    "peakMs": 3.4,
+    "lufs": -14.5,
+    "peakDb": -1,
+    "decodedDb": -0.86,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 3
+   },
+   {
+    "leadMs": 3,
+    "onsetMs": 3.6,
+    "peakMs": 5.6,
+    "lufs": -16.1,
+    "peakDb": -1,
+    "decodedDb": -1.49,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 3
+   },
+   {
+    "leadMs": 3,
+    "onsetMs": 3.3,
+    "peakMs": 5.4,
+    "lufs": -15.5,
+    "peakDb": -1,
+    "decodedDb": -1.09,
+    "decodeTrimDb": 0,
+    "lenMs": 313,
+    "limited": 3
+   }
+  ]
+ },
+ "zmb:zkill": {
+  "target": -14,
+  "variants": [
+   {
+    "leadMs": 3.3,
+    "onsetMs": 31.8,
+    "peakMs": 329.9,
+    "lufs": -14,
+    "peakDb": -2.8,
+    "decodedDb": -3.24,
+    "decodeTrimDb": 0,
+    "lenMs": 801,
+    "limited": 0
+   },
+   {
+    "leadMs": 4,
+    "onsetMs": 33.8,
+    "peakMs": 232.4,
+    "lufs": -14,
+    "peakDb": -1.9,
+    "decodedDb": -2.1,
+    "decodeTrimDb": 0,
+    "lenMs": 766,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 27.1,
+    "peakMs": 168.8,
+    "lufs": -14,
+    "peakDb": -3,
+    "decodedDb": -2.87,
+    "decodeTrimDb": 0,
+    "lenMs": 724,
     "limited": 0
    }
   ]

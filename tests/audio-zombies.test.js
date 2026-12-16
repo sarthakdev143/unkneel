@@ -2,13 +2,42 @@
 // budget over the nearest actors only, cue mapping, and silence for absent actors.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { statSync } from 'node:fs';
 import { createZombieAudio, graveHeartInterval } from '../client/src/audio/zombieAudio.js';
 import { createVitals } from '../client/src/audio/vitals.js';
+import { createScene } from '../client/src/audio/scene.js';
+import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
+import { sampleOrder } from '../client/src/audio/samples.js';
+import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { ZOMBIE_CUES } from '../shared/constants.js';
 
 const listener = { x: 0, y: 0, z: 0 };
 const enemy = (id, kind, d) => ({ id, zombieKind: kind, x: d, y: 0, z: 0, hp: 100, flags: 1 });
 const state = (enemies) => ({ enemies, waveInfo: { wave: 1 } });
+
+test('Graveyard cues have browser samples and are requested with Graveyard only', () => {
+  const graph = { setLoop() {} };
+  const scene = createScene({ graph, bank: { prioritise() {} } });
+  scene.setWorld({ lighting: { ambience: 'graveyard' } });
+  const wanted = scene.wantedIds();
+  const same = new Set();
+  for (const cue of buildCatalogue().filter(({ id }) => id.startsWith('zmb:') || id === 'amb:graveyard')) {
+    const files = SAMPLE_FILES[cue.id]?.files;
+    assert.equal(files?.length, cue.variants, `${cue.id}: all variants are available to the browser's sample bank`);
+    assert.ok(wanted.includes(cue.id), `${cue.id}: requested with the map`);
+    for (const file of files) {
+      assert.ok(!same.has(file), `${file}: each variant has its own clip`);
+      same.add(file);
+      for (const ext of ['webm', 'mp3']) {
+        assert.ok(statSync(new URL(`../client/public/audio/${file}.${ext}`, import.meta.url)).size > 0, `${file}.${ext}`);
+      }
+    }
+  }
+  assert.ok(SAMPLE_FILES['amb:graveyard'].loop, 'the bed has explicit loop points');
+  scene.setWorld({ lighting: { ambience: 'range' } });
+  assert.ok(scene.wantedIds().every((id) => !id.startsWith('zmb:') && id !== 'amb:graveyard'));
+  assert.ok(sampleOrder().every((id) => !id.startsWith('zmb:') && id !== 'amb:graveyard'), 'ordinary startup does not fetch Graveyard assets');
+});
 
 test('grave heartbeat: 0.900 s under 35 HP, 0.420 s with a sprinter or undertaker inside 5 m', () => {
   assert.equal(graveHeartInterval(35, state([]), listener), 0, '35 HP is the PvP curve boundary');

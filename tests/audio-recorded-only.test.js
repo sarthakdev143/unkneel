@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createBank } from '../client/src/audio/bank.js';
 import { createRecipeBank, recipes } from '../client/src/audio/synth/recipes.js';
 import { createSamples, frontSampleIds, sampleOrder, mapSampleIds } from '../client/src/audio/samples.js';
-import { RECORDED_ONLY, AFTER_GUNS, PER_MAP, CUT_IDS, WORLD_COMBAT_IDS, WORLD_AMBIENCE_IDS, FOLEY_IDS } from '../client/src/audio/recordedOnly.js';
+import { RECORDED_ONLY, AFTER_GUNS, PER_MAP, CUT_IDS, WORLD_COMBAT_IDS, WORLD_AMBIENCE_IDS, FOLEY_IDS, GRAVEYARD_AUDIO_IDS } from '../client/src/audio/recordedOnly.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
@@ -35,7 +35,9 @@ test('recorded-only: the world block names its 67 ids once each, every one a cat
   for (const id of FOLEY_IDS) assert.ok(!all.includes(id), id);
   assert.deepEqual([...RECORDED_ONLY].sort(), [...all, ...FOLEY_IDS].sort());
   assert.deepEqual([...AFTER_GUNS], [...WORLD_COMBAT_IDS]);
-  assert.deepEqual([...PER_MAP].sort(), [...WORLD_AMBIENCE_IDS].sort());
+  // The place's sounds plus Graveyard's baked cues, which load only with the Graveyard map.
+  assert.deepEqual([...PER_MAP].sort(), [...WORLD_AMBIENCE_IDS, ...GRAVEYARD_AUDIO_IDS].sort());
+  assert.ok(GRAVEYARD_AUDIO_IDS.includes('amb:graveyard') && GRAVEYARD_AUDIO_IDS.includes('zmb:nuke_blast'));
   for (const [id, why] of Object.entries(CUT_IDS)) {
     assert.ok(RECORDED_ONLY.has(id), `${id}: a cut id is silent, never synthesised`);
     assert.ok(typeof why === 'string' && why.length >= 20, `${id}: the cut says why`);
