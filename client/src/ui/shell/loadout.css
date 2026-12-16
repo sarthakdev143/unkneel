@@ -773,6 +773,21 @@
     display: block;
   }
 }
+/* The side-by-side secondary and tactical cards are wider containers (to 13.5em at 1180 px)
+   but their text column is narrower than a primary card's, so the rule above never reaches
+   them: "Smoke Grenade" and "Machine pistol" (whose short word is itself) were cut there.
+   Same remedy, wider threshold, staying on the sheet's four type sizes: the name steps down
+   a token, and the secondary class gives up its tracking (there is no smaller size token).
+   Measured with tools/board-width-check.mjs. */
+@container (max-width: 13.5em) {
+  .sh-card--secondary .sh-card__name,
+  .sh-card--tactical .sh-card__name {
+    font-size: var(--bl-size-label);
+  }
+  .sh-card--secondary .sh-card__class {
+    letter-spacing: 0;
+  }
+}
 .sh-card__pic {
   display: flex;
   align-items: center;
@@ -795,6 +810,15 @@
   line-height: var(--bl-leading-line);
   text-transform: uppercase;
   color: var(--sh-v-ink);
+}
+/* A name has no short form, so under the narrow-card threshold (the class line's short-word
+   rule above) it is set smaller rather than cut: the longest names ("Longbow .338",
+   "Meridian .300") overflowed their cards from 1180 px wide up while the class already said
+   the short word. After the base name rule so it wins the cascade at equal specificity. */
+@container (max-width: 10.05em) {
+  .sh-card__name {
+    font-size: var(--bl-size-label);
+  }
 }
 .sh-card__sub {
   margin-top: calc(2 * var(--u));
