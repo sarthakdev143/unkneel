@@ -60,7 +60,9 @@ function checkAnchor(m) {
  */
 export function classifyRun(r, out) {
   const failedTests = /ℹ fail (\d+)/.exec(out)?.[1];
-  const killed = !r.error && r.status === 1 && Number(failedTests) >= 1;
+  // A suite that cannot even load (a syntax break in the mutated file) also exits 1 with a
+  // fail count — that proves nothing about the mutation, so it does not count either.
+  const killed = !r.error && r.status === 1 && Number(failedTests) >= 1 && !/SyntaxError/.test(out);
   const detail = killed ? `suite exit 1, ${failedTests} failing test(s)`
     : r.error ? `runner error: ${r.error.code || r.error.message}`
     : r.status === 0 ? 'suite stayed green'

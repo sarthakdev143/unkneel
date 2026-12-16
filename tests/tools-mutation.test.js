@@ -20,6 +20,7 @@ test('mutation kill evidence (critic MEDIUM): exit 1 with a failing count kills;
   assert.equal(classifyRun({ status: 1 }, 'ℹ fail 3').killed, true, 'failing tests are a kill');
   assert.equal(classifyRun({ status: 1 }, 'ℹ pass 5\nℹ fail 0').killed, false, 'a zero fail count is not a kill');
   assert.equal(classifyRun({ status: 1 }, 'SyntaxError: Unexpected token').killed, false, 'a suite that cannot load is not a kill');
+  assert.equal(classifyRun({ status: 1 }, 'ℹ fail 1\nSyntaxError: Unexpected token').killed, false, 'node --test prints a fail count even for a syntax-broken suite (critic LOW) — still not a kill');
   assert.equal(classifyRun({ status: null, error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }) }, '').killed, false, 'a timeout is not a kill');
   assert.equal(classifyRun({ status: 0 }, 'ℹ fail 0').killed, false, 'green is green');
   assert.match(classifyRun({ status: null, error: Object.assign(new Error('x'), { code: 'ENOENT' }) }, '').detail, /runner error/, 'runner errors say so');

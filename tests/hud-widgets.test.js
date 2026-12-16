@@ -2554,8 +2554,10 @@ test('the minimap is a small dark translucent square with a hairline rim, its co
   const calls3 = canvas._ctx._calls;
   assert.ok(calls3.filter((c) => c[0] === 'fillStyle').some((c) => c[2] === 'rgb(3, 3, 3)'), 'the friendly ink comes from the --hud-friend token');
   assert.ok(calls3.filter((c) => c[0] === 'fillStyle').some((c) => c[2] === 'rgb(4, 4, 4)'), 'the dial text ink comes from the --hud-text token');
-  const allCalls = h.dom.canvases.flatMap((c) => c._ctx?._calls ?? []);
-  assert.ok(allCalls.filter((c) => c[0] === 'font').some((c) => String(c[2]).includes('sentinel-map-face')), 'the dial face is the --bl-font-display token (set on the north badge canvas)');
+  // Scoped to small canvases (the north badge, ~14-28px) so the compass bake in the same
+  // harness cannot satisfy this accidentally (critic LOW): the strip/tape are hundreds wide.
+  const northCalls = h.dom.canvases.filter((c) => c.width <= 100).flatMap((c) => c._ctx?._calls ?? []);
+  assert.ok(northCalls.filter((c) => c[0] === 'font').some((c) => String(c[2]).includes('sentinel-map-face')), 'the dial face is the --bl-font-display token (set on the north badge canvas)');
 });
 
 

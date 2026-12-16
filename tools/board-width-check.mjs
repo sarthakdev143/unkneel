@@ -43,9 +43,13 @@ export function resolveArgs(argv) {
   const boot = flags.boot === undefined ? null : flags.boot === true ? 0 : Number(flags.boot);
   // Positionals fill only the fields no flag set, in order (critic LOW: mixed forms used
   // to misassign — `--url=X <out> <size>` read the out dir as the size list's predecessor).
+  // A leading http:// positional is always the base slot, flag or --boot notwithstanding.
   let i = 0;
   const fromFlags = (v) => (typeof v === 'string' && v) || null;
-  const base = fromFlags(flags.url) || (boot !== null ? null : pos[i++] || null);
+  const urlFlag = fromFlags(flags.url);
+  const looksLikeBase = !!pos[0] && /^https?:\/\//.test(pos[0]);
+  const baseFromPos = pos[0] && (looksLikeBase || (!urlFlag && boot === null)) ? pos[i++] : null;
+  const base = urlFlag || baseFromPos || null;
   const outDir = fromFlags(flags.out) || fromFlags(flags.shots) || pos[i++] || null;
   const sizes = typeof flags.sizes === 'string' && flags.sizes ? parseSizes(flags.sizes) : parseSizes(pos.slice(i));
   if (!outDir || !sizes.length) throw new Error(BOARD_WIDTH_USAGE);
