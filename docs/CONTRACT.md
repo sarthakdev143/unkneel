@@ -6610,6 +6610,7 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
 | alpha-card foliage (bush, palm crowns, awnings / cloth with `sway`) and props whose largest size is under 0.5 m | environment | no | yes |
 | static decals, water, backdrop, cables, light fixtures | environment | no | decals and water: yes; others: no |
 | soldiers, their held weapons, corpses, grenades in flight | characters | yes | yes |
+| blob contact shadows (one soft disc under every soldier and zombie rig, `blobShadow.js`) | characters | no | no |
 | viewmodel (arms, weapon), everything in `viewScene` | viewmodel, fx | no | no |
 | particles, tracers, smoke, muzzle flashes, fx decals, name tags | fx, characters | no | no (fx decals: yes) |
 

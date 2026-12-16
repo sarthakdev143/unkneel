@@ -105,6 +105,23 @@ test('skeleton and anchors of CONTRACT 2.4', () => {
   s.dispose();
 });
 
+test('Tier 2.5b: a soldier wears a blob contact shadow that casts nothing and hides with the fade', () => {
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  const blob = s.object.getObjectByName('blob-shadow');
+  assert.ok(blob, 'blob shadow present under the soldier');
+  assert.equal(blob.castShadow, false, 'the blob casts nothing into the sun pass');
+  assert.equal(blob.receiveShadow, false);
+  assert.equal(blob.material.transparent, true);
+  assert.equal(blob.material.depthWrite, false);
+  assert.ok(blob.scale.x > 0.4 && blob.scale.x < 0.8, `radius ${blob.scale.x}`);
+  assert.ok(blob.position.y > 0 && blob.position.y < 0.1, `sits just over the floor (y ${blob.position.y})`);
+  s.setFade(0);
+  assert.equal(blob.visible, false, 'the fade hides the blob with the body');
+  s.setFade(1);
+  assert.equal(blob.visible, true);
+  s.dispose();
+});
+
 for (const [name, vx, vz, flags] of [
   ['run', 0, -MOVE.WALK_SPEED, 0],
   ['sprint', 0, -MOVE.SPRINT_SPEED, PFLAG.SPRINTING],

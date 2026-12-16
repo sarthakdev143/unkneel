@@ -52,6 +52,22 @@ test('pose: windup raises both arms, slam warn higher, fall drops the pelvis, re
   assert.equal(rig.bones[B.PELVIS].position.y, pelvisY);
 });
 
+test('Tier 2.5b: every zombie kind wears a blob contact shadow sized to its body', () => {
+  const worldR = (kind) => {
+    const rig = createZombieRig(kind, 0, zombieMaterial(kind, null));
+    const blob = rig.object.getObjectByName('blob-shadow');
+    assert.ok(blob, `${kind}: blob present`);
+    assert.equal(blob.castShadow, false, `${kind}: blob casts nothing`);
+    return blob.scale.x * rig.object.scale.x;
+  };
+  for (const kind of ZOMBIE_KINDS) {
+    const r = worldR(kind);
+    assert.ok(r >= 0.45 && r <= 1.0, `${kind}: world radius ${r.toFixed(2)}`);
+  }
+  assert.ok(worldR('undertaker') > worldR('shambler') + 0.15, 'the boss blob is wider than a shambler\'s');
+  assert.ok(worldR('bloater') > worldR('shambler'), 'the bloater blob is wider than a shambler\'s');
+});
+
 function fakeCtx(state) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();

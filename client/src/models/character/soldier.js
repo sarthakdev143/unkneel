@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { BONE_COUNT, BONE_NAMES, BONE_PARENT, BIND, REST, ANCHORS } from './rig.js';
 import { soldierGeometry, SOLDIER_BOX } from './soldierMesh.js';
 import { createAnimator } from './animator.js';
+import { createBlobShadow } from './blobShadow.js';
 import { scanSoldier } from './scanSoldier.js';
 import { createScanMaterial, setScanTextures, setScanTeam } from './scanMaterial.js';
 
@@ -84,9 +85,14 @@ export function createSoldier(env, opts) {
   mesh.boundingBox = new THREE.Box3(new THREE.Vector3(...SOLDIER_BOX.min), new THREE.Vector3(...SOLDIER_BOX.max));
   object.add(mesh);
 
+  // Blob contact shadow (9.4, Tier 2.5b): grounds the feet where the sun map cannot reach.
+  const blob = createBlobShadow(0.55);
+  object.add(blob);
+
   const soldier = {
     object,
     mesh,
+    blob,
     bones,
     anchors,
     material,
@@ -129,6 +135,7 @@ export function createSoldier(env, opts) {
     setFade(f) {
       material.userData.kitFade.value = f;
       mesh.castShadow = f > 0.6;
+      blob.visible = f > 0.6;
     },
     dispose() {
       soldier.animator?.dispose();

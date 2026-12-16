@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { B, BONE_COUNT, BONE_NAMES, BONE_PARENT, BIND, REST } from './rig.js';
+import { createBlobShadow } from './blobShadow.js';
 import { hashString, makeRng } from '../../materials/texkit/rng.js';
 
 export const ZOMBIE_KINDS = Object.freeze(['shambler', 'sprinter', 'bloater', 'phantom', 'screamer', 'undertaker']);
@@ -348,8 +349,12 @@ export function createZombieRig(kind, lod, material) {
   mesh.receiveShadow = true;
   mesh.bind(new THREE.Skeleton(bones, inverses), new THREE.Matrix4());
   object.add(mesh);
+  // Blob contact shadow (9.4, Tier 2.5b), sized to the kind; the undertaker's root scale
+  // below widens its disc with the body.
+  const blob = createBlobShadow(kind === 'undertaker' ? 0.62 : kind === 'bloater' ? 0.58 : 0.5);
+  object.add(blob);
   if (kind === 'undertaker') object.scale.setScalar(1.45);
-  const rig = { object, mesh, bones, kind, lod };
+  const rig = { object, mesh, bones, kind, lod, blob };
   resetPose(rig);
   return rig;
 }
