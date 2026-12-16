@@ -7,7 +7,7 @@ import net from 'node:net';
 import { randomBytes } from 'node:crypto';
 import WebSocket from 'ws';
 import { startServer } from '../server/index.js';
-import { CONNECTS_PER_ADDRESS } from '../server/gateway.js';
+import { CONNECTS_PER_ADDRESS } from '../server/gatewayConstants.js';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode, encodePing } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { WS_CLOSE, ERR } from '../shared/constants.js';

@@ -2161,7 +2161,7 @@ endpoint with the account left out (`/accounts/…/…`).
   `error {code:'RATE_LIMIT'}` (a refused input message's cmds are lost, so the next one is a
   sequence gap too); 5 violations within 10 s close the socket (code 4008). A sequence gap in
   `input` (4.5) counts as one violation. A counted address opens at most 60 new sockets a minute
-  (`CONNECTS_PER_ADDRESS` in `server/gateway.js`, 6.7): the upgrade is refused with HTTP 429 beyond
+  (`CONNECTS_PER_ADDRESS` in `server/gatewayConstants.js`, shared with the Durable Object host, 6.7): the upgrade is refused with HTTP 429 beyond
   that.
 - Close codes (`WS_CLOSE`): 4001 version, 4008 abuse, 4009 server shutting down, 1000 normal. The
   client never auto-reconnects after 4001 or 4008 (9.2).

@@ -27,13 +27,11 @@ import {
 } from '../../shared/constants.js';
 import { BUILD_ID } from '../../shared/build.js';
 import { initMaps, selectableMaps, defaultMapId } from '../../shared/maps/index.js';
+import {
+  HELLO_TIMEOUT_MS, CLOSE_POLICY, ABUSE_REFUSE_MS, CONNECTS_PER_ADDRESS,
+  GATEWAY_MAX_CONNECTIONS, GATEWAY_MAX_PER_ADDRESS, NO_ACCOUNTS,
+} from '../../server/gatewayConstants.js';
 
-const HELLO_TIMEOUT_MS = 10_000; // server/gateway.js
-const MAX_CONNECTIONS = 512; // gateway default
-const MAX_PER_ADDRESS = 32; // gateway default
-const ABUSE_REFUSE_MS = 30_000; // gateway
-const CONNECTS_PER_ADDRESS = [60, 60_000]; // gateway
-const NO_ACCOUNTS = Object.freeze({ google: '', dev: false, support: '' }); // gateway's accounts:null shape
 const LOG = { info: (...a) => console.log('[gameroom]', ...a), warn: (...a) => console.warn('[gameroom]', ...a), error: (...a) => console.error('[gameroom]', ...a) };
 
 /**
@@ -206,7 +204,7 @@ export class GameRoom {
     if (now - this._sweepAt >= 500) {
       this._sweepAt = now;
       for (const conn of this.connections) {
-        if (!conn.greeted && now - conn.createdAt > HELLO_TIMEOUT_MS) conn.close(1008);
+        if (!conn.greeted && now - conn.createdAt > HELLO_TIMEOUT_MS) conn.close(CLOSE_POLICY);
       }
       const serverTime = serverNow();
       for (const [ip, until] of this.refusedUntil) if (until <= serverTime) this.refusedUntil.delete(ip);
@@ -228,8 +226,8 @@ export class GameRoom {
     }
     const ip = request.headers.get('CF-Connecting-IP') || '';
     const now = serverNow();
-    if (this.connections.size >= MAX_CONNECTIONS) return new Response('Service Unavailable', { status: 503 });
-    if (ip && (this.perAddress.get(ip) || 0) >= MAX_PER_ADDRESS) return new Response('Too Many Requests', { status: 429 });
+    if (this.connections.size >= GATEWAY_MAX_CONNECTIONS) return new Response('Service Unavailable', { status: 503 });
+    if (ip && (this.perAddress.get(ip) || 0) >= GATEWAY_MAX_PER_ADDRESS) return new Response('Too Many Requests', { status: 429 });
     if (ip && (this.refusedUntil.get(ip) || 0) > now) return new Response('Too Many Requests', { status: 429 });
     if (ip && !this.takeConnect(ip, now)) return new Response('Too Many Requests', { status: 429 });
 

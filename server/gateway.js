@@ -16,21 +16,13 @@ import { Connection } from './connection.js';
 import { validateMessage, helloPortal } from './validate.js';
 import { clientAddress, parseProxyTrust, sameOrigin } from './address.js';
 import { SILENT_LOG } from './log.js';
+import {
+  HELLO_TIMEOUT_MS, CLOSE_POLICY, ABUSE_REFUSE_MS, CONNECTS_PER_ADDRESS,
+  GATEWAY_MAX_CONNECTIONS, GATEWAY_MAX_PER_ADDRESS, NO_ACCOUNTS,
+} from './gatewayConstants.js';
 
-/** A socket that has not said hello after this long is closed. */
-const HELLO_TIMEOUT_MS = 10000;
 const SWEEP_INTERVAL_MS = 500;
 const SHUTDOWN_GRACE_MS = 300;
-const CLOSE_POLICY = 1008;
-/** After a connection was closed for abuse its address gets no new socket for this long. */
-export const ABUSE_REFUSE_MS = 30000;
-/**
- * New sockets one counted address may open: [sockets, window ms]. Twelve players behind one NAT
- * reconnecting a few times a minute fit; a connect / hello / close loop does not (I1).
- */
-export const CONNECTS_PER_ADDRESS = Object.freeze([60, 60000]);
-/** `welcome.accounts` of a server running without the accounts service. */
-const NO_ACCOUNTS = Object.freeze({ google: '', dev: false, support: '' });
 
 function refuse(socket, status, reason) {
   try {
@@ -50,7 +42,7 @@ function refuse(socket, status, reason) {
  * @param {any} [opts.accounts] the accounts service (server/accounts, 6.7), or null: players then play without identities
  * @param {string} [opts.clientBuild] the client bundle dist/ serves (server/clientBuild.js), sent as welcome.client; '' for none
  */
-export function createGateway({ rooms, log = SILENT_LOG, maxConnections = 512, maxPerAddress = 32, proxyTrust = parseProxyTrust(''), accounts = null, clientBuild = '' }) {
+export function createGateway({ rooms, log = SILENT_LOG, maxConnections = GATEWAY_MAX_CONNECTIONS, maxPerAddress = GATEWAY_MAX_PER_ADDRESS, proxyTrust = parseProxyTrust(''), accounts = null, clientBuild = '' }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_FRAME_BYTES, perMessageDeflate: false });
   /** @type {Set<Connection>} */
   const connections = new Set();
