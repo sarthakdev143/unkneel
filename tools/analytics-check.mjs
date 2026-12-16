@@ -5,6 +5,7 @@
 //   npx vite build && node tools/analytics-check.mjs [--port 3165] [--headed]
 //
 // Exits 1 on any failure.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,7 +42,7 @@ async function run({ ids, ga = GA, url, browser }) {
     delete process.env.GA_ID;
     delete process.env.CLARITY_ID;
   }
-  const server = await startServer({ port: 0, host: '127.0.0.1', quiet: true, accounts: null, distDir: resolve(ROOT, 'dist') });
+  const server = await bootToolServer({ port: 0, distDir: resolve(ROOT, 'dist') });
   const page = await browser.newPage({ viewport: { width: 1024, height: 640 } });
   const requests = [];
   // A regex, not a glob: the tags come from www.googletagmanager.com and www.clarity.ms.

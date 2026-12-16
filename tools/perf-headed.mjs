@@ -4,6 +4,7 @@
 // The kill is set up from the server side: every bot's brain is idled and its health set to 1, one is
 // put six metres in front of the local player, and the page holds the mouse (fire) for half a second.
 // Opens a visible window for about two minutes; never port 3000 (the live game).
+import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +22,7 @@ const distArg = (args.find((a) => a.startsWith('--dist=')) || '').slice(7);
 if (port === 3000) throw new Error('never port 3000: the live game runs there');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const server = await startServer({ port, distDir: distArg ? resolve(distArg) : resolve(root, 'dist'), quiet: true, accounts: null, host: '127.0.0.1' });
+const server = await bootToolServer({ port, distDir: distArg ? resolve(distArg) : resolve(root, 'dist') });
 const browser = await chromium.launch({
   executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: false,

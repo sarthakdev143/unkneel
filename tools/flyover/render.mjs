@@ -40,6 +40,7 @@
 // cross-fade, and the frame after the last is frame 0 itself. The report gives the step at the
 // seam against the steps between ordinary frames, and the raw difference of the undissolved frame
 // N from frame 0 (what the dissolve hides).
+import { bootToolServer } from '../lib/bootServer.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -96,7 +97,7 @@ if (!origin) {
   const distDir = path.resolve(opt('dist', path.join(root, 'dist')));
   if (!fs.existsSync(path.join(distDir, 'index.html'))) throw new Error(`no build in ${distDir}: run npx vite build first`);
   const { startServer } = await import('../../server/index.js');
-  server = await startServer({ port, distDir, quiet: true, accounts: null });
+  server = await bootToolServer({ port, distDir: distDir });
   origin = `http://localhost:${server.port}`;
   await up(origin);
 }

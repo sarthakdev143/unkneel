@@ -14,6 +14,7 @@
 // out, cut to the Debrief (XP fill, LEVEL UP, the reveal, EQUIP to Equipped), at the page's real frame timing,
 // with the sounds the engine started mixed in at their moments (tools/lib/previewClip.mjs).
 // Exits 1 on any failed check.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -64,7 +65,7 @@ const data = mkdtempSync(join(tmpdir(), 'unkneel-progression-check-'));
 const store = await openStore({ file: resolveDbFile(data) });
 const secret = randomBytes(32);
 const accounts = createAccounts({ store, secret });
-const server = await startServer({ port: PORT, distDir: resolve(ROOT, 'dist'), quiet: true, accounts, host: '127.0.0.1' });
+const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist'), accounts: accounts });
 
 // A guest whose day drew "Get 25 kills" among its three.
 const now = Date.now();

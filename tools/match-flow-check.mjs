@@ -7,6 +7,7 @@
 // MAIN MENU lands on Home. Private (two pages): everyone stays on the summary; BACK TO ROOM is the
 // lobby; the host's START takes only the players who are back; the other's BACK TO ROOM then joins
 // the running match. Exits 1 on any failure.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -34,7 +35,7 @@ const check = (name, ok, detail = '') => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-const server = await startServer({ port: PORT, distDir: resolve(ROOT, 'dist'), quiet: true, accounts: null, host: '127.0.0.1' });
+const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist') });
 const rooms = server.rooms;
 const browser = await chromium.launch({ executablePath, args: ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--mute-audio'] });
 const errors = [];

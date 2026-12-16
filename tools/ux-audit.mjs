@@ -4,6 +4,7 @@
 //   npm run build && node tools/ux-audit.mjs [--strict] [--only home,hud]
 //
 // The art plates are skipped for contrast (a picture is not a computed background).
+import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -191,7 +192,7 @@ const rank = (list) => list.slice().sort((a, b) => (a.ratio ?? 99) - (b.ratio ??
 const only = String(arg('only', '')).split(',').filter(Boolean);
 if (only.some((name) => !SCREENS.some((screen) => screen.name === name))) throw new Error(`Unknown screen in --only: ${only.join(', ')}`);
 const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: [...glArgs(), '--mute-audio'] });
-const server = await startServer({ port: PORT, host: '127.0.0.1', quiet: true, accounts: null, distDir: resolve(ROOT, 'dist') });
+const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist') });
 const findings = [];
 console.log(`UX audit of ${resolve(ROOT, 'dist')}`);
 try {

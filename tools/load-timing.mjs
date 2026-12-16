@@ -10,6 +10,7 @@
 // --profile records a CPU profile of the main thread from the page load to gameplay and prints the
 // heaviest functions (self time) and files. Headless Chrome with the GPU (AGENTS.md rule 8). Never
 // port 3000 (the live game).
+import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -119,7 +120,7 @@ function profileWindow(profile, from, to, spanMs) {
 }
 
 async function oneLoad(context, label) {
-  const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts: null, host: '127.0.0.1' });
+  const server = await bootToolServer({ port: PORT, distDir: DIST });
   server.rooms._mapTurn = MAP_TURN;
   const page = await context.newPage();
   try {

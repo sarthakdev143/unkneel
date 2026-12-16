@@ -22,6 +22,7 @@
 //     under -34 dBFS (a transient nobody hears).
 //
 // The report (play-audio.json) and the meters are written to --out.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -98,7 +99,7 @@ if (!PAGE_URL) {
   const { createAccountsFromEnv } = await imp('server/accounts/index.js');
   dataDir = mkdtempSync(join(tmpdir(), 'unkneel-playaudio-'));
   const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
-  server = await startServer({ port: PORT, distDir: resolve(ROOT, 'dist'), quiet: true, accounts, host: '127.0.0.1' });
+  server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist'), accounts: accounts });
   console.log('the game is served from this checkout on ' + `http://127.0.0.1:${PORT}/` + ' (the built client)');
 }
 const URL_TO_OPEN = PAGE_URL || `http://127.0.0.1:${PORT}/`;

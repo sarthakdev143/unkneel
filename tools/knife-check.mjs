@@ -36,6 +36,7 @@
 //        (prompt-home.png); a press reloads the page (prompt-reloaded); a restart on the real bundle
 //        takes the line away again (prompt-after.png). prompt.json says what happened.
 // Never port 3000 (the live game) or 3100 (the owner's preview). One visible window, about a minute.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -97,7 +98,7 @@ const { startServer } = await import('../server/index.js');
 const { BUTTON, KNIFE_SLOT, HIT_KIND } = await import('../shared/constants.js');
 const { chromium } = require('playwright-core');
 
-const server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1' });
+const server = await bootToolServer({ port, distDir: distDir });
 const browser = await chromium.launch({
   executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: false,
@@ -383,7 +384,7 @@ async function training() {
   const { startServer } = await import('../server/index.js');
   const { BUTTON, HIT_KIND } = await import('../shared/constants.js');
   const { chromium } = require('playwright-core');
-  const server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1' });
+  const server = await bootToolServer({ port, distDir: distDir });
   const browser = await chromium.launch({
     executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
     headless: false,
@@ -637,7 +638,7 @@ async function promptCheck() {
     report.steps.push({ step, at: Date.now(), ...extra });
     console.log(step, JSON.stringify(extra));
   };
-  let server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1' });
+  let server = await bootToolServer({ port, distDir: distDir });
   const browser = await chromium.launch({
     executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
     headless: true,
@@ -681,7 +682,7 @@ async function promptCheck() {
     note('server down');
     await sleep(1500);
     shipped = 'main-NEWBUILD.js';
-    server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1', clientBuild: shipped });
+    server = await bootToolServer({ port, distDir: distDir, clientBuild: shipped });
     note('server back, naming main-NEWBUILD.js');
     const shown = await page.waitForFunction(() => {
       const el = document.querySelector('.sh-update');
@@ -706,7 +707,7 @@ async function promptCheck() {
     await server.close();
     await sleep(1500);
     shipped = '';
-    server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1' });
+    server = await bootToolServer({ port, distDir: distDir });
     const gone = await page.waitForFunction(() => {
       const el = document.querySelector('.sh-update');
       return window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!el && (el.hidden || el.classList.contains('is-hidden'));

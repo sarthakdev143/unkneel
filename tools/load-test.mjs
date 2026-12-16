@@ -37,6 +37,7 @@
 // `netstat -ano` must show no player on --guard-port. The tunnel's health check holds one connection
 // for a few seconds about once a minute; a connection held for GUARD_HOLD_MS, or two at once, is a
 // player: the step stops at once and the run ends (exit 2). Only processes this tool started are stopped.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { parseFlags } from './lib/argv.mjs';
 import { spawn, execFile } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -242,7 +243,7 @@ async function serverRole(flags) {
   // when this process is stopped).
   const emptyDist = join(dataDir, 'dist');
   mkdirSync(emptyDist, { recursive: true });
-  const server = await startServer({ port, host: '127.0.0.1', quiet: true, accounts, distDir: emptyDist, trustProxy: '', proxyHops: '' });
+  const server = await bootToolServer({ port, distDir: emptyDist, accounts: accounts, trustProxy: '', proxyHops: '' });
   const rooms = server.rooms;
   let tickSamples = [];
   let pumpSamples = [];

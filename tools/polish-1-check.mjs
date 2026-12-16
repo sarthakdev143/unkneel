@@ -17,6 +17,7 @@
 // - looks: screenshots of the key hints in the HUD (the pre-round's controls card and [L] LOADOUT, the
 //   team labels under the click-to-play shade, the chat's keys, the death card's prompt).
 // Prints PASS / FAIL lines; exits 1 on a failure.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -52,7 +53,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-polish1-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
-const server = await startServer({ port: PORT, distDir: resolve(ROOT, 'dist'), quiet: true, accounts, host: '127.0.0.1' });
+const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist'), accounts: accounts });
 const rooms = server.rooms;
 const browser = await chromium.launch({ executablePath, headless: !HEADED, args: [...(HEADED ? [] : ['--headless=new']), '--use-angle=d3d11', '--enable-gpu', '--mute-audio'] });
 const errors = [];

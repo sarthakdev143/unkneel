@@ -10,6 +10,7 @@
 // --measure=N: no pictures (the screencast costs frames), the Longbow only, N scope cycles a feel at
 // quality low: the jump of a scoped round and the blink frames at the game's own frame rate.
 // Never port 3000 (the live game). Opens a visible window for about two minutes. Needs ffmpeg.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +33,7 @@ const cycles = Number(arg('measure', 0)) || 0;
 const video = cycles === 0;
 mkdirSync(out, { recursive: true });
 
-const server = await startServer({ port, distDir: resolve(root, 'dist'), quiet: true, accounts: null, host: '127.0.0.1' });
+const server = await bootToolServer({ port, distDir: resolve(root, 'dist') });
 const browser = await chromium.launch({
   executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: false,

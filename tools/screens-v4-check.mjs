@@ -10,6 +10,7 @@
 // budgets: Home to a match 1, the Debrief to the next match 1, RESUME 1). --input picks how a player
 // presses: the mouse (real clicks), the keys (Enter / arrows / Esc) or a pad (core/input.js's way: the
 // d-pad and B as keydowns on the focused control, A as a click of it). Exits 1 on any failure.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -46,7 +47,7 @@ for (const dir of [VIDEO, SHOTS]) if (dir) mkdirSync(dir, { recursive: true });
 
 const data = mkdtempSync(join(tmpdir(), 'unkneel-v4-check-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: data }, dataDir: data });
-const server = await startServer({ port: PORT, distDir: resolve(ROOT, 'dist'), quiet: true, accounts, host: '127.0.0.1' });
+const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist'), accounts: accounts });
 const browser = await chromium.launch({
   executablePath,
   headless: !HEADED,

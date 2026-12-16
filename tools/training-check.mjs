@@ -14,6 +14,7 @@
 // --no-training leaves Training out of the loop (Home -> PLAY -> match -> Home): the memory a page grows
 // by without it. --no-match leaves the match out (Home -> Training -> Home): every loop on the same
 // world, so any growth is Training's own. Exits 1 on any failed check. Waits while anyone plays on :3000.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -67,7 +68,7 @@ for (let waited = 0; liveBusy(); waited++) {
   await sleep(10000);
 }
 
-const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts: null, host: '127.0.0.1' });
+const server = await bootToolServer({ port: PORT, distDir: DIST });
 const browser = await chromium.launch({
   executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   headless: !HEADED,

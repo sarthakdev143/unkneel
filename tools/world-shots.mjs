@@ -14,6 +14,7 @@
 //
 // Headless Chrome with the GPU (AGENTS.md rule 8), or as tools/lib/chrome.mjs says (CHROME, UNKNEEL_GL=swiftshader
 // on a GitHub runner). Never port 3000 (the live game).
+import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,7 +44,7 @@ async function shoot(overrides = {}) {
   const hashes = {};
   const MAPS = String(arg('maps', 'drydock,sandhaven,railyard')).split(',');
   mkdirSync(OUT, { recursive: true });
-  const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts: null, host: '127.0.0.1' });
+  const server = await bootToolServer({ port: PORT, distDir: DIST });
   const browser = await chromium.launch(LAUNCH);
   try {
     for (const map of MAPS) {

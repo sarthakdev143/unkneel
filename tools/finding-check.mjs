@@ -19,6 +19,7 @@
 //   - the X has the focus; the sub-line names the mode;
 //   - the X brings PLAY back, where it was, and the focus to PLAY.
 // Then one real PLAY (the hold lifted) still lands in a match, in the chosen mode. Exits 1 on any failure.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -52,7 +53,7 @@ const check = (name, ok, detail = '') => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-const server = await startServer({ port: PORT, distDir: resolve(ROOT, 'dist'), quiet: true, accounts: null, host: '127.0.0.1' });
+const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist') });
 const rooms = server.rooms;
 const realQuickPlay = rooms.quickPlay;
 /** Hold every Quick Play (no answer: FINDING MATCH stays), or let them through. */

@@ -19,6 +19,7 @@
 // preview.mp4 (the phases cut to 30-45 s, 40 ms sound fades at the joins), events.json and summary.json.
 //   npx vite build && node tools/medals-check.mjs --port=3164 [--dist=dist] [--out=<dir>] [--quality=medium]
 // Never port 3000 (the live game) or 3100 (the owner's preview).
+import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,7 +42,7 @@ const { startServer } = await import('../server/index.js');
 const { BUTTON, MEDAL, DEFAULT_SCORE_LIMIT, medalIds } = await import('../shared/constants.js');
 const { chromium } = require('playwright-core');
 
-const server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1' });
+const server = await bootToolServer({ port, distDir: distDir });
 const browser = await chromium.launch({
   executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: false,

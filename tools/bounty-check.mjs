@@ -8,6 +8,7 @@
 //   npx vite build && node tools/bounty-check.mjs [--port=3172] [--dist=dist] [--out=<dir>] [--quality=low] [--views=1280x720,907x510] [--headed]
 // CI (a runner, software WebGL): CHROME=/usr/bin/google-chrome UNKNEEL_GL=swiftshader node tools/bounty-check.mjs --out=ci-out
 // Never port 3000 (the live game) or 3100 (the owner's preview).
+import { bootToolServer } from './lib/bootServer.mjs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -32,7 +33,7 @@ const { PHASE } = await import('../shared/constants.js');
 const { noteStreak, refreshBounty } = await import('../server/bounty.js');
 const { killPlayer } = await import('../server/scoring.js');
 
-const server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1' });
+const server = await bootToolServer({ port, distDir: distDir });
 const browser = await chromium.launch({ executablePath: chromePath(), headless: !args.includes('--headed'), args: [...glArgs(), '--autoplay-policy=no-user-gesture-required'] });
 const [W0, H0] = views[0];
 const context = await browser.newContext({ viewport: { width: W0, height: H0 } });

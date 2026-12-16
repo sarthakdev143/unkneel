@@ -7,6 +7,7 @@
 //       [--quality high] [--size 1600x900] [--port 3163] [--settle 4500]
 //
 // The poses file: { "<name>": [x, y, z, lookX, lookY, lookZ], ... } (world metres, y the eye). Never port 3000.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +35,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 mkdirSync(OUT, { recursive: true });
 const { startServer } = await import('../server/index.js');
-const server = await startServer({ port: PORT, distDir: join(root, 'dist'), quiet: true, accounts: null, host: '127.0.0.1' });
+const server = await bootToolServer({ port: PORT, distDir: join(root, 'dist') });
 const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: glArgs() });
 let failed = false;
 try {

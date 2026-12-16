@@ -5,6 +5,7 @@
 // context sending one X-Forwarded-For (the address the server counts), never port 3000 or 3100.
 //   npx vite build && node tools/onboarding-crowd-check.mjs [--port 3161] [--headless] [--shots <dir>]
 // Exits 1 on any failure.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,7 +37,7 @@ const check = (name, ok, detail = '') => {
 mkdirSync(SHOTS, { recursive: true });
 const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-crowd-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
-const server = await startServer({ port: PORT, distDir: resolve(ROOT, 'dist'), quiet: true, accounts, host: '127.0.0.1', trustProxy: '1' });
+const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist'), accounts: accounts, trustProxy: '1' });
 const rooms = server.rooms;
 const browser = await chromium.launch({ executablePath, headless: HEADLESS, args: [...(HEADLESS ? ['--headless=new'] : []), '--use-angle=d3d11', '--enable-gpu', '--mute-audio'] });
 const errors = [];

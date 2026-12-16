@@ -10,6 +10,7 @@
 //             target has gone from where the camera was put by the time its look is drawn, and a slow
 //             section outlasts the server's idle kick (IDLE_KICK_MS) and the match's clock (its time limit is held off)
 //   --strict  a section that looked at no body fails (never a pass on nothing looked at)
+import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -47,7 +48,7 @@ const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-bodies-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
 // A software WebGL runner can spend seconds on one frame under load; a picture is not a game assertion.
 const SHOT_TIMEOUT = process.env.UNKNEEL_GL === 'swiftshader' ? 240000 : 30000;
-const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts, host: '127.0.0.1' });
+const server = await bootToolServer({ port: PORT, distDir: DIST, accounts: accounts });
 const browser = await chromium.launch({
   executablePath: chromePath(),
   headless: !HEADED,

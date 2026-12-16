@@ -30,6 +30,7 @@
 //        [--only gun,knife,...,potm] [--view 1280x720] [--video <file.mp4>] [--headed] [--seed <n>]
 // The server's rooms draw with a seeded dice (--seed <n>, the server's own dice without it): the same match
 // is staged every time, so two builds are compared on the same clip and a run repeats for the same pictures.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -89,7 +90,7 @@ setServerClock(() => (stepped ? vt : performance.now()));
 
 const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-killcam-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
-const server = await startServer({ port: PORT, distDir: DIST, quiet: true, accounts, host: '127.0.0.1' });
+const server = await bootToolServer({ port: PORT, distDir: DIST, accounts: accounts });
 // The room manager's own dice, seeded (--seed): the room code, the bot names and the match's seed
 // (room.js) come from it, so the same seed stages the same match every run. That is what makes the
 // frame-cost comparison an A/B: two builds draw the same clip, so a difference in the cost is the

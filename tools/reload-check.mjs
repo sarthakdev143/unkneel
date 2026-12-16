@@ -16,6 +16,7 @@
 //   node tools/reload-check.mjs --third --port=3171 [--dist=dist] [--out=<dir>]
 //   node tools/reload-check.mjs --measure --port=3171 --quality=low [--rounds=3] [--dist=dist] [--out=<dir>]
 //   node tools/reload-check.mjs --sbs <before dir> <after dir> --out=<dir>    (side-by-side MP4s only)
+import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -83,7 +84,7 @@ const { startServer } = await import('../server/index.js');
 const { BUTTON, RELOAD } = await import('../shared/constants.js');
 const { WEAPONS } = await import('../shared/weapons.js');
 const { chromium } = require('playwright-core');
-const server = await startServer({ port, distDir, quiet: true, accounts: null, host: '127.0.0.1' });
+const server = await bootToolServer({ port, distDir: distDir });
 const VIEW = { width: 1280, height: 720 };
 
 function encodeList(frames, dir, mp4) {

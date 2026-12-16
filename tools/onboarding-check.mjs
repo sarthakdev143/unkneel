@@ -10,6 +10,7 @@
 // match ended (also from here)
 // -> the Debrief's line (by the kills) -> Home's Training line -> a second PLAY that is not guided.
 // Exits 1 on any failure.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -44,7 +45,7 @@ mkdirSync(SHOTS, { recursive: true });
 
 const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-onboarding-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
-const server = await startServer({ port: PORT, distDir: resolve(ROOT, 'dist'), quiet: true, accounts, host: '127.0.0.1' });
+const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist'), accounts: accounts });
 const rooms = server.rooms;
 const browser = await chromium.launch({
   executablePath,

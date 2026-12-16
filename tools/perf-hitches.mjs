@@ -12,6 +12,7 @@
 //   boot         boot to Home with the menu's backdrop world built
 // Needs a running build (PORT=31xx npm run play; never 3000, the live game) except for session. Its own
 // browser profile: nothing of the player's.
+import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +29,7 @@ let server = null;
 if (scenario === 'session') {
   const { startServer } = await import('../server/index.js');
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  server = await startServer({ port, distDir: resolve(root, 'dist'), quiet: true, accounts: null, host: '127.0.0.1' });
+  server = await bootToolServer({ port, distDir: resolve(root, 'dist') });
 }
 const base = server ? `http://127.0.0.1:${port}` : args.find((a) => /^https?:/.test(a)) || 'http://localhost:3141';
 const headed = args.includes('--headed');

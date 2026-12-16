@@ -3,6 +3,7 @@
 // this process (a fresh public room every run); headless Chrome with the GPU.
 //   node tools/perf-play.mjs [--port=3146] [--pick=ultra|none] [--dist=<dir>] [--profile]
 // Never port 3000 (the live game).
+import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +20,7 @@ const dist = opt('dist', '');
 const profiling = args.includes('--profile');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const server = await startServer({ port, distDir: dist ? resolve(dist) : resolve(root, 'dist'), quiet: true, accounts: null, host: '127.0.0.1' });
+const server = await bootToolServer({ port, distDir: dist ? resolve(dist) : resolve(root, 'dist') });
 const browser = await chromium.launch({ executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11', '--enable-gpu'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
