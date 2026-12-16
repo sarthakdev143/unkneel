@@ -140,6 +140,27 @@ test('prune: never-played guest rows older than GUEST_PRUNE_DAYS and challenge r
   assert.deepEqual(t.accounts.maintain(), { guests: 0, challenges: 0 }, 'nothing twice');
 });
 
+test('prune boundary: GUEST_PRUNE_DAYS is 30; a 29-day never-played guest survives and a 31-day one goes; a guest that played is never pruned however old (I1)', async () => {
+  assert.equal(GUEST_PRUNE_DAYS, 30, 'a guest gets a month, not a week');
+  const t = await testAccounts();
+  const now = t.clock.now;
+  const young = t.store.createGuest('5'.repeat(32), now - 29 * DAY);
+  const aged = t.store.createGuest('6'.repeat(32), now - 31 * DAY);
+  const longAgo = now - 400 * DAY;
+  // Any progress at all (a match, XP or held XP) keeps the row, however old it is.
+  const played = t.store.createGuest('7'.repeat(32), longAgo);
+  t.store.updateProfile(played.id, { matches: 1 });
+  const earned = t.store.createGuest('8'.repeat(32), longAgo);
+  t.store.updateProfile(earned.id, { xp: 1 });
+  const held = t.store.createGuest('9'.repeat(32), longAgo);
+  t.store.updateProfile(held.id, { heldXp: 1 });
+  const out = t.accounts.maintain();
+  assert.equal(out.guests, 1);
+  assert.equal(t.store.getProfile(aged.id), null, 'the 31-day never-played guest is gone');
+  for (const r of [young, played, earned, held]) assert.ok(t.store.getProfile(r.id), r.guestId);
+  assert.deepEqual(t.accounts.maintain(), { guests: 0, challenges: 0 }, 'nothing twice');
+});
+
 test('signInGoogle: creates the account (no access clock: lean_until stays 0), merges the guest (xp + heldXp, stats, weapon kills) exactly once, and returns a verifiable session', async () => {
   const t = await testAccounts();
   const g = fakeConn();

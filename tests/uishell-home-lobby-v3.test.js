@@ -486,6 +486,38 @@ test('home v4: eight things: the logo, the chip and the gear, PLAY (the one fill
   });
 });
 
+// Guest prune honesty (critique 7.2): a guest whose play is worth keeping is told where it lives, and
+// that signing in keeps it everywhere. A fresh guest (nothing earned), an account and a degraded view
+// (nothing is saved at all) are not told this.
+test('home v4: a guest with progress gets one warning line under the grid; a fresh guest, an account and a degraded view get none', opts, async () => {
+  const stats = { matches: 3, wins: 1, kills: 9, deaths: 7, assists: 2, headshots: 1, shots: 90, hits: 30, favWeapon: 'kr7' };
+  const played = { ...GUEST, xp: 2400, heldXp: 0, stats, degraded: false };
+  const withSignin = (profile, google = 'client-id.apps.googleusercontent.com') => homeV4({ profile, config: { google, support: '' } });
+  await withScreen(withSignin(played), ({ screen }) => {
+    assert.match(visibleText(screen.el), /Guest progress lives on this device — sign in to keep it everywhere/);
+  });
+  await withScreen(withSignin({ ...played, xp: 0, stats: { ...stats, matches: 1 } }), ({ screen }) => {
+    assert.match(visibleText(screen.el), /Guest progress lives on this device — sign in to keep it everywhere/, 'a match alone is progress worth keeping');
+  });
+  await withScreen(withSignin({ ...played, xp: 0, stats: { ...stats, matches: 0 }, heldXp: 600 }), ({ screen }) => {
+    assert.match(visibleText(screen.el), /Guest progress lives on this device — sign in to keep it everywhere/, 'so is held XP');
+  });
+  await withScreen(withSignin(played, ''), ({ screen }) => {
+    const words = visibleText(screen.el);
+    assert.match(words, /Guest progress lives on this device/);
+    assert.doesNotMatch(words, /sign in/, 'sign-in is not set up: never offers it');
+  });
+  await withScreen(withSignin(GUEST), ({ screen }) => {
+    assert.doesNotMatch(visibleText(screen.el), /Guest progress/, 'a fresh guest has nothing to lose yet');
+  });
+  await withScreen(withSignin({ ...played, kind: 'account' }), ({ screen }) => {
+    assert.doesNotMatch(visibleText(screen.el), /Guest progress/, 'an account is kept by the server');
+  });
+  await withScreen(withSignin({ ...played, degraded: true }), ({ screen }) => {
+    assert.doesNotMatch(visibleText(screen.el), /Guest progress/, 'a degraded view keeps nothing: never promises the device keeps it');
+  });
+});
+
 // firstrun-1: "Your screen is at 40 Hz…" was a toast low in the middle, over the Training tile, in the
 // first 10 s, every week (the owner's screen is 40 Hz). Now a quiet line of Home's own under the profile chip.
 test('home v4: a 40 Hz screen gets one plain line under the profile chip, once ever; no toast over the tiles', opts, async () => {
@@ -1322,6 +1354,45 @@ test('home v4: the chip wears the equipped player card, a guest\'s as an account
   await withScreen(homeV4({ profile: null }), ({ screen }) => {
     assert.ok(avatar(screen).classList.contains('is-guest'), 'no profile yet: the glyph');
   });
+});
+
+test('home: a tier promotion shows one "Promoted: <Tier>" line once; first sight, degraded and null profiles are silent', opts, async () => {
+  const saved = globalThis.localStorage;
+  const store = new Map();
+  try {
+    globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+    const profile = { ...GUEST, tier: 'Regular', nextTier: 'Veteran' };
+    await withScreen(homeV4({ profile }), ({ screen, events }) => {
+      const line = one(screen.el, 'sh-home__promote');
+      assert.ok(line, 'the promotion line exists near the pull line');
+      assert.ok(line.classList.contains('is-hidden'), 'first sight ever: no line');
+      assert.equal(store.get('bl.lastTier'), 'Regular', 'first sight is remembered silently');
+      Object.assign(profile, { tier: 'Veteran', nextTier: 'Apex' });
+      events.emit(EV.PROFILE, { profile });
+      assert.equal(line.classList.contains('is-hidden'), false, 'a higher tier: the line shows');
+      assert.equal(textOf(line), 'Promoted: Veteran', 'the tier name exactly as the chip shows it');
+      assert.equal(store.get('bl.lastTier'), 'Veteran', 'the new tier is remembered at once');
+      events.emit(EV.PROFILE, { profile });
+      assert.equal(all(screen.el, 'sh-home__promote').length, 1, 'one line, never a second');
+      assert.equal(textOf(line), 'Promoted: Veteran');
+      Object.assign(profile, { tier: 'Apex', nextTier: null, degraded: true });
+      events.emit(EV.PROFILE, { profile });
+      assert.equal(store.get('bl.lastTier'), 'Veteran', 'degraded: nothing persisted');
+      assert.equal(textOf(line), 'Promoted: Veteran', 'degraded: no new line');
+      Object.assign(profile, { degraded: false, tier: 'Regular', nextTier: 'Veteran' });
+      events.emit(EV.PROFILE, { profile });
+      assert.equal(store.get('bl.lastTier'), 'Regular', 'a demotion is remembered');
+      assert.ok(line.classList.contains('is-hidden'), 'a demotion shows no line');
+    });
+    const savedTier = store.get('bl.lastTier');
+    await withScreen(homeV4({ profile: null }), ({ screen }) => {
+      const line = one(screen.el, 'sh-home__promote');
+      assert.ok(line.classList.contains('is-hidden'), 'no profile: no line');
+      assert.equal(store.get('bl.lastTier'), savedTier, 'no profile: nothing persisted');
+    });
+  } finally {
+    globalThis.localStorage = saved;
+  }
 });
 
 test('home chip (firstrun-2): the avatar is always the profile glyph on its card, never a letter (an "O" read as a zero; a letter beside a glyph made named players look like guests), and the level says LV', opts, async () => {

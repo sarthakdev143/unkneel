@@ -12,6 +12,9 @@
 //     PRIVATE ROOM (create, or join with a code, in one panel) and TRAINING (the firing range);
 //   - under the profile chip, one quiet line: the next unlock, "1,240 XP to Crimson camo", on a small
 //     bar (progression: the "one more match" pull);
+//   - a guest that has played (any match, XP or held XP) gets one quiet line under the grid: where
+//     a guest's progress lives, and to sign in to keep it everywhere when Google sign-in is set up
+//     (guest prune honesty; it reads only ProfileView fields, no wire change);
 //   - a status line, only when something is wrong (no server, reconnecting, offline);
 //   - "Update available · Refresh" under it, only when the server serves a newer client than this
 //     tab runs (updateLine.js);
@@ -58,6 +61,10 @@ export const WORDMARK_URL = `${BASE}brand/wordmark.svg`;
 const REFRESH_SAMPLES = 90;
 const REFRESH_DELAY_MS = 6000;
 const REFRESH_HINT_KEY = 'bl.refreshHintShown';
+/** The last skill tier Home saw (the same browser store style), so a promotion is said once. */
+const TIER_KEY = 'bl.lastTier';
+/** The server's tier order (`SKILL_TIERS`, server/accounts/rating.js); the label itself comes from the profile. */
+const TIER_ORDER = ['Recruit', 'Rising', 'Regular', 'Veteran', 'Apex'];
 /**
  * What PLAY does, in one line inside it, under its mode's tag (the card's corner): PLAY is the mode the
  * player chose (CONTRACT 6.4, 9.12; the server's PLAY pool). The corner names PLAY's own mode.
@@ -260,8 +267,11 @@ export function createMenuScreen(ctx, shell) {
   const updateLine = createUpdateLine(ctx, 'sh-home__update');
   // After a rough first match: one quiet line under the grid, once (onboarding.js).
   const trainingHint = h('p.sh-home__hint.is-hidden', { text: TRAINING_LINE });
+  // A guest whose play is worth keeping: where it lives, and to sign in to keep it everywhere
+  // (guest prune honesty; ProfileView already says kind, xp, heldXp and stats.matches).
+  const guestNote = h('p.sh-home__hint.sh-home__guest.is-hidden');
 
-  const main = h('section.sh-home__main.sh-block', { style: '--sh-i: 1', 'aria-label': 'Main menu' }, [status, updateLine.el, playWrap, tiles, squadChip, trainingHint]);
+  const main = h('section.sh-home__main.sh-block', { style: '--sh-i: 1', 'aria-label': 'Main menu' }, [status, updateLine.el, playWrap, tiles, squadChip, trainingHint, guestNote]);
 
   // ------------------------------------------------------ the corner ---
   // The avatar: the profile glyph (avatarMark, as Profile and the lobby: never a letter, firstrun-2) on the
@@ -281,15 +291,43 @@ export function createMenuScreen(ctx, shell) {
   // A 40 Hz screen's one line (checkRefresh), under the chip: it covers nothing (firstrun-1: a toast sat on Training).
   const screenNote = h('p.sh-home__screen', { role: 'status', text: REFRESH_HINT });
   screenNote.hidden = true;
+  // A tier crossed since Home last saw the profile: one line by the pull line (localStorage TIER_KEY).
+  const promoteLine = h('p.sh-home__screen.sh-home__promote.is-hidden', { role: 'status' });
   // The next unlock (progression): "1,240 XP to Crimson camo" on a small bar, under the chip.
   const pullText = h('span.sh-home__pulltext');
   const pullFill = h('i.sh-home__pullfill');
   const pullBar = h('span.sh-home__pullbar', { 'aria-hidden': 'true' }, [pullFill]);
   const pull = h('p.sh-home__pull.is-hidden', null, [pullText, pullBar]);
   let pullKey = '';
-  const corner = h('div.sh-home__corner.sh-block', { style: '--sh-i: 0' }, [profileBtn, gear, pull, screenNote]);
+  let guestKey = '';
+  const corner = h('div.sh-home__corner.sh-block', { style: '--sh-i: 0' }, [profileBtn, gear, pull, screenNote, promoteLine]);
   let cardId = 'card_basic';
   let chipKey = '';
+
+  function noteTier(profile) {
+    const tier = profile && !profile.degraded && typeof profile.tier === 'string' ? profile.tier : '';
+    if (!tier) return;
+    let seen = '';
+    try {
+      seen = localStorage.getItem(TIER_KEY) || '';
+    } catch {
+      // No storage: every profile reads as first sight, so nothing is announced.
+    }
+    if (seen === tier) return;
+    try {
+      localStorage.setItem(TIER_KEY, tier);
+    } catch {
+      // As above: the line still shows this visit when a previous tier was remembered.
+    }
+    const before = TIER_ORDER.indexOf(seen);
+    const after = TIER_ORDER.indexOf(tier);
+    if (before >= 0 && after > before) {
+      setText(promoteLine, `Promoted: ${tier}`);
+      setClass(promoteLine, 'is-hidden', false);
+    } else {
+      setClass(promoteLine, 'is-hidden', true);
+    }
+  }
 
   function paintChip(profile) {
     const name = currentName();
@@ -384,6 +422,7 @@ export function createMenuScreen(ctx, shell) {
   function paintAccount() {
     const profile = ctx.game?.getProfile?.() || null;
     paintChip(profile);
+    noteTier(profile);
     const t = dailyTile(profile, Date.now());
     const dk = t ? `${t.fills.map((f) => f.toFixed(3)).join(',')}|${t.done.join(',')}|${t.line}` : '';
     if (dk !== dayKey) {
@@ -411,6 +450,16 @@ export function createMenuScreen(ctx, shell) {
       setClass(pullBar, 'is-hidden', !p);
       if (pullLine) setText(pullText, pullLine);
       if (p) pullFill.style.transform = `scaleX(${p.fraction.toFixed(3)})`;
+    }
+    // A guest's play lives on this device only until sign-in: say so once it has earned something
+    // (a match, XP or held XP), and tell it to sign in only where sign-in is set up.
+    const keep = !!profile && profile.kind === 'guest' && !profile.degraded && ((profile.xp || 0) > 0 || (profile.heldXp || 0) > 0 || (profile.stats?.matches || 0) > 0);
+    const signin = !!(ctx.game?.getAccountConfig?.()?.google);
+    const guestLine = keep ? (signin ? 'Guest progress lives on this device — sign in to keep it everywhere' : 'Guest progress lives on this device') : '';
+    if (guestLine !== guestKey) {
+      guestKey = guestLine;
+      setClass(guestNote, 'is-hidden', !guestLine);
+      if (guestLine) setText(guestNote, guestLine);
     }
   }
 
