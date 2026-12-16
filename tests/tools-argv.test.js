@@ -1,7 +1,7 @@
 // tools/lib/argv.mjs (Tier 5.6): the one --flag[=value] parser every tool shared by copy.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFlags } from '../tools/lib/argv.mjs';
+import { parseFlags, flagEq, flag } from '../tools/lib/argv.mjs';
 
 test('argv: --key and --key=value parse as the inline copies did; positionals are ignored', () => {
   assert.deepEqual(parseFlags(['--url=http://x', '--quiet', 'pos', '--n=4']), { url: 'http://x', quiet: true, n: '4' });
@@ -14,4 +14,19 @@ test('argv: --key and --key=value parse as the inline copies did; positionals ar
 
 test('argv: an explicit argv is honoured (shot.mjs parses its own args array)', () => {
   assert.deepEqual(parseFlags(['--wait=5', 'http://x/y.png']), { wait: '5' });
+});
+
+test('argv: flagEq reads --name=value only, with the default when absent or bare', () => {
+  assert.equal(flagEq(['--out=a', '--x=1'], 'out', 'd'), 'a');
+  assert.equal(flagEq(['--out='], 'out', 'd'), '', 'an empty value is a value');
+  assert.equal(flagEq(['--out'], 'out', 'd'), 'd', 'bare --out is not --out=');
+  assert.equal(flagEq(['--outx=1'], 'out', 'd'), 'd', 'a longer flag does not match');
+  assert.equal(flagEq([], 'out', 'd'), 'd');
+});
+
+test('argv: flag reads the space form --name value, with the fallback when absent', () => {
+  assert.equal(flag(['--out', 'dir'], 'out', 'd'), 'dir');
+  assert.equal(flag(['--outx', 'dir'], 'out', 'd'), 'd', 'a longer flag does not match');
+  assert.equal(flag([], 'out', 'd'), 'd');
+  assert.equal(flag(['--other', 'x'], 'out', 'd'), 'd');
 });
