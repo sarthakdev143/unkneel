@@ -6599,7 +6599,7 @@ order 1000 (after every other opaque object, before the sky dome) on every prese
 |---|---|---|---|
 | static world, ramps, opening trim | environment | yes | yes |
 | props (except the two rows below) | environment | yes | yes |
-| alpha-card foliage (bush, palm crowns, awnings / cloth with `sway`) and small or low props (largest size under 0.75 m; under 0.5 m tall; or under 1 m across and 0.75 m tall — their contact decals ground them) | environment | no | yes |
+| alpha-card foliage (bush, palm crowns, awnings / cloth with `sway`), small or low props (largest size under 0.75 m; under 0.5 m tall; or under 1 m across and 0.75 m tall — their contact decals ground them), and kit glass props (`kit_window`, `kit_shopfront`, `kit_door_glass`: glazed units seated in wall openings, the wall around them casts) | environment | no | yes |
 | static decals, water, backdrop, cables, light fixtures | environment | no | decals and water: yes; others: no |
 | soldiers, their held weapons, corpses, grenades in flight | characters | yes | yes |
 | blob contact shadows (one soft disc under every soldier and zombie rig, `blobShadow.js`) | characters | no | no |

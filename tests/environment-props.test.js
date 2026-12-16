@@ -75,9 +75,13 @@ test('shadow casting: props under 0.75 m and flush props cast nothing, a barrel 
   // Low: an ammo crate is 0.4 m tall; cardboard boxes are under 1 m across and 0.75 m tall.
   assert.equal(casters('ammo_crate'), 0, 'ammo_crate (0.4 m tall) casts no shadow');
   assert.equal(casters('cardboard_boxes'), 0, 'cardboard_boxes (0.9 m across, 0.7 m tall) casts no shadow');
+  // Kit glass: glazed units seated in wall openings cast nothing (the wall around them
+  // casts); as one atlas mesh per prop, the glass would otherwise block the window light.
+  for (const id of ['kit_window', 'kit_shopfront', 'kit_door_glass']) assert.equal(casters(id), 0, `${id} (kit glass) casts no shadow`);
   // Controls: a 0.9 m barrel and a wide sack pile (1.4 m across, 0.7 m tall) are real casters.
   assert.ok(casters('barrel') > 0, 'barrel (0.9 m) still casts');
   assert.ok(casters('sack_pile') > 0, 'sack_pile (1.4 m across) still casts');
+  assert.ok(casters('kit_car') > 0, 'kit_car (a kit prop with a solid surface) still casts');
   env.dispose();
 });
 

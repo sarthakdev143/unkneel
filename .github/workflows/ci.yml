@@ -134,12 +134,12 @@ jobs:
             run: node tools/analytics-check.mjs --port 3166
           # CONTRACT 9.4 draw budgets at preset high (Tier 6.2): bench-gpu samples the real
           # engine counters and fails on any breach. Locally measured 2026-12-16: drydock
-          # shadow 342,155 tris, sandhaven 331,093 (both under 350k after the small/low-prop
-          # caster rule). Cordon still breaches (383,856 — kit_window casters; its leg joins
-          # after that audit). Counts are viewport-independent, hence the small size.
+          # shadow 342,155 tris, sandhaven 331,093, cordon 329,932 (all under 350k after the
+          # small/low-prop caster rule and kit glass no longer casting). Counts are
+          # viewport-independent, hence the small size.
           - check: budgets
             group: budgets
-            run: node tools/bench-gpu.mjs --boot=3199 --maps=drydock,sandhaven --quality=high --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450
+            run: node tools/bench-gpu.mjs --boot=3199 --maps=drydock,sandhaven,cordon --quality=high --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450
     name: browser (${{ matrix.check }})
     defaults:
       run:

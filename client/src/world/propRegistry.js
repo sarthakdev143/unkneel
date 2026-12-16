@@ -85,7 +85,11 @@ export function createPropRegistry(env) {
     if (!geometry) return null;
     return {
       build: (kit) => {
-        kit.mesh(kit.custom(pack.material, `kit:${pack.kit}:${pack.lod}`), geometry, { uvShift: [0, 0] });
+        // Kit glass (windows, shopfronts, glazed doors) casts no shadow, as file-prop glass
+        // does not: one atlas mesh per prop cannot separate pane from frame, and the wall
+        // around the opening casts anyway (CONTRACT 9.4 shadow table).
+        const glass = PROPS[id].surface === 'glass';
+        kit.mesh(kit.custom(pack.material, `kit:${pack.kit}:${pack.lod}`, glass ? { shadow: false } : {}), geometry, { uvShift: [0, 0] });
       },
       meta: {},
       prepare: null,
