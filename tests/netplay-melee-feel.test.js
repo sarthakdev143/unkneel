@@ -1,10 +1,8 @@
 // The local knife strike's own prediction (CONTRACT 7.6, 9.8): the shared meleeTarget against the
-// interpolated remote players, else the world, so the hit-stop and the camera kick land on the
-// strike frame instead of a round trip later; the server's answer kicks only when the
-// prediction did not, and only while the swing is still on. The kick and the nudge are the Old
-// knife's (Training's K): these tests run with it on. The New knife's camera (no kick, no nudge, an
-// arc) is at the end.
-import test, { before, after } from 'node:test';
+// interpolated remote players, else the world, so the hit-stop lands on the strike frame instead
+// of a round trip later. The camera takes no kick and no nudge from a hit or its confirmation —
+// each swing only turns the head a little with the blade's arc at its start (onStart).
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MapBuilder } from '../shared/maps/builder.js';
 import { createWorld } from '../shared/sim/world.js';
@@ -12,18 +10,14 @@ import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
 import { HIT_KIND, MELEE_KIND, KNIFE_SLOT, PFLAG, PHASE } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
 import { eyeHeight } from '../shared/pose.js';
-import { createMeleeFeel, knifeKickYaw, knifeSwingNudge, SWING_NUDGE_MAX } from '../client/src/game/meleeFeel.js';
+import { createMeleeFeel } from '../client/src/game/meleeFeel.js';
 import { createKnifeChain, KNIFE_FOREHAND, KNIFE_BACKHAND, CHAIN_WINDOW } from '../client/src/game/knifeChain.js';
 import { DT } from '../shared/constants.js';
-import { setKnifeStyle, KNIFE_OLD, KNIFE_NEW } from '../client/src/core/knifeStyle.js';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-
-before(() => setKnifeStyle(KNIFE_OLD));
-after(() => setKnifeStyle(KNIFE_NEW));
 
 /** A pad with a wall 1 m to the east (+X) of the origin. */
 function pad() {
@@ -43,36 +37,34 @@ function game(views, yaw = 0, kind = MELEE_KIND.SLASH) {
   cur.meleeKind = kind;
   const p = meleeParams(kind);
   cur.meleeTimer = p.cooldown - p.strikeDelay;
-  const kicks = [];
-  const nudges = [];
+  const arcs = [];
   const g = {
     phase: PHASE.LIVE,
     ctx: { world: pad() },
     remotes: { views },
-    rig: { feel: { kick: (pitch, yawDeg) => kicks.push([pitch, yawDeg]), swing: (rollDeg, yawDeg, pitchDeg) => nudges.push([rollDeg, yawDeg, pitchDeg]) }, getMode: () => 'first' },
+    rig: { feel: { arc: (roll, yawDeg, slash) => arcs.push([roll, yawDeg, slash]) }, getMode: () => 'first' },
     local: { cur, hasEntity: () => true },
   };
-  return { g, cur, kicks, nudges, feel: createMeleeFeel(g) };
+  return { g, cur, arcs, feel: createMeleeFeel(g) };
 }
 const body = (x, z, more = {}) => ({ id: 2, alive: true, enemy: true, x, y: 0, z, flags: PFLAG.ALIVE, ...more });
 
-test('melee feel: a body in reach is a predicted hit that kicks once; the confirmation adds nothing', () => {
+test('melee feel: a body in reach is a predicted hit; the confirmation adds nothing to the camera', () => {
   // Facing -Z (yaw 0): an enemy 1.2 m ahead.
-  const { cur, kicks, feel } = game([body(0, -1.2)]);
-  feel.onStart();
+  const { cur, arcs, feel } = game([body(0, -1.2)]);
+  feel.onStart(cur);
+  assert.equal(arcs.length, 1, 'the swing start turns the head with the arc');
   assert.equal(feel.onStrike(cur), HIT_KIND.PLAYER);
   assert.equal(feel.strikeSurface(), '', 'a body is no surface');
-  assert.deepEqual(kicks, [[1.2, knifeKickYaw(MELEE_KIND.SLASH, true, KNIFE_FOREHAND)]]);
   feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
-  assert.equal(kicks.length, 1, 'the server agreeing does not kick again');
+  assert.equal(arcs.length, 1, 'neither the strike nor the server\'s answer punches the camera');
 });
 
 test('melee feel: the world in reach is a predicted hit; nobody and nothing is a miss', () => {
   // Facing +X (yaw -PI/2): the wall 1 m away.
   const wall = game([], -Math.PI / 2);
-  wall.feel.onStart();
+  wall.feel.onStart(wall.cur);
   assert.equal(wall.feel.onStrike(wall.cur), HIT_KIND.WORLD);
-  assert.equal(wall.kicks.length, 1);
   assert.equal(wall.feel.strikeSurface(), 'concrete', 'the guess names what it met as the answer will (its SurfaceId)');
   // the next guess forgets it: a swing at nothing, or at a body, met no surface
   wall.cur.yaw = 0;
@@ -80,49 +72,26 @@ test('melee feel: the world in reach is a predicted hit; nobody and nothing is a
   assert.equal(wall.feel.strikeSurface(), '');
   // Facing -Z with nobody there; a teammate and a dead enemy do not count.
   const empty = game([body(0, -1.2, { enemy: false }), body(0.2, -1, { alive: false })]);
-  empty.feel.onStart();
+  empty.feel.onStart(empty.cur);
   assert.equal(empty.feel.onStrike(empty.cur), HIT_KIND.NONE);
-  assert.equal(empty.kicks.length, 0, 'a miss kicks nothing');
   // Out of reach.
   const far = game([body(0, -4)]);
-  far.feel.onStart();
+  far.feel.onStart(far.cur);
   assert.equal(far.feel.onStrike(far.cur), HIT_KIND.NONE);
 });
 
 test('melee feel: like the server, a spawn-protected enemy cannot be hit, and nothing can once the match is over', () => {
   const prot = game([body(0, -1.2, { flags: PFLAG.ALIVE | PFLAG.SPAWN_PROT })]);
-  prot.feel.onStart();
+  prot.feel.onStart(prot.cur);
   assert.equal(prot.feel.onStrike(prot.cur), HIT_KIND.NONE, 'spawn protection');
-  assert.equal(prot.kicks.length, 0);
   const post = game([body(0, -1.2)]);
   post.g.phase = PHASE.POST;
-  post.feel.onStart();
+  post.feel.onStart(post.cur);
   assert.equal(post.feel.onStrike(post.cur), HIT_KIND.NONE, 'after the match');
   const wallAfter = game([], -Math.PI / 2);
   wallAfter.g.phase = PHASE.POST;
-  wallAfter.feel.onStart();
+  wallAfter.feel.onStart(wallAfter.cur);
   assert.equal(wallAfter.feel.onStrike(wallAfter.cur), HIT_KIND.NONE, 'not even the world');
-  assert.equal(post.kicks.length + wallAfter.kicks.length, 0);
-});
-
-test('melee feel: when the prediction missed, the server\'s hit still kicks, but only for this swing and while it is on', () => {
-  const { cur, kicks, feel } = game([]);
-  feel.onStart();
-  assert.equal(feel.onStrike(cur), HIT_KIND.NONE);
-  feel.onConfirmed({ local: true, hit: HIT_KIND.NONE, kind: MELEE_KIND.SLASH });
-  assert.equal(kicks.length, 0, 'a confirmed miss kicks nothing');
-  feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.STAB });
-  assert.equal(kicks.length, 0, 'an answer about another kind of swing is stale');
-  feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
-  assert.equal(kicks.length, 1, 'the server saw the hit the prediction missed');
-  feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
-  assert.equal(kicks.length, 1, 'once per swing');
-  // A new swing whose answer arrives after it is over: dropped.
-  feel.onStart();
-  feel.onStrike(cur);
-  cur.meleeTimer = meleeParams(MELEE_KIND.SLASH).cooldown - meleeParams(MELEE_KIND.SLASH).swingTime - 0.01;
-  feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
-  assert.equal(kicks.length, 1, 'too late to kick');
 });
 
 test('melee feel: like the server, the cone widens with the body: a crosshair on the shoulder point-blank is a hit, past the 60° cap a miss', () => {
@@ -141,37 +110,12 @@ test('melee feel: like the server, the cone widens with the body: a crosshair on
       const near = game([body(x, z)], 0, kind);
       near.feel.onStart();
       assert.equal(near.feel.onStrike(near.cur), HIT_KIND.PLAYER, `kind ${kind}: level, 0.25 m beside the axis (${side})`);
-      assert.equal(near.kicks.length, 1);
       const [fx, fz] = at(side * 62, 0.4);
       const past = game([body(fx, fz)], 0, kind);
       past.feel.onStart();
       assert.equal(past.feel.onStrike(past.cur), HIT_KIND.NONE, `kind ${kind}: 62 degrees off is past every cone (${side})`);
     }
   }
-});
-
-test('melee feel: in a held chain of slashes the answer for one never kicks the next before its own strike', () => {
-  // Every slash of a chain is the same kind, so the kind cannot tell slash N's answer from slash
-  // N + 1's. An answer is only about the swing on show once that swing has struck.
-  const { cur, kicks, feel } = game([]);
-  feel.onStart();
-  assert.equal(feel.onStrike(cur), HIT_KIND.NONE, 'slash N guesses a miss');
-  feel.onStart(); // slash N + 1 starts (FIRE held) before slash N's answer arrives
-  feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
-  assert.equal(kicks.length, 0, 'slash N\'s late hit does not kick slash N + 1');
-  // Slash N + 1's strike guesses a miss; its own answer, a hit, kicks.
-  assert.equal(feel.onStrike(cur), HIT_KIND.NONE);
-  feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
-  assert.equal(kicks.length, 1, 'its own answer does');
-});
-
-test('melee feel: the kick follows the blade', () => {
-  assert.ok(knifeKickYaw(MELEE_KIND.SLASH, true, KNIFE_FOREHAND) > 0, 'the forehand runs right to left');
-  assert.ok(knifeKickYaw(MELEE_KIND.SLASH, true, KNIFE_BACKHAND) < 0, 'the backhand left to right');
-  assert.ok(knifeKickYaw(MELEE_KIND.QUICK, true, KNIFE_FOREHAND) > 0, 'so does V with the knife out, by its side');
-  assert.ok(knifeKickYaw(MELEE_KIND.QUICK, true, KNIFE_BACKHAND) < 0);
-  assert.ok(knifeKickYaw(MELEE_KIND.QUICK, false, KNIFE_FOREHAND) < 0, 'V from a gun swings left to right');
-  assert.equal(knifeKickYaw(MELEE_KIND.STAB, true, KNIFE_FOREHAND), 0, 'a stab goes straight in');
 });
 
 test('knife chain: consecutive slashes alternate forehand and backhand; a stab, V from a gun or a pause starts over', () => {
@@ -227,45 +171,27 @@ test('knife chain: display only: no server, sim or wire file imports it, and it 
   assert.deepEqual(users, [], 'only client files know the side of a cut');
 });
 
-test('melee feel: every swing nudges the view a little the way the blade goes, hit or miss, once a swing; a hit kicks on top', () => {
-  // A miss: a nudge (roll-led, a hair of yaw, no pitch for a cut), no kick.
+test('melee feel: every swing turns the head with the arc at its start, hit or miss, once a swing; nothing punches the camera', () => {
   const miss = game([]);
   miss.feel.onStart(miss.cur);
-  assert.equal(miss.feel.onStrike(miss.cur), HIT_KIND.NONE);
-  assert.equal(miss.kicks.length, 0, 'a miss kicks nothing');
-  assert.equal(miss.nudges.length, 1, 'but the swing nudges');
-  const [roll, yaw, pitch] = miss.nudges[0];
-  assert.ok(roll > 0 && yaw > 0 && pitch === 0, `forehand: toward the left, no pitch (${miss.nudges[0]})`);
-  assert.ok(Math.abs(yaw) < Math.abs(roll), 'mostly roll: the crosshair barely moves');
-  // Calm: never more than SWING_NUDGE_MAX degrees on any axis, and well under the hit's kick.
-  for (const kind of [MELEE_KIND.SLASH, MELEE_KIND.STAB, MELEE_KIND.QUICK]) {
-    for (const side of [KNIFE_FOREHAND, KNIFE_BACKHAND]) {
-      for (const inHands of [true, false]) {
-        const n = knifeSwingNudge(kind, inHands, side);
-        for (const v of n) assert.ok(Math.abs(v) <= SWING_NUDGE_MAX, `${kind}/${side}/${inHands}: ${n}`);
-      }
-    }
-  }
-  assert.ok(SWING_NUDGE_MAX <= 1 && SWING_NUDGE_MAX < 1.2, 'calmer than the 1.2 degree kick of a hit');
-  assert.ok(knifeSwingNudge(MELEE_KIND.SLASH, true, KNIFE_BACKHAND)[0] < 0, 'the backhand rolls the other way');
-  assert.deepEqual(knifeSwingNudge(MELEE_KIND.STAB, true, KNIFE_FOREHAND).slice(0, 2), [0, 0], 'a stab goes straight in: no roll, no yaw');
-  assert.ok(knifeSwingNudge(MELEE_KIND.STAB, true, KNIFE_FOREHAND)[2] < 0, 'it dips with the thrust');
-  // A hit: the nudge and the kick.
+  assert.equal(miss.arcs.length, 1, 'one arc turn per swing');
+  assert.ok(miss.arcs[0][0] > 0 && miss.arcs[0][2] === true, `forehand: toward the left, a slash (${miss.arcs[0]})`);
+  miss.feel.onStrike(miss.cur);
+  assert.equal(miss.arcs.length, 1, 'the strike itself adds nothing');
   const hit = game([body(0, -1.2)]);
   hit.feel.onStart(hit.cur);
   hit.feel.onStrike(hit.cur);
-  assert.equal(hit.nudges.length, 1);
-  assert.equal(hit.kicks.length, 1);
+  hit.feel.onConfirmed({ local: true, hit: HIT_KIND.PLAYER, kind: MELEE_KIND.SLASH });
+  assert.equal(hit.arcs.length, 1, 'a confirmed hit adds no kick');
   // Not in first person (a free camera, a death camera): nothing.
   const free = game([]);
   free.g.rig.getMode = () => 'free';
   free.feel.onStart(free.cur);
-  free.feel.onStrike(free.cur);
-  assert.equal(free.nudges.length, 0);
+  assert.equal(free.arcs.length, 0);
 });
 
-test('melee feel: the side of the swing is the chain\'s, latched at its start; the backhand kicks back the other way', () => {
-  const { cur, kicks, nudges, feel } = game([body(0, -1.2)]);
+test('melee feel: the side of the swing is the chain\'s, latched at its start', () => {
+  const { cur, feel } = game([body(0, -1.2)]);
   cur.lastSeq = 500;
   feel.onStart(cur);
   assert.equal(feel.side(), KNIFE_FOREHAND);
@@ -274,6 +200,4 @@ test('melee feel: the side of the swing is the chain\'s, latched at its start; t
   feel.onStart(cur);
   assert.equal(feel.side(), KNIFE_BACKHAND);
   feel.onStrike(cur);
-  assert.ok(kicks[0][1] > 0 && kicks[1][1] < 0, `the kicks follow the blade (${kicks.map((k) => k[1])})`);
-  assert.ok(nudges[0][0] > 0 && nudges[1][0] < 0, 'and so do the nudges');
 });

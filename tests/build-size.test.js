@@ -85,8 +85,11 @@ after(async () => {
  *     WANTED, the progression and the two new maps): 966,526 bytes measured, plus 10% as before. The
  *     first load is not moved past its own budget by them (821,727 bytes, under the 861,307 cap): what
  *     grew is the code a player reaches only on a screen, not the boot every player pays for.
+ *     Re-baselined 2026-12-16 for Waves 2-3 (two-site Demolition, rejoin grace, spectator seats,
+ *     blob shadows): 861,446 bytes measured, plus 10% as before. The knifeOld deletion (Tier 5)
+ *     shrank only the lazy total, never the boot.
  */
-const FIRST_LOAD_GZIP = 783007;
+const FIRST_LOAD_GZIP = 861446;
 const TOTAL_GZIP = 966526;
 /**
  * The world assets (CONTRACT 9.7, 2026-11-23): not JS, not in the budgets above, and counted here.
@@ -282,17 +285,16 @@ test('Training\'s code is lazy: the offline authority and its knife lab are in t
   assert.doesNotMatch(html, /href="[^"]*\/(?:offline|knifeLab)-[\w-]+\.js"/, 'index.html preloads neither');
 });
 
-test('the knife\'s choreography is lazy: the New knife (view/knifeArc.js) and the Old one (knifeOld.js), chunks the viewmodel import()s after boot', async () => {
+test('the knife\'s choreography is lazy: the knife (view/knifeArc.js), a chunk the viewmodel import()s after boot', async () => {
   const chunk = (files, name) => files.some((f) => new RegExp(`[\\\\/]${name}-[\\w-]+\\.js$`).test(f));
   const first = await reachable(DIST, { firstLoad: true });
   const all = await initialAssets();
-  for (const name of ['knifeArc', 'knifeOld']) {
-    assert.equal(chunk(first, name), false, `${name}: not in the first load`);
-    assert.equal(chunk(all, name), true, `${name}: a chunk of its own, in the total`);
-  }
-  assert.equal(chunk(all, 'actions'), false, 'neither knife splits anything of the rig out of it');
+  assert.equal(chunk(first, 'knifeArc'), false, 'knifeArc: not in the first load');
+  assert.equal(chunk(all, 'knifeArc'), true, 'knifeArc: a chunk of its own, in the total');
+  assert.equal(chunk(all, 'knifeOld'), false, 'knifeOld: deleted (Tier 5), no chunk at all');
+  assert.equal(chunk(all, 'actions'), false, 'the knife splits nothing of the rig out of it');
   const html = await readFile(join(DIST, 'index.html'), 'utf8');
-  assert.doesNotMatch(html, /href="[^"]*\/(?:knifeArc|knifeOld)-[\w-]+\.js"/, 'index.html preloads neither');
+  assert.doesNotMatch(html, /href="[^"]*\/knifeArc-[\w-]+\.js"/, 'index.html preloads neither');
 });
 
 test('CrazyGames\' features are lazy: the game subsystem import()s them on a CrazyGames page only (CONTRACT 9.14)', async () => {

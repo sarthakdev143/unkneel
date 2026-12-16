@@ -1,11 +1,11 @@
-// The New knife's hit-stop (CONTRACT 9.8): no freeze and no snap. When a strike lands, the drawn
+// The knife's hit-stop (CONTRACT 9.8): no freeze and no snap. When a strike lands, the drawn
 // swing's clock slows from full speed to a crawl (1 - dip) over `ease` seconds, crawls for `hold`,
 // and speeds up again over `out`, every change on a smootherstep (the clock's rate is continuous and
 // so is its change); then it runs a little fast, on a smootherstep too, until it is back on the sim's
 // own clock at the swing's end. The blade bites and drags through the target instead of stopping
 // dead and jumping on, and nothing quivers. The lag is on the clock the rig draws only: the sim and
 // every timer it owns run on untouched, and nothing else waits. Pure: no allocation, no clock of its
-// own. (The Old knife's hold and quiver are knifeOld.js's.)
+// own.
 
 import { MELEE_KIND } from '../../../shared/constants.js';
 /** The New knife's hit-stop per attack: how far the clock dips (0..1) and the seconds it takes to slow, crawl and speed up again. */

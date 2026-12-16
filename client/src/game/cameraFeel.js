@@ -389,14 +389,7 @@ export function createCameraFeel() {
       kickYaw.punch(yawDeg * DEG);
     },
     /**
-     * Every knife swing of the local player at its strike, hit or miss: a small nudge the way the
-     * blade goes, on the kick's springs. Mostly `rollDeg` (left positive), which leaves the
-     * crosshair where it is; `yawDeg` (left) and `pitchDeg` (up) stay well under a degree and have
-     * settled long before the knife can strike again (meleeFeel.js knifeSwingNudge).
-     * @param {number} rollDeg @param {number} yawDeg @param {number} pitchDeg
-     */
-    /**
-     * The New knife's swing of the local player began: the head turns slightly with the blade's arc
+     * The knife's swing of the local player began: the head turns slightly with the blade's arc
      * (`rollDeg`, `yawDeg`: left positive, at the arc's most) over the swing's own time and back
      * (knifeArcEnvelope). No pitch, never a punch. A turn still showing hands over smoothly.
      * @param {number} rollDeg @param {number} yawDeg
@@ -411,6 +404,11 @@ export function createCameraFeel() {
       arcRoll = rollDeg * DEG;
       arcYaw = yawDeg * DEG;
     },
+    /**
+     * A small knife-swing nudge on the kick's springs (kept for the feel tests; no production
+     * caller since the Old knife's feel went with it, Tier 5).
+     * @param {number} rollDeg @param {number} yawDeg @param {number} pitchDeg
+     */
     swing(rollDeg, yawDeg, pitchDeg) {
       kickRoll.punch(rollDeg * DEG);
       kickYaw.punch(yawDeg * DEG);

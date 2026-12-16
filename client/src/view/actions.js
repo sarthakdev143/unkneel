@@ -17,7 +17,7 @@ import { EASE, applyEase, evalTrack, evalScalar, smooth, ramp, easeIn, easeOutBa
 import { boltPulse, triggerPulse } from './recoil.js';
 import { reloadPre, reloadPost, reloadKey } from './reloads.js';
 import { LOCK_BACK, KNIFE_TUNE, tuningFor } from './tuning.js';
-import { oldKnife, newKnife, setKnifeKit } from '../core/knifeStyle.js';
+import { newKnife } from '../core/knifeStyle.js';
 
 const _m = new THREE.Matrix4();
 const _x = new THREE.Vector3();
@@ -314,10 +314,8 @@ function evalKnife(track, t, out) {
 /**
  * Seconds of the swing (sim clock) during which the blade of attack `kind` leaves a trail.
  * @param {number} kind @param {0|1} edge 0: from, 1: to
- * @param {any} [old] the Old knife's code when it is the one drawn (index.js S.oldKnife: the fallback), else the style set by a test
  */
-export function knifeTrailWindow(kind, edge, old = oldKnife()) {
-  if (old) return old.trailWindow(kind, edge);
+export function knifeTrailWindow(kind, edge) {
   const arc = newKnife();
   // Before the New knife's chunk is in, no trail: a window that never opens.
   if (!arc) return edge ? -Infinity : Infinity;
@@ -332,31 +330,21 @@ function drawSpin(u) {
 
 /**
  * The frame of the knife as the hand holds it (camera space, before the motion layers): the New
- * knife (core/knifeStyle.js, the default): its arcs (knifeArc.js) for an attack and the tail after
- * one, the hold, the draw and the holster; or, as the fallback, the Old knife
- * (knifeOld.js, a chunk loaded only when needed). The draw's turn in the fingers is not in it (knifeFrame).
+ * knife's arcs (knifeArc.js) for an attack and the tail after one, the hold, the draw and the
+ * holster. The draw's turn in the fingers is not in it (knifeFrame).
  */
 function knifeHeld(S, out) {
-  // The knife the view chose for this frame (S.oldKnife: the fallback), else the style set by a test.
-  const old = S.oldKnife || oldKnife();
-  if (old) old.held(S, out);
-  else {
-    const arc = newKnife();
-    if (!(arc && arc.arcHeld(S, S.act === ACT.MELEE, S.act === ACT.IDLE, out))) {
-      if (S.act === ACT.DRAW) evalKnife(KNIFE_DRAW, S.switchU, out);
-      else if (S.act === ACT.HOLSTER) evalKnife(KNIFE_HOLSTER, S.switchU, out);
-      else frameCopy(out, KNIFE_HOLD);
-    }
+  const arc = newKnife();
+  if (!(arc && arc.arcHeld(S, S.act === ACT.MELEE, S.act === ACT.IDLE, out))) {
+    if (S.act === ACT.DRAW) evalKnife(KNIFE_DRAW, S.switchU, out);
+    else if (S.act === ACT.HOLSTER) evalKnife(KNIFE_HOLSTER, S.switchU, out);
+    else frameCopy(out, KNIFE_HOLD);
   }
   // The inspect flourish (9.8) is one roll about the blade on top of whatever hold won; it only
   // runs in the idle hold, so it never meets the draw's own turn below.
   if (S.inspectT >= 0) out.q.multiply(_spin.setFromAxisAngle(AXIS_Z, inspectSpin(S.inspectT)));
   return out;
 }
-
-// The Old knife (view/knifeOld.js, the fallback) is built with these, handed over rather than
-// imported, so that its chunk takes nothing of the rig's out of the first load.
-setKnifeKit({ STRAIGHT, KNIFE_LOCAL_R, HOLD, compileKnife, evalKnife, KNIFE_HOLD, KNIFE_DRAW, KNIFE_HOLSTER, evalScalar, smooth, ramp, frame, frameCopy, frameMul, frameToLocal, DEG });
 
 const _spin = new THREE.Quaternion();
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
@@ -766,7 +754,7 @@ export function createActions() {
   /** The idle hold, the pose every action starts from and returns to (a manual cycle is in it until the hand or the action moves). */
   function atRest(S) {
     if (S.inspectT >= 0) return false;
-    if (S.knife) return S.act === ACT.IDLE && S.finT < 0 && S.restT < 0;
+    if (S.knife) return S.act === ACT.IDLE && S.finT < 0 && S.arcRestT < 0;
     return S.act === ACT.IDLE || (S.act === ACT.CYCLE && S.cycleT < 0.02);
   }
 

@@ -18,8 +18,7 @@ import { createCameraFeel } from '../../game/cameraFeel.js';
 import { createMeleeFeel } from '../../game/meleeFeel.js';
 import { KNIFE_TIP } from '../actions.js';
 import { HIP_FOV } from '../tuning.js';
-import { knifeStyle, setKnifeStyle, setOldKnife, newKnife, KNIFE_OLD } from '../../core/knifeStyle.js';
-import { createOldKnife } from '../knifeOld.js';
+import { newKnife } from '../../core/knifeStyle.js';
 import * as NEW_KNIFE from '../knifeArc.js';
 import { setNewKnife } from '../../core/knifeStyle.js';
 
@@ -38,22 +37,16 @@ function pad() {
 
 /**
  * Trace one driver script (knife_* in driver.js) through the rig and the camera.
- * @param {{script: string, seconds: number, hz?: number, enemy?: boolean, weapon?: string, style?: string, newAt?: number}} opts `enemy`: a body
- *   stands 1.3 m ahead, so the strike's own guess (meleeFeel.js) meets it, as the script's answer says;
- *   `style`: the knife animation (core/knifeStyle.js), the one on when not given
+ * @param {{script: string, seconds: number, hz?: number, enemy?: boolean, weapon?: string, newAt?: number}} opts `enemy`: a body
+ *   stands 1.3 m ahead, so the strike's own guess (meleeFeel.js) meets it, as the script's answer says
  * @returns {Array<object>} one record per drawn frame
  */
 export function traceKnife(opts) {
-  const before = knifeStyle();
-  if (opts.style) setKnifeStyle(opts.style);
-  // The Old knife's code, as Training's lab (or the viewmodel, for its fallback) hands it over.
-  setOldKnife(createOldKnife);
-  // `newAt`: the New knife's chunk is not in until that many seconds (Infinity: never), as on a slow link.
+  // `newAt`: the knife's chunk is not in until that many seconds (Infinity: never), as on a slow link.
   if (opts.newAt !== undefined) setNewKnife(null);
   try {
     return traceRun(opts);
   } finally {
-    setKnifeStyle(before);
     setNewKnife(NEW_KNIFE);
   }
 }
@@ -131,7 +124,7 @@ function traceRun(opts) {
       tip: shown ? [tip.x, tip.y, tip.z] : null,
       forearm,
       /** This frame drew the Old knife (Training's K, or the fallback while the New one is not in). */
-      old: !!S.oldKnife,
+
       cam: { pitch: f.pitch * DEG, yaw: f.yaw * DEG, roll: f.roll * DEG, right: f.right, up: f.up, fovMul: f.fovMul },
       player: [driver.state.x, driver.state.y, driver.state.z],
     });

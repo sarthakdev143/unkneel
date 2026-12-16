@@ -1,6 +1,5 @@
 // One knife (CONTRACT 9.3 "Knife targets", 9.8 "The knife's motion"; 2026-11-24): Training's K and
-// its variants (Old, A, B, C) are gone; every match, Training included, draws the New knife (the Old
-// one only as a match's fallback while the New one's chunk is not in). The knife every match plays:
+// its variants (Old, A, B, C) are gone; every match, Training included, draws the one knife. The knife every match plays:
 // its damage, reach and timings (the slash's strike at 0.2 s since 2026-11-24, so that it reads at
 // 30-40 fps), the same in Training as online, with no lunge.
 
@@ -10,7 +9,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { createGame } from '../client/src/game/index.js';
 import { createFakeCtx } from '../client/src/game/dev/harness.js';
 import { KNIFE_PIT } from '../client/src/game/knifeLab.js';
-import { knifeStyle, setKnifeStyle, KNIFE_NEW } from '../client/src/core/knifeStyle.js';
+import { knifeStyle, KNIFE_NEW } from '../client/src/core/knifeStyle.js';
 import { EV } from '../shared/events.js';
 import { BUTTON, DT, HIT_KIND, KNIFE_SLOT } from '../shared/constants.js';
 import { MELEE } from '../shared/weapons.js';
@@ -29,7 +28,6 @@ before(async () => {
   world = createWorld(mapDef);
 });
 afterEach(() => {
-  setKnifeStyle(KNIFE_NEW);
   delete globalThis.window;
 });
 
@@ -86,8 +84,8 @@ test('display only, and one knife: nothing on the server, in the sim or in the s
   assert.doesNotMatch(src('shared/weapons.js'), /meleeOverride|meleeBaseParams/, 'meleeParams is the knife, always');
   for (const f of jsIn('client/src')) {
     const s = src(f);
-    // Only the dev tools force the Old knife (its own motion is checked by tests); no player ever can.
-    if (/setKnifeStyle\(/.test(s) && !f.endsWith('core/knifeStyle.js')) assert.equal(f, 'client/src/view/dev/knifeTrace.js', `${f} sets the style`);
+    // No style setter exists any more: the one knife, always.
+    assert.doesNotMatch(s, /setKnifeStyle\(/, `${f} sets a knife style`);
     assert.doesNotMatch(s, /KeyK|knifeStyleLabel|KNIFE_HINT|KNIFE_TOAST/, `${f}: no K, no knife toast or hint`);
     assert.doesNotMatch(s, /\blunge/i, `${f}: no lunge`);
   }

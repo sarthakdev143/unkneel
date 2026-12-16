@@ -62,15 +62,11 @@ export function createSample() {
     finAmp: 1,
     /** View only (index.js): the side of the running (or last) slash, 0 the forehand, 1 the backhand (game.getKnifeSide). */
     side: 0,
-    /** View only (actions.js createKnifeRest): seconds since a forehand ended while the knife waits in its finish or goes home, -1 when not. */
-    restT: -1,
     /** View only (knifeArc.js createArcRest, the New knife): seconds since the last attack ended while its tail plays (and a forehand's way home), -1 when not. */
     arcRestT: -1,
     /** View only: the kind and the side of that attack. */
     arcRestKind: MELEE_KIND.SLASH,
     arcRestSide: 0,
-    /** View only (index.js chooseKnife): the Old knife's code when this frame draws it (Training's K, or the fallback while the New knife is not in), else null. */
-    oldKnife: null,
     /**
      * View only (index.js): a count of the rig's frames. A dropped magazine or speed loader latches
      * where it was let go on one frame and keeps it only while the next frame follows straight on.

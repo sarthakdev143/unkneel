@@ -90,8 +90,8 @@ const HIDDEN_INTERVAL_MS = 100;
 export const MATCH_WARM_MAX_MS = 8000;
 /**
  * The knife's choreography (view/knifeArc.js, a chunk fetched after boot) is waited for behind the
- * loading screen this long at most; if it is not in by then, the match draws the Old knife (knifeOld.js)
- * until it comes, a swing at a time (CONTRACT 7.1, 9.8).
+ * loading screen this long at most; if it is not in by then, the knife slot draws the hold until
+ * the chunk lands (CONTRACT 7.1, 9.8).
  */
 export const KNIFE_WAIT_MAX_MS = 3000;
 /**

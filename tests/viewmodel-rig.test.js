@@ -4,7 +4,6 @@
 // in the frame, and the revolver's reload throws its empties.
 
 import test from 'node:test';
-import { HIT_STOP_MS } from '../client/src/view/knifeOld.js';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { simStatus } from '../shared/simStatus.js';
@@ -24,25 +23,11 @@ import { frame, frameMul } from '../client/src/view/mathx.js';
 import { CAMO_WARMUP } from '../shared/progression.js';
 import { createMaterials } from '../client/src/materials/index.js';
 import { createWeaponModels } from '../client/src/models/weapons/index.js';
-import { setKnifeStyle, setOldKnife, setNewKnife, KNIFE_OLD, KNIFE_NEW } from '../client/src/core/knifeStyle.js';
-import { createOldKnife } from '../client/src/view/knifeOld.js';
+import { setNewKnife } from '../client/src/core/knifeStyle.js';
 import * as NEW_KNIFE from '../client/src/view/knifeArc.js';
 
-// The New knife's chunk in at once, as the viewmodel has it long before any match draws a knife.
+// The knife's chunk in at once, as the viewmodel has it long before any match draws a knife.
 setNewKnife(NEW_KNIFE);
-/**
- * Run a test with the Old knife on (core/knifeStyle.js): Training's K still plays the knife as it was
- * before 2026-11-23, so these pin it; the New knife's motion has its own tests (viewmodel-knife-smooth).
- */
-const asOld = (fn) => async (...args) => {
-  setOldKnife(createOldKnife);
-  setKnifeStyle(KNIFE_OLD);
-  try {
-    return await fn(...args);
-  } finally {
-    setKnifeStyle(KNIFE_NEW);
-  }
-};
 
 
 const skip = simStatus().weapons ? false : 'weapon sim is a placeholder';
@@ -296,66 +281,6 @@ function stillFrom(frames) {
 const holdFrames = (ms) => [Math.floor(ms / (1000 * DT)), Math.ceil(ms / (1000 * DT))];
 const within = (n, [lo, hi]) => n >= lo && n <= hi;
 
-test('a predicted hit holds the blade on the strike frame, before any confirmation; the confirmation adds nothing', { skip }, asOld(() => {
-  // knife_predicted: the strike's own prediction says hit; the driver sends no confirmation. Here
-  // the server's answer arrives 100 ms later, as it would online.
-  const confirm = { playerId: 1, local: true, hit: 2, x: 0, y: 1.5, z: -1, surface: '', victimId: 2, kill: false, kind: 2 };
-  let confirmedAt = -1;
-  const frames = afterStrike(knifeRun('knife_predicted', 1.2, (driver, strikeAt) => {
-    if (strikeAt >= 0 && confirmedAt < 0 && driver.time - strikeAt >= 0.12) {
-      confirmedAt = driver.time;
-      driver.ctx.events.emit('combat:melee', confirm);
-    }
-  }));
-  assert.ok(confirmedAt > 0, 'the confirmation was sent');
-  const stab = holdFrames(HIT_STOP_MS[MELEE_KIND.STAB]);
-  assert.ok(within(stillFrom(frames), stab), `the predicted hit holds the strike frame for ${HIT_STOP_MS[MELEE_KIND.STAB]} ms (${stillFrom(frames)} frames)`);
-  // After the hold the blade never stands still again: the late confirmation did not hold it twice.
-  let later = 0;
-  for (let i = 6; i < frames.length; i++) if (frames[i].t < 0.3 && frames[i].p.distanceTo(frames[i - 1].p) < 1e-7) later++;
-  assert.equal(later, 0, 'no second hold');
-  // The same swing with no prediction and no confirmation follows straight through.
-  const miss = afterStrike(knifeRun('knife_miss', 1.2));
-  assert.equal(stillFrom(miss), 0);
-}));
-
-test('FIRE held on the knife: each repeated slash is a new swing, with its own hit-stop on its own strike frame and its own trail', { skip }, asOld(() => {
-  // knife_hold: FIRE held through four slashes, each striking a body (guess and answer agree).
-  const { driver, vm, rig } = stage('kr7', 'knife_hold');
-  const SL = meleeParams(MELEE_KIND.SLASH);
-  const starts = [];
-  const strikes = [];
-  driver.ctx.events.on('local:melee', (p) => (p.stage === 'start' ? starts : strikes).push(driver.time));
-  const frames = [];
-  let trailOn = false;
-  let trails = 0;
-  driver.stepTo(0.5 + 4 * SL.cooldown, (dt, fr) => {
-    vm.update(dt, fr);
-    const knife = rig.children.find((c) => c.name === 'prop:knife');
-    frames.push({ time: driver.time, p: knife.position.clone() });
-    const trail = rig.getObjectByName('viewmodel-knife-trail');
-    const on = !!(trail && trail.visible);
-    if (on && !trailOn) trails++;
-    trailOn = on;
-  });
-  vm.dispose();
-  assert.equal(starts.length, 4, `four slashes (${starts.map((t) => t.toFixed(2))})`);
-  for (let k = 1; k < starts.length; k++) assert.ok(Math.abs(starts[k] - starts[k - 1] - SL.cooldown) < 1e-6, 'one cooldown apart');
-  assert.equal(strikes.length, 4);
-  // Each strike holds its own frame for the slash's hold (40 ms: 2 or 3 frames, the blade only
-  // quivering), once: four holds in all.
-  const holds = [];
-  for (let i = 1; i < frames.length; i++) {
-    if (frames[i].p.distanceTo(frames[i - 1].p) >= STILL) continue;
-    if (holds.length && holds.at(-1).end === i - 1) holds.at(-1).end = i;
-    else holds.push({ from: frames[i - 1].time, end: i });
-  }
-  const swingHolds = holds.filter((h) => strikes.some((s) => Math.abs(h.from - s) < 1.5 * DT));
-  assert.equal(swingHolds.length, 4, `one hold per strike (holds at ${holds.map((h) => h.from.toFixed(3))}, strikes at ${strikes.map((t) => t.toFixed(3))})`);
-  for (const h of swingHolds) assert.ok(within(h.end - frames.findIndex((f) => f.time === h.from), holdFrames(HIT_STOP_MS[MELEE_KIND.SLASH])), `of ${HIT_STOP_MS[MELEE_KIND.SLASH]} ms`);
-  assert.equal(trails, 4, 'a trail per slash');
-}));
-
 test('FIRE held: a late answer for one slash neither holds nor finishes the next, which has not struck yet', { skip }, () => {
   // knife_holdair: FIRE held at nothing, every strike guessing a miss, the answers left to the test.
   // Every slash of the chain is a slash, so only "has this swing struck yet" tells slash N's answer
@@ -416,21 +341,6 @@ test('a confirmation for another swing, or too late for this one, neither holds 
   assert.ok(!same(confirmedKill(0.05, 2), plain), 'in time it plays');
 });
 
-test('a kill answered on the strike tick plays the finisher whatever part of the tick the frame shows', { skip }, asOld(() => {
-  // Offline (and here) the server's answer comes on the very tick of the strike; a frame drawn
-  // early in the next step shows the swing a little before its strike. The answer must wait for
-  // the drawn swing to get there, not be dropped.
-  for (const alpha of [1, 0.5, 0.1]) {
-    for (const [kill, hit] of [['knife_slashkill', 'knife_slash'], ['knife_kill', 'knife_stab']]) {
-      const a = afterStrike(knifeRun(kill, 1.2, null, alpha));
-      const b = afterStrike(knifeRun(hit, 1.2, null, alpha));
-      let turn = 0;
-      for (let i = 0; i < Math.min(a.length, b.length); i++) turn = Math.max(turn, a[i].q.angleTo(b[i].q));
-      assert.ok(turn > 0.6, `${kill} at alpha ${alpha}: the finisher turns the knife ${((turn * 180) / Math.PI).toFixed(0)} deg from a plain hit`);
-    }
-  }
-}));
-
 test('the knife eases out of the sprint pose instead of snapping, also into a slash', { skip }, () => {
   const step = (frames, from, to) => {
     let most = 0;
@@ -448,43 +358,6 @@ test('the knife eases out of the sprint pose instead of snapping, also into a sl
   const fromSprint = step(knifeRun('knife_sprintslash', 1.8), 1.19, 1.7);
   assert.ok(fromSprint < slash + 0.012, `a slash out of a sprint moves at most ${(fromSprint * 100).toFixed(2)} cm a frame (a slash from the hold: ${(slash * 100).toFixed(2)})`);
 });
-
-test('a confirmed knife hit holds the blade 60 ms on a stab (quivering in the target), a kill twists it out, a miss just follows through', { skip }, asOld(() => {
-  /** The knife's frame (camera space) on every tick of a script, from the strike on. */
-  const run = (script) => {
-    const { driver, vm, rig } = stage('kr7', script);
-    const frames = [];
-    let strikeAt = -1;
-    driver.ctx.events.on('local:melee', (p) => {
-      if (p.stage === 'strike' && strikeAt < 0) strikeAt = driver.time;
-    });
-    driver.stepTo(1.4, (dt, fr) => {
-      vm.update(dt, fr);
-      const knife = rig.children.find((c) => c.name === 'prop:knife');
-      if (strikeAt >= 0 && knife) frames.push({ t: driver.time - strikeAt, p: knife.position.clone(), q: knife.quaternion.clone() });
-    });
-    vm.dispose();
-    return frames;
-  };
-  const still = stillFrom;
-  const hit = run('knife_stab');
-  const miss = run('knife_miss');
-  const kill = run('knife_kill');
-  // At 60 Hz, the stab's 60 ms is three or four frames of a blade that only quivers; a miss never stops.
-  assert.ok(within(still(hit), holdFrames(HIT_STOP_MS[MELEE_KIND.STAB])), `a hit holds the blade for ${still(hit)} frames`);
-  // It quivers: the held frames are not one frozen picture.
-  let quiver = 0;
-  for (let i = 1; i <= still(hit); i++) quiver = Math.max(quiver, hit[i].q.angleTo(hit[i - 1].q));
-  assert.ok(quiver > 0.005, `the blade quivers in the target (${((quiver * 180) / Math.PI).toFixed(2)} deg)`);
-  assert.equal(still(miss), 0, 'a miss follows through');
-  // The kill: the same stab, then the blade turns in the hand and comes back out.
-  let twist = 0;
-  for (let i = 0; i < Math.min(hit.length, kill.length); i++) twist = Math.max(twist, hit[i].q.angleTo(kill[i].q));
-  assert.ok(twist > 0.6, `the finisher turns the blade ${((twist * 180) / Math.PI).toFixed(0)} deg`);
-  const lastHit = hit[hit.length - 1];
-  const lastKill = kill[kill.length - 1];
-  assert.ok(lastHit.p.distanceTo(lastKill.p) < 1e-4 && lastHit.q.angleTo(lastKill.q) < 1e-3, 'and both end in the same idle hold');
-}));
 
 test('a cooked grenade is only drawn while the weapon is down, and the rig stays in its draw budget', { skip }, () => {
   const { driver, vm, rig } = stage('kr7', 'throw');
@@ -1075,34 +948,6 @@ test('a match load builds the loadout\'s guns hidden in the rig for the warm-up,
   vm.dispose();
 });
 
-test('the smear never draws the knife going to the wound: a kill\'s finisher adds no sweep', { skip }, asOld(() => {
-  /** Per frame: the knife's turn, whether the smear is drawn, and its newest point. */
-  const run = (script) => {
-    const { driver, vm, rig } = stage('kr7', script);
-    const frames = [];
-    driver.stepTo(0.9, (dt, fr) => {
-      vm.update(dt, fr);
-      const knife = rig.children.find((c) => c.name === 'prop:knife');
-      const trail = rig.getObjectByName('viewmodel-knife-trail');
-      const pos = trail.geometry.attributes.position.array;
-      frames.push({ q: knife.quaternion.clone(), on: trail.visible, head: new THREE.Vector3(pos[0], pos[1], pos[2]) });
-    });
-    vm.dispose();
-    return frames;
-  };
-  const hit = run('knife_slash');
-  const kill = run('knife_slashkill');
-  // The finisher takes the knife over where the two runs part.
-  const from = kill.findIndex((f, i) => f.q.angleTo(hit[i].q) > 1e-3);
-  assert.ok(from > 0, 'the kill plays its finisher');
-  assert.ok(kill.slice(0, from).some((f) => f.on), 'the cut was smeared before it');
-  // From there on the smear only fades: its newest point stays where the cut left it.
-  let moved = 0;
-  for (let i = from + 1; i < kill.length; i++) if (kill[i].on && kill[i - 1].on && kill[i].head.distanceTo(kill[i - 1].head) > 1e-6) moved++;
-  assert.equal(moved, 0, `the smear followed the finisher for ${moved} frames`);
-}));
-
-/** A stage whose game can hand the viewmodel a killcam subject, and the subject's P9 (CONTRACT 7.5). */
 function killcamStage() {
   const st = stage('kr7', 'idle');
   const { driver } = st;
