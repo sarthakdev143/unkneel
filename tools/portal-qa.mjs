@@ -82,7 +82,7 @@ export function resolveArgs(argv) {
     sdkDelay: str('sdk-delay'),
     frame: str('frame'),
     map: str('map'),
-    loadWait: str('load-wait'),
+    loadWait: str('load-wait') ?? undefined,
     tag: str('tag') || 'run',
     runs: str('runs'),
     target: str('target'),

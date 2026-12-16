@@ -29,4 +29,8 @@ test('argv: flag reads the space form --name value, with the fallback when absen
   assert.equal(flag(['--outx', 'dir'], 'out', 'd'), 'd', 'a longer flag does not match');
   assert.equal(flag([], 'out', 'd'), 'd');
   assert.equal(flag(['--other', 'x'], 'out', 'd'), 'd');
+  assert.equal(flag(['--out=dir'], 'out', 'd'), 'dir', 'the equals form reads too (critic MEDIUM: it silently yielded the fallback)');
+  assert.equal(flag(['--out='], 'out', 'd'), '', 'an empty equals value is a value');
+  assert.equal(flag(['--out', 'space', '--out=eq'], 'out', 'd'), 'eq', 'equals form wins when both spellings appear');
+  assert.equal(flag(['--out'], 'out', 'd'), 'd', 'a trailing bare --out reads the fallback, never undefined');
 });

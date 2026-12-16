@@ -51,8 +51,8 @@ import os from 'node:os';
 
 const flags = parseFlags();
 const num = (v, d) => (v === undefined || v === true || !Number.isFinite(Number(v)) ? d : Number(v));
-/** --boot=<port>: boot the real server in-process on that port (never 3000) instead of needing --url. */
-const booted = flags.boot ? await bootToolServer({ port: Number(flags.boot) }) : null;
+/** --boot[=<port>]: boot the real server in-process (a bare --boot is an ephemeral port; never 3000) instead of needing --url. */
+const booted = flags.boot ? await bootToolServer({ port: flags.boot === true ? 0 : Number(flags.boot) }) : null;
 const BASE = String(flags.url || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3000')).replace(/\/$/, '');
 /** --builds=before=http://localhost:3317,after=http://localhost:3318: the same runs against several builds, interleaved. */
 const BUILDS = flags.builds
@@ -491,6 +491,11 @@ for (const [key, s] of Object.entries(results.table)) console.log(line(`${key.pa
 let budgetFailed = 0;
 if (QUALITY === 'high') {
   const breaches = budgetBreaches(results.table);
+  // The gate trusts the measured preset, not the requested string: a page-side fallback
+  // to a lower preset would otherwise pass the high budgets vacuously.
+  for (const [key, s] of Object.entries(results.table)) {
+    if (s.preset !== 'high') breaches.push(`${key}: preset ${s.preset} is not high`);
+  }
   if (breaches.length) {
     budgetFailed = 1;
     console.log('\nDRAW BUDGET BREACHES (CONTRACT 9.4, preset high):');

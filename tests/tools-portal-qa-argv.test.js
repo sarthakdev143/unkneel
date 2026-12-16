@@ -25,6 +25,8 @@ test('portal-qa argv: space forms, equals forms, booleans, defaults', () => {
   assert.equal(eq.pressPlay, true);
   const bare = resolveArgs([]);
   assert.equal(bare.tag, 'run', 'tag defaults to run');
+  assert.equal(bare.loadWait, undefined, 'loadWait keeps the undefined sentinel the patcher checks (critic HIGH: null ran it always)');
+  assert.equal(resolveArgs(['--load-wait=250']).loadWait, '250');
   assert.equal(bare.port, null, 'absent values stay null for the const defaults to fill');
   assert.equal(bare.timing, false);
   assert.equal(bare.join, false);

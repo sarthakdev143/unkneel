@@ -22,6 +22,9 @@ test('board-width argv: flags, positionals, precedence and the boot base', () =>
   assert.deepEqual(mixed.sizes, [[800, 600]], 'positional sizes survive');
   assert.throws(() => resolveArgs(['--out=o']), /usage: node board-width-check\.mjs/, 'no sizes is the usage error');
   assert.throws(() => resolveArgs(['--sizes=800x600']), new RegExp(BOARD_WIDTH_USAGE.slice(0, 20)), 'no out dir is the usage error');
+  assert.deepEqual(resolveArgs(['--url=http://x', 'out', '800x600']), { base: 'http://x', outDir: 'out', sizes: [[800, 600]], boot: null }, 'mixed: flag base, positional out+size (critic LOW)');
+  assert.deepEqual(resolveArgs(['--boot', 'out', '800x600']), { base: null, outDir: 'out', sizes: [[800, 600]], boot: 0 }, 'mixed: --boot takes no base slot, so the first positional is the out dir');
+  assert.throws(() => resolveArgs(['--out=flag-out', '800x600']), /usage/, 'mixed: out flag set, the lone positional is the base, so no sizes remain — the usage error');
   assert.deepEqual(parseSizes('1180x700, junk, 900x600'), [[1180, 700], [900, 600]], 'junk size tokens drop out');
   assert.deepEqual(parseSizes(['800x600']), [[800, 600]]);
 });

@@ -368,10 +368,11 @@ test('optics carry a shader reticle at lod 0 and a plain node at lod 1', { skip 
 });
 
 test('builds stay inside the time budget once warm', { skip }, () => {
-  // Best of five batches, as in bots-nav/environment-budget: one batch can be stalled by a
+  // Median of five batches, as in bots-nav/environment-budget: one batch can be stalled by a
   // loaded machine (the longbow once read 3.60 ms under full-suite load against an idle
   // 0.30 ms), and the budget should measure the build, not the machine's mood (Tier 6.3).
-  // Measured idle 2026-12-16: worst single-batch mean 0.54 ms (kr7), best batches 0.12-0.30 ms.
+  // The median (not the best batch) is judged, so a build slow in most batches still fails.
+  // Measured idle 2026-12-16: worst single-batch mean 0.54 ms (kr7), batches 0.12-0.54 ms.
   for (const id of WEAPON_IDS) {
     models.buildWeaponModel(id);
     const batch = () => {
@@ -379,8 +380,9 @@ test('builds stay inside the time budget once warm', { skip }, () => {
       for (let i = 0; i < 20; i++) models.buildWeaponModel(id);
       return (performance.now() - t0) / 20;
     };
-    const best = Math.min(batch(), batch(), batch(), batch(), batch());
-    assert.ok(best < 2, `${id}: ${best.toFixed(2)} ms per cached instance, best batch (budget 2 ms)`);
+    const batches = [batch(), batch(), batch(), batch(), batch()].sort((a, b) => a - b);
+    const median = batches[2];
+    assert.ok(median < 2, `${id}: ${median.toFixed(2)} ms per cached instance, median batch (budget 2 ms)`);
   }
 });
 

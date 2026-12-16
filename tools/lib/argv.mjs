@@ -25,12 +25,17 @@ export function flagEq(argv, name, def) {
 }
 
 /**
- * The --name value dialect (world-shots and kin): the token after --name, or fallback
- * when --name is absent (a trailing --name with no value reads undefined, as before).
+ * The --name value dialect (world-shots and kin): the --name=value form first, else the
+ * token after --name, else fallback (a trailing --name with no value reads the fallback,
+ * never undefined — a value flag at the end of argv has no value to give).
  * @param {string[]} argv @param {string} name @param {any} fallback
  * @returns {any}
  */
 export function flag(argv, name, fallback) {
+  const eq = argv.find((x) => x.startsWith(`--${name}=`));
+  if (eq !== undefined) return eq.slice(name.length + 3);
   const at = argv.indexOf(`--${name}`);
-  return at >= 0 ? argv[at + 1] : fallback;
+  if (at < 0) return fallback;
+  const value = argv[at + 1];
+  return value === undefined ? fallback : value;
 }

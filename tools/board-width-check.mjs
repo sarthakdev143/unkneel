@@ -41,9 +41,13 @@ export function resolveArgs(argv) {
   const flags = parseFlags(argv);
   const pos = argv.filter((a) => !a.startsWith('--'));
   const boot = flags.boot === undefined ? null : flags.boot === true ? 0 : Number(flags.boot);
-  const base = (typeof flags.url === 'string' && flags.url) || pos[0] || null;
-  const outDir = (typeof flags.out === 'string' && flags.out) || (typeof flags.shots === 'string' && flags.shots) || pos[1] || null;
-  const sizes = typeof flags.sizes === 'string' && flags.sizes ? parseSizes(flags.sizes) : parseSizes(pos.slice(2));
+  // Positionals fill only the fields no flag set, in order (critic LOW: mixed forms used
+  // to misassign — `--url=X <out> <size>` read the out dir as the size list's predecessor).
+  let i = 0;
+  const fromFlags = (v) => (typeof v === 'string' && v) || null;
+  const base = fromFlags(flags.url) || (boot !== null ? null : pos[i++] || null);
+  const outDir = fromFlags(flags.out) || fromFlags(flags.shots) || pos[i++] || null;
+  const sizes = typeof flags.sizes === 'string' && flags.sizes ? parseSizes(flags.sizes) : parseSizes(pos.slice(i));
   if (!outDir || !sizes.length) throw new Error(BOARD_WIDTH_USAGE);
   return { base, outDir, sizes, boot };
 }
@@ -102,6 +106,7 @@ if (isMain) {
           id: c.dataset.id,
           name: n?.textContent?.trim() ?? '',
           clsText: k?.textContent?.trim() ?? '',
+          class: k?.textContent?.trim() ?? '',
           clsNeed: measure(k, sh).text,
           clsHave: measure(k, sh).room,
           clsSaid: measure(k, sh).said,

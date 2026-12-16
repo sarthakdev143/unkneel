@@ -1,10 +1,12 @@
 // CONTRACT 9.4's draw budgets (preset `high`) as data, shared by the bench that measures
 // them (tools/bench-gpu.mjs) and its test. The numbers are the contract's:
-// main colour pass ≤ 250 draw calls / ≤ 700k triangles; sun shadow pass ≤ 150 / ≤ 350k.
+// main colour pass ≤ 250 draw calls (median and per-view maximum) / ≤ 700k triangles;
+// sun shadow pass ≤ 150 / ≤ 350k.
 
 /** @type {Readonly<Record<string, number>>} */
 export const DRAW_BUDGETS = Object.freeze({
   drawCalls: 250,
+  drawCallsMax: 250,
   triangles: 700000,
   shadowCalls: 150,
   shadowTriangles: 350000,

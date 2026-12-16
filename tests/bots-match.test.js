@@ -76,13 +76,14 @@ test('difficulties feel different: recruits miss more than veterans, and kill mo
 test('twelve bots (a full room) stay inside the time budget', async () => {
   const r = await run('full', { bots: 12, seed: 4, minutes: 1 });
   assertHealthy(r, 'twelve bots');
-  // The match step itself: the contract allows 2 ms for twelve players on a mid-range CPU.
-  // Asserted on the median tick (the typical step; a loaded or instrumented machine stalls
-  // individual ticks but barely moves the median), with the mean as a gross-regression
-  // bound and p99 against one whole tick frame. Measured idle 2026-12-16: median 0.58 ms,
-  // mean 0.73 ms, p99 3.3 ms. Under coverage instrumentation the mean alone once read
-  // 2.25 ms — machine mood, not a regression (Tier 6.3).
+  // The match step itself: the contract allows 2 ms for twelve players on a mid-range CPU,
+  // asserted at that target on both the median tick (the typical step; a loaded machine
+  // stalls individual ticks but barely moves the median) and the mean, with p99 against one
+  // whole tick frame. Measured idle 2026-12-16: median 0.58 ms, mean 0.73 ms, p99 3.3 ms.
+  // Under coverage instrumentation the mean alone once read 2.25 ms — machine mood, not a
+  // regression (Tier 6.3); the coverage job ignores the suite exit for exactly that reason,
+  // while this plain run keeps the contract bound (critic MEDIUM: <4 was weaker than spec).
   assert.ok(r.tickMsMedian < 2, `median tick ${r.tickMsMedian} ms with twelve bots is over the 2 ms budget`);
-  assert.ok(r.tickMsMean < 4, `mean tick ${r.tickMsMean} ms with twelve bots`);
+  assert.ok(r.tickMsMean < 2, `mean tick ${r.tickMsMean} ms with twelve bots is over the 2 ms budget`);
   assert.ok(r.tickMsP99 < TICK_MS, `p99 tick ${r.tickMsP99} ms with twelve bots is over a whole tick frame`);
 });

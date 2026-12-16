@@ -52,6 +52,22 @@ function checkAnchor(m) {
   return src;
 }
 
+/**
+ * Whether a suite run proves the mutation dead: exit 1 with a failing-test count in the
+ * output, and no runner error (a timeout or spawn failure is not a kill).
+ * @param {{status: number | null, error?: Error}} r @param {string} out
+ * @returns {{killed: boolean, detail: string}}
+ */
+export function classifyRun(r, out) {
+  const failedTests = /ℹ fail (\d+)/.exec(out)?.[1];
+  const killed = !r.error && r.status === 1 && Number(failedTests) >= 1;
+  const detail = killed ? `suite exit 1, ${failedTests} failing test(s)`
+    : r.error ? `runner error: ${r.error.code || r.error.message}`
+    : r.status === 0 ? 'suite stayed green'
+    : `exit ${r.status} with no failing-test count (not a kill)`;
+  return { killed, detail };
+}
+
 function runMutation(m) {
   const original = checkAnchor(m);
   const mutated = original.split(m.find).join(m.replace);
@@ -66,8 +82,10 @@ function runMutation(m) {
       encoding: 'utf8',
       timeout: 600000,
     });
-    killed = r.status !== 0;
-    detail = killed ? `suite exit ${r.status}` : 'suite stayed green';
+    // A kill needs evidence of failing tests, not just a non-zero exit: a timeout, a spawn
+    // error or a suite that cannot even load must not count (critic MEDIUM).
+    const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+    ({ killed, detail } = classifyRun(r, out));
   } finally {
     writeFileSync(path, original);
     if (readFileSync(path, 'utf8') !== original) throw new Error(`${m.name}: restore failed for ${m.file}`);
