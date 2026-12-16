@@ -10,6 +10,7 @@ import { PFLAG, STEP_KIND_NAMES, STEP_KIND } from '../../../shared/constants.js'
 import { isHardLanding } from '../../../shared/ballistics.js';
 import { SURFACE_IDS } from '../../../shared/materials.js';
 import { createRayHit } from '../../../shared/sim/world.js';
+import { WEAPONS } from '../../../shared/weapons.js';
 import { hudScaleFor, hudSizeScale, nameTagAngle } from '../../../shared/hudSize.js';
 import { aimFeel } from '../../../shared/aimFeel.js';
 import { layoutTags, projectTag } from './tagLayout.js';
@@ -24,15 +25,15 @@ const GLINT_RANGE = 70;
 const GLINT_COS = Math.cos((12 * Math.PI) / 180);
 
 /**
- * Whether this soldier's scope glints at the local eye this frame: an enemy, aiming
- * (PFLAG.ADS), within glint range and bearing on the eye within ~12 degrees.
+ * Whether an enemy is aiming a magnifying scope within range and 12° of the local eye's bearing.
  * Pure (the caller places the sprite), so the gating is unit-testable.
- * @param {{enemy: boolean, flags: number, x: number, z: number, yaw: number}} view
+ * @param {{enemy: boolean, flags: number, x: number, z: number, yaw: number, weaponId: string}} view
  * @param {number} lx @param {number} lz local eye position (camera)
  * @returns {boolean}
  */
 export function scopeGlintDue(view, lx, lz) {
   if (!view?.enemy || (view.flags & PFLAG.ADS) === 0) return false;
+  if (!WEAPONS[view.weaponId]?.optic?.startsWith('scope')) return false;
   const dx = lx - view.x;
   const dz = lz - view.z;
   const d2 = dx * dx + dz * dz;

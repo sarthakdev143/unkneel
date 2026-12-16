@@ -175,8 +175,10 @@ test('spread: deterministic, unit length, inside the cone, tighter when aiming',
     const ads = computeSpread(w, 1, 0, true, false, 0);
     near(hip, w.hipSpread + w.pelletSpread, 1e-12);
     assert.ok(ads < hip, w.id);
+    const sprintFrac = MOVE.SPRINT_SPEED / MOVE.WALK_SPEED;
     assert.ok(computeSpread(w, 0, 1, true, false, 0) > hip);
-    assert.ok(computeSpread(w, 0, 5, true, false, 0) === computeSpread(w, 0, 1, true, false, 0), 'speed factor clamps');
+    if (w.moveSpread > 0) assert.ok(computeSpread(w, 0, sprintFrac, true, false, 0) > computeSpread(w, 0, 1, true, false, 0), 'a sprint is wider than a walk');
+    assert.ok(computeSpread(w, 0, 5, true, false, 0) === computeSpread(w, 0, sprintFrac, true, false, 0), 'speed factor clamps at the sprint');
     assert.ok(computeSpread(w, 0, 0, false, false, 0) > hip);
     assert.ok(computeSpread(w, 0, 0, true, true, 0) < hip);
     assert.ok(computeSpread(w, 0, 0, true, false, 0.01) > hip);

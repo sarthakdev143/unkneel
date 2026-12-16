@@ -45,7 +45,9 @@ export function computeSpread(def, adsProgress, speedFrac, onGround, crouched, b
   const hip = def.hipSpread * (crouched ? def.crouchSpreadMult : 1);
   const base = lerp(hip, def.adsSpread, a);
   const moveTerm = lerp(def.moveSpread, def.adsMoveSpread, a);
-  const move = moveTerm * clamp01(speedFrac);
+  // Walking is one move term; a sprint is half again as wide, and nothing faster is wider still
+  // (a shooter's rule: running fire is punished far more than walking fire).
+  const move = moveTerm * Math.max(0, Math.min(speedFrac, MOVE.SPRINT_SPEED / MOVE.WALK_SPEED));
   const lean = moveTerm * clamp01(leanAmount);
   const air = onGround ? 0 : def.airSpread;
   const bl = bloom * lerp(1, def.adsBloomMult, a);

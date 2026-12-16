@@ -2938,7 +2938,7 @@ animate against; the order of evaluation inside one tick is the order of this li
 of the next tick are counted down: `canFire` is conservative (`fireCooldown <= 0`, `switchTimer
 <= 0`, …) and can still be `false` on the tick before a shot becomes possible. Use them for UI
 hints and bot decisions, never to predict the cadence of fire. `currentSpread(state)` is exactly
-what the next shot would use (speed fraction from `sqrt(vx² + vz²)`, plus the lean term of 5.2 rule 14 from `|leanAmount(state.lean)|`).
+what the next shot would use (speed fraction from `sqrt(vx² + vz²)`, capped at `MOVE.SPRINT_SPEED / MOVE.WALK_SPEED` so a sprint pays half again the walk's move term and nothing faster is wider, plus the lean term of 5.2 rule 14 from `|leanAmount(state.lean)|`).
 
 1. **Timers**: `fireCooldown = max(fireCooldown - dt, -dt)`; `cycleTimer`, `burstTimer`,
    `meleeTimer`, `switchTimer` count down to 0; when `burstTimer` reaches 0,
@@ -7344,6 +7344,9 @@ setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') fo
   new owner's weapon in `acquire` (empty hands if none is given), before any view poses it; a
   corpse drops what was held, the knife included (the local player's body takes the local view's
   `weaponId`).
+- **Remote scope glint** (`scopeGlintDue`): an enemy aiming down a magnifying scope (`scope3x`,
+  `scope4x`, `scope8x`) emits the depth-tested glint while within 70 m and a 12° horizontal
+  bearing of the observer's eye. Iron sights, beads, red dots and holographic sights emit none.
 - **The knife (weapon 3) in third person** (`weaponId === 'knife'`): `buildEquipmentModel('knife',
   {lod: 1})` in the right hand in a hammer grip (the blade out of the thumb side), no gun drawn or
   slung, on a one-handed hold of its own (`HOLD.knife`, posed from the chest, not from a sight
