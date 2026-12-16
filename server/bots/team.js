@@ -4,7 +4,8 @@
 // died lately (so routes bend around a killing lane), what its members have
 // called out, and who holds which vantage point. One thing is shared by
 // everyone, as it is for players through the minimap: a firing weapon gives
-// its position away for a couple of seconds.
+// its position away for a couple of seconds — to a bot, only within the
+// weapon's loudness (gunfire it could actually hear; bestLead).
 
 import { MINIMAP_FIRE_PING, isTeamMode } from '../../shared/constants.js';
 
@@ -80,6 +81,8 @@ export class Board {
     this.pingX = new Float32Array(MAX_ID);
     this.pingY = new Float32Array(MAX_ID);
     this.pingZ = new Float32Array(MAX_ID);
+    /** The firing weapon's loudness (metres) per ping: gunfire a bot could not hear is no lead. */
+    this.pingLoud = new Float32Array(MAX_ID);
   }
 
   /**
@@ -96,12 +99,13 @@ export class Board {
     return side;
   }
 
-  ping(id, x, y, z, now) {
+  ping(id, x, y, z, now, loudness = 0) {
     if (id <= 0 || id >= MAX_ID) return;
     this.pingAt[id] = now;
     this.pingX[id] = x;
     this.pingY[id] = y;
     this.pingZ[id] = z;
+    this.pingLoud[id] = loudness;
   }
 }
 
@@ -159,11 +163,19 @@ export function bestLead(board, side, api, players, botId, me, now, maxResponder
       y = side.sightY[pid];
       z = side.sightZ[pid];
     }
-    if (board.pingAt[pid] > at && now - board.pingAt[pid] < pingFresh) {
-      at = board.pingAt[pid];
-      x = board.pingX[pid];
-      y = board.pingY[pid];
-      z = board.pingZ[pid];
+    // Gunfire is a sound before it is a lead: only a ping this bot could hear (within the
+    // firing weapon's loudness, as heard() models it) may override — or become — a lead.
+    // Sighting call-outs above stay global: a team's radio is not range-limited.
+    const loud = board.pingLoud[pid];
+    if (loud > 0 && board.pingAt[pid] > at && now - board.pingAt[pid] < pingFresh) {
+      const pdx = board.pingX[pid] - me.x;
+      const pdz = board.pingZ[pid] - me.z;
+      if (pdx * pdx + pdz * pdz <= loud * loud) {
+        at = board.pingAt[pid];
+        x = board.pingX[pid];
+        y = board.pingY[pid];
+        z = board.pingZ[pid];
+      }
     }
     if (at === 0 || side.responders[pid] >= maxResponders) continue;
     const dx = x - me.x;

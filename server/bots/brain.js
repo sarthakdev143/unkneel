@@ -483,8 +483,9 @@ export class Bot {
         this.aim.kick(_kick.yaw * felt, _kick.pitch * felt);
         this.gun.onShot(now, this.fightDist);
       } else {
-        // A shot shows on everyone's minimap.
-        this.board.ping(ev.id, ev.ox, ev.oy - 1.6, ev.oz, now);
+        // A shot shows on everyone's minimap; the board keeps the weapon's loudness with it,
+        // so a bot only hunts pings it could actually hear (team.js bestLead).
+        this.board.ping(ev.id, ev.ox, ev.oy - 1.6, ev.oz, now, WEAPONS[WEAPON_IDS[ev.w]]?.loudness ?? 0);
       }
     } else if (type === 'hit') {
       if (ev.victim === this.id && this.alive) {
