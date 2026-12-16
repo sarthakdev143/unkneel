@@ -1785,7 +1785,8 @@ test('gun feel (polish 5: Heavy is the only feel): the status line has no gun fe
     assert.equal(line(), 'Aim feel: Classic', 'the aim feel still says so');
     h.ok();
   }
-  assert.doesNotMatch(readFileSync(new URL('../client/src/ui/hud/status.js', import.meta.url), 'utf8'), /gunFeel|Gun feel/);
+  // No source pin that status.js never mentions gunFeel: the behavioural asserts above
+  // (setting it says nothing, setting aimFeel does) prove it better (Tier 6.1).
 });
 
 test('sound: the mute key (M) says so on the status line, and a match that goes live muted says how to turn sound on', opts, () => {
@@ -3004,12 +3005,19 @@ test('the clean HUD look: its own palette, no plates, no key caps, corner shadin
   assert.match(key, /background:\s*none/, 'no key caps: the key is a quiet letter');
   assert.match(key, /box-shadow:\s*none/);
   for (const corner of ['tl', 'tr', 'bl', 'br']) assert.match(hudRule('hud.css', `.hud-scrim--${corner}`), /background:\s*radial-gradient\(/, `corner shading ${corner}`);
-  const index = readFileSync(new URL('../client/src/ui/hud/index.js', import.meta.url), 'utf8');
-  assert.match(index, /for \(const corner of \['tl', 'tr', 'bl', 'br'\]\) h\('div', `hud-scrim hud-scrim--\$\{corner\}`, hud\.fade\);/);
-  // The top centre stands on no soft oval (polish 5: they read as smudges on a bright sky); its text
-  // carries the outline (tests/uishell-polish-5).
-  assert.doesNotMatch(index, /hud-scrim--tc/);
+  // Behaviour, not the loop's source text (Tier 6.1): the four corner scrims are built,
+  // and the top centre gets none (polish 5: a soft oval there read as a smudge on a bright
+  // sky; its text carries the outline instead — tests/uishell-polish-5).
+  const h = harness();
+  h.frames(1);
+  for (const corner of ['tl', 'tr', 'bl', 'br']) {
+    const el = h.el(`hud-scrim--${corner}`);
+    assert.ok(el, `corner shading ${corner} is built`);
+    assert.ok(el.classList.contains('hud-scrim'), `corner shading ${corner} wears the scrim class`);
+  }
+  assert.equal(h.el('hud-scrim--tc'), null, 'the top centre stands on no soft oval');
   assert.equal(hudRule('hud.css', '.hud-scrim--tc'), null);
+  h.ok();
   assert.match(hudRule('hudVitals.css', '.hud-vitals__bar'), /height:\s*var\(--hud-line\)/, 'the health line is 2 px');
   // The teal of the menus is not in the HUD; the brass marks a warning on the open view, and one thing
   // more (polish 3, the brief's accent hairline): the 1 px line under your own kill in the feed, as
