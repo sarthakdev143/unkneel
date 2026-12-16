@@ -287,7 +287,10 @@ export class Senses {
   _noticeDelay(p, flat, cosAng, now) {
     const skill = this.skill;
     let delay = skill.reaction;
-    const far = flat / skill.spotRange;
+    // Past 1.5x spot range the figure is a speck however long the sightline runs: the
+    // distance term saturates there instead of growing with distance² to NOTICE_MAX
+    // (Tier 3.3 — capped by sightline, not by map size).
+    const far = Math.min(flat / skill.spotRange, 1.5);
     delay *= 1 + far * far * 1.5;
     const edge = (1 - cosAng) / (1 - skill.fovCos);
     if (edge > 0.25) delay *= 1 + (edge > 1 ? 1 : edge) * 0.9;

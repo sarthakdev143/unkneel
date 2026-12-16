@@ -4009,7 +4009,10 @@ bot (9). One subtraction per candidate: nothing else costs.
   without a trigger press, for `STEP_MS` (0.3 s) plus up to `STEP_RAND_MS` (0.25 s), probed for the whole walk it
   takes (`sideStep`: a random side, the other, then each at half the length; none if nothing fits a ledge or a
   wall): nobody fights like a statue.
-  Each tier keeps its own share of fights strafed (`strafe`). A leg may be leaned into (`lean`:
+  Each tier keeps its own share of fights strafed (`strafe`). Noticing (`Senses._noticeDelay`):
+  the distance term saturates at 1.5x the tier's `spotRange` — past that a figure is a speck
+  however long the sightline runs, so recruit delay stops growing with distance² alone and
+  caps by sightline, not map size. A leg may be leaned into (`lean`:
   regular 0.35, veteran 0.65, recruit never — the lean bit follows the leg's side, cleared with
   no target), and a closing fighter may slide its approach home (`slide`: regular 0.3, veteran
   0.6, rate-rolled per tick while moving forward on a known or heard enemy 4–16 m out; the
@@ -4029,7 +4032,9 @@ bot (9). One subtraction per candidate: nothing else costs.
   through the `hearing` roll, within `BOUNCE_NEAR` (2 m) of the frag in the last `BOUNCE_FRESH_MS` (0.5 s)). Known
   once, known until it goes off.
 
-Warm-up never blocks the shared loop: `prepareBots` only starts the work. The nav grid is built in
+Warm-up never blocks the shared loop: `prepareBots` only starts the work (and halves the cached
+grid's stuck penalties, so a warm server forgets old routes over matches instead of forever).
+The nav grid is built in
 slices of at most 2 ms, driven from the brains' `think()` calls (or a `setTimeout` chain), cached
 per `mapDef.hash` so a second match on the same map costs nothing, and until it is ready a brain
 runs a degraded mode (steer straight at its goal, stop at walls) instead of standing still.

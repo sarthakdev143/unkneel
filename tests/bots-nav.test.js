@@ -291,3 +291,20 @@ test('the build is sliced, cached per map, and prepareBots only starts it', asyn
   assert.equal(buildNavNow(world, mapDef), entry);
   clearNavCache();
 });
+
+test('stuck penalties decay at match start, so a warm server forgets old routes (Tier 3.6)', () => {
+  clearNavCache();
+  const api = { world, mapDef };
+  prepareBots(api);
+  const grid = buildNavNow(world, mapDef).grid;
+  grid.penalise(0, 40);
+  grid.penalise(1, 8);
+  assert.equal(grid.cPenalty[0], 40);
+  assert.equal(grid.penalised, 2);
+  prepareBots(api); // the next match on the cached entry
+  assert.equal(grid.cPenalty[0], 20, 'halved at match start');
+  assert.equal(grid.cPenalty[1], 4);
+  prepareBots(api);
+  assert.equal(grid.cPenalty[0], 10, 'and again the match after');
+  clearNavCache();
+});

@@ -43,7 +43,9 @@ const MAX_RECREATIONS = 3;
  * @param {import('../../shared/types.js').BotMatchApi} api
  */
 export function prepareBots(api) {
-  ensureNav(api.world, api.mapDef);
+  // A fresh match starts with halved stuck penalties: last match's blocked spots fade
+  // instead of steering every later match on this warm server (Tier 3.6).
+  ensureNav(api.world, api.mapDef).grid.decayPenalties();
 }
 
 /**

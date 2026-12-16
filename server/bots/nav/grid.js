@@ -307,4 +307,16 @@ export class NavGrid {
     if (this.cPenalty[clusterId] === 0) this.penalised++;
     this.cPenalty[clusterId] = Math.min(60, this.cPenalty[clusterId] + amount);
   }
+
+  /** Halve every stuck penalty (called at match start): a warm server forgets old routes
+   *  over matches instead of carrying one match's stuck spots forever (Tier 3.6). */
+  decayPenalties() {
+    let live = 0;
+    for (let i = 0; i < this.cPenalty.length; i++) {
+      const v = this.cPenalty[i] * 0.5;
+      this.cPenalty[i] = v < 0.05 ? 0 : v;
+      if (this.cPenalty[i] > 0) live++;
+    }
+    this.penalised = live;
+  }
 }
