@@ -174,10 +174,11 @@ test('periods: Sunday 23:59 UTC and Monday 00:00 UTC fall in different weeks; en
   assert.equal(periods(NOV14_NOON).daily.key, 'd2026-11-14');
 });
 
-test('touchStreak: same day → null; yesterday → +1; two days ago → 1', () => {
+test('touchStreak: same day → null; yesterday → +1; two days ago keeps the count; three days ago → 1', () => {
   assert.equal(touchStreak({ streakDays: 3, lastLoginDay: 100 }, 100), null);
   assert.deepEqual(touchStreak({ streakDays: 3, lastLoginDay: 99 }, 100), { streakDays: 4, lastLoginDay: 100 });
-  assert.deepEqual(touchStreak({ streakDays: 3, lastLoginDay: 98 }, 100), { streakDays: 1, lastLoginDay: 100 });
+  assert.deepEqual(touchStreak({ streakDays: 3, lastLoginDay: 98 }, 100), { streakDays: 3, lastLoginDay: 100 }, 'grace day: keeps the count');
+  assert.deepEqual(touchStreak({ streakDays: 3, lastLoginDay: 97 }, 100), { streakDays: 1, lastLoginDay: 100 });
   assert.deepEqual(touchStreak({ streakDays: 0, lastLoginDay: -1 }, 100), { streakDays: 1, lastLoginDay: 100 });
   assert.equal(streakBonus(1), 0);
   assert.equal(streakBonus(3), 200);

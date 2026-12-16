@@ -598,3 +598,31 @@ test('M7: weapon mastery tiers cross at 50/150/500 and a supply grant is equippa
   assert.ok(t.store.supplyUnlocks(r.id).includes('camo_test_supply'));
   void b;
 });
+
+test('M7: a bots-only match outside the first-3 exemption writes no weapon kills or mastery; a match with people does', async () => {
+  const t = await testAccounts();
+  const guestRow = (id, ch) => {
+    const g = t.store.createGuest(ch.repeat(32), 1);
+    const conn = { id, identity: { kind: 'guest', profileId: g.id, guestId: g.guestId }, frames: [], sendMsg(type, f) { this.frames.push({ t: type, ...f }); } };
+    const report = (recordKey, botsOnly) => ({
+      matchId: 89, recordKey, endedAt: 0, wallMs: t.clock.now,
+      players: [{ id: 1, conn, identity: conn.identity, team: 1, tally: { kills: 60, deaths: 0, assists: 0, headshots: 0, bestStreak: 60, shots: 60, hits: 60, killsBy: { kr7: 60 }, won: true, counted: true, botsOnly } }],
+    });
+    return { g, conn, report };
+  };
+  // Past the exemption: a bots-only match credits no weapon kills, so no mastery either.
+  const past = guestRow(911, 'b');
+  t.store.updateProfile(past.g.id, { matches: 3 });
+  t.accounts.recordMatch(past.report('bots-past-1', true));
+  assert.deepEqual(t.store.weaponKills(past.g.id), [], 'bots only, past the exemption: no weapon kills');
+  assert.deepEqual(t.accounts.profileView(past.conn.identity)?.mastery, [], 'and no mastery tier');
+  assert.equal(t.accounts.profileView(past.conn.identity)?.mastery.find((m) => m.weapon === 'kr7')?.tier ?? 0, 0);
+  // The same tally in a match with people credits them.
+  t.accounts.recordMatch(past.report('people-1', false));
+  assert.deepEqual(t.store.weaponKills(past.g.id), [{ weapon: 'kr7', kills: 60 }], 'with people: kills counted');
+  assert.equal(t.accounts.profileView(past.conn.identity)?.mastery.find((m) => m.weapon === 'kr7')?.tier, 1);
+  // Inside the first-3 exemption (0 prior matches) a bots-only match still counts them.
+  const fresh = guestRow(912, 'c');
+  t.accounts.recordMatch(fresh.report('bots-fresh-1', true));
+  assert.deepEqual(t.store.weaponKills(fresh.g.id), [{ weapon: 'kr7', kills: 60 }], 'exempt: kills counted');
+});

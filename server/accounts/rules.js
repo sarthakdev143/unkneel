@@ -101,7 +101,9 @@ export function periods(wallMs) {
  */
 export function touchStreak(row, today) {
   if (row.lastLoginDay === today) return null;
-  return { streakDays: row.lastLoginDay === today - 1 ? row.streakDays + 1 : 1, lastLoginDay: today };
+  // A missed day (two-day gap) is a grace day: the streak survives, without growing.
+  const streakDays = row.lastLoginDay === today - 1 ? row.streakDays + 1 : row.lastLoginDay === today - 2 ? row.streakDays : 1;
+  return { streakDays, lastLoginDay: today };
 }
 
 /** The bonus the first counted match of a day adds at this streak. @param {number} streakDays */

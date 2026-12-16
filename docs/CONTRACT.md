@@ -4099,7 +4099,7 @@ the client's reconnect back-off retries.
 - Sign-in happens over HTTP and **rebinds by guest id**: every live socket whose identity has that
   guest id becomes the account in place (it keeps its room and its player) and gets a `profile`.
 - The first bind of a UTC day touches the login streak of a profile with a row (yesterday → +1,
-  else 1): at most one write.
+  a two-day gap keeps the count without growing — a grace day — else 1): at most one write.
 
 **Sign-in and merge.** A Google ID token is checked against Google's JWKS (RS256, `aud` = the
 client id, issuer, expiry with 60 s of skew, a verified email). The JWKS is cached for its
@@ -4174,9 +4174,10 @@ before the end is not in the report and gets nothing.
 **Bots only (rulings A1, A4, A5).** A bots-only match (other people with the player for less than
 half of its live time, A5) pays every line × 0.25 (`BOTS_ONLY_XP_FACTOR`, rounded;
 `MatchProgress.xpFactor` says which) and never counts for first-of-day, the streak bonus,
-challenges or `humanMatches` (counted matches with other people: a career count nothing reads). A player's first `BOTS_ONLY_EXEMPT_MATCHES`
+challenges or `humanMatches` (counted matches with other people: a career count nothing reads), and
+its weapon kills never count (no mastery progress, no favourite weapon growth). A player's first `BOTS_ONLY_EXEMPT_MATCHES`
 (3) counted matches lift every one of those exclusions (A4, widened): full XP, first-of-day, the
-streak bonus, challenges and `humanMatches`, so a new player's first Quick Play, lost with no kill,
+streak bonus, challenges, `humanMatches` and weapon kills, so a new player's first Quick Play, lost with no kill,
 still pays 250 + 750 and pops level 2. It always adds to the career stats and to `matches`.
 
 **Skill rating** (2026-11-22; `server/accounts/rating.js`). A hidden number per profile, guest and account alike,

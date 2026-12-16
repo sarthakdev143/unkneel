@@ -299,7 +299,7 @@ export function createAccounts({
         // The hidden rating (6.7 "Skill rating"): rateMatchPeople rated only a counted, matchmade match.
         ...(rated ? { rating: rated.rating, ratingRd: rated.rd, ratedMatches: row.ratedMatches + 1, ratedDay: utcDay(report.wallMs) } : {}),
       });
-      if (!dry) store.addWeaponKills(row.id, tally.killsBy);
+      if (!dry && withPeople) store.addWeaponKills(row.id, tally.killsBy);
       const masteryGained = [];
       if (!dry) {
         for (const m of masteryOf(row)) {
