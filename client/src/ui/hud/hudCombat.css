@@ -84,6 +84,40 @@
   border-color: var(--hud-foe-hit);
 }
 
+/* The damage numeral: what the hitmarker implies, said plainly above the aim point — white
+   for a hit, brass for a headshot, foe red for a kill (the hitmarker's own colours). */
+.hud-hitdmg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  margin-top: calc(var(--hud-px0) * -26);
+  pointer-events: none;
+  text-align: center;
+}
+.hud-hitdmg__rise {
+  display: block;
+  opacity: 0;
+}
+.hud-hitdmg__num {
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-text);
+  font-weight: var(--bl-weight-item);
+  letter-spacing: var(--bl-track-item);
+  line-height: var(--bl-leading-line);
+  white-space: nowrap;
+  color: var(--hud-hit-color, #fff);
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.8), 0 0 1px rgba(0, 0, 0, 0.9);
+}
+.hud-hitdmg.is-head .hud-hitdmg__num {
+  color: var(--hud-accent);
+}
+.hud-hitdmg.is-kill .hud-hitdmg__num,
+.hud-hitdmg.is-killhead .hud-hitdmg__num {
+  color: var(--hud-foe-hit);
+}
+
 /* ------------------------------------------------------------ damage arcs --- */
 .hud-dmg__arc {
   position: absolute;

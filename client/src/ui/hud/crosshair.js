@@ -8,7 +8,7 @@ import { EV } from '../../../../shared/events.js';
 import {
   CROSSHAIR_KEYS, readCrosshair, crosshairColorHex, crosshairFigure, crosshairVars, crosshairGap, crosshairRingRadius, crosshairMarkPath,
 } from '../../../../shared/crosshair.js';
-import { h, svg, flag, variant, opacityCell, translateX, pulse, smooth } from './util.js';
+import { h, svg, flag, variant, opacityCell, textCell, translateX, pulse, smooth } from './util.js';
 
 /** The gap follows the spread with this time constant (seconds): quick, but never a jump. */
 const FOLLOW = 0.045;
@@ -40,6 +40,13 @@ export function createCrosshair(hud) {
   const hit = h('div', 'hud-hit', hud.fade);
   buildArms(hit, 'hud-hit');
   h('i', 'hud-hit__ring', hit);
+
+  // The damage numeral: what the hitmarker only implies, said plainly above the aim point.
+  const dmgEl = h('div', 'hud-hitdmg', hud.fade);
+  const dmgRise = h('span', 'hud-hitdmg__rise', dmgEl);
+  const setDmgText = textCell(h('span', 'hud-hitdmg__num', dmgRise), '');
+  const setDmgKind = variant(dmgEl);
+  const dmgPulse = pulse(dmgRise, [{ opacity: 1, transform: 'translateY(0) scale(1.3)' }, { opacity: 1, transform: 'translateY(-5px) scale(1)', offset: 0.35 }, { opacity: 0, transform: 'translateY(-13px) scale(1)' }], { duration: 480, easing: 'linear' });
 
   const setStyle = variant(el);
   const setDotted = flag(el, 'is-dotted');
@@ -92,6 +99,12 @@ export function createCrosshair(hud) {
   });
   hud.on(EV.HIT_DEALT, (p) => {
     setHitKind(p.fatal ? (p.headshot ? 'is-killhead' : 'is-kill') : p.headshot ? 'is-head' : '');
+    const dmg = Math.round(p.damage || 0);
+    if (dmg > 0) {
+      setDmgText(String(dmg));
+      setDmgKind(p.fatal ? (p.headshot ? 'is-killhead' : 'is-kill') : p.headshot ? 'is-head' : '');
+      dmgPulse.play();
+    }
     if (p.fatal) {
       hitPulse.stop();
       killPulse.play();
@@ -103,6 +116,7 @@ export function createCrosshair(hud) {
   hud.on(EV.LOCAL_DIED, () => {
     hitPulse.stop();
     killPulse.stop();
+    dmgPulse.stop();
   });
 
   /** Ring radius or mark path for the current figure and gap, written only when it changed. */

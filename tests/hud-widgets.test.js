@@ -650,6 +650,26 @@ test('hitmarker tells a hit, a headshot and a kill apart', opts, () => {
   h.ok();
 });
 
+test('damage numbers: the numeral shows the dealt damage, coloured by hit kind', opts, () => {
+  const h = harness();
+  const el = h.el('hud-hitdmg');
+  assert.ok(el, 'the numeral element exists');
+  const kind = () => ['is-head', 'is-kill', 'is-killhead'].filter((c) => el.classList.contains(c)).join(',');
+  const dealt = (damage, headshot, fatal) => h.emit(EV.HIT_DEALT, { victimId: 4, damage, zone: headshot ? 0 : 1, headshot, fatal, x: 0, y: 0, z: 0 });
+  dealt(30, false, false);
+  assert.equal(h.text('hud-hitdmg__num'), '30');
+  assert.equal(kind(), '');
+  dealt(45.4, true, false);
+  assert.equal(h.text('hud-hitdmg__num'), '45', 'rounded like the score popups');
+  assert.equal(kind(), 'is-head');
+  dealt(100, false, true);
+  assert.equal(h.text('hud-hitdmg__num'), '100');
+  assert.equal(kind(), 'is-kill');
+  dealt(0, false, false);
+  assert.equal(h.text('hud-hitdmg__num'), '100', 'a zero-damage notice does not overwrite the numeral');
+  h.ok();
+});
+
 test('damage arcs point at the source relative to the current view and follow a turn', opts, () => {
   const h = harness();
   const arcs = h.el('hud-dmg').querySelectorAll('.hud-dmg__arc');
@@ -3042,7 +3062,7 @@ test('the clean HUD look: its own palette, no plates, no key caps, corner shadin
   const rules = [...live.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /var\(--hud-accent\)/.test(m[2])).map((m) => m[1].trim().replace(/\s+/g, ' '));
   assert.deepEqual(rules.sort(), [
     // streaks: a rare medal's word in the killfeed, read by the whole lobby
-    '.hud-feed__line', '.hud-feed__tag', '.hud-hint--empty .hud-hint__text', '.hud-hint--low', '.hud-net__stat.is-warn .hud-net__num',
+    '.hud-feed__line', '.hud-feed__tag', '.hud-hint--empty .hud-hint__text', '.hud-hint--low', '.hud-hitdmg.is-head .hud-hitdmg__num', '.hud-net__stat.is-warn .hud-net__num',
     '.hud-vitals__stamina.is-winded > .hud-vitals__sfill', '.hud-weapon__card::before', '.hud-weapon__card.is-active .hud-weapon__chev', '.hud-weapon__card.is-low .hud-weapon__cardmag',
   ].sort(), `accent rules: ${rules.join(' | ')}`);
 });
