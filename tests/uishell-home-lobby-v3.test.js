@@ -937,7 +937,7 @@ function room(mode = 'tdm') {
     ].map((p) => (mode === 'tdm' || mode === 'bomb' ? p : { ...p, team: TEAM.NONE })),
   };
 }
-function lobbyFixture({ host = true, mode = 'tdm', ending = false, onSummary = [], portal = null, toasts = [] } = {}) {
+function lobbyFixture({ host = true, mode = 'tdm', ending = false, onSummary = [], portal = null, toasts = [], graveyard = false } = {}) {
   return () => {
     const events = createEventBus();
     const r = room(mode);
@@ -962,7 +962,7 @@ function lobbyFixture({ host = true, mode = 'tdm', ending = false, onSummary = [
     const sent = [];
     for (const ev of [EV.UI_START_MATCH, EV.UI_SET_READY, EV.UI_PLAY_AGAIN, EV.UI_UPDATE_ROOM_SETTINGS, EV.UI_LEAVE_ROOM, EV.UI_KICK, EV.UI_SET_TEAM]) events.on(ev, (p) => sent.push([ev, p]));
     const opened = [];
-    const ctx = { events, game, settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined) }, portal };
+    const ctx = { events, game, net: { getWelcome: () => ({ graveyard }) }, settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined) }, portal };
     const shell = { toast: (text) => toasts.push(text), sound() {}, openPanel: (p) => opened.push(p), getPanel: () => null };
     const screen = mod.lobby.createLobbyScreen(ctx, shell);
     return { screen, events, game, sent, opened };
@@ -1118,11 +1118,10 @@ test('lobby: the host\'s match setup opens in place; a row steps with Left / Rig
   });
 });
 
-test('lobby setup: every mode the game has; Demolition counts rounds, so it has no limit row and its own rounds row', opts, async () => {
-  await withScreen(lobbyFixture(), ({ screen, dom, game, events }) => {
+test('lobby setup: every offered mode in picker order; Demolition counts rounds instead of score', opts, async () => {
+  await withScreen(lobbyFixture({ graveyard: true }), ({ screen }) => {
     const plates = all(screen.el, 'sh-modesel__plate');
-    assert.equal(plates.length, mod.homeMode.HOME_MODES.length, 'every competitive mode, one plate each (Graveyard joins only on a welcome flag)');
-    assert.deepEqual(plates.map((x) => x.dataset.id), mod.homeMode.HOME_MODES.map((id) => `mode-${id}`), 'the strip walks the picker\'s order');
+    assert.deepEqual(plates.map((x) => x.dataset.id), ['mode-tdm', 'mode-ffa', 'mode-bomb', 'mode-sitehold', 'mode-zombies']);
   });
   await withScreen(lobbyFixture(), ({ screen, game, events }) => {
     // Demolition (6.10) is the one mode played in rounds: its limit counts the rounds won and is
@@ -1138,10 +1137,10 @@ test('lobby setup: every mode the game has; Demolition counts rounds, so it has 
   });
 });
 
-test('lobby: the mode is chosen in one press from the strip (CONTRACT 4.2); a guest sees no strip', opts, async () => {
-  await withScreen(lobbyFixture(), ({ screen, dom, sent, events }) => {
+test('lobby: one press chooses an offered mode; a guest sees no strip', opts, async () => {
+  await withScreen(lobbyFixture(), ({ screen, sent }) => {
     const plates = all(screen.el, 'sh-modesel__plate');
-    assert.equal(plates.length, mod.homeMode.HOME_MODES.length, 'every competitive mode, one plate each (Graveyard joins only on a welcome flag)');
+    assert.deepEqual(plates.map((x) => x.dataset.id), ['mode-tdm', 'mode-ffa', 'mode-bomb', 'mode-sitehold'], 'no Graveyard without the welcome flag');
     const lit = plates.filter((x) => x.classList.contains('is-sel'));
     assert.equal(lit.length, 1, 'one mode is lit');
     assert.equal(lit[0].dataset.id, 'mode-tdm', 'the room\'s own mode is lit');

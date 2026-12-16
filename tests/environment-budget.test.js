@@ -79,14 +79,16 @@ test('the slicer accounts for every slice and gives uninterruptible steps one of
   spin(1.5);
   assert.equal(await slicer.fresh(), false);
   assert.equal(slicer.longest, before);
-  // suspend() counts the time up to an await that yields by itself.
-  slicer.stage = 'outside';
+  // suspend() counts the time up to an await that yields by itself, on a fresh slicer: under load
+  // a preempted earlier slice can outlast this one, and that record's stage is truthfully ''.
+  const sus = createSlicer(() => cancel, 4);
+  sus.stage = 'outside';
   spin(SLICE_LIMIT_MS + 3);
-  slicer.suspend();
-  slicer.resume();
-  assert.ok(slicer.longest > SLICE_LIMIT_MS);
-  assert.equal(slicer.longestStage, 'outside');
-  assert.deepEqual(slicer.overruns.map((o) => o.stage), ['outside']);
+  sus.suspend();
+  sus.resume();
+  assert.ok(sus.longest > SLICE_LIMIT_MS);
+  assert.equal(sus.longestStage, 'outside');
+  assert.deepEqual(sus.overruns.map((o) => o.stage), ['outside']);
   cancel = true;
   assert.equal(await slicer.pause(), true);
   assert.equal(slicer.cancelled, true);

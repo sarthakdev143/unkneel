@@ -6,31 +6,31 @@ import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
-import { HOME_MODES } from '../client/src/core/homeMode.js';
+import { roomModes } from '../client/src/core/homeMode.js';
 import { installDom } from './support/v3dom.js';
 
 const skip = canStubCss ? false : 'node:module registerHooks is not available in this Node version';
 
-test('mode chooser: zombies only when the passed list carries it', { skip }, async () => {
+test('mode chooser: zombies only when the server offers Graveyard', { skip }, async () => {
   installDom();
   const { createModeChooser } = await import('../client/src/ui/shell/modeChooser.js');
-  const plain = createModeChooser({ value: 'tdm', onChange: () => {} });
-  assert.equal(plain.plates().length, 4, 'the competitive list by default');
+  const plain = createModeChooser({ value: 'tdm', modes: roomModes({ getWelcome: () => ({ graveyard: false }) }) });
+  assert.equal(plain.plates().length, 4, 'the competitive list without the welcome flag');
   assert.equal(plain.value, 'tdm');
   const seen = [];
   const grave = createModeChooser({
     value: 'tdm',
-    modes: [...HOME_MODES, 'zombies'],
+    modes: roomModes({ getWelcome: () => ({ graveyard: true }) }),
     onChange: (id) => seen.push(id),
   });
   assert.equal(grave.plates().length, 5);
-  // Clicking the fifth plate chooses Graveyard for this room (never persisted, see panelRoom).
+  // Clicking the fifth plate chooses Graveyard.
   const plate = grave.plates().at(-1);
   plate.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 1, preventDefault() {} });
   plate.dispatchEvent({ type: 'click', button: 0, preventDefault() {} });
   assert.equal(grave.value, 'zombies');
   assert.deepEqual(seen, ['zombies']);
-  // The default chooser refuses the unknown mode outright.
+  // The chooser refuses a mode the server did not offer.
   plain.setValue('zombies');
   assert.equal(plain.value, 'tdm');
 });
