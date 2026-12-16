@@ -46,6 +46,7 @@ export function createParticles(batch, capacity) {
   let count = 0;
   let limit = capacity;
   // Light and ground of the burst being emitted (set once per effect, not per particle).
+  // shortcut: sampled once per burst at its emit point and never re-probed, so a later shadow move or a lightPool flash does not relight it, upgrade if update() ever runs a light probe per particle.
   let envSun = 1;
   let envSky = 1;
   let envGround = NO_GROUND;

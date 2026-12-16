@@ -50,7 +50,10 @@ export function createSmoke(ctx, batch, env) {
   let puffLimit = PUFFS_AT_HIGH;
   let live = 0;
 
-  /** Lay the cloud out on the floor under the grenade (or around it, in the air) and light every puff once. */
+  /**
+   * Lay the cloud out on the floor under the grenade (or around it, in the air) and light every puff once.
+   * shortcut: cloud.sun/sky/lamp and the per-puff sun LOS are taken once at build and never re-probed, so moving shadows and lightPool flashes do not relight it, upgrade if update() ever runs a light probe per cloud.
+   */
   function build(cloud) {
     const world = ctx.world;
     const R = cloud.radius;
