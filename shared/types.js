@@ -1224,7 +1224,7 @@
  * @property {boolean} muted            default false
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
  * @property {0|60|30} fpsCap  0 = unlimited (default), 60 or 30 FPS cap to reduce heat and battery drain
- * @property {boolean} adsToggle        false = hold to aim (default)
+ * @property {boolean} adsToggle        false = hold to aim (the default with a keyboard and mouse); true = press to stay aimed (the default on a touch device, 7.7)
  * @property {boolean} crouchToggle     false = hold to crouch (default)
  * @property {boolean} leanToggle       false = hold to lean (default); true = press to lean, the same key again comes back, the other key switches sides
  * @property {boolean} showFps          default true

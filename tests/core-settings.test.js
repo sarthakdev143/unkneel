@@ -17,7 +17,7 @@ function make(opts = {}) {
   const changes = [];
   events.on(EV.SETTINGS_CHANGED, (p) => changes.push({ ...p }));
   const storage = opts.storage || memoryStorage(opts.stored);
-  const settings = createSettings({ storage, events, params: opts.params || null });
+  const settings = createSettings({ storage, events, params: opts.params || null, touch: opts.touch });
   return { settings, events, changes, storage };
 }
 
@@ -55,6 +55,22 @@ test('defaults cover every key of the Settings typedef', () => {
   assert.equal(all.quality, 'auto');
   assert.equal(all.muted, false);
   assert.deepEqual(settings.defaults.loadout, { ...DEFAULT_LOADOUT });
+});
+
+test('aim: hold with a keyboard and mouse, toggle on a touch device; a stored choice is kept', () => {
+  // One thumb holds the stick and one the fire button: hold-to-aim would ask a touch player for a
+  // third finger, so the touch default is toggle (CONTRACT 7.7 / 10.10).
+  const touch = make({ touch: true });
+  assert.equal(touch.settings.get('adsToggle'), true);
+  assert.equal(touch.settings.defaults.adsToggle, true, 'reset and the reset mark follow the device');
+  assert.equal(make().settings.get('adsToggle'), false, 'keyboard and mouse keep hold to aim');
+  assert.equal(make({ params: { touch: true } }).settings.get('adsToggle'), true, '?touch=1 (7.8)');
+  assert.equal(make({ params: { touch: false } }).settings.get('adsToggle'), false, '?touch=0');
+  assert.equal(make({ touch: true, stored: { adsToggle: false, _v: SETTINGS_VERSION } }).settings.get('adsToggle'), false, 'a stored false is a choice');
+  touch.settings.set('adsToggle', false);
+  assert.equal(touch.settings.get('adsToggle'), false);
+  touch.settings.reset();
+  assert.equal(touch.settings.get('adsToggle'), true, 'reset on touch: toggle again');
 });
 
 test('aim feel: Steady unless Classic is picked; anything else is Steady; a reset brings Steady back', () => {

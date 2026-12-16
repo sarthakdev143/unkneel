@@ -1595,7 +1595,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {boolean} muted            default false
  * @property {'auto'|'low'|'medium'|'high'|'ultra'} quality  default 'auto'
  * @property {0|60|30} fpsCap  0 = unlimited (default), 60 or 30 FPS cap to reduce heat and battery drain
- * @property {boolean} adsToggle        false = hold to aim (default)
+ * @property {boolean} adsToggle        false = hold to aim (the default with a keyboard and mouse); true = press to stay aimed (the default on a touch device, 7.7)
  * @property {boolean} crouchToggle     false = hold to crouch (default)
  * @property {boolean} leanToggle       false = hold to lean (default); true = press to lean, the same key again comes back, the other key switches sides
  * @property {boolean} showFps          default true
@@ -5660,7 +5660,9 @@ the held lean bits. Toggle aim is for sights: while the desired slot is `KNIFE_S
 button is momentary whatever `adsToggle` says (held follows the button, and every press is one
 rising edge, i.e. one stab, 5.3 rule 3), and choosing the knife clears the aim latch, so the first
 right-click after drawing it stabs and the gun after the knife comes up unaimed (gun to gun keeps
-the latch). `getDesiredSlot()` (0, 1 or `KNIFE_SLOT`) reflects 1 / 2 / 3 / next /
+the latch). On a touch device `adsToggle` starts on (10.10): the aim button and the fire button are
+two thumbs, so a hold-to-aim default would ask for a third finger; a stored value, either way, is
+the player's own. `getDesiredSlot()` (0, 1 or `KNIFE_SLOT`) reflects 1 / 2 / 3 / next /
 previous / X (last weapon) and is reset to 0 by `game` when the local player dies and again on every
 local spawn (`resetSlots()`, which also puts the sidearm behind X: a knife held at death never comes back on it).
 

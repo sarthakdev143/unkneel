@@ -128,13 +128,20 @@ const copy = (v) => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) 
  * @param {object} opts
  * @param {{getItem(k: string): string|null, setItem(k: string, v: string): void}|null} [opts.storage]
  * @param {import('../../../shared/events.js').EventBus} [opts.events]
- * @param {{quality?: string|null, mute?: boolean}} [opts.params] URL overrides (never persisted)
+ * @param {{quality?: string|null, mute?: boolean, touch?: boolean|null}} [opts.params] URL overrides (never persisted)
  * @param {(source: string, err: any) => void} [opts.reportError]
+ * @param {boolean} [opts.touch] the device is a touch screen (the tests' way in; else detected below)
  */
-export function createSettings({ storage = null, events = null, params = null, reportError = () => {} } = {}) {
+export function createSettings({ storage = null, events = null, params = null, reportError = () => {}, touch } = {}) {
   /** @type {Record<string, any>} */
   const defaults = {};
   for (const key of SETTING_KEYS) defaults[key] = copy(SCHEMA[key].def);
+  // Aim is toggle on a touch device (CONTRACT 7.7): one thumb holds the stick and one the fire
+  // button, so hold-to-aim would ask for a third finger. The same rule input.js uses to show the
+  // touch layer, ?touch=1 / ?touch=0 over it. A stored value is always the player's own, so a
+  // record written before this default keeps its hold.
+  const touchDevice = touch ?? (params?.touch === true || (params?.touch !== false && !!globalThis.matchMedia?.('(pointer: coarse)').matches));
+  if (touchDevice) defaults.adsToggle = true;
   Object.freeze(defaults);
 
   /** @type {Record<string, any>} what is persisted */
@@ -153,7 +160,7 @@ export function createSettings({ storage = null, events = null, params = null, r
   }
   for (const key of SETTING_KEYS) {
     const has = stored && typeof stored === 'object' && Object.prototype.hasOwnProperty.call(stored, key);
-    values[key] = has ? SCHEMA[key].clean(stored[key]) : copy(SCHEMA[key].def);
+    values[key] = has ? SCHEMA[key].clean(stored[key]) : copy(defaults[key]);
   }
   // migrations of records written by older builds
   const storedVersion = stored && typeof stored === 'object' && Number.isInteger(stored._v) ? stored._v : 1;
@@ -229,7 +236,7 @@ export function createSettings({ storage = null, events = null, params = null, r
   function reset() {
     for (const key of SETTING_KEYS) {
       if (KEEP_ON_RESET.has(key)) continue;
-      write(key, copy(SCHEMA[key].def), false);
+      write(key, copy(defaults[key]), false);
     }
   }
 
