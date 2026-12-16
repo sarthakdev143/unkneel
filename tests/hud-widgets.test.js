@@ -49,6 +49,7 @@ test('the HUD keeps its drawn size in a laptop browser window and shrinks in sma
 function harness({ params = {}, settings = {} } = {}) {
   const dom = createFakeDom();
   globalThis.document = dom.document;
+  globalThis.getComputedStyle = dom.getComputedStyle;
   /** Window key listeners; `api.key(code)` dispatches to them (F8, the aim feel's old dev key, must find none). */
   const keyListeners = new Set();
   globalThis.window = {
@@ -2487,20 +2488,39 @@ test('the minimap is a small dark translucent square with a hairline rim, its co
   assert.match(dial[0], /border-radius:\s*0/, 'a square, not a disc');
   assert.match(dial[0], /box-shadow:\s*inset 0 0 0 1px/, 'a hairline rim');
   assert.doesNotMatch(dial[0], /backdrop-filter|filter:/, 'no glass, and no filter on a canvas that redraws');
-  const js = readFileSync(new URL('../client/src/ui/hud/minimap.js', import.meta.url), 'utf8');
-  assert.match(js, /const SIZE = 140;/, 'the canvas is drawn at the size the sheet gives it');
-  assert.match(js, /const RANGE_M = 30;/, '30 m to the edge of the dial (CONTRACT 9.13)');
   assert.match(css, /\.hud-map \{[^}]*width:\s*calc\(var\(--hud-px\) \* 140\)/);
-  for (const name of ['--hud-friend', '--hud-foe-hit', '--hud-text', '--bl-font-display']) assert.ok(js.includes(`cssVar(hud.root, '${name}'`), name);
-  assert.doesNotMatch(js, /#4fe0bf|Barlow Condensed/, 'no teal north and no hard-coded face');
-  // The zone is named in the square's foot; the dial's circle (you, the blips, the north badge) stands
-  // above it, so the name never covers anything live.
-  const foot = Number(js.match(/const FOOT = (\d+);/)?.[1]);
+  // Behaviour, not literals (Tier 6.1): the canvas is drawn at the sheet size × scale, an
+  // enemy at 15 m sits at half the dial radius and one at 30 m on its rim (the range through
+  // ppm), the foot is read off the drawn circle, and the foe ink comes from its token.
+  const h = harness();
+  const canvas = h.el('hud-map__canvas');
+  assert.equal(canvas.width, Math.round(140 * hudScaleFor(1280, 720)), 'the canvas is drawn at the size the sheet gives it');
+  h.game.sweep = true;
+  const foes = h.game.remotes.filter((r) => r.enemy);
+  foes[0].x = 0; foes[0].z = -15;
+  foes[1].x = 0; foes[1].z = -30;
+  h.frames(2);
+  h.ok();
+  const calls = canvas._ctx._calls;
+  const arcs = calls.filter((c) => c[0] === 'arc');
+  const wedge = arcs.reduce((a, b) => (b[3] > a[3] ? b : a), arcs[0]);
+  assert.ok(wedge, 'the dial wedge arc is drawn');
+  const [, cx, cy, radius] = wedge;
+  const unit = canvas.width / 140;
+  const tops = calls.filter((c) => c[0] === 'moveTo').map((c) => c[2]);
+  const near = (want) => tops.some((y) => Math.abs(y - want) <= 2);
+  assert.ok(near(cy - radius / 2 - 5 * unit), '15 m ahead is half the dial radius out (30 m to the edge, CONTRACT 9.13)');
+  assert.ok(near(cy - radius + 2 * unit), '30 m clamps to the rim inset (edge = radius - 6u, far diamond 4u)');
+  const foot = Math.round((canvas.width - 2 * cy) / unit);
   assert.ok(foot > 0, 'a foot height');
   assert.match(css, new RegExp(`\\.hud-map__label \\{[^}]*height:\\s*calc\\(var\\(--hud-px\\) \\* ${foot}\\)`), 'the label is exactly the foot');
-  assert.match(js, /const cy = \(px - FOOT \* unit\) \/ 2;/, 'the circle is centred above the foot');
-  assert.match(js, /const radius = cy - unit;/);
-  assert.match(js, /drawImage\(north, c \+ sin \* nr - north\.width \/ 2, cy - cos \* nr/, 'the north badge rides that circle');
+  const fills = calls.filter((c) => c[0] === 'fillStyle').map((c) => c[2]);
+  assert.ok(!fills.some((v) => String(v).includes('#4fe0bf')), 'no teal anywhere on the dial');
+  h.root.style.setProperty('--hud-foe-hit', 'rgb(9, 9, 9)');
+  h.ctx.settings.set('hudSize', 'large');
+  h.frames(2);
+  const fills2 = canvas._ctx._calls.filter((c) => c[0] === 'fillStyle').map((c) => c[2]);
+  assert.ok(fills2.includes('rgb(9, 9, 9)'), 'the foe ink comes from the --hud-foe-hit token');
 });
 
 
@@ -3090,9 +3110,7 @@ test('around the aim point nothing crosses the damage ring at any HUD size: the 
   }
   // Dead, the popup moves up into the space the crosshair left, by the same unit it was placed in.
   assert.match(hudCss('hudCombat.css'), /\.hud-root\.is-dead \.hud-pop\s*\{[^}]*transform:\s*translate3d\(0, calc\(-1 \* max\(var\(--hud-px0\) \* \d+, var\(--hud-px\) \* \d+\)\), 0\)/);
-  const js = readFileSync(new URL('../client/src/ui/hud/damage.js', import.meta.url), 'utf8');
-  assert.match(js, /the score popup \(126 out/, 'the comment says where the ring sits between them');
-  assert.match(js, /the medal stamp \(214 out/);
+
 });
 
 test('motion by transform and opacity only: the HUD and pause sheets and the HUD pulses animate nothing else', () => {

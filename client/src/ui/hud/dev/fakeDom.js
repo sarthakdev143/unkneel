@@ -66,19 +66,25 @@ export function createFakeDom() {
   }
 
   function context2d() {
-    const noop = () => {
-      writes.canvas++;
-    };
-    return new Proxy(
-      {},
-      {
-        get: (t, key) => (key in t ? t[key] : noop),
-        set(t, key, value) {
-          t[key] = value;
-          return true;
-        },
+    // Method calls and property sets are recorded (ctx._calls) so a test can pin what was
+    // drawn (a blip's place, a shadow's blur, a token's ink), not just that drawing happened.
+    const calls = [];
+    const fns = {};
+    const target = { _calls: calls };
+    return new Proxy(target, {
+      get: (t, key) => {
+        if (key in t) return t[key];
+        return (fns[key] ??= (...args) => {
+          calls.push([key, ...args]);
+          writes.canvas++;
+        });
       },
-    );
+      set(t, key, value) {
+        t[key] = value;
+        calls.push([key, '=', value]);
+        return true;
+      },
+    });
   }
 
   function matches(node, simple) {
@@ -256,5 +262,5 @@ export function createFakeDom() {
   }
   const total = () => writes.text + writes.cls + writes.style + writes.attr + writes.tree + writes.canvas;
 
-  return { document: doc, writes, total, textOf, byClass };
+  return { document: doc, writes, total, textOf, byClass, getComputedStyle: (el) => el.style };
 }
