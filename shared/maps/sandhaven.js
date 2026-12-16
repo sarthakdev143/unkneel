@@ -252,6 +252,7 @@ export function build() {
   // team looks into the light.
   b.lighting({
     timeOfDay: 'late morning',
+    skyMeasured: { irradiance: 13.457130395834806, median: 3.498555898666382, rgb: [11.157, 13.688, 17.941] },
     sunDir: [0.24, 0.86, 0.45],
     sunColor: 0xfff0d6,
     sunIntensity: 5.0,

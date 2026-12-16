@@ -30,6 +30,8 @@ export const DEFAULT_LIGHTING = Object.freeze({
   skyRayleigh: 1.6,
   skyMie: 0.005,
   skyMieG: 0.8,
+  // Baked on a GPU through sky.js's own measurement (DEFAULT_LIGHTING, harness light=default).
+  skyMeasured: { irradiance: 8.833901783282545, median: 1.8278415203094482, rgb: [7.292, 8.963, 12.1] },
   skyClouds: 0,
   ambientIntensity: 1.0,
   interiorAmbient: 0,

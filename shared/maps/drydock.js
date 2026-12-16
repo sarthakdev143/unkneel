@@ -101,6 +101,7 @@ export function build() {
   b.bounds([-43, -0.5, -35], [43, 16, 35]);
   b.lighting({
     timeOfDay: 'golden hour',
+    skyMeasured: { irradiance: 4.992960137109564, median: 1.2390460968017578, rgb: [4.367, 5.093, 5.849] },
     sunDir: [-0.33, 0.31, -0.89],
     sunColor: 0xffb472,
     sunIntensity: 4.2,

@@ -114,6 +114,7 @@ export function build() {
   b.bounds([-46, -0.5, -36], [46, CEIL, 36]);
   b.lighting({
     timeOfDay: 'overcast morning',
+    skyMeasured: { irradiance: 4.895253298624084, median: 0.2828594148159027, rgb: [4.253, 4.962, 6.126] },
     // A white sun high behind thin cloud, from the south so neither gate is favoured (2026-11-30, the
     // first stills: a low dim sun left the streets near black under a deep blue sky; then 45 degrees up,
     // so the lanes' floors and the lower floors of the sunny side take it).

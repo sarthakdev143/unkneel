@@ -763,6 +763,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} skyRayleigh
  * @property {number} skyMie         mieCoefficient
  * @property {number} skyMieG        mieDirectionalG
+ * @property {{irradiance:number, median:number, rgb:[number,number,number]}} [skyMeasured]  baked lighting-sky measurement (sky.js apply skips measureSkyIrradiance when present)
  * @property {number} skyClouds      cloud cover of the visible sky, 0..1 (the Sky addon's cloudCoverage; 0 = clear)
  * @property {number} ambientIntensity  image-based lighting multiplier
  * @property {number} interiorAmbient  0..1 extra ambient the baker adds under roofs (0 = none)

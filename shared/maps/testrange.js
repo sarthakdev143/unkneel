@@ -18,6 +18,7 @@ export function build() {
   b.bounds([-22, -0.5, -16], [22, 14, 16]);
   b.lighting({
     timeOfDay: 'late afternoon',
+    skyMeasured: { irradiance: 5.271348723599174, median: 0.9577181935310364, rgb: [4.372, 5.35, 7.143] },
     sunDir: [-0.55, 0.62, 0.56],
     sunColor: 0xffe0b8,
     sunIntensity: 4.6,

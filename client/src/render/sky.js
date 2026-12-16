@@ -315,14 +315,26 @@ export function createSky(renderer) {
       configure(dome, preset, sunDir, !night);
 
       // Measure the dome as the addon draws it, cap the aureole relative to the
-      // dome's median, then measure what is actually captured.
+      // dome's median, then measure what is actually captured. A preset's baked
+      // skyMeasured (measured on this path) skips both GPU read-backs.
       const capUniform = lightSky.material.uniforms.lightCap;
-      capUniform.value = 1e9;
-      let measured = measureSkyIrradiance(renderer, lightScene);
-      const median = medianLuminance();
-      if (measured > 1e-3 && median > 1e-6) {
+      let measured, median;
+      if (preset.skyMeasured) {
+        const baked = preset.skyMeasured;
+        measured = baked.irradiance;
+        median = baked.median;
+        measuredRgb[0] = baked.rgb[0];
+        measuredRgb[1] = baked.rgb[1];
+        measuredRgb[2] = baked.rgb[2];
         capUniform.value = median * LIGHT_CAP_MEDIANS;
+      } else {
+        capUniform.value = 1e9;
         measured = measureSkyIrradiance(renderer, lightScene);
+        median = medianLuminance();
+        if (measured > 1e-3 && median > 1e-6) {
+          capUniform.value = median * LIGHT_CAP_MEDIANS;
+          measured = measureSkyIrradiance(renderer, lightScene);
+        }
       }
       // The renderer's one generator (pmrem.js): its programs stay linked from one capture to the next.
       const next = pmremFor(renderer).fromScene(lightScene, 0, 1, DOME_SIZE * 2);

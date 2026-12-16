@@ -101,6 +101,7 @@ export function build() {
   b.bounds([HEAD.x0, -9, HEAD.z0], [HEAD.x1, 14, HEAD.z1]);
   b.lighting({
     timeOfDay: 'blue hour',
+    skyMeasured: { irradiance: 6.559889902412848, median: 1.0264291763305664, rgb: [5.681, 6.688, 7.879] },
     // The sun is a hand's width over the headland in the east-north-east: the last of it
     // lays a cold band on the tower and the sea and leaves the ground in the sky's own light.
     // It is LOW (0.31 of the vertical) but it is not under the horizon: at blue hour the

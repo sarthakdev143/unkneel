@@ -67,6 +67,7 @@ export function build() {
   b.bounds([LOT.x0, -2, LOT.z0], [LOT.x1, 14, LOT.z1]);
   b.lighting({
     timeOfDay: 'night shift',
+    skyMeasured: { irradiance: 11.061155927584812, median: 1.4767351150512695, rgb: [9.192, 11.235, 14.839] },
     // The moon, north-west and high: a cold blue key that shapes the roofs and the tank tops
     // and never reaches the yard floor (the lamps do that).
     sunDir: [-0.34, 0.63, 0.4],

@@ -45,6 +45,7 @@ export function build() {
   b.bounds([-52, -1, -40], [52, CEIL, 44]);
   b.lighting({
     timeOfDay: 'dusk',
+    skyMeasured: { irradiance: 2.352504099557044, median: 0.490711510181427, rgb: [2.046, 2.394, 2.843] },
     sunDir: [-0.62, 0.22, -0.75],
     sunColor: 0xff8a45,
     sunIntensity: 3.2,

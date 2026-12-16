@@ -103,6 +103,7 @@ export function build() {
   b.bounds([-52, -1, -40], [52, CEIL, 40]);
   b.lighting({
     timeOfDay: 'late afternoon',
+    skyMeasured: { irradiance: 2.7534547690336746, median: 0.882481038570404, rgb: [2.428, 2.792, 3.333] },
     // A low warm sun (25 degrees) from the north, along the lanes' cross axis so both teams are lit alike:
     // long shadows down the benches, the bench faces and the stacks' north sides in its light (2026-11-30
     // review: flat grey noon read as no place at all).

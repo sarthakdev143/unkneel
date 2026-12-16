@@ -30,14 +30,17 @@ const LIGHTS = {
   default: {},
   golden: {
     timeOfDay: 'golden hour', sunDir: [0.74, 0.25, 0.52], sunColor: 0xffc38a, sunIntensity: 3.4, skyTurbidity: 9, skyRayleigh: 2.4, skyMie: 0.012, skyMieG: 0.86,
+    skyMeasured: { irradiance: 2.8782147691239377, median: 0.444918155670166, rgb: [2.513, 2.932, 3.422] },
     ambientIntensity: 0.95, fogColor: 0xcfae8c, fogDensity: 0.008, exposure: 1.0, grade: { temperature: 0.15, tint: 0, contrast: 1.08, saturation: 1.0, splitTone: 0.4, vignette: 0.35 },
   },
   overcast: {
     timeOfDay: 'overcast', sunDir: [0.3, 0.85, 0.4], sunColor: 0xeaf0f6, sunIntensity: 0.6, skyTurbidity: 14, skyRayleigh: 0.7, skyMie: 0.02, skyMieG: 0.7,
+    skyMeasured: { irradiance: 13.600437113127553, median: 1.1650137901306152, rgb: [11.472, 13.769, 18.202] },
     ambientIntensity: 6.0, fogColor: 0xa7aeb3, fogDensity: 0.012, exposure: 1.7, grade: { temperature: -0.1, tint: 0, contrast: 1.04, saturation: 0.92, splitTone: 0.2, vignette: 0.3 },
   },
   noon: {
     timeOfDay: 'late morning', sunDir: [0.3, 0.9, 0.3], sunColor: 0xfff4e2, sunIntensity: 4.8, skyTurbidity: 4, skyRayleigh: 1.2, skyMie: 0.004, skyMieG: 0.8,
+    skyMeasured: { irradiance: 6.516831968974041, median: 1.6954535245895386, rgb: [5.315, 6.592, 9.305] },
     ambientIntensity: 1.0, fogColor: 0xd9cfbb, fogDensity: 0.004, exposure: 0.95, grade: { temperature: 0.1, tint: 0, contrast: 1.06, saturation: 1.0, splitTone: 0.3, vignette: 0.3 },
   },
 };
