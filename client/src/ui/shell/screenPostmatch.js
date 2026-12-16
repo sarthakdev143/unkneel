@@ -505,10 +505,12 @@ export function createPostmatchScreen(ctx, shell) {
   // ------------------------------------------------------------------ XP ---
   /** The breakdown: the lines, where the bar stands, the next unlock, the bots-only factor. */
   function buildBreakdown(progress) {
+    // The first-of-day line is the returning player's greeting, not a ledger entry.
+    const shownLabel = (ln) => (ln.key === 'firstOfDay' ? 'Welcome back — first match of the day' : ln.label);
     lineList.replaceChildren(
       ...progress.lines.map((ln) =>
         h(`div.sh-post__src${ln.held ? '.is-held' : ''}`, null, [
-          h('span.sh-post__srclabel', { text: ln.count > 1 ? `${ln.label} ×${ln.count}` : ln.label }),
+          h('span.sh-post__srclabel', { text: ln.count > 1 ? `${shownLabel(ln)} ×${ln.count}` : shownLabel(ln) }),
           h('span.sh-post__srcxp.sh-num', { text: ln.held ? 'Sign in to keep' : `+${formatXp(ln.xp)}` }),
         ]),
       ),

@@ -112,10 +112,24 @@ test('post-match: the XP breakdown (one click away) is a vertical list, one row 
       const label = row.querySelector('.sh-post__srclabel');
       const value = row.querySelector('.sh-post__srcxp');
       assert.ok(label && value, `${line.label} has a label and an amount`);
-      assert.equal(label.textContent, line.count > 1 ? `${line.label} ×${line.count}` : line.label, 'the multiplier sits with the label');
+      const shown = line.key === 'firstOfDay' ? 'Welcome back — first match of the day' : line.label;
+      assert.equal(label.textContent, line.count > 1 ? `${shown} ×${line.count}` : shown, 'the multiplier sits with the label');
       assert.equal(value.textContent, line.held ? 'Sign in to keep' : `+${formatXp(line.xp)}`);
     }
   });
+});
+
+test('post-match: the first match of the day greets a returning player by name of the moment', screenOpts, () => {
+  withScreen(({ screen, progress }) => {
+    assert.ok(progress.lines.some((l) => l.key === 'firstOfDay'), 'fixture carries a first-of-day line');
+    const labels = [...screen.el.querySelectorAll('.sh-post__srclabel')].map((el) => el.textContent);
+    assert.ok(labels.includes('Welcome back — first match of the day'), `the greeting replaces the bare label (${labels.join(' | ')})`);
+    assert.ok(!labels.includes('First match of the day'), 'the server label is not shown raw');
+  });
+  withScreen(({ screen }) => {
+    const labels = [...screen.el.querySelectorAll('.sh-post__srclabel')].map((el) => el.textContent);
+    assert.ok(!labels.some((t) => t.startsWith('Welcome back')), 'a later match of the day gets no greeting');
+  }, { progress: QUIET });
 });
 
 // The supply drop (server/accounts: every third counted match, (row.matches + 1) % 3 === 0): the reveal on the
