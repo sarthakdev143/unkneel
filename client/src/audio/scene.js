@@ -5,7 +5,7 @@
 
 import { PROPS } from '../../../shared/props.js';
 import { WEAPON_IDS } from '../../../shared/weapons.js';
-import { CATEGORY, airAbsorptionHz, distanceGain } from './mix.js';
+import { CATEGORY, OCCLUSION_TIERS, airAbsorptionHz, distanceGain } from './mix.js';
 import { GRAVEYARD_AUDIO_IDS } from './recordedOnly.js';
 
 /**
@@ -185,10 +185,11 @@ export function createScene(deps) {
         if (rec) bank.prioritise([id]);
         continue;
       }
-      const g = cat.gain * distanceGain(e.d, cat.ref, cat.max, cat.rolloff) * (player.occluded(e.x, e.y, e.z) ? 0.5 : 1);
+      const occ = OCCLUSION_TIERS[player.occluded(e.x, e.y, e.z)];
+      const g = cat.gain * distanceGain(e.d, cat.ref, cat.max, cat.rolloff) * occ.gain;
       graph.setLoopPos(EMIT_SLOTS[s], e.x, e.y, e.z);
       graph.setLoop(EMIT_SLOTS[s], rec, bank.buffer(rec, v, ac, true), g, 0.8);
-      graph.setLoopFilter(EMIT_SLOTS[s], airAbsorptionHz(e.d, 1.5), 0.3);
+      graph.setLoopFilter(EMIT_SLOTS[s], Math.min(airAbsorptionHz(e.d, 1.5), occ.hz), 0.3);
     }
   }
 

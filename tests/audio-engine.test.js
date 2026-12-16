@@ -18,7 +18,7 @@ import { createAudio } from '../client/src/audio/index.js';
 import { HEAVY_STIFF } from '../shared/gunFeel.js';
 import {
   HEAVY_LOW, THUMP_ATTACK, THUMP_DECAY, thumpSamples, weaponMix,
-  CATEGORY, distanceGain, airAbsorptionHz, OCCLUSION_GAIN, OCCLUSION_HZ, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_IMPACT, KNIFE_STAB_THRUST, KNIFE_SWING_CUT, pumpDelay, reloadTimeline,
+  CATEGORY, distanceGain, airAbsorptionHz, gunfireLayers, OCCLUSION_GAIN, OCCLUSION_HZ, OCCLUSION_TIERS, WEAPON_LEVEL, WEAPON_TAIL, tailFeed, knifeImpact, KNIFE_IMPACT, KNIFE_STAB_THRUST, KNIFE_SWING_CUT, pumpDelay, reloadTimeline,
 } from '../client/src/audio/mix.js';
 
 /** A graph that records what it is asked to start instead of making sound. */
@@ -50,6 +50,32 @@ function fakeGraph() {
 }
 
 const steady = () => 0.5; // no jitter: gains are exactly the mix table's
+
+/**
+ * A world that answers firstSolid with one solid (surface wire index and thickness), counting its
+ * queries. lineOfSight throws: a world with firstSolid is asked that way, once.
+ */
+function solidWorld(hit) {
+  const w = {
+    queries: 0,
+    firstSolid(ax, ay, az, bx, by, bz, out) {
+      w.queries++;
+      if (!hit) return false;
+      out.solid = 1;
+      out.surface = hit.surface;
+      out.t = 0.5;
+      out.x = ax;
+      out.y = ay;
+      out.z = az;
+      out.thickness = hit.thickness;
+      return true;
+    },
+    lineOfSight() {
+      throw new Error('a world with firstSolid is asked that way');
+    },
+  };
+  return w;
+}
 
 function rig(extra = {}) {
   const graph = fakeGraph();
@@ -148,6 +174,109 @@ test('player: positional sounds get distance gain, air absorption and occlusion 
   assert.equal(graph.started.length, 0);
   const flat = player.flat(bank.get('ui:click'));
   assert.ok(flat >= 0 && graph.started[0].spatial === false && graph.started[0].lpHz === 22000 && graph.started[0].bus === 'ui');
+});
+
+test('player: a solid in the way is graded by what it is and how thick (CONTRACT 9.11)', () => {
+  const c = CATEGORY.step;
+  const open = c.gain * distanceGain(12, c.ref, c.max, c.rolloff);
+  const hz = airAbsorptionHz(12, c.air);
+  const at = (hit) => {
+    const world = solidWorld(hit);
+    const r = rig({ world });
+    r.player.at(r.bank.get('step:concrete'), 0, 1.6, -12);
+    return { s: r.graph.started[0], world };
+  };
+  // thin glass: the light tier
+  let { s, world } = at({ surface: SURFACE_IDS.indexOf('glass'), thickness: 0.1 });
+  assert.equal(world.queries, 1, 'one query per cue');
+  assert.ok(Math.abs(s.gain - open * OCCLUSION_TIERS[1].gain) < 1e-9, `thin gain ${s.gain}`);
+  assert.ok(Math.abs(s.lpHz - Math.min(hz, OCCLUSION_TIERS[1].hz)) < 1e-6);
+  // a concrete wall: the heavy tier, the wall the recorded chain is measured through
+  ({ s, world } = at({ surface: SURFACE_IDS.indexOf('concrete'), thickness: 2 }));
+  assert.ok(Math.abs(s.gain - open * OCCLUSION_GAIN) < 1e-9);
+  assert.ok(Math.abs(s.lpHz - Math.min(hz, OCCLUSION_HZ)) < 1e-6);
+  // glass too thick to be a pane is a wall
+  ({ s } = at({ surface: SURFACE_IDS.indexOf('glass'), thickness: 0.6 }));
+  assert.ok(Math.abs(s.gain - open * OCCLUSION_GAIN) < 1e-9);
+  // nothing in the way: open, and the clear line costs its one query too
+  ({ s, world } = at(null));
+  assert.equal(world.queries, 1);
+  assert.ok(Math.abs(s.gain - open) < 1e-9);
+  assert.ok(Math.abs(s.lpHz - hz) < 1e-6);
+  // inside 3 m nothing is tested: the sound beside you is never muffled
+  const near = solidWorld({ surface: SURFACE_IDS.indexOf('concrete'), thickness: 2 });
+  const r = rig({ world: near });
+  r.player.at(r.bank.get('step:concrete'), 0, 1.6, -2);
+  assert.equal(near.queries, 0);
+  assert.ok(Math.abs(r.graph.started[0].gain - c.gain) < 1e-9);
+});
+
+test('player: a world without firstSolid falls back to lineOfSight, and anything in the way is the heavy tier', () => {
+  const c = CATEGORY.step;
+  const open = c.gain * distanceGain(12, c.ref, c.max, c.rolloff);
+  for (const [world, tier] of [[{ lineOfSight: () => false }, 2], [{ lineOfSight: () => true }, 0], [null, 0]]) {
+    const { graph, bank, player } = rig({ world });
+    player.at(bank.get('step:concrete'), 0, 1.6, -12);
+    const s = graph.started[0];
+    const t = OCCLUSION_TIERS[tier];
+    assert.ok(Math.abs(s.gain - open * t.gain) < 1e-9, `tier ${tier} gain ${s.gain}`);
+    assert.ok(Math.abs(s.lpHz - Math.min(airAbsorptionHz(12, c.air), t.hz)) < 1e-6);
+  }
+});
+
+test('player: a remote shot asks the world once and both its layers carry the tier (near direct, far through the queue)', () => {
+  const w = weaponMix('kr7');
+  for (const [hit, tier] of [
+    [{ surface: SURFACE_IDS.indexOf('glass'), thickness: 0.1 }, 1],
+    [{ surface: SURFACE_IDS.indexOf('concrete'), thickness: 2 }, 2],
+  ]) {
+    const world = solidWorld(hit);
+    const { graph, player, clock } = rig({ world });
+    const lay = gunfireLayers(70, { near: 0, far: 0, delay: 0 });
+    assert.ok(lay.near > 0.01 && lay.far > 0.01, 'both layers play at 70 m');
+    player.shotRemote('kr7', 3, 0, 1.6, -70, 0);
+    assert.equal(world.queries, 1, 'one firstSolid query for both layers');
+    const t = OCCLUSION_TIERS[tier];
+    const near = graph.started[0];
+    const nearGain = w.level * lay.near * CATEGORY.shot.gain * distanceGain(70, CATEGORY.shot.ref * w.reach, CATEGORY.shot.max * w.reach, CATEGORY.shot.rolloff) * t.gain;
+    assert.ok(Math.abs(near.gain - nearGain) < 1e-9, `tier ${tier} near gain ${near.gain} vs ${nearGain}`);
+    assert.ok(Math.abs(near.lpHz - Math.min(airAbsorptionHz(70, CATEGORY.shot.air), w.lp, t.hz)) < 1e-6, `tier ${tier} near lp ${near.lpHz}`);
+    // the distant report waits in the queue (70 / 343 s) and keeps its tier: no second query
+    assert.equal(player.queued(), 1);
+    graph.ac.currentTime = 10.2;
+    clock.wall = 0.2;
+    player.update();
+    assert.equal(world.queries, 1, 'a queued tier is not tested again');
+    const far = graph.started[1];
+    const farGain = w.level * lay.far * CATEGORY.distant.gain * distanceGain(70, CATEGORY.distant.ref * w.reach, CATEGORY.distant.max * w.reach, CATEGORY.distant.rolloff) * t.gain;
+    assert.ok(Math.abs(far.gain - farGain) < 1e-9, `tier ${tier} far gain ${far.gain} vs ${farGain}`);
+    assert.ok(Math.abs(far.lpHz - Math.min(airAbsorptionHz(70, CATEGORY.distant.air), w.lp, t.hz)) < 1e-6, `tier ${tier} far lp ${far.lpHz}`);
+  }
+});
+
+test('player: a queued cue keeps its tier through the queue; an unknown one is tested when it is due', () => {
+  const c = CATEGORY.step;
+  for (const tier of [1, 2]) {
+    const { graph, bank, player, clock } = rig();
+    assert.equal(player.at(bank.get('step:concrete'), 0, 1.6, -12, 1, 1, 0.5, 0, 1, tier), -2, 'queued');
+    graph.ac.currentTime = 10.45;
+    clock.wall = 0.45;
+    player.update();
+    const s = graph.started[0];
+    const t = OCCLUSION_TIERS[tier];
+    assert.ok(Math.abs(s.gain - c.gain * distanceGain(12, c.ref, c.max, c.rolloff) * t.gain) < 1e-9, `tier ${tier} gain ${s.gain}`);
+    assert.ok(Math.abs(s.lpHz - Math.min(airAbsorptionHz(12, c.air), t.hz)) < 1e-6);
+  }
+  // -1 (test it when it is due): one query, at the moment it sounds
+  const world = solidWorld({ surface: SURFACE_IDS.indexOf('glass'), thickness: 0.1 });
+  const r = rig({ world });
+  assert.equal(r.player.at(r.bank.get('step:concrete'), 0, 1.6, -12, 1, 1, 0.5), -2);
+  assert.equal(world.queries, 0, 'nothing tested while it waits');
+  r.graph.ac.currentTime = 10.45;
+  r.clock.wall = 0.45;
+  r.player.update();
+  assert.equal(world.queries, 1);
+  assert.ok(Math.abs(r.graph.started[0].lpHz - Math.min(airAbsorptionHz(12, c.air), OCCLUSION_TIERS[1].hz)) < 1e-6);
 });
 
 test('player: late cues wait in the queue and can be cancelled as a group', () => {

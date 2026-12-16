@@ -4,7 +4,7 @@
 // timelines derived from the weapon definitions. No Web Audio in this file:
 // the engine applies what these functions decide, and the unit tests pin them.
 
-import { getSurface, getSurfaceByIndex, isSurfaceId } from '../../../shared/materials.js';
+import { getSurface, getSurfaceByIndex, isSurfaceId, SURFACE_LIST } from '../../../shared/materials.js';
 import { clamp01, smoothstep } from '../../../shared/math.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 // (mech.js reads KNIFE_STAB_THRUST from this module only inside its builders, so the cycle is safe.)
@@ -281,6 +281,25 @@ export function explosionLayers(d, out) {
 /** A source behind a wall: quieter and duller. Returns the gain; `out.hz` caps the low-pass. */
 export const OCCLUSION_GAIN = 0.5;
 export const OCCLUSION_HZ = 1700;
+/**
+ * A source behind something solid, graded by what is in the way (CONTRACT 9.11): open, a thin or
+ * light solid, a wall. `gain` multiplies the level and `hz` caps the low-pass. The heavy tier is
+ * exactly the wall the build measures recorded steps through (tools/sfx/build.mjs, chainBlocked).
+ */
+export const OCCLUSION_TIERS = Object.freeze([
+  Object.freeze({ gain: 1, hz: 22000 }),
+  Object.freeze({ gain: 0.75, hz: 5500 }),
+  Object.freeze({ gain: OCCLUSION_GAIN, hz: OCCLUSION_HZ }),
+]);
+const THIN_IMPACTS = new Set(['glass', 'soft', 'wood', 'plaster', 'metal']);
+/**
+ * The tier a solid of `surfaceIndex` blocks with: 1 for a thin (under 0.5 m) light solid (glass,
+ * cloth, wood, plaster, sheet metal), else 2. An unknown surface or thickness is a wall.
+ */
+export function occlusionTier(surfaceIndex, thickness) {
+  const s = SURFACE_LIST[surfaceIndex];
+  return s && thickness < 0.5 && THIN_IMPACTS.has(s.impact) ? 1 : 2;
+}
 
 /** Master muffle amount 0 (open) .. 1 (closed) -> low-pass cutoff in Hz. */
 export function muffleHz(amount) {

@@ -2,12 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WEAPON_LIST, WEAPONS } from '../shared/weapons.js';
-import { SURFACE_LIST, FOOTSTEP_CLASSES, IMPACT_CLASSES } from '../shared/materials.js';
+import { SURFACE_LIST, SURFACE_IDS, FOOTSTEP_CLASSES, IMPACT_CLASSES } from '../shared/materials.js';
 import {
   BUSES, BUS_VOLUME_KEY, CATEGORY, DISTANT_REPORT_M, HRTF_VOICES, LOOP_VOICES, MAX_VOICES, ONE_SHOT_VOICES, SPEED_OF_SOUND,
   STEP_KIND, WEAPON_LEVEL, WEAPON_REACH, airAbsorptionHz, busVolume, distanceGain, explosionLayers, footstepClass,
   groundKind, groundKindOfSurface, gunfireLayers, healthMuffle, heartbeat, breathing, BREATH_FROM, impactClassByIndex, masterVolume, muffleHz,
   pickVoice, reloadTimeline, shellDelay, shellShock, sliderGain, musicGain, weaponMix, GUN_VOICE, BUS_PATH, WEAPON_TAIL, TAIL_MEMORY, tailFeed, pumpDelay, equipFoley, actionCycleSound,
+  OCCLUSION_GAIN, OCCLUSION_HZ, OCCLUSION_TIERS, occlusionTier,
 } from '../client/src/audio/mix.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { accentOf } from '../client/src/audio/synth/mech.js';
@@ -250,6 +251,30 @@ test('surfaces resolve to footstep classes, impact classes and ground kinds', ()
   assert.equal(groundKind('wood'), 'wood');
   for (const soft of ['dirt', 'sand', 'gravel', 'soft']) assert.equal(groundKind(soft), 'soft', 'soft ground: a dull thud');
   assert.ok(STEP_KIND.crouch.gain < STEP_KIND.walk.gain && STEP_KIND.walk.gain < STEP_KIND.sprint.gain);
+});
+
+test('occlusion is graded by the solid in the way (CONTRACT 9.11): a thin light one lets more through, a wall is the recorded chain\'s wall', () => {
+  assert.equal(OCCLUSION_TIERS.length, 3);
+  assert.deepEqual(OCCLUSION_TIERS[0], { gain: 1, hz: 22000 }, 'nothing in the way is open');
+  assert.equal(OCCLUSION_TIERS[2].gain, OCCLUSION_GAIN, 'the heavy tier is the wall tools/sfx/build.mjs and tests/audio-foley measure through');
+  assert.equal(OCCLUSION_TIERS[2].hz, OCCLUSION_HZ);
+  assert.deepEqual(OCCLUSION_TIERS[1], { gain: 0.75, hz: 5500 }, 'a thin solid is three quarters of the level with its top end left in');
+  for (let t = 1; t < OCCLUSION_TIERS.length; t++) {
+    assert.ok(OCCLUSION_TIERS[t].gain < OCCLUSION_TIERS[t - 1].gain, 'gain falls tier by tier');
+    assert.ok(OCCLUSION_TIERS[t].hz < OCCLUSION_TIERS[t - 1].hz, 'and so does the low-pass cap');
+  }
+  const i = (id) => SURFACE_IDS.indexOf(id);
+  assert.equal(occlusionTier(i('glass'), 0.1), 1, 'a window pane: thin glass');
+  assert.equal(occlusionTier(i('glass'), 0.6), 2, 'glass no one would call thin is a wall');
+  assert.equal(occlusionTier(i('wood_crate'), 0.3), 1, 'a crate side');
+  assert.equal(occlusionTier(i('metal_corrugated'), 0.2), 1, 'a sheet of steel');
+  assert.equal(occlusionTier(i('plaster'), 0.4), 1);
+  assert.equal(occlusionTier(i('fabric'), 0.1), 1, 'cloth');
+  assert.equal(occlusionTier(i('concrete'), 0.1), 2, 'concrete blocks whatever its thickness');
+  assert.equal(occlusionTier(i('dirt'), 0.1), 2, 'a bank of earth is heavy however thin the sample');
+  assert.equal(occlusionTier(999, 0.1), 2, 'an unknown surface is a wall');
+  assert.equal(occlusionTier(-1, 0.1), 2);
+  assert.equal(occlusionTier(i('glass'), NaN), 2, 'an unknown thickness is a wall');
 });
 
 test('reload timelines follow the weapon definitions', () => {

@@ -7764,6 +7764,17 @@ getSoundIds() -> string[]
   beyond 60 m a delayed (distance / 343 s), duller "distant report". Reverb send to one of two
   generated impulse responses: outdoor slap or interior room, chosen by
   `ctx.world?.isCovered(listener)`.
+- **Occlusion is graded by what stands in the way** (`OCCLUSION_TIERS` and `occlusionTier`,
+  `mix.js`; `world.firstSolid`, `player.js`). A positional cue asks the world **once** (the
+  listener's eye to the source, `RAY.BULLET`): nothing within 3 m is open without a query, and a
+  world without `firstSolid` falls back to `lineOfSight`, treating anything in the way as heavy. The
+  solid's surface and thickness pick the tier — 0 open `{gain 1, hz 22000}`, 1 a thin (under 0.5 m)
+  light solid `{gain 0.75, hz 5500}` (impact glass / soft / wood / plaster / metal), 2 any blocked
+  solid or an unknown surface or thickness `{gain 0.5, hz 1700}` — and `gain` scales the level while
+  `hz` caps the cue's low-pass. A tier rides the cue queue (tested once, when the cue is queued) so a
+  delayed distant report or blast layer sounds the same as its near layer. The heavy tier **is** the
+  wall `tools/sfx/build.mjs` measures recorded steps through (`OCCLUSION_GAIN` / `OCCLUSION_HZ`), so
+  the recorded-step `chainBlocked` measurement below keeps meaning exactly what it measured.
 - Listener = `ctx.engine.camera` every frame. The context is created suspended and resumed on
   `FIRST_GESTURE`. It is opened as the page starts (`main.js`, before the app: `core/audioContext.js`, coldstart) and
   taken by `init` (which makes its own without it): `new AudioContext()` waits synchronously on the browser's audio

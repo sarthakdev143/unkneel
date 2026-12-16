@@ -479,7 +479,7 @@ export function createWiring(deps) {
       const v = localView();
       shellShock(d, shock);
       if (shock.amount > 0.05 && v && v.active && v.alive) {
-        vitals.setMuffle(shock.amount * (occ ? 0.5 : 1), shock.seconds);
+        vitals.setMuffle(shock.amount * (occ ? 0.5 : 1), shock.seconds); // occ: a tier, anything in the way (> 0) muffles more
         vitals.tinnitus(shock.amount * 0.35, shock.seconds);
       }
     } else if (ev.kind === 'flash') {

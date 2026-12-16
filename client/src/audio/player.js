@@ -7,7 +7,7 @@
 
 import { WEAPON_LIST } from '../../../shared/weapons.js';
 import {
-  BUSES, CATEGORY, OCCLUSION_GAIN, OCCLUSION_HZ, TAIL_MEMORY, airAbsorptionHz, distanceGain, gunfireLayers, tailFeed, thumpSamples, weaponMix,
+  BUSES, CATEGORY, OCCLUSION_TIERS, occlusionTier, TAIL_MEMORY, airAbsorptionHz, distanceGain, gunfireLayers, tailFeed, thumpSamples, weaponMix,
 } from './mix.js';
 
 /** Voice groups (0 = none). A group can be faded or cancelled as one. */
@@ -79,7 +79,7 @@ export function createPlayer(deps) {
   const qLp = new Float32Array(QUEUE); // per-voice low-pass cap in Hz (a gun's signature); 0 = none
   const qGroup = new Int32Array(QUEUE);
   const qBus = new Uint8Array(QUEUE); // index into BUS_INDEX (0: the category's own bus)
-  const qFlags = new Uint8Array(QUEUE); // 1 spatial, 2 occlusion already known blocked, 4 occlusion already known clear
+  const qFlags = new Uint8Array(QUEUE); // bit 0: spatial; bits 1-2: occlusion tier known (tier + 1), 0 = test when due
   let qCount = 0;
 
   // ---- how much each shooter has fed the tail lately ----
@@ -114,16 +114,27 @@ export function createPlayer(deps) {
     return w.low;
   }
 
-  /** 1 = something solid between the listener and the point, 0 = clear. */
+  /** Scratch for firstSolid: one per player, never allocated per cue. */
+  const solidHit = { solid: 0, surface: 0, t: 0, x: 0, y: 0, z: 0, thickness: 0 };
+
+  /**
+   * Occlusion tier of the straight line from the listener to the point (CONTRACT 9.11): 0 = clear,
+   * 1 = a thin or light solid, 2 = a wall. Nothing is tested inside 3 m.
+   */
   function occluded(x, y, z) {
     const world = deps.getWorld();
-    if (!world || typeof world.lineOfSight !== 'function') return 0;
+    if (!world) return 0;
     const dx = x - L.x;
     const dy = y - L.y;
     const dz = z - L.z;
     if (dx * dx + dy * dy + dz * dz < 9) return 0;
     try {
-      return world.lineOfSight(L.x, L.y, L.z, x, y, z) ? 0 : 1;
+      if (typeof world.firstSolid === 'function') {
+        if (!world.firstSolid(L.x, L.y, L.z, x, y, z, solidHit)) return 0;
+        return occlusionTier(solidHit.surface, solidHit.thickness);
+      }
+      if (typeof world.lineOfSight !== 'function') return 0;
+      return world.lineOfSight(L.x, L.y, L.z, x, y, z) ? 0 : 2;
     } catch {
       return 0;
     }
@@ -138,7 +149,7 @@ export function createPlayer(deps) {
    * @param {number} delay  seconds from now
    * @param {number} group
    * @param {number} reach  scales the category's reference / maximum distance
-   * @param {number} occ    -1: test occlusion, 0: known clear, 1: known blocked
+   * @param {number} occ    -1: test occlusion when it sounds, 0: known clear, 1: known thin, 2: known heavy
    * @param {string|null} bus bus override
    * @param {number} [send] multiplier on the category's reverb send
    * @param {{sub: AudioBuffer, body: number}|null} [low] the Heavy gun feel's low end (a local shot, never queued)
@@ -147,6 +158,7 @@ export function createPlayer(deps) {
    */
   function emit(rec, spatial, x, y, z, gain, rate, delay, group, reach, occ, bus, send = 1, low = null, lpCap = 0) {
     if (!rec || !deps.isRunning()) return -1;
+    const known = occ < 0 ? -1 : occ > 2 ? 2 : occ;
     if (delay > DIRECT_MAX) {
       if (qCount >= QUEUE) return -1;
       const i = qCount++;
@@ -164,7 +176,7 @@ export function createPlayer(deps) {
       qGroup[i] = group;
       const b = bus ? BUS_INDEX.indexOf(bus) : 0;
       qBus[i] = b > 0 ? b : 0;
-      qFlags[i] = (spatial ? 1 : 0) | (occ === 1 ? 2 : 0) | (occ === 0 ? 4 : 0);
+      qFlags[i] = (spatial ? 1 : 0) | (known >= 0 ? (known + 1) << 1 : 0);
       return -2;
     }
     const cat = rec.cat;
@@ -179,10 +191,11 @@ export function createPlayer(deps) {
       g *= distanceGain(d, cat.ref * reach, cat.max * reach, cat.rolloff);
       if (g < 0.004) return -1;
       lpHz = airAbsorptionHz(d, cat.air);
-      const blocked = occ < 0 ? occluded(x, y, z) : occ;
-      if (blocked) {
-        g *= OCCLUSION_GAIN;
-        if (lpHz > OCCLUSION_HZ) lpHz = OCCLUSION_HZ;
+      const tier = known >= 0 ? known : occluded(x, y, z);
+      if (tier > 0) {
+        const t = OCCLUSION_TIERS[tier];
+        g *= t.gain;
+        if (lpHz > t.hz) lpHz = t.hz;
       }
     }
     if (lpCap > 0 && lpCap < lpHz) lpHz = lpCap;
@@ -318,7 +331,8 @@ export function createPlayer(deps) {
         const lpCap = qLp[i];
         const bus = qBus[i] ? BUS_INDEX[qBus[i]] : null;
         this.dropQueued(i);
-        if (!stale) emit(rec, (f & 1) !== 0, x, y, z, gain, rate, dt > 0 ? dt : 0, group, reach, f & 2 ? 1 : f & 4 ? 0 : -1, bus, send, null, lpCap);
+        const t = (f & 6) >> 1;
+        if (!stale) emit(rec, (f & 1) !== 0, x, y, z, gain, rate, dt > 0 ? dt : 0, group, reach, t ? t - 1 : -1, bus, send, null, lpCap);
       }
     },
 
