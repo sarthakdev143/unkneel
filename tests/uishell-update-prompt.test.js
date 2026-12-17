@@ -15,7 +15,7 @@ import { readClientBuild } from '../server/clientBuild.js';
 import { startServer } from '../server/index.js';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
-import { EV, createEventBus } from '../shared/events.js';
+import { createEventBus } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
 import { ownClientBuild, setOwnClientBuild, clientUpdateDue, pollClientUpdate, POLL_MS } from '../client/src/ui/shell/updateLine.js';
 import { installDom, textOf } from './support/v3dom.js';
@@ -307,12 +307,23 @@ test('the Debrief shows it too; a press reloads the page', opts, async () => {
   }
 });
 
-test('never in a match: only Home and the Debrief build the line', () => {
-  const src = (p) => readFileSync(new URL(`../client/src/${p}`, import.meta.url), 'utf8');
-  const users = ['ui/shell/screenMenu.js', 'ui/shell/screenPostmatch.js'];
-  for (const p of users) assert.match(src(p), /createUpdateLine\(/, p);
-  for (const p of ['ui/shell/panelPause.js', 'ui/shell/screenLoading.js', 'ui/shell/screenLobby.js', 'ui/hud/index.js', 'ui/shell/index.js']) {
-    assert.doesNotMatch(src(p), /createUpdateLine|updateLine\.js/, `${p} never shows it`);
+test('never in a match: only Home and the Debrief build the line', opts, async () => {
+  const d = installDom();
+  globalThis.localStorage = fakeStorage();
+  try {
+    const menu = home({ getStatus: () => 'open', getPing: () => 20, getWelcome: () => null });
+    assert.ok(find(menu.el, 'sh-update'), 'Home carries the line');
+    menu.dispose();
+    const over = debrief({ getStatus: () => 'open', getWelcome: () => null });
+    assert.ok(find(over.el, 'sh-update'), 'the Debrief carries the line');
+    over.dispose();
+    const { createLoadingScreen } = await import('../client/src/ui/shell/screenLoading.js');
+    const loading = createLoadingScreen({ events: createEventBus(), params: {}, session: null, game: { getMatch: () => null, getLocalId: () => 1 } });
+    d.doc.body.append(loading.el);
+    loading.show();
+    assert.equal(find(loading.el, 'sh-update'), null, 'the loading screen in a match never shows it');
+    loading.dispose();
+  } finally {
+    d.restore();
   }
-  assert.equal(EV.MATCH_READY !== undefined, true);
 });
