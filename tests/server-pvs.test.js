@@ -108,3 +108,19 @@ test('PVS linger retains a geometric sighting for 180ms without refreshing on mi
   target.spawnedAt = 2000;
   assert.equal(canSeePlayer(match, viewer, target), false, 'a new life cannot inherit the old life linger');
 });
+
+test('canSeePlayer: bodiless viewers (spectator, loading) get every row; a bodied viewer is still culled', () => {
+  // CONTRACT 4.5: the spectator feed is an accepted trusted role (the client camera is a free/orbit
+  // director rig, so no geometric cull is correct for it). The gate is the seat, roomManager.join.
+  const wall = { min: [-3, 0, -0.2], max: [3, 8, 0.2], surface: 'concrete', kind: 'wall' };
+  const match = { world: visibilityWorld([wall]), time: 1000, mode: { hasTeams: true } };
+  const hidden = player(2, TEAM.BRAVO, 0, 0, -20);
+  const spectator = { id: 9, hasEntity: false, state: createPlayerState(9), wanted: false, firingUntil: -1, room: { spectator: true } };
+  assert.equal(canSeePlayer(match, spectator, hidden), true, 'a spectator gets the wall-hidden enemy row');
+  const loading = { id: 10, hasEntity: false, state: createPlayerState(10), wanted: false, firingUntil: -1, room: { spectator: false } };
+  assert.equal(canSeePlayer(match, loading, hidden), true, 'a loading player still gets the full fallback (snapshot-pvs pins it)');
+  const bodied = player(11, TEAM.ALPHA, 0, 0, 20);
+  assert.equal(canSeePlayer(match, bodied, hidden), false, 'a bodied viewer in the same spot is culled as before');
+  const bodilessTarget = { id: 12, hasEntity: false, state: createPlayerState(12), wanted: false, firingUntil: -1 };
+  assert.equal(canSeePlayer(match, spectator, bodilessTarget), false, 'a target with no body is never sent to anyone');
+});

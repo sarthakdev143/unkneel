@@ -83,6 +83,9 @@ export function canSeePlayer(match, viewer, target) {
   if (viewer === target) return true;
   if (match.mode?.hasTeams && viewer.state.team === target.state.team) return true;
   if (target.wanted) return true;
+  // No body, no eye: a spectator (its camera is the client's, CONTRACT 4.5) and a still-loading
+  // player get every row. The spectator feed is gated at the seat (roomManager.join), not here:
+  // the director rig can fly free, so no geometric cull is correct for it.
   if (!viewer.hasEntity || !match.world) return true;
 
   const dx = target.state.x - viewer.state.x;
