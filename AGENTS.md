@@ -51,8 +51,10 @@ npm run dev               # Vite dev + server
   a browser flow adds or extends that tool + its matrix row and lets the push prove it; if it
   cannot, it reports the gap instead of running Chrome locally. Every lane server still gets its
   own port (never 3000) with a temp `DATA_DIR`, stopped by PID when done.
-- **Lane-count discipline (owner directive, 2026-12-18):** the main session owns a target number
-  of active lanes. Count them from the session store (`session_v2` in the OpenCode DB: children of
+- **Lane-count discipline (owner directive, 2026-12-18; revised same day to 10):** the main
+  session owns a target of **10 active lanes, 0 ghost sessions** (every idle/completed/errored
+  child is interrupted as soon as it is harvested — ghosts are quota-lifetime debt under the free
+  tier). Count them from the session store (`session_v2` in the OpenCode DB: children of
   this session with `time_busy` set and no `idle_outcome`), never from UI pane counts — ghost
   panes are interrupted history, not workers. When a lane reports done: review + commit its slice,
   interrupt that session, and **launch a replacement the same turn** so the count holds. Never let
