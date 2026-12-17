@@ -8,7 +8,7 @@
 // behaves like the real one, with any latency, entirely in-process.
 
 import { createEventBus, EV } from '../../../../shared/events.js';
-import { TICK_MS, DT, PHASE, SNAPSHOT_EVERY, TEAM, RESPAWN_DELAY, BUTTON } from '../../../../shared/constants.js';
+import { TICK_MS, DT, PHASE, SNAPSHOT_EVERY, TEAM, RESPAWN_DELAY, BUTTON, ZONE } from '../../../../shared/constants.js';
 import {
   decode, S2C, encode, C2S, cmdSlot, createSnapshotReader, writeSnapshot, encodeEvents, packPlayerState, packPublicPlayer, packProjectile, packSmoke,
   SNAPSHOT_HISTORY,
@@ -221,9 +221,32 @@ export function createMiniServer({ world, mapDef, startTime = 100000, full = fal
       const p = server.players.get(id);
       const s = p.state;
       server.emit({ type: 'hit', victim: id, attacker: killer, dmg: Math.ceil(s.health), zone: 1, x: s.x, y: s.y + 1.2, z: s.z, hp: 0, fatal: true, cause: causeIndex(cause), sx: s.x + 5, sy: s.y + 1.6, sz: s.z });
+      server.die(id, killer, cause);
+    },
+    /** A death's bookkeeping (server/scoring.js killPlayer, without the score, streak and medals). */
+    die(id, killer = 0, cause = 'kr7') {
+      const p = server.players.get(id);
+      const s = p.state;
       killPlayerState(s);
       p.respawnAt = server.time + RESPAWN_DELAY * 1000;
       server.emit({ type: 'kill', killer, victim: id, cause: causeIndex(cause), headshot: false, assists: [], dist: 5, medals: 0, streak: 1, score: 100, killerHp: 80, x: s.x, y: s.y, z: s.z, dx: -1, dz: 0 });
+    },
+    /**
+     * A landing's damage: server/matchPlayers.js fall() -> combat.js applyDamage with cause 'fall'.
+     * Spawn protection does not absorb it, the health comes off and lethal damage is the world's kill
+     * (revive.js dropsOnLethal never drops a fall).
+     * shortcut: no match-report bookkeeping (damageTaken, lastDamageAt, the spawn swap window) and no
+     * kill plane; add them when a harness test reads the report or needs a world death.
+     */
+    fall(id, amount) {
+      const p = server.players.get(id);
+      const s = p.state;
+      const dmg = Math.round(amount);
+      if (!p.hasEntity || !s.alive || !(dmg > 0) || server.phase === PHASE.POST) return;
+      s.health -= dmg;
+      const fatal = s.health <= 0;
+      server.emit({ type: 'hit', victim: id, attacker: 0, dmg, zone: ZONE.NONE, x: s.x, y: s.y, z: s.z, hp: Math.ceil(Math.max(s.health, 0)), fatal, cause: causeIndex('fall'), sx: s.x, sy: s.y, sz: s.z, absorbed: false });
+      if (fatal) server.die(id, 0, 'fall');
     },
     emit(ev) {
       ev.tick = server.tick;
@@ -264,6 +287,8 @@ export function createMiniServer({ world, mapDef, startTime = 100000, full = fal
         server.projectiles.push(proj);
         server.emit({ type: 'throw', id: p.id, kind: proj.kindIndex, projId: proj.id, x: a.ox, y: a.oy, z: a.oz, vx: a.vx, vy: a.vy, vz: a.vz, fuse: a.fuse });
       }
+      // The step's landing, as server/matchPlayers.js runCmd applies it.
+      if (out.fallDamage > 0) server.fall(p.id, out.fallDamage);
     },
     step() {
       server.tick += 1;
@@ -296,8 +321,9 @@ export function createMiniServer({ world, mapDef, startTime = 100000, full = fal
           idleCmd.buttons = p.state.downed ? BUTTON.CROUCH : 0;
           resetSimOut(out);
           stepMovement(p.state, idleCmd, world, DT, out);
-          // shortcut: out.fallDamage is not applied (the mini server has no damage pipeline); add it if a coast can fall fatally.
           p.state.spawnProt = Math.max(0, p.state.spawnProt - DT);
+          // A coast that lands takes the server's fall damage (matchPlayers.js idleStep).
+          if (out.fallDamage > 0) server.fall(p.id, out.fallDamage);
         }
       }
       for (let i = server.projectiles.length - 1; i >= 0; i--) {

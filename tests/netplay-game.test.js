@@ -6,11 +6,14 @@ import assert from 'node:assert/strict';
 import { createGame } from '../client/src/game/index.js';
 import { createFakeCtx, createMiniServer, createLink, connectClient } from '../client/src/game/dev/harness.js';
 import { EV } from '../shared/events.js';
-import { TICK_MS, DT, TEAM, PHASE, BUTTON, LEAN_BUTTONS, CMD_STALL_GRACE_TICKS } from '../shared/constants.js';
+import { TICK_MS, DT, TEAM, PHASE, BUTTON, LEAN_BUTTONS, CMD_STALL_GRACE_TICKS, RESPAWN_DELAY, ZONE, HEALTH_MAX } from '../shared/constants.js';
 import { S2C, C2S } from '../shared/protocol.js';
 import { loadMap } from '../shared/maps/index.js';
+import { MapBuilder } from '../shared/maps/builder.js';
 import { createWorld } from '../shared/sim/world.js';
 import { stepMovement } from '../shared/sim/movement.js';
+import { fallDamage } from '../shared/ballistics.js';
+import { causeIndex } from '../shared/weapons.js';
 import { clonePlayerState, createSimOut, resetSimOut, createInputCmd, copyInputCmd } from '../shared/playerState.js';
 
 
@@ -663,4 +666,77 @@ test('a downed body that stalls coasts in the harness exactly as the server\'s i
   p.state.downed = false;
   srv.step();
   assert.equal(srv.idleCmd.buttons, 0, 'a standing body coasts with no buttons');
+});
+
+/** A deck `h` metres over the ground, its south edge (z = -3) five metres ahead of the alpha spawn. */
+function ledge(h) {
+  const b = new MapBuilder({ id: 'falltest', name: 'Fall Test' });
+  b.bounds([-40, -0.5, -40], [40, 40, 40]);
+  b.ground('concrete');
+  b.box([-6, 0, -3], [6, h, 4], 'concrete');
+  b.spawn('alpha', 0, h, 2);
+  b.spawn('bravo', 0, h, 2);
+  b.spawn('ffa', 0, h, 2);
+  const map = b.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false });
+  return { map, world: createWorld(map) };
+}
+
+test('a walked-off ledge takes the server\'s fall damage on the cmd path (matchPlayers fall -> applyDamage)', () => {
+  const { map, world: w } = ledge(9);
+  const srv = createMiniServer({ world: w, mapDef: map });
+  srv.addPlayer(1, { human: true, name: 'Tester', team: TEAM.ALPHA });
+  const p = srv.players.get(1);
+  srv.spawn(1);
+  const cmd = createInputCmd();
+  cmd.yaw = 0; // forward is -Z: off the deck's south edge
+  let peak = p.state.y;
+  let landY = -1;
+  for (let i = 0; i < 240 && landY < 0; i++) {
+    cmd.seq = p.state.lastSeq + 1;
+    cmd.buttons = BUTTON.FORWARD | BUTTON.SPRINT;
+    cmd.rt = srv.time;
+    srv.runCmd(p, cmd);
+    if (p.state.onGround && p.state.y < peak - 1) landY = p.state.y;
+    else peak = Math.max(peak, p.state.y);
+  }
+  assert.ok(landY >= 0, 'the walk-off landed');
+  assert.equal(srv.idleSteps, 0, 'the fall landed in a cmd step, not a coast');
+  const dmg = Math.round(fallDamage(peak - landY));
+  assert.ok(dmg > 0, `a ${peak - landY} m fall hurts (${dmg})`);
+  assert.equal(p.state.health, HEALTH_MAX - dmg, 'the server fall() health, exactly');
+  assert.equal(p.state.alive, true);
+  const hit = srv.events.find((e) => e.type === 'hit');
+  assert.deepEqual(
+    [hit.victim, hit.attacker, hit.dmg, hit.zone, hit.fatal, hit.cause, hit.hp, hit.absorbed],
+    [1, 0, dmg, ZONE.NONE, false, causeIndex('fall'), HEALTH_MAX - dmg, false],
+    'the environmental hit: the world as attacker, the fall damage, no spawn protection',
+  );
+  assert.equal(srv.events.some((e) => e.type === 'kill'), false, 'a 9 m fall does not kill');
+});
+
+test('a coast that lands takes the server\'s fall damage in the idle step, fatally when the drop is lethal', () => {
+  const { map, world: w } = ledge(16);
+  const srv = createMiniServer({ world: w, mapDef: map });
+  srv.addPlayer(1, { human: true, name: 'Tester', team: TEAM.ALPHA });
+  const p = srv.players.get(1);
+  srv.spawn(1);
+  // The client stalls one tick after its last cmd carried the body over the edge: the coast falls alone.
+  p.state.onGround = false;
+  p.state.z = -3.5;
+  p.state.vy = 0;
+  const idleBefore = srv.idleSteps;
+  for (let i = 0; i < 300 && p.state.alive; i++) srv.step();
+  assert.ok(srv.idleSteps - idleBefore > 0, 'the coast ran as idle steps');
+  assert.equal(p.state.alive, false, 'a 16 m fall is lethal');
+  const dmg = Math.round(fallDamage(16 - p.state.y));
+  assert.equal(dmg, HEALTH_MAX, `the direct computation is lethal (${dmg})`);
+  assert.equal(p.state.health, 0);
+  const hit = srv.events.find((e) => e.type === 'hit');
+  assert.deepEqual([hit.attacker, hit.dmg, hit.fatal, hit.cause, hit.hp], [0, dmg, true, causeIndex('fall'), 0], 'the fatal fall hit');
+  const kill = srv.events.find((e) => e.type === 'kill');
+  assert.deepEqual([kill.killer, kill.victim, kill.cause], [0, 1, causeIndex('fall')], 'the world\'s kill, no killer to credit');
+  assert.equal(p.respawnAt, srv.time + RESPAWN_DELAY * 1000, 'the respawn clock');
+  for (let i = 0; i < (RESPAWN_DELAY * 1000) / TICK_MS; i++) srv.step();
+  assert.equal(p.state.alive, true, 'and the body comes back on the clock');
+  assert.equal(p.state.health, HEALTH_MAX);
 });
