@@ -35,6 +35,20 @@ npm run play              # build + serve on http://localhost:3000 (PORT=xxxx to
 npm run dev               # Vite dev + server
 ```
 
+## Compute rules (owner directive, 2026-12-18 — the dev laptop is a 2-core i5; do not cook it)
+
+- **Heavy compute runs on GitHub Actions, not this laptop.** The full suite (`npm test`), the
+  coverage ratchet, `npx vite build`, `npm run typecheck`, knip, and the browser legs
+  (`tools/*-check.mjs` matrix in `.github/workflows/ci.yml`) are CI jobs on push. Push the branch
+  early and often (`git push sarthakdev fix/m15-acceptance-tests`) and read failures with
+  `gh run view <id> --log-failed`. Local runs are for ONE focused test file at a time
+  (`node --test tests/<file>.test.js`, seconds each) while iterating — never the full suite,
+  never a second full build, and never a gang of headless Chromes.
+- **Subagent lanes:** at most 3 browser-driving lanes at once locally; every lane server on its
+  own port (never 3000) with a temp `DATA_DIR`, stopped by PID when done. A lane that needs a
+  full-suite/build/browser leg it cannot run cheaply should say so and let CI answer it after
+  the next push, instead of spinning up local infrastructure.
+
 Useful URLs on a running build:
 - `/?offline=1&map=drydock&dummies=4`: a solo practice match with no server room.
 - `/?autoplay=1&botplay=1&map=testrange&bots=5`: an online match against bots, with the local player auto-driven.
