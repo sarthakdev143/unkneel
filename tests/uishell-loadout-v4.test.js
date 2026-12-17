@@ -764,3 +764,23 @@ test('arsenal dispose: the stage is let go first, then the cached soldier once',
   assert.ok(soldierAt > stageAt, 'stage.dispose() before soldierPreview?.dispose()');
   assert.equal(src.indexOf('soldierPreview?.dispose()', soldierAt + 1), -1, 'soldier disposed in one place');
 });
+
+test('arsenal column: the focused control stands inside the scrolling board, 48 clear of its edges (scrollTop only)', opts, async () => {
+  await withBoard({}, async ({ q }) => {
+    const scroller = q('.sh-arsenal__board');
+    scroller.scrollHeight = 600;
+    scroller.clientHeight = 300;
+    scroller.getBoundingClientRect = () => ({ left: 0, top: 0, right: 400, bottom: 300, width: 400, height: 300 });
+    const target = q('.sh-arsenal__back');
+    target.getBoundingClientRect = () => ({ left: 0, top: 500, right: 200, bottom: 530, width: 200, height: 30 });
+    const saved = globalThis.getComputedStyle;
+    globalThis.getComputedStyle = () => ({ overflowY: 'auto' });
+    try {
+      target.focus();
+      assert.equal(scroller.scrollTop, 278, '500 up to the 48 gutter under a 300 px window');
+    } finally {
+      if (saved === undefined) delete globalThis.getComputedStyle;
+      else globalThis.getComputedStyle = saved;
+    }
+  });
+});

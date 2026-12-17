@@ -25,7 +25,6 @@ import { sanitizeLoadout, primaryRole } from '../../../../shared/loadouts.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
 import { ground } from './frame.js';
-import { reveal } from './v3.js';
 import { slotSaver, createSlotModel, PANEL_PLATES, boardPick } from './model.js';
 import {
   ARSENAL_STATS, ARSENAL_FINISHES, CARD_NOTES, SHORT_CLASS, statBars, statNumbers, classLine, detailRows, recoilChartPoints, finishView, finishCaption, tabView, spatialNext, logicalRect,
@@ -52,6 +51,23 @@ const NOW_NOTE = 'Applies now';
 /** Dead (the respawn is held while the board is up, CONTRACT 9.12): a pick spawns the player with it. */
 const DEAD_NOTE = 'Pick a weapon to respawn with it';
 const sentence = (caps) => caps.charAt(0) + caps.slice(1).toLowerCase();
+
+/**
+ * Scrolls the screen's own column so `target` stands inside it (the focus moves without scrolling,
+ * and scrollIntoView could move the page layers too). Nothing happens where the screen does not
+ * scroll on its own (a laptop: everything is on the screen).
+ * @param {HTMLElement} scroller @param {Element} target
+ */
+function reveal(scroller, target) {
+  if (!target || !(scroller.scrollHeight > scroller.clientHeight + 2)) return;
+  const y = typeof getComputedStyle === 'function' ? getComputedStyle(scroller).overflowY : '';
+  if (y !== 'auto' && y !== 'scroll') return;
+  const box = scroller.getBoundingClientRect();
+  const r = target.getBoundingClientRect();
+  const pad = Math.min(48, box.height / 6);
+  if (r.top < box.top + pad) scroller.scrollTop += r.top - (box.top + pad);
+  else if (r.bottom > box.bottom - pad) scroller.scrollTop += Math.min(r.bottom - (box.bottom - pad), r.top - (box.top + pad));
+}
 
 /** Scrolls a sideways strip so the target stands inside it (the focus moves without scrolling). */
 function revealAcross(strip, target) {
