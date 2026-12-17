@@ -1235,6 +1235,7 @@
  * @property {boolean} sprintToggle     true = tap sprint once and keep sprinting while moving forward (default)
  * @property {'off'|'subtle'|'strong'} enemyHighlight  edge glow on enemy soldiers, default 'subtle'
  * @property {'red'|'yellow'|'magenta'} enemyColor  colour of that glow (colour-blind options), default 'red'
+ * @property {boolean} reducedFlashes  default false: steadies the weapon-light beam (no threat flicker); OS prefers-reduced-motion matches do the same
  * @property {'auto'|'dot'|'plus'|'plusdot'|'t'|'x'|'circle'|'circledot'|'chevron'|'brackets'} crosshairStyle  default 'auto' (the weapon's own)
  * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red'|`#${string}`} crosshairColor  default 'white'
  * @property {number} crosshairSize  1..20 arm length in px at HUD scale 1, default 9

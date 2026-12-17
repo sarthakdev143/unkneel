@@ -118,6 +118,7 @@ export const SETTING_ROWS = Object.freeze({
   scopeSurround: pct('Scope surround', 0, 0.8, 0.05),
   enemyHighlight: choice('Enemy highlight', opts(['off', 'subtle', 'strong'])),
   enemyColor: choice('Highlight colour', opts(['red', 'yellow', 'magenta'])),
+  reducedFlashes: choice('Reduced flashes', OFF_ON),
 });
 
 /**
@@ -137,7 +138,7 @@ export const SETTINGS_CATEGORIES = Object.freeze([
     rows: ['crosshairStyle', 'crosshairColor', 'crosshairSize', 'crosshairThickness', 'crosshairGap', 'crosshairDynamic', 'crosshairOpacity', 'crosshairOutline', 'crosshairOutlineOpacity', 'crosshairDot', 'crosshairDotSize', 'crosshairHitColor', 'crosshairCode'],
   },
   { id: 'hud', label: 'HUD', essentials: ['hudSize'], rows: ['hudSize', 'showFps', 'showPing', 'killcam', 'scopeSurround'] },
-  { id: 'access', label: 'Accessibility', essentials: ['enemyHighlight', 'enemyColor'], rows: ['enemyHighlight', 'enemyColor'] },
+  { id: 'access', label: 'Accessibility', essentials: ['enemyHighlight', 'enemyColor'], rows: ['enemyHighlight', 'enemyColor', 'reducedFlashes'] },
 ].map((c) => Object.freeze(c)));
 
 /** A few useful settings to look for, on the category menu. */
@@ -155,7 +156,7 @@ export function categoryTip(id, devices, platformProvides) {
     case 'controls': return 'Rebind keys and choose which actions to hold or toggle.';
     case 'crosshair': return 'Preview styles, adjust colours or import a crosshair code.';
     case 'hud': return 'HUD size, FPS, ping, killcam and scope surround.';
-    case 'access': return 'Enemy highlight strength and colour.';
+    case 'access': return 'Enemy highlight and reduced flashes.';
   }
 }
 

@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createLightPool, DYNAMIC_LIGHTS } from '../client/src/render/lightPool.js';
-import { createFlashlight, flickerScale } from '../client/src/render/flashlight.js';
+import { createFlashlight, flickerScale, beamUpdate } from '../client/src/render/flashlight.js';
+import { createSettings } from '../client/src/core/settings.js';
 
 function pool() {
   const scene = new THREE.Scene();
@@ -69,6 +70,36 @@ test('flicker: calm beyond 6 m, stuttering inside it, never below 0.25', () => {
     if (v === 0.25) sawDip = true;
   }
   assert.ok(sawDip, 'close threat stutters at some phase');
+});
+
+test('reduced flashes: the setting steadies the beam flicker; default off; invalid falls back', () => {
+  const settings = createSettings({});
+  assert.equal(settings.get('reducedFlashes'), false, 'off unless the player turns it on');
+  const calls = [];
+  const lights = { setBeam: (...a) => calls.push(a) };
+  const fl = createFlashlight(lights, null);
+  const dyn = { pvpBeam: false, t: 0 };
+  const ctx = {
+    engine: { setBeam: (...a) => calls.push(a), getQuality: () => ({ preset: 'medium' }) },
+    game: {
+      getLocalState: () => ({ alive: true, x: 0, y: 0, z: 0, crouchT: 0, yaw: 0, pitch: 0, perks: 0 }),
+      getZombiesState: () => ({ enemies: [{ x: 0, y: 0, z: -2 }] }),
+    },
+    settings,
+  };
+  // t = 0.05 s with a threat 2 m away is a flicker dip (scale 0.25).
+  dyn.t = 0;
+  beamUpdate(ctx, fl, dyn, true, 0.05);
+  assert.equal(calls.at(-1)[8], 0.25, 'default: flickers with threat');
+  settings.set('reducedFlashes', true);
+  assert.equal(settings.get('reducedFlashes'), true);
+  dyn.t = 0;
+  beamUpdate(ctx, fl, dyn, true, 0.05);
+  assert.equal(calls.at(-1)[8], 1, 'reduced flashes: steady at the same dip');
+  settings.set('reducedFlashes', 'yes');
+  assert.equal(settings.get('reducedFlashes'), false, 'anything but a boolean is the default');
+  assert.equal(settings.defaults.reducedFlashes, false);
+  fl.dispose();
 });
 
 test('controller: Low places the point spot ahead by the clear distance, High at the eye', () => {

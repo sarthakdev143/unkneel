@@ -101,6 +101,8 @@ const SCHEMA = {
   // An edge glow on enemy soldiers so they read against busy backgrounds.
   enemyHighlight: oneOf(['off', 'subtle', 'strong'], 'subtle'),
   enemyColor: oneOf(['red', 'yellow', 'magenta'], 'red'),
+  // Steady weapon-light beam instead of its threat flicker (render/flashlight.js); OS reduced motion does the same.
+  reducedFlashes: bool(false),
   ...CROSSHAIR_SCHEMA,
   scopeSurround: num(SCOPE_SURROUND.min, SCOPE_SURROUND.max, SCOPE_SURROUND.def),
   // How shots and the sniper scope are drawn (shared/aimFeel.js): the calmer Steady (the default), or Classic.

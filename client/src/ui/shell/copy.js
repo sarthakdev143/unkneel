@@ -43,6 +43,7 @@ export const SETTING_NOTES = Object.freeze({
   sprintToggle: 'Tap: press once and keep sprinting while you move forward.',
   enemyHighlight: 'An edge glow so enemies stand out on busy backgrounds.',
   enemyColor: 'Yellow or magenta read better with red-green colour blindness.',
+  reducedFlashes: 'Steadies the weapon light flicker for motion sensitivity.',
   fov: 'Wider shows more and makes distant targets smaller.',
   quality: 'Auto suits this machine. Detail changes at the next map load.',
   fpsCap: 'Cap to 60 or 30 FPS to reduce heat and battery drain.',
