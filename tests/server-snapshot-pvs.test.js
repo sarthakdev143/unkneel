@@ -9,8 +9,8 @@ import { clearPvsTarget } from '../server/pvs.js';
 import { applyDamage } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
 import { CollisionWorld } from '../shared/sim/world.js';
-import { S2C } from '../shared/protocol.js';
-import { TEAM, PFLAG, ZONE, PREROUND_MS, SPAWN_PROTECTION } from '../shared/constants.js';
+import { C2S, S2C } from '../shared/protocol.js';
+import { TEAM, PFLAG, ZONE, PREROUND_MS, SPAWN_PROTECTION, FIRING_FLAG_MS } from '../shared/constants.js';
 
 before(async () => {
   await initMaps({ build: true });
@@ -40,19 +40,34 @@ function place(p, team, x, z) {
   const s = p.state;
   s.team = team;
   s.x = x; s.y = 0; s.z = z;
+  s.vx = 0; s.vy = 0; s.vz = 0;
+  s.onGround = true; s.crouched = false; s.crouchT = 0; s.sprinting = false; s.sliding = false;
   s.alive = true; s.downed = false; s.health = 100; s.spawnProt = 0;
   p.wanted = false; p.firingUntil = -1;
   p.bleedAt = 0; p.downBy = 0; p.reviveBy = 0; p.reviveMs = 0; p.reviveBlocked = false;
 }
 
+/** Make a placed player audibly sprinting (6 m/s: above the 1 m/s footstep gate, 14 m radius). */
+function sprinting(p) {
+  p.state.vx = 6;
+  p.state.sprinting = true;
+}
+
 /**
- * Four live clients placed around the wall:
+ * Four live clients placed around the wall, all sprinting (audible 14 m):
  *   a ALPHA at z = 10 (the viewer), b BRAVO at z = -20 (30 m, wall between: culled),
- *   c ALPHA at x = 4, z = -20 (30 m, wall between, teammate), d BRAVO at z = -5
- *   (15 m, wall between, inside the 18 m hearing radius: visible).
+ *   c ALPHA at x = 4, z = -20 (30 m from a, wall between, teammate), d BRAVO at z = -3
+ *   (13 m from a, wall between, inside the sprint hearing radius: visible).
  */
-function staged() {
-  const h = createHarness({ humans: 4 });
+function staged({ pvsCull } = {}) {
+  const h = createHarness(pvsCull === undefined ? { humans: 4 } : { humans: 4, start: false });
+  if (pvsCull !== undefined) {
+    // The host hands its switch to the manager before the match exists (room.js -> new Match).
+    h.manager.pvsCull = pvsCull;
+    h.clients[0].send(C2S.START_MATCH);
+    for (const c of h.clients) c.send(C2S.LOADED);
+    h.drain();
+  }
   h.run(LIVE_AFTER);
   const match = h.match;
   match.world = worldWithWall();
@@ -64,7 +79,8 @@ function staged() {
   place(pa, TEAM.ALPHA, 0, 10);
   place(pb, TEAM.BRAVO, 0, -20);
   place(pc, TEAM.ALPHA, 4, -20);
-  place(pd, TEAM.BRAVO, 0, -5);
+  place(pd, TEAM.BRAVO, 0, -3);
+  for (const p of [pa, pb, pc, pd]) sprinting(p);
   // The harness ticks ran before the move: no sighting may linger on the new geometry.
   for (const p of match.order) clearPvsTarget(match, p);
   h.drain();
@@ -101,13 +117,23 @@ test('PVS on: wall-hidden enemy culled, teammate and near enemy kept, self never
   assert.equal(snapA.players.find((p) => p.id === pc.id).x, 4, 'teammate behind the wall still exact to the cm');
 
   // Mirror: b (BRAVO, z = -20) culls a (ALPHA, z = 10) 30 m away behind the wall; the close
-  // teammates/enemies around it (c at 4 m, d at 15 m) stay visible.
+  // teammate d and audible enemy c (4 m) stay visible.
   const snapB = sendAndTake(h, b);
-  assert.deepEqual(ids(snapB.players), [pc.id, pd.id], 'b: a is a wall-hidden enemy; c and d are close');
+  assert.deepEqual(ids(snapB.players), [pc.id, pd.id], 'b: a is a wall-hidden enemy; c is heard at 4 m and d is a teammate');
   assert.equal(snapB.self.id, pb.id);
-  // c and d sit within hearing range of everybody: nobody is hidden from them.
-  assert.deepEqual(ids(sendAndTake(h, c).players), [pa.id, pb.id, pd.id], 'c sees all three');
-  assert.deepEqual(ids(sendAndTake(h, d).players), [pa.id, pb.id, pc.id], 'd sees all three');
+  // All four sprint: c hears b at 4 m and d hears a at 13 m across the wall; c and d stand on
+  // the same side of the wall, so each sees the other in the open plus its teammate and near enemy.
+  assert.deepEqual(ids(sendAndTake(h, c).players), [pa.id, pb.id, pd.id], 'c: teammate a, near/audible enemy b and enemy d across the yard');
+  assert.deepEqual(ids(sendAndTake(h, d).players), [pa.id, pb.id, pc.id], 'd: audible enemy a across the wall, teammate b and enemy c');
+});
+
+test('firing under PVS: a wall-hidden enemy inside FIRING_FLAG_MS stays culled from the recipient', () => {
+  process.env.PVS_CULL = '1';
+  const { h, match, clients: [a], players: [, pb, pc, pd] } = staged();
+  pb.firingUntil = match.time + FIRING_FLAG_MS;
+  const snap = sendAndTake(h, a);
+  assert.deepEqual(ids(snap.players), [pc.id, pd.id], 'a: teammate c and audible enemy d only');
+  assert.equal(snap.players.some((p) => p.id === pb.id), false, 'a firing enemy through the wall leaks no row');
 });
 
 test('the match takes PVS_CULL at construction: the DO host never needs the tick-loop env', () => {
@@ -207,4 +233,40 @@ test('PVS_CULL is read per snapshot: toggling the env takes effect on the very n
   assert.equal(hasB(sendAndTake(h, a)), true, "set to '0': off again on the next snapshot");
   delete process.env.PVS_CULL;
   assert.equal(hasB(sendAndTake(h, a)), true, 'unset again: stays off');
+});
+
+test('PVS on: a loading target with no body is absent from the rows by design', () => {
+  process.env.PVS_CULL = '1';
+  const { h, match, clients: [a], players: [, pb, pc, pd] } = staged();
+  const late = h.join('Loading Target', { loaded: false });
+  const pLate = h.player(late);
+  assert.equal(pLate.hasEntity, false, 'the late joiner has no body yet');
+  assert.ok(match.order.includes(pLate), 'it is seated in the match order');
+  const snap = sendAndTake(h, a);
+  assert.deepEqual(ids(snap.players), [pc.id, pd.id], 'a: the visible entities only, the loading target absent');
+  assert.equal(snap.players.some((p) => p.id === pLate.id), false, 'no row for the bodyless target');
+  assert.equal(snap.players.some((p) => p.id === pb.id), false, 'the hidden enemy stays culled');
+  // Contrast: once that client loads, it has a body and enters the normal visibility rule.
+  late.send(C2S.LOADED);
+  assert.equal(pLate.hasEntity, true, 'its body exists after loading');
+});
+
+test('PVS switch: explicit pvsCull on at construction culls with env unset; explicit off + env 1 still culls', () => {
+  // Manager switch true (env unset): the wired construction value alone turns culling on.
+  delete process.env.PVS_CULL;
+  const on = staged({ pvsCull: true });
+  assert.equal(on.match.pvsCull, true, 'match took the host switch at construction');
+  const idsOn = () => ids(sendAndTake(on.h, on.clients[0]).players);
+  assert.deepEqual(idsOn(), [on.players[2].id, on.players[3].id],
+    'a: hidden b culled by match.pvsCull alone');
+  // Manager switch false at construction (env unset), then env set to 1: the snapshot OR gate still culls.
+  const off = staged({ pvsCull: false });
+  assert.equal(off.match.pvsCull, false, 'match took the explicit off at construction');
+  process.env.PVS_CULL = '1';
+  assert.deepEqual(ids(sendAndTake(off.h, off.clients[0]).players), [off.players[2].id, off.players[3].id],
+    'a: env PVS_CULL=1 turns culling on even with match.pvsCull false');
+  // Manager switch true with env unset after match start stays culling.
+  delete process.env.PVS_CULL;
+  assert.deepEqual(idsOn(), [on.players[2].id, on.players[3].id],
+    'a: match.pvsCull stays on with env unset');
 });

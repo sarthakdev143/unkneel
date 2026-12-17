@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { openStore, Store, LEADERBOARDS } from '../server/accounts/store.js';
 import { MIGRATIONS } from '../server/accounts/migrations.js';
 import { loadSqlite } from '../server/accounts/store.js';
-import { periods } from '../server/accounts/rules.js';
+import { periods, drawChallenges } from '../server/accounts/rules.js';
 import { levelInfo } from '../shared/progression.js';
 import { testAccounts, TEST_SECRET, TEST_WALL_START } from '../server/accounts/testkit.js';
 import { createAccountRoutes } from '../server/accounts/http.js';
@@ -156,6 +156,174 @@ test('leaderboard weekly: recordMatch adds this match\'s xpGain to week_xp, a ne
     assert.ok(a.weekXp < before.weekXp + ace2, 'no last-week XP carried over');
     assert.ok(a.xp > a.weekXp, 'week_xp is its own counter, not lifetime xp');
     assert.deepEqual(accounts.leaderboard('weekly', 10).map((r) => [r.callsign, r.value]), [['Ace', ace2]], 'bee\'s last-week row is out');
+  } finally {
+    store.close();
+  }
+});
+
+/** A report/conn harness through the real recordMatch path (account or guest rows). */
+function matchRecorder(clock) {
+  const frames = [];
+  const identityOf = (row) => (row.kind === 'guest'
+    ? { kind: 'guest', profileId: 0, guestId: row.guestId }
+    : { kind: 'account', profileId: row.id, guestId: '' });
+  const connOf = (row) => ({ id: row.id, name: row.name || '', identity: identityOf(row), sendMsg(type, m) { frames.push({ type, ...m }); } });
+  const base = { kills: 0, deaths: 0, assists: 0, headshots: 0, bestStreak: 0, shots: 0, hits: 0, killsBy: {}, bounties: 0, won: false, counted: true, botsOnly: false };
+  const report = (row, matchId, over = {}, wallMs = clock.now) => ({
+    matchId, recordKey: `wk-${matchId}`, endedAt: 0, wallMs, rated: false, lobby: [],
+    players: [{ id: 1, conn: connOf(row), identity: identityOf(row), team: 1, tally: { ...base, ...over } }],
+  });
+  const lastProgress = () => frames.filter((f) => f.progress).at(-1).progress;
+  return { identityOf, report, lastProgress };
+}
+
+test('leaderboard weekly pins: known xpGain banks into week_xp, Monday 00:00 UTC rollover resets it without moving lifetime xp, and level/wins boards stay unfiltered', async () => {
+  const { accounts, store, clock } = await testAccounts();
+  try {
+    const ace = store.createAccount({ googleSub: 'ace', email: 'ace@x.example', name: 'Ace', now: 100, referralCode: 'ACE001', referredBy: null });
+    const bee = store.createAccount({ googleSub: 'bee', email: 'bee@x.example', name: 'Bee', now: 200, referralCode: 'BEE001', referredBy: null });
+    const { identityOf, report, lastProgress } = matchRecorder(clock);
+    const week1 = periods(clock.now).weekly.key;
+    assert.equal(week1, 'w2026-11-09');
+
+    // Known XP: a counted, non-bots-only, not-won match with 0 kills on a fresh profile earns
+    // complete 250 + firstOfDay 750 (streak bonus 0) = 1000.
+    accounts.recordMatch(report(ace, 1));
+    let p = lastProgress();
+    assert.equal(p.xpAfter - p.xpBefore, 1000, 'known arc gain 1000');
+    let a = store.getProfile(ace.id);
+    assert.equal(a.weekKey, week1);
+    assert.equal(a.weekXp, 1000, 'week_xp is the exact match xpGain');
+    assert.equal(a.xp, 1000, 'lifetime xp takes the same gain');
+
+    // ProfileView carries no weekly fields; exportData.week is the profile surface for them,
+    // and the profile view matches the store row.
+    const exp = accounts.exportData(identityOf(ace));
+    assert.deepEqual(exp.week, { key: week1, xp: 1000 }, 'exported weekly figures match the row');
+    assert.deepEqual(exp.profile, accounts.profileView(identityOf(ace)));
+    assert.equal(exp.profile.xp, a.xp);
+    assert.equal(exp.profile.level, levelInfo(a.xp).level);
+    assert.equal(exp.profile.heldXp, a.heldXp);
+
+    // A won first match adds the 500 victory line: 250 + 500 + 750 = 1500.
+    accounts.recordMatch(report(bee, 2, { won: true }));
+    p = lastProgress();
+    assert.equal(p.xpAfter - p.xpBefore, 1500, 'known win gain 1500');
+    const b = store.getProfile(bee.id);
+    assert.equal(b.weekKey, week1);
+    assert.equal(b.weekXp, 1500);
+    assert.equal(b.xp, 1500);
+    assert.equal(b.wins, 1);
+    assert.deepEqual(accounts.leaderboard('weekly', 10).map((r) => [r.callsign, r.value]), [['Bee', 1500], ['Ace', 1000]], 'week_xp orders the weekly board');
+    assert.deepEqual(accounts.leaderboard('level', 10).map((r) => [r.callsign, r.value]), [['Bee', 1500], ['Ace', 1000]]);
+    assert.deepEqual(accounts.leaderboard('wins', 10).map((r) => [r.callsign, r.value]), [['Bee', 1]]);
+
+    // One millisecond before Monday 00:00 UTC is still week 1, even though it is a new UTC day
+    // (Sunday -> firstOfDay pays again: 250 + 750 = 1000).
+    const boundary = periods(clock.now).weekly.endsAt;
+    assert.equal(new Date(boundary).toISOString(), '2026-11-16T00:00:00.000Z');
+    clock.now = boundary - 1;
+    accounts.recordMatch(report(ace, 3));
+    p = lastProgress();
+    assert.equal(p.xpAfter - p.xpBefore, 1000);
+    a = store.getProfile(ace.id);
+    assert.equal(a.weekKey, week1, 'last millisecond of the week keeps the old week key');
+    assert.equal(a.weekXp, 2000, 'same week accumulates');
+    assert.equal(a.xp, 2000);
+
+    // Monday 00:00 UTC exactly: next match starts week 2 and resets week_xp to its own xpGain.
+    // lastMatchDay was Sunday, so firstOfDay pays again: 250 + 750 = 1000.
+    clock.now = boundary;
+    const week2 = periods(clock.now).weekly.key;
+    assert.equal(week2, 'w2026-11-16');
+    accounts.recordMatch(report(ace, 4));
+    p = lastProgress();
+    assert.equal(p.xpAfter - p.xpBefore, 1000);
+    a = store.getProfile(ace.id);
+    assert.equal(a.weekKey, week2);
+    assert.equal(a.weekXp, 1000, 'week_xp resets at the Monday 00:00 UTC boundary, not cumulative');
+    assert.equal(a.xp, 3000, 'lifetime xp is unaffected by the weekly reset');
+
+    // Bee's row still says week 1: excluded from the current weekly board, still on the other boards.
+    const stale = store.getProfile(bee.id);
+    assert.equal(stale.weekKey, week1);
+    assert.equal(stale.weekXp, 1500);
+    assert.deepEqual(accounts.leaderboard('weekly', 10).map((r) => [r.callsign, r.value]), [['Ace', 1000]], 'last week\'s row is filtered out of this week\'s board');
+    assert.deepEqual(accounts.leaderboard('level', 10).map((r) => [r.callsign, r.value]), [['Ace', 3000], ['Bee', 1500]], 'level board uses lifetime xp, not week_key');
+    assert.deepEqual(accounts.leaderboard('wins', 10).map((r) => [r.callsign, r.value]), [['Bee', 1]], 'wins board ignores week_key');
+  } finally {
+    store.close();
+  }
+});
+
+test('leaderboard weekly pins: held XP never enters week_xp — guest challenge XP pays as xpGain now, legacy heldXp banks into lifetime xp only', async () => {
+  const { accounts, store, clock } = await testAccounts();
+  try {
+    const week = periods(clock.now).weekly.key;
+    const day = periods(clock.now).daily.key;
+    const guestId = 'c'.repeat(32);
+    const guest = store.createGuest(guestId, 100);
+    const { identityOf, report, lastProgress } = matchRecorder(clock);
+
+    // Pick one of this guest's drawn sum challenges and leave it one step from done, so the
+    // next match completes it through the real recordMatch path.
+    const drawn = [
+      ...drawChallenges(guestId, week, 'weekly').map((def) => ({ def, periodKey: week })),
+      ...drawChallenges(guestId, day, 'daily').map((def) => ({ def, periodKey: day })),
+    ];
+    const pick = drawn.find(({ def }) => def.mode === 'sum' && ['kills', 'wins', 'matches', 'assists', 'headshots'].includes(def.metric));
+    assert.ok(pick, 'a drawn sum challenge can be advanced by a simple tally');
+    store.setChallenge(guest.id, pick.periodKey, pick.def.id, pick.def.target - 1, 0);
+    const over = {};
+    if (pick.def.metric === 'kills') over.kills = 1;
+    else if (pick.def.metric === 'headshots') over.headshots = 1;
+    else if (pick.def.metric === 'assists') over.assists = 1;
+    else if (pick.def.metric === 'wins') over.won = true;
+
+    accounts.recordMatch(report(guest, 10, over));
+    const p = lastProgress();
+    const gain = p.xpAfter - p.xpBefore;
+    const challengeLine = p.lines.find((l) => l.key === 'challenge');
+    assert.ok(challengeLine, 'the challenge line is present');
+    assert.equal(challengeLine.held, false, 'a guest challenge is paid as xpGain today (since 2026-11-29), never held');
+    assert.ok(gain >= pick.def.xp, 'xpGain includes the challenge XP');
+    let row = store.getByGuest(guestId);
+    assert.equal(row.heldXp, 0, 'no new held XP is created');
+    assert.equal(row.weekKey, week);
+    assert.equal(row.weekXp, gain, 'the guest challenge XP counts to week_xp in the week it is earned');
+
+    // Simulate a pre-2026-11-29 held balance on the guest row. It must not join week_xp at earn:
+    // recordOne adds only score.xpGain to week_xp and only score.heldGain to heldXp (which is
+    // always 0 now because no line sets held: true).
+    store.updateProfile(guest.id, { heldXp: 600 });
+    accounts.recordMatch(report(guest, 11));
+    const gain2 = lastProgress().xpAfter - lastProgress().xpBefore;
+    row = store.getByGuest(guestId);
+    assert.equal(row.heldXp, 600, 'legacy held XP stays held after a match');
+    assert.equal(row.weekXp, gain + gain2, 'held XP did not join week_xp when the match was earned');
+    assert.equal(row.xp, gain + gain2, 'lifetime xp took only the match xpGain');
+
+    // Bank at sign-in (mergeGuest): heldXp moves into lifetime xp, but mergeGuest never touches
+    // week_key/week_xp. CONTRACT 6.7 defines week_xp as recordOne's xpGain, so this is
+    // consistent with the contract, though banked held XP raises lifetime xp without counting
+    // on the weekly board.
+    const acct = store.createAccount({ googleSub: 'holder', email: 'h@x.example', name: 'Holder', now: 200, referralCode: 'HOLD01', referredBy: null });
+    const moved = accounts.mergeGuest(guestId, acct.id);
+    assert.equal(moved, row.xp + 600, 'merge banks lifetime xp plus legacy held xp');
+    let acc = store.getProfile(acct.id);
+    assert.equal(acc.xp, row.xp + 600, 'the 600 held XP is now lifetime xp');
+    assert.equal(acc.weekKey, '', 'merge does not set a week key');
+    assert.equal(acc.weekXp, 0, 'banked held XP is not counted into this week at bank');
+    assert.deepEqual(accounts.leaderboard('weekly', 10).map((r) => r.callsign), [], 'the merged account is not on this week\'s board for banked held XP');
+
+    // Its own first match this week sets week_xp to that match's xpGain only, never the banked 600.
+    accounts.recordMatch(report(acct, 12, {}, clock.now));
+    const gain3 = lastProgress().xpAfter - lastProgress().xpBefore;
+    acc = store.getProfile(acct.id);
+    assert.equal(acc.weekKey, week);
+    assert.equal(acc.weekXp, gain3, 'week_xp is only the account\'s own match xpGain, not the banked held XP');
+    assert.equal(acc.xp, row.xp + 600 + gain3);
+    assert.deepEqual(accounts.leaderboard('weekly', 10).map((r) => [r.callsign, r.value]), [['Holder', gain3]]);
   } finally {
     store.close();
   }
