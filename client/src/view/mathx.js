@@ -17,7 +17,7 @@ export function smooth(x) {
   const t = clamp01(x);
   return t * t * (3 - 2 * t);
 }
-export function smoother(x) {
+function smoother(x) {
   const t = clamp01(x);
   return t * t * t * (t * (t * 6 - 15) + 10);
 }

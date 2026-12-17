@@ -151,7 +151,7 @@ const FETCH = (A) => [
 ];
 
 /** One builder per kind: fills the tracks and beats of a base plan. */
-export const BUILDERS = Object.freeze({
+const BUILDERS = Object.freeze({
   /**
    * kr7: tilt, strip, the fresh magazine slapped home and tug-tested; on empty the support
    * hand slaps the bolt catch on the left of the lower and the carrier runs home. Nobody

@@ -14,8 +14,8 @@
 // ceiling this never raises.
 
 const FPS_CAPS = Object.freeze([30, 60, 0]);
-export const MENU_FPS_CAP = 30;
-export const SCALE_STEPS = Object.freeze([1.0, 0.85, 0.7]);
+const MENU_FPS_CAP = 30;
+const SCALE_STEPS = Object.freeze([1.0, 0.85, 0.7]);
 const HOT_FACTOR = 1.05;
 const COOL_FACTOR = 0.80;
 const HOT_FRAMES = 20;

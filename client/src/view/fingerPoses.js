@@ -36,7 +36,7 @@ function thumbQuat(dir, up) {
  *   finger rows are `[spread, mcp, pip, dip]` in DEGREES
  * @returns {Float32Array}
  */
-export function makePose(spec) {
+function makePose(spec) {
   const out = new Float32Array(POSE_SIZE);
   const t = spec.thumb || {};
   const q = thumbQuat(t.dir || THUMB.dir, t.up || THUMB.up);
