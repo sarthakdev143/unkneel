@@ -193,7 +193,7 @@ test('Graveyard Quick Play plays: wave 1 spawns after the intermission and the p
   assert.equal(me.survival.kills, kills + 1, 'and the run ledger counts it');
 });
 
-test('a newcomer who picks Graveyard Quick Play gets a botless run of their own (the guided flag never reaches a private match)', () => {
+test('a newcomer who picks Graveyard Quick Play gets a guided botless run of their own', () => {
   const h = createHarness({ humans: 1, settings: { mode: 'tdm', isPublic: true, botCount: 0 } });
   const c = fakeConn();
   c.skill = { matches: 0 };
@@ -205,14 +205,16 @@ test('a newcomer who picks Graveyard Quick Play gets a botless run of their own 
   assert.equal(room.settings.isPublic, false);
   assert.equal([...room.match.players.values()].filter((p) => p.brain).length, 0, 'Graveyard seats no bots, guided or not');
   assert.deepEqual([...room.match.players.values()].map((p) => p.id), [c.playerId], 'a run of their own, nobody else seated');
-  // Actual behaviour: the newcomer path opens a guided room (`_openQuickRoom(..., true, 'zombies')`), but a
-  // Match keeps the flag only when it is matchmade (`this.guided = !!guided && this.matchmade`, match.js:78)
-  // and a Graveyard run is private, so it is dropped: the run holds no guided slot and `joinError` does not
-  // refuse its code. Harmless here (no bots to clamp to recruit, and the room is private anyway), but it is
-  // CONTRACT 4.2 drift: "Quick Play seats nobody else in it and joinRoom refuses its code" does not hold
-  // for this pool. Reported, not fixed by this test.
-  assert.equal(room.match.guided, false, 'the guided flag does not survive a private match');
-  assert.equal(h.manager._guidedRunning(), 0, 'so the run holds no guided slot');
+  // CONTRACT 4.2: a Graveyard run is private (never matchmade), yet the newcomer's guided flag survives it:
+  // the run holds a guided slot and refuses its code like any other guided first match.
+  assert.equal(room.match.guided, true, 'the guided flag survives a private Graveyard run');
+  assert.equal(h.manager._guidedRunning(), 1, 'the run holds a guided slot');
+  const friend = fakeConn();
+  h.manager.handle(friend, { t: C2S.JOIN_ROOM, code: room.code, name: 'Friend' });
+  assert.equal(friend.roomCode, null, 'refused');
+  assert.equal(friend.errors.at(-1)?.code, 'NOT_ALLOWED');
+  assert.match(friend.errors.at(-1)?.message || '', /first match/);
+  assert.equal([...room.players.values()].filter((p) => !p.isBot).length, 1, 'nobody seated');
 });
 
 test('a Graveyard Quick Play room spends no competitive map draw', () => {

@@ -74,8 +74,12 @@ export class Match {
     this.bots = bots || null;
     /** The server chooses the bots (from the humans' rating) and the match is rated: one predicate for both (6.5, 6.7). */
     this.matchmade = !!matchmade;
-    /** A new profile's first Quick Play: recruit bots, nobody else seated by Quick Play (6.1). */
-    this.guided = !!guided && this.matchmade;
+    /**
+     * A new profile's first Quick Play: recruit bots, nobody else seated by Quick Play (6.1).
+     * Graveyard keeps it too: a zombies run is private by construction (never matchmade), yet it is
+     * still the newcomer's guided match and must hold a slot and refuse its code (4.2).
+     */
+    this.guided = !!guided && (this.matchmade || this.mode.id === 'zombies');
     /** The first match of a room Quick Play opened (matchFlow.preroundMs). */
     this.quickStart = !!quickStart;
     this.startTime = startTime;
