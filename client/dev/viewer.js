@@ -142,7 +142,7 @@ async function main() {
   await Promise.race([Promise.all([styles, fonts]), new Promise((resolve) => setTimeout(resolve, 3000))]);
 
   if (!kind) {
-    note(`BREACHLINE asset viewer\n\n?asset=<kind>:<id>   kinds: ${Object.keys(KINDS).join(', ')}\n&list=1 lists the ids of a kind\n&cam=x,y,z,yawDeg,pitchDeg  &bg=studio|sky|dark  &spin=1  &ruler=1  &time=<s>\n&anim=${MOCK_SCRIPTS.join('|')}  &weapon=<id>  &map=<id>  &camo=<id>\n&lights=game  the game's dark spot-light pools: finishes take the game's lite / full shader path for &quality=`, false);
+    note(`UNKNEEL asset viewer\n\n?asset=<kind>:<id>   kinds: ${Object.keys(KINDS).join(', ')}\n&list=1 lists the ids of a kind\n&cam=x,y,z,yawDeg,pitchDeg  &bg=studio|sky|dark  &spin=1  &ruler=1  &time=<s>\n&anim=${MOCK_SCRIPTS.join('|')}  &weapon=<id>  &map=<id>  &camo=<id>\n&lights=game  the game's dark spot-light pools: finishes take the game's lite / full shader path for &quality=`, false);
     viewer.ready = true;
     return;
   }
