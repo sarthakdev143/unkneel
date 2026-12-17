@@ -24,9 +24,9 @@ function decodeSegment(s) {
 }
 
 /** JSON bodies of the auth routes. */
-export const BODY_MAX = 16 * 1024;
+const BODY_MAX = 16 * 1024;
 /** The raw body of a webhook delivery. */
-export const WEBHOOK_BODY_MAX = 64 * 1024;
+const WEBHOOK_BODY_MAX = 64 * 1024;
 const CREDENTIAL_MAX = 4096;
 const GUEST_MAX = 200;
 /** Requests per minute per address on the guarded routes. */
@@ -36,7 +36,7 @@ export const WEBHOOK_RATE = [120, 60000];
 /** Buckets kept before the oldest quiet ones are dropped. */
 const BUCKETS_MAX = 4096;
 /** How long one leaderboard answer is reused (CONTRACT 6.7 "Leaderboards"). */
-export const LEADERBOARD_CACHE_MS = 60000;
+const LEADERBOARD_CACHE_MS = 60000;
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
@@ -51,7 +51,7 @@ function sendJson(res, status, body, extra = {}) {
  * The body of a request, up to `max` bytes.
  * @returns {Promise<Buffer|null>} null when it is longer (the rest is discarded)
  */
-export function readBody(req, max) {
+function readBody(req, max) {
   return new Promise((resolve, reject) => {
     const declared = Number(req.headers['content-length']);
     if (Number.isFinite(declared) && declared > max) {

@@ -12,7 +12,7 @@ import { join } from 'node:path';
 const NAME = /^(?:unkneel|breachline)-\d{8}-\d{6}\.db$/;
 
 /** UTC to the second: unkneel-20261212-043000.db */
-export function backupName(now) {
+function backupName(now) {
   const s = now.toISOString().replace(/[-:T]/g, '');
   return `unkneel-${s.slice(0, 8)}-${s.slice(8, 14)}.db`;
 }

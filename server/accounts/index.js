@@ -65,7 +65,7 @@ export const GUEST_MERGE_CAP = 3;
 /** Guest rows that never played are removed after this many days (I1). */
 export const GUEST_PRUNE_DAYS = 30;
 /** Challenge rows of periods that started more than this many days ago are removed. */
-export const CHALLENGE_KEEP_DAYS = 14;
+const CHALLENGE_KEEP_DAYS = 14;
 const MAINTENANCE_EVERY_MS = DAY_MS;
 
 /**

@@ -21,13 +21,13 @@ const ADDRESS_MAX = 64;
 const HOPS_MAX = 8;
 
 /** '::ffff:10.0.0.5' and '10.0.0.5' are the same peer. */
-export function normalizeAddress(address) {
+function normalizeAddress(address) {
   const a = String(address || '').trim().toLowerCase();
   return a.startsWith('::ffff:') && a.includes('.') ? a.slice(7) : a;
 }
 
 /** @param {string} address a normalised address */
-export function isLoopback(address) {
+function isLoopback(address) {
   return LOOPBACK.has(address);
 }
 
@@ -65,7 +65,7 @@ export function parseProxyTrust(trust, hops) {
  * the peer is this machine or one of the named proxies.
  * @param {string|undefined} peer the socket's remote address @param {ProxyTrust} trust
  */
-export function trustsPeer(peer, trust) {
+function trustsPeer(peer, trust) {
   const from = normalizeAddress(peer);
   return trust.enabled && (isLoopback(from) || trust.proxies.has(from));
 }

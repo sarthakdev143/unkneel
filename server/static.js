@@ -23,7 +23,7 @@ const brotliAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
 
 // The page and manifest tokens live in shared/siteTokens.js (the Vite config fills them too).
-export { SITE_ORIGIN_TOKEN, GAME_NAME_TOKEN, GAME_NAME_HEAD_TOKEN, GAME_NAME_TAIL_TOKEN, GA_ID_TOKEN, CLARITY_ID_TOKEN, fillTokens } from '../shared/siteTokens.js';
+export { SITE_ORIGIN_TOKEN, GAME_NAME_TOKEN, GAME_NAME_HEAD_TOKEN, GAME_NAME_TAIL_TOKEN } from '../shared/siteTokens.js';
 /** Files filled in per request (origin and name tokens): revalidated, never a byte range. */
 const RENDERED_FILES = new Set(['/site.webmanifest']);
 /** Request headers a per-origin response depends on. */
@@ -97,7 +97,7 @@ export function parseRange(header, size) {
 /** Types worth compressing; fonts and images already are. `.bin` is soldier.bin. */
 export const COMPRESSIBLE_EXTENSIONS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.map', '.webmanifest', '.svg', '.txt', '.xml', '.wasm', '.bin']);
 const COMPRESSIBLE = COMPRESSIBLE_EXTENSIONS;
-export const COMPRESS_MIN_BYTES = 1024;
+const COMPRESS_MIN_BYTES = 1024;
 export const COMPRESS_MAX_BYTES = 16 * 1024 * 1024;
 /** Upper bound for compressed copies kept in memory. */
 const CACHE_MAX_BYTES = 64 * 1024 * 1024;
@@ -146,7 +146,7 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
  * tunnel (those connect from loopback too, but name the public host and add X-Forwarded-For).
  * @param {import('node:http').IncomingMessage} req
  */
-export function fromThisMachine(req) {
+function fromThisMachine(req) {
   if (!LOOPBACK_PEERS.has(req.socket?.remoteAddress || '')) return false;
   if (req.headers['x-forwarded-for'] || req.headers.forwarded) return false;
   const host = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');

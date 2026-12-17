@@ -167,11 +167,6 @@ export const HOLD_ROWS = Object.freeze([
   { key: 'leanToggle', label: 'Lean', options: [{ value: false, label: 'Hold' }, { value: true, label: 'Toggle' }] },
   { key: 'sprintToggle', label: 'Sprint', options: [{ value: false, label: 'Hold' }, { value: true, label: 'Tap' }] },
 ].map((r) => Object.freeze({ ...r, kind: 'choice' })));
-const HOLD_BY_KEY = Object.freeze(Object.fromEntries(HOLD_ROWS.map((r) => [r.key, r])));
-
-/** A row definition by key (Settings rows and the hold rows). */
-export const rowDef = (key) => SETTING_ROWS[key] || HOLD_BY_KEY[key] || null;
-
 /**
  * The rows a category shows, in order: all of them, minus the rows of a device that is not present,
  * the sub-rows whose switch is off, and the rows the platform provides itself (a portal that gives
@@ -424,7 +419,7 @@ export function capsOf(row, opts = {}) {
 }
 
 /** A key's cap text: the input layer's label, the wheel caps short. */
-export function capLabel(code, label) {
+function capLabel(code, label) {
   if (code === 'WheelUp') return 'Wheel ▲';
   if (code === 'WheelDown') return 'Wheel ▼';
   return label || code;
@@ -434,7 +429,7 @@ export function capLabel(code, label) {
  * The pad's fixed button for each action (CONTRACT 7.8's gamepad table, input/math.js gamepadFrame):
  * shown beside a row's keys while a pad is present. An action no button drives has none.
  */
-export const PAD_BUTTONS = Object.freeze({
+const PAD_BUTTONS = Object.freeze({
   forward: 'Left stick', left: 'Left stick', back: 'Left stick', right: 'Left stick', look: 'Right stick',
   fire: 'RT', ads: 'LT', jump: 'A', crouch: 'B', reload: 'X', swap: 'Y', sprint: 'L3', melee: 'R3',
   leanLeft: 'LB', leanRight: 'RB', lethal: 'D-pad up', tactical: 'D-pad down', ping: 'D-pad right', pause: 'Start', scoreboard: 'Back', spectateNext: 'D-pad left',

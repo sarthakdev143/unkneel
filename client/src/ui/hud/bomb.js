@@ -17,9 +17,9 @@ import { SAME_FLOOR_TOLERANCE, inSite, bearingDeg, createBearing, createActionGa
 export { bearingDeg as siteArrowDeg };
 
 /** The first site's letter (rounds 1-2); the round's assigned letter comes from demolitionSiteIndex. */
-export const SITE_LABEL = 'A';
+const SITE_LABEL = 'A';
 /** What the line says, per state of the bomb. */
-export const BOMB_WORDS = Object.freeze({
+const BOMB_WORDS = Object.freeze({
   carried: 'Bomb carried',
   dropped: 'Bomb dropped',
   planted: `Bomb planted — SITE ${SITE_LABEL}`,
