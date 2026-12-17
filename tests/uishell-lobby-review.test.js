@@ -9,161 +9,24 @@ import { EV, createEventBus } from '../shared/events.js';
 import { DEFAULT_LOADOUT, botLoadout } from '../shared/loadouts.js';
 import { TEAM } from '../shared/constants.js';
 import { modeBrief } from '../client/src/ui/shell/model.js';
+import { installDom, textOf } from './support/v3dom.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const { createLobbyScreen } = canStubCss ? await import('../client/src/ui/shell/screenLobby.js') : { createLobbyScreen: null };
 const { createRoster } = canStubCss ? await import('../client/src/ui/shell/lobbyRoster.js') : { createRoster: null };
 const { createFixture } = canStubCss ? await import('../client/src/ui/shell/dev/fixtures.js') : { createFixture: null };
 
-/** Enough of a document for the lobby screen and roster to build and render. */
-function installDocument() {
-  const doc = { activeElement: null };
-  function element(tag) {
-    const classes = new Set();
-    const listeners = {};
-    const node = {
-      nodeType: 1,
-      tagName: String(tag).toUpperCase(),
-      children: [],
-      parentElement: null,
-      dataset: {},
-      attributes: {},
-      style: { setProperty(k, v) { this[k] = v; } },
-      value: '',
-      disabled: false,
-      tabIndex: 0,
-      scrollTop: 0,
-      scrollHeight: 0,
-      clientHeight: 0,
-      title: '',
-      get className() {
-        return [...classes].join(' ');
-      },
-      set className(value) {
-        classes.clear();
-        for (const n of String(value).split(/\s+/)) if (n) classes.add(n);
-      },
-      classList: {
-        add: (...names) => names.forEach((n) => classes.add(n)),
-        remove: (...names) => names.forEach((n) => classes.delete(n)),
-        contains: (n) => classes.has(n),
-        toggle(n, on = !classes.has(n)) {
-          if (on) classes.add(n);
-          else classes.delete(n);
-          return on;
-        },
-      },
-      get textContent() {
-        if (node.children.length) return node.children.map((c) => (c.nodeType === 3 ? c.data : c.textContent)).join('');
-        return node._text || '';
-      },
-      set textContent(value) {
-        node.children.length = 0;
-        node._text = String(value);
-        if (value !== '') node.children.push({ nodeType: 3, data: String(value), parentElement: node, textContent: String(value) });
-      },
-      get childElementCount() {
-        return node.children.filter((c) => c.nodeType === 1).length;
-      },
-      get firstElementChild() {
-        return node.children.find((c) => c.nodeType === 1) || null;
-      },
-      get firstChild() {
-        return node.children[0] || null;
-      },
-      setAttribute(name, value) {
-        node.attributes[name] = String(value);
-        if (name === 'class') node.className = String(value);
-      },
-      getAttribute: (name) => (name in node.attributes ? node.attributes[name] : null),
-      addEventListener(type, fn) {
-        (listeners[type] = listeners[type] || []).push(fn);
-      },
-      removeEventListener(type, fn) {
-        listeners[type] = (listeners[type] || []).filter((f) => f !== fn);
-      },
-      /** Test helper: runs this node's listeners for a synthetic event. */
-      fire(type, event = {}) {
-        const e = { type, target: node, button: 0, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; }, stopPropagation() {}, ...event };
-        for (const fn of listeners[type] || []) fn(e);
-        return e;
-      },
-      append(...kids) {
-        for (const kid of kids) {
-          if (kid == null || kid === false) continue;
-          if (kid.parentElement && kid.parentElement._drop) kid.parentElement._drop(kid);
-          kid.parentElement = node;
-          node.children.push(kid);
-        }
-      },
-      _drop(kid) {
-        const i = node.children.indexOf(kid);
-        if (i >= 0) node.children.splice(i, 1);
-      },
-      replaceChildren(...kids) {
-        node.children.length = 0;
-        node.append(...kids);
-      },
-      remove() {
-        node.parentElement?._drop?.(node);
-        node.parentElement = null;
-      },
-      contains(other) {
-        let n = other;
-        while (n) {
-          if (n === node) return true;
-          n = n.parentElement;
-        }
-        return false;
-      },
-      focus() {
-        doc.activeElement = node;
-      },
-      querySelectorAll(selector) {
-        const out = [];
-        const wantClass = selector.startsWith('.') && !selector.includes(' ') && !selector.includes(':') ? selector.slice(1) : '';
-        const focusable = selector.includes(':not');
-        const walk = (n) => {
-          for (const c of n.children) {
-            if (c.nodeType !== 1) continue;
-            if (wantClass ? c.classList.contains(wantClass) : focusable && ((c.tagName === 'BUTTON' || c.tagName === 'INPUT') && !c.disabled)) out.push(c);
-            walk(c);
-          }
-        };
-        walk(node);
-        return out;
-      },
-      querySelector(selector) {
-        return node.querySelectorAll(selector)[0] || null;
-      },
-      get offsetParent() {
-        return {};
-      },
-      getClientRects: () => [],
-    };
-    return node;
-  }
-  doc.createElement = element;
-  doc.createElementNS = (_ns, tag) => element(tag);
-  globalThis.document = doc;
-  globalThis.location = { hostname: 'play.example', origin: 'https://play.example' };
-  globalThis.Image = class {
-    set src(_value) {}
-  };
-  globalThis.requestAnimationFrame = (fn) => fn;
-  return doc;
-}
-
-function withGlobals(run) {
-  const saved = { document: globalThis.document, Image: globalThis.Image, raf: globalThis.requestAnimationFrame, location: globalThis.location };
+/** Runs a test body on a fresh v3dom; restores the globals even when it throws or awaits. */
+function withDom(run) {
+  const dom = installDom();
+  let out;
   try {
-    run();
-  } finally {
-    globalThis.document = saved.document;
-    globalThis.Image = saved.Image;
-    globalThis.requestAnimationFrame = saved.raf;
-    globalThis.location = saved.location;
+    out = run(dom);
+  } catch (err) {
+    dom.restore();
+    throw err;
   }
+  return out && typeof out.then === 'function' ? out.finally(() => dom.restore()) : (dom.restore(), out);
 }
 
 const MAPS = [
@@ -187,7 +50,6 @@ function room(mode = 'tdm') {
 }
 
 function mountLobby({ host = true, mode = 'tdm' } = {}) {
-  installDocument();
   const events = createEventBus();
   const r = room(mode);
   if (!host) {
@@ -216,9 +78,8 @@ function mountLobby({ host = true, mode = 'tdm' } = {}) {
 
 // ---------------------------------------------------------------- item 1 ---
 
-test('the roster never truncates your own or the host\'s callsign: their LVL tag and title chip go first', opts, () => {
-  withGlobals(() => {
-    installDocument();
+test('the roster never truncates your own or the host\'s callsign: their LVL tag and title chip go first', opts, () =>
+  withDom(() => {
     const roster = createRoster({ events: createEventBus() });
     const r = room();
     roster.render(r, { you: 1, host: true, canSwitch: true });
@@ -240,12 +101,10 @@ test('the roster never truncates your own or the host\'s callsign: their LVL tag
       assert.ok(av.querySelector('.sh-avatar__mark'), 'the profile glyph');
       assert.equal(av.textContent, '', 'no letter');
     }
-  });
-});
+  }));
 
-test('a host who is not you keeps their full name too', opts, () => {
-  withGlobals(() => {
-    installDocument();
+test('a host who is not you keeps their full name too', opts, () =>
+  withDom(() => {
     const roster = createRoster({ events: createEventBus() });
     const r = room();
     r.hostId = 2;
@@ -259,20 +118,18 @@ test('a host who is not you keeps their full name too', opts, () => {
     assert.ok(!hostRow.querySelector('.sh-roster__title'));
     const self = rows.find((row) => row.classList.contains('sh-roster__row--self'));
     assert.ok(!self.querySelector('.sh-roster__level'), 'yours goes first as well');
-  });
-});
+  }));
 
 // ---------------------------------------------------------------- item 2 ---
 
-const textOf = (n) => (n.nodeType === 3 ? n.data : n.children.length ? n.children.map(textOf).join('') : n._text || '');
 const byClass = (root, cls) => root.querySelectorAll(`.${cls}`);
 /** The host's setting row for `key` (the v3 match setup, opened in place of the menu). */
 const settingRow = (screen, key) => byClass(screen.el, 'sh-set').find((r) => r.dataset.key === key);
 
 // v3 (2026-11-20): the map is chosen in the host's match setup, a row like the others; the room's
 // flyover (or still) behind the column is the picture of the choice.
-test('the host\'s Map row offers every selectable map, and keeps the room\'s own map when it is not one', opts, () => {
-  withGlobals(() => {
+test('the host\'s Map row offers every selectable map, and keeps the room\'s own map when it is not one', opts, () =>
+  withDom(() => {
     const { screen, game, events } = mountLobby();
     const sent = [];
     events.on(EV.UI_UPDATE_ROOM_SETTINGS, (p) => sent.push(p.settings));
@@ -287,14 +144,13 @@ test('the host\'s Map row offers every selectable map, and keeps the room\'s own
     events.emit(EV.NET_ERROR, { code: 'NOT_HOST', message: '' });
     assert.equal(row.getAttribute('aria-label'), 'Map: Railyard', 'a map the list lacks is still shown');
     screen.dispose();
-  });
-});
+  }));
 
 // ---------------------------------------------------------------- item 3 ---
 
 // v3 keeps the one-liner in the room's column, under the rules, for hosts and non-hosts alike.
-test('the mode explainer sits under the rules in the room column, for hosts and non-hosts, at any height', opts, () => {
-  withGlobals(() => {
+test('the mode explainer sits under the rules in the room column, for hosts and non-hosts, at any height', opts, () =>
+  withDom(() => {
     const host = mountLobby({ host: true });
     const brief = host.screen.el.querySelector('.sh-lobby__brief');
     assert.ok(brief, 'the lobby has a mode explainer');
@@ -307,13 +163,12 @@ test('the mode explainer sits under the rules in the room column, for hosts and 
     const guest = mountLobby({ host: false });
     assert.equal(guest.screen.el.querySelector('.sh-lobby__brief').textContent, modeBrief('tdm'), 'non-hosts see it in the same place');
     guest.screen.dispose();
-  });
-});
+  }));
 
 // ------------------------------------------------------- the v3 lobby ---
 
-test('lobby column: the room\'s kind, who hosts, the room code and its invite link; Leave room is the menu\'s last line', opts, () => {
-  withGlobals(() => {
+test('lobby column: the room\'s kind, who hosts, the room code and its invite link; Leave room is the menu\'s last line', opts, () =>
+  withDom(() => {
     const { screen, events } = mountLobby({ host: true });
     const left = [];
     events.on(EV.UI_LEAVE_ROOM, () => left.push(1));
@@ -337,11 +192,10 @@ test('lobby column: the room\'s kind, who hosts, the room code and its invite li
     const guest = mountLobby({ host: false });
     assert.equal(textOf(guest.screen.el.querySelector('.sh-lobby__hostchip')), 'Host: Rook');
     guest.screen.dispose();
-  });
-});
+  }));
 
-test('lobby rules: the map\'s name, then the mode, its goal and its time in one line', opts, () => {
-  withGlobals(() => {
+test('lobby rules: the map\'s name, then the mode, its goal and its time in one line', opts, () =>
+  withDom(() => {
     const { screen, game, events } = mountLobby({ host: true });
     const col = screen.el.querySelector('.sh-lobby__col');
     assert.equal(textOf(col.querySelector('.sh-lobby__map')), 'Drydock');
@@ -354,11 +208,10 @@ test('lobby rules: the map\'s name, then the mode, its goal and its time in one 
     assert.equal(textOf(col.querySelector('.sh-lobby__map')), 'Sandhaven');
     assert.equal(textOf(col.querySelector('.sh-lobby__terms')), 'Demolition · First to 3 rounds · 10 min', 'the mode brings its own unit: the rounds won');
     screen.dispose();
-  });
-});
+  }));
 
-test('lobby setup: rows that edit the room for the host; a guest has no setup', opts, () => {
-  withGlobals(() => {
+test('lobby setup: rows that edit the room for the host; a guest has no setup', opts, () =>
+  withDom(() => {
     const { screen, events, opened } = mountLobby({ host: true });
     const rows = byClass(screen.el, 'sh-set');
     assert.deepEqual(rows.map((r) => textOf(r.querySelector('.sh-set__label'))), ['Map', 'Kills to win', 'Rounds', 'Time limit', 'Bots', 'Bot skill', 'Visibility'], 'the mode is not a row: it is the strip above (CONTRACT 4.2), and the limit row says what it counts');
@@ -373,12 +226,10 @@ test('lobby setup: rows that edit the room for the host; a guest has no setup', 
     assert.ok(byClass(guest.screen.el, 'sh-lobby__setupbtn')[0].classList.contains('is-hidden'), 'a guest reads the rules line instead');
     assert.ok(byClass(guest.screen.el, 'sh-lobby__modeblock')[0].classList.contains('is-hidden'), 'a guest cannot change the mode: no strip');
     guest.screen.dispose();
-  });
-});
+  }));
 
-test('lobby roster: hairline rows (the card initial, name, what the player is, ping or bot skill, weapon), invite rows', opts, () => {
-  withGlobals(() => {
-    installDocument();
+test('lobby roster: hairline rows (the card initial, name, what the player is, ping or bot skill, weapon), invite rows', opts, () =>
+  withDom(() => {
     const roster = createRoster({ events: createEventBus() });
     const r = room();
     r.players[1].ready = true;
@@ -403,11 +254,10 @@ test('lobby roster: hairline rows (the card initial, name, what the player is, p
     const heads = roster.el.querySelectorAll('.sh-roster__grouphead');
     assert.match(textOf(heads[0]), /CrownYour team/);
     assert.match(textOf(heads[0]), /2 \/ 6$/);
-  });
-});
+  }));
 
-test('lobby menu: START MATCH on top, the room\'s readiness under it with a tick a seat; READY for a guest', opts, () => {
-  withGlobals(() => {
+test('lobby menu: START MATCH on top, the room\'s readiness under it with a tick a seat; READY for a guest', opts, () =>
+  withDom(() => {
     const { screen, events, game } = mountLobby({ host: true });
     const start = screen.el.querySelector('.sh-lobby__start');
     assert.equal(textOf(start.querySelector('.sh-lobby__label')), 'Start match');
@@ -429,8 +279,7 @@ test('lobby menu: START MATCH on top, the room\'s readiness under it with a tick
     assert.ok(!ready.classList.contains('is-hidden'), 'a guest gets READY UP in its place');
     assert.ok(guest.screen.el.querySelector('.sh-lobby__start').classList.contains('is-hidden'));
     guest.screen.dispose();
-  });
-});
+  }));
 
 test('the preview seats Demolition on alternating teams, the way the server does', opts, () => {
   const stage = () => ({
@@ -449,90 +298,50 @@ test('the preview seats Demolition on alternating teams, the way the server does
 
 // ------------------------------------------------------------- flyover ---
 
-test('behind the room flies the room\'s map (its drone flyover over its still), following a map change', opts, () => {
-  const saved = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
-  const timers = new Map();
-  let next = 1;
-  globalThis.setTimeout = (fn, ms) => {
-    timers.set(next, { fn, ms });
-    return next++;
-  };
-  globalThis.clearTimeout = (id) => timers.delete(id);
-  const run = () => {
-    while (timers.size) {
-      const [id, t] = timers.entries().next().value;
-      timers.delete(id);
-      t.fn();
-    }
-  };
-  try {
-    withGlobals(() => {
-      const { screen, game, events } = mountLobby();
-      // Media playback for this document's <video> elements.
-      const videos = [];
-      const make = document.createElement;
-      document.createElement = (tag) => {
-        const el = make(tag);
-        if (tag === 'video') {
-          el.calls = [];
-          el.play = () => {
-            el.calls.push('play');
-            return { then: (granted) => granted() };
-          };
-          el.pause = () => el.calls.push('pause');
-          el.load = () => {};
-          el.removeAttribute = (name) => {
-            if (name === 'src') el.src = '';
-          };
-          videos.push(el);
-        }
-        return el;
-      };
-      screen.hide();
-      screen.show();
-      const backdrop = screen.el.querySelector('.sh-lobby__backdrop');
-      const playing = () => backdrop.querySelectorAll('.sh-living');
-      assert.equal(playing().length, 0, 'the still shows first');
-      run();
-      assert.equal(playing().length, 1);
-      assert.match(playing()[0].src, /art\/flyover\/drydock\.mp4$/);
-      assert.ok(playing()[0].parentElement.classList.contains('sh-flyover'), 'in the flyover layer over the still');
-      const layers = backdrop.children.map((c) => c.className);
-      assert.ok(layers.indexOf('sh-flyover') > layers.findIndex((c) => c.startsWith('sh-art')), 'over the map still');
-      assert.ok(layers.indexOf('sh-flyover') < layers.indexOf('sh-lobby__shade'), 'under the shade');
-      // It fades in once it can play through; the layer then says so and the still under it rests.
-      const layer = backdrop.querySelector('.sh-flyover');
-      assert.equal(layer.classList.contains('is-on'), false);
-      playing()[0].fire('canplaythrough');
-      assert.equal(layer.classList.contains('is-on'), true, 'the flyover covers the still');
-      // Settings opened from the room covers it: paused where it is; closed, it plays on.
-      const v = playing()[0];
-      events.emit(EV.UI_PANEL_CHANGED, { panel: 'settings', blocking: true });
-      assert.equal(v.calls.at(-1), 'pause', 'paused under a full-screen panel');
-      events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
-      assert.equal(v.calls.at(-1), 'play', 'plays on when it closes');
-      assert.equal(playing()[0], v, 'the same video, no reload');
-      game.room.settings.mapId = 'railyard';
-      events.emit(EV.ROOM_STATE, {});
-      assert.equal(layer.classList.contains('is-on'), false, 'a map change brings the new still back under the old flyover');
-      run();
-      assert.equal(playing().length, 1, 'one flyover at a time');
-      assert.match(playing()[0].src, /art\/flyover\/railyard\.mp4$/);
-      game.room.settings.mapId = 'sandhaven';
-      events.emit(EV.ROOM_STATE, {});
-      run();
-      assert.equal(playing().length, 0, 'a map without a flyover (Sandhaven) keeps its still');
-      game.room.settings.mapId = 'drydock';
-      events.emit(EV.ROOM_STATE, {});
-      run();
-      assert.equal(playing().length, 1);
-      screen.hide();
-      run();
-      assert.equal(playing().length, 0, 'leaving the lobby (for a match) frees the video');
-      screen.dispose();
-    });
-  } finally {
-    globalThis.setTimeout = saved.setTimeout;
-    globalThis.clearTimeout = saved.clearTimeout;
-  }
-});
+test('behind the room flies the room\'s map (its drone flyover over its still), following a map change', opts, () =>
+  withDom(async (dom) => {
+    const { screen, game, events } = mountLobby();
+    screen.hide();
+    screen.show();
+    const backdrop = screen.el.querySelector('.sh-lobby__backdrop');
+    const playing = () => backdrop.querySelectorAll('.sh-living');
+    assert.equal(playing().length, 0, 'the still shows first');
+    dom.flush();
+    await new Promise((r) => setImmediate(r));
+    assert.equal(playing().length, 1);
+    assert.match(playing()[0].src, /art\/flyover\/drydock\.mp4$/);
+    assert.ok(playing()[0].parentElement.classList.contains('sh-flyover'), 'in the flyover layer over the still');
+    const layers = backdrop.children.map((c) => c.className);
+    assert.ok(layers.indexOf('sh-flyover') > layers.findIndex((c) => c.startsWith('sh-art')), 'over the map still');
+    assert.ok(layers.indexOf('sh-flyover') < layers.indexOf('sh-lobby__shade'), 'under the shade');
+    // It fades in once it can play through; the layer then says so and the still under it rests.
+    const layer = backdrop.querySelector('.sh-flyover');
+    assert.equal(layer.classList.contains('is-on'), false);
+    playing()[0].fire('canplaythrough');
+    assert.equal(layer.classList.contains('is-on'), true, 'the flyover covers the still');
+    // Settings opened from the room covers it: paused where it is; closed, it plays on.
+    const v = playing()[0];
+    events.emit(EV.UI_PANEL_CHANGED, { panel: 'settings', blocking: true });
+    assert.equal(v.paused, true, 'paused under a full-screen panel');
+    events.emit(EV.UI_PANEL_CHANGED, { panel: null, blocking: false });
+    assert.equal(v.paused, false, 'plays on when it closes');
+    assert.equal(playing()[0], v, 'the same video, no reload');
+    game.room.settings.mapId = 'railyard';
+    events.emit(EV.ROOM_STATE, {});
+    assert.equal(layer.classList.contains('is-on'), false, 'a map change brings the new still back under the old flyover');
+    dom.flush();
+    assert.equal(playing().length, 1, 'one flyover at a time');
+    assert.match(playing()[0].src, /art\/flyover\/railyard\.mp4$/);
+    game.room.settings.mapId = 'sandhaven';
+    events.emit(EV.ROOM_STATE, {});
+    dom.flush();
+    assert.equal(playing().length, 0, 'a map without a flyover (Sandhaven) keeps its still');
+    game.room.settings.mapId = 'drydock';
+    events.emit(EV.ROOM_STATE, {});
+    dom.flush();
+    assert.equal(playing().length, 1);
+    screen.hide();
+    dom.flush();
+    assert.equal(playing().length, 0, 'leaving the lobby (for a match) frees the video');
+    screen.dispose();
+  }));

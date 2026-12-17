@@ -5,7 +5,9 @@
 // (Enter, Space), as a browser does; a pad's d-pad and B are the same keydowns, untrusted, on the
 // focused element (core/input.js dispatchMenuKey), and pad A is an untrusted click() on it with
 // detail 0. `hidden` (the property), the `is-hidden` class and a caller's own rule hide an element
-// from focus, as CSS would. Not a test file: tests/*.test.js import it.
+// from focus, as CSS would. A `<video>` is a playable HTMLMediaElement (play() resolves, pause()
+// and load() exist; `paused` says which), and a timer can be cancelled with clearTimeout.
+// Not a test file: tests/*.test.js import it.
 import assert from 'node:assert/strict';
 
 class FakeElement {}
@@ -63,7 +65,8 @@ const dataKey = (name) => name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpper
  * @param {{hiddenBy?: (node: any) => boolean, now?: number}} [opts] hiddenBy: the screen's own CSS that hides a node
  */
 export function installDom(opts = {}) {
-  const timers = [];
+  const timers = new Map();
+  let nextTimer = 0;
   let clock = opts.now ?? 1000;
   const windowListeners = [];
   const doc = { activeElement: null, hidden: false, addEventListener() {}, removeEventListener() {} };
@@ -150,6 +153,7 @@ export function installDom(opts = {}) {
         else if (name === 'tabindex') node.tabIndex = value;
         else if (name.startsWith('data-')) node.dataset[dataKey(name)] = String(value);
         else attrs[name] = String(value);
+        if (name === 'src' && node.tagName === 'VIDEO') node.src = String(value);
       },
       getAttribute(name) {
         if (name.startsWith('data-')) {
@@ -166,6 +170,7 @@ export function installDom(opts = {}) {
         if (name === 'hidden') node.hidden = false;
         if (name.startsWith('data-')) delete node.dataset[dataKey(name)];
         delete attrs[name];
+        if (name === 'src' && node.tagName === 'VIDEO') node.src = '';
       },
       addEventListener(type, fn, capture) {
         listeners.push({ type, fn, capture: capture === true || capture?.capture === true });
@@ -301,6 +306,18 @@ export function installDom(opts = {}) {
         return dispatch(node, type, init, false);
       },
     };
+    if (node.tagName === 'VIDEO') {
+      node.paused = true;
+      node.src = '';
+      node.play = () => {
+        node.paused = false;
+        return Promise.resolve();
+      };
+      node.pause = () => {
+        node.paused = true;
+      };
+      node.load = () => {};
+    }
     const proto = node.tagName === 'INPUT' ? FakeInput : node.tagName === 'TEXTAREA' ? FakeTextArea : FakeElement;
     Object.setPrototypeOf(node, proto.prototype);
     return node;
@@ -375,10 +392,12 @@ export function installDom(opts = {}) {
   set('requestAnimationFrame', () => 0);
   set('cancelAnimationFrame', () => {});
   set('setTimeout', (fn) => {
-    timers.push(fn);
-    return timers.length;
+    timers.set(++nextTimer, fn);
+    return nextTimer;
   });
-  set('clearTimeout', () => {});
+  set('clearTimeout', (id) => {
+    timers.delete(id);
+  });
   set('CustomEvent', class {
     constructor(type, init) {
       this.type = type;
@@ -457,7 +476,11 @@ export function installDom(opts = {}) {
     },
     now: () => clock,
     flush() {
-      while (timers.length) timers.shift()();
+      while (timers.size) {
+        const [id, fn] = timers.entries().next().value;
+        timers.delete(id);
+        fn();
+      }
     },
     restore() {
       for (const [k, d] of Object.entries(saved)) {
