@@ -7,7 +7,12 @@ main = "src/index.js"
 compatibility_date = "2025-01-01"
 # server/ modules import node:crypto (randomUUID in match.js, randomFillSync in
 # connection.js); the nodejs_compat flag provides those on Workers.
-compatibility_flags = ["nodejs_compat"]
+# nodejs_compat_populate_process_env fills process.env from [vars] and secrets. Without it
+# process.env is empty in the DO, and the shared gates that read process.env
+# (ENABLE_GRAVEYARD in server/roomManager.js and server/room.js) refuse what the welcome
+# advertises from this.env. A flag, not a date bump: the date would turn on every other
+# 2025 default at once. If wrangler ever rejects the flag on this date, bump the date.
+compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
 
 [assets]
 directory = "../dist"
@@ -26,7 +31,12 @@ bindings = [{ name = "GAME_ROOM", class_name = "GameRoom" }]
 tag = "v1"
 new_sqlite_classes = ["GameRoom"]
 
+[vars]
+# Snapshot PVS anti-wallhack culling: server/index.js forces it on for the Node host and
+# server/snapshot.js reads process.env.PVS_CULL. A var rather than a GameRoom default
+# because Cloudflare does not persist writes to process.env across requests: the value
+# must come from the env, where it cannot be lost before the tick that reads it.
+PVS_CULL = "1"
 # Optional: analytics ids filled into index.html, like GA_ID/CLARITY_ID on the Node server.
-# [vars]
 # GA_ID = ""
 # CLARITY_ID = ""

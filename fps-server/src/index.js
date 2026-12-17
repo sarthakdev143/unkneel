@@ -17,6 +17,22 @@ import { fillTokens } from '../../shared/siteTokens.js';
 
 export { GameRoom } from './GameRoom.js';
 
+// The security headers server/static.js puts on every Node answer, copied from its
+// REFERRER_POLICY, PERMISSIONS_POLICY, PAGE_CSP and HSTS literals (that module imports
+// node:fs, which the Worker cannot bundle; tests/fps-server-drift.test.js keeps the
+// values equal). HSTS only over https, the rule secureRequest() applies on Node.
+const SECURITY_HEADERS = {
+  'Referrer-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
+  'Content-Security-Policy': "default-src 'none'; "
+    + "script-src 'self' 'sha256-fP8kXXY2+eM+Dbosp0iHESUI1xjfIvW4G502siZ2zW8=' 'sha256-WD4zQU0h5vwbT5L98MlKJ5x13jJEiwynckhil/+AsM4=' 'sha256-rkaPBzCU7oztJ3ZAhoANVWJS1F5Pe35dqtiXQc+WmhM=' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com https://*.googletagmanager.com https://*.clarity.ms; "
+    + "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.google-analytics.com https://*.clarity.ms https://c.bing.com; font-src 'self' data:; media-src 'self' blob: data:; "
+    + "connect-src 'self' wss://*.workers.dev wss://*.trycloudflare.com https://www.googleapis.com https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com https://*.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com; "
+    + "worker-src 'self' blob:; frame-src 'self' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; "
+    + "manifest-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors *",
+};
+const HSTS = 'max-age=31536000; includeSubDomains';
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -35,17 +51,20 @@ export default {
 
     const res = await env.ASSETS.fetch(request);
     const contentType = res.headers.get('content-type') || '';
+    // Assets are left as served: the page's CSP and Referrer-Policy govern them, and
+    // rebuilding an asset response to add headers would sit next to its content-encoding
+    // and immutable cache headers for no gain.
     if (!contentType.includes('text/html')) return res;
     // Fill the site tokens the Node server fills per request (name, this
     // request's origin, analytics ids from vars), and never cache the page.
     const origin = `${url.protocol}//${url.host}`;
     const text = fillTokens(await res.text(), origin, undefined, { ga: env.GA_ID || '', clarity: env.CLARITY_ID || '' });
-    return new Response(text, {
-      status: res.status,
-      headers: {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-cache',
-      },
-    });
+    const headers = {
+      ...SECURITY_HEADERS,
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache',
+    };
+    if (url.protocol === 'https:') headers['Strict-Transport-Security'] = HSTS;
+    return new Response(text, { status: res.status, headers });
   },
 };

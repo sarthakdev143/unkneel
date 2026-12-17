@@ -166,6 +166,72 @@ test('both hosts serve the one dist/ vite writes', () => {
   assert.equal(served, resolve(root, 'dist'), 'and the Node server serves the same tree');
 });
 
+// Deployment config (2026-12-17 audit: M1 process.env, M2 PVS_CULL, M4 headers).
+/** The header values server/static.js sends on every Node answer, read from its source:
+ *  that module imports node:fs, which the Worker cannot bundle. */
+function nodeHeaders() {
+  const text = src('server/static.js');
+  const literal = (name) => {
+    const m = text.match(new RegExp(`const ${name} = ('[^']*'|"[^"]*");`));
+    assert.ok(m, `server/static.js declares ${name}`);
+    return m[1].slice(1, -1);
+  };
+  // PAGE_CSP is one string built from quoted fragments joined with +.
+  const block = text.match(/const PAGE_CSP = ([\s\S]*?);\r?\nconst HSTS/);
+  assert.ok(block, 'server/static.js declares PAGE_CSP');
+  return {
+    'content-security-policy': [...block[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]).join(''),
+    'referrer-policy': literal('REFERRER_POLICY'),
+    'permissions-policy': literal('PERMISSIONS_POLICY'),
+    'strict-transport-security': literal('HSTS'),
+  };
+}
+
+test('M1: the DO host populates process.env, so the shared gates see Node\'s config', () => {
+  const wrangler = src('fps-server/wrangler.toml');
+  const flags = wrangler.match(/^compatibility_flags = \[(.+)\]$/m);
+  assert.ok(flags, 'wrangler.toml lists compatibility_flags');
+  const list = [...flags[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(list.includes('nodejs_compat'), 'node built-ins stay available');
+  // Without this flag process.env is EMPTY in the DO: welcome() advertises graveyard
+  // from this.env while the shared gates read process.env and refuse it.
+  assert.ok(list.includes('nodejs_compat_populate_process_env'), 'process.env is filled from [vars] and secrets');
+  // A date bump would enable every other 2025 default at once: it must be a deliberate edit.
+  assert.match(wrangler, /^compatibility_date = "2025-01-01"$/m, 'compatibility_date is unchanged');
+  // What depends on the flag (why it is not optional): the shared graveyard gates.
+  assert.match(src('server/roomManager.js'), /process\.env\.ENABLE_GRAVEYARD !== '1'/, 'roomManager gates on process.env');
+  assert.match(src('server/room.js'), /process\.env\.ENABLE_GRAVEYARD !== '1'/, 'room gates on process.env');
+});
+
+test('M2: PVS_CULL is on in the DO deployment, under the name snapshot.js reads', () => {
+  const wrangler = src('fps-server/wrangler.toml');
+  assert.match(wrangler, /^\[vars\][\s\S]*^PVS_CULL = "1"$/m, 'the DO host culls snapshots by default');
+  // The var name must be the one the shared snapshot builder reads...
+  assert.match(src('server/snapshot.js'), /process\.env\.PVS_CULL === '1'/, 'snapshot.js reads PVS_CULL');
+  // ...with the value the Node host forces on live servers.
+  assert.match(src('server/index.js'), /process\.env\.PVS_CULL \?\?= '1'/, 'Node forces the same value');
+});
+
+test('M4: the Worker page carries the Node host\'s security headers', async () => {
+  const { default: worker } = await import('../fps-server/src/index.js');
+  const expected = nodeHeaders();
+  const page = (url) => worker.fetch(new Request(url), {
+    ASSETS: { fetch: async () => new Response('<html lang="en"></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) },
+  });
+  const https = await page('https://game.test/');
+  assert.equal(https.headers.get('content-type'), 'text/html; charset=utf-8', 'the page is still the filled html');
+  for (const [name, value] of Object.entries(expected)) {
+    assert.equal(https.headers.get(name), value, `${name} is the value server/static.js sends`);
+  }
+  const http = await page('http://127.0.0.1:8787/');
+  assert.equal(http.headers.get('strict-transport-security'), null,
+    'no HSTS on a plain-http request, as secureRequest decides on Node');
+  for (const [name, value] of Object.entries(expected)) {
+    if (name === 'strict-transport-security') continue;
+    assert.equal(http.headers.get(name), value, `${name} on http too`);
+  }
+});
+
 test('the shared tables are imported, never redefined on the DO host', () => {
   const room = src('fps-server/src/GameRoom.js');
   const worker = src('fps-server/src/index.js');
