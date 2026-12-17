@@ -3,10 +3,11 @@
 // with that mode's default score limit.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHarness } from '../server/testkit.js';
+import { createHarness, fakeConn } from '../server/testkit.js';
 import { validateMessage } from '../server/validate.js';
 import { initMaps } from '../shared/maps/index.js';
-import { QUICK_PLAY_MODES, MODE_IDS, DEFAULT_SCORE_LIMIT, DEFAULT_TIME_LIMIT_BY_MODE, TEAM } from '../shared/constants.js';
+import { QUICK_PLAY_MODES, MODE_IDS, DEFAULT_SCORE_LIMIT, DEFAULT_TIME_LIMIT_BY_MODE, TEAM, PHASE, ZONE } from '../shared/constants.js';
+import { damageZombie } from '../server/zombies.js';
 import { C2S } from '../shared/protocol.js';
 import { selectableMaps, defaultMapId } from '../shared/maps/index.js';
 import { RoomManager } from '../server/roomManager.js';
@@ -107,6 +108,111 @@ test('Graveyard Quick Play opens on the graveyard map, private, botless and open
   assert.equal(room.settings.scoreLimit, 0);
   assert.equal(room.settings.timeLimit, 0);
   assert.equal(room.match.mode.id, 'zombies');
+});
+
+/** A player pressing PLAY through the real wire entry, on the harness's own clock so its match steps. */
+function press(manager, msg) {
+  const c = fakeConn();
+  manager.handle(c, { t: C2S.QUICK_PLAY, ...msg });
+  return c;
+}
+
+/** A Graveyard Quick Play room, its opener loaded and its match LIVE (the pre-round served). */
+function liveRun() {
+  const h = createHarness({ humans: 1, settings: { mode: 'tdm', isPublic: true, botCount: 0 } });
+  const c = press(h.manager, { name: 'Survivor', mode: 'zombies' });
+  assert.ok(c.roomCode, c.errors.map((e) => e.code).join());
+  const room = h.manager.get(c.roomCode);
+  h.manager.handle(c, { t: C2S.LOADED });
+  h.runUntil(() => room.match.phase === PHASE.LIVE, 30);
+  return { h, c, room };
+}
+
+test('Graveyard Quick Play seats the presser alone in a live graveyard run (no lobby, no bots)', () => {
+  const h = createHarness({ humans: 1, settings: { mode: 'tdm', isPublic: true, botCount: 0 } });
+  const c = press(h.manager, { name: 'Survivor', mode: 'zombies' });
+  assert.ok(c.roomCode, c.errors.map((e) => e.code).join());
+  const room = h.manager.get(c.roomCode);
+  // The room the press opened: the lobby's own Graveyard rules, and no competitive setting inherited.
+  assert.deepEqual(
+    {
+      mapId: room.settings.mapId, mode: room.settings.mode, isPublic: room.settings.isPublic,
+      botCount: room.settings.botCount, scoreLimit: room.settings.scoreLimit, timeLimit: room.settings.timeLimit,
+    },
+    { mapId: 'graveyard', mode: 'zombies', isPublic: false, botCount: 0, scoreLimit: 0, timeLimit: 0 },
+  );
+  assert.equal(room.phase, 'match', 'the match starts at once: the first roomState already says match');
+  assert.equal(room.match.mode.id, 'zombies');
+  assert.equal(room.match.phase, PHASE.LOADING);
+  // The presser is the only body in it, and it is their own seat.
+  const rows = [...room.match.players.values()];
+  assert.deepEqual(rows.map((p) => p.id), [c.playerId], 'one seat, the presser');
+  assert.equal(rows.filter((p) => p.brain).length, 0, 'zero bots seated');
+  // Load, then the pre-round serves and the run is LIVE with the presser standing in it.
+  h.manager.handle(c, { t: C2S.LOADED });
+  h.runUntil(() => room.match.phase === PHASE.LIVE, 30);
+  const me = room.match.players.get(c.playerId);
+  assert.equal(me.hasEntity, true, 'the presser has a body in the world');
+  assert.equal(room.match.zombies.intermissionOpen, true, 'wave 1 opens with its intermission');
+});
+
+test('a second Graveyard Quick Play press opens its own run: the pool seats in public matches only, and a run is private', () => {
+  const h = createHarness({ humans: 1, settings: { mode: 'tdm', isPublic: true, botCount: 0 } });
+  const a = press(h.manager, { name: 'Alpha', mode: 'zombies' });
+  assert.ok(a.roomCode, a.errors.map((e) => e.code).join());
+  const room = h.manager.get(a.roomCode);
+  const b = press(h.manager, { name: 'Bravo', mode: 'zombies' });
+  assert.ok(b.roomCode, b.errors.map((e) => e.code).join());
+  // `_openPublicMatch` skips a room that is not public (roomManager.js: `!room.settings.isPublic`), and a
+  // Graveyard run is private by construction, so the pool has nothing to seat a stranger in: a second
+  // press gets a run of its own. That is the private-room design, not a miss - the way into a friend's
+  // run is its code (the lobby's JOIN), which seats them in the same match.
+  assert.notEqual(b.roomCode, a.roomCode, 'the pool never seats a stranger in an open Graveyard run');
+  assert.equal(h.manager.get(b.roomCode).settings.mapId, 'graveyard', 'the second press gets its own graveyard run');
+  const mate = fakeConn();
+  h.manager.handle(mate, { t: C2S.JOIN_ROOM, code: room.code, name: 'Mate' });
+  assert.equal(mate.roomCode, room.code, 'the code seats a friend in the same run');
+  assert.equal([...room.players.values()].filter((p) => !p.isBot).length, 2);
+});
+
+test('Graveyard Quick Play plays: wave 1 spawns after the intermission and the presser is credited its kills', () => {
+  const { h, c, room } = liveRun();
+  const d = room.match.zombies;
+  assert.equal(d.wave, 1);
+  assert.equal(d.intermissionOpen, true, 'the run opens on the intermission');
+  h.run(13);
+  assert.ok(room.match.horde.activeCount > 0, `wave 1 spawned (${room.match.horde.activeCount})`);
+  const me = room.match.players.get(c.playerId);
+  const z = room.match.horde.actors.find((a) => a.active);
+  const hp = z.hp;
+  damageZombie(room.match, z, me.id, 10, ZONE.TORSO, 'kr7');
+  assert.ok(z.hp < hp, `the shot drops the actor's hp (${hp} -> ${z.hp})`);
+  const kills = me.survival.kills;
+  damageZombie(room.match, z, me.id, 99999, ZONE.TORSO, 'kr7');
+  assert.equal(z.active, false, 'the kill settles the actor');
+  assert.equal(me.survival.kills, kills + 1, 'and the run ledger counts it');
+});
+
+test('a newcomer who picks Graveyard Quick Play gets a botless run of their own (the guided flag never reaches a private match)', () => {
+  const h = createHarness({ humans: 1, settings: { mode: 'tdm', isPublic: true, botCount: 0 } });
+  const c = fakeConn();
+  c.skill = { matches: 0 };
+  h.manager.handle(c, { t: C2S.QUICK_PLAY, name: 'Newbie', mode: 'zombies' });
+  assert.ok(c.roomCode, c.errors.map((e) => e.code).join());
+  const room = h.manager.get(c.roomCode);
+  assert.equal(room.settings.mode, 'zombies');
+  assert.equal(room.settings.mapId, 'graveyard');
+  assert.equal(room.settings.isPublic, false);
+  assert.equal([...room.match.players.values()].filter((p) => p.brain).length, 0, 'Graveyard seats no bots, guided or not');
+  assert.deepEqual([...room.match.players.values()].map((p) => p.id), [c.playerId], 'a run of their own, nobody else seated');
+  // Actual behaviour: the newcomer path opens a guided room (`_openQuickRoom(..., true, 'zombies')`), but a
+  // Match keeps the flag only when it is matchmade (`this.guided = !!guided && this.matchmade`, match.js:78)
+  // and a Graveyard run is private, so it is dropped: the run holds no guided slot and `joinError` does not
+  // refuse its code. Harmless here (no bots to clamp to recruit, and the room is private anyway), but it is
+  // CONTRACT 4.2 drift: "Quick Play seats nobody else in it and joinRoom refuses its code" does not hold
+  // for this pool. Reported, not fixed by this test.
+  assert.equal(room.match.guided, false, 'the guided flag does not survive a private match');
+  assert.equal(h.manager._guidedRunning(), 0, 'so the run holds no guided slot');
 });
 
 test('a Graveyard Quick Play room spends no competitive map draw', () => {
