@@ -256,6 +256,7 @@ async function statFile(file) {
  */
 export function createStaticHandler(distDir, {
   lanLinks,
+  accountsDegraded = null,
   proxyTrust = parseProxyTrust(undefined),
   gameName = GAME_NAME_PARTS,
   analytics = { ga: process.env.GA_ID || '', clarity: process.env.CLARITY_ID || '' },
@@ -400,7 +401,8 @@ export function createStaticHandler(distDir, {
     if (pathname === null) return plain(res, 400, 'Bad request');
     const method = req.method || 'GET';
     if (method !== 'GET' && method !== 'HEAD') return plain(res, 405, 'Method not allowed', { Allow: 'GET, HEAD' });
-    if (pathname === '/healthz') return plain(res, 200, 'ok');
+    // A failing account store answers 503: a green check on a dead disk hides lost progress (7.3).
+    if (pathname === '/healthz') return accountsDegraded?.() ? plain(res, 503, 'degraded') : plain(res, 200, 'ok');
     // The host's invite link: a page opened at localhost would otherwise hand out a localhost link.
     if (pathname === '/lan.json') {
       if (!lanLinks || !fromThisMachine(req)) return plain(res, 404, 'Not found');

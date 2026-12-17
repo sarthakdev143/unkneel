@@ -141,10 +141,18 @@ export function createAccounts({
     if (!store) return fallback;
     try {
       const out = fn();
-      failing = false;
+      if (failing) {
+        failing = false;
+        log.info('accounts: the store recovered; progress is being saved again');
+      }
       return out;
     } catch (err) {
-      failing = true;
+      if (!failing) {
+        // The outage's first failure is an error, once: a dead disk must not hide behind one
+        // throttled warn a minute while players silently stop being saved for (7.3).
+        failing = true;
+        log.error(`accounts: store failed (${(err && err.message) || err}); progress is not being saved`, err);
+      }
       const now = wallNow();
       const last = loggedAt.get(site);
       if (last === undefined || now - last >= LOG_EVERY_MS) {

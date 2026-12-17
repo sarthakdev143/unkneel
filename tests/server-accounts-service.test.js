@@ -475,3 +475,30 @@ test('store throws: with a Proxy store whose every method throws, bindHello stil
   t.accounts.bindHello(fakeConn());
   assert.equal(log.lines.length, sites.length + 1, 'a minute later the site logs again');
 });
+
+test('store failure is loud once per outage: one error when it starts failing, one when it recovers (7.3)', async () => {
+  const real = await testAccounts();
+  let broken = true;
+  const store = new Proxy({}, {
+    get: (_t, p) => (...a) => {
+      if (broken) throw new Error('disk gone');
+      const f = real.store[p];
+      return typeof f === 'function' ? f.apply(real.store, a) : f;
+    },
+  });
+  const seen = { info: [], warn: [], error: [] };
+  const log = { info: (m) => seen.info.push(m), warn: (m) => seen.warn.push(m), error: (m) => seen.error.push(m) };
+  const t = await testAccounts({ store, log });
+  t.accounts.bindHello(fakeConn());
+  assert.equal(seen.error.length, 1, 'the outage opens with one error, not a throttled warn');
+  assert.match(seen.error[0], /not being saved/, 'the error says what it costs players');
+  t.accounts.bindHello(fakeConn());
+  t.accounts.profileView({ kind: 'guest', guestId: 'x'.repeat(32), profileId: 0 });
+  assert.equal(seen.error.length, 1, 'still failing: no second error');
+  broken = false;
+  t.accounts.bindHello(fakeConn());
+  assert.ok(seen.info.some((m) => /recovered/.test(m)), 'recovery is logged once');
+  broken = true;
+  t.accounts.bindHello(fakeConn());
+  assert.equal(seen.error.length, 2, 'a second outage is loud again');
+});

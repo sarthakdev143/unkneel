@@ -110,6 +110,7 @@ export async function startServer({
     // Inside a container the interfaces are the container's own: no address worth sharing.
     // Bound to one address (HOST, e.g. loopback behind a proxy): only that one is reachable.
     lanLinks: () => (inContainer() || (host && host !== '0.0.0.0' && host !== '::') ? [] : lanAddresses().map((a) => `http://${a}:${listeningPort}`)),
+    accountsDegraded: () => !!accounts?.degraded,
     proxyTrust,
   });
   const http = createServer((req, res) => {

@@ -4,7 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { request } from 'node:http';
+import { request, createServer } from 'node:http';
 import { mkdtemp, mkdir, writeFile, symlink, rm, utimes, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -14,7 +14,7 @@ import { brotliCompressSync, brotliDecompressSync, gzipSync, gunzipSync, constan
 import WebSocket from 'ws';
 import { connect } from 'node:net';
 import { startServer, answerClientError } from '../server/index.js';
-import { parseRange } from '../server/static.js';
+import { parseRange, createStaticHandler } from '../server/static.js';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { WS_CLOSE, GAME_NAME } from '../shared/constants.js';
@@ -240,6 +240,24 @@ test('HEAD, conditional requests and other methods', async () => {
   assert.equal(health.body.toString(), 'ok');
   assert.equal(health.headers['cache-control'], 'no-store');
   assert.equal((await raw('/healthz', { method: 'HEAD' })).body.length, 0);
+});
+
+test('/healthz answers 503 degraded while the account store is failing, so a dead disk is not a green check (7.3)', async () => {
+  let degraded = false;
+  const srv = createServer(createStaticHandler(dist, { accountsDegraded: () => degraded }));
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  try {
+    const url = `http://127.0.0.1:${srv.address().port}/healthz`;
+    const ok = await fetch(url);
+    assert.equal(ok.status, 200);
+    assert.equal(await ok.text(), 'ok');
+    degraded = true;
+    const bad = await fetch(url);
+    assert.equal(bad.status, 503);
+    assert.equal(await bad.text(), 'degraded');
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
 });
 
 test('a spare connection left silent is closed without a status; a stalled request gets 408, garbage 400', async () => {

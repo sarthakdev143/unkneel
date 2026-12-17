@@ -455,7 +455,8 @@ export function createMenuScreen(ctx, shell) {
     // (a match, XP or held XP), and tell it to sign in only where sign-in is set up.
     const keep = !!profile && profile.kind === 'guest' && !profile.degraded && ((profile.xp || 0) > 0 || (profile.heldXp || 0) > 0 || (profile.stats?.matches || 0) > 0);
     const signin = !!(ctx.game?.getAccountConfig?.()?.google);
-    const guestLine = keep ? (signin ? 'Guest progress lives on this device — sign in to keep it everywhere' : 'Guest progress lives on this device') : '';
+    // A degraded store (7.3): say progress is not being saved in the same slot, never a silent reset to a fresh guest.
+    const guestLine = profile?.degraded ? 'Progress is not being saved right now.' : keep ? (signin ? 'Guest progress lives on this device — sign in to keep it everywhere' : 'Guest progress lives on this device') : '';
     if (guestLine !== guestKey) {
       guestKey = guestLine;
       setClass(guestNote, 'is-hidden', !guestLine);

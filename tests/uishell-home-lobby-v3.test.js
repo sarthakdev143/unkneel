@@ -489,7 +489,7 @@ test('home v4: eight things: the logo, the chip and the gear, PLAY (the one fill
 // Guest prune honesty (critique 7.2): a guest whose play is worth keeping is told where it lives, and
 // that signing in keeps it everywhere. A fresh guest (nothing earned), an account and a degraded view
 // (nothing is saved at all) are not told this.
-test('home v4: a guest with progress gets one warning line under the grid; a fresh guest, an account and a degraded view get none', opts, async () => {
+test('home v4: a guest with progress gets one warning line under the grid; a fresh guest and an account get none; a degraded view is told progress is not being saved (7.3)', opts, async () => {
   const stats = { matches: 3, wins: 1, kills: 9, deaths: 7, assists: 2, headshots: 1, shots: 90, hits: 30, favWeapon: 'kr7' };
   const played = { ...GUEST, xp: 2400, heldXp: 0, stats, degraded: false };
   const withSignin = (profile, google = 'client-id.apps.googleusercontent.com') => homeV4({ profile, config: { google, support: '' } });
@@ -514,7 +514,12 @@ test('home v4: a guest with progress gets one warning line under the grid; a fre
     assert.doesNotMatch(visibleText(screen.el), /Guest progress/, 'an account is kept by the server');
   });
   await withScreen(withSignin({ ...played, degraded: true }), ({ screen }) => {
-    assert.doesNotMatch(visibleText(screen.el), /Guest progress/, 'a degraded view keeps nothing: never promises the device keeps it');
+    const words = visibleText(screen.el);
+    assert.doesNotMatch(words, /Guest progress/, 'a degraded view keeps nothing: never promises the device keeps it');
+    assert.match(words, /Progress is not being saved right now/, 'instead it says so plainly (7.3: never a silent demotion)');
+  });
+  await withScreen(withSignin({ ...played, kind: 'account', degraded: true }), ({ screen }) => {
+    assert.match(visibleText(screen.el), /Progress is not being saved right now/, 'an account on a failing store hears it too');
   });
 });
 
