@@ -48,6 +48,13 @@ npm run dev               # Vite dev + server
   own port (never 3000) with a temp `DATA_DIR`, stopped by PID when done. A lane that needs a
   full-suite/build/browser leg it cannot run cheaply should say so and let CI answer it after
   the next push, instead of spinning up local infrastructure.
+- **Lane-count discipline (owner directive, 2026-12-18):** the main session owns a target number
+  of active lanes. Count them from the session store (`session_v2` in the OpenCode DB: children of
+  this session with `time_busy` set and no `idle_outcome`), never from UI pane counts — ghost
+  panes are interrupted history, not workers. When a lane reports done: review + commit its slice,
+  interrupt that session, and **launch a replacement the same turn** so the count holds. Never let
+  the army silently decay to zero between user messages; check the count at the start of every
+  turn that follows a completion.
 
 Useful URLs on a running build:
 - `/?offline=1&map=drydock&dummies=4`: a solo practice match with no server room.
