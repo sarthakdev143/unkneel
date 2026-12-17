@@ -5348,7 +5348,7 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   on it** `HOLD` (1.6 s) with the last victim standing, its last `OUTRO` (0.55 s) fading to black (`getReplay().outro`).
   Its wall length: 5.43 s (a 3.4 s window) to 6.93 s (4.9 s). Then `REPLAY_STATE` `end` and **`MATCH_END`, held back
   until now**: the app goes to `postmatch` (7.1) and the Debrief comes as ever (Play again, Main menu; nothing is
-  started or queued).
+  started or queued). The Debrief says nothing of the Play of the Match (no line, no card): the title card and the replay are its whole presentation; the only match best it names is the MVP (`mvpId`).
 - **It ends** at its end (`done`), a skip (`skip`: a fresh jump-key press as the killcam's, after `SKIP_GUARD` of the
   replay; with the pointer free the HUD's `UI_SKIP_REPLAY`: the jump key, Enter or a tap on its frame), a panel opened
   (`panel`, the Pause), a new match announced (`session.beginMatch` -> `flush`), or `MAX_WALL` (12 s) of the wall clock

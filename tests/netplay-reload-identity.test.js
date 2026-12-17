@@ -95,9 +95,13 @@
 // absorbed field on `hit` (43) and `shells` on `reload` (44) in EVENT_WIRE (BUILD_ID); rewritten
 // with RELOAD_GOLDEN=write, the aim, prediction, server state, ammo and events of both guns came
 // out as before (leaf-diff: buildId, protocol and sent alone; the cam kept as main's snapshot).
-// 2026-12-18 (sill clips): `local` only again — the testrange floor-1 windows gained clip:true,
-// so pellets that used to pass now strike them (hit/endpoints in LOCAL_FIRE); rewritten with
-// RELOAD_GOLDEN=write, every other digest came out as before (leaf-diff: local alone).
+// 2026-12-18 (sill clips): `local` only — the three testrange office window clip solids inserted before
+// the range walls shift the `solid` index each impact records in LOCAL_FIRE (157/160 -> 160/163); the
+// pellets and endpoints are unchanged. Rewritten with RELOAD_GOLDEN=write; every other digest came
+// out as before (leaf-diff: local alone). Windows and Linux produce the same local digest (the old
+// golden simply predated the map clips, not a platform difference).
+// 2026-12-18 (cmd queue cap): `buildId` only again — CMD_QUEUE_MAX 30 → 240 is in BUILD_ID;
+// rewritten with RELOAD_GOLDEN=write, every other digest came out as before (leaf-diff: buildId alone).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
