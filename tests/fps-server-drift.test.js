@@ -212,6 +212,21 @@ test('M2: PVS_CULL is on in the DO deployment, under the name snapshot.js reads'
   assert.match(src('server/index.js'), /process\.env\.PVS_CULL \?\?= '1'/, 'Node forces the same value');
 });
 
+test('M2: the DO host hands PVS_CULL to every match at construction, not through the tick loop', () => {
+  // Executed: GameRoom -> RoomManager. A var of '0' (or any non-'1') is off even when the
+  // process happens to carry PVS_CULL=1, so this does not depend on the shell running it.
+  assert.equal(makeRoom().manager.pvsCull, false, 'no var: off');
+  assert.equal(makeRoom({ PVS_CULL: '1' }).manager.pvsCull, true, 'the same value the [vars] entry holds');
+  assert.equal(makeRoom({ PVS_CULL: '0' }).manager.pvsCull, false, 'the explicit value wins over the process env');
+  // The two hops below RoomManager are one line each, pinned by source.
+  assert.match(src('server/roomManager.js'), /pvsCull = process\.env\.PVS_CULL === '1'/, 'Node reads the env once, at boot');
+  assert.match(src('server/room.js'), /pvsCull: this\.manager\.pvsCull/, 'the room hands it to the match');
+  assert.match(src('server/match.js'), /this\.pvsCull = !!pvsCull/, 'the match stores it');
+  // The snapshot gate keeps the env as a live Node toggle; the construction value is the source.
+  assert.match(src('server/snapshot.js'), /if \(match\.pvsCull \|\| process\.env\.PVS_CULL === '1'\)/,
+    'the gate reads the match first, the env second');
+});
+
 test('M4: the Worker page carries the Node host\'s security headers', async () => {
   const { default: worker } = await import('../fps-server/src/index.js');
   const expected = nodeHeaders();

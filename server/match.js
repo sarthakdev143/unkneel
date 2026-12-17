@@ -40,14 +40,16 @@ const byId = (a, b) => a.id - b.id;
 export class Match {
   /**
    * @param {import('./room.js').Room|null} room
-   * @param {{mapDef: import('../shared/types.js').MapDef, settings: import('../shared/types.js').RoomSettings, seed: number, startTime: number, bots: any, matchmade?: boolean, guided?: boolean, quickStart?: boolean}} opts
+   * @param {{mapDef: import('../shared/types.js').MapDef, settings: import('../shared/types.js').RoomSettings, seed: number, startTime: number, bots: any, matchmade?: boolean, guided?: boolean, quickStart?: boolean, pvsCull?: boolean}} opts
    *   bots = the bots module loaded at boot, or null (bots then stand still); matchmade = a Quick Play match: the server
    *   chooses its bots from the humans' hidden rating and that rating moves after it (6.5, 6.7); guided = a new
    *   profile's first match: recruit bots only, and Quick Play seats nobody else in it (6.1); quickStart = the first
    *   match of a room Quick Play opened (its pre-round is QUICK_PREROUND_MS from its opener's load while they are its only human, matchFlow.preroundMs);
-   *   bountyStreak = the MOST WANTED threshold (tools' A/B runs: 0 = no bounty; BOUNTY.STREAK otherwise)
+   *   bountyStreak = the MOST WANTED threshold (tools' A/B runs: 0 = no bounty; BOUNTY.STREAK otherwise);
+   *   pvsCull = snapshot PVS culling for this match, decided once at construction by the host (the DO
+   *   host has no reliable process.env inside the tick, so the value is handed down, not re-read)
    */
-  constructor(room, { mapDef, settings, seed, startTime, bots, matchmade = false, guided = false, quickStart = false, bountyStreak = BOUNTY.STREAK }) {
+  constructor(room, { mapDef, settings, seed, startTime, bots, matchmade = false, guided = false, quickStart = false, bountyStreak = BOUNTY.STREAK, pvsCull = false }) {
     this.room = room;
     this.matchId = nextMatchId++;
     /** Survives a process restart (unlike matchId): the accounts receipt key for this match. */
@@ -62,6 +64,13 @@ export class Match {
     this.destroyedProps = new Set();
     this.settings = { ...settings };
     this.mode = MODES[settings.mode] || classic;
+    /**
+     * PVS culling (snapshot.js) is a per-match switch, so DO/Node parity does not depend on
+     * process.env being populated inside the 60 Hz tick. The gate still ORs the env: that keeps
+     * a Node process able to toggle culling live, and cannot resurrect it on a host whose
+     * process.env never says '1'.
+     */
+    this.pvsCull = !!pvsCull;
     this.bots = bots || null;
     /** The server chooses the bots (from the humans' rating) and the match is rated: one predicate for both (6.5, 6.7). */
     this.matchmade = !!matchmade;

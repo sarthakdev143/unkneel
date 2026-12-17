@@ -101,7 +101,9 @@ export class GameRoom {
     this.env = env;
     /** The sweep's clock; the connections are created on it too, so createdAt compares with it. */
     this.clock = clock;
-    this.manager = new RoomManager({ bots: botsModule, accounts: null, log: LOG });
+    // PVS culling is handed down from [vars] once: the shared snapshot gate must not depend on
+    // process.env being populated inside the tick loop (nodejs_compat_populate_process_env).
+    this.manager = new RoomManager({ bots: botsModule, accounts: null, log: LOG, pvsCull: this.env.PVS_CULL === '1' });
     /** @type {Set<Connection>} */
     this.connections = new Set();
     /** @type {Map<Connection, number>} when each socket last sent anything, ms on `clock` */

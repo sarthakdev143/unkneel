@@ -687,6 +687,7 @@ export class Room {
         guided,
         // A room Quick Play just opened: its first match may have the short pre-round.
         quickStart: this.quickPlay && this.matchesPlayed === 0,
+        pvsCull: this.manager.pvsCull,
       });
     } catch (err) {
       this.logError(`could not start a match on ${this.settings.mapId}`, err);

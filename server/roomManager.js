@@ -58,13 +58,17 @@ function cryptoFloat() {
 
 export class RoomManager {
   /**
-   * @param {{now?: () => number, bots?: any, log?: import('./log.js').Logger, random?: () => number, matchSeed?: (() => number)|null}} [opts]
+   * @param {{now?: () => number, bots?: any, log?: import('./log.js').Logger, random?: () => number, matchSeed?: (() => number)|null, pvsCull?: boolean}} [opts]
    *   bots = the module loaded at boot, or null; random seeds room codes (tests inject a seeded one);
-   *   matchSeed, when given, seeds each match (tests: the same seed replays the same match)
+   *   matchSeed, when given, seeds each match (tests: the same seed replays the same match);
+   *   pvsCull is read from PVS_CULL here, once: the DO host passes its [vars] value explicitly
+   *   (fps-server/src/GameRoom.js), Node reads process.env at boot
    */
-  constructor({ now = serverNow, bots = null, log = SILENT_LOG, random = cryptoFloat, accounts = null, matchSeed = null } = {}) {
+  constructor({ now = serverNow, bots = null, log = SILENT_LOG, random = cryptoFloat, accounts = null, matchSeed = null, pvsCull = process.env.PVS_CULL === '1' } = {}) {
     this.now = now;
     this.bots = bots;
+    /** Every match this manager creates culls snapshots by PVS (server/match.js stores it). */
+    this.pvsCull = !!pvsCull;
     this.log = log;
     this.random = random;
     /** Tests only: a deterministic match seed. Production draws a fresh cryptographic one per match. */
