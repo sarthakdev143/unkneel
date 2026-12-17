@@ -5194,7 +5194,11 @@ the netplay owner keeps it.
 
 **Remote interpolation.** `renderTime = serverTime − interpDelay`. Each remote player is
 interpolated between the two snapshots around `renderTime` (position linear, angles shortest-arc,
-`lean` linear, flags / weapon / health from the older one), extrapolated at most
+`lean` linear, flags / weapon / health from the older one). Presence follows the bracket, not the
+newest snapshot: a row absent from the newer bracket snapshot but present in the older stays drawn
+(held at its last real pose, no lerp across the gap) until `renderTime` reaches the newer snapshot's
+time, then drops; records are forgotten on the same rule (a PVS cull and a genuine leave drop
+identical here, one snapshot interval later than the newest-snapshot rule did). Extrapolated at most
 `MAX_EXTRAPOLATE_MS` when starved, then held (the lean holds the older snapshot's value while
 coasting or starved; a fresh record starts at 0). Velocity is the finite difference of the two
 snapshots. Tracer clipping and the crosshair target test `rayVsPlayer(…, v.yaw, v.lean)`: the body

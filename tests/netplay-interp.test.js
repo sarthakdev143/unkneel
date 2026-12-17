@@ -30,7 +30,7 @@ test('interp: linear position, shortest-arc yaw, finite-difference velocity, sta
   interp.push(snap(2, 1000, [player(2, 0, { yaw: 3.1, pitch: 0.2, weapon: 1, health: 80 }), player(3, 5)]), 1005);
   interp.push(snap(4, 1040, [player(2, 0.4, { yaw: -3.1, pitch: 0.4, weapon: 2, health: 50, flags: ALIVE | PFLAG.CROUCHED })]), 1045);
   const views = interp.update(1010, 0.016);
-  assert.equal(views.length, 1, 'a player missing from the newest snapshot is gone');
+  assert.deepEqual(views.map((x) => x.id), [2, 3], 'the row missing from the newer bracket snapshot is still drawn (PVS cull)');
   const v = views[0];
   assert.ok(Math.abs(v.x - 0.1) < 1e-9);
   assert.ok(Math.abs(v.vx - 10) < 1e-9, 'velocity is the difference of the two snapshots');
@@ -44,7 +44,7 @@ test('interp: linear position, shortest-arc yaw, finite-difference velocity, sta
   assert.equal(v.enemy, true);
   assert.equal(v.alive, true);
   assert.equal(interp.get(2), v);
-  assert.equal(interp.get(3), null, 'never drawn');
+  assert.equal(interp.get(3).x, 5, 'held at the last pose that had it');
   assert.equal(interp.bracket.a.time, 1000);
   assert.equal(interp.bracket.b.time, 1040);
   assert.ok(Math.abs(interp.bracket.t - 0.25) < 1e-9);
@@ -265,11 +265,36 @@ test('interp: a first spawn hides the newcomer until the render time reaches it;
   assert.equal(views[1].name, 'Late');
   interp.push(snap(12, joinTime + 2 * SNAPSHOT_INTERVAL_MS, [player(4, 9)]), 0);
   views = interp.update(joinTime + 20, 0.016);
+  assert.deepEqual(views.map((v) => v.id), [2, 4], 'still drawn: the render bracket has player 2');
+  views = interp.update(joinTime + 2 * SNAPSHOT_INTERVAL_MS, 0.016);
   assert.deepEqual(views.map((v) => v.id), [4], 'player 2 left the match');
   assert.equal(interp.get(2), null);
   interp.reset();
   assert.equal(interp.update(joinTime, 0.016).length, 0);
   assert.equal(interp.size(), 0);
+});
+
+test('interp (PVS): a row culled from the newer bracket snapshot is drawn until the render time reaches it', () => {
+  const { interp } = setup();
+  // The server omits player 3 from the snapshot at 1040 (a wall between) but keeps player 2.
+  interp.push(snap(2, 1000, [player(2, 0), player(3, 5)]), 1005);
+  interp.push(snap(4, 1040, [player(2, 0.24)]), 1045);
+  // Inside the bracket the culled row is still drawn: held at the last pose that had it.
+  let views = interp.update(1020, 0.016);
+  assert.deepEqual(views.map((v) => v.id), [2, 3], 'the render bracket still has the row');
+  assert.equal(views[1].x, 5, 'held where the snapshot that had it put it, no trail across the gap');
+  assert.equal(views[1].alive, true);
+  assert.equal(interp.get(3), views[1]);
+  // The render time reaches the snapshot that omitted it: now it goes.
+  views = interp.update(1040, 0.016);
+  assert.deepEqual(views.map((v) => v.id), [2]);
+  assert.equal(interp.get(3), null, 'forgotten with the row');
+  // Re-entry interpolates from the new sample.
+  interp.push(snap(6, 1080, [player(2, 0.48), player(3, 9)]), 1085);
+  interp.push(snap(8, 1120, [player(2, 0.72), player(3, 9.24)]), 1125);
+  views = interp.update(1100, 0.016);
+  assert.deepEqual(views.map((v) => v.id), [2, 3]);
+  assert.ok(Math.abs(views[1].x - 9.12) < 1e-9, `from the new row, not the old one: ${views[1].x}`);
 });
 
 test('interp (hitbox-sync): flagsAge is how far the drawn moment is past the snapshot the flags came from, flagsNext the next snapshot\'s flags', () => {

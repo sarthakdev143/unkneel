@@ -66,6 +66,8 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
   const records = new Map();
   /** @type {RemotePlayerView[]} */
   const views = [];
+  /** Reused: the rows of the render bracket (no per-frame allocation). */
+  const rows = [];
   /** The two snapshots around the render time of the last update (for projectiles). */
   const bracket = { a: /** @type {Snapshot|null} */ (null), b: /** @type {Snapshot|null} */ (null), t: 0, renderTime: 0 };
   /**
@@ -238,6 +240,23 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
   }
 
   /**
+   * The rows to draw at a render time: both bracket snapshots. A row the server omitted from `b`
+   * (PVS) is still real at a render time before `b`, so presence follows the bracket, not `newest`;
+   * otherwise an enemy vanishes one interpolation delay early. Once the render time reaches `b`,
+   * `b` becomes the new `a` and the row is gone.
+   */
+  function bracketRows(a, b) {
+    rows.length = 0;
+    const listA = a.players;
+    for (let i = 0; i < listA.length; i++) rows.push(listA[i]);
+    if (b) {
+      const listB = b.players;
+      for (let i = 0; i < listB.length; i++) if (!findById(listA, listB[i].id)) rows.push(listB[i]);
+    }
+    return rows;
+  }
+
+  /**
    * Fill `views` for a render time. `renderTime <= 0` (clock not synced yet)
    * draws the newest data without a delay.
    * @param {number} renderTime server ms
@@ -282,8 +301,9 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
     const before = starvedNow && ia > 0 ? snaps[ia - 1] : null;
     const decay = Math.exp(-dt / BLEND_TIME);
 
-    for (let i = 0; i < newest.players.length; i++) {
-      const id = newest.players[i].id;
+    const draw = bracketRows(a, b);
+    for (let i = 0; i < draw.length; i++) {
+      const id = draw[i].id;
       const r = record(id);
       const v = r.view;
       const info = getPlayerInfo(id);
@@ -405,9 +425,9 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
       r.placed = true;
       views.push(v);
     }
-    // Forget players that are no longer in the match.
-    if (records.size > newest.players.length) {
-      for (const id of records.keys()) if (!findById(newest.players, id)) records.delete(id);
+    // Forget players that are no longer in the match (nothing in the render bracket has them).
+    if (records.size > draw.length) {
+      for (const id of records.keys()) if (!findById(draw, id)) records.delete(id);
     }
     return views;
   }
