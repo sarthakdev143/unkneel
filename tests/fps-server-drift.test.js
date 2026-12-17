@@ -1,0 +1,185 @@
+// Drift guard: the Cloudflare Durable Object host (fps-server) against the Node
+// server and shared/. The host reuses the production stack by import, so most of
+// what it needs (protocol codes, tick rates, the gateway policy constants) is NOT
+// a copy — there is nothing to compare. What IS written twice, by hand, in two
+// files, and can drift without a single test failing:
+//   1. the sweep cadence: gateway.js SWEEP_INTERVAL_MS (a literal) and GameRoom's
+//      SWEEP_MS (WS_PING_INTERVAL_MS / 4) — the same 500 ms, two derivations;
+//   2. the `welcome` payload: the same ten fields built in server/gateway.js and
+//      fps-server/src/GameRoom.js;
+//   3. the gateway's message-classification line (the Connection.allow buckets);
+//   4. the config names both hosts read: ENABLE_GRAVEYARD, GA_ID, CLARITY_ID;
+//   5. the /ws route (client endpoint, gateway, Worker, GameRoom) and the dist/
+//      tree both hosts serve (vite outDir, wrangler assets, server DEFAULT_DIST).
+// GameRoom.js IS importable under Node (fps-server-heartbeat.test.js already does
+// it: the Workers globals are only touched inside fetch()), so its welcome payload
+// is EXECUTED here. The gateway's welcome is a closure inside createGateway, and
+// importing server/gateway.js would pull the Node-only `ws` package in (the reason
+// server/gatewayConstants.js exists), so that side is pinned by source text, in
+// the style of fps-server-constants.test.js.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import { GameRoom } from '../fps-server/src/GameRoom.js';
+import { initMaps, selectableMaps, defaultMapId } from '../shared/maps/index.js';
+import { PROTOCOL_VERSION, TICK_RATE, SNAPSHOT_RATE, MAX_PLAYERS, WS_PING_INTERVAL_MS } from '../shared/constants.js';
+import { S2C } from '../shared/protocol.js';
+import { BUILD_ID } from '../shared/build.js';
+import { NO_ACCOUNTS } from '../server/gatewayConstants.js';
+
+const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const root = fileURLToPath(new URL('../', import.meta.url));
+
+// The DO builds the maps in its constructor (blockConcurrencyWhile); welcome names
+// them, so build them once here, exactly as server/index.js's boot does.
+await initMaps({ build: true });
+
+/** A GameRoom with the Durable Object platform stubbed (maps already built above). */
+function makeRoom(env = {}) {
+  const state = { blockConcurrencyWhile() { /* maps: built above */ } };
+  return new GameRoom(state, env, () => 0);
+}
+
+/** Run welcome() and keep what it sent. */
+function captureWelcome(room) {
+  let out = null;
+  room.welcome({ sendMsg(type, fields) { out = { type, fields }; } });
+  assert.ok(out, 'welcome sent a message');
+  return out;
+}
+
+/** The key -> value text of a source file's `S2C.WELCOME` object literal. */
+function welcomeLiteral(file) {
+  const text = src(file);
+  const start = text.indexOf('S2C.WELCOME, {');
+  assert.ok(start > 0, `${file} builds a welcome`);
+  const block = text.slice(start, text.indexOf('\n    });', start));
+  const out = new Map();
+  for (const line of block.split('\n')) {
+    const m = line.match(/^\s+([A-Za-z_$][\w$]*):\s*(.+)$/);
+    if (m) out.set(m[1], m[2].replace(/,$/, '').trim());
+  }
+  return out;
+}
+
+test('the sweep cadence is the gateway\'s 500 ms on both hosts', () => {
+  const gateway = src('server/gateway.js');
+  const literal = gateway.match(/const SWEEP_INTERVAL_MS = (\d+);/);
+  assert.ok(literal, 'gateway.js declares its sweep interval');
+  const room = src('fps-server/src/GameRoom.js');
+  assert.match(room, /const SWEEP_MS = WS_PING_INTERVAL_MS \/ 4;/,
+    'the DO sweep is derived from the shared ping interval');
+  assert.equal(Number(literal[1]), WS_PING_INTERVAL_MS / 4,
+    'the gateway\'s literal and the DO\'s derivation are the same cadence');
+});
+
+test('the DO welcome is the gateway welcome, minus the accounts extras', () => {
+  const gateway = welcomeLiteral('server/gateway.js');
+  const room = welcomeLiteral('fps-server/src/GameRoom.js');
+  // Only the accounts service (guestToken) and the Node bundle name (client) are extras.
+  const extras = ['guestToken', 'client'];
+  const shared = [...gateway.keys()].filter((k) => !extras.includes(k));
+  assert.deepEqual([...room.keys()], shared, 'the two welcome payloads carry the same fields');
+  // Same field, same value expression: a hard-coded tickRate on either host, or a
+  // field added to one welcome only, fails here. The env reads normalize so
+  // `process.env.X` (Node) and `this.env.X` (Workers var) compare as one.
+  const norm = (v) => v.replace(/process\.env\.|this\.env\./g, 'ENV.');
+  // The one field the DO host reduces: it ships no accounts service, so it always
+  // sends what the gateway sends with accounts: null (pinned below, executed).
+  const reduced = new Map([['accounts', 'NO_ACCOUNTS']]);
+  for (const [key, value] of room) {
+    if (reduced.has(key)) {
+      assert.equal(norm(value), reduced.get(key), `welcome.${key} on the DO host`);
+      assert.match(gateway.get(key), /NO_ACCOUNTS$/, `welcome.${key} falls back to the same constant on Node`);
+      continue;
+    }
+    assert.equal(norm(value), norm(gateway.get(key)), `welcome.${key} says something else on the DO host`);
+  }
+});
+
+test('the DO welcome, executed, sends the shared values and no literal of its own', () => {
+  const room = makeRoom();
+  const { type, fields } = captureWelcome(room);
+  assert.equal(type, S2C.WELCOME);
+  assert.deepEqual(Object.keys(fields), [...welcomeLiteral('fps-server/src/GameRoom.js').keys()],
+    'the source-pinned field list is the one welcome() really sends');
+  assert.equal(fields.v, PROTOCOL_VERSION);
+  assert.equal(fields.build, BUILD_ID);
+  assert.equal(typeof fields.serverTime, 'number');
+  assert.equal(fields.tickRate, TICK_RATE);
+  assert.equal(fields.snapshotRate, SNAPSHOT_RATE);
+  assert.equal(fields.maxPlayers, MAX_PLAYERS);
+  assert.deepEqual(fields.maps, selectableMaps().map((m) => ({ id: m.id, name: m.name, blurb: m.blurb })));
+  assert.equal(fields.defaultMapId, defaultMapId());
+  assert.equal(fields.accounts, NO_ACCOUNTS, 'no accounts service here, as on a Node server with accounts: null');
+
+  assert.equal(fields.graveyard, false, 'off unless the var says otherwise');
+  assert.equal(captureWelcome(makeRoom({ ENABLE_GRAVEYARD: '1' })).fields.graveyard, true,
+    'the same ENABLE_GRAVEYARD=1 the Node server reads');
+});
+
+test('the gateway\'s rate-limit classification is the same on both hosts', () => {
+  const line = (text) => {
+    const m = text.match(/const kind = msg\.t === C2S\.INPUT[^;]*;/);
+    assert.ok(m, 'the classification line exists');
+    return m[0];
+  };
+  assert.equal(line(src('fps-server/src/GameRoom.js')), line(src('server/gateway.js')),
+    'the Connection.allow buckets must not be extended on one host only');
+});
+
+test('the config names both hosts read are the same names', () => {
+  const node = new Set([...src('server/gateway.js').matchAll(/process\.env\.([A-Z][A-Z0-9_]*)/g)].map((m) => m[1]));
+  for (const file of readdirSync(new URL('../server/', import.meta.url))) {
+    if (!file.endsWith('.js')) continue;
+    for (const m of src(`server/${file}`).matchAll(/process\.env\.([A-Z][A-Z0-9_]*)/g)) node.add(m[1]);
+  }
+  const cf = new Set();
+  for (const file of ['GameRoom.js', 'index.js']) {
+    for (const m of src(`fps-server/src/${file}`).matchAll(/(?<![\w$])env\.([A-Z][A-Z0-9_]*)/g)) cf.add(m[1]);
+  }
+  // A shared setting: a rename on either host leaves the other reading the old name.
+  for (const name of ['ENABLE_GRAVEYARD', 'GA_ID', 'CLARITY_ID']) {
+    assert.ok(node.has(name), `server/ reads ${name}`);
+    assert.ok(cf.has(name), `fps-server/src/ reads ${name}`);
+  }
+});
+
+test('the /ws route is the same path on the client, the gateway and the Worker', () => {
+  assert.match(src('client/src/net/endpoint.js'), /\/ws`/, 'the client connects to /ws');
+  assert.match(src('server/gateway.js'), /pathname !== '\/ws'/, 'the gateway upgrades /ws');
+  assert.match(src('fps-server/src/index.js'), /url\.pathname === '\/ws'/, 'the Worker routes /ws');
+  assert.match(src('fps-server/src/GameRoom.js'), /url\.pathname !== '\/ws'/, 'the DO accepts /ws');
+});
+
+test('both hosts serve the one dist/ vite writes', () => {
+  const wrangler = src('fps-server/wrangler.toml').match(/^directory = "(.+)"$/m);
+  assert.ok(wrangler, 'wrangler.toml names the assets directory');
+  const viteRoot = src('vite.config.js').match(/^\s+root: '([^']+)'/m);
+  const viteOut = src('vite.config.js').match(/^\s+outDir: '([^']+)'/m);
+  assert.ok(viteRoot && viteOut, 'vite.config.js names its root and outDir');
+  const served = resolve(root, 'fps-server', wrangler[1]);
+  assert.equal(served, resolve(root, viteRoot[1], viteOut[1]), 'the Worker serves the tree vite builds');
+  assert.match(src('server/index.js'), /const DEFAULT_DIST = resolve\(REPO_ROOT, 'dist'\)/);
+  assert.equal(served, resolve(root, 'dist'), 'and the Node server serves the same tree');
+});
+
+test('the shared tables are imported, never redefined on the DO host', () => {
+  const room = src('fps-server/src/GameRoom.js');
+  const worker = src('fps-server/src/index.js');
+  const shared = [
+    // shared/constants.js
+    'PROTOCOL_VERSION', 'TICK_RATE', 'SNAPSHOT_RATE', 'MAX_PLAYERS', 'TICK_MS', 'ERR', 'WS_CLOSE',
+    'WS_PING_INTERVAL_MS', 'WS_PING_MISSES',
+    // shared/protocol.js (the wire tables), shared/build.js
+    'C2S', 'S2C', 'decode', 'encodePong', 'BUILD_ID',
+  ];
+  for (const name of shared) {
+    assert.doesNotMatch(room, new RegExp(`const ${name} =`), `GameRoom must not redefine ${name}`);
+    assert.doesNotMatch(worker, new RegExp(`const ${name} =`), `the Worker must not redefine ${name}`);
+  }
+  assert.match(room, /from '\.\.\/\.\.\/shared\/protocol\.js'/, 'the wire tables come from shared/protocol.js');
+  assert.match(room, /from '\.\.\/\.\.\/shared\/constants\.js'/, 'the constants come from shared/constants.js');
+});
