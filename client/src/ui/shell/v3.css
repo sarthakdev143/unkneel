@@ -166,25 +166,6 @@
 .sh-vi__label {
   flex: none;
 }
-/* What a line holds or does, on its right: a small sentence. */
-.sh-vi__v {
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  color: var(--sh-v-ink-3);
-}
-.sh-vi:focus .sh-vi__v,
-.sh-vi.is-open .sh-vi__v {
-  color: var(--sh-v-ink-2);
-}
 /* Set apart, quieter: Done, Back, Leave room, Sign out. */
 .sh-vi--quiet {
   height: calc(32 * var(--u));
