@@ -37,13 +37,53 @@ Pass = both probes reach `phase=live` with snapshots/acks flowing. (The
 botclient also prints two `spawnSwap` protocol errors and exits 1: that
 harness predates those message types — known, unrelated to this port.)
 
+## Configuration
+
+`process.env` inside the Durable Object is filled by the
+`nodejs_compat_populate_process_env` compatibility flag in `wrangler.toml`, not by
+a date bump: `compatibility_date = "2025-01-01"` predates the automatic
+population, and moving the date would switch on every other 2025 default at once.
+The flag is not optional, because the shared code reads the environment directly:
+
+- `ENABLE_GRAVEYARD` is read through `process.env` by `server/roomManager.js:191`
+  and `server/room.js:539,673`, while this host's `welcome()` advertises it from
+  `this.env` (`src/GameRoom.js`). Without the flag the two disagree — the lobby
+  offers Graveyard and the room refuses it. With it, `[vars]` and secrets land in
+  `process.env` and both read the same value. Graveyard itself still stays off
+  until `ENABLE_GRAVEYARD = "1"` is added under `[vars]`.
+- `PVS_CULL = "1"` in `[vars]`: the name `server/snapshot.js:354` reads and the
+  value the Node host forces at start (`server/index.js:200`), so snapshots are
+  occlusion-culled here too. A var rather than a `GameRoom` default because
+  Cloudflare does not persist writes to `process.env` across requests: a value
+  written in the constructor can be gone before the tick that reads it, while a
+  var cannot.
+- `GA_ID` / `CLARITY_ID` are read per request from `env` when `index.html` is
+  filled (`src/index.js`), this host's version of `server/static.js:262`. Both are
+  commented out in `[vars]`: with neither set, the page loads no third-party
+  script.
+
 ## Deploy
 
 ```sh
+# from the repo root: the client build the Worker uploads
+npm run build
+
 cd fps-server
 npm install                 # once: installs wrangler (devDependency)
-npx wrangler deploy
+npx wrangler deploy         # uploads ../dist as it stands at that moment
 ```
+
+Checklist:
+
+- **Redeploy this Worker after every client ship.** Static assets are uploaded and
+  pinned at deploy time, so a deploy that predates a client change keeps serving
+  the old `dist`. A client-only change is not refused by the protocol (`BUILD_ID`
+  hashes the rules tables, `shared/build.js`), so the stale page simply plays; a
+  change to constants or weapons changes `BUILD_ID`, and the stale page is then
+  refused with `VERSION` until the redeploy.
+- If `wrangler` ever rejects `nodejs_compat_populate_process_env` on
+  `compatibility_date = "2025-01-01"`, bump the date and re-audit the defaults it
+  turns on; do not drop the flag (see Configuration).
 
 With a token instead of interactive login, set `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID` in the environment (the repo-root `.env` already
@@ -54,10 +94,12 @@ complains about permissions, use `npx wrangler login` once).
 The deployed address is `https://fps-server.<account-subdomain>.workers.dev`;
 players load it and the socket goes to the same host's `/ws`, as on Node.
 
-## Free-plan budget (checked against the live Cloudflare docs)
+## Free-plan budget (figures read 2026-12-16)
 
 Numbers below are from developers.cloudflare.com/durable-objects/platform/
-{limits,pricing} and workers/platform/limits, read 2026-12-16.
+{limits,pricing} and workers/platform/limits, read 2026-12-16 and not re-verified
+since: treat them as dated prose, not a live guarantee. The script-size figure is
+a local dry-run measurement from the same date.
 
 | Meter | Free allowance | This design's use |
 |---|---|---|
@@ -88,7 +130,7 @@ Reused unchanged: `shared/sim`, `shared/protocol` (formats, binary
 snapshots), `RoomManager`, `Match` and modes, bots, `Connection` rate
 limits, gateway message classification/strikes/hello/welcome flow.
 
-Adapted, transport only:
+Adapted (transport, and what the edge adds):
 
 - DO sockets have no `ping()`: the heartbeat/RTT measurement cannot run
   (the edge answers protocol pings itself, and the client answers no
@@ -103,9 +145,37 @@ Adapted, transport only:
 - `?room=` in the socket URL picks the Durable Object. With no parameter
   (the real client) everyone shares the `main` object, which internally
   hosts the usual coded rooms exactly like one Node process.
+- Security headers on the page: `src/index.js` copies `server/static.js`'s
+  `Referrer-Policy`, `Permissions-Policy` and `Content-Security-Policy` literals
+  (that module imports `node:fs`, so it cannot be bundled) and adds
+  `Strict-Transport-Security` only when the request arrived over https, the rule
+  `secureRequest` applies on Node. `tests/fps-server-drift.test.js` keeps the
+  copies equal to the source.
 
 Missing (deliberate, follow-ups):
 
+- **Headers on everything but the page.** Assets, `/healthz` and `/api/*` go out
+  bare, where Node sets the same headers on every answer
+  (`server/static.js:393-399`). The page's own CSP and Referrer-Policy govern the
+  assets it loads, and rebuilding an asset response to add headers would sit next
+  to its content-encoding and immutable cache headers for no gain; `/healthz` and
+  the JSON 404 are the honest remainder of the gap.
+- **A health check that means something.** `/healthz` here never touches a Durable
+  Object, so it is green while no room is resident, a room's pump is wedged, or
+  every DO request is failing. The Node host answers `503 degraded` when the
+  account store is failing; there is no equivalent. Proposed, not implemented:
+  route the probe into the room DO (`/healthz?room=` →
+  `GAME_ROOM.get(idFromName(room)).fetch('/healthz')`) and answer `ok` only when
+  the object reports its loop alive and its last tick recent, accepting one billed
+  DO request per probe. Until then, read this host's `/healthz` as "the Worker
+  deployed", not "the game is playable".
+- **Room name validation.** `?room=` goes straight into `idFromName` with no check
+  (`src/index.js`). Node only ever sees a room code as a validated message field —
+  five characters from `ROOM_CODE_ALPHABET` (`shared/constants.js`), shape-checked
+  in `server/validate.js` — while here any string of any length mints its own
+  object, and every connection cap and rate limit is per object, so fresh names
+  mint fresh buckets and fresh billed instances (CRITIQUE §15.9, verify-15 N2).
+  The fix is a length/alphabet allowlist before `idFromName`; not done.
 - **Accounts**: no Google sign-in, progression or unlocks here. The socket
   plays as a degraded guest (the `accounts: null` server shape) and `/api/*`
   answers 404. Porting accounts means D1/KV storage — separate work.
@@ -116,7 +186,8 @@ Missing (deliberate, follow-ups):
   per-origin robots/sitemap) are not replicated; static files in `dist/`
   are served as built.
 - `ENABLE_GRAVEYARD` off unless set as a var (zombies mode/map gating
-  follows selectableMaps as on Node).
+  follows selectableMaps as on Node; see Configuration for why it must be a
+  var, not a `process.env` write).
 
 ## Unsure / verify on first real deploy
 
