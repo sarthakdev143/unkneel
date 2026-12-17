@@ -1,4 +1,4 @@
-// The spawn swap in a real visible Chrome on its own in-process server (CONTRACT 4.2, 4.3, 9.12, 9.13):
+// The spawn swap in a real Chrome on its own in-process server (CONTRACT 4.2, 4.3, 9.12, 9.13):
 // a private room made and started from Home as a player does (no autoplay: a mouse player's pointer lock,
 // Pause and CLICK TO RESUME), its bots standing still; the local player is killed through the server
 // object and respawns; then, with the real keyboard and mouse:
@@ -18,9 +18,15 @@
 //   resume  dead with the board up until the hold's cap: the spawn comes with no gesture, CLICK TO RESUME
 //           is up, and the prompt shows beside it
 // Out (--out, default .shots/spawn-swap): screenshots and summary.json.
-//   npx vite build && node tools/spawn-swap-check.mjs --port=3187 [--dist=dist] [--out=<dir>] [--quality=low]
-// Never port 3000 (the live game) or 3100 (the owner's preview). One visible window, about a minute.
-import { flagEq } from './lib/argv.mjs';
+//   npx vite build && node tools/spawn-swap-check.mjs [--port 3187] [--dist dist] [--out <dir>] [--quality low]
+//        [--headed] [--chrome <exe>]
+// Headless by default (tools/lib/chrome.mjs picks the Chrome and its WebGL; UNKNEEL_GL=swiftshader on a
+// runner; --headed opens a visible window). Never port 3000 (the live game) or 3100 (the owner's preview).
+// Accounts off (bootToolServer's default): nothing under data/ is opened. When headless Chrome refuses the
+// pointer lock, the input layer's dev override drives play and the lock-only assertions are printed as
+// "INFO skipped-in-headless ..." (never counted as passes). About a minute.
+import { flag } from './lib/argv.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
@@ -29,7 +35,10 @@ import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
-const arg = (name, def) => flagEq(args, name, def);
+const arg = (name, def) => flag(args, name, def);
+const HEADED = args.includes('--headed');
+const HEADLESS = !HEADED;
+const VIEW = { width: 1280, height: 720 };
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', '.shots/spawn-swap'));
 mkdirSync(out, { recursive: true });
@@ -42,7 +51,7 @@ const quality = arg('quality', 'low');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const { startServer } = await import('../server/index.js');
-const { ZONE, SPAWN_SWAP_MS, RESPAWN_HOLD_MAX } = await import('../shared/constants.js');
+const { ZONE, SPAWN_SWAP_MS, RESPAWN_HOLD_MAX, BUTTON } = await import('../shared/constants.js');
 const { WEAPONS } = await import('../shared/weapons.js');
 const { swapBlendVerdict } = await import('./swapVerdict.mjs');
 const { applyDamage } = await import('../server/combat.js');
@@ -51,17 +60,24 @@ const { chromium } = require('playwright-core');
 
 const server = await bootToolServer({ port, distDir: distDir });
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  headless: false,
-  args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
+  executablePath: arg('chrome', chromePath()),
+  headless: HEADLESS,
+  args: [
+    ...(HEADLESS ? ['--headless=new'] : []), ...glArgs(), '--mute-audio', '--autoplay-policy=no-user-gesture-required',
+    `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+  ],
 });
-const VIEW = { width: 1280, height: 720 };
-const summary = { port, quality, checks: {}, failures: [] };
+const summary = { port, quality, headless: HEADLESS, input: '', checks: {}, skipped: [], failures: [] };
 const pageErrors = [];
 const check = (name, ok, detail) => {
   summary.checks[name] = { ok: !!ok, ...detail };
   if (!ok) summary.failures.push(name);
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name} ${JSON.stringify(detail)}`);
+};
+const skip = (name, why) => {
+  summary.skipped.push({ name, why });
+  console.log(`INFO skipped-in-headless ${name}: ${why}`);
 };
 
 const context = await browser.newContext({ viewport: VIEW });
@@ -140,15 +156,58 @@ try {
     await waitPage(() => window.__unkneel.ctx.game.getLocalView().alive, 15000);
   }
 
+  let headlessOverride = false;
+  /**
+   * The input layer's dev override stands in for the pointer lock when headless Chrome refuses it
+   * (killcam/onboarding's approach). It only mirrors the game's own pointer transitions: a blocking
+   * panel releases it, a lock request recaptures it; it is never reported as a real lock.
+   */
+  async function engageOverride() {
+    if (headlessOverride) return;
+    headlessOverride = true;
+    summary.input = 'override';
+    await page.evaluate(() => {
+      const H = (window.__hl = { on: true, ov: { buttons: 0, dx: 0, dy: 0, slot: 0 } });
+      const input = window.__unkneel.ctx.input;
+      const bus = window.__unkneel.ctx.events;
+      const apply = () => input.setOverride(H.on ? () => H.ov : null);
+      apply();
+      bus.on('ui:panelchanged', (p) => {
+        if (p?.blocking && H.on) {
+          H.on = false;
+          apply();
+        }
+      });
+      bus.on('ui:pointerlock', () => {
+        if (!H.on) {
+          H.on = true;
+          apply();
+        }
+      });
+    });
+    console.log('INFO headless: pointer lock not granted; the input override drives play');
+  }
+  const setOverride = (on) => page.evaluate((v) => {
+    const H = window.__hl;
+    if (!H) return;
+    H.on = v;
+    window.__unkneel.ctx.input.setOverride(v ? () => H.ov : null);
+  }, on);
   /** The pointer, taken by a real click on CLICK TO PLAY / CLICK TO RESUME (Chrome may refuse one right after a release). */
   async function takePointer() {
+    if (headlessOverride) {
+      await setOverride(true);
+      return false;
+    }
     for (let i = 0; i < 4 && !(await page$.state()).locked; i++) {
       // The page must be in front for a lock (another window on this desktop may have the focus).
       await page.bringToFront();
       await page.mouse.click(VIEW.width / 2, VIEW.height / 2);
       await waitPage(() => !!document.pointerLockElement, 1500).catch(() => {});
     }
-    return (await page$.state()).locked;
+    if ((await page$.state()).locked) return true;
+    if (HEADLESS) await engageOverride();
+    return false;
   }
   /** A key pressed as a player does it: the page in front (another window on this desktop may have the focus). */
   const key = async (code) => {
@@ -161,7 +220,10 @@ try {
     else await key('Escape');
   };
   await sleep(1200);
-  check('pointer locked to start', await takePointer(), await page$.state());
+  const firstLocked = await takePointer();
+  if (firstLocked) summary.input = 'pointer-lock';
+  if (headlessOverride) skip('pointer locked to start', 'pointer lock not granted in headless; the input override drives play');
+  else check('pointer locked to start', firstLocked, await page$.state());
   // The page's own clock: when the pick was clicked, when the new gun was in the local state.
   await page.evaluate(() => {
     const P = (window.__ss = { downAt: 0, inHandsAt: 0, want: '', long: [], emits: [], changes: [] });
@@ -231,9 +293,16 @@ try {
   console.log(`long tasks around the pick (start ms after the click, duration ms): ${JSON.stringify(probe.long)}`);
   st = await page$.state();
   await shot('swap-4-in-hands');
-  check('the pick is in the hands at once, the board closed by the click, the pointer locked again', human.state.weapons[0] === 'longbow' && st.weapons?.[0] === 'longbow' && !st.panel && st.locked && !st.resume && serverMs < 1000, {
-    server: [...human.state.weapons], page: st.weapons, panel: st.panel, locked: st.locked, resume: st.resume, ms: inHands, serverMs, swapLeft: st.swap, chip: st.chip,
-  });
+  const pickCore = human.state.weapons[0] === 'longbow' && st.weapons?.[0] === 'longbow' && !st.panel && !st.resume && serverMs < 1000;
+  const pickDetail = {
+    server: [...human.state.weapons], page: st.weapons, panel: st.panel, locked: st.locked, resume: st.resume, mode: st.mode, ms: inHands, serverMs, swapLeft: st.swap, chip: st.chip,
+  };
+  if (headlessOverride) {
+    check('the pick is in the hands at once, the board closed by the click, no CLICK TO RESUME', pickCore, pickDetail);
+    skip('the pointer locked again after the pick', 'pointer lock not granted in headless');
+  } else {
+    check('the pick is in the hands at once, the board closed by the click, the pointer locked again', pickCore && st.locked, pickDetail);
+  }
 
   // ---- fired: the next life shoots first --------------------------------------------------------
   await dieAndRespawn();
@@ -242,9 +311,16 @@ try {
   await shot('swap-1-prompt');
   check('the prompt is up at the respawn', /Change loadout/.test(st.chip) && st.swap > 0, { chip: st.chip, swap: st.swap });
   await sleep(700);
-  await page.mouse.down();
-  await sleep(60);
-  await page.mouse.up();
+  if (headlessOverride) {
+    const shotsBefore = human.shots;
+    await page.evaluate((b) => (window.__hl.ov.buttons = b), BUTTON.FIRE);
+    await waitFor(() => human.shots > shotsBefore, 2000, 20);
+    await page.evaluate(() => (window.__hl.ov.buttons = 0));
+  } else {
+    await page.mouse.down();
+    await sleep(60);
+    await page.mouse.up();
+  }
   await sleep(250);
   st = await page$.state();
   await shot('fired-1-after-shot');
@@ -273,7 +349,12 @@ try {
   // RESUME: back to the match with the pointer; the HUD's line about the pick is still up.
   await page.bringToFront();
   await page.locator('button.sh-pause__item').first().click();
-  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null, 3000).catch(() => {});
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null, headlessOverride ? 1200 : 3000).catch(() => {});
+  if (headlessOverride && (await page$.state()).panel === 'pause') {
+    skip('Pause RESUME closes on the pointer lock', 'pointer lock not granted in headless; the pause was closed directly to continue');
+    await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());
+    await setOverride(true);
+  }
   await sleep(150);
   await shot('fired-3-saved-next-spawn');
   st = await page$.state();
@@ -349,8 +430,10 @@ try {
     const blind = await page$.state();
     const gap = await page.evaluate(() => Math.round(window.__ss.closedAt - window.__ss.hitAt));
     await shot('blind-1-hit-closes-board');
-    check('a hit in the window closes the board at once; the pointer is asked back (or CLICK TO RESUME)', human.state.alive && human.state.health === 70 && blind.panel === null && (blind.locked || blind.resume) && gap >= 0 && gap < 100, {
-      panel: blind.panel, locked: blind.locked, resume: blind.resume, msFromHitToClose: gap, hp: human.state.health,
+    // Headless without a lock: the override recaptures play only when the game emits ui:pointerlock, so mode 'game' is the asked-back state.
+    const blindInPlay = blind.locked || blind.resume || (headlessOverride && blind.mode === 'game');
+    check('a hit in the window closes the board at once; the pointer is asked back (or CLICK TO RESUME)', human.state.alive && human.state.health === 70 && blind.panel === null && blindInPlay && gap >= 0 && gap < 100, {
+      panel: blind.panel, locked: blind.locked, resume: blind.resume, mode: blind.mode, msFromHitToClose: gap, hp: human.state.health,
     });
     await takePointer();
   }
@@ -369,8 +452,9 @@ try {
   await sleep(250);
   const after = await page$.state();
   await shot('runout-2-board-closed');
-  check('the board counts the window down and closes with it, the pointer asked back (or CLICK TO RESUME)', /^Applies now · \d$/.test(before) && after.panel === null && (after.locked || after.resume), {
-    before, panel: after.panel, locked: after.locked, resume: after.resume,
+  const runoutInPlay = after.locked || after.resume || (headlessOverride && after.mode === 'game');
+  check('the board counts the window down and closes with it, the pointer asked back (or CLICK TO RESUME)', /^Applies now · \d$/.test(before) && after.panel === null && runoutInPlay, {
+    before, panel: after.panel, locked: after.locked, resume: after.resume, mode: after.mode,
   });
   await takePointer();
 
@@ -394,6 +478,6 @@ try {
   writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2));
   await browser.close().catch(() => {});
   await server.close?.();
-  console.log(summary.failures.length === 0 ? 'ALL PASS' : `FAILED: ${summary.failures.join(', ')}`);
+  console.log(summary.failures.length === 0 ? `ALL PASS${summary.skipped.length ? ` (skipped-in-headless: ${summary.skipped.length})` : ''}` : `FAILED: ${summary.failures.join(', ')}`);
   process.exit(summary.failures.length === 0 ? 0 : 1);
 }
