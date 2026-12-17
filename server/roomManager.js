@@ -590,6 +590,10 @@ export class RoomManager {
         // A finished match (a public summary) is never stepped: nothing in it moves any more.
         if (!match || match.ended) continue;
         try {
+          // The other half of the spectator gate: a public pre-round that ends this tick closes
+          // its watcher seats before the live snapshot goes out, so the fail-open spectator feed
+          // cannot outlive it.
+          if (match.phase === PHASE.PREROUND && this.loopTime >= match.phaseEndsAt) room.closeSpectators();
           match.step(this.loopTime);
           room.stepFailures = 0;
         } catch (err) {

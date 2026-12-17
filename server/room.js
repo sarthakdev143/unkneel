@@ -346,6 +346,20 @@ export class Room {
   }
 
   /**
+   * A public match closes the watcher seats its loading or pre-round took (the seat gate in
+   * RoomManager.join refuses new ones from LIVE on): a bodiless viewer is fed every PVS row, so a
+   * code holder must not be able to sit one out once the match is live. A private room keeps its
+   * watchers. Removed the way any seat the server takes is told.
+   */
+  closeSpectators() {
+    if (!this.settings.isPublic) return;
+    for (const p of [...this.players.values()]) {
+      if (this.destroyed) return;
+      if (p.spectator) this.removePlayer(p.id, 'server');
+    }
+  }
+
+  /**
    * A socket dropped mid-match (Tier 2.6): the seat is held — roster place, team and match
    * entity — for REJOIN_GRACE_MS, so the client's automatic reconnect can rebind the same
    * identity to it (findSuspended/rebind) instead of dumping the player to the menu. Only a

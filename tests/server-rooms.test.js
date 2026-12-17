@@ -111,6 +111,36 @@ test('spectator gate: a public room seats watchers in lobby, loading and pre-rou
   assert.ok(player.playerId > 0, 'a player still joins a live public match');
 });
 
+test('spectator gate: a public match closes the watcher seats the pre-round took', () => {
+  const h = createHarness({ humans: 1, start: false, settings: { isPublic: true, botCount: 0 } });
+  const [a] = h.clients;
+  a.send(C2S.START_MATCH);
+  a.send(C2S.LOADED);
+  h.drain();
+  h.run(0.1);
+  assert.equal(h.match.phase, PHASE.PREROUND);
+  const spec = fakeConn();
+  h.manager.handle(spec, { t: C2S.JOIN_ROOM, code: h.room.code, name: 'Preround Watcher', spectator: true });
+  const id = spec.playerId;
+  assert.ok(id > 0, 'the public pre-round seats a watcher');
+  assert.equal(h.match.players.get(id).hasEntity, false, 'bodiless, as ever');
+  spec.take();
+  h.run(PREROUND_MS / 1000 + 0.5);
+  assert.equal(h.match.phase, PHASE.LIVE);
+  assert.equal(h.room.players.has(id), false, 'the live match closes the watcher seat');
+  assert.equal(h.match.players.has(id), false, 'and drops it from the match');
+  assert.equal(spec.playerId, 0, 'the socket is out of the room');
+  const frames = spec.take();
+  assert.deepEqual(frames.filter((f) => f && f.t === S2C.KICKED).map((f) => f.reason), ['server'], 'told the way a seat removed by the server is told');
+  assert.ok(!frames.some((f) => f && f.t === S2C.SNAPSHOT && f.snap.phase >= PHASE.LIVE), 'no live snapshot reaches it');
+  // The playing seats are untouched.
+  assert.ok(h.room.players.has(a.id), 'the player keeps its seat');
+  assert.ok(h.match.players.get(a.id).hasEntity, 'and its body');
+  const shots = a.snapshots;
+  h.run(0.5);
+  assert.ok(a.snapshots > shots, 'the player still gets snapshots');
+});
+
 test('spectator gate: a private room still takes watchers while its match is live', () => {
   const h = createHarness({ humans: 1, bots: stubBots, settings: { isPublic: false, botCount: 3 } });
   h.run(PREROUND_MS / 1000 + 0.5);
@@ -120,6 +150,26 @@ test('spectator gate: a private room still takes watchers while its match is liv
   assert.ok(spec.playerId > 0, 'a private live match takes a spectator');
   assert.equal(h.room.players.get(spec.playerId).spectator, true);
   assert.equal(h.room.spectatorCount(), 1);
+});
+
+test('spectator gate: a private match keeps the watcher seats its pre-round took', () => {
+  const h = createHarness({ humans: 1, start: false, settings: { isPublic: false, botCount: 3 }, bots: stubBots });
+  const [a] = h.clients;
+  a.send(C2S.START_MATCH);
+  a.send(C2S.LOADED);
+  h.drain();
+  h.run(0.1);
+  assert.equal(h.match.phase, PHASE.PREROUND);
+  const spec = fakeConn();
+  h.manager.handle(spec, { t: C2S.JOIN_ROOM, code: h.room.code, name: 'Private Preround Watcher', spectator: true });
+  const id = spec.playerId;
+  assert.ok(id > 0, 'the private pre-round seats a watcher');
+  spec.take();
+  h.run(PREROUND_MS / 1000 + 0.5);
+  assert.equal(h.match.phase, PHASE.LIVE);
+  assert.ok(h.room.players.has(id), 'the live private match keeps the watcher seat');
+  assert.ok(h.match.players.has(id), 'and its match seat');
+  assert.ok(spec.take().some((f) => f && f.t === S2C.SNAPSHOT), 'the watcher still receives snapshots');
 });
 
 test('Tier 2.6: a dropped socket mid-match holds its seat through the grace; the same identity rebinds it', () => {
