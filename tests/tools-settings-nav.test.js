@@ -11,6 +11,7 @@ test('settings-nav argv: old positional form, new flags, space-form compat', () 
   assert.equal(resolveArgs(['--boot']).boot, 0, 'a bare --boot is an ephemeral port');
   assert.equal(resolveArgs(['http://x', '--shots', 'dir']).shots, 'dir', 'the space-form --shots still reads');
   assert.equal(resolveArgs(['http://x', '--shots', 'dir']).base, 'http://x', '...and its value is not taken as the base');
+  assert.equal(resolveArgs(['--boot=3178', '--chrome', '/usr/bin/google-chrome']).base, null, 'a space-form --chrome value is not taken as the base either');
   assert.equal(resolveArgs(['http://pos', '--url=http://flag']).base, 'http://flag', 'the flag wins over the positional');
   assert.equal(resolveArgs([]).base, null, 'no base and no boot: the caller supplies the default');
   assert.equal(resolveArgs(['--headed']).headed, true);

@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, navhome, navsettings (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -215,6 +215,18 @@ jobs:
           - check: onboarding
             group: onboarding
             run: node tools/onboarding-check.mjs --port 3176 --chrome "$CHROME" --shots ci-out/onboarding
+          # Home and the Lobby (CONTRACT 9.12) by the keyboard and a gamepad: the arrows and the d-pad walk
+          # each screen as drawn, Enter / A selects, Esc / B goes back, no text field traps the d-pad, and a
+          # held Enter never starts the match. Its own port 3177, an in-process server; a failed check exits 1.
+          - check: navhome
+            group: nav
+            run: node tools/nav-check-home-lobby.mjs --boot=3177 --chrome "$CHROME"
+          # Settings and Controls (CONTRACT 9.12) the same way, plus the mouse and a finger: every page and
+          # row reached by the keys and the d-pad, values stepped and typed, a key rebound and cancelled, no
+          # dead key hint. Its own port 3178; a failed check exits 1.
+          - check: navsettings
+            group: nav
+            run: node tools/settings-nav-check.mjs --boot=3178 --chrome "$CHROME" --shots ci-out/navsettings
     name: browser (${{ matrix.check }})
     defaults:
       run:

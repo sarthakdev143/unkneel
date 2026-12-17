@@ -1,7 +1,7 @@
 // Settings and Controls v3: keyboard and gamepad parity in a real browser (CONTRACT 9.12), after the
 // 2026-11-21 friction pass (no fold, the tip, typed values, the reset mark, Controls as one list).
-//   node tools/settings-nav-check.mjs --boot[=<port>] [--headed] [--shots=<dir>]
-//   node tools/settings-nav-check.mjs --url=http://localhost:3141 [--headed] [--shots=<dir>]
+//   node tools/settings-nav-check.mjs --boot[=<port>] [--headed] [--shots=<dir>] [--chrome=<path>]
+//   node tools/settings-nav-check.mjs --url=http://localhost:3141 [--headed] [--shots=<dir>] [--chrome=<path>]
 // The old positional form (http://localhost:3141 [--headed] [--shots dir]) keeps working.
 // Real keys go through Playwright; the pad is driven the way core/input.js does it: the d-pad
 // and B are synthetic keydowns dispatched on the focused element (dispatchMenuKey), A is a
@@ -16,16 +16,16 @@ import { bootToolServer } from './lib/bootServer.mjs';
 
 /**
  * The tool's argv (Tier 5.6: the shared dialect; the positional base and the space-form
- * --shots survive as compat). `base` is null when --boot must supply it.
+ * --shots/--chrome survive as compat). `base` is null when --boot must supply it.
  * @param {string[]} argv
  * @returns {{base: string | null, headed: boolean, shots: string | null, boot: number | null}}
  */
 export function resolveArgs(argv) {
   const flags = parseFlags(argv);
-  // Positionals, skipping the value token a space-form --shots consumes.
+  // Positionals, skipping the value token a space-form --shots or --chrome consumes.
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--shots') { i++; continue; }
+    if (argv[i] === '--shots' || argv[i] === '--chrome') { i++; continue; }
     if (!argv[i].startsWith('--')) pos.push(argv[i]);
   }
   return {
@@ -42,7 +42,7 @@ if (isMain) {
   const booted = boot !== null ? await bootToolServer({ port: boot }) : null;
   const base = (wantedBase || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3141')).replace(/\/$/, '');
 
-  const browser = await chromium.launch({ executablePath: chromePath(), headless: !headed, args: glArgs() });
+  const browser = await chromium.launch({ executablePath: flag(process.argv, 'chrome', chromePath()), headless: !headed, args: glArgs() });
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

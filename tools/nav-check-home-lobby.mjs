@@ -3,8 +3,8 @@
 // focus is sensible and Tab follows the screen. Keys are pressed for real, and a pad is played the
 // way client/src/core/input.js dispatchMenuKey plays it: a synthetic keydown dispatched on the
 // focused element (d-pad = arrows, B = Escape); pad A clicks a focused button.
-//   node tools/nav-check-home-lobby.mjs --boot[=<port>] [--chrome=<path to chrome>]
-//   node tools/nav-check-home-lobby.mjs --url=http://localhost:3146 [--chrome=<path to chrome>]
+//   node tools/nav-check-home-lobby.mjs --boot[=<port>] [--headed] [--chrome=<path to chrome>]
+//   node tools/nav-check-home-lobby.mjs --url=http://localhost:3146 [--headed] [--chrome=<path to chrome>]
 // The old positional form (http://localhost:3146 [--chrome <path>]) keeps working.
 // Exits 1 on any failure.
 import { resolve } from 'node:path';
@@ -40,7 +40,7 @@ if (isMain) {
   const { base: wantedBase, chrome, boot } = resolveArgs(process.argv.slice(2));
   const booted = boot !== null ? await bootToolServer({ port: boot }) : null;
   const base = (wantedBase || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3146')).replace(/\/$/, '');
-  const browser = await chromium.launch({ executablePath: chrome || chromePath(), args: ['--headless=new', ...glArgs()] });
+  const browser = await chromium.launch({ executablePath: chrome || chromePath(), headless: !process.argv.includes('--headed'), args: glArgs() });
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
