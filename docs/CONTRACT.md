@@ -7408,13 +7408,16 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
 ```js
 getMuzzleWorld(playerId, out: Vec3Like) -> out | null     // third-person muzzle of that player's weapon
 getHeadWorld(playerId, out: Vec3Like) -> out | null
-buildSoldier(opts: { team: TeamId, lod?: 0 | 1, weaponId?: WeaponId | 'knife' }) -> { object: THREE.Group, animator: SoldierAnimator }
+buildSoldier(opts: { team: TeamId, lod?: 0 | 1, weaponId?: WeaponId | 'knife' }) -> { object: THREE.Group, animator: SoldierAnimator, dispose: () => void }
+// dispose releases only that soldier (its cloned material and animator attachment), never the
+// manager's shared kit or the live roster; safe to call once (the loadout preview's soldier).
 
 // SoldierAnimator
 setPose(view)        // any object with RemotePlayerView's x..flags fields + weaponId (+ lean, missing = 0); call every frame
 update(dt)
 fire() ; reload(empty) ; melee(kind?: number /* MELEE_KIND; else QUICK */) ; throwEquip(kind) ; flinch(dx, dz, strength? /* 1: a bullet's */) ; die(dx, dz, headshot)
 setWeapon(id)        // a WeaponId, 'knife' (weapon 3), or anything else ('') for empty hands
+setCamo(id)          // the peace-time kit finish (camo id); the preview stage's try-on path
 ```
 
 - **Soldier**: a realistic scan when it has loaded, else the procedural soldier; both on the same

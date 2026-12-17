@@ -92,8 +92,15 @@ test('public surface of CONTRACT 9.9', async () => {
   // buildSoldier works without a ctx (previews, the shell's loadout stage).
   const built = c.buildSoldier({ team: TEAM.BRAVO, lod: 1, weaponId: 'p9' });
   assert.ok(built.object.isGroup);
-  for (const fn of ['setPose', 'update', 'fire', 'reload', 'melee', 'throwEquip', 'flinch', 'die', 'setWeapon']) assert.equal(typeof built.animator[fn], 'function', fn);
+  for (const fn of ['setPose', 'update', 'fire', 'reload', 'melee', 'throwEquip', 'flinch', 'die', 'setWeapon', 'setCamo']) assert.equal(typeof built.animator[fn], 'function', fn);
   for (const name of ['handR', 'handL', 'head', 'chest']) assert.ok(built.object.getObjectByName(name), name);
+  // A preview's soldier is released on its own (dispose, not the manager's teardown): the shared kit
+  // of the live roster outlives it.
+  assert.equal(typeof built.dispose, 'function', 'buildSoldier returns a dispose');
+  built.dispose();
+  const again = c.buildSoldier({ team: TEAM.ALPHA, lod: 1, weaponId: 'kr7' });
+  assert.ok(again.object.getObjectByName('soldier-body').material, 'the kit still makes a body after one was released');
+  again.dispose();
 });
 
 test('the first Graveyard match draws snapshot enemies and clears them on leaving', async () => {

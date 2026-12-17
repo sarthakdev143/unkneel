@@ -513,13 +513,14 @@ export function createCharacters() {
     getHeadWorld: (playerId, out) => anchorWorld(playerId, 'head', out),
     /**
      * @param {{team: 0|1|2, lod?: 0|1, weaponId?: string}} opts
-     * @returns {{object: THREE.Group, animator: any}}
+     * @returns {{object: THREE.Group, animator: any, dispose: () => void}}
      */
     buildSoldier(opts) {
       if (!env) env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null), pool, tags: createNameTags() };
       env.materials.sync();
       const soldier = createSoldier(env, opts || { team: 0 });
-      return { object: soldier.object, animator: soldier.animator };
+      // Its own release: the shell's preview lets a soldier go without the live roster's kit going with it.
+      return { object: soldier.object, animator: soldier.animator, dispose: () => soldier.dispose() };
     },
     dispose() {
       for (const off of offs) off();
