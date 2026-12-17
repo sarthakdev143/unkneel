@@ -4,16 +4,18 @@
 // match with bots and kills. Both players are driven by ?botplay=1, so no
 // pointer lock is needed; everything else goes through the real UI.
 //
-//   node tools/twoplayer.mjs --url=http://localhost:3300 [--out=.shots/two] [--map=drydock]
+//   node tools/twoplayer.mjs --url=http://localhost:3300 [--out=.shots/two] [--map=drydock] [--spawn-server]
 //
+// The Chrome is --chrome, else $CHROME_BIN, else tools/lib/chrome.mjs ($CHROME on a runner, the system
+// Chrome on Windows); UNKNEEL_GL=swiftshader draws in software on a GPU-less runner (CI).
 // Prints one line per step, "twoplayer: OK" at the end, exit 1 on failure.
 // Software WebGL on a GPU-less box: expect very low frame rates, timeouts are generous.
-import { parseFlags } from './lib/argv.mjs';
+import { flag, parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync, mkdirSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const flags = parseFlags();
 const BASE = String(flags.url || 'http://localhost:3300').replace(/\/$/, '');
@@ -22,6 +24,7 @@ const MAP = flags.map ? String(flags.map) : '';
 const W = Number(flags.width || 800);
 const H = Number(flags.height || 450);
 const Q = `quality=low&mute=1&botplay=1`;
+const executablePath = flag(process.argv, 'chrome', process.env.CHROME_BIN || chromePath());
 mkdirSync(OUT, { recursive: true });
 
 // --spawn-server: this script runs the server itself, so it can restart it mid-match.
@@ -47,16 +50,6 @@ async function stopServer() {
 }
 if (flags['spawn-server']) await startServer();
 
-function findChrome() {
-  if (process.env.CHROME_BIN && existsSync(process.env.CHROME_BIN)) return process.env.CHROME_BIN;
-  const root = join(homedir(), '.cache', 'ms-playwright');
-  for (const d of readdirSync(root).filter((x) => /^chromium-\d+$/.test(x)).sort().reverse()) {
-    const p = join(root, d, 'chrome-linux64/chrome');
-    if (existsSync(p)) return p;
-  }
-  throw new Error('No Chromium found');
-}
-
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s]`, ...a);
 let failed = false;
@@ -67,9 +60,9 @@ function check(cond, msg) {
 }
 
 const browser = await chromium.launch({
-  executablePath: findChrome(),
+  executablePath,
   headless: true,
-  args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+  args: ['--headless=new', ...glArgs(), '--no-sandbox', '--ignore-gpu-blocklist',
     '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
 });

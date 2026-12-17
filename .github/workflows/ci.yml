@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, modes, economy, budgets (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, modes, economy, budgets, twoplayer (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -157,6 +157,14 @@ jobs:
           - check: budgets
             group: budgets
             run: node tools/bench-gpu.mjs --boot=3199 --maps=drydock,sandhaven,cordon --quality=high --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450
+          # The release gate's "two independent clients" (AGENTS.md): two real browsers through the
+          # human path - menu, Create Room, the invite link, the lobby, a live match, a forfeit, the
+          # summary, back to the room, a rematch with bots and kills, a late joiner by link, and a
+          # server restart mid-match. --spawn-server: the tool owns the server (on 3191, a temp
+          # DATA_DIR, so the repo's data/ is untouched) and stops it; a failed check exits 1.
+          - check: twoplayer
+            group: twoplayer
+            run: DATA_DIR=$(mktemp -d) node tools/twoplayer.mjs --url=http://127.0.0.1:3191 --spawn-server --chrome "$CHROME" --out ci-out/twoplayer
     name: browser (${{ matrix.check }})
     defaults:
       run:
