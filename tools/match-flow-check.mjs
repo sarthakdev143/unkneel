@@ -16,13 +16,14 @@ import { startServer } from '../server/index.js';
 import { PHASE } from '../shared/constants.js';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { flag } from './lib/argv.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3147));
 if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
 const WAIT_S = Number(flag(process.argv, 'wait', 60));
 const SHOTS = flag(process.argv, 'shots', '');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const executablePath = flag(process.argv, 'chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const executablePath = flag(process.argv, 'chrome', chromePath());
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -34,7 +35,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist') });
 const rooms = server.rooms;
-const browser = await chromium.launch({ executablePath, args: ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--mute-audio'] });
+const browser = await chromium.launch({ executablePath, args: ['--headless=new', ...glArgs(), '--mute-audio'] });
 const errors = [];
 
 async function openPage(label) {

@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, modes, economy, budgets, twoplayer (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, twoplayer (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -144,6 +144,29 @@ jobs:
           - check: economy
             group: economy
             run: node tools/economy-check.mjs --headless --port 3175 --shots ci-out
+          # Determinism across engines (CONTRACT shared sim): the same probe in Node and in the browser
+          # through the built client; identical hashes or the leg fails. Its own server on 3188 with a
+          # temp data dir, stopped after the tool exits with the tool's own code.
+          - check: simparity
+            group: simparity
+            run: |
+              PORT=3188 HOST=127.0.0.1 DATA_DIR=$(mktemp -d) node server/index.js > ci-out/simparity-server.log 2>&1 &
+              srv=$!
+              for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:3188/ && break; sleep 1; done
+              CHROME_BIN="$CHROME" node tools/simparity.mjs --url=http://127.0.0.1:3188/ --map=testrange --ticks=3000
+              code=$?
+              kill "$srv" 2>/dev/null; wait "$srv" 2>/dev/null
+              exit "$code"
+          # Progression (6.7, 9.12): Home's dailies and next unlock, the Challenges panel, a Quick Play
+          # whose XP and challenges come from the server's own path, and the Debrief's level-up and EQUIP.
+          - check: progression
+            group: progression
+            run: node tools/progression-check.mjs --port 3291 --size 1280x720 --shots ci-out
+          # MOST WANTED (6.4 Bounty): the marker over an enemy holder's head, the killfeed lines, the
+          # holder's own line and the minimap ping, with a pixel check that the marker really drew.
+          - check: bounty
+            group: bounty
+            run: node tools/bounty-check.mjs --out=ci-out
           # The owner's optional analytics (6.7): GA4 and Clarity load only when the server names
           # their ids, once each, and never inside a portal's iframe (the hosts are intercepted).
           - check: analytics
