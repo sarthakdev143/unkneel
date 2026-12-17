@@ -127,7 +127,11 @@ if (isMain) {
   const browser = await chromium.launch({ executablePath, headless: !headed, args: glArgs() });
   const results = [];
   const counts = [];
-  const check = (name, ok, detail = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+  const check = (name, ok, detail = '') => {
+    const line = `${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`;
+    results.push(line);
+    console.log(line);
+  };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // The viewer is a dev-only page (client/dev/viewer.html, not in the build): without --viewer this
   // run starts its own Vite dev server and stops it. The paths-only runs never reach it.
@@ -323,11 +327,15 @@ if (isMain) {
   function pixelDiff(page, a, b) {
     return page.evaluate(async ([a, b]) => {
       const load = async (s) => {
-        const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob());
-        const c = new OffscreenCanvas(bmp.width, bmp.height);
+        const img = new Image();
+        img.src = `data:image/png;base64,${s}`;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
         const g = c.getContext('2d', { willReadFrequently: true });
-        g.drawImage(bmp, 0, 0);
-        return { w: bmp.width, h: bmp.height, d: g.getImageData(0, 0, bmp.width, bmp.height).data };
+        g.drawImage(img, 0, 0);
+        return { w: img.width, h: img.height, d: g.getImageData(0, 0, img.width, img.height).data };
       };
       const A = await load(a);
       const B = await load(b);
@@ -913,7 +921,6 @@ if (isMain) {
     await close();
   }
   if (pathsOnly || deathOnly || preroundOnly) {
-    console.log(results.join('\n'));
     console.log(`\nCLICKS\n${counts.join('\n')}`);
     await browser.close();
     await booted?.close?.();
@@ -1213,7 +1220,6 @@ if (isMain) {
     await close();
   }
 
-  console.log(results.join('\n'));
   console.log(`\nCLICKS\n${counts.join('\n')}`);
   await browser.close();
   viewerServer?.kill();
