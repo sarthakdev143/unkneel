@@ -82,12 +82,12 @@ Useful URLs on a running build:
 - Before giving the owner a build or publishing it, personally play the affected flow on the candidate: enter from the normal menu, use normal player inputs, finish the relevant loop, and return to the menu. Check movement, gun feedback, visuals, sound, HUD and mode readability together. For co-op or multiplayer changes, use two independent clients and exercise the player-to-player interactions. A passing test, bot run, menu screenshot or WebSocket handshake alone does not clear this gate.
 - Review captures against the intended experience and record the build, mode, hardware, quality setting, and gaps. If a core feature is hard to discover, unreadable, broken, or unverified, keep the candidate out of production.
 
-## Current state (2026-11-18, night)
+## Current state (2026-12-17)
 
 - **`main`:** everything below is merged after review (usually 2–4 review rounds) and is live on the owner's PC at :3000 and at **https://unkneel.pages.dev** (also unkneel.sarthak-fathom.workers.dev).
   - Gameplay: movement, stamina, lean, scopes, crosshairs, the knife, per-gun reloads, camos, accounts and progression.
-  - Modes: **Classic, Deathmatch, Demolition and Stronghold** (`server/modes/*`; the wire ids `tdm`, `ffa`, `bomb` and `sitehold`; PROTOCOL 43).
-  - Maps: Drydock, Sandhaven, **Railyard** (a dusk freight yard) and Test Range.
+  - Modes: **Classic, Deathmatch, Demolition, Stronghold and Graveyard** (co-op zombies, `server/modes/*`; the wire ids `tdm`, `ffa`, `bomb`, `sitehold`, `zombies`; PROTOCOL 44).
+  - Maps: Drydock, Sandhaven, **Railyard** (a dusk freight yard), Cordon, Bluestone, Foundry, Beacon Point, Graveyard (zombies only) and Test Range (Proving Ground, dev-only).
   - **Touch controls and gamepad** (`client/src/input/*`). The last-used device decides pointer lock.
   - **Load speed:**
     - precompressed brotli and gzip siblings at build (`server/precompress.js`);
@@ -104,26 +104,25 @@ Useful URLs on a running build:
   - Type: the Archivo system (2026-11-20, CONTRACT 10.2): condensed 600 capitals for titles, items and labels, sentences at the normal width, four sizes a screen; only PAUSED stays thin.
   - Small tracked caps labels, hairline rules, an accent chevron for the selected item.
   - No glass panels, no `backdrop-filter`, no filled CTA slabs.
-- **Branch `ui-cinematic`:** every screen rebuilt in that direction: home, loading, settings, controls, profile, loadout, the dialogs, lobby, post-match and HUD.
-  - It is reviewed, merged with the current main, and its tests pass.
-  - It waits only for the **owner's approval** before it merges to main. The owner previews it at :3100.
+- **Branch `ui-cinematic`:** merged to `main` long ago (the ref is the old pre-merge tip; safe to delete).
+- **Branch `fix/m15-acceptance-tests`:** the working branch for the CRITIQUE.md fix waves (Tier 0–7): Graveyard rebuild + Quick Play entry, FK cascades (migration 6) with account deletion/export, shared/ JSDoc at zero `tsc` errors wired into CI (`npm run typecheck`), source-pin tests converted to behavioural tests, the audio manifest scanner, and the `fps-server` Workers/Durable Objects alternative host (not production-wired).
 - **Branch `ui-lobby`:** superseded by the cinematic direction. Do not merge it.
 - **Owner config, not set yet:**
-  - `GOOGLE_CLIENT_ID` and `SESSION_SECRET`;
-  - the Buy Me a Coffee URL and `BMC_WEBHOOK_SECRET`;
+  - `GOOGLE_CLIENT_ID`; `SESSION_SECRET` (optional: empty generates one into `DATA_DIR/session-secret` with a production warning);
+  - `BMC_PAGE_URL` and `BMC_WEBHOOK_SECRET` (the Buy Me a Coffee page + webhook secret; the support link shows only when all three of those plus Google are set);
+  - optional `GA_ID` (GA4 `G-…` or GTM `GTM-…`) and `CLARITY_ID`, off unless configured, never loaded inside portal iframes; `DEV_LOGIN` (local test accounts only, needs `NODE_ENV=development`, never on a public server);
   - Cloudflare credentials are in `.env`. Never print or commit them.
 - **Line endings:** the repo is LF. Never write files through Python's text mode on Windows, which converts to CRLF and breaks the contract tests. Use Node or your edit tools.
 
 ## Backlog, by priority
 
-1. **Ship `ui-cinematic`** once the owner approves.
-   - Then generate a Railyard loading plate in the same Flow style as the other three, since `keyart/railyard.webp` is an engine render.
-   - Generate an empty-armoury loadout plate too.
+1. **Ship `fix/m15-acceptance-tests`** (CRITIQUE waves) via the release gate: quiet-tree `npm test`, `npx vite build`, browser playtest of affected flows, merge to `main`, deploy from `../unkneel-live` (fresh backup first — migration 6 runs on the shared DB at startup).
+   - Visual check still owed: whether `keyart/railyard.webp` and `art/loadout.webp` are Flow-final or engine renders (files exist for all nine maps now).
 2. **Submit to the web game portals** (CrazyGames, Poki): `docs/PORTALS.md`.
    - Store covers: generated in Flow (`../unkneel-art/store/`); download the 2K versions.
    - A 15–20 s gameplay preview video (record on the owner's PC; headless capture is too choppy).
    - Portal QA with `?portal=`.
-3. **Production hardening** of the self-hosted server: monitoring, backups of `data/`, rate limits under real load.
-4. **More content:** Domination; more maps; weekly challenges and leaderboards.
+3. **Production hardening** of the self-hosted server: monitoring, rate limits under real load (backups of `data/` landed: `npm run backup`).
+4. **More content:** Domination; more maps; weekly challenges and leaderboards (the weekly XP board landed). CRITIQUE.md warns against a fifth mode (sixth, now) or tenth map before Tier 1 finishes.
 5. **Bugs and polish:**
    - the Bravo olive webbing tint needs a fabric mask.
