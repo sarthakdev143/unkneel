@@ -368,6 +368,50 @@ test('QUICK DRAW: the draw a spawn forces is not chosen', () => {
   assert.ok(!has(ev, MEDAL.QUICK_DRAW));
 });
 
+test('QUICK DRAW: a chosen switch that outlives a 2.5 s stall still stamps its draw', () => {
+  // The stall a lag switch produces: the cmds stop, the server coasts the body (idleStep steps no
+  // weapons, so the holster freezes) while the match clock runs on. The client's own sim never saw
+  // that time: its holster and draw were the ordinary 0.18 s + 0.22 s, and its picture and the
+  // reconcile agree. The ask window must measure the sim's steps, not the wall clock.
+  const h = live({ humans: 3, settings: { mode: 'ffa' } });
+  const [ca, cb] = h.clients;
+  const a = h.player(ca);
+  const b = h.player(cb);
+  const match = h.match;
+  const secondary = a.state.weapons[1];
+  ca.slot = 1;
+  h.run(0.1);
+  assert.equal(a.state.nextSlot, 1, 'the chosen switch began and is mid-holster');
+  const askedAt = match.time;
+  ca.sending = false;
+  h.run(2.5);
+  assert.ok(match.time - askedAt > 2000, 'more than the ask window of match time passed');
+  assert.equal(a.state.nextSlot, 1, 'the holster was frozen, not finished, while coasting');
+  ca.sending = true;
+  h.run(WEAPONS[a.state.weapons[0]].holsterTime + WEAPONS[secondary].drawTime + 0.2);
+  assert.equal(a.state.slot, 1);
+  assert.ok(a.drawnAt > 0, 'the draw that finished after the stall is still a chosen draw');
+  place(a, 0, 0, 0);
+  place(b, 0, 0, 15);
+  assert.ok(has(kill(match, a, b, secondary), MEDAL.QUICK_DRAW));
+});
+
+test('QUICK DRAW: an ask older than the window in sim steps stamps nothing', () => {
+  // The bound is belt-and-braces (see the stall test): no player path takes 120 sim steps to holster
+  // and draw. Pinned here so the window is measured in the sim's steps, never in match time.
+  const h = live({ humans: 3, settings: { mode: 'ffa' } });
+  const [ca] = h.clients;
+  const a = h.player(ca);
+  const secondary = a.state.weapons[1];
+  ca.slot = 1;
+  h.run(0.05);
+  assert.equal(a.state.nextSlot, 1, 'the chosen switch began');
+  a.drawAskSteps = 200;
+  h.run(WEAPONS[a.state.weapons[0]].holsterTime + WEAPONS[secondary].drawTime + 0.1);
+  assert.equal(a.state.slot, 1);
+  assert.equal(a.drawnAt, -1e9, 'a switch that took 200 sim steps is not a chosen draw');
+});
+
 test('BUZZER BEATER: a kill in the last 5 s of the clock', () => {
   const { match, players } = ffa(4);
   const [a, b, c] = players;

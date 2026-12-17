@@ -51,8 +51,13 @@ const HEAR_RELOAD = 6;
  */
 export const SPAWN_PROTECTION_CAP_MS = SPAWN_PROTECTION * 1000 + 250;
 
-/** A chosen switch whose draw ends later than this after it began is not one (QUICK DRAW): every holster plus draw is shorter. */
+/** A chosen switch that takes longer than this of simulated time is not one (QUICK DRAW): every holster plus draw is shorter. */
 const QUICK_DRAW_ASK_MS = 2000;
+/**
+ * ...in the sim's own steps, never in match time: a stalled client's holster freezes (idleStep steps
+ * no weapons) while the match clock runs on, so wall time measures the stall, not the switch.
+ */
+const QUICK_DRAW_ASK_STEPS = Math.round(QUICK_DRAW_ASK_MS / (DT * 1000));
 
 const _out = createSimOut();
 const _idleCmd = createInputCmd();
@@ -158,9 +163,9 @@ export function createMatchPlayer(match, roomPlayer) {
     blindUntil: 0,
     /** Deaths since this player's last kill (COMEBACK). */
     deathsInRow: 0,
-    /** A chosen weapon switch under way: the slot it goes to (-1: none) and when it began (runCmd). */
+    /** A chosen weapon switch under way: the slot it goes to (-1: none) and the sim steps taken since it began (runCmd). */
     drawTo: -1,
-    drawAskedAt: 0,
+    drawAskSteps: 0,
     /** Server ms a chosen switch finished drawing the weapon now in the hands (QUICK DRAW); forced draws never stamp it. */
     drawnAt: -1e9,
     /** @type {Record<string, number>} medal and streak step id -> times earned this match (ResultRow.medals) */
@@ -413,13 +418,15 @@ function runCmd(match, p, cmd) {
   const landed = out.landed;
   // QUICK DRAW: only a switch the player chose. A spawn's, a drop's or a revive's draw ends with no switch
   // begun, and the Gun Game ladder picked the gun (the mode is gone, 6.4), so neither stamps. A chosen switch ends within its
-  // holster and draw (well under QUICK_DRAW_ASK_MS), or not at all (stopHands cancels it).
+  // holster and draw (well under QUICK_DRAW_ASK_STEPS), or not at all (stopHands cancels it).
   if (out.switchStart) {
     p.drawTo = match.mode.clampSlot ? -1 : out.switchTo;
-    p.drawAskedAt = time;
+    p.drawAskSteps = 0;
+  } else if (p.drawTo >= 0) {
+    p.drawAskSteps += 1;
   }
   if (out.switchEnd) {
-    if (p.drawTo >= 0 && p.drawTo === s.slot && time - p.drawAskedAt <= QUICK_DRAW_ASK_MS) p.drawnAt = time;
+    if (p.drawTo >= 0 && p.drawTo === s.slot && p.drawAskSteps <= QUICK_DRAW_ASK_STEPS) p.drawnAt = time;
     p.drawTo = -1;
   }
   const team = s.team;
