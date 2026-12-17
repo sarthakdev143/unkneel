@@ -33,6 +33,7 @@ import {
 } from './arsenalModel.js';
 import { phosphor } from './phosphor.js';
 import { createStageHost } from './stageHost.js';
+import { createSoldierPreview } from './soldierPreview.js';
 
 const BASE = (import.meta.env && import.meta.env.BASE_URL) || './';
 /** The kit's slots and what each holds. */
@@ -275,11 +276,30 @@ export function createLoadoutPanel(ctx, shell) {
   // ------------------------------------------------------------ preview ---
   /** One instance per item and finish while the panel is open: looking back and forth builds nothing new. */
   const built = new Map();
+  /** The one cached soldier for weapon previews (built on first show, kept across hide/release). */
+  let soldierPreview = null;
+  /** buildSoldier threw once: never retry it on every hover. */
+  let soldierFailed = false;
   function wornFinish() {
     const p = profileOf();
     return (p && p.equipped && p.equipped.camo) || 'stock';
   }
   const finishOnGun = () => tryFinish || pendingFinish || wornFinish();
+  /** The soldier wearing weapon `id` and `camo`, or null when unavailable (fallback to the model). */
+  function soldierFor(id, camo) {
+    if (soldierFailed || !ctx.characters?.buildSoldier) return null;
+    try {
+      if (!soldierPreview) soldierPreview = createSoldierPreview(ctx);
+      soldierPreview.show(id, camo);
+      return soldierPreview.object;
+    } catch (err) {
+      soldierFailed = true;
+      ctx.debug?.reportError?.('shell:loadout-preview', err);
+      soldierPreview?.dispose();
+      soldierPreview = null;
+      return null;
+    }
+  }
   function modelOf(id, camo) {
     const key = `${id}|${camo}`;
     if (built.has(key)) return built.get(key);
@@ -300,8 +320,8 @@ export function createLoadoutPanel(ctx, shell) {
     const key = `${id}|${camo}`;
     if (modelKey === key) return;
     modelKey = key;
-    const object = modelOf(id, camo);
-    setClass(viewport, 'is-empty', !object && !!ctx.weaponModels);
+    const object = (WEAPONS[id] ? soldierFor(id, camo) : null) || modelOf(id, camo);
+    setClass(viewport, 'is-empty', !object && !!(ctx.weaponModels || ctx.characters?.buildSoldier));
     stage.set(object);
   }
 
@@ -694,6 +714,8 @@ export function createLoadoutPanel(ctx, shell) {
       off();
       offProfile();
       stage.dispose();
+      soldierPreview?.dispose();
+      soldierPreview = null;
     },
   };
 }

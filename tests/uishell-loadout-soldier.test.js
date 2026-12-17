@@ -4,8 +4,11 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { TEAM } from '../shared/constants.js';
+import { BASE_YAW } from '../client/src/render/studio.js';
 import { createSoldierPreview } from '../client/src/ui/shell/soldierPreview.js';
+import { previewBaseYaw } from '../client/src/ui/shell/previewStage.js';
 
 function fakeCtx(game = undefined) {
   const calls = { build: [], weapon: [], camo: [], disposed: 0 };
@@ -68,4 +71,20 @@ test('dispose: releases the body once, a second call does nothing, and nothing i
   const other = createSoldierPreview(fakeCtx().ctx);
   other.dispose();
   other.dispose();
+});
+
+test('stage yaw: a preview object turns to its own previewYaw (the soldier), else the weapons quarter turn; drag adds to it', () => {
+  const soldier = { userData: { previewYaw: Math.PI - 0.35 } };
+  assert.equal(previewBaseYaw(soldier), Math.PI - 0.35, 'the soldier\'s own three-quarter yaw');
+  assert.equal(previewBaseYaw({ userData: {} }), BASE_YAW, 'a weapon keeps the quarter turn');
+  assert.equal(previewBaseYaw({}), BASE_YAW, 'an object without userData too');
+  assert.equal(previewBaseYaw(null), BASE_YAW, 'and nothing at all');
+  assert.equal(previewBaseYaw({ userData: { previewYaw: NaN } }), BASE_YAW, 'non-finite falls back');
+  assert.equal(previewBaseYaw({ userData: { previewYaw: Infinity } }), BASE_YAW);
+  // The stage stores the base on set() and render turns the pivot by it plus the drag angle
+  // (angle reset on set()).
+  const src = readFileSync(new URL('../client/src/ui/shell/previewStage.js', import.meta.url), 'utf8');
+  assert.match(src, /baseYaw = previewBaseYaw\(object\);/, 'set() takes the base from the object');
+  assert.match(src, /pivot\.rotation\.y = baseYaw \+ angle;/, 'render() turns the pivot by base + drag');
+  assert.match(src, /angle = 0;/, 'set() still resets the drag angle');
 });

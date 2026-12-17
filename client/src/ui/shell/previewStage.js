@@ -23,6 +23,17 @@ import { ELEVATION, BASE_YAW, addStudioLights, studioEnvironment, placeOnStage, 
 export { addStudioLights, studioEnvironment } from '../../render/studio.js';
 
 /**
+ * The base yaw the stage turns an object to: its own `userData.previewYaw` (the soldier's
+ * three-quarter turn) when finite, else the studio's quarter turn for a weapon.
+ * @param {any} object
+ * @returns {number}
+ */
+export function previewBaseYaw(object) {
+  const yaw = object?.userData?.previewYaw;
+  return Number.isFinite(yaw) ? yaw : BASE_YAW;
+}
+
+/**
  * @param {HTMLElement} host the viewport element; the canvas fills it
  * @param {{pixelRatio?: number, antialias?: boolean, env?: 'room'|'fill', envSize?: number, onLost?: () => void}} [opts]
  *   from model.stageQuality (the defaults are its cheapest)
@@ -70,6 +81,7 @@ export function createPreviewStage(host, opts = {}) {
   /** The object whose programs are ready: until then the canvas keeps its last frame. */
   let ready = null;
   let angle = 0;
+  let baseYaw = BASE_YAW;
   let width = 0;
   let height = 0;
   /** The host's size is read again only when it changed (ResizeObserver), not every frame. */
@@ -112,6 +124,7 @@ export function createPreviewStage(host, opts = {}) {
     set(next) {
       if (object) holder.remove(object);
       object = next || null;
+      baseYaw = previewBaseYaw(object);
       if (!object) {
         // Leave nothing of the last weapon on the canvas.
         if (!lost) renderer.clear();
@@ -155,7 +168,7 @@ export function createPreviewStage(host, opts = {}) {
       camera.near = Math.max(0.01, dist * 0.05);
       camera.far = dist * 6 + 10;
       camera.updateProjectionMatrix();
-      pivot.rotation.y = BASE_YAW + angle;
+      pivot.rotation.y = baseYaw + angle;
       renderer.render(scene, camera);
     },
     dispose() {

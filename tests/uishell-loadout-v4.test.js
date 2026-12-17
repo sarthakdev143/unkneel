@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS, WEAPONS } from '../shared/weapons.js';
 import { LOADOUT_SLOT_DEFAULTS } from '../shared/loadouts.js';
-import { PHASE } from '../shared/constants.js';
+import { PHASE, TEAM } from '../shared/constants.js';
 import { installDom, textOf, focusName } from './support/v3dom.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
@@ -31,7 +31,7 @@ const KIT = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
  * The panel open, keys.js listening. Default: a fresh guest at level 1 on a server without sign-in
  * (the live game today), the default kit in use.
  */
-async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { google: '', support: '' }, loadout: start = KIT, inMatch = false, state = 'menu', models = null, alive = true, phase = PHASE.LIVE, offline = false } = {}, fn) {
+async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { google: '', support: '' }, loadout: start = KIT, inMatch = false, state = 'menu', models = null, characters = null, alive = true, phase = PHASE.LIVE, offline = false } = {}, fn) {
   const dom = installDom();
   const events = createEventBus();
   const sent = [];
@@ -55,6 +55,7 @@ async function withBoard({ profile = { kind: 'guest', level: 1 }, config = { goo
     app: { isInMatch: () => inMatch, getState: () => state },
     engine: { getQuality: () => null },
     weaponModels: models,
+    characters,
     debug: { reportError() {} },
   };
   let closed = 0;
@@ -634,4 +635,132 @@ test('arsenal while dead (the respawn held): a card goes out, then the board clo
   });
   // The shell's own closing of the board on a real respawn, when the pre-round goes live, and
   // closeScope's all-panels close while dead are covered behaviourally in tests/uishell-wiring.test.js.
+});
+
+/** A fake characters manager (the soldier preview's body): counts builds, weapon and camo changes and releases. */
+function fakeCharacters({ throws = false } = {}) {
+  const calls = { build: [], weapon: [], camo: [], disposed: 0 };
+  const object = { userData: {}, name: 'soldier' };
+  const animator = {
+    setWeapon: (id) => calls.weapon.push(id),
+    setCamo: (id) => calls.camo.push(id),
+  };
+  const characters = {
+    buildSoldier(opts) {
+      calls.build.push(opts);
+      if (throws) throw new Error('no body');
+      return { object, animator, dispose: () => calls.disposed++ };
+    },
+  };
+  return { calls, object, characters };
+}
+
+test('arsenal preview: guns turn the one cached soldier, equipment keeps its model, and camo try-on reaches the soldier', opts, async () => {
+  const chars = fakeCharacters();
+  const models = {
+    buildWeaponModel: (id, o) => {
+      models.guns.push([id, o]);
+      return { name: `gun:${id}` };
+    },
+    buildEquipmentModel: (id, o) => {
+      models.gear.push([id, o]);
+      return { name: `gear:${id}` };
+    },
+    guns: [],
+    gear: [],
+  };
+  await withBoard({ characters: chars.characters, models }, async ({ dom, panel, q }) => {
+    // The panel opens on the primary in use: the soldier is built lazily, once, on that first show.
+    assert.equal(chars.calls.build.length, 1);
+    assert.deepEqual(chars.calls.build[0], { team: TEAM.ALPHA, lod: 1, weaponId: 'kr7' });
+    assert.deepEqual(chars.calls.weapon, ['kr7']);
+    assert.deepEqual(chars.calls.camo, ['stock']);
+    assert.deepEqual(models.guns, [], 'a gun previews on the soldier, not the gun-only model');
+    // Hovering other guns changes the soldier's weapon; nothing builds again.
+    card(q, 'longbow').fire('pointerenter', { pointerType: 'mouse' });
+    card(q, 'judge').fire('pointerenter', { pointerType: 'mouse' });
+    assert.equal(chars.calls.build.length, 1, 'one body for every gun hover');
+    assert.deepEqual(chars.calls.weapon, ['kr7', 'longbow', 'judge']);
+    assert.deepEqual(models.guns, []);
+    // Equipment keeps the gun-only model path (equipment model, not the soldier).
+    card(q, 'smoke').fire('pointerenter', { pointerType: 'mouse' });
+    assert.deepEqual(models.gear, [['smoke', { lod: 0 }]]);
+    assert.deepEqual(chars.calls.weapon, ['kr7', 'longbow', 'judge'], 'gear does not touch the soldier');
+    // Try a locked camo on: the gun in the hero (the primary) wears it on the soldier too.
+    card(q, 'smoke').fire('pointerleave', { pointerType: 'mouse' });
+    dom.tap(q('.sh-arsenal__browse'));
+    dom.tap(q('.sh-sw[data-id="cobalt"]'));
+    assert.equal(q('.sh-arsenal__hero').dataset.finish, 'cobalt');
+    assert.equal(chars.calls.camo.at(-1), 'cobalt', 'the soldier wears the camo tried on');
+    assert.equal(chars.calls.weapon.at(-1), 'kr7');
+    // Closing the camo strip drops the try-on: the soldier goes back to the worn camo, no new body.
+    dom.tap(q('.sh-arsenal__browse'));
+    assert.equal(q('.sh-arsenal__hero').dataset.finish, 'stock');
+    assert.equal(chars.calls.camo.at(-1), 'stock');
+    assert.equal(chars.calls.build.length, 1);
+    // The cached soldier stays across hide/show and release; nothing builds again.
+    const weaponsBefore = chars.calls.weapon.length;
+    panel.hide();
+    panel.show();
+    panel.release();
+    assert.equal(chars.calls.build.length, 1);
+    assert.equal(chars.calls.weapon.length, weaponsBefore + 1, 'shown again on the same body');
+    assert.equal(chars.calls.disposed, 0, 'not released until the panel is disposed');
+    panel.dispose();
+    assert.equal(chars.calls.disposed, 1);
+    panel.dispose();
+    assert.equal(chars.calls.disposed, 1, 'disposed exactly once');
+  });
+});
+
+test('arsenal preview: without buildSoldier (or when it throws) guns fall back to the weapon model, and a throw is not retried', opts, async () => {
+  const makeModels = () => ({
+    guns: [],
+    buildWeaponModel(id, o) {
+      this.guns.push([id, o]);
+      return { name: `gun:${id}` };
+    },
+    buildEquipmentModel: () => null,
+  });
+  // No characters manager at all (a test, a stripped boot): the gun-only model still shows, no throw.
+  const absent = makeModels();
+  await withBoard({ models: absent }, async ({ q }) => {
+    card(q, 'longbow').fire('pointerenter', { pointerType: 'mouse' });
+    assert.ok(absent.guns.some(([id, o]) => id === 'kr7' && o.camo === 'stock'));
+    assert.ok(absent.guns.some(([id]) => id === 'longbow'));
+  });
+  // A manager whose buildSoldier throws: falls back to the gun-only model without throwing, and
+  // remembers not to retry the body on every later hover.
+  const chars = fakeCharacters({ throws: true });
+  const broken = makeModels();
+  await withBoard({ characters: chars.characters, models: broken }, async ({ dom, q }) => {
+    assert.equal(chars.calls.build.length, 1, 'the failed build was tried once');
+    card(q, 'longbow').fire('pointerenter', { pointerType: 'mouse' });
+    card(q, 'longbow').fire('pointerleave', { pointerType: 'mouse' });
+    card(q, 'judge').focus();
+    dom.tap(q('.sh-arsenal__browse'));
+    dom.tap(q('.sh-sw[data-id="cobalt"]'));
+    assert.equal(chars.calls.build.length, 1, 'no retry on later hovers or camo changes');
+    assert.ok(broken.guns.some(([id, o]) => id === 'longbow' && o.camo === 'stock'));
+    assert.ok(broken.guns.some(([id, o]) => id === 'judge' && o.camo === 'stock'));
+    assert.ok(broken.guns.some(([id, o]) => id === 'kr7' && o.camo === 'cobalt'));
+    assert.equal(chars.calls.disposed, 0, 'nothing built, nothing to dispose');
+  });
+});
+
+test('arsenal dispose: the stage is let go first, then the cached soldier once', async () => {
+  const chars = fakeCharacters();
+  await withBoard({ characters: chars.characters }, async ({ panel }) => {
+    panel.hide();
+    panel.release();
+    assert.equal(chars.calls.disposed, 0, 'kept across hide and release');
+  });
+  assert.equal(chars.calls.disposed, 1, 'withBoard disposes the panel once');
+  const src = readFileSync(new URL('../client/src/ui/shell/panelLoadout.js', import.meta.url), 'utf8');
+  const at = src.indexOf('dispose() {', src.indexOf('return {'));
+  const stageAt = src.indexOf('stage.dispose()', at);
+  const soldierAt = src.indexOf('soldierPreview?.dispose()', at);
+  assert.ok(at >= 0 && stageAt > at, 'dispose calls stage.dispose()');
+  assert.ok(soldierAt > stageAt, 'stage.dispose() before soldierPreview?.dispose()');
+  assert.equal(src.indexOf('soldierPreview?.dispose()', soldierAt + 1), -1, 'soldier disposed in one place');
 });
