@@ -3848,11 +3848,12 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
     protection, the damage log cleared, and `revivedThisLife` set: the next lethal hit eliminates
     (once per life); a spawn clears it. The reviver is paid `XP.REVIVE` (150, 6.7, banked live)
     and a `revived` event (`id`, `by`) is emitted. `PlayerState.downed` (74 wire elements) and
-    `PFLAG.DOWNED` carry the state; a downed player is still `alive`, still a target, and still
-    counts as standing for its mode until finished or bled out (a downed Demolition carrier
-    keeps the bomb but the plant pauses, 6.10) - **one exception**: Stronghold hill presence
-    (6.11), where standing means not downed, so a downed body neither holds nor contests the hill
-    (it still counts as alive for the match's own scoring and round-wipe in Demolition/Classic).
+    `PFLAG.DOWNED` carry the state; a downed player is still `alive` and still a target
+    (a downed Demolition carrier keeps the bomb but the plant pauses, 6.10), but does **not**
+    count as standing where standing is tested: Stronghold hill presence (6.11, a downed body
+    neither holds nor contests the hill) and Demolition round wipes (6.10, a side with only
+    downed players left has no standing player). It still counts as alive for the match's own
+    scoring.
 - **The modes that are gone (2026-12-09).** **Gun Game**, **Kill Confirmed** and **One in the Chamber**
   are not modes any more either, and no room offers them. Gun Game's ladder (the `rung` event, `GUN_RUNG`,
   `gunWin`) and One in the Chamber's bank are still in the tree but **none of it is reachable**: no mode
@@ -4490,8 +4491,8 @@ own points stay on the Pts column.
   round opens, never when it is scored: the number on the wire is the round in play.
 - **It is fought** while the phase is `LIVE`, with the round's clock running.
 - **It ends** when the mode says so (`mode.roundWinner(match)`, called every live tick):
-  - a **wipe**: one side has no living player left and the other side has one - the side that is left
-    takes the round at once;
+  - a **wipe**: one side has no standing player left (living and not downed) and the other side has
+    one - the side that is left takes the round at once;
   - or the **round's clock** runs out: the side with the more round score takes it (the kills scored
     in that round); an equal score is a **drawn round**, and nobody scores it;
   - or, in Demolition, the **bomb decides it** (6.10): the detonation, the defuse, or the wipe of the
@@ -4660,10 +4661,12 @@ The bomb is a **server-owned object**, not a weapon: `match.bomb` (the state `ca
 
 - the **bomb detonates** - the attackers take the round;
 - the **bomb is defused** - the defenders take the round;
-- every **defender is eliminated** - the attackers take the round (the site is theirs);
-- every **attacker is eliminated** (none standing, a defender standing, no plant) - the defenders take it;
+- no **defender is standing** (every defender eliminated or downed) - the attackers take the round
+  (the site is theirs);
+- no **attacker is standing** (every attacker eliminated or downed, a defender standing, no plant) -
+  the defenders take it;
 - the **round's clock** runs out with no plant - the defenders take the round;
-- a round that ends with both sides wiped out is **drawn**, and nobody scores it.
+- a round that ends with neither side standing is **drawn**, and nobody scores it.
 - **A planted bomb owns the round**: once planted, no wipe and no draw preempts its clock - the
   round is decided by the detonation or the defuse even if every player on both sides is
   eliminated first.

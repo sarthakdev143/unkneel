@@ -300,6 +300,23 @@ test('every defender eliminated: the attackers take the round', () => {
   assert.equal(h.match.teamScores[bomb.defenders - 1], 0, 'and the defenders take nothing');
 });
 
+test('Tier 2.2: a downed defender is not standing: the attackers take the round at once', () => {
+  const h = start({ humans: 3 });
+  const bomb = h.match.bomb;
+  const attackers = sides(h)[bomb.attackers];
+  const defenders = sides(h)[bomb.defenders];
+  assert.ok(defenders.length, 'the defending side is in the fight');
+  assert.ok(attackers.some((a) => a.state.alive && !a.state.downed), 'an attacker stands');
+  for (const d of defenders) {
+    applyDamage(h.match, d, attackers[0].id, 999, 'kr7', ZONE.TORSO, d.state.x, d.state.y + 1, d.state.z, attackers[0].state.x, attackers[0].state.y + 1.6, attackers[0].state.z);
+  }
+  assert.ok(defenders.every((d) => d.state.alive && d.state.downed), 'every defender is downed, not eliminated');
+  h.tick();
+  assert.equal(h.match.phase, PHASE.PREROUND, 'the round ends immediately, not at the bleed-out');
+  assert.equal(h.match.teamScores[bomb.attackers - 1], 1, 'the attackers take the round');
+  assert.equal(h.match.teamScores[bomb.defenders - 1], 0, 'and the defenders take nothing');
+});
+
 test('every attacker eliminated before the plant: the defenders take the round', () => {
   const h = start({ humans: 3 });
   const bomb = h.match.bomb;
@@ -315,7 +332,7 @@ test('every attacker eliminated before the plant: the defenders take the round',
   assert.equal(h.match.phase, PHASE.PREROUND, 'the round ends where it stands');
 });
 
-test('a downed attacker is not an eliminated one: the round runs on for the revive', () => {
+test('a downed attacker is not standing: the defenders take the round at once', () => {
   const h = start({ humans: 3 });
   const bomb = h.match.bomb;
   const attackers = sides(h)[bomb.attackers];
@@ -325,8 +342,9 @@ test('a downed attacker is not an eliminated one: the round runs on for the revi
   }
   assert.ok(attackers.every((a) => a.state.downed && a.state.alive), 'every attacker is downed, and still alive');
   h.tick();
-  assert.equal(h.match.phase, PHASE.LIVE, 'the round is not over: they can still be revived');
-  assert.deepEqual(h.match.teamScores, [0, 0], 'and nobody scores it');
+  assert.equal(h.match.phase, PHASE.PREROUND, 'the round is over: a downed side is not standing');
+  assert.equal(h.match.teamScores[bomb.defenders - 1], 1, 'the defenders take the round');
+  assert.equal(h.match.teamScores[bomb.attackers - 1], 0, 'and the attackers take nothing');
 });
 
 test('a planted bomb still decides the round when the attackers are eliminated', () => {

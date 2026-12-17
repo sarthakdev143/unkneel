@@ -25,7 +25,7 @@ function sides(match) {
     const team = p.state.team;
     if (team !== TEAM.ALPHA && team !== TEAM.BRAVO) continue;
     present[team - 1] += 1;
-    if (p.state.alive) standing[team - 1] += 1;
+    if (p.state.alive && !p.state.downed) standing[team - 1] += 1;
   }
   return { present, standing };
 }
