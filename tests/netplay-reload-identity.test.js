@@ -95,6 +95,9 @@
 // absorbed field on `hit` (43) and `shells` on `reload` (44) in EVENT_WIRE (BUILD_ID); rewritten
 // with RELOAD_GOLDEN=write, the aim, prediction, server state, ammo and events of both guns came
 // out as before (leaf-diff: buildId, protocol and sent alone; the cam kept as main's snapshot).
+// 2026-12-18 (sill clips): `local` only again — the testrange floor-1 windows gained clip:true,
+// so pellets that used to pass now strike them (hit/endpoints in LOCAL_FIRE); rewritten with
+// RELOAD_GOLDEN=write, every other digest came out as before (leaf-diff: local alone).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -324,11 +327,6 @@ for (const gun of GUNS) {
     assert.equal(got.digest.ammo, g.digest.ammo, 'the ammo, the reserve and the reload timers of every frame');
     assert.equal(got.digest.server, g.digest.server, "the server's state of the player");
     assert.equal(got.digest.serverEvents, g.digest.serverEvents, 'every server event');
-    if (got.digest.local !== g.digest.local) {
-      // DIAGNOSTIC (CI platform hunt, remove once fixed): dump the first divergent-looking events.
-      console.log('LOCALDIGEST actual', got.digest.local, 'golden', g.digest.local, 'count', r.local.length);
-      for (let i = 0; i < Math.min(r.local.length, 40); i++) console.log('LOCALEV', i, JSON.stringify(r.local[i], exact).slice(0, 400));
-    }
     assert.equal(got.digest.local, g.digest.local, "the client's own reload, fire, switch and melee events");
     assert.deepEqual(got.reloads, g.reloads, 'every reload start, insert, end and cancel');
     assert.equal(got.corrections, g.corrections, 'the server agreed as often');
