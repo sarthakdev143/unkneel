@@ -25,6 +25,7 @@ const W = Number(flags.width || 800);
 const H = Number(flags.height || 450);
 const Q = `quality=low&mute=1&botplay=1`;
 const executablePath = flag(process.argv, 'chrome', process.env.CHROME_BIN || chromePath());
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 mkdirSync(OUT, { recursive: true });
 
 // --spawn-server: this script runs the server itself, so it can restart it mid-match.
@@ -136,7 +137,10 @@ try {
   let presses = 0;
   while (await up.isEnabled() && presses < 30) { await up.click({ delay: 0 }); presses++; }
   while (await down.isEnabled() && presses < 60) { await down.click({ delay: 0 }); presses++; }
-  await A.page.waitForTimeout(2500);
+  // The settings round-trip, not a stopwatch: wait for the server's own count to settle at 0.
+  await A.page.waitForFunction(() => window.__unkneel.ctx.net.getStatus() === 'open'
+    && window.__unkneel.state() === 'lobby'
+    && window.__unkneel.ctx.game.getRoom().settings.botCount === 0, null, { timeout: SOFTWARE ? 120000 : 60000, polling: 250 });
   check(await A.page.evaluate(() => window.__unkneel.ctx.net.getStatus() === 'open' && window.__unkneel.state() === 'lobby'),
     `A: still connected and in the lobby after ${presses} rapid stepper presses (bots started at ${botsStart})`);
   const botsAfter = await A.page.evaluate(() => window.__unkneel.ctx.game.getRoom().settings.botCount);
@@ -154,7 +158,7 @@ try {
   await fillCallsign(B, 'BRAVO', true);
   await B.page.getByRole('button', { name: /Join room/ }).click();
   await waitState(B, ['lobby'], 60000);
-  await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: 30000, polling: 250 });
+  await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: SOFTWARE ? 90000 : 30000, polling: 250 });
   check(true, 'A sees B in the lobby roster');
   await shot(A, '02-lobby');
   await shot(B, '02-lobby');
@@ -203,17 +207,19 @@ try {
   await fillCallsign(B2, 'BRAVO', true);
   await B2.page.getByRole('button', { name: /Join room/ }).click();
   await waitState(B2, ['lobby'], 60000);
-  await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: 30000, polling: 250 });
+  await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: SOFTWARE ? 90000 : 30000, polling: 250 });
   await A.page.getByRole('button', { name: /Start match/ }).click();
   await Promise.all([waitState(A, ['live']), waitState(B2, ['live'])]);
   log('match 2 live; waiting for kills');
-  const killDeadline = Date.now() + 150000;
+  const killDeadline = Date.now() + (SOFTWARE ? 300000 : 150000);
   let kills = 0;
   while (Date.now() < killDeadline) {
     kills = await A.page.evaluate(() => (window.__unkneel.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0));
     if (kills >= 2) break;
     await A.page.waitForTimeout(3000);
   }
+  // A has scored; wait for B2's own page to count a kill before the shared assert reads it.
+  await B2.page.waitForFunction(() => (window.__unkneel.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0) >= 1, null, { timeout: 60000, polling: 250 }).catch(() => {});
   check(kills >= 1, `match 2: ${kills} kills scored`);
   const feeds = await Promise.all([A, B2].map((p) => p.page.evaluate(() => document.querySelector('.hud-feed')?.innerText?.trim() || '')));
   log('killfeed A:', JSON.stringify(feeds[0].slice(0, 160)), 'B:', JSON.stringify(feeds[1].slice(0, 160)));
@@ -266,7 +272,7 @@ try {
     await fillCallsign(B2, 'BRAVO', true);
     await B2.page.getByRole('button', { name: /Join room/ }).click();
     await waitState(B2, ['lobby'], 300000);
-    await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: 30000, polling: 250 });
+    await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: SOFTWARE ? 90000 : 30000, polling: 250 });
     check(true, `after the restart A hosts room ${code2} and B rejoined it by link`);
     for (const p of [A, B2]) {
       const errs = await errors(p);
