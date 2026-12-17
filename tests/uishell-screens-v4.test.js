@@ -315,3 +315,196 @@ test('Challenges dialog: the daily set row: "All three" and its +1,000 XP under 
     Date.now = realNow;
   }
 });
+
+// -------------------------------------------------------- sign-in dialog ---
+/**
+ * The sign-in dialog on the house DOM. `config` and `status` are mutable: the panel re-reads them
+ * through ctx.game on every paint (and on ACCOUNT_STATUS). Pass `game: null` for no game module at
+ * all, or a whole `game` stub to omit one getter. `connect: false` leaves the panel out of the
+ * document (the shell fading it out).
+ */
+async function withSignin(opts = {}, fn) {
+  const { config = { google: 'g.preview', support: '' }, status = { status: 'guest', error: '' }, connect = true } = opts;
+  const { createSigninPanel } = await import('../client/src/ui/shell/panelSignin.js');
+  const dom = installDom();
+  const events = createEventBus();
+  const sent = [];
+  for (const ev of [EV.UI_SIGN_IN]) events.on(ev, (p) => sent.push([ev, p]));
+  const state = { config, status };
+  const ctx = {
+    events,
+    game: Object.hasOwn(opts, 'game') ? opts.game : { getAccountConfig: () => state.config, getAccountStatus: () => state.status },
+  };
+  const closed = [];
+  const toasts = [];
+  const shell = { closePanel: (byUser) => closed.push(byUser), toast: (text, kind) => toasts.push([text, kind]) };
+  const panel = createSigninPanel(ctx, shell);
+  if (connect) dom.doc.body.append(panel.el);
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    panel.dispose();
+  };
+  const q = (sel) => panel.el.querySelector(sel);
+  try {
+    panel.show();
+    await fn({ dom, panel, q, dialog: q('.sh-dialog'), statusLine: q('.sh-signin__status'), events, sent, closed, toasts, state, dispose });
+  } finally {
+    dispose();
+    dom.restore();
+  }
+}
+
+test('Sign in dialog: what signing in gives, Google\'s own button where set up, and the credential goes out as UI_SIGN_IN', opts, async () => {
+  await withSignin({}, async ({ panel, q, dialog, sent, closed, dom }) => {
+    assert.equal(dialog.getAttribute('aria-label'), 'Sign in with Google');
+    assert.equal(textOf(q('.sh-dialog__title')), 'Sign in with Google');
+    assert.equal(textOf(q('.sh-kicker')), 'Account');
+    assert.match(textOf(q('.sh-dialog__sub')), /^Optional, and free\. Playing as a guest keeps your progress on this browser\.$/);
+    const benefits = q('.sh-signin__benefits').querySelectorAll('li');
+    assert.deepEqual(benefits.map((li) => textOf(li)), [
+      'Keep your level, XP and stats on any device',
+      'Your camos, cards and titles on every device',
+      'Daily and weekly challenges count',
+    ]);
+    for (const li of benefits) assert.ok(li.querySelector('.sh-signin__benefiticon svg.sh-icon path'), 'each benefit has its icon');
+    const button = q('.sh-signin__google .sh-gbtn__fake');
+    assert.ok(button, 'the preview client id draws the lookalike Google button');
+    assert.match(textOf(button), /Sign in with Google$/);
+    assert.equal(textOf(q('.sh-signin__status')), '', 'no status while nothing is happening');
+    assert.equal(dialog.classList.contains('is-busy'), false);
+    assert.equal(q('.sh-signin__status').classList.contains('is-error'), false);
+    panel.hide();
+    assert.ok(panel.el.isConnected, 'hide is a no-op: the shell owns the fade');
+    // A second paint with the same config keeps the same button (never remounts it under the cursor).
+    panel.update();
+    assert.equal(q('.sh-signin__google .sh-gbtn__fake'), button, 'same button on update');
+    // Google's callback: the credential leaves as UI_SIGN_IN.
+    dom.tap(button);
+    assert.deepEqual(sent, [[EV.UI_SIGN_IN, { credential: 'preview.credential' }]]);
+    // The dialog's own close button closes through the shell as a user action.
+    dom.tap(q('.sh-dialog__close'));
+    assert.deepEqual(closed, [true]);
+  });
+});
+
+test('Sign in dialog: ACCOUNT_STATUS paints signing-in and the refusal reason; an error waits while busy, and a missing game says it is waiting for the server', opts, async () => {
+  await withSignin({}, async ({ panel, q, dialog, statusLine, events, state }) => {
+    state.status = { status: 'signing-in', error: '' };
+    events.emit(EV.ACCOUNT_STATUS, { status: 'signing-in', error: '' });
+    assert.ok(dialog.classList.contains('is-busy'));
+    assert.equal(textOf(statusLine), 'Signing in…');
+    assert.equal(statusLine.classList.contains('is-error'), false);
+    // A held error is not shown over an in-flight attempt.
+    state.status = { status: 'signing-in', error: 'The sign-in was refused.' };
+    events.emit(EV.ACCOUNT_STATUS, { status: 'signing-in', error: 'The sign-in was refused.' });
+    assert.equal(textOf(statusLine), 'Signing in…');
+    assert.equal(statusLine.classList.contains('is-error'), false, 'error waits for the attempt to end');
+    // Refusal: the reason replaces "Signing in…" and is marked as an error.
+    state.status = { status: 'guest', error: 'That sign-in expired. Try again.' };
+    events.emit(EV.ACCOUNT_STATUS, { status: 'guest', error: 'That sign-in expired. Try again.' });
+    assert.equal(dialog.classList.contains('is-busy'), false);
+    assert.equal(textOf(statusLine), 'That sign-in expired. Try again.');
+    assert.ok(statusLine.classList.contains('is-error'));
+    // Cleared on the next paint.
+    state.status = { status: 'guest', error: '' };
+    panel.update();
+    assert.equal(textOf(statusLine), '');
+    assert.equal(statusLine.classList.contains('is-error'), false);
+    assert.equal(q('.sh-signin__google .sh-gbtn__fake') !== null, true);
+  });
+  // No game module at all (and no config): the button is off and the line says it is waiting.
+  await withSignin({ game: null }, async ({ q, dialog, statusLine }) => {
+    assert.equal(textOf(q('.sh-signin__google')), 'Sign-in is not set up on this server');
+    assert.equal(textOf(statusLine), 'Waiting for the server.');
+    assert.equal(dialog.classList.contains('is-busy'), false);
+    assert.equal(statusLine.classList.contains('is-error'), false);
+  });
+  // The server's status getter is missing, or returns null: treated as offline, never a throw.
+  await withSignin({ game: { getAccountConfig: () => ({ google: 'g.preview' }) } }, async ({ q, statusLine }) => {
+    assert.ok(q('.sh-signin__google .sh-gbtn__fake'));
+    assert.equal(textOf(statusLine), '');
+  });
+  await withSignin({ game: { getAccountConfig: () => ({ google: 'g.preview' }), getAccountStatus: () => null } }, async ({ q, statusLine }) => {
+    assert.ok(q('.sh-signin__google .sh-gbtn__fake'));
+    assert.equal(textOf(statusLine), '');
+  });
+  // No config getter: same as no config (waiting for the server), even when the status getter exists.
+  await withSignin({ game: { getAccountStatus: () => ({ status: 'guest', error: '' }) } }, async ({ q, statusLine }) => {
+    assert.equal(textOf(q('.sh-signin__google')), 'Sign-in is not set up on this server');
+    assert.equal(textOf(statusLine), 'Waiting for the server.');
+  });
+});
+
+test('Sign in dialog: the Google slot follows the server config: remounts on a different client id, says when sign-in is off, never twice for the same id', opts, async () => {
+  await withSignin({ config: { google: 'one.preview', support: '' } }, async ({ q, events, state, statusLine }) => {
+    const slot = q('.sh-signin__google');
+    const first = slot.querySelector('.sh-gbtn__fake');
+    assert.ok(first);
+    // Repainting with the same id keeps the same button (no remount).
+    events.emit(EV.ACCOUNT_STATUS, { status: 'guest', error: '' });
+    assert.equal(slot.querySelector('.sh-gbtn__fake'), first);
+    // A different client id remounts it once (old button gone).
+    state.config = { google: 'two.preview', support: '' };
+    events.emit(EV.ACCOUNT_STATUS, { status: 'guest', error: '' });
+    const second = slot.querySelector('.sh-gbtn__fake');
+    assert.ok(second && second !== first, 'new button for a new client id');
+    assert.equal(slot.querySelectorAll('.sh-gbtn__fake').length, 1, 'the old one is unmounted');
+    assert.equal(slot.querySelector('.sh-gbtn__note'), null);
+    // Sign-in off (empty google): the note says so, no button.
+    state.config = { google: '', support: '' };
+    events.emit(EV.ACCOUNT_STATUS, { status: 'guest', error: '' });
+    assert.equal(slot.querySelector('.sh-gbtn__fake'), null);
+    const note = slot.querySelector('.sh-gbtn__note');
+    assert.equal(textOf(note), 'Sign-in is not set up on this server');
+    assert.equal(note.classList.contains('is-error'), false);
+    assert.equal(textOf(statusLine), '', 'the server answered; there is nothing to wait for');
+    // Still no config (same empty client id): the note is not remounted and the line waits.
+    state.config = null;
+    events.emit(EV.ACCOUNT_STATUS, { status: 'offline', error: '' });
+    assert.equal(slot.querySelector('.sh-gbtn__note'), note, 'same empty client id: no remount');
+    assert.equal(textOf(statusLine), 'Waiting for the server.');
+    // Back on with another id: the button returns in place of the note.
+    state.config = { google: 'three.preview', support: '' };
+    events.emit(EV.ACCOUNT_STATUS, { status: 'guest', error: '' });
+    assert.equal(slot.querySelector('.sh-gbtn__note'), null);
+    assert.ok(slot.querySelector('.sh-gbtn__fake'));
+    assert.equal(textOf(statusLine), '');
+  });
+});
+
+test('Sign in dialog: only an account PROFILE on a mounted panel closes it and toasts; guests, no profile and a detached panel do nothing', opts, async () => {
+  await withSignin({}, async ({ events, closed, toasts }) => {
+    events.emit(EV.PROFILE, { profile: null });
+    events.emit(EV.PROFILE, { profile: { kind: 'guest', name: 'Vik' } });
+    assert.deepEqual(closed, []);
+    assert.deepEqual(toasts, []);
+    events.emit(EV.PROFILE, { profile: { kind: 'account', name: 'Ann' } });
+    assert.deepEqual(closed, [false], 'the shell closes the panel without taking it as the user\'s close');
+    assert.deepEqual(toasts, [['Signed in as Ann. Your progress is saved.', 'info']]);
+  });
+  // An account PROFILE for a panel already out of the document (the shell faded it) stays quiet.
+  await withSignin({ connect: false }, async ({ panel, events, closed, toasts }) => {
+    assert.equal(panel.el.isConnected, false);
+    events.emit(EV.PROFILE, { profile: { kind: 'account', name: 'Ann' } });
+    assert.deepEqual(closed, []);
+    assert.deepEqual(toasts, []);
+  });
+});
+
+test('Sign in dialog: dispose unsubscribes ACCOUNT_STATUS and PROFILE and unmounts the Google button', opts, async () => {
+  await withSignin({}, async ({ q, events, state, sent, closed, toasts, dispose }) => {
+    assert.ok(q('.sh-signin__google .sh-gbtn__fake'));
+    dispose();
+    assert.equal(q('.sh-signin__google .sh-gbtn__fake'), null, 'button unmounted');
+    assert.equal(q('.sh-signin__google').children.length, 0);
+    state.status = { status: 'signing-in', error: 'Late refusal.' };
+    events.emit(EV.ACCOUNT_STATUS, { status: 'signing-in', error: 'Late refusal.' });
+    assert.equal(textOf(q('.sh-signin__status')), '', 'no repaint after dispose');
+    events.emit(EV.PROFILE, { profile: { kind: 'account', name: 'Ann' } });
+    assert.deepEqual(closed, [], 'no close after dispose');
+    assert.deepEqual(toasts, [], 'no toast after dispose');
+    assert.deepEqual(sent, [], 'UI_SIGN_IN was never emitted');
+  });
+});
