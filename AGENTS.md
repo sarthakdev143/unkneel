@@ -44,10 +44,12 @@ npm run dev               # Vite dev + server
   `gh run view <id> --log-failed`. Local runs are for ONE focused test file at a time
   (`node --test tests/<file>.test.js`, seconds each) while iterating — never the full suite,
   never a second full build, and never a gang of headless Chromes.
-- **Subagent lanes:** at most 3 browser-driving lanes at once locally; every lane server on its
-  own port (never 3000) with a temp `DATA_DIR`, stopped by PID when done. A lane that needs a
-  full-suite/build/browser leg it cannot run cheaply should say so and let CI answer it after
-  the next push, instead of spinning up local infrastructure.
+- **Subagent lanes:** NO local browser QA at all (owner directive, 2026-12-18: headless Chrome
+  gangs cook the dev laptop). Browser verification runs only as CI legs (`tools/*-check.mjs` in
+  the `browser` job matrix, or the dispatch-only `job.yml` on a GitHub runner). A lane that wants
+  a browser flow adds or extends that tool + its matrix row and lets the push prove it; if it
+  cannot, it reports the gap instead of running Chrome locally. Every lane server still gets its
+  own port (never 3000) with a temp `DATA_DIR`, stopped by PID when done.
 - **Lane-count discipline (owner directive, 2026-12-18):** the main session owns a target number
   of active lanes. Count them from the session store (`session_v2` in the OpenCode DB: children of
   this session with `time_busy` set and no `idle_outcome`), never from UI pane counts — ghost
