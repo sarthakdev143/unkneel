@@ -219,7 +219,8 @@ function precompressDist() {
     async closeBundle() {
       // The size test measures the JS and CSS Vite emitted. Brotli-11 of the whole tree does not
       // change those bytes, and it blows the CPU budgets of the other tests when it runs beside them.
-      if (process.env.BREACHLINE_SKIP_PRECOMPRESS === '1') return;
+      // UNKNEEL_SKIP_PRECOMPRESS=1 (or the pre-rename BREACHLINE_SKIP_PRECOMPRESS=1) skips it.
+      if ((process.env.UNKNEEL_SKIP_PRECOMPRESS ?? process.env.BREACHLINE_SKIP_PRECOMPRESS) === '1') return;
       const n = await writePrecompressed(outDir);
       console.log(`[precompress] ${n} files`);
     },

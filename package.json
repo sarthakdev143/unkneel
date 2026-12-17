@@ -1,8 +1,8 @@
 {
-  "name": "breachline",
+  "name": "unkneel",
   "version": "1.0.0",
   "private": true,
-  "description": "BREACHLINE — a browser-based multiplayer tactical first-person shooter",
+  "description": "UNKNEEL — a browser-based multiplayer tactical first-person shooter",
   "type": "module",
   "engines": {
     "node": ">=22.13"

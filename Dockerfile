@@ -1,7 +1,7 @@
-# BREACHLINE: build the client, then run the game server that hosts it.
+# UNKNEEL: build the client, then run the game server that hosts it.
 #
-#   docker build -t breachline .
-#   docker run --rm -p 3000:3000 breachline
+#   docker build -t unkneel .
+#   docker run --rm -p 3000:3000 unkneel
 #
 # Stage 1 builds dist/ with the dev dependencies. Stage 2 carries only what the
 # server needs at run time: Node, the `ws` package, server/, shared/ and dist/.
@@ -24,14 +24,14 @@ COPY server ./server
 RUN npx vite build
 
 FROM ${NODE_IMAGE}
-# BREACHLINE_CONTAINER tells the server its own addresses mean nothing outside:
+# UNKNEEL_CONTAINER tells the server its own addresses mean nothing outside:
 # the log then points at the published port instead of a bridge address.
 # DATA_DIR holds the accounts database and the generated session secret: a volume, so
 # progress outlives the container (mount it, e.g. -v ./data:/app/data).
 ENV NODE_ENV=production \
     PORT=3000 \
     DATA_DIR=/app/data \
-    BREACHLINE_CONTAINER=1
+    UNKNEEL_CONTAINER=1
 WORKDIR /app
 COPY package.json ./
 # `ws` is the server's only runtime dependency and has none of its own; the

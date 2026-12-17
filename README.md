@@ -125,7 +125,7 @@ Open the port (`sudo ufw allow 3000/tcp`) and share `http://<server-ip>:3000`. T
 carries the web page and the game's WebSocket (`/ws`), so there is nothing else to open.
 
 To keep it running after you log out, a systemd unit works well
-(`/etc/systemd/system/breachline.service`):
+(`/etc/systemd/system/unkneel.service`):
 
 ```ini
 [Unit]
@@ -133,15 +133,19 @@ Description=UNKNEEL game server
 After=network.target
 
 [Service]
-WorkingDirectory=/opt/breachline
+WorkingDirectory=/opt/unkneel
 Environment=PORT=3000 NODE_ENV=production
 ExecStart=/usr/bin/node server/index.js
 Restart=on-failure
-User=breachline
+User=unkneel
 
 [Install]
 WantedBy=multi-user.target
 ```
+
+Installs from before the rename have `/etc/systemd/system/breachline.service`, `/opt/breachline`
+and a `breachline` user: either keep those names, or stop and disable the old unit, move the
+folder and rename the user before enabling `unkneel.service`.
 
 #### Behind a reverse proxy, with HTTPS
 
@@ -259,8 +263,8 @@ a WebSocket counts once, however long the match.
 ### Docker
 
 ```sh
-docker build -t breachline .
-docker run --rm -p 3000:3000 breachline
+docker build -t unkneel .
+docker run --rm -p 3000:3000 unkneel
 ```
 
 The image builds the client in one stage and ships only Node, the server, the shared rules and
@@ -272,7 +276,7 @@ Compose:
 
 ```yaml
 services:
-  breachline:
+  unkneel:
     build: .
     ports: ["3000:3000"]
     env_file: .env

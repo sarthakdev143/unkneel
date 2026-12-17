@@ -4,9 +4,10 @@
 // is needed to check that).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inContainer } from '../server/index.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const read = (p) => readFileSync(resolve(ROOT, p), 'utf8');
@@ -64,6 +65,15 @@ test('docker: the runtime stage has a writable DATA_DIR volume owned by node', (
   assert.ok(chown >= 0, 'the data folder is made and given to node');
   assert.ok(user > chown, 'before the image drops to USER node');
   assert.match(runtime, /^VOLUME \["\/app\/data"\]$/m, 'and is a volume');
+  assert.match(runtime, /^\s*UNKNEEL_CONTAINER=1$/m, 'the image marks itself a container with the new name');
   assert.ok(ignored('data/breachline.db', ignoreRules()), 'a local data/ folder never enters the build context');
   assert.ok(ignored('data/unkneel.db', ignoreRules()), 'and neither does the renamed database');
+});
+
+test('container detection: UNKNEEL_CONTAINER, and the pre-rename BREACHLINE_CONTAINER as fallback', () => {
+  assert.equal(inContainer({ UNKNEEL_CONTAINER: '1' }), true);
+  assert.equal(inContainer({ BREACHLINE_CONTAINER: '1' }), true);
+  if (!existsSync('/.dockerenv') && !existsSync('/run/.containerenv')) {
+    assert.equal(inContainer({ UNKNEEL_CONTAINER: '0', BREACHLINE_CONTAINER: '1' }), false, 'the new name wins when it is set');
+  }
 });

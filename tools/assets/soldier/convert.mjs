@@ -1,4 +1,4 @@
-// Bind the baked soldier LODs to BREACHLINE's 24-bone skeleton and write the runtime asset.
+// Bind the baked soldier LODs to UNKNEEL's 24-bone skeleton and write the runtime asset.
 // node convert.mjs <lod0.glb> <lod1.glb> <outDir>
 //
 // The vertices stay in the source's bind pose (an A-pose, turned to face -Z like our rig). Each of

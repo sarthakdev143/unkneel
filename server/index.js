@@ -43,9 +43,12 @@ function lanAddresses() {
   return out;
 }
 
-/** Inside a container the interfaces and the port are the container's own: nobody outside can use them. */
-function inContainer() {
-  return process.env.BREACHLINE_CONTAINER === '1' || existsSync('/.dockerenv') || existsSync('/run/.containerenv');
+/**
+ * Inside a container the interfaces and the port are the container's own: nobody outside can use them.
+ * UNKNEEL_CONTAINER=1, or the pre-rename BREACHLINE_CONTAINER=1, says so explicitly.
+ */
+export function inContainer(env = process.env) {
+  return (env.UNKNEEL_CONTAINER ?? env.BREACHLINE_CONTAINER) === '1' || existsSync('/.dockerenv') || existsSync('/run/.containerenv');
 }
 
 /**

@@ -4,7 +4,7 @@ Read this before touching the code. It is the guide for every coding agent (Open
 
 ## What this is
 
-**UNKNEEL** (formerly BREACHLINE: some package names, storage keys and comments still say so) is a browser multiplayer tactical FPS. Modes are TDM and FFA, up to 12 players, with bots.
+**UNKNEEL** (formerly BREACHLINE: some storage keys, comments and data-file names still say so) is a browser multiplayer tactical FPS. Modes are TDM and FFA, up to 12 players, with bots.
 
 - **Client:** three.js r187 with a vanilla DOM UI, built by Vite.
 - **Server:** an authoritative Node WebSocket server (`ws`).

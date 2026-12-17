@@ -41,7 +41,7 @@ function viteBuild(outDir) {
       '--logLevel', 'warn',
     ], {
       cwd: ROOT,
-      env: { ...process.env, BREACHLINE_SKIP_PRECOMPRESS: '1' },
+      env: { ...process.env, UNKNEEL_SKIP_PRECOMPRESS: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let out = '';

@@ -1,4 +1,4 @@
-// BREACHLINE shared constants. Imported by the server (Node) and the client
+// UNKNEEL shared constants. Imported by the server (Node) and the client
 // (browser): no DOM, no three.js, no Node APIs in this file.
 // Units everywhere: metres, seconds, radians (unless a name ends in _MS or _DEG).
 
