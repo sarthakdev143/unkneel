@@ -50,7 +50,6 @@ const distDir = resolve(arg('dist', join(root, 'dist')));
 const quality = arg('quality', 'low');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const { startServer } = await import('../server/index.js');
 const { ZONE, SPAWN_SWAP_MS, RESPAWN_HOLD_MAX, BUTTON } = await import('../shared/constants.js');
 const { WEAPONS } = await import('../shared/weapons.js');
 const { swapBlendVerdict } = await import('./swapVerdict.mjs');
