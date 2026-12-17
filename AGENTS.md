@@ -18,6 +18,7 @@ Read this before touching the code. It is the guide for every coding agent (Open
 |---|---|
 | `shared/` | The sim (`shared/sim/*`), constants, weapons, maps (built by code in `shared/maps/*.js`), protocol, events, progression, types |
 | `server/` | Rooms, matches, bots, combat, accounts (`server/accounts/*`), static file serving, rate limits |
+| `fps-server/` | Alternative Cloudflare Workers + Durable Objects host (not the production path): one `GameRoom` DO per `?room=` (default `main`) runs `server/` + `shared/` unchanged and serves `../dist` from Static Assets; copies `server/static.js`'s security headers onto HTML only (`src/index.js`, drift-tested); `PVS_CULL = "1"` via `[vars]`; `process.env` in the DO needs the `nodejs_compat_populate_process_env` flag (keep the flag; bump the date only if wrangler rejects it); accounts-less by design (`/api/*` 404, degraded guests); deploy = `npm run build` then `npx wrangler deploy` in `fps-server/` (assets are a deploy-time snapshot, so redeploy after every client ship) |
 | `client/src/` | The app shell (`app.js`) and its parts: game (prediction, camera rig, stage), render (engine, post chain, scope lens), entities (soldiers), view (first-person viewmodel), audio, fx, ui (`ui/hud` = in-match HUD, `ui/shell` = menus, lobby and post-match) |
 | `client/dev/viewer.html` | The asset and UI viewer. Use `?asset=ui:lobby`, `ui:postmatch` and so on, or the HUD scenes, to see screens without a server |
 | `docs/CONTRACT.md` | **The spec, and it is authoritative.** Behaviour, the wire format, events and budgets all live here |
@@ -122,6 +123,7 @@ Useful URLs on a running build:
     - A watchdog redeploys the path when the public address stops answering while the local server is healthy; the tunnel connector itself is a Windows service (`cloudflared service install`).
     - The server runs with `TRUST_PROXY=1 PROXY_HOPS=2`.
     - **The public server on port 3000 runs from its own worktree, `../unkneel-live`, pinned to `main`**, with `DATA_DIR` pointing at this checkout's `data/`. Never use port 3000 yourself, never kill node processes you did not start (stop yours by PID), and never restart the public server from your branch.
+    - `fps-server/` (Workers + Durable Objects, repo map) is a separate alternative host and is not wired into this named-tunnel deployment: the live path is still the Node server on the PC.
 - **UI direction, chosen by the owner:** **cinematic minimal** (concept 2 in `../unkneel-art/ui-concepts/direction-2/`).
   - Full-bleed AI key-art plates (`client/public/art/*`, `client/public/keyart/*`).
   - Type: the Archivo system (2026-11-20, CONTRACT 10.2): condensed 600 capitals for titles, items and labels, sentences at the normal width, four sizes a screen; only PAUSED stays thin.
