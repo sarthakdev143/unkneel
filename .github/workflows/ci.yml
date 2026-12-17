@@ -259,9 +259,10 @@ jobs:
           # a hit and the window's end each close the board, and a respawn held to its cap. Headless by
           # default on its own in-process server on 3187 (accounts off: nothing under data/ is opened); a
           # lock headless Chrome refuses is printed as skipped-in-headless, never counted as a pass.
+          # --slow 3: software-GL frames cost seconds, and both sub-second budgets are frame-quantized.
           - check: spawnswap
             group: spawnswap
-            run: node tools/spawn-swap-check.mjs --port 3187 --out ci-out/spawnswap --chrome "$CHROME"
+            run: node tools/spawn-swap-check.mjs --port 3187 --out ci-out/spawnswap --chrome "$CHROME" --slow 3
     name: browser (${{ matrix.check }})
     defaults:
       run:

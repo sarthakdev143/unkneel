@@ -19,9 +19,11 @@
 //           is up, and the prompt shows beside it
 // Out (--out, default .shots/spawn-swap): screenshots and summary.json.
 //   npx vite build && node tools/spawn-swap-check.mjs [--port 3187] [--dist dist] [--out <dir>] [--quality low]
-//        [--headed] [--chrome <exe>]
+//        [--headed] [--chrome <exe>] [--slow 3]
 // Headless by default (tools/lib/chrome.mjs picks the Chrome and its WebGL; UNKNEEL_GL=swiftshader on a
 // runner; --headed opens a visible window). Never port 3000 (the live game) or 3100 (the owner's preview).
+// --slow N (software WebGL only): multiplies the two frame-quantized sub-second budgets (the board's close
+// gap, the pick's server wait); software frames can be a second apart (ci.yml: --slow 3).
 // Accounts off (bootToolServer's default): nothing under data/ is opened. When headless Chrome refuses the
 // pointer lock, the input layer's dev override drives play and the lock-only assertions are printed as
 // "INFO skipped-in-headless ..." (never counted as passes). About a minute.
@@ -36,6 +38,14 @@ import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
 const arg = (name, def) => flag(args, name, def);
+/** A slow machine (software WebGL on a runner): the frame-quantized budgets, times this. */
+const SLOW = Number(arg('slow', '1')) || 1;
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+// At SwiftShader's ~1 fps the board's close is frame-driven (index.js syncSwapBoard from update), so the gap
+// from hit to close is quantized to one frame interval (~1 s), and the pick's check waits on the same main
+// thread: both sub-second budgets grow with --slow on software WebGL only. The runout's +1500 wait is extra slack.
+const CLOSE_MS = SOFTWARE ? 100 * SLOW : 100;
+const SERVER_MS = SOFTWARE ? 1000 * SLOW : 1000;
 const HEADED = args.includes('--headed');
 const HEADLESS = !HEADED;
 const VIEW = { width: 1280, height: 720 };
@@ -293,7 +303,8 @@ try {
   console.log(`long tasks around the pick (start ms after the click, duration ms): ${JSON.stringify(probe.long)}`);
   st = await page$.state();
   await shot('swap-4-in-hands');
-  const pickCore = human.state.weapons[0] === 'longbow' && st.weapons?.[0] === 'longbow' && !st.panel && !st.resume && serverMs < 1000;
+  // --slow on software WebGL: the click is picked up on the main thread, a frame apart.
+  const pickCore = human.state.weapons[0] === 'longbow' && st.weapons?.[0] === 'longbow' && !st.panel && !st.resume && serverMs < SERVER_MS;
   const pickDetail = {
     server: [...human.state.weapons], page: st.weapons, panel: st.panel, locked: st.locked, resume: st.resume, mode: st.mode, ms: inHands, serverMs, swapLeft: st.swap, chip: st.chip,
   };
@@ -432,7 +443,8 @@ try {
     await shot('blind-1-hit-closes-board');
     // Headless without a lock: the override recaptures play only when the game emits ui:pointerlock, so mode 'game' is the asked-back state.
     const blindInPlay = blind.locked || blind.resume || (headlessOverride && blind.mode === 'game');
-    check('a hit in the window closes the board at once; the pointer is asked back (or CLICK TO RESUME)', human.state.alive && human.state.health === 70 && blind.panel === null && blindInPlay && gap >= 0 && gap < 100, {
+    // The close is frame-driven (shell update -> syncSwapBoard): one software frame can be ~1 s, hence --slow.
+    check('a hit in the window closes the board at once; the pointer is asked back (or CLICK TO RESUME)', human.state.alive && human.state.health === 70 && blind.panel === null && blindInPlay && gap >= 0 && gap < CLOSE_MS, {
       panel: blind.panel, locked: blind.locked, resume: blind.resume, mode: blind.mode, msFromHitToClose: gap, hp: human.state.health,
     });
     await takePointer();
