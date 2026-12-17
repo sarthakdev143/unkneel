@@ -9,7 +9,8 @@
 // kills of the player are made through the server's own killPlayer (the same path as a shot's).
 //   npx vite build && node tools/progression-check.mjs [--port 3291] [--size 1280x720|907x510]
 //     [--shots <dir>] [--video <dir>] [--chrome <chrome.exe>] [--headed] [--slow 3]   (--video needs ffmpeg)
-// CHROME and UNKNEEL_GL=swiftshader (tools/lib/chrome.mjs) as on a CI runner; --slow multiplies the short waits.
+// CHROME and UNKNEEL_GL=swiftshader (tools/lib/chrome.mjs) as on a CI runner; --slow multiplies the short waits, and
+// on software WebGL the two gates the frame cost quantizes (the holds and the no-frame stall).
 // --preview <clip.mp4>: the owner's preview instead of the film: the kill that levels up with the stamp in and
 // out, cut to the Debrief (XP fill, LEVEL UP, the reveal, EQUIP to Equipped), at the page's real frame timing,
 // with the sounds the engine started mixed in at their moments (tools/lib/previewClip.mjs).
@@ -47,6 +48,14 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 /** A slow machine (software WebGL on a runner): the short waits, times this. */
 const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
+// Software WebGL (a GPU-less runner): tools/lib/chrome.mjs's glArgs() then draws through SwiftShader, whose frames
+// cost seconds (ci.yml: --slow 3 for it). The same test glArgs() makes, not glChosen(): only SwiftShader is slow.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+// A hold is read off the page's frame clock at the frame that saw the class change, so it is quantized to that
+// frame: ±200 ms at 60 fps, but a software frame is most of a second, so the window grows with --slow (±600 ms at 3).
+const HELD_MS = SOFTWARE ? 200 * SLOW : 200;
+// The longest gap between frames that is still a run and not a starved one: a software frame is already ~700 ms.
+const STALL_MS = SOFTWARE ? 700 * SLOW : 700;
 const tag = `${W}x${H}`;
 for (const dir of [SHOTS, VIDEO]) if (dir) mkdirSync(dir, { recursive: true });
 
@@ -329,14 +338,14 @@ try {
   // How long each held the lane, in the page's own frame time: the stamp 1.5 s, the challenge 2.4 s, the set 3.2 s.
   const iSetOut = log.findIndex((e, i) => i > iSet && /hud-ptoast/.test(e.cls) && /is-set/.test(e.cls) && !/is-active/.test(e.cls));
   const held = [log[iStampOut].frame - log[iStamp].frame, log[iSet].frame - log[iDone].frame, iSetOut > 0 ? log[iSetOut].frame - log[iSet].frame : -1].map(Math.round);
-  check('HUD: the stamp, the challenge and the set each hold the lane their time', Math.abs(held[0] - 1500) < 200 && Math.abs(held[1] - 2400) < 200 && Math.abs(held[2] - 3200) < 200, `${held.join(' / ')} ms`);
+  check('HUD: the stamp, the challenge and the set each hold the lane their time', Math.abs(held[0] - 1500) < HELD_MS && Math.abs(held[1] - 2400) < HELD_MS && Math.abs(held[2] - 3200) < HELD_MS, `${held.join(' / ')} ms, ±${HELD_MS}`);
   // The stills: the frame the screencast drew half a second into each (its entrance done), whatever this script's lag.
   if (rec && PREVIEW) rec.preview.segs.push([log[iStamp].pt - 1300, log[iStampOut].pt + 450]);
   rec?.still('levelup', log[iStamp].wall + 500);
   rec?.still('challenge', log[iDone].wall + 500);
   rec?.still('daily-set', log[iSet].wall + 600);
   const stall = await page.evaluate(() => window.__stall);
-  if (stall > 700) invalid(`the page made no frame for ${Math.round(stall)} ms during the lane: a starved run, not evidence`);
+  if (stall > STALL_MS) invalid(`the page made no frame for ${Math.round(stall)} ms during the lane: a starved run, not evidence`);
   clearInterval(heal);
 
   // ------------------------------------------------------------ the Debrief ---
@@ -398,7 +407,7 @@ try {
   if (diag) {
     console.log(`  steps:\n    ${diag.steps.join('\n    ')}`);
     console.log(`  lane log: ${JSON.stringify(diag.lane)}`);
-    if (diag.stall > 700) {
+    if (diag.stall > STALL_MS) {
       console.log(`INVALID  the page made no frame for ${Math.round(diag.stall)} ms: a starved run, not evidence`);
       process.exitCode = 2;
     }
