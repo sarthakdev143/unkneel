@@ -91,6 +91,8 @@ export function createPortal(params = {}, env = {}) {
   let pokiLoadingFinished = false;
   let lastAdAt = -Infinity;
   const crazy = name === 'crazygames';
+  /** Portals that prohibit player text chat (9.14): CrazyGames via its filter/disableChat, Poki always off. */
+  const chatOff = crazy || name === 'poki';
   /** CrazyGames' happytime: said once when a match's play starts, until the next match loads. */
   let happySent = false;
   /** When gameplayStart / gameplayStop last reached CrazyGames (now()), and the call held meanwhile. */
@@ -339,9 +341,9 @@ export function createPortal(params = {}, env = {}) {
     roomJoined: (roomCode, joinable = true) => (ext ? ext.roomJoined(roomCode, joinable) : Promise.resolve()),
     roomLeft: () => (ext ? ext.roomLeft() : Promise.resolve()),
     /** chat: player chat shown and sent; muteAudio: the platform asks for silence. */
-    getSettings: () => (ext ? ext.getSettings() : { chat: !crazy, muteAudio: false }),
-    /** CrazyGames: only with its filter in, and not while the player turned chat off there. */
-    chatEnabled: () => (ext ? ext.chatEnabled() : !crazy),
+    getSettings: () => (ext ? ext.getSettings() : { chat: !chatOff, muteAudio: false }),
+    /** CrazyGames: only with its filter in, and not while the player turned chat off there; Poki: never. */
+    chatEnabled: () => (ext ? ext.chatEnabled() : !chatOff),
     /** Chat and callsigns as a CrazyGames page shows them (profanity masked); elsewhere unchanged. */
     filterText: (text) => (ext ? ext.filterText(text) : text),
     onSettingsChange: (fn) => on('settings', fn),

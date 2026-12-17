@@ -407,6 +407,7 @@ export function createApp(options = {}) {
     if (!portal.name) return;
     const canPlay =
       state === 'live' &&
+      !doc.hidden &&
       !portalDead &&
       !ctx.shell?.isBlocking?.() &&
       (portal.name !== 'poki' || portalHasInput);
@@ -647,6 +648,7 @@ export function createApp(options = {}) {
   function wireStateMachine() {
     events.on(EV.APP_STATE, syncPortalGameplay);
     events.on(EV.UI_PANEL_CHANGED, syncPortalGameplay);
+    events.on(EV.VISIBILITY, syncPortalGameplay);
     events.on(EV.POINTER_LOCK, (p) => {
       if (p?.locked) portalHasInput = true;
       syncPortalGameplay();

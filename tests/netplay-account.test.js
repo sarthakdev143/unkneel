@@ -127,13 +127,15 @@ test('account: a level message (the live level, 6.7) emits LEVEL_UP with the lev
   assert.deepEqual(a.of(EV.CHALLENGE_TICK).at(-1), { setComplete: true });
 });
 
-test('account on CrazyGames (9.14): no Google sign-in and no donation link; the normal site keeps both', () => {
+test('account on CrazyGames or Poki (9.14): no Google sign-in and no donation link; the normal site keeps both', () => {
   const full = { google: 'client.apps.googleusercontent.com', dev: false, support: 'https://buymeacoffee.com/unkneel' };
-  const cg = setup({ config: full });
-  cg.g.ctx.portal = { name: 'crazygames' };
-  cg.open();
-  assert.deepEqual(cg.account.getAccountConfig(), { google: '', dev: false, support: '' }, 'CrazyGames allows only its own login and its own monetization');
-  assert.equal(cg.account.getAccountStatus().status, 'guest', 'a guest still plays, progress kept by the guest token');
+  for (const name of ['crazygames', 'poki']) {
+    const p = setup({ config: full });
+    p.g.ctx.portal = { name };
+    p.open();
+    assert.deepEqual(p.account.getAccountConfig(), { google: '', dev: false, support: '' }, `${name}: only its own login and its own monetization`);
+    assert.equal(p.account.getAccountStatus().status, 'guest', 'a guest still plays, progress kept by the guest token');
+  }
 
   const site = setup({ config: full });
   site.g.ctx.portal = { name: null };

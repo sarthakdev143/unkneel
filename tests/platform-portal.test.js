@@ -122,12 +122,18 @@ test('app restores audio, input, and UI interactivity after an ad', async (t) =>
     clientWidth: 1280,
     clientHeight: 720,
   });
+  const docHandlers = new Map();
   const doc = Object.assign(h.env.document, {
     hidden: false,
     pointerLockElement: null,
     exitPointerLock() {},
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, fn) {
+      if (!docHandlers.has(type)) docHandlers.set(type, new Set());
+      docHandlers.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      docHandlers.get(type)?.delete(fn);
+    },
     getElementById(id) {
       if (!elements.has(id)) elements.set(id, element());
       return elements.get(id);
@@ -245,6 +251,22 @@ test('app restores audio, input, and UI interactivity after an ad', async (t) =>
   assert.equal(app.ctx.dom.app.inert, false);
   assert.equal(app.ctx.input.getMode(), 'game');
   assert.equal(app.ctx.input.getButtons(), 0, 'input held during the ad is discarded');
+  // A hidden tab is an interruption (9.14): gameplay stops; visible again resumes.
+  const fireDoc = (type) => {
+    for (const fn of docHandlers.get(type) || []) fn({ target: doc });
+  };
+  h.state.now += 2000;
+  const stops = h.state.calls.filter((call) => call === 'gameplayStop').length;
+  doc.hidden = true;
+  fireDoc('visibilitychange');
+  await Promise.resolve();
+  assert.equal(h.state.calls.filter((call) => call === 'gameplayStop').length, stops + 1, 'hidden tab: gameplayStop');
+  h.state.now += 2000;
+  const starts = h.state.calls.filter((call) => call === 'gameplayStart').length;
+  doc.hidden = false;
+  fireDoc('visibilitychange');
+  await Promise.resolve();
+  assert.equal(h.state.calls.filter((call) => call === 'gameplayStart').length, starts + 1, 'visible again: gameplayStart');
   app.dispose();
 });
 
@@ -687,6 +709,33 @@ test('CrazyGames settings: chat and the platform mute follow the SDK and its cha
   assert.deepEqual(plain.getSettings(), { chat: true, muteAudio: false }, 'the normal site: chat on, never muted');
   assert.equal(plain.chatEnabled(), true);
   assert.equal(plain.filterText('fuck'), 'fuck', 'and its text untouched');
+});
+
+test('Poki (9.14): player chat is off framed or not; CrazyGames and the normal site keep their rules', async (t) => {
+  const page = (framed) => {
+    const win = { location: { ancestorOrigins: framed ? ['https://www.poki.com'] : [] }, document: { referrer: '' } };
+    win.self = win;
+    win.top = framed ? {} : win;
+    return win;
+  };
+  for (const framed of [true, false]) {
+    const h = harness(t);
+    const win = page(framed);
+    win.PokiSDK = pokiSdk(h.state.calls).PokiSDK;
+    const portal = createPortal({ portal: 'poki' }, { ...h.env, window: win });
+    assert.equal(portal.framed, framed);
+    await portal.init();
+    assert.equal(portal.chatEnabled(), false, `Poki framed=${framed}: no player chat`);
+    assert.deepEqual(portal.getSettings(), { chat: false, muteAudio: false }, `Poki framed=${framed}: chat off`);
+  }
+
+  const crazy = createPortal({ portal: 'crazygames' }, harness(t).env);
+  assert.equal(crazy.chatEnabled(), false, 'CrazyGames unchanged: chat waits for its chunk');
+  assert.deepEqual(crazy.getSettings(), { chat: false, muteAudio: false });
+
+  const plain = createPortal({}, harness(t).env);
+  assert.equal(plain.chatEnabled(), true, 'the normal site unchanged: chat on');
+  assert.deepEqual(plain.getSettings(), { chat: true, muteAudio: false });
 });
 
 test('CrazyGames text filter: in the CrazyGames chunk; until it is installed player chat is held back', async (t) => {

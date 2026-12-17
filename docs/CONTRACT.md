@@ -8516,8 +8516,8 @@ inviteRoomFromUrl() -> string | null
 prepareInviteLink(roomCode) -> Promise<string|null> // Poki's shareableURL is asynchronous
 install(mod, ctx) -> extension | null              // CrazyGames only, once: platform/crazygames.js
 roomJoined(roomCode, joinable = true) ; roomLeft()  // CrazyGames room presence, throttle-safe
-getSettings() -> {chat: boolean, muteAudio: boolean} // elsewhere {chat: true, muteAudio: false}
-chatEnabled() -> boolean ; filterText(text) -> string
+getSettings() -> {chat: boolean, muteAudio: boolean} // no portal {chat: true, muteAudio: false}; Poki always {chat: false, muteAudio: false}; CrazyGames follows the installed chunk's settings (disableChat)
+chatEnabled() -> boolean // Poki always false; CrazyGames only after its chunk installs and not while disableChat ; filterText(text) -> string
 onSettingsChange(fn) ; onJoinRoom(fn) ; onUsernameChange(fn) -> unsubscribe
 instantMultiplayer() -> boolean ; username() -> Promise<string|null>
 plainLaunch() -> Promise<string|null> // CrazyGames, once the SDK has answered (or failed to load): a plain launch (no
@@ -8529,6 +8529,14 @@ plainLaunch() -> Promise<string|null> // CrazyGames, once the SDK has answered (
 The CrazyGames adapter uses HTML5 SDK v3. Poki uses the HTML5 SDK. Platform submission constraints
 and current testing links are in `docs/PORTALS.md`; `tools/portal-qa.mjs` runs the build in a
 CrazyGames-like frame against a mock SDK that throttles as the real one does.
+
+**Poki** (`?portal=poki`): player text chat is off on every Poki page, framed or not
+(`chatEnabled()` false, `getSettings().chat` false): `S2C.CHAT` player lines are dropped (system
+lines stay), `UI_CHAT_SEND` sends nothing, the HUD chat field never opens and the lobby chat
+section is hidden. No Google sign-in and no donation link (`account.js` blanks `google` and
+`support`, as on CrazyGames). The game still owns fullscreen (Poki provides none). A hidden tab
+(`EV.VISIBILITY` hidden) counts as an interruption on both portals: `gameplayStop` is sent;
+visible again resumes `gameplayStart` if play is still live (and, on Poki, input was already given).
 
 ---
 
