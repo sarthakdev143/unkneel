@@ -499,3 +499,39 @@ test('debrief progression: a daily done in the match gets one line at rest ("Dai
     assert.equal(setCompletes, base, 'the set line: none either');
   });
 });
+
+// The column's scroll (v3.css, CONTRACT 9.12) is this screen's own code: below 1000 px wide the screen
+// is one scrolling column, so the report a door opens and the focused control stand inside it, 48 clear
+// of its edges, by scrollTop alone (scrollIntoView could move the page layers); a screen that does not
+// scroll stays put (a laptop: everything is on the screen).
+test('debrief column: SCOREBOARD brings the report in from its top; the focused control keeps itself in view; a screen that does not scroll stays put', opts, async () => {
+  await withPost({}, ({ q, dom, run, screen }) => {
+    run(3000);
+    const col = screen.el;
+    col.scrollHeight = 900;
+    col.clientHeight = 400;
+    col.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 400, width: 800, height: 400 });
+    const report = q('.sh-post__report');
+    report.getBoundingClientRect = () => ({ left: 0, top: 700, right: 400, bottom: 900, width: 400, height: 200 });
+    const leave = q('.sh-post__leave');
+    leave.getBoundingClientRect = () => ({ left: 0, top: 500, right: 200, bottom: 530, width: 200, height: 30 });
+    const saved = globalThis.getComputedStyle;
+    globalThis.getComputedStyle = () => ({ overflowY: 'auto' });
+    try {
+      dom.tap(q('.sh-post__boardbtn'));
+      assert.equal(col.scrollTop, 652, '700 up to the 48 gutter under a 400 px window');
+      leave.focus();
+      assert.equal(col.scrollTop, 830, '530 down to the 48 gutter above its foot');
+      globalThis.getComputedStyle = () => ({ overflowY: 'visible' });
+      q('.sh-post__boardbtn').focus();
+      assert.equal(col.scrollTop, 830, 'a screen that does not scroll on its own: nothing moves');
+      col.scrollHeight = 400;
+      globalThis.getComputedStyle = () => ({ overflowY: 'auto' });
+      q('.sh-post__again').focus();
+      assert.equal(col.scrollTop, 830, 'nor one whose content fits');
+    } finally {
+      if (saved === undefined) delete globalThis.getComputedStyle;
+      else globalThis.getComputedStyle = saved;
+    }
+  });
+});
