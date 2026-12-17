@@ -524,12 +524,41 @@
   --edge: var(--sh-v-ink);
 }
 
-/* The gun, on the panel's own stage, fitted to this box. */
+/* The gun, on the panel's own stage, fitted to this box. A drag on it turns the gun (previewDrag.js):
+   the stage takes the pointer with a grab cursor, while touch-action keeps vertical page scroll. */
 .sh-arsenal__stage {
   position: relative;
   min-width: 0;
   min-height: 0;
+  pointer-events: auto;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+}
+.sh-arsenal__stage.is-dragging {
+  cursor: grabbing;
+}
+.sh-arsenal__stage.is-empty {
   pointer-events: none;
+  cursor: default;
+}
+.sh-arsenal__hint {
+  position: absolute;
+  right: calc(10 * var(--u));
+  bottom: calc(6 * var(--u));
+  pointer-events: none;
+  font-family: var(--bl-font-display);
+  font-stretch: var(--bl-width-item);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  letter-spacing: var(--bl-track-label);
+  line-height: var(--bl-leading-line);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sh-v-ink-3);
+}
+.sh-arsenal__stage.is-empty .sh-arsenal__hint {
+  display: none;
 }
 .sh-arsenal__stage canvas {
   position: absolute;

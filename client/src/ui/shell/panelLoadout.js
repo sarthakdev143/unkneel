@@ -154,7 +154,7 @@ export function createLoadoutPanel(ctx, shell) {
   ]);
   const info = h('div.sh-arsenal__info', { 'aria-live': 'polite' }, [nameEl, classEl, barsEl, gearNote, details, detailsBtn]);
   const unavailable = h('p.sh-v3__note.sh-arsenal__unavailable', { text: 'The 3D preview did not load. Everything else works.' });
-  const viewport = h('div.sh-arsenal__stage', null, [unavailable]);
+  const viewport = h('div.sh-arsenal__stage', null, [h('span.sh-arsenal__hint', { text: 'Drag to rotate' }), unavailable]);
   const stage = createStageHost({
     host: viewport,
     load: () => import('./previewStage.js'),

@@ -522,6 +522,37 @@ test('arsenal: a change made elsewhere (the server, another slot) relights the c
   });
 });
 
+test('arsenal preview: the stage is draggable with a quiet "Drag to rotate" hint, a grab cursor and touch-action pan-y; an empty stage takes no pointer', opts, async () => {
+  await withBoard({}, async ({ q }) => {
+    const stage = q('.sh-arsenal__stage');
+    const hint = stage.querySelector('.sh-arsenal__hint');
+    assert.ok(hint, 'the hint lives inside the stage');
+    assert.equal(textOf(hint), 'Drag to rotate');
+  });
+  const sheet = css('client/src/ui/shell/loadout.css');
+  const rule = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = sheet.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+    assert.ok(m, `${selector} rule`);
+    return m[1];
+  };
+  const stage = rule('.sh-arsenal__stage');
+  assert.match(stage, /pointer-events:\s*auto/, 'the stage receives the pointer');
+  assert.match(stage, /touch-action:\s*pan-y/, 'a touch drag keeps vertical page scroll');
+  assert.match(stage, /cursor:\s*grab/);
+  assert.match(stage, /user-select:\s*none/);
+  assert.match(rule('.sh-arsenal__stage.is-dragging'), /cursor:\s*grabbing/);
+  const empty = rule('.sh-arsenal__stage.is-empty');
+  assert.match(empty, /pointer-events:\s*none/);
+  assert.match(empty, /cursor:\s*default/);
+  const hint = rule('.sh-arsenal__hint');
+  assert.match(hint, /pointer-events:\s*none/);
+  assert.match(hint, /font-size:\s*var\(--bl-size-label\)/, 'existing label type token');
+  assert.match(hint, /color:\s*var\(--sh-v-ink-3\)/, 'existing quiet ink');
+  assert.doesNotMatch(hint, /--sh-v-accent|--bl-color-accent|--bl-color-cta|font-size:\s*\d|border-radius|backdrop-filter/);
+  assert.match(rule('.sh-arsenal__stage.is-empty .sh-arsenal__hint'), /display:\s*none/);
+});
+
 test('arsenal sheet: no plates, no glass, square corners; four type sizes; motion is transform and opacity only; phone layouts', () => {
   const sheet = css('client/src/ui/shell/loadout.css');
   assert.doesNotMatch(sheet, /backdrop-filter/);

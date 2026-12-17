@@ -16,6 +16,7 @@
 
 import * as THREE from 'three';
 import { createFrameGate } from './model.js';
+import { attachDrag } from './previewDrag.js';
 import { ELEVATION, BASE_YAW, addStudioLights, studioEnvironment, placeOnStage, stageFitDistance } from '../../render/studio.js';
 
 // The arsenal card bake (client/dev/arsenal.js) takes the studio helpers from here.
@@ -93,6 +94,18 @@ export function createPreviewStage(host, opts = {}) {
   }
 
   host.prepend(canvas);
+  let dragging = false;
+  const drag = attachDrag(host, {
+    add(rad) {
+      angle += rad;
+      gate.invalidate();
+    },
+    onActive(on) {
+      dragging = on;
+      host.classList.toggle('is-dragging', on);
+    },
+    enabled: () => !lost && !!object,
+  });
 
   return {
     /** @param {THREE.Object3D|null} next */
@@ -127,13 +140,13 @@ export function createPreviewStage(host, opts = {}) {
     /** @param {number} dt seconds @param {number} spin rad/s */
     render(dt, spin) {
       if (lost || !object || ready !== object || !canvas.isConnected) return;
-      angle += spin * dt;
+      if (!dragging) angle += spin * dt;
       if (!sized || !observer) {
         resize();
         sized = true;
       }
       if (width < 4 || height < 4) return;
-      if (!gate.tick(dt, spin > 0)) return;
+      if (!gate.tick(dt, spin > 0 && !dragging)) return;
       const aspect = width / height;
       const dist = stageFitDistance(extent, aspect, camera.fov);
       camera.aspect = aspect;
@@ -146,6 +159,7 @@ export function createPreviewStage(host, opts = {}) {
       renderer.render(scene, camera);
     },
     dispose() {
+      drag.detach();
       if (object) holder.remove(object);
       object = null;
       observer?.disconnect();
