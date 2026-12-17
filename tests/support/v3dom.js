@@ -283,6 +283,10 @@ export function installDom(opts = {}) {
         dispatch(node, 'blur', {}, false);
         dispatch(node, 'focusout', { relatedTarget: null }, true);
       },
+      /** A pointer capture (a shell press handler captures the pointer when it can). */
+      setPointerCapture(id) {
+        node.captured = id;
+      },
       /** A script's click (pad A: core/input.js), untrusted, detail 0. */
       click() {
         if (node.disabled) return;

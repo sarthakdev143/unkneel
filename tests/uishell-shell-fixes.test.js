@@ -56,95 +56,12 @@ test('home menu (v4): the challenges are a dialog of their own; a long name give
 // (UX journey B6: the clear x now shows on the hovered or focused row and always on touch;
 // tests/uishell-ux-b.test.js pins that. Hover-free it is still reachable by keyboard: a focused row shows it.)
 
-function listeners() {
-  const map = new Map();
-  return {
-    addEventListener(type, fn, options) {
-      if (!map.has(type)) map.set(type, []);
-      map.get(type).push(fn);
-      void options;
-    },
-    removeEventListener(type, fn) {
-      map.set(type, (map.get(type) || []).filter((f) => f !== fn));
-    },
-    fire(type, event = {}) {
-      const e = { type, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; }, stopPropagation() {}, ...event };
-      for (const fn of [...(map.get(type) || [])]) fn(e);
-      return e;
-    },
-  };
-}
-
-function element(tag) {
-  const classes = new Set();
-  const el = {
-    tagName: String(tag).toUpperCase(),
-    children: [],
-    dataset: {},
-    attributes: {},
-    textContent: '',
-    value: '',
-    title: '',
-    disabled: false,
-    isConnected: true,
-    scrollHeight: 0,
-    clientHeight: 0,
-    scrollTop: 0,
-    style: { setProperty() {} },
-    classList: {
-      add: (...names) => names.forEach((n) => classes.add(n)),
-      remove: (...names) => names.forEach((n) => classes.delete(n)),
-      contains: (n) => classes.has(n),
-      toggle: (n, on = !classes.has(n)) => (on ? classes.add(n) : classes.delete(n), on),
-    },
-    get className() {
-      return [...classes].join(' ');
-    },
-    set className(value) {
-      classes.clear();
-      for (const n of String(value).split(/\s+/)) if (n) classes.add(n);
-    },
-    setAttribute(name, value) {
-      el.attributes[name] = String(value);
-      if (name === 'title') el.title = String(value);
-    },
-    getAttribute(name) {
-      return Object.prototype.hasOwnProperty.call(el.attributes, name) ? el.attributes[name] : null;
-    },
-    append(...kids) {
-      for (const k of kids) el.children.push(typeof k === 'string' ? { textContent: k, children: [] } : k);
-    },
-    replaceChildren(...kids) {
-      el.children = [];
-      el.append(...kids);
-    },
-    replaceWith() {},
-    focus() {},
-    setPointerCapture(id) {
-      el.captured = id;
-    },
-    ...listeners(),
-  };
-  return el;
-}
-
-function install() {
-  globalThis.document = { createElement: element, createElementNS: (ns, tag) => element(tag), activeElement: null };
-  globalThis.window = listeners();
-}
-
-function all(root, cls, out = []) {
-  if (root.classList?.contains(cls)) out.push(root);
-  for (const k of root.children || []) all(k, cls, out);
-  return out;
-}
-
 test('bindScrollFade: the fade is on only while more content sits below the fold', async () => {
-  install();
+  const dom = installDom();
   try {
     const { bindScrollFade } = await import('../client/src/ui/shell/frame.js');
     assert.equal(typeof bindScrollFade, 'function');
-    const el = element('div');
+    const el = dom.doc.createElement('div');
     el.scrollHeight = 400;
     el.clientHeight = 100;
     el.scrollTop = 0;
@@ -169,8 +86,7 @@ test('bindScrollFade: the fade is on only while more content sits below the fold
     assert.equal(el.classList.contains('is-more'), true);
     fade.dispose();
   } finally {
-    delete globalThis.document;
-    delete globalThis.window;
+    dom.restore();
   }
 });
 
@@ -214,12 +130,12 @@ test('joinFieldError: the room refusals, and nothing else', async () => {
 });
 
 test('menu join row: NET_ERROR marks the code, writes the note and toasts', async () => {
-  install();
+  const dom = installDom();
   try {
     const { createMenuJoinFeedback } = await import('../client/src/ui/shell/menuJoin.js');
     const events = createEventBus();
-    const code = element('input');
-    const note = element('p');
+    const code = dom.doc.createElement('input');
+    const note = dom.doc.createElement('p');
     const toasts = [];
     const off = createMenuJoinFeedback(events, { code, note, toast: (...args) => toasts.push(args) });
     events.emit(EV.NET_ERROR, { code: 'NOT_ALLOWED', message: 'Preview only.' });
@@ -232,13 +148,12 @@ test('menu join row: NET_ERROR marks the code, writes the note and toasts', asyn
     assert.deepEqual(toasts, [['No room with that code.', 'error']]);
     off();
   } finally {
-    delete globalThis.document;
-    delete globalThis.window;
+    dom.restore();
   }
 });
 
 test('join panel: NET_ERROR shows the message by the field, toasts it, and the button can be pressed again', async () => {
-  install();
+  const dom = installDom();
   try {
     const { createJoinPanel } = await import('../client/src/ui/shell/panelJoin.js');
     const events = createEventBus();
@@ -256,19 +171,18 @@ test('join panel: NET_ERROR shows the message by the field, toasts it, and the b
       toast: (...args) => toasts.push(args),
     });
     panel.show();
-    const joinBtn = all(panel.el, 'bl-btn--primary').find((b) => /Join room/.test((b.textContent || '') + (b.children || []).map((c) => c.textContent || '').join('')));
+    const joinBtn = panel.el.querySelectorAll('.bl-btn--primary').find((b) => /Join room/.test(b.textContent));
     assert.ok(joinBtn, 'the join button is there');
     joinBtn.fire('click');
     events.emit(EV.NET_ERROR, { code: 'ROOM_NOT_FOUND', message: 'No room with that code.' });
-    const note = all(panel.el, 'sh-join__note')[0];
+    const note = panel.el.querySelector('.sh-join__note');
     assert.equal(note.textContent, 'No room with that code.');
     assert.equal(note.classList.contains('is-invalid'), true);
     assert.equal(joinBtn.disabled, false);
     assert.deepEqual(toasts, [['No room with that code.', 'error']]);
     panel.dispose();
   } finally {
-    delete globalThis.document;
-    delete globalThis.window;
+    dom.restore();
   }
 });
 
@@ -302,10 +216,10 @@ test('private room panel: a refused join code marks the field, writes the note a
 });
 
 test('armClick: pointerdown captures the pointer so the first press activates', async () => {
-  install();
+  const dom = installDom();
   try {
     const { armClick } = await import('../client/src/ui/shell/menuNav.js');
-    const el = element('button');
+    const el = dom.doc.createElement('button');
     const hits = [];
     armClick(el, () => hits.push('click'));
     el.fire('pointerdown', { button: 0, pointerId: 4 });
@@ -316,7 +230,6 @@ test('armClick: pointerdown captures the pointer so the first press activates', 
     el.fire('click', { button: 0 });
     assert.deepEqual(hits, ['click'], 'a disabled item does not activate');
   } finally {
-    delete globalThis.document;
-    delete globalThis.window;
+    dom.restore();
   }
 });
