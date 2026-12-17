@@ -276,11 +276,11 @@ test('canvas text bakes in Archivo at a condensed width named by keyword', async
     if (prev === undefined) delete globalThis.document;
     else globalThis.document = prev;
   }
-  // The compass, the minimap and the loadout blueprint read the capitals face from the token. Kept as
-  // pins (the widgets bake inside closures, blueprint's draw needs the full shell ctx; the resolved
+  // The compass and the minimap read the capitals face from the token. Kept as
+  // pins (the widgets bake inside closures; the resolved
   // face and ink of the two HUD canvases are driven on the fake DOM in uishell-redesign): this keeps
-  // the token name and the keyword width in all three.
-  for (const [rel, token] of [['client/src/ui/hud/compass.js', 'cssVar(hud.root, \'--bl-font-display\''], ['client/src/ui/hud/minimap.js', 'cssVar(hud.root, \'--bl-font-display\''], ['client/src/ui/shell/blueprint.js', 'token(\'--bl-font-display\'']]) {
+  // the token name and the keyword width in both.
+  for (const [rel, token] of [['client/src/ui/hud/compass.js', 'cssVar(hud.root, \'--bl-font-display\''], ['client/src/ui/hud/minimap.js', 'cssVar(hud.root, \'--bl-font-display\'']]) {
     const js = read(rel);
     assert.ok(js.includes(token), `${rel} reads --bl-font-display`);
     assert.doesNotMatch(js, /Barlow|Saira/, rel);

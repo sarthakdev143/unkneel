@@ -47,9 +47,5 @@
     "tools/**/*.{js,mjs,cjs}",
     "tests/**/*.{js,mjs,cjs}"
   ],
-  "ignore": [
-    // Baseline dead file (nothing imports it; only a source-scanning test names it).
-    // Delete in the follow-up deletion lane, then drop this ignore.
-    "client/src/ui/shell/blueprint.js"
-  ]
+  "ignore": []
 }
