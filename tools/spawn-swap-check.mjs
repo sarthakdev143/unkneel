@@ -260,13 +260,14 @@ try {
   });
 
   // ---- swap ------------------------------------------------------------------------------------
-  // L at once (on a loaded machine a screenshot first would eat the window): the prompt is shot in the next life.
+  // L at once, then the state read, the check and the click with nothing between them: the window is
+  // 5 s and a 1280x720 screenshot costs seconds at a software renderer's frame rate, so a sleep or a
+  // shot here eats it and the board closes before the pick (the board up is on the screencast's own
+  // frames, from the click's fade on).
   await dieAndRespawn();
   await key('KeyL');
   await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', 8000);
-  await sleep(300);
   let st = await page$.state();
-  await shot('swap-2-board-now');
   check('L opens the board alive in the window, "Applies now"', st.panel === 'loadout' && /^Applies now · \d$/.test(st.note), { note: st.note, locked: st.locked });
   const box = await page.locator('.sh-card[data-id="longbow"]').boundingBox();
   await page.evaluate(() => (window.__ss.want = 'longbow'));
