@@ -1157,13 +1157,14 @@ test('a connected gamepad feeds held bits, weapon swap, scoreboard edges and pau
   assert.ok(Math.abs(look.dx - 0.55 * k * 15) < 1e-9, `look dx ${look.dx}`);
   assert.ok(Math.abs(look.dy - -0.4 * k * 15) < 1e-9, `look dy ${look.dy}`);
   assert.ok(h.input.isDown('scoreboard'));
-  assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true']);
+  // Back(8)+Y(3) held together is the loadout chord (b1081a7b): its edge rides along.
+  assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true', 'loadout:true']);
   down.delete(8);
   down.delete(9);
   pad.buttons = pad.buttons.map((button, i) => ({ pressed: down.has(i), value: down.has(i) ? 1 : 0 }));
   h.input.update({ dt: 1 / 60 });
   assert.equal(h.input.isDown('scoreboard'), false);
-  assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true', 'scoreboard:false']);
+  assert.deepEqual(h.actions, ['scoreboard:true', 'pause:true', 'loadout:true', 'scoreboard:false']);
 });
 
 test('gamepad D-pad left rides spectateNext like the key does (and releases cleanly)', () => {

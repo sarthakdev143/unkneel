@@ -91,6 +91,10 @@
 // (PlayerState.crouchDown appended: 76 wire elements); rewritten with RELOAD_GOLDEN=write, the sent
 // bytes, the aim, the ammo and the events came out as before (leaf-diff: buildId, protocol, pred
 // and server alone).
+// 2026-12-17 (PROTOCOL 43-44 re-bake): `buildId`, `protocol` and the `sent` streams again, for the
+// absorbed field on `hit` (43) and `shells` on `reload` (44) in EVENT_WIRE (BUILD_ID); rewritten
+// with RELOAD_GOLDEN=write, the aim, prediction, server state, ammo and events of both guns came
+// out as before (leaf-diff: buildId, protocol and sent alone; the cam kept as main's snapshot).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

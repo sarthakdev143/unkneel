@@ -90,6 +90,11 @@
 // (PlayerState.crouchDown appended: 76 wire elements); rewritten with KNIFE_GOLDEN=write, every
 // other stream hash, the melee numbers and the events came out as before (leaf-diff: buildId,
 // pred and server alone).
+// 2026-12-17 (PROTOCOL 43-44 re-bake): `buildId`, the `sent` stream and `serverEvents` again,
+// for the absorbed field on `hit` (43) and `shells` on `reload` (44) in EVENT_WIRE (BUILD_ID);
+// rewritten with KNIFE_GOLDEN=write, the aim, prediction, server state, melee numbers and every
+// event came out as before apart from the new `absorbed` field (leaf-diff: buildId, sent,
+// serverEvents, events' absorbed alone; the cam kept as main's snapshot).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

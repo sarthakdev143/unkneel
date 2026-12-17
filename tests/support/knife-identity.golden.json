@@ -1,6 +1,6 @@
 {
  "main": "2120635",
- "buildId": "1.0.0+fd42a888",
+ "buildId": "1.0.0+c92e6dc2",
  "melee": {
   "id": "knife",
   "name": "Combat Knife",
@@ -37,29 +37,29 @@
  },
  "frames": 938,
  "digest": {
-  "sent": "04f7a3bab7258316de16599665a3d3b6783939817c7f79e8d64070f3f36183aa",
+  "sent": "9e34e379b124834fc757c3f8d0c85e908c614fab4afbd0c18cdb14f3a792ce25",
   "aim": "357e0d76b6e8df9f5a9509cc18cb029e538a94304f58ba067a8a348532411d58",
   "pred": "e40ab6f2b3ddf9b38c9d0df9fc4cc493fce26a6e91fba0bb220abce4bc0224c1",
   "server": "d6e5134650ab1d309ce0b4941364ae3a4c8364551b7c4a24ba8d50ec4e79658c",
-  "serverEvents": "89b05e1f6d853c16de60e53e4eb55a3f99d7d519f1622e8a0855726b13269934",
+  "serverEvents": "7ac663eb068139b7ece9de53ebc3338a982efb52b333b0305e50c5a175235158",
   "local": "ab3daca3ed8a080838c9edaf4af2aef81eef17c8fae68f974b00bcfa3aae691e",
   "cam": "d784760dce6c232252bce2a8fe7598c9c11cd1a8a528781ef57b42bdf4f3c050"
  },
  "chunks": {
   "sent": [
-   "5fc9339bbfa11c33",
-   "c169d04c48051c86",
-   "f4173eda483225eb",
-   "074dd4b60280b041",
-   "852e639b1c66b6fd",
-   "70ed05286a575099",
-   "6566aff637ec1479",
-   "0603c9be42ea24da",
-   "69514e63622b1999",
-   "9fded122d0c61d35",
-   "e9a445d4319f70e5",
-   "0dadf98765c2b2d9",
-   "9e95de1b3abef243",
+   "31cbed15fe4cefcb",
+   "aad14c66bf8d9975",
+   "50dc27b075b2dae5",
+   "d1949ab001c35497",
+   "3761878de7604417",
+   "d998a878224c9868",
+   "a3b97dd802075880",
+   "c348eb6ef2c2b062",
+   "8c9725e58a2323fc",
+   "12733b1c5ce7abb5",
+   "8f6401dd8acbc2d1",
+   "7f4470cd76ed8893",
+   "9077484206edd626",
    "a49097d7aa33d0e3"
   ],
   "aim": [
@@ -269,6 +269,7 @@
    "sx": -20.5,
    "sy": 1.62,
    "sz": -14.5,
+   "absorbed": false,
    "tick": 555
   },
   {
@@ -299,6 +300,7 @@
    "sx": -20.5,
    "sy": 1.62,
    "sz": -14.5,
+   "absorbed": false,
    "tick": 595
   },
   {
@@ -349,6 +351,7 @@
    "sx": -20.5,
    "sy": 1.62,
    "sz": -14.5,
+   "absorbed": false,
    "tick": 689
   },
   {
@@ -399,6 +402,7 @@
    "sx": -20.5,
    "sy": 1.62,
    "sz": -14.5,
+   "absorbed": false,
    "tick": 794
   },
   {

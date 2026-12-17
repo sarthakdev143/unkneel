@@ -251,10 +251,18 @@ test('respawn after four seconds with protection, health regenerates, falls and 
   const spawn = b.events.filter((e) => e.type === 'spawn').pop();
   assert.equal(spawn.id, pb.id);
   assert.ok(Math.abs(spawn.x - b.self.x) < 0.02 && Math.abs(spawn.z - b.self.z) < 0.02);
-  // While protected nothing but the world can hurt.
+  // While protected nothing but the world can hurt: the hit is absorbed whole (PROTOCOL 43) —
+  // no damage, and the shooter still gets the notice as one absorbed hit event and nothing else.
+  match.events.length = 0;
   applyDamage(match, pb, pa.id, 80, 'kr7', ZONE.TORSO, 0, 1, 0, 1, 1.6, 1);
   assert.equal(pb.state.health, HEALTH_MAX);
-  assert.ok(!match.events.some((e) => e.type === 'hit'), 'no hit event either');
+  const absorbed = match.events.filter((e) => e.type === 'hit');
+  assert.equal(absorbed.length, 1, 'exactly the absorbed notice, no damaging hit');
+  assert.deepEqual(
+    [absorbed[0].victim, absorbed[0].attacker, absorbed[0].dmg, absorbed[0].absorbed, absorbed[0].fatal],
+    [pb.id, pa.id, 0, true, false],
+    'dmg 0, absorbed, not fatal',
+  );
   applyDamage(match, pb, 0, 30, 'fall', ZONE.NONE, 0, 0, 0, 0, 0, 0);
   assert.equal(pb.state.health, HEALTH_MAX - 30, 'a fall ignores spawn protection');
   h.run(SPAWN_PROTECTION + 0.2);

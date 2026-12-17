@@ -660,7 +660,7 @@ export function createShell() {
         // In a portal that provides fullscreen the core's fullscreen hint is wrong: the game never
         // asks there, and a bound Fullscreen press says so instead (above).
         if (portalFullscreen && /fullscreen/i.test(p?.text || '')) return;
-        toasts.push(p.text, p.kind, p.ms);
+        notices.push(p.text, p.kind, p.ms);
       });
       // The server's idle warning: over any panel, counting down; a move lifts it (ms 0).
       on(EV.IDLE_WARNING, (p) => idle.warn(p.ms));

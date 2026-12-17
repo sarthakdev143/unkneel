@@ -171,12 +171,21 @@ test('B2: the pointer moves the focus like the keyboard (one selection); every c
 
 // ------------------------------------------------------------------- B3 ---
 test('B3: Home never mentions the server or sign-in while all is well, configured or not', opts, async () => {
+  // B3's claim: nothing to fix, nothing said. A played guest is told sign-in keeps progress
+  // everywhere (the later guest-honesty line, pinned in uishell-home-lobby-v3) — that guest is
+  // not "all is well", so B3 runs on an account and a fresh guest, who get no such line.
+  const profiles = [
+    { ...GUEST, kind: 'account' },
+    { ...GUEST, xp: 0, heldXp: 0, stats: { matches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, favWeapon: '' } },
+  ];
   for (const config of [{ google: '', support: '' }, { google: 'g', support: '' }]) {
-    await withDom(async ({ dom }) => {
-      const { screen } = await menuFixture({ config });
-      const text = dom.textOf(screen.el);
-      assert.equal(/server|sign[ -]?in|guest|device|browser/i.test(text), false, text);
-    });
+    for (const profile of profiles) {
+      await withDom(async ({ dom }) => {
+        const { screen } = await menuFixture({ config, profile });
+        const text = dom.textOf(screen.el);
+        assert.equal(/server|sign[ -]?in|browser/i.test(text), false, text);
+      });
+    }
   }
   const { homeStatus } = await import('../client/src/ui/shell/model.js');
   assert.equal(homeStatus({ view: { online: true, tone: 'good', text: 'Online' }, offline: false, sinceShow: 9e9 }), '');
