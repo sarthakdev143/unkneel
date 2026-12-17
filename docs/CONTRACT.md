@@ -5746,13 +5746,16 @@ requested on `pointerup` or `touchend` (those count as a user activation); `poin
 request is retried on the next such gesture, and the requested flag is set only after the request
 succeeds. The orientation lock runs only after `fullscreenchange`, once fullscreen is active.
 Portrait mode covers the match while touch drives (`.hud-touch__rotate` under `<html data-input="touch">`,
-inside the touch layer, so it is there while the controls are; a keyboard player on a tall touch
+inside the touch layer, so it is there while the controls are - and the shell's own coarse-pointer
+portrait message (`body::after`, Home's rotate prompt) is suppressed while it is up, keyed on
+`.hud-root.is-touch`, so the two never paint over each other; a keyboard player on a tall touch
 screen is not blocked): a dark full-screen field, a turn-the-phone icon in the accent and one line,
 "Turn your phone sideways to play". It sits above every control and takes the touches meant for
 the match under it; a tap on it is a `pointerup` like any other (fullscreen, then the landscape
 lock), and its one control is a pause button where the HUD's own sits, the way out for a phone
 whose rotation is locked. It goes the moment the phone is turned: an `orientation` media query,
-no script.
+no script. Home's squad copy-link button is a 44 px touch target on coarse pointers, with the
+other shell buttons.
 
 Only a pad with `gamepad.mapping === 'standard'` is read, so a throttle or a pedal resting at -1
 cannot spin the view. The list is indexed once per `input.update` (null slots are skipped, so a

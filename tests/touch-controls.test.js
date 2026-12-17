@@ -8,6 +8,7 @@ import { createEventBus, EV } from '../shared/events.js';
 import { BUTTON } from '../shared/constants.js';
 
 const touchCss = readFileSync(new URL('../client/src/ui/hud/hudTouch.css', import.meta.url), 'utf8');
+const mobileCss = readFileSync(new URL('../client/src/ui/shell/mobile.css', import.meta.url), 'utf8');
 
 function all(node, predicate, out = []) {
   if (predicate(node)) out.push(node);
@@ -47,7 +48,7 @@ function setup() {
   const buttons = all(root, (node) => node.tagName === 'BUTTON');
   for (const button of buttons) button.closest = (selector) => selector === '[data-touch-action]' ? button : null;
   return {
-    dom, calls, controls, root, buttons,
+    dom, calls, controls, root, buttons, hud,
     close() {
       controls.dispose();
       if (previousDocument === undefined) delete globalThis.document;
@@ -536,6 +537,33 @@ test('A7: in portrait a full-screen cover with a turn-the-phone icon and one lin
     const controlsZ = Number(touchCss.match(/\.hud-touch__controls\s*\{[^}]*z-index:\s*(\d+)/)[1]);
     assert.ok(z > controlsZ, 'above the buttons');
     assert.match(touchCss, /\.hud-touch__rotate\s*\{\s*display:\s*none;?\s*\}/, 'landscape: gone');
+  } finally {
+    h.close();
+  }
+});
+
+test('A7: in portrait the HUD cover is the only rotate message; the shell body::after steps aside in-match and stays on Home', () => {
+  // Home has no in-match touch layer: the coarse-pointer portrait message still paints.
+  const coarsePortrait = mobileCss.slice(mobileCss.indexOf('@media (pointer: coarse) and (orientation: portrait)'));
+  assert.match(coarsePortrait, /body::after\s*\{[^}]*content:\s*'ROTATE DEVICE TO LANDSCAPE TO PLAY'/s, 'Home keeps its rotate message');
+  // In a match the touch layer puts is-touch on the HUD root: body::after is suppressed so it cannot sit
+  // at z-index 9999 over the HUD cover (dimming it and leaving "Play anyway" unreadable).
+  const hidden = [...mobileCss.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .find(([, sel, body]) => /body:has\(\.hud-root\.is-touch\)::after/.test(sel) && /display:\s*none/.test(body));
+  assert.ok(hidden, 'body::after is suppressed while the in-match touch layer is up');
+  // The HUD cover itself is opaque, with the icon, line and Play anyway button (the A7 test above).
+  const portrait = touchCss.slice(touchCss.indexOf('@media (orientation: portrait)'));
+  const rule = portrait.match(/:root\[data-input='touch'\] \.hud-touch__rotate\s*\{([^}]*)\}/);
+  assert.match(rule[1], /background:\s*rgba\(6, 8, 10, 0\.98\)/, 'opaque so the shell message cannot show through');
+});
+
+test('A7: the touch layer marks the HUD root in-match and clears it on Home, so the shell rotate message returns', () => {
+  const h = setup();
+  try {
+    assert.equal(h.hud.root.classList.contains('is-touch'), true, 'in-match: the shell message is suppressed');
+    h.hud.ctx.app.getState = () => 'menu';
+    h.controls.update();
+    assert.equal(h.hud.root.classList.contains('is-touch'), false, 'Home: the shell rotate message is back');
   } finally {
     h.close();
   }

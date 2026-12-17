@@ -9,7 +9,8 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
   .bl-btn,
-  .hud-death__loadout {
+  .hud-death__loadout,
+  .sh-home__squad {
     min-height: 44px;
     min-width: 44px;
   }
@@ -40,5 +41,10 @@
     letter-spacing: var(--bl-track-item);
     line-height: var(--bl-leading-line);
     pointer-events: none;
+  }
+  /* In a match the touch layer's own cover (.hud-touch__rotate) is the one rotate prompt; the touch
+     layer marks the HUD root is-touch, so the shell message steps aside instead of painting over it. */
+  body:has(.hud-root.is-touch)::after {
+    display: none;
   }
 }

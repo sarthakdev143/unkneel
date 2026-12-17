@@ -153,6 +153,14 @@ function block(text, head) {
   throw new Error('unclosed block');
 }
 
+test('phone: the squad copy-link button under the grid is a thumb target (>= 44 px) on coarse pointers', () => {
+  const m = block(css('mobile.css'), '@media (pointer: coarse)');
+  const hit = [...m.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .find(([, sel]) => sel.split(',').some((part) => part.trim() === '.sh-home__squad'));
+  assert.ok(hit, 'a coarse-pointer rule for .sh-home__squad');
+  assert.match(hit[2], /min-height:\s*44px/, 'the squad line is at least 44 px tall on touch');
+});
+
 test('compact windows (540 px tall or less, 760 wide or more: a portal frame such as 907x510): the lobby keeps its two sides', () => {
   const lobby = css('lobby.css');
   // The one-column layout is for narrow windows that are not compact ones.
