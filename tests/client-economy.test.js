@@ -2,6 +2,7 @@
 // and what a press asks for. The board never works the price out itself: it shows the cost the
 // server will charge (the item's price less what was paid for the item in that slot in this buy
 // phase), it marks the kit the player carries, and it disables what the balance cannot cover.
+import { readFileSync } from 'node:fs';
 import { canStubCss } from './support/cssStub.js';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -271,4 +272,88 @@ test('the balance the player starts with is the one the board shows first', { sk
   dom = dom || installDom();
   const { panel } = board({ credits: START_CREDITS, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
   assert.equal(textOf(byClass(panel.el, 'sh-buy__amount')[0]), `${START_CREDITS} Scrap`);
+});
+
+// --- The card foot's price lines: one line, and wide enough for the longest copy ---------------
+const sheet = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+/** The declarations of the first rule for a selector, as a Map. */
+function ruleDecls(css, selector) {
+  const at = css.indexOf(`${selector} {`);
+  assert.ok(at >= 0, `${selector} has a rule`);
+  const open = css.indexOf('{', at);
+  const body = css.slice(open + 1, css.indexOf('}', open));
+  return new Map(body.split(';').map((d) => d.split(':')).filter((p) => p.length === 2).map(([k, v]) => [k.trim(), v.trim()]));
+}
+const uUnit = (v) => Number(/calc\((\d+) \* var\(--u\)\)/.exec(v)[1]);
+const uUnits = (v) => [...v.matchAll(/calc\((\d+) \* var\(--u\)\)/g)].map((m) => Number(m[1]));
+
+// Archivo variable font (wdth 62, wght 600) advance widths in em for the characters of the longest
+// price lines: "Full price 2900 Scrap" (6.662 em = 79.94 px at 12 px) and "+2900 Scrap" (4.107 em).
+const ARCHIVO_62_600 = Object.freeze({ ' ': 0.125, '+': 0.486, 0: 0.406, 2: 0.406, 9: 0.405, F: 0.387, S: 0.436, a: 0.405, c: 0.382, e: 0.398, i: 0.193, l: 0.192, p: 0.402, r: 0.248, u: 0.397 });
+const emOf = (s) => [...s].reduce((sum, ch) => sum + ARCHIVO_62_600[ch], 0);
+
+test('the card foot keeps its price lines on one line and they fit the narrowest card at every tier', () => {
+  const buyCss = sheet('../client/src/ui/shell/buy.css');
+  const shellCss = sheet('../client/src/ui/shell/shell.css');
+  const tokensCss = sheet('../shared/ui/tokens.css');
+  const panelSrc = readFileSync(new URL('../client/src/ui/shell/panelBuy.js', import.meta.url), 'utf8');
+  const bot = ruleDecls(buyCss, '.sh-buy__bot');
+  assert.equal(bot.get('flex-direction'), 'column', 'the live cost and the full price stack');
+  assert.equal(bot.get('min-width'), '0', 'the foot may shrink with the card');
+  for (const sel of ['.sh-buy__cost', '.sh-buy__price']) {
+    assert.equal(ruleDecls(buyCss, sel).get('white-space'), 'nowrap', `${sel} never wraps`);
+  }
+  const priceDecls = ruleDecls(buyCss, '.sh-buy__price');
+  assert.equal(priceDecls.get('font-size'), 'var(--bl-size-label)', 'the full price is at the label size');
+  assert.equal(priceDecls.get('font-stretch'), 'var(--bl-width-num)', 'and the condensed numeral width');
+
+  const root = ruleDecls(tokensCss, ':root');
+  assert.equal(root.get('--bl-width-num'), '62%', 'figures are 62% wide');
+  assert.equal(root.get('--bl-weight-label'), '600', 'labels are 600');
+  assert.equal(root.get('--bl-weight-num'), '600', 'figures are 600');
+  const labelPx = Number(/(\d+)px/.exec(root.get('--bl-size-label'))[1]);
+  const modalPad = Number(/(\d+)px/.exec(root.get('--bl-space-6'))[1]);
+  assert.equal(ruleDecls(shellCss, '.sh-modal').get('padding'), 'var(--bl-space-6)', 'the modal frames the dialog with space-6');
+  assert.match(ruleDecls(shellCss, '.sh-modal .sh-dialog').get('width'), /min\(100%, calc\(var\(--sh-dialog-w, 560\) \* var\(--u\)\)\)/, 'the dialog is min(100%, its width token)');
+  const dialogDesign = Number(/width:\s*(\d+)/.exec(panelSrc)[1]);
+  assert.equal(dialogDesign, 920, 'the buy board asks for 920 u before falling back to the viewport');
+
+  const bodyPad = uUnits(ruleDecls(buyCss, '.sh-modal--buy .sh-dialog__body').get('padding'))[0];
+  assert.equal(ruleDecls(buyCss, '.sh-buy__cols').get('grid-template-columns'), '3fr 2fr 1fr');
+  const colsGap = uUnit(ruleDecls(buyCss, '.sh-buy__cols').get('gap'));
+  const listGap = uUnit(ruleDecls(buyCss, '.sh-buy__list').get('gap'));
+  assert.equal(ruleDecls(buyCss, '.sh-buy__list--primary').get('grid-template-columns'), 'repeat(4, minmax(0, 1fr))');
+  assert.equal(ruleDecls(buyCss, '.sh-buy__list--secondary').get('grid-template-columns'), 'repeat(3, minmax(0, 1fr))');
+  assert.equal(ruleDecls(buyCss, '.sh-buy__list--tactical').get('grid-template-columns'), 'repeat(2, minmax(0, 1fr))');
+  assert.equal(ruleDecls(buyCss, '.sh-buy__list--utility').get('grid-template-columns'), 'minmax(0, 1fr)');
+  const cardPad = uUnits(ruleDecls(buyCss, '.sh-buy__item').get('padding'))[1];
+  assert.equal(ruleDecls(buyCss, '.sh-buy__col--primary').get('grid-column'), '1 / -1');
+
+  const pricePx = emOf('Full price 2900 Scrap') * labelPx;
+  const costPx = emOf('+2900 Scrap') * labelPx;
+  assert.ok(pricePx > costPx, 'the full price line is the wider one');
+  // The shell's compact frames run at --sh-k 1, so --u is 1 px; the dialog is the modal's content
+  // box or 920 u, whichever is narrower, and the body, column gaps, card padding and list gaps
+  // come from buy.css.
+  const cardWidths = (viewport) => {
+    const dialog = Math.min(viewport - 2 * modalPad, dialogDesign);
+    const width = dialog - 2 * bodyPad;
+    const colsWidth = width - 2 * colsGap;
+    return {
+      primary: (width - 3 * listGap) / 4,
+      secondary: (colsWidth * (3 / 6) - 2 * listGap) / 3,
+      tactical: (colsWidth * (2 / 6) - listGap) / 2,
+      utility: colsWidth * (1 / 6),
+    };
+  };
+  for (const [name, viewport] of [['design 1440x960', 1440], ['compact 907x510', 907], ['compact 821x462', 821]]) {
+    const cards = cardWidths(viewport);
+    const narrowest = Math.min(...Object.values(cards)) - 2 * cardPad;
+    assert.ok(narrowest >= pricePx, `${name}: the full price (${pricePx.toFixed(2)} px) fits the narrowest card content box (${narrowest.toFixed(2)} px)`);
+    assert.ok(narrowest >= costPx, `${name}: the live cost (${costPx.toFixed(2)} px) fits the narrowest card content box (${narrowest.toFixed(2)} px)`);
+  }
+  // At the compact rule's 760 x 540 floor the price line still stays inside the card's box, taking
+  // about 3.3 px of the 10 px left padding rather than crossing the card edge.
+  const floorCard = Math.min(...Object.values(cardWidths(760)));
+  assert.ok(floorCard - cardPad >= pricePx, `compact 760x540: the full price (${pricePx.toFixed(2)} px) stays inside the card box (${floorCard.toFixed(2)} px)`);
 });
