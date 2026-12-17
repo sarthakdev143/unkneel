@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, navhome, navsettings, uxaudit, boardwidth, loadoutv4 (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, navhome, navsettings, uxaudit, boardwidth, loadoutv4, spawnswap (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -251,6 +251,16 @@ jobs:
           - check: loadoutv4
             group: loadoutv4
             run: node tools/loadout-v4-check.mjs --boot=3193 --shots=ci-out/loadoutv4 --chrome "$CHROME"
+          # The spawn swap and the respawn (CONTRACT 4.2, 6.4, 6.8, 9.12): a private room started from Home
+          # as a player does, the local player killed through the server and respawned, then with the real
+          # keyboard and mouse - L opens the board in the window and the pick is in the hands at once, a
+          # shot closes it and the pick waits for the next spawn, the re-equip blend judged frame by frame,
+          # a hit and the window's end each close the board, and a respawn held to its cap. Headless by
+          # default on its own in-process server on 3187 (accounts off: nothing under data/ is opened); a
+          # lock headless Chrome refuses is printed as skipped-in-headless, never counted as a pass.
+          - check: spawnswap
+            group: spawnswap
+            run: node tools/spawn-swap-check.mjs --port 3187 --out ci-out/spawnswap --chrome "$CHROME"
     name: browser (${{ matrix.check }})
     defaults:
       run:
