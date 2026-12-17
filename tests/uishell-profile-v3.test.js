@@ -405,3 +405,55 @@ test('profile polish 4: an owned tile equips with confirm; a locked one says err
     }
   });
 });
+
+// The column's pieces (v3.css, CONTRACT 9.12) are Profile's own code: a line that takes the focus on
+// pointermove, the XP hairline, the BACK foot, and the focused control kept inside the one scrolling
+// column below 1000 px wide (profile.css; a phone, a short window).
+test('profile column: a line takes the focus on pointermove; the XP hairline fills; BACK closes; the focus stays in view', opts, async () => {
+  await withProfile({}, async ({ dom, panel, q, profile: prof, closed }) => {
+    const { bar } = mod.profile;
+    const xp = bar('sh-prof__bar');
+    assert.equal(xp.el.className, 'sh-v3__bar sh-prof__bar');
+    assert.equal(xp.el.getAttribute('aria-hidden'), 'true');
+    const fill = xp.el.querySelector('i');
+    xp.set(0.5);
+    assert.equal(fill.style.transform, 'scaleX(0.5000)', 'the fill scales on X only');
+    xp.set(0.5004);
+    assert.equal(fill.style.transform, 'scaleX(0.5000)', 'a change too small to see writes nothing');
+    xp.set(1.7);
+    assert.equal(fill.style.transform, 'scaleX(1.0000)', 'never past its end');
+    xp.set(-1);
+    assert.equal(fill.style.transform, 'scaleX(0.0000)', 'nor before its start');
+    const unlocks = q('.sh-prof__item[data-page="unlocks"]');
+    assert.equal(focusName(dom), 'Career');
+    unlocks.fire('pointermove');
+    assert.equal(focusName(dom), 'Unlocks', 'the pointer moves the focus: the one brass tick for mouse and keys');
+    assert.ok(shown(page(q, 'unlocks')), 'and its page opens');
+    assert.equal(q('.sh-prof__bar i').style.transform, `scaleX(${(prof.into / prof.need).toFixed(4)})`, 'the XP on the hairline');
+    // The foot: "[Esc] Back", the chevron a finger sees in its place, the shell's back sound, a click closes.
+    const back = q('.sh-v3__foot');
+    assert.equal(back.tagName, 'BUTTON');
+    assert.equal(textOf(back.querySelector('b')), '[Esc]');
+    assert.equal(back.querySelector('i.sh-v3__chev').getAttribute('aria-hidden'), 'true');
+    assert.equal(textOf(back.querySelector('span')), 'Back');
+    assert.equal(back.dataset.sound, 'back');
+    back.click();
+    assert.equal(closed(), 1, 'BACK closes the page');
+    // The scrolling column: the focused control stands inside it, 48 clear of its edges (scrollTop only).
+    const scroller = panel.el;
+    scroller.scrollHeight = 600;
+    scroller.clientHeight = 300;
+    scroller.getBoundingClientRect = () => ({ left: 0, top: 0, right: 400, bottom: 300, width: 400, height: 300 });
+    const target = q('.sh-prof__support');
+    target.getBoundingClientRect = () => ({ left: 0, top: 500, right: 200, bottom: 530, width: 200, height: 30 });
+    const saved = globalThis.getComputedStyle;
+    globalThis.getComputedStyle = () => ({ overflowY: 'auto' });
+    try {
+      target.focus();
+      assert.equal(scroller.scrollTop, 278, '500 down to the 48 gutter under a 300 px window');
+    } finally {
+      if (saved === undefined) delete globalThis.getComputedStyle;
+      else globalThis.getComputedStyle = saved;
+    }
+  });
+});

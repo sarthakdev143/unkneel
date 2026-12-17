@@ -15,12 +15,81 @@ import { UNLOCKS, UNLOCK_BY_ID, totalXpFor } from '../../../../shared/progressio
 import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound, textField } from './controls.js';
 import { ground } from './frame.js';
-import { line, foot, bar, keepInView } from './v3.js';
 import { careerRows, unlockState, inviteView, inviteTarget, shareLinks, levelTrack, formatXp, callsignEditInvalid, PANEL_PLATES } from './model.js';
 import { avatarMark } from './phosphor.js';
 import { playerCallsign } from './callsign.js';
 import { challengeCard, unlockTile } from './progressKit.js';
 import { SUPPORT_LINK, SUPPORT_NOTE, supportLine, CALLSIGN_HELP } from './copy.js';
+
+// The column's pieces (v3.css, CONTRACT 9.12): Profile's own copies. The sheet loads with the shell
+// entry (screenLoading.js); a line is a real button, so Enter, a click and a pad's A all press it,
+// and it takes the focus when the pointer moves over it, so the one brass tick marks one line for
+// the mouse and the keys alike.
+
+/**
+ * A line of the menu.
+ * @param {string} label @param {(e: Event) => void} onClick
+ * @param {{cls?: string, sound?: string, quiet?: boolean, data?: Record<string, string>}} [opts]
+ * @returns {HTMLButtonElement}
+ */
+function line(label, onClick, opts = {}) {
+  const data = { ...(opts.data || {}) };
+  if (opts.sound) data.sound = opts.sound;
+  const el = h(`button.sh-vi${opts.quiet ? '.sh-vi--quiet' : ''}${opts.cls ? `.${opts.cls}` : ''}`, { type: 'button', data, onclick: onClick }, [h('span.sh-vi__label', { text: label })]);
+  el.addEventListener('pointermove', () => {
+    if (!el.disabled && document.activeElement !== el) focusEl(el);
+  });
+  return el;
+}
+
+/** "[Esc] Back" at the foot of the page: a button, so a click (or a finger: "‹ Back") does it too. */
+function foot(word, onClick) {
+  return h('button.sh-v3__foot', { type: 'button', data: { sound: 'back' }, onclick: onClick }, [h('b', { text: '[Esc]' }), h('i.sh-v3__chev', { 'aria-hidden': 'true' }), h('span', { text: word })]);
+}
+
+/**
+ * A hairline bar with a 2 px fill (transform only). Returns the element and a setter (0..1).
+ * @param {string} [cls]
+ */
+export function bar(cls = '') {
+  const fill = h('i');
+  const el = h(`span.sh-v3__bar${cls ? `.${cls}` : ''}`, { 'aria-hidden': 'true' }, [fill]);
+  let shown = -1;
+  return {
+    el,
+    /** @param {number} f */
+    set(f) {
+      const v = Math.min(1, Math.max(0, Number(f) || 0));
+      if (Math.abs(v - shown) < 0.0005) return;
+      shown = v;
+      fill.style.transform = `scaleX(${v.toFixed(4)})`;
+    },
+  };
+}
+
+/**
+ * Scrolls the screen's own column so `target` stands inside it (the focus moves without scrolling,
+ * and scrollIntoView could move the page layers too). Nothing happens where the screen does not
+ * scroll on its own (a laptop: everything is on the screen).
+ * @param {HTMLElement} scroller @param {Element} target
+ */
+function reveal(scroller, target) {
+  if (!target || !(scroller.scrollHeight > scroller.clientHeight + 2)) return;
+  const y = typeof getComputedStyle === 'function' ? getComputedStyle(scroller).overflowY : '';
+  if (y !== 'auto' && y !== 'scroll') return;
+  const box = scroller.getBoundingClientRect();
+  const r = target.getBoundingClientRect();
+  const pad = Math.min(48, box.height / 6);
+  if (r.top < box.top + pad) scroller.scrollTop += r.top - (box.top + pad);
+  else if (r.bottom > box.bottom - pad) scroller.scrollTop += Math.min(r.bottom - (box.bottom - pad), r.top - (box.top + pad));
+}
+
+/** Keeps the focused control in view while the column scrolls (keys and a pad walk it). */
+function keepInView(scroller) {
+  scroller.addEventListener('focusin', (e) => {
+    if (e.target instanceof Element) reveal(scroller, e.target);
+  });
+}
 
 const KINDS = [
   ['camo', 'Camos'],
@@ -108,9 +177,9 @@ export function createProfilePanel(ctx, shell) {
   nextReward.hidden = true;
   const pageLines = {};
   for (const [id, label] of [['career', 'Career'], ['unlocks', 'Unlocks'], ['invite', 'Invite']]) {
-    const l = line(label, () => enterPage(id), { cls: 'sh-prof__item', data: { page: id } });
-    l.el.addEventListener('focus', () => showPage(id));
-    pageLines[id] = l.el;
+    const item = line(label, () => enterPage(id), { cls: 'sh-prof__item', data: { page: id } });
+    item.addEventListener('focus', () => showPage(id));
+    pageLines[id] = item;
   }
   // CrazyGames allows no link that leads off the platform to a playable copy (9.14): no Invite page.
   if (ctx.portal?.name === 'crazygames') pageLines.invite.hidden = true;
@@ -158,7 +227,7 @@ export function createProfilePanel(ctx, shell) {
     callsign.hidden = false;
     markName(false);
     paint(true);
-    if (focusLine) focusEl(rename.el);
+    if (focusLine) focusEl(rename);
   }
   function commitName(fromBlur) {
     if (!editing) return;
@@ -184,7 +253,7 @@ export function createProfilePanel(ctx, shell) {
   const rename = line('Change callsign', () => startEdit(), { quiet: true, cls: 'sh-prof__rename' });
   const signOut = line('Sign out', () => emit(EV.UI_SIGN_OUT, {}), { quiet: true, sound: 'back', cls: 'sh-prof__signout' });
   const signIn = line('Sign in', () => shell.openPanel('signin'), { quiet: true, cls: 'sh-prof__signin' });
-  const menu = h('nav.sh-v3__menu.sh-prof__menu', { 'aria-label': 'Profile' }, [pageLines.career, pageLines.unlocks, pageLines.invite, h('hr.sh-v3__rule'), rename.el, signOut.el, signIn.el]);
+  const menu = h('nav.sh-v3__menu.sh-prof__menu', { 'aria-label': 'Profile' }, [pageLines.career, pageLines.unlocks, pageLines.invite, h('hr.sh-v3__rule'), rename, signOut, signIn]);
   const column = h('section.sh-prof__col.sh-block', { style: '--sh-i: 0' }, [
     h('div.sh-v3__kicker', { text: 'Profile' }),
     h('div.sh-prof__name', null, [callsign, nameField, card]),
@@ -491,8 +560,8 @@ export function createProfilePanel(ctx, shell) {
     }
 
     // Foot and the sign line.
-    signOut.el.hidden = !account;
-    signIn.el.hidden = account || !profile || !config || unset;
+    signOut.hidden = !account;
+    signIn.hidden = account || !profile || !config || unset;
     setText(footText, account ? 'Signed in with Google' : profile ? 'Playing as a guest: progress is kept on this browser' : '');
     supportUrl = config && config.support ? config.support : '';
     support.hidden = !supportUrl;
