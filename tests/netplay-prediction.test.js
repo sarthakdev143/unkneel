@@ -777,6 +777,87 @@ test('loop: death and respawn are the only corrections; the view cuts to the spa
   assert.equal(c.stats().corrections, st.corrections, 'and nothing afterwards');
 });
 
+test('loop: a link stall just past the forgiven grace after a respawn corrects spawnProt once, by the coasted ticks', () => {
+  // Respawn gives both sides spawnProt = 1.5 (5.4 rule 4 counts it down per cmd). The server also
+  // coasts a starved body: after a stall's grace, each idle step burns DT of protection (6.3) that
+  // the client never predicted, so on release the server has spent 2 more ticks than the client.
+  // The first snapshot back reconciles that once; protection stays the server's. 300 ms is the
+  // forgiven stall grace (18 ticks), so this stalls 350 ms (21 frames) with both directions held
+  // (as the other link-stall tests do): the server coasts 2 ticks and the client sees one correction.
+  // The 1750 ms wall-clock cap (server/matchPlayers.js SPAWN_PROTECTION_CAP_MS) is not reached here
+  // (~0.4 s after the spawn) and the mini server does not model it.
+  const stall = { from: Infinity, to: -Infinity };
+  let link = null;
+  const jitter = () => {
+    const t = link ? link.now() : 0;
+    return t >= stall.from && t < stall.to ? stall.to - t : 0;
+  };
+  const c = connect({ up: 30, down: 30, jitter });
+  link = c.link;
+  const me = c.server.players.get(1);
+  const local = () => c.game.getLocalState();
+  const hold = (frames) => {
+    for (let i = 0; i < frames; i++) {
+      c.h.input.buttons = 0;
+      c.frame();
+    }
+  };
+  // Die, wait for the death to reach the client, then respawn promptly and let the spawn settle.
+  c.server.kill(1, 2);
+  for (let i = 0; i < 200 && c.game.getLocalView().alive; i++) {
+    c.h.input.buttons = 0;
+    c.frame();
+  }
+  assert.equal(c.game.getLocalView().alive, false, 'the death reached the client');
+  me.respawnAt = c.server.time;
+  for (let i = 0; i < 200 && !c.game.getLocalView().alive; i++) {
+    c.h.input.buttons = 0;
+    c.frame();
+  }
+  assert.equal(c.game.getLocalView().alive, true, 'respawned');
+  hold(3);
+  assert.ok(local().spawnProt > 1, `protected after the respawn (${local().spawnProt})`);
+
+  const before = c.stats();
+  const fieldsBefore = { ...before.fields };
+  const correctionsBefore = before.corrections;
+  const idleBefore = c.server.idleSteps;
+  stall.from = link.now();
+  stall.to = stall.from + 350;
+  hold(21);
+  const lines = [];
+  let seen = correctionsBefore;
+  for (let i = 0; i < 150; i++) {
+    c.h.input.buttons = 0;
+    c.frame();
+    const st = c.stats();
+    if (st.corrections !== seen) {
+      seen = st.corrections;
+      lines.push(st.last);
+    }
+  }
+  assert.equal(c.server.idleSteps - idleBefore, 2, 'the server coasted 2 ticks after the forgiven stall grace');
+  assert.equal(lines.length, 1, `one correction only: ${lines.join(' | ')}`);
+  const m = /spawnProt ([0-9.eE+-]+) -> ([0-9.eE+-]+)/.exec(lines[0]);
+  assert.ok(m, `the correction is the spawnProt countdown: ${lines[0]}`);
+  const [predicted, corrected] = [Number(m[1]), Number(m[2])];
+  assert.ok(predicted > corrected, 'the prediction kept protection longer than the server');
+  assert.ok(Math.abs((predicted - corrected) - 2 * DT) < 1e-6, `the gap is the 2 coast ticks (${predicted} -> ${corrected})`);
+  const st = c.stats();
+  for (const name of Object.keys(st.fields)) {
+    const delta = st.fields[name] - (fieldsBefore[name] || 0);
+    assert.equal(delta, name === 'spawnProt' ? 1 : 0, `fields.${name} delta ${delta} (${st.last})`);
+  }
+  assert.equal(st.fields.spawnProt, (fieldsBefore.spawnProt || 0) + 1, 'spawnProt was corrected exactly once');
+  // Both sides finish the protection on the same tick and no further correction arrives.
+  assert.equal(local().spawnProt, 0);
+  assert.equal(me.state.spawnProt, 0);
+  assert.equal(local().spawnProt, me.state.spawnProt, 'final client == server');
+  hold(120);
+  assert.equal(c.stats().corrections, st.corrections, 'one-time correction, nothing afterwards');
+  assert.equal(local().spawnProt, me.state.spawnProt);
+});
+
 test('loop: a trigger pull across the round boundary is predicted from the stale phase and masked by the server', () => {
   // The phase the client masks on is the newest snapshot (CONTRACT 7.5 fixedStep: "buttons = 0 when
   // the phase is not LIVE"). When the round goes PREROUND the client keeps predicting the pull for
