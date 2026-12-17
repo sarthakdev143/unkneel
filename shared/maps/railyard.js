@@ -733,7 +733,7 @@ function tower(b) {
     openings: [
       { at: 2.3, width: 1.8, head: 2.15 },
       { at: 9.3, width: 1.8, head: 2.15 },
-      { at: 5.8, width: 3.2, sill: 4.2, head: 5.15, kind: 'window', frame: 'metal_plate' },
+      { at: 5.8, width: 3.2, sill: 4.2, head: 5.15, kind: 'window', frame: 'metal_plate', clip: true },
     ],
   });
   b.wall([x0, z1 - t / 2], [x1, z1 - t / 2], {
@@ -849,8 +849,9 @@ function skyline(b) {
 // ------------------------------------------------------------- gameplay ---
 
 function spawns(b) {
-  // Between the boundary wall and the inner wall a spawn faces its nearest inner-wall door, or down
-  // the lane to it: never the inner wall at arm's length (tests/map-spawn-facing).
+  // Each spawn faces its nearest inner-wall door, or down the lane to it: never the inner wall at
+  // arm's length (tests/map-spawn-facing). Most sit between the boundary wall and INNER_X (-45.2);
+  // [-43.9, -27.9] is just east of the inner wall, in the gate approach.
   const team = [
     [-43.9, -27.9, -125],
     [-47.4, -26.4, -20],

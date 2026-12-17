@@ -363,8 +363,8 @@ function office(b) {
     ceilingThickness: 0.25,
     ceilingHole: { min: [-0.72, -15.3], max: [0.72, -10.5] },
     openings: {
-      n: [{ at: 3, width: 1.6, sill: 1.0, head: 2.2 }, { at: 7, width: 1.6, head: 2.2 }, { at: 11, width: 1.6, sill: 1.0, head: 2.2 }],
-      s: [{ at: 3, width: 1.5, head: 2.4 }, { at: 7, width: 1.8, sill: 1.0, head: 2.2 }, { at: 11, width: 1.5, head: 2.4 }],
+      n: [{ at: 3, width: 1.6, sill: 1.0, head: 2.2, clip: true }, { at: 7, width: 1.6, head: 2.2 }, { at: 11, width: 1.6, sill: 1.0, head: 2.2, clip: true }],
+      s: [{ at: 3, width: 1.5, head: 2.4 }, { at: 7, width: 1.8, sill: 1.0, head: 2.2, clip: true }, { at: 11, width: 1.5, head: 2.4 }],
     },
   });
   b.floor([-OX + t, OZ0 + t], [OX - t, OZ1 - t], 0.08, 'tile', { thickness: 0.08, tint: 1 });
@@ -597,7 +597,7 @@ function warehouseHalf(b, m) {
   const ply = { height: F1 - 0.25, thickness: 0.1, surface: 'wood_planks', tint: 2 };
   b.wall([-12, WZ0 + 0.44], [-12, 18.22], ply);
   b.wall([-6, WZ0 + 0.44], [-6, 18.22], { ...ply, openings: [{ at: 1.4, width: 1.4, head: 2.4 }] });
-  b.wall([-11.88, 18.34], [-6.12, 18.34], { ...ply, openings: [{ at: 1.15, width: 1.3, head: 2.4 }, { at: 3.9, width: 1.6, sill: 1.0, head: 2.0 }] });
+  b.wall([-11.88, 18.34], [-6.12, 18.34], { ...ply, openings: [{ at: 1.15, width: 1.3, head: 2.4 }, { at: 3.9, width: 1.6, sill: 0.45, head: 1.85 }] });
   wallDecal(b, 'stencil_text', [-8, 2.4, 18.39], [0, 0, 1], [2.2, 0.26], { text: m ? 'TOOL CRIB' : 'TALLY OFFICE', color: DARK, opacity: 0.75 });
   b.box([-4.07, 0, 18.26], [-3.95, F1 - 0.25, 18.42], 'metal_plate', { tint: 1 }); // end post of the stair screen
   wallDecal(b, 'poster', [-2.4, 1.6, 18.29], [0, 0, -1], [0.9, 0.7], { text: m ? 'FIRE POINT  ASSEMBLE AT GATE 2' : 'DOCK SCHEDULE  ALL BAYS' });

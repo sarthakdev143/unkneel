@@ -296,8 +296,8 @@ function keeperHouse(b) {
     openings: {
       n: [{ at: 4, width: 1.5, head: 2.2, kind: 'door', frame: 'wood_planks' }],
       s: [{ at: 6.5, width: 1.5, head: 2.2, kind: 'door', frame: 'wood_planks' }],
-      e: [{ at: 5, width: 1.6, sill: 1, head: 2.1, kind: 'window' }],
-      w: [{ at: 6, width: 1.6, sill: 1, head: 2.1, kind: 'window' }],
+      e: [{ at: 5, width: 1.6, sill: 0.45, head: 1.85, kind: 'window' }],
+      w: [{ at: 6, width: 1.6, sill: 0.45, head: 1.85, kind: 'window' }],
     },
   });
   // The upper storey: the keeper's rooms, and the balcony over the court.
@@ -305,10 +305,10 @@ function keeperHouse(b) {
     y: upper,
     height: 6.4 - upper,
     openings: {
-      n: [{ at: 8, width: 1.6, sill: 1, head: 2.1, kind: 'window' }],
-      s: [{ at: 3, width: 1.6, sill: 1, head: 2.1, kind: 'window' }],
+      n: [{ at: 8, width: 1.6, sill: 0.45, head: 1.85, kind: 'window' }],
+      s: [{ at: 3, width: 1.6, sill: 0.45, head: 1.85, kind: 'window' }],
       e: [{ at: 4, width: 1.8, head: 2.2, kind: 'door', frame: 'wood_planks' }],
-      w: [{ at: 4, width: 1.6, sill: 1, head: 2.1, kind: 'window' }],
+      w: [{ at: 4, width: 1.6, sill: 0.45, head: 1.85, kind: 'window' }],
     },
   });
   // The floors: the ground slab under the storey and the upper slab between them.
