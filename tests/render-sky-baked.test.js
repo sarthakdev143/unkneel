@@ -2,19 +2,59 @@
 // (measureSkyIrradiance on a GPU: 10 flushes per capture), and apply() uses them before measuring.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import * as THREE from 'three';
 import { DEFAULT_LIGHTING } from '../shared/maps/builder.js';
 import { initMaps, loadMap, MAP_IDS } from '../shared/maps/index.js';
+import { createSky, SKY_TO_SUN, SKY_IRRADIANCE_DEFAULT } from '../client/src/render/sky.js';
+import { releasePmrem } from '../client/src/render/pmrem.js';
 
-const source = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-const body = (text, start, end) => {
-  const a = text.indexOf(start);
-  assert.ok(a >= 0, `missing: ${start}`);
-  const b = text.indexOf(end, a + start.length);
-  assert.ok(b > a, `missing: ${end}`);
-  return text.slice(a, b);
+/**
+ * A renderer as far as apply() touches it: the sky's measurement (a float target, five read-backs) and the
+ * real PMREM generator's capture (cube faces drawn into targets). Nothing here reaches WebGL.
+ */
+function fakeRenderer({ floatReadback = true } = {}) {
+  let target = null;
+  let readbacks = 0;
+  return {
+    get readbacks() {
+      return readbacks;
+    },
+    coordinateSystem: THREE.WebGLCoordinateSystem,
+    reversedDepthBuffer: false,
+    isWebGLRenderer: false,
+    xr: { enabled: true },
+    autoClear: false,
+    autoClearColor: false,
+    autoClearDepth: false,
+    autoClearStencil: false,
+    extensions: { has: (name) => floatReadback && name === 'EXT_color_buffer_float' },
+    getRenderTarget: () => target,
+    setRenderTarget(t) {
+      target = t;
+    },
+    getActiveCubeFace: () => 0,
+    getActiveMipmapLevel: () => 0,
+    getClearColor: (c) => c,
+    clear() {},
+    render() {},
+    readRenderTargetPixels(t, x, y, w, h, buf) {
+      readbacks++;
+      // A sky of one hue, 0.4 : 0.5 : 0.6.
+      for (let i = 0; i < buf.length; i += 4) {
+        buf[i] = 0.4;
+        buf[i + 1] = 0.5;
+        buf[i + 2] = 0.6;
+      }
+    },
+  };
+}
+
+const withoutBaked = () => {
+  const preset = { ...DEFAULT_LIGHTING };
+  delete preset.skyMeasured;
+  return preset;
 };
+const fog = () => new THREE.Color(0.5, 0.55, 0.6);
 
 test('every lighting preset (each map and DEFAULT_LIGHTING) carries finite positive skyMeasured data', async () => {
   const presets = [['DEFAULT_LIGHTING', DEFAULT_LIGHTING]];
@@ -31,16 +71,49 @@ test('every lighting preset (each map and DEFAULT_LIGHTING) carries finite posit
   }
 });
 
-test('sky.apply reads preset.skyMeasured before any measureSkyIrradiance call and keeps the measured fallback', () => {
-  const sky = source('../client/src/render/sky.js');
-  const applyBody = body(sky, 'apply(preset, fogColor, sunColor) {', '\n    },');
-  const branch = applyBody.indexOf('if (preset.skyMeasured)');
-  const firstMeasure = applyBody.indexOf('measureSkyIrradiance(');
-  assert.ok(branch >= 0, 'apply branches on preset.skyMeasured');
-  assert.ok(firstMeasure > branch, 'the baked branch is before the first measureSkyIrradiance() call');
-  const bakedBlock = body(applyBody, 'if (preset.skyMeasured) {', '\n      } else {');
-  assert.match(bakedBlock, /capUniform\.value\s*=\s*median\s*\*\s*LIGHT_CAP_MEDIANS/, 'baked median sets the cap as the measured path does');
-  assert.match(bakedBlock, /measuredRgb\[0\]\s*=/, 'baked rgb is copied into measuredRgb');
-  const fallback = body(applyBody, '} else {', '\n      }');
-  assert.match(fallback, /measureSkyIrradiance\(renderer, lightScene\)/, 'the measured path stays for presets without skyMeasured');
+test('sky.apply takes a preset\'s baked skyMeasured with no GPU read-back; a preset without one is measured twice, and the cap comes from the median either way', () => {
+  const baked = { irradiance: 4, median: 0.1, rgb: [1, 2, 3] };
+  const bakedRenderer = fakeRenderer();
+  const bakedSky = createSky(/** @type {any} */ (bakedRenderer));
+  const bakedEnv = bakedSky.apply({ ...DEFAULT_LIGHTING, skyMeasured: baked }, fog());
+
+  assert.equal(bakedRenderer.readbacks, 0, 'no measureSkyIrradiance: not one read-back');
+  assert.equal(bakedSky.last.measured, true, 'the baked numbers are measured ones');
+  assert.equal(bakedSky.last.irradiance, baked.irradiance);
+  assert.equal(bakedSky.last.median, baked.median);
+  assert.deepEqual([...bakedSky.irradianceRgb], baked.rgb, 'the baked rgb is the hue the studio is levelled from');
+  const expectedIntensity = (DEFAULT_LIGHTING.ambientIntensity * SKY_TO_SUN * DEFAULT_LIGHTING.sunIntensity) / baked.irradiance;
+  assert.ok(Math.abs(bakedEnv.intensity - expectedIntensity) < 1e-12, 'the level is the baked irradiance\'s');
+
+  // The measured path: one look-up of the median to cap the aureole, then the measurement that counts.
+  const measuredRenderer = fakeRenderer();
+  const measuredSky = createSky(/** @type {any} */ (measuredRenderer));
+  const measuredEnv = measuredSky.apply(withoutBaked(), fog());
+
+  assert.equal(measuredRenderer.readbacks, 10, 'five looks, measured twice');
+  assert.equal(measuredSky.last.measured, true);
+  assert.ok(measuredSky.last.median > 0);
+  const rgb = [...measuredSky.irradianceRgb];
+  assert.ok(rgb[2] > rgb[1] && rgb[1] > rgb[0], 'the measured rgb is the read-back\'s hue');
+  assert.equal(measuredEnv.irradiance, measuredSky.last.irradiance);
+
+  // Both paths set the cap as median x LIGHT_CAP_MEDIANS (sky.js); the baked path uses its own median.
+  const capMedians = measuredSky.last.cap / measuredSky.last.median;
+  assert.ok(capMedians > 1);
+  assert.ok(Math.abs(bakedSky.last.cap - baked.median * capMedians) < 1e-9 * bakedSky.last.cap, `the baked median sets the cap (${bakedSky.last.cap})`);
+
+  releasePmrem(bakedRenderer, true);
+  releasePmrem(measuredRenderer, true);
+});
+
+test('a preset without skyMeasured on a renderer that cannot read floats falls back to SKY_IRRADIANCE_DEFAULT', () => {
+  const renderer = fakeRenderer({ floatReadback: false });
+  const sky = createSky(/** @type {any} */ (renderer));
+  const env = sky.apply(withoutBaked(), fog());
+
+  assert.equal(renderer.readbacks, 0);
+  assert.equal(sky.last.measured, false);
+  assert.equal(env.irradiance, SKY_IRRADIANCE_DEFAULT);
+  assert.ok(env.intensity > 0 && Number.isFinite(env.intensity));
+  releasePmrem(renderer, true);
 });

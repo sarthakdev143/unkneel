@@ -3,11 +3,34 @@
 // linked them again, twice (the lighting sky and the first-person studio), on the main thread.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
+import { DEFAULT_LIGHTING } from '../shared/maps/builder.js';
 import { pmremFor, releasePmrem } from '../client/src/render/pmrem.js';
+import { createSky } from '../client/src/render/sky.js';
 
-const source = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+/** A renderer as far as the real PMREM generator's capture touches it: the cube faces it draws into. */
+function fakeRenderer() {
+  let target = null;
+  return {
+    coordinateSystem: THREE.WebGLCoordinateSystem,
+    reversedDepthBuffer: false,
+    isWebGLRenderer: false,
+    xr: { enabled: true },
+    autoClear: false,
+    autoClearColor: false,
+    autoClearDepth: false,
+    autoClearStencil: false,
+    getRenderTarget: () => target,
+    setRenderTarget(t) {
+      target = t;
+    },
+    getActiveCubeFace: () => 0,
+    getActiveMipmapLevel: () => 0,
+    getClearColor: (c) => c,
+    clear() {},
+    render() {},
+  };
+}
 
 test('pmremFor: one generator per renderer, kept until released; released with dispose it is disposed, without (a lost context) only dropped', () => {
   const a = {};
@@ -29,14 +52,39 @@ test('pmremFor: one generator per renderer, kept until released; released with d
   assert.equal(disposed, 1, 'releasing nothing is a no-op');
 });
 
-test('the sky and the first-person studio capture through the shared generator and never dispose it after a capture; the sky releases it on forget and dispose', () => {
-  for (const file of ['../client/src/render/sky.js', '../client/src/render/viewProbe.js']) {
-    const text = source(file);
-    assert.doesNotMatch(text, /new THREE\.PMREMGenerator\(/, `${file}: no generator per capture`);
-    assert.doesNotMatch(text, /pmrem\.dispose\(\)/, `${file}: no dispose after a capture`);
-    assert.match(text, /pmremFor\(renderer\)\.fromScene\(/, `${file}: captures through pmremFor`);
-  }
-  const sky = source('../client/src/render/sky.js');
-  assert.match(sky, /forget\(\) \{[^}]*releasePmrem\(renderer\);/, 'a lost context drops it');
-  assert.match(sky, /dispose\(\) \{[^}]*releasePmrem\(renderer, true\);/, 'the sky\'s dispose frees it');
+test('the sky and the first-person studio capture through the renderer\'s one shared generator and never dispose it after a capture; the sky releases it on forget and dispose', () => {
+  const renderer = fakeRenderer();
+  const sky = createSky(/** @type {any} */ (renderer));
+  // The instance pmremFor hands out: every capture must go through it, or a generator was made per capture.
+  const generator = pmremFor(renderer);
+  const captures = [];
+  const fromScene = generator.fromScene.bind(generator);
+  generator.fromScene = (scene, ...rest) => {
+    const target = fromScene(scene, ...rest);
+    captures.push(target);
+    return target;
+  };
+  let disposed = 0;
+  generator.dispose = () => disposed++;
+
+  const env = sky.apply(DEFAULT_LIGHTING, new THREE.Color(0.5, 0.55, 0.6));
+  assert.equal(captures.length, 2, 'the lighting sky and the studio, in one setLighting');
+  assert.equal(env.texture, captures[0].texture, 'the world environment is the lighting sky\'s capture');
+  assert.equal(env.viewTexture, captures[1].texture, 'the first-person layer takes the studio\'s');
+  assert.equal(pmremFor(renderer), generator, 'one generator per renderer');
+
+  sky.apply(DEFAULT_LIGHTING, new THREE.Color(0.5, 0.55, 0.6));
+  assert.equal(captures.length, 4, 'the next setLighting captures through the same generator');
+  assert.equal(disposed, 0, 'never disposed after a capture');
+
+  sky.forget();
+  assert.equal(disposed, 0, 'a lost context drops it without deleting');
+  assert.notEqual(pmremFor(renderer), generator, 'the next capture makes a new one');
+
+  const next = pmremFor(renderer);
+  let nextDisposed = 0;
+  next.dispose = () => nextDisposed++;
+  sky.dispose();
+  assert.equal(nextDisposed, 1, 'the sky\'s dispose frees the generator');
+  assert.equal(disposed, 0, 'and only the one it holds');
 });
