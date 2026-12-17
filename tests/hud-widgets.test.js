@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
-import { PHASE, TEAM, TEAM_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND, BOUNTY, PFLAG } from '../shared/constants.js';
+import { PHASE, TEAM, TEAM_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND, BOUNTY, PFLAG, MEDALS } from '../shared/constants.js';
 import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { resetForSpawn } from '../shared/playerState.js';
@@ -3665,6 +3665,206 @@ test("MOST WANTED: the killfeed says 'NAME is MOST WANTED' and 'BY ended NAME's 
   assert.equal(h.dom.textOf(rows().at(-1)), 'Marlow Okafor');
   assert.equal(box().classList.contains('is-bounty'), false);
   h.ok();
+});
+
+// ---- the dev console (ui/hud/commands.js, CONTRACT 11.2) ---------------------------------------------
+// window.__unkneel.exec('hud.killfeed') and friends: each one injects the bus event the game would
+// emit, so the real handlers run. The harness's ctx.debug.registerCommand collects them by name.
+const COMMAND_NAMES = ['hud.guide', 'hud.status', 'hud.killfeed', 'hud.hit', 'hud.damage', 'hud.popup', 'hud.medal', 'hud.chat', 'hud.announce', 'hud.sweep', 'hud.flash', 'hud.ping'];
+
+test('dev commands: init registers every hud.* command, and the named widgets answer through them', opts, () => {
+  const h = harness();
+  assert.deepEqual(Object.keys(h.commands).sort(), [...COMMAND_NAMES].sort());
+  // hud.guide: the guided first match's own report.
+  const guide = h.commands['hud.guide']();
+  assert.equal(typeof guide, 'object');
+  assert.equal(typeof guide.shown, 'string', 'the line up');
+  assert.equal(typeof guide.first, 'boolean');
+  // hud.status: a titled line with its accent tone, and a title alone stays plain.
+  h.commands['hud.status']('Enemy armour', 'breach the hall');
+  assert.equal(h.text('hud-status__title'), 'Enemy armour');
+  assert.equal(h.text('hud-status__sub'), 'breach the hall');
+  assert.ok(h.has('hud-status', 'is-accent') && h.has('hud-status', 'is-on'));
+  assert.equal(h.has('hud-status', 'is-plain'), false);
+  h.commands['hud.status']('Hold the line');
+  assert.ok(h.has('hud-status', 'is-plain'), 'no second half: plain');
+  // hud.ping: a remote player's firing ping, or a refusal that names the id.
+  assert.equal(h.commands['hud.ping'](2), `Okafor pinged for ${MINIMAP_FIRE_PING} s`);
+  assert.equal(h.commands['hud.ping'](99), 'no remote player 99');
+  h.ok();
+  h.hud.dispose();
+});
+
+test('dev command hud.killfeed: a named cause or a rotating one, self/world/other each with their relations', opts, () => {
+  const h = harness();
+  const kills = [];
+  h.events.on(EV.KILL, (p) => kills.push(p));
+  const cmd = h.commands['hud.killfeed'];
+  const rows = () => h.el('hud-feed').querySelectorAll('.hud-feed__row').filter((r) => !r.classList.contains('is-free'));
+  // No cause: the first of the list. n = 0, so your own kill.
+  assert.equal(cmd(), CAUSE_IDS[0]);
+  assert.equal(rows().length, 1, 'the real killfeed ran');
+  assert.deepEqual({ ...kills[0] }, {
+    killerId: 1, victimId: 201, cause: CAUSE_IDS[0], headshot: false, assists: [], distance: 12, medals: 0, streak: 1,
+    killerName: 'Vasquez', victimName: 'Lindqvist', killerRelation: 'self', victimRelation: 'hostile',
+  });
+  // A fall is the world's: no killer, no name, and the victim is not the player's enemy.
+  assert.equal(cmd('fall'), 'fall');
+  assert.deepEqual({ ...kills[1] }, {
+    killerId: 0, victimId: 201, cause: 'fall', headshot: true, assists: [], distance: 12, medals: 0, streak: 1,
+    killerName: '', victimName: 'Tanaka', killerRelation: 'hostile', victimRelation: 'friendly',
+  });
+  // Somebody else's kill, a friendly one on this n.
+  assert.equal(cmd('kr7'), 'kr7');
+  assert.equal(kills[2].killerId, 200);
+  assert.equal(kills[2].killerName, 'Reyes');
+  assert.equal(kills[2].killerRelation, 'friendly');
+  assert.equal(kills[2].victimName, 'Brandt');
+  assert.equal(kills[2].victimRelation, 'hostile');
+  assert.equal(kills[2].headshot, false);
+  // A cause that is not one: the list keeps rotating (n = 3, your own again).
+  assert.equal(cmd('not-a-cause'), CAUSE_IDS[3 % CAUSE_IDS.length]);
+  assert.equal(kills[3].killerId, 1, 'self');
+  assert.equal(rows().length, 4);
+  h.ok();
+  h.hud.dispose();
+});
+
+test('dev command hud.hit, hud.damage, hud.popup and hud.medal inject their contract payloads into the real handlers', opts, () => {
+  const h = harness();
+  const seen = [];
+  for (const name of [EV.HIT_DEALT, EV.LOCAL_DAMAGED, EV.SCORE_POPUP, EV.MEDAL]) h.events.on(name, (p) => seen.push([name, p]));
+  const last = (name) => seen.filter(([n]) => n === name).at(-1)[1];
+  // hud.hit: a plain hit, then a fatal headshot.
+  h.commands['hud.hit']();
+  assert.deepEqual(last(EV.HIT_DEALT), { victimId: 201, damage: 30, zone: 1, headshot: false, fatal: false, x: 0, y: 0, z: 0 });
+  assert.equal(h.el('hud-hit').classList.contains('is-killhead'), false);
+  h.commands['hud.hit']('killhead');
+  assert.deepEqual(last(EV.HIT_DEALT), { victimId: 201, damage: 30, zone: 0, headshot: true, fatal: true, x: 0, y: 0, z: 0 });
+  assert.ok(h.el('hud-hit').classList.contains('is-killhead'), 'the real hitmarker ran');
+  h.commands['hud.hit']('kill');
+  assert.equal(last(EV.HIT_DEALT).fatal, true);
+  assert.equal(last(EV.HIT_DEALT).headshot, false);
+  // hud.damage: a hit from 90 degrees clockwise, 10 m out, at the view's yaw 0 (so +X).
+  h.commands['hud.damage']();
+  const dmg = last(EV.LOCAL_DAMAGED);
+  assert.equal(dmg.damage, 30);
+  assert.equal(dmg.health, 70, '100 less the damage');
+  assert.equal(dmg.cause, 'kr7');
+  assert.equal(dmg.attackerId, 200);
+  assert.ok(Math.abs(dmg.sx - 10) < 1e-9 && Math.abs(dmg.sz) < 1e-9, `source at (${dmg.sx}, ${dmg.sz})`);
+  h.frames(1);
+  assert.equal(h.el('hud-dmg').querySelectorAll('.hud-dmg__arc')[0].style.transform, 'rotate(90deg)', 'the arc drew');
+  // Dead ahead: 0 degrees, so -Z.
+  h.commands['hud.damage']('0', 50);
+  assert.equal(last(EV.LOCAL_DAMAGED).health, 50);
+  assert.equal(last(EV.LOCAL_DAMAGED).attackerId, 201, 'the attacker id rotates');
+  assert.ok(Math.abs(last(EV.LOCAL_DAMAGED).sx) < 1e-9 && Math.abs(last(EV.LOCAL_DAMAGED).sz + 10) < 1e-9);
+  // hud.popup: the label picks the points.
+  h.commands['hud.popup']();
+  assert.deepEqual(last(EV.SCORE_POPUP), { points: SCORE.KILL, label: 'KILL', medals: [] });
+  h.commands['hud.popup']('assist');
+  assert.deepEqual(last(EV.SCORE_POPUP), { points: SCORE.ASSIST, label: 'ASSIST', medals: [] });
+  h.commands['hud.popup']('headshot');
+  assert.deepEqual(last(EV.SCORE_POPUP), { points: SCORE.KILL + SCORE.HEADSHOT, label: 'HEADSHOT', medals: [] });
+  h.commands['hud.popup']('bounty');
+  assert.deepEqual(last(EV.SCORE_POPUP), { points: SCORE.KILL, label: 'BOUNTY', medals: [] });
+  h.frames(1);
+  const labels = h.el('hud-poplist').querySelectorAll('.hud-poplist__row').filter((r) => !r.classList.contains('is-free')).map((r) => h.dom.textOf(h.dom.byClass(r, 'hud-pop__label')));
+  assert.ok(labels.includes('Assist') && labels.includes('Headshot'), `the popup rows: ${labels}`);
+  // hud.medal: a named one, then a fallback from the list.
+  assert.equal(h.commands['hud.medal']('quad_kill'), 'quad_kill');
+  assert.deepEqual(last(EV.MEDAL), { id: 'quad_kill', name: 'QUAD KILL' });
+  const fallback = h.commands['hud.medal']('not-a-medal');
+  assert.ok(MEDALS.some((m) => m.id === fallback), `a real medal: ${fallback}`);
+  assert.deepEqual(last(EV.MEDAL), { id: fallback, name: MEDALS.find((m) => m.id === fallback).name });
+  h.ok();
+  h.hud.dispose();
+});
+
+test('dev command hud.chat, hud.announce, hud.sweep and hud.flash inject their contract payloads', opts, () => {
+  const h = harness();
+  const seen = [];
+  for (const name of [EV.CHAT, EV.ANNOUNCE, EV.SWEEP, EV.FLASHED]) h.events.on(name, (p) => seen.push([name, p]));
+  const last = (name) => seen.filter(([n]) => n === name).at(-1)[1];
+  // hud.announce: the lead taken, for the team; then another code for the enemy.
+  h.commands['hud.announce']();
+  assert.deepEqual(last(EV.ANNOUNCE), { code: ANNOUNCE.LEAD_TAKEN, team: 1, id: 0, relation: 'friendly' });
+  h.frames(1);
+  assert.equal(h.text('hud-status__title'), 'Your team has taken the lead', 'the real status line ran');
+  h.commands['hud.announce'](ANNOUNCE.NEAR_VICTORY, 'hostile');
+  assert.deepEqual(last(EV.ANNOUNCE), { code: ANNOUNCE.NEAR_VICTORY, team: 1, id: 0, relation: 'hostile' });
+  // hud.chat: all-chat by default, team chat on the second argument.
+  h.commands['hud.chat']();
+  assert.deepEqual(last(EV.CHAT), { from: 200, name: 'Marlow', text: 'Two pushing the east stairs', teamOnly: false, relation: 'hostile' });
+  h.commands['hud.chat']('regroup on me', true);
+  assert.deepEqual(last(EV.CHAT), { from: 200, name: 'Okafor', text: 'regroup on me', teamOnly: true, relation: 'friendly' });
+  const lines = h.root.querySelectorAll('.hud-chat__line');
+  assert.ok(lines.some((n) => h.dom.textOf(n).includes('regroup on me')), 'the real chat log ran');
+  // hud.sweep: a friendly sweep from now, and the string form the exec bridge passes for false.
+  const now = h.game.serverTime;
+  h.commands['hud.sweep']();
+  assert.deepEqual(last(EV.SWEEP), { playerId: 1, team: 1, until: now + 15000, friendly: true });
+  h.commands['hud.sweep'](false);
+  assert.equal(last(EV.SWEEP).friendly, false);
+  h.commands['hud.sweep']('false');
+  assert.equal(last(EV.SWEEP).friendly, false, 'the string form');
+  h.commands['hud.sweep']('true');
+  assert.equal(last(EV.SWEEP).friendly, true);
+  // hud.flash: full strength by default, numbers from strings.
+  h.commands['hud.flash']();
+  assert.deepEqual(last(EV.FLASHED), { intensity: 1, duration: 3 });
+  h.commands['hud.flash']('0.5', '2');
+  assert.deepEqual(last(EV.FLASHED), { intensity: 0.5, duration: 2 });
+  h.ok();
+  h.hud.dispose();
+});
+
+test('dev commands with no game: the fallbacks answer instead of throwing', opts, () => {
+  const h = harness();
+  const seen = [];
+  for (const name of [EV.KILL, EV.LOCAL_DAMAGED, EV.SWEEP]) h.events.on(name, (p) => seen.push([name, p]));
+  const last = (name) => seen.filter(([n]) => n === name).at(-1)[1];
+  h.ctx.game = null;
+  assert.equal(h.commands['hud.killfeed'](), CAUSE_IDS[0], 'a cause is still named');
+  assert.equal(last(EV.KILL).killerId, 1, 'no local id: player 1');
+  assert.equal(last(EV.KILL).killerName, 'Operator', 'no name to ask for');
+  h.commands['hud.damage']();
+  assert.equal(last(EV.LOCAL_DAMAGED).health, 70, 'the fallback view stands at the origin with 100 health');
+  assert.ok(Math.abs(last(EV.LOCAL_DAMAGED).sx - 10) < 1e-9 && Math.abs(last(EV.LOCAL_DAMAGED).sz) < 1e-9);
+  h.commands['hud.sweep']();
+  assert.equal(last(EV.SWEEP).until, 15000, 'no server time: the clock is 0');
+  h.ctx.game = h.game;
+  h.ok();
+  h.hud.dispose();
+});
+
+test('registerHudCommands: a peer without the dev console registers nothing, and every command answers without its widgets', async () => {
+  const { registerHudCommands } = await import('../client/src/ui/hud/commands.js');
+  assert.doesNotThrow(() => registerHudCommands({ ctx: { debug: null } }, {}), 'no debug');
+  assert.doesNotThrow(() => registerHudCommands({ ctx: {} }, {}), 'no debug at all');
+  assert.doesNotThrow(() => registerHudCommands({ ctx: { debug: { registerCommand: 'not a function' } } }, {}), 'no console');
+  // A console but no widgets yet (a peer mid-init): the commands still answer.
+  const reg = {};
+  const seen = [];
+  const game = {
+    getLocalId: () => 1, getPlayerName: () => 'Vasquez', getServerTime: () => 5000,
+    getLocalView: () => ({ x: 0, y: 1.6, z: 0, yaw: 0, health: 100 }),
+    getRemotePlayer: (id) => (id === 2 ? { id: 2, name: 'Okafor', x: 1, z: 2 } : null),
+  };
+  registerHudCommands({ ctx: { debug: { registerCommand: (name, fn) => (reg[name] = fn) }, events: { emit: (name, payload) => seen.push([name, payload]) }, game } }, {});
+  assert.deepEqual(Object.keys(reg).sort(), [...COMMAND_NAMES].sort());
+  assert.equal(reg['hud.guide'](), null, 'no guide widget: null');
+  assert.doesNotThrow(() => reg['hud.status']('a', 'b'), 'no status widget: no-op');
+  assert.equal(reg['hud.ping'](2), `Okafor pinged for ${MINIMAP_FIRE_PING} s`, 'no minimap: the answer alone');
+  assert.equal(reg['hud.ping'](99), 'no remote player 99');
+  assert.equal(reg['hud.killfeed']('fall'), 'fall');
+  assert.equal(seen.at(-1)[1].killerId, 0, 'the world');
+  assert.equal(reg['hud.medal']('shutdown'), 'shutdown');
+  assert.equal(seen.at(-1)[1].name, 'SHUTDOWN');
+  reg['hud.sweep']();
+  assert.equal(seen.at(-1)[0], EV.SWEEP);
+  assert.equal(seen.at(-1)[1].until, 20000, 'the game clock plus the ping');
 });
 
 test("MOST WANTED: the holder's own quiet line while alive, gone for anyone else and in death", opts, async () => {
