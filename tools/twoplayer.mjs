@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Two real browsers through the human path: menu -> Create Room -> invite link
+// Two real browsers through the human path: menu -> Private room -> Create room -> invite link
 // -> lobby -> Start match -> live -> forfeit -> post-match -> lobby -> second
 // match with bots and kills. Both players are driven by ?botplay=1, so no
 // pointer lock is needed; everything else goes through the real UI.
@@ -120,8 +120,9 @@ try {
   await A.page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000, polling: 250 });
   check((await modules(A)).length === 0, `A: every ctx module present (missing: ${(await modules(A)).join(',') || 'none'})`);
   await shot(A, '01-menu');
-  await fillCallsign(A, 'ALPHA');
-  await A.page.getByRole('button', { name: /Create Room/ }).click();
+  await A.page.click('[data-id="private"]');
+  await A.page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: 15000 });
+  await A.page.click('.sh-modal--room [data-id="create"]');
   await waitState(A, ['lobby'], 60000);
   const code = await A.page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code);
   check(/^[A-Z0-9]{5}$/.test(code || ''), `A: lobby with room code ${code}`);
@@ -165,7 +166,10 @@ try {
   log('both in match; waiting for live');
   await Promise.all([waitState(A, ['live']), waitState(B, ['live'])]);
   const ids = await Promise.all([A, B].map((p) => p.page.evaluate(() => window.__unkneel.ctx.game.getLocalId())));
-  await A.page.waitForTimeout(8000);
+  await Promise.all([
+    A.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[1], { timeout: 60000, polling: 250 }).catch(() => {}),
+    B.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[0], { timeout: 60000, polling: 250 }).catch(() => {}),
+  ]);
   const seeA = await A.page.evaluate((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[1]);
   const seeB = await B.page.evaluate((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[0]);
   check(seeA && seeB, `each player has the other as a remote (A sees B: ${seeA}, B sees A: ${seeB})`);
@@ -252,10 +256,12 @@ try {
       await p.page.waitForFunction(() => window.__unkneel.ctx.net.getStatus() === 'open', null, { timeout: 60000, polling: 500 });
     }
     check(true, 'both returned to the menu and reconnected');
-    await A.page.getByRole('button', { name: /Create Room/ }).click();
+    await A.page.click('[data-id="private"]');
+    await A.page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: 15000 });
+    await A.page.click('.sh-modal--room [data-id="create"]');
     await waitState(A, ['lobby'], 60000);
     const code2 = await A.page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code);
-    await B2.page.goto(`${BASE}/?room=${code2}&${Q}`);
+    await B2.page.goto(`${BASE}/?room=${code2}&${Q}`, { waitUntil: 'load', timeout: 120000 });
     await B2.page.waitForFunction(() => window.__unkneel?.state?.() && window.__unkneel.state() !== 'boot', null, { timeout: 180000, polling: 250 });
     await fillCallsign(B2, 'BRAVO', true);
     await B2.page.getByRole('button', { name: /Join room/ }).click();
