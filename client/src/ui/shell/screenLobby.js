@@ -291,16 +291,25 @@ export function createLobbyScreen(ctx, shell) {
     voiceScopeBtn,
     micBtn,
   ]);
+  /** The last voice state (EV.VOICE_STATE, the one the HUD's mic dot reads), kept for repaints. */
+  let voiceState = null;
   function paintVoice(v) {
+    if (v) voiceState = v;
+    const st = voiceState;
     const isPrivate = ctx.game?.getRoom?.()?.settings?.isPublic === false;
-    const scope = v?.scope || ctx.game?.getVoiceScope?.() || 'team';
-    const micOn = v?.enabled ?? (ctx.settings.get('voice') === true);
-    const live = v?.micLive ?? micOn;
+    const scope = st?.scope || ctx.game?.getVoiceScope?.() || 'team';
+    // The setting is what the player asked for; the voice module says whether the mic opened.
+    const want = ctx.settings.get('voice') === true;
+    const blocked = want && !!st?.error;
+    const micOn = want && !blocked && st?.enabled !== false;
+    const live = st ? !!st.micLive : micOn;
     voiceScopeBtn.hidden = !isPrivate;
     setText(voiceScopeBtn, scope === 'room' ? 'Room voice' : 'Team voice');
     setClass(voiceScopeBtn, 'is-on', scope === 'room');
-    setText(micBtn, micOn ? (live ? 'Mic: ON' : 'Mic: PTT') : 'Mic: OFF');
+    // Asked for but refused, or asked for and not open yet: never "OFF" while the setting is on.
+    setText(micBtn, !want ? 'Mic: OFF' : blocked ? 'Mic: Unavailable' : st?.tooMany ? 'Too many speakers' : !micOn ? 'Mic: OFF' : live ? 'Mic: ON' : 'Mic: PTT');
     setClass(micBtn, 'is-on', micOn);
+    micBtn.title = blocked ? st.error : '';
   }
 
   // ------------------------------------------------------------- the menu ---

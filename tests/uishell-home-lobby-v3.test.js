@@ -8,6 +8,7 @@
 // boxes, the closed match setup) so the walk skips what a player cannot see. The real browser run
 // is tools/nav-check-home-lobby.mjs.
 import { canStubCss } from './support/cssStub.js';
+import { installDom as v3installDom, textOf } from './support/v3dom.js';
 import { createSessionKind, TRAINING_FAILED } from '../client/src/core/sessionKind.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,324 +34,18 @@ const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'
 const css = (rel) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
 
 // ------------------------------------------------------------ a small DOM ---
-class FakeElement {}
-
-/** One compound selector (tag, .class, [attr], [attr="v"], [attr~="v"], :disabled, :not(...)). */
-function matchCompound(node, sel) {
-  const nots = [];
-  let rest = sel.trim().replace(/:not\(([^)]*)\)/g, (_, inner) => {
-    nots.push(inner);
-    return '';
-  });
-  let wantDisabled = false;
-  rest = rest.replace(/:disabled/g, () => {
-    wantDisabled = true;
-    return '';
-  });
-  const tag = rest.match(/^[a-zA-Z][\w-]*/);
-  if (tag && node.tagName !== tag[0].toUpperCase()) return false;
-  for (const c of rest.replace(/\[[^\]]*\]/g, '').matchAll(/\.([\w-]+)/g)) if (!node.classList.contains(c[1])) return false;
-  for (const a of rest.matchAll(/\[([\w-]+)(?:(~?=)"([^"]*)")?\]/g)) {
-    const v = node.getAttribute(a[1]);
-    if (v === null) return false;
-    if (a[2] === '=' && v !== a[3]) return false;
-    if (a[2] === '~=' && !v.split(/\s+/).includes(a[3])) return false;
-  }
-  if (wantDisabled && !node.disabled) return false;
-  for (const n of nots) if (matchCompound(node, n)) return false;
-  return true;
-}
-function matchList(node, selector) {
-  for (const part of selector.split(',')) {
-    assert.ok(!/\S\s+\S/.test(part.trim().replace(/\[[^\]]*\]|\([^)]*\)/g, '')), `no descendant selectors in this DOM: ${selector}`);
-    if (matchCompound(node, part)) return true;
-  }
+// tests/support/v3dom.js, with the CSS that hides things on these screens, for offsetParent (what
+// focusables() reads): the closed join row, the closed match setup, a disabled join button.
+function hiddenByCss(n) {
+  const parent = n.parentElement;
+  if (n.classList.contains('sh-menu__joinrow') && parent && !parent.classList.contains('is-open')) return true;
+  if (n.classList.contains('sh-lobby__setup') && parent && !parent.classList.contains('is-setup')) return true;
+  if (n.classList.contains('sh-lobby__menu') && parent && parent.classList.contains('is-setup')) return true;
+  if (n.classList.contains('sh-menu__joinbtn') && n.disabled) return true;
   return false;
 }
-const dataKey = (name) => name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+const installDom = () => v3installDom({ hiddenBy: hiddenByCss });
 
-function installDom() {
-  const timers = [];
-  const doc = { activeElement: null, hidden: false, addEventListener() {}, removeEventListener() {} };
-  const windowListeners = [];
-  /** The CSS that hides things on these screens, for offsetParent (what focusables() reads). */
-  function hiddenByCss(n) {
-    const parent = n.parentElement;
-    if (n.classList.contains('is-hidden')) return true;
-    if (n.classList.contains('sh-menu__joinrow') && parent && !parent.classList.contains('is-open')) return true;
-    if (n.classList.contains('sh-lobby__setup') && parent && !parent.classList.contains('is-setup')) return true;
-    if (n.classList.contains('sh-lobby__menu') && parent && parent.classList.contains('is-setup')) return true;
-    if (n.classList.contains('sh-menu__joinbtn') && n.disabled) return true;
-    return false;
-  }
-  function element(tag) {
-    const listeners = [];
-    const classes = new Set();
-    const attrs = {};
-    let tabIndex = null;
-    const node = {
-      nodeType: 1,
-      tagName: String(tag).toUpperCase(),
-      children: [],
-      parentElement: null,
-      dataset: {},
-      style: { setProperty(k, v) { this[k] = v; } },
-      value: '',
-      disabled: false,
-      type: '',
-      title: '',
-      scrollTop: 0,
-      scrollHeight: 0,
-      clientHeight: 0,
-      get className() {
-        return [...classes].join(' ');
-      },
-      set className(v) {
-        classes.clear();
-        for (const c of String(v).split(/\s+/)) if (c) classes.add(c);
-      },
-      classList: {
-        add: (...n) => n.forEach((c) => classes.add(c)),
-        remove: (...n) => n.forEach((c) => classes.delete(c)),
-        contains: (c) => classes.has(c),
-        toggle(c, on = !classes.has(c)) {
-          if (on) classes.add(c);
-          else classes.delete(c);
-          return on;
-        },
-      },
-      get tabIndex() {
-        return tabIndex ?? (node.tagName === 'BUTTON' || node.tagName === 'INPUT' ? 0 : -1);
-      },
-      set tabIndex(v) {
-        tabIndex = Number(v);
-        attrs.tabindex = String(v);
-      },
-      get textContent() {
-        return node.children.map((c) => (c.nodeType === 3 ? c.data : c.textContent)).join('');
-      },
-      set textContent(v) {
-        node.children.length = 0;
-        if (v !== '') node.children.push({ nodeType: 3, data: String(v), parentElement: node });
-      },
-      get childElementCount() {
-        return node.children.filter((c) => c.nodeType === 1).length;
-      },
-      get firstElementChild() {
-        return node.children.find((c) => c.nodeType === 1) || null;
-      },
-      get firstChild() {
-        return node.children[0] || null;
-      },
-      setAttribute(name, value) {
-        if (name === 'class') node.className = value;
-        else if (name === 'tabindex') node.tabIndex = value;
-        else attrs[name] = String(value);
-      },
-      getAttribute(name) {
-        if (name.startsWith('data-')) {
-          const v = node.dataset[dataKey(name)];
-          return v === undefined ? null : String(v);
-        }
-        if (name === 'disabled') return node.disabled ? '' : null;
-        return name in attrs ? attrs[name] : null;
-      },
-      removeAttribute(name) {
-        if (name === 'disabled') node.disabled = false;
-        delete attrs[name];
-      },
-      addEventListener(type, fn, capture) {
-        listeners.push({ type, fn, capture: capture === true || capture?.capture === true });
-      },
-      removeEventListener(type, fn) {
-        const i = listeners.findIndex((l) => l.type === type && l.fn === fn);
-        if (i >= 0) listeners.splice(i, 1);
-      },
-      _run(e, phase) {
-        for (const l of listeners.slice()) {
-          if (l.type !== e.type) continue;
-          if (phase === 'capture' && !l.capture) continue;
-          if (phase === 'bubble' && l.capture) continue;
-          e.currentTarget = node;
-          l.fn(e);
-        }
-      },
-      append(...kids) {
-        for (const kid of kids) {
-          if (kid == null || kid === false) continue;
-          const k = typeof kid === 'string' ? { nodeType: 3, data: kid, parentElement: null } : kid;
-          k.parentElement?._drop?.(k);
-          k.parentElement = node;
-          node.children.push(k);
-        }
-      },
-      _drop(kid) {
-        const i = node.children.indexOf(kid);
-        if (i >= 0) node.children.splice(i, 1);
-      },
-      replaceChildren(...kids) {
-        for (const k of node.children) if (k.nodeType === 1) k.parentElement = null;
-        node.children.length = 0;
-        node.append(...kids);
-      },
-      remove() {
-        node.parentElement?._drop(node);
-        node.parentElement = null;
-      },
-      contains(other) {
-        for (let n = other; n; n = n.parentElement) if (n === node) return true;
-        return false;
-      },
-      compareDocumentPosition(other) {
-        const order = [];
-        let root = node;
-        while (root.parentElement) root = root.parentElement;
-        const walk = (n) => {
-          order.push(n);
-          for (const c of n.children) if (c.nodeType === 1) walk(c);
-        };
-        walk(root);
-        return order.indexOf(other) > order.indexOf(node) ? 4 : 2;
-      },
-      matches: (selector) => matchList(node, selector),
-      closest(selector) {
-        for (let n = node; n; n = n.parentElement) if (matchList(n, selector)) return n;
-        return null;
-      },
-      querySelectorAll(selector) {
-        const out = [];
-        const walk = (n) => {
-          for (const c of n.children) {
-            if (c.nodeType !== 1) continue;
-            if (matchList(c, selector)) out.push(c);
-            walk(c);
-          }
-        };
-        walk(node);
-        return out;
-      },
-      querySelector: (selector) => node.querySelectorAll(selector)[0] || null,
-      get offsetParent() {
-        for (let n = node; n; n = n.parentElement) if (hiddenByCss(n)) return null;
-        return {};
-      },
-      getClientRects: () => [],
-      focus() {
-        if (doc.activeElement === node || node.offsetParent === null || node.disabled) return;
-        const old = doc.activeElement;
-        doc.activeElement = node;
-        if (old) {
-          dispatch(old, 'blur', {}, false);
-          dispatch(old, 'focusout', {}, true);
-        }
-        dispatch(node, 'focus', {}, false);
-        dispatch(node, 'focusin', {}, true);
-      },
-      blur() {
-        if (doc.activeElement !== node) return;
-        doc.activeElement = null;
-        dispatch(node, 'blur', {}, false);
-      },
-      click() {
-        if (node.disabled) return;
-        dispatch(node, 'click', { button: 0 }, true);
-      },
-      /** Test helper: this node's own listeners only. */
-      fire(type, init = {}) {
-        return dispatch(node, type, init, false);
-      },
-    };
-    Object.setPrototypeOf(node, FakeElement.prototype);
-    return node;
-  }
-  /** A browser's dispatch: window capture, the ancestors' capture, the target, the ancestors' bubble. */
-  function dispatch(target, type, init, bubbles) {
-    const e = {
-      type,
-      target,
-      key: '',
-      button: 0,
-      repeat: false,
-      shiftKey: false,
-      altKey: false,
-      ctrlKey: false,
-      metaKey: false,
-      isComposing: false,
-      defaultPrevented: false,
-      stopped: false,
-      preventDefault() {
-        e.defaultPrevented = true;
-      },
-      stopPropagation() {
-        e.stopped = true;
-      },
-      ...init,
-    };
-    const path = [];
-    for (let n = target.parentElement; n; n = n.parentElement) path.unshift(n);
-    if (bubbles) for (const l of windowListeners.filter((x) => x.type === type && x.capture)) if (!e.stopped) l.fn(e);
-    if (bubbles) for (const n of path) if (!e.stopped) n._run(e, 'capture');
-    if (!e.stopped) target._run(e, 'all');
-    if (bubbles) for (const n of path.slice().reverse()) if (!e.stopped) n._run(e, 'bubble');
-    return e;
-  }
-  doc.createElement = element;
-  doc.createElementNS = (_ns, tag) => element(tag);
-  doc.createTextNode = (t) => ({ nodeType: 3, data: t });
-  const saved = {};
-  for (const k of ['document', 'window', 'Element', 'Image', 'location', 'requestAnimationFrame', 'setTimeout', 'clearTimeout', 'CustomEvent']) saved[k] = globalThis[k];
-  globalThis.document = doc;
-  globalThis.Element = FakeElement;
-  globalThis.window = {
-    addEventListener: (type, fn, capture) => windowListeners.push({ type, fn, capture: capture === true }),
-    removeEventListener: (type, fn) => {
-      const i = windowListeners.findIndex((l) => l.type === type && l.fn === fn);
-      if (i >= 0) windowListeners.splice(i, 1);
-    },
-  };
-  globalThis.Image = class {
-    set src(v) {
-      this._src = v;
-    }
-  };
-  globalThis.location = { hostname: 'play.example', origin: 'https://play.example', pathname: '/' };
-  globalThis.requestAnimationFrame = () => 0;
-  globalThis.setTimeout = (fn) => {
-    timers.push(fn);
-    return timers.length;
-  };
-  globalThis.clearTimeout = () => {};
-  globalThis.CustomEvent = class {
-    constructor(type, init) {
-      this.type = type;
-      this.detail = init?.detail;
-    }
-  };
-  /** A key on the focused element, as a keyboard or core/input.js dispatchMenuKey sends it; Enter
-   * or Space on a focused button presses it, as a browser does (pad A clicks it directly). */
-  function press(key, init = {}) {
-    const target = doc.activeElement;
-    assert.ok(target, `something has the focus before ${key}`);
-    const e = dispatch(target, 'keydown', { key, code: key, ...init }, true);
-    if (!e.defaultPrevented && (key === 'Enter' || key === ' ') && target.tagName === 'BUTTON') target.click();
-    return e;
-  }
-  return {
-    doc,
-    press,
-    flush() {
-      while (timers.length) timers.shift()();
-    },
-    restore() {
-      for (const [k, v] of Object.entries(saved)) {
-        if (v === undefined) delete globalThis[k];
-        else globalThis[k] = v;
-      }
-    },
-  };
-}
-
-const textOf = (n) => (n.nodeType === 3 ? n.data : n.children.map(textOf).join(''));
 const all = (root, cls) => root.querySelectorAll(`.${cls}`);
 const one = (root, cls) => root.querySelector(`.${cls}`);
 /** The control that has the focus, named the way a player would say it. */
@@ -680,11 +375,14 @@ test('home v4: Esc (pad B) steps back from whatever Home waits on, with the ✕\
 });
 
 test('home v4: TRAINING pressed after a while on Home says it is opening (its own clock, not Home\'s); it says when it did not; the ✕ or Esc steps back out', opts, async () => {
-  const real = performance.now.bind(performance);
   let skew = 0;
-  performance.now = () => real() + skew;
-  try {
-    await withScreen(homeV4(), ({ screen, dom, sent, ctx, events }) => {
+  const make = homeV4();
+  // Inside the DOM (v3dom installs its own clock on performance): skew it for this test's own clock.
+  await withScreen(() => {
+    const real = performance.now.bind(performance);
+    performance.now = () => real() + skew;
+    return make();
+  }, ({ screen, dom, sent, ctx, events }) => {
       const left = [];
       events.on(EV.UI_LEAVE_ROOM, () => left.push(1));
       const line = () => textOf(one(screen.el, 'sh-home__status'));
@@ -721,10 +419,7 @@ test('home v4: TRAINING pressed after a while on Home says it is opening (its ow
       screen.update();
       assert.equal(line(), 'Opening Training…');
       ctx.session.end();
-    });
-  } finally {
-    delete performance.now;
-  }
+  });
 });
 
 test('home v4: the mode tag in PLAY\'s corner opens the picker; while a match is found it keeps its place, disabled, PLAY\'s line names the mode, and the ✕ gives the focus back', opts, async () => {
@@ -974,7 +669,7 @@ function room(mode = 'tdm') {
     ].map((p) => (mode === 'tdm' || mode === 'bomb' ? p : { ...p, team: TEAM.NONE })),
   };
 }
-function lobbyFixture({ host = true, mode = 'tdm', ending = false, onSummary = [], portal = null, toasts = [], graveyard = false } = {}) {
+function lobbyFixture({ host = true, mode = 'tdm', ending = false, onSummary = [], portal = null, toasts = [], graveyard = false, settingsValues = {} } = {}) {
   return () => {
     const events = createEventBus();
     const r = room(mode);
@@ -999,10 +694,10 @@ function lobbyFixture({ host = true, mode = 'tdm', ending = false, onSummary = [
     const sent = [];
     for (const ev of [EV.UI_START_MATCH, EV.UI_SET_READY, EV.UI_PLAY_AGAIN, EV.UI_UPDATE_ROOM_SETTINGS, EV.UI_LEAVE_ROOM, EV.UI_KICK, EV.UI_SET_TEAM]) events.on(ev, (p) => sent.push([ev, p]));
     const opened = [];
-    const ctx = { events, game, net: { getWelcome: () => ({ graveyard }) }, settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined) }, portal };
+    const ctx = { events, game, net: { getWelcome: () => ({ graveyard }) }, settings: { get: (k) => (k === 'callsign' ? 'Vik' : settingsValues[k]) }, portal };
     const shell = { toast: (text) => toasts.push(text), sound() {}, openPanel: (p) => opened.push(p), getPanel: () => null };
     const screen = mod.lobby.createLobbyScreen(ctx, shell);
-    return { screen, events, game, sent, opened };
+    return { screen, events, game, sent, opened, settingsValues };
   };
 }
 const lobbyItem = (screen, label) => all(screen.el, 'sh-lobby__item').find((b) => textOf(one(b, 'sh-lobby__label')) === label);
@@ -1099,6 +794,38 @@ test('lobby keys and pad: the room opens on START; Up reaches the invite link; R
     dom.press('Escape');
     assert.equal(sent.filter(([ev]) => ev === EV.UI_LEAVE_ROOM).length, 0);
     assert.equal(name(dom), 'Start match');
+  });
+});
+
+test('lobby: the mic button says what the mic is doing, from the same voice state the HUD reads (off, on, PTT, refused, too many)', opts, async () => {
+  const settingsValues = { voice: false, voiceOpenMic: false };
+  await withScreen(lobbyFixture({ settingsValues }), ({ screen, events }) => {
+    const mic = one(screen.el, 'sh-lobby__micbtn');
+    const label = () => textOf(mic);
+    assert.equal(label(), 'Mic: OFF', 'the setting is off');
+    // The player turns Team voice on (the browser has not answered the permission yet).
+    settingsValues.voice = true;
+    events.emit(EV.SETTINGS_CHANGED, { key: 'voice', value: true });
+    assert.equal(label(), 'Mic: ON', 'on, with nothing reported yet');
+    events.emit(EV.VOICE_STATE, { enabled: true, micLive: true, tooMany: false, speaking: [], names: {} });
+    assert.equal(label(), 'Mic: ON', 'the mic is open');
+    events.emit(EV.VOICE_STATE, { enabled: true, micLive: false, tooMany: false, speaking: [], names: {} });
+    assert.equal(label(), 'Mic: PTT', 'push to talk, not held');
+    // Refused: the setting still asks for the mic, so the button must not read OFF (it did, until 2026-12-18).
+    events.emit(EV.VOICE_STATE, { enabled: false, micLive: false, tooMany: false, speaking: [], names: {}, error: 'Microphone access was refused.' });
+    assert.equal(label(), 'Mic: Unavailable');
+    assert.match(mic.title || '', /refused/, 'the reason is on the button');
+    settingsValues.voiceOpenMic = true;
+    events.emit(EV.SETTINGS_CHANGED, { key: 'voiceOpenMic', value: true });
+    assert.equal(label(), 'Mic: Unavailable', 'a later settings change does not put the old lie back');
+    // Past the cap the mesh is refused: the HUD says so, and so does this button (it said Mic: ON).
+    events.emit(EV.VOICE_STATE, { enabled: true, micLive: true, tooMany: true, speaking: [], names: {} });
+    assert.equal(label(), 'Too many speakers');
+    assert.ok(mic.classList.contains('is-on'), 'voice is on, it just cannot mesh');
+    settingsValues.voice = false;
+    events.emit(EV.SETTINGS_CHANGED, { key: 'voice', value: false });
+    assert.equal(label(), 'Mic: OFF');
+    assert.equal(mic.classList.contains('is-on'), false);
   });
 });
 

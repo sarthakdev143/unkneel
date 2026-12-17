@@ -1019,9 +1019,9 @@ export function createSettingsPanel(ctx, shell) {
     }
     if (CROSSHAIR_KEYS.includes(p.key)) refreshCrosshair();
     if (p.key === 'hudSize' && level === 'hud') paintHud();
-    // A switch with a row under it (Outline, Centre dot): that row comes and goes with it.
+    // A switch with a row under it (Outline, Centre dot, Team voice): that row comes and goes with it.
     const state = cats[level];
-    if (state && (p.key === 'crosshairOutline' || p.key === 'crosshairDot')) paintVisible(state);
+    if (state && (p.key === 'crosshairOutline' || p.key === 'crosshairDot' || p.key === 'voice')) paintVisible(state);
   });
 
   // Pad Y puts the selected row back to its default (polled: core/input sends only the d-pad, A and B to menus).
