@@ -2417,8 +2417,14 @@ column following as sv. Rows are in the order of the Snapshot's lists.
 - `ack` = `state.lastSeq` of the recipient (the last cmd applied). `self` is that state.
 - `players` contains every other player that currently has an entity, alive or dead (dead = no
   `PFLAG.ALIVE`; position = where the body fell). A player with no entity (still loading) is absent.
+  With PVS culling on (`PVS_CULL`, forced on in production), a row is sent only if the recipient can
+  see the target (`canSeePlayer`, `server/pvs.js`): a living recipient from its own eye; a dead
+  recipient who still has a body in a team mode from the union of its corpse's eye and every living
+  teammate's eye (it spectates one of them, client-chosen); a recipient without a body (loading or
+  spectator) gets every row. Exemptions from the cull: teammates, the MOST WANTED holder, a target
+  inside the 18 m hearing radius, and a target within 150 ms of firing; a sighting lingers 180 ms.
 - `weapon` in `players` is what is in the hands: a gun's `WeaponDef.index`, or
-  `KNIFE_WIRE_INDEX` (= `WEAPON_IDS.length`, 11) while the knife is out. `heldWeaponWireIndex(id)`
+  `KNIFE_WIRE_INDEX` (= `WEAPON_IDS.length`, 12) while the knife is out. `heldWeaponWireIndex(id)`
   packs it, `heldWeaponFromWire(index)` gives back the `WeaponId` or `'knife'` (the first gun for
   anything unknown); `RemotePlayerView.weaponId` is that id.
 - `timeLeft`: ms left in the current phase; 0 when open-ended (`LOADING`).

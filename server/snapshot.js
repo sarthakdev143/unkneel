@@ -295,6 +295,21 @@ export function stepPostures(match) {
   }
 }
 
+/**
+ * Whose eyes decide what `recipient` may be sent. Its own, plus (a dead player in a team mode)
+ * every living teammate's: the client spectates one of them (ui/hud/spectate.js), so any of
+ * them seeing an enemy must let it through or the spectated view is culled to scraps.
+ * @param {any} match @param {any} recipient @returns {any[]}
+ */
+function pvsViewers(match, recipient) {
+  if (!recipient.hasEntity || recipient.state.alive || !match.mode.hasTeams) return [recipient];
+  const viewers = [recipient];
+  for (const p of match.order) {
+    if (p !== recipient && p.hasEntity && p.state.alive && p.state.team === recipient.state.team) viewers.push(p);
+  }
+  return viewers;
+}
+
 export function sendSnapshots(match) {
   const time = match.time;
   const order = match.order;
@@ -357,10 +372,11 @@ export function sendSnapshots(match) {
         if (!p.visTables) p.visTables = Array.from({ length: TABLES }, () => []);
         const vis = p.visTables[seq % TABLES];
         vis.length = 0;
+        const viewers = pvsViewers(match, p);
         for (let i = 0; i < order.length; i++) {
           const target = order[i];
           if (!target.hasEntity || target === p) continue;
-          if (!canSeePlayer(match, p, target)) continue;
+          if (!viewers.some((v) => canSeePlayer(match, v, target))) continue;
           const row = packPublicFromState(target.state, playerFlags(target.state, time < target.firingUntil));
           for (let c = 0; c < row.length; c++) vis.push(row[c]);
         }
