@@ -71,7 +71,7 @@ const _eyeLean = { x: 0, y: 0, z: 0 };
  * Eye (camera / bullet origin) position of a player: the feet plus the eye height, plus the lean's
  * offset (leanOffset of state.yaw and state.lean; a state without them reads 0).
  * @param {Vec3Like} out
- * @param {{x:number, y:number, z:number, crouchT:number, yaw?:number, lean?:number}} state
+ * @param {{x:number, y:number, z:number, crouchT:number, yaw?:number, lean?:number, downed?:boolean}} state
  * @returns {Vec3Like} out
  */
 export function getEyePos(out, state) {

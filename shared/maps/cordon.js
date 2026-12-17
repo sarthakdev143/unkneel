@@ -393,6 +393,10 @@ function facade(b, { axis, face, dir, a0, a1, top, holes = [], windows = [], fro
 }
 
 /** Window rows: every position at every height, minus those `skip` rules out. */
+/**
+ * @param {number[]} xs @param {number[]} ys
+ * @param {(x: number, y: number) => boolean} [skip]
+ */
 function grid(xs, ys, skip = () => false) {
   const out = [];
   for (const y of ys) for (const x of xs) if (!skip(x, y)) out.push([x, y]);

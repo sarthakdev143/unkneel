@@ -101,8 +101,8 @@ export function priceOf(slot, id) {
   // Only the table's own keys are prices: an inherited name ('constructor') is not an item.
   if (!Object.prototype.hasOwnProperty.call(PRICES, id)) return -1;
   const price = PRICES[id];
-  if (slot === 'primary') return PRIMARY_IDS.includes(id) ? price : -1;
-  if (slot === 'secondary') return SECONDARY_IDS.includes(id) ? price : -1;
+  if (slot === 'primary') return PRIMARY_IDS.includes(/** @type {import('./types.js').WeaponId} */ (id)) ? price : -1;
+  if (slot === 'secondary') return SECONDARY_IDS.includes(/** @type {import('./types.js').WeaponId} */ (id)) ? price : -1;
   if (slot === 'tactical') return TACTICAL_IDS.includes(id) ? price : -1;
   if (slot === 'utility') return id === DEFUSE_KIT_ID ? price : -1;
   return -1;

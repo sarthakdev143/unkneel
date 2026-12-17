@@ -75,7 +75,7 @@ const PAINT = ['grey', 'blue', 'red', 'green', 'white', 'blue', 'grey', 'orange'
  * Seams of MapBuilder.stretch(): beside the container maze, not through it (the alleys and the
  * gate yards behind the screens in x; the crossing and the quay apron / warehouse depth in z).
  */
-export const STRETCH = Object.freeze({ x: [[11.5, 6], [38, 4]], z: [[24, 8]] });
+export const STRETCH = Object.freeze(/** @type {Readonly<{x: ReadonlyArray<readonly [number, number]>, z: ReadonlyArray<readonly [number, number]>}>} */ ({ x: [[11.5, 6], [38, 4]], z: [[24, 8]] }));
 
 /** Where a point of the plan (the coordinates written in this file) lies in the built map. */
 export function planToWorld(x, z) {

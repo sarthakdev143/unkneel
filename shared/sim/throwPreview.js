@@ -13,7 +13,7 @@ const SAMPLE_EVERY = 2;
 
 const _eye = { x: 0, y: 0, z: 0 };
 const _vec = { x: 0, y: 0, z: 0 };
-const _action = { kind: 'frag', ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, fuse: 2.5 };
+const _action = /** @type {import('../types.js').ThrowAction} */ ({ kind: 'frag', ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, fuse: 2.5 });
 const _proj = createProjectile();
 const _pOut = createProjectileOut();
 

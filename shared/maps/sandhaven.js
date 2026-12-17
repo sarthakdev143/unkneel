@@ -226,7 +226,7 @@ function planter(b, x, z, w, d, h = 0.85) {
  * spawn's view through its gate is exactly the one the plan was tuned for. The line crosses only
  * house walls, roofs, the plank and loose dressing: no stair, door or window.
  */
-export const STRETCH = Object.freeze({ x: [[15, 7]], z: [] });
+export const STRETCH = Object.freeze(/** @type {Readonly<{x: ReadonlyArray<readonly [number, number]>, z: ReadonlyArray<readonly [number, number]>}>} */ ({ x: [[15, 7]], z: [] }));
 
 /** Where a point of the plan (the coordinates written in this file) lies in the built map. */
 export function planToWorld(x, z) {

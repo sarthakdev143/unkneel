@@ -231,6 +231,7 @@ function decodeInput(data) {
   if (n < 1 || n > MAX_CMDS_PER_MESSAGE || !Number.isSafeInteger(ack) || ack < 0) return null;
   const cmds = [];
   for (let i = 2; i < data.length; i++) {
+    /** @type {InputCmd} */
     const cmd = { seq: 0, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 };
     if (!readCmd(data[i], cmd)) return null;
     cmds.push(cmd);
@@ -381,6 +382,8 @@ export function unpackScoreRow(a) {
 // Field kinds: i integer, b boolean, p position (cm), r angle (mrad),
 // d decimetres (x10), u unit float (x100), a raw integer array,
 // E fire end list: flat [x, y, z, kind] per pellet with positions in cm.
+/** @typedef {[string, number, Array<[string, string]>]} EventDef */
+/** @type {EventDef[]} */
 const EVENT_DEFS = [
   ['fire', 1, [['id', 'i'], ['w', 'i'], ['seq', 'i'], ['ox', 'p'], ['oy', 'p'], ['oz', 'p'], ['ends', 'E']]],
   ['hit', 2, [['victim', 'i'], ['attacker', 'i'], ['dmg', 'i'], ['zone', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['hp', 'i'], ['fatal', 'b'], ['cause', 'i'], ['sx', 'p'], ['sy', 'p'], ['sz', 'p'], ['absorbed', 'b']]],
@@ -441,7 +444,7 @@ export function packEvent(ev, snapTick) {
   if (!def) throw new Error(`packEvent: unknown event type ${ev.type}`);
   const fields = def[2];
   const age = Number.isFinite(snapTick) && Number.isFinite(ev.tick) ? Math.max(0, Math.min(255, Math.round(snapTick - ev.tick))) : 0;
-  const out = [def[1], age];
+  const out = /** @type {any[]} */ ([def[1], age]);
   for (let i = 0; i < fields.length; i++) {
     const v = ev[fields[i][0]];
     switch (fields[i][1]) {
@@ -575,12 +578,13 @@ const MAX_TABLE_ROWS = 4096;
 const MAX_EVENTS = 4096;
 const WIRE_INT = 2 ** 48;
 /** @type {number[]} */
-const NO_ROWS = Object.freeze([]);
+const NO_ROWS = /** @type {number[]} */ (/** @type {unknown} */ (Object.freeze([])));
 
 /**
  * One frame as both ends keep it, the baseline of later ones. Tables are flat arrays of rows
  * (`*_ROW` numbers each, the id first); the server leaves the recipient out of `players` with
  * `skip` (its own id; -1 = none) so every recipient can share one table.
+ * @typedef {{wave:number[], viewId:number, survivors:number[], enemies:number[], clouds:number[], rockets:number[], cues:number[]}} ZombieBlock
  * @typedef {object} SnapshotFrame
  * @property {number} seq
  * @property {number} tick @property {number} time @property {number} ack @property {number} phase
@@ -591,6 +595,9 @@ const NO_ROWS = Object.freeze([]);
  * @property {number[]} players @property {number} skip
  * @property {number[]} projectiles @property {number[]} smokes @property {number[]} scores
  * @property {number[]|null} [bomb] packBombInfo output in Demolition (6.10), else absent/null: sent whole every frame, never delta'd
+ * @property {number[]|null} revives flat rows of REVIVE_ROW (6.4, PROTOCOL 39): complete, never delta'd
+ * @property {number|null} control Stronghold hill control (6.11, PROTOCOL 39): 0 empty, 1 ALPHA, 2 BRAVO, 3 contested
+ * @property {ZombieBlock|null} zombies Graveyard per-recipient block (PROTOCOL 40): complete, never delta'd
  */
 
 // Scratch for writeTable (the server is single-threaded). Made on first use, like every writer
@@ -1161,7 +1168,7 @@ export function normalizeRoomCode(raw) {
  * @param {number} n @returns {number}
  */
 function cryptoInt(n) {
-  const c = globalThis.crypto;
+  const c = /** @type {any} */ (globalThis.crypto);
   if (c && typeof c.randomInt === 'function') return c.randomInt(n);
   if (c && typeof c.getRandomValues === 'function') {
     const limit = 0x100000000 - (0x100000000 % n);

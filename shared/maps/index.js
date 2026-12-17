@@ -43,6 +43,7 @@ let initPromise = null;
  */
 let viteLoaders = null;
 try {
+  // @ts-ignore -- Vite's import.meta.glob (not in plain ESM types); the literal list is read at build time
   viteLoaders = import.meta.glob(['./drydock.js', './sandhaven.js', './railyard.js', './cordon.js', './bluestone.js', './foundry.js', './beacon.js', './graveyard.js', './testrange.js']);
 } catch {
   viteLoaders = null;

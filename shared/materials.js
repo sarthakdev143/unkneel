@@ -15,7 +15,9 @@ const INF = Infinity;
  * penCost: penetration cost per metre of path through the surface
  *          (Infinity = bullets never pass). See shared/ballistics.js.
  * bounce:  grenade restitution (0..1) when a projectile hits this surface.
+ * @typedef {[string, string, SurfaceDef['footstep'], SurfaceDef['impact'], number, number, number[]]} SurfaceRow
  */
+/** @type {SurfaceRow[]} */
 const RAW = [
   // id, name, footstep, impact, penCost, bounce, tints
   ['concrete', 'Concrete', 'concrete', 'stone', INF, 0.42, [0xa9a7a0, 0x8f8e88, 0xb8b2a4, 0x7c7e80]],
@@ -56,7 +58,7 @@ const RAW = [
 /** @type {ReadonlyArray<SurfaceDef>} in wire-index order */
 export const SURFACE_LIST = Object.freeze(
   RAW.map(([id, name, footstep, impact, penCost, bounce, tints], index) =>
-    Object.freeze({ id, index, name, footstep, impact, penCost, bounce, tints: Object.freeze(tints) }),
+    Object.freeze({ id, index, name, footstep, impact, penCost, bounce, tints: /** @type {number[]} */ (Object.freeze(tints)) }),
   ),
 );
 export const SURFACE_IDS = Object.freeze(SURFACE_LIST.map((s) => s.id));

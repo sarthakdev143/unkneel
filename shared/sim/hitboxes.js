@@ -135,6 +135,7 @@ function hitZones(out) {
   const ry = oy - _in[8];
   const rz = oz - _in[9];
   let best = -1;
+  /** @type {number} */
   let zone = ZONE.NONE;
 
   // Prone (downed): the body lies along the ground behind the eyes — torso capsule from the

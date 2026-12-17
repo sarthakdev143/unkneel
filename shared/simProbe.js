@@ -57,7 +57,7 @@ export function simProbe(mapDef, { ticks = 3000, seed = 0x51b0 } = {}) {
   for (let i = 0; i < 2; i++) {
     const sp = spawns[(i * 5) % spawns.length];
     const state = createPlayerState(i + 1);
-    const loadout = { primary: PRIMARY_IDS[i % PRIMARY_IDS.length], secondary: SECONDARY_IDS[i % SECONDARY_IDS.length], tactical: i === 0 ? 'flash' : 'smoke' };
+    const loadout = /** @type {import('./types.js').Loadout} */ ({ primary: PRIMARY_IDS[i % PRIMARY_IDS.length], secondary: SECONDARY_IDS[i % SECONDARY_IDS.length], tactical: i === 0 ? 'flash' : 'smoke' });
     resetForSpawn(state, sp.x, sp.y, sp.z, sp.yaw, loadout);
     players.push({ state, cmd: createInputCmd(), yaw: sp.yaw, pitch: 0, buttons: 0, hold: 0, slot: 0, respawnIn: 0, loadoutIndex: i, spawn: sp });
   }
@@ -88,7 +88,7 @@ export function simProbe(mapDef, { ticks = 3000, seed = 0x51b0 } = {}) {
       cmd.buttons = p.buttons;
       cmd.yaw = roundTo(wrapAngle(p.yaw), 5);
       cmd.pitch = roundTo(p.pitch, 5);
-      cmd.slot = p.slot;
+      cmd.slot = /** @type {0|1|2} */ (p.slot);
       resetSimOut(out);
       stepPlayer(s, cmd, world, DT, out);
       mixState(s);
@@ -124,11 +124,11 @@ export function simProbe(mapDef, { ticks = 3000, seed = 0x51b0 } = {}) {
       // loadout now and then so every weapon is exercised.
       if (tick % 400 === 0) {
         p.loadoutIndex += 1;
-        const loadout = {
+        const loadout = /** @type {import('./types.js').Loadout} */ ({
           primary: PRIMARY_IDS[p.loadoutIndex % PRIMARY_IDS.length],
           secondary: SECONDARY_IDS[p.loadoutIndex % SECONDARY_IDS.length],
           tactical: p.loadoutIndex % 2 === 0 ? 'flash' : 'smoke',
-        };
+        });
         resetForSpawn(s, s.x, s.y, s.z, s.yaw, loadout);
       } else if (s.lethalCount === 0 && s.equipPhase === 0) {
         s.lethalCount = 1;

@@ -237,7 +237,7 @@ export function reequipInPlace(s, loadout) {
   s.reserve[1] = secondary.reserve;
   const switching = s.nextSlot >= 0;
   if (switching) {
-    s.slot = s.nextSlot;
+    s.slot = /** @type {0|1|2} */ (s.nextSlot);
     s.nextSlot = -1;
   }
   if (s.slot !== KNIFE_SLOT) s.switchTimer = WEAPONS[s.weapons[s.slot]].drawTime;
@@ -460,7 +460,7 @@ export function createSimOut() {
     footstepKind: 0,
     stepY: 0,
     fired: false,
-    shot: { weapon: '', weaponIndex: 0, seq: 0, seed: 0, ox: 0, oy: 0, oz: 0, yaw: 0, pitch: 0, spread: 0, pellets: 0, burstIndex: 0, subTick: 0 },
+    shot: { weapon: /** @type {any} */ (''), weaponIndex: 0, seq: 0, seed: 0, ox: 0, oy: 0, oz: 0, yaw: 0, pitch: 0, spread: 0, pellets: 0, burstIndex: 0, subTick: 0 },
     dryFire: false,
     cycleStart: false,
     reloadStart: false,
@@ -476,7 +476,7 @@ export function createSimOut() {
     meleeStrike: false,
     equipStart: 0,
     thrown: false,
-    throwAction: { kind: '', ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, fuse: 0 },
+    throwAction: { kind: /** @type {any} */ (''), ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, fuse: 0 },
   };
 }
 

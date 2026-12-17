@@ -77,6 +77,7 @@ export function decideMedals(f) {
 }
 
 const TOP_STEP = STREAKS[STREAKS.length - 1];
+/** @type {Map<number, typeof STREAKS[number]>} */
 const STEP_BY_COUNT = new Map(STREAKS.map((s) => [s.streak, s]));
 
 /**

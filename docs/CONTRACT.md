@@ -1569,7 +1569,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} id  the player revived
  * @property {number} by  the teammate who revived them
  */
-/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|TagEvent|TagTakeEvent|TagEndEvent|DownEvent|RevivedEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent|BombCarryEvent|BombDropEvent|BombPickupEvent|BombPlantEvent|BombPlantedEvent|BombDefuseEvent|BombDefusedEvent|BombExplodeEvent|SiteChangeEvent) & EventStamp} GameEvent */
+/** @typedef {(FireEvent|HitEvent|KillEvent|SpawnEvent|ThrowEvent|ExplodeEvent|MeleeEvent|ReloadEvent|AnnounceEvent|StreakEvent|BounceEvent|RungEvent|DownEvent|RevivedEvent|AmmoEvent|AmmoTakeEvent|AmmoEndEvent|BountyEvent|PropBlownEvent|BombCarryEvent|BombDropEvent|BombPickupEvent|BombPlantEvent|BombPlantedEvent|BombDefuseEvent|BombDefusedEvent|BombExplodeEvent|SiteChangeEvent) & EventStamp} GameEvent */
 
 // ================================================================= client ===
 
@@ -1607,7 +1607,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {'off'|'subtle'|'strong'} enemyHighlight  edge glow on enemy soldiers, default 'subtle'
  * @property {'red'|'yellow'|'magenta'} enemyColor  colour of that glow (colour-blind options), default 'red'
  * @property {'auto'|'dot'|'plus'|'plusdot'|'t'|'x'|'circle'|'circledot'|'chevron'|'brackets'} crosshairStyle  default 'auto' (the weapon's own)
- * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairColor  default 'white'
+ * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red'|`#${string}`} crosshairColor  default 'white'
  * @property {number} crosshairSize  1..20 arm length in px at HUD scale 1, default 9
  * @property {number} crosshairThickness  1..6, default 2
  * @property {number} crosshairGap  0..20 base gap, default 3
@@ -1617,7 +1617,7 @@ knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createI
  * @property {number} crosshairDotSize  1..8, default 2
  * @property {number} crosshairOpacity  0.1..1 in steps of 0.05, default 1
  * @property {boolean} crosshairDynamic  the gap grows with movement and fire, default true
- * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red' or '#rrggbb'} crosshairHitColor  colour on a hit, default 'white'
+ * @property {'white'|'green'|'yellow'|'cyan'|'pink'|'red'|`#${string}`} crosshairHitColor  colour on a hit, default 'white'
  * @property {number} scopeSurround  0..0.8 darkness of the veil around a scope lens, default 0.8
  * @property {'classic'|'steady'} aimFeel  how shots and the sniper scope are drawn (shared/aimFeel.js; display only), default 'steady'
  * @property {'heavy'} gunFeel  how the local player's own gun looks and sounds when it fires (shared/gunFeel.js; display and sound only): Heavy, the only feel (settings version 6)

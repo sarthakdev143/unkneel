@@ -11,12 +11,20 @@ const COLOR_NAMES = Object.keys(CROSSHAIR_COLORS);
 const COLOR_LETTER = Object.freeze({ white: 'w', green: 'g', yellow: 'y', cyan: 'c', pink: 'p', red: 'r' });
 const LETTER_COLOR = Object.freeze(Object.fromEntries(Object.entries(COLOR_LETTER).map(([name, ch]) => [ch, name])));
 
+/** @returns {CrosshairField} */
 const style = (key) => ({ key, kind: 'style', def: 'auto' });
+/** @returns {CrosshairField} */
 const color = (key) => ({ key, kind: 'color', def: 'white' });
+/** @returns {CrosshairField} */
 const num = (key, def, min, max, step) => ({ key, kind: 'num', def, min, max, step });
+/** @returns {CrosshairField} */
 const bool = (key, def) => ({ key, kind: 'bool', def });
 
-/** The Settings key order and the code's field order. */
+/**
+ * One crosshair setting's definition: kind says which of the fields apply.
+ * @typedef {{key: string, kind: 'style'|'color'|'num'|'bool', def: any, min?: number, max?: number, step?: number}} CrosshairField
+ */
+/** The Settings key order and the code's field order. @type {readonly Readonly<CrosshairField>[]} */
 export const CROSSHAIR_FIELDS = Object.freeze([
   style('crosshairStyle'),
   color('crosshairColor'),

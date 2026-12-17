@@ -35,6 +35,7 @@ export function build() {
   // ---- Chapel (x -9..9, z -13..7): hero interior, 3-door loop, north solid ----
   b.wall([-9, -13], [9, -13], { height: 5.2, surface: STONE });
   b.wall([-9, 7], [9, 7], { height: 5.2, surface: STONE, openings: [{ at: 9, width: 2.8, head: 2.6, kind: 'door' }] });
+  /** @type {{height:number, surface:string, openings: Array<{at:number, width:number, sill?:number, head?:number, kind?:'door'|'window', frame?:string, clip?:boolean}>}} */
   const chapelSide = { height: 5.2, surface: STONE, openings: [
     { at: 10, width: 1.8, head: 2.5, kind: 'door' },
     { at: 15, width: 1.6, sill: 1.4, head: 3.0, kind: 'window', frame: 'metal_plate', clip: true },
@@ -65,6 +66,7 @@ export function build() {
   b.light([-23, 2.8, -24], { color: 0xf4d7a2, intensity: 105, range: 14, fixture: 'lantern' });
 
   // ---- Crypts (x 14..29, z -13..7): twin halls, figure-of-eight loop ----
+  /** @returns {{at:number, width:number, head:number, kind:'door'}} */
   const cryptDoor = (at, width) => ({ at, width, head: 2.6, kind: 'door' });
   b.wall([14, -13], [29, -13], { height: 3.4, surface: STONE });
   b.wall([14, 7], [29, 7], { height: 3.4, surface: STONE, openings: [cryptDoor(3.75, 2.0), cryptDoor(11.25, 2.0)] });
@@ -82,6 +84,7 @@ export function build() {
   b.light([28, 2.8, 5], { color: 0xf4d7a2, intensity: 85, range: 13, fixture: 'lantern' });
 
   // ---- Keeper's hut (x 18..28, z -27..-19): wood, front/back rooms ----
+  /** @returns {{at:number, width:number, head:number, kind:'door'}} */
   const hutDoor = (at) => ({ at, width: 1.8, head: 2.5, kind: 'door' });
   b.wall([18, -27], [28, -27], { height: 3.0, surface: 'wood_planks' });
   b.wall([18, -19], [28, -19], { height: 3.0, surface: 'wood_planks', openings: [hutDoor(5)] });

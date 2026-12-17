@@ -10,14 +10,17 @@
 
 /** @typedef {import('./types.js').PropDef} PropDef */
 /** @typedef {import('./types.js').PropBox} PropBox */
+/** @typedef {import('./types.js').Vec3Tuple} Vec3Tuple */
 
 const INF = Infinity;
 
-/** Centred box sx * sy * sz sitting on y0. @returns {PropBox} */
+/** @typedef {{min: [number, number, number], max: [number, number, number], surface?: string, pen?: number, decals?: boolean, clip?: boolean}} RawBox */
+
+/** Centred box sx * sy * sz sitting on y0. @returns {RawBox} */
 function bx(sx, sy, sz, y0 = 0) {
   return { min: [-sx / 2, y0, -sz / 2], max: [sx / 2, y0 + sy, sz / 2] };
 }
-/** @returns {PropBox} */
+/** @returns {RawBox} */
 function box(x0, y0, z0, x1, y1, z1, extra) {
   return { min: [x0, y0, z0], max: [x1, y1, z1], ...extra };
 }
@@ -586,17 +589,17 @@ export const PROP_LIST = Object.freeze(
       id: raw.id,
       index,
       name: raw.name,
-      category: raw.category,
-      size: Object.freeze(raw.size.slice()),
+      category: /** @type {PropDef['category']} */ (raw.category),
+      size: /** @type {Vec3Tuple} */ (Object.freeze(raw.size.slice())),
       surface: raw.surface,
       collide,
       bulletPass: raw.bulletPass === true,
       pen: raw.pen !== undefined ? raw.pen : INF,
       penetrable: false,
-      variants: Object.freeze((raw.variants || ['default']).slice()),
+      variants: /** @type {string[]} */ (Object.freeze((raw.variants || ['default']).slice())),
       anyYaw: raw.anyYaw === true,
       emitter: raw.emitter || null,
-      light: raw.light ? Object.freeze({ ...raw.light, offset: Object.freeze(raw.light.offset.slice()) }) : null,
+      light: raw.light ? Object.freeze({ ...raw.light, offset: /** @type {Vec3Tuple} */ (Object.freeze(raw.light.offset.slice())) }) : null,
       sway: raw.sway === true,
       decals: raw.decals === true,
       hp: raw.hp || 0,
@@ -669,9 +672,10 @@ const _b = [0, 0];
  * @param {PropDef} def
  * @param {number} x @param {number} y @param {number} z world position of the prop origin
  * @param {number} quarter yaw in quarter turns
- * @returns {Array<{min:number[], max:number[], surface:string, pen:number, decals:boolean}>} fresh array of fresh boxes
+ * @returns {Array<{min:Vec3Tuple, max:Vec3Tuple, surface:string, pen:number, decals:boolean, clip:boolean}>} fresh array of fresh boxes
  */
 export function propWorldBoxes(def, x, y, z, quarter) {
+  /** @type {Array<{min:Vec3Tuple, max:Vec3Tuple, surface:string, pen:number, decals:boolean, clip:boolean}>} */
   const out = [];
   for (const b of def.boxes) {
     rotateQuarter(b.min[0], b.min[2], quarter, _a);
@@ -694,12 +698,13 @@ export function propWorldBoxes(def, x, y, z, quarter) {
  * @param {PropDef} def
  * @param {number} x @param {number} y @param {number} z world position of the prop origin
  * @param {number} yaw radians
- * @returns {Array<{min:number[], max:number[]}>} fresh array of fresh boxes
+ * @returns {Array<{min:Vec3Tuple, max:Vec3Tuple}>} fresh array of fresh boxes
  */
 export function propSightBoxes(def, x, y, z, yaw) {
   const quarter = yawToQuarter(yaw);
   if (quarter === null && !def.anyYaw) throw new Error(`propSightBoxes: ${def.id} only turns in quarter turns`);
   const q = quarter === null ? 0 : quarter;
+  /** @type {Array<{min:Vec3Tuple, max:Vec3Tuple}>} */
   const out = [];
   for (const b of def.sight) {
     rotateQuarter(b.min[0], b.min[2], q, _a);

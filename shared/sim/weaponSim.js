@@ -188,7 +188,7 @@ function stepEquipment(state, cmd, pressed, dt, out) {
  * @param {SimOut} out
  */
 function advanceReload(state, def, dt, firePress, out) {
-  const slot = state.slot;
+  const slot = /** @type {0|1} */ (state.slot);
   state.reloadTimer += dt;
   const t = state.reloadTimer + EPS;
   const phase = state.reloadPhase;
@@ -238,7 +238,7 @@ function advanceReload(state, def, dt, firePress, out) {
  * @param {number} dt @param {SimOut} out
  */
 function fireShot(state, cmd, def, dt, out) {
-  const slot = state.slot;
+  const slot = /** @type {0|1} */ (state.slot);
   const shot = out.shot;
   getEyePos(_eye, state);
   shot.weapon = def.id;
@@ -328,7 +328,7 @@ export function stepWeapons(state, cmd, dt, out) {
   if (state.nextSlot >= 0) {
     if (state.switchTimer <= 0) {
       // Holster finished: the other weapon comes up.
-      state.slot = state.nextSlot;
+      state.slot = /** @type {0|1|2} */ (state.nextSlot);
       state.nextSlot = -1;
       def = heldGunDef(state);
       state.switchTimer = def !== null ? def.drawTime : MELEE.drawTime;
@@ -424,7 +424,7 @@ export function stepWeapons(state, cmd, dt, out) {
   if (def === null) return;
 
   // ---- 6. reload ------------------------------------------------------------------
-  const slot = state.slot;
+  const slot = /** @type {0|1} */ (state.slot);
   const firePress = (pressed & BUTTON.FIRE) !== 0;
   const fireHeld = (b & BUTTON.FIRE) !== 0;
   // A trigger pull on an empty, idle weapon clicks (and starts the reload below if it can).
@@ -525,5 +525,5 @@ export function reloadProgress(state) {
     const total = state.reloadEmpty ? def.reloadEmptyTime : def.reloadTime;
     return Math.min(1, state.reloadTimer / total);
   }
-  return state.ammo[state.slot] / def.magSize;
+  return state.ammo[/** @type {0|1} */ (state.slot)] / def.magSize;
 }

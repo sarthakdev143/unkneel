@@ -247,7 +247,7 @@ export function validateMap(def, opts = {}) {
       }
       if (holes > 0) faces.push(`${label}: ${holes} open samples, first at (${first.map((n) => n.toFixed(2)).join(', ')})`);
     }
-    for (const [label, v] of [['floor (y min)', b.min[1]], ['ceiling (y max)', b.max[1]]]) {
+    for (const [label, v] of /** @type {Array<[string, number]>} */ ([['floor (y min)', b.min[1]], ['ceiling (y max)', b.max[1]]])) {
       const list = near(1, v);
       let holes = 0;
       let first = null;

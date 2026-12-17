@@ -18,12 +18,15 @@ export { validateMap, computeMapHash };
 
 /** @typedef {import('../types.js').MapDef} MapDef */
 /** @typedef {import('../types.js').Solid} Solid */
+/** @typedef {import('../types.js').SolidKind} SolidKind */
 /** @typedef {import('../types.js').LightingPreset} LightingPreset */
+/** @typedef {import('../types.js').Vec3Tuple} Vec3Tuple */
+/** @typedef {import('../types.js').Vec2Tuple} Vec2Tuple */
 
 /** @type {Readonly<LightingPreset>} neutral overcast-noon defaults; maps override what they need */
-export const DEFAULT_LIGHTING = Object.freeze({
+export const DEFAULT_LIGHTING = Object.freeze(/** @type {LightingPreset} */ ({
   timeOfDay: 'midday',
-  sunDir: [0.35, 0.8, 0.45],
+  sunDir: /** @type {Vec3Tuple} */ ([0.35, 0.8, 0.45]),
   sunColor: 0xfff1dc,
   sunIntensity: 4.2,
   skyTurbidity: 6,
@@ -44,12 +47,12 @@ export const DEFAULT_LIGHTING = Object.freeze({
   // grade without the pair scales the house pair by. sunGlare is the preset's glare strength
   // (look.js SUN_GLARE when a grade omits it).
   grade: Object.freeze({ temperature: 0, tint: 0, contrast: 1.05, saturation: 1.0, splitTone: 0.25, sunGlare: 0.5, vignette: 0.3 }),
-  windDir: [1, 0],
+  windDir: /** @type {Vec2Tuple} */ ([1, 0]),
   windStrength: 0.3,
   dust: 0.3,
   ambience: 'range',
   backdrop: 'range',
-});
+}));
 
 const FIXTURES = ['none', 'bulb', 'tube', 'flood', 'lantern', 'fire'];
 
@@ -85,6 +88,7 @@ export function unstretchCoord(seams, w) {
   return side * (a0 - shift);
 }
 
+/** @param {number[]} v @returns {Vec3Tuple} */
 function normalize3(v) {
   const l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1; // sqrt, not hypot: identical on every engine
   return [v[0] / l, v[1] / l, v[2] / l];
@@ -162,8 +166,9 @@ export class MapBuilder {
     /** Indices into _solids of the trims that also stop the eye (trim(..., {sight: true})). */
     this._sightTrims = [];
     this._cinematic = [];
-    this._bounds = null;
+    this._bounds = /** @type {{min: [number, number, number], max: [number, number, number]}|null} */ (null);
     this._minimap = null;
+    /** @type {{y:number, min: [number, number], max: [number, number]}|null} */
     this._water = null;
     this._lighting = { ...DEFAULT_LIGHTING, grade: { ...DEFAULT_LIGHTING.grade } };
     /** @type {{mode:'x'|'z'|'point', cx:number, cz:number, swapTeams:boolean}|null} */
@@ -185,7 +190,7 @@ export class MapBuilder {
    * origin, so a mirrored map stays fair. Stairs and ramps must not cross a
    * seam (they would tear); the builder throws when one does. Applied after
    * mirror(), to final world coordinates. Call it before bounds() and any geometry.
-   * @param {{x?: Array<[number, number]>, z?: Array<[number, number]>}} spec [seam distance a > 0, gap >= 0] pairs
+   * @param {{x?: ReadonlyArray<readonly [number, number]>, z?: ReadonlyArray<readonly [number, number]>}} spec [seam distance a > 0, gap >= 0] pairs
    */
   stretch(spec) {
     if (this._bounds || this._solids.length || this._props.length || this._spawns.alpha.length) {
@@ -284,6 +289,10 @@ export class MapBuilder {
   _tpos(p) {
     return [r3(this._tx(p[0])), r3(p[1]), r3(this._tz(p[2]))];
   }
+  /**
+   * @param {number[]} min @param {number[]} max
+   * @returns {{min: Vec3Tuple, max: Vec3Tuple}}
+   */
   _tbox(min, max) {
     const ax = this._tx(min[0]);
     const bxx = this._tx(max[0]);
@@ -333,7 +342,7 @@ export class MapBuilder {
    */
   box(min, max, surface, opts = {}) {
     if (!isSurfaceId(surface)) throw new Error(`MapBuilder.box: unknown surface "${surface}"`);
-    const kind = opts.kind || 'block';
+    const kind = /** @type {SolidKind} */ (opts.kind || 'block');
     if (!SOLID_KINDS.includes(kind)) throw new Error(`MapBuilder.box: unknown kind "${kind}"`);
     const b = this._tbox(min, max);
     for (let i = 0; i < 3; i++) {
@@ -773,8 +782,8 @@ export class MapBuilder {
   bounds(min, max) {
     // stored stretched: everything derived from the bounds (ground, seal, perimeter) is already in place
     this._bounds = {
-      min: [r3(this._st(min[0], 'x')), min[1], r3(this._st(min[2], 'z'))],
-      max: [r3(this._st(max[0], 'x')), max[1], r3(this._st(max[2], 'z'))],
+      min: /** @type {Vec3Tuple} */ ([r3(this._st(min[0], 'x')), min[1], r3(this._st(min[2], 'z'))]),
+      max: /** @type {Vec3Tuple} */ ([r3(this._st(max[0], 'x')), max[1], r3(this._st(max[2], 'z'))]),
     };
     return this;
   }
@@ -888,8 +897,8 @@ export class MapBuilder {
       }
       for (const wb of boxes) {
         solids.push({
-          min: wb.min.map(r3),
-          max: wb.max.map(r3),
+          min: /** @type {Vec3Tuple} */ (wb.min.map(r3)),
+          max: /** @type {Vec3Tuple} */ (wb.max.map(r3)),
           surface: wb.surface,
           surfaceIndex: surfaceIndex(wb.surface),
           tint: resolveTint(wb.surface),
@@ -907,12 +916,12 @@ export class MapBuilder {
     const sightBlockers = [];
     for (const i of this._sightTrims) {
       const s = solids[i];
-      sightBlockers.push({ min: s.min.slice(), max: s.max.slice(), prop: -1, solid: i });
+      sightBlockers.push({ min: /** @type {Vec3Tuple} */ (s.min.slice()), max: /** @type {Vec3Tuple} */ (s.max.slice()), prop: -1, solid: i });
     }
     this._props.forEach((p, i) => {
       const def = PROPS[p.type];
       if (def.sight.length === 0) return;
-      for (const sb of propSightBoxes(def, p.x, p.y, p.z, p.yaw)) sightBlockers.push({ min: sb.min.map(r3), max: sb.max.map(r3), prop: i, solid: -1 });
+      for (const sb of propSightBoxes(def, p.x, p.y, p.z, p.yaw)) sightBlockers.push({ min: /** @type {Vec3Tuple} */ (sb.min.map(r3)), max: /** @type {Vec3Tuple} */ (sb.max.map(r3)), prop: i, solid: -1 });
     });
     const lighting = { ...this._lighting, sunDir: normalize3(this._lighting.sunDir) };
     const wl = Math.sqrt(lighting.windDir[0] * lighting.windDir[0] + lighting.windDir[1] * lighting.windDir[1]) || 1;
@@ -934,7 +943,7 @@ export class MapBuilder {
       id: this.id,
       name: this.name,
       blurb: this.blurb,
-      bounds: { min: b.min.slice(), max: b.max.slice() },
+      bounds: { min: /** @type {Vec3Tuple} */ (b.min.slice()), max: /** @type {Vec3Tuple} */ (b.max.slice()) },
       solids,
       worldSolidCount,
       sightBlockers,

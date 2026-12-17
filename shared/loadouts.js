@@ -8,7 +8,7 @@ import { WEAPONS, PRIMARY_IDS, SECONDARY_IDS, TACTICAL_IDS } from './weapons.js'
 
 /** @type {ReadonlyArray<LoadoutPreset>} */
 export const LOADOUT_PRESETS = Object.freeze(
-  [
+  /** @type {LoadoutPreset[]} */ ([
     { id: 'assault', name: 'Assault', desc: 'Balanced rifleman for any lane.', loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' } },
     { id: 'cqb', name: 'CQB', desc: 'Fast and loud, built for interiors.', loadout: { primary: 'vesper', secondary: 'p9', tactical: 'flash' } },
     { id: 'breacher', name: 'Breacher', desc: 'Opens rooms and closes arguments.', loadout: { primary: 'hammer', secondary: 'judge', tactical: 'flash' } },
@@ -17,7 +17,7 @@ export const LOADOUT_PRESETS = Object.freeze(
     { id: 'precision', name: 'Precision', desc: 'Semi-automatic reach: a head shot at any distance.', loadout: { primary: 'meridian', secondary: 'p9', tactical: 'flash' } },
     { id: 'sweeper', name: 'Sweeper', desc: 'Twelve gauge that keeps firing: one shell a pull, the next right behind it.', loadout: { primary: 'cinder', secondary: 'judge', tactical: 'flash' } },
     { id: 'support', name: 'Support', desc: 'Sustained fire to pin a lane down.', loadout: { primary: 'bulwark', secondary: 'p9', tactical: 'smoke' } },
-  ].map((p) => Object.freeze({ ...p, loadout: Object.freeze(p.loadout) })),
+  ]).map((p) => Object.freeze({ ...p, loadout: Object.freeze(p.loadout) })),
 );
 
 /** @type {Readonly<Loadout>} */
@@ -36,7 +36,7 @@ export const LOADOUT_SLOT_DEFAULTS = Object.freeze(['assault', 'cqb', 'recon'].m
  * @param {any} id @returns {string}
  */
 export function primaryRole(id) {
-  if (typeof id !== 'string' || !PRIMARY_IDS.includes(id)) return '';
+  if (typeof id !== 'string' || !PRIMARY_IDS.includes(/** @type {import('./types.js').WeaponId} */ (id))) return '';
   return LOADOUT_PRESETS.find((p) => p.loadout.primary === id)?.name || '';
 }
 
