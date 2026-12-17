@@ -218,7 +218,7 @@ test('Private room dialog keys: Up / Down walk CREATE ROOM, the field and JOIN, 
 });
 
 // ------------------------------------------------------- identity slots ---
-test('identity slots: one logo mark and one wordmark file; boot inlines the mark, Home shows both, the build copies the mark to favicon.svg', async () => {
+test('identity slots: one logo mark and one wordmark; boot inlines the mark, Home draws both, the build copies the mark to favicon.svg', opts, async () => {
   assert.deepEqual(BRAND_SLOTS, ['logo-mark', 'wordmark']);
   for (const slot of BRAND_SLOTS) {
     assert.ok(existsSync(new URL(`../client/public/brand/${slot}.svg`, import.meta.url)), `${slot}.svg is in client/public/brand`);
@@ -228,23 +228,55 @@ test('identity slots: one logo mark and one wordmark file; boot inlines the mark
     assert.doesNotMatch(svg, /<!--/, 'no comments inlined');
   }
   const html = read('client/index.html');
-  assert.match(html, /<!--brand:logo-mark-->/, 'the boot splash names the mark');
   const out = inlineBrand(html);
-  assert.ok(out.includes(brandMarkup('logo-mark')), 'and the plugin inlines it');
+  assert.notEqual(out, html, 'the boot splash names its slots');
+  assert.ok(out.includes(brandMarkup('logo-mark')), 'and the plugin inlines the mark');
+  assert.ok(out.includes(brandMarkup('wordmark')), 'and the wordmark');
   assert.doesNotMatch(out, /<!--brand:/);
   assert.equal(existsSync(new URL('../client/public/favicon.svg', import.meta.url)), false, 'the favicon is built from the mark, never a second file');
-  const vite = read('vite.config.js');
-  assert.ok(vite.includes('brandSlots()'), 'the plugin runs in dev and build');
-  const plugin = read('tools/brandSlots.mjs');
-  assert.ok(plugin.includes("fileName: 'favicon.svg'"));
-  const menu = read('client/src/ui/shell/screenMenu.js');
-  assert.ok(menu.includes('brand/logo-mark.svg'));
-  assert.ok(menu.includes('brand/wordmark.svg'));
-  // One icon module, one motif variable.
-  const { PHOSPHOR, UI_ICONS } = await import('../client/src/ui/shell/phosphor.js');
-  for (const name of ['loadout', 'challenges', 'room', 'training', 'settings', 'profile']) assert.ok(PHOSPHOR[UI_ICONS[name]], `the ${name} icon`);
+  // The build's own output: the plugin really filled both slots in the page a browser gets and emitted
+  // the favicon from the mark. dist/ is gitignored, so a checkout without a build checks only the plugin
+  // above (this build is current: dist/index.html is newer than index.html's last commit and the brand
+  // files, and its inlined mark is the current logo-mark.svg).
+  const distIndex = new URL('../dist/index.html', import.meta.url);
+  if (existsSync(distIndex)) {
+    const built = readFileSync(distIndex, 'utf8');
+    assert.doesNotMatch(built, /<!--brand:/, 'no slot is left in the built page');
+    assert.ok(built.includes(brandMarkup('logo-mark')), 'the built boot splash draws the mark inline');
+    assert.ok(built.includes(brandMarkup('wordmark')), 'and the wordmark');
+    assert.equal(readFileSync(new URL('../dist/favicon.svg', import.meta.url), 'utf8'), readFileSync(new URL('../client/public/brand/logo-mark.svg', import.meta.url), 'utf8'), 'the build writes the favicon from the mark');
+  }
+  // Home's logo: the two slots, as the images screenMenu's logo() builds (the one place Home makes it).
+  const { logo } = await import('../client/src/ui/shell/screenMenu.js');
+  const dom = installDom();
+  try {
+    const mark = logo();
+    assert.equal(mark.getAttribute('aria-label'), 'UNKNEEL', 'one image for a screen reader');
+    assert.deepEqual(mark.querySelectorAll('img').map((i) => i.getAttribute('src')), ['./brand/logo-mark.svg', './brand/wordmark.svg'], 'the mark and the wordmark');
+    assert.deepEqual(mark.querySelectorAll('img').map((i) => i.className), ['sh-logo__mark', 'sh-logo__word'], 'themed, and never a second logo');
+  } finally {
+    dom.restore();
+  }
+  // One icon module, one weight: every glyph renders as one filled Phosphor path, and the shipped
+  // licence is the record of which weight those paths are (bold). No stroke, no second weight module.
+  const { PHOSPHOR, UI_ICONS, uiIcon } = await import('../client/src/ui/shell/phosphor.js');
+  const iconDom = installDom();
+  try {
+    for (const name of ['loadout', 'challenges', 'room', 'training', 'settings', 'profile']) {
+      const svg = uiIcon(name);
+      assert.ok(svg.classList.contains('sh-ph') && svg.classList.contains('sh-ui-icon'), `the ${name} glyph`);
+      assert.equal(svg.getAttribute('viewBox'), '0 0 256 256', 'Phosphor\'s grid');
+      const path = svg.querySelector('path');
+      assert.equal(path.getAttribute('d'), PHOSPHOR[UI_ICONS[name]], `${name}: the module's own path data`);
+      assert.equal(path.getAttribute('fill'), 'currentColor', 'filled in the text colour');
+      assert.equal(path.getAttribute('stroke'), null, 'no stroke weight');
+    }
+  } finally {
+    iconDom.restore();
+  }
+  const licence = read('client/public/licenses/phosphor.txt');
+  assert.match(licence, /bold weight/, 'one weight, bold');
   for (const f of ['client/src/ui/shell/iconSet.js', 'client/src/ui/shell/LICENSE-phosphor.txt']) assert.equal(existsSync(new URL(`../${f}`, import.meta.url)), false, `one module, one licence: ${f} is gone`);
-  assert.match(read('client/src/ui/shell/phosphor.js'), /bold/, 'one weight, bold');
   assert.match(read('client/src/ui/shell/brand.css'), /--sh-motif:/);
 });
 
