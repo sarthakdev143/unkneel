@@ -772,3 +772,31 @@ test('a knife hit that does not kill lands with weight: the victim flinches hard
   assert.ok(knife > 1.5 * gun, `the knife's flinch ${knife.toFixed(4)} rad against the bullet's ${gun.toFixed(4)}`);
   assert.ok(knife < 0.5, 'small: a flinch, not a stagger');
 });
+
+test('match end frees the name-tag textures, so a long session does not hoard one canvas per callsign', async () => {
+  // Node draws no canvas: a minimal fake canvas makes drawTag produce a real CanvasTexture.
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    createElement: () => {
+      const g = new Proxy({}, {
+        get: (t, p) => (p === 'measureText' ? () => ({ width: 120 }) : p in t ? t[p] : () => {}),
+        set: (t, p, v) => ((t[p] = v), true),
+      });
+      return { width: 0, height: 0, getContext: () => g };
+    },
+  };
+  try {
+    const t = await setup([remote(3)]);
+    t.frame(3);
+    const maps = [];
+    t.scene.traverse((o) => { if (o.name === 'name-tag' && o.material.map) maps.push(o.material.map); });
+    assert.ok(maps.length >= 1, 'a tag texture was drawn for the soldier');
+    let freed = 0;
+    for (const m of maps) m.addEventListener('dispose', () => freed++);
+    t.events.emit(EV.MATCH_CLOSED, {});
+    assert.ok(freed >= 1, 'closing the match disposed the cached tag textures');
+    t.characters.dispose();
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
+  }
+});

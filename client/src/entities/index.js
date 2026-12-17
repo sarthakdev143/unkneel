@@ -270,6 +270,9 @@ export function createCharacters() {
     corpses?.clear();
     grenades?.clear();
     ammoDrops?.clear();
+    // The rosters are gone, so no live tag references the cache: free its canvases (one per
+    // callsign ever seen would otherwise hoard ~0.6 MB per match for the whole session).
+    env?.tags.dispose();
   }
 
   /** An ammo box appeared, was taken, or expired. Take and end both drop the can. */
