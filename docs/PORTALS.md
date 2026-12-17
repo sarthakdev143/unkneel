@@ -15,7 +15,9 @@ neither SDK script is loaded. The SDK adapters do not replace the game's server 
   promotional text, black bars, or visible cursor. See [Game covers](https://docs.crazygames.com/requirements/game-covers/).
 - [ ] Keep the complete build at or below **250 MB**, at or below **1,500 files**, and initial
   download at or below **50 MB** (**20 MB** for mobile-homepage eligibility). For externally
-  hosted files, QA evaluates time to gameplay against **20 seconds**. See
+  hosted files, QA evaluates time to gameplay against **20 seconds**. `tests/build-size.test.js`
+  pins these caps (the portal budgets test: 1,500 files, 250 MB raw build, 50 MB raw first-load
+  JS+CSS; MB is decimal, the stricter reading). See
   [Technical requirements](https://docs.crazygames.com/requirements/technical/).
 - [ ] Meet the **PEGI 12** content bar, provide clear English gameplay and controls, use original
   assets, and avoid cross-promotion and non-CrazyGames ads. Multiplayer chat requires moderation
@@ -40,11 +42,14 @@ and the v3 SDK script itself:
 - `gameplayStart` / `gameplayStop` follow live play (not menus, loading, pause, death or the
   summary), never inside the SDK's own 1 s throttle (it silently drops such calls), so the platform
   always ends on the game's state. `loadingStart` / `loadingStop` cover boot and each match load.
+  A hidden tab is an interruption (`EV.VISIBILITY` hidden → `gameplayStop`, `app.js`
+  `syncPortalGameplay`); visible again resumes `gameplayStart` if play is still live (on Poki, only
+  after the first input).
 - Rooms: `updateRoom({roomId, isJoinable, inviteParams: {roomCode}})` once per change (full rooms,
   guided first matches and finished public rooms are not joinable), `leftRoom()` on leaving.
 - Invites (`roomCode` param at start, or the join-room listener while open) and instant multiplayer
   (a new private room) go straight in from Home, with no dialog. A plain launch goes straight into a
-  Quick Play (PLAY's pool: RISE, the game's main mode, and a newcomer's guided first match), once per page and never after the player already asked for a room;
+  Quick Play (PLAY's pool: Classic, the game's main mode, and a newcomer's guided first match), once per page and never after the player already asked for a room;
   Home is there after the match. No menu backdrop world;
   the session starts on the low preset unless the player chose one (Ultra starts on auto).
 - A signed-in CrazyGames user plays under their username (cut to 16 characters, `NAME_MAX`).
@@ -75,7 +80,8 @@ and the v3 SDK script itself:
   break on a public summary's PLAY AGAIN; no rewarded ads. `happytime()` fires once when a match's
   play starts (not on boot or the menu).
 - **Time to gameplay** (QA ≤ 20 s for externally hosted games; CrazyGames times it to the first
-  `gameplayStart`). The page now goes from load into a Quick Play by itself, builds no menu backdrop
+  `gameplayStart`). **These numbers are historical: measured 2026-11-23 to 2026-11-26 on the owner's
+  laptop; re-measure before quoting them to QA.** The page now goes from load into a Quick Play by itself, builds no menu backdrop
   and starts on the low preset. Cold loads in the 907×510 frame on the owner's laptop
   (`node tools/portal-qa.mjs --timing --runs 3`), load to the first `gameplayStart`:
   - before: 17.3–21.0 s, with PLAY pressed the moment Home showed (a real player adds the time to find
@@ -92,15 +98,27 @@ and the v3 SDK script itself:
   the world build is 4.7–8 s (Preparing to Ready above), the warm-up 0.5–1.5 s, the pre-round 2.0 s.
   What is left of the build is decals, prop models and the textures' end (`tools/load-timing.mjs`
   prints the phases); the 12 s target is reached only by warm loads (9.4–10.4 s at 907×510).
-  - The launch's own map builds during the boot (CONTRACT 7.1 step 4): a first visit's guided match is always
-    Drydock, built from the environment's init on (load-2); a returning browser (a guest token kept) sends
+  - The launch's own map builds during the boot (CONTRACT 7.1 step 4): a first visit's early world is the
+    first competitive map, Drydock, built from the environment's init on (load-2) as the guess; the guided
+    match itself is dealt from the shared map bag (below), so the match load supersedes the guess when the
+    draw is another map. A returning browser (a guest token kept) sends
     its Quick Play with the welcome, about 1.5 s in, and builds the map its `matchStart` names (load-3,
     2026-11-26). Cold, returning, before → after: Sandhaven 17.0–17.3 s → 14.5–14.6 s, Railyard 14.8–15.0 s →
     12.2–12.8 s; a first visit 13.1–13.5 s either way. `--returning` (with `--accounts`) times a returning
     player; `--map` sets the fresh server's rotation.
+  - **The maps a Quick Play deals** (2026-12-18). The competitive pool is the seven non-dev maps:
+    Drydock, Sandhaven, Railyard, Cordon, Bluestone, Foundry and Beacon Point (`selectableMaps()`,
+    `shared/maps/index.js`; Proving Ground is `devOnly`). Every Quick Play room, a newcomer's guided first
+    match included, draws from the server's shuffled bag (`server/mapBag.js`, `RoomManager._quickPlayMap`):
+    each map once per cycle (Fisher–Yates on the manager's random), never the map just played when PLAY
+    AGAIN opened the room, and a draw whose room fails to start goes back into the bag; a Quick Play room
+    deals its next map between matches from a bag of its own (`server/room.js`). Graveyard is not in that
+    pool: the Graveyard (zombies) pool opens a private, botless, open-ended room on `graveyard` (the
+    lobby's rules force the map in `applyRoomSettings`) and spends no competitive draw. A server needs
+    `ENABLE_GRAVEYARD=1` to start that match.
 - **Layout in CrazyGames' frame** (desktop, not fullscreen: 907×510, 1216×684, 1077×606, 821×462):
   fixed. Compact windows (540 px tall or less, 760 wide or more) keep the lobby's two sides with every
-  team row on screen, and TEAM DEATHMATCH (PLAY is RISE) is a 44 px row under PLAY instead of over its middle.
+  team row on screen, and CLASSIC (PLAY's pool) is a 44 px row under PLAY instead of over its middle.
 - **Counted apart**: every socket of a CrazyGames page says `portal: 'crazygames'` in its hello, so the
   funnel counters keep a CrazyGames-only copy (`cg:<metric>`); `node tools/stats.mjs` prints it as a second
   table, "CrazyGames only", once any exists.
@@ -145,9 +163,27 @@ and the v3 SDK script itself:
   [Web Fit Test](https://developers.poki.com/guide/web-fit-test).
 - [ ] The game URL switch used by this adapter is exactly `?portal=poki`.
 
-### Known Poki submission blockers in the current game
+### What `?portal=poki` does (2026-12-18, CONTRACT 9.14)
 
-UNKNEEL currently has player text chat and Google sign-in. Poki's published policies disallow both.
-Its WebSocket multiplayer backend also needs Poki's approval as an external multiplayer service.
-The SDK adapter does not remove those game features or obtain that approval; the Poki build must
-resolve these items before QA submission.
+- `gameplayStart` / `gameplayStop` follow live play, and `gameplayStart` waits for the player's first
+  input (a Poki requirement); `gameLoadingFinished()` is called once after the first completed app
+  load. A hidden tab is an interruption: `gameplayStop`, then `gameplayStart` when visible again.
+- `commercialBreak()` runs only after an explicit press of a public summary's PLAY AGAIN, with the
+  three-minute cooldown and the 30 s fallback, never on navigation.
+- Invite links come from `shareableURL({room})`; a `?room=` / `?roomCode=` parameter read through
+  `getURLParam()` fills the join panel at start. There is no automatic Quick Play on Poki: a launch
+  lands on Home like the normal site.
+- Player text chat is off on every Poki page, framed or not (`chatEnabled()` false: `S2C.CHAT`
+  player lines are dropped, system lines stay, the HUD chat field never opens and the lobby's chat
+  section is hidden). Team voice is unavailable inside any portal frame (`session.js`).
+- No Google sign-in and no Buy Me a Coffee link (`account.js` blanks `google` and `support`).
+- The hello says `portal: 'poki'` only on a page Poki really frames; the server stores it but the
+  CrazyGames funnel split ignores it.
+
+### Remaining Poki submission blockers
+
+- **External multiplayer approval.** Poki's external-resources policy requires prior approval for a
+  third-party multiplayer service; UNKNEEL's authoritative WebSocket server needs that approval
+  before QA submission. The SDK adapter does not obtain it.
+- **Chat moderation.** The build still ships chat systems. The Poki page hides text chat and team
+  voice, but confirm with Poki QA whether hiding them is enough for the all-ages bar.
