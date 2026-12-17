@@ -49,7 +49,9 @@ test('TRAINING (offline.js, out of the first load) is the range Home\'s tile rel
   const s = createSessionKind(parseParams(''));
   s.begin({ training: true });
   assert.ok(Object.isFrozen(s.options), 'nobody changes the running session\'s options');
-  // The app's first load carries no Training options: they come with the authority's chunk.
+  // Kept as a source pin: the first-load import graph cannot be driven from a module test (the session's
+  // Training intent above carries no range options; core-app.test.js drives UI_TRAINING to a live range,
+  // and tests/build-size.test.js pins the offline chunk out of the first load).
   const app = readFileSync(join(ROOT, 'client/src/app.js'), 'utf8') + readFileSync(join(ROOT, 'client/src/core/sessionKind.js'), 'utf8');
   assert.doesNotMatch(app, /testrange|dummies: 5/, 'TRAINING lives in game/offline.js');
 });
@@ -79,6 +81,10 @@ test('one source of truth: no client module reads the URL\'s offline flag or Tra
     });
   }
   assert.deepEqual(offenders, [], 'read ctx.session instead');
+  // Kept as source pins: a removed debug URL / page load leaves no behaviour to drive from a module test.
+  // The behaviour is driven where the harnesses live: screenMenu's Training tile emits UI_TRAINING and
+  // never assigns a URL (tests/uishell-home-lobby-v3.test.js), and the app opens Training in the page
+  // with no page load and no address (tests/core-app.test.js).
   const menu = readFileSync(join(ROOT, 'client/src/ui/shell/screenMenu.js'), 'utf8');
   assert.doesNotMatch(menu, /location\.assign|offline=1/, 'TRAINING is an intent (UI_TRAINING), never a page load');
   const model = readFileSync(join(ROOT, 'client/src/ui/shell/model.js'), 'utf8');

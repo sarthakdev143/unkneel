@@ -114,11 +114,96 @@ test('Training: a target\'s name tag is small, calm and muted, and never grows o
   one.setPractice(false);
   assert.ok(Math.abs(sizeAt(one, 1.6) - matchSize) < 1e-9, 'a match again: the match tag');
   one.dispose();
-  // Training's characters make practice tags; everything else keeps the match look.
-  const src = read('client/src/entities/index.js');
-  // The session at init (a deep link), then at each match's start (Training in the page, CONTRACT 9.9).
-  assert.match(src, /tags: createNameTags\(\{ practice: !!ctx\?\.session\?\.offline \}\)/);
-  assert.match(src, /env\??\.tags\.setPractice\(!!ctx\?\.session\?\.offline\)/);
+  // Training's characters make practice tags; everything else keeps the match look. Drive the real
+  // characters subsystem with a session ctx (the setup pattern of tests/characters-manager.test.js)
+  // and read the tag it draws: the canvas font (TAG_STYLES.practice.textPx) and the sprite's height.
+  const { createCharacters } = await import('../client/src/entities/index.js');
+  const { createEventBus } = await import('../shared/events.js');
+  const { PFLAG, TEAM } = await import('../shared/constants.js');
+  const fonts = [];
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    createElement: () => ({
+      width: 0,
+      height: 0,
+      getContext: () => new Proxy({}, {
+        get: (t, p) => (p === 'measureText' ? () => ({ width: 120 }) : p in t ? t[p] : () => {}),
+        set: (t, p, v) => {
+          if (p === 'font') fonts.push(v);
+          t[p] = v;
+          return true;
+        },
+      }),
+    }),
+  };
+  try {
+    const scene = new THREE.Scene();
+    const camera = { position: new THREE.Vector3(0, 1.6, 6), fov: 70 };
+    const view = { id: 3, name: 'Player 3', team: TEAM.ALPHA, isBot: true, enemy: false, alive: true, x: 0, y: 0, z: 4.3, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, flags: PFLAG.ALIVE | PFLAG.ON_GROUND, weaponId: 'kr7', health: 100 };
+    const state = { views: [view], projectiles: [], target: null, local: null, localWeapon: 'vesper', cameraMode: 'first' };
+    const game = {
+      getRemotePlayers: () => state.views,
+      getRemotePlayer: (id) => state.views.find((v) => v.id === id) || null,
+      getProjectiles: () => state.projectiles,
+      getCrosshairTarget: () => state.target,
+      getPlayerName: (id) => `Player ${id}`,
+      getTeamOf: () => TEAM.ALPHA,
+      getLocalState: () => state.local,
+      getLocalView: () => ({ active: true, alive: false, yaw: 0.4, pitch: 0, weaponId: state.localWeapon }),
+      getCameraMode: () => state.cameraMode,
+    };
+    const ctx = {
+      events: createEventBus(),
+      game,
+      session: { offline: true },
+      params: { classicSoldier: true },
+      engine: { scene, camera, getQuality: () => ({ preset: 'high' }) },
+      world: null,
+      debug: { reportError: () => {} },
+      materials: null,
+      weaponModels: null,
+    };
+    const characters = createCharacters();
+    await characters.init(ctx);
+    const frame = (n = 1) => {
+      for (let i = 0; i < n; i++) characters.update(1 / 60);
+    };
+    const tagOf = () => scene.children.find((o) => o.name === 'name-tag');
+    // The session at init (a deep link into Training): the tag is drawn at the practice size.
+    fonts.length = 0;
+    frame(3);
+    const tag = tagOf();
+    assert.ok(tag && tag.material.map, 'Training draws its name tag');
+    assert.ok(fonts.length >= 1 && fonts.every((f) => f.includes(`${TAG_STYLES.practice.textPx}px`)), `practice letters: ${fonts[0]} (${TAG_STYLES.practice.textPx}px)`);
+    const practiceScale = tag.scale.y;
+    assert.ok(practiceScale > 0, 'the tag is shown');
+    // A match starts inside Training (offline): the practice look stays.
+    fonts.length = 0;
+    characters.onMatchStart({});
+    view.name = 'Player 3b';
+    frame(3);
+    const againScale = tagOf().scale.y;
+    assert.ok(fonts.some((f) => f.includes(`${TAG_STYLES.practice.textPx}px`)), `still practice letters: ${fonts.join(' | ')}`);
+    assert.ok(Math.abs(againScale - practiceScale) < 1e-9, 'the same practice size on screen');
+    // Each match's start (Training in the page, then a match again): the style follows the session.
+    fonts.length = 0;
+    ctx.session.offline = false;
+    characters.onMatchStart({});
+    view.name = 'Player 4';
+    frame(3);
+    const matchScale = tagOf().scale.y;
+    assert.ok(fonts.some((f) => f.includes(`${TAG_STYLES.friendly.textPx}px`)), `a match's letters: ${fonts.join(' | ')} (${TAG_STYLES.friendly.textPx}px)`);
+    // The view stands 1.8 m off the lens (closer than the match tag's 3.5 m hold): a match tag grows to its
+    // 3.5 m world size there, a practice tag holds its on-screen size down to PRACTICE_NEAR.
+    const dist = Math.hypot(view.x - camera.position.x, view.y + 1 - camera.position.y, view.z - camera.position.z);
+    assert.ok(dist < 3.5, `the view is inside the match tag's near hold (${dist.toFixed(2)} m)`);
+    assert.ok(Math.abs(practiceScale / dist - matchScale / 3.5) < 1e-6, `practice keeps its screen size close (${practiceScale} at ${dist.toFixed(2)} m vs ${matchScale} at 3.5 m)`);
+    assert.ok(practiceScale < matchScale * 0.8, `at arm's length a practice tag is smaller (${practiceScale} vs ${matchScale})`);
+    characters.dispose();
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  }
 });
 
 test('Debrief: beside the column the art stands below the Match report, and in a compact window below the buttons, so no head is under either (1280x720, 1920x1080, short, 907x510)', async () => {
@@ -201,6 +286,8 @@ test('Debrief: beside the column the art stands below the Match report, and in a
   }
   // The screen measures the band: from the last button's foot to the report's top, again whenever the
   // column changes size (a line coming or going, the window), never every frame.
+  // Kept as source pins (no DOM harness in this file; the band is a closure in createPostmatch and
+  // tests/support/v3dom.js stubs ResizeObserver undefined, which this file does not install).
   const js = read('client/src/ui/shell/screenPostmatch.js');
   assert.match(js, /new ResizeObserver\(\w+\)\.observe\(col\)/);
   assert.match(js, /setProperty\('--sh-post-band-top'/);

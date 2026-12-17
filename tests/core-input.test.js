@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createInput, LOCK_ANSWER_MS, LOCK_COOLDOWN_MS, LOCK_SETTLE_MS } from '../client/src/core/input.js';
-import { readFileSync } from 'node:fs';
+import { wireFullscreen } from '../client/src/core/fullscreen.js';
 import { ACTION_IDS, bindingConflicts, cleanBindings, cycleSlot, DEFAULT_BINDINGS, defaultBindings } from '../client/src/core/bindings.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { BUTTON, KNIFE_SLOT } from '../shared/constants.js';
@@ -862,11 +862,33 @@ test('inspect: fire is suppressed while inspecting (the cancelling press does no
   h.win.fire('mouseup', { button: 2 });
 });
 
-test('fullscreen.js holds no hardcoded fullscreen key', () => {
-  const src = readFileSync(new URL('../client/src/core/fullscreen.js', import.meta.url), 'utf8');
-  assert.ok(!src.includes('KeyF'), 'no KeyF literal (the tactical collision)');
-  assert.ok(!src.includes('FULLSCREEN_KEY') && !src.includes('isFullscreenKey'), 'the hardcoded-key helpers are gone');
-  assert.ok(!/addEventListener\(['"]keydown['"]/.test(src), 'no keydown listener of its own: the action event drives it');
+test('fullscreen rides the fullscreen action, never a hardcoded key: F asks nothing, the action toggles it', async () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const h = harness();
+  h.doc.documentElement = { requestFullscreen: async () => { h.doc.asked++; h.doc.fullscreenElement = h.doc.documentElement; } };
+  h.doc.exitFullscreen = async () => { h.doc.fullscreenElement = null; };
+  h.doc.asked = 0;
+  const fs = wireFullscreen({ events: h.events, settings: h.ctx.settings, doc: h.doc });
+  h.lock();
+  h.key('KeyF');
+  await tick();
+  assert.equal(h.doc.asked, 0, 'F is the tactical only: the browser is never asked to go fullscreen');
+  assert.equal(h.actions.filter((a) => a.startsWith('fullscreen')).length, 0, 'F emits no fullscreen action');
+  assert.equal(h.input.getButtons() & BUTTON.TACTICAL, BUTTON.TACTICAL, 'F still throws the tactical');
+  h.up('KeyF');
+  // The action (never a key of its own) drives the request: fullscreen toggles on, then off.
+  h.events.emit(EV.INPUT_ACTION, { action: 'fullscreen', down: true });
+  await tick();
+  assert.equal(h.doc.asked, 1, 'the fullscreen action asked the browser');
+  assert.equal(fs.isOn(), true);
+  h.key('KeyF');
+  await tick();
+  assert.equal(fs.isOn(), true, 'F does not toggle it back');
+  h.up('KeyF');
+  h.events.emit(EV.INPUT_ACTION, { action: 'fullscreen', down: true });
+  await tick();
+  assert.equal(fs.isOn(), false, 'the action pressed again leaves fullscreen');
+  fs.dispose();
 });
 
 test('cycleSlot wraps', () => {
