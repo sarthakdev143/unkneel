@@ -91,8 +91,10 @@ export const GAME_VERSION = '1.0.0';
  *     button held at a ground speed of at least CROUCH_SPEED, latched while crouchT > 0.
  * 43: absorbed hits (4.5 `hit` gains `absorbed`): a hit spawn protection absorbed whole is told to
  *     the shooter as an absorbed notice (dmg 0) instead of nothing; HIT_DEALT carries the flag.
+ * 44: the `reload` event carries `shells` (4.5): how many shells a shell gun's reload will seat, so
+ *     a remote client plays one insert cue per shell from the def's own timing.
  */
-export const PROTOCOL_VERSION = 43;
+export const PROTOCOL_VERSION = 44;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is

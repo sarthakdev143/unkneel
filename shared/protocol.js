@@ -389,7 +389,9 @@ const EVENT_DEFS = [
   ['throw', 5, [['id', 'i'], ['kind', 'i'], ['projId', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['vx', 'u'], ['vy', 'u'], ['vz', 'u'], ['fuse', 'u']]],
   ['explode', 6, [['kind', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['owner', 'i'], ['projId', 'i']]],
   ['melee', 7, [['id', 'i'], ['hit', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['surface', 'i'], ['victim', 'i'], ['kill', 'b'], ['kind', 'i']]],
-  ['reload', 8, [['id', 'i'], ['w', 'i'], ['empty', 'b']]],
+  // `shells`: a shell gun's reload seats this many shells (0 for a magazine gun): the remote
+  // client schedules one insert cue per shell from the def's own timing (PROTOCOL 44).
+  ['reload', 8, [['id', 'i'], ['w', 'i'], ['empty', 'b'], ['shells', 'i']]],
   ['announce', 9, [['code', 'i'], ['team', 'i'], ['id', 'i']]],
   ['streak', 10, [['id', 'i'], ['count', 'i'], ['team', 'i'], ['sweepUntil', 'i']]],
   ['bounce', 11, [['projId', 'i'], ['kind', 'i'], ['x', 'p'], ['y', 'p'], ['z', 'p'], ['speed', 'd'], ['surface', 'i']]],

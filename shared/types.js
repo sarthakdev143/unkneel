@@ -1035,6 +1035,7 @@
  * @property {number} id
  * @property {number} w      weapon wire index
  * @property {boolean} empty
+ * @property {number} shells how many shells a shell gun's reload will seat (0 for a magazine gun)
  */
 /**
  * @typedef {Object} AnnounceEvent

@@ -723,6 +723,29 @@ test('wiring: remote reload occlusion is tested from the gun anchor, not the fee
   for (const s of cues) assert.ok(s.lpHz <= OCCLUSION_HZ + 1e-9, `behind the wall, capped: ${s.lpHz}`);
 });
 
+test('wiring: a remote shell reload sounds one insert per shell the event names, at the def\'s shell timing, at the gun', () => {
+  const def = WEAPONS.hammer;
+  const w = wire();
+  w.ctx.characters = { getMuzzleWorld: (id, out) => Object.assign(out, { x: 2, y: 1, z: -3 }) };
+  const t0 = w.graph.ac.currentTime;
+  // Empty and two shells: without the event's count an empty shell reload would assume a full magazine (6).
+  w.events.emit(EV.REMOTE_RELOAD, { playerId: 6, weaponId: 'hammer', empty: true, shells: 2, x: 2, y: 0, z: -3 });
+  stepTo(w, t0 + def.reloadStartTime + 2 * def.shellTime + def.reloadEndEmptyTime + 0.2);
+  const inserts = w.graph.started.filter((s) => idOf(w.bank, s) === 'shell_insert');
+  assert.equal(inserts.length, 2, `one insert per shell (${inserts.length})`);
+  for (let i = 0; i < inserts.length; i++) {
+    const want = t0 + def.reloadStartTime + i * def.shellTime + def.shellAmmoAt;
+    assert.ok(Math.abs(inserts[i].when - want) < 1e-6, `shell ${i}: starts at ${inserts[i].when}, the def's beat ${want}`);
+    at(inserts[i], [2, 1, -3], 'at the gun');
+  }
+  // A magazine gun's reload is the same single timeline whatever the count says.
+  const mag = wire();
+  mag.events.emit(EV.REMOTE_RELOAD, { playerId: 7, weaponId: 'kr7', empty: false, shells: 4, x: 1, y: 0, z: -2 });
+  stepTo(mag, mag.graph.ac.currentTime + WEAPONS.kr7.reloadTime + 0.1);
+  assert.equal(mag.graph.started.length, reloadTimeline(WEAPONS.kr7, false).length, 'the magazine gun keeps its own timeline');
+  assert.ok(!mag.graph.started.some((s) => idOf(mag.bank, s) === 'shell_insert'), 'no shell inserts');
+});
+
 test('wiring: a positional impact behind a wall takes the occlusion tier, one query at the impact', () => {
   // The impact point is a real world position: the listener's line to it is tested, once, when it
   // sounds (critique 13.4: a known position is never declared clear).

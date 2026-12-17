@@ -375,7 +375,7 @@ export function createServerEvents(g) {
       case 'reload': {
         if (!emit || ev.id === you || replay()) return;
         const view = g.getRemoteView(ev.id);
-        bus.emit(EV.REMOTE_RELOAD, { playerId: ev.id, weaponId: WEAPON_IDS[ev.w] || WEAPON_IDS[0], empty: ev.empty, x: view ? view.x : 0, y: view ? view.y : 0, z: view ? view.z : 0 });
+        bus.emit(EV.REMOTE_RELOAD, { playerId: ev.id, weaponId: WEAPON_IDS[ev.w] || WEAPON_IDS[0], empty: ev.empty, shells: ev.shells, x: view ? view.x : 0, y: view ? view.y : 0, z: view ? view.z : 0 });
         return;
       }
       case 'bounce':

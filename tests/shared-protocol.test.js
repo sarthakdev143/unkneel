@@ -33,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 43, '43: absorbed on the hit event (CONTRACT 4.5); 42 was crouchDown in self and PFLAG.CROUCH_DOWN');
+  assert.equal(PROTOCOL_VERSION, 44, '44: shells on the reload event (CONTRACT 4.5); 43 was absorbed on the hit event');
   for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
   assert.equal(S2C.PROFILE, 'profile');
   assert.equal(S2C.PROGRESS, 'progress');
@@ -246,7 +246,7 @@ const SAMPLE_EVENTS = [
   { type: 'throw', id: 3, kind: 0, projId: 17, x: 1.1, y: 1.5, z: -2.25, vx: -12.34, vy: 4.5, vz: 9.87, fuse: 2.45 },
   { type: 'explode', kind: 0, x: 2.5, y: 0.06, z: 3.5, owner: 3, projId: 17 },
   { type: 'melee', id: 3, hit: 2, x: 1, y: 1.4, z: 2, surface: -1, victim: 9, kill: true, kind: 2 },
-  { type: 'reload', id: 3, w: 0, empty: true },
+  { type: 'reload', id: 3, w: 0, empty: true, shells: 5 },
   { type: 'announce', code: 2, team: 0, id: 0 },
   { type: 'streak', id: 3, count: 3, team: 1, sweepUntil: 123456 },
   { type: 'bounce', projId: 17, kind: 0, x: 2.5, y: 0.06, z: 3.5, speed: 6.3, surface: 2 },

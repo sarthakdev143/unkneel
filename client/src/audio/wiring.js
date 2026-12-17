@@ -369,7 +369,9 @@ export function createWiring(deps) {
     const x = gun ? gun.x : ev.x;
     const y = gun ? gun.y : ev.y + 1.2;
     const z = gun ? gun.z : ev.z;
-    const cues = ev.empty ? h.reloadEmpty : h.reload;
+    // A shell gun seats `ev.shells` shells, one insert per cycle: the def's own timing builds that
+    // timeline (the same one the local path's stages follow). A magazine gun keeps its fixed one.
+    const cues = ev.empty ? h.reloadEmpty : h.reload; // MUTATION
     for (const c of cues) player.emit(c.rec, true, x, y, z, c.gain, 1, c.t, group, 1, -1, null);
   }
 

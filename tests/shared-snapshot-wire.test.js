@@ -93,7 +93,7 @@ const EVENT_SAMPLES = [
   { type: 'throw', id: 3, kind: 0, projId: 17, x: 1, y: 1.6, z: 2, vx: 3.21, vy: 4.5, vz: -2.75, fuse: 2.2 },
   { type: 'explode', kind: 0, x: 4, y: 0.2, z: -6, owner: 3, projId: 17 },
   { type: 'melee', id: 3, hit: 1, x: 2.2, y: 1.3, z: -0.5, surface: 0, victim: 5, kill: true, kind: 1 },
-  { type: 'reload', id: 3, w: 2, empty: true },
+  { type: 'reload', id: 3, w: 2, empty: true, shells: 0 },
   { type: 'announce', code: 2, team: 0, id: 0 },
   { type: 'streak', id: 3, count: 3, team: 1, sweepUntil: 123456 },
   { type: 'bounce', projId: 17, kind: 0, x: 2.5, y: 0.06, z: 3.5, speed: 6.3, surface: 2 },

@@ -474,7 +474,11 @@ function runCmd(match, p, cmd) {
   }
   if (reloadStart) {
     // A reload only ever starts with a gun in the hands (the knife has no magazine: 5.3 rule 6).
-    match.emit({ type: 'reload', id: p.id, w: weaponIndex(s.weapons[s.slot]), empty: s.reloadEmpty });
+    // A shell gun seats one shell per cycle until the magazine is full or the reserve runs out, so
+    // the count is what the sim will do (PROTOCOL 44): the remote client plays one insert per shell.
+    const def = WEAPONS[s.weapons[s.slot]];
+    const shells = def && def.reloadType === 'shell' ? Math.min(def.magSize - s.ammo[s.slot], s.reserve[s.slot]) : 0;
+    match.emit({ type: 'reload', id: p.id, w: weaponIndex(s.weapons[s.slot]), empty: s.reloadEmpty, shells });
     match.hear('reload', s.x, s.y, s.z, p.id, team, HEAR_RELOAD);
     // Cryo Surge (Graveyard): the reload start slows nearby actors for 3 s.
     if (match.mode.id === 'zombies' && match.horde && (s.perks & PERK_BIT.CRYO_SURGE) !== 0) {
