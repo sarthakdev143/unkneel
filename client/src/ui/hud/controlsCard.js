@@ -1,10 +1,11 @@
 // The controls card (CONTRACT 9.13, UX journey A8; v4): in the pre-round of a player's first three
 // matches (the local match count, ui/matchCount.js), small at the bottom left, what does what.
 // Keyboard and mouse: a compact key list read from the player's own bindings (ctx.input.keyFor).
-// Touch: each button's icon with its name, and where to drag. It stands through the pre-round and the
+// Touch: each button's icon with its name, and where to drag. A gamepad: the fixed pad buttons
+// (CONTRACT 7.8), the same essentials. It stands through the pre-round and the
 // first CONTROLS_LIVE_MS of the live play after it, moving or not (a fresh Quick Play room's pre-round is 2 s; the
-// guided prompts never teach jump, lean or the menu: firstrun-1), then goes for that match. A gamepad
-// gets nothing (there is no pad legend yet), and neither does an automated run.
+// guided prompts never teach jump, lean or the menu: firstrun-1), then goes for that match. An
+// automated run gets nothing.
 
 import { EV } from '../../../../shared/events.js';
 import { PHASE } from '../../../../shared/constants.js';
@@ -38,6 +39,18 @@ const TOUCH_ROWS = [
   [['pause'], 'Menu & loadout'],
 ];
 const TOUCH_NOTE = 'Drag left to move, right to look';
+/**
+ * [label, the pad's fixed button (CONTRACT 7.8)], the same essentials as the keys and never more
+ * than six rows: a pad player has one screen of pre-round too.
+ */
+const PAD_ROWS = [
+  ['Move', 'Left stick'],
+  ['Fire', 'RT'],
+  ['Aim', 'LT'],
+  ['Reload', 'X'],
+  ['Crouch', 'B'],
+  ['Menu', 'Start'],
+];
 
 /** The one-time card's old flag (before v4): a player who saw it is past the first matches. */
 function seenBefore() {
@@ -71,6 +84,16 @@ export function createControlsCard(hud) {
     h('span', 'hud-intro__label', row, label);
   }
   h('div', 'hud-intro__note', touchList, TOUCH_NOTE);
+
+  // The pad's list: the key list's shape and sheet (`.hud-intro__keys`), hidden row by row unless a
+  // pad is the device. Its own class, so the key list keeps its query and its touch rule.
+  const padList = h('div', 'hud-intro__keys hud-intro__pad', el);
+  const padRows = PAD_ROWS.map(([label, button]) => {
+    const row = h('div', 'hud-intro__row', padList);
+    h('span', 'hud-intro__label', row, label);
+    h('span', 'hud-key', h('span', 'hud-intro__keyset', row), button);
+    return { setHidden: flag(row, 'is-hidden', true) };
+  });
 
   const setOn = flag(el, 'is-on');
   const setTouch = flag(el, 'is-touch');

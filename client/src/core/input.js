@@ -150,7 +150,7 @@ export function createInput({ ctx, win, doc }) {
   let presumeTouch = touchEnabled;
   const docRoot = doc.documentElement || null;
   let gamepadIndex = null;
-  const previousGamepad = { buttons: 0, swap: false, scoreboard: false, pause: false, spectateNext: false, ping: false, interact: false };
+  const previousGamepad = { buttons: 0, swap: false, scoreboard: false, pause: false, spectateNext: false, ping: false, interact: false, loadout: false, zoomIn: false, zoomOut: false };
   const dpadWasDown = [false, false, false, false];
   /** A button held through a menu action stays quiet in the game until it is released. */
   const needsRelease = new Set();
@@ -446,13 +446,17 @@ export function createInput({ ctx, win, doc }) {
     'forward', 'back', 'left', 'right', 'jump', 'crouch', 'sprint', 'fire', 'ads', 'reload',
     'melee', 'lethal', 'tactical', 'leanLeft', 'leanRight',
   ];
-  const GAMEPAD_HELD = GAMEPAD_BITS.concat(['swap', 'scoreboard', 'pause', 'spectateNext', 'ping', 'interact']);
+  const GAMEPAD_HELD = GAMEPAD_BITS.concat(['swap', 'scoreboard', 'pause', 'spectateNext', 'ping', 'interact', 'loadout']);
   const DPAD_MENU = [
     { index: 12, key: 'ArrowUp' },
     { index: 13, key: 'ArrowDown' },
     { index: 14, key: 'ArrowLeft' },
     { index: 15, key: 'ArrowRight' },
   ];
+  /** D-pad left/right: a zoom while scoped, else the action each already had (CONTRACT 7.8). */
+  const PAD_ZOOM = [['zoomIn', 'spectateNext'], ['zoomOut', 'ping']];
+  /** A D-pad press the scope took: its other action stays quiet until the button is released. */
+  const padZoomTaken = { zoomIn: false, zoomOut: false };
 
   function dispatchMenuKey(key) {
     const target = doc.activeElement || win;
@@ -665,6 +669,14 @@ export function createInput({ ctx, win, doc }) {
       }
       armMenuButtons(mapped);
     } else {
+      // Scoped, the D-pad's left/right zoom the scope (as the wheel does, 9.1) and the spectate or
+      // ping they would also have sent is dropped for that press.
+      for (let i = 0; i < PAD_ZOOM.length; i++) {
+        const zoom = PAD_ZOOM[i][0];
+        if (!mapped.actions[zoom]) padZoomTaken[zoom] = false;
+        else if (!previousGamepad[zoom]) padZoomTaken[zoom] = ctx.game?.stepScopeZoom?.(zoom === 'zoomIn' ? 1 : -1) === true;
+        if (padZoomTaken[zoom]) mapped.actions[PAD_ZOOM[i][1]] = false;
+      }
       applyGamepad(mapped, true);
       const dt = Math.max(0, Math.min(0.1, Number(frame?.dt) || 0));
       const sensitivity = ctx.settings.get('gamepadSensitivity') || 1;

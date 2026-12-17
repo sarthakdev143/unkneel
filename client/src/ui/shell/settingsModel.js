@@ -437,6 +437,7 @@ export const PAD_BUTTONS = Object.freeze({
   forward: 'Left stick', left: 'Left stick', back: 'Left stick', right: 'Left stick', look: 'Right stick',
   fire: 'RT', ads: 'LT', jump: 'A', crouch: 'B', reload: 'X', swap: 'Y', sprint: 'L3', melee: 'R3',
   leanLeft: 'LB', leanRight: 'RB', lethal: 'D-pad up', tactical: 'D-pad down', ping: 'D-pad right', pause: 'Start', scoreboard: 'Back', spectateNext: 'D-pad left',
+  zoomIn: 'D-pad ◀ (scoped)', zoomOut: 'D-pad ▶ (scoped)', loadout: 'Back + Y', interact: 'Button 16',
 });
 
 /** The pad button of a Controls row ('' for none). */

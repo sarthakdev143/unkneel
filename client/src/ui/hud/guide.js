@@ -4,9 +4,9 @@
 // guideSteps.js; this file reads the predicted state and the bus into it and paints what it says.
 // A line goes the moment the player does its action and is never taught again (the done set is kept
 // in this browser); Pause's SKIP TIPS ends them for good. It never takes input (pointer-events:
-// none) and never shows in the pre-round (the controls card's), in Training, for an automated run,
-// or on a gamepad (there is no pad legend yet, as for the controls card). Writes to the DOM only
-// when the line changes.
+// none) and never shows in the pre-round (the controls card's), in Training or for an automated run.
+// Each line shows the device's own control: the player's keys, the touch button's icon, or the pad's
+// fixed button (CONTRACT 7.8). Writes to the DOM only when the line changes.
 
 import { EV } from '../../../../shared/events.js';
 import { PHASE, RELOAD, PFLAG, REVIVE_RADIUS_M } from '../../../../shared/constants.js';
@@ -18,25 +18,25 @@ import * as onboarding from '../onboarding.js';
 
 /**
  * What each prompt says, part by part: the actions whose keys it shows (with the default keys where
- * there are no bindings to ask), a fixed cap (the mouse), the touch button's icon, and the words
- * (`touch` words where a touch screen does it differently).
- * @type {Record<string, Array<{keys?: string[], defaults?: string[], cap?: string, glyph?: string, text: string, touch?: string}>>}
+ * there are no bindings to ask), a fixed cap (the mouse), the pad's fixed button, the touch button's
+ * icon, and the words (`touch` words where a touch screen does it differently).
+ * @type {Record<string, Array<{keys?: string[], defaults?: string[], cap?: string, pad?: string, glyph?: string, text: string, touch?: string}>>}
  */
 export const GUIDE_LINES = Object.freeze({
-  move: [{ keys: ['forward', 'left', 'back', 'right'], defaults: ['W', 'A', 'S', 'D'], text: 'Move', touch: 'Drag on the left to move' }],
-  look: [{ cap: 'Mouse', text: 'Look around', touch: 'Drag on the right to look' }],
-  fire: [{ keys: ['fire'], defaults: ['LMB'], glyph: 'fire', text: 'Fire' }],
-  ads: [{ keys: ['ads'], defaults: ['RMB'], glyph: 'ads', text: 'Aim down sights' }],
-  reload: [{ keys: ['reload'], defaults: ['R'], glyph: 'reload', text: 'Reload' }],
-  sprint: [{ keys: ['sprint'], defaults: ['Shift'], text: 'Sprint', touch: 'Push the stick all the way to sprint' }],
-  crouch: [{ keys: ['crouch'], defaults: ['C'], glyph: 'crouch', text: 'Crouch or slide' }],
+  move: [{ keys: ['forward', 'left', 'back', 'right'], defaults: ['W', 'A', 'S', 'D'], pad: 'Left stick', text: 'Move', touch: 'Drag on the left to move' }],
+  look: [{ cap: 'Mouse', pad: 'Right stick', text: 'Look around', touch: 'Drag on the right to look' }],
+  fire: [{ keys: ['fire'], defaults: ['LMB'], pad: 'RT', glyph: 'fire', text: 'Fire' }],
+  ads: [{ keys: ['ads'], defaults: ['RMB'], pad: 'LT', glyph: 'ads', text: 'Aim down sights' }],
+  reload: [{ keys: ['reload'], defaults: ['R'], pad: 'X', glyph: 'reload', text: 'Reload' }],
+  sprint: [{ keys: ['sprint'], defaults: ['Shift'], pad: 'L3', text: 'Sprint', touch: 'Push the stick all the way to sprint' }],
+  crouch: [{ keys: ['crouch'], defaults: ['C'], pad: 'B', glyph: 'crouch', text: 'Crouch or slide' }],
   lean: [
-    { keys: ['leanLeft'], defaults: ['Q'], glyph: 'leanLeft', text: 'Lean left' },
-    { keys: ['leanRight'], defaults: ['E'], glyph: 'leanRight', text: 'Lean right' },
+    { keys: ['leanLeft'], defaults: ['Q'], pad: 'LB', glyph: 'leanLeft', text: 'Lean left' },
+    { keys: ['leanRight'], defaults: ['E'], pad: 'RB', glyph: 'leanRight', text: 'Lean right' },
   ],
-  switch: [{ keys: ['weapon2'], defaults: ['2'], glyph: 'swap', text: 'Switch to sidearm', touch: 'Tap the sidearm' }],
-  frag: [{ keys: ['lethal'], defaults: ['G'], glyph: 'lethal', text: 'Throw a frag' }],
-  scoreboard: [{ keys: ['scoreboard'], defaults: ['Tab'], glyph: 'scoreboard', text: 'Scoreboard' }],
+  switch: [{ keys: ['weapon2'], defaults: ['2'], pad: 'Y', glyph: 'swap', text: 'Switch to sidearm', touch: 'Tap the sidearm' }],
+  frag: [{ keys: ['lethal'], defaults: ['G'], pad: 'D-pad up', glyph: 'lethal', text: 'Throw a frag' }],
+  scoreboard: [{ keys: ['scoreboard'], defaults: ['Tab'], pad: 'Back', glyph: 'scoreboard', text: 'Scoreboard' }],
   revive: [{ text: 'Reach a downed teammate' }],
 });
 /** Speed (m/s) that counts as moving, and how long it must last. */
@@ -88,7 +88,7 @@ export function createGuidePrompt(hud) {
   function wanted(S) {
     const ctx = hud.ctx;
     if (!onboarding.inGuideMatch() || ctx.params?.autoplay || ctx.session?.offline) return false;
-    return S.device === 'kbm' || S.device === 'touch';
+    return S.device === 'kbm' || S.device === 'touch' || S.device === 'gamepad';
   }
 
   function observe(action) {
@@ -130,11 +130,15 @@ export function createGuidePrompt(hud) {
     keysDirty = false;
     line.textContent = '';
     const touch = device === 'touch';
+    const gamepad = device === 'gamepad';
     setTouch(touch);
     for (const part of GUIDE_LINES[id] || []) {
       const span = h('span', 'hud-guide__part', line);
       if (touch) {
         if (part.glyph) touchGlyph(part.glyph, h('span', 'hud-guide__glyph', span));
+      } else if (gamepad) {
+        // The pad's own button: a keyboard key means nothing to a pad player (and the other way).
+        if (part.pad) h('span', 'hud-key', span, part.pad);
       } else if (part.cap) {
         h('span', 'hud-key', span, part.cap);
       } else if (part.keys) {

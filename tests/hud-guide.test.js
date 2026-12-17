@@ -533,7 +533,7 @@ test('widget: Pause\'s SKIP TIPS puts the line away at once and for good; the Pa
   assert.equal(next.on(), false, 'the next first match teaches nothing either');
 });
 
-test('widget: no prompts past the guide window, for a degraded profile, an automated run, Training or a gamepad; a second counted match still prompts', opts, () => {
+test('widget: no prompts past the guide window, for a degraded profile, an automated run or Training; a second counted match still prompts', opts, () => {
   onb.noteMatchStart(played);
   assert.equal(onb.inGuideMatch(), true, 'the second counted match is inside the window');
   for (const setup of [
@@ -541,7 +541,6 @@ test('widget: no prompts past the guide window, for a degraded profile, an autom
     { profile: { degraded: true, stats: { matches: 0 } } },
     { params: { autoplay: true } },
     { params: { offline: true } },
-    { device: 'gamepad' },
   ]) {
     onb.resetOnboardingForTests();
     globalThis.localStorage = fakeStorage();
@@ -550,6 +549,17 @@ test('widget: no prompts past the guide window, for a degraded profile, an autom
     h.seconds(8);
     assert.equal(h.on(), false, JSON.stringify(setup));
   }
+});
+
+test('widget: a gamepad prompts in pad buttons (never keyboard caps)', opts, () => {
+  onb.resetOnboardingForTests();
+  globalThis.localStorage = fakeStorage();
+  const h = hudHarness({ device: 'gamepad' });
+  h.game.phase = PHASE.LIVE;
+  h.seconds(8);
+  assert.equal(h.on(), true, 'the guide teaches a pad player now');
+  const words = h.words();
+  assert.ok(!/\bMouse\b/.test(words) && !words.includes('W A S D'), `no keyboard caps on a pad: ${words}`);
 });
 
 test('widget: sprint (held 1 s moving), crouch (plain), lean (either side), switch (to the sidearm), frag (cook), scoreboard (press) and revive (by a downed ally) are read from the predicted state and the bus', opts, () => {

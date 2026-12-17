@@ -49,9 +49,11 @@ const moveStick = { x: 0, y: 0 };
 const lookStick = { x: 0, y: 0 };
 const frameOut = {
   moveX: 0, moveY: 0, lookX: 0, lookY: 0, buttons: 0,
-  actions: { swap: false, scoreboard: false, pause: false, spectateNext: false, ping: false, interact: false },
+  actions: { swap: false, scoreboard: false, pause: false, spectateNext: false, ping: false, interact: false, loadout: false, zoomIn: false, zoomOut: false },
 };
 
+// Every action key is zeroed here: core/input keeps the last frame's actions for its rising edges,
+// so one left true by an unplugged pad would never read as a fresh press again.
 function zeroFrame(out) {
   out.moveX = 0;
   out.moveY = 0;
@@ -64,6 +66,9 @@ function zeroFrame(out) {
   out.actions.spectateNext = false;
   out.actions.ping = false;
   out.actions.interact = false;
+  out.actions.loadout = false;
+  out.actions.zoomIn = false;
+  out.actions.zoomOut = false;
   return out;
 }
 
@@ -108,8 +113,14 @@ export function gamepadFrame(pad, deadzones) {
   out.actions.pause = isPressed(buttons, 9); // Start
   out.actions.spectateNext = isPressed(buttons, 14); // D-pad left (free: up/down are the grenades, lean is LB/RB)
   out.actions.ping = isPressed(buttons, 15); // D-pad right (spectate took left at integration; right is free in-match)
+  // Scoped, the D-pad's left/right zoom the scope and core/input drops the spectate/ping they
+  // would also have sent (CONTRACT 7.8).
+  out.actions.zoomIn = out.actions.spectateNext;
+  out.actions.zoomOut = out.actions.ping;
   // Interact (Graveyard vending): every standard button 0-15 is already assigned, so it rides
   // button 16 (the pad's extra/home button) where the pad reports one; keyboard/touch always work.
   out.actions.interact = isPressed(buttons, 16);
+  // The loadout chord: Back + Y (the death card's and the pre-round's key, on a pad).
+  out.actions.loadout = isPressed(buttons, 8) && isPressed(buttons, 3);
   return out;
 }
