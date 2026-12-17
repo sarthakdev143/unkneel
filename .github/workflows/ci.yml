@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, twoplayer (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -180,6 +180,15 @@ jobs:
           - check: budgets
             group: budgets
             run: node tools/bench-gpu.mjs --boot=3199 --maps=drydock,sandhaven,cordon --quality=high --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450
+          # Graveyard co-op (release gate: a co-op change is played by two independent clients, not one bot
+          # run): host goes Home -> mode tag -> Graveyard plate -> PLAY, guest joins the private room by its
+          # code; both reach the live zombies match on graveyard, the wave counter turns from INCOMING to live,
+          # wave 1 spawns, a zombie closes on a stationary survivor and hurts them, each client renders the
+          # other, no page errors. One in-process server on 3189 (accounts off: nothing under data/ is opened);
+          # a failed check exits 1. 1024x576: software WebGL pays per pixel and two pages draw at once.
+          - check: graveyard
+            group: graveyard
+            run: node tools/graveyard-check.mjs --port 3189 --view 1024x576 --shots ci-out/graveyard
           # The release gate's "two independent clients" (AGENTS.md): two real browsers through the
           # human path - menu, Create Room, the invite link, the lobby, a live match, a forfeit, the
           # summary, back to the room, a rematch with bots and kills, a late joiner by link, and a

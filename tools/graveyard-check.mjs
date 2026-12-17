@@ -1,0 +1,454 @@
+#!/usr/bin/env node
+// Graveyard co-op end to end in TWO real browsers through the player's own paths (release gate: a co-op change is
+// played by two independent clients, not one bot run). The server is the real one in this process, on its own port,
+// with no accounts (nothing under data/ is opened) and ENABLE_GRAVEYARD=1. Nothing about the zombies is staged.
+//
+//   Host (A): Home -> mode tag -> Graveyard plate -> PLAY (Quick Play zombies: private, botless, one map).
+//   Guest (B): Home, already open; Private room -> the host's five-character code -> Join (mid-match join).
+// Graveyard's Quick Play room is private, so the code join is the only way a second player gets in. The wave-1
+// intermission (12 s) is held open on the server only while B loads the cemetery in software WebGL, so both
+// clients observe "WAVE 01 INCOMING" together and the wave goes live only with both of them in the match.
+// Nothing about the zombies' spawns or paths is staged: the survivors simply stand still and the director's own
+// spawns must find them.
+//
+// Asserted (server room truth and both pages' state/DOM):
+//   1. both clients are in the same room's match, mode zombies on mapId graveyard (client state + room settings);
+//   2. wave 1 spawns enemies (horde.activeCount > 0 within 30 s) and a zombie closes to melee range of a stationary
+//      survivor, who takes damage / goes down (server health state and the client's own state) - a timeout is an
+//      honest FAIL that names the closest actor, the human healths and what the director had left to spawn;
+//   3. the wave counter on both HUDs advances from "WAVE 01 INCOMING · nS" to "WAVE 01 · n REMAINING";
+//   4. both HUDs show the zombies plate, a numeric scrap count and a numeric health readout;
+//   5. each client renders the other (the remote player's live soldier is in its roster) and neither page throws.
+// Screenshots of the picker, both live HUDs, the live wave and the damage beat go to --shots; a shot is also taken
+// on every failure point. Exits 1 on any failed check. No local runs on the dev laptop: this is a CI leg
+// (.github/workflows/ci.yml, check graveyard, software WebGL on a GitHub runner).
+//
+//   npx vite build && node tools/graveyard-check.mjs [--port 3189] [--dist dist] [--shots ci-out/graveyard]
+//        [--quality low] [--view 1280x720] [--timeout 360] [--headed] [--chrome <path>]
+import { chromium } from 'playwright-core';
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { bootToolServer } from './lib/bootServer.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
+import { flag } from './lib/argv.mjs';
+import { HEALTH_MAX, PHASE } from '../shared/constants.js';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = Number(flag(process.argv, 'port', 3189));
+if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
+const DIST = resolve(ROOT, flag(process.argv, 'dist', 'dist'));
+const SHOTS = resolve(flag(process.argv, 'shots', '.shots/graveyard'));
+const QUALITY = flag(process.argv, 'quality', 'low');
+const [VW, VH] = String(flag(process.argv, 'view', '1280x720')).split('x').map(Number);
+const VIEW = { width: VW || 1280, height: VH || 720 };
+const TOTAL_MS = Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 1000;
+const HEADED = process.argv.includes('--headed');
+const executablePath = flag(process.argv, 'chrome', chromePath());
+const A_LIVE_MS = 150000;
+const B_LIVE_MS = 120000;
+const SPAWN_MS = 30000;
+const DAMAGE_MS = 70000;
+const INCOMING = /^WAVE 01 INCOMING · \d+S$/;
+const WAVE_LIVE = /^WAVE 01 · \d+ REMAINING$/;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+mkdirSync(SHOTS, { recursive: true });
+
+const t0 = Date.now();
+const el = () => `${((Date.now() - t0) / 1000).toFixed(1)}s`;
+let passed = 0;
+let failed = 0;
+function check(name, ok, detail = '') {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+  return ok;
+}
+
+let A = null;
+let B = null;
+const consoleErrors = [];
+const pageErrors = [];
+
+async function shot(client, name) {
+  try {
+    await client.page.screenshot({ path: join(SHOTS, `${name}.png`), timeout: 60000 });
+    return true;
+  } catch (err) {
+    console.log(`INFO screenshot ${name}: ${String(err?.message || err).split('\n')[0]}`);
+    return false;
+  }
+}
+
+/** Read one page's live client state (server truth as this client holds it). */
+const READ = () => {
+  const ctx = window.__unkneel?.ctx;
+  const g = ctx?.game;
+  const m = g?.getMatch?.() || null;
+  const s = g?.getLocalState?.() || null;
+  const z = g?.getZombiesState?.() || null;
+  const w = z?.waveInfo || null;
+  return {
+    app: ctx?.app?.getState?.() ?? null,
+    net: ctx?.net?.getStatus?.() ?? null,
+    room: g?.getRoom?.()?.code ?? null,
+    loadedMap: ctx?.app?.getLoadedMapId?.() ?? null,
+    match: m ? { mode: m.mode ?? null, mapId: m.mapId ?? null, phase: m.phase ?? null } : null,
+    localId: g?.getLocalId?.() ?? 0,
+    local: s ? { alive: !!s.alive, downed: !!s.downed, hp: Math.round(Number(s.health) || 0) } : null,
+    zombies: w ? { wave: w.wave, intermissionMs: w.intermissionMs, remaining: w.remaining } : null,
+  };
+};
+
+/** Read the HUD elements a player reads in Graveyard: the plate's wave line and scrap, the vitals numeral. */
+const READ_HUD = () => {
+  const q = (sel) => document.querySelector(sel);
+  const plate = q('.hud-zombies');
+  const vitals = q('.hud-vitals');
+  return {
+    plateOn: !!plate && plate.classList.contains('is-on'),
+    wave: q('.hud-zombies__wave')?.textContent?.trim() || '',
+    scrap: q('.hud-zombies__scrap-value')?.textContent?.trim() || '',
+    health: q('.hud-vitals__num')?.textContent?.trim() || '',
+    vitalsShown: !!vitals && !vitals.classList.contains('is-hidden'),
+  };
+};
+
+const read = (client) => client.page.evaluate(READ);
+const readHud = (client) => client.page.evaluate(READ_HUD);
+/** In one page: is the other player's live soldier in this client's roster? */
+const SEES = (id) => !!window.__unkneel?.ctx?.characters?._dev?.liveSoldier?.(id);
+const fmtHud = (h) => `plate ${h.plateOn}, wave "${h.wave}", scrap "${h.scrap}", health "${h.health}", vitalsShown ${h.vitalsShown}`;
+
+/** The server's own view of the Graveyard match: humans, the horde and the director's counters. */
+function serverProbe(room) {
+  const m = room?.match;
+  if (!m) return null;
+  const d = m.zombies || null;
+  const h = m.horde || null;
+  const humans = [];
+  for (const p of m.players.values()) if (p.room && !p.room.isBot) humans.push(p);
+  let minDist = Infinity;
+  let closest = null;
+  let standing = 0;
+  if (h && d) {
+    for (const p of humans) {
+      const s = p.state;
+      if (!p.hasEntity || !s.alive || s.downed) continue;
+      standing++;
+      for (const a of h.actors) {
+        if (!a.active || !a.alive) continue;
+        const dist = Math.hypot(a.x - s.x, a.z - s.z);
+        if (dist < minDist) {
+          minDist = dist;
+          closest = { kind: a.kind, dist: +dist.toFixed(2), actorId: a.id, targetId: p.id };
+        }
+      }
+    }
+  }
+  return {
+    phase: m.phase,
+    mode: m.mode.id,
+    mapId: m.mapDef.id,
+    humans: humans.map((p) => ({
+      id: p.id, loaded: !!p.loaded, entity: !!p.hasEntity, alive: !!p.state.alive,
+      downed: !!p.state.downed, hp: Math.round(p.state.health),
+    })),
+    entities: humans.filter((p) => p.hasEntity && p.state.alive).length,
+    active: h ? h.activeCount : 0,
+    wave: d ? d.wave : null,
+    reserves: d ? d.reserves : null,
+    spawned: d ? d.spawned : null,
+    pending: d ? (d.pendingKinds?.length || 0) + (d.pendingGrave ? 1 : 0) : 0,
+    intermissionOpen: d ? !!d.intermissionOpen : false,
+    intermissionMs: d ? Math.max(0, Math.round(d.intermissionUntil - m.time)) : null,
+    planner: !!(h?.entry?.planner),
+    wiped: d ? !!d.wiped : false,
+    result: m.zombieResult || null,
+    standing,
+    minDist: Number.isFinite(minDist) ? +minDist.toFixed(2) : null,
+    closest,
+  };
+}
+
+process.env.ENABLE_GRAVEYARD = process.env.ENABLE_GRAVEYARD ?? '1';
+const server = await bootToolServer({ port: PORT, distDir: DIST });
+const rooms = server.rooms;
+const browser = await chromium.launch({
+  executablePath,
+  headless: !HEADED,
+  args: [
+    ...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', '--ignore-gpu-blocklist',
+    `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
+    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+  ],
+});
+
+async function openClient(tag, url) {
+  const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  page.setDefaultTimeout(30000);
+  page.on('pageerror', (e) => {
+    const text = `${tag} pageerror: ${String(e?.message || e).slice(0, 240)}`;
+    pageErrors.push(text);
+    console.log(`INFO ${text}`);
+  });
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const text = `${tag} console: ${m.text().slice(0, 240)}`;
+    if (!consoleErrors.includes(text)) { consoleErrors.push(text); console.log(`INFO ${text}`); }
+  });
+  await page.goto(url, { waitUntil: 'load', timeout: 120000 });
+  return { tag, context, page };
+}
+
+/** The Quick Play Graveyard room this server just opened (ours: the only zombies room). */
+async function waitZombieRoom(ms) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    for (const r of rooms.rooms.values()) if (r.settings.mode === 'zombies' && r.players.size > 0) return r;
+    await sleep(150);
+  }
+  return null;
+}
+
+// The wave-1 intermission is held open only while the guest's page loads its map (software WebGL is slow), and
+// the humans' idle clocks are reset while they stand still for the check (the idle kick is 120 s).
+let heldRoom = null;
+let holdIntermission = false;
+const holdTimer = setInterval(() => {
+  const m = heldRoom?.match;
+  if (!m) return;
+  for (const p of m.players.values()) if (p.room && !p.room.isBot) p.lastInputChangeAt = m.time;
+  if (holdIntermission && m.phase === PHASE.LIVE && m.zombies) {
+    m.zombies.intermissionOpen = true;
+    m.zombies.intermissionUntil = Math.max(m.zombies.intermissionUntil, m.time + 5000);
+  }
+}, 200);
+
+async function waitHuds(ms) {
+  const until = Date.now() + ms;
+  let a = null;
+  let b = null;
+  for (;;) {
+    [a, b] = await Promise.all([readHud(A), readHud(B)]);
+    if ((INCOMING.test(a.wave) && INCOMING.test(b.wave) && a.plateOn && b.plateOn) || Date.now() >= until) break;
+    await sleep(400);
+  }
+  return { a, b };
+}
+
+async function waitWaveLive(ms) {
+  const until = Date.now() + ms;
+  let out = null;
+  for (;;) {
+    const [ha, hb, sa, sb] = await Promise.all([readHud(A), readHud(B), read(A), read(B)]);
+    out = { ha, hb, sa, sb };
+    const live = (h, s) => h.plateOn && WAVE_LIVE.test(h.wave) && !!s.zombies && s.zombies.intermissionMs === 0;
+    if ((live(ha, sa) && live(hb, sb)) || Date.now() >= until) break;
+    await sleep(300);
+  }
+  return out;
+}
+
+async function main() {
+  const base = `http://127.0.0.1:${PORT}/?quality=${encodeURIComponent(QUALITY)}&mute=1`;
+
+  // ---- host: Home -> mode tag -> Graveyard plate -> PLAY ----
+  A = await openClient('A', base);
+  await A.page.waitForSelector('[data-id="play"]', { timeout: 60000 });
+  await A.page.waitForFunction(() => {
+    const b = document.querySelector('[data-id="play"]');
+    return !!b && !b.disabled && window.__unkneel?.ctx?.net?.getStatus?.() === 'open';
+  }, null, { timeout: 60000, polling: 250 });
+  await A.page.click('[data-id="modes"]');
+  await A.page.waitForSelector('.sh-mode__grid [data-id="mode-zombies"]', { timeout: 15000 });
+  await A.page.click('.sh-mode__grid [data-id="mode-zombies"]');
+  const picked = await A.page.evaluate(() => ({
+    lit: document.querySelector('.sh-mode__grid [data-id="mode-zombies"]')?.getAttribute('aria-checked') === 'true',
+    note: document.querySelector('.sh-mode__note')?.textContent?.trim() || '',
+  }));
+  await shot(A, '01-picker-graveyard');
+  check('menu: the picker offers Graveyard, the plate is chosen and the foot names it',
+    picked.lit && /Graveyard/.test(picked.note), `aria-checked lit ${picked.lit}, note "${picked.note}"`);
+  await A.page.click('[data-id="play-mode"]');
+
+  const room = await waitZombieRoom(30000);
+  if (!room) {
+    await shot(A, 'fail-no-room');
+    check('server: Quick Play opened a zombies room', false,
+      `rooms: ${[...rooms.rooms.values()].map((r) => `${r.code}:${r.settings.mode}`).join(', ') || 'none'}`);
+    return;
+  }
+  heldRoom = room;
+  holdIntermission = true;
+  console.log(`INFO room ${room.code} opened (${room.settings.mode}/${room.settings.mapId}) at ${el()}`);
+
+  // ---- guest: Home, already up, while the host loads ----
+  B = await openClient('B', base);
+  await B.page.waitForSelector('[data-id="private"]', { timeout: 90000 });
+  await B.page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000, polling: 250 });
+
+  // ---- host live ----
+  const aLive = await A.page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: A_LIVE_MS, polling: 250 })
+    .then(() => true, () => false);
+  if (!aLive) {
+    const sa = await read(A);
+    await shot(A, 'fail-a-never-live');
+    check('A: Quick Play Graveyard reaches a live match', false,
+      `app ${sa.app}, match ${JSON.stringify(sa.match)}, loaded map ${sa.loadedMap}, room ${sa.room}, server humans ${JSON.stringify(serverProbe(room)?.humans)}`);
+    return;
+  }
+  const sa = await read(A);
+  const sp1 = serverProbe(room);
+  check('A: client state is a live zombies match on mapId graveyard',
+    sa.app === 'live' && sa.match?.mode === 'zombies' && sa.match?.mapId === 'graveyard' && sa.loadedMap === 'graveyard',
+    `app ${sa.app}, match ${JSON.stringify(sa.match)}, loaded map ${sa.loadedMap}, room ${sa.room}, ${el()}`);
+  check('server: the room is a zombies match on graveyard',
+    room.settings.mode === 'zombies' && room.settings.mapId === 'graveyard' && sp1?.mode === 'zombies' && sp1?.mapId === 'graveyard',
+    `room ${room.settings.mode}/${room.settings.mapId}, match ${sp1?.mode}/${sp1?.mapId}, phase ${sp1?.phase}, humans ${sp1?.humans.length}`);
+
+  // ---- guest joins by the room code, from the Private room panel ----
+  await B.page.click('[data-id="private"]');
+  await B.page.waitForSelector('.sh-modal--room .sh-room__code', { timeout: 15000 });
+  await B.page.fill('.sh-modal--room .sh-room__code', room.code);
+  await B.page.click('.sh-modal--room [data-id="join"]');
+  const bLive = await B.page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: B_LIVE_MS, polling: 250 })
+    .then(() => true, () => false);
+  if (!bLive) {
+    const sb = await read(B);
+    const spb = serverProbe(room);
+    await shot(B, 'fail-b-never-live');
+    await shot(A, 'fail-b-never-live-a');
+    check('B: joins the host\'s room by its code and reaches a live match', false,
+      `B app ${sb.app}, room ${sb.room}, net ${sb.net}; server humans ${JSON.stringify(spb?.humans)}, horde active ${spb?.active}`);
+    return;
+  }
+  const sb = await read(B);
+  const sp2 = serverProbe(room);
+  check('B: joined the host\'s room by code and is live in the same match',
+    sb.app === 'live' && sb.room === room.code && sa.room === room.code,
+    `B app ${sb.app}, B room ${sb.room}, A room ${sa.room}, room ${room.code}, ${el()}`);
+  check('B: client state is the same zombies match on mapId graveyard',
+    sb.match?.mode === 'zombies' && sb.match?.mapId === 'graveyard' && sb.loadedMap === 'graveyard' && sp2?.entities === 2,
+    `B match ${JSON.stringify(sb.match)}, loaded map ${sb.loadedMap}; server ${sp2?.mode}/${sp2?.mapId}, humans with an entity ${sp2?.entities}/2`);
+
+  // ---- each client renders the other: the remote player's live soldier is in its roster ----
+  let aSeesB = false;
+  let bSeesA = false;
+  const seesUntil = Date.now() + 8000;
+  for (;;) {
+    [aSeesB, bSeesA] = await Promise.all([A.page.evaluate(SEES, sb.localId), B.page.evaluate(SEES, sa.localId)]);
+    if ((aSeesB && bSeesA) || Date.now() >= seesUntil) break;
+    await sleep(300);
+  }
+  check('each client sees the other: the remote player\'s soldier is in both live rosters',
+    sa.localId > 0 && sb.localId > 0 && sa.localId !== sb.localId && aSeesB && bSeesA,
+    `A #${sa.localId} sees B: ${aSeesB}, B #${sb.localId} sees A: ${bSeesA}`);
+
+  // ---- HUD (wave 1 incoming, held open on both pages) ----
+  const huds = await waitHuds(20000);
+  const hudIn = (h) => h.plateOn && INCOMING.test(h.wave) && /^\d+$/.test(h.scrap) && /^\d+$/.test(h.health) && h.vitalsShown;
+  check('HUD A: zombies plate, WAVE 01 INCOMING, numeric scrap and health are showing', hudIn(huds.a), fmtHud(huds.a));
+  check('HUD B: zombies plate, WAVE 01 INCOMING, numeric scrap and health are showing', hudIn(huds.b), fmtHud(huds.b));
+  await shot(A, '02-live-a');
+  await shot(B, '03-live-b');
+
+  // ---- release the intermission: both HUDs must turn the wave line live ----
+  holdIntermission = false;
+  if (room.match?.zombies) room.match.zombies.intermissionUntil = room.match.time;
+  const wave = await waitWaveLive(15000);
+  const waveLive = (h, s) => h.plateOn && WAVE_LIVE.test(h.wave) && !!s.zombies && s.zombies.intermissionMs === 0;
+  check('wave counter: both HUDs advance from WAVE 01 INCOMING to WAVE 01 · N REMAINING',
+    waveLive(wave.ha, wave.sa) && waveLive(wave.hb, wave.sb),
+    `A "${wave.ha.wave}" (intermission ${wave.sa.zombies?.intermissionMs ?? '-'} ms), B "${wave.hb.wave}" (intermission ${wave.sb.zombies?.intermissionMs ?? '-'} ms)`);
+
+  // ---- wave 1 spawns ----
+  const spawnUntil = Date.now() + SPAWN_MS;
+  let sp = serverProbe(room);
+  while (Date.now() < spawnUntil && sp.active === 0 && !sp.result && !sp.wiped) {
+    await sleep(200);
+    sp = serverProbe(room);
+  }
+  check('zombies: wave 1 spawns enemies within 30 s', sp.active > 0,
+    `active ${sp.active}, spawned ${sp.spawned}, reserves ${sp.reserves}, pending ${sp.pending}, planner ${sp.planner}, wave ${sp.wave}`);
+  await sleep(1200);
+  await shot(A, '04-wave-live-a');
+
+  // ---- a zombie closes on a stationary survivor and does damage (nothing staged: the director's own walk) ----
+  const start = {
+    at: Date.now(), melee: null, closest: null, serverDmgAt: 0, clientDmgAt: 0,
+    clientMin: { A: Infinity, B: Infinity }, downed: false, dead: false,
+  };
+  let iter = 0;
+  for (;;) {
+    sp = serverProbe(room);
+    if (sp.closest && (!start.closest || sp.closest.dist < start.closest.dist)) {
+      start.closest = { ...sp.closest, at: +((Date.now() - start.at) / 1000).toFixed(1) };
+    }
+    if (sp.closest && sp.closest.dist <= 2.2 && !start.melee) {
+      start.melee = { ...sp.closest, at: +((Date.now() - start.at) / 1000).toFixed(1) };
+    }
+    const serverHurt = sp.humans.some((h) => h.entity && (h.hp < HEALTH_MAX || h.downed || !h.alive));
+    if (serverHurt && !start.serverDmgAt) start.serverDmgAt = Date.now();
+    if (sp.humans.some((h) => h.downed)) start.downed = true;
+    if (sp.humans.some((h) => h.entity && !h.alive)) start.dead = true;
+    if (iter++ % 3 === 0) {
+      const [ca, cb] = await Promise.all([read(A).catch(() => null), read(B).catch(() => null)]);
+      for (const [key, s] of [['A', ca], ['B', cb]]) {
+        if (!s) continue;
+        if (s.local) {
+          start.clientMin[key] = Math.min(start.clientMin[key], s.local.hp);
+          if (s.local.hp < HEALTH_MAX || s.local.downed || !s.local.alive) {
+            if (!start.clientDmgAt) start.clientDmgAt = Date.now();
+          }
+        } else if (s.app === 'postmatch') {
+          if (!start.clientDmgAt) start.clientDmgAt = Date.now();
+        }
+      }
+    }
+    if (start.melee && start.serverDmgAt && start.clientDmgAt) break;
+    if (sp.result || sp.wiped) break;
+    if (start.serverDmgAt && Date.now() - start.serverDmgAt > 10000) break;
+    if (Date.now() - start.at >= DAMAGE_MS) break;
+    await sleep(150);
+  }
+  const endProbe = serverProbe(room);
+  const [endA, endB] = await Promise.all([read(A).catch(() => null), read(B).catch(() => null)]);
+  await shot(A, '05-melee-damage-a');
+  await shot(B, '05-melee-damage-b');
+  const clientSaw = start.clientDmgAt > 0;
+  const endText = (s) => (s?.local ? `${s.local.hp} hp${s.local.downed ? ' downed' : s.local.alive ? ' alive' : ' dead'}` : `app ${s?.app ?? '-'}`);
+  check('zombies: a zombie reaches melee range of a stationary survivor and deals damage',
+    !!start.melee && start.serverDmgAt > 0 && clientSaw,
+    `melee ${start.melee ? `${start.melee.kind} at ${start.melee.dist} m of #${start.melee.targetId} (${start.melee.at} s)` : 'never'}`
+      + ` (closest ${start.closest ? `${start.closest.kind} ${start.closest.dist} m at ${start.closest.at} s` : 'none'});`
+      + ` server hurt ${start.serverDmgAt > 0}, downed ${start.downed}, dead ${start.dead}, humans ${JSON.stringify(endProbe?.humans?.map((h) => ({ id: h.id, hp: h.hp, alive: h.alive, downed: h.downed })) ?? null)};`
+      + ` client hurt ${clientSaw} (min A ${start.clientMin.A === Infinity ? '-' : start.clientMin.A}, B ${start.clientMin.B === Infinity ? '-' : start.clientMin.B}; end A ${endText(endA)}, B ${endText(endB)});`
+      + ` active ${endProbe?.active}, spawned ${endProbe?.spawned}, reserves ${endProbe?.reserves}, elapsed ${((Date.now() - start.at) / 1000).toFixed(1)} s`);
+  console.log(`INFO graveyard: room ${room.code}, wave ${endProbe?.wave}, active ${endProbe?.active}, planner ${endProbe?.planner}, total ${el()}`);
+}
+
+let watchdog = null;
+try {
+  watchdog = setTimeout(() => {
+    console.log(`FAIL  run watchdog: still running after ${(TOTAL_MS / 1000).toFixed(0)} s`);
+    process.exit(1);
+  }, TOTAL_MS);
+  await main();
+  check('no page errors on either client', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | ').slice(0, 400));
+} catch (err) {
+  failed++;
+  console.log(`FAIL  exception: ${String(err?.stack || err?.message || err).split('\n').slice(0, 4).join(' | ').slice(0, 500)}`);
+  for (const c of [A, B]) if (c) await shot(c, `fail-exception-${c.tag.toLowerCase()}`);
+} finally {
+  clearTimeout(watchdog);
+  clearInterval(holdTimer);
+  await browser.close().catch(() => {});
+  await server.close().catch(() => {});
+}
+if (consoleErrors.length) {
+  console.log(`INFO console errors (${consoleErrors.length}): ${consoleErrors.slice(0, 4).join(' || ').slice(0, 800)}`);
+}
+console.log(failed ? `graveyard-check: ${failed} check(s) failed, ${passed} passed in ${el()}` : `graveyard-check: OK, ${passed} check(s) passed in ${el()}`);
+process.exit(failed ? 1 : 0);
