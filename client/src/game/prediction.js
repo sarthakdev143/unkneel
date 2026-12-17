@@ -20,8 +20,13 @@ import { cmdSlot } from '../../../shared/protocol.js';
 /** @typedef {import('../../../shared/types.js').PlayerState} PlayerState */
 /** @typedef {import('../../../shared/types.js').InputCmd} InputCmd */
 
-/** Cmds (and predicted states) remembered: two seconds of play. */
-export const CMD_RING = 120;
+/**
+ * Cmds (and predicted states) remembered: the server's cmd queue cap (CMD_QUEUE_MAX, 240 =
+ * 4 s at 60 Hz) plus 60 cmds (1 s) for snapshots in flight and the steps taken while the
+ * server catches up. A shorter ring makes a reconcile that lands on a snapshot older than
+ * the ring skip ack+1..seq-CMD_RING, so timers started in that gap run short on the client.
+ */
+export const CMD_RING = 300;
 
 /** reconcile() results. */
 export const RECONCILE = Object.freeze({ IN_SYNC: 0, CORRECTED: 1, ADOPTED: 2 });

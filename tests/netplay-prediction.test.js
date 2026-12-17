@@ -284,7 +284,7 @@ test('reconcile: an auto-reload with the trigger held replays to the tick the se
   const truth = [];
   let shotAt = 0;
   let reloadAt = 0;
-  const N = 140; // the ack below stays within CMD_RING (120) of the last cmd
+  const N = 140; // the ack below stays within CMD_RING (300) of the last cmd
   for (let i = 0; i < N; i++) {
     const cmd = pred.step(world, sp.yaw, 0, 1000 + i, i >= 20 ? BUTTON.FIRE : 0, 0, true);
     stepPlayer(server, cmd, world, DT, resetSimOut(out));
@@ -482,7 +482,7 @@ test('loop: a 1.9 s link stall during a Hammer reload drops no cmd and reconcile
   // queue dropped the oldest of them unsimulated, so the reload the client had predicted ran short
   // (the shell insertion and the press edge it carried were gone) and the ack jumped past them,
   // leaving reconcile nothing to replay.
-  // 1.9 s is inside the documented range and keeps the ack inside the client's CMD_RING (120).
+  // 1.9 s is inside the documented range and keeps the ack inside the client's CMD_RING (300).
   const stall = { from: Infinity, to: -Infinity };
   let link = null;
   const jitter = () => {
@@ -522,6 +522,52 @@ test('loop: a 1.9 s link stall during a Hammer reload drops no cmd and reconcile
   assert.deepEqual([local().ammo[0], local().reserve[0]], [me.state.ammo[0], me.state.reserve[0]]);
   assert.deepEqual([local().ammo[0], local().reserve[0]], [6, 24], 'the reload put every shell back');
   // No weapon timer was ever corrected: the server simulated every predicted cmd of the stall.
+  const f = c.stats().fields;
+  for (const name of ['reloadPhase', 'reloadTimer', 'reloadInserted', 'reloadEmpty', 'ammo', 'reserve', 'switchTimer', 'equipTimer', 'cookTimer', 'meleeTimer']) {
+    assert.ok(!f[name], `the stall corrected ${name} (${c.stats().last})`);
+  }
+});
+
+test('loop: a 2.6 s link stall during a Hammer reload drops no cmd and reconciles tick for tick', () => {
+  // The public link's worst documented stall is 2.6 s = 156 cmds at 60 Hz. The server queue
+  // (CMD_QUEUE_MAX 240) holds all of them, so a ring that outlasts the queue replays every
+  // cmd on return. A ring shorter than the queue skips ack+1..seq-CMD_RING, so the reload
+  // timer that started in the gap runs short on the client when the replay lands.
+  const stall = { from: Infinity, to: -Infinity };
+  let link = null;
+  const jitter = () => {
+    const t = link ? link.now() : 0;
+    return t >= stall.from && t < stall.to ? stall.to - t : 0;
+  };
+  const c = connect({ up: 25, down: 25, jitter, loadout: { primary: 'hammer', secondary: 'p9', tactical: 'flash' } });
+  link = c.link;
+  const me = c.server.players.get(1);
+  const local = () => c.game.getLocalState();
+  const press = () => {
+    c.h.input.buttons = BUTTON.FIRE;
+    c.frame();
+    c.h.input.buttons = 0;
+  };
+  // Empty the tube (see the 1.9 s test): the next cmd after the sixth release starts the reload.
+  for (let i = 0; i < 5; i++) {
+    press();
+    for (let k = 0; k < 80 && local().fireCooldown > 0; k++) c.frame();
+  }
+  press();
+  for (let i = 0; i < 20 && (local().reloadPhase === RELOAD.NONE || me.state.reloadPhase === RELOAD.NONE); i++) c.frame();
+  assert.equal(local().ammo[0], 0, 'the tube is empty');
+  assert.notEqual(local().reloadPhase, RELOAD.NONE, 'the client is reloading when the link stalls');
+  assert.notEqual(me.state.reloadPhase, RELOAD.NONE, 'and so is the server');
+  stall.from = link.now();
+  stall.to = stall.from + 2600;
+  c.run(156); // the stall: the client keeps predicting, nothing reaches the server
+  c.run(30); // the link is back: the held cmds arrive in one burst
+  assert.equal(me.queue.dropped, 0, `the server dropped ${me.queue.dropped} predicted cmds of the stall`);
+  for (let i = 0; i < 500 && (me.queue.cmds.length > 1 || local().reloadPhase !== RELOAD.NONE || me.state.reloadPhase !== RELOAD.NONE); i++) c.frame();
+  assert.equal(local().reloadPhase, RELOAD.NONE);
+  assert.equal(me.state.reloadPhase, RELOAD.NONE);
+  assert.deepEqual([local().ammo[0], local().reserve[0]], [me.state.ammo[0], me.state.reserve[0]]);
+  assert.deepEqual([local().ammo[0], local().reserve[0]], [6, 24], 'the reload put every shell back');
   const f = c.stats().fields;
   for (const name of ['reloadPhase', 'reloadTimer', 'reloadInserted', 'reloadEmpty', 'ammo', 'reserve', 'switchTimer', 'equipTimer', 'cookTimer', 'meleeTimer']) {
     assert.ok(!f[name], `the stall corrected ${name} (${c.stats().last})`);
