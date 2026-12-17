@@ -852,7 +852,7 @@ function spawns(b) {
   // Between the boundary wall and the inner wall a spawn faces its nearest inner-wall door, or down
   // the lane to it: never the inner wall at arm's length (tests/map-spawn-facing).
   const team = [
-    [-48.8, -35.2, -125],
+    [-43.9, -27.9, -125],
     [-47.4, -26.4, -20],
     [-49.2, -18.6, -155],
     [-47.6, -11.2, -135],
