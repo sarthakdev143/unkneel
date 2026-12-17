@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -206,6 +206,15 @@ jobs:
           - check: matchflow
             group: matchflow
             run: node tools/match-flow-check.mjs --port 3147 --chrome "$CHROME" --shots ci-out
+          # Onboarding (CONTRACT 6.1, 9.12, 9.13): a brand-new player's first session end to end - Home's
+          # one PLAY pulse, PLAY into the guided match (recruit bots only), every Guide prompt as it comes
+          # (move, look, fire, aim down sights, reload, sprint and crouch, sidearm, frag, scoreboard),
+          # Pause's SKIP TIPS, the death card's one loadout line, the Debrief's ready line and the hidden
+          # rating, Home's Training line, and a second PLAY that is not guided. Its own port 3176, an
+          # in-process server on a fresh temp DATA_DIR; a failed check exits 1.
+          - check: onboarding
+            group: onboarding
+            run: node tools/onboarding-check.mjs --port 3176 --chrome "$CHROME" --shots ci-out/onboarding
     name: browser (${{ matrix.check }})
     defaults:
       run:

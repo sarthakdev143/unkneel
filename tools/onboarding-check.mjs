@@ -1,7 +1,8 @@
 // Real-browser check of a brand-new player's first session (CONTRACT 6.1 guided match, 6.7 skill
 // rating, 9.12 first session, 9.13 Guide), on its own server in this process with a fresh DATA_DIR
-// (never port 3000: the live game; never 3100: the owner's preview). A visible Chrome by default.
-//   npx vite build && node tools/onboarding-check.mjs [--port 3157] [--headless] [--chrome <exe>] [--shots <dir>]
+// (never port 3000: the live game; never 3100: the owner's preview). Headless by default; a window
+// with --headed.
+//   npx vite build && node tools/onboarding-check.mjs [--port 3157] [--headed] [--chrome <exe>] [--shots <dir>]
 // Home (PLAY's one pulse) -> PLAY -> the guided match (the server's room: guided, recruit bots only)
 // -> each prompt as it comes, screenshotted, then done with the real keys and mouse (the input
 // layer's dev override only when Chrome grants no pointer lock: a window without the focus) -> Pause
@@ -23,13 +24,14 @@ import { PHASE, BUTTON } from '../shared/constants.js';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { readyLine, roughMatch, landedHits } from '../client/src/ui/onboarding.js';
 import { flag } from './lib/argv.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3157));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
-const HEADLESS = process.argv.includes('--headless');
+const HEADLESS = !process.argv.includes('--headed');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = flag(process.argv, 'shots', '.shots/onboarding');
-const executablePath = flag(process.argv, 'chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
 
 const results = [];
@@ -50,7 +52,7 @@ const browser = await chromium.launch({
   // A visible window behind another (the laptop's owner at work) must still draw every frame: the Guide's
   // timings run on frames.
   args: [
-    ...(HEADLESS ? ['--headless=new'] : []), '--use-angle=d3d11', '--enable-gpu', '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
+    ...(HEADLESS ? ['--headless=new'] : []), ...glArgs(), '--mute-audio', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
   ],
 });
