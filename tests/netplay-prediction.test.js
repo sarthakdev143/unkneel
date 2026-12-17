@@ -8,7 +8,7 @@ import { createGame } from '../client/src/game/index.js';
 import { connectClient } from '../client/src/game/dev/harness.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { createLocalPlayer } from '../client/src/game/localPlayer.js';
-import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND, MOVE, RESPAWN_DELAY, RELOAD, CMD_STARVE_GRACE_TICKS, CMD_STALL_GRACE_TICKS } from '../shared/constants.js';
+import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND, MOVE, RESPAWN_DELAY, RELOAD, CMD_STARVE_GRACE_TICKS, CMD_STALL_GRACE_TICKS, CMD_QUEUE_MAX } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
 import { packPlayerState, unpackPlayerState, C2S } from '../shared/protocol.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
@@ -566,12 +566,151 @@ test('loop: a 2.6 s link stall during a Hammer reload drops no cmd and reconcile
   for (let i = 0; i < 500 && (me.queue.cmds.length > 1 || local().reloadPhase !== RELOAD.NONE || me.state.reloadPhase !== RELOAD.NONE); i++) c.frame();
   assert.equal(local().reloadPhase, RELOAD.NONE);
   assert.equal(me.state.reloadPhase, RELOAD.NONE);
+  assert.equal(local().reloadTimer, me.state.reloadTimer, 'the reload timers agree');
+  assert.equal(c.stats().corrections, 0, `no correction through the stall (${c.stats().last})`);
   assert.deepEqual([local().ammo[0], local().reserve[0]], [me.state.ammo[0], me.state.reserve[0]]);
   assert.deepEqual([local().ammo[0], local().reserve[0]], [6, 24], 'the reload put every shell back');
   const f = c.stats().fields;
   for (const name of ['reloadPhase', 'reloadTimer', 'reloadInserted', 'reloadEmpty', 'ammo', 'reserve', 'switchTimer', 'equipTimer', 'cookTimer', 'meleeTimer']) {
     assert.ok(!f[name], `the stall corrected ${name} (${c.stats().last})`);
   }
+});
+
+/**
+ * A client joined with the Hammer emptied and its auto-reload running, through a link whose
+ * stall holds both directions (see the 1.9 s test). Returns the stall window to set.
+ */
+function hammerReloadStall() {
+  const stall = { from: Infinity, to: -Infinity };
+  let link = null;
+  const jitter = () => {
+    const t = link ? link.now() : 0;
+    return t >= stall.from && t < stall.to ? stall.to - t : 0;
+  };
+  const c = connect({ up: 25, down: 25, jitter, loadout: { primary: 'hammer', secondary: 'p9', tactical: 'flash' } });
+  link = c.link;
+  const me = c.server.players.get(1);
+  const local = () => c.game.getLocalState();
+  const press = () => {
+    c.h.input.buttons = BUTTON.FIRE;
+    c.frame();
+    c.h.input.buttons = 0;
+  };
+  for (let i = 0; i < 5; i++) {
+    press();
+    for (let k = 0; k < 80 && local().fireCooldown > 0; k++) c.frame();
+  }
+  press();
+  for (let i = 0; i < 20 && (local().reloadPhase === RELOAD.NONE || me.state.reloadPhase === RELOAD.NONE); i++) c.frame();
+  assert.equal(local().ammo[0], 0, 'the tube is empty');
+  assert.notEqual(local().reloadPhase, RELOAD.NONE, 'the client is reloading when the link stalls');
+  assert.notEqual(me.state.reloadPhase, RELOAD.NONE, 'and so is the server');
+  return { c, me, local, stall, now: () => link.now() };
+}
+
+/**
+ * Hold the link for `ms` while holding `buttons` (`buttons(i)` of the client frame, or a
+ * constant) for `frames` frames, then run frames until the server queue has drained and both
+ * sides finished the reload. Returns the ack lag of the first snapshot to arrive after the
+ * stall (its ack is the last the server had applied before the stall, `heldAck`, because it
+ * had nothing new to apply and the held frames were still on the wire) and every
+ * `field predicted -> server` correction line.
+ */
+function stallAndCatchUp({ c, me, local, stall, now }, ms, frames, buttons = 0) {
+  const button = typeof buttons === 'function' ? buttons : () => buttons;
+  const frame = (i) => {
+    c.h.input.buttons = button(i);
+    c.frame();
+  };
+  stall.from = now();
+  stall.to = stall.from + ms;
+  for (let i = 0; i < 5; i++) frame(i); // the cmds in flight at the stall land; then the server starves
+  const heldAck = me.state.lastSeq;
+  for (let i = 5; i < frames; i++) frame(i);
+  const reconciles = c.stats().reconciles;
+  let lag = -1;
+  const corrections = [];
+  let counted = c.stats().corrections;
+  for (let i = 0; i < 900; i++) {
+    frame(frames + i);
+    const st = c.stats();
+    if (lag < 0 && st.reconciles > reconciles) lag = local().lastSeq - heldAck;
+    if (st.corrections !== counted) {
+      counted = st.corrections;
+      corrections.push(st.last);
+    }
+    if (me.queue.cmds.length <= 1 && local().reloadPhase === RELOAD.NONE && me.state.reloadPhase === RELOAD.NONE) break;
+  }
+  return { lag, corrections };
+}
+
+/** The ack lag (`seq - ack`) of a `field predicted -> server` correction line (stats.last). */
+function correctionLag(line) {
+  const m = /^ack (\d+) seq (\d+)/.exec(line);
+  return m ? +m[2] - +m[1] : -1;
+}
+
+test('loop: a 4.5 s link stall (270 cmds) overflows the 240-cmd server queue while inside the 300-cmd replay ring: the Hammer reload is corrected by the 30 lost ticks', () => {
+  // The two bounds per 60 Hz step: the server queue holds CMD_QUEUE_MAX 240 (4.0 s) and
+  // pushCmds drops the oldest beyond it unsimulated; the client ring holds CMD_RING 300 (5.0 s)
+  // and reconcile replays from first = max(ack+1, baseSeq+1, seq-CMD_RING+1), skipping the
+  // cmds older than the newest CMD_RING once seq - ack > CMD_RING. 4.5 s = 270 cmds is past the
+  // queue and inside the ring: 30 cmds are dropped, so the server's reload runs 30 ticks short.
+  // The first replay (lag 273 < 300) replays all 273 cmds and is in sync; the snapshot
+  // acknowledging the server's shorter run (lag ~241, inside the ring) then corrects
+  // reloadPhase/reloadTimer, and both sides finish at 6 shells. This pins the queue, not the
+  // ring, as the tighter bound: CMD_QUEUE_MAX 240 < CMD_RING 300.
+  const h = hammerReloadStall();
+  const { lag, corrections } = stallAndCatchUp(h, 4500, 270);
+  const { c, me, local } = h;
+  assert.equal(me.queue.dropped, 30, `the 270-cmd burst overflowed the ${CMD_QUEUE_MAX}-cmd queue by 30`);
+  assert.equal(lag, 273, 'the first snapshot after the stall is 273 cmds behind: inside the 300-cmd replay ring');
+  assert.ok(lag < CMD_RING, `the ring is not the limit at 4.5 s (ack ${lag} < ${CMD_RING})`);
+  assert.ok(corrections.length > 0, 'the 30 dropped cmds are not replayed: the client is corrected');
+  assert.ok(correctionLag(corrections[0]) < CMD_RING, `the correction is inside the ring (ack ${correctionLag(corrections[0])} behind)`);
+  const f = c.stats().fields;
+  assert.deepEqual(
+    ['reloadPhase', 'reloadTimer', 'reloadInserted', 'reloadEmpty', 'ammo', 'reserve'].filter((name) => f[name]),
+    ['reloadPhase', 'reloadTimer'],
+    `the lost ticks are named as the reload: ${corrections[0]}`,
+  );
+  assert.equal(local().reloadPhase, RELOAD.NONE);
+  assert.equal(me.state.reloadPhase, RELOAD.NONE);
+  assert.deepEqual([local().ammo[0], local().reserve[0]], [me.state.ammo[0], me.state.reserve[0]]);
+  assert.deepEqual([local().ammo[0], local().reserve[0]], [6, 24], 'the reload put every shell back');
+});
+
+test('loop: a 5.6 s link stall (336 cmds) crosses the replay ring too: ack+1..seq-300 is skipped and its walk is corrected', () => {
+  // 5.6 s = 336 cmds: the queue drops 96, and the first snapshot after the stall acknowledges a
+  // cmd 339 behind (>= CMD_RING 300). Reconcile then replays only the newest 299 cmds (first =
+  // max(ack+1, baseSeq+1, seq-CMD_RING+1) = seq - 299), so ack+1..seq-300 are skipped for good:
+  // the walk of those 38 cmds is not replayed and the client is snapped back 2.855 m on the
+  // first reconcile. The Hammer's reload tail lies inside the replayed 299 cmds, so the later
+  // correction only adds the dropped reload ticks (and returns the body to the server's spawn).
+  // This is the residual bound, pinned rather than forced: a stall past the ring loses the cmds
+  // before seq-CMD_RING+1, and with CMD_QUEUE_MAX 240 < CMD_RING 300 the queue has already
+  // dropped cmds before the ring can skip any.
+  const h = hammerReloadStall();
+  // Walk for the first second of the stall (the skipped window), then stand still, so the walk
+  // the replay never sees is a clean displacement and the map edge is never reached.
+  const { lag, corrections } = stallAndCatchUp(h, 5600, 336, (i) => (i < 60 ? BUTTON.FORWARD : 0));
+  const { c, me, local } = h;
+  const sp = mapDef.spawns.alpha[0];
+  assert.equal(me.queue.dropped, 96, `the 336-cmd burst overflowed the ${CMD_QUEUE_MAX}-cmd queue by 96`);
+  assert.equal(lag, 339, 'the first snapshot after the stall is 339 cmds behind: past the 300-cmd ring');
+  assert.ok(lag >= CMD_RING, `ack+1..seq-${CMD_RING} cannot be replayed`);
+  assert.ok(corrections.length >= 2, `the skipped cmds and the dropped ones are both corrected: ${corrections.join(' | ')}`);
+  assert.ok(correctionLag(corrections[0]) >= CMD_RING, `the first correction lands past the ring (ack ${correctionLag(corrections[0])} behind): ${corrections[0]}`);
+  assert.match(corrections[0], /x .* -> .*, z /, 'the skipped walk is what the first replay corrects');
+  assert.ok(c.stats().corrSizes[4] >= 1, `the skipped walk is over 2 m, so it snaps: ${corrections[0]}`);
+  assert.ok(corrections.some((line) => /reloadPhase .* -> /.test(line) && /reloadTimer .* -> /.test(line)), `the dropped reload ticks are named: ${corrections.join(' | ')}`);
+  assert.equal(local().reloadPhase, RELOAD.NONE);
+  assert.equal(me.state.reloadPhase, RELOAD.NONE);
+  assert.deepEqual([local().ammo[0], local().reserve[0]], [me.state.ammo[0], me.state.reserve[0]]);
+  assert.deepEqual([local().ammo[0], local().reserve[0]], [6, 24], 'the reload still put every shell back');
+  // The whole walk was inside the 96 dropped cmds, so the server never saw it and the client
+  // ends on the server's spawn.
+  assert.ok(Math.hypot(local().x - sp.x, local().z - sp.z) < 1e-9, `the dropped walk is lost (${local().x}, ${local().z})`);
 });
 
 test('loop: death and respawn are the only corrections; the view cuts to the spawn', () => {
@@ -636,6 +775,53 @@ test('loop: death and respawn are the only corrections; the view cuts to the spa
   assert.ok(!st.fields.x || st.fields.x <= 2, 'position was only corrected by the death and the respawn');
   run(120);
   assert.equal(c.stats().corrections, st.corrections, 'and nothing afterwards');
+});
+
+test('loop: a trigger pull across the round boundary is predicted from the stale phase and masked by the server', () => {
+  // The phase the client masks on is the newest snapshot (CONTRACT 7.5 fixedStep: "buttons = 0 when
+  // the phase is not LIVE"). When the round goes PREROUND the client keeps predicting the pull for
+  // one snapshot + the link delay, while the server masks every cmd at apply time (matchPlayers
+  // runCmd: phase !== LIVE → buttons = 0, CONTRACT 5.4). The predicted shot is therefore FX/sound
+  // only: no server fire event and the reconcile puts the round back (the boundary pulls are the
+  // only difference between the client's LOCAL_FIRE count and the server's fire events).
+  const c = connect({ up: 40, down: 40, loadout: { primary: 'judge', secondary: 'p9', tactical: 'flash' } }); // semi: one shot per pull
+  const me = c.server.players.get(1);
+  const local = () => c.game.getLocalState();
+  const fires = [];
+  const emit = c.server.emit;
+  c.server.emit = (ev) => { if (ev.type === 'fire') fires.push(ev); return emit(ev); };
+  c.run(30);
+  const localBefore = c.h.count(EV.LOCAL_FIRE);
+  const ammo0 = local().ammo[0];
+  assert.ok(ammo0 > 0 && local().fireCooldown <= 0, `the gun is ready and full (ammo ${ammo0}, cd ${local().fireCooldown})`);
+  // The round ends on the server; the break reaches the client a snapshot and the down delay later.
+  c.server.phase = PHASE.PREROUND;
+  c.server.phaseEndsAt = c.server.time + 10000;
+  assert.equal(c.game.getPhase(), PHASE.LIVE, 'the client has not seen the break yet');
+  c.h.input.buttons = BUTTON.FIRE;
+  c.frame();
+  assert.equal(c.game.getPhase(), PHASE.LIVE, 'still LIVE on the client inside the window');
+  assert.equal(local().ammo[0], ammo0 - 1, 'the pull is predicted: one round gone, FX and sound');
+  for (let i = 0; i < 30 && c.game.getPhase() === PHASE.LIVE; i++) c.frame();
+  c.h.input.buttons = 0;
+  assert.equal(c.game.getPhase(), PHASE.PREROUND, 'the break arrived');
+  c.frame(); // the trigger let go
+  // A fresh pull once the client knows the break: the cmds on the wire carry buttons = 0 and nothing is predicted.
+  const sentBefore = c.link.sent.length;
+  c.h.input.buttons = BUTTON.FIRE;
+  for (let i = 0; i < 25; i++) c.frame();
+  c.h.input.buttons = 0;
+  const sentAfter = c.link.sent.slice(sentBefore).filter((m) => m.t === C2S.INPUT).flatMap((m) => m.cmds);
+  assert.ok(sentAfter.length > 0 && sentAfter.every((cmd) => cmd.buttons === 0), `the client masks buttons once it knows PREROUND (${sentAfter.map((cmd) => cmd.buttons)})`);
+  assert.equal(c.h.count(EV.LOCAL_FIRE) - localBefore, 1, 'only the boundary pull was predicted (one LOCAL_FIRE)');
+  // Let the ack of the shot command come back: the replay on the server's masked state restores the ammo.
+  for (let i = 0; i < 60; i++) c.frame();
+  const st = c.stats();
+  assert.equal(fires.length, 0, 'the server fired nothing: it masks the buttons at apply time');
+  assert.equal(c.h.count(EV.LOCAL_FIRE) - fires.length, 1, 'client shots minus server fire events = the boundary pull (1)');
+  assert.deepEqual([local().ammo[0], me.state.ammo[0]], [ammo0, ammo0], 'the reconcile put the round back');
+  assert.ok(local().fireCooldown <= 0, `and the predicted cooldown is gone (${local().fireCooldown})`);
+  assert.ok(st.fields.ammo >= 1, `the ammo difference was a correction (${st.last})`);
 });
 
 test('loop: a small server disagreement is smoothed away, a large one snaps', () => {

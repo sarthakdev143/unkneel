@@ -3643,8 +3643,9 @@ first time a weapon is used: kills, shots, hits, headshots, damage) with `shots`
        `onInput` discards the oldest cmds beyond it unsimulated (the next applied cmd's `seq`
        acknowledges past them; dropped predicted cmds cannot be replayed on reconcile, so their
        weapon timers and press edges are lost until the server state overwrites them - the cap
-       covers the documented 3 s worst stall (180 cmds) plus a 1 s cushion so ordinary stalls
-       never drop).
+       covers the documented 2.6 s worst stall (156 cmds) plus cushion so ordinary stalls never
+       drop; past ~4.0 s of backlog the oldest cmds are dropped unsimulated (corrections to
+       `reloadPhase`/`reloadTimer` and walk position on return are then expected).
    - If `phase !== LIVE`: `cmd.buttons = 0`.
    - `resetSimOut(out); stepPlayer(state, cmd, world, DT, out)` then apply `out`:
      `fired` → `resolveShot` (6.4) → `fire` event, `firingUntil = time + FIRING_FLAG_MS`;
@@ -5198,7 +5199,9 @@ when it drains the local player's `kill` event, and again on its `spawn`.
 
 **Reconciliation.** On a snapshot with `self`: discard remembered cmds with `seq <= ack`; copy
 `self` into a scratch state; re-run the remaining cmds with a scratch `SimOut` (**no events are
-emitted during a replay**); first copy `health` and `team` from the result into `cur` (they are
+emitted during a replay**), starting at `first = max(ack+1, baseSeq+1, seq-CMD_RING+1)` — so when
+`seq - ack > CMD_RING` (300) the oldest unacked cmds are skipped rather than replayed, and a
+correction there is a stall signature, not only death/respawn/coast (6.3); first copy `health` and `team` from the result into `cur` (they are
 the server's alone: damage and regeneration are never predicted, so they must not count as a
 divergence); if the result then differs from `cur` (`playerStatesEqual`), `cur ← result` and the
 positional difference is added to the render error. Because the simulation is bit-identical on
