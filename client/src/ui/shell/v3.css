@@ -230,8 +230,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 /* The key as every key hint shows it (Settings, Controls, the lobby, the HUD): "[ESC] BACK". */
-.sh-v3__foot > b,
-.sh-v3__keys > b {
+.sh-v3__foot > b {
   font-weight: inherit;
   letter-spacing: var(--bl-track-item);
   color: var(--sh-v-ink-2);
@@ -239,24 +238,6 @@
 .sh-v3__foot:hover,
 .sh-v3__foot:focus-visible {
   color: var(--sh-v-ink);
-}
-/* Key hints: "[Enter] Select". */
-.sh-v3__keys {
-  display: inline-flex;
-  align-items: baseline;
-  gap: calc(6 * var(--u));
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-item);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-label);
-  letter-spacing: var(--bl-track-label);
-  line-height: var(--bl-leading-line);
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--sh-v-ink-3);
-}
-.sh-v3__keys + .sh-v3__keys {
-  margin-left: calc(26 * var(--u));
 }
 /* A finger has no keys: the bracketed key gives way to a chevron ("‹ Back"), the word stays a button. */
 .sh-v3__chev {
@@ -268,8 +249,7 @@
   border-bottom: 1.2px solid currentColor;
   transform: rotate(45deg);
 }
-:root[data-input='touch'] .sh-v3__foot > b,
-:root[data-input='touch'] .sh-v3__keys {
+:root[data-input='touch'] .sh-v3__foot > b {
   display: none;
 }
 :root[data-input='touch'] .sh-v3__foot > .sh-v3__chev {

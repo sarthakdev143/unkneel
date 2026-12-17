@@ -178,7 +178,6 @@ test('key hints: one style everywhere outside Settings and Controls, "[ESC] BACK
   // The shell's feet and hint rows: no rule keeps a key in mixed case ("[Esc]").
   for (const [rel, sel] of [
     ['client/src/ui/shell/v3.css', '.sh-v3__foot > b'],
-    ['client/src/ui/shell/v3.css', '.sh-v3__keys > b'],
     ['client/src/ui/shell/lobby.css', '.sh-lobby__hints .sh-hint .bl-kbd'],
   ]) {
     const found = blocks(sheet(rel), sel);

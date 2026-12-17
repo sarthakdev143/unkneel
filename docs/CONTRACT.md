@@ -8739,7 +8739,7 @@ and scrollbars are all restyled). Motion: opacity / transform only, 120–220 ms
 - The v3 "gentle" screens (Home, Lobby, Settings, Controls, the Pause, Post-match, Loadout, Profile and Loading) use none of the plates below (`.bl-plate`, `.bl-card`,
   `.bl-chip`, `.bl-cta`, `.bl-slot`): each declares its clean palette as custom properties on its own root
   (`--sh-m-*` on `.sh-menu`, `--sh-l-*` on `.sh-lobby` and its roster, `--sh-pause-*` on the Pause, `--sh-v-*` on `.sh-v3`, the
-  root class of the screens built on the shared column of `v3.js` / `v3.css`: a line `.sh-vi`, the foot, the key hints; `--sh-a-*` on the
+  root class of the screens built on the shared column of `v3.js` / `v3.css`: a line `.sh-vi`, the foot; `--sh-a-*` on the
   Loadout's Arsenal Board, `.sh-arsenal`: its hairlines, the tiles' faint dark fill, the bars' muted gain green `#8fbf8c` and loss red
   `#cf8f84`). The Arsenal Board's cards (`.sh-card`, `.sh-tab`, `.sh-tile`) are square image tiles, not plates: a 1 px hairline, a faint
   dark fill, no radius, no shadow, no blur, the picture first and a short label; the kit in use is lit in brass. **The identity

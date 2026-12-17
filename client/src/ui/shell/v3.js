@@ -61,11 +61,6 @@ export function keepInView(scroller) {
   });
 }
 
-/** A key hint, "[Enter] Select". */
-export function keys(key, word) {
-  return h('span.sh-v3__keys', null, [h('b', { text: `[${key}]` }), h('span', { text: word })]);
-}
-
 /** A hairline bar with a 2 px fill (transform only). Returns the element and a setter (0..1). */
 export function bar(cls = '') {
   const fill = h('i');
