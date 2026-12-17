@@ -184,7 +184,7 @@ test('B3: Home never mentions the server or sign-in while all is well, configure
       await withDom(async ({ dom }) => {
         const { screen } = await menuFixture({ config, profile });
         const text = dom.textOf(screen.el);
-        assert.equal(/server|sign[ -]?in|browser/i.test(text), false, text);
+        assert.equal(/server|sign[ -]?in|guest|device|browser/i.test(text), false, text);
       });
     }
   }

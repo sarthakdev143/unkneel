@@ -4166,8 +4166,12 @@ explicitly though node:sqlite defaults it on), plus any `pending_support` row fo
 `merged_into`/`referred_by` stay bare integers). Kept: `webhook_events` (the Buy Me a Coffee replay
 ledger — a deleted profile's past donations must not become replayable) and `daily_counts`
 (anonymous). The account's live sockets drop to row-less guests (`kind: 'guest', profileId: 0`,
-in-match stays seated, later reports record nothing); old session tokens name no row, so every old
-session ends without an epoch bump. A guest deletes through its signed token (in the body, never a
+in-match stays seated, later reports record nothing); old session tokens never revive: the
+account's `(id, session_epoch)` is recorded in `retired_profiles` (migration 7), and when a new
+account reuses the deleted rowid (SQLite reuses the max `INTEGER PRIMARY KEY`), `createAccount`
+sets its `session_epoch` to the retired epoch + 1 and consumes the row, so old tokens fail the
+epoch check; each socket's upgrade `sessionProfileId` is cleared on deletion and `bindHello` also
+rechecks the upgrade epoch, so a stale socket cannot bind the reusing account. A guest deletes through its signed token (in the body, never a
 cookie); a merged guest is refused 404 — its data lives in the account, deleted by signing in. The
 guest token stays valid: the next earned progress simply makes a fresh row.
 

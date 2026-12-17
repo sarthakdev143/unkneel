@@ -230,4 +230,17 @@ ALTER TABLE referrals_v6 RENAME TO referrals;
 CREATE INDEX referrals_inviter ON referrals(inviter_id);
 `,
   }),
+  // Retired account ids (INTEGER PRIMARY KEY is the rowid, so SQLite reuses the id of a deleted
+  // max-id profile) and the session epoch their last owner had. createAccount bumps the reusing
+  // account past that epoch, so none of the deleted account's 180-day session tokens match it.
+  // A new table only.
+  Object.freeze({
+    version: 7,
+    sql: `
+CREATE TABLE retired_profiles (
+  id INTEGER PRIMARY KEY,
+  epoch INTEGER NOT NULL
+);
+`,
+  }),
 ]);

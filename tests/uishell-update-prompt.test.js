@@ -327,3 +327,17 @@ test('never in a match: only Home and the Debrief build the line', opts, async (
     d.restore();
   }
 });
+
+test('never in a match or lobby: the pause panel, lobby, HUD and shell entry build no update line', () => {
+  // Negative-space pins: these screens need a live room or a full session to render here, so pin
+  // the import/copy that would add the line instead of driving them.
+  for (const file of [
+    'client/src/ui/shell/panelPause.js',
+    'client/src/ui/shell/screenLobby.js',
+    'client/src/ui/hud/index.js',
+    'client/src/ui/shell/index.js',
+  ]) {
+    const src = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    assert.equal(/createUpdateLine|updateLine/.test(src), false, `${file} carries no update line`);
+  }
+});

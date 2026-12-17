@@ -215,7 +215,13 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = GATEWA
     wss.handleUpgrade(req, socket, head, (ws) => {
       const conn = new Connection(ws, ip);
       // The httpOnly session cookie rides the same-origin upgrade (6.7); a page of another site never binds it.
-      if (accounts && sameOrigin(req, proxyTrust)) conn.sessionProfileId = accounts.sessionFromCookie(req.headers.cookie);
+      if (accounts && sameOrigin(req, proxyTrust)) {
+        const session = accounts.sessionOf(req.headers.cookie);
+        if (session) {
+          conn.sessionProfileId = session.profileId;
+          conn.sessionEpoch = session.epoch;
+        }
+      }
       connections.add(conn);
       if (ip) perAddress.set(ip, (perAddress.get(ip) || 0) + 1);
       ws.on('message', (raw, isBinary) => {

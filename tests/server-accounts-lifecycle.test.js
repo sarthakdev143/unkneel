@@ -48,7 +48,7 @@ async function post(route, path, body, { cookie, origin = 'http://127.0.0.1:3000
 }
 
 test('migration 6: openStore turns foreign_keys on and every child table cascades from profiles; the referrals index survives', async () => {
-  assert.equal(MIGRATIONS.at(-1).version, 6, 'migration 6 is the last word');
+  assert.equal(MIGRATIONS.at(-1).version, 7, 'migration 7 is the last word');
   const store = await openStore({ file: ':memory:' });
   try {
     assert.equal(store.db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1, 'the pragma is on for this connection');
@@ -128,8 +128,8 @@ test('migration 6 on a populated version-5 database: one migration, orphans gone
   const store = new Store(db);
   try {
     store.migrate();
-    assert.equal(store.applied, 1, 'only migration 6 was pending');
-    assert.deepEqual(db.prepare('SELECT version FROM migrations ORDER BY version').all().map((r) => r.version), [1, 2, 3, 4, 5, 6]);
+    assert.equal(store.applied, 2, 'migrations 6 and 7 were pending');
+    assert.deepEqual(db.prepare('SELECT version FROM migrations ORDER BY version').all().map((r) => r.version), [1, 2, 3, 4, 5, 6, 7]);
     assert.deepEqual(store.weaponKills(1), [{ weapon: 'kr7', kills: 3 }], 'the valid row came across byte for byte');
     assert.equal(store.addReceipt(1, 'r1'), false, 'the valid receipt is still claimed');
     assert.deepEqual(store.supplyUnlocks(2), ['u1']);
@@ -220,6 +220,68 @@ test('deleteGuest: removes an unmerged guest\'s rows and drops its sockets to a 
     assert.equal(accounts.deleteGuest(merged.guestId), null, 'a merged guest is deleted through its account');
     assert.ok(store.getProfile(merged.id), 'nothing was deleted');
     assert.equal(accounts.deleteGuest('nope'), null);
+  } finally {
+    store.close();
+  }
+});
+
+test('profile id reuse: deleting the max-id account and signing up again never revives its old session', async () => {
+  const { accounts, store, signer, clock } = await testAccounts();
+  try {
+    const cred = (sub) => signer.sign({
+      aud: 'cid', iss: 'https://accounts.google.com', sub, email: `${sub}@example.com`, email_verified: true,
+      exp: Math.floor(clock.now / 1000) + 3600, given_name: sub,
+    });
+    const first = await accounts.signInGoogle(cred('old'), undefined);
+    const oldEpoch = store.getProfile(first.profileId).sessionEpoch;
+    const oldCookie = `bl_session=${first.sessionToken}`;
+    assert.equal(accounts.sessionFromCookie(oldCookie), first.profileId);
+    accounts.deleteAccount(first.profileId);
+
+    const second = await accounts.signInGoogle(cred('new'), undefined);
+    assert.equal(second.profileId, first.profileId, 'SQLite reused the deleted max id');
+    assert.equal(store.getProfile(second.profileId).sessionEpoch, oldEpoch + 1, 'the new owner starts past the retired epoch');
+    assert.equal(accounts.sessionFromCookie(oldCookie), 0, 'the deleted account\'s cookie never names the new account');
+
+    // A socket upgraded with the old cookie before the deletion is gone (its epoch is the old one).
+    const stale = fakeConn();
+    stale.sessionProfileId = first.profileId;
+    stale.sessionEpoch = oldEpoch;
+    accounts.bindHello(stale, signGuest(TEST_SECRET, 'ab'.repeat(16)));
+    assert.equal(stale.identity.profileId, 0, 'bindHello does not bind the account that reused the id');
+    assert.equal(stale.identity.kind, 'guest');
+
+    assert.equal(accounts.sessionFromCookie(`bl_session=${second.sessionToken}`), second.profileId, 'the new account\'s own cookie works');
+  } finally {
+    store.close();
+  }
+});
+
+test('deleteAccount clears sessionProfileId on its live sockets; a later hello never binds the account that reuses the id', async () => {
+  const { accounts, store, signer, clock } = await testAccounts();
+  try {
+    const cred = (sub) => signer.sign({
+      aud: 'cid', iss: 'https://accounts.google.com', sub, email: `${sub}@example.com`, email_verified: true,
+      exp: Math.floor(clock.now / 1000) + 3600, given_name: sub,
+    });
+    const first = await accounts.signInGoogle(cred('sockold'), undefined);
+    const conn = fakeConn();
+    const guestToken = signGuest(TEST_SECRET, 'cd'.repeat(16));
+    conn.sessionProfileId = first.profileId;
+    conn.sessionEpoch = store.getProfile(first.profileId).sessionEpoch;
+    accounts.bindHello(conn, guestToken);
+    assert.equal(conn.identity.kind, 'account');
+    assert.equal(conn.identity.profileId, first.profileId);
+
+    accounts.deleteAccount(first.profileId);
+    assert.equal(conn.sessionProfileId, 0, 'the deleted account id is cleared from the socket');
+    assert.deepEqual(conn.identity, { kind: 'guest', profileId: 0, guestId: 'cd'.repeat(16) });
+
+    const second = await accounts.signInGoogle(cred('socknew'), undefined);
+    assert.equal(second.profileId, first.profileId, 'the id was reused');
+    accounts.bindHello(conn, guestToken);
+    assert.equal(conn.identity.profileId, 0, 'a hello on the old socket does not bind the new account');
+    assert.equal(conn.identity.kind, 'guest');
   } finally {
     store.close();
   }

@@ -107,6 +107,8 @@ export class Connection {
     this.identity = null;
     /** The account of a valid session cookie on the upgrade request (0 = none). */
     this.sessionProfileId = 0;
+    /** The session epoch the upgrade cookie carried (null = no session); rechecked at hello. */
+    this.sessionEpoch = null;
     /** This socket's lobby card (accounts.refresh), what roomState shows. @type {any} */
     this.cosmetics = null;
     this.createdAt = clock();

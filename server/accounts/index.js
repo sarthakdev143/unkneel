@@ -627,15 +627,23 @@ export function createAccounts({
 
     /**
      * The account a `bl_session` cookie names, when the token is genuine and its epoch current.
+     * @param {string|undefined} cookieHeader @returns {{profileId: number, epoch: number}|null}
+     */
+    sessionOf(cookieHeader) {
+      const token = parseCookies(cookieHeader)[SESSION_COOKIE];
+      if (!token || !store) return null;
+      const s = verifySession(secret, token, Math.floor(wallNow() / 1000));
+      if (!s) return null;
+      const row = guard('session lookup', () => store.getProfile(s.profileId), null);
+      return row && row.kind === 'account' && row.sessionEpoch === s.epoch ? { profileId: row.id, epoch: row.sessionEpoch } : null;
+    },
+
+    /**
+     * The account a `bl_session` cookie names, when the token is genuine and its epoch current.
      * @param {string|undefined} cookieHeader @returns {number} profile id, 0 = none
      */
     sessionFromCookie(cookieHeader) {
-      const token = parseCookies(cookieHeader)[SESSION_COOKIE];
-      if (!token || !store) return 0;
-      const s = verifySession(secret, token, Math.floor(wallNow() / 1000));
-      if (!s) return 0;
-      const row = guard('session lookup', () => store.getProfile(s.profileId), null);
-      return row && row.kind === 'account' && row.sessionEpoch === s.epoch ? row.id : 0;
+      return accounts.sessionOf(cookieHeader)?.profileId || 0;
     },
 
     /**
@@ -670,7 +678,8 @@ export function createAccounts({
       const identity = guard('bind', () => {
         // A hello never writes a new row: a guest has none until it earns something (I1).
         const row = sessionId ? store.getProfile(sessionId) : guestRow || store.getByGuest(gid);
-        if (!row || row.mergedInto || (sessionId && row.kind !== 'account')) return { kind: 'guest', profileId: 0, guestId: gid };
+        const staleSession = sessionId && conn.sessionEpoch != null && row && row.sessionEpoch !== conn.sessionEpoch;
+        if (!row || row.mergedInto || (sessionId && (row.kind !== 'account' || staleSession))) return { kind: 'guest', profileId: 0, guestId: gid };
         const streak = touchStreak(row, today);
         if (streak) store.updateProfile(row.id, streak);
         returning = !!streak && row.lastLoginDay >= 0 && row.lastLoginDay < today;
@@ -937,7 +946,9 @@ export function createAccounts({
       if (!out) return null;
       const { mergedGuestIds, ...counts } = out;
       for (const pid of [profileId, ...mergedGuestIds]) writeBudget.delete(pid);
-      for (const c of accounts.connectionsOf(profileId)) {
+      for (const c of [...conns]) {
+        if (c.sessionProfileId === profileId) c.sessionProfileId = 0;
+        if (!c.identity || c.identity.kind !== 'account' || c.identity.profileId !== profileId) continue;
         c.identity = { kind: 'guest', profileId: 0, guestId: c.identity.guestId || '' };
         accounts.refresh(c);
         accounts.sendProfile(c);

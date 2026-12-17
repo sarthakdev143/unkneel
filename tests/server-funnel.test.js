@@ -121,13 +121,13 @@ async function versionTwo(file = ':memory:') {
 test('migration 3 adds the daily counters to a version-2 database in one transaction: one new table, every old row as it was', async () => {
   const m3 = MIGRATIONS.find((m) => m.version === 3);
   assert.ok(m3, 'migration 3 exists');
-  assert.equal(MIGRATIONS.at(-1).version, 6, 'migration 6 (REFERENCES ... ON DELETE CASCADE) is the last word');
+  assert.equal(MIGRATIONS.at(-1).version, 7, 'migration 7 (retired account ids) is the last word');
   assert.doesNotMatch(m3.sql, /\b(DROP|ALTER|UPDATE|DELETE|INSERT)\b/i, 'additive only: it creates, it never rewrites');
   const db = await versionTwo();
   const store = new Store(db);
   store.migrate();
-  assert.equal(store.applied, 4, 'migrations 3 to 6 were pending on the version-2 database');
-  assert.deepEqual(db.prepare('SELECT version FROM migrations ORDER BY version').all().map((r) => r.version), [1, 2, 3, 4, 5, 6]);
+  assert.equal(store.applied, 5, 'migrations 3 to 7 were pending on the version-2 database');
+  assert.deepEqual(db.prepare('SELECT version FROM migrations ORDER BY version').all().map((r) => r.version), [1, 2, 3, 4, 5, 6, 7]);
   const cols = db.prepare('PRAGMA table_info(daily_counts)').all().map((c) => c.name);
   assert.deepEqual(cols, ['day', 'metric', 'value'], 'a day, a metric name and a number: nothing that names a player');
   const vet = store.getByGuest('veteran');

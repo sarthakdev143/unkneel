@@ -291,10 +291,20 @@ export class Store {
    * @returns {ProfileRow}
    */
   createAccount({ googleSub, email, name, now, referralCode, referredBy }) {
-    const r = this._q(
-      "INSERT INTO profiles (kind, google_sub, email, name, created_at, referral_code, referred_by) VALUES ('account', ?, ?, ?, ?, ?, ?)",
-    ).run(googleSub, email, name || '', now, referralCode ?? null, referredBy ?? null);
-    return /** @type {ProfileRow} */ (this.getProfile(Number(r.lastInsertRowid)));
+    return this.transaction(() => {
+      const r = this._q(
+        "INSERT INTO profiles (kind, google_sub, email, name, created_at, referral_code, referred_by) VALUES ('account', ?, ?, ?, ?, ?, ?)",
+      ).run(googleSub, email, name || '', now, referralCode ?? null, referredBy ?? null);
+      const id = Number(r.lastInsertRowid);
+      const retired = this._q('SELECT epoch FROM retired_profiles WHERE id = ?').get(id);
+      if (retired) {
+        // The rowid belonged to a deleted account: bump the epoch so its old session tokens
+        // (signed with the retired epoch) fail sessionFromCookie's epoch check.
+        this._q('UPDATE profiles SET session_epoch = ? WHERE id = ?').run(Number(retired.epoch) + 1, id);
+        this._q('DELETE FROM retired_profiles WHERE id = ?').run(id);
+      }
+      return /** @type {ProfileRow} */ (this.getProfile(id));
+    });
   }
 
   /**
@@ -424,6 +434,10 @@ export class Store {
     return this.transaction(() => {
       const row = this.getProfile(id);
       if (!row) return false;
+      // Only accounts are retired: session tokens are keyed by profile id, while guest tokens are
+      // keyed by guest id, so a reused id can never authenticate a guest session (merged guests
+      // are deleted with their account and have no session of their own).
+      if (row.kind === 'account') this._q('INSERT OR REPLACE INTO retired_profiles (id, epoch) VALUES (?, ?)').run(id, row.sessionEpoch);
       const mergedGuestIds = this._q('SELECT id FROM profiles WHERE merged_into = ?').all(id).map((r) => Number(r.id));
       const counts = {
         profile: true, mergedGuests: mergedGuestIds.length, weaponKills: 0, challenges: 0, receipts: 0, supplyUnlocks: 0, grants: 0, referrals: 0, pendingSupport: 0,
