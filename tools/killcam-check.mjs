@@ -68,6 +68,8 @@ const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
  *  - a screenshot: evidence for the eye, never a verdict, so a slow one is said and the run goes on. Software
  *    compositing of one picture used to be given 240 s twice (~25 shots: an hour and a half of the run's own
  *    budget for pictures nothing is checked against); one try of 30 s is enough for a frame that is drawn at all;
+ *  - a context's teardown: a wedged renderer can hang close() between matches; the results are already in the
+ *    report, so a close that does not answer in 30 s is said and the run goes on;
  *  - the run: the killcam leg is near half an hour in software WebGL (ci.yml, 821x462, six deaths: ~2,000-2,600
  *    stepped frames), so 35 min leaves a healthy slow run its room and still ends a hung one long before the
  *    job's 90-minute timeout, with time to write the report and close. A GPU run is a few minutes, so 60 min is
@@ -76,6 +78,7 @@ const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const STEP_MS = SOFTWARE ? 60000 : 240000;
 const SHOT_MS = SOFTWARE ? 30000 : 60000;
 const SHOT_TRIES = SOFTWARE ? 1 : 2;
+const CLOSE_MS = 30000;
 const RUN_MS = (SOFTWARE ? 35 : 60) * 60000;
 /** When this run began: the run bound is measured from here (step() checks it). */
 const RUN_START = Date.now();
@@ -386,6 +389,18 @@ async function within(ms, what, fn) {
     return await Promise.race([fn(), guard]);
   } finally {
     clearTimeout(timer);
+  }
+}
+/**
+ * A context's teardown, bounded: a wedged renderer can hang close() between matches, and teardown is never a
+ * verdict (the run's results are already in `report`), so a timeout is said and the run goes on.
+ * @param {import('playwright-core').BrowserContext} context the match's context
+ */
+async function closeContext(context) {
+  try {
+    await within(CLOSE_MS, 'closing a match\'s context', () => context.close());
+  } catch (err) {
+    console.log(`INFO context close: ${String(err.message || err).split('\n')[0]}`);
   }
 }
 /** One frame (or n) of both: the server ticks to the new time, its frames reach the page, the page draws. */
@@ -801,7 +816,7 @@ async function openMatch({ bots = 3, audio = false } = {}) {
     const where = await within(STEP_MS, 'reading the stuck boot state', () => page.evaluate(() => ({ app: window.__unkneel?.ctx?.app?.getState?.(), room: window.__unkneel?.ctx?.game?.getRoom?.()?.code || null, phase: window.__unkneel?.ctx?.game?.getPhase?.(), panel: window.__unkneel?.ctx?.shell?.getPanel?.() || null }))).catch(() => null);
     await shot(page, 'never-live');
     console.log(`INFO the page never went live: ${JSON.stringify(where)}; console errors ${JSON.stringify(consoleErrors.slice(-3))}`);
-    await context.close();
+    await closeContext(context);
     throw err;
   }
   const code = await within(STEP_MS, 'reading the room code', () => page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null));
@@ -1534,13 +1549,13 @@ try {
         else fail(`replay frames ${c.replay.mean} ms against ${control.mean} ms in the same fight`);
       }
       report.push({ name: `tdm-${QUALITY}`, programs: [before.length, after.length], made, costs: c });
-      await m.context.close();
+      await closeContext(m.context);
     }
     if (want('props')) {
       console.log(`The props that burn at ${QUALITY}`);
       const m = await openMatch();
       report.push(await propBlast(m, `props-${QUALITY}`));
-      await m.context.close();
+      await closeContext(m.context);
     }
     if (want('potm')) {
       console.log(`Play of the Match at ${QUALITY}`);
@@ -1561,7 +1576,7 @@ try {
         else fail(`potm: replay frames ${c.replay.mean} ms against ${control.mean} ms in the same fight`);
       }
       report.push({ name: `potm-${QUALITY}-costs`, programs: [before.length, after.length], made, costs: c });
-      await m.context.close();
+      await closeContext(m.context);
     }
   }
 } catch (err) {
@@ -1637,7 +1652,7 @@ async function recordVideo() {
       if (respawned >= 0) respawned++;
       return respawned > 60;
     });
-    await m.context.close();
+    await closeContext(m.context);
   }
   const out = resolve(VIDEO);
   execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', '30', '-i', join(frames, 'f%05d.jpg'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', out]);
@@ -1709,5 +1724,5 @@ async function recordPotmVideo() {
   execFileSync('ffmpeg', args);
   console.log(`video: ${n} frames (${(n / 30).toFixed(1)} s) -> ${out}`);
   report.push({ name: 'video', frames: n, seconds: +(n / 30).toFixed(1), out });
-  await m.context.close();
+  await closeContext(m.context);
 }
