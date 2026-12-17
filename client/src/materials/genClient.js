@@ -2,15 +2,19 @@
 // made on first use, each request sent to the one with the fewest outstanding and matched to its answer by
 // sequence number. No worker (Node, a browser without module workers, a worker that failed to start,
 // died or went silent) means `available()` is false and the library generates on the main thread as it
-// always could; one of two failing gives up both.
+// always could; one of two failing gives up both, and only for the warm-up that was running: the next
+// one starts a worker again (a failure is not poison).
 
 /**
  * While anything is asked, an answer must come at least this often (one texture is well under a
- * second even at 1024 px on an Intel HD 4000 laptop): a worker silent for longer (a blocked
- * script, a CSP, a worker that died without an error event) is given up on, and everything it
- * held is made on the main thread instead.
+ * second even at 1024 px on an Intel HD 4000 laptop). A main thread busy enough can hold a finished
+ * answer past this clock, so the clock's expiry only asks the workers for a word ({kind: 'ping'},
+ * PROBE_MS) and gives up on one that cannot even answer that; any answer re-arms it.
  */
 export const ANSWER_MS = 8000;
+
+/** How long a worker has to answer the watchdog's ping before it is given up on. */
+const PROBE_MS = 1000;
 
 /**
  * Texture workers for a machine with `threads` hardware threads (navigator.hardwareConcurrency): two
@@ -33,15 +37,18 @@ export function createGenClient(opts = {}) {
   let workers = [];
   /** Requests each worker has not answered yet (parallel to `workers`). */
   let outstanding = [];
-  let broken = false;
+  /** No worker to be had on this machine at all (no Worker, ?texworker=0, one that would not start): not
+   * retried per texture. A worker that failed is not this (watchdog O4): the next warm-up starts one again. */
+  let unusable = false;
   let seq = 0;
   let watchdog = 0;
+  /** When a worker last said anything (a job answered or a ping); diagnostics only. */
+  let lastAnswer = 0;
   const answerMs = opts.answerMs ?? ANSWER_MS;
   /** @type {Map<number, {resolve: (m: any) => void, reject: (e: Error) => void}>} */
   const waiting = new Map();
 
   function fail(err) {
-    broken = true;
     clearTimeout(watchdog);
     watchdog = 0;
     for (const w of waiting.values()) w.reject(err);
@@ -62,18 +69,39 @@ export function createGenClient(opts = {}) {
     clearTimeout(watchdog);
     watchdog = 0;
     if (waiting.size === 0) return;
+    watchdog = setTimeout(probe, answerMs);
+  }
+
+  /**
+   * The silence clock ran out. A main thread busy enough can hold a finished answer, so the workers are
+   * asked for a word first: any answer re-arms the clock, none within PROBE_MS gives up on them (O1).
+   */
+  function probe() {
+    for (const w of workers) {
+      try {
+        w.postMessage({ kind: 'ping' });
+      } catch {
+        // gone: the second clock gives up on it
+      }
+    }
     watchdog = setTimeout(() => {
-      opts.report?.('materials: texture worker', new Error(`no answer for ${answerMs} ms; textures are made on the main thread`));
+      opts.report?.(
+        'materials: texture worker',
+        new Error(
+          `no answer for ${answerMs} ms, nor to a ping in ${PROBE_MS} ms (${waiting.size} outstanding, last answer ${Date.now() - lastAnswer} ms ago); textures are made on the main thread`,
+        ),
+      );
       fail(new Error('the texture worker went silent'));
-    }, answerMs);
+    }, PROBE_MS);
   }
 
   /** @returns {boolean} whether the workers run */
   function start() {
     if (workers.length > 0) return true;
     // ?texworker=0: every texture made on the main thread (a dev switch, the A/B of tools/load-timing).
-    if (/[?&]texworker=0(?:&|$)/.test(/** @type {any} */ (globalThis).location?.search || '')) broken = true;
-    if (broken) return false;
+    if (/[?&]texworker=0(?:&|$)/.test(/** @type {any} */ (globalThis).location?.search || '')) unusable = true;
+    if (unusable) return false;
+    lastAnswer = Date.now();
     try {
       for (let i = 0; i < count; i++) {
         /** @type {Worker} */
@@ -86,6 +114,12 @@ export function createGenClient(opts = {}) {
         outstanding.push(0);
         worker.onmessage = (e) => {
           const m = e.data;
+          lastAnswer = Date.now();
+          // The watchdog's ping, answered: the worker is alive, and takes no place in the accounting.
+          if (m.pong) {
+            arm();
+            return;
+          }
           if (outstanding[at] > 0) outstanding[at]--;
           const w = waiting.get(m.seq);
           if (w) {
@@ -102,6 +136,7 @@ export function createGenClient(opts = {}) {
         };
       }
     } catch {
+      unusable = true;
       fail(new Error('no texture worker'));
       return false;
     }
@@ -183,7 +218,6 @@ export function createGenClient(opts = {}) {
     },
     dispose() {
       fail(new Error('disposed'));
-      broken = false;
     },
   };
   return client;

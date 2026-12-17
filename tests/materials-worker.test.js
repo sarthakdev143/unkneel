@@ -8,6 +8,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createGenerator, createWorkerLoop } from '../client/src/materials/genWorker.js';
+import { createGenClient, workerCount } from '../client/src/materials/genClient.js';
 import { createSurfaceStore } from '../client/src/materials/library.js';
 import { createFinishStore } from '../client/src/materials/finishes.js';
 import { FINISH_PACKS } from '../client/src/materials/finishPacks.js';
@@ -79,11 +80,17 @@ test('every finish pack: the worker makes the bytes the finish store makes', asy
 });
 
 /** A worker stand-in on a message channel: genWorker.js's generator, asynchronous like a worker. */
-function fakeWorker(generate, log, { fail = false } = {}) {
+function fakeWorker(generate, log, { fail = false, delay = 1, mute = false } = {}) {
   const w = {
     onmessage: null,
     onerror: null,
     postMessage(req) {
+      if (mute) return;
+      // A ping is the watchdog's, answered at once as genWorker.js does, ahead of the jobs.
+      if (req.kind === 'ping') {
+        setTimeout(() => w.onmessage?.({ data: { pong: true } }), 1);
+        return;
+      }
       log.push(req.kind === 'surface' ? req.id : `pack:${req.name}`);
       setTimeout(async () => {
         if (fail) return w.onerror?.({ message: 'boom', preventDefault() {} });
@@ -93,7 +100,7 @@ function fakeWorker(generate, log, { fail = false } = {}) {
         } catch (err) {
           w.onmessage?.({ data: { seq: req.seq, ok: false, error: String(err) } });
         }
-      }, 1);
+      }, delay);
     },
     terminate() {},
   };
@@ -203,8 +210,81 @@ test('a worker that stops answering mid-way is given up on: the textures it held
   reference.dispose();
 });
 
+test('a worker that is slow but answers: the silence clock probes it instead of giving up, and its textures arrive (watchdog O1)', async () => {
+  const generate = createGenerator({ loaders });
+  const reports = [];
+  // The answer is held past the clock AND the probe's own span by a busy main thread (1.5 s against a 300 ms
+  // clock): only the ping answered (each time the clock runs out) re-arms it, so the work is kept.
+  const client = createGenClient({ workers: 1, answerMs: 300, report: (s) => reports.push(s), create: () => fakeWorker(generate, [], { delay: 1500 }) });
+  const ask = { kind: 'surface', id: 'concrete', size: 128, source: 'file' };
+  const answer = await client.request(ask);
+  assert.deepEqual(reports, [], 'nothing reported');
+  sameResult(answer.result, (await generate(ask)).result, 'concrete');
+  client.dispose();
+});
+
+test('a worker silent even to the probe is given up on after it, and reported once (watchdog O1)', async () => {
+  const generate = createGenerator({ loaders });
+  const reports = [];
+  const client = createGenClient({ workers: 1, answerMs: 200, report: (s) => reports.push(s), create: () => fakeWorker(generate, [], { mute: true }) });
+  const t0 = performance.now();
+  await assert.rejects(client.request({ kind: 'surface', id: 'concrete', size: 128, source: 'file' }), /silent/);
+  assert.ok(performance.now() - t0 >= 200, 'the clock ran out before it was given up on');
+  assert.deepEqual(reports, ['materials: texture worker'], 'reported once, after the probe');
+  await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(reports, ['materials: texture worker'], 'and not again');
+  client.dispose();
+});
+
+test('a failure is not poison: the next warm-up starts a worker again instead of making every later texture on the main thread (watchdog O4)', async () => {
+  const generate = createGenerator({ loaders });
+  const log = [];
+  let made = 0;
+  const client = createGenClient({
+    workers: 1,
+    answerMs: 200,
+    report: () => {},
+    // Silent the first time (a worker that died, or one whose answers a starving main thread never ran), well the second.
+    create: () => (made++ === 0 ? fakeWorker(generate, [], { mute: true }) : fakeWorker(generate, log)),
+  });
+  const ask = { kind: 'surface', id: 'concrete', size: 128, source: 'file' };
+  await assert.rejects(client.request(ask));
+  assert.equal(made, 1);
+  assert.equal(client.available(), true, 'the worker is tried again');
+  assert.equal(made, 2);
+  sameResult((await client.request(ask)).result, (await generate(ask)).result, 'concrete');
+  assert.deepEqual(log, ['concrete'], 'made by the worker, not the main thread');
+  client.dispose();
+});
+
+test("the watchdog's ping is answered ahead of the queue and takes no place in it: the work still answers and the pool is let go (watchdog O1)", async () => {
+  const generate = createGenerator({ loaders });
+  const posted = [];
+  const onmessage = createWorkerLoop(generate, (m) => posted.push(m));
+  onmessage({ data: { seq: 1, kind: 'surface', id: 'concrete', size: 128, source: 'file' } });
+  onmessage({ data: { kind: 'ping' } });
+  assert.deepEqual(posted, [{ pong: true }], 'the ping is answered before the job is made');
+  await onmessage.idle();
+  assert.deepEqual(posted.slice(1).map((m) => [m.seq, m.ok]), [[1, true]], 'the job still answers');
+  assert.equal(generate.heldBytes(), 0, 'the ping did not hold the pool');
+});
+
+test("a pong takes no place in the client's count of what each worker holds: the next request still goes to the free one (watchdog O1)", async () => {
+  const generate = createGenerator({ loaders });
+  const logs = [[], []];
+  let made = 0;
+  const client = createGenClient({ workers: 2, answerMs: 150, report: () => {}, create: () => fakeWorker(generate, logs[made++], { delay: 400 }) });
+  const ask = { kind: 'surface', id: 'concrete', size: 128, source: 'file' };
+  const first = client.request(ask);
+  // The clock ran out and both were pinged while the first worker still holds its surface.
+  await new Promise((r) => setTimeout(r, 250));
+  const second = client.request(ask);
+  await Promise.all([first, second]);
+  assert.deepEqual(logs.map((l) => l.length), [1, 1], 'the second went to the worker holding nothing');
+  client.dispose();
+});
+
 test('two workers where the machine has four threads or more: a warm-up\'s surfaces are spread over both, the bytes the same (load-2)', async () => {
-  const { workerCount } = await import('../client/src/materials/genClient.js');
   // The count: one on a two-thread machine (or unknown), two from four threads on (the texture worker
   // is the long pole of a cold load on a four-thread laptop), never more (each holds its scratch fields).
   assert.equal(workerCount(undefined), 1);

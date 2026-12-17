@@ -6857,9 +6857,15 @@ listSurfaces() -> string[] ;  listFinishes() -> string[]
   have no stand-ins, so they are made on the main thread, time-sliced, as before) and installs
   the answers in order (upload one texture per scheduler step, as before); the jobs are
   `generate.js`'s, the very ones the main thread runs, so the bytes are the same either way
-  (`tests/materials-worker.test.js`, from a dirty scratch pool too). A worker that fails, stays
-  silent for `ANSWER_MS` (8 s) while asked for something, or is missing leaves what it held, and every
-  later request, to the main thread. An idle worker lets go of its scratch fields: as soon as its queue is empty, so once
+  (`tests/materials-worker.test.js`, from a dirty scratch pool too). While anything is asked, an answer
+  must come at least every `ANSWER_MS` (8 s): a worker that fails, is missing, or lets the clock run out
+  and then does not answer the watchdog's `{kind: 'ping'}` within `PROBE_MS` (1 s) leaves what it held,
+  and the rest of that warm-up, to the main thread. The ping is answered at once, ahead of the queued
+  jobs, and takes no place in the queue or in the outstanding counts; any answer, pong included, re-arms
+  the clock, so a worker only slow because a busy main thread held its answer back is kept. The silent
+  give-up reports once, with the outstanding count and how long since the last answer. A worker failure
+  is not poison: the next warm-up starts a worker again (only a machine with no worker to be had at all
+  — none, `?texworker=0`, one that would not start — is not retried per texture). An idle worker lets go of its scratch fields: as soon as its queue is empty, so once
   a world's textures are in the workers hold none (they stay, idle, for the next warm-up rather than being started again;
   peak scratch per worker on Drydock 15 MB at 512 px and 60 MB at 1024, against 19 and 77 MB for one worker alone).
   `warmup(ids, onProgress, {isCancelled})`: a warm-up whose build is gone makes nothing more on the main thread (a

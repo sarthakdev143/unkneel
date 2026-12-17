@@ -64,6 +64,12 @@ export function createWorkerLoop(generate, post) {
   let droppedUpTo = 0;
   const onmessage = (e) => {
     const req = e.data;
+    // {kind: 'ping'}: the main thread's watchdog asking whether the worker is alive (genClient.js). Answered
+    // at once, ahead of the queue, and no job: it must take no place in it.
+    if (req && req.kind === 'ping') {
+      post({ pong: true });
+      return;
+    }
     // {kind: 'drop'}: every request received so far and not started is answered "dropped", unmade.
     if (req && req.kind === 'drop') {
       droppedUpTo = lastSeq;
