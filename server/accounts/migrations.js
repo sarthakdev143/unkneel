@@ -1,6 +1,9 @@
 // The accounts database schema, as an ordered list of migrations. Each one
 // runs once, inside its own transaction, and is recorded in `migrations`.
 // Never edit a released migration: append a new version instead.
+// Note (v1 below): referrals.shared_matches/qualified_at are legacy columns nothing increments
+// or reads — a referral earns nothing, so there is no qualification to game; a future reward
+// must design its anti-alt rule in the same commit.
 
 /** @type {ReadonlyArray<{version: number, sql: string}>} */
 export const MIGRATIONS = Object.freeze([

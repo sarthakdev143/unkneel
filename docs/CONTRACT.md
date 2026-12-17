@@ -4310,6 +4310,9 @@ them.
   with no cookie. Whether an account owns the code is checked at sign-up, not here.
 - **Sign-up.** A **new** Google account (not a dev account, never an existing one) whose `bl_ref`
   names another account gets `referredBy` once and a `referrals` row: who invited it, nothing more.
+  The row's `shared_matches`/`qualified_at` are legacy columns nothing increments or reads: a referral
+  earns nothing, so there is no qualification for alts to game (any future reward must design its
+  fraud rule in the same commit).
 - `ReferralView` (accounts only, `null` for guests): `code` and `path`. The `bl_ref` cookie gets
   `Secure` on an https page.
 
