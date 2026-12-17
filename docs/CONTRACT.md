@@ -8061,14 +8061,16 @@ getSoundIds() -> string[]
   pins that a local, near and queued distant shot carries its gun's rate, cap and tail. The mechanism layers baked into the
   recordings (`tools/sfx/recipes.mjs`) are still voiced by class — per-gun mechanism recordings remain a rebuild follow-up.
 - **The announcer's voice** (`wiring.js` `VOICE_STREAKS`, `VOICE_ANNOUNCES`, `VOICE_DELAY`; the recorded
-  lines, 2026-12-07). Ten real recorded voices, and only what they say. **The life-streak ladder** speaks
+  lines, 2026-12-07). Eight real recorded voices, and only what they say. **The life-streak ladder** speaks
   at 5, 6, 7, 10, 15 and 20 kills of a life (`voice:streak5`, `streak6`, `streak7`, `streak10`, `streak15`,
   `streak20`): one line per step, spoken once, a beat (`VOICE_DELAY` 0.28 s) after the kill tone so the
   two never sit on each other, and the next life starts the ladder again. **The match's moments** speak
-  for our side only: `voice:one_minute` (the last minute, `ANNOUNCE.ONE_MINUTE`), `voice:tied`
-  (`ANNOUNCE.TIED`), `voice:near_victory` (our side within 10 % of the limit, `ANNOUNCE.NEAR_VICTORY`)
-  and `voice:lead_lost` (our side lost the lead, `ANNOUNCE.LEAD_LOST`). The enemy's moments keep their
-  sting (`announce_bad`, `announce_good`), because a line of ours would say the wrong thing. Every line
+  `voice:one_minute` (the last minute, `ANNOUNCE.ONE_MINUTE`, any side) and `voice:near_victory` (our side
+  within 10 % of the limit, `ANNOUNCE.NEAR_VICTORY`). `voice:tied` and `voice:lead_lost` were cut, so
+  `ANNOUNCE.TIED` and `ANNOUNCE.LEAD_LOST` keep their alert stings, as do `ANNOUNCE.LEAD_TAKEN` and the
+  enemy's moments (`announce_bad`, `announce_good`), because a line of ours would say the wrong thing.
+  `ANNOUNCE.MATCH_LIVE` has no cue in this handler: the match opens with `APP_STATE`'s `sting:match_start`
+  (below), once per match, late joiners included. Every line
   is **recorded only** (`synth: false`): without its file the line is silence, never a tone (the
   catalogue's own render is a quiet hush that marks the moment and says nothing). They are on the
   `alert` category (the interface's volume, not music's), and their credits (CC BY 3.0 and 4.0, in

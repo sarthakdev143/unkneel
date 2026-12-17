@@ -117,6 +117,10 @@ test('voice: the match moments speak for our side, and the enemy keeps their sti
   assert.deepEqual(say(ANNOUNCE.NEAR_VICTORY, 'hostile'), ['sting:announce_bad'], 'the enemy near the win keeps the sting');
   assert.deepEqual(say(ANNOUNCE.LEAD_LOST, 'hostile'), ['sting:announce_good'], 'and the enemy losing the lead is good news');
   assert.deepEqual(say(ANNOUNCE.LEAD_TAKEN, 'friendly'), ['sting:announce_good'], 'our side taking the lead keeps the sting');
+  // MATCH_LIVE is design-silent here: APP_STATE 'live' plays sting:match_start once per match (late joiners included).
+  assert.deepEqual(say(ANNOUNCE.MATCH_LIVE, 'neutral'), [], 'MATCH_LIVE plays no voice or sting from ANNOUNCE (neutral)');
+  assert.deepEqual(say(ANNOUNCE.MATCH_LIVE, 'friendly'), [], 'MATCH_LIVE plays no voice or sting from ANNOUNCE (friendly)');
+  assert.deepEqual(say(ANNOUNCE.MATCH_LIVE, 'hostile'), [], 'MATCH_LIVE plays no voice or sting from ANNOUNCE (hostile)');
 });
 
 test('voice: every line is a recorded file, never a tone', () => {

@@ -649,6 +649,7 @@ export function createWiring(deps) {
   on(EV.RESUPPLY, () => player.flat(gear, 1.6));
   on(EV.SWEEP, (ev) => player.flat(sting(ev.friendly ? 'sweep' : 'sweep_enemy')));
   on(EV.ANNOUNCE, (ev) => {
+    // MATCH_LIVE binds nothing here on purpose: the APP_STATE 'live' handler below plays sting:match_start once per match, late joiners included, so a branch here would double-play it.
     const ours = ev.relation === 'friendly';
     const theirs = ev.relation === 'hostile';
     // The round that has just ended (6.8): a round taken is a good moment, a round lost a bad one, and
