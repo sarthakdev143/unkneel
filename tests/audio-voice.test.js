@@ -1,7 +1,7 @@
 // audio: the announcer's voice (the recorded lines, 2026-12-07): the life-streak ladder speaks
-// at 5, 6, 7, 10, 15 and 20 kills of a life, and the match's own moments speak the four lines
+// at 5, 6, 7, 10, 15 and 20 kills of a life, and the match's own moments speak the two lines
 // below. Every line is a real recorded voice: the table marks them `synth: false`, so a line
-// without its file is silence, never a tone.
+// without its file is silence, never a tone. `TIED` and `LEAD_LOST` keep the alert stings.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -111,9 +111,9 @@ test('voice: the match moments speak for our side, and the enemy keeps their sti
   const w = wire();
   const say = (code, relation) => { const before = w.count(); w.events.emit(EV.ANNOUNCE, { code, relation }); w.flush(); return w.since(before); };
   assert.deepEqual(say(ANNOUNCE.ONE_MINUTE, 'neutral'), ['voice:one_minute'], 'the last minute is named');
-  assert.deepEqual(say(ANNOUNCE.TIED, 'neutral'), ['voice:tied'], 'and the tie');
+  assert.deepEqual(say(ANNOUNCE.TIED, 'neutral'), ['sting:announce'], 'the tie keeps the alert sting (its line was cut)');
   assert.deepEqual(say(ANNOUNCE.NEAR_VICTORY, 'friendly'), ['voice:near_victory'], 'our side is near the win');
-  assert.deepEqual(say(ANNOUNCE.LEAD_LOST, 'friendly'), ['voice:lead_lost'], 'our side lost the lead');
+  assert.deepEqual(say(ANNOUNCE.LEAD_LOST, 'friendly'), ['sting:announce_bad'], 'our side lost the lead keeps the sting (its line was cut)');
   assert.deepEqual(say(ANNOUNCE.NEAR_VICTORY, 'hostile'), ['sting:announce_bad'], 'the enemy near the win keeps the sting');
   assert.deepEqual(say(ANNOUNCE.LEAD_LOST, 'hostile'), ['sting:announce_good'], 'and the enemy losing the lead is good news');
   assert.deepEqual(say(ANNOUNCE.LEAD_TAKEN, 'friendly'), ['sting:announce_good'], 'our side taking the lead keeps the sting');

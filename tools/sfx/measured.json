@@ -1815,6 +1815,44 @@
    }
   ]
  },
+ "knife:glass": {
+  "target": -23.4,
+  "variants": [
+   {
+    "leadMs": 3.3,
+    "onsetMs": 4,
+    "peakMs": 6.7,
+    "lufs": -23.4,
+    "peakDb": -3.4,
+    "decodedDb": -3.25,
+    "decodeTrimDb": 0,
+    "lenMs": 175,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.3,
+    "onsetMs": 4,
+    "peakMs": 8.7,
+    "lufs": -23.4,
+    "peakDb": -3.1,
+    "decodedDb": -2.89,
+    "decodeTrimDb": 0,
+    "lenMs": 161,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.2,
+    "onsetMs": 3.9,
+    "peakMs": 4.6,
+    "lufs": -23.4,
+    "peakDb": -3.6,
+    "decodedDb": -3.35,
+    "decodeTrimDb": 0,
+    "lenMs": 179,
+    "limited": 0
+   }
+  ]
+ },
  "knife:metal": {
   "target": -23.9,
   "variants": [
@@ -1888,6 +1926,44 @@
     "decodeTrimDb": 0,
     "lenMs": 333,
     "limited": 0
+   }
+  ]
+ },
+ "knife:soft": {
+  "target": -24,
+  "variants": [
+   {
+    "leadMs": 3.2,
+    "onsetMs": 3.7,
+    "peakMs": 5.3,
+    "lufs": -24.2,
+    "peakDb": -1,
+    "decodedDb": -0.81,
+    "decodeTrimDb": 0,
+    "lenMs": 205,
+    "limited": 1.2
+   },
+   {
+    "leadMs": 3.1,
+    "onsetMs": 3.5,
+    "peakMs": 4.2,
+    "lufs": -24.8,
+    "peakDb": -1,
+    "decodedDb": -1.21,
+    "decodeTrimDb": 0,
+    "lenMs": 228,
+    "limited": 1.5
+   },
+   {
+    "leadMs": 3.2,
+    "onsetMs": 3.6,
+    "peakMs": 5.2,
+    "lufs": -26.8,
+    "peakDb": -1,
+    "decodedDb": -0.77,
+    "decodeTrimDb": 0,
+    "lenMs": 203,
+    "limited": 1.5
    }
   ]
  },
@@ -2859,6 +2935,28 @@
     "decodeTrimDb": 0,
     "lenMs": 665,
     "limited": 0
+   },
+   {
+    "leadMs": 4.4,
+    "onsetMs": 190.5,
+    "peakMs": 298.8,
+    "lufs": -20.1,
+    "peakDb": -5.6,
+    "decodedDb": -5.46,
+    "decodeTrimDb": 0,
+    "lenMs": 636,
+    "limited": 0
+   },
+   {
+    "leadMs": 3.7,
+    "onsetMs": 280.4,
+    "peakMs": 300,
+    "lufs": -20.1,
+    "peakDb": -1,
+    "decodedDb": -0.85,
+    "decodeTrimDb": 0,
+    "lenMs": 674,
+    "limited": 0.9
    }
   ]
  },
@@ -5331,34 +5429,18 @@
    }
   ]
  },
- "voice:lead_lost": {
-  "target": -16,
-  "variants": [
-   {
-    "leadMs": 34.4,
-    "onsetMs": 126.3,
-    "peakMs": 346.6,
-    "lufs": -16,
-    "peakDb": -3.3,
-    "decodedDb": -4.02,
-    "decodeTrimDb": 0,
-    "lenMs": 709,
-    "limited": 0
-   }
-  ]
- },
  "voice:near_victory": {
   "target": -16,
   "variants": [
    {
-    "leadMs": 20.5,
-    "onsetMs": 73.6,
-    "peakMs": 468.8,
+    "leadMs": 23.9,
+    "onsetMs": 82.2,
+    "peakMs": 560,
     "lufs": -16,
-    "peakDb": -4.4,
-    "decodedDb": -4.32,
+    "peakDb": -5.6,
+    "decodedDb": -5.91,
     "decodeTrimDb": 0,
-    "lenMs": 651,
+    "lenMs": 773,
     "limited": 0
    }
   ]
@@ -5367,14 +5449,14 @@
   "target": -16,
   "variants": [
    {
-    "leadMs": 7.6,
-    "onsetMs": 292,
-    "peakMs": 597.3,
+    "leadMs": 6.4,
+    "onsetMs": 246.8,
+    "peakMs": 506.4,
     "lufs": -16,
-    "peakDb": -3.5,
-    "decodedDb": -3.57,
+    "peakDb": -3.3,
+    "decodedDb": -3.29,
     "decodeTrimDb": 0,
-    "lenMs": 2457,
+    "lenMs": 2070,
     "limited": 0
    }
   ]
@@ -5383,14 +5465,14 @@
   "target": -16,
   "variants": [
    {
-    "leadMs": 18.9,
-    "onsetMs": 41.2,
-    "peakMs": 320.3,
+    "leadMs": 19,
+    "onsetMs": 44.7,
+    "peakMs": 306.1,
     "lufs": -16,
-    "peakDb": -5.7,
-    "decodedDb": -5.66,
+    "peakDb": -3.6,
+    "decodedDb": -3.58,
     "decodeTrimDb": 0,
-    "lenMs": 1724,
+    "lenMs": 1711,
     "limited": 0
    }
   ]
@@ -5399,14 +5481,14 @@
   "target": -16,
   "variants": [
    {
-    "leadMs": 5.3,
-    "onsetMs": 223.3,
-    "peakMs": 274.8,
+    "leadMs": 8.7,
+    "onsetMs": 243.1,
+    "peakMs": 292.5,
     "lufs": -16,
-    "peakDb": -3.1,
-    "decodedDb": -3.93,
+    "peakDb": -4.1,
+    "decodedDb": -3.98,
     "decodeTrimDb": 0,
-    "lenMs": 1960,
+    "lenMs": 2144,
     "limited": 0
    }
   ]
@@ -5415,14 +5497,14 @@
   "target": -16,
   "variants": [
    {
-    "leadMs": 23.7,
-    "onsetMs": 205.1,
-    "peakMs": 259.8,
+    "leadMs": 36.8,
+    "onsetMs": 187.6,
+    "peakMs": 1041.8,
     "lufs": -16,
-    "peakDb": -4.8,
-    "decodedDb": -4.81,
+    "peakDb": -7,
+    "decodedDb": -6.78,
     "decodeTrimDb": 0,
-    "lenMs": 2548,
+    "lenMs": 2220,
     "limited": 0
    }
   ]
@@ -5431,14 +5513,14 @@
   "target": -16,
   "variants": [
    {
-    "leadMs": 32.9,
-    "onsetMs": 46.6,
-    "peakMs": 231.4,
+    "leadMs": 40.8,
+    "onsetMs": 54.5,
+    "peakMs": 1586.9,
     "lufs": -16,
-    "peakDb": -4.5,
-    "decodedDb": -4.86,
+    "peakDb": -6,
+    "decodedDb": -5.68,
     "decodeTrimDb": 0,
-    "lenMs": 1986,
+    "lenMs": 2242,
     "limited": 0
    }
   ]
@@ -5447,14 +5529,14 @@
   "target": -16,
   "variants": [
    {
-    "leadMs": 7.2,
-    "onsetMs": 91.3,
-    "peakMs": 92.5,
+    "leadMs": 37.3,
+    "onsetMs": 77.3,
+    "peakMs": 77.6,
     "lufs": -16,
-    "peakDb": -3.2,
-    "decodedDb": -3.18,
+    "peakDb": -4,
+    "decodedDb": -4.14,
     "decodeTrimDb": 0,
-    "lenMs": 1604,
+    "lenMs": 1351,
     "limited": 0
    }
   ]
@@ -5463,30 +5545,14 @@
   "target": -16,
   "variants": [
    {
-    "leadMs": 12.1,
-    "onsetMs": 40.5,
-    "peakMs": 189.9,
+    "leadMs": 12.3,
+    "onsetMs": 38.8,
+    "peakMs": 194.5,
     "lufs": -16,
-    "peakDb": -2,
-    "decodedDb": -2.22,
+    "peakDb": -3.9,
+    "decodedDb": -3.82,
     "decodeTrimDb": 0,
-    "lenMs": 2070,
-    "limited": 0
-   }
-  ]
- },
- "voice:tied": {
-  "target": -16,
-  "variants": [
-   {
-    "leadMs": 11,
-    "onsetMs": 68.8,
-    "peakMs": 961.1,
-    "lufs": -16,
-    "peakDb": -1.5,
-    "decodedDb": -1.94,
-    "decodeTrimDb": 0,
-    "lenMs": 2001,
+    "lenMs": 2086,
     "limited": 0
    }
   ]

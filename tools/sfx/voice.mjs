@@ -1,7 +1,10 @@
-// The announcer's voice lines (rec-voice, 2026-12-07): the ten moments the game speaks in a
+// The announcer's voice lines (rec-voice, 2026-12-07): the moments the game speaks in a
 // recorded human voice. Nothing here is synthesised: every file is a take the owner cut from a
 // free recording (the table marks each id `synth: false`), loudness-matched to the board's own
-// mastering and nothing else.
+// mastering (-16 LUFS-M). Every line goes through one shared channel (line(): the band, a lift at
+// 1.6 kHz, light saturation, and a small pitch shift toward the common centre), so the voices of
+// different recordings sound like one announcer; `voice:tied` and the second "Hurry up"
+// (`voice:lead_lost`) were cut, and those moments keep their alert sting (wiring.js).
 //
 // The announcer is not one person: the lines are free recordings chosen so that no line is
 // spliced and no single voice covers everything. The board's takes, as they were cut:
@@ -14,8 +17,6 @@
 //   voice:streak20      "Rampage!"              jkerman      (the same freesound pack)
 //   voice:one_minute    "One minute remaining"  qubodup      (freesound 221871)
 //   voice:near_victory  "Hurry up"              Kenney, male (kenney.nl voiceover pack)
-//   voice:tied          "The clock is ticking"  tim-rockk    (OpenGameArt: game voice)
-//   voice:lead_lost     "Hurry up"              Kenney, female (the same pack)
 //
 // The licences are not all CC0: three of the five sources are CC BY (3.0 and 4.0) and ask for
 // the credit, so every row of client/public/audio/LICENSES.md carries the credit line its
@@ -89,16 +90,7 @@ export const VOICE_SOURCES = {
     licence: 'CC BY 4.0 (freesound: "Attribution 4.0"). Credit: FPS Announcer by qubodup, CC BY 4.0',
     note: 'voice:one_minute: "One minute remaining", when the clock is down to a minute',
   },
-  // ---- tim-rockk's voice-over stab (CC0) ----
-  timrockkClockTicking: {
-    file: 'voice-final-C.mp3',
-    url: 'https://opengameart.org/content/game-voice',
-    title: 'game voice',
-    author: 'tim-rockk',
-    licence: 'CC0 (page: "License(s): CC0")',
-    note: 'voice:tied: "The clock is ticking", when the last minute is level',
-  },
-  // ---- Kenney's voiceover pack (CC0): the same line, a man and a woman ----
+  // ---- Kenney's voiceover pack (CC0) ----
   kenneyHurryMale: {
     file: 'voice-final-B.mp3',
     url: 'https://kenney.nl/assets/voiceover-pack',
@@ -106,14 +98,6 @@ export const VOICE_SOURCES = {
     author: 'Kenney (voices: Jeffrey M. Smith, Giselle)',
     licence: 'CC0 (License.txt: "License (Creative Commons Zero, CC0)")',
     note: 'voice:near_victory: "Hurry up" (Jeffrey M. Smith), when the clock is nearly won',
-  },
-  kenneyHurryFemale: {
-    file: 'voice-final-B2.mp3',
-    url: 'https://kenney.nl/assets/voiceover-pack',
-    title: 'Voiceover Pack (hurry_up.ogg, male and female)',
-    author: 'Kenney (voices: Jeffrey M. Smith, Giselle)',
-    licence: 'CC0 (License.txt: "License (Creative Commons Zero, CC0)")',
-    note: 'voice:lead_lost: "Hurry up" (Giselle), when the lead is lost',
   },
 };
 
@@ -131,9 +115,57 @@ export const VOICE_RATE = Object.freeze({ webm: 40, mp3: 64 });
 export const VOICE_LUFS = -16;
 
 /**
- * One voice line: the board's take as it was mastered, its rumble under `hp` Hz taken off, the
- * quiet ends cut and the file padded and faded the way every recorded file is (build.mjs
- * endOnZero). One variant each: a line is said once, and it is said the same way every time.
+ * The shared channel every line goes through, so the voices of different recordings sound like
+ * one announcer: the announcer's band (a 180 Hz high-pass twice, a 3.8 kHz low-pass twice), a
+ * 3 dB lift at 1.6 kHz (presence), light saturation, and a pitch shift of at most 3 semitones
+ * toward the common centre (the median pitch of the takes, measured).
+ */
+const BAND = Object.freeze({ hp: 180, lp: 3800, presence: 1600, presenceDb: 3, drive: 1.6, shiftMax: 3 });
+
+/** Median pitch (Hz) of a voice take: autocorrelation on a 12 kHz decimation, unvoiced frames skipped. */
+function pitchHz(x) {
+  const d = 4, n = Math.floor(x.length / d), y = new Float32Array(n);
+  for (let i = 0; i < n; i++) y[i] = (x[d * i] + x[d * i + 1] + x[d * i + 2] + x[d * i + 3]) / d;
+  const fs = 48000 / d, W = 480, hop = 240, lo = Math.round(fs / 400), hi = Math.round(fs / 60), out = [];
+  for (let s = 0; s + W + hi < n; s += hop) {
+    let e = 0;
+    for (let i = 0; i < W; i++) e += y[s + i] * y[s + i];
+    if (e < 1e-4 * W) continue;
+    const r = [];
+    let best = 0;
+    for (let l = lo; l <= hi; l++) {
+      let c = 0, e2 = 0;
+      for (let i = 0; i < W; i++) { c += y[s + i] * y[s + i + l]; e2 += y[s + i + l] * y[s + i + l]; }
+      r[l] = c / Math.sqrt(e * e2 + 1e-12);
+      if (r[l] > best) best = r[l];
+    }
+    if (best <= 0.5) continue;
+    // the shortest lag near the best correlation (the period, not a multiple of it)
+    let bl = lo;
+    while (bl < hi && r[bl] < 0.9 * best) bl++;
+    out.push(fs / bl);
+  }
+  out.sort((a, b) => a - b);
+  return out.length ? out[out.length >> 1] : 0;
+}
+
+/** Each take's pitch shift (semitones, clamped): toward the median pitch of all the lines, measured once. */
+let shifts = null;
+function shiftOf(h) {
+  if (!shifts) {
+    const f = new Map();
+    for (const r of VOICE_RECIPES) f.set(r.sources[0], pitchHz(h.mono(r.sources[0])));
+    const all = [...f.values()].filter((x) => x > 0).sort((a, b) => a - b);
+    const centre = all[all.length >> 1] || 0;
+    shifts = new Map([...f].map(([k, v]) => [k, v > 0 && centre ? Math.max(-BAND.shiftMax, Math.min(BAND.shiftMax, 12 * Math.log2(centre / v))) : 0]));
+  }
+  return shifts;
+}
+
+/**
+ * One voice line: the board's take as it was mastered through the shared channel, the quiet ends
+ * cut and the file padded and faded the way every recorded file is (build.mjs endOnZero). One
+ * variant each: a line is said once, and it is said the same way every time.
  */
 function line(id, file, source, { hp = 0 } = {}) {
   return {
@@ -145,7 +177,7 @@ function line(id, file, source, { hp = 0 } = {}) {
     sources: [source],
     // a recorded-only id: the table marks it `synth: false`, the game plays its recording or nothing
     recordedOnly: true,
-    // the board's mastering: the target, so the build only has to level what the take lost
+    // the board's mastering (-16 LUFS): kept, whatever the channel took
     lufs: VOICE_LUFS,
     build(v, h) {
       const y = h.mono(source);
@@ -153,15 +185,22 @@ function line(id, file, source, { hp = 0 } = {}) {
         biquad(y, 'hp', hp, 0.7);
         biquad(y, 'hp', hp, 0.7);
       }
-      return [h.endOnZero(h.trimQuiet(y, -48))];
+      for (let i = 0; i < 2; i++) biquad(y, 'hp', BAND.hp, 0.7);
+      for (let i = 0; i < 2; i++) biquad(y, 'lp', BAND.lp, 0.7);
+      biquad(y, 'peak', BAND.presence, 0.9, BAND.presenceDb);
+      const k = BAND.drive, tn = Math.tanh(k);
+      for (let i = 0; i < y.length; i++) y[i] = Math.tanh(k * y[i]) / tn;
+      const semis = shiftOf(h).get(source) || 0;
+      const body = semis ? h.resample(y, 2 ** (semis / 12)) : y;
+      return [h.endOnZero(h.trimQuiet(body, -48))];
     },
   };
 }
 
-/** Every id this group owns (the announcer's ten lines), in the order the game says them. */
+/** Every id this group owns (the announcer's eight lines), in the order the game says them. */
 export const VOICE_IDS = Object.freeze([
   'voice:streak5', 'voice:streak6', 'voice:streak7', 'voice:streak10', 'voice:streak15',
-  'voice:streak20', 'voice:one_minute', 'voice:near_victory', 'voice:tied', 'voice:lead_lost',
+  'voice:streak20', 'voice:one_minute', 'voice:near_victory',
 ]);
 
 export const VOICE_RECIPES = [
@@ -172,9 +211,7 @@ export const VOICE_RECIPES = [
   line('voice:streak10', 'voice-streak10', 'arkhadosRampage'),
   line('voice:streak15', 'voice-streak15', 'arkhadosGodlike'),
   line('voice:streak20', 'voice-streak20', 'jkermanRampage'),
-  // ---- the last minute: the clock, the lead and the win ----
+  // ---- the last minute: the clock and the win ----
   line('voice:one_minute', 'voice-one-minute', 'qubodupOneMinute'),
   line('voice:near_victory', 'voice-near-victory', 'kenneyHurryMale'),
-  line('voice:tied', 'voice-tied', 'timrockkClockTicking'),
-  line('voice:lead_lost', 'voice-lead-lost', 'kenneyHurryFemale'),
 ];

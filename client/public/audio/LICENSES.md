@@ -175,6 +175,11 @@ The announcer's voice lines are the exception: three of their five sources are *
 | anvilKnife | Knife scrape and hit | draftcraft | https://freesound.org/people/draftcraft/sounds/434338/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife on metal and on an unknown surface (a large knife blade on an anvil) |
 | bladeWood | cheap blade metal on wood clank.wav | rsellick | https://freesound.org/people/rsellick/sounds/545557/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife on wood |
 | shovelBlock | Shovel Strikes Cinderblock | loganzsound | https://freesound.org/people/loganzsound/sounds/881646/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife on concrete (a steel blade on cinderblock) |
+| kImpGlass1 | Impact Sounds: impactGlass_light_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | impact:glass: glass struck lightly |
+| glassClatter | Clatter of glass falling onto glass from a short distance, no shatter | Wigglesworth | https://freesound.org/people/Wigglesworth/sounds/828101/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | impact:glass: glass falling onto glass |
+| snapper | Whipper Snappers/Bullet Hits.wav | deleted_user_1371021 | https://freesound.org/people/deleted_user_1371021/sounds/161001/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | impact:stone and plaster: the snap of a whipper-snapper firecracker on concrete |
+| kImpSoft1 | Impact Sounds: impactSoft_medium_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | impact:soft: something soft struck |
+| tyrePunch | Punching rubber tire.WAV | DDT197 | https://freesound.org/people/DDT197/sounds/445781/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | impact:rubber: a rubber tyre punched (a see-saw's shock absorber) |
 | jkermanUnstoppable | Old-school arena FPS announcer voice lines | jkerman | https://freesound.org/people/jkerman/sounds/718360/ | CC BY 4.0 (freesound: "Attribution 4.0"). Credit: Old-school arena FPS announcer voice lines by jkerman, CC BY 4.0 | voice:streak5: "Unstoppable!", at five kills in a life |
 | arkhadosDominating | Announcer kill sounds (Arkhados deathmatch) | recorded by Antti Saari, edited by TripleSnail | https://opengameart.org/content/announcer-kill-sounds | CC BY 3.0 (page: "License(s): CC-BY 3.0"; "Recorded by Antti Saari Edited by TripleSnail"). Credit: Announcer kill sounds, recorded by Antti Saari, edited by TripleSnail, CC BY 3.0 | voice:streak6: "Dominating", at six kills in a life |
 | arkhadosKillingSpree | Announcer kill sounds (Arkhados deathmatch) | recorded by Antti Saari, edited by TripleSnail | https://opengameart.org/content/announcer-kill-sounds | CC BY 3.0 (page: "License(s): CC-BY 3.0"; "Recorded by Antti Saari Edited by TripleSnail"). Credit: Announcer kill sounds, recorded by Antti Saari, edited by TripleSnail, CC BY 3.0 | voice:streak7: "Killing spree", at seven kills in a life |
@@ -183,8 +188,6 @@ The announcer's voice lines are the exception: three of their five sources are *
 | jkermanRampage | Old-school arena FPS announcer voice lines | jkerman | https://freesound.org/people/jkerman/sounds/718360/ | CC BY 4.0 (freesound: "Attribution 4.0"). Credit: Old-school arena FPS announcer voice lines by jkerman, CC BY 4.0 | voice:streak20: "Rampage!", at twenty kills in a life |
 | qubodupOneMinute | FPS Announcer | qubodup (Iwan Gabovitch) | https://freesound.org/people/qubodup/sounds/221871/ | CC BY 4.0 (freesound: "Attribution 4.0"). Credit: FPS Announcer by qubodup, CC BY 4.0 | voice:one_minute: "One minute remaining", when the clock is down to a minute |
 | kenneyHurryMale | Voiceover Pack (hurry_up.ogg, male and female) | Kenney (voices: Jeffrey M. Smith, Giselle) | https://kenney.nl/assets/voiceover-pack | CC0 (License.txt: "License (Creative Commons Zero, CC0)") | voice:near_victory: "Hurry up" (Jeffrey M. Smith), when the clock is nearly won |
-| timrockkClockTicking | game voice | tim-rockk | https://opengameart.org/content/game-voice | CC0 (page: "License(s): CC0") | voice:tied: "The clock is ticking", when the last minute is level |
-| kenneyHurryFemale | Voiceover Pack (hurry_up.ogg, male and female) | Kenney (voices: Jeffrey M. Smith, Giselle) | https://kenney.nl/assets/voiceover-pack | CC0 (License.txt: "License (Creative Commons Zero, CC0)") | voice:lead_lost: "Hurry up" (Giselle), when the lead is lost |
 | uiXpC | VSCO 1 Percussion/varWood/wood_click2_mp.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varWood/wood_click2_mp.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | ui:xp: a wood click, dry, nearly no pitch: the XP counter's tick |
 | uiUnlockA | Opening a steel padlock shackle (Take C) | ani_music | https://freesound.org/people/ani_music/sounds/632489/ | CC0 1.0 (freesound page: "Creative Commons 0") | ui:unlock: a steel padlock shackle snapping open |
 
@@ -273,7 +276,7 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `vault` | vault-1, vault-2 | ledgeClimb |
 | `slide` | slide-1, slide-2 | bootSlide |
 | `body_fall` | body-fall-1, body-fall-2 | bodyFallDirt, runFallWood |
-| `respawn` | respawn-1 | jacket, harness |
+| `respawn` | respawn-1, respawn-2, respawn-3 | jacket, harness |
 | `holster` | holster-1, holster-2 | holsterPistol, leatherHolster |
 | `draw:pistol` | draw-pistol-1, draw-pistol-2 | drawPistol, leatherHolster |
 | `draw:rifle` | draw-rifle-1, draw-rifle-2 | jacket, ar15Handling, harness |
@@ -310,6 +313,8 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `knife:world` | knife-world-1, knife-world-2 | anvilKnife |
 | `knife:wood` | knife-wood-1, knife-wood-2, knife-wood-3 | bladeWood |
 | `knife:concrete` | knife-concrete-1, knife-concrete-2, knife-concrete-3 | shovelBlock |
+| `knife:glass` | knife-glass-1, knife-glass-2, knife-glass-3 | kImpGlass1, glassClatter, snapper |
+| `knife:soft` | knife-soft-1, knife-soft-2, knife-soft-3 | kImpSoft1, tyrePunch |
 | `voice:streak5` | voice-streak5-1 | jkermanUnstoppable |
 | `voice:streak6` | voice-streak6-1 | arkhadosDominating |
 | `voice:streak7` | voice-streak7-1 | arkhadosKillingSpree |
@@ -318,8 +323,6 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `voice:streak20` | voice-streak20-1 | jkermanRampage |
 | `voice:one_minute` | voice-one-minute-1 | qubodupOneMinute |
 | `voice:near_victory` | voice-near-victory-1 | kenneyHurryMale |
-| `voice:tied` | voice-tied-1 | timrockkClockTicking |
-| `voice:lead_lost` | voice-lead-lost-1 | kenneyHurryFemale |
 | `ui:xp` | ui-xp-1 | uiXpC |
 | `ui:unlock` | ui-unlock-1 | uiUnlockA |
 

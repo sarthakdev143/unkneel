@@ -454,22 +454,22 @@ export function groundKindOfSurface(surfaceId) {
 }
 
 /**
- * The knife meeting the world (EV.MELEE `surface`): which of its three hit sounds, by the impact
- * class of the surface, and how it is played (`gain`, `rate` multipliers). Steel rings; glass
- * takes the steel's clank smaller and higher. Stone, brick, asphalt, tile and plaster grit (plaster
- * a little softer). Wood thocks; dirt, gravel, sand, rubber, fabric and sandbags take the wood's
- * thock deader and quieter: something soft gives under the blade and nothing rings.
+ * The knife meeting the world (EV.MELEE `surface`): which hit sound, by the impact class of the
+ * surface, and how it is played (`gain`, `rate` multipliers). Steel rings; glass has its own clink
+ * and clatter. Stone, brick, asphalt, tile and plaster grit (plaster a little softer). Wood thocks;
+ * dirt, gravel, sand, rubber, fabric and sandbags take the soft thud (rubber's own punch in it)
+ * deader and quieter: something soft gives under the blade and nothing rings.
  */
 export const KNIFE_IMPACT = Object.freeze({
   metal: Object.freeze({ id: 'knife:metal', gain: 1, rate: 1 }),
-  glass: Object.freeze({ id: 'knife:metal', gain: 0.75, rate: 1.3 }),
+  glass: Object.freeze({ id: 'knife:glass', gain: 1, rate: 1 }),
   stone: Object.freeze({ id: 'knife:concrete', gain: 1, rate: 1 }),
   plaster: Object.freeze({ id: 'knife:concrete', gain: 0.85, rate: 0.9 }),
   wood: Object.freeze({ id: 'knife:wood', gain: 1, rate: 1 }),
-  dirt: Object.freeze({ id: 'knife:wood', gain: 0.8, rate: 0.82 }),
-  sand: Object.freeze({ id: 'knife:wood', gain: 0.7, rate: 0.74 }),
-  rubber: Object.freeze({ id: 'knife:wood', gain: 0.8, rate: 0.86 }),
-  soft: Object.freeze({ id: 'knife:wood', gain: 0.75, rate: 0.78 }),
+  dirt: Object.freeze({ id: 'knife:soft', gain: 0.8, rate: 0.82 }),
+  sand: Object.freeze({ id: 'knife:soft', gain: 0.7, rate: 0.74 }),
+  rubber: Object.freeze({ id: 'knife:soft', gain: 0.8, rate: 0.86 }),
+  soft: Object.freeze({ id: 'knife:soft', gain: 0.75, rate: 0.78 }),
 });
 /** A surface this client does not know (not a SurfaceId): the generic blade on something hard. */
 const KNIFE_IMPACT_UNKNOWN = Object.freeze({ id: 'knife:world', gain: 1, rate: 1 });

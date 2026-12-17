@@ -52,7 +52,7 @@ export const FOLEY_IDS = Object.freeze([
   'cycle:bolt_manual', 'cycle:pump',
   'draw:pistol', 'draw:rifle', 'dry:pistol', 'dry:rifle',
   'gear', 'holster', 'jump',
-  'knife:concrete', 'knife:draw', 'knife:metal', 'knife:stab', 'knife:wood', 'knife:world',
+  'knife:concrete', 'knife:draw', 'knife:glass', 'knife:metal', 'knife:soft', 'knife:stab', 'knife:wood', 'knife:world',
   'land:concrete', 'land:dirt', 'land:gravel', 'land:metal', 'land:sand', 'land:soft', 'land:tile', 'land:wood',
   'mag_in:bolt', 'mag_in:rifle', 'mag_in:smg', 'mag_out:bolt', 'mag_out:rifle', 'mag_out:smg',
   'pin_pull', 'release:rifle', 'respawn', 'shell_insert', 'slide',
@@ -65,13 +65,14 @@ export const FOLEY_CUT = Object.freeze({});
 
 // ---- rec-voice: the announcer's voice lines (tools/sfx/voice.mjs) ----
 /**
- * The announcer's ten lines: recorded only (their files in client/public/audio; the table marks
+ * The announcer's eight lines: recorded only (their files in client/public/audio; the table marks
  * them `synth: false`), and loaded with the interface and the hits: they are rare, but one can fire
- * at any moment of a match, so they are in none of the three tiers below.
+ * at any moment of a match, so they are in none of the three tiers below. (`tied` and `lead_lost`
+ * were cut: the server's codes keep their alert sting, `wiring.js`.)
  */
 export const VOICE_IDS = Object.freeze([
-  'voice:lead_lost', 'voice:near_victory', 'voice:one_minute', 'voice:streak10', 'voice:streak15',
-  'voice:streak20', 'voice:streak5', 'voice:streak6', 'voice:streak7', 'voice:tied',
+  'voice:near_victory', 'voice:one_minute', 'voice:streak10', 'voice:streak15',
+  'voice:streak20', 'voice:streak5', 'voice:streak6', 'voice:streak7',
 ]);
 // ---- end rec-voice ----
 

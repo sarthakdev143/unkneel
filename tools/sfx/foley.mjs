@@ -95,6 +95,7 @@ export const FOLEY_REFERENCE_LUFS = Object.freeze({
   'belt:lay': -24.4, 'belt:close': -23.6, 'holster': -24.2, 'draw:rifle': -21.8, 'draw:pistol': -25.0, 'ads:in': -29.6, 'ads:out': -31.4,
   'release:rifle': -23.6, 'bolt:open': -20.7, 'bolt:close': -20.5, 'pin_pull': -21.9, 'throw': -24.5, 'knife:world': -22.9,
   'knife:draw': -21.1, 'knife:stab': -23.6, 'knife:metal': -23.9, 'knife:wood': -23.7, 'knife:concrete': -23.2,
+  'knife:glass': -23.4, 'knife:soft': -24.0,
   'jump': -22.6, 'vault': -19.5, 'slide': -13.4, 'gear': -28.2, 'body_fall': -21.3, 'respawn': -20.1,
   // the footsteps and landings: the mean of each surface's synthesised variants
   'step:concrete': -23.7, 'step:tile': -25.9, 'step:metal': -21.1, 'step:wood': -21.3,
@@ -116,7 +117,7 @@ export const FOLEY_SCOPE = Object.freeze([
   'holster', 'draw:rifle', 'draw:pistol', 'ads:in', 'ads:out',
   'release:rifle', 'bolt:open', 'bolt:close',
   'pin_pull', 'throw',
-  'knife:world', 'knife:draw', 'knife:stab', 'knife:metal', 'knife:wood', 'knife:concrete',
+  'knife:world', 'knife:draw', 'knife:stab', 'knife:metal', 'knife:wood', 'knife:concrete', 'knife:glass', 'knife:soft',
   ...FOOTSTEP_CLASSES.map((c) => `step:${c}`),
   ...FOOTSTEP_CLASSES.map((c) => `land:${c}`),
   'jump', 'vault', 'slide', 'gear', 'body_fall', 'respawn',
@@ -344,10 +345,11 @@ export const FOLEY_RECIPES = [
   rec('body_fall', 'body-fall', ['bodyFallDirt', 'runFallWood'], 2, (v, h) => (v === 0
     ? timeline(h, 0.9, [['bodyFallDirt', 0.05, 1.4, 0.5, 0.6, 0.18]], { hp: 70 })
     : timeline(h, 0.9, [['runFallWood', 13.7, 14.9, 13.78, 13.85, 0.16]], { hp: 70 }))),
-  rec('respawn', 'respawn', ['jacket', 'harness'], 1, (v, h) => timeline(h, 0.75, [
-    ['jacket', 13.2, 13.6, 13.3, 13.42, 0.12],
-    ['harness', 12.45, 12.8, 12.5, 12.76, 0.3, 0.7],
-    ['harness', 16.38, 16.7, 16.4, 16.56, 0.5, 0.5],
+  // three takes: three different turns of the kit (jacket and straps at other spots in their recordings)
+  rec('respawn', 'respawn', ['jacket', 'harness'], 3, (v, h) => timeline(h, 0.75, [
+    ['jacket', [13.2, 1.8, 3.6][v], [13.6, 2.2, 4.0][v], [13.3, 1.95, 3.72][v], [13.42, 2.05, 3.85][v], 0.12],
+    ['harness', [12.45, 3.68, 6.82][v], [12.8, 3.86, 7.0][v], [12.5, 3.69, 6.83][v], [12.76, 3.75, 6.9][v], 0.3, 0.7],
+    ['harness', [16.38, 9.47, 11.58][v], [16.7, 9.62, 11.75][v], [16.4, 9.48, 11.59][v], [16.56, 9.53, 11.65][v], 0.5, 0.5],
   ], { hp: 150 })),
 
   // drawing, holstering, aiming
@@ -457,6 +459,24 @@ export const FOLEY_RECIPES = [
   rec('knife:world', 'knife-world', ['anvilKnife'], 2, (v, h) => hit('anvilKnife', [9.59, 3.54][v], { len: 0.3, tau: 0.07, hp: 300, lp: 9000, win: [0.02, 0.04] })(h)),
   rec('knife:wood', 'knife-wood', ['bladeWood'], 3, (v, h) => hit('bladeWood', [3.085, 5.55, 7.0][v], { len: 0.22, tau: 0.05, hp: 120, win: [0.02, 0.04] })(h)),
   rec('knife:concrete', 'knife-concrete', ['shovelBlock'], 3, (v, h) => hit('shovelBlock', [1.615, 2.42, 4.835][v], { len: 0.24, tau: 0.05, hp: 250, rate: 1.15, win: [0.02, 0.04] })(h)),
+  // glass: the light strike of the pane, its clatter, and the snap of the hit on the same beat
+  rec('knife:glass', 'knife-glass', ['kImpGlass1', 'glassClatter', 'snapper'], 3, (v, h) => {
+    const c = [5.78, 6.74, 8.44][v];
+    const s = [1.42, 4.56, 5.91][v];
+    return timeline(h, 0.2, [
+      ['kImpGlass1', 0, 0.18, 0, 0.06, 0.004, 1, [1, 1.05, 0.95][v]],
+      ['glassClatter', c - 0.02, c + 0.16, c - 0.01, c + 0.02, 0.004, 0.8],
+      ['snapper', s - 0.02, s + 0.09, s - 0.01, s + 0.03, 0.004, 0.55],
+    ], { hp: 300 });
+  }),
+  // soft: a dull thud (the soft target) over the punch of rubber; no ring, little top
+  rec('knife:soft', 'knife-soft', ['kImpSoft1', 'tyrePunch'], 3, (v, h) => {
+    const t = [0.765, 3.5, 6.35][v];
+    return timeline(h, 0.22, [
+      ['kImpSoft1', 0, 0.18, 0, 0.05, 0.004, 1, [1, 0.94, 1.06][v]],
+      ['tyrePunch', t - 0.03, t + 0.2, t - 0.02, t + 0.04, 0.004, 0.6, [1, 0.95, 1.05][v]],
+    ], { hp: 120, lp: 5000 });
+  }),
 ];
 
 void hp1;

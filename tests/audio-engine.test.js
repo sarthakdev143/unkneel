@@ -917,8 +917,8 @@ test('wiring: a knife hit picks its sound by surface; a miss whooshes; the stab 
     return since(k);
   };
   for (const [surface, id] of [
-    ['metal_plate', 'knife:metal'], ['metal_corrugated', 'knife:metal'], ['painted_metal', 'knife:metal'], ['glass', 'knife:metal'],
-    ['wood_planks', 'knife:wood'], ['wood_crate', 'knife:wood'], ['sandbag', 'knife:wood'], ['dirt', 'knife:wood'],
+    ['metal_plate', 'knife:metal'], ['metal_corrugated', 'knife:metal'], ['painted_metal', 'knife:metal'], ['glass', 'knife:glass'],
+    ['wood_planks', 'knife:wood'], ['wood_crate', 'knife:wood'], ['sandbag', 'knife:soft'], ['dirt', 'knife:soft'],
     ['concrete', 'knife:concrete'], ['brick', 'knife:concrete'], ['plaster', 'knife:concrete'], ['tile', 'knife:concrete'],
   ]) {
     const s = strike(HIT_KIND.WORLD, surface);
@@ -1116,8 +1116,8 @@ test('mix: every impact class has its own knife sound, and every surface gets it
   // The class a knife hit is chosen by, and the sound chosen for each (a missing class would fall
   // back to stone silently, so each is named here).
   const EXPECTED = {
-    metal: 'knife:metal', glass: 'knife:metal', stone: 'knife:concrete', plaster: 'knife:concrete',
-    wood: 'knife:wood', dirt: 'knife:wood', sand: 'knife:wood', rubber: 'knife:wood', soft: 'knife:wood',
+    metal: 'knife:metal', glass: 'knife:glass', stone: 'knife:concrete', plaster: 'knife:concrete',
+    wood: 'knife:wood', dirt: 'knife:soft', sand: 'knife:soft', rubber: 'knife:soft', soft: 'knife:soft',
   };
   const classes = IMPACT_CLASSES.filter((c) => c !== 'flesh');
   assert.deepEqual(Object.keys(EXPECTED).sort(), [...classes].sort(), 'every impact class but flesh is named');
@@ -1128,7 +1128,7 @@ test('mix: every impact class has its own knife sound, and every surface gets it
     assert.ok(k.gain > 0 && k.gain <= 1 && k.rate > 0.5 && k.rate < 2, `${cls}: played as recorded or a shade off`);
   }
   for (const id of SURFACE_IDS) assert.equal(knifeImpact(id).id, EXPECTED[SURFACES[id].impact], id);
-  assert.equal(new Set(SURFACE_IDS.map((id) => knifeImpact(id).id)).size, 3, 'the catalogue uses all three');
+  assert.equal(new Set(SURFACE_IDS.map((id) => knifeImpact(id).id)).size, 5, 'the catalogue uses all five');
   assert.equal(knifeImpact('').id, 'knife:world');
   assert.equal(knifeImpact(undefined).id, 'knife:world');
 });

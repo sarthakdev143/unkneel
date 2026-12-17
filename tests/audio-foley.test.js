@@ -37,9 +37,9 @@ const FOLEY_BUDGET_ALL = 1.2 * 1024 * 1024;
 const FOLEY_BUDGET_WEBM = 560 * 1024;
 const covered = FOLEY_SCOPE.filter((id) => !(id in FOLEY_NOT_COVERED));
 
-test('foley: the scope is the 58 ids that were synthesised; each has recorded files or a stated reason, never both', () => {
-  assert.equal(FOLEY_SCOPE.length, 58);
-  assert.equal(new Set(FOLEY_SCOPE).size, 58);
+test('foley: the scope is the 60 ids the game plays (with knife:glass and knife:soft); each has recorded files or a stated reason, never both', () => {
+  assert.equal(FOLEY_SCOPE.length, 60);
+  assert.equal(new Set(FOLEY_SCOPE).size, 60);
   const ids = new Set(buildCatalogue().map((e) => e.id));
   for (const id of FOLEY_SCOPE) assert.ok(ids.has(id), `${id} is a catalogue id`);
   for (const [id, why] of Object.entries(FOLEY_NOT_COVERED)) {
@@ -106,7 +106,8 @@ test('foley: no synthesised layer: the recipes import filters only, never a gene
   // every foley recording is used, and only recordings are (the knife swing's whooshes besides)
   const used = new Set(FOLEY_RECIPES.flatMap((r) => r.sources));
   for (const key of Object.keys(FOLEY_SOURCES)) assert.ok(used.has(key), `${key} is used`);
-  for (const key of used) assert.ok(FOLEY_SOURCES[key] || ['whipWoosh', 'cableSwoosh'].includes(key), key);
+  // the world's own CC0 takes the knife reuses: the swing whooshes, and glass and soft (knife:glass, knife:soft)
+  for (const key of used) assert.ok(FOLEY_SOURCES[key] || ['whipWoosh', 'cableSwoosh', 'kImpGlass1', 'glassClatter', 'snapper', 'kImpSoft1', 'tyrePunch'].includes(key), key);
 });
 
 test('foley: within its size budget, at the foley bit rates', () => {

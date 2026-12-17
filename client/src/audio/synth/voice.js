@@ -1,6 +1,6 @@
-// The announcer's voice lines (rec-voice, 2026-12-07): the catalogue's entries for the ten ids
+// The announcer's voice lines (rec-voice, 2026-12-07): the catalogue's entries for the eight ids
 // the game speaks. The game never renders a recipe (the client holds none: a sound is its
-// recording or silence, CONTRACT 9.11), and these ten are recorded only: the table marks them
+// recording or silence, CONTRACT 9.11), and these eight are recorded only: the table marks them
 // `synth: false` (tools/sfx/voice.mjs), so without their files they are silent, never a tone.
 //
 // The render below is what the tools and the tests hear when no file is in: a quiet hush, the
@@ -9,7 +9,7 @@
 
 import { SR, makeRng, white, biquad, decay2, fadeOut, normalize, rendered } from './dsp.js';
 
-/** The announcer's ten lines, each with the seed of its hush (fixed, so every render is the same). */
+/** The announcer's eight lines, each with the seed of its hush (fixed, so every render is the same). */
 const LINES = Object.freeze([
   ['voice:streak5', 0x5ce7a1],
   ['voice:streak6', 0x5ce7a2],
@@ -19,8 +19,6 @@ const LINES = Object.freeze([
   ['voice:streak20', 0x5ce7a6],
   ['voice:one_minute', 0x5ce7a7],
   ['voice:near_victory', 0x5ce7a8],
-  ['voice:tied', 0x5ce7a9],
-  ['voice:lead_lost', 0x5ce7aa],
 ]);
 
 /**

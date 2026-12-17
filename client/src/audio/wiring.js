@@ -28,9 +28,11 @@ const BIG_MEDALS = new Set(['triple_kill', 'streak_10', 'streak_5']);
 export const KILL_STEPS = Object.freeze([0, 1, 2, 3, 4]);
 /**
  * The announcer's voice (the recorded lines, 2026-12-07): the life-streak ladder speaks at 5, 6, 7,
- * 10, 15 and 20 kills of a life, and the match's own moments speak the four lines below. Every line
+ * 10, 15 and 20 kills of a life, and the match's own moments speak the two lines below. Every line
  * is a real recorded voice (never synthesised, never a tone: without its file the line is silence),
  * and a line never sits on another: it comes a beat after the kill tone, so the two never overlap.
+ * `ANNOUNCE.TIED` and `ANNOUNCE.LEAD_LOST` have no line of their own: their lines were cut, and
+ * they keep the alert layer's stings below.
  */
 export const VOICE_STREAKS = Object.freeze({
   5: 'voice:streak5',
@@ -43,9 +45,7 @@ export const VOICE_STREAKS = Object.freeze({
 /** The match's moments the announcer speaks for, by the code the server announces. */
 export const VOICE_ANNOUNCES = Object.freeze({
   [ANNOUNCE.ONE_MINUTE]: 'voice:one_minute',
-  [ANNOUNCE.TIED]: 'voice:tied',
   [ANNOUNCE.NEAR_VICTORY]: 'voice:near_victory',
-  [ANNOUNCE.LEAD_LOST]: 'voice:lead_lost',
 });
 /** Seconds after the kill tone the announcer's line comes: the tone's tail, then the voice. */
 export const VOICE_DELAY = 0.28;
@@ -371,7 +371,7 @@ export function createWiring(deps) {
     const z = gun ? gun.z : ev.z;
     // A shell gun seats `ev.shells` shells, one insert per cycle: the def's own timing builds that
     // timeline (the same one the local path's stages follow). A magazine gun keeps its fixed one.
-    const cues = ev.empty ? h.reloadEmpty : h.reload; // MUTATION
+    const cues = h.def.reloadType === 'shell' && ev.shells > 0 ? withRecs(reloadTimeline(h.def, ev.empty, ev.shells)) : ev.empty ? h.reloadEmpty : h.reload;
     for (const c of cues) player.emit(c.rec, true, x, y, z, c.gain, 1, c.t, group, 1, -1, null);
   }
 
@@ -660,7 +660,7 @@ export function createWiring(deps) {
     // The announcer's own line for the moment. It speaks for our side's moments only: the enemy's
     // keep their sting, because a line of ours would say the wrong thing.
     const line = VOICE_ANNOUNCES[ev.code];
-    const neutral = ev.code === ANNOUNCE.ONE_MINUTE || ev.code === ANNOUNCE.TIED;
+    const neutral = ev.code === ANNOUNCE.ONE_MINUTE;
     if (line && (ours || neutral)) {
       player.flat(voice[line]);
       return;

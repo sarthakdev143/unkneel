@@ -394,6 +394,35 @@ function knifeKill(rnd) {
   ]);
 }
 
+/**
+ * The edge striking glass: a bright brittle clink that rings briefly, a few shards falling after
+ * (the fallback of the recorded knife:glass).
+ */
+function knifeGlass(rnd) {
+  const f = rr(rnd, 2600, 3200);
+  const ring = modal(Math.ceil(0.18 * SR), [[f, 0.03, 1], [f * 1.71, 0.022, 0.6], [f * 2.93, 0.014, 0.4]], SR, rnd);
+  const shards = grains(Math.ceil(0.12 * SR), rnd, 5, 0.006, 0.0008, SR, 2.2, 0.004);
+  biquad(shards, 'hp', 2500, 0.7);
+  return assemble(0.2, [
+    [click(rnd, 4200, 0.004, 1), 0, 0.9],
+    [normalize(ring, 1), 0, 0.6],
+    [normalize(shards, 1), 0.03, 0.3],
+  ]);
+}
+
+/** The blade into something soft: a dull low thud with no ring and no top (rubber, dirt, sand, fabric). */
+function knifeSoft(rnd) {
+  const f = rr(rnd, 120, 160);
+  const give = white(Math.ceil(0.03 * SR), rnd);
+  biquad(give, 'bp', 700 * jit(rnd, 0.1), 0.8);
+  decay(give, 0.008);
+  return assemble(0.24, [
+    [thud(rnd, f, 0.034, 500), 0, 1],
+    [thunk(rnd, f * 1.6, 0.02), 0, 0.5],
+    [normalize(give, 1), 0, 0.2],
+  ]);
+}
+
 /** @type {Record<string, {variants: number, peak: number, make: (rnd: () => number) => Float32Array}>} */
 const TABLE = {
   'dry:rifle': { variants: 2, peak: 0.5, make: (r) => dryFire(r, FAMILY.rifle) },
@@ -446,6 +475,9 @@ const TABLE = {
   'bolt:close': { variants: 2, peak: 0.75, make: boltClose },
   // Appended (a sound's seed is its index in this table): the knife kill's shing.
   'knife:kill': { variants: 2, peak: 0.6, make: knifeKill },
+  // Appended: the knife's glass clink and its soft thud.
+  'knife:glass': { variants: 3, peak: 0.8, make: knifeGlass },
+  'knife:soft': { variants: 3, peak: 0.7, make: knifeSoft },
 };
 
 /** @returns {Array<{id: string, cat: string, variants: number, render: (variant: number) => import('./dsp.js').Rendered}>} */
