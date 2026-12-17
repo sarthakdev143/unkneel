@@ -8,7 +8,8 @@
 // behaves like the real one, with any latency, entirely in-process.
 
 import { createEventBus, EV } from '../../../../shared/events.js';
-import { TICK_MS, DT, PHASE, SNAPSHOT_EVERY, TEAM, RESPAWN_DELAY, BUTTON, ZONE } from '../../../../shared/constants.js';
+import { TICK_MS, DT, PHASE, SNAPSHOT_EVERY, TEAM, RESPAWN_DELAY, BUTTON, ZONE, ANGLE_DECIMALS, PITCH_LIMIT } from '../../../../shared/constants.js';
+import { clamp, roundTo, wrapAngle } from '../../../../shared/math.js';
 import {
   decode, S2C, encode, C2S, cmdSlot, createSnapshotReader, writeSnapshot, encodeEvents, packPlayerState, packPublicPlayer, packProjectile, packSmoke,
   SNAPSHOT_HISTORY,
@@ -296,12 +297,17 @@ export function createMiniServer({ world, mapDef, startTime = 100000, full = fal
       for (const p of server.players.values()) {
         if (!p.hasEntity) continue;
         if (!p.human) {
+          // The script is the puppet's brain output, and the cmd is built from it exactly as
+          // server/matchPlayers.js stepBot builds a bot's: wire angle precision, the slot rule, buttons as an int.
+          const fields = { buttons: 0, yaw: 0, pitch: 0, slot: 0 };
+          if (p.script) p.script(fields, server.tick);
           const cmd = p.lastCmd;
           cmd.seq = p.state.lastSeq + 1;
-          cmd.buttons = 0;
-          cmd.slot = 0;
+          cmd.buttons = fields.buttons | 0;
+          cmd.yaw = roundTo(wrapAngle(Number.isFinite(fields.yaw) ? fields.yaw : 0), ANGLE_DECIMALS);
+          cmd.pitch = roundTo(clamp(Number.isFinite(fields.pitch) ? fields.pitch : 0, -PITCH_LIMIT, PITCH_LIMIT), ANGLE_DECIMALS);
+          cmd.slot = cmdSlot(fields.slot);
           cmd.rt = server.time;
-          if (p.script) p.script(cmd, server.tick);
           server.runCmd(p, cmd);
           continue;
         }

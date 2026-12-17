@@ -740,3 +740,39 @@ test('a coast that lands takes the server\'s fall damage in the idle step, fatal
   assert.equal(p.state.alive, true, 'and the body comes back on the clock');
   assert.equal(p.state.health, HEALTH_MAX);
 });
+
+test('a puppet\'s cmd is built exactly as the server builds a bot\'s (matchPlayers.js stepBot)', async () => {
+  const { Match } = await import('../server/match.js');
+  const settings = { mapId: mapDef.id, mode: 'tdm', scoreLimit: 100000, timeLimit: 600, botCount: 1, botDifficulty: 'regular', public: false };
+  let time = 1000;
+  const match = new Match(null, { mapDef, settings, seed: 1, startTime: time, bots: null });
+  const bot = match.addPlayer({ id: 1, name: 'Bot', team: TEAM.ALPHA, isBot: true, conn: null, loaded: true });
+  let fields = { buttons: 0, yaw: 0, pitch: 0, slot: 0 };
+  bot.brain = { think: () => fields, onEvent() {}, dispose() {} };
+  match.step((time += TICK_MS)); // LOADING -> PREROUND: the bot gets its body
+  assert.equal(bot.hasEntity, true);
+  match.phase = PHASE.LIVE;
+  match.phaseEndsAt = time + 600000;
+  match.matchEndsAt = match.phaseEndsAt;
+  // The harness on the same clock, so rt matches too.
+  const srv = createMiniServer({ world, mapDef, startTime: time });
+  srv.addPlayer(2, { name: 'Puppet', team: TEAM.BRAVO });
+  const puppet = srv.players.get(2);
+  srv.spawn(2);
+  puppet.script = (f) => Object.assign(f, fields);
+  // Brain output the wire would tidy: yaw outside (-PI, PI], pitch past the limit, a slot no cmd may ask for.
+  for (const c of [
+    { buttons: 0, yaw: 0, pitch: 0, slot: 0 },
+    { buttons: BUTTON.FIRE | BUTTON.ADS, yaw: 3.5, pitch: 2, slot: 1 },
+    { buttons: BUTTON.FORWARD, yaw: -7.1, pitch: -2, slot: 2 },
+    { buttons: BUTTON.BACKWARD, yaw: 1.23456789, pitch: -0.123456789, slot: 7 },
+    { buttons: 0, yaw: NaN, pitch: Infinity, slot: undefined },
+  ]) {
+    fields = c;
+    bot.state.lastSeq = 0;
+    puppet.state.lastSeq = 0;
+    match.step((time += TICK_MS));
+    srv.step();
+    assert.deepEqual({ ...puppet.lastCmd }, { ...bot.lastCmd }, JSON.stringify(c));
+  }
+});
