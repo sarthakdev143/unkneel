@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { MUTATIONS, resolveArgs, classifyRun } from '../tools/mutation.mjs';
 
 test('mutation anchors: each finds exactly one line and changes it', () => {
-  assert.ok(MUTATIONS.length >= 3, 'the core three (movement, weapons, hitboxes) are present');
+  assert.ok(MUTATIONS.length >= 8, 'the core three plus bomb, revive, combat and economy are present');
   for (const m of MUTATIONS) {
     const src = readFileSync(new URL(`../${m.file}`, import.meta.url), 'utf8');
     assert.equal(src.split(m.find).length - 1, 1, `${m.name}: anchor in ${m.file}`);

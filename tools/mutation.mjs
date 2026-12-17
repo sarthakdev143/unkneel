@@ -39,6 +39,55 @@ export const MUTATIONS = Object.freeze([
     replace: "zone = ZONE.TORSO;",
     tests: ['tests/sim-hitboxes.test.js'],
   },
+  {
+    name: 'bomb: plant completes in half PLANT_MS',
+    file: 'server/bomb.js',
+    find: 'if (bomb.plantMs < PLANT_MS) return;',
+    replace: 'if (bomb.plantMs < PLANT_MS * 0.5) return;',
+    tests: ['tests/server-demolition.test.js'],
+  },
+  {
+    name: 'bomb: defuse kit uses the long DEFUSE_MS',
+    file: 'server/bomb.js',
+    find: 'const need = owner.hasDefuseKit ? DEFUSE_KIT_MS : DEFUSE_MS;',
+    replace: 'const need = owner.hasDefuseKit ? DEFUSE_MS : DEFUSE_KIT_MS;',
+    tests: ['tests/server-bomb-findings.test.js'],
+  },
+  {
+    name: 'revive: bleed-out timer doubled',
+    file: 'server/revive.js',
+    find: 'victim.bleedAt = match.time + DOWNED_BLEED_MS;',
+    replace: 'victim.bleedAt = match.time + DOWNED_BLEED_MS * 2;',
+    tests: ['tests/server-revive.test.js'],
+  },
+  {
+    name: 'revive: lethal headshot drops instead of eliminating',
+    file: 'server/revive.js',
+    find: 'return zone !== ZONE.HEAD;',
+    replace: 'return true;',
+    tests: ['tests/server-revive.test.js'],
+  },
+  {
+    name: 'combat: spawn protection absorbs fall/world damage',
+    file: 'server/combat.js',
+    find: 'if (s.spawnProt > 0 && !environmental) {',
+    replace: 'if (s.spawnProt > 0) {',
+    tests: ['tests/server-scoring.test.js'],
+  },
+  {
+    name: 'economy: long loss streak pays the short bonus',
+    file: 'shared/economy.js',
+    find: 'if (s >= STREAK_LONG) return ROUND_STREAK_LONG_CREDITS;',
+    replace: 'if (s >= STREAK_LONG) return ROUND_STREAK_CREDITS;',
+    tests: ['tests/shared-economy.test.js'],
+  },
+  {
+    name: 'economy: swap ignores the credit already paid',
+    file: 'shared/economy.js',
+    find: 'const cost = price - Math.max(0, paid || 0);',
+    replace: 'const cost = price;',
+    tests: ['tests/shared-economy.test.js'],
+  },
 ]);
 
 function load(file) {
