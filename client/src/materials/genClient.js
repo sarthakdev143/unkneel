@@ -11,7 +11,7 @@
  * answer past this clock, so the clock's expiry only asks the workers for a word ({kind: 'ping'},
  * PROBE_MS) and gives up on one that cannot even answer that; any answer re-arms it.
  */
-export const ANSWER_MS = 8000;
+const ANSWER_MS = 8000;
 
 /** How long a worker has to answer the watchdog's ping before it is given up on. */
 const PROBE_MS = 1000;

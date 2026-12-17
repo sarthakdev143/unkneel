@@ -283,9 +283,9 @@ export const CAMO_FRAG_APPLY = /* glsl */ `
  * space. Palette, scale and seed stay uniforms, so every kind shares this one program. CAMO_FRAG_PARS
  * is untouched: medium and high keep the measured procedural pattern.
  */
-export const CAMO_BAKE_SIZE = 64;
+const CAMO_BAKE_SIZE = 64;
 /** Pattern units across one tile of the bake. The shader's uv scale is 1 / this. */
-export const CAMO_BAKE_SPAN = 4;
+const CAMO_BAKE_SPAN = 4;
 const CAMO_BAKE_UV = (1 / CAMO_BAKE_SPAN).toFixed(2);
 
 export const CAMO_FRAG_PARS_LOW = /* glsl */ `

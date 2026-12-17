@@ -26,7 +26,7 @@ const ROUGH_MEAN = 0.8;
  *            instead of merging into one value (graphics audit, viewmodel separation).
  * @type {Record<string, any>}
  */
-export const FINISHES = Object.freeze({
+const FINISHES = Object.freeze({
   // Phosphated / blued steel: dark, satin, wearing to bright steel on edges.
   gunmetal: { color: 0x484c52, rough: 0.4, metal: 0.75, pack: 'metal', tile: 0.2, normal: 0.7, tone: 0.3, cavity: 0.35, env: 1.35, wear: { color: 0xa9abad, rough: 0.3, metal: 1 } },
   steel_worn: { color: 0x70747a, rough: 0.36, metal: 1, pack: 'metal', tile: 0.2, normal: 0.9, tone: 0.4, cavity: 0.4, env: 1.35, wear: { color: 0xbdc0c3, rough: 0.24, metal: 1 } },

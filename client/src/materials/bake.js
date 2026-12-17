@@ -63,7 +63,7 @@ function albedoMipLevel(src, size) {
  * Sliced. The full mip chain below the base level of a tint-masked albedo.
  * @returns {Generator<void, Array<{data: Uint8Array, width: number, height: number}>>}
  */
-export function* albedoMipChain(albedo, size) {
+function* albedoMipChain(albedo, size) {
   const levels = [];
   let src = albedo;
   for (let s = size; s > 1; s >>= 1) {
@@ -82,7 +82,7 @@ export function* albedoMipChain(albedo, size) {
  * @param {Uint8ClampedArray} rgba
  * @returns {{mean: number, coverage: number}} coverage = share of the texture that takes the tint
  */
-export function albedoStats(rgba) {
+function albedoStats(rgba) {
   let sum = 0;
   let weight = 0;
   let count = 0;

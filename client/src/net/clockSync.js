@@ -35,7 +35,7 @@ const PING_SMOOTHING = 0.2;
  * one pong that came back late (a busy page or machine: hundreds of ms against a 1 ms localhost
  * link) as tens of ms of "ping" for ten seconds; the jitter still shows the spread.
  */
-export const PING_SAMPLES = 5;
+const PING_SAMPLES = 5;
 
 export function createClockSync() {
   const rtts = new Float64Array(CLOCK_WINDOW);
