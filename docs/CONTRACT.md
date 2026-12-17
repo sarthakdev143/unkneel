@@ -2421,8 +2421,9 @@ column following as sv. Rows are in the order of the Snapshot's lists.
   see the target (`canSeePlayer`, `server/pvs.js`): a living recipient from its own eye; a dead
   recipient who still has a body in a team mode from the union of its corpse's eye and every living
   teammate's eye (it spectates one of them, client-chosen); a recipient without a body (loading or
-  spectator) gets every row. Exemptions from the cull: teammates, the MOST WANTED holder, a target
-  inside the 18 m hearing radius, and a target within 150 ms of firing; a sighting lingers 180 ms.
+  spectator) gets every row. Exemptions from the cull: teammates, the MOST WANTED holder, and a target
+  whose footsteps are audible (`server/pvs.js`: on the ground, not sliding or crouched, moving faster
+  than the footstep threshold, within 8 m walking or 14 m sprinting, 3D distance); a sighting lingers 180 ms.
   The row carries no posture offset (the client derives it from flags/qPos/qAng, 5.5), so a row
   withheld by the cull withholds the client's posture step too.
 - `weapon` in `players` is what is in the hands: a gun's `WeaponDef.index`, or
@@ -5753,7 +5754,10 @@ clears the crosshair on a short landscape screen. Each card has its own hit area
 layer — the card plus 6 px on every side, at least 48 × 56 px — carrying the `weapon1` / `weapon2` /
 `weapon3` actions, so tapping a card equips that slot by the same press the Digit1/2/3 keys make;
 there is no single swap target on touch. In landscape Training the practice tally is two columns
-at the bottom between the weapon cards and the right controls, so it stays readable. `touchButtonSize`
+at the bottom between the weapon cards and the right controls, so it stays readable. On a portrait
+viewport after "Play anyway" the weapon panel and the right-edge targets are clamped inside the
+edge margin (the panel's width never exceeds the viewport less its two margins), so none runs off
+the screen. `touchButtonSize`
 is 48..88 px, default 64. At 64, round controls range
 from 36 to 84 CSS px and lean pills are 40 × 32 px; the setting scales them by size/64, but no
 touch button ever renders under 44 CSS px in either dimension (the floor wins over the scale, and

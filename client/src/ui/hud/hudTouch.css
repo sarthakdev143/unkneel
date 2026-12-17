@@ -16,11 +16,16 @@
   pointer-events: none;
 }
 /* The selector stands between the left thumb and the centre, shifted left of centre so its stack
-   (three 56 px cards) never reaches the crosshair on a short landscape screen. */
+   (three 56 px cards) never reaches the crosshair on a short landscape screen. As a left edge that
+   is 282 px (half the panel's 264, plus the 150 shift) left of centre, which a held portrait
+   screen cannot hold: after "Play anyway" at 390 x 844 the panel ran 30.6 px off the left edge
+   (and its slot targets with it). max() stops it at the edge margin instead; the width gives way
+   to the viewport only on a screen narrower than the panel plus two margins. */
 .hud-root.is-touch .hud-weapon {
-  left: 50%;
+  left: max(var(--hud-m), calc(50% - var(--hud-px) * 282));
   right: auto;
-  transform: translateX(calc(-50% - var(--hud-px) * 150));
+  transform: none;
+  width: min(calc(var(--hud-px) * 264), calc(100% - var(--hud-m) * 2));
 }
 .hud-root.is-touch .hud-weapon__card {
   min-height: 56px;
@@ -147,10 +152,15 @@
   left: 72%;
   top: 50%;
 }
+/* The right-edge targets are clamped to the viewport as well as to their percentage. Held
+   portrait (after "Play anyway", 390 px wide) the percentages put a 60 px ring 2.7 px past the
+   right edge and a 44 px one 6.4 px past, because they were drawn for a landscape screen; the
+   calc() inset (half the ring plus air, following --touch-scale up to its 82.5 px maximum) wins
+   only when the screen is narrow enough to need it. */
 .hud-touch__button--jump {
   width: 60px;
   height: 60px;
-  left: 93%;
+  left: min(93%, calc(100% - max(38px, calc(30px * var(--touch-scale, 1) + 8px))));
   top: 82%;
 }
 .hud-touch__button--crouch {
@@ -171,7 +181,8 @@
    the column into itself at the largest (88: 40x1.375 at 11% gaps overlapped). Centres are
    staggered and at least 18% of the height apart: at the largest setting a target is 55 px,
    clear of its neighbours on a 390 px-tall landscape, and clear of reload (88%, 40%) and
-   fire (84%, 64%) beside it. */
+   fire (84%, 64%) beside it. Their centres are clamped the way jump's is, the inset carrying the
+   55 px a target reaches at the largest setting. */
 .hud-touch__button--melee,
 .hud-touch__button--tactical,
 .hud-touch__button--lethal {
@@ -180,15 +191,15 @@
   scale: 1;
 }
 .hud-touch__button--melee {
-  left: 93%;
+  left: min(93%, calc(100% - 32px));
   top: 20%;
 }
 .hud-touch__button--tactical {
-  left: 96%;
+  left: min(96%, calc(100% - 32px));
   top: 38%;
 }
 .hud-touch__button--lethal {
-  left: 95%;
+  left: min(95%, calc(100% - 32px));
   top: 58%;
 }
 /* Lean pills and the top-right cluster share the equipment column's 44 px floor (critique §1.2,

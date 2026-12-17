@@ -116,15 +116,17 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
     'fire-left': ['56px', '20%', '38%'],
     fire: ['84px', '84%', '64%'],
     ads: ['60px', '72%', '50%'],
-    jump: ['60px', '93%', '82%'],
+    jump: ['60px', 'min(93%, calc(100% - max(38px, calc(30px * var(--touch-scale, 1) + 8px))))', '82%'],
     crouch: ['52px', '76%', '86%'],
     reload: ['48px', '88%', '40%'],
     // The equipment column: a 44 px floor the setting grows from (never below it at the
     // smallest size, never scaled twice), staggered so centres stay clear at the largest
-    // size on a 390 px-tall landscape (55 px targets, ≥18% of the height apart).
-    melee: ['max(44px, calc(40px * var(--touch-scale, 1)))', '93%', '20%'],
-    tactical: ['max(44px, calc(40px * var(--touch-scale, 1)))', '96%', '38%'],
-    lethal: ['max(44px, calc(40px * var(--touch-scale, 1)))', '95%', '58%'],
+    // size on a 390 px-tall landscape (55 px targets, ≥18% of the height apart). Each centre is
+    // clamped to the viewport (32 px of inset: half the 55 px a target reaches at the largest
+    // setting plus air), so a held-portrait screen cannot push one past the right edge.
+    melee: ['max(44px, calc(40px * var(--touch-scale, 1)))', 'min(93%, calc(100% - 32px))', '20%'],
+    tactical: ['max(44px, calc(40px * var(--touch-scale, 1)))', 'min(96%, calc(100% - 32px))', '38%'],
+    lethal: ['max(44px, calc(40px * var(--touch-scale, 1)))', 'min(95%, calc(100% - 32px))', '58%'],
     // Lean pills and the top-right cluster share the equipment column's 44 px floor
     // (critique §1.2/§10.3): the size setting grows them, never shrinks them under 44 px.
     'lean-left': ['max(44px, calc(40px * var(--touch-scale, 1)))', '56%', '30%'],
@@ -149,7 +151,18 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
   assert.match(touchCss, /\.hud-touch\.is-portrait-ok \.hud-touch__rotate\s*\{[^}]*display:\s*none/s, '"Play anyway" lifts the portrait cover');
   assert.match(touchCss, /border:\s*1\.5px solid rgba\(242, 243, 245, 0\.35\)/, 'button rings stay thin and faint');
   assert.match(touchCss, /\.hud-touch__button--lean-left\s*\{[^}]*border-radius:\s*999px;/s, 'lean controls are pills');
-  assert.match(touchCss, /\.hud-root\.is-touch \.hud-weapon\s*\{[^}]*left:\s*50%;/s, 'the weapon panel sits at bottom centre on touch');
+  // Portrait after "Play anyway" is 390 px wide, not the landscape the percentages were drawn
+  // for: the panel's 150 px shift off centre ran it 30.6 px past the left edge, and the 93-96%
+  // ring centres ran a 44-60 px target up to 6.4 px past the right edge (jump 2.7 px at scale 1,
+  // and 3.25 px at the 88 px maximum setting unless the inset carries the scale). Both are
+  // clamped, and the slot hit areas follow the cards (placeSlots() reads their rects), so they
+  // land inside too.
+  const weapon = touchCss.match(/\.hud-root\.is-touch \.hud-weapon\s*\{([^}]*)\}/)[1];
+  assert.match(weapon, /transform:\s*none;/, 'no fixed off-centre shift can push the panel out of a portrait viewport');
+  assert.match(weapon, /width:\s*min\(calc\(var\(--hud-px\) \* 264\), calc\(100% - var\(--hud-m\) \* 2\)\);/,
+    'the panel is never wider than the viewport less its edge margins');
+  assert.match(weapon, /left:\s*max\(var\(--hud-m\), calc\(50% - var\(--hud-px\) \* 282\)\);/,
+    '282 px is half the 264 px panel plus the 150 px shift: the left edge the landscape layout wants, floored at the edge margin');
   assert.match(touchCss, /\.hud-root\.is-touch \.hud-practice:not\(\.is-hidden\)\s*\{[^}]*left:\s*calc\(50% \+[^;]+;[^}]*grid-template-columns:\s*repeat\(2, max-content\);/s, 'the visible practice tally fits between the weapons and the right controls on landscape touch');
   assert.match(touchCss, /max-height:\s*359px\)\s*\{\s*\.hud-root\.is-touch \.hud-practice:not\(\.is-hidden\)\s*\{[^}]*grid-template-columns:\s*max-content;/s, 'on a very short landscape screen the tally stacks in one narrow column');
   const slot = rule('weapon-slot');
