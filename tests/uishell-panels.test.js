@@ -49,10 +49,8 @@ test('panelBackdrop: the pause, Settings and Controls stand on the match itself 
   for (const name of ['settings', 'controls']) assert.deepEqual(panelBackdrop(name), { scrim: false, blur: false }, `${name}: v3, under its own veil`);
   for (const name of ['loadout', 'join', 'profile', 'signin']) assert.deepEqual(panelBackdrop(name), { scrim: true, blur: true }, name);
   for (const none of [null, undefined, '']) assert.deepEqual(panelBackdrop(none), { scrim: false, blur: false }, String(none));
-  // The shell asks it for both: the scrim on every panel change, the blur with the post-match and disconnected screens.
-  const src = readFileSync(new URL('../client/src/ui/shell/index.js', import.meta.url), 'utf8');
-  assert.ok(src.includes("scrim.classList.toggle('is-active', panelBackdrop(name).scrim);"), 'the scrim follows the top panel');
-  assert.ok(src.includes("const want = panelBackdrop(top()).blur || s === 'postmatch' || s === 'disconnected';"), 'so does the blur');
+  // The shell's own use of panelBackdrop (the scrim on every panel change, the blur with the
+  // post-match and disconnected screens) is covered behaviourally in tests/uishell-wiring.test.js.
 });
 
 test('the post-match plates: victory, defeat, and the victory plate (greyed in CSS) for a draw, within the key-art budget', () => {

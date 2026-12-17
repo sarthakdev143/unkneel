@@ -31,7 +31,6 @@ import { meleeParams } from '../shared/weapons.js';
 import { traceKnife, knifeMetrics, cameraOnHit } from '../client/src/view/dev/knifeTrace.js';
 import { knifeStyle, KNIFE_NEW, newKnife, setNewKnife } from '../client/src/core/knifeStyle.js';
 import { createViewmodel } from '../client/src/view/index.js';
-import { readFileSync } from 'node:fs';
 import { ARC_FOREHAND, ARC_BACKHAND, ARC_STAB, evalArc, arcTrackTime, ARC_TAIL, ARC_WAIT } from '../client/src/view/knifeArc.js';
 import { CHAIN_WINDOW } from '../client/src/game/knifeChain.js';
 import { knifeArcEnvelope, KNIFE_ARC_CURVE, KNIFE_ARC_CURVE_OTHER } from '../client/src/game/cameraFeel.js';
@@ -73,17 +72,13 @@ test('the one knife: the style is New, always', () => {
 });
 
 test('the viewmodel brings the New knife\'s chunk in itself, at init, and says so if a knife is drawn before it is in', async () => {
-  const src = readFileSync(new URL('../client/src/view/index.js', import.meta.url), 'utf8');
-  assert.match(src, /import\('\.\/knifeArc\.js'\)/, 'a dynamic import');
-  for (const f of ['view/index.js', 'view/actions.js', 'game/meleeFeel.js', 'game/cameraFeel.js', 'core/knifeStyle.js']) {
-    assert.doesNotMatch(readFileSync(new URL(`../client/src/${f}`, import.meta.url), 'utf8'), /from '[^']*knifeArc\.js'/, `${f} never imports it statically`);
-  }
   const had = newKnife();
   setNewKnife(null);
   try {
     const vm = createViewmodel();
     const reported = [];
     vm.init({ events: { on: () => () => {} }, debug: { reportError: (s, e) => reported.push(e) } });
+    assert.equal(newKnife(), null, 'lazy: not populated before the chunk lands');
     await vm._dev.knifeReady();
     assert.ok(newKnife() && typeof newKnife().arcHeld === 'function', 'in, and handed to core/knifeStyle.js');
     assert.deepEqual(reported, []);

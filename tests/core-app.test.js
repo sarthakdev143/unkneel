@@ -1364,16 +1364,31 @@ test('coldstart: once the engine is up, each later subsystem module\'s prepare(c
   assert.equal(app.getState(), 'menu');
 });
 
-test('coldstart: the game module prepares CrazyGames\' chunk once the engine is up (only on CrazyGames), the same import its init installs', async () => {
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../client/src/game/index.js', import.meta.url), 'utf8');
-  const prep = src.slice(src.indexOf('export function prepare(ctx) {'), src.indexOf('export function createGame('));
-  assert.match(prep, /if \(ctx\?\.portal\?\.name === 'crazygames' && typeof ctx\.portal\.install === 'function'\) import\('\.\.\/platform\/crazygames\.js'\)/);
-  assert.match(src, /import\('\.\.\/platform\/crazygames\.js'\)\s*\.then\(\(mod\) => \{\s*if \(!disposed\) ctx\.portal\.install\(mod, ctx\);/);
+test('coldstart: prepare() fetches CrazyGames\' chunk once the engine is up, only on CrazyGames', async () => {
+  const { registerHooks } = await import('node:module');
   const game = await import('../client/src/game/index.js');
   assert.equal(typeof game.prepare, 'function');
-  game.prepare({});
-  game.prepare({ portal: { name: 'poki', install() {} } });
+  let loads = 0;
+  const hook = registerHooks({
+    load(url, context, nextLoad) {
+      if (url.endsWith('/platform/crazygames.js')) loads++;
+      return nextLoad(url, context);
+    },
+  });
+  try {
+    game.prepare({});
+    game.prepare({ portal: { name: 'poki', install() {} } });
+    game.prepare({ portal: { name: 'crazygames' } });
+    await settle();
+    assert.equal(loads, 0, 'no portal, another portal, or no install: the chunk is not fetched');
+    game.prepare({ portal: { name: 'crazygames', install() {} } });
+    await settle();
+    assert.equal(loads, 1, 'CrazyGames fetches its chunk ahead of init');
+    const mod = await import('../client/src/platform/crazygames.js');
+    assert.equal(typeof mod.createCrazyGames, 'function', 'the chunk that was fetched');
+  } finally {
+    hook.deregister();
+  }
 });
 
 test('coldstart: the boot gives the page a task between one subsystem\'s init and the next (the world build, downloads and worker answers run there, not after the whole boot)', async () => {
@@ -1414,10 +1429,21 @@ test('coldstart: a match load waits for fx to be set up (its init returns at onc
 });
 
 test('coldstart: the viewmodel module prepares the knife\'s chunk once the engine is up (its init imports the same module)', async () => {
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../client/src/view/index.js', import.meta.url), 'utf8');
-  const prep = src.slice(src.indexOf('export function prepare() {'), src.indexOf('export function createViewmodel('));
-  assert.match(prep, /import\('\.\/knifeArc\.js'\)/);
-  assert.match(src, /\(\) => import\('\.\/knifeArc\.js'\),/);
-  assert.doesNotMatch(src, /knifeOld/, 'the Old knife is deleted (Tier 5)');
+  const { registerHooks } = await import('node:module');
+  const view = await import('../client/src/view/index.js');
+  assert.equal(typeof view.prepare, 'function');
+  let loads = 0;
+  const hook = registerHooks({
+    load(url, context, nextLoad) {
+      if (url.endsWith('/view/knifeArc.js')) loads++;
+      return nextLoad(url, context);
+    },
+  });
+  try {
+    view.prepare();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(loads, 1, 'prepare() fetches the knife chunk');
+  } finally {
+    hook.deregister();
+  }
 });
