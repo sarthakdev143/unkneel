@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, navhome, navsettings, uxaudit, boardwidth (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, navhome, navsettings, uxaudit, boardwidth, loadoutv4 (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -243,6 +243,14 @@ jobs:
           - check: boardwidth
             group: boardwidth
             run: node tools/board-width-check.mjs --boot=3181 --out=ci-out/boardwidth --sizes=1180x700,900x600
+          # The Arsenal Board's soldier preview (1eddce0c, CONTRACT 9.12) and the board's real paths: the
+          # gun cards draw a framed soldier and not a loose gun (silhouette pixels against the plate alone),
+          # an equipment card draws the equipment, a camo try-on and a drag (motion reduced) each change
+          # pixels, and ‹ HOME cleans up with zero page errors. One command: the tool boots its own server on
+          # 3193 and its own viewer dev server on 3192, stops both; a failed check exits 1.
+          - check: loadoutv4
+            group: loadoutv4
+            run: node tools/loadout-v4-check.mjs --boot=3193 --shots=ci-out/loadoutv4 --chrome "$CHROME"
     name: browser (${{ matrix.check }})
     defaults:
       run:

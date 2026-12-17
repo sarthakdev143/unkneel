@@ -1,11 +1,12 @@
 // Real-browser check of the Loadout's Arsenal Board (CONTRACT 9.12), the way a new player meets it.
-//   node tools/loadout-v4-check.mjs --boot=3171 --viewer=http://127.0.0.1:3172 [--shots=<dir>]
+//   node tools/loadout-v4-check.mjs --boot=3171 [--viewer=http://127.0.0.1:3192] [--shots=<dir>]
 //     [--headed] [--video=<dir>] [--death] [--paths-only] [--death-only] [--hold-only] [--preround]
 //     [--preround-only] [--chrome=<chrome.exe>]
-//   node tools/loadout-v4-check.mjs --url=http://localhost:3171 --viewer=http://127.0.0.1:3172 [...]
+//   node tools/loadout-v4-check.mjs --url=http://localhost:3171 [...]
 // The old positional form (<base> <viewer> [--shots <dir>] [--chrome <path>] ...) keeps
-// working (flags win per field). --boot boots the game build (never port 3000); the viewer
-// is a Vite dev server (PORT=3172 npx vite --port 3172) for the account scene.
+// working (flags win per field). --boot boots the game build (never port 3000). The account and
+// guest scenes are the viewer, a dev-only page: without --viewer the tool starts its own Vite dev
+// server on 3192 and stops it again (report-board-check's way), so one command runs the whole check.
 // Every run is a fresh guest (a new browser context), at level 1, on a server without sign-in: what
 // the live game shows today.
 // - THE FOUR PATHS, MOUSE ONLY (real pointer clicks, nothing forced, so a veil or a canvas over a
@@ -24,6 +25,11 @@
 // - KEYS: arrows from Home to LOADOUT, arrows across the board, Enter equips, 1 / 2 / 3, Esc.
 // - PAD: the d-pad and B as core/input.js sends them (a keydown on the focused element), A as a
 //   click() on the focused button.
+// - THE SOLDIER IN THE PREVIEW (1eddce0c): a weapon card previews a soldier holding it. The stage's
+//   pixels are read against the same stage with its canvas hidden (the plate alone), so what differs
+//   is the object and not the key art: a tall figure framed inside the stage, another gun card the
+//   same soldier, an equipment card not the soldier's silhouette, a camo try-on and a drag each
+//   changing pixels (motion reduced: the spin is off, the drag still turns it).
 // - An account (the viewer's level-16 fixture): the tabs switch kits, an owned Finish is worn; a guest
 //   at level 6 (the viewer) wears Sand and opens its second loadout, as the live game's guests now can.
 // --shots writes the screenshots (1366 x 768, 1920 x 1080, 844 x 390, 390 x 844 and the states).
@@ -31,12 +37,47 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { parseFlags, flag as flagAfter } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+/** The Vite dev server the account and guest scenes need (the viewer is a dev-only page, not in the build). */
+const VIEWER_PORT = 3192;
+
+/**
+ * The tool's own Vite dev server for the viewer (report-board-check's way), on its own port and its
+ * own dependency cache, proxying the game's socket to the server this run boots (never 3000).
+ * @param {string} url the viewer's address @param {string} gameBase the game server this run uses
+ */
+function startViewer(url, gameBase) {
+  const port = new URL(url).port;
+  const vite = path.resolve(ROOT, 'node_modules/vite/bin/vite.js');
+  const gamePort = new URL(gameBase).port || '3000';
+  return spawn(process.execPath, [vite, '--port', port, '--strictPort'], {
+    cwd: ROOT,
+    stdio: 'ignore',
+    env: { ...process.env, VITE_PORT: port, PORT: gamePort },
+  });
+}
+
+/** Waits for the viewer to answer (its first compile takes a while on a runner). */
+async function waitForViewer(url, timeoutMs = 180000) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    try {
+      const res = await fetch(`${url}/dev/viewer.html`);
+      if (res.ok) return true;
+    } catch {
+      // not up yet
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return false;
+}
 
 /**
  * The tool's argv (Tier 5.6: the shared dialect; the positional pair and the space-form
@@ -81,13 +122,27 @@ if (isMain) {
   const { base: wantedBase, viewer: wantedViewer, shots, videos, chrome, headed, death, deathOnly, pathsOnly, holdOnly, preround, preroundOnly, deathTries, boot } = resolveArgs(process.argv.slice(2));
   const booted = boot !== null ? await bootToolServer({ port: boot }) : null;
   const base = (wantedBase || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3171')).replace(/\/$/, '');
-  const viewer = (wantedViewer || 'http://127.0.0.1:3172').replace(/\/$/, '');
+  let viewer = (wantedViewer || '').replace(/\/$/, '');
   const executablePath = chrome || chromePath();
   const browser = await chromium.launch({ executablePath, headless: !headed, args: glArgs() });
   const results = [];
   const counts = [];
   const check = (name, ok, detail = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // The viewer is a dev-only page (client/dev/viewer.html, not in the build): without --viewer this
+  // run starts its own Vite dev server and stops it. The paths-only runs never reach it.
+  let viewerServer = null;
+  if (!viewer && !pathsOnly && !deathOnly && !preroundOnly) {
+    viewer = `http://127.0.0.1:${VIEWER_PORT}`;
+    viewerServer = startViewer(viewer, base);
+    if (!(await waitForViewer(viewer))) {
+      console.log(`FAIL  the viewer at ${viewer} never came up`);
+      viewerServer.kill();
+      await browser.close();
+      await booted?.close?.();
+      process.exit(1);
+    }
+  }
 
   /**
    * A screen recording of a page: Chrome's own screencast (CDP) frames, timed as they came, encoded by
@@ -144,9 +199,12 @@ if (isMain) {
     };
   }
 
-  /** A fresh browser context; `video` names the recording a path makes (`rec()` starts it). */
-  async function fresh(size = [1366, 768], touch = false, video = '') {
-    const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: touch, isMobile: touch && size[0] < size[1] });
+  /**
+   * A fresh browser context; `video` names the recording a path makes (`rec()` starts it), `reduced`
+   * turns motion off (the stage's spin: a still stage stays still, so a difference is what changed).
+   */
+  async function fresh(size = [1366, 768], touch = false, video = '', reduced = false) {
+    const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: touch, isMobile: touch && size[0] < size[1], reducedMotion: reduced ? 'reduce' : 'no-preference' });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -170,8 +228,8 @@ if (isMain) {
     return { context, page, errors, close, rec, stopRec };
   }
   /** A fresh guest on Home. */
-  async function home(size = [1366, 768], touch = false, video = '') {
-    const f = await fresh(size, touch, video);
+  async function home(size = [1366, 768], touch = false, video = '', reduced = false) {
+    const f = await fresh(size, touch, video, reduced);
     await f.page.goto(`${base}/?mute=1`);
     await waitHome(f.page);
     return f;
@@ -232,6 +290,163 @@ if (isMain) {
   const shot = async (page, name) => {
     if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });
   };
+
+  // --------------------------------------------------- the stage's pixels ---
+  /** The stage's box on the page, or null before the stage is up. */
+  async function stageBox(page) {
+    const box = await page.locator('.sh-arsenal__stage').first().boundingBox().catch(() => null);
+    return box && box.width > 8 && box.height > 8 ? { x: box.x, y: box.y, width: box.width, height: box.height } : null;
+  }
+  /** The compositor's picture of a box as a base64 PNG: what the player sees (a WebGL screenshot, no GL call). */
+  const grab = async (page, box) => (await page.screenshot({ clip: box, timeout: 120000 })).toString('base64');
+  /**
+   * What the stage drew, read as pixels: the frame against the same stage with its canvas hidden (the
+   * plate alone), so the object is the difference and the key art is not. Motion is reduced, so the
+   * stage is still between the two shots (the spin is 0; the frame gate draws only when something changed).
+   */
+  async function stagePixels(page) {
+    const box = await stageBox(page);
+    const empty = { changed: 0, w: 0, h: 0, x0: 0, y0: 0, bw: 0, bh: 0, centre: 0, gw: 0, gh: 0, mask: '' };
+    if (!box) return empty;
+    const drawn = await grab(page, box);
+    const hid = await page.evaluate(() => {
+      const c = document.querySelector('.sh-loadout__canvas');
+      if (!c) return false;
+      c.style.visibility = 'hidden';
+      return true;
+    });
+    const plate = hid ? await grab(page, box) : drawn;
+    if (hid) await page.evaluate(() => { const c = document.querySelector('.sh-loadout__canvas'); if (c) c.style.visibility = ''; });
+    return pixelDiff(page, drawn, plate);
+  }
+  /** The pixels two shots of one box differ in, the box they sit in, and a 48-wide silhouette mask. */
+  function pixelDiff(page, a, b) {
+    return page.evaluate(async ([a, b]) => {
+      const load = async (s) => {
+        const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob());
+        const c = new OffscreenCanvas(bmp.width, bmp.height);
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(bmp, 0, 0);
+        return { w: bmp.width, h: bmp.height, d: g.getImageData(0, 0, bmp.width, bmp.height).data };
+      };
+      const A = await load(a);
+      const B = await load(b);
+      const w = Math.min(A.w, B.w);
+      const h = Math.min(A.h, B.h);
+      const diff = (x, y) => {
+        const i = (y * A.w + x) * 4;
+        const j = (y * B.w + x) * 4;
+        return Math.abs(A.d[i] - B.d[j]) + Math.abs(A.d[i + 1] - B.d[j + 1]) + Math.abs(A.d[i + 2] - B.d[j + 2]);
+      };
+      let changed = 0;
+      let centre = 0;
+      let x0 = w;
+      let y0 = h;
+      let x1 = -1;
+      let y1 = -1;
+      const gw = 48;
+      const gh = Math.max(1, Math.round((48 * h) / w));
+      const cells = new Uint8Array(gw * gh);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (diff(x, y) <= 24) continue;
+          changed++;
+          if (Math.abs(x - w / 2) <= w / 6) centre++;
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+          cells[Math.min(gh - 1, Math.floor((y * gh) / h)) * gw + Math.min(gw - 1, Math.floor((x * gw) / w))] = 1;
+        }
+      }
+      return {
+        changed, w, h, x0, y0,
+        bw: x1 >= 0 ? x1 - x0 + 1 : 0,
+        bh: y1 >= 0 ? y1 - y0 + 1 : 0,
+        centre: changed ? centre / changed : 0,
+        gw, gh, mask: Array.from(cells).join(''),
+      };
+    }, [a, b]);
+  }
+  /** A shot of the stage now (for a before/after comparison). */
+  const stageShot = async (page) => {
+    const box = await stageBox(page);
+    return box ? { box, png: await grab(page, box) } : null;
+  };
+  /**
+   * Waits until the stage reads as `ok` (SwiftShader links a model's programs slowly; until they are
+   * ready the canvas keeps its last frame), every 700 ms, or gives up at `ms`.
+   */
+  async function stageUntil(page, ok, ms = 60000) {
+    const end = Date.now() + ms;
+    let s = await stagePixels(page);
+    while (!ok(s) && Date.now() < end) {
+      await sleep(700);
+      s = await stagePixels(page);
+    }
+    return s;
+  }
+  /** Waits until a stage shot differs from `before` in more than `min` pixels, or gives up at `ms`. */
+  async function diffUntil(page, before, min, ms = 45000) {
+    if (!before || !before.box) return { changed: 0 };
+    const end = Date.now() + ms;
+    for (;;) {
+      const now = await grab(page, before.box);
+      const d = await pixelDiff(page, before.png, now);
+      if (d.changed > min || Date.now() >= end) return { ...d, png: now };
+      await sleep(700);
+    }
+  }
+  /** Two silhouettes' overlap: shared lit cells over every lit cell (0 = nothing alike, 1 = the same shape). */
+  function maskIoU(a, b) {
+    if (!a.mask || a.mask.length !== b.mask.length) return 1;
+    let both = 0;
+    let any = 0;
+    for (let i = 0; i < a.mask.length; i++) {
+      const on = a.mask[i] === '1';
+      const on2 = b.mask[i] === '1';
+      if (on && on2) both++;
+      if (on || on2) any++;
+    }
+    return any ? both / any : 1;
+  }
+  /**
+   * A silhouette's head-to-shoulders ratio: the widest row in its top 15% over its widest row. A figure
+   * is narrow at the head and widest at the arms (< 0.7); a round or boxy object is wide at the top too.
+   */
+  function headRatio(s) {
+    const rows = [];
+    for (let y = 0; y < s.gh; y++) {
+      let n = 0;
+      for (let x = 0; x < s.gw; x++) if (s.mask[y * s.gw + x] === '1') n++;
+      rows.push(n);
+    }
+    const first = rows.findIndex((n) => n > 0);
+    const last = rows.length - 1 - [...rows].reverse().findIndex((n) => n > 0);
+    if (first < 0 || last < first) return 1;
+    const body = rows.slice(first, last + 1);
+    const max = Math.max(...body);
+    const top = Math.max(...body.slice(0, Math.max(1, Math.round(body.length * 0.15))));
+    return max ? top / max : 1;
+  }
+  const silhouette = (s) => ({ changed: s.changed, box: [s.bw, s.bh], centre: +s.centre.toFixed(2), stage: [s.w, s.h], head: +headRatio(s).toFixed(2) });
+  /** Waits until two stage shots 900 ms apart are identical (the last compile landed and nothing moves), or gives up. */
+  async function stageRest(page, ms = 45000) {
+    const end = Date.now() + ms;
+    let a = await stageShot(page);
+    for (;;) {
+      await sleep(900);
+      if (!a) {
+        if (Date.now() >= end) return { changed: -1, box: null, png: '' };
+        a = await stageShot(page);
+        continue;
+      }
+      const b = await grab(page, a.box);
+      const d = await pixelDiff(page, a.png, b);
+      if (d.changed === 0 || Date.now() >= end) return { ...d, box: a.box, png: b };
+      a = { box: a.box, png: b };
+    }
+  }
 
   // ------------------------------------------------ THE FOUR PATHS (mouse) ---
   // Each from where the player stands to the Longbow equipped: at most 2 clicks, and each door a visible
@@ -769,6 +984,78 @@ if (isMain) {
     await close();
   }
 
+  // ------------------------------------------- the soldier in the preview ---
+  // 1eddce0c: a weapon's card previews a soldier holding it. What the stage drew is read as pixels
+  // against the same stage with its canvas hidden (the plate alone), so the object is the difference.
+  // Motion is reduced: the stage's spin is off and its frame gate draws only when something changed,
+  // so a still stage stays still (checked) and every difference below is the thing that changed.
+  {
+    const { page, errors, close } = await home([1366, 768], false, '', true);
+    const still = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+    check('Soldier preview: motion is reduced for this run (the stage spins not)', still, String(still));
+    await clickAt(page, '.sh-home__tile--loadout');
+    await page.waitForSelector('.sh-loadout__canvas', { state: 'attached', timeout: 30000 }).catch(() => {});
+    await sleep(1200);
+    const gun = await stageUntil(page, (s) => s.changed > 500, 60000);
+    const figure = gun.changed > 500 && gun.bh > gun.bw * 1.25 && gun.centre > 0.55 && headRatio(gun) < 0.72;
+    check('Soldier preview: the gun card draws a soldier, not a loose gun (a tall figure, narrow at the head, on the stage)', figure, JSON.stringify(silhouette(gun)));
+    const inset = gun.x0 > 1 && gun.y0 > 1 && gun.x0 + gun.bw < gun.w - 1 && gun.y0 + gun.bh < gun.h - 1;
+    check('Soldier preview: the soldier is framed inside the stage (a margin on every side, nothing cut)', inset, JSON.stringify({ box: [gun.x0, gun.y0, gun.bw, gun.bh], stage: [gun.w, gun.h] }));
+    await shot(page, 'loadout-soldier-1366x768');
+
+    // Another gun card: the same soldier, holding that gun.
+    const beforeGun = await stageShot(page);
+    await page.hover('.sh-card[data-id="longbow"]');
+    const gun2 = await diffUntil(page, beforeGun, 100, 30000);
+    const shape2 = await stagePixels(page);
+    check('Soldier preview: another gun card shows the same soldier holding it (the Longbow)', (await text(page, '.sh-arsenal__name')) === 'Longbow .338' && gun2.changed > 100 && shape2.bh > shape2.bw * 1.25 && headRatio(shape2) < 0.72, JSON.stringify({ name: await text(page, '.sh-arsenal__name'), moved: gun2.changed, ...silhouette(shape2) }));
+
+    // An equipment card: the equipment, not the soldier.
+    const beforeGear = await stageShot(page);
+    await page.hover('.sh-card[data-id="flash"]');
+    const gearMoved = await diffUntil(page, beforeGear, 100, 30000);
+    const gear = await stagePixels(page);
+    const gearName = await text(page, '.sh-arsenal__name');
+    const isGear = await page.evaluate(() => document.querySelector('.sh-arsenal__info')?.classList.contains('is-gear') === true);
+    const iou = maskIoU(gun, gear);
+    check('Soldier preview: an equipment card shows the equipment, not the soldier (the Flashbang, a different silhouette)', gearName === 'Flashbang' && isGear && gearMoved.changed > 100 && gear.changed > 200 && iou < 0.5, JSON.stringify({ name: gearName, gearLine: isGear, moved: gearMoved.changed, overlap: +iou.toFixed(2), ...silhouette(gear) }));
+    await shot(page, 'loadout-soldier-gear-1366x768');
+
+    // Back to a gun: the soldier again; then the stage at rest (the control for the two checks after it).
+    await page.hover('.sh-card[data-id="longbow"]');
+    await stageUntil(page, (s) => s.changed > 500, 60000);
+    await clickAt(page, '.sh-arsenal__browse');
+    const rest = await stageRest(page);
+    check('Soldier preview: with motion reduced the stage stands still (two frames, nothing changed)', rest.changed === 0, `${rest.changed} px changed`);
+
+    // A finish tried on: the gun in the soldier's hands re-compiles in that camo.
+    await clickAt(page, '.sh-sw[data-id="cobalt"]');
+    const camo = await diffUntil(page, { box: rest.box, png: rest.png }, 150, 45000);
+    const finish = await page.evaluate(() => document.querySelector('.sh-arsenal__hero')?.dataset.finish || '');
+    check('Soldier preview: trying a finish on changes the pixels (the gun re-compiled in Cobalt)', finish === 'cobalt' && camo.changed > 150, JSON.stringify({ finish, changed: camo.changed }));
+
+    // A drag turns the soldier even with the spin off.
+    const beforeDrag = await stageShot(page);
+    const mid = { x: beforeDrag.box.x + beforeDrag.box.width / 2, y: beforeDrag.box.y + beforeDrag.box.height / 2 };
+    await page.mouse.move(mid.x, mid.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) {
+      await page.mouse.move(mid.x + i * 12, mid.y);
+      await sleep(30);
+    }
+    await page.mouse.up();
+    const turned = await diffUntil(page, beforeDrag, 150, 45000);
+    check('Soldier preview: dragging the stage turns the soldier (reduced motion: the drag still turns it)', turned.changed > 150, JSON.stringify({ changed: turned.changed }));
+
+    // Back to Home: the board and its stage go.
+    await clickAt(page, '.sh-arsenal__back');
+    await sleep(1000);
+    const left = await page.evaluate(() => ({ canvases: document.querySelectorAll('.sh-loadout canvas').length, home: !!document.querySelector('.sh-home') }));
+    check('Soldier preview: ‹ HOME closes the board and its stage goes with it', (await panel(page)) === null && left.canvases === 0 && left.home, JSON.stringify(left));
+    check('Soldier preview: no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await close();
+  }
+
   // ------------------------------------------------------------------- KEYS ---
   {
     const { page, errors, close } = await home();
@@ -929,6 +1216,7 @@ if (isMain) {
   console.log(results.join('\n'));
   console.log(`\nCLICKS\n${counts.join('\n')}`);
   await browser.close();
+  viewerServer?.kill();
   await booted?.close?.();
   process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);
 }
