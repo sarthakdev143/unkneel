@@ -28,6 +28,9 @@
 // software WebGL's slow frames harmless, and only the frame-cost comparison is reported there instead of failed.
 //   npx vite build && node tools/killcam-check.mjs [--port 3173] [--dist dist] [--quality low] [--shots <dir>]
 //        [--only gun,knife,...,potm] [--view 1280x720] [--video <file.mp4>] [--headed] [--seed <n>]
+// Software WebGL is bounded so a wedged page cannot sit until the job's timeout: a page call (STEP_MS), a picture
+// (SHOT_MS x SHOT_TRIES, never a verdict), the whole run (RUN_MS, checked every frame in step(), exit non-zero),
+// and the browser's close.
 // The server's rooms draw with a seeded dice (--seed <n>, the server's own dice without it): the same match
 // is staged every time, so two builds are compared on the same clip and a run repeats for the same pictures.
 import { bootToolServer } from './lib/bootServer.mjs';
@@ -57,6 +60,25 @@ const VIDEO = flag(process.argv, 'video', '');
 const AUDIO = !!VIDEO && !process.argv.includes('--no-audio');
 /** Software WebGL (CI's SwiftShader): frame costs are a runner's, not a player's. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+/**
+ * The bounds that end a run that would otherwise never end (a wedged page, a runaway frame, a compositor that
+ * never returns), so the leg fails with a reason instead of sitting until the job's timeout.
+ *  - a page call: one stepped frame (a software frame takes seconds; the pixel probe draws the frame twice and
+ *    reads the whole buffer), and the audio capture's frame;
+ *  - a screenshot: evidence for the eye, never a verdict, so a slow one is said and the run goes on. Software
+ *    compositing of one picture used to be given 240 s twice (~25 shots: an hour and a half of the run's own
+ *    budget for pictures nothing is checked against); one try of 30 s is enough for a frame that is drawn at all;
+ *  - the run: the killcam leg is near half an hour in software WebGL (ci.yml, 821x462, six deaths: ~2,000-2,600
+ *    stepped frames), so 35 min leaves a healthy slow run its room and still ends a hung one long before the
+ *    job's 90-minute timeout, with time to write the report and close. A GPU run is a few minutes, so 60 min is
+ *    many times a healthy one and still inside that job's 90-minute timeout (the GPU legs are local, not CI).
+ */
+const STEP_MS = SOFTWARE ? 60000 : 240000;
+const SHOT_MS = SOFTWARE ? 30000 : 60000;
+const SHOT_TRIES = SOFTWARE ? 1 : 2;
+const RUN_MS = (SOFTWARE ? 35 : 60) * 60000;
+/** When this run began: the run bound is measured from here (step() checks it). */
+const RUN_START = Date.now();
 const imp = (p) => import(pathToFileURL(resolve(ROOT, p)).href);
 const { startServer } = await imp('server/index.js');
 const { setServerClock } = await imp('server/clock.js');
@@ -349,30 +371,51 @@ function hold() {
 }
 const holdTimer = setInterval(hold, 250);
 
+/**
+ * A page call with a bound: a page that never answers fails the run with the call's name, instead of hanging it.
+ * @param {number} ms the longest it may take
+ * @param {string} what the call, for the failure's line
+ * @param {() => Promise<any>} fn the call
+ */
+async function within(ms, what, fn) {
+  let timer;
+  const guard = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} did not answer within ${Math.round(ms / 1000)} s${SOFTWARE ? ' (software WebGL: a wedged page or a frame that never finished)' : ''}`)), ms);
+  });
+  try {
+    return await Promise.race([fn(), guard]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 /** One frame (or n) of both: the server ticks to the new time, its frames reach the page, the page draws. */
 async function step(page, n = 1) {
   let last = null;
   for (let i = 0; i < n; i++) {
+    // The run's own bound (elapsed, not a timer: every frame passes here): a run that is past it ends now, and
+    // the throw reaches the report and the cleanup below (exit non-zero), rather than the job's timeout.
+    const ran = Date.now() - RUN_START;
+    if (ran > RUN_MS) throw new Error(`the run passed its ${Math.round(RUN_MS / 60000)}-minute bound (${(ran / 60000).toFixed(1)} min, software WebGL ${SOFTWARE}, at vt ${Math.round(vt)} ms)`);
     vt += DT;
     hold();
     server.rooms.pump();
     await sleep(2);
-    last = await page.evaluate(([dt]) => window.__step(1, dt), [DT]);
+    last = await within(STEP_MS, 'a stepped frame', () => page.evaluate(([dt]) => window.__step(1, dt), [DT]));
     // The audio capture's clock is in seconds (the OfflineAudioContext's); DT is the step's milliseconds.
-    if (audioOn) await page.evaluate(([dt]) => window.__audioAdvance(dt), [DT / 1000]);
+    if (audioOn) await within(STEP_MS, 'the clip\'s audio frame', () => page.evaluate(([dt]) => window.__audioAdvance(dt), [DT / 1000]));
   }
   return last;
 }
 /**
  * A beat's screenshot: evidence for the eye, never a verdict (the pixel checks read the GL buffer themselves).
- * Software WebGL (CI) can take a minute to composite a frame: a generous timeout, tried twice, and a second
- * failure is reported without stopping the run.
+ * Software WebGL (CI) can take a minute to composite a frame: one try of SHOT_MS there (a picture nothing is
+ * checked against is not worth the run's time), twice on a GPU; a failure is reported without stopping the run.
  */
 async function shot(page, name) {
   const path = join(SHOTS, `${name}.png`);
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  for (let attempt = 1; attempt <= SHOT_TRIES; attempt++) {
     try {
-      await page.screenshot({ path, timeout: SOFTWARE ? 240000 : 60000 });
+      await page.screenshot({ path, timeout: SHOT_MS });
       return true;
     } catch (err) {
       console.log(`INFO screenshot ${name}, try ${attempt}: ${String(err.message || err).split('\n')[0]}`);
@@ -650,7 +693,7 @@ async function followDeath(page, name, { expectKillcam = true, onLead = null, fr
         shotTaken.moment = true;
         await shot(page, `${name}-4-moment`);
       }
-      rec.pixels = await page.evaluate(PIXELS);
+      rec.pixels = await within(STEP_MS, 'the pixel probe', () => page.evaluate(PIXELS));
     }
     if (!shotTaken.back && rec.firstReplay > 0 && f.mode === 'death') {
       shotTaken.back = true;
@@ -1221,7 +1264,7 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
         }, victimId);
         rec.words = await page.evaluate(() => [...(window.__unkneel.ctx.game.getReplay()?.words || [])]);
       }
-      if (held && r.progress >= 0.98) rec.pixels = await page.evaluate(PIXELS, rec.victim);
+      if (held && r.progress >= 0.98) rec.pixels = await within(STEP_MS, 'the pixel probe', () => page.evaluate(PIXELS, rec.victim));
     }
     if (f.app === 'postmatch' && rec.postmatch < 0) rec.postmatch = t;
     if (rec.postmatch > 0 && t - rec.postmatch > (film ? 1.6 : 1.2)) {
@@ -1527,7 +1570,9 @@ try {
 } finally {
   writeFileSync(join(SHOTS, `report-${QUALITY}${VIDEO ? '-video' : ''}.json`), JSON.stringify(report, null, 1));
   clearInterval(holdTimer);
-  await browser.close();
+  // A software browser can hang on close (a wedged renderer process): the verdict is already written, so the
+  // close is bounded and the exit follows rather than the job's timeout.
+  await Promise.race([browser.close().catch((err) => console.log(`INFO browser close: ${String(err.message || err).split('\n')[0]}`)), sleep(30000)]);
   stepped = false;
   await server.close?.();
   rmSync(dataDir, { recursive: true, force: true });
