@@ -202,6 +202,19 @@
   left: min(95%, calc(100% - 32px));
   top: 58%;
 }
+/* Held portrait (after "Play anyway", 390 x 844) the right-edge clamp above pulls tactical's
+   centre in from 96% to 100% - 32px (91.8% in the rule): 14.8 px from reload's 88%, with their
+   38% and 40% tops 16.9 px apart, so the two rings came to 22.4 px between centres against 46 px
+   of radii at the default 64 setting (60.5 px at the largest). The column keeps its 20/38/58%
+   stagger; reload takes the midpoint of the band between melee and tactical, 29%, 77.4 px from
+   each at 844 tall (16.9 px of air at the largest setting, 31.4 px at the default) in the same
+   right-hand column. The pitch is a share of the height, so it holds on any portrait screen;
+   only a 320 x 568 portrait at the largest setting runs the rings 9 px into melee. */
+@media (orientation: portrait) {
+  .hud-touch__button--reload {
+    top: 29%;
+  }
+}
 /* Lean pills and the top-right cluster share the equipment column's 44 px floor (critique §1.2,
    §10.3): `--touch-scale` may only grow them past it, never shrink a survival verb under it.
    Centres sit 50 px apart so two 44 px rings (55 px at the largest setting would touch at 50 px

@@ -9,6 +9,15 @@ import { BUTTON } from '../shared/constants.js';
 
 const touchCss = readFileSync(new URL('../client/src/ui/hud/hudTouch.css', import.meta.url), 'utf8');
 const mobileCss = readFileSync(new URL('../client/src/ui/shell/mobile.css', import.meta.url), 'utf8');
+// The touch sheet split at its media queries (one nesting level is all it uses): `baseCss` is what
+// a landscape screen gets, `portraitCss` the rules inside an orientation: portrait block, and
+// `heldCss` both, portrait last, as a held-portrait screen resolves them.
+const MEDIA = /@media([^{]*)\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/g;
+const mediaBlocks = [...touchCss.matchAll(MEDIA)].map(([, condition, body]) => ({ condition: condition.trim(), body }));
+const baseCss = touchCss.replace(MEDIA, '');
+const portraitCss = mediaBlocks.filter((block) => /orientation:\s*portrait/.test(block.condition))
+  .map((block) => block.body).join('\n');
+const heldCss = `${baseCss}\n${portraitCss}`;
 
 function all(node, predicate, out = []) {
   if (predicate(node)) out.push(node);
@@ -64,11 +73,11 @@ function buttonFor(buttons, action, position) {
     (!position || button.classList.contains(`hud-touch__button--${position}`)));
 }
 
-function rule(name) {
+function rule(name, css = baseCss) {
   // Every rule whose selector list names this button exactly (the equipment column shares
   // one size rule, then each button has its own placement rule): merge them in source order.
   const want = `.hud-touch__button--${name}`;
-  const mine = [...touchCss.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+  const mine = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter(([, selector]) => selector.split(',').some((part) => part.trim().endsWith(want)));
   assert.ok(mine.length, `missing touch layout rule for ${name}`);
   const out = {};
@@ -77,6 +86,64 @@ function rule(name) {
   }
   return out;
 }
+
+/** Split `text` at the characters in `ops` that sit at parenthesis depth 0, keeping each operator. */
+function cssTerms(text, ops) {
+  const out = [];
+  let depth = 0;
+  let start = 0;
+  let op = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    else if (depth === 0 && ops.includes(ch)) {
+      out.push({ op, text: text.slice(start, i).trim() });
+      op = ch;
+      start = i + 1;
+    }
+  }
+  out.push({ op, text: text.slice(start).trim() });
+  return out;
+}
+
+/**
+ * One CSS length from the sheet evaluated at a viewport (`total` px along its axis) and a size
+ * setting's `--touch-scale`: px and %, min()/max(), and calc() over +, - and * with
+ * `var(--touch-scale, 1)`. Only the forms the sheet writes are understood; anything else throws,
+ * so a new form cannot pass the geometry test silently.
+ */
+function cssPx(value, total, scale) {
+  const v = value.trim();
+  const number = (text) => (/^var\(--touch-scale,\s*1\)$/.test(text) ? scale : cssPx(text, total, scale));
+  const fn = v.match(/^(min|max)\((.*)\)$/);
+  if (fn) return Math[fn[1]](...cssTerms(fn[2], ',').map((term) => cssPx(term.text, total, scale)));
+  const calc = v.match(/^calc\((.*)\)$/);
+  if (calc) {
+    let sum = 0;
+    for (const term of cssTerms(calc[1], '+-')) {
+      sum += (term.op === '-' ? -1 : 1) * cssTerms(term.text, '*').reduce((acc, t) => acc * number(t.text), 1);
+    }
+    return sum;
+  }
+  const percent = v.match(/^(-?[\d.]+)%$/);
+  if (percent) return (Number(percent[1]) / 100) * total;
+  const px = v.match(/^(-?[\d.]+)px$/);
+  if (px) return Number(px[1]);
+  throw new Error(`hudTouch.css length not understood by the geometry test: ${value}`);
+}
+
+/** A touch target's centre and radii where the sheet places it, at a viewport and size setting. */
+function placed(name, { w, h, scale }, css = baseCss) {
+  const spec = rule(name, css);
+  // A rule that spells `scale: 1` draws at its width; every other button carries the base
+  // `scale: var(--touch-scale)`.
+  const own = spec.scale === '1' ? 1 : scale;
+  const diameter = cssPx(spec.width, w, scale) * own;
+  return { x: cssPx(spec.left, w, scale), y: cssPx(spec.top, h, scale), diameter, radius: diameter / 2 };
+}
+
+const centreGap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 test('mobile touch controls use icon buttons, two FIRE targets, and one hit area per weapon card', () => {
   const h = setup();
@@ -171,6 +238,43 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
   assert.equal(slot.background, 'transparent', 'the hit area draws nothing: the card under it carries the weapon');
   assert.equal(slot.border, '0');
   assert.ok(slot.width !== '200px' && slot.height !== '160px', 'the slot targets are sized to their cards by placeSlots(), not a fixed box');
+});
+
+test('portrait after "Play anyway": reload clears every right-side target, and landscape keeps its anchors', () => {
+  // Geometry from the sheet's own values. Held portrait at 390 x 844 the right-edge clamp puts
+  // tactical's centre at 100% - 32 px (91.8%) against reload's 88%, and their 38% and 40% tops
+  // are 17 px apart: before the portrait rule the centres were 22.4 px apart against 46 px of
+  // radii at the game's 64 px default (43 px at the 56 px setting the harness uses), a 20-24 px
+  // overlap. Landscape was clear (68 px against 43 px) and must stay as it was.
+  const held = { w: 390, h: 844 };
+  const landscape = { w: 844, h: 390 };
+  const rightSide = ['melee', 'tactical', 'lethal', 'ads', 'fire', 'jump', 'crouch', 'lean-right', 'lean-left'];
+  // The fix is one anchor in a portrait block: reload moves up between melee and tactical, and no
+  // target is shrunk to make room.
+  assert.deepEqual(Object.keys(rule('reload', portraitCss)), ['top'], 'portrait moves reload; it does not resize it');
+  assert.equal(rule('reload', portraitCss).top, '29%', 'reload takes the midpoint of melee (20%) and tactical (38%)');
+  assert.equal(rule('reload').top, '40%', 'landscape keeps the 40% anchor QA passed');
+  for (const size of [48, 56, 64, 88]) {
+    const scale = size / 64;
+    // Landscape: the base anchors alone, without the portrait rule, stay clear at 844 x 390.
+    for (const name of ['melee', 'tactical', 'lethal', 'ads', 'fire']) {
+      const reload = placed('reload', { ...landscape, scale });
+      const other = placed(name, { ...landscape, scale });
+      const air = centreGap(reload, other) - reload.radius - other.radius;
+      assert.ok(air >= 0, `landscape at ${size} px: reload clears ${name} (air ${air.toFixed(1)} px)`);
+    }
+    // Portrait: the base sheet plus the portrait block, as the browser resolves it.
+    const reload = placed('reload', { ...held, scale }, heldCss);
+    assert.ok(reload.x >= held.w * 0.8, 'reload stays in the right-hand cluster');
+    for (const name of rightSide) {
+      const other = placed(name, { ...held, scale }, heldCss);
+      const gap = centreGap(reload, other);
+      const radii = reload.radius + other.radius;
+      assert.ok(gap >= radii, `portrait at ${size} px: reload clears ${name} (centres ${gap.toFixed(1)} px against ${radii.toFixed(1)} px of radii)`);
+    }
+    const floor = Math.min(...['melee', 'tactical', 'lethal'].map((name) => placed(name, { ...held, scale }, heldCss).diameter));
+    assert.ok(floor >= 44, `the equipment column keeps its 44 px floor at ${size} px (smallest ${floor} px)`);
+  }
 });
 
 test('simultaneous FIRE buttons release independently and either FIRE drag still looks', () => {
