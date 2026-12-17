@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { PHASE } from '../shared/constants.js';
 import { chromePath, glArgs } from './lib/chrome.mjs';
-import { BUY_SLOTS, CREDIT_CAP, START_CREDITS, priceOf } from '../shared/economy.js';
+import { BUY_SLOTS, CREDIT_CAP, START_CREDITS, PRICES, priceOf } from '../shared/economy.js';
 import { flag } from './lib/argv.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3175));
@@ -86,7 +86,7 @@ const clientLedgerAt = async (credits) => {
 };
 /** The balance the board shows, once it is the server's balance. */
 const boardAmountAt = async (credits) => {
-  const shown = await until(() => page.evaluate((c) => document.querySelector('.sh-buy__amount')?.textContent?.trim() === `$ ${c}`, credits), 20000);
+  const shown = await until(() => page.evaluate((c) => document.querySelector('.sh-buy__amount')?.textContent?.trim() === `${c} Scrap`, credits), 20000);
   return { shown, amount: (await page.textContent('.sh-buy__amount').catch(() => '')) || '' };
 };
 /** Open the board with the kit key if it isn't active. A closing panel's rows linger during its fade. */
@@ -107,6 +107,24 @@ const board = () => page.evaluate(() => ({
     disabled: !!el.disabled,
   })),
 }));
+/** A row's two lines: the live cost and the muted full-price line under it. */
+const rowLines = (id) => page.evaluate((rowId) => {
+  const el = document.querySelector(`.sh-buy__item[data-id="${rowId}"]`);
+  return {
+    found: !!el,
+    cost: el?.querySelector('.sh-buy__cost')?.textContent?.trim() || '',
+    price: el?.querySelector('.sh-buy__price')?.textContent?.trim() || '',
+    mine: !!el && el.classList.contains('is-mine'),
+  };
+}, id);
+/** A row's two lines, once the board shows them (the economy message is in flight until it is). */
+const rowLinesAt = async (id, cost, price) => {
+  const shown = await until(async () => {
+    const row = await rowLines(id);
+    return row.found && row.cost === cost && row.price === price;
+  }, 20000);
+  return { shown, row: await rowLines(id) };
+};
 
 // The buy phase is the pre-round, and the pre-round is ten seconds long. This script owns the
 // server, so it holds the pre-round open (the same way a clock is pushed back) and lets it go when
@@ -167,13 +185,16 @@ try {
     const price = priceOf(slot, item);
     if (price < 0) return true;
     const cost = price - (led.paid[slot] || 0);
-    return row.cost !== (cost < 0 ? `+$ ${-cost}` : `$ ${cost}`);
+    return row.cost !== (cost < 0 ? `+${-cost} Scrap` : `${cost} Scrap`);
   });
   check('the board shows the true cost of every row', b.rows.length > 0 && wrong.length === 0,
     wrong.length ? wrong.map((r) => `${r.id} shows "${r.cost}"`).join(', ') : `${b.rows.length} rows`);
 
   // --------------------------------------------------- a purchase ----
   await ensureBoard();
+  const smokePlain = await rowLinesAt('buy-tactical-smoke', `${PRICES.smoke} Scrap`, '');
+  check('a plain full-price row carries no secondary price line', smokePlain.shown && !smokePlain.row.mine,
+    `${smokePlain.row.cost} / "${smokePlain.row.price}"`);
   await page.click('.sh-buy__item[data-id="buy-tactical-smoke"]');
   const bought = await until(() => human().credits === START_CREDITS - 300, 20000);
   const toldBuy = await clientLedgerAt(START_CREDITS - 300);
@@ -184,11 +205,17 @@ try {
   check('what was paid for the slot is remembered', hp.paid.tactical === 300 && led.paid.tactical === 300);
   b = await board();
   const shownBuy = await boardAmountAt(START_CREDITS - 300);
-  check('the board shows the balance the server sent', shownBuy.shown && shownBuy.amount.trim() === `$ ${START_CREDITS - 300}`, shownBuy.amount.trim());
+  check('the board shows the balance the server sent', shownBuy.shown && shownBuy.amount.trim() === `${START_CREDITS - 300} Scrap`, shownBuy.amount.trim());
+  const smokeCarried = await rowLinesAt('buy-tactical-smoke', 'CARRIED', `Full price ${PRICES.smoke} Scrap`);
+  check('a carried purchase says CARRIED and names its full price', smokeCarried.shown && smokeCarried.row.mine,
+    `${smokeCarried.row.cost} / ${smokeCarried.row.price}`);
+  const flashRefund = await rowLinesAt('buy-tactical-flash', `+${PRICES.smoke - PRICES.flash} Scrap`, `Full price ${PRICES.flash} Scrap`);
+  check('a refund row names the full price of the item it buys', flashRefund.shown,
+    `${flashRefund.row.cost} / ${flashRefund.row.price}`);
 
   // --------------------------------------------------- the refund ----
   const flashCost = (await page.textContent('.sh-buy__item[data-id="buy-tactical-flash"] .sh-buy__cost').catch(() => '')) || '';
-  check('a cheaper swap says what it refunds', flashCost.trim() === '+$ 50', flashCost.trim());
+  check('a cheaper swap says what it refunds', flashCost.trim() === '+50 Scrap', flashCost.trim());
   await ensureBoard();
   await page.click('.sh-buy__item[data-id="buy-tactical-flash"]');
   const refunded = await until(() => human().credits === START_CREDITS - 250, 20000);
@@ -198,6 +225,9 @@ try {
   check('a cheaper swap refunds the difference', refunded && toldRefund.told && led.credits === START_CREDITS - 250 && hp.room.loadout.tactical === 'flash',
     `client ${led && led.credits}, server ${hp.credits}`);
   check('the refund leaves the kit the player chose', hp.paid.tactical === 250);
+  const flashCarried = await rowLinesAt('buy-tactical-flash', 'CARRIED', `Full price ${PRICES.flash} Scrap`);
+  check('the swapped-in item is carried and names its full price', flashCarried.shown && flashCarried.row.mine,
+    `${flashCarried.row.cost} / ${flashCarried.row.price}`);
 
   // -------------------------------------------- what cannot be bought ----
   await page.evaluate(() => {
@@ -215,7 +245,7 @@ try {
     const el = document.querySelector('.sh-buy__item[data-id="buy-primary-vesper"]');
     return { disabled: !!(el && el.disabled), poor: !!(el && el.classList.contains('is-poor')), cost: el?.querySelector('.sh-buy__cost')?.textContent?.trim() || '' };
   });
-  check('an item the player cannot afford cannot be pressed', poor.disabled && poor.poor && poor.cost === '$ 1600', JSON.stringify(poor));
+  check('an item the player cannot afford cannot be pressed', poor.disabled && poor.poor && poor.cost === '1600 Scrap', JSON.stringify(poor));
 
   // ------------------------------------------- the Arsenal is refused ----
   const primaryBefore = human().room.loadout.primary;
@@ -303,7 +333,13 @@ try {
   led = await clientLedger();
   hp = human();
   const vesperCost = (await page.textContent('.sh-buy__item[data-id="buy-primary-vesper"] .sh-buy__cost').catch(() => '')) || '';
-  check('the board shows the full price of a primary again', vesperCost.trim() === '$ 1600', vesperCost.trim());
+  check('the board shows the full price of a primary again', vesperCost.trim() === '1600 Scrap', vesperCost.trim());
+  const vesperPlain = await rowLinesAt('buy-primary-vesper', `${PRICES.vesper} Scrap`, '');
+  check('an unowned primary at full price carries no secondary price line', vesperPlain.shown && !vesperPlain.row.mine,
+    `${vesperPlain.row.cost} / "${vesperPlain.row.price}"`);
+  const kitPlain = await rowLinesAt('buy-utility-defusekit', `${PRICES.defusekit} Scrap`, '');
+  check('an unowned defuse kit shows its full price and no secondary line', kitPlain.shown && !kitPlain.row.mine,
+    `${kitPlain.row.cost} / "${kitPlain.row.price}"`);
   const beforePrimary = hp.credits;
   await page.click('.sh-buy__item[data-id="buy-primary-vesper"]');
   const boughtPrimary = await until(() => human().room.loadout.primary === 'vesper', 20000);
@@ -313,7 +349,42 @@ try {
   check('a primary can be bought in the buy phase', boughtPrimary && toldPrimary.told && hp.credits === beforePrimary - 1600 && hp.paid.primary === 1600,
     `kit ${hp.room.loadout.primary}, credits ${hp.credits}`);
   const shownPrimary = await boardAmountAt(beforePrimary - 1600);
-  check('the board shows the balance after the purchase', shownPrimary.shown && shownPrimary.amount.trim() === `$ ${beforePrimary - 1600}`, shownPrimary.amount.trim());
+  check('the board shows the balance after the purchase', shownPrimary.shown && shownPrimary.amount.trim() === `${beforePrimary - 1600} Scrap`, shownPrimary.amount.trim());
+  const vesperCarried = await rowLinesAt('buy-primary-vesper', 'CARRIED', `Full price ${PRICES.vesper} Scrap`);
+  check('the bought primary is carried and names its full price', vesperCarried.shown && vesperCarried.row.mine,
+    `${vesperCarried.row.cost} / ${vesperCarried.row.price}`);
+  const wardenSwap = await rowLinesAt('buy-primary-warden', `${PRICES.warden - PRICES.vesper} Scrap`, `Full price ${PRICES.warden} Scrap`);
+  check('a dearer swap names the full price of the new gun', wardenSwap.shown,
+    `${wardenSwap.row.cost} / ${wardenSwap.row.price}`);
+
+  // ------------------------------------------- a dearer swap, then a refund ----
+  await ensureBoard();
+  await page.click('.sh-buy__item[data-id="buy-primary-warden"]');
+  const boughtWarden = await until(() => human().room.loadout.primary === 'warden', 20000);
+  const wardenCredits = beforePrimary - PRICES.warden;
+  const toldWarden = await clientLedgerAt(wardenCredits);
+  led = toldWarden.led;
+  hp = human();
+  check('a dearer swap charges the difference', boughtWarden && toldWarden.told && hp.credits === wardenCredits && hp.paid.primary === PRICES.warden,
+    `client ${led && led.credits}, server ${hp.credits}, paid ${hp.paid.primary}`);
+  const wardenCarried = await rowLinesAt('buy-primary-warden', 'CARRIED', `Full price ${PRICES.warden} Scrap`);
+  check('the swapped-in gun is carried and names its full price', wardenCarried.shown && wardenCarried.row.mine,
+    `${wardenCarried.row.cost} / ${wardenCarried.row.price}`);
+  const kr7Refund = await rowLinesAt('buy-primary-kr7', `+${PRICES.warden - PRICES.kr7} Scrap`, `Full price ${PRICES.kr7} Scrap`);
+  check('a refund swap names the full price of the gun it buys', kr7Refund.shown,
+    `${kr7Refund.row.cost} / ${kr7Refund.row.price}`);
+  await ensureBoard();
+  await page.click('.sh-buy__item[data-id="buy-primary-kr7"]');
+  const boughtKr7 = await until(() => human().room.loadout.primary === 'kr7', 20000);
+  const kr7Credits = beforePrimary - PRICES.kr7;
+  const toldKr7 = await clientLedgerAt(kr7Credits);
+  led = toldKr7.led;
+  hp = human();
+  check('a refund swap returns the difference', boughtKr7 && toldKr7.told && hp.credits === kr7Credits && hp.paid.primary === PRICES.kr7,
+    `client ${led && led.credits}, server ${hp.credits}, paid ${hp.paid.primary}`);
+  const kr7Carried = await rowLinesAt('buy-primary-kr7', 'CARRIED', `Full price ${PRICES.kr7} Scrap`);
+  check('the refunded-in gun is carried and names its full price', kr7Carried.shown && kr7Carried.row.mine,
+    `${kr7Carried.row.cost} / ${kr7Carried.row.price}`);
   if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, '03-buy-board-after.png') });
 } catch (err) {
   check('the check ran to the end', false, err && err.message ? err.message : String(err));
