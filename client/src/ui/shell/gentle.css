@@ -324,8 +324,7 @@
   color: var(--g-ink-3);
 }
 .sh-gentle__empty[hidden],
-.sh-gentle__wrap[hidden],
-.sh-gentle__cap[hidden] {
+.sh-gentle__wrap[hidden] {
   display: none;
 }
 /* Waiting for a key: Cancel and Clear in the tip, for a finger (a keyboard has Esc and Backspace). */
