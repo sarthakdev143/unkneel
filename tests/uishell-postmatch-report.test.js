@@ -8,21 +8,35 @@ import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as nodeModule from 'node:module';
 import { EV, createEventBus } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
 import { installDom, textOf, focusName } from './support/v3dom.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
+/** Every module resolution the harness made: { spec, parent, url } (the report chunk's load path). */
+const resolved = [];
+if (canStubCss) {
+  nodeModule.registerHooks({
+    resolve(specifier, context, nextResolve) {
+      const r = nextResolve(specifier, context);
+      resolved.push({ spec: specifier, parent: context.parentURL || '', url: r.url });
+      return r;
+    },
+  });
+}
+const postMod = canStubCss ? await import('../client/src/ui/shell/screenPostmatch.js') : null;
+/** Modules screenPostmatch.js pulls in statically (its import graph when loaded). */
+const staticGraph = resolved.map((r) => r.url);
 const mod = canStubCss
   ? {
-      post: await import('../client/src/ui/shell/screenPostmatch.js'),
+      post: postMod,
       keys: await import('../client/src/ui/shell/keys.js'),
       model: await import('../client/src/ui/shell/reportModel.js'),
       fixtures: await import('../client/src/ui/shell/dev/fixtures.js'),
     }
   : null;
 const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const source = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 
 const W = (id, kills, shots, hits, headshots, damage) => ({ id, kills, shots, hits, headshots, damage });
 const ROWS = [
@@ -119,9 +133,14 @@ test('report model, the entrance: the K / D / A first (counting), the grid cell 
 
 // ------------------------------------------------------------ the screen ---
 
-async function withPost({ rows = ROWS, result = null, reduced = false, narrow = false, late = false, bindings = null, audio = undefined } = {}, fn) {
+async function withPost({ rows = ROWS, result = null, reduced = false, narrow = false, late = false, bindings = null, audio = undefined, matchMediaQueries = null } = {}, fn) {
   const dom = installDom();
-  if (reduced || narrow) globalThis.matchMedia = (q) => ({ matches: (reduced && /reduced-motion/.test(q)) || (narrow && /max-width|max-height/.test(q)) });
+  if (reduced || narrow) {
+    globalThis.matchMedia = (q) => {
+      matchMediaQueries?.push(q);
+      return { matches: (reduced && /reduced-motion/.test(q)) || (narrow && /max-width|max-height/.test(q)) };
+    };
+  }
   const events = createEventBus();
   const sent = [];
   for (const ev of [EV.UI_PLAY_AGAIN, EV.UI_LEAVE_ROOM, EV.UI_BACK_TO_ROOM]) events.on(ev, (p) => sent.push([ev, p]));
@@ -167,6 +186,45 @@ async function withPost({ rows = ROWS, result = null, reduced = false, narrow = 
   } finally {
     keys.dispose();
     screen.dispose();
+    dom.restore();
+  }
+}
+/** The shell on the small DOM (as tests/uishell-warm does), for its APP_STATE handlers. */
+async function withShell(fn) {
+  const shellMod = await import('../client/src/ui/shell/index.js');
+  const dom = installDom();
+  const events = createEventBus();
+  let state = 'menu';
+  const shellLayer = dom.doc.createElement('div');
+  const overlay = dom.doc.createElement('div');
+  dom.doc.body.append(shellLayer, overlay);
+  const ctx = {
+    events,
+    params: {},
+    dom: { shell: shellLayer, overlay },
+    debug: { reportError() {}, registerCommand() {} },
+    settings: { get: () => undefined },
+    app: { getState: () => state, getPrevState: () => 'menu', isInMatch: () => false },
+    game: {
+      getRoom: () => null, getLocalId: () => 1, getProfile: () => null, getAccountConfig: () => null,
+      getLoadout: () => null, getMatch: () => null, getResult: () => null, getPhase: () => 0,
+      getTeamOf: () => 1, getPlayerName: () => 'Vik', getScores: () => [], getTeamScores: () => [0, 0],
+      getPhaseTimeLeft: () => 0,
+    },
+    engine: null,
+    net: { getStatus: () => 'open', getPing: () => 20 },
+  };
+  const shell = shellMod.createShell();
+  shell.init(ctx);
+  const go = (next) => {
+    const prev = state;
+    state = next;
+    events.emit(EV.APP_STATE, { state: next, prev });
+  };
+  try {
+    await fn({ go });
+  } finally {
+    shell.dispose();
     dom.restore();
   }
 }
@@ -370,7 +428,8 @@ test('SCOREBOARD: the two teams with a damage column; the SCOREBOARD button show
 });
 
 test('narrow window or phone: the report is the section under the buttons with the same tabs; never hidden', opts, async () => {
-  await withPost({ narrow: true }, async ({ q, screen, run, dom }) => {
+  const queries = [];
+  await withPost({ narrow: true, matchMediaQueries: queries }, async ({ q, screen, run, dom }) => {
     const kids = [...screen.el.children].map((c) => c.className.split(' ')[0]);
     assert.ok(kids.indexOf('sh-post__report') === kids.indexOf('sh-post__col') + 1, `under the column and its buttons: ${kids.join(', ')}`);
     assert.equal(shown(q('.sh-post__report')), true);
@@ -382,6 +441,10 @@ test('narrow window or phone: the report is the section under the buttons with t
     dom.tap(q('.sh-post__xp'));
     assert.equal(q('.sh-post__report').hidden, false);
   });
+  // The screen never gates on the window's width: the only media query it asks is reduced motion
+  // (the layout is the sheet's alone).
+  assert.ok(queries.length > 0, 'the screen asks about reduced motion');
+  assert.ok(queries.every((q) => /prefers-reduced-motion/.test(q)), `no narrow-width gate in the script: ${queries.join(', ')}`);
   // The sheet: below 1000 px wide (and on a phone on its side) the report is in the column's flow,
   // and nothing hides it there; the breakdown does not cover it.
   const sheet = css('client/src/ui/shell/postmatch.css');
@@ -390,7 +453,6 @@ test('narrow window or phone: the report is the section under the buttons with t
   assert.match(block, /\.sh-post__report[^{]*\{[^}]*position:\s*relative/, 'in the flow under the buttons');
   assert.match(block, /\.sh-post\.is-xp \.sh-post__report\s*\{[^}]*visibility:\s*visible/, 'never covered there');
   assert.doesNotMatch(sheet, /sh-post__report[^{]*\{[^}]*display:\s*none/, 'never display: none');
-  assert.doesNotMatch(source('client/src/ui/shell/screenPostmatch.js'), /max-width: 999px/, 'no narrow gate in the script: the layout is the sheet\'s alone');
   const landscape = sheet.slice(sheet.indexOf('@media (orientation: landscape) and (max-height: 540px) and (min-width: 1000px)'));
   assert.match(landscape, /\.sh-post__report[^{]*\{[^}]*position:\s*relative/, 'a short wide window: under the buttons too');
 });
@@ -435,7 +497,12 @@ test('a long WEAPONS list (nine weapons) gets dense rows; beside the column the 
   assert.match(sheet, /\.sh-rp__weapons,\s*\.sh-rp__board\s*\{[^}]*max-height:\s*calc\(100vh[^}]*overflow-y:\s*auto/);
   assert.match(sheet, /\.sh-rp__wlist\.is-dense \.sh-rp__wrow\s*\{[^}]*min-height:\s*calc\(40 \* var\(--u\)\)/);
   // The shell fetches the chunk while a match loads (screens are built on first use, so the screen cannot).
-  assert.match(source('client/src/ui/shell/index.js'), /import\('\.\/matchReport\.js'\)/);
+  await withShell(({ go }) => go('loading'));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(
+    resolved.some((r) => r.spec === './matchReport.js' && /ui\/shell\/index\.js$/.test(r.parent)),
+    'the shell import()s the report chunk while a match loads',
+  );
 });
 
 test('report sheet: no blur, clip-path or inset shadow; motion by transform and opacity; four type sizes', () => {
@@ -448,10 +515,13 @@ test('report sheet: no blur, clip-path or inset shadow; motion by transform and 
   for (const k of sheet.matchAll(/@keyframes ([\w-]+)\s*\{([\s\S]*?\}\s*)\}/g)) assert.doesNotMatch(k[2], /\b(width|height|left|top|right|bottom|margin|padding)\s*:/, k[1]);
   const sizes = new Set([...sheet.matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1].trim()));
   assert.deepEqual([...sizes].sort(), ['var(--bl-size-hud-m)', 'var(--bl-size-item)', 'var(--bl-size-label)'], 'the K / D / A, the values, the labels (the title is the column\'s)');
-  // The report's code is its own chunk: the screen reaches it only through import().
-  const screen = source('client/src/ui/shell/screenPostmatch.js');
-  assert.match(screen, /import\('\.\/matchReport\.js'\)/);
-  assert.doesNotMatch(screen, /^import[^;]*(matchReport|reportModel|report\.css)/m, 'never statically');
+  // The report's code is its own chunk: screenPostmatch's static import graph never includes it; it
+  // is resolved only when the screen import()s it (recorded by the harness's resolve hook when it showed).
+  assert.ok(staticGraph.every((u) => !/matchReport\.js|reportModel\.js|report\.css/.test(u)), 'never statically');
+  assert.ok(
+    resolved.some((r) => /\/ui\/shell\/screenPostmatch\.js$/.test(r.parent) && /\/ui\/shell\/matchReport\.js$/.test(r.url)),
+    'the report chunk loaded through the screen\'s import()',
+  );
 });
 
 test('MEDALS (streaks): opened, your medals land one at a time, the commonest first and the rarest last, with the sound of the reel; a fresh input lands them all', opts, async () => {

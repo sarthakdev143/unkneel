@@ -15,6 +15,7 @@ import { createPlayer, GROUP } from '../client/src/audio/player.js';
 import { createWiring, KILL_STEPS, HEAD_KILL_DELAY, OUTCOME_STING_DELAY, KNIFE_FLESH_GAIN, KNIFE_KILL_GAIN, STANCE_FOLEY_GAIN, STANCE_FOLEY_GAP } from '../client/src/audio/wiring.js';
 import { createVitals } from '../client/src/audio/vitals.js';
 import { createAudio } from '../client/src/audio/index.js';
+import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
 import { HEAVY_STIFF } from '../shared/gunFeel.js';
 import {
   HEAVY_LOW, THUMP_ATTACK, THUMP_DECAY, thumpSamples, weaponMix,
@@ -1578,12 +1579,55 @@ test('coldstart: the bank\'s background render puts the menu theme last when the
 });
 
 test('coldstart wiring: the audio init asks for the menu theme last unless Home is what the page shows next (never through CrazyGames\' boot, never in a match)', async () => {
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../client/src/audio/index.js', import.meta.url), 'utf8');
-  assert.match(src, /if \(unlocked\) bank\.warm\(wanted, \{ menuLast: !homeAhead\(\) \}\);/);
-  const fn = src.slice(src.indexOf('function homeAhead() {'), src.indexOf('/** Bring the context in line'));
-  assert.match(fn, /if \(state === 'boot'\) return ctx\?\.portal\?\.name !== 'crazygames';/);
-  assert.match(fn, /return state === 'menu' \|\| state === 'lobby' \|\| state === undefined;/);
+  // The real engine on the fake Web Audio context, with recipes that log their first-take render
+  // order: the bank's warm() reads `menuLast` from the order the init asks it for.
+  const firstTakes = async (appState, portal) => {
+    const rendered = [];
+    const logged = SOUND_INDEX.map((e) => ({
+      ...e,
+      render: (variant) => {
+        if (variant === 0) rendered.push(e.id);
+        return null;
+      },
+    }));
+    const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+    const before = globalThis.window;
+    globalThis.window = { AudioContext: FakeAudioContext };
+    const events = createEventBus();
+    const ctx = {
+      events,
+      settings: { get: () => undefined },
+      debug: { registerCommand() {}, reportError() {} },
+      app: appState === undefined ? undefined : { getState: () => appState },
+      portal,
+      game: { getLoadout: () => null, getLocalView: () => null, getLocalState: () => null },
+      engine: null, world: null, mapDef: null,
+    };
+    const audio = createAudio({ recipes: logged });
+    audio.init(ctx);
+    try {
+      events.emit(EV.FIRST_GESTURE, {});
+      for (let i = 0; i < 400 && rendered.length < logged.length; i += 1) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      return rendered;
+    } finally {
+      audio.dispose();
+      if (had) globalThis.window = before;
+      else delete globalThis.window;
+    }
+  };
+  const menuLast = (order) => order[order.length - 1] === 'music:menu';
+  for (const state of ['menu', 'lobby', undefined]) {
+    const order = await firstTakes(state);
+    assert.equal(menuLast(order), false, `Home is ahead (${state}): the menu theme early`);
+    assert.ok(order.indexOf('music:menu') < order.findIndex((id) => id.startsWith('amb:')), `right after the interface sounds (${state})`);
+  }
+  for (const state of ['loading', 'preround', 'live', 'postmatch']) {
+    assert.equal(menuLast(await firstTakes(state)), true, `not on the way to Home (${state}): the menu theme last`);
+  }
+  assert.equal(menuLast(await firstTakes('boot')), false, 'boot outside CrazyGames: Home next');
+  assert.equal(menuLast(await firstTakes('boot', { name: 'crazygames' })), true, "CrazyGames' boot goes straight into a match");
 });
 
 test("wiring: a kill scored after the death (the player's frag in the air) is not heard over the killcam; without one it is", () => {
