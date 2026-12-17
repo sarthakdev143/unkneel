@@ -7,6 +7,9 @@ import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { createCompass } from '../client/src/ui/hud/compass.js';
+import { createMinimap } from '../client/src/ui/hud/minimap.js';
+import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const css = (rel) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
@@ -68,6 +71,8 @@ test('fonts: Archivo (variable, weight 100-900, width 62-125%) is self-hosted wi
 });
 
 test('fonts: the entry and the viewer wait for the Archivo weights and widths the first frames use', () => {
+  // Kept as a pin: the only runtime effect is document.fonts.load at boot (a browser API Node has no
+  // stand-in for, and importing main.js boots the whole app), so the preload list is a build-time artefact.
   for (const file of ['client/src/main.js', 'client/dev/viewer.js']) {
     const src = read(file);
     const list = src.match(/const FONT_FACES = \[([\s\S]*?)\];/);
@@ -134,13 +139,49 @@ test('tokens: the shell scales the new radii with its UI scale, like every other
   assert.match(root, /--bl-radius-4:\s*calc\(12px \* var\(--sh-k\)\)/);
 });
 
-test('no stale gold: every accent tint in the UI sheets follows the token', () => {
+test('no stale gold: every accent tint in the UI sheets and the HUD canvases follows the token', () => {
   const sheets = ['hud/hud.css', 'hud/hudVitals.css', 'hud/hudStatus.css', 'hud/hudTouch.css', 'hud/hudCombat.css', 'hud/hudPanels.css', 'hud/hudBoard.css', 'shell/postmatch.css', 'shell/profile.css', 'shell/progress.css', 'shell/shell.css', 'shell/panels.css', 'shell/loadout.css', 'shell/pause.css', 'shell/loading.css', 'styles/components.css', 'styles/controls.css', 'styles/base.css'];
   for (const s of sheets) {
     const text = css(`client/src/ui/${s}`);
     assert.doesNotMatch(text, /242,\s*184,\s*75|#f2b84b/i, `${s} still paints the old gold`);
   }
-  for (const s of ['hud/compass.js', 'hud/minimap.js']) assert.doesNotMatch(read(`client/src/ui/${s}`), /#f2b84b/i, s);
+  // The compass tape and the minimap dial bake their ink and face once, from the HUD's own tokens.
+  // Drive both on the fake DOM with the tokens a real HUD resolves (tokens.css through hud.css) and
+  // read every colour the bake painted: nothing is the old gold, and the ink is the text token.
+  const t = tokens();
+  const ink = t['--bl-color-text'];
+  const face = t['--bl-font-display'];
+  const resolved = { '--bl-font-display': face, '--hud-text': ink, '--hud-accent': '#c9a66b', '--hud-friend': '#9fb6cc', '--hud-foe-hit': '#d8574a' };
+  const dom = createFakeDom();
+  const prev = { document: globalThis.document, getComputedStyle: globalThis.getComputedStyle };
+  globalThis.document = dom.document;
+  globalThis.getComputedStyle = () => ({ getPropertyValue: (name) => resolved[name] || '' });
+  try {
+    const top = dom.document.createElement('div');
+    createCompass({ top, root: top }).update({ u: 1, dpr: 1, view: { yaw: 0 } });
+    const fade = dom.document.createElement('div');
+    createMinimap({ root: top, fade, ctx: {}, now: () => 100, on: () => {} }).update({
+      u: 1, dpr: 1, now: 100, alive: true, w: 1600, h: 900, tanHalfFov: 0.7, sinYaw: 0, cosYaw: 1,
+      view: { x: 0, z: 0, yaw: 0 },
+      game: {
+        getRemotePlayers: () => [{ id: 2, alive: true, enemy: false, x: 3, z: 0, yaw: 0, flags: 0 }],
+        isSweepActive: () => false,
+        getRound: () => 1,
+      },
+    });
+    assert.ok(dom.byClass(top, 'hud-compass__tape') && dom.byClass(fade, 'hud-map__canvas'), 'both canvases are on the tree');
+    // Every canvas either widget made: the on-tree dial and the off-tree baked strips (compass tape, north badge).
+    const calls = dom.canvases.flatMap((node) => node.getContext('2d')._calls);
+    const painted = calls.filter(([k, op]) => op === '=' && /(?:fill|stroke|shadow)(?:Style|Color)/.test(k)).map(([, , v]) => v);
+    for (const value of painted) assert.doesNotMatch(String(value), /#f2b84b|242,\s*184,\s*75/i, `painted ${value}`);
+    assert.ok(painted.includes(ink), 'both canvases paint the HUD text token');
+    for (const [k, op, value] of calls) if (k === 'font' && op === '=') assert.ok(value.endsWith(face), `baked in the display token: ${value}`);
+  } finally {
+    if (prev.document === undefined) delete globalThis.document;
+    else globalThis.document = prev.document;
+    if (prev.getComputedStyle === undefined) delete globalThis.getComputedStyle;
+    else globalThis.getComputedStyle = prev.getComputedStyle;
+  }
 });
 
 // ------------------------------------------------------------- primitives ---

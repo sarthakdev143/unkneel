@@ -415,6 +415,8 @@ test('the Arsenal\'s equip frame keeps its class past the whole draw (300 ms and
   };
   const longest = Math.max(total('before'), total('after'));
   assert.equal(longest, 340);
+  // Kept as a pin: DRAW_MS is module-private in panelLoadout.js (read by the equip timeout only), so
+  // the value cannot be imported; `export const DRAW_MS` would let this assert the real constant.
   const drawMs = Number(read('client/src/ui/shell/panelLoadout.js').match(/const DRAW_MS = (\d+);/)[1]);
   assert.ok(drawMs >= longest, `DRAW_MS ${drawMs} covers the ${longest} ms draw`);
 });

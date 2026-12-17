@@ -235,14 +235,51 @@ test('a key on a button: dark on a white primary plate, the hint ink on a page f
 });
 
 // ------------------------------------------------------------ canvas text ---
-test('canvas text bakes in Archivo at a condensed width named by keyword', () => {
-  // Name tags: capitals at the item width.
-  const tags = read('client/src/entities/nameTags.js');
-  const sets = [...tags.matchAll(/g\.font = `([^`]+)`/g)].map((m) => m[1]);
-  assert.ok(sets.length >= 2, 'the fit loop sets the font more than once');
-  for (const f of sets) assert.equal(f, '600 condensed ${px}px "Archivo", "Arial Narrow", sans-serif');
-  assert.doesNotMatch(tags, /Barlow/);
-  // The compass, the minimap and the loadout blueprint read the capitals face from the token.
+test('canvas text bakes in Archivo at a condensed width named by keyword', async () => {
+  // Name tags and the world's decal lettering: drive the real draw on a fake canvas and read the font
+  // it sets (face, weight and the keyword width: a percentage would make the assignment a no-op).
+  const { createNameTags, TAG_STYLES } = await import('../client/src/entities/nameTags.js');
+  const { createDecalAtlas } = await import('../client/src/world/decalAtlas.js');
+  const fonts = [];
+  const prev = globalThis.document;
+  globalThis.document = {
+    createElement: () => ({
+      width: 0,
+      height: 0,
+      getContext: () => new Proxy({}, {
+        get: (t, p) => (p === 'measureText' ? () => ({ width: 120 }) : p in t ? t[p] : () => {}),
+        set: (t, p, v) => {
+          if (p === 'font') fonts.push(v);
+          t[p] = v;
+          return true;
+        },
+      }),
+    }),
+  };
+  try {
+    // Name tags: capitals at the item width, at the style's own size, for a match and for Training.
+    for (const [practice, style] of [[false, TAG_STYLES.friendly], [true, TAG_STYLES.practice]]) {
+      fonts.length = 0;
+      const tags = createNameTags({ practice });
+      tags.create().set('Knife 1', true);
+      assert.deepEqual(fonts, [`600 condensed ${style.textPx}px "Archivo", "Arial Narrow", sans-serif`]);
+      tags.dispose();
+    }
+    // The world's own lettering keeps its face (world art, not UI).
+    fonts.length = 0;
+    const atlas = createDecalAtlas({ size: 512, anisotropy: 1 });
+    atlas.textAspect('POST', 'stencil');
+    atlas.textAspect('POST', 'spray');
+    assert.match(fonts[0], /^700 [\d.]+px "Barlow Condensed", "Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif$/);
+    assert.match(fonts[1], /^italic 700 [\d.]+px "Barlow Condensed",/);
+  } finally {
+    if (prev === undefined) delete globalThis.document;
+    else globalThis.document = prev;
+  }
+  // The compass, the minimap and the loadout blueprint read the capitals face from the token. Kept as
+  // pins (the widgets bake inside closures, blueprint's draw needs the full shell ctx; the resolved
+  // face and ink of the two HUD canvases are driven on the fake DOM in uishell-redesign): this keeps
+  // the token name and the keyword width in all three.
   for (const [rel, token] of [['client/src/ui/hud/compass.js', 'cssVar(hud.root, \'--bl-font-display\''], ['client/src/ui/hud/minimap.js', 'cssVar(hud.root, \'--bl-font-display\''], ['client/src/ui/shell/blueprint.js', 'token(\'--bl-font-display\'']]) {
     const js = read(rel);
     assert.ok(js.includes(token), `${rel} reads --bl-font-display`);
@@ -251,11 +288,11 @@ test('canvas text bakes in Archivo at a condensed width named by keyword', () =>
     // A percentage in a canvas font string makes the whole assignment a no-op.
     assert.doesNotMatch(js, /\.font = `[^`]*\d%/, rel);
   }
-  // The world's own lettering keeps its face (world art, not UI).
-  assert.match(read('client/src/world/decalAtlas.js'), /const FONT = '"Barlow Condensed"/);
 });
 
 test('the boot splash needs no font for its mark (inline SVG from the logo slot); its few words are Archivo', () => {
+  // Kept as a pin: static inline CSS in the page shell — it paints before any script and Node has no
+  // CSS engine to compute it, so the source is the only thing a unit test can assert.
   const html = read('client/index.html');
   const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
   assert.doesNotMatch(style, /Barlow|Saira/);
