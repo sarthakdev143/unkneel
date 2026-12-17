@@ -13,6 +13,7 @@ import { buyVending, waveReserves, spawnIntervalMs, bossHpMult } from '../server
 import { PERK_BIT, RELOAD } from '../shared/constants.js';
 import { fireIntervalFor, speedScaleFor, maxHealth } from '../shared/ballistics.js';
 import { WEAPONS } from '../shared/weapons.js';
+import { decode, createSnapshotReader } from '../shared/protocol.js';
 
 before(async () => {
   process.env.ENABLE_GRAVEYARD = '1';
@@ -498,4 +499,26 @@ test('phantom shot-reveal: an accepted shot near a Phantom reveals it to the sho
   assert.ok(until > h.match.time, 'the reveal is armed');
   assert.ok(until <= h.match.time + 120, 'and lasts at most the 120 ms window');
   assert.ok(me.shots > 0, 'through an accepted shot, not a blocked one');
+});
+
+test('graveyard snapshots: a spectator does not overflow the survivors wire cap (4)', async () => {
+  const h = setup(4);
+  const spec = h.join('Watcher');
+  // A live match at the survivor cap seats late joiners only via an explicit spectator join
+  // (roomManager.js:219); seat this conn the same way addHuman would.
+  h.room.addHuman(spec.conn, 'Watcher', undefined, { spectator: true });
+  const sp = [...h.room.players.values()].find((p) => p.spectator);
+  assert.ok(sp, 'the late joiner spectates (match live, room at the 4-survivor cap)');
+  h.run(1);
+  const reader = createSnapshotReader();
+  let decoded = null;
+  for (const f of h.clients[0].conn.frames) {
+    const d = decode(f, reader);
+    if (d?.snap?.zombies) decoded = d;
+  }
+  assert.ok(decoded, 'a snapshot with the zombies block decodes for a survivor');
+  const rows = decoded.snap.zombies.survivors;
+  assert.ok(rows.length <= 4, `survivors within the wire cap (${rows.length} rows)`);
+  const ids = rows.map((r) => r.id);
+  assert.ok(ids.length === 4 && !ids.includes(sp.id), `the spectator (id ${sp.id}) is not a survivor row: [${ids}]`);
 });

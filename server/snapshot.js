@@ -91,7 +91,9 @@ function zombiesBlock(match, recipient) {
   }
   const survivors = [];
   for (const p of match.order) {
-    if (p.room.isBot) continue;
+    // Spectators are not survivors: the wire cap is 4 (maxPlayers) and a spectator row would
+    // overflow it, malforming the whole zombies block for every recipient.
+    if (p.room.isBot || p.room.spectator) continue;
     ensureSurvival(p);
     survivors.push(survivorRow(p));
   }
