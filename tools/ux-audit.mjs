@@ -1,7 +1,8 @@
 // Spot-check Home, its panels and Training across desktop, a portal-sized window and touch.
 // Reports layout, type, keyboard focus and measurable colours. Captures are for visual review.
 //
-//   npm run build && node tools/ux-audit.mjs [--strict] [--only home,hud]
+//   npm run build && node tools/ux-audit.mjs [--strict] [--only home,hud] [--port=3168]
+//     [--shots=.shots/ux] [--chrome=<path>] [--headed]
 //
 // The art plates are skipped for contrast (a picture is not a computed background).
 import { bootToolServer } from './lib/bootServer.mjs';
@@ -10,13 +11,14 @@ import { mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromePath, glArgs } from './lib/chrome.mjs';
-import { startServer } from '../server/index.js';
 import { flag } from './lib/argv.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(flag(process.argv, 'port', 3168));
 if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
 const STRICT = process.argv.includes('--strict');
+const HEADED = process.argv.includes('--headed');
+const SHOTS = resolve(ROOT, flag(process.argv, 'shots', '.shots/ux'));
 // The screens every player meets, and the windows they meet them in: a desktop, a portal frame
 // (CrazyGames' 907 x 510), and a phone (menus upright, the match on its side).
 const SCREENS = [
@@ -188,8 +190,9 @@ const AUDIT = () => {
 const rank = (list) => list.slice().sort((a, b) => (a.ratio ?? 99) - (b.ratio ?? 99));
 const only = String(flag(process.argv, 'only', '')).split(',').filter(Boolean);
 if (only.some((name) => !SCREENS.some((screen) => screen.name === name))) throw new Error(`Unknown screen in --only: ${only.join(', ')}`);
-const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: [...glArgs(), '--mute-audio'] });
+const browser = await chromium.launch({ executablePath: flag(process.argv, 'chrome', chromePath()), headless: !HEADED, args: [...glArgs(), '--mute-audio'] });
 const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist') });
+mkdirSync(SHOTS, { recursive: true });
 const findings = [];
 console.log(`UX audit of ${resolve(ROOT, 'dist')}`);
 try {
@@ -221,8 +224,7 @@ try {
         await page.mouse.move(vp.width / 2, vp.height / 2);
         await page.waitForTimeout(screen.name === 'hud' ? 4500 : 500);
         const r = await page.evaluate(AUDIT);
-        const file = resolve(ROOT, '.shots/ux', `${screen.name}-${vp.name}.png`);
-        mkdirSync(dirname(file), { recursive: true });
+        const file = resolve(SHOTS, `${screen.name}-${vp.name}.png`);
         await page.screenshot({ path: file });
         const sizes = Object.keys(r.sizes).map(Number).sort((a, b) => a - b);
         let focus = null;

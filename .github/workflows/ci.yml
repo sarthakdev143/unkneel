@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, navhome, navsettings (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, navhome, navsettings, uxaudit, boardwidth (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -227,6 +227,22 @@ jobs:
           - check: navsettings
             group: nav
             run: node tools/settings-nav-check.mjs --boot=3178 --chrome "$CHROME" --shots ci-out/navsettings
+          # The UX sweep: Home and its panels plus Training's HUD at a desktop, a portal frame
+          # (907 x 510) and a phone both ways up - layout, type sizes, keyboard focus, measured
+          # contrast, tap targets and per-frame transitions in one pass. --strict fails the leg on
+          # a hard finding: horizontal overflow, lost focus, a cut or overlapping label, a tap
+          # target under 44 px, or a screen that never reaches its state. Its own port 3180; the
+          # tool boots the server in-process; a failed check exits 1.
+          - check: uxaudit
+            group: uxaudit
+            run: node tools/ux-audit.mjs --strict --port=3180 --shots=ci-out/uxaudit --chrome "$CHROME"
+          # The Arsenal Board's text-fit gate (CONTRACT 9.12): every card's name, class and subtitle
+          # at 1180 x 700 and 900 x 600, measured against the room the card gives it - a line cut
+          # with an ellipsis, a page or board that scrolls sideways, or a page error fails. Its own
+          # port 3181, an in-process server; a failed check exits 1.
+          - check: boardwidth
+            group: boardwidth
+            run: node tools/board-width-check.mjs --boot=3181 --out=ci-out/boardwidth --sizes=1180x700,900x600
     name: browser (${{ matrix.check }})
     defaults:
       run:
