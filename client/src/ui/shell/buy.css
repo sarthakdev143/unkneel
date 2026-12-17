@@ -185,8 +185,12 @@
 }
 .sh-buy__bot {
   display: flex;
-  justify-content: flex-end;
-}.sh-buy__cost {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(2 * var(--u));
+  min-width: 0;
+}
+.sh-buy__cost {
   font-stretch: var(--bl-width-num);
   font-size: var(--bl-size-label);
   font-weight: var(--bl-weight-num);
@@ -194,6 +198,19 @@
   color: var(--bl-color-text-2);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* The item's full price under the live line when that line is a swap difference, a refund or CARRIED. */
+.sh-buy__price {
+  font-stretch: var(--bl-width-num);
+  font-size: var(--bl-size-label);
+  font-weight: var(--bl-weight-label);
+  line-height: var(--bl-leading-line);
+  color: var(--bl-color-text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sh-buy__price:empty {
+  display: none;
 }
 /* The item the player carries: brass accent frame and label. */
 .sh-buy__item.is-mine {

@@ -2,8 +2,9 @@
 // phase (the pre-round). The prices are one table with the server's (shared/economy.js), and the
 // board shows the cost the server will charge: the item's price less what was paid for the item in
 // that slot in this buy phase. So a swap that costs less says so (a refund), a swap that costs more
-// says only the difference, and the item the player carries is marked. The server decides: a press
-// asks, and the balance that comes back is the server's, never this board's.
+// says only the difference, and the item the player carries is marked; the full price sits under
+// that line whenever it is not already the full price. The server decides: a press asks, and the
+// balance that comes back is the server's, never this board's.
 //
 // It is a panel of its own (a chunk, like the other panels): over a match the pointer is locked, and
 // only a panel gives the mouse back for the click.
@@ -55,6 +56,7 @@ export function createBuyPanel(ctx, shell) {
     rows.set(slot, byId);
     for (const item of itemsFor(slot)) {
       const cost = h('span.sh-buy__cost');
+      const priceLine = h('span.sh-buy__price');
       const glyph = createGlyph(glyphIdOf(slot, item.id), 'sh-buy__glyph');
       // A weapon's real numbers, the same ones the Arsenal's bars read (arsenalModel.js statNumbers);
       // gear has no weapon def, so a tactical or the kit carries no stat line.
@@ -71,11 +73,11 @@ export function createBuyPanel(ctx, shell) {
         h('div.sh-buy__top', null, [h('span.sh-buy__name', { text: nameOf(slot, item.id) })]),
         h('div.sh-buy__art', null, [glyph]),
         stats.length ? h('div.sh-buy__stats', null, stats.map((s) => s.el)) : null,
-        h('div.sh-buy__bot', null, [cost]),
+        h('div.sh-buy__bot', null, [cost, priceLine]),
       ]);
       armClick(row, () => buy(slot, item.id));
       list.append(row);
-      byId.set(item.id, { el: row, cost, price: item.price, def, stats });
+      byId.set(item.id, { el: row, cost, priceLine, price: item.price, def, stats });
     }
   }
 
@@ -117,7 +119,7 @@ export function createBuyPanel(ctx, shell) {
     const buyable = inBuyPhase();
     setText(creditsEl, eco ? `${eco.credits} Scrap` : '-- Scrap');
     setText(streakEl, eco && eco.lossStreak > 0 ? `${eco.lossStreak} round${eco.lossStreak === 1 ? '' : 's'} lost in a row` : '');
-    setText(noteEl, !eco ? 'This match has no economy.' : buyable ? 'Press a card to buy or swap: each shows its damage, range and fire rate. Equipped gear is highlighted.' : 'The buy phase is over: the next one opens with the break.');
+    setText(noteEl, !eco ? 'This match has no economy.' : buyable ? 'Press a card to buy or swap: each shows its full price and what the swap costs or returns, with damage, range and fire rate. Equipped gear is highlighted.' : 'The buy phase is over: the next one opens with the break.');
     setClass(noteEl, 'is-over', !!eco && !buyable);
     for (const [slot, byId] of rows) {
       const loadout = eco?.loadout || null;
@@ -133,6 +135,9 @@ export function createBuyPanel(ctx, shell) {
         const cost = buy ? buy.cost : row.price;
         const can = !!buy && buy.ok;
         setText(row.cost, mine ? 'CARRIED' : cost < 0 ? `+${-cost} Scrap` : `${cost} Scrap`);
+        // The full price under the live line, except when that line already is the full price (empty
+        // is hidden by CSS :empty).
+        setText(row.priceLine, mine || cost !== row.price ? `Full price ${row.price} Scrap` : '');
         setClass(row.el, 'is-mine', mine);
         setClass(row.el, 'is-poor', !mine && !can);
         row.el.disabled = !eco || mine || !buyable || !can;

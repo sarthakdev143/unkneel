@@ -140,6 +140,67 @@ test('the board says what the cards now show', { skip: !canStubCss }, () => {
   assert.match(note, /fire rate/i, 'and the third of them');
 });
 
+// Every card names its full price as well as the live cost (the swap difference, the refund or
+// CARRIED): a swap or refund line alone never says what the item itself costs.
+const buyRow = (panel, id) => byClass(panel.el, 'sh-buy__item').find((r) => r.dataset.id === id);
+const priceLineOf = (row) => {
+  const el = byClass(row, 'sh-buy__price')[0];
+  return el ? textOf(el) : null;
+};
+
+test('a swap row shows the full price of the item it buys alongside the difference', { skip: !canStubCss }, () => {
+  dom = dom || installDom();
+  const { panel } = board({ credits: 4000, lossStreak: 0, loadout: { primary: 'vesper', secondary: 'p9', tactical: 'flash' }, paid: { primary: 1700, secondary: 0, tactical: 0 } });
+  const warden = buyRow(panel, 'buy-primary-warden');
+  assert.equal(priceLineOf(warden), `Full price ${priceOf('primary', 'warden')} Scrap`, 'a dearer swap names the full price of the gun');
+  const kr7 = buyRow(panel, 'buy-primary-kr7');
+  assert.equal(textOf(byClass(kr7, 'sh-buy__cost')[0]), '0 Scrap', 'the live line stays the swap difference');
+  assert.equal(priceLineOf(kr7), `Full price ${priceOf('primary', 'kr7')} Scrap`, 'even a swap that costs nothing names the full price');
+});
+
+test('a refund row still shows the full price of the item it buys', { skip: !canStubCss }, () => {
+  dom = dom || installDom();
+  const { panel } = board({ credits: 4000, lossStreak: 0, loadout: { primary: 'warden', secondary: 'p9', tactical: 'flash' }, paid: { primary: 2400, secondary: 0, tactical: 0 } });
+  const vesper = buyRow(panel, 'buy-primary-vesper');
+  assert.equal(textOf(byClass(vesper, 'sh-buy__cost')[0]), `+${2400 - priceOf('primary', 'vesper')} Scrap`, 'the live line is the refund');
+  assert.equal(priceLineOf(vesper), `Full price ${priceOf('primary', 'vesper')} Scrap`, 'the refund row still names the full price');
+});
+
+test('a carried row says CARRIED and still names the full price', { skip: !canStubCss }, () => {
+  dom = dom || installDom();
+  const { panel } = board({ credits: 3000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
+  const kr7 = buyRow(panel, 'buy-primary-kr7');
+  assert.equal(textOf(byClass(kr7, 'sh-buy__cost')[0]), 'CARRIED', 'the live line stays CARRIED');
+  assert.equal(priceLineOf(kr7), `Full price ${priceOf('primary', 'kr7')} Scrap`, 'a carried gun still names its full price');
+});
+
+test('a carried defuse kit says CARRIED and names its full price', { skip: !canStubCss }, () => {
+  dom = dom || installDom();
+  const { panel } = board({ credits: 3000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 }, hasDefuseKit: true });
+  const kit = buyRow(panel, 'buy-utility-defusekit');
+  assert.equal(textOf(byClass(kit, 'sh-buy__cost')[0]), 'CARRIED', 'the live line stays CARRIED');
+  assert.equal(priceLineOf(kit), `Full price ${priceOf('utility', 'defusekit')} Scrap`, 'the carried kit still names its full price');
+});
+
+test('an unowned kit or a plain full-price purchase carries no secondary price line', { skip: !canStubCss }, () => {
+  dom = dom || installDom();
+  const { panel } = board({ credits: 3000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
+  const kit = buyRow(panel, 'buy-utility-defusekit');
+  assert.equal(textOf(byClass(kit, 'sh-buy__cost')[0]), `${priceOf('utility', 'defusekit')} Scrap`, 'the live line is already the full price');
+  assert.equal(priceLineOf(kit), '', 'no second line repeats the full price');
+  const warden = buyRow(panel, 'buy-primary-warden');
+  assert.equal(textOf(byClass(warden, 'sh-buy__cost')[0]), `${priceOf('primary', 'warden')} Scrap`, 'a plain purchase shows the full price on the live line');
+  assert.equal(priceLineOf(warden), '', 'and no secondary line either');
+});
+
+test('the board note says each card shows its full price and what a swap costs or returns', { skip: !canStubCss }, () => {
+  dom = dom || installDom();
+  const { panel } = board({ credits: 3000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
+  const note = textOf(byClass(panel.el, 'sh-buy__note')[0]);
+  assert.match(note, /full price/i, 'the note names the full price');
+  assert.match(note, /swap costs or returns/i, 'and what a swap costs or returns');
+});
+
 test('the defuse kit the ledger says is carried reads Carried and cannot be pressed again', { skip: !canStubCss }, () => {
   dom = dom || installDom();
   const { panel, asked } = board({ credits: 3000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 }, hasDefuseKit: true });
