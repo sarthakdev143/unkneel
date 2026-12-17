@@ -1,4 +1,4 @@
-// BREACHLINE canonical data shapes. Typedefs only: this module has no runtime
+// UNKNEEL canonical data shapes. Typedefs only: this module has no runtime
 // exports. Import a type with:
 //   /** @typedef {import('../shared/types.js').PlayerState} PlayerState */
 // docs/CONTRACT.md section 3 mirrors this file; if they ever differ, this file wins.
