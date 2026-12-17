@@ -9,7 +9,7 @@ import { createHarness, fakeConn } from '../server/testkit.js';
 import { REJOIN_GRACE_MS, MAX_SPECTATORS } from '../server/room.js';
 import { initMaps, getMap, registerMap, selectableMaps, defaultMapId } from '../shared/maps/index.js';
 import { C2S, S2C } from '../shared/protocol.js';
-import { ERR, TEAM, PHASE, MAX_PLAYERS, PREROUND_MS, CHAT_MAX, TICK_MS } from '../shared/constants.js';
+import { ERR, TEAM, PHASE, MAX_PLAYERS, PREROUND_MS, CHAT_MAX, TICK_MS, DEFAULT_SCORE_LIMIT, DEFAULT_TIME_LIMIT_BY_MODE, DEFAULT_BOT_COUNT } from '../shared/constants.js';
 import { WEAPON_IDS } from '../shared/weapons.js';
 
 before(async () => {
@@ -345,6 +345,12 @@ test('kick: host only, not yourself, known ids only; the target is told and remo
   assert.equal(c.conn.errors.at(-1).code, ERR.NOT_ALLOWED);
   assert.match(c.conn.errors.at(-1).message, /host removed you/i);
   assert.equal(h.room.players.size, 2);
+  // CONTRACT 4.2 `kick` says only "kicked to the target, roomState": the bar itself is the
+  // actual rule (roomAccess.KICK_BAR_MS, 10 min, on the connection and its address), so pin it.
+  h.clock.t += KICK_BAR_MS - 2000;
+  c.send(C2S.JOIN_ROOM, { code: h.room.code, name: 'Alpha Two' });
+  assert.equal(c.conn.roomCode, null, 'still barred just before the bar runs out');
+  assert.equal(c.conn.errors.at(-1).code, ERR.NOT_ALLOWED);
   // Other rooms are open to the kicked player, and so is this one once the bar has run out.
   h.clock.t += KICK_BAR_MS + 1000;
   c.send(C2S.JOIN_ROOM, { code: h.room.code, name: 'Alpha Two' });
@@ -601,4 +607,117 @@ test('creating rooms is rate limited per connection and the server caps the room
   assert.deepEqual(extra.errors.map((e) => e.code), [ERR.SERVER_FULL, ERR.SERVER_FULL]);
   for (const c of conns) manager.leave(c);
   assert.ok(manager.size <= 12);
+});
+
+// The private-room lifecycle a host and a guest actually live through, pinned through CREATE_ROOM /
+// RoomManager / Room (CONTRACT 4.2, 6.1).
+
+test('a lobby-created private room starts each mode on that mode\'s own terms', () => {
+  process.env.ENABLE_GRAVEYARD = '1';
+  try {
+    const manager = new RoomManager({ now: () => 1000 });
+    const cases = [['tdm', { mapId: 'testrange' }], ['ffa', { mapId: 'testrange' }], ['bomb', { mapId: 'testrange' }], ['sitehold', { mapId: 'testrange' }], ['zombies', {}]];
+    for (const [mode, extra] of cases) {
+      const c = fakeConn();
+      manager.handle(c, { t: C2S.CREATE_ROOM, name: 'Host', settings: { ...extra, mode } });
+      assert.deepEqual(c.errors, [], `${mode}: the room is created`);
+      const room = manager.get(c.roomCode);
+      assert.equal(room.phase, 'lobby', `${mode}: a private room opens in its lobby`);
+      assert.equal(room.settings.mode, mode);
+      assert.equal(room.settings.isPublic, false, `${mode}: private`);
+      assert.equal(room.settings.mapId, mode === 'zombies' ? 'graveyard' : 'testrange');
+      assert.equal(room.settings.scoreLimit, DEFAULT_SCORE_LIMIT[mode], `${mode}: its own score limit`);
+      assert.equal(room.settings.timeLimit, DEFAULT_TIME_LIMIT_BY_MODE[mode], `${mode}: its own clock`);
+      assert.equal(room.settings.botCount, mode === 'zombies' ? 0 : DEFAULT_BOT_COUNT, `${mode}: its own bot count`);
+      assert.equal(botsOf(room).length, mode === 'zombies' ? 0 : DEFAULT_BOT_COUNT, `${mode}: the roster is seated before the first match`);
+      const state = JSON.parse(c.frames.at(-1));
+      assert.equal(state.t, S2C.ROOM_STATE);
+      assert.equal(state.you, c.playerId, 'its own row');
+      assert.equal(state.room.phase, 'lobby');
+      assert.deepEqual(state.room.settings, room.settings, `${mode}: the host is told the terms it will play`);
+      manager.leave(c);
+      assert.equal(manager.size, 0);
+    }
+  } finally {
+    delete process.env.ENABLE_GRAVEYARD;
+  }
+});
+
+test('a host settings change is a roomState frame on the guest: the map and the score limit it now plays', () => {
+  const h = createHarness({ humans: 2, start: false });
+  const [a, b] = h.clients;
+  h.drain();
+  const before = b.conn.frames.length;
+  b.send(C2S.UPDATE_SETTINGS, { settings: { mapId: 'sandhaven', scoreLimit: 75 } });
+  assert.deepEqual(errorCodes(b), [ERR.NOT_HOST], 'a guest cannot set the room up');
+  assert.equal(b.conn.frames.length, before, 'a refusal is not broadcast');
+  a.send(C2S.UPDATE_SETTINGS, { settings: { mapId: 'sandhaven', scoreLimit: 75 } });
+  h.drain();
+  assert.deepEqual(errorCodes(a), []);
+  assert.equal(b.room.settings.mapId, 'sandhaven');
+  assert.equal(b.room.settings.scoreLimit, 75);
+  const frame = JSON.parse(b.conn.frames.at(-1));
+  assert.equal(frame.t, S2C.ROOM_STATE, 'the guest gets the room as it now is');
+  assert.equal(frame.room.settings.mapId, 'sandhaven');
+  assert.equal(frame.room.settings.scoreLimit, 75);
+  assert.equal(frame.you, b.id, 'with its own row');
+});
+
+test('the host leaving the lobby hands the room on to the longest-seated human; the last human closes it', () => {
+  // CONTRACT 4.2 "Disconnects": "If the host left, the human who has been in the room longest
+  // becomes host, preferring one who is back in it (not `onSummary` ...). A room is destroyed
+  // (match stopped, timers cleared) when its last human leaves."
+  const h = createHarness({ humans: 2, start: false });
+  const [a, b] = h.clients;
+  const code = h.room.code;
+  h.drain();
+  a.send(C2S.LEAVE_ROOM);
+  h.drain();
+  assert.equal(h.manager.get(code), h.room, 'the room is not closed while a human is left');
+  assert.equal(h.room.hostId, b.id, 'the longest-seated human is the host');
+  assert.equal(b.kicked, null, 'a plain leave is not a kick');
+  const frame = JSON.parse(b.conn.frames.at(-1));
+  assert.equal(frame.t, S2C.ROOM_STATE);
+  assert.equal(frame.room.hostId, b.id);
+  assert.equal(frame.room.players.find((p) => p.id === b.id).isHost, true, 'its own row is the host');
+  assert.equal(frame.room.players.find((p) => p.id === a.id), undefined, 'the leaver is gone');
+  b.send(C2S.LEAVE_ROOM);
+  assert.equal(h.manager.size, 0, 'the room closes with its last human');
+  assert.equal(h.manager.get(code), null);
+});
+
+test('one human and bots: a dropped socket holds its seat and the match plays on; past the grace the room closes', () => {
+  // CONTRACT 9 "Mid-match rejoin (Tier 2.6)": the seat is held for REJOIN_GRACE_MS and the same
+  // identity rebinds it; past the grace the seat is released. CONTRACT 4.2: the room dies with its
+  // last human (bots are not humans).
+  const h = createHarness({ humans: 1, bots: stubBots, settings: { botCount: 3 } });
+  const [a] = h.clients;
+  h.run(PREROUND_MS / 1000 + 0.5);
+  assert.equal(h.match.phase, PHASE.LIVE, 'the match runs with one human and bots');
+  const id = a.id;
+  const code = h.room.code;
+  a.conn.identity = { kind: 'guest', profileId: 0, guestId: 'guest-solo' };
+  h.manager.leave(a.conn);
+  assert.ok(h.room.players.has(id), 'the seat is held');
+  assert.equal(h.room.players.get(id).conn, null, 'with no socket');
+  assert.ok(h.match.players.has(id), 'its body stays in the match');
+  const tick = h.match.tick;
+  h.run(1);
+  assert.equal(h.match.phase, PHASE.LIVE, 'the bots keep the match running');
+  assert.ok(h.match.tick > tick, 'and it is still stepped');
+  // Inside the grace the same identity rebinds the seat, the body and the match.
+  const back = fakeConn();
+  back.identity = { kind: 'guest', profileId: 0, guestId: 'guest-solo' };
+  h.manager.handle(back, { t: C2S.JOIN_ROOM, code, name: 'Alpha One' });
+  assert.equal(back.playerId, id, 'the same seat');
+  assert.equal(h.match.players.get(id).room.conn, back, 'the same body, on the new socket');
+  const msgs = back.take();
+  assert.ok(msgs.some((m) => m.t === S2C.ROOM_STATE));
+  assert.ok(msgs.some((m) => m.t === S2C.MATCH_START));
+  // Drop again and let the grace run out: the seat goes, and the room with its last human.
+  h.manager.leave(back);
+  assert.ok(h.room.players.has(id), 'held again');
+  h.run(REJOIN_GRACE_MS / 1000 + 2);
+  assert.equal(h.manager.get(code), null, 'the room closes with its last human');
+  assert.equal(h.manager.size, 0);
 });
