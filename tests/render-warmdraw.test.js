@@ -130,6 +130,11 @@ test('the upload stand-in is projected wherever the camera looks, whatever its l
   assert.equal(standIn.castShadow, false);
 });
 
+// Kept as a source pin: drawAhead's behaviour is covered by the four tests above, but the engine's only
+// caller is warmDraw, a private closure over the WebGLRenderer and post-chain warm targets createEngine()
+// builds inside init(). There is no headless path into it. Seam needed for a behavioural version: a
+// renderer (or render-target) factory on engine.init, or an exported warmDraw(renderer, ...) that can be
+// driven on recordingRenderer(). The pin guards both drawAhead being used and no direct draw bypassing it.
 test('the engine draws ahead only through drawAhead (no direct draw that skips the upload)', () => {
   const source = readFileSync(new URL('../client/src/render/index.js', import.meta.url), 'utf8');
   assert.equal(/renderBufferDirect/.test(source), false);
