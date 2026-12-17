@@ -251,6 +251,20 @@ test('PVS on: a loading target with no body is absent from the rows by design', 
   assert.equal(pLate.hasEntity, true, 'its body exists after loading');
 });
 
+test('PVS on: the shared player-row ring is never built or rotated; PVS off builds it as before', () => {
+  delete process.env.PVS_CULL;
+  const off = staged();
+  sendAndTake(off.h, off.clients[0]);
+  assert.ok(Array.isArray(off.match.snapTables), 'off: the shared ring exists');
+  assert.ok(off.match.snapCount > 0, 'off: it rotates once per snapshot');
+
+  process.env.PVS_CULL = '1';
+  const { h, match, clients: [a], players: [, pb] } = staged();
+  assert.equal(sendAndTake(h, a).players.some((p) => p.id === pb.id), false, 'on: still culls');
+  assert.equal(match.snapTables, undefined, 'on: the shared ring is not allocated');
+  assert.equal(match.snapCount, undefined, 'on: the shared ring is not rotated');
+});
+
 test('PVS switch: explicit pvsCull on at construction culls with env unset; explicit off + env 1 still culls', () => {
   // Manager switch true (env unset): the wired construction value alone turns culling on.
   delete process.env.PVS_CULL;

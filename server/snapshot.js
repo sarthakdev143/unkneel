@@ -320,14 +320,21 @@ export function sendSnapshots(match) {
     const t = Math.round(time);
     const timeLeft = match.phaseEndsAt > 0 ? Math.max(0, Math.round(match.phaseEndsAt - time)) : 0;
     // Shared by every recipient (and by their histories, which reach TABLES - 1 snapshots back).
-    if (!match.snapTables) match.snapTables = Array.from({ length: TABLES }, () => []);
-    const players = match.snapTables[(match.snapCount = (match.snapCount || 0) + 1) % TABLES];
-    players.length = 0;
-    for (let i = 0; i < order.length; i++) {
-      const p = order[i];
-      if (!p.hasEntity) continue;
-      const row = packPublicFromState(p.state, playerFlags(p.state, time < p.firingUntil));
-      for (let c = 0; c < row.length; c++) players.push(row[c]);
+    // Under PVS cull nothing reads it: each recipient's own filtered table is packed in the loop
+    // below, so building this one only to drop it is a row per player per snapshot thrown away.
+    // (The per-recipient gate below keeps its own copy of the condition: tests/fps-server-drift
+    // pins that exact line as the switch the DO host hands down.)
+    let players = NO_ROWS;
+    if (!(match.pvsCull || process.env.PVS_CULL === '1')) {
+      if (!match.snapTables) match.snapTables = Array.from({ length: TABLES }, () => []);
+      players = match.snapTables[(match.snapCount = (match.snapCount || 0) + 1) % TABLES];
+      players.length = 0;
+      for (let i = 0; i < order.length; i++) {
+        const p = order[i];
+        if (!p.hasEntity) continue;
+        const row = packPublicFromState(p.state, playerFlags(p.state, time < p.firingUntil));
+        for (let c = 0; c < row.length; c++) players.push(row[c]);
+      }
     }
     const projectiles = projectileRows(match);
     const smokes = smokeRows(match);
