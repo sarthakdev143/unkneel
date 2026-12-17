@@ -12,7 +12,7 @@ import {
 import { bombInfo } from './bomb.js';
 import { canSeePlayer, canSeeZombie, clearPvsTarget } from './pvs.js';
 import { waveInfoOf, ensureSurvival, survivorRow } from './modes/zombies.js';
-import { dirFromAngles } from '../shared/math.js';
+import { dirFromAngles, detSinCos } from '../shared/math.js';
 import { ByteWriter } from '../shared/wire.js';
 import { playerFlags } from '../shared/playerState.js';
 import { stepPosture, resetPosture } from '../shared/sim/posture.js';
@@ -310,6 +310,96 @@ function pvsViewers(match, recipient) {
   return viewers;
 }
 
+/** The ids the row loop just let through to this recipient: its own verdicts, never a second cast. */
+const _visible = new Set();
+// A shot heard through a wall (CONTRACT 4.5) is reported from the centre of the 15° bearing sector
+// that holds its true direction, at the midpoint of the band its true range falls in: 4 m, 12 m,
+// 24 m, 48 m, 80 m and beyond. The bands double, so the report is useful at every range and coarse
+// at all of them (at most 7.5° and half a band out).
+const SHOT_SECTOR = Math.PI / 12;
+const SHOT_BAND_EDGES = [8, 16, 32, 64];
+const SHOT_BAND_MID = [4, 12, 24, 48, 80];
+const _sinCos = new Float64Array(2);
+const _coarse = { x: 0, y: 0, z: 0 };
+
+/**
+ * Where a hidden shot is reported from: the recipient's own height, one band away on its sector's
+ * centre bearing. @returns {{x: number, y: number, z: number}} a reused point
+ */
+function coarseOrigin(ex, ez, rx, ry, rz) {
+  const dx = ex - rx;
+  const dz = ez - rz;
+  const dist = Math.sqrt(dx * dx + dz * dz);
+  let band = SHOT_BAND_MID[SHOT_BAND_MID.length - 1];
+  for (let b = 0; b < SHOT_BAND_EDGES.length; b++) {
+    if (dist < SHOT_BAND_EDGES[b]) {
+      band = SHOT_BAND_MID[b];
+      break;
+    }
+  }
+  const sector = Math.min(23, Math.max(0, Math.floor((Math.atan2(dx, dz) + Math.PI) / SHOT_SECTOR)));
+  detSinCos((sector + 0.5) * SHOT_SECTOR - Math.PI, _sinCos);
+  _coarse.x = rx + _sinCos[0] * band;
+  _coarse.y = ry + 1.5;
+  _coarse.z = rz + _sinCos[1] * band;
+  return _coarse;
+}
+
+/**
+ * The events one recipient may be sent (CONTRACT 4.5). An actor-bound event is whole only for a
+ * recipient involved in it or able to see its actor: a hidden shot keeps its id, weapon and seq and
+ * loses its origin and its pellet ends (the origin becomes a bearing sector at the true distance
+ * band); a hidden hit, spawn or melee is withheld; a kill always arrives (the killfeed and the dead
+ * mark are global) with its coordinates zeroed unless killer and victim are both visible. World
+ * events (explosions, bounces, props, ammo, the bomb) are whole for everyone.
+ * @param {any} match @param {any} recipient @param {Set<number>} visible @returns {any[]|null} null = every event whole
+ */
+function filterEvents(match, recipient, visible) {
+  // The row fallbacks (a recipient with no body, a match with no world) send every row: they send
+  // every event too, rather than culling on a visibility that was never worked out.
+  if (!recipient.hasEntity || !match.world) return null;
+  const events = match.events;
+  const me = recipient.id;
+  const rx = recipient.state.x;
+  const ry = recipient.state.y;
+  const rz = recipient.state.z;
+  const out = [];
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i];
+    switch (e.type) {
+      case 'fire': {
+        if (e.id === me || visible.has(e.id)) {
+          out.push(e);
+          break;
+        }
+        // A copy: the bot brains and every other recipient read the same event object.
+        const o = coarseOrigin(e.ox, e.oz, rx, ry, rz);
+        out.push({ ...e, ox: o.x, oy: o.y, oz: o.z, ends: [] });
+        break;
+      }
+      case 'hit':
+        // Never a hidden attacker's: the event carries its shot origin (sx, sy, sz).
+        if (e.attacker === me || e.victim === me || visible.has(e.attacker)) out.push(e);
+        break;
+      case 'kill':
+        // ids, assists and score always (the feed and the dead mark are global); the victim's fall
+        // point, the killer's bearing and its health only when both are in sight.
+        if (e.killer === me || e.victim === me || (visible.has(e.killer) && visible.has(e.victim))) out.push(e);
+        else out.push({ ...e, x: 0, y: 0, z: 0, dx: 0, dz: 0, dist: 0, killerHp: 0 });
+        break;
+      case 'spawn':
+        if (e.id === me || visible.has(e.id)) out.push(e);
+        break;
+      case 'melee':
+        if (e.id === me || e.victim === me || visible.has(e.id)) out.push(e);
+        break;
+      default:
+        out.push(e);
+    }
+  }
+  return out;
+}
+
 export function sendSnapshots(match) {
   const time = match.time;
   const order = match.order;
@@ -375,19 +465,27 @@ export function sendSnapshots(match) {
       } else {
         f.self = null;
       }
+      // The events of this frame: the shared encoding, unless the cull filtered this recipient's.
+      let frameEvents = events;
       if (match.pvsCull || process.env.PVS_CULL === '1') {
         if (!p.visTables) p.visTables = Array.from({ length: TABLES }, () => []);
         const vis = p.visTables[seq % TABLES];
         vis.length = 0;
         const viewers = pvsViewers(match, p);
+        _visible.clear();
         for (let i = 0; i < order.length; i++) {
           const target = order[i];
           if (!target.hasEntity || target === p) continue;
           if (!viewers.some((v) => canSeePlayer(match, v, target))) continue;
+          _visible.add(target.id);
           const row = packPublicFromState(target.state, playerFlags(target.state, time < target.firingUntil));
           for (let c = 0; c < row.length; c++) vis.push(row[c]);
         }
         f.players = vis;
+        // The events ride every frame: filter this recipient's from the verdicts just made and
+        // encode them into the shared writer here, so the frame written below carries them before
+        // the next recipient overwrites that view.
+        if (match.events.length) frameEvents = encodeEvents(filterEvents(match, p, _visible) || match.events, tick);
       } else {
         f.players = players;
       }
@@ -402,7 +500,7 @@ export function sendSnapshots(match) {
         : null;
       f.zombies = zombiesBlock(match, p);
       _w.reset();
-      writeSnapshot(_w, f, base, events);
+      writeSnapshot(_w, f, base, frameEvents);
       // A copy per recipient (a socket may still hold the bytes it was given), from Node's pooled slabs.
       const bytes = Buffer.allocUnsafe(_w.len);
       bytes.set(_w.buf.subarray(0, _w.len));

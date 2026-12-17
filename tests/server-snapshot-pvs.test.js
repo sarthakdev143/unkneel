@@ -9,7 +9,7 @@ import { clearPvsTarget } from '../server/pvs.js';
 import { applyDamage } from '../server/combat.js';
 import { initMaps } from '../shared/maps/index.js';
 import { CollisionWorld } from '../shared/sim/world.js';
-import { C2S, S2C } from '../shared/protocol.js';
+import { C2S, S2C, encodeEvents } from '../shared/protocol.js';
 import { TEAM, PFLAG, ZONE, PREROUND_MS, SPAWN_PROTECTION, FIRING_FLAG_MS } from '../shared/constants.js';
 
 before(async () => {
@@ -263,6 +263,209 @@ test('PVS on: the shared player-row ring is never built or rotated; PVS off buil
   assert.equal(sendAndTake(h, a).players.some((p) => p.id === pb.id), false, 'on: still culls');
   assert.equal(match.snapTables, undefined, 'on: the shared ring is not allocated');
   assert.equal(match.snapCount, undefined, 'on: the shared ring is not rotated');
+});
+
+/** Send one snapshot to every recipient and decode each one's copy (client order). */
+function sendAll(h) {
+  sendSnapshots(h.match);
+  return h.clients.map((c) => {
+    const snaps = c.conn.take().filter((m) => m.t === S2C.SNAPSHOT);
+    assert.ok(snaps.length, 'the recipient got a snapshot');
+    return snaps.at(-1).snap;
+  });
+}
+
+const ofType = (snap, type) => snap.events.filter((e) => e.type === type);
+const bearing = (x, z, rx, rz) => Math.atan2(x - rx, z - rz);
+const angleBetween = (p, q) => Math.abs(Math.atan2(Math.sin(p - q), Math.cos(p - q)));
+
+test('events under PVS: a hidden shot keeps its id, weapon and seq, and loses its origin and pellets', () => {
+  process.env.PVS_CULL = '1';
+  const { h, match, players: [pa, pb, pc, pd] } = staged();
+  const ox = pb.state.x;
+  const oy = pb.state.y + 1.6;
+  const oz = pb.state.z;
+  const ends = [ox + 20, oy, oz, 0];
+  const shot = { type: 'fire', id: pb.id, w: 3, seq: 7, ox, oy, oz, ends };
+  match.emit(shot);
+  const [sa, sb, sc, sd] = sendAll(h);
+
+  const hidden = ofType(sa, 'fire')[0];
+  assert.ok(hidden, 'the shot still reaches the culled recipient: it is heard, not seen');
+  assert.equal(hidden.id, pb.id, 'whose shot it is');
+  assert.equal(hidden.w, 3, 'and with what');
+  assert.equal(hidden.seq, 7, 'the shot a remote view lines up with');
+  assert.deepEqual(hidden.ends, [], 'no pellet end: no tracer, no impact and no near-miss');
+  assert.notEqual(hidden.ox, ox, 'never the true origin');
+  assert.notEqual(hidden.oz, oz, 'never the true origin');
+  assert.equal(hidden.oy, pa.state.y + 1.5, 'reported at the listener\'s own height');
+  const trueBearing = bearing(ox, oz, pa.state.x, pa.state.z);
+  const gotBearing = bearing(hidden.ox, hidden.oz, pa.state.x, pa.state.z);
+  assert.ok(angleBetween(gotBearing, trueBearing) <= Math.PI / 24 + 1e-6, 'the bearing is its 15° sector\'s centre');
+  assert.ok(Math.abs(Math.hypot(hidden.ox - pa.state.x, hidden.oz - pa.state.z) - 24) < 0.02,
+    'a 30 m shot is reported at the midpoint of the 16–32 m band (to the cm it travels in)');
+
+  for (const [who, snap] of [['the shooter', sb], ['its teammate', sd], ['a recipient that can hear it', sc]]) {
+    const whole = ofType(snap, 'fire')[0];
+    assert.equal(whole.ox, ox, `${who}: the true origin`);
+    assert.equal(whole.oz, oz, `${who}: the true origin`);
+    assert.equal(whole.ends.length, 4, `${who}: the pellet ends`);
+  }
+  // The queued event is read by the bot brains and by every other recipient: it is never edited.
+  assert.equal(shot.ox, ox, 'the queued event is untouched');
+  assert.equal(shot.ends, ends, 'its pellet list is the same array');
+});
+
+test('events under PVS: a hit reaches its attacker and its victim, and is withheld from everyone else', () => {
+  process.env.PVS_CULL = '1';
+  const { h, match, players: [pa, pb, pc, pd] } = staged();
+  match.emit({
+    type: 'hit', victim: pd.id, attacker: pb.id, dmg: 27, zone: ZONE.TORSO, x: pd.state.x, y: pd.state.y, z: pd.state.z,
+    hp: 73, fatal: false, cause: 1, sx: pb.state.x, sy: pb.state.y, sz: pb.state.z, absorbed: false,
+  });
+  const [sa, sb, sc, sd] = sendAll(h);
+  assert.equal(ofType(sa, 'hit').length, 0, 'a: the victim is in sight, the attacker behind the wall is not: no shot origin, no flinch');
+  assert.equal(sa.events.length, 0, 'and nothing else rides with it');
+  assert.equal(ofType(sb, 'hit').length, 1, 'b: its own hit');
+  assert.equal(ofType(sd, 'hit').length, 1, 'd: the victim');
+  assert.equal(ofType(sc, 'hit').length, 1, 'c: it can hear the attacker, so the attacker is not hidden from it');
+});
+
+test('events under PVS: a kill always arrives; its fall point, the killer\'s bearing and its health only in sight', () => {
+  process.env.PVS_CULL = '1';
+  const { h, match, players: [pa, pb, pc, pd] } = staged();
+  match.emit({
+    type: 'kill', killer: pb.id, victim: pd.id, cause: 1, headshot: false, assists: [], dist: 13, medals: 0, streak: 1,
+    score: 100, killerHp: 42, x: pd.state.x, y: pd.state.y, z: pd.state.z, dx: 0.6, dz: -0.8, lag: 1,
+  });
+  const [sa, sb, sc, sd] = sendAll(h);
+  for (const [who, snap] of [['a', sa], ['b', sb], ['c', sc], ['d', sd]]) {
+    assert.equal(ofType(snap, 'kill').length, 1, `${who}: the kill reaches it (the feed and the dead mark are global)`);
+  }
+  const hidden = ofType(sa, 'kill')[0];
+  assert.equal(hidden.killer, pb.id);
+  assert.equal(hidden.victim, pd.id);
+  assert.equal(hidden.score, 100, 'the feed line and its points still arrive');
+  assert.equal(hidden.dist, 0, 'no range');
+  assert.equal(hidden.killerHp, 0, 'no health of a killer behind the wall');
+  assert.deepEqual([hidden.x, hidden.y, hidden.z, hidden.dx, hidden.dz], [0, 0, 0, 0, 0], 'no fall point, no bearing to the killer');
+
+  const seen = ofType(sc, 'kill')[0];
+  assert.equal(seen.x, pd.state.x, 'c sees both: the exact fall point');
+  assert.equal(seen.killerHp, 42, 'and the killer\'s health');
+  assert.equal(seen.dx, 0.6);
+  assert.equal(ofType(sb, 'kill')[0].killerHp, 42, 'b: the killer\'s own');
+  assert.equal(ofType(sd, 'kill')[0].dist, 13, 'd: the victim\'s own');
+
+  for (const snap of sendAll(h)) assert.equal(snap.events.length, 0, 'never repeated: the list is cleared with the snapshot');
+});
+
+test('events under PVS: a spawn is withheld from a recipient that cannot see the spawn point', () => {
+  process.env.PVS_CULL = '1';
+  const { h, match, players: [pa, pb, pc, pd] } = staged();
+  match.emit({ type: 'spawn', id: pb.id, x: pb.state.x, y: pb.state.y, z: pb.state.z, yaw: 0, w0: 1, w1: 2, tac: 0 });
+  const [sa, sb, sc, sd] = sendAll(h);
+  assert.equal(ofType(sa, 'spawn').length, 0, 'a: the hidden enemy never spawns into its world');
+  assert.equal(ofType(sb, 'spawn').length, 1, 'b: its own spawn');
+  assert.equal(ofType(sc, 'spawn').length, 1, 'c: it can hear b');
+  assert.equal(ofType(sd, 'spawn').length, 1, 'd: b is its teammate');
+});
+
+test('events under PVS: world events reach everyone whole, whoever set them off', () => {
+  process.env.PVS_CULL = '1';
+  const { h, match, players: [, pb] } = staged();
+  const x = pb.state.x;
+  const y = pb.state.y;
+  const z = pb.state.z;
+  match.emit({ type: 'explode', kind: 1, x, y, z, owner: pb.id, projId: 9 });
+  match.emit({ type: 'propblown', prop: 4, x, y, z, by: pb.id });
+  match.emit({ type: 'bounce', projId: 9, kind: 1, x, y, z, speed: 5, surface: 1 });
+  match.emit({ type: 'ammo', id: 12, x: 1, y: 0, z: 2 });
+  const [sa] = sendAll(h);
+  assert.deepEqual(sa.events.map((e) => e.type), ['explode', 'propblown', 'bounce', 'ammo'], 'every world event, in order');
+  assert.equal(sa.events[0].x, x, 'the blast point is exact');
+  assert.equal(sa.events[0].owner, pb.id, 'and who threw it');
+  assert.equal(sa.events[1].x, x, 'so is the prop that went with it');
+});
+
+test('events under PVS: a dead recipient gets what its spectated teammate can see, not only what its corpse sees', () => {
+  process.env.PVS_CULL = '1';
+  const { h, match, players: [pa, pb, pc, pd] } = staged();
+  // a's corpse is behind the wall from pb and pe; the living teammate c is on their side and sees both.
+  place(pc, TEAM.ALPHA, 0, -50);
+  place(pb, TEAM.BRAVO, 0, -30);
+  place(pd, TEAM.BRAVO, 0, 40);
+  pa.state.alive = false;
+  const far = h.join('Hidden Five', { loaded: true });
+  const pe = h.player(far);
+  place(pe, TEAM.BRAVO, 0, -40);
+  for (const p of match.order) clearPvsTarget(match, p);
+  h.drain();
+  match.events.length = 0; // the join's own spawn is not what this test is about
+  const ox = pb.state.x;
+  const oy = pb.state.y + 1.6;
+  const oz = pb.state.z;
+  const px = pe.state.x;
+  const pz = pe.state.z;
+  match.emit({ type: 'fire', id: pb.id, w: 3, seq: 1, ox, oy, oz, ends: [ox, oy, oz + 10, 0] });
+  match.emit({ type: 'fire', id: pe.id, w: 3, seq: 2, ox: px, oy: 1.6, oz: pz, ends: [] });
+  const [sa] = sendAll(h);
+  const [fromB, fromE] = ofType(sa, 'fire');
+  assert.equal(fromB.ox, ox, 'the corpse cannot see pb, the teammate it spectates can: the shot is whole');
+  assert.equal(fromB.ends.length, 4, 'with its pellets');
+  assert.equal(fromE.ox, px, 'and pe, seen by the same teammate');
+
+  // The last living teammate dies: the corpse's own eye is all there is, and pe is behind the wall.
+  pc.state.alive = false;
+  for (const p of match.order) clearPvsTarget(match, p);
+  match.emit({ type: 'fire', id: pe.id, w: 3, seq: 3, ox: px, oy: 1.6, oz: pz, ends: [] });
+  const [sa2] = sendAll(h);
+  const hidden = ofType(sa2, 'fire')[0];
+  assert.ok(hidden, 'the shot still arrives');
+  assert.notEqual(hidden.ox, px, 'hidden from the corpse, with no teammate left to lend its sight: coarsened');
+  assert.deepEqual(hidden.ends, []);
+});
+
+test('PVS fallback: a recipient with no body gets every event whole, hidden actors and all', () => {
+  process.env.PVS_CULL = '1';
+  const { h, match, players: [, pb, , pd] } = staged();
+  const late = h.join('Loading Two', { loaded: false });
+  h.drain();
+  match.events.length = 0;
+  const ox = pb.state.x;
+  match.emit({ type: 'fire', id: pb.id, w: 3, seq: 4, ox, oy: 1.6, oz: pb.state.z, ends: [ox, 1.6, -10, 0] });
+  match.emit({
+    type: 'hit', victim: pd.id, attacker: pb.id, dmg: 27, zone: ZONE.TORSO, x: pd.state.x, y: pd.state.y, z: pd.state.z,
+    hp: 73, fatal: false, cause: 1, sx: ox, sy: 1.6, sz: pb.state.z, absorbed: false,
+  });
+  sendSnapshots(match);
+  const snaps = late.conn.take().filter((m) => m.t === S2C.SNAPSHOT);
+  const snap = snaps.at(-1).snap;
+  assert.equal(snap.self, null, 'the late client has no body yet');
+  assert.deepEqual(snap.events.map((e) => e.type), ['fire', 'hit'], 'every event, culling nothing it cannot judge');
+  assert.equal(snap.events[0].ox, ox);
+  assert.equal(snap.events[0].ends.length, 4);
+});
+
+test('PVS off: every recipient still gets the whole event stream, byte for byte', () => {
+  delete process.env.PVS_CULL;
+  const { h, match, players: [, pb, , pd] } = staged();
+  match.emit({ type: 'fire', id: pb.id, w: 3, seq: 2, ox: pb.state.x, oy: 1.6, oz: pb.state.z, ends: [0, 1.6, -10, 0] });
+  match.emit({
+    type: 'kill', killer: pb.id, victim: pd.id, cause: 1, headshot: false, assists: [], dist: 13, medals: 0, streak: 1,
+    score: 100, killerHp: 42, x: pd.state.x, y: 0, z: pd.state.z, dx: 0.6, dz: -0.8, lag: 1,
+  });
+  const whole = encodeEvents(match.events, match.tick).slice();
+  sendSnapshots(match);
+  for (const c of h.clients) {
+    const frame = c.conn.frames.at(-1);
+    assert.equal(frame.subarray(frame.length - whole.length).toString('hex'), Buffer.from(whole).toString('hex'),
+      'the one shared encoding, exactly as encodeEvents wrote it');
+  }
+  const [sa] = h.clients.map((c) => c.conn.take().filter((m) => m.t === S2C.SNAPSHOT).at(-1).snap);
+  assert.equal(ofType(sa, 'fire')[0].ox, pb.state.x, 'the wall-hidden shooter\'s exact origin, as before');
+  assert.equal(ofType(sa, 'fire')[0].ends.length, 4, 'its pellets, as before');
+  assert.equal(ofType(sa, 'kill')[0].killerHp, 42, 'the hidden killer\'s health, as before');
 });
 
 test('PVS switch: explicit pvsCull on at construction culls with env unset; explicit off + env 1 still culls', () => {
