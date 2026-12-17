@@ -2,11 +2,15 @@
 
 UNKNEEL is a multiplayer tactical first-person shooter that runs in a desktop browser. One
 person starts the server, shares a link, and 2 to 12 players (optionally padded with bots) are in a
-match a few seconds later: Team Deathmatch or Free-For-All, ten weapons, grenades, loadouts,
-killstreaks, a lobby with chat, and an end-of-match scoreboard.
+match a few seconds later: Classic, Deathmatch, Demolition and Stronghold (plus Graveyard, a
+zombies mode the server enables with `ENABLE_GRAVEYARD=1`), twelve weapons (eleven guns and the
+Graveyard-only Hydra RPG), a knife, grenades, loadouts, kill streaks and medals, a lobby with chat,
+accounts with progression and unlocks, and an end-of-match scoreboard.
 
-Everything is original and generated in code at load time: models, textures, sounds, maps. There
-are no accounts, no database, no telemetry and no requests to anyone but your own server.
+The game ships with its own art, models, textures, sounds and music (licences are listed in
+Settings > Licences); maps are built in code. Guest play keeps progress in a SQLite database on
+your server. Google sign-in is optional, analytics are off unless you set `GA_ID` or `CLARITY_ID`,
+and the optional support link uses Buy Me a Coffee. Nothing else is requested from third parties.
 
 ## Requirements
 
@@ -42,22 +46,27 @@ Stop it with Ctrl+C: rooms are closed and every player is told the server is goi
 
 ## Playing with friends
 
-1. Enter a callsign and choose **Create Room** (or **Quick Play** to be dropped into a public
-   match straight away: one that is already running if there is one, otherwise a new one with
-   bots).
-2. In the lobby, press **Copy invite link** and send it. The link looks like
-   `http://<host>:3000/?room=K7QXM`. Friends can also choose **Join with Code** and type the five
-   characters.
-3. The host picks the map, mode, score limit, time limit, number of bots (0 to 11) and their
-   difficulty, then presses **Start**. Friends who arrive later join the running match.
+1. Optionally enter a callsign (Play never stops for one; without it a generated name is used),
+   then press **Play** (it also reads *Quick match*): that drops you into a public match straight
+   away, one already running if there is one, otherwise a new one with bots. The mode tag in the
+   corner of the Play card opens the mode picker, where a card chooses the mode and its Play starts
+   the search.
+2. For a private match, choose **Private room** on the main menu. Pick a mode and press
+   **Create room**; or type a five-character code under *Or join with a code* and press **Join**.
+   In the lobby, press **Copy invite link** and send it. The link looks like
+   `http://<host>:3000/?room=K7QXM`.
+3. The host opens **Match setup** and picks the map, mode, score limit (or rounds), time limit,
+   number of bots (0 to 11), bot skill and visibility, then presses **Start match**. Friends who
+   arrive later join the running match.
 
-**Practice** (top of the main menu) opens the test range on its own, no room and no server
+**Training** (a tile on the main menu) opens the test range in-page, with no room and no server
 needed: five targets to try weapons, recoil, mantling and tactical sprint on. Leaving it (pause
 menu) returns to the main menu.
 
-A room holds 12 players including bots. Bots make room when humans join and fill the seats again
-when humans leave. If the host leaves, the player who has been in the room longest becomes host.
-The host can remove a player from the lobby list; a removed player cannot rejoin that room for
+Room sizes include bots: Classic and Deathmatch hold 12, Demolition and Stronghold 10, and
+Graveyard 4; no room seats more than 12 players. Bots make room when humans join and fill the seats
+again when humans leave. If the host leaves, the player who has been in the room longest becomes
+host. The host can remove a player from the lobby list; a removed player cannot rejoin that room for
 ten minutes.
 
 ### Friends in another house: which way to host
@@ -117,9 +126,9 @@ npm run build
 NODE_ENV=production PORT=3000 npm start
 ```
 
-`NODE_ENV=production` is the safe setting for any server others can reach: test sign-in stays
-off whatever else is set (see [Accounts and sign-in](#accounts-and-sign-in-google)).
-Never set `DEV_LOGIN=1` on such a server.
+`NODE_ENV=production` is the safe setting for any server others can reach, and leaving `NODE_ENV`
+unset behaves the same way: test sign-in stays off whatever else is set (see
+[Accounts and sign-in](#accounts-and-sign-in-google)). Never set `DEV_LOGIN=1` on such a server.
 
 Open the port (`sudo ufw allow 3000/tcp`) and share `http://<server-ip>:3000`. The same port
 carries the web page and the game's WebSocket (`/ws`), so there is nothing else to open.
@@ -302,17 +311,33 @@ Set through environment variables:
 | `GOOGLE_CLIENT_ID` | not set | The Google OAuth client id for "Sign in with Google". Not set: the button says sign-in is not set up. |
 | `SESSION_SECRET` | generated | Signs guest and session tokens; at least 32 characters. Not set: a random one is written to `DATA_DIR/session-secret` (with a warning in production). |
 | `BMC_WEBHOOK_SECRET` | not set | The Buy Me a Coffee webhook secret. Not set: the webhook answers 503. |
-| `BMC_PAGE_URL` | not set | Your Buy Me a Coffee page, for the optional "Support the game" link. |
-| `DEV_LOGIN` | off | `1`: `?devlogin=<name>` test accounts, for local testing. Ignored with `NODE_ENV=production`. Never on a server others can reach. |
-| `NODE_ENV` | not set | `production` keeps test sign-in off even with `DEV_LOGIN=1`, and acknowledges BMC test events without giving the badge. |
+| `BMC_PAGE_URL` | not set | Your Buy Me a Coffee page. The "Support the game" link shows only when this, `BMC_WEBHOOK_SECRET` and `GOOGLE_CLIENT_ID` are all set. |
+| `DEV_LOGIN` | off | `1` with `NODE_ENV=development`: `?devlogin=<name>` test accounts, for local testing. Ignored in production (the default when `NODE_ENV` is unset). Never on a server others can reach. |
+| `NODE_ENV` | unset (production behaviour) | Only `development` turns production behaviour off (it allows `DEV_LOGIN=1`). Production keeps test sign-in off even with `DEV_LOGIN=1`, and acknowledges BMC test events without giving the badge. |
+| `SERVER_PRIORITY` | `above` on Windows, `normal` elsewhere | `normal`, `above` or `high`: the server process's scheduling priority. |
+| `ENABLE_GRAVEYARD` | off | `1` enables the Graveyard zombies mode; without it the server refuses Graveyard rooms. |
+| `PVS_CULL` | `1` (Node server) | `1` occlusion-culls snapshots. The server sets `1` at start if unset (before `.env` is read, so turn it off in the real environment, not in `.env`). |
+| `GA_ID` | not set | Optional Google Analytics 4 measurement id (`G-...`) or Tag Manager container id (`GTM-...`). Empty: no analytics script is loaded (and never inside a CrazyGames or Poki iframe). |
+| `CLARITY_ID` | not set | Optional Microsoft Clarity project id. Empty: not loaded. |
+| `UNKNEEL_CONTAINER` | auto-detected | `1` marks the process as running in a container (it stops printing the "on your network" line); also detected from `/.dockerenv` and `/run/.containerenv`. The pre-rename `BREACHLINE_CONTAINER` still works. |
+| `UNKNEEL_SKIP_PRECOMPRESS` | off | Build time: `1` skips writing the brotli/gzip siblings. The pre-rename `BREACHLINE_SKIP_PRECOMPRESS` still works. |
+| `PAGES_BRANCH` | `main` | For `npm run public`: the Cloudflare Pages branch to deploy (another branch makes a preview deployment). |
 
-All of them can live in a `.env` file in the folder you start the server from (`.env.example`
-lists them); variables already set in the environment win.
+All of them can live in a `.env` file in the folder you start the server from; variables already
+set in the environment win. `.env.example` covers the common ones (some of the newer variables
+above are not listed there yet).
 
-Fixed limits: 64 rooms, 12 players per room; per remote address 32 connections, 4 open rooms,
+The capture and check tools in `tools/` read a few environment variables of their own: `CHROME`
+or `CHROME_BIN` (the browser executable), `FFMPEG` (the ffmpeg path) and `UNKNEEL_GL=swiftshader`
+(draw WebGL in software on a machine with no GPU). `VITE_PORT` (default 5173) sets the Vite dev
+server's port.
+
+Fixed limits: 64 rooms; a room holds 12 players (Classic and Deathmatch), 10 (Demolition and
+Stronghold) or 4 (Graveyard), including bots; per remote address 32 connections, 4 open rooms,
 12 new rooms and 16 joins a minute (connections from the machine itself are not counted unless
 `TRUST_PROXY` tells the server who is behind them). `GET /healthz` answers `200 ok` for
-monitoring. `GET /lan.json` lists the server's network addresses, and answers only a browser on
+monitoring, or `503 degraded` when the accounts database could not be opened. `GET /lan.json`
+lists the server's network addresses, and answers only a browser on
 the server's own machine (at `localhost`, not through a proxy or tunnel): the lobby's invite
 link uses it so a host playing at `localhost` hands out an address friends can open.
 `GET /robots.txt` and `GET /sitemap.xml` are written for whatever address the server is reached
@@ -321,19 +346,21 @@ of search engines, put your own `robots.txt` (for example `User-agent: *` and `D
 `client/public/` before building, or in `dist/`. The log has one line per event (rooms opening and closing, players joining and
 leaving, matches starting and ending) and nothing per tick.
 
-A player whose input has not changed for three minutes of live play is removed from the room. A
-lobby nobody has touched for fifteen minutes is closed; on a full server, a lobby that has been
-quiet for two minutes makes way for a new room. After a match the end screen stays up for 10 seconds in a private room (the host can start the
-next match sooner) and 20 seconds in a public room, where anyone's PLAY AGAIN starts the next
-match for everyone in it.
+A player whose input has not changed for two minutes of live play gets a warning (`You'll be
+removed for inactivity in 15 s. Move to stay.`) and is then removed from the room. A lobby nobody
+has touched for fifteen minutes is closed; on a full server, a lobby that has been quiet for two
+minutes makes way for a new room. After a match, a private room returns everyone to its lobby at
+once (**Back to room**, **Scoreboard**, **Leave room**). A public room's summary stays up until
+each player chooses (**Play again**, **Scoreboard**, **Main menu**): **Play again** moves only that
+player on, and anyone left on the summary for ten minutes is sent back to the menu.
 
 ### Accounts and sign-in (Google)
 
 Everyone can play as a guest, and every bit of gameplay is free for guests and accounts alike:
 peek & fire and every other mechanic, from the first match on. The browser keeps a signed guest
-token and the server keeps that guest's XP and stats. Signing in with Google keeps your progress on
-any device (the guest's progress moves into the account once) and lets you equip the camos, cards
-and titles you unlock.
+token and the server keeps that guest's XP and stats. Guests unlock and equip camos, cards and
+titles by level just as accounts do; signing in with Google carries your progress to any device
+(the guest's progress moves into the account once).
 
 1. In the Google Cloud console, create an OAuth client of type **Web application**.
 2. Under **Authorised JavaScript origins** add your site's `https://` address, and
@@ -350,19 +377,20 @@ the proxy must pass the `Host` header (Caddy does; nginx needs `proxy_set_header
 the block above). Set `TRUST_PROXY` too, so the session cookie also gets `Secure` from
 `X-Forwarded-Proto`.
 
-For local testing without Google, start the server with `DEV_LOGIN=1` and open the game with
-`?devlogin=<name>`: it signs in as a local test account `dev:<name>`. It is off unless
-`DEV_LOGIN=1` is set, and always off with `NODE_ENV=production` (the Docker image sets it): anyone
-could sign in as any test account, so never turn this on for a server others can reach.
+For local testing without Google, start the server with `NODE_ENV=development DEV_LOGIN=1` and
+open the game with `?devlogin=<name>`: it signs in as a local test account `dev:<name>`. It is off
+unless both `DEV_LOGIN=1` and `NODE_ENV=development` are set; production (the default when
+`NODE_ENV` is unset, and the Docker image sets it) ignores `DEV_LOGIN=1`: anyone could sign in as
+any test account, so never turn this on for a server others can reach.
 
 If the database cannot be opened (a read-only folder, a Node without `node:sqlite`), the server
 still runs: everyone plays as a guest, nothing is saved, and the log says why once.
 
 ### Support
 
-Support is an optional donation. The menu footer and the profile say so plainly: "Support the
-game: optional, gives a cosmetic Supporter badge. Everything in UNKNEEL is free." The link is hidden
-while `BMC_PAGE_URL` is not set.
+Support is an optional donation, shown as a quiet line in the profile: "Support the game:
+optional, gives a cosmetic Supporter badge. Everything in UNKNEEL is free." The link appears only
+when `BMC_PAGE_URL`, `BMC_WEBHOOK_SECRET` and `GOOGLE_CLIENT_ID` are all set.
 
 - **Buy Me a Coffee.** In your BMC dashboard, add a webhook to
   `https://<your host>/api/webhooks/bmc` and set its secret as `BMC_WEBHOOK_SECRET`; set
@@ -376,73 +404,94 @@ while `BMC_PAGE_URL` is not set.
 
 ### Data and backups
 
-Accounts and progress live in `DATA_DIR/unkneel.db` (SQLite) plus its `-wal` file (a lone
-pre-rename `breachline.db` is still opened when no `unkneel.db` exists); the
-generated session secret is `DATA_DIR/session-secret`. To back up, copy the folder while the
-server is stopped, or take a live copy with `sqlite3 data/unkneel.db ".backup backup.db"`.
-With Docker, mount the folder: `-v ./data:/app/data` (the Compose snippet above does).
+Accounts and progress live in `DATA_DIR/unkneel.db` (SQLite, WAL mode) plus its `-wal` and `-shm`
+sidecars; the generated session secret is `DATA_DIR/session-secret` (or `SESSION_SECRET` if set).
+A lone pre-rename `breachline.db` is opened only when no `unkneel.db` exists. With Docker, mount
+the folder: `-v ./data:/app/data` (the Compose snippet above does).
+
+**Backing up.** `npm run backup` (`node tools/backup.mjs`) writes one verified snapshot per run to
+`backups/` (`--out=<dir>`, `--data-dir=<dir>`, `--keep=<n>`; `BACKUP_KEEP` defaults to 14, and
+rotation keeps the newest N by write time). It uses `VACUUM INTO`, which reads through the live WAL
+so uncheckpointed commits are included, then opens the copy and runs `PRAGMA integrity_check`;
+a snapshot that fails the check is deleted. Snapshots are single consistent files named
+`unkneel-YYYYMMDD-HHMMSS.db`; the `-wal` and `-shm` files are not part of them. The tool backs up
+only the database: keep `DATA_DIR/session-secret` (or `SESSION_SECRET`) backed up separately, for
+example have the scheduled task that runs the backup copy it alongside the snapshots — without it,
+restoring signs everyone out and turns every guest into a fresh one.
+
+**Restoring.** Stop the server first. Delete `unkneel.db` **and** its `-wal` and `-shm` sidecars
+from `DATA_DIR`, then copy the snapshot in as `unkneel.db`. Leaving a stale `-wal` beside a restored
+snapshot lets SQLite replay old transactions onto it and corrupts the database. Make sure exactly
+the intended database file exists, too: the server prefers `unkneel.db` over legacy
+`breachline.db` whenever `unkneel.db` exists, even an empty one (a failed start creates one), so a
+snapshot restored as `breachline.db` beside an empty `unkneel.db` silently starts empty.
 
 ## Controls
 
 | Action | Keys |
 |---|---|
 | Move | `W` `A` `S` `D` |
-| Look | Mouse |
+| Look | Mouse (cannot be rebound) |
 | Fire (with the knife: slash, hold to keep slashing) | Left mouse button |
 | Aim down sights (with the knife: stab, one hit kills) | Right mouse button |
 | Sprint (press again while sprinting for a tactical sprint) | `Shift` |
 | Crouch (slide while sprinting) | `C` |
 | Jump (with `W` at waist- to chest-high cover: climb onto it) | `Space` |
+| Lean left / right | `Q` / `E` |
 | Reload | `R` |
 | Primary / sidearm / knife | `1` / `2` / `3` |
-| Previous / next weapon | Mouse wheel up / down |
-| Last weapon | `Q` |
+| Last weapon | `X` |
+| Next / previous weapon | Mouse wheel down / up |
+| Scoped zoom in / out (sniper scope only) | Mouse wheel up / down |
 | Frag grenade (hold to cook) | `G` |
 | Tactical grenade (flash or smoke) | `F` |
 | Quick melee (from any weapon) | `V` |
+| Inspect weapon | `I` or `Y` |
 | Scoreboard | `Tab` (hold) |
-| Chat to everyone / to the team | `Enter` / `Y` |
+| Chat to everyone / to the team | `Enter` / `U` |
+| Ping | Middle mouse button or `Z` |
+| Interact | `H` |
+| Flashlight | `J` |
 | Loadout (while dead or before the round) | `L` |
-| Pause menu | `Esc` |
-| Mute | `M` |
+| Team voice | `B` |
+| Spectate next player | `N` |
+| Mute sound / Fullscreen | unbound by default (bind in **Controls**; **Mute all sound** is in Settings > Sound, and **Fullscreen when a match starts** in Settings > Graphics) |
+| Pause menu | `Esc` (cannot be rebound) |
 
 The knife (weapon 3) slashes for 55 damage, so two hits kill, and stabs for 150, so one hit kills; a
-stab or slash from behind always kills. Any key can be changed in the **Controls** panel.
-A key can serve two actions: a warning shows on both rows. The **×** on a key, shown when you
-hover it, removes that key.
+stab or slash from behind always kills. Every action except Look and Pause can be rebound in the
+**Controls** panel, with up to two keys per action; `Esc`, `F5`, `F11`, `F12`, the Meta keys, the
+context menu key and the mouse wheel are reserved. A key can serve two actions: a warning shows on
+both rows. The **×** on a key, shown when you hover it, removes that key.
 
 Click the game to capture the mouse. Pressing `Esc` releases it and opens the pause menu; the
 match keeps running.
 
 ## Settings
 
-In **Settings** (main menu or pause menu), stored in the browser:
+In **Settings** (main menu or pause menu), stored in the browser. Seven categories:
 
-| Setting | Range |
+| Category | Settings |
 |---|---|
-| Mouse sensitivity | 0.1 to 10 |
-| Aim (ADS) sensitivity multiplier | 0.2 to 2 |
-| Invert Y | on / off |
-| Field of view | 70 to 110 degrees |
-| Master, effects, ambience, music and interface volume | 0 to 100% each |
-| Quality | auto, low, medium, high, ultra |
-| Aim: hold or toggle | |
-| Crouch: hold or toggle | |
-| Sprint: tap or hold | |
-| Enemy highlight | off, subtle, strong |
-| Highlight colour | red, yellow, magenta (for colour blindness) |
-| Show FPS, show ping | on / off |
+| Graphics | Quality: auto, low, medium, high, ultra; Frame rate cap: Unlimited, 60 FPS, 30 FPS; Field of view: 70 to 110°; Fullscreen when a match starts: on / off |
+| Sound | Master, effects, ambience, music and interface volume: 0 to 100% each; Mute all sound: on / off; Team voice: on / off (Open microphone: on / off); Sound check |
+| Mouse & Aim | Mouse sensitivity: 0.1 to 10; Aim sensitivity: 0.2x to 2x; Invert vertical look: on / off; Aim feel: Classic or Steady; touch rows (Touch sensitivity 0.2x to 4x, Touch button opacity 20 to 100%, Touch button size 48 to 88 px) on touch devices; gamepad rows (Gamepad sensitivity 0.2x to 4x, Move/Look stick deadzone 0 to 40%) when a gamepad is present |
+| Controls | Every key (see Controls above) and Hold or toggle: Aim (Hold/Toggle), Crouch (Hold/Toggle), Lean (Hold/Toggle), Sprint (Hold/Tap) |
+| Crosshair | Style (Auto, Dot, Plus, Plus and dot, Circle and dot, Chevron, T, X, Circle, Brackets); Colour; Size 1 to 20 px; Thickness 1 to 6 px; Gap 0 to 20 px; Dynamic gap; Opacity 10 to 100%; Outline and outline opacity 0 to 100%; Centre dot and dot size 1 to 8 px; Hit marker colour; Crosshair code |
+| HUD | HUD size: small, medium, large; Show FPS; Show ping; Killcam: on / off; Scope surround: 0 to 80% |
+| Accessibility | Enemy highlight: off, subtle, strong; Highlight colour: red, yellow, magenta; Reduced flashes: on / off |
 
 Room settings, chosen by the host in the lobby:
 
 | Setting | Values |
 |---|---|
 | Map | every map the server offers |
-| Mode | Team Deathmatch, Free-For-All |
-| Score limit | Team Deathmatch 25, 50, 75, 100 kills; Free-For-All 15, 25, 35, 50 |
+| Mode | Classic, Deathmatch, Demolition, Stronghold, and Graveyard when the server enables it |
+| Score limit | Classic 25, 50, 75, 100 kills; Deathmatch 15, 25, 35, 50 kills; Stronghold 60, 120, 180 points; Graveyard endless |
+| Rounds | Demolition only: 5 or 11 (the score limit is the majority: 3 or 6 round wins) |
 | Time limit | 5, 10, 15 or 20 minutes |
-| Bots | 0 to 11, difficulty recruit / regular / veteran |
-| Visibility | private (join by code or link) or public (also reachable through Quick Play) |
+| Bots | 0 to 11; Bot skill: recruit, regular or veteran |
+| Visibility | private (join by code or link) or public (also reachable through Play / Quick match) |
 
 ## Development
 
@@ -476,7 +525,9 @@ Useful address parameters: `/?autoplay=1&map=<id>&mode=tdm&bots=5` skips the men
 private match, `&botplay=1` lets a script play for you, `&quality=low` and `&mute=1` do what they
 say. In the browser console, `__unkneel.exec('app.profile', 'on')`, then a while later
 `__unkneel.exec('app.profile')`, gives the average milliseconds per frame of each frame step (input,
-game, characters, HUD, render...). Layout: `shared/` holds the rules and simulation used by both sides, `server/` the
+game, characters, HUD, render...). `window.__unkneel` is published only in a development build or
+when the page is served from a loopback host (`localhost`, `127.0.0.1`, `::1`); a production build
+on any public or LAN host does not install it. Layout: `shared/` holds the rules and simulation used by both sides, `server/` the
 authoritative game server, `client/` the browser game, `docs/` the specification.
 
 ## Troubleshooting
@@ -485,15 +536,16 @@ authoritative game server, `client/` the browser game, `docs/` the specification
 |---|---|
 | The page says the client has not been built | Run `npm run build` (or `npm run play`), then reload. |
 | `port 3000 is already in use` at start | Another program has the port. Stop it, or start with `PORT=3001 npm start`. |
-| "Game updated — reload the page" | The server was restarted with a newer build. Reload (Ctrl+F5 if needed). |
+| "Update required" / "New build available" | The server was restarted with a newer build than this tab runs. Press **Reload page** (Ctrl+F5 if needed). |
+| "Connection lost" / "Session ended" | The server stopped answering mid-match. **Return to menu** keeps your callsign, loadout and settings; reload the page to reconnect. |
 | Friends cannot open the link | They need an address they can reach: the "on your network" address on a LAN, the public address or a tunnel otherwise. Check the firewall for TCP 3000. |
-| The page loads but stays on "connecting" behind a proxy | The proxy is not passing WebSocket upgrades for `/ws`. See the nginx block above. |
+| The page loads but stays on "Connecting to the server…" behind a proxy | The proxy is not passing WebSocket upgrades for `/ws`. See the nginx block above. |
 | "No room with that code" | The room closed when its last player left. Create a new one and share the new link. |
-| "That room is full" | Twelve humans are in it. Bots leave for humans, humans do not. |
-| "The host removed you from this room" | A kick lasts ten minutes for that room. Any other room is open to you. |
-| Removed for inactivity | Three minutes without any input during a live round, or a lobby left untouched for fifteen. Join again with the same link, or open a new room. |
+| "That room is full" | The room is at its mode's size (12 for Classic and Deathmatch, 10 for Demolition and Stronghold, 4 for Graveyard, bots included). Bots leave for humans, humans do not. |
+| "The host removed you from this room. Try again in a few minutes." | A kick lasts ten minutes for that room. Any other room is open to you. |
+| Removed for inactivity | Two minutes without any input during a live round (warned 15 seconds ahead), or a lobby left untouched for fifteen minutes. Join again with the same link, or open a new room. |
 | Disconnected right after "Too many messages" | The server limits how fast a client may send (and how many rooms it may open or join per minute); a macro or a modified client trips it. Wait half a minute, then reload the page. |
 | Everyone behind the proxy is refused together ("Too Many Requests") | The server sees the proxy's address for all of them. Start it with `TRUST_PROXY` (reverse proxy notes above). |
 | Low frame rate | Settings > Quality > low, close other GPU-heavy tabs, and make sure the browser uses the discrete GPU. |
-| No sound | Click the page once (browsers start audio only after a gesture) and check `M` (mute). |
+| No sound | Click the page once (browsers start audio only after a gesture) and check Settings > Sound > **Mute all sound** (the Mute key is unbound by default). |
 | The mouse is not captured | Click the game view. Some browsers ask for a second click after `Esc`. |
