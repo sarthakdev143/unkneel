@@ -180,12 +180,14 @@ test('mobile touch controls use icon buttons, two FIRE targets, and one hit area
 
 test('touch buttons follow the requested mobile-FPS positions and scale', () => {
   const expected = {
-    'fire-left': ['56px', '20%', '38%'],
+    // Left Fire, crouch and reload keep the 44 px floor too: scale alone drew 42 / 39 / 36 px
+    // at 48, and reload 42 px at 56.
+    'fire-left': ['max(44px, calc(56px * var(--touch-scale, 1)))', '20%', '38%'],
     fire: ['84px', '84%', '64%'],
     ads: ['60px', '72%', '50%'],
     jump: ['60px', 'min(93%, calc(100% - max(38px, calc(30px * var(--touch-scale, 1) + 8px))))', '82%'],
-    crouch: ['52px', '76%', '86%'],
-    reload: ['48px', '88%', '40%'],
+    crouch: ['max(44px, calc(52px * var(--touch-scale, 1)))', '76%', '86%'],
+    reload: ['max(44px, calc(48px * var(--touch-scale, 1)))', '88%', '40%'],
     // The equipment column: a 44 px floor the setting grows from (never below it at the
     // smallest size, never scaled twice), staggered so centres stay clear at the largest
     // size on a 390 px-tall landscape (55 px targets, ≥18% of the height apart). Each centre is
@@ -215,6 +217,9 @@ test('touch buttons follow the requested mobile-FPS positions and scale', () => 
   assert.equal(rule('melee').scale, '1', 'the equipment column spells its size out instead of scaling twice');
   assert.equal(rule('scoreboard').scale, '1', 'the top-right cluster spells its 44 px floor out instead of scaling twice');
   assert.equal(rule('lean-left').scale, '1', 'lean pills keep their 44 px floor at the smallest size setting');
+  for (const name of ['fire-left', 'crouch', 'reload']) {
+    assert.equal(rule(name).scale, '1', `${name} spells its 44 px floor out instead of scaling twice`);
+  }
   assert.match(touchCss, /\.hud-touch\.is-portrait-ok \.hud-touch__rotate\s*\{[^}]*display:\s*none/s, '"Play anyway" lifts the portrait cover');
   assert.match(touchCss, /border:\s*1\.5px solid rgba\(242, 243, 245, 0\.35\)/, 'button rings stay thin and faint');
   assert.match(touchCss, /\.hud-touch__button--lean-left\s*\{[^}]*border-radius:\s*999px;/s, 'lean controls are pills');
@@ -244,8 +249,8 @@ test('portrait after "Play anyway": reload clears every right-side target, and l
   // Geometry from the sheet's own values. Held portrait at 390 x 844 the right-edge clamp puts
   // tactical's centre at 100% - 32 px (91.8%) against reload's 88%, and their 38% and 40% tops
   // are 17 px apart: before the portrait rule the centres were 22.4 px apart against 46 px of
-  // radii at the game's 64 px default (43 px at the 56 px setting the harness uses), a 20-24 px
-  // overlap. Landscape was clear (68 px against 43 px) and must stay as it was.
+  // radii at the game's 64 px default (44 px at the 56 px setting, both rings floored), a 20-24 px
+  // overlap. Landscape was clear (68 px against 44 px) and must stay as it was.
   const held = { w: 390, h: 844 };
   const landscape = { w: 844, h: 390 };
   const rightSide = ['melee', 'tactical', 'lethal', 'ads', 'fire', 'jump', 'crouch', 'lean-right', 'lean-left'];
@@ -274,6 +279,29 @@ test('portrait after "Play anyway": reload clears every right-side target, and l
     }
     const floor = Math.min(...['melee', 'tactical', 'lethal'].map((name) => placed(name, { ...held, scale }, heldCss).diameter));
     assert.ok(floor >= 44, `the equipment column keeps its 44 px floor at ${size} px (smallest ${floor} px)`);
+  }
+});
+
+test('every touch button renders at least 44 px in both dimensions at every size setting', () => {
+  const landscape = { w: 844, h: 390 };
+  const portrait = { w: 390, h: 844 };
+  const names = [
+    'fire-left', 'fire', 'ads', 'jump', 'crouch', 'reload',
+    'melee', 'tactical', 'lethal', 'lean-left', 'lean-right',
+    'scoreboard', 'pause', 'chat', 'ping', 'loadout', 'weapon-slot',
+  ];
+  for (const size of [48, 56, 64, 88]) {
+    const scale = size / 64;
+    for (const [orientation, viewport, css] of [['landscape', landscape, baseCss], ['portrait', portrait, heldCss]]) {
+      for (const name of names) {
+        const spec = rule(name, css);
+        const own = spec.scale === '1' ? 1 : scale;
+        const width = cssPx(spec.width, viewport.w, scale) * own;
+        const height = cssPx(spec.height, viewport.h, scale) * own;
+        assert.ok(width >= 44, `${orientation} at ${size} px: ${name} is ${width.toFixed(1)} px wide, under the 44 px floor`);
+        assert.ok(height >= 44, `${orientation} at ${size} px: ${name} is ${height.toFixed(1)} px tall, under the 44 px floor`);
+      }
+    }
   }
 });
 
