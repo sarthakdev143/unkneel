@@ -35,6 +35,10 @@ jobs:
       # Tier 7.7: dependency vulnerabilities gate the build (high and above; currently zero).
       - name: Dependency audit
         run: npm audit --audit-level=high
+      # Tier 5.9: shared/ JSDoc must typecheck clean (tsconfig.checkjs.json, DOM lib: shared runs in
+      # the browser too). Zero errors at wiring time; a new error fails here, not in review.
+      - name: Typecheck shared
+        run: npm run typecheck
       - name: Production build
         run: npx vite build
       - name: Full test suite
