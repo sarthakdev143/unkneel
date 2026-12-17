@@ -4892,11 +4892,12 @@ its backdrop builds.
    Which map that is, is decided once, right after the `net` subsystem's `init`, by whether the browser
    keeps a guest token (`ctx.net.getGuestToken()`, 9.2):
    - **A first visit** (no token): the server makes a new guest, whose Quick Play is the guided first match,
-     always on the default map (6.1). As soon as the `environment` subsystem's `init` has returned (step 2,
-     the subsystems after it still to come), `loadWorld(selectableMaps()[0], undefined, {share:
+     drawn from the shared map bag like every Quick Play room (4.2), so the world built early is a guess.
+     As soon as the `environment` subsystem's `init` has returned (step 2, the subsystems after it still to
+     come), `loadWorld(selectableMaps()[0], undefined, {share:
      WORLD_LOAD_SHARE, announceAfter: <its match load asking for its world>})` starts, unawaited (load-2); the
      socket opens right after the `net` subsystem's `init`, as a returning browser's (coldstart, 2026-11-30: its connect, `hello` and `welcome`, about 0.7 s through the public tunnel, no longer follow the boot), and the Quick Play still goes out from Home (9.14), at once when the `welcome` is already in. The match's load takes the build
-     over (7.4: the same map in flight is the same build); another map (no guided room free) supersedes it.
+     over (7.4: the same map in flight is the same build); another map (the bag drew one) supersedes it.
      Its match is created only when the boot is over, so the server's load clock (`LOAD_WAIT_MS`, 6.3: a guided
      match keeps 10 s) is never spent on the boot.
    - **A returning browser** (a token: the rotation's map, a match in progress, or the guided match of a
