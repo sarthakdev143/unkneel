@@ -8,7 +8,7 @@
 // behaves like the real one, with any latency, entirely in-process.
 
 import { createEventBus, EV } from '../../../../shared/events.js';
-import { TICK_MS, DT, PHASE, SNAPSHOT_EVERY, TEAM, RESPAWN_DELAY } from '../../../../shared/constants.js';
+import { TICK_MS, DT, PHASE, SNAPSHOT_EVERY, TEAM, RESPAWN_DELAY, BUTTON } from '../../../../shared/constants.js';
 import {
   decode, S2C, encode, C2S, cmdSlot, createSnapshotReader, writeSnapshot, encodeEvents, packPlayerState, packPublicPlayer, packProjectile, packSmoke,
   SNAPSHOT_HISTORY,
@@ -192,6 +192,8 @@ export function createMiniServer({ world, mapDef, startTime = 100000, full = fal
     /** Frames sent as deltas (the rest went whole). */
     deltas: 0,
     idleSteps: 0,
+    /** The cmd the last idle step ran (6.3): the last applied one, its buttons replaced. */
+    idleCmd,
     nextProjId: 1,
     roomPlayers: [],
 
@@ -289,9 +291,12 @@ export function createMiniServer({ world, mapDef, startTime = 100000, full = fal
         } else if (plan === TICK_IDLE && p.state.alive) {
           server.idleSteps += 1;
           copyInputCmd(idleCmd, p.lastCmd);
-          idleCmd.buttons = 0;
+          // As server/matchPlayers.js idleStep: a stalled client coasts to a stop (CONTRACT 6.3),
+          // the retained angles stand, the buttons do not; a downed body stays on its knees (5.4 rule 2a).
+          idleCmd.buttons = p.state.downed ? BUTTON.CROUCH : 0;
           resetSimOut(out);
           stepMovement(p.state, idleCmd, world, DT, out);
+          // shortcut: out.fallDamage is not applied (the mini server has no damage pipeline); add it if a coast can fall fatally.
           p.state.spawnProt = Math.max(0, p.state.spawnProt - DT);
         }
       }

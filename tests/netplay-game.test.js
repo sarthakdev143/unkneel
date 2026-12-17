@@ -6,10 +6,12 @@ import assert from 'node:assert/strict';
 import { createGame } from '../client/src/game/index.js';
 import { createFakeCtx, createMiniServer, createLink, connectClient } from '../client/src/game/dev/harness.js';
 import { EV } from '../shared/events.js';
-import { TICK_MS, TEAM, PHASE, BUTTON, LEAN_BUTTONS } from '../shared/constants.js';
+import { TICK_MS, DT, TEAM, PHASE, BUTTON, LEAN_BUTTONS, CMD_STALL_GRACE_TICKS } from '../shared/constants.js';
 import { S2C, C2S } from '../shared/protocol.js';
 import { loadMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/sim/world.js';
+import { stepMovement } from '../shared/sim/movement.js';
+import { clonePlayerState, createSimOut, resetSimOut, createInputCmd, copyInputCmd } from '../shared/playerState.js';
 
 
 let mapDef = null;
@@ -623,4 +625,42 @@ test('Quick Play cancel is per request: a new request sent before the cancelled 
   r.link.push(room);
   r.frame();
   assert.equal(r.game.getRoom()?.code, 'NEWRM');
+});
+
+test('a downed body that stalls coasts in the harness exactly as the server\'s idle step does (6.3, 5.4 rule 2a)', () => {
+  const srv = createMiniServer({ world, mapDef });
+  srv.addPlayer(1, { human: true, name: 'Tester', team: TEAM.ALPHA });
+  const p = srv.players.get(1);
+  srv.spawn(1);
+  // Dropped to the knees mid-run (5.4 rule 2a), then the client stalls.
+  p.state.downed = true;
+  p.state.crouched = true;
+  p.state.crouchT = 1;
+  p.state.vx = 3.5;
+  p.state.vz = 1.2;
+  p.lastCmd.buttons = BUTTON.FORWARD | BUTTON.CROUCH;
+  p.lastCmd.yaw = 0.7;
+  p.lastCmd.pitch = -0.1;
+  // The server's idle step, run directly on a copy of the same body: the last cmd, the kneel held.
+  const idle = copyInputCmd(createInputCmd(), p.lastCmd);
+  idle.buttons = BUTTON.CROUCH;
+  const expected = clonePlayerState(p.state);
+  const out = createSimOut();
+  const coasted = 20;
+  for (let i = 0; i < coasted; i++) {
+    resetSimOut(out);
+    stepMovement(expected, idle, world, DT, out);
+    expected.spawnProt = Math.max(0, expected.spawnProt - DT);
+  }
+  // No cmds at all: the starve grace is waited out, then every tick is one idle step.
+  for (let i = 0; i < coasted + CMD_STALL_GRACE_TICKS; i++) srv.step();
+  assert.equal(srv.idleSteps, coasted, 'the stalled body was coasted');
+  assert.equal(srv.idleCmd.buttons, BUTTON.CROUCH, 'the idle cmd holds the kneel');
+  for (const f of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'pitch', 'crouchT', 'crouched', 'crouchDown', 'downed', 'onGround', 'stepDist', 'lean', 'stamina', 'spawnProt']) {
+    assert.equal(p.state[f], expected[f], `${f}: the harness coast is the server's idle step`);
+  }
+  // A standing body's idle step carries no buttons at all.
+  p.state.downed = false;
+  srv.step();
+  assert.equal(srv.idleCmd.buttons, 0, 'a standing body coasts with no buttons');
 });
