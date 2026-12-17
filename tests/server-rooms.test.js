@@ -76,6 +76,52 @@ test('Tier 2.6: a spectator joins bodiless, watches snapshots, takes no playing 
   assert.equal(h.room.players.has(rec.id), false);
 });
 
+test('spectator gate: a public room seats watchers in lobby, loading and pre-round, never once live', () => {
+  const h = createHarness({ humans: 1, start: false, settings: { isPublic: true, botCount: 0 } });
+  const [a] = h.clients;
+  const lobby = fakeConn();
+  h.manager.handle(lobby, { t: C2S.JOIN_ROOM, code: h.room.code, name: 'Lobby Watcher', spectator: true });
+  assert.ok(lobby.playerId > 0, 'a public lobby takes a spectator');
+  h.manager.handle(lobby, { t: C2S.LEAVE_ROOM });
+  a.send(C2S.START_MATCH);
+  a.send(C2S.LOADED);
+  h.drain();
+  assert.equal(h.match.phase, PHASE.LOADING);
+  const loading = fakeConn();
+  h.manager.handle(loading, { t: C2S.JOIN_ROOM, code: h.room.code, name: 'Loading Watcher', spectator: true });
+  assert.ok(loading.playerId > 0, 'a public loading match takes a spectator');
+  h.manager.handle(loading, { t: C2S.LEAVE_ROOM });
+  h.run(0.1);
+  assert.equal(h.match.phase, PHASE.PREROUND);
+  const preround = fakeConn();
+  h.manager.handle(preround, { t: C2S.JOIN_ROOM, code: h.room.code, name: 'Preround Watcher', spectator: true });
+  assert.ok(preround.playerId > 0, 'a public pre-round takes a spectator');
+  h.run(PREROUND_MS / 1000 + 0.5);
+  assert.equal(h.match.phase, PHASE.LIVE);
+  const live = fakeConn();
+  h.manager.handle(live, { t: C2S.JOIN_ROOM, code: h.room.code, name: 'Live Watcher', spectator: true });
+  assert.equal(live.playerId, 0, 'a live public match takes no spectator');
+  assert.deepEqual(live.errors, [{
+    code: ERR.NOT_ALLOWED,
+    message: 'Spectating is closed while this public match is live. Join as a player or wait for the next match.',
+  }]);
+  // The gate is for spectator seats only: a player still joins the public match in progress.
+  const player = fakeConn();
+  h.manager.handle(player, { t: C2S.JOIN_ROOM, code: h.room.code, name: 'Late Player' });
+  assert.ok(player.playerId > 0, 'a player still joins a live public match');
+});
+
+test('spectator gate: a private room still takes watchers while its match is live', () => {
+  const h = createHarness({ humans: 1, bots: stubBots, settings: { isPublic: false, botCount: 3 } });
+  h.run(PREROUND_MS / 1000 + 0.5);
+  assert.equal(h.match.phase, PHASE.LIVE);
+  const spec = fakeConn();
+  h.manager.handle(spec, { t: C2S.JOIN_ROOM, code: h.room.code, name: 'Private Watcher', spectator: true });
+  assert.ok(spec.playerId > 0, 'a private live match takes a spectator');
+  assert.equal(h.room.players.get(spec.playerId).spectator, true);
+  assert.equal(h.room.spectatorCount(), 1);
+});
+
 test('Tier 2.6: a dropped socket mid-match holds its seat through the grace; the same identity rebinds it', () => {
   const h = createHarness({ humans: 2 });
   const [a, b] = h.clients;

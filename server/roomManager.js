@@ -2,7 +2,7 @@
 // 6.1). Also the entry point of every room request: create, join, Quick Play,
 // leave, and the routing of in-room messages.
 
-import { TICK_MS, ERR, QUICK_PLAY_MODES } from '../shared/constants.js';
+import { TICK_MS, ERR, PHASE, QUICK_PLAY_MODES } from '../shared/constants.js';
 import {
   C2S, S2C, sanitizeName, normalizeRoomCode, normalizeSquadCode, generateRoomCode, defaultRoomSettings, applyRoomSettings,
 } from '../shared/protocol.js';
@@ -223,6 +223,13 @@ export class RoomManager {
     if (msg.spectator === true) {
       const refusal = room.joinError(conn);
       if (refusal && refusal.code !== ERR.ROOM_FULL) return conn.error(refusal.code, refusal.message);
+      // Public rooms take watchers only up to the pre-round. Past it (openMatch is LOADING..LIVE;
+      // POST is finished and refused by joinError above) a bodiless viewer gets every PVS row, so
+      // a code holder could watch the match unseen. Private rooms stay open to their code holders.
+      const match = room.openMatch();
+      if (room.settings.isPublic && match && match.phase > PHASE.PREROUND) {
+        return conn.error(ERR.NOT_ALLOWED, 'Spectating is closed while this public match is live. Join as a player or wait for the next match.');
+      }
       if (room.spectatorCount() >= MAX_SPECTATORS) return conn.error(ERR.NOT_ALLOWED, 'Spectator seats are full in this room.');
       if (!room.addHuman(conn, name, msg.loadout, { spectator: true })) return conn.error(ERR.ROOM_FULL);
       return room;
