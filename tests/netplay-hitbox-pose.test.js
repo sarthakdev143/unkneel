@@ -29,7 +29,7 @@ const TIMELINE = [
   [1.0, C, MOVE.CROUCH_SPEED, 225, 0.3],
 ];
 
-function play(each, { mutate = false } = {}) {
+function play(each, { mutate = false, cull = null } = {}) {
   const s = createPlayerState(2);
   s.alive = true;
   s.health = 100;
@@ -40,6 +40,7 @@ function play(each, { mutate = false } = {}) {
   let tick = 0;
   let vx = 0;
   let vz = 0;
+  let snapIndex = 0;
   for (const [secs, flags, speed, deg, turn] of TIMELINE) {
     const n = Math.round(secs * 60);
     for (let k = 0; k < n; k++) {
@@ -79,8 +80,11 @@ function play(each, { mutate = false } = {}) {
       history.record(time, players);
       if (snapTick) {
         history.patchPosture();
-        interp.push(snap(tick, time, [unpackPublicPlayer(row)]), time + 30);
-        each(interp, history, time);
+        snapIndex++;
+        // PVS: a culled target's row is absent from this snapshot; the server still stepped its posture above.
+        const hidden = cull !== null && cull(snapIndex);
+        interp.push(snap(tick, time, hidden ? [] : [unpackPublicPlayer(row)]), time + 30);
+        each(interp, history, time, { snapIndex, hidden });
       }
     }
   }
@@ -144,4 +148,81 @@ test('hitbox-pose: the history holds the mean of two snapshot ticks on the tick 
   assert.ok(Math.abs(out.ahead - 0.2) < 1e-12, `the tick between holds ${out.ahead}`);
   assert.ok(h.sample(3, 1000 + 1.5 * TICK_MS, out));
   assert.ok(Math.abs(out.ahead - 0.25) < 1e-12);
+});
+
+/**
+ * PVS cull gap: snapshot indices `from..to` (1-based) carry no row for the target, so the client never
+ * steps those ticks' postures (interp.js drops the state with the row) while the server stepped every one
+ * of them (snapshot.js stepPostures, per body, not per recipient). Measured at the drawn moments: the
+ * head offset the view carries against the one the server rewinds to for the same moment.
+ */
+function cullGap(from, to) {
+  const out = { x: 0, y: 0, z: 0, crouchT: 0, yaw: 0, lean: 0, ahead: 0, right: 0, up: 0, alive: false };
+  /** index of the snapshot the drawn moment falls in (the last one at or before rt) */
+  const times = [0];
+  /** @type {{k:number, err:number, pos:number}[]} */
+  const samples = [];
+  play((interp, history, time, info) => {
+    times[info.snapIndex] = time;
+    for (const back of [100, 100 + TICK_MS, 100 + TICK_MS / 2, 100 + TICK_MS * 1.3]) {
+      const rt = time - back;
+      let k = info.snapIndex;
+      while (k > 1 && times[k] > rt) k--;
+      const v = interp.update(rt, 0.016).find((x) => x.id === 2);
+      if (!history.sample(2, rt, out)) continue;
+      if (!v) {
+        samples.push({ k, err: NaN, pos: NaN });
+        continue;
+      }
+      samples.push({
+        k,
+        err: Math.hypot(v.poseAhead - out.ahead, v.poseRight - out.right, v.poseUp - out.up),
+        pos: Math.hypot(v.x - out.x, v.y - out.y, v.z - out.z),
+      });
+    }
+  }, { cull: (i) => i >= from && i <= to });
+  const inCull = samples.filter((s) => s.k >= from + 1 && s.k <= to - 1);
+  const early = samples.filter((s) => s.k >= from && s.k <= to - 1);
+  const atReentry = samples.filter((s) => s.k >= to && s.k <= to + 2 && !Number.isNaN(s.err));
+  const later = samples.filter((s) => s.k > to + 2 && !Number.isNaN(s.err));
+  const max = (list, key) => list.reduce((m, s) => Math.max(m, Number.isNaN(s[key]) ? 0 : s[key]), 0);
+  /** worst error over drawn moments in snapshots [a, b] */
+  const maxErr = (a, b) => max(samples.filter((s) => s.k >= a && s.k <= b), 'err');
+  return {
+    culledDraws: inCull.length,
+    hiddenDraws: inCull.filter((s) => Number.isNaN(s.err)).length,
+    earlyDraws: early.filter((s) => !Number.isNaN(s.err)).length,
+    worstAtReentry: max(atReentry, 'err'),
+    posAtReentry: max(atReentry, 'pos'),
+    laterDraws: later.length,
+    worstLater: max(later, 'err'),
+    maxErr,
+  };
+}
+
+test('hitbox-pose under a PVS cull gap: the target is not drawn while culled, and comes back with its head offset reset', () => {
+  // Culled for 19 snapshots (0.63 s) while crouch-walking: the server's posture stays leaned the whole
+  // time; the client's state went with the rows, so its first drawn moment after re-entry has no lean.
+  const r = cullGap(32, 50);
+  assert.ok(r.culledDraws > 40 && r.hiddenDraws === r.culledDraws, `culled: ${r.hiddenDraws}/${r.culledDraws} drawn moments showed the body`);
+  assert.equal(r.earlyDraws, 0, 'the delay after the cull began: still drawn from the last row received');
+  // The desync: peak is the whole head offset (30.0 cm), gone once two rows have arrived.
+  assert.ok(r.worstAtReentry > 0.29 && r.worstAtReentry < 0.31, `re-entry offset error ${(r.worstAtReentry * 100).toFixed(1)} cm`);
+  assert.ok(r.laterDraws > 100 && r.worstLater < 1e-9, `after re-entry ${(r.worstLater * 100).toFixed(6)} cm over ${r.laterDraws} moments`);
+  // The drawn position is ahead of the render time too: the body is drawn at the re-entry row before it is real.
+  assert.ok(r.posAtReentry > 0.07, `position error at re-entry ${(r.posAtReentry * 100).toFixed(1)} cm`);
+
+  // Longer window: the cull ends as the crouch-walk starts. The client seeds to the whole lean at once
+  // while the server is still ramping in at POSTURE_RATE_IN (0.6 m/s): 26.9 cm, decaying over ~0.55 s.
+  const t = cullGap(10, 26);
+  assert.ok(t.worstAtReentry > 0.26, `mid-transition re-entry error ${(t.worstAtReentry * 100).toFixed(1)} cm`);
+  assert.ok(t.maxErr(27, 41) > 0.26, `still ${(t.maxErr(27, 41) * 100).toFixed(1)} cm out 0.15-0.5 s later`);
+  assert.ok(t.maxErr(45, Infinity) < 1e-9, `not recovered 0.6 s later: ${(t.maxErr(45, Infinity) * 100).toFixed(3)} cm`);
+
+  // Worst window: the stance changes during the cull (the walker stops), so the client seeds to the
+  // target (no lean) while the server is still ramping out at POSTURE_RATE_OUT (0.3 m/s): ~28.5 cm, ~0.9 s.
+  const c = cullGap(40, 60);
+  assert.ok(c.worstAtReentry > 0.28, `mid-cull change error ${(c.worstAtReentry * 100).toFixed(1)} cm`);
+  assert.ok(c.maxErr(61, 85) > 0.2, `still ${(c.maxErr(61, 85) * 100).toFixed(1)} cm out 0.15-0.8 s later`);
+  assert.ok(c.maxErr(95, Infinity) < 1e-9, `not recovered 1.1 s later: ${(c.maxErr(95, Infinity) * 100).toFixed(3)} cm`);
 });

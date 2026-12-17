@@ -2423,6 +2423,8 @@ column following as sv. Rows are in the order of the Snapshot's lists.
   teammate's eye (it spectates one of them, client-chosen); a recipient without a body (loading or
   spectator) gets every row. Exemptions from the cull: teammates, the MOST WANTED holder, a target
   inside the 18 m hearing radius, and a target within 150 ms of firing; a sighting lingers 180 ms.
+  The row carries no posture offset (the client derives it from flags/qPos/qAng, 5.5), so a row
+  withheld by the cull withholds the client's posture step too.
 - `weapon` in `players` is what is in the hands: a gun's `WeaponDef.index`, or
   `KNIFE_WIRE_INDEX` (= `WEAPON_IDS.length`, 12) while the knife is out. `heldWeaponWireIndex(id)`
   packs it, `heldWeaponFromWire(index)` gives back the `WeaponId` or `'knife'` (the first gun for
@@ -3181,7 +3183,14 @@ the head sphere's centre moves by the whole offset (on top of a lean's), `zoneCe
 carries (the PFLAG bits, the position in whole cm, the facing in mrad; the velocity the difference from the last
 step): the server on the rows it sends (`Match.step`, `stepPostures`, every snapshot tick whoever listens), a client
 on the rows it receives (`interp.js` push), so both reach the same numbers (the WebSocket delivers every row in
-order); a client that starts watching mid-life seeds it from its first two rows. The offset moves toward its
+order); a client that starts watching mid-life seeds it from its first two rows. A row withheld by
+PVS culling withholds the client's posture step with it (the client's copy is dropped with the row
+and re-seeded from its first two rows after re-entry) while the server keeps stepping the target's
+posture every snapshot tick per body, not per recipient: the drawn offset can therefore differ from
+the hit-tested one for the re-entry window — peak the whole offset (at most 0.37 m; 0.30 m measured
+for a crouch-walk), decaying at `POSTURE_RATE_IN`/`POSTURE_RATE_OUT` (~0.55–0.9 s at 27–29 cm) when
+the stance changed at or during the cull, or ≤67 ms when it held across it. The server's posture is
+the authority; a culled body is not drawn. The offset moves toward its
 target at `POSTURE_RATE_IN` 0.6 / `POSTURE_RATE_OUT` 0.3 m/s; into a slide's at 2 m/s; out of it (after holding the first
 step, as the drawn body leaves the slide a snapshot later) at 5 m/s to the crouch a slide comes up into
 (`POSTURE_SETTLE`, 22 cm ahead and 9 cm up, for `POSTURE_SLIDE_HOLD` 8 steps), then `POSTURE_RATE_AFTER` 0.5 m/s. Plain arithmetic, `Math.sqrt` and `detSinCos` only. The offset is at most 0.37 m,
@@ -3679,7 +3688,9 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   the facing the knife's back-stab reads, `yaw` the short way round, the `lean`, linearly, and the posture's head
   offset in the body frame, the tick between two snapshot ticks holding their mean: `History.patchPosture`), and
   `rayVsPlayer(…, out, yaw, lean, hx, hy, hz)` sees the body as it was, leaned or not, its head where its posture
-  had it (5.5); a body not in the history is tested live, with its posture now. The shooter's own
+  had it (5.5); a body not in the history is tested live, with its posture now. The history and
+  `target.posture` are per match, not per recipient: a rewound test uses the target's continuous
+  posture even when this shooter's client had the rows culled (5.5's re-entry window). The shooter's own
   origin is the un-rewound `out.shot.o*` (its leaned eye, 5.3). Favour the shooter: no further
   validation. The killcam's `lag` (4.5, PROTOCOL 20): a `kill` or `down` made by that shot or strike carries
   `time - rewind` in ms (`match.hitLag`, set by `runCmd` around the strike and 0 outside one), so 0 for a bot, a blast,
