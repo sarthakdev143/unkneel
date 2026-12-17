@@ -132,7 +132,7 @@ const _axis = { x: 0, y: 0, z: 0 };
  * ray: the unconstrained line-to-line height, clamped to the segment, then the
  * ray parameter for it, clamped to the ray (and the height again for that).
  * @param {{x:number, y:number, z:number}} out
- * @returns {typeof out}
+ * @returns {{x:number, y:number, z:number}} the same `out`, filled
  */
 export function meleeAxisPoint(out, ex, ey, ez, dx, dy, dz, x, z, bottom, top) {
   const px = x - ex;
