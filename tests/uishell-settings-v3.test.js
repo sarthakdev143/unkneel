@@ -3,9 +3,12 @@
 // stand on, and their sheet. The 2026-11-21 friction pass: no fold (every row of a category on its
 // first open), a sensitivity line on a log curve with a typed value, Controls as one grouped list.
 // Keyboard and gamepad parity is checked in a real browser by tools/settings-nav-check.mjs.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createEventBus } from '../shared/events.js';
+import { installDom } from './support/v3dom.js';
 import { SETTING_KEYS, createSettings } from '../client/src/core/settings.js';
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel } from '../client/src/core/bindings.js';
 import { HUD_SIZES } from '../shared/hudSize.js';
@@ -20,6 +23,7 @@ import {
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const css = (rel) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
+const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
 /** What ctx.input.getBindings() returns, for a bindings object (input.js). */
 function bindingRows(bindings = DEFAULT_BINDINGS, alsoOn = {}) {
@@ -352,10 +356,52 @@ test('sheet: hairlines and one brass tick; motion by opacity and transform only;
   // The old sheets' rules are gone with their markup.
   const panels = css('client/src/ui/shell/panels.css');
   assert.doesNotMatch(panels, /\.sh-settings__|\.sh-keys__|\.sh-keys\b/);
-  for (const f of ['panelSettings.js', 'panelControls.js']) {
-    const src = read(`client/src/ui/shell/${f}`);
-    assert.doesNotMatch(src, /\bdialog\(/, `${f} builds the gentle page, not the old dialog`);
-    assert.match(src, /onEscape\(\)/, `${f}: Esc and pad B step back one level`);
+});
+
+test('settings and controls panels: gentle pages, no old dialog; Esc steps back in Settings and lets Controls close at the top', opts, async () => {
+  const dom = installDom();
+  try {
+    const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+    const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
+    const { ACTIONS, DEFAULT_BINDINGS } = await import('../client/src/core/bindings.js');
+    const events = createEventBus();
+    const values = {
+      quality: 'auto', fov: 103, volMaster: 0.8, sensitivity: 1, adsSensitivity: 1, invertY: false, gamepadSensitivity: 1, touchSensitivity: 1,
+      crosshairStyle: 'auto', crosshairColor: 'white', crosshairOutline: true, crosshairDot: false, hudSize: 'medium', adsToggle: false,
+      crouchToggle: false, leanToggle: false, sprintToggle: true, loadout: { primary: 'kr7' },
+    };
+    const rows = ACTIONS.map((def) => ({
+      action: def.action, label: def.label, note: def.note || '', group: def.group, rebindable: true,
+      codes: (DEFAULT_BINDINGS[def.action] || []).slice(), keys: (DEFAULT_BINDINGS[def.action] || []).slice(), alsoOn: [],
+    }));
+    rows.splice(4, 0, { action: 'look', label: 'Look', note: '', group: 'move', rebindable: false, codes: [], keys: ['Mouse'], alsoOn: [] });
+    rows.push({ action: 'pause', label: 'Pause', note: '', group: 'ui', rebindable: false, codes: ['Escape'], keys: ['Esc'], alsoOn: [] });
+    const ctx = {
+      events,
+      settings: { get: (k) => values[k], defaults: createSettings({}).defaults },
+      app: { getState: () => 'menu' },
+      input: { isTouchEnabled: () => false, getDevice: () => 'kbm', getBindings: () => rows, setBinding() {}, isBindableCode: () => true, clearBinding() {}, resetBindings() {} },
+      audio: { play() {} },
+    };
+    const shell = { closePanel() {}, toast() {} };
+    const settings = createSettingsPanel(ctx, shell);
+    settings.show();
+    assert.ok(settings.el.querySelector('.sh-gentle'), 'Settings builds the gentle page');
+    assert.equal(settings.el.querySelector('.sh-dialog'), null, 'not the old dialog');
+    settings.openCategory('graphics');
+    assert.equal(settings.onEscape(), true, 'Esc steps back from a category');
+    assert.equal(settings.onEscape(), false, 'on the categories Esc lets the shell close the page');
+    settings.hide();
+    settings.dispose();
+    const controls = createControlsPanel(ctx, shell);
+    controls.show();
+    assert.ok(controls.el.querySelector('.sh-gentle'), 'Controls builds the gentle page');
+    assert.equal(controls.el.querySelector('.sh-dialog'), null, 'not the old dialog');
+    assert.equal(controls.onEscape(), false, 'at the top Esc lets the shell close the page');
+    controls.hide();
+    controls.dispose();
+  } finally {
+    dom.restore();
   }
 });
 

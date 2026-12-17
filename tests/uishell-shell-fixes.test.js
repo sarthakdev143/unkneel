@@ -5,6 +5,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createEventBus } from '../shared/events.js';
 import { EV } from '../shared/events.js';
+import { canStubCss } from './support/cssStub.js';
+import { installDom } from './support/v3dom.js';
+
+const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
 function sheet(path) {
   return readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -227,11 +231,6 @@ test('menu join row: NET_ERROR marks the code, writes the note and toasts', asyn
     assert.equal(note.textContent, 'No room with that code.');
     assert.deepEqual(toasts, [['No room with that code.', 'error']]);
     off();
-    // v4: the code field lives in the Private room dialog (Home's PRIVATE ROOM tile).
-    const menu = sheet('client/src/ui/shell/panelRoom.js');
-    const panel = sheet('client/src/ui/shell/panelJoin.js');
-    assert.match(menu, /createMenuJoinFeedback/);
-    assert.match(panel, /joinFieldError/);
   } finally {
     delete globalThis.document;
     delete globalThis.window;
@@ -270,6 +269,35 @@ test('join panel: NET_ERROR shows the message by the field, toasts it, and the b
   } finally {
     delete globalThis.document;
     delete globalThis.window;
+  }
+});
+
+test('private room panel: a refused join code marks the field, writes the note and toasts', opts, async () => {
+  const dom = installDom();
+  try {
+    const { createRoomPanel } = await import('../client/src/ui/shell/panelRoom.js');
+    const events = createEventBus();
+    const toasts = [];
+    const view = createRoomPanel({
+      events,
+      params: {},
+      settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined), set() {} },
+      game: { getSelectableMaps: () => [] },
+      net: { getWelcome: () => ({}), getStatus: () => 'open' },
+      session: { offline: false },
+      debug: { reportError() {} },
+    }, { closePanel() {}, sound() {}, toast: (...args) => toasts.push(args) });
+    dom.doc.body.append(view.el);
+    view.show();
+    events.emit(EV.NET_ERROR, { code: 'ROOM_NOT_FOUND', message: 'No room with that code.' });
+    assert.equal(view.el.querySelector('.sh-room__code').classList.contains('is-invalid'), true);
+    const note = view.el.querySelector('.sh-room__note');
+    assert.equal(note.classList.contains('is-invalid'), true);
+    assert.equal(note.textContent, 'No room with that code.');
+    assert.deepEqual(toasts, [['No room with that code.', 'error']]);
+    view.dispose();
+  } finally {
+    dom.restore();
   }
 });
 

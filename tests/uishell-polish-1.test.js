@@ -174,7 +174,7 @@ function blocks(css, selector) {
   return out;
 }
 
-test('key hints: one style everywhere outside Settings and Controls, "[ESC] BACK" (the key in brackets, capitals)', () => {
+test('key hints: one style everywhere outside Settings and Controls, "[ESC] BACK" (the key in brackets, capitals)', opts, async () => {
   // The shell's feet and hint rows: no rule keeps a key in mixed case ("[Esc]").
   for (const [rel, sel] of [
     ['client/src/ui/shell/v3.css', '.sh-v3__foot > b'],
@@ -196,9 +196,25 @@ test('key hints: one style everywhere outside Settings and Controls, "[ESC] BACK
     assert.doesNotMatch(b, /text-transform:\s*none|border:/, `${sel}: the same key as everywhere`);
   }
   for (const sel of ['.hud-death__loadout.is-prompt .hud-key::before', '.hud-death__loadout.is-prompt .hud-key::after']) assert.equal(blocks(panels, sel).length, 0, `${sel}: the brackets stay`);
-  // The words: the Profile's foot is the v3 foot, "[Esc]" in its source, capitals on screen.
-  const v3 = readFileSync(new URL('../client/src/ui/shell/v3.js', import.meta.url), 'utf8');
-  assert.match(v3, /h\('b', \{ text: '\[Esc\]' \}\)/);
+  // The words: the Profile's foot is the v3 foot, "[Esc]" in its brackets, capitals on screen.
+  const dom = installDom();
+  try {
+    const { createProfilePanel } = await import('../client/src/ui/shell/panelProfile.js');
+    const { makeProfile } = await import('../client/src/ui/shell/dev/fixtures.js');
+    const panel = createProfilePanel({
+      events: createEventBus(),
+      settings: { get: () => 'Vik' },
+      game: { getProfile: () => makeProfile({}), getAccountConfig: () => null },
+    }, { closePanel() {}, openPanel() {}, toast() {} });
+    dom.doc.body.append(panel.el);
+    panel.show();
+    const foot = panel.el.querySelector('.sh-v3__foot');
+    assert.ok(foot, 'Profile uses the v3 foot');
+    assert.equal(textOf(foot.querySelector('b')), '[Esc]', 'the key in its brackets, capitals on screen');
+    panel.dispose();
+  } finally {
+    dom.restore();
+  }
 });
 
 test('idleSeconds: whole seconds left, rounded up, at least 1', opts, () => {

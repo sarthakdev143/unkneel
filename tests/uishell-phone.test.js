@@ -3,10 +3,14 @@
 // the settings categories become one row of tabs, and key hints (no keyboard on a phone) go.
 // Checked visually at 390x844 and 900x650; these pin the rules so a desktop change cannot drop them.
 
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createEventBus } from '../shared/events.js';
+import { installDom } from './support/v3dom.js';
 
+const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const css = (name) => readFileSync(new URL(`../client/src/ui/shell/${name}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 /** The body of the first `@media (max-width: Npx)` block in a stylesheet. */
 function media(text, px) {
@@ -20,15 +24,42 @@ function media(text, px) {
   throw new Error('unclosed @media block');
 }
 
-test('phone: the lobby is one scrolling column, the room (START on top of its menu) before the teams and the chat', () => {
+test('phone: the lobby is one scrolling column, the room (START on top of its menu) before the teams and the chat', opts, async () => {
   const m = media(css('lobby.css'), 1000);
   assert.match(m, /grid-template-columns:\s*minmax\(0, 1fr\)/);
   assert.match(m, /overflow-y:\s*auto/);
   // The column and the right side flow in the page: the room first, so START is on the first screen.
   assert.match(m, /\.sh-lobby__col,\s*\.sh-lobby__side\s*\{[^}]*position:\s*relative/);
   assert.match(m, /\.sh-hints\s*\{[^}]*display:\s*none/);
-  const js = readFileSync(new URL('../client/src/ui/shell/screenLobby.js', import.meta.url), 'utf8');
-  assert.match(js, /\[h\('div\.sh-lobby__backdrop'[^\n]*column, side, foot\]/, 'the column comes before the teams in the document');
+  const dom = installDom();
+  try {
+    const { createLobbyScreen } = await import('../client/src/ui/shell/screenLobby.js');
+    const events = createEventBus();
+    const room = {
+      code: 'K7M2Q', hostId: 1, phase: 'lobby', maxPlayers: 12,
+      settings: { mapId: 'drydock', mode: 'tdm', scoreLimit: 50, timeLimit: 10, botCount: 1, botDifficulty: 'regular', isPublic: false },
+      players: [{ id: 1, name: 'Vik', team: 1, isHost: true, isBot: false, ready: false, loaded: true, ping: 24, level: 14, title: 'Marksman', card: 'card_dusk', supporter: false }],
+    };
+    const game = {
+      getRoom: () => room, getLocalId: () => 1, getPlayerName: () => 'Vik', isHost: () => true, getMatch: () => null,
+      getLoadout: () => ({ primary: 'kr7', secondary: 'p9', tactical: 'flash' }), getProfile: () => null,
+      getSelectableMaps: () => [{ id: 'drydock', name: 'Drydock' }],
+    };
+    const screen = createLobbyScreen({
+      events, game, net: { getWelcome: () => ({}), getStatus: () => 'open' },
+      settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined) }, portal: null, session: { offline: false }, input: { getBindings: () => [] },
+    }, { toast() {}, sound() {}, openPanel() {}, getPanel: () => null });
+    const order = [...screen.el.children].filter((c) => c.nodeType === 1).map((c) => (
+      c.classList.contains('sh-lobby__backdrop') ? 'backdrop' :
+        c.classList.contains('sh-lobby__col') ? 'column' :
+          c.classList.contains('sh-lobby__side') ? 'side' :
+            c.classList.contains('sh-lobby__foot') ? 'foot' : c.className
+    ));
+    assert.deepEqual(order, ['backdrop', 'column', 'side', 'foot'], 'the column comes before the teams in the document');
+    screen.dispose?.();
+  } finally {
+    dom.restore();
+  }
 });
 
 test('phone: roster rows drop the loadout column so names keep their width', () => {
@@ -51,7 +82,7 @@ test('phone: roster rows drop the loadout column so names keep their width', () 
   assert.equal(tracks, 4, 'four tracks: avatar, name, weapon, kick');
 });
 
-test('phone (v4): upright, the mark and the chip on top, PLAY and the grid at the foot; on its side, PLAY by the right thumb', () => {
+test('phone (v4): upright, the mark and the chip on top, PLAY and the grid at the foot; on its side, PLAY by the right thumb', opts, async () => {
   const text = css('menu.css');
   const at = text.indexOf('@media (max-width: 700px) and (orientation: portrait)');
   assert.ok(at >= 0, 'an upright-phone block');
@@ -61,8 +92,30 @@ test('phone (v4): upright, the mark and the chip on top, PLAY and the grid at th
   const side = text.slice(text.indexOf('@media (orientation: landscape) and (max-height: 560px), (orientation: landscape) and (pointer: coarse)'));
   assert.match(side, /\.sh-home__playwrap\s*\{[^}]*grid-column:\s*2[^}]*justify-self:\s*end/, 'PLAY bottom right');
   assert.match(side, /\.sh-home__tiles\s*\{[^}]*grid-column:\s*1/, 'the grid bottom left');
-  const js = readFileSync(new URL('../client/src/ui/shell/screenMenu.js', import.meta.url), 'utf8');
-  assert.match(js, /\[backdrop, mark, main, corner\]/, 'PLAY first in the document (Tab starts at PLAY), the corner after');
+  const dom = installDom();
+  try {
+    const { createMenuScreen } = await import('../client/src/ui/shell/screenMenu.js');
+    const events = createEventBus();
+    const screen = createMenuScreen({
+      events,
+      settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined) },
+      params: {},
+      session: { offline: false },
+      net: { getStatus: () => 'open', getPing: () => 24 },
+      input: { getBindings: () => [] },
+      game: { getProfile: () => null, getAccountConfig: () => null, getAccountStatus: () => ({ status: 'guest' }) },
+    }, { sound() {}, toast() {}, openPanel() {}, isJoinDismissed: () => false, getPanel: () => null });
+    const order = [...screen.el.children].filter((c) => c.nodeType === 1).map((c) => (
+      c.classList.contains('sh-menu__backdrop') ? 'backdrop' :
+        c.classList.contains('sh-menu__mark') ? 'mark' :
+          c.classList.contains('sh-home__main') ? 'main' :
+            c.classList.contains('sh-home__corner') ? 'corner' : c.className
+    ));
+    assert.deepEqual(order, ['backdrop', 'mark', 'main', 'corner'], 'PLAY first in the document (Tab starts at PLAY), the corner after');
+    screen.dispose?.();
+  } finally {
+    dom.restore();
+  }
 });
 
 test('phone: Settings and Controls (v3) are one column, a row folds its control under its label; no Esc key cap on buttons', () => {

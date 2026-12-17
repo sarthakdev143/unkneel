@@ -432,9 +432,10 @@ function homeV4({ profile = GUEST, config = { google: '', support: 'https://buym
       game: { getProfile: () => profile, getAccountConfig: () => config, getAccountStatus: () => ({ status: 'guest' }), getLoadout: () => store.loadout || null },
     };
     const sounds = [];
-    const shell = { sound: (id) => sounds.push(id), toast() {}, openPanel: (p) => opened.push(p), isJoinDismissed: () => false, getPanel: () => null };
+    const toasts = [];
+    const shell = { sound: (id) => sounds.push(id), toast: (...args) => toasts.push(args), openPanel: (p) => opened.push(p), isJoinDismissed: () => false, getPanel: () => null };
     const screen = mod.menu.createMenuScreen(ctx, shell);
-    return { screen, events, opened, sent, net, store, ctx, sounds };
+    return { screen, events, opened, sent, net, store, ctx, sounds, toasts };
   };
 }
 /** What a player can read on the screen: every text that is not hidden. */
@@ -544,13 +545,14 @@ test('home v4: a 40 Hz screen gets one plain line under the profile chip, once e
           return 0;
         };
         return make();
-      }, ({ screen }) => {
+      }, ({ screen, toasts }) => {
         const corner = one(screen.el, 'sh-home__corner');
         const note = one(screen.el, 'sh-home__screen');
         assert.ok(corner.contains(note), 'in the corner, under the chip and the gear');
         assert.ok(note.hidden, 'nothing measured yet');
         later.shift()?.();
         for (let i = 0; i < 200 && frames.length; i++) frames.shift()((t += 25));
+        assert.deepEqual(toasts, [], 'no toast over the tiles: the line is all it says');
         if (round === 1) {
           assert.equal(note.hidden, false, 'measured at 40 Hz: shown');
           assert.match(textOf(note), /power-saving/);
@@ -570,8 +572,6 @@ test('home v4: a 40 Hz screen gets one plain line under the profile chip, once e
   assert.match(rule, /position: absolute/);
   assert.match(rule, /top: calc\(100% \+/, 'under the chip');
   assert.match(rule, /right: 0/, 'its right edge on the corner\'s');
-  const src = readFileSync(new URL('../client/src/ui/shell/screenMenu.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(src, /toast\(REFRESH_HINT/, 'no toast');
 });
 
 test('home v4: LOADOUT shows the primary (its silhouette and name); CHALLENGES carries today\'s count; both follow what changes', opts, async () => {

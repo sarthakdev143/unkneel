@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
+import { installDom, textOf } from './support/v3dom.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { MAP_IDS, getMapMeta } from '../shared/maps/index.js';
 import { UNLOCK_BY_ID } from '../shared/progression.js';
@@ -197,13 +198,35 @@ test('B3: Home never mentions the server or sign-in while all is well, configure
 test('B4: no access line by the name; Home carries no money (the optional support link is in the Profile foot)', opts, async () => {
   const menu = css('client/src/ui/shell/menu.css');
   assert.equal(/\.sh-mid__access\b/.test(menu), false, 'no access line styles');
-  assert.match(css('client/src/ui/shell/panelProfile.js'), /SUPPORT_LINK/, 'the support link lives in the Profile foot');
   await withDom(async ({ dom }) => {
     const { screen } = await menuFixture({ config: { google: 'g', support: 'https://buymeacoffee.com/x', dev: false } });
     assert.equal(all(screen.el, 'sh-mid__access').length, 0);
     assert.equal(/peek|days|unlock|locked/i.test(dom.textOf(all(screen.el, 'sh-home__chip')[0])), false, 'nothing about access by the name');
     assert.equal(/support|coffee|donat/i.test(dom.textOf(screen.el)), false, 'nothing about money on Home');
   });
+  const panelDom = installDom();
+  try {
+    const { createProfilePanel } = await import('../client/src/ui/shell/panelProfile.js');
+    const { makeProfile } = await import('../client/src/ui/shell/dev/fixtures.js');
+    const { SUPPORT_LINK, SUPPORT_NOTE } = await import('../client/src/ui/shell/copy.js');
+    const config = { google: 'g', support: 'https://buymeacoffee.com/x' };
+    const panel = createProfilePanel({
+      events: createEventBus(),
+      settings: { get: () => 'Vik' },
+      game: { getProfile: () => makeProfile({}), getAccountConfig: () => config },
+    }, { closePanel() {}, openPanel() {}, toast() {} });
+    panelDom.doc.body.append(panel.el);
+    panel.show();
+    const support = panel.el.querySelector('.sh-prof__support');
+    assert.ok(support && panel.el.querySelector('.sh-prof__foot').contains(support), 'the support link lives in the Profile foot');
+    assert.equal(support.hidden, false, 'shown when the server has a support page');
+    assert.equal(textOf(support), `${SUPPORT_LINK}: ${SUPPORT_NOTE}`, 'said plainly, with no pressure');
+    panelDom.tap(support);
+    assert.deepEqual(panelDom.opened, [[config.support, '_blank']], 'the one way out opens the optional support page');
+    panel.dispose();
+  } finally {
+    panelDom.restore();
+  }
 });
 
 // ------------------------------------------------------------------- B5 ---
@@ -214,10 +237,35 @@ test('B5: the loadout has one way out, ‹ HOME, and the kit in use is lit', opt
   const { equipButtonState } = await import('../client/src/ui/shell/model.js');
   assert.deepEqual(equipButtonState(false), { label: 'Equip', disabled: false });
   assert.deepEqual(equipButtonState(true), { label: 'Equipped', disabled: true });
-  const src = css('client/src/ui/shell/panelLoadout.js');
-  assert.ok(src.includes("onclick: () => shell.closePanel(true)"), '‹ HOME closes the page');
-  assert.ok(!src.includes("line('Done'") && !src.includes("foot('Done'"), 'no DONE');
-  assert.ok(src.includes("setClass(c.el, 'is-on', on)"), 'the card in use is lit');
+  const dom = installDom();
+  try {
+    const { createLoadoutPanel } = await import('../client/src/ui/shell/panelLoadout.js');
+    const { makeProfile } = await import('../client/src/ui/shell/dev/fixtures.js');
+    const loadout = { primary: 'kr7', secondary: 'p9', tactical: 'flash' };
+    const ctx = {
+      events: createEventBus(),
+      settings: { get: () => undefined },
+      game: { getLoadout: () => loadout, getProfile: () => makeProfile({ kind: 'guest', level: 1 }), getAccountConfig: () => ({ google: '', support: '' }), getLocalView: () => ({ active: false, alive: true }), getPhase: () => -1, getSpawnSwap: () => 0 },
+      session: { offline: false },
+      app: { isInMatch: () => false, getState: () => 'menu' },
+      engine: { getQuality: () => null },
+      weaponModels: null,
+      debug: { reportError() {} },
+    };
+    const closed = [];
+    const panel = createLoadoutPanel(ctx, { closePanel: (...args) => closed.push(args) });
+    dom.doc.body.append(panel.el);
+    panel.show();
+    assert.deepEqual([...panel.el.querySelectorAll('.sh-card.is-on')].map((c) => c.dataset.id), ['kr7', 'p9', 'flash'], 'the kit in use is lit');
+    const back = panel.el.querySelector('.sh-arsenal__back');
+    assert.equal(textOf(back), 'Home', 'the one way out is ‹ HOME');
+    dom.tap(back);
+    assert.deepEqual(closed, [[true]], '‹ HOME closes the page as the user');
+    assert.doesNotMatch(textOf(panel.el), /\bDone\b/, 'no DONE');
+    panel.dispose();
+  } finally {
+    dom.restore();
+  }
 });
 
 // B6, B7, B9 and B12 (the old Settings and Controls pages) are covered for v3 by
