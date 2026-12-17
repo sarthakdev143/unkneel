@@ -8,7 +8,7 @@ import { createGame } from '../client/src/game/index.js';
 import { connectClient } from '../client/src/game/dev/harness.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { createLocalPlayer } from '../client/src/game/localPlayer.js';
-import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND, MOVE, RESPAWN_DELAY, CMD_STARVE_GRACE_TICKS, CMD_STALL_GRACE_TICKS } from '../shared/constants.js';
+import { BUTTON, DT, TICK_MS, PITCH_LIMIT, TEAM, PHASE, KNIFE_SLOT, MELEE_KIND, MOVE, RESPAWN_DELAY, RELOAD, CMD_STARVE_GRACE_TICKS, CMD_STALL_GRACE_TICKS } from '../shared/constants.js';
 import { meleeParams } from '../shared/weapons.js';
 import { packPlayerState, unpackPlayerState, C2S } from '../shared/protocol.js';
 import { stepPlayer } from '../shared/sim/playerSim.js';
@@ -474,6 +474,58 @@ test('loop: a 250 ms stall of the link (a Wi-Fi hiccup) is waited out: no snap b
   assert.equal(c.stats().corrections, corrections, `no correction (${c.stats().last})`);
   assert.equal(c.stats().maxError, maxError, 'nothing to smooth either');
   assert.ok(behind() <= before + 2, `the server is back in step: ${before} cmds behind before the stall, ${behind()} after`);
+});
+
+test('loop: a 1.9 s link stall during a Hammer reload drops no cmd and reconciles tick for tick', () => {
+  // The public link stalls 1.3-2.6 s now and then (server-stall-burst.test.js): at 60 Hz that is
+  // 78-156 cmds held and released at once (the test holds both directions, as TCP would). A 30-cmd
+  // queue dropped the oldest of them unsimulated, so the reload the client had predicted ran short
+  // (the shell insertion and the press edge it carried were gone) and the ack jumped past them,
+  // leaving reconcile nothing to replay.
+  // 1.9 s is inside the documented range and keeps the ack inside the client's CMD_RING (120).
+  const stall = { from: Infinity, to: -Infinity };
+  let link = null;
+  const jitter = () => {
+    const t = link ? link.now() : 0;
+    return t >= stall.from && t < stall.to ? stall.to - t : 0;
+  };
+  const c = connect({ up: 25, down: 25, jitter, loadout: { primary: 'hammer', secondary: 'p9', tactical: 'flash' } });
+  link = c.link;
+  const me = c.server.players.get(1);
+  const local = () => c.game.getLocalState();
+  const press = () => {
+    c.h.input.buttons = BUTTON.FIRE;
+    c.frame();
+    c.h.input.buttons = 0;
+  };
+  // Empty the tube: the Hammer is a pump, so each shell needs a press and its interval. The sixth
+  // release leaves it empty, and the next cmd starts the reload by itself.
+  for (let i = 0; i < 5; i++) {
+    press();
+    for (let k = 0; k < 80 && local().fireCooldown > 0; k++) c.frame();
+  }
+  press();
+  for (let i = 0; i < 20 && (local().reloadPhase === RELOAD.NONE || me.state.reloadPhase === RELOAD.NONE); i++) c.frame();
+  assert.equal(local().ammo[0], 0, 'the tube is empty');
+  assert.notEqual(local().reloadPhase, RELOAD.NONE, 'the client is reloading when the link stalls');
+  assert.notEqual(me.state.reloadPhase, RELOAD.NONE, 'and so is the server');
+  stall.from = link.now();
+  stall.to = stall.from + 1900;
+  c.run(114); // the stall: the client keeps predicting, nothing reaches the server
+  c.run(30); // the link is back: the held cmds arrive in one burst
+  assert.equal(me.queue.dropped, 0, `the server dropped ${me.queue.dropped} predicted cmds of the stall`);
+  // Catch up, then let the reload finish on both sides.
+  for (let i = 0; i < 400 && (me.queue.cmds.length > 1 || local().reloadPhase !== RELOAD.NONE || me.state.reloadPhase !== RELOAD.NONE); i++) c.frame();
+  assert.equal(local().reloadPhase, RELOAD.NONE);
+  assert.equal(me.state.reloadPhase, RELOAD.NONE);
+  // The reload ran through the same cmds on both: every shell went back in.
+  assert.deepEqual([local().ammo[0], local().reserve[0]], [me.state.ammo[0], me.state.reserve[0]]);
+  assert.deepEqual([local().ammo[0], local().reserve[0]], [6, 24], 'the reload put every shell back');
+  // No weapon timer was ever corrected: the server simulated every predicted cmd of the stall.
+  const f = c.stats().fields;
+  for (const name of ['reloadPhase', 'reloadTimer', 'reloadInserted', 'reloadEmpty', 'ammo', 'reserve', 'switchTimer', 'equipTimer', 'cookTimer', 'meleeTimer']) {
+    assert.ok(!f[name], `the stall corrected ${name} (${c.stats().last})`);
+  }
 });
 
 test('loop: death and respawn are the only corrections; the view cuts to the spawn', () => {

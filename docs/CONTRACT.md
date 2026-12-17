@@ -3603,8 +3603,8 @@ first time a weapon is used: kills, shots, hits, headshots, damage) with `shots`
        hitches cause no misprediction, no cancelled cook / ADS and no phantom press edges.
      - **A forgiven stall.** On the tick a stall passes the base grace (`starveTicks = 7`), if the
        stall budget is full, it is spent whole and the stall is `forgiven`: it is waited out to
-       `CMD_STALL_GRACE_TICKS` (18, 300 ms), banks up to `CMD_CREDIT_STALL_MAX` (the queue's own
-       30) while it lasts and while its cmds are caught up, and if it outlasts even that grace its
+       `CMD_STALL_GRACE_TICKS` (18, 300 ms), banks up to `CMD_CREDIT_STALL_MAX` (30 steps, a bank
+       independent of the queue cap below) while it lasts and while its cmds are caught up, and if it outlasts even that grace its
        idle steps are not charged (they carry no buttons), so its cmds are caught up at 3 a tick
        whatever its length. Why: the public link (the host laptop on Wi-Fi behind a tunnel) stalls
        for 150-730 ms about once a minute (lag pass, 2026-11-20); at 6 ticks every such stall coasted
@@ -3622,9 +3622,13 @@ first time a weapon is used: kills, shots, hits, headshots, damage) with `shots`
        DT)`. An idle step never calls `stepWeapons` and never writes `prevButtons` or `lastSeq`,
        so the body decelerates, falls and loses its spawn protection instead of hanging in the
        air, and nothing looks like a button edge when real cmds resume.
-     - The queue is capped at `CMD_QUEUE_MAX` (30): `onInput` discards the oldest cmds beyond it
-       unsimulated (the next applied cmd's `seq` acknowledges past them; the client then simply
-       reconciles).
+     - The queue is capped at `CMD_QUEUE_MAX` (240: a memory/flood bound only - the step rate is
+       governed by `planTick`'s catch-up and credit limits, so depth never raises the step rate):
+       `onInput` discards the oldest cmds beyond it unsimulated (the next applied cmd's `seq`
+       acknowledges past them; dropped predicted cmds cannot be replayed on reconcile, so their
+       weapon timers and press edges are lost until the server state overwrites them - the cap
+       covers the documented 3 s worst stall (180 cmds) plus a 1 s cushion so ordinary stalls
+       never drop).
    - If `phase !== LIVE`: `cmd.buttons = 0`.
    - `resetSimOut(out); stepPlayer(state, cmd, world, DT, out)` then apply `out`:
      `fired` → `resolveShot` (6.4) → `fire` event, `firingUntil = time + FIRING_FLAG_MS`;
@@ -9263,7 +9267,7 @@ BUTTON = {FORWARD: 1, BACK: 2, LEFT: 4, RIGHT: 8, JUMP: 16, CROUCH: 32, SPRINT: 
 BUTTON_MASK = 65535
 LEAN_BUTTONS = 49152            // BUTTON.LEAN_LEFT | BUTTON.LEAN_RIGHT
 ANGLE_DECIMALS = 5
-CMD_QUEUE_MAX = 30
+CMD_QUEUE_MAX = 240
 CMD_CATCHUP_PER_TICK = 3
 CMD_STARVE_GRACE_TICKS = 6      // ticks the server waits (stepping nothing) before idle steps
 CMD_STALL_GRACE_TICKS = 18      // ... for a stall a full stall budget forgives

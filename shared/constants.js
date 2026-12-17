@@ -275,8 +275,17 @@ export const LEAN_BUTTONS = BUTTON.LEAN_LEFT | BUTTON.LEAN_RIGHT;
 export const PITCH_LIMIT = (89 * Math.PI) / 180;
 /** Angles in an InputCmd are rounded to this many decimals BEFORE prediction. */
 export const ANGLE_DECIMALS = 5;
-/** Server-side input queue policy (CONTRACT 6.3 step 3). */
-export const CMD_QUEUE_MAX = 30;
+/**
+ * Server-side input queue policy (CONTRACT 6.3 step 3). The cap is a memory/flood bound only:
+ * planTick caps every tick's take by CMD_CATCHUP_PER_TICK and step credit (earned at
+ * CMD_CREDIT_PER_TICK), so the cap never raises the step rate. It must outlast the worst
+ * documented stall whole: the public link stalls 1.3-2.6 s (78-156 cmds at 60 Hz) and a busy
+ * server loop 1.7 s, so design for 3 s = 180 and keep a second of burst behind it: 240. A cmd
+ * dropped here is one the client predicted and the server never simulated; the ack jumps past
+ * it, so its reload/switch/cook timer runs short and its press edges are lost (reconcile
+ * cannot replay it).
+ */
+export const CMD_QUEUE_MAX = 240;
 export const CMD_CATCHUP_PER_TICK = 3;
 /**
  * Ticks the server WAITS for a late cmd (stepping nothing) before it starts
@@ -300,10 +309,10 @@ export const CMD_CREDIT_PER_TICK = 1.05;
 export const CMD_CREDIT_MAX = 8;
 /**
  * A stall the stall budget paid for (CMD_STALL_GRACE_TICKS) banks further, up to
- * this (the queue's own limit), while it lasts and while its cmds are caught up, so
- * they are caught up at once (CMD_CATCHUP_PER_TICK a tick) instead of draining at
- * the 5% headroom for seconds. A client that never stalls can still only ever be
- * CMD_CREDIT_MAX steps ahead.
+ * this (30: a stall grace is 18 cmds, a few ticks catch up 30 at CMD_CATCHUP_PER_TICK),
+ * while it lasts and while its cmds are caught up, so they are caught up at once
+ * (CMD_CATCHUP_PER_TICK a tick) instead of draining at the 5% headroom for seconds.
+ * A client that never stalls can still only ever be CMD_CREDIT_MAX steps ahead.
  */
 export const CMD_CREDIT_STALL_MAX = 30;
 export const MAX_CMDS_PER_MESSAGE = 8;

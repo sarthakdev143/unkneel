@@ -159,7 +159,8 @@ test('180 cmds a second are simulated at no more than 1.05 steps per tick', () =
   assert.ok(simulated <= ticks * CMD_CREDIT_PER_TICK + CMD_CREDIT_STALL_MAX + 1, `simulated ${simulated} steps in ${ticks} ticks`);
   assert.ok(simulated >= ticks, 'but the allowance is used');
   assert.ok(p.cmdQueue.cmds.length <= CMD_QUEUE_MAX, 'the queue is capped');
-  assert.ok(p.cmdQueue.dropped > 200, `the excess was discarded unsimulated (${p.cmdQueue.dropped})`);
+  assert.ok(p.cmdQueue.dropped > 0, `the flood above the cap was discarded unsimulated (${p.cmdQueue.dropped})`);
+  assert.equal(simulated + p.cmdQueue.dropped + p.cmdQueue.cmds.length, ticks * 3, 'every cmd was simulated, still queued or dropped at the cap');
   const moved = Math.hypot(p.state.x - start.x, p.state.z - start.z);
   // Over the silence and the flood together, no further than an honest sprint over both.
   const honest = MOVE.SPRINT_SPEED * 1.15 * ((ticks + 30) / 60) * CMD_CREDIT_PER_TICK + 1.5;

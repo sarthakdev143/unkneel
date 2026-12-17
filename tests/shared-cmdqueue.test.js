@@ -80,8 +80,35 @@ test('a Wi-Fi stall of 250 / 400 / 500 ms: waited out to 300 ms, then caught up 
     const { q, log, after } = stallThenBurst(stall);
     assert.equal(log.idle, Math.max(0, stall - CMD_STALL_GRACE_TICKS), `${stall} ticks: coasted only beyond the stall grace`);
     assert.ok(after >= 0 && after <= 15, `${stall} ticks: the backlog is gone ${after} ticks after the burst (${q.cmds.length} still queued)`);
-    assert.ok(q.dropped <= Math.max(0, stall + 1 - CMD_QUEUE_MAX), `${stall} ticks: ${q.dropped} dropped`);
+    assert.equal(q.dropped, 0, `${stall} ticks: the documented stall drops no cmd`);
   }
+});
+
+test('the documented stalls (1.3-2.6 s and 3 s) are held whole; only a flood above the cap drops', () => {
+  // The public link stalls 1.3-2.6 s now and then and a busy server loop 1.7 s
+  // (server-stall-burst.test.js): 78-156 cmds at 60 Hz, up to 180 for a 3 s stall, all
+  // arriving at once. Every one must stay queued: a dropped cmd is one the server never
+  // simulates, so its reload/switch/cook timer comes up short and its press edges are lost.
+  for (const stall of [78, 156, 180]) {
+    const q = createCmdQueue();
+    let seq = 1;
+    simulate(q, 120, () => [cmd(seq++)]);
+    const held = [];
+    simulate(q, stall, () => {
+      held.push(cmd(seq++));
+      return [];
+    });
+    assert.equal(pushCmds(q, [...held, cmd(seq++)]), stall + 1);
+    assert.equal(q.dropped, 0, `${stall} ticks: every cmd was queued`);
+    assert.equal(q.cmds.length, stall + 1, `${stall} ticks: the whole burst waits`);
+  }
+  // Above the cap only the excess goes, and it is the oldest: the newest cap cmds are kept.
+  const q = createCmdQueue();
+  const total = CMD_QUEUE_MAX + 80;
+  for (let i = 0; i < total; i += 8) pushCmds(q, range(1 + i, Math.min(8, total - i)));
+  assert.equal(q.cmds.length, CMD_QUEUE_MAX);
+  assert.equal(q.dropped, total - CMD_QUEUE_MAX);
+  assert.equal(q.cmds[0].seq, total - CMD_QUEUE_MAX + 1);
 });
 
 test('lag switching is not free: only an occasional stall is forgiven, repeated holds are coasted as on main', () => {
@@ -208,15 +235,16 @@ test('sequence rule: duplicates are ignored, a gap is rejected and never re-base
   assert.equal(q.lastQueuedSeq, 56);
 });
 
-test('overflow drops the oldest; a respawn flush keeps the sequence position', () => {
+test('overflow drops the oldest only above the cap; a respawn flush keeps the sequence position', () => {
   const q = createCmdQueue();
-  for (let i = 0; i < 10; i++) pushCmds(q, range(1 + i * 8, 8));
+  const total = CMD_QUEUE_MAX + 80;
+  for (let i = 0; i < total; i += 8) pushCmds(q, range(1 + i, 8));
   assert.equal(q.cmds.length, CMD_QUEUE_MAX);
-  assert.equal(q.dropped, 80 - CMD_QUEUE_MAX);
-  assert.equal(q.cmds[0].seq, 80 - CMD_QUEUE_MAX + 1);
+  assert.equal(q.dropped, 80);
+  assert.equal(q.cmds[0].seq, total - CMD_QUEUE_MAX + 1);
   flushCmdQueue(q);
   assert.equal(q.cmds.length, 0);
-  assert.equal(q.lastQueuedSeq, 80);
-  assert.equal(pushCmds(q, [cmd(81)]), 1);
+  assert.equal(q.lastQueuedSeq, total);
+  assert.equal(pushCmds(q, [cmd(total + 1)]), 1);
   assert.equal(pushCmds(q, [cmd(5)]), 0);
 });
