@@ -21,6 +21,9 @@ const HEADED = process.argv.includes('--headed');
 const SHOTS = resolve(ROOT, flag(process.argv, 'shots', '.shots/ux'));
 // The screens every player meets, and the windows they meet them in: a desktop, a portal frame
 // (CrazyGames' 907 x 510), and a phone (menus upright, the match on its side).
+// Only the `touch` viewports emulate a finger (hasTouch + isMobile, so `(pointer: coarse)` matches and
+// the shell shows its touch UI, CONTRACT 7.8). The portal frame is a desktop window on a mouse, so the
+// 44 px tap floor is reported there but does not gate the run; it gates portrait and landscape.
 const SCREENS = [
   { name: 'home' },
   { name: 'modes', select: ['modes'] },
@@ -42,11 +45,18 @@ const VIEWPORTS = [
 const FOCUS = () => {
   const el = document.activeElement;
   if (!el || el === document.body) return null;
-  const { left, top, right, bottom } = el.getBoundingClientRect();
+  const inFrame = (r) => r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+  let r = el.getBoundingClientRect();
+  // A control below the fold of its own scroll container is not lost focus: bring it in (the nearest
+  // scroll container only) and measure again, so the verdict is about focus, not preventScroll.
+  if (!inFrame(r)) {
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    r = el.getBoundingClientRect();
+  }
   return {
     what: el.dataset.id || el.getAttribute('aria-label') || el.className,
     visible: el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
-    inFrame: right > 0 && bottom > 0 && left < innerWidth && top < innerHeight,
+    inFrame: inFrame(r),
     keyboard: el.matches(':focus-visible'),
   };
 };
@@ -142,13 +152,17 @@ const AUDIT = () => {
     range.setStartBefore(nodes[0]);
     range.setEndAfter(nodes[0]);
     const ink = range.getBoundingClientRect();
-    // A label whose box runs past a clipping box (or the frame) is a label the player cannot finish reading.
+    // A label whose ink runs past a clipping box (or the frame) is a label the player cannot finish
+    // reading. Only ink that intersects the box is cut by it: a row wholly scrolled out of a scrollport
+    // is off screen, not clipped, and html/body/.bl-layer are viewport-sized clipping boxes
+    // (shared/ui/layers.css), so they would otherwise re-flag every scrolled row.
     if (s.textOverflow !== 'ellipsis') {
       let cut = null;
       for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
         const ns = getComputedStyle(n);
         if (!/hidden|clip/.test(ns.overflowX + ns.overflowY)) continue;
         const nr = n.getBoundingClientRect();
+        if (ink.right <= nr.left || ink.left >= nr.right || ink.bottom <= nr.top || ink.top >= nr.bottom) continue;
         if (ink.left < nr.left - 0.5 || ink.right > nr.right + 0.5 || ink.top < nr.top - 0.5 || ink.bottom > nr.bottom + 0.5) { cut = label(n); break; }
       }
       if (!cut && ink.right > window.innerWidth + 1) cut = 'the frame';
@@ -166,7 +180,9 @@ const AUDIT = () => {
     const need = large ? 3 : 4.5;
     if (c < need) out.contrast.push({ what: label(el), text: text.slice(0, 28), ratio: Math.round(c * 100) / 100, need, size: Math.round(size), fg: s.color, bg: `rgb(${bg.r}, ${bg.g}, ${bg.b})` });
   }
-  // Tap targets: what a finger has to hit (portals review this at 44 px).
+  // Tap targets: what a finger has to hit. The 44 px floor is a touch criterion (CONTRACT 7.8), so
+  // this list is collected everywhere but only gates a touch viewport (the report marks which). Dense
+  // 30–42 px controls on a desktop are deliberate: the pointer is precise.
   for (const el of document.querySelectorAll('button, a[href], [role="button"], [data-nav], input[type="checkbox"], select')) {
     if (!seen(el) || el.matches(':disabled, [aria-disabled="true"]')) continue;
     const r = el.getBoundingClientRect();
@@ -198,7 +214,7 @@ console.log(`UX audit of ${resolve(ROOT, 'dist')}`);
 try {
   for (const screen of SCREENS.filter((s) => !only.length || only.includes(s.name))) {
     for (const vp of VIEWPORTS.filter((v) => !screen.vps || screen.vps.includes(v.name))) {
-      const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height }, hasTouch: !!vp.touch });
+      const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height }, hasTouch: !!vp.touch, isMobile: !!vp.touch });
       try {
         await page.goto(`http://127.0.0.1:${server.port}/?quality=low`, { waitUntil: 'domcontentloaded', timeout: 90000 });
         await page.waitForFunction(() => window.__unkneel?.state?.() === 'menu', null, { timeout: 120000, polling: 250 });
@@ -246,7 +262,7 @@ try {
         if (r.clipped.length > 8) console.log(`   ... ${r.clipped.length - 8} more cut by their box`);
         for (const c of r.collide.slice(0, 8)) console.log(`   over each other (${c.ox}x${c.oy} px): ${c.a}  /  ${c.b}`);
         if (r.collide.length > 8) console.log(`   ... ${r.collide.length - 8} more overlaps`);
-        findings.push({ screen: screen.name, vp: vp.name, contrast: r.contrast.length, targets: r.targets.length, overflow: r.overflow.length, clipped: r.clipped.length, collide: r.collide.length, sizes: sizes.length, backdrop: r.backdrop, motion: r.motion, horizontal: r.scroll.w > r.scroll.vw + 1, focusLost: focus && (!focus.inFrame || !focus.visible) });
+        findings.push({ screen: screen.name, vp: vp.name, touch: !!vp.touch, contrast: r.contrast.length, targets: r.targets.length, overflow: r.overflow.length, clipped: r.clipped.length, collide: r.collide.length, sizes: sizes.length, backdrop: r.backdrop, motion: r.motion, horizontal: r.scroll.w > r.scroll.vw + 1, focusLost: focus && (!focus.inFrame || !focus.visible) });
       } catch (err) {
         // One screen that never reaches its state must not lose the rest of the audit.
         console.log(`\n== ${screen.name} @ ${vp.name}: FAILED (${String(err && err.message || err).slice(0, 120)})`);
@@ -262,7 +278,8 @@ try {
 }
 console.log('\n== summary');
 for (const f of findings) console.log(`   ${f.screen}/${f.vp}: contrast ${f.contrast}, tap ${f.targets}, past-frame ${f.overflow}, cut ${f.clipped}, overlapping ${f.collide}, type sizes ${f.sizes}, backdrop ${f.backdrop}, layout transitions ${f.motion}`);
-const hard = findings.filter((f) => f.horizontal || f.focusLost || f.crashed || f.clipped > 0 || f.collide > 0 || f.targets > 0);
+// Tap targets only gate a touch viewport: the 44 px floor is a touch criterion (CONTRACT 7.8).
+const hard = findings.filter((f) => f.horizontal || f.focusLost || f.crashed || f.clipped > 0 || f.collide > 0 || (f.touch && f.targets > 0));
 if (STRICT && hard.length) {
   console.log(`\nSTRICT: ${hard.length} screen(s) with a hard finding`);
   process.exit(1);
