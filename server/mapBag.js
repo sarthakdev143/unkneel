@@ -34,7 +34,11 @@ export function createMapBag(random, getIds) {
       if (spent) bag = bag.filter((id) => id !== spent);
     },
     putBack(id) {
-      if (getIds().includes(id) && !bag.includes(id)) bag.push(id);
+      if (!getIds().includes(id) || bag.includes(id)) return;
+      // Returned maps go anywhere but the top (next draw): a failed start must not redraw the
+      // same map. When the cycle is exhausted, a fresh cycle folds it in avoiding it as next.
+      if (bag.length === 0) refill(id);
+      else bag.splice(Math.floor(random() * bag.length), 0, id);
     },
   };
 }

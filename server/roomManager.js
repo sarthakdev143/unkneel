@@ -2,7 +2,7 @@
 // 6.1). Also the entry point of every room request: create, join, Quick Play,
 // leave, and the routing of in-room messages.
 
-import { TICK_MS, ERR, DEFAULT_SCORE_LIMIT, QUICK_PLAY_MODES } from '../shared/constants.js';
+import { TICK_MS, ERR, QUICK_PLAY_MODES } from '../shared/constants.js';
 import {
   C2S, S2C, sanitizeName, normalizeRoomCode, normalizeSquadCode, generateRoomCode, defaultRoomSettings, applyRoomSettings,
 } from '../shared/protocol.js';
@@ -338,14 +338,21 @@ export class RoomManager {
     const quiet = guided || recruit;
     if (!this._mayCreate(conn, quiet)) return quiet ? null : undefined;
     // Every Quick Play room, guided first matches included, draws its map from the shared
-    // shuffled bag (CONTRACT 4.2): a failed start returns the draw below.
-    const mapId = this._quickPlayMap(avoid);
-    const settings = { ...defaultRoomSettings(defaultMapId()), mapId, botCount: QUICK_PLAY_BOTS, isPublic: true };
-    // The new room plays the pool's mode, with that mode's default score limit (2026-12-06).
-    settings.mode = pool;
-    settings.scoreLimit = DEFAULT_SCORE_LIMIT[pool];
-    if (recruit) settings.botDifficulty = 'recruit';
-    const room = this._newRoom(settings);
+    // shuffled bag (CONTRACT 4.2): a failed start returns the draw below. Graveyard has one map
+    // and is private and botless, so it is resolved by applyRoomSettings (the lobby's rules) and
+    // spends no competitive draw; every pool gets its mode's score and time defaults there too.
+    const drawn = pool === 'zombies' ? null : this._quickPlayMap(avoid);
+    const patch = pool === 'zombies'
+      ? { mode: pool }
+      : { mapId: drawn, mode: pool, botCount: QUICK_PLAY_BOTS, isPublic: true };
+    if (recruit) patch.botDifficulty = 'recruit';
+    const result = applyRoomSettings(defaultRoomSettings(defaultMapId()), patch, availableMapIds());
+    if (!result.ok) {
+      if (drawn) this._mapBag.putBack(drawn);
+      conn.error(result.error.startsWith('mapId') ? ERR.MAP_UNAVAILABLE : ERR.BAD_SETTINGS, `Invalid room settings (${result.error}).`);
+      return quiet ? null : undefined;
+    }
+    const room = this._newRoom(result.settings);
     room.quickPlay = true;
     // Flagged with the opener's squad (6.1) so followers land in this room, whoever opens it.
     room.squad = normalizeSquadCode(conn.squad);
@@ -366,7 +373,7 @@ export class RoomManager {
       if (skill) conn.skill = skill;
     }
     if (err) {
-      this._mapBag.putBack(mapId);
+      if (drawn) this._mapBag.putBack(drawn);
       if (record) room.removePlayer(record.id, 'left');
       if (!room.destroyed) this.destroyRoom(room);
       conn.error(err.code, err.message);

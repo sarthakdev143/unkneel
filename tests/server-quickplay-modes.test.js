@@ -6,10 +6,11 @@ import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
 import { validateMessage } from '../server/validate.js';
 import { initMaps } from '../shared/maps/index.js';
-import { QUICK_PLAY_MODES, MODE_IDS, DEFAULT_SCORE_LIMIT, TEAM } from '../shared/constants.js';
+import { QUICK_PLAY_MODES, MODE_IDS, DEFAULT_SCORE_LIMIT, DEFAULT_TIME_LIMIT_BY_MODE, TEAM } from '../shared/constants.js';
 import { C2S } from '../shared/protocol.js';
 import { selectableMaps, defaultMapId } from '../shared/maps/index.js';
 import { RoomManager } from '../server/roomManager.js';
+import { createMapBag } from '../server/mapBag.js';
 import { classic } from '../server/modes/classic.js';
 import { demolition } from '../server/modes/demolition.js';
 import { stronghold } from '../server/modes/stronghold.js';
@@ -76,6 +77,7 @@ test('a pool seats nobody in another mode\'s match, and the room it opens plays 
     assert.notEqual(room, h.room, `${id}: never the public Classic match`);
     assert.equal(room.settings.mode, id, `${id}: the room plays that mode`);
     assert.equal(room.settings.scoreLimit, DEFAULT_SCORE_LIMIT[id], `${id}: with that mode's default limit`);
+    assert.equal(room.settings.timeLimit, DEFAULT_TIME_LIMIT_BY_MODE[id], `${id}: with that mode's default clock`);
     assert.equal(room.match.mode.id, id);
   }
   // Two players of the same pool share a match; one of another pool never seats in it.
@@ -89,6 +91,41 @@ test('a pool seats nobody in another mode\'s match, and the room it opens plays 
   manager.handle(c2, { t: C2S.QUICK_PLAY, name: 'Gamma', mode: 'sitehold' });
   assert.ok(c2.roomCode, c2.errors.map((e) => e.code).join());
   assert.notEqual(c2.roomCode, a.roomCode, 'another pool never seats in it');
+});
+
+test('Graveyard Quick Play opens on the graveyard map, private, botless and open-ended', () => {
+  const h = createHarness({ humans: 1, settings: { mode: 'tdm', isPublic: true, botCount: 0 } });
+  h.run(0.1);
+  const c = conn(120);
+  h.manager.handle(c, { t: C2S.QUICK_PLAY, name: 'Survivor', mode: 'zombies' });
+  assert.ok(c.roomCode, c.errors.map((e) => e.code).join());
+  const room = h.manager.get(c.roomCode);
+  assert.equal(room.settings.mode, 'zombies');
+  assert.equal(room.settings.mapId, 'graveyard', 'Graveyard Quick Play resolves its one map, never a competitive draw');
+  assert.equal(room.settings.isPublic, false, 'Graveyard is a private room mode');
+  assert.equal(room.settings.botCount, 0, 'Graveyard has no bots');
+  assert.equal(room.settings.scoreLimit, 0);
+  assert.equal(room.settings.timeLimit, 0);
+  assert.equal(room.match.mode.id, 'zombies');
+});
+
+test('a Graveyard Quick Play room spends no competitive map draw', () => {
+  const h = createHarness({ humans: 1, settings: { mode: 'tdm', isPublic: true, botCount: 0 } });
+  let n = 0;
+  const c = conn(n++);
+  h.manager.handle(c, { t: C2S.QUICK_PLAY, name: 'Survivor', mode: 'zombies' });
+  assert.ok(c.roomCode, c.errors.map((e) => e.code).join());
+  assert.equal(h.manager.get(c.roomCode).settings.mapId, 'graveyard');
+  const expected = selectableMaps().map((m) => m.id);
+  const dealt = [];
+  for (let i = 0; i < expected.length; i++) {
+    const p = conn(n++);
+    const room = h.manager._openQuickRoom(p, `Player ${i}`, undefined, '', false, 'tdm');
+    assert.ok(room, `competitive room ${i}: ${p.errors.map((e) => e.code).join()}`);
+    dealt.push(room.settings.mapId);
+  }
+  assert.equal(new Set(dealt).size, expected.length, 'seven distinct maps over seven competitive rooms');
+  assert.deepEqual([...dealt].sort(), [...expected].sort(), 'one of every competitive map, none burned by Graveyard');
 });
 
 test('a newcomer who picks a mode plays that mode guided, not a forced Classic', () => {
@@ -116,6 +153,40 @@ test('Quick Play deals every competitive map once per shuffled cycle and avoids 
   const previous = dealt.at(-1);
   const next = manager._quickPlayMap(previous);
   assert.notEqual(next, previous, 'the map just played is not dealt again');
+});
+
+test('a map put back mid-cycle is not the next draw and stays in the same cycle', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e'];
+  const bag = createMapBag(() => 0.42, () => ids);
+  const first = bag.draw();
+  bag.putBack(first);
+  const cycle = [bag.draw()];
+  assert.notEqual(cycle[0], first, 'a returned map is not next');
+  for (let i = 1; i < ids.length; i++) cycle.push(bag.draw());
+  assert.deepEqual([...cycle].sort(), [...ids].sort(), 'one of each map in the cycle');
+});
+
+test('putting back the last map of a cycle does not make it next', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e'];
+  const bag = createMapBag(() => 0.42, () => ids);
+  const cycle = ids.map(() => bag.draw());
+  const last = cycle.at(-1);
+  bag.putBack(last);
+  const nextCycle = [bag.draw()];
+  assert.notEqual(nextCycle[0], last, 'a failed last draw is not dealt again immediately');
+  for (let i = 1; i < ids.length; i++) nextCycle.push(bag.draw());
+  assert.deepEqual([...nextCycle].sort(), [...ids].sort(), 'the next cycle still has every map once');
+});
+
+test('putBack ignores an unknown or already-undealt map', () => {
+  const ids = ['a', 'b', 'c'];
+  const bag = createMapBag(() => 0.42, () => ids);
+  const first = bag.draw();
+  bag.putBack('nope');
+  bag.putBack(first);
+  bag.putBack(first);
+  const cycle = ids.map(() => bag.draw());
+  assert.deepEqual([...cycle].sort(), [...ids].sort(), 'no duplicate or bogus map enters the bag');
 });
 
 test('a tied human team assignment is an injected 50/50 toss in every team mode', () => {
