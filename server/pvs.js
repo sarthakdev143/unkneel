@@ -5,12 +5,28 @@ import { RAY } from '../shared/constants.js';
 import { createRayHit } from '../shared/sim/world.js';
 import { getEyePos } from '../shared/pose.js';
 
-export const PVS_HEARING_RADIUS_M = 18;
+// Audible footsteps for the disclosure exception (CONTRACT 4.5): the same gait radii as bot
+// hearing (matchPlayers HEAR_WALK_STEP / HEAR_SPRINT_STEP); crouch steps queue no hearing.
+export const PVS_HEARING_WALK_M = 8;
+export const PVS_HEARING_SPRINT_M = 14;
 export const PVS_LINGER_MS = 180;
-const HEARING_SQ = PVS_HEARING_RADIUS_M * PVS_HEARING_RADIUS_M;
+const WALK_HEARING_SQ = PVS_HEARING_WALK_M * PVS_HEARING_WALK_M;
+const SPRINT_HEARING_SQ = PVS_HEARING_SPRINT_M * PVS_HEARING_SPRINT_M;
+// shared/sim/movement.js FOOTSTEP_MIN_SPEED: steps need more horizontal speed than this.
+const AUDIBLE_MIN_SPEED = 1;
+const AUDIBLE_MIN_SPEED_SQ = AUDIBLE_MIN_SPEED * AUDIBLE_MIN_SPEED;
 const _eyeA = { x: 0, y: 0, z: 0 };
 const _eyeB = { x: 0, y: 0, z: 0 };
 const _hit = createRayHit();
+
+/** True when the target's footsteps are audible at (dx, dy, dz): movement.js footstep gate and match.hear 3D distance. */
+function audibleFootsteps(target, dx, dy, dz) {
+  const s = target.state;
+  if (!s.onGround || s.sliding || s.crouched) return false;
+  if (s.vx * s.vx + s.vz * s.vz <= AUDIBLE_MIN_SPEED_SQ) return false;
+  const r2 = s.sprinting ? SPRINT_HEARING_SQ : WALK_HEARING_SQ;
+  return dx * dx + dy * dy + dz * dz <= r2;
+}
 
 function clearRay(world, ax, ay, az, bx, by, bz) {
   const dx = bx - ax;
@@ -67,13 +83,12 @@ export function canSeePlayer(match, viewer, target) {
   if (viewer === target) return true;
   if (match.mode?.hasTeams && viewer.state.team === target.state.team) return true;
   if (target.wanted) return true;
-  if (match.time < target.firingUntil) return true;
   if (!viewer.hasEntity || !match.world) return true;
 
   const dx = target.state.x - viewer.state.x;
   const dy = target.state.y - viewer.state.y;
   const dz = target.state.z - viewer.state.z;
-  if (dx * dx + dy * dy + dz * dz <= HEARING_SQ) return true;
+  if (audibleFootsteps(target, dx, dy, dz)) return true;
 
   const seen = geometricSight(match, viewer, target);
   const cache = viewer.pvsSeen || (viewer.pvsSeen = new Map());

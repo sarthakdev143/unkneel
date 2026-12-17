@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { TEAM } from '../shared/constants.js';
 import { CollisionWorld } from '../shared/sim/world.js';
 import { createPlayerState, resetForSpawn } from '../shared/playerState.js';
-import { canSeePlayer, PVS_HEARING_RADIUS_M } from '../server/pvs.js';
+import { canSeePlayer, PVS_HEARING_WALK_M, PVS_HEARING_SPRINT_M } from '../server/pvs.js';
 
 function player(id, team, x, y, z) {
   const state = createPlayerState(id);
@@ -12,7 +12,7 @@ function player(id, team, x, y, z) {
   return { id, hasEntity: true, state, wanted: false, firingUntil: -1 };
 }
 
-test('canSeePlayer culls distant silent enemies behind solid walls while keeping teammates, firing, wanted and nearby enemies visible', () => {
+test('canSeePlayer culls distant silent enemies behind solid walls while keeping teammates, wanted and unoccluded enemies visible', () => {
   const world = new CollisionWorld({
     id: 'pvs-test',
     bounds: { min: [-60, -2, -60], max: [60, 20, 60] },
@@ -26,17 +26,51 @@ test('canSeePlayer culls distant silent enemies behind solid walls while keeping
   const viewer = player(1, TEAM.ALPHA, 0, 0, 20);
   const farHidden = player(2, TEAM.BRAVO, 0, 0, -20);
   const teammate = player(3, TEAM.ALPHA, 0, 0, -20);
-  const nearEnemy = player(4, TEAM.BRAVO, 0, 0, 20 - (PVS_HEARING_RADIUS_M - 2));
+  const nearEnemy = player(4, TEAM.BRAVO, 0, 0, 4);
 
   assert.equal(canSeePlayer(match, viewer, farHidden), false, 'occluded distant silent enemy is culled');
   assert.equal(canSeePlayer(match, viewer, teammate), true, 'teammate is always visible');
-  assert.equal(canSeePlayer(match, viewer, nearEnemy), true, 'close enemy within hearing radius is visible');
+  assert.equal(canSeePlayer(match, viewer, nearEnemy), true, 'an unoccluded enemy is visible in the open');
 
   farHidden.firingUntil = 1500;
-  assert.equal(canSeePlayer(match, viewer, farHidden), true, 'firing enemy is revealed');
+  assert.equal(canSeePlayer(match, viewer, farHidden), false, 'firing does not reveal a wall-hidden enemy');
   farHidden.firingUntil = -1;
   farHidden.wanted = true;
   assert.equal(canSeePlayer(match, viewer, farHidden), true, 'wanted target is always revealed');
+});
+
+test('PVS hearing exemption needs audible footsteps: walk 8 m, sprint 14 m, crouch steps queue no hearing', () => {
+  assert.equal(PVS_HEARING_WALK_M, 8, 'walking steps carry 8 m');
+  assert.equal(PVS_HEARING_SPRINT_M, 14, 'sprinting steps carry 14 m');
+  const wall = { min: [-3, 0, -1], max: [3, 8, 1], surface: 'concrete', kind: 'wall' };
+  const match = { world: visibilityWorld([wall]), time: 1000, mode: { hasTeams: true } };
+  const viewer = player(1, TEAM.ALPHA, 0, 0, 4);
+
+  const stationary = player(2, TEAM.BRAVO, 0, 0, -6);
+  assert.equal(canSeePlayer(match, viewer, stationary), false, 'a stationary hidden enemy at 10 m is culled');
+
+  const crouched = player(3, TEAM.BRAVO, 0, 0, -3);
+  crouched.state.crouched = true;
+  crouched.state.vx = 2;
+  assert.equal(canSeePlayer(match, viewer, crouched), false, 'a crouch-moving hidden enemy at 7 m queues no hearing');
+
+  const walking = player(4, TEAM.BRAVO, 0, 0, -3);
+  walking.state.vx = 2;
+  assert.equal(canSeePlayer(match, viewer, walking), true, 'a walking hidden enemy at 7 m is heard');
+
+  const sprinting = player(5, TEAM.BRAVO, 0, 0, -9);
+  sprinting.state.vx = 6;
+  sprinting.state.sprinting = true;
+  assert.equal(canSeePlayer(match, viewer, sprinting), true, 'a sprinting hidden enemy at 13 m is heard');
+
+  const walkingFar = player(6, TEAM.BRAVO, 0, 0, -6);
+  walkingFar.state.vx = 2;
+  assert.equal(canSeePlayer(match, viewer, walkingFar), false, 'a walking hidden enemy at 10 m is beyond 8 m');
+
+  const sprintingFar = player(7, TEAM.BRAVO, 0, 0, -11);
+  sprintingFar.state.vx = 6;
+  sprintingFar.state.sprinting = true;
+  assert.equal(canSeePlayer(match, viewer, sprintingFar), false, 'a sprinting hidden enemy at 15 m is beyond 14 m');
 });
 
 function visibilityWorld(solids) {

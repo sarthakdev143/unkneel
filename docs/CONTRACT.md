@@ -3633,7 +3633,7 @@ first time a weapon is used: kills, shots, hits, headshots, damage) with `shots`
        258 idle steps in 6000 ticks, the same as without the stall grace).
      - Starved beyond the grace (the client has stalled: hidden tab, long hitch, dying link) and
        alive: one **idle step** per tick, `stepCredit −= 1` (not in a forgiven stall): `idleCmd` = the last applied cmd
-       with `buttons = 0` (same angles); `resetSimOut(out); stepMovement(state, idleCmd, world,
+       with `buttons = 0` (`CROUCH` alone while downed: the kneel of 5.4 rule 2a; same angles); `resetSimOut(out); stepMovement(state, idleCmd, world,
        DT, out)` **only**; apply `out.fallDamage`; `state.spawnProt = max(0, state.spawnProt −
        DT)`. An idle step never calls `stepWeapons` and never writes `prevButtons` or `lastSeq`,
        so the body decelerates, falls and loses its spawn protection instead of hanging in the
