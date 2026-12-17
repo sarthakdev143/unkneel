@@ -8,11 +8,13 @@
 // in whole centimetres (qPos) and the facing in milliradians (qAng); the velocity is the difference from the
 // previous step. The server steps it on the rows it sends (Match.step, under the snapshot condition), a client on
 // the rows it receives (interp.js push), so both reach the same numbers: WebSocket delivery is ordered and reliable.
-// A client that starts watching a player mid-life (it joined, or the player came back into the snapshots) seeds
-// the state from its first two rows: the pose the second row's stance and speed hold.
+// A client that starts watching a player mid-life (it joined, or the player died and its body was
+// culled before the respawn) seeds the state from its first two rows: the pose the second row's stance
+// and speed hold. A row withheld by PVS culling is not a reset: the next row steps across the gap by
+// the elapsed ticks, as the server stepped every snapshot in between (CONTRACT 5.5).
 // Plain arithmetic, Math.sqrt and detSinCos only (identical on every engine); allocation-free.
 
-import { PFLAG, MOVE, DT } from '../constants.js';
+import { PFLAG, MOVE, DT, SNAPSHOT_EVERY } from '../constants.js';
 import { detSinCos } from '../math.js';
 
 /**
@@ -115,8 +117,10 @@ export function stepPosture(p, tick, flags, qx, qz, qyaw, seed = false) {
     resetPosture(p);
     return;
   }
-  if (p.rows === 0 || tick <= p.tick || tick - p.tick > 30) {
-    // the first row (or a gap of more than half a second): nothing to take a velocity from yet
+  if (p.rows === 0 || tick <= p.tick) {
+    // the first row (or a clock that did not advance): nothing to take a velocity from yet. A gap in the rows
+    // (a PVS cull: the recipient got no rows for a while) is not a reset: the velocity below is the mean
+    // over the gap, which holds the pose the body kept in between (CONTRACT 5.5).
     if (p.rows === 0 && (flags & PFLAG.SLIDING) !== 0 && seed) {
       p.ahead = POSTURE_SLIDE[0];
       p.right = POSTURE_SLIDE[1];
@@ -136,6 +140,9 @@ export function stepPosture(p, tick, flags, qx, qz, qyaw, seed = false) {
   const vf = -_sc[0] * vx - _sc[1] * vz;
   const vr = _sc[1] * vx - _sc[0] * vz;
   target(flags, vf, vr);
+  // a gap holds several snapshot steps: the slide's countdown runs down across the missed ones as on the server
+  const steps = Math.max(1, Math.floor((tick - p.tick) / SNAPSHOT_EVERY));
+  if ((flags & PFLAG.SLIDING) === 0 && p.slid > 0 && steps > 1) p.slid = Math.max(0, p.slid - (steps - 1));
   // out of a slide the body comes up into a crouch leaning over its feet (no kneel yet) for POSTURE_SLIDE_HOLD steps
   if ((flags & PFLAG.SLIDING) === 0 && p.slid > POSTURE_SLIDE_STEPS - POSTURE_SLIDE_HOLD && (flags & PFLAG.CROUCHED) !== 0) {
     _t[0] = POSTURE_SETTLE[0];

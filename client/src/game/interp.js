@@ -113,6 +113,7 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
 
   function reset() {
     snaps.length = 0;
+    postures.clear();
     records.clear();
     views.length = 0;
     bracket.a = null;
@@ -165,7 +166,8 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
   /**
    * hitbox-pose: step every player's posture on its row, as the server stepped it on the same row
    * (shared/sim/posture.js); the row keeps the result for update() to interpolate. A player first seen
-   * mid-life is seeded from its first two rows; one gone from the snapshot is forgotten (the server resets it).
+   * mid-life is seeded from its first two rows. A row withheld by PVS culling keeps the state: the first
+   * row back steps across the gap, as the server stepped every snapshot in between (CONTRACT 5.5).
    * @param {Snapshot} snap
    */
   function stepPostures(snap) {
@@ -179,7 +181,6 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
       row.poseRight = pp.right;
       row.poseUp = pp.up;
     }
-    if (postures.size > rows.length) for (const id of postures.keys()) if (!findById(rows, id)) postures.delete(id);
   }
 
   /** Advance the delay toward its target; call once per frame before update(). */
@@ -205,6 +206,8 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
 
   /** A kill event was drained: the body stops where it was last drawn. */
   function markDead(id) {
+    // a death whose rows the cull withheld still resets the posture, as the server's dead rows did
+    postures.delete(id);
     const r = records.get(id);
     if (!r) return;
     r.dead = true;
@@ -237,6 +240,8 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
     r.spawnAt = time;
     v.alive = false;
     v.flags &= ~PFLAG.ALIVE;
+    // posture is not reset here: a spawn can be a living player teleported for the next round, whose
+    // server posture keeps stepping (a dead player's posture was reset by its kill)
   }
 
   /**

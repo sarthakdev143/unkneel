@@ -2424,8 +2424,9 @@ column following as sv. Rows are in the order of the Snapshot's lists.
   spectator) gets every row. Exemptions from the cull: teammates, the MOST WANTED holder, and a target
   whose footsteps are audible (`server/pvs.js`: on the ground, not sliding or crouched, moving faster
   than the footstep threshold, within 8 m walking or 14 m sprinting, 3D distance); a sighting lingers 180 ms.
-  The row carries no posture offset (the client derives it from flags/qPos/qAng, 5.5), so a row
-  withheld by the cull withholds the client's posture step too.
+  The row carries no posture offset (the client derives it from flags/qPos/qAng, 5.5); a row
+  withheld by the cull withholds that step only until re-entry, when the client steps the whole
+  gap at once (5.5).
 - `weapon` in `players` is what is in the hands: a gun's `WeaponDef.index`, or
   `KNIFE_WIRE_INDEX` (= `WEAPON_IDS.length`, 12) while the knife is out. `heldWeaponWireIndex(id)`
   packs it, `heldWeaponFromWire(index)` gives back the `WeaponId` or `'knife'` (the first gun for
@@ -3185,13 +3186,16 @@ carries (the PFLAG bits, the position in whole cm, the facing in mrad; the veloc
 step): the server on the rows it sends (`Match.step`, `stepPostures`, every snapshot tick whoever listens), a client
 on the rows it receives (`interp.js` push), so both reach the same numbers (the WebSocket delivers every row in
 order); a client that starts watching mid-life seeds it from its first two rows. A row withheld by
-PVS culling withholds the client's posture step with it (the client's copy is dropped with the row
-and re-seeded from its first two rows after re-entry) while the server keeps stepping the target's
-posture every snapshot tick per body, not per recipient: the drawn offset can therefore differ from
-the hit-tested one for the re-entry window — peak the whole offset (at most 0.37 m; 0.30 m measured
-for a crouch-walk), decaying at `POSTURE_RATE_IN`/`POSTURE_RATE_OUT` (~0.55–0.9 s at 27–29 cm) when
-the stance changed at or during the cull, or ≤67 ms when it held across it. The server's posture is
-the authority; a culled body is not drawn. The offset moves toward its
+PVS culling is not a reset: the client keeps the body's state across the omission and, on the first
+row back, steps it once by the elapsed ticks, taking the mean velocity over the gap, as the server
+kept stepping the target's posture every snapshot tick per body, not per recipient. A kill event
+resets the posture on the client too, even when the cull withheld the corpse's rows (so the respawn
+seeds from its first two rows, as the server's reset does); a spawn of a living player (a round
+break's teleport) keeps it, as the server does. The drawn offset therefore tracks the hit-tested one
+across and after a cull: measured on the re-entry placements 2.6 cm at re-entry and 2.4 cm after a
+19-snapshot crouch-walk cull (the gap's mean velocity), 1.9 cm when the stance changed during the
+cull, 0 when the gap held no motion; the tests pin each within 3 cm. The server's posture is the
+authority; a culled body is not drawn. The offset moves toward its
 target at `POSTURE_RATE_IN` 0.6 / `POSTURE_RATE_OUT` 0.3 m/s; into a slide's at 2 m/s; out of it (after holding the first
 step, as the drawn body leaves the slide a snapshot later) at 5 m/s to the crouch a slide comes up into
 (`POSTURE_SETTLE`, 22 cm ahead and 9 cm up, for `POSTURE_SLIDE_HOLD` 8 steps), then `POSTURE_RATE_AFTER` 0.5 m/s. Plain arithmetic, `Math.sqrt` and `detSinCos` only. The offset is at most 0.37 m,
