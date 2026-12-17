@@ -925,6 +925,79 @@ export function createAccounts({
     },
 
     /**
+     * Delete an account and everything saved for it (CONTRACT 6.7 "Deleting an account"): the
+     * profile, its child rows, the guests it merged, its held donations. The replay ledger and the
+     * anonymous counters stay. Live sockets of the account play on as row-less guests (a guest
+     * token stays valid and simply has no row); the old session cookie names nothing, so every
+     * old token is a guest. `null` when there was nothing to delete (or no store).
+     * @param {number} profileId @returns {null|object} the deleted counts
+     */
+    deleteAccount(profileId) {
+      const out = guard('delete account', () => store.durable(() => store.deleteProfile(profileId)), null);
+      if (!out) return null;
+      const { mergedGuestIds, ...counts } = out;
+      for (const pid of [profileId, ...mergedGuestIds]) writeBudget.delete(pid);
+      for (const c of accounts.connectionsOf(profileId)) {
+        c.identity = { kind: 'guest', profileId: 0, guestId: c.identity.guestId || '' };
+        accounts.refresh(c);
+        accounts.sendProfile(c);
+        identityChanged(c);
+      }
+      return counts;
+    },
+
+    /**
+     * Delete one guest's saved progress, through its signed guest token. A merged guest is
+     * refused (`null`): its data already lives in the account, which is deleted by signing in.
+     * Its live sockets become row-less guests; the token stays valid and a later match makes a
+     * fresh row. @param {string} guestId @returns {null|object} the deleted counts
+     */
+    deleteGuest(guestId) {
+      const row = guard('delete guest', () => store.getByGuest(guestId), null);
+      if (!row || row.mergedInto) return null;
+      const out = guard('delete guest', () => store.durable(() => store.deleteProfile(row.id)), null);
+      if (!out) return null;
+      const { mergedGuestIds, ...counts } = out;
+      for (const pid of [row.id, ...mergedGuestIds]) writeBudget.delete(pid);
+      for (const c of [...conns]) {
+        if (!c.identity || c.identity.kind !== 'guest' || c.identity.guestId !== guestId) continue;
+        c.identity = { ...c.identity, profileId: 0 };
+        accounts.refresh(c);
+        accounts.sendProfile(c);
+        identityChanged(c);
+      }
+      return counts;
+    },
+
+    /**
+     * Everything saved for an identity, for the player to keep (CONTRACT 6.7 "Exporting your
+     * data"): the profile view the client already sees, the full per-weapon table, the supply
+     * unlocks and this week's XP. The hidden skill rating and the Google subject are never
+     * included. null when the identity has no row (nothing is saved for it).
+     * @param {Identity|null|undefined} identity @returns {object|null}
+     */
+    exportData(identity) {
+      if (!identity) return null;
+      return guard('export', () => {
+        const id = identity.profileId > 0 ? identity.profileId : 0;
+        const row = id ? store.getProfile(id) : identity.kind === 'guest' && identity.guestId ? store.getByGuest(identity.guestId) : null;
+        if (!row) return null;
+        return {
+          format: 'unkneel.export',
+          version: 1,
+          exportedAt: new Date(wallNow()).toISOString(),
+          account: row.kind === 'account'
+            ? { kind: row.kind, name: row.name, email: row.email, createdAt: row.createdAt, supporter: row.supporter > 0, referralCode: row.referralCode }
+            : { kind: row.kind, createdAt: row.createdAt },
+          profile: buildView(row),
+          weaponKills: store.weaponKills(row.id),
+          supplyUnlocks: store.supplyUnlocks(row.id),
+          week: { key: row.weekKey, xp: row.weekXp },
+        };
+      }, null);
+    },
+
+    /**
      * Fold a guest's progress into an account, once.
      * @param {string} guestId @param {number} accountId @returns {number} the XP merged (0 when already merged)
      */

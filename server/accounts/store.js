@@ -408,6 +408,42 @@ export class Store {
     return Number(this._q("DELETE FROM profiles WHERE kind = 'guest' AND merged_into IS NULL AND matches = 0 AND xp = 0 AND held_xp = 0 AND created_at < ?").run(beforeMs).changes);
   }
 
+  /**
+   * Delete one profile and everything keyed to it (CONTRACT 6.7 "Deleting an account"): its child
+   * rows in every table, any guest it merged, and its held donations. The webhook ledger and the
+   * anonymous counters stay. The deletes are explicit (migration 6's ON DELETE CASCADE is the
+   * second line of defence) so a directly constructed Store works too. `referred_by` has no
+   * foreign key: the back-pointers are cleared by hand. `merged_into` is left alone on rows that
+   * are not deleted: nulling it would resurrect a merged guest on the leaderboards.
+   * @param {number} id @returns {false|{profile: true, mergedGuests: number, weaponKills: number,
+   *   challenges: number, receipts: number, supplyUnlocks: number, grants: number, referrals: number,
+   *   pendingSupport: number, mergedGuestIds: number[]}} false when there is no such row;
+   *   `mergedGuestIds` is for the service's rate-limit cleanup and never leaves the server
+   */
+  deleteProfile(id) {
+    return this.transaction(() => {
+      const row = this.getProfile(id);
+      if (!row) return false;
+      const mergedGuestIds = this._q('SELECT id FROM profiles WHERE merged_into = ?').all(id).map((r) => Number(r.id));
+      const counts = {
+        profile: true, mergedGuests: mergedGuestIds.length, weaponKills: 0, challenges: 0, receipts: 0, supplyUnlocks: 0, grants: 0, referrals: 0, pendingSupport: 0,
+      };
+      this._q('UPDATE profiles SET referred_by = NULL WHERE referred_by = ?').run(id);
+      for (const pid of [id, ...mergedGuestIds]) {
+        counts.weaponKills += Number(this._q('DELETE FROM weapon_kills WHERE profile_id = ?').run(pid).changes);
+        counts.challenges += Number(this._q('DELETE FROM challenges WHERE profile_id = ?').run(pid).changes);
+        counts.receipts += Number(this._q('DELETE FROM match_receipts WHERE profile_id = ?').run(pid).changes);
+        counts.supplyUnlocks += Number(this._q('DELETE FROM supply_unlocks WHERE profile_id = ?').run(pid).changes);
+        counts.grants += Number(this._q('DELETE FROM grants WHERE profile_id = ?').run(pid).changes);
+        counts.referrals += Number(this._q('DELETE FROM referrals WHERE invitee_id = ? OR inviter_id = ?').run(pid, pid).changes);
+        this._q('DELETE FROM profiles WHERE id = ?').run(pid);
+      }
+      // Emails are stored lower-cased by the donation path (support.js); a guest has none.
+      if (row.kind === 'account' && row.email) counts.pendingSupport = Number(this._q('DELETE FROM pending_support WHERE email = ?').run(row.email).changes);
+      return { ...counts, mergedGuestIds };
+    });
+  }
+
   /** Remove challenge rows of periods that started before `isoDate` (YYYY-MM-DD). @returns {number} rows removed */
   pruneChallenges(isoDate) {
     return Number(this._q('DELETE FROM challenges WHERE substr(period_key, 2) < ?').run(isoDate).changes);
@@ -483,6 +519,12 @@ export async function openStore({ file, log = SILENT_LOG }) {
     }
     const store = new Store(db);
     store.migrate();
+    // Enforce migration 6's REFERENCES on this connection: the pragma is per connection and a
+    // no-op inside a transaction, so it runs here, after migrate(). Read-only tools and a
+    // directly constructed Store (tests) do not get it; deleteProfile deletes children itself.
+    // (node:sqlite already defaults enableForeignKeyConstraints to true; stating it keeps the
+    // guarantee if that default changes or a connection is opened another way.)
+    db.exec('PRAGMA foreign_keys = ON');
     return store;
   } catch (err) {
     try {

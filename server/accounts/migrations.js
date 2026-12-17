@@ -146,4 +146,88 @@ ALTER TABLE profiles ADD COLUMN week_key TEXT NOT NULL DEFAULT '';
 ALTER TABLE profiles ADD COLUMN week_xp INTEGER NOT NULL DEFAULT 0;
 `,
   }),
+  // Every child table cascades from its profile (CONTRACT 6.7 "Deleting an account"), so
+  // `DELETE FROM profiles` can never strand rows. SQLite cannot add a constraint, so each table
+  // is rebuilt: create, copy, drop, rename (the column list is the released one, verbatim).
+  // Orphan rows go first: none were reachable (the tables without a REFERENCES could hold them,
+  // and the copy would refuse them once the constraint exists). `profiles` itself is not rebuilt:
+  // its merged_into / referred_by stay bare integers (a merged guest is not a foreign key; the
+  // service clears back-pointers). PRAGMA foreign_keys is a no-op inside this transaction and
+  // per connection: openStore turns it on after migrate(), not here.
+  Object.freeze({
+    version: 6,
+    sql: `
+DELETE FROM weapon_kills   WHERE profile_id NOT IN (SELECT id FROM profiles);
+DELETE FROM challenges     WHERE profile_id NOT IN (SELECT id FROM profiles);
+DELETE FROM grants         WHERE profile_id NOT IN (SELECT id FROM profiles);
+DELETE FROM match_receipts WHERE profile_id NOT IN (SELECT id FROM profiles);
+DELETE FROM supply_unlocks WHERE profile_id NOT IN (SELECT id FROM profiles);
+DELETE FROM referrals WHERE invitee_id NOT IN (SELECT id FROM profiles)
+                      OR inviter_id NOT IN (SELECT id FROM profiles);
+
+CREATE TABLE weapon_kills_v6 (
+  profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  weapon TEXT NOT NULL,
+  kills INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (profile_id, weapon)
+);
+INSERT INTO weapon_kills_v6 (profile_id, weapon, kills) SELECT profile_id, weapon, kills FROM weapon_kills;
+DROP TABLE weapon_kills;
+ALTER TABLE weapon_kills_v6 RENAME TO weapon_kills;
+
+CREATE TABLE challenges_v6 (
+  profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  period_key TEXT NOT NULL,
+  challenge_id TEXT NOT NULL,
+  progress INTEGER NOT NULL,
+  done_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (profile_id, period_key, challenge_id)
+);
+INSERT INTO challenges_v6 (profile_id, period_key, challenge_id, progress, done_at) SELECT profile_id, period_key, challenge_id, progress, done_at FROM challenges;
+DROP TABLE challenges;
+ALTER TABLE challenges_v6 RENAME TO challenges;
+
+CREATE TABLE match_receipts_v6 (
+  profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  record_key TEXT NOT NULL,
+  PRIMARY KEY (profile_id, record_key)
+);
+INSERT INTO match_receipts_v6 (profile_id, record_key) SELECT profile_id, record_key FROM match_receipts;
+DROP TABLE match_receipts;
+ALTER TABLE match_receipts_v6 RENAME TO match_receipts;
+
+CREATE TABLE supply_unlocks_v6 (
+  profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  unlock_id TEXT NOT NULL,
+  PRIMARY KEY (profile_id, unlock_id)
+);
+INSERT INTO supply_unlocks_v6 (profile_id, unlock_id) SELECT profile_id, unlock_id FROM supply_unlocks;
+DROP TABLE supply_unlocks;
+ALTER TABLE supply_unlocks_v6 RENAME TO supply_unlocks;
+
+CREATE TABLE grants_v6 (
+  id INTEGER PRIMARY KEY,
+  profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  source TEXT NOT NULL,
+  days INTEGER NOT NULL,
+  ref TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  UNIQUE (source, ref)
+);
+INSERT INTO grants_v6 (id, profile_id, source, days, ref, created_at) SELECT id, profile_id, source, days, ref, created_at FROM grants;
+DROP TABLE grants;
+ALTER TABLE grants_v6 RENAME TO grants;
+
+CREATE TABLE referrals_v6 (
+  invitee_id INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+  inviter_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  shared_matches INTEGER NOT NULL DEFAULT 0,
+  qualified_at INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO referrals_v6 (invitee_id, inviter_id, shared_matches, qualified_at) SELECT invitee_id, inviter_id, shared_matches, qualified_at FROM referrals;
+DROP TABLE referrals;
+ALTER TABLE referrals_v6 RENAME TO referrals;
+CREATE INDEX referrals_inviter ON referrals(inviter_id);
+`,
+  }),
 ]);

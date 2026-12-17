@@ -4076,7 +4076,7 @@ its own files. No npm package: `node:sqlite`, `node:crypto` and the global `fetc
 
 | File | Exports |
 |---|---|
-| `server/accounts/store.js` | `openStore({ file, log }) -> Promise<Store \| null>` (`file` a path, its folder created, or `':memory:'`; `null` after one `warn` when `node:sqlite` cannot load or the file cannot open or migrate, never a throw), `class Store` (synchronous, cached statements: profiles, weapon kills, challenges, referrals, webhook events, pending support, daily counts (`bumpDaily(day, metric, n)`, `raiseDaily(day, metric, value)`, `dailyCounts(from, to)`: the funnel counters), public leaderboards (`leaderboard(board, n, weekKey)`; a board with a `keyColumn` (`weekly`) counts only rows whose key column is `weekKey`: "Leaderboards" below); `transaction(fn)` = `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, nested calls inline), `loadSqlite()`. Files use WAL with `synchronous = NORMAL` (a commit is no fsync on the shared loop; durable across a process crash, the last commits can be lost on a power cut) and `busy_timeout = 100`; `savepoint(fn)` undoes only its own writes inside a running transaction; `durable(fn)` is a transaction committed with `synchronous = FULL` (then back to NORMAL), used for the Buy Me a Coffee dedupe + badge and the sign-out epoch, so a donation acknowledged to BMC survives a power cut. The one `ExperimentalWarning` Node prints when `node:sqlite` loads is filtered by its name and text (it has no code); every other warning prints. |
+| `server/accounts/store.js` | `openStore({ file, log }) -> Promise<Store \| null>` (`file` a path, its folder created, or `':memory:'`; `null` after one `warn` when `node:sqlite` cannot load or the file cannot open or migrate, never a throw), `class Store` (synchronous, cached statements: profiles, weapon kills, challenges, referrals, webhook events, pending support, daily counts (`bumpDaily(day, metric, n)`, `raiseDaily(day, metric, value)`, `dailyCounts(from, to)`: the funnel counters), public leaderboards (`leaderboard(board, n, weekKey)`; a board with a `keyColumn` (`weekly`) counts only rows whose key column is `weekKey`: "Leaderboards" below); `transaction(fn)` = `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`, nested calls inline), `loadSqlite()`. Files use WAL with `synchronous = NORMAL` (a commit is no fsync on the shared loop; durable across a process crash, the last commits can be lost on a power cut) and `busy_timeout = 100`; `savepoint(fn)` undoes only its own writes inside a running transaction; `durable(fn)` is a transaction committed with `synchronous = FULL` (then back to NORMAL), used for the Buy Me a Coffee dedupe + badge, the sign-out epoch and account deletion, so a donation acknowledged to BMC survives a power cut. Migration 6 rebuilt the six child tables (`weapon_kills`, `challenges`, `grants`, `match_receipts`, `supply_unlocks`, `referrals`) with `REFERENCES profiles(id) ON DELETE CASCADE` after deleting any orphan rows (`profiles` not rebuilt); `deleteProfile(id)` deletes a profile, its merged guests and their child rows explicitly and returns the counts. The one `ExperimentalWarning` Node prints when `node:sqlite` loads is filtered by its name and text (it has no code); every other warning prints. |
 | `server/accounts/migrations.js` | `MIGRATIONS: {version, sql}[]`, each applied once in its own transaction and recorded in `migrations`. Append, never edit. |
 | `server/accounts/tokens.js` | `loadSecret`, `newGuestId`, `signGuest` / `verifyGuest` (`g.<32 hex>.<HMAC-SHA256 base64url>`), `signSession` / `verifySession` (`s.<profileId>.<epoch>.<iatSec>.<sig>`, 180 days, at most a day ahead), `parseCookies`, `sessionCookie`, `clearSessionCookie`, `refCookie` |
 | `server/accounts/google.js` | `createGoogleVerifier({ clientId, fetch, now }) -> { verify(idToken) }`, `AuthError` (`reason`: `malformed alg kid signature aud iss exp email jwks`), `JWKS_URL` |
@@ -4147,9 +4147,35 @@ machine and everyone behind an untrusted local proxy share one bucket) (429). JS
 | `POST /api/auth/google` | `{ credential: string ≤ 4096, guest?: string }` | 200 `{ profile, merged, mergeCapped }` + `Set-Cookie: bl_session`; 401 `{ error: <AuthError reason> }`; 503 `{ error: 'jwks' }` when Google's keys cannot be fetched (5 s timeout; the last good keys keep serving for a day after their max-age); 503 without a client id or a store |
 | `POST /api/auth/dev` | `{ name, guest? }` (`sanitizeName`) | 404 in production, else as above |
 | `POST /api/auth/logout` | `{}` | 204 + the cleared cookie; the account's session epoch moves on, so every older session ends |
+| `POST /api/auth/delete` | `{ confirm: true }` (account, by the `bl_session` cookie) or `{ confirm: true, guest: <signed token> }` | 200 `{ ok: true, deleted: { profile, mergedGuests, weaponKills, challenges, receipts, supplyUnlocks, grants, referrals, pendingSupport } }` (+ the cleared cookie on the account path); 400 `{ error: 'fields' }` without `confirm: true`; 401 `{ error: 'session' }` with no session and no valid guest token; 404 `{ error: 'not found' }` for a guest with no row or an already-merged guest; 503 `{ error: 'unavailable' }` without a store ("Deleting an account" below) |
+| `POST /api/auth/export` | `{}` (account cookie) or `{ guest: <signed token> }` | 200 `unkneel.export` v1 + `Content-Disposition: attachment; filename="unkneel-export.json"`; 401/404/503 as delete ("Exporting your data" below) |
 | `GET /r/<code>` | | 302 `Location: /`, plus `Set-Cookie: bl_ref=<code>` when the code is well-formed |
 | `GET /api/leaderboard?board=level\|wins\|matches\|weekly&n=<n>` | | 200 `{ board, entries }` (below); 400 `{ error: 'board' }` for an unknown board; 429 over 30/min per counted address; 503 `{ error: 'unavailable' }` without a store |
 | any other `/api/*` | | 404 JSON |
+
+**Deleting an account.** `POST /api/auth/delete` (above; through the same `guarded()` checks as
+every `/api/auth/` POST, `confirm` checked before identity) removes, in one `durable` transaction
+(`Store.deleteProfile`): the profile row, every guest it merged (`merged_into` pointing at it —
+deleted, never un-merged, which would resurrect them on the leaderboards), and all child rows
+(`weapon_kills`, `challenges`, `match_receipts`, `supply_unlocks`, `grants`, `referrals` on either
+side; migration 6 rebuilt those tables with `REFERENCES profiles(id) ON DELETE CASCADE` after
+deleting orphan rows, and `openStore` enables `PRAGMA foreign_keys = ON` per connection — stated
+explicitly though node:sqlite defaults it on), plus any `pending_support` row for the account's
+(lower-cased) email. Invitees' `referred_by` is cleared (`profiles` itself is not rebuilt: its
+`merged_into`/`referred_by` stay bare integers). Kept: `webhook_events` (the Buy Me a Coffee replay
+ledger — a deleted profile's past donations must not become replayable) and `daily_counts`
+(anonymous). The account's live sockets drop to row-less guests (`kind: 'guest', profileId: 0`,
+in-match stays seated, later reports record nothing); old session tokens name no row, so every old
+session ends without an epoch bump. A guest deletes through its signed token (in the body, never a
+cookie); a merged guest is refused 404 — its data lives in the account, deleted by signing in. The
+guest token stays valid: the next earned progress simply makes a fresh row.
+
+**Exporting your data.** `POST /api/auth/export` (above) answers the identity's whole saved record
+as `unkneel.export` v1: `format`, `version`, `exportedAt`, `account` (kind, and for an account
+name/email/createdAt/supporter/referralCode), `profile` (the same `ProfileView` the client sees),
+`weaponKills` (the full per-weapon table), `supplyUnlocks`, and `week` (`key`/`xp`). Never included:
+the hidden skill rating (`rating`, `ratingRd`, `ratedMatches`, `ratedDay`), `googleSub`,
+`sessionEpoch`, or the profile id. A row-less guest has nothing to export (404).
 
 **Leaderboards.** Four public boards over profile columns already persisted (`store.leaderboard(board, n, weekKey)`,
 `LEADERBOARDS`/`LEADERBOARD_MAX` in `server/accounts/store.js`; `migrations.js` v1, v5): `level` (Top rated:

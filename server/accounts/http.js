@@ -1,6 +1,6 @@
-// The HTTP side of accounts (CONTRACT 6.7): sign-in, sign-out, invite links
-// and the support webhook. Runs in front of the static handler; returns true
-// when it answered the request.
+// The HTTP side of accounts (CONTRACT 6.7): sign-in, sign-out, invite links,
+// deletion, data export and the support webhook. Runs in front of the static
+// handler; returns true when it answered the request.
 //
 // Every POST under /api/auth/ must come from a page of this
 // site (an Origin header whose host is ours), carry JSON of at most 16 KiB,
@@ -208,6 +208,49 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
   }
 
   /**
+   * Who a guarded POST names: the account of the session cookie, else the guest of a signed
+   * token in the body (`body.guest`: the token lives in localStorage, never in a cookie).
+   * @returns {{kind: 'account'|'guest', profileId: number, guestId: string}|null}
+   */
+  function identityOf(req, body) {
+    const id = accounts.sessionFromCookie(req.headers.cookie);
+    if (id > 0) return { kind: 'account', profileId: id, guestId: '' };
+    const token = body.guest;
+    const guestId = typeof token === 'string' && token.length <= GUEST_MAX ? verifyGuest(accounts.secret, token) : null;
+    return guestId ? { kind: 'guest', profileId: 0, guestId } : null;
+  }
+
+  /** `POST /api/auth/delete` `{confirm: true}`: the signed-in account, else the guest of `guest`. Irreversible. */
+  async function deleteProfile(req, res) {
+    const g = await guarded(req, res);
+    if (!g.ok) return true;
+    if (!accounts.store) return sendJson(res, 503, { error: 'unavailable' });
+    if (g.body.confirm !== true) return sendJson(res, 400, { error: 'fields' });
+    const identity = identityOf(req, g.body);
+    if (!identity) return sendJson(res, 401, { error: 'session' });
+    if (identity.kind === 'account') {
+      const out = accounts.deleteAccount(identity.profileId);
+      if (!out) return sendJson(res, 503, { error: 'unavailable' });
+      return sendJson(res, 200, { ok: true, deleted: out }, { 'Set-Cookie': clearSessionCookie(cookieSecure(req)) });
+    }
+    const out = accounts.deleteGuest(identity.guestId);
+    if (!out) return sendJson(res, 404, { error: 'not found' });
+    return sendJson(res, 200, { ok: true, deleted: out });
+  }
+
+  /** `POST /api/auth/export`: everything saved for the signed-in account, or for the guest of `guest`. */
+  async function exportData(req, res) {
+    const g = await guarded(req, res);
+    if (!g.ok) return true;
+    if (!accounts.store) return sendJson(res, 503, { error: 'unavailable' });
+    const identity = identityOf(req, g.body);
+    if (!identity) return sendJson(res, 401, { error: 'session' });
+    const data = accounts.exportData(identity);
+    if (!data) return sendJson(res, 404, { error: 'not found' });
+    return sendJson(res, 200, data, { 'Content-Disposition': 'attachment; filename="unkneel-export.json"' });
+  }
+
+  /**
    * `/r/<code>`, read from the raw path (before any dot-segment is resolved): a well-formed code
    * goes into the bl_ref cookie (whether an account owns it is checked at sign-up); always back to the game.
    */
@@ -260,6 +303,7 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
 
   const POST_ROUTES = {
     '/api/auth/google': google, '/api/auth/dev': dev, '/api/auth/logout': logout,
+    '/api/auth/delete': deleteProfile, '/api/auth/export': exportData,
     '/api/webhooks/bmc': bmcWebhook,
   };
 
