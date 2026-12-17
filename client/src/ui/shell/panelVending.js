@@ -22,7 +22,7 @@ export const REFUSAL_TEXT = Object.freeze({
   busy: 'Hands busy — finish that first.',
   range: 'Too far from the machine.',
   state: 'Unavailable right now.',
-  stale: 'Stale request — try again.',
+  stale: "That didn't go through. Try again.",
   invalid: 'Not sold at this machine.',
 });
 
@@ -62,7 +62,7 @@ const ITEM_DESC = Object.freeze({
   hellfire: 'Burning rounds set the dead alight.',
   cryo_surge: 'Reloads chill whatever is close.',
   ammo: 'Refill both weapons to full reserve.',
-  mystery_crate: 'A random gun, free of charge today only in dreams.',
+  mystery_crate: 'A random primary you are not carrying replaces one of your guns.',
   tactical_nuke: 'Ends every infected standing. Once.',
 });
 

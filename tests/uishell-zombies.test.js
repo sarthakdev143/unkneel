@@ -85,6 +85,7 @@ test('vending helpers: hint radius, owned rows and refusal text', { skip }, asyn
   for (const code of ['funds', 'owned', 'busy', 'range', 'state', 'stale', 'invalid']) {
     assert.ok(REFUSAL_TEXT[code], `${code} has its line`);
   }
+  assert.equal(REFUSAL_TEXT.stale, "That didn't go through. Try again.", 'player language, not protocol-speak');
 });
 
 test('HUD plate: wave padding, scrap from the local row, boss line only while it walks', { skip }, async () => {

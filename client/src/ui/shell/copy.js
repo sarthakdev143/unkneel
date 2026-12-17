@@ -9,16 +9,16 @@ import { GAME_NAME } from '../../../../shared/constants.js';
 /** One short tip on the loading screen, in a player's first matches (at most 80 characters each). */
 export const TIPS = Object.freeze([
   'Crouch while sprinting to slide through a doorway and under fire.',
-  'Hold Q or E to lean out from cover without stepping into the open.',
-  'L changes your loadout while dead, before the match, or just after you spawn.',
-  'Frag: tap G to ready, hold to aim, release to throw. C cooks. 3.2 s fuse.',
+  'Lean out from cover without stepping into the open.',
+  'Change loadout while dead, before the match, or just after you spawn.',
+  'Frag: tap to ready, hold to aim, release to throw. Crouch cooks. 3.2 s fuse.',
   'A headshot kill adds 25 to your score on the scoreboard, not to the kill count.',
   'Assists count: 30 damage on a kill someone else finishes adds 50 to your score.',
   'Aim down sights for distance. Hip fire belongs inside ten metres.',
   'Health comes back five seconds after the last hit. Break contact and wait.',
   'Fire in short bursts. Recoil climbs with every round you hold.',
   'Out of ammo mid-fight? Switching to your sidearm beats a reload.',
-  'Hold Tab to see the scoreboard.',
+  'Hold the scoreboard control to see the scoreboard.',
   'Smoke blocks sight lines, not bullets. Use it to cross open ground.',
 ]);
 

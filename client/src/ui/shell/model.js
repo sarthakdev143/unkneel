@@ -259,7 +259,7 @@ export function modeTagline(mode) {
 export function modeBrief(mode) {
   if (mode === 'zombies') return 'Four survivors, one sealed cemetery, and whatever rises out of the ground. Hold the waves, spend your scrap, and do not stop moving.';
   if (mode === 'ffa') return 'Every operator for themselves, twelve of you. The kills decide it: the first to the kill limit takes the match.';
-  if (mode === 'bomb') return `${VERSUS}, five a side, in rounds. The attackers carry the bomb to the site and plant it; the defenders keep the site and defuse it. The credits you earn buy the kit you carry into the next round.`;
+  if (mode === 'bomb') return `${VERSUS}, five a side, in rounds. The attackers carry the bomb to the site and plant it; the defenders keep the site and defuse it. The Scrap you earn buys the kit you carry into the next round.`;
   if (mode === 'sitehold') return `${VERSUS}, five a side, fighting over one place. The side that holds the site scores a point a second, and the first to the point limit takes the match.`;
   return `${VERSUS}, six a side. The kills decide it: the first side to the kill limit takes the match.`;
 }

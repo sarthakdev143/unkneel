@@ -1301,6 +1301,34 @@ test('death card: killer, weapon, their health, respawn countdown; the loadout k
   h.ok();
 });
 
+test('death card tips: a keyboard names the player\'s own bound keys, a pad or touch screen names none', opts, () => {
+  const h = harness();
+  h.ctx.input.keyFor = (action) => ({ jump: 'J', lethal: 'F', crouch: 'K', leanLeft: 'Z', leanRight: 'X' }[action] ?? '');
+  let device = 'kbm';
+  h.ctx.input.getDevice = () => device;
+  h.game.view.alive = false;
+  let n = 0;
+  const nextTip = () => {
+    h.game.death = { killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 60, respawnAt: h.game.serverTime + 3300 + (++n) * 100 };
+    h.frames(1);
+    return h.text('hud-death__tip');
+  };
+  const kbm = Array.from({ length: 5 }, nextTip);
+  assert.equal(kbm[0], 'Hold J near crates to climb · Double-tap J to vault barriers');
+  assert.equal(kbm[1], 'Frag: tap F to ready, hold to aim, release to throw. K cooks', 'the real frag gesture with the bound keys');
+  assert.equal(kbm[3], 'Use Z / X to lean around corners without exposing your body');
+  device = 'gamepad';
+  const pad = Array.from({ length: 5 }, nextTip);
+  for (const tip of pad) {
+    assert.doesNotMatch(tip, /\b(Space|Tab|G|C|Q|E|J|F|K|Z|X)\b/, `no key on a pad: ${tip}`);
+  }
+  assert.match(pad[1], /tap to ready, hold to aim, release to throw/);
+  device = 'touch';
+  const touch = Array.from({ length: 5 }, nextTip);
+  assert.deepEqual(touch, pad, 'touch gets the same words as a pad');
+  h.ok();
+});
+
 test('death card: Demolition says Next round for its dead, not a respawn countdown running to 0; a respawning mode still counts', opts, () => {
   const h = harness();
   const death = (over = {}) => ({ killerId: 4, killerName: 'Marlow', cause: 'kr7', causeName: causeName('kr7'), headshot: false, killerHp: 60, respawnAt: h.game.serverTime + RESPAWN_DELAY * 1000, ...over });

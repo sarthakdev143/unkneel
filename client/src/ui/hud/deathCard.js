@@ -12,13 +12,36 @@ import { createGlyph, setGlyph, GLYPHS } from './glyphs.js';
 const RESPAWN_MS = RESPAWN_DELAY * 1000;
 /** Kill causes that are gear, in the loadout's words (the Always tiles). */
 const GEAR_WORDS = Object.freeze({ frag: 'Frag', knife: 'Knife' });
-const TACTICAL_TIPS = Object.freeze([
-  'Hold Space near crates to climb · Double-tap Space to vault barriers',
-  'Hold G to aim your grenade trajectory before throwing',
-  'Standing still while firing tightens weapon spread',
-  'Use Q / E to lean around corners without exposing your body',
-  'Crouch or walk slowly to quiet your footsteps near enemies',
-]);
+/**
+ * The tips under the card, one per death: on a keyboard they name the player's own keys (the
+ * guide's rule); a pad or touch screen gets the action in words, with no keys to press.
+ * @param {any} ctx the HUD context @param {string} device
+ * @returns {string[]}
+ */
+function tacticalTips(ctx, device) {
+  if (device !== 'kbm') {
+    return [
+      'Hold jump near crates to climb · Double-tap jump to vault barriers',
+      'Frag: tap to ready, hold to aim, release to throw. Crouch while aiming cooks',
+      'Standing still while firing tightens weapon spread',
+      'Lean around corners without exposing your body',
+      'Crouch or walk slowly to quiet your footsteps near enemies',
+    ];
+  }
+  const key = (action, fallback, word) => boundKey(ctx, action, fallback) || word;
+  const jump = key('jump', 'Space', 'jump');
+  const lethal = key('lethal', 'G', 'the frag key');
+  const crouch = key('crouch', 'C', 'Crouch');
+  const leanLeft = key('leanLeft', 'Q', 'the left lean key');
+  const leanRight = key('leanRight', 'E', 'the right lean key');
+  return [
+    `Hold ${jump} near crates to climb · Double-tap ${jump} to vault barriers`,
+    `Frag: tap ${lethal} to ready, hold to aim, release to throw. ${crouch} cooks`,
+    'Standing still while firing tightens weapon spread',
+    `Use ${leanLeft} / ${leanRight} to lean around corners without exposing your body`,
+    'Crouch or walk slowly to quiet your footsteps near enemies',
+  ];
+}
 
 export function createDeathCard(hud) {
   const el = h('div', 'hud-death', hud.fade);
@@ -126,7 +149,8 @@ export function createDeathCard(hud) {
     const health = Math.max(0, Math.min(HEALTH_MAX, Math.ceil(info.killerHp || 0)));
     setHp(health);
     setHpFill(health / HEALTH_MAX);
-    setTip(TACTICAL_TIPS[tipIndex++ % TACTICAL_TIPS.length]);
+    const tips = tacticalTips(hud.ctx, S.device);
+    setTip(tips[tipIndex++ % tips.length]);
   }
 
   /** The loadout line as this player can use it now: a button for a free cursor, else the key's prompt. */

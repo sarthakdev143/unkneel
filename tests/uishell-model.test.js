@@ -254,6 +254,8 @@ test('the winner line names the player in every mode without sides (Deathmatch)'
   assert.match(modeBrief('tdm'), /^Crown against Unbowed, six a side\./);
   assert.match(modeBrief('ffa'), /themselves/);
   assert.match(modeBrief('bomb'), /carry the bomb/);
+  assert.match(modeBrief('bomb'), /The Scrap you earn buys the kit you carry into the next round/, 'the HUD calls the economy currency Scrap');
+  assert.doesNotMatch(modeBrief('bomb'), /credits/i);
   assert.match(modeBrief('sitehold'), /the site/);
   assert.match(rulesLine('bomb', 3, 20), /10 minute|20 minute/);
   assert.doesNotMatch(rulesLine('tdm', 50, 10), /rounds/);
@@ -437,6 +439,7 @@ test('copy: tips are real sentences that agree with the catalogue, every setting
   assert.ok(assist.includes(String(ASSIST_MIN_DAMAGE)), `and the ${ASSIST_MIN_DAMAGE} damage it takes`);
   assert.doesNotMatch(assist, /teammate/, 'a free-for-all has assists too: whoever finishes the kill');
   for (const tip of TIPS) {
+    assert.doesNotMatch(tip, /\b(Q|E|G|C|L|Tab|Space)\b/, `tips show on every device: no keyboard key name: ${tip}`);
     assert.doesNotMatch(tip, /\bpoints?\b/i, `score, not points (the match counts kills): ${tip}`);
     assert.doesNotMatch(tip, /before the round|round (starts|begins)/i, `team deathmatch has no rounds: ${tip}`);
   }
