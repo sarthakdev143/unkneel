@@ -638,7 +638,7 @@ async function followDeath(page, name, { expectKillcam = true, onLead = null, fr
         rec.firstReplay = t;
         // The cut, from the kill event (the killcam's own clock): this script's death detection can land
         // a few frames after it.
-        const at = await page.evaluate(() => window.__killAt);
+        const at = await within(STEP_MS, 'reading the kill clock', () => page.evaluate(() => window.__killAt));
         rec.cut = at < 0 ? -1 : (f.vt - at) / 1000;
       }
       rec.lastReplay = t;
@@ -655,22 +655,22 @@ async function followDeath(page, name, { expectKillcam = true, onLead = null, fr
     if (key && !rec.keyAt && f.replay && f.replay.progress > 0.35) {
       rec.keyAt = t;
       await shot(page, `${name}-3-before-key`);
-      await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
-      await page.keyboard.down(key);
+      await within(STEP_MS, 'the skip key setup', () => page.evaluate(() => window.__unkneel.ctx.input.setOverride(null)));
+      await within(STEP_MS, 'pressing the skip key', () => page.keyboard.down(key));
       let ended = -1;
       for (let k = 0; k < 12; k++) {
         const g = await step(page);
         rec.frames++;
         if (g.mode !== 'replay' && ended < 0) ended = k + 1;
       }
-      await page.keyboard.up(key);
+      await within(STEP_MS, 'releasing the skip key', () => page.keyboard.up(key));
       rec.keyEnded = ended;
-      rec.panel = await page.evaluate(() => window.__unkneel.ctx.shell?.getPanel?.() || null);
+      rec.panel = await within(STEP_MS, 'reading the panel after the key', () => page.evaluate(() => window.__unkneel.ctx.shell?.getPanel?.() || null));
       await shot(page, `${name}-4-after-key`);
-      await page.evaluate(() => {
+      await within(STEP_MS, 'restoring the input override', () => page.evaluate(() => {
         window.__unkneel.ctx.shell?.closeAll?.();
         window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 }));
-      });
+      }));
       console.log(`   ${name}: ${key} at ${t.toFixed(2)} s into the death: the replay ended ${ended} frame(s) later; panel ${rec.panel}`);
     }
     if (!shotTaken.death && t > 0.3) {
@@ -705,8 +705,8 @@ async function followDeath(page, name, { expectKillcam = true, onLead = null, fr
     }
   }
   // The kill that started it, and the next death's own: this page runs them all.
-  rec.killAt = await page.evaluate(() => window.__killAt);
-  await page.evaluate(() => { window.__killAt = -1; });
+  rec.killAt = await within(STEP_MS, 'reading the kill clock', () => page.evaluate(() => window.__killAt));
+  await within(STEP_MS, 'resetting the kill clock', () => page.evaluate(() => { window.__killAt = -1; }));
   const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
   const p95 = (a) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length * 0.95)] : 0);
   rec.replayMean = +mean(rec.replayMs).toFixed(2);
@@ -734,7 +734,7 @@ async function followDeath(page, name, { expectKillcam = true, onLead = null, fr
   if (rec.respawn > 0 && rec.lastReplay > rec.respawn) fail(`${name}: the replay ran past the respawn`);
   if (rec.respawn < 0) fail(`${name}: no respawn within 7 s`);
   // The probe's record of the replay: what it drew, what came into the world, what linked.
-  const episodes = await probeEpisodes(page);
+  const episodes = await within(STEP_MS, 'reading the replay probe', () => probeEpisodes(page));
   const episode = episodes[episodes.length - 1] || null;
   for (const line of reportReplay(name, episode)) console.log(line);
   if (rec.linked) fail(`${name}: ${rec.linked} shader program(s) linked on a frame of the replay${replayPrograms(episode).length ? ` (${replayPrograms(episode).join(', ')})` : ''}`);
@@ -743,7 +743,7 @@ async function followDeath(page, name, { expectKillcam = true, onLead = null, fr
     if (!(rec.keyEnded > 0 && rec.keyEnded <= 3)) fail(`${name}: ${key} did not end the replay (${rec.keyEnded})`);
     // The kit board the key opens: the Arsenal, or the buy board in an economy match (6.9) - the same
     // table the client reads, so the check follows the rule and not a name it remembers.
-    const kit = kitPanelFor(await page.evaluate(() => window.__unkneel?.ctx?.game?.getMatch?.()?.mode || ''));
+    const kit = kitPanelFor(await within(STEP_MS, 'reading the match mode', () => page.evaluate(() => window.__unkneel?.ctx?.game?.getMatch?.()?.mode || '')));
     if (key === 'KeyL' && rec.panel !== kit) fail(`${name}: L opened ${rec.panel}, not the ${kit} board`);
     return rec;
   }
@@ -761,11 +761,11 @@ async function untilAlive(page, me) {
     if (!f.dead && me.state.alive && me.state.spawnProt <= 0 && f.mode === 'first') return;
   }
   await shot(page, 'stuck-respawn');
-  const client = await page.evaluate(() => {
+  const client = await within(STEP_MS, 'reading the stuck client state', () => page.evaluate(() => {
     const g = window.__unkneel.ctx.game;
     const s = g.getLocalState();
     return { alive: s ? s.alive : null, replay: !!g.getReplay(), room: !!g.getRoom(), app: window.__unkneel.ctx.app.getState() };
-  });
+  }));
   throw new Error(`the local player never came back (${JSON.stringify({ app: f.app, mode: f.mode, dead: f.dead, alive: me.state.alive, prot: me.state.spawnProt, inMatch: !!held?.players.get(me.id), client, errors: consoleErrors.slice(-3) })})`);
 }
 /**
@@ -794,21 +794,21 @@ async function openMatch({ bots = 3, audio = false } = {}) {
     console.log(`INFO page console error: ${text}`);
   });
   stepped = false;
-  await page.goto(`http://127.0.0.1:${PORT}/?${audio ? '' : 'mute=1&'}autoplay=1&map=drydock&bots=${bots}&quality=${QUALITY}`);
+  await within(STEP_MS, 'loading the match page', () => page.goto(`http://127.0.0.1:${PORT}/?${audio ? '' : 'mute=1&'}autoplay=1&map=drydock&bots=${bots}&quality=${QUALITY}`, { timeout: STEP_MS }));
   try {
     await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 240000, polling: 250 });
   } catch (err) {
-    const where = await page.evaluate(() => ({ app: window.__unkneel?.ctx?.app?.getState?.(), room: window.__unkneel?.ctx?.game?.getRoom?.()?.code || null, phase: window.__unkneel?.ctx?.game?.getPhase?.(), panel: window.__unkneel?.ctx?.shell?.getPanel?.() || null })).catch(() => null);
+    const where = await within(STEP_MS, 'reading the stuck boot state', () => page.evaluate(() => ({ app: window.__unkneel?.ctx?.app?.getState?.(), room: window.__unkneel?.ctx?.game?.getRoom?.()?.code || null, phase: window.__unkneel?.ctx?.game?.getPhase?.(), panel: window.__unkneel?.ctx?.shell?.getPanel?.() || null }))).catch(() => null);
     await shot(page, 'never-live');
     console.log(`INFO the page never went live: ${JSON.stringify(where)}; console errors ${JSON.stringify(consoleErrors.slice(-3))}`);
     await context.close();
     throw err;
   }
-  const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
+  const code = await within(STEP_MS, 'reading the room code', () => page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null));
   let room = server.rooms.get(code);
   if (!room) {
     // Say what the page and the server hold, then take the server's one room with a match (this script's own server).
-    const page0 = await page.evaluate(() => ({ app: window.__unkneel.ctx.app.getState(), room: window.__unkneel.ctx.game.getRoom(), match: !!window.__unkneel.ctx.game.getMatch?.() }));
+    const page0 = await within(STEP_MS, 'reading the unmatched page state', () => page.evaluate(() => ({ app: window.__unkneel.ctx.app.getState(), room: window.__unkneel.ctx.game.getRoom(), match: !!window.__unkneel.ctx.game.getMatch?.() })));
     const all = [...(server.rooms.rooms?.values?.() || [])];
     console.log(`INFO no room for code ${code}: page ${JSON.stringify(page0).slice(0, 300)}; server rooms ${all.map((r) => `${r.code}:${r.match ? 'match' : 'lobby'}`).join(', ')}`);
     room = all.find((r) => r.match) || null;
@@ -836,16 +836,16 @@ async function openMatch({ bots = 3, audio = false } = {}) {
   }
   for (const b of live.bots) b.brain = IDLE_BRAIN;
   // The local player stands still (its input is the autoplay's: replaced).
-  await page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 })));
+  await within(STEP_MS, 'replacing the local input', () => page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 }))));
   // The clip's sound: unlocked as a click would (the page's first gesture), rendered from the clip's start.
-  if (audio) await page.evaluate(() => window.__unkneel.ctx.debug.exec('audio.unlock'));
+  if (audio) await within(STEP_MS, 'unlocking the clip\'s audio', () => page.evaluate(() => window.__unkneel.ctx.debug.exec('audio.unlock')));
   await sleep(1500);
   // From here on one timeline, stepped: the server's from now, the page's from its now.
   vt = performance.now();
   stepped = true;
-  await page.evaluate(TAKE_OVER);
+  await within(STEP_MS, 'taking over the page clock', () => page.evaluate(TAKE_OVER));
   // The probe: what a frame of a replay brought into the world and what it linked (tools/lib/replayprobe.mjs).
-  await page.evaluate(PROBE_INSTALL);
+  await within(STEP_MS, 'installing the replay probe', () => page.evaluate(PROBE_INSTALL));
   await step(page, 30);
   return { context, page, room, ...live };
 }
@@ -1072,12 +1072,12 @@ async function stagePotm(m) {
   // last victim, which followPotm reads from the game's own record (getReplay().victimId); the last kill of
   // the match need not be that body (a chain the staging spread past its span closes, and a later kill starts
   // another), so this list is only the fallback when the record carries none.
-  await page.evaluate((id) => {
+  await within(STEP_MS, 'watching the star\'s kills', () => page.evaluate((id) => {
     window.__starKills = [];
     window.__unkneel.ctx.events.on('combat:kill', (p) => {
       if (p && p.killerId === id) window.__starKills.push(p.victimId);
     });
-  }, star.id);
+  }, star.id));
   // An open arena: from the map's spawn points (the local player's own spot first), the first way round with three
   // clear spots in a fan 10-14 m off. The live part is filmed from a spectator's pose behind the star (the free camera).
   const spawns = match.mapDef.spawns;
@@ -1131,7 +1131,7 @@ function finishStage(match, star, foes, spots, a) {
   }
 }
 /** The live part seen from the arena's spectator pose (the free camera), until Play of the Match's card is up. */
-const spectate = (page, pose) => page.evaluate((p) => window.__unkneel.ctx.game.setFreeCamera(p), pose);
+const spectate = (page, pose) => within(STEP_MS, 'setting the spectator camera', () => page.evaluate((p) => window.__unkneel.ctx.game.setFreeCamera(p), pose));
 
 /** Play of the Match: the triple, the match's end on it, the title card, the replay from the star's eyes, the Debrief. */
 async function potmStage(m, name, { film = null } = {}) {
@@ -1197,7 +1197,7 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
       if (!film && r.phase === 'title' && !shots.title && t - rec.titleAt > 0.3) {
         shots.title = true;
         await shot(page, `${name}-1-title`);
-        rec.card = await page.evaluate(() => document.querySelector('.hud-kc__card.is-on')?.textContent || '');
+        rec.card = await within(STEP_MS, 'reading the title card', () => page.evaluate(() => document.querySelector('.hud-kc__card.is-on')?.textContent || ''));
       }
       rec.subject = r.subject;
     }
@@ -1207,7 +1207,7 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
       if (!film && !shots.finale && t - rec.finaleAt > 0.45) {
         shots.finale = true;
         await shot(page, `${name}-5-outcome`);
-        const st = await page.evaluate(() => {
+        const st = await within(STEP_MS, 'reading the outcome moment', () => page.evaluate(() => {
           const r = window.__unkneel.ctx.game.getReplay?.();
           return {
             kind: r?.kind || '', outcome: r?.outcome || '',
@@ -1216,7 +1216,7 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
             // The slow-motion beat (7.5): how far the time is bent, and the rate the world runs at.
             slow: r?.slow || 0, rate: r?.scale || 1,
           };
-        });
+        }));
         rec.outcomeKind = st.kind;
         rec.outcomeMode = st.outcome;
         rec.outcome = st.over || st.on;
@@ -1251,18 +1251,18 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
         // the chain's span the best chain closes on an earlier takedown and a later kill starts a new one,
         // and aiming at the last kill's body reads the fan's foe separation (about 0.4 rad, 140 px here)
         // as a crosshair error. The kill list is the fallback only.
-        const kills = await page.evaluate(() => window.__starKills || []);
-        const heldId = await page.evaluate(() => window.__unkneel.ctx.game.getReplay?.()?.victimId || 0);
+        const kills = await within(STEP_MS, 'reading the star\'s kills', () => page.evaluate(() => window.__starKills || []));
+        const heldId = await within(STEP_MS, 'reading the moment\'s victim', () => page.evaluate(() => window.__unkneel.ctx.game.getReplay?.()?.victimId || 0));
         const victimId = heldId || (kills.length ? kills[kills.length - 1] : victim.id);
         rec.victim = victimId;
         rec.heldVictim = heldId || null;
         // What the page's roster holds of that victim at this frame (a body that is not drawn says which).
-        rec.body = await page.evaluate((id) => {
+        rec.body = await within(STEP_MS, 'reading the victim\'s body', () => page.evaluate((id) => {
           const dev = window.__unkneel.ctx.characters._dev;
           const s = dev.replaySoldier(id);
           return { soldier: !!s, visible: !!(s && s.object.visible), corpses: dev.corpses().length };
-        }, victimId);
-        rec.words = await page.evaluate(() => [...(window.__unkneel.ctx.game.getReplay()?.words || [])]);
+        }, victimId));
+        rec.words = await within(STEP_MS, 'reading the replay words', () => page.evaluate(() => [...(window.__unkneel.ctx.game.getReplay()?.words || [])]));
       }
       if (held && r.progress >= 0.98) rec.pixels = await within(STEP_MS, 'the pixel probe', () => page.evaluate(PIXELS, rec.victim));
     }
@@ -1287,7 +1287,7 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
   if (rec.card !== undefined && !/play of the match/i.test(rec.card)) fail(`${name}: the card says "${rec.card}"`);
   if (rec.firstReplay < 0) fail(`${name}: no replay`);
   // The probe's record of the replay: what it drew, what came into the world, what linked.
-  const episodes = await probeEpisodes(page);
+  const episodes = await within(STEP_MS, 'reading the replay probe', () => probeEpisodes(page));
   const episode = episodes[episodes.length - 1] || null;
   for (const line of reportReplay(name, episode)) console.log(line);
   if (rec.linked) fail(`${name}: ${rec.linked} shader program(s) linked on a frame of the replay${replayPrograms(episode).length ? ` (${replayPrograms(episode).join(', ')})` : ''}`);
@@ -1312,10 +1312,10 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
 async function firstShot(m) {
   const { page, me } = m;
   await untilAlive(page, me);
-  await page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 128, dx: 0, dy: 0, slot: 0 })));
+  await within(STEP_MS, 'the first shot\'s trigger', () => page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 128, dx: 0, dy: 0, slot: 0 }))));
   let worst = { ms: 0 };
   for (let i = 0; i < 40; i++) {
-    if (i === 3) await page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 })));
+    if (i === 3) await within(STEP_MS, 'releasing the first shot\'s trigger', () => page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 }))));
     const f = await step(page);
     if (f.ms > worst.ms) worst = { ms: +f.ms.toFixed(1), at: i, made: f.slow || null };
   }
@@ -1460,7 +1460,7 @@ async function propBlast(m, name) {
   if (!match.destroyedProps.has(target.i)) fail(`${name}: the server did not mark the ${target.p.type} as burnt`);
   else console.log(`   ${name}: the ${target.p.type} went up after ${rec.frames} frames (${(rec.frames / 60).toFixed(1)} s), credit ${blown.by}`);
   // The client hollowed its own world: a bullet goes through the wreck, a player does not.
-  const hollow = await page.evaluate((c) => {
+  const hollow = await within(STEP_MS, 'reading the hollowed wreck', () => page.evaluate((c) => {
     const w = window.__unkneel.ctx.world;
     if (!w) return { error: 'no world' };
     const box = (x, y, z) => [x - 0.15, y - 0.15, z - 0.15, x + 0.15, y + 0.15, z + 0.15];
@@ -1468,22 +1468,22 @@ async function propBlast(m, name) {
       shot: w.overlapBox(...box(c.x, c.y, c.z), 132),
       player: w.overlapBox(...box(c.x, c.y, c.z), 2),
     };
-  }, target.c);
+  }, target.c));
   rec.hollow = hollow;
   if (hollow.error) fail(`${name}: the client has no world (${hollow.error})`);
   else if (hollow.shot) fail(`${name}: the wreck still stops a bullet in the client`);
   else if (!hollow.player) fail(`${name}: the wreck is not cover any more`);
   else console.log(`   ${name}: the wreck is hollow in the client (a bullet goes through, a player does not)`);
   // The sound: the recorded blast, in the real graph.
-  const voices = await page.evaluate(() => (window.__unkneel.ctx.debug.exec('audio.voices') || []).map((v) => v.id));
+  const voices = await within(STEP_MS, 'reading the audio voices', () => page.evaluate(() => (window.__unkneel.ctx.debug.exec('audio.voices') || []).map((v) => v.id)));
   rec.voices = voices;
   if (voices.includes('explosion:frag')) console.log(`   ${name}: the blast was heard (explosion:frag)`);
   else console.log(`   INFO ${name}: the audio engine is asleep in this run (no gesture): ${JSON.stringify(voices)}`);
   return rec;
 }
 /** The program count before and after a killcam (no shader made mid-match). */
-const programs = (page) => page.evaluate(() => (window.__unkneel.ctx.engine.renderer.info.programs || []).map((p) => `${p.name}:${p.id}`));
-const costs = (page) => page.evaluate(() => {
+const programs = (page) => within(STEP_MS, 'reading the program list', () => page.evaluate(() => (window.__unkneel.ctx.engine.renderer.info.programs || []).map((p) => `${p.name}:${p.id}`)));
+const costs = (page) => within(STEP_MS, 'reading the frame costs', () => page.evaluate(() => {
   const by = {};
   for (const [mode, ms] of window.__costs) (by[mode] ||= []).push(ms);
   const out = {};
@@ -1493,7 +1493,7 @@ const costs = (page) => page.evaluate(() => {
   }
   out.worst = window.__worst;
   return out;
-});
+}));
 
 const want = (name) => !ONLY || ONLY.has(name);
 try {
@@ -1597,7 +1597,7 @@ async function recordVideo() {
       if (each && each(f)) break;
     }
   };
-  const look = (page, dx) => page.evaluate((d) => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: d, dy: 0, slot: 0 })), dx);
+  const look = (page, dx) => within(STEP_MS, 'steering the clip\'s look', () => page.evaluate((d) => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: d, dy: 0, slot: 0 })), dx));
   for (const kind of ['head', 'knife']) {
     const m = await openMatch();
     const { page, me, bots, match } = m;
@@ -1667,7 +1667,7 @@ async function recordPotmVideo() {
         started = true;
         if (AUDIO) {
           try {
-            await pg.evaluate((dt) => window.__audioStart(dt), DT / 1000);
+            await within(STEP_MS, 'starting the clip\'s sound', () => pg.evaluate((dt) => window.__audioStart(dt), DT / 1000));
             audioOn = true;
           } catch (err) {
             console.log(`INFO the clip's sound did not start (${String(err.message || err).split('\n')[0]}): the video alone`);
@@ -1677,7 +1677,7 @@ async function recordPotmVideo() {
       const f = await step(pg, 2);
       await grab();
       // Which sounds play (the engine's voices), to say which are recorded files and which the bank's recipes.
-      if (AUDIO) for (const id of await pg.evaluate(() => (window.__unkneel.ctx.debug.exec('audio.voices') || []).map((v) => v.id))) heard.add(id);
+      if (AUDIO) for (const id of await within(STEP_MS, 'reading the audio voices', () => pg.evaluate(() => (window.__unkneel.ctx.debug.exec('audio.voices') || []).map((v) => v.id)))) heard.add(id);
       return f;
     },
     async run(pg, seconds) {
@@ -1690,7 +1690,7 @@ async function recordPotmVideo() {
   const args = ['-loglevel', 'error', '-y', '-framerate', '30', '-i', join(frames, 'f%05d.jpg')];
   if (AUDIO && audioOn) {
     // Video frame k shows the world after its two steps: the sound of those steps belongs to it, a frame earlier.
-    const wav = await page.evaluate(([a, b]) => window.__audioFinish(a, b), [1 / 30, (n + 1) / 30]);
+    const wav = await within(STEP_MS, 'rendering the clip\'s sound', () => page.evaluate(([a, b]) => window.__audioFinish(a, b), [1 / 30, (n + 1) / 30]));
     audioOn = false;
     const wavPath = flag(process.argv, 'audio', join(SHOTS, 'potm-audio.wav'));
     writeFileSync(wavPath, Buffer.from(wav.b64, 'base64'));
