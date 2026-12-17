@@ -282,6 +282,26 @@ test('manager: two teammates behind a wall in line with each other: the farther 
   m.dispose();
 });
 
+test('manager: clear() and remove() drop the frame\'s tag scratch, so a disposed tag (and its canvas) is not kept alive until the next frame', () => {
+  const views = [mate(3, 0, -12), mate(5, 4, -14)];
+  const m = manager(views);
+  m.frames(3);
+  let [tagged, laid] = m.players.tagScratch();
+  assert.ok(tagged.length >= 2 && laid.length >= 2, `both tagged this frame: ${tagged.length}, ${laid.length}`);
+  // A player leaving between matches (PLAYER_LEFT, entities/index.js) removes its entry.
+  m.players.remove(3);
+  [tagged, laid] = m.players.tagScratch();
+  assert.equal(tagged.length, 0, 'remove: no entry held by the scratch');
+  assert.equal(laid.length, 0, 'remove: no tag held by the scratch');
+  m.frames(3);
+  assert.ok(m.players.tagScratch()[0].length >= 1, 'the rest of the roster is tagged again next frame');
+  m.players.clear();
+  [tagged, laid] = m.players.tagScratch();
+  assert.equal(tagged.length, 0, 'clear: no entry held by the scratch');
+  assert.equal(laid.length, 0, 'clear: no tag held by the scratch');
+  m.dispose();
+});
+
 test('manager, scoped: a tag in the lens keeps its usual size on screen; one in the plain view around it is the plain size of its smaller sprite', () => {
   // An 8x lens fully up (lensZoom: the overlay up, tan of the view's half FOV over the scope's).
   const views = [mate(3, 0.15, -12), mate(5, 9, -12)];

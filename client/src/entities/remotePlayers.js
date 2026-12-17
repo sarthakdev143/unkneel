@@ -182,6 +182,12 @@ export function createRemotePlayers(env, { views: viewsOf = null, tags: tagsOn =
     e.tag.hide();
   }
 
+  /** Drop the frame's tag refs from the layout scratch: a removed entry's tag keeps its material, map and canvas alive through them. */
+  function dropTagScratch() {
+    tagList.length = 0;
+    tagLayoutItems.length = 0;
+  }
+
   function remove(id) {
     const e = entries.get(id);
     if (!e) return;
@@ -190,6 +196,7 @@ export function createRemotePlayers(env, { views: viewsOf = null, tags: tagsOn =
     entries.delete(id);
     const at = list.indexOf(e);
     if (at >= 0) list.splice(at, 1);
+    dropTagScratch();
   }
 
   function motionEvents(e, view, dt, near) {
@@ -479,6 +486,7 @@ export function createRemotePlayers(env, { views: viewsOf = null, tags: tagsOn =
     },
     clear() {
       for (const id of [...entries.keys()]) remove(id);
+      dropTagScratch();
     },
     /** We hit this player: flash its soldier (the shooter's visual hit confirmation). */
     flash(id) {
@@ -487,5 +495,7 @@ export function createRemotePlayers(env, { views: viewsOf = null, tags: tagsOn =
     },
     count: () => entries.size,
     list,
+    /** The frame's tag layout scratch (the entries and their tags); the heap checks read it. */
+    tagScratch: () => [tagList, tagLayoutItems],
   };
 }
