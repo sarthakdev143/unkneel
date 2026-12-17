@@ -24,7 +24,7 @@ export const MARKER_GAP = -0.1;
 /** ...and over the enemy's name while it shows: this share of a tag's height over the tag's anchor (the letters' top). */
 export const MARKER_HIGH = 0.72;
 /** The brass (the HUD's accent, --hud-accent), its dark keyline (light ground) and a light inner edge (dark ground). */
-export const MARKER_FILL = '#c9a66b';
+const MARKER_FILL = '#c9a66b';
 const MARKER_EDGE = 'rgba(6, 8, 10, 0.9)';
 const MARKER_LIGHT = 'rgba(255, 240, 214, 0.55)';
 const SIZE = 64;

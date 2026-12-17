@@ -19,13 +19,13 @@ export const CROSS_CLEAR_FAR = 0.084;
 /** A teammate out of sight: its tag at this share of the size. */
 export const OCCLUDED_SCALE = 0.75;
 /** Px between two tags' letters before they count as touching. */
-export const DECLUTTER_PAD = 3;
+const DECLUTTER_PAD = 3;
 /** A hidden tag shows again once it clears the placed ones by this many px more. */
 export const DECLUTTER_HYSTERESIS = 6;
 /** Metres a hidden teammate must be nearer than the one shown over it before their tags swap. */
-export const DECLUTTER_SHOWN_BIAS = 0.5;
+const DECLUTTER_SHOWN_BIAS = 0.5;
 /** The tag's canvas: width over height (nameTags.js draws 512 x 128). */
-export const TAG_ASPECT = 4;
+const TAG_ASPECT = 4;
 /** Where a friendly tag's letters and marker sit in its height, from the bottom (canvas rows 18..110 of 128). */
 const FRIEND_LO = 0.14;
 const FRIEND_HI = 0.86;

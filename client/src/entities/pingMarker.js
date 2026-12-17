@@ -16,8 +16,8 @@ const ANGULAR = 0.028;
 const MIN_H = 0.45;
 const MAX_H = 3.2;
 /** Enemy pings take the HUD's hostile red; a plain point takes the accent brass (bountyMarker.js). */
-export const PING_FILL_ENEMY = '#d8574a';
-export const PING_FILL_POINT = '#c9a66b';
+const PING_FILL_ENEMY = '#d8574a';
+const PING_FILL_POINT = '#c9a66b';
 const EDGE = 'rgba(6, 8, 10, 0.9)';
 const LIGHT = 'rgba(255, 240, 214, 0.55)';
 const LABEL_W = 512;

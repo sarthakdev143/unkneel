@@ -51,15 +51,15 @@ export const ENEMY_COLORS = Object.freeze({
   yellow: Object.freeze([1.0, 0.86, 0.12]),
   magenta: Object.freeze([1.0, 0.22, 0.86]),
 });
-export const ENEMY_RIM = ENEMY_COLORS.red;
+const ENEMY_RIM = ENEMY_COLORS.red;
 /** @param {string|undefined} name @returns {readonly number[]} */
 export function enemyRimColor(name) {
   return ENEMY_COLORS[name] || ENEMY_COLORS.red;
 }
-export const HIGHLIGHT_STRENGTH = Object.freeze({ off: 0, subtle: 0.5, strong: 1.1 });
+const HIGHLIGHT_STRENGTH = Object.freeze({ off: 0, subtle: 0.5, strong: 1.1 });
 /** Metres over which the enemy highlight takes its far shape (kitRimFar 0 -> 1): rimFar(). */
-export const RIM_NEAR = 8;
-export const RIM_FAR = 40;
+const RIM_NEAR = 8;
+const RIM_FAR = 40;
 /**
  * The enemy highlight's distance shape, 0 up to RIM_NEAR, 1 from RIM_FAR on: the contour widens
  * (kitMaterial.js ENEMY_GLOW) and its strength rises by half, where a silhouette is a few pixels tall. @param {number} dist metres from the camera

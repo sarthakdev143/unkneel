@@ -6,7 +6,7 @@
 import { createSoldier } from '../models/character/soldier.js';
 
 /** How many released soldiers are kept; past that they are disposed. */
-export const POOL_MAX = 10;
+const POOL_MAX = 10;
 
 /**
  * @param {() => any} getEnv the characters module's soldier env (it is created in init)

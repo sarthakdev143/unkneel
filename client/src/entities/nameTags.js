@@ -25,10 +25,10 @@ const FADE_FROM = 22;
 const FADE_TO = 75;
 const ENEMY_LINGER = 0.4;
 /** A teammate out of sight: its tag at most this opaque... */
-export const OCCLUDED_ALPHA = 0.55;
+const OCCLUDED_ALPHA = 0.55;
 /** ...fading out from this many metres to this many (a wall between: the minimap places the far ones). */
-export const OCCLUDED_FADE_FROM = 25;
-export const OCCLUDED_FADE_TO = 55;
+const OCCLUDED_FADE_FROM = 25;
+const OCCLUDED_FADE_TO = 55;
 /** The letters' share of the canvas width when nothing measured them (no DOM). */
 const TEXT_SHARE_DEFAULT = 0.6;
 /** Training (polish 5): a practice tag keeps its on-screen size down to this distance, never growing near. */

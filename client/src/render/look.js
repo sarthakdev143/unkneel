@@ -12,7 +12,7 @@ import { clamp } from '../../../shared/math.js';
  * sunlit concrete and plaster. This factor lands that card on mid-grey (about
  * sRGB 135) and a white wall in full sun near 215, bright but not clipped.
  */
-export const EXPOSURE_CALIBRATION = 0.66;
+const EXPOSURE_CALIBRATION = 0.66;
 /**
  * The eye opens up indoors: exposure rises by up to this factor as the sky
  * visibility at the camera falls to 0, so a roofed room is dark but readable
@@ -28,8 +28,8 @@ const DEFAULT_GRADE = Object.freeze({ temperature: 0, tint: 0, contrast: 1.05, s
  * `splitLight` replace outright, and what a bare `splitTone` scalar scales. Cool shade over
  * warm light, in display-space offsets; the final pass bands them by the pixel's luma.
  */
-export const SPLIT_SHADOW = Object.freeze([-0.03, 0.004, 0.034]);
-export const SPLIT_LIGHT = Object.freeze([0.034, 0.008, -0.036]);
+const SPLIT_SHADOW = Object.freeze([-0.03, 0.004, 0.034]);
+const SPLIT_LIGHT = Object.freeze([0.034, 0.008, -0.036]);
 
 /**
  * Sun glare (firstmin-2: no preset below medium had any light round the sun): a soft halo the final pass

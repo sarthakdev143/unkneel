@@ -10,7 +10,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 export const ELEVATION = 0.16;
 /** Weapons are authored facing -Z: a quarter turn shows the profile, barrel to the left. */
 export const BASE_YAW = Math.PI / 2;
-export const FIT_MARGIN = 1.08;
+const FIT_MARGIN = 1.08;
 
 /**
  * The studio light: a warm key from the upper left, a cool rim from behind, a soft front fill

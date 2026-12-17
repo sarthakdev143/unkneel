@@ -13,7 +13,7 @@ const LETTERS = 'ABCD';
  * Where a hill's marker stands, or null with no hill.
  * @param {any} site @returns {{x:number, z:number, letter:string, showNext:boolean, nextX:number, nextZ:number}|null}
  */
-export function siteMarkerPlan(site) {
+function siteMarkerPlan(site) {
   if (!site || !Array.isArray(site.min) || !Array.isArray(site.max)) return null;
   const showNext = !!site.inRelocation && Array.isArray(site.nextMin) && Array.isArray(site.nextMax);
   return {

@@ -13,7 +13,7 @@
 // gap 34-40 ms, so the trial guarantees the release). A user fpsCap is a
 // ceiling this never raises.
 
-export const FPS_CAPS = Object.freeze([30, 60, 0]);
+const FPS_CAPS = Object.freeze([30, 60, 0]);
 export const MENU_FPS_CAP = 30;
 export const SCALE_STEPS = Object.freeze([1.0, 0.85, 0.7]);
 const HOT_FACTOR = 1.05;
