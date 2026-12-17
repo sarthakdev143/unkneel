@@ -159,9 +159,10 @@ jobs:
               exit "$code"
           # Progression (6.7, 9.12): Home's dailies and next unlock, the Challenges panel, a Quick Play
           # whose XP and challenges come from the server's own path, and the Debrief's level-up and EQUIP.
+          # --slow 3: software-GL frames cost seconds.
           - check: progression
             group: progression
-            run: node tools/progression-check.mjs --port 3291 --size 1280x720 --shots ci-out
+            run: node tools/progression-check.mjs --port 3291 --size 1280x720 --shots ci-out --slow 3
           # MOST WANTED (6.4 Bounty): the marker over an enemy holder's head, the killfeed lines, the
           # holder's own line and the minimap ping, with a pixel check that the marker really drew.
           - check: bounty
