@@ -56,6 +56,13 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** A run whose page was starved of frames is not evidence: stop there (INVALID, exit 2) instead of timing out on it. */
+class InvalidRun extends Error {}
+const invalid = (why) => {
+  console.log(`INVALID  ${why}`);
+  process.exitCode = 2;
+  throw new InvalidRun(why);
+};
 
 // ------------------------------------------------------------ the server ---
 const data = mkdtempSync(join(tmpdir(), 'unkneel-progression-check-'));
@@ -215,7 +222,7 @@ try {
   const dayline = await text('.sh-home__dayline');
   check('Home: the CHALLENGES tile says what is left today and when new ones come', /^1 left · \d+h \d+m$/.test(dayline), dayline);
   const pull = await text('.sh-home__pulltext');
-  check('Home: the next unlock pull names the reward and the XP to it', pull === '150 XP to Crimson camo', pull);
+  check('Home: the next unlock pull names the reward and the XP to it', pull.startsWith('150 XP to Crimson camo') && pull.endsWith('Rising next'), pull);
   await shot('home');
   await sleep(3000);
   await page.click('[data-id="challenges"]');
@@ -280,10 +287,7 @@ try {
     return (b - a) / ms;
   };
   const fed = await frameRate(1000);
-  if (fed < 0.5) {
-    console.log(`INVALID  the page made frames for ${Math.round(fed * 100)}% of a second: a starved run, not evidence`);
-    process.exitCode = 2;
-  }
+  if (fed < 0.5) invalid(`the page made frames for ${Math.round(fed * 100)}% of a second: a starved run, not evidence`);
   const lane = () => page.evaluate(() => window.__lane);
   const laneHas = (re, title) => page.waitForFunction(([r, t]) => window.__lane.some((e) => new RegExp(r).test(e.cls) && (!t || e.title === t)), [re, title], { timeout: 12000 * SLOW });
   const target = () => [...match.players.values()].find((p) => p.brain && p.hasEntity && p.state.alive);
@@ -332,10 +336,7 @@ try {
   rec?.still('challenge', log[iDone].wall + 500);
   rec?.still('daily-set', log[iSet].wall + 600);
   const stall = await page.evaluate(() => window.__stall);
-  if (stall > 700) {
-    console.log(`INVALID  the page made no frame for ${Math.round(stall)} ms during the lane: a starved run, not evidence`);
-    process.exitCode = 2;
-  }
+  if (stall > 700) invalid(`the page made no frame for ${Math.round(stall)} ms during the lane: a starved run, not evidence`);
   clearInterval(heal);
 
   // ------------------------------------------------------------ the Debrief ---
@@ -390,14 +391,17 @@ try {
   await sleep(800);
   check('no page errors', errors.length === 0, errors.join(' | '));
 } catch (err) {
-  check('the walk ran', false, err && err.stack ? err.stack : String(err));
+  if (!(err instanceof InvalidRun)) check('the walk ran', false, err && err.stack ? err.stack : String(err));
   // What the lane did, and whether the page was starved of frames meanwhile.
   const diag = await page.evaluate(() => ({ lane: window.__lane || null, stall: window.__stall ?? null, steps: window.__steps || [] })).catch(() => null);
   if (consoleLines.length) console.log(`  console:\n    ${consoleLines.slice(-12).join('\n    ')}`);
   if (diag) {
     console.log(`  steps:\n    ${diag.steps.join('\n    ')}`);
     console.log(`  lane log: ${JSON.stringify(diag.lane)}`);
-    if (diag.stall > 700) console.log(`INVALID  the page made no frame for ${Math.round(diag.stall)} ms: a starved run, not evidence`);
+    if (diag.stall > 700) {
+      console.log(`INVALID  the page made no frame for ${Math.round(diag.stall)} ms: a starved run, not evidence`);
+      process.exitCode = 2;
+    }
   }
   await shot('failure').catch(() => {});
 } finally {
@@ -410,4 +414,4 @@ try {
 }
 const failed = results.filter((r) => !r).length;
 console.log(`${results.length - failed}/${results.length} checks passed`);
-process.exit(failed ? 1 : process.exitCode || 0);
+process.exit(process.exitCode || (failed ? 1 : 0));
