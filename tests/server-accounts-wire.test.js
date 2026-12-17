@@ -11,6 +11,7 @@ import { startServer } from '../server/index.js';
 import { sameOrigin, secureRequest, parseProxyTrust } from '../server/address.js';
 import { testAccounts } from '../server/accounts/testkit.js';
 import { createGoogleVerifier } from '../server/accounts/google.js';
+import { SESSION_MAX_AGE_S } from '../server/accounts/tokens.js';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode, createSnapshotReader } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 
@@ -263,6 +264,115 @@ test('wire: logout clears the cookie and a reconnect with the old cookie is a gu
   assert.equal(afterwards.profile.kind, 'guest');
   assert.equal((await post(main, '/api/auth/logout', {})).status, 204, 'logging out twice is fine');
   close(signedIn, afterwards);
+});
+
+test('wire: a tampered session cookie signature names no account (sessionFromCookie 0, export 401)', async () => {
+  const env = await serve();
+  try {
+    const res = await post(env, '/api/auth/dev', { name: 'Tamper' });
+    assert.equal(res.status, 200);
+    const cookie = cookieOf(res);
+    const id = env.t.accounts.sessionFromCookie(cookie);
+    assert.ok(id > 0);
+    const token = cookie.slice('bl_session='.length);
+    const last = token[token.length - 1];
+    const tampered = `bl_session=${token.slice(0, -1)}${last === 'A' ? 'B' : 'A'}`;
+    assert.equal(env.t.accounts.sessionFromCookie(tampered), 0);
+    const out = await post(env, '/api/auth/export', {}, { cookie: tampered });
+    assert.equal(out.status, 401);
+    assert.deepEqual(await out.json(), { error: 'session' });
+    assert.equal(env.t.accounts.sessionFromCookie(cookie), id, 'the untampered cookie still works');
+  } finally {
+    await env.server.close();
+  }
+});
+
+test('wire: a session cookie past the 180-day TTL names no account, and a fresh sign-in still works', async () => {
+  const env = await serve();
+  try {
+    const res = await post(env, '/api/auth/dev', { name: 'Old' });
+    assert.equal(res.status, 200);
+    const cookie = cookieOf(res);
+    const id = env.t.store.getByGoogle('dev:old').id;
+    assert.equal(env.t.accounts.sessionFromCookie(cookie), id);
+    env.t.clock.now += (SESSION_MAX_AGE_S + 1) * 1000;
+    assert.equal(env.t.accounts.sessionFromCookie(cookie), 0);
+    const out = await post(env, '/api/auth/export', {}, { cookie });
+    assert.equal(out.status, 401);
+    assert.deepEqual(await out.json(), { error: 'session' });
+    const fresh = await post(env, '/api/auth/dev', { name: 'Old' });
+    assert.equal(fresh.status, 200);
+    assert.equal(env.t.accounts.sessionFromCookie(cookieOf(fresh)), id);
+  } finally {
+    await env.server.close();
+  }
+});
+
+test('wire: logout bumps the session epoch so the old cookie fails and a fresh login works', async () => {
+  const env = await serve();
+  try {
+    const res = await post(env, '/api/auth/dev', { name: 'Epoch' });
+    assert.equal(res.status, 200);
+    const cookie = cookieOf(res);
+    const id = env.t.store.getByGoogle('dev:epoch').id;
+    const epochBefore = env.t.store.getProfile(id).sessionEpoch;
+    assert.equal(env.t.accounts.sessionFromCookie(cookie), id);
+    const out = await post(env, '/api/auth/logout', {}, { cookie });
+    assert.equal(out.status, 204);
+    assert.equal(env.t.store.getProfile(id).sessionEpoch, epochBefore + 1);
+    assert.equal(env.t.accounts.sessionFromCookie(cookie), 0);
+    assert.equal((await post(env, '/api/auth/export', {}, { cookie })).status, 401);
+    const fresh = await post(env, '/api/auth/dev', { name: 'Epoch' });
+    assert.equal(fresh.status, 200);
+    const freshCookie = cookieOf(fresh);
+    assert.notEqual(freshCookie, cookie);
+    assert.equal(env.t.accounts.sessionFromCookie(freshCookie), id);
+    assert.equal((await post(env, '/api/auth/export', {}, { cookie: freshCookie })).status, 200);
+  } finally {
+    await env.server.close();
+  }
+});
+
+test('wire: every guarded auth POST refuses a missing Origin (403), a foreign Origin (403) and a non-JSON body (415)', async () => {
+  const env = await serve();
+  try {
+    const routes = ['/api/auth/google', '/api/auth/dev', '/api/auth/logout', '/api/auth/delete', '/api/auth/export'];
+    for (const path of routes) {
+      const none = await post(env, path, {}, { origin: null });
+      assert.equal(none.status, 403, `${path} no Origin`);
+      assert.deepEqual(await none.json(), { error: 'origin' });
+      const foreign = await post(env, path, {}, { origin: 'http://evil.example' });
+      assert.equal(foreign.status, 403, `${path} foreign Origin`);
+      assert.deepEqual(await foreign.json(), { error: 'origin' });
+      const plain = await post(env, path, {}, { type: 'text/plain' });
+      assert.equal(plain.status, 415, `${path} text/plain`);
+      assert.deepEqual(await plain.json(), { error: 'json' });
+    }
+  } finally {
+    await env.server.close();
+  }
+});
+
+test('wire: delete without confirm is 400 fields; export and delete without any identity are 401 session', async () => {
+  const env = await serve();
+  try {
+    const noIdExport = await post(env, '/api/auth/export', {});
+    assert.equal(noIdExport.status, 401);
+    assert.deepEqual(await noIdExport.json(), { error: 'session' });
+    const noIdDelete = await post(env, '/api/auth/delete', { confirm: true });
+    assert.equal(noIdDelete.status, 401);
+    assert.deepEqual(await noIdDelete.json(), { error: 'session' });
+    const res = await post(env, '/api/auth/dev', { name: 'Confirm' });
+    assert.equal(res.status, 200);
+    const cookie = cookieOf(res);
+    const id = env.t.store.getByGoogle('dev:confirm').id;
+    const noConfirm = await post(env, '/api/auth/delete', {}, { cookie });
+    assert.equal(noConfirm.status, 400);
+    assert.deepEqual(await noConfirm.json(), { error: 'fields' });
+    assert.ok(env.t.store.getProfile(id), 'the account remains without confirm');
+  } finally {
+    await env.server.close();
+  }
 });
 
 test('store down: with accounts built on store null the welcome arrives, profile.degraded is true and a quickPlay match starts', async () => {
