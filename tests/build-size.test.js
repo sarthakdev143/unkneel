@@ -115,6 +115,21 @@ const TEXTURE_WORKER_GZIP = 41900;
  * sheet painted off the main thread. Measured at 4,718 bytes gzip on 2026-11-26, plus 10%.
  */
 const SHEET_WORKER_GZIP = 5190;
+/**
+ * Portal bundle gate (docs/PORTALS.md, CrazyGames requirements, read 2026-12-18): "Keep the complete
+ * build at or below 250 MB, at or below 1,500 files, and initial download at or below 50 MB".
+ * Caps are the published limits themselves, not a measured baseline plus 10% (no local build
+ * measured them: this file builds on CI per the compute rule); the asserts below print measured
+ * against cap on failure. MB is decimal (1 MB = 1,000,000 bytes), the stricter reading.
+ * - build files: every file under dist/.
+ * - build bytes: raw on-disk byte size of every file under dist/ (precompress is off).
+ * - initial download: raw on-disk byte size of the first-load set above (the JS and CSS boot loads:
+ *   entry, its preloads and stylesheets, everything the entry names, their static imports). Fonts,
+ *   audio, HTML and other public files are outside that set and not counted here.
+ */
+const PORTAL_MAX_FILES = 1500;
+const PORTAL_MAX_BUILD_BYTES = 250 * 1000 * 1000;
+const PORTAL_MAX_INITIAL_BYTES = 50 * 1000 * 1000;
 
 // And import(`./x.js`): the build writes a chunk's own import() with backticks, and a lazy chunk with
 // no preload map entry (the texture worker's client; the world assets' codec is preloaded by index.html too) is named nowhere else.
@@ -234,6 +249,18 @@ test('total: every JS and CSS file the page can reach, lazy chunks included, sta
   assert.ok(actual <= limit, `total JS+CSS gzip is ${actual} bytes; budget is ${limit} (${TOTAL_GZIP} + 10%)`);
   const first = await reachable(DIST, { firstLoad: true });
   assert.ok(first.every((f) => files.includes(f)), 'the first load is part of the total');
+});
+
+test('portal budgets (CrazyGames, docs/PORTALS.md): the build is within 1,500 files and 250 MB, the initial download within 50 MB', async () => {
+  const files = await walk(DIST);
+  let buildBytes = 0;
+  for (const f of files) buildBytes += (await stat(join(DIST, f))).size;
+  assert.ok(files.length <= PORTAL_MAX_FILES, `the build has ${files.length} files; portal cap is ${PORTAL_MAX_FILES}`);
+  assert.ok(buildBytes <= PORTAL_MAX_BUILD_BYTES, `the build is ${buildBytes} bytes; portal cap is ${PORTAL_MAX_BUILD_BYTES} (250 MB)`);
+  const initial = await reachable(DIST, { firstLoad: true });
+  let initialBytes = 0;
+  for (const f of initial) initialBytes += (await stat(f)).size;
+  assert.ok(initialBytes <= PORTAL_MAX_INITIAL_BYTES, `first-load JS+CSS is ${initialBytes} bytes; portal initial-download cap is ${PORTAL_MAX_INITIAL_BYTES} (50 MB)`);
 });
 
 test('the split: everything the entry names is first load (static, import(), its preload map); a non-entry chunk\'s import() is lazy', async () => {
