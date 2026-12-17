@@ -199,7 +199,7 @@ test('offline shot parity: static chest hits for server damage; the predicted cl
   assert.equal(clipShotOnPlayers(movedShot, [view], reclip), 0, 'the moved target is not on the round any more');
 });
 
-test('offline scoring and medals: KILL+HEADSHOT matches the server; QUICK_DRAW is lost to the reduced facts', async () => {
+test('offline scoring and medals: KILL+HEADSHOT and QUICK_DRAW match the server; reduced facts keep their defaults', async () => {
   // Offline headshot kill with the Longbow: SCORE.KILL + SCORE.HEADSHOT (offline.js:241-245).
   const o = await offline({ dummies: 4, hostile: true }, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
   const { game, h } = o;
@@ -243,9 +243,10 @@ test('offline scoring and medals: KILL+HEADSHOT matches the server; QUICK_DRAW i
   const qev = kill(qm, killer, victim, 'p9');
   assert.ok((qev.medals & MEDAL.QUICK_DRAW) !== 0, 'server: chosen draw within QUICK_DRAW_WINDOW earns QUICK_DRAW');
 
-  // Offline: the same chosen switch and a P9 kill well inside the window, but damageDummy
-  // never fills drawnAgo (nor savior, blind, timeLeft, victimStreak): offline.js:249-265
-  // leaves shared/medals.js:34-39 defaults in place.
+  // Offline: the same chosen switch and a P9 kill well inside the window. The offline authority
+  // stamps drawnAt from its predicted step's switchStart/switchEnd events (offline.js afterStep,
+  // mirroring runCmd) and fills facts.drawnAgo in damageDummy; the other reduced facts (savior,
+  // blind, timeLeft, victimStreak) still keep their shared/medals.js:34-39 defaults.
   const d = await offline({ dummies: 4, hostile: true });
   const dg = d.game;
   const dh = d.h;
@@ -262,18 +263,15 @@ test('offline scoring and medals: KILL+HEADSHOT matches the server; QUICK_DRAW i
   d.run(8, BUTTON.ADS);
   const dkill = dh.last(EV.KILL);
   assert.deepEqual([dkill.killerId, dkill.victimId, dkill.cause], [1, victimD.id, 'p9']);
-  // DIVERGENCE: offline QUICK_DRAW is never earned because facts.drawnAgo stays Infinity
-  // (createKillFacts, shared/medals.js:36) while offline.js:249-265 sets only first, headshot,
-  // cause, dist, ads, revenge, facing, deathsInRow and chain. The server fills drawnAgo at
-  // scoring.js:114 and the same kill would earn QUICK_DRAW there.
-  assert.equal(dkill.medals & MEDAL.QUICK_DRAW, 0, 'offline loses QUICK_DRAW: drawnAgo is never set');
+  // Parity: offline earns QUICK_DRAW for the chosen draw inside QUICK_DRAW_WINDOW, as the server does.
+  assert.ok((dkill.medals & MEDAL.QUICK_DRAW) !== 0, 'offline: chosen draw within QUICK_DRAW_WINDOW earns QUICK_DRAW');
   assert.ok((dkill.medals & MEDAL.FIRST_BLOOD) !== 0);
   const base = createKillFacts();
   assert.deepEqual([base.drawnAgo, base.savior, base.blind, base.timeLeft, base.victimStreak], [Infinity, false, false, Infinity, 0]);
   assert.equal(decideMedals({ ...base, cause: 'p9', drawnAgo: 0.2 }) & MEDAL.QUICK_DRAW, MEDAL.QUICK_DRAW);
 });
 
-test('offline prop blast LOS: exposure keeps RAY.BULLET after the wreck is hollowed (server uses RAY.SHOT)', async () => {
+test('offline prop blast LOS: exposure uses RAY.SHOT after the wreck is hollowed like the server', async () => {
   const idx = mapDef.props.findIndex((p) => p.type === 'burning_barrel');
   assert.ok(idx >= 0, 'the range has a burning barrel');
   const prop = mapDef.props[idx];
@@ -292,9 +290,9 @@ test('offline prop blast LOS: exposure keeps RAY.BULLET after the wreck is hollo
 
   // Offline: blow the barrel with the Longbow (110 * 0.4 = 44 >= 40 hp) while a dummy stands
   // behind it. blowProp emits propblown first (offline.js:384), serverEvents hollows the world's
-  // barrel solids (serverEvents.js:525-528), then exposure() asks lineOfSight with its default
-  // mask RAY.BULLET (offline.js:452-461, shared/sim/world.js:326), which does not include HOLLOW
-  // (shared/constants.js:685-686), so the barrel's own wreck blocks all three rays.
+  // barrel solids (serverEvents.js:525-528), then exposure() asks lineOfSight with RAY.SHOT
+  // (offline.js blowProp: same mask as server propBlastOne, combat.js:470-476), which includes
+  // HOLLOW (shared/constants.js:685-686), so the barrel's own wreck does not shield the blast.
   const o = await offline({ dummies: 4, hostile: true }, { loadout: { primary: 'longbow', secondary: 'p9', tactical: 'flash' } });
   const { game, h, world: w } = o;
   const enemy = game.getRemotePlayers().find((d) => d.enemy);
@@ -311,11 +309,14 @@ test('offline prop blast LOS: exposure keeps RAY.BULLET after the wreck is hollo
   assert.equal(w.lineOfSight(prop.x, blastY, prop.z, target.x, target.y + 0.2, target.z), false, 'RAY.BULLET default still sees the wreck');
   assert.equal(w.lineOfSight(prop.x, blastY, prop.z, target.x, target.y + 0.2, target.z, RAY.SHOT), true, 'RAY.SHOT passes through the hollow wreck');
   assert.equal(explosionDamage(blast, dist, 0), 0);
-  // DIVERGENCE / BUG vs CONTRACT 6.4b (docs/CONTRACT.md:3941-3943: the hollow prop does not
-  // shield the blast, a wreck is a shell): offline exposure used default RAY.BULLET, so the
-  // barrel's own hollowed solid blocks every ray and the dummy takes 0 damage.
-  assert.equal(enemy.health, HEALTH_MAX, 'offline: the hollow barrel shields its own blast, damage 0');
-  assert.equal(h.count(EV.HIT), 0, 'no blast hit was emitted offline');
+  // CONTRACT 6.4b (docs/CONTRACT.md:3941-3943: the hollow prop does not shield the blast, a
+  // wreck is a shell): offline now sees through the wreck like the server, so the dummy takes
+  // the full blast (open = 1).
+  const fullAmount = Math.round(explosionDamage(blast, dist, 1));
+  assert.ok(fullAmount > 0);
+  assert.equal(enemy.health, HEALTH_MAX - fullAmount, 'offline: RAY.SHOT sees through the wreck and the blast hurts');
+  const hit = h.last(EV.HIT);
+  assert.deepEqual([hit.victimId, hit.attackerId, hit.damage, hit.cause], [enemy.id, 1, fullAmount, 'prop']);
 
   // Server: propBlastOne uses RAY.SHOT (server/combat.js:470-476), so after blowProp hollows
   // the wreck (combat.js:490) the same target takes the full blast.
@@ -329,7 +330,7 @@ test('offline prop blast LOS: exposure keeps RAY.BULLET after the wreck is hollo
   const sevs = capture(sm, () => damageProp(sm, idx, 1000, attacker.id));
   assert.ok(sevs.some((e) => e.type === 'propblown' && e.prop === idx), 'the server blew the same prop');
   const serverAmount = Math.round(explosionDamage(blast, dist, 1));
-  assert.ok(serverAmount > 0);
+  assert.equal(serverAmount, fullAmount, 'offline full blast equals the server blast');
   assert.equal(victim.state.health, HEALTH_MAX - serverAmount, 'server: RAY.SHOT sees through the wreck and the blast hurts');
 });
 

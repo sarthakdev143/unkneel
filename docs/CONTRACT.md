@@ -3801,7 +3801,7 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
   offline authority (9.3) asks the same function for its dummies. The facts, all the server's own: killer and victim,
   `dist` (killer to victim, 3-D, feet), the cause, the head zone, the killer's `adsProgress`, the time since its last
   chosen draw (`MatchPlayer.drawnAt`: `runCmd` stamps the `switchEnd` of a switch whose `switchStart` it saw for that slot,
-  so a spawn's forced draw never stamps it),
+  so a spawn's forced draw never stamps it; the offline authority stamps the same from its own predicted step's `switchStart`/`switchEnd`),
   the victim's life streak before this death, its look (`yaw`) against the way to the killer, whether a flash blinds it
   (`MatchPlayer.blindUntil`: `flashEffect` worked out on the server for every player; bots' AI keeps its own
   `flashedUntil`), whether it damaged a teammate of the killer in the last `SAVIOR_WINDOW` (the teammates' damage logs), the

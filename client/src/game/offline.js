@@ -22,7 +22,7 @@ import { defaultRoomSettings } from '../../../shared/protocol.js';
 import { WEAPONS, EQUIPMENT, weaponIndex, equipmentIndex, causeIndex, meleeParams } from '../../../shared/weapons.js';
 import { PROPS } from '../../../shared/props.js';
 import { computeDamage, explosionDamage, meleeDamage, meleeTarget, spreadDirection } from '../../../shared/ballistics.js';
-import { resetForSpawn, killPlayerState, createPlayerState } from '../../../shared/playerState.js';
+import { resetForSpawn, killPlayerState, createPlayerState, heldWeaponId } from '../../../shared/playerState.js';
 import { chestHeight, getEyePos, zoneCenter } from '../../../shared/pose.js';
 import { dirFromAngles } from '../../../shared/math.js';
 import { createRayHit, createMoveResult, createBulletTrace } from '../../../shared/sim/world.js';
@@ -42,6 +42,8 @@ const _placed = createMoveResult();
 /** The world trace of one shot (the server's own trace: the props take the same damage). */
 const _trace = createBulletTrace();
 const _dir = { x: 0, y: 0, z: 0 };
+/** A chosen switch taking longer than this of simulated steps is not one (QUICK_DRAW): the server's server/matchPlayers.js QUICK_DRAW_ASK_STEPS. */
+const QUICK_DRAW_ASK_STEPS = Math.round(2000 / (DT * 1000));
 /** Training's range (Home's TRAINING, CONTRACT 9.3): the test range, five moving hostile targets, the knife targets. */
 export const TRAINING = Object.freeze({ map: 'testrange', dummies: 5, moving: true, hostile: true, knife: true });
 /** Offline sessions this page has fabricated: each match's id is -n, never a server's nor the last one's. */
@@ -83,6 +85,10 @@ export function createOfflineAuthority(g) {
   let firstBlood = false;
   let lastKillAt = -1e9;
   let chain = 0;
+  /** A chosen weapon switch under way: target slot (-1: none), its sim steps, and when it last finished drawing (QUICK_DRAW; server/matchPlayers.js). */
+  let drawTo = -1;
+  let drawAskSteps = 0;
+  let drawnAt = -1e9;
   /** The dummy that killed the local player last (REVENGE), and the local deaths since its last kill (COMEBACK). */
   let lastKilledBy = 0;
   let deathsInRow = 0;
@@ -247,7 +253,8 @@ export function createOfflineAuthority(g) {
     rows.get(d.id).deaths += 1;
     const dist = Math.hypot(s.x - d.x, s.y - d.y, s.z - d.z);
     // The medals as the server decides them (CONTRACT 6.4 Medals), from what a dummy can say (no
-    // dummy keeps a streak, draws, flashes or hurts a teammate, and there is no clock).
+    // dummy keeps a streak, flashes or hurts a teammate, and there is no clock; the local player's
+    // chosen draw is tracked in afterStep).
     chain = time - lastKillAt <= MULTIKILL_WINDOW * 1000 ? chain + 1 : 1;
     lastKillAt = time;
     facts.first = !firstBlood;
@@ -256,6 +263,7 @@ export function createOfflineAuthority(g) {
     facts.cause = cause;
     facts.dist = dist;
     facts.ads = s.adsProgress;
+    facts.drawnAgo = s.alive && drawnAt > 0 && heldWeaponId(s) === cause ? (time - drawnAt) / 1000 : Infinity;
     facts.revenge = lastKilledBy === d.id && time - diedAt <= REVENGE_WINDOW * 1000;
     dirFromAngles(look, d.yaw, 0);
     const tl = Math.hypot(s.x - d.x, s.z - d.z);
@@ -297,6 +305,7 @@ export function createOfflineAuthority(g) {
     row.deaths += 1;
     row.streak = 0;
     chain = 0;
+    drawTo = -1;
     deathsInRow += 1;
     lastKilledBy = environmental ? 0 : attacker;
     emit({
@@ -393,7 +402,7 @@ export function createOfflineAuthority(g) {
       const chest = d.y + chestHeight(0);
       const dist = Math.hypot(d.x - prop.x, chest - y, d.z - prop.z);
       if (dist >= blast.radius) continue;
-      const open = exposure(prop.x, y, prop.z, d.x, d.y, d.z, 0, d.yaw, 0);
+      const open = exposure(prop.x, y, prop.z, d.x, d.y, d.z, 0, d.yaw, 0, RAY.SHOT);
       damageDummy(d, Math.round(explosionDamage(blast, dist, open)), 'prop', ZONE.NONE, d.x, chest, d.z, prop.x, y, prop.z);
     }
     const s = local();
@@ -401,7 +410,7 @@ export function createOfflineAuthority(g) {
       zoneCenter(zonePt, s.x, s.y, s.z, s.crouchT, ZONE.TORSO, s.yaw, s.lean);
       const dist = Math.hypot(zonePt.x - prop.x, zonePt.y - y, zonePt.z - prop.z);
       if (dist < blast.radius) {
-        const open = exposure(prop.x, y, prop.z, s.x, s.y, s.z, s.crouchT, s.yaw, s.lean);
+        const open = exposure(prop.x, y, prop.z, s.x, s.y, s.z, s.crouchT, s.yaw, s.lean, RAY.SHOT);
         damageLocal(Math.round(explosionDamage(blast, dist, open)), LOCAL_ID, 'prop', zonePt.x, zonePt.y, zonePt.z, prop.x, y, prop.z);
       }
     }
@@ -448,15 +457,15 @@ export function createOfflineAuthority(g) {
   }
 
   /** Fraction of a body visible from a blast: feet, chest, head. */
-  /** The server's frag exposure (combat.js fragOne): the feet, and the chest and head of the body as it is, leaned or not. */
-  function exposure(cx, cy, cz, x, y, z, crouchT, yaw, lean) {
+  /** The server's blast exposure (combat.js fragOne/propBlastOne): the feet, and the chest and head of the body as it is, leaned or not. A prop blast uses RAY.SHOT so the hollowed wreck does not shield it. */
+  function exposure(cx, cy, cz, x, y, z, crouchT, yaw, lean, mask = RAY.BULLET) {
     const world = ctx.world;
     let open = 0;
-    if (world.lineOfSight(cx, cy, cz, x, y + 0.2, z)) open++;
+    if (world.lineOfSight(cx, cy, cz, x, y + 0.2, z, mask)) open++;
     zoneCenter(zonePt, x, y, z, crouchT, ZONE.TORSO, yaw, lean);
-    if (world.lineOfSight(cx, cy, cz, zonePt.x, zonePt.y, zonePt.z)) open++;
+    if (world.lineOfSight(cx, cy, cz, zonePt.x, zonePt.y, zonePt.z, mask)) open++;
     zoneCenter(zonePt, x, y, z, crouchT, ZONE.HEAD, yaw, lean);
-    if (world.lineOfSight(cx, cy, cz, zonePt.x, zonePt.y, zonePt.z)) open++;
+    if (world.lineOfSight(cx, cy, cz, zonePt.x, zonePt.y, zonePt.z, mask)) open++;
     return open / 3;
   }
 
@@ -553,6 +562,17 @@ export function createOfflineAuthority(g) {
     const world = ctx.world;
     if (pitPending) placePit(world);
     if (s.alive) {
+      // QUICK_DRAW: a chosen switch's switchEnd stamps drawnAt (server/matchPlayers.js runCmd).
+      if (out.switchStart) {
+        drawTo = out.switchTo;
+        drawAskSteps = 0;
+      } else if (drawTo >= 0) {
+        drawAskSteps += 1;
+      }
+      if (out.switchEnd) {
+        if (drawTo >= 0 && drawTo === s.slot && drawAskSteps <= QUICK_DRAW_ASK_STEPS) drawnAt = time;
+        drawTo = -1;
+      }
       if (out.fired) resolveShot(out.shot, clip);
       if (out.meleeStrike) resolveMelee();
       if (out.thrown) {
