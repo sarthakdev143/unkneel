@@ -145,6 +145,10 @@ export class Bot {
     this.vantage = -1;
     /** The vantage this bot means to hold (it survives the interruptions on the way there). */
     this.planVantage = -1;
+    /** Where and when this life began (errands.js: no vantage beside it at once). */
+    this.spawnX = 0;
+    this.spawnZ = 0;
+    this.spawnAt = -1e9;
     /** An upper-floor patrol goal it still means to reach, and how often it will take it up again. */
     this.planUp = -1;
     this.planUpTries = 0;
@@ -210,6 +214,9 @@ export class Bot {
   _spawned(me, now) {
     this.alive = true;
     this.stats.lives++;
+    this.spawnX = me.x;
+    this.spawnZ = me.z;
+    this.spawnAt = now;
     this.side = this.board.side(this.api.mode, me.team, this.id);
     this.senses.reset();
     this.planVantage = -1;

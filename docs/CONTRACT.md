@@ -3980,7 +3980,10 @@ are reused each tick, do not retain them):
 
 **Objective errands** (`objectiveGoal`, `server/bots/errands.js`; applied in `roam()`, after combat): a brain
 that is asked nothing by the objective (Deathmatch, or a defender who is neither the site holder
-nor the nearest to a planted bomb) keeps its ordinary errands. **Teammate revive outranks the
+nor the nearest to a planted bomb) keeps its ordinary errands. A bot records its spawn position and
+time at spawn and respawn, and errand selection weights any vantage within `SPAWN_VANTAGE_M` (15 m)
+of that spawn at 0 while `now - spawnAt < SPAWN_VANTAGE_MS` (20 s), so a fresh bot does not settle
+into a spawn-adjacent hold. **Teammate revive outranks the
 objective** (6.4 Revive): the living teammate nearest a downed ally (itself not downed) goes to
 the ally's position and holds there (`HOLD` errand); the channel is automatic and server-side
 while it stands in radius, so a bot needs no revive input. A downed teammate is never chosen for

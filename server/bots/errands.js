@@ -131,10 +131,16 @@ export function vantageFree(bot, i) {
   return holder === undefined || holder === bot.id;
 }
 
+/** A fresh spawn is not drawn to a vantage this close to it, for this long after the respawn. */
+export const SPAWN_VANTAGE_M = 15;
+export const SPAWN_VANTAGE_MS = 20000;
+
 /** How much vantage `i` is worth going to hold, from where the bot stands (0: not on offer). */
-export function vantageWeight(bot, me, i) {
+export function vantageWeight(bot, me, i, now) {
   if (!vantageFree(bot, i)) return 0;
   const v = bot.grid.vantages[i];
+  // Not at home: right after a respawn the ground beside it is no place to sit (it reads as stuck).
+  if (now - bot.spawnAt < SPAWN_VANTAGE_MS && dist2(v.x, v.z, bot.spawnX, bot.spawnZ) < SPAWN_VANTAGE_M * SPAWN_VANTAGE_M) return 0;
   const d = Math.sqrt(dist2(v.x, v.z, me.x, me.z));
   if (d < 6) return 0;
   let w = 0.5 + Math.min(v.view, 40) / 40;

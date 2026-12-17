@@ -5,6 +5,7 @@
 // (requests, the account) is left as it was.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { createGame } from '../client/src/game/index.js';
 import { createFakeCtx, createMiniServer, createLink } from '../client/src/game/dev/harness.js';
 import { TRAINING_FAILED } from '../client/src/core/sessionKind.js';
@@ -393,4 +394,60 @@ test('Training that cannot open (its chunk refused): the session ends again, a t
   await p.untilLoading();
   assert.equal(game.getRoom().code, 'LOCAL', 'a refused chunk is asked for again on the next press');
   assert.equal(h.errors.filter((e) => e.source === 'game.offline').length, 1, 'the refusal reported once');
+});
+
+test('Offline start without knife targets: their chunk is never fetched, and a refused knife chunk does not stop the match', async () => {
+  let refused = 0;
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier.endsWith('knifeLab.js')) {
+        refused++;
+        throw new Error('knifeLab refused');
+      }
+      return next(specifier, context);
+    },
+  });
+  try {
+    const p = onlinePage();
+    const { h, game } = p;
+    h.ctx.session.begin({ map: 'testrange', dummies: 5, moving: true, hostile: true, knife: false });
+    game.startOffline();
+    await p.untilLoading();
+    h.finishLoading(world, mapDef);
+    p.run(3);
+    assert.equal(h.getState(), 'live');
+    assert.equal(game.getRoom().code, 'LOCAL');
+    assert.equal(game.getRemotePlayers().length, 5, 'the five range targets, no knife targets');
+    assert.equal(refused, 0, 'the knife chunk was not fetched at all');
+    assert.equal(h.log.filter((e) => e.name === EV.TOAST && e.payload.text === TRAINING_FAILED).length, 0);
+    assert.equal(h.errors.length, 0, h.errors.map((e) => e.err?.stack || e.err).join('\n'));
+    game.stopOffline();
+  } finally {
+    hooks.deregister();
+  }
+});
+
+test('Offline start with knife targets: their chunk is fetched once and the knife targets stand', async () => {
+  let fetches = 0;
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier.endsWith('knifeLab.js')) fetches++;
+      return next(specifier, context);
+    },
+  });
+  try {
+    const p = onlinePage();
+    const { h, game } = p;
+    p.openTraining();
+    await p.untilLoading();
+    h.finishLoading(world, mapDef);
+    p.run(3);
+    assert.equal(game.getRoom().code, 'LOCAL');
+    assert.equal(game.getRemotePlayers().length, 9, 'five range targets and four knife targets');
+    assert.equal(fetches, 1, 'the knife chunk is fetched once for the match');
+    assert.equal(h.errors.length, 0, h.errors.map((e) => e.err?.stack || e.err).join('\n'));
+    game.stopOffline();
+  } finally {
+    hooks.deregister();
+  }
 });

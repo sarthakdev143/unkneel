@@ -18,7 +18,7 @@ import { mulberry32, wrapAngle, angleDiff } from '../shared/math.js';
 import { createBotBrain, prepareBots } from '../server/bots/index.js';
 import { buildNavNow, clearNavCache } from '../server/bots/nav/cache.js';
 import { SKILLS } from '../server/bots/skill.js';
-import { ERRAND } from '../server/bots/errands.js';
+import { ERRAND, vantageWeight } from '../server/bots/errands.js';
 import { roam } from '../server/bots/roam.js';
 
 
@@ -610,6 +610,44 @@ test('dead, or before the match is live: no buttons at all', () => {
   resetForSpawn(s, SHOOTER.x, 0.5, SHOOTER.z, EAST, { primary: 'kr7', secondary: 'p9', tactical: 'flash' });
   arena.run(600, (body, fields) => assertFields(fields, 'after the respawn'));
   assert.equal(arena.bodies.get(1).log.blindFire, 0);
+});
+
+test('a freshly spawned bot does not take a vantage beside its own spawn', () => {
+  // A patient weapon (longbow: hold 0.75) so a fresh life gets plenty of chances to pick a vantage.
+  // Within 20 s of respawn no vantage within 15 m of the bot's own spawn may be taken: camping
+  // at home reads as stuck to players. Mid-life the same vantages are on offer again (unit check below).
+  const spawn = mapDef.spawns.alpha[0];
+  const bravo = mapDef.spawns.bravo;
+  let violations = 0;
+  let requests = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const arena = createArena({ seed, mode: 'tdm' });
+    arena.sight = 'never';
+    arena.add(1, 1, spawn.x, spawn.z, spawn.yaw, { primary: 'longbow', secondary: 'p9', tactical: 'flash' });
+    for (let i = 0; i < 3; i++) {
+      const far = bravo[i % bravo.length];
+      arena.add(10 + i, 2, far.x, far.z, far.yaw);
+    }
+    const bot = arena.brain(1, 'regular').bot;
+    arena.run(1125, () => {
+      if (bot.vantage < 0) return;
+      const v = bot.grid.vantages[bot.vantage];
+      if (Math.hypot(v.x - spawn.x, v.z - spawn.z) < 15) violations++;
+    });
+    requests += bot.route.stats.requests;
+  }
+  assert.equal(violations, 0, `fresh bots took a vantage within 15 m of their spawn (${violations} ticks in 12 seeds)`);
+  assert.ok(requests > 0, 'the bots did plan routes in those lives');
+  // It is a window, not a ban: once the spawn window has passed the same vantage is on offer again.
+  const unit = createArena({ seed: 1, mode: 'tdm' });
+  unit.add(1, 1, spawn.x, spawn.z, spawn.yaw);
+  const ub = unit.brain(1, 'regular').bot;
+  unit.run(1);
+  const near = ub.grid.vantages.findIndex((v) => Math.hypot(v.x - spawn.x, v.z - spawn.z) < 15);
+  assert.ok(near >= 0, 'the test range has a vantage within 15 m of the alpha spawn');
+  const far = { x: spawn.x + 20, z: spawn.z };
+  assert.equal(vantageWeight(ub, far, near, ub.spawnAt + 1000), 0, 'not on offer inside the spawn window');
+  assert.ok(vantageWeight(ub, far, near, ub.spawnAt + 20001) > 0, 'on offer again once the window has passed');
 });
 
 test('before the nav grid is ready the bot stands at spawn (like a joining player), then moves once it arrives', () => {

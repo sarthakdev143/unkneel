@@ -6,9 +6,9 @@
 // as the authoritative events a server would send and goes through
 // serverEvents.js, so every other module sees exactly what it sees online.
 //
-// Training (Home's TRAINING, in the page) has the knife targets (CONTRACT 9.3 "Knife targets"): when the
-// match starts this authority imports knifeLab.js (a chunk of its own, never downloaded online); with the
-// session's `knife` option its targets stand close in front of the spawn (one walking slowly to and fro),
+// Training (Home's TRAINING, in the page) has the knife targets (CONTRACT 9.3 "Knife targets"): when a
+// session with the `knife` option starts this authority imports knifeLab.js (a chunk of its own, never
+// downloaded online); its targets stand close in front of the spawn (one walking slowly to and fro),
 // put down here like any dummy. One authority per session (game/index.js startOffline): its options are
 // ctx.session.options as it starts, and a disposed one (LEAVE TRAINING) never fabricates its room.
 
@@ -126,11 +126,14 @@ export function createOfflineAuthority(g) {
     opts = o.training ? TRAINING : o;
     const mapId = opts.map || defaultMapId();
     const mapDef = await loadMap(mapId);
-    // Training's knife targets: their own chunk, fetched now.
-    const lab = await import('./knifeLab.js');
     // Left meanwhile (LEAVE TRAINING): nothing is fabricated.
     if (disposed) return;
-    knifeLab = lab;
+    // Training's knife targets: their own chunk, fetched only by a session that has them.
+    if (opts.knife) {
+      const lab = await import('./knifeLab.js');
+      if (disposed) return;
+      knifeLab = lab;
+    }
     const own = mapDef.spawns.alpha[0] || mapDef.spawns.ffa[0];
     const spots = mapDef.spawns.ffa.filter((sp) => Math.hypot(sp.x - own.x, sp.z - own.z) > DUMMY_CLEARANCE);
     const count = Math.min(opts.dummies || 0, MAX_PLAYERS - 1, spots.length);

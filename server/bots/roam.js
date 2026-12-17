@@ -98,12 +98,12 @@ function chooseErrand(bot, me, now) {
     // Hold a vantage nobody else has: one drawn by lot, the lots weighted by how far it
     // sees, by height (high ground is worth more) and against a long walk to get there.
     let total = 0;
-    for (let i = 0; i < grid.vantages.length; i++) total += vantageWeight(bot, me, i);
+    for (let i = 0; i < grid.vantages.length; i++) total += vantageWeight(bot, me, i, now);
     if (total > 0) {
       let pick = rnd() * total;
       let best = -1;
       for (let i = 0; i < grid.vantages.length && best < 0; i++) {
-        pick -= vantageWeight(bot, me, i);
+        pick -= vantageWeight(bot, me, i, now);
         if (pick <= 0) best = i;
       }
       if (best >= 0 && takeVantage(bot, me, best, now)) return true;
