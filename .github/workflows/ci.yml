@@ -39,6 +39,16 @@ jobs:
       # the browser too). Zero errors at wiring time; a new error fails here, not in review.
       - name: Typecheck shared
         run: npm run typecheck
+      # Tier 5.9 knip ratchet: a new unreferenced source file or unused dependency fails CI.
+      # Bundler-reached entries knip cannot follow (import.meta.glob boots, dev pages, tools
+      # scripts) are listed in knip.jsonc; the one baseline dead file is ignored until deleted.
+      - name: Dead code (files and dependencies)
+        run: npm run knip
+      # Unused exports are reported only: a large baseline left by refactors would fail every
+      # run; print them for a cleanup lane instead of gating on them.
+      - name: Unused exports report
+        continue-on-error: true
+        run: npx knip --include exports
       - name: Production build
         run: npx vite build
       - name: Full test suite

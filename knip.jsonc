@@ -1,0 +1,55 @@
+// Knip dead-code baseline (Tier 5.9). Entry points are listed explicitly where the
+// bundler reaches them through `import.meta.glob` or an HTML page knip cannot follow;
+// everything else is a normal import graph. A new unreferenced source file fails CI.
+{
+  "entry": [
+    // The player's boot: client/index.html -> client/src/main.js (via vite.config.js).
+    "client/src/main.js",
+    // Every dev/ops script under tools/ is run by hand or by CI (node tools/x.mjs), not imported.
+    "tools/**/*.mjs",
+    // Standalone dev page: tools/hitbox-stills/page/index.html -> main.js.
+    "tools/hitbox-stills/page/main.js",
+    // Tests import source directly; they are runnable entry points.
+    "tests/*.test.js",
+    // Dev viewer pages (client/dev/*.html) and their scripts.
+    "client/dev/*.js",
+    // Dev harnesses and preview pages under client/src/**/dev/, opened through Vite in dev.
+    "client/src/**/dev/*.{js,mjs}",
+    // Preview modules loaded by client/dev/viewer.js's import.meta.glob (weapon, character, map,
+    // material, fx, viewmodel, audio, shell, hud previews).
+    "client/src/**/preview.js",
+    // Subsystem entry points loaded by client/src/app.js's import.meta.glob.
+    "client/src/net/index.js",
+    "client/src/render/index.js",
+    "client/src/materials/index.js",
+    "client/src/models/weapons/index.js",
+    "client/src/world/index.js",
+    "client/src/entities/index.js",
+    "client/src/view/index.js",
+    "client/src/fx/index.js",
+    "client/src/audio/index.js",
+    "client/src/game/index.js",
+    "client/src/ui/hud/index.js",
+    "client/src/ui/shell/index.js",
+    // Content registries loaded by import.meta.glob:
+    "shared/maps/*.js",
+    "client/src/world/props/*.js",
+    "client/src/world/kits/*.js",
+    "client/src/materials/surfaces/*.js",
+    "client/src/models/weapons/*.js",
+    // Bot dev scripts run by hand (node server/bots/dev/x.js).
+    "server/bots/dev/*.js"
+  ],
+  "project": [
+    "client/**/*.{js,mjs,cjs}",
+    "server/**/*.{js,mjs,cjs}",
+    "shared/**/*.{js,mjs,cjs}",
+    "tools/**/*.{js,mjs,cjs}",
+    "tests/**/*.{js,mjs,cjs}"
+  ],
+  "ignore": [
+    // Baseline dead file (nothing imports it; only a source-scanning test names it).
+    // Delete in the follow-up deletion lane, then drop this ignore.
+    "client/src/ui/shell/blueprint.js"
+  ]
+}

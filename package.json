@@ -16,6 +16,7 @@
     "play": "vite build && node server/index.js",
     "test": "node --test --test-concurrency=2 tests/*.test.js",
     "typecheck": "tsc -p tsconfig.checkjs.json",
+    "knip": "knip --include files,dependencies",
     "public": "node tools/public-link.mjs",
     "backup": "node tools/backup.mjs"
   },
@@ -25,6 +26,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
+    "knip": "^6.56.2",
     "playwright-core": "^1.65.0",
     "typescript": "^5.9.3",
     "vite": "^8.3.7"
