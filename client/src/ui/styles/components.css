@@ -243,9 +243,6 @@
 @media (prefers-reduced-motion: reduce) {
   .bl-btn,
   .bl-btn::before,
-  .bl-list__row--action::before,
-  .bl-list__row--action::after,
-  .bl-bar > span,
   .bl-toast {
     transition-duration: 1ms;
   }
