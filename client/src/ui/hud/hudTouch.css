@@ -271,6 +271,47 @@
   left: calc(100% - 284px);
   top: 28px;
 }
+/* Held portrait (after "Play anyway", 390 x 844) the 244 px cluster row (x 84-328, y 6-50)
+   crosses both the score (x 97-293, y 11-40) and the minimap (x 22-134, y 19-131). It drops
+   below the minimap's 164 hud-px foot to 210 hud-px (y 146-190 at the 44 px floor, 140.5-195.5
+   at the 55 px maximum) and shifts 6 px left of its landscape anchors (-290, -240, -190, -140,
+   -90 px) so that at the largest setting pause's right edge (327.5) still clears melee's left
+   (330.5). It stays above the practice tally (top 236.8) and the lean pills. */
+@media (orientation: portrait) {
+  .hud-touch__button--loadout,
+  .hud-touch__button--ping,
+  .hud-touch__button--chat,
+  .hud-touch__button--scoreboard,
+  .hud-touch__button--pause {
+    top: calc(var(--hud-px) * 210);
+  }
+  .hud-touch__button--loadout {
+    left: calc(100% - 290px);
+  }
+  .hud-touch__button--ping {
+    left: calc(100% - 240px);
+  }
+  .hud-touch__button--chat {
+    left: calc(100% - 190px);
+  }
+  .hud-touch__button--scoreboard {
+    left: calc(100% - 140px);
+  }
+  .hud-touch__button--pause {
+    left: calc(100% - 90px);
+  }
+}
+/* The practice tally starts at hud-m + 268 hud-px (296 hud-px) and stands 45.4 hud-px tall, so
+   its foot is at 341.4 hud-px (273.1 px at 390 x 844). In portrait the lean pills' 30% top
+   (y 231-275) sat across it; they drop to hud-m + 356 hud-px (384 hud-px, y 307.2 centre,
+   285.2-329.2 at the 44 px floor and 279.7-334.7 at the 55 px maximum), clear of the tally above
+   and ADS below (top 380.8 at the largest setting) in the same x. */
+@media (orientation: portrait) {
+  .hud-touch__button--lean-left,
+  .hud-touch__button--lean-right {
+    top: calc(var(--hud-m) + var(--hud-px) * 356);
+  }
+}
 /* The weapon-slot targets: invisible hit areas laid over the three weapon cards by placeSlots()
    (touchControls.js), so a tap on a card equips that slot through the weapon1/2/3 actions. The
    cards themselves draw the glyphs and names, so these carry no icon; a press flashes faintly. */

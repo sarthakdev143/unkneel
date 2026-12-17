@@ -6,6 +6,7 @@ import { createTouchControls } from '../client/src/input/touchControls.js';
 import { createInput } from '../client/src/core/input.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { BUTTON } from '../shared/constants.js';
+import { hudScaleFor, HUD_TOUCH_MIN_SCALE } from '../shared/hudSize.js';
 
 const touchCss = readFileSync(new URL('../client/src/ui/hud/hudTouch.css', import.meta.url), 'utf8');
 const mobileCss = readFileSync(new URL('../client/src/ui/shell/mobile.css', import.meta.url), 'utf8');
@@ -113,11 +114,17 @@ function cssTerms(text, ops) {
  * `var(--touch-scale, 1)`. Only the forms the sheet writes are understood; anything else throws,
  * so a new form cannot pass the geometry test silently.
  */
-function cssPx(value, total, scale) {
+function cssPx(value, total, scale, vars = {}) {
   const v = value.trim();
-  const number = (text) => (/^var\(--touch-scale,\s*1\)$/.test(text) ? scale : cssPx(text, total, scale));
+  const token = v.match(/^var\((--[\w-]+)\)$/);
+  if (token && token[1] in vars) return vars[token[1]];
+  const number = (text) => {
+    if (/^var\(--touch-scale,\s*1\)$/.test(text)) return scale;
+    if (/^-?[\d.]+$/.test(text.trim())) return Number(text);
+    return cssPx(text, total, scale, vars);
+  };
   const fn = v.match(/^(min|max)\((.*)\)$/);
-  if (fn) return Math[fn[1]](...cssTerms(fn[2], ',').map((term) => cssPx(term.text, total, scale)));
+  if (fn) return Math[fn[1]](...cssTerms(fn[2], ',').map((term) => cssPx(term.text, total, scale, vars)));
   const calc = v.match(/^calc\((.*)\)$/);
   if (calc) {
     let sum = 0;
@@ -134,13 +141,17 @@ function cssPx(value, total, scale) {
 }
 
 /** A touch target's centre and radii where the sheet places it, at a viewport and size setting. */
-function placed(name, { w, h, scale }, css = baseCss) {
+function placed(name, { w, h, scale, vars }, css = baseCss) {
+  if (!vars) {
+    const hudPx = hudScaleFor(w, h, HUD_TOUCH_MIN_SCALE);
+    vars = { '--hud-px': hudPx, '--hud-m': 28 * hudPx };
+  }
   const spec = rule(name, css);
   // A rule that spells `scale: 1` draws at its width; every other button carries the base
   // `scale: var(--touch-scale)`.
   const own = spec.scale === '1' ? 1 : scale;
-  const diameter = cssPx(spec.width, w, scale) * own;
-  return { x: cssPx(spec.left, w, scale), y: cssPx(spec.top, h, scale), diameter, radius: diameter / 2 };
+  const diameter = cssPx(spec.width, w, scale, vars) * own;
+  return { x: cssPx(spec.left, w, scale, vars), y: cssPx(spec.top, h, scale, vars), diameter, radius: diameter / 2 };
 }
 
 const centreGap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -279,6 +290,93 @@ test('portrait after "Play anyway": reload clears every right-side target, and l
     }
     const floor = Math.min(...['melee', 'tactical', 'lethal'].map((name) => placed(name, { ...held, scale }, heldCss).diameter));
     assert.ok(floor >= 44, `the equipment column keeps its 44 px floor at ${size} px (smallest ${floor} px)`);
+  }
+});
+
+test('portrait after "Play anyway": top cluster clears score and minimap, lean pills clear the practice tally; landscape keeps its anchors', () => {
+  const held = { w: 390, h: 844 };
+  const landscape = { w: 844, h: 390 };
+  const topCluster = ['loadout', 'ping', 'chat', 'scoreboard', 'pause'];
+  const varsFor = (viewport) => {
+    // Coarse-pointer floor at these small viewports, Medium HUD size (1): --hud-px = --hud-k.
+    const hudPx = hudScaleFor(viewport.w, viewport.h, HUD_TOUCH_MIN_SCALE);
+    assert.equal(hudPx, 0.8);
+    return { '--hud-px': hudPx, '--hud-m': 28 * hudPx };
+  };
+  const rect = (name, viewport, scale, vars, css) => {
+    const p = placed(name, { ...viewport, scale, vars }, css);
+    return { left: p.x - p.radius, right: p.x + p.radius, top: p.y - p.radius, bottom: p.y + p.radius, diameter: p.diameter };
+  };
+  const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+  // Portrait: the cluster is one portrait rule moving it below the 164 hud-px minimap foot to
+  // 210 hud-px and 6 px left; the pills drop below the 341.4 hud-px practice tally foot. No size changes.
+  const portraitLefts = {
+    loadout: 'calc(100% - 290px)', ping: 'calc(100% - 240px)', chat: 'calc(100% - 190px)',
+    scoreboard: 'calc(100% - 140px)', pause: 'calc(100% - 90px)',
+  };
+  for (const name of topCluster) {
+    const p = rule(name, portraitCss);
+    assert.equal(p.top, 'calc(var(--hud-px) * 210)', `portrait moves ${name} below the minimap`);
+    assert.equal(p.left, portraitLefts[name], `portrait shifts ${name} 6 px left of its landscape anchor`);
+  }
+  for (const name of ['lean-left', 'lean-right']) {
+    assert.equal(rule(name, portraitCss).top, 'calc(var(--hud-m) + var(--hud-px) * 356)', `portrait drops ${name} below the tally`);
+  }
+  const heldVars = varsFor(held);
+  const hudPx = heldVars['--hud-px'];
+  const minimap = { left: 28 * hudPx, right: 168 * hudPx, top: 24 * hudPx, bottom: 164 * hudPx };
+  // .hud-top is left: 50% with shrink-to-fit width capped at the half viewport left of it; the
+  // score's clock is 36 hud-px tall below the 14 hud-px top.
+  const score = { left: held.w / 4, right: (held.w * 3) / 4, top: 14 * hudPx, bottom: 50 * hudPx };
+  // .hud-root.is-touch .hud-practice top is hud-m + 268 hud-px; its stat column is 14 + 4 + 14.4
+  // hud-px and its padding 6 + 7 hud-px: 45.4 hud-px tall.
+  const tally = { left: 0, right: held.w, top: 296 * hudPx, bottom: 341.4 * hudPx };
+  for (const size of [48, 56, 64, 88]) {
+    const scale = size / 64;
+    for (const name of topCluster) {
+      const button = rect(name, held, scale, heldVars, heldCss);
+      assert.ok(button.diameter >= 44, `${name} keeps the 44 px floor at ${size} px`);
+      assert.ok(!overlaps(button, score), `portrait at ${size} px: ${name} clears the score`);
+      assert.ok(!overlaps(button, minimap), `portrait at ${size} px: ${name} clears the minimap`);
+      assert.ok(button.left >= 0 && button.right <= held.w, `portrait at ${size} px: ${name} stays on screen`);
+    }
+    for (const name of ['lean-left', 'lean-right']) {
+      const pill = rect(name, held, scale, heldVars, heldCss);
+      assert.ok(pill.diameter >= 44, `${name} keeps the 44 px floor at ${size} px`);
+      assert.ok(pill.top >= tally.bottom, `portrait at ${size} px: ${name} clears the practice tally (${pill.top.toFixed(1)} vs ${tally.bottom.toFixed(1)})`);
+      const ads = rect('ads', held, scale, heldVars, heldCss);
+      assert.ok(!overlaps(pill, ads), `portrait at ${size} px: ${name} clears ADS`);
+    }
+  }
+
+  // Landscape: the portrait rules do not apply, so the base anchors stay as QA passed them and
+  // the cluster and pills remain clear of the minimap and the bottom practice tally.
+  const baseLefts = {
+    loadout: 'calc(100% - 284px)', ping: 'calc(100% - 234px)', chat: 'calc(100% - 184px)',
+    scoreboard: 'calc(100% - 134px)', pause: 'calc(100% - 84px)',
+  };
+  for (const name of topCluster) {
+    assert.equal(rule(name, baseCss).top, '28px', `landscape keeps ${name}'s top`);
+    assert.equal(rule(name, baseCss).left, baseLefts[name], `landscape keeps ${name}'s left`);
+  }
+  for (const name of ['lean-left', 'lean-right']) assert.equal(rule(name, baseCss).top, '30%', `landscape keeps ${name}'s top`);
+  const landscapeVars = varsFor(landscape);
+  const landHudPx = landscapeVars['--hud-px'];
+  const landMinimap = { left: 28 * landHudPx, right: 168 * landHudPx, top: 24 * landHudPx, bottom: 164 * landHudPx };
+  // Bottom-anchored landscape tally: 6 stats in 2 columns = 3 rows (12 padding + 3*32.4 + 2*5 hud-px).
+  const landTallyTop = landscape.h - 28 * landHudPx - 119.2 * landHudPx;
+  for (const size of [48, 56, 64, 88]) {
+    const scale = size / 64;
+    for (const name of topCluster) {
+      const button = rect(name, landscape, scale, landscapeVars, baseCss);
+      assert.ok(!overlaps(button, landMinimap), `landscape at ${size} px: ${name} clears the minimap`);
+      assert.ok(button.left >= 0 && button.right <= landscape.w, `landscape at ${size} px: ${name} stays on screen`);
+    }
+    for (const name of ['lean-left', 'lean-right']) {
+      const pill = rect(name, landscape, scale, landscapeVars, baseCss);
+      assert.ok(pill.bottom < landTallyTop, `landscape at ${size} px: ${name} stays above the practice tally`);
+    }
   }
 });
 
