@@ -309,6 +309,20 @@ try {
     const clean = await waitFor(() => human.state.prevButtons === 0, Math.min(waitMs(1000), Math.max(0, swapLeftMs())), 10);
     return clean ? frameMs : 0;
   }
+  /**
+   * The swap window must still be open at the press. The final fired check would also pass on a shot
+   * after the window timed out by itself (a late-shot false pass), so a closed window here is a leg
+   * failure, not a skip.
+   */
+  async function windowOpenBeforeShot() {
+    const s = await page$.state();
+    const open = s.swap > 0;
+    check('the swap window is open at the shot', open, {
+      swap: s.swap, swapLeft: swapLeftMs(), swapUntil: human.swapUntil, chip: s.chip, shots: human.shots,
+      panel: s.panel, locked: s.locked, ...(open ? {} : { why: 'window already closed before the shot' }),
+    });
+    return open;
+  }
   /** A key pressed as a player does it: the page in front (another window on this desktop may have the focus). */
   const key = async (code) => {
     await page.bringToFront();
@@ -422,7 +436,8 @@ try {
     // carries FIRE into prevButtons = BUTTON_MASK and never registers as an edge.
     await page.evaluate(() => (window.__hl.ov.buttons = 0));
     const frameMs = await zeroButtonsFrame();
-    if (frameMs && swapLeftMs() > frameMs) {
+    const windowOpen = await windowOpenBeforeShot();
+    if (windowOpen && frameMs && swapLeftMs() > frameMs) {
       await page.evaluate((b) => (window.__hl.ov.buttons = b), BUTTON.FIRE);
       await waitFor(() => human.shots > shotsBefore, Math.min(Math.max(waitMs(2000), 2 * frameMs), Math.max(20, swapLeftMs() - frameMs)), 20);
       await page.evaluate(() => (window.__hl.ov.buttons = 0));
@@ -435,7 +450,8 @@ try {
     // the server counts the shot, inside what is left of the swap window and its measured frame period.
     await settleLock();
     let frameMs = await zeroButtonsFrame();
-    while (frameMs && human.shots === shotsBefore && swapLeftMs() > frameMs) {
+    let windowOpen = await windowOpenBeforeShot();
+    while (windowOpen && frameMs && human.shots === shotsBefore && swapLeftMs() > frameMs) {
       await page.mouse.down();
       const waitShot = Math.min(Math.max(waitMs(500), 2 * frameMs), Math.max(20, swapLeftMs() - frameMs));
       await waitFor(() => human.shots > shotsBefore, waitShot, 20);
@@ -443,6 +459,8 @@ try {
       if (human.shots > shotsBefore) break;
       if (swapLeftMs() <= frameMs) break;
       frameMs = await zeroButtonsFrame();
+      if (!frameMs) break;
+      windowOpen = await windowOpenBeforeShot();
     }
   }
   await sleep(250);
