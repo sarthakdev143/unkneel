@@ -187,9 +187,11 @@ jobs:
           # wave 1 spawns, a zombie closes on a stationary survivor and hurts them, each client renders the
           # other, no page errors. One in-process server on 3189 (accounts off: nothing under data/ is opened);
           # a failed check exits 1. 1024x576: software WebGL pays per pixel and two pages draw at once.
+          # --slow 3: a software page answers a state read seconds late and the shared sim runs at a fraction
+          # of real time under its frame backlog, so the wall budgets (and the watchdog) grow with it.
           - check: graveyard
             group: graveyard
-            run: node tools/graveyard-check.mjs --port 3189 --view 1024x576 --shots ci-out/graveyard
+            run: node tools/graveyard-check.mjs --port 3189 --view 1024x576 --shots ci-out/graveyard --slow 3
           # The release gate's "two independent clients" (AGENTS.md): two real browsers through the
           # human path - menu, Create Room, the invite link, the lobby, a live match, a forfeit, the
           # summary, back to the room, a rematch with bots and kills, a late joiner by link, and a

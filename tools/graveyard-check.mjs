@@ -24,7 +24,12 @@
 // (.github/workflows/ci.yml, check graveyard, software WebGL on a GitHub runner).
 //
 //   npx vite build && node tools/graveyard-check.mjs [--port 3189] [--dist dist] [--shots ci-out/graveyard]
-//        [--quality low] [--view 1280x720] [--timeout 360] [--headed] [--chrome <path>]
+//        [--quality low] [--view 1280x720] [--timeout 360] [--slow 3] [--headed] [--chrome <path>]
+// --slow N (software WebGL only): scales the wall budgets - the wait for the other player's soldier, the
+// held INCOMING window, the wave turning live, wave 1's spawns, the director's walk to melee, a page's own
+// notice of damage and the nav planner's cold build - and the run watchdog with them (ci.yml: --slow 3).
+// A software page answers a state read seconds late and the shared sim runs at a fraction of real time
+// under its frame backlog, so a wall budget that holds on a GPU run is not evidence there.
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve, join } from 'node:path';
@@ -42,13 +47,25 @@ const SHOTS = resolve(flag(process.argv, 'shots', '.shots/graveyard'));
 const QUALITY = flag(process.argv, 'quality', 'low');
 const [VW, VH] = String(flag(process.argv, 'view', '1280x720')).split('x').map(Number);
 const VIEW = { width: VW || 1280, height: VH || 720 };
-const TOTAL_MS = Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 1000;
+/** A slow machine (software WebGL on a runner): the wall budgets, times this. */
+const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
+// The same test glArgs() makes, not a reading of the chosen renderer: only SwiftShader is slow.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+// The sim is authoritative on its own clock, but a software page's frame backlog starves the shared sim
+// it also runs (prediction) and the state reads come back seconds late: the wall budgets scale there.
+const TOTAL_MS = waitMs(Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 1000);
 const HEADED = process.argv.includes('--headed');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 const A_LIVE_MS = 150000;
 const B_LIVE_MS = 120000;
-const SPAWN_MS = 30000;
-const DAMAGE_MS = 70000;
+const SPAWN_MS = waitMs(30000);
+const DAMAGE_MS = waitMs(70000);
+// The server shuts its intermission only once the map's nav planner exists (modes/zombies.js); that build
+// is sliced onto a timer, so a cold map on a loaded runner owes it a wait of its own.
+const PLANNER_MS = waitMs(30000);
+/** One page's state read: a frozen main thread must not eat a whole round's budget. */
+const READ_MS = waitMs(5000);
 const INCOMING = /^WAVE 01 INCOMING · \d+S$/;
 const WAVE_LIVE = /^WAVE 01 · \d+ REMAINING$/;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -115,6 +132,9 @@ const READ_HUD = () => {
 };
 
 const read = (client) => client.page.evaluate(READ);
+/** The same read, given up on after READ_MS (null, as the callers already handle): a software page's main
+ * thread can be a frame or more behind for seconds, and a read that never answers would eat the round. */
+const readIn = (client) => Promise.race([read(client).catch(() => null), sleep(READ_MS).then(() => null)]);
 const readHud = (client) => client.page.evaluate(READ_HUD);
 /** In one page: is the other player's live soldier in this client's roster? */
 const SEES = (id) => !!window.__unkneel?.ctx?.characters?._dev?.liveSoldier?.(id);
@@ -230,12 +250,18 @@ async function waitHuds(ms) {
   const until = Date.now() + ms;
   let a = null;
   let b = null;
+  // Each page's own sighting of the line is latched across polls: at a software frame rate the two pages
+  // need not show "INCOMING" in the same poll, and the hold extends the window, not the poll's timing.
+  let seenInA = false;
+  let seenInB = false;
   for (;;) {
     [a, b] = await Promise.all([readHud(A), readHud(B)]);
-    if ((INCOMING.test(a.wave) && INCOMING.test(b.wave) && a.plateOn && b.plateOn) || Date.now() >= until) break;
+    seenInA ||= a.plateOn && INCOMING.test(a.wave);
+    seenInB ||= b.plateOn && INCOMING.test(b.wave);
+    if ((seenInA && seenInB) || Date.now() >= until) break;
     await sleep(400);
   }
-  return { a, b };
+  return { a, b, seenInA, seenInB };
 }
 
 async function waitWaveLive(ms) {
@@ -264,6 +290,12 @@ async function main() {
   await A.page.click('[data-id="modes"]');
   await A.page.waitForSelector('.sh-mode__grid [data-id="mode-zombies"]', { timeout: 15000 });
   await A.page.click('.sh-mode__grid [data-id="mode-zombies"]');
+  // The plate's aria-checked lands with the panel's own frame, not with the click: read it only once the
+  // attribute says the plate is picked (a software frame is a second away), and fail on the read if never.
+  await A.page.waitForFunction(
+    () => document.querySelector('.sh-mode__grid [data-id="mode-zombies"]')?.getAttribute('aria-checked') === 'true',
+    null, { timeout: waitMs(10000), polling: 250 },
+  ).catch(() => {});
   const picked = await A.page.evaluate(() => ({
     lit: document.querySelector('.sh-mode__grid [data-id="mode-zombies"]')?.getAttribute('aria-checked') === 'true',
     note: document.querySelector('.sh-mode__note')?.textContent?.trim() || '',
@@ -336,7 +368,7 @@ async function main() {
   // ---- each client renders the other: the remote player's live soldier is in its roster ----
   let aSeesB = false;
   let bSeesA = false;
-  const seesUntil = Date.now() + 8000;
+  const seesUntil = Date.now() + waitMs(8000);
   for (;;) {
     [aSeesB, bSeesA] = await Promise.all([A.page.evaluate(SEES, sb.localId), B.page.evaluate(SEES, sa.localId)]);
     if ((aSeesB && bSeesA) || Date.now() >= seesUntil) break;
@@ -347,17 +379,32 @@ async function main() {
     `A #${sa.localId} sees B: ${aSeesB}, B #${sb.localId} sees A: ${bSeesA}`);
 
   // ---- HUD (wave 1 incoming, held open on both pages) ----
-  const huds = await waitHuds(20000);
-  const hudIn = (h) => h.plateOn && INCOMING.test(h.wave) && /^\d+$/.test(h.scrap) && /^\d+$/.test(h.health) && h.vitalsShown;
-  check('HUD A: zombies plate, WAVE 01 INCOMING, numeric scrap and health are showing', hudIn(huds.a), fmtHud(huds.a));
-  check('HUD B: zombies plate, WAVE 01 INCOMING, numeric scrap and health are showing', hudIn(huds.b), fmtHud(huds.b));
+  const huds = await waitHuds(waitMs(20000));
+  const hudIn = (h, seenIn) => h.plateOn && (seenIn || INCOMING.test(h.wave)) && /^\d+$/.test(h.scrap) && /^\d+$/.test(h.health) && h.vitalsShown;
+  check('HUD A: zombies plate, WAVE 01 INCOMING, numeric scrap and health are showing', hudIn(huds.a, huds.seenInA), fmtHud(huds.a));
+  check('HUD B: zombies plate, WAVE 01 INCOMING, numeric scrap and health are showing', hudIn(huds.b, huds.seenInB), fmtHud(huds.b));
   await shot(A, '02-live-a');
   await shot(B, '03-live-b');
 
   // ---- release the intermission: both HUDs must turn the wave line live ----
+  // The server shuts the intermission only once its nav planner exists, and that build is sliced onto a
+  // timer from the map's first tick: released into a cold planner, the wave stays shut until the wait
+  // below runs out. Wait for it while the hold still resets the idle clocks, then clear both fields in
+  // one go - the hold's own tick would otherwise re-open what the release closed.
+  let plannerReady = serverProbe(room)?.planner === true;
+  const plannerUntil = Date.now() + PLANNER_MS;
+  while (!plannerReady && Date.now() < plannerUntil) {
+    await sleep(200);
+    plannerReady = serverProbe(room)?.planner === true;
+  }
+  check('server: the room\'s nav planner is ready before the wave is released', plannerReady,
+    `planner ${plannerReady}, ${el()}`);
   holdIntermission = false;
-  if (room.match?.zombies) room.match.zombies.intermissionUntil = room.match.time;
-  const wave = await waitWaveLive(15000);
+  if (room.match?.zombies) {
+    room.match.zombies.intermissionOpen = false;
+    room.match.zombies.intermissionUntil = room.match.time;
+  }
+  const wave = await waitWaveLive(waitMs(15000));
   const waveLive = (h, s) => h.plateOn && WAVE_LIVE.test(h.wave) && !!s.zombies && s.zombies.intermissionMs === 0;
   check('wave counter: both HUDs advance from WAVE 01 INCOMING to WAVE 01 · N REMAINING',
     waveLive(wave.ha, wave.sa) && waveLive(wave.hb, wave.sb),
@@ -370,7 +417,7 @@ async function main() {
     await sleep(200);
     sp = serverProbe(room);
   }
-  check('zombies: wave 1 spawns enemies within 30 s', sp.active > 0,
+  check(`zombies: wave 1 spawns enemies within ${SPAWN_MS / 1000} s`, sp.active > 0,
     `active ${sp.active}, spawned ${sp.spawned}, reserves ${sp.reserves}, pending ${sp.pending}, planner ${sp.planner}, wave ${sp.wave}`);
   await sleep(1200);
   await shot(A, '04-wave-live-a');
@@ -394,7 +441,7 @@ async function main() {
     if (sp.humans.some((h) => h.downed)) start.downed = true;
     if (sp.humans.some((h) => h.entity && !h.alive)) start.dead = true;
     if (iter++ % 3 === 0) {
-      const [ca, cb] = await Promise.all([read(A).catch(() => null), read(B).catch(() => null)]);
+      const [ca, cb] = await Promise.all([readIn(A), readIn(B)]);
       for (const [key, s] of [['A', ca], ['B', cb]]) {
         if (!s) continue;
         if (s.local) {
@@ -409,12 +456,12 @@ async function main() {
     }
     if (start.melee && start.serverDmgAt && start.clientDmgAt) break;
     if (sp.result || sp.wiped) break;
-    if (start.serverDmgAt && Date.now() - start.serverDmgAt > 10000) break;
+    if (start.serverDmgAt && Date.now() - start.serverDmgAt > waitMs(10000)) break;
     if (Date.now() - start.at >= DAMAGE_MS) break;
     await sleep(150);
   }
   const endProbe = serverProbe(room);
-  const [endA, endB] = await Promise.all([read(A).catch(() => null), read(B).catch(() => null)]);
+  const [endA, endB] = await Promise.all([readIn(A), readIn(B)]);
   await shot(A, '05-melee-damage-a');
   await shot(B, '05-melee-damage-b');
   const clientSaw = start.clientDmgAt > 0;
