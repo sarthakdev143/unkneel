@@ -63,7 +63,7 @@ import { execFileSync } from 'node:child_process';
 import WebSocket from 'ws';
 import { C2S, S2C, encode, decode, PROTOCOL_VERSION } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
-import { chromePath, glArgs, glChosen } from './lib/chrome.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 import { endMatchNow } from './lib/endMatch.mjs';
 
 import { parseFlags, flag as flagAfter } from './lib/argv.mjs';
@@ -422,7 +422,8 @@ if (isMain) {
     chromium.launch({
       executablePath,
       headless: HEADLESS,
-      args: ['--mute-audio', `--window-size=${Math.max(1400, FRAME_W + 480)},${Math.max(860, FRAME_H + 200)}`, ...(HEADLESS || glChosen() ? glArgs() : [])],
+      // Gate on UNKNEEL_GL presence, not glChosen(): a typo must reach glArgs() so its warn-once fires.
+      args: ['--mute-audio', `--window-size=${Math.max(1400, FRAME_W + 480)},${Math.max(860, FRAME_H + 200)}`, ...(HEADLESS || process.env.UNKNEEL_GL ? glArgs() : [])],
     });
   let browser = timing ? null : await launchBrowser();
   const errors = [];
