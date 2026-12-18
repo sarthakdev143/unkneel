@@ -12,6 +12,7 @@
 //   node tools/world-shots.mjs --parity --out <dir> [...]   every map twice, from the build-time world
 //       assets and by code (?worldbake=0): the world meshes' hashes must be equal (exit 1 if not),
 //       and the pictures are compared
+// CI runs --parity as the browser job's worldshots leg (.github/workflows/ci.yml).
 //
 // Headless Chrome with the GPU (AGENTS.md rule 8), or as tools/lib/chrome.mjs says (CHROME, UNKNEEL_GL=swiftshader
 // on a GitHub runner). Never port 3000 (the live game).

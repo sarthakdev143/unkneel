@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, crowd, gunfeel (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, crowd, gunfeel, worldshots (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -306,18 +306,30 @@ jobs:
           - check: rejoin
             group: rejoin
             run: node tools/rejoin-check.mjs --port 3201 --shots ci-out/rejoin --chrome "$CHROME" --slow 3
-          # Training in and out (CONTRACT 4.2/7.1): Home -> TRAINING -> shoot a target -> Pause -> LEAVE TRAINING -> Home, then Home -> PLAY -> a match -> Pause -> LEAVE MATCH -> Home, per loop; after each loop the JS heap (forced GC), renderer geometries/textures, DOM nodes and bus listeners must level off between two loops on the same map. Its own in-process server on 3185 (accounts off: nothing under data/ is opened); a failed check exits 1. --loops 8 (also the tool default): quick play deals a shuffle bag over the seven selectable maps with no repeat in a cycle, so 8 loops guarantee a same-map pair for the levels-off gate (a missing pair now FAILs, never passes silently). No --chrome: the tool resolves via chromePath()/$CHROME.
+          # Training in and out (CONTRACT 4.2/7.1): Home -> TRAINING -> shoot a target -> Pause -> LEAVE TRAINING -> Home, then Home -> PLAY -> a match -> Pause -> LEAVE MATCH -> Home, per loop; after each loop the JS heap (forced GC), renderer geometries/textures, DOM nodes and bus listeners must level off between two loops on the same map. Its own in-process server on 3185 (accounts off: nothing under data/ is opened); a failed check exits 1. the loop count defaults to the selectable maps + 1: quick play deals a shuffle bag over the selectable maps with no repeat in a cycle, so the last loop repeats an earlier world and guarantees a same-map pair for the levels-off gate (a missing pair FAILs, never passes silently). No --chrome: the tool resolves via chromePath()/$CHROME.
           - check: training
             group: training
-            run: node tools/training-check.mjs --port 3185 --loops 8 --shots ci-out/training --json=ci-out/training.json --slow 3
+            run: node tools/training-check.mjs --port 3185 --shots ci-out/training --json=ci-out/training.json --slow 3
           # Friends on one Wi-Fi (CONTRACT 4.2 quickPlay, 6.1): five brand-new players from one address press PLAY in a row and every one lands in a match - the first MAX_GUIDED_ROOMS (2) in guided matches of their own, the rest in one ordinary room, nobody refused, the guided scoreboards without a code. Its own in-process server on 3161 (fresh temp DATA_DIR, TRUST_PROXY=1), one browser context per player, each sending the one X-Forwarded-For the server counts. --headless: the tool launches a visible window unless told (a runner has no display). --slow 3: software-GL frames cost seconds, and five pages boot one after another. Guided matches are held open by the tool so the 10-minute guided window cannot expire mid-flow on a slow runner.
           - check: crowd
             group: crowd
             run: node tools/onboarding-crowd-check.mjs --port 3161 --headless --chrome "$CHROME" --shots ci-out/crowd --slow 3
-          # Gun feel (CONTRACT 7.6): what Heavy does to one local shot's sound, rendered by the real graph in an OfflineAudioContext in a headless Chrome. Nothing is drawn (no GL flags), so --slow does not apply and the numbers do not depend on the runner's speed. 8 guns x 3 variants x Current/Heavy; bar: under 150 Hz >= 15%, 150-300 Hz up >= 3 dB, momentary within +1 dB, output under the safety knee (0.85); bulwark/longbow/hammer unchanged. Warden sits tightest against its bars (15.6% / +3.22 dB). Its own port 3179 (the tool reads = forms only).
+          # Gun feel (CONTRACT 7.6): what Heavy does to one local shot's sound, rendered by the real graph in an OfflineAudioContext in a headless Chrome. Nothing is drawn (no GL flags), so --slow does not apply and the numbers do not depend on the runner's speed. 8 guns x 3 variants x Current/Heavy; bar: under 150 Hz >= 15%, 150-300 Hz up >= 3 dB, momentary within +1 dB, output under the safety knee (0.85); bulwark/longbow/hammer unchanged. Warden sits tightest against its bars (momentary +0.88 dB of the +1 dB bar; 15.6% low-150 and +3.22 dB next) — a runner Chrome/codec shift can flip it with no repo change; re-measure the CONTRACT 7.6 table if it does. Its own port 3179 (the tool reads = forms only).
           - check: gunfeel
             group: gunfeel
             run: node tools/gunfeel-audio.mjs --port=3179 --json=ci-out/gunfeel.json
+          # The world as a build-time asset against the world by code (CONTRACT 9.7): every map
+          # twice, from the dist the build above wrote and with ?worldbake=0, and the world
+          # meshes' FNV-1a hashes must be equal (exit 1 if not). The hash is over the CPU
+          # geometry buffers, not the rendered pixels, so software WebGL cannot change what it
+          # gates; the two runs' pixel compare is printed for the log only. The asset run must
+          # report 'used': its wait for the files (ASSET_WAIT_MS) is wall clock, so a FAIL
+          # saying 'late' is a starved runner, not the codec. Its own in-process server on 3160
+          # (accounts off: nothing under data/ is opened); six page loads (three maps twice).
+          # --slow 3: software-GL frames cost seconds, and the settle before each still scales.
+          - check: worldshots
+            group: worldshots
+            run: node tools/world-shots.mjs --parity --out ci-out/worldshots --port 3160 --slow 3
     name: browser (${{ matrix.check }})
     defaults:
       run:
