@@ -18,6 +18,7 @@
 //   "Callsign saved" after Enter, the CAREER tab keeping its marker) and its "[ESC] BACK".
 // - looks: screenshots of the key hints in the HUD (the pre-round's controls card and [L] LOADOUT, the
 //   team labels under the click-to-play shade, the chat's keys, the death card's prompt).
+// - phone: the phone-width (390x844) layout of the same screens.
 // Prints PASS / FAIL lines; exits 1 on a failure. This is a CI leg (.github/workflows/ci.yml, check
 // polish1, headless --slow 3, software WebGL on a GitHub runner).
 import { bootToolServer } from './lib/bootServer.mjs';
