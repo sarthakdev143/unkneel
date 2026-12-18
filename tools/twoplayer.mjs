@@ -26,6 +26,9 @@ const H = Number(flags.height || 450);
 const Q = `quality=low&mute=1&botplay=1`;
 const executablePath = flag(process.argv, 'chrome', process.env.CHROME_BIN || chromePath());
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+// Software WebGL starves the page's main thread, so every wait that can be held up by a frame
+// (state changes, network round trips, actionability) gets double headroom. GPU runs are unchanged.
+const waitMs = (ms) => (SOFTWARE ? ms * 2 : ms);
 mkdirSync(OUT, { recursive: true });
 
 // --spawn-server: this script runs the server itself, so it can restart it mid-match.
@@ -38,7 +41,8 @@ async function startServer() {
   server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: port, HOST: '127.0.0.1', PVS_CULL: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
   server.stdout.on('data', (d) => process.stdout.write(`  ${String(d).trim()}\n`));
   server.stderr.on('data', (d) => process.stdout.write(`  [server stderr] ${String(d).trim()}\n`));
-  for (let i = 0; i < 60; i++) {
+  // Restarting while software-rendered pages hammer the CPU: the boot loop gets the same headroom.
+  for (let i = 0; i < waitMs(60); i++) {
     try { if ((await fetch(`${BASE}/healthz`)).ok) return; } catch { /* not yet */ }
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -76,12 +80,15 @@ async function openPlayer(tag, path) {
   const page = await context.newPage();
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') log(`[${tag} console.${m.type()}]`, m.text().slice(0, 300)); });
   page.on('pageerror', (e) => { failed = true; log(`[${tag} pageerror]`, (e.stack || e.message).slice(0, 600)); });
-  await page.goto(`${BASE}${path}`, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction(() => window.__unkneel && window.__unkneel.state && window.__unkneel.state() !== 'boot', null, { timeout: 180000, polling: 250 });
+  // Playwright's default 30 s actionability timeout is the one that trips under software load
+  // (join dialog, Start match, setup stepper clicks); waits with their own timeout are unaffected.
+  page.setDefaultTimeout(waitMs(30000));
+  await page.goto(`${BASE}${path}`, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForFunction(() => window.__unkneel && window.__unkneel.state && window.__unkneel.state() !== 'boot', null, { timeout: waitMs(180000), polling: 250 });
   return { tag, page, context };
 }
 const state = (p) => p.page.evaluate(() => window.__unkneel.state());
-async function waitState(p, states, timeout = 240000) {
+async function waitState(p, states, timeout = waitMs(240000)) {
   try {
     await p.page.waitForFunction((s) => s.includes(window.__unkneel.state()), states, { timeout, polling: 500 });
   } catch (err) {
@@ -101,7 +108,7 @@ async function waitState(p, states, timeout = 240000) {
   }
 }
 const shot = async (p, name) => {
-  try { await p.page.screenshot({ path: join(OUT, `${p.tag}-${name}.png`), timeout: 60000 }); } catch (e) { log(`shot ${p.tag}-${name} failed: ${e.message}`); }
+  try { await p.page.screenshot({ path: join(OUT, `${p.tag}-${name}.png`), timeout: waitMs(60000) }); } catch (e) { log(`shot ${p.tag}-${name} failed: ${e.message}`); }
 };
 const errors = (p) => p.page.evaluate(() => window.__unkneel.errors.map((e) => `${e.source || ''}: ${e.message || e}`.slice(0, 200)));
 const modules = (p) => p.page.evaluate(() => {
@@ -112,7 +119,7 @@ const modules = (p) => p.page.evaluate(() => {
 async function fillCallsign(p, name, inDialog = false) {
   const scope = inDialog ? p.page.getByRole('dialog') : p.page;
   const field = scope.getByPlaceholder('Enter a callsign').first();
-  await field.waitFor({ timeout: 60000 });
+  await field.waitFor({ timeout: waitMs(60000) });
   await field.fill(name);
   await field.press('Tab');
 }
@@ -122,7 +129,7 @@ async function fillCallsign(p, name, inDialog = false) {
 // enabled button, so wait for it in the page and click it there.
 async function joinRoom(p) {
   const btn = p.page.getByRole('button', { name: /Join room/ });
-  await btn.waitFor({ state: 'visible', timeout: 120000 });
+  await btn.waitFor({ state: 'visible', timeout: waitMs(120000) });
   await p.page.waitForFunction(() => {
     const b = document.querySelector('.sh-modal--join button.bl-btn--primary');
     return !!b && !b.disabled;
@@ -133,14 +140,14 @@ async function joinRoom(p) {
 try {
   // ---------------------------------------------------------------- host ---
   const A = await openPlayer('A', `/?${Q}`);
-  await waitState(A, ['menu'], 180000);
-  await A.page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000, polling: 250 });
+  await waitState(A, ['menu'], waitMs(180000));
+  await A.page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: waitMs(60000), polling: 250 });
   check((await modules(A)).length === 0, `A: every ctx module present (missing: ${(await modules(A)).join(',') || 'none'})`);
   await shot(A, '01-menu');
   await A.page.click('[data-id="private"]');
-  await A.page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: 15000 });
+  await A.page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: waitMs(15000) });
   await A.page.click('.sh-modal--room [data-id="create"]');
-  await waitState(A, ['lobby'], 60000);
+  await waitState(A, ['lobby'], waitMs(60000));
   const code = await A.page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code);
   check(/^[A-Z0-9]{5}$/.test(code || ''), `A: lobby with room code ${code}`);
 
@@ -153,7 +160,7 @@ try {
   const botsRow = A.page.locator('.sh-set[data-key="botCount"]');
   const timeRow = A.page.locator('.sh-set[data-key="timeLimit"]');
   await A.page.click('.sh-lobby__setupbtn');
-  await botsRow.waitFor({ timeout: 15000 });
+  await botsRow.waitFor({ timeout: waitMs(15000) });
   const botsStart = await A.page.evaluate(() => window.__unkneel.ctx.game.getRoom().settings.botCount);
   let presses = 0;
   while (presses < 30 && !(await rowEnd(botsRow, 'next'))) { await botsRow.click({ delay: 0 }); presses++; }
@@ -178,13 +185,13 @@ try {
   check(timeLabel === 'Time limit: 5 min', `A: match setup stepped the time limit to ${timeLabel}`);
   // Back to the room's menu: START only exists outside the setup.
   await A.page.click('.sh-lobby__done');
-  await A.page.waitForFunction(() => !document.querySelector('.sh-lobby__col.is-setup'), null, { timeout: 15000 });
+  await A.page.waitForFunction(() => !document.querySelector('.sh-lobby__col.is-setup'), null, { timeout: waitMs(15000) });
 
   // ---------------------------------------------------------------- join ---
   const B = await openPlayer('B', `/?room=${code}&${Q}`);
   await fillCallsign(B, 'BRAVO', true);
   await joinRoom(B);
-  await waitState(B, ['lobby'], 60000);
+  await waitState(B, ['lobby'], waitMs(60000));
   await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: SOFTWARE ? 90000 : 30000, polling: 250 });
   check(true, 'A sees B in the lobby roster');
   await shot(A, '02-lobby');
@@ -212,9 +219,11 @@ try {
   // ---------------------------------------------------------- forfeit ---
   await B.context.close();
   log('B closed its tab; expecting forfeit');
-  await waitState(A, ['postmatch'], 90000);
+  await waitState(A, ['postmatch'], waitMs(90000));
   const result = await A.page.evaluate(() => window.__unkneel.ctx.game.getResult());
   check(result && result.reason === 'forfeit', `A: match ended by ${result && result.reason}`);
+  // Dwells below are deliberate waits, not deadlines: the fade before the shot, the no-auto-return
+  // window, and the kill poll period.
   await A.page.waitForTimeout(1500);
   await shot(A, '04-postmatch-forfeit');
   const postText = await A.page.evaluate(() => document.getElementById('layer-shell')?.innerText || document.body.innerText);
@@ -223,23 +232,23 @@ try {
   await A.page.waitForTimeout(5000);
   check(await A.page.evaluate(() => window.__unkneel.state() === 'postmatch'), 'A: still on the summary (no automatic return to the lobby)');
   await A.page.evaluate(() => window.__unkneel.ctx.events.emit('ui:backtoroom', {}));
-  await waitState(A, ['lobby'], 30000);
+  await waitState(A, ['lobby'], waitMs(30000));
   check(true, 'A went back to the room from the summary');
 
   // --------------------------------------------------------------- match 2 ---
   // Back to setup for match 2: four bots, and the longer clock gives the late joiner time.
   await A.page.click('.sh-lobby__setupbtn');
-  await botsRow.waitFor({ timeout: 15000 });
+  await botsRow.waitFor({ timeout: waitMs(15000) });
   for (let i = 0; i < 4; i++) await botsRow.click({ delay: 0 });
   for (let i = 0; i < 5 && (await timeRow.getAttribute('aria-label')) !== 'Time limit: 10 min'; i++) {
     await timeRow.click({ delay: 0 });
   }
   await A.page.click('.sh-lobby__done');
-  await A.page.waitForFunction(() => !document.querySelector('.sh-lobby__col.is-setup'), null, { timeout: 15000 });
+  await A.page.waitForFunction(() => !document.querySelector('.sh-lobby__col.is-setup'), null, { timeout: waitMs(15000) });
   const B2 = await openPlayer('B2', `/?room=${code}&${Q}`);
   await fillCallsign(B2, 'BRAVO', true);
   await joinRoom(B2);
-  await waitState(B2, ['lobby'], 60000);
+  await waitState(B2, ['lobby'], waitMs(60000));
   await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: SOFTWARE ? 90000 : 30000, polling: 250 });
   await A.page.getByRole('button', { name: /Start match/ }).click();
   await Promise.all([waitState(A, ['live']), waitState(B2, ['live'])]);
@@ -249,7 +258,7 @@ try {
   while (Date.now() < killDeadline) {
     kills = await A.page.evaluate(() => (window.__unkneel.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0));
     if (kills >= 2) break;
-    await A.page.waitForTimeout(3000);
+    await A.page.waitForTimeout(3000); // poll pacing within killDeadline
   }
   // A has scored; wait for B2's own page to count a kill before the shared assert reads it.
   await B2.page.waitForFunction(() => (window.__unkneel.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0) >= 1, null, { timeout: SOFTWARE ? 120000 : 60000, polling: 250 }).catch(() => {});
@@ -272,7 +281,7 @@ try {
   const C = await openPlayer('C', `/?room=${code}&${Q}`);
   await fillCallsign(C, 'CHARLIE', true);
   await joinRoom(C);
-  await waitState(C, ['live'], 300000);
+  await waitState(C, ['live'], waitMs(300000));
   const cSees = await C.page.evaluate(() => window.__unkneel.ctx.game.getRemotePlayers().length);
   check(cSees > 0, `C joined the running match by link and is live (sees ${cSees} others)`);
   await shot(C, '06-latejoin');
@@ -284,7 +293,7 @@ try {
   if (flags['spawn-server']) {
     await stopServer();
     log('server stopped mid-match');
-    await Promise.all([waitState(A, ['disconnected'], 60000), waitState(B2, ['disconnected'], 60000)]);
+    await Promise.all([waitState(A, ['disconnected'], waitMs(60000)), waitState(B2, ['disconnected'], waitMs(60000))]);
     check(true, 'both players see the connection-lost screen');
     await shot(A, '07-disconnected');
     // Return to menu before the server is back: the menu is local, and a socket that answers first
@@ -295,20 +304,20 @@ try {
     await startServer();
     log('server restarted');
     for (const p of [A, B2]) {
-      await waitState(p, ['menu'], 60000);
-      await p.page.waitForFunction(() => window.__unkneel.ctx.net.getStatus() === 'open', null, { timeout: 60000, polling: 500 });
+      await waitState(p, ['menu'], waitMs(60000));
+      await p.page.waitForFunction(() => window.__unkneel.ctx.net.getStatus() === 'open', null, { timeout: waitMs(60000), polling: 500 });
     }
     check(true, 'both returned to the menu and reconnected');
     await A.page.click('[data-id="private"]');
-    await A.page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: 15000 });
+    await A.page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: waitMs(15000) });
     await A.page.click('.sh-modal--room [data-id="create"]');
-    await waitState(A, ['lobby'], 60000);
+    await waitState(A, ['lobby'], waitMs(60000));
     const code2 = await A.page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code);
-    await B2.page.goto(`${BASE}/?room=${code2}&${Q}`, { waitUntil: 'load', timeout: 120000 });
-    await B2.page.waitForFunction(() => window.__unkneel?.state?.() && window.__unkneel.state() !== 'boot', null, { timeout: 180000, polling: 250 });
+    await B2.page.goto(`${BASE}/?room=${code2}&${Q}`, { waitUntil: 'load', timeout: waitMs(120000) });
+    await B2.page.waitForFunction(() => window.__unkneel?.state?.() && window.__unkneel.state() !== 'boot', null, { timeout: waitMs(180000), polling: 250 });
     await fillCallsign(B2, 'BRAVO', true);
     await joinRoom(B2);
-    await waitState(B2, ['lobby'], 300000);
+    await waitState(B2, ['lobby'], waitMs(300000));
     await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: SOFTWARE ? 90000 : 30000, polling: 250 });
     check(true, `after the restart A hosts room ${code2} and B rejoined it by link`);
     for (const p of [A, B2]) {
