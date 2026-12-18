@@ -568,6 +568,45 @@ test('arsenal sheet: no plates, no glass, square corners; four type sizes; motio
   assert.match(sheet, /scroll-snap-type:\s*x/, 'the primaries snap-scroll on a phone held upright');
 });
 
+test('arsenal sheet: under a finger HOME, DETAILS, BROWSE, the tabs and a swatch are 44 u, and a 44-wide swatch always fits', () => {
+  const sheet = css('client/src/ui/shell/loadout.css');
+  // Every touch rule, as the selectors of its list and its declarations.
+  const touch = [...sheet.matchAll(/:root\[data-input='touch'\]([^{]*)\{([^}]*)\}/g)]
+    .map(([, sels, decls]) => [sels.split(',').map((s) => s.trim().replace(/^:root\[data-input='touch'\]\s*/, '')), decls]);
+  const touchDecls = (sel) => {
+    const hit = touch.find(([sels]) => sels.includes(sel));
+    assert.ok(hit, `${sel} has a touch rule`);
+    return hit[1];
+  };
+  for (const sel of ['.sh-arsenal__back', '.sh-arsenal__detailsbtn', '.sh-arsenal__browse', '.sh-tab']) {
+    assert.match(touchDecls(sel), /min-height:\s*calc\(44 \* var\(--u\)\)/, `${sel}: a finger's 44 u`);
+  }
+  assert.match(touchDecls('.sh-sw'), /min-width:\s*calc\(44 \* var\(--u\)\)/, 'a swatch is 44 u wide under a finger');
+  // The dense desktop heights are still there: the floor raises them, it never replaces them.
+  const base = (sel) => {
+    const m = sheet.match(new RegExp(`${sel.replace(/\./g, '\\.')}\\s*\\{([^}]*)\\}`));
+    assert.ok(m, `${sel} rule`);
+    return m[1];
+  };
+  for (const [sel, height] of [['.sh-arsenal__back', 36], ['.sh-arsenal__detailsbtn', 26], ['.sh-arsenal__browse', 40], ['.sh-tab', 52]]) {
+    assert.match(base(sel), new RegExp(`height:\\s*calc\\(${height} \\* var\\(--u\\)\\)`), `${sel}: its desktop ${height} u`);
+    assert.doesNotMatch(base(sel), /min-height/, `${sel}: no floor without a finger`);
+  }
+  // A 44-wide swatch always fits. Upright, the strip scrolls sideways: twelve of them (12 x 44 + 11 x 8
+  // gaps = 616 u) are wider than a 412 px phone, so the last ones wait off the edge.
+  const upright = sheet.slice(sheet.indexOf('@media (max-width: 760px) and (min-height: 601px)'));
+  const strip = upright.match(/\.sh-arsenal__swatches\s*\{([^}]*)\}/);
+  assert.ok(strip, 'the upright strip');
+  assert.match(strip[1], /display:\s*flex/);
+  assert.match(strip[1], /overflow-x:\s*auto/, 'the upright strip scrolls: 616 u of swatches never fit a phone');
+  // On its side the finishes are a twelve-column grid, which is under 44 a track below about 604 px of
+  // width (12 x 44 + 11 x 4 gaps + 2 x 16 edge); touch takes as many 44-wide tracks as fit instead.
+  const side = sheet.slice(sheet.indexOf('@media (max-height: 600px)'));
+  assert.match(side.slice(0, side.indexOf('@media (max-width: 760px)')), /\.sh-arsenal__swatches\s*\{[^}]*repeat\(12, minmax\(0, 1fr\)\)/, 'the side grid is twelve to a row');
+  assert.match(sheet, /@media \(max-height: 600px\) \{\s*:root\[data-input='touch'\] \.sh-arsenal__swatches/, 'only a finger refits it, only on its side');
+  assert.match(touchDecls('.sh-arsenal__swatches'), /repeat\(auto-fit, minmax\(calc\(44 \* var\(--u\)\), 1fr\)\)/, 'the tracks are never under 44 u');
+});
+
 test('arsenal sheet: a card too narrow for its class says the short word, never a cut one (the card asks its own width)', () => {
   const sheet = css('client/src/ui/shell/loadout.css');
   assert.match(sheet, /\.sh-card\s*\{[^}]*container-type:\s*inline-size/, 'the card is a container, so it can ask how wide it is');

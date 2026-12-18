@@ -1466,6 +1466,29 @@
   }
 }
 
+/* ------------------------------------------------------------ touch floors -- */
+/* A finger needs a 44 px target (the shell's floor, mobile.css). While touch drives the shell (core/input
+   writes <html data-input>), HOME, DETAILS, BROWSE and the three loadout tabs are never shorter than that,
+   and a finish swatch never narrower (its chip is square, so a 44-wide swatch is 44 x 44 to the finger).
+   The dense desktop heights above stay as they are: this only raises the floor, it never sets a height. */
+:root[data-input='touch'] .sh-arsenal__back,
+:root[data-input='touch'] .sh-arsenal__detailsbtn,
+:root[data-input='touch'] .sh-arsenal__browse,
+:root[data-input='touch'] .sh-tab {
+  min-height: calc(44 * var(--u));
+}
+:root[data-input='touch'] .sh-sw {
+  min-width: calc(44 * var(--u));
+}
+/* A phone on its side lays the finishes out twelve to a row, and under about 604 px of width
+   (12 x 44 + 11 x 4 gaps + 2 x 16 edge) those tracks fall under 44. Touch takes as many 44-wide
+   tracks as fit instead (11 at 568 x 320), the rest wrapping to a second row. */
+@media (max-height: 600px) {
+  :root[data-input='touch'] .sh-arsenal__swatches {
+    grid-template-columns: repeat(auto-fit, minmax(calc(44 * var(--u)), 1fr));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sh-card__frame.is-drawing::before,
   .sh-card__frame.is-drawing::after {
