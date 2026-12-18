@@ -54,6 +54,8 @@ const SLOW = Number(flagAfter(process.argv, 'slow', '1')) || 1;
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
 const GRAB_TIMEOUT = SOFTWARE ? 240000 * SLOW : 120000;
+// Frame-spanning GPU waits (view jumps, pixel reads) take the same software scaling; GPU values are unchanged.
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 
 /**
  * The tool's own Vite dev server for the viewer (report-board-check's way), on its own port and its
@@ -248,7 +250,7 @@ if (isMain) {
     return f;
   }
   async function waitHome(page) {
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(120000) });
     await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
     await page.waitForFunction(() => !!window.__unkneel?.ctx?.game?.getProfile?.(), null, { timeout: 30000 }).catch(() => {});
     await sleep(600);
@@ -302,7 +304,7 @@ if (isMain) {
     }, sel);
   /** Waits until `visible(sel)` holds (a tap's toggle and layout land a few frames after it), or gives up at `ms`. */
   const waitVisible = async (page, sel, ms = 10000) => {
-    const end = Date.now() + ms;
+    const end = Date.now() + waitMs(ms);
     while (!(await visible(page, sel)) && Date.now() < end) await sleep(120);
     return visible(page, sel);
   };
@@ -449,7 +451,7 @@ if (isMain) {
    * ready the canvas keeps its last frame), every 700 ms, or gives up at `ms`.
    */
   async function stageUntil(page, ok, ms = 60000) {
-    const end = Date.now() + ms;
+    const end = Date.now() + waitMs(ms);
     let s = await stagePixels(page);
     while (!ok(s) && Date.now() < end) {
       await sleep(700);
@@ -460,7 +462,7 @@ if (isMain) {
   /** Waits until a stage shot differs from `before` in more than `min` pixels, or gives up at `ms`. */
   async function diffUntil(page, before, min, ms = 45000) {
     if (!before || !before.box) return { changed: 0 };
-    const end = Date.now() + ms;
+    const end = Date.now() + waitMs(ms);
     for (;;) {
       const now = await grab(page, before.box);
       const d = await pixelDiff(page, before.png, now);
@@ -504,7 +506,7 @@ if (isMain) {
   const silhouette = (s) => ({ changed: s.changed, box: [s.bw, s.bh], centre: +s.centre.toFixed(2), stage: [s.w, s.h], head: +headRatio(s).toFixed(2) });
   /** Waits until two stage shots 900 ms apart are identical (the last compile landed and nothing moves), or gives up. */
   async function stageRest(page, ms = 45000) {
-    const end = Date.now() + ms;
+    const end = Date.now() + waitMs(ms);
     let a = await stageShot(page);
     for (;;) {
       await sleep(900);
@@ -531,7 +533,7 @@ if (isMain) {
     const m = mouse(page, quick);
     await page.waitForSelector(door, { state: 'visible', timeout: 15000 });
     await m.click(door);
-    const opened = await page.waitForSelector('.sh-card[data-id="longbow"]', { state: 'visible', timeout: 15000 }).then(() => true, () => false);
+    const opened = await page.waitForSelector('.sh-card[data-id="longbow"]', { state: 'visible', timeout: waitMs(15000) }).then(() => true, () => false);
     if (!opened) {
       const why = await page.evaluate(() => ({ state: window.__unkneel.ctx.app.getState(), panel: window.__unkneel.ctx.shell.getPanel(), alive: window.__unkneel.ctx.game.getLocalView?.()?.alive }));
       check(`Path ${name}: the door opens the board`, false, JSON.stringify(why));
@@ -557,7 +559,7 @@ if (isMain) {
     // Setting up (not counted): Home's PRIVATE ROOM makes a room; the player stands in its lobby.
     await clickAt(page, '.sh-home__tile--private');
     await clickAt(page, '.sh-room__create');
-    await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'lobby', null, { timeout: 30000 });
+    await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'lobby', null, { timeout: waitMs(30000) });
     await sleep(headed ? 1500 : 800);
     await toLongbow(page, '.sh-lobby__kit', 'from the private-room lobby');
     await clickAt(page, '.sh-arsenal__back');
@@ -570,7 +572,7 @@ if (isMain) {
   if (!deathOnly && !preroundOnly) {
     const { page, errors, close } = await fresh([1366, 768], false, 'path-3-pause');
     await page.goto(`${base}/?offline=1&map=testrange&mute=1&quality=low`);
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(180000) });
     await sleep(1200);
     // Setting up (not counted): the spawn swap window (4.2) has passed. A pick inside it closes every
     // panel by the click (CONTRACT 9.12), so the board this path measures would be gone before its
@@ -644,15 +646,15 @@ if (isMain) {
     const times = () => page.evaluate(() => ({ ...window.__lv4t }));
     const startMatch = async () => {
       await page.goto(matchUrl);
-      await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
+      await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(180000) }).catch(() => {});
       await watch();
     };
     await page.goto(matchUrl);
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(180000) }).catch(() => {});
     await page.__rec?.();
     await watch();
     let matches = 1;
-    const waitAlive = (ms) => page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView?.()?.alive === true, null, { timeout: ms, polling: 50 }).then(() => true, () => false);
+    const waitAlive = (ms) => page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView?.()?.alive === true, null, { timeout: waitMs(ms), polling: 50 }).then(() => true, () => false);
     /**
      * The next death, once its card is settled (in, at full strength, no animation running: a box
      * measured while it rises 14 px and clicked after is the miss item 8 found), in one round trip,
@@ -679,7 +681,7 @@ if (isMain) {
               };
             },
             null,
-            { timeout: 180000, polling: 50 },
+            { timeout: waitMs(180000), polling: 50 },
           )
           .then((h) => h.jsonValue(), () => null);
         if (d && d.k === 'over' && matches < 6) {
@@ -705,7 +707,7 @@ if (isMain) {
             return hit && (hit === c || c.contains(hit)) ? { x, y } : null;
           },
           sel,
-          { timeout: ms, polling: 50 },
+          { timeout: waitMs(ms), polling: 50 },
         )
         .then((h) => h.jsonValue(), () => null);
     /** The death card's door as a player has it (see above); the board's card for `target` once up. */
@@ -872,7 +874,7 @@ if (isMain) {
             return { k: 'dead', y: r.top + r.height / 2, x: r.left + r.width / 2, h: r.height, captured: !!document.pointerLockElement, prompt: b.classList.contains('is-prompt') };
           },
           null,
-          { timeout: 180000, polling: 16 },
+          { timeout: waitMs(180000), polling: 16 },
         )
         .then((h) => h.jsonValue(), () => null);
       if (first && first.k === 'over' && matches < 6) {
@@ -897,7 +899,7 @@ if (isMain) {
         }, first);
         console.log(`item 8: ${shift}`);
       }
-      await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView?.()?.alive === true, null, { timeout: 15000 }).catch(() => {});
+      await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView?.()?.alive === true, null, { timeout: waitMs(15000) }).catch(() => {});
       if (!first.captured) {
         console.log('death left alone: the mouse was free at this death (not this check); next');
         continue;
@@ -918,10 +920,10 @@ if (isMain) {
     const { page, errors, close } = await home([1366, 768], false, '');
     await clickAt(page, '.sh-home__tile--private');
     await clickAt(page, '.sh-room__create');
-    await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'lobby', null, { timeout: 30000 });
+    await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'lobby', null, { timeout: waitMs(30000) });
     await sleep(800);
     await clickAt(page, '.sh-lobby__start');
-    await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'preround', null, { timeout: 120000, polling: 100 });
+    await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'preround', null, { timeout: waitMs(120000), polling: 100 });
     await page.evaluate(() => {
       const ev = window.__unkneel.ctx.events;
       window.__pr = { fires: 0, liveAt: 0, closedAt: 0 };
@@ -951,14 +953,14 @@ if (isMain) {
     const atPress = await page.evaluate(() => ({ state: window.__unkneel.ctx.app.getState(), phase: window.__unkneel.ctx.game.getPhase(), endsIn: window.__unkneel.ctx.game.getMatch?.()?.phaseEndsAt - window.__unkneel.ctx.game.getServerTime(), mode: window.__unkneel.ctx.input.getMode() }));
     console.log(`pre-round: at the L press ${JSON.stringify(atPress)}`);
     await page.keyboard.press('KeyL');
-    const opened = await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', null, { timeout: 3000, polling: 100 }).then(() => true, () => false);
+    const opened = await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', null, { timeout: waitMs(3000), polling: 100 }).then(() => true, () => false);
     let pickedIn = '';
     if (opened) {
       await clickAt(page, '.sh-card[data-id="longbow"]');
       pickedIn = (await look()).state;
     }
-    await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'live', null, { timeout: 15000, polling: 100 }).catch(() => {});
-    await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() == null, null, { timeout: 3000, polling: 100 }).catch(() => {});
+    await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'live', null, { timeout: waitMs(15000), polling: 100 }).catch(() => {});
+    await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() == null, null, { timeout: waitMs(3000), polling: 100 }).catch(() => {});
     await sleep(300);
     const live = await look();
     // One click into the game: the pointer back, not a shot.
@@ -1045,7 +1047,7 @@ if (isMain) {
     const line = await text(page, '.sh-home__gun');
     check('Mouse: Home\'s LOADOUT tile shows the new primary', line === 'Longbow .338' && (await page.evaluate(() => /longbow\.webp$/.test(document.querySelector('.sh-home__render')?.getAttribute('src') || ''))), line);
     await page.reload();
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(120000) });
     await sleep(800);
     const kept = await kit(page);
     check('Mouse: the kit survives a reload', kept.primary === 'longbow' && kept.secondary === 'judge', JSON.stringify(kept));
@@ -1219,7 +1221,7 @@ if (isMain) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${viewer}/dev/viewer.html?asset=ui:loadout`);
-    await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
+    await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: waitMs(120000) });
     await sleep(1800);
     const lit = () => page.evaluate(() => [...document.querySelectorAll('.sh-card.is-on')].map((c) => c.dataset.id).join());
     check('Account: slot 2 (Recon) is the tab in use, its kit lit', (await page.evaluate(() => document.querySelector('.sh-tab[data-slot="1"]').getAttribute('aria-selected'))) === 'true' && (await lit()) === 'longbow,judge,smoke', await lit());
@@ -1245,7 +1247,7 @@ if (isMain) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${viewer}/dev/viewer.html?asset=ui:loadout:guest`);
-    await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
+    await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: waitMs(120000) });
     await sleep(1500);
     check('Guest: no "need an account" anywhere on the board', !/need an account/i.test(await text(page, '.sh-arsenal')), '');
     await clickAt(page, '.sh-sw[data-id="sand"]');
@@ -1288,7 +1290,7 @@ if (isMain) {
       // scrollIntoView on the still-hidden row is a no-op, so wait for the row open first, bring the
       // first swatch into view in its scroller as a thumb would, then give it time to be on screen;
       // a hidden or clipped row still fails the check.
-      const expanded = () => page.waitForFunction(() => document.querySelector('.sh-arsenal__browse')?.getAttribute('aria-expanded') === 'true', null, { timeout: 10000 }).then(() => true, () => false);
+      const expanded = () => page.waitForFunction(() => document.querySelector('.sh-arsenal__browse')?.getAttribute('aria-expanded') === 'true', null, { timeout: waitMs(10000) }).then(() => true, () => false);
       await expanded();
       let after = await browseState(page);
       info(`${tag}: Browse camo after tap`, browseDetail(after));
