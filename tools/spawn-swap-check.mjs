@@ -26,7 +26,8 @@
 // runner; --headed opens a visible window). Never port 3000 (the live game) or 3100 (the owner's preview).
 // --slow N (software WebGL only): scales the frame-quantized budgets (the board's close floor/fallback
 // and the pick's server wait); the close budget also tracks 2x the measured median frame interval
-// (capped at 3 s), since software frames can be a second apart (ci.yml: --slow 3).
+// (its cap is max(3 s, 2 frame + 1 s), up to 8 s), since software frames can be a second apart
+// (ci.yml: --slow 3).
 // Accounts off (bootToolServer's default): nothing under data/ is opened. When headless Chrome refuses the
 // pointer lock, the input layer's dev override drives play and the lock-only assertions are printed as
 // "INFO skipped-in-headless ..." (never counted as passes). About a minute.
@@ -45,13 +46,23 @@ const arg = (name, def) => flag(args, name, def);
 const SLOW = Number(arg('slow', '1')) || 1;
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 // At SwiftShader's ~1 fps the board's close is frame-driven (index.js syncSwapBoard from update), so the gap
-// from hit to close is quantized to one frame interval (~1 s), and the pick's check waits on the same main
+// from hit to close is quantized to one or two frame periods, and the pick's check waits on the same main
 // thread: both sub-second budgets grow with --slow on software WebGL only. The close budget is measured
 // from debug.frame.now deltas around the check: max(100 * SLOW, 2 x median frame ms), capped at
-// CLOSE_CAP_MS; with no delta to measure, the static fallback max(100 * SLOW, 1200) covers the ~1 fps
-// frame quantization (a 300 ms budget is under one frame). The runout's +1500 and the resume cap's
-// +3000 are extra slack, scaled on software WebGL too.
-const CLOSE_CAP_MS = 3000;
+// closeCapMs = max(3000, 2 x median frame ms + 1000), itself ceilinged at 8000: a frame-quantized close is
+// at most 2 frame periods + 1 s slack, and frames past ~4 s are a stalled renderer (or outlast the 5 s swap
+// window), not a budget, so a stalled run still fails. The panel-close wait is cap + 1000 accordingly. With
+// no delta to measure, the static fallback max(100 * SLOW, 1200) covers the ~1 fps frame quantization (a
+// 300 ms budget is under one frame). The runout's +1500 and the resume cap's +3000 are extra slack, scaled
+// on software WebGL too.
+const CLOSE_CAP_MIN_MS = 3000;
+const CLOSE_CAP_SLACK_MS = 1000;
+const CLOSE_CAP_MAX_MS = 8000;
+const closeCapMs = (medianFrameMs) => Math.min(CLOSE_CAP_MAX_MS, Math.max(CLOSE_CAP_MIN_MS, 2 * medianFrameMs + CLOSE_CAP_SLACK_MS));
+const medianFrame = (deltas) => {
+  const sorted = [...deltas].sort((a, b) => a - b);
+  return sorted.length ? (sorted.length % 2 ? sorted[sorted.length >> 1] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2) : 0;
+};
 const CLOSE_FALLBACK_MS = SOFTWARE ? Math.max(100 * SLOW, 1200) : 100;
 const SERVER_MS = SOFTWARE ? 1000 * SLOW : 1000;
 const HEADED = args.includes('--headed');
@@ -481,7 +492,20 @@ try {
       window.__unkneel.ctx.events.on('ui:panelchanged', (p) => !p?.panel && (window.__ss.closedAt ||= performance.now()));
     }, SOFTWARE);
     applyDamage(match, human, by ? by.id : 0, 30, 'kr7', ZONE.TORSO, s.x, s.y + 1.2, s.z, s.x + 4, s.y + 1.6, s.z);
-    await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null, SOFTWARE ? CLOSE_CAP_MS + 1000 : 3000).catch(() => {});
+    if (SOFTWARE) {
+      // The close is frame-driven: wait up to cap + 1000, cap measured live from the frame deltas so far.
+      let cap = closeCapMs(0);
+      const waitStart = Date.now();
+      for (;;) {
+        const now = await page.evaluate(() => ({ open: window.__unkneel.ctx.shell.getPanel() !== null, deltas: window.__ss.frameDeltas.slice() }));
+        if (!now.open) break;
+        cap = closeCapMs(medianFrame(now.deltas));
+        if (Date.now() - waitStart > cap + CLOSE_CAP_SLACK_MS) break;
+        await sleep(30);
+      }
+    } else {
+      await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null, 3000).catch(() => {});
+    }
     await sleep(250);
     const blind = await page$.state();
     const gap = await page.evaluate(() => Math.round(window.__ss.closedAt - window.__ss.hitAt));
@@ -489,12 +513,9 @@ try {
       window.__ss.stopFrames = true;
       return window.__ss.frameDeltas.slice();
     }) : [];
-    const sorted = [...frameDeltas].sort((a, b) => a - b);
-    const medianFrameMs = sorted.length
-      ? (sorted.length % 2 ? sorted[sorted.length >> 1] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2)
-      : 0;
+    const medianFrameMs = medianFrame(frameDeltas);
     const closeMs = !SOFTWARE ? 100
-      : medianFrameMs > 0 ? Math.min(CLOSE_CAP_MS, Math.max(100 * SLOW, 2 * medianFrameMs)) : CLOSE_FALLBACK_MS;
+      : medianFrameMs > 0 ? Math.min(closeCapMs(medianFrameMs), Math.max(100 * SLOW, 2 * medianFrameMs)) : CLOSE_FALLBACK_MS;
     await shot('blind-1-hit-closes-board');
     // Headless without a lock: the override recaptures play only when the game emits ui:pointerlock, so mode 'game' is the asked-back state.
     const blindInPlay = blind.locked || blind.resume || (headlessOverride && blind.mode === 'game');
