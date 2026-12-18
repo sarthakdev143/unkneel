@@ -114,6 +114,7 @@ test('the DO welcome, executed, sends the shared values and no literal of its ow
   assert.deepEqual(fields.maps, selectableMaps().map((m) => ({ id: m.id, name: m.name, blurb: m.blurb })));
   assert.equal(fields.defaultMapId, defaultMapId());
   assert.equal(fields.accounts, NO_ACCOUNTS, 'no accounts service here, as on a Node server with accounts: null');
+  assert.equal('client' in fields, false, 'DO welcome omits client by design; the 60s self-poll covers the prompt');
 
   assert.equal(fields.graveyard, false, 'off unless the var says otherwise');
   assert.equal(captureWelcome(makeRoom({ ENABLE_GRAVEYARD: '1' })).fields.graveyard, true,

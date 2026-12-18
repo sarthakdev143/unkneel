@@ -179,6 +179,10 @@ Missing (deliberate, follow-ups):
 - **Accounts**: no Google sign-in, progression or unlocks here. The socket
   plays as a degraded guest (the `accounts: null` server shape) and `/api/*`
   answers 404. Porting accounts means D1/KV storage — separate work.
+- **The welcome `client` field**: absent by design. `GameRoom.welcome()` sends
+  no `client`, so there is no hello-time update trigger on this host; the page's
+  once-a-minute self-poll still prompts, so prompt latency is ≤60s via the poll.
+  `tests/fps-server-drift.test.js` pins the omission as intentional.
 - **Persistence**: rooms/matches are in-memory. A DO eviction or redeploy
   resets everything, exactly like restarting the Node server. Nothing is
   written to SQLite storage.
