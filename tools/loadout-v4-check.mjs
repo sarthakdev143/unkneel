@@ -291,6 +291,12 @@ if (isMain) {
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' && r.bottom > 0 && r.top < innerHeight;
     }, sel);
+  /** Waits until `visible(sel)` holds (a tap's toggle and layout land a few frames after it), or gives up at `ms`. */
+  const waitVisible = async (page, sel, ms = 10000) => {
+    const end = Date.now() + ms;
+    while (!(await visible(page, sel)) && Date.now() < end) await sleep(120);
+    return visible(page, sel);
+  };
   const shot = async (page, name) => {
     if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });
   };
@@ -1222,10 +1228,13 @@ if (isMain) {
     if (touch) {
       await page.tap('.sh-arsenal__browse');
       // A short sideways window scrolls the hero (loadout.css max-height 600): the open finishes can
-      // land below the fold. Bring the first swatch into view in its scroller, as a thumb would;
+      // land below the fold. The tap returns before the toggle commits (triage run 50209343556), and a
+      // scrollIntoView on the still-hidden row is a no-op, so wait for the row open first, bring the
+      // first swatch into view in its scroller as a thumb would, then give it time to be on screen;
       // a hidden or clipped row still fails the check.
-      if (h <= 600) await page.evaluate(() => document.querySelector('.sh-sw[data-id="stock"]')?.scrollIntoView({ block: 'nearest' }));
-      check(`${tag}: Browse camo opens the swatches`, await visible(page, '.sh-sw[data-id="stock"]'), '');
+      await page.waitForFunction(() => document.querySelector('.sh-arsenal__browse')?.getAttribute('aria-expanded') === 'true', null, { timeout: 10000 }).catch(() => {});
+      if (h <= 600) await page.locator('.sh-sw[data-id="stock"]').scrollIntoViewIfNeeded().catch(() => {});
+      check(`${tag}: Browse camo opens the swatches`, await waitVisible(page, '.sh-sw[data-id="stock"]'), '');
       await page.tap('.sh-arsenal__browse');
       await page.locator('.sh-card[data-id="longbow"]').scrollIntoViewIfNeeded();
       await page.tap('.sh-card[data-id="longbow"]');
