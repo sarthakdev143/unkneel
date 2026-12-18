@@ -39,7 +39,7 @@ export { getEyePos, eyeHeight } from '../pose.js';
 /** @typedef {import('./world.js').CollisionWorld} CollisionWorld */
 
 /** What a downed player's buttons keep (teammate revive, rule 2a): crawl, the trigger, the sights and the reload. */
-export const DOWNED_BUTTONS = BUTTON.FORWARD | BUTTON.BACK | BUTTON.LEFT | BUTTON.RIGHT | BUTTON.FIRE | BUTTON.ADS | BUTTON.RELOAD;
+const DOWNED_BUTTONS = BUTTON.FORWARD | BUTTON.BACK | BUTTON.LEFT | BUTTON.RIGHT | BUTTON.FIRE | BUTTON.ADS | BUTTON.RELOAD;
 /** The cmd a downed player's step runs on (never allocated per step). */
 const _downCmd = createInputCmd();
 

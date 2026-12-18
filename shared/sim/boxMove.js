@@ -17,9 +17,9 @@ import { RAY } from '../constants.js';
 /** @typedef {import('./grid.js').SolidGrid} SolidGrid */
 
 /** Distance kept from every surface. */
-export const SKIN = 0.001;
+const SKIN = 0.001;
 /** A solid within this distance under the box is ground. */
-export const GROUND_PROBE = 0.02;
+const GROUND_PROBE = 0.02;
 /** Faces closer than this sideways do not count as overlapping (absorbs float noise on exact contact). */
 const LATERAL_EPS = 1e-7;
 /**

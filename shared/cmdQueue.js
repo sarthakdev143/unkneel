@@ -39,7 +39,7 @@ export const CMD_CREDIT_START = 2;
  */
 
 /** A full stall budget: the ticks of the stall grace beyond the base grace. */
-export const STALL_BUDGET_MAX = CMD_STALL_GRACE_TICKS - CMD_STARVE_GRACE_TICKS;
+const STALL_BUDGET_MAX = CMD_STALL_GRACE_TICKS - CMD_STARVE_GRACE_TICKS;
 
 /** @returns {CmdQueue} */
 export function createCmdQueue() {
