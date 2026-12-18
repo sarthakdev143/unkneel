@@ -357,8 +357,8 @@ try {
    * body: `view.active && !view.alive`), in the loading phase or the pre-round, or alive in the live round
    * inside the client's own spawn swap window (hud/index.js:424-437: `dead || swap || LOADING || PREROUND`,
    * gated on a shown HUD, a game and not Play of the Match), and that window is the server's clock
-   * (spawnSwap.js:19: SPAWN_SWAP_MS 5 s in the live round, min(SPAWN_SWAP_MS, SPAWN_PROTECTION * 1000) =
-   * 1.5 s before it; the board closes on the next shell update frame where getSpawnSwap() <= 0,
+   * (server/spawnSwap.js:19: SPAWN_SWAP_MS 5 s in the live round, min(SPAWN_SWAP_MS, SPAWN_PROTECTION * 1000) =
+   * 1.5 s before it; once latched, the board closes on the next shell update frame where getSpawnSwap() <= 0,
    * shell/index.js:464-476 syncSwapBoard, polled at :715). At a software frame rate the wait for the spawn,
    * the key's delivery (its keydown runs at a frame's boundary) and the board's open can each cost a frame
    * of it, so the press is repeated while the window runs, and a window the frames ate is opened afresh
@@ -668,7 +668,8 @@ try {
       }
       const s = window.__unkneel.ctx.game.getLocalState();
       M.push([Math.round(performance.now() - t0), vm.visible ? shown : '', +y.toFixed(3), s ? s.weapons[s.slot] || '' : '', s ? +s.switchTimer.toFixed(4) : 0]);
-      // 2000 tuples is a few hundred KB: no cap this recorder can reach inside one window.
+      // 2000 tuples is a few hundred KB. This recorder runs past the window until the post-emit wait,
+      // so a high rAF can reach the cap (bounded, and loud if the blend tail is cut).
       if (M.length < 2000) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -678,8 +679,16 @@ try {
   // refresh above waited it out), so the hammer is already at rest: two frames, not the 0.36 s draw.
   await waitPage(() => window.__mz.filter((f) => f[1] === 'hammer' && !(f[4] > 0)).length >= 2, BLEND_MS).catch(() => {});
   // The window is 5 s from openSwap: the client's message (~1 frame), the two rest frames (~2 s at a
-  // software 1 fps) and the emit's round trip sit inside it. A stall past what is left still closes the
-  // window, and the assert below fails loudly rather than passing quietly on the next spawn.
+  // software 1 fps) and the emit's round trip sit inside it — unless the rate is so low (~0.4 fps) that
+  // the two rest frames alone eat the window. If what is left is low, refresh it (as at the top of this
+  // leg: let the client's window end, openSwap, await the fresh one) immediately before the snapshot;
+  // the recorder keeps running and its cap bounds the extra frames. A stall past even a fresh window
+  // still closes it, and the assert below fails loudly rather than passing quietly on the next spawn.
+  if (swapLeftMs() < waitMs(1000)) {
+    await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() <= 0, SPAWN_SWAP_MS + waitMs(1500)).catch(() => {});
+    openSwap(match, human);
+    await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(3000)).catch(() => {});
+  }
   const leftAtEmit = swapLeftMs();
   const openAtEmit = swapOpen(match, human);
   check('the swap window is open at the re-equip', openAtEmit && leftAtEmit > 0, {
@@ -695,7 +704,7 @@ try {
   }, waitMs(3000)).catch(() => false);
   st = await page$.state();
   check('the re-equip landed inside the window: the server and the prediction hold the Bulwark', !!serverBulwark && !!pageBulwark, {
-    swapLeft: leftAtEmit, swapOpen: openAtEmit, swapUntil: human.swapUntil, serverTime: match.time,
+    swapLeftAtEmit: leftAtEmit, swapOpenAtEmit: openAtEmit, swapUntil: human.swapUntil, serverTime: match.time,
     panel: st.panel, weapons: { server: [...human.state.weapons], page: st.weapons }, swap: st.swap,
   });
   if (serverBulwark && pageBulwark) await waitPage(() => window.__mz.filter((f) => f[3] === 'bulwark').length >= 2, BLEND_MS).catch(() => {});
