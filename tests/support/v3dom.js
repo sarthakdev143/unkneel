@@ -7,6 +7,10 @@
 // detail 0. `hidden` (the property), the `is-hidden` class and a caller's own rule hide an element
 // from focus, as CSS would. A `<video>` is a playable HTMLMediaElement (play() resolves, pause()
 // and load() exist; `paused` says which), and a timer can be cancelled with clearTimeout.
+// An event object a caller made is dispatched as it is (its clientX, pointerId, isTrusted reach the
+// listeners, and the return says whether the page left it alone), and a listener on the document or
+// the window hears an event fired at it (doc.fire, window.fire). `realTimers` keeps the page's own
+// clock: a browser's timers and frames, for the screens whose tests wait in real time.
 // Not a test file: tests/*.test.js import it.
 import assert from 'node:assert/strict';
 
@@ -62,14 +66,32 @@ function matchList(node, selector) {
 const dataKey = (name) => name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 
 /**
- * @param {{hiddenBy?: (node: any) => boolean, now?: number}} [opts] hiddenBy: the screen's own CSS that hides a node
+ * @param {{hiddenBy?: (node: any) => boolean, now?: number, realTimers?: boolean}} [opts] hiddenBy: the screen's own CSS that hides a node; realTimers: the page's own clock (a browser's timers and frames)
  */
 export function installDom(opts = {}) {
   const timers = new Map();
   let nextTimer = 0;
   let clock = opts.now ?? 1000;
   const windowListeners = [];
-  const doc = { activeElement: null, hidden: false, addEventListener() {}, removeEventListener() {} };
+  const docListeners = [];
+  const doc = {
+    activeElement: null,
+    hidden: false,
+    addEventListener(type, fn, capture) {
+      docListeners.push({ type, fn, capture: capture === true || capture?.capture === true });
+    },
+    removeEventListener(type, fn) {
+      const i = docListeners.findIndex((l) => l.type === type && l.fn === fn);
+      if (i >= 0) docListeners.splice(i, 1);
+    },
+    /** An event at the document (a visibility change), as a browser sends it. */
+    fire(type, init = {}) {
+      const e = event(type, init, false);
+      e.target = doc;
+      for (const l of docListeners.slice()) if (l.type === type) l.fn(e);
+      return e;
+    },
+  };
   function hiddenByCss(n) {
     if (n.hidden === true) return true;
     if (n.classList.contains('is-hidden')) return true;
@@ -298,8 +320,14 @@ export function installDom(opts = {}) {
         dispatch(node, 'click', { button: 0, detail: 0, isTrusted: false }, true);
       },
       dispatchEvent(ev) {
-        dispatch(node, ev.type, { detail: ev.detail }, !!ev.bubbles);
-        return true;
+        // The object given is the event its listeners see, as a browser's dispatch hands it over.
+        if (!ev.preventDefault) ev.preventDefault = () => (ev.defaultPrevented = true);
+        if (!ev.stopPropagation) ev.stopPropagation = () => (ev.stopped = true);
+        if (ev.defaultPrevented === undefined) ev.defaultPrevented = false;
+        if (ev.stopped === undefined) ev.stopped = false;
+        if (!ev.target) ev.target = node;
+        run(node, ev, !!ev.bubbles);
+        return !ev.defaultPrevented;
       },
       /** Test helper: this node's own listeners only. */
       fire(type, init = {}) {
@@ -322,10 +350,11 @@ export function installDom(opts = {}) {
     Object.setPrototypeOf(node, proto.prototype);
     return node;
   }
-  function dispatch(target, type, init, bubbles) {
+  /** An event as a browser makes one: its fields, and its own preventDefault and stopPropagation. */
+  function event(type, init, bubbles) {
     const e = {
       type,
-      target,
+      target: null,
       key: '',
       code: '',
       button: 0,
@@ -337,6 +366,7 @@ export function installDom(opts = {}) {
       ctrlKey: false,
       metaKey: false,
       isComposing: false,
+      bubbles,
       defaultPrevented: false,
       stopped: false,
       preventDefault() {
@@ -347,14 +377,22 @@ export function installDom(opts = {}) {
       },
       ...init,
     };
+    return e;
+  }
+  /** The event's path: the window's capture listeners, the ancestors' capture, the target, the ancestors' bubble, the window's. */
+  function run(target, e, bubbles) {
     const path = [];
     for (let n = target.parentElement; n; n = n.parentElement) path.unshift(n);
-    if (bubbles) for (const l of windowListeners.filter((x) => x.type === type && x.capture)) if (!e.stopped) l.fn(e);
+    if (bubbles) for (const l of windowListeners.filter((x) => x.type === e.type && x.capture)) if (!e.stopped) l.fn(e);
     if (bubbles) for (const n of path) if (!e.stopped) n._run(e, 'capture');
     if (!e.stopped) target._run(e, 'all');
     if (bubbles) for (const n of path.slice().reverse()) if (!e.stopped) n._run(e, 'bubble');
-    if (bubbles) for (const l of windowListeners.filter((x) => x.type === type && !x.capture)) if (!e.stopped) l.fn(e);
+    if (bubbles) for (const l of windowListeners.filter((x) => x.type === e.type && !x.capture)) if (!e.stopped) l.fn(e);
     return e;
+  }
+  function dispatch(target, type, init, bubbles) {
+    // The target first, so a `fire` naming the element under the pointer keeps it (as HEAD's spread did).
+    return run(target, event(type, { target, ...init }, bubbles), bubbles);
   }
   doc.createElement = element;
   doc.createElementNS = (_ns, tag) => {
@@ -372,7 +410,7 @@ export function installDom(opts = {}) {
   set('HTMLInputElement', FakeInput);
   set('HTMLTextAreaElement', FakeTextArea);
   const opened = [];
-  set('window', {
+  const win = {
     addEventListener: (type, fn, capture) => windowListeners.push({ type, fn, capture: capture === true || capture?.capture === true }),
     removeEventListener: (type, fn) => {
       const i = windowListeners.findIndex((l) => l.type === type && l.fn === fn);
@@ -382,22 +420,36 @@ export function installDom(opts = {}) {
       opened.push([url, target]);
       return null;
     },
-  });
+    /** An event at the window itself (a pad plugged in, the wheel with no page under the pointer): its listeners, in the order they were added, as a browser runs them on the target. */
+    fire(type, init = {}) {
+      const e = event(type, init, false);
+      for (const l of windowListeners.slice()) if (l.type === type) l.fn(e);
+      return e;
+    },
+  };
+  set('window', win);
   set('Image', class {
     set src(v) {
       this._src = v;
     }
   });
   set('location', { hostname: 'play.example', origin: 'https://play.example', pathname: '/' });
-  set('requestAnimationFrame', () => 0);
-  set('cancelAnimationFrame', () => {});
-  set('setTimeout', (fn) => {
-    timers.set(++nextTimer, fn);
-    return nextTimer;
-  });
-  set('clearTimeout', (id) => {
-    timers.delete(id);
-  });
+  if (opts.realTimers) {
+    // The page's own clock (a browser's): the test waits in real time and a frame comes as it does.
+    set('requestAnimationFrame', (fn) => globalThis.setTimeout(() => fn(globalThis.performance.now()), 16));
+    set('cancelAnimationFrame', (id) => globalThis.clearTimeout(id));
+  } else {
+    set('requestAnimationFrame', () => 0);
+    set('cancelAnimationFrame', () => {});
+    set('setTimeout', (fn) => {
+      timers.set(++nextTimer, fn);
+      return nextTimer;
+    });
+    set('clearTimeout', (id) => {
+      timers.delete(id);
+    });
+    set('performance', { now: () => clock });
+  }
   set('CustomEvent', class {
     constructor(type, init) {
       this.type = type;
@@ -405,7 +457,6 @@ export function installDom(opts = {}) {
       this.bubbles = !!init?.bubbles;
     }
   });
-  set('performance', { now: () => clock });
   set('matchMedia', undefined);
   set('navigator', { clipboard: { writeText: () => Promise.resolve() } });
   set('ResizeObserver', undefined);
@@ -464,13 +515,16 @@ export function installDom(opts = {}) {
   }
   return {
     doc,
+    window: win,
+    /** The window's listeners, in the order they were added (for a check that a screen took its own back). */
+    windowListeners,
     press,
     key,
     pad,
     padA,
     tap,
     opened,
-    /** Moves the clock on; runs the timers that were queued (all of them: the tests drive the time). */
+    /** Moves the clock on (the fake clock; with realTimers the page keeps its own). */
     advance(ms) {
       clock += ms;
     },

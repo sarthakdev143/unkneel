@@ -1,7 +1,9 @@
-// Settings and Controls v3 (panelSettings.js, panelControls.js) under a small stand-in DOM: the
-// levels, the keys a keyboard and a pad send, the device rows, the typed value, the reset mark and
-// the key capture. The same behaviour is checked in a real browser by tools/settings-nav-check.mjs.
+// Settings and Controls v3 (panelSettings.js, panelControls.js) on the shared small DOM of
+// tests/support/v3dom.js, as the other shell screens are tested: the levels, the keys a keyboard and
+// a pad send, the device rows, the typed value, the reset mark and the key capture. The same
+// behaviour is checked in a real browser by tools/settings-nav-check.mjs.
 import { canStubCss } from './support/cssStub.js';
+import { installDom } from './support/v3dom.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createEventBus, EV } from '../shared/events.js';
@@ -9,239 +11,20 @@ import { createSettings } from '../client/src/core/settings.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 
-// ------------------------------------------------------------ the stand-in DOM ---
-class FakeNode {
-  constructor() {
-    this.parentElement = null;
-    this.listeners = new Map();
-  }
-  addEventListener(type, fn, o) {
-    const capture = o === true || !!o?.capture;
-    if (!this.listeners.has(type)) this.listeners.set(type, []);
-    this.listeners.get(type).push({ fn, capture });
-  }
-  removeEventListener(type, fn) {
-    this.listeners.set(type, (this.listeners.get(type) || []).filter((l) => l.fn !== fn));
-  }
-}
-class FakeText extends FakeNode {
-  constructor(text) {
-    super();
-    this.nodeType = 3;
-    this.data = String(text);
-  }
-  get textContent() {
-    return this.data;
-  }
-}
-class FakeElement extends FakeNode {
-  constructor(tag) {
-    super();
-    this.nodeType = 1;
-    this.tagName = tag.toUpperCase();
-    this.childNodes = [];
-    this.attributes = {};
-    this.dataset = {};
-    this.hidden = false;
-    this.classes = new Set();
-    const props = {};
-    this.style = { setProperty: (k, v) => (props[k] = String(v)), getPropertyValue: (k) => props[k] || '', removeProperty: (k) => delete props[k] };
-    const el = this;
-    this.classList = {
-      add: (...n) => n.forEach((c) => el.classes.add(c)),
-      remove: (...n) => n.forEach((c) => el.classes.delete(c)),
-      contains: (c) => el.classes.has(c),
-      toggle: (c, on = !el.classes.has(c)) => (on ? el.classes.add(c) : el.classes.delete(c), on),
-    };
-    this.scrollTop = 0;
-    this.scrollHeight = 0;
-    this.clientHeight = 0;
-    this.offsetTop = 0;
-    this.offsetHeight = 0;
-    this.offsetWidth = 0;
-    this.isConnected = true;
-  }
-  get className() {
-    return [...this.classes].join(' ');
-  }
-  set className(v) {
-    this.classes = new Set(String(v).split(/\s+/).filter(Boolean));
-  }
-  get children() {
-    return this.childNodes.filter((n) => n.nodeType === 1);
-  }
-  get textContent() {
-    return this.childNodes.map((n) => n.textContent).join('');
-  }
-  set textContent(v) {
-    this.childNodes = [];
-    if (v !== '') this.append(String(v));
-  }
-  setAttribute(k, v) {
-    this.attributes[k] = String(v);
-    if (k.startsWith('data-')) this.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = String(v);
-    if (k === 'class') this.className = v;
-  }
-  getAttribute(k) {
-    return k in this.attributes ? this.attributes[k] : null;
-  }
-  removeAttribute(k) {
-    delete this.attributes[k];
-  }
-  hasAttribute(k) {
-    return k in this.attributes;
-  }
-  append(...kids) {
-    for (const k of kids) {
-      const node = typeof k === 'string' ? new FakeText(k) : k;
-      if (node.parentElement) node.parentElement.childNodes = node.parentElement.childNodes.filter((n) => n !== node);
-      node.parentElement = this;
-      this.childNodes.push(node);
-    }
-  }
-  replaceChildren(...kids) {
-    for (const n of this.childNodes) n.parentElement = null;
-    this.childNodes = [];
-    this.append(...kids);
-  }
-  remove() {
-    if (this.parentElement) this.parentElement.childNodes = this.parentElement.childNodes.filter((n) => n !== this);
-    this.parentElement = null;
-  }
-  contains(other) {
-    for (let n = other; n; n = n.parentElement) if (n === this) return true;
-    return false;
-  }
-  /** One simple selector: tag, .class, [attr] or [attr="v"]. */
-  matchesOne(sel) {
-    sel = sel.trim();
-    const attr = sel.match(/^\[([\w-]+)(?:~?="([^"]*)")?\]$/);
-    if (attr) {
-      const [, name, want] = attr;
-      if (name === 'hidden') return this.hidden === true;
-      const v = name.startsWith('data-') ? this.dataset[name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] : this.attributes[name];
-      return v !== undefined && (want === undefined || v.split(/\s+/).includes(want));
-    }
-    if (sel.startsWith('.')) return sel.slice(1).split('.').every((c) => this.classes.has(c));
-    return this.tagName === sel.toUpperCase();
-  }
-  matches(sel) {
-    return sel.split(',').some((s) => this.matchesOne(s));
-  }
-  closest(sel) {
-    for (let n = this; n; n = n.parentElement) if (n.matches(sel)) return n;
-    return null;
-  }
-  querySelectorAll(sel) {
-    const out = [];
-    const walk = (n) => {
-      for (const c of n.children) {
-        if (c.matches(sel)) out.push(c);
-        walk(c);
-      }
-    };
-    walk(this);
-    return out;
-  }
-  querySelector(sel) {
-    return this.querySelectorAll(sel)[0] || null;
-  }
-  getBoundingClientRect() {
-    return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
-  }
-  getClientRects() {
-    return [];
-  }
-  dispatchEvent(e) {
-    if (!e.target) Object.defineProperty(e, 'target', { value: this, configurable: true });
-    const path = [];
-    for (let n = this; n; n = n.parentElement) path.push(n);
-    path.push(globalThis.window);
-    const run = (node, capture) => {
-      for (const l of [...(node.listeners.get(e.type) || [])]) if (l.capture === capture || node === this) l.fn(e);
-    };
-    for (const node of [...path].reverse()) {
-      if (e.__stopped) break;
-      if (node !== this) run(node, true);
-    }
-    if (!e.__stopped) run(this, false);
-    if (e.bubbles !== false) for (const node of path.slice(1)) {
-      if (e.__stopped) break;
-      run(node, false);
-    }
-    return !e.defaultPrevented;
-  }
-  focus() {
-    const before = globalThis.document.activeElement;
-    if (before === this) return;
-    globalThis.document.activeElement = this;
-    // As a browser: blur and focusout on the one losing it, then focus and focusin (blur and focus do not bubble).
-    if (before && before.dispatchEvent) {
-      before.dispatchEvent(evt('blur', { relatedTarget: this, bubbles: false }));
-      before.dispatchEvent(evt('focusout', { relatedTarget: this }));
-    }
-    this.dispatchEvent(evt('focus', { relatedTarget: before, bubbles: false }));
-    this.dispatchEvent(evt('focusin', { relatedTarget: before }));
-  }
-  blur() {
-    if (globalThis.document.activeElement === this) globalThis.document.activeElement = null;
-  }
-  click() {
-    this.dispatchEvent(evt('click', { detail: 0 }));
-  }
-}
-function evt(type, props = {}) {
-  const e = { type, bubbles: true, isTrusted: true, defaultPrevented: false, __stopped: false, ...props };
-  e.preventDefault = () => (e.defaultPrevented = true);
-  e.stopPropagation = () => (e.__stopped = true);
-  return e;
-}
-class FakeWindow extends FakeNode {
-  fire(type, props = {}) {
-    const e = evt(type, props);
-    for (const l of [...(this.listeners.get(type) || [])]) l.fn(e);
-    return e;
-  }
-}
-
-const win = new FakeWindow();
-globalThis.window = win;
-globalThis.Element = FakeElement;
-globalThis.document = {
-  activeElement: null,
-  hidden: false,
-  createElement: (tag) => {
-    const el = new FakeElement(tag);
-    // A video that plays (the page's own flyover, livingPlate.js).
-    if (el.tagName === 'VIDEO') Object.assign(el, { play: () => Promise.resolve(), pause() {}, load() {} });
-    return el;
-  },
-  createElementNS: (ns, tag) => new FakeElement(tag),
-  createTextNode: (t) => new FakeText(t),
-  __listeners: new Map(),
-  addEventListener(type, fn) {
-    if (!this.__listeners.has(type)) this.__listeners.set(type, new Set());
-    this.__listeners.get(type).add(fn);
-  },
-  removeEventListener(type, fn) {
-    this.__listeners.get(type)?.delete(fn);
-  },
-  __fire(type) {
-    for (const fn of [...(this.__listeners.get(type) || [])]) fn({ type });
-  },
-};
-globalThis.Image = class {
-  set src(v) {
-    this._src = v;
-  }
-};
+// ------------------------------------------------------------ a small DOM ---
+// tests/support/v3dom.js, installed once for the file (the panels are built per test) and on the
+// page's own clock: these panels wait in real time (an idle build, one frame, the 120 ms after a
+// press), so the timers and frames are a browser's.
+const dom = installDom({ realTimers: true });
+const win = dom.window;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-if (!('CustomEvent' in globalThis)) globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
-
-/** A key press on the focused element, as a real key or (isTrusted false) as core/input's d-pad sends it. */
-const key = (k, more = {}) => (globalThis.document.activeElement || win).dispatchEvent(evt('keydown', { key: k, code: k, ...more }));
+/** A key on the focused control, as a keyboard or (isTrusted false) a pad's d-pad sends it. */
+const key = dom.key;
+/** An event as a browser hands one to a listener; v3dom dispatches it as given and returns whether the page left it alone. */
+const evt = (type, props = {}) => ({ type, bubbles: true, isTrusted: true, ...props });
+/** The control that has the focus, named the way a player would say it. */
 const active = () => {
-  const a = globalThis.document.activeElement;
+  const a = dom.doc.activeElement;
   return a?.dataset?.key || a?.dataset?.row || a?.dataset?.id || (a?.dataset?.more ? 'more' : '') || a?.getAttribute?.('aria-label') || '';
 };
 
@@ -335,6 +118,22 @@ test('settings: no row grows when selected; Mouse & Aim opens on both sensitivit
   assert.equal(dotSize.hidden, true, 'the dot is off');
   panel.el.querySelector('[data-key="crosshairDot"]').click();
   assert.equal(dotSize.hidden, false, 'Centre dot on: Dot size under it');
+  panel.hide();
+  panel.dispose();
+});
+
+test('settings: a switch under a switch comes and goes as it is flipped, without reopening the page (Team voice brings Open microphone)', opts, async () => {
+  const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
+  const { ctx } = makeCtx({ values: { voice: false } });
+  const panel = createSettingsPanel(ctx, shell);
+  panel.show();
+  panel.openCategory('sound');
+  const open = panel.el.querySelector('[data-key="voiceOpenMic"]');
+  assert.equal(open.hidden, true, 'Team voice is off: Open microphone is not there');
+  panel.el.querySelector('[data-key="voice"]').click();
+  assert.equal(open.hidden, false, 'Team voice on: Open microphone comes in under it at once');
+  panel.el.querySelector('[data-key="voice"]').click();
+  assert.equal(open.hidden, true, 'and goes with it');
   panel.hide();
   panel.dispose();
 });
@@ -439,7 +238,7 @@ test('settings: a slider\'s number is typed: a click on it (or Enter) opens one 
   const digit = key('3');
   const typed = evt('keydown', { key: '3', code: 'Digit3' });
   field.dispatchEvent(typed);
-  assert.equal(typed.__stopped, true, 'a digit typed here never reaches the game (weapon 3)');
+  assert.equal(typed.stopped, true, 'a digit typed here never reaches the game (weapon 3)');
   void digit;
   key('Enter');
   assert.equal(values.sensitivity, 1.3, 'Enter sets the typed value');
@@ -842,6 +641,7 @@ test('controls: while a pad is present, each row shows its fixed pad button befo
   const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
   const { ctx } = controlsCtx(await bindingRows());
   const panel = createControlsPanel(ctx, shell);
+  dom.doc.body.append(panel.el); // on the page: a pad's buttons show while the list is connected
   panel.show();
   const pad = (id) => panel.el.querySelector(`[data-row="${id}"]`).querySelector('.sh-gentle__pad').textContent;
   const list = panel.el.querySelector('.sh-gentle__keylist');
@@ -999,7 +799,7 @@ test('settings: closing the page in the middle of a drag ends it; so do the page
     const { panel, track, values } = await midDrag('volMaster', 'sound');
     const held = values.volMaster;
     globalThis.document.hidden = true;
-    globalThis.document.__fire?.('visibilitychange');
+    dom.doc.fire('visibilitychange');
     globalThis.document.hidden = false;
     await hover(track, 290);
     assert.equal(values.volMaster, held, 'the page hidden mid-drag ends it');
@@ -1162,6 +962,8 @@ test('polish 4 controls: a bound key says confirm and its new cap settles in onc
   const rows = await bindingRows();
   const { ctx, bound } = liveControlsCtx(rows);
   const panel = createControlsPanel(ctx, shell);
+  // On the page: the panel takes the pad's buttons and a repaint only while its root is connected.
+  dom.doc.body.append(panel.el);
   const s = await heard(panel, ctx);
   try {
     panel.show();
@@ -1282,9 +1084,9 @@ test('polish 4 controls: a mouse button bound takes the rest of its press with i
     await mousePress(cap('reload'));
     await sleep(140);
     await mousePress(cap('reload'), { button: 2, then: row('reload') });
-    assert.ok((win.listeners.get('contextmenu') || []).length > 0, 'the guard is up');
+    assert.ok(dom.windowListeners.some((l) => l.type === 'contextmenu'), 'the guard is up');
     panel.hide();
-    for (const type of ['click', 'auxclick', 'contextmenu']) assert.equal((win.listeners.get(type) || []).length, 0, `${type}: no window listener left`);
+    for (const type of ['click', 'auxclick', 'contextmenu']) assert.equal(dom.windowListeners.filter((l) => l.type === type).length, 0, `${type}: no window listener left`);
   } finally {
     s.dispose();
     panel.hide();
