@@ -579,13 +579,6 @@ async function training() {
       return mp4;
     };
     for (const m of marks) encode(pics.filter((p) => p.wall >= m.from && p.wall <= m.to), m.name);
-    for (const p of ['single', 'held', 'right']) {
-      const a = join(out, `old-${p}.mp4`);
-      const b = join(out, `new-${p}.mp4`);
-      if (!existsSync(a) || !existsSync(b)) continue;
-      sideBySide(a, b, join(out, `sbs-${p}.mp4`), p, 'OLD (main)', 'NEW (knife-anim)');
-      sideBySide(a, b, join(out, `sbs-${p}-half.mp4`), `${p} - half speed`, 'OLD (main)', 'NEW (knife-anim)', 0.5);
-    }
     // Contact sheets: ten frames from the start of the first swing that lands (a slash of `single`, a
     // stab of `right`), Old above, New below, each frame stamped with its ms from the swing's start.
     const sheet = (phaseName, kind, file) => {
