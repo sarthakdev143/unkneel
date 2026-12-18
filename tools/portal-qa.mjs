@@ -671,7 +671,7 @@ if (isMain) {
     let liveHold = null;
     try {
       // No swallow: a PLAY that never comes up must fail as this wait, not as a later tap's error.
-      await P.frame.waitForFunction(() => { const b = document.querySelector('[data-id="play"]'); return !!b && !b.disabled; }, null, { timeout: 60000, polling: 250 });
+      await P.frame.waitForFunction(() => { const b = document.querySelector('[data-id="play"]'); return !!b && !b.disabled; }, null, { timeout: waitMs(60000), polling: 250 });
       await P.frame.locator('[data-id="play"]').tap();
       await waitState(P.frame, ['live'], 120000);
       const liveCode = await P.frame.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code);
@@ -965,7 +965,7 @@ if (isMain) {
       const D = await openPortal('D', 'roomCode=ZZZZZ');
       // Home is built when the net opens: wait for PLAY to be there and ready instead of for a fixed time,
       // or a slow runner measures a half-built Home (the button was not in the DOM yet).
-      await D.frame.waitForFunction(() => { const b = document.querySelector('[data-id="play"]'); return !!b && !b.disabled; }, null, { timeout: 60000, polling: 250 }).catch(() => {});
+      await D.frame.waitForFunction(() => { const b = document.querySelector('[data-id="play"]'); return !!b && !b.disabled; }, null, { timeout: waitMs(60000), polling: 250 }).catch(() => {});
       await sleep(600);
       const dState = await state(D.frame);
       // The notice lives 4 s and arrives a beat after Home is up: read it when it arrives, not at a
