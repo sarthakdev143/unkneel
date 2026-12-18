@@ -9124,9 +9124,11 @@ second frame; and not before every contact sheet the preview opened is complete)
 
 - `tools/shot.mjs` (exists; nobody rewrites it) — `node tools/shot.mjs <url> <out.png> [--wait=ms]
   [--waitFor=js] [--eval=js] [--shots=N --interval=ms] [--keys=KeyW,Space] [--click] [--width
-  --height --timeout]`. Prints console output, page errors and failed requests; exit code 1 on
-  an uncaught page error. Software WebGL: 1–5 fps, never judge performance. It also renders
-  `file://` URLs, which is how an SVG plan (recipe P) becomes a PNG you can look at.
+  --height --timeout] [--slow=N]`. Prints console output, page errors and failed requests; exit
+  code 1 on an uncaught page error. Software WebGL: 1–5 fps, never judge performance; on
+  software WebGL --slow (default 3) scales the default --wait/--timeout, while explicit
+  --wait=/--timeout= values are raw. It also renders `file://` URLs, which is how an SVG plan
+  (recipe P) becomes a PNG you can look at.
 - `tools/aimfeel-capture.mjs` (owner `netplay`) — `node tools/aimfeel-capture.mjs [--port=3137] [--out=dir]
   [--measure=N] [--slow=N]`: headed Chrome on its own in-process server (never 3000), a bot match on the test range
   driven through `input.setOverride`: the Longbow scoped in, one round, out, and a KR-7 10-round burst

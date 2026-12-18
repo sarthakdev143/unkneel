@@ -38,9 +38,12 @@ const width = Number(flags.width || 1280);
 const height = Number(flags.height || 720);
 // Software WebGL (a GPU-less runner) spends seconds on a frame; a GPU keeps these figures.
 // --slow N (space or = form) scales the default --wait/--timeout on software only; an explicit
-// --wait or --timeout always wins as written. --interval is a capture cadence and stays raw.
+// --wait=/--timeout= wins as written, raw (not scaled). The space form goes through parseFlags
+// (--wait 1111 parses as bare --wait -> 1 ms), and --wait= falls back to 2500 ms raw; write
+// --wait=<ms> / --timeout=<ms>. --interval is a capture cadence and stays raw.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(args, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const given = (name) => args.some((a) => a === `--${name}` || a.startsWith(`--${name}=`));
 const scaled = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const wait = given('wait') ? Number(flags.wait || 2500) : scaled(2500);

@@ -52,8 +52,9 @@ const out = resolve(arg('out', join(root, 'knife-check')));
 const label = arg('label', 'after');
 mkdirSync(out, { recursive: true });
 // Software WebGL on a CI runner spends seconds on a frame; a GPU keeps these figures. The tool is
-// owner-run and parses no --slow, so scaling keys on UNKNEEL_GL directly (a GPU is unchanged), as
-// reload-check does.
+// owner-run and parses no --slow, so scaling keys on UNKNEEL_GL directly (the same environment
+// test tools/lib/chrome.mjs uses to pick the SwiftShader flags): the SOFTWARE ternaries below
+// multiply the waits x3 and raise the shot timeout (a GPU is unchanged).
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const waitMs = (ms) => (SOFTWARE ? ms * 3 : ms);
 const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
