@@ -6,7 +6,7 @@
 // and its magnification ring's cap sealed the tube).
 //
 //   node tools/scope-check.mjs [--out .shots/scope] [--guns meridian,warden,longbow]
-//                              [--must-see meridian] [--port 3139] [--headed]
+//                              [--must-see meridian] [--port 3139] [--headed] [--slow 3]
 //
 // The dev viewer is served by vite in this process (the production build carries no dev pages), so this
 // needs no built client. The view is pitched down so the bright ground stands behind the scope: then a plate
@@ -48,12 +48,13 @@ const BRIGHT = 0.3;
 const DIFFER = 0.01;
 const VIEW = { width: 1280, height: 720 };
 // A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on one frame; a GPU keeps these figures.
-// ci.yml's scope row passes no --slow, so scaling keys on UNKNEEL_GL directly (as ux-audit / bounty-check do).
+// --slow scales the software budget only (ci.yml: --slow 3), as bounty-check and ux-audit do.
+const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-/** A wait on the page loading or drawing: software doubles it (GPU unchanged). */
-const waitMs = (ms) => (SOFTWARE ? ms * 2 : ms);
+/** A wait on the page loading or drawing: software ×2, then ×SLOW (GPU unchanged). */
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 /** A capture waits on a composited frame, which software WebGL can spend minutes on (240 s, as sibling tools). */
-const SHOT_MS = SOFTWARE ? 240000 : 30000;
+const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 
 // A gun in --must-see must be judgeable here: it has to be among --guns and it has to have a model
 // scope this viewer can photograph. A scope the HUD overlay draws (the Longbow's 8x) stands the rig
