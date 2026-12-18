@@ -21,7 +21,7 @@ import { createRayHit } from './world.js';
 /** @typedef {import('./world.js').CollisionWorld} CollisionWorld */
 
 /** Seconds during which a projectile reports at most one bounce. */
-export const BOUNCE_REPORT_INTERVAL = 0.1;
+const BOUNCE_REPORT_INTERVAL = 0.1;
 
 const _hit = createRayHit();
 
