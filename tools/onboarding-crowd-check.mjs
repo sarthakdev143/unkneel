@@ -22,7 +22,6 @@ import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { MAX_GUIDED_ROOMS } from '../server/roomManager.js';
 import { holdMatchClocks } from './lib/endMatch.mjs';
 import { flag } from './lib/argv.mjs';
-import { PHASE } from '../shared/constants.js';
 
 const PORT = Number(flag(process.argv, 'port', 3161));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
@@ -50,8 +49,9 @@ const BOARD_MS = SOFTWARE ? 10000 * SLOW : 3000;
 const _t = Number(flag(process.argv, 'timeout', 360));
 const TIMEOUT_MS = (Number.isFinite(_t) && _t > 0 ? Math.max(60, _t) : 360) * 1000;
 const TOTAL_MS = SOFTWARE ? Math.max(waitMs(TIMEOUT_MS), PLAYERS * 600000) : TIMEOUT_MS;
-// The tool never tests a time limit: hold every landed match's clock open on the server object this
-// script owns (a guided match is default 10-min TDM and five software boots can outlast it).
+// The tool never tests a time limit or a score limit: hold every landed match's clock and kill limit open
+// on the server object this script owns (a guided match is default 10-min TDM, first to 50 kills, and five
+// software boots can outlast both).
 const HOLD_MS = 60 * 60 * 1000;
 const shotErrors = [];
 /** Evidence, never a verdict: a capture that times out is recorded, not thrown. */
@@ -80,12 +80,14 @@ const seen = [];
 const holdOpen = (room) => {
   const match = room?.match;
   if (!match || match.ended) return null;
-  const end = match.matchEndsAt > 0 ? match.matchEndsAt : match.time + (match.settings?.timeLimit || 0) * 60000;
-  const left = Math.max(0, end - match.time);
-  const held = match.matchEndsAt > 0 || match.phase === PHASE.LIVE;
-  holdMatchClocks(match, HOLD_MS);
+  // Classic (classic.js getWinner) reads settings.scoreLimit live every tick, and settings is this match's
+  // own copy (match.js), so raising it here cannot touch the room's: the bots cannot finish on kills.
   if (match.settings) match.settings.scoreLimit = 1e9;
-  return { left, held };
+  // A match still in its pre-round has matchEndsAt 0 and holdMatchClocks leaves it 0: nothing is held yet,
+  // and a "held open" log would be fabricated (the timeLimit fallback is not the match clock).
+  const left = match.matchEndsAt > 0 ? Math.max(0, match.matchEndsAt - match.time) : null;
+  holdMatchClocks(match, HOLD_MS);
+  return left;
 };
 // A player already checked is frozen (its page stops drawing: five matches drawn at once swamp a 4-thread
 // laptop), and so that it is not removed for idling meanwhile, its seat is kept active from here, through
@@ -95,9 +97,9 @@ const keepAlive = setInterval(() => {
     const room = s.code ? rooms.get(s.code) : null;
     if (!room) continue;
     const held = holdOpen(room);
-    if (s.guided && held?.held && !s.heldLogged) {
+    if (s.guided && held !== null && !s.heldLogged) {
       s.heldLogged = true;
-      console.log(`INFO room ${s.code}: guided match had ${Math.round(held.left / 1000)} s left; held open (clock and score limit)`);
+      console.log(`INFO room ${s.code}: guided match had ${Math.round(held / 1000)} s left; held open (clock and score limit)`);
     }
     const mp = room.match?.players.get(s.conn?.playerId);
     if (mp) mp.lastInputChangeAt = room.match.time;
@@ -145,9 +147,9 @@ try {
     const guided = !!room?.match?.guided;
     seen.push({ page, context, code, guided, conn: me?.conn });
     const held = room ? holdOpen(room) : null;
-    if (guided && held?.held) {
+    if (guided && held !== null) {
       seen[i].heldLogged = true;
-      console.log(`INFO player ${i + 1}: guided match had ${Math.round(held.left / 1000)} s left; held open (clock and score limit)`);
+      console.log(`INFO player ${i + 1}: guided match had ${Math.round(held / 1000)} s left; held open (clock and score limit)`);
     }
     requireGuided(Math.min(i + 1, MAX_GUIDED_ROOMS), `after player ${i + 1} landed`);
     // The scoreboard's foot is drawn by the HUD's own frame update, which a software page stretches;
