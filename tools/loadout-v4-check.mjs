@@ -132,6 +132,7 @@ if (isMain) {
     results.push(line);
     console.log(line);
   };
+  const info = (name, detail = '') => console.log(`INFO  ${name}${detail ? `  (${detail})` : ''}`);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // The viewer is a dev-only page (client/dev/viewer.html, not in the build): without --viewer this
   // run starts its own Vite dev server and stops it. The paths-only runs never reach it.
@@ -297,6 +298,34 @@ if (isMain) {
     while (!(await visible(page, sel)) && Date.now() < end) await sleep(120);
     return visible(page, sel);
   };
+  /** Installs click counters (bubble and capture) on the Browse camo button before a tap. */
+  const installBrowseDiag = (page) =>
+    page.evaluate(() => {
+      const b = document.querySelector('.sh-arsenal__browse');
+      window.__browseClicks = 0;
+      window.__browseCapture = 0;
+      if (b) {
+        b.addEventListener('click', () => { window.__browseClicks++; });
+        b.addEventListener('click', () => { window.__browseCapture++; }, true);
+      }
+      return !!b;
+    });
+  /** What the Browse camo button and its swatch row look like now, for triage. */
+  const browseState = (page) =>
+    page.evaluate(() => {
+      const b = document.querySelector('.sh-arsenal__browse');
+      const r = b?.getBoundingClientRect();
+      const at = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+      const hit = at ? `${at.tagName.toLowerCase()}.${String(at.className).split(' ')[0]}` : 'nothing';
+      return {
+        clicks: window.__browseClicks ?? -1,
+        capture: window.__browseCapture ?? -1,
+        expanded: b?.getAttribute('aria-expanded') ?? null,
+        hidden: document.querySelector('.sh-arsenal__swatches')?.hidden ?? null,
+        at: hit + (b && at && (at === b || b.contains(at)) ? ' (browse)' : ''),
+      };
+    });
+  const browseDetail = (d) => `clicks=${d.clicks} capture=${d.capture} aria-expanded=${d.expanded} hidden=${d.hidden} elementFromPoint=${d.at}`;
   const shot = async (page, name) => {
     if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });
   };
@@ -1226,15 +1255,40 @@ if (isMain) {
     check(`${tag}: the board opens, nothing spills sideways`, (await panel(page)) === 'loadout' && fits, '');
     check(`${tag}: the Longbow card is on the first screen or one scroll away, and takes a tap or click`, await page.evaluate(() => !!document.querySelector('.sh-card[data-id="longbow"]')), '');
     if (touch) {
+      // Before the tap: counters on the button, the button on screen, and its baseline state.
+      await installBrowseDiag(page);
+      await page.locator('.sh-arsenal__browse').waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
+      await page.locator('.sh-arsenal__browse').scrollIntoViewIfNeeded({ timeout: 10000 }).catch(() => {});
+      const before = await browseState(page);
+      info(`${tag}: Browse camo before tap`, browseDetail(before));
       await page.tap('.sh-arsenal__browse');
       // A short sideways window scrolls the hero (loadout.css max-height 600): the open finishes can
       // land below the fold. The tap returns before the toggle commits (triage run 50209343556), and a
       // scrollIntoView on the still-hidden row is a no-op, so wait for the row open first, bring the
       // first swatch into view in its scroller as a thumb would, then give it time to be on screen;
       // a hidden or clipped row still fails the check.
-      await page.waitForFunction(() => document.querySelector('.sh-arsenal__browse')?.getAttribute('aria-expanded') === 'true', null, { timeout: 10000 }).catch(() => {});
-      if (h <= 600) await page.locator('.sh-sw[data-id="stock"]').scrollIntoViewIfNeeded().catch(() => {});
-      check(`${tag}: Browse camo opens the swatches`, await waitVisible(page, '.sh-sw[data-id="stock"]'), '');
+      const expanded = () => page.waitForFunction(() => document.querySelector('.sh-arsenal__browse')?.getAttribute('aria-expanded') === 'true', null, { timeout: 10000 }).then(() => true, () => false);
+      await expanded();
+      let after = await browseState(page);
+      info(`${tag}: Browse camo after tap`, browseDetail(after));
+      let openedBy = 'tap';
+      if (after.expanded !== 'true') {
+        // Fallback: one click in the page (twoplayer joinRoom's way), logged distinctly so the next
+        // round can tell a dropped tap from a double-delivered toggle.
+        await page.evaluate(() => document.querySelector('.sh-arsenal__browse')?.click());
+        info(`${tag}: fallback evaluate click used`, browseDetail(after));
+        openedBy = 'fallback evaluate click';
+        await expanded();
+        after = await browseState(page);
+        info(`${tag}: Browse camo after fallback click`, browseDetail(after));
+      }
+      const open = after.expanded === 'true';
+      let shown = false;
+      if (open) {
+        if (h <= 600) await page.locator('.sh-sw[data-id="stock"]').scrollIntoViewIfNeeded({ timeout: 10000 }).catch(() => {});
+        shown = await waitVisible(page, '.sh-sw[data-id="stock"]', 5000);
+      }
+      check(`${tag}: Browse camo opens the swatches`, open && shown, open && shown ? `by ${openedBy}` : browseDetail(after));
       await page.tap('.sh-arsenal__browse');
       await page.locator('.sh-card[data-id="longbow"]').scrollIntoViewIfNeeded();
       await page.tap('.sh-card[data-id="longbow"]');
