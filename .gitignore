@@ -6,6 +6,9 @@ ci-out/
 *.log
 .playwright-mcp/
 .superpowers/
+.opencode/
+knife-check/
+qa-shots/
 data/
 backups/
 .env
