@@ -20,7 +20,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
 const opt = (name, d) => {
   const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : d;
+  const v = args[i + 1];
+  // A token starting '--' is the next flag, not this one's value (tools/lib/argv.mjs flag()).
+  return i >= 0 && v !== undefined && !v.startsWith('--') ? v : d;
 };
 const OUT = resolve(opt('--out', 'out/reel'));
 const PORT = Number(opt('--port', 4219));

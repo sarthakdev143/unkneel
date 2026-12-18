@@ -22,7 +22,9 @@ import { KENNEY_RECIPES } from './kenney.mjs';
 const args = process.argv.slice(2);
 const opt = (name, d = null) => {
   const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : d;
+  const v = args[i + 1];
+  // A token starting '--' is the next flag, not this one's value (tools/lib/argv.mjs flag()).
+  return i >= 0 && v !== undefined && !v.startsWith('--') ? v : d;
 };
 const OUT = opt('--out') || opt('--sources');
 const GROUP = opt('--group', 'world');

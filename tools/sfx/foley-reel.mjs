@@ -25,7 +25,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
 const opt = (n, d = null) => {
   const i = args.indexOf(n);
-  return i >= 0 ? args[i + 1] : d;
+  const v = args[i + 1];
+  // A token starting '--' is the next flag, not this one's value (tools/lib/argv.mjs flag()).
+  return i >= 0 && v !== undefined && !v.startsWith('--') ? v : d;
 };
 const OUT = opt('--out');
 if (!OUT) {

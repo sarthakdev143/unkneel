@@ -26,7 +26,9 @@ import { SOURCES, PACK_TRACKS, MACLEOD_TRACKS } from './sources.mjs';
 const args = process.argv.slice(2);
 const opt = (name) => {
   const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : null;
+  const v = args[i + 1];
+  // A token starting '--' is the next flag, not this one's value (tools/lib/argv.mjs flag()).
+  return i >= 0 && v !== undefined && !v.startsWith('--') ? v : null;
 };
 const OUT = opt('--out');
 if (!OUT) {

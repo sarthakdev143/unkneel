@@ -38,7 +38,9 @@ const CEILING = 0.75;
 const args = process.argv.slice(2);
 const opt = (name) => {
   const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : null;
+  const v = args[i + 1];
+  // A token starting '--' is the next flag, not this one's value (tools/lib/argv.mjs flag()).
+  return i >= 0 && v !== undefined && !v.startsWith('--') ? v : null;
 };
 const SRC = opt('--sources');
 const ONLY = opt('--only');
