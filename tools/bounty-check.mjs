@@ -100,14 +100,20 @@ function instrument() {
   // frame time, and a software frame takes seconds: a read taken after a still can outlive what it was checking.
   const log = (L.log = []);
   // A pooled row keeps its last text after it expires (`is-free`), so only live rows' words count for the popup.
-  setInterval(() => {
-    const feed = [...document.querySelectorAll('.hud-feed__row:not(.is-free) .hud-feed__box')]
-      .map((b) => [...b.children].map((c) => c.textContent.trim()).filter(Boolean).join(' '))
-      .filter(Boolean);
+  // The feed's words are kept by slot too (the live pool rows in DOM order): a bounty's line can be replaced by
+  // an identical one between two samples (count 1 -> 1), so shown() needs the rows' order, not only their count.
+  const sample = () => {
+    const slots = [...document.querySelectorAll('.hud-feed__row:not(.is-free) .hud-feed__box')]
+      .map((b) => [...b.children].map((c) => c.textContent.trim()).filter(Boolean).join(' '));
+    const feed = slots.filter(Boolean);
     const pop = [...document.querySelectorAll('.hud-poplist__row:not(.is-free)')].map((r) => (r.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | ');
     const last = log[log.length - 1];
-    if (!last || last.feed.join('|') !== feed.join('|') || last.pop !== pop) log.push({ t: Math.round(performance.now()), feed, pop });
-  }, 150);
+    if (!last || last.slots.join('\u0000') !== slots.join('\u0000') || last.pop !== pop) log.push({ t: Math.round(performance.now()), feed, slots, pop });
+  };
+  // A baseline at instrument time, so the first mark() always has a state to compare against (no row counts as new
+  // merely for being up when the sampler starts).
+  sample();
+  setInterval(sample, 150);
 }
 
 /** In the page: the marker's pixels (the frame drawn with it, then without it), its state, the HUD's words. */
@@ -292,7 +298,10 @@ try {
   /**
    * The feed rows and Bounty popups that *appeared* in the page's sampler between `from` and now (a row live
    * before `from` does not count, so a previous still's row cannot pass a later check). The assertion reads this:
-   * a still is taken seconds after the words are on screen on a software renderer.
+   * a still is taken seconds after the words are on screen on a software renderer. A feed row is new when the
+   * sample holds more copies of its words than the one before, or when it is past the rows still up from the
+   * previous sample: the feed is FIFO (old rows expire at the front, new ones append at the end), so a row that
+   * only moved down a slot is the same row, while a row that replaced an identical one is new.
    */
   const shown = (from) => page.evaluate((from) => {
     const log = window.__bc.log;
@@ -300,10 +309,20 @@ try {
     const pops = [];
     const count = (a, s) => a.filter((x) => x === s).length;
     const bounties = (s) => (s.match(/Bounty/g) || []).length;
+    const add = (t) => { if (t && !feed.includes(t)) feed.push(t); };
     for (let i = from; i < log.length; i++) {
-      const prev = i > 0 ? log[i - 1] : { feed: [], pop: '' };
+      const prev = i > 0 ? log[i - 1] : { feed: [], slots: [], pop: '' };
       const now = log[i];
-      for (const r of now.feed) if (count(now.feed, r) > count(prev.feed, r) && !feed.includes(r)) feed.push(r);
+      const before = prev.slots || [];
+      const slots = now.slots || [];
+      for (const r of now.feed) if (count(now.feed, r) > count(prev.feed, r)) add(r);
+      let up = 0;
+      for (let k = Math.min(before.length, slots.length); k > 0 && !up; k--) {
+        let same = true;
+        for (let j = 0; j < k; j++) if (before[before.length - k + j] !== slots[j]) { same = false; break; }
+        if (same) up = k;
+      }
+      for (let s = up; s < slots.length; s++) add(slots[s]);
       if (bounties(now.pop) > bounties(prev.pop) && !pops.includes(now.pop)) pops.push(now.pop);
     }
     return { feed, pops };
