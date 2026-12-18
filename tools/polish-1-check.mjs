@@ -332,14 +332,16 @@ try {
     // spell passes the warn threshold, and idleSeconds ceilings it): the only value guaranteed to
     // sit there until the next rendered frame — under software rendering a frame spans seconds, so
     // later painted seconds jump (15 -> 12 ...), skipping 14 entirely between polls.
-    if (leftMs() > 0) await B.waitForFunction(() => /in 1[45] s/i.test(document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent || ''), null, { timeout: leftMs(), polling: 100 }).catch(() => {});
+    const freshMs = leftMs();
+    if (freshMs > 0) await B.waitForFunction(() => /in 1[45] s/i.test(document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent || ''), null, { timeout: freshMs, polling: 100 }).catch(() => {});
     const secs = (t) => Number((t || '').match(/in (\d+) s/)?.[1] || NaN);
     const first = secs(await B.evaluate(() => document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent.replace(/\s+/g, ' ').trim() || ''));
     // The countdown repaints a frame after its second: wait for a smaller one (a fixed dwell has none to show).
-    if (leftMs() > 0) await B.waitForFunction((n) => {
+    const smallerMs = leftMs();
+    if (smallerMs > 0) await B.waitForFunction((n) => {
       const m = /in (\d+) s/.exec(document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent || '');
       return !!m && Number(m[1]) < n && Number(m[1]) >= 1;
-    }, first, { timeout: leftMs(), polling: 100 }).catch(() => {});
+    }, first, { timeout: smallerMs, polling: 100 }).catch(() => {});
     const later = await B.evaluate(() => document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent.replace(/\s+/g, ' ').trim() || '');
     check('the countdown runs', secs(later) < first && secs(later) >= 1, `${first} s, then ${secs(later)} s`);
     // Back to the match and a key: the warning goes, the server's clock with it. The harness's own
