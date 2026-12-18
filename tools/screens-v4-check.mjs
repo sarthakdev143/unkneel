@@ -196,7 +196,7 @@ try {
       text: (root?.innerText || '').replace(pull, ''),
     };
   });
-  check('Home: nine buttons (PLAY, its mode tag, four tiles, the squad chip, the chip, the gear) and the logo', home.logo && JSON.stringify(home.buttons) === JSON.stringify(['play', 'modes', 'loadout', 'challenges', 'private', 'training', 'squad', 'profile', 'settings']), home.buttons.join(','));
+  check('Home: nine buttons (PLAY, its mode tag, four tiles, the squad chip, the profile chip, the gear) and the logo', home.logo && JSON.stringify(home.buttons) === JSON.stringify(['play', 'modes', 'loadout', 'challenges', 'private', 'training', 'squad', 'profile', 'settings']), home.buttons.join(','));
   check('Home: PLAY is the one filled control', (await fills()) === 1);
   const kicker = /up to 12|\bXP\b|\[Enter\]|\d+ ms|v\d+\.\d/i.exec(home.text);
   check('Home: no kicker, no sentences, no XP outside the pull line, no hints, no ping, no version', !kicker, `${kicker ? `"${kicker[0]}" in ` : ''}${home.text.replace(/\s+/g, ' ').slice(0, 120)}`);
@@ -302,8 +302,10 @@ try {
   // ----------------------------------------------------------- Debrief ---
   await sleep(200);
   check('Debrief: the main button has the focus from the first frame', (await page.evaluate(() => document.activeElement?.classList.contains('sh-post__again'))));
-  // The XP fill lasts DEBRIEF.MIN_FILL_MS at the least (600 ms) and a software page starves the frames: wait for the settle, don't time it.
+  // The XP fill lasts at least 600 ms (DEBRIEF.MIN_FILL_MS, rewardTimeline.js) and a software page starves the frames: wait for the settle, don't time it.
   await page.waitForFunction(() => document.querySelector('.sh-post')?.dataset.phase === 'rest', null, { timeout: waitMs(5000), polling: 250 }).catch(() => {});
+  // A rest with no progress yet (PENDING_MS) can precede a late progress's fill: read phase again a moment later.
+  await sleep(waitMs(250));
   await shot('debrief');
   const debrief = await page.evaluate(() => ({
     outcome: document.querySelector('.sh-post__banner')?.textContent,
