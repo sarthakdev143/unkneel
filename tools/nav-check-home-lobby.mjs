@@ -6,6 +6,9 @@
 //   node tools/nav-check-home-lobby.mjs --boot[=<port>] [--headed] [--chrome=<path to chrome>]
 //   node tools/nav-check-home-lobby.mjs --url=http://localhost:3146 [--headed] [--chrome=<path to chrome>]
 // The old positional form (http://localhost:3146 [--chrome <path>]) keeps working.
+// --slow N (software WebGL only, UNKNEEL_GL=swiftshader): times the waits on the page's drawn state and
+// focus (boot, the net opening, state/focus transitions). ci.yml's navhome row passes no --slow, so software
+// defaults to 3; a GPU is unchanged. The pacing sleeps stay wall-clock (see sleep below). No screenshots.
 // Exits 1 on any failure.
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +16,12 @@ import { chromium } from 'playwright-core';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { parseFlags, flag } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
+
+/** A software WebGL runner: the page answers state/focus reads seconds late, so the waits scale. */
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+/** --slow N, or 3 on software when ci.yml's row passes none (GPU keeps 1; waitMs is a no-op there). */
+const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 
 /**
  * The tool's argv (Tier 5.6: the shared dialect; the positional base and the space-form
@@ -42,10 +51,14 @@ if (isMain) {
   const base = (wantedBase || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3146')).replace(/\/$/, '');
   const browser = await chromium.launch({ executablePath: chrome || chromePath(), headless: !process.argv.includes('--headed'), args: glArgs() });
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  // Playwright's default 30 s actionability/navigation budget is a GPU figure; a software page answers late.
+  page.setDefaultTimeout(waitMs(30000));
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const results = [];
   const check = (name, ok, detail = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+  // Pacing dwell and deliberate holds (after a press, before a read): wall-clock, unscaled. The waits on the
+  // page's drawn state are until/untilFocus, whose timeouts scale on software GL.
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   /** The focused control, named as a player would; a string, so a wait can test it in the page too. */
   const ACTIVE = `(() => {
@@ -55,8 +68,8 @@ if (isMain) {
       return a.dataset.id || a.getAttribute('aria-label')?.split(':')[0] || (label ? label.textContent : '') || a.textContent.trim() || a.className;
     })()`;
   const active = () => page.evaluate(ACTIVE);
-  /** A page condition; false on timeout, so the check still records the actual value, as before. */
-  const until = (expr, timeout = 20000) => page.waitForFunction(expr, null, { timeout }).then(() => true, () => false);
+  /** A page condition; false on timeout (scaled on software GL), so the check still records the actual value. */
+  const until = (expr, timeout = 20000) => page.waitForFunction(expr, null, { timeout: waitMs(timeout) }).then(() => true, () => false);
   const untilFocus = (want, timeout = 10000) => until(`${ACTIVE} === ${JSON.stringify(want)}`, timeout);
   const press = async (k) => {
     await page.keyboard.press(k);
@@ -76,10 +89,10 @@ if (isMain) {
   const state = () => page.evaluate(() => window.__unkneel?.ctx?.app?.getState?.());
   const dialog = (name) => page.evaluate((n) => !!document.querySelector(`.sh-modal--${n}`), name);
 
-  await page.goto(`${base}/?mute=1`);
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
-  await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
-  await page.waitForFunction(() => document.querySelector('[data-id="play"]')?.disabled === false, null, { timeout: 10000 });
+  await page.goto(`${base}/?mute=1`, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(120000) });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: waitMs(60000) });
+  await page.waitForFunction(() => document.querySelector('[data-id="play"]')?.disabled === false, null, { timeout: waitMs(10000) });
   await sleep(600);
   await focus('[data-id="play"]');
 
@@ -145,7 +158,7 @@ if (isMain) {
   await sleep(300);
   await focus('.sh-room__create');
   await page.keyboard.down('Enter');
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'lobby', null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'lobby', null, { timeout: waitMs(30000) });
   await sleep(900);
   check('Lobby: the room opens on START MATCH', await untilFocus('Start match', 30000), await active());
   for (let i = 0; i < 4; i++) {
