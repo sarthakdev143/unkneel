@@ -1,4 +1,4 @@
-import { clamp, lerp } from '../../../shared/math.js';
+import { clamp } from '../../../shared/math.js';
 // Small shared helpers of the environment module: cooperative time slicing,
 // deterministic random numbers and colour conversion. No three.js, no DOM.
 
@@ -156,7 +156,7 @@ export function createRng(seed) {
 }
 
 /** sRGB channel 0..1 -> linear. */
-export function srgbToLinear(c) {
+function srgbToLinear(c) {
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
@@ -183,7 +183,6 @@ export function scaleHex(hex, k) {
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 
-export { clamp, lerp };
 export const smoothstep = (a, b, x) => {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);

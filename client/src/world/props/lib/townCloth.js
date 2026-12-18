@@ -13,7 +13,7 @@ export const CLOTH_TINT = Object.freeze({
   tan: 0xa8946a,
 });
 /** Undyed cotton between the coloured stripes. */
-export const CLOTH_CREAM = 0xcfc5aa;
+const CLOTH_CREAM = 0xcfc5aa;
 
 /** @param {ReturnType<import('../toolkit.js').createPropKit>} kit */
 export function clothSlots(kit) {

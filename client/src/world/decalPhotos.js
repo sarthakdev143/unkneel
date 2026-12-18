@@ -4,7 +4,7 @@
 // in place of a painted cell; the files are fetched only by a build that uses the kind.
 
 /** Photo kind -> the URL of each of its photos (Vite hashes and emits the files; Node gets file URLs). */
-export const DECAL_PHOTOS = Object.freeze({
+const DECAL_PHOTOS = Object.freeze({
   photo_streaks: [
     new URL('./kits/cordon/decal-photo_streaks-0.webp', import.meta.url).href,
     new URL('./kits/cordon/decal-photo_streaks-1.webp', import.meta.url).href,
@@ -43,7 +43,7 @@ export async function loadDecalPhotos(kinds, report) {
 }
 
 /** The decoded photo `variant` of a kind, or null (not loaded, or failed). */
-export function decalPhoto(kind, variant) {
+function decalPhoto(kind, variant) {
   const list = DECAL_PHOTOS[kind];
   return list ? images.get(list[variant % list.length]) || null : null;
 }

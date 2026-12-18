@@ -77,7 +77,7 @@ export function louvre(kit, slot, x, y, w, h, o = {}) {
 }
 
 /** Hex bolt head standing on the face plane. */
-export function bolt(kit, slot, x, y, o = {}) {
+function bolt(kit, slot, x, y, o = {}) {
   const r = o.r ?? 0.011;
   kit.cylinder(slot, [x, y, o.z || 0], r, o.h ?? r * 0.7, { axis: 'z', segs: o.segs ?? 5, caps: 'top', color: o.color ?? 0x8f8f8f, occlude: false });
 }

@@ -38,6 +38,10 @@ const DIRS = (() => {
  */
 
 /**
+ * The shading work as a generator that yields every 32 vertices (a few rays
+ * each against every nearby part: well under a millisecond even before the JIT
+ * has warmed up), so a time-sliced build can spread a large model over as many
+ * slices as it needs.
  * @param {Array<{mesh: import('../../meshBuilder.js').MeshBuilder, prim: Int32Array, shade: boolean}>} parts
  * @param {Occluder[]} occluders
  * @param {object} opts
@@ -49,17 +53,6 @@ const DIRS = (() => {
  * @param {number} opts.mottle    amplitude of the tone noise
  * @param {number} opts.seed
  * @param {boolean} opts.onGround whether y = 0 is a floor the prop stands on
- */
-export function shadeProp(parts, occluders, opts) {
-  const steps = shadePropSteps(parts, occluders, opts);
-  while (!steps.next().done);
-}
-
-/**
- * The same work as a generator that yields every 32 vertices (a few rays each
- * against every nearby part: well under a millisecond even before the JIT has
- * warmed up), so a time-sliced build can spread a large model over as many
- * slices as it needs.
  */
 export function* shadePropSteps(parts, occluders, opts) {
   const R = opts.radius;

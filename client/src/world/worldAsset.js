@@ -29,7 +29,7 @@ export const ASSET_WAIT_MS = 1500;
 // ---------------------------------------------------------------- mesher ---
 
 /** A mesher chunk that could not be fetched is asked for once more after this long. */
-export const MESHER_RETRY_MS = 400;
+const MESHER_RETRY_MS = 400;
 
 /**
  * The mesher chunk (staticWorld.js: with the build-time assets a browser never needs it), asked for
@@ -100,7 +100,7 @@ export function readManifest(doc = /** @type {any} */ (globalThis).document) {
 }
 
 /** `?worldbake=0` forces the code path (a dev switch, and the reference of the screenshot check). */
-export function assetsDisabled(search = /** @type {any} */ (globalThis).location?.search) {
+function assetsDisabled(search = /** @type {any} */ (globalThis).location?.search) {
   try {
     return new URLSearchParams(search || '').get('worldbake') === '0';
   } catch {
