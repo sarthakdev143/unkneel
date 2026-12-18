@@ -113,6 +113,25 @@ const AUDIT = () => {
     return null;
   };
   const label = (el) => el.dataset?.id || [...el.classList].slice(0, 2).join('.') || el.tagName;
+  /** The part of an ink rect the player can actually see: cut by every clipping ancestor's box.
+      Unlike the clipped check below this counts a scrollport (auto/scroll) as clipping too, and cuts
+      both axes: a card the dialog body scrolls half out of view paints nothing past the body's edge,
+      so its ink cannot overlap the foot that sits outside the body. null when none of it shows. */
+  const visibleInk = (el, r) => {
+    let box = r;
+    for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+      const ns = getComputedStyle(n);
+      if (ns.overflowX === 'visible' && ns.overflowY === 'visible') continue;
+      const nr = n.getBoundingClientRect();
+      const left = Math.max(box.left, nr.left);
+      const top = Math.max(box.top, nr.top);
+      const right = Math.min(box.right, nr.right);
+      const bottom = Math.min(box.bottom, nr.bottom);
+      if (right - left < 0.5 || bottom - top < 0.5) return null;
+      box = { left, top, right, bottom };
+    }
+    return box;
+  };
   const LAYOUT = new Set(['width', 'height', 'top', 'left', 'right', 'bottom', 'inset', 'margin', 'margin-top',
     'margin-left', 'margin-right', 'margin-bottom', 'padding', 'padding-top', 'padding-left', 'padding-right',
     'padding-bottom', 'font-size', 'letter-spacing', 'line-height', 'border-width', 'flex', 'flex-basis',
@@ -169,7 +188,7 @@ const AUDIT = () => {
       if (cut) out.clipped.push({ what: label(el), by: cut, text: text.slice(0, 24) });
     }
     const transient = !!el.closest('.sh-toasts, .sh-idle');
-    texts.push({ el, r: ink, what: label(el), text: text.slice(0, 24), transient });
+    texts.push({ el, r: visibleInk(el, ink), what: label(el), text: text.slice(0, 24), transient });
     const size = Number.parseFloat(s.fontSize);
     out.sizes[Math.round(size)] = (out.sizes[Math.round(size)] || 0) + 1;
     const fg = parse(s.color);
@@ -189,12 +208,13 @@ const AUDIT = () => {
     if (r.width < 44 || r.height < 44) out.targets.push({ what: label(el), w: Math.round(r.width), h: Math.round(r.height) });
   }
   out.scroll = { w: document.documentElement.scrollWidth, vw, h: document.documentElement.scrollHeight, vh };
-  // Two labels drawn over each other: one of them cannot be read.
+  // Two labels drawn over each other: one of them cannot be read. Only the ink each one actually
+  // shows counts, so a label cut short by its scrollport is not blamed for what the clip hides.
   for (let i = 0; i < texts.length; i++) {
     for (let j = i + 1; j < texts.length; j++) {
       const a = texts[i];
       const b = texts[j];
-      if (a.transient || b.transient || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      if (!a.r || !b.r || a.transient || b.transient || a.el.contains(b.el) || b.el.contains(a.el)) continue;
       const ox = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
       const oy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
       if (ox > 4 && oy > 4) out.collide.push({ a: `${a.what} "${a.text}"`, b: `${b.what} "${b.text}"`, ox: Math.round(ox), oy: Math.round(oy) });
