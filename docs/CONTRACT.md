@@ -7663,7 +7663,9 @@ setCamo(id)          // the peace-time kit finish (camo id); the preview stage's
   a pool soldier only for one that is a corpse now or the victim, and spares made in the pool during the death's beat
   (`REPLAY_STATE` `lead`: `spares` of them, at least two, one a frame, the pool kept full while the lead is up - the
   live roster may take one out of it - and its `wait` gets the promise of the last, which settles only when the pool
-  really holds them), so the cut builds no soldier. The guns the replay will draw are made and compiled in the same
+  really holds them), so the cut builds no soldier; when the pool is empty at the cut the roster borrows a live soldier
+  the replay does not draw (restored to its owner at the end), and if none is free that body is left out of the replay.
+  The guns the replay will draw are made and compiled in the same
   lead: the third-person model of every (weapon, camo) pair it names (`weapons` / `camos`), and the equipment a soldier's
   hands may draw in it (the knife, the grenades, a revolver's speed loader), compiled in the world where they are drawn,
   so that no program links on a frame of the replay; the models are dropped once they are compiled (their geometry and

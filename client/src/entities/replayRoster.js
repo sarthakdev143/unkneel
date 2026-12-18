@@ -1,9 +1,11 @@
 // The killcam's roster (CONTRACT 9.9, 7.5 "Killcam"), a chunk ctx.characters loads with an online match:
 // a second RemotePlayers drawing the replay's views (game.getReplayViews) with the live soldiers borrowed
 // by id, so the cut builds no soldier; a pool soldier only for one that is a corpse now (or the victim,
-// you), two spares made during the death's beat. While it plays the live roster is suspended (nothing
-// poses or updates it, its handlers find no borrowed soldier); at the end every body goes back to its
-// owner, the rest to the pool. The replay's events reach the replay's bodies: a body it drew that its `kill` takes
+// you), spares made during the death's beat. If the pool is empty at the cut, a live soldier the replay
+// does not draw stands in, and a body with none is left out: the cut never builds one. While it plays the
+// live roster is suspended (nothing poses or updates it, its handlers find no borrowed soldier); at the end
+// every body goes back to its owner, the rest to the pool. The replay's events reach the replay's bodies:
+// a body it drew that its `kill` takes
 // falls as a corpse of the replay's own (Play of the Match's multi-kill, a killer's earlier kill in a killcam), never
 // one of the live match's; at the end the bodies stand again for their owners.
 // What it needs comes from entities/index.js (no static import of the entities chunk).
@@ -25,14 +27,14 @@ const HANDS = Object.freeze(['knife', 'frag', 'flash', 'smoke', 'speedloader_44'
  * @param {(env: any) => any} [d.createCorpses] the corpses' module (its falls), for the replay's own
  */
 export function createReplayRoster({ ctx, env, players, pool, createRemotePlayers, createSoldier, knifeFlinch, createCorpses = null }) {
-  /** @type {Map<number, any>} */
+  /** @type {Map<number, { soldier: any, owner: number }>} what each replay body was borrowed from: its live entry's id. */
   const lent = new Map();
   let active = false;
   /** How many soldiers the pool should hold for this replay (REPLAY_STATE `lead`'s `spares`), and its promise. */
   let warmWant = 0;
   let warmDone = null;
-  /** Whether a soldier had to be built inside a replay (said out loud, never silently). */
-  let builtHere = false;
+  /** This frame's body for each view that needs one: the live entry it is borrowed from, or null for a pooled spare. */
+  let plan = new Map();
   /** The replay's corpses: a borrowed body goes back to its owner at the end (the end restores it), a pooled one to the pool. */
   const lentSoldiers = new Set();
   const corpses = createCorpses
@@ -49,31 +51,85 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
     ...env,
     pool: {
       acquire(team, weaponId, lod, id) {
-        const soldier = lend(id);
-        if (!soldier) {
-          // The pool is empty: a soldier would be built here, inside the replay (the contract's promise
-          // is that the cut builds none). Said out loud, never silently.
-          if (warmWant > 0 && pool.size() === 0 && !builtHere) {
-            builtHere = true;
-            ctx.debug?.reportError?.('characters', new Error('the replay built a soldier: the pool was empty at the cut'));
-          }
-          return pool.acquire(team, weaponId, lod);
+        /** @type {number | null | undefined} */
+        let owner;
+        let soldier;
+        if (plan.has(id)) {
+          // Only a body `replayViews` promised this frame reaches here: a live entry's soldier, or a pool spare (never built).
+          owner = plan.get(id);
+          soldier = owner === null ? pool.acquire(team, weaponId, lod) : lend(owner);
+        } else {
+          // Nothing was warmed for this replay (no lead): its own live soldier, else the pool as before.
+          if (players.get(id)?.soldier) owner = id;
+          soldier = owner !== undefined ? lend(owner) : pool.acquire(team, weaponId, lod);
         }
-        lent.set(id, soldier);
+        if (owner !== undefined) lent.set(id, { soldier, owner });
         soldier.setTeam(team);
         soldier.setLod(lod);
         soldier.animator.setWeapon(weaponId || '');
         return soldier;
       },
       release(soldier, id) {
-        if (lent.get(id) === soldier) {
+        const b = lent.get(id);
+        if (b && b.soldier === soldier) {
           lent.delete(id);
-          if (!restore(id, soldier)) pool.release(soldier);
+          if (!restore(b.owner, soldier)) pool.release(soldier);
         } else pool.release(soldier);
       },
     },
-  }, { views: () => ctx.game?.getReplayViews?.() || [], tags: false });
+  }, { views: () => replayViews(), tags: false });
   const soldierOf = (id) => roster.get(id)?.soldier || null;
+
+  /**
+   * The replay's views this frame, with a body planned for each that needs one: borrowed from its own live
+   * entry, else a pooled spare, else a live soldier the replay does not draw; a body with none of those is
+   * left out (the cut builds no soldier). Bodies an earlier frame already made keep their entry.
+   * @returns {any[]}
+   */
+  function replayViews() {
+    const raw = ctx.game?.getReplayViews?.() || [];
+    if (warmWant === 0) {
+      plan = new Map();
+      return raw;
+    }
+    const own = new Set();
+    for (let i = 0; i < raw.length; i++) {
+      const v = raw[i];
+      if (v.alive && !roster.get(v.id)?.soldier && players.get(v.id)?.soldier) own.add(v.id);
+    }
+    const next = new Map();
+    const taken = new Set();
+    let free = pool.size();
+    const out = [];
+    for (let i = 0; i < raw.length; i++) {
+      const v = raw[i];
+      if (!v.alive || roster.get(v.id)?.soldier) {
+        out.push(v);
+        continue;
+      }
+      if (own.has(v.id)) {
+        next.set(v.id, v.id);
+        taken.add(v.id);
+      } else if (free > 0) {
+        free--;
+        next.set(v.id, null);
+      } else {
+        let spare = -1;
+        for (const e of players.list) {
+          if (e.soldier && !taken.has(e.id) && !own.has(e.id)) {
+            spare = e.id;
+            break;
+          }
+        }
+        if (spare < 0) continue;
+        taken.add(spare);
+        next.set(v.id, spare);
+      }
+      out.push(v);
+    }
+    plan = next;
+    return out;
+  }
 
   /** `id`'s living soldier from the live roster (its entry poses nothing until it is back), else null. */
   function lend(id) {
@@ -122,10 +178,10 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
     // The replay's corpses first (a borrowed one stands again below, for its owner).
     corpses?.clear();
     roster.clear();
-    for (const [id, soldier] of lent) {
-      soldier.setHighlight?.(0, 0, 0, 0, 0);
-      soldier.animator.reset();
-      if (!restore(id, soldier)) pool.release(soldier);
+    for (const [, b] of lent) {
+      b.soldier.setHighlight?.(0, 0, 0, 0, 0);
+      b.soldier.animator.reset();
+      if (!restore(b.owner, b.soldier)) pool.release(b.soldier);
     }
     lent.clear();
     lentSoldiers.clear();
@@ -136,7 +192,7 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
     if (!corpses || p.held) return;
     const soldier = roster.take(p.victimId);
     if (!soldier) return;
-    if (lent.get(p.victimId) === soldier) lentSoldiers.add(soldier);
+    if (lent.get(p.victimId)?.soldier === soldier) lentSoldiers.add(soldier);
     soldier.object.visible = true;
     corpses.add(soldier, p.dx || 0, p.dz || 0, !!p.headshot);
   }
@@ -197,7 +253,6 @@ export function createReplayRoster({ ctx, env, players, pool, createRemotePlayer
       if (p.phase === 'lead') {
         // Spares for whoever the replay may draw without a live body (a corpse now, gone, the victim).
         warmWant = Math.max(2, Math.min(8, p.spares | 0));
-        builtHere = false;
         // A lead that replaces another: the old promise settles (its beat is over).
         if (warmDone) {
           warmDone();

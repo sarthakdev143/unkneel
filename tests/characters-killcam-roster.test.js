@@ -270,3 +270,46 @@ test('the cut builds no soldier: the replay takes its bodies from the pool', asy
   assert.ok(t.characters._dev.replaySoldier(YOU), 'the victim is drawn');
   assert.deepEqual(t.errors, [], 'and nothing was reported');
 });
+
+test('the cut finds the pool empty: a live soldier the replay does not draw stands in, nothing is built, nothing is reported', async () => {
+  const t = await setup();
+  t.frame(2);
+  const live4 = t.characters._dev.liveSoldier(4);
+  // The lead arrives with no frame to spare before the cut (a stalled client): the pool holds no spare.
+  t.events.emit(EV.REPLAY_STATE, { active: false, phase: 'lead', kind: 'killcam', subjectId: 4, victimId: YOU, label: 'killed', shot: 0, shots: 1, reason: '', weapons: [], camos: [], team: 0, spares: 2 });
+  const before = t.characters._dev.poolStats();
+  assert.equal(before.size, 0, 'the pool is empty at the cut');
+  start(t, [view(2, { x: 20 }), view(6, { x: 30 }), view(YOU, { x: 40, enemy: true })]);
+  t.frame(2);
+  assert.equal(t.characters._dev.poolStats().created, before.created, 'no soldier was built inside the replay');
+  assert.equal(t.characters._dev.replaySoldier(YOU), live4, 'the victim borrows the live body the replay does not draw');
+  assert.equal(at(t.scene, 40).length, 1, 'the victim is drawn');
+  assert.equal(at(t.scene, 8).length, 0, 'and its owner is hidden');
+  assert.deepEqual(t.errors, [], 'nothing was reported');
+  stop(t);
+  t.frame(2);
+  assert.equal(t.characters._dev.liveSoldier(4), live4, 'the borrowed body goes back to its owner');
+  assert.equal(at(t.scene, 8).length, 1, 'posed live again');
+  assert.deepEqual(t.errors, []);
+});
+
+test('the cut finds the pool empty and every live body in the cast: the body with none is left out, never built', async () => {
+  const t = await setup();
+  t.frame(2);
+  t.events.emit(EV.REPLAY_STATE, { active: false, phase: 'lead', kind: 'killcam', subjectId: 2, victimId: YOU, label: 'killed', shot: 0, shots: 1, reason: '', weapons: [], camos: [], team: 0, spares: 2 });
+  const before = t.characters._dev.poolStats();
+  assert.equal(before.size, 0, 'the pool is empty at the cut');
+  start(t, [view(2, { x: 20 }), view(4, { x: 24 }), view(6, { x: 30 }), view(YOU, { x: 40, enemy: true })]);
+  t.frame(2);
+  assert.equal(t.characters._dev.poolStats().created, before.created, 'no soldier was built inside the replay');
+  assert.equal(t.characters._dev.replaySoldier(YOU), null, 'the victim has no body to give: left out');
+  assert.equal(at(t.scene, 40).length, 0, 'not drawn');
+  assert.equal(at(t.scene, 20).length, 1, 'the borrowed bodies are drawn');
+  assert.equal(at(t.scene, 30).length, 1);
+  assert.deepEqual(t.errors, [], 'nothing was reported');
+  stop(t);
+  t.frame(2);
+  assert.equal(at(t.scene, 4).length, 1, 'every live body is back at its place');
+  assert.equal(at(t.scene, 20).length, 0);
+  assert.deepEqual(t.errors, []);
+});
