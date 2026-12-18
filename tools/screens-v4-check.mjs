@@ -304,7 +304,7 @@ try {
   check('Debrief: the main button has the focus from the first frame', (await page.evaluate(() => document.activeElement?.classList.contains('sh-post__again'))));
   // The XP fill lasts at least 600 ms (DEBRIEF.MIN_FILL_MS, rewardTimeline.js) unless skipped (reduced motion / viewer seek finishes at once), and a software page starves the frames: wait for the settle, don't time it.
   await page.waitForFunction(() => document.querySelector('.sh-post')?.dataset.phase === 'rest', null, { timeout: waitMs(5000), polling: 250 }).catch(() => {});
-  // dataset.phase is the only terminal signal: the read below is taken immediately as the settled-now read. A late fill landing after it is the known residual (progress normally lands in ms; only a >3 s DB stall could flip it).
+  // dataset.phase is the only terminal signal: the read below is the settled-now read, taken immediately after rest (a re-poll shorter than MIN_FILL_MS could not catch a second rest anyway). A fill landing after it flips the phase to 'xp', which the assert below reports in its detail; a rest that was only transient is indistinguishable by design.
   await shot('debrief');
   const debrief = await page.evaluate(() => ({
     outcome: document.querySelector('.sh-post__banner')?.textContent,
