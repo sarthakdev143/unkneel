@@ -64,7 +64,8 @@ and the v3 SDK script itself:
   runs CrazyGames' own script (v3.8.0, `local` environment), which took every call without complaint.
   The run holds its own match open while it measures in it (the clock pushed away, the forfeit grace held),
   so a match that ends under the tool cannot end the tool's own measurements; the end of the match is still
-  told by the clock.
+  told by the clock. The Poki leg is `node tools/portal-qa.mjs --portal poki --headless --shots ci-out`:
+  a touch-driven run asserting the gameplay latch from the mock SDK log; the CrazyGames leg is unchanged.
 
 ### Known CrazyGames gaps
 

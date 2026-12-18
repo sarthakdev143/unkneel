@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (both), navhome, navsettings, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (both), navhome, navsettings, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -88,6 +88,9 @@ jobs:
           - check: portal-qa
             group: portal-qa
             run: node tools/portal-qa.mjs --headless --timing-info --shots ci-out
+          - check: portal-qa-poki
+            group: portal-qa
+            run: node tools/portal-qa.mjs --portal poki --headless --shots ci-out
           # --slow 3: software-GL frames cost seconds; the controls card's live frames and the sleeps feeding
           # the strict clipped samples scale there only.
           - check: firstmin
