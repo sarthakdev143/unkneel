@@ -303,7 +303,7 @@ try {
     const first = secs(await B.evaluate(() => document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent.replace(/\s+/g, ' ').trim() || ''));
     // The countdown repaints a frame after its second: wait for a smaller one (a fixed dwell has none to show).
     await B.waitForFunction((n) => {
-      const m = /in (\d+) s/.exec(document.querySelector('.sh-idle.is-on')?.textContent || '');
+      const m = /in (\d+) s/.exec(document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent || '');
       return !!m && Number(m[1]) < n && Number(m[1]) >= 1;
     }, first, { timeout: waitMs(5000), polling: 100 }).catch(() => {});
     const later = await B.evaluate(() => document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent.replace(/\s+/g, ' ').trim() || '');
