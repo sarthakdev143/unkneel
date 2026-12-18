@@ -86,6 +86,7 @@ const quality = arg('quality', 'low');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const { ZONE, SPAWN_SWAP_MS, RESPAWN_HOLD_MAX, BUTTON } = await import('../shared/constants.js');
+const { S2C } = await import('../shared/protocol.js');
 const { WEAPONS } = await import('../shared/weapons.js');
 const { swapBlendVerdict } = await import('./swapVerdict.mjs');
 const { applyDamage } = await import('../server/combat.js');
@@ -431,13 +432,31 @@ try {
   // input override, before the shot — a click on the unlocked playfield only captures the mouse, no shot.
   await takePointer();
   const shotsBefore = human.shots;
+  // A software frame advances the predicted sim at most 5 ticks (MAX_STEPS_PER_FRAME): the Longbow's
+  // 0.46 s draw takes ~7 s of wall while the server's 5 s window counts wall time, so the window is
+  // gone before the draw clears. Wait out the draw in the prediction, then open the server window
+  // afresh and tell the client (whose own countdown ran out): chip, prediction and server agree.
+  const waitDrawClear = () => waitPage(() => {
+    const s = window.__unkneel.ctx.game.getLocalState();
+    return !!s && s.switchTimer <= 0;
+  }, waitMs(8000)).catch(() => false);
+  const extendSwap = async () => {
+    human.swapUntil = match.time + SPAWN_SWAP_MS;
+    human.room?.conn?.sendMsg(S2C.SPAWN_SWAP, { ms: SPAWN_SWAP_MS });
+    await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(1000)).catch(() => {});
+  };
   if (headlessOverride) {
     // The override's buttons=0 must be sampled by a rendered frame before FIRE, or the spawn's first cmd
     // carries FIRE into prevButtons = BUTTON_MASK and never registers as an edge.
     await page.evaluate(() => (window.__hl.ov.buttons = 0));
     const frameMs = await zeroButtonsFrame();
+    let drawClear = true;
+    if (SOFTWARE) {
+      drawClear = !!(await waitDrawClear());
+      await extendSwap();
+    }
     const windowOpen = await windowOpenBeforeShot();
-    if (windowOpen && frameMs && swapLeftMs() > frameMs) {
+    if (windowOpen && drawClear && frameMs && swapLeftMs() > frameMs) {
       await page.evaluate((b) => (window.__hl.ov.buttons = b), BUTTON.FIRE);
       await waitFor(() => human.shots > shotsBefore, Math.min(Math.max(waitMs(2000), 2 * frameMs), Math.max(20, swapLeftMs() - frameMs)), 20);
       await page.evaluate(() => (window.__hl.ov.buttons = 0));
@@ -450,8 +469,14 @@ try {
     // the server counts the shot, inside what is left of the swap window and its measured frame period.
     await settleLock();
     let frameMs = await zeroButtonsFrame();
+    let drawClear = true;
+    if (SOFTWARE) {
+      drawClear = !!(await waitDrawClear());
+      await extendSwap();
+    }
     let windowOpen = await windowOpenBeforeShot();
-    while (windowOpen && frameMs && human.shots === shotsBefore && swapLeftMs() > frameMs) {
+    while (windowOpen && drawClear && frameMs && human.shots === shotsBefore && swapLeftMs() > frameMs) {
+      await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
       await page.mouse.down();
       const waitShot = Math.min(Math.max(waitMs(500), 2 * frameMs), Math.max(20, swapLeftMs() - frameMs));
       await waitFor(() => human.shots > shotsBefore, waitShot, 20);
