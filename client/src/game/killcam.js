@@ -791,8 +791,11 @@ export function createKillcam(g) {
     potm.reset();
   });
   on(EV.ROOM_LEFT, () => end('abort'));
-  // A new match: its moments are its own.
-  on(EV.MATCH_INCOMING, () => potm.reset());
+  // A new match: its moments are its own, and the last match's pick verdict goes with it.
+  on(EV.MATCH_INCOMING, () => {
+    potm.reset();
+    hud.pickedReason = '';
+  });
 
   const api = {
     recorder: rec,

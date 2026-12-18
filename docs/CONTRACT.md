@@ -6418,7 +6418,8 @@ getReplay() -> object | null              // the killcam while it plays (7.5), P
                                           // reason: ''|'world'|'self'|'frag'|'kill'|'missing'|'panel'|'skip'|'done'|'loadout'|'spawn'|'abort'|'late'|'flush'|'finale'
                                           // (why no clip was made: replayClip.js's 'world'/'self'/'frag'/'kill'/'missing', or 'panel'; why it ended: `end`'s reasons, and
                                           // 'finale' on the outcome moment; '' when there is none), pickedReason: 'potm'|'incomplete'|'mismatch'|'none'|'missing'|'' (the
-                                          // Play of the Match pick's verdict, kept when startFinale or a decline overwrites reason),
+                                          // Play of the Match pick's verdict, kept when startFinale or a decline overwrites reason; held through that
+                                          // match's end and Debrief, cleared when the next match starts (`MATCH_INCOMING`)),
                                           // words: string[] (Play of the Match: what the moment was, potm.js momentWords), outro (its fade to black) }; null otherwise
 getReplayViews() -> RemotePlayerView[]    // the killcam's views of everyone but its subject (characters' replay roster); empty when none plays
 getViewSubject() -> { id, view, state, team, camo } | null   // whose hands the viewmodel draws while the killcam plays (its eye as a LocalView, its ghost PlayerState)

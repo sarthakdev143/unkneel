@@ -349,6 +349,14 @@ test('none to play: a late joiner plays no replay but gets the outcome moment; a
   assert.equal(late.seen.length, 0, 'no replay was played');
   for (let i = 0; i < 60 * 4; i++) late.kc.update(1 / 60);
   assert.equal(late.ends.length, 1, 'MATCH_END came once');
+  // The next match starts clean: the old verdict is gone, and stays gone until that match's own end.
+  late.events.emit(EV.MATCH_INCOMING, { match: {} });
+  assert.equal(late.kc.hud.pickedReason, '', 'cleared when the next match starts');
+  const next = match();
+  for (const snap of next.snaps) late.kc.record(snap);
+  assert.equal(late.kc.hud.pickedReason, '', 'still clear through the next match, until its matchEnd');
+  assert.equal(late.kc.matchEnd(next.result, () => late.events.emit(EV.MATCH_END, {}), 'victory'), true);
+  assert.equal(late.kc.hud.pickedReason, 'potm', 'its own end sets its own verdict');
   const paused = stub({ panel: 'pause' });
   const n = match();
   for (const snap of n.snaps) paused.kc.record(snap);
