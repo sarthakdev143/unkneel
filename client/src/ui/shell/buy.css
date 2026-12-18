@@ -264,4 +264,11 @@
   .sh-buy__list--tactical {
     grid-template-columns: repeat(2, minmax(calc(44 * var(--u)), 1fr));
   }
+  /* The secondary full-price line ("Full price 2900 Scrap", 79.94 px) does not fit a phone card's
+     24-47 px content box and is nowrap, so it crossed the card edge onto its neighbour: hide it
+     here. The live cost line still names the price of an unowned item; on a swap or CARRIED row
+     the full price is a phone-only loss. */
+  .sh-buy__price {
+    display: none;
+  }
 }

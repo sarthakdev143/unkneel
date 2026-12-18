@@ -311,6 +311,7 @@ test('the card foot keeps its price lines on one line and they fit the narrowest
   const priceDecls = ruleDecls(buyCss, '.sh-buy__price');
   assert.equal(priceDecls.get('font-size'), 'var(--bl-size-label)', 'the full price is at the label size');
   assert.equal(priceDecls.get('font-stretch'), 'var(--bl-width-num)', 'and the condensed numeral width');
+  assert.equal(priceDecls.get('display'), undefined, 'the desktop board still shows the full price line');
 
   const root = ruleDecls(tokensCss, ':root');
   assert.equal(root.get('--bl-width-num'), '62%', 'figures are 62% wide');
@@ -371,6 +372,9 @@ test('on a phone the sections stack and every card keeps a 44 px thumb target', 
   assert.equal(ruleDecls(buyCss, '.sh-buy__cols').get('grid-template-columns'), '3fr 2fr 1fr', 'the desktop board keeps its three tracks');
   assert.equal(mediaDecls(buyCss, query, '.sh-buy__cols').get('grid-template-columns'), 'minmax(0, 1fr)', 'on a phone the three section tracks stack');
   assert.equal(mediaDecls(buyCss, query, '.sh-modal--buy .sh-dialog__body').get('overflow-x'), 'auto', 'a board wider than the body scrolls sideways instead of shrinking its cards');
+  // The secondary full-price line (79.94 px, nowrap) cannot fit a phone card's 24-47 px content box:
+  // hidden here so it never crosses the card edge onto the neighbouring card.
+  assert.equal(mediaDecls(buyCss, query, '.sh-buy__price').get('display'), 'none', 'on a phone the secondary full-price line is hidden');
   // Each list keeps its column count over a u floor, so a narrow body grows the cards down to the
   // floor and only then scrolls.
   const floorOf = (selector, count) => {
