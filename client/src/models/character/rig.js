@@ -94,11 +94,6 @@ export const MIRROR = Object.freeze(
   }),
 );
 
-/** Model-space bind position of a bone as a plain array. */
-export function bindOf(bone) {
-  return [BIND[bone * 3], BIND[bone * 3 + 1], BIND[bone * 3 + 2]];
-}
-
 /**
  * Foot geometry in the foot bone's frame (origin at the ankle, the boot
  * points along -Z, the sole is `ankle` below the origin).
@@ -117,6 +112,3 @@ export const ANCHORS = Object.freeze([
   ['head', B.HEAD, [0, 0.085, -0.008], [0, 0, 0]],
   ['chest', B.SPINE3, [0, 0.035, -0.135], [0, 0, 0]],
 ]);
-
-/** Heights that the rest of the game assumes (CONTRACT 2.1, 2.4). */
-export const STATURE = Object.freeze({ top: 1.8, eye: 1.62 });

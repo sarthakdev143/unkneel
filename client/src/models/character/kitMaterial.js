@@ -130,10 +130,10 @@ const FRAG_MAIN = /* glsl */ `
  * glow-halo too early, so the remap is now affine — widening starts at 15 m and the far shape is
  * full at 32 m: far' = clamp(far * 32/17 - 7/17) (far 0.21875 at 15 m, 0.75 at 32 m).
  */
-export const KIT_FAR_SCALE = 32 / 17;
-export const KIT_FAR_OFFSET = 7 / 17;
+const KIT_FAR_SCALE = 32 / 17;
+const KIT_FAR_OFFSET = 7 / 17;
 /** kitRimFar (8..40 m) remapped: no widening before 15 m, full far shape from 32 m. @param {number} far */
-export function kitFar(far) {
+function kitFar(far) {
   const t = Math.min(1, Math.max(0, far)) * KIT_FAR_SCALE - KIT_FAR_OFFSET;
   return t < 0 ? 0 : t > 1 ? 1 : t;
 }

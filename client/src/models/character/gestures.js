@@ -49,7 +49,7 @@ export const CYL_SHUT = 0.31 / 0.7;
 /** The belt at the left hip: shells, a revolver's speed loader, a handgun's magazine (chest frame). */
 export const BELT = new THREE.Vector3(-0.15, -0.3, -0.12);
 /** The shotgun's shells: the front of the belt, left of the buckle (chest frame), a shorter trip to the port than the hip. */
-export const SHELLS = new THREE.Vector3(-0.11, -0.26, -0.19);
+const SHELLS = new THREE.Vector3(-0.11, -0.26, -0.19);
 const THROW_TIME = THROW_WINDUP + THROW_RECOVER;
 /**
  * A reload that lets go of the support hand part way (the shotgun's loop ends on the flag, a cut

@@ -38,9 +38,9 @@ const HEAD_ANCHOR_Y = 0.085;
 const HEAD_ANCHOR_Z = -0.008;
 const _head = new THREE.Vector3();
 /** hitbox-sync: ticks of crouchT the sim has done, on average, at the snapshot that first shows a new stance. */
-export const STANCE_LEAD = (1 + SNAPSHOT_EVERY) / 2;
+const STANCE_LEAD = (1 + SNAPSHOT_EVERY) / 2;
 /** hitbox-sync: seconds past a snapshot at which the sim, on average, has started toward the next one's stance. */
-export const STANCE_EARLY = ((SNAPSHOT_EVERY - 1) / 2) * DT;
+const STANCE_EARLY = ((SNAPSHOT_EVERY - 1) / 2) * DT;
 /**
  * Seconds a soldier keeps its weapon's reload split (lod 1's magazine as a mesh of its own,
  * weaponRack.js) after a reload ends: a reload straight after does not swap the meshes back and
@@ -48,7 +48,7 @@ export const STANCE_EARLY = ((SNAPSHOT_EVERY - 1) / 2) * DT;
  */
 export const RELOAD_SPLIT_HOLD = 0.5;
 /** Rate (1/s) at which the velocity the legs read follows the view's (exponential smoothing). */
-export const VELOCITY_RATE = 40;
+const VELOCITY_RATE = 40;
 const GRAVITY = 14;
 /** What the flags say of a swing: none, a cut (the quick melee, or the knife's slash), a stab. */
 const SWING_NONE = 0;

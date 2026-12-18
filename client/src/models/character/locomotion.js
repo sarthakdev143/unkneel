@@ -39,12 +39,12 @@ export const LEAN_HIP_SHIFT = 0.2;
  * and whenever it is on no knee joint goes under KNEE_MIN (the authored kneel's 6 cm; KNEE_MIN_STEP while the back
  * knee is still on its way down): the pelvis comes up instead.
  */
-export const HEAD_TOL = 0.02;
-export const HEAD_LEAK = 3;
-export const KNEE_MIN = 0.06;
-export const KNEE_MIN_STEP = 0.03;
-export const WALK_EASE = 2;
-export const SLIDE_SETTLE = 0.4;
+const HEAD_TOL = 0.02;
+const HEAD_LEAK = 3;
+const KNEE_MIN = 0.06;
+const KNEE_MIN_STEP = 0.03;
+const WALK_EASE = 2;
+const SLIDE_SETTLE = 0.4;
 /** Pelvis offset range at full stance weight (m): down / up, and back (+z) / forward. */
 const HEAD_FIX_Y = [-0.25, 0.3];
 const HEAD_FIX_Z = [-0.15, 0.32];
@@ -56,14 +56,14 @@ const HEAD_FIX_X = 0.12;
  * Beyond it the feet are carried by the velocity, as if the root's jump had not happened, and step back
  * under the body.
  */
-export const CARRY_SLACK = 0.1;
+const CARRY_SLACK = 0.1;
 /**
  * On any other frame the root may run this much further ahead of its velocity (metres) with the feet
  * still fixed in the world: the interpolation catching up after a snapshot stall (game/interp.js bleeds
  * its starved guess's offset away over 80 ms, about 0.4 m in a 30 fps frame at a sprint). Beyond it
  * (a teleport the interpolation does not blend) the velocity carries them.
  */
-export const CATCH_UP_SLACK = 0.3;
+const CATCH_UP_SLACK = 0.3;
 /**
  * The most a catch-up adds to the speed the running legs cover (m/s): a stall's catch-up reads about
  * 10-14 m/s, while one 0.3 m frame at 144 fps would read +43 m/s and spin the cycle.
@@ -74,7 +74,7 @@ export const CATCH_UP_CADENCE_MAX = 15;
  * jumped (settleFeet): the swing startGait lifts a foot into, the step stopGait puts a swinging foot
  * down with, each from a pose of its own.
  */
-export const SETTLE_RATE = 14;
+const SETTLE_RATE = 14;
 /** The furthest the hips turn toward the travel (radians): a strafe takes all of it. */
 export const HIP_YAW_MAX = 0.85;
 /** Ball of the foot to the ankle, in the foot's frame (module constants: never boxed when passed on). */

@@ -26,7 +26,7 @@ export const SURF = Object.freeze({
 });
 
 /** Superellipse ring: `n` points as [a, b] pairs, a = ra * cos, b = rb * sin; separate radii for the -b side and the -a side. */
-export function ell(n, ra, rbPos, rbNeg = rbPos, sq = 2, raNeg = ra) {
+function ell(n, ra, rbPos, rbNeg = rbPos, sq = 2, raNeg = ra) {
   const out = new Float64Array(n * 2);
   const e = 2 / sq;
   for (let i = 0; i < n; i++) {
@@ -42,7 +42,7 @@ export function ell(n, ra, rbPos, rbNeg = rbPos, sq = 2, raNeg = ra) {
 }
 
 /** Rounded rectangle ring of size w x d with corner radius r, `k` segments per corner. */
-export function rrect(w, d, r, k = 1) {
+function rrect(w, d, r, k = 1) {
   const pts = [];
   const hw = w / 2 - r;
   const hd = d / 2 - r;

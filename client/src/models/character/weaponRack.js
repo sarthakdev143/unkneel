@@ -13,7 +13,7 @@ import { KNIFE_LEAN } from './holdPoses.js';
  * What the animator reads of a held knife in place of a WeaponDef: its hold (holdPoses.js
  * HOLD.knife), and that it neither cycles nor reloads.
  */
-export const KNIFE_HOLD = Object.freeze({ id: MELEE.id, name: MELEE.name, holdPose: 'knife', length: 0.3, cycleTime: 0, cycleDelay: 0, action: 'none', reloadType: 'none', melee: true });
+const KNIFE_HOLD = Object.freeze({ id: MELEE.id, name: MELEE.name, holdPose: 'knife', length: 0.3, cycleTime: 0, cycleDelay: 0, action: 'none', reloadType: 'none', melee: true });
 /** The point of the knife model (origin at the grip, blade toward -Z, edge down: models/weapons/knife.js). */
 const KNIFE_POINT = Object.freeze([0, 0.003, -0.236]);
 

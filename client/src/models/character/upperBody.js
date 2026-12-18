@@ -83,7 +83,7 @@ const KNIFE_PITCH = 0.2;
  * left hand otherwise jumped from a rifle's fore-end to the pistol in one frame (115 degrees), and the
  * whole gun with it. (Over 0.15 s the hand still turned the left forearm 33 degrees in a frame.)
  */
-export const SWAP_BLEND = 0.2;
+const SWAP_BLEND = 0.2;
 
 export class UpperBody {
   constructor() {

@@ -176,7 +176,7 @@ export function quatFromBasis(q) {
 }
 
 /** The last stretch of an arm's reach (m) that solveLimb eases into instead of clamping at. */
-export const ARM_SOFT = 0.02;
+const ARM_SOFT = 0.02;
 
 /**
  * Two-bone IK in model space. The upper joint position `pose.mp[upper]` must
@@ -356,7 +356,7 @@ export function lerpBy(v, b) {
 /** a -> b by t. */
 export { lerp };
 /** Clamp to 0..1. */
-export const sat = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
+const sat = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
 /** Smoothstep polynomial on an already clamped t. */
 export const cubic = (t) => t * t * (3 - 2 * t);
 /** Smoothstep of t over 0..1. */
