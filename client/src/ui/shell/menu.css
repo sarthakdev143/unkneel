@@ -342,6 +342,12 @@
   cursor: default;
   opacity: 0.5;
 }
+/* A finger needs a 44 px target (the shell's floor, mobile.css). While touch drives the shell
+   (core/input writes <html data-input>), the squad line is never shorter than that; the desktop
+   line's height stays as it is. */
+:root[data-input='touch'] .sh-home__squad {
+  min-height: calc(44 * var(--u));
+}
 /* After a rough first match: one quiet line under the grid suggesting Training (once). */
 .sh-home__hint {
   margin: calc(4 * var(--u)) 0 0;
