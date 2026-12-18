@@ -168,10 +168,18 @@ export const PROBE_INSTALL = () => {
    * @param {{vt: number, mode: string, made: {geometries: number, textures: number, programs: number}, newPrograms?: any[]}} info
    */
   const frame = (info) => {
+    const visible = info.mode === 'replay';
+    // Outside a replay the walk only refreshes `prev`, the baseline the next cut diffs against. Skip the
+    // steady frames (nothing on screen and no replay record warming); the death lead and the Play of the
+    // Match's title card still walk, so the cut diffs against the frame right before it.
+    if (!visible && !probe.cur) {
+      const replay = ctx.game.getReplay?.();
+      const warming = info.mode === 'death' || (!!replay && replay.phase !== 'finale');
+      if (!warming) return null;
+    }
     const nodes = walk();
     const prev = probe.prev;
     probe.prev = nodes;
-    const visible = info.mode === 'replay';
     if (!visible) {
       end();
       return null;

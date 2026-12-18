@@ -29,9 +29,9 @@
 // software WebGL's slow frames harmless, and only the frame-cost comparison is reported there instead of failed.
 //   npx vite build && node tools/killcam-check.mjs [--port 3173] [--dist dist] [--quality low] [--shots <dir>]
 //        [--only gun,knife,...,potm] [--view 1280x720] [--video <file.mp4>] [--headed] [--seed <n>]
-// Software WebGL is bounded so a wedged page cannot sit until the job's timeout: a page call (STEP_MS), a picture
-// (SHOT_MS x SHOT_TRIES, never a verdict), the whole run (RUN_MS, checked every frame in step(), exit non-zero),
-// and the browser's close.
+// Software WebGL is bounded so a wedged page cannot sit until the job's timeout: a page call (STEP_MS; a stepped
+// frame, the pixel probe or the page load gets SLOW_MS), a picture (SHOT_MS x SHOT_TRIES, never a verdict), the
+// whole run (RUN_MS, checked every frame in step(), exit non-zero), and the browser's close.
 // The server's rooms draw with a seeded dice (--seed <n>, the server's own dice without it): the same match
 // is staged every time, so two builds are compared on the same clip and a run repeats for the same pictures.
 import { bootToolServer } from './lib/bootServer.mjs';
@@ -64,8 +64,8 @@ const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 /**
  * The bounds that end a run that would otherwise never end (a wedged page, a runaway frame, a compositor that
  * never returns), so the leg fails with a reason instead of sitting until the job's timeout.
- *  - a page call: one stepped frame (a software frame takes seconds; the pixel probe draws the frame twice and
- *    reads the whole buffer), and the audio capture's frame;
+ *  - a page call: trivial reads get STEP_MS; a stepped frame, the pixel probe (two renders and a whole-buffer
+ *    readback) and the page load get SLOW_MS (software 180 s), and the audio capture's frame;
  *  - a screenshot: evidence for the eye, never a verdict, so a slow one is said and the run goes on. Software
  *    compositing of one picture used to be given 240 s twice (~25 shots: an hour and a half of the run's own
  *    budget for pictures nothing is checked against); one try of 30 s is enough for a frame that is drawn at all;
@@ -77,6 +77,8 @@ const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
  *    many times a healthy one and still inside that job's 90-minute timeout (the GPU legs are local, not CI).
  */
 const STEP_MS = SOFTWARE ? 60000 : 240000;
+/** A stepped frame, the pixel probe and the page load: software WebGL gets 3x (180 s); a GPU keeps 240 s. */
+const SLOW_MS = SOFTWARE ? STEP_MS * 3 : STEP_MS;
 const SHOT_MS = SOFTWARE ? 30000 : 60000;
 const SHOT_TRIES = SOFTWARE ? 1 : 2;
 const CLOSE_MS = 30000;
@@ -431,7 +433,7 @@ async function step(page, n = 1) {
     hold();
     server.rooms.pump();
     await sleep(2);
-    last = await within(STEP_MS, 'a stepped frame', () => page.evaluate(([dt]) => window.__step(1, dt), [DT]));
+    last = await within(SLOW_MS, 'a stepped frame', () => page.evaluate(([dt]) => window.__step(1, dt), [DT]));
     // The audio capture's clock is in seconds (the OfflineAudioContext's); DT is the step's milliseconds.
     if (audioOn) await within(STEP_MS, 'the clip\'s audio frame', () => page.evaluate(([dt]) => window.__audioAdvance(dt), [DT / 1000]));
   }
@@ -659,6 +661,8 @@ async function followDeath(page, name, { expectKillcam = true, onLead = null, fr
   let t = 0;
   let shotTaken = { death: false, cut: false, mid: false, moment: false, back: false };
   let lastLabel = '';
+  let probeVt = -Infinity;
+  const pixelsOk = (p) => p.body >= 80 && p.off <= maxOff;
   for (let i = 0; i < 60 * 7; i++) {
     const f = await step(page);
     t = (i + 1) / 60;
@@ -724,7 +728,12 @@ async function followDeath(page, name, { expectKillcam = true, onLead = null, fr
         shotTaken.moment = true;
         await shot(page, `${name}-4-moment`);
       }
-      rec.pixels = await within(STEP_MS, 'the pixel probe', () => page.evaluate(PIXELS));
+      // Latch the moment's pixels once they pass (the held tail runs many frames, each probe two renders
+      // and two full-buffer readbacks); while failing, try again at most every 0.5 s vt.
+      if (!rec.pixels || (!pixelsOk(rec.pixels) && f.vt - probeVt >= 500)) {
+        probeVt = f.vt;
+        rec.pixels = await within(SLOW_MS, 'the pixel probe', () => page.evaluate(PIXELS));
+      }
     }
     if (!shotTaken.back && rec.firstReplay > 0 && f.mode === 'death') {
       shotTaken.back = true;
@@ -813,9 +822,9 @@ async function untilDead(page, limit = 6, hold = null) {
 }
 /** A page in a match of `mode`, the bots idle, the clocks taken over. */
 async function openMatch({ bots = 3, audio = false } = {}) {
-  const context = await browser.newContext({ viewport: VIEW });
+  const context = await within(SLOW_MS, 'opening the match context', () => browser.newContext({ viewport: VIEW }));
   if (audio) await context.addInitScript(AUDIO_CAPTURE);
-  const page = await context.newPage();
+  const page = await within(SLOW_MS, 'opening the match page', () => context.newPage());
   page.on('pageerror', (e) => console.log('[pageerror]', e.message));
   page.on('console', (msg) => {
     if (msg.type() !== 'error') return;
@@ -825,7 +834,7 @@ async function openMatch({ bots = 3, audio = false } = {}) {
     console.log(`INFO page console error: ${text}`);
   });
   stepped = false;
-  await within(STEP_MS, 'loading the match page', () => page.goto(`http://127.0.0.1:${PORT}/?${audio ? '' : 'mute=1&'}autoplay=1&map=drydock&bots=${bots}&quality=${QUALITY}`, { timeout: STEP_MS }));
+  await within(SLOW_MS, 'loading the match page', () => page.goto(`http://127.0.0.1:${PORT}/?${audio ? '' : 'mute=1&'}autoplay=1&map=drydock&bots=${bots}&quality=${QUALITY}`, { timeout: SLOW_MS }));
   try {
     await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 240000, polling: 250 });
   } catch (err) {
@@ -1200,6 +1209,8 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
   const rec = { name, star: star.id, frames: 0, killedAt: -1, titleAt: -1, firstReplay: -1, lastReplay: -1, postmatch: -1, finaleAt: -1, pixels: null, replayMs: [], linked: 0 };
   let t = 0;
   const shots = { title: false, cut: false, mid: false, moment: false, finale: false };
+  let probeVt = -Infinity;
+  const pixelsOk = (p) => p.body >= 80 && p.off <= 40;
   // 30 s cap (was 20): revive (34) makes the triple slower — each foe is downed before it is
   // finished — and the Debrief follows the outcome moment; the loop still breaks 1.2 s after it.
   for (let i = 0; i < 60 * 30; i++) {
@@ -1295,7 +1306,12 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
         }, victimId));
         rec.words = await within(STEP_MS, 'reading the replay words', () => page.evaluate(() => [...(window.__unkneel.ctx.game.getReplay()?.words || [])]));
       }
-      if (held && r.progress >= 0.98) rec.pixels = await within(STEP_MS, 'the pixel probe', () => page.evaluate(PIXELS, rec.victim));
+      // Latch the moment's pixels once they pass (the held tail runs many frames, each probe two renders
+      // and two full-buffer readbacks); while failing, try again at most every 0.5 s vt.
+      if (held && r.progress >= 0.98 && (!rec.pixels || (!pixelsOk(rec.pixels) && f.vt - probeVt >= 500))) {
+        probeVt = f.vt;
+        rec.pixels = await within(SLOW_MS, 'the pixel probe', () => page.evaluate(PIXELS, rec.victim));
+      }
     }
     if (f.app === 'postmatch' && rec.postmatch < 0) rec.postmatch = t;
     if (rec.postmatch > 0 && t - rec.postmatch > (film ? 1.6 : 1.2)) {
