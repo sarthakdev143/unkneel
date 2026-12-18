@@ -5017,20 +5017,20 @@ JavaScript is off.
 `await` it stops silently if the app state is no longer `loading` or `ctx.game.getMatch()?.matchId`
 differs):
 
-1. `mapDef = await loadMap(match.mapId)`, bounded by `MAP_LOAD_MAX_MS` (15 s, a lazy map chunk on a
+1. `mapDef = await loadMap(match.mapId)`, bounded by `MAP_LOAD_MAX_MS` (15 s × the slow factor below, a lazy map chunk on a
    slow link must not hold the loading screen). If it rejects, comes back missing or times out: emit
-   `EV.NET_ERROR {code:'LOAD_FAILED', message}` (the Reload overlay) and stop; if
+   `EV.NET_ERROR {code:'LOAD_FAILED', message, detail}` (the Reload overlay; `detail` names the bound that gave up: `map-failed` / `map-timeout`) and stop; if
    `mapDef.hash !== match.mapHash` (this client was built from different map data than the
    server): emit `EV.NET_ERROR {code:'VERSION', message}` and stop. `loaded` is never sent.
-2. `await ctx.app.loadWorld(mapDef, onProgress)` (7.4); stop if it resolved `false` while superseded;
-   a current build that resolved `false` without its own `LOAD_FAILED` (it threw) emits one.
+2. `await ctx.app.loadWorld(mapDef, onProgress)` (7.4), with no `LOAD_PROGRESS` for `WORLD_IDLE_MAX_MS` (30 s × the slow factor: the build is cancelled and it is `LOAD_FAILED {detail:'world-idle'}`); stop if it resolved `false` while superseded;
+   a current build that resolved `false` without its own `LOAD_FAILED` (it threw) emits one (`detail:'world-failed'`).
 3. `onMatchStart(ctx.game.getMatch(), mapDef)` on every subsystem in init order. Players spawn only after
    MATCH_READY, so two of them put what the first frames draw into the scenes for step 4: the
    viewmodel builds the guns of the player's loadout hidden in its rig (the spawn reuses them), and
    characters hides a soldier per team (0, 1, 2) and level of detail (0, 1), holding the player's
    primary, and a name tag in the world until MATCH_READY; the soldiers then go into the pool, so the
    players who spawn take them already built and drawn once.
-4. First `await ctx.fx.whenReady(FX_WAIT_MAX_MS)` (8000; coldstart: fx sets itself up beside the boot, 9.10), so its
+4. First `await ctx.fx.whenReady(FX_WAIT_MAX_MS)` (8000 × the slow factor; coldstart: fx sets itself up beside the boot, 9.10), so its
    batches are in the scene when the warm-up is planned. Then `await ctx.engine.prepareScenes(onProgress)` (9.4), at most `MATCH_WARM_MAX_MS` (8000): every
    program the match draws with is compiled, linked and drawn once behind the loading screen, so its
    first frame builds no shader (0.8-1.2 s of it on an Intel HD 4000 before). The world build of step 2
@@ -5045,6 +5045,8 @@ differs):
    2 s of live play 850-1177 ms → 251-428 ms on the HD 4000, for about 0.7 s more loading). A fresh room's pre-round
    takes those first frames instead.
 6. Emit `EV.MATCH_READY {match: ctx.game.getMatch(), mapDef}`.
+
+**Slow pages keep their load bounds, stretched (triage 50209343556).** The match load's bounds — `MAP_LOAD_MAX_MS`, `WORLD_IDLE_MAX_MS`, the `FX_WAIT_MAX_MS` wait for fx and the horde wait — are multiplied by a slow factor taken once when the load starts: `?slow=<n>` (a tool knob, e.g. `graveyard-check --slow 3` passes it; clamped to 10) or `SLOW_LOAD_FACTOR` (3) when `debug.frame.dt` has hit its 0.1 s clamp (the page draws at 10 fps or less: software WebGL, a starved laptop), else 1. A Graveyard match (step 3's `live.mode === 'zombies'`) starts its horde `ctx.characters.loadZombieScene(live)` beside the fx wait and settles it before the knife and warm-up: the wait gives up after `FX_WAIT_MAX_MS × slow` with no frame seen (the main thread is wedged), extends while the loading screen keeps drawing frames up to 3× that, and its giving up (or a horde that loads no scene) is `LOAD_FAILED {detail:'horde-timeout' / 'horde-failed'}`. Every `LOAD_FAILED` the app's own bounds emit is also reported to `ctx.debug.reportError` as `loadMatch.<detail>`, and the overlay text is unchanged.
 
 The `MatchInfo` handed out in steps 3 and 4 is the **live** object `ctx.game` keeps current from
 the snapshots that arrived during loading (7.3), never the stale copy of `MATCH_INCOMING`; that is

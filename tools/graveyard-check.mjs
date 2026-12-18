@@ -287,7 +287,8 @@ async function waitWaveLive(ms) {
 }
 
 async function main() {
-  const base = `http://127.0.0.1:${PORT}/?quality=${encodeURIComponent(QUALITY)}&mute=1`;
+  // A software page's own match-load deadlines stretch with the same multiplier (app.js ?slow=).
+  const base = `http://127.0.0.1:${PORT}/?quality=${encodeURIComponent(QUALITY)}&mute=1${SOFTWARE && SLOW > 1 ? `&slow=${SLOW}` : ''}`;
 
   // ---- host: Home -> mode tag -> Graveyard plate -> PLAY ----
   A = await openClient('A', base);
@@ -354,18 +355,27 @@ async function main() {
   await B.page.waitForSelector('.sh-modal--room .sh-room__code', { timeout: 15000 });
   await B.page.fill('.sh-modal--room .sh-room__code', room.code);
   await B.page.click('.sh-modal--room [data-id="join"]');
-  const bLive = await B.page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: B_LIVE_MS, polling: 250 })
-    .then(() => true, () => false);
-  if (!bLive) {
-    const sb = await read(B);
+  // Fail fast at the disconnect overlay (LOAD_FAILED, a lost socket): it never turns live, and the
+  // 120 s budget x --slow would only be burnt.
+  const bSettled = await B.page.waitForFunction(
+    () => ['live', 'disconnected'].includes(window.__unkneel?.ctx?.app?.getState?.()),
+    null, { timeout: B_LIVE_MS, polling: 250 },
+  ).then(() => true, () => false);
+  const sb = await read(B);
+  if (!bSettled || sb.app !== 'live') {
     const spb = serverProbe(room);
+    const overlay = await B.page.evaluate(() => ({
+      kicker: document.querySelector('.sh-lost .sh-kicker')?.textContent?.trim() || '',
+      title: document.querySelector('.sh-lost .bl-title')?.textContent?.trim() || '',
+      error: window.__unkneel?.ctx?.debug?.errors?.at?.(-1)?.source || '',
+    })).catch(() => null);
     await shot(B, 'fail-b-never-live');
     await shot(A, 'fail-b-never-live-a');
     check('B: joins the host\'s room by its code and reaches a live match', false,
-      `B app ${sb.app}, room ${sb.room}, net ${sb.net}; server humans ${JSON.stringify(spb?.humans)}, horde active ${spb?.active}`);
+      `B app ${sb.app}, room ${sb.room}, net ${sb.net}; overlay ${overlay ? `"${overlay.kicker}" / "${overlay.title}" (${overlay.error || 'no error'})` : 'unreadable'}; ` +
+      `server humans ${JSON.stringify(spb?.humans)}, horde active ${spb?.active}`);
     return;
   }
-  const sb = await read(B);
   const sp2 = serverProbe(room);
   check('B: joined the host\'s room by code and is live in the same match',
     sb.app === 'live' && sb.room === room.code && sa.room === room.code,

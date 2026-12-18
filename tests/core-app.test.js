@@ -106,7 +106,8 @@ async function harness({ search = '', broken = null, phase = PHASE.PREROUND, loa
     ...(fxWaitMaxMs ? { fxWaitMaxMs } : {}),
   });
   const netErrors = [];
-  app.ctx.events.on(EV.NET_ERROR, (p) => netErrors.push(p.code));
+  const netPayloads = [];
+  app.ctx.events.on(EV.NET_ERROR, (p) => { netErrors.push(p.code); netPayloads.push(p); });
   const states = [];
   app.ctx.events.on(EV.APP_STATE, (p) => states.push(`${p.prev}>${p.state}`));
   const resizes = [];
@@ -120,7 +121,7 @@ async function harness({ search = '', broken = null, phase = PHASE.PREROUND, loa
     emit(EV.MATCH_INCOMING, { match: state.match });
     await settle();
   };
-  return { app, ctx: app.ctx, env, calls, states, resizes, fakes, state, emit, incoming, netErrors };
+  return { app, ctx: app.ctx, env, calls, states, resizes, fakes, state, emit, incoming, netErrors, netPayloads };
 }
 
 test('the presentation steps take the bent time; the simulation never does', async () => {
@@ -493,6 +494,7 @@ test('a Graveyard match loads its horde before starting; a horde that cannot loa
   bad.ctx.events.on(EV.MATCH_READY, () => ready.push(1));
   await bad.incoming(1, MAP.hash, 'graveyard', 'zombies');
   assert.deepEqual(bad.netErrors, ['LOAD_FAILED']);
+  assert.equal(bad.netPayloads[0].detail, 'horde-failed', 'the detail names the horde');
   assert.equal(bad.app.getState(), 'disconnected');
   assert.deepEqual(ready, [], 'the match never becomes playable without its enemies');
 });
@@ -502,6 +504,83 @@ test('a horde load that never answers is bounded: LOAD_FAILED, not an endless lo
   await h.incoming(1, MAP.hash, 'graveyard', 'zombies');
   await new Promise((r) => setTimeout(r, 60));
   assert.deepEqual(h.netErrors, ['LOAD_FAILED']);
+  assert.equal(h.netPayloads[0].detail, 'horde-timeout');
+  assert.equal(h.app.getState(), 'disconnected');
+});
+
+test('a slow page (frames at or under 10 fps, or ?slow=3) stretches the match load bounds, never removes them', async () => {
+  // Frames 200 ms apart: dt is at its 0.1 s clamp, the slow-page signal (software WebGL, a starved laptop).
+  const slow = await harness({ loadMap: () => new Promise(() => {}), mapLoadMaxMs: 100 });
+  slow.app.frame(1000);
+  slow.app.frame(1200);
+  await slow.incoming(1);
+  await new Promise((r) => setTimeout(r, 140));
+  assert.deepEqual(slow.netErrors, [], 'past the desktop bound (100 ms), still loading at 3x');
+  assert.equal(slow.app.getState(), 'loading');
+  await new Promise((r) => setTimeout(r, 260));
+  assert.deepEqual(slow.netErrors, ['LOAD_FAILED']);
+  assert.equal(slow.netPayloads[0].detail, 'map-timeout', 'the detail names the bound that gave up');
+  assert.ok(slow.ctx.debug.errors.some((e) => e.source === 'loadMatch.map-timeout'), 'reported with the detail');
+  assert.equal(slow.app.getState(), 'disconnected');
+
+  // The tool's knob (graveyard-check --slow 3) without any slow frame.
+  const param = await harness({ search: '?slow=3', loadMap: () => new Promise(() => {}), mapLoadMaxMs: 100 });
+  await param.incoming(1);
+  await new Promise((r) => setTimeout(r, 140));
+  assert.deepEqual(param.netErrors, [], 'still loading on a ?slow=3 page');
+  await new Promise((r) => setTimeout(r, 260));
+  assert.deepEqual(param.netErrors, ['LOAD_FAILED']);
+  assert.equal(param.netPayloads[0].detail, 'map-timeout');
+
+  // A fast page keeps the plain bound.
+  const fast = await harness({ loadMap: () => new Promise(() => {}), mapLoadMaxMs: 100 });
+  await fast.incoming(1);
+  await new Promise((r) => setTimeout(r, 160));
+  assert.deepEqual(fast.netErrors, ['LOAD_FAILED']);
+  assert.equal(fast.netPayloads[0].detail, 'map-timeout');
+});
+
+test('a slow page stretches the world idle bound x3; a build that stops reporting still fails', async () => {
+  const h = await harness({ search: '?slow=3', worldIdleMaxMs: 80 });
+  h.fakes.environment.buildMap = () => new Promise(() => {});
+  await h.incoming(1);
+  await new Promise((r) => setTimeout(r, 110));
+  assert.deepEqual(h.netErrors, [], 'past the desktop idle bound (80 ms), still building at 3x');
+  await new Promise((r) => setTimeout(r, 190));
+  assert.deepEqual(h.netErrors, ['LOAD_FAILED']);
+  assert.equal(h.netPayloads[0].detail, 'world-idle');
+  assert.ok(h.ctx.debug.errors.some((e) => e.source === 'loadMatch.world-idle'));
+  assert.equal(h.app.getState(), 'disconnected');
+});
+
+test('a horde wait extends while the loading screen still draws frames, then fails once they stop', async () => {
+  const h = await harness({ hordeLoad: () => new Promise(() => {}), fxWaitMaxMs: 200 });
+  await h.incoming(1, MAP.hash, 'graveyard', 'zombies');
+  let t = 1000;
+  const until = Date.now() + 350;
+  while (Date.now() < until) {
+    h.app.frame((t += 25));
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  assert.deepEqual(h.netErrors, [], 'frames past the flat 200 ms bound keep the horde load alive');
+  assert.equal(h.app.getState(), 'loading');
+  await new Promise((r) => setTimeout(r, 400));
+  assert.deepEqual(h.netErrors, ['LOAD_FAILED'], 'no frames for the idle bound: the wait gives up');
+  assert.equal(h.netPayloads[0].detail, 'horde-timeout');
+  assert.equal(h.app.getState(), 'disconnected');
+});
+
+test('a horde wait that keeps seeing frames still ends at its hard bound on a slow page', async () => {
+  const h = await harness({ search: '?slow=3', hordeLoad: () => new Promise(() => {}), fxWaitMaxMs: 40 });
+  await h.incoming(1, MAP.hash, 'graveyard', 'zombies');
+  let t = 1000;
+  const until = Date.now() + 2000;
+  while (!h.netErrors.length && Date.now() < until) {
+    h.app.frame((t += 15));
+    await new Promise((r) => setTimeout(r, 15));
+  }
+  assert.deepEqual(h.netErrors, ['LOAD_FAILED'], 'the hard bound (3 x idle x slow) still ends a stuck horde');
+  assert.equal(h.netPayloads[0].detail, 'horde-timeout');
   assert.equal(h.app.getState(), 'disconnected');
 });
 

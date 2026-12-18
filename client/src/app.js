@@ -112,6 +112,12 @@ const WORLD_LOAD_SHARE = 0.85;
 export const MAP_LOAD_MAX_MS = 15000;
 /** A match's world build with no LOAD_PROGRESS for this long is treated as stalled (cancel, LOAD_FAILED). */
 export const WORLD_IDLE_MAX_MS = 30000;
+/** FrameInfo.dt is clamped here (0.1 s): a page's frames this slow or slower (10 fps or less) count as slow. */
+export const SLOW_FRAME_DT = 0.1;
+/** A slow page's match-load bounds (map, world idle, fx, horde) stretch by this; ?slow=<n> overrides it. */
+export const SLOW_LOAD_FACTOR = 3;
+/** A horde wait that keeps seeing frames extends up to this many times its idle bound, then fails. */
+const HORDE_WAIT_EXTEND = 3;
 const LOAD_FAILED_MESSAGE = 'The map could not load. Reload to try again: your callsign, loadout and settings are saved.';
 /**
  * CrazyGames' launch (firstmin-1, 7.1): the boot splash holds over Home until the launch leaves it (its match's
@@ -529,6 +535,58 @@ export function createApp(options = {}) {
   /** The current match load's inactivity watchdog (a newer match stops the older one's). */
   let matchIdle = null;
 
+  /**
+   * The match-load deadline multiplier (7.1): ?slow=<n> (tools: graveyard-check --slow) or a page whose
+   * last frame interval hit FrameInfo.dt's clamp (10 fps or less: software GL, a starved machine).
+   */
+  function loadSlowFactor() {
+    const raw = Number(new URLSearchParams(env.location?.search || '').get('slow'));
+    if (Number.isFinite(raw) && raw > 1) return Math.min(raw, 10);
+    return debug.frame.dt >= SLOW_FRAME_DT ? SLOW_LOAD_FACTOR : 1;
+  }
+
+  /** A match load that gave up (7.1): the Reload overlay, and which bound fired for the error list / tools. */
+  function matchLoadFailed(detail) {
+    debug.reportError(`loadMatch.${detail}`, new Error(`match load gave up (${detail})`));
+    events.emit(EV.NET_ERROR, { code: 'LOAD_FAILED', message: LOAD_FAILED_MESSAGE, detail });
+  }
+
+  /**
+   * A Graveyard horde load (its lazy chunk and rigs) while the loading screen keeps drawing: a frame
+   * seen in each slice extends the wait, up to `hardMs`; with no frame for `idleMs` (a wedged main
+   * thread) or at `hardMs` it resolves false. The bound stays; a slow page only finishes late.
+   */
+  function waitWhileFrames(p, idleMs, hardMs) {
+    const slice = Math.max(1, Math.floor(Math.min(idleMs, hardMs) / 4));
+    const idle = Math.max(1, Math.ceil(idleMs / slice));
+    const hard = Math.max(1, Math.ceil(hardMs / slice));
+    return new Promise((resolve) => {
+      let done = false;
+      let timer = null;
+      let waited = 0;
+      let alive = idle;
+      let frames = debug.frame.frame;
+      const finish = (value) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(value);
+      };
+      p.then(finish, () => finish(false));
+      const step = () => {
+        if (done) return;
+        waited++;
+        if (debug.frame.frame !== frames) {
+          frames = debug.frame.frame;
+          alive = idle;
+        } else alive--;
+        if (alive <= 0 || waited >= hard) return finish(false);
+        timer = setTimeout(step, slice);
+      };
+      timer = setTimeout(step, slice);
+    });
+  }
+
   /** The match load sequence of CONTRACT 7.1, tagged with the match id. */
   async function loadMatch(match) {
     const matchId = match.matchId;
@@ -540,11 +598,13 @@ export function createApp(options = {}) {
     matchIdle = null;
     let mapDef = null;
     let mapTimer = null;
+    let mapTimedOut = false;
+    const slow = loadSlowFactor();
     try {
       // A map module that never answers (a lazy chunk stalled on a slow link) must not hold the loading screen.
       mapDef = await Promise.race([
         maps.loadMap(match.mapId),
-        new Promise((resolve) => { mapTimer = setTimeout(() => resolve(null), mapLoadMaxMs); }),
+        new Promise((resolve) => { mapTimer = setTimeout(() => { mapTimedOut = true; resolve(null); }, mapLoadMaxMs * slow); }),
       ]);
     } catch (err) {
       debug.reportError('loadMap', err);
@@ -554,7 +614,7 @@ export function createApp(options = {}) {
     if (stale()) return;
     // A map that is missing or failed is the player's to retry, not a build mismatch: Reload, not VERSION.
     if (!mapDef) {
-      events.emit(EV.NET_ERROR, { code: 'LOAD_FAILED', message: LOAD_FAILED_MESSAGE });
+      matchLoadFailed(mapTimedOut ? 'map-timeout' : 'map-failed');
       return;
     }
     if (mapDef.hash !== match.mapHash) {
@@ -568,6 +628,7 @@ export function createApp(options = {}) {
     // screen for ever: the splash's own watchdog is finished by now. Cancel it and report it as failed.
     let idleTimer = null;
     let offIdle = null;
+    let worldIdleFired = false;
     const idleCtl = {
       stop() {
         if (idleTimer !== null) clearTimeout(idleTimer);
@@ -582,9 +643,10 @@ export function createApp(options = {}) {
         if (idleTimer !== null) clearTimeout(idleTimer);
         idleTimer = setTimeout(() => {
           // A match superseded meanwhile must not cancel the newer one's build.
-          if (!stale()) worldLoader.cancel();
+          worldIdleFired = !stale();
+          if (worldIdleFired) worldLoader.cancel();
           resolve(false);
-        }, worldIdleMaxMs);
+        }, worldIdleMaxMs * slow);
       };
       offIdle = events.on(EV.LOAD_PROGRESS, arm);
       arm();
@@ -595,7 +657,7 @@ export function createApp(options = {}) {
     if (stale()) return;
     // A build that threw or could not finish (worldLoader resolved false without its own LOAD_FAILED).
     if (!loaded) {
-      events.emit(EV.NET_ERROR, { code: 'LOAD_FAILED', message: LOAD_FAILED_MESSAGE });
+      matchLoadFailed(worldIdleFired ? 'world-idle' : 'world-failed');
       return;
     }
     matchStarted = true;
@@ -611,22 +673,23 @@ export function createApp(options = {}) {
     };
     // The effect batches and Graveyard rigs go in the scene before the warm-up is planned. They
     // start together but wait on separate clocks: a slow effect load is no missing horde.
+    const fxWaitMs = fxWaitMaxMs * slow;
     const bounded = (p) => {
       let timer;
-      return Promise.race([p, new Promise((r) => { timer = setTimeout(() => r(false), fxWaitMaxMs); })]).finally(() => clearTimeout(timer));
+      return Promise.race([p, new Promise((r) => { timer = setTimeout(() => r(false), fxWaitMs); })]).finally(() => clearTimeout(timer));
     };
     const horde = live.mode === 'zombies' ? ctx.characters?.loadZombieScene?.(live) : null;
     // Both clocks are armed now, so the worst case is one wait, not two.
-    const hordeWait = horde ? bounded(horde) : null;
-    await bounded(Promise.resolve(ctx.fx?.whenReady?.(fxWaitMaxMs)).catch(() => false));
+    const hordeWait = horde ? waitWhileFrames(horde, fxWaitMs, fxWaitMs * HORDE_WAIT_EXTEND) : null;
+    await bounded(Promise.resolve(ctx.fx?.whenReady?.(fxWaitMs)).catch(() => false));
     if (stale()) return;
     if (live.mode === 'zombies') {
       // A horde that cannot load (or has no manager) means invisible enemies: refuse the match.
       // A timeout is a failure too, so retry rather than play without the dead.
-      const loaded = hordeWait ? await hordeWait : false;
+      const loaded = hordeWait ? await hordeWait : null;
       if (stale()) return;
       if (!loaded) {
-        events.emit(EV.NET_ERROR, { code: 'LOAD_FAILED', message: LOAD_FAILED_MESSAGE });
+        matchLoadFailed(loaded === false ? 'horde-timeout' : 'horde-failed');
         return;
       }
     }
