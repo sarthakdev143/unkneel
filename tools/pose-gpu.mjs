@@ -37,6 +37,7 @@ const bundle = await build({
   globalName: 'PoseCheck',
   write: false,
 });
+// GPU/fixed-budget by design: hardcoded --use-angle=d3d11/--enable-gpu launch, 300 s ready wait and fixed 2 s settle, no --slow parse (no CI row).
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: true,

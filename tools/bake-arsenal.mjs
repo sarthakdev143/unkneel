@@ -29,6 +29,7 @@ const executablePath = opt('chrome', process.platform === 'win32' ? 'C:\\Program
 process.env.VITE_PORT = String(port);
 const server = await createServer({ configFile: path.join(root, 'vite.config.js'), server: { port, strictPort: true, host: '127.0.0.1' }, logLevel: 'warn' });
 await server.listen();
+// GPU/fixed-budget by design: hardcoded --use-angle=d3d11/--enable-gpu launch, fixed 180 s ready wait, no --slow parse (no CI row).
 const browser = await chromium.launch({ executablePath, args: ['--headless=new', '--use-angle=d3d11', '--enable-gpu'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });

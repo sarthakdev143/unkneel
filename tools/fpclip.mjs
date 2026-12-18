@@ -40,6 +40,7 @@ const SCRIPTS = {
 const timeline = SCRIPTS[SCRIPT];
 if (!timeline) throw new Error(`unknown script ${SCRIPT}`);
 
+// GPU/fixed-budget by design: hardcoded --use-angle=d3d11/--enable-gpu launch, 240 s ready wait and fixed frame waits, no --slow parse (no CI row).
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   headless: true,

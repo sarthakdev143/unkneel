@@ -29,6 +29,7 @@ const OUT = resolve(String(flags.out || '.shots/visibility'));
 const W = Number(flags.w || 1280), H = Number(flags.h || 720);
 mkdirSync(OUT, { recursive: true });
 
+// GPU/fixed-budget by design: hardcoded --use-angle=d3d11/--enable-gpu launch, 240 s ready wait and 4 s settle, no --slow parse (no CI row).
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   headless: true,

@@ -33,6 +33,7 @@ const LABEL = String(flags.label || 'run');
 const OUT = resolve(String(flags.out || '.shots/kill-visibility'), `${LABEL}-${MAP}`);
 mkdirSync(OUT, { recursive: true });
 
+// GPU/fixed-budget by design: hardcoded --use-angle=d3d11/--enable-gpu launch, 300 s ready wait and fixed 3 s settle, no --slow parse (no CI row).
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   headless: true,

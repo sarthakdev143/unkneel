@@ -34,6 +34,7 @@ const OUT = resolve(String(flags.out || '.shots/readability'));
 const CHROME = process.env.CHROME_BIN || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 mkdirSync(OUT, { recursive: true });
 
+// GPU/fixed-budget by design: hardcoded --use-angle=d3d11/--enable-gpu launch, 240 s ready wait and fixed 2.5 s settle, no --slow parse (no CI row).
 const browser = await chromium.launch({
   executablePath: CHROME,
   headless: true,
