@@ -31,7 +31,7 @@ const VIEWER_PORT = 3194;
 /** A software WebGL runner: the page answers state reads seconds late, so the waits scale. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 /** --slow N, or 3 on software when no row passes one (GPU keeps 1; waitMs is a no-op there). */
-const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const SLOW = Math.max(1, Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 
 /**
@@ -42,7 +42,10 @@ const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 function startViewer(url, gameBase) {
   const port = new URL(url).port;
   const vite = resolve(ROOT, 'node_modules/vite/bin/vite.js');
-  const gamePort = gameBase === '-' ? '3000' : new URL(gameBase).port || '3000';
+  // Never proxy to 3000 (the live game; bootServer refuses it too). A viewer-only run ('-') proxies
+  // /api to a dead port instead, so the Profile fixture's fetch rejects at once and its panel catch
+  // draws the empty board.
+  const gamePort = gameBase === '-' ? '9' : new URL(gameBase).port || '9';
   return spawn(process.execPath, [vite, '--port', port, '--strictPort'], {
     cwd: ROOT,
     stdio: 'ignore',
@@ -50,10 +53,16 @@ function startViewer(url, gameBase) {
   });
 }
 
-/** Waits for the viewer to answer (its first compile takes a while on a runner). */
-async function waitForViewer(url, timeoutMs = waitMs(180000)) {
+/**
+ * Waits for the viewer to answer (its first compile takes a while on a runner). Fails fast when
+ * the child has exited (Vite's --strictPort refuses a port someone else holds): waiting out the
+ * scaled timeout would only delay the same failure.
+ * @param {string} url @param {import('node:child_process').ChildProcess | null} server @param {number} [timeoutMs]
+ */
+async function waitForViewer(url, server = null, timeoutMs = waitMs(180000)) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
+    if (server && server.exitCode !== null) throw new Error(`viewer exited (port ${VIEWER_PORT} already in use?)`);
     try {
       const res = await fetch(`${url}/dev/viewer.html`);
       if (res.ok) return true;
@@ -89,6 +98,8 @@ export function resolveArgs(argv) {
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const { base: wantedBase, viewer: wantedViewer, chrome, boot } = resolveArgs(process.argv.slice(2));
+  // The tool's own viewer runs on VIEWER_PORT: a game booted there would fight it for the port.
+  if (boot === VIEWER_PORT) throw new Error(`never port ${VIEWER_PORT}: the tool's own viewer runs there`);
   const booted = boot !== null && wantedBase !== '-' ? await bootToolServer({ port: boot }) : null;
   const base = (wantedBase || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3163')).replace(/\/$/, '');
   let viewer = (wantedViewer || '').replace(/\/$/, '');
@@ -144,7 +155,7 @@ if (isMain) {
     if (!viewer) {
       viewer = `http://127.0.0.1:${VIEWER_PORT}`;
       viewerServer = startViewer(viewer, base);
-      if (!(await waitForViewer(viewer))) throw new Error(`the viewer at ${viewer} never came up`);
+      if (!(await waitForViewer(viewer, viewerServer))) throw new Error(`the viewer at ${viewer} never came up`);
     }
 
     // ------------------------------------------------------------- post-match ---
