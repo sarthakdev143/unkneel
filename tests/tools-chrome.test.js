@@ -24,7 +24,7 @@ function withEnv(vars, fn) {
 
 test('unset: the GPU through ANGLE D3D11, and the system Chrome on Windows (the tools as they were)', () => {
   withEnv({ CHROME: undefined, UNKNEEL_GL: undefined }, () => {
-    assert.deepEqual(glArgs(), ['--use-angle=d3d11', '--enable-gpu']);
+    assert.deepEqual(glArgs(), ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']);
     assert.equal(glChosen(), false);
     assert.equal(chromePath(), process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
     assert.equal(chromePath('/fallback/chrome'), '/fallback/chrome');
@@ -58,7 +58,7 @@ test('UNKNEEL_GL values: unset, empty, gpu and swiftshader are silent; a typo ke
     // A fresh module instance, so the warn-once flag starts clear (Node caches by full URL, query included).
     const fresh = await import('../tools/lib/chrome.mjs?typo-warn');
     for (const value of [undefined, '', 'gpu']) {
-      withEnv({ UNKNEEL_GL: value }, () => assert.deepEqual(fresh.glArgs(), ['--use-angle=d3d11', '--enable-gpu'], JSON.stringify(value)));
+      withEnv({ UNKNEEL_GL: value }, () => assert.deepEqual(fresh.glArgs(), ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'], JSON.stringify(value)));
     }
     withEnv({ UNKNEEL_GL: 'swiftshader' }, () => {
       assert.ok(fresh.glArgs().includes('--use-angle=swiftshader'));
@@ -66,7 +66,7 @@ test('UNKNEEL_GL values: unset, empty, gpu and swiftshader are silent; a typo ke
     assert.deepEqual(errors, [], 'recognized values warn about nothing');
 
     withEnv({ UNKNEEL_GL: 'swiftsader' }, () => {
-      assert.deepEqual(fresh.glArgs(), ['--use-angle=d3d11', '--enable-gpu'], 'a typo still draws on the GPU');
+      assert.deepEqual(fresh.glArgs(), ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'], 'a typo still draws on the GPU');
       fresh.glArgs();
       assert.equal(fresh.glChosen(), false, 'a typo is not the software choice');
     });

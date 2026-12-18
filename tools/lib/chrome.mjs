@@ -29,7 +29,7 @@ export function glArgs() {
     warned = true;
     console.error(`UNKNEEL_GL=${gl} is not a known value; treating as GPU (d3d11/-enable-gpu); expected swiftshader`);
   }
-  return ['--use-angle=d3d11', '--enable-gpu'];
+  return ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'];
 }
 
 /** Whether the environment chose the software flags (UNKNEEL_GL=swiftshader): a tool that adds none by default adds them then. */
