@@ -24,7 +24,8 @@ const DEFAULT_MESSAGES = {
 
 // [max messages, window ms] per message class (CONTRACT 4.1). `control` counts the
 // WebSocket ping frames a peer sends and the pong frames nobody asked it for:
-// a browser never sends either, so a stream of them is a flood like any other.
+// the game client never sends either (proxies' keep-alive pings are why the window
+// tolerates a few), so a stream of them is a flood like any other.
 const LIMITS = { chat: [4, 3000], other: [20, 1000], control: [20, 1000] };
 /**
  * Pings whose payload is kept for an answer. It is the longest grace any connection gets, so every

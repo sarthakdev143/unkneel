@@ -342,7 +342,7 @@ try {
   // replacement, so the last loop repeats one of the earlier ones -> the pair is guaranteed; 60 --no-match
   // loops: 30 and 60), else the earliest such after the first, else the first. The heap may still creep by
   // V8's compiled code (functions optimised as they run): a per-loop slope under HEAP_SLOPE_MB passes;
-  // geometries and textures within two, listeners and the DOM flat.
+  // geometries and textures within two, listeners flat and the DOM within twenty.
   const HEAP_SLOPE_MB = 0.2;
   const n = summary.loops.length;
   const lastLoop = summary.loops[n - 1];
