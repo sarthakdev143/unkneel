@@ -7,7 +7,8 @@
 //   swap    inside the window: L opens the board ("Applies now · 4"), a click on the Longbow: the board
 //           closes by that click, the pointer is locked again, and the Longbow is in the hands at once
 //           (the server's state and the page's agree; the pick's own work and the long tasks are printed)
-//   fired   the next life: the weapon corner's "[L] CHANGE LOADOUT · 5", then a shot first: the prompt
+//   fired   the next life: the weapon corner's "[L] CHANGE LOADOUT · 5", then a shot first (the press waits
+//           out the lock's own settle: input.js swallows one within LOCK_SETTLE_MS of the grant): the prompt
 //           goes, L does nothing, the Pause's Loadout says "Applies at next spawn", a pick waits (announced
 //           as next spawn), and the life after has it
 //   blend   a re-equip with nothing over the view (the player's UI_SET_LOADOUT): the drawn gun model and
@@ -65,6 +66,8 @@ const medianFrame = (deltas) => {
 };
 const CLOSE_FALLBACK_MS = SOFTWARE ? Math.max(100 * SLOW, 1200) : 100;
 const SERVER_MS = SOFTWARE ? 1000 * SLOW : 1000;
+// client/src/core/input.js: a press within this of the lock's grant is the click that took the mouse, not a shot.
+const LOCK_SETTLE_MS = 250;
 const HEADED = args.includes('--headed');
 const HEADLESS = !HEADED;
 const VIEW = { width: 1280, height: 720 };
@@ -255,6 +258,22 @@ try {
     if (HEADLESS) await engageOverride();
     return false;
   }
+  /**
+   * The lock's own press, settled: input.js swallows every press within LOCK_SETTLE_MS of the grant (it is
+   * the click that took the mouse, not a shot) and a press before the mode settles to 'game' only re-asks
+   * the lock. So poll the page's own state for locked && mode 'game', then wait the settle out (scaled on
+   * software WebGL, where one frame can outlast it). LOCK_SETTLE_MS mirrors client/src/core/input.js.
+   */
+  async function settleLock() {
+    const end = Date.now() + waitMs(3000);
+    let s = await page$.state();
+    while (!(s.locked && s.mode === 'game') && Date.now() < end) {
+      await sleep(50);
+      s = await page$.state();
+    }
+    await sleep(waitMs(LOCK_SETTLE_MS) + 50);
+    return s.locked && s.mode === 'game';
+  }
   /** A key pressed as a player does it: the page in front (another window on this desktop may have the focus). */
   const key = async (code) => {
     await page.bringToFront();
@@ -366,9 +385,17 @@ try {
     await waitFor(() => human.shots > shotsBefore, waitMs(2000), 20);
     await page.evaluate(() => (window.__hl.ov.buttons = 0));
   } else {
-    await page.mouse.down();
-    await waitFor(() => human.shots > shotsBefore, waitMs(2000), 20);
-    await page.mouse.up();
+    // takePointer's click is the lock's grant, and input.js swallows every press within LOCK_SETTLE_MS of
+    // it: a press made the moment the lock lands is the click that took the mouse, never a shot, and the
+    // wait for the shot then burns the window. Settle first, then press afresh until the server counts it
+    // (a press the settle still swallowed is retried), inside the window's own budget.
+    await settleLock();
+    const end = Date.now() + waitMs(2000);
+    while (human.shots === shotsBefore && Date.now() < end) {
+      await page.mouse.down();
+      await waitFor(() => human.shots > shotsBefore, Math.max(100, Math.min(waitMs(500), end - Date.now())), 20);
+      await page.mouse.up();
+    }
   }
   await sleep(250);
   st = await page$.state();
