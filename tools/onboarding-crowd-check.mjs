@@ -3,7 +3,7 @@
 // first MAX_GUIDED_ROOMS (2) in guided matches of their own, the rest in an ordinary one; nobody is
 // refused. Its own server in this process with a fresh DATA_DIR and TRUST_PROXY=1, each browser
 // context sending one X-Forwarded-For (the address the server counts), never port 3000 or 3100.
-//   npx vite build && node tools/onboarding-crowd-check.mjs [--port 3161] [--headless] [--shots <dir>] [--slow 3]
+//   npx vite build && node tools/onboarding-crowd-check.mjs [--port 3161] [--headless] [--shots <dir>] [--slow 3] [--timeout 360]
 //
 // --slow N (software WebGL only): scales the waits on the page's drawn state and the captures (a GPU is
 // unchanged). A software runner spends seconds on one frame; five pages make that worse. Nothing reads the
@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { MAX_GUIDED_ROOMS } from '../server/roomManager.js';
+import { holdMatchClocks } from './lib/endMatch.mjs';
 import { flag } from './lib/argv.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3161));
@@ -38,6 +39,17 @@ const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // A capture waits on a composited frame, which software WebGL (five pages, one drawing) can spend minutes
 // on: 30 s on a GPU, 240 s x --slow on software (720 s at 3).
 const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
+// The scoreboard foot is written by the HUD's own frame update; a software frame can take seconds
+// (mirrors onboarding-check's PULSE_FRAME_MS).
+const BOARD_MS = SOFTWARE ? 10000 * SLOW : 3000;
+// A run watchdog, so a wedged leg FAILs with its stage instead of dying at the job's timeout. The waits
+// scale with --slow (five players' goto 120, boot 300, play 60 and captures 240 s); software gets at
+// least 30 min, a GPU the default 6 min.
+const TIMEOUT_MS = Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 1000;
+const TOTAL_MS = SOFTWARE ? Math.max(waitMs(TIMEOUT_MS), 1800000) : TIMEOUT_MS;
+// The tool never tests a time limit: hold every landed match's clock open on the server object this
+// script owns (a guided match is default 10-min TDM and five software boots can outlast it).
+const HOLD_MS = 60 * 60 * 1000;
 const shotErrors = [];
 /** Evidence, never a verdict: a capture that times out is recorded, not thrown. */
 const shot = async (page, name) => {
@@ -61,19 +73,43 @@ const rooms = server.rooms;
 const browser = await chromium.launch({ executablePath, headless: HEADLESS, args: [...(HEADLESS ? ['--headless=new'] : []), ...glArgs(), '--mute-audio'] });
 const errors = [];
 const seen = [];
+/** Read the match's remaining clock and push it out on the server object this script owns. */
+const holdOpen = (room) => {
+  const match = room?.match;
+  if (!match || match.ended) return null;
+  const end = match.matchEndsAt > 0 ? match.matchEndsAt : match.time + (match.settings?.timeLimit || 0) * 60000;
+  const left = Math.max(0, end - match.time);
+  holdMatchClocks(match, HOLD_MS);
+  return left;
+};
 // A player already checked is frozen (its page stops drawing: five matches drawn at once swamp a 4-thread
 // laptop), and so that it is not removed for idling meanwhile, its seat is kept active from here, through
 // the server object this script owns (nothing a client can reach).
 const keepAlive = setInterval(() => {
   for (const s of seen) {
     const room = s.code ? rooms.get(s.code) : null;
-    const mp = room?.match?.players.get(s.conn?.playerId);
+    if (!room) continue;
+    holdOpen(room);
+    const mp = room.match?.players.get(s.conn?.playerId);
     if (mp) mp.lastInputChangeAt = room.match.time;
   }
 }, 2000);
+/** Fail fast when a guided match expires mid-flow (the backstop behind holdOpen). */
+const requireGuided = (want, when) => {
+  const running = rooms._guidedRunning();
+  if (running < want) throw new Error(`guided window expired: ${running}/${want} guided match(es) still running ${when}`);
+};
+let stage = 'start';
 
+let watchdog = null;
 try {
+  watchdog = setTimeout(() => {
+    console.log(`FAIL  run watchdog: still running after ${(TOTAL_MS / 1000).toFixed(0)} s (${stage})`);
+    process.exit(1);
+  }, TOTAL_MS);
   for (let i = 0; i < PLAYERS; i++) {
+    requireGuided(Math.min(i, MAX_GUIDED_ROOMS), `before player ${i + 1}`);
+    stage = `player ${i + 1} boot`;
     // A fresh context: its own storage, so a brand-new guest; the same address as the others.
     const context = await browser.newContext({ viewport: VIEW, extraHTTPHeaders: { 'X-Forwarded-For': WIFI } });
     const page = await context.newPage();
@@ -94,22 +130,32 @@ try {
     const me = room ? [...room.players.values()].find((p) => !p.isBot && p.conn && p.conn.ip === WIFI && !seen.some((s) => s.conn === p.conn)) : null;
     const guided = !!room?.match?.guided;
     seen.push({ page, context, code, guided, conn: me?.conn });
-    // Frame-spanning: the HUD's scoreboard and its foot are drawn over frames, so a software page stretches both.
-    await page.waitForTimeout(waitMs(1500));
-    // The scoreboard's foot: a guided match shows no room code.
+    const left = room ? holdOpen(room) : null;
+    if (guided && left !== null) console.log(`INFO player ${i + 1}: guided match had ${Math.round(left / 1000)} s left; held open`);
+    requireGuided(Math.min(i + 1, MAX_GUIDED_ROOMS), `after player ${i + 1} landed`);
+    // The scoreboard's foot is drawn by the HUD's own frame update, which a software page stretches;
+    // wait for the held board to show the expected room line (guided: none) instead of a fixed sleep.
+    stage = `player ${i + 1} scoreboard`;
     await page.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: true }));
-    await page.waitForTimeout(waitMs(400));
+    const wantBoard = guided ? '' : `Room ${code}`;
+    const boardReady = await page.waitForFunction((want) => {
+      const el = document.querySelector('.hud-board__room');
+      return !!el && !!el.closest('.hud-board')?.classList.contains('is-on') && el.textContent === want;
+    }, wantBoard, { timeout: BOARD_MS, polling: 100 }).then(() => true, () => false);
     const board = await page.evaluate(() => document.querySelector('.hud-board__room')?.textContent || '');
+    stage = `player ${i + 1} capture`;
     await shot(page, `crowd-${i + 1}-${guided ? 'guided' : 'ordinary'}.png`);
     await page.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: false }));
     check(`player ${i + 1}: brand new, from ${WIFI}, in a match`, fresh && inMatch && !!me, `room ${code}, counted address ${me?.conn?.ip || '?'}`);
     check(`player ${i + 1}: ${i < MAX_GUIDED_ROOMS ? 'a guided match of its own' : 'an ordinary match'}`, guided === i < MAX_GUIDED_ROOMS, guided ? 'guided' : `ordinary, ${room?.humanCount()} human(s)`);
     check(`player ${i + 1}: never refused`, toasts.length === 0, toasts.join(' | '));
-    check(`player ${i + 1}: the scoreboard ${guided ? 'hides' : 'shows'} the room code`, guided ? board === '' : board === `Room ${code}`, board || '(none)');
+    check(`player ${i + 1}: the scoreboard ${guided ? 'hides' : 'shows'} the room code`, boardReady && (guided ? board === '' : board === `Room ${code}`), boardReady ? (board || '(none)') : `timed out after ${BOARD_MS} ms; room text "${board}"`);
     // Only the newest window draws; the others keep their places in their matches.
     const cdp = await context.newCDPSession(page);
     await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
   }
+  stage = 'final checks';
+  requireGuided(MAX_GUIDED_ROOMS, 'at the end of the flow');
   check('every player still in its match at the end', seen.every((s) => rooms.get(s.code)?.openMatch()?.players.has(s.conn?.playerId)));
   const codes = seen.map((s) => s.code);
   check('two guided rooms, then one ordinary room for the other three', new Set(codes).size === 3 && codes[2] === codes[3] && codes[3] === codes[4], codes.join(', '));
@@ -118,6 +164,7 @@ try {
   console.error(err);
   results.push(false);
 } finally {
+  clearTimeout(watchdog);
   clearInterval(keepAlive);
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   for (const s of seen) await s.context.close().catch(() => {});
