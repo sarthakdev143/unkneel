@@ -1221,6 +1221,10 @@ if (isMain) {
     check(`${tag}: the Longbow card is on the first screen or one scroll away, and takes a tap or click`, await page.evaluate(() => !!document.querySelector('.sh-card[data-id="longbow"]')), '');
     if (touch) {
       await page.tap('.sh-arsenal__browse');
+      // A short sideways window scrolls the hero (loadout.css max-height 600): the open finishes can
+      // land below the fold. Bring the first swatch into view in its scroller, as a thumb would;
+      // a hidden or clipped row still fails the check.
+      if (h <= 600) await page.evaluate(() => document.querySelector('.sh-sw[data-id="stock"]')?.scrollIntoView({ block: 'nearest' }));
       check(`${tag}: Browse camo opens the swatches`, await visible(page, '.sh-sw[data-id="stock"]'), '');
       await page.tap('.sh-arsenal__browse');
       await page.locator('.sh-card[data-id="longbow"]').scrollIntoViewIfNeeded();
