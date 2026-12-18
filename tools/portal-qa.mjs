@@ -79,6 +79,7 @@ export function resolveArgs(argv) {
     dist: str('dist'),
     chrome: str('chrome'),
     sdk: str('sdk'),
+    portal: str('portal') || 'crazygames',
     sdkDelay: str('sdk-delay'),
     frame: str('frame'),
     map: str('map'),
@@ -101,20 +102,23 @@ export function resolveArgs(argv) {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const { port: portArg, shots: shotsArg, dist: distArg, chrome: chromeArg, sdk, sdkDelay, frame, map, loadWait: loadWaitArg, tag, runs, target, headless: HEADLESS, accounts: ACCOUNTS, returning: RETURNING, timing, timingInfo, join: joinLive, pressPlay, profileLoad, liveFrames, spawnShots } = resolveArgs(process.argv.slice(2));
+  const { port: portArg, shots: shotsArg, dist: distArg, chrome: chromeArg, sdk, portal: portalArg, sdkDelay, frame, map, loadWait: loadWaitArg, tag, runs, target, headless: HEADLESS, accounts: ACCOUNTS, returning: RETURNING, timing, timingInfo, join: joinLive, pressPlay, profileLoad, liveFrames, spawnShots } = resolveArgs(process.argv.slice(2));
   const PORT = Number(portArg ?? 3190);
   if (PORT === 3000 || PORT + 1 === 3000) throw new Error('never port 3000: the live game runs there');
   const PAGE_PORT = PORT + 1;
   const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const SHOTS = resolve(shotsArg ?? resolve(process.env.USERPROFILE || process.env.HOME || ROOT, '.claude/unkneel-tools/crazygames'));
   const REAL_SDK = sdk === 'real';
+  const POKI = portalArg === 'poki';
   // --returning (with --accounts): the browser keeps the guest token of a profile that has finished one
   // match, so its Quick Play is the ordinary one (the rotation's map, --map), not the guided first match.
   if (RETURNING && !ACCOUNTS) throw new Error('--returning needs --accounts');
+  if (POKI && (timing || REAL_SDK)) throw new Error('--portal poki does not support --timing or --sdk real');
   // --dist <dir>: another build (a before-and-after on the same tool).
   const DIST = resolve(distArg ?? resolve(ROOT, 'dist'));
   const executablePath = chromeArg ?? chromePath();
   const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
+  const POKI_SDK_URL = 'https://game-cdn.poki.com/scripts/v2/poki-sdk.js';
   // --sdk-delay <ms>: the mock SDK's init answers after this long (50 ms by default): a slow SDK, as a real page may have.
   const SDK_DELAY_MS = Math.max(0, Number(sdkDelay ?? 50) || 0);
   // CrazyGames' desktop frame when not fullscreen (docs.crazygames.com/requirements/gameplay/: 907x510,
@@ -268,6 +272,27 @@ if (isMain) {
     });
   })();`;
 
+  /** Runs in the game's frame: window.PokiSDK, logging to window.__poki (no commercialBreak). */
+  const POKI_MOCK_SDK = String.raw`(() => {
+    const q = new URLSearchParams(location.search);
+    const log = [];
+    const state = () => { try { return window.__unkneel?.state?.() || null; } catch { return null; } };
+    const note = (method, args) => {
+      const call = { t: Math.round(performance.now()), method, args: args === undefined ? null : JSON.parse(JSON.stringify(args)), state: state() };
+      log.push(call);
+      return call;
+    };
+    window.PokiSDK = {
+      init: async () => { note('init'); },
+      gameLoadingFinished: () => note('gameLoadingFinished'),
+      gameplayStart: () => note('gameplayStart'),
+      gameplayStop: () => note('gameplayStop'),
+      getURLParam: (key) => { const value = q.get(key); note('getURLParam', key); return value; },
+      shareableURL: async (p) => { note('shareableURL', p); return 'https://poki.com/game?gdroom=QA'; },
+    };
+    window.__poki = { log };
+  })();`;
+
   /**
    * Runs first in every frame (Playwright's init script), acting only in the game's: the socket's own
    * timeline (window.__wire: the socket made and open, the first hello / quickPlay / loaded sent, the first
@@ -312,9 +337,13 @@ if (isMain) {
   })();`;
 
   // ---------------------------------------------------- the CrazyGames page ---
-  /** A page laid out like a CrazyGames game page; the frame's query is the page's own (after ?). */
+  /** A page laid out like a portal game page; the frame's query is the page's own (after ?). */
   function portalPage(query) {
-    const src = `http://localhost:${PORT}/?portal=crazygames${query ? `&${query}` : ''}`;
+    const q = new URLSearchParams(query || '');
+    const portalName = q.get('portal') || 'crazygames';
+    q.delete('portal');
+    const rest = q.toString();
+    const src = `http://localhost:${PORT}/?portal=${portalName}${rest ? `&${rest}` : ''}`;
     return `<!doctype html><html><head><meta charset="utf-8"><title>CrazyGames QA mock: UNKNEEL</title>
   <style>
     body { margin: 0; background: #0c0d14; color: #c9cbe0; font: 13px/1.4 system-ui, sans-serif; }
@@ -374,10 +403,17 @@ if (isMain) {
   let browser = timing ? null : await launchBrowser();
   const errors = [];
 
-  async function openPortal(label, query = '', { guest = null } = {}) {
-    const context = await browser.newContext({ viewport: { width: Math.max(1366, FRAME_W + 440), height: Math.max(768, FRAME_H + 110) } });
+  async function openPortal(label, query = '', { guest = null, portalName = 'crazygames', touch = false } = {}) {
+    const context = await browser.newContext({
+      viewport: { width: Math.max(1366, FRAME_W + 440), height: Math.max(768, FRAME_H + 110) },
+      ...(touch ? { hasTouch: true, isMobile: false } : {}),
+    });
     await context.addInitScript(frameInit(guest));
-    if (!REAL_SDK) await context.route(SDK_URL, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: MOCK_SDK }));
+    if (!REAL_SDK) {
+      const sdkUrl = portalName === 'poki' ? POKI_SDK_URL : SDK_URL;
+      const sdkBody = portalName === 'poki' ? POKI_MOCK_SDK : MOCK_SDK;
+      await context.route(sdkUrl, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: sdkBody }));
+    }
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(`${label} page: ${e.message}`));
     // CrazyGames' own script logs each call it gets (its local environment): kept for --sdk real.
@@ -595,8 +631,67 @@ if (isMain) {
     return runs;
   }
 
+  /**
+   * --portal poki: a touch player in a Poki page. gameLoadingFinished once; no gameplayStart
+   * before the first touch input in live play; that press sends one gameplayStart, later presses
+   * and touch look send no more; the pointer is never locked.
+   */
+  async function pokiLeg() {
+    const P = await openPortal('poki', 'portal=poki&touch=1', { portalName: 'poki', touch: true });
+    const pokiCalls = () => P.frame.evaluate(() => (window.__poki ? window.__poki.log.map((c) => ({ ...c })) : []));
+    let liveHold = null;
+    try {
+      await P.frame.waitForFunction(() => { const b = document.querySelector('[data-id="play"]'); return !!b && !b.disabled; }, null, { timeout: 60000, polling: 250 }).catch(() => {});
+      await P.frame.locator('[data-id="play"]').tap();
+      await waitState(P.frame, ['live'], 120000);
+      const liveCode = await P.frame.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code);
+      const liveRoom = rooms.get(liveCode);
+      liveHold = setInterval(() => holdMatchOpen(liveRoom?.match), 250);
+      await sleep(2000);
+      const portal = await P.frame.evaluate(() => ({ name: window.__unkneel.ctx.portal.name, touch: window.__unkneel.ctx.input.isTouchEnabled() }));
+      check('Poki: the portal is Poki and the touch layer is on', portal.name === 'poki' && portal.touch === true, JSON.stringify(portal));
+      const finishedSeen = await P.frame.waitForFunction(() => (window.__poki?.log.filter((c) => c.method === 'gameLoadingFinished').length || 0) >= 1, null, { timeout: 15000, polling: 100 }).then(() => true).catch(() => false);
+      let plog = await pokiCalls();
+      const finished = plog.filter((c) => c.method === 'gameLoadingFinished');
+      check('Poki: gameLoadingFinished exactly once', finishedSeen && finished.length === 1, `${finished.length} call(s)`);
+      const liveNow = (await state(P.frame)) === 'live';
+      const preStarts = plog.filter((c) => c.method === 'gameplayStart');
+      const preStops = plog.filter((c) => c.method === 'gameplayStop');
+      check('Poki: no gameplayStart or gameplayStop before the first touch input, while live', liveNow && preStarts.length === 0 && preStops.length === 0, `live ${liveNow}, starts ${preStarts.length}, stops ${preStops.length}`);
+      const pointerFree = await P.frame.evaluate(() => document.pointerLockElement === null);
+      check('Poki: the pointer is never locked', pointerFree);
+      await P.frame.evaluate(() => window.__unkneel.ctx.input.setTouchButton('fire', true, 1));
+      const started = await P.frame.waitForFunction(() => (window.__poki?.log.filter((c) => c.method === 'gameplayStart').length || 0) >= 1, null, { timeout: 15000, polling: 100 }).then(() => true).catch(() => false);
+      await P.frame.evaluate(() => window.__unkneel.ctx.input.setTouchButton('fire', false, 1));
+      plog = await pokiCalls();
+      const starts = plog.filter((c) => c.method === 'gameplayStart');
+      check('Poki: the first touch press sends gameplayStart once, while live', started && starts.length === 1 && starts[0].state === 'live', `${starts.length} start(s): ${starts.map((c) => `@${c.t}[${c.state}]`).join(' ')}`);
+      const device = await P.frame.evaluate(() => window.__unkneel.ctx.input.getDevice());
+      check('Poki: touch is the driving device', device === 'touch', device);
+      await P.frame.evaluate(() => {
+        const input = window.__unkneel.ctx.input;
+        input.setTouchButton('fire', true, 2);
+        input.setTouchButton('fire', false, 2);
+        input.addTouchLook(12, 0);
+      });
+      await sleep(600);
+      plog = await pokiCalls();
+      const laterStarts = plog.filter((c) => c.method === 'gameplayStart');
+      check('Poki: a second press and touch look send no second gameplayStart', laterStarts.length === 1, `${laterStarts.length} start(s)`);
+      await shot(P.page, '08-poki-live');
+      report.runs.poki = { menuMs: P.menuMs, log: plog };
+      clearInterval(liveHold);
+      liveHold = null;
+    } finally {
+      if (liveHold) clearInterval(liveHold);
+      await P.context.close();
+    }
+  }
+
   try {
-    if (timing) {
+    if (POKI) {
+      await pokiLeg();
+    } else if (timing) {
       report.timing = await timingRuns(Number(runs ?? 2));
       const times = report.timing.map((r) => r.gameplayStartMs ?? Infinity);
       const worst = Math.max(...times);
