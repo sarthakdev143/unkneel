@@ -23,6 +23,7 @@ import { startServer } from '../server/index.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { killPlayer } from '../server/scoring.js';
 import { PHASE, BUTTON } from '../shared/constants.js';
+import { WEAPONS } from '../shared/weapons.js';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { readyLine, roughMatch, landedHits } from '../client/src/ui/onboarding.js';
 import { MAX_PER_MATCH } from '../client/src/ui/hud/guideSteps.js';
@@ -46,6 +47,12 @@ const PROMPT_MS = SOFTWARE ? 40000 * SLOW : 30000;
 const GONE_MS = SOFTWARE ? 8000 * SLOW : 8000;
 const LOOK_MS = SOFTWARE ? 6000 * SLOW : 6000;
 const HOLD_MS = SOFTWARE ? 20000 * SLOW : 8000;
+// Step 5's spend (hold FIRE, read the predicted magazine until the Guide's 60 % line): a software
+// renderer spends a frame or two per second of wall time, so the cap is generous there.
+const SPEND_MS = SOFTWARE ? 30000 * SLOW : 15000;
+// The Reload prompt follows a spent magazine within SPACING + its own 0.5 s wait: well under the
+// server's 120 s idle kick (server/matchFlow IDLE_KICK_MS), so a miss fails before a kick.
+const RELOAD_PROMPT_MS = Math.min(PROMPT_MS, 60000);
 // A software WebGL runner can spend seconds on one frame under load; a picture is not a game assertion.
 const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
 
@@ -215,9 +222,60 @@ try {
   };
   await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000, polling: 100 });
 
+  /**
+   * Step 5's partly spent magazine: hold FIRE and read the predicted state (the same `ammo[slot]` the
+   * Guide reads) until it is at or under the Reload line (guideSteps: 0 < mag <= magSize * 0.6), then
+   * release. A fixed wall hold spends too few rounds on a software renderer (a frame simulates a few
+   * ticks) and a respawn refills the magazine, so the loop spends again or keeps going until it sees
+   * the line; the trigger is pulsed so a slow spend is not idle-kicked as one constant button.
+   */
+  const spendForReload = async (cap = SPEND_MS) => {
+    const fire = async (on) => {
+      if (locked) {
+        if (on) await page.mouse.down({ button: 'left' });
+        else await page.mouse.up({ button: 'left' }).catch(() => {});
+      } else {
+        await page.evaluate((b) => window.__unkneel.ctx.input.setOverride(b ? () => ({ buttons: b, dx: 0, dy: 0, slot: -1 }) : null), on ? BUTTON.FIRE : 0);
+      }
+    };
+    const end = Date.now() + cap;
+    let lastPulse = Date.now();
+    let last = null;
+    await fire(true);
+    try {
+      while (Date.now() < end) {
+        last = await page.evaluate(() => {
+          const g = window.__unkneel.ctx.game;
+          const s = g.getLocalState();
+          const v = g.getLocalView();
+          if (!s) return null;
+          return {
+            alive: !!(v && v.active && v.alive), slot: s.slot, id: (s.weapons || [])[s.slot] || null,
+            mag: s.ammo[s.slot], reserve: s.reserve[s.slot], reloading: s.reloadPhase > 0,
+          };
+        });
+        const def = last && last.id ? WEAPONS[last.id] : null;
+        if (last && def && last.alive && last.mag > 0 && last.mag <= def.magSize * 0.6 && last.reserve > 0 && !last.reloading) {
+          return { ok: true, why: `mag ${last.mag}/${def.magSize}` };
+        }
+        if (Date.now() - lastPulse > 15000) {
+          await fire(false);
+          await sleep(SOFTWARE ? 400 : 80);
+          await fire(true);
+          lastPulse = Date.now();
+        }
+        await sleep(SOFTWARE ? 200 : 60);
+      }
+      const seen = last ? `mag ${last.mag}/${last.id}${last.reloading ? ' reloading' : ''}${last.alive ? '' : ', dead'}` : 'no local state';
+      return { ok: false, why: `the magazine never reached 60 % in ${Math.round(cap / 1000)} s (${seen})` };
+    } finally {
+      await fire(false);
+    }
+  };
+
   const shown = [];
-  const step = async (n, action, name, re, act) => {
-    const { text: p, why } = await waitPrompt(re);
+  const step = async (n, action, name, re, act, timeout) => {
+    const { text: p, why } = await waitPrompt(re, timeout);
     if (p) {
       shown.push(name);
       await shot(`prompt-${String(n).padStart(2, '0')}-${name}`);
@@ -251,8 +309,12 @@ try {
   await step(3, 'fire', 'fire', /Fire$/, () => mouse('left', 150, BUTTON.FIRE));
   await step(4, 'ads', 'aim down sights', /Aim down sights$/, () => mouse('right', 700, BUTTON.ADS));
   // Spend over 40 % of the magazine: the Reload prompt is for a partly spent one.
-  await mouse('left', 1500, BUTTON.FIRE);
-  await step(5, 'reload', 'reload', /Reload$/, () => press('KeyR', 120, BUTTON.RELOAD));
+  const spent = await spendForReload();
+  if (!spent.ok) check('step 5: the magazine spent to the Reload line', false, spent.why);
+  await step(5, 'reload', 'reload', /Reload$/, async () => {
+    if (locked) await holdKeys(['KeyR'], 'reload');
+    else await holdBits(BUTTON.RELOAD, 'reload');
+  }, spent.ok ? RELOAD_PROMPT_MS : 3000);
   await sleep(2500);
   // The essentials the first match's cap allows, in the sequencer's own order (guideSteps STEPS): the
   // guide's own test pins these six as the first match's (STEPS.slice(0, MAX_PER_MATCH)).
@@ -357,11 +419,13 @@ try {
   });
   await shot('debrief-ready-line');
   const mine = await page.evaluate(() => {
-    const r = window.__unkneel.ctx.game.getResult();
-    return { mode: r.mode, row: r.rows.find((x) => x.id === window.__unkneel.ctx.game.getLocalId()) || null };
+    const g = window.__unkneel.ctx.game;
+    const r = g.getResult();
+    return r ? { mode: r.mode, row: (r.rows || []).find((x) => x.id === g.getLocalId()) || null } : null;
   });
-  const kills = landedHits(mine.row, mine.mode);
-  const deaths = mine.row ? mine.row.deaths : 0;
+  check('Debrief: the server\'s result is there', !!mine, mine ? '' : 'getResult() returned null after the match ended');
+  const kills = landedHits(mine && mine.row);
+  const deaths = mine && mine.row ? mine.row.deaths : 0;
   // The line by the result (polish 2, firstrun-1): "You're ready" after a hit landed, "Next match has other
   // players." after a rough match, the honest warm-up line after none.
   check(`Debrief: the line for ${kills} hit(s) landed, ${deaths} death(s)`, ready === readyLine(kills, deaths), ready);
