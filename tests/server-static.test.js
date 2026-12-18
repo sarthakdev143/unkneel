@@ -171,33 +171,36 @@ test('text responses are compressed on request and decompress to the file', asyn
 });
 
 test('music streams in byte ranges with an audio type', async () => {
-  const full = await fetch(`${base}/music/menu.mp3`);
+  const full = await raw('/music/menu.mp3');
   assert.equal(full.status, 200);
-  assert.equal(full.headers.get('content-type'), 'audio/mpeg');
-  assert.equal(full.headers.get('accept-ranges'), 'bytes');
-  assert.equal((await full.arrayBuffer()).byteLength, 4096);
-  const part = await fetch(`${base}/music/menu.mp3`, { headers: { Range: 'bytes=100-199' } });
+  assert.equal(full.headers['content-type'], 'audio/mpeg');
+  assert.equal(full.headers['accept-ranges'], 'bytes');
+  assert.equal(full.body.length, 4096);
+  assert.equal(Number(full.headers['content-length']), full.body.length);
+  const part = await raw('/music/menu.mp3', { headers: { Range: 'bytes=100-199' } });
   assert.equal(part.status, 206);
-  assert.equal(part.headers.get('content-range'), 'bytes 100-199/4096');
-  const body = Buffer.from(await part.arrayBuffer());
-  assert.equal(body.length, 100);
-  assert.equal(body[0], 100);
-  assert.equal(body[99], 199);
-  const tail = await fetch(`${base}/music/menu.mp3`, { headers: { Range: 'bytes=-10' } });
+  assert.equal(part.headers['content-range'], 'bytes 100-199/4096');
+  assert.equal(part.body.length, 100);
+  assert.equal(Number(part.headers['content-length']), part.body.length);
+  assert.equal(part.body[0], 100);
+  assert.equal(part.body[99], 199);
+  const tail = await raw('/music/menu.mp3', { headers: { Range: 'bytes=-10' } });
   assert.equal(tail.status, 206);
-  assert.equal(tail.headers.get('content-range'), 'bytes 4086-4095/4096');
-  await tail.arrayBuffer();
-  const open = await fetch(`${base}/music/menu.mp3`, { headers: { Range: 'bytes=4000-' } });
+  assert.equal(tail.headers['content-range'], 'bytes 4086-4095/4096');
+  assert.equal(tail.body.length, 10);
+  assert.equal(Number(tail.headers['content-length']), tail.body.length);
+  const open = await raw('/music/menu.mp3', { headers: { Range: 'bytes=4000-' } });
   assert.equal(open.status, 206);
-  assert.equal((await open.arrayBuffer()).byteLength, 96);
-  const bad = await fetch(`${base}/music/menu.mp3`, { headers: { Range: 'bytes=5000-' } });
+  assert.equal(open.body.length, 96);
+  assert.equal(Number(open.headers['content-length']), open.body.length);
+  const bad = await raw('/music/menu.mp3', { headers: { Range: 'bytes=5000-' } });
   assert.equal(bad.status, 416);
-  assert.equal(bad.headers.get('content-range'), 'bytes */4096');
-  await bad.arrayBuffer();
+  assert.equal(bad.headers['content-range'], 'bytes */4096');
   // several ranges are not served piecemeal: the whole file goes out
-  const multi = await fetch(`${base}/music/menu.mp3`, { headers: { Range: 'bytes=0-1,5-6' } });
+  const multi = await raw('/music/menu.mp3', { headers: { Range: 'bytes=0-1,5-6' } });
   assert.equal(multi.status, 200);
-  await multi.arrayBuffer();
+  assert.equal(multi.body.length, 4096);
+  assert.equal(Number(multi.headers['content-length']), multi.body.length);
   assert.deepEqual(parseRange('bytes=0-0', 10), { start: 0, end: 0 });
   assert.deepEqual(parseRange('bytes=8-100', 10), { start: 8, end: 9 });
   assert.equal(parseRange('bytes=-0', 10), 'bad');
@@ -205,14 +208,16 @@ test('music streams in byte ranges with an audio type', async () => {
 });
 
 test('a map flyover goes out as video/mp4, in byte ranges (Safari asks for them)', async () => {
-  const part = await fetch(`${base}/art/flyover/drydock.mp4`, { headers: { Range: 'bytes=0-1' } });
+  const part = await raw('/art/flyover/drydock.mp4', { headers: { Range: 'bytes=0-1' } });
   assert.equal(part.status, 206);
-  assert.equal(part.headers.get('content-type'), 'video/mp4');
-  assert.equal(part.headers.get('content-range'), 'bytes 0-1/8192');
-  assert.equal((await part.arrayBuffer()).byteLength, 2);
-  const full = await fetch(`${base}/art/flyover/drydock.mp4`, { headers: { 'accept-encoding': 'br, gzip' } });
-  assert.equal(full.headers.get('content-encoding'), null, 'video is never recompressed');
-  assert.equal((await full.arrayBuffer()).byteLength, 8192);
+  assert.equal(part.headers['content-type'], 'video/mp4');
+  assert.equal(part.headers['content-range'], 'bytes 0-1/8192');
+  assert.equal(part.body.length, 2);
+  assert.equal(Number(part.headers['content-length']), part.body.length);
+  const full = await raw('/art/flyover/drydock.mp4', { headers: { 'accept-encoding': 'br, gzip' } });
+  assert.equal(full.headers['content-encoding'], undefined, 'video is never recompressed');
+  assert.equal(full.body.length, 8192);
+  assert.equal(Number(full.headers['content-length']), full.body.length);
 });
 
 test('HEAD, conditional requests and other methods', async () => {
