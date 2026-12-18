@@ -199,17 +199,30 @@ test('settings: after the page opens, the categories are built in idle time, so 
   const { createSettingsPanel } = await import('../client/src/ui/shell/panelSettings.js');
   const { ctx } = controlsCtx(await bindingRows());
   const panel = createSettingsPanel(ctx, shell);
-  panel.show();
-  await sleep(400);
   const doc = globalThis.document;
   const make = doc.createElement;
-  let made = 0;
-  doc.createElement = (tag) => (made++, make(tag));
+  const created = [];
+  doc.createElement = (tag) => {
+    const el = make(tag);
+    created.push(el);
+    return el;
+  };
   try {
+    panel.show();
+    // Access is the last idle step; its last row appearing means every category and the key list are built.
+    const built = () => created.some((el) => el.dataset?.key === 'reducedFlashes');
+    assert.equal(built(), false, 'nothing is built synchronously on open');
+    const deadline = Date.now() + 5000;
+    while (!built()) {
+      assert.ok(Date.now() < deadline, 'the categories were built in idle time within 5 s');
+      await sleep(25);
+    }
+    const before = created.length;
     panel.openCategory('crosshair');
-    assert.equal(made, 0, 'the thirteen Crosshair rows were already built');
+    assert.equal(created.length - before, 0, 'the thirteen Crosshair rows were already built');
+    const beforeControls = created.length;
     panel.openCategory('controls');
-    assert.ok(made < 150, `the key list was built too (${made} new elements: its keys repainted, not its rows)`);
+    assert.ok(created.length - beforeControls < 150, `the key list was built too (${created.length - beforeControls} new elements: its keys repainted, not its rows)`);
   } finally {
     doc.createElement = make;
   }
