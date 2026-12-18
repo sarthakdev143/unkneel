@@ -529,6 +529,106 @@ test('home v4 keys and pad: the screen opens on PLAY; the arrows walk it as draw
   });
 });
 
+test('home v4: the squad chip is off the arrow walk, the arrows leave it (Up to the grid, Down holds) and hover focuses it', opts, async () => {
+  await withScreen(homeV4(), ({ screen, dom }) => {
+    const squad = item(screen, 'squad');
+    const training = item(screen, 'training');
+    // The edges hold where they always did, never stepping onto the chip.
+    training.focus();
+    dom.press('ArrowDown');
+    assert.equal(name(dom), 'training', 'Down from the grid holds; the chip stays off the arrow walk');
+    item(screen, 'settings').focus();
+    dom.press('ArrowDown');
+    assert.equal(name(dom), 'play', 'Down from the corner enters PLAY, never the chip');
+    training.focus();
+    dom.press('ArrowRight');
+    assert.equal(name(dom), 'training', 'Right from the last column holds, never the chip');
+    // Tab reaches it (it is a button); from it the arrows leave upward, and hold on the bottom edge.
+    squad.focus();
+    dom.press('ArrowUp');
+    assert.equal(name(dom), 'private', 'Up from the chip: the grid above it');
+    squad.focus();
+    dom.press('ArrowDown');
+    assert.equal(name(dom), 'squad', 'Down from the chip: holds at the bottom edge');
+    squad.focus();
+    dom.press('ArrowRight');
+    assert.equal(name(dom), 'squad', 'Right: holds too');
+    squad.focus();
+    dom.press('ArrowLeft');
+    assert.equal(name(dom), 'squad', 'Left: holds too');
+    // Hovering it moves the focus like every other control.
+    item(screen, 'play').focus();
+    squad.fire('pointerenter');
+    assert.equal(name(dom), 'squad', 'hovering the chip focuses it');
+  });
+});
+
+const tick = () => new Promise((r) => setImmediate(r));
+
+test('home v4: the squad chip copies the invite link; a refused or missing clipboard shows the link instead and never says copied', opts, async () => {
+  // Copied: the label says so, and the URL is the page's own address with the squad code.
+  const copied = [];
+  await withScreen(homeV4(), async ({ screen, toasts }) => {
+    globalThis.navigator = { clipboard: { writeText: (u) => (copied.push(u), Promise.resolve()) } };
+    const chip = item(screen, 'squad');
+    const code = textOf(one(chip, 'sh-home__squadlabel')).replace(/^Squad /, '');
+    assert.match(code, /^[A-Z0-9]{5}$/, 'the chip names the squad code');
+    chip.click();
+    await tick();
+    assert.equal(textOf(one(chip, 'sh-home__squadlabel')), 'Squad link copied');
+    assert.deepEqual(copied, [`https://play.example/?squad=${code}`]);
+    assert.deepEqual(toasts, [], 'no toast when the clipboard took it');
+  });
+  // A refused write (permissions, not a secure context): the link is shown, the label never claims copied.
+  await withScreen(homeV4(), async ({ screen, toasts }) => {
+    globalThis.navigator = { clipboard: { writeText: () => Promise.reject(new Error('denied')) } };
+    const chip = item(screen, 'squad');
+    const code = textOf(one(chip, 'sh-home__squadlabel')).replace(/^Squad /, '');
+    chip.click();
+    await tick();
+    assert.equal(textOf(one(chip, 'sh-home__squadlabel')), `Squad ${code}`, 'a refused write never says copied');
+    assert.deepEqual(toasts, [[`Share this link: https://play.example/?squad=${code}`, 'info', 12000]], 'the link carries the URL');
+  });
+  // No clipboard at all (an insecure LAN origin): the same manual fallback.
+  await withScreen(homeV4(), async ({ screen, toasts }) => {
+    globalThis.navigator = {};
+    const chip = item(screen, 'squad');
+    const code = textOf(one(chip, 'sh-home__squadlabel')).replace(/^Squad /, '');
+    chip.click();
+    await tick();
+    assert.equal(textOf(one(chip, 'sh-home__squadlabel')), `Squad ${code}`, 'no clipboard never says copied');
+    assert.deepEqual(toasts, [[`Share this link: https://play.example/?squad=${code}`, 'info', 12000]], 'the link is shown instead');
+  });
+});
+
+test('home v4: on localhost the squad link points at the network address the server reports, like the lobby invite', opts, async () => {
+  const savedFetch = globalThis.fetch;
+  try {
+    const asked = [];
+    const copied = [];
+    await withScreen(() => {
+      globalThis.location = { hostname: '127.0.0.1', origin: 'http://127.0.0.1:3000', pathname: '/' };
+      globalThis.fetch = (url) => {
+        asked.push(url);
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ lan: ['http://192.168.1.6:3000'] }) });
+      };
+      globalThis.navigator = { clipboard: { writeText: (u) => (copied.push(u), Promise.resolve()) } };
+      return homeV4()();
+    }, async ({ screen }) => {
+      assert.deepEqual(asked, ['/lan.json'], 'the server is asked where the network reaches it, ahead of the click');
+      await tick();
+      const chip = item(screen, 'squad');
+      const code = textOf(one(chip, 'sh-home__squadlabel')).replace(/^Squad /, '');
+      chip.click();
+      await tick();
+      assert.deepEqual(copied, [`http://192.168.1.6:3000/?squad=${code}`], 'never the loopback address: a friend cannot open it');
+      assert.equal(textOf(one(chip, 'sh-home__squadlabel')), 'Squad link copied');
+    });
+  } finally {
+    globalThis.fetch = savedFetch;
+  }
+});
+
 test('home v4: the status line shows only when something is wrong; PLAY waits for the server with the focus on a tile, and gets it back', opts, async () => {
   await withScreen(homeV4({ status: 'closed' }), ({ screen, dom, net }) => {
     const status = one(screen.el, 'sh-home__status');

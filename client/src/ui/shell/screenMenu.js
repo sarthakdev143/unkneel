@@ -37,7 +37,7 @@ import { WEAPONS } from '../../../../shared/weapons.js';
 import { sanitizeLoadout } from '../../../../shared/loadouts.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { uiIcon, avatarMark } from './phosphor.js';
-import { netStatusView, refreshHintDue, levelTrack, homeStatus, dailyTile, unlockPull, formatClock } from './model.js';
+import { netStatusView, refreshHintDue, levelTrack, homeStatus, dailyTile, unlockPull, formatClock, inviteTarget, isLoopbackHost } from './model.js';
 import { playerCallsign, claimCallsign } from './callsign.js';
 import { armClick } from './menuNav.js';
 import { createLivingPlate, menuFlyover, coversFlyover, heldByWorld } from './livingPlate.js';
@@ -230,6 +230,21 @@ export function createMenuScreen(ctx, shell) {
   // the group is seated together match after match. One quiet line under the grid, never a panel.
   const squadLabel = h('span.sh-home__squadlabel', { text: 'Squad' });
   let squadCopiedTimer = null;
+  // Opened at localhost, the page's own address is no use to anyone else: ask the server (once,
+  // ahead of the click, so copying stays inside the click) where the network can reach it
+  // (screenLobby.js does the same for its invite links).
+  /** @type {string[]|null} */
+  let lanLinks = null;
+  if (typeof location !== 'undefined' && isLoopbackHost(location.hostname) && typeof fetch === 'function') {
+    fetch('/lan.json', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body) => {
+        lanLinks = Array.isArray(body?.lan) ? body.lan.filter((s) => typeof s === 'string') : [];
+      })
+      .catch(() => {
+        lanLinks = [];
+      });
+  }
   const squadChip = h('button.sh-home__squad', { type: 'button', data: { id: 'squad', sound: 'click' }, title: 'Copy your squad link: friends opening it stay in your matches' }, [squadLabel]);
   function paintSquad() {
     const code = ensureSquadCode();
@@ -239,14 +254,16 @@ export function createMenuScreen(ctx, shell) {
   }
   armClick(squadChip, () => {
     const code = paintSquad();
-    const origin = typeof location !== 'undefined' ? location.origin : '';
     const done = () => {
       setText(squadLabel, 'Squad link copied');
       if (squadCopiedTimer) clearTimeout(squadCopiedTimer);
       squadCopiedTimer = setTimeout(() => paintSquad(), 1800);
     };
-    if (origin && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) navigator.clipboard.writeText(squadUrl(origin, code)).then(done, done);
-    else done();
+    const target = inviteTarget(location.origin, location.hostname, lanLinks);
+    const url = squadUrl(target.origin, code);
+    const manual = () => shell.toast(`Share this link: ${url}`, 'info', 12000);
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(done, manual);
+    else manual();
   });
   const firstTile = () => grid.flat().find((b) => !b.disabled) || null;
 
@@ -501,6 +518,12 @@ export function createMenuScreen(ctx, shell) {
       if (key === 'ArrowLeft') return profileBtn;
       if (key === 'ArrowDown') return top || grid[0][0];
     }
+    // The squad chip is off the arrow walk (a press target under the grid, never reached by arrows);
+    // the arrows only leave it upward into the grid, and hold on the screen's bottom edge.
+    if (from === squadChip) {
+      if (key === 'ArrowUp') return grid[1][0];
+      return null;
+    }
     return null;
   }
   el.addEventListener('keydown', (e) => {
@@ -515,7 +538,7 @@ export function createMenuScreen(ctx, shell) {
     focusEl(next);
     shell.sound('hover');
   }, true);
-  for (const b of [quick, cancelFind, modeTag, ...grid.flat(), profileBtn, gear]) {
+  for (const b of [quick, cancelFind, modeTag, ...grid.flat(), squadChip, profileBtn, gear]) {
     // The pointer and the keys move one selection: hovering a control focuses it.
     b.addEventListener('pointerenter', () => {
       if (b.disabled) return;
