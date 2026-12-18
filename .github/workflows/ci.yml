@@ -186,7 +186,7 @@ jobs:
           # viewport-independent, hence the small size.
           - check: budgets
             group: budgets
-            run: node tools/bench-gpu.mjs --boot=3199 --maps=drydock,sandhaven,cordon --quality=high --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450
+            run: node tools/bench-gpu.mjs --boot=3199 --maps=drydock,sandhaven,cordon --quality=high --exp=base --repeat=1 --frames=20 --spots=1 --headings=2 --settle=8 --width=800 --height=450 --slow 3
           # Graveyard co-op (release gate: a co-op change is played by two independent clients, not one bot
           # run): host goes Home -> mode tag -> Graveyard plate -> PLAY, guest joins the private room by its
           # code; both reach the live zombies match on graveyard, the wave counter turns from INCOMING to live,
