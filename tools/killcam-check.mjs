@@ -65,8 +65,8 @@ const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 /**
  * The bounds that end a run that would otherwise never end (a wedged page, a runaway frame, a compositor that
  * never returns), so the leg fails with a reason instead of sitting until the job's timeout.
- *  - a page call: trivial reads get STEP_MS; a stepped frame, the pixel probe (two renders and a whole-buffer
- *    readback) and the page load get SLOW_MS (software 180 s), and the audio capture's frame;
+ *  - a page call: the clip's audio frame (video runs) and the trivial reads get STEP_MS; a stepped frame, the
+ *    pixel probe (two renders and a whole-buffer readback) and the page load get SLOW_MS (software 180 s);
  *  - the startup: the accounts store opens under STEP_MS, the tool server's boot and the browser launch each get
  *    BOOT_MS (software 480 s; Playwright's own launch default is 180 s, so the GPU 240 s is no tighter); a
  *    timeout throws inside the run's try, so the report is written and the browser and server are closed there;

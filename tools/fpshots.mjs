@@ -29,8 +29,10 @@ const B = { FIRE: 128, ADS: 256, RELOAD: 512, MELEE: 1024, LETHAL: 2048 };
 const PAIRS = [['kr7', 'p9'], ['warden', 'judge'], ['vesper', 'p9'], ['hammer', 'judge'], ['longbow', 'p9'], ['bulwark', 'judge']];
 
 // --slow is inapplicable here: the launch below is hardcoded to SwiftShader (no GPU path), this is
-// an owner-run capture tool with no CI row, and every budget in the file is already software-sized by
-// design (the 240 s ready wait, until()'s 90 s default and the 20-90 s per-step waits).
+// an owner-run capture tool with no CI row, and every wall budget it sets is already software-sized by
+// design (the 240 s ready wait, until()'s 90 s default, the 20-90 s per-step waits). Not covered: the
+// fixed waitForTimeout pacing dwells (500-4000 ms) and snap()'s screenshot, which passes no timeout
+// and so takes Playwright's own 30 s default.
 
 const browser = await chromium.launch({
   executablePath: findChrome(), headless: true,
