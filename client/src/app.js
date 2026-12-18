@@ -390,6 +390,8 @@ export function createApp(options = {}) {
     if (next === state) return;
     prevState = state;
     state = next;
+    // Poki's first-input latch is per match (9.14): the report, Home and the lobby are the next match's.
+    if (next === 'postmatch' || next === 'menu' || next === 'lobby') portalHasInput = false;
     if (state !== 'live') debug.setReady(false);
     pendingStates.push({ state: next, prev: prevState });
     if (emittingState) return;
@@ -721,10 +723,7 @@ export function createApp(options = {}) {
     events.on(EV.APP_STATE, syncPortalGameplay);
     events.on(EV.UI_PANEL_CHANGED, syncPortalGameplay);
     events.on(EV.VISIBILITY, syncPortalGameplay);
-    events.on(EV.POINTER_LOCK, (p) => {
-      if (p?.locked) portalHasInput = true;
-      syncPortalGameplay();
-    });
+    events.on(EV.POINTER_LOCK, syncPortalGameplay);
     events.on(EV.GAME_INPUT, () => {
       portalHasInput = true;
       syncPortalGameplay();

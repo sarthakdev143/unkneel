@@ -270,39 +270,56 @@ test('app restores audio, input, and UI interactivity after an ad', async (t) =>
   app.dispose();
 });
 
-test('Poki app: gameplayStart waits for the first game input in a live match, then reports once', async (t) => {
+/** addEventListener / fire on a plain object: the events the core input module listens to. */
+function eventTarget(extra = {}) {
+  const handlers = new Map();
+  return Object.assign(extra, {
+    addEventListener(type, fn) {
+      if (!handlers.has(type)) handlers.set(type, new Set());
+      handlers.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      handlers.get(type)?.delete(fn);
+    },
+    fire(type, event = {}) {
+      const e = { type, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; }, ...event };
+      for (const fn of [...(handlers.get(type) || [])]) fn(e);
+      return e;
+    },
+  });
+}
+
+/** The app on Poki against a mock SDK, its input events reaching the real core input module. */
+async function pokiApp(t, { search = '?portal=poki&autoplay=1&touch=1' } = {}) {
   const h = harness(t);
   const sdk = pokiSdk(h.state.calls);
   Object.assign(globalThis, sdk);
   const elements = new Map();
-  const element = () => ({
+  const element = () => eventTarget({
     classList: { add() {}, remove() {} },
     style: { setProperty() {} },
-    addEventListener() {},
-    removeEventListener() {},
     append() {},
     appendChild() {},
     remove() {},
     clientWidth: 1280,
     clientHeight: 720,
   });
-  const doc = Object.assign(h.env.document, {
+  const doc = Object.assign(h.env.document, eventTarget(), {
     hidden: false,
     pointerLockElement: null,
-    exitPointerLock() {},
-    addEventListener() {},
-    removeEventListener() {},
+    exitPointerLock() {
+      doc.pointerLockElement = null;
+      doc.fire('pointerlockchange');
+    },
     getElementById(id) {
       if (!elements.has(id)) elements.set(id, element());
       return elements.get(id);
     },
   });
-  const win = Object.assign(Object.create(globalThis), {
+  const win = Object.assign(Object.create(globalThis), eventTarget(), {
     PokiSDK: sdk.PokiSDK,
     innerWidth: 1280,
     innerHeight: 720,
-    addEventListener() {},
-    removeEventListener() {},
   });
   const appState = { room: null, match: null };
   const storedSettings = new Map();
@@ -325,7 +342,7 @@ test('Poki app: gameplayStart waits for the first game input in a live match, th
       ...h.env,
       window: win,
       document: doc,
-      location: { search: '?portal=poki&autoplay=1&touch=1', pathname: '/game/' },
+      location: { search, pathname: '/game/' },
       history: { replaceState() {} },
       requestFrame: () => 1,
       cancelFrame() {},
@@ -337,27 +354,102 @@ test('Poki app: gameplayStart waits for the first game input in a live match, th
     maps: { initMaps: async () => [], loadMap: async () => map, isMapAvailable: () => true, selectableMaps: () => [] },
     createWorld: () => ({}),
   });
+  t.after(() => app.dispose());
   assert.equal(app.ctx.portal.name, 'poki');
   assert.equal(win.PokiSDK, sdk.PokiSDK);
   await app.boot();
   assert.equal(await app.ctx.portal.init(), sdk.PokiSDK);
-  for (let i = 0; i < 8; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  await settle();
+  const count = (name) => h.state.calls.filter((call) => call === name).length;
+  const enterMatch = async (matchId = 1) => {
+    if (!appState.room) {
+      appState.room = { code: 'ABCDE' };
+      app.ctx.events.emit(EV.ROOM_JOINED, { room: appState.room });
+    }
+    appState.match = { matchId, mapId: map.id, mapHash: map.hash };
+    app.ctx.events.emit(EV.MATCH_INCOMING, { match: appState.match });
+    await settle();
+  };
+  const lock = () => {
+    doc.pointerLockElement = doc.getElementById('gl');
+    doc.fire('pointerlockchange');
+  };
+  return { app, h, win, doc, appState, enterMatch, lock, starts: () => count('gameplayStart'), stops: () => count('gameplayStop') };
+}
+
+test('Poki app: gameplayStart waits for the first game input in a live match, then reports once', async (t) => {
+  const p = await pokiApp(t);
+  const { app, h } = p;
   assert.equal(app.getState(), 'menu');
-  appState.room = { code: 'ABCDE' };
-  app.ctx.events.emit(EV.ROOM_JOINED, { room: appState.room });
-  appState.match = { matchId: 1, mapId: map.id, mapHash: map.hash };
-  app.ctx.events.emit(EV.MATCH_INCOMING, { match: appState.match });
-  for (let i = 0; i < 8; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  await p.enterMatch(1);
   assert.equal(app.getState(), 'live');
-  assert.equal(h.state.calls.filter((call) => call === 'gameplayStart').length, 0, 'Poki: no gameplayStart before the first game input');
+  assert.equal(p.starts(), 0, 'Poki: no gameplayStart before the first game input');
   app.ctx.input.setTouchButton('fire', true, 1);
   for (let i = 0; i < 8; i++) await Promise.resolve();
-  assert.equal(h.state.calls.filter((call) => call === 'gameplayStart').length, 1, 'Poki: the first touch input starts gameplay once');
+  assert.equal(p.starts(), 1, 'Poki: the first touch input starts gameplay once');
   app.ctx.input.setTouchButton('fire', false, 1);
   app.ctx.input.setTouchButton('fire', true, 1);
   for (let i = 0; i < 8; i++) await Promise.resolve();
-  assert.equal(h.state.calls.filter((call) => call === 'gameplayStart').length, 1, 'Poki: later input does not start it again');
-  app.dispose();
+  assert.equal(p.starts(), 1, 'Poki: later input does not start it again');
+});
+
+test('Poki app: a lock grant alone latches no game input; locked mouse look does', async (t) => {
+  const p = await pokiApp(t, { search: '?portal=poki&autoplay=1' });
+  const { app, doc } = p;
+  await p.enterMatch(1);
+  assert.equal(app.getState(), 'live');
+  assert.equal(p.starts(), 0, 'no gameplayStart before the first game input');
+  p.lock();
+  assert.equal(app.ctx.input.getMode(), 'game');
+  await settle();
+  assert.equal(p.starts(), 0, 'the pointer-lock grant is not game input: a menu click never starts play (9.14)');
+  doc.fire('mousemove', { movementX: 0, movementY: 0 });
+  await settle();
+  assert.equal(p.starts(), 0, 'a move with no look delta is no input');
+  doc.fire('mousemove', { movementX: 7, movementY: -3 });
+  await settle();
+  assert.equal(p.starts(), 1, 'locked mouse look is game input: gameplayStart');
+  assert.deepEqual(app.ctx.input.consumeLook({ dx: 0, dy: 0 }), { dx: 7, dy: -3 }, 'and the look is reported to the game');
+  doc.fire('mousemove', { movementX: -2, movementY: 0 });
+  await settle();
+  assert.equal(p.starts(), 1, 'later look does not start gameplay again');
+});
+
+test('Poki app: each match waits for its own first kbm input; a carried-over latch never starts the next match', async (t) => {
+  const p = await pokiApp(t, { search: '?portal=poki&autoplay=1' });
+  const { app, win, h } = p;
+  await p.enterMatch(1);
+  assert.equal(app.getState(), 'live');
+  p.lock();
+  win.fire('keydown', { code: 'KeyW', target: {} });
+  await settle();
+  assert.equal(p.starts(), 1, 'match 1: the first kbm key starts gameplay');
+  win.fire('keyup', { code: 'KeyW', target: {} });
+  win.fire('keydown', { code: 'KeyD', target: {} });
+  await settle();
+  assert.equal(p.starts(), 1, 'later keys in the same match do not start it again');
+  win.fire('keyup', { code: 'KeyD', target: {} });
+  const stops = p.stops();
+  h.state.now += 2000;
+  app.ctx.events.emit(EV.MATCH_END, {});
+  await settle();
+  assert.equal(app.getState(), 'postmatch');
+  assert.equal(p.stops(), stops + 1, 'the report is not play: gameplayStop');
+  h.state.now += 2000;
+  await p.enterMatch(2);
+  assert.equal(app.getState(), 'live');
+  assert.equal(p.starts(), 1, 'match 2: no gameplayStart until its own first input');
+  p.lock();
+  await settle();
+  assert.equal(p.starts(), 1, 'neither the load nor the lock grant starts it');
+  win.fire('keydown', { code: 'KeyW', target: {} });
+  await settle();
+  assert.equal(p.starts(), 2, 'match 2: the first kbm key starts gameplay once');
+  win.fire('keyup', { code: 'KeyW', target: {} });
+  win.fire('keydown', { code: 'KeyD', target: {} });
+  await settle();
+  assert.equal(p.starts(), 2, 'later keys in match 2 do not start it again');
+  win.fire('keyup', { code: 'KeyD', target: {} });
 });
 
 test('portal is off by default and inserts no script', async (t) => {

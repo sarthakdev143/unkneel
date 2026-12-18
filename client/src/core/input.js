@@ -840,12 +840,15 @@ export function createInput({ ctx, win, doc }) {
     if (inputBlocked || compatibilityMouse(e)) return;
     if ((e.movementX || e.movementY) && (activeDevice !== 'kbm' || presumeTouch)) useKeyboardMouse();
     if (!locked || mode !== 'game') return;
-    lookX += e.movementX || 0;
-    lookY += e.movementY || 0;
+    const dx = e.movementX || 0;
+    const dy = e.movementY || 0;
+    lookX += dx;
+    lookY += dy;
+    if (dx || dy) events.emit(EV.GAME_INPUT, {});
   }
 
   function onWheel(e) {
-    if (inputBlocked || mode !== 'game' || e.target !== canvas) return;
+    if (inputBlocked || refreshMode() !== 'game' || e.target !== canvas) return;
     e.preventDefault?.();
     if (!e.deltaY) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();

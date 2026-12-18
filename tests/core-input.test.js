@@ -2122,3 +2122,39 @@ test('GAME_INPUT: gamepad button edges and stick look emit; held buttons, restin
   assert.equal(menu.input.getMode(), 'ui');
   assert.equal(menuInputs.length, 0, 'pad input outside game mode emits no GAME_INPUT');
 });
+
+test('GAME_INPUT: locked mouse look emits once per move with a delta; unlocked moves, zero deltas and other modes do not', () => {
+  const h = harness();
+  const inputs = [];
+  h.events.on(EV.GAME_INPUT, () => inputs.push(1));
+  h.doc.fire('mousemove', { movementX: 4, movementY: 0 });
+  assert.equal(inputs.length, 0, 'an unlocked move is no game input');
+  h.lock();
+  assert.equal(inputs.length, 0, 'the lock grant itself is no game input');
+  h.doc.fire('mousemove', { movementX: 0, movementY: 0 });
+  assert.equal(inputs.length, 0, 'a move with no delta emits nothing');
+  h.doc.fire('mousemove', { movementX: 10, movementY: -4 });
+  assert.equal(inputs.length, 1, 'locked mouse look emits');
+  h.doc.fire('mousemove', { movementX: 2, movementY: 1 });
+  assert.equal(inputs.length, 2, 'every move with a delta emits');
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 12, dy: -3 });
+  h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
+  assert.equal(h.input.getMode(), 'ui');
+  h.doc.fire('mousemove', { movementX: 5, movementY: 0 });
+  assert.equal(inputs.length, 2, 'a blocking panel takes the input: no GAME_INPUT');
+});
+
+test('GAME_INPUT: the wheel re-reads the input mode: after touch hands the device to an unlocked mouse it presses nothing', () => {
+  const h = harness({ touch: true });
+  const inputs = [];
+  h.events.on(EV.GAME_INPUT, () => inputs.push(1));
+  h.input.addTouchLook(8, -4);
+  assert.equal(h.input.getMode(), 'game', 'touch plays in a match without a lock');
+  assert.equal(inputs.length, 1, 'the touch look emitted');
+  // A real mouse moves: the device is kbm now, unlocked, so the game mode is stale until re-read.
+  h.doc.fire('mousemove', { movementX: 3, movementY: 0 });
+  h.canvas.fire('wheel', { deltaY: -120, target: h.canvas });
+  assert.equal(inputs.length, 1, 'the wheel in ui mode presses nothing and emits no GAME_INPUT');
+  assert.equal(h.input.getDesiredSlot(), 0, 'and it does not switch the weapon');
+  assert.equal(h.input.getMode(), 'ui', 'the wheel refreshed the mode (refreshMode, as every sibling handler does)');
+});
