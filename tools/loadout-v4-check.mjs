@@ -121,7 +121,8 @@ export function resolveArgs(argv) {
     // not a URL: the text guard above covers it
   }
   if (parsedPort === '3000') throw new Error('never port 3000: that is the live game');
-  // The viewer gets the same guard: its Vite dev server exits on a live 3000 or steals it when down.
+  // The viewer gets the same refusal: a --viewer value is only the driver browser's target (startViewer
+  // always runs on the constructed default :3192), so the hazard is the browser hitting and driving the live :3000.
   if (viewer && /:0*3000\b/.test(viewer)) throw new Error('never port 3000: that is the live game');
   let viewerPort = null;
   try {

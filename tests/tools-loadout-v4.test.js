@@ -32,10 +32,13 @@ test('loadout-v4 argv: positional pair, flags, space forms, the 3000 guard', () 
   // sees no ':3000': the parsed port must refuse it too.
   assert.throws(() => resolveArgs(['http://localhost:\t3000']), /never port 3000/, 'a tab before the port still parses to the live game');
   assert.throws(() => resolveArgs(['--url=http://localhost:\t3000']), /never port 3000/, '...and as a flag base');
-  // The viewer gets the same guard: startViewer exits on a live 3000 (or steals it when the live is down).
+  assert.throws(() => resolveArgs(['http://localhost:\n3000']), /never port 3000/, 'a newline before the port still parses to the live game');
+  // The viewer gets the same refusal: --viewer only names the driver browser's target (startViewer runs
+  // on the constructed default :3192), so the browser must not hit and drive the live :3000.
   assert.throws(() => resolveArgs(['--viewer=:3000']), /never port 3000/, 'the live-game port is refused for the viewer');
   assert.throws(() => resolveArgs(['--viewer=http://localhost:3000']), /never port 3000/, '...also in a full viewer URL');
   assert.throws(() => resolveArgs(['--viewer=http://localhost:\t3000']), /never port 3000/, '...and a tab before the viewer port still parses to the live game');
+  assert.throws(() => resolveArgs(['--viewer=http://localhost:\n3000']), /never port 3000/, '...and a newline before the viewer port still parses to the live game');
   assert.equal(resolveArgs(['--viewer=:3194']).viewer, ':3194', ':3194 is not the live game and is allowed for the viewer');
   // --slow is a value flag: its space-form value must not leak into base/viewer and silently
   // override the booted server.
