@@ -20,7 +20,7 @@ import { createMockGame } from '../client/dev/mockGame.js';
 import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { createPlainMockGame } from '../client/src/ui/hud/dev/plainMockGame.js';
 import { SCOPE_SURROUND } from '../shared/scope.js';
-import { hudSizeScale } from '../shared/hudSize.js';
+import { hudSizeScale, HUD_TOUCH_MIN_SCALE } from '../shared/hudSize.js';
 import { CONTROLS_LIVE_MS } from '../client/src/ui/hud/controlsCard.js';
 import { PING_HIGH, PING_BAD, PING_SHOW_MS, PING_CLEAR_MS } from '../client/src/ui/hud/netstat.js';
 import { createSessionKind } from '../client/src/core/sessionKind.js';
@@ -3953,6 +3953,25 @@ test('chat on touch: the form reaches 44 px and the input is 16 px (no iOS zoom)
   assert.equal(hudTouchRules(sheet).filter((r) => /font-size:\s*16px/.test(r.body)).length, 1, 'the one 16 px guard');
 });
 
+test('death card on touch: the loadout button reaches 44 px while dead; desktop stays compact and coarse pointers keep their floor', () => {
+  const sheet = hudCss('hudPanels.css');
+  const rule = hudTouchRules(sheet).find((r) => r.sel === '.hud-death__loadout');
+  assert.ok(rule, 'a touch rule for the death-card loadout button');
+  assert.match(rule.body, /min-height:\s*44px/, 'a finger gets 44 px of height');
+  assert.match(rule.body, /min-width:\s*44px/, 'and 44 px of width');
+  // The desktop/fine-pointer base is untouched: the compact drawn button, no floor.
+  const base = hudRule('hudPanels.css', '.hud-death__loadout');
+  assert.doesNotMatch(base, /min-height|min-width/);
+  assert.doesNotMatch(noTouch(sheet), /min-height:\s*44px/, 'the floor lives in the touch rule alone');
+  // The shell's coarse-pointer floor (mobile.css) still covers real touch screens.
+  const mobile = readFileSync(new URL('../client/src/ui/shell/mobile.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const coarse = mobile.slice(mobile.indexOf('@media (pointer: coarse)'), mobile.indexOf('@media (pointer: coarse) and'));
+  const hit = coarse.match(/\.hud-death__loadout[^{]*\{([^}]*)\}/);
+  assert.ok(hit, 'the coarse-pointer rule for .hud-death__loadout is still there');
+  assert.match(hit[1], /min-height:\s*44px/);
+  assert.match(hit[1], /min-width:\s*44px/);
+});
+
 test('pause on touch: every item is at least 44 u tall, over the compact 32 u rows too; desktop heights stay', () => {
   const sheet = readFileSync(new URL('../client/src/ui/shell/pause.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const touch = hudTouchRules(sheet);
@@ -3983,5 +4002,29 @@ test('killcam save on touch: a 44 px target, the hidden state still wins; deskto
   assert.doesNotMatch(base, /display|min-height|min-width|padding/);
   assert.match(hudRule('hudKillcam.css', '.hud-kc__save.is-off'), /display:\s*none/);
   assert.doesNotMatch(noTouch(sheet), /min-height:\s*44px/, 'the floor lives in the touch rule alone');
+});
+
+test('weapon cards on touch: a 44 px floor for a bare tap; the drawn 46 hud-px card on desktop', () => {
+  const sheet = hudCss('hudVitals.css');
+  const touch = sheet.match(/:root\[data-input=['"]touch['"]\] \.hud-weapon__card\s*\{([^}]*)\}/);
+  assert.ok(touch, 'a touch floor for the weapon cards');
+  assert.match(touch[1], /min-height:\s*44px/);
+  assert.doesNotMatch(touch[1], /min-width/, 'a card is a full-width row: its height is the target');
+  // The desktop/fine-pointer base is untouched: the drawn 46 hud-px card, no floor.
+  const base = hudRule('hudVitals.css', '.hud-weapon__card');
+  assert.match(base, /min-height:\s*calc\(var\(--hud-px\) \* 46\)/);
+  assert.doesNotMatch(base, /44px/);
+  // The width comes from the panel: a 264 hud-px column, each card a stretch row of it.
+  assert.match(hudRule('hudVitals.css', '.hud-weapon'), /width:\s*calc\(var\(--hud-px\) \* 264\)/);
+  assert.match(hudRule('hudVitals.css', '.hud-weapon__cards'), /flex-direction:\s*column/);
+  // On a phone (--hud-k at the touch floor 0.8) the drawn card is 31 / 37 / 44 px at Small / Medium /
+  // Large, so the floor lifts the first two. In normal play the touch layer's 56 px rule still wins:
+  // it is the same specificity, and hudTouch.css is imported after this sheet.
+  const card = 46 * HUD_TOUCH_MIN_SCALE;
+  assert.ok(card * hudSizeScale('small') < 44 && card * hudSizeScale('medium') < 44);
+  assert.ok(card * hudSizeScale('large') >= 44);
+  const index = readFileSync(new URL('../client/src/ui/hud/index.js', import.meta.url), 'utf8');
+  assert.ok(index.indexOf("import './hudVitals.css'") < index.indexOf("import './hudTouch.css'"), 'the touch sheet comes after the vitals one');
+  assert.doesNotMatch(sheet.replace(/:root\[data-input=['"]touch['"]\][^{}]*\{[^{}]*\}/g, ''), /44px/, 'the floor lives in the touch rule alone');
 });
 

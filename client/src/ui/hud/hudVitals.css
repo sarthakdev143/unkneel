@@ -298,6 +298,14 @@
   outline: 2px solid var(--hud-text);
   outline-offset: 2px;
 }
+/* Touch floor: while a finger drives the page (<html data-input>, core/input) a bare card is still a
+   tap target. The touch layer's 56 px rule (hudTouch.css) only holds while the layer is up: opening
+   chat drops it with the layer and the card falls back to its drawn 46 hud-px, 31 / 37 / 44 px at
+   Small / Medium / Large on a phone. A card is a full-width row (its width is the panel's), so the
+   height is the target. Desktop and fine-pointer play keep the drawn card. */
+:root[data-input='touch'] .hud-weapon__card {
+  min-height: 44px;
+}
 /* The accent chevron: shown on the held card, keeping its place on the others so glyphs line up. */
 .hud-weapon__chev {
   flex: none;
