@@ -4,12 +4,15 @@
 // match with bots and kills. Both players are driven by ?botplay=1, so no
 // pointer lock is needed; everything else goes through the real UI.
 //
-//   node tools/twoplayer.mjs --url=http://localhost:3300 [--out=.shots/two] [--map=drydock] [--spawn-server]
+//   node tools/twoplayer.mjs --url=http://localhost:3300 [--out=.shots/two] [--map=drydock] [--slow 3] [--spawn-server]
 //
 // The Chrome is --chrome, else $CHROME_BIN, else tools/lib/chrome.mjs ($CHROME on a runner, the system
 // Chrome on Windows); UNKNEEL_GL=swiftshader draws in software on a GPU-less runner (CI).
 // Prints one line per step, "twoplayer: OK" at the end, exit 1 on failure.
 // Software WebGL on a GPU-less box: expect very low frame rates, timeouts are generous.
+// --slow N (software WebGL only) scales every waitMs() wait; software defaults to 2, a GPU is unchanged,
+// and ci.yml's row passes 3. Three waits stay inline as `SOFTWARE ? 90000 : 30000` (3x): converting them
+// to waitMs() would shrink today's software value to the default 2x. Every 2x inline wait is a waitMs().
 import { flag, parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
@@ -27,8 +30,10 @@ const Q = `quality=low&mute=1&botplay=1`;
 const executablePath = flag(process.argv, 'chrome', process.env.CHROME_BIN || chromePath());
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 // Software WebGL starves the page's main thread, so every wait that can be held up by a frame
-// (state changes, network round trips, actionability) gets double headroom. GPU runs are unchanged.
-const waitMs = (ms) => (SOFTWARE ? ms * 2 : ms);
+// (state changes, network round trips, actionability) gets double headroom by default, and --slow N
+// (ci.yml passes 3) widens it further. GPU runs are unchanged.
+const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '2' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 mkdirSync(OUT, { recursive: true });
 
 // --spawn-server: this script runs the server itself, so it can restart it mid-match.
@@ -133,7 +138,7 @@ async function joinRoom(p) {
   await p.page.waitForFunction(() => {
     const b = document.querySelector('.sh-modal--join button.bl-btn--primary');
     return !!b && !b.disabled;
-  }, null, { timeout: SOFTWARE ? 120000 : 60000, polling: 250 });
+  }, null, { timeout: waitMs(60000), polling: 250 });
   await p.page.evaluate(() => document.querySelector('.sh-modal--join button.bl-btn--primary').click());
 }
 
@@ -169,7 +174,7 @@ try {
   // The settings round-trip, not a stopwatch: wait for the server's own count to settle at 0.
   await A.page.waitForFunction(() => window.__unkneel.ctx.net.getStatus() === 'open'
     && window.__unkneel.state() === 'lobby'
-    && window.__unkneel.ctx.game.getRoom().settings.botCount === 0, null, { timeout: SOFTWARE ? 120000 : 60000, polling: 250 });
+    && window.__unkneel.ctx.game.getRoom().settings.botCount === 0, null, { timeout: waitMs(60000), polling: 250 });
   check(await A.page.evaluate(() => window.__unkneel.ctx.net.getStatus() === 'open' && window.__unkneel.state() === 'lobby'),
     `A: still connected and in the lobby after ${presses} rapid stepper presses (bots started at ${botsStart})`);
   const botsAfter = await A.page.evaluate(() => window.__unkneel.ctx.game.getRoom().settings.botCount);
@@ -192,6 +197,7 @@ try {
   await fillCallsign(B, 'BRAVO', true);
   await joinRoom(B);
   await waitState(B, ['lobby'], waitMs(60000));
+  // 3x software, kept inline: waitMs() would make it 2x at the default.
   await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: SOFTWARE ? 90000 : 30000, polling: 250 });
   check(true, 'A sees B in the lobby roster');
   await shot(A, '02-lobby');
@@ -205,8 +211,8 @@ try {
   await Promise.all([waitState(A, ['live']), waitState(B, ['live'])]);
   const ids = await Promise.all([A, B].map((p) => p.page.evaluate(() => window.__unkneel.ctx.game.getLocalId())));
   await Promise.all([
-    A.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[1], { timeout: SOFTWARE ? 120000 : 60000, polling: 250 }).catch(() => {}),
-    B.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[0], { timeout: SOFTWARE ? 120000 : 60000, polling: 250 }).catch(() => {}),
+    A.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[1], { timeout: waitMs(60000), polling: 250 }).catch(() => {}),
+    B.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[0], { timeout: waitMs(60000), polling: 250 }).catch(() => {}),
   ]);
   const seeA = await A.page.evaluate((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[1]);
   const seeB = await B.page.evaluate((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[0]);
@@ -253,7 +259,7 @@ try {
   await A.page.getByRole('button', { name: /Start match/ }).click();
   await Promise.all([waitState(A, ['live']), waitState(B2, ['live'])]);
   log('match 2 live; waiting for kills');
-  const killDeadline = Date.now() + (SOFTWARE ? 300000 : 150000);
+  const killDeadline = Date.now() + waitMs(150000);
   let kills = 0;
   while (Date.now() < killDeadline) {
     kills = await A.page.evaluate(() => (window.__unkneel.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0));
@@ -261,7 +267,7 @@ try {
     await A.page.waitForTimeout(3000); // poll pacing within killDeadline
   }
   // A has scored; wait for B2's own page to count a kill before the shared assert reads it.
-  await B2.page.waitForFunction(() => (window.__unkneel.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0) >= 1, null, { timeout: SOFTWARE ? 120000 : 60000, polling: 250 }).catch(() => {});
+  await B2.page.waitForFunction(() => (window.__unkneel.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0) >= 1, null, { timeout: waitMs(60000), polling: 250 }).catch(() => {});
   check(kills >= 1, `match 2: ${kills} kills scored`);
   const feeds = await Promise.all([A, B2].map((p) => p.page.evaluate(() => document.querySelector('.hud-feed')?.innerText?.trim() || '')));
   log('killfeed A:', JSON.stringify(feeds[0].slice(0, 160)), 'B:', JSON.stringify(feeds[1].slice(0, 160)));

@@ -206,9 +206,11 @@ jobs:
           # summary, back to the room, a rematch with bots and kills, a late joiner by link, and a
           # server restart mid-match. --spawn-server: the tool owns the server (on 3191, a temp
           # DATA_DIR, so the repo's data/ is untouched) and stops it; a failed check exits 1.
+          # --slow 3: software-GL frames cost seconds, so the tool's frame-spanning waitMs() waits
+          # scale 3x (software default 2x); the three 3x inline waits stay as they are.
           - check: twoplayer
             group: twoplayer
-            run: DATA_DIR=$(mktemp -d) node tools/twoplayer.mjs --url=http://127.0.0.1:3191 --spawn-server --chrome "$CHROME" --out=ci-out/twoplayer
+            run: DATA_DIR=$(mktemp -d) node tools/twoplayer.mjs --url=http://127.0.0.1:3191 --spawn-server --chrome "$CHROME" --out=ci-out/twoplayer --slow 3
           # The after-match loop (CONTRACT 4.2, 4.3, 7.1): PLAY goes straight into a match, the
           # summary holds still (client and server) for 60 s, PLAY AGAIN lands in a new match, MAIN
           # MENU lands on Home, and in a private room everyone stays on the summary, BACK TO ROOM is
