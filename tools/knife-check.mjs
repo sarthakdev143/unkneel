@@ -71,7 +71,12 @@ function sideBySide(a, b, file, title, left = 'BEFORE (main)', right = 'AFTER (k
 }
 if (args.includes('--sbs')) {
   const i = args.indexOf('--sbs');
-  const [bdir, adir] = [resolve(args[i + 1]), resolve(args[i + 2])];
+  const [bRaw, aRaw] = [args[i + 1], args[i + 2]];
+  if (!bRaw || !aRaw || bRaw.startsWith('--') || aRaw.startsWith('--')) {
+    console.error('usage: node tools/knife-check.mjs --sbs <before dir> <after dir> [--out=<dir>]');
+    process.exit(2);
+  }
+  const [bdir, adir] = [resolve(bRaw), resolve(aRaw)];
   const made = [];
   for (const p of [...PHASES, 'all']) {
     const a = join(bdir, `${p}.mp4`);
@@ -80,6 +85,10 @@ if (args.includes('--sbs')) {
     const file = join(out, `sbs-${p}.mp4`);
     sideBySide(a, b, file, p);
     made.push(file);
+  }
+  if (!made.length) {
+    console.error(`no matching MP4 pairs in ${bdir} / ${adir}`);
+    process.exit(1);
   }
   console.log(made.join('\n'));
   process.exit(0);

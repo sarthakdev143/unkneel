@@ -53,7 +53,12 @@ function sideBySide(a, b, file, title, slow = 1) {
 }
 if (args.includes('--sbs')) {
   const i = args.indexOf('--sbs');
-  const [bdir, adir] = [resolve(args[i + 1]), resolve(args[i + 2])];
+  const [bRaw, aRaw] = [args[i + 1], args[i + 2]];
+  if (!bRaw || !aRaw || bRaw.startsWith('--') || aRaw.startsWith('--')) {
+    console.error('usage: node tools/reload-check.mjs --sbs <before dir> <after dir> [--out=<dir>]');
+    process.exit(2);
+  }
+  const [bdir, adir] = [resolve(bRaw), resolve(aRaw)];
   const made = [];
   const parts = [];
   for (const p of [...CLIPS, 'third']) {
@@ -79,6 +84,10 @@ if (args.includes('--sbs')) {
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', all]);
     rmSync(list);
     made.push(all);
+  }
+  if (!made.length) {
+    console.error(`no matching MP4 pairs in ${bdir} / ${adir}`);
+    process.exit(1);
   }
   console.log(made.join('\n'));
   process.exit(0);
