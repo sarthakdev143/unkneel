@@ -508,46 +508,71 @@ test('a horde load that never answers is bounded: LOAD_FAILED, not an endless lo
   assert.equal(h.app.getState(), 'disconnected');
 });
 
-test('a slow page (frames at or under 10 fps, or ?slow=3) stretches the match load bounds, never removes them', async () => {
+test('a slow page (frames at or under 10 fps, or ?slow=3) stretches the match load bounds, never removes them', async (t) => {
+  const never = () => new Promise(() => {});
   // Frames 200 ms apart: dt is at its 0.1 s clamp, the slow-page signal (software WebGL, a starved laptop).
-  const slow = await harness({ loadMap: () => new Promise(() => {}), mapLoadMaxMs: 100 });
+  const slow = await harness({ loadMap: never, mapLoadMaxMs: 100 });
+  // The tool's knob (graveyard-check --slow 3) without any slow frame.
+  const param = await harness({ search: '?slow=3', loadMap: never, mapLoadMaxMs: 100 });
+  // A fast page keeps the plain bound.
+  const fast = await harness({ loadMap: never, mapLoadMaxMs: 100 });
+  // The bounds are setTimeout deadlines: advance a mocked clock instead of sleeping. A real sleep
+  // (settle's six macrotask hops plus a fixed wait) drifts past the 300 ms stretch on a loaded host,
+  // which is how this test once failed in an integration run with no change to the app.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  /** Let the emitted load reach its awaited map import, which arms the deadline. */
+  const drain = async () => { for (let i = 0; i < 8; i++) { t.mock.timers.tick(0); await null; } };
+  const start = async (h) => {
+    h.state.match = { matchId: 1, mapId: 'testrange', mapHash: MAP.hash };
+    h.emit(EV.MATCH_INCOMING, { match: h.state.match });
+    await drain();
+  };
+  /** Advance the mocked clock by `ms` and let the promises it wakes run. */
+  const advance = async (ms) => { t.mock.timers.tick(ms); await drain(); };
+
   slow.app.frame(1000);
   slow.app.frame(1200);
-  await slow.incoming(1);
-  await new Promise((r) => setTimeout(r, 140));
+  await start(slow);
+  await advance(299);
   assert.deepEqual(slow.netErrors, [], 'past the desktop bound (100 ms), still loading at 3x');
   assert.equal(slow.app.getState(), 'loading');
-  await new Promise((r) => setTimeout(r, 260));
-  assert.deepEqual(slow.netErrors, ['LOAD_FAILED']);
+  await advance(1);
+  assert.deepEqual(slow.netErrors, ['LOAD_FAILED'], 'the stretched bound still ends the wait');
   assert.equal(slow.netPayloads[0].detail, 'map-timeout', 'the detail names the bound that gave up');
   assert.ok(slow.ctx.debug.errors.some((e) => e.source === 'loadMatch.map-timeout'), 'reported with the detail');
   assert.equal(slow.app.getState(), 'disconnected');
 
-  // The tool's knob (graveyard-check --slow 3) without any slow frame.
-  const param = await harness({ search: '?slow=3', loadMap: () => new Promise(() => {}), mapLoadMaxMs: 100 });
-  await param.incoming(1);
-  await new Promise((r) => setTimeout(r, 140));
+  await start(param);
+  await advance(299);
   assert.deepEqual(param.netErrors, [], 'still loading on a ?slow=3 page');
-  await new Promise((r) => setTimeout(r, 260));
+  assert.equal(param.app.getState(), 'loading');
+  await advance(1);
   assert.deepEqual(param.netErrors, ['LOAD_FAILED']);
   assert.equal(param.netPayloads[0].detail, 'map-timeout');
 
-  // A fast page keeps the plain bound.
-  const fast = await harness({ loadMap: () => new Promise(() => {}), mapLoadMaxMs: 100 });
-  await fast.incoming(1);
-  await new Promise((r) => setTimeout(r, 160));
+  await start(fast);
+  await advance(99);
+  assert.deepEqual(fast.netErrors, [], 'a fast page keeps the plain 100 ms bound');
+  await advance(1);
   assert.deepEqual(fast.netErrors, ['LOAD_FAILED']);
   assert.equal(fast.netPayloads[0].detail, 'map-timeout');
 });
 
-test('a slow page stretches the world idle bound x3; a build that stops reporting still fails', async () => {
+test('a slow page stretches the world idle bound x3; a build that stops reporting still fails', async (t) => {
   const h = await harness({ search: '?slow=3', worldIdleMaxMs: 80 });
   h.fakes.environment.buildMap = () => new Promise(() => {});
-  await h.incoming(1);
-  await new Promise((r) => setTimeout(r, 110));
+  // Mocked clock, as in the map-bound test above: sleep-and-sample races the 240 ms deadline under load.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const drain = async () => { for (let i = 0; i < 8; i++) { t.mock.timers.tick(0); await null; } };
+  h.state.match = { matchId: 1, mapId: 'testrange', mapHash: MAP.hash };
+  h.emit(EV.MATCH_INCOMING, { match: h.state.match });
+  await drain();
+  t.mock.timers.tick(239);
+  await drain();
   assert.deepEqual(h.netErrors, [], 'past the desktop idle bound (80 ms), still building at 3x');
-  await new Promise((r) => setTimeout(r, 190));
-  assert.deepEqual(h.netErrors, ['LOAD_FAILED']);
+  t.mock.timers.tick(1);
+  await drain();
+  assert.deepEqual(h.netErrors, ['LOAD_FAILED'], 'the stretched bound still ends the wait');
   assert.equal(h.netPayloads[0].detail, 'world-idle');
   assert.ok(h.ctx.debug.errors.some((e) => e.source === 'loadMatch.world-idle'));
   assert.equal(h.app.getState(), 'disconnected');
