@@ -352,17 +352,27 @@ try {
     else await key('Escape');
   };
   /**
-   * L opens the loadout board only inside the client's own spawn swap window (hud/index.js: the key opens
-   * it while alive only with getSpawnSwap() > 0), and that window is the server's 5 s clock (spawnSwap.js
-   * counts it down from serverNow; the board closes itself the moment it ends, shell/index.js
-   * syncSwapBoard). At a software frame rate the wait for the spawn, the key's delivery (its keydown runs
-   * at a frame's boundary) and the board's open can each cost a frame of it, so the press is repeated while
-   * the window runs, and a window the frames ate is opened afresh first by the server's own opener
-   * (openSwap, the same the `fired` shot below uses) — never extended. Bounded: three windows.
+   * L opens the loadout board while the player is dead, in the loading phase or the pre-round, or alive in
+   * the live round inside the client's own spawn swap window (hud/index.js: `dead || swap || LOADING ||
+   * PREROUND`), and that window is the server's 5 s clock (spawnSwap.js counts it down from serverNow; the
+   * board closes itself the moment it ends, shell/index.js syncSwapBoard). At a software frame rate the wait
+   * for the spawn, the key's delivery (its keydown runs at a frame's boundary) and the board's open can each
+   * cost a frame of it, so the press is repeated while the window runs, and a window the frames ate is
+   * opened afresh first by the server's own opener (openSwap, the same the `fired` shot below uses) — never
+   * extended. Bounded: three windows. Sets `reopened` to how many times it did that.
    */
+  let reopened = 0;
   async function openBoardInWindow() {
+    reopened = 0;
     for (let i = 0; i < 3; i++) {
-      if (swapLeftMs() <= 0) openSwap(match, human);
+      if (swapLeftMs() <= 0) {
+        // The client's countdown lags the server's clock by the round trip, and its handler keeps the old
+        // `until` while that is still ahead (spawnSwap.js:41): a reopen sent now would collapse to the lag,
+        // and the board would shut again before the press. Let the client's own window end first.
+        await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() <= 0, waitMs(1000)).catch(() => {});
+        openSwap(match, human);
+        reopened++;
+      }
       // The client's own message and a living body both in the prediction: getSpawnSwap is 0 while dead.
       await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(3000)).catch(() => {});
       await key('KeyL');
@@ -422,7 +432,7 @@ try {
   await dieAndRespawn();
   if (!(await openBoardInWindow())) throw new Error('L did not open the loadout board inside the spawn swap window');
   let st = await page$.state();
-  check('L opens the board alive in the window, "Applies now"', st.panel === 'loadout' && /^Applies now · \d$/.test(st.note), { note: st.note, locked: st.locked });
+  check('L opens the board alive in the window, "Applies now"', st.panel === 'loadout' && /^Applies now · \d$/.test(st.note), { note: st.note, locked: st.locked, reopened });
   const box = await page.locator('.sh-card[data-id="longbow"]').boundingBox();
   await page.evaluate(() => (window.__ss.want = 'longbow'));
   clip = [];
