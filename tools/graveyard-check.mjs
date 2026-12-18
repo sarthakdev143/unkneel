@@ -54,7 +54,13 @@ const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // The sim is authoritative on its own clock, but a software page's frame backlog starves the shared sim
 // it also runs (prediction) and the state reads come back seconds late: the wall budgets scale there.
-const TOTAL_MS = waitMs(Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 1000);
+const TIMEOUT_MS = Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 1000;
+// Software scaled-wait maxima at --slow 3 sum to ~1479 s (A live 150, B load/live 120, picker 10, room 30,
+// HUD 20, wave live 15, sees 8, planner 30, spawns 30, melee walk 70, damage settle 10; READ_MS and the
+// unscaled goto 120×2, selector 60/90, screenshots 60×6 not counted). 3× the 360 s default (1080 s) would
+// fire the watchdog before the late stages and mask the real failure, so software gets at least 30 min
+// (still well under the 90 min job timeout). GPU keeps the plain timeout (360 s).
+const TOTAL_MS = SOFTWARE ? Math.max(waitMs(TIMEOUT_MS), 1800000) : TIMEOUT_MS;
 const HEADED = process.argv.includes('--headed');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 const A_LIVE_MS = waitMs(150000);
@@ -478,8 +484,10 @@ async function main() {
 
 let watchdog = null;
 try {
-  watchdog = setTimeout(() => {
+  watchdog = setTimeout(async () => {
     console.log(`FAIL  run watchdog: still running after ${(TOTAL_MS / 1000).toFixed(0)} s`);
+    // Leave failure shots on expiry (bounded by shot()'s own 60 s timeout); exit(1) bypasses finally.
+    for (const c of [A, B]) if (c) await shot(c, `fail-watchdog-${c.tag.toLowerCase()}`);
     process.exit(1);
   }, TOTAL_MS);
   await main();
