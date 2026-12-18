@@ -429,6 +429,13 @@
 .hud-death__loadout.is-prompt .hud-key {
   color: var(--hud-text);
 }
+/* Touch floor: while touch drives the page (<html data-input>, core/input), the loadout button is
+   the tap target while dead (the touch layer is hidden), whatever the HUD's drawn scale; a finger
+   gets 44 px. The compact desktop button above stays as it is. */
+:root[data-input='touch'] .hud-death__loadout {
+  min-height: 44px;
+  min-width: 44px;
+}
 .hud-death__next {
   overflow: hidden;
   text-overflow: ellipsis;
