@@ -149,7 +149,8 @@ Useful URLs on a running build:
 ## Backlog, by priority
 
 1. **Ship `fix/m15-acceptance-tests`** (CRITIQUE waves) via the release gate: quiet-tree `npm test`, `npx vite build`, browser playtest of affected flows, merge to `main`, deploy from `../unkneel-live` (fresh backup first — migration 6 runs on the shared DB at startup).
-   - Visual check still owed: whether `keyart/railyard.webp` and `art/loadout.webp` are Flow-final or engine renders (files exist for all nine maps now).
+   - Key-art provenance settled: `keyart/railyard.webp` is an engine still (1600x900, 77,406 B; commits `c17bb13b` + `245d2cd0`; CONTRACT 8216 pins `keyart/*` as in-engine stills); `art/loadout.webp` is a Flow AI plate (1376x768, 85,198 B; `61421d59`, concept 2). No action unless the owner wants Flow finals for key-art.
+   - Owner eyeball still owed: whether the railyard engine still matches the current dressing, and the loadout Flow plate is the intended final.
 2. **Submit to the web game portals** (CrazyGames, Poki): `docs/PORTALS.md`.
    - Store covers: generated in Flow (`../unkneel-art/store/`); download the 2K versions.
    - A 15–20 s gameplay preview video (record on the owner's PC; headless capture is too choppy).
