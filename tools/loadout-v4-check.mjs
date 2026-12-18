@@ -43,6 +43,7 @@ import { chromium } from 'playwright-core';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { parseFlags, flag as flagAfter } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
+import { RESPAWN_DELAY, RESPAWN_HOLD_MAX } from '../shared/constants.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** The Vite dev server the account and guest scenes need (the viewer is a dev-only page, not in the build). */
@@ -289,7 +290,7 @@ if (isMain) {
    */
   async function clickAt(page, sel, timeout = 8000, quick = false) {
     const el = page.locator(sel).first();
-    await el.waitFor({ state: 'visible', timeout });
+    await el.waitFor({ state: 'visible', timeout: waitMs(timeout) });
     await el.scrollIntoViewIfNeeded();
     const box = await el.boundingBox();
     if (!box) throw new Error(sel + ': no box');
@@ -720,8 +721,26 @@ if (isMain) {
         return d && d.k === 'dead' ? d : null;
       }
     }
-    /** The centre of a control once it is up and the topmost thing there (a real pointer click lands on it). */
-    const centreOf = (sel, ms) =>
+    /**
+     * Ms left of the held respawn on the server's clock: the hold ends at the death +
+     * RESPAWN_HOLD_MAX, and the death is the client's `respawnAt - RESPAWN_DELAY`. Before the
+     * death is known the full window is the cap. A scaled wait must never outlive it: the
+     * server closes the board at the cap, which would mislabel the check.
+     */
+    const holdLeftMs = async () =>
+      page
+        .evaluate(([holdMs, delayMs]) => {
+          const g = window.__unkneel.ctx.game;
+          const info = g.getDeathInfo?.();
+          const now = g.getServerTime();
+          return info && now ? info.respawnAt - delayMs + holdMs - now : null;
+        }, [RESPAWN_HOLD_MAX * 1000, RESPAWN_DELAY * 1000])
+        .then((left) => (left == null || !Number.isFinite(left) ? RESPAWN_HOLD_MAX * 1000 : left), () => RESPAWN_HOLD_MAX * 1000);
+    /** `ms` scaled for software GL, capped at the hold really left (raw server ms, never scaled). */
+    const holdWaitMs = async (ms) => Math.max(1, Math.min(waitMs(ms), await holdLeftMs()));
+    /** The centre of a control once it is up and the topmost thing there (a real pointer click lands on it).
+     * `timeoutMs` is the final budget: already scaled, and capped where a server window bounds it. */
+    const centreOf = (sel, timeoutMs) =>
       page
         .waitForFunction(
           (s) => {
@@ -734,7 +753,7 @@ if (isMain) {
             return hit && (hit === c || c.contains(hit)) ? { x, y } : null;
           },
           sel,
-          { timeout: waitMs(ms), polling: 50 },
+          { timeout: timeoutMs, polling: 50 },
         )
         .then((h) => h.jsonValue(), () => null);
     /** The death card's door as a player has it (see above); the board's card for `target` once up. */
@@ -750,7 +769,7 @@ if (isMain) {
         door = '[L]';
         await page.keyboard.press('KeyL');
       }
-      const at = await centreOf(`.sh-card[data-id="${target}"]`, d.captured ? 3000 : 5000);
+      const at = await centreOf(`.sh-card[data-id="${target}"]`, await holdWaitMs(d.captured ? 3000 : 5000));
       return { door, clicks, at };
     }
     const other = (primary) => (primary === 'longbow' ? 'hammer' : 'longbow');
@@ -864,7 +883,7 @@ if (isMain) {
     }
     // B. Past the normal respawn, ‹ BACK: the player spawns at once with the kit in use.
     {
-      const r = await holdCase('hold, back', 5600, async (o, held) => (held.dead && held.panel === 'loadout' ? clickAtPoint(await centreOf('.sh-arsenal__back', 3000)) : false), (c) => ({
+      const r = await holdCase('hold, back', 5600, async (o, held) => (held.dead && held.panel === 'loadout' ? clickAtPoint(await centreOf('.sh-arsenal__back', await holdWaitMs(3000))) : false), (c) => ({
         ok: !!c.o.at && c.held.dead && c.held.panel === 'loadout' && c.acted && c.up && c.afterClose >= 0 && c.afterClose <= 0.6 && c.spawnedWith === c.d.primary && c.shut,
         note: `at ${c.held.at.toFixed(1)} s ${c.held.dead ? 'still dead' : 'ALIVE'} on ${c.held.panel}; ‹ BACK: spawned ${c.up ? `${c.afterClose.toFixed(2)} s after` : 'NOT'} with ${c.spawnedWith} (in use: ${c.d.primary}); ${c.shut ? 'no panel' : 'a panel still up'}${c.o.why ? `; ${c.o.why}` : ''}`,
       }));
@@ -980,7 +999,10 @@ if (isMain) {
     const atPress = await page.evaluate(() => ({ state: window.__unkneel.ctx.app.getState(), phase: window.__unkneel.ctx.game.getPhase(), endsIn: window.__unkneel.ctx.game.getMatch?.()?.phaseEndsAt - window.__unkneel.ctx.game.getServerTime(), mode: window.__unkneel.ctx.input.getMode() }));
     console.log(`pre-round: at the L press ${JSON.stringify(atPress)}`);
     await page.keyboard.press('KeyL');
-    const opened = await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', null, { timeout: waitMs(3000), polling: 100 }).then(() => true, () => false);
+    // Cap at the pre-round's real remaining ms (raw, server clock, read above): a scaled 3 s wait
+    // would outlive PREROUND_MS, since the evaluates before the press ate into it.
+    const openBudget = Number.isFinite(atPress.endsIn) ? Math.max(1, Math.min(waitMs(3000), atPress.endsIn)) : waitMs(3000);
+    const opened = await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', null, { timeout: openBudget, polling: 100 }).then(() => true, () => false);
     let pickedIn = '';
     if (opened) {
       await clickAt(page, '.sh-card[data-id="longbow"]');
