@@ -58,7 +58,7 @@ export function modal(n, partials, sr = SR, rnd = null) {
 }
 
 /** Detuned additive tone: partials `[ratio, amp]` on fundamental `f` with vibrato. */
-export function tone(n, f, partials, sr = SR, vibHz = 0, vibDepth = 0, phase = 0) {
+function tone(n, f, partials, sr = SR, vibHz = 0, vibDepth = 0, phase = 0) {
   const x = new Float32Array(n);
   for (let p = 0; p < partials.length; p++) {
     const fr = f * partials[p][0];
@@ -111,7 +111,7 @@ function comb(x, delay, feedback, damp, sr) {
 }
 
 /** Schroeder all-pass, in place. */
-export function allpass(x, delay, g = 0.5, sr = SR) {
+function allpass(x, delay, g = 0.5, sr = SR) {
   const d = Math.max(1, Math.round(delay * sr));
   const line = new Float32Array(d);
   let idx = 0;

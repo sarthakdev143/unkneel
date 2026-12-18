@@ -22,7 +22,7 @@ const BPM = 96;
 const BEAT = 60 / BPM;
 const BAR = BEAT * 4;
 const BARS = 16;
-export const MENU_THEME_SECONDS = BAR * BARS;
+const MENU_THEME_SECONDS = BAR * BARS;
 
 /** Chords, two bars each: pad voicing (MIDI), bass root (MIDI), arpeggio tones (MIDI). */
 const CHORDS = [

@@ -32,13 +32,7 @@ export function makeRng(seed) {
 export const rr = (rnd, lo, hi) => lo + (hi - lo) * rnd();
 /** Multiplicative jitter: 1 ± amount. */
 export const jit = (rnd, amount) => 1 + (rnd() * 2 - 1) * amount;
-export const dbToGain = (db) => Math.pow(10, db / 20);
-export const gainToDb = (g) => 20 * Math.log10(Math.max(g, 1e-9));
-
-/** @returns {Float32Array} `seconds` of silence */
-export function alloc(seconds, sr = SR) {
-  return new Float32Array(Math.max(1, Math.ceil(seconds * sr)));
-}
+const dbToGain = (db) => Math.pow(10, db / 20);
 
 // --------------------------------------------------------------- noise ----
 
@@ -85,7 +79,7 @@ const _c = new Float64Array(5);
  * as [b0, b1, b2, a1, a2].
  * @param {'lp'|'hp'|'bp'|'notch'|'peak'|'loshelf'|'hishelf'} type
  */
-export function biquadCoeffs(type, f, q, gainDb, sr, out = _c) {
+function biquadCoeffs(type, f, q, gainDb, sr, out = _c) {
   const w0 = (TAU * Math.min(Math.max(f, 5), sr * 0.49)) / sr;
   const cs = Math.cos(w0);
   const sn = Math.sin(w0);
@@ -285,7 +279,7 @@ export function decay2(x, tau1, tau2, mix, attack = 0, sr = SR) {
 }
 
 /** Multiply by `fn(seconds)`, in place. */
-export function shape(x, fn, sr = SR) {
+function shape(x, fn, sr = SR) {
   for (let i = 0; i < x.length; i++) x[i] *= fn(i / sr);
   return x;
 }

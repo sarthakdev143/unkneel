@@ -97,7 +97,7 @@ const REMOTE_HIT_DELAY = 0.06;
 /** No strike guess waiting for its answer. */
 const NO_GUESS = -1;
 /** The local player's knife kill: the blade drawn back out, a steel shing (knife:kill) this soon after the answer. */
-export const KNIFE_KILL_DELAY = 0.06;
+const KNIFE_KILL_DELAY = 0.06;
 /**
  * The local player's knife meeting a body (`knife:flesh`) and its kill (`knife:kill`) play at these
  * gains over their mech category's (0.28), on its own bus (foley: the Effects volume governs them),

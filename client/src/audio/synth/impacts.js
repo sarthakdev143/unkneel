@@ -241,7 +241,7 @@ function grenadeBounce(rnd, ground) {
   return assemble(0.45, items);
 }
 
-export const GROUND_KINDS = Object.freeze(['hard', 'metal', 'wood', 'soft']);
+const GROUND_KINDS = Object.freeze(['hard', 'metal', 'wood', 'soft']);
 
 /** @returns {Array<{id: string, cat: string, variants: number, render: (variant: number) => import('./dsp.js').Rendered}>} */
 export function impactSounds() {

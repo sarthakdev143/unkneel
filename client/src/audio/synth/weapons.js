@@ -124,7 +124,7 @@ export const SHOT_VOICES = {
  * shares a class with another gun (the Cinder-12 and the pump shotgun are
  * both 12 gauge) but does not sound like it.
  */
-export const WEAPON_VOICES = {
+const WEAPON_VOICES = {
   // Mantis .45, the machine pistol: it shares the P9's class (both are pistols) and
   // nothing else. A .45 ACP round carries three times the powder of a 9 mm in a
   // barrel a third as long, so the report is a low, heavy bark rather than a dry
@@ -162,7 +162,7 @@ export const WEAPON_VOICES = {
 };
 
 /** The voice a weapon uses. */
-export function voiceOf(weaponId) {
+function voiceOf(weaponId) {
   const def = WEAPONS[weaponId] || WEAPON_LIST[0];
   return WEAPON_VOICES[weaponId] || SHOT_VOICES[def.soundClass] || SHOT_VOICES.ar;
 }

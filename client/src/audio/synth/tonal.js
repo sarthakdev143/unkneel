@@ -194,7 +194,7 @@ export function air(n, rnd, lpHz = 2600, tau = 0.06, sr = SR) {
 }
 
 /** A soft rising noise swell (a reversed breath), `dur` seconds to its peak. */
-export function riser(n, rnd, dur, f0 = 500, f1 = 4500, sr = SR) {
+function riser(n, rnd, dur, f0 = 500, f1 = 4500, sr = SR) {
   const x = white(n, rnd);
   biquadSweep(x, 'bp', (t) => f0 * Math.pow(f1 / f0, Math.min(1, t / dur)), 0.9, sr);
   const peakAt = Math.max(1, Math.floor(dur * sr));

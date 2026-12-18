@@ -67,7 +67,7 @@ function scatter(n, rnd, from, full, dense, env) {
  * @property {[number, number, number]} share   energy of the returns, the scatter and the ground's roll
  */
 /** @type {OutdoorSpec} */
-export const OUTDOOR = Object.freeze({ seconds: 2.6, echoes: 9, echoGain: 0.76, dense: 400, full: 0.45, tau: 0.34, share: [0.4, 0.52, 0.08] });
+const OUTDOOR = Object.freeze({ seconds: 2.6, echoes: 9, echoGain: 0.76, dense: 400, full: 0.45, tau: 0.34, share: [0.4, 0.52, 0.08] });
 
 /** @param {OutdoorSpec} [o] */
 export function outdoorIr(o = OUTDOOR) {
