@@ -37,6 +37,9 @@
 //        the tab reconnects by itself and Home shows "Update available · Refresh"
 //        (prompt-home.png); a press reloads the page (prompt-reloaded); a restart on the real bundle
 //        takes the line away again (prompt-after.png). prompt.json says what happened.
+// Exits 1 on a failed prompt check. No local runs on the dev laptop for this mode: it is a CI leg
+// (.github/workflows/ci.yml, check knifeprompt, --prompt mode only, headless, software WebGL on a
+// GitHub runner); the capture modes above stay owner-run.
 // Never port 3000 (the live game) or 3100 (the owner's preview). One visible window, about a minute.
 import { flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
