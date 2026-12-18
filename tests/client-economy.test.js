@@ -12,6 +12,7 @@ import { hasEconomy, kitPanelFor, priceOf, START_CREDITS } from '../shared/econo
 import { WEAPONS } from '../shared/weapons.js';
 import { statNumbers } from '../client/src/ui/shell/arsenalModel.js';
 import { installDom, textOf } from './support/v3dom.js';
+import { emOf } from './support/archivo.js';
 
 const { createBuyPanel } = canStubCss ? await import('../client/src/ui/shell/panelBuy.js') : { createBuyPanel: null };
 
@@ -287,10 +288,8 @@ function ruleDecls(css, selector) {
 const uUnit = (v) => Number(/calc\((\d+) \* var\(--u\)\)/.exec(v)[1]);
 const uUnits = (v) => [...v.matchAll(/calc\((\d+) \* var\(--u\)\)/g)].map((m) => Number(m[1]));
 
-// Archivo variable font (wdth 62, wght 600) advance widths in em for the characters of the longest
-// price lines: "Full price 2900 Scrap" (6.662 em = 79.94 px at 12 px) and "+2900 Scrap" (4.107 em).
-const ARCHIVO_62_600 = Object.freeze({ ' ': 0.125, '+': 0.486, 0: 0.406, 2: 0.406, 9: 0.405, F: 0.387, S: 0.436, a: 0.405, c: 0.382, e: 0.398, i: 0.193, l: 0.192, p: 0.402, r: 0.248, u: 0.397 });
-const emOf = (s) => [...s].reduce((sum, ch) => sum + ARCHIVO_62_600[ch], 0);
+// Archivo variable font (wdth 62, wght 600) advance widths in em (tests/support/archivo.js) for the
+// longest price lines: "Full price 2900 Scrap" (6.662 em = 79.94 px at 12 px) and "+2900 Scrap" (4.107 em).
 
 test('the card foot keeps its price lines on one line and they fit the narrowest card at every tier', () => {
   const buyCss = sheet('../client/src/ui/shell/buy.css');

@@ -175,6 +175,15 @@
   line-height: var(--bl-leading-title);
   text-transform: uppercase;
 }
+/* A narrow window (an upright phone): the longest dialog title, "CHOOSE YOUR MODE", is 372 px of
+   ink while the head leaves it 243 px at 412 px wide, so it breaks between words inside the box
+   instead of running under the dialog's clipped edge. From 541 px up one line fits; the desktop
+   stays as it was. */
+@media (max-width: 540px) {
+  .sh-modal .sh-dialog__title {
+    white-space: normal;
+  }
+}
 .sh-dialog__sub {
   max-width: calc(520 * var(--u));
   margin: 0;

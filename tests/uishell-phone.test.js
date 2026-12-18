@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createEventBus } from '../shared/events.js';
 import { installDom } from './support/v3dom.js';
+import { emOf } from './support/archivo.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const css = (name) => readFileSync(new URL(`../client/src/ui/shell/${name}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -141,6 +142,124 @@ test('phone: a dialog title is the title role, condensed and lightly tracked, so
   assert.doesNotMatch(sheet, /@media \(max-width: 700px\)[^@]*\.sh-dialog__title/, 'no phone size of its own');
 });
 
+/** The declarations of the first rule for a selector, as a Map. */
+function ruleDecls(text, selector) {
+  const at = text.indexOf(`${selector} {`);
+  assert.ok(at >= 0, `${selector} has a rule`);
+  const open = text.indexOf('{', at);
+  const body = text.slice(open + 1, text.indexOf('}', open));
+  return new Map(body.split(';').map((d) => d.split(':')).filter((p) => p.length === 2).map(([k, v]) => [k.trim(), v.trim()]));
+}
+/** The numbers of a shorthand's `n * var(--u)` parts, in order. */
+const uUnits = (v) => [...v.matchAll(/calc\((\d+) \* var\(--u\)\)/g)].map((m) => Number(m[1]));
+/** One signed `n * var(--u)` part. */
+const uNum = (v) => Number(/calc\((-?\d+) \* var\(--u\)\)/.exec(v)[1]);
+/** A shorthand's parts, split on the spaces outside calc(). */
+function parts(value) {
+  const out = [];
+  let depth = 0;
+  let cur = '';
+  for (const ch of value) {
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    if (ch === ' ' && depth === 0) {
+      if (cur) out.push(cur);
+      cur = '';
+    } else cur += ch;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+// The modes dialog's title (CONTRACT 9.12) is the longest title in the shell: "CHOOSE YOUR MODE" is
+// 7.265 em of Archivo at 62% / 600, 349 px at 48 px before its 0.03 em of tracking (372 px with it).
+// The dialog is min(100%, 720 u), the head gives the title what the close button leaves, and the
+// dialog clips its overflow: the title must therefore wrap inside that box rather than run under
+// the edge. At 412 x 915 the dialog is 348 px and the title's box 243 px, so it takes two lines; the
+// narrow media keeps white-space normal there, and from 541 px up one line fits (907 and 1280 are
+// the capped 720 u dialog, one line, unchanged).
+test('phone: the modes title wraps inside its dialog at 412 and is one line, unchanged, from a compact window up', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const shell = css('shell.css');
+  const root = ruleDecls(read('../shared/ui/tokens.css'), ':root');
+  const components = read('../client/src/ui/styles/components.css');
+  const panel = read('../client/src/ui/shell/panelModes.js');
+
+  // The title role and the type tokens it is built from.
+  assert.equal(root.get('--bl-size-title'), '48px');
+  assert.equal(root.get('--bl-track-title'), '0.03em');
+  assert.equal(root.get('--bl-width-title'), '62%', 'the width the advance table is read at');
+  assert.equal(root.get('--bl-space-5'), '24px');
+  assert.equal(root.get('--bl-space-6'), '32px');
+  const title = ruleDecls(shell, '.sh-modal .sh-dialog__title');
+  assert.equal(title.get('font-size'), 'var(--bl-size-title)');
+  assert.equal(title.get('font-stretch'), 'var(--bl-width-title)');
+  assert.equal(title.get('letter-spacing'), 'var(--bl-track-title)');
+  assert.notEqual(title.get('white-space'), 'nowrap', 'the base title is never held on one line');
+  const narrow = block(shell, '@media (max-width: 540px)');
+  const narrowTitle = ruleDecls(narrow, '.sh-modal .sh-dialog__title');
+  assert.equal(narrowTitle.get('white-space'), 'normal', 'under 541 px the title breaks between words');
+  const effectiveWhiteSpace = (viewport) => (viewport <= 540 ? narrowTitle.get('white-space') : title.get('white-space'));
+  assert.equal(effectiveWhiteSpace(412), 'normal');
+  assert.equal(effectiveWhiteSpace(907), undefined, 'no phone override on a desktop-sized dialog');
+  assert.equal(effectiveWhiteSpace(1280), undefined);
+
+  // The frame: the modal's padding, the dialog's cap, the head's padding, its gap, the close button.
+  assert.equal(ruleDecls(shell, '.sh-modal').get('padding'), 'var(--bl-space-6)', 'the modal frames the dialog with space-6');
+  assert.match(ruleDecls(shell, '.sh-modal .sh-dialog').get('width'), /min\(100%, calc\(var\(--sh-dialog-w, 560\) \* var\(--u\)\)\)/, 'the dialog is min(100%, its width token)');
+  assert.equal(ruleDecls(shell, '.sh-dialog__titles').get('min-width'), '0', 'the titles shrink, so the head never widens the dialog');
+  const headPad = uUnits(ruleDecls(shell, '.sh-dialog__head').get('padding'));
+  assert.equal(headPad[1], 32);
+  const gap = Number(/^(\d+)px$/.exec(root.get('--bl-space-5'))[1]);
+  assert.equal(ruleDecls(components, '.bl-btn--icon.bl-btn--sm').get('width'), 'calc(30px * var(--bl-ui-scale, 1))');
+  const close = 30 + uNum(parts(ruleDecls(shell, '.sh-dialog__close.bl-btn').get('margin'))[1]);
+  const designW = Number(/width: (\d+)/.exec(panel)[1]);
+  assert.equal(designW, 720, 'the modes dialog asks for 720 u before falling back to the viewport');
+  // The title's own negative margins buy back its tracking and the display face's left bearing.
+  const margin = parts(title.get('margin'));
+  assert.match(margin[1], /var\(--bl-track-title\) \* -1/, 'the trailing tracking is taken back');
+  const marginRight = -0.03 * 48;
+  const marginLeft = uNum(margin[3]);
+  assert.equal(marginLeft, -2);
+
+  // The ink of a run at 48 px, tracking counted after every character: the layout width, not the
+  // narrower glyph box, so the check errs on the side of the dialog.
+  const ink = (s) => emOf(s) * 48 + [...s].length * 0.03 * 48;
+  // The box the title has to itself, in px, at a viewport width.
+  const box = (viewport) => Math.min(viewport - 2 * 32, designW) - 2 * headPad[1] - gap - close - marginLeft - marginRight;
+  // A browser's greedy line breaking: with wrapping a word joins the line only while it still fits;
+  // nowrap keeps the whole title on one line, as the reported clipping did.
+  const lines = (text, width, wrap) => {
+    if (!wrap) return [text];
+    const out = [];
+    let line = '';
+    for (const word of text.split(' ')) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && ink(next) > width) {
+        out.push(line);
+        line = word;
+      } else line = next;
+    }
+    out.push(line);
+    return out;
+  };
+
+  const titleText = /title: '([^']+)'/.exec(panel)[1].toUpperCase();
+  assert.equal(titleText, 'CHOOSE YOUR MODE');
+  const at412 = box(412);
+  assert.equal(Math.round(at412 * 100) / 100, 243.44, 'a 348 px dialog, 240 px of head left by the close button, 3.44 px of negative margin');
+  const wrap412 = effectiveWhiteSpace(412) !== 'nowrap';
+  assert.deepEqual(lines(titleText, at412, wrap412), ['CHOOSE', 'YOUR MODE'], 'at 412 the title takes two lines');
+  for (const line of lines(titleText, at412, wrap412)) assert.ok(ink(line) <= at412, `${line} (${ink(line).toFixed(1)} px) fits ${at412.toFixed(1)} px`);
+  // The same dialog from a compact window up: one line, and 907 and 1280 draw it identically.
+  for (const viewport of [907, 1280]) {
+    const width = box(viewport);
+    assert.deepEqual(lines(titleText, width, effectiveWhiteSpace(viewport) !== 'nowrap'), [titleText], `${viewport}: the title is one line`);
+    assert.ok(ink(titleText) <= width, `${viewport}: ${ink(titleText).toFixed(1)} px of title fits ${width.toFixed(1)} px`);
+  }
+  assert.equal(box(907), box(1280), 'above 784 px the dialog is capped at its 720 u, so the title is unchanged');
+});
+
 /** The body of the block whose header starts with `head`. */
 function block(text, head) {
   const at = text.indexOf(head);
@@ -159,6 +278,27 @@ test('phone: the squad copy-link button under the grid is a thumb target (>= 44 
     .find(([, sel]) => sel.split(',').some((part) => part.trim() === '.sh-home__squad'));
   assert.ok(hit, 'a coarse-pointer rule for .sh-home__squad');
   assert.match(hit[2], /min-height:\s*44px/, 'the squad line is at least 44 px tall on touch');
+});
+
+test('touch floors: the squad line and the dialog close button are >= 44 px when touch drives the shell, desktop unchanged', () => {
+  const menu = css('menu.css');
+  const components = readFileSync(new URL('../client/src/ui/styles/components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const touchRule = (text, selector) => {
+    const found = text.match(new RegExp(`:root\\[data-input='touch'\\] ${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`));
+    assert.ok(found, `a touch rule for ${selector}`);
+    return ruleDecls(found[0], `:root[data-input='touch'] ${selector}`);
+  };
+  // The squad line: ~17 px on desktop; touch raises its floor, never its desktop height.
+  const squadBase = ruleDecls(menu, '.sh-home__squad');
+  assert.equal(squadBase.get('height'), undefined, 'the desktop squad line has no fixed height');
+  assert.equal(squadBase.get('min-height'), undefined, 'the desktop squad line keeps its natural height');
+  assert.equal(touchRule(menu, '.sh-home__squad').get('min-height'), 'calc(44 * var(--u))');
+  // The dialog close button: 30 x 30 on desktop; touch raises both floors.
+  assert.equal(ruleDecls(components, '.bl-btn--sm').get('height'), 'calc(30px * var(--bl-ui-scale, 1))');
+  assert.equal(ruleDecls(components, '.bl-btn--icon.bl-btn--sm').get('width'), 'calc(30px * var(--bl-ui-scale, 1))');
+  const closeTouch = touchRule(components, '.bl-btn--sm.bl-btn--icon');
+  assert.equal(closeTouch.get('min-width'), 'calc(44 * var(--u))');
+  assert.equal(closeTouch.get('min-height'), 'calc(44 * var(--u))');
 });
 
 test('compact windows (540 px tall or less, 760 wide or more: a portal frame such as 907x510): the lobby keeps its two sides', () => {
