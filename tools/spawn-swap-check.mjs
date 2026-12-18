@@ -352,14 +352,17 @@ try {
     else await key('Escape');
   };
   /**
-   * L opens the loadout board while the player is dead, in the loading phase or the pre-round, or alive in
-   * the live round inside the client's own spawn swap window (hud/index.js: `dead || swap || LOADING ||
-   * PREROUND`), and that window is the server's 5 s clock (spawnSwap.js counts it down from serverNow; the
-   * board closes itself the moment it ends, shell/index.js syncSwapBoard). At a software frame rate the wait
-   * for the spawn, the key's delivery (its keydown runs at a frame's boundary) and the board's open can each
-   * cost a frame of it, so the press is repeated while the window runs, and a window the frames ate is
-   * opened afresh first by the server's own opener (openSwap, the same the `fired` shot below uses) — never
-   * extended. Bounded: three windows. Sets `reopened` to how many times it did that.
+   * L opens the loadout board (or the economy's buy board, kitPanelFor) while the player is dead (no live
+   * body: `view.active && !view.alive`), in the loading phase or the pre-round, or alive in the live round
+   * inside the client's own spawn swap window (hud/index.js:424-437: `dead || swap || LOADING || PREROUND`,
+   * gated on a shown HUD, a game and not Play of the Match), and that window is the server's clock
+   * (spawnSwap.js:19: SPAWN_SWAP_MS 5 s in the live round, min(SPAWN_SWAP_MS, SPAWN_PROTECTION * 1000) =
+   * 1.5 s before it; the board closes on the next shell update frame where getSpawnSwap() <= 0,
+   * shell/index.js:464-476 syncSwapBoard, polled at :715). At a software frame rate the wait for the spawn,
+   * the key's delivery (its keydown runs at a frame's boundary) and the board's open can each cost a frame
+   * of it, so the press is repeated while the window runs, and a window the frames ate is opened afresh
+   * first by the server's own opener (openSwap, the same the `fired` shot below uses) — never extended.
+   * Bounded: three windows. Sets `reopened` to how many times it did that.
    */
   let reopened = 0;
   async function openBoardInWindow() {
