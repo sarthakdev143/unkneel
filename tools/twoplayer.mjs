@@ -32,7 +32,10 @@ mkdirSync(OUT, { recursive: true });
 let server = null;
 async function startServer() {
   const port = new URL(BASE).port || '80';
-  server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: port, HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  // PVS_CULL=0: this tool asserts one player sees the other as a remote, and
+  // idle players spawn apart without line of sight; the server's PVS_CULL=1
+  // default would cull them out of snapshots. The production default stays.
+  server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: port, HOST: '127.0.0.1', PVS_CULL: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
   server.stdout.on('data', (d) => process.stdout.write(`  ${String(d).trim()}\n`));
   server.stderr.on('data', (d) => process.stdout.write(`  [server stderr] ${String(d).trim()}\n`));
   for (let i = 0; i < 60; i++) {
@@ -114,6 +117,19 @@ async function fillCallsign(p, name, inDialog = false) {
   await field.press('Tab');
 }
 
+// Join the room through the join dialog's own button. Under the load of three
+// software-rendered pages Playwright's actionability wait can time out on a visible,
+// enabled button, so wait for it in the page and click it there.
+async function joinRoom(p) {
+  const btn = p.page.getByRole('button', { name: /Join room/ });
+  await btn.waitFor({ state: 'visible', timeout: 120000 });
+  await p.page.waitForFunction(() => {
+    const b = document.querySelector('.sh-modal--join button.bl-btn--primary');
+    return !!b && !b.disabled;
+  }, null, { timeout: 60000, polling: 250 });
+  await p.page.evaluate(() => document.querySelector('.sh-modal--join button.bl-btn--primary').click());
+}
+
 try {
   // ---------------------------------------------------------------- host ---
   const A = await openPlayer('A', `/?${Q}`);
@@ -167,7 +183,7 @@ try {
   // ---------------------------------------------------------------- join ---
   const B = await openPlayer('B', `/?room=${code}&${Q}`);
   await fillCallsign(B, 'BRAVO', true);
-  await B.page.getByRole('button', { name: /Join room/ }).click();
+  await joinRoom(B);
   await waitState(B, ['lobby'], 60000);
   await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: SOFTWARE ? 90000 : 30000, polling: 250 });
   check(true, 'A sees B in the lobby roster');
@@ -222,7 +238,7 @@ try {
   await A.page.waitForFunction(() => !document.querySelector('.sh-lobby__col.is-setup'), null, { timeout: 15000 });
   const B2 = await openPlayer('B2', `/?room=${code}&${Q}`);
   await fillCallsign(B2, 'BRAVO', true);
-  await B2.page.getByRole('button', { name: /Join room/ }).click();
+  await joinRoom(B2);
   await waitState(B2, ['lobby'], 60000);
   await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: SOFTWARE ? 90000 : 30000, polling: 250 });
   await A.page.getByRole('button', { name: /Start match/ }).click();
@@ -255,7 +271,7 @@ try {
   // ------------------------------------------------- late join, mid-match ---
   const C = await openPlayer('C', `/?room=${code}&${Q}`);
   await fillCallsign(C, 'CHARLIE', true);
-  await C.page.getByRole('button', { name: /Join room/ }).click();
+  await joinRoom(C);
   await waitState(C, ['live'], 300000);
   const cSees = await C.page.evaluate(() => window.__unkneel.ctx.game.getRemotePlayers().length);
   check(cSees > 0, `C joined the running match by link and is live (sees ${cSees} others)`);
@@ -287,7 +303,7 @@ try {
     await B2.page.goto(`${BASE}/?room=${code2}&${Q}`, { waitUntil: 'load', timeout: 120000 });
     await B2.page.waitForFunction(() => window.__unkneel?.state?.() && window.__unkneel.state() !== 'boot', null, { timeout: 180000, polling: 250 });
     await fillCallsign(B2, 'BRAVO', true);
-    await B2.page.getByRole('button', { name: /Join room/ }).click();
+    await joinRoom(B2);
     await waitState(B2, ['lobby'], 300000);
     await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: SOFTWARE ? 90000 : 30000, polling: 250 });
     check(true, `after the restart A hosts room ${code2} and B rejoined it by link`);
