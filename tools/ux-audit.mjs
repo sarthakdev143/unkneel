@@ -114,9 +114,9 @@ const AUDIT = () => {
   };
   const label = (el) => el.dataset?.id || [...el.classList].slice(0, 2).join('.') || el.tagName;
   /** The part of an ink rect the player can actually see: cut by every clipping ancestor's box.
-      Unlike the clipped check below this counts a scrollport (auto/scroll) as clipping too, and cuts
-      both axes: a card the dialog body scrolls half out of view paints nothing past the body's edge,
-      so its ink cannot overlap the foot that sits outside the body. null when none of it shows. */
+      A scrollport (auto/scroll) clips paint too, so a card the dialog body scrolls half out of view
+      paints nothing past the body's edge, and its ink cannot overlap the foot outside the body.
+      null when none of it shows. */
   const visibleInk = (el, r) => {
     let box = r;
     for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
@@ -171,24 +171,34 @@ const AUDIT = () => {
     range.setStartBefore(nodes[0]);
     range.setEndAfter(nodes[0]);
     const ink = range.getBoundingClientRect();
+    const vis = visibleInk(el, ink);
     // A label whose ink runs past a clipping box (or the frame) is a label the player cannot finish
-    // reading. Only ink that intersects the box is cut by it: a row wholly scrolled out of a scrollport
-    // is off screen, not clipped, and html/body/.bl-layer are viewport-sized clipping boxes
-    // (shared/ui/layers.css), so they would otherwise re-flag every scrolled row.
+    // reading. Only an axis that clips (hidden/clip) cuts text — auto/scroll axes scroll — and only
+    // ink that intersects the box; stop at the nearest scrollport, where the rest is scrollable.
     if (s.textOverflow !== 'ellipsis') {
       let cut = null;
-      for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
-        const ns = getComputedStyle(n);
-        if (!/hidden|clip/.test(ns.overflowX + ns.overflowY)) continue;
-        const nr = n.getBoundingClientRect();
-        if (ink.right <= nr.left || ink.left >= nr.right || ink.bottom <= nr.top || ink.top >= nr.bottom) continue;
-        if (ink.left < nr.left - 0.5 || ink.right > nr.right + 0.5 || ink.top < nr.top - 0.5 || ink.bottom > nr.bottom + 0.5) { cut = label(n); break; }
+      if (vis) {
+        for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+          const ns = getComputedStyle(n);
+          const cx = /hidden|clip/.test(ns.overflowX);
+          const cy = /hidden|clip/.test(ns.overflowY);
+          const scroll = /auto|scroll/.test(ns.overflowX) || /auto|scroll/.test(ns.overflowY);
+          if (cx || cy) {
+            const nr = n.getBoundingClientRect();
+            if ((cx && ink.right > nr.left && ink.left < nr.right && (ink.left < nr.left - 0.5 || ink.right > nr.right + 0.5))
+              || (cy && ink.bottom > nr.top && ink.top < nr.bottom && (ink.top < nr.top - 0.5 || ink.bottom > nr.bottom + 0.5))) {
+              cut = label(n);
+              break;
+            }
+          }
+          if (scroll) break;
+        }
       }
       if (!cut && ink.right > window.innerWidth + 1) cut = 'the frame';
       if (cut) out.clipped.push({ what: label(el), by: cut, text: text.slice(0, 24) });
     }
     const transient = !!el.closest('.sh-toasts, .sh-idle');
-    texts.push({ el, r: visibleInk(el, ink), what: label(el), text: text.slice(0, 24), transient });
+    texts.push({ el, r: vis, what: label(el), text: text.slice(0, 24), transient });
     const size = Number.parseFloat(s.fontSize);
     out.sizes[Math.round(size)] = (out.sizes[Math.round(size)] || 0) + 1;
     const fg = parse(s.color);
