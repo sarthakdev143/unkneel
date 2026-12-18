@@ -47,6 +47,12 @@ import { bootToolServer } from './lib/bootServer.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** The Vite dev server the account and guest scenes need (the viewer is a dev-only page, not in the build). */
 const VIEWER_PORT = 3192;
+// Software WebGL (a GPU-less CI runner draws through SwiftShader) spends seconds on a frame, so a capture
+// gets 240 s there only (GPU unchanged): an evidence still 30 s, a pixel grab 120 s. ci.yml's loadoutv4
+// row passes no --slow, so scaling keys on UNKNEEL_GL directly, as scope-check and ux-audit do.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
+const GRAB_TIMEOUT = SOFTWARE ? 240000 : 120000;
 
 /**
  * The tool's own Vite dev server for the viewer (report-board-check's way), on its own port and its
@@ -127,6 +133,7 @@ if (isMain) {
   const browser = await chromium.launch({ executablePath, headless: !headed, args: glArgs() });
   const results = [];
   const counts = [];
+  const shotErrors = [];
   const check = (name, ok, detail = '') => {
     const line = `${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`;
     results.push(line);
@@ -326,8 +333,20 @@ if (isMain) {
       };
     });
   const browseDetail = (d) => `clicks=${d.clicks} capture=${d.capture} aria-expanded=${d.expanded} hidden=${d.hidden} elementFromPoint=${d.at}`;
+  // Evidence only: every check reads the page's own state, never the PNG, so a failed still is recorded and
+  // the walk carries on (a software frame can take a minute).
   const shot = async (page, name) => {
-    if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });
+    if (!shots) return;
+    try {
+      await page.screenshot({ path: path.join(shots, `${name}.png`), timeout: SHOT_TIMEOUT });
+    } catch (e) {
+      const why = String(e?.message || e).split('\n')[0].slice(0, 160);
+      shotErrors.push(`${name}: ${why}`);
+      info(`screenshot ${name}`, why);
+    }
+  };
+  const shotSummary = () => {
+    if (shotErrors.length) console.log(`INFO  screenshots failed ${shotErrors.length}: ${shotErrors.slice(0, 3).join(' | ').slice(0, 300)}`);
   };
 
   // --------------------------------------------------- the stage's pixels ---
@@ -336,8 +355,8 @@ if (isMain) {
     const box = await page.locator('.sh-arsenal__stage').first().boundingBox().catch(() => null);
     return box && box.width > 8 && box.height > 8 ? { x: box.x, y: box.y, width: box.width, height: box.height } : null;
   }
-  /** The compositor's picture of a box as a base64 PNG: what the player sees (a WebGL screenshot, no GL call). */
-  const grab = async (page, box) => (await page.screenshot({ clip: box, timeout: 120000 })).toString('base64');
+  /** The compositor's picture of a box as a base64 PNG: what the player sees (a WebGL screenshot, no GL call). It feeds the pixel assertions, so it throws on timeout. */
+  const grab = async (page, box) => (await page.screenshot({ clip: box, timeout: GRAB_TIMEOUT })).toString('base64');
   /**
    * What the stage drew, read as pixels: the frame against the same stage with its canvas hidden (the
    * plate alone), so the object is the difference and the key art is not. Motion is reduced, so the
@@ -965,6 +984,7 @@ if (isMain) {
     await close();
   }
   if (pathsOnly || deathOnly || preroundOnly) {
+    shotSummary();
     console.log(`\nCLICKS\n${counts.join('\n')}`);
     await browser.close();
     await booted?.close?.();
@@ -1300,6 +1320,7 @@ if (isMain) {
     await close();
   }
 
+  shotSummary();
   console.log(`\nCLICKS\n${counts.join('\n')}`);
   await browser.close();
   viewerServer?.kill();
