@@ -37,6 +37,10 @@ new_sqlite_classes = ["GameRoom"]
 # because Cloudflare does not persist writes to process.env across requests: the value
 # must come from the env, where it cannot be lost before the tick that reads it.
 PVS_CULL = "1"
+# Graveyard (co-op zombies): server/roomManager.js and server/room.js gate on
+# process.env.ENABLE_GRAVEYARD === '1'; welcome advertises from this.env. The
+# populate-process-env flag above makes the [vars] value reach both.
+ENABLE_GRAVEYARD = "1"
 # Optional: analytics ids filled into index.html, like GA_ID/CLARITY_ID on the Node server.
 # GA_ID = ""
 # CLARITY_ID = ""

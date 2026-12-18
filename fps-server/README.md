@@ -49,8 +49,9 @@ The flag is not optional, because the shared code reads the environment directly
   and `server/room.js:539,673`, while this host's `welcome()` advertises it from
   `this.env` (`src/GameRoom.js`). Without the flag the two disagree — the lobby
   offers Graveyard and the room refuses it. With it, `[vars]` and secrets land in
-  `process.env` and both read the same value. Graveyard itself still stays off
-  until `ENABLE_GRAVEYARD = "1"` is added under `[vars]`.
+  `process.env` and both read the same value. Graveyard is enabled on this host
+  via `ENABLE_GRAVEYARD = "1"` under `[vars]`; a horde/wave smoke run on the DO
+  is still unverified (wave load under the DO budget is untested).
 - `PVS_CULL = "1"` in `[vars]`: the name `server/snapshot.js:354` reads and the
   value the Node host forces at start (`server/index.js:200`), so snapshots are
   occlusion-culled here too. A var rather than a `GameRoom` default because
@@ -185,9 +186,10 @@ Missing (deliberate, follow-ups):
 - Generated routes from the Node server that aren't assets (`/lan.json`,
   per-origin robots/sitemap) are not replicated; static files in `dist/`
   are served as built.
-- `ENABLE_GRAVEYARD` off unless set as a var (zombies mode/map gating
-  follows selectableMaps as on Node; see Configuration for why it must be a
-  var, not a `process.env` write).
+- `ENABLE_GRAVEYARD = "1"` is set under `[vars]`, so Graveyard is on (zombies
+  mode/map gating follows selectableMaps as on Node; see Configuration for why
+  it must be a var, not a `process.env` write). A horde/wave smoke run on the
+  DO is still unverified — wave load under the DO budget is untested.
 
 ## Unsure / verify on first real deploy
 
