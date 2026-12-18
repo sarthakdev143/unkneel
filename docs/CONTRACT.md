@@ -9151,6 +9151,8 @@ and `tools/hitbox-stills/` captures hitbox stills owner-side.
   peaks, PASS or FAIL against the bar. `--low` tries other `HEAVY_LOW` values without editing them.
   `--sustained`: held fire instead (a 2 s KR-7 burst, 2 s of P9 taps), the shared compressor's gain
   reduction read 60 times a second and the level of a footstep at 1.0 s heard through it, Current and Heavy.
+  Its CI leg `gunfeel` runs it `--port=3179 --json=ci-out/gunfeel.json`, no `--slow` (its numbers do not
+  depend on runner speed), and keeps that JSON as the leg's artifact.
 - `tools/dev.mjs` (owner `core`) — starts `server/index.js` and `vite` together (`PORT`,
   `VITE_PORT` env).
 - `tools/bot-audit.mjs` (bots) — `node tools/bot-audit.mjs --map=<m> --mode=<m> --tier=<t> --seed=<n> --minutes=<n>
