@@ -24,8 +24,9 @@
 //        [--headed] [--chrome <exe>] [--slow 3]
 // Headless by default (tools/lib/chrome.mjs picks the Chrome and its WebGL; UNKNEEL_GL=swiftshader on a
 // runner; --headed opens a visible window). Never port 3000 (the live game) or 3100 (the owner's preview).
-// --slow N (software WebGL only): multiplies the two frame-quantized sub-second budgets (the board's close
-// gap, the pick's server wait); software frames can be a second apart (ci.yml: --slow 3).
+// --slow N (software WebGL only): scales the frame-quantized budgets (the board's close floor/fallback
+// and the pick's server wait); the close budget also tracks 2x the measured median frame interval
+// (capped at 3 s), since software frames can be a second apart (ci.yml: --slow 3).
 // Accounts off (bootToolServer's default): nothing under data/ is opened. When headless Chrome refuses the
 // pointer lock, the input layer's dev override drives play and the lock-only assertions are printed as
 // "INFO skipped-in-headless ..." (never counted as passes). About a minute.
@@ -45,8 +46,12 @@ const SLOW = Number(arg('slow', '1')) || 1;
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 // At SwiftShader's ~1 fps the board's close is frame-driven (index.js syncSwapBoard from update), so the gap
 // from hit to close is quantized to one frame interval (~1 s), and the pick's check waits on the same main
-// thread: both sub-second budgets grow with --slow on software WebGL only. The runout's +1500 wait is extra slack.
-const CLOSE_MS = SOFTWARE ? 100 * SLOW : 100;
+// thread: both sub-second budgets grow with --slow on software WebGL only. The close budget is measured
+// from debug.frame.now deltas around the check: max(100 * SLOW, 2 x median frame ms), capped at
+// CLOSE_CAP_MS; with no delta to measure, the static fallback max(100 * SLOW, 1200) covers the ~1 fps
+// frame quantization (a 300 ms budget is under one frame). The runout's +1500 wait is extra slack.
+const CLOSE_CAP_MS = 3000;
+const CLOSE_FALLBACK_MS = SOFTWARE ? Math.max(100 * SLOW, 1200) : 100;
 const SERVER_MS = SOFTWARE ? 1000 * SLOW : 1000;
 const HEADED = args.includes('--headed');
 const HEADLESS = !HEADED;
@@ -447,23 +452,51 @@ try {
     const s = human.state;
     s.spawnProt = 0;
     const by = all().find((p) => p.brain);
-    await page.evaluate(() => {
+    await page.evaluate((trackFrames) => {
       window.__ss.hitAt = 0;
       window.__ss.closedAt = 0;
+      if (trackFrames) {
+        // debug.frame.now is the rAF timestamp of the last rendered frame (core/debug.js beginFrame), so
+        // consecutive changes are real frame intervals around the check, as progression's frameRate.
+        window.__ss.frameDeltas = [];
+        window.__ss.stopFrames = false;
+        const frameNow = () => window.__unkneel.ctx.debug.frame.now;
+        let last = frameNow();
+        const tick = () => {
+          const now = frameNow();
+          if (now !== last) {
+            window.__ss.frameDeltas.push(now - last);
+            if (window.__ss.frameDeltas.length > 16) window.__ss.frameDeltas.shift();
+            last = now;
+          }
+          if (!window.__ss.stopFrames) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }
       window.__unkneel.ctx.events.on('combat:damaged', () => (window.__ss.hitAt ||= performance.now()));
       window.__unkneel.ctx.events.on('ui:panelchanged', (p) => !p?.panel && (window.__ss.closedAt ||= performance.now()));
-    });
+    }, SOFTWARE);
     applyDamage(match, human, by ? by.id : 0, 30, 'kr7', ZONE.TORSO, s.x, s.y + 1.2, s.z, s.x + 4, s.y + 1.6, s.z);
-    await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null, 3000).catch(() => {});
+    await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null, SOFTWARE ? CLOSE_CAP_MS + 1000 : 3000).catch(() => {});
     await sleep(250);
     const blind = await page$.state();
     const gap = await page.evaluate(() => Math.round(window.__ss.closedAt - window.__ss.hitAt));
+    const frameDeltas = SOFTWARE ? await page.evaluate(() => {
+      window.__ss.stopFrames = true;
+      return window.__ss.frameDeltas.slice();
+    }) : [];
+    const sorted = [...frameDeltas].sort((a, b) => a - b);
+    const medianFrameMs = sorted.length
+      ? (sorted.length % 2 ? sorted[sorted.length >> 1] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2)
+      : 0;
+    const closeMs = !SOFTWARE ? 100
+      : medianFrameMs > 0 ? Math.min(CLOSE_CAP_MS, Math.max(100 * SLOW, 2 * medianFrameMs)) : CLOSE_FALLBACK_MS;
     await shot('blind-1-hit-closes-board');
     // Headless without a lock: the override recaptures play only when the game emits ui:pointerlock, so mode 'game' is the asked-back state.
     const blindInPlay = blind.locked || blind.resume || (headlessOverride && blind.mode === 'game');
-    // The close is frame-driven (shell update -> syncSwapBoard): one software frame can be ~1 s, hence --slow.
-    check('a hit in the window closes the board at once; the pointer is asked back (or CLICK TO RESUME)', human.state.alive && human.state.health === 70 && blind.panel === null && blindInPlay && gap >= 0 && gap < CLOSE_MS, {
-      panel: blind.panel, locked: blind.locked, resume: blind.resume, mode: blind.mode, msFromHitToClose: gap, hp: human.state.health,
+    // The close is frame-driven (shell update -> syncSwapBoard): budget max(100 * SLOW, 2x median frame ms), capped.
+    check('a hit in the window closes the board at once; the pointer is asked back (or CLICK TO RESUME)', human.state.alive && human.state.health === 70 && blind.panel === null && blindInPlay && gap >= 0 && gap < closeMs, {
+      panel: blind.panel, locked: blind.locked, resume: blind.resume, mode: blind.mode, msFromHitToClose: gap, closeMs, frameMs: Math.round(medianFrameMs), frameSamples: frameDeltas.length, hp: human.state.health,
     });
     await takePointer();
   }
