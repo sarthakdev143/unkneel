@@ -44,6 +44,8 @@ const browser = await chromium.launch({ executablePath: chromePath(), headless: 
 const [W0, H0] = views[0];
 const context = await browser.newContext({ viewport: { width: W0, height: H0 } });
 const page = await context.newPage();
+// Playwright's default 30 s actionability is a GPU figure: a software page stalled on its own frames needs longer.
+page.setDefaultTimeout(waitMs(30000));
 const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(e.message));
 const summary = { port, quality, gl: process.env.UNKNEEL_GL || 'gpu', views: views.map((v) => v.join('x')), shots: [], checks: {}, pageErrors };
@@ -52,6 +54,14 @@ const shotErrors = [];
 // A software WebGL runner spends seconds on one frame; a GPU keeps Playwright's 30 s. --slow scales the software
 // budget only (ci.yml: --slow 3), as ux-audit and the sibling checks do.
 const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
+// A run watchdog, so a hung leg still writes its summary instead of dying with the job's 90 min hard cancel. The
+// 12 stills alone could hang for 12 x SHOT_TIMEOUT (8640 s on software), and the scaled waits' maxima at --slow 3
+// sum to ~4180 s (goto 360, live 720, local alive 180 + 90, the eight holder reads 8 x 270, the four event shots
+// 4 x 90, the two minimap polls 2 x 120, the raw server polls 70): a healthy run is 4-6 min and only a degraded one
+// reaches this. 60 min software leaves room under the job's 90 for the summary and the browser close; a GPU's waits
+// are seconds, so 30 min there. A shot that cannot finish inside the budget is skipped and recorded, never thrown.
+const TOTAL_MS = SOFTWARE ? 3600000 : 1800000;
+const t0 = Date.now();
 let keep = 0;
 
 /** A bot brain that stands where it is put. */
@@ -157,6 +167,10 @@ async function look(pixels = true) {
 // Evidence only: every check reads the page's own state (pixels, the sampler, the HUD's words), never the PNG, so a
 // slow or failed still is recorded and the run carries on.
 async function shot(name) {
+  if (Date.now() - t0 + SHOT_TIMEOUT > TOTAL_MS) {
+    shotErrors.push(`${name}: skipped, the run watchdog's budget is spent`);
+    return null;
+  }
   const [w, h] = await page.evaluate(() => [innerWidth, innerHeight]);
   const file = `${name}-${w}x${h}.png`;
   try {
@@ -169,6 +183,21 @@ async function shot(name) {
   }
 }
 
+const writeSummary = () => {
+  summary.fail = fail;
+  summary.shotErrors = shotErrors;
+  for (const c of Object.values(summary.checks)) if (c && typeof c.dial === 'string') c.dial = true;
+  writeFileSync(join(out, 'bounty-summary.json'), JSON.stringify(summary, null, 2));
+};
+// Mirror of graveyard-check's watchdog, but it writes the summary itself: exit(1) bypasses finally, and the
+// summary is the record. A capture in flight is dropped (an over-budget shot is skipped above).
+const watchdog = setTimeout(() => {
+  fail.push(`run watchdog: still running after ${(TOTAL_MS / 1000).toFixed(0)} s`);
+  writeSummary();
+  console.log(JSON.stringify({ shots: summary.shots, shotErrors, fail, pageErrors }, null, 2));
+  process.exit(1);
+}, TOTAL_MS);
+
 try {
   await page.addInitScript(() => {
     try {
@@ -176,7 +205,18 @@ try {
       localStorage.setItem('unkneel.tips', 'skip');
     } catch {}
   });
-  await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=tdm&bots=3&mute=1&quality=${quality}`);
+  await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=tdm&bots=3&mute=1&quality=${quality}`, { waitUntil: 'load', timeout: waitMs(120000) });
+  // The idle kick (120 s of the human's own input) and the match's clock run while a software page loads its map, and
+  // the waits below can outlast them: hold every human's input and every match's clocks from the moment the room
+  // exists (the page joins seconds before it is live), not after the live wait.
+  keep = setInterval(() => {
+    for (const r of server.rooms.rooms.values()) {
+      const m = r.match;
+      if (!m) continue;
+      for (const p of m.players.values()) if (!p.brain) p.lastInputChangeAt = m.time;
+      holdMatchClocks(m);
+    }
+  }, 500);
   await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(240000), polling: 250 });
   await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: waitMs(60000), polling: 100 });
   await page.evaluate(instrument);
@@ -203,11 +243,7 @@ try {
   const enemies = bots.filter((b) => b.state.team !== human.state.team).map((b) => puppets.get(b.id));
   if (enemies.length < 2) throw new Error(`want two enemies: ${enemies.length}`);
   const [e1, e2] = enemies;
-  // A slow renderer's looks outlast the idle kick and the match's clock: the human's input stays fresh, the end 5 min off.
-  keep = setInterval(() => {
-    human.lastInputChangeAt = match.time;
-    holdMatchClocks(match);
-  }, 500);
+  // `keep`, installed before the live wait, already holds the idle kick and the match clock off for this match.
   const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
   const PLAYER_AT = { x: -16, z: -6 };
   const placeAt = (b, x, z) => {
@@ -217,6 +253,7 @@ try {
     s.yaw = b.want.yaw;
   };
   // The bots fought until they became puppets: a human killed meanwhile respawns first (then it is staged).
+  // Server objects on the match clock (not a page wait): raw, the scaled budgets do not apply.
   for (const end = Date.now() + 30000; !(human.hasEntity && human.state.alive) && Date.now() < end; ) await sleep(200);
   await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: waitMs(30000), polling: 200 });
   for (const b of puppets.values()) {
@@ -227,8 +264,8 @@ try {
   Object.assign(human.state, { x: PLAYER_AT.x, y: 0, z: PLAYER_AT.z, vx: 0, vy: 0, vz: 0, onGround: true, fallPeakY: 0, pitch: 0 });
   await sleep(1500);
   const setAim = (aim) => page.evaluate((a) => (window.__bc.aim = a), aim);
-  // A software frame holds the page for seconds, so a round-trip's budget on SwiftShader is not a GPU's.
-  const holderMs = process.env.UNKNEEL_GL === 'swiftshader' ? 90000 : 30000;
+  // A software frame holds the page for seconds, so a round-trip's budget on SwiftShader is not a GPU's (--slow).
+  const holderMs = SOFTWARE ? 90000 * SLOW : 30000;
   /**
    * Wait for the client's holder to be `id`: if its `bounty` event was lost, the last one is sent again (once the
    * first few seconds have shown it is not merely in flight).
@@ -280,7 +317,7 @@ try {
   /** Where the sampler is now: the window an event's words must appear in. */
   const mark = () => page.evaluate(() => window.__bc.log.length);
   /** Wait (at most `ms`) for the sampler to show words `ok`; then the still, which is evidence only (`still`). */
-  async function eventShot(name, ok, from, ms = 30000) {
+  async function eventShot(name, ok, from, ms = waitMs(30000)) {
     let seen = null;
     for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) {
       seen = await shown(from);
@@ -327,6 +364,7 @@ try {
   killPlayer(match, e1.player, human.id, 'kr7', false, human.state.x, human.state.y + 1.6, human.state.z);
   await holderIs(0);
   const reviveAt = async (b, x, z) => {
+    // Server objects on the match clock: raw, the scaled page budgets do not apply.
     if (!b.player.state.alive) b.player.respawnAt = match.time;
     for (const end = Date.now() + 20000; !b.player.state.alive && Date.now() < end; ) await sleep(200);
     await sleep(800);
@@ -374,8 +412,8 @@ try {
     await page.setViewportSize({ width: w, height: h });
     // A ping lasts 2 s of the 4: wait until the brass is on the dial (a slow renderer draws a few frames a second).
     let seen = null;
-    // Cheap polls (no 3D re-render): a ping is on the dial for one frame of a slow renderer.
-    const end = Date.now() + 40000;
+    // Cheap polls (no 3D re-render, but page-state reads): a ping is on the dial for one frame of a slow renderer.
+    const end = Date.now() + waitMs(40000);
     do {
       seen = await look(false);
       if (seen.mapBrass > before + 5) break;
@@ -393,11 +431,9 @@ try {
 } catch (err) {
   fail.push(`error: ${err && err.stack ? err.stack : err}`);
 } finally {
+  clearTimeout(watchdog);
   clearInterval(keep);
-  summary.fail = fail;
-  summary.shotErrors = shotErrors;
-  for (const c of Object.values(summary.checks)) if (c && typeof c.dial === 'string') c.dial = true;
-  writeFileSync(join(out, 'bounty-summary.json'), JSON.stringify(summary, null, 2));
+  writeSummary();
   console.log(JSON.stringify({ shots: summary.shots, shotErrors, fail, pageErrors }, null, 2));
   await browser.close().catch(() => {});
   await Promise.resolve(server.close?.()).catch(() => {});
