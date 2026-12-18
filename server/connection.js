@@ -105,6 +105,13 @@ export class Connection {
      * @type {import('./accounts/index.js').Identity|null}
      */
     this.identity = null;
+    /**
+     * The DO host's minted degraded-guest token (fps-server GameRoom): set on the first hello and
+     * spent by the welcome that carries it. The Node gateway never reads it (its token rides the
+     * bindHello extra), so null is harmless on both hosts.
+     * @type {string|null}
+     */
+    this.mintedGuestToken = null;
     /** The account of a valid session cookie on the upgrade request (0 = none). */
     this.sessionProfileId = 0;
     /** The session epoch the upgrade cookie carried (null = no session); rechecked at hello. */
