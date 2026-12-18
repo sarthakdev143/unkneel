@@ -117,6 +117,10 @@ const SIZE_EXCEPTIONS = new Map([
   // Safari zoom the page, so shell inputs are floored at exactly 16 px on a coarse pointer. A
   // platform floor, not a type role: a role token here would reintroduce the zoom at --sh-k < 1.
   ['client/src/ui/shell/shell.css input, textarea', '16px'],
+  // The same iOS zoom guard in the HUD sheet: `.hud-chat__input { font: inherit }` outranks the
+  // shell's coarse-pointer rule, so the chat field spells the 16 px floor itself while touch drives
+  // the page. A platform floor, not a type role: a role token here would reintroduce the zoom.
+  ['client/src/ui/hud/hudPanels.css :root[data-input=\'touch\'] .hud-chat__input', '16px'],
 ]);
 const FAMILIES = new Set(['var(--bl-font-display)', 'var(--bl-font-body)', 'inherit']);
 /** Google's own button keeps Google's face (its branding rules). */
