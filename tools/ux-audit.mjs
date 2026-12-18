@@ -61,8 +61,70 @@ const FOCUS = () => {
   };
 };
 
-/** In the page: observations about the visible, interactive screen. */
-const AUDIT = () => {
+/** The part of an ink rect the player can actually see: cut by every clipping ancestor's box.
+    A scrollport (auto/scroll) clips paint too, so a card the dialog body scrolls half out of view
+    paints nothing past the body's edge, and its ink cannot overlap the foot outside the body.
+    `ancestors` is nearest first and `what` names the clipping box. null when none of it shows.
+    @param {{left:number, top:number, right:number, bottom:number}} r
+    @param {Array<{left:number, top:number, right:number, bottom:number, overflowX:string, overflowY:string, what?:string}>} ancestors
+    @returns {{left:number, top:number, right:number, bottom:number} | null} */
+export const visibleRect = (r, ancestors) => {
+  let box = r;
+  for (const a of ancestors) {
+    if (a.overflowX === 'visible' && a.overflowY === 'visible') continue;
+    const left = Math.max(box.left, a.left);
+    const top = Math.max(box.top, a.top);
+    const right = Math.min(box.right, a.right);
+    const bottom = Math.min(box.bottom, a.bottom);
+    if (right - left < 0.5 || bottom - top < 0.5) return null;
+    box = { left, top, right, bottom };
+  }
+  return box;
+};
+
+/** A label whose ink runs past a clipping box (or the frame) is a label the player cannot finish
+    reading. Only an axis that clips (hidden/clip) cuts text — auto/scroll axes scroll — and only
+    ink that intersects the box; stop at the nearest scrollport, where the rest is scrollable.
+    `visible` false (no visible ink) skips ancestor clips, as the tool always did; the frame still applies.
+    Returns the clipping box, the axis cut ('x', 'y' or 'frame-right') and the px of ink past that box edge.
+    @param {{left:number, top:number, right:number, bottom:number}} ink
+    @param {Array<{left:number, top:number, right:number, bottom:number, overflowX:string, overflowY:string, what?:string}>} ancestors
+    @param {number} frameWidth
+    @param {boolean} [visible]
+    @returns {{by:string, axis:'x'|'y'|'frame-right', edge:number} | null} */
+export const cutBy = (ink, ancestors, frameWidth, visible = true) => {
+  if (visible) {
+    for (const a of ancestors) {
+      const cx = /hidden|clip/.test(a.overflowX);
+      const cy = /hidden|clip/.test(a.overflowY);
+      const scroll = /auto|scroll/.test(a.overflowX) || /auto|scroll/.test(a.overflowY);
+      if (cx || cy) {
+        const xOver = cx && ink.right > a.left && ink.left < a.right ? Math.max(a.left - ink.left, ink.right - a.right) : 0;
+        const yOver = cy && ink.bottom > a.top && ink.top < a.bottom ? Math.max(a.top - ink.top, ink.bottom - a.bottom) : 0;
+        if (xOver > 0.5 || yOver > 0.5) {
+          return xOver >= yOver ? { by: a.what, axis: 'x', edge: xOver } : { by: a.what, axis: 'y', edge: yOver };
+        }
+      }
+      if (scroll) break;
+    }
+  }
+  if (ink.right > frameWidth + 1) return { by: 'the frame', axis: 'frame-right', edge: ink.right - frameWidth };
+  return null;
+};
+
+/** Overlap of two ink rects when more than 4 px on both axes, else null.
+    @param {{left:number, top:number, right:number, bottom:number}} a
+    @param {{left:number, top:number, right:number, bottom:number}} b
+    @returns {{ox:number, oy:number} | null} */
+export const rectOverlap = (a, b) => {
+  const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+  const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+  return ox > 4 && oy > 4 ? { ox, oy } : null;
+};
+
+/** In the page: observations about the visible, interactive screen.
+    The pure rect helpers arrive as arguments, serialized into the evaluate call. */
+const AUDIT = (visibleRect, cutBy, rectOverlap) => {
   const seen = (el) => {
     if (el.closest('[inert]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
     const r = el.getBoundingClientRect();
@@ -113,25 +175,6 @@ const AUDIT = () => {
     return null;
   };
   const label = (el) => el.dataset?.id || [...el.classList].slice(0, 2).join('.') || el.tagName;
-  /** The part of an ink rect the player can actually see: cut by every clipping ancestor's box.
-      A scrollport (auto/scroll) clips paint too, so a card the dialog body scrolls half out of view
-      paints nothing past the body's edge, and its ink cannot overlap the foot outside the body.
-      null when none of it shows. */
-  const visibleInk = (el, r) => {
-    let box = r;
-    for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
-      const ns = getComputedStyle(n);
-      if (ns.overflowX === 'visible' && ns.overflowY === 'visible') continue;
-      const nr = n.getBoundingClientRect();
-      const left = Math.max(box.left, nr.left);
-      const top = Math.max(box.top, nr.top);
-      const right = Math.min(box.right, nr.right);
-      const bottom = Math.min(box.bottom, nr.bottom);
-      if (right - left < 0.5 || bottom - top < 0.5) return null;
-      box = { left, top, right, bottom };
-    }
-    return box;
-  };
   const LAYOUT = new Set(['width', 'height', 'top', 'left', 'right', 'bottom', 'inset', 'margin', 'margin-top',
     'margin-left', 'margin-right', 'margin-bottom', 'padding', 'padding-top', 'padding-left', 'padding-right',
     'padding-bottom', 'font-size', 'letter-spacing', 'line-height', 'border-width', 'flex', 'flex-basis',
@@ -171,31 +214,18 @@ const AUDIT = () => {
     range.setStartBefore(nodes[0]);
     range.setEndAfter(nodes[0]);
     const ink = range.getBoundingClientRect();
-    const vis = visibleInk(el, ink);
+    const ancestors = [];
+    for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+      const ns = getComputedStyle(n);
+      const nr = n.getBoundingClientRect();
+      ancestors.push({ left: nr.left, top: nr.top, right: nr.right, bottom: nr.bottom, overflowX: ns.overflowX, overflowY: ns.overflowY, what: label(n) });
+    }
+    const vis = visibleRect(ink, ancestors);
     // A label whose ink runs past a clipping box (or the frame) is a label the player cannot finish
-    // reading. Only an axis that clips (hidden/clip) cuts text — auto/scroll axes scroll — and only
-    // ink that intersects the box; stop at the nearest scrollport, where the rest is scrollable.
+    // reading (cutBy: per-axis hidden/clip, stop at the nearest scrollport).
     if (s.textOverflow !== 'ellipsis') {
-      let cut = null;
-      if (vis) {
-        for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
-          const ns = getComputedStyle(n);
-          const cx = /hidden|clip/.test(ns.overflowX);
-          const cy = /hidden|clip/.test(ns.overflowY);
-          const scroll = /auto|scroll/.test(ns.overflowX) || /auto|scroll/.test(ns.overflowY);
-          if (cx || cy) {
-            const nr = n.getBoundingClientRect();
-            if ((cx && ink.right > nr.left && ink.left < nr.right && (ink.left < nr.left - 0.5 || ink.right > nr.right + 0.5))
-              || (cy && ink.bottom > nr.top && ink.top < nr.bottom && (ink.top < nr.top - 0.5 || ink.bottom > nr.bottom + 0.5))) {
-              cut = label(n);
-              break;
-            }
-          }
-          if (scroll) break;
-        }
-      }
-      if (!cut && ink.right > window.innerWidth + 1) cut = 'the frame';
-      if (cut) out.clipped.push({ what: label(el), by: cut, text: text.slice(0, 24) });
+      const cut = cutBy(ink, ancestors, window.innerWidth, !!vis);
+      if (cut) out.clipped.push({ what: label(el), by: cut.by, text: text.slice(0, 24), axis: cut.axis, edge: Math.round(cut.edge) });
     }
     const transient = !!el.closest('.sh-toasts, .sh-idle');
     texts.push({ el, r: vis, what: label(el), text: text.slice(0, 24), transient });
@@ -225,15 +255,17 @@ const AUDIT = () => {
       const a = texts[i];
       const b = texts[j];
       if (!a.r || !b.r || a.transient || b.transient || a.el.contains(b.el) || b.el.contains(a.el)) continue;
-      const ox = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
-      const oy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-      if (ox > 4 && oy > 4) out.collide.push({ a: `${a.what} "${a.text}"`, b: `${b.what} "${b.text}"`, ox: Math.round(ox), oy: Math.round(oy) });
+      const o = rectOverlap(a.r, b.r);
+      if (o) out.collide.push({ a: `${a.what} "${a.text}"`, b: `${b.what} "${b.text}"`, ox: Math.round(o.ox), oy: Math.round(o.oy) });
     }
   }
   return out;
 };
 
 const rank = (list) => list.slice().sort((a, b) => (a.ratio ?? 99) - (b.ratio ?? 99));
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+const main = async () => {
 const only = String(flag(process.argv, 'only', '')).split(',').filter(Boolean);
 if (only.some((name) => !SCREENS.some((screen) => screen.name === name))) throw new Error(`Unknown screen in --only: ${only.join(', ')}`);
 const browser = await chromium.launch({ executablePath: flag(process.argv, 'chrome', chromePath()), headless: !HEADED, args: [...glArgs(), '--mute-audio'] });
@@ -269,7 +301,7 @@ try {
         await page.evaluate(() => document.fonts.ready);
         await page.mouse.move(vp.width / 2, vp.height / 2);
         await page.waitForTimeout(screen.name === 'hud' ? 4500 : 500);
-        const r = await page.evaluate(AUDIT);
+        const r = await page.evaluate(`(${AUDIT})(${visibleRect},${cutBy},${rectOverlap})`);
         const file = resolve(SHOTS, `${screen.name}-${vp.name}.png`);
         await page.screenshot({ path: file });
         const sizes = Object.keys(r.sizes).map(Number).sort((a, b) => a - b);
@@ -288,7 +320,7 @@ try {
         if (r.targets.length > 8) console.log(`   ... ${r.targets.length - 8} more under tap targets`);
         for (const [k, v] of Object.entries(r.motionProps)) console.log(`   transition on ${k} x${v}`);
         for (const o of r.overflow.slice(0, 6)) console.log(`   past the frame: ${o.what} right ${o.right} > ${o.vw}`);
-        for (const c of r.clipped.slice(0, 8)) console.log(`   cut: ${c.what} "${c.text}" by ${c.by}`);
+        for (const c of r.clipped.slice(0, 8)) console.log(`   cut: ${c.what} "${c.text}" by ${c.by} [${c.axis}:+${c.edge}px]`);
         if (r.clipped.length > 8) console.log(`   ... ${r.clipped.length - 8} more cut by their box`);
         for (const c of r.collide.slice(0, 8)) console.log(`   over each other (${c.ox}x${c.oy} px): ${c.a}  /  ${c.b}`);
         if (r.collide.length > 8) console.log(`   ... ${r.collide.length - 8} more overlaps`);
@@ -315,3 +347,6 @@ if (STRICT && hard.length) {
   process.exit(1);
 }
 console.log(`\n${hard.length ? `${hard.length} screen(s) with a finding` : 'no hard findings'}`);
+};
+
+if (isMain) await main();
