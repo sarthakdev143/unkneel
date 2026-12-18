@@ -20,6 +20,9 @@ import { holdMatchClocks } from './lib/endMatch.mjs';
 const args = process.argv.slice(2);
 const arg = (name, def) => flagEq(args, name, def);
 const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+/** A page wait's budget: a software runner is SLOW times slower than a GPU, and only its waits grow. */
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', join(root, '.shots', 'bounty')));
 mkdirSync(out, { recursive: true });
@@ -47,7 +50,7 @@ const fail = [];
 const shotErrors = [];
 // A software WebGL runner spends seconds on one frame; a GPU keeps Playwright's 30 s. --slow scales the software
 // budget only (ci.yml: --slow 3), as ux-audit and the sibling checks do.
-const SHOT_TIMEOUT = process.env.UNKNEEL_GL === 'swiftshader' ? 240000 * SLOW : 30000;
+const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
 let keep = 0;
 
 /** A bot brain that stands where it is put. */
@@ -173,8 +176,8 @@ try {
     } catch {}
   });
   await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=tdm&bots=3&mute=1&quality=${quality}`);
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 240000, polling: 250 });
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 60000, polling: 100 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(240000), polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: waitMs(60000), polling: 100 });
   await page.evaluate(instrument);
   const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const match = server.rooms.get(code)?.match;
@@ -214,7 +217,7 @@ try {
   };
   // The bots fought until they became puppets: a human killed meanwhile respawns first (then it is staged).
   for (const end = Date.now() + 30000; !(human.hasEntity && human.state.alive) && Date.now() < end; ) await sleep(200);
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 200 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: waitMs(30000), polling: 200 });
   for (const b of puppets.values()) {
     if (!b.player.state.alive) b.player.respawnAt = match.time;
   }
