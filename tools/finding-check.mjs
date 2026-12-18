@@ -2,10 +2,13 @@
 // server in this process (never port 3000: the live game). The server's Quick Play is held from here
 // (the server object this script owns), so FINDING MATCH stays up as long as it is measured; nothing
 // a client can reach.
-//   npx vite build && node tools/finding-check.mjs [--port 3153] [--shots <dir>] [--headless] [--chrome <chrome.exe>] [--sizes 1366x768,844x390t]
+//   npx vite build && node tools/finding-check.mjs [--port 3153] [--shots <dir>] [--headless] [--chrome <chrome.exe>] [--sizes 1366x768,844x390t] [--slow 3]
 // (a tablet on its side, 1024x768t, is the eighth default size). The mode switcher (2026-12-07) is
 // PLAY's corner tag: a button that opens the picker, where the modes are plates in a two-by-two grid
 // and the chosen one is lit. The row of labels under PLAY is gone.
+// --slow N (software WebGL only, UNKNEEL_GL=swiftshader): times the frame-spanning waits and the
+// evidence screenshots (240 s x N there, 30 s on a GPU); no ci.yml row runs this tool, so software
+// defaults to 3 (a GPU, and an explicit --slow, are unchanged). The pacing dwells stay wall-clock.
 // For each window size (a trailing "t" is a phone: touch, a coarse pointer), Home idle, then the
 // picker: a plate per mode, the chosen one lit, Down and Up walk the grid (a row a key, the choice
 // follows), a plate chooses (the browser remembers it and PLAY's tag follows at once), and the
@@ -28,13 +31,20 @@ import { startServer } from '../server/index.js';
 import { MODE_NAMES } from '../shared/constants.js';
 import { HOME_MODES, DEFAULT_HOME_MODE } from '../client/src/core/homeMode.js';
 import { flag } from './lib/argv.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3153));
 if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
 const SHOTS = flag(process.argv, 'shots', '');
 const HEADLESS = process.argv.includes('--headless');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const executablePath = flag(process.argv, 'chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const executablePath = flag(process.argv, 'chrome', chromePath());
+/** A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame; a GPU keeps these as written. */
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+/** A composited capture on software WebGL can take minutes; every PNG here is evidence, read by no check. */
+const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 const SIZES = flag(process.argv, 'sizes', '1366x768,1280x720,1536x864,1920x1080,907x510,844x390t,390x844t,1024x768t')
   .split(',')
   .map((s) => {
@@ -47,8 +57,21 @@ const check = (name, ok, detail = '') => {
   results.push(ok);
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail && !ok ? `  (${detail})` : ''}`);
 };
+// Pacing dwells (a cross-fade, a transition settle) are wall-clock, not a wait on a drawn frame: raw.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const shotErrors = [];
+/** Evidence only: no check reads the PNG, so a failed still is recorded and the run carries on. */
+const shot = async (page, name) => {
+  if (!SHOTS) return;
+  try {
+    await page.screenshot({ path: resolve(SHOTS, name), timeout: SHOT_MS });
+  } catch (e) {
+    const why = String(e?.message || e).split('\n')[0];
+    shotErrors.push(`${name}: ${why}`);
+    console.log(`INFO screenshot ${name}: ${why}`);
+  }
+};
 
 const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist') });
 const rooms = server.rooms;
@@ -60,12 +83,14 @@ const hold = (on) => {
 const browser = await chromium.launch({
   executablePath,
   headless: HEADLESS,
-  args: [...(HEADLESS ? ['--headless=new'] : []), '--use-angle=d3d11', '--enable-gpu', '--mute-audio'],
+  args: [...(HEADLESS ? ['--headless=new'] : []), ...glArgs(), '--mute-audio'],
 });
 const errors = [];
 /** A fresh page, without the 40 Hz screen hint (a toast over the tiles that has nothing to do with Home). */
 async function openPage(viewport, extra = {}) {
   const page = await browser.newPage({ viewport, ...extra });
+  // Playwright's 30 s actionability/read budget is a GPU figure; a software page answers late.
+  page.setDefaultTimeout(waitMs(30000));
   await page.addInitScript(() => {
     try {
       localStorage.setItem('bl.refreshHintShown', String(Date.now()));
@@ -191,16 +216,16 @@ try {
   for (const size of SIZES) {
     const page = await openPage({ width: size.w, height: size.h }, { hasTouch: size.touch, isMobile: size.touch });
     page.on('pageerror', (e) => errors.push(`${size.name}: ${e.message}`));
-    await page.goto(`http://127.0.0.1:${PORT}/?mute=1&quality=low`);
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
-    await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
-    await page.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: 30000 });
+    await page.goto(`http://127.0.0.1:${PORT}/?mute=1&quality=low`, { waitUntil: 'load', timeout: waitMs(120000) });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(180000) });
+    await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: waitMs(60000) });
+    await page.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: waitMs(30000) });
     // The blocks' entrance and the fonts settle.
     await page.evaluate(() => document.fonts?.ready);
     await sleep(1500);
     const idle = await page.evaluate(measure);
     const tag = size.name.replace(/t$/, '-phone');
-    if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-0-idle.png`) });
+    await shot(page, `${tag}-0-idle.png`);
     check(`${size.name} idle: nothing overlaps`, overlaps(idle).length === 0, overlaps(idle).join(', '));
     check(`${size.name} idle: the mode tag is drawn, enabled and names the mode Home plays ("${idle.texts.tag}")`,
       !!idle.tag && idle.tagVisible && !idle.tagDisabled && idle.texts.tag === MODE_NAMES[DEFAULT_HOME_MODE], JSON.stringify(idle.texts));
@@ -208,10 +233,10 @@ try {
 
     // The tag opens the picker (a lazy chunk: it may take a moment to come).
     await press(page, 'modes');
-    await page.waitForSelector('.sh-dialog--modes', { timeout: 60000 });
+    await page.waitForSelector('.sh-dialog--modes', { timeout: waitMs(60000) });
     await sleep(400);
     const picker = await page.evaluate(measure);
-    if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-1-picker.png`) });
+    await shot(page, `${tag}-1-picker.png`);
     const ids = picker.picker.cards.map((c) => c.id).join(',');
     check(`${size.name} picker: a plate for every mode ("${ids}")`, ids === HOME_MODES.map((id) => `mode-${id}`).join(','), ids);
     const chosenAt = HOME_MODES.indexOf(DEFAULT_HOME_MODE);
@@ -248,16 +273,16 @@ try {
     // The picker's PLAY plays the chosen mode: the panel closes and Home shows the search.
     hold(true);
     await press(page, 'play-mode');
-    await page.waitForFunction(() => 'finding' in document.querySelector('.sh-menu').dataset, null, { timeout: 30000 });
+    await page.waitForFunction(() => 'finding' in document.querySelector('.sh-menu').dataset, null, { timeout: waitMs(30000) });
     await sleep(300);
     await skipClock(page, 7000);
     await sleep(400);
     const at7 = await page.evaluate(measure);
-    if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-2-finding-0m07.png`) });
+    await shot(page, `${tag}-2-finding-0m07.png`);
     await skipClock(page, 593000);
     await sleep(400);
     const at10 = await page.evaluate(measure);
-    if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${tag}-3-finding-10m00.png`) });
+    await shot(page, `${tag}-3-finding-10m00.png`);
     const who = `${size.name} the picker finding`;
     check(`${who}: finding, clock ${at7.texts.clock} then ${at10.texts.clock}`, at7.finding && at10.finding && /^0:(0[7-9]|1[0-9])$/.test(at7.texts.clock) && /^10:0\d$/.test(at10.texts.clock), JSON.stringify(at7.texts));
     for (const [when, m] of [['0:07', at7], ['10:00', at10]]) {
@@ -291,18 +316,18 @@ try {
     check(`${who}: the X brings PLAY back, where it was`, !back.finding && back.texts.label === 'Play' && back.texts.clock === '' && same(idle.play, back.play) && same(idle.line, back.line) && same(idle.label, back.label) && back.texts.tag === idle.texts.tag && back.tagVisible && !back.tagDisabled && back.texts.sub === idle.texts.sub, JSON.stringify(back.texts));
     check(`${who}: and the focus to PLAY (the picker's PLAY is gone by now)`, focusOnCancel === 'play', focusOnCancel);
     hold(false);
-    await page.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: 30000 });
+    await page.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: waitMs(30000) });
     await page.close();
   }
   // The hold lifted: a real Quick Play still lands in a match (the fix is the look only).
   hold(false);
   const page = await openPage({ width: 1366, height: 768 });
   page.on('pageerror', (e) => errors.push(`real: ${e.message}`));
-  await page.goto(`http://127.0.0.1:${PORT}/?mute=1&quality=low`);
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
-  await page.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: 60000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?mute=1&quality=low`, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(180000) });
+  await page.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: waitMs(60000) });
   await page.click('[data-id="play"]');
-  await page.waitForFunction(() => ['loading', 'preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: 120000 });
+  await page.waitForFunction(() => ['loading', 'preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: waitMs(120000) });
   check('a real PLAY still lands in a match', true);
   const mode = await page.evaluate(() => window.__unkneel.ctx.game?.getMatch?.()?.mode || '');
   check(`and PLAY's match is the chosen mode ("${mode}")`, mode === 'tdm', mode);
@@ -314,6 +339,7 @@ try {
   await server.close();
 }
 check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+if (shotErrors.length) console.log(`INFO ${shotErrors.length} screenshot(s) failed: ${shotErrors.slice(0, 3).join(' | ').slice(0, 300)}`);
 const failed = results.filter((ok) => !ok).length;
 console.log(failed ? `${failed} FAILED` : 'ALL PASSED');
 process.exit(failed ? 1 : 0);
