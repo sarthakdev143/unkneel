@@ -293,6 +293,35 @@ test('profile v3 sheet: no plates, no teal, no glass; four sizes; one scrolling 
   assert.match(sheet, /@media \(max-width: 999px\)\s*\{\s*\.sh-modal\.sh-prof\s*\{[^}]*overflow-y:\s*auto/);
 });
 
+// A finger needs a 44 px target (the shell's floor, mobile.css): while touch drives the shell
+// (<html data-input>, core/input), Profile's own buttons never go under it. The desktop keeps its
+// dense heights: the touch rules raise the floor and never set a height.
+test('profile touch floors: every tap target is 44 u or more while touch drives; the desktop heights stay', () => {
+  const sheet = css('client/src/ui/shell/profile.css');
+  const v3 = css('client/src/ui/shell/v3.css');
+  const touch = [...sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((m) => m[1].includes("data-input='touch'"))
+    .map((m) => ({ sel: m[1].replace(/\s+/g, ' ').trim(), body: m[2] }));
+  const rule = (sel) => touch.find((r) => r.sel.split(',').some((s) => s.trim() === sel))?.body || '';
+  assert.ok(touch.length > 0, 'the Profile sheet carries the touch floor');
+  for (const sel of [":root[data-input='touch'] .sh-prof .sh-vi", ":root[data-input='touch'] .sh-prof .sh-v3__foot", ":root[data-input='touch'] .sh-prof__nextreward"]) {
+    assert.match(rule(sel), /min-height:\s*calc\(44 \* var\(--u\)\)/, sel);
+  }
+  for (const sel of [":root[data-input='touch'] .sh-prof__kind", ":root[data-input='touch'] .sh-prof__act", ":root[data-input='touch'] .sh-prof__support"]) {
+    assert.match(rule(sel), /min-height:\s*calc\(44 \* var\(--u\)\)/, sel);
+    assert.match(rule(sel), /min-width:\s*calc\(44 \* var\(--u\)\)/, `${sel}: a word is narrower than a thumb`);
+  }
+  // Touch only, and only Profile's foot: the shared v3 foot is a button here (Loadout has none).
+  assert.doesNotMatch(sheet, /:root\[data-input='touch'\] \.sh-v3__foot/, 'scoped under .sh-prof');
+  for (const r of touch) assert.doesNotMatch(r.body, /(^|[^-])height:/, `${r.sel}: the floor only, never a height`);
+  // The desktop base, untouched: a line 42 u (36 u under 700 px of height), a quiet line 32 u.
+  assert.match(v3, /--sh-v-row:\s*calc\(42 \* var\(--u\)\)/);
+  assert.match(v3, /\.sh-vi--quiet\s*\{[^}]*height:\s*calc\(32 \* var\(--u\)\)/);
+  assert.match(sheet, /@media \(max-height: 700px\)\s*\{\s*\.sh-prof \.sh-vi\s*\{[^}]*height:\s*calc\(36 \* var\(--u\)\)/);
+  const nonTouch = sheet.replace(/([^{}]+)\{([^{}]*)\}/g, (all, sel) => (sel.includes("data-input='touch'") ? '' : all));
+  assert.doesNotMatch(nonTouch, /min-(?:height|width):\s*calc\(44/, 'the 44 floor lives in the touch rules alone');
+});
+
 test('profile sheet (firstrun-2): in the one scrolling column the BACK foot is pinned to the bottom of the window, on a band of shade', () => {
   // coldeyes-4 111: at 907 x 510 the only BACK stood at y 779 of a 510 px frame, with nothing saying the page scrolls.
   const sheet = css('client/src/ui/shell/profile.css');
