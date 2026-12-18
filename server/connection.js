@@ -118,6 +118,16 @@ export class Connection {
     this.sessionEpoch = null;
     /** This socket's lobby card (accounts.refresh), what roomState shows. @type {any} */
     this.cosmetics = null;
+    /**
+     * What the rooms know of this socket's skill (CONTRACT 6.7, the Skill typedef), set by
+     * accounts.refresh on Node and at hello on the DO host; null = nothing known yet.
+     * @type {{rating: number, rd: number, matches: number}|null}
+     */
+    this.skill = null;
+    /** The squad code Quick Play / PLAY AGAIN kept for this session (CONTRACT 6.1); null = none. Node only. @type {string|null} */
+    this.squad = null;
+    /** The last vending purchase on this socket, for an exact retry's cached result (server/modes/zombies.js); null = none yet. Node only. @type {object|null} */
+    this._vendingCache = null;
     this.createdAt = clock();
     this._limits = {
       input: new TokenBucket(INPUT_LIMIT.rate, INPUT_LIMIT.windowMs, INPUT_LIMIT.burst),
