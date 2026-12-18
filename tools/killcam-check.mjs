@@ -60,19 +60,22 @@ const VIDEO = flag(process.argv, 'video', '');
 /** The clip's sound: the page's own audio, rendered offline in the lockstep (video runs only; the page is not muted then). */
 const AUDIO = !!VIDEO && !process.argv.includes('--no-audio');
 /** Software WebGL (CI's SwiftShader): frame costs are a runner's, not a player's. */
+// This leg's scaling is fixed SOFTWARE ternaries; --slow is not read here (CI passes none).
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 /**
  * The bounds that end a run that would otherwise never end (a wedged page, a runaway frame, a compositor that
  * never returns), so the leg fails with a reason instead of sitting until the job's timeout.
  *  - a page call: trivial reads get STEP_MS; a stepped frame, the pixel probe (two renders and a whole-buffer
  *    readback) and the page load get SLOW_MS (software 180 s), and the audio capture's frame;
+ *  - the boot: the wait for the page to go live and the stepped boot loop each get BOOT_MS (software 480 s); the
+ *    stepped loop's budget starts when the wait returns;
  *  - a screenshot: evidence for the eye, never a verdict, so a slow one is said and the run goes on. Software
  *    compositing of one picture used to be given 240 s twice (~25 shots: an hour and a half of the run's own
  *    budget for pictures nothing is checked against); one try of 30 s is enough for a frame that is drawn at all;
  *  - a context's teardown: a wedged renderer can hang close() between matches; the results are already in the
  *    report, so a close that does not answer in 30 s is said and the run goes on;
  *  - the run: the killcam leg is near half an hour in software WebGL (ci.yml, 821x462, six deaths: ~2,000-2,600
- *    stepped frames), so 35 min leaves a healthy slow run its room and still ends a hung one long before the
+ *    stepped frames), so 45 min leaves a healthy slow run its room and still ends a hung one long before the
  *    job's 90-minute timeout, with time to write the report and close. A GPU run is a few minutes, so 60 min is
  *    many times a healthy one and still inside that job's 90-minute timeout (the GPU legs are local, not CI).
  */
@@ -82,7 +85,8 @@ const SLOW_MS = SOFTWARE ? STEP_MS * 3 : STEP_MS;
 const SHOT_MS = SOFTWARE ? 30000 : 60000;
 const SHOT_TRIES = SOFTWARE ? 1 : 2;
 const CLOSE_MS = 30000;
-const RUN_MS = (SOFTWARE ? 35 : 60) * 60000;
+const BOOT_MS = SOFTWARE ? 480000 : 240000;
+const RUN_MS = (SOFTWARE ? 45 : 60) * 60000;
 /** When this run began: the run bound is measured from here (step() checks it). */
 const RUN_START = Date.now();
 const imp = (p) => import(pathToFileURL(resolve(ROOT, p)).href);
@@ -895,7 +899,7 @@ async function openMatch({ bots = 3, audio = false } = {}) {
   });
   stepped = false;
   await within(SLOW_MS, 'loading the match page', () => page.goto(`http://127.0.0.1:${PORT}/?${audio ? '' : 'mute=1&'}autoplay=1&map=drydock&bots=${bots}&quality=${QUALITY}`, { timeout: SLOW_MS }));
-  const bootStart = Date.now();
+  let bootStart = Date.now();
   try {
     // Take over as soon as the boot is done (Home, before the autoplay room opens): from there the page's clock
     // and frames are this script's, and the page's boot into the match is stepped with the server, so no slow
@@ -904,7 +908,7 @@ async function openMatch({ bots = 3, audio = false } = {}) {
       const ctx = window.__unkneel?.ctx;
       const state = ctx?.app?.getState?.();
       return !!state && state !== 'boot' && !!ctx.game && !!ctx.engine?.renderer;
-    }, null, { timeout: 240000, polling: 50 });
+    }, null, { timeout: BOOT_MS, polling: 50 });
   } catch (err) {
     const where = await within(STEP_MS, 'reading the stuck boot state', () => page.evaluate(() => ({ app: window.__unkneel?.ctx?.app?.getState?.(), room: window.__unkneel?.ctx?.game?.getRoom?.()?.code || null, phase: window.__unkneel?.ctx?.game?.getPhase?.(), panel: window.__unkneel?.ctx?.shell?.getPanel?.() || null }))).catch(() => null);
     await shot(page, 'never-live');
@@ -913,6 +917,8 @@ async function openMatch({ bots = 3, audio = false } = {}) {
     throw err;
   }
   // From here on one timeline, stepped: the server's from now, the page's too.
+  // The stepped loop owns its own budget from here; the wait above already got BOOT_MS.
+  bootStart = Date.now();
   vt = performance.now();
   stepped = true;
   await within(STEP_MS, 'taking over the page clock', () => page.evaluate(TAKE_OVER));
@@ -922,7 +928,7 @@ async function openMatch({ bots = 3, audio = false } = {}) {
   try {
     for (;;) {
       checkRunBound();
-      if (Date.now() - bootStart > 240000) throw new Error('the page did not go live within 240 s');
+      if (Date.now() - bootStart > BOOT_MS) throw new Error(`the page did not go live within ${BOOT_MS / 1000} s`);
       // The room may be opened while the boot runs: exempt its socket before its first pings count.
       for (const r of server.rooms.rooms?.values?.() || []) watchSockets(r);
       for (let i = 0; i < BOOT_TICKS; i++) {
@@ -1747,7 +1753,7 @@ async function recordVideo() {
   mkdirSync(frames, { recursive: true });
   let n = 0;
   const grab = async (page) => {
-    await page.screenshot({ path: join(frames, `f${String(n++).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92 });
+    await page.screenshot({ path: join(frames, `f${String(n++).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92, timeout: SHOT_MS });
   };
   // A clip runs on every other frame of the 60 fps timeline: step 2, grab 1.
   const film = async (page, seconds, each) => {
@@ -1817,7 +1823,7 @@ async function recordPotmVideo() {
   const m = await openMatch({ bots: 5, audio: AUDIO });
   const { page } = m;
   const grab = async () => {
-    await page.screenshot({ path: join(frames, `f${String(n++).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92 });
+    await page.screenshot({ path: join(frames, `f${String(n++).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92, timeout: SHOT_MS });
   };
   let started = false;
   const heard = new Set();
