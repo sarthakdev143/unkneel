@@ -8,7 +8,7 @@
 //   3. The lobby: the mode strip is there, in the room, and a press on it is the room's new mode.
 //   4. A portal launch (CrazyGames): the browser's chosen mode travels with the launch's Quick Play.
 
-//   npx vite build && node tools/mode-switch-check.mjs [--port 3174] [--headless] [--shots <dir>]
+//   npx vite build && node tools/mode-switch-check.mjs [--port 3174] [--headless] [--shots <dir>] [--slow 3]
 // Prints PASS / FAIL lines; exits 1 on a failure.
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
@@ -31,6 +31,14 @@ const SHOTS = flag(process.argv, 'shots', '');
 const HEADED = !process.argv.includes('--headless');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
+/** A slow machine (software WebGL on a runner): the waits on what the page shows, times this. */
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+// ci.yml's modes row passes no --slow, so software GL takes 3x by default (a GPU, and an explicit
+// --slow, are unchanged); a software frame can be seconds and a read lands a frame late.
+const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+// A software WebGL runner can spend minutes on a frame under load; a picture is not a game assertion.
+const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 
 /**
  * What a plate says about its mode, read from the shared tables (never a number fitted to one
@@ -65,7 +73,8 @@ const errors = [];
 const roomCodes = () => new Set(rooms.rooms.keys());
 const hasHuman = (room) => [...room.players.values()].some((p) => !p.isBot);
 
-/** Wait for a room a human is in, other than the ones that were there before. */
+/** Wait for a room a human is in, other than the ones that were there before. The room lives in this
+ *  process, not the page: the deadline is wall-clock, unscaled. */
 async function waitForRoom(exclude, ms = 30000) {
   const until = Date.now() + ms;
   while (Date.now() < until) {
@@ -92,6 +101,8 @@ async function newPage(init = '') {
   const context = await browser.newContext({ viewport: VIEW });
   if (init) await context.addInitScript(init);
   const page = await context.newPage();
+  // Playwright's 30 s actionability (a click, a text read) is a GPU figure: a software page answers late.
+  page.setDefaultTimeout(waitMs(30000));
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   return page;
@@ -125,7 +136,7 @@ const pickerFit = (page) => page.evaluate(() => {
  * @param {any} page
  * @param {number} [ms] how long to wait for it
  */
-const settle = (page, ms = 30000) => page.waitForFunction(() => {
+const settle = (page, ms = waitMs(30000)) => page.waitForFunction(() => {
   const op = (el) => (el ? Number(getComputedStyle(el).opacity) : 1);
   const behind = [...document.querySelectorAll('.sh-screens.is-covered .sh-block')];
   if (behind.some((b) => op(b) > 0.01)) return false;
@@ -144,7 +155,7 @@ const capture = async (page, name) => {
   await settle(page);
   const view = page.viewportSize() || VIEW;
   await page.mouse.move(view.width - 2, view.height - 2);
-  await page.screenshot({ path: path.resolve(SHOTS, name) });
+  await page.screenshot({ path: path.resolve(SHOTS, name), timeout: SHOT_MS });
 };
 
 /** The page script of a browser that plays this mode (the browser's own choice, CONTRACT 4.2). */
@@ -156,10 +167,10 @@ const base = `http://127.0.0.1:${PORT}/`;
 {
   const before = roomCodes();
   const page = await newPage();
-  await page.goto(base, { waitUntil: 'load' });
-  await page.waitForSelector('[data-id="play"]', { timeout: 60000 });
+  await page.goto(base, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForSelector('[data-id="play"]', { timeout: waitMs(60000) });
   await page.click('[data-id="modes"]');
-  await page.waitForSelector('.sh-mode__grid', { timeout: 15000 });
+  await page.waitForSelector('.sh-mode__grid', { timeout: waitMs(15000) });
   if (SHOTS) await capture(page, 'mode-picker.png');
   const fit = await pickerFit(page);
   check('the picker: every plate stands on the screen, without a scroll',
@@ -220,12 +231,13 @@ const base = `http://127.0.0.1:${PORT}/`;
   // 1280 x 720 is the smallest window the game promises: the four plates stand on the screen there too.
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
+  page.setDefaultTimeout(waitMs(30000));
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(base, { waitUntil: 'load' });
-  await page.waitForSelector('[data-id="play"]', { timeout: 60000 });
+  await page.goto(base, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForSelector('[data-id="play"]', { timeout: waitMs(60000) });
   await page.click('[data-id="modes"]');
-  await page.waitForSelector('.sh-mode__grid', { timeout: 15000 });
+  await page.waitForSelector('.sh-mode__grid', { timeout: waitMs(15000) });
   const fit = await pickerFit(page);
   check('the picker at 1280 x 720: every plate stands on the screen, without a scroll',
     fit.plates === HOME_MODES.length && fit.lastBottom <= fit.bodyBottom + 1 && fit.scrolls <= 1,
@@ -239,10 +251,10 @@ const base = `http://127.0.0.1:${PORT}/`;
 {
   const before = roomCodes();
   const page = await newPage(chooses('tdm'));
-  await page.goto(base, { waitUntil: 'load' });
-  await page.waitForSelector('[data-id="private"]', { timeout: 60000 });
+  await page.goto(base, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForSelector('[data-id="private"]', { timeout: waitMs(60000) });
   await page.click('[data-id="private"]');
-  await page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: 15000 });
+  await page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: waitMs(15000) });
   const lit = await page.getAttribute('.sh-modal--room [data-id="mode-tdm"]', 'aria-checked');
   check('the private room: the panel opens on the mode this browser plays', lit === 'true', `aria-checked ${lit}`);
   if (SHOTS) await capture(page, 'mode-private-room.png');
@@ -258,14 +270,16 @@ const base = `http://127.0.0.1:${PORT}/`;
 {
   const before = roomCodes();
   const page = await newPage(chooses('tdm'));
-  await page.goto(base, { waitUntil: 'load' });
-  await page.waitForSelector('[data-id="private"]', { timeout: 60000 });
+  await page.goto(base, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForSelector('[data-id="private"]', { timeout: waitMs(60000) });
   await page.click('[data-id="private"]');
-  await page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: 15000 });
+  await page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: waitMs(15000) });
   await page.click('.sh-modal--room [data-id="create"]');
-  await page.waitForSelector('.sh-lobby__modeblock [data-id="mode-ffa"]', { timeout: 30000 });
+  await page.waitForSelector('.sh-lobby__modeblock [data-id="mode-ffa"]', { timeout: waitMs(30000) });
   // The strip is there, in the room, and a press on a plate is the room's new mode.
   await page.click('.sh-lobby__modeblock [data-id="mode-ffa"]');
+  // A dwell on the server's own clock (the room applies the change on its tick): unscaled, a GPU and
+  // a software runner alike.
   await sleep(1500);
   const room = await waitForRoom(before);
   if (SHOTS) await capture(page, 'mode-lobby.png');
@@ -288,10 +302,10 @@ const base = `http://127.0.0.1:${PORT}/`;
     chooses('tdm') +
       "\ntry {\n  const rawSend = WebSocket.prototype.send;\n  WebSocket.prototype.send = function (data) {\n    try {\n      if (typeof data === 'string') {\n        (window.__raw = window.__raw || []).push(data.slice(0, 200));\n        const msg = JSON.parse(data);\n        if (msg && msg.t) (window.__sent = window.__sent || []).push(msg);\n      }\n    } catch {}\n    return rawSend.call(this, data);\n  };\n} catch {}",
   );
-  await page.goto(base + '?portal=crazygames', { waitUntil: 'load' });
+  await page.goto(base + '?portal=crazygames', { waitUntil: 'load', timeout: waitMs(120000) });
   let sent = [];
   let quick = null;
-  const until = Date.now() + 60000;
+  const until = Date.now() + waitMs(60000);
   while (Date.now() < until && !quick) {
     sent = await page.evaluate(() => window.__sent || []);
     quick = sent.find((m) => m.t === 'quickPlay') || null;
@@ -310,10 +324,10 @@ const base = `http://127.0.0.1:${PORT}/`;
 {
   const before = roomCodes();
   const page = await newPage(chooses('tdm'));
-  await page.goto(base, { waitUntil: 'load' });
-  await page.waitForSelector('[data-id="private"]', { timeout: 60000 });
+  await page.goto(base, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForSelector('[data-id="private"]', { timeout: waitMs(60000) });
   await page.click('[data-id="private"]');
-  await page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: 15000 });
+  await page.waitForSelector('.sh-modal--room [data-id="create"]', { timeout: waitMs(15000) });
   const gravePlate = await page.$('.sh-modal--room [data-id="mode-zombies"]');
   check('graveyard: the strip offers the mode when the server enables it', !!gravePlate);
   if (gravePlate) {
@@ -328,12 +342,13 @@ const base = `http://127.0.0.1:${PORT}/`;
       playing ? `match mode ${playing.match.mode.id}` : 'no match');
     if (playing) {
       const plate = page.locator('.hud-zombies.is-on');
-      const plateVisible = await plate.waitFor({ timeout: 45000 }).then(() => true, () => false);
+      const plateVisible = await plate.waitFor({ timeout: waitMs(45000) }).then(() => true, () => false);
       check('graveyard: the browser draws the wave and local scrap from live snapshots', plateVisible
         && /^WAVE \d{2} (?:INCOMING · \d+S|· \d+ REMAINING)$/.test(await plate.locator('.hud-zombies__wave').textContent())
         && /^\d+$/.test(await plate.locator('.hud-zombies__scrap-value').textContent()));
       check('graveyard: the PvP score header is hidden', !(await page.locator('.hud-score').isVisible()));
-      // Wave 1 rises after the opening intermission (12 s), spawns legal and active.
+      // Wave 1 rises after the opening intermission (12 s), spawns legal and active. The server is
+      // this process, not the page: the wait is wall-clock, unscaled.
       const until = Date.now() + 60000;
       let active = 0;
       while (Date.now() < until && active === 0) {
@@ -344,7 +359,7 @@ const base = `http://127.0.0.1:${PORT}/`;
       const rigsVisible = await page.waitForFunction(() => {
         const horde = window.__unkneel?.ctx.characters?._zombieScene()?.object;
         return horde?.visible && horde.children.some((o) => o.visible && !!o.getObjectByName('zombie-body'));
-      }, null, { timeout: 15000 }).then(() => true, () => false);
+      }, null, { timeout: waitMs(15000) }).then(() => true, () => false);
       check('graveyard: the first match draws skinned enemies from the live horde', rigsVisible);
       // Wipe: everybody down twice (down, then finished) ends the run with a survival result.
       const matchRef = room.match;
