@@ -4,14 +4,15 @@
 // with --headed.
 //   npx vite build && node tools/onboarding-check.mjs [--port 3157] [--headed] [--chrome <exe>] [--shots <dir>] [--slow 3]
 // Home (PLAY's one pulse) -> PLAY -> the guided match (the server's room: guided, recruit bots only)
-// -> its MAX_PER_MATCH prompts, in the sequencer's own order (move, look, fire, ads, reload, sprint),
-// each screenshotted and then done with the real keys and mouse (the input layer's dev override when
-// Chrome grants no pointer lock: a window without the focus, and to turn the view on look) -> the actions the cap held back
+// -> its MAX_PER_MATCH prompts, in whatever order the sequencer shows them (the frame rate decides: a
+// slow runner showed sprint before fire, and crouch inside the spend window), each screenshotted and
+// then done with the real keys and mouse (the input layer's dev override when Chrome grants no pointer
+// lock: a window without the focus, and to turn the view on look) -> the actions the cap held back
 // (sidearm, frag, scoreboard: done for real, read off the guide's done set) -> Pause with SKIP TIPS
 // -> a death: the death card's loadout line alone, no prompt over it (dealt by this script through the
 // server object it owns, nothing a client can reach) -> the match ended (also from here)
 // -> the Debrief's line (by the kills) -> Home's Training line -> a second PLAY that is not guided but
-// is still in the guide window (GUIDE_MATCHES 3): the first prompt the cap held back (crouch) shows.
+// is still in the guide window (GUIDE_MATCHES 3): crouch, the first prompt still owed, shows there.
 // Exits 1 on any failure.
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
@@ -152,7 +153,8 @@ try {
     if (g.doneSet.length) bits.push(`done: ${g.doneSet.join(',')}`);
     return bits.join('; ') || 'alive and live, card down, no prompt up';
   };
-  /** Every prompt text seen up, so the cap check counts prompts that showed and rested, not only the ones a step got to. */
+  /** Every prompt text seen up this match, so the cap check counts prompts that showed and rested, not only
+   * the ones a step got to. Cleared when a new match starts (the guide's cap and rests reset there too). */
   const shown = [];
   const noteShown = (g) => {
     if (g?.on && !g.done && g.text && !shown.includes(g.text)) shown.push(g.text);
@@ -160,8 +162,8 @@ try {
   let keptAt = 0;
   /** Waits (bounded, never throws) for a rendered frame after frame counter `base`: debug.frame.frame
    * increments in beginFrame and input.update samples the devices later in the same runFrame. */
-  const waitFrameAfter = (base) =>
-    page.waitForFunction((n) => (window.__unkneel?.ctx?.debug?.frame?.frame ?? 0) > n, base, { timeout: PULSE_FRAME_MS, polling: 100 }).catch(() => {});
+  const waitFrameAfter = (base, timeout = PULSE_FRAME_MS) =>
+    page.waitForFunction((n) => (window.__unkneel?.ctx?.debug?.frame?.frame ?? 0) > n, base, { timeout, polling: 100 }).catch(() => {});
   /**
    * Holds the server's idle clock off during a wait (matchFlow IDLE_KICK_MS 120 s; a guided wait is
    * that long with --slow 3, and an idle player in a live match is also what bots kill). The server
@@ -383,6 +385,10 @@ try {
     await fire(true);
     try {
       while (Date.now() < end) {
+        // The spend window is tens of seconds: a prompt can show and rest inside it (at a low frame
+        // rate crouch did, as the sixth, which capped the match out and held Reload back), so the same
+        // loop cadence samples the guide too.
+        noteShown(await guideNow());
         last = await page.evaluate(() => {
           const g = window.__unkneel.ctx.game;
           const s = g.getLocalState();
@@ -420,6 +426,22 @@ try {
     if (before.doneSet.includes(action)) {
       noteShown(before);
       check(`prompt ${n}: ${name}`, true, 'already recorded (pointer-lock click)');
+      return;
+    }
+    // The prompt is not waiting to be seen here either because it already showed and rested this match
+    // (another step's window, the spend above, can be longer than MAX_SHOW) or because the cap is spent
+    // and it can never show now. Waiting would burn the budget on a line that cannot come: do the action
+    // for real and read it off the guide's done set, the way the cap-held steps below do.
+    const up = before.on && !before.done && re.test(before.text);
+    const rested = !up && shown.some((t) => re.test(t));
+    if (!up && (rested || shown.length >= MAX_PER_MATCH)) {
+      check(`prompt ${n}: ${name}`, true, rested
+        ? 'already shown (rested)'
+        : `the cap is spent (${shown.length}/${MAX_PER_MATCH} shown), so it cannot show`);
+      await act();
+      const done = await guideDid(action);
+      check(`  ...and it is recorded done`, done, done ? '' : 'the guide never recorded the action');
+      noteShown(await guideNow());
       return;
     }
     const { text: p, why } = await waitPrompt(re, timeout);
@@ -461,17 +483,17 @@ try {
     else await holdBits(BUTTON.RELOAD, 'reload');
   }, spent.ok ? RELOAD_PROMPT_MS : 3000);
   await sleep(2500);
-  // The essentials the first match's cap allows, in the sequencer's own order (guideSteps STEPS): the
-  // guide's own test pins these six as the first match's (STEPS.slice(0, MAX_PER_MATCH)).
+  // The essentials the first match's cap allows. Which ones is the sequencer's call, not this script's
+  // step order: the first relevant step wins each time, so a slow frame rate can put sprint before fire
+  // (guideSteps STEPS, and its own test pins the first six as the first match's, STEPS.slice(0, MAX_PER_MATCH)).
   await step(6, 'sprint', 'sprint', /Sprint$/, async () => {
     if (locked) await holdKeys(['KeyW', 'ShiftLeft'], 'sprint');
     else await holdBits(BUTTON.FORWARD | BUTTON.SPRINT, 'sprint');
   });
   // The cap: MAX_PER_MATCH prompts a match (guideSteps), counted as shown, not as done, and reset only by
-  // a new match (hud resetAll -> guide.reset(); a death keeps it). These six are all this one shows.
-  // FIRE recorded by the pointer-lock click spends no prompt, so the sixth (crouch) comes SPACING after
-  // sprint: wait for the cap to spend (bounded; noteShown records it), or a fast run counts five and
-  // calls a sound cap broken.
+  // a new match (hud resetAll -> guide.reset(); a death keeps it). Only the count is pinned here: the
+  // six are whichever showed, in the sequencer's order (crouch was the sixth at a low frame rate, inside
+  // the spend window above, where its sampling recorded it).
   {
     const capEnd = Date.now() + REST_MS;
     let g = await guideNow();
@@ -483,14 +505,14 @@ try {
       g = await guideNow();
     }
     noteShown(g);
-    check(`the match's cap is spent: ${MAX_PER_MATCH} prompts shown, no more this match`, shown.length === MAX_PER_MATCH,
+    check(`the match's cap is spent: ${MAX_PER_MATCH} prompts shown this match (counted, any order), no more`, shown.length === MAX_PER_MATCH,
       `${shown.join(', ')}${shown.length < MAX_PER_MATCH ? ` (${notYet(g)})` : ''}`);
   }
-  // Anything past the cap is held back (crouch unless its own prompt was the sixth owed). An action
-  // done before its prompt ever shows still completes its step (guideSteps: "each completes on its
-  // action whenever that first happens, shown or not"), so the rest are done here for real and read
-  // off the guide's own done set. Crouch's prompt is checked in the second match, where a new match
-  // starts the cap again; lean and revive stay unprompted here.
+  // Anything past the cap is held back this match, whichever prompt it was. An action done before its
+  // prompt ever shows still completes its step (guideSteps: "each completes on its action whenever that
+  // first happens, shown or not"), so the rest are done here for real and read off the guide's own done
+  // set. Crouch's prompt is checked in the second match, where a new match starts the cap again (it is
+  // owed there whether or not it was one of this match's six); lean and revive stay unprompted here.
   console.log(`      (cap: ${MAX_PER_MATCH} prompts shown; the rest wait for the next match in the window; the sidearm, the frag and the scoreboard are done here for real, without a prompt)`);
   const stepDone = async (n, action, label, act) => {
     await act();
@@ -502,8 +524,25 @@ try {
     else await holdSlot(1, 'switch');
   });
   await stepDone(8, 'frag', 'a frag', async () => {
-    if (locked) await holdKeys(['KeyG'], 'frag');
-    else await holdBits(BUTTON.LETHAL, 'frag');
+    // A G pressed while the sidearm switch still has the hands busy is eaten (weaponSim's handsBusy
+    // returns before the press edge, and a held bit gives no fresh edge later): tap it instead, one
+    // press held across a rendered frame with a frame released after it, so every try is a new edge
+    // whether or not the first landed (an 80 ms tap can fall between two software frames entirely).
+    // Bounded by the same hold budget a single hold would have had.
+    const end = Date.now() + HOLD_MS;
+    while (Date.now() < end) {
+      if (locked) await page.keyboard.down('KeyG').catch(() => {});
+      else await page.evaluate((b) => window.__unkneel.ctx.input.setOverride(() => ({ buttons: b, dx: 0, dy: 0, slot: -1 })), BUTTON.LETHAL).catch(() => {});
+      try {
+        const base = await page.evaluate(() => window.__unkneel?.ctx?.debug?.frame?.frame ?? null).catch(() => null);
+        if (base !== null) await waitFrameAfter(base, Math.max(1, Math.min(PULSE_FRAME_MS, end - Date.now())));
+      } finally {
+        if (locked) await page.keyboard.up('KeyG').catch(() => {});
+        else await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null)).catch(() => {});
+      }
+      if (await guideDid('frag', 400)) return;
+      await sleep(250);
+    }
   });
 
   // Pause while tips are still pending (crouch, lean, the scoreboard and revive are left): SKIP TIPS is offered.
@@ -542,7 +581,10 @@ try {
       check('a death could be dealt', false, match?.players ? 'local player state gone' : 'match gone');
     }
   }
-  await sleep(2500);
+  // Bounded wait for the death card rather than a fixed sleep: the card is up as soon as the HUD paints
+  // the death, and a software frame can be seconds late. A timeout is not swallowed here: the assertion
+  // below reads the card and names what it found.
+  await page.waitForFunction(() => !!document.querySelector('.hud-death.is-on'), null, { timeout: SOFTWARE ? 20000 * SLOW : 5000, polling: 250 }).catch(() => {});
   const dead = await page.evaluate(() => {
     const el = document.querySelector('.hud-death__loadout');
     // The element is created once and its text outlives the card (menu, respawn, HUD hidden), so its
@@ -636,11 +678,14 @@ try {
   check('no second pulse', !(await page.evaluate(() => document.querySelector('.sh-home__pulse')?.classList.contains('is-on'))));
 
   // A second PLAY: an ordinary matchmade match, bots from the rating. It is not guided, but it is still
-  // inside the guide window (GUIDE_MATCHES 3, matches 1 at its start), so the prompts the first match's
-  // cap held back come now: crouch first (the sidearm, the frag and the scoreboard are already done),
-  // then lean, then revive.
+  // inside the guide window (GUIDE_MATCHES 3, matches 1 at its start), so the prompts still owed come
+  // now: crouch first (never done, whether or not it was one of the first match's six), then lean, then
+  // revive.
   await page.click('[data-id="play"]');
   await waitState(['preround', 'live']);
+  // A new match starts the guide's cap and its rests over (hud resetAll -> guide.reset()), so what this
+  // tool has seen starts over too: crouch may have been one of the first match's six and still show here.
+  shown.length = 0;
   const second = await me();
   const tiers2 = [...(second.match?.players?.values() ?? [])].filter((p) => p.room?.isBot).map((p) => p.botDifficulty);
   check('the second PLAY is not guided', second.match?.guided === false && second.match?.matchmade === true, tiers2.join(',') || (second.match ? '' : 'match gone'));
