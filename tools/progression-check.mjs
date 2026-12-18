@@ -60,10 +60,15 @@ let HELD_MS = SOFTWARE ? 200 * SLOW : 200;
 // The widest a software window may grow: 200*SLOW + 2p overruns it only when p > ~950 ms (a frame that costly is
 // the STALL_MS case), and a window wider than this would pass a beat whose neighbour's hold it also covers.
 const HELD_CAP_MS = 2500;
-// The longest gap between frames that is still a run and not a starved one: a software frame is already ~700 ms.
-const STALL_MS = SOFTWARE ? 700 * SLOW : 700;
-// The pre-lane feed sample (see frameRate below): on software it is the stall window, so the sample can hold the
-// gap this run would itself call starvation; a second at 60 fps is many frames and half of it is still the bar.
+// The longest gap between frames that is still a run and not a starved one. On a GPU that is 700 ms. On software
+// a frame is most of a second, so the floor is 700*SLOW (2100 at --slow 3), then after the feed sample below it
+// grows to 3 measured frame periods: two periods (one skipped frame) is merely slow, not starved, and three keeps
+// that slack on top of the observed cost. Capped at STALL_CAP_MS so an outlier period (a paused tab, a GC pause)
+// cannot mask real starvation; 4 s is about two slow-3 floors and still short of the wait timeouts.
+let STALL_MS = SOFTWARE ? 700 * SLOW : 700;
+const STALL_CAP_MS = 4000;
+// The pre-lane feed sample (see frameRate below): on software it is at least the stall floor, so the sample can
+// hold the gap that floor would call starvation; the derived window needs the period this sample measures.
 const FEED_MS = SOFTWARE ? Math.max(1000 * SLOW, STALL_MS) : 1000;
 const tag = `${W}x${H}`;
 for (const dir of [SHOTS, VIDEO]) if (dir) mkdirSync(dir, { recursive: true });
@@ -300,7 +305,7 @@ try {
   // debug.frame.now is the rAF timestamp of the last rendered frame (client/src/core/debug.js beginFrame), so
   // (b - a) / ms is the share of the window frame timestamps spanned, not a frame count: over a window shorter
   // than one software frame it reads 0 whenever no frame lands in it, which says the sample was short, not that
-  // the run was starved. On software the window is therefore the stall one, and the bar is that the clock moved.
+  // the run was starved. On software the window is therefore the stall floor, and the bar is that the clock moved.
   // frame.frame counts beginFrame's frames, so the same window's span over its count is the page's frame period:
   // the software hold window is built from it, one period per quantized end, with no second sampler of its own.
   const frameRate = async (ms) => {
@@ -315,6 +320,9 @@ try {
   // A period the sample could not measure (never after fed > 0: the clock only moves with a frame) falls back to a
   // static window wide enough for a software frame of a second.
   if (SOFTWARE) HELD_MS = period > 0 ? Math.min(Math.round(200 * SLOW + 2 * period), HELD_CAP_MS) : Math.max(200 * SLOW, 1600);
+  // Starvation is relative to the measured period, so one missed software frame (2p) is not called a stall; the
+  // floor keeps the old margin when the run is fast, and the cap bounds what a wild period can excuse.
+  if (SOFTWARE && period > 0) STALL_MS = Math.min(Math.max(700 * SLOW, 3 * period), STALL_CAP_MS);
   const lane = () => page.evaluate(() => window.__lane);
   const laneHas = (re, title) => page.waitForFunction(([r, t]) => window.__lane.some((e) => new RegExp(r).test(e.cls) && (!t || e.title === t)), [re, title], { timeout: 12000 * SLOW });
   const target = () => [...match.players.values()].find((p) => p.brain && p.hasEntity && p.state.alive);
