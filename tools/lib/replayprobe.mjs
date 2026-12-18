@@ -129,7 +129,7 @@ export const PROBE_INSTALL = () => {
       roster.push({ id, live: !!dev?.liveSoldier?.(id), replay: !!dev?.replaySoldier?.(id) });
     }
     return {
-      record: rec ? { kind: rec.kind, subjectId: rec.subjectId, victimId: rec.victimId ?? null, phase: rec.phase, label: rec.label, shot: rec.shot, shots: rec.shots, progress: rec.progress, held: rec.held, words: rec.words } : null,
+      record: rec ? { kind: rec.kind, subjectId: rec.subjectId, victimId: rec.victimId ?? null, phase: rec.phase, label: rec.label, shot: rec.shot, shots: rec.shots, progress: rec.progress, held: rec.held, words: rec.words, pickedReason: rec.pickedReason ?? '' } : null,
       views: ctx.game.getReplayViews?.()?.length ?? null,
       roster,
       corpses: dev?.corpses?.()?.length ?? null,
@@ -252,6 +252,7 @@ const recordLine = (ep) => {
     `progress=${(r.progress ?? 0).toFixed(2)}`,
     `held=${r.held ? 'yes' : 'no'}`,
     `words=${JSON.stringify(r.words ?? [])}`,
+    `picked=${r.pickedReason || '-'}`,
   ];
   return bits.join(' ');
 };

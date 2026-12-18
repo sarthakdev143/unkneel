@@ -147,6 +147,9 @@ const readHud = (client) => client.page.evaluate(READ_HUD);
 const SEES = (id) => !!window.__unkneel?.ctx?.characters?._dev?.liveSoldier?.(id);
 const fmtHud = (h) => `plate ${h.plateOn}, wave "${h.wave}", scrap "${h.scrap}", health "${h.health}", vitalsShown ${h.vitalsShown}`;
 
+/** The last non-null probe: the room is torn down after a wipe, and the tail still has to print it. */
+let lastProbe = null;
+
 /** The server's own view of the Graveyard match: humans, the horde and the director's counters. */
 function serverProbe(room) {
   const m = room?.match;
@@ -173,7 +176,7 @@ function serverProbe(room) {
       }
     }
   }
-  return {
+  lastProbe = {
     phase: m.phase,
     mode: m.mode.id,
     mapId: m.mapDef.id,
@@ -196,6 +199,7 @@ function serverProbe(room) {
     minDist: Number.isFinite(minDist) ? +minDist.toFixed(2) : null,
     closest,
   };
+  return lastProbe;
 }
 
 process.env.ENABLE_GRAVEYARD = process.env.ENABLE_GRAVEYARD ?? '1';
@@ -431,10 +435,10 @@ async function main() {
 
   // ---- wave 1 spawns ----
   const spawnUntil = Date.now() + SPAWN_MS;
-  let sp = serverProbe(room);
+  let sp = serverProbe(room) ?? lastProbe;
   while (Date.now() < spawnUntil && sp.active === 0 && !sp.result && !sp.wiped) {
     await sleep(200);
-    sp = serverProbe(room);
+    sp = serverProbe(room) ?? lastProbe;
   }
   check(`zombies: wave 1 spawns enemies within ${SPAWN_MS / 1000} s`, sp.active > 0,
     `active ${sp.active}, spawned ${sp.spawned}, reserves ${sp.reserves}, pending ${sp.pending}, planner ${sp.planner}, wave ${sp.wave}`);
@@ -448,7 +452,7 @@ async function main() {
   };
   let iter = 0;
   for (;;) {
-    sp = serverProbe(room);
+    sp = serverProbe(room) ?? lastProbe;
     if (sp.closest && (!start.closest || sp.closest.dist < start.closest.dist)) {
       start.closest = { ...sp.closest, at: +((Date.now() - start.at) / 1000).toFixed(1) };
     }
@@ -479,7 +483,9 @@ async function main() {
     if (Date.now() - start.at >= DAMAGE_MS) break;
     await sleep(150);
   }
-  const endProbe = serverProbe(room);
+  const endLive = serverProbe(room);
+  const endProbe = endLive ?? lastProbe;
+  const endNote = endLive ? '' : ' (room gone; last probe)';
   const [endA, endB] = await Promise.all([readIn(A), readIn(B)]);
   await shot(A, '05-melee-damage-a');
   await shot(B, '05-melee-damage-b');
@@ -491,8 +497,8 @@ async function main() {
       + ` (closest ${start.closest ? `${start.closest.kind} ${start.closest.dist} m at ${start.closest.at} s` : 'none'});`
       + ` server hurt ${start.serverDmgAt > 0}, downed ${start.downed}, dead ${start.dead}, humans ${JSON.stringify(endProbe?.humans?.map((h) => ({ id: h.id, hp: h.hp, alive: h.alive, downed: h.downed })) ?? null)};`
       + ` client hurt ${clientSaw} (min A ${start.clientMin.A === Infinity ? '-' : start.clientMin.A}, B ${start.clientMin.B === Infinity ? '-' : start.clientMin.B}; end A ${endText(endA)}, B ${endText(endB)});`
-      + ` active ${endProbe?.active}, spawned ${endProbe?.spawned}, reserves ${endProbe?.reserves}, elapsed ${((Date.now() - start.at) / 1000).toFixed(1)} s`);
-  console.log(`INFO graveyard: room ${room.code}, wave ${endProbe?.wave}, active ${endProbe?.active}, planner ${endProbe?.planner}, total ${el()}`);
+      + ` active ${endProbe?.active}, spawned ${endProbe?.spawned}, reserves ${endProbe?.reserves}, elapsed ${((Date.now() - start.at) / 1000).toFixed(1)} s${endNote}`);
+  console.log(`INFO graveyard: room ${room.code}${endNote}, wave ${endProbe?.wave}, active ${endProbe?.active}, planner ${endProbe?.planner}, total ${el()}`);
 }
 
 let watchdog = null;
