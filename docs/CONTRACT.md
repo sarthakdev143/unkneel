@@ -9124,7 +9124,7 @@ second frame; and not before every contact sheet the preview opened is complete)
 
 - `tools/shot.mjs` (exists; nobody rewrites it) — `node tools/shot.mjs <url> <out.png> [--wait=ms]
   [--waitFor=js] [--eval=js] [--shots=N --interval=ms] [--keys=KeyW,Space] [--click] [--width
-  --height --timeout] [--slow=N]`. Prints console output, page errors and failed requests; exit
+  --height --timeout] [--slow N|--slow=N]`. Prints console output, page errors and failed requests; exit
   code 1 on an uncaught page error. Software WebGL: 1–5 fps, never judge performance; on
   software WebGL --slow (default 3) scales the default --wait/--timeout, while explicit
   --wait=/--timeout= values are raw. It also renders `file://` URLs, which is how an SVG plan
