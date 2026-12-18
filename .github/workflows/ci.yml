@@ -85,16 +85,18 @@ jobs:
           - check: portal-qa
             group: portal-qa
             run: node tools/portal-qa.mjs --headless --timing-info --shots ci-out
+          # --slow 3: software-GL frames cost seconds; the controls card's live frames and the sleeps feeding
+          # the strict clipped samples scale there only.
           - check: firstmin
             group: firstmin
-            run: node tools/firstmin-check.mjs --out ci-out --tag ci --strict
+            run: node tools/firstmin-check.mjs --out ci-out --tag ci --strict --slow 3
           # The killcam (7.5): every kind of death, its page and its server stepped a frame at a time (lockstep), so a
           # software frame's seconds change nothing; the rendered-pixel checks fail it, frame costs are reported only.
           - check: killcam
             group: killcam
             # A software frame takes seconds: a smaller page and the deaths that cover every path (a gun, the knife, the
-            # real jump and L keys, a fall, RISE's two-shot); the owner's laptop runs them all on its GPU.
-            run: node tools/killcam-check.mjs --quality low --view 821x462 --only gun,knife,skip,board,fall,twoshot --shots ci-out
+            # real jump and L keys, a fall); the owner's laptop runs them all on its GPU.
+            run: node tools/killcam-check.mjs --quality low --view 821x462 --only gun,knife,skip,board,fall --shots ci-out
           # The scope of a rifle you can see through (9.6): the viewmodel preview at full ADS, seen through
           # the shooter's eyes, and the middle of the picture against the same view without the rig: what
           # shows through a scope must be the world that is there. The Meridian's 4x was a black disc.

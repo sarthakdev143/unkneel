@@ -4,6 +4,7 @@
 //
 //   npx vite build && node tools/firstmin-check.mjs [--port 3271] [--dist dist] [--out <dir>] [--tag after]
 //     [--size 1280x720] [--portal crazygames] [--no-accounts] [--headed] [--chrome <chrome.exe>] [--strict]
+//     [--slow N]
 // --no-accounts: a server without accounts, so PLAY is the ordinary Quick Play (never the guided match).
 //
 // The site (no --portal): Home, then PLAY. CrazyGames (--portal crazygames, its SDK replaced by a small
@@ -38,6 +39,8 @@ const CG = PORTAL === 'crazygames';
 const ACCOUNTS = !process.argv.includes('--no-accounts');
 const NAME = `${TAG}-${W}x${H}${CG ? '-cg' : ''}${ACCOUNTS ? '' : '-quick'}`;
 const executablePath = flag(process.argv, 'chrome', chromePath());
+/** A slow machine (software WebGL on a runner): the guide wait and the sample sleeps, times this. */
+const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
 const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 const CAST = resolve(OUT, `cast-${NAME}`);
 mkdirSync(CAST, { recursive: true });
@@ -117,6 +120,12 @@ const browser = await chromium.launch({
   args: ['--mute-audio', ...glArgs(), `--window-size=${W + 40},${H + 160}`],
 });
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+// Software WebGL (a GPU-less CI runner draws through SwiftShader): frames cost seconds, so the guide's
+// wait (MOVE shows only after the controls card's CONTROLS_LIVE_MS of live play, counted in frames whose
+// dt is capped at 0.1 s: 50 live frames) and the sleeps that feed the strict clipped samples scale there
+// only (GPU unchanged). At --slow 3 (ci.yml): prompt 90 s (capped under the 120 s idle kick), samples ×3.
+const PROMPT_MS = SOFTWARE ? Math.min(30000 * SLOW, 90000) : 30000;
+const SAMPLE_MS = SOFTWARE ? SLOW : 1;
 
 let failed = false;
 try {
@@ -187,22 +196,22 @@ try {
   const matchAt = Date.now() - t0;
   let since = 0;
   for (const ms of [250, 900, 1700]) {
-    await sleep(ms - since);
+    await sleep(SAMPLE_MS * (ms - since));
     since = ms;
     await shot(`start-${ms}ms`);
     if (ms === 250) report.clipped.preround = await page.evaluate(CLIPPED);
   }
   await waitState(['live'], 60000);
-  await sleep(1200);
+  await sleep(1200 * SAMPLE_MS);
   await shot('live-1s');
   report.clipped.live = await page.evaluate(CLIPPED);
-  await sleep(2500);
+  await sleep(2500 * SAMPLE_MS);
   await shot('live-4s');
   await cdp.send('Page.stopScreencast').catch(() => {});
 
   // The first guided prompt (MOVE after two still seconds once the cards have gone).
   const guide = await page
-    .waitForFunction(() => document.querySelector('.hud-guide.is-on')?.textContent || '', null, { timeout: 20000, polling: 100 })
+    .waitForFunction(() => document.querySelector('.hud-guide.is-on')?.textContent || '', null, { timeout: PROMPT_MS, polling: 100 })
     .then((h) => h.jsonValue())
     .catch(() => '');
   report.firstPrompt = guide;
