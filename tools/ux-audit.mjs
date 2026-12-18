@@ -19,6 +19,10 @@ if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
 const STRICT = process.argv.includes('--strict');
 const HEADED = process.argv.includes('--headed');
 const SHOTS = resolve(ROOT, flag(process.argv, 'shots', '.shots/ux'));
+// Software WebGL (a GPU-less CI runner draws through SwiftShader) spends seconds on a frame, so a capture
+// gets the time it needs there only (GPU unchanged): a picture is evidence, not a game assertion.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
 // The screens every player meets, and the windows they meet them in: a desktop, a portal frame
 // (CrazyGames' 907 x 510), and a phone (menus upright, the match on its side).
 // Only the `touch` viewports emulate a finger (hasTouch + isMobile, so `(pointer: coarse)` matches and
@@ -319,7 +323,11 @@ try {
         await page.waitForTimeout(screen.name === 'hud' ? 4500 : 500);
         const r = await page.evaluate(`(${AUDIT})(${visibleRect},${cutBy},${rectOverlap})`);
         const file = resolve(SHOTS, `${screen.name}-${vp.name}.png`);
-        await page.screenshot({ path: file });
+        let shotError = null;
+        // A failed capture is reported and gated like any other hard finding, but it must not throw away
+        // the layout findings already measured for this screen: the shot is evidence, the audit is `r`.
+        await page.screenshot({ path: file, timeout: SHOT_TIMEOUT }).catch((e) => { shotError = String(e && e.message || e).slice(0, 120); });
+        if (shotError) console.log(`   screenshot failed: ${shotError}`);
         const sizes = Object.keys(r.sizes).map(Number).sort((a, b) => a - b);
         let focus = null;
         if (!vp.touch && screen.name !== 'hud') {
@@ -340,7 +348,7 @@ try {
         if (r.clipped.length > 8) console.log(`   ... ${r.clipped.length - 8} more cut by their box`);
         for (const c of r.collide.slice(0, 8)) console.log(`   over each other (${c.ox}x${c.oy} px): ${c.a}  /  ${c.b}`);
         if (r.collide.length > 8) console.log(`   ... ${r.collide.length - 8} more overlaps`);
-        findings.push({ screen: screen.name, vp: vp.name, touch: !!vp.touch, contrast: r.contrast.length, targets: r.targets.length, overflow: r.overflow.length, clipped: r.clipped.length, collide: r.collide.length, sizes: sizes.length, backdrop: r.backdrop, motion: r.motion, horizontal: r.scroll.w > r.scroll.vw + 1, focusLost: focus && (!focus.inFrame || !focus.visible) });
+        findings.push({ screen: screen.name, vp: vp.name, touch: !!vp.touch, contrast: r.contrast.length, targets: r.targets.length, overflow: r.overflow.length, clipped: r.clipped.length, collide: r.collide.length, sizes: sizes.length, backdrop: r.backdrop, motion: r.motion, horizontal: r.scroll.w > r.scroll.vw + 1, focusLost: focus && (!focus.inFrame || !focus.visible), shotFailed: shotError });
       } catch (err) {
         // One screen that never reaches its state must not lose the rest of the audit.
         console.log(`\n== ${screen.name} @ ${vp.name}: FAILED (${String(err && err.message || err).slice(0, 120)})`);
@@ -355,9 +363,9 @@ try {
   await server.close();
 }
 console.log('\n== summary');
-for (const f of findings) console.log(`   ${f.screen}/${f.vp}: contrast ${f.contrast}, tap ${f.targets}, past-frame ${f.overflow}, cut ${f.clipped}, overlapping ${f.collide}, type sizes ${f.sizes}, backdrop ${f.backdrop}, layout transitions ${f.motion}`);
+for (const f of findings) console.log(`   ${f.screen}/${f.vp}: contrast ${f.contrast}, tap ${f.targets}, past-frame ${f.overflow}, cut ${f.clipped}, overlapping ${f.collide}, type sizes ${f.sizes}, backdrop ${f.backdrop}, layout transitions ${f.motion}${f.shotFailed ? `, screenshot FAILED (${f.shotFailed})` : ''}`);
 // Tap targets only gate a touch viewport: the 44 px floor is a touch criterion (CONTRACT 7.8).
-const hard = findings.filter((f) => f.horizontal || f.focusLost || f.crashed || f.clipped > 0 || f.collide > 0 || (f.touch && f.targets > 0));
+const hard = findings.filter((f) => f.horizontal || f.focusLost || f.crashed || f.shotFailed || f.clipped > 0 || f.collide > 0 || (f.touch && f.targets > 0));
 if (STRICT && hard.length) {
   console.log(`\nSTRICT: ${hard.length} screen(s) with a hard finding`);
   process.exit(1);
