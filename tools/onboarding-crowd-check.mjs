@@ -3,12 +3,13 @@
 // first MAX_GUIDED_ROOMS (2) in guided matches of their own, the rest in an ordinary one; nobody is
 // refused. Its own server in this process with a fresh DATA_DIR and TRUST_PROXY=1, each browser
 // context sending one X-Forwarded-For (the address the server counts), never port 3000 or 3100.
-//   npx vite build && node tools/onboarding-crowd-check.mjs [--port 3161] [--headless] [--shots <dir>] [--slow 3] [--timeout 360]
+//   npx vite build && node tools/onboarding-crowd-check.mjs [--port 3161] [--headless] [--chrome <path>] [--shots <dir>] [--slow 3] [--timeout 360]
 //
 // --slow N (software WebGL only): scales the waits on the page's drawn state and the captures (a GPU is
 // unchanged). A software runner spends seconds on one frame; five pages make that worse. Nothing reads the
 // PNGs (a picture is evidence, never a verdict): a capture that times out is recorded, not thrown.
-// Exits 1 on any failure.
+// Exits 1 on any failure. No local runs on the dev laptop: this is a CI leg (.github/workflows/ci.yml,
+// check crowd, headless --slow 3, software WebGL on a GitHub runner).
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';

@@ -9223,7 +9223,7 @@ and `tools/hitbox-stills/` captures hitbox stills owner-side.
   [--headless] [--shots <dir>]`: friends on one Wi-Fi: five brand-new players (a fresh browser context each, one
   `X-Forwarded-For`, the server in process with `TRUST_PROXY=1` and a fresh `DATA_DIR`) press PLAY in a row; each must land
   in a match, the first `MAX_GUIDED_ROOMS` guided, the rest in one ordinary match, nobody refused, the guided scoreboards
-  without a code. PASS / FAIL lines, exit 1 on a failure.
+  without a code. PASS / FAIL lines, exit 1 on a failure. Its CI leg `crowd` runs it `--headless --slow 3` on 3161.
 - `tools/spawn-swap-check.mjs` (owner `server`) — `npx vite build && node tools/spawn-swap-check.mjs [--port=3187] [--out=<dir>]
   [--quality=low]`: the spawn swap (4.2) in a visible Chrome on its own in-process server, in a private room made and started
   from Home as a player does (a mouse player's lock, Pause and CLICK TO RESUME; no autoplay), its bots standing still, with the
