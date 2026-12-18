@@ -408,7 +408,7 @@ try {
     const context = await browser.newContext({ viewport: VIEW });
     const page = await context.newPage();
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-    await page.goto(`http://127.0.0.1:${PORT}/?mute=1${QUALITY ? `&quality=${QUALITY}` : ''}`);
+    await page.goto(`http://127.0.0.1:${PORT}/?mute=1${QUALITY ? `&quality=${QUALITY}` : ''}`, { waitUntil: 'load', timeout: waitMs(120000) });
     await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(180000) });
     await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!window.__unkneel.ctx.game.getProfile() && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000 });
     await sleep(1000);
@@ -427,7 +427,7 @@ try {
     const context = await browser.newContext({ viewport: VIEW });
     const page = await context.newPage();
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-    await page.goto(`http://127.0.0.1:${PORT}/?mute=1&autoplay=1&map=${MAP}&bots=7${QUALITY ? `&quality=${QUALITY}` : ''}`);
+    await page.goto(`http://127.0.0.1:${PORT}/?mute=1&autoplay=1&map=${MAP}&bots=7${QUALITY ? `&quality=${QUALITY}` : ''}`, { waitUntil: 'load', timeout: waitMs(120000) });
     await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel?.ctx?.app?.getState?.()), null, { timeout: BOOT_TIMEOUT, polling: 200 });
     const room = server.rooms.get(await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null));
     console.log(`normal: guided ${!!room?.match?.guided}, mode ${room?.match?.mode}, players ${room?.match?.players.size}`);
