@@ -9,7 +9,7 @@
 // The URL is a running client (Vite dev server or the built bundle served by
 // server/index.js). Exit code 0 = identical, 1 = different, 2 = could not run.
 import { flag, parseFlags } from './lib/argv.mjs';
-import { glArgs } from './lib/chrome.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -17,8 +17,9 @@ import { join } from 'node:path';
 import { initMaps, loadMap, isMapAvailable } from '../shared/maps/index.js';
 import { simProbe } from '../shared/simProbe.js';
 
-function findChrome() {
-  if (process.env.CHROME_BIN && existsSync(process.env.CHROME_BIN)) return process.env.CHROME_BIN;
+// playwright-core bundles no browser, and Linux has no platform default in chromePath: the discovery
+// list the tool used before the shared launch, in its old order (Playwright's cache, then the distro's).
+function findLinuxChrome() {
   const root = join(homedir(), '.cache', 'ms-playwright');
   if (existsSync(root)) {
     const dirs = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse();
@@ -32,7 +33,6 @@ function findChrome() {
   for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome']) {
     if (existsSync(p)) return p;
   }
-  throw new Error('No Chromium binary found; set CHROME_BIN');
 }
 
 const flags = parseFlags();
@@ -59,8 +59,19 @@ const local = simProbe(await loadMap(mapId), { ticks });
 
 let remote = null;
 let agent = '';
+const executablePath = chromePath(
+  process.env.CHROME_BIN && existsSync(process.env.CHROME_BIN)
+    ? process.env.CHROME_BIN
+    : process.platform === 'win32'
+      ? undefined
+      : findLinuxChrome(),
+);
+if (!executablePath) {
+  console.error('simparity: no Chrome found; set CHROME (or CHROME_BIN)');
+  process.exit(2);
+}
 const browser = await chromium.launch({
-  executablePath: findChrome(),
+  executablePath,
   headless: true,
   args: ['--no-sandbox', ...glArgs(), '--mute-audio'],
 });
