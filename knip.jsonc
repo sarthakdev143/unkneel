@@ -53,6 +53,10 @@
   // File-scoped because knip 6 has no per-export ignore; the file's other export (serverNow) is
   // imported statically by the game, so when its last import goes the file itself is reported unused.
   "ignoreIssues": {
-    "server/clock.js": ["exports"]
+    "server/clock.js": ["exports"],
+    // The knife's chunk is handed over whole (import * as in the dev/test harnesses, dynamic
+    // import in view/index.js) and read through newKnife(): knip cannot follow which members are
+    // used, so every export not named-imported elsewhere reads as nsExports.
+    "client/src/view/knifeArc.js": ["nsExports"]
   }
 }
