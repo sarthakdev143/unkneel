@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { DEFAULT_LOADOUT, botLoadout } from '../shared/loadouts.js';
 import { TEAM, MODE_IDS } from '../shared/constants.js';
-import { modeBrief, TRAINING_OPEN_MS } from '../client/src/ui/shell/model.js';
+import { modeBrief, TRAINING_OPEN_MS, uiScale } from '../client/src/ui/shell/model.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
@@ -1156,4 +1156,192 @@ test('home v4: on a phone, upright or on its side, the mode tag is a thumb\'s ta
     assert.ok(rule, `${head} sizes the mode tag in PLAY's corner`);
     assert.match(rule[1], /height: 44px;/);
   }
+});
+
+// ------------------------------------------- lobby hints band (short/wide) ---
+// Where the foot shows (wider than 1000 px, at least 541 px tall, no touch driving) the column must
+// clear the key hints at 1024 x 600, 1280 x 600 and 1366 x 768, and never clip its first line at the
+// band's 541 px edge. The geometry is read from the sheets (media queries included) at those sizes.
+function mediaHoldsAt(query, w, h) {
+  return query.split(',').some((part) => {
+    const feats = [...part.matchAll(/\(([a-z-]+):\s*([a-z0-9.]+)\)/g)];
+    if (feats.length === 0) return true;
+    return feats.every(([, name, raw]) => {
+      const v = parseFloat(raw);
+      if (name === 'min-width') return w >= v;
+      if (name === 'max-width') return w <= v;
+      if (name === 'min-height') return h >= v;
+      if (name === 'max-height') return h <= v;
+      return false;
+    });
+  });
+}
+/** Rules of a sheet as {selectors, decls, media} in source order (one level of @media). */
+function sheetRules(text) {
+  const out = [];
+  const closeOf = (from) => {
+    let depth = 0;
+    for (let j = from; j < text.length; j++) {
+      if (text[j] === '{') depth++;
+      else if (text[j] === '}' && --depth === 0) return j;
+    }
+    return text.length;
+  };
+  const add = (body, media) => {
+    for (const m of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const decls = [];
+      for (const d of m[2].split(';')) {
+        const at = d.indexOf(':');
+        if (at > 0) decls.push([d.slice(0, at).trim(), d.slice(at + 1).trim()]);
+      }
+      out.push({ selectors: m[1].split(',').map((s) => s.trim().replace(/\s+/g, ' ')), decls, media });
+    }
+  };
+  let i = 0;
+  while (i < text.length) {
+    const open = text.indexOf('{', i);
+    if (open < 0) break;
+    const head = text.slice(i, open).trim();
+    if (head.startsWith('@media')) {
+      const end = closeOf(open);
+      add(text.slice(open + 1, end), head.slice(6).trim());
+      i = end + 1;
+    } else if (head.startsWith('@')) {
+      i = closeOf(open) + 1;
+    } else {
+      const close = text.indexOf('}', open);
+      add(text.slice(i, close + 1), '');
+      i = close + 1;
+    }
+  }
+  return out;
+}
+function selectorHits(sel, target, touch) {
+  if (target === 'col') return sel === '.sh-lobby__col' || (!touch && sel === ":root:not([data-input='touch']) .sh-lobby__col");
+  if (target === 'foot') return sel === '.sh-lobby__foot' || (touch && sel === ":root[data-input='touch'] .sh-lobby__foot");
+  return sel === '.sh-hint';
+}
+function effectiveDecls(sheet, target, w, h, touch = false) {
+  const out = [];
+  for (const r of sheet) {
+    if (r.media && !mediaHoldsAt(r.media, w, h)) continue;
+    if (r.selectors.some((s) => selectorHits(s, target, touch))) out.push(...r.decls);
+  }
+  return out;
+}
+function splitTopLevel(value) {
+  const out = [];
+  let depth = 0;
+  let cur = '';
+  for (const ch of value) {
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    if (ch === ' ' && depth === 0) {
+      if (cur) out.push(cur);
+      cur = '';
+    } else cur += ch;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+function lengthPx(raw, env) {
+  const expr = raw
+    .replace(/var\(--u\)/g, String(env.u))
+    .replace(/var\(--bl-size-label\)/g, String(env.label))
+    .replace(/var\(--bl-leading-line\)/g, String(env.leading))
+    .replace(/calc\(/g, '(');
+  const v = Function(`"use strict"; return (${expr});`)();
+  assert.ok(Number.isFinite(v), `${raw} is a length`);
+  return v;
+}
+function resolvedRule(sheet, target, w, h, touch, env) {
+  const st = { display: target === 'col' ? 'flex' : 'block' };
+  for (const [prop, raw] of effectiveDecls(sheet, target, w, h, touch)) {
+    if (prop === 'padding') {
+      const p = splitTopLevel(raw).map((v) => lengthPx(v, env));
+      const [t, r, b] = p.length === 1 ? [p[0], p[0], p[0]] : p.length === 2 ? [p[0], p[1], p[0]] : [p[0], p[1], p[2]];
+      st.paddingTop = t;
+      st.paddingBottom = b;
+    } else if (prop === 'padding-bottom') st.paddingBottom = lengthPx(raw, env);
+    else if (prop === 'bottom') st.bottom = lengthPx(raw, env);
+    else if (['display', 'justify-content', 'overflow-y'].includes(prop)) st[prop] = raw;
+  }
+  return st;
+}
+function lobbyHintsLayout(w, h, contentH, touch = false) {
+  const lobby = sheetRules(css('client/src/ui/shell/lobby.css'));
+  const shell = sheetRules(css('client/src/ui/shell/shell.css'));
+  const tokenRoot = sheetRules(css('shared/ui/tokens.css')).find((r) => r.selectors.includes(':root'));
+  const token = (name) => tokenRoot.decls.find(([k]) => k === name)?.[1];
+  const labelBase = Number(/^([\d.]+)px$/.exec(token('--bl-size-label'))[1]);
+  const leading = Number(token('--bl-leading-line'));
+  const k = uiScale(w, h);
+  const env = { u: k, label: labelBase * k, leading };
+  // The hint's own line box is the foot's height: the hint uses the label role and its leading.
+  const hintDecls = effectiveDecls(shell, 'hint', w, h, touch);
+  const hintProp = (p) => hintDecls.filter(([k]) => k === p).at(-1)?.[1];
+  assert.equal(hintProp('font-size'), 'var(--bl-size-label)');
+  assert.equal(hintProp('line-height'), 'var(--bl-leading-line)');
+  const col = resolvedRule(lobby, 'col', w, h, touch, env);
+  const foot = resolvedRule(lobby, 'foot', w, h, touch, env);
+  const footHeight = env.label * leading;
+  const footTop = h - foot.bottom - footHeight;
+  const inner = h - col.paddingTop - col.paddingBottom;
+  const justify = col['justify-content'] || 'center';
+  const alignStart = justify === 'safe center' || justify === 'flex-start' || justify === 'start';
+  let top;
+  let bottom;
+  if (contentH <= inner) {
+    top = col.paddingTop + (inner - contentH) / 2;
+    bottom = top + contentH;
+  } else if (col['overflow-y'] === 'auto') {
+    top = alignStart ? col.paddingTop : col.paddingTop + (inner - contentH) / 2;
+    bottom = h - col.paddingBottom;
+  } else {
+    top = col.paddingTop + (alignStart ? 0 : (inner - contentH) / 2);
+    bottom = top + contentH;
+  }
+  return { k, col, foot, footVisible: foot.display !== 'none', footBottom: foot.bottom, footHeight, footTop, top, bottom };
+}
+
+test('lobby short/wide band: the column clears the key hints at 1024 x 600, 1280 x 600 and 1366 x 768, and does not clip its top at 541 px', () => {
+  // Worst content heights from the measured band: the column is taller than a 600 px short window
+  // (608), and at 1366 x 768 a long brief (677 to 697) reaches the hints (the 697 one overlapped by 9).
+  const cases = [
+    [1024, 600, 608],
+    [1280, 600, 608],
+    [1280, 541, 608],
+    [1366, 768, 677],
+    [1366, 768, 697],
+  ];
+  for (const [w, h, C] of cases) {
+    const g = lobbyHintsLayout(w, h, C);
+    assert.equal(g.footVisible, true, `${w} x ${h}: the hints show`);
+    const reserve = g.col.paddingBottom;
+    assert.ok(Math.abs(reserve - (g.footBottom + g.footHeight + 16 * g.k)) < 1e-6, `${w} x ${h}: padding-bottom reserves the foot's band (${g.footBottom} + ${g.footHeight} + 16)`);
+    assert.ok(g.top >= -1e-6, `${w} x ${h}: no top clip (top ${g.top.toFixed(1)})`);
+    assert.ok(g.bottom <= g.footTop + 1e-6, `${w} x ${h}: column bottom ${g.bottom.toFixed(1)} clears foot top ${g.footTop.toFixed(1)}`);
+  }
+});
+
+test('lobby short/wide band: compact, phone and touch windows keep the hints hidden and the band untouched', () => {
+  const lobby = sheetRules(css('client/src/ui/shell/lobby.css'));
+  const tokenRoot = sheetRules(css('shared/ui/tokens.css')).find((r) => r.selectors.includes(':root'));
+  const token = (name) => tokenRoot.decls.find(([k]) => k === name)?.[1];
+  const envAt = (w, h, touch) => {
+    const k = uiScale(w, h);
+    return { u: k, label: Number(/^([\d.]+)px$/.exec(token('--bl-size-label'))[1]) * k, leading: Number(token('--bl-leading-line')) };
+  };
+  for (const [w, h] of [[907, 510], [821, 462], [900, 650], [412, 915]]) {
+    const foot = resolvedRule(lobby, 'foot', w, h, false, envAt(w, h));
+    assert.equal(foot.display, 'none', `${w} x ${h}: no foot, so no band`);
+  }
+  const compactCol = resolvedRule(lobby, 'col', 907, 510, false, envAt(907, 510));
+  assert.equal(compactCol['justify-content'], 'flex-start', 'compact window keeps its top-aligned scroll');
+  assert.equal(compactCol.paddingBottom, 10, 'compact padding untouched');
+  const touchFoot = resolvedRule(lobby, 'foot', 1280, 600, true, envAt(1280, 600));
+  assert.equal(touchFoot.display, 'none', 'touch hides the foot');
+  const touchCol = resolvedRule(lobby, 'col', 1280, 600, true, envAt(1280, 600));
+  assert.equal(touchCol['justify-content'], 'center', 'touch is not in the hints band');
+  assert.equal(touchCol.paddingBottom, 40, 'touch keeps the short tier padding');
 });

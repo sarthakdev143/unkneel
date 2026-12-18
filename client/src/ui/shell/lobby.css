@@ -747,6 +747,30 @@
   }
 }
 
+/* ------------------------------------------------------ the hints' band -- */
+/* Where the foot shows (wide windows 541 px tall or more, no finger driving) the column keeps its
+   band clear: the hints' line, a 16 px gap, and their own distance from the window's bottom. The
+   column is taller than a short window (about 600 px in the short tier) and at 1366 x 768 a long
+   brief reaches the hints (it overlapped them by 9 px), so it starts at its top and scrolls clear
+   of them: safe center keeps the shipped centring while it fits. Compact and narrow windows hide
+   the hints, and their own column rules stand. */
+@media (min-width: 1001px) and (min-height: 541px) {
+  :root:not([data-input='touch']) .sh-lobby__col {
+    justify-content: safe center;
+    overflow-y: auto;
+    scrollbar-width: none;
+    padding-bottom: calc(30 * var(--u) + var(--bl-size-label) * var(--bl-leading-line) + 16 * var(--u));
+  }
+  :root:not([data-input='touch']) .sh-lobby__col::-webkit-scrollbar {
+    display: none;
+  }
+}
+@media (min-width: 1001px) and (min-height: 541px) and (max-height: 700px) {
+  :root:not([data-input='touch']) .sh-lobby__col {
+    padding-bottom: calc(18 * var(--u) + var(--bl-size-label) * var(--bl-leading-line) + 16 * var(--u));
+  }
+}
+
 /* --------------------------------------------------------- compact windows -- */
 /* 540 px tall or less and at least 760 wide (a portal's frame: CrazyGames' 907 x 510, 821 x 462): the
    column and the teams stay side by side, every band tighter, so the teams are on screen beside the
