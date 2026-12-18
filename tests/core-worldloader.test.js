@@ -166,13 +166,15 @@ test('a match load keeps the end of the loading line for its warm-up: the build 
 test('a world that cannot be built at all (code WORLD_UNAVAILABLE) is no load: never announced, LOAD_FAILED for the app', async () => {
   const { ctx, loader, log } = harness();
   const errors = [];
-  ctx.events.on(EV.NET_ERROR, (p) => errors.push(p.code));
+  const payloads = [];
+  ctx.events.on(EV.NET_ERROR, (p) => { errors.push(p.code); payloads.push(p); });
   ctx.environment = {
     current: null,
     buildMap: () => Promise.reject(Object.assign(new Error('the mesher could not load'), { code: 'WORLD_UNAVAILABLE' })),
   };
   assert.equal(await loader.loadWorld(map('c')), false, 'no world-less match');
   assert.deepEqual(errors, ['LOAD_FAILED']);
+  assert.equal(payloads[0].detail, 'world-unavailable', 'the detail names the failed world build');
   assert.equal(loader.getLoadedMapId(), null);
   assert.ok(!log.some((l) => l.startsWith('loaded:')));
   // A later load of the same map tries again.

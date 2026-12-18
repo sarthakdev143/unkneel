@@ -56,7 +56,7 @@ export function createWorldLoader(ctx, { createWorld }) {
       // Nothing can draw this world (its mesher could not load, twice): no match without one. The
       // app shows the load failure (Reload) instead; a later load of the map tries again.
       if (err && err.code === 'WORLD_UNAVAILABLE' && !record.cancelled) {
-        ctx.events.emit(EV.NET_ERROR, { code: 'LOAD_FAILED', message: 'The map could not load. Reload to try again: your callsign, loadout and settings are saved.' });
+        ctx.events.emit(EV.NET_ERROR, { code: 'LOAD_FAILED', message: 'The map could not load. Reload to try again: your callsign, loadout and settings are saved.', detail: 'world-unavailable' });
         return false;
       }
       // Any other broken environment must not strand a match in the loading screen:

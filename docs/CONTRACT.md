@@ -4878,17 +4878,17 @@ is hard-coded in the director.
 | `loading` | `EV.MATCH_READY` | by `ctx.game.getPhase()` **at that moment**: `LOADING` / `PREROUND` → `preround`, `LIVE` → `live`, `POST` → `postmatch` | |
 | `preround` | `EV.PHASE_CHANGED` to `LIVE` | `live` | |
 | `preround`, `live` | `EV.MATCH_END` | `postmatch` | release pointer lock. With Play of the Match (7.5) `game` emits it when that replay is over (the app stays `live` until then, and the HUD draws it) |
-| `loading`, `preround`, `live`, `postmatch` | `EV.MATCH_CLOSED` | `lobby` if `ctx.game.getRoom()` is non-null, else `menu` | `onMatchEnd()` on every subsystem in reverse init order (only if `onMatchStart` ran for this match); release pointer lock; the world stays loaded as the backdrop; when going to `menu`: address bar back to `/`, `ctx.params.room = null` |
+| `loading`, `preround`, `live`, `postmatch`, `disconnected` (after a held drop) | `EV.MATCH_CLOSED` | `lobby` if `ctx.game.getRoom()` is non-null, else `menu` | `onMatchEnd()` on every subsystem in reverse init order (only if `onMatchStart` ran for this match); release pointer lock; the world stays loaded as the backdrop; when going to `menu`: address bar back to `/`, `ctx.params.room = null`. In `disconnected` it is a held seat's rebind into a room whose match ended while the page was away (its lobby; the room the page dropped from is gone with it) |
 | `lobby`, `loading`, `preround`, `live`, `postmatch` | `EV.NET_STATUS {status:'closed', intentional:false}` | `disconnected` | if a match was active: `onMatchEnd()` first; release pointer lock. (In `menu` a lost connection only changes the status line; `net` keeps retrying. **In an offline session it changes nothing**: Training plays on and `net` keeps retrying, 9.3.) |
-| `disconnected` (after a held drop, the seat held for a rejoin) | `EV.NET_STATUS {status:'open'}` | the phase `ctx.game.getPhase()` names (`LIVE` → `live`, `POST` → `postmatch`, else `preround`), or stays `disconnected` when the drop interrupted a match load | a loaded match returns to its phase at once (the rebind `matchStart` that follows corrects it by its `MATCH_INCOMING` row). A drop before the load finished has no world to return to: the overlay holds until the rebind's `MATCH_START` loads the match again |
+| `disconnected` (after a held drop, the seat held for a rejoin) | `EV.NET_STATUS {status:'open'}` | stays `disconnected` | no phase is guessed from the open socket: the overlay holds until the rebind answers (7.2). A rebind's `MATCH_START` takes the app to the phase it names by the `MATCH_INCOMING` row (a loaded world returns at once; a drop before the load finished loads the match again), and a room whose match ended meanwhile closes the kept match into its lobby by the `MATCH_CLOSED` row. A refused rebind (`ROOM_NOT_FOUND` when the room is gone, and the other room refusals) ends the hold in the session (room and match dropped); the overlay stays, its Return to menu the way out |
 | any | `EV.NET_ERROR {code:'VERSION'}` | `disconnected` | as above; the overlay shows the reload message |
 | `disconnected` | `EV.UI_RETURN_TO_MENU` | `menu` | `ctx.net?.connect()` (the app is the ONLY caller of `connect`) |
 
 Anything not in the table is ignored: in particular `EV.ROOM_LEFT` changes the state only in
 `lobby` (on `menu` it only puts the portal and the address back; leaving or being kicked during a match arrives as
 `MATCH_CLOSED` with `getRoom() === null`, see 8.6), `ROOM_LEFT {reason:'disconnected'}` is
-always ignored (the `NET_STATUS` row owns that path), and `MATCH_CLOSED` / `MATCH_READY` are
-ignored in `disconnected`.
+always ignored (the `NET_STATUS` row owns that path), and `MATCH_READY` is ignored in
+`disconnected` (only `MATCH_CLOSED` of a rebind into a room whose match ended moves it, above).
 
 **`APP_STATE` timing.** A transition first changes the state and emits `EV.APP_STATE {state,
 prev}`, then does the work of the last column (asynchronously for `boot` → `menu` and for
@@ -6319,9 +6319,12 @@ overlay without ending the match, and the server holds the seat (roster place, t
 entity) for `REJOIN_GRACE_MS` (45 s, `server/room.js`). On the reconnect's `open` the session
 sends `joinRoom` for the same room; the server rebinds the held seat when the socket's bound
 identity matches (`rejoinKey`: account profile id, else guest id), resending `roomState` and
-`matchStart`, and the app returns to the match phase (7.1: at once when the world was loaded, by the
-phase the rebind's `matchStart` names; a drop before the load finished loads the match again and
-sends LOADED). Past the grace (or with no identity to prove) the seat is released and the same
+`matchStart`: the overlay holds until that rebind answers, and the app then returns to the match
+phase (7.1: at once when the world was loaded, by the phase the rebind's `matchStart` names; a
+drop before the load finished loads the match again and sends LOADED; a room whose match ended
+meanwhile lands in its lobby). A refused rebind (the room is gone: `ROOM_NOT_FOUND`, or any other
+room refusal) ends the hold — the stale room and match are dropped and the overlay stays, its
+Return to menu the way out. Past the grace (or with no identity to prove) the seat is released and the same
 `joinRoom` is an ordinary join (a seat in the running match, answered by its `matchStart` with
 LOADED if the page holds the world). An explicit
 `leaveRoom`, an abuse strike and every lobby/summary seat release at once.
