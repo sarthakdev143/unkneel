@@ -113,7 +113,7 @@ export function formatFunnel(file, result) {
   const cg = result.cg || [];
   if (cg.length > 0) {
     lines.push('');
-    lines.push('CrazyGames only (players whose page ran on CrazyGames; they are in the table above too)');
+    lines.push('CrazyGames only (framed CrazyGames sockets whose hello said portal: crazygames; they are in the table above too)');
     pushTable(lines, cg);
   }
   return lines.join('\n');
