@@ -490,12 +490,16 @@ try {
     const before = await windowOpenBeforeShot({ frameMs, drawClear, extended, shotsBefore });
     if (before.swap > 0 && swapLeftMs() > 0 && drawClear && frameMs && swapLeftMs() > frameMs) {
       await fire();
-      // One retry, the pointer loop's shape: another zero-button frame, then the press again.
+      // One retry, the pointer loop's shape: another zero-button frame, the window re-asserted on a
+      // fresh read, then the press again.
       if (human.shots === shotsBefore) {
         const again = await zeroButtonsFrame();
-        if (again && swapLeftMs() > again) {
-          frameMs = again;
-          await fire();
+        if (again) {
+          const retry = await windowOpenBeforeShot({ frameMs: again, drawClear, extended, shotsBefore });
+          if (retry.swap > 0 && retry.mode === 'game' && swapLeftMs() > again) {
+            frameMs = again;
+            await fire();
+          }
         }
       }
     }
@@ -519,8 +523,20 @@ try {
       }
     }
     let before = await windowOpenBeforeShot({ frameMs, drawClear, extended, shotsBefore });
-    // The press needs the lock and the game mode as well as the window (the assert's detail records them).
-    while (locked && before.mode === 'game' && before.swap > 0 && swapLeftMs() > 0 && drawClear && frameMs && human.shots === shotsBefore && swapLeftMs() > frameMs) {
+    let relockTried = false;
+    for (;;) {
+      // The lock and the mode are page state, not constants: re-read them at the loop head (a lock lost
+      // mid-loop is taken back once, through settleLock) and gate the press on the refreshed values.
+      let s = await page$.state();
+      if (!s.locked && !relockTried) {
+        relockTried = true;
+        await settleLock();
+        s = await page$.state();
+      }
+      locked = s.locked;
+      before = { ...before, mode: s.mode };
+      // The press needs the lock and the game mode as well as the window (the assert's detail records them).
+      if (!(locked && before.mode === 'game' && before.swap > 0 && swapLeftMs() > 0 && drawClear && frameMs && human.shots === shotsBefore && swapLeftMs() > frameMs)) break;
       await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
       await page.mouse.down();
       const waitShot = Math.min(Math.max(waitMs(500), 2 * frameMs), Math.max(0, swapLeftMs() - frameMs));
