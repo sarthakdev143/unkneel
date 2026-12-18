@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Headless screenshot + console capture tool. Chrome and WebGL follow tools/lib/chrome.mjs:
-// the system Chrome on the GPU (ANGLE D3D11) by default; CHROME + UNKNEEL_GL=swiftshader draws
-// in software through SwiftShader on a GPU-less runner (CI).
+// the browser is $CHROME, else legacy $CHROME_BIN, else this platform's default (Windows: the system
+// Chrome on its GPU; Linux: the first Chromium found), and $UNKNEEL_GL=swiftshader draws in software
+// through SwiftShader on a GPU-less runner (CI). The two variables are independent switches.
 //
 // Usage:
 //   node tools/shot.mjs <url> <out.png> [--wait=ms] [--width=1280] [--height=720]
@@ -16,8 +17,9 @@
 import { parseFlags } from './lib/argv.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
-import { mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 
 const args = process.argv.slice(2);
 const positional = args.filter((a) => !a.startsWith('--'));
@@ -36,8 +38,26 @@ const timeout = Number(flags.timeout || 60000);
 const shots = Number(flags.shots || 1);
 const interval = Number(flags.interval || 1000);
 
+// playwright-core bundles no browser, and Linux has no platform default in chromePath: the discovery
+// list the tool used before the shared launch, in its old order (Playwright's cache, then the distro's).
+function linuxChrome() {
+  const root = join(homedir(), '.cache', 'ms-playwright');
+  if (existsSync(root)) {
+    const dirs = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse();
+    for (const d of dirs) {
+      for (const sub of ['chrome-linux64/chrome', 'chrome-linux/chrome']) {
+        const p = join(root, d, sub);
+        if (existsSync(p)) return p;
+      }
+    }
+  }
+  for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome']) {
+    if (existsSync(p)) return p;
+  }
+}
+
 const browser = await chromium.launch({
-  executablePath: chromePath(process.env.CHROME_BIN),
+  executablePath: chromePath(process.env.CHROME_BIN || (process.platform === 'win32' ? undefined : linuxChrome())),
   headless: true,
   args: [
     ...glArgs(),
