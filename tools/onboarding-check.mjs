@@ -5,8 +5,8 @@
 //   npx vite build && node tools/onboarding-check.mjs [--port 3157] [--headed] [--chrome <exe>] [--shots <dir>] [--slow 3]
 // Home (PLAY's one pulse) -> PLAY -> the guided match (the server's room: guided, recruit bots only)
 // -> its MAX_PER_MATCH prompts, in the sequencer's own order (move, look, fire, ads, reload, sprint),
-// each screenshotted and then done with the real keys and mouse (the input layer's dev override only
-// when Chrome grants no pointer lock: a window without the focus) -> the actions the cap held back
+// each screenshotted and then done with the real keys and mouse (the input layer's dev override when
+// Chrome grants no pointer lock: a window without the focus, and to turn the view on look) -> the actions the cap held back
 // (sidearm, frag, scoreboard: done for real, read off the guide's done set) -> Pause with SKIP TIPS
 // -> a death: the death card's loadout line alone, no prompt over it (dealt by this script through the
 // server object it owns, nothing a client can reach) -> the match ended (also from here)
@@ -90,29 +90,46 @@ try {
   };
   const state = () => page.evaluate(() => window.__unkneel.ctx.app.getState());
   const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel.ctx.app.getState()), list, { timeout, polling: 100 });
-  const prompt = () => page.evaluate(() => {
+  /** The Guide now: is-on is the line up, is-done its done beat (guide.js hide() clears both when the
+   * beat ends), and the done set outlives the class. */
+  const guideNow = () => page.evaluate(() => {
     const el = document.querySelector('.hud-guide');
-    if (!el || !el.classList.contains('is-on')) return '';
+    const d = window.__unkneel?.exec?.('hud.guide') || null;
     // The words as read: each key cap and word apart ("[R] RELOAD" on screen reads "R Reload").
-    return [...el.querySelectorAll('.hud-key, .hud-guide__text')].map((n) => n.textContent.trim()).join(' ');
+    const text = el && el.classList.contains('is-on')
+      ? [...el.querySelectorAll('.hud-key, .hud-guide__text')].map((n) => n.textContent.trim()).join(' ')
+      : '';
+    return {
+      on: !!el && el.classList.contains('is-on'), done: !!el && el.classList.contains('is-done'), text,
+      doneSet: d?.done || [], liveFor: d?.liveFor || 0, app: window.__unkneel.ctx.app.getState(),
+    };
   });
+  // The prompt matching `re`, once it is current. Aborts early when the match is gone (kicked or sent
+  // Home: the idle kick is 120 s and --slow does not scale it) or the guide reset to a new match, so
+  // the remaining steps fail fast with the reason instead of each burning the whole timeout.
   const waitPrompt = async (re, timeout = PROMPT_MS) => {
     const end = Date.now() + timeout;
+    let sawLive = false;
     while (Date.now() < end) {
-      const p = await prompt();
-      if (re.test(p) && !(await page.evaluate(() => document.querySelector('.hud-guide')?.classList.contains('is-done')))) return p;
+      const g = await guideNow();
+      if (g.app !== 'live' && g.app !== 'preround') return { text: '', why: `left the match (app: ${g.app})` };
+      if (sawLive && g.liveFor === 0) return { text: '', why: `the guide reset (a new match; app: ${g.app})` };
+      if (g.liveFor > 0) sawLive = true;
+      if (g.on && !g.done && re.test(g.text)) return { text: g.text, why: '' };
       await sleep(100);
     }
-    return '';
+    return { text: '', why: `timed out after ${Math.round(timeout / 1000)} s` };
   };
-  const waitGone = async (timeout = GONE_MS) => {
+  // The prompt goes once its action is done (the done beat, then hidden). `!is-on` alone is also what a
+  // prompt that rested un-done looks like, so require the beat seen, the next prompt up, or the line
+  // dismissed after the Guide recorded the action.
+  const waitGone = async (text, action, timeout = GONE_MS) => {
     const end = Date.now() + timeout;
     while (Date.now() < end) {
-      const done = await page.evaluate(() => {
-        const el = document.querySelector('.hud-guide');
-        return !el.classList.contains('is-on') || el.classList.contains('is-done');
-      });
-      if (done) return true;
+      const g = await guideNow();
+      if (g.on && g.done && g.text === text) return true;
+      if (g.on && g.text !== text) return true;
+      if (!g.on && g.doneSet.includes(action)) return true;
       await sleep(50);
     }
     return false;
@@ -199,45 +216,47 @@ try {
   await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000, polling: 100 });
 
   const shown = [];
-  const step = async (n, name, re, act) => {
-    const p = await waitPrompt(re);
+  const step = async (n, action, name, re, act) => {
+    const { text: p, why } = await waitPrompt(re);
     if (p) {
       shown.push(name);
       await shot(`prompt-${String(n).padStart(2, '0')}-${name}`);
     }
-    const why = p ? '' : JSON.stringify(await page.evaluate(() => window.__unkneel.exec('hud.guide')));
     check(`prompt ${n}: ${name}`, !!p, p || `never showed: ${why}`);
     if (!p) return;
     await act();
-    const gone = await waitGone();
+    const gone = await waitGone(p, action);
     check(`  ...and it goes once done`, gone);
   };
 
-  await step(1, 'move', /Move$/, async () => {
+  await step(1, 'move', 'move', /Move$/, async () => {
     if (locked) await holdKeys(['KeyW'], 'move');
     else await holdBits(BUTTON.FORWARD, 'move');
   });
-  await step(2, 'look', /Look around$/, async () => {
-    if (locked) {
-      for (let i = 0; i < 40; i++) await page.mouse.move(VIEW.width / 2 + ((i % 20) - 10) * 12, VIEW.height / 2, { steps: 2 });
-    }
-    await sleep(300);
-    if (await page.evaluate(() => document.querySelector('.hud-guide').classList.contains('is-done'))) return;
-    console.log('      (synthetic mouse moves did not turn the view under the lock: the override turns it)');
-    // Per frame: held until the Guide has seen the turn (a busy machine draws fewer frames).
-    await page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 25, dy: 0, slot: -1 })));
-    await guideDid('look', LOOK_MS);
+  await step(2, 'look', 'look', /Look around$/, async () => {
+    // The frame-driven override turns the view whether or not Chrome granted the lock (holdBits does
+    // the same): held until the Guide has seen the turn, it costs frames, not round-trips. Forty
+    // blocking mouse moves took minutes on a software renderer and let the Fire prompt show and rest
+    // before its own step could see it. dx 200 is past the Guide's per-frame look cap (0.35 rad).
+    await page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 200, dy: 0, slot: -1 })));
+    let looked = await guideDid('look', HOLD_MS);
     await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
+    // Real mouse moves only as a small fallback if the override did not turn the view.
+    for (let i = 0; !looked && locked && i < 4; i++) {
+      await page.mouse.move(VIEW.width / 2 + (i % 2 ? 140 : -140), VIEW.height / 2, { steps: 2 });
+      looked = await guideDid('look', LOOK_MS);
+    }
+    check('step 2: the look turned the view and the Guide recorded it', looked, looked ? '' : 'the Guide never recorded a turn');
   });
-  await step(3, 'fire', /Fire$/, () => mouse('left', 150, BUTTON.FIRE));
-  await step(4, 'aim down sights', /Aim down sights$/, () => mouse('right', 700, BUTTON.ADS));
+  await step(3, 'fire', 'fire', /Fire$/, () => mouse('left', 150, BUTTON.FIRE));
+  await step(4, 'ads', 'aim down sights', /Aim down sights$/, () => mouse('right', 700, BUTTON.ADS));
   // Spend over 40 % of the magazine: the Reload prompt is for a partly spent one.
   await mouse('left', 1500, BUTTON.FIRE);
-  await step(5, 'reload', /Reload$/, () => press('KeyR', 120, BUTTON.RELOAD));
+  await step(5, 'reload', 'reload', /Reload$/, () => press('KeyR', 120, BUTTON.RELOAD));
   await sleep(2500);
   // The essentials the first match's cap allows, in the sequencer's own order (guideSteps STEPS): the
   // guide's own test pins these six as the first match's (STEPS.slice(0, MAX_PER_MATCH)).
-  await step(6, 'sprint', /Sprint$/, async () => {
+  await step(6, 'sprint', 'sprint', /Sprint$/, async () => {
     if (locked) await holdKeys(['KeyW', 'ShiftLeft'], 'sprint');
     else await holdBits(BUTTON.FORWARD | BUTTON.SPRINT, 'sprint');
   });
@@ -374,7 +393,7 @@ try {
   check('the second PLAY is not guided', second.match?.guided === false && second.match?.matchmade === true, tiers2.join(',') || (second.match ? '' : 'match gone'));
   await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000, polling: 100 }).catch(() => {});
   await lock();
-  await step(10, 'crouch', /Crouch or slide$/, async () => {
+  await step(10, 'crouch', 'crouch', /Crouch or slide$/, async () => {
     if (locked) await holdKeys(['KeyC'], 'crouch');
     else await holdBits(BUTTON.CROUCH, 'crouch');
   });
