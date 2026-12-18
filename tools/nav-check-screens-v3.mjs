@@ -95,7 +95,7 @@ export function resolveArgs(argv) {
   }
   const base = (typeof flags.url === 'string' && flags.url) || pos[0] || null;
   const boot = flags.boot === undefined ? null : flags.boot === true ? 0 : Number(flags.boot);
-  if ((base && /:3000\b/.test(base)) || boot === 3000) throw new Error('never port 3000: that is the live game');
+  if ((base && /:0*3000\b/.test(base)) || boot === 3000) throw new Error('never port 3000: that is the live game');
   return {
     base,
     viewer: (typeof flags.viewer === 'string' && flags.viewer) || pos[1] || null,
