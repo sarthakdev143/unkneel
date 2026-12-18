@@ -48,6 +48,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on one frame: the waits on the page's
 // drawn state and the captures scale there (--slow N, software 3; a GPU is unchanged). The sleeps below are
 // dwells (wall time the game needs: a shot landing, a shell settling, the GC), not waits on a drawn frame: raw.
+// ci.yml's training row pins --slow 3 (the software-GL runner's slow factor).
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const SLOW = Number(arg('slow', SOFTWARE ? 3 : 1)) || 1;
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
