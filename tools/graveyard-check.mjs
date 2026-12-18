@@ -57,7 +57,8 @@ const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const TIMEOUT_MS = Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 1000;
 // Software scaled-wait maxima at --slow 3 sum to ~1479 s (A live 150, B load/live 120, picker 10, room 30,
 // HUD 20, wave live 15, sees 8, planner 30, spawns 30, melee walk 70, damage settle 10; READ_MS and the
-// unscaled goto 120×2, selector 60/90, screenshots 60×6 not counted). 3× the 360 s default (1080 s) would
+// unscaled selector 60/90 not counted; the goto 120×2, the per-page actionability default 30 and the
+// screenshots 60×6 all scale too). 3× the 360 s default (1080 s) would
 // fire the watchdog before the late stages and mask the real failure, so software gets at least 30 min
 // (still well under the 90 min job timeout). GPU keeps the plain timeout (360 s).
 const TOTAL_MS = SOFTWARE ? Math.max(waitMs(TIMEOUT_MS), 1800000) : TIMEOUT_MS;
@@ -95,7 +96,7 @@ const pageErrors = [];
 
 async function shot(client, name) {
   try {
-    await client.page.screenshot({ path: join(SHOTS, `${name}.png`), timeout: 60000 });
+    await client.page.screenshot({ path: join(SHOTS, `${name}.png`), timeout: waitMs(60000) });
     return true;
   } catch (err) {
     console.log(`INFO screenshot ${name}: ${String(err?.message || err).split('\n')[0]}`);
@@ -213,7 +214,9 @@ const browser = await chromium.launch({
 async function openClient(tag, url) {
   const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 1 });
   const page = await context.newPage();
-  page.setDefaultTimeout(30000);
+  // Playwright's default 30 s actionability (clicks, fills, evaluates) is a GPU figure: a software page
+  // stalled on its own frames needs longer, or a click dies while the page is merely slow.
+  page.setDefaultTimeout(waitMs(30000));
   page.on('pageerror', (e) => {
     const text = `${tag} pageerror: ${String(e?.message || e).slice(0, 240)}`;
     pageErrors.push(text);
@@ -224,7 +227,7 @@ async function openClient(tag, url) {
     const text = `${tag} console: ${m.text().slice(0, 240)}`;
     if (!consoleErrors.includes(text)) { consoleErrors.push(text); console.log(`INFO ${text}`); }
   });
-  await page.goto(url, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(url, { waitUntil: 'load', timeout: waitMs(120000) });
   return { tag, context, page };
 }
 
@@ -486,7 +489,7 @@ let watchdog = null;
 try {
   watchdog = setTimeout(async () => {
     console.log(`FAIL  run watchdog: still running after ${(TOTAL_MS / 1000).toFixed(0)} s`);
-    // Leave failure shots on expiry (bounded by shot()'s own 60 s timeout); exit(1) bypasses finally.
+    // Leave failure shots on expiry (bounded by the watchdog's own exit, not by shot()'s timeout); exit(1) bypasses finally.
     for (const c of [A, B]) if (c) await shot(c, `fail-watchdog-${c.tag.toLowerCase()}`);
     process.exit(1);
   }, TOTAL_MS);
