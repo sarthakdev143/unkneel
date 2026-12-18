@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { writeWav, limit, peakOf, dbToGain } from '../sfx/lib.mjs';
 import { decodeAudio, measureTempo, TEMPO_MIN_CONFIDENCE } from './lib.mjs';
 import { TRACKS, SLOTS, sourceOf } from './sources.mjs';
+import { flag } from '../lib/argv.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(ROOT, 'client', 'public', 'music');
@@ -36,14 +37,8 @@ const XFADE = 3;
 const CEILING = 0.75;
 
 const args = process.argv.slice(2);
-const opt = (name) => {
-  const i = args.indexOf(name);
-  const v = args[i + 1];
-  // A token starting '--' is the next flag, not this one's value (tools/lib/argv.mjs flag()).
-  return i >= 0 && v !== undefined && !v.startsWith('--') ? v : null;
-};
-const SRC = opt('--sources');
-const ONLY = opt('--only');
+const SRC = flag(args, 'sources', null);
+const ONLY = flag(args, 'only', null);
 const DRY = args.includes('--dry');
 if (!SRC) {
   console.error('usage: node tools/music/build.mjs --sources <dir> [--only menu,calm] [--dry]');

@@ -20,16 +20,11 @@ import { CATEGORY, STEP_KIND, reloadTimeline } from '../../client/src/audio/mix.
 import { WEAPONS } from '../../shared/weapons.js';
 import { MOVE } from '../../shared/constants.js';
 import { SR, decode, writeWav } from './lib.mjs';
+import { flag } from '../lib/argv.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
-const opt = (n, d = null) => {
-  const i = args.indexOf(n);
-  const v = args[i + 1];
-  // A token starting '--' is the next flag, not this one's value (tools/lib/argv.mjs flag()).
-  return i >= 0 && v !== undefined && !v.startsWith('--') ? v : d;
-};
-const OUT = opt('--out');
+const OUT = flag(args, 'out', null);
 if (!OUT) {
   console.error('usage: node tools/sfx/foley-reel.mjs --out <dir> [--video <file.mp4>] [--font <ttf>]');
   process.exit(2);
@@ -156,9 +151,9 @@ writeWav(join(OUT, 'reel.wav'), [out]);
 writeFileSync(join(OUT, 'reel.json'), JSON.stringify({ seconds: out.length / SR, masterDb: 20 * Math.log10(master), segments: segs }, null, 1));
 console.log(`reel ${(out.length / SR).toFixed(1)} s, ${segs.length} segments, master ${(20 * Math.log10(master)).toFixed(1)} dB`);
 
-const video = opt('--video');
+const video = flag(args, 'video', null);
 if (video) {
-  const font = (opt('--font') || 'C:/Windows/Fonts/arial.ttf').replace(/:/g, '\\:');
+  const font = (flag(args, 'font', null) || 'C:/Windows/Fonts/arial.ttf').replace(/:/g, '\\:');
   // each text from a file of its own (drawtext textfile): no quoting of apostrophes, colons or commas
   let nText = 0;
   const esc = (s) => {
@@ -184,7 +179,7 @@ if (video) {
   const filter = `[1:a]asplit=2[a0][a1];[a1]showwaves=s=1160x220:mode=cline:colors=0x9fb3c8:scale=sqrt[w];[0:v][w]overlay=60:420,${draws.join(',')}[v]`;
   const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=0x0d1117:s=1280x720:r=30:d=${dur}`, '-i', join(OUT, 'reel.wav'),
     '-filter_complex', filter, '-map', '[v]', '-map', '[a0]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p',
-    '-c:a', 'aac', '-b:a', '192k', '-shortest', ...(opt('--seconds') ? ['-t', opt('--seconds')] : []), video]);
+    '-c:a', 'aac', '-b:a', '192k', '-shortest', ...(flag(args, 'seconds', null) ? ['-t', flag(args, 'seconds', null)] : []), video]);
   if (r.status !== 0) {
     console.error(String(r.stderr));
     process.exit(1);

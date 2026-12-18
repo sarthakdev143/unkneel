@@ -18,20 +18,15 @@ import { spawnSync } from 'node:child_process';
 import { SOURCES } from './sources.mjs';
 import { RECIPES } from './recipes.mjs';
 import { KENNEY_RECIPES } from './kenney.mjs';
+import { flag } from '../lib/argv.mjs';
 
 const args = process.argv.slice(2);
-const opt = (name, d = null) => {
-  const i = args.indexOf(name);
-  const v = args[i + 1];
-  // A token starting '--' is the next flag, not this one's value (tools/lib/argv.mjs flag()).
-  return i >= 0 && v !== undefined && !v.startsWith('--') ? v : d;
-};
-const OUT = opt('--out') || opt('--sources');
-const GROUP = opt('--group', 'world');
+const OUT = flag(args, 'out', null) || flag(args, 'sources', null);
+const GROUP = flag(args, 'group', 'world');
 /** --set sting: the stings of 2026-12-06; --set main: every recipe outside the world's block. */
-const SET = opt('--set', null);
+const SET = flag(args, 'set', null);
 /** --keys a,b: only these source keys (the ones a new recipe reads, without the whole block). */
-const KEYS = opt('--keys', null);
+const KEYS = flag(args, 'keys', null);
 if (!OUT) {
   console.error('usage: node tools/sfx/fetch.mjs --out <dir> [--group world] [--set sting|main] [--keys a,b]');
   process.exit(2);

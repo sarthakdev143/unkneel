@@ -22,15 +22,10 @@ import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { SOURCES, PACK_TRACKS, MACLEOD_TRACKS } from './sources.mjs';
+import { flag } from '../lib/argv.mjs';
 
 const args = process.argv.slice(2);
-const opt = (name) => {
-  const i = args.indexOf(name);
-  const v = args[i + 1];
-  // A token starting '--' is the next flag, not this one's value (tools/lib/argv.mjs flag()).
-  return i >= 0 && v !== undefined && !v.startsWith('--') ? v : null;
-};
-const OUT = opt('--out');
+const OUT = flag(args, 'out', null);
 if (!OUT) {
   console.error('usage: node tools/music/fetch.mjs --out <dir>');
   process.exit(2);

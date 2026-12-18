@@ -15,17 +15,12 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { chromePath } from '../lib/chrome.mjs';
+import { flag } from '../lib/argv.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
-const opt = (name, d) => {
-  const i = args.indexOf(name);
-  const v = args[i + 1];
-  // A token starting '--' is the next flag, not this one's value (tools/lib/argv.mjs flag()).
-  return i >= 0 && v !== undefined && !v.startsWith('--') ? v : d;
-};
-const OUT = resolve(opt('--out', 'out/reel'));
-const PORT = Number(opt('--port', 4219));
+const OUT = resolve(flag(args, 'out', 'out/reel'));
+const PORT = Number(flag(args, 'port', 4219));
 if (PORT === 3000) throw new Error('port 3000 is the live game');
 mkdirSync(OUT, { recursive: true });
 

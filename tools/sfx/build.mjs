@@ -24,6 +24,7 @@ import { CATEGORY, OCCLUSION_GAIN, OCCLUSION_HZ, distanceGain, airAbsorptionHz }
 /** The voice's low-pass Q (graph.js: 0.5, which a Web Audio low-pass reads in dB), as a plain Q. */
 const VOICE_LP_Q = 10 ** (0.5 / 20);
 import { SR, decode, encode, writeWav, momentaryMax, meanLoudness, toLoudness, toMeanLoudness, padLoop, resample, peakOf } from './lib.mjs';
+import { flag } from '../lib/argv.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(ROOT, 'client', 'public', 'audio');
@@ -43,14 +44,8 @@ const GROUPS = {
 };
 
 const args = process.argv.slice(2);
-const opt = (name) => {
-  const i = args.indexOf(name);
-  const v = args[i + 1];
-  // A token starting '--' is the next flag, not this one's value (tools/lib/argv.mjs flag()).
-  return i >= 0 && v !== undefined && !v.startsWith('--') ? v : null;
-};
-const SRC = opt('--sources');
-const WAV = opt('--wav');
+const SRC = flag(args, 'sources', null);
+const WAV = flag(args, 'wav', null);
 /** --dry: build and measure only (no encoding, no table, no licence file). */
 const DRY = args.includes('--dry');
 if (!SRC) {
@@ -209,7 +204,7 @@ function referenceLoudness(id) {
 
 // ------------------------------------------------------------------ build --
 // --only id,id: build these and keep every other id's files; --group g: every recipe of that group
-const only = opt('--only') ? new Set(opt('--only').split(',')) : opt('--group') ? new Set(RECIPES.filter((r) => r.group === opt('--group')).map((r) => r.id)) : null;
+const only = flag(args, 'only', null) ? new Set(flag(args, 'only', null).split(',')) : flag(args, 'group', null) ? new Set(RECIPES.filter((r) => r.group === flag(args, 'group', null)).map((r) => r.id)) : null;
 const tmp = join(tmpdir(), `unkneel-sfx-${process.pid}`);
 mkdirSync(tmp, { recursive: true });
 mkdirSync(OUT, { recursive: true });

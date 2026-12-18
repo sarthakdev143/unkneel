@@ -12,15 +12,10 @@ import { buildCatalogue } from '../../client/src/audio/synth/catalogue.js';
 import { describe } from '../../client/src/audio/synth/analysis.js';
 import { WORLD_COMBAT_IDS, WORLD_AMBIENCE_IDS } from '../../client/src/audio/recordedOnly.js';
 import { SR, momentaryMax, meanLoudness, peakOf, writeWav, resample } from './lib.mjs';
+import { flag } from '../lib/argv.mjs';
 
 const args = process.argv.slice(2);
-const opt = (name) => {
-  const i = args.indexOf(name);
-  const v = args[i + 1];
-  // A token starting '--' is the next flag, not this one's value (tools/lib/argv.mjs flag()).
-  return i >= 0 && v !== undefined && !v.startsWith('--') ? v : null;
-};
-const out = opt('--out');
+const out = flag(args, 'out', null);
 if (!out) {
   console.error('usage: node tools/sfx/reference.mjs --out <dir> [--wav] [--all] [id-or-prefix ...]');
   process.exit(2);
