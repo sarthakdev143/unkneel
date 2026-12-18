@@ -91,7 +91,7 @@ jobs:
           - check: portal-qa-poki
             group: portal-qa
             run: node tools/portal-qa.mjs --portal poki --headless --shots ci-out
-          # --slow 3: software-GL frames cost seconds; the controls card's live frames and the sleeps feeding
+          # --slow 3: software-GL frames cost seconds; the guide waits and the sleeps feeding
           # the strict clipped samples scale there only.
           - check: firstmin
             group: firstmin
