@@ -31,3 +31,11 @@ test('nav-check-screens-v3 argv: positional pair, flags, viewer-only dash', () =
   assert.equal(resolveArgs(['--url=http://127.0.0.1:3196']).base, 'http://127.0.0.1:3196', '...as a flag base too');
   assert.equal(resolveArgs(['--boot=3196']).boot, 3196, '...and as a boot port');
 });
+
+test('nav-check-screens-v3 argv: space-form values never become positionals', () => {
+  const ci = resolveArgs(['--boot=3196', '--chrome', '/usr/bin/google-chrome', '--slow', '3']);
+  assert.deepEqual({ base: ci.base, boot: ci.boot, chrome: ci.chrome }, { base: null, boot: 3196, chrome: '/usr/bin/google-chrome' }, 'CI argv: --slow 3 leaves base null for --boot');
+  assert.equal(resolveArgs(['--slow', '3', 'http://localhost:3171']).base, 'http://localhost:3171', 'a positional base after --slow N is preserved');
+  const bare = resolveArgs(['--slow', '--boot=3196']);
+  assert.deepEqual({ base: bare.base, boot: bare.boot }, { base: null, boot: 3196 }, 'a bare --slow before another flag does not consume the flag as its value');
+});

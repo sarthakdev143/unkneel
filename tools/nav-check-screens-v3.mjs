@@ -80,7 +80,7 @@ async function waitForViewer(url, server = null, timeoutMs = waitMs(180000)) {
 }
 
 /**
- * The tool's argv (Tier 5.6: the shared dialect; positionals and the space-form --chrome
+ * The tool's argv (Tier 5.6: the shared dialect; positionals and the space-form --chrome/--slow
  * survive as compat). `base` null means --boot supplies it; base "-" is viewer-only mode.
  * Port 3000 is refused for base and boot alike: that is the live game.
  * @param {string[]} argv
@@ -88,10 +88,16 @@ async function waitForViewer(url, server = null, timeoutMs = waitMs(180000)) {
  */
 export function resolveArgs(argv) {
   const flags = parseFlags(argv);
+  // Only these are read in space form (--chrome via flag(), --slow via SLOW); --url/--viewer/--boot are = only.
+  const VALUE_FLAGS = ['chrome', 'slow'];
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--chrome') { i++; continue; }
-    if (!argv[i].startsWith('--')) pos.push(argv[i]);
+    const a = argv[i];
+    if (a.startsWith('--') && !a.includes('=') && VALUE_FLAGS.includes(a.slice(2))) {
+      if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) i++;
+      continue;
+    }
+    if (!a.startsWith('--')) pos.push(a);
   }
   const base = (typeof flags.url === 'string' && flags.url) || pos[0] || null;
   const boot = flags.boot === undefined ? null : flags.boot === true ? 0 : Number(flags.boot);
