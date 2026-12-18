@@ -35,7 +35,9 @@ export function resolveArgs(argv) {
   const flags = parseFlags(argv);
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--chrome') { i++; continue; }
+    // The space-form value flags (read by flag(), so the same guard): the next token is
+    // theirs only when it exists and is not another flag.
+    if ((argv[i] === '--chrome' || argv[i] === '--slow') && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) { i++; continue; }
     if (!argv[i].startsWith('--')) pos.push(argv[i]);
   }
   return {

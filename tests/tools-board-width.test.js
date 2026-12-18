@@ -30,3 +30,18 @@ test('board-width argv: flags, positionals, precedence and the boot base', () =>
   assert.deepEqual(parseSizes('1180x700, junk, 900x600'), [[1180, 700], [900, 600]], 'junk size tokens drop out');
   assert.deepEqual(parseSizes(['800x600']), [[800, 600]]);
 });
+
+test('board-width argv: --slow takes only a value, never the base', () => {
+  assert.deepEqual(resolveArgs(['--slow', '3', 'http://base', 'out', '1180x700']), {
+    base: 'http://base', outDir: 'out', sizes: [[1180, 700]], boot: null,
+  }, '--slow N keeps the positional base/out/sizes');
+  assert.deepEqual(resolveArgs(['--slow', '--url=http://x', 'out', '800x600']), {
+    base: 'http://x', outDir: 'out', sizes: [[800, 600]], boot: null,
+  }, 'a bare --slow before a flag consumes nothing');
+  assert.deepEqual(resolveArgs(['--boot=3171', '--out=o', '--sizes=1180x700', '--slow', '3']), {
+    base: null, outDir: 'o', sizes: [[1180, 700]], boot: 3171,
+  }, 'ci.yml\'s trailing --slow 3 is not a stray positional');
+  // flag() reads `--slow <url>` as slow's value (a bare --slow followed by a positional URL IS
+  // that URL), so the base slot is not filled by it; the next token takes the base slot instead.
+  assert.throws(() => resolveArgs(['--slow', 'http://base', 'out', '800x600']), /usage/, 'per flag(): --slow takes the URL, "out" lands in the base slot, no sizes remain');
+});

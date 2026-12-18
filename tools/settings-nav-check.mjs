@@ -34,7 +34,9 @@ export function resolveArgs(argv) {
   // Positionals, skipping the value token a space-form --shots, --chrome or --slow consumes.
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--shots' || argv[i] === '--chrome' || argv[i] === '--slow') { i++; continue; }
+    // A value flag consumes the next token only when it exists and is not another flag
+    // (flag()'s guard: `--chrome --slow 3` must not eat --slow, nor `--shots --chrome` the path).
+    if ((argv[i] === '--shots' || argv[i] === '--chrome' || argv[i] === '--slow') && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) { i++; continue; }
     if (!argv[i].startsWith('--')) pos.push(argv[i]);
   }
   return {

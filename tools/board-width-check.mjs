@@ -41,7 +41,9 @@ export function parseSizes(input) {
  */
 export function resolveArgs(argv) {
   const flags = parseFlags(argv);
-  const pos = argv.filter((a) => !a.startsWith('--'));
+  // --slow is read in space form by flag(), which takes the next token when it exists and is
+  // not a flag: the same token is its value, never a positional (`--slow 3 <base>` keeps <base>).
+  const pos = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== '--slow');
   const boot = flags.boot === undefined ? null : flags.boot === true ? 0 : Number(flags.boot);
   // Positionals fill only the fields no flag set, in order (critic LOW: mixed forms used
   // to misassign — `--url=X <out> <size>` read the out dir as the size list's predecessor).

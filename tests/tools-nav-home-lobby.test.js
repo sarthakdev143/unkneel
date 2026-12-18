@@ -16,3 +16,15 @@ test('nav-check-home-lobby argv: positional form, flag form, chrome compat', () 
   assert.equal(resolveArgs(['http://pos', '--url=http://flag']).base, 'http://flag', 'the flag wins over the positional');
   assert.equal(resolveArgs([]).base, null, 'no base and no boot: the caller supplies the default');
 });
+
+test('nav-check-home-lobby argv: a value flag takes only a value, never the next flag', () => {
+  assert.equal(resolveArgs(['--slow', '3', 'http://base']).base, 'http://base', '--slow N does not leak its N as the base');
+  const both = resolveArgs(['--chrome', '--slow', '3', 'http://base']);
+  assert.equal(both.base, 'http://base', 'a bare --chrome before --slow: --slow still takes its 3');
+  assert.equal(both.chrome, null, '...and --chrome takes no value from the next flag');
+  const pad = resolveArgs(['--slow', '--chrome', 'C:\\chrome.exe', 'http://base']);
+  assert.equal(pad.base, 'http://base', 'a bare --slow before --chrome: the path is chrome, not the base');
+  assert.equal(pad.chrome, 'C:\\chrome.exe', '...and --chrome still reads it');
+  assert.equal(resolveArgs(['--slow=3', 'http://base']).base, 'http://base', 'the = form leaves the base alone');
+  assert.equal(resolveArgs(['--chrome']).base, null, 'a trailing bare --chrome consumes nothing');
+});
