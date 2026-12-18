@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, crowd (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, crowd, gunfeel (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -314,6 +314,10 @@ jobs:
           - check: crowd
             group: crowd
             run: node tools/onboarding-crowd-check.mjs --port 3161 --headless --chrome "$CHROME" --shots ci-out/crowd --slow 3
+          # Gun feel (CONTRACT 7.6): what Heavy does to one local shot's sound, rendered by the real graph in an OfflineAudioContext in a headless Chrome. Nothing is drawn (no GL flags), so --slow does not apply and the numbers do not depend on the runner's speed. 8 guns x 3 variants x Current/Heavy; bar: under 150 Hz >= 15%, 150-300 Hz up >= 3 dB, momentary within +1 dB, output under the safety knee (0.85); bulwark/longbow/hammer unchanged. Warden sits tightest against its bars (15.6% / +3.22 dB). Its own port 3179 (the tool reads = forms only).
+          - check: gunfeel
+            group: gunfeel
+            run: node tools/gunfeel-audio.mjs --port=3179 --json=ci-out/gunfeel.json
     name: browser (${{ matrix.check }})
     defaults:
       run:
