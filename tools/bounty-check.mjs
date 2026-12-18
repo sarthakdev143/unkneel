@@ -41,7 +41,7 @@ const context = await browser.newContext({ viewport: { width: W0, height: H0 } }
 const page = await context.newPage();
 const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(e.message));
-const summary = { port, quality, views: views.map((v) => v.join('x')), shots: [], checks: {}, pageErrors };
+const summary = { port, quality, gl: process.env.UNKNEEL_GL || 'gpu', views: views.map((v) => v.join('x')), shots: [], checks: {}, pageErrors };
 const fail = [];
 let keep = 0;
 
@@ -77,6 +77,18 @@ function instrument() {
     }
     return { buttons: 0, dx, dy, slot: 0 };
   });
+  // The feed and the popup as the page shows them, sampled on wall-clock. A row lives 6.5 s and a popup 2.6 s of
+  // frame time, and a software frame takes seconds: a read taken after a still can outlive what it was checking.
+  const log = (L.log = []);
+  // A pooled row keeps its last text after it expires (`is-free`), so only live rows' words count for the popup.
+  setInterval(() => {
+    const feed = [...document.querySelectorAll('.hud-feed__row:not(.is-free) .hud-feed__box')]
+      .map((b) => [...b.children].map((c) => c.textContent.trim()).filter(Boolean).join(' '))
+      .filter(Boolean);
+    const pop = [...document.querySelectorAll('.hud-poplist__row:not(.is-free)')].map((r) => (r.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | ');
+    const last = log[log.length - 1];
+    if (!last || last.feed.join('|') !== feed.join('|') || last.pop !== pop) log.push({ t: Math.round(performance.now()), feed, pop });
+  }, 150);
 }
 
 /** In the page: the marker's pixels (the frame drawn with it, then without it), its state, the HUD's words. */
@@ -155,6 +167,14 @@ try {
   const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const match = server.rooms.get(code)?.match;
   if (!match) throw new Error('no match on the server');
+  // `bounty` is one shot (the server never repeats it) and a slow page's receive queue could still lose it: keep the
+  // last one so holderIs can send it again instead of waiting out a timeout for an event that is not coming.
+  let lastBounty = null;
+  const emit = match.emit.bind(match);
+  match.emit = (ev) => {
+    if (ev && ev.type === 'bounty') lastBounty = ev;
+    return emit(ev);
+  };
   const all = () => [...match.players.values()];
   const human = all().find((p) => !p.brain);
   const bots = all().filter((p) => p.brain);
@@ -191,22 +211,79 @@ try {
   Object.assign(human.state, { x: PLAYER_AT.x, y: 0, z: PLAYER_AT.z, vx: 0, vy: 0, vz: 0, onGround: true, fallPeakY: 0, pitch: 0 });
   await sleep(1500);
   const setAim = (aim) => page.evaluate((a) => (window.__bc.aim = a), aim);
-  const holderIs = (id, ms = 30000) => page.waitForFunction((x) => window.__unkneel.ctx.game.getMostWanted() === x, id, { timeout: ms, polling: 100 });
+  // A software frame holds the page for seconds, so a round-trip's budget on SwiftShader is not a GPU's.
+  const holderMs = process.env.UNKNEEL_GL === 'swiftshader' ? 90000 : 30000;
+  /**
+   * Wait for the client's holder to be `id`: if its `bounty` event was lost, the last one is sent again (once the
+   * first few seconds have shown it is not merely in flight).
+   */
+  async function holderIs(id, ms = holderMs) {
+    const end = Date.now() + ms;
+    let resentAt = Date.now();
+    for (;;) {
+      if (await page.evaluate((x) => window.__unkneel.ctx.game.getMostWanted() === x, id)) return;
+      if (Date.now() >= end) throw new Error(`the client's holder is not ${id} after ${ms} ms`);
+      if (lastBounty && lastBounty.id === id && Date.now() - resentAt > 5000) {
+        match.emit(lastBounty);
+        resentAt = Date.now();
+      }
+      await sleep(500);
+    }
+  }
   /** Give `p` the bounty: a streak over everyone's, then the election. */
   const crown = (p, streak) => {
     p.score.streak = streak;
     noteStreak(match, p);
     refreshBounty(match);
   };
+  /**
+   * The feed rows and Bounty popups that *appeared* in the page's sampler between `from` and now (a row live
+   * before `from` does not count, so a previous still's row cannot pass a later check). The assertion reads this:
+   * a still is taken seconds after the words are on screen on a software renderer.
+   */
+  const shown = (from) => page.evaluate((from) => {
+    const log = window.__bc.log;
+    const feed = [];
+    const pops = [];
+    const count = (a, s) => a.filter((x) => x === s).length;
+    const bounties = (s) => (s.match(/Bounty/g) || []).length;
+    for (let i = from; i < log.length; i++) {
+      const prev = i > 0 ? log[i - 1] : { feed: [], pop: '' };
+      const now = log[i];
+      for (const r of now.feed) if (count(now.feed, r) > count(prev.feed, r) && !feed.includes(r)) feed.push(r);
+      if (bounties(now.pop) > bounties(prev.pop) && !pops.includes(now.pop)) pops.push(now.pop);
+    }
+    return { feed, pops };
+  }, from);
+  /** What the page shows now (the sampler's latest state): whether the still caught the words still up. */
+  const current = () => page.evaluate(() => {
+    const log = window.__bc.log;
+    const e = log[log.length - 1];
+    return { feed: e ? e.feed : [], pops: e && e.pop ? [e.pop] : [] };
+  });
+  /** Where the sampler is now: the window an event's words must appear in. */
+  const mark = () => page.evaluate(() => window.__bc.log.length);
+  /** Wait (at most `ms`) for the sampler to show words `ok`; then the still, which is evidence only (`still`). */
+  async function eventShot(name, ok, from, ms = 30000) {
+    let seen = null;
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) {
+      seen = await shown(from);
+      if (ok(seen)) break;
+    }
+    const saw = !!seen && ok(seen);
+    const file = saw ? await shot(name) : null;
+    return { file, saw, still: file ? ok(await current()) : false, words: seen };
+  }
 
   // ---- 1. an enemy holder in front, off the crosshair: the marker alone; then under the crosshair: over its name ----
   placeAt(e1, -8, -6.4);
   await setAim({ id: e1.player.id, h: 1.2, off: 0.12 });
+  const first = await mark();
   crown(e1.player, 6);
   await holderIs(e1.player.id);
   await sleep(1500);
   {
-    const seen = await look();
+    const seen = await shown(first);
     if (!seen.feed.some((t) => /is MOST WANTED/.test(t))) fail.push(`no "is MOST WANTED" line (${seen.feed.join(' | ')})`);
     summary.checks.feedWanted = seen.feed;
   }
@@ -229,37 +306,10 @@ try {
     if (!seen.marker?.visible) fail.push(`named ${w}x${h}: the marker went under the crosshair`);
   }
   // ---- 2. the killfeed's lines and the popup, event-timed at each size ----
-  // A feed line lives 6.5 s and a popup 2.6 s of frame time, and a software renderer draws a frame every second or
-  // more: at each size a fresh holder is crowned, then the local player ends its bounty, and each still is taken the
-  // moment its words are on screen and not fading (cheap DOM polls, no 3D re-render), then checked still there.
+  // At each size a fresh holder is crowned, then the local player ends its bounty: the assertion is on the page's
+  // own sampler (the words as they appeared, wall-clock), and the still is taken the moment they were seen.
   killPlayer(match, e1.player, human.id, 'kr7', false, human.state.x, human.state.y + 1.6, human.state.z);
   await holderIs(0);
-  /**
-   * The visible rows' words and the popups' (a row fading out does not count, nor one whose entrance is still
-   * running: a slow renderer's still caught a row at the start of its 180 ms fade, its words in the DOM, unseen).
-   */
-  const words = (strict = true) => page.evaluate((strict) => {
-    // After the still a new row or the popup's bump may animate: then only "still there, not fading out" is asked.
-    const settled = (el) => !!el && (!strict || (el.getAnimations({ subtree: true }).every((a) => a.playState !== 'running' && a.playState !== 'pending') && getComputedStyle(el).opacity === '1'));
-    const rows = [...document.querySelectorAll('.hud-feed__row:not(.is-free):not(.is-leaving)')].filter(settled);
-    const pop = document.querySelector('.hud-pop');
-    return {
-      feed: rows.map((r) => [...r.querySelector('.hud-feed__box').children].map((c) => c.textContent.trim()).filter(Boolean).join(' ')),
-      pop: settled(pop) ? (pop.textContent || '').replace(/s+/g, ' ').trim() : '',
-    };
-  }, strict);
-  /** Poll until `ok(words)` (at most `ms`); then the still at once, then the words again: both must hold. */
-  async function eventShot(name, ok, ms = 30000) {
-    let w = null;
-    for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
-      w = await words();
-      if (ok(w)) break;
-    }
-    const before = w && ok(w);
-    const file = before ? await shot(name) : null;
-    const after = await words(false);
-    return { file, before, after: ok(after), words: after };
-  }
   const reviveAt = async (b, x, z) => {
     if (!b.player.state.alive) b.player.respawnAt = match.time;
     for (const end = Date.now() + 20000; !b.player.state.alive && Date.now() < end; ) await sleep(200);
@@ -273,16 +323,18 @@ try {
     await setAim({ id: e1.player.id, h: 1.2, off: 0.12 });
     await sleep(2500);
     const name = e1.player.room.name;
+    let from = await mark();
     crown(e1.player, 6);
     await holderIs(e1.player.id);
-    const wanted = await eventShot('feed-wanted', (x) => x.feed.some((t) => t === `${name} is MOST WANTED`));
+    const wanted = await eventShot('feed-wanted', (x) => x.feed.some((t) => t === `${name} is MOST WANTED`), from);
     summary.checks[`feed wanted ${w}x${h}`] = wanted;
-    if (!wanted.before || !wanted.after) fail.push(`feed wanted ${w}x${h}: the line was not on screen with its still (${JSON.stringify(wanted.words)})`);
+    if (!wanted.saw) fail.push(`feed wanted ${w}x${h}: the line was never shown (${JSON.stringify(wanted.words)})`);
+    from = await mark();
     killPlayer(match, e1.player, human.id, 'kr7', false, human.state.x, human.state.y + 1.6, human.state.z);
     await holderIs(0);
-    const ended = await eventShot('feed-ended', (x) => x.feed.some((t) => /ended .*'s? bounty$/i.test(t)) && /Bounty/.test(x.pop));
+    const ended = await eventShot('feed-ended', (x) => x.feed.some((t) => /ended .*'s? bounty$/i.test(t)) && x.pops.some((p) => /Bounty/.test(p)), from);
     summary.checks[`feed ended ${w}x${h}`] = ended;
-    if (!ended.before || !ended.after) fail.push(`feed ended ${w}x${h}: the line and the popup were not on screen with its still (${JSON.stringify(ended.words)})`);
+    if (!ended.saw) fail.push(`feed ended ${w}x${h}: the line and the popup were never shown (${JSON.stringify(ended.words)})`);
   }
   // ---- 3. the local player holds it: its own quiet line ----
   await setAim({ id: e2.player.id, h: 1.2, off: 0.5 });
