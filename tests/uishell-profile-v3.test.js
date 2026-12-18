@@ -335,6 +335,7 @@ test('profile sheet (firstrun-2): in the one scrolling column the BACK foot is p
   assert.match(last, /bottom:\s*calc\(-28 \* var\(--u\)\)/, 'to the very bottom of the window');
   assert.match(last, /padding:[^;]*calc\(40 \* var\(--u\)\)/, 'its band runs on under that gap');
   assert.match(last, /background:/, 'on its own shade, so what scrolls under it never shows through its words');
+  assert.match(narrow.match(/\.sh-modal\.sh-prof\s*\{([^}]*)\}/)?.[1] || '', /scroll-padding-bottom:\s*calc\(54 \* var\(--u\)\)/, 'focus scrolling keeps clear of the ~48.4 u sticky band');
 });
 
 test('profile v4: Esc in the callsign field (the shell\'s own Esc) drops the edit and keeps the old name; only the next Esc closes Profile', opts, async () => {

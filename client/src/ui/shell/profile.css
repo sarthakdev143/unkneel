@@ -728,6 +728,8 @@
     padding: calc(28 * var(--u)) var(--sh-v-edge);
     overflow-y: auto;
     overscroll-behavior: contain;
+    /* The sticky BACK band (~48.4 u) is transient, but a focused control scrolled into view stays above it. */
+    scroll-padding-bottom: calc(54 * var(--u));
   }
   .sh-prof .sh-prof__ground,
   .sh-prof__veil {
