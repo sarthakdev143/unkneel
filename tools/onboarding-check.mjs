@@ -146,9 +146,9 @@ try {
   const roomOfPage = () => page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const me = async () => {
     const code = await roomOfPage();
-    const room = rooms.get(code);
+    const room = code ? rooms.get(code) : undefined;
     const id = await page.evaluate(() => window.__unkneel.ctx.game.getLocalId());
-    return { room, match: room?.match, mp: room?.match?.players.get(id) };
+    return { room, match: room?.match, mp: room?.match?.players?.get(id) };
   };
 
   // ------------------------------------------------------------------- Home ---
@@ -167,9 +167,9 @@ try {
   await page.click('[data-id="play"]');
   await waitState(['preround', 'live']);
   const first = await me();
-  check('PLAY: a guided match (server)', !!first.match?.guided);
-  const tiers = [...first.match.players.values()].filter((p) => p.room.isBot).map((p) => p.botDifficulty);
-  check('against bots only, all recruit', tiers.length === 7 && tiers.every((t) => t === 'recruit') && first.room.humanCount() === 1, tiers.join(','));
+  check('PLAY: a guided match (server)', !!first.match?.guided, first.match ? '' : 'match gone');
+  const tiers = [...(first.match?.players?.values() ?? [])].filter((p) => p.room.isBot).map((p) => p.botDifficulty);
+  check('against bots only, all recruit', tiers.length === 7 && tiers.every((t) => t === 'recruit') && first.room?.humanCount() === 1, tiers.join(',') || (first.match ? '' : 'match gone'));
   await sleep(1500);
   await shot('preround-controls-card');
 
@@ -292,8 +292,13 @@ try {
     // Alive first: the frag above may have caught the player (a second death would say nothing new).
     await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 20000, polling: 250 }).catch(() => {});
     const { match, mp } = await me();
-    const bot = [...match.players.values()].find((p) => p.room.isBot && p.room.team !== mp.room.team);
-    killPlayer(match, mp, bot.id, 'kr7', false, mp.state.x, mp.state.y, mp.state.z);
+    if (match?.players && mp) {
+      const bot = [...match.players.values()].find((p) => p.room.isBot && p.room.team !== mp.room?.team);
+      if (bot) killPlayer(match, mp, bot.id, 'kr7', false, mp.state.x, mp.state.y, mp.state.z);
+      else check('a death could be dealt', false, 'no opposing bot');
+    } else {
+      check('a death could be dealt', false, 'match gone');
+    }
   }
   await sleep(2500);
   const dead = await page.evaluate(() => ({
@@ -316,11 +321,15 @@ try {
   // ------------------------------------------------------------ the Debrief ---
   {
     const { match } = await me();
-    match.liveStartedAt -= 130000;
-    for (const p of match.players.values()) p.joinedAt -= 130000;
-    endMatchNow(match, 50);
+    if (match?.players) {
+      match.liveStartedAt -= 130000;
+      for (const p of match.players.values()) p.joinedAt -= 130000;
+      endMatchNow(match, 50);
+      await waitState(['postmatch'], 30000);
+    } else {
+      check('the match can be ended for the Debrief', false, 'match gone');
+    }
   }
-  await waitState(['postmatch'], 30000);
   await page.waitForFunction(() => !!window.__unkneel.ctx.game.getProgress?.(), null, { timeout: 15000, polling: 250 }).catch(() => {});
   await sleep(3200);
   const ready = await page.evaluate(() => {
@@ -361,8 +370,8 @@ try {
   await page.click('[data-id="play"]');
   await waitState(['preround', 'live']);
   const second = await me();
-  const tiers2 = [...second.match.players.values()].filter((p) => p.room.isBot).map((p) => p.botDifficulty);
-  check('the second PLAY is not guided', second.match.guided === false && second.match.matchmade === true, tiers2.join(','));
+  const tiers2 = [...(second.match?.players?.values() ?? [])].filter((p) => p.room.isBot).map((p) => p.botDifficulty);
+  check('the second PLAY is not guided', second.match?.guided === false && second.match?.matchmade === true, tiers2.join(',') || (second.match ? '' : 'match gone'));
   await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000, polling: 100 }).catch(() => {});
   await lock();
   await step(10, 'crouch', /Crouch or slide$/, async () => {
