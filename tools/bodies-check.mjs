@@ -44,7 +44,10 @@ mkdirSync(SHOTS, { recursive: true });
 const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-bodies-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
 // A software WebGL runner can spend seconds on one frame under load; a picture is not a game assertion.
-const SHOT_TIMEOUT = process.env.UNKNEEL_GL === 'swiftshader' ? 240000 : 30000;
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
+// A software boot is minutes, not seconds: the match-start wait gets the other software legs' headroom.
+const BOOT_TIMEOUT = SOFTWARE ? 240000 : 180000;
 const server = await bootToolServer({ port: PORT, distDir: DIST, accounts: accounts });
 const browser = await chromium.launch({
   executablePath: chromePath(),
@@ -177,10 +180,47 @@ const INSPECT = async (aim) => {
         gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
         return buf;
       };
-      const count = (P, Q) => {
+      // A pixel's change: its largest channel difference. A dark uniform on a night map moves only a
+      // level or two, where a fixed 12-level sum lost most of the body (12-29 px of a ~180 px soldier).
+      const delta = (P, Q, i) => Math.max(Math.abs(P[i] - Q[i]), Math.abs(P[i + 1] - Q[i + 1]), Math.abs(P[i + 2] - Q[i + 2]));
+      // What the background itself does between the two captures, measured in the corners (the soldier is
+      // centred): the 99.9th percentile, so one hot pixel is not the noise floor.
+      const noise = (P, Q) => {
+        const s = Math.min(64, Math.max(8, Math.floor(Math.min(w, h) / 12)));
+        const hist = new Uint32Array(256);
         let n = 0;
-        for (let i = 0; i < P.length; i += 4) if (Math.abs(P[i] - Q[i]) + Math.abs(P[i + 1] - Q[i + 1]) + Math.abs(P[i + 2] - Q[i + 2]) > 12) n++;
-        return n;
+        for (const [x0, y0] of [[0, 0], [w - s, 0], [0, h - s], [w - s, h - s]]) {
+          for (let y = y0; y < y0 + s; y++) for (let x = x0; x < x0 + s; x++) {
+            hist[delta(P, Q, (y * w + x) * 4)]++;
+            n++;
+          }
+        }
+        let acc = 0;
+        for (let d = 255; d > 0; d--) {
+          acc += hist[d];
+          if (acc > n * 0.001) return d;
+        }
+        return 0;
+      };
+      // Counted pixels and their box: a body is a contiguous silhouette where the background's own
+      // differences are scattered, so the box tells a few body pixels from a few noise pixels.
+      const count = (P, Q, thr) => {
+        let n = 0;
+        let x0 = w;
+        let y0 = h;
+        let x1 = -1;
+        let y1 = -1;
+        for (let i = 0, p = 0; i < P.length; i += 4, p++) {
+          if (delta(P, Q, i) <= thr) continue;
+          n++;
+          const x = p % w;
+          const y = (p / w) | 0;
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+        return n ? { n, box: [x0, y0, x1, y1], w: x1 - x0 + 1, h: y1 - y0 + 1 } : { n: 0, box: null, w: 0, h: 0 };
       };
       // Everything else hidden (walls cannot hide it): the soldier alone, then without its body, then without its gun.
       const others = [];
@@ -198,7 +238,13 @@ const INSPECT = async (aim) => {
         for (const g of guns) g.visible = false;
         const C = read();
         for (const g of guns) g.visible = true;
-        return { body: count(A, B), gun: count(A, C) };
+        // Every pixel the body (or gun) moves above the background's own level in these same captures.
+        const thr = noise(A, B);
+        const b = count(A, B, thr);
+        const g = count(A, C, thr);
+        let luma = 0;
+        for (let i = 0; i < B.length; i += 4) luma += B[i] * 0.299 + B[i + 1] * 0.587 + B[i + 2] * 0.114;
+        return { body: b.n, gun: g.n, box: b.box, bodyW: b.w, bodyH: b.h, thr, bgLuma: Math.round(luma / (w * h)) };
       };
       px = measure();
       // What the check saw, near: the soldier alone, as drawn (the canvas read in the same task as its draw).
@@ -314,16 +360,21 @@ async function runMatch(page, label) {
       continue;
     }
     s.range = range;
-    const bad = !s.bodyDrawn || (s.px && s.px.body < 30) || s.vaoMain === false || s.vaoShadow === false || s.nan;
+    // On a night map a dark uniform moves few pixels: a drawn body whose silhouette box is soldier-sized
+    // is present even when its pixel count is under the bound; day maps stay on the pixel count.
+    const dark = s.px && s.px.bgLuma < 80;
+    const silhouette = s.px && s.px.box && s.px.body >= 8 && s.px.bodyH >= (range < 10 ? 40 : 8) && s.px.bodyW >= 3;
+    const bodySeen = !s.px || s.px.body >= 30 || (dark && silhouette);
+    const bad = !s.bodyDrawn || !bodySeen || s.vaoMain === false || s.vaoShadow === false || s.nan;
     if (bad) {
       missing++;
       await page.screenshot({ path: resolve(SHOTS, `${label}-miss-${id}-${range}m.png`), timeout: SHOT_TIMEOUT });
     }
     if (s.shot) writeFileSync(resolve(SHOTS, `${label}-alone-${id}-${range}m${bad ? '-MISS' : ''}.jpg`), Buffer.from(s.shot.split(',')[1], 'base64'));
     delete s.shot;
-    if (s.px ? s.px.gun > 30 && s.px.body < 30 : s.gunDrawn && !s.bodyDrawn) floating++;
+    if (s.px ? s.px.gun > 30 && !bodySeen : s.gunDrawn && !s.bodyDrawn) floating++;
     const { px, diag, who, dist, lod } = s;
-    console.log(`   ${bad ? 'MISS' : 'ok  '} ${who} at ${dist} m, geometry ${lod}: body ${px?.body} px, gun ${px?.gun} px, body vertex array main ${s.vaoMain} shadow ${s.vaoShadow}${px?.bodyOnClonedGeometry !== undefined ? `, body on a cloned geometry ${px.bodyOnClonedGeometry} px` : ''}${bad ? ` ${JSON.stringify({ diag, bodyDrawn: s.bodyDrawn, fade: s.fade, nan: s.nan })}` : ''}`);
+    console.log(`   ${bad ? 'MISS' : 'ok  '} ${who} at ${dist} m, geometry ${lod}: body ${px?.body} px${px?.box ? ` (box ${px.bodyW}x${px.bodyH}, noise ${px.thr}, bg luma ${px.bgLuma})` : ''}, gun ${px?.gun} px, body vertex array main ${s.vaoMain} shadow ${s.vaoShadow}${px?.bodyOnClonedGeometry !== undefined ? `, body on a cloned geometry ${px.bodyOnClonedGeometry} px` : ''}${bad ? ` ${JSON.stringify({ diag, bodyDrawn: s.bodyDrawn, fade: s.fade, nan: s.nan })}` : ''}`);
   }
   await page.evaluate(() => window.__unkneel.ctx.game.setFreeCamera(null));
   console.log(`   bodies not drawn: ${missing}; floating guns: ${floating}; broken vertex arrays seen: ${brokenVaos}; skipped: ${skipped}`);
@@ -373,7 +424,7 @@ try {
     const page = await context.newPage();
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
     await page.goto(`http://127.0.0.1:${PORT}/?mute=1&autoplay=1&map=${MAP}&bots=7${QUALITY ? `&quality=${QUALITY}` : ''}`);
-    await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel?.ctx?.app?.getState?.()), null, { timeout: 180000, polling: 200 });
+    await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel?.ctx?.app?.getState?.()), null, { timeout: BOOT_TIMEOUT, polling: 200 });
     const room = server.rooms.get(await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null));
     console.log(`normal: guided ${!!room?.match?.guided}, mode ${room?.match?.mode}, players ${room?.match?.players.size}`);
     const release = await holdStill(room?.match, page);
