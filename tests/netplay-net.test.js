@@ -3,7 +3,7 @@
 // back-off, the closes that are final, liveness and the dev latency simulator.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createNet, MAX_QUEUED_FRAMES } from '../client/src/net/index.js';
+import { createNet, MAX_QUEUED_FRAMES, MAX_QUEUED_CONTROL } from '../client/src/net/index.js';
 import { createGuestStore, GUEST_KEY } from '../client/src/net/identity.js';
 import { createEventBus, EV } from '../shared/events.js';
 import { PROTOCOL_VERSION, S2C, C2S, encode, decode, encodePong, encodeSnapshot, writeSnapshot, encodeEvents } from '../shared/protocol.js';
@@ -360,24 +360,80 @@ test('net: a socket rebuilds its snapshot deltas and acknowledges the newest; a 
   assert.equal(h.net.poll().snap.players[0].x, 4);
 });
 
-test('net: the receive queue is bounded; a flood keeps the newest frames and counts the ones it dropped', () => {
+/** A full snapshot frame (no delta base), numbered by tick. */
+function snapshotFrame(tick) {
+  return encodeSnapshot({ tick, time: 1000 + tick * 33, ack: 0, phase: 2, timeLeft: 0, teamScores: [0, 0], self: null, players: [], projectiles: [], smokes: [], events: [] }, tick).buffer;
+}
+
+test('net: the receive queue is bounded; a flood of snapshots keeps the newest and counts the ones it dropped', () => {
   const h = harness();
   const s = h.establish();
   // A page that stopped draining (rAF paused in a hidden tab, a stalled main thread): frames pile up.
   const N = 300;
-  for (let i = 0; i < N; i++) s.receive(encode(S2C.ERROR, { code: `E${i}`, message: 'flood' }));
+  for (let i = 1; i <= N; i++) s.receive(snapshotFrame(i));
   const st = h.commands.get('net.stats')();
   assert.equal(st.queued, MAX_QUEUED_FRAMES, 'the queue stops at its bound');
   assert.equal(st.dropped, N - MAX_QUEUED_FRAMES, 'every frame dropped is counted');
-  const drained = [];
-  for (let msg = h.net.poll(); msg; msg = h.net.poll()) drained.push(msg.code);
-  assert.equal(drained.length, MAX_QUEUED_FRAMES, 'the drain is bounded too: one frame never fires a storm');
-  assert.equal(drained[0], `E${N - MAX_QUEUED_FRAMES}`, 'the oldest are the ones dropped');
-  assert.equal(drained.at(-1), `E${N - 1}`, 'the newest frame survived');
+  const ticks = [];
+  for (let msg = h.net.poll(); msg; msg = h.net.poll()) ticks.push(msg.snap.tick);
+  assert.equal(ticks.length, MAX_QUEUED_FRAMES, 'the drain is bounded too: one frame never fires a storm');
+  assert.equal(ticks[0], N - MAX_QUEUED_FRAMES + 1, 'the oldest snapshots are the ones dropped');
+  assert.equal(ticks.at(-1), N, 'the newest frame survived');
   // Once drained, the queue fills again from nothing: the bound costs no slot.
   s.receive(encode(S2C.ERROR, { code: 'after', message: 'one' }));
   assert.equal(h.net.poll().code, 'after');
   assert.equal(h.commands.get('net.stats')().queued, 0);
+});
+
+test('net: a stall past the queue bound drops stale snapshots, never a control frame (economy, error)', () => {
+  const h = harness();
+  const s = h.establish();
+  // A >2 s stall (SwiftShader CI, an HD 4000, a hidden tab): 90 snapshots and, between them, the two frames
+  // the server will not send again.
+  h.sleep(2500);
+  const control = [];
+  for (let i = 1; i <= 90; i++) {
+    s.receive(snapshotFrame(i));
+    if (i === 10) {
+      s.receive(encode(S2C.ECONOMY, { cash: 900, spent: 0 }));
+      control.push(S2C.ECONOMY);
+    }
+    if (i === 50) {
+      s.receive(encode(S2C.ERROR, { code: 'BUY', message: 'out of range' }));
+      control.push(S2C.ERROR);
+    }
+  }
+  const st = h.commands.get('net.stats')();
+  assert.equal(st.queued, MAX_QUEUED_FRAMES + 2, 'the snapshots were trimmed to their bound; both control frames stayed');
+  assert.equal(st.dropped, 90 - MAX_QUEUED_FRAMES, 'only snapshots were dropped');
+  const drained = [];
+  for (let msg = h.net.poll(); msg; msg = h.net.poll()) drained.push(msg);
+  assert.deepEqual(drained.filter((m) => m.t !== S2C.SNAPSHOT).map((m) => m.t), control, 'both control frames survived, in order');
+  const snaps = drained.filter((m) => m.t === S2C.SNAPSHOT);
+  assert.equal(snaps.length, MAX_QUEUED_FRAMES);
+  assert.equal(snaps[0].snap.tick, 90 - MAX_QUEUED_FRAMES + 1, 'the stale head went first');
+  assert.equal(snaps.at(-1).snap.tick, 90);
+});
+
+test('net: control frames have their own, much larger bound: an all-control flood drops its own oldest', () => {
+  const h = harness();
+  const s = h.establish();
+  const N = 400;
+  for (let i = 0; i < N; i++) s.receive(encode(S2C.ERROR, { code: `E${i}`, message: 'flood' }));
+  const st = h.commands.get('net.stats')();
+  assert.equal(st.queued, MAX_QUEUED_CONTROL, 'control frames stop at their own bound');
+  assert.equal(st.dropped, N - MAX_QUEUED_CONTROL, 'every frame dropped is counted');
+  const codes = [];
+  for (let msg = h.net.poll(); msg; msg = h.net.poll()) codes.push(msg.code);
+  assert.equal(codes[0], `E${N - MAX_QUEUED_CONTROL}`, 'the oldest control frames are the ones dropped');
+  assert.equal(codes.at(-1), `E${N - 1}`);
+  // The other direction: a control flood never pushes a snapshot out either.
+  for (let i = 1; i <= MAX_QUEUED_FRAMES; i++) s.receive(snapshotFrame(i));
+  for (let i = 0; i < N; i++) s.receive(encode(S2C.ERROR, { code: `F${i}`, message: 'flood' }));
+  const kinds = [];
+  for (let msg = h.net.poll(); msg; msg = h.net.poll()) kinds.push(msg.t);
+  assert.equal(kinds.filter((t) => t === S2C.SNAPSHOT).length, MAX_QUEUED_FRAMES, 'every snapshot queued survived');
+  assert.equal(kinds.filter((t) => t === S2C.ERROR).length, MAX_QUEUED_CONTROL);
 });
 
 test('net: snapshots are stamped with their arrival time; a socket that fails to construct retries', () => {

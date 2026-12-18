@@ -34,12 +34,19 @@ const ABNORMAL_CLOSE = 1006;
 const NONE = -1;
 const OPEN = 1;
 /**
- * Frames the receive queue keeps at most: two seconds at `SNAPSHOT_RATE`. A page that stopped draining
+ * Snapshot frames the receive queue keeps at most: two seconds at `SNAPSHOT_RATE`. A page that stopped draining
  * (rAF paused in a hidden tab, a stalled thread) has no use for older state — it cannot be drawn, since
  * interpolation only reaches `INTERP_DELAY_MAX_MS` (250 ms) back — and draining minutes of backlog in
- * one frame is an event storm. Two seconds leaves room for the events of a stall on top of that window.
+ * one frame is an event storm. Snapshot overflow drops the oldest snapshot alone; control frames (everything
+ * else queued: economy, errors, spawn swap, vending results, chat) are one-shot and are never evicted for it.
  */
 export const MAX_QUEUED_FRAMES = SNAPSHOT_RATE * 2;
+/**
+ * Control frames are not re-sent by the server, so a snapshot flood must not push them out. They still need a
+ * bound of their own against a pathological all-control flood: five snapshot windows (10 s at `SNAPSHOT_RATE`),
+ * enough to hold a legitimate stall's burst of chat, results and errors without an unbounded queue or event storm.
+ */
+export const MAX_QUEUED_CONTROL = MAX_QUEUED_FRAMES * 5;
 
 const realTimers = {
   setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -72,6 +79,8 @@ export function createNet(options = {}) {
   let status = 'idle';
   const queue = [];
   let head = 0;
+  let queuedSnapshots = 0;
+  let queuedControl = 0;
   /** watch(): who reads a frame type as it arrives (the app during the boot, 7.1); the frame is still queued. */
   const watchers = [];
   let welcome = null;
@@ -132,6 +141,23 @@ export function createNet(options = {}) {
     clock.addSample(sentAt === undefined ? msg.clientTime : sentAt, msg.serverTime, at);
   }
 
+  function clearQueue() {
+    queue.length = 0;
+    head = 0;
+    queuedSnapshots = 0;
+    queuedControl = 0;
+  }
+
+  /** Drop the oldest queued frame of one kind (`snapshot` true: snapshot, false: control). */
+  function dropOldest(snapshot) {
+    for (let i = head; i < queue.length; i++) {
+      if ((queue[i].t === S2C.SNAPSHOT) === snapshot) {
+        queue.splice(i, 1);
+        return;
+      }
+    }
+  }
+
   /** One frame from the server, at the moment the application sees it. */
   function deliver(item) {
     if (item.socket !== ws) return;
@@ -165,10 +191,22 @@ export function createNet(options = {}) {
         }
       }
       queue.push(msg);
-      if (queue.length - head > MAX_QUEUED_FRAMES) {
-        // Over the bound: the oldest goes (stale state cannot be drawn) and is counted in `net.stats`.
-        queue.splice(head, 1);
-        counters.dropped += 1;
+      if (msg.t === S2C.SNAPSHOT) {
+        queuedSnapshots += 1;
+        if (queuedSnapshots > MAX_QUEUED_FRAMES) {
+          // Over the snapshot bound: the oldest snapshot goes (stale state cannot be drawn) and is counted in `net.stats`.
+          dropOldest(true);
+          queuedSnapshots -= 1;
+          counters.dropped += 1;
+        }
+      } else {
+        queuedControl += 1;
+        if (queuedControl > MAX_QUEUED_CONTROL) {
+          // Only an all-control flood can reach this: the oldest control frame goes and is counted in `net.stats`.
+          dropOldest(false);
+          queuedControl -= 1;
+          counters.dropped += 1;
+        }
       }
     }
   }
@@ -304,7 +342,7 @@ export function createNet(options = {}) {
     const final = isFinalClose(code, intentional);
     // A reconnect follows: what this socket queued goes with it (the server let its room go, 9.2). A final
     // close keeps it: the error said before it (VERSION) is still the game's to read.
-    if (!final) queue.length = head = 0;
+    if (!final) clearQueue();
     setStatus('closed');
     if (final) return;
     const wait = backoffDelayMs(attempt);
@@ -390,14 +428,13 @@ export function createNet(options = {}) {
     /** Next queued decoded message, or null. */
     poll() {
       if (head >= queue.length) {
-        if (head > 0) {
-          queue.length = 0;
-          head = 0;
-        }
+        if (head > 0) clearQueue();
         return null;
       }
       const msg = queue[head];
       queue[head++] = null;
+      if (msg.t === S2C.SNAPSHOT) queuedSnapshots -= 1;
+      else queuedControl -= 1;
       return msg;
     },
     /** The newest snapshot frame this socket rebuilt, for the `ack` of the next input (0 = none: a whole frame comes next). */
