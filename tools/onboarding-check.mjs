@@ -710,7 +710,7 @@ try {
       if (last.app !== 'live' && last.app !== 'preround') {
         return { ok: false, why: `left the match before the frag (app: ${last.app})` };
       }
-      if (!last.alive || last.switchTimer > 0 || last.meleeTimer > 0 || last.mantleTimer > 0) {
+      if (!last.alive || last.equip < 0 || last.switchTimer > 0 || last.meleeTimer > 0 || last.mantleTimer > 0) {
         // Dead or hands busy (a switch, a swing, a mantle): keep the clock alive and look again.
         await keepAlive();
         await sleep(250);
@@ -733,7 +733,7 @@ try {
             const now = await state();
             const seen = await guideNow();
             noteShown(seen);
-            if (now.equip !== 0 || seen.doneSet.includes('frag')) break;
+            if (now.equip > 0 || seen.doneSet.includes('frag')) break;
           }
         } finally {
           if (locked) await page.keyboard.up('KeyG').catch(() => {});
@@ -750,7 +750,7 @@ try {
     }
     return {
       ok: false,
-      why: `the Guide never recorded the frag in ${Math.round(HOLD_MS / 1000)} s (app ${last?.app}, alive ${last?.alive}, lethalCount ${last?.lethal}, equipPhase ${last?.equip}, switchTimer ${last?.switchTimer}, meleeTimer ${last?.meleeTimer})`,
+      why: `the Guide never recorded the frag in ${Math.round(HOLD_MS / 1000)} s (app ${last?.app}, alive ${last?.alive}, lethalCount ${last?.lethal}, equipPhase ${last?.equip}, switchTimer ${last?.switchTimer}, meleeTimer ${last?.meleeTimer}, mantleTimer ${last?.mantleTimer})`,
     };
   });
 

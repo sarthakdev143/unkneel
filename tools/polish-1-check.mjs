@@ -293,6 +293,9 @@ try {
     // A software capture can outlive the 16 s left: wind it again (the warning re-said from the fresh
     // budget), so the kick never lands mid-check and the countdown below starts from a known second.
     windIdle(code, 16000);
+    // The re-wind re-sends the warning ~1 s of sim time later: wait for the fresh text before reading
+    // `first`, or a long capture leaves stale text whose second may already be 1 (no smaller second exists).
+    await B.waitForFunction(() => /in 1[45] s/i.test(document.querySelector('.sh-idle.is-on')?.textContent || ''), null, { timeout: waitMs(8000), polling: 100 }).catch(() => {});
     const secs = (t) => Number((t || '').match(/in (\d+) s/)?.[1] || NaN);
     const first = secs(await B.evaluate(() => document.querySelector('.sh-idle.is-on')?.textContent.replace(/\s+/g, ' ').trim() || ''));
     // The countdown repaints a frame after its second: wait for a smaller one (a fixed dwell has none to show).

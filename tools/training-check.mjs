@@ -81,7 +81,7 @@ for (let waited = 0; liveBusy(); waited++) {
 const server = await bootToolServer({ port: PORT, distDir: DIST });
 // Default loops: one more than the selectable maps, so the last match repeats a world (Quick Play's bag
 // deals without replacement) and the levels-off pair exists. Read after boot, when every map has built.
-const LOOPS = Number(arg('loops', selectableMaps().length + 1));
+const LOOPS = Number(arg('loops', Math.max(2, selectableMaps().length + 1)));
 const browser = await chromium.launch({
   executablePath: chromePath(),
   headless: !HEADED,

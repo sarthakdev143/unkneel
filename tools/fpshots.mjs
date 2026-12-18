@@ -24,8 +24,10 @@ function findLinuxChrome() {
   const root = join(homedir(), '.cache', 'ms-playwright');
   if (existsSync(root)) {
     for (const d of readdirSync(root).filter((x) => /^chromium-\d+$/.test(x)).sort().reverse()) {
-      const p = join(root, d, 'chrome-linux64/chrome');
-      if (existsSync(p)) return p;
+      for (const tail of ['chrome-linux64/chrome', 'chrome-linux/chrome']) {
+        const p = join(root, d, tail);
+        if (existsSync(p)) return p;
+      }
     }
   }
   for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome']) {

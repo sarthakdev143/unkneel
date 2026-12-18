@@ -30,7 +30,7 @@
 //        stab, ten frames from the swing's start (sheet-slash.jpg, sheet-stab.jpg); summary.json with
 //        each swing's strike time, hit, damage and how far the player moved (no lunge: 0). These names
 //        do not match --sbs, which pairs the default run's phases.
-//   node tools/knife-check.mjs --prompt --port=3163 [--out=<dir>]
+//   node tools/knife-check.mjs --prompt --port=3162 [--out=<dir>]
 //        The stale-tab prompt in a real page (headless): Home loads from this server, which then
 //        restarts on the same port naming another client bundle (a ship rehearsed: startServer's
 //        clientBuild, and the page's own no-store fetch of index.html answered with that entry);
@@ -40,7 +40,8 @@
 // Exits 1 on a failed prompt check. No local runs on the dev laptop for this mode: it is a CI leg
 // (.github/workflows/ci.yml, check knifeprompt, --prompt mode only, headless, software WebGL on a
 // GitHub runner); the capture modes above stay owner-run.
-// Never port 3000 (the live game) or 3100 (the owner's preview). One visible window, about a minute.
+// Never port 3000 (the live game) or 3100 (the owner's preview). The capture modes open one visible
+// window, about a minute; --prompt above is headless.
 import { flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
