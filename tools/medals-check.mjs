@@ -17,10 +17,14 @@
 // onset of the recorded sound after it (the recorder's start is stamped late by about that much).
 // Out (--out, default C:/Users/umesh/.claude/unkneel-tools/streaks): preview-full.mp4 (the whole run),
 // preview.mp4 (the phases cut to 30-45 s, 40 ms sound fades at the joins), events.json and summary.json.
-//   npx vite build && node tools/medals-check.mjs --port=3164 [--dist=dist] [--out=<dir>] [--quality=medium]
+//   npx vite build && node tools/medals-check.mjs --port=3164 [--dist=dist] [--out=<dir>] [--quality=medium] [--slow=3]
 // Never port 3000 (the live game) or 3100 (the owner's preview).
+// UNKNEEL_GL=swiftshader (software WebGL, a GPU-less runner): the waits on the page scale x SLOW, 3 by
+// default there, and a GPU keeps these figures as written. The dwells between phases stay wall-clock:
+// the run is a real-time recording, and the multi-kill window is the server's own.
 import { flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +41,11 @@ const port = Number(arg('port', 3164));
 if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const distDir = resolve(arg('dist', join(root, 'dist')));
 const quality = arg('quality', 'medium');
+/** A software WebGL runner spends seconds on a frame; a GPU keeps every wait as written. */
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SLOW = Number(arg('slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+// Pacing dwells (the multi-kill window's spacing, the reel's ring-out): wall-clock, unscaled.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const { startServer } = await import('../server/index.js');
@@ -45,9 +54,9 @@ const { chromium } = require('playwright-core');
 
 const server = await bootToolServer({ port, distDir: distDir });
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  executablePath: chromePath(),
   headless: false,
-  args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
+  args: [...glArgs(), '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
 });
 const VIEW = { width: 1280, height: 720 };
 const summary = { port, quality, phases: {}, server: [], checks: {} };
@@ -143,6 +152,8 @@ function instrument() {
 const pageErrors = [];
 const context = await browser.newContext({ viewport: VIEW });
 const page = await context.newPage();
+// Playwright's 30 s actionability budget is a GPU figure; a software page answers late.
+page.setDefaultTimeout(waitMs(30000));
 page.on('pageerror', (e) => pageErrors.push(e.message));
 try {
   await page.addInitScript(tapAudio);
@@ -154,9 +165,9 @@ try {
       localStorage.setItem('unkneel.riseHintSeen', '1');
     } catch {}
   });
-  await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=tdm&bots=5&quality=${quality}`);
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+  await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=tdm&bots=5&quality=${quality}`, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(180000), polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: waitMs(30000), polling: 100 });
   await page.evaluate(`window.BUTTON_FIRE = ${BUTTON.FIRE}; window.BUTTON_ADS = ${BUTTON.ADS};`);
   await page.evaluate(instrument);
   // a gesture: the audio unlocks on it
@@ -212,7 +223,7 @@ try {
   }
   const park = (b) => placeAt(b, -21, 9 + b.player.id * 1.5);
   const waitFor = async (cond, ms, step = 30) => {
-    const end = Date.now() + ms;
+    const end = Date.now() + waitMs(ms);
     while (!cond() && Date.now() < end) await sleep(step);
     return cond();
   };
@@ -301,8 +312,8 @@ try {
   await phase('reel', async () => {
     const team = human.state.team;
     match.teamScores[team - 1] = match.settings.scoreLimit || DEFAULT_SCORE_LIMIT.tdm;
-    await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'postmatch', null, { timeout: 20000, polling: 100 });
-    await page.waitForFunction(() => !!document.querySelector('.sh-rp__tab[data-tab="medals"]'), null, { timeout: 20000, polling: 100 });
+    await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'postmatch', null, { timeout: waitMs(20000), polling: 100 });
+    await page.waitForFunction(() => !!document.querySelector('.sh-rp__tab[data-tab="medals"]'), null, { timeout: waitMs(20000), polling: 100 });
     await sleep(1200);
     summary.reelClickAt = Date.now();
     await page.click('.sh-rp__tab[data-tab="medals"]');
