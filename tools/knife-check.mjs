@@ -16,7 +16,9 @@
 // and summary.json (hits landed, the kill, frame times and new programs per phase).
 //   node tools/knife-check.mjs --port=3161 [--dist=dist] [--out=<dir>] [--label=after]
 //        [--quality=medium|low] [--measure] [--rounds=1]
-//   node tools/knife-check.mjs --sbs <before dir> <after dir> --out=<dir>   (side-by-side MP4s only)
+//   node tools/knife-check.mjs --sbs <before dir> <after dir> --out=<dir>
+//        Side-by-side MP4s of the default run's phases only (equip, air, heavy, hits, kill, third, all),
+//        one pair per phase both folders have; a folder without those names makes no pairs (exit 1).
 //   node tools/knife-check.mjs --training --port=3162 [--out=<dir>] [--quality=medium]
 //        Training's knife targets (CONTRACT 9.3 "Knife targets"; one knife since 2026-11-24, no K):
 //        the offline range with the targets (?offline=1&knife=1), and the three ways the knife is used:
@@ -25,9 +27,9 @@
 //          held    left click held for three seconds on the third target, turned to face the player (a chain of six)
 //          right   right click: the stab at the air, on that target, and one that kills
 //        One MP4 per phase (new-single.mp4 ...); contact sheets of one slash that lands and one
-//        stab, ten frames from the swing's start (sheet-slash.jpg, sheet-stab.jpg); for a side by side
-//        with another build, --sbs on two such folders; summary.json with each swing's strike time, hit,
-//        damage and how far the player moved (no lunge: 0).
+//        stab, ten frames from the swing's start (sheet-slash.jpg, sheet-stab.jpg); summary.json with
+//        each swing's strike time, hit, damage and how far the player moved (no lunge: 0). These names
+//        do not match --sbs, which pairs the default run's phases.
 //   node tools/knife-check.mjs --prompt --port=3163 [--out=<dir>]
 //        The stale-tab prompt in a real page (headless): Home loads from this server, which then
 //        restarts on the same port naming another client bundle (a ship rehearsed: startServer's

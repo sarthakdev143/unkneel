@@ -8,6 +8,7 @@ ci-out/
 .superpowers/
 .opencode/
 knife-check/
+reload-check/
 qa-shots/
 data/
 backups/
