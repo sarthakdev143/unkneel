@@ -103,8 +103,8 @@ export function createControlsCard(hud) {
   let done = false;
   /** Shown in this match's pre-round: only then does it stay into live play. */
   let shown = false;
-  /** ms of live play since then. */
-  let liveMs = 0;
+  /** Wall-clock ms (S.now) of the first live-and-shown frame; null until then. */
+  let liveAt = null;
   /** The key caps are read again when the card appears and after a bindings change. */
   let keysDirty = true;
 
@@ -147,8 +147,10 @@ export function createControlsCard(hud) {
       }
       const live = S.phase === PHASE.LIVE;
       if (live && shown) {
-        liveMs += S.dt * 1000;
-        if (liveMs >= CONTROLS_LIVE_MS) {
+        // Wall clock, not summed dt: a loaded frame's dt is capped, so summing it stretched the 5 s
+        // to ~100 s at 0.5 FPS (SwiftShader) and starved the guided prompts' 90 s wait.
+        if (liveAt === null) liveAt = S.now;
+        if (S.now - liveAt >= CONTROLS_LIVE_MS) {
           finish();
           return;
         }
@@ -177,7 +179,7 @@ export function createControlsCard(hud) {
     },
     reset() {
       shown = false;
-      liveMs = 0;
+      liveAt = null;
       done = false;
       count = null;
       keysDirty = true;

@@ -2973,6 +2973,51 @@ test('A8: the card stands through the first CONTROLS_LIVE_MS of live play, movin
   }
 });
 
+// CI triage run 50242289932: the loop caps a frame's dt at 0.1 s, so counting summed dt needed 50 live
+// frames, ~100 s of wall time with the card up at 0.5 FPS (SwiftShader), starving prompt 1's 90 s wait.
+// The window is wall clock: a few slow frames that span 5 s put the card away.
+test('A8: the card\'s live window is wall clock, not capped frame dt (low FPS)', opts, () => {
+  globalThis.localStorage = fakeStorage();
+  try {
+    const h = harness();
+    h.env.appState = 'preround';
+    h.game.phase = PHASE.PREROUND;
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'));
+    /** A slow frame: 2 s of wall clock, the loop's capped 0.1 s of dt. */
+    const slow = (n) => {
+      for (let i = 0; i < n; i++) {
+        h.ctx.debug.frame.now += 2000;
+        h.hud.update(0.1, h.ctx.debug.frame);
+      }
+    };
+    slow(5); // 10 s of pre-round: the window has not started
+    assert.ok(h.has('hud-intro', 'is-on'), 'the pre-round does not eat the live window');
+    h.game.phase = PHASE.LIVE;
+    h.env.appState = 'live';
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'), 'live: up');
+    slow(2); // 4 s of live play
+    assert.ok(h.has('hud-intro', 'is-on'), 'under 5 s of live play: still up');
+    slow(1); // 6 s
+    assert.ok(!h.has('hud-intro', 'is-on'), '5 s of wall clock at 0.5 FPS: away (summed dt is 0.3 s)');
+    // The next match re-arms the window (reset clears the stamp).
+    h.game.phase = PHASE.PREROUND;
+    h.env.appState = 'preround';
+    h.hud.onMatchStart(h.game.match, mapDef);
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'), 'the next match shows it again');
+    h.game.phase = PHASE.LIVE;
+    h.env.appState = 'live';
+    h.frames(1);
+    slow(2);
+    assert.ok(h.has('hud-intro', 'is-on'), 'a fresh window, not the last match\'s');
+    h.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
 test('A8: touch gets the buttons\' icons with their names; a gamepad and autoplay get nothing', opts, () => {
   const storage = fakeStorage();
   globalThis.localStorage = storage;
