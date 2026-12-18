@@ -302,9 +302,9 @@ try {
   // ----------------------------------------------------------- Debrief ---
   await sleep(200);
   check('Debrief: the main button has the focus from the first frame', (await page.evaluate(() => document.activeElement?.classList.contains('sh-post__again'))));
-  // The XP fill lasts at least 600 ms (DEBRIEF.MIN_FILL_MS, rewardTimeline.js) unless skipped (reduced motion / viewer seek finishes at once), and a software page starves the frames: wait for the settle, don't time it.
+  // The XP fill lasts at least 600 ms (DEBRIEF.MIN_FILL_MS, rewardTimeline.js) unless skipped (reduced motion, player skip) or a viewer seek to the end (uiSeek=end; a numeric uiSeek freezes mid-fill), and a software page starves the frames: wait for the settle, don't time it.
   await page.waitForFunction(() => document.querySelector('.sh-post')?.dataset.phase === 'rest', null, { timeout: waitMs(5000), polling: 250 }).catch(() => {});
-  // dataset.phase is the only terminal signal: the read below is the settled-now read, taken immediately after rest (a re-poll shorter than MIN_FILL_MS could not catch a second rest anyway). A fill landing after it flips the phase to 'xp', which the assert below reports in its detail; a rest that was only transient is indistinguishable by design.
+  // dataset.phase is the only terminal signal: the read below is the settled-now read, taken immediately after rest (a re-poll shorter than MIN_FILL_MS could not catch a second rest anyway). A fill landing before the read flips the phase to 'xp' and is reported in the assert's detail; a fill landing after the read is not observed (a transient rest is indistinguishable by design).
   await shot('debrief');
   const debrief = await page.evaluate(() => ({
     outcome: document.querySelector('.sh-post__banner')?.textContent,
