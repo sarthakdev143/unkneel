@@ -445,6 +445,29 @@ async function step(page, n = 1) {
   return last;
 }
 /**
+ * n ticks of the timeline with one render per six, the boot loop's own pattern (openMatch): a blind wait - a
+ * settle, a respawn - reads no per-frame condition, and software WebGL pays about a second a render. The page is
+ * handed the six ticks' time at once, so the sim and the clock keep the same total; the return is the last frame.
+ */
+async function stepBlind(page, n = 1) {
+  const TICKS = 6;
+  let last = null;
+  for (let i = 0; i < n; i += TICKS) {
+    checkRunBound();
+    const k = Math.min(TICKS, n - i);
+    for (let j = 0; j < k; j++) {
+      vt += DT;
+      hold();
+      server.rooms.pump();
+    }
+    await sleep(2);
+    last = await within(SLOW_MS, 'a stepped frame', () => page.evaluate(([dt]) => window.__step(1, dt, false), [DT * k]));
+    // The audio capture's clock is in seconds (the OfflineAudioContext's); DT * k is the chunk's milliseconds.
+    if (audioOn) await within(STEP_MS, 'the clip\'s audio frame', () => page.evaluate(([dt]) => window.__audioAdvance(dt), [(DT * k) / 1000]));
+  }
+  return last;
+}
+/**
  * A beat's screenshot: evidence for the eye, never a verdict (the pixel checks read the GL buffer themselves).
  * Software WebGL (CI) can take a minute to composite a frame: one try of SHOT_MS there (a picture nothing is
  * checked against is not worth the run's time), twice on a GPU; a failure is reported without stopping the run.
@@ -661,7 +684,7 @@ function aimBrain(bot, target, { buttons = BUTTON.FIRE, slot = 0, zone = 'chest'
  * After a death: step until the respawn, keep the beats' screenshots, check the timing and the pixels.
  * @returns {Promise<any>}
  */
-async function followDeath(page, name, { expectKillcam = true, onLead = null, frames = null, maxOff = 30, key = '' } = {}) {
+async function followDeath(page, name, { expectKillcam = true, onLead = null, frames = null, maxOff = 30, key = '', giveUpAt = 0 } = {}) {
   const rec = { name, frames: 0, firstReplay: -1, lastReplay: -1, respawn: -1, labels: [], pixels: null, replayMs: [], ms: [], cut: -1, leadAt: -1, killAt: -1 };
   let t = 0;
   let shotTaken = { death: false, cut: false, mid: false, moment: false, back: false };
@@ -744,6 +767,9 @@ async function followDeath(page, name, { expectKillcam = true, onLead = null, fr
       shotTaken.back = true;
       await shot(page, `${name}-5-back`);
     }
+    // A death no killcam can follow (fall is NO_HAND, replayClip.js): waiting to the respawn is blind, so it ends
+    // once the lead and the warm grace have passed without a replay. The no-replay check below still runs.
+    if (giveUpAt && rec.firstReplay < 0 && t >= giveUpAt) break;
     if (!f.dead && rec.frames > 30) {
       rec.respawn = t;
       break;
@@ -800,9 +826,11 @@ async function followDeath(page, name, { expectKillcam = true, onLead = null, fr
 
 /** Wait (stepping) until the local player is alive, spawned and out of its protection. */
 async function untilAlive(page, me) {
+  // Stepped six ticks per render (stepBlind): the condition is read once a 100 ms chunk, so the respawn is seen up
+  // to five ticks late. Nothing the staged kills read is set on that tick.
   let f = null;
-  for (let i = 0; i < 60 * 8; i++) {
-    f = await step(page);
+  for (let i = 0; i < 60 * 8; i += 6) {
+    f = await stepBlind(page, 6);
     if (!f.dead && me.state.alive && me.state.spawnProt <= 0 && f.mode === 'first') return;
   }
   await shot(page, 'stuck-respawn');
@@ -927,7 +955,7 @@ async function openMatch({ bots = 3, audio = false } = {}) {
   if (audio) await within(STEP_MS, 'unlocking the clip\'s audio', () => page.evaluate(() => window.__unkneel.ctx.debug.exec('audio.unlock')));
   // The probe: what a frame of a replay brought into the world and what it linked (tools/lib/replayprobe.mjs).
   await within(STEP_MS, 'installing the replay probe', () => page.evaluate(PROBE_INSTALL));
-  await step(page, 30);
+  await stepBlind(page, 30);
   return { context, page, room, ...live };
 }
 
@@ -1022,7 +1050,7 @@ async function gunDeath(m, name, { dist = 11, zone = 'chest', health = 45, slot 
   // round taken before they are up carries the hip spread, which misses a man most of the time.
   aimBrain(killer, me, { buttons: BUTTON.ADS, slot });
   // In place for the whole window before the shots.
-  await step(page, 150);
+  await stepBlind(page, 150);
   me.state.health = health;
   me.state.spawnProt = 0;
   killer.state.spawnProt = 0;
@@ -1063,7 +1091,7 @@ async function fragDeath(m, name) {
   if (!at) return fail(`${name}: no spot`);
   place(killer, at);
   aimBrain(killer, me, { buttons: 0 });
-  await step(page, 150);
+  await stepBlind(page, 150);
   me.state.health = 25;
   me.state.spawnProt = 0;
   const s = killer.state;
@@ -1091,7 +1119,8 @@ async function fallDeath(m, name) {
   const s = me.state;
   applyDamage(match, me, 0, 1000, 'fall', ZONE.NONE, s.x, s.y, s.z, s.x, s.y, s.z);
   if (!(await untilDead(page))) return fail(`${name}: no death`);
-  return followDeath(page, name, { expectKillcam: false });
+  // The lead and the warm grace (0.42 s, replayClip.js KILLCAM) plus a margin: no replay can begin after it.
+  return followDeath(page, name, { expectKillcam: false, giveUpAt: 1.0 });
 }
 
 /** A clear spot `dist` m from `from` along spotAt's angle `a`, searched within ±`spread` rad of it. */
@@ -1243,7 +1272,7 @@ async function potmStage(m, name, { film = null } = {}) {
   for (const other of m.bots) if (other !== star && !foes.includes(other)) stillBrain(other);
   await spectate(page, star.__arena.cam);
   if (film) await film.run(page, 1.6);
-  else await step(page, 90);
+  else await stepBlind(page, 90);
   for (const p of [star, ...foes]) p.state.spawnProt = 0;
   for (const f of foes) f.state.health = 60;
   sweepBrain(star, foes);
