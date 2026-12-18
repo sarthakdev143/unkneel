@@ -22,6 +22,8 @@
 //                    on --port, 3151, serving --dist, default dist/)
 //   --review <dir>   where the x3 review file goes
 //   --publish        copy the loop to client/public/art/flyover/<map>.mp4
+//   --slow <n>       software WebGL only (UNKNEEL_GL=swiftshader): scales the frame-spanning waits and
+//                    frame-read timeouts; a GPU, and an explicit --slow, are unchanged. Software defaults to 3.
 //
 // Headless Chrome with the GPU (ANGLE on D3D11); on an HD 4000 a 45 s loop at the defaults takes
 // about 40 minutes. The map's flight is its `b.cinematic` shots (shared/maps/<map>.js): fix a bad
@@ -56,6 +58,13 @@ if (!map || map.startsWith('--')) {
   console.error('usage: node tools/flyover/render.mjs <map> [--lap 45] [--start 0] [--pilot 0.3:5] [--publish] ...');
   process.exit(2);
 }
+// Software WebGL (a GPU-less runner) spends seconds on a frame: the waits on the page and the
+// frame reads scale there only; a GPU keeps these figures as written.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SLOW = Number(flag(argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+/** A frame read back from software WebGL can take minutes; a GPU keeps 30 s, and a failure throws. */
+const FRAME_MS = SOFTWARE ? 240000 * SLOW : 30000;
 
 /** Where each map's loop starts: a strong establishing view (the video always fades in on frame 0). */
 const START = { drydock: 0, sandhaven: 0, railyard: 0, testrange: 0, cordon: 0 };
@@ -129,14 +138,15 @@ await context.addInitScript(() => {
   window.requestAnimationFrame = (fn) => raf((t) => (window.__flyHold ? window.requestAnimationFrame(fn) : fn(t)));
 });
 const page = await context.newPage();
+page.setDefaultTimeout(FRAME_MS);
 page.on('pageerror', (e) => console.error('[page]', e.message));
 page.on('console', (m) => {
   if (m.type() === 'error' || m.type() === 'warning') console.error(`[console.${m.type()}]`, m.text());
 });
-await page.goto(`${origin}/?map=${encodeURIComponent(map)}&quality=${quality}`, { waitUntil: 'load' });
-await page.waitForFunction((id) => window.__unkneel?.app?.getLoadedMapId?.() === id, map, { timeout: 180_000, polling: 250 });
-// Let the shell settle and the world's last uploads land.
-await page.waitForTimeout(1500);
+await page.goto(`${origin}/?map=${encodeURIComponent(map)}&quality=${quality}`, { waitUntil: 'load', timeout: waitMs(120000) });
+await page.waitForFunction((id) => window.__unkneel?.app?.getLoadedMapId?.() === id, map, { timeout: waitMs(180_000), polling: 250 });
+// Let the shell settle and the world's last uploads land (a drawn state, so it scales).
+await page.waitForTimeout(waitMs(1500));
 
 const setup = await page.evaluate(
   ([w, h, s]) => {
