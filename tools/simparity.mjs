@@ -9,6 +9,7 @@
 // The URL is a running client (Vite dev server or the built bundle served by
 // server/index.js). Exit code 0 = identical, 1 = different, 2 = could not run.
 import { flag, parseFlags } from './lib/argv.mjs';
+import { glArgs } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -61,7 +62,7 @@ let agent = '';
 const browser = await chromium.launch({
   executablePath: findChrome(),
   headless: true,
-  args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'],
+  args: ['--no-sandbox', ...glArgs(), '--mute-audio'],
 });
 try {
   const page = await browser.newPage({ viewport: { width: 640, height: 360 } });

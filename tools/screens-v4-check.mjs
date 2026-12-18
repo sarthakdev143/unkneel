@@ -22,6 +22,7 @@ import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { PHASE } from '../shared/constants.js';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { flag } from './lib/argv.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3191));
 if (PORT === 3000 || PORT === 3160) throw new Error('never port 3000 (the live game) nor 3160 (the owner\'s preview)');
@@ -30,7 +31,7 @@ const HEADED = process.argv.includes('--headed');
 const VIDEO = flag(process.argv, 'video', '');
 const SHOTS = flag(process.argv, 'shots', '');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const executablePath = flag(process.argv, 'chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const executablePath = flag(process.argv, 'chrome', chromePath());
 // A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame: the frame-spanning page
 // waits and the capture timeout scale there only (--slow, 3 by default on software; a GPU is unchanged).
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
@@ -55,7 +56,7 @@ const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist')
 const browser = await chromium.launch({
   executablePath,
   headless: !HEADED,
-  args: HEADED ? ['--mute-audio', '--window-size=1366,860'] : ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--mute-audio'],
+  args: HEADED ? ['--mute-audio', '--window-size=1366,860', ...glArgs()] : ['--headless=new', '--mute-audio', ...glArgs()],
 });
 const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
 const page = await context.newPage();

@@ -21,6 +21,7 @@
 // timeout is 240 s; a GPU keeps these figures.
 import { flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +34,6 @@ const arg = (name, def) => flagEq(args, name, def);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', join(root, 'reload-check')));
 mkdirSync(out, { recursive: true });
-const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 // Software WebGL on a CI runner spends seconds on a frame; a GPU keeps these figures. The tool is
 // owner-run and parses no --slow, so scaling keys on UNKNEEL_GL directly (a GPU is unchanged), as
 // knife-check does.
@@ -118,9 +118,9 @@ function encodeList(frames, dir, mp4) {
 
 async function firstPerson() {
   const browser = await chromium.launch({
-    executablePath: CHROME,
+    executablePath: chromePath(),
     headless: true,
-    args: ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
+    args: ['--headless=new', ...glArgs(), '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
   });
   const summary = { dist: distDir, quality, clips: {} };
   try {
@@ -281,9 +281,9 @@ async function firstPerson() {
  */
 async function online(gun, fn) {
   const browser = await chromium.launch({
-    executablePath: CHROME,
+    executablePath: chromePath(),
     headless: false,
-    args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
+    args: [...glArgs(), '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
   });
   const context = await browser.newContext({ viewport: VIEW });
   const page = await context.newPage();

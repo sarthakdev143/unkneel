@@ -40,6 +40,7 @@
 // Never port 3000 (the live game) or 3100 (the owner's preview). One visible window, about a minute.
 import { flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -119,9 +120,9 @@ const { chromium } = require('playwright-core');
 
 const server = await bootToolServer({ port, distDir: distDir });
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  executablePath: chromePath(),
   headless: false,
-  args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
+  args: [...glArgs(), '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
 });
 const VIEW = { width: 1280, height: 720 };
 const summary = { label, dist: distDir, quality, measure, phases: {}, events: {} };
@@ -405,9 +406,9 @@ async function training() {
   const { chromium } = require('playwright-core');
   const server = await bootToolServer({ port, distDir: distDir });
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    executablePath: chromePath(),
     headless: false,
-    args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
+    args: [...glArgs(), '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
   });
   const VIEW = { width: 1280, height: 720 };
   const summary = { mode: 'training', dist: distDir, quality, styles: {} };
@@ -653,9 +654,9 @@ async function promptCheck() {
   };
   let server = await bootToolServer({ port, distDir: distDir });
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    executablePath: chromePath(),
     headless: true,
-    args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1280,720', '--mute-audio'],
+    args: [...glArgs(), '--window-size=1280,720', '--mute-audio'],
   });
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
