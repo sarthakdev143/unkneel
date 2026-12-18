@@ -12,8 +12,13 @@
 //   boot         boot to Home with the menu's backdrop world built
 // Needs a running build (PORT=31xx npm run play; never 3000, the live game) except for session. Its own
 // browser profile: nothing of the player's.
+//
+// --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the boot/state waits and the page's
+// actionability defaults (software defaults to 3; a GPU is unchanged). The measured windows and the
+// pacing sleeps stay raw: they are the measurement.
 import { bootToolServer } from './lib/bootServer.mjs';
-import { flagEq } from './lib/argv.mjs';
+import { flagEq, flag } from './lib/argv.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,11 +41,17 @@ const base = server ? `http://127.0.0.1:${port}` : args.find((a) => /^https?:/.t
 const headed = args.includes('--headed');
 const profiling = args.includes('--profile');
 const map = flagEq(args, 'map', 'drydock');
-const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+/** A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame: the boot/state waits scale there only. */
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const browser = await chromium.launch({ executablePath: CHROME, headless: !headed, args: ['--use-angle=d3d11', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'] });
+const browser = await chromium.launch({ executablePath: chromePath(), headless: !headed, args: [...glArgs(), '--autoplay-policy=no-user-gesture-required'] });
 const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+// Playwright's 30 s actionability/read budget is a GPU figure; a software page answers late.
+page.setDefaultTimeout(waitMs(30000));
+page.setDefaultNavigationTimeout(waitMs(120000));
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.addInitScript(() => {
@@ -72,7 +83,7 @@ await page.addInitScript(() => {
 
 const cdp = await page.context().newCDPSession(page);
 const state = () => page.evaluate(() => window.__unkneel?.ctx?.app?.getState?.());
-const waitState = (list, timeout = 180000) => page.waitForFunction((l) => l.includes(window.__unkneel?.ctx?.app?.getState?.()), list, { timeout, polling: 100 });
+const waitState = (list, timeout = 180000) => page.waitForFunction((l) => l.includes(window.__unkneel?.ctx?.app?.getState?.()), list, { timeout: waitMs(timeout), polling: 100 });
 const mark = (name) => page.evaluate((n) => window.__hitch.mark(n), name);
 const report = [];
 
@@ -171,7 +182,7 @@ async function act(name, fn, span = 3000) {
 async function pickUltra() {
   const t0 = Date.now();
   await page.evaluate(() => window.__unkneel.ctx.settings.set('quality', 'ultra'));
-  await page.waitForFunction(() => window.__unkneel.ctx.engine.getQuality().preset === 'ultra', null, { timeout: 300000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.engine.getQuality().preset === 'ultra', null, { timeout: waitMs(300000), polling: 250 });
   await mark('ultra in force');
   report.push(`  Ultra in force ${((Date.now() - t0) / 1000).toFixed(1)} s after the pick`);
 }
@@ -190,7 +201,7 @@ async function home() {
   await waitState(['menu']);
   await mark('home');
   // The menu's backdrop world builds in the background: measure what comes after it.
-  await page.waitForFunction(() => window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: waitMs(180000), polling: 250 });
   await sleep(4000);
   await window_('home', 60000);
 }
@@ -207,7 +218,7 @@ if (scenario === 'boot') {
     await page.goto(`${base}/?mute=1`);
     await waitState(['menu']);
     await mark('home');
-    await page.waitForFunction(() => window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
+    await page.waitForFunction(() => window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: waitMs(180000), polling: 250 });
     await sleep(4000);
   });
   await window_('home', 60000);
@@ -247,8 +258,8 @@ if (scenario === 'boot') {
 async function session() {
   await page.goto(`${base}/?mute=1&botplay=1`);
   await waitState(['menu']);
-  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000 });
-  await page.waitForFunction(() => window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: waitMs(60000) });
+  await page.waitForFunction(() => window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: waitMs(180000), polling: 250 });
   await sleep(3000);
   await window_('boot to Home (backdrop built)', 1e9, 0);
   await page.evaluate(() => {
