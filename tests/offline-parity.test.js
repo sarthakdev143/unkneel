@@ -18,7 +18,8 @@ import {
 } from '../shared/constants.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { PROPS } from '../shared/props.js';
-import { computeDamage, maxHealth, explosionDamage } from '../shared/ballistics.js';
+import { computeDamage, maxHealth, explosionDamage, shotSeed } from '../shared/ballistics.js';
+import { currentSpread } from '../shared/sim/weaponSim.js';
 import { createKillFacts, decideMedals } from '../shared/medals.js';
 import { eyeHeight, chestHeight } from '../shared/pose.js';
 import { yawFromDir, pitchFromDir } from '../shared/math.js';
@@ -123,9 +124,10 @@ function findLane(match, length) {
   throw new Error(`no open lane of ${length} m on ${match.mapDef.id}`);
 }
 
-test('offline shot parity: static chest hits for server damage; the predicted clip is frozen, the server rewinds', async () => {
-  // Offline static target: the predicted shot is clipped against the live dummy views
-  // (localPlayer.js:76, index.js:238) and applied from those clip records (offline.js:311-334,556).
+test('offline shot parity: static and moving old-tick hits match the server history retrace', async () => {
+  // Offline static target: the predicted shot is clipped against the live dummy views for the
+  // cosmetic tracer (localPlayer.js:76, index.js:238), and the authority retraces it against its
+  // tick history (offline.js resolveShot, mirroring server/combat.js gatherTargets/resolveShot).
   const o = await offline({ dummies: 4, hostile: true });
   const { game, h } = o;
   const enemy = game.getRemotePlayers()[0];
@@ -174,11 +176,55 @@ test('offline shot parity: static chest hits for server damage; the predicted cl
   assert.ok(rHit, 'the server resolves at rewindTime from history (combat.js:84-126,148,174-181,216)');
   assert.equal(rHit.dmg, Math.round(computeDamage(WEAPONS.kr7, 8, ZONE.TORSO, 1)));
 
-  // Offline has no rewind and no retrace: it clips once at prediction time and applies the
-  // frozen clip record by dummy id (tracerClip.js:37-83, localPlayer.js:76, offline.js:311-334).
-  // DIVERGENCE: target moved after clip — offline keeps the clip id/t/zone/mul and the authority
-  // looks the dummy up by id and applies that old record; the online server re-samples the
-  // target's history at rewindTime and retraces the round against that rewound pose.
+  // Offline moving target at an old tick: the recorded tick pose is what the authority rewinds
+  // to, so a round aimed at where the target was still hits after the target moves off that
+  // spot, and matches the server retrace against the same old pose.
+  const mo = await offline({ dummies: 4, hostile: true, moving: true });
+  const mg = mo.game;
+  const oh = mo.h;
+  const mover = mg.getRemotePlayers()[0];
+  mo.run(40);
+  mo.run(30, BUTTON.ADS);
+  const side = mover.x > 0 ? -1 : 1;
+  mg.teleport(mover.x + side * 4, mover.y, mover.z, side * (Math.PI / 2), Math.atan2(1.25 - 1.62, 4));
+  mo.run(1, BUTTON.ADS);
+  const old = { x: mover.x, y: mover.y, z: mover.z, yaw: mover.yaw };
+  const st = mg.getLocalState();
+  const shotYaw = st.yaw;
+  const shotPitch = st.pitch;
+  const shotSpread = currentSpread(st);
+  // Move the dummy off its recorded tick without recording a new frame: the predicted clip
+  // sees the moved view and misses, while the authority rewinds to the old tick and hits it.
+  mover.z += 2.5;
+  mo.run(1, BUTTON.ADS | BUTTON.FIRE);
+  const mfire = oh.last(EV.LOCAL_FIRE);
+  assert.ok(mfire, 'the moving-target shot fired');
+  assert.equal(mfire.pellets[0].hit, HIT_KIND.WORLD, 'the cosmetic clip, taken against the moved view, missed and stopped on the wall');
+  const mhit = oh.last(EV.HIT);
+  assert.ok(mhit, 'offline retraces the shot against the old-tick history');
+  assert.equal(mhit.victimId, mover.id);
+  assert.ok(Math.hypot(mover.x - old.x, mover.z - old.z) > 2, 'the target had moved off the recorded tick');
+  const mstate = mg.getLocalState();
+  const action = {
+    weapon: 'kr7', weaponIndex: WEAPONS.kr7.index, seq: mstate.lastSeq, seed: shotSeed(1, mstate.lastSeq),
+    ox: mfire.ox, oy: mfire.oy, oz: mfire.oz, yaw: shotYaw, pitch: shotPitch, spread: shotSpread,
+    pellets: mfire.pelletCount, burstIndex: 0, subTick: 0,
+  };
+  // Server: the same shot against the target at that old tick pose.
+  const sh2 = live({ humans: 2, settings: { mode: 'ffa' } });
+  const sm2 = sh2.match;
+  const [c2a, c2b] = sh2.clients;
+  const s2 = sh2.player(c2a);
+  const t2 = sh2.player(c2b);
+  place(s2, mstate.x, mstate.y, mstate.z, shotYaw);
+  place(t2, old.x, old.y, old.z, old.yaw);
+  sm2.history.record(sm2.time, sm2.players);
+  const oldEvs = capture(sm2, () => resolveShot(sm2, s2, action, sm2.time));
+  const oldHit = oldEvs.find((e) => e.type === 'hit');
+  assert.ok(oldHit, 'the server retrace hits the target at the same old tick');
+  assert.deepEqual([mhit.damage, mhit.zone], [oldHit.dmg, oldHit.zone], 'offline old-tick retrace equals the server retrace');
+
+  // The predicted clip itself is still a frozen cosmetic record, never the authority's hit list.
   const dy = 1.291 - 1.62;
   const dz = -4;
   const len = Math.hypot(dy, dz);
@@ -193,7 +239,7 @@ test('offline shot parity: static chest hits for server damage; the predicted cl
   assert.deepEqual([clipRes[0].id, clipRes[0].zone], [7, ZONE.TORSO]);
   const pinned = { ...clipRes[0] };
   view.x += 3; // the target moves after the clip was taken
-  assert.deepEqual(clipRes[0], pinned, 'DIVERGENCE: offline clips once and applies the frozen record by id (offline.js:311-334); no retrace and no rewind');
+  assert.deepEqual(clipRes[0], pinned, 'the predicted clip is a one-shot cosmetic record; the authority retraces history instead');
   const reclip = createClipResults();
   const movedShot = { ...clip, pellets: [{ ...clip.pellets[0], hit: HIT_KIND.NONE }] };
   assert.equal(clipShotOnPlayers(movedShot, [view], reclip), 0, 'the moved target is not on the round any more');

@@ -25,7 +25,8 @@ import { computeDamage, explosionDamage, meleeDamage, meleeTarget, spreadDirecti
 import { resetForSpawn, killPlayerState, createPlayerState, heldWeaponId } from '../../../shared/playerState.js';
 import { chestHeight, getEyePos, zoneCenter } from '../../../shared/pose.js';
 import { dirFromAngles } from '../../../shared/math.js';
-import { createRayHit, createMoveResult, createBulletTrace } from '../../../shared/sim/world.js';
+import { createRayHit, createMoveResult, createBulletTrace, traceDamageMul } from '../../../shared/sim/world.js';
+import { rayNearPlayer, rayVsPlayer, createPlayerHit } from '../../../shared/sim/hitboxes.js';
 import { loadMap, defaultMapId } from '../../../shared/maps/index.js';
 
 const LOCAL_ID = 1;
@@ -62,6 +63,22 @@ export function createOfflineAuthority(g) {
   const eye = { x: 0, y: 0, z: 0 };
   const zonePt = { x: 0, y: 0, z: 0 };
   const ray = createRayHit();
+  const hit = createPlayerHit();
+  /**
+   * The dummies' poses as the last tick ended, index-aligned with `dummies`: what the next tick's
+   * shots are retraced against (server/history.js; offline the rewind is "now", no link, so the
+   * sample is the tick's own pose rather than a live view the player never saw).
+   */
+  const poseX = new Float64Array(MAX_PLAYERS);
+  const poseY = new Float64Array(MAX_PLAYERS);
+  const poseZ = new Float64Array(MAX_PLAYERS);
+  const poseYaw = new Float64Array(MAX_PLAYERS);
+  /** The dummies the shot being resolved can hit, at their recorded pose (combat.js gatherTargets). */
+  const targets = new Array(MAX_PLAYERS).fill(null);
+  const tx = new Float64Array(MAX_PLAYERS);
+  const ty = new Float64Array(MAX_PLAYERS);
+  const tz = new Float64Array(MAX_PLAYERS);
+  const tyaw = new Float64Array(MAX_PLAYERS);
   /** Per-shot damage tally: [dummy, damage, best pellet damage, zone, x, y, z]. */
   const tally = [];
   /** The props' hit points (CONTRACT 6.4b), and the ones that have burnt: this authority's own. */
@@ -178,6 +195,7 @@ export function createOfflineAuthority(g) {
       }
       pitPending = true;
     }
+    recordPoses();
     const settings = defaultRoomSettings(mapId);
     const room = { code: 'LOCAL', hostId: LOCAL_ID, phase: 'match', settings, players, maxPlayers: MAX_PLAYERS };
     const match = {
@@ -316,31 +334,40 @@ export function createOfflineAuthority(g) {
   }
 
   // ---------------------------------------------------------------- combat ---
-  /** Sum the pellets of one shot per dummy, then apply once per victim (CONTRACT 6.4). */
-  function resolveShot(shot, clip) {
-    const def = WEAPONS[shot.weapon];
-    tally.length = 0;
-    for (let i = 0; i < shot.pellets && i < clip.length; i++) {
-      const r = clip[i];
-      if (r.id === 0) continue;
-      const d = dummies.find((x) => x.id === r.id);
-      if (!d) continue;
-      const dmg = computeDamage(def, r.t, r.zone, r.mul);
-      let entry = tally.find((e) => e.d === d);
-      if (!entry) {
-        entry = { d, dmg: 0, best: -1, zone: ZONE.NONE, x: 0, y: 0, z: 0 };
-        tally.push(entry);
-      }
-      entry.dmg += dmg;
-      if (dmg > entry.best) {
-        entry.best = dmg;
-        entry.zone = r.zone;
-        entry.x = r.x;
-        entry.y = r.y;
-        entry.z = r.z;
-      }
+  /** Take the dummies' poses as they stand now: the tick's record (and after `placePit`). */
+  function recordPoses() {
+    for (let i = 0; i < dummies.length; i++) {
+      const d = dummies[i];
+      poseX[i] = d.x;
+      poseY[i] = d.y;
+      poseZ[i] = d.z;
+      poseYaw[i] = d.yaw;
     }
-    for (const e of tally) damageDummy(e.d, Math.round(e.dmg), def.id, e.zone, e.x, e.y, e.z, shot.ox, shot.oy, shot.oz);
+  }
+
+  /**
+   * Resolve one trigger pull the way the server does (combat.js resolveShot): the round is traced
+   * against this authority's world and tested against the living enemies at their recorded tick
+   * pose, then the pellets' damage is summed per victim (CONTRACT 6.4). The client's cosmetic clip
+   * (tracerClip.js) is never the hit list: it only stops the tracers.
+   * @param {import('../../../shared/types.js').ShotAction} shot
+   */
+  function resolveShot(shot) {
+    const def = WEAPONS[shot.weapon];
+    if (!def) return;
+    tally.length = 0;
+    // The server's target rule (combat.js gatherTargets): living enemies that can be hurt.
+    let n = 0;
+    for (let i = 0; i < dummies.length; i++) {
+      const d = dummies[i];
+      if (!d.alive || !d.enemy || d.prot > 0) continue;
+      targets[n] = d;
+      tx[n] = poseX[i];
+      ty[n] = poseY[i];
+      tz[n] = poseZ[i];
+      tyaw[n] = poseYaw[i];
+      n++;
+    }
     // The props this shot hit (CONTRACT 6.4b): the same world trace the server does, pellet by pellet,
     // so a car takes here exactly the damage it would take online. The multiplier is the one the bullet
     // carried INTO the prop, not what was left of it.
@@ -358,7 +385,35 @@ export function createOfflineAuthority(g) {
         }
         mul = imp.mul;
       }
+      let bestT = _trace.endT;
+      let best = -1;
+      let zone = ZONE.NONE;
+      for (let k = 0; k < n; k++) {
+        if (!rayNearPlayer(shot.ox, shot.oy, shot.oz, _dir.x, _dir.y, _dir.z, bestT, tx[k], ty[k], tz[k])) continue;
+        if (rayVsPlayer(shot.ox, shot.oy, shot.oz, _dir.x, _dir.y, _dir.z, bestT, tx[k], ty[k], tz[k], 0, hit, tyaw[k]) && hit.t < bestT) {
+          bestT = hit.t;
+          best = k;
+          zone = hit.zone;
+        }
+      }
+      if (best < 0) continue;
+      const dmg = computeDamage(def, bestT, zone, traceDamageMul(_trace, bestT));
+      let entry = tally.find((e) => e.d === targets[best]);
+      if (!entry) {
+        entry = { d: targets[best], dmg: 0, best: -1, zone: ZONE.NONE, x: 0, y: 0, z: 0 };
+        tally.push(entry);
+      }
+      entry.dmg += dmg;
+      if (dmg > entry.best) {
+        entry.best = dmg;
+        entry.zone = zone;
+        entry.x = shot.ox + _dir.x * bestT;
+        entry.y = shot.oy + _dir.y * bestT;
+        entry.z = shot.oz + _dir.z * bestT;
+      }
     }
+    targets.fill(null, 0, n);
+    for (const e of tally) damageDummy(e.d, Math.round(e.dmg), def.id, e.zone, e.x, e.y, e.z, shot.ox, shot.oy, shot.oz);
     for (const [index, amount] of props) damageProp(index, amount);
   }
 
@@ -519,13 +574,15 @@ export function createOfflineAuthority(g) {
       d.y = _placed.y;
       d.z = _placed.z;
     }
+    recordPoses();
   }
 
   // ------------------------------------------------------------------ tick ---
   /**
    * One authoritative tick, right after the local player's predicted step.
    * @param {import('../../../shared/types.js').SimOut} out what that step produced
-   * @param {ReturnType<import('./tracerClip.js').createClipResults>} clip per-pellet player hits of `out.shot`
+   * @param {ReturnType<import('./tracerClip.js').createClipResults>} clip the client's cosmetic
+   *   tracer clip: only what stops the tracers. The hits are retraced (resolveShot), never read here.
    * @param {number} frameNow client ms
    */
   /**
@@ -573,7 +630,7 @@ export function createOfflineAuthority(g) {
         if (drawTo >= 0 && drawTo === s.slot && drawAskSteps <= QUICK_DRAW_ASK_STEPS) drawnAt = time;
         drawTo = -1;
       }
-      if (out.fired) resolveShot(out.shot, clip);
+      if (out.fired) resolveShot(out.shot);
       if (out.meleeStrike) resolveMelee();
       if (out.thrown) {
         const a = out.throwAction;
@@ -627,6 +684,8 @@ export function createOfflineAuthority(g) {
         emit({ type: 'spawn', id: d.id, x: d.x, y: d.y, z: d.z, yaw: d.yaw, w0: weaponIndex(kit.primary), w1: weaponIndex(kit.secondary), tac: equipmentIndex(kit.tactical) });
       }
     }
+    // The tick's poses: what the next tick's shots are retraced against (the server's history record).
+    recordPoses();
   }
 
   return {
