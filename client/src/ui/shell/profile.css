@@ -757,13 +757,6 @@
     width: auto;
     max-width: calc(420 * var(--u));
   }
-  /* BACK's sticky band covers the window's bottom ~48.4 u at rest (box 76.4 u less its 28 u hang): the
-     pages wait a band's height (54 u, the scroller's scroll-padding-bottom) past the 26 u gap, so at
-     907 x 510 the 409.2 u column ends at 437.2 and Career's first figures start at 517.2, under the
-     window, never under BACK. */
-  .sh-prof__pages {
-    margin-top: calc(54 * var(--u));
-  }
   .sh-prof__stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 calc(20 * var(--u));
