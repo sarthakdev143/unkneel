@@ -8,7 +8,9 @@
 //           closes by that click, the pointer is locked again, and the Longbow is in the hands at once
 //           (the server's state and the page's agree; the pick's own work and the long tasks are printed)
 //   fired   the next life: the weapon corner's "[L] CHANGE LOADOUT · 5", then a shot first (the press waits
-//           out the lock's own settle: input.js swallows one within LOCK_SETTLE_MS of the grant): the prompt
+//           out the lock's own settle — input.js swallows one within LOCK_SETTLE_MS of the grant — and for a
+//           zero-button rendered frame, since resetForSpawn's prevButtons mask swallows a press in the spawn's
+//           first cmd; a retry puts another zero-button frame between release and press): the prompt
 //           goes, L does nothing, the Pause's Loadout says "Applies at next spawn", a pick waits (announced
 //           as next spawn), and the life after has it
 //   blend   a re-equip with nothing over the view (the player's UI_SET_LOADOUT): the drawn gun model and
@@ -278,6 +280,35 @@ try {
     await sleep(waitMs(LOCK_SETTLE_MS) + 50);
     return s.locked && s.mode === 'game';
   }
+  /** Server ms left of the spawn swap window (the authoritative clock, server/matchPlayers.js). */
+  const swapLeftMs = () => (human.swapUntil > 0 ? Math.max(0, Math.ceil(human.swapUntil - match.time)) : 0);
+  /**
+   * Wait for the next rendered frame with no fire held and return its period in ms (0 when none landed
+   * inside `ms`). resetForSpawn leaves prevButtons = BUTTON_MASK, so a cmd carrying FIRE is swallowed with
+   * FIRE recorded as held, never a fresh edge; a zero-button frame's cmd clears it.
+   */
+  async function waitZeroFrame(ms) {
+    const read = () => page.evaluate(() => {
+      const f = window.__unkneel.ctx.debug.frame;
+      return { n: f.frame, now: f.now };
+    });
+    const a = await read();
+    const ok = await waitPage((n) => window.__unkneel.ctx.debug.frame.frame > n, Math.round(ms), a.n).catch(() => false);
+    if (!ok) return 0;
+    const b = await read();
+    return Math.max(1, Math.round((b.now - a.now) / Math.max(1, b.n - a.n)));
+  }
+  /**
+   * A zero-button rendered frame whose cmd the server has taken (prevButtons back to 0), or 0 when none
+   * landed before the swap window's remaining time ran short. The frame wait is scaled on software and
+   * bounded by the window's own remaining ms, so a starved run aborts to the existing FAIL detail.
+   */
+  async function zeroButtonsFrame() {
+    const frameMs = await waitZeroFrame(Math.min(waitMs(3000), Math.max(1, swapLeftMs())));
+    if (!frameMs) return 0;
+    const clean = await waitFor(() => human.state.prevButtons === 0, Math.min(waitMs(1000), Math.max(0, swapLeftMs())), 10);
+    return clean ? frameMs : 0;
+  }
   /** A key pressed as a player does it: the page in front (another window on this desktop may have the focus). */
   const key = async (code) => {
     await page.bringToFront();
@@ -387,20 +418,31 @@ try {
   await takePointer();
   const shotsBefore = human.shots;
   if (headlessOverride) {
-    await page.evaluate((b) => (window.__hl.ov.buttons = b), BUTTON.FIRE);
-    await waitFor(() => human.shots > shotsBefore, waitMs(2000), 20);
+    // The override's buttons=0 must be sampled by a rendered frame before FIRE, or the spawn's first cmd
+    // carries FIRE into prevButtons = BUTTON_MASK and never registers as an edge.
     await page.evaluate(() => (window.__hl.ov.buttons = 0));
+    const frameMs = await zeroButtonsFrame();
+    if (frameMs && swapLeftMs() > frameMs) {
+      await page.evaluate((b) => (window.__hl.ov.buttons = b), BUTTON.FIRE);
+      await waitFor(() => human.shots > shotsBefore, Math.min(Math.max(waitMs(2000), 2 * frameMs), Math.max(20, swapLeftMs() - frameMs)), 20);
+      await page.evaluate(() => (window.__hl.ov.buttons = 0));
+    }
   } else {
     // takePointer's click is the lock's grant, and input.js swallows every press within LOCK_SETTLE_MS of
-    // it: a press made the moment the lock lands is the click that took the mouse, never a shot, and the
-    // wait for the shot then burns the window. Settle first, then press afresh until the server counts it
-    // (a press the settle still swallowed is retried), inside the window's own budget.
+    // it: a press made the moment the lock lands is the click that took the mouse, never a shot. Settle
+    // first, then press only after a zero-button frame (resetForSpawn's prevButtons mask swallows a press
+    // in the spawn's first cmd, and a retry with no rendered release frame keeps sending FIRE held) until
+    // the server counts the shot, inside what is left of the swap window and its measured frame period.
     await settleLock();
-    const end = Date.now() + waitMs(2000);
-    while (human.shots === shotsBefore && Date.now() < end) {
+    let frameMs = await zeroButtonsFrame();
+    while (frameMs && human.shots === shotsBefore && swapLeftMs() > frameMs) {
       await page.mouse.down();
-      await waitFor(() => human.shots > shotsBefore, Math.max(100, Math.min(waitMs(500), end - Date.now())), 20);
+      const waitShot = Math.min(Math.max(waitMs(500), 2 * frameMs), Math.max(20, swapLeftMs() - frameMs));
+      await waitFor(() => human.shots > shotsBefore, waitShot, 20);
       await page.mouse.up();
+      if (human.shots > shotsBefore) break;
+      if (swapLeftMs() <= frameMs) break;
+      frameMs = await zeroButtonsFrame();
     }
   }
   await sleep(250);
