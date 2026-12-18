@@ -63,9 +63,14 @@ const DEAD_MS = 20000;
 // A prompt rests after MAX_SHOW seconds on screen (guideSteps, wall clock, frame-quantized): the bound
 // for waiting out a prompt the match's cap still owes, or one still up at the respawn.
 const REST_MS = MAX_SHOW * 1000 + GONE_MS;
-// ms between keep-alive pulses: far under the 120 s idle kick, and longer than a frame even on a
-// software renderer, so each pulse is seen as its own buttons change.
+// ms between keep-alive pulses: far under the 120 s idle kick. Each pulse holds its input (SPRINT,
+// or ShiftLeft for a locked real window) until the page has rendered and sampled a frame since the
+// hold began (debug.frame.frame advances; bounded, then cleared anyway), so a frame slower than the
+// old fixed sleep still sees it, and the next frame sees it released: its own buttons change.
 const KEEPALIVE_MS = 4000;
+// How long a pulse waits for that rendered frame: a software frame can take seconds (scaled with
+// --slow); on timeout the pulse is cleared anyway rather than hanging the wait loop.
+const PULSE_FRAME_MS = SOFTWARE ? 10000 * SLOW : 3000;
 // A software WebGL runner can spend seconds on one frame under load; a picture is not a game assertion.
 // Scaled with --slow like the frame-quantized waits (720 s at --slow 3); GPU unchanged.
 const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
@@ -159,20 +164,38 @@ try {
    * lean, frag or scoreboard). Only called from the wait loops, never while an action's own input is
    * held.
    */
+  /** Waits (bounded, never throws) for a rendered frame after frame counter `base`: debug.frame.frame
+   * increments in beginFrame and input.update samples the devices later in the same runFrame. */
+  const waitFrameAfter = (base) =>
+    page.waitForFunction((n) => (window.__unkneel?.ctx?.debug?.frame?.frame ?? 0) > n, base, { timeout: PULSE_FRAME_MS, polling: 100 }).catch(() => {});
   const keepAlive = async () => {
     if (Date.now() - keptAt < KEEPALIVE_MS) return;
     keptAt = Date.now();
     // A real window with the pointer lock takes a real key; anything else drives the buttons the way
-    // the steps' own fallback does.
+    // the steps' own fallback does. Both hold until a rendered frame has sampled them, so an 80 ms
+    // pulse cannot fall between slow (software, sub-1 FPS) frames.
     const real = await page.evaluate(() => !!document.pointerLockElement).catch(() => false);
     if (real) {
       await page.keyboard.down('ShiftLeft').catch(() => {});
-      await sleep(60);
-      await page.keyboard.up('ShiftLeft').catch(() => {});
+      try {
+        const base = await page.evaluate(() => window.__unkneel?.ctx?.debug?.frame?.frame ?? null).catch(() => null);
+        if (base !== null) await waitFrameAfter(base);
+      } finally {
+        await page.keyboard.up('ShiftLeft').catch(() => {});
+      }
     } else {
-      await page.evaluate((b) => window.__unkneel.ctx.input.setOverride(() => ({ buttons: b, dx: 0, dy: 0, slot: -1 })), BUTTON.SPRINT);
-      await sleep(80);
-      await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
+      // The override and its baseline frame counter are set in one page task so no frame can slip
+      // between them; the wait then guarantees at least one whole rendered frame sampled the hold.
+      const base = await page.evaluate((b) => {
+        const ctx = window.__unkneel.ctx;
+        ctx.input.setOverride(() => ({ buttons: b, dx: 0, dy: 0, slot: -1 }));
+        return ctx.debug?.frame?.frame ?? null;
+      }, BUTTON.SPRINT).catch(() => null);
+      try {
+        if (base !== null) await waitFrameAfter(base);
+      } finally {
+        await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null)).catch(() => {});
+      }
     }
   };
   // The prompt matching `re`, once it is current. Aborts early when the match is gone (sent Home, or
