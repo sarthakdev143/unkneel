@@ -4,6 +4,7 @@
 //
 //   node tools/fpshots.mjs --url=http://127.0.0.1:3300 [--out=.shots/fp] [--map=testrange] [--quality=high]
 import { parseFlags } from './lib/argv.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
 import { existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -17,13 +18,19 @@ const QUALITY = String(flags.quality || 'high');
 const ONLY = flags.only ? String(flags.only).split(',') : null;
 mkdirSync(OUT, { recursive: true });
 
-function findChrome() {
+// playwright-core bundles no browser, and Linux has no platform default in chromePath: discover the
+// Playwright cache, then the distro's (same list as tools/simparity.mjs).
+function findLinuxChrome() {
   const root = join(homedir(), '.cache', 'ms-playwright');
-  for (const d of readdirSync(root).filter((x) => /^chromium-\d+$/.test(x)).sort().reverse()) {
-    const p = join(root, d, 'chrome-linux64/chrome');
+  if (existsSync(root)) {
+    for (const d of readdirSync(root).filter((x) => /^chromium-\d+$/.test(x)).sort().reverse()) {
+      const p = join(root, d, 'chrome-linux64/chrome');
+      if (existsSync(p)) return p;
+    }
+  }
+  for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome']) {
     if (existsSync(p)) return p;
   }
-  throw new Error('No Chromium found');
 }
 const B = { FIRE: 128, ADS: 256, RELOAD: 512, MELEE: 1024, LETHAL: 2048 };
 const PAIRS = [['kr7', 'p9'], ['warden', 'judge'], ['vesper', 'p9'], ['hammer', 'judge'], ['longbow', 'p9'], ['bulwark', 'judge']];
@@ -34,8 +41,19 @@ const PAIRS = [['kr7', 'p9'], ['warden', 'judge'], ['vesper', 'p9'], ['hammer', 
 // fixed waitForTimeout pacing dwells (500-4000 ms) and snap()'s screenshot, which passes no timeout
 // and so takes Playwright's own 30 s default.
 
+const executablePath = chromePath(
+  process.env.CHROME_BIN && existsSync(process.env.CHROME_BIN)
+    ? process.env.CHROME_BIN
+    : process.platform === 'win32'
+      ? undefined
+      : findLinuxChrome(),
+);
+if (!executablePath) {
+  console.error('fpshots: no Chrome found; set CHROME (or CHROME_BIN)');
+  process.exit(2);
+}
 const browser = await chromium.launch({
-  executablePath: findChrome(), headless: true,
+  executablePath, headless: true,
   args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
 });
