@@ -69,7 +69,8 @@ const REST_MS = MAX_SHOW * 1000 + GONE_MS;
 // old fixed sleep still sees it, and the next frame sees it released: its own buttons change.
 const KEEPALIVE_MS = 4000;
 // How long a pulse waits for that rendered frame: a software frame can take seconds (scaled with
-// --slow); on timeout the pulse is cleared anyway rather than hanging the wait loop.
+// --slow); on timeout the pulse is cleared anyway rather than hanging the wait loop, so a wedged
+// page gets no pulse that cycle and the kick proceeds.
 const PULSE_FRAME_MS = SOFTWARE ? 10000 * SLOW : 3000;
 // A software WebGL runner can spend seconds on one frame under load; a picture is not a game assertion.
 // Scaled with --slow like the frame-quantized waits (720 s at --slow 3); GPU unchanged.
@@ -154,6 +155,10 @@ try {
     if (g?.on && !g.done && g.text && !shown.includes(g.text)) shown.push(g.text);
   };
   let keptAt = 0;
+  /** Waits (bounded, never throws) for a rendered frame after frame counter `base`: debug.frame.frame
+   * increments in beginFrame and input.update samples the devices later in the same runFrame. */
+  const waitFrameAfter = (base) =>
+    page.waitForFunction((n) => (window.__unkneel?.ctx?.debug?.frame?.frame ?? 0) > n, base, { timeout: PULSE_FRAME_MS, polling: 100 }).catch(() => {});
   /**
    * Holds the server's idle clock off during a wait (matchFlow IDLE_KICK_MS 120 s; a guided wait is
    * that long with --slow 3, and an idle player in a live match is also what bots kill). The server
@@ -164,10 +169,6 @@ try {
    * lean, frag or scoreboard). Only called from the wait loops, never while an action's own input is
    * held.
    */
-  /** Waits (bounded, never throws) for a rendered frame after frame counter `base`: debug.frame.frame
-   * increments in beginFrame and input.update samples the devices later in the same runFrame. */
-  const waitFrameAfter = (base) =>
-    page.waitForFunction((n) => (window.__unkneel?.ctx?.debug?.frame?.frame ?? 0) > n, base, { timeout: PULSE_FRAME_MS, polling: 100 }).catch(() => {});
   const keepAlive = async () => {
     if (Date.now() - keptAt < KEEPALIVE_MS) return;
     keptAt = Date.now();
