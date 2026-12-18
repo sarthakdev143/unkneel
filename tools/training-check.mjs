@@ -8,7 +8,7 @@
 // Works on any build: an older one reloads the page into Training (`?offline=1...`) and back; the
 // quality is the saved setting (low by default), since that reload drops the page's query.
 //
-//   npx vite build && node tools/training-check.mjs [--port 3185] [--dist dist] [--loops 7] [--quality low]
+//   npx vite build && node tools/training-check.mjs [--port 3185] [--dist dist] [--loops 8] [--quality low]
 //       [--shots <dir>] [--json out.json] [--no-training | --no-match] [--headed] [--slow 3]
 //
 // --no-training leaves Training out of the loop (Home -> PLAY -> match -> Home): the memory a page grows
@@ -33,7 +33,7 @@ const PORT = Number(arg('port', 3185));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = resolve(ROOT, arg('dist', 'dist'));
-const LOOPS = Number(arg('loops', 7));
+const LOOPS = Number(arg('loops', 8));
 const QUALITY = arg('quality', 'low');
 const SHOTS = arg('shots', '');
 const JSON_OUT = arg('json', '');
@@ -332,11 +332,12 @@ try {
     await shot(tag('home-end'));
     summary.loops.push(L);
   }
-  // Does it level off? The last loop against one on the same world (the match map turns with the server's
-  // rotation: Drydock, Sandhaven, Railyard) from the run's second half, past the caches' warm-up (7 loops: 4
-  // and 7; 60 --no-match loops: 30 and 60), else the earliest such after the first, else the first. The heap
-  // may still creep by V8's compiled code (functions optimised as they run): a per-loop slope under
-  // HEAP_SLOPE_MB passes; geometries and textures within two, listeners and the DOM flat.
+  // Does it level off? The last loop against one on the same world from the run's second half, past the
+  // caches' warm-up (8 loops over 7 selectable maps: Quick Play's shuffle bag deals without replacement, so
+  // loop 8 repeats one of loops 1-7 -> the pair is guaranteed; 60 --no-match loops: 30 and 60), else the
+  // earliest such after the first, else the first. The heap may still creep by V8's compiled code (functions
+  // optimised as they run): a per-loop slope under HEAP_SLOPE_MB passes; geometries and textures within two,
+  // listeners and the DOM flat.
   const HEAP_SLOPE_MB = 0.2;
   const n = summary.loops.length;
   const lastLoop = summary.loops[n - 1];
