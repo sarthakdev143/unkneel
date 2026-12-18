@@ -5,11 +5,10 @@
 // panel is shown; a key it consumes never reaches core/input.
 
 import { focusables, focusEl } from './dom.js';
-import { closeOpenSelect } from './controls.js';
 
 const ARROWS = { ArrowUp: [-1, 'v'], ArrowDown: [1, 'v'], ArrowLeft: [-1, 'h'], ArrowRight: [1, 'h'] };
 /** Controls that use Left / Right themselves. */
-const OWN_HORIZONTAL = '[role="radiogroup"], [role="tablist"], .bl-stepper, .bl-cycler';
+const OWN_HORIZONTAL = '[role="radiogroup"], [role="tablist"], .bl-cycler';
 
 function isEditable(el) {
   const tag = el.tagName;
@@ -54,7 +53,6 @@ export function createKeys(opts) {
   const inRoots = (el) => opts.roots.some((root) => root.contains(el));
 
   function trapTab(e, area) {
-    closeOpenSelect();
     const list = focusables(area);
     if (list.length === 0) {
       e.preventDefault();
@@ -85,7 +83,6 @@ export function createKeys(opts) {
       }
       return;
     }
-    if (el.closest('.bl-select.is-open')) return;
     if (axis === 'h') {
       // Carets, sliders and the composite controls keep Left / Right for themselves.
       if (el.tagName === 'INPUT' && (el.type === 'text' || el.type === 'range')) return;
@@ -116,7 +113,7 @@ export function createKeys(opts) {
     // A text field of another layer (the HUD chat) keeps its own keys.
     if (!mine && target && isEditable(target)) return;
     if (e.key === 'Escape') {
-      if (closeOpenSelect() || opts.onEscape(e)) consume(e);
+      if (opts.onEscape(e)) consume(e);
       return;
     }
     const area = opts.scope();

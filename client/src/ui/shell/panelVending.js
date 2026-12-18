@@ -6,7 +6,7 @@
 
 import './vending.css';
 import { EV } from '../../../../shared/events.js';
-import { VENDING_CATALOG, VENDING_MACHINES, PERK_BIT } from '../../../../shared/constants.js';
+import { VENDING_CATALOG, VENDING_MACHINES } from '../../../../shared/constants.js';
 import { WEAPONS } from '../../../../shared/weapons.js';
 import { h, setText, setClass } from './dom.js';
 import { dialog } from './frame.js';
@@ -14,7 +14,7 @@ import { button } from './controls.js';
 import { armClick } from './menuNav.js';
 
 export const HINT_RANGE_M = 3.2;
-export const CLOSE_RANGE_M = 4.0;
+const CLOSE_RANGE_M = 4.0;
 
 export const REFUSAL_TEXT = Object.freeze({
   funds: 'Not enough Scrap.',
@@ -215,6 +215,3 @@ export function createVendingPanel(ctx, shell) {
     dispose: offResult,
   };
 }
-
-// PERK_BIT is re-exported context for callers/tests that join owned rows to the live perks.
-export { PERK_BIT };

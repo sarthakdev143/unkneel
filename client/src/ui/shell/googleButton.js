@@ -7,8 +7,8 @@ import { h } from './dom.js';
 
 const GSI_URL = 'https://accounts.google.com/gsi/client';
 const LOAD_TIMEOUT_MS = 6000;
-export const NOT_SET_UP = 'Sign-in is not set up on this server';
-export const LOAD_FAILED = 'Google sign-in could not load. Allow accounts.google.com and reload.';
+const NOT_SET_UP = 'Sign-in is not set up on this server';
+const LOAD_FAILED = 'Google sign-in could not load. Allow accounts.google.com and reload.';
 
 let loading = null;
 let initializedFor = '';

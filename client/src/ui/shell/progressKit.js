@@ -20,9 +20,6 @@ function svg(tag, attrs) {
   return el;
 }
 
-/** `#rrggbb` for a 0xRRGGBB tint. */
-export const hexColor = (tint) => `#${(tint >>> 0).toString(16).padStart(6, '0').slice(-6)}`;
-
 // ---------------------------------------------------------------- badge ---
 
 /** The level badge: a hexagon whose frame shows the tier (every 10 levels), the level inside. */
@@ -52,7 +49,7 @@ export function levelBadge() {
 // --------------------------------------------------------------- xp bar ---
 
 /** The XP bar: one fill scaled on X (transform only). */
-export function xpBar(cls = '') {
+function xpBar(cls = '') {
   const fill = h('i.sh-xpbar__fill');
   const el = h(`span.sh-xpbar${cls ? `.${cls}` : ''}`, { role: 'presentation' }, [fill]);
   let shown = -1;
@@ -262,35 +259,6 @@ export function unlockTile(opts = {}) {
       setText(note, opts.status ? (state === 'equipped' ? 'Equipped' : state === 'held' ? 'Held' : 'New') : unlockNote(state, unlock.level, config));
       if (opts.button && opts.focusable) el.setAttribute('aria-disabled', String(state === 'locked' || state === 'held'));
       else if (opts.button) el.disabled = state === 'locked' || state === 'held';
-    },
-  };
-}
-
-/**
- * The next unlock and how far it is (B6): "NEXT [thumb] Crimson finish  3,400 XP", the real item's
- * picture. Fed `nextUnlock(xp)` from model.js (server XP, shared table); null hides it.
- * @param {string} [cls]
- */
-export function nextChip(cls = '') {
-  const thumb = h('span.sh-next__thumb', { 'aria-hidden': 'true' });
-  const label = h('span.sh-next__label');
-  const xp = h('span.sh-next__xp.sh-num');
-  const el = h(`div.sh-next${cls ? `.${cls}` : ''}`, null, [h('span.sh-next__kicker', { text: 'Next' }), thumb, label, xp]);
-  let id = '';
-  return {
-    el,
-    /** @param {{unlock: any, label: string, level: number, xp: number}|null} next */
-    update(next) {
-      setClass(el, 'is-hidden', !next);
-      if (!next) return;
-      if (next.unlock.id !== id) {
-        id = next.unlock.id;
-        thumb.replaceChildren(thumbFor(next.unlock));
-        setText(label, next.label);
-        el.dataset.kind = next.unlock.kind;
-      }
-      setText(xp, `${formatXp(next.xp)} XP`);
-      el.title = `${next.label}: unlocks at level ${next.level}, ${formatXp(next.xp)} XP to go`;
     },
   };
 }

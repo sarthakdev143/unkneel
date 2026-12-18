@@ -130,6 +130,3 @@ export function focusEl(el) {
     // A detached or hidden element cannot take focus; nothing to do.
   }
 }
-
-/** Two digits, for index labels and clocks. */
-export const pad2 = (n) => (n < 10 ? `0${n}` : String(n));

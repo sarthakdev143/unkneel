@@ -77,7 +77,7 @@ const signed = (n, unit) => (n > 0 ? `+${n}${unit}` : n < 0 ? `${MINUS}${-n}${un
  * rounds a shot (shared/ballistics.js computeDamage; it falls off past rangeNear, DETAILS' Falloff).
  * @param {import('../../../../shared/types.js').WeaponDef} def
  */
-export function hitDamage(def) {
+function hitDamage(def) {
   return { body: Math.round(computeDamage(def, 0, ZONE.TORSO, 1)), head: Math.round(computeDamage(def, 0, ZONE.HEAD, 1)) };
 }
 const pct = (def) => Math.round(def.mobility * 100);

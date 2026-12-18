@@ -150,5 +150,3 @@ export function weaponGlyph(id, cls = 'sh-glyph') {
   svg.append(path);
   return svg;
 }
-
-export const GLYPH_IDS = Object.freeze(Object.keys(SHAPES));
