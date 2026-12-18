@@ -9,13 +9,14 @@
 // quality is the saved setting (low by default), since that reload drops the page's query.
 //
 //   npx vite build && node tools/training-check.mjs [--port 3185] [--dist dist] [--loops 7] [--quality low]
-//       [--shots <dir>] [--json out.json] [--no-training | --no-match] [--headed]
+//       [--shots <dir>] [--json out.json] [--no-training | --no-match] [--headed] [--slow 3]
 //
 // --no-training leaves Training out of the loop (Home -> PLAY -> match -> Home): the memory a page grows
 // by without it. --no-match leaves the match out (Home -> Training -> Home): every loop on the same
 // world, so any growth is Training's own. Exits 1 on any failed check. Waits while anyone plays on :3000.
 import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
 import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -44,6 +45,14 @@ const SNAP_AT = String(arg('snap-at', '')).split(',').filter(Boolean).map(Number
 const HEADED = flag('headed');
 const VIEW = { width: 1280, height: 720 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on one frame: the waits on the page's
+// drawn state and the captures scale there (--slow N, software 3; a GPU is unchanged). The sleeps below are
+// dwells (wall time the game needs: a shot landing, a shell settling, the GC), not waits on a drawn frame: raw.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SLOW = Number(arg('slow', SOFTWARE ? 3 : 1)) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+// A capture waits on a composited frame, which software WebGL can spend minutes on (240 s, as sibling tools).
+const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 const results = [];
@@ -68,10 +77,10 @@ for (let waited = 0; liveBusy(); waited++) {
 
 const server = await bootToolServer({ port: PORT, distDir: DIST });
 const browser = await chromium.launch({
-  executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  executablePath: chromePath(),
   headless: !HEADED,
   args: [
-    ...(HEADED ? [] : ['--headless=new']), '--use-angle=d3d11', '--enable-gpu', '--mute-audio', '--enable-precise-memory-info',
+    ...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', '--enable-precise-memory-info',
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
   ],
 });
@@ -111,7 +120,16 @@ await page.addInitScript(
   [QUALITY],
 );
 
-const shot = async (name) => SHOTS && page.screenshot({ path: resolve(SHOTS, `${name}.jpg`), type: 'jpeg', quality: 70 });
+const shotErrors = [];
+/** Evidence, never a verdict: a capture that times out (a software frame can take minutes) is recorded, not thrown. */
+const shot = async (name) => {
+  if (!SHOTS) return;
+  const err = await page.screenshot({ path: resolve(SHOTS, `${name}.jpg`), type: 'jpeg', quality: 70, timeout: SHOT_MS })
+    .then(() => '', (e) => String((e && e.message) || e).slice(0, 120));
+  if (!err) return;
+  shotErrors.push(`${name}: ${err}`);
+  console.log(`INFO screenshot ${name} failed: ${err}`);
+};
 /** page.evaluate that survives a document on its way (an older build reloads into and out of Training). */
 async function evalSafe(fn, a) {
   for (let i = 0; ; i++) {
@@ -123,7 +141,7 @@ async function evalSafe(fn, a) {
     }
   }
 }
-async function until(fn, a, timeout = 120000, what = 'condition') {
+async function until(fn, a, timeout = waitMs(120000), what = 'condition') {
   const end = Date.now() + timeout;
   for (;;) {
     const v = await evalSafe(fn, a).catch(() => null);
@@ -133,7 +151,7 @@ async function until(fn, a, timeout = 120000, what = 'condition') {
   }
 }
 const state = () => evalSafe(() => window.__unkneel?.ctx?.app?.getState?.() || '');
-const homeReady = () => until(() => window.__tc?.home || 0, null, 180000, 'Home interactive');
+const homeReady = () => until(() => window.__tc?.home || 0, null, waitMs(180000), 'Home interactive');
 
 /** Press a control in one turn and re-arm the stopwatch: returns the press's wall time. */
 const press = (selector, arm) =>
@@ -147,12 +165,12 @@ const press = (selector, arm) =>
 
 async function openPause() {
   await evalSafe(() => window.__unkneel.ctx.shell.openPanel('pause'));
-  await until(() => !!document.querySelector('.sh-pause__item--leave') && document.querySelector('.sh-pause__item--leave').offsetParent !== null, null, 10000, 'the pause');
+  await until(() => !!document.querySelector('.sh-pause__item--leave') && document.querySelector('.sh-pause__item--leave').offsetParent !== null, null, waitMs(10000), 'the pause');
 }
 /** LEAVE then the confirm's LEAVE; returns the wall time of the second press (the leave itself). */
 async function leaveFromPause() {
   await evalSafe(() => document.querySelector('.sh-pause__item--leave').click());
-  await until(() => !!document.querySelector('[data-id="leave-yes"]') && !document.querySelector('[data-id="leave-yes"]').closest('[hidden]'), null, 5000, 'the confirm');
+  await until(() => !!document.querySelector('[data-id="leave-yes"]') && !document.querySelector('[data-id="leave-yes"]').closest('[hidden]'), null, waitMs(5000), 'the confirm');
   return press('[data-id="leave-yes"]', 'home');
 }
 
@@ -241,7 +259,7 @@ async function sample() {
 }
 
 try {
-  await page.goto(`http://127.0.0.1:${PORT}/`);
+  await page.goto(`http://127.0.0.1:${PORT}/`, { timeout: waitMs(120000) });
   await homeReady();
   await sleep(1500);
   await shot('00-home');
@@ -254,7 +272,7 @@ try {
     if (TRAINING) {
       // ------------------------------------------------------------ Training ---
       const t0 = await press('[data-id="training"]', 'live');
-      const t1 = await until(() => window.__tc?.live || 0, null, 120000, 'the range live');
+      const t1 = await until(() => window.__tc?.live || 0, null, waitMs(120000), 'the range live');
       L.openMs = t1 - t0;
       await shot(tag('range'));
       const url = await evalSafe(() => location.pathname + location.search);
@@ -279,7 +297,7 @@ try {
       const r0 = await leaveFromPause();
       const r1 = await homeReady();
       L.returnMs = r1 - r0;
-      const fly = await until(() => window.__tc?.flyover || 0, null, 15000, 'the flyover').catch(() => 0);
+      const fly = await until(() => window.__tc?.flyover || 0, null, waitMs(15000), 'the flyover').catch(() => 0);
       L.flyoverMs = fly ? fly - r0 : null;
       const back = await evalSafe(() => ({ url: location.pathname + location.search, state: window.__unkneel.ctx.app.getState() }));
       check(`loop ${loop}: LEAVE TRAINING is Home again (${L.returnMs} ms; flyover at ${L.flyoverMs} ms)`, back.state === 'menu', JSON.stringify(back));
@@ -296,7 +314,7 @@ try {
       continue;
     }
     const m0 = await press('[data-id="play"]', 'live');
-    await until(() => window.__unkneel?.ready && ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, 120000, 'the match');
+    await until(() => window.__unkneel?.ready && ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, waitMs(120000), 'the match');
     L.playMs = Date.now() - m0;
     await sleep(2500);
     const inMatch = await evalSafe(() => ({ room: window.__unkneel.ctx.game.getRoom()?.code || '', session: window.__unkneel.ctx.session?.kind || 'n/a', tally: !document.querySelector('.hud-practice')?.classList.contains('is-hidden') }));
@@ -342,10 +360,12 @@ try {
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (err) {
   check('the run', false, err?.stack || String(err));
-  await shot('zz-failure').catch(() => {});
+  await shot('zz-failure');
 } finally {
   summary.errors = errors;
+  summary.shotErrors = shotErrors;
   summary.passed = results.every(Boolean);
+  if (shotErrors.length) console.log(`INFO ${shotErrors.length} screenshot(s) failed: ${shotErrors.slice(0, 3).join(' | ')}`);
   if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify(summary, null, 2));
   await browser.close().catch(() => {});
   await server.close().catch(() => {});
