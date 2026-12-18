@@ -128,15 +128,21 @@ try {
   const code = await A.page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code);
   check(/^[A-Z0-9]{5}$/.test(code || ''), `A: lobby with room code ${code}`);
 
-  // Stepper spam: press up to the max and down to 0 as fast as the page takes it; the
-  // server's rate limit must not trip.
-  const bots = A.page.getByRole('group', { name: 'Bots' });
+  // Match setup lives in the lobby column in place of the menu; closed it is display:none, so
+  // its rows are invisible and not in the a11y tree. Open it first: each row is a button whose
+  // aria-label carries the value. A click on a row steps it on (wrapping at the end); the marks
+  // on a focused row step it back, stopping at 0.
+  // Spam up to the max and down to 0 as fast as the page takes it: the server's rate limit must not trip.
+  const rowEnd = async (row, which) => ((await row.locator(`.sh-set__step--${which}`).getAttribute('class')) || '').includes('is-end');
+  const botsRow = A.page.locator('.sh-set[data-key="botCount"]');
+  const timeRow = A.page.locator('.sh-set[data-key="timeLimit"]');
+  await A.page.click('.sh-lobby__setupbtn');
+  await botsRow.waitFor({ timeout: 15000 });
   const botsStart = await A.page.evaluate(() => window.__unkneel.ctx.game.getRoom().settings.botCount);
-  const up = bots.getByRole('button', { name: 'Increase' });
-  const down = bots.getByRole('button', { name: 'Decrease' });
   let presses = 0;
-  while (await up.isEnabled() && presses < 30) { await up.click({ delay: 0 }); presses++; }
-  while (await down.isEnabled() && presses < 60) { await down.click({ delay: 0 }); presses++; }
+  while (presses < 30 && !(await rowEnd(botsRow, 'next'))) { await botsRow.click({ delay: 0 }); presses++; }
+  await botsRow.focus();
+  while (presses < 60 && !(await rowEnd(botsRow, 'prev'))) { await botsRow.locator('.sh-set__step--prev').click({ delay: 0 }); presses++; }
   // The settings round-trip, not a stopwatch: wait for the server's own count to settle at 0.
   await A.page.waitForFunction(() => window.__unkneel.ctx.net.getStatus() === 'open'
     && window.__unkneel.state() === 'lobby'
@@ -148,10 +154,15 @@ try {
   if (MAP) {
     await A.page.evaluate((m) => window.__unkneel.ctx.events.emit('ui:roomsettings', { settings: { mapId: m } }), MAP).catch(() => {});
   }
-  // Shortest time limit through the real control.
-  await A.page.getByRole('radiogroup', { name: 'Time limit' }).getByText('5 min').click().catch(async () => {
-    await A.page.getByText('5 min', { exact: true }).first().click();
-  });
+  // Shortest time limit through the real control: a row click steps it on (10 -> 15 -> 20 -> 5).
+  for (let i = 0; i < 5 && (await timeRow.getAttribute('aria-label')) !== 'Time limit: 5 min'; i++) {
+    await timeRow.click({ delay: 0 });
+  }
+  const timeLabel = await timeRow.getAttribute('aria-label');
+  check(timeLabel === 'Time limit: 5 min', `A: match setup stepped the time limit to ${timeLabel}`);
+  // Back to the room's menu: START only exists outside the setup.
+  await A.page.click('.sh-lobby__done');
+  await A.page.waitForFunction(() => !document.querySelector('.sh-lobby__col.is-setup'), null, { timeout: 15000 });
 
   // ---------------------------------------------------------------- join ---
   const B = await openPlayer('B', `/?room=${code}&${Q}`);
@@ -200,9 +211,15 @@ try {
   check(true, 'A went back to the room from the summary');
 
   // --------------------------------------------------------------- match 2 ---
-  for (let i = 0; i < 4; i++) await bots.getByRole('button', { name: 'Increase' }).click();
-  // Room for a late joiner on this slow machine.
-  await A.page.getByRole('radiogroup', { name: 'Time limit' }).getByText('10 min').click();
+  // Back to setup for match 2: four bots, and the longer clock gives the late joiner time.
+  await A.page.click('.sh-lobby__setupbtn');
+  await botsRow.waitFor({ timeout: 15000 });
+  for (let i = 0; i < 4; i++) await botsRow.click({ delay: 0 });
+  for (let i = 0; i < 5 && (await timeRow.getAttribute('aria-label')) !== 'Time limit: 10 min'; i++) {
+    await timeRow.click({ delay: 0 });
+  }
+  await A.page.click('.sh-lobby__done');
+  await A.page.waitForFunction(() => !document.querySelector('.sh-lobby__col.is-setup'), null, { timeout: 15000 });
   const B2 = await openPlayer('B2', `/?room=${code}&${Q}`);
   await fillCallsign(B2, 'BRAVO', true);
   await B2.page.getByRole('button', { name: /Join room/ }).click();
