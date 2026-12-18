@@ -707,6 +707,69 @@ test('a lost connection shows the disconnected state except in the menu; return 
   assert.equal(h.app.getState(), 'menu');
 });
 
+test('a drop before the match load finished (7.1/7.2): the reconnect holds the overlay for the rebind, whose MATCH_START loads the match again and sends LOADED', async () => {
+  let mapCalls = 0;
+  let releaseFirst = () => {};
+  const h = await harness({
+    mapLoadMaxMs: 1000,
+    loadMap: async (id) => {
+      mapCalls++;
+      // The first load is still waiting on its map module when the socket drops.
+      if (mapCalls === 1) await new Promise((resolve) => (releaseFirst = resolve));
+      return { ...MAP, id };
+    },
+  });
+  let ready = 0;
+  h.ctx.events.on(EV.MATCH_READY, () => ready++);
+  h.state.room = { code: 'ABCDE', phase: 'lobby' };
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+  void h.incoming(4);
+  await settle();
+  assert.equal(h.app.getState(), 'loading', 'the map module is still on its way');
+  h.emit(EV.NET_STATUS, { status: 'closed', attempt: 0, intentional: false });
+  assert.equal(h.app.getState(), 'disconnected');
+  // Auto-reconnect: the seat is held, but no world was ever loaded. No state is guessed from the phase
+  // the match mirrors (LOADING / PREROUND): the overlay holds for the rebind's MATCH_START.
+  h.emit(EV.NET_STATUS, { status: 'open', attempt: 1, intentional: false });
+  assert.equal(h.app.getState(), 'disconnected');
+  // The rebind: roomState + matchStart with the match now LIVE.
+  h.state.phase = PHASE.LIVE;
+  h.emit(EV.MATCH_INCOMING, { match: h.state.match });
+  // The interrupted load's map module arrives late: it must go stale, not fight the rebind's load.
+  releaseFirst();
+  await settle();
+  assert.equal(h.app.getState(), 'live', 'the rebind loads the match and its fresh LIVE phase takes the app live');
+  assert.equal(mapCalls, 2, 'the load ran again for the rebound seat');
+  assert.equal(h.calls.filter((c) => c.startsWith('hud.start')).length, 1, 'subsystems started once, for the rebound match');
+  assert.equal(ready, 1, 'MATCH_READY fires, so the session sends C2S.LOADED for the seat the server is waiting on');
+  assert.ok(!h.states.includes('disconnected>preround'), `never a guessed preround (${h.states})`);
+  assert.ok(h.states.includes('disconnected>loading'), `the rebind goes back through loading (${h.states})`);
+  assert.deepEqual(h.netErrors, [], 'the interrupted load never failed the match');
+});
+
+test('a drop during the pre-round (7.2): the reconnect returns to preround, then the rebind MATCH_START at LIVE takes the app live with no reload', async () => {
+  let mapCalls = 0;
+  const h = await harness({ loadMap: async (id) => (mapCalls++, { ...MAP, id }) });
+  let ready = 0;
+  h.ctx.events.on(EV.MATCH_READY, () => ready++);
+  h.state.room = { code: 'ABCDE', phase: 'lobby' };
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+  await h.incoming(5);
+  assert.equal(h.app.getState(), 'preround');
+  assert.equal(ready, 1);
+  h.emit(EV.NET_STATUS, { status: 'closed', attempt: 0, intentional: false });
+  assert.equal(h.app.getState(), 'disconnected');
+  h.emit(EV.NET_STATUS, { status: 'open', attempt: 1, intentional: false });
+  assert.equal(h.app.getState(), 'preround', 'the world is up: straight back to the phase it dropped from');
+  // The match went LIVE while this page was away: the rebind's MATCH_START names the current phase.
+  h.state.phase = PHASE.LIVE;
+  h.emit(EV.MATCH_INCOMING, { match: h.state.match });
+  assert.equal(h.app.getState(), 'live', 'the phase the server sends now is the truth, not the stale one dropped from');
+  assert.equal(mapCalls, 1, 'the loaded world stays: no second load');
+  assert.equal(h.calls.filter((c) => c.startsWith('hud.start')).length, 1, 'subsystems start once');
+  assert.equal(ready, 2, 'MATCH_READY answers the seat (LOADED is a stray no-op for a still-loaded held seat)');
+});
+
 test('?autoplay creates a room once connected and starts the match once joined', async () => {
   const h = await harness({ search: '?autoplay=1&map=testrange&mode=ffa&bots=3' });
   const sent = [];

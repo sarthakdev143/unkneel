@@ -409,6 +409,12 @@ export function createApp(options = {}) {
     releasePointer();
   }
 
+  /** The app state of the phase the game holds now: after the load (MATCH_READY) or a rejoin's rebind. */
+  function phaseState() {
+    const phase = ctx.game ? ctx.game.getPhase() : PHASE.LIVE;
+    return phase === PHASE.LIVE ? 'live' : phase === PHASE.POST ? 'postmatch' : 'preround';
+  }
+
   function syncPortalGameplay() {
     if (!portal.name) return;
     const canPlay =
@@ -534,6 +540,8 @@ export function createApp(options = {}) {
 
   /** The current match load's inactivity watchdog (a newer match stops the older one's). */
   let matchIdle = null;
+  /** The newest load begun: a drop-interrupted load of the same match goes stale when the rebind starts another. */
+  let loadSeq = 0;
 
   /**
    * The match-load deadline multiplier (7.1): ?slow=<n> (tools: graveyard-check --slow) or a page whose
@@ -590,9 +598,10 @@ export function createApp(options = {}) {
   /** The match load sequence of CONTRACT 7.1, tagged with the match id. */
   async function loadMatch(match) {
     const matchId = match.matchId;
+    const seq = ++loadSeq;
     // The render-scale ladder is down-only within a match; each one starts from the top again.
     thermal.reset();
-    const stale = () => disposed || state !== 'loading' || ctx.game?.getMatch()?.matchId !== matchId;
+    const stale = () => disposed || state !== 'loading' || seq !== loadSeq || ctx.game?.getMatch()?.matchId !== matchId;
     // A newer match takes over: the older load's watchdog must never fire into this one's build.
     matchIdle?.stop();
     matchIdle = null;
@@ -758,19 +767,27 @@ export function createApp(options = {}) {
     });
     events.on(EV.MATCH_INCOMING, (p) => {
       if (!p || !p.match) return;
-      // 'loading' is accepted too: a newer match simply supersedes the load in progress.
-      if (state !== 'lobby' && state !== 'menu' && state !== 'postmatch' && state !== 'loading') return;
+      // A rebind after a drop, in a world this page already loaded (7.2): the phase the server sends now is
+      // the truth (the match may have gone LIVE while this page was away), nothing loads, and MATCH_READY
+      // answers the seat with LOADED — a stray one for a still-loaded held seat changes nothing server-side.
+      if (state === 'preround' || state === 'live') {
+        setState(phaseState());
+        events.emit(EV.MATCH_READY, { match: p.match, mapDef: ctx.mapDef || null });
+        return;
+      }
+      // 'loading' and 'disconnected' (a drop before the load finished) are accepted too: a newer match, or
+      // the rebind's, supersedes the load in progress.
+      if (state !== 'lobby' && state !== 'menu' && state !== 'postmatch' && state !== 'loading' && state !== 'disconnected') return;
       const fromMatch = state === 'postmatch';
       portal.loadingStart();
       setState('loading');
-      if (fromMatch) endMatch();
+      if (fromMatch || matchStarted) endMatch();
       loadMatch(p.match).catch((err) => debug.reportError('loadMatch', err));
     });
     events.on(EV.MATCH_READY, () => {
       if (state !== 'loading') return;
       portal.loadingStop();
-      const phase = ctx.game ? ctx.game.getPhase() : PHASE.LIVE;
-      setState(phase === PHASE.LIVE ? 'live' : phase === PHASE.POST ? 'postmatch' : 'preround');
+      setState(phaseState());
     });
     events.on(EV.PHASE_CHANGED, (p) => {
       if (state === 'preround' && p && p.phase === PHASE.LIVE) setState('live');
@@ -810,8 +827,11 @@ export function createApp(options = {}) {
       }
       if (p.status === 'open' && state === 'disconnected' && seatHeld) {
         seatHeld = false;
-        const phase = ctx.game ? ctx.game.getPhase() : PHASE.LIVE;
-        setState(phase === PHASE.LIVE ? 'live' : phase === PHASE.POST ? 'postmatch' : 'preround');
+        // A drop before the match load finished (7.1) has no world to return to: the overlay holds until the
+        // rebind's MATCH_START, which loads the match again and sends LOADED. A loaded match returns to the
+        // phase it dropped from at once (its rebind MATCH_START then names the live phase if it moved on).
+        if (droppedFrom === 'loading') return;
+        setState(phaseState());
       }
     });
     events.on(EV.NET_ERROR, (p) => {
@@ -858,10 +878,13 @@ export function createApp(options = {}) {
 
   /** A mid-match drop whose seat the server holds for a rejoin (Tier 2.6): overlay only, no teardown. */
   let seatHeld = false;
+  /** The state a held drop interrupted (null when not held): a 'loading' one has no world to return to. */
+  let droppedFrom = null;
   function disconnect(held = false) {
     // Never the overlay over a running range: Training ends first.
     if (session.offline) stopTraining();
     seatHeld = held;
+    droppedFrom = held ? state : null;
     const wasInMatch = MATCH_STATES.has(state);
     setState('disconnected');
     if (held) releasePointer();
