@@ -49,7 +49,8 @@ const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 // thread: both sub-second budgets grow with --slow on software WebGL only. The close budget is measured
 // from debug.frame.now deltas around the check: max(100 * SLOW, 2 x median frame ms), capped at
 // CLOSE_CAP_MS; with no delta to measure, the static fallback max(100 * SLOW, 1200) covers the ~1 fps
-// frame quantization (a 300 ms budget is under one frame). The runout's +1500 wait is extra slack.
+// frame quantization (a 300 ms budget is under one frame). The runout's +1500 and the resume cap's
+// +3000 are extra slack, scaled on software WebGL too.
 const CLOSE_CAP_MS = 3000;
 const CLOSE_FALLBACK_MS = SOFTWARE ? Math.max(100 * SLOW, 1200) : 100;
 const SERVER_MS = SOFTWARE ? 1000 * SLOW : 1000;
@@ -80,6 +81,7 @@ const { chromium } = require('playwright-core');
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const DEATH_MS = Math.min(waitMs(5000), RESPAWN_HOLD_MAX * 1000 - 2000);
 const RESPAWN_MS = waitMs(15000);
+const BLEND_MS = waitMs(15000);
 
 const server = await bootToolServer({ port, distDir: distDir });
 const browser = await chromium.launch({
@@ -429,9 +431,11 @@ try {
     };
     requestAnimationFrame(tick);
   });
-  await sleep(150);
+  // Two drawn frames at rest before the re-equip and two of the new gun after it: a fixed sleep can catch
+  // one sample at a software frame rate, leaving the verdict with no frame before the new gun landed.
+  await waitPage(() => window.__mz.filter((f) => f[1] === 'hammer').length >= 2, BLEND_MS).catch(() => {});
   await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:setloadout', { loadout: { primary: 'bulwark', secondary: 'p9', tactical: 'flash' } }));
-  await sleep(900);
+  await waitPage(() => window.__mz.filter((f) => f[3] === 'bulwark').length >= 2, BLEND_MS).catch(() => {});
   await cdp.send('Page.stopScreencast');
   const mz = await page.evaluate(() => window.__mz.slice());
   summary.blendMuzzle = mz;
@@ -511,7 +515,7 @@ try {
   await sleep(300);
   const before = (await page$.state()).note;
   await shot('runout-1-board-now');
-  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null, SPAWN_SWAP_MS + 1500).catch(() => {});
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null, SPAWN_SWAP_MS + waitMs(1500)).catch(() => {});
   await sleep(250);
   const after = await page$.state();
   await shot('runout-2-board-closed');
@@ -526,7 +530,7 @@ try {
   await sleep(300);
   await key('KeyL');
   await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', 8000);
-  await waitPage(() => window.__unkneel.ctx.game.getLocalView().alive, RESPAWN_HOLD_MAX * 1000 + 3000);
+  await waitPage(() => window.__unkneel.ctx.game.getLocalView().alive, RESPAWN_HOLD_MAX * 1000 + waitMs(3000));
   await sleep(400);
   st = await page$.state();
   await shot('resume-1-click-to-resume');
