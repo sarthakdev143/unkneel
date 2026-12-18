@@ -140,7 +140,7 @@ function visibleText(node) {
   return node.children.map(visibleText).join(' ');
 }
 
-test('home v4: eight things: the logo, the chip and the gear, PLAY (the one filled button: the mode it plays and the way to change it), four tiles; nothing else', opts, async () => {
+test('home v4: nine things: the logo, the chip and the gear, PLAY (the one filled button: the mode it plays and the way to change it), four tiles, the squad chip; nothing else', opts, async () => {
   await withScreen(homeV4(), ({ screen }) => {
     const logo = one(screen.el, 'sh-logo');
     assert.equal(logo.getAttribute('aria-label'), 'UNKNEEL');

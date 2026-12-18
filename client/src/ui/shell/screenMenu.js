@@ -1,4 +1,4 @@
-// Home (CONTRACT 9.12), v4 "clean": eight things over the drone flyover, each a real button.
+// Home (CONTRACT 9.12), v4 "clean": nine things over the drone flyover, each a real button.
 //   - top left, the logo (the logo-mark and wordmark slots, client/public/brand/);
 //   - top right, the profile chip (the card with the initial, the name, the level emblem: Profile)
 //     and a gear (Settings; Controls and About live there);
