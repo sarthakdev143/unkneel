@@ -3018,6 +3018,159 @@ test('A8: the card\'s live window is wall clock, not capped frame dt (low FPS)',
   }
 });
 
+test('A8: a death under a jumped wall clock finishes the card and keeps it away after respawn', opts, () => {
+  globalThis.localStorage = fakeStorage();
+  try {
+    const h = harness();
+    h.env.appState = 'preround';
+    h.game.phase = PHASE.PREROUND;
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'));
+    h.game.phase = PHASE.LIVE;
+    h.env.appState = 'live';
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'), 'live: up');
+    // Dead past the live deadline: the death finishes the card (the done latch), not a fresh window.
+    h.game.view.alive = false;
+    h.game.state.alive = false;
+    h.ctx.debug.frame.now += 8000;
+    h.hud.update(0.1, h.ctx.debug.frame);
+    assert.ok(!h.has('hud-intro', 'is-on'), 'dead: away');
+    // Respawned after a second jump: a done card stays away for the match.
+    h.game.view.alive = true;
+    h.game.state.alive = true;
+    h.ctx.debug.frame.now += 8000;
+    h.hud.update(0.1, h.ctx.debug.frame);
+    assert.ok(!h.has('hud-intro', 'is-on'), 'respawned after the deadline: still away');
+    h.frames(5);
+    assert.ok(!h.has('hud-intro', 'is-on'), 'and stays away for the match');
+    h.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('A8: match reset re-arms a fresh 5 s wall-clock live window for the next match', opts, () => {
+  globalThis.localStorage = fakeStorage();
+  try {
+    const h = harness();
+    h.env.appState = 'preround';
+    h.game.phase = PHASE.PREROUND;
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'));
+    h.game.phase = PHASE.LIVE;
+    h.env.appState = 'live';
+    h.frames(1);
+    const slow = (n) => {
+      for (let i = 0; i < n; i++) {
+        h.ctx.debug.frame.now += 2000;
+        h.hud.update(0.1, h.ctx.debug.frame);
+      }
+    };
+    slow(3); // 6 s: the first match's window has closed
+    assert.ok(!h.has('hud-intro', 'is-on'), 'match one: the window closed');
+    // The match ends and the next starts (resetAll via onMatchEnd + onMatchStart).
+    h.hud.onMatchEnd();
+    h.game.phase = PHASE.PREROUND;
+    h.env.appState = 'preround';
+    h.hud.onMatchStart(h.game.match, mapDef);
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'), 'the next match shows it again');
+    h.game.phase = PHASE.LIVE;
+    h.env.appState = 'live';
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'), 'live in the next match: up on the first frame (no stale stamp)');
+    slow(2); // 4 s
+    assert.ok(h.has('hud-intro', 'is-on'), 'under 5 s into the next match: still up');
+    slow(1); // 6 s
+    assert.ok(!h.has('hud-intro', 'is-on'), '5 s of wall clock in the next match: away');
+    h.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('A8: switching kbm and touch mid-window switches the content and keeps the original wall deadline', opts, () => {
+  globalThis.localStorage = fakeStorage();
+  try {
+    const slow = (h, n) => {
+      for (let i = 0; i < n; i++) {
+        h.ctx.debug.frame.now += 2000;
+        h.hud.update(0.1, h.ctx.debug.frame);
+      }
+    };
+    // kbm -> touch
+    const h = harness();
+    let device = 'kbm';
+    h.ctx.input.getDevice = () => device;
+    h.env.appState = 'preround';
+    h.game.phase = PHASE.PREROUND;
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on') && !h.has('hud-intro', 'is-touch'), 'kbm: key list');
+    h.game.phase = PHASE.LIVE;
+    h.env.appState = 'live';
+    h.frames(1);
+    slow(h, 1); // 2 s
+    device = 'touch';
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on') && h.has('hud-intro', 'is-touch'), 'touch mid-window: content switched, still up');
+    slow(h, 1); // 4 s
+    assert.ok(h.has('hud-intro', 'is-on'), 'under 5 s: still up');
+    slow(h, 1); // 6 s from the live start
+    assert.ok(!h.has('hud-intro', 'is-on'), 'past the original 5 s deadline: away (no re-arm)');
+    h.ok();
+    // touch -> kbm
+    const j = harness();
+    device = 'touch';
+    j.ctx.input.getDevice = () => device;
+    j.env.appState = 'preround';
+    j.game.phase = PHASE.PREROUND;
+    j.frames(1);
+    assert.ok(j.has('hud-intro', 'is-on') && j.has('hud-intro', 'is-touch'), 'touch: icon list');
+    j.game.phase = PHASE.LIVE;
+    j.env.appState = 'live';
+    j.frames(1);
+    slow(j, 1); // 2 s
+    device = 'kbm';
+    j.frames(1);
+    assert.ok(j.has('hud-intro', 'is-on') && !j.has('hud-intro', 'is-touch'), 'kbm mid-window: content switched, still up');
+    slow(j, 1); // 4 s
+    assert.ok(j.has('hud-intro', 'is-on'), 'under 5 s: still up');
+    slow(j, 1); // 6 s from the live start
+    assert.ok(!j.has('hud-intro', 'is-on'), 'past the original 5 s deadline: away (no re-arm)');
+    j.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+// Re-review LOW: a hidden tab stops rAF while the server match keeps running; the first frame back
+// has a wall-clock jump past CONTROLS_LIVE_MS, so the card goes then (CONTRACT 9.13: the first 5 s of
+// live play).
+test('A8: a hidden-tab wall-clock jump while live and shown puts the card away on the first frame back', opts, () => {
+  globalThis.localStorage = fakeStorage();
+  try {
+    const h = harness();
+    h.env.appState = 'preround';
+    h.game.phase = PHASE.PREROUND;
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'));
+    h.game.phase = PHASE.LIVE;
+    h.env.appState = 'live';
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'), 'live: up');
+    // The tab was hidden for 30 s: the first frame back carries that jump.
+    h.ctx.debug.frame.now += 30000;
+    h.hud.update(0.1, h.ctx.debug.frame);
+    assert.ok(!h.has('hud-intro', 'is-on'), 'first frame back past 5 s: away');
+    h.frames(2);
+    assert.ok(!h.has('hud-intro', 'is-on'), 'and stays away for the match');
+    h.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
 test('A8: touch gets the buttons\' icons with their names; a gamepad and autoplay get nothing', opts, () => {
   const storage = fakeStorage();
   globalThis.localStorage = storage;
