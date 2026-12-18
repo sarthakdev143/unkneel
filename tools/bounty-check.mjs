@@ -43,6 +43,10 @@ const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(e.message));
 const summary = { port, quality, gl: process.env.UNKNEEL_GL || 'gpu', views: views.map((v) => v.join('x')), shots: [], checks: {}, pageErrors };
 const fail = [];
+const shotErrors = [];
+// A software WebGL runner spends seconds on one frame; a GPU keeps Playwright's 30 s. No --slow flag here (ci.yml
+// passes only --out), so this follows the tool's own UNKNEEL_GL idiom, as ux-audit does.
+const SHOT_TIMEOUT = process.env.UNKNEEL_GL === 'swiftshader' ? 240000 : 30000;
 let keep = 0;
 
 /** A bot brain that stands where it is put. */
@@ -145,12 +149,19 @@ async function look(pixels = true) {
   }, pixels);
 }
 
+// Evidence only: every check reads the page's own state (pixels, the sampler, the HUD's words), never the PNG, so a
+// slow or failed still is recorded and the run carries on.
 async function shot(name) {
   const [w, h] = await page.evaluate(() => [innerWidth, innerHeight]);
   const file = `${name}-${w}x${h}.png`;
-  await page.screenshot({ path: join(out, file) });
-  summary.shots.push(file);
-  return file;
+  try {
+    await page.screenshot({ path: join(out, file), timeout: SHOT_TIMEOUT });
+    summary.shots.push(file);
+    return file;
+  } catch (e) {
+    shotErrors.push(`${file}: ${e.message}`);
+    return null;
+  }
 }
 
 try {
@@ -379,9 +390,10 @@ try {
 } finally {
   clearInterval(keep);
   summary.fail = fail;
+  summary.shotErrors = shotErrors;
   for (const c of Object.values(summary.checks)) if (c && typeof c.dial === 'string') c.dial = true;
   writeFileSync(join(out, 'bounty-summary.json'), JSON.stringify(summary, null, 2));
-  console.log(JSON.stringify({ shots: summary.shots, fail, pageErrors }, null, 2));
+  console.log(JSON.stringify({ shots: summary.shots, shotErrors, fail, pageErrors }, null, 2));
   await browser.close().catch(() => {});
   await Promise.resolve(server.close?.()).catch(() => {});
   process.exit(fail.length || pageErrors.length ? 1 : 0);
