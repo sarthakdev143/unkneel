@@ -71,8 +71,6 @@ const STEADY = Object.freeze({
   lens: Object.freeze({ longbow: Object.freeze({ steps: Object.freeze([3.3, 7]), def: 3.3 }) }),
 });
 
-const FEELS = Object.freeze({ classic: CLASSIC, steady: STEADY });
-
 /** The feel for a setting value: anything but 'classic' (undefined included) is the default, Steady. @returns {Readonly<AimFeel>} */
 export function aimFeel(id) {
   return id === 'classic' ? CLASSIC : STEADY;
@@ -122,6 +120,3 @@ export function lensStepsFor(def, feel) {
   const own = feel && feel.lens ? feel.lens[def.id] : null;
   return own ? { id: def.id, zoomSteps: own.steps, adsZoom: own.def } : def;
 }
-
-/** Both feels by id (tests, the CONTRACT tables). */
-export const AIM_FEEL_PROFILES = FEELS;

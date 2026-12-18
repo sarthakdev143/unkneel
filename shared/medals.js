@@ -129,7 +129,7 @@ export function medalGroup(id) {
 }
 
 /** What earns each medal, in a sentence (the reel, CONTRACT 13.6): here, not in the first load's constants. */
-export const MEDAL_DESC = Object.freeze({
+const MEDAL_DESC = Object.freeze({
   massacre: 'Five or more kills, each within 4 s of the last',
   quad_kill: 'Four kills, each within 4 s of the last',
   shutdown: 'Ended an enemy\'s streak of 5 or more',
@@ -231,7 +231,7 @@ export function killMedals(bits, streak) {
 }
 
 /** The best (lowest rank) of a list of medal and step ids. */
-export function bestOf(ids) {
+function bestOf(ids) {
   let best = null;
   let rank = Infinity;
   for (const id of ids) {
@@ -245,8 +245,8 @@ export function bestOf(ids) {
 }
 
 /** The reel lands every medal within this (s), each at most REEL_STEP apart; the last rings out. */
-export const REEL_SPAN = 5;
-export const REEL_STEP = 0.55;
+const REEL_SPAN = 5;
+const REEL_STEP = 0.55;
 
 /**
  * The medal reel (the match report's MEDALS, 9.12): every medal and streak step the player earned, the

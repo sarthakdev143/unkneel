@@ -30,7 +30,7 @@ const surfaceId = (index) => {
 };
 
 /** @returns {PelletTrace} with preallocated impact records */
-export function createPelletTrace() {
+function createPelletTrace() {
   const impacts = [];
   for (let i = 0; i < MAX_PENETRATIONS * 2 + 1; i++) {
     impacts.push({ t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, solid: -1, surface: 0, exit: false, mul: 1 });

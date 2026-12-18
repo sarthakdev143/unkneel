@@ -16,9 +16,9 @@ export const GAME_NAME_HEAD_TOKEN = '__GAME_NAME_HEAD__';
 /** The wordmark's accent half (the boot splash). */
 export const GAME_NAME_TAIL_TOKEN = '__GAME_NAME_TAIL__';
 /** The owner's GA4 measurement id (G-...), '' when analytics is off. */
-export const GA_ID_TOKEN = '__GA_ID__';
+const GA_ID_TOKEN = '__GA_ID__';
 /** The owner's Microsoft Clarity project id, '' when it is off. */
-export const CLARITY_ID_TOKEN = '__CLARITY_ID__';
+const CLARITY_ID_TOKEN = '__CLARITY_ID__';
 
 /**
  * A page or manifest with its tokens filled in.
