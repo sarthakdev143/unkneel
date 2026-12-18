@@ -20,3 +20,15 @@ test('bootToolServer boots a quiet loopback server on an ephemeral port and clos
     await server.close();
   }
 });
+
+test('bootToolServer defaults an omitted port to ephemeral, never the PORT || 3000 fallback', async () => {
+  const distDir = mkdtempSync(join(tmpdir(), 'unkneel-boot-'));
+  const server = await bootToolServer({ distDir });
+  try {
+    // Without the 0 default, startServer's own `port = Number(process.env.PORT || 3000)` applies.
+    assert.notEqual(server.port, Number(process.env.PORT || 3000));
+    assert.ok(Number.isInteger(server.port) && server.port > 0, `bound port ${server.port}`);
+  } finally {
+    await server.close();
+  }
+});
