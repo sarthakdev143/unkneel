@@ -87,10 +87,10 @@ jobs:
             run: node tools/bodies-check.mjs --quality high --still --strict --shots ci-out --slow 3
           - check: portal-qa
             group: portal-qa
-            run: node tools/portal-qa.mjs --headless --timing-info --shots ci-out
+            run: node tools/portal-qa.mjs --headless --timing-info --shots ci-out --slow 3
           - check: portal-qa-poki
             group: portal-qa
-            run: node tools/portal-qa.mjs --portal poki --headless --shots ci-out
+            run: node tools/portal-qa.mjs --portal poki --headless --shots ci-out --slow 3
           # --slow 3: software-GL frames cost seconds; the guide waits and the sleeps feeding
           # the strict clipped samples scale there only.
           - check: firstmin
@@ -139,7 +139,7 @@ jobs:
           # and Deathmatch's one), every row measured and the picture written.
           - check: report
             group: report
-            run: node tools/report-board-check.mjs --out ci-out/report
+            run: node tools/report-board-check.mjs --out ci-out/report --slow 3
           # The mode the player chose is the mode that is played (4.2, 9.12): Home's picker, the private
           # room's panel, the lobby's strip and a CrazyGames launch, each checked against the server's own
           # room and never against what the screen says.
@@ -259,7 +259,7 @@ jobs:
           # tool boots the server in-process; a failed check exits 1.
           - check: uxaudit
             group: uxaudit
-            run: node tools/ux-audit.mjs --strict --port=3180 --shots=ci-out/uxaudit --chrome "$CHROME"
+            run: node tools/ux-audit.mjs --strict --port=3180 --shots=ci-out/uxaudit --chrome "$CHROME" --slow 3
           # The Arsenal Board's text-fit gate (CONTRACT 9.12): every card's name, class and subtitle
           # at 1180 x 700 and 900 x 600, measured against the room the card gives it - a line cut
           # with an ellipsis, a page or board that scrolls sideways, or a page error fails. Its own

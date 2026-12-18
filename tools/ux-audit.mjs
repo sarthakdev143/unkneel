@@ -2,7 +2,7 @@
 // Reports layout, type, keyboard focus and measurable colours. Captures are for visual review.
 //
 //   npm run build && node tools/ux-audit.mjs [--strict] [--only home,hud] [--port=3168]
-//     [--shots=.shots/ux] [--chrome=<path>] [--headed]
+//     [--shots=.shots/ux] [--chrome=<path>] [--headed] [--slow N]
 //
 // The art plates are skipped for contrast (a picture is not a computed background).
 import { bootToolServer } from './lib/bootServer.mjs';
@@ -22,6 +22,10 @@ const SHOTS = resolve(ROOT, flag(process.argv, 'shots', '.shots/ux'));
 // Software WebGL (a GPU-less CI runner draws through SwiftShader) spends seconds on a frame, so a capture
 // gets the time it needs there only (GPU unchanged): a picture is evidence, not a game assertion.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+// --slow N (software only; ci.yml passes 3, software defaults to 3) scales the frame-spanning waits
+// (goto, reaching menu/live, the panel) via waitMs; actionability, pointer-lock and dwells stay raw.
+const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
 // The screens every player meets, and the windows they meet them in: a desktop, a portal frame
 // (CrazyGames' 907 x 510), and a phone (menus upright, the match on its side).
@@ -298,15 +302,15 @@ try {
     for (const vp of VIEWPORTS.filter((v) => !screen.vps || screen.vps.includes(v.name))) {
       const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height }, hasTouch: !!vp.touch, isMobile: !!vp.touch });
       try {
-        await page.goto(`http://127.0.0.1:${server.port}/?quality=low`, { waitUntil: 'domcontentloaded', timeout: 90000 });
-        await page.waitForFunction(() => window.__unkneel?.state?.() === 'menu', null, { timeout: 120000, polling: 250 });
+        await page.goto(`http://127.0.0.1:${server.port}/?quality=low`, { waitUntil: 'domcontentloaded', timeout: waitMs(90000) });
+        await page.waitForFunction(() => window.__unkneel?.state?.() === 'menu', null, { timeout: waitMs(120000), polling: 250 });
         for (const id of screen.select || []) {
           const control = page.locator(`button[data-id="${id}"]`).filter({ visible: true });
           if (vp.touch) await control.tap({ timeout: 30000 });
           else await control.click({ timeout: 30000 });
         }
         if (screen.name === 'hud') {
-          await page.waitForFunction(() => window.__unkneel.state() === 'live', null, { timeout: 120000, polling: 250 });
+          await page.waitForFunction(() => window.__unkneel.state() === 'live', null, { timeout: waitMs(120000), polling: 250 });
           if (!vp.touch) {
             await page.mouse.click(vp.width / 2, vp.height / 2);
             await page.waitForFunction(() => !!document.pointerLockElement, null, { timeout: 20000, polling: 200 });
@@ -316,7 +320,7 @@ try {
         } else if (screen.select) {
           // Controls is a category level inside the settings panel (panelSettings), so the top
           // panel stays 'settings' there; from the lobby it opens as its own panel.
-          await page.waitForFunction((name) => { const p = window.__unkneel.ctx.shell.getPanel(); return p === name || (name === 'controls' && p === 'settings'); }, screen.name, { timeout: 30000, polling: 250 });
+          await page.waitForFunction((name) => { const p = window.__unkneel.ctx.shell.getPanel(); return p === name || (name === 'controls' && p === 'settings'); }, screen.name, { timeout: waitMs(30000), polling: 250 });
         }
         await page.evaluate(() => document.fonts.ready);
         await page.mouse.move(vp.width / 2, vp.height / 2);

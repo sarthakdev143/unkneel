@@ -20,7 +20,7 @@
 // own gameplayStop in the log and fail a healthy adapter (wave 16, run 47907213524). The end of the match
 // is still told by the clock.
 //
-//   npx vite build && node tools/portal-qa.mjs [--port 3190] [--frame 907x510] [--shots <dir>] [--chrome <chrome.exe>] [--headless] [--sdk real] [--portal poki]
+//   npx vite build && node tools/portal-qa.mjs [--port 3190] [--frame 907x510] [--shots <dir>] [--chrome <chrome.exe>] [--headless] [--sdk real] [--portal poki] [--slow N]
 //
 // A headed run needs the whole page on the screen: a frame larger than the screen (1366x768 on a
 // 1280x720 laptop) loses the window's focus and the pointer lock, so run such a size --headless.
@@ -47,7 +47,7 @@
 // --portal poki (or crazygames, the default; case-insensitive) picks the leg. The Poki leg is a touch
 // player in a Poki page: gameLoadingFinished once, one gameplayStart on the first touch in live play,
 // none later, and the pointer never locked. It takes --port, --shots, --chrome, --frame, --dist,
-// --headless and --accounts; the other legs' flags are refused with it rather than silently ignored,
+// --headless, --accounts and --slow; the other legs' flags are refused with it rather than silently ignored,
 // and its report is qa-report-poki.json.
 // The server runs in this process on --port (never 3000: the live game), with no accounts and no
 // data directory unless --accounts (tools/portal-qa-server.mjs). Exits 1 on any failure.
@@ -160,8 +160,12 @@ if (isMain) {
   // Software WebGL (a GPU-less CI runner draws through SwiftShader) spends seconds on a frame, and the
   // capture of the frame inside it waits on the same thread: Playwright's 30 s default then failed the
   // run as a screenshot timeout. A picture is evidence, not a game assertion, so it gets the time it
-  // needs there only (GPU unchanged; the ux-audit rule, flat: ci.yml's portal-qa row passes no --slow).
+  // needs there only (GPU unchanged; the ux-audit rule, flat).
+  // --slow N (software only; ci.yml passes 3, software defaults to 3) scales the frame-spanning waits
+  // (boot, state changes, training-ready) via waitMs; measurements and input-event waits stay raw.
   const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+  const SLOW = Number(flagAfter(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+  const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
   const SHOT_MS = SOFTWARE ? 240000 : 30000;
 
   // ------------------------------------------------------------ the mock SDK ---
@@ -456,11 +460,11 @@ if (isMain) {
     await frame.waitForFunction(() => {
       const s = window.__unkneel?.state?.();
       return !!s && s !== 'boot' && window.__unkneel.ctx.net?.getStatus?.() === 'open';
-    }, null, { timeout: 180000, polling: 100 });
+    }, null, { timeout: waitMs(180000), polling: 100 });
     return { context, page, frame, label, sdkConsole, menuMs: Date.now() - t0 };
   }
   const state = (frame) => frame.evaluate(() => window.__unkneel.state());
-  const waitState = (frame, list, timeout = 120000) => frame.waitForFunction((l) => l.includes(window.__unkneel.state()), list, { timeout, polling: 100 });
+  const waitState = (frame, list, timeout = 120000) => frame.waitForFunction((l) => l.includes(window.__unkneel.state()), list, { timeout: waitMs(timeout), polling: 100 });
   const calls = (frame) => frame.evaluate(() => (window.__cg ? window.__cg.log.map((c) => ({ ...c })) : []));
   const shot = async (page, name) => (await page.$('#game-iframe')).screenshot({ path: resolve(SHOTS, `${name}-${FRAME_W}x${FRAME_H}.png`), timeout: SHOT_MS });
   const locked = (frame) => frame.evaluate(() => document.pointerLockElement === document.getElementById('gl'));
@@ -676,7 +680,7 @@ if (isMain) {
       await sleep(2000);
       const portal = await P.frame.evaluate(() => ({ name: window.__unkneel.ctx.portal.name, touch: window.__unkneel.ctx.input.isTouchEnabled() }));
       check('Poki: the portal is Poki and the touch layer is on', portal.name === 'poki' && portal.touch === true, JSON.stringify(portal));
-      const finishedSeen = await P.frame.waitForFunction(() => (window.__poki?.log.filter((c) => c.method === 'gameLoadingFinished').length || 0) >= 1, null, { timeout: 15000, polling: 100 }).then(() => true).catch(() => false);
+      const finishedSeen = await P.frame.waitForFunction(() => (window.__poki?.log.filter((c) => c.method === 'gameLoadingFinished').length || 0) >= 1, null, { timeout: waitMs(15000), polling: 100 }).then(() => true).catch(() => false);
       let plog = await pokiCalls();
       const finished = plog.filter((c) => c.method === 'gameLoadingFinished');
       check('Poki: gameLoadingFinished exactly once', finishedSeen && finished.length === 1, `${finished.length} call(s)`);
@@ -895,7 +899,7 @@ if (isMain) {
       await A.frame.evaluate(() => (window.__samePage = true));
       await sleep(1200);
       await A.frame.evaluate(() => document.querySelector('[data-id="training"]').click());
-      await A.frame.waitForFunction(() => window.__unkneel?.ready && window.__unkneel.ctx.app.getState() === 'live' && window.__unkneel.ctx.session?.offline, null, { timeout: 120000 });
+      await A.frame.waitForFunction(() => window.__unkneel?.ready && window.__unkneel.ctx.app.getState() === 'live' && window.__unkneel.ctx.session?.offline, null, { timeout: waitMs(120000) });
       await sleep(1800);
       let tlog = (await calls(A.frame)).slice(trainingFrom);
       check('Training: in the page, gameplayStart while in the range', (await A.frame.evaluate(() => window.__samePage === true)) && tlog.some((c) => c.method === 'gameplayStart' && !c.dropped && c.state === 'live'), tlog.map((c) => `${c.method}[${c.state}]`).join(' '));

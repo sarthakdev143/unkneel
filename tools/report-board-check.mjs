@@ -5,7 +5,7 @@
 // a second line under the name - the owner's "the rows aren't aligned" (2026-12-08). This drives the
 // viewer's scoreboard preview in both of its shapes - a team mode's two tables, one a side, and
 // Deathmatch's one wide table - measures every row, and writes the picture to look at.
-//   node tools/report-board-check.mjs --out ci-out/report [--viewer <url>] [--port <n>]
+//   node tools/report-board-check.mjs --out ci-out/report [--viewer <url>] [--port <n>] [--slow N]
 // With --viewer, an already-running viewer is used (no dev server is started); otherwise this starts
 // its own Vite dev server (the viewer is a dev-only page) and stops it again.
 // Exits 1 on any failure.
@@ -28,6 +28,10 @@ const sizes = flag(args, 'sizes', '1280x720,1920x1080').split(',').map((s) => s.
 // Software WebGL (a CI runner) spends seconds on a frame; the board is checked from the DOM, the
 // pictures are for looking at, so a capture that times out is logged and the sweep continues.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+// --slow N (software only; ci.yml passes 3, software defaults to 3) scales the viewer's ready wait
+// via waitMs; the DOM-selector wait, the node fetch-poll and the dwell stay raw.
+const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const SHOT_TIMEOUT = SOFTWARE ? 240000 : 60000;
 mkdirSync(outDir, { recursive: true });
 
@@ -97,7 +101,7 @@ try {
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(`${base}/dev/viewer.html?asset=ui:${view.id}`);
-      await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
+      await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: waitMs(120000) });
       await page.waitForSelector('.sh-pb__row', { timeout: 60000 });
       await page.waitForTimeout(1200);
 
