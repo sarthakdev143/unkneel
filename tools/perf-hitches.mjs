@@ -17,7 +17,7 @@
 // actionability defaults (software defaults to 3; a GPU is unchanged). The measured windows and the
 // pacing sleeps stay raw: they are the measurement.
 import { bootToolServer } from './lib/bootServer.mjs';
-import { flagEq, flag } from './lib/argv.mjs';
+import { flagEq, flag, positionalAfter } from './lib/argv.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
@@ -27,14 +27,8 @@ import { endMatchNow } from './lib/endMatch.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 const args = process.argv.slice(2);
-const scenario = (() => {
-  // --slow N takes a space-separated value (argv.mjs flag()): skip it, not the scenario.
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--slow' && args[i + 1] !== undefined && !args[i + 1].startsWith('--')) { i++; continue; }
-    if (!args[i].startsWith('-') && !/^https?:/.test(args[i])) return args[i];
-  }
-  return 'ultra-menu';
-})();
+// --slow N takes a space-separated value (argv.mjs flag()): positionalAfter skips it, not the scenario.
+const scenario = positionalAfter(args, ['--slow'], (t) => !t.startsWith('-') && !/^https?:/.test(t)) ?? 'ultra-menu';
 const port = Number(flagEq(args, 'port', '3143'));
 if (port === 3000) throw new Error('never port 3000: the live game runs there');
 /** The session's own server (it ends the match from the server side). */

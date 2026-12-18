@@ -40,3 +40,19 @@ export function flag(argv, name, fallback) {
   const value = argv[at + 1];
   return value === undefined || value.startsWith('--') ? fallback : value;
 }
+
+/**
+ * The first positional after skipping flags: a space-form value flag (an entry of
+ * valueFlags, e.g. '--slow') consumes the next token only when it exists and does
+ * not start with '--' (the same guard as flag()), and tokens starting with '--'
+ * never qualify. `accept` picks which other tokens count as positionals.
+ * @param {string[]} argv @param {string[]} [valueFlags] @param {(token: string) => boolean} [accept]
+ * @returns {string | undefined}
+ */
+export function positionalAfter(argv, valueFlags = [], accept = (t) => !t.startsWith('-')) {
+  for (let i = 0; i < argv.length; i++) {
+    if (valueFlags.includes(argv[i]) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) { i++; continue; }
+    if (accept(argv[i])) return argv[i];
+  }
+  return undefined;
+}
