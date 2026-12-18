@@ -19,7 +19,7 @@ import { flag, parseFlags } from './lib/argv.mjs';
 import { WS_CLOSE } from '../shared/constants.js';
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 
@@ -30,7 +30,11 @@ const MAP = flags.map ? String(flags.map) : '';
 const W = Number(flags.width || 800);
 const H = Number(flags.height || 450);
 const Q = `quality=low&mute=1&botplay=1`;
-const executablePath = flag(process.argv, 'chrome', process.env.CHROME_BIN || chromePath());
+const executablePath = flag(
+  process.argv,
+  'chrome',
+  chromePath(process.env.CHROME_BIN && existsSync(process.env.CHROME_BIN) ? process.env.CHROME_BIN : undefined),
+);
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 // Software WebGL starves the page's main thread, so every wait that can be held up by a frame
 // (state changes, network round trips, actionability) gets double headroom by default, and --slow N

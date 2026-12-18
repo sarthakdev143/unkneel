@@ -94,7 +94,7 @@ const TRACE = !!flags.trace;
  * throughput), not the medians. Default: the browser's own 60 Hz, as players see it.
  */
 const UNCAPPED = !!flags.uncapped;
-const CHROME = process.env.CHROME_BIN || chromePath();
+const CHROME = chromePath(process.env.CHROME_BIN && existsSync(process.env.CHROME_BIN) ? process.env.CHROME_BIN : undefined);
 
 /**
  * Page-side switches, run once after the world is loaded (JS source with `c` = ctx, `e` = ctx.engine).
