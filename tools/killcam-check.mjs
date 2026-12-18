@@ -170,7 +170,7 @@ const TAKE_OVER = () => {
       const newPrograms = [];
       if (made.programs > 0) for (const p of info.programs || []) if (!before.includes(p)) newPrograms.push({ label: `${p.name}:${p.id}`, name: p.name, id: p.id, diff: p.cacheKey || '' });
       const r = ctx.game.getReplay?.();
-      last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, vt: window.__vt, replay: r ? { kind: r.kind, subject: r.subjectId, phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName } : null };
+      last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, vt: window.__vt, replay: r ? { kind: r.kind, subject: r.subjectId, phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName, reason: r.reason } : null };
       // The probe's own record of the frame: what came into the world and what linked.
       window.__probeFrame?.({ vt: window.__vt, mode: last.mode, made, newPrograms });
       if (ms > 30) last.slow = made;
@@ -1114,8 +1114,17 @@ async function stagePotm(m) {
   // another), so this list is only the fallback when the record carries none.
   await within(STEP_MS, 'watching the star\'s kills', () => page.evaluate((id) => {
     window.__starKills = [];
-    window.__unkneel.ctx.events.on('combat:kill', (p) => {
+    window.__replayStates = [];
+    const ctx = window.__unkneel.ctx;
+    ctx.events.on('combat:kill', (p) => {
       if (p && p.killerId === id) window.__starKills.push(p.victimId);
+    });
+    // The killcam's own record of why a replay starts or ends (hud.reason: 'potm', 'done', ...): the
+    // picked decline reason ('incomplete', 'mismatch', 'none', 'missing') is overwritten by startFinale
+    // (killcam.js:645 -> 750) before any frame or event reads it, so this trail is all the page exposes.
+    ctx.events.on('replay:state', (p) => {
+      if (!p) return;
+      window.__replayStates.push({ kind: p.kind, phase: p.phase, reason: p.reason, active: !!p.active, label: p.label });
     });
   }, star.id));
   // An open arena: from the map's spawn points (the local player's own spot first), the first way round with three
@@ -1206,8 +1215,9 @@ async function potmStage(m, name, { film = null } = {}) {
 /** After the staged moment: its end (`done`), the card, the replay, the Debrief; checked, the beats kept. */
 async function followPotm(m, name, { film = null, star, victim, done }) {
   const { page } = m;
-  const rec = { name, star: star.id, frames: 0, killedAt: -1, titleAt: -1, firstReplay: -1, lastReplay: -1, postmatch: -1, finaleAt: -1, pixels: null, replayMs: [], linked: 0 };
+  const rec = { name, star: star.id, frames: 0, killedAt: -1, titleAt: -1, firstReplay: -1, lastReplay: -1, postmatch: -1, finaleAt: -1, pixels: null, replayMs: [], linked: 0, unspectated: false, states: [] };
   let t = 0;
+  let lastState = '';
   const shots = { title: false, cut: false, mid: false, moment: false, finale: false };
   let probeVt = -Infinity;
   const pixelsOk = (p) => p.body >= 80 && p.off <= 40;
@@ -1229,13 +1239,27 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
       m.match.settings.scoreLimit = ahead;
     }
     const r = f.replay;
+    if (r && r.kind === 'potm' && r.phase === 'title' && rec.titleAt < 0) rec.titleAt = t;
+    // The camera mode and the replay record as the page holds them: while the spectator's free camera is
+    // set the rig answers 'free' first (cameraRig.js:126), so the replay's own kind/phase names a card, a
+    // replay or the outcome moment - never f.mode alone.
+    const state = `mode=${f.mode} replay=${r ? `${r.kind}/${r.phase}/${r.reason || ''}` : '-'}`;
+    if (state !== lastState) {
+      lastState = state;
+      if (rec.states.length < 40) rec.states.push(`${t.toFixed(2)}s ${state}`);
+    }
+    // The spectator's camera goes once a replay or the outcome moment is up (it would hold them off the
+    // screen: 'free' is picked first): under the title card after 0.15 s as before, at the replay's cut or
+    // the outcome moment at once (a declined Play of the Match goes straight to the outcome moment).
+    if (!rec.unspectated && (
+      (r && r.kind === 'potm' && ((r.phase === 'title' && t - rec.titleAt > 0.15) || r.phase === 'cut' || r.phase === 'play')) ||
+      (r && r.kind === 'finale') ||
+      f.app === 'postmatch'
+    )) {
+      rec.unspectated = true;
+      await spectate(page, null);
+    }
     if (r && r.kind === 'potm') {
-      if (r.phase === 'title' && rec.titleAt < 0) rec.titleAt = t;
-      // The spectator's camera goes under the card (it would hold the replay off the screen: 'free' first).
-      if (r.phase === 'title' && t - rec.titleAt > 0.15 && !rec.unspectated) {
-        rec.unspectated = true;
-        await spectate(page, null);
-      }
       if (!film && r.phase === 'title' && !shots.title && t - rec.titleAt > 0.3) {
         shots.title = true;
         await shot(page, `${name}-1-title`);
@@ -1244,7 +1268,9 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
       rec.subject = r.subject;
     }
     // The outcome moment (CONTRACT 7.5): the card over the frozen battlefield, after the Play of the Match.
-    if (f.mode === 'finale') {
+    // Read from the replay record (kind/phase) too: the free camera masks the rig's 'finale' mode.
+    const finale = f.mode === 'finale' || (r && r.kind === 'finale' && r.phase === 'finale');
+    if (finale) {
       if (rec.finaleAt < 0) rec.finaleAt = t;
       if (!film && !shots.finale && t - rec.finaleAt > 0.45) {
         shots.finale = true;
@@ -1319,11 +1345,20 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
       break;
     }
   }
+  // The killcam's own replay-state events (hud.reason at each start/end): the picked reason on an
+  // accepted Play of the Match ('potm'), and which decline led to the outcome moment or the Debrief.
+  rec.replayStates = await within(STEP_MS, 'reading the replay state trail', () => page.evaluate(() => (window.__replayStates || []).slice())).catch(() => []);
   const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
   rec.replayMean = +mean(rec.replayMs).toFixed(2);
   rec.replayMax = +Math.max(0, ...rec.replayMs).toFixed(2);
   delete rec.replayMs;
   console.log(`   ${name}: triple done at ${rec.killedAt.toFixed(2)} s, card at ${rec.titleAt.toFixed(2)} s ("${rec.card || ''}"), replay ${rec.firstReplay.toFixed(2)}..${rec.lastReplay.toFixed(2)} s, outcome at ${(rec.finaleAt || -1).toFixed(2)} s ("${rec.outcome || ''}"), Debrief at ${rec.postmatch.toFixed(2)} s, pixels ${JSON.stringify(rec.pixels)}, replay frame ${rec.replayMean} / ${rec.replayMax} ms (worst ${JSON.stringify(rec.worst)})`);
+  console.log(`   ${name}: states ${rec.states.join(' | ') || '-'}`);
+  if (rec.replayStates.length) console.log(`   ${name}: replay events ${rec.replayStates.map((s) => `${s.kind}/${s.phase}/${s.reason}${s.active ? '' : '(off)'}`).join(' > ')}`);
+  if (rec.finaleAt >= 0 && rec.titleAt < 0) {
+    const reasons = [...new Set(rec.replayStates.map((s) => s.reason).filter(Boolean))];
+    console.log(`INFO ${name}: Play of the Match declined before the outcome moment: hud.reason never read "potm" (frame states: ${rec.states.join(' | ') || '-'}; replay event reasons: ${reasons.join(', ') || 'none'})`);
+  }
   if (rec.killedAt < 0) {
     fail(`${name}: the moment never finished`);
     return rec;
