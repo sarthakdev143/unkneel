@@ -5,8 +5,8 @@
 // files, and can drift without a single test failing:
 //   1. the sweep cadence: gateway.js SWEEP_INTERVAL_MS (a literal) and GameRoom's
 //      SWEEP_MS (WS_PING_INTERVAL_MS / 4) — the same 500 ms, two derivations;
-//   2. the `welcome` payload: the same ten fields built in server/gateway.js and
-//      fps-server/src/GameRoom.js;
+//   2. the `welcome` payload: the same ten fields (plus the conditional guestToken) built in
+//      server/gateway.js and fps-server/src/GameRoom.js;
 //   3. the gateway's message-classification line (the Connection.allow buckets);
 //   4. the config names both hosts read: ENABLE_GRAVEYARD, GA_ID, CLARITY_ID;
 //   5. the /ws route (client endpoint, gateway, Worker, GameRoom) and the dist/
@@ -43,9 +43,9 @@ function makeRoom(env = {}) {
 }
 
 /** Run welcome() and keep what it sent. */
-function captureWelcome(room) {
+function captureWelcome(room, conn = {}) {
   let out = null;
-  room.welcome({ sendMsg(type, fields) { out = { type, fields }; } });
+  room.welcome({ sendMsg(type, fields) { out = { type, fields }; }, ...conn });
   assert.ok(out, 'welcome sent a message');
   return out;
 }
@@ -78,7 +78,8 @@ test('the sweep cadence is the gateway\'s 500 ms on both hosts', () => {
 test('the DO welcome is the gateway welcome, minus the accounts extras', () => {
   const gateway = welcomeLiteral('server/gateway.js');
   const room = welcomeLiteral('fps-server/src/GameRoom.js');
-  // Only the accounts service (guestToken) and the Node bundle name (client) are extras.
+  // The conditional extras ride spread lines on both hosts, not literal keys: guestToken when
+  // the hello minted a guest (Node accounts; the DO's degraded token) and the Node-only client.
   const extras = ['guestToken', 'client'];
   const shared = [...gateway.keys()].filter((k) => !extras.includes(k));
   assert.deepEqual([...room.keys()], shared, 'the two welcome payloads carry the same fields');
@@ -115,6 +116,14 @@ test('the DO welcome, executed, sends the shared values and no literal of its ow
   assert.equal(fields.defaultMapId, defaultMapId());
   assert.equal(fields.accounts, NO_ACCOUNTS, 'no accounts service here, as on a Node server with accounts: null');
   assert.equal('client' in fields, false, 'DO welcome omits client by design; the 60s self-poll covers the prompt');
+  assert.equal('guestToken' in fields, false, 'no minted guest token: no guestToken field');
+  const token = `g.${'a'.repeat(32)}.do`;
+  assert.equal(captureWelcome(makeRoom(), { mintedGuestToken: token }).fields.guestToken, token,
+    'a hello that minted a guest sends its degraded token, as Node accounts sends the signed one');
+  assert.match(src('server/gateway.js'), /\.\.\.\(extra\.guestToken \? \{ guestToken: extra\.guestToken \} : \{\}\)/,
+    'Node welcome spreads guestToken only when bindHello minted one');
+  assert.match(src('fps-server/src/GameRoom.js'), /\.\.\.\(conn\.mintedGuestToken \? \{ guestToken: conn\.mintedGuestToken \} : \{\}\)/,
+    'the DO welcome spreads its degraded guestToken the same conditional way');
 
   assert.equal(fields.graveyard, false, 'off unless the var says otherwise');
   assert.equal(captureWelcome(makeRoom({ ENABLE_GRAVEYARD: '1' })).fields.graveyard, true,
@@ -218,8 +227,9 @@ test('M2: PVS_CULL is on in the DO deployment, under the name snapshot.js reads'
 });
 
 test('M2: the DO host hands PVS_CULL to every match at construction, not through the tick loop', () => {
-  // Executed: GameRoom -> RoomManager. Default ON, mirroring Node's `process.env.PVS_CULL ??= '1'`
-  // (server/index.js): only an explicit '0' turns it off, so this does not depend on the shell.
+  // Executed: GameRoom -> RoomManager. Node default on; only an explicit '0' disables here
+  // (junk values fail closed here, off on Node where the read is === '1'), so this does not
+  // depend on the shell running it.
   assert.equal(makeRoom().manager.pvsCull, true, 'no var: on, as Node forces it');
   assert.equal(makeRoom({ PVS_CULL: '1' }).manager.pvsCull, true, 'the same value the [vars] entry holds');
   assert.equal(makeRoom({ PVS_CULL: '0' }).manager.pvsCull, false, 'the explicit value wins over the process env');

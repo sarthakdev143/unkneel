@@ -198,7 +198,7 @@ test('hello binds an ephemeral degraded-guest identity and the start skill seed,
   assert.deepEqual(conn.skill, { rating: RATING.START, rd: RATING.START_RD, matches: 0 },
     'skillOf\'s row-less guest: a newcomer Quick Play can recognise');
   assert.equal(sent(ws).some((m) => m && m.t === S2C.WELCOME && 'guestToken' in m), false,
-    'the welcome carries no guestToken (this host mints none)');
+    'a token-bearing hello gets no new token in welcome (bindHello semantics)');
 
   // A repeated hello does not rebind: bound once, at the first hello, as on the gateway.
   hello(room, conn, `g.${'b'.repeat(32)}.${'y'.repeat(43)}`);
@@ -209,6 +209,28 @@ test('hello binds an ephemeral degraded-guest identity and the start skill seed,
   assert.match(other.conn.identity.guestId, /^[0-9a-f]{32}$/, 'no token: a fresh 32-hex guest id');
   assert.notEqual(other.conn.identity.guestId, GUEST_ID);
   assert.deepEqual(other.conn.skill, { rating: RATING.START, rd: RATING.START_RD, matches: 0 });
+  const mintedId = other.conn.identity.guestId;
+  const minted = `g.${mintedId}.do`;
+  const otherWelcome = sent(other.ws).find((m) => m && m.t === S2C.WELCOME);
+  assert.ok(otherWelcome, 'a tokenless hello still gets its welcome');
+  assert.equal(otherWelcome.guestToken, minted, 'it mints the degraded guest token naming the new id');
+  assert.match(otherWelcome.guestToken, /^g\.[0-9a-f]{32}\.do$/);
+  assert.ok(otherWelcome.guestToken.length <= 200, 'fits GUEST_TOKEN_MAX in server/validate.js');
+  assert.equal(other.conn.mintedGuestToken, minted);
+
+  // Re-hello on the same socket neither rebinds nor re-mints (bound once, like the gateway).
+  hello(room, other.conn, GUEST_TOKEN);
+  assert.equal(other.conn.identity.guestId, mintedId, 'the minted identity stands');
+  assert.equal(other.conn.mintedGuestToken, minted, 'the minted token stands');
+  assert.equal(sent(other.ws).filter((m) => m && m.t === S2C.WELCOME).at(-1).guestToken, minted,
+    'the repeated welcome carries the same token');
+
+  // A malformed guest field takes the minting branch too.
+  const junk = connect(room, clock);
+  hello(room, junk.conn, 'not a guest token');
+  assert.match(junk.conn.identity.guestId, /^[0-9a-f]{32}$/, 'a junk guest field mints a fresh id');
+  assert.equal(sent(junk.ws).find((m) => m && m.t === S2C.WELCOME).guestToken,
+    `g.${junk.conn.identity.guestId}.do`, 'and its degraded token');
 });
 
 test('a newcomer\'s first Quick Play on the DO host is guided, and its LOADED graduates the seed', () => {
@@ -229,6 +251,28 @@ test('a newcomer\'s first Quick Play on the DO host is guided, and its LOADED gr
 
   room.onMessage(conn, encode(C2S.LOADED, {}), false);
   assert.equal(conn.skill.matches, 1, 'a stray repeat LOADED counts nothing');
+});
+
+test('a summary-sitter\'s stray LOADED does not graduate the newcomer seed', () => {
+  let t = 1000;
+  const clock = () => t;
+  const room = makeRoom(clock);
+  const { conn } = connect(room, clock);
+  hello(room, conn);
+  room.onMessage(conn, encode(C2S.QUICK_PLAY, { name: 'Sitter' }), false);
+  const roomObj = room.manager.get(conn.roomCode);
+  const record = roomObj.players.get(conn.playerId);
+  assert.ok(roomObj && record && conn.skill.matches === 0, 'seated in a guided first match');
+
+  // A public match ends for this player (summary), then the room starts its next match: the
+  // sitter stays in the room with loaded=false but is not in the running match's roster.
+  roomObj.onMatchFinished(roomObj.match);
+  roomObj._begin();
+  assert.equal(record.onSummary, true, 'on their summary');
+  assert.equal(record.loaded, false, 'the next match reset the record');
+  assert.equal(roomObj.match.players.has(conn.playerId), false, 'not in the new match');
+  room.onMessage(conn, encode(C2S.LOADED, {}), false);
+  assert.equal(conn.skill.matches, 0, 'a summary-sitter stray LOADED counts nothing');
 });
 
 test('a dropped socket\'s seat suspends and rebinds to the same identity on rejoin', () => {
@@ -255,6 +299,36 @@ test('a dropped socket\'s seat suspends and rebinds to the same identity on rejo
   assert.equal(second.conn.playerId, seatId, 'rebound to the same seat, not a new one');
   assert.equal(roomObj.players.get(seatId).conn, second.conn);
   assert.equal(roomObj.findSuspended(`g:${GUEST_ID}`), null, 'the hold is released by the rebind');
+});
+
+test('a tokenless hello\'s minted guest token rebinds the suspended seat on the next socket', () => {
+  let t = 1000;
+  const clock = () => t;
+  const room = makeRoom(clock);
+  const first = connect(room, clock);
+  hello(room, first.conn);
+  const welcome = sent(first.ws).find((m) => m && m.t === S2C.WELCOME);
+  const token = welcome && welcome.guestToken;
+  const guestId = first.conn.identity.guestId;
+  assert.equal(token, `g.${guestId}.do`, 'the welcome carries the token a browser stores for its next hello');
+
+  room.onMessage(first.conn, encode(C2S.QUICK_PLAY, { name: 'Newbie' }), false);
+  const roomObj = room.manager.get(first.conn.roomCode);
+  const seatId = first.conn.playerId;
+  assert.ok(roomObj && seatId > 0, 'seated in a running match');
+
+  room.onClose(first.conn);
+  assert.ok(roomObj.findSuspended(`g:${guestId}`), 'the dropped seat is held for this guest id');
+
+  const second = connect(room, clock);
+  hello(room, second.conn, token);
+  assert.equal(second.conn.identity.guestId, guestId, 'the minted token names the same guest on reconnect');
+  assert.equal(sent(second.ws).some((m) => m && m.t === S2C.WELCOME && 'guestToken' in m), false,
+    'the reconnecting hello mints no new token');
+  room.onMessage(second.conn, encode(C2S.JOIN_ROOM, { name: 'Newbie', code: roomObj.code }), false);
+  assert.equal(second.conn.playerId, seatId, 'the same seat is rebound, not a new one');
+  assert.equal(roomObj.players.get(seatId).conn, second.conn);
+  assert.equal(roomObj.findSuspended(`g:${guestId}`), null, 'the hold is released by the rebind');
 });
 
 test('an abuse strike removes the seat at once: no suspend hold for a rejoin', () => {
@@ -292,4 +366,26 @@ test('an oversized frame is refused before decode, in the malformed-frame strike
 
   for (let i = 0; i < 4; i++) room.onMessage(conn, big, false);
   assert.equal(conn.closed, true, 'five oversized frames in the window strike the socket out');
+});
+
+test('the frame cap counts UTF-8 bytes, not string length: a multibyte oversize frame is refused', () => {
+  let t = 1000;
+  const clock = () => t;
+  const room = makeRoom(clock);
+  const { ws, conn } = connect(room, clock);
+  // Valid JSON hello whose extra pad field is short in chars but over the byte cap (3 bytes each).
+  const pad = '€'.repeat(Math.ceil(MAX_CLIENT_FRAME_BYTES / 3) + 1);
+  const multi = encode(C2S.HELLO, { v: PROTOCOL_VERSION, build: BUILD_ID, pad });
+  assert.ok(multi.length <= MAX_CLIENT_FRAME_BYTES, 'under the cap when counted as chars');
+  assert.ok(new TextEncoder().encode(multi).byteLength > MAX_CLIENT_FRAME_BYTES, 'over it as bytes');
+
+  room.onMessage(conn, multi, false);
+  const frames = sent(ws);
+  assert.equal(frames.some((m) => m && m.t === S2C.WELCOME), false, 'never decoded: no welcome');
+  assert.ok(frames.some((m) => m && m.t === S2C.ERROR && m.code === ERR.BAD_MESSAGE),
+    'answered as a malformed frame');
+  assert.equal(conn.closed, false, 'one violation is a warning, not yet a close');
+
+  for (let i = 0; i < 4; i++) room.onMessage(conn, multi, false);
+  assert.equal(conn.closed, true, 'five oversized multibyte frames strike the socket out');
 });

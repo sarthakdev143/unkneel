@@ -179,7 +179,13 @@ Missing (deliberate, follow-ups):
   The fix is a length/alphabet allowlist before `idFromName`; not done.
 - **Accounts**: no Google sign-in, progression or unlocks here. The socket
   plays as a degraded guest (the `accounts: null` server shape) and `/api/*`
-  answers 404. Porting accounts means D1/KV storage — separate work.
+  answers 404. On a hello with no (or a malformed) guest token, `GameRoom`
+  mints an ephemeral degraded token `g.<32 hex>.do` and sends it as
+  `welcome.guestToken`; the client stores it and presents it on reconnect so
+  the same guest id can rebind a seat held after a drop. It carries no Node
+  signature (Node's `verifyGuest` refuses it), no stored data, and does not
+  survive a DO eviction or redeploy. Porting accounts means D1/KV storage —
+  separate work.
 - **The welcome `client` field**: absent by design. `GameRoom.welcome()` sends
   no `client`, so there is no hello-time update trigger on this host; the page's
   once-a-minute self-poll still prompts, so prompt latency is ≤60s via the poll.

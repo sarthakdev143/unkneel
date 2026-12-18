@@ -49,27 +49,32 @@ const LOG = { info: (...a) => console.log('[gameroom]', ...a), warn: (...a) => c
 const SWEEP_MS = WS_PING_INTERVAL_MS / 4;
 
 /**
- * The ephemeral degraded-guest id of a DO hello (no accounts store here): the guest id a
+ * The ephemeral degraded-guest identity of a DO hello (no accounts store here): the guest id a
  * well-formed client token names (`g.<32 hex>.<sig>` — the signature cannot be checked without
  * the Node secret, so the token's own id is taken as-is, exactly what verifyGuest returns for a
  * genuine one), else a fresh 16-byte CSPRNG id in newGuestId's 32-hex shape, drawn the way
  * shared/protocol.js draws room-code indexes (crypto.getRandomValues). Deterministic for a
  * token-bearing browser, so its writes across two sockets (a suspend/rejoin) share one key.
+ * A hello that minted an id gets the degraded token `g.<id>.do` (no Node signature, so Node's
+ * verifyGuest refuses it) in its welcome, so the client presents it on reconnect and the same
+ * guestId can rebind a held seat.
  * @param {unknown} token the hello's `guest` field
- * @returns {string}
+ * @returns {{guestId: string, minted: boolean}}
  */
 const GUEST_ID_RE = /^g\.([0-9a-f]{32})\./;
 function ephemeralGuestId(token) {
   const m = typeof token === 'string' ? GUEST_ID_RE.exec(token) : null;
-  if (m) return m[1];
+  if (m) return { guestId: m[1], minted: false };
   const buf = new Uint8Array(16);
   globalThis.crypto.getRandomValues(buf);
-  return [...buf].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return { guestId: [...buf].map((b) => b.toString(16).padStart(2, '0')).join(''), minted: true };
 }
+
+const UTF8 = new TextEncoder();
 
 /** @param {unknown} raw a DO socket frame @returns {number} its size in bytes */
 function frameBytes(raw) {
-  if (typeof raw === 'string') return new TextEncoder().encode(raw).byteLength;
+  if (typeof raw === 'string') return UTF8.encode(raw).byteLength;
   if (raw instanceof ArrayBuffer) return raw.byteLength;
   if (ArrayBuffer.isView(raw)) return raw.byteLength;
   return 0;
@@ -131,6 +136,7 @@ export class GameRoom {
     this.clock = clock;
     // PVS culling is handed down from [vars] once: the shared snapshot gate must not depend on
     // process.env being populated inside the tick loop (nodejs_compat_populate_process_env).
+    // Node default on; only an explicit '0' disables here (junk values fail closed here, off on Node).
     this.manager = new RoomManager({ bots: botsModule, accounts: null, log: LOG, pvsCull: this.env.PVS_CULL !== '0' });
     /** @type {Set<Connection>} */
     this.connections = new Set();
@@ -169,6 +175,8 @@ export class GameRoom {
       defaultMapId: defaultMapId(),
       graveyard: this.env.ENABLE_GRAVEYARD === '1',
       accounts: NO_ACCOUNTS,
+      // Mirrors bindHello: only a hello that minted the guest gets its token in the welcome.
+      ...(conn.mintedGuestToken ? { guestToken: conn.mintedGuestToken } : {}),
     });
   }
 
@@ -219,7 +227,9 @@ export class GameRoom {
         // (server/accounts/index.js): a guest identity that seat-holds and rejoins key on
         // (`rejoinKey`), and the start-of-curve skill skillOf gives a row-less guest — so a
         // newcomer's first Quick Play is guided here as on Node, and graduates on its LOADED.
-        conn.identity = { kind: 'guest', profileId: 0, guestId: ephemeralGuestId(msg.guest) };
+        const guest = ephemeralGuestId(msg.guest);
+        conn.identity = { kind: 'guest', profileId: 0, guestId: guest.guestId };
+        if (guest.minted) conn.mintedGuestToken = `g.${guest.guestId}.do`;
         conn.skill = { rating: RATING.START, rd: RATING.START_RD, matches: 0 };
       }
       this.welcome(conn);
@@ -229,14 +239,15 @@ export class GameRoom {
       conn.error(ERR.BAD_MESSAGE, 'Say hello first.');
       return;
     }
-    // A LOADED that really loads this socket into its match (the guard RoomManager applies)
-    // is this host's counted match for the ephemeral skill seed: matches leaves 0, so the
-    // next Quick Play is no longer a newcomer's guided one. Stray/repeat LOADEDs count nothing.
+    // A LOADED that really loads this socket into its match (both the room record and the
+    // running match's roster, as RoomManager's guard) is this host's counted match for the
+    // ephemeral skill seed: matches leaves 0, so the next Quick Play is no longer a newcomer's
+    // guided one. Stray/repeat LOADEDs and a summary-sitter's count nothing.
     let loads = false;
     if (msg.t === C2S.LOADED && conn.roomCode) {
       const room = this.manager.rooms.get(conn.roomCode);
       const record = room && room.match ? room.players.get(conn.playerId) : null;
-      loads = !!record && record.loaded === false;
+      loads = !!record && record.loaded === false && room.match.players.has(conn.playerId);
     }
     if (!this.manager.handle(conn, msg)) {
       if (msg.t === C2S.INPUT) conn.error(ERR.RATE_LIMIT, 'Input sequence gap.');
