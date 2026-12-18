@@ -125,6 +125,7 @@ Useful URLs on a running build:
     - A watchdog redeploys the path when the public address stops answering while the local server is healthy; the tunnel connector itself is a Windows service (`cloudflared service install`).
     - The server runs with `TRUST_PROXY=1 PROXY_HOPS=2`.
     - **The public server on port 3000 runs from its own worktree, `../unkneel-live`, pinned to `main`**, with `DATA_DIR` pointing at this checkout's `data/`. Never use port 3000 yourself, never kill node processes you did not start (stop yours by PID), and never restart the public server from your branch.
+    - **Canonical loop script:** `tools/server-run.cmd` is the repo copy of the live `../unkneel-server-run.cmd` (same loop; rotates `logs\server.log` at loop top, keep 5 × 10 MiB, and builds with `--logLevel warn`) — apply it by stopping the loop, copying it over the sibling file and starting it again, never by editing the running batch file.
     - `fps-server/` (Workers + Durable Objects, repo map) is a separate alternative host and is not wired into this named-tunnel deployment: the live path is still the Node server on the PC.
 - **UI direction, chosen by the owner:** **cinematic minimal** (concept 2 in `../unkneel-art/ui-concepts/direction-2/`).
   - Full-bleed AI key-art plates (`client/public/art/*`, `client/public/keyart/*`).
