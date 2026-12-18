@@ -55,10 +55,14 @@ npm run dev               # Vite dev + server
   session owns a target of **10 active lanes, 0 ghost sessions** (every idle/completed/errored
   child is interrupted as soon as it is harvested — ghosts are quota-lifetime debt under the free
   tier). Count them from the session store (`session_v2` in the OpenCode DB: children of
-  this session with `time_busy` set and no `idle_outcome`), never from UI pane counts — ghost
-  panes are interrupted history, not workers. Count with **no row limit and no recency filter**
-  (a `LIMIT 60` / age-filtered count silently drops older still-running lanes and undercounts —
-  this is how the count decayed to 2 unnoticed). An automation (`Baseline agents check (10)`,
+  this session with `time_busy` set, no `idle_outcome`, and `time_updated` within 10 min),
+  never from UI pane counts — ghost panes are interrupted history, not workers. Count over the
+  **full window with no row limit** (a `LIMIT 60` count silently drops older still-running lanes
+  and undercounts — this is how the count decayed to 2 unnoticed). The 10-minute `time_updated`
+  freshness is not a recency filter on rows: busy rows older than that are shutdown/quota
+  orphans whose `time_updated` froze at spawn (the projector writes no idle row for them and
+  interrupt is a no-op on them) — the counter labels them STALE and excludes them; a live
+  lane's `time_updated` keeps advancing. An automation (`Baseline agents check (10)`,
   every 10 minutes) re-counts, clears ghosts and tops back up to 10 in the main session. When a
   lane reports done: review + commit its slice,
   interrupt that session, and **launch a replacement the same turn** so the count holds. Never let
