@@ -589,7 +589,7 @@ test('the room ping graces never exceed the pings connection.js retains to answe
   // as an unsolicited control frame (the false-4008 bug).
   const roomSrc = readFileSync(new URL('../server/room.js', import.meta.url), 'utf8');
   const num = (name) => {
-    const m = roomSrc.match(new RegExp(`const ${name} = (\\d+);`));
+    const m = roomSrc.match(new RegExp(`^\\s*const ${name} = (\\d+);`, 'm'));
     assert.ok(m, `${name} is declared in server/room.js`);
     return Number(m[1]);
   };
