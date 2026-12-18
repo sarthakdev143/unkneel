@@ -133,6 +133,12 @@ if (isMain) {
     console.log(`INFO  ${name}${detail ? `  (${detail})` : ''}${met ? '' : '  [over target: informational]'}`);
   };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Software WebGL (a GPU-less CI runner draws through SwiftShader) spends seconds on a frame, and the
+  // capture of the frame inside it waits on the same thread: Playwright's 30 s default then failed the
+  // run as a screenshot timeout. A picture is evidence, not a game assertion, so it gets the time it
+  // needs there only (GPU unchanged; the ux-audit rule, flat: ci.yml's portal-qa row passes no --slow).
+  const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+  const SHOT_MS = SOFTWARE ? 240000 : 30000;
 
   // ------------------------------------------------------------ the mock SDK ---
   /** Runs in the game's frame: window.CrazyGames.SDK, logging to window.__cg and to the page. */
@@ -395,7 +401,7 @@ if (isMain) {
   const state = (frame) => frame.evaluate(() => window.__unkneel.state());
   const waitState = (frame, list, timeout = 120000) => frame.waitForFunction((l) => l.includes(window.__unkneel.state()), list, { timeout, polling: 100 });
   const calls = (frame) => frame.evaluate(() => (window.__cg ? window.__cg.log.map((c) => ({ ...c })) : []));
-  const shot = async (page, name) => (await page.$('#game-iframe')).screenshot({ path: resolve(SHOTS, `${name}-${FRAME_W}x${FRAME_H}.png`) });
+  const shot = async (page, name) => (await page.$('#game-iframe')).screenshot({ path: resolve(SHOTS, `${name}-${FRAME_W}x${FRAME_H}.png`), timeout: SHOT_MS });
   const locked = (frame) => frame.evaluate(() => document.pointerLockElement === document.getElementById('gl'));
 
   /** The checks every log must pass. */
