@@ -30,8 +30,9 @@
 // --slow N (software WebGL only): scales the frame-quantized budgets (the board's close floor/fallback,
 // the pick's server wait, and every wait on page state a drawn frame carries: the death and the respawn,
 // the prompt at the respawn, the pick's in-hands probe, the screencast's capture spans, the blend's frames
-// at rest); the close budget also tracks 2x the measured median frame interval (its cap is max(3 s,
-// 2 frame + 1 s), up to 8 s), since software frames can be a second apart (ci.yml: --slow 3).
+// at rest, and the evidence captures' own timeout, 240 s on software WebGL); the close budget also tracks 2x
+// the measured median frame interval (its cap is max(3 s, 2 frame + 1 s), up to 8 s), since software frames
+// can be a second apart (ci.yml: --slow 3).
 // Accounts off (bootToolServer's default): nothing under data/ is opened. When headless Chrome refuses the
 // pointer lock, the input layer's dev override drives play and the lock-only assertions are printed as
 // "INFO skipped-in-headless ..." (never counted as passes). About a minute.
@@ -100,6 +101,9 @@ const { chromium } = require('playwright-core');
 // event (the pointer lock's grant, Esc's Pause), the in-process server object (synchronous), the negatives
 // ("L does nothing", the board stays up: a longer wait only adds strictness), and the 20-50 ms polls.
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+// A capture waits on a composited frame, which software WebGL can spend minutes on: the time it needs there
+// only (GPU unchanged). A picture is evidence, never a verdict, so a failed one is recorded and the run goes on.
+const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 const DEATH_MS = Math.min(waitMs(5000), RESPAWN_HOLD_MAX * 1000 - 2000);
 const RESPAWN_MS = waitMs(15000);
 const BLEND_MS = waitMs(15000);
@@ -114,7 +118,7 @@ const browser = await chromium.launch({
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
   ],
 });
-const summary = { port, quality, headless: HEADLESS, input: '', checks: {}, skipped: [], failures: [], deaths: [] };
+const summary = { port, quality, headless: HEADLESS, input: '', checks: {}, skipped: [], failures: [], deaths: [], shotErrors: [] };
 const pageErrors = [];
 const check = (name, ok, detail) => {
   summary.checks[name] = { ok: !!ok, ...detail };
@@ -184,7 +188,16 @@ try {
       };
     }),
   };
-  const shot = (name) => page.screenshot({ path: join(out, `${name}.png`) });
+  // Every capture here is evidence: each check reads the page's and the server's own state before the shot,
+  // so a capture that times out (a software frame can take a minute) is recorded and never thrown away with
+  // the rest of the leg's checks.
+  const shot = async (name) => {
+    const err = await page.screenshot({ path: join(out, `${name}.png`), timeout: SHOT_MS })
+      .then(() => '', (e) => String((e && e.message) || e).slice(0, 120));
+    if (!err) return;
+    summary.shotErrors.push({ name, why: err });
+    console.log(`INFO screenshot ${name} failed: ${err}`);
+  };
   const waitPage = (fn, ms = 5000, arg) => page.waitForFunction(fn, arg, { timeout: ms, polling: 30 });
   const waitFor = async (cond, ms, step = 20) => {
     const end = Date.now() + ms;
@@ -692,7 +705,7 @@ try {
   check('no page errors', pageErrors.length === 0, { errors: pageErrors.slice(0, 5) });
 } catch (err) {
   summary.failures.push(`error: ${err.message}`);
-  await page.screenshot({ path: join(out, 'error.png') }).catch(() => {});
+  await page.screenshot({ path: join(out, 'error.png'), timeout: SHOT_MS }).catch(() => {});
   console.log(`FAIL ${err.stack}`);
 } finally {
   writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2));
