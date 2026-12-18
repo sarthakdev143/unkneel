@@ -9122,9 +9122,10 @@ second frame; and not before every contact sheet the preview opened is complete)
 
 ### 11.4 Tools
 
-This catalog is selective: owner and one-off tools with no owning section above. The CI check
-tools (`tools/*-check.mjs`, `tools/twoplayer.mjs`, `tools/portal-qa.mjs`) are documented in their
-owning sections; `tools/lib/` helpers (argv, chrome, bootServer, budgets, endMatch, previewClip,
+This catalog is selective: owner and one-off tools with no owning section above, plus several CI
+check tools cataloged below (their behavior lives in the owning sections; the entries here carry
+usage and CI-leg wiring). Most CI check tools (`tools/*-check.mjs`, `tools/twoplayer.mjs`,
+`tools/portal-qa.mjs`) are documented in their owning sections; `tools/lib/` helpers (argv, chrome, bootServer, budgets, endMatch, previewClip,
 replayprobe, stickfig) are shared infrastructure the cataloged tools import, not entry points;
 `tools/sfx/` and `tools/music/` are content-build toolchains documented with the audio pipeline,
 and `tools/hitbox-stills/` captures hitbox stills owner-side.
@@ -9222,10 +9223,14 @@ and `tools/hitbox-stills/` captures hitbox stills owner-side.
   ready line, Home's Training line, a second PLAY that is not guided. The `hud.guide` command (9.13) says what the Guide
   shows and has done. Prints PASS / FAIL lines and exits 1 on a failure.
 - `tools/onboarding-crowd-check.mjs` (owner `server`) — `npx vite build && node tools/onboarding-crowd-check.mjs [--port 3161]
-  [--headless] [--chrome <path>] [--shots <dir>]`: friends on one Wi-Fi: five brand-new players (a fresh browser context each, one
+  [--headless] [--chrome <path>] [--shots <dir>] [--slow 3] [--timeout 360]`: friends on one Wi-Fi: five brand-new players (a fresh browser context each, one
   `X-Forwarded-For`, the server in process with `TRUST_PROXY=1` and a fresh `DATA_DIR`) press PLAY in a row; each must land
   in a match, the first `MAX_GUIDED_ROOMS` guided, the rest in one ordinary match, nobody refused, the guided scoreboards
   without a code. PASS / FAIL lines, exit 1 on a failure. Its CI leg `crowd` runs it `--headless --slow 3` on 3161.
+- `tools/world-shots.mjs` (owner `world`) — `npx vite build && node tools/world-shots.mjs --parity --out <dir>
+  [--dist dist] [--port 3160] [--slow 3]`: every map twice, from the build-time world assets and by code
+  (`?worldbake=0`); the world meshes' FNV-1a hashes must be equal (exit 1 if not), and the pictures are compared for
+  the log only. Its CI leg `worldshots` runs it `--parity --slow 3` on 3160.
 - `tools/spawn-swap-check.mjs` (owner `server`) — `npx vite build && node tools/spawn-swap-check.mjs [--port=3187] [--out=<dir>]
   [--quality=low]`: the spawn swap (4.2) in a visible Chrome on its own in-process server, in a private room made and started
   from Home as a player does (a mouse player's lock, Pause and CLICK TO RESUME; no autoplay), its bots standing still, with the
