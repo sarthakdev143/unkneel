@@ -5804,7 +5804,11 @@ midpoint of the stagger between melee and tactical (29% instead of 40%), clear o
 and fire at every size setting. There the top-right cluster (loadout, ping, chat, scoreboard, pause)
 drops below the minimap to 210 hud-px and 6 px left of its landscape anchors, clearing the score and
 the minimap, and the lean pills move below the practice tally to `--hud-m` + 356 hud-px, clear of
-ADS. `touchButtonSize`
+ADS. On a short portrait viewport (max-width 359 px, e.g. 320 x 568) the touch targets keep the size
+they are drawn at — 44 px for the right-edge equipment column, reload, lean pills and the top-right
+cluster, 60 px for ADS and 84 px for fire — and `touchButtonSize` does not grow them past that; the
+lean pills take a 60 px pitch and sit below the ADS ring (50% + 54 px), above the weapon panel, and
+the practice tally is not shown there. `touchButtonSize`
 is 48..88 px, default 64. At 64, round controls range
 from 36 to 84 CSS px and lean pills are 40 × 32 px; the setting scales them by size/64, but no
 touch button ever renders under 44 CSS px in either dimension (the floor wins over the scale, and

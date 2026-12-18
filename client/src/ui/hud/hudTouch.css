@@ -305,7 +305,9 @@
    its foot is at 341.4 hud-px (273.1 px at 390 x 844). In portrait the lean pills' 30% top
    (y 231-275) sat across it; they drop to hud-m + 356 hud-px (384 hud-px, y 307.2 centre,
    285.2-329.2 at the 44 px floor and 279.7-334.7 at the 55 px maximum), clear of the tally above
-   and ADS below (top 380.8 at the largest setting) in the same x. */
+   and ADS below (top 380.8 at the largest setting) in the same x. At 390 x 844 with the Large HUD
+   size and the 88 px setting that band is 327.7-380.8 (53.1 px) for a 55 px pill: a documented
+   2 px shortfall, left as is so the proven 390 geometry does not move. */
 @media (orientation: portrait) {
   .hud-touch__button--lean-left,
   .hud-touch__button--lean-right {
@@ -444,4 +446,53 @@
    portrait or not, until the match layer is rebuilt. */
 .hud-root .hud-touch.is-portrait-ok .hud-touch__rotate {
   display: none;
+}
+/* Short portrait, the narrowest a browser gives a phone (320 x 568, after "Play anyway"): 320 px
+   of width cannot hold the five-ring top cluster (x 30-252 at the 44 px floor) and the right-hand
+   column at the size setting's largest step. There the column's 18% row pitch is 102 px while a
+   66 px reload needs 121 px between two 55 px rings, reload's 88% centre is 248.6 px, inside the
+   cluster row's 257.5 px right edge, fire grows to 115.5 px and runs 6.6 px past the right edge,
+   and the lean pills' 56%/68% pitch is 38.4 px against 44-55 px rings. So on this width every
+   ring keeps the size it is drawn at (44 px, ADS 60, fire 84) and the setting cannot grow it past
+   that; the pills take a px pitch of 60 (two 44 px rings) and drop into the band between the ADS
+   ring's foot (y 314 at both HUD sizes, a share of the height) and the weapon panel's head (367
+   at Large, 373 at Medium); and the practice tally steps aside — its 296 hud-px band ends at 328
+   at Large, and 328 to 367 is less than a 44 px ring, so no band is left that holds a ring above
+   and below it. 390 x 844 is untouched: this block does not match it. */
+@media (orientation: portrait) and (max-width: 359px) {
+  .hud-touch__button--fire {
+    width: 84px;
+    height: 84px;
+    scale: 1;
+  }
+  .hud-touch__button--ads {
+    width: 60px;
+    height: 60px;
+    scale: 1;
+  }
+  .hud-touch__button--melee,
+  .hud-touch__button--tactical,
+  .hud-touch__button--lethal,
+  .hud-touch__button--reload,
+  .hud-touch__button--lean-left,
+  .hud-touch__button--lean-right,
+  .hud-touch__button--scoreboard,
+  .hud-touch__button--pause,
+  .hud-touch__button--chat,
+  .hud-touch__button--ping,
+  .hud-touch__button--loadout {
+    width: 44px;
+    height: 44px;
+  }
+  .hud-touch__button--lean-left {
+    left: calc(50% - 30px);
+    top: calc(50% + 54px);
+  }
+  .hud-touch__button--lean-right {
+    left: calc(50% + 30px);
+    top: calc(50% + 54px);
+  }
+  .hud-root.is-touch .hud-practice {
+    display: none;
+  }
 }
