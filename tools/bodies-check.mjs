@@ -1,7 +1,7 @@
 // Is every living player's body drawn at spawn? A brand-new guest's first PLAY (the guided room) and an
 // ordinary match, on its own server in this process with a fresh DATA_DIR (never port 3000: the live game).
 //   npx vite build && node tools/bodies-check.mjs [--port 3171] [--dist dist] [--headed] [--quality low|medium|high|ultra] [--map drydock]
-//        [--shots <dir>] [--respawns 0..n] [--normal-only] [--guided-only]
+//        [--shots <dir>] [--respawns 0..n] [--normal-only] [--guided-only] [--slow 3]
 // For each living remote player in view: its soldier in the scene, the body (the skinned mesh) and the
 // held gun submitted to the main pass in the last frames (onBeforeRender), the fade uniform, NaN bones.
 // A gun drawn without its body is the "floating gun" bug. Exits 1 on any missing body.
@@ -44,8 +44,10 @@ mkdirSync(SHOTS, { recursive: true });
 const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-bodies-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
 // A software WebGL runner can spend seconds on one frame under load; a picture is not a game assertion.
+// --slow scales the software budget only (ci.yml: --slow 3), as the sibling checks do.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
+const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
+const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
 // A software boot is minutes, not seconds: the match-start wait gets the other software legs' headroom.
 const BOOT_TIMEOUT = SOFTWARE ? 240000 : 180000;
 const server = await bootToolServer({ port: PORT, distDir: DIST, accounts: accounts });
