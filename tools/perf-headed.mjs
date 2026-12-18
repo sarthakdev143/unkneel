@@ -1,11 +1,16 @@
 // Headed Chrome on its own in-process server: the frames of a real pointer-lock release (Esc -> Pause)
 // and of a first kill, which a headless run cannot give (no real lock; a driven player rarely kills).
-//   node tools/perf-headed.mjs [--port=3144]
+//   node tools/perf-headed.mjs [--port=3144] [--slow N]
 // The kill is set up from the server side: every bot's brain is idled and its health set to 1, one is
 // put six metres in front of the local player, and the page holds the mouse (fire) for half a second.
 // Opens a visible window for about two minutes; never port 3000 (the live game).
+//
+// --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the boot/state waits and the page's
+// actionability defaults (software defaults to 3; a GPU is unchanged). The measured windows and the
+// pacing sleeps stay raw: they are the measurement.
 import { bootToolServer } from './lib/bootServer.mjs';
-import { flagEq } from './lib/argv.mjs';
+import { flag, flagEq } from './lib/argv.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,14 +27,21 @@ const port = Number(flagEq(args, 'port', '3144'));
 const distArg = flagEq(args, 'dist', '');
 if (port === 3000) throw new Error('never port 3000: the live game runs there');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame: the boot/state waits scale there only. */
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const server = await bootToolServer({ port, distDir: distArg ? resolve(distArg) : resolve(root, 'dist') });
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  executablePath: chromePath(),
   headless: false,
-  args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1366,820', '--autoplay-policy=no-user-gesture-required'],
+  args: [...glArgs(), '--window-size=1366,820', '--autoplay-policy=no-user-gesture-required'],
 });
 const page = await browser.newPage({ viewport: { width: 1366, height: 720 } });
+// Playwright's 30 s actionability/read budget is a GPU figure; a software page answers late.
+page.setDefaultTimeout(waitMs(30000));
+page.setDefaultNavigationTimeout(waitMs(120000));
 await page.addInitScript(() => {
   const H = (window.__hitch = { frames: [], loaf: [], marks: {} });
   let last = 0;
@@ -61,8 +73,8 @@ const windowOf = async (name, span) =>
   );
 try {
   await page.goto(`http://127.0.0.1:${port}/?mute=1`);
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
-  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: waitMs(180000), polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: waitMs(60000) });
   await sleep(3000);
   await page.evaluate(() => {
     const H = window.__hitch;
@@ -76,15 +88,15 @@ try {
     });
   });
   await page.click('[data-id="play"]');
-  await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: 120000, polling: 100 });
+  await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: waitMs(120000), polling: 100 });
   report.push(await windowOf('first match frame', 3000));
-  await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'live', null, { timeout: 120000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'live', null, { timeout: waitMs(120000), polling: 250 });
   await sleep(2500);
 
   // A real pointer lock, released by Esc: the browser lets the lock go, the game opens the Pause.
   const box = await page.locator('canvas').first().boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.waitForFunction(() => !!document.pointerLockElement, null, { timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => !!document.pointerLockElement, null, { timeout: waitMs(10000) }).catch(() => {});
   const locked = await page.evaluate(() => !!document.pointerLockElement);
   await sleep(2000);
   await page.evaluate(() => window.__hitch.mark('esc releases the lock'));
