@@ -2030,3 +2030,95 @@ test('the death-card board: opening it frees the mouse; after it closes, the cli
   assert.equal(h.input.getMode(), 'game');
   assert.equal(h.input.getButtons() & BUTTON.FIRE, 0, 'and is not a shot');
 });
+
+test('GAME_INPUT: game-mode key, touch button edge and touch look emit; ui keys, unlocked kbm and repeats do not', () => {
+  const menu = harness({ state: 'menu' });
+  const menuInputs = [];
+  menu.events.on(EV.GAME_INPUT, () => menuInputs.push(1));
+  menu.key('KeyW');
+  assert.equal(menu.input.getMode(), 'ui');
+  assert.equal(menuInputs.length, 0, 'ui-mode keydown emits no GAME_INPUT');
+
+  const h = harness();
+  const inputs = [];
+  h.events.on(EV.GAME_INPUT, () => inputs.push(1));
+  assert.equal(h.input.getMode(), 'ui');
+  h.key('KeyW');
+  assert.equal(inputs.length, 0, 'unlocked kbm keydown emits no GAME_INPUT');
+  h.up('KeyW');
+  h.lock();
+  assert.equal(h.input.getMode(), 'game');
+  h.key('Space', { repeat: true });
+  assert.equal(inputs.length, 0, 'a repeated key emits no GAME_INPUT');
+  h.key('KeyW');
+  assert.equal(inputs.length, 1, 'a fresh game-mode key emits');
+  h.up('KeyW');
+  h.key('KeyW');
+  assert.equal(inputs.length, 2, 'and the next press emits again');
+
+  const touch = harness({ touch: true });
+  const touchInputs = [];
+  touch.events.on(EV.GAME_INPUT, () => touchInputs.push(1));
+  touch.input.setTouchButton('fire', true, 1);
+  assert.equal(touch.input.getMode(), 'game');
+  assert.equal(touchInputs.length, 1, 'touch-button rising edge emits');
+  touch.input.setTouchButton('fire', true, 1);
+  touch.input.setTouchButton('fire', true, 2);
+  assert.equal(touchInputs.length, 1, 'a held touch does not emit again');
+  touch.input.setTouchButton('fire', false, 1);
+  touch.input.setTouchButton('fire', false, 2);
+  assert.equal(touchInputs.length, 1, 'releasing emits nothing');
+  touch.input.setTouchButton('fire', true, 1);
+  assert.equal(touchInputs.length, 2, 'the next touch press emits again');
+  touch.input.setTouchButton('fire', false, 1);
+
+  const look = harness({ touch: true, settings: { touchSensitivity: 1 } });
+  const lookInputs = [];
+  look.events.on(EV.GAME_INPUT, () => lookInputs.push(1));
+  look.input.addTouchLook(0, 0);
+  assert.equal(lookInputs.length, 0, 'no look delta emits nothing');
+  look.input.addTouchLook(8, -4);
+  assert.equal(look.input.getMode(), 'game');
+  assert.equal(lookInputs.length, 1, 'touch look-only emits');
+  look.input.addTouchLook(-2, 0);
+  assert.equal(lookInputs.length, 2);
+  assert.deepEqual(look.input.consumeLook({ dx: 0, dy: 0 }), { dx: 6, dy: -4 });
+
+  const menuLook = harness({ touch: true, state: 'menu' });
+  const menuLookInputs = [];
+  menuLook.events.on(EV.GAME_INPUT, () => menuLookInputs.push(1));
+  menuLook.input.addTouchLook(8, -4);
+  assert.equal(menuLook.input.getMode(), 'ui');
+  assert.equal(menuLookInputs.length, 0, 'ui-mode touch look emits no GAME_INPUT');
+});
+
+test('GAME_INPUT: gamepad button edges and stick look emit; held buttons, resting sticks and menu input do not', () => {
+  const h = harness({ settings: { gamepadSensitivity: 1 } });
+  const inputs = [];
+  h.events.on(EV.GAME_INPUT, () => inputs.push(1));
+  const pad = standardPad({ down: [7] });
+  h.win.navigator.getGamepads = () => [pad];
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getMode(), 'game');
+  assert.equal(inputs.length, 1, 'the fire button edge emits once');
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(inputs.length, 1, 'a held button does not emit again');
+  pad.buttons[7] = { pressed: false, value: 0 };
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(inputs.length, 1, 'releasing emits nothing');
+  pad.axes[2] = 0.6;
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(inputs.length, 2, 'stick look past the deadzone emits');
+  pad.axes[2] = 0;
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(inputs.length, 2, 'a resting stick emits nothing');
+
+  const menu = harness({ state: 'menu' });
+  const menuInputs = [];
+  menu.events.on(EV.GAME_INPUT, () => menuInputs.push(1));
+  const menuPad = standardPad({ down: [7], axes: [0, 0, 0.8, 0] });
+  menu.win.navigator.getGamepads = () => [menuPad];
+  menu.input.update({ dt: 1 / 60 });
+  assert.equal(menu.input.getMode(), 'ui');
+  assert.equal(menuInputs.length, 0, 'pad input outside game mode emits no GAME_INPUT');
+});

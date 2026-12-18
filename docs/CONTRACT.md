@@ -5930,6 +5930,7 @@ modules read the current state from the getters in their `onMatchStart`.
 | `FIRST_GESTURE` | `input:gesture` | `{}` first key / pointer press of the session | core | audio (unlock) | SYS |
 | `POINTER_LOCK` | `input:pointerlock` | `{ locked: boolean }` when the pointer-lock state really changed (never for a refused request, 7.7) | core | shell (opens pause on `locked: false` under the conditions of 7.7) | SYS |
 | `INPUT_ACTION` | `input:action` | `{ action: 'scoreboard'\|'chat_all'\|'chat_team'\|'ping'\|'pause'\|'loadout'\|'fullscreen'\|'spectateNext'\|'voice', down: boolean }` (`voice` is push-to-talk, PROTOCOL 38: `down: false` is delivered on release like the scoreboard's); emitted only in input mode `'game'` (7.7) | core | hud (`scoreboard`, `chat_*`, `loadout`), game (`ping`, `voice`), shell (`pause` only) | SYS |
+| `GAME_INPUT` | `input:gameplay` | `{}` first game-mode action press edge or look delta in a match, on any device (keyboard/mouse, touch, gamepad); never in input mode `'ui'` or `'chat'` (7.7): menu clicks and keys before the pointer lock emit none | core | core (app: Poki's `gameplayStart` waits for it, 9.14) | SYS |
 | `SETTINGS_CHANGED` | `settings:changed` | `{ key, value, prev }` | core | all | SYS |
 | `QUALITY_CHANGED` | `quality:changed` | `{ preset: 'low'\|'medium'\|'high'\|'ultra', auto: boolean, params: QualityParams }`; which params apply live is pinned in 9.4 | engine | materials, environment, characters, fx, hud | SYS |
 | `WORLD_LOADED` | `world:loaded` | `{ mapDef }` | core | game, audio, fx, hud, characters | SYS |
@@ -8670,7 +8671,7 @@ lines stay), `UI_CHAT_SEND` sends nothing, the HUD chat field never opens and th
 section is hidden. No Google sign-in and no donation link (`account.js` blanks `google` and
 `support`, as on CrazyGames). The game still owns fullscreen (Poki provides none). A hidden tab
 (`EV.VISIBILITY` hidden) counts as an interruption on both portals: `gameplayStop` is sent;
-visible again resumes `gameplayStart` if play is still live (and, on Poki, input was already given).
+visible again resumes `gameplayStart` if play is still live (and, on Poki, once game input has been given: the first game-mode action press edge or look delta on any device — keyboard/mouse, touch or gamepad — never a menu click or a key before the pointer lock).
 
 ---
 

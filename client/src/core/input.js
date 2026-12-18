@@ -380,6 +380,7 @@ export function createInput({ ctx, win, doc }) {
 
   /** A fresh press of an action in game mode. */
   function press(action) {
+    events.emit(EV.GAME_INPUT, {});
     const def = actionDef(action);
     if (def?.bit) {
       pressBit(def.bit);
@@ -682,6 +683,7 @@ export function createInput({ ctx, win, doc }) {
       const sensitivity = ctx.settings.get('gamepadSensitivity') || 1;
       lookX += mapped.lookX * dt * 900 * sensitivity;
       lookY += mapped.lookY * dt * 900 * sensitivity;
+      if (mapped.lookX || mapped.lookY) events.emit(EV.GAME_INPUT, {});
       for (let i = 0; i < DPAD_MENU.length; i++) dpadWasDown[i] = padButtonDown(buttons, DPAD_MENU[i].index);
     }
     rememberPad(mapped, buttons);
@@ -1133,6 +1135,7 @@ export function createInput({ ctx, win, doc }) {
       const delta = touchLookDelta(dx, dy, ctx.settings.get('touchSensitivity') || 1);
       lookX += delta.dx;
       lookY += delta.dy;
+      if ((dx || dy) && mode === 'game') events.emit(EV.GAME_INPUT, {});
     },
     setTouchButton(action, down, pointerId = 'button') {
       if (!touchEnabled || inputBlocked) return;

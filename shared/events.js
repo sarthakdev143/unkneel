@@ -16,6 +16,7 @@ export const EV = Object.freeze({
   FIRST_GESTURE: 'input:gesture',
   POINTER_LOCK: 'input:pointerlock',
   INPUT_ACTION: 'input:action',
+  GAME_INPUT: 'input:gameplay',
   SETTINGS_CHANGED: 'settings:changed',
   QUALITY_CHANGED: 'quality:changed',
   WORLD_LOADED: 'world:loaded',

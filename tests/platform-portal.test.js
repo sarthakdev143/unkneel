@@ -270,6 +270,96 @@ test('app restores audio, input, and UI interactivity after an ad', async (t) =>
   app.dispose();
 });
 
+test('Poki app: gameplayStart waits for the first game input in a live match, then reports once', async (t) => {
+  const h = harness(t);
+  const sdk = pokiSdk(h.state.calls);
+  Object.assign(globalThis, sdk);
+  const elements = new Map();
+  const element = () => ({
+    classList: { add() {}, remove() {} },
+    style: { setProperty() {} },
+    addEventListener() {},
+    removeEventListener() {},
+    append() {},
+    appendChild() {},
+    remove() {},
+    clientWidth: 1280,
+    clientHeight: 720,
+  });
+  const doc = Object.assign(h.env.document, {
+    hidden: false,
+    pointerLockElement: null,
+    exitPointerLock() {},
+    addEventListener() {},
+    removeEventListener() {},
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, element());
+      return elements.get(id);
+    },
+  });
+  const win = Object.assign(Object.create(globalThis), {
+    PokiSDK: sdk.PokiSDK,
+    innerWidth: 1280,
+    innerHeight: 720,
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  const appState = { room: null, match: null };
+  const storedSettings = new Map();
+  h.env.storage = {
+    getItem: (key) => storedSettings.get(key) || null,
+    setItem: (key, value) => storedSettings.set(key, value),
+  };
+  const game = {
+    init() {},
+    getRoom: () => appState.room,
+    getMatch: () => appState.match,
+    getPhase: () => PHASE.LIVE,
+    getRemotePlayers: () => [],
+    getLocalView: () => ({ active: false }),
+  };
+  const map = { id: 'testrange', hash: 7, lighting: {}, lights: [] };
+  const shell = { init() {} };
+  const app = createApp({
+    env: {
+      ...h.env,
+      window: win,
+      document: doc,
+      location: { search: '?portal=poki&autoplay=1&touch=1', pathname: '/game/' },
+      history: { replaceState() {} },
+      requestFrame: () => 1,
+      cancelFrame() {},
+    },
+    subsystems: [
+      { key: 'game', factory: 'make', load: async () => ({ make: () => game }) },
+      { key: 'shell', factory: 'make', load: async () => ({ make: () => shell }) },
+    ],
+    maps: { initMaps: async () => [], loadMap: async () => map, isMapAvailable: () => true, selectableMaps: () => [] },
+    createWorld: () => ({}),
+  });
+  assert.equal(app.ctx.portal.name, 'poki');
+  assert.equal(win.PokiSDK, sdk.PokiSDK);
+  await app.boot();
+  assert.equal(await app.ctx.portal.init(), sdk.PokiSDK);
+  for (let i = 0; i < 8; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(app.getState(), 'menu');
+  appState.room = { code: 'ABCDE' };
+  app.ctx.events.emit(EV.ROOM_JOINED, { room: appState.room });
+  appState.match = { matchId: 1, mapId: map.id, mapHash: map.hash };
+  app.ctx.events.emit(EV.MATCH_INCOMING, { match: appState.match });
+  for (let i = 0; i < 8; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(app.getState(), 'live');
+  assert.equal(h.state.calls.filter((call) => call === 'gameplayStart').length, 0, 'Poki: no gameplayStart before the first game input');
+  app.ctx.input.setTouchButton('fire', true, 1);
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  assert.equal(h.state.calls.filter((call) => call === 'gameplayStart').length, 1, 'Poki: the first touch input starts gameplay once');
+  app.ctx.input.setTouchButton('fire', false, 1);
+  app.ctx.input.setTouchButton('fire', true, 1);
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  assert.equal(h.state.calls.filter((call) => call === 'gameplayStart').length, 1, 'Poki: later input does not start it again');
+  app.dispose();
+});
+
 test('portal is off by default and inserts no script', async (t) => {
   const h = harness(t);
   const portal = createPortal({}, h.env);

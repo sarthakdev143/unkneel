@@ -725,6 +725,10 @@ export function createApp(options = {}) {
       if (p?.locked) portalHasInput = true;
       syncPortalGameplay();
     });
+    events.on(EV.GAME_INPUT, () => {
+      portalHasInput = true;
+      syncPortalGameplay();
+    });
     events.on(EV.LOCAL_DIED, () => {
       portalDead = true;
       syncPortalGameplay();
