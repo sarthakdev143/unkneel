@@ -2973,8 +2973,9 @@ test('A8: the card stands through the first CONTROLS_LIVE_MS of live play, movin
   }
 });
 
-// CI triage run 50242289932: the loop caps a frame's dt at 0.1 s, so counting summed dt needed 50 live
-// frames, ~100 s of wall time with the card up at 0.5 FPS (SwiftShader), starving prompt 1's 90 s wait.
+// CI triage run 50242289932: the loop caps a frame's dt at 0.1 s, so summing it
+// needed 50 live frames and stretched the 5 s to ~100 s at 0.5 FPS (SwiftShader),
+// starving the guided prompts' wait.
 // The window is wall clock: a few slow frames that span 5 s put the card away.
 test('A8: the card\'s live window is wall clock, not capped frame dt (low FPS)', opts, () => {
   globalThis.localStorage = fakeStorage();
