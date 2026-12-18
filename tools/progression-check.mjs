@@ -243,7 +243,7 @@ const shot = async (name) => {
   }
 };
 const appState = () => page.evaluate(() => window.__unkneel?.ctx?.app?.getState?.());
-const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel?.ctx?.app?.getState?.()), list, { timeout, polling: 100 });
+const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel?.ctx?.app?.getState?.()), list, { timeout: timeout * SLOW, polling: 100 });
 const text = (sel) => page.evaluate((s) => document.querySelector(s)?.textContent || '', sel);
 
 let rec = null;
