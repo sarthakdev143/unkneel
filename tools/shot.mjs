@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Headless screenshot + console capture tool. Chrome and WebGL follow tools/lib/chrome.mjs:
-// the browser is $CHROME, else legacy $CHROME_BIN, else this platform's default (Windows: the system
-// Chrome on its GPU; Linux: the first Chromium found), and $UNKNEEL_GL=swiftshader draws in software
+// the browser is $CHROME, else legacy $CHROME_BIN when it exists, else this platform's default
+// (Windows: the system Chrome on its GPU; every other platform: the first Chromium found), and
+// $UNKNEEL_GL=swiftshader draws in software
 // through SwiftShader on a GPU-less runner (CI). The two variables are independent switches.
 //
 // Usage:
@@ -66,7 +67,13 @@ function linuxChrome() {
 }
 
 const browser = await chromium.launch({
-  executablePath: chromePath(process.env.CHROME_BIN || (process.platform === 'win32' ? undefined : linuxChrome())),
+  executablePath: chromePath(
+    process.env.CHROME_BIN && existsSync(process.env.CHROME_BIN)
+      ? process.env.CHROME_BIN
+      : process.platform === 'win32'
+        ? undefined
+        : linuxChrome(),
+  ),
   headless: true,
   args: [
     ...glArgs(),
