@@ -345,6 +345,7 @@ test('none to play: a late joiner plays no replay but gets the outcome moment; a
   assert.equal(plays, true, 'the outcome moment plays (it is not the replay)');
   assert.equal(late.ends.length, 0, 'the Debrief waits for it');
   assert.equal(late.kc.hud.reason, 'finale');
+  assert.equal(late.kc.hud.pickedReason, 'incomplete', 'the decline reason outlives the finale (the whole match was not seen)');
   assert.equal(late.seen.length, 0, 'no replay was played');
   for (let i = 0; i < 60 * 4; i++) late.kc.update(1 / 60);
   assert.equal(late.ends.length, 1, 'MATCH_END came once');

@@ -170,7 +170,7 @@ const TAKE_OVER = () => {
       const newPrograms = [];
       if (made.programs > 0) for (const p of info.programs || []) if (!before.includes(p)) newPrograms.push({ label: `${p.name}:${p.id}`, name: p.name, id: p.id, diff: p.cacheKey || '' });
       const r = ctx.game.getReplay?.();
-      last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, vt: window.__vt, replay: r ? { kind: r.kind, subject: r.subjectId, phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName, reason: r.reason } : null };
+      last = { mode: ctx.game.getCameraMode(), app: ctx.app.getState(), dead: !!ctx.game.getDeathInfo(), ms, vt: window.__vt, replay: r ? { kind: r.kind, subject: r.subjectId, phase: r.phase, label: r.label, shot: r.shot, shots: r.shots, progress: r.progress, held: r.held, killer: r.killerName, dropper: r.dropperName, reason: r.reason, pickedReason: r.pickedReason } : null };
       // The probe's own record of the frame: what came into the world and what linked.
       window.__probeFrame?.({ vt: window.__vt, mode: last.mode, made, newPrograms });
       if (ms > 30) last.slow = made;
@@ -1119,9 +1119,9 @@ async function stagePotm(m) {
     ctx.events.on('combat:kill', (p) => {
       if (p && p.killerId === id) window.__starKills.push(p.victimId);
     });
-    // The killcam's own record of why a replay starts or ends (hud.reason: 'potm', 'done', ...): the
-    // picked decline reason ('incomplete', 'mismatch', 'none', 'missing') is overwritten by startFinale
-    // (killcam.js:645 -> 750) before any frame or event reads it, so this trail is all the page exposes.
+    // The killcam's own record of why a replay starts or ends (hud.reason: 'potm', 'done', ...). The picked
+    // decline reason ('incomplete', 'mismatch', 'none', 'missing') is not in this trail: startFinale overwrites
+    // hud.reason with 'finale' (killcam.js:647 -> 754), so it rides in hud.pickedReason (followPotm reads it).
     ctx.events.on('replay:state', (p) => {
       if (!p) return;
       window.__replayStates.push({ kind: p.kind, phase: p.phase, reason: p.reason, active: !!p.active, label: p.label });
@@ -1240,6 +1240,9 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
     }
     const r = f.replay;
     if (r && r.kind === 'potm' && r.phase === 'title' && rec.titleAt < 0) rec.titleAt = t;
+    // The pick's own verdict (hud.pickedReason: 'potm', or 'incomplete'/'mismatch'/'none'/'missing'): it outlives
+    // the finale's hud.reason, so a declined Play of the Match can be named.
+    if (r && r.pickedReason && !rec.pickedReason) rec.pickedReason = r.pickedReason;
     // The camera mode and the replay record as the page holds them: while the spectator's free camera is
     // set the rig answers 'free' first (cameraRig.js:126), so the replay's own kind/phase names a card, a
     // replay or the outcome moment - never f.mode alone.
@@ -1357,7 +1360,7 @@ async function followPotm(m, name, { film = null, star, victim, done }) {
   if (rec.replayStates.length) console.log(`   ${name}: replay events ${rec.replayStates.map((s) => `${s.kind}/${s.phase}/${s.reason}${s.active ? '' : '(off)'}`).join(' > ')}`);
   if (rec.finaleAt >= 0 && rec.titleAt < 0) {
     const reasons = [...new Set(rec.replayStates.map((s) => s.reason).filter(Boolean))];
-    console.log(`INFO ${name}: Play of the Match declined before the outcome moment: hud.reason never read "potm" (frame states: ${rec.states.join(' | ') || '-'}; replay event reasons: ${reasons.join(', ') || 'none'})`);
+    console.log(`INFO ${name}: Play of the Match declined before the outcome moment: the pick's verdict was "${rec.pickedReason || 'unreported'}" (hud.reason never read "potm"; frame states: ${rec.states.join(' | ') || '-'}; replay event reasons: ${reasons.join(', ') || 'none'})`);
   }
   if (rec.killedAt < 0) {
     fail(`${name}: the moment never finished`);

@@ -91,6 +91,8 @@ export function createKillcam(g) {
     /** The world's time factor under the outcome's card (1, or the bend's rate). */
     scale: 1,
     hits: 0, reason: '',
+    /** The Play of the Match's own verdict at the match's end ('potm', or why it declined: potm.js finish), kept under the finale's `reason`. */
+    pickedReason: '',
     /** Play of the Match: the moment's words (momentWords), and its hold's last OUTRO seconds (the fade to black). */
     words: NONE, outro: false,
     /** The match's outcome ('victory' | 'defeat' | 'draw'), for the end-of-match card. */
@@ -643,6 +645,8 @@ export function createKillcam(g) {
     end('');
     const picked = potm.finish(result, rec, infoNow);
     hud.reason = picked.reason;
+    // The pick's verdict survives the decline (hud.reason says 'panel'/'missing') and the finale's 'finale'.
+    hud.pickedReason = picked.reason;
     const none = () => {
       emitEnd();
       return false;
