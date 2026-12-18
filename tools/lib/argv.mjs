@@ -27,7 +27,8 @@ export function flagEq(argv, name, def) {
 /**
  * The --name value dialect (world-shots and kin): the --name=value form first, else the
  * token after --name, else fallback (a trailing --name with no value reads the fallback,
- * never undefined — a value flag at the end of argv has no value to give).
+ * never undefined — a value flag at the end of argv has no value to give; and a token
+ * starting with '--' is the next flag, not this one's value — `--slow --out=x` left SLOW NaN).
  * @param {string[]} argv @param {string} name @param {any} fallback
  * @returns {any}
  */
@@ -37,5 +38,5 @@ export function flag(argv, name, fallback) {
   const at = argv.indexOf(`--${name}`);
   if (at < 0) return fallback;
   const value = argv[at + 1];
-  return value === undefined ? fallback : value;
+  return value === undefined || value.startsWith('--') ? fallback : value;
 }

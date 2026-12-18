@@ -33,4 +33,10 @@ test('argv: flag reads the space form --name value, with the fallback when absen
   assert.equal(flag(['--out='], 'out', 'd'), '', 'an empty equals value is a value');
   assert.equal(flag(['--out', 'space', '--out=eq'], 'out', 'd'), 'eq', 'equals form wins when both spellings appear');
   assert.equal(flag(['--out'], 'out', 'd'), 'd', 'a trailing bare --out reads the fallback, never undefined');
+  // A bare value flag followed by another flag must not swallow it: `--slow --out=x` read '--out=x'
+  // as SLOW, Number() made it NaN, and 33 tools ran on the wrong pacing (medals/aimfeel guarded at
+  // the call site only).
+  assert.equal(flag(['--slow', '--out=x'], 'slow', '3'), '3', 'a following --flag is not a value');
+  assert.equal(flag(['--out', '--slow'], 'out', 'd'), 'd', '...for any name');
+  assert.equal(flag(['--slow', '3'], 'slow', '1'), '3', 'a real value still reads');
 });
