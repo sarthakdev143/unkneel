@@ -21,4 +21,9 @@ test('nav-check-screens-v3 argv: positional pair, flags, viewer-only dash', () =
   assert.throws(() => resolveArgs(['http://localhost:3000']), /never port 3000/, 'the live-game port is refused as a positional base');
   assert.throws(() => resolveArgs(['--url=http://localhost:3000']), /never port 3000/, '...and as a flag base');
   assert.throws(() => resolveArgs(['--boot=3000']), /never port 3000/, '...and as a boot port');
+  assert.throws(() => resolveArgs([':3000']), /never port 3000/, 'the bare :3000 spelling is refused as a positional base');
+  assert.throws(() => resolveArgs(['--url=:3000']), /never port 3000/, '...and as a flag base');
+  assert.equal(resolveArgs(['http://127.0.0.1:3196']).base, 'http://127.0.0.1:3196', ':3196 is not the live game and is allowed');
+  assert.equal(resolveArgs(['--url=http://127.0.0.1:3196']).base, 'http://127.0.0.1:3196', '...as a flag base too');
+  assert.equal(resolveArgs(['--boot=3196']).boot, 3196, '...and as a boot port');
 });
