@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -253,6 +253,14 @@ jobs:
           - check: screensv4
             group: nav
             run: node tools/screens-v4-check.mjs --port 3197 --chrome "$CHROME" --slow 3
+          # Home's Finding match and the mode picker (CONTRACT 9.12): at every window size, the picker's
+          # plates, the keys walking the grid, the chosen mode remembered, and one real PLAY landing in
+          # it. Its own in-process server on 3198 (the tool's own default, 3153, is the sfx leg's);
+          # --headless: a runner has no display; --slow 3: software-GL frames cost seconds, and each
+          # evidence still is a 240 s x N capture. A failed check exits 1.
+          - check: finding
+            group: nav
+            run: node tools/finding-check.mjs --port 3198 --headless --shots ci-out/finding --chrome "$CHROME" --slow 3
           # The UX sweep: Home and its panels plus Training's HUD at a desktop, a portal frame
           # (907 x 510) and a phone both ways up - layout, type sizes, keyboard focus, measured
           # contrast, tap targets and per-frame transitions in one pass. --strict fails the leg on

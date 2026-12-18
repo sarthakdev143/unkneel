@@ -7,8 +7,9 @@
 // PLAY's corner tag: a button that opens the picker, where the modes are plates in a two-by-two grid
 // and the chosen one is lit. The row of labels under PLAY is gone.
 // --slow N (software WebGL only, UNKNEEL_GL=swiftshader): times the frame-spanning waits and the
-// evidence screenshots (240 s x N there, 30 s on a GPU); no ci.yml row runs this tool, so software
-// defaults to 3 (a GPU, and an explicit --slow, are unchanged). The pacing dwells stay wall-clock.
+// evidence screenshots (240 s x N there, 30 s on a GPU). It runs as the `finding` leg of ci.yml's
+// browser matrix (software WebGL: --port 3198 --headless --slow 3) and by hand, so software defaults
+// to 3 (a GPU, and an explicit --slow, are unchanged). The pacing dwells stay wall-clock.
 // For each window size (a trailing "t" is a phone: touch, a coarse pointer), Home idle, then the
 // picker: a plate per mode, the chosen one lit, Down and Up walk the grid (a row a key, the choice
 // follows), a plate chooses (the browser remembers it and PLAY's tag follows at once), and the
