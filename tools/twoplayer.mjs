@@ -16,6 +16,7 @@
 // every SLOW (software default 2 -> 90 s, CI 3 -> 135 s; GPU 30 s), whereas waitMs() would shrink
 // today's software value to 60 s at the default 2x. Every other inline wait is a waitMs().
 import { flag, parseFlags } from './lib/argv.mjs';
+import { WS_CLOSE } from '../shared/constants.js';
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -97,9 +98,23 @@ async function openPlayer(tag, path) {
   return { tag, page, context };
 }
 const state = (p) => p.page.evaluate(() => window.__unkneel.state());
-async function waitState(p, states, timeout = waitMs(240000)) {
+// failOnClose: a wait whose only way forward is a socket that must stay up passes the close code that
+// ends it for good. 4008 (abuse) is final (net/reconnect.js isFinalClose: no retry), so a page showing
+// the disconnected overlay with that code never reaches the target and the poll is rejected at once
+// instead of burning the timeout. Transient closes (a restart's 1006, a reconnect's back-off) carry
+// other codes and keep polling, so restart/rejoin flows are untouched.
+async function waitState(p, states, timeout = waitMs(240000), failOnClose = 0) {
   try {
-    await p.page.waitForFunction((s) => s.includes(window.__unkneel.state()), states, { timeout, polling: 500 });
+    await p.page.waitForFunction(({ states, failOnClose }) => {
+      const s = window.__unkneel.state();
+      if (states.includes(s)) return true;
+      if (failOnClose && s === 'disconnected') {
+        let code = 0;
+        try { code = window.__unkneel.exec('net.stats')?.lastCloseCode || 0; } catch { /* no stats: keep polling */ }
+        if (code === failOnClose) throw new Error(`disconnected after final close ${code}, waiting for ${states.join('|')}`);
+      }
+      return false;
+    }, { states, failOnClose }, { timeout, polling: 500 });
   } catch (err) {
     const diag = await p.page.evaluate(() => ({
       state: window.__unkneel.state(),
@@ -209,9 +224,9 @@ try {
 
   // --------------------------------------------------------------- match 1 ---
   await A.page.getByRole('button', { name: /Start match/ }).click();
-  await Promise.all([waitState(A, ['preround', 'live']), waitState(B, ['preround', 'live'])]);
+  await Promise.all([waitState(A, ['preround', 'live'], undefined, WS_CLOSE.ABUSE), waitState(B, ['preround', 'live'], undefined, WS_CLOSE.ABUSE)]);
   log('both in match; waiting for live');
-  await Promise.all([waitState(A, ['live']), waitState(B, ['live'])]);
+  await Promise.all([waitState(A, ['live'], undefined, WS_CLOSE.ABUSE), waitState(B, ['live'], undefined, WS_CLOSE.ABUSE)]);
   const ids = await Promise.all([A, B].map((p) => p.page.evaluate(() => window.__unkneel.ctx.game.getLocalId())));
   await Promise.all([
     A.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[1], { timeout: waitMs(60000), polling: 250 }).catch(() => {}),
@@ -260,7 +275,7 @@ try {
   await waitState(B2, ['lobby'], waitMs(60000));
   await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: rosterMs(30000), polling: 250 });
   await A.page.getByRole('button', { name: /Start match/ }).click();
-  await Promise.all([waitState(A, ['live']), waitState(B2, ['live'])]);
+  await Promise.all([waitState(A, ['live'], undefined, WS_CLOSE.ABUSE), waitState(B2, ['live'], undefined, WS_CLOSE.ABUSE)]);
   log('match 2 live; waiting for kills');
   const killDeadline = Date.now() + waitMs(150000);
   let kills = 0;
@@ -290,7 +305,7 @@ try {
   const C = await openPlayer('C', `/?room=${code}&${Q}`);
   await fillCallsign(C, 'CHARLIE', true);
   await joinRoom(C);
-  await waitState(C, ['live'], waitMs(300000));
+  await waitState(C, ['live'], waitMs(300000), WS_CLOSE.ABUSE);
   const cSees = await C.page.evaluate(() => window.__unkneel.ctx.game.getRemotePlayers().length);
   check(cSees > 0, `C joined the running match by link and is live (sees ${cSees} others)`);
   await shot(C, '06-latejoin');
