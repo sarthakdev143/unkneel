@@ -10,9 +10,10 @@
 //   fired   the next life: the weapon corner's "[L] CHANGE LOADOUT · 5", then a shot first (the press waits
 //           out the lock's own settle — input.js swallows one within LOCK_SETTLE_MS of the grant — and for a
 //           zero-button rendered frame, since resetForSpawn's prevButtons mask swallows a press in the spawn's
-//           first cmd; a retry puts another zero-button frame between release and press): the prompt
-//           goes, L does nothing, the Pause's Loadout says "Applies at next spawn", a pick waits (announced
-//           as next spawn), and the life after has it
+//           first cmd; a retry puts another zero-button frame between release and press; in headless the draw
+//           is waited out on every renderer, since the override's press is buffered only 0.1 s and a held
+//           bolt never re-edges): the prompt goes, L does nothing, the Pause's Loadout says "Applies at next
+//           spawn", a pick waits (announced as next spawn), and the life after has it
 //   blend   a re-equip with nothing over the view (the player's UI_SET_LOADOUT): the drawn gun model and
 //           its height every frame, judged by time against the blend (tools/swapVerdict.mjs)
 //   blind   the board up in the window, a hit through the server: the board and every panel gone at once,
@@ -87,11 +88,11 @@ const quality = arg('quality', 'low');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const { ZONE, SPAWN_SWAP_MS, RESPAWN_HOLD_MAX, BUTTON } = await import('../shared/constants.js');
-const { S2C } = await import('../shared/protocol.js');
 const { WEAPONS } = await import('../shared/weapons.js');
 const { swapBlendVerdict } = await import('./swapVerdict.mjs');
 const { applyDamage } = await import('../server/combat.js');
 const { IDLE_BRAIN } = await import('../server/botApi.js');
+const { openSwap } = await import('../server/spawnSwap.js');
 const { chromium } = require('playwright-core');
 // A software renderer's frame can outlast RESPAWN_DELAY (4 s), so the kill and the spawn land inside one
 // frame and the page never draws the death: the respawn is held (room.holdRespawn) until the page has seen
@@ -324,18 +325,21 @@ try {
     return clean ? frameMs : 0;
   }
   /**
-   * The swap window must still be open at the press. The final fired check would also pass on a shot
-   * after the window timed out by itself (a late-shot false pass), so a closed window here is a leg
-   * failure, not a skip.
+   * The swap window must still be open at the press: on the server's own clock as well as the page's
+   * (the chip can lag a frame behind it). The final fired check would also pass on a shot after the
+   * window timed out by itself (a late-shot false pass), so a closed window here is a leg failure, not a
+   * skip. Returns the page state it read, so the caller can gate the press on the lock and the mode.
    */
-  async function windowOpenBeforeShot() {
+  async function windowOpenBeforeShot(extra = {}) {
     const s = await page$.state();
-    const open = s.swap > 0;
+    const left = swapLeftMs();
+    const open = s.swap > 0 && left > 0;
     check('the swap window is open at the shot', open, {
-      swap: s.swap, swapLeft: swapLeftMs(), swapUntil: human.swapUntil, chip: s.chip, shots: human.shots,
-      panel: s.panel, locked: s.locked, ...(open ? {} : { why: 'window already closed before the shot' }),
+      swap: s.swap, swapLeft: left, swapUntil: human.swapUntil, chip: s.chip, shots: human.shots,
+      panel: s.panel, locked: s.locked, mode: s.mode, ...extra,
+      ...(open ? {} : { why: s.swap > 0 ? 'the server window closed before the shot' : 'window already closed before the shot' }),
     });
-    return open;
+    return s;
   }
   /** A key pressed as a player does it: the page in front (another window on this desktop may have the focus). */
   const key = async (code) => {
@@ -454,25 +458,46 @@ try {
     return !!s && s.switchTimer <= 0;
   }, waitMs(8000)).catch(() => false);
   const extendSwap = async () => {
-    human.swapUntil = match.time + SPAWN_SWAP_MS;
-    human.room?.conn?.sendMsg(S2C.SPAWN_SWAP, { ms: SPAWN_SWAP_MS });
+    // The server's own opener (server/spawnSwap.js): the same window and the same message, not a
+    // hand-rolled swapUntil + S2C.
+    openSwap(match, human);
     await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(1000)).catch(() => {});
   };
+  // What the window assert and the fired check report: the frame period the press was gated on, whether
+  // the draw had cleared, and whether the window was re-opened.
+  let frameMs = 0;
+  let drawClear = true;
+  let extended = false;
   if (headlessOverride) {
     // The override's buttons=0 must be sampled by a rendered frame before FIRE, or the spawn's first cmd
-    // carries FIRE into prevButtons = BUTTON_MASK and never registers as an edge.
+    // carries FIRE into prevButtons = BUTTON_MASK and never registers as an edge. The press is buffered
+    // only 0.1 s and a held bolt never re-edges, so one inside the draw is swallowed: the draw is waited
+    // out on every renderer here (the poll costs at most the draw itself).
     await page.evaluate(() => (window.__hl.ov.buttons = 0));
-    const frameMs = await zeroButtonsFrame();
-    let drawClear = true;
-    if (SOFTWARE) {
-      drawClear = !!(await waitDrawClear());
+    drawClear = !!(await waitDrawClear());
+    frameMs = await zeroButtonsFrame();
+    if (SOFTWARE && drawClear) {
       await extendSwap();
+      extended = true;
+      // The first frame was bounded by the pre-extension window's remaining ms: measure again in the new one.
+      frameMs = await zeroButtonsFrame();
     }
-    const windowOpen = await windowOpenBeforeShot();
-    if (windowOpen && drawClear && frameMs && swapLeftMs() > frameMs) {
+    const fire = async () => {
       await page.evaluate((b) => (window.__hl.ov.buttons = b), BUTTON.FIRE);
-      await waitFor(() => human.shots > shotsBefore, Math.min(Math.max(waitMs(2000), 2 * frameMs), Math.max(20, swapLeftMs() - frameMs)), 20);
+      await waitFor(() => human.shots > shotsBefore, Math.min(Math.max(waitMs(2000), 2 * frameMs), Math.max(0, swapLeftMs() - frameMs)), 20);
       await page.evaluate(() => (window.__hl.ov.buttons = 0));
+    };
+    const before = await windowOpenBeforeShot({ frameMs, drawClear, extended, shotsBefore });
+    if (before.swap > 0 && swapLeftMs() > 0 && drawClear && frameMs && swapLeftMs() > frameMs) {
+      await fire();
+      // One retry, the pointer loop's shape: another zero-button frame, then the press again.
+      if (human.shots === shotsBefore) {
+        const again = await zeroButtonsFrame();
+        if (again && swapLeftMs() > again) {
+          frameMs = again;
+          await fire();
+        }
+      }
     }
   } else {
     // takePointer's click is the lock's grant, and input.js swallows every press within LOCK_SETTLE_MS of
@@ -480,31 +505,40 @@ try {
     // first, then press only after a zero-button frame (resetForSpawn's prevButtons mask swallows a press
     // in the spawn's first cmd, and a retry with no rendered release frame keeps sending FIRE held) until
     // the server counts the shot, inside what is left of the swap window and its measured frame period.
-    await settleLock();
-    let frameMs = await zeroButtonsFrame();
-    let drawClear = true;
+    let locked = await settleLock();
+    // A lock that lands late is waited for once more, rather than left to burn the window.
+    if (!locked) locked = await settleLock();
+    frameMs = await zeroButtonsFrame();
     if (SOFTWARE) {
       drawClear = !!(await waitDrawClear());
-      await extendSwap();
+      if (drawClear) {
+        await extendSwap();
+        extended = true;
+        // The first frame was bounded by the pre-extension window's remaining ms: measure again in the new one.
+        frameMs = await zeroButtonsFrame();
+      }
     }
-    let windowOpen = await windowOpenBeforeShot();
-    while (windowOpen && drawClear && frameMs && human.shots === shotsBefore && swapLeftMs() > frameMs) {
+    let before = await windowOpenBeforeShot({ frameMs, drawClear, extended, shotsBefore });
+    // The press needs the lock and the game mode as well as the window (the assert's detail records them).
+    while (locked && before.mode === 'game' && before.swap > 0 && swapLeftMs() > 0 && drawClear && frameMs && human.shots === shotsBefore && swapLeftMs() > frameMs) {
       await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
       await page.mouse.down();
-      const waitShot = Math.min(Math.max(waitMs(500), 2 * frameMs), Math.max(20, swapLeftMs() - frameMs));
+      const waitShot = Math.min(Math.max(waitMs(500), 2 * frameMs), Math.max(0, swapLeftMs() - frameMs));
       await waitFor(() => human.shots > shotsBefore, waitShot, 20);
       await page.mouse.up();
       if (human.shots > shotsBefore) break;
       if (swapLeftMs() <= frameMs) break;
       frameMs = await zeroButtonsFrame();
       if (!frameMs) break;
-      windowOpen = await windowOpenBeforeShot();
+      before = await windowOpenBeforeShot({ frameMs, drawClear, extended, shotsBefore });
     }
   }
   await sleep(250);
   st = await page$.state();
   await shot('fired-1-after-shot');
-  check('the first shot closes the window: no prompt', human.shots > 0 && st.swap === 0 && st.chip === '' && human.swapUntil === 0, { shots: human.shots, swap: st.swap, chip: st.chip });
+  check('the first shot closes the window: no prompt', human.shots > shotsBefore && st.swap === 0 && st.chip === '' && human.swapUntil === 0, {
+    shots: human.shots, shotsBefore, swap: st.swap, chip: st.chip, mode: st.mode, frameMs, drawClear, extended,
+  });
   // A screenshot costs seconds at a software renderer's frame rate: taken after the window is closed, not inside it.
   await shot('swap-1-prompt');
   await key('KeyL');
