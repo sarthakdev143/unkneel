@@ -6,11 +6,15 @@
 // a DevTools screencast keeps the pictures. Out: one MP4 per clip, A|B side by side, a contact sheet,
 // and measure.json / measure.txt (the jump of a scoped round in % of the screen height, the black
 // frames of a scope cycle, the FOV jolt of the sprays).
-//   node tools/aimfeel-capture.mjs --port=3137 --out=<dir>
+//   node tools/aimfeel-capture.mjs [--port=3137] [--out=<dir>] [--measure=N] [--slow N]
 // --measure=N: no pictures (the screencast costs frames), the Longbow only, N scope cycles a feel at
 // quality low: the jump of a scoped round and the blink frames at the game's own frame rate.
+// A software WebGL runner (UNKNEEL_GL=swiftshader; tools/lib/chrome.mjs) spends seconds on a frame: the
+// frame-spanning page waits and the evidence capture scale there (--slow N, 3 by default; a GPU keeps
+// these figures). The holds, reload dwells and the screencast's own frame timing are the measurement: raw.
 // Never port 3000 (the live game). Opens a visible window for about two minutes. Needs ffmpeg.
 import { flagEq } from './lib/argv.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname, join } from 'node:path';
@@ -29,6 +33,13 @@ const port = Number(arg('port', 3137));
 if (port === 3000) throw new Error('never port 3000: the live game runs there');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', join(root, 'aimfeel-capture')));
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SLOW = Number(arg('slow', SOFTWARE ? 3 : 1)) || 1;
+// Waits on the page's drawn state: a software frame spends seconds, a GPU keeps these figures.
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+// Evidence only (nothing reads the PNG): a software capture can time out and the run goes on.
+const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
+// Dwells, holds and the reload waits are the clips' own timing (the measurement): raw, never scaled.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cycles = Number(arg('measure', 0)) || 0;
 const video = cycles === 0;
@@ -36,9 +47,9 @@ mkdirSync(out, { recursive: true });
 
 const server = await bootToolServer({ port, distDir: resolve(root, 'dist') });
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  executablePath: chromePath(),
   headless: false,
-  args: ['--use-angle=d3d11', '--enable-gpu', '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
+  args: [...glArgs(), '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
 });
 const VIEW = { width: 1280, height: 720 };
 const LOADOUTS = {
@@ -80,9 +91,9 @@ async function session(name, script) {
       localStorage.setItem('unkneel.tips', 'skip');
     } catch {}
   }, LOADOUTS[name]);
-  await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=tdm&bots=1&mute=1&quality=${video ? 'medium' : 'low'}`);
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+  await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=tdm&bots=1&mute=1&quality=${video ? 'medium' : 'low'}`, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(180000), polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: waitMs(30000), polling: 100 });
   await sleep(2500);
   // The bot stands still 24 m down the range, a little right of the aim (in the lens, never hit).
   const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
@@ -129,7 +140,7 @@ async function session(name, script) {
   };
   const waitShots = async (n, buttons, maxMs = 4000) => {
     await page.evaluate((b) => (window.__cap.buttons = b), buttons);
-    await page.waitForFunction((k) => window.__cap.shots >= k, n, { timeout: maxMs, polling: 'raf' }).catch(() => {});
+    await page.waitForFunction((k) => window.__cap.shots >= k, n, { timeout: waitMs(maxMs), polling: 'raf' }).catch(() => {});
   };
   const shotsNow = () => page.evaluate(() => window.__cap.shots);
   const clip = async (label, fn) => {
@@ -143,7 +154,7 @@ async function session(name, script) {
       // The setting changed in the match, as Settings > Mouse & Aim does (the status line says "Aim feel: Steady").
       await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:setsetting', { key: 'aimFeel', value: 'steady' }));
       await sleep(400);
-      if (video) await page.screenshot({ path: join(out, `${name}-feel-toast.png`) });
+      if (video) await page.screenshot({ path: join(out, `${name}-feel-toast.png`), timeout: SHOT_TIMEOUT }).catch((e) => console.log(`INFO feel-toast screenshot: ${String(e?.message || e).split('\n')[0]}`));
       await sleep(900);
     }
     const now = await page.evaluate(() => window.__unkneel.ctx.settings.get('aimFeel'));
