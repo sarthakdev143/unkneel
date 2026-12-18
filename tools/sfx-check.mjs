@@ -1,7 +1,13 @@
 // The sound the player hears (CONTRACT 9.11): the level of the recorded sounds in the real
 // mix, and the sound the real game makes at the speaker.
 //
-//   node tools/sfx-check.mjs [--mode=level|live|both] [--port=3143] [--ids=a,b,c] [--out=.shots/sfx]
+//   node tools/sfx-check.mjs [--mode=level|live|both] [--port=3143] [--ids=a,b,c] [--out=.shots/sfx] [--slow N]
+//
+// --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the live mode's waits on the page - the
+// load, the app coming up, the audio commands registering. ci.yml's sfx row passes no --slow, so software
+// defaults to 3 (a GPU, and an explicit --slow, are unchanged). The audio polls and the measurement dwells
+// stay wall-clock: the context's state and the recordings' load are not frames, and a fixed window is the
+// measurement.
 //
 // --mode=level: every recorded file is decoded and rendered through the real graph (the bus,
 // the compressor, the limiter, the safety clip, the master) at the default settings: the level
@@ -16,7 +22,7 @@
 // It serves this checkout own files (the level mode imports the client modules as they are;
 // the live mode runs the built client, or the dev server when there is no build).
 // Never port 3000 (the live game) or 3100 (the preview).
-import { flagEq } from './lib/argv.mjs';
+import { flag, flagEq } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -32,6 +38,11 @@ const arg = (name, def) => flagEq(args, name, def);
 const MODE = arg('mode', 'level');
 const PORT_BASE = Number(arg('port', 3143));
 if (PORT_BASE === 3000 || PORT_BASE === 3100 || PORT_BASE === 3099) throw new Error('never 3000 (the live game) or 3100 (the preview)');
+/** A software WebGL runner draws the boot's frames in seconds: the waits on the page scale there. */
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+/** --slow N, or 3 on software when ci.yml's sfx row passes none (a GPU, and an explicit --slow, are unchanged). */
+const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, arg('out', '.shots/sfx'));
 const SR = 48000;
@@ -227,6 +238,8 @@ async function levelMode() {
   try {
     const page = await browser.newPage();
     page.on('pageerror', (e) => console.log('[pageerror] ' + e.message));
+    // The level page draws no frames (an offline render of each file): these waits are module load and a
+    // render, so they stay raw.
     await page.goto('http://127.0.0.1:' + PORT + '/sfx.html', { waitUntil: 'load', timeout: 60000 });
     await page.waitForFunction('window.__ready === true', null, { timeout: 30000 });
     const levels = await page.evaluate((o) => window.__levels(o), { items: ITEMS, volumes: DEFAULTS });
@@ -303,12 +316,14 @@ async function liveMode() {
         return { rms: Math.sqrt(sq / Math.max(1, n)), peak, samples: n };
       };
     });
-    await page.goto('http://127.0.0.1:' + PORT + '/?debug=1', { waitUntil: 'load', timeout: 180000 });
-    await page.waitForFunction(() => !!window.__unkneel, null, { timeout: 240000, polling: 250 });
+    await page.goto('http://127.0.0.1:' + PORT + '/?debug=1', { waitUntil: 'load', timeout: waitMs(180000) });
+    await page.waitForFunction(() => !!window.__unkneel, null, { timeout: waitMs(240000), polling: 250 });
     // the audio module registers its commands when it starts: wait for them
-    await page.waitForFunction(() => { try { window.__unkneel.exec('audio.stats'); return true; } catch (e) { return false; } }, null, { timeout: 240000, polling: 500 });
+    await page.waitForFunction(() => { try { window.__unkneel.exec('audio.stats'); return true; } catch (e) { return false; } }, null, { timeout: waitMs(240000), polling: 500 });
     // the sound is unlocked without a click (the browser is allowed to start audio on its own)
     await page.evaluate(() => window.__unkneel.exec('audio.unlock'));
+    // The context's running state and the recordings' load are wall-clock, not frames: the polls below
+    // stay raw, and so do the __sample dwells (a fixed window is the measurement).
     let running = false;
     for (let i = 0; i < 30 && !running; i++) {
       await page.waitForTimeout(500);
