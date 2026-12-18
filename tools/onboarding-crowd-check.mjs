@@ -101,7 +101,7 @@ const keepAlive = setInterval(() => {
       s.heldLogged = true;
       console.log(`INFO room ${s.code}: guided match had ${Math.round(held / 1000)} s left; held open (clock and score limit)`);
     }
-    const mp = room.match?.players.get(s.conn?.playerId);
+    const mp = room.match?.players.get(s.seat?.id ?? s.conn?.playerId);
     if (mp) mp.lastInputChangeAt = room.match.time;
   }
 }, 2000);
@@ -143,9 +143,18 @@ try {
     const inMatch = await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: waitMs(60000) }).then(() => true, () => false);
     const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
     const room = code ? rooms.get(code) : null;
-    const me = room ? [...room.players.values()].find((p) => !p.isBot && p.conn && p.conn.ip === WIFI && !seen.some((s) => s.conn === p.conn)) : null;
+    // Identify this page's seat by its player id (stable across a rebind), not by a one-shot scan for a
+    // live conn: a socket dropped during the long software load holds the seat with conn = null
+    // (server/room.js suspend) until the client's reconnect rebinds it, and a scan then remembers
+    // nobody — after which keepAlive never held this seat open against the idle kick.
+    const myId = await page.evaluate(() => window.__unkneel.ctx.game.getLocalId?.() || 0).catch(() => 0);
+    let me = (room && myId ? room.players.get(myId) : null)
+      || (room ? [...room.players.values()].find((p) => !p.isBot && p.conn && p.conn.ip === WIFI && !seen.some((s) => s.conn === p.conn)) : null);
+    for (const until = Date.now() + waitMs(90000); me && !(me.conn && me.conn.ip === WIFI) && Date.now() < until;) {
+      await new Promise((r) => setTimeout(r, 250));
+    }
     const guided = !!room?.match?.guided;
-    seen.push({ page, context, code, guided, conn: me?.conn });
+    seen.push({ page, context, code, guided, seat: me, conn: me?.conn });
     const held = room ? holdOpen(room) : null;
     if (guided && held !== null) {
       seen[i].heldLogged = true;
@@ -165,7 +174,7 @@ try {
     stage = `player ${i + 1} capture`;
     await shot(page, `crowd-${i + 1}-${guided ? 'guided' : 'ordinary'}.png`);
     await page.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: false }));
-    check(`player ${i + 1}: brand new, from ${WIFI}, in a match`, fresh && inMatch && !!me, `room ${code}, counted address ${me?.conn?.ip || '?'}`);
+    check(`player ${i + 1}: brand new, from ${WIFI}, in a match`, fresh && inMatch && !!me && me.conn?.ip === WIFI, `room ${code}, counted address ${me?.conn?.ip || '?'}`);
     check(`player ${i + 1}: ${i < MAX_GUIDED_ROOMS ? 'a guided match of its own' : 'an ordinary match'}`, guided === i < MAX_GUIDED_ROOMS, guided ? 'guided' : `ordinary, ${room?.humanCount()} human(s)`);
     check(`player ${i + 1}: never refused`, toasts.length === 0, toasts.join(' | '));
     check(`player ${i + 1}: the scoreboard ${guided ? 'hides' : 'shows'} the room code`, boardReady && (guided ? board === '' : board === `Room ${code}`), boardReady ? (board || '(none)') : `timed out after ${BOARD_MS} ms; room text "${board}"`);
@@ -175,7 +184,7 @@ try {
   }
   stage = 'final checks';
   requireGuided(MAX_GUIDED_ROOMS, 'at the end of the flow');
-  check('every player still in its match at the end', seen.every((s) => rooms.get(s.code)?.openMatch()?.players.has(s.conn?.playerId)));
+  check('every player still in its match at the end', seen.every((s) => rooms.get(s.code)?.openMatch()?.players.has(s.seat?.id ?? s.conn?.playerId)));
   const codes = seen.map((s) => s.code);
   check('two guided rooms, then one ordinary room for the other three', new Set(codes).size === 3 && codes[2] === codes[3] && codes[3] === codes[4], codes.join(', '));
   check('the address holds only one counted room (the guided ones are counted apart)', [...rooms.rooms.values()].filter((r) => r.ownerIp === WIFI && !r.hostsGuided).length === 1);
