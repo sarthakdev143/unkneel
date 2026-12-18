@@ -3296,8 +3296,17 @@ test('Medium measures the Archivo HUD: the magazine 46, the other numerals 28, n
   // Small and a small window scale the type with the boxes it sits in (a floored label overlapped
   // its neighbours in the death card at 844 x 390).
   const sheets = ['hud.css', 'hudVitals.css', 'hudCombat.css', 'hudStatus.css', 'hudPanels.css', 'hudBoard.css', 'hudTouch.css'];
+  // The one exception: the touch-scoped 16 px face on the chat input (iOS Safari zooms a focused
+  // field under 16 px), which is a browser-zoom guard, not a type size. It may live in hudPanels.css
+  // alone, and nowhere else.
+  const touchGuard = /:root\[data-input='touch'\]\s+\.hud-chat__input\s*\{[^}]*\}/;
   for (const name of sheets) {
-    for (const m of hudCss(name).matchAll(/(?:^|[;{\s])font-size:\s*([^;]+);/g)) {
+    const css = hudCss(name).replace(touchGuard, (block) => {
+      assert.equal(name, 'hudPanels.css', 'the chat input zoom guard lives in the HUD panel sheet');
+      assert.match(block, /font-size:\s*16px/);
+      return '';
+    });
+    for (const m of css.matchAll(/(?:^|[;{\s])font-size:\s*([^;]+);/g)) {
       const v = m[1].trim();
       if (v === 'inherit') continue;
       assert.ok(v in sizes, `${name}: font-size ${v} is not a HUD size`);
@@ -3888,5 +3897,91 @@ test("MOST WANTED: the holder's own quiet line while alive, gone for anyone else
   assert.match(css, /\.hud-wanted \{[^}]*color: var\(--hud-accent\)/, 'in the brass');
   assert.doesNotMatch(css, /backdrop-filter/);
   h.ok();
+});
+
+// ------------------------------------ touch floors: spectate, chat, pause, save ---
+// A finger needs a 44 px target (the shell's floor, mobile.css). While touch drives the page
+// (<html data-input>, core/input) the HUD's drawn scale (--hud-px) shrinks its small buttons to
+// 16-22 px on a phone, so touch gets a 44 px floor; the desktop / fine-pointer rules stay as they
+// are. Pause is shell (--u); the HUD has no --u, so its floors are px.
+
+/** The touch-scoped rules of a sheet (`:root[data-input='touch'] ...`), comments gone. */
+function hudTouchRules(sheet) {
+  return [...sheet.matchAll(/:root\[data-input=['"]touch['"]\]([^{}]*)\{([^{}]*)\}/g)].map(([, sel, body]) => ({ sel: sel.replace(/\s+/g, ' ').trim(), body }));
+}
+const noTouch = (sheet) => sheet.replace(/:root\[data-input=['"]touch['"]\][^{}]*\{[^{}]*\}/g, '');
+
+test('spectate on touch: NEXT and CAM reach 44 px; the drawn button stays compact on desktop', () => {
+  const sheet = hudCss('hudSpectate.css');
+  const touch = hudTouchRules(sheet);
+  assert.equal(touch.length, 1, 'one touch block in the spectate sheet');
+  assert.equal(touch[0].sel, '.hud-watch__next');
+  assert.match(touch[0].body, /min-height:\s*44px/, 'a finger gets 44 px of height');
+  assert.match(touch[0].body, /min-width:\s*44px/, 'NEXT is one word: 44 px wide too');
+  // CAM carries the same class (spectate.js builds 'hud-watch__next hud-watch__cam'), so the one
+  // floor covers both buttons while dead.
+  const js = readFileSync(new URL('../client/src/ui/hud/spectate.js', import.meta.url), 'utf8');
+  assert.match(js, /h\('button', 'hud-watch__next hud-watch__cam'/, 'CAM shares the NEXT class');
+  // The desktop base is untouched: the compact padding-only button, no floor.
+  const base = hudRule('hudSpectate.css', '.hud-watch__next');
+  assert.match(base, /padding:\s*calc\(var\(--hud-px\) \* 3\) calc\(var\(--hud-px\) \* 8\)/);
+  assert.doesNotMatch(base, /min-height|min-width/);
+  assert.doesNotMatch(noTouch(sheet), /min-height:\s*44px/, 'the floor lives in the touch rule alone');
+});
+
+test('chat on touch: the form reaches 44 px and the input is 16 px (no iOS zoom); desktop keeps its drawn sizes', () => {
+  const sheet = hudCss('hudPanels.css');
+  const touch = hudTouchRules(sheet);
+  const form = touch.find((r) => r.sel === '.hud-chat__form');
+  assert.ok(form, 'a touch rule for the chat form');
+  assert.match(form.body, /min-height:\s*44px/);
+  const input = touch.find((r) => r.sel === '.hud-chat__input');
+  assert.ok(input, 'a touch rule for the chat input');
+  assert.match(input.body, /font-size:\s*16px/);
+  // The desktop/fine-pointer bases are untouched: the form's drawn height 32 --hud-px, the input
+  // inherits the HUD face.
+  const baseForm = hudRule('hudPanels.css', '.hud-chat__form');
+  assert.match(baseForm, /height:\s*calc\(var\(--hud-px\) \* 32\)/);
+  assert.doesNotMatch(baseForm, /min-height/);
+  assert.match(hudRule('hudPanels.css', '.hud-chat__input'), /font:\s*inherit/);
+  // The shell's coarse-pointer rule (16 px on every input) is why the HUD one could not win: the
+  // HUD's own `font: inherit` outranks `input`. The touch rule above outranks both.
+  const shell = readFileSync(new URL('../client/src/ui/shell/shell.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(shell, /@media \(pointer: coarse\)\s*\{\s*input,\s*textarea\s*\{[^}]*font-size:\s*16px/);
+  assert.doesNotMatch(noTouch(sheet), /min-height:\s*44px/, 'the form floor lives in the touch rule alone');
+  assert.doesNotMatch(noTouch(sheet), /font-size:\s*16px/, 'the 16 px face lives in the touch rule alone');
+  assert.equal(hudTouchRules(sheet).filter((r) => /font-size:\s*16px/.test(r.body)).length, 1, 'the one 16 px guard');
+});
+
+test('pause on touch: every item is at least 44 u tall, over the compact 32 u rows too; desktop heights stay', () => {
+  const sheet = readFileSync(new URL('../client/src/ui/shell/pause.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const touch = hudTouchRules(sheet);
+  assert.equal(touch.length, 1, 'one touch block in the pause sheet');
+  assert.equal(touch[0].sel, '.sh-pause__item');
+  assert.match(touch[0].body, /min-height:\s*calc\(44 \* var\(--u\)\)/, '44 u is 44 px on a phone and never below');
+  assert.doesNotMatch(touch[0].body, /(^|[^-])height:/, 'the floor only, never a height');
+  // The desktop bases are untouched: 42 u at full height, the compact 32 u under 500 px of height.
+  const base = sheet.match(/(?:^|\n)\.sh-pause__item\s*\{([^}]*)\}/)[1];
+  assert.match(base, /height:\s*calc\(42 \* var\(--u\)\)/);
+  assert.doesNotMatch(base, /min-height/);
+  const compact = sheet.slice(sheet.indexOf('@media (max-height: 500px) {'));
+  assert.match(compact, /\.sh-pause__item\s*\{[^}]*height:\s*calc\(32 \* var\(--u\)\)/);
+  assert.doesNotMatch(noTouch(sheet), /min-height:\s*calc\(44/, 'the floor lives in the touch rule alone');
+});
+
+test('killcam save on touch: a 44 px target, the hidden state still wins; desktop keeps the bare link', () => {
+  const sheet = hudCss('hudKillcam.css');
+  const touch = hudTouchRules(sheet).filter((r) => r.sel.startsWith('.hud-kc__save'));
+  assert.equal(touch.length, 1, 'one touch rule for Save clip');
+  assert.equal(touch[0].sel, '.hud-kc__save:not(.is-off)', 'never overrides the hidden display');
+  assert.match(touch[0].body, /display:\s*inline-flex/);
+  assert.match(touch[0].body, /align-items:\s*center/);
+  assert.match(touch[0].body, /min-height:\s*44px/);
+  assert.match(touch[0].body, /padding:\s*0 calc\(var\(--hud-px\) \* 10\)/, 'a thumb-width side padding');
+  // Desktop/fine pointer: the link is bare (the keys row centres it), and is-off still hides it.
+  const base = hudRule('hudKillcam.css', '.hud-kc__save');
+  assert.doesNotMatch(base, /display|min-height|min-width|padding/);
+  assert.match(hudRule('hudKillcam.css', '.hud-kc__save.is-off'), /display:\s*none/);
+  assert.doesNotMatch(noTouch(sheet), /min-height:\s*44px/, 'the floor lives in the touch rule alone');
 });
 

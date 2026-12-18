@@ -66,6 +66,13 @@
   visibility: visible;
   transition: opacity var(--bl-dur-base) var(--bl-ease);
 }
+/* Touch floor: while touch drives the page (<html data-input>, core/input), NEXT and the CAM button
+   (which carries the same class) are the tap targets while dead, whatever the HUD's drawn scale; a
+   finger gets 44 px. The compact desktop button above stays as it is. */
+:root[data-input='touch'] .hud-watch__next {
+  min-height: 44px;
+  min-width: 44px;
+}
 /* The challenge toast keeps its place under the line while the line is up (as for the bounty). */
 .hud-fade.is-watching .hud-ptoast {
   top: calc(var(--hud-px) * 206);

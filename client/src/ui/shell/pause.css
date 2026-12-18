@@ -247,6 +247,14 @@
   box-shadow: 0 0 0 0.5px var(--sh-pause-foe);
 }
 
+/* Touch floor: a finger needs a 44 px target (the shell's floor, mobile.css). While touch drives the
+   shell (<html data-input>, core/input), every item is at least 44 u tall, over the compact 32 u
+   rows of a short screen too. The desktop heights above stay as they are: this only raises the
+   floor, it never sets a height. */
+:root[data-input='touch'] .sh-pause__item {
+  min-height: calc(44 * var(--u));
+}
+
 /* A short screen and a finger (UX journey A2): a phone held sideways is 844 x 390 or smaller. RESUME
    and LEAVE MATCH must both be on the first screen, down to 568 x 320. */
 

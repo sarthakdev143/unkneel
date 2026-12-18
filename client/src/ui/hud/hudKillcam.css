@@ -191,6 +191,14 @@
 .hud-kc__save.is-off {
   display: none;
 }
+/* Touch floor: Save clip is the one button in the keys row (the rest are labels); a finger gets a
+   44 px target with side padding for the thumb. :not(.is-off) keeps the hidden state's display. */
+:root[data-input='touch'] .hud-kc__save:not(.is-off) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 calc(var(--hud-px) * 10);
+}
 
 /* The killer's reticle: four short ticks round the aim point, keylined; its hit ticks a small X. */
 .hud-kc__reticle,

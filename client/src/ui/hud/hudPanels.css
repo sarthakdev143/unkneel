@@ -123,6 +123,16 @@
 .hud-chat.is-open .hud-chat__form {
   display: flex;
 }
+/* Touch floor: while touch drives the page (<html data-input>, core/input), the form is a finger's
+   height and the input carries a 16 px face. iOS Safari zooms a focused field under 16 px; the
+   shell's coarse-pointer rule (shell.css) cannot win against `.hud-chat__input { font: inherit }`,
+   so the floor is spelled here. Not a type size of the Archivo HUD: a browser-zoom guard. */
+:root[data-input='touch'] .hud-chat__form {
+  min-height: 44px;
+}
+:root[data-input='touch'] .hud-chat__input {
+  font-size: 16px;
+}
 
 .hud-chat__channel {
   flex: none;
