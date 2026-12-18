@@ -8,12 +8,14 @@
 // Works on any build: an older one reloads the page into Training (`?offline=1...`) and back; the
 // quality is the saved setting (low by default), since that reload drops the page's query.
 //
-//   npx vite build && node tools/training-check.mjs [--port 3185] [--dist dist] [--loops 8] [--quality low]
+//   npx vite build && node tools/training-check.mjs [--port 3185] [--dist dist] [--loops <maps + 1>] [--quality low]
 //       [--shots <dir>] [--json out.json] [--no-training | --no-match] [--headed] [--slow 3]
 //
 // --no-training leaves Training out of the loop (Home -> PLAY -> match -> Home): the memory a page grows
 // by without it. --no-match leaves the match out (Home -> Training -> Home): every loop on the same
-// world, so any growth is Training's own. Exits 1 on any failed check. Waits while anyone plays on :3000.
+// world, so any growth is Training's own. With matches, --loops defaults to the selectable maps + 1 (the
+// shuffle bag deals without replacement, so the last loop repeats a world); with fewer, the levels-off
+// gate always fails. Exits 1 on any failed check. Waits while anyone plays on :3000.
 import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
@@ -25,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
 import { EV } from '../shared/events.js';
 import { BUTTON } from '../shared/constants.js';
+import { selectableMaps } from '../shared/maps/index.js';
 
 const argv = process.argv.slice(2);
 const arg = (name, fallback) => flagValue(argv, name, fallback);
@@ -33,7 +36,6 @@ const PORT = Number(arg('port', 3185));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = resolve(ROOT, arg('dist', 'dist'));
-const LOOPS = Number(arg('loops', 8));
 const QUALITY = arg('quality', 'low');
 const SHOTS = arg('shots', '');
 const JSON_OUT = arg('json', '');
@@ -77,6 +79,9 @@ for (let waited = 0; liveBusy(); waited++) {
 }
 
 const server = await bootToolServer({ port: PORT, distDir: DIST });
+// Default loops: one more than the selectable maps, so the last match repeats a world (Quick Play's bag
+// deals without replacement) and the levels-off pair exists. Read after boot, when every map has built.
+const LOOPS = Number(arg('loops', selectableMaps().length + 1));
 const browser = await chromium.launch({
   executablePath: chromePath(),
   headless: !HEADED,
@@ -333,11 +338,11 @@ try {
     summary.loops.push(L);
   }
   // Does it level off? The last loop against one on the same world from the run's second half, past the
-  // caches' warm-up (8 loops over 7 selectable maps: Quick Play's shuffle bag deals without replacement, so
-  // loop 8 repeats one of loops 1-7 -> the pair is guaranteed; 60 --no-match loops: 30 and 60), else the
-  // earliest such after the first, else the first. The heap may still creep by V8's compiled code (functions
-  // optimised as they run): a per-loop slope under HEAP_SLOPE_MB passes; geometries and textures within two,
-  // listeners and the DOM flat.
+  // caches' warm-up (the default is the selectable maps + 1: Quick Play's shuffle bag deals without
+  // replacement, so the last loop repeats one of the earlier ones -> the pair is guaranteed; 60 --no-match
+  // loops: 30 and 60), else the earliest such after the first, else the first. The heap may still creep by
+  // V8's compiled code (functions optimised as they run): a per-loop slope under HEAP_SLOPE_MB passes;
+  // geometries and textures within two, listeners and the DOM flat.
   const HEAP_SLOPE_MB = 0.2;
   const n = summary.loops.length;
   const lastLoop = summary.loops[n - 1];
