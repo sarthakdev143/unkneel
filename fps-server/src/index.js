@@ -47,7 +47,7 @@ export default {
     }
 
     if (url.pathname.startsWith('/api/')) {
-      return Response.json({ error: 'accounts are not part of the Cloudflare port yet' }, { status: 404 });
+      return Response.json({ error: 'not found' }, { status: 404 });
     }
 
     const res = await env.ASSETS.fetch(request);

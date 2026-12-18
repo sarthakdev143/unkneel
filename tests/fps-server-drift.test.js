@@ -217,9 +217,9 @@ test('M2: PVS_CULL is on in the DO deployment, under the name snapshot.js reads'
 });
 
 test('M2: the DO host hands PVS_CULL to every match at construction, not through the tick loop', () => {
-  // Executed: GameRoom -> RoomManager. A var of '0' (or any non-'1') is off even when the
-  // process happens to carry PVS_CULL=1, so this does not depend on the shell running it.
-  assert.equal(makeRoom().manager.pvsCull, false, 'no var: off');
+  // Executed: GameRoom -> RoomManager. Default ON, mirroring Node's `process.env.PVS_CULL ??= '1'`
+  // (server/index.js): only an explicit '0' turns it off, so this does not depend on the shell.
+  assert.equal(makeRoom().manager.pvsCull, true, 'no var: on, as Node forces it');
   assert.equal(makeRoom({ PVS_CULL: '1' }).manager.pvsCull, true, 'the same value the [vars] entry holds');
   assert.equal(makeRoom({ PVS_CULL: '0' }).manager.pvsCull, false, 'the explicit value wins over the process env');
   // The two hops below RoomManager are one line each, pinned by source.
@@ -277,4 +277,21 @@ test('the shared tables are imported, never redefined on the DO host', () => {
   }
   assert.match(room, /from '\.\.\/\.\.\/shared\/protocol\.js'/, 'the wire tables come from shared/protocol.js');
   assert.match(room, /from '\.\.\/\.\.\/shared\/constants\.js'/, 'the constants come from shared/constants.js');
+});
+
+// Divergence-audit additions (file-end cases, disjoint from the M1 pin above).
+
+test('the frame cap and the skill start are imported from shared/server, never redefined on the DO host', () => {
+  const room = src('fps-server/src/GameRoom.js');
+  assert.doesNotMatch(room, /const MAX_CLIENT_FRAME_BYTES =/, 'the cap is the shared constant, as the gateway\'s maxPayload reads it');
+  assert.match(room, /MAX_CLIENT_FRAME_BYTES/, 'GameRoom enforces the cap itself (a DO socket has no maxPayload)');
+  assert.doesNotMatch(room, /const RATING =/, 'the newcomer start rating is RATING.START from server/accounts/rating.js');
+  assert.match(room, /RATING\.START/, 'the ephemeral skill seed starts where a row-less guest\'s does');
+});
+
+test('the Worker /api answer is the plain 404 shape', async () => {
+  const { default: worker } = await import('../fps-server/src/index.js');
+  const res = await worker.fetch(new Request('https://game.test/api/auth/me'), {});
+  assert.equal(res.status, 404);
+  assert.deepEqual(await res.json(), { error: 'not found' });
 });

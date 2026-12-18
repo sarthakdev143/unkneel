@@ -30,8 +30,9 @@ import { serverNow } from '../../server/clock.js';
 import { C2S, S2C, decode, encodePong } from '../../shared/protocol.js';
 import {
   PROTOCOL_VERSION, TICK_RATE, SNAPSHOT_RATE, MAX_PLAYERS, TICK_MS, ERR, WS_CLOSE,
-  WS_PING_INTERVAL_MS, WS_PING_MISSES,
+  WS_PING_INTERVAL_MS, WS_PING_MISSES, MAX_CLIENT_FRAME_BYTES,
 } from '../../shared/constants.js';
+import { RATING } from '../../server/accounts/rating.js';
 import { BUILD_ID } from '../../shared/build.js';
 import { initMaps, selectableMaps, defaultMapId } from '../../shared/maps/index.js';
 import {
@@ -46,6 +47,33 @@ const LOG = { info: (...a) => console.log('[gameroom]', ...a), warn: (...a) => c
  * two hosts cannot drift.
  */
 const SWEEP_MS = WS_PING_INTERVAL_MS / 4;
+
+/**
+ * The ephemeral degraded-guest id of a DO hello (no accounts store here): the guest id a
+ * well-formed client token names (`g.<32 hex>.<sig>` — the signature cannot be checked without
+ * the Node secret, so the token's own id is taken as-is, exactly what verifyGuest returns for a
+ * genuine one), else a fresh 16-byte CSPRNG id in newGuestId's 32-hex shape, drawn the way
+ * shared/protocol.js draws room-code indexes (crypto.getRandomValues). Deterministic for a
+ * token-bearing browser, so its writes across two sockets (a suspend/rejoin) share one key.
+ * @param {unknown} token the hello's `guest` field
+ * @returns {string}
+ */
+const GUEST_ID_RE = /^g\.([0-9a-f]{32})\./;
+function ephemeralGuestId(token) {
+  const m = typeof token === 'string' ? GUEST_ID_RE.exec(token) : null;
+  if (m) return m[1];
+  const buf = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(buf);
+  return [...buf].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** @param {unknown} raw a DO socket frame @returns {number} its size in bytes */
+function frameBytes(raw) {
+  if (typeof raw === 'string') return new TextEncoder().encode(raw).byteLength;
+  if (raw instanceof ArrayBuffer) return raw.byteLength;
+  if (ArrayBuffer.isView(raw)) return raw.byteLength;
+  return 0;
+}
 
 /**
  * The `ws` surface server/connection.js drives, over a Durable Object socket:
@@ -103,7 +131,7 @@ export class GameRoom {
     this.clock = clock;
     // PVS culling is handed down from [vars] once: the shared snapshot gate must not depend on
     // process.env being populated inside the tick loop (nodejs_compat_populate_process_env).
-    this.manager = new RoomManager({ bots: botsModule, accounts: null, log: LOG, pvsCull: this.env.PVS_CULL === '1' });
+    this.manager = new RoomManager({ bots: botsModule, accounts: null, log: LOG, pvsCull: this.env.PVS_CULL !== '0' });
     /** @type {Set<Connection>} */
     this.connections = new Set();
     /** @type {Map<Connection, number>} when each socket last sent anything, ms on `clock` */
@@ -125,7 +153,7 @@ export class GameRoom {
     if (!conn.violation(now)) return;
     LOG.warn(`connection #${conn.id} closed for abuse (${why})`);
     if (conn.ip) this.refusedUntil.set(conn.ip, now + ABUSE_REFUSE_MS);
-    try { this.manager.leave(conn); } catch (err) { LOG.error('leave failed for connection #' + conn.id, err); }
+    try { this.manager.leave(conn, true); } catch (err) { LOG.error('leave failed for connection #' + conn.id, err); }
   }
 
   /** The gateway's welcome payload, accounts-less (this port ships no accounts service). */
@@ -150,6 +178,13 @@ export class GameRoom {
     // A frame of any kind is this transport's liveness proof (see the header: there is no ping).
     this.lastSeen.set(conn, this.clock());
     const now = serverNow();
+    // The gateway's ws maxPayload (MAX_CLIENT_FRAME_BYTES) has no DO equivalent, so the cap is
+    // enforced here, before decode: an oversized frame is a malformed frame, strike and all.
+    if (frameBytes(raw) > MAX_CLIENT_FRAME_BYTES) {
+      conn.error(ERR.BAD_MESSAGE);
+      this.strike(conn, now, 'malformed frames');
+      return;
+    }
     const msg = isBinary ? null : decode(typeof raw === 'string' ? raw : new TextDecoder().decode(raw));
     if (!msg) {
       conn.error(ERR.BAD_MESSAGE);
@@ -178,7 +213,15 @@ export class GameRoom {
       }
       const first = !conn.greeted;
       conn.greeted = true;
-      if (first) conn.portal = helloPortal(msg.portal);
+      if (first) {
+        conn.portal = helloPortal(msg.portal);
+        // The degraded-guest binding bindHello gives a socket with no store behind it
+        // (server/accounts/index.js): a guest identity that seat-holds and rejoins key on
+        // (`rejoinKey`), and the start-of-curve skill skillOf gives a row-less guest — so a
+        // newcomer's first Quick Play is guided here as on Node, and graduates on its LOADED.
+        conn.identity = { kind: 'guest', profileId: 0, guestId: ephemeralGuestId(msg.guest) };
+        conn.skill = { rating: RATING.START, rd: RATING.START_RD, matches: 0 };
+      }
       this.welcome(conn);
       return;
     }
@@ -186,9 +229,20 @@ export class GameRoom {
       conn.error(ERR.BAD_MESSAGE, 'Say hello first.');
       return;
     }
+    // A LOADED that really loads this socket into its match (the guard RoomManager applies)
+    // is this host's counted match for the ephemeral skill seed: matches leaves 0, so the
+    // next Quick Play is no longer a newcomer's guided one. Stray/repeat LOADEDs count nothing.
+    let loads = false;
+    if (msg.t === C2S.LOADED && conn.roomCode) {
+      const room = this.manager.rooms.get(conn.roomCode);
+      const record = room && room.match ? room.players.get(conn.playerId) : null;
+      loads = !!record && record.loaded === false;
+    }
     if (!this.manager.handle(conn, msg)) {
       if (msg.t === C2S.INPUT) conn.error(ERR.RATE_LIMIT, 'Input sequence gap.');
       this.strike(conn, now, msg.t === C2S.INPUT ? 'input sequence gaps' : 'room request flood');
+    } else if (loads) {
+      conn.skill = { rating: RATING.START, rd: RATING.START_RD, matches: (conn.skill ? conn.skill.matches : 0) + 1 };
     }
   }
 
