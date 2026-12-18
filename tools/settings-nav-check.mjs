@@ -1,7 +1,7 @@
 // Settings and Controls v3: keyboard and gamepad parity in a real browser (CONTRACT 9.12), after the
 // 2026-11-21 friction pass (no fold, the tip, typed values, the reset mark, Controls as one list).
-//   node tools/settings-nav-check.mjs --boot[=<port>] [--headed] [--shots=<dir>] [--chrome=<path>]
-//   node tools/settings-nav-check.mjs --url=http://localhost:3141 [--headed] [--shots=<dir>] [--chrome=<path>]
+//   node tools/settings-nav-check.mjs --boot[=<port>] [--headed] [--shots=<dir>] [--chrome=<path>] [--slow N]
+//   node tools/settings-nav-check.mjs --url=http://localhost:3141 [--headed] [--shots=<dir>] [--chrome=<path>] [--slow N]
 // The old positional form (http://localhost:3141 [--headed] [--shots dir]) keeps working.
 // Real keys go through Playwright; the pad is driven the way core/input.js does it: the d-pad
 // and B are synthetic keydowns dispatched on the focused element (dispatchMenuKey), A is a
@@ -15,9 +15,11 @@ import { parseFlags, flag } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 
 // Software WebGL on a CI runner spends seconds on a frame; a GPU keeps these figures.
-// ci.yml's navsettings row passes no --slow (the tool does not parse one), so this is SOFTWARE only.
+// ci.yml's navsettings row passes no --slow, so software defaults to 3; an explicit --slow
+// (--slow N or --slow=N) overrides it (a GPU stays unscaled either way).
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const waitMs = (ms) => (SOFTWARE ? ms * 3 : ms);
+const SLOW = Number(flag(process.argv.slice(2), 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
 
 /**
@@ -28,10 +30,10 @@ const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
  */
 export function resolveArgs(argv) {
   const flags = parseFlags(argv);
-  // Positionals, skipping the value token a space-form --shots or --chrome consumes.
+  // Positionals, skipping the value token a space-form --shots, --chrome or --slow consumes.
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--shots' || argv[i] === '--chrome') { i++; continue; }
+    if (argv[i] === '--shots' || argv[i] === '--chrome' || argv[i] === '--slow') { i++; continue; }
     if (!argv[i].startsWith('--')) pos.push(argv[i]);
   }
   return {
