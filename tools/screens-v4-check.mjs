@@ -186,14 +186,20 @@ try {
   await page.waitForFunction(() => window.__unkneel.ctx.game?.getProfile?.(), null, { timeout: waitMs(20000) }).catch(() => {});
   await sleep(800);
   await shot('home');
-  const home = await page.evaluate(() => ({
-    buttons: [...document.querySelectorAll('.sh-home button')].filter((b) => b.offsetParent !== null).map((b) => b.dataset.id),
-    logo: !!document.querySelector('.sh-home .sh-logo'),
-    text: document.querySelector('.sh-home')?.innerText || '',
-  }));
-  check('Home: eight things (the logo, PLAY, four tiles, the chip, the gear)', home.logo && JSON.stringify(home.buttons) === JSON.stringify(['play', 'loadout', 'challenges', 'private', 'training', 'profile', 'settings']), home.buttons.join(','));
+  const home = await page.evaluate(() => {
+    const root = document.querySelector('.sh-home');
+    // The pull line is sanctioned by 9.12 ("1,240 XP to Crimson camo"): read Home without it.
+    const pull = root?.querySelector('.sh-home__pull')?.innerText || '\u0000';
+    return {
+      buttons: [...document.querySelectorAll('.sh-home button')].filter((b) => b.offsetParent !== null).map((b) => b.dataset.id),
+      logo: !!document.querySelector('.sh-home .sh-logo'),
+      text: (root?.innerText || '').replace(pull, ''),
+    };
+  });
+  check('Home: nine buttons (PLAY, its mode tag, four tiles, the squad chip, the chip, the gear) and the logo', home.logo && JSON.stringify(home.buttons) === JSON.stringify(['play', 'modes', 'loadout', 'challenges', 'private', 'training', 'squad', 'profile', 'settings']), home.buttons.join(','));
   check('Home: PLAY is the one filled control', (await fills()) === 1);
-  check('Home: no kicker, no sentences, no XP, no hints, no ping, no version', !/up to 12|\bXP\b|\[Enter\]|\d+ ms|v\d+\.\d/i.test(home.text), home.text.replace(/\s+/g, ' ').slice(0, 120));
+  const kicker = /up to 12|\bXP\b|\[Enter\]|\d+ ms|v\d+\.\d/i.exec(home.text);
+  check('Home: no kicker, no sentences, no XP outside the pull line, no hints, no ping, no version', !kicker, `${kicker ? `"${kicker[0]}" in ` : ''}${home.text.replace(/\s+/g, ' ').slice(0, 120)}`);
   check(`${INPUT}: the screen opens on PLAY`, (await focusedId()) === 'play', await focusedId());
 
   // -------------------------------------------------------- challenges ---
@@ -296,7 +302,8 @@ try {
   // ----------------------------------------------------------- Debrief ---
   await sleep(200);
   check('Debrief: the main button has the focus from the first frame', (await page.evaluate(() => document.activeElement?.classList.contains('sh-post__again'))));
-  await sleep(3200);
+  // The XP fill lasts DEBRIEF.MIN_FILL_MS at the least (600 ms) and a software page starves the frames: wait for the settle, don't time it.
+  await page.waitForFunction(() => document.querySelector('.sh-post')?.dataset.phase === 'rest', null, { timeout: waitMs(5000), polling: 250 }).catch(() => {});
   await shot('debrief');
   const debrief = await page.evaluate(() => ({
     outcome: document.querySelector('.sh-post__banner')?.textContent,
@@ -309,7 +316,7 @@ try {
   check('Debrief: the outcome, one score line, three numbers', !!debrief.outcome && !!debrief.line && debrief.figs.length === 3, `${debrief.outcome} | ${debrief.line} | ${debrief.figs.join(' / ')}`);
   check('Debrief: PLAY AGAIN, SCOREBOARD, MAIN MENU', JSON.stringify(debrief.menu) === JSON.stringify(['Play again', 'Scoreboard', 'Main menu']), debrief.menu.join(', '));
   check('Debrief: one filled control', (await fills()) === 1);
-  check('Debrief: settled within 3 s, nothing counting down', debrief.phase === 'rest' && !/\bin \d|\d+ ?s\b|Lobby/.test(debrief.text), debrief.phase);
+  check('Debrief: settled, nothing counting down', debrief.phase === 'rest' && !/\bin \d|\d+ ?s\b|Lobby/.test(debrief.text), debrief.phase);
   // The Match report on the right (CONTRACT 9.12): SCOREBOARD shows its SCOREBOARD tab; it never closes.
   const boardTab = () => page.evaluate(() => {
     const el = document.querySelector('.sh-rp__board');
