@@ -9242,6 +9242,22 @@ and `tools/hitbox-stills/` captures hitbox stills owner-side.
   tests/tools-swap-verdict: one verdict at any frame rate); a hit with the board up (it closes at once); the board closing
   when the window runs out; a spawn at the hold's cap with CLICK TO RESUME beside the prompt. PASS / FAIL lines,
   screenshots, frames and summary.json, exit 1 on a failure.
+- `tools/knife-check.mjs` (owner `uishell`) — its `--prompt` mode (`node tools/knife-check.mjs --prompt
+  --port=3162 [--out=<dir>]`, `=` form: the tool reads `flagEq` only) rehearses the stale-tab update line
+  (9.12): Home loads from its own server, which restarts naming another client bundle, the tab reconnects by
+  itself and shows "Update available · Refresh", a press reloads, a restart on the real bundle takes the line
+  away; `prompt.json` says what happened, headless and DOM-only, exit 1 on a failure. Its CI leg `knifeprompt`
+  runs `--prompt --port=3162 --out=ci-out/knife-prompt`; the capture modes stay owner-run.
+- `tools/polish-1-check.mjs` (owner `uishell`) — `npx vite build && node tools/polish-1-check.mjs [--port 3163]
+  [--headless] [--only debrief,idle,tabs,banners,menus,looks,phone] [--shots <dir>] [--chrome <path>] [--slow N]`:
+  polish pass 1's findings at 1366x768 on its own in-process server with a fresh temporary `DATA_DIR` (the
+  debrief and board, the idle warning's countdown, the loadout tab names, the banners, the menus, the key-hint
+  looks, the phone-width layout). PASS / FAIL lines, exit 1 on a failure. Its CI leg `polish1` runs it
+  `--port 3163 --headless --shots ci-out/polish1 --chrome "$CHROME" --slow 3`.
+- `tools/training-check.mjs` (owner `server`) — the levels-off gate (9.3): `--loops` defaults to the selectable
+  map count + 1 (floored at 2), read after boot, so the Quick Play bag deals a repeated world and the
+  same-map pair the gate needs exists; heap, geometry, textures, listeners and DOM are asserted per loop.
+  Its CI leg `training` runs it on 3185 with `--slow 3` and no `--loops`, so the default follows the map count.
 - `vite.config.js` (architect) keeps one dependency cache per dev-server port
   (`node_modules/.vite-<VITE_PORT>`): several owners run dev servers side by side, and a shared
   cache would be rewritten under a running server whenever another one discovers a new
