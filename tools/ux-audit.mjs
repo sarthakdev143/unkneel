@@ -64,20 +64,32 @@ const FOCUS = () => {
 /** The part of an ink rect the player can actually see: cut by every clipping ancestor's box.
     A scrollport (auto/scroll) clips paint too, so a card the dialog body scrolls half out of view
     paints nothing past the body's edge, and its ink cannot overlap the foot outside the body.
+    A position:fixed ancestor escapes the clips above it (its containing block is the viewport),
+    unless a transform/filter/perspective/will-change ancestor (fixedCb) contains it: then clip up
+    to and including that ancestor, then stop.
     `ancestors` is nearest first and `what` names the clipping box. null when none of it shows.
     @param {{left:number, top:number, right:number, bottom:number}} r
-    @param {Array<{left:number, top:number, right:number, bottom:number, overflowX:string, overflowY:string, what?:string}>} ancestors
+    @param {Array<{left:number, top:number, right:number, bottom:number, overflowX:string, overflowY:string, what?:string, position?:string, fixedCb?:boolean}>} ancestors
     @returns {{left:number, top:number, right:number, bottom:number} | null} */
 export const visibleRect = (r, ancestors) => {
   let box = r;
-  for (const a of ancestors) {
-    if (a.overflowX === 'visible' && a.overflowY === 'visible') continue;
-    const left = Math.max(box.left, a.left);
-    const top = Math.max(box.top, a.top);
-    const right = Math.min(box.right, a.right);
-    const bottom = Math.min(box.bottom, a.bottom);
-    if (right - left < 0.5 || bottom - top < 0.5) return null;
-    box = { left, top, right, bottom };
+  let last = ancestors.length - 1;
+  for (let i = 0; i <= last; i++) {
+    const a = ancestors[i];
+    if (a.overflowX !== 'visible' || a.overflowY !== 'visible') {
+      const left = Math.max(box.left, a.left);
+      const top = Math.max(box.top, a.top);
+      const right = Math.min(box.right, a.right);
+      const bottom = Math.min(box.bottom, a.bottom);
+      if (right - left < 0.5 || bottom - top < 0.5) return null;
+      box = { left, top, right, bottom };
+    }
+    if (a.position === 'fixed') {
+      let cb = i + 1;
+      while (cb < ancestors.length && !ancestors[cb].fixedCb) cb++;
+      if (cb >= ancestors.length) break;
+      last = cb;
+    }
   }
   return box;
 };
@@ -218,7 +230,11 @@ const AUDIT = (visibleRect, cutBy, rectOverlap) => {
     for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
       const ns = getComputedStyle(n);
       const nr = n.getBoundingClientRect();
-      ancestors.push({ left: nr.left, top: nr.top, right: nr.right, bottom: nr.bottom, overflowX: ns.overflowX, overflowY: ns.overflowY, what: label(n) });
+      ancestors.push({
+        left: nr.left, top: nr.top, right: nr.right, bottom: nr.bottom, overflowX: ns.overflowX, overflowY: ns.overflowY, what: label(n),
+        position: ns.position,
+        fixedCb: ns.transform !== 'none' || ns.filter !== 'none' || ns.perspective !== 'none' || (!!ns.willChange && ns.willChange !== 'auto'),
+      });
     }
     const vis = visibleRect(ink, ancestors);
     // A label whose ink runs past a clipping box (or the frame) is a label the player cannot finish

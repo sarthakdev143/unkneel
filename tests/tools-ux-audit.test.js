@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { visibleRect, cutBy, rectOverlap } from '../tools/ux-audit.mjs';
 
-const box = (left, top, right, bottom, overflowX, overflowY, what) => ({ left, top, right, bottom, overflowX, overflowY, what });
+const box = (left, top, right, bottom, overflowX, overflowY, what, extra = {}) => ({ left, top, right, bottom, overflowX, overflowY, what, ...extra });
 
 test('modes: ink below an auto-Y scrollport inside a hidden dialog is not cut', () => {
   const body = box(100, 80, 900, 480, 'hidden', 'auto', 'sh-modal__body');
@@ -45,6 +45,15 @@ test('genuine y cut: ink past a hidden ancestor bottom is attributed to y, not x
 test('frame right: ink past the viewport edge is attributed to frame-right', () => {
   const ink = { left: 1250, top: 10, right: 1320, bottom: 30 };
   assert.deepEqual(cutBy(ink, [], 1280), { by: 'the frame', axis: 'frame-right', edge: 40 }, 'viewport cut records frame-right and 40 px');
+});
+
+test('fixed band escapes an overflow-hidden modal, but a transformed ancestor contains it', () => {
+  const modal = box(40, 40, 1240, 480, 'hidden', 'hidden', 'sh-modal');
+  const band = box(0, 440, 1280, 720, 'visible', 'visible', 'sh-v3__foot', { position: 'fixed' });
+  const ink = { left: 100, top: 460, right: 300, bottom: 520 };
+  assert.deepEqual(visibleRect(ink, [band, modal]), ink, 'fixed band escapes the modal clip (viewport only, non-null)');
+  const transformed = { ...modal, fixedCb: true };
+  assert.deepEqual(visibleRect(ink, [band, transformed]), { left: 100, top: 460, right: 300, bottom: 480 }, 'transformed ancestor clips the fixed band');
 });
 
 test('collide: name clipped by the scroll body does not overlap the foot on visible rects', () => {
