@@ -53,6 +53,12 @@ const SPEND_MS = SOFTWARE ? 30000 * SLOW : 15000;
 // The Reload prompt follows a spent magazine within SPACING + its own 0.5 s wait: well under the
 // server's 120 s idle kick (server/matchFlow IDLE_KICK_MS), so a miss fails before a kick.
 const RELOAD_PROMPT_MS = Math.min(PROMPT_MS, 60000);
+// A dead body is back on its feet after RESPAWN_DELAY (4 s; a loadout board holds it to 10 s): one that
+// is still down this long, with the keep-alive running, is a break worth naming now, not after 120 s.
+const DEAD_MS = 20000;
+// ms between keep-alive pulses: far under the 120 s idle kick, and longer than a frame even on a
+// software renderer, so each pulse is seen as its own buttons change.
+const KEEPALIVE_MS = 4000;
 // A software WebGL runner can spend seconds on one frame under load; a picture is not a game assertion.
 const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
 
@@ -102,6 +108,9 @@ try {
   const guideNow = () => page.evaluate(() => {
     const el = document.querySelector('.hud-guide');
     const d = window.__unkneel?.exec?.('hud.guide') || null;
+    const game = window.__unkneel?.ctx?.game;
+    const v = game?.getLocalView?.() || null;
+    const s = game?.getLocalState?.() || null;
     // The words as read: each key cap and word apart ("[R] RELOAD" on screen reads "R Reload").
     const text = el && el.classList.contains('is-on')
       ? [...el.querySelectorAll('.hud-key, .hud-guide__text')].map((n) => n.textContent.trim()).join(' ')
@@ -109,23 +118,77 @@ try {
     return {
       on: !!el && el.classList.contains('is-on'), done: !!el && el.classList.contains('is-done'), text,
       doneSet: d?.done || [], liveFor: d?.liveFor || 0, app: window.__unkneel.ctx.app.getState(),
+      // Why a prompt's `when` can be false (guideSteps `fighting`): no view, dead, or the card up.
+      phase: game?.getPhase?.() ?? -1,
+      view: { active: !!v?.active, alive: !!v?.alive, downed: !!s?.downed },
+      card: !!document.querySelector('.hud-intro.is-on'),
     };
   });
+  /** What the guide is saying instead, for a prompt that did not show: the FAIL names it. */
+  const notYet = (g) => {
+    const bits = [];
+    if (!g.view.active) bits.push('no local player');
+    else if (!g.view.alive) bits.push(g.view.downed ? 'downed' : 'dead');
+    if (g.card) bits.push('the controls card is up');
+    if (g.phase !== 2) bits.push(`phase ${g.phase}, not live`);
+    if (g.on) bits.push(`showing "${g.text}"${g.done ? ' (done beat)' : ''}`);
+    if (g.doneSet.length) bits.push(`done: ${g.doneSet.join(',')}`);
+    return bits.join('; ') || 'alive and live, card down, no prompt up';
+  };
+  let keptAt = 0;
+  /**
+   * Holds the server's idle clock off during a wait (matchFlow IDLE_KICK_MS 120 s; a guided wait is
+   * that long with --slow 3, and an idle player in a live match is also what bots kill). The server
+   * counts a cmd as meaningful on a buttons change or a turn of IDLE_MOVE_RAD (matchPlayers
+   * stepHuman), so a pulse of SPRINT alone: a buttons change while standing still, inert in the sim
+   * (it only scales a run, and the Guide reads sprint off the state while moving, needing a second of
+   * it), and nothing any prompt waits on or completes (no look, fire, ads, reload, switch, crouch,
+   * lean, frag or scoreboard). Only called from the wait loops, never while an action's own input is
+   * held.
+   */
+  const keepAlive = async () => {
+    if (Date.now() - keptAt < KEEPALIVE_MS) return;
+    keptAt = Date.now();
+    // A real window with the pointer lock takes a real key; anything else drives the buttons the way
+    // the steps' own fallback does.
+    const real = await page.evaluate(() => !!document.pointerLockElement).catch(() => false);
+    if (real) {
+      await page.keyboard.down('ShiftLeft').catch(() => {});
+      await sleep(60);
+      await page.keyboard.up('ShiftLeft').catch(() => {});
+    } else {
+      await page.evaluate((b) => window.__unkneel.ctx.input.setOverride(() => ({ buttons: b, dx: 0, dy: 0, slot: -1 })), BUTTON.SPRINT);
+      await sleep(80);
+      await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
+    }
+  };
   // The prompt matching `re`, once it is current. Aborts early when the match is gone (kicked or sent
   // Home: the idle kick is 120 s and --slow does not scale it) or the guide reset to a new match, so
   // the remaining steps fail fast with the reason instead of each burning the whole timeout.
   const waitPrompt = async (re, timeout = PROMPT_MS) => {
     const end = Date.now() + timeout;
     let sawLive = false;
+    let deadSince = 0;
+    let g = null;
     while (Date.now() < end) {
-      const g = await guideNow();
+      g = await guideNow();
       if (g.app !== 'live' && g.app !== 'preround') return { text: '', why: `left the match (app: ${g.app})` };
       if (sawLive && g.liveFor === 0) return { text: '', why: `the guide reset (a new match; app: ${g.app})` };
       if (g.liveFor > 0) sawLive = true;
       if (g.on && !g.done && re.test(g.text)) return { text: g.text, why: '' };
+      // A death restarts the wait (guideSteps deletes a step's `since` while its `when` is false), so
+      // one death only slows it. A body still down past the respawn delay (4 s; a loadout board holds
+      // it to 10 s) is a real break: say which condition is unmet now, not after the whole timeout.
+      if (g.view.active && !g.view.alive) {
+        deadSince ||= Date.now();
+        if (Date.now() - deadSince > DEAD_MS) {
+          return { text: '', why: `stayed dead ${Math.round((Date.now() - deadSince) / 1000)} s with no respawn (${notYet(g)})` };
+        }
+      } else deadSince = 0;
+      await keepAlive();
       await sleep(100);
     }
-    return { text: '', why: `timed out after ${Math.round(timeout / 1000)} s` };
+    return { text: '', why: `timed out after ${Math.round(timeout / 1000)} s (${g ? notYet(g) : 'no frame read'})` };
   };
   // The prompt goes once its action is done (the done beat, then hidden). `!is-on` alone is also what a
   // prompt that rested un-done looks like, so require the beat seen, the next prompt up, or the line
@@ -137,6 +200,7 @@ try {
       if (g.on && g.done && g.text === text) return true;
       if (g.on && g.text !== text) return true;
       if (!g.on && g.doneSet.includes(action)) return true;
+      await keepAlive();
       await sleep(50);
     }
     return false;
@@ -192,7 +256,7 @@ try {
   await waitState(['preround', 'live']);
   const first = await me();
   check('PLAY: a guided match (server)', !!first.match?.guided, first.match ? '' : 'match gone');
-  const tiers = [...(first.match?.players?.values() ?? [])].filter((p) => p.room.isBot).map((p) => p.botDifficulty);
+  const tiers = [...(first.match?.players?.values() ?? [])].filter((p) => p.room?.isBot).map((p) => p.botDifficulty);
   check('against bots only, all recruit', tiers.length === 7 && tiers.every((t) => t === 'recruit') && first.room?.humanCount() === 1, tiers.join(',') || (first.match ? '' : 'match gone'));
   await sleep(1500);
   await shot('preround-controls-card');
@@ -371,14 +435,14 @@ try {
   // (firstrun-1: the guide's "[L] CHANGE LOADOUT" over the card's said it twice).
   {
     // Alive first: the frag above may have caught the player (a second death would say nothing new).
-    await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 20000, polling: 250 }).catch(() => {});
+    await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView()?.alive, null, { timeout: 20000, polling: 250 }).catch(() => {});
     const { match, mp } = await me();
-    if (match?.players && mp) {
-      const bot = [...match.players.values()].find((p) => p.room.isBot && p.room.team !== mp.room?.team);
+    if (match?.players && mp?.state) {
+      const bot = [...match.players.values()].find((p) => p.room?.isBot && p.room?.team !== mp.room?.team);
       if (bot) killPlayer(match, mp, bot.id, 'kr7', false, mp.state.x, mp.state.y, mp.state.z);
       else check('a death could be dealt', false, 'no opposing bot');
     } else {
-      check('a death could be dealt', false, 'match gone');
+      check('a death could be dealt', false, match?.players ? 'local player state gone' : 'match gone');
     }
   }
   await sleep(2500);
@@ -394,7 +458,7 @@ try {
   await sleep(800);
   await shot('loadout-from-death');
   await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 20000, polling: 250 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView()?.alive, null, { timeout: 20000, polling: 250 }).catch(() => {});
   await sleep(1300);
   await lock();
   check('no prompt on screen after the respawn (this match\'s prompts are spent)', !(await page.evaluate(() => document.querySelector('.hud-guide.is-on:not(.is-done)'))));
@@ -429,8 +493,10 @@ try {
   // The line by the result (polish 2, firstrun-1): "You're ready" after a hit landed, "Next match has other
   // players." after a rough match, the honest warm-up line after none.
   check(`Debrief: the line for ${kills} hit(s) landed, ${deaths} death(s)`, ready === readyLine(kills, deaths), ready);
-  const row = accounts.store.getByGuest(accounts.store.db.prepare('SELECT guest_id FROM profiles ORDER BY id DESC LIMIT 1').get().guest_id);
-  check('the guided match counted and moved the hidden rating', row.matches === 1 && row.ratedMatches === 1 && row.rating !== 700, `rating ${row.rating.toFixed(0)}, rd ${row.ratingRd.toFixed(0)}`);
+  const newest = accounts.store.db.prepare('SELECT guest_id FROM profiles ORDER BY id DESC LIMIT 1').get() || null;
+  const row = newest ? accounts.store.getByGuest(newest.guest_id) : null;
+  check('the guided match counted and moved the hidden rating', !!row && row.matches === 1 && row.ratedMatches === 1 && row.rating !== 700,
+    row ? `rating ${Number(row.rating).toFixed(0)}, rd ${Number(row.ratingRd).toFixed(0)}` : 'no profile row for this browser');
 
   // ------------------------------------------------------------- Home again ---
   await page.click('.sh-post__leave');
@@ -453,7 +519,7 @@ try {
   await page.click('[data-id="play"]');
   await waitState(['preround', 'live']);
   const second = await me();
-  const tiers2 = [...(second.match?.players?.values() ?? [])].filter((p) => p.room.isBot).map((p) => p.botDifficulty);
+  const tiers2 = [...(second.match?.players?.values() ?? [])].filter((p) => p.room?.isBot).map((p) => p.botDifficulty);
   check('the second PLAY is not guided', second.match?.guided === false && second.match?.matchmade === true, tiers2.join(',') || (second.match ? '' : 'match gone'));
   await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000, polling: 100 }).catch(() => {});
   await lock();
