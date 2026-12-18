@@ -271,7 +271,7 @@ const server = createServer(async (req, res) => {
   }
 });
 await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
-// Audio-render harness (headless OfflineAudioContext), no WebGL/GPU flags: fixed 30 s ready wait, no frame waits; --slow inapplicable (no CI row).
+// Audio-render harness (headless OfflineAudioContext), no WebGL/GPU flags: fixed 30 s ready wait, no frame waits; --slow inapplicable (ci.yml's gunfeel row passes none).
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--headless=new', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
 try {
   const page = await browser.newPage();
