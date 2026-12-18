@@ -108,7 +108,7 @@ const DT = 1000 / 60;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(SHOTS, { recursive: true });
 
-// ---- the shared timeline: real until the page is in its match, then stepped by this script ----
+// ---- the shared timeline: real until the page's boot ends, then stepped by this script through the match load ----
 let vt = 0;
 let stepped = false;
 setServerClock(() => (stepped ? vt : performance.now()));
@@ -150,7 +150,7 @@ const TAKE_OVER = () => {
   window.__costs = [];
   /** The worst frame of each camera mode, and what it made (buffers, maps, programs). */
   window.__worst = {};
-  window.__step = (n, dt) => {
+  window.__step = (n, dt, record = true) => {
     let last = null;
     for (let i = 0; i < n; i++) {
       window.__vt += dt;
@@ -176,8 +176,10 @@ const TAKE_OVER = () => {
       if (ms > 30) last.slow = made;
       last.linked = made.programs;
       last.made = made.geometries + made.textures;
-      window.__costs.push([last.mode, ms]);
-      if (!window.__worst[last.mode] || ms > window.__worst[last.mode].ms) window.__worst[last.mode] = { ms: +ms.toFixed(1), made, frame: window.__costs.length };
+      if (record) {
+        window.__costs.push([last.mode, ms]);
+        if (!window.__worst[last.mode] || ms > window.__worst[last.mode].ms) window.__worst[last.mode] = { ms: +ms.toFixed(1), made, frame: window.__costs.length };
+      }
     }
     return last;
   };
@@ -421,14 +423,17 @@ async function closeContext(context) {
     console.log(`INFO context close: ${String(err.message || err).split('\n')[0]}`);
   }
 }
+/** The run's own bound (elapsed, not a timer): a run that is past it ends now, and the throw reaches the report
+ * and the cleanup below (exit non-zero), rather than the job's timeout. */
+function checkRunBound() {
+  const ran = Date.now() - RUN_START;
+  if (ran > RUN_MS) throw new Error(`the run passed its ${Math.round(RUN_MS / 60000)}-minute bound (${(ran / 60000).toFixed(1)} min, software WebGL ${SOFTWARE}, at vt ${Math.round(vt)} ms)`);
+}
 /** One frame (or n) of both: the server ticks to the new time, its frames reach the page, the page draws. */
 async function step(page, n = 1) {
   let last = null;
   for (let i = 0; i < n; i++) {
-    // The run's own bound (elapsed, not a timer: every frame passes here): a run that is past it ends now, and
-    // the throw reaches the report and the cleanup below (exit non-zero), rather than the job's timeout.
-    const ran = Date.now() - RUN_START;
-    if (ran > RUN_MS) throw new Error(`the run passed its ${Math.round(RUN_MS / 60000)}-minute bound (${(ran / 60000).toFixed(1)} min, software WebGL ${SOFTWARE}, at vt ${Math.round(vt)} ms)`);
+    checkRunBound();
     vt += DT;
     hold();
     server.rooms.pump();
@@ -820,6 +825,28 @@ async function untilDead(page, limit = 6, hold = null) {
   }
   return false;
 }
+/**
+ * Exempt a room's page socket from the per-time rules and the wall-clock heartbeat, from the takeover on (boot
+ * included): the server's clock is this script's (a frame's 16.7 ms), but the browser's pings and the ws
+ * heartbeat run on the wall clock. A slow frame (seconds in software WebGL) packs many real seconds of them into
+ * one tick, which the rate limits read as a flood: CI's 4008 (abuse) close mid-killcam. Tested elsewhere:
+ * server-abuse, server-hardening; a server-side drop is still said, with its reason.
+ */
+function watchSockets(room) {
+  for (const rec of room.players.values()) {
+    const conn = rec.conn;
+    if (!conn || conn.__watched) continue;
+    conn.__watched = true;
+    const terminate = conn.terminate.bind(conn);
+    conn.terminate = (...args) => {
+      console.log(`INFO server dropped the page's socket: ${conn.dropReason || 'no reason'}`);
+      return terminate(...args);
+    };
+    conn.ws?.on?.('close', (code) => console.log(`INFO the page's socket closed (${code}) at server ms ${Math.round(vt)}`));
+    conn.allow = () => true;
+    conn.heartbeat = () => true;
+  }
+}
 /** A page in a match of `mode`, the bots idle, the clocks taken over. */
 async function openMatch({ bots = 3, audio = false } = {}) {
   const context = await within(SLOW_MS, 'opening the match context', () => browser.newContext({ viewport: VIEW }));
@@ -835,8 +862,44 @@ async function openMatch({ bots = 3, audio = false } = {}) {
   });
   stepped = false;
   await within(SLOW_MS, 'loading the match page', () => page.goto(`http://127.0.0.1:${PORT}/?${audio ? '' : 'mute=1&'}autoplay=1&map=drydock&bots=${bots}&quality=${QUALITY}`, { timeout: SLOW_MS }));
+  const bootStart = Date.now();
   try {
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 240000, polling: 250 });
+    // Take over as soon as the boot is done (Home, before the autoplay room opens): from there the page's clock
+    // and frames are this script's, and the page's boot into the match is stepped with the server, so no slow
+    // frame can let the net queue drop a snapshot before Play of the Match has seen it.
+    await page.waitForFunction(() => {
+      const ctx = window.__unkneel?.ctx;
+      const state = ctx?.app?.getState?.();
+      return !!state && state !== 'boot' && !!ctx.game && !!ctx.engine?.renderer;
+    }, null, { timeout: 240000, polling: 50 });
+  } catch (err) {
+    const where = await within(STEP_MS, 'reading the stuck boot state', () => page.evaluate(() => ({ app: window.__unkneel?.ctx?.app?.getState?.(), room: window.__unkneel?.ctx?.game?.getRoom?.()?.code || null, phase: window.__unkneel?.ctx?.game?.getPhase?.(), panel: window.__unkneel?.ctx?.shell?.getPanel?.() || null }))).catch(() => null);
+    await shot(page, 'never-live');
+    console.log(`INFO the page never went live: ${JSON.stringify(where)}; console errors ${JSON.stringify(consoleErrors.slice(-3))}`);
+    await closeContext(context);
+    throw err;
+  }
+  // From here on one timeline, stepped: the server's from now, the page's too.
+  vt = performance.now();
+  stepped = true;
+  await within(STEP_MS, 'taking over the page clock', () => page.evaluate(TAKE_OVER));
+  // Menu -> loading -> pre-round -> live, stepped until the page is live. Six ticks (100 ms) a page frame: three
+  // snapshots a frame, well inside the net queue's sixty, so the ten-second pre-round is 100 frames, not 600.
+  const BOOT_TICKS = 6;
+  try {
+    for (;;) {
+      checkRunBound();
+      if (Date.now() - bootStart > 240000) throw new Error('the page did not go live within 240 s');
+      // The room may be opened while the boot runs: exempt its socket before its first pings count.
+      for (const r of server.rooms.rooms?.values?.() || []) watchSockets(r);
+      for (let i = 0; i < BOOT_TICKS; i++) {
+        vt += DT;
+        server.rooms.pump();
+      }
+      await sleep(2);
+      const f = await within(SLOW_MS, 'a stepped boot frame', () => page.evaluate(([dt]) => window.__step(1, dt, false), [DT * BOOT_TICKS]));
+      if (f.app === 'live') break;
+    }
   } catch (err) {
     const where = await within(STEP_MS, 'reading the stuck boot state', () => page.evaluate(() => ({ app: window.__unkneel?.ctx?.app?.getState?.(), room: window.__unkneel?.ctx?.game?.getRoom?.()?.code || null, phase: window.__unkneel?.ctx?.game?.getPhase?.(), panel: window.__unkneel?.ctx?.shell?.getPanel?.() || null }))).catch(() => null);
     await shot(page, 'never-live');
@@ -856,34 +919,12 @@ async function openMatch({ bots = 3, audio = false } = {}) {
   const live = liveMatch(room);
   held = live.match;
   hold();
-  // The page's socket in the lockstep: the server's clock is this script's (a frame's 16.7 ms), but the browser's
-  // pings and the ws heartbeat run on the wall clock. A slow frame (seconds in software WebGL) packs many real
-  // seconds of them into one tick, which the rate limits read as a flood: CI's 4008 (abuse) close mid-killcam.
-  // So its socket is exempt from the per-time rules and the wall-clock heartbeat (tested elsewhere:
-  // server-abuse, server-hardening); a server-side drop is still said, with its reason.
-  for (const rec of room.players.values()) {
-    const conn = rec.conn;
-    if (!conn || conn.__watched) continue;
-    conn.__watched = true;
-    const terminate = conn.terminate.bind(conn);
-    conn.terminate = (...args) => {
-      console.log(`INFO server dropped the page's socket: ${conn.dropReason || 'no reason'}`);
-      return terminate(...args);
-    };
-    conn.ws?.on?.('close', (code) => console.log(`INFO the page's socket closed (${code}) at server ms ${Math.round(vt)}`));
-    conn.allow = () => true;
-    conn.heartbeat = () => true;
-  }
+  watchSockets(room);
   for (const b of live.bots) b.brain = IDLE_BRAIN;
   // The local player stands still (its input is the autoplay's: replaced).
   await within(STEP_MS, 'replacing the local input', () => page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 0 }))));
   // The clip's sound: unlocked as a click would (the page's first gesture), rendered from the clip's start.
   if (audio) await within(STEP_MS, 'unlocking the clip\'s audio', () => page.evaluate(() => window.__unkneel.ctx.debug.exec('audio.unlock')));
-  await sleep(1500);
-  // From here on one timeline, stepped: the server's from now, the page's from its now.
-  vt = performance.now();
-  stepped = true;
-  await within(STEP_MS, 'taking over the page clock', () => page.evaluate(TAKE_OVER));
   // The probe: what a frame of a replay brought into the world and what it linked (tools/lib/replayprobe.mjs).
   await within(STEP_MS, 'installing the replay probe', () => page.evaluate(PROBE_INSTALL));
   await step(page, 30);
