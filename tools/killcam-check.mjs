@@ -12,8 +12,9 @@
 //   - the camera goes to 'replay' 0.55 to 0.7 s after the kill event (the killcam's own clock), and is back
 //     before (or at) the respawn;
 //   - RENDERED PIXELS: at the moment the victim's body is drawn (it changes pixels round its chest when
-//     hidden), and the killer's crosshair is within 30 px of its chest (bots fire at what is there: lag 0;
-//     a knife at arm's length: within 120 px, the chest is a third of the screen there);
+//     hidden), and the killer's crosshair is within 30 px of the point its shot was aimed at: the chest of
+//     a standing body, the head of a downed one (bots fire at what is there: lag 0; a knife at arm's
+//     length: within 120 px, the chest is a third of the screen there);
 //   - no frame of the replay costs more than the alive frames do (app.frame + gl.finish, ms, A/B in this
 //     run) by more than its margin, and no shader program links on a frame of the replay.
 // Screenshots of each death's beats, and with --video a clip (two killcams).
@@ -181,7 +182,16 @@ const TAKE_OVER = () => {
   return realNow();
 };
 
-/** In the page, at the moment: is the victim's replay body drawn, and where is it from the crosshair? */
+/**
+ * In the page, at the moment: is the victim's replay body drawn, and where is it from the crosshair?
+ * The point measured is the one the staged shot was aimed at (the killcam camera is the killer's eye
+ * and angles, so its crosshair must hold that point): the chest anchor of a standing body (the rig aims
+ * at chestHeight), and for a body drawn down (PFLAG.DOWNED, on the knees) the head the rig finishes a
+ * downed player at - its feet plus 0.65 m, the number gunDeath's aimBrain aims (shared/pose.js's prone
+ * head sphere is centred 0.55 m with a 0.16 m radius, so 0.65 is inside it). The prone chest anchor is
+ * ~0.25 m, 0.4 m below that aim: 36 px at 11 m through 3x sights (CI gun-low), a metric error, not a
+ * camera one.
+ */
 const PIXELS = (victimId) => {
   const ctx = window.__unkneel.ctx;
   const id = victimId || ctx.game.getLocalId();
@@ -194,7 +204,12 @@ const PIXELS = (victimId) => {
   const chest = soldier.anchors.chest || soldier.anchors.head;
   chest.updateWorldMatrix(true, false);
   const p = chest.getWorldPosition(chest.position.clone());
-  const ndc = p.clone().project(cam);
+  const feet = soldier.object.getWorldPosition(soldier.object.position.clone());
+  // The drawn pose says what the shot was aimed at: a body on its knees is finished at the head, a
+  // standing one is shot at the chest.
+  const down = (soldier.animator?.state?.down || 0) > 0.5;
+  const aim = down ? p.clone().set(feet.x, feet.y + 0.65, feet.z) : p;
+  const ndc = aim.clone().project(cam);
   const w = gl.drawingBufferWidth;
   const h = gl.drawingBufferHeight;
   const sx = ((ndc.x + 1) / 2) * w;
@@ -224,7 +239,6 @@ const PIXELS = (victimId) => {
     }
   }
   const cp = cam.getWorldPosition(cam.position.clone());
-  const feet = soldier.object.getWorldPosition(soldier.object.position.clone());
   const headA = soldier.anchors.head ? soldier.anchors.head.getWorldPosition(soldier.anchors.head.position.clone()) : null;
   const diag = {
     mode: ctx.game.getCameraMode?.(),
@@ -232,6 +246,8 @@ const PIXELS = (victimId) => {
     chestY: Math.round(p.y * 100) / 100,
     feetY: Math.round(feet.y * 100) / 100,
     headY: headA ? Math.round(headA.y * 100) / 100 : null,
+    aimY: Math.round(aim.y * 100) / 100,
+    down: down ? 1 : 0,
     dy: Math.round((cp.y - p.y) * 100) / 100,
     dist: Math.round(cp.distanceTo(p) * 100) / 100,
     sx: Math.round(sx),
