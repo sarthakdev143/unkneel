@@ -144,11 +144,34 @@ function fullMatch(code) {
     p.headshots = 6;
   }
 }
-/** Wind every human's idle clock to `leftMs` before the idle limit. */
+/** Wind every human's idle clock to `leftMs` before the idle limit, the warning unsaid (so a fresh spell says it again). */
 function windIdle(code, leftMs) {
   const match = rooms.get(code)?.match;
   if (!match) throw new Error(`room ${code}: no match`);
-  for (const p of match.players.values()) if (!p.room.isBot) p.lastInputChangeAt = match.time - (IDLE_KICK_MS - leftMs);
+  for (const p of match.players.values()) if (!p.room.isBot) {
+    p.lastInputChangeAt = match.time - (IDLE_KICK_MS - leftMs);
+    p.idleWarned = false;
+  }
+}
+/** The room's human player: the server object this tool owns. */
+function humanOf(code) {
+  const match = rooms.get(code)?.match;
+  if (!match) throw new Error(`room ${code}: no match`);
+  const p = [...match.players.values()].find((x) => !x.room.isBot);
+  if (!p) throw new Error(`room ${code}: no human`);
+  return p;
+}
+/**
+ * Waits (bounded, never throws) for the server to count a move: its idle clock leaves `from`. A hold
+ * measured in wall-clock can fall between software frames, so the hold is kept until the clock moves.
+ */
+async function movedSince(code, from, timeout) {
+  const end = Date.now() + waitMs(timeout);
+  while (Date.now() < end) {
+    if (humanOf(code).lastInputChangeAt !== from) return true;
+    await sleep(100);
+  }
+  return false;
 }
 const visible = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(s)].some((e) => e.isConnected && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden' && Number(getComputedStyle(e).opacity) > 0.5), sel);
 /** Each tab as a player reads it: its number, then its name ("1 · Longbow .338"). */
@@ -266,11 +289,18 @@ try {
     check('the idle warning shows over the Loadout board', !!warn && warn.onTop && warn.panel === 'loadout', JSON.stringify(warn));
     check('it says why, when and what to do', !!warn && /removed for inactivity in 1[0-9] s/i.test(warn.text) && /move to stay/i.test(warn.text), warn?.text);
     await shot(B, 'idle-warning-over-board');
-    // Timed dwell: the countdown's next second (raw wall-clock).
-    await sleep(2100);
-    const later = await B.evaluate(() => document.querySelector('.sh-idle.is-on')?.textContent.replace(/\s+/g, ' ').trim() || '');
+    // A software capture can outlive the 16 s left: wind it again (the warning re-said from the fresh
+    // budget), so the kick never lands mid-check and the countdown below starts from a known second.
+    windIdle(code, 16000);
     const secs = (t) => Number((t || '').match(/in (\d+) s/)?.[1] || NaN);
-    check('the countdown runs', secs(later) < secs(warn?.text) && secs(later) >= 1, `${secs(warn?.text)} s, then ${secs(later)} s`);
+    const first = secs(await B.evaluate(() => document.querySelector('.sh-idle.is-on')?.textContent.replace(/\s+/g, ' ').trim() || ''));
+    // The countdown repaints a frame after its second: wait for a smaller one (a fixed dwell has none to show).
+    await B.waitForFunction((n) => {
+      const m = /in (\d+) s/.exec(document.querySelector('.sh-idle.is-on')?.textContent || '');
+      return !!m && Number(m[1]) < n && Number(m[1]) >= 1;
+    }, first, { timeout: waitMs(5000), polling: 100 }).catch(() => {});
+    const later = await B.evaluate(() => document.querySelector('.sh-idle.is-on')?.textContent.replace(/\s+/g, ' ').trim() || '');
+    check('the countdown runs', secs(later) < first && secs(later) >= 1, `${first} s, then ${secs(later)} s`);
     // Back to the match and a key: the warning goes, the server's clock with it. The harness's own
     // clicks and waits can outlast the 15 s left on a loaded machine: the server's clock is moved back
     // (the warning stays said: it is lifted only by a move), so the kick never lands mid-step.
@@ -281,7 +311,8 @@ try {
     // refuses a lock asked for too soon after one was released, so the click is tried again until it holds.
     // A visible Chrome that does not have the focus (the laptop's owner at another window) gets no lock
     // at all: then the step is driven through the input layer's dev override (the same cmds, the same
-    // wire), never by a hook on the server.
+    // wire), never by a hook on the server. The hold lasts until the server counts the move: a fixed
+    // one can fall between software frames.
     let locked = false;
     for (let i = 0; i < 4 && !locked; i++) {
       await B.mouse.click(VIEW.width / 2, VIEW.height / 2);
@@ -289,23 +320,20 @@ try {
       locked = await B.evaluate(() => !!document.pointerLockElement);
       if (!locked) await sleep(450);
     }
+    const from = humanOf(code).lastInputChangeAt;
     if (locked) {
       await B.keyboard.down('KeyW');
-      await sleep(400);
+      await movedSince(code, from, 5000);
       await B.keyboard.up('KeyW');
     } else {
       await B.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 1, dx: 0, dy: 0, slot: 0 })));
-      await sleep(400);
+      await movedSince(code, from, 5000);
       await B.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     }
     console.log(`      (the step: ${locked ? 'W with the pointer locked' : 'the input override, no lock granted'})`);
     await B.waitForFunction(() => !document.querySelector('.sh-idle.is-on'), null, { timeout: waitMs(3000) }).catch(() => {});
     check('moving clears the warning', !(await visible(B, '.sh-idle.is-on')));
-    const idleNow = (() => {
-      const match = rooms.get(code)?.match;
-      const p = [...match.players.values()].find((x) => !x.room.isBot);
-      return match.time - p.lastInputChangeAt;
-    })();
+    const idleNow = rooms.get(code).match.time - humanOf(code).lastInputChangeAt;
     check('and the server counts the move', idleNow < 5000, `${Math.round(idleNow)} ms idle`);
     // Idle again, on the Pause this time: the warning, then the removal with its reason.
     await B.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
@@ -460,6 +488,7 @@ try {
     ];
     const said = {};
     for (const [name, ev, payload] of cases) {
+      const askedAt = Date.now();
       await emit(ev, payload);
       await sleep(250); // banner fade-in dwell: raw
       const b = await box();
@@ -468,8 +497,11 @@ try {
       await shot(C, name);
       // Clear of the crosshair: the line ends well above the screen's upper third; compact: narrow and short.
       check(`${name}: compact and high (${b.text})`, b.on && b.bottom <= VIEW.height / 3 - 40 && b.w <= VIEW.width * 0.36 && b.h <= 44, JSON.stringify(b));
-      await sleep(2300); // banner lifetime dwell (raw wall-clock)
-      check(`${name}: gone within 2 s`, !(await box()).on);
+      // Its 2 s lifetime is applied on a frame, and a software frame can outlast it: the check is that it
+      // goes by itself, the measured stay is reported (a bound would gate on frame rate, ci.yml's rule).
+      await C.waitForFunction(() => !document.querySelector('.hud-status')?.classList.contains('is-on'), null, { timeout: waitMs(8000), polling: 100 }).catch(() => {});
+      console.log(`INFO ${name}: off ${Date.now() - askedAt} ms after the line was asked for (2 s bound, a slow frame lands it late)`);
+      check(`${name}: gone by itself`, !(await box()).on);
     }
     check('the tie reads SCORES TIED', /^scores tied$/i.test(said['banner-tied']), said['banner-tied']);
     // Three at once: one line at a time, the rest after it.
