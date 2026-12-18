@@ -27,6 +27,14 @@ const DEFAULT_MESSAGES = {
 // a browser never sends either, so a stream of them is a flood like any other.
 const LIMITS = { chat: [4, 3000], other: [20, 1000], control: [20, 1000] };
 /**
+ * Pings whose payload is kept for an answer. It is the longest grace any connection gets, so every
+ * ping that is still out can still be answered: `LOADING_PING_MISSES` in `server/room.js:35` (30),
+ * mirrored here rather than imported because `room.js` is downstream of this module. A client that
+ * loads a map over a slow link can have all of them out at once; the answers then arrive in a burst
+ * and must count as answers, not as control frames (CONTRACT 6.1).
+ */
+const PING_RETENTION = 30;
+/**
  * `voice`: WebRTC signalling (CONTRACT 4.1, PROTOCOL 38). ICE trickle is many small frames in
  * the first second of a mesh (a handful per peer), so the class is far above `other` yet still
  * bounded: past it the frames drop as RATE_LIMIT and five in ten seconds close the socket.
@@ -141,7 +149,7 @@ export class Connection {
     this._violationHead = 0;
     /**
      * The pings that are out and unanswered, oldest first: the random payload and the send time of each
-     * (at most WS_PING_MISSES; a link slower than the ping interval has several in flight at once).
+     * (at most PING_RETENTION, the longest grace a peer may run up, so every ping still out is answerable).
      * @type {{payload: Buffer, sentAt: number}[]}
      */
     this._pings = [];
@@ -261,7 +269,7 @@ export class Connection {
     this._misses++;
     if (this.ws.readyState !== 1) return true;
     const payload = randomFillSync(Buffer.allocUnsafe(PING_BYTES));
-    if (this._pings.length >= WS_PING_MISSES) this._pings.shift();
+    if (this._pings.length >= PING_RETENTION) this._pings.shift();
     this._pings.push({ payload, sentAt: now });
     try {
       this.ws.ping(payload);

@@ -524,6 +524,63 @@ test('liveness on a slow link: an answer that arrives after the next ping still 
   assert.equal(ws.terminated, 1);
 });
 
+test('a late burst of pongs for pings issued while loading is answered, not counted as abuse', () => {
+  const mk = () => Object.assign(new EventEmitter(), {
+    readyState: 1, bufferedAmount: 0, pings: [], terminated: 0, closedWith: 0,
+    ping(data) { this.pings.push(Buffer.from(data)); },
+    send() {}, terminate() { this.terminated++; }, close(code) { this.closedWith = code; },
+  });
+  // A client loading a map is allowed LOADING_PING_MISSES unanswered pings (server/room.js:35),
+  // so thirty can be out at once when a slow link finally delivers the answers together.
+  const ws = mk();
+  let now = 200000;
+  const conn = new Connection(/** @type {any} */ (ws), '', () => now);
+  conn.pingGrace = () => 30;
+  for (let i = 0; i < 30; i++) {
+    now += WS_PING_INTERVAL_MS + 1;
+    assert.equal(conn.heartbeat(now), true, `alive at ping ${i + 1}`);
+  }
+  assert.equal(ws.pings.length, 30, 'thirty pings out, none answered yet');
+  // The oldest ping that is still out is not forgotten: its payload is what its answer carries.
+  assert.equal(conn.pong(ws.pings[0]), true, 'the oldest ping still out is still an answer');
+  // The rest arrive in one burst, each routed exactly as the gateway routes a pong (gateway.js:236).
+  const at = now;
+  let strikes = 0;
+  for (let i = 1; i < ws.pings.length; i++) {
+    if (conn.pong(ws.pings[i])) continue;
+    if (!conn.allow('control', at)) {
+      strikes++;
+      if (conn.violation(at)) break;
+    }
+  }
+  assert.equal(strikes, 0, 'answers to real pings are not a control-frame flood');
+  assert.equal(conn.closed, false);
+  assert.equal(ws.closedWith, 0, 'not closed with 4008');
+  assert.equal(ws.terminated, 0);
+
+  // A payload this connection was never sent is still nobody's answer.
+  const liarWs = mk();
+  const liar = new Connection(/** @type {any} */ (liarWs), '', () => now);
+  liar.pingGrace = () => 30;
+  now += WS_PING_INTERVAL_MS + 1;
+  liar.heartbeat(now);
+  assert.equal(liar.pong(ws.pings[0]), false, 'another connection\'s payload answers nothing here');
+  assert.equal(liar.pong(liarWs.pings[0]), true);
+
+  // Retention is bounded by the longest grace, so memory cannot grow with a peer that outlives it:
+  // with a grace above the cap only the pings older than the cap are dropped.
+  const overWs = mk();
+  const over = new Connection(/** @type {any} */ (overWs), '', () => now);
+  over.pingGrace = () => 40;
+  for (let i = 0; i < 40; i++) {
+    now += WS_PING_INTERVAL_MS + 1;
+    assert.equal(over.heartbeat(now), true);
+  }
+  assert.equal(overWs.pings.length, 40);
+  assert.equal(over.pong(overWs.pings[9]), false, 'past the cap, the oldest payload is gone');
+  assert.equal(over.pong(overWs.pings[10]), true, 'everything within the cap is kept');
+});
+
 test('a player in a room, and more so one loading a map, gets a longer ping grace than a bare socket', () => {
   const mk = () => Object.assign(new EventEmitter(), { readyState: 1, bufferedAmount: 0, terminated: 0, send() {}, terminate() { this.terminated++; }, close() {}, ping() {} });
   const run = (grace) => {
