@@ -47,6 +47,13 @@ const BRIGHT = 0.3;
 /** The reference frame must differ from the picture by at least this much, or it is the same frame. */
 const DIFFER = 0.01;
 const VIEW = { width: 1280, height: 720 };
+// A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on one frame; a GPU keeps these figures.
+// ci.yml's scope row passes no --slow, so scaling keys on UNKNEEL_GL directly (as ux-audit / bounty-check do).
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+/** A wait on the page loading or drawing: software doubles it (GPU unchanged). */
+const waitMs = (ms) => (SOFTWARE ? ms * 2 : ms);
+/** A capture waits on a composited frame, which software WebGL can spend minutes on (240 s, as sibling tools). */
+const SHOT_MS = SOFTWARE ? 240000 : 30000;
 
 // A gun in --must-see must be judgeable here: it has to be among --guns and it has to have a model
 // scope this viewer can photograph. A scope the HUD overlay draws (the Longbow's 8x) stands the rig
@@ -175,7 +182,7 @@ async function referenceShot(page, gun) {
     }
   });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  const shot = await page.screenshot({ path: join(OUT, `${gun}-world.png`) });
+  const shot = await page.screenshot({ path: join(OUT, `${gun}-world.png`), timeout: SHOT_MS });
   await page.evaluate(() => {
     const cam = window.__viewer.dev.ctx.engine.viewCamera;
     for (const o of window.__rigHidden) cam.add(o);
@@ -206,8 +213,8 @@ try {
       continue;
     }
     const url = `http://127.0.0.1:${PORT}/dev/viewer.html?asset=viewmodel:${gun}&vm=ads&at=1`;
-    await page.goto(url, { waitUntil: 'load', timeout: 120000 });
-    await page.waitForFunction(() => window.__viewer && (window.__viewer.ready || window.__viewer.error), null, { timeout: 120000, polling: 200 });
+    await page.goto(url, { waitUntil: 'load', timeout: waitMs(120000) });
+    await page.waitForFunction(() => window.__viewer && (window.__viewer.ready || window.__viewer.error), null, { timeout: waitMs(120000), polling: 200 });
     const err = await page.evaluate(() => window.__viewer.error);
     if (err) {
       console.log(`${gun}: VIEWER ERROR ${err}`);
@@ -243,7 +250,7 @@ try {
       if (game && game.dev && game.dev.setPitch) game.dev.setPitch(v);
     }, pitch);
     await settle(page);
-    const shot = await page.screenshot({ path: join(OUT, `${gun}-ads.png`) });
+    const shot = await page.screenshot({ path: join(OUT, `${gun}-ads.png`), timeout: SHOT_MS });
     const m = await measure(page, shot, ref);
     const want = MUST_SEE.includes(gun);
     const black = m.luma < 0.02 && m.max < 0.08;
