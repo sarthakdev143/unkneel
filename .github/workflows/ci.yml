@@ -145,7 +145,7 @@ jobs:
           # says.
           - check: economy
             group: economy
-            run: node tools/economy-check.mjs --headless --port 3175 --shots ci-out
+            run: node tools/economy-check.mjs --headless --port 3175 --shots ci-out --slow 3
           # Determinism across engines (CONTRACT shared sim): the same probe in Node and in the browser
           # through the built client; identical hashes or the leg fails. Its own server on 3188 with a
           # temp data dir, stopped after the tool exits with the tool's own code.

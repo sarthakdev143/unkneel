@@ -6,8 +6,13 @@
 // The mode is Demolition's, the one mode with an economy (6.9): it is played in rounds, so the
 // pay at the end of a round and the buy phase at the break are both here to be seen.
 //
-//   npx vite build && node tools/economy-check.mjs [--port 3175] [--headless] [--shots <dir>]
+//   npx vite build && node tools/economy-check.mjs [--port 3175] [--headless] [--shots <dir>] [--slow 3]
 // Prints PASS / FAIL lines; exits 1 on a failure.
+//
+// --slow N (software WebGL only): scales the waits on what the page shows - the board's drawn rows, the
+// balance line, the ledger a frame applies - since a software frame can be seconds and a read lands a
+// frame late (ci.yml: --slow 3). Waits on the room's own objects are wall-clock: the server is this
+// process, not the page.
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,6 +31,12 @@ const SHOTS = flag(process.argv, 'shots', '');
 const HEADED = !process.argv.includes('--headless');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
+/** A slow machine (software WebGL on a runner): the waits on drawn state, times this. */
+const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+// A software WebGL runner can spend minutes on a frame under load; a picture is not a game assertion.
+const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -38,10 +49,17 @@ const until = async (fn, ms = 20000, step = 60) => {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (await fn()) return true;
+    // The poll interval, not a deadline: unscaled (a slower poll only reads the state less often).
     await sleep(step);
   }
   return false;
 };
+/**
+ * A wait on what the page shows: a row the HUD drew, a ledger a message in flight is applied to on a
+ * frame, a boot's first economy frame. A software frame is seconds, so its budget scales; the poll
+ * step does not (it is the read's own cost, not the deadline).
+ */
+const untilPage = (fn, ms = 20000, step = 60) => until(fn, waitMs(ms), step);
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
 const server = await bootToolServer({ port: PORT, distDir: DIST });
@@ -56,17 +74,20 @@ const browser = await chromium.launch({
 });
 const errors = [];
 const page = await browser.newPage({ viewport: VIEW });
+// Playwright's 30 s actionability (a click, a text read) is a GPU figure: a software page answers late.
+page.setDefaultTimeout(waitMs(30000));
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
 /** The room this page is in: the one with a human in it and a match running. */
-const findRoom = async (ms = 120000) => {
+const findRoom = async (ms = waitMs(120000)) => {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     for (const r of rooms.rooms.values()) {
       if (!r.match) continue;
       if ([...r.players.values()].some((p) => !p.isBot)) return r;
     }
+    // The poll interval, not a deadline: unscaled (a slower poll only reads the state less often).
     await sleep(200);
   }
   return null;
@@ -91,13 +112,13 @@ const netStats = () => page.evaluate(() => {
 const netNote = (wait) => (wait.net ? ` | net ${wait.net}` : '');
 /** The client's ledger, once it agrees with the server's balance: the message is in flight until it is. */
 const clientLedgerAt = async (credits) => {
-  const told = await until(() => page.evaluate((c) => window.__unkneel.ctx.game.getEconomy()?.credits === c, credits), 20000);
+  const told = await untilPage(() => page.evaluate((c) => window.__unkneel.ctx.game.getEconomy()?.credits === c, credits), 20000);
   const led = await clientLedger();
   return { told, led, net: told ? null : await netStats() };
 };
 /** The balance the board shows, once it is the server's balance. */
 const boardAmountAt = async (credits) => {
-  const shown = await until(() => page.evaluate((c) => document.querySelector('.sh-buy__amount')?.textContent?.trim() === `${c} Scrap`, credits), 20000);
+  const shown = await untilPage(() => page.evaluate((c) => document.querySelector('.sh-buy__amount')?.textContent?.trim() === `${c} Scrap`, credits), 20000);
   const amount = (await page.textContent('.sh-buy__amount').catch(() => '')) || '';
   return { shown, amount, net: shown ? null : await netStats() };
 };
@@ -106,7 +127,7 @@ const ensureBoard = async () => {
   const open = () => page.evaluate(() => window.__unkneel.ctx.shell.getPanel() === 'buy');
   if (await open()) return true;
   await page.keyboard.press('KeyL');
-  return until(open, 20000);
+  return untilPage(open, 20000);
 };
 /** What the board says, as the page sees it. */
 const board = () => page.evaluate(() => ({
@@ -131,7 +152,7 @@ const rowLines = (id) => page.evaluate((rowId) => {
 }, id);
 /** A row's two lines, once the board shows them (the economy message is in flight until it is). */
 const rowLinesAt = async (id, cost, price) => {
-  const shown = await until(async () => {
+  const shown = await untilPage(async () => {
     const row = await rowLines(id);
     return row.found && row.cost === cost && row.price === price;
   }, 20000);
@@ -153,13 +174,13 @@ const clock = setInterval(() => {
 }, 50);
 
 try {
-  await page.goto(`http://127.0.0.1:${PORT}/?autoplay=1&mode=bomb&bots=2&mute=1&quality=low`, { waitUntil: 'load' });
+  await page.goto(`http://127.0.0.1:${PORT}/?autoplay=1&mode=bomb&bots=2&mute=1&quality=low`, { waitUntil: 'load', timeout: waitMs(120000) });
   room = await findRoom();
   check('the browser is in an economy match', !!room && room.settings.mode === 'bomb' && room.match.mode.id === 'bomb',
     room ? `room ${room.code}, match mode ${room.match.mode.id}` : 'no room');
   if (!room) throw new Error('the room never came');
-  await until(() => page.evaluate(() => !!window.__unkneel?.ctx?.game?.getEconomy?.()), 60000);
-  await until(() => page.evaluate(() => window.__unkneel?.ctx?.app?.getState?.() === 'preround'), 120000, 120);
+  await untilPage(() => page.evaluate(() => !!window.__unkneel?.ctx?.game?.getEconomy?.()), 60000);
+  await untilPage(() => page.evaluate(() => window.__unkneel?.ctx?.app?.getState?.() === 'preround'), 120000, 120);
 
   // ------------------------------------------------- the buy phase opens ----
   let led = await clientLedger();
@@ -175,17 +196,17 @@ try {
   // (CI 48492468244: read 47 ms after the poll, no HUD frame yet, empty line; slower low
   // frames since the graphics audit lost a race this read used to win). Wait for the text,
   // exactly as the board's amount is waited for below.
-  const preShown = await until(() => page.evaluate((c) => document.querySelector('.hud-pre__credits')?.textContent?.includes(String(c)), START_CREDITS), 20000);
+  const preShown = await untilPage(() => page.evaluate((c) => document.querySelector('.hud-pre__credits')?.textContent?.includes(String(c)), START_CREDITS), 20000);
   const preText = (await page.textContent('.hud-pre__credits').catch(() => '')) || '';
   check('the pre-round shows the balance', preShown && preText.includes(String(START_CREDITS)), preText.trim());
-  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, '01-pre-round.png') });
+  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, '01-pre-round.png'), timeout: SHOT_MS });
 
   // --------------------------------------------- the kit key, the board ----
   await page.keyboard.press('KeyL');
-  const opened = await until(() => page.locator('.sh-buy__item').count().then((n) => n > 0), 20000);
+  const opened = await untilPage(() => page.locator('.sh-buy__item').count().then((n) => n > 0), 20000);
   check('the kit key opens the buy board', opened);
   check('the Arsenal is not opened in an economy match', (await page.locator('.sh-loadout').count()) === 0);
-  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, '02-buy-board.png') });
+  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, '02-buy-board.png'), timeout: SHOT_MS });
 
   // ----------------------------------------------- the board's true cost ----
   let b = await board();
@@ -209,6 +230,8 @@ try {
   check('a plain full-price row carries no secondary price line', smokePlain.shown && !smokePlain.row.mine,
     `${smokePlain.row.cost} / "${smokePlain.row.price}"${netNote(smokePlain)}`);
   await page.click('.sh-buy__item[data-id="buy-tactical-smoke"]');
+  // The room's own ledger: the server is this process and applies the click's message on its tick,
+  // not on a page frame, so the buys below wait on it wall-clock (unscaled).
   const bought = await until(() => human().credits === START_CREDITS - 300, 20000);
   const toldBuy = await clientLedgerAt(START_CREDITS - 300);
   led = toldBuy.led;
@@ -248,7 +271,7 @@ try {
     window.__unkneel.ctx.events.on('net:error', (p) => window.__ecoErr.push({ code: p?.code, message: p?.message }));
   });
   await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:buy', { slot: 'primary', id: 'bulwark' }));
-  const refused = await until(() => page.evaluate(() => (window.__ecoErr || []).length > 0), 20000);
+  const refused = await untilPage(() => page.evaluate(() => (window.__ecoErr || []).length > 0), 20000);
   const refusal = refused ? await page.evaluate(() => window.__ecoErr[0]) : null;
   check('the server refuses what the player cannot afford',
     refused && refusal.code === 'NOT_ALLOWED' && refusal.message === 'Not enough credits.', JSON.stringify(refusal));
@@ -263,7 +286,7 @@ try {
   // ------------------------------------------- the Arsenal is refused ----
   const primaryBefore = human().room.loadout.primary;
   await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:setloadout', { loadout: { primary: 'bulwark', secondary: 'judge', tactical: 'smoke' } }));
-  const kitRefused = await until(() => page.evaluate(() => (window.__ecoErr || []).length > 1), 20000);
+  const kitRefused = await untilPage(() => page.evaluate(() => (window.__ecoErr || []).length > 1), 20000);
   const kitErr = kitRefused ? await page.evaluate(() => window.__ecoErr[window.__ecoErr.length - 1]) : null;
   check('the Arsenal is refused in an economy match', !!kitErr && kitErr.message === 'The kit is bought, not chosen.', JSON.stringify(kitErr));
   check('a refused kit leaves the kit alone', human().room.loadout.primary === primaryBefore);
@@ -282,6 +305,7 @@ try {
       bots: bots().map((bot) => ({ id: bot.id, credits: bot.credits, loadout: { ...bot.room.loadout } })),
     };
     clockMode = 'release';
+    // The server's phase: its own clock, unscaled however slow the page renders.
     const live = await until(() => room.match.phase === PHASE.LIVE, 30000, 20);
     clockMode = 'cut';
     const broke = live ? await until(() => room.match.phase === PHASE.PREROUND, 30000, 20) : false;
@@ -308,7 +332,7 @@ try {
     check(`round ${round}: the balance never passes the cap`, after.credits <= CREDIT_CAP, `${after.credits}`);
     check(`round ${round}: a new buy phase forgets what was paid`,
       human().paid.primary === 0 && human().paid.secondary === 0 && human().paid.tactical === 0);
-    const told = await until(() => page.evaluate((c) => window.__unkneel.ctx.game.getEconomy()?.credits === c, after.credits), 20000);
+    const told = await untilPage(() => page.evaluate((c) => window.__unkneel.ctx.game.getEconomy()?.credits === c, after.credits), 20000);
     led = await clientLedger();
     const toldOk = told && led.credits === after.credits;
     check(`round ${round}: the client is told the new balance`, toldOk,
@@ -341,7 +365,7 @@ try {
   }
 
   // ------------------------------------------- a primary, next buy phase ----
-  const nextBuyPhase = await until(() => page.evaluate((phase) => window.__unkneel.ctx.game.getPhase() === phase, PHASE.PREROUND), 20000);
+  const nextBuyPhase = await untilPage(() => page.evaluate((phase) => window.__unkneel.ctx.game.getPhase() === phase, PHASE.PREROUND), 20000);
   if (!nextBuyPhase) throw new Error('the client did not enter the next buy phase');
   if (!(await ensureBoard())) throw new Error('the buy board did not open in the next buy phase');
   led = await clientLedger();
@@ -356,6 +380,7 @@ try {
     `${kitPlain.row.cost} / "${kitPlain.row.price}"${netNote(kitPlain)}`);
   const beforePrimary = hp.credits;
   await page.click('.sh-buy__item[data-id="buy-primary-vesper"]');
+  // The server's kit (the room is this process): wall-clock, unscaled.
   const boughtPrimary = await until(() => human().room.loadout.primary === 'vesper', 20000);
   const toldPrimary = await clientLedgerAt(beforePrimary - 1600);
   led = toldPrimary.led;
@@ -399,7 +424,7 @@ try {
   const kr7Carried = await rowLinesAt('buy-primary-kr7', 'CARRIED', `Full price ${PRICES.kr7} Scrap`);
   check('the refunded-in gun is carried and names its full price', kr7Carried.shown && kr7Carried.row.mine,
     `${kr7Carried.row.cost} / ${kr7Carried.row.price}${netNote(kr7Carried)}`);
-  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, '03-buy-board-after.png') });
+  if (SHOTS) await page.screenshot({ path: path.resolve(SHOTS, '03-buy-board-after.png'), timeout: SHOT_MS });
 } catch (err) {
   check('the check ran to the end', false, err && err.message ? err.message : String(err));
 } finally {
