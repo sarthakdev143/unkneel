@@ -60,7 +60,8 @@ const DEAD_MS = 20000;
 // software renderer, so each pulse is seen as its own buttons change.
 const KEEPALIVE_MS = 4000;
 // A software WebGL runner can spend seconds on one frame under load; a picture is not a game assertion.
-const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
+// Scaled with --slow like the frame-quantized waits (720 s at --slow 3); GPU unchanged.
+const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
 
 const results = [];
 const check = (name, ok, detail = '') => {
