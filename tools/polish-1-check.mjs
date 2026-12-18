@@ -18,7 +18,7 @@
 //   "Callsign saved" after Enter, the CAREER tab keeping its marker) and its "[ESC] BACK".
 // - looks: screenshots of the key hints in the HUD (the pre-round's controls card and [L] LOADOUT, the
 //   team labels under the click-to-play shade, the chat's keys, the death card's prompt).
-// - phone: the phone-width (390x844) layout of the same screens.
+// - phone: the loadout screen at phone width (390x844).
 // Prints PASS / FAIL lines; exits 1 on a failure. This is a CI leg (.github/workflows/ci.yml, check
 // polish1, headless --slow 3, software WebGL on a GitHub runner).
 import { bootToolServer } from './lib/bootServer.mjs';
@@ -294,17 +294,19 @@ try {
     // A software capture can outlive the 16 s left: wind it again (the warning re-said from the fresh
     // budget), so the kick never lands mid-check and the countdown below starts from a known second.
     windIdle(code, 16000);
-    // The re-wind re-sends the warning ~1 s of sim time later: wait for the fresh text before reading
-    // `first`, or a long capture leaves stale text whose second may already be 1 (no smaller second exists).
-    await B.waitForFunction(() => /in 1[45] s/i.test(document.querySelector('.sh-idle.is-on')?.textContent || ''), null, { timeout: waitMs(8000), polling: 100 }).catch(() => {});
+    // The re-wind re-sends the warning ~1 s of sim time later: wait for the fresh ticking text before
+    // reading `first`, or a long capture leaves stale text whose second may already be 1 (no smaller
+    // second exists). Scope to .sh-idle__text: the .sh-idle__said sentence ("in 15 seconds...") also
+    // contains "in 15 s" and never changes, so the whole element would match stale immediately.
+    await B.waitForFunction(() => /in 1[45] s/i.test(document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent || ''), null, { timeout: waitMs(8000), polling: 100 }).catch(() => {});
     const secs = (t) => Number((t || '').match(/in (\d+) s/)?.[1] || NaN);
-    const first = secs(await B.evaluate(() => document.querySelector('.sh-idle.is-on')?.textContent.replace(/\s+/g, ' ').trim() || ''));
+    const first = secs(await B.evaluate(() => document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent.replace(/\s+/g, ' ').trim() || ''));
     // The countdown repaints a frame after its second: wait for a smaller one (a fixed dwell has none to show).
     await B.waitForFunction((n) => {
       const m = /in (\d+) s/.exec(document.querySelector('.sh-idle.is-on')?.textContent || '');
       return !!m && Number(m[1]) < n && Number(m[1]) >= 1;
     }, first, { timeout: waitMs(5000), polling: 100 }).catch(() => {});
-    const later = await B.evaluate(() => document.querySelector('.sh-idle.is-on')?.textContent.replace(/\s+/g, ' ').trim() || '');
+    const later = await B.evaluate(() => document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent.replace(/\s+/g, ' ').trim() || '');
     check('the countdown runs', secs(later) < first && secs(later) >= 1, `${first} s, then ${secs(later)} s`);
     // Back to the match and a key: the warning goes, the server's clock with it. The harness's own
     // clicks and waits can outlast the 15 s left on a loaded machine: the server's clock is moved back

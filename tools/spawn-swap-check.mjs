@@ -669,7 +669,8 @@ try {
       const s = window.__unkneel.ctx.game.getLocalState();
       M.push([Math.round(performance.now() - t0), vm.visible ? shown : '', +y.toFixed(3), s ? s.weapons[s.slot] || '' : '', s ? +s.switchTimer.toFixed(4) : 0]);
       // 2000 tuples is a few hundred KB. This recorder runs past the window until the post-emit wait,
-      // so a high rAF can reach the cap (bounded, and loud if the blend tail is cut).
+      // so a high rAF can reach the cap (bounded; a tail cut after the during-draw frames still passes
+      // the verdict, which substitutes the rest height — cut before them and it fails).
       if (M.length < 2000) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -692,7 +693,7 @@ try {
   const leftAtEmit = swapLeftMs();
   const openAtEmit = swapOpen(match, human);
   check('the swap window is open at the re-equip', openAtEmit && leftAtEmit > 0, {
-    swapLeft: leftAtEmit, swapUntil: human.swapUntil, serverTime: match.time,
+    swapLeftAtEmit: leftAtEmit, swapUntil: human.swapUntil, serverTime: match.time,
   });
   await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:setloadout', { loadout: { primary: 'bulwark', secondary: 'p9', tactical: 'flash' } }));
   // The server re-equips in place (its swapOpen was true at the emit) and the prediction carries the
