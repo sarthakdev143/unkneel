@@ -4,12 +4,14 @@
 // with --headed.
 //   npx vite build && node tools/onboarding-check.mjs [--port 3157] [--headed] [--chrome <exe>] [--shots <dir>] [--slow 3]
 // Home (PLAY's one pulse) -> PLAY -> the guided match (the server's room: guided, recruit bots only)
-// -> each prompt as it comes, screenshotted, then done with the real keys and mouse (the input
-// layer's dev override only when Chrome grants no pointer lock: a window without the focus) -> Pause
-// with SKIP TIPS -> the Scoreboard prompt -> a death: the death card's loadout line alone, no prompt
-// over it (dealt by this script through the server object it owns, nothing a client can reach) -> the
-// match ended (also from here)
-// -> the Debrief's line (by the kills) -> Home's Training line -> a second PLAY that is not guided.
+// -> its MAX_PER_MATCH prompts, in the sequencer's own order (move, look, fire, ads, reload, sprint),
+// each screenshotted and then done with the real keys and mouse (the input layer's dev override only
+// when Chrome grants no pointer lock: a window without the focus) -> the actions the cap held back
+// (sidearm, frag, scoreboard: done for real, read off the guide's done set) -> Pause with SKIP TIPS
+// -> a death: the death card's loadout line alone, no prompt over it (dealt by this script through the
+// server object it owns, nothing a client can reach) -> the match ended (also from here)
+// -> the Debrief's line (by the kills) -> Home's Training line -> a second PLAY that is not guided but
+// is still in the guide window (GUIDE_MATCHES 3): the first prompt the cap held back (crouch) shows.
 // Exits 1 on any failure.
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
@@ -23,6 +25,7 @@ import { killPlayer } from '../server/scoring.js';
 import { PHASE, BUTTON } from '../shared/constants.js';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { readyLine, roughMatch, landedHits } from '../client/src/ui/onboarding.js';
+import { MAX_PER_MATCH } from '../client/src/ui/hud/guideSteps.js';
 import { flag } from './lib/argv.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 
@@ -118,7 +121,18 @@ try {
   const guideDid = (action, timeout = HOLD_MS) => page.waitForFunction((a) => {
     const d = window.__unkneel?.exec?.('hud.guide');
     return !!d?.done?.includes(a);
-  }, action, { timeout, polling: 100 }).catch(() => {});
+  }, action, { timeout, polling: 100 }).then(() => true).catch(() => false);
+  let locked = false;
+  /** The pointer lock (a window without the focus never grants it): real keys and mouse when it does. */
+  const lock = async () => {
+    locked = false;
+    for (let i = 0; i < 8 && !locked; i++) {
+      await page.mouse.click(VIEW.width / 2, VIEW.height / 2);
+      await sleep(300);
+      locked = await page.evaluate(() => !!document.pointerLockElement);
+      if (!locked) await sleep(500);
+    }
+  };
   const holdKeys = async (keys, action) => {
     for (const k of keys) await page.keyboard.down(k);
     await guideDid(action);
@@ -160,13 +174,7 @@ try {
   await shot('preround-controls-card');
 
   // The pointer lock: real keys and mouse when Chrome grants it (a focused window); else the dev override.
-  let locked = false;
-  for (let i = 0; i < 8 && !locked; i++) {
-    await page.mouse.click(VIEW.width / 2, VIEW.height / 2);
-    await sleep(300);
-    locked = await page.evaluate(() => !!document.pointerLockElement);
-    if (!locked) await sleep(500);
-  }
+  await lock();
   console.log(`      (input: ${locked ? 'real keys and mouse, pointer locked' : 'no pointer lock granted: the input override drives the buttons'})`);
   const press = async (code, ms = 120, bits = 0) => {
     if (locked) {
@@ -190,9 +198,13 @@ try {
   };
   await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000, polling: 100 });
 
+  const shown = [];
   const step = async (n, name, re, act) => {
     const p = await waitPrompt(re);
-    if (p) await shot(`prompt-${String(n).padStart(2, '0')}-${name}`);
+    if (p) {
+      shown.push(name);
+      await shot(`prompt-${String(n).padStart(2, '0')}-${name}`);
+    }
     const why = p ? '' : JSON.stringify(await page.evaluate(() => window.__unkneel.exec('hud.guide')));
     check(`prompt ${n}: ${name}`, !!p, p || `never showed: ${why}`);
     if (!p) return;
@@ -223,16 +235,26 @@ try {
   await mouse('left', 1500, BUTTON.FIRE);
   await step(5, 'reload', /Reload$/, () => press('KeyR', 120, BUTTON.RELOAD));
   await sleep(2500);
-  await step(6, 'sprint and crouch', /Sprint.*Crouch$/, async () => {
-    if (locked) {
-      await holdKeys(['KeyW', 'ShiftLeft'], 'sprint');
-      await holdKeys(['KeyC'], 'crouch');
-    } else {
-      await holdBits(BUTTON.FORWARD | BUTTON.SPRINT, 'sprint');
-      await holdBits(BUTTON.CROUCH, 'crouch');
-    }
+  // The essentials the first match's cap allows, in the sequencer's own order (guideSteps STEPS): the
+  // guide's own test pins these six as the first match's (STEPS.slice(0, MAX_PER_MATCH)).
+  await step(6, 'sprint', /Sprint$/, async () => {
+    if (locked) await holdKeys(['KeyW', 'ShiftLeft'], 'sprint');
+    else await holdBits(BUTTON.FORWARD | BUTTON.SPRINT, 'sprint');
   });
-  await step(7, 'sidearm', /Switch to sidearm$/, async () => {
+  // The cap: MAX_PER_MATCH prompts a match (guideSteps), counted as shown, not as done, and reset only by
+  // a new match (hud resetAll -> guide.reset(); a death keeps it). These six are all this one shows.
+  check(`the match's cap is spent: ${MAX_PER_MATCH} prompts shown, the essentials in the sequencer's order`, shown.length === MAX_PER_MATCH, shown.join(', '));
+  // A seventh (crouch) is held back. An action done before its prompt ever shows still completes its
+  // step (guideSteps: "each completes on its action whenever that first happens, shown or not"), so
+  // the rest are done here for real and read off the guide's own done set. Crouch's prompt is checked
+  // in the second match, where a new match starts the cap again; lean and revive stay unprompted here.
+  console.log(`      (cap: ${MAX_PER_MATCH} prompts shown, the essentials; crouch, lean and revive wait for the next match in the window; the sidearm, the frag and the scoreboard are done here for real, without a prompt)`);
+  const stepDone = async (n, action, label, act) => {
+    await act();
+    const done = await guideDid(action);
+    check(`step ${n}: ${label} is recorded done, its step completed with no prompt spent on it (the cap is full)`, done, done ? '' : 'the guide never recorded the action');
+  };
+  await stepDone(7, 'switch', 'the sidearm', async () => {
     if (locked) await press('Digit2', 120);
     else {
       await page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 1 })));
@@ -240,9 +262,9 @@ try {
       await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     }
   });
-  await step(8, 'frag', /Throw a frag$/, () => press('KeyG', 300, BUTTON.LETHAL));
+  await stepDone(8, 'frag', 'a frag', () => press('KeyG', 300, BUTTON.LETHAL));
 
-  // Pause while the Scoreboard prompt is still to come: SKIP TIPS is offered.
+  // Pause while tips are still pending (crouch, lean, the scoreboard and revive are left): SKIP TIPS is offered.
   // (A synthetic Esc under the pointer lock only ends the lock in Chrome: the shell opens the Pause, as Esc does.)
   await page.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
   await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000, polling: 100 }).catch(() => {});
@@ -252,23 +274,23 @@ try {
   check('Pause offers SKIP TIPS while tips are pending', pauseWords.includes('Skip tips'), pauseWords.join(' | '));
   await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());
   await sleep(1300);
-  locked = false;
-  for (let i = 0; i < 8 && !locked; i++) {
-    await page.mouse.click(VIEW.width / 2, VIEW.height / 2);
-    await sleep(300);
-    locked = await page.evaluate(() => !!document.pointerLockElement);
-    if (!locked) await sleep(600);
-  }
+  await lock();
 
-  // Forty seconds into the round: the Scoreboard prompt (it may be up already).
-  await step(9, 'scoreboard', /Scoreboard$/, async () => {
+  await stepDone(9, 'scoreboard', 'the scoreboard', async () => {
     if (locked) await press('Tab', 700);
-    else await page.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: true }));
+    else {
+      // The press and its release: the guide reads the down, the board does not stay up.
+      await page.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: true }));
+      await sleep(300);
+      await page.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: false }));
+    }
   });
 
   // A death (dealt here, through the server): the death card's own loadout line, and no prompt over it
   // (firstrun-1: the guide's "[L] CHANGE LOADOUT" over the card's said it twice).
   {
+    // Alive first: the frag above may have caught the player (a second death would say nothing new).
+    await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 20000, polling: 250 }).catch(() => {});
     const { match, mp } = await me();
     const bot = [...match.players.values()].find((p) => p.room.isBot && p.room.team !== mp.room.team);
     killPlayer(match, mp, bot.id, 'kr7', false, mp.state.x, mp.state.y, mp.state.z);
@@ -288,14 +310,8 @@ try {
   await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());
   await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 20000, polling: 250 }).catch(() => {});
   await sleep(1300);
-  locked = false;
-  for (let i = 0; i < 8 && !locked; i++) {
-    await page.mouse.click(VIEW.width / 2, VIEW.height / 2);
-    await sleep(300);
-    locked = await page.evaluate(() => !!document.pointerLockElement);
-    if (!locked) await sleep(600);
-  }
-  check('every prompt taught: nothing is left on screen', !(await page.evaluate(() => document.querySelector('.hud-guide.is-on:not(.is-done)'))));
+  await lock();
+  check('no prompt on screen after the respawn (this match\'s prompts are spent)', !(await page.evaluate(() => document.querySelector('.hud-guide.is-on:not(.is-done)'))));
 
   // ------------------------------------------------------------ the Debrief ---
   {
@@ -338,17 +354,21 @@ try {
   else check('a first match the Debrief called ready: no Training line (the two agree)', hint === '', `${kills} hits, ${deaths} deaths`);
   check('no second pulse', !(await page.evaluate(() => document.querySelector('.sh-home__pulse')?.classList.contains('is-on'))));
 
-  // A second PLAY: an ordinary matchmade match, bots from the rating.
+  // A second PLAY: an ordinary matchmade match, bots from the rating. It is not guided, but it is still
+  // inside the guide window (GUIDE_MATCHES 3, matches 1 at its start), so the prompts the first match's
+  // cap held back come now: crouch first (the sidearm, the frag and the scoreboard are already done),
+  // then lean, then revive.
   await page.click('[data-id="play"]');
   await waitState(['preround', 'live']);
   const second = await me();
   const tiers2 = [...second.match.players.values()].filter((p) => p.room.isBot).map((p) => p.botDifficulty);
   check('the second PLAY is not guided', second.match.guided === false && second.match.matchmade === true, tiers2.join(','));
-  await sleep(2500);
   await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000, polling: 100 }).catch(() => {});
-  await sleep(4000);
-  check('and teaches nothing', (await prompt()) === '');
-  await shot('second-match-no-prompts');
+  await lock();
+  await step(10, 'crouch', /Crouch or slide$/, async () => {
+    if (locked) await holdKeys(['KeyC'], 'crouch');
+    else await holdBits(BUTTON.CROUCH, 'crouch');
+  });
 } catch (err) {
   console.error(err);
   results.push(false);
