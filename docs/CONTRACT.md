@@ -364,8 +364,7 @@ Runtime companions (all fully implemented, see 5.7):
 `shared/playerState.js` (`PLAYER_STATE_FIELDS`, `createPlayerState`, `copyPlayerState`,
 `clonePlayerState`, `playerStatesEqual`, `resetForSpawn`, `reequipInPlace` (the spawn swap, 4.2), `killPlayerState`, `playerFlags`,
 `heldWeaponId`, `heldGunDef`, `slotWeaponId` (the held-weapon helpers that know the
-knife; `activeWeaponId` / `activeWeapon` are their deprecated aliases), `createInputCmd`,
-`copyInputCmd`, `createSimOut`, `resetSimOut`),
+knife), `createInputCmd`, `copyInputCmd`, `createSimOut`, `resetSimOut`),
 `shared/constants.js` (every enum and tuning constant; digest in 13.1).
 
 ```js
@@ -3163,9 +3162,8 @@ learnable shot by shot), times the ADS/crouch multiplier; the vertical kick is u
 export function stepPlayer(state, cmd, world, dt, out) -> void
 // re-exports from shared/playerState.js:
 export { PLAYER_STATE_FIELDS, createPlayerState, copyPlayerState, clonePlayerState, playerStatesEqual,
-         resetForSpawn, killPlayerState, activeWeapon, activeWeaponId, heldWeaponId, heldGunDef,
-         slotWeaponId, playerFlags, createInputCmd, copyInputCmd,
-         createSimOut, resetSimOut };
+         resetForSpawn, killPlayerState, heldWeaponId, heldGunDef,
+         createInputCmd, createSimOut, resetSimOut };
 // re-exports from shared/pose.js, for callers that already import the sim:
 export { getEyePos, eyeHeight };
 ```

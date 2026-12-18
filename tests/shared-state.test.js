@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PLAYER_STATE_FIELDS, createPlayerState, copyPlayerState, clonePlayerState, playerStatesEqual, resetForSpawn, killPlayerState,
-  activeWeapon, activeWeaponId, heldWeaponId, heldGunDef, slotWeaponId, playerFlags, createInputCmd, copyInputCmd, createSimOut, resetSimOut, equipmentForKind,
+  heldWeaponId, heldGunDef, slotWeaponId, playerFlags, createInputCmd, copyInputCmd, createSimOut, resetSimOut, equipmentForKind,
 } from '../shared/playerState.js';
 import * as playerSim from '../shared/sim/playerSim.js';
 import { stepMovement, canStand } from '../shared/sim/movement.js';
@@ -79,14 +79,14 @@ test('resetForSpawn equips the loadout and keeps identity', () => {
   assert.equal(s.prevButtons, BUTTON_MASK, 'held buttons are not fresh presses after a spawn');
   assert.equal(s.bloom, 0);
   assert.equal(s.reloadPhase, RELOAD.NONE);
-  assert.equal(activeWeaponId(s), 'hammer');
-  assert.equal(activeWeapon(s), WEAPONS.hammer);
+  assert.equal(heldWeaponId(s), 'hammer');
+  assert.equal(heldGunDef(s), WEAPONS.hammer);
   assert.equal(equipmentForKind(s, EQUIP_KIND.LETHAL), EQUIPMENT.frag);
   assert.equal(equipmentForKind(s, EQUIP_KIND.TACTICAL), EQUIPMENT.smoke);
   assert.equal(equipmentForKind(s, EQUIP_KIND.NONE), null);
 });
 
-test('the held-weapon helpers know the knife (slot 2); the old names are aliases', () => {
+test('the held-weapon helpers know the knife (slot 2)', () => {
   const s = resetForSpawn(createPlayerState(3), 0, 0, 0, 0, LOADOUT);
   assert.equal(s.meleeKind, MELEE_KIND.QUICK);
   assert.deepEqual([heldWeaponId(s), heldGunDef(s)], ['hammer', WEAPONS.hammer]);
@@ -96,8 +96,6 @@ test('the held-weapon helpers know the knife (slot 2); the old names are aliases
   assert.deepEqual([heldWeaponId(s), heldGunDef(s)], ['knife', null]);
   assert.deepEqual([slotWeaponId(s, 0), slotWeaponId(s, 1), slotWeaponId(s, KNIFE_SLOT)], ['hammer', 'judge', 'knife']);
   assert.deepEqual([s.weapons.length, s.ammo.length, s.reserve.length], [2, 2, 2], 'the knife has no gun-array entry');
-  assert.equal(activeWeaponId, heldWeaponId);
-  assert.equal(activeWeapon, heldGunDef);
   // meleeKind and meleeBuffer (protocol 4) are plain networked numbers, stopped by death like the timer.
   assert.deepEqual(PLAYER_STATE_FIELDS.find((f) => f[0] === 'meleeKind'), ['meleeKind', 'n', 0]);
   assert.deepEqual(PLAYER_STATE_FIELDS.find((f) => f[0] === 'meleeBuffer'), ['meleeBuffer', 'n', 0]);
@@ -155,7 +153,7 @@ test('InputCmd and SimOut containers', () => {
 // The checks below only use behaviour that is true for the placeholder sim AND
 // must stay true for the real one.
 test('sim modules export the contract surface', async () => {
-  for (const name of ['stepPlayer', 'createPlayerState', 'copyPlayerState', 'clonePlayerState', 'playerStatesEqual', 'resetForSpawn', 'killPlayerState', 'createSimOut', 'resetSimOut', 'createInputCmd', 'copyInputCmd', 'playerFlags', 'activeWeapon', 'activeWeaponId', 'heldWeaponId', 'heldGunDef', 'slotWeaponId', 'PLAYER_STATE_FIELDS']) {
+  for (const name of ['stepPlayer', 'createPlayerState', 'copyPlayerState', 'clonePlayerState', 'playerStatesEqual', 'resetForSpawn', 'killPlayerState', 'createSimOut', 'resetSimOut', 'createInputCmd', 'heldWeaponId', 'heldGunDef', 'PLAYER_STATE_FIELDS']) {
     assert.ok(name in playerSim, `playerSim.${name}`);
   }
   for (const fn of [stepMovement, canStand, stepWeapons, currentSpread, canFire, reloadProgress, isMeleeSwinging, createWorld, createMoveResult, createRayHit, createBulletTrace, traceDamageMul, rayVsPlayer, rayNearPlayer, createPlayerHit]) {

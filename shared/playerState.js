@@ -399,10 +399,6 @@ export function heldWeaponId(s) {
 export function heldGunDef(s) {
   return s.slot === KNIFE_SLOT ? null : WEAPONS[s.weapons[s.slot]];
 }
-/** @deprecated use heldWeaponId (kept for one release) */
-export const activeWeaponId = heldWeaponId;
-/** @deprecated use heldGunDef, which is null for the knife (kept for one release) */
-export const activeWeapon = heldGunDef;
 
 /**
  * PublicPlayerState.flags for a full state.
