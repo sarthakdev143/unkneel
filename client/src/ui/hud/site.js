@@ -8,7 +8,7 @@ import { h, textCell, flag, variant, clockStr } from './util.js';
 import { inSite, createBearing } from './objective.js';
 
 /** The hills' letters, by their index in MapDef.hardpoints. */
-export const HARDPOINT_LETTERS = 'ABCD';
+const HARDPOINT_LETTERS = 'ABCD';
 
 /** @param {number} index @returns {string} the hill's letter ('?' past the fourth) */
 export function hardpointLetter(index) {

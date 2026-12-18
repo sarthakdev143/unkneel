@@ -19,7 +19,7 @@ import { EV } from '../../../../shared/events.js';
 import { h, textCell, flag, upper } from './util.js';
 
 /** The life streak a numeral is worth showing (2: the first streak there is). */
-export const STREAK_MIN = 2;
+const STREAK_MIN = 2;
 
 /**
  * The living teammates a dead player may watch, in roster order: alive remote views on the local
@@ -27,7 +27,7 @@ export const STREAK_MIN = 2;
  * @param {any} game the ctx.game facade
  * @returns {any[]}
  */
-export function livingTeammates(game) {
+function livingTeammates(game) {
   const you = game?.getLocalId?.() || 0;
   const mine = game?.getTeamOf?.(you) || 0;
   const views = game?.getRemotePlayers?.() || [];

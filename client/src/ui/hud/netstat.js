@@ -17,9 +17,9 @@ export const PING_SHOW_MS = 5000;
 /** ...and back under for this long before it goes again. */
 export const PING_CLEAR_MS = 5000;
 /** Frame time above this (50 fps) triggers a quality-downgrade suggestion after LOW_FPS_MS. */
-export const FRAME_WARN_MS = 20;
-export const FRAME_BAD_MS = 33;
-export const LOW_FPS_MS = 5000;
+const FRAME_WARN_MS = 20;
+const FRAME_BAD_MS = 33;
+const LOW_FPS_MS = 5000;
 
 function stat(parent, unit) {
   const el = h('span', 'hud-net__stat is-hidden', parent);

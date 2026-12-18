@@ -16,11 +16,11 @@
 import { EV } from '../../../../shared/events.js';
 import { DAILY_SET_XP } from '../../../../shared/progression.js';
 
-export const TOAST_MS = 2400;
+const TOAST_MS = 2400;
 /** The Daily set beat stays a little longer. */
-export const SET_MS = 3200;
+const SET_MS = 3200;
 /** A daily longer than this is toasted only at each fifth of the way (and when done). */
-export const STEP_EVERY_MAX = 10;
+const STEP_EVERY_MAX = 10;
 /** Non-done ticks waiting their turn at most: a burst of kills never builds a line of toasts. */
 const QUEUE_MAX = 2;
 
@@ -33,7 +33,7 @@ const SET_XP = `+${DAILY_SET_XP.toLocaleString('en-US')} XP`;
  * @param {{progress: number, target: number, done: boolean, period?: string}} tick
  * @param {number} last the progress last shown for it this match (or the progress before this tick)
  */
-export function toastWorthy(tick, last) {
+function toastWorthy(tick, last) {
   if (tick.done) return true;
   if (tick.period === 'weekly') return false;
   if (!(tick.target > STEP_EVERY_MAX)) return true;

@@ -16,10 +16,10 @@ import { h, textCell, flag, variant, pulse } from './util.js';
 
 /** How long a stamp stands by its tier (ms), its way in and out. */
 export const STAMP_MS = Object.freeze({ common: 1400, skill: 1800, rare: 2400 });
-export const STAMP_IN_MS = 170;
+const STAMP_IN_MS = 170;
 export const STAMP_OUT_MS = 180;
 /** Chips under the stamp at most (the rest are dropped: the stamp stays one read). */
-export const MAX_CHIPS = 3;
+const MAX_CHIPS = 3;
 const RANK = Object.freeze({ common: 1, skill: 2, rare: 3 });
 const TIER_CLASS = Object.freeze({ common: 'is-common', skill: 'is-skill', rare: 'is-rare' });
 

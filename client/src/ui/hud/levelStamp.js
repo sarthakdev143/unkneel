@@ -17,7 +17,7 @@ import './hudLevel.css';
 import { EV } from '../../../../shared/events.js';
 import { unlocksBetween, UNLOCK_BY_ID } from '../../../../shared/progression.js';
 
-export const STAMP_MS = 1500;
+const STAMP_MS = 1500;
 /** Which unlock of a level the stamp names: the picture worth having first (model.js nextUnlock's order). */
 const ORDER = { camo: 0, card: 1, slot: 2, title: 3, badge: 4 };
 const NOUN = { camo: 'camo', card: 'player card', title: 'title', badge: 'badge', slot: '' };
@@ -27,7 +27,7 @@ const NOUN = { camo: 'camo', card: 'player card', title: 'title', badge: 'badge'
  * unlocks nothing.
  * @param {number} level
  */
-export function levelUnlockLine(level) {
+function levelUnlockLine(level) {
   const list = unlocksBetween(level - 1, level).map((id) => UNLOCK_BY_ID[id]).filter(Boolean);
   if (!list.length) return '';
   list.sort((a, b) => (ORDER[a.kind] ?? 9) - (ORDER[b.kind] ?? 9));

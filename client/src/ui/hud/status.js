@@ -21,13 +21,13 @@ import { goalLine } from '../modeGoal.js';
 
 const ENTER = [{ opacity: 0, transform: 'translate3d(0,6px,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }];
 /** A timed line's longest stay (the brief: 2.0 s or less). */
-export const LINE_MS = 2000;
+const LINE_MS = 2000;
 /** Lines of other kinds that may wait behind the one on screen. */
-export const QUEUE_MAX = 2;
+const QUEUE_MAX = 2;
 /** A waiting line older than this is dropped: news shown late is wrong news. */
-export const STALE_MS = 5000;
+const STALE_MS = 5000;
 /** The kinds that never wait and are never dropped: the clock's last ten seconds, a side about to win. */
-export const PRIORITY_KINDS = Object.freeze(new Set(['final', 'near']));
+const PRIORITY_KINDS = Object.freeze(new Set(['final', 'near']));
 const TEAM_CLASS = ['is-solo', 'is-alpha', 'is-bravo'];
 
 /**
