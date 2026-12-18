@@ -31,7 +31,8 @@
 // --slow N (software WebGL only): scales the frame-quantized budgets (the board's close floor/fallback,
 // the pick's server wait, and every wait on page state a drawn frame carries: the death and the respawn,
 // the prompt at the respawn, the pick's in-hands probe, the screencast's capture spans, the blend's frames
-// at rest, and the evidence captures' own timeout, 240 s on software WebGL); the close budget also tracks 2x
+// at rest, and the evidence captures' own timeout, 240 s × --slow on software WebGL, 720 s at ci.yml's
+// --slow 3); the close budget also tracks 2x
 // the measured median frame interval (its cap is max(3 s, 2 frame + 1 s), up to 8 s), since software frames
 // can be a second apart (ci.yml: --slow 3).
 // Accounts off (bootToolServer's default): nothing under data/ is opened. When headless Chrome refuses the

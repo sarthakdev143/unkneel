@@ -49,8 +49,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VIEWER_PORT = 3192;
 const SLOW = Number(flagAfter(process.argv, 'slow', '1')) || 1;
 // Software WebGL (a GPU-less CI runner draws through SwiftShader) spends seconds on a frame, so a capture
-// gets 240 s there only (GPU unchanged): an evidence still 30 s, a pixel grab 120 s. --slow scales the
-// software budget only (ci.yml: --slow 3), as bounty-check and ux-audit do.
+// gets 240 s × --slow there only (720 s at ci.yml's --slow 3; GPU unchanged): an evidence still 30 s, a pixel
+// grab 120 s. --slow scales the software budget only, as bounty-check and ux-audit do.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
 const GRAB_TIMEOUT = SOFTWARE ? 240000 * SLOW : 120000;

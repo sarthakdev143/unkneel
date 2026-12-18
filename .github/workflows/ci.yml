@@ -91,8 +91,8 @@ jobs:
           - check: portal-qa-poki
             group: portal-qa
             run: node tools/portal-qa.mjs --portal poki --headless --shots ci-out --slow 3
-          # --slow 3: software-GL frames cost seconds; the guide waits and the sleeps feeding
-          # the strict clipped samples scale there only.
+          # --slow 3: software-GL frames cost seconds; the state waits and the sleeps feeding the strict
+          # clipped samples scale there only (the guide's prompt wait is fixed 110 s on software, kick-capped).
           - check: firstmin
             group: firstmin
             run: node tools/firstmin-check.mjs --out ci-out --tag ci --strict --slow 3
