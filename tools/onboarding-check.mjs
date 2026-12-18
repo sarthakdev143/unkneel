@@ -2,7 +2,7 @@
 // rating, 9.12 first session, 9.13 Guide), on its own server in this process with a fresh DATA_DIR
 // (never port 3000: the live game; never 3100: the owner's preview). Headless by default; a window
 // with --headed.
-//   npx vite build && node tools/onboarding-check.mjs [--port 3157] [--headed] [--chrome <exe>] [--shots <dir>]
+//   npx vite build && node tools/onboarding-check.mjs [--port 3157] [--headed] [--chrome <exe>] [--shots <dir>] [--slow 3]
 // Home (PLAY's one pulse) -> PLAY -> the guided match (the server's room: guided, recruit bots only)
 // -> each prompt as it comes, screenshotted, then done with the real keys and mouse (the input
 // layer's dev override only when Chrome grants no pointer lock: a window without the focus) -> Pause
@@ -33,6 +33,18 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = flag(process.argv, 'shots', '.shots/onboarding');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
+/** A slow machine (software WebGL on a runner): the frame-quantized waits, times this. */
+const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
+// Software WebGL (a GPU-less CI runner draws through SwiftShader): frames cost seconds, so the waits the
+// Guide's frame counters quantize scale there only (GPU unchanged). At --slow 3 (ci.yml): prompt 120 s,
+// gone 24 s, look 18 s, a hold 60 s.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const PROMPT_MS = SOFTWARE ? 40000 * SLOW : 30000;
+const GONE_MS = SOFTWARE ? 8000 * SLOW : 8000;
+const LOOK_MS = SOFTWARE ? 6000 * SLOW : 6000;
+const HOLD_MS = SOFTWARE ? 20000 * SLOW : 8000;
+// A software WebGL runner can spend seconds on one frame under load; a picture is not a game assertion.
+const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -57,6 +69,7 @@ const browser = await chromium.launch({
   ],
 });
 const errors = [];
+const shotErrors = [];
 let shotN = 0;
 
 try {
@@ -65,7 +78,12 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   const shot = async (name) => {
     shotN++;
-    await page.screenshot({ path: resolve(SHOTS, `${String(shotN).padStart(2, '0')}-${name}.png`) });
+    try {
+      await page.screenshot({ path: resolve(SHOTS, `${String(shotN).padStart(2, '0')}-${name}.png`), timeout: SHOT_TIMEOUT });
+    } catch (e) {
+      shotErrors.push(`${name}: ${e.message}`);
+      console.log(`      (screenshot ${name} failed: ${e.message})`);
+    }
   };
   const state = () => page.evaluate(() => window.__unkneel.ctx.app.getState());
   const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel.ctx.app.getState()), list, { timeout, polling: 100 });
@@ -75,7 +93,7 @@ try {
     // The words as read: each key cap and word apart ("[R] RELOAD" on screen reads "R Reload").
     return [...el.querySelectorAll('.hud-key, .hud-guide__text')].map((n) => n.textContent.trim()).join(' ');
   });
-  const waitPrompt = async (re, timeout = 30000) => {
+  const waitPrompt = async (re, timeout = PROMPT_MS) => {
     const end = Date.now() + timeout;
     while (Date.now() < end) {
       const p = await prompt();
@@ -84,7 +102,7 @@ try {
     }
     return '';
   };
-  const waitGone = async (timeout = 8000) => {
+  const waitGone = async (timeout = GONE_MS) => {
     const end = Date.now() + timeout;
     while (Date.now() < end) {
       const done = await page.evaluate(() => {
@@ -96,6 +114,21 @@ try {
     }
     return false;
   };
+  /** Held until the Guide's done set includes the action (hud.guide): a busy machine draws fewer frames. */
+  const guideDid = (action, timeout = HOLD_MS) => page.waitForFunction((a) => {
+    const d = window.__unkneel?.exec?.('hud.guide');
+    return !!d?.done?.includes(a);
+  }, action, { timeout, polling: 100 }).catch(() => {});
+  const holdKeys = async (keys, action) => {
+    for (const k of keys) await page.keyboard.down(k);
+    await guideDid(action);
+    for (const k of keys) await page.keyboard.up(k);
+  };
+  const holdBits = async (bits, action) => {
+    await page.evaluate((b) => window.__unkneel.ctx.input.setOverride(() => ({ buttons: b, dx: 0, dy: 0, slot: -1 })), bits);
+    await guideDid(action);
+    await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
+  };
   const roomOfPage = () => page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const me = async () => {
     const code = await roomOfPage();
@@ -105,9 +138,9 @@ try {
   };
 
   // ------------------------------------------------------------------- Home ---
-  await page.goto(`http://127.0.0.1:${PORT}/?quality=low&mute=1`);
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
-  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!window.__unkneel.ctx.game.getProfile(), null, { timeout: 60000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?quality=low&mute=1`, { waitUntil: 'commit' });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!window.__unkneel.ctx.game.getProfile(), null, { timeout: 60000, polling: 250 });
   const pulsing = await page.evaluate(() => document.querySelector('.sh-home__pulse')?.classList.contains('is-on'));
   await sleep(1150);
   await shot('home-play-pulse');
@@ -155,7 +188,7 @@ try {
       await press('', ms, bits);
     }
   };
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000, polling: 100 });
 
   const step = async (n, name, re, act) => {
     const p = await waitPrompt(re);
@@ -169,11 +202,8 @@ try {
   };
 
   await step(1, 'move', /Move$/, async () => {
-    if (locked) {
-      await page.keyboard.down('KeyW');
-      await sleep(1000);
-      await page.keyboard.up('KeyW');
-    } else await press('', 1000, BUTTON.FORWARD);
+    if (locked) await holdKeys(['KeyW'], 'move');
+    else await holdBits(BUTTON.FORWARD, 'move');
   });
   await step(2, 'look', /Look around$/, async () => {
     if (locked) {
@@ -184,7 +214,7 @@ try {
     console.log('      (synthetic mouse moves did not turn the view under the lock: the override turns it)');
     // Per frame: held until the Guide has seen the turn (a busy machine draws fewer frames).
     await page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 25, dy: 0, slot: -1 })));
-    await page.waitForFunction(() => document.querySelector('.hud-guide').classList.contains('is-done') || window.__unkneel.exec('hud.guide')?.done.includes('look'), null, { timeout: 6000 }).catch(() => {});
+    await guideDid('look', LOOK_MS);
     await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
   });
   await step(3, 'fire', /Fire$/, () => mouse('left', 150, BUTTON.FIRE));
@@ -195,17 +225,11 @@ try {
   await sleep(2500);
   await step(6, 'sprint and crouch', /Sprint.*Crouch$/, async () => {
     if (locked) {
-      await page.keyboard.down('KeyW');
-      await page.keyboard.down('ShiftLeft');
-      await sleep(900);
-      await page.keyboard.up('ShiftLeft');
-      await page.keyboard.up('KeyW');
-      await sleep(200);
-      await press('KeyC', 400);
-      await press('KeyC', 120);
+      await holdKeys(['KeyW', 'ShiftLeft'], 'sprint');
+      await holdKeys(['KeyC'], 'crouch');
     } else {
-      await press('', 900, BUTTON.FORWARD | BUTTON.SPRINT);
-      await press('', 500, BUTTON.CROUCH);
+      await holdBits(BUTTON.FORWARD | BUTTON.SPRINT, 'sprint');
+      await holdBits(BUTTON.CROUCH, 'crouch');
     }
   });
   await step(7, 'sidearm', /Switch to sidearm$/, async () => {
@@ -221,7 +245,7 @@ try {
   // Pause while the Scoreboard prompt is still to come: SKIP TIPS is offered.
   // (A synthetic Esc under the pointer lock only ends the lock in Chrome: the shell opens the Pause, as Esc does.)
   await page.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
-  await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000, polling: 100 }).catch(() => {});
   await sleep(500);
   const pauseWords = await page.evaluate(() => [...document.querySelectorAll('.sh-pause__item')].map((b) => b.textContent.trim()));
   await shot('pause-skip-tips');
@@ -262,7 +286,7 @@ try {
   await sleep(800);
   await shot('loadout-from-death');
   await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 20000 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 20000, polling: 250 }).catch(() => {});
   await sleep(1300);
   locked = false;
   for (let i = 0; i < 8 && !locked; i++) {
@@ -281,7 +305,7 @@ try {
     endMatchNow(match, 50);
   }
   await waitState(['postmatch'], 30000);
-  await page.waitForFunction(() => !!window.__unkneel.ctx.game.getProgress?.(), null, { timeout: 15000 }).catch(() => {});
+  await page.waitForFunction(() => !!window.__unkneel.ctx.game.getProgress?.(), null, { timeout: 15000, polling: 250 }).catch(() => {});
   await sleep(3200);
   const ready = await page.evaluate(() => {
     const el = document.querySelector('.sh-post__ready');
@@ -321,7 +345,7 @@ try {
   const tiers2 = [...second.match.players.values()].filter((p) => p.room.isBot).map((p) => p.botDifficulty);
   check('the second PLAY is not guided', second.match.guided === false && second.match.matchmade === true, tiers2.join(','));
   await sleep(2500);
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000, polling: 100 }).catch(() => {});
   await sleep(4000);
   check('and teaches nothing', (await prompt()) === '');
   await shot('second-match-no-prompts');
@@ -330,6 +354,7 @@ try {
   results.push(false);
 } finally {
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  check('every screenshot written', shotErrors.length === 0, shotErrors.slice(0, 3).join(' | '));
   await browser.close().catch(() => {});
   await server.close();
   try {

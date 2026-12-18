@@ -213,9 +213,10 @@ jobs:
           # Pause's SKIP TIPS, the death card's one loadout line, the Debrief's ready line and the hidden
           # rating, Home's Training line, and a second PLAY that is not guided. Its own port 3176, an
           # in-process server on a fresh temp DATA_DIR; a failed check exits 1.
+          # --slow 3: software-GL frames cost seconds, and the Guide's counters are frame-quantized.
           - check: onboarding
             group: onboarding
-            run: node tools/onboarding-check.mjs --port 3176 --chrome "$CHROME" --shots ci-out/onboarding
+            run: node tools/onboarding-check.mjs --port 3176 --chrome "$CHROME" --shots ci-out/onboarding --slow 3
           # Home and the Lobby (CONTRACT 9.12) by the keyboard and a gamepad: the arrows and the d-pad walk
           # each screen as drawn, Enter / A selects, Esc / B goes back, no text field traps the d-pad, and a
           # held Enter never starts the match. Its own port 3177, an in-process server; a failed check exits 1.
