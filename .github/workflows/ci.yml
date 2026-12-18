@@ -81,10 +81,10 @@ jobs:
           # camera by then) and the local player is never kicked as idle; a section that looked at nobody fails.
           - check: bodies-low
             group: bodies
-            run: node tools/bodies-check.mjs --quality low --still --strict --shots ci-out
+            run: node tools/bodies-check.mjs --quality low --still --strict --shots ci-out --slow 3
           - check: bodies-high
             group: bodies
-            run: node tools/bodies-check.mjs --quality high --still --strict --shots ci-out
+            run: node tools/bodies-check.mjs --quality high --still --strict --shots ci-out --slow 3
           - check: portal-qa
             group: portal-qa
             run: node tools/portal-qa.mjs --headless --timing-info --shots ci-out
@@ -259,7 +259,7 @@ jobs:
           # 3193 and its own viewer dev server on 3192, stops both; a failed check exits 1.
           - check: loadoutv4
             group: loadoutv4
-            run: node tools/loadout-v4-check.mjs --boot=3193 --shots=ci-out/loadoutv4 --chrome "$CHROME"
+            run: node tools/loadout-v4-check.mjs --boot=3193 --shots=ci-out/loadoutv4 --chrome "$CHROME" --slow 3
           # The spawn swap and the respawn (CONTRACT 4.2, 6.4, 6.8, 9.12): a private room started from Home
           # as a player does, the local player killed through the server and respawned, then with the real
           # keyboard and mouse - L opens the board in the window and the pick is in the hands at once, a
