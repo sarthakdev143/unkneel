@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, crowd (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, crowd, worldshots (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -314,6 +314,18 @@ jobs:
           - check: crowd
             group: crowd
             run: node tools/onboarding-crowd-check.mjs --port 3161 --headless --chrome "$CHROME" --shots ci-out/crowd --slow 3
+          # The world as a build-time asset against the world by code (CONTRACT 9.7): every map
+          # twice, from the dist the build above wrote and with ?worldbake=0, and the world
+          # meshes' FNV-1a hashes must be equal (exit 1 if not). The hash is over the CPU
+          # geometry buffers, not the rendered pixels, so software WebGL cannot change what it
+          # gates; the two runs' pixel compare is printed for the log only. The asset run must
+          # report 'used': its wait for the files (ASSET_WAIT_MS) is wall clock, so a FAIL
+          # saying 'late' is a starved runner, not the codec. Its own in-process server on 3160
+          # (accounts off: nothing under data/ is opened); six page loads (three maps twice).
+          # --slow 3: software-GL frames cost seconds, and the settle before each still scales.
+          - check: worldshots
+            group: worldshots
+            run: node tools/world-shots.mjs --parity --out ci-out/worldshots --port 3160 --slow 3
     name: browser (${{ matrix.check }})
     defaults:
       run:
