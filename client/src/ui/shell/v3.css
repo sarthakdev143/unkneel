@@ -7,17 +7,15 @@
 
 .sh-v3 {
   /* The clean palette (as the Pause, Home and the Lobby): the three inks of the shared tokens; a
-     fainter mark for rules and dots, never text; one brass accent for the selection; the muted
-     friend and foe colours for team names and scores only. */
+     faint rule, never text; one brass accent for the selection; the muted foe colour for a warning
+     only. */
   --sh-v-ink: var(--bl-color-text);
   --sh-v-ink-2: var(--bl-color-text-2);
   --sh-v-ink-3: var(--bl-color-text-3);
-  --sh-v-mark: rgba(236, 234, 230, 0.34);
   --sh-v-rule: rgba(236, 234, 230, 0.12);
   --sh-v-rule-2: rgba(236, 234, 230, 0.24);
   --sh-v-wash: linear-gradient(90deg, rgba(236, 234, 230, 0.08), rgba(236, 234, 230, 0) 80%);
   --sh-v-accent: #c9a66b;
-  --sh-v-friend: #9fb6cc;
   --sh-v-foe: #cf8f84;
   --sh-v-edge: calc(72 * var(--u));
   --sh-v-row: calc(42 * var(--u));
