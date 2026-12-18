@@ -20,8 +20,12 @@ export function swapBlendVerdict(frames, { from, to, drawTime, split = SWAP_SPLI
   if (land < 1) return { ok: false, why: land < 0 ? 'the re-equip never landed' : 'no frame before it', during: 0, bad: [], rest: 0 };
   const before = frames.slice(0, land).filter((f) => f[1] === from);
   if (before.length === 0) return { ok: false, why: `the old gun (${from}) was not in the hands before`, during: 0, bad: [], rest: 0 };
-  // The old gun's rest height: the last frame before the re-equip landed.
+  // The old gun's rest height: the last frame before the re-equip landed. The new gun's own rest, which
+  // can sit a few cm off the old gun's (tuning.js): its height once its draw is over, when the samples
+  // run past the draw; the old gun's stands in when they stop inside it.
   const rest = before[before.length - 1][2];
+  const settled = frames.slice(land).find((f) => f[3] === to && !(f[4] > 0) && f[1] === to);
+  const restTo = settled ? settled[2] : rest;
   const u = (f) => 1 - Math.max(0, f[4]) / drawTime;
   const u0 = u(frames[land]);
   const bad = [];
@@ -33,8 +37,9 @@ export function swapBlendVerdict(frames, { from, to, drawTime, split = SWAP_SPLI
     const v = u0 < 1 ? (u(f) - u0) / (1 - u0) : 1;
     if (v < split - tol && f[1] !== from) bad.push(['the new gun is drawn before the old one has gone down', f]);
     if (v > split + tol && f[1] !== to) bad.push(['the old gun is still drawn', f]);
+    if (v >= split - tol && v <= split + tol && f[1] !== from && f[1] !== to) bad.push(['neither gun is drawn at the handover', f]);
     if (f[1] === from && v > 0.6 * split && f[2] > rest - 0.02) bad.push(['the old gun is not going down', f]);
-    if (f[1] === to && v < split + 0.15 && f[2] > rest - 0.03) bad.push(['the new gun at rest in its draw (a pop)', f]);
+    if (f[1] === to && v < split + 0.15 && f[2] > restTo - 0.03) bad.push(['the new gun at rest in its draw (a pop)', f]);
   }
   if (during === 0) return { ok: false, why: 'no frame was drawn during the draw', during, bad, rest };
   return { ok: bad.length === 0, why: bad.length ? bad[0][0] : '', during, bad, rest };
