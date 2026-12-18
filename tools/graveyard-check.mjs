@@ -27,7 +27,9 @@
 //        [--quality low] [--view 1280x720] [--timeout 360] [--slow 3] [--headed] [--chrome <path>]
 // --slow N (software WebGL only): scales the wall budgets - the wait for the other player's soldier, the
 // held INCOMING window, the wave turning live, wave 1's spawns, the director's walk to melee, a page's own
-// notice of damage and the nav planner's cold build - and the run watchdog with them (ci.yml: --slow 3).
+// notice of damage, the nav planner's cold build and the evidence captures - and the run watchdog with them
+// (ci.yml: --slow 3). No capture feeds a check (a picture is evidence, never a verdict): one that times out
+// is recorded and the run goes on.
 // A software page answers a state read seconds late and the shared sim runs at a fraction of real time
 // under its frame backlog, so a wall budget that holds on a GPU run is not evidence there.
 import { chromium } from 'playwright-core';
@@ -53,13 +55,17 @@ const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
 // The same test glArgs() makes, not a reading of the chosen renderer: only SwiftShader is slow.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+// A capture waits on a composited frame, which software WebGL (two pages drawing at once on the runner)
+// can spend minutes on: 720 s at ci.yml's --slow 3, GPU unchanged. Every shot here is evidence, so a
+// failed one is recorded, never thrown at the checks.
+const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 // The sim is authoritative on its own clock, but a software page's frame backlog starves the shared sim
 // it also runs (prediction) and the state reads come back seconds late: the wall budgets scale there.
 const TIMEOUT_MS = Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 1000;
 // Software scaled-wait maxima at --slow 3 sum to ~1479 s (A live 150, B load/live 120, picker 10, room 30,
 // HUD 20, wave live 15, sees 8, planner 30, spawns 30, melee walk 70, damage settle 10; READ_MS and the
 // unscaled selector 60/90 not counted; the goto 120×2, the per-page actionability default 30 and the
-// screenshots 60×6 all scale too). 3× the 360 s default (1080 s) would
+// captures 240×6 all scale too). 3× the 360 s default (1080 s) would
 // fire the watchdog before the late stages and mask the real failure, so software gets at least 30 min
 // (still well under the 90 min job timeout). GPU keeps the plain timeout (360 s).
 const TOTAL_MS = SOFTWARE ? Math.max(waitMs(TIMEOUT_MS), 1800000) : TIMEOUT_MS;
@@ -94,13 +100,16 @@ let A = null;
 let B = null;
 const consoleErrors = [];
 const pageErrors = [];
+const shotErrors = [];
 
 async function shot(client, name) {
   try {
-    await client.page.screenshot({ path: join(SHOTS, `${name}.png`), timeout: waitMs(60000) });
+    await client.page.screenshot({ path: join(SHOTS, `${name}.png`), timeout: SHOT_MS });
     return true;
   } catch (err) {
-    console.log(`INFO screenshot ${name}: ${String(err?.message || err).split('\n')[0]}`);
+    const why = String(err?.message || err).split('\n')[0];
+    shotErrors.push(`${name}: ${why}`);
+    console.log(`INFO screenshot ${name}: ${why}`);
     return false;
   }
 }
@@ -550,7 +559,8 @@ let watchdog = null;
 try {
   watchdog = setTimeout(async () => {
     console.log(`FAIL  run watchdog: still running after ${(TOTAL_MS / 1000).toFixed(0)} s`);
-    // Leave failure shots on expiry (bounded by the watchdog's own exit, not by shot()'s timeout); exit(1) bypasses finally.
+    // Leave failure shots on expiry (two captures at most, 720 s each at --slow 3; the 90 min job timeout
+    // still holds); exit(1) bypasses finally.
     for (const c of [A, B]) if (c) await shot(c, `fail-watchdog-${c.tag.toLowerCase()}`);
     process.exit(1);
   }, TOTAL_MS);
@@ -569,5 +579,6 @@ try {
 if (consoleErrors.length) {
   console.log(`INFO console errors (${consoleErrors.length}): ${consoleErrors.slice(0, 4).join(' || ').slice(0, 800)}`);
 }
-console.log(failed ? `graveyard-check: ${failed} check(s) failed, ${passed} passed in ${el()}` : `graveyard-check: OK, ${passed} check(s) passed in ${el()}`);
+const shotNote = shotErrors.length ? `, ${shotErrors.length} screenshot(s) failed (${shotErrors.slice(0, 3).join(' | ').slice(0, 300)})` : '';
+console.log(failed ? `graveyard-check: ${failed} check(s) failed, ${passed} passed in ${el()}${shotNote}` : `graveyard-check: OK, ${passed} check(s) passed in ${el()}${shotNote}`);
 process.exit(failed ? 1 : 0);
