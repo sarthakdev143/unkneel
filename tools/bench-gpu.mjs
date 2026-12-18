@@ -41,7 +41,7 @@
 // interleaved with the others) and read the medians over repeats.
 
 // --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the frame-spanning page waits and
-// the capture timeout (ci.yml's budgets row passes no --slow, so software takes 3x by default; a GPU
+// the capture timeout (ci.yml's budgets row pins --slow 3; software also defaults to 3x without it; a GPU
 // is unchanged). Frame-count budgets (--settle / --frames) stay frame counts; dwell sleeps stay raw.
 import { parseFlags, flag } from './lib/argv.mjs';
 import { budgetBreaches } from './lib/budgets.mjs';
