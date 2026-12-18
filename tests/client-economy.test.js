@@ -285,6 +285,12 @@ function ruleDecls(css, selector) {
   const body = css.slice(open + 1, css.indexOf('}', open));
   return new Map(body.split(';').map((d) => d.split(':')).filter((p) => p.length === 2).map(([k, v]) => [k.trim(), v.trim()]));
 }
+/** The declarations of the first rule for a selector inside a media block (the sheet's last). */
+function mediaDecls(css, query, selector) {
+  const at = css.indexOf(`@media ${query}`);
+  assert.ok(at >= 0, `@media ${query} has a block`);
+  return ruleDecls(css.slice(at), selector);
+}
 const uUnit = (v) => Number(/calc\((\d+) \* var\(--u\)\)/.exec(v)[1]);
 const uUnits = (v) => [...v.matchAll(/calc\((\d+) \* var\(--u\)\)/g)].map((m) => Number(m[1]));
 
@@ -355,4 +361,49 @@ test('the card foot keeps its price lines on one line and they fit the narrowest
   // about 3.3 px of the 10 px left padding rather than crossing the card edge.
   const floorCard = Math.min(...Object.values(cardWidths(760)));
   assert.ok(floorCard - cardPad >= pricePx, `compact 760x540: the full price (${pricePx.toFixed(2)} px) stays inside the card box (${floorCard.toFixed(2)} px)`);
+});
+
+// --- The board on a phone: every card keeps a thumb-sized width --------------------------------
+test('on a phone the sections stack and every card keeps a 44 px thumb target', () => {
+  const buyCss = sheet('../client/src/ui/shell/buy.css');
+  const tokensCss = sheet('../shared/ui/tokens.css');
+  const query = '(max-width: 700px)';
+  assert.equal(ruleDecls(buyCss, '.sh-buy__cols').get('grid-template-columns'), '3fr 2fr 1fr', 'the desktop board keeps its three tracks');
+  assert.equal(mediaDecls(buyCss, query, '.sh-buy__cols').get('grid-template-columns'), 'minmax(0, 1fr)', 'on a phone the three section tracks stack');
+  assert.equal(mediaDecls(buyCss, query, '.sh-modal--buy .sh-dialog__body').get('overflow-x'), 'auto', 'a board wider than the body scrolls sideways instead of shrinking its cards');
+  // Each list keeps its column count over a u floor, so a narrow body grows the cards down to the
+  // floor and only then scrolls.
+  const floorOf = (selector, count) => {
+    const value = mediaDecls(buyCss, query, selector).get('grid-template-columns');
+    const m = new RegExp(`^repeat\\(${count}, minmax\\(calc\\((\\d+) \\* var\\(--u\\)\\), 1fr\\)\\)$`).exec(value);
+    assert.ok(m, `${selector} keeps ${count} tracks over a u floor (${value})`);
+    return Number(m[1]);
+  };
+  const minPrimary = floorOf('.sh-buy__list--primary', 4);
+  const minSecondary = floorOf('.sh-buy__list--secondary', 3);
+  const minTactical = floorOf('.sh-buy__list--tactical', 2);
+  for (const [name, min] of [['primary', minPrimary], ['secondary', minSecondary], ['tactical', minTactical]]) {
+    assert.ok(min >= 44, `the ${name} floor is ${min} u, at least the 44 px thumb target`);
+  }
+
+  // The same boxes the price test measures: the modal frames the dialog with space-6, the body
+  // padding, gaps and card tracks come from buy.css, and --u is 1 px at a phone's scale.
+  const modalPad = Number(/(\d+)px/.exec(ruleDecls(tokensCss, ':root').get('--bl-space-6'))[1]);
+  const bodyPad = uUnits(ruleDecls(buyCss, '.sh-modal--buy .sh-dialog__body').get('padding'))[0];
+  const listGap = uUnit(ruleDecls(buyCss, '.sh-buy__list').get('gap'));
+  const cardWidths = (viewport) => {
+    const dialog = Math.min(viewport - 2 * modalPad, 920);
+    const section = dialog - 2 * bodyPad;
+    return {
+      primary: Math.max((section - 3 * listGap) / 4, minPrimary),
+      secondary: Math.max((section - 2 * listGap) / 3, minSecondary),
+      tactical: Math.max((section - listGap) / 2, minTactical),
+      utility: section,
+    };
+  };
+  for (const viewport of [320, 390, 412]) {
+    for (const [slot, width] of Object.entries(cardWidths(viewport))) {
+      assert.ok(width >= 44, `${viewport} px wide: a ${slot} card is ${width.toFixed(2)} px, over the 44 px thumb target`);
+    }
+  }
 });

@@ -241,3 +241,27 @@
 .sh-buy__note.is-over {
   color: var(--bl-color-text-3);
 }
+
+/* A phone (the shell's own 700 px narrow band): three section tracks side by side leave a tactical
+   card at 36 px and a utility at 40 px at 390 px wide (25 px and 29 px at 320 px), under the 44 px
+   thumb target, while the 76 u card height is already clean. The sections stack full width and
+   each list keeps a 44 u track floor, so at 320 px the primary's four tracks are exactly 200 px
+   and wider screens only grow them; below about 320 px the body scrolls sideways instead of
+   shrinking the cards. The desktop board (920 u) is unchanged. */
+@media (max-width: 700px) {
+  .sh-modal--buy .sh-dialog__body {
+    overflow-x: auto;
+  }
+  .sh-buy__cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh-buy__list--primary {
+    grid-template-columns: repeat(4, minmax(calc(44 * var(--u)), 1fr));
+  }
+  .sh-buy__list--secondary {
+    grid-template-columns: repeat(3, minmax(calc(44 * var(--u)), 1fr));
+  }
+  .sh-buy__list--tactical {
+    grid-template-columns: repeat(2, minmax(calc(44 * var(--u)), 1fr));
+  }
+}
