@@ -14,7 +14,7 @@
 // phase (none should be: the warm-up compiles them); a DevTools screencast keeps the pictures (off
 // with --measure, which only counts frames). Out: one MP4 per phase and the whole run, frames.json
 // and summary.json (hits landed, the kill, frame times and new programs per phase).
-//   node tools/knife-check.mjs --port=3161 [--dist=dist] [--out=<dir>] [--label=after]
+//   node tools/knife-check.mjs --port=3162 [--dist=dist] [--out=<dir>] [--label=after]
 //        [--quality=medium|low] [--measure] [--rounds=1]
 //   node tools/knife-check.mjs --sbs <before dir> <after dir> --out=<dir>
 //        Side-by-side MP4s of the default run's phases only (equip, air, heavy, hits, kill, third, all),
@@ -98,7 +98,7 @@ if (args.includes('--sbs')) {
 }
 
 // ------------------------------------------------------------------- run ----
-const port = Number(arg('port', 3161));
+const port = Number(arg('port', 3162));
 if (args.includes('--training')) {
   await training();
   process.exit(0);
