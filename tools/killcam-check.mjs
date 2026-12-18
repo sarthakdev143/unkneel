@@ -67,6 +67,9 @@ const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
  * never returns), so the leg fails with a reason instead of sitting until the job's timeout.
  *  - a page call: trivial reads get STEP_MS; a stepped frame, the pixel probe (two renders and a whole-buffer
  *    readback) and the page load get SLOW_MS (software 180 s), and the audio capture's frame;
+ *  - the startup: the accounts store opens under STEP_MS, the tool server's boot and the browser launch each get
+ *    BOOT_MS (software 480 s; Playwright's own launch default is 180 s, so the GPU 240 s is no tighter); a
+ *    timeout throws inside the run's try, so the report is written and the browser and server are closed there;
  *  - the boot: the wait for the page to go live and the stepped boot loop each get BOOT_MS (software 480 s); the
  *    stepped loop's budget starts when the wait returns;
  *  - a screenshot: evidence for the eye, never a verdict, so a slow one is said and the run goes on. Software
@@ -118,20 +121,10 @@ let stepped = false;
 setServerClock(() => (stepped ? vt : performance.now()));
 
 const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-killcam-'));
-const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
-const server = await bootToolServer({ port: PORT, distDir: DIST, accounts: accounts });
-// The room manager's own dice, seeded (--seed): the room code, the bot names and the match's seed
-// (room.js) come from it, so the same seed stages the same match every run. That is what makes the
-// frame-cost comparison an A/B: two builds draw the same clip, so a difference in the cost is the
-// build's, not the match's (before this, a run that happened to stage a longer clip cost more per
-// frame and failed the check for no reason).
-if (SEED) server.rooms.random = mulberry32(SEED);
-const browser = await chromium.launch({
-  executablePath: chromePath(),
-  headless: !HEADED,
-  args: [...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', '--ignore-gpu-blocklist', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
-    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
-});
+/** The server and browser this run owns: started inside the run's try (bounded), so a boot or launch that never
+ * answers still writes the report and its finally closes both. */
+let server = null;
+let browser = null;
 
 /** In the page: take over its clock and its frames (fpclip's way), and keep the frame costs. */
 const TAKE_OVER = () => {
@@ -1663,6 +1656,20 @@ const costs = (page) => within(STEP_MS, 'reading the frame costs', () => page.ev
 
 const want = (name) => !ONLY || ONLY.has(name);
 try {
+  const accounts = await within(STEP_MS, 'opening the accounts store', () => createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir }));
+  server = await within(BOOT_MS, 'booting the tool server', () => bootToolServer({ port: PORT, distDir: DIST, accounts }));
+  // The room manager's own dice, seeded (--seed): the room code, the bot names and the match's seed
+  // (room.js) come from it, so the same seed stages the same match every run. That is what makes the
+  // frame-cost comparison an A/B: two builds draw the same clip, so a difference in the cost is the
+  // build's, not the match's (before this, a run that happened to stage a longer clip cost more per
+  // frame and failed the check for no reason).
+  if (SEED) server.rooms.random = mulberry32(SEED);
+  browser = await within(BOOT_MS, 'launching the browser', () => chromium.launch({
+    executablePath: chromePath(),
+    headless: !HEADED,
+    args: [...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio', '--ignore-gpu-blocklist', `--window-size=${VIEW.width + 16},${VIEW.height + 120}`,
+      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
+  }));
   if (VIDEO && ONLY && ONLY.has('potm')) {
     await recordPotmVideo();
   } else if (VIDEO) {
@@ -1738,9 +1745,9 @@ try {
   clearInterval(holdTimer);
   // A software browser can hang on close (a wedged renderer process): the verdict is already written, so the
   // close is bounded and the exit follows rather than the job's timeout.
-  await Promise.race([browser.close().catch((err) => console.log(`INFO browser close: ${String(err.message || err).split('\n')[0]}`)), sleep(30000)]);
+  if (browser) await Promise.race([browser.close().catch((err) => console.log(`INFO browser close: ${String(err.message || err).split('\n')[0]}`)), sleep(30000)]);
   stepped = false;
-  await server.close?.();
+  await server?.close?.();
   rmSync(dataDir, { recursive: true, force: true });
 }
 console.log(failures ? `killcam-check: ${failures} failure(s)` : 'killcam-check: all good\nPASS');
