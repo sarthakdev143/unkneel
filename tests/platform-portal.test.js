@@ -283,6 +283,23 @@ test('portal is off by default and inserts no script', async (t) => {
   assert.deepEqual(h.scripts, []);
 });
 
+test('only crazygames and poki activate: unknown names and inherited object keys are no portal', async (t) => {
+  for (const value of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'bogus', '']) {
+    const h = harness(t);
+    h.env.location.search = `?portal=${value}`;
+    const portal = createPortal({}, h.env);
+    assert.equal(portal.name, null, `?portal=${value}: no portal`);
+    assert.equal(portal.framed, false);
+    assert.equal(portal.chatEnabled(), true, `?portal=${value}: not a portal's chat rules`);
+    assert.equal(await portal.init(), null, `?portal=${value}: init resolves without an SDK`);
+    assert.deepEqual(h.scripts, [], `?portal=${value}: no SDK script`);
+  }
+  for (const [raw, name] of [['crazygames', 'crazygames'], ['CrazyGames', 'crazygames'], ['POKI', 'poki']]) {
+    const h = harness(t);
+    assert.equal(createPortal({ portal: raw }, h.env).name, name, `${raw}: still a portal`);
+  }
+});
+
 test('each portal calls its documented lifecycle and ad methods', async (t) => {
   const crazy = harness(t);
   Object.assign(globalThis, crazySdk(crazy.state.calls));

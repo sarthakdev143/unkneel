@@ -72,7 +72,8 @@ export function framedByPoki(win) {
 /** Portal SDKs are optional integrations: a missing or blocked script must never stop the game. */
 export function createPortal(params = {}, env = {}) {
   const raw = params.portal || new URLSearchParams(env.location?.search || '').get('portal');
-  const name = typeof raw === 'string' && PORTALS[raw.toLowerCase()] ? raw.toLowerCase() : null;
+  const key = typeof raw === 'string' ? raw.toLowerCase() : '';
+  const name = Object.hasOwn(PORTALS, key) ? key : null;
   const win = env.window || globalThis;
   const doc = env.document || win.document;
   const timers = {
