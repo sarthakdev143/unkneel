@@ -20,9 +20,9 @@
 //   4. both HUDs show the zombies plate, a numeric scrap count and a numeric health readout;
 //   5. each client renders the other (the remote player's live soldier is in its roster) and neither page throws.
 // Screenshots of the picker, both live HUDs and the damage beat go to --shots (the three tail captures, 04 and
-// 05a/05b, are taken after the damage loop, so they show its outcome, never a live wave); a shot is also taken
-// on every failure point. Exits 1 on any failed check. No local runs on the dev laptop: this is a CI leg
-// (.github/workflows/ci.yml, check graveyard, software WebGL on a GitHub runner).
+// 05a/05b, are taken after the damage loop, so they show the damage loop's outcome, not the live-wave moment);
+// a shot is also taken on every failure point. Exits 1 on any failed check. No local runs on the dev laptop:
+// this is a CI leg (.github/workflows/ci.yml, check graveyard, software WebGL on a GitHub runner).
 //
 //   npx vite build && node tools/graveyard-check.mjs [--port 3189] [--dist dist] [--shots ci-out/graveyard]
 //        [--quality low] [--view 1280x720] [--timeout 360] [--slow 3] [--headed] [--chrome <path>]
@@ -66,13 +66,13 @@ const TIMEOUT_MS = Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 10
 // Software scaled-wait maxima at --slow 3 sum to ~1479 s (A live 150, B load/live 120, picker 10, room 30,
 // HUD 20, wave live 15, sees 8, planner 30, spawns 30, melee walk 70, damage settle 10; READ_MS and the
 // unscaled selector 60/90 not counted). That is the checks' floor only: the goto 120×2, the per-page
-// actionability default 30 and every capture (SHOT_MS 240) scale on top, and six captures precede the last
-// check - 01 picker, 02/03 live HUDs, then 04 post-melee and 05a/05b, all three after the damage loop. A run
-// whose captures all hang to SHOT_MS could therefore overrun this watchdog (6 × 720 s), but that is the
-// degraded case (a capture is evidence, never a verdict) and the watchdog's FAIL still names the run; the
-// healthy path is minutes, not half an hour. 3× the 360 s default (1080 s) would fire the watchdog before the
-// late stages and mask the real failure, so software gets at least 30 min (still well under the 90 min job
-// timeout). GPU keeps the plain timeout (360 s).
+// actionability default 30 and every capture (SHOT_MS 240) scale on top, and six captures precede the damage
+// check that ends main() - 01 picker, 02/03 live HUDs, then 04 post-melee and 05a/05b, all three after the
+// damage loop. A run whose captures all hang to SHOT_MS could therefore overrun this watchdog (6 × 720 s), but
+// that is the degraded case (a capture is evidence, never a verdict) and the watchdog's FAIL still names the
+// run; the healthy path is minutes, not half an hour. 3× the 360 s default (1080 s) would fire the watchdog
+// before the late stages and mask the real failure, so software gets at least 30 min (still well under the
+// 90 min job timeout). GPU keeps the plain timeout (360 s).
 const TOTAL_MS = SOFTWARE ? Math.max(waitMs(TIMEOUT_MS), 1800000) : TIMEOUT_MS;
 const HEADED = process.argv.includes('--headed');
 const executablePath = flag(process.argv, 'chrome', chromePath());
@@ -549,7 +549,7 @@ async function main() {
   }
   const endLive = serverProbe(room);
   const endProbe = endLive ?? lastProbe;
-  const endNote = endLive ? '' : ' (room gone; last probe)';
+  const endNote = endLive ? '' : ' (room gone)';
   const [endA, endB] = await Promise.all([readIn(A), readIn(B)]);
   await sleep(1200);
   await shot(A, '04-post-melee-a');
