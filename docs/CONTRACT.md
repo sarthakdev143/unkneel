@@ -5402,7 +5402,8 @@ event stream** (the server packs every event once for every recipient, 4.5), wit
   `SNAPSHOT_EVERY` apart), and its tally of kills per player equals `MatchResult.rows` (`reason`
   `incomplete` or `mismatch`): a late joiner, a reconnect or a chunk that came late plays none rather than another
   moment. Nor when the slot does not hold exactly the best moment from its window's start (`missing`: never a lesser one
-  instead), nobody took anybody down (`none`), a panel is up at the end (`panel`), or in an offline session.
+  instead), nobody took anybody down (`none`), a panel is up at the end (`panel`), or in an offline session. On a decline the
+  HUD still exposes the pick's verdict (`getReplay().pickedReason`) while `reason` reads `panel`, `missing` or the finale's `finale`.
 - **The timeline** (`POTM_SHOW`, client presentation; from `session.onMatchEnd` -> `killcam.matchEnd(result, emit)`):
   `BEAT` 0.4 s of the live world as it stands (the last kill lands); then **the title card** (the HUD's, black, in over
   `TITLE_IN` 0.15 s): the match's outcome in its big word (`VICTORY`, `DEFEAT` or `DRAW`, from `MATCH_RESULT`), the
@@ -6414,6 +6415,10 @@ getCameraMode() -> 'cinematic' | 'first' | 'death' | 'replay' | 'free'
 getReplay() -> object | null              // the killcam while it plays (7.5), Play of the Match from its card on, the outcome moment: { active, kind: 'killcam'|'potm'|'finale', phase: 'title'|'cut'|'play'|'finale', shot, shots, label, subjectId, subjectName, killerId, killerName, victimId (the held victim: you for a killcam, the moment's last takedown for Play of the Match, 0 in the outcome moment),
                                           // dropperId, dropperName, cause, weapon (in words), headshot, killerHp, medals: string[] (the kill's medals bits by name:
                                           // what the killer earned on you), progress 0..1, held, rate (the clock's: 0 held, 0.45 slowed), scoped, hits,
+                                          // reason: ''|'world'|'self'|'frag'|'kill'|'missing'|'panel'|'skip'|'done'|'loadout'|'spawn'|'abort'|'late'|'flush'|'finale'
+                                          // (why no clip was made: replayClip.js's 'world'/'self'/'frag'/'kill'/'missing', or 'panel'; why it ended: `end`'s reasons, and
+                                          // 'finale' on the outcome moment; '' when there is none), pickedReason: 'potm'|'incomplete'|'mismatch'|'none'|'missing'|'' (the
+                                          // Play of the Match pick's verdict, kept when startFinale or a decline overwrites reason),
                                           // words: string[] (Play of the Match: what the moment was, potm.js momentWords), outro (its fade to black) }; null otherwise
 getReplayViews() -> RemotePlayerView[]    // the killcam's views of everyone but its subject (characters' replay roster); empty when none plays
 getViewSubject() -> { id, view, state, team, camo } | null   // whose hands the viewmodel draws while the killcam plays (its eye as a LocalView, its ghost PlayerState)
