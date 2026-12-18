@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { GameRoom } from '../fps-server/src/GameRoom.js';
 import { initMaps, selectableMaps, defaultMapId } from '../shared/maps/index.js';
-import { PROTOCOL_VERSION, TICK_RATE, SNAPSHOT_RATE, MAX_PLAYERS, WS_PING_INTERVAL_MS } from '../shared/constants.js';
+import { PROTOCOL_VERSION, TICK_RATE, SNAPSHOT_RATE, MAX_PLAYERS, WS_PING_INTERVAL_MS, GAME_NAME } from '../shared/constants.js';
 import { S2C } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { NO_ACCOUNTS } from '../server/gatewayConstants.js';
@@ -179,11 +179,14 @@ function nodeHeaders() {
   // PAGE_CSP is one string built from quoted fragments joined with +.
   const block = text.match(/const PAGE_CSP = ([\s\S]*?);\r?\nconst HSTS/);
   assert.ok(block, 'server/static.js declares PAGE_CSP');
+  const nosniff = text.match(/'X-Content-Type-Options':\s*'([^']+)'/);
+  assert.ok(nosniff, 'server/static.js sends X-Content-Type-Options');
   return {
     'content-security-policy': [...block[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]).join(''),
     'referrer-policy': literal('REFERRER_POLICY'),
     'permissions-policy': literal('PERMISSIONS_POLICY'),
     'strict-transport-security': literal('HSTS'),
+    'x-content-type-options': nosniff[1],
   };
 }
 
@@ -245,6 +248,16 @@ test('M4: the Worker page carries the Node host\'s security headers', async () =
     if (name === 'strict-transport-security') continue;
     assert.equal(http.headers.get(name), value, `${name} on http too`);
   }
+});
+
+test('M4: the Worker fills the manifest tokens and keeps its type', async () => {
+  const { default: worker } = await import('../fps-server/src/index.js');
+  const res = await worker.fetch(new Request('https://game.test/site.webmanifest'), {
+    ASSETS: { fetch: async () => new Response('{"name":"__GAME_NAME__"}', { headers: { 'Content-Type': 'application/manifest+json; charset=utf-8' } }) },
+  });
+  assert.equal(res.headers.get('content-type'), 'application/manifest+json; charset=utf-8', 'the manifest keeps its type');
+  assert.equal((await res.json()).name, GAME_NAME, 'the manifest gets the same game name the Node host fills');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff', 'and the Node host\'s security headers');
 });
 
 test('the shared tables are imported, never redefined on the DO host', () => {

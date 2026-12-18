@@ -4,9 +4,9 @@
 // host>/ws exactly as against server/index.js.
 //
 // Serving notes vs the Node server (server/static.js):
-// - index.html is served from the assets binding with its site tokens filled
-//   here (shared/siteTokens.js), uncached, like the Node server fills them
-//   per request. Everything else is the asset as built.
+// - index.html and site.webmanifest are served from the assets binding with their
+//   site tokens filled here (shared/siteTokens.js), uncached, like the Node server
+//   fills them per request. Everything else is the asset as built.
 // - There is no accounts service on this port (node:sqlite has no Workers
 //   equivalent wired up): /api/* answers 404 and sockets play as degraded
 //   guests, exactly a Node server started with accounts: null. Progression,
@@ -30,6 +30,7 @@ const SECURITY_HEADERS = {
     + "connect-src 'self' wss://*.workers.dev wss://*.trycloudflare.com https://www.googleapis.com https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com https://*.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com; "
     + "worker-src 'self' blob:; frame-src 'self' https://accounts.google.com https://sdk.crazygames.com https://game-cdn.poki.com; "
     + "manifest-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors *",
+  'X-Content-Type-Options': 'nosniff',
 };
 const HSTS = 'max-age=31536000; includeSubDomains';
 
@@ -51,17 +52,19 @@ export default {
 
     const res = await env.ASSETS.fetch(request);
     const contentType = res.headers.get('content-type') || '';
+    const isHtml = contentType.includes('text/html');
+    const isManifest = contentType.includes('application/manifest+json');
     // Assets are left as served: the page's CSP and Referrer-Policy govern them, and
     // rebuilding an asset response to add headers would sit next to its content-encoding
     // and immutable cache headers for no gain.
-    if (!contentType.includes('text/html')) return res;
+    if (!isHtml && !isManifest) return res;
     // Fill the site tokens the Node server fills per request (name, this
     // request's origin, analytics ids from vars), and never cache the page.
     const origin = `${url.protocol}//${url.host}`;
     const text = fillTokens(await res.text(), origin, undefined, { ga: env.GA_ID || '', clarity: env.CLARITY_ID || '' });
     const headers = {
       ...SECURITY_HEADERS,
-      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Type': isHtml ? 'text/html; charset=utf-8' : contentType,
       'Cache-Control': 'no-cache',
     };
     if (url.protocol === 'https:') headers['Strict-Transport-Security'] = HSTS;
