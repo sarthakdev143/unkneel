@@ -97,11 +97,10 @@ async function openPlayer(tag, path) {
   await page.waitForFunction(() => window.__unkneel && window.__unkneel.state && window.__unkneel.state() !== 'boot', null, { timeout: waitMs(180000), polling: 250 });
   return { tag, page, context };
 }
-const state = (p) => p.page.evaluate(() => window.__unkneel.state());
 // failOnClose: a wait whose only way forward is a socket that must stay up passes the close code that
 // ends it for good. 4008 (abuse) is final (net/reconnect.js isFinalClose: no retry), so a page showing
 // the disconnected overlay with that code never reaches the target and the poll is rejected at once
-// instead of burning the timeout. Transient closes (a restart's 1006, a reconnect's back-off) carry
+// instead of burning the timeout. Transient closes (a restart's 1006/4009, a reconnect's back-off) carry
 // other codes and keep polling, so restart/rejoin flows are untouched.
 async function waitState(p, states, timeout = waitMs(240000), failOnClose = 0) {
   try {
