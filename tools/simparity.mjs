@@ -41,6 +41,11 @@ if (!flags.url || flags.url === true) {
 }
 const mapId = typeof flags.map === 'string' ? flags.map : 'testrange';
 const ticks = Number(flags.ticks) > 0 ? Number(flags.ticks) : 3000;
+// A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame, so the page's boot
+// waits scale; ci.yml's simparity row passes no --slow, so scaling keys on UNKNEEL_GL directly
+// (a GPU is unchanged). The probe compute is plain JS, not frame-bound, so it is left alone.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const waitMs = (ms) => (SOFTWARE ? ms * 3 : ms);
 
 await initMaps();
 if (!isMapAvailable(mapId)) {
@@ -61,8 +66,8 @@ try {
   const url = new URL(String(flags.url));
   url.searchParams.set('mute', '1');
   url.searchParams.set('quality', 'low');
-  await page.goto(url.href, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction('window.__unkneel && typeof window.__unkneel.commands === "function" && window.__unkneel.commands().includes("core.simprobe")', null, { timeout: 120000, polling: 250 });
+  await page.goto(url.href, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForFunction('window.__unkneel && typeof window.__unkneel.commands === "function" && window.__unkneel.commands().includes("core.simprobe")', null, { timeout: waitMs(120000), polling: 250 });
   remote = await page.evaluate(([id, n]) => window.__unkneel.exec('core.simprobe', id, n), [mapId, ticks]);
   agent = await page.evaluate('navigator.userAgent');
 } catch (err) {
