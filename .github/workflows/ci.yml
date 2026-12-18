@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, crowd, gunfeel, worldshots, polish1 (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, crowd, gunfeel, worldshots, polish1, knifeprompt (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -334,6 +334,16 @@ jobs:
           - check: polish1
             group: polish1
             run: node tools/polish-1-check.mjs --port 3163 --headless --shots ci-out/polish1 --chrome "$CHROME" --slow 3
+          # The stale-tab update line (CONTRACT 9.12, welcome.client): Home loads from this server, which
+          # restarts naming another client bundle, so the line appears; a press reloads the page; a
+          # restart on the real bundle takes the line away. Headless, DOM state only (prompt.json): no
+          # ffmpeg, no assertions on the capture modes. Its own in-process server on 3162 (the tool's
+          # default after 6da150b6; explicit for clarity), accounts off: nothing under data/ is opened.
+          # --prompt only: the default/training/sbs capture modes stay owner-run (headed, Windows-font
+          # drawtext). A failed check exits 1.
+          - check: knifeprompt
+            group: knifeprompt
+            run: node tools/knife-check.mjs --prompt --port=3162 --out=ci-out/knife-prompt
     name: browser (${{ matrix.check }})
     defaults:
       run:
