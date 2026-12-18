@@ -18,10 +18,10 @@ const CASING_RANGE = 40;
 const NEAR_MISS_RANGE = 6;
 const LOW_HEALTH = 40;
 /** The killcam (7.5): its replay a little drained of colour, the cut into it and out of it a short soft flash. */
-export const KILLCAM_GRADE = Object.freeze({ desaturation: 0.2, vignette: 0 });
-export const KILLCAM_CUT = Object.freeze({ intensity: 0.24, seconds: 0.2 });
+const KILLCAM_GRADE = Object.freeze({ desaturation: 0.2, vignette: 0 });
+const KILLCAM_CUT = Object.freeze({ intensity: 0.24, seconds: 0.2 });
 /** Play of the Match (7.5): a lighter grade (a celebration, not a death); its end goes to black (the HUD's), no flash. */
-export const POTM_GRADE = Object.freeze({ desaturation: 0.08, vignette: 0 });
+const POTM_GRADE = Object.freeze({ desaturation: 0.08, vignette: 0 });
 const PENDING = 12;
 const SLIDE_PUFF_SECONDS = 0.07;
 const clamp01 = (v) => (v > 0 ? (v < 1 ? v : 1) : 0);
@@ -43,7 +43,7 @@ const _band = { legsTop: 0, torsoTop: 0, headY: 0 };
  * @param {number} sx @param {number} sz where the attacker struck from (horizontal)
  * @param {number} feetY @param {number} crouchT the victim's feet height and crouch fraction
  */
-export function knifeWound(out, x, y, z, sx, sz, feetY, crouchT) {
+function knifeWound(out, x, y, z, sx, sz, feetY, crouchT) {
   hitboxLayout(_band, crouchT);
   const lo = feetY + _band.legsTop + WOUND_INSET_LOW;
   const hi = feetY + _band.torsoTop - WOUND_INSET_HIGH;

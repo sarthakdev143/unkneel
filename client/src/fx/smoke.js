@@ -14,7 +14,6 @@ import { CELL } from './atlas.js';
 import { STRIDE } from './spriteBatch.js';
 import { layoutCloud, cloudStage, domeFit, smooth01, PUFF, MAX_PUFFS, MIN_PUFFS, DOME_MAX_HEIGHT } from './smokeLayout.js';
 
-export { MAX_PUFFS };
 export const MAX_CLOUDS = 6;
 /** Soft contact of the smoke batch with the floor, as a fraction of the sprite size (createSpriteBatch groundBand). */
 export const SMOKE_GROUND_BAND = 0.025;

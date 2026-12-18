@@ -15,17 +15,17 @@
 // The server decides nothing here and is told nothing: the rating and the bots are its own (6.7).
 // Storage that is blocked keeps the state for this page only.
 
-export const TIPS_KEY = 'unkneel.tips';
-export const READY_KEY = 'unkneel.readyShown';
-export const TRAINING_KEY = 'unkneel.trainingHint';
-export const PULSE_KEY = 'unkneel.playPulsed';
+const TIPS_KEY = 'unkneel.tips';
+const READY_KEY = 'unkneel.readyShown';
+const TRAINING_KEY = 'unkneel.trainingHint';
+const PULSE_KEY = 'unkneel.playPulsed';
 /** Counted matches in which the guide prompts may still run (CONTRACT 9.13), mirroring the controls
  * card's first CONTROLS_MATCHES (ui/matchCount.js): the server's counted-match count at match start
  * (0, 1, 2) decides, so a browser that abandons a match uncounted simply stays in its first. */
 export const GUIDE_MATCHES = 3;
 /** A first match with fewer hits landed than this, and ROUGH_DEATHS deaths for each, was rough. */
 export const ROUGH_KILLS = 3;
-export const ROUGH_DEATHS = 3;
+const ROUGH_DEATHS = 3;
 export const READY_LINE = "You're ready. Matches now include other players.";
 /** The first Debrief's line after a rough match: no "ready" (Home then suggests Training). */
 export const NEXT_LINE = 'Next match has other players.';
@@ -63,7 +63,7 @@ function write(key, value) {
 }
 
 /** True for a profile the server says has no counted match yet (a degraded profile says nothing). */
-export function isNewProfile(profile) {
+function isNewProfile(profile) {
   return !!profile && !profile.degraded && !!profile.stats && profile.stats.matches === 0;
 }
 

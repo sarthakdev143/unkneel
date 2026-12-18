@@ -104,10 +104,10 @@ export const FX_WAIT_MAX_MS = 8000;
  * first frames: the engine draws this many frames of it behind the loading screen first (their links,
  * first-draw variants and uploads), waited for at most LIVE_WARM_MAX_MS (load-2 review).
  */
-export const LIVE_WARM_FRAMES = 2;
-export const LIVE_WARM_MAX_MS = 3000;
+const LIVE_WARM_FRAMES = 2;
+const LIVE_WARM_MAX_MS = 3000;
 /** The part of the match's Deploying line the world build fills; the warm-up fills the rest. */
-export const WORLD_LOAD_SHARE = 0.85;
+const WORLD_LOAD_SHARE = 0.85;
 /** A match's map module (a lazy chunk on a slow link) is given this long to import and build its def. */
 export const MAP_LOAD_MAX_MS = 15000;
 /** A match's world build with no LOAD_PROGRESS for this long is treated as stalled (cancel, LOAD_FAILED). */
@@ -124,7 +124,7 @@ export const LAUNCH_HOLD_MS = 15000;
 export const LAUNCH_FADE_MS = 240;
 /** A hold this long says what it waits on, on the splash (review: 15 s of nothing said looked frozen). */
 export const LAUNCH_SAY_MS = 5000;
-export const LAUNCH_LINES = Object.freeze({ connecting: 'Connecting to the server…', finding: 'Finding a match…' });
+const LAUNCH_LINES = Object.freeze({ connecting: 'Connecting to the server…', finding: 'Finding a match…' });
 const ERROR_REPORT_INTERVAL_MS = 1000;
 /** A frame hook that has thrown this many frames in a row is switched off. */
 const DISABLE_AFTER_FAILURES = 240;

@@ -8,7 +8,6 @@
 import { mulberry32 } from '../../../shared/math.js';
 import { createNoiseField, smooth, clamp01 } from './noise.js';
 
-export const DECAL_CELLS = 16;
 /** First cell and number of variants per impact class. */
 export const DECAL = Object.freeze({
   stone: [0, 2], plaster: [2, 2], metal: [4, 2], wood: [6, 2], glass: [8, 2], dirt: [10, 1], sand: [10, 1],

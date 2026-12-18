@@ -6,7 +6,7 @@
 import { normalizeSquadCode, generateSquadCode } from '../../../shared/protocol.js';
 
 /** Where this browser's squad code is remembered. */
-export const SQUAD_KEY = 'unkneel.squad';
+const SQUAD_KEY = 'unkneel.squad';
 
 /** @type {string|null} the code when no store holds it (private mode, tests): this page's squad. */
 let memoryCode = null;
