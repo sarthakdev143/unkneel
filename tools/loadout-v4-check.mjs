@@ -65,7 +65,9 @@ const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 function startViewer(url, gameBase) {
   const port = new URL(url).port;
   const vite = path.resolve(ROOT, 'node_modules/vite/bin/vite.js');
-  const gamePort = new URL(gameBase).port || '3000';
+  // Never proxy to 3000 (the live game): a base without an explicit port proxies /api to the dead
+  // port 9 instead, so a fixture's fetch gets a refused 500 and its own catch draws the empty board.
+  const gamePort = new URL(gameBase).port || '9';
   return spawn(process.execPath, [vite, '--port', port, '--strictPort'], {
     cwd: ROOT,
     stdio: 'ignore',
@@ -107,7 +109,8 @@ export function resolveArgs(argv) {
   const has = (k) => flags[k] === true || argv.includes(`--${k}`);
   const base = (typeof flags.url === 'string' && flags.url) || pos[0] || null;
   const boot = flags.boot === undefined ? null : flags.boot === true ? 0 : Number(flags.boot);
-  if ((base && /:3000\b/.test(base)) || boot === 3000) throw new Error('never port 3000: that is the live game');
+  // A non-canonical spelling (:03000) parses to the same port, so the zeros are part of the guard.
+  if ((base && /:0*3000\b/.test(base)) || boot === 3000) throw new Error('never port 3000: that is the live game');
   return {
     base,
     viewer: str('viewer') || pos[1] || null,
