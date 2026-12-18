@@ -6,8 +6,9 @@
 //
 //   node tools/twoplayer.mjs --url=http://localhost:3300 [--out=.shots/two] [--map=drydock] [--slow 3] [--spawn-server]
 //
-// The Chrome is --chrome, else $CHROME_BIN, else tools/lib/chrome.mjs ($CHROME on a runner, the system
-// Chrome on Windows); UNKNEEL_GL=swiftshader draws in software on a GPU-less runner (CI).
+// The Chrome is --chrome, else $CHROME, else a valid $CHROME_BIN (a stale one is ignored), else
+// tools/lib/chrome.mjs's default (the system Chrome on Windows); UNKNEEL_GL=swiftshader draws in
+// software on a GPU-less runner (CI).
 // Prints one line per step, "twoplayer: OK" at the end, exit 1 on failure.
 // Software WebGL on a GPU-less box: expect very low frame rates, timeouts are generous.
 // --slow N (software WebGL only) scales every waitMs() wait; software defaults to 2, a GPU is unchanged,
