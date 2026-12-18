@@ -11,8 +11,9 @@
 // Prints one line per step, "twoplayer: OK" at the end, exit 1 on failure.
 // Software WebGL on a GPU-less box: expect very low frame rates, timeouts are generous.
 // --slow N (software WebGL only) scales every waitMs() wait; software defaults to 2, a GPU is unchanged,
-// and ci.yml's row passes 3. Three waits stay inline as `SOFTWARE ? 90000 : 30000` (3x): converting them
-// to waitMs() would shrink today's software value to the default 2x. Every 2x inline wait is a waitMs().
+// and ci.yml's row passes 3. Roster waits use rosterMs(), which preserves their 1.5x roster premium at
+// every SLOW (software default 2 -> 90 s, CI 3 -> 135 s; GPU 30 s), whereas waitMs() would shrink
+// today's software value to 60 s at the default 2x. Every other inline wait is a waitMs().
 import { flag, parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
@@ -32,8 +33,10 @@ const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 // Software WebGL starves the page's main thread, so every wait that can be held up by a frame
 // (state changes, network round trips, actionability) gets double headroom by default, and --slow N
 // (ci.yml passes 3) widens it further. GPU runs are unchanged.
-const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '2' : '1')) || 1;
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '2' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 2 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+const rosterMs = (ms) => (SOFTWARE ? ms * SLOW * 1.5 : ms);
 mkdirSync(OUT, { recursive: true });
 
 // --spawn-server: this script runs the server itself, so it can restart it mid-match.
@@ -197,8 +200,7 @@ try {
   await fillCallsign(B, 'BRAVO', true);
   await joinRoom(B);
   await waitState(B, ['lobby'], waitMs(60000));
-  // 3x software, kept inline: waitMs() would make it 2x at the default.
-  await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: SOFTWARE ? 90000 : 30000, polling: 250 });
+  await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: rosterMs(30000), polling: 250 });
   check(true, 'A sees B in the lobby roster');
   await shot(A, '02-lobby');
   await shot(B, '02-lobby');
@@ -255,7 +257,7 @@ try {
   await fillCallsign(B2, 'BRAVO', true);
   await joinRoom(B2);
   await waitState(B2, ['lobby'], waitMs(60000));
-  await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: SOFTWARE ? 90000 : 30000, polling: 250 });
+  await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: rosterMs(30000), polling: 250 });
   await A.page.getByRole('button', { name: /Start match/ }).click();
   await Promise.all([waitState(A, ['live']), waitState(B2, ['live'])]);
   log('match 2 live; waiting for kills');
@@ -324,7 +326,7 @@ try {
     await fillCallsign(B2, 'BRAVO', true);
     await joinRoom(B2);
     await waitState(B2, ['lobby'], waitMs(300000));
-    await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: SOFTWARE ? 90000 : 30000, polling: 250 });
+    await A.page.waitForFunction(() => window.__unkneel.ctx.game.getRoom().players.filter((p) => !p.isBot).length === 2, null, { timeout: rosterMs(30000), polling: 250 });
     check(true, `after the restart A hosts room ${code2} and B rejoined it by link`);
     for (const p of [A, B2]) {
       const errs = await errors(p);
