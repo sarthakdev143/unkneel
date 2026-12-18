@@ -1,7 +1,7 @@
 // Real-browser check of the Loadout's Arsenal Board (CONTRACT 9.12), the way a new player meets it.
 //   node tools/loadout-v4-check.mjs --boot=3171 [--viewer=http://127.0.0.1:3192] [--shots=<dir>]
 //     [--headed] [--video=<dir>] [--death] [--paths-only] [--death-only] [--hold-only] [--preround]
-//     [--preround-only] [--chrome=<chrome.exe>]
+//     [--preround-only] [--chrome=<chrome.exe>] [--slow 3]
 //   node tools/loadout-v4-check.mjs --url=http://localhost:3171 [...]
 // The old positional form (<base> <viewer> [--shots <dir>] [--chrome <path>] ...) keeps
 // working (flags win per field). --boot boots the game build (never port 3000). The account and
@@ -47,12 +47,13 @@ import { bootToolServer } from './lib/bootServer.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** The Vite dev server the account and guest scenes need (the viewer is a dev-only page, not in the build). */
 const VIEWER_PORT = 3192;
+const SLOW = Number(flagAfter(process.argv, 'slow', '1')) || 1;
 // Software WebGL (a GPU-less CI runner draws through SwiftShader) spends seconds on a frame, so a capture
-// gets 240 s there only (GPU unchanged): an evidence still 30 s, a pixel grab 120 s. ci.yml's loadoutv4
-// row passes no --slow, so scaling keys on UNKNEEL_GL directly, as scope-check and ux-audit do.
+// gets 240 s there only (GPU unchanged): an evidence still 30 s, a pixel grab 120 s. --slow scales the
+// software budget only (ci.yml: --slow 3), as bounty-check and ux-audit do.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
-const GRAB_TIMEOUT = SOFTWARE ? 240000 : 120000;
+const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
+const GRAB_TIMEOUT = SOFTWARE ? 240000 * SLOW : 120000;
 
 /**
  * The tool's own Vite dev server for the viewer (report-board-check's way), on its own port and its
@@ -93,7 +94,7 @@ async function waitForViewer(url, timeoutMs = 180000) {
  */
 export function resolveArgs(argv) {
   const flags = parseFlags(argv);
-  const VALUE_FLAGS = ['shots', 'video', 'chrome', 'url', 'viewer', 'death-tries'];
+  const VALUE_FLAGS = ['shots', 'video', 'chrome', 'url', 'viewer', 'death-tries', 'slow'];
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
