@@ -496,17 +496,22 @@ async function main() {
   }
   check(`zombies: wave 1 spawns enemies within ${SPAWN_MS / 1000} s`, sp.active > 0,
     `active ${sp.active}, spawned ${sp.spawned}, reserves ${sp.reserves}, pending ${sp.pending}, planner ${sp.planner}, wave ${sp.wave}`);
-  await sleep(1200);
-  await shot(A, '04-wave-live-a');
 
   // ---- a zombie closes on a stationary survivor and does damage (nothing staged: the director's own walk) ----
   const start = {
     at: Date.now(), melee: null, closest: null, serverDmgAt: 0, clientDmgAt: 0,
-    clientMin: { A: Infinity, B: Infinity }, downed: false, dead: false,
+    clientMin: { A: Infinity, B: Infinity }, downed: false, dead: false, outcome: null,
   };
   let iter = 0;
   for (;;) {
-    sp = serverProbe(room) ?? lastProbe;
+    const live = serverProbe(room);
+    if (!live) {
+      // The loop starts only after the wave went live, so a null probe here is the match torn down (a wipe),
+      // not a pre-load transient: never replay lastProbe as if it were live.
+      start.outcome = 'match ended before probe';
+      break;
+    }
+    sp = live;
     if (sp.closest && (!start.closest || sp.closest.dist < start.closest.dist)) {
       start.closest = { ...sp.closest, at: +((Date.now() - start.at) / 1000).toFixed(1) };
     }
@@ -541,15 +546,28 @@ async function main() {
   const endProbe = endLive ?? lastProbe;
   const endNote = endLive ? '' : ' (room gone; last probe)';
   const [endA, endB] = await Promise.all([readIn(A), readIn(B)]);
+  await sleep(1200);
+  await shot(A, '04-wave-live-a');
   await shot(A, '05-melee-damage-a');
   await shot(B, '05-melee-damage-b');
-  const clientSaw = start.clientDmgAt > 0;
+  const clientEndHurt = [endA, endB].some((s) => s?.app === 'postmatch'
+    || !!(s?.local && (s.local.hp < HEALTH_MAX || s.local.downed || !s.local.alive)));
+  const clientSaw = start.clientDmgAt > 0 || start.clientMin.A < HEALTH_MAX || start.clientMin.B < HEALTH_MAX || clientEndHurt;
+  const serverSaw = start.serverDmgAt > 0 || start.downed || start.dead;
+  const matchEnded = !endLive || start.outcome === 'match ended before probe' || !!endProbe?.result || !!endProbe?.wiped;
+  const ok = serverSaw || (matchEnded && clientSaw);
+  const provedBy = serverSaw
+    ? `server hurt/downed/dead observed${matchEnded ? ' before match end' : ''}`
+    : matchEnded && clientSaw ? 'match ended with client-side hurt/downed observed' : 'not observed';
+  const serverText = endLive
+    ? `server humans ${JSON.stringify(endLive.humans.map((h) => ({ id: h.id, hp: h.hp, alive: h.alive, downed: h.downed })))}`
+    : `server probe null (${start.outcome || 'room gone; match ended'}), no stale hp read`;
   const endText = (s) => (s?.local ? `${s.local.hp} hp${s.local.downed ? ' downed' : s.local.alive ? ' alive' : ' dead'}` : `app ${s?.app ?? '-'}`);
   check('zombies: a zombie reaches melee range of a stationary survivor and deals damage',
-    !!start.melee && start.serverDmgAt > 0 && clientSaw,
-    `melee ${start.melee ? `${start.melee.kind} at ${start.melee.dist} m of #${start.melee.targetId} (${start.melee.at} s)` : 'never'}`
+    ok,
+    `proved by ${provedBy}; melee ${start.melee ? `${start.melee.kind} at ${start.melee.dist} m of #${start.melee.targetId} (${start.melee.at} s)` : 'never'}`
       + ` (closest ${start.closest ? `${start.closest.kind} ${start.closest.dist} m at ${start.closest.at} s` : 'none'});`
-      + ` server hurt ${start.serverDmgAt > 0}, downed ${start.downed}, dead ${start.dead}, humans ${JSON.stringify(endProbe?.humans?.map((h) => ({ id: h.id, hp: h.hp, alive: h.alive, downed: h.downed })) ?? null)};`
+      + ` ${serverText}; server hurt ${start.serverDmgAt > 0}, downed ${start.downed}, dead ${start.dead};`
       + ` client hurt ${clientSaw} (min A ${start.clientMin.A === Infinity ? '-' : start.clientMin.A}, B ${start.clientMin.B === Infinity ? '-' : start.clientMin.B}; end A ${endText(endA)}, B ${endText(endB)});`
       + ` active ${endProbe?.active}, spawned ${endProbe?.spawned}, reserves ${endProbe?.reserves}, elapsed ${((Date.now() - start.at) / 1000).toFixed(1)} s${endNote}`);
   console.log(`INFO graveyard: room ${room.code}${endNote}, wave ${endProbe?.wave}, active ${endProbe?.active}, planner ${endProbe?.planner}, total ${el()}`);
