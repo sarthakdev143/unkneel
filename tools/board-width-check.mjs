@@ -6,12 +6,14 @@
 // The old positional form keeps working: <base> <outDir> <w>x<h> ... (flags win per field).
 // For every width: the board is opened, the picture is written, and every primary card's name is
 // measured (the name is clipped with an ellipsis when it does not fit: scrollWidth > clientWidth).
+// --slow N (software WebGL only): scales the frame-spanning waits and the evidence screenshot
+// timeout (240 s there; ci.yml: --slow 3); GPU budgets are unchanged. Dwell sleeps stay raw.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { chromePath, glArgs } from './lib/chrome.mjs';
-import { parseFlags } from './lib/argv.mjs';
+import { flag, parseFlags } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 
 export const BOARD_WIDTH_USAGE = 'usage: node board-width-check.mjs [--boot[=<port>] | --url=<base>] --out=<outDir> --sizes=<w>x<h>[,<w>x<h> ...]';
@@ -58,6 +60,14 @@ export function resolveArgs(argv) {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
+  /** A slow machine (software WebGL on a runner): the frame-spanning budgets, times this. */
+  const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
+  const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+  const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+  // A software frame can spend minutes on a composited capture; a picture is evidence, never a verdict,
+  // so a failed one is recorded and the width check goes on.
+  const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
+  const shotErrors = [];
   const { base: wanted, outDir, sizes, boot } = resolveArgs(process.argv.slice(2));
   const booted = boot !== null ? await bootToolServer({ port: boot }) : null;
   const base = (wanted || (booted ? `http://127.0.0.1:${booted.port}` : 'http://localhost:3171')).replace(/\/$/, '');
@@ -70,14 +80,17 @@ if (isMain) {
   for (const [w, h] of sizes) {
     const context = await browser.newContext({ viewport: { width: w, height: h } });
     const page = await context.newPage();
+    page.setDefaultTimeout(waitMs(30000));
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`${base}/?mute=1`);
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
-    await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+    await page.goto(`${base}/?mute=1`, { waitUntil: 'load', timeout: waitMs(30000) });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(120000) });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: waitMs(60000) });
+    // Dwell after connect (shell settle), not a frame-spanning budget: raw.
     await sleep(700);
     await page.click('.sh-home__tile--loadout');
-    await page.waitForFunction(() => window.__unkneel?.ctx?.shell?.getPanel?.() === 'loadout', null, { timeout: 30000 });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.shell?.getPanel?.() === 'loadout', null, { timeout: waitMs(30000) });
+    // Dwell for the panel's cross-fade (wall-clock transition), not a frame-spanning budget: raw.
     await sleep(2200);
     const info = await page.evaluate(() => {
       // The text's own width (a Range over the text node) against the room it has: a clipped line is
@@ -136,7 +149,13 @@ if (isMain) {
       };
     });
     const tag = `${w}x${h}`;
-    await page.screenshot({ path: path.join(outDir, `board-${tag}.png`) });
+    try {
+      await page.screenshot({ path: path.join(outDir, `board-${tag}.png`), timeout: SHOT_MS });
+    } catch (err) {
+      const why = String(err?.message || err).split('\n')[0];
+      shotErrors.push(`${tag}: ${why}`);
+      console.log(`   INFO screenshot board-${tag}.png failed: ${why}`);
+    }
     const names = info.cards.map((c) => `${c.id}:${c.name}`);
     const clipped = info.cards.filter((c) => c.nameClipped || c.classClipped || c.subClipped);
     console.log(`\n== ${tag} ==  cols: ${info.rowCols}`);
@@ -155,6 +174,7 @@ if (isMain) {
 
   await browser.close();
   await booted?.close?.();
-  console.log(`\n${bad === 0 ? 'ALL WIDTHS FIT' : bad + ' WIDTH(S) WITH A PROBLEM'}`);
+  const shotNote = shotErrors.length ? `, ${shotErrors.length} screenshot(s) failed (${shotErrors.slice(0, 3).join(' | ').slice(0, 300)})` : '';
+  console.log(`\n${bad === 0 ? 'ALL WIDTHS FIT' : bad + ' WIDTH(S) WITH A PROBLEM'}${shotNote}`);
   process.exit(bad === 0 ? 0 : 1);
 }
