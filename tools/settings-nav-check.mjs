@@ -156,6 +156,14 @@ if (isMain) {
   check('PAD: d-pad Down walks to Crosshair', (await active()) === 'crosshair', await active());
   await padA();
   check('PAD: A opens Crosshair on Style', (await active()) === 'crosshairStyle', await active());
+  // panelSettings' openCategory hides the preview and reveals it one rAF later, so a software
+  // rasteriser (SwiftShader) can land its frame after the 120 ms padA wait: wait for the reveal.
+  await page.waitForFunction(() => {
+    const xp = document.querySelector('.sh-modal--settings .sh-gentle__xp');
+    if (!xp || xp.hidden) return false;
+    const r = xp.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }, null, { timeout: 10000, polling: 50 }).catch(() => {});
   check('Crosshair: the preview stands at the centre of the screen', await page.evaluate(() => {
     const xp = document.querySelector('.sh-modal--settings .sh-gentle__xp');
     if (!xp || xp.hidden) return false;
