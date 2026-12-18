@@ -1,7 +1,9 @@
 // The spawn swap in a real Chrome on its own in-process server (CONTRACT 4.2, 4.3, 9.12, 9.13):
 // a private room made and started from Home as a player does (no autoplay: a mouse player's pointer lock,
 // Pause and CLICK TO RESUME), its bots standing still; the local player is killed through the server
-// object and respawns; then, with the real keyboard and mouse:
+// object and respawns (the respawn held, room.holdRespawn, until the page has drawn the death: a
+// software frame can outlast RESPAWN_DELAY and the page would never show the player dead); then, with
+// the real keyboard and mouse:
 //   swap    inside the window: L opens the board ("Applies now · 4"), a click on the Longbow: the board
 //           closes by that click, the pointer is locked again, and the Longbow is in the hands at once
 //           (the server's state and the page's agree; the pick's own work and the long tasks are printed)
@@ -66,6 +68,13 @@ const { swapBlendVerdict } = await import('./swapVerdict.mjs');
 const { applyDamage } = await import('../server/combat.js');
 const { IDLE_BRAIN } = await import('../server/botApi.js');
 const { chromium } = require('playwright-core');
+// A software renderer's frame can outlast RESPAWN_DELAY (4 s), so the kill and the spawn land inside one
+// frame and the page never draws the death: the respawn is held (room.holdRespawn) until the page has seen
+// it, and the waits that span a frame scale with --slow there. The server stops holding at RESPAWN_HOLD_MAX
+// after the death (server/matchPlayers.js, stepRegenAndRespawn), so the death's wait ends before that.
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+const DEATH_MS = Math.min(waitMs(5000), RESPAWN_HOLD_MAX * 1000 - 2000);
+const RESPAWN_MS = waitMs(15000);
 
 const server = await bootToolServer({ port, distDir: distDir });
 const browser = await chromium.launch({
@@ -77,7 +86,7 @@ const browser = await chromium.launch({
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
   ],
 });
-const summary = { port, quality, headless: HEADLESS, input: '', checks: {}, skipped: [], failures: [] };
+const summary = { port, quality, headless: HEADLESS, input: '', checks: {}, skipped: [], failures: [], deaths: [] };
 const pageErrors = [];
 const check = (name, ok, detail) => {
   summary.checks[name] = { ok: !!ok, ...detail };
@@ -154,15 +163,24 @@ try {
     while (!cond() && Date.now() < end) await sleep(step);
     return cond();
   };
-  /** Killed through the server (a headshot from a bot), then back at the normal respawn. */
+  /**
+   * Killed through the server (a headshot from a bot), then back at the normal respawn. The respawn is
+   * held until the page has drawn the death: a software frame can outlast RESPAWN_DELAY, and the kill
+   * and the spawn would otherwise land inside one frame with the player never shown dead.
+   */
   async function dieAndRespawn({ hold = false } = {}) {
     const s = human.state;
     s.spawnProt = 0;
     const by = all().find((p) => p.brain);
     applyDamage(match, human, by ? by.id : 0, 1000, 'kr7', ZONE.HEAD, s.x, s.y + 1.6, s.z, s.x + 4, s.y + 1.6, s.z);
-    await waitPage(() => !window.__unkneel.ctx.game.getLocalView().alive, 5000);
+    // room.holdRespawn (server/room.js): honoured only while dead, and killPlayer just cleared it.
+    room.holdRespawn(human.id, true);
+    const killedAt = Date.now();
+    await waitPage(() => !window.__unkneel.ctx.game.getLocalView().alive, DEATH_MS);
+    summary.deaths.push(Date.now() - killedAt);
     if (hold) return;
-    await waitPage(() => window.__unkneel.ctx.game.getLocalView().alive, 15000);
+    room.holdRespawn(human.id, false);
+    await waitPage(() => window.__unkneel.ctx.game.getLocalView().alive, RESPAWN_MS);
   }
 
   let headlessOverride = false;
