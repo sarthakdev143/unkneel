@@ -213,7 +213,7 @@ jobs:
           # server in-process and stops it; a failed check exits 1.
           - check: matchflow
             group: matchflow
-            run: node tools/match-flow-check.mjs --port 3147 --chrome "$CHROME" --shots ci-out
+            run: node tools/match-flow-check.mjs --port 3147 --chrome "$CHROME" --shots ci-out --slow 3
           # Onboarding (CONTRACT 6.1, 9.12, 9.13): a brand-new player's first session end to end - Home's
           # one PLAY pulse, PLAY into the guided match (recruit bots only), every Guide prompt as it comes
           # (move, look, fire, aim down sights, reload, sprint and crouch, sidearm, frag, scoreboard),
