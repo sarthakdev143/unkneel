@@ -65,6 +65,46 @@ function matchList(node, selector) {
 }
 const dataKey = (name) => name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 
+/** Sets an event property in place: a plain assignment when writable, else shadows a getter-only one on the instance; false if neither works. */
+function setEventProp(ev, key, value) {
+  try {
+    if (ev[key] !== value) ev[key] = value;
+    if (ev[key] === value) return true;
+  } catch {}
+  try {
+    Object.defineProperty(ev, key, { value, configurable: true, writable: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+/** Last resort for a frozen or non-configurable event: listeners hear this derived plain object, not the caller's. */
+function derivedEvent(ev, node) {
+  const e = {
+    ...ev,
+    type: ev.type,
+    bubbles: !!ev.bubbles,
+    cancelable: !!ev.cancelable,
+    target: node,
+    currentTarget: node,
+    defaultPrevented: !!ev.defaultPrevented,
+    stopped: !!ev.stopped,
+    preventDefault() {
+      e.defaultPrevented = true;
+      try {
+        ev.preventDefault?.();
+      } catch {}
+    },
+    stopPropagation() {
+      e.stopped = true;
+      try {
+        ev.stopPropagation?.();
+      } catch {}
+    },
+  };
+  return e;
+}
+
 /**
  * @param {{hiddenBy?: (node: any) => boolean, now?: number, realTimers?: boolean}} [opts] hiddenBy: the screen's own CSS that hides a node; realTimers: the page's own clock (a browser's timers and frames)
  */
@@ -321,13 +361,18 @@ export function installDom(opts = {}) {
       },
       dispatchEvent(ev) {
         // The object given is the event its listeners see, as a browser's dispatch hands it over.
-        if (!ev.preventDefault) ev.preventDefault = () => (ev.defaultPrevented = true);
-        if (!ev.stopPropagation) ev.stopPropagation = () => (ev.stopped = true);
-        if (ev.defaultPrevented === undefined) ev.defaultPrevented = false;
-        if (ev.stopped === undefined) ev.stopped = false;
-        if (!ev.target) ev.target = node;
-        run(node, ev, !!ev.bubbles);
-        return !ev.defaultPrevented;
+        let e = ev;
+        const put = (key, value) => setEventProp(e, key, value);
+        const ok =
+          (ev.preventDefault || put('preventDefault', () => put('defaultPrevented', true))) &&
+          (ev.stopPropagation || put('stopPropagation', () => put('stopped', true))) &&
+          (ev.defaultPrevented !== undefined || put('defaultPrevented', false)) &&
+          (ev.stopped !== undefined || put('stopped', false)) &&
+          (ev.target || put('target', node)) &&
+          put('currentTarget', node);
+        if (!ok) e = derivedEvent(ev, node);
+        run(node, e, !!e.bubbles);
+        return !e.defaultPrevented;
       },
       /** Test helper: this node's own listeners only. */
       fire(type, init = {}) {
@@ -383,11 +428,12 @@ export function installDom(opts = {}) {
   function run(target, e, bubbles) {
     const path = [];
     for (let n = target.parentElement; n; n = n.parentElement) path.unshift(n);
-    if (bubbles) for (const l of windowListeners.filter((x) => x.type === e.type && x.capture)) if (!e.stopped) l.fn(e);
-    if (bubbles) for (const n of path) if (!e.stopped) n._run(e, 'capture');
-    if (!e.stopped) target._run(e, 'all');
-    if (bubbles) for (const n of path.slice().reverse()) if (!e.stopped) n._run(e, 'bubble');
-    if (bubbles) for (const l of windowListeners.filter((x) => x.type === e.type && !x.capture)) if (!e.stopped) l.fn(e);
+    const stopped = (e) => e.stopped || e.cancelBubble === true;
+    if (bubbles) for (const l of windowListeners.filter((x) => x.type === e.type && x.capture)) if (!stopped(e)) l.fn(e);
+    if (bubbles) for (const n of path) if (!stopped(e)) n._run(e, 'capture');
+    if (!stopped(e)) target._run(e, 'all');
+    if (bubbles) for (const n of path.slice().reverse()) if (!stopped(e)) n._run(e, 'bubble');
+    if (bubbles) for (const l of windowListeners.filter((x) => x.type === e.type && !x.capture)) if (!stopped(e)) l.fn(e);
     return e;
   }
   function dispatch(target, type, init, bubbles) {
