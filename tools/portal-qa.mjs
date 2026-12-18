@@ -20,7 +20,7 @@
 // own gameplayStop in the log and fail a healthy adapter (wave 16, run 47907213524). The end of the match
 // is still told by the clock.
 //
-//   npx vite build && node tools/portal-qa.mjs [--port 3190] [--frame 907x510] [--shots <dir>] [--chrome <chrome.exe>] [--headless] [--sdk real]
+//   npx vite build && node tools/portal-qa.mjs [--port 3190] [--frame 907x510] [--shots <dir>] [--chrome <chrome.exe>] [--headless] [--sdk real] [--portal poki]
 //
 // A headed run needs the whole page on the screen: a frame larger than the screen (1366x768 on a
 // 1280x720 laptop) loses the window's focus and the pointer lock, so run such a size --headless.
@@ -44,6 +44,11 @@
 // WebGL on a runner is not a player's machine); every other check still fails the run.
 // --sdk real loads CrazyGames' own script instead (its `local` environment on localhost: calls are
 // logged by the SDK itself, ads are a text overlay) for one Home-to-match smoke run.
+// --portal poki (or crazygames, the default; case-insensitive) picks the leg. The Poki leg is a touch
+// player in a Poki page: gameLoadingFinished once, one gameplayStart on the first touch in live play,
+// none later, and the pointer never locked. It takes --port, --shots, --chrome, --frame, --dist,
+// --headless and --accounts; the other legs' flags are refused with it rather than silently ignored,
+// and its report is qa-report-poki.json.
 // The server runs in this process on --port (never 3000: the live game), with no accounts and no
 // data directory unless --accounts (tools/portal-qa-server.mjs). Exits 1 on any failure.
 import { chromium } from 'playwright-core';
@@ -73,13 +78,17 @@ export function resolveArgs(argv) {
   const flags = parseFlags(argv);
   const str = (k) => (typeof flags[k] === 'string' && flags[k]) || flagAfter(argv, k, null) || null;
   const has = (k) => flags[k] === true || argv.includes(`--${k}`);
+  // --portal: the leg to run. Lowercase, and only a leg that exists: `--portal POKI` or a typo must
+  // never fall through to the CrazyGames leg and pass green for the wrong portal.
+  const portal = (str('portal') || 'crazygames').toLowerCase();
+  if (portal !== 'crazygames' && portal !== 'poki') throw new Error(`--portal must be crazygames or poki (got ${portal}): node tools/portal-qa.mjs [--portal crazygames|poki]`);
   return {
     port: str('port'),
     shots: str('shots'),
     dist: str('dist'),
     chrome: str('chrome'),
     sdk: str('sdk'),
-    portal: str('portal') || 'crazygames',
+    portal,
     sdkDelay: str('sdk-delay'),
     frame: str('frame'),
     map: str('map'),
@@ -113,7 +122,18 @@ if (isMain) {
   // --returning (with --accounts): the browser keeps the guest token of a profile that has finished one
   // match, so its Quick Play is the ordinary one (the rotation's map, --map), not the guided first match.
   if (RETURNING && !ACCOUNTS) throw new Error('--returning needs --accounts');
-  if (POKI && (timing || REAL_SDK)) throw new Error('--portal poki does not support --timing or --sdk real');
+  // --portal poki runs pokiLeg, which reads none of the other legs' flags: a flag taken and silently
+  // ignored would leave a green run that measured nothing (the re-review's MED). Refuse each one set.
+  if (POKI) {
+    const unsupported = [
+      ['--timing', timing], ['--sdk real', REAL_SDK], ['--returning', RETURNING], ['--join', joinLive],
+      ['--press-play', pressPlay], ['--profile-load', profileLoad], ['--spawn-shots', spawnShots],
+      ['--live-frames', liveFrames], ['--map', map], ['--load-wait', loadWaitArg !== undefined],
+      ['--sdk-delay', sdkDelay !== null], ['--timing-info', timingInfo], ['--tag', tag !== 'run'],
+      ['--runs', runs !== null], ['--target', target !== null],
+    ].filter(([, set]) => set).map(([name]) => name);
+    if (unsupported.length) throw new Error(`--portal poki does not support ${unsupported.join(', ')}`);
+  }
   // --dist <dir>: another build (a before-and-after on the same tool).
   const DIST = resolve(distArg ?? resolve(ROOT, 'dist'));
   const executablePath = chromeArg ?? chromePath();
@@ -337,13 +357,13 @@ if (isMain) {
   })();`;
 
   // ---------------------------------------------------- the CrazyGames page ---
-  /** A page laid out like a portal game page; the frame's query is the page's own (after ?). */
+  /** A page laid out like a portal game page; the frame's query is the page's own (after ?). The portal
+   * in the frame's src is the run's own (portalArg), so the page and the SDK route cannot disagree. */
   function portalPage(query) {
     const q = new URLSearchParams(query || '');
-    const portalName = q.get('portal') || 'crazygames';
     q.delete('portal');
     const rest = q.toString();
-    const src = `http://localhost:${PORT}/?portal=${portalName}${rest ? `&${rest}` : ''}`;
+    const src = `http://localhost:${PORT}/?portal=${portalArg}${rest ? `&${rest}` : ''}`;
     return `<!doctype html><html><head><meta charset="utf-8"><title>CrazyGames QA mock: UNKNEEL</title>
   <style>
     body { margin: 0; background: #0c0d14; color: #c9cbe0; font: 13px/1.4 system-ui, sans-serif; }
@@ -403,15 +423,20 @@ if (isMain) {
   let browser = timing ? null : await launchBrowser();
   const errors = [];
 
-  async function openPortal(label, query = '', { guest = null, portalName = 'crazygames', touch = false } = {}) {
+  async function openPortal(label, query = '', { guest = null, touch = false } = {}) {
+    // The portal is the run's own (POKI): a portal= in the caller's query is dropped, so the SDK
+    // route, the page's iframe src and the frame's own query all say the same thing.
+    const q = new URLSearchParams(query);
+    q.delete('portal');
+    const qs = q.toString();
     const context = await browser.newContext({
       viewport: { width: Math.max(1366, FRAME_W + 440), height: Math.max(768, FRAME_H + 110) },
       ...(touch ? { hasTouch: true, isMobile: false } : {}),
     });
     await context.addInitScript(frameInit(guest));
     if (!REAL_SDK) {
-      const sdkUrl = portalName === 'poki' ? POKI_SDK_URL : SDK_URL;
-      const sdkBody = portalName === 'poki' ? POKI_MOCK_SDK : MOCK_SDK;
+      const sdkUrl = POKI ? POKI_SDK_URL : SDK_URL;
+      const sdkBody = POKI ? POKI_MOCK_SDK : MOCK_SDK;
       await context.route(sdkUrl, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: sdkBody }));
     }
     const page = await context.newPage();
@@ -424,7 +449,7 @@ if (isMain) {
       else if (/HTML5 SDK/.test(text)) sdkConsole.push(text.replace(/%c/g, '').replace(/background-color:[^;]*;\s*border-radius:[^;]*;\s*padding:[^;]*;\s*color:[^;]*;\s*/g, '').slice(0, 200));
     });
     const t0 = Date.now();
-    await page.goto(`http://127.0.0.1:${PAGE_PORT}/${query ? `?${query}` : ''}`);
+    await page.goto(`http://127.0.0.1:${PAGE_PORT}/${qs ? `?${qs}` : ''}`);
     const frameEl = await page.waitForSelector('#game-iframe');
     const frame = await frameEl.contentFrame();
     // Booted and connected: Home, or already past it (instant multiplayer and invites leave Home at once).
@@ -456,7 +481,7 @@ if (isMain) {
     if (firstStart) check(`${label}: loading was over before the first gameplayStart`, !!lastLoadingStop && log.indexOf(lastLoadingStop) < log.indexOf(firstStart));
   }
 
-  const report = { when: new Date().toISOString(), port: PORT, sdk: REAL_SDK ? 'real (local environment)' : 'mock', accounts: ACCOUNTS, runs: {} };
+  const report = { when: new Date().toISOString(), portal: portalArg, port: PORT, sdk: REAL_SDK ? 'real (local environment)' : 'mock', accounts: ACCOUNTS, runs: {} };
 
   /** The load's timeline in one line: ms since the frame loaded. */
   const timelineLine = (tl) => tl.map((e) => `${e.t} ${e.name}${e.detail ? `:${e.detail}` : ''}`).join(' | ');
@@ -637,11 +662,12 @@ if (isMain) {
    * and touch look send no more; the pointer is never locked.
    */
   async function pokiLeg() {
-    const P = await openPortal('poki', 'portal=poki&touch=1', { portalName: 'poki', touch: true });
+    const P = await openPortal('poki', 'touch=1', { touch: true });
     const pokiCalls = () => P.frame.evaluate(() => (window.__poki ? window.__poki.log.map((c) => ({ ...c })) : []));
     let liveHold = null;
     try {
-      await P.frame.waitForFunction(() => { const b = document.querySelector('[data-id="play"]'); return !!b && !b.disabled; }, null, { timeout: 60000, polling: 250 }).catch(() => {});
+      // No swallow: a PLAY that never comes up must fail as this wait, not as a later tap's error.
+      await P.frame.waitForFunction(() => { const b = document.querySelector('[data-id="play"]'); return !!b && !b.disabled; }, null, { timeout: 60000, polling: 250 });
       await P.frame.locator('[data-id="play"]').tap();
       await waitState(P.frame, ['live'], 120000);
       const liveCode = await P.frame.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code);
@@ -659,7 +685,7 @@ if (isMain) {
       const preStops = plog.filter((c) => c.method === 'gameplayStop');
       check('Poki: no gameplayStart or gameplayStop before the first touch input, while live', liveNow && preStarts.length === 0 && preStops.length === 0, `live ${liveNow}, starts ${preStarts.length}, stops ${preStops.length}`);
       const pointerFree = await P.frame.evaluate(() => document.pointerLockElement === null);
-      check('Poki: the pointer is never locked', pointerFree);
+      check('Poki: the pointer is not locked before any touch input', pointerFree);
       await P.frame.evaluate(() => window.__unkneel.ctx.input.setTouchButton('fire', true, 1));
       const started = await P.frame.waitForFunction(() => (window.__poki?.log.filter((c) => c.method === 'gameplayStart').length || 0) >= 1, null, { timeout: 15000, polling: 100 }).then(() => true).catch(() => false);
       await P.frame.evaluate(() => window.__unkneel.ctx.input.setTouchButton('fire', false, 1));
@@ -678,6 +704,9 @@ if (isMain) {
       plog = await pokiCalls();
       const laterStarts = plog.filter((c) => c.method === 'gameplayStart');
       check('Poki: a second press and touch look send no second gameplayStart', laterStarts.length === 1, `${laterStarts.length} start(s)`);
+      // Re-asserted after the press and look too, not only sampled before them: a lock taken by them
+      // would show the mouse-look path where a touch player should keep the pointer free.
+      check('Poki: the pointer is never locked (still null after a second press and touch look)', await P.frame.evaluate(() => document.pointerLockElement === null));
       await shot(P.page, '08-poki-live');
       report.runs.poki = { menuMs: P.menuMs, log: plog };
       clearInterval(liveHold);
@@ -977,12 +1006,14 @@ if (isMain) {
     check('no page errors in the frame or the page', ownErrors.length === 0, ownErrors.slice(0, 4).join(' || '));
     report.results = results;
     report.errors = errors;
-    writeFileSync(resolve(SHOTS, timing ? `qa-timing-${tag}.json` : REAL_SDK ? 'qa-report-real-sdk.json' : 'qa-report.json'), JSON.stringify(report, null, 2));
+    // The Poki leg writes its own report: it must never overwrite a CrazyGames run's qa-report.json.
+    const reportFile = timing ? `qa-timing-${tag}.json` : REAL_SDK ? 'qa-report-real-sdk.json' : POKI ? 'qa-report-poki.json' : 'qa-report.json';
+    writeFileSync(resolve(SHOTS, reportFile), JSON.stringify(report, null, 2));
     await browser?.close();
     await qa.close();
     pageServer.close();
     const failed = results.filter((r) => !r.ok).length;
-    console.log(`\n${results.length - failed}/${results.length} checks passed; screenshots and qa-report in ${SHOTS}`);
+    console.log(`\n${results.length - failed}/${results.length} checks passed; screenshots and ${reportFile} in ${SHOTS}`);
     process.exit(failed ? 1 : 0);
   }
 }

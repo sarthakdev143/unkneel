@@ -35,3 +35,10 @@ test('portal-qa argv: space forms, equals forms, booleans, defaults', () => {
   assert.equal(bare.join, false);
   assert.equal(resolveArgs(['--port', '3190', '--port=3191']).port, '3191', 'equals form wins when both spellings appear');
 });
+
+test('portal-qa argv: --portal is validated and case-insensitive', () => {
+  assert.equal(resolveArgs(['--portal', 'POKI']).portal, 'poki', 'the leg name is lowered');
+  assert.equal(resolveArgs(['--portal=CrazyGames']).portal, 'crazygames', 'both spellings, and the default leg by name');
+  assert.throws(() => resolveArgs(['--portal', 'crazygams']), /--portal must be crazygames or poki/, 'a typo is refused, never run as the CrazyGames leg');
+  assert.throws(() => resolveArgs(['--portal=poki2']), /--portal must be crazygames or poki/, 'equals form validated too');
+});
