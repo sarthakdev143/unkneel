@@ -57,8 +57,8 @@ const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const TOTAL_MS = waitMs(Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 1000);
 const HEADED = process.argv.includes('--headed');
 const executablePath = flag(process.argv, 'chrome', chromePath());
-const A_LIVE_MS = 150000;
-const B_LIVE_MS = 120000;
+const A_LIVE_MS = waitMs(150000);
+const B_LIVE_MS = waitMs(120000);
 const SPAWN_MS = waitMs(30000);
 const DAMAGE_MS = waitMs(70000);
 // The server shuts its intermission only once the map's nav planner exists (modes/zombies.js); that build
@@ -305,7 +305,7 @@ async function main() {
     picked.lit && /Graveyard/.test(picked.note), `aria-checked lit ${picked.lit}, note "${picked.note}"`);
   await A.page.click('[data-id="play-mode"]');
 
-  const room = await waitZombieRoom(30000);
+  const room = await waitZombieRoom(waitMs(30000));
   if (!room) {
     await shot(A, 'fail-no-room');
     check('server: Quick Play opened a zombies room', false,
