@@ -101,7 +101,6 @@ class DosWs {
     this.socket.addEventListener(event, (e) => {
       if (event === 'message') cb(e.data, typeof e.data !== 'string');
       else if (event === 'close') cb(e.code ?? 1005);
-      else if (event === 'pong') cb(e.data);
       else cb(e);
     });
   }
@@ -296,10 +295,10 @@ export class GameRoom {
   }
 
   /**
-   * The gateway's sweep (server/gateway.js:245), with its heartbeat replaced by the silence
+   * The gateway's sweep (server/gateway.js), with its heartbeat replaced by the silence
    * budget that heartbeat amounts to (see the header): a greeted peer that has said nothing for
    * WS_PING_MISSES x WS_PING_INTERVAL_MS — widened by the room's pingGrace exactly as
-   * server/connection.js:235 widens it — is gone, and a socket that never said hello closes at
+   * server/connection.js widens it — is gone, and a socket that never said hello closes at
    * HELLO_TIMEOUT_MS. Address bookkeeping ages out here too, on the server clock.
    * @param {number} now ms on this room's clock
    */
