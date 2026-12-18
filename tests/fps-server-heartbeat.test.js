@@ -216,14 +216,13 @@ test('hello binds an ephemeral degraded-guest identity and the start skill seed,
   assert.equal(otherWelcome.guestToken, minted, 'it mints the degraded guest token naming the new id');
   assert.match(otherWelcome.guestToken, /^g\.[0-9a-f]{32}\.do$/);
   assert.ok(otherWelcome.guestToken.length <= 200, 'fits GUEST_TOKEN_MAX in server/validate.js');
-  assert.equal(other.conn.mintedGuestToken, minted);
+  assert.equal(other.conn.mintedGuestToken, null, 'the token is spent by the welcome that carried it');
 
   // Re-hello on the same socket neither rebinds nor re-mints (bound once, like the gateway).
   hello(room, other.conn, GUEST_TOKEN);
   assert.equal(other.conn.identity.guestId, mintedId, 'the minted identity stands');
-  assert.equal(other.conn.mintedGuestToken, minted, 'the minted token stands');
-  assert.equal(sent(other.ws).filter((m) => m && m.t === S2C.WELCOME).at(-1).guestToken, minted,
-    'the repeated welcome carries the same token');
+  assert.equal(sent(other.ws).filter((m) => m && m.t === S2C.WELCOME && 'guestToken' in m).length, 1,
+    'the first welcome carries the minted token; a repeated hello re-sends none, as on Node');
 
   // A malformed guest field takes the minting branch too.
   const junk = connect(room, clock);

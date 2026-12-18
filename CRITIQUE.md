@@ -10487,7 +10487,8 @@ Source: `verify-25-build.md` (276 lines; one fresh `vite build`, exit 0:
   (its own README says so; `public-link.mjs` has zero fps-server refs).
   One production host + one complete-but-unverified second host.
   Constants equal today, but `welcome()` has ALREADY drifted (Node adds
-  conditional `guestToken`/`client`; GameRoom lacks both).
+  conditional `client`; GameRoom lacks it but mints an ephemeral
+  `.do` `guestToken` on the first hello and sends it once).
 - **Validation direction INVERTED (§25.16):** invalid map → `finish()`
   throws → map marked unavailable → build ships NO assets for it and
   server excludes it. A broken map silently *vanishes* with a green

@@ -178,6 +178,8 @@ export class GameRoom {
       // Mirrors bindHello: only a hello that minted the guest gets its token in the welcome.
       ...(conn.mintedGuestToken ? { guestToken: conn.mintedGuestToken } : {}),
     });
+    // The token rides the first hello's welcome only: a repeated hello re-sends none (bindHello).
+    conn.mintedGuestToken = null;
   }
 
   /** server/gateway.js onMessage, minus the accounts binding (accounts: null here). */
