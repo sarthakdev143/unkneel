@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, navhome, navsettings, uxaudit, boardwidth, loadoutv4, spawnswap (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, navhome, navsettings, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -271,6 +271,16 @@ jobs:
           - check: spawnswap
             group: spawnswap
             run: node tools/spawn-swap-check.mjs --port 3187 --out ci-out/spawnswap --chrome "$CHROME" --slow 3
+          # Tier 2.6 seat hold and automatic rejoin (60f14e90): a private testrange TDM match with 2 bots
+          # started from Home as a player does; the local player's server socket is terminated without a
+          # closing handshake. The seat is held for its guest identity (accounts on, temp DATA_DIR), the
+          # page shows the disconnected overlay, and the same page's automatic reconnect rebinds the held
+          # seat with no reload (same local id, team, match and room; new socket; roster unchanged; no
+          # page errors). Own in-process server on 3201; --slow 3 scales the software-GL waits and the
+          # match-load deadlines; a failed check exits 1.
+          - check: rejoin
+            group: rejoin
+            run: node tools/rejoin-check.mjs --port 3201 --shots ci-out/rejoin --chrome "$CHROME" --slow 3
     name: browser (${{ matrix.check }})
     defaults:
       run:
