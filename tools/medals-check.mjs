@@ -43,7 +43,7 @@ const distDir = resolve(arg('dist', join(root, 'dist')));
 const quality = arg('quality', 'medium');
 /** A software WebGL runner spends seconds on a frame; a GPU keeps every wait as written. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // Pacing dwells (the multi-kill window's spacing, the reel's ring-out): wall-clock, unscaled.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

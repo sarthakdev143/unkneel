@@ -34,7 +34,7 @@ if (port === 3000) throw new Error('never port 3000: the live game runs there');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', join(root, 'aimfeel-capture')));
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(flag(args, 'slow', SOFTWARE ? 3 : 1)) || 1;
+const SLOW = Number(flag(args, 'slow', SOFTWARE ? 3 : 1)) || (SOFTWARE ? 3 : 1);
 // Waits on the page's drawn state: a software frame spends seconds, a GPU keeps these figures.
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // Evidence only (nothing reads the PNG): a software capture can time out and the run goes on.
