@@ -14,6 +14,12 @@ import { chromePath, glArgs } from './lib/chrome.mjs';
 import { parseFlags, flag } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 
+// Software WebGL on a CI runner spends seconds on a frame; a GPU keeps these figures.
+// ci.yml's navsettings row passes no --slow (the tool does not parse one), so this is SOFTWARE only.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const waitMs = (ms) => (SOFTWARE ? ms * 3 : ms);
+const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
+
 /**
  * The tool's argv (Tier 5.6: the shared dialect; the positional base and the space-form
  * --shots/--chrome survive as compat). `base` is null when --boot must supply it.
@@ -49,11 +55,19 @@ if (isMain) {
   const results = [];
   const check = (name, ok, detail = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const shotErrors = [];
+  // Evidence only: no check reads the PNG, so a failed still is recorded and the walk carries on.
   async function shot(name) {
     if (!shots) return;
     await page.mouse.move(1, 1);
     await sleep(700);
-    await page.screenshot({ path: join(shots, name + '.png') });
+    try {
+      await page.screenshot({ path: join(shots, name + '.png'), timeout: SHOT_TIMEOUT });
+    } catch (e) {
+      const why = String(e?.message || e).split('\n')[0];
+      shotErrors.push(`${name}: ${why}`);
+      console.log(`INFO screenshot ${name}: ${why}`);
+    }
   }
   const press = async (k) => {
     await page.keyboard.press(k);
@@ -96,8 +110,8 @@ if (isMain) {
       return r.top >= w.top - 1 && r.bottom <= w.bottom + 1;
     });
 
-  await page.goto(`${base}/?mute=1`);
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+  await page.goto(`${base}/?mute=1`, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(120000) });
   await sleep(1500);
 
   // ------------------------------------------------------------- Settings ---
@@ -163,7 +177,7 @@ if (isMain) {
     if (!xp || xp.hidden) return false;
     const r = xp.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
-  }, null, { timeout: 10000, polling: 50 }).catch(() => {});
+  }, null, { timeout: waitMs(10000), polling: 50 }).catch(() => {});
   check('Crosshair: the preview stands at the centre of the screen', await page.evaluate(() => {
     const xp = document.querySelector('.sh-modal--settings .sh-gentle__xp');
     if (!xp || xp.hidden) return false;
@@ -390,8 +404,8 @@ if (isMain) {
     const ctxTouch = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: false });
     const tp = await ctxTouch.newPage();
     tp.on('pageerror', (e) => errors.push(e.message));
-    await tp.goto(`${base}/?mute=1&touch=1`);
-    await tp.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+    await tp.goto(`${base}/?mute=1&touch=1`, { waitUntil: 'load', timeout: waitMs(120000) });
+    await tp.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(120000) });
     await sleep(1200);
     await tp.evaluate(() => window.__unkneel.exec('shell.panel', 'settings'));
     await sleep(400);
@@ -411,8 +425,8 @@ if (isMain) {
   }
 
   // ------------------------------------------------------------- a match ---
-  await page.goto(`${base}/?mute=1&offline=1&map=drydock&dummies=2&quality=low`);
-  await page.waitForFunction(() => ['live', 'preround'].includes(window.__unkneel?.ctx?.app?.getState?.()), null, { timeout: 120000 });
+  await page.goto(`${base}/?mute=1&offline=1&map=drydock&dummies=2&quality=low`, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForFunction(() => ['live', 'preround'].includes(window.__unkneel?.ctx?.app?.getState?.()), null, { timeout: waitMs(120000) });
   await sleep(1500);
   await open('pause');
   await page.evaluate(() => [...document.querySelectorAll('.sh-pause__item')].find((b) => /settings/i.test(b.textContent)).focus());
@@ -426,6 +440,7 @@ if (isMain) {
 
   check('No page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   console.log(results.join('\n'));
+  if (shotErrors.length) console.log(`INFO ${shotErrors.length} screenshot(s) failed: ${shotErrors.slice(0, 3).join(' | ')}`);
   await browser.close();
   await booted?.close?.();
   process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);
