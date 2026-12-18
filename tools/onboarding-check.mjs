@@ -135,6 +135,11 @@ try {
     if (g.doneSet.length) bits.push(`done: ${g.doneSet.join(',')}`);
     return bits.join('; ') || 'alive and live, card down, no prompt up';
   };
+  /** Every prompt text seen up, so the cap check counts prompts that showed and rested, not only the ones a step got to. */
+  const shown = [];
+  const noteShown = (g) => {
+    if (g?.on && !g.done && g.text && !shown.includes(g.text)) shown.push(g.text);
+  };
   let keptAt = 0;
   /**
    * Holds the server's idle clock off during a wait (matchFlow IDLE_KICK_MS 120 s; a guided wait is
@@ -172,6 +177,7 @@ try {
     let g = null;
     while (Date.now() < end) {
       g = await guideNow();
+      noteShown(g);
       if (g.app !== 'live' && g.app !== 'preround') return { text: '', why: `left the match (app: ${g.app})` };
       if (sawLive && g.liveFor === 0) return { text: '', why: `the guide reset (a new match; app: ${g.app})` };
       if (g.liveFor > 0) sawLive = true;
@@ -190,26 +196,37 @@ try {
     }
     return { text: '', why: `timed out after ${Math.round(timeout / 1000)} s (${g ? notYet(g) : 'no frame read'})` };
   };
-  // The prompt goes once its action is done (the done beat, then hidden). `!is-on` alone is also what a
-  // prompt that rested un-done looks like, so require the beat seen, the next prompt up, or the line
-  // dismissed after the Guide recorded the action.
+  // The prompt goes once its action is recorded (the 0.6 s done beat, then hidden; the done set outlives
+  // both). A different prompt taking its place (this one rested un-done) is a failure, named with the text
+  // on screen now: a text change alone is never success.
   const waitGone = async (text, action, timeout = GONE_MS) => {
     const end = Date.now() + timeout;
+    let g = null;
     while (Date.now() < end) {
-      const g = await guideNow();
-      if (g.on && g.done && g.text === text) return true;
-      if (g.on && g.text !== text) return true;
-      if (!g.on && g.doneSet.includes(action)) return true;
+      g = await guideNow();
+      noteShown(g);
+      if (g.doneSet.includes(action)) return { ok: true, why: '' };
+      if (g.on && g.done && g.text === text) return { ok: true, why: '' };
+      if (g.on && g.text !== text) {
+        return { ok: false, why: `it went un-done; showing "${g.text}" (done: ${g.doneSet.join(',') || 'none'})` };
+      }
       await keepAlive();
       await sleep(50);
     }
+    const saw = g ? (g.on ? `showing "${g.text}"${g.done ? ' (done beat)' : ''}` : 'no prompt up') : 'no frame read';
+    return { ok: false, why: `not recorded done in ${Math.round(timeout / 1000)} s (${saw}; done: ${g?.doneSet?.join(',') || 'none'})` };
+  };
+  /** Held until the Guide's done set includes the action (hud.guide); notes any prompt a poll sees up. */
+  const guideDid = async (action, timeout = HOLD_MS) => {
+    const end = Date.now() + timeout;
+    while (Date.now() < end) {
+      const g = await guideNow();
+      noteShown(g);
+      if (g.doneSet.includes(action)) return true;
+      await sleep(100);
+    }
     return false;
   };
-  /** Held until the Guide's done set includes the action (hud.guide): a busy machine draws fewer frames. */
-  const guideDid = (action, timeout = HOLD_MS) => page.waitForFunction((a) => {
-    const d = window.__unkneel?.exec?.('hud.guide');
-    return !!d?.done?.includes(a);
-  }, action, { timeout, polling: 100 }).then(() => true).catch(() => false);
   let locked = false;
   /** The pointer lock (a window without the focus never grants it): real keys and mouse when it does. */
   const lock = async () => {
@@ -228,8 +245,30 @@ try {
   };
   const holdBits = async (bits, action) => {
     await page.evaluate((b) => window.__unkneel.ctx.input.setOverride(() => ({ buttons: b, dx: 0, dy: 0, slot: -1 })), bits);
-    await guideDid(action);
-    await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
+    try {
+      return await guideDid(action);
+    } finally {
+      await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
+    }
+  };
+  /** Hold a mouse button (or the override bit without the pointer lock) until the Guide records the action. */
+  const holdMouse = async (button, bits, action) => {
+    if (!locked) return holdBits(bits, action);
+    await page.mouse.down({ button });
+    try {
+      return await guideDid(action);
+    } finally {
+      await page.mouse.up({ button }).catch(() => {});
+    }
+  };
+  /** Hold a weapon-slot override until the Guide records the switch (the slot latches after release). */
+  const holdSlot = async (slot, action) => {
+    await page.evaluate((s) => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: s })), slot);
+    try {
+      return await guideDid(action);
+    } finally {
+      await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
+    }
   };
   const roomOfPage = () => page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const me = async () => {
@@ -337,18 +376,15 @@ try {
     }
   };
 
-  const shown = [];
   const step = async (n, action, name, re, act, timeout) => {
     const { text: p, why } = await waitPrompt(re, timeout);
-    if (p) {
-      shown.push(name);
-      await shot(`prompt-${String(n).padStart(2, '0')}-${name}`);
-    }
+    if (p) await shot(`prompt-${String(n).padStart(2, '0')}-${name}`);
     check(`prompt ${n}: ${name}`, !!p, p || `never showed: ${why}`);
     if (!p) return;
     await act();
     const gone = await waitGone(p, action);
-    check(`  ...and it goes once done`, gone);
+    check(`  ...and it goes once done`, gone.ok, gone.why);
+    noteShown(await guideNow());
   };
 
   await step(1, 'move', 'move', /Move$/, async () => {
@@ -371,7 +407,7 @@ try {
     check('step 2: the look turned the view and the Guide recorded it', looked, looked ? '' : 'the Guide never recorded a turn');
   });
   await step(3, 'fire', 'fire', /Fire$/, () => mouse('left', 150, BUTTON.FIRE));
-  await step(4, 'ads', 'aim down sights', /Aim down sights$/, () => mouse('right', 700, BUTTON.ADS));
+  await step(4, 'ads', 'aim down sights', /Aim down sights$/, () => holdMouse('right', BUTTON.ADS, 'ads'));
   // Spend over 40 % of the magazine: the Reload prompt is for a partly spent one.
   const spent = await spendForReload();
   if (!spent.ok) check('step 5: the magazine spent to the Reload line', false, spent.why);
@@ -401,13 +437,12 @@ try {
   };
   await stepDone(7, 'switch', 'the sidearm', async () => {
     if (locked) await press('Digit2', 120);
-    else {
-      await page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: 1 })));
-      await sleep(800);
-      await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
-    }
+    else await holdSlot(1, 'switch');
   });
-  await stepDone(8, 'frag', 'a frag', () => press('KeyG', 300, BUTTON.LETHAL));
+  await stepDone(8, 'frag', 'a frag', async () => {
+    if (locked) await holdKeys(['KeyG'], 'frag');
+    else await holdBits(BUTTON.LETHAL, 'frag');
+  });
 
   // Pause while tips are still pending (crouch, lean, the scoreboard and revive are left): SKIP TIPS is offered.
   // (A synthetic Esc under the pointer lock only ends the lock in Chrome: the shell opens the Pause, as Esc does.)
