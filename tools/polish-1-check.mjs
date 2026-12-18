@@ -300,7 +300,9 @@ try {
     await B.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', null, { timeout: waitMs(30000) });
     await sleep(500);
     windIdle(code, 16000);
-    await B.waitForFunction(() => !!document.querySelector('.sh-idle.is-on'), null, { timeout: waitMs(5000) }).catch(() => {});
+    // Raw timeout: the kick lands 16 s after this wind, so a --slow-scaled 15 s wait would leave
+    // the reads below racing it (the countdown deadline's lesson, applied to the warn waits).
+    await B.waitForFunction(() => !!document.querySelector('.sh-idle.is-on'), null, { timeout: 5000 }).catch(() => {});
     const warn = await B.evaluate(() => {
       const el = document.querySelector('.sh-idle.is-on');
       if (!el) return null;
@@ -382,7 +384,7 @@ try {
     await B.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
     await sleep(400);
     windIdle(code, 16000);
-    await B.waitForFunction(() => !!document.querySelector('.sh-idle.is-on'), null, { timeout: waitMs(5000) }).catch(() => {});
+    await B.waitForFunction(() => !!document.querySelector('.sh-idle.is-on'), null, { timeout: 5000 }).catch(() => {}); // raw: kick at wind+16 s, as above
     await sleep(400); // its fade-in
     // Timed dwell (also the fade-in above): raw wall-clock.
     check('the warning fires again for a second idle spell (over the Pause)', await visible(B, '.sh-idle.is-on'));
