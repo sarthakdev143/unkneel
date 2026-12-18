@@ -371,7 +371,7 @@ try {
     for (let i = 0; i < 3; i++) {
       if (swapLeftMs() <= 0) {
         // The client's countdown lags the server's clock by the round trip, and its handler keeps the old
-        // `until` while that is still ahead (spawnSwap.js:41): a reopen sent now would collapse to the lag,
+        // `until` while that is still ahead (client/src/game/spawnSwap.js:41): a reopen sent now would collapse to the lag,
         // and the board would shut again before the press. Let the client's own window end first.
         await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() <= 0, waitMs(1000)).catch(() => {});
         openSwap(match, human);
@@ -638,9 +638,15 @@ try {
   // UI_SET_LOADOUT), so the swap blend itself is on the frames: the Hammer goes down, the Bulwark (the
   // longest draw) comes up. Judged by time (tools/swapVerdict.mjs), so any frame rate gives one verdict.
   await dieAndRespawn();
-  // The screencast and the frame recorder start at once: a pre-emit sleep (waitMs(900) = 2.7 s at
-  // --slow 3) plus the baseline frames at a software frame rate ate the 5 s spawn swap window, so the
-  // re-equip was emitted after it closed and recorded for the next spawn instead.
+  // The window refresh runs first, with no recorder on: the client's own countdown to zero (a message
+  // sent while its `until` is still ahead collapses to the lag, client/src/game/spawnSwap.js:41 —
+  // server/spawnSwap.js is the server's own opener), then a fresh window from the server as
+  // openBoardInWindow does, and the client's message. The screencast and the frame recorder start only
+  // here: started at the spawn they ran through this ~5 s wait, the recorder's cap filled with the
+  // wait's hammer-at-rest frames, and the clip held them as the blend.
+  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() <= 0, SPAWN_SWAP_MS + waitMs(1500)).catch(() => {});
+  openSwap(match, human);
+  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(3000)).catch(() => {});
   clip = [];
   await page.bringToFront();
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
@@ -662,22 +668,18 @@ try {
       }
       const s = window.__unkneel.ctx.game.getLocalState();
       M.push([Math.round(performance.now() - t0), vm.visible ? shown : '', +y.toFixed(3), s ? s.weapons[s.slot] || '' : '', s ? +s.switchTimer.toFixed(4) : 0]);
-      if (M.length < 400) requestAnimationFrame(tick);
+      // 2000 tuples is a few hundred KB: no cap this recorder can reach inside one window.
+      if (M.length < 2000) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
   // Two drawn frames at rest before the re-equip and two of the new gun after it: the verdict reads its
-  // rest height from the last old-gun frame before the re-equip lands, and the spawn's own draw (0.36 s
-  // at 5 ticks a frame) has to clear first.
+  // rest height from the last old-gun frame before the re-equip lands. The spawn is long past (the window
+  // refresh above waited it out), so the hammer is already at rest: two frames, not the 0.36 s draw.
   await waitPage(() => window.__mz.filter((f) => f[1] === 'hammer' && !(f[4] > 0)).length >= 2, BLEND_MS).catch(() => {});
-  // The spawn's window can have run out while those frames drew (one software frame can cost a second):
-  // let the client's own countdown reach zero (a message sent while its `until` is still ahead collapses
-  // to the lag, spawnSwap.js:41), open a fresh window from the server as openBoardInWindow does, wait for
-  // the client's message, assert the server window, then emit: no frame wait sits between the open and
-  // the emit, so the round trip lands far inside the 5 s window at any frame rate.
-  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() <= 0, SPAWN_SWAP_MS + waitMs(1500)).catch(() => {});
-  openSwap(match, human);
-  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(3000)).catch(() => {});
+  // The window is 5 s from openSwap: the client's message (~1 frame), the two rest frames (~2 s at a
+  // software 1 fps) and the emit's round trip sit inside it. A stall past what is left still closes the
+  // window, and the assert below fails loudly rather than passing quietly on the next spawn.
   const leftAtEmit = swapLeftMs();
   const openAtEmit = swapOpen(match, human);
   check('the swap window is open at the re-equip', openAtEmit && leftAtEmit > 0, {
@@ -693,7 +695,7 @@ try {
   }, waitMs(3000)).catch(() => false);
   st = await page$.state();
   check('the re-equip landed inside the window: the server and the prediction hold the Bulwark', !!serverBulwark && !!pageBulwark, {
-    swapLeft: swapLeftMs(), swapOpen: swapOpen(match, human), swapUntil: human.swapUntil, serverTime: match.time,
+    swapLeft: leftAtEmit, swapOpen: openAtEmit, swapUntil: human.swapUntil, serverTime: match.time,
     panel: st.panel, weapons: { server: [...human.state.weapons], page: st.weapons }, swap: st.swap,
   });
   if (serverBulwark && pageBulwark) await waitPage(() => window.__mz.filter((f) => f[3] === 'bulwark').length >= 2, BLEND_MS).catch(() => {});
