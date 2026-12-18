@@ -226,7 +226,22 @@ async function recorder() {
   };
 }
 
-const shot = async (name) => SHOTS && page.screenshot({ path: resolve(SHOTS, `${tag}-${name}.png`) });
+// A software WebGL runner can spend seconds on one frame; a GPU keeps Playwright's 30 s. --slow scales the software
+// budget only (ci.yml: --slow 3), as onboarding-check and the sibling checks do.
+const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
+const shotErrors = [];
+// Evidence only: every check reads the page's own state, never the PNG, so a failed still is recorded and the walk
+// carries on.
+const shot = async (name) => {
+  if (!SHOTS) return;
+  try {
+    await page.screenshot({ path: resolve(SHOTS, `${tag}-${name}.png`), timeout: SHOT_TIMEOUT });
+  } catch (e) {
+    const why = String(e?.message || e).split('\n')[0];
+    shotErrors.push(`${name}: ${why}`);
+    console.log(`INFO screenshot ${name}: ${why}`);
+  }
+};
 const appState = () => page.evaluate(() => window.__unkneel?.ctx?.app?.getState?.());
 const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel?.ctx?.app?.getState?.()), list, { timeout, polling: 100 });
 const text = (sel) => page.evaluate((s) => document.querySelector(s)?.textContent || '', sel);
@@ -450,7 +465,7 @@ try {
       process.exitCode = 2;
     }
   }
-  await shot('failure').catch(() => {});
+  await shot('failure');
 } finally {
   const film = rec ? await rec.stop().catch((e) => `(video failed: ${e.message})`) : '';
   if (film) console.log(`video: ${film}`);
@@ -460,5 +475,6 @@ try {
   rmSync(data, { recursive: true, force: true });
 }
 const failed = results.filter((r) => !r).length;
-console.log(`${results.length - failed}/${results.length} checks passed`);
+const shotNote = shotErrors.length ? `, ${shotErrors.length} screenshot(s) failed (${shotErrors.slice(0, 3).join(' | ').slice(0, 300)})` : '';
+console.log(`${results.length - failed}/${results.length} checks passed${shotNote}`);
 process.exit(process.exitCode || (failed ? 1 : 0));
