@@ -39,7 +39,7 @@ const CG = PORTAL === 'crazygames';
 const ACCOUNTS = !process.argv.includes('--no-accounts');
 const NAME = `${TAG}-${W}x${H}${CG ? '-cg' : ''}${ACCOUNTS ? '' : '-quick'}`;
 const executablePath = flag(process.argv, 'chrome', chromePath());
-/** A slow machine (software WebGL on a runner): the guide wait and the sample sleeps, times this. */
+/** A slow machine (software WebGL on a runner): the state waits and the sample sleeps, times this (the guide prompt wait is fixed: see PROMPT_MS). */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
 const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
@@ -122,8 +122,8 @@ const browser = await chromium.launch({
   args: ['--mute-audio', ...glArgs(), `--window-size=${W + 40},${H + 160}`],
 });
 // Software WebGL (a GPU-less CI runner draws through SwiftShader): frames cost seconds, so the state
-// waits, the guide's wait and the sleeps that feed the strict clipped samples scale there only (GPU
-// unchanged). MOVE shows
+// waits and the sleeps that feed the strict clipped samples scale there only (GPU unchanged); the
+// guide prompt wait stays fixed at 110 s, kick-capped (see PROMPT_MS). MOVE shows
 // after the controls card's CONTROLS_LIVE_MS of live play — wall clock since the controlsCard fix
 // (8b021b37), so ~7 s in even at 0.5 FPS. This tool sends no input while it waits (one waitForFunction:
 // no keepAlive, no early abort, unlike onboarding-check), so the server's 120 s idle kick
