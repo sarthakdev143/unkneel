@@ -3,7 +3,7 @@
 // (never the repo's data/), so challenges, the XP bar and the level emblem are real. Matches are ended
 // from here, through the server object this script owns (as tools/match-flow-check.mjs does).
 //   npx vite build && node tools/screens-v4-check.mjs [--port 3191] [--input mouse|keys|pad] [--headed]
-//     [--video <dir>] [--shots <dir>] [--chrome <chrome.exe>]   (--video needs ffmpeg: FFMPEG= or the PATH)
+//     [--video <dir>] [--shots <dir>] [--chrome <chrome.exe>] [--slow N]   (--video needs ffmpeg: FFMPEG= or the PATH)
 // The walk: first visit -> Home; open Challenges; open Profile; PLAY -> a match (and, headed, the pointer
 // taken; the pause menu's RESUME takes it back in one input); the match ends -> read the Debrief;
 // PLAY AGAIN -> the next match; it ends -> MAIN MENU -> Home. Every press is counted (the click
@@ -31,6 +31,12 @@ const VIDEO = flag(process.argv, 'video', '');
 const SHOTS = flag(process.argv, 'shots', '');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const executablePath = flag(process.argv, 'chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+// A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame: the frame-spanning page
+// waits and the capture timeout scale there only (--slow, 3 by default on software; a GPU is unchanged).
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
 
 const results = [];
 const budgets = {};
@@ -38,6 +44,7 @@ const check = (name, ok, detail = '') => {
   results.push(ok);
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 };
+/** Wall-clock dwell or poll cadence (raw, not a frame-spanning budget). */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 for (const dir of [VIDEO, SHOTS]) if (dir) mkdirSync(dir, { recursive: true });
 
@@ -51,6 +58,8 @@ const browser = await chromium.launch({
 });
 const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
 const page = await context.newPage();
+// Playwright's 30 s action timeout is a GPU figure: a software page answers late.
+page.setDefaultTimeout(waitMs(30000));
 
 /**
  * --video: the page's own frames (CDP screencast) to disk, encoded at the end by the system's ffmpeg
@@ -113,8 +122,16 @@ await page.addInitScript(() => {
 });
 
 const state = () => page.evaluate(() => window.__unkneel?.ctx?.app?.getState?.());
-const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel?.ctx?.app?.getState?.()), list, { timeout, polling: 100 });
-const shot = async (name) => SHOTS && page.screenshot({ path: resolve(SHOTS, `${name}.png`) });
+const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel?.ctx?.app?.getState?.()), list, { timeout: waitMs(timeout), polling: 100 });
+// Evidence stills only: a PNG is never read back, so a capture that times out is reported, not fatal.
+const shot = async (name) => {
+  if (!SHOTS) return;
+  try {
+    await page.screenshot({ path: resolve(SHOTS, `${name}.png`), timeout: SHOT_TIMEOUT });
+  } catch (err) {
+    console.log(`shot ${name}: missed (${err.message})`);
+  }
+};
 const focusedId = () => page.evaluate(() => document.activeElement?.dataset?.id || document.activeElement?.className || '');
 const locked = () => page.evaluate(() => document.pointerLockElement === document.querySelector('canvas#gl'));
 /** Visible solid fills on the screen: the one next action. */
@@ -157,14 +174,14 @@ try {
   // ----------------------------------------------------------------- boot ---
   const t0 = Date.now();
   mark('boot');
-  await page.goto(`http://127.0.0.1:${PORT}/?quality=low&mute=1`);
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
+  await page.goto(`http://127.0.0.1:${PORT}/?quality=low&mute=1`, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(180000) });
   check('first visit: the boot lands on Home', true, `${Date.now() - t0} ms to Home`);
-  await page.waitForFunction(() => !document.getElementById('boot-splash'), null, { timeout: 5000 });
+  await page.waitForFunction(() => !document.getElementById('boot-splash'), null, { timeout: waitMs(5000) });
   check('the splash is gone once it lands (no black flash, no stage words)', true);
   mark('home');
-  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]').disabled, null, { timeout: 60000 });
-  await page.waitForFunction(() => window.__unkneel.ctx.game?.getProfile?.(), null, { timeout: 20000 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]').disabled, null, { timeout: waitMs(60000) });
+  await page.waitForFunction(() => window.__unkneel.ctx.game?.getProfile?.(), null, { timeout: waitMs(20000) }).catch(() => {});
   await sleep(800);
   await shot('home');
   const home = await page.evaluate(() => ({
@@ -179,18 +196,18 @@ try {
 
   // -------------------------------------------------------- challenges ---
   budgets.challenges = await press('[data-id="challenges"]');
-  await page.waitForSelector('.sh-modal--challenges .sh-chl__row', { timeout: 5000 });
+  await page.waitForSelector('.sh-modal--challenges .sh-chl__row', { timeout: waitMs(5000) });
   check('Challenges: today\'s, in one press', budgets.challenges === 1);
   await shot('challenges');
   await back('.sh-modal--challenges .sh-dialog__close');
-  await page.waitForFunction(() => !document.querySelector('.sh-modal--challenges'), null, { timeout: 5000 });
+  await page.waitForFunction(() => !document.querySelector('.sh-modal--challenges'), null, { timeout: waitMs(5000) });
   // ------------------------------------------------------------ profile ---
   await press('[data-id="profile"]');
-  await page.waitForSelector('.sh-prof__col', { timeout: 5000 });
+  await page.waitForSelector('.sh-prof__col', { timeout: waitMs(5000) });
   check('Profile: the chip opens it', true);
   await shot('profile');
   await back('.sh-v3__foot');
-  await page.waitForFunction(() => !document.querySelector('.sh-prof__col'), null, { timeout: 5000 });
+  await page.waitForFunction(() => !document.querySelector('.sh-prof__col'), null, { timeout: waitMs(5000) });
   await sleep(300);
 
   // --------------------------------------------------------------- PLAY ---
@@ -238,7 +255,7 @@ try {
     let extra = 0;
     if (!inControl) {
       // The load outlived the press's activation: the one click on the match.
-      await page.waitForFunction((live) => window.__unkneel.ctx.game.getPhase?.() === live, PHASE.LIVE, { timeout: 30000 }).catch(() => {});
+      await page.waitForFunction((live) => window.__unkneel.ctx.game.getPhase?.() === live, PHASE.LIVE, { timeout: waitMs(30000) }).catch(() => {});
       await page.mouse.click(683, 420);
       extra = 1;
       await sleep(500);
@@ -249,7 +266,7 @@ try {
     // Pause, and RESUME in one input.
     mark('pause-resume');
     await page.evaluate(() => document.exitPointerLock());
-    await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel?.() === 'pause', null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__unkneel.ctx.shell.getPanel?.() === 'pause', null, { timeout: waitMs(5000) });
     await shot('pause');
     // On film the pause is held long enough to be seen (the press itself is the same one).
     if (VIDEO) await sleep(1500);
