@@ -56,7 +56,11 @@ npm run dev               # Vite dev + server
   child is interrupted as soon as it is harvested — ghosts are quota-lifetime debt under the free
   tier). Count them from the session store (`session_v2` in the OpenCode DB: children of
   this session with `time_busy` set and no `idle_outcome`), never from UI pane counts — ghost
-  panes are interrupted history, not workers. When a lane reports done: review + commit its slice,
+  panes are interrupted history, not workers. Count with **no row limit and no recency filter**
+  (a `LIMIT 60` / age-filtered count silently drops older still-running lanes and undercounts —
+  this is how the count decayed to 2 unnoticed). An automation (`Baseline agents check (10)`,
+  every 10 minutes) re-counts, clears ghosts and tops back up to 10 in the main session. When a
+  lane reports done: review + commit its slice,
   interrupt that session, and **launch a replacement the same turn** so the count holds. Never let
   the army silently decay to zero between user messages; check the count at the start of every
   turn that follows a completion.
