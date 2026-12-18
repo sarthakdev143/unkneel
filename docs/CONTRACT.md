@@ -2150,7 +2150,7 @@ endpoint with the account left out (`/accounts/…/…`).
   per 3 s, `voice` ≤ 100/s (`VOICE_LIMIT` in `server/connection.js`: ICE trickle is many small
   frames in a mesh's first second, so its class sits above `other` yet stays bounded),
   `contextPing` one per 2 s with a burst of 2 (the token bucket `PING_LIMIT` in
-  `server/connection.js`: `rate` 1 per `windowMs` 2000, `burst` 2), everything else ≤ 20/s. Protocol ping frames a peer sends itself, and pongs answering pings the server never issued, count in the same `control` window (pongs for issued pings are answers, not control frames, 6.1). `input` is a token bucket (`INPUT_LIMIT` in `server/connection.js`:
+  `server/connection.js`: `rate` 1 per `windowMs` 2000, `burst` 2), everything else ≤ 20/s. `input` is a token bucket (`INPUT_LIMIT` in `server/connection.js`:
   `rate` 120 per `windowMs` 1000, `burst` = `TICK_RATE` × 12 s), the others sliding windows. Why the
   burst: a client sends one input message per frame that stepped, at most `TICK_RATE` (60) a second
   at any refresh rate, and keeps sending through a stall of the link (the tunnel, the host's Wi-Fi)
@@ -2165,7 +2165,7 @@ endpoint with the account left out (`/accounts/…/…`).
   bigger burst. A burst costs only the decoding of its frames: its simulation is bounded by the cmd
   queue and the step credit (6.3) like any other input. Excess messages are dropped with
   `error {code:'RATE_LIMIT'}` (a refused input message's cmds are lost, so the next one is a
-  sequence gap too); 5 violations within 10 s close the socket (code 4008). A peer's own WebSocket ping frames and unsolicited pongs (a pong answering no ping the server sent, 6.1) count in the same `control` class ([20, 1000] in `server/limits.js`): each one is a violation, so five within 10 s close the socket with 4008 like any other flood. A sequence gap in
+  sequence gap too); 5 violations within 10 s close the socket (code 4008). A peer's own WebSocket ping frames and unsolicited pongs (pongs answering pings the server sent are answers, not control frames, 6.1) count in the same `control` class (`[20, 1000]` in `server/connection.js`): inside that window they are not violations (proxies send ping keep-alives); the 21st control frame within 1 s is the first violation, and five such violations within 10 s close the socket with 4008 like any other flood. A sequence gap in
   `input` (4.5) counts as one violation. A counted address opens at most 60 new sockets a minute
   (`CONNECTS_PER_ADDRESS` in `server/gatewayConstants.js`, shared with the Durable Object host, 6.7): the upgrade is refused with HTTP 429 beyond
   that.
