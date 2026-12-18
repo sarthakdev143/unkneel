@@ -9128,7 +9128,7 @@ second frame; and not before every contact sheet the preview opened is complete)
   an uncaught page error. Software WebGL: 1–5 fps, never judge performance. It also renders
   `file://` URLs, which is how an SVG plan (recipe P) becomes a PNG you can look at.
 - `tools/aimfeel-capture.mjs` (owner `netplay`) — `node tools/aimfeel-capture.mjs [--port=3137] [--out=dir]
-  [--measure=N]`: headed Chrome on its own in-process server (never 3000), a bot match on the test range
+  [--measure=N] [--slow=N]`: headed Chrome on its own in-process server (never 3000), a bot match on the test range
   driven through `input.setOverride`: the Longbow scoped in, one round, out, and a KR-7 10-round burst
   on the sights and from the hip, in Classic then Steady (the setting changed in the match, as Settings does; 7.6 Aim feel). Logs the drawn camera
   and the scope HUD every frame, records a DevTools screencast and writes an MP4 a clip, A|B side
