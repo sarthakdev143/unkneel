@@ -53,7 +53,7 @@ const label = arg('label', 'after');
 mkdirSync(out, { recursive: true });
 // Software WebGL on a CI runner spends seconds on a frame; a GPU keeps these figures. The tool is
 // owner-run and parses no --slow, so scaling keys on UNKNEEL_GL directly (a GPU is unchanged), as
-// settings-nav-check and ux-audit do.
+// reload-check does.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const waitMs = (ms) => (SOFTWARE ? ms * 3 : ms);
 const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;

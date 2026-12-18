@@ -11,10 +11,11 @@
 //                       [--shots=N --interval=ms]   (out.png -> out-0.png, out-1.png ...)
 //                       [--keys="KeyW,Space"]       (hold keys during capture)
 //                       [--click]                    (click page centre first; user-gesture for audio/pointer-lock)
+//                       [--slow N]                  (scales the default --wait/--timeout on software WebGL)
 //
 // Prints every console message / page error / failed request to stdout, then
 // "SHOT <path>" per screenshot. Exit code 1 if the page threw an uncaught error.
-import { parseFlags } from './lib/argv.mjs';
+import { parseFlags, flag } from './lib/argv.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
@@ -22,7 +23,8 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 const args = process.argv.slice(2);
-const positional = args.filter((a) => !a.startsWith('--'));
+// A space-form --slow consumes its value token, which is not a positional.
+const positional = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--slow');
 const flags = parseFlags(args);
 const [url, outArg] = positional;
 if (!url || !outArg) {
@@ -33,8 +35,15 @@ const out = resolve(outArg);
 mkdirSync(dirname(out), { recursive: true });
 const width = Number(flags.width || 1280);
 const height = Number(flags.height || 720);
-const wait = Number(flags.wait || 2500);
-const timeout = Number(flags.timeout || 60000);
+// Software WebGL (a GPU-less runner) spends seconds on a frame; a GPU keeps these figures.
+// --slow N (space or = form) scales the default --wait/--timeout on software only; an explicit
+// --wait or --timeout always wins as written. --interval is a capture cadence and stays raw.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const given = (name) => args.some((a) => a === `--${name}` || a.startsWith(`--${name}=`));
+const scaled = (ms) => (SOFTWARE ? ms * SLOW : ms);
+const wait = given('wait') ? Number(flags.wait || 2500) : scaled(2500);
+const timeout = given('timeout') ? Number(flags.timeout || 60000) : scaled(60000);
 const shots = Number(flags.shots || 1);
 const interval = Number(flags.interval || 1000);
 
