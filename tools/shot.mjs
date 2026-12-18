@@ -12,7 +12,7 @@
 //                       [--shots=N --interval=ms]   (out.png -> out-0.png, out-1.png ...)
 //                       [--keys="KeyW,Space"]       (hold keys during capture)
 //                       [--click]                    (click page centre first; user-gesture for audio/pointer-lock)
-//                       [--slow N]                  (scales the default --wait/--timeout on software WebGL)
+//                       [--slow N|--slow=N]         (scales the default --wait/--timeout on software WebGL)
 //
 // Prints every console message / page error / failed request to stdout, then
 // "SHOT <path>" per screenshot. Exit code 1 if the page threw an uncaught error.
@@ -29,7 +29,7 @@ const positional = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== 
 const flags = parseFlags(args);
 const [url, outArg] = positional;
 if (!url || !outArg) {
-  console.error('usage: node tools/shot.mjs <url> <out.png> [--wait=ms] [--eval=js] [--waitFor=js] [--shots=N --interval=ms]');
+  console.error('usage: node tools/shot.mjs <url> <out.png> [--wait=ms] [--eval=js] [--waitFor=js] [--shots=N --interval=ms] [--slow N|--slow=N]');
   process.exit(2);
 }
 const out = resolve(outArg);
