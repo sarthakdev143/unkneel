@@ -4,11 +4,10 @@
 
 /** @typedef {import('./types.js').Vec3Like} Vec3Like */
 
-export const PI = Math.PI;
+const PI = Math.PI;
 export const TAU = Math.PI * 2;
 export const DEG2RAD = Math.PI / 180;
 export const RAD2DEG = 180 / Math.PI;
-export const EPS = 1e-6;
 
 // ------------------------------------------------------------- scalars ----
 export function clamp(v, lo, hi) {
@@ -21,12 +20,8 @@ export function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 /** Inverse lerp, unclamped. Returns 0 when a === b. */
-export function invLerp(a, b, v) {
+function invLerp(a, b, v) {
   return a === b ? 0 : (v - a) / (b - a);
-}
-/** Map v from [a, b] to [c, d], clamped. */
-export function remap(v, a, b, c, d) {
-  return lerp(c, d, clamp01(invLerp(a, b, v)));
 }
 export function smoothstep(a, b, v) {
   const t = clamp01(invLerp(a, b, v));
@@ -43,9 +38,6 @@ export function damp(current, target, lambda, dt) {
 export function approach(current, target, maxDelta) {
   if (current < target) return Math.min(current + maxDelta, target);
   return Math.max(current - maxDelta, target);
-}
-export function sign(v) {
-  return v > 0 ? 1 : v < 0 ? -1 : 0;
 }
 /** Exact powers of ten for roundTo (no engine-dependent pow). */
 const POW10 = Object.freeze([1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12]);
@@ -169,9 +161,6 @@ export function lerpAngle(a, b, t) {
 export function dampAngle(current, target, lambda, dt) {
   return current + angleDiff(current, target) * (1 - Math.exp(-lambda * dt));
 }
-export function deg(d) {
-  return d * DEG2RAD;
-}
 
 /**
  * Unit forward vector for the game's yaw/pitch convention:
@@ -222,41 +211,10 @@ export function pitchFromDir(dx, dy, dz) {
 export function v3(x = 0, y = 0, z = 0) {
   return { x, y, z };
 }
-export function v3set(out, x, y, z) {
+function v3set(out, x, y, z) {
   out.x = x;
   out.y = y;
   out.z = z;
-  return out;
-}
-export function v3copy(out, a) {
-  out.x = a.x;
-  out.y = a.y;
-  out.z = a.z;
-  return out;
-}
-export function v3add(out, a, b) {
-  out.x = a.x + b.x;
-  out.y = a.y + b.y;
-  out.z = a.z + b.z;
-  return out;
-}
-export function v3sub(out, a, b) {
-  out.x = a.x - b.x;
-  out.y = a.y - b.y;
-  out.z = a.z - b.z;
-  return out;
-}
-export function v3scale(out, a, s) {
-  out.x = a.x * s;
-  out.y = a.y * s;
-  out.z = a.z * s;
-  return out;
-}
-/** out = a + b * s */
-export function v3addScaled(out, a, b, s) {
-  out.x = a.x + b.x * s;
-  out.y = a.y + b.y * s;
-  out.z = a.z + b.z * s;
   return out;
 }
 export function v3dot(a, b) {
@@ -271,20 +229,8 @@ export function v3cross(out, a, b) {
   out.z = z;
   return out;
 }
-export function v3lenSq(a) {
-  return a.x * a.x + a.y * a.y + a.z * a.z;
-}
 export function v3len(a) {
   return Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
-}
-export function v3distSq(a, b) {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  const dz = a.z - b.z;
-  return dx * dx + dy * dy + dz * dz;
-}
-export function v3dist(a, b) {
-  return Math.sqrt(v3distSq(a, b));
 }
 /** Normalise in place into `out`; a zero vector becomes (0, 0, 0). */
 export function v3normalize(out, a) {
@@ -296,14 +242,8 @@ export function v3normalize(out, a) {
   out.z = a.z * s;
   return out;
 }
-export function v3lerp(out, a, b, t) {
-  out.x = a.x + (b.x - a.x) * t;
-  out.y = a.y + (b.y - a.y) * t;
-  out.z = a.z + (b.z - a.z) * t;
-  return out;
-}
 /** Distance between two points given as scalars. */
-export function dist3(ax, ay, az, bx, by, bz) {
+function dist3(ax, ay, az, bx, by, bz) {
   const dx = ax - bx;
   const dy = ay - by;
   const dz = az - bz;
@@ -370,16 +310,4 @@ export function hashString(s) {
     h = Math.imul(h, 0x01000193);
   }
   return h >>> 0;
-}
-/** @param {() => number} rng */
-export function randRange(rng, lo, hi) {
-  return lo + (hi - lo) * rng();
-}
-/** @param {() => number} rng @returns {number} integer in [lo, hi] inclusive */
-export function randInt(rng, lo, hi) {
-  return lo + Math.floor(rng() * (hi - lo + 1));
-}
-/** @template T @param {() => number} rng @param {T[]} list @returns {T} */
-export function randPick(rng, list) {
-  return list[Math.floor(rng() * list.length)];
 }
