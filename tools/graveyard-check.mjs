@@ -38,6 +38,7 @@ import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { flag } from './lib/argv.mjs';
 import { HEALTH_MAX, PHASE } from '../shared/constants.js';
+import { EV } from '../shared/events.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(flag(process.argv, 'port', 3189));
@@ -232,8 +233,59 @@ async function openClient(tag, url) {
     if (!consoleErrors.includes(text)) { consoleErrors.push(text); console.log(`INFO ${text}`); }
   });
   await page.goto(url, { waitUntil: 'load', timeout: waitMs(120000) });
+  await watchLoadFailures(page);
   return { tag, context, page };
 }
+
+/**
+ * Record the page's own LOAD_FAILED from the app's event bus before the player acts: the overlay does not
+ * carry its detail. Installed before A's PLAY and B's join, so a failed load is never missed.
+ */
+async function watchLoadFailures(page) {
+  await page.waitForFunction(() => !!window.__unkneel?.ctx?.events?.on, null, { timeout: waitMs(60000), polling: 100 });
+  await page.evaluate((name) => {
+    window.__graveLoadFailed = null;
+    window.__unkneel.ctx.events.on(name, (p) => {
+      if (p?.code === 'LOAD_FAILED') window.__graveLoadFailed = { detail: String(p.detail ?? ''), message: String(p.message ?? '') };
+    });
+  }, EV.NET_ERROR);
+}
+
+/**
+ * The settle predicate both live waits use. A wait ends on 'live', or on a FINAL disconnect: LOAD_FAILED
+ * (recorded by watchLoadFailures) leaves the app 'disconnected' with the socket still open - net open,
+ * held false, no retry (app.js NET_ERROR -> disconnect(false)). A held drop is recoverable, not final: the
+ * seat is held, net is closed and retrying, and the rebind returns through loading -> MATCH_INCOMING ->
+ * live (60f14e90), so it never settles here. VERSION's final close leaves the socket closed with no retry,
+ * which this cannot tell from a retry in backoff: it is left to the budget's timeout, and the failure
+ * detail prints the overlay.
+ */
+const SETTLED = () => {
+  const ctx = window.__unkneel?.ctx;
+  const app = ctx?.app?.getState?.();
+  if (app === 'live') return true;
+  return app === 'disconnected' && ctx?.net?.getStatus?.() === 'open' && !!window.__graveLoadFailed;
+};
+
+/** The last match-load error the app itself reported (the errors array also carries other sources, so
+ * `.at(-1)` is not it): its source names which load bound gave up. */
+const FAIL_DETAIL = () => {
+  const errors = window.__unkneel?.errors || [];
+  let loadMatch = null;
+  for (let i = errors.length - 1; i >= 0; i--) {
+    if (String(errors[i]?.source || '').startsWith('loadMatch.')) { loadMatch = errors[i]; break; }
+  }
+  return {
+    kicker: document.querySelector('.sh-lost .sh-kicker')?.textContent?.trim() || '',
+    title: document.querySelector('.sh-lost .bl-title')?.textContent?.trim() || '',
+    loadDetail: window.__graveLoadFailed?.detail || '',
+    loadMatch: loadMatch ? `${loadMatch.source}: ${loadMatch.message || ''}` : '',
+  };
+};
+const readFail = (client) => client.page.evaluate(FAIL_DETAIL).catch(() => null);
+const fmtFail = (o) => !o
+  ? 'unreadable'
+  : `"${o.kicker}" / "${o.title}" (LOAD_FAILED detail ${o.loadDetail || '-'}, ${o.loadMatch || 'no loadMatch error'})`;
 
 /** The Quick Play Graveyard room this server just opened (ours: the only zombies room). */
 async function waitZombieRoom(ms) {
@@ -336,16 +388,16 @@ async function main() {
   await B.page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000, polling: 250 });
 
   // ---- host live ----
-  const aLive = await A.page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: A_LIVE_MS, polling: 250 })
+  const aSettled = await A.page.waitForFunction(SETTLED, null, { timeout: A_LIVE_MS, polling: 250 })
     .then(() => true, () => false);
-  if (!aLive) {
-    const sa = await read(A);
+  const sa = await read(A);
+  if (!aSettled || sa.app !== 'live') {
+    const overlay = await readFail(A);
     await shot(A, 'fail-a-never-live');
     check('A: Quick Play Graveyard reaches a live match', false,
-      `app ${sa.app}, match ${JSON.stringify(sa.match)}, loaded map ${sa.loadedMap}, room ${sa.room}, server humans ${JSON.stringify(serverProbe(room)?.humans)}`);
+      `app ${sa.app}, net ${sa.net}, match ${JSON.stringify(sa.match)}, loaded map ${sa.loadedMap}, room ${sa.room}; overlay ${fmtFail(overlay)}; server humans ${JSON.stringify(serverProbe(room)?.humans)}`);
     return;
   }
-  const sa = await read(A);
   const sp1 = serverProbe(room);
   check('A: client state is a live zombies match on mapId graveyard',
     sa.app === 'live' && sa.match?.mode === 'zombies' && sa.match?.mapId === 'graveyard' && sa.loadedMap === 'graveyard',
@@ -359,24 +411,17 @@ async function main() {
   await B.page.waitForSelector('.sh-modal--room .sh-room__code', { timeout: 15000 });
   await B.page.fill('.sh-modal--room .sh-room__code', room.code);
   await B.page.click('.sh-modal--room [data-id="join"]');
-  // Fail fast at the disconnect overlay (LOAD_FAILED, a lost socket): it never turns live, and the
-  // 120 s budget x --slow would only be burnt.
-  const bSettled = await B.page.waitForFunction(
-    () => ['live', 'disconnected'].includes(window.__unkneel?.ctx?.app?.getState?.()),
-    null, { timeout: B_LIVE_MS, polling: 250 },
-  ).then(() => true, () => false);
+  // Fail fast at the disconnect overlay: see SETTLED for what settles as final and what is a recoverable drop.
+  const bSettled = await B.page.waitForFunction(SETTLED, null, { timeout: B_LIVE_MS, polling: 250 })
+    .then(() => true, () => false);
   const sb = await read(B);
   if (!bSettled || sb.app !== 'live') {
     const spb = serverProbe(room);
-    const overlay = await B.page.evaluate(() => ({
-      kicker: document.querySelector('.sh-lost .sh-kicker')?.textContent?.trim() || '',
-      title: document.querySelector('.sh-lost .bl-title')?.textContent?.trim() || '',
-      error: window.__unkneel?.ctx?.debug?.errors?.at?.(-1)?.source || '',
-    })).catch(() => null);
+    const overlay = await readFail(B);
     await shot(B, 'fail-b-never-live');
     await shot(A, 'fail-b-never-live-a');
     check('B: joins the host\'s room by its code and reaches a live match', false,
-      `B app ${sb.app}, room ${sb.room}, net ${sb.net}; overlay ${overlay ? `"${overlay.kicker}" / "${overlay.title}" (${overlay.error || 'no error'})` : 'unreadable'}; ` +
+      `B app ${sb.app}, room ${sb.room}, net ${sb.net}; overlay ${fmtFail(overlay)}; ` +
       `server humans ${JSON.stringify(spb?.humans)}, horde active ${spb?.active}`);
     return;
   }
