@@ -358,6 +358,26 @@ test('sheet: hairlines and one brass tick; motion by opacity and transform only;
   assert.doesNotMatch(panels, /\.sh-settings__|\.sh-keys__|\.sh-keys\b/);
 });
 
+test('touch: the quiet lines, the licences, the foot and the Controls key lines keep a 44 px floor; the desktop heights stay', () => {
+  const sheet = css('client/src/ui/shell/gentle.css');
+  // While touch drives the shell (core/input writes <html data-input>), each tappable line reaches the
+  // shell's floor, whatever its dense desktop height.
+  const touchRules = [...sheet.matchAll(/:root\[data-input='touch'\]([^{]*)\{([^}]*)\}/g)];
+  for (const sel of ['.sh-gentle__item--quiet', '.sh-gentle__licences', '.sh-gentle__foot', '.sh-gentle__row--key .sh-gentle__line']) {
+    const rule = touchRules.find(([, sels, body]) => sels.includes(sel) && /min-height:\s*calc\(44 \* var\(--u\)\)/.test(body));
+    assert.ok(rule, `${sel}: a touch floor of 44 u`);
+  }
+  // The desktop heights are unchanged: a quiet line 36 u, a key line 40 u, and the foot and the
+  // licences a word on its line (their own padding and line height, no floor of their own).
+  const base = (sel) => sheet.match(new RegExp(`\\n\\${sel}\\s*\\{([^}]*)\\}`))[1];
+  assert.match(base('.sh-gentle__item--quiet'), /height:\s*calc\(36 \* var\(--u\)\)/);
+  assert.doesNotMatch(base('.sh-gentle__item--quiet'), /min-height/);
+  assert.match(base('.sh-gentle__row--key .sh-gentle__line'), /min-height:\s*calc\(40 \* var\(--u\)\)/);
+  assert.doesNotMatch(base('.sh-gentle__licences'), /min-height/);
+  const foot = [...sheet.matchAll(/\n\.sh-gentle__foot\s*\{([^}]*)\}/g)].map((m) => m[1]).find((body) => /bottom:/.test(body));
+  assert.doesNotMatch(foot, /min-height/);
+});
+
 test('settings and controls panels: gentle pages, no old dialog; Esc steps back in Settings and lets Controls close at the top', opts, async () => {
   const dom = installDom();
   try {

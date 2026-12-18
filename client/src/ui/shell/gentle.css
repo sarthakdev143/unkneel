@@ -1330,7 +1330,8 @@
 }
 /* Under about 560 px of height: a phone on its side (844 x 390 down to 568 x 320) and a portal's frame
    (CrazyGames' 907 x 510, firstrun-1): less air everywhere, but a target never shrinks under its floor:
-   a menu line and a row stay 44 u (a row is a button: the touch floor), a quiet line 36 u. The levels'
+   a menu line and a row stay 44 u (a row is a button: the touch floor), a quiet line 36 u (44 while
+   touch drives the shell: the floors below). The levels'
    own scroll (the Settings menu's, the rows' window in both panels) takes what no longer fits, and a
    label wraps rather than cutting the setting's name (the ellipsis stays on desktop only, where the
    tip under the window explains the selected line). */
@@ -1382,6 +1383,17 @@
   .sh-gentle__foot {
     bottom: calc(6 * var(--u));
   }
+}
+/* ------------------------------------------------------------ touch floors -- */
+/* A finger needs a 44 px target (the shell's floor, mobile.css). While touch drives the shell (core/input
+   writes <html data-input>), the quiet lines (Reset), the licences link, the foot and the Controls key
+   lines are never shorter than that. The dense desktop heights above stay as they are: this only raises
+   the floor, it never sets a height. */
+:root[data-input='touch'] .sh-gentle__item--quiet,
+:root[data-input='touch'] .sh-gentle__licences,
+:root[data-input='touch'] .sh-gentle__foot,
+:root[data-input='touch'] .sh-gentle__row--key .sh-gentle__line {
+  min-height: calc(44 * var(--u));
 }
 /* A finger has no Esc key: the foot keeps a Back it can tap, without the key cap. */
 :root[data-input='touch'] .sh-gentle__foot > b {
