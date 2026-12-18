@@ -13,7 +13,7 @@ import { COMPRESSIBLE_EXTENSIONS, COMPRESS_MAX_BYTES } from './static.js';
  * smaller files are compressed on the fly by the static server instead, at no measurable
  * cost for a few KiB. The serving threshold itself (COMPRESS_MIN_BYTES) is unchanged.
  */
-export const PRECOMPRESS_MIN_BYTES = 8192;
+const PRECOMPRESS_MIN_BYTES = 8192;
 
 const SKIP = new Set(['index.html', 'site.webmanifest']);
 

@@ -232,7 +232,7 @@ function trySpawn(match) {
   return true;
 }
 
-export function settleNuke(match) {
+function settleNuke(match) {
   const d = match.zombies;
   const horde = match.horde;
   if (!d || !horde || !d.nukeAt || match.time < d.nukeAt) return;

@@ -100,7 +100,7 @@ export function finishDowned(match, victim, attackerId, cause, headshot, sx, sy,
  * protection, the damage dealt before the drop forgotten, once per life from here.
  * @param {import('./match.js').Match} match @param {any} victim MatchPlayer @param {any} reviver MatchPlayer
  */
-export function revivePlayer(match, victim, reviver) {
+function revivePlayer(match, victim, reviver) {
   const sv = victim.survival;
   if (sv && sv.gunBId && sv.primaryBSave) {
     sv.sidearmSave = { id: victim.state.weapons[1], ammo: victim.state.ammo[1], reserve: victim.state.reserve[1] };

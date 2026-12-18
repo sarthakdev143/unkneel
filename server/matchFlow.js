@@ -19,13 +19,13 @@ export const IDLE_WARN_MS = 15000;
 /** Lead announcements are at least this far apart. */
 export const LEAD_ANNOUNCE_GAP_MS = 5000;
 /** NEAR_VICTORY fires at this fraction of the score limit. */
-export const NEAR_VICTORY_FRACTION = 0.9;
+const NEAR_VICTORY_FRACTION = 0.9;
 /**
  * The number the near-victory line waits for: the fraction of the limit, but never the limit itself -
  * a side one round short of winning the match is the one to be told (with the limit in rounds, 3 to 9,
  * ninety per cent of it rounds up to the limit and the line would never fire).
  */
-export function nearVictoryAt(limit) {
+function nearVictoryAt(limit) {
   return Math.max(1, Math.min(limit - 1, Math.ceil(limit * NEAR_VICTORY_FRACTION)));
 }
 /** A side left without opponents wins by forfeit after this long. */

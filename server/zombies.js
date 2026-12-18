@@ -62,12 +62,6 @@ export function createHorde(match) {
   };
 }
 
-export function actorById(horde, id) {
-  if (!horde || !id) return null;
-  for (const a of horde.actors) if (a.active && a.id === id) return a;
-  return null;
-}
-
 export function pushCue(horde, name, entity, by, x, y, z, value) {
   const code = ZOMBIE_CUES.indexOf(name);
   if (code < 0) return;

@@ -27,7 +27,7 @@ function samePerson(a, b) {
  * bots only never moves a challenge, so it does not tick either).
  * @param {import('../match.js').Match} match @param {any} p MatchPlayer
  */
-export function hasHumanCompany(match, p) {
+function hasHumanCompany(match, p) {
   const me = p.room.conn && p.room.conn.identity;
   const order = match.order;
   for (let i = 0; i < order.length; i++) {
@@ -42,7 +42,7 @@ export function hasHumanCompany(match, p) {
  * Does the match so far qualify as one with people (ruling A5)? Other humans were there for at
  * least half of this player's live time so far; before the first sample, whether one is there now.
  */
-export function qualifiesNow(match, p) {
+function qualifiesNow(match, p) {
   return p.liveMs > 0 ? p.companyMs * 2 >= p.liveMs : hasHumanCompany(match, p);
 }
 

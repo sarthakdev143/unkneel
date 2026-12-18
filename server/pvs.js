@@ -9,7 +9,7 @@ import { getEyePos } from '../shared/pose.js';
 // hearing (matchPlayers HEAR_WALK_STEP / HEAR_SPRINT_STEP); crouch steps queue no hearing.
 export const PVS_HEARING_WALK_M = 8;
 export const PVS_HEARING_SPRINT_M = 14;
-export const PVS_LINGER_MS = 180;
+const PVS_LINGER_MS = 180;
 const WALK_HEARING_SQ = PVS_HEARING_WALK_M * PVS_HEARING_WALK_M;
 const SPRINT_HEARING_SQ = PVS_HEARING_SPRINT_M * PVS_HEARING_SPRINT_M;
 // shared/sim/movement.js FOOTSTEP_MIN_SPEED: steps need more horizontal speed than this.

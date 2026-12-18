@@ -12,13 +12,13 @@ import { ERR, VOICE_PEER_CAP } from '../shared/constants.js';
  * these: 6 humans make 15 peer links, the most a laptop upstream should be asked for.
  * @param {Map<number, any>} players @param {number} team @returns {number}
  */
-export function teamHumanCount(players, team) {
+function teamHumanCount(players, team) {
   let n = 0;
   for (const p of players.values()) if (!p.isBot && p.team === team) n++;
   return n;
 }
 
-export function roomHumanCount(players) {
+function roomHumanCount(players) {
   let n = 0;
   for (const p of players.values()) if (!p.isBot) n++;
   return n;

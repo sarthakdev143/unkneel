@@ -197,7 +197,7 @@ function reviveRows(match, recipient) {
 }
 
 /** Refresh every ScoreRow's ping from its connection. */
-export function refreshPings(match) {
+function refreshPings(match) {
   for (const p of match.players.values()) p.score.ping = p.room.conn ? Math.round(p.room.conn.rtt) || 0 : 0;
 }
 
