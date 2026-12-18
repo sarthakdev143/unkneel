@@ -10,7 +10,8 @@
 //   npx vite build && node tools/progression-check.mjs [--port 3291] [--size 1280x720|907x510]
 //     [--shots <dir>] [--video <dir>] [--chrome <chrome.exe>] [--headed] [--slow 3]   (--video needs ffmpeg)
 // CHROME and UNKNEEL_GL=swiftshader (tools/lib/chrome.mjs) as on a CI runner; --slow multiplies the short waits, and
-// on software WebGL the three gates the frame cost quantizes (the pre-lane frame feed, the holds and the no-frame stall).
+// on software WebGL the three gates the frame cost quantizes (the pre-lane frame feed, the holds, whose window is
+// that feed's measured frame period, and the no-frame stall).
 // --preview <clip.mp4>: the owner's preview instead of the film: the kill that levels up with the stamp in and
 // out, cut to the Debrief (XP fill, LEVEL UP, the reveal, EQUIP to Equipped), at the page's real frame timing,
 // with the sounds the engine started mixed in at their moments (tools/lib/previewClip.mjs).
@@ -51,9 +52,14 @@ const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
 // Software WebGL (a GPU-less runner): tools/lib/chrome.mjs's glArgs() then draws through SwiftShader, whose frames
 // cost seconds (ci.yml: --slow 3 for it). The same test glArgs() makes, not glChosen(): only SwiftShader is slow.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-// A hold is read off the page's frame clock at the frame that saw the class change, so it is quantized to that
-// frame: ±200 ms at 60 fps, but a software frame is most of a second, so the window grows with --slow (±600 ms at 3).
-const HELD_MS = SOFTWARE ? 200 * SLOW : 200;
+// A hold is read off the page's frame clock (debug.frame.now) at the frame that saw the class change, so both its
+// ends are quantized to that frame: ±200 ms at 60 fps, but a software frame is most of a second, so on software the
+// window is the --slow margin plus one measured frame period per end (frameRate below sets it; ±600 was thinner
+// than one period). This is the floor it starts from, and the whole window on a GPU (200, as it always was).
+let HELD_MS = SOFTWARE ? 200 * SLOW : 200;
+// The widest a software window may grow: 200*SLOW + 2p overruns it only when p > ~950 ms (a frame that costly is
+// the STALL_MS case), and a window wider than this would pass a beat whose neighbour's hold it also covers.
+const HELD_CAP_MS = 2500;
 // The longest gap between frames that is still a run and not a starved one: a software frame is already ~700 ms.
 const STALL_MS = SOFTWARE ? 700 * SLOW : 700;
 // The pre-lane feed sample (see frameRate below): on software it is the stall window, so the sample can hold the
@@ -295,14 +301,20 @@ try {
   // (b - a) / ms is the share of the window frame timestamps spanned, not a frame count: over a window shorter
   // than one software frame it reads 0 whenever no frame lands in it, which says the sample was short, not that
   // the run was starved. On software the window is therefore the stall one, and the bar is that the clock moved.
+  // frame.frame counts beginFrame's frames, so the same window's span over its count is the page's frame period:
+  // the software hold window is built from it, one period per quantized end, with no second sampler of its own.
   const frameRate = async (ms) => {
-    const a = await page.evaluate(() => window.__unkneel.ctx.debug.frame.now);
+    const read = () => page.evaluate(() => ({ now: window.__unkneel.ctx.debug.frame.now, n: window.__unkneel.ctx.debug.frame.frame }));
+    const a = await read();
     await sleep(ms);
-    const b = await page.evaluate(() => window.__unkneel.ctx.debug.frame.now);
-    return (b - a) / ms;
+    const b = await read();
+    return { fed: (b.now - a.now) / ms, period: b.n > a.n ? (b.now - a.now) / (b.n - a.n) : 0 };
   };
-  const fed = await frameRate(FEED_MS);
+  const { fed, period } = await frameRate(FEED_MS);
   if (SOFTWARE ? fed <= 0 : fed < 0.5) invalid(`the page made frames for ${Math.round(fed * 100)}% of ${FEED_MS} ms: a starved run, not evidence`);
+  // A period the sample could not measure (never after fed > 0: the clock only moves with a frame) falls back to a
+  // static window wide enough for a software frame of a second.
+  if (SOFTWARE) HELD_MS = period > 0 ? Math.min(Math.round(200 * SLOW + 2 * period), HELD_CAP_MS) : Math.max(200 * SLOW, 1600);
   const lane = () => page.evaluate(() => window.__lane);
   const laneHas = (re, title) => page.waitForFunction(([r, t]) => window.__lane.some((e) => new RegExp(r).test(e.cls) && (!t || e.title === t)), [re, title], { timeout: 12000 * SLOW });
   const target = () => [...match.players.values()].find((p) => p.brain && p.hasEntity && p.state.alive);
