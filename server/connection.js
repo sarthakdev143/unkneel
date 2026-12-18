@@ -124,9 +124,9 @@ export class Connection {
      * @type {{rating: number, rd: number, matches: number}|null}
      */
     this.skill = null;
-    /** The squad code Quick Play / PLAY AGAIN kept for this session (CONTRACT 6.1); null = none. Node only. @type {string|null} */
+    /** The squad code Quick Play / PLAY AGAIN kept for this session (CONTRACT 6.1); null = none. @type {string|null} */
     this.squad = null;
-    /** The last vending purchase on this socket, for an exact retry's cached result (server/modes/zombies.js); null = none yet. Node only. @type {object|null} */
+    /** The last vending purchase on this socket, for an exact retry's cached result (server/modes/zombies.js); null = none yet. @type {object|null} */
     this._vendingCache = null;
     this.createdAt = clock();
     this._limits = {

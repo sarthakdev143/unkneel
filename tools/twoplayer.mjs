@@ -11,7 +11,8 @@
 // Prints one line per step, "twoplayer: OK" at the end, exit 1 on failure.
 // Software WebGL on a GPU-less box: expect very low frame rates, timeouts are generous.
 // --slow N (software WebGL only) scales every waitMs() wait; software defaults to 2, a GPU is unchanged,
-// and ci.yml's row passes 3. Roster waits use rosterMs(), which preserves their 1.5x roster premium at
+// and an invalid or non-positive --slow falls back to the default. ci.yml's row passes 3. Roster waits
+// use rosterMs(), which preserves their 1.5x roster premium at
 // every SLOW (software default 2 -> 90 s, CI 3 -> 135 s; GPU 30 s), whereas waitMs() would shrink
 // today's software value to 60 s at the default 2x. Every other inline wait is a waitMs().
 import { flag, parseFlags } from './lib/argv.mjs';
