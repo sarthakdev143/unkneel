@@ -19,7 +19,7 @@ const TARGET_RADIUS = 0.27;
 const SPREAD_TOLERANCE = 2.6;
 
 /** Why the trigger stayed up on a fight tick (Gun.why; read by the dev harness). */
-export const WHY = Object.freeze({ FIRED: 0, NO_SIGHT: 1, PROTECTED: 2, BUSY: 3, RELOADING: 4, EMPTY: 5, RANGE: 6, UNSTEADY: 7, AIMING: 8, CADENCE: 9 });
+const WHY = Object.freeze({ FIRED: 0, NO_SIGHT: 1, PROTECTED: 2, BUSY: 3, RELOADING: 4, EMPTY: 5, RANGE: 6, UNSTEADY: 7, AIMING: 8, CADENCE: 9 });
 export const WHY_NAMES = Object.freeze(['fired', 'no sight', 'protected', 'busy', 'reloading', 'empty', 'range', 'unsteady', 'aiming', 'cadence']);
 
 export class Gun {

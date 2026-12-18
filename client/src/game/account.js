@@ -20,13 +20,13 @@ const SIGN_IN_TEXT = {
 };
 const NOT_SET_UP = 'Sign-in is not set up on this server.';
 /** The server merges at most a few guests into one account (mergeCapped): signed in all the same. */
-export const MERGE_CAPPED_TEXT = "Signed in. This browser's guest progress stays separate: an account can take in only a few guests.";
+const MERGE_CAPPED_TEXT = "Signed in. This browser's guest progress stays separate: an account can take in only a few guests.";
 
 /**
  * @param {number} status @param {any} body
  * @returns {string}
  */
-export function signInMessage(status, body) {
+function signInMessage(status, body) {
   if (status === 503) return NOT_SET_UP;
   const reason = body && typeof body.error === 'string' ? body.error : '';
   if (SIGN_IN_TEXT[reason]) return SIGN_IN_TEXT[reason];

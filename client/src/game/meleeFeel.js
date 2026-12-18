@@ -46,7 +46,7 @@ const ARC_STAB_ROLL = 0.15;
  * @param {number} kind MELEE_KIND.* @param {boolean} knifeInHands @param {number} side KNIFE_FOREHAND | KNIFE_BACKHAND
  * @returns {[number, number]}
  */
-export function knifeArcCamera(kind, knifeInHands, side) {
+function knifeArcCamera(kind, knifeInHands, side) {
   if (kind === MELEE_KIND.STAB) return [ARC_STAB_ROLL, 0];
   const travel = bladeTravel(kind, knifeInHands, side);
   return [ARC_ROLL * travel, ARC_YAW * travel];

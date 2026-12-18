@@ -52,7 +52,7 @@ const _aimAt = { x: 0, y: 0, z: 0 };
  * (behind a wall top, a bush or under a sign panel); the legs when they are all there is.
  * @param {number} mask BotMatchApi.sightMask, not 0 @param {boolean} wantHead
  */
-export function aimZone(mask, wantHead) {
+function aimZone(mask, wantHead) {
   const head = (mask & (1 << ZONE.HEAD)) !== 0;
   const chest = (mask & (1 << ZONE.TORSO)) !== 0;
   if (head && (wantHead || !chest)) return ZONE.HEAD;
@@ -114,7 +114,7 @@ export function wallTurn(bot, now) {
 /**
  * Hurt, with a cover errand under way and this enemy the one being fought: turn and run for the cover.
  */
-export function runsForCover(bot, target) {
+function runsForCover(bot, target) {
   return bot.errand === ERRAND.COVER && bot.coverWhy === COVER.HURT && !bot.holding && target.id === bot.fightId;
 }
 

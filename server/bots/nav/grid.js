@@ -18,7 +18,7 @@ export const BLOCK = 4;
 /** Lane zones are this many metres square; traffic and danger are kept per zone. */
 export const ZONE_SIZE = 6;
 /** Storeys a lane zone distinguishes. */
-export const ZONE_LEVELS = 3;
+const ZONE_LEVELS = 3;
 
 /** Edge slots of a node: four cardinal moves, then four diagonal ones. */
 export const DIR_DX = Object.freeze([1, -1, 0, 0, 1, 1, -1, -1]);

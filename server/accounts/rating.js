@@ -53,7 +53,7 @@ export const BOT_RATING = Object.freeze({ recruit: 800, regular: 1100, veteran: 
  * marks (800/1100/1400), the top one a mark further on. The raw rating itself is never sent to a
  * client (above); this label is derived from it on the server and nothing numeric crosses.
  */
-export const SKILL_TIERS = Object.freeze(['Recruit', 'Rising', 'Regular', 'Veteran', 'Apex']);
+const SKILL_TIERS = Object.freeze(['Recruit', 'Rising', 'Regular', 'Veteran', 'Apex']);
 const SKILL_TIER_MIN = Object.freeze([BOT_RATING.recruit, BOT_RATING.regular, BOT_RATING.veteran, BOT_RATING.veteran + 300]);
 
 /**

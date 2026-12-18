@@ -14,7 +14,7 @@ export const REF_COOKIE = 'bl_ref';
 /** A session lasts this long from sign-in (seconds). */
 export const SESSION_MAX_AGE_S = 180 * 86400;
 /** The referral cookie lasts this long (seconds). */
-export const REF_MAX_AGE_S = 30 * 86400;
+const REF_MAX_AGE_S = 30 * 86400;
 /** A token issued further in the future than this is refused (seconds of clock skew allowed). */
 const FUTURE_SKEW_S = 86400;
 const TOKEN_MAX = 200;

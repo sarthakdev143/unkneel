@@ -25,7 +25,7 @@ export const CARD_LABEL = 'Match Complete';
 export const FINALE_DRIFT = 2.2;
 
 /** 1st, 2nd, 3rd, 4th... (the Debrief's own: ui/shell/model.js ordinal). */
-export function ordinal(n) {
+function ordinal(n) {
   const tens = n % 100;
   if (tens >= 11 && tens <= 13) return `${n}th`;
   return `${n}${['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;

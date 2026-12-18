@@ -52,7 +52,7 @@ export function killsXp(t) {
   return Number.isFinite(t.killXp) && t.killXp >= 0 ? t.killXp : t.kills * XP.KILL;
 }
 /** XP for a tally's revives: XP.REVIVE each, banked as it happened (`reviveXp`); absent = XP.REVIVE a revive. @param {MatchTally} t */
-export function revivesXp(t) {
+function revivesXp(t) {
   return Number.isFinite(t.reviveXp) && t.reviveXp >= 0 ? t.reviveXp : (t.revives || 0) * XP.REVIVE;
 }
 /** Live play a player must have been present for, for the match to count (win, completion, first-of-day). */

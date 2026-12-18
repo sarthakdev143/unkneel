@@ -12,7 +12,7 @@ import { Route, ROUTE } from './bots/nav/route.js';
 import { ensureNav, pumpNav } from './bots/nav/cache.js';
 import { lerpAngle } from '../shared/math.js';
 
-export const ACTOR_FRAMES = Math.ceil(HISTORY_MS / TICK_MS) + 4;
+const ACTOR_FRAMES = Math.ceil(HISTORY_MS / TICK_MS) + 4;
 
 const KIND_STATS = Object.freeze({
   shambler: { hp: (w) => 90 + 12 * w, speed: 3.1, dmg: 18, cooldown: 1.1, half: 0.35, height: 1.8, scale: 1 },
@@ -124,7 +124,7 @@ export function spawnActor(match, kind, x, y, z, wave) {
   return a;
 }
 
-export function releaseActor(horde, a) {
+function releaseActor(horde, a) {
   if (!a.active) return;
   a.active = false;
   a.alive = false;

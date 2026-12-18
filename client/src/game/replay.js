@@ -13,7 +13,7 @@ import { eyeHeight, leanOffset } from '../../../shared/pose.js';
 import { createTrack, ROW, MAX_ROWS, MAX_PROJ, PROJ } from './replayRecorder.js';
 
 /** Frames a shot's frozen copy holds (3.4 s at 30 Hz: the longest shot plus its lag and margins). */
-export const SHOT_FRAMES = 104;
+const SHOT_FRAMES = 104;
 /** A step between two rows longer than this is a teleport (a spawn), never interpolated. */
 const TELEPORT = 2;
 /** The trend the aim is held along before a shot between rows may turn at most this fast (rad/s). */

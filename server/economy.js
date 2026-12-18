@@ -37,7 +37,7 @@ export function createLedger() {
  * @param {any} p a MatchPlayer
  * @returns {{credits: number, lossStreak: number, loadout: object, paid: {primary: number, secondary: number, tactical: number}, hasDefuseKit: boolean}}
  */
-export function ledgerOf(p) {
+function ledgerOf(p) {
   return {
     credits: p.credits,
     lossStreak: p.lossStreak,
@@ -116,7 +116,7 @@ export function buyItem(p, slot, id) {
  * @param {import('./match.js').Match} match @param {any} p a MatchPlayer
  * @returns {number}
  */
-export function roundKills(match, p) {
+function roundKills(match, p) {
   return Math.max(0, (p.score.kills || 0) - (p.roundKillsBase || 0));
 }
 

@@ -3,7 +3,7 @@
 
 import { wrapAngle } from '../shared/math.js';
 
-export const ANTICHEAT_KICK_SCORE = 100;
+const ANTICHEAT_KICK_SCORE = 100;
 const SPIN_YAW_RAD = 2.6;
 const SNAP_YAW_RAD = 1.4;
 const SNAP_PITCH_RAD = 1.1;

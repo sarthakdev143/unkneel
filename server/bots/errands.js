@@ -133,7 +133,7 @@ export function vantageFree(bot, i) {
 
 /** A fresh spawn is not drawn to a vantage this close to it, for this long after the respawn. */
 const SPAWN_VANTAGE_M = 15;
-export const SPAWN_VANTAGE_MS = 20000;
+const SPAWN_VANTAGE_MS = 20000;
 
 /** How much vantage `i` is worth going to hold, from where the bot stands (0: not on offer). */
 export function vantageWeight(bot, me, i, now) {

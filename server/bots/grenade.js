@@ -128,7 +128,7 @@ function acceptable(bot, me, eq, s, gx, gy, gz, tolerance) {
  * @param {'lethal'|'tactical'} which
  * @returns {boolean} true when a throw was started
  */
-export function tryThrow(bot, me, which, gx, gy, gz, tolerance, now) {
+function tryThrow(bot, me, which, gx, gy, gz, tolerance, now) {
   if (bot.throwPhase !== PHASE.NONE || me.equipPhase !== EQUIP_PHASE.NONE || me.switchTimer > 0) return false;
   const lethal = which === 'lethal';
   if (lethal ? me.lethalCount <= 0 : me.tacticalCount <= 0) return false;
@@ -154,7 +154,7 @@ export function tryThrow(bot, me, which, gx, gy, gz, tolerance, now) {
  * Carry a throw through: steady the aim, pull the pin, cook, let go.
  * @returns {boolean} true while the throw owns the bot's hands and view
  */
-export function runThrow(bot, me, now, dt) {
+function runThrow(bot, me, now, dt) {
   if (bot.throwPhase === PHASE.NONE) return false;
   const aim = bot.aim;
   const button = bot.throwLethal ? BUTTON.LETHAL : BUTTON.TACTICAL;
