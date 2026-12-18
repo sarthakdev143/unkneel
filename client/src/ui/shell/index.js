@@ -136,7 +136,7 @@ export function createShell() {
   let pauseOpenedAt = -Infinity;
   /** A LOCAL_DIED since the last spawn: the next LOCAL_SPAWNED is a respawn, not a pre-round re-equip. */
   let deathSeen = false;
-  /** The loadout board has been up in the live round's spawn swap window: it closes with the window (syncSwapBoard). */
+  /** The loadout board has been up in the live round's spawn swap window (latched at its open, then every frame): it closes with the window (syncSwapBoard). */
   let boardInWindow = false;
   let blurOn = false;
   let returnFocus = null;
@@ -346,7 +346,11 @@ export function createShell() {
     if (ctx.params.nohud && ctx.app.isInMatch()) return undefined;
     if (top() === name) return undefined;
     pendingPanel = null;
-    if (name === 'loadout' || name === 'buy') boardInWindow = false;
+    // The window is sampled at the open, not first on the next frame: a hit on the opening frame (or a
+    // slow one) shuts it before a frame samples it, and the board would stay up past the window.
+    if (name === 'loadout' || name === 'buy') {
+      boardInWindow = inMatch() && ctx.game?.getPhase?.() === PHASE.LIVE && (ctx.game?.getSpawnSwap?.() || 0) > 0;
+    }
     if (!factoryOf(name)) return openWhenLoaded(name);
     let view = null;
     try {

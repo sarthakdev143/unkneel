@@ -68,6 +68,52 @@ test('the board taken up in the window closes with the window: damage (the windo
   });
 });
 
+// The latch is taken at the open, not on the next frame: a hit on the opening frame, or a slow frame,
+// shuts the window before one samples it, and a board that never latched would stay up past it.
+test('the window shut between the open and the next frame still closes the board', opts, () => {
+  withShell(({ shell, at, frame, locks, errors }) => {
+    shell.openPanel('loadout');
+    // The hit lands before any frame ran (60 fps: the opening frame is the hit's).
+    at.swap = 0;
+    frame();
+    assert.equal(shell.getPanel(), null, 'up in the window at the open, the board closes with it');
+    assert.equal(shell.isBlocking(), false);
+    assert.equal(locks.length, 1, 'the pointer is asked back');
+    assert.deepEqual(errors, []);
+  });
+  withShell(({ shell, at, frame }) => {
+    shell.openPanel('loadout');
+    // The lethal hit instead: the life, and the window with it, end before a frame samples either.
+    at.alive = false;
+    frame();
+    assert.equal(shell.getPanel(), null, 'no dead board over a death nobody saw');
+  });
+});
+
+test('a board opened with no window does not latch; one the window opens under still closes with it', opts, () => {
+  withShell(({ shell, at, frame }) => {
+    at.swap = 0;
+    shell.openPanel('loadout');
+    frame();
+    frame();
+    assert.equal(shell.getPanel(), 'loadout', 'opened outside the window: as before');
+  });
+  withShell(({ shell, at, frame }) => {
+    // Dead behind the board with no window, then a spawn under it (the hold's cap, or a release that
+    // lost the race): the frame sample latches it, and it closes with the window as before.
+    at.alive = false;
+    shell.openPanel('loadout');
+    frame();
+    assert.equal(shell.getPanel(), 'loadout');
+    at.alive = true;
+    at.swap = 4000;
+    frame();
+    at.swap = 0;
+    frame();
+    assert.equal(shell.getPanel(), null, 'latched by the frame while it was up in the window');
+  });
+});
+
 test('from the Pause too, and at the end of SPAWN_SWAP_MS; killed behind it, the death is what shows', opts, () => {
   withShell(({ shell, at, frame }) => {
     shell.openPanel('pause');
