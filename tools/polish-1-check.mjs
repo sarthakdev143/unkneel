@@ -257,25 +257,32 @@ try {
         locked = await A.evaluate(() => !!document.pointerLockElement);
         if (!locked) await sleep(450);
       }
-      if (locked) await A.keyboard.down('Tab');
-      else await A.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: true }));
-      // The board paints on a rendered frame (and fades in): wait for it, never a fixed dwell —
-      // a software frame spans seconds, so 500 ms sampled a board that was never up yet.
-      await A.waitForFunction(() => {
-        const el = document.querySelector('.hud-board');
-        return !!el && el.classList.contains('is-on') && getComputedStyle(el).visibility !== 'hidden' && Number(getComputedStyle(el).opacity) > 0.5;
-      }, null, { timeout: waitMs(8000), polling: 100 }).catch(() => {});
-      const boardUp = await visible(A, '.hud-board');
-      endMatch(code3);
-      await waitState(A, ['postmatch'], 30000);
-      await sleep(1500);
-      const after = await A.evaluate(() => {
-        const hud = document.querySelector('.hud-root');
-        return { hudHidden: !hud || hud.classList.contains('is-hidden') || getComputedStyle(hud).visibility === 'hidden', panel: window.__unkneel.ctx.shell.getPanel() };
-      });
-      if (locked) await A.keyboard.up('Tab');
-      else await A.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: false }));
-      check('match end with the scoreboard held (Tab): the Debrief shows, the HUD board is gone', boardUp && (await visible(A, '.sh-post')) && after.hudHidden && after.panel === null, JSON.stringify({ boardUp, locked, ...after }));
+      let boardUp = false;
+      let after = null;
+      try {
+        if (locked) await A.keyboard.down('Tab');
+        else await A.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: true }));
+        // The board paints on a rendered frame (and fades in): wait for it, never a fixed dwell —
+        // a software frame spans seconds, so 500 ms sampled a board that was never up yet.
+        await A.waitForFunction(() => {
+          const el = document.querySelector('.hud-board');
+          return !!el && el.classList.contains('is-on') && getComputedStyle(el).visibility !== 'hidden' && Number(getComputedStyle(el).opacity) > 0.5;
+        }, null, { timeout: waitMs(8000), polling: 100 }).catch(() => {});
+        boardUp = await visible(A, '.hud-board');
+        endMatch(code3);
+        await waitState(A, ['postmatch'], 30000);
+        await sleep(1500);
+        after = await A.evaluate(() => {
+          const hud = document.querySelector('.hud-root');
+          return { hudHidden: !hud || hud.classList.contains('is-hidden') || getComputedStyle(hud).visibility === 'hidden', panel: window.__unkneel.ctx.shell.getPanel() };
+        });
+      } finally {
+        // Released on every path, including a throw above (the release must not mask it).
+        if (locked) await A.keyboard.up('Tab').catch(() => {});
+        else await A.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: false })).catch(() => {});
+      }
+      console.log(`      (the scoreboard hold: ${locked ? 'Tab, pointer locked' : 'synthetic input:action, no lock granted — Tab not exercised'})`);
+      check(locked ? 'match end with the scoreboard held (Tab): the Debrief shows, the HUD board is gone' : 'match end with the scoreboard held (synthetic action — no pointer lock): the Debrief shows, the HUD board is gone', boardUp && (await visible(A, '.sh-post')) && after.hudHidden && after.panel === null, JSON.stringify({ boardUp, locked, ...after }));
       await shot(A, 'debrief-after-scoreboard');
       await press(A, '.sh-post__leave');
       await waitState(A, ['menu'], 30000);
@@ -310,23 +317,29 @@ try {
     // A software capture can outlive the 16 s left: wind it again (the warning re-said from the fresh
     // budget), so the kick never lands mid-check and the countdown below starts from a known second.
     windIdle(code, 16000);
+    // One RAW wall-clock deadline for both waits below: the idle clock is wall-clock (the kick
+    // lands 16 s after this re-wind), so waitMs() must not stretch it — under CI --slow 3 two
+    // scaled waits alone outlived the kick. The remaining milliseconds go to each wait; the
+    // slack past 12.5 s is for the two evaluates and the rescue windIdle(60000) below, all three
+    // of which must land before the kick at 16 s.
+    const countdownDeadline = Date.now() + 12500;
+    const leftMs = () => countdownDeadline - Date.now();
     // The re-wind re-sends the warning ~1 s of sim time later: wait for the fresh ticking text before
     // reading `first`, or a long capture leaves stale text whose second may already be 1 (no smaller
     // second exists). Scope to .sh-idle__text: the .sh-idle__said sentence ("in 15 seconds...") also
     // contains "in 15 s" and never changes, so the whole element would match stale immediately.
-    // Accept 16 too: the warning's first paint is the full budget (15-16 s), and it is the only
-    // value guaranteed to sit there until the next frame — under software rendering a frame spans
-    // seconds, so painted seconds jump (16 -> 13 ...), skipping 15/14 entirely between polls.
-    // Timeouts stay inside the >=14 s the fresh paint leaves: a wait outliving the kick reads a
-    // cleared element (NaN) and the kick takes the match with it.
-    await B.waitForFunction(() => /in 1[456] s/i.test(document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent || ''), null, { timeout: waitMs(4000), polling: 100 }).catch(() => {});
+    // The fresh paint is the full budget, at most 15 s (the server sends ms <= 15000 once the idle
+    // spell passes the warn threshold, and idleSeconds ceilings it): the only value guaranteed to
+    // sit there until the next rendered frame — under software rendering a frame spans seconds, so
+    // later painted seconds jump (15 -> 12 ...), skipping 14 entirely between polls.
+    if (leftMs() > 0) await B.waitForFunction(() => /in 1[45] s/i.test(document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent || ''), null, { timeout: leftMs(), polling: 100 }).catch(() => {});
     const secs = (t) => Number((t || '').match(/in (\d+) s/)?.[1] || NaN);
     const first = secs(await B.evaluate(() => document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent.replace(/\s+/g, ' ').trim() || ''));
     // The countdown repaints a frame after its second: wait for a smaller one (a fixed dwell has none to show).
-    await B.waitForFunction((n) => {
+    if (leftMs() > 0) await B.waitForFunction((n) => {
       const m = /in (\d+) s/.exec(document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent || '');
       return !!m && Number(m[1]) < n && Number(m[1]) >= 1;
-    }, first, { timeout: waitMs(3000), polling: 100 }).catch(() => {});
+    }, first, { timeout: leftMs(), polling: 100 }).catch(() => {});
     const later = await B.evaluate(() => document.querySelector('.sh-idle.is-on .sh-idle__text')?.textContent.replace(/\s+/g, ' ').trim() || '');
     check('the countdown runs', secs(later) < first && secs(later) >= 1, `${first} s, then ${secs(later)} s`);
     // Back to the match and a key: the warning goes, the server's clock with it. The harness's own
