@@ -64,6 +64,12 @@ npm run dev               # Vite dev + server
   interrupt that session, and **launch a replacement the same turn** so the count holds. Never let
   the army silently decay to zero between user messages; check the count at the start of every
   turn that follows a completion.
+- **Worktree lanes (adopted 2026-12-18, owner decision — stay on OpenCode, no T3):** writer lanes
+  touching hot shared files (`.github/workflows/ci.yml`, `docs/CONTRACT.md`, `shared/*`) run in
+  their own git worktree off the integration tip (`git worktree add ../unkneel-lanes/<name> -b
+  lane/<name> HEAD`); main reviews the diff in that worktree, commits there, merges the lane
+  branch back the same turn and removes the worktree. Single-file tool lanes stay in the shared
+  tree (salvage-first `git diff` briefs still apply). Never migrate a lane mid-flight.
 
 Useful URLs on a running build:
 - `/?offline=1&map=drydock&dummies=4`: a solo practice match with no server room.
