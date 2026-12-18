@@ -18,6 +18,11 @@ const PORT = Number(flag(process.argv, 'port', 3165));
 if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
 const GA = 'G-TEST12345';
 const CLARITY = 'claritytest1';
+// A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame, so the boot and the
+// menu-state wait take that much longer. ci.yml's analytics row passes no --slow, so the scaling keys
+// on UNKNEEL_GL directly (as scope-check and ux-audit do); a GPU keeps every figure as written.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const waitMs = (ms) => (SOFTWARE ? ms * 3 : ms);
 const failures = [];
 const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
@@ -48,11 +53,12 @@ async function run({ ids, ga = GA, url, browser }) {
     return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
   });
   try {
-    await page.goto(`http://127.0.0.1:${server.port}/${url}`, { waitUntil: 'domcontentloaded', timeout: 90000 });
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000, polling: 250 });
+    await page.goto(`http://127.0.0.1:${server.port}/${url}`, { waitUntil: 'domcontentloaded', timeout: waitMs(90000) });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(120000), polling: 250 });
     // The tags start on an idle callback after the boot: wait for both where they should come,
-    // and a quiet stretch where they must not.
-    const until = Date.now() + 30000;
+    // and a quiet stretch where they must not. The quiet stretch is a dwell on the page's own clock,
+    // not a wait for a drawn state: raw, like the poll interval.
+    const until = Date.now() + waitMs(30000);
     if (ids && !url) while (requests.length < 2 && Date.now() < until) await page.waitForTimeout(250);
     else await page.waitForTimeout(4000);
     return {
