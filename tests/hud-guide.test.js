@@ -177,6 +177,23 @@ test("dead, nothing is prompted: the death card's own loadout line is the only o
   assert.deepEqual(run(almost, 0, 8, { alive: false, mag: 10 }), [':'], 'not even a step that is due');
 });
 
+// The widget's own accumulators (moveTime, looked) freeze across death; the sequencer's wait credit
+// used to restart, so a player who died 1.9 s into MOVE's 2 s wait waited the whole 2 s again.
+test('death pauses a wait, it does not reset it: nothing over the death card, and the wait resumes on respawn', () => {
+  const g = createGuide();
+  const seen = run(g, 0, 6.4, (t) => ({ alive: t < 1.9 || t >= 6 }));
+  assert.deepEqual(seen, [':', 'move:show'], 'nothing while dead (4 s); MOVE once respawned');
+  const h = createGuide();
+  let at = Infinity;
+  for (let t = 0; t <= 6.4; t += 1 / 30) {
+    if (h.update(frame(t, { alive: t < 1.9 || t >= 6 })).id === 'move') {
+      at = t;
+      break;
+    }
+  }
+  assert.ok(at >= 6 && at <= 6.25, `MOVE ${(at - 6).toFixed(2)} s after respawn: the 0.1 s its wait had left`);
+});
+
 
 test('a prompt nobody acts on rests after MAX_SHOW seconds on screen, and the next one gets its turn', () => {
   const g = createGuide();

@@ -136,9 +136,18 @@ export function createGuide({ done = [], skip = [] } = {}) {
         state = '';
         return { id: '', state: '' };
       }
+      // Dead in a live round: a wait's credit freezes where it was instead of restarting (the
+      // widget's own accumulators freeze there too), by moving its start on with the clock; it
+      // resumes after respawn. The card is not death: while it is up the wait starts when it goes
+      // (firstrun-1).
+      const frozen = F.live && !F.alive;
       for (const s of STEPS) {
-        if (passed(s.id) || !s.when(F, g)) since.delete(s.id);
-        else if (!since.has(s.id)) since.set(s.id, F.t);
+        const from = since.get(s.id);
+        if (passed(s.id)) since.delete(s.id);
+        else if (from !== undefined && frozen) since.set(s.id, from + dt);
+        else if (from === undefined) {
+          if (!frozen && s.when(F, g)) since.set(s.id, F.t);
+        } else if (!s.when(F, g)) since.delete(s.id);
       }
       if (current) {
         const step = /** @type {StepDef} */ (STEPS.find((x) => x.id === current));
@@ -164,7 +173,9 @@ export function createGuide({ done = [], skip = [] } = {}) {
           hiddenAt = F.t;
         }
       }
-      if (!current && shownCount < MAX_PER_MATCH && F.t - hiddenAt >= GAP && F.t - shownAt >= SPACING) {
+      // Nothing may show while dead (over the death card: firstrun-1), in the pre-round or
+      // under the card, even though a frozen wait still holds credit.
+      if (!current && shownCount < MAX_PER_MATCH && fighting(F) && F.t - hiddenAt >= GAP && F.t - shownAt >= SPACING) {
         for (const s of STEPS) {
           const from = since.get(s.id);
           if (from !== undefined && F.t - from >= s.wait) {
