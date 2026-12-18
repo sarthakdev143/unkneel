@@ -7,6 +7,7 @@
 //   node tools/fpclip.mjs --url=http://localhost:3000 --script=scope --weapon=longbow [--out=.shots/clip-scope-longbow]
 //        [--quality=medium] [--map=testrange] [--pose=x,y,z,yawDeg,pitchDeg] [--fps=30] [--w=1280 --h=720] [--dummies=4]
 import { parseFlags } from './lib/argv.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -42,7 +43,7 @@ if (!timeline) throw new Error(`unknown script ${SCRIPT}`);
 
 // GPU/fixed-budget by design: hardcoded --use-angle=d3d11/--enable-gpu launch, 240 s ready wait and fixed frame waits, no --slow parse (no CI row).
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME_BIN || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  executablePath: chromePath(process.env.CHROME_BIN || undefined),
   headless: true,
   args: ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
 });

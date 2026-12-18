@@ -16,6 +16,7 @@
 // Writes <out>/<label>-<map>/kills.json and a picture of every kill with the killer hidden (his
 // silhouette hatched in magenta). tools/concealed-kills.mjs is the headless, high-volume counterpart.
 import { parseFlags } from './lib/argv.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -35,7 +36,7 @@ mkdirSync(OUT, { recursive: true });
 
 // GPU/fixed-budget by design: hardcoded --use-angle=d3d11/--enable-gpu launch, 300 s ready wait and fixed 3 s settle, no --slow parse (no CI row).
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME_BIN || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  executablePath: chromePath(process.env.CHROME_BIN || undefined),
   headless: true,
   args: ['--headless=new', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
 });

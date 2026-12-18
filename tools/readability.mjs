@@ -16,6 +16,7 @@
 //           read as background
 // plus a crop of A around the enemy (scaled up) for the eye. Same spots every run.
 import { parseFlags } from './lib/argv.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -31,7 +32,7 @@ const LABEL = String(flags.label || 'run');
 const HIGHLIGHT = flags.highlight ? String(flags.highlight) : '';
 const EXTRA = flags.extra ? `&${flags.extra}` : '';
 const OUT = resolve(String(flags.out || '.shots/readability'));
-const CHROME = process.env.CHROME_BIN || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = chromePath(process.env.CHROME_BIN || undefined);
 mkdirSync(OUT, { recursive: true });
 
 // GPU/fixed-budget by design: hardcoded --use-angle=d3d11/--enable-gpu launch, 240 s ready wait and fixed 2.5 s settle, no --slow parse (no CI row).
