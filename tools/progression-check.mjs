@@ -10,7 +10,7 @@
 //   npx vite build && node tools/progression-check.mjs [--port 3291] [--size 1280x720|907x510]
 //     [--shots <dir>] [--video <dir>] [--chrome <chrome.exe>] [--headed] [--slow 3]   (--video needs ffmpeg)
 // CHROME and UNKNEEL_GL=swiftshader (tools/lib/chrome.mjs) as on a CI runner; --slow multiplies the short waits, and
-// on software WebGL the two gates the frame cost quantizes (the holds and the no-frame stall).
+// on software WebGL the three gates the frame cost quantizes (the pre-lane frame feed, the holds and the no-frame stall).
 // --preview <clip.mp4>: the owner's preview instead of the film: the kill that levels up with the stamp in and
 // out, cut to the Debrief (XP fill, LEVEL UP, the reveal, EQUIP to Equipped), at the page's real frame timing,
 // with the sounds the engine started mixed in at their moments (tools/lib/previewClip.mjs).
@@ -56,6 +56,9 @@ const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const HELD_MS = SOFTWARE ? 200 * SLOW : 200;
 // The longest gap between frames that is still a run and not a starved one: a software frame is already ~700 ms.
 const STALL_MS = SOFTWARE ? 700 * SLOW : 700;
+// The pre-lane feed sample (see frameRate below): on software it is the stall window, so the sample can hold the
+// gap this run would itself call starvation; a second at 60 fps is many frames and half of it is still the bar.
+const FEED_MS = SOFTWARE ? Math.max(1000 * SLOW, STALL_MS) : 1000;
 const tag = `${W}x${H}`;
 for (const dir of [SHOTS, VIDEO]) if (dir) mkdirSync(dir, { recursive: true });
 
@@ -288,15 +291,18 @@ try {
       } else window.__stall = Math.max(window.__stall, t - lastAt);
     }, 50);
   });
-  /** The page's frame clock moved this much in `ms` of wall time: a starved run (no frames) is not evidence. */
+  // debug.frame.now is the rAF timestamp of the last rendered frame (client/src/core/debug.js beginFrame), so
+  // (b - a) / ms is the share of the window frame timestamps spanned, not a frame count: over a window shorter
+  // than one software frame it reads 0 whenever no frame lands in it, which says the sample was short, not that
+  // the run was starved. On software the window is therefore the stall one, and the bar is that the clock moved.
   const frameRate = async (ms) => {
     const a = await page.evaluate(() => window.__unkneel.ctx.debug.frame.now);
     await sleep(ms);
     const b = await page.evaluate(() => window.__unkneel.ctx.debug.frame.now);
     return (b - a) / ms;
   };
-  const fed = await frameRate(1000);
-  if (fed < 0.5) invalid(`the page made frames for ${Math.round(fed * 100)}% of a second: a starved run, not evidence`);
+  const fed = await frameRate(FEED_MS);
+  if (SOFTWARE ? fed <= 0 : fed < 0.5) invalid(`the page made frames for ${Math.round(fed * 100)}% of ${FEED_MS} ms: a starved run, not evidence`);
   const lane = () => page.evaluate(() => window.__lane);
   const laneHas = (re, title) => page.waitForFunction(([r, t]) => window.__lane.some((e) => new RegExp(r).test(e.cls) && (!t || e.title === t)), [re, title], { timeout: 12000 * SLOW });
   const target = () => [...match.players.values()].find((p) => p.brain && p.hasEntity && p.state.alive);
