@@ -40,10 +40,10 @@ const VIEW = { width: 1366, height: 768 };
 /** A slow machine (software WebGL on a runner): the frame-quantized waits, times this. */
 const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
 // Software WebGL (a GPU-less CI runner draws through SwiftShader): frames cost seconds, so the waits the
-// Guide's frame counters quantize scale there only (GPU unchanged). At --slow 3 (ci.yml): prompt 120 s,
-// gone 24 s, look 18 s, a hold 60 s.
+// Guide's frame counters quantize scale there only (GPU unchanged). At --slow 3 (ci.yml): prompt 90 s
+// (capped under the 120 s idle kick), gone 24 s, look 18 s, a hold 60 s.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const PROMPT_MS = SOFTWARE ? 40000 * SLOW : 30000;
+const PROMPT_MS = SOFTWARE ? Math.min(30000 * SLOW, 90000) : 30000;
 const GONE_MS = SOFTWARE ? 8000 * SLOW : 8000;
 const LOOK_MS = SOFTWARE ? 6000 * SLOW : 6000;
 const HOLD_MS = SOFTWARE ? 20000 * SLOW : 8000;
@@ -446,12 +446,27 @@ try {
     }
   }
   await sleep(2500);
-  const dead = await page.evaluate(() => ({
-    guide: !!document.querySelector('.hud-guide.is-on'),
-    card: document.querySelector('.hud-death__loadout')?.textContent || '',
-  }));
+  const dead = await page.evaluate(() => {
+    const el = document.querySelector('.hud-death__loadout');
+    // The element is created once and its text outlives the card (menu, respawn, HUD hidden), so its
+    // text only counts while it is actually shown: walk out through display/visibility/opacity.
+    let visible = !!el;
+    for (let n = el; visible && n && n.nodeType === 1; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) visible = false;
+    }
+    if (visible) {
+      const r = el.getBoundingClientRect();
+      visible = el.offsetParent !== null && r.width > 0 && r.height > 0;
+    }
+    return {
+      guide: !!document.querySelector('.hud-guide.is-on'),
+      visible,
+      card: visible ? el.textContent || '' : '',
+    };
+  });
   await shot('dead-death-card');
-  check('dead: one loadout line, the death card\'s; no prompt over it', !dead.guide && /loadout/i.test(dead.card), JSON.stringify(dead));
+  check('dead: one loadout line, the death card\'s; no prompt over it', !dead.guide && dead.visible && /loadout/i.test(dead.card), JSON.stringify(dead));
   await page.keyboard.press('KeyL');
   await sleep(900);
   if ((await page.evaluate(() => window.__unkneel.ctx.shell.getPanel?.())) !== 'loadout') await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:openpanel', { panel: 'loadout' }));
