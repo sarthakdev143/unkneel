@@ -49,7 +49,8 @@ and the v3 SDK script itself:
   guided first matches and finished public rooms are not joinable), `leftRoom()` on leaving.
 - Invites (`roomCode` param at start, or the join-room listener while open) and instant multiplayer
   (a new private room) go straight in from Home, with no dialog. A plain launch goes straight into a
-  Quick Play (PLAY's pool: Classic, the game's main mode, and a newcomer's guided first match), once per page and never after the player already asked for a room;
+  Quick Play (PLAY's pool: the Home mode this browser chose, Classic by default, and a newcomer's guided
+  first match), once per page and never after the player already asked for a room;
   Home is there after the match. No menu backdrop world;
   the session starts on the low preset unless the player chose one (Ultra starts on auto).
 - A signed-in CrazyGames user plays under their username (cut to 16 characters, `NAME_MAX`).
@@ -118,10 +119,14 @@ and the v3 SDK script itself:
     `ENABLE_GRAVEYARD=1` to start that match.
 - **Layout in CrazyGames' frame** (desktop, not fullscreen: 907×510, 1216×684, 1077×606, 821×462):
   fixed. Compact windows (540 px tall or less, 760 wide or more) keep the lobby's two sides with every
-  team row on screen, and CLASSIC (PLAY's pool) is a 44 px row under PLAY instead of over its middle.
-- **Counted apart**: every socket of a CrazyGames page says `portal: 'crazygames'` in its hello, so the
-  funnel counters keep a CrazyGames-only copy (`cg:<metric>`); `node tools/stats.mjs` prints it as a second
-  table, "CrazyGames only", once any exists.
+  team row on screen. The mode PLAY plays is a `.sh-home__mode` button in the card's top corner (it
+  opens the mode picker), made a 44 px thumb target in landscape at 560 px tall or less, on a coarse
+  landscape pointer, or in portrait at 700 px wide or less.
+- **Counted apart**: a socket on a page really framed by a portal sends its name in its hello
+  (`portal: 'crazygames'` in a CrazyGames frame), only when `ctx.portal.framed`
+  (`client/src/net/index.js`); a standalone `?portal=crazygames` sends none. The funnel counters keep a
+  CrazyGames-only copy (`cg:<metric>`); `node tools/stats.mjs` prints it as a second table,
+  "CrazyGames only", once any exists.
 - **Not verified on CrazyGames itself** (only their QA tool can say): the frame's `allow` and
   `sandbox` attributes (pointer lock, clipboard; pointer lock, keyboard focus and movement all work in
   the harness's cross-origin frame), whether the WebSocket to the tunnel is reachable from every
