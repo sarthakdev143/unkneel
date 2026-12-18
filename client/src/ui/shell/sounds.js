@@ -1,5 +1,5 @@
-// UI sounds for the whole shell by event delegation: every button, option,
-// toggle and slider gets hover and click feedback without wiring it by hand.
+// UI sounds for the whole shell by event delegation: every button and
+// option gets hover and click feedback without wiring it by hand.
 // A control picks its click sound with `data-sound` (click, confirm, back,
 // toggle, tick, error, none: its own handler says what the press did; its hover still ticks, a mouse's
 // or a pen's, never a finger's); the
@@ -10,7 +10,7 @@
 
 import { EV } from '../../../../shared/events.js';
 
-const HOVERABLE = 'button, [role="option"], .bl-toggle, .bl-slider';
+const HOVERABLE = 'button, [role="option"]';
 const CLICKABLE = '[data-sound], button, [role="option"]';
 const HOVER_GAP_MS = 45;
 const IDS = new Set(['hover', 'click', 'back', 'confirm', 'error', 'toggle', 'tick', 'xp', 'levelup', 'unlock', 'complete']);

@@ -1,12 +1,10 @@
 /* Form controls of the shared bl- component set (imported by components.css):
-   input, select (native and the custom list box), slider, toggle, segmented
-   control, stepper and tabs. No default browser control is ever visible.
+   input, cycler and tabs. No default browser control is ever visible.
    The cinematic look: type and hairlines on the art, no fills and no glass. A
-   field is a line to write on; a slider a hairline with a tick; a choice is a
-   row of tracked words with the current one lit and underlined; a toggle a
-   thin ring with a dot. The accent is kept for the focused field and the
-   chevron of a page's current category. Motion is transform and opacity; on
-   hover a colour or a hairline may fade (paint only, never layout). */
+   field is a line to write on; a choice is a row of tracked words with the
+   current one lit and underlined. The accent is kept for the focused field and
+   the chevron of a page's current category. Motion is transform and opacity;
+   on hover a colour or a hairline may fade (paint only, never layout). */
 
 /* ---------------------------------------------------------------- input -- */
 .bl-input {
@@ -52,374 +50,6 @@
   color: var(--bl-color-text-dim);
 }
 
-/* --------------------------------------------------------------- select -- */
-/* A native select given the class still loses its system look when closed. */
-select.bl-select {
-  height: var(--bl-control-h);
-  padding: 0 var(--bl-space-6) 0 calc(2px * var(--bl-ui-scale, 1));
-  background: transparent
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a3a9b1' stroke-width='1.2'/%3E%3C/svg%3E")
-    no-repeat right calc(2px * var(--bl-ui-scale, 1)) center / calc(9px * var(--bl-ui-scale, 1)) auto;
-  border: 0;
-  border-radius: 0;
-  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-hairline);
-  color: var(--bl-color-text);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
-  pointer-events: auto;
-}
-/* The custom list box: a trigger button and a popup of options. */
-.bl-select {
-  position: relative;
-  display: block;
-  pointer-events: auto;
-}
-.bl-select__trigger {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--bl-space-3);
-  width: 100%;
-  height: var(--bl-control-h);
-  padding: 0 calc(2px * var(--bl-ui-scale, 1));
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-hairline);
-  color: var(--bl-color-text);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  text-transform: none;
-  text-align: left;
-  transition: box-shadow var(--bl-dur-fast) var(--bl-ease);
-}
-.bl-select__trigger:hover:not(:disabled),
-.bl-select.is-open .bl-select__trigger {
-  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 rgba(255, 255, 255, 0.6);
-}
-.bl-select__trigger:disabled {
-  cursor: default;
-  box-shadow: inset 0 calc(-1 * var(--bl-rule)) 0 var(--bl-color-rule);
-}
-.bl-select__trigger:disabled .bl-select__caret {
-  visibility: hidden;
-}
-.bl-select__value {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bl-select__caret {
-  flex: none;
-  width: calc(9px * var(--bl-ui-scale, 1));
-  height: calc(6px * var(--bl-ui-scale, 1));
-  color: var(--bl-color-text-dim);
-  transition: transform var(--bl-dur-fast) var(--bl-ease);
-}
-.bl-select.is-open .bl-select__caret {
-  transform: rotate(180deg);
-}
-/* The popup: a solid dark field with a hairline edge (no glass). */
-.bl-select__menu {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(100% + var(--bl-space-1));
-  z-index: 5;
-  display: none;
-  max-height: calc(260px * var(--bl-ui-scale, 1));
-  padding: var(--bl-space-1) 0;
-  overflow-y: auto;
-  background: rgba(8, 10, 13, 0.97);
-  border: 0;
-  border-radius: 0;
-  box-shadow:
-    inset 0 0 0 var(--bl-rule) var(--bl-color-rule-strong),
-    var(--bl-shadow-panel);
-}
-.bl-select.is-open .bl-select__menu {
-  display: block;
-}
-.bl-select__option {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: calc(3px * var(--bl-ui-scale, 1));
-  padding: var(--bl-space-2) var(--bl-space-3) var(--bl-space-2) var(--bl-space-5);
-  color: var(--bl-color-text-dim);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-  cursor: pointer;
-}
-.bl-select__option.is-active {
-  color: var(--bl-color-text);
-  background: rgba(255, 255, 255, 0.05);
-}
-.bl-select__option[aria-selected='true'] {
-  color: var(--bl-color-text);
-}
-/* The current option: the accent chevron in the gutter. */
-.bl-select__option[aria-selected='true']::before {
-  content: '';
-  position: absolute;
-  left: calc(10px * var(--bl-ui-scale, 1));
-  top: calc(var(--bl-space-2) + 0.6em - 3px * var(--bl-ui-scale, 1));
-  width: calc(5px * var(--bl-ui-scale, 1));
-  height: calc(5px * var(--bl-ui-scale, 1));
-  border-top: calc(1.5px * var(--bl-ui-scale, 1)) solid var(--bl-color-accent);
-  border-right: calc(1.5px * var(--bl-ui-scale, 1)) solid var(--bl-color-accent);
-  transform: rotate(45deg);
-}
-.bl-select__hint {
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-label);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-line);
-  text-transform: none;
-}
-/* An option's picture (a map's key-art plate): beside the label in the list, beside the value
-   in the trigger. Decoration only; the label carries the name. */
-.bl-select__thumb {
-  flex: none;
-  width: calc(44px * var(--bl-ui-scale, 1));
-  height: calc(26px * var(--bl-ui-scale, 1));
-  background: center / cover no-repeat;
-  box-shadow: inset 0 0 0 var(--bl-rule) rgba(255, 255, 255, 0.16);
-}
-.bl-select__option--thumb {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: calc(12px * var(--bl-ui-scale, 1));
-  align-items: center;
-}
-.bl-select__option--thumb .bl-select__thumb {
-  grid-row: 1 / 3;
-}
-
-/* --------------------------------------------------------------- slider -- */
-/* A hairline with the filled part lit and a thin vertical tick for the thumb. */
-.bl-slider {
-  /* --bl-f (0..1) is written by the control; the fill ends under the thumb's centre. */
-  --bl-f: 0.5;
-  --bl-thumb-w: calc(2px * var(--bl-ui-scale, 1));
-  --bl-thumb-h: calc(14px * var(--bl-ui-scale, 1));
-  --bl-track-h: max(1px, var(--bl-rule, 1px));
-  --bl-fill: calc(var(--bl-thumb-w) / 2 + (100% - var(--bl-thumb-w)) * var(--bl-f));
-  display: block;
-  width: 100%;
-  height: calc(24px * var(--bl-ui-scale, 1));
-  background: transparent;
-  cursor: pointer;
-  pointer-events: auto;
-}
-.bl-slider::-webkit-slider-runnable-track {
-  height: var(--bl-track-h);
-  border-radius: 0;
-  background: linear-gradient(to right, rgba(242, 243, 245, 0.78) 0, rgba(242, 243, 245, 0.78) var(--bl-fill), rgba(255, 255, 255, 0.16) var(--bl-fill), rgba(255, 255, 255, 0.16) 100%);
-}
-.bl-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: var(--bl-thumb-w);
-  height: var(--bl-thumb-h);
-  margin-top: calc((var(--bl-track-h) - var(--bl-thumb-h)) / 2);
-  background: var(--bl-color-text);
-  border: 0;
-  border-radius: 0;
-  box-shadow: 0 0 calc(6px * var(--bl-ui-scale, 1)) rgba(0, 0, 0, 0.6);
-  transition: transform var(--bl-dur-fast) var(--bl-ease);
-}
-.bl-slider::-moz-range-track {
-  height: var(--bl-track-h);
-  border-radius: 0;
-  background: rgba(255, 255, 255, 0.16);
-}
-.bl-slider::-moz-range-progress {
-  height: var(--bl-track-h);
-  border-radius: 0;
-  background: rgba(242, 243, 245, 0.78);
-}
-.bl-slider::-moz-range-thumb {
-  width: var(--bl-thumb-w);
-  height: var(--bl-thumb-h);
-  background: var(--bl-color-text);
-  border: 0;
-  border-radius: 0;
-}
-.bl-slider:hover::-webkit-slider-thumb,
-.bl-slider:active::-webkit-slider-thumb {
-  transform: scaleY(1.3);
-}
-.bl-slider:focus-visible {
-  outline: none;
-}
-/* Keyboard focus: the tick takes the accent. */
-.bl-slider:focus-visible::-webkit-slider-thumb {
-  background: var(--bl-color-accent);
-  transform: scaleY(1.3);
-}
-.bl-slider:focus-visible::-moz-range-thumb {
-  background: var(--bl-color-accent);
-}
-.bl-slider:disabled {
-  opacity: 0.38;
-  cursor: default;
-}
-
-/* --------------------------------------------------------------- toggle -- */
-/* A thin ring with a dot: off, the dot rests dim on the left; on, it lights and moves right. */
-.bl-toggle {
-  position: relative;
-  flex: none;
-  width: calc(32px * var(--bl-ui-scale, 1));
-  height: calc(16px * var(--bl-ui-scale, 1));
-  background: transparent;
-  border: 0;
-  border-radius: calc(8px * var(--bl-ui-scale, 1));
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) rgba(255, 255, 255, 0.28);
-  cursor: pointer;
-  pointer-events: auto;
-  transition: box-shadow var(--bl-dur-base) var(--bl-ease);
-}
-.bl-toggle::before {
-  content: '';
-  position: absolute;
-  left: calc(4px * var(--bl-ui-scale, 1));
-  top: 50%;
-  width: calc(8px * var(--bl-ui-scale, 1));
-  height: calc(8px * var(--bl-ui-scale, 1));
-  margin-top: calc(-4px * var(--bl-ui-scale, 1));
-  background: var(--bl-color-text-faint);
-  border-radius: 50%;
-  transition:
-    transform var(--bl-dur-base) var(--bl-ease),
-    background var(--bl-dur-base) var(--bl-ease);
-}
-.bl-toggle:hover:not(:disabled) {
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) rgba(255, 255, 255, 0.5);
-}
-.bl-toggle:hover:not(:disabled)::before {
-  background: var(--bl-color-text-dim);
-}
-.bl-toggle:checked {
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) rgba(255, 255, 255, 0.7);
-}
-.bl-toggle:checked::before {
-  background: var(--bl-color-text);
-  transform: translateX(calc(16px * var(--bl-ui-scale, 1)));
-}
-.bl-toggle:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 var(--bl-rule, 1px) var(--bl-color-accent);
-}
-.bl-toggle:disabled {
-  opacity: 0.38;
-  cursor: default;
-}
-
-/* ---------------------------------------------------- segmented control -- */
-/* Tracked words in a row; the current one is lit with a hairline under it. */
-.bl-seg {
-  display: inline-grid;
-  grid-auto-flow: column;
-  grid-auto-columns: max-content;
-  justify-content: start;
-  align-items: stretch;
-  column-gap: calc(22px * var(--bl-ui-scale, 1));
-  height: var(--bl-control-h);
-  padding: 0;
-  background: none;
-  border: 0;
-  border-radius: 0;
-  pointer-events: auto;
-}
-.bl-seg__opt {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  /* The tracking leaves a gap after the last letter: give it back on the left. */
-  padding: 0 0 0 0.2em;
-  border: 0;
-  border-radius: 0;
-  color: var(--bl-color-text-faint);
-  font-family: var(--bl-font-body);
-  font-stretch: var(--bl-width-text);
-  font-size: var(--bl-size-text);
-  font-weight: var(--bl-weight-text);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-title);
-  text-transform: none;
-  white-space: nowrap;
-  transition: color var(--bl-dur-fast) var(--bl-ease);
-}
-.bl-seg__opt::before {
-  content: '';
-  position: absolute;
-  left: 0.2em;
-  right: 0.2em;
-  bottom: calc(8px * var(--bl-ui-scale, 1));
-  height: max(1px, var(--bl-rule, 1px));
-  background: var(--bl-color-text);
-  transform: scaleX(0);
-  transition: transform var(--bl-dur-base) var(--bl-ease);
-}
-.bl-seg__opt:hover:not(:disabled),
-.bl-seg__opt:focus-visible {
-  color: var(--bl-color-text-dim);
-}
-.bl-seg__opt:focus-visible,
-.bl-tabs__tab:focus-visible {
-  outline: max(1px, var(--bl-rule, 1px)) solid rgba(255, 255, 255, 0.4);
-  outline-offset: calc(4px * var(--bl-ui-scale, 1));
-}
-/* The current choice: white, underlined. */
-.bl-seg__opt[aria-checked='true'] {
-  color: var(--bl-color-text);
-}
-.bl-seg__opt[aria-checked='true']::before {
-  transform: scaleX(1);
-}
-/* Read-only: the value stays legible, the choices recede. */
-.bl-seg.is-disabled .bl-seg__opt {
-  color: rgba(108, 114, 122, 0.6);
-  cursor: default;
-}
-.bl-seg.is-disabled .bl-seg__opt[aria-checked='true'] {
-  color: var(--bl-color-text-dim);
-}
-.bl-seg.is-disabled .bl-seg__opt[aria-checked='true']::before {
-  background: var(--bl-color-text-faint);
-}
-
-/* -------------------------------------------------------------- stepper -- */
-/* The value between two small solid key-cap buttons. */
-.bl-stepper {
-  display: inline-grid;
-  grid-template-columns: calc(28px * var(--bl-ui-scale, 1)) minmax(0, 1fr) calc(28px * var(--bl-ui-scale, 1));
-  align-items: center;
-  column-gap: calc(6px * var(--bl-ui-scale, 1));
-  height: var(--bl-control-h);
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  pointer-events: auto;
-}
-.bl-stepper__btn,
 .bl-cycler__btn {
   display: flex;
   align-items: center;
@@ -431,44 +61,19 @@ select.bl-select {
   color: var(--bl-color-text);
   transition: color var(--bl-dur-fast) var(--bl-ease), opacity var(--bl-dur-fast) var(--bl-ease);
 }
-.bl-stepper__btn:hover:not(:disabled),
 .bl-cycler__btn:hover:not(:disabled) {
   background: #353b44;
 }
-.bl-stepper__btn:focus-visible,
 .bl-cycler__btn:focus-visible {
   outline: none;
   box-shadow: 0 0 0 calc(2px * var(--bl-ui-scale, 1)) var(--bl-color-focus);
 }
-.bl-stepper__btn:disabled,
 .bl-cycler__btn:disabled {
   opacity: 0.32;
 }
-.bl-stepper__btn > svg,
 .bl-cycler__btn > svg {
   width: calc(11px * var(--bl-ui-scale, 1));
   height: calc(11px * var(--bl-ui-scale, 1));
-}
-.bl-stepper__value {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  font-family: var(--bl-font-display);
-  font-stretch: var(--bl-width-num);
-  font-size: var(--bl-size-item);
-  font-weight: var(--bl-weight-num);
-  letter-spacing: var(--bl-track-text);
-  line-height: var(--bl-leading-title);
-  text-transform: uppercase;
-  font-variant-numeric: tabular-nums;
-}
-/* Read-only: just the value. */
-.bl-stepper.is-disabled {
-  grid-template-columns: minmax(0, 1fr);
-}
-.bl-stepper.is-disabled .bl-stepper__btn {
-  display: none;
 }
 
 /* --------------------------------------------------------------- cycler -- */
@@ -555,6 +160,10 @@ select.bl-select {
 .bl-tabs__tab:hover {
   color: var(--bl-color-text-dim);
 }
+.bl-tabs__tab:focus-visible {
+  outline: max(1px, var(--bl-rule, 1px)) solid rgba(255, 255, 255, 0.4);
+  outline-offset: calc(4px * var(--bl-ui-scale, 1));
+}
 .bl-tabs__tab[aria-selected='true'] {
   color: var(--bl-color-text);
 }
@@ -633,14 +242,9 @@ select.bl-select {
 
 @media (prefers-reduced-motion: reduce) {
   .bl-input,
-  .bl-select__caret,
-  .bl-toggle,
-  .bl-toggle::before,
-  .bl-seg__opt::before,
   .bl-tabs__tab,
   .bl-tabs__tab::after,
-  .bl-tabs__chev,
-  .bl-slider::-webkit-slider-thumb {
+  .bl-tabs__chev {
     transition-duration: 1ms;
   }
 }
