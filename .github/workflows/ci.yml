@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, crowd (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -310,6 +310,10 @@ jobs:
           - check: training
             group: training
             run: node tools/training-check.mjs --port 3185 --loops 8 --shots ci-out/training --json=ci-out/training.json --slow 3
+          # Friends on one Wi-Fi (CONTRACT 4.2 quickPlay, 6.1): five brand-new players from one address press PLAY in a row and every one lands in a match - the first MAX_GUIDED_ROOMS (2) in guided matches of their own, the rest in one ordinary room, nobody refused, the guided scoreboards without a code. Its own in-process server on 3161 (fresh temp DATA_DIR, TRUST_PROXY=1), one browser context per player, each sending the one X-Forwarded-For the server counts. --headless: the tool launches a visible window unless told (a runner has no display). --slow 3: software-GL frames cost seconds, and five pages boot one after another. Guided matches are held open by the tool so the 10-minute guided window cannot expire mid-flow on a slow runner.
+          - check: crowd
+            group: crowd
+            run: node tools/onboarding-crowd-check.mjs --port 3161 --headless --chrome "$CHROME" --shots ci-out/crowd --slow 3
     name: browser (${{ matrix.check }})
     defaults:
       run:
