@@ -351,6 +351,28 @@ try {
     if ((await page$.state()).locked) await page.evaluate(() => document.exitPointerLock());
     else await key('Escape');
   };
+  /**
+   * L opens the loadout board only inside the client's own spawn swap window (hud/index.js: the key opens
+   * it while alive only with getSpawnSwap() > 0), and that window is the server's 5 s clock (spawnSwap.js
+   * counts it down from serverNow; the board closes itself the moment it ends, shell/index.js
+   * syncSwapBoard). At a software frame rate the wait for the spawn, the key's delivery (its keydown runs
+   * at a frame's boundary) and the board's open can each cost a frame of it, so the press is repeated while
+   * the window runs, and a window the frames ate is opened afresh first by the server's own opener
+   * (openSwap, the same the `fired` shot below uses) — never extended. Bounded: three windows.
+   */
+  async function openBoardInWindow() {
+    for (let i = 0; i < 3; i++) {
+      if (swapLeftMs() <= 0) openSwap(match, human);
+      // The client's own message and a living body both in the prediction: getSpawnSwap is 0 while dead.
+      await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(3000)).catch(() => {});
+      await key('KeyL');
+      // The board can open only while the window runs, so this wait spans no more than what is left of it.
+      const left = swapLeftMs();
+      if (left <= 0) continue;
+      if (await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', Math.min(waitMs(3000), left)).catch(() => false)) return true;
+    }
+    return false;
+  }
   await sleep(1200);
   const firstLocked = await takePointer();
   if (firstLocked) summary.input = 'pointer-lock';
@@ -398,8 +420,7 @@ try {
   // shot here eats it and the board closes before the pick (the board up is on the screencast's own
   // frames, from the click's fade on).
   await dieAndRespawn();
-  await key('KeyL');
-  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', 8000);
+  if (!(await openBoardInWindow())) throw new Error('L did not open the loadout board inside the spawn swap window');
   let st = await page$.state();
   check('L opens the board alive in the window, "Applies now"', st.panel === 'loadout' && /^Applies now · \d$/.test(st.note), { note: st.note, locked: st.locked });
   const box = await page.locator('.sh-card[data-id="longbow"]').boundingBox();
@@ -564,10 +585,10 @@ try {
   check('L does nothing after the window', (await page$.state()).panel === null, {});
   // The Pause's Loadout: Esc frees the pointer and opens the Pause.
   await esc();
-  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'pause', 8000);
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'pause', waitMs(8000));
   await sleep(300);
   await page.locator('button.sh-pause__item', { hasText: /^Loadout$/i }).first().click();
-  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', 8000);
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', waitMs(8000));
   await sleep(450);
   st = await page$.state();
   await shot('fired-2-board-next');
@@ -578,7 +599,7 @@ try {
   st = await page$.state();
   check('the pick waits: the board stays, the hands keep the Longbow', st.panel === 'loadout' && human.state.weapons[0] === 'longbow' && st.weapons?.[0] === 'longbow', { panel: st.panel, weapons: st.weapons });
   await key('Escape');
-  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'pause', 8000);
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'pause', waitMs(8000));
   await sleep(300);
   // RESUME: back to the match with the pointer; the HUD's line about the pick is still up.
   await page.bringToFront();
@@ -649,8 +670,7 @@ try {
 
   // ---- blind: the board up in the window, then a hit (the window shuts): the board goes at once ------------
   await dieAndRespawn();
-  await key('KeyL');
-  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', 8000);
+  if (!(await openBoardInWindow())) throw new Error('L did not open the loadout board inside the spawn swap window (blind)');
   await sleep(300);
   {
     const s = human.state;
@@ -723,9 +743,7 @@ try {
   await dieAndRespawn();
   await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(2000)).catch(() => {});
   console.log(`runout: before L ${JSON.stringify(await page$.state())}`);
-  await page.bringToFront();
-  await key('KeyL');
-  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', 8000);
+  if (!(await openBoardInWindow())) throw new Error('L did not open the loadout board inside the spawn swap window (runout)');
   await sleep(300);
   const before = (await page$.state()).note;
   await shot('runout-1-board-now');
@@ -743,7 +761,7 @@ try {
   await dieAndRespawn({ hold: true });
   await sleep(300);
   await key('KeyL');
-  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', 8000);
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', waitMs(8000));
   await waitPage(() => window.__unkneel.ctx.game.getLocalView().alive, RESPAWN_HOLD_MAX * 1000 + waitMs(3000));
   // The spawn closes the board and the HUD draws CLICK TO RESUME and the swap prompt on its next frame:
   // a fixed sleep shorter than one software frame read the state before either was up.
