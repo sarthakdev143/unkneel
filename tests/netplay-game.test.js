@@ -334,6 +334,22 @@ test('leave: state is cleared first, then MATCH_CLOSED (if a match was active), 
   assert.deepEqual(lobbyOrder, ['left']);
 });
 
+test('rejoin refused (the room is gone, 7.2): the hold ends, the stale room and match go, the refusal is said', () => {
+  const c = connectClient({ createGame, world, mapDef });
+  const seen = [];
+  c.h.events.on(EV.MATCH_CLOSED, () => seen.push('closed'));
+  c.h.events.on(EV.ROOM_LEFT, (p) => seen.push(p.reason));
+  c.h.events.emit(EV.NET_STATUS, { status: 'closed', attempt: 0, intentional: false });
+  c.h.events.emit(EV.NET_STATUS, { status: 'open' });
+  assert.equal(c.link.sent.at(-1).t, C2S.JOIN_ROOM, 'the reconnect asked to rebind');
+  // The server has no such room any more (0 rooms: a restart): the refusal answers the rebind.
+  c.link.push({ t: S2C.ERROR, code: 'ROOM_NOT_FOUND', message: 'No room with that code.' });
+  c.frame();
+  assert.deepEqual(seen, ['disconnected'], 'the lost-connection leave: no MATCH_CLOSED over the overlay');
+  assert.deepEqual([c.game.getRoom(), c.game.getMatch()], [null, null], 'no stale room or match is kept');
+  assert.equal(c.h.last(EV.NET_ERROR).code, 'ROOM_NOT_FOUND');
+});
+
 /** The room as the server sends it, with `onSummary` set for the ids in `away`. */
 function roomWith(c, phase, away) {
   const state = c.server.roomState(1, phase);

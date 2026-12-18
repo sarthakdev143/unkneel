@@ -747,7 +747,7 @@ test('a drop before the match load finished (7.1/7.2): the reconnect holds the o
   assert.deepEqual(h.netErrors, [], 'the interrupted load never failed the match');
 });
 
-test('a drop during the pre-round (7.2): the reconnect returns to preround, then the rebind MATCH_START at LIVE takes the app live with no reload', async () => {
+test('a drop during the pre-round (7.2): the overlay holds for the rebind, whose MATCH_START names the phase it returns to with no reload', async () => {
   let mapCalls = 0;
   const h = await harness({ loadMap: async (id) => (mapCalls++, { ...MAP, id }) });
   let ready = 0;
@@ -760,14 +760,55 @@ test('a drop during the pre-round (7.2): the reconnect returns to preround, then
   h.emit(EV.NET_STATUS, { status: 'closed', attempt: 0, intentional: false });
   assert.equal(h.app.getState(), 'disconnected');
   h.emit(EV.NET_STATUS, { status: 'open', attempt: 1, intentional: false });
-  assert.equal(h.app.getState(), 'preround', 'the world is up: straight back to the phase it dropped from');
-  // The match went LIVE while this page was away: the rebind's MATCH_START names the current phase.
+  assert.equal(h.app.getState(), 'disconnected', 'the overlay holds until the rebind answers');
+  // The rebind: roomState, then matchStart with the match now LIVE.
   h.state.phase = PHASE.LIVE;
+  h.emit(EV.ROOM_STATE, { room: { code: 'ABCDE', phase: 'match' }, you: 1 });
+  assert.equal(h.app.getState(), 'disconnected', 'a room still playing is not the phase: the matchStart names it');
   h.emit(EV.MATCH_INCOMING, { match: h.state.match });
   assert.equal(h.app.getState(), 'live', 'the phase the server sends now is the truth, not the stale one dropped from');
   assert.equal(mapCalls, 1, 'the loaded world stays: no second load');
   assert.equal(h.calls.filter((c) => c.startsWith('hud.start')).length, 1, 'subsystems start once');
   assert.equal(ready, 2, 'MATCH_READY answers the seat (LOADED is a stray no-op for a still-loaded held seat)');
+});
+
+test('a held drop whose rejoin is refused (the room is gone, 7.2): no phase is guessed from the open socket, the overlay stays and Return to menu works', async () => {
+  const h = await harness();
+  h.state.room = { code: 'ABCDE', phase: 'lobby' };
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+  await h.incoming(7);
+  assert.equal(h.app.getState(), 'preround');
+  h.emit(EV.NET_STATUS, { status: 'closed', attempt: 0, intentional: false });
+  assert.equal(h.app.getState(), 'disconnected');
+  // The socket comes back (welcome): the seat's rebind is still unanswered.
+  h.emit(EV.NET_STATUS, { status: 'open', attempt: 1, intentional: false });
+  assert.equal(h.app.getState(), 'disconnected', 'the rebind answer decides, not the open socket');
+  // The server has no such room any more (a restart): the session drops the stale room and match, and says why.
+  h.state.room = null;
+  h.state.match = null;
+  h.emit(EV.ROOM_LEFT, { reason: 'disconnected' });
+  h.emit(EV.NET_ERROR, { code: 'ROOM_NOT_FOUND', message: 'No room with that code.' });
+  assert.equal(h.app.getState(), 'disconnected', 'never a match without a world');
+  assert.deepEqual(h.netErrors, ['ROOM_NOT_FOUND'], 'the refusal reaches the player');
+  h.emit(EV.UI_RETURN_TO_MENU, {});
+  assert.equal(h.app.getState(), 'menu', 'the overlay is the way out');
+  assert.equal(h.fakes.net.connects, 2);
+});
+
+test('a held drop whose match ended while away (7.2): the rebind closes the kept match and lands in that room\'s lobby', async () => {
+  const h = await harness();
+  h.state.room = { code: 'ABCDE', phase: 'lobby' };
+  h.emit(EV.ROOM_JOINED, { room: h.state.room, you: 1 });
+  await h.incoming(8);
+  h.emit(EV.NET_STATUS, { status: 'closed', attempt: 0, intentional: false });
+  h.emit(EV.NET_STATUS, { status: 'open', attempt: 1, intentional: false });
+  assert.equal(h.app.getState(), 'disconnected');
+  // The rebind: its room, now in its lobby (its match ended while this page was away).
+  h.state.match = null;
+  h.emit(EV.ROOM_STATE, { room: { code: 'ABCDE', phase: 'lobby' }, you: 1 });
+  h.emit(EV.MATCH_CLOSED, {});
+  assert.equal(h.app.getState(), 'lobby');
+  assert.equal(h.calls.filter((c) => c.endsWith('.end')).length, 5, 'the kept match ended on every subsystem');
 });
 
 test('?autoplay creates a room once connected and starts the match once joined', async () => {

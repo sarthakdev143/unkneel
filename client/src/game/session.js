@@ -31,6 +31,8 @@ export function createSession(g) {
   /** Every room request this page sent (never reset): a portal's own Quick Play never follows the player's (9.14). */
   let requestsThisPage = 0;
   let dropUpTo = 0;
+  /** A held seat's rebind (the joinRoom the reconnect sends, 7.2) is out: its roomState answers it, or a refusal ends it. */
+  let rebinding = false;
   /**
    * A lost connection answers nothing any more: the requests still unanswered are gone with it, and no longer
    * count as this page's either (a launch's own Quick Play may then be asked again, 9.14).
@@ -166,6 +168,7 @@ export function createSession(g) {
     vendingRequestSeq = 0;
     vendingPending = null;
     g.suspended = false;
+    rebinding = false;
     g.deathInfo = null;
     g.economy = null;
     g.localDead = false;
@@ -396,6 +399,8 @@ export function createSession(g) {
     if (g.offline && msg.t !== S2C.ROOM_STATE && msg.t !== S2C.ERROR && (msg.t !== S2C.CHAT || msg.from)) return undefined;
     switch (msg.t) {
       case S2C.ROOM_STATE:
+        // A room answer (the rebind's or an ordinary join's): the room is this client's again.
+        rebinding = false;
         return onRoomState(msg);
       case S2C.MATCH_START:
         // A match of a room this client is not in (a cancelled Quick Play, a room it just left) is not its own.
@@ -413,6 +418,10 @@ export function createSession(g) {
           relation: msg.from === 0 ? 'system' : msg.from === g.you ? 'self' : g.isEnemy(msg.from) ? 'hostile' : 'friendly',
         });
       case S2C.ERROR:
+        // A held seat's rebind refused (the room is gone, or the seat was not held and the join was
+        // refused): the hold ends and the stale room and match go; the app keeps the disconnected
+        // overlay, whose Return to menu is the way out (7.2).
+        if (rebinding && ROOM_REFUSALS.has(msg.code)) leave('disconnected');
         // A refused room request: that answer came, no room is coming from it. In Training it was one
         // cancelled as Training began: nothing to say over the range.
         if ((!g.room || g.offline) && answeredRequests < sentRequests && ROOM_REFUSALS.has(msg.code)) {
@@ -602,6 +611,7 @@ export function createSession(g) {
     });
     on(EV.NET_STATUS, (p) => {
       if (p.status === 'closed') {
+        rebinding = false;
         // Mid-match an involuntary drop holds the seat for a rejoin (Tier 2.6): room and match
         // state stay, and the reconnect below rebinds the same seat by identity. The server
         // releases the hold after its grace when nobody comes back; an intentional close and
@@ -622,7 +632,7 @@ export function createSession(g) {
         // The server rebinds by identity when the seat is still held; past the grace this is
         // an ordinary join (in progress, or the refusal the error path already speaks).
         g.suspended = false;
-        send(C2S.JOIN_ROOM, { code: g.room.code, name: g.getPlayerName?.(g.you), loadout: g.getLoadout() });
+        rebinding = send(C2S.JOIN_ROOM, { code: g.room.code, name: g.getPlayerName?.(g.you), loadout: g.getLoadout() }) !== false;
       }
     });
     on(EV.VISIBILITY, (p) => {

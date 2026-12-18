@@ -770,7 +770,9 @@ export function createApp(options = {}) {
       // A rebind after a drop, in a world this page already loaded (7.2): the phase the server sends now is
       // the truth (the match may have gone LIVE while this page was away), nothing loads, and MATCH_READY
       // answers the seat with LOADED — a stray one for a still-loaded held seat changes nothing server-side.
-      if (state === 'preround' || state === 'live') {
+      // A held drop (still on the overlay) resumes the same way; a drop before the load finished has no
+      // world and falls through to load the match again.
+      if (state === 'preround' || state === 'live' || (state === 'disconnected' && droppedFrom && droppedFrom !== 'loading')) {
         setState(phaseState());
         events.emit(EV.MATCH_READY, { match: p.match, mapDef: ctx.mapDef || null });
         return;
@@ -798,7 +800,9 @@ export function createApp(options = {}) {
       releasePointer();
     });
     events.on(EV.MATCH_CLOSED, () => {
-      if (!MATCH_STATES.has(state)) return;
+      // A held seat's rebind into a room whose match ended while this page was away (7.2): that room is
+      // the truth now (its lobby), and the match the page kept over the drop is over.
+      if (!MATCH_STATES.has(state) && !(state === 'disconnected' && droppedFrom)) return;
       portal.loadingStop();
       const toLobby = !!ctx.game?.getRoom();
       setState(toLobby ? 'lobby' : 'menu');
@@ -821,17 +825,10 @@ export function createApp(options = {}) {
       }
       // In Training (an offline session) a lost socket changes nothing: net keeps retrying.
       // Mid-match the seat is held for a rejoin (Tier 2.6): the overlay shows, the match is not
-      // ended, and the reconnect returns straight to the phase it dropped from.
+      // ended, and the rebind that follows an unintentional close's reconnect answers it: no phase
+      // is guessed from the open socket (a refused rejoin leaves no room to return to, 7.2).
       if (p.status === 'closed' && !p.intentional && !session.offline && state !== 'menu' && state !== 'boot' && state !== 'disconnected') {
         disconnect(!!ctx.game?.getRoom() && !!ctx.game?.getMatch());
-      }
-      if (p.status === 'open' && state === 'disconnected' && seatHeld) {
-        seatHeld = false;
-        // A drop before the match load finished (7.1) has no world to return to: the overlay holds until the
-        // rebind's MATCH_START, which loads the match again and sends LOADED. A loaded match returns to the
-        // phase it dropped from at once (its rebind MATCH_START then names the live phase if it moved on).
-        if (droppedFrom === 'loading') return;
-        setState(phaseState());
       }
     });
     events.on(EV.NET_ERROR, (p) => {
@@ -846,8 +843,6 @@ export function createApp(options = {}) {
     });
     events.on(EV.UI_RETURN_TO_MENU, () => {
       if (state !== 'disconnected') return;
-      seatHeld = false;
-      session.cancelRejoin?.();
       setState('menu');
       guard('net.connect', () => ctx.net?.connect());
     });
@@ -876,14 +871,11 @@ export function createApp(options = {}) {
     if (ctx.net?.getStatus?.() === 'idle') guard('net.connect', () => ctx.net.connect());
   }
 
-  /** A mid-match drop whose seat the server holds for a rejoin (Tier 2.6): overlay only, no teardown. */
-  let seatHeld = false;
   /** The state a held drop interrupted (null when not held): a 'loading' one has no world to return to. */
   let droppedFrom = null;
   function disconnect(held = false) {
     // Never the overlay over a running range: Training ends first.
     if (session.offline) stopTraining();
-    seatHeld = held;
     droppedFrom = held ? state : null;
     const wasInMatch = MATCH_STATES.has(state);
     setState('disconnected');
