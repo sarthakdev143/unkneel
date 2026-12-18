@@ -580,7 +580,8 @@ async function training() {
     };
     for (const m of marks) encode(pics.filter((p) => p.wall >= m.from && p.wall <= m.to), m.name);
     // Contact sheets: ten frames from the start of the first swing that lands (a slash of `single`, a
-    // stab of `right`), Old above, New below, each frame stamped with its ms from the swing's start.
+    // stab of `right`), one row per PLAN entry (only `new`, so a single row), each frame stamped with
+    // its variant name and ms from the swing's start.
     const sheet = (phaseName, kind, file) => {
       const rows = [];
       for (const v of PLAN) {
