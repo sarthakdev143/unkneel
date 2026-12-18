@@ -93,7 +93,7 @@ const { WEAPONS } = await import('../shared/weapons.js');
 const { swapBlendVerdict } = await import('./swapVerdict.mjs');
 const { applyDamage } = await import('../server/combat.js');
 const { IDLE_BRAIN } = await import('../server/botApi.js');
-const { openSwap } = await import('../server/spawnSwap.js');
+const { openSwap, swapOpen } = await import('../server/spawnSwap.js');
 const { chromium } = require('playwright-core');
 // A software renderer's frame can outlast RESPAWN_DELAY (4 s), so the kill and the spawn land inside one
 // frame and the page never draws the death: the respawn is held (room.holdRespawn) until the page has seen
@@ -638,9 +638,9 @@ try {
   // UI_SET_LOADOUT), so the swap blend itself is on the frames: the Hammer goes down, the Bulwark (the
   // longest draw) comes up. Judged by time (tools/swapVerdict.mjs), so any frame rate gives one verdict.
   await dieAndRespawn();
-  // The spawn's own draw, then the frames at rest the verdict needs before the capture: scaled, one software
-  // frame is the sample.
-  await sleep(waitMs(900));
+  // The screencast and the frame recorder start at once: a pre-emit sleep (waitMs(900) = 2.7 s at
+  // --slow 3) plus the baseline frames at a software frame rate ate the 5 s spawn swap window, so the
+  // re-equip was emitted after it closed and recorded for the next spawn instead.
   clip = [];
   await page.bringToFront();
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
@@ -666,11 +666,37 @@ try {
     };
     requestAnimationFrame(tick);
   });
-  // Two drawn frames at rest before the re-equip and two of the new gun after it: a fixed sleep can catch
-  // one sample at a software frame rate, leaving the verdict with no frame before the new gun landed.
-  await waitPage(() => window.__mz.filter((f) => f[1] === 'hammer').length >= 2, BLEND_MS).catch(() => {});
+  // Two drawn frames at rest before the re-equip and two of the new gun after it: the verdict reads its
+  // rest height from the last old-gun frame before the re-equip lands, and the spawn's own draw (0.36 s
+  // at 5 ticks a frame) has to clear first.
+  await waitPage(() => window.__mz.filter((f) => f[1] === 'hammer' && !(f[4] > 0)).length >= 2, BLEND_MS).catch(() => {});
+  // The spawn's window can have run out while those frames drew (one software frame can cost a second):
+  // let the client's own countdown reach zero (a message sent while its `until` is still ahead collapses
+  // to the lag, spawnSwap.js:41), open a fresh window from the server as openBoardInWindow does, wait for
+  // the client's message, assert the server window, then emit: no frame wait sits between the open and
+  // the emit, so the round trip lands far inside the 5 s window at any frame rate.
+  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() <= 0, SPAWN_SWAP_MS + waitMs(1500)).catch(() => {});
+  openSwap(match, human);
+  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(3000)).catch(() => {});
+  const leftAtEmit = swapLeftMs();
+  const openAtEmit = swapOpen(match, human);
+  check('the swap window is open at the re-equip', openAtEmit && leftAtEmit > 0, {
+    swapLeft: leftAtEmit, swapUntil: human.swapUntil, serverTime: match.time,
+  });
   await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:setloadout', { loadout: { primary: 'bulwark', secondary: 'p9', tactical: 'flash' } }));
-  await waitPage(() => window.__mz.filter((f) => f[3] === 'bulwark').length >= 2, BLEND_MS).catch(() => {});
+  // The server re-equips in place (its swapOpen was true at the emit) and the prediction carries the
+  // Bulwark: assert both before waiting on the blend's drawn frames.
+  const serverBulwark = await waitFor(() => human.state.weapons[0] === 'bulwark', waitMs(1000), 10);
+  const pageBulwark = await waitPage(() => {
+    const s = window.__unkneel.ctx.game.getLocalState();
+    return !!s && s.weapons[0] === 'bulwark';
+  }, waitMs(3000)).catch(() => false);
+  st = await page$.state();
+  check('the re-equip landed inside the window: the server and the prediction hold the Bulwark', !!serverBulwark && !!pageBulwark, {
+    swapLeft: swapLeftMs(), swapOpen: swapOpen(match, human), swapUntil: human.swapUntil, serverTime: match.time,
+    panel: st.panel, weapons: { server: [...human.state.weapons], page: st.weapons }, swap: st.swap,
+  });
+  if (serverBulwark && pageBulwark) await waitPage(() => window.__mz.filter((f) => f[3] === 'bulwark').length >= 2, BLEND_MS).catch(() => {});
   await cdp.send('Page.stopScreencast');
   const mz = await page.evaluate(() => window.__mz.slice());
   summary.blendMuzzle = mz;
