@@ -9122,6 +9122,13 @@ second frame; and not before every contact sheet the preview opened is complete)
 
 ### 11.4 Tools
 
+This catalog is selective: owner and one-off tools with no owning section above. The CI check
+tools (`tools/*-check.mjs`, `tools/twoplayer.mjs`, `tools/portal-qa.mjs`) are documented in their
+owning sections; `tools/lib/` helpers (argv, chrome, bootServer, budgets, endMatch, previewClip,
+replayprobe, stickfig) are shared infrastructure the cataloged tools import, not entry points;
+`tools/sfx/` and `tools/music/` are content-build toolchains documented with the audio pipeline,
+and `tools/hitbox-stills/` captures hitbox stills owner-side.
+
 - `tools/shot.mjs` (exists; nobody rewrites it) — `node tools/shot.mjs <url> <out.png> [--wait=ms]
   [--waitFor=js] [--eval=js] [--shots=N --interval=ms] [--keys=KeyW,Space] [--click] [--width
   --height --timeout] [--slow N|--slow=N]`. Prints console output, page errors and failed requests; exit
