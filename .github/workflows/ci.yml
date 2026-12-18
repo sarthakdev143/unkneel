@@ -157,7 +157,8 @@ jobs:
             run: |
               PORT=3188 HOST=127.0.0.1 DATA_DIR=$(mktemp -d) node server/index.js > ci-out/simparity-server.log 2>&1 &
               srv=$!
-              for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:3188/ && break; sleep 1; done
+              attempts=$([ "$UNKNEEL_GL" = swiftshader ] && echo 180 || echo 60)
+              for i in $(seq 1 "$attempts"); do curl -sf -o /dev/null http://127.0.0.1:3188/ && break; sleep 1; done
               CHROME_BIN="$CHROME" node tools/simparity.mjs --url=http://127.0.0.1:3188/ --map=testrange --ticks=3000
               code=$?
               kill "$srv" 2>/dev/null; wait "$srv" 2>/dev/null
