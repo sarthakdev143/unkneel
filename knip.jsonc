@@ -47,5 +47,12 @@
     "tools/**/*.{js,mjs,cjs}",
     "tests/**/*.{js,mjs,cjs}"
   ],
-  "ignore": []
+  "ignore": [],
+  // setServerClock has one consumer knip cannot follow: tools/killcam-check.mjs drives it through a
+  // computed dynamic import (imp('server/clock.js') via pathToFileURL, tools/killcam-check.mjs:88).
+  // File-scoped because knip 6 has no per-export ignore; the file's other export (serverNow) is
+  // imported statically by the game, so when its last import goes the file itself is reported unused.
+  "ignoreIssues": {
+    "server/clock.js": ["exports"]
+  }
 }
