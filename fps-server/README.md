@@ -45,19 +45,19 @@ a date bump: `compatibility_date = "2025-01-01"` predates the automatic
 population, and moving the date would switch on every other 2025 default at once.
 The flag is not optional, because the shared code reads the environment directly:
 
-- `ENABLE_GRAVEYARD` is read through `process.env` by `server/roomManager.js:191`
-  and `server/room.js:539,673`, while this host's `welcome()` advertises it from
+- `ENABLE_GRAVEYARD` is read through `process.env` by `server/roomManager.js:195`
+  and `server/room.js:553,687`, while this host's `welcome()` advertises it from
   `this.env` (`src/GameRoom.js`). Without the flag the two disagree — the lobby
   offers Graveyard and the room refuses it. With it, `[vars]` and secrets land in
   `process.env` and both read the same value. Graveyard is enabled on this host
-  via `ENABLE_GRAVEYARD = "1"` under `[vars]`; a horde/wave smoke run on the DO
-  is still unverified (wave load under the DO budget is untested).
-- `PVS_CULL = "1"` in `[vars]`: the name `server/snapshot.js:354` reads and the
-  value the Node host forces at start (`server/index.js:200`), so snapshots are
-  occlusion-culled here too. A var rather than a `GameRoom` default because
-  Cloudflare does not persist writes to `process.env` across requests: a value
-  written in the constructor can be gone before the tick that reads it, while a
-  var cannot.
+  via `ENABLE_GRAVEYARD = "1"` under `[vars]`.
+- `PVS_CULL = "1"` is retained in `[vars]` (`wrangler.toml:39`), the value the
+  Node host forces at start (`server/index.js:200`). The snapshot gate is
+  `match.pvsCull || process.env.PVS_CULL === '1'` (`server/snapshot.js:418,470`),
+  and `GameRoom` passes `pvsCull: this.env.PVS_CULL !== '0'` at construction
+  (`src/GameRoom.js:140` via `server/roomManager.js:67` into each match,
+  `server/room.js:704`): unset or junk values leave culling on here
+  (fail-closed), and only an explicit `'0'` disables it.
 - `GA_ID` / `CLARITY_ID` are read per request from `env` when `index.html` is
   filled (`src/index.js`), this host's version of `server/static.js:262`. Both are
   commented out in `[vars]`: with neither set, the page loads no third-party
@@ -71,7 +71,7 @@ npm run build
 
 cd fps-server
 npm install                 # once: installs wrangler (devDependency)
-npx wrangler deploy         # uploads ../dist as it stands at that moment
+npm run deploy              # uploads ../dist as it stands at that moment
 ```
 
 Checklist:
@@ -140,27 +140,38 @@ Adapted (transport, and what the edge adds):
   budget, sweep in `GameRoom.sweep`); `conn.rtt` stays 0 until the client
   echoes a server probe, so lag compensation keeps its 200 ms floor and
   lobby ping readouts are meaningless on this host.
+- The gateway's `ws` `maxPayload` has no DO socket equivalent, so `GameRoom`
+  enforces the shared `MAX_CLIENT_FRAME_BYTES` (`shared/constants.js:325`)
+  before decoding (`src/GameRoom.js:189-195`): an oversized frame is answered
+  `ERR.BAD_MESSAGE` and struck as malformed.
 - `run_worker_first = true` on assets, so the Worker (not the asset layer)
-  answers `/` and fills the site tokens in `index.html` per request, like
-  `server/static.js` does. Token filling is `shared/siteTokens.js`, shared.
+  answers page and manifest requests and fills the site tokens in both
+  `index.html` and `site.webmanifest` per request, like `server/static.js` does.
+  Token filling is `shared/siteTokens.js`, shared.
 - `?room=` in the socket URL picks the Durable Object. With no parameter
   (the real client) everyone shares the `main` object, which internally
   hosts the usual coded rooms exactly like one Node process.
-- Security headers on the page: `src/index.js` copies `server/static.js`'s
-  `Referrer-Policy`, `Permissions-Policy` and `Content-Security-Policy` literals
-  (that module imports `node:fs`, so it cannot be bundled) and adds
+- Security headers on the page and manifest: `src/index.js` copies
+  `server/static.js`'s `Referrer-Policy`, `Permissions-Policy`,
+  `Content-Security-Policy` and `X-Content-Type-Options: nosniff` literals (that
+  module imports `node:fs`, so it cannot be bundled) and adds
   `Strict-Transport-Security` only when the request arrived over https, the rule
-  `secureRequest` applies on Node. `tests/fps-server-drift.test.js` keeps the
-  copies equal to the source.
+  `secureRequest` applies on Node. Both `text/html` and
+  `application/manifest+json` responses are rebuilt with filled tokens, these
+  headers and `Cache-Control: no-cache`; `tests/fps-server-drift.test.js` keeps
+  the copies equal to the source.
 
 Missing (deliberate, follow-ups):
 
-- **Headers on everything but the page.** Assets, `/healthz` and `/api/*` go out
-  bare, where Node sets the same headers on every answer
-  (`server/static.js:393-399`). The page's own CSP and Referrer-Policy govern the
-  assets it loads, and rebuilding an asset response to add headers would sit next
-  to its content-encoding and immutable cache headers for no gain; `/healthz` and
-  the JSON 404 are the honest remainder of the gap.
+- **Headers on everything but the page and manifest.** Other assets, `/healthz`
+  and `/api/*` go out bare, where Node sets `Referrer-Policy`,
+  `Permissions-Policy` and `Content-Security-Policy` (plus
+  `Strict-Transport-Security` over https) on every answer
+  (`server/static.js:396-399`) and `X-Content-Type-Options: nosniff` on its
+  responses (`server/static.js:162,310,466`). The page's own CSP and
+  Referrer-Policy govern the assets it loads, and rebuilding an asset response to
+  add headers would sit next to its content-encoding and immutable cache headers
+  for no gain; `/healthz` and the JSON 404 are the honest remainder of the gap.
 - **A health check that means something.** `/healthz` here never touches a Durable
   Object, so it is green while no room is resident, a room's pump is wedged, or
   every DO request is failing. The Node host answers `503 degraded` when the
@@ -182,10 +193,13 @@ Missing (deliberate, follow-ups):
   answers 404. On a hello with no (or a malformed) guest token, `GameRoom`
   mints an ephemeral degraded token `g.<32 hex>.do` and sends it as
   `welcome.guestToken`; the client stores it and presents it on reconnect so
-  the same guest id can rebind a seat held after a drop. It carries no Node
-  signature (Node's `verifyGuest` refuses it), no stored data, and does not
-  survive a DO eviction or redeploy. Porting accounts means D1/KV storage —
-  separate work.
+  the same guest id can rebind a seat held after a drop. A well-shaped token
+  `g.<32 hex>.*` is taken as-is (its id extracted, signature unchecked), so the
+  stored token re-derives the same guestId after a DO eviction or redeploy; only
+  a malformed token mints a new id. It carries no Node signature (Node's
+  `verifyGuest` refuses the `.do` form) and no stored data, and in-memory rooms
+  and seats are lost on eviction (see Persistence). Porting accounts means D1/KV
+  storage — separate work.
 - **The welcome `client` field**: absent by design. `GameRoom.welcome()` sends
   no `client`, so there is no hello-time update trigger on this host; the page's
   once-a-minute self-poll still prompts, so prompt latency is ≤60s via the poll.
@@ -196,10 +210,6 @@ Missing (deliberate, follow-ups):
 - Generated routes from the Node server that aren't assets (`/lan.json`,
   per-origin robots/sitemap) are not replicated; static files in `dist/`
   are served as built.
-- `ENABLE_GRAVEYARD = "1"` is set under `[vars]`, so Graveyard is on (zombies
-  mode/map gating follows selectableMaps as on Node; see Configuration for why
-  it must be a var, not a `process.env` write). A horde/wave smoke run on the
-  DO is still unverified — wave load under the DO budget is untested.
 
 ## Unsure / verify on first real deploy
 
@@ -210,3 +220,5 @@ Missing (deliberate, follow-ups):
 - Long-match behaviour under DO eviction while sockets are open: with
   `accept()` sockets the object is resident and billed, so eviction should
   not occur mid-match; untested over hours.
+- Graveyard horde/wave smoke on the real DO: still unverified (wave load under
+  the DO budget is untested).
