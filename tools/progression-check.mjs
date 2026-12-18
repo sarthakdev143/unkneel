@@ -325,16 +325,28 @@ try {
   if (SOFTWARE && period > 0) STALL_MS = Math.min(Math.max(700 * SLOW, 3 * period), STALL_CAP_MS);
   const lane = () => page.evaluate(() => window.__lane);
   const laneHas = (re, title) => page.waitForFunction(([r, t]) => window.__lane.some((e) => new RegExp(r).test(e.cls) && (!t || e.title === t)), [re, title], { timeout: 12000 * SLOW });
-  const target = () => [...match.players.values()].find((p) => p.brain && p.hasEntity && p.state.alive);
+  // A teammate's death is nobody's kill in a mode with teams (server/scoring.js killPlayer nulls the killer on
+  // state.team === state.team, CONTRACT 6.4b), so a kill of one pays no XP and the stamp could never come: the
+  // target is an enemy of the guest there, the same field the server's gate reads (match.mode.hasTeams, state.team).
+  const target = () => {
+    const bots = [...match.players.values()].filter((p) => p.brain && p.hasEntity && p.state.alive);
+    return match.mode.hasTeams ? bots.find((p) => p.state.team !== human.state.team) || null : bots[0] || null;
+  };
   const kill = () => {
     const v = target();
     if (v) killPlayer(match, v, human.id, 'kr7', false, human.state.x, human.state.y + 1.5, human.state.z);
   };
+  const kills0 = human.score.kills;
   kill();
   await sleep(1200);
   if (PREVIEW) await page.evaluate(() => window.__unkneel.exec('audio.trace', 'on'));
   const closeHud = rec?.open();
   kill();
+  // Both kills must be the guest's before the lane is waited on: one the server does not credit leaves the XP
+  // short of level 18, and that is a failed run here, not a 36 s wait on a stamp that cannot come.
+  const landed = human.score.kills - kills0;
+  check('the match: both kills are the guest\'s, so its XP crosses level 18', landed === 2, `${landed} credited, liveXp ${JSON.stringify(human.liveXp)}`);
+  if (landed !== 2) throw new Error('the kills did not land: no level stamp can come');
   await laneHas('hud-lvl.*is-active', '18');
   check('HUD: the level stamp says the level and what it unlocks', (await text('.hud-lvl__n')) === '18' && (await text('.hud-lvl__unlock')) === 'Crimson camo unlocked', `${await text('.hud-lvl__n')} / ${await text('.hud-lvl__unlock')}`);
   const box = await page.evaluate(() => {
