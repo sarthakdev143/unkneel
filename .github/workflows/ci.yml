@@ -126,13 +126,13 @@ jobs:
           # the speaker. Its own runner: the level is a render, the live check drives the built client.
           - check: music
             group: music
-            run: node tools/music-check.mjs --mode=both --out=ci-out/music --port 3151
+            run: node tools/music-check.mjs --mode=both --out=ci-out/music --port 3151 --slow 3
           # The level of the sounds (9.11): every family rendered through the real graph (the level
           # that reaches the speaker) and the sounds played in the game itself (the master output
           # metered). The owner's complaint, 2026-12-29: "no sound effects" - the mix was never measured.
           - check: sfx
             group: sfx
-            run: node tools/sfx-check.mjs --mode=both --out=ci-out/sfx --port 3153
+            run: node tools/sfx-check.mjs --mode=both --out=ci-out/sfx --port 3153 --slow 3
           # The post-match scoreboard's rows (9.12): the board's grid must have a track for every cell, or
           # a figure wraps onto a second line under the name (the owner, 2026-12-08: "the rows aren't
           # aligned"). Its own runner: a real browser on the viewer's board previews (Classic's two tables
