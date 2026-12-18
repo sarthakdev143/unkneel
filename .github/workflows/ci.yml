@@ -159,7 +159,7 @@ jobs:
               srv=$!
               attempts=$([ "$UNKNEEL_GL" = swiftshader ] && echo 180 || echo 60)
               for i in $(seq 1 "$attempts"); do curl -sf -o /dev/null http://127.0.0.1:3188/ && break; sleep 1; done
-              CHROME_BIN="$CHROME" node tools/simparity.mjs --url=http://127.0.0.1:3188/ --map=testrange --ticks=3000
+              CHROME_BIN="$CHROME" node tools/simparity.mjs --url=http://127.0.0.1:3188/ --map=testrange --ticks=3000 --slow 3
               code=$?
               kill "$srv" 2>/dev/null; wait "$srv" 2>/dev/null
               exit "$code"

@@ -5,10 +5,10 @@
 // equal: the server and the browser must compute the very same floats.
 //
 // Usage:
-//   node tools/simparity.mjs --url=http://localhost:<port>/ [--map=testrange] [--ticks=3000]
+//   node tools/simparity.mjs --url=http://localhost:<port>/ [--map=testrange] [--ticks=3000] [--slow 3]
 // The URL is a running client (Vite dev server or the built bundle served by
 // server/index.js). Exit code 0 = identical, 1 = different, 2 = could not run.
-import { parseFlags } from './lib/argv.mjs';
+import { flag, parseFlags } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -36,16 +36,17 @@ function findChrome() {
 
 const flags = parseFlags();
 if (!flags.url || flags.url === true) {
-  console.error('usage: node tools/simparity.mjs --url=http://localhost:<port>/ [--map=testrange] [--ticks=3000]');
+  console.error('usage: node tools/simparity.mjs --url=http://localhost:<port>/ [--map=testrange] [--ticks=3000] [--slow 3]');
   process.exit(2);
 }
 const mapId = typeof flags.map === 'string' ? flags.map : 'testrange';
 const ticks = Number(flags.ticks) > 0 ? Number(flags.ticks) : 3000;
 // A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame, so the page's boot
-// waits scale; ci.yml's simparity row passes no --slow, so scaling keys on UNKNEEL_GL directly
-// (a GPU is unchanged). The probe compute is plain JS, not frame-bound, so it is left alone.
+// waits scale; ci.yml's simparity row passes --slow 3, and software defaults to 3 when it passes
+// none (a GPU is unchanged). The probe compute is plain JS, not frame-bound, so it is left alone.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const waitMs = (ms) => (SOFTWARE ? ms * 3 : ms);
+const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 
 await initMaps();
 if (!isMapAvailable(mapId)) {
