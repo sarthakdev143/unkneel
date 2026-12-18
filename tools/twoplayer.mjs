@@ -126,7 +126,7 @@ async function joinRoom(p) {
   await p.page.waitForFunction(() => {
     const b = document.querySelector('.sh-modal--join button.bl-btn--primary');
     return !!b && !b.disabled;
-  }, null, { timeout: 60000, polling: 250 });
+  }, null, { timeout: SOFTWARE ? 120000 : 60000, polling: 250 });
   await p.page.evaluate(() => document.querySelector('.sh-modal--join button.bl-btn--primary').click());
 }
 
@@ -198,8 +198,8 @@ try {
   await Promise.all([waitState(A, ['live']), waitState(B, ['live'])]);
   const ids = await Promise.all([A, B].map((p) => p.page.evaluate(() => window.__unkneel.ctx.game.getLocalId())));
   await Promise.all([
-    A.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[1], { timeout: 60000, polling: 250 }).catch(() => {}),
-    B.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[0], { timeout: 60000, polling: 250 }).catch(() => {}),
+    A.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[1], { timeout: SOFTWARE ? 120000 : 60000, polling: 250 }).catch(() => {}),
+    B.page.waitForFunction((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[0], { timeout: SOFTWARE ? 120000 : 60000, polling: 250 }).catch(() => {}),
   ]);
   const seeA = await A.page.evaluate((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[1]);
   const seeB = await B.page.evaluate((id) => !!window.__unkneel.ctx.game.getRemotePlayer(id), ids[0]);
@@ -252,7 +252,7 @@ try {
     await A.page.waitForTimeout(3000);
   }
   // A has scored; wait for B2's own page to count a kill before the shared assert reads it.
-  await B2.page.waitForFunction(() => (window.__unkneel.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0) >= 1, null, { timeout: 60000, polling: 250 }).catch(() => {});
+  await B2.page.waitForFunction(() => (window.__unkneel.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0) >= 1, null, { timeout: SOFTWARE ? 120000 : 60000, polling: 250 }).catch(() => {});
   check(kills >= 1, `match 2: ${kills} kills scored`);
   const feeds = await Promise.all([A, B2].map((p) => p.page.evaluate(() => document.querySelector('.hud-feed')?.innerText?.trim() || '')));
   log('killfeed A:', JSON.stringify(feeds[0].slice(0, 160)), 'B:', JSON.stringify(feeds[1].slice(0, 160)));
@@ -287,10 +287,14 @@ try {
     await Promise.all([waitState(A, ['disconnected'], 60000), waitState(B2, ['disconnected'], 60000)]);
     check(true, 'both players see the connection-lost screen');
     await shot(A, '07-disconnected');
+    // Return to menu before the server is back: the menu is local, and a socket that answers first
+    // rebinds the held seat and takes the overlay down before Playwright's click can land.
+    for (const p of [A, B2]) {
+      await p.page.evaluate(() => [...document.querySelectorAll('.sh-lost button')].find((b) => /Return to menu/.test(b.textContent)).click());
+    }
     await startServer();
     log('server restarted');
     for (const p of [A, B2]) {
-      await p.page.getByRole('button', { name: /Return to menu/ }).click();
       await waitState(p, ['menu'], 60000);
       await p.page.waitForFunction(() => window.__unkneel.ctx.net.getStatus() === 'open', null, { timeout: 60000, polling: 500 });
     }
