@@ -121,10 +121,14 @@ const browser = await chromium.launch({
 });
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 // Software WebGL (a GPU-less CI runner draws through SwiftShader): frames cost seconds, so the guide's
-// wait (MOVE shows only after the controls card's CONTROLS_LIVE_MS of live play, counted in frames whose
-// dt is capped at 0.1 s: 50 live frames) and the sleeps that feed the strict clipped samples scale there
-// only (GPU unchanged). At --slow 3 (ci.yml): prompt 90 s (capped under the 120 s idle kick), samples ×3.
-const PROMPT_MS = SOFTWARE ? Math.min(30000 * SLOW, 90000) : 30000;
+// wait and the sleeps that feed the strict clipped samples scale there only (GPU unchanged). MOVE shows
+// after the controls card's CONTROLS_LIVE_MS of live play — wall clock since the controlsCard fix
+// (8b021b37), so ~7 s in even at 0.5 FPS. This tool sends no input while it waits (one waitForFunction:
+// no keepAlive, no early abort, unlike onboarding-check), so the server's 120 s idle kick
+// (matchFlow IDLE_KICK_MS) ends the match before a budget past it could ever see a guide: the cap stays
+// the kick minus the seconds spent before the wait (~12 s), kept as starvation headroom now the card
+// no longer needs ~100 s of frames. At --slow 3 (ci.yml): prompt 110 s, samples ×3.
+const PROMPT_MS = SOFTWARE ? 110000 : 30000;
 const SAMPLE_MS = SOFTWARE ? SLOW : 1;
 
 let failed = false;
