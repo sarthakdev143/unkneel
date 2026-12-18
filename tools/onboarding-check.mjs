@@ -47,6 +47,8 @@ const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
 // depends on it) to hold the kick off, and it aborts early when the match is left or the guide resets,
 // so the full budget only goes to a stuck prompt.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+/** A page wait's budget: a software runner is SLOW times slower than a GPU, and only its waits grow. */
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const PROMPT_MS = SOFTWARE ? Math.min(60000 * SLOW, 180000) : 30000;
 const GONE_MS = SOFTWARE ? 8000 * SLOW : 8000;
 const LOOK_MS = SOFTWARE ? 6000 * SLOW : 6000;
@@ -116,7 +118,7 @@ try {
     }
   };
   const state = () => page.evaluate(() => window.__unkneel.ctx.app.getState());
-  const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel.ctx.app.getState()), list, { timeout, polling: 100 });
+  const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel.ctx.app.getState()), list, { timeout: SOFTWARE ? timeout * SLOW : timeout, polling: 100 });
   /** The Guide now: is-on is the line up, is-done its done beat (guide.js hide() clears both when the
    * beat ends), and the done set outlives the class. */
   const guideNow = () => page.evaluate(() => {
@@ -313,7 +315,7 @@ try {
 
   // ------------------------------------------------------------------- Home ---
   await page.goto(`http://127.0.0.1:${PORT}/?quality=low&mute=1`, { waitUntil: 'commit' });
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000, polling: 250 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(180000), polling: 250 });
   await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!window.__unkneel.ctx.game.getProfile(), null, { timeout: 60000, polling: 250 });
   const pulsing = await page.evaluate(() => document.querySelector('.sh-home__pulse')?.classList.contains('is-on'));
   await sleep(1150);
@@ -356,7 +358,7 @@ try {
       await press('', ms, bits);
     }
   };
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000, polling: 100 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: waitMs(30000), polling: 100 });
 
   /**
    * Step 5's partly spent magazine: hold FIRE and read the predicted state (the same `ammo[slot]` the
@@ -641,7 +643,7 @@ try {
   const second = await me();
   const tiers2 = [...(second.match?.players?.values() ?? [])].filter((p) => p.room?.isBot).map((p) => p.botDifficulty);
   check('the second PLAY is not guided', second.match?.guided === false && second.match?.matchmade === true, tiers2.join(',') || (second.match ? '' : 'match gone'));
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: 30000, polling: 100 }).catch(() => {});
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: waitMs(30000), polling: 100 }).catch(() => {});
   await lock();
   await step(10, 'crouch', 'crouch', /Crouch or slide$/, async () => {
     if (locked) await holdKeys(['KeyC'], 'crouch');
