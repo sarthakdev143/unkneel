@@ -19,7 +19,8 @@
 //   3. the wave counter on both HUDs advances from "WAVE 01 INCOMING · nS" to "WAVE 01 · n REMAINING";
 //   4. both HUDs show the zombies plate, a numeric scrap count and a numeric health readout;
 //   5. each client renders the other (the remote player's live soldier is in its roster) and neither page throws.
-// Screenshots of the picker, both live HUDs, the live wave and the damage beat go to --shots; a shot is also taken
+// Screenshots of the picker, both live HUDs and the damage beat go to --shots (the three tail captures, 04 and
+// 05a/05b, are taken after the damage loop, so they show its outcome, never a live wave); a shot is also taken
 // on every failure point. Exits 1 on any failed check. No local runs on the dev laptop: this is a CI leg
 // (.github/workflows/ci.yml, check graveyard, software WebGL on a GitHub runner).
 //
@@ -64,10 +65,14 @@ const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 const TIMEOUT_MS = Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 1000;
 // Software scaled-wait maxima at --slow 3 sum to ~1479 s (A live 150, B load/live 120, picker 10, room 30,
 // HUD 20, wave live 15, sees 8, planner 30, spawns 30, melee walk 70, damage settle 10; READ_MS and the
-// unscaled selector 60/90 not counted; the goto 120×2, the per-page actionability default 30 and the
-// captures 240×6 all scale too). 3× the 360 s default (1080 s) would
-// fire the watchdog before the late stages and mask the real failure, so software gets at least 30 min
-// (still well under the 90 min job timeout). GPU keeps the plain timeout (360 s).
+// unscaled selector 60/90 not counted). That is the checks' floor only: the goto 120×2, the per-page
+// actionability default 30 and every capture (SHOT_MS 240) scale on top, and six captures precede the last
+// check - 01 picker, 02/03 live HUDs, then 04 post-melee and 05a/05b, all three after the damage loop. A run
+// whose captures all hang to SHOT_MS could therefore overrun this watchdog (6 × 720 s), but that is the
+// degraded case (a capture is evidence, never a verdict) and the watchdog's FAIL still names the run; the
+// healthy path is minutes, not half an hour. 3× the 360 s default (1080 s) would fire the watchdog before the
+// late stages and mask the real failure, so software gets at least 30 min (still well under the 90 min job
+// timeout). GPU keeps the plain timeout (360 s).
 const TOTAL_MS = SOFTWARE ? Math.max(waitMs(TIMEOUT_MS), 1800000) : TIMEOUT_MS;
 const HEADED = process.argv.includes('--headed');
 const executablePath = flag(process.argv, 'chrome', chromePath());
@@ -547,7 +552,7 @@ async function main() {
   const endNote = endLive ? '' : ' (room gone; last probe)';
   const [endA, endB] = await Promise.all([readIn(A), readIn(B)]);
   await sleep(1200);
-  await shot(A, '04-wave-live-a');
+  await shot(A, '04-post-melee-a');
   await shot(A, '05-melee-damage-a');
   await shot(B, '05-melee-damage-b');
   const clientEndHurt = [endA, endB].some((s) => s?.app === 'postmatch'
@@ -563,14 +568,16 @@ async function main() {
     ? `server humans ${JSON.stringify(endLive.humans.map((h) => ({ id: h.id, hp: h.hp, alive: h.alive, downed: h.downed })))}`
     : `server probe null (${start.outcome || 'room gone; match ended'}), no stale hp read`;
   const endText = (s) => (s?.local ? `${s.local.hp} hp${s.local.downed ? ' downed' : s.local.alive ? ' alive' : ' dead'}` : `app ${s?.app ?? '-'}`);
+  // A torn-down room's last probe is stale: those counters are not the current match, so print '-' for them.
+  const tail = (key) => (endLive ? endProbe?.[key] : '-');
   check('zombies: a zombie reaches melee range of a stationary survivor and deals damage',
     ok,
     `proved by ${provedBy}; melee ${start.melee ? `${start.melee.kind} at ${start.melee.dist} m of #${start.melee.targetId} (${start.melee.at} s)` : 'never'}`
       + ` (closest ${start.closest ? `${start.closest.kind} ${start.closest.dist} m at ${start.closest.at} s` : 'none'});`
       + ` ${serverText}; server hurt ${start.serverDmgAt > 0}, downed ${start.downed}, dead ${start.dead};`
       + ` client hurt ${clientSaw} (min A ${start.clientMin.A === Infinity ? '-' : start.clientMin.A}, B ${start.clientMin.B === Infinity ? '-' : start.clientMin.B}; end A ${endText(endA)}, B ${endText(endB)});`
-      + ` active ${endProbe?.active}, spawned ${endProbe?.spawned}, reserves ${endProbe?.reserves}, elapsed ${((Date.now() - start.at) / 1000).toFixed(1)} s${endNote}`);
-  console.log(`INFO graveyard: room ${room.code}${endNote}, wave ${endProbe?.wave}, active ${endProbe?.active}, planner ${endProbe?.planner}, total ${el()}`);
+      + ` active ${tail('active')}, spawned ${tail('spawned')}, reserves ${tail('reserves')}, elapsed ${((Date.now() - start.at) / 1000).toFixed(1)} s${endNote}`);
+  console.log(`INFO graveyard: room ${room.code}${endNote}, wave ${tail('wave')}, active ${tail('active')}, planner ${tail('planner')}, total ${el()}`);
 }
 
 let watchdog = null;
