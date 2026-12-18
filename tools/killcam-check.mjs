@@ -1771,7 +1771,7 @@ async function recordVideo() {
     if (kind !== 'knife') readyGun(killer.state, STAGE_WEAPON);
     // The sights come up in the settle (the knife has none), so the round is an aimed one.
     aimBrain(killer, me, { buttons: BUTTON.ADS, slot: kind === 'knife' ? KNIFE_SLOT : 0 });
-    await step(page, 120);
+    await stepBlind(page, 120);
     // A few seconds of the life before it: the player looks round, slowly.
     await look(page, 1.4);
     await film(page, 2.2);
