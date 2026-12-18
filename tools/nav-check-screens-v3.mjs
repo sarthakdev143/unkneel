@@ -11,12 +11,20 @@
 // clock, a private room's host and member, a guest's sign-in door; Profile's SIGN OUT and
 // SIGN IN). Narrow windows (844 x 390, 390 x 844) check the focus stays in view. Exits 1 on
 // any failure (a match in which nobody dies in 150 s prints SKIP for the death card).
+// --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the page waits and actionability
+// budgets; software defaults to 3; a GPU is unchanged. No screenshots; the pacing sleeps are raw (see sleep).
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { parseFlags, flag } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
+
+/** A software WebGL runner: the page answers state reads seconds late, so the waits scale. */
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+/** --slow N, or 3 on software when no row passes one (GPU keeps 1; waitMs is a no-op there). */
+const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 
 /**
  * The tool's argv (Tier 5.6: the shared dialect; positionals and the space-form --chrome
@@ -48,6 +56,8 @@ if (isMain) {
   const browser = await chromium.launch({ executablePath: chrome || chromePath(), args: ['--headless=new', ...glArgs()] });
   const results = [];
   const check = (name, ok, detail = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+  // Pacing dwell and deliberate holds (after a press, before a read): wall-clock, unscaled. The waits on the
+  // page's drawn state are goto/waitForFunction, whose timeouts scale on software GL.
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   function driver(page) {
@@ -90,11 +100,12 @@ if (isMain) {
   // ------------------------------------------------------------- post-match ---
   {
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    page.setDefaultTimeout(waitMs(30000));
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     const d = driver(page);
-    await page.goto(`${viewer}/dev/viewer.html?asset=ui:postmatch:live`);
-    await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
+    await page.goto(`${viewer}/dev/viewer.html?asset=ui:postmatch:live`, { waitUntil: 'load', timeout: waitMs(120000) });
+    await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: waitMs(120000) });
     const phase = () => page.evaluate(() => document.querySelector('.sh-post')?.dataset.phase);
     // v4, the Clean Debrief: everything at once, PLAY AGAIN focused from the first frame, the XP filling.
     check('Debrief: the buttons are up at once, PLAY AGAIN has the focus', (await d.shown('.sh-post__menu .sh-post__again')) && (await d.active()) === 'Play again', `${await phase()} / ${await d.active()}`);
@@ -165,10 +176,11 @@ if (isMain) {
   /** A settled viewer fixture with the focus on `focus`. */
   async function fixture(asset, focus) {
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    page.setDefaultTimeout(waitMs(30000));
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`${viewer}/dev/viewer.html?asset=${asset}${focus ? `&focus=${focus}` : ''}`);
-    await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
+    await page.goto(`${viewer}/dev/viewer.html?asset=${asset}${focus ? `&focus=${focus}` : ''}`, { waitUntil: 'load', timeout: waitMs(120000) });
+    await page.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: waitMs(120000) });
     await sleep(1200);
     return { page, d: driver(page), errors, sent: () => page.evaluate(() => (window.__shellSent || []).map(([n, p]) => `${n}:${JSON.stringify(p)}`)) };
   }
@@ -222,6 +234,7 @@ if (isMain) {
     process.exit(results.some((r) => r.startsWith('FAIL')) ? 1 : 0);
   }
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  page.setDefaultTimeout(waitMs(30000));
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const d = driver(page);
@@ -230,9 +243,9 @@ if (isMain) {
     await page.evaluate((n) => window.__unkneel.exec('shell.panel', n), name);
     await sleep(500);
   };
-  await page.goto(`${base}/?mute=1`);
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
-  await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: 60000 });
+  await page.goto(`${base}/?mute=1`, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(120000) });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.net?.getStatus?.() === 'open', null, { timeout: waitMs(60000) });
   await sleep(800);
 
   // The Loadout (the Arsenal Board) has its own check: tools/loadout-v4-check.mjs.
@@ -267,12 +280,13 @@ if (isMain) {
   // it, the death card's "[L] Change loadout" opens the loadout over the match.
   {
     const pm = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    pm.setDefaultTimeout(waitMs(30000));
     const merr = [];
     pm.on('pageerror', (e) => merr.push(e.message));
     const md = driver(pm);
-    await pm.goto(`${base}/?autoplay=1&map=testrange&bots=7&mute=1&quality=low`);
-    await pm.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000 }).catch(() => {});
-    const died = await pm.waitForFunction(() => document.querySelector('.hud-death.is-on'), null, { timeout: 150000 }).then(
+    await pm.goto(`${base}/?autoplay=1&map=testrange&bots=7&mute=1&quality=low`, { waitUntil: 'load', timeout: waitMs(120000) });
+    await pm.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(180000) }).catch(() => {});
+    const died = await pm.waitForFunction(() => document.querySelector('.hud-death.is-on'), null, { timeout: waitMs(150000) }).then(
       () => true,
       () => false,
     );
@@ -320,9 +334,10 @@ if (isMain) {
   ]) {
     const tag = `${w}x${h}`;
     const pm = await browser.newPage({ viewport: { width: w, height: h } });
+    pm.setDefaultTimeout(waitMs(30000));
     const pd = driver(pm);
-    await pm.goto(`${viewer}/dev/viewer.html?asset=ui:postmatch:live`);
-    await pm.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: 120000 });
+    await pm.goto(`${viewer}/dev/viewer.html?asset=ui:postmatch:live`, { waitUntil: 'load', timeout: waitMs(120000) });
+    await pm.waitForFunction(() => window.__viewer?.ready || window.__viewer?.error, null, { timeout: waitMs(120000) });
     await sleep(2300);
     await pd.press('KeyX');
     await sleep(400);
@@ -337,9 +352,10 @@ if (isMain) {
     await pm.close();
 
     const pb = await browser.newPage({ viewport: { width: w, height: h } });
+    pb.setDefaultTimeout(waitMs(30000));
     const bd = driver(pb);
-    await pb.goto(`${base}/?mute=1`);
-    await pb.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 120000 });
+    await pb.goto(`${base}/?mute=1`, { waitUntil: 'load', timeout: waitMs(120000) });
+    await pb.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(120000) });
     await sleep(800);
     await pb.evaluate(() => window.__unkneel.exec('shell.panel', 'profile'));
     await sleep(500);
