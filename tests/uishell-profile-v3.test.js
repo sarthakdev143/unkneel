@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { installDom, textOf, focusName } from './support/v3dom.js';
+import { uiScale } from '../client/src/ui/shell/model.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss
@@ -345,6 +346,56 @@ test('profile sheet (firstrun-2): below 1000 px the BACK foot is fixed to the wi
   assert.match(modal, /padding:\s*calc\(28 \* var\(--u\)\)/, 'and the column keeps its 28 u gutter, so the last line ends 28 u above the band');
   // Wider than a phone the page is one frame again: no reserve, the foot where the column puts it.
   assert.doesNotMatch(sheet.replace(narrow, ''), /bottom:\s*calc\(48\.4 \* var\(--u\)\)/);
+});
+
+// uxaudit profile/portal + profile/landscape (run 50202478520): "cut: sh-prof__statvalue.sh-num '0' by
+// sh-modal.sh-modal--profile" was a below-fold row of the scrolling narrow column, blamed vertically by
+// the old two-axis clip check (4b65c7b1). The geometry itself fits: at every narrow viewport the two
+// minmax(0, 1fr) stat columns and their contents stay inside the modal's inner width.
+test('profile narrow stats: the two-column career figures fit the modal inner width at 907, 915 and 412 (uxaudit cut)', () => {
+  const sheet = css('client/src/ui/shell/profile.css');
+  const shell = css('client/src/ui/shell/shell.css');
+  const narrow = sheet.slice(sheet.indexOf('@media (max-width: 999px)'));
+  const phone = narrow.slice(narrow.indexOf('@media (max-width: 700px)'));
+  const short = sheet.slice(sheet.indexOf('@media (max-height: 700px)'));
+  const num = (re, text, what) => {
+    const m = re.exec(text);
+    assert.ok(m, `profile.css: ${what}`);
+    return Number(m[1]);
+  };
+  const edgePx = num(/\.sh-modal\.sh-prof\s*\{[^}]*--sh-v-edge:\s*calc\((\d+) \* var\(--u\)\)/, narrow, 'narrow edge');
+  const edgePhone = num(/\.sh-modal\.sh-prof\s*\{[^}]*--sh-v-edge:\s*calc\((\d+) \* var\(--u\)\)/, phone, 'phone edge');
+  const stats = /\.sh-prof__stats\s*\{([^}]*)\}/.exec(narrow)?.[1] || '';
+  const cols = num(/grid-template-columns:\s*repeat\((\d+),\s*minmax\(0,\s*1fr\)\)/, stats, 'narrow stat columns');
+  assert.equal(cols, 2, 'two minmax(0, 1fr) columns on a narrow window');
+  const gap = num(/gap:\s*0\s+calc\((\d+) \* var\(--u\)\)/, stats, 'narrow stat gap');
+  const stat = /\.sh-prof__stat\s*\{([^}]*)\}/.exec(sheet)?.[1] || '';
+  const pad = /padding:\s*calc\((\d+) \* var\(--u\)\)\s+calc\((\d+) \* var\(--u\)\)/.exec(stat);
+  assert.ok(pad, 'profile.css: stat cell padding');
+  const padX = Number(pad[2]);
+  assert.match(stat, /border:\s*1px\s+solid/, 'stat cell has a 1 px side border');
+  const shortStat = /\.sh-prof__stat\s*\{([^}]*)\}/.exec(short)?.[1] || '';
+  assert.match(shortStat, /padding:\s*calc\([^;]+\)\s+0\s+calc\([^;]+\)/, 'short windows drop the stat cell side padding');
+  const itemPx = num(/--bl-size-item:\s*calc\((\d+)px \* var\(--sh-k\)\)/, shell, 'item type size');
+  // A three-digit figure with a parenthesised share (~6 em at the condensed display width): leave headroom.
+  const room = itemPx * 8;
+  const cases = [
+    ['portal', 907, 510],
+    ['landscape', 915, 412],
+    ['portrait', 412, 915],
+  ];
+  for (const [name, width, height] of cases) {
+    const k = uiScale(width, height);
+    assert.equal(k, 1, `${name}: shell scale`);
+    const edge = (width <= 700 ? edgePhone : edgePx) * k;
+    const inner = width - 2 * edge;
+    const col = (inner - gap * k * (cols - 1)) / cols;
+    const side = height <= 700 ? 0 : padX * k;
+    const content = col - 2 * side - 2; // 1 px border each side; the 2 px top border is vertical
+    assert.ok(col > 0, `${name}: stat column has width (${col.toFixed(1)} px)`);
+    assert.ok(content >= room, `${name}: ${content.toFixed(1)} px inside a stat cell fits a ${room} px figure`);
+    assert.ok(cols * col + gap * k * (cols - 1) <= inner + 1e-6, `${name}: the stats row stays inside the ${inner} px modal inner width`);
+  }
 });
 
 test('profile v4: Esc in the callsign field (the shell\'s own Esc) drops the edit and keeps the old name; only the next Esc closes Profile', opts, async () => {
