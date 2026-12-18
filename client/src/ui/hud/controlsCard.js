@@ -147,8 +147,8 @@ export function createControlsCard(hud) {
       }
       const live = S.phase === PHASE.LIVE;
       if (live && shown) {
-        // Wall clock, not summed dt: a loaded frame's dt is capped, so summing it stretched the 5 s
-        // to ~100 s at 0.5 FPS (SwiftShader) and starved the guided prompts' 90 s wait.
+        // Wall clock, not summed dt: the loop caps a frame's dt at 0.1 s, so summing it needed 50 live
+        // frames and stretched the 5 s to ~100 s at 0.5 FPS (SwiftShader), starving the guided prompts' wait.
         if (liveAt === null) liveAt = S.now;
         if (S.now - liveAt >= CONTROLS_LIVE_MS) {
           finish();
