@@ -50,6 +50,10 @@ const MAX_RMS_DB = -20;
 const SR = 48000;
 /** The volume settings a fresh install has (client/src/core/settings.js): what the level is measured at. */
 const DEFAULTS = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.35, volUi: 0.8, muted: false };
+// A software WebGL runner draws a frame in seconds, so the waits on the live page scale there (3x, as
+// sfx-check; ci.yml's music row passes no --slow). A GPU, and the level page (no frames), are unchanged.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const waitMs = (ms) => (SOFTWARE ? ms * 3 : ms);
 mkdirSync(OUT, { recursive: true });
 
 // ------------------------------------------------------------------ the level page ----
@@ -282,22 +286,25 @@ async function liveMode() {
         return { rms: Math.sqrt(sq / Math.max(1, n)), peak, samples: n };
       };
     });
-    await page.goto('http://127.0.0.1:' + PORT + '/?debug=1', { waitUntil: 'load', timeout: 180000 });
+    await page.goto('http://127.0.0.1:' + PORT + '/?debug=1', { waitUntil: 'load', timeout: waitMs(180000) });
     // The app is up when its context is (window.__unkneel): the whole boot can take minutes in
     // software WebGL on a runner, and the music does not wait for the first frame.
-    await page.waitForFunction(() => !!window.__unkneel, null, { timeout: 240000, polling: 250 });
+    await page.waitForFunction(() => !!window.__unkneel, null, { timeout: waitMs(240000), polling: 250 });
     const state = await page.evaluate(() => window.__unkneel.state());
     console.log('the app is up: ' + state);
     // A click is the gesture that unlocks the sound.
     await page.mouse.click(640, 360);
-    // The music starts when the manifest is known and the scene asks for it.
+    // The music starts when the manifest is known and the scene asks for it, which is a frame of the
+    // app: the deadline scales with software WebGL, the 1 s poll interval does not.
     let slot = null;
-    for (let i = 0; i < 90 && !slot; i++) {
+    const until = Date.now() + waitMs(90000);
+    while (Date.now() < until && !slot) {
       await page.waitForTimeout(1000);
       slot = await page.evaluate(() => {
         try { return window.__unkneel.exec('audio.stats').musicFile; } catch { return null; }
       });
     }
+    // a fixed sampling window is the measurement: wall-clock on any renderer
     const measured = await page.evaluate(() => window.__sample(4000));
     const stats = await page.evaluate(() => {
       let s = null;
