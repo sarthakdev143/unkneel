@@ -7,11 +7,17 @@
 // on the click that starts the match, and the master's output is metered with an analyser tapped into
 // the graph while the player fires.
 //
-//   node tools/play-audio-check.mjs [--port 3179] [--url <page>] [--out .shots/play-audio]
+//   node tools/play-audio-check.mjs [--port 3179] [--url <page>] [--out .shots/play-audio] [--slow N]
 //
 // --url points the check at a page that is already running (the live game): nothing is started, the page
 // is only driven. Without it the check starts its own server (its own DATA_DIR, never port 3000) and
 // serves the built client (dist/): build it first (npx vite build).
+//
+// --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the waits on the page - the load, the
+// game coming up, the match going live, the mouse - and the evidence shot's timeout. This tool is
+// owner-run and no CI row passes --slow, so software defaults to 3 (a GPU, and an explicit --slow, are
+// unchanged). The audio polls, the settle dwells and the __sample windows stay wall-clock: a fixed
+// window is the measurement.
 //
 // Asserted:
 //   - before the click the audio is NOT running (the browser's rule is in force, so the click is what
@@ -40,6 +46,13 @@ const OUT = resolve(ROOT, flag(process.argv, 'out', '.shots/play-audio'));
 const MIN_PEAK_DB = -34;
 /** How far over the floor the player's own shot must be: the world alone must not pass for the gun. */
 const SHOT_OVER_FLOOR_DB = 6;
+/** A software WebGL runner draws a frame in seconds: the waits on the page scale there. */
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+/** --slow N, or 3 on software when no --slow is passed (a GPU, and an explicit --slow, are unchanged). */
+const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+/** Playwright's 30 s default is a GPU figure: a software page paints a frame in seconds. */
+const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
 
 const db = (v) => (v > 0 ? 20 * Math.log10(v) : -Infinity);
 const fixed = (v, n = 1) => (Number.isFinite(v) ? v.toFixed(n) : String(v));
@@ -133,10 +146,10 @@ try {
     console.log('[pageerror] ' + e.message);
   });
   await page.addInitScript(METER);
-  await page.goto(URL_TO_OPEN, { waitUntil: 'load', timeout: 180000 });
+  await page.goto(URL_TO_OPEN, { waitUntil: 'load', timeout: waitMs(180000) });
 
   // The game's own debug hooks: the audio commands live there.
-  await page.waitForFunction(() => !!window.__unkneel, null, { timeout: 240000, polling: 250 });
+  await page.waitForFunction(() => !!window.__unkneel, null, { timeout: waitMs(240000), polling: 250 });
   await page.waitForFunction(() => {
     try {
       window.__unkneel.exec('audio.stats');
@@ -144,7 +157,7 @@ try {
     } catch (e) {
       return false;
     }
-  }, null, { timeout: 240000, polling: 500 });
+  }, null, { timeout: waitMs(240000), polling: 500 });
 
   // Before any click: the sound is not on. The browser's rule, left in force.
   const before = await page.evaluate(() => window.__unkneel.exec('audio.stats'));
@@ -154,15 +167,15 @@ try {
 
   // The click that starts the match is the gesture that starts the sound.
   const play = page.locator('[data-id="play"]');
-  await play.waitFor({ state: 'attached', timeout: 120000 }).catch(() => {});
+  await play.waitFor({ state: 'attached', timeout: waitMs(120000) }).catch(() => {});
   await page.waitForFunction(() => {
     const b = document.querySelector('[data-id="play"]');
     return !!b && !b.disabled;
-  }, null, { timeout: 120000, polling: 250 }).catch(() => {});
-  await play.click({ position: { x: 20, y: 20 }, timeout: 30000 });
+  }, null, { timeout: waitMs(120000), polling: 250 }).catch(() => {});
+  await play.click({ position: { x: 20, y: 20 }, timeout: waitMs(30000) });
   console.log('clicked PLAY (the gesture a player makes)');
 
-  // The sound starts now.
+  // The sound starts now. The context's running state is wall-clock, not frames: the poll stays raw.
   let running = false;
   for (let i = 0; i < 40 && !running; i++) {
     await sleep(500);
@@ -179,9 +192,10 @@ try {
   console.log('after the click: ' + JSON.stringify(report.states.after));
   if (!running) fail('the sound did not start on the click (the context is not running)');
 
-  // The match: the world is only heard in one.
+  // The match: the world is only heard in one. The app goes live on its frames, so the deadline scales.
   let state = '';
-  for (let i = 0; i < 240 && state !== 'live'; i++) {
+  const liveUntil = Date.now() + waitMs(120000);
+  while (state !== 'live' && Date.now() < liveUntil) {
     await sleep(500);
     state = await page.evaluate(() => {
       try {
@@ -194,7 +208,7 @@ try {
   console.log('the match: ' + state);
   if (state !== 'live') fail('the match never went live (state: ' + state + ')');
 
-  // Every recording loaded: a sound without its file is silent.
+  // Every recording loaded: a sound without its file is silent. Decoding is wall-clock, not frames: raw.
   let samples = null;
   for (let i = 0; i < 180; i++) {
     samples = await page.evaluate(() => {
@@ -212,7 +226,8 @@ try {
   if (!samples) fail('the game reported no recordings at all');
   else if (samples.failed > 0) fail(samples.failed + ' recordings did not load');
 
-  // The floor: the world alone (the ambience bed, the music, the room tone).
+  // The floor: the world alone (the ambience bed, the music, the room tone). The settle and the window
+  // are wall-clock: a fixed window is the measurement.
   await sleep(1200);
   const floor = await page.evaluate(() => window.__sample(1800));
   report.floor = floor ? { rms: +db(floor.rms).toFixed(2), peak: +db(floor.peak).toFixed(2) } : null;
@@ -229,11 +244,13 @@ try {
   });
   if (!box) fail('the game has no canvas to fire at');
   else {
-    // The first press on the canvas takes the mouse (it is never a shot: 7.7), so it comes first.
+    // The first press on the canvas takes the mouse (it is never a shot: 7.7), so it comes first. The
+    // lock is granted once the page handles the click, so the poll's deadline scales.
     await page.mouse.move(box.x, box.y);
     await page.mouse.click(box.x, box.y);
     let locked = false;
-    for (let i = 0; i < 24 && !locked; i++) {
+    const lockUntil = Date.now() + waitMs(6000);
+    while (!locked && Date.now() < lockUntil) {
       await sleep(250);
       locked = await page.evaluate(() => !!document.pointerLockElement);
     }
@@ -250,6 +267,7 @@ try {
       return null;
     });
     const before = await ammo();
+    // The 1600 ms window and the 300 ms hold are raw: the window is what is measured.
     const shotPromise = page.evaluate(() => window.__sample(1600));
     await page.mouse.down();
     await sleep(300);
@@ -276,7 +294,13 @@ try {
   });
   report.voices = voices || null;
   console.log('the voices playing: ' + (voices ? voices.length : 'unknown'));
-  await page.screenshot({ path: join(OUT, 'play-audio.png') });
+  // The evidence shot: recorded, not a gate (the meters above are the verdict).
+  try {
+    await page.screenshot({ path: join(OUT, 'play-audio.png'), timeout: SHOT_TIMEOUT });
+  } catch (e) {
+    report.evidence = 'the evidence shot failed: ' + String(e && e.message ? e.message.split('\n')[0] : e);
+    console.log('  ' + report.evidence);
+  }
 } catch (err) {
   fail('the run finished badly: ' + String(err && err.message ? err.message.split('\n').slice(0, 6).join(' | ') : err));
 } finally {
