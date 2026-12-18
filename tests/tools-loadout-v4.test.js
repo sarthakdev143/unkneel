@@ -23,6 +23,15 @@ test('loadout-v4 argv: positional pair, flags, space forms, the 3000 guard', () 
   assert.throws(() => resolveArgs(['http://localhost:3000']), /never port 3000/, 'the live-game port is refused as a positional base');
   assert.throws(() => resolveArgs(['--url=http://localhost:3000']), /never port 3000/, '...and as a flag base');
   assert.throws(() => resolveArgs(['--boot=3000']), /never port 3000/, '...and as a boot port');
+  // The zero-padded spelling: new URL('http://localhost:03000').port is '3000', so it is the live game.
+  assert.throws(() => resolveArgs([':03000']), /never port 3000/, 'the zero-padded :03000 spelling is refused too');
+  assert.throws(() => resolveArgs(['--url=:03000']), /never port 3000/, '...and as a flag base');
+  assert.equal(resolveArgs([':30000']).base, ':30000', ':30000 is a different port and is allowed');
+  assert.equal(resolveArgs(['http://127.0.0.1:3196']).base, 'http://127.0.0.1:3196', ':3196 is not the live game and is allowed');
+  // WHATWG URL drops tab/newline in the authority, so this parses to port 3000 while the text test
+  // sees no ':3000': the parsed port must refuse it too.
+  assert.throws(() => resolveArgs(['http://localhost:\t3000']), /never port 3000/, 'a tab before the port still parses to the live game');
+  assert.throws(() => resolveArgs(['--url=http://localhost:\t3000']), /never port 3000/, '...and as a flag base');
   // --slow is a value flag: its space-form value must not leak into base/viewer and silently
   // override the booted server.
   const slowSpace = resolveArgs(['--slow', '3']);

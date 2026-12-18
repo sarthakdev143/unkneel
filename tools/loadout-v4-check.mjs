@@ -66,7 +66,7 @@ function startViewer(url, gameBase) {
   const port = new URL(url).port;
   const vite = path.resolve(ROOT, 'node_modules/vite/bin/vite.js');
   // Never proxy to 3000 (the live game): a base without an explicit port proxies /api to the dead
-  // port 9 instead, so a fixture's fetch gets a refused 500 and its own catch draws the empty board.
+  // port 9 instead, so a fixture's fetch gets a refused 502 (ECONNREFUSED) and its own catch draws the empty board.
   const gamePort = new URL(gameBase).port || '9';
   return spawn(process.execPath, [vite, '--port', port, '--strictPort'], {
     cwd: ROOT,
@@ -111,6 +111,15 @@ export function resolveArgs(argv) {
   const boot = flags.boot === undefined ? null : flags.boot === true ? 0 : Number(flags.boot);
   // A non-canonical spelling (:03000) parses to the same port, so the zeros are part of the guard.
   if ((base && /:0*3000\b/.test(base)) || boot === 3000) throw new Error('never port 3000: that is the live game');
+  // The text test misses what a URL parser does not: WHATWG URL drops tab/newline in the authority,
+  // so http://localhost:\t3000 parses to port 3000. Unparseable spellings (':3000') stay with the regex.
+  let parsedPort = null;
+  try {
+    parsedPort = base ? new URL(base).port : null;
+  } catch {
+    // not a URL: the text guard above covers it
+  }
+  if (parsedPort === '3000') throw new Error('never port 3000: that is the live game');
   return {
     base,
     viewer: str('viewer') || pos[1] || null,
