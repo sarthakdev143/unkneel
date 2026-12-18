@@ -2,7 +2,7 @@
 // the server was started with GA_ID / CLARITY_ID, each exactly once, and never inside a portal's
 // iframe. The analytics hosts are intercepted (never the real scripts: nothing is tracked here).
 //
-//   npx vite build && node tools/analytics-check.mjs [--port 3165] [--headed]
+//   npx vite build && node tools/analytics-check.mjs [--port 3165] [--headed] [--slow 3]
 //
 // Exits 1 on any failure.
 import { bootToolServer } from './lib/bootServer.mjs';
@@ -19,10 +19,11 @@ if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
 const GA = 'G-TEST12345';
 const CLARITY = 'claritytest1';
 // A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame, so the boot and the
-// menu-state wait take that much longer. ci.yml's analytics row passes no --slow, so the scaling keys
-// on UNKNEEL_GL directly (as scope-check and ux-audit do); a GPU keeps every figure as written.
+// menu-state wait take that much longer. --slow N (software WebGL only) scales those waits; ci.yml's
+// analytics row passes --slow 3, and software defaults to 3 when it passes none (a GPU is unchanged).
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const waitMs = (ms) => (SOFTWARE ? ms * 3 : ms);
+const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const failures = [];
 const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
