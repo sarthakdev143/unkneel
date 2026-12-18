@@ -102,7 +102,11 @@ export function resolveArgs(argv) {
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a.startsWith('--') && !a.includes('=') && VALUE_FLAGS.includes(a.slice(2))) { i++; continue; }
+    if (a.startsWith('--') && !a.includes('=') && VALUE_FLAGS.includes(a.slice(2))) {
+      // Like flag(): a value flag consumes the next token only when it exists and is not the next flag.
+      if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) i++;
+      continue;
+    }
     if (!a.startsWith('--')) pos.push(a);
   }
   const str = (k) => (typeof flags[k] === 'string' && flags[k]) || flagAfter(argv, k, null) || null;

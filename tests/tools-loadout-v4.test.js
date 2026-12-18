@@ -54,4 +54,15 @@ test('loadout-v4 argv: positional pair, flags, space forms, the 3000 guard', () 
   assert.equal(slowThenBase.viewer, null, '--slow value does not shift into viewer');
   const positionalAfterSlow = resolveArgs(['--slow', '3', 'http://127.0.0.1:3171']);
   assert.equal(positionalAfterSlow.base, 'http://127.0.0.1:3171', 'the positional after a consumed --slow lands in base');
+  // A value flag followed by another flag consumes nothing (flag() semantics).
+  const chromeThenSlow = resolveArgs(['--chrome', '--slow', '3', 'http://base']);
+  assert.equal(chromeThenSlow.base, 'http://base', '--chrome before --slow does not consume --slow and leak 3 into base');
+  assert.equal(chromeThenSlow.chrome, null, 'bare --chrome with a flag after it has no value');
+  const slowThenChrome = resolveArgs(['--slow', '--chrome', '/bin/chrome']);
+  assert.equal(slowThenChrome.base, null, '--slow before --chrome consumes nothing');
+  assert.equal(slowThenChrome.chrome, '/bin/chrome', '--chrome still reads its value');
+  const ciArgs = resolveArgs(['--boot=3193', '--chrome', '/usr/bin/google-chrome', '--slow', '3']);
+  assert.equal(ciArgs.base, null, 'CI argv leaves base to the booted server');
+  assert.equal(ciArgs.boot, 3193);
+  assert.equal(ciArgs.chrome, '/usr/bin/google-chrome', 'CI argv reads --chrome');
 });
