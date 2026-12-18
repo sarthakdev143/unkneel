@@ -10,6 +10,18 @@
 //             target has gone from where the camera was put by the time its look is drawn, and a slow
 //             section outlasts the server's idle kick (IDLE_KICK_MS) and the match's clock (its time limit is held off)
 //   --strict  a section that looked at no body fails (never a pass on nothing looked at)
+// The run watchdog (TOTAL_MS): a healthy software run is 10-21 min, 43 min at its worst (bodies-high, ci.yml),
+// and the job is killed at 90 min. The waits' caps alone sum to 2520 s in software (guided: goto 360 + menu 540
+// + net 180 + preround 360; normal: goto 360 + BOOT 720), and every shot may take SHOT_TIMEOUT 720 s, so a run
+// that spends all of them (~400 min) would be cut off mid-run with no summary and no exit code. The watchdog
+// fires at 75 min in software (4500 s: 1.7x the worst healthy run, 15 min of the 90 min job left for teardown
+// and the log) and 60 min on a GPU (a GPU run that needs an hour has hung); on expiry it writes the FAIL line
+// and exits 1 itself. A shot that cannot finish inside that budget is skipped and named in the summary, never
+// started; a shot that does start and times out still throws, as any other error aborts the run.
+// The waits may exceed the server's own deadlines only on the failure path: the idle kick (IDLE_KICK_MS 120 s)
+// and the match's time limit both arm only when the phase turns live (server/matchFlow.js), and holdStill is
+// engaged on the first poll that reports live, so a healthy slow boot or preround never reaches either - a boot
+// that never loads or a preround that never goes live is a FAIL already.
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -51,8 +63,11 @@ const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 /** A page wait's budget: a software runner is SLOW times slower than a GPU, and only its waits grow. */
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
+// The run's own watchdog, under the job's 90 min (see the header): 75 min in software, 60 on a GPU.
+const TOTAL_MS = SOFTWARE ? 4500000 : 3600000;
 // A software boot is minutes, not seconds: the match-start wait gets the other software legs' headroom.
 const BOOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 180000;
+const t0 = Date.now();
 const server = await bootToolServer({ port: PORT, distDir: DIST, accounts: accounts });
 const browser = await chromium.launch({
   executablePath: chromePath(),
@@ -310,6 +325,25 @@ const INSPECT = async (aim) => {
 };
 
 let failures = 0;
+/** Shots skipped for want of watchdog budget (a shot is evidence, never a verdict). */
+const shotSkips = [];
+/**
+ * Take a shot unless it cannot finish inside the watchdog's budget. A shot that does start and times out
+ * still throws: a page that cannot composite in SHOT_TIMEOUT is a real failure, not a skipped picture.
+ * @param {import('playwright-core').Page} page @param {string} path
+ */
+async function shot(page, path) {
+  if (Date.now() - t0 + SHOT_TIMEOUT > TOTAL_MS) {
+    shotSkips.push(`${path}: no budget left under the ${Math.round(TOTAL_MS / 1000)} s watchdog`);
+    console.log(`   INFO screenshot skipped, no budget left under the watchdog: ${path}`);
+    return false;
+  }
+  await page.screenshot({ path, timeout: SHOT_TIMEOUT });
+  return true;
+}
+
+/** The run's last line: the verdict, and every shot the budget skipped. */
+const verdict = () => `${failures ? `FAIL (${failures})` : 'PASS'}${shotSkips.length ? `; ${shotSkips.length} shot(s) skipped: ${shotSkips.slice(0, 3).join(' | ')}` : ''}`;
 
 /**
  * --still: every bot of the match idle (it stands where it is), every human's input fresh (never kicked as
@@ -334,7 +368,7 @@ async function holdStill(match, page) {
 async function runMatch(page, label) {
   await sleep(1500);
   const shotPath = resolve(SHOTS, `${label}.png`);
-  await page.screenshot({ path: shotPath, timeout: SHOT_TIMEOUT });
+  await shot(page, shotPath);
   const r = await page.evaluate(INSPECT, null);
   console.log(`\n== ${label}: ${r.count} soldiers in the scene, ${r.views.length} living remote players  (${shotPath})`);
   console.log(`   vertex arrays without position, whole scene (${r.probed} objects drawn): ${r.broken.length ? r.broken.join(', ') : 'none'}`);
@@ -373,7 +407,7 @@ async function runMatch(page, label) {
     const bad = !s.bodyDrawn || !bodySeen || s.vaoMain === false || s.vaoShadow === false || s.nan;
     if (bad) {
       missing++;
-      await page.screenshot({ path: resolve(SHOTS, `${label}-miss-${id}-${range}m.png`), timeout: SHOT_TIMEOUT });
+      await shot(page, resolve(SHOTS, `${label}-miss-${id}-${range}m.png`));
     }
     if (s.shot) writeFileSync(resolve(SHOTS, `${label}-alone-${id}-${range}m${bad ? '-MISS' : ''}.jpg`), Buffer.from(s.shot.split(',')[1], 'base64'));
     delete s.shot;
@@ -404,6 +438,13 @@ async function respawns(page, room, label) {
   }
 }
 
+// The watchdog is the last word on a hung wait or a hung page evaluate (neither carries a timeout): it names
+// the run and exits 1 itself, before the job's 90 min kill, so a cut-off run never loses its summary.
+const watchdog = setTimeout(() => {
+  failures++;
+  console.log(`\n${verdict()} (run watchdog: still running after ${Math.round(TOTAL_MS / 1000)} s)`);
+  process.exit(1);
+}, TOTAL_MS);
 try {
   if (!process.argv.includes('--normal-only')) {
     const context = await browser.newContext({ viewport: VIEW });
@@ -411,7 +452,7 @@ try {
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
     await page.goto(`http://127.0.0.1:${PORT}/?mute=1${QUALITY ? `&quality=${QUALITY}` : ''}`, { waitUntil: 'load', timeout: waitMs(120000) });
     await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(180000) });
-    await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!window.__unkneel.ctx.game.getProfile() && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000 });
+    await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!window.__unkneel.ctx.game.getProfile() && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: waitMs(60000) });
     await sleep(1000);
     await page.click('[data-id="play"]');
     await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: waitMs(120000), polling: 100 });
@@ -442,6 +483,7 @@ try {
   console.log('ERROR', err.message);
   failures++;
 } finally {
+  clearTimeout(watchdog);
   await browser.close();
   await server.close?.();
   try {
@@ -450,5 +492,5 @@ try {
     // the database may still be open on Windows
   }
 }
-console.log(failures ? `\nFAIL (${failures})` : '\nPASS');
+console.log(`\n${verdict()}`);
 process.exit(failures ? 1 : 0);
