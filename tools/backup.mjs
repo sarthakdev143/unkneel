@@ -24,7 +24,11 @@ export function resolveArgs(argv, env = process.env) {
   const pos = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a.startsWith('--') && !a.includes('=') && ['out', 'data-dir', 'keep'].includes(a.slice(2))) { i++; continue; }
+    if (a.startsWith('--') && !a.includes('=') && ['out', 'data-dir', 'keep'].includes(a.slice(2))) {
+      // Consume the next token only when it is this flag's value (flag() semantics), else the next flag is the value.
+      if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) i++;
+      continue;
+    }
     if (!a.startsWith('--')) pos.push(a);
   }
   return {

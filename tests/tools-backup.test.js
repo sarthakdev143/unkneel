@@ -13,4 +13,7 @@ test('backup argv: positional out, flags, env fallback', () => {
   assert.deepEqual(resolveArgs([], { DATA_DIR: '/env/data', BACKUP_KEEP: '5' }), { outDir: null, dataDir: '/env/data', keep: '5' }, 'env fills what flags do not');
   assert.equal(resolveArgs(['--data-dir=/flag'], { DATA_DIR: '/env' }).dataDir, '/flag', 'a flag beats the env');
   assert.equal(resolveArgs(['--keep=2'], { BACKUP_KEEP: '9' }).keep, '2', '...for keep too');
+  assert.deepEqual(resolveArgs(['--out', '--keep', '3', '/backups'], {}), { outDir: '/backups', dataDir: null, keep: '3' }, 'a bare --out does not eat the next flag: the positional stays outDir');
+  assert.deepEqual(resolveArgs(['--out', '--data-dir', '/d', '/backups'], {}), { outDir: '/backups', dataDir: '/d', keep: null }, 'a bare --out does not eat the next flag as its value');
+  assert.deepEqual(resolveArgs(['--out=/b', '--keep', '2'], {}), { outDir: '/b', dataDir: null, keep: '2' }, 'the = form plus a space-form keep');
 });
