@@ -25,10 +25,11 @@
 //        [--headed] [--chrome <exe>] [--slow 3]
 // Headless by default (tools/lib/chrome.mjs picks the Chrome and its WebGL; UNKNEEL_GL=swiftshader on a
 // runner; --headed opens a visible window). Never port 3000 (the live game) or 3100 (the owner's preview).
-// --slow N (software WebGL only): scales the frame-quantized budgets (the board's close floor/fallback
-// and the pick's server wait); the close budget also tracks 2x the measured median frame interval
-// (its cap is max(3 s, 2 frame + 1 s), up to 8 s), since software frames can be a second apart
-// (ci.yml: --slow 3).
+// --slow N (software WebGL only): scales the frame-quantized budgets (the board's close floor/fallback,
+// the pick's server wait, and every wait on page state a drawn frame carries: the death and the respawn,
+// the prompt at the respawn, the pick's in-hands probe, the screencast's capture spans, the blend's frames
+// at rest); the close budget also tracks 2x the measured median frame interval (its cap is max(3 s,
+// 2 frame + 1 s), up to 8 s), since software frames can be a second apart (ci.yml: --slow 3).
 // Accounts off (bootToolServer's default): nothing under data/ is opened. When headless Chrome refuses the
 // pointer lock, the input layer's dev override drives play and the lock-only assertions are printed as
 // "INFO skipped-in-headless ..." (never counted as passes). About a minute.
@@ -92,6 +93,9 @@ const { chromium } = require('playwright-core');
 // frame and the page never draws the death: the respawn is held (room.holdRespawn) until the page has seen
 // it, and the waits that span a frame scale with --slow there. The server stops holding at RESPAWN_HOLD_MAX
 // after the death (server/matchPlayers.js, stepRegenAndRespawn), so the death's wait ends before that.
+// What stays unscaled is not frame-gated: DOM state and Playwright's own actionability (a press), a browser
+// event (the pointer lock's grant, Esc's Pause), the in-process server object (synchronous), the negatives
+// ("L does nothing", the board stays up: a longer wait only adds strictness), and the 20-50 ms polls.
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const DEATH_MS = Math.min(waitMs(5000), RESPAWN_HOLD_MAX * 1000 - 2000);
 const RESPAWN_MS = waitMs(15000);
@@ -344,8 +348,9 @@ try {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await waitFor(() => human.state.weapons[0] === 'longbow', 2000, 2);
   const serverMs = Date.now() - clickAt;
-  await waitPage(() => window.__ss.inHandsAt > 0, 3000).catch(() => {});
-  await sleep(900);
+  // The probe's in-hands mark is set on a drawn frame, and the capture span below is frames: both scale.
+  await waitPage(() => window.__ss.inHandsAt > 0, waitMs(3000)).catch(() => {});
+  await sleep(waitMs(900));
   await cdp.send('Page.stopScreencast');
   const frames = clip;
   clip = null;
@@ -373,7 +378,8 @@ try {
 
   // ---- fired: the next life shoots first --------------------------------------------------------
   await dieAndRespawn();
-  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, 3000).catch(() => {});
+  // The window and the HUD's prompt are read off the prediction, a frame behind: the wait scales, the window not.
+  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(3000)).catch(() => {});
   st = await page$.state();
   check('the prompt is up at the respawn', /Change loadout/.test(st.chip) && st.swap > 0, { chip: st.chip, swap: st.swap });
   // The lock can be gone across the respawn (headless Chrome refuses it again): take it back, or the
@@ -404,6 +410,8 @@ try {
   // A screenshot costs seconds at a software renderer's frame rate: taken after the window is closed, not inside it.
   await shot('swap-1-prompt');
   await key('KeyL');
+  // A negative: the board must not open at all. openPanel runs on the key's own event, not on a frame, so this
+  // stays wall-clock (a longer wait would only add strictness).
   await sleep(300);
   check('L does nothing after the window', (await page$.state()).panel === null, {});
   // The Pause's Loadout: Esc frees the pointer and opens the Pause.
@@ -447,7 +455,9 @@ try {
   // UI_SET_LOADOUT), so the swap blend itself is on the frames: the Hammer goes down, the Bulwark (the
   // longest draw) comes up. Judged by time (tools/swapVerdict.mjs), so any frame rate gives one verdict.
   await dieAndRespawn();
-  await sleep(900);
+  // The spawn's own draw, then the frames at rest the verdict needs before the capture: scaled, one software
+  // frame is the sample.
+  await sleep(waitMs(900));
   clip = [];
   await page.bringToFront();
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
@@ -563,7 +573,7 @@ try {
 
   // ---- runout: the board left open while the window runs out: it closes with it ------------------------
   await dieAndRespawn();
-  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, 2000).catch(() => {});
+  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(2000)).catch(() => {});
   console.log(`runout: before L ${JSON.stringify(await page$.state())}`);
   await page.bringToFront();
   await key('KeyL');
