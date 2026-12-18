@@ -448,8 +448,11 @@ async function step(page, n = 1) {
  * n ticks of the timeline with one render per six, the boot loop's own pattern (openMatch): a blind wait - a
  * settle, a respawn - reads no per-frame condition, and software WebGL pays about a second a render. The page is
  * handed the six ticks' time at once, so the sim and the clock keep the same total; the return is the last frame.
+ * Software only: a GPU run's frame-cost check compares means of the recorded __costs, and these waits used to
+ * land in its control sample ('first'/'free'), so a GPU keeps the per-frame recorded step().
  */
 async function stepBlind(page, n = 1) {
+  if (!SOFTWARE) return step(page, n);
   const TICKS = 6;
   let last = null;
   for (let i = 0; i < n; i += TICKS) {
@@ -826,11 +829,13 @@ async function followDeath(page, name, { expectKillcam = true, onLead = null, fr
 
 /** Wait (stepping) until the local player is alive, spawned and out of its protection. */
 async function untilAlive(page, me) {
-  // Stepped six ticks per render (stepBlind): the condition is read once a 100 ms chunk, so the respawn is seen up
-  // to five ticks late. Nothing the staged kills read is set on that tick.
+  // Stepped six ticks per render in software (stepBlind): the condition is read once a 100 ms chunk, so the
+  // respawn is seen up to five ticks late. Nothing the staged kills read is set on that tick. A GPU keeps the
+  // per-frame check and recorded step (stepBlind delegates to step).
+  const stride = SOFTWARE ? 6 : 1;
   let f = null;
-  for (let i = 0; i < 60 * 8; i += 6) {
-    f = await stepBlind(page, 6);
+  for (let i = 0; i < 60 * 8; i += stride) {
+    f = await stepBlind(page, stride);
     if (!f.dead && me.state.alive && me.state.spawnProt <= 0 && f.mode === 'first') return;
   }
   await shot(page, 'stuck-respawn');
