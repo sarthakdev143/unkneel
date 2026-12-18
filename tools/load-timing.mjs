@@ -5,12 +5,17 @@
 // left behind. Prints the load's timeline and the world build's own report (environment.stats).
 //
 //   npx vite build && node tools/load-timing.mjs [--port 3150] [--size 907x510] [--runs 3] [--warm]
-//       [--dist dist] [--profile] [--json out.json] [--quality auto|low|medium|high|ultra]
+//       [--slow 3] [--dist dist] [--profile] [--json out.json] [--quality auto|low|medium|high|ultra]
+//
+// --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the boot/state waits and the page's
+// actionability defaults (software defaults to 3; a GPU is unchanged). The measured windows and the
+// sleeps stay raw: they are the measurement.
 //
 // --profile records a CPU profile of the main thread from the page load to gameplay and prints the
-// heaviest functions (self time) and files. Headless Chrome with the GPU (AGENTS.md rule 8). Never
-// port 3000 (the live game).
+// heaviest functions (self time) and files. Headless Chrome via tools/lib/chrome.mjs (the GPU, or
+// SwiftShader on a GPU-less runner; AGENTS.md rule 8). Never port 3000 (the live game).
 import { flag as flagValue } from './lib/argv.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
@@ -23,6 +28,10 @@ const { chromium } = require('playwright-core');
 const argv = process.argv.slice(2);
 const arg = (name, fallback) => flagValue(argv, name, fallback);
 const flag = (name) => argv.includes(`--${name}`);
+/** A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame: the boot/state waits scale there only. */
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SLOW = Number(arg('slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const PORT = Number(arg('port', 3150));
 if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
 const [W, H] = String(arg('size', '907x510')).split('x').map(Number);
@@ -121,6 +130,9 @@ async function oneLoad(context, label) {
   const server = await bootToolServer({ port: PORT, distDir: DIST });
   server.rooms._mapTurn = MAP_TURN;
   const page = await context.newPage();
+  // Playwright's 30 s actionability/read budget is a GPU figure; a software page answers late.
+  page.setDefaultTimeout(waitMs(30000));
+  page.setDefaultNavigationTimeout(waitMs(120000));
   try {
     const cdp = PROFILE ? await context.newCDPSession(page) : null;
     if (cdp) {
@@ -130,11 +142,11 @@ async function oneLoad(context, label) {
     }
     const q = QUALITY === 'auto' ? '' : `&quality=${QUALITY}`;
     await page.goto(`http://127.0.0.1:${PORT}/?mute=1${q}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'commit' });
-    await page.waitForFunction(() => window.__unkneel?.state?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 120000, polling: 20 });
+    await page.waitForFunction(() => window.__unkneel?.state?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: waitMs(120000), polling: 20 });
     const clickAt = await page.evaluate(() => Math.round(performance.now()));
     // A DOM click: at 907x510 main's Home puts the mode tag in PLAY's corner (the compact layout is another branch's).
     await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-id="play"]')).click());
-    await page.waitForFunction(() => window.__unkneel.state() === 'live', null, { timeout: 180000, polling: 20 });
+    await page.waitForFunction(() => window.__unkneel.state() === 'live', null, { timeout: waitMs(180000), polling: 20 });
     const stopNow = await page.evaluate(() => performance.now());
     const out = await page.evaluate(() => {
       const ctx = window.__unkneel.ctx;
@@ -197,9 +209,9 @@ for (let i = 0; i < RUNS; i++) {
   // A browser of its own per cold load: a fresh profile, so neither the HTTP cache nor Chrome's
   // shader cache (per browser) remembers the previous run. The warm load reuses both.
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    executablePath: chromePath(),
     headless: true,
-    args: ['--use-angle=d3d11', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'],
+    args: [...glArgs(), '--autoplay-policy=no-user-gesture-required'],
   });
   try {
     const context = await browser.newContext({ viewport: { width: W, height: H } });
