@@ -113,9 +113,9 @@ export const MAP_LOAD_MAX_MS = 15000;
 /** A match's world build with no LOAD_PROGRESS for this long is treated as stalled (cancel, LOAD_FAILED). */
 export const WORLD_IDLE_MAX_MS = 30000;
 /** FrameInfo.dt is clamped here (0.1 s): a page's frames this slow or slower (10 fps or less) count as slow. */
-export const SLOW_FRAME_DT = 0.1;
+const SLOW_FRAME_DT = 0.1;
 /** A slow page's match-load bounds (map, world idle, fx, horde) stretch by this; ?slow=<n> overrides it. */
-export const SLOW_LOAD_FACTOR = 3;
+const SLOW_LOAD_FACTOR = 3;
 /** A horde wait that keeps seeing frames extends up to this many times its idle bound, then fails. */
 const HORDE_WAIT_EXTEND = 3;
 const LOAD_FAILED_MESSAGE = 'The map could not load. Reload to try again: your callsign, loadout and settings are saved.';
