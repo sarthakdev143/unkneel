@@ -1,7 +1,7 @@
 // The music the player hears (CONTRACT 9.11): the level of the drop-in tracks in the
 // real mix, and the music that must actually start in the game.
 //
-//   node tools/music-check.mjs [--mode=level|live|both] [--port=3141] [--slots=menu,victory] [--slow N]
+//   node tools/music-check.mjs [--mode=level|live|both] [--port=3141] [--serve=auto|dev] [--slow N]
 //
 // --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the live mode's waits on the page -
 // the load, the app coming up, the music starting. ci.yml's music row pins --slow 3, and the tool
