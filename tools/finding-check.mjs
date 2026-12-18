@@ -13,8 +13,8 @@
 // picker: a plate per mode, the chosen one lit, Down and Up walk the grid (a row a key, the choice
 // follows), a plate chooses (the browser remembers it and PLAY's tag follows at once), and the
 // picker's PLAY starts the search in the chosen mode, at 0:07 and at 10:00 (the widest clock):
-//   - no two of PLAY's line (the label, the clock), its sub-line, the X, the tag and the four tiles
-//     overlap;
+//   - no two of PLAY's line (the label, the clock), its sub-line, the X, the tag, the four tiles and
+//     the squad line overlap, nor the squad line with PLAY's card or the corner's profile chip and gear;
 //   - the line, the sub-line and the X stay inside PLAY's card, and the X is centred on the line;
 //   - PLAY's line is one line (at 10:00 too), and nothing moves between idle and finding (PLAY, the
 //     tag, the tiles, the title row's top and bottom);
@@ -126,6 +126,8 @@ function measure() {
   // The mode tag in PLAY's corner (2026-12-07): a button that opens the picker.
   const tag = q('[data-id="modes"]');
   const cancel = q('[data-id="cancel"]');
+  // The squad line under the grid, and the corner's profile chip and gear (what it could reach on a short screen).
+  const squad = q('[data-id="squad"]');
   const label = play.querySelector('.sh-fill__label');
   const lines = (() => {
     if (!label?.textContent) return 0;
@@ -159,6 +161,9 @@ function measure() {
     cancel: r(cancel),
     tag: r(tag),
     tiles: [...document.querySelectorAll('.sh-home__tiles > button')].map((b) => ({ id: b.dataset.id, box: r(b) })),
+    squad: r(squad),
+    profile: r(q('[data-id="profile"]')),
+    gear: r(q('[data-id="settings"]')),
     texts: { label: label?.textContent || '', clock: clock?.textContent || '', sub: sub?.textContent || '', tag: tag?.textContent || '' },
     tagVisible: !!cs && cs.visibility === 'visible' && cs.display !== 'none',
     tagDisabled: !!tag?.disabled,
@@ -183,6 +188,7 @@ function overlaps(m) {
     ['sub', m.sub],
     ['cancel', m.cancel],
     ['tag', m.tagVisible ? m.tag : null],
+    ['squad', m.squad],
     ...m.tiles.map((t) => [`tile:${t.id}`, t.box]),
   ].filter(([, b]) => b);
   const bad = [];
@@ -192,8 +198,10 @@ function overlaps(m) {
       if (hit(parts[i][1], parts[j][1])) bad.push(`${parts[i][0]}~${parts[j][0]}`);
     }
   }
-  // PLAY's card itself against the tiles.
+  // PLAY's card itself against the tiles, and the squad line against PLAY and the corner's controls.
   for (const t of m.tiles) if (hit(m.play, t.box)) bad.push(`play~tile:${t.id}`);
+  if (hit(m.play, m.squad)) bad.push('play~squad');
+  for (const [name, box] of [['profile', m.profile], ['gear', m.gear]]) if (hit(m.squad, box)) bad.push(`squad~${name}`);
   return bad;
 }
 
