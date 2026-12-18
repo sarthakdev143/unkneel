@@ -4,10 +4,10 @@
 //   node tools/sfx-check.mjs [--mode=level|live|both] [--port=3143] [--ids=a,b,c] [--out=.shots/sfx] [--slow N]
 //
 // --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the live mode's waits on the page - the
-// load, the app coming up, the audio commands registering. ci.yml's sfx row passes no --slow, so software
-// defaults to 3 (a GPU, and an explicit --slow, are unchanged). The audio polls and the measurement dwells
-// stay wall-clock: the context's state and the recordings' load are not frames, and a fixed window is the
-// measurement.
+// load, the app coming up, the audio commands registering. ci.yml's sfx row pins --slow 3, and the tool
+// defaults to 3 on software (a GPU, and an explicit --slow, are unchanged). The audio polls and the
+// measurement dwells stay wall-clock: the context's state and the recordings' load are not frames, and a
+// fixed window is the measurement.
 //
 // --mode=level: every recorded file is decoded and rendered through the real graph (the bus,
 // the compressor, the limiter, the safety clip, the master) at the default settings: the level
@@ -40,7 +40,7 @@ const PORT_BASE = Number(arg('port', 3143));
 if (PORT_BASE === 3000 || PORT_BASE === 3100 || PORT_BASE === 3099) throw new Error('never 3000 (the live game) or 3100 (the preview)');
 /** A software WebGL runner draws the boot's frames in seconds: the waits on the page scale there. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-/** --slow N, or 3 on software when ci.yml's sfx row passes none (a GPU, and an explicit --slow, are unchanged). */
+/** --slow N; ci.yml's sfx row pins --slow 3, and software defaults to 3 (a GPU, and an explicit --slow, are unchanged). */
 const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');

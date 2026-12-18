@@ -172,8 +172,11 @@ and the v3 SDK script itself:
 ### What `?portal=poki` does (2026-12-18, CONTRACT 9.14)
 
 - `gameplayStart` / `gameplayStop` follow live play, and `gameplayStart` waits for the player's first
-  input (a Poki requirement); `gameLoadingFinished()` is called once after the first completed app
-  load. A hidden tab is an interruption: `gameplayStop`, then `gameplayStart` when visible again.
+  in-match input (a press edge or look delta on any device; a menu click, a key before the pointer
+  lock or the lock grant alone is not input), latched per match, so a new match waits for its own
+  first input (a Poki requirement); `gameLoadingFinished()` is called once after the first completed
+  app load. A hidden tab is an interruption: `gameplayStop`, then `gameplayStart` when visible again
+  if play is still live and that input has been given.
 - `commercialBreak()` runs only after an explicit press of a public summary's PLAY AGAIN, with the
   three-minute cooldown and the 30 s fallback, never on navigation.
 - Invite links come from `shareableURL({room})`; a `?room=` / `?roomCode=` parameter read through

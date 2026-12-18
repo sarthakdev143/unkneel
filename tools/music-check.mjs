@@ -4,10 +4,10 @@
 //   node tools/music-check.mjs [--mode=level|live|both] [--port=3141] [--slots=menu,victory] [--slow N]
 //
 // --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the live mode's waits on the page -
-// the load, the app coming up, the music starting. ci.yml's music row passes no --slow, so software
-// defaults to 3 (a GPU, and an explicit --slow, are unchanged). The 1 s slot poll and the fixed
-// sampling window stay wall-clock: the manifest's arrival is not frames, and a fixed window is the
-// measurement.
+// the load, the app coming up, the music starting. ci.yml's music row pins --slow 3, and the tool
+// defaults to 3 on software (a GPU, and an explicit --slow, are unchanged). The 1 s slot poll and
+// the fixed sampling window stay wall-clock: the manifest's arrival is not frames, and a fixed
+// window is the measurement.
 //
 // --mode=level (the default): every track the manifest lists, decoded and rendered
 // through the real graph (the music bus, the compressor, the limiter, the safety clip,
@@ -59,7 +59,7 @@ const DEFAULTS = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.
 // A software WebGL runner draws a frame in seconds, so the waits on the live page scale there. A GPU,
 // and the level page (no frames), are unchanged.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-/** --slow N, or 3 on software when ci.yml's music row passes none (a GPU, and an explicit --slow, are unchanged). */
+/** --slow N; ci.yml's music row pins --slow 3, and software defaults to 3 (a GPU, and an explicit --slow, are unchanged). */
 const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 mkdirSync(OUT, { recursive: true });
