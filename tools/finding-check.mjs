@@ -15,7 +15,8 @@
 // follows), a plate chooses (the browser remembers it and PLAY's tag follows at once), and the
 // picker's PLAY starts the search in the chosen mode, at 0:07 and at 10:00 (the widest clock):
 //   - no two of PLAY's line (the label, the clock), its sub-line, the X, the tag, the four tiles and
-//     the squad line overlap, nor the squad line with PLAY's card or the corner's profile chip and gear;
+//     the squad line overlap, nor any of them the corner's profile chip and gear, nor the squad line
+//     with PLAY's card;
 //   - the line, the sub-line and the X stay inside PLAY's card, and the X is centred on the line;
 //   - PLAY's line is one line (at 10:00 too), and nothing moves between idle and finding (PLAY, the
 //     tag, the tiles, the title row's top and bottom);
@@ -190,6 +191,8 @@ function overlaps(m) {
     ['cancel', m.cancel],
     ['tag', m.tagVisible ? m.tag : null],
     ['squad', m.squad],
+    ['profile', m.profile],
+    ['gear', m.gear],
     ...m.tiles.map((t) => [`tile:${t.id}`, t.box]),
   ].filter(([, b]) => b);
   const bad = [];
@@ -199,10 +202,9 @@ function overlaps(m) {
       if (hit(parts[i][1], parts[j][1])) bad.push(`${parts[i][0]}~${parts[j][0]}`);
     }
   }
-  // PLAY's card itself against the tiles, and the squad line against PLAY and the corner's controls.
+  // PLAY's card itself against the tiles, and the squad line against PLAY.
   for (const t of m.tiles) if (hit(m.play, t.box)) bad.push(`play~tile:${t.id}`);
   if (hit(m.play, m.squad)) bad.push('play~squad');
-  for (const [name, box] of [['profile', m.profile], ['gear', m.gear]]) if (hit(m.squad, box)) bad.push(`squad~${name}`);
   return bad;
 }
 
@@ -239,6 +241,7 @@ try {
     check(`${size.name} idle: nothing overlaps`, overlaps(idle).length === 0, overlaps(idle).join(', '));
     check(`${size.name} idle: the mode tag is drawn, enabled and names the mode Home plays ("${idle.texts.tag}")`,
       !!idle.tag && idle.tagVisible && !idle.tagDisabled && idle.texts.tag === MODE_NAMES[DEFAULT_HOME_MODE], JSON.stringify(idle.texts));
+    check(`${size.name} idle: the squad line is drawn`, !!idle.squad, JSON.stringify(idle.squad));
     check(`${size.name} idle: the old mode row is gone`, idle.rows === 0, String(idle.rows));
 
     // The tag opens the picker (a lazy chunk: it may take a moment to come).
@@ -297,7 +300,8 @@ try {
     check(`${who}: finding, clock ${at7.texts.clock} then ${at10.texts.clock}`, at7.finding && at10.finding && /^0:(0[7-9]|1[0-9])$/.test(at7.texts.clock) && /^10:0\d$/.test(at10.texts.clock), JSON.stringify(at7.texts));
     for (const [when, m] of [['0:07', at7], ['10:00', at10]]) {
       const bad = overlaps(m);
-      check(`${who} ${when}: nothing overlaps (line, clock, sub-line, the X, the tag, the tiles)`, bad.length === 0, bad.join(', '));
+      check(`${who} ${when}: nothing overlaps (line, clock, sub-line, the X, the tag, the tiles, the squad line, the profile chip, the gear)`, bad.length === 0, bad.join(', '));
+      check(`${who} ${when}: the squad line is drawn`, !!m.squad, JSON.stringify(m.squad));
       check(`${who} ${when}: FINDING MATCH and its clock on one line`, m.lines === 1 && !!m.clock && Math.abs((m.clock.t + m.clock.b) / 2 - (m.label.t + m.label.b) / 2) <= 2, JSON.stringify({ lines: m.lines, label: m.label, clock: m.clock }));
       check(`${who} ${when}: the line, the clock, the sub-line and the X inside PLAY's card, no text cut`, inside(m.label, m.play) && inside(m.clock, m.play) && inside(m.sub, m.play) && inside(m.cancel, m.play) && m.overflows.length === 0, JSON.stringify({ play: m.play, label: m.label, clock: m.clock, cancel: m.cancel, overflows: m.overflows }));
     }
