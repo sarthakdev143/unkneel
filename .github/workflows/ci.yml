@@ -251,7 +251,7 @@ jobs:
           # port 3181, an in-process server; a failed check exits 1.
           - check: boardwidth
             group: boardwidth
-            run: node tools/board-width-check.mjs --boot=3181 --out=ci-out/boardwidth --sizes=1180x700,900x600
+            run: node tools/board-width-check.mjs --boot=3181 --out=ci-out/boardwidth --sizes=1180x700,900x600 --slow 3
           # The Arsenal Board's soldier preview (1eddce0c, CONTRACT 9.12) and the board's real paths: the
           # gun cards draw a framed soldier and not a loose gun (silhouette pixels against the plate alone),
           # an equipment card draws the equipment, a camo try-on and a drag (motion reduced) each change
