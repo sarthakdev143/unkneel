@@ -5,7 +5,7 @@
 //        [--quality=low|medium|high|ultra|auto] [--exp=base,noshadow,...] [--repeat=3]
 //        [--spots=3] [--headings=8] [--frames=60] [--settle=20] [--sweep=<deg> --seconds=6]
 //        [--mode=views|match|menu] [--bots=7] [--samples=6] [--width=1366] [--height=768] [--uncapped]
-//        [--builds=before=<url>,after=<url>] [--shots=.shots/bench] [--out=.shots/bench/result.json] [--trace] [--list]
+//        [--builds=before=<url>,after=<url>] [--shots=.shots/bench] [--out=.shots/bench/result.json] [--trace] [--list] [--slow 3]
 //
 // Needs a running build of the game (npm run play, or `PORT=xxxx node server/index.js` after a
 // build). Drives the system Chrome headless on the real GPU (ANGLE / Direct3D 11). By default the
@@ -40,7 +40,10 @@
 // numbers: use --repeat >= 3 (each repeat runs the whole experiment list again, so `base` is
 // interleaved with the others) and read the medians over repeats.
 
-import { parseFlags } from './lib/argv.mjs';
+// --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the frame-spanning page waits and
+// the capture timeout (ci.yml's budgets row passes no --slow, so software takes 3x by default; a GPU
+// is unchanged). Frame-count budgets (--settle / --frames) stay frame counts; dwell sleeps stay raw.
+import { parseFlags, flag } from './lib/argv.mjs';
 import { budgetBreaches } from './lib/budgets.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { glArgs, chromePath } from './lib/chrome.mjs';
@@ -50,6 +53,11 @@ import { dirname, join, resolve } from 'node:path';
 import os from 'node:os';
 
 const flags = parseFlags();
+/** A software WebGL runner spends seconds on a frame: the page waits and capture timeout scale there only. */
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
 const num = (v, d) => (v === undefined || v === true || !Number.isFinite(Number(v)) ? d : Number(v));
 /** --boot[=<port>]: boot the real server in-process (a bare --boot is an ephemeral port; never 3000) instead of needing --url. */
 const booted = flags.boot ? await bootToolServer({ port: flags.boot === true ? 0 : Number(flags.boot) }) : null;
@@ -292,10 +300,12 @@ async function measure(page, opts) {
 
 /** Auto quality: wait (at most `max` s) until the governor has held one ratio for `hold` s with nothing on trial. */
 async function settleAuto(page, hold = 6, max = 75) {
+  const holdMs = waitMs(hold * 1000);
+  const maxMs = waitMs(max * 1000);
   const t0 = Date.now();
   let ratio = null;
   let since = Date.now();
-  while (Date.now() - t0 < max * 1000) {
+  while (Date.now() - t0 < maxMs) {
     const s = await page.evaluate(() => {
       const i = window.__unkneel.ctx.debug.exec('engine.info');
       return { ratio: i.pixelRatio, trial: i.trial, preset: i.preset };
@@ -304,28 +314,31 @@ async function settleAuto(page, hold = 6, max = 75) {
     if (key !== ratio || s.trial) {
       ratio = key;
       since = Date.now();
-    } else if (Date.now() - since >= hold * 1000) {
+    } else if (Date.now() - since >= holdMs) {
       return { settled: true, seconds: (Date.now() - t0) / 1000, ...s };
     }
+    // Poll cadence (wall-clock): raw, not a frame-spanning budget.
     await page.waitForTimeout(500);
   }
-  return { settled: false, seconds: max };
+  return { settled: false, seconds: maxMs / 1000 };
 }
 
 async function runPage(browser, map, exp, base) {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
+  // Playwright's 30 s action timeout is a GPU figure: a software page answers late.
+  page.setDefaultTimeout(waitMs(30000));
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(urlFor(map, base));
+  await page.goto(urlFor(map, base), { waitUntil: 'load', timeout: waitMs(120000) });
   // Play has the pointer locked: the click-to-resume veil of an unlocked page is not part of a frame.
   await page.addStyleTag({ content: '.hud-resume { display: none !important; }' });
   if (MODE === 'menu') {
     // The home screen with its backdrop world built (ready only turns true in a match).
-    await page.waitForFunction(() => window.__unkneel?.state?.() === 'menu' && window.__unkneel.ctx?.app?.getLoadedMapId?.(), null, { timeout: 300000, polling: 500 });
+    await page.waitForFunction(() => window.__unkneel?.state?.() === 'menu' && window.__unkneel.ctx?.app?.getLoadedMapId?.(), null, { timeout: waitMs(300000), polling: 500 });
   } else {
-    await page.waitForFunction(() => window.__unkneel?.ready && window.__unkneel.ctx?.mapDef, null, { timeout: 300000, polling: 500 });
+    await page.waitForFunction(() => window.__unkneel?.ready && window.__unkneel.ctx?.mapDef, null, { timeout: waitMs(300000), polling: 500 });
   }
-  // Settle: textures upload, the light pool ranks, the bots spread out.
+  // Settle: textures upload, the light pool ranks, the bots spread out. Dwell after ready (wall-clock): raw.
   await page.waitForTimeout(MODE === 'match' ? 8000 : 4000);
   await page.evaluate(async () => {
     await window.__unkneel.ctx.engine.loadGpuTimer?.();
@@ -344,6 +357,7 @@ async function runPage(browser, map, exp, base) {
       // Whatever the switch made recompile, compile it now (not in a measured frame).
       await Promise.all([e.precompile(e.scene), e.precompile(e.viewScene)]);
     }, code);
+    // Dwell after the precompile before measuring (wall-clock): raw, not a frame-spanning budget.
     await page.waitForTimeout(2000);
   }
   const auto = QUALITY === 'auto' ? await settleAuto(page) : null;
@@ -356,8 +370,9 @@ async function runPage(browser, map, exp, base) {
       if (SHOTS) {
         mkdirSync(SHOTS, { recursive: true });
         await page.evaluate((s) => window.__unkneel.teleport(s.x, s.y, s.z, s.yaw, 0), spots[i]);
+        // Dwell for the teleport to draw before the still (wall-clock): raw, not a frame-spanning budget.
         await page.waitForTimeout(800);
-        await page.screenshot({ path: join(SHOTS, `${map}-${QUALITY}-${exp.replace(/[^\w.-]+/g, '_')}-${i}.png`) });
+        await page.screenshot({ path: join(SHOTS, `${map}-${QUALITY}-${exp.replace(/[^\w.-]+/g, '_')}-${i}.png`), timeout: SHOT_TIMEOUT });
       }
       if (SWEEP) {
         samples.push({ spot: i, ...(await measure(page, { pose: spots[i], settle: SETTLE, frames: 0, sweep: SWEEP, seconds: SECONDS, trace: TRACE })) });
