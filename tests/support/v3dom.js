@@ -402,7 +402,7 @@ export function installDom(opts = {}) {
   doc.createTextNode = (t) => ({ nodeType: 3, data: String(t) });
   doc.body = element('body');
   const saved = {};
-  const KEYS = ['document', 'window', 'Element', 'HTMLInputElement', 'HTMLTextAreaElement', 'Image', 'location', 'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'CustomEvent', 'performance', 'matchMedia', 'navigator', 'ResizeObserver', 'MutationObserver'];
+  const KEYS = ['document', 'window', 'Element', 'HTMLInputElement', 'HTMLTextAreaElement', 'Image', 'location', 'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'setInterval', 'CustomEvent', 'performance', 'matchMedia', 'navigator', 'ResizeObserver', 'MutationObserver'];
   for (const k of KEYS) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k);
   const set = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
   set('document', doc);
@@ -438,6 +438,14 @@ export function installDom(opts = {}) {
     // The page's own clock (a browser's): the test waits in real time and a frame comes as it does.
     set('requestAnimationFrame', (fn) => globalThis.setTimeout(() => fn(globalThis.performance.now()), 16));
     set('cancelAnimationFrame', (id) => globalThis.clearTimeout(id));
+    // An interval a failed test never cleared (it skips the page's hide) must not hold the run open: the
+    // test's own awaits keep the process alive, so it still fires while the test waits.
+    const realSetInterval = globalThis.setInterval;
+    set('setInterval', (fn, ms, ...a) => {
+      const id = realSetInterval(fn, ms, ...a);
+      id.unref?.();
+      return id;
+    });
   } else {
     set('requestAnimationFrame', () => 0);
     set('cancelAnimationFrame', () => {});
