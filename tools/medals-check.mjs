@@ -17,12 +17,12 @@
 // onset of the recorded sound after it (the recorder's start is stamped late by about that much).
 // Out (--out, default C:/Users/umesh/.claude/unkneel-tools/streaks): preview-full.mp4 (the whole run),
 // preview.mp4 (the phases cut to 30-45 s, 40 ms sound fades at the joins), events.json and summary.json.
-//   npx vite build && node tools/medals-check.mjs --port=3164 [--dist=dist] [--out=<dir>] [--quality=medium] [--slow=3]
+//   npx vite build && node tools/medals-check.mjs --port=3164 [--dist=dist] [--out=<dir>] [--quality=medium] [--slow=3 | --slow 3]
 // Never port 3000 (the live game) or 3100 (the owner's preview).
 // UNKNEEL_GL=swiftshader (software WebGL, a GPU-less runner): the waits on the page scale x SLOW, 3 by
 // default there, and a GPU keeps these figures as written. The dwells between phases stay wall-clock:
 // the run is a real-time recording, and the multi-kill window is the server's own.
-import { flagEq } from './lib/argv.mjs';
+import { flag, flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { createRequire } from 'node:module';
@@ -43,7 +43,7 @@ const distDir = resolve(arg('dist', join(root, 'dist')));
 const quality = arg('quality', 'medium');
 /** A software WebGL runner spends seconds on a frame; a GPU keeps every wait as written. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(arg('slow', SOFTWARE ? '3' : '1')) || 1;
+const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // Pacing dwells (the multi-kill window's spacing, the reel's ring-out): wall-clock, unscaled.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

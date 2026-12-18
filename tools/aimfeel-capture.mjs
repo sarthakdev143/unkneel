@@ -6,14 +6,14 @@
 // a DevTools screencast keeps the pictures. Out: one MP4 per clip, A|B side by side, a contact sheet,
 // and measure.json / measure.txt (the jump of a scoped round in % of the screen height, the black
 // frames of a scope cycle, the FOV jolt of the sprays).
-//   node tools/aimfeel-capture.mjs [--port=3137] [--out=<dir>] [--measure=N] [--slow N]
+//   node tools/aimfeel-capture.mjs [--port=3137] [--out=<dir>] [--measure=N] [--slow N | --slow=N]
 // --measure=N: no pictures (the screencast costs frames), the Longbow only, N scope cycles a feel at
 // quality low: the jump of a scoped round and the blink frames at the game's own frame rate.
 // A software WebGL runner (UNKNEEL_GL=swiftshader; tools/lib/chrome.mjs) spends seconds on a frame: the
 // frame-spanning page waits and the evidence capture scale there (--slow N, 3 by default; a GPU keeps
 // these figures). The holds, reload dwells and the screencast's own frame timing are the measurement: raw.
 // Never port 3000 (the live game). Opens a visible window for about two minutes. Needs ffmpeg.
-import { flagEq } from './lib/argv.mjs';
+import { flag, flagEq } from './lib/argv.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
@@ -34,7 +34,7 @@ if (port === 3000) throw new Error('never port 3000: the live game runs there');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', join(root, 'aimfeel-capture')));
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(arg('slow', SOFTWARE ? 3 : 1)) || 1;
+const SLOW = Number(flag(args, 'slow', SOFTWARE ? 3 : 1)) || 1;
 // Waits on the page's drawn state: a software frame spends seconds, a GPU keeps these figures.
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // Evidence only (nothing reads the PNG): a software capture can time out and the run goes on.
