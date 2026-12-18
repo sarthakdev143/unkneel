@@ -16,15 +16,15 @@ export const INTENSITIES = Object.freeze(['calm', 'lift']);
 export const LIFT_STREAK = 3;
 export const LIFT_HOLD_MS = 4000;
 export const DEFAULT_FADE_S = 1.5;
-export const BEATS_PER_BAR = 4;
+const BEATS_PER_BAR = 4;
 /** A bar-aligned fade is one bar, held to this range (a very slow or fast tempo). */
-export const BAR_FADE_MIN_S = 0.75;
-export const BAR_FADE_MAX_S = 4;
+const BAR_FADE_MIN_S = 0.75;
+const BAR_FADE_MAX_S = 4;
 /** A bar line closer than this is too soon to start on (the next track must be under way): the one after. */
 export const BAR_LEAD_S = 0.12;
 /** BPMs a manifest may give (anything else is no BPM). */
-export const BPM_MIN = 40;
-export const BPM_MAX = 240;
+const BPM_MIN = 40;
+const BPM_MAX = 240;
 
 /**
  * Duck envelopes: down to `level` at once, held `hold` seconds, back to 1 over `release` seconds.

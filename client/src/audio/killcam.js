@@ -9,8 +9,8 @@ import { EV } from '../../../shared/events.js';
 import { ZONE } from '../../../shared/constants.js';
 
 /** The death's muffle it closes back to once its replay ends; the subject's hit ticks, a little under the player's own. */
-export const KILLCAM_MUFFLE = 0.6;
-export const KILLCAM_MARKER_GAIN = 0.8;
+const KILLCAM_MUFFLE = 0.6;
+const KILLCAM_MARKER_GAIN = 0.8;
 
 /** @param {any} d wiring.js's: on, player, vitals, handling, sounds, impacts, remoteShot, remoteReload, blast, headKillDelay (no import of it: its chunk stays whole), heavy() (the gun feel, read where the audio reads it) */
 export function wireKillcam({ on, player, vitals, handling, sounds, impacts, remoteShot, remoteReload, blast, headKillDelay, heavy }) {

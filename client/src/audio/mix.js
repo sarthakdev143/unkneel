@@ -307,7 +307,7 @@ export function muffleHz(amount) {
   return 20000 * Math.pow(320 / 20000, a);
 }
 
-export const LOW_HEALTH = 35;
+const LOW_HEALTH = 35;
 /** Muffle caused by low health alone: 0 at 35 hp and above, 0.5 at 1 hp. */
 export function healthMuffle(hp) {
   if (!(hp > 0) || hp >= LOW_HEALTH) return 0;
@@ -364,7 +364,7 @@ export const HEARD_FLOOR = 0.002;
 /** Nor is it heard more than 34 dB under the loudest voice sounding when it starts ... */
 export const MASK_RATIO = 0.02;
 /** ... unless more than this many seconds of it would be heard again once that voice is over. */
-export const MASK_SPILL = 0.25;
+const MASK_SPILL = 0.25;
 
 /** Seconds until a sound with fall table `fall`, played at `gain`, has fallen below `floor` for good. 0 = never within the table. */
 function fallsBelow(fall, gain, floor) {

@@ -16,7 +16,7 @@ import { footstepClass, handlingFamily, reloadTimeline } from './mix.js';
 import { WEAPONS } from '../../../shared/weapons.js';
 
 /** Opus in WebM where the browser plays it, else the MP3 copy. */
-export const SAMPLE_FORMATS = Object.freeze(['webm', 'mp3']);
+const SAMPLE_FORMATS = Object.freeze(['webm', 'mp3']);
 /**
  * Files are built with 3 ms of silence before their attack (the codecs' pre-echo goes there);
  * a decoder's priming silence beyond this (MP3: 20 ms or more) is cut.
@@ -33,13 +33,13 @@ export const LOAD_CONCURRENCY = 3;
  */
 export const REQUEST_TIMEOUT_MS = 8000;
 /** The same for a critical id (`load(ids, {critical: true})`: the loadout's shots, the hit feedback, the map's footsteps while a match loads). */
-export const CRITICAL_TIMEOUT_MS = 30000;
+const CRITICAL_TIMEOUT_MS = 30000;
 /** Requests in flight at most, late ones included (a slow network keeps them all coming). */
-export const MAX_IN_FLIGHT = 12;
+const MAX_IN_FLIGHT = 12;
 /** A request still unanswered after this is aborted and counts as failed (a dead connection). */
-export const GIVE_UP_MS = 90000;
+const GIVE_UP_MS = 90000;
 /** A failed id (an HTTP or network error, or given up) is asked for again after this, MAX_ATTEMPTS in all; a later load() asks too. */
-export const RETRY_MS = 4000;
+const RETRY_MS = 4000;
 export const MAX_ATTEMPTS = 3;
 
 const LATER = new Set(AFTER_GUNS);

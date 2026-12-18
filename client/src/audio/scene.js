@@ -12,7 +12,7 @@ import { GRAVEYARD_AUDIO_IDS } from './recordedOnly.js';
  * Per ambience id: the bed loops and the one-shots heard now and then.
  * One-shot entries are `[sound id, weight, gain]`.
  */
-export const AMBIENCE = Object.freeze({
+const AMBIENCE = Object.freeze({
   harbour: {
     beds: [['amb:harbour', 1], ['amb:wind', 0.55]],
     every: [5, 13],
