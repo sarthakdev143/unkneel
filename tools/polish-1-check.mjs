@@ -3,7 +3,9 @@
 // checkout's data/). Matches are ended and players made idle from here, through the server object
 // this script owns (no production hook, nothing a client can reach).
 //   npx vite build && node tools/polish-1-check.mjs [--port 3163] [--headless] [--only debrief,idle,tabs,banners,menus]
-//     [--shots <dir>] [--chrome <chrome.exe>]
+//     [--shots <dir>] [--chrome <chrome.exe>] [--slow N]
+// UNKNEEL_GL=swiftshader (tools/lib/chrome.mjs) draws in software: --slow (3 by default there) scales
+// the frame-spanning page waits and the screenshot timeout; a GPU is unchanged. Dwell sleeps stay raw.
 // - debrief: a match ends with the Loadout board up (Pause > LOADOUT, a card just picked): the Debrief
 //   shows and no panel is left; the same with Settings up (Pause > SETTINGS).
 // - idle: on the Loadout board (Pause > LOADOUT), the server's idle clock wound to 16 s before its
@@ -30,6 +32,7 @@ import { PHASE, ANNOUNCE, TEAM, ZONE } from '../shared/constants.js';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { applyDamage } from '../server/combat.js';
 import { flag } from './lib/argv.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3163));
 if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
@@ -37,14 +40,22 @@ const SHOTS = flag(process.argv, 'shots', '');
 const ONLY = new Set(String(flag(process.argv, 'only', 'debrief,idle,tabs,banners,menus,looks,phone')).split(','));
 const HEADED = !process.argv.includes('--headless');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const executablePath = flag(process.argv, 'chrome', process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : undefined);
+const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
+// Software WebGL (a GPU-less runner) spends seconds on a frame; a GPU keeps these figures.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+// A software frame can spend minutes on a composited capture; a picture is evidence, not a verdict.
+const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
+const shotErrors = [];
 
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push(ok);
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 };
+// Dwells (transitions, timers, server polls) are wall-clock: raw, never scaled by --slow.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
@@ -52,24 +63,36 @@ const dataDir = mkdtempSync(join(tmpdir(), 'unkneel-polish1-'));
 const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataDir });
 const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist'), accounts: accounts });
 const rooms = server.rooms;
-const browser = await chromium.launch({ executablePath, headless: !HEADED, args: [...(HEADED ? [] : ['--headless=new']), '--use-angle=d3d11', '--enable-gpu', '--mute-audio'] });
+const browser = await chromium.launch({ executablePath, headless: !HEADED, args: [...(HEADED ? [] : ['--headless=new']), ...glArgs(), '--mute-audio'] });
 const errors = [];
 
 async function openPage(label, viewport = VIEW) {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
+  // Playwright's 30 s actionability (a locator click, a text read) is a GPU figure: a software page answers late.
+  page.setDefaultTimeout(waitMs(30000));
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
-  await page.goto(`http://127.0.0.1:${PORT}/?mute=1&quality=low`);
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
-  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 60000 });
-  await page.waitForFunction(() => !!window.__unkneel.ctx.game?.getProfile?.(), null, { timeout: 30000 }).catch(() => {});
+  await page.goto(`http://127.0.0.1:${PORT}/?mute=1&quality=low`, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(180000) });
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: waitMs(60000) });
+  await page.waitForFunction(() => !!window.__unkneel.ctx.game?.getProfile?.(), null, { timeout: waitMs(30000) }).catch(() => {});
   return page;
 }
 const state = (page) => page.evaluate(() => window.__unkneel.ctx.app.getState());
-const waitState = (page, list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel.ctx.app.getState()), list, { timeout, polling: 100 });
+const waitState = (page, list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel.ctx.app.getState()), list, { timeout: waitMs(timeout), polling: 100 });
 const roomOf = (page) => page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
 const panelOf = (page) => page.evaluate(() => window.__unkneel.ctx.shell.getPanel());
-const shot = async (page, name) => SHOTS && page.screenshot({ path: resolve(SHOTS, `${name}.png`) });
+// Evidence only: no check reads the PNG, so a failed capture is recorded and the run goes on.
+const shot = async (page, name) => {
+  if (!SHOTS) return;
+  try {
+    await page.screenshot({ path: resolve(SHOTS, `${name}.png`), timeout: SHOT_TIMEOUT });
+  } catch (e) {
+    const why = String(e?.message || e).split('\n')[0];
+    shotErrors.push(`${name}: ${why}`);
+    console.log(`INFO screenshot ${name}: ${why}`);
+  }
+};
 /** A real mouse click in the middle of the first visible element matching `sel`. */
 async function press(page, sel) {
   const box = await page.evaluate((s) => {
@@ -84,10 +107,11 @@ async function press(page, sel) {
 
 /** PLAY on Home (a real click), then wait for the round to go live. */
 async function playToLive(page) {
-  await page.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: 30000 });
+  await page.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: waitMs(30000) });
   await press(page, '[data-id="play"]');
   await waitState(page, ['preround', 'live']);
   const code = await roomOf(page);
+  // Server poll (in this process, wall-clock): raw.
   for (let i = 0; i < 300; i++) {
     const room = rooms.get(code);
     if (room?.match && room.match.phase === PHASE.LIVE) break;
@@ -136,7 +160,7 @@ try {
     const A = await openPage('debrief');
     if (ONLY.has('tabs')) {
       await press(A, '[data-id="loadout"]');
-      await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout');
+      await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', null, { timeout: waitMs(30000) });
       await sleep(600);
       await press(A, '.sh-card[data-id="longbow"]');
       await sleep(500);
@@ -147,14 +171,14 @@ try {
       const always = await A.evaluate(() => [...document.querySelectorAll('.sh-always')].map((t) => ({ lock: !!t.querySelector('.sh-always__lock, [class*="lock"]'), button: t.tagName === 'BUTTON' || t.tabIndex >= 0 })));
       check('ALWAYS tiles: no padlock, nothing to press', always.length === 2 && always.every((t) => !t.lock && !t.button), JSON.stringify(always));
       await press(A, '.sh-arsenal__back');
-      await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === null);
+      await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === null, null, { timeout: waitMs(30000) });
     }
     if (ONLY.has('debrief')) {
       const code = await playToLive(A);
       await A.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
       await sleep(400);
       await press(A, '.sh-pause__item:nth-child(2)');
-      await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout');
+      await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', null, { timeout: waitMs(30000) });
       await sleep(400);
       await press(A, '.sh-card[data-id="longbow"]');
       await sleep(300);
@@ -171,6 +195,7 @@ try {
       check('and no panel is left open', (await panelOf(A)) === null && !(await visible(A, '.sh-loadout')) && !(await visible(A, '.sh-modal--pause')));
       await shot(A, 'debrief-after-board');
       // A full match: the XP, the level-up and the profile that follow (progress, profile) must not move it.
+      // Timed dwell: the 8 s report check (raw wall-clock).
       await sleep(6000);
       const xp = await A.evaluate(() => document.querySelector('.sh-post')?.textContent.match(/\+[\d,]+ XP/)?.[0] || '');
       check('8 s later, through its XP and level-up, the Debrief is still there', (await state(A)) === 'postmatch' && (await visible(A, '.sh-post')) && (await panelOf(A)) === null, xp);
@@ -179,11 +204,11 @@ try {
       await press(A, '.sh-post__again');
       await waitState(A, ['live'], 120000);
       const code2 = await roomOf(A);
-      for (let i = 0; i < 300 && rooms.get(code2)?.match?.phase !== PHASE.LIVE; i++) await sleep(100);
+      for (let i = 0; i < 300 && rooms.get(code2)?.match?.phase !== PHASE.LIVE; i++) await sleep(100); // server poll: raw
       await A.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
       await sleep(400);
       await press(A, '.sh-pause__item:nth-child(3)');
-      await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'settings');
+      await A.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'settings', null, { timeout: waitMs(30000) });
       await sleep(400);
       endMatch(code2);
       await waitState(A, ['postmatch'], 30000);
@@ -194,7 +219,7 @@ try {
       await press(A, '.sh-post__again');
       await waitState(A, ['live'], 120000);
       const code3 = await roomOf(A);
-      for (let i = 0; i < 300 && rooms.get(code3)?.match?.phase !== PHASE.LIVE; i++) await sleep(100);
+      for (let i = 0; i < 300 && rooms.get(code3)?.match?.phase !== PHASE.LIVE; i++) await sleep(100); // server poll: raw
       await A.mouse.click(VIEW.width / 2, VIEW.height / 2);
       await sleep(500);
       await A.keyboard.down('Tab');
@@ -223,10 +248,10 @@ try {
     await B.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
     await sleep(400);
     await press(B, '.sh-pause__item:nth-child(2)');
-    await B.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout');
+    await B.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', null, { timeout: waitMs(30000) });
     await sleep(500);
     windIdle(code, 16000);
-    await B.waitForFunction(() => !!document.querySelector('.sh-idle.is-on'), null, { timeout: 5000 }).catch(() => {});
+    await B.waitForFunction(() => !!document.querySelector('.sh-idle.is-on'), null, { timeout: waitMs(5000) }).catch(() => {});
     const warn = await B.evaluate(() => {
       const el = document.querySelector('.sh-idle.is-on');
       if (!el) return null;
@@ -240,6 +265,7 @@ try {
     check('the idle warning shows over the Loadout board', !!warn && warn.onTop && warn.panel === 'loadout', JSON.stringify(warn));
     check('it says why, when and what to do', !!warn && /removed for inactivity in 1[0-9] s/i.test(warn.text) && /move to stay/i.test(warn.text), warn?.text);
     await shot(B, 'idle-warning-over-board');
+    // Timed dwell: the countdown's next second (raw wall-clock).
     await sleep(2100);
     const later = await B.evaluate(() => document.querySelector('.sh-idle.is-on')?.textContent.replace(/\s+/g, ' ').trim() || '');
     const secs = (t) => Number((t || '').match(/in (\d+) s/)?.[1] || NaN);
@@ -272,7 +298,7 @@ try {
       await B.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     }
     console.log(`      (the step: ${locked ? 'W with the pointer locked' : 'the input override, no lock granted'})`);
-    await B.waitForFunction(() => !document.querySelector('.sh-idle.is-on'), null, { timeout: 3000 }).catch(() => {});
+    await B.waitForFunction(() => !document.querySelector('.sh-idle.is-on'), null, { timeout: waitMs(3000) }).catch(() => {});
     check('moving clears the warning', !(await visible(B, '.sh-idle.is-on')));
     const idleNow = (() => {
       const match = rooms.get(code)?.match;
@@ -284,8 +310,9 @@ try {
     await B.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
     await sleep(400);
     windIdle(code, 16000);
-    await B.waitForFunction(() => !!document.querySelector('.sh-idle.is-on'), null, { timeout: 5000 }).catch(() => {});
+    await B.waitForFunction(() => !!document.querySelector('.sh-idle.is-on'), null, { timeout: waitMs(5000) }).catch(() => {});
     await sleep(400); // its fade-in
+    // Timed dwell (also the fade-in above): raw wall-clock.
     check('the warning fires again for a second idle spell (over the Pause)', await visible(B, '.sh-idle.is-on'));
     await shot(B, 'idle-warning-over-pause');
     await waitState(B, ['menu'], 30000);
@@ -301,7 +328,7 @@ try {
   if (ONLY.has('menus')) {
     const D = await openPage('menus');
     await press(D, '[data-id="challenges"]');
-    await D.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'challenges');
+    await D.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'challenges', null, { timeout: waitMs(30000) });
     await sleep(700);
     const chl = await D.evaluate(() => {
       const rows = [...document.querySelectorAll('.sh-chl__row')];
@@ -310,13 +337,13 @@ try {
     check('Challenges: progress ("N / M" and a bar), no checkbox', chl.rows > 0 && chl.marks === 0 && chl.bars === chl.rows && chl.counts.every((c) => /\d+ \/ \d+|Done/.test(c)), JSON.stringify(chl));
     await shot(D, 'challenges');
     await D.keyboard.press('Escape');
-    await D.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === null);
+    await D.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === null, null, { timeout: waitMs(30000) });
     await sleep(300);
     await press(D, '[data-id="profile"]');
-    await D.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'profile');
+    await D.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'profile', null, { timeout: waitMs(30000) });
     await sleep(700);
     await press(D, '.sh-prof__rename');
-    await D.waitForFunction(() => document.activeElement?.classList.contains('sh-prof__namefield'));
+    await D.waitForFunction(() => document.activeElement?.classList.contains('sh-prof__namefield'), null, { timeout: waitMs(30000) });
     await D.keyboard.press('Control+A');
     await D.keyboard.type('WWWWWWWWWWWWWWWW');
     await D.keyboard.press('Enter');
@@ -336,6 +363,7 @@ try {
     check('Profile: a 16-letter callsign of wide capitals is whole at 100 %', prof.whole, prof.name);
     check('Profile: the CAREER tab keeps its marker; CHANGE CALLSIGN takes none', prof.careerTick === 1 && prof.renameTick === 0, JSON.stringify(prof));
     check('Profile: its foot reads [ESC] BACK (capitals, as Settings)', prof.foot === 'uppercase', prof.foot);
+    // Timed dwell: the note's own lifetime (raw wall-clock).
     await sleep(2600);
     check('Profile: the note goes by itself', await D.evaluate(() => document.querySelector('.sh-prof__namenote').hidden));
     await D.context().close();
@@ -346,7 +374,7 @@ try {
   if (ONLY.has('phone')) {
     const P = await openPage('phone', { width: 390, height: 844 });
     await press(P, '[data-id="loadout"]');
-    await P.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout');
+    await P.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', null, { timeout: waitMs(30000) });
     await sleep(700);
     // The primaries are a strip that scrolls sideways here: the click scrolls the Longbow into view first.
     await P.locator('.sh-card[data-id="longbow"]').click();
@@ -372,7 +400,7 @@ try {
   // -------------------------------------------------------------- looks ---
   if (ONLY.has('looks')) {
     const E = await openPage('looks');
-    await E.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: 30000 });
+    await E.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: waitMs(30000) });
     await press(E, '[data-id="play"]');
     await waitState(E, ['preround', 'live']);
     if ((await state(E)) === 'preround') {
@@ -416,7 +444,7 @@ try {
     await playToLive(C);
     // Take the pointer (a real click on the canvas) so the click-to-play scrim is not over the scene.
     await C.mouse.click(VIEW.width / 2, VIEW.height / 2);
-    await sleep(2800);
+    await sleep(2800); // pointer/settle dwell: raw
     const box = () => C.evaluate(() => {
       const el = document.querySelector('.hud-status');
       const r = el.getBoundingClientRect();
@@ -432,14 +460,14 @@ try {
     const said = {};
     for (const [name, ev, payload] of cases) {
       await emit(ev, payload);
-      await sleep(250);
+      await sleep(250); // banner fade-in dwell: raw
       const b = await box();
       said[name] = b.text;
-      await sleep(250);
+      await sleep(250); // settle before the still: raw
       await shot(C, name);
       // Clear of the crosshair: the line ends well above the screen's upper third; compact: narrow and short.
       check(`${name}: compact and high (${b.text})`, b.on && b.bottom <= VIEW.height / 3 - 40 && b.w <= VIEW.width * 0.36 && b.h <= 44, JSON.stringify(b));
-      await sleep(2300);
+      await sleep(2300); // banner lifetime dwell (raw wall-clock)
       check(`${name}: gone within 2 s`, !(await box()).on);
     }
     check('the tie reads SCORES TIED', /^scores tied$/i.test(said['banner-tied']), said['banner-tied']);
@@ -470,5 +498,6 @@ try {
   }
 }
 const failed = results.filter((r) => !r).length;
-console.log(failed ? `${failed} FAILED of ${results.length}` : `all ${results.length} passed`);
+const shotNote = shotErrors.length ? `, ${shotErrors.length} screenshot(s) failed (${shotErrors.slice(0, 3).join(' | ').slice(0, 300)})` : '';
+console.log(failed ? `${failed} FAILED of ${results.length}${shotNote}` : `all ${results.length} passed${shotNote}`);
 process.exit(failed ? 1 : 0);
