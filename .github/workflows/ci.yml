@@ -172,7 +172,7 @@ jobs:
           # holder's own line and the minimap ping, with a pixel check that the marker really drew.
           - check: bounty
             group: bounty
-            run: node tools/bounty-check.mjs --out=ci-out
+            run: node tools/bounty-check.mjs --out=ci-out --slow 3
           # The owner's optional analytics (6.7): GA4 and Clarity load only when the server names
           # their ids, once each, and never inside a portal's iframe (the hosts are intercepted).
           - check: analytics

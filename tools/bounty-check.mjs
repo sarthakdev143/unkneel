@@ -5,10 +5,10 @@
 // the marker, then without it, in the same task as its draw, as bodies-check reads a body).
 // The bots are puppets placed and steered through the server's own objects; the
 // bounty is given by setting a streak on the server and re-running its election (server/bounty.js refreshBounty).
-//   npx vite build && node tools/bounty-check.mjs [--port=3172] [--dist=dist] [--out=<dir>] [--quality=low] [--views=1280x720,907x510] [--headed]
+//   npx vite build && node tools/bounty-check.mjs [--port=3172] [--dist=dist] [--out=<dir>] [--quality=low] [--views=1280x720,907x510] [--slow 3] [--headed]
 // CI (a runner, software WebGL): CHROME=/usr/bin/google-chrome UNKNEEL_GL=swiftshader node tools/bounty-check.mjs --out=ci-out
 // Never port 3000 (the live game) or 3100 (the owner's preview).
-import { flagEq } from './lib/argv.mjs';
+import { flag, flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,7 @@ import { holdMatchClocks } from './lib/endMatch.mjs';
 
 const args = process.argv.slice(2);
 const arg = (name, def) => flagEq(args, name, def);
+const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', join(root, '.shots', 'bounty')));
 mkdirSync(out, { recursive: true });
@@ -44,9 +45,9 @@ page.on('pageerror', (e) => pageErrors.push(e.message));
 const summary = { port, quality, gl: process.env.UNKNEEL_GL || 'gpu', views: views.map((v) => v.join('x')), shots: [], checks: {}, pageErrors };
 const fail = [];
 const shotErrors = [];
-// A software WebGL runner spends seconds on one frame; a GPU keeps Playwright's 30 s. No --slow flag here (ci.yml
-// passes only --out), so this follows the tool's own UNKNEEL_GL idiom, as ux-audit does.
-const SHOT_TIMEOUT = process.env.UNKNEEL_GL === 'swiftshader' ? 240000 : 30000;
+// A software WebGL runner spends seconds on one frame; a GPU keeps Playwright's 30 s. --slow scales the software
+// budget only (ci.yml: --slow 3), as ux-audit and the sibling checks do.
+const SHOT_TIMEOUT = process.env.UNKNEEL_GL === 'swiftshader' ? 240000 * SLOW : 30000;
 let keep = 0;
 
 /** A bot brain that stands where it is put. */
