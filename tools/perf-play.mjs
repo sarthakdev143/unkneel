@@ -3,7 +3,12 @@
 // this process (a fresh public room every run); headless Chrome with the GPU.
 //   node tools/perf-play.mjs [--port=3146] [--pick=ultra|none] [--dist=<dir>] [--profile]
 // Never port 3000 (the live game).
-import { flagEq } from './lib/argv.mjs';
+//
+// --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the boot/state waits and the page's
+// actionability defaults (software defaults to 3; a GPU is unchanged). The measured windows and the
+// pacing sleeps stay raw: they are the measurement.
+import { flagEq, flag } from './lib/argv.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
@@ -19,12 +24,19 @@ if (port === 3000) throw new Error('never port 3000: the live game runs there');
 const pick = opt('pick', 'ultra');
 const dist = opt('dist', '');
 const profiling = args.includes('--profile');
+/** A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame: the boot/state waits scale there only. */
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const server = await bootToolServer({ port, distDir: dist ? resolve(dist) : resolve(root, 'dist') });
-const browser = await chromium.launch({ executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11', '--enable-gpu'] });
+const browser = await chromium.launch({ executablePath: chromePath(), headless: true, args: [...glArgs()] });
 try {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  // Playwright's 30 s actionability/read budget is a GPU figure; a software page answers late.
+  page.setDefaultTimeout(waitMs(30000));
+  page.setDefaultNavigationTimeout(waitMs(120000));
   await page.addInitScript(() => {
     const H = (window.__x = { frames: [], loaf: [], marks: {} });
     let last = 0;
@@ -39,8 +51,8 @@ try {
     }).observe({ type: 'long-animation-frame' });
   });
   await page.goto(`http://127.0.0.1:${port}/?mute=1`);
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: 180000, polling: 250 });
-  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.app.getLoadedMapId?.() != null, null, { timeout: waitMs(180000), polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: waitMs(60000) });
   await sleep(4000);
   await page.evaluate(() => {
     const H = window.__x;
@@ -74,7 +86,7 @@ try {
   }
   await page.evaluate(() => (window.__x.marks.click = performance.now()));
   await page.click('[data-id="play"]');
-  await page.waitForFunction(() => window.__x.marks.ready, null, { timeout: 120000, polling: 50 });
+  await page.waitForFunction(() => window.__x.marks.ready, null, { timeout: waitMs(120000), polling: 50 });
   await sleep(3000);
   let profileLines = [];
   if (cdp) {
@@ -106,7 +118,7 @@ try {
     }
     profileLines = [...incl.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, v]) => `  ${v.toFixed(1).padStart(7)} ms  ${k}`);
   }
-  if (pick !== 'none') await page.waitForFunction((p) => window.__unkneel.ctx.engine.getQuality().preset === p, pick, { timeout: 300000, polling: 250 }).catch(() => {});
+  if (pick !== 'none') await page.waitForFunction((p) => window.__unkneel.ctx.engine.getQuality().preset === p, pick, { timeout: waitMs(300000), polling: 250 }).catch(() => {});
   await sleep(3000);
   const r = await page.evaluate(() => {
     const H = window.__x;
