@@ -47,9 +47,11 @@ const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataD
 // --slow scales the software budget only (ci.yml: --slow 3), as the sibling checks do.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
+/** A page wait's budget: a software runner is SLOW times slower than a GPU, and only its waits grow. */
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;
 // A software boot is minutes, not seconds: the match-start wait gets the other software legs' headroom.
-const BOOT_TIMEOUT = SOFTWARE ? 240000 : 180000;
+const BOOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 180000;
 const server = await bootToolServer({ port: PORT, distDir: DIST, accounts: accounts });
 const browser = await chromium.launch({
   executablePath: chromePath(),
@@ -407,11 +409,11 @@ try {
     const page = await context.newPage();
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
     await page.goto(`http://127.0.0.1:${PORT}/?mute=1${QUALITY ? `&quality=${QUALITY}` : ''}`);
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: 180000 });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu', null, { timeout: waitMs(180000) });
     await page.waitForFunction(() => window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!window.__unkneel.ctx.game.getProfile() && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: 60000 });
     await sleep(1000);
     await page.click('[data-id="play"]');
-    await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: 120000, polling: 100 });
+    await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: waitMs(120000), polling: 100 });
     const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
     const room = server.rooms.get(code);
     console.log(`guided: ${!!room?.match?.guided}, players ${room?.match?.players.size}`);
