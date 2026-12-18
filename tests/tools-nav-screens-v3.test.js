@@ -38,4 +38,10 @@ test('nav-check-screens-v3 argv: space-form values never become positionals', ()
   assert.equal(resolveArgs(['--slow', '3', 'http://localhost:3171']).base, 'http://localhost:3171', 'a positional base after --slow N is preserved');
   const bare = resolveArgs(['--slow', '--boot=3196']);
   assert.deepEqual({ base: bare.base, boot: bare.boot }, { base: null, boot: 3196 }, 'a bare --slow before another flag does not consume the flag as its value');
+  // Discriminates the VALUE_FLAGS guard: without it --slow eats --chrome and /bin/chrome becomes base.
+  const slowBareChrome = resolveArgs(['--slow', '--chrome', '/bin/chrome']);
+  assert.deepEqual({ base: slowBareChrome.base, chrome: slowBareChrome.chrome }, { base: null, chrome: '/bin/chrome' }, 'a bare --slow before --chrome leaves --chrome and its value intact');
+  // Discriminates the guard from the other side: without it --chrome eats --slow, 3 becomes base.
+  const chromeBareSlow = resolveArgs(['--chrome', '--slow', '3', 'http://base']);
+  assert.deepEqual({ base: chromeBareSlow.base, viewer: chromeBareSlow.viewer, chrome: chromeBareSlow.chrome }, { base: 'http://base', viewer: null, chrome: null }, 'a bare --chrome before --slow N keeps slow value 3 and the positional base');
 });
