@@ -38,7 +38,8 @@ const SHOTS = flag(process.argv, 'shots', '.shots/onboarding');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
 /** A slow machine (software WebGL on a runner): the frame-quantized waits, times this. */
-const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
+const _s = Number(flag(process.argv, 'slow', '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : 1;
 // Software WebGL (a GPU-less CI runner draws through SwiftShader): frames cost seconds, so the waits the
 // Guide's frame counters quantize scale there only (GPU unchanged). At --slow 3 (ci.yml): prompt 180 s,
 // gone 24 s, look 18 s, a hold 60 s. The controls card holds prompts off for CONTROLS_LIVE_MS (5 s; the

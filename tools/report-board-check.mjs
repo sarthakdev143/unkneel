@@ -30,7 +30,8 @@ const sizes = flag(args, 'sizes', '1280x720,1920x1080').split(',').map((s) => s.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 // --slow N (software only; ci.yml passes 3, software defaults to 3) scales the viewer's ready wait
 // via waitMs; the DOM-selector wait, the node fetch-poll and the dwell stay raw.
-const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(args, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const SHOT_TIMEOUT = SOFTWARE ? 240000 : 60000;
 mkdirSync(outDir, { recursive: true });

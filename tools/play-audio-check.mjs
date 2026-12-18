@@ -49,7 +49,8 @@ const SHOT_OVER_FLOOR_DB = 6;
 /** A software WebGL runner draws a frame in seconds: the waits on the page scale there. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 /** --slow N, or 3 on software when no --slow is passed (a GPU, and an explicit --slow, are unchanged). */
-const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 /** Playwright's 30 s default is a GPU figure: a software page paints a frame in seconds. */
 const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;

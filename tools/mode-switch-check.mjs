@@ -35,7 +35,8 @@ const VIEW = { width: 1366, height: 768 };
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 // ci.yml's modes row passes no --slow, so software GL takes 3x by default (a GPU, and an explicit
 // --slow, are unchanged); a software frame can be seconds and a read lands a frame late.
-const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // A software WebGL runner can spend minutes on a frame under load; a picture is not a game assertion.
 const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;

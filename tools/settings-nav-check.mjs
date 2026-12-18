@@ -18,7 +18,8 @@ import { bootToolServer } from './lib/bootServer.mjs';
 // ci.yml's navsettings row passes no --slow, so software defaults to 3; an explicit --slow
 // (--slow N or --slow=N) overrides it (a GPU stays unscaled either way).
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(flag(process.argv.slice(2), 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(process.argv.slice(2), 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
 

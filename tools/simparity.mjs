@@ -45,7 +45,8 @@ const ticks = Number(flags.ticks) > 0 ? Number(flags.ticks) : 3000;
 // waits scale; ci.yml's simparity row passes --slow 3, and software defaults to 3 when it passes
 // none (a GPU is unchanged). The probe compute is plain JS, not frame-bound, so it is left alone.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 
 await initMaps();

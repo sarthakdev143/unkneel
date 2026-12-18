@@ -61,7 +61,8 @@ if (!map || map.startsWith('--')) {
 // Software WebGL (a GPU-less runner) spends seconds on a frame: the waits on the page and the
 // frame reads scale there only; a GPU keeps these figures as written.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(flag(argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(argv, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 /** A frame read back from software WebGL can take minutes; a GPU keeps 30 s, and a failure throws. */
 const FRAME_MS = SOFTWARE ? 240000 * SLOW : 30000;

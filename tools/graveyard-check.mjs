@@ -52,7 +52,8 @@ const QUALITY = flag(process.argv, 'quality', 'low');
 const [VW, VH] = String(flag(process.argv, 'view', '1280x720')).split('x').map(Number);
 const VIEW = { width: VW || 1280, height: VH || 720 };
 /** A slow machine (software WebGL on a runner): the wall budgets, times this. */
-const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
+const _s = Number(flag(process.argv, 'slow', '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : 1;
 // The same test glArgs() makes, not a reading of the chosen renderer: only SwiftShader is slow.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);

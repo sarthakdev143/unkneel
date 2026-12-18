@@ -20,7 +20,8 @@ import { bootToolServer } from './lib/bootServer.mjs';
 /** A software WebGL runner: the page answers state/focus reads seconds late, so the waits scale. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 /** --slow N, or 3 on software when ci.yml's row passes none (GPU keeps 1; waitMs is a no-op there). */
-const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 
 /**

@@ -60,7 +60,8 @@ const DEFAULTS = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.
 // and the level page (no frames), are unchanged.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 /** --slow N; ci.yml's music row pins --slow 3, and software defaults to 3 (a GPU, and an explicit --slow, are unchanged). */
-const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(args, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 mkdirSync(OUT, { recursive: true });
 

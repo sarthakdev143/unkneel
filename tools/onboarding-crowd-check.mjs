@@ -32,7 +32,8 @@ const PLAYERS = 5;
 const VIEW = { width: 800, height: 450 };
 // The same test glArgs() makes, not a reading of the chosen renderer: only SwiftShader is slow.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? 3 : 1)) || 1;
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? 3 : 1));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // A capture waits on a composited frame, which software WebGL (five pages, one drawing) can spend minutes
 // on: 30 s on a GPU, 240 s x --slow on software (720 s at 3).

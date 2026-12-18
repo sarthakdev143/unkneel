@@ -29,7 +29,8 @@ if (port === 3000) throw new Error('never port 3000: the live game runs there');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame: the boot/state waits scale there only. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(args, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const server = await bootToolServer({ port, distDir: distArg ? resolve(distArg) : resolve(root, 'dist') });

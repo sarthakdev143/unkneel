@@ -48,7 +48,8 @@ const HEADED = process.argv.includes('--headed');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 /** A slow machine (software WebGL on a runner): the short waits, times this. */
-const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
+const _s = Number(flag(process.argv, 'slow', '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : 1;
 // Software WebGL (a GPU-less runner): tools/lib/chrome.mjs's glArgs() then draws through SwiftShader, whose frames
 // cost seconds (ci.yml: --slow 3 for it). The same test glArgs() makes, not glChosen(): only SwiftShader is slow.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';

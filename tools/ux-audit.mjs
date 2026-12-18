@@ -24,7 +24,8 @@ const SHOTS = resolve(ROOT, flag(process.argv, 'shots', '.shots/ux'));
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 // --slow N (software only; ci.yml passes 3, software defaults to 3) scales the frame-spanning waits
 // (goto, reaching menu/live, the panel) via waitMs; actionability, pointer-lock and dwells stay raw.
-const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
 // The screens every player meets, and the windows they meet them in: a desktop, a portal frame

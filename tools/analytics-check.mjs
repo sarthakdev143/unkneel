@@ -22,7 +22,8 @@ const CLARITY = 'claritytest1';
 // menu-state wait take that much longer. --slow N (software WebGL only) scales those waits; ci.yml's
 // analytics row passes --slow 3, and software defaults to 3 when it passes none (a GPU is unchanged).
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const failures = [];
 const check = (name, ok, detail = '') => {

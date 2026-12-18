@@ -19,7 +19,8 @@ import { holdMatchClocks } from './lib/endMatch.mjs';
 
 const args = process.argv.slice(2);
 const arg = (name, def) => flagEq(args, name, def);
-const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
+const _s = Number(flag(process.argv, 'slow', '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : 1;
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 /** A page wait's budget: a software runner is SLOW times slower than a GPU, and only its waits grow. */
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);

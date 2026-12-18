@@ -26,7 +26,8 @@ const dist = opt('dist', '');
 const profiling = args.includes('--profile');
 /** A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame: the boot/state waits scale there only. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(args, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');

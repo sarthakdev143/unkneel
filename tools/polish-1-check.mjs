@@ -44,7 +44,8 @@ const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
 // Software WebGL (a GPU-less runner) spends seconds on a frame; a GPU keeps these figures.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const SLOW = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // A software frame can spend minutes on a composited capture; a picture is evidence, not a verdict.
 const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;

@@ -41,7 +41,8 @@ if (PORT_BASE === 3000 || PORT_BASE === 3100 || PORT_BASE === 3099) throw new Er
 /** A software WebGL runner draws the boot's frames in seconds: the waits on the page scale there. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 /** --slow N; ci.yml's sfx row pins --slow 3, and software defaults to 3 (a GPU, and an explicit --slow, are unchanged). */
-const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const _s = Number(flag(args, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, arg('out', '.shots/sfx'));
