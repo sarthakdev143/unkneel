@@ -41,3 +41,39 @@ test('CI: CHROME names the executable and UNKNEEL_GL=swiftshader draws WebGL in 
     assert.equal(glChosen(), true);
   });
 });
+
+test('glChosen: only the exact software value counts; a typo or a bare flag is not "chosen"', () => {
+  for (const value of ['', '1', 'gpu', 'swiftsader', 'SwiftShader', ' swiftshader']) {
+    withEnv({ UNKNEEL_GL: value }, () => assert.equal(glChosen(), false, JSON.stringify(value)));
+  }
+  withEnv({ UNKNEEL_GL: undefined }, () => assert.equal(glChosen(), false));
+  withEnv({ UNKNEEL_GL: 'swiftshader' }, () => assert.equal(glChosen(), true));
+});
+
+test('UNKNEEL_GL values: unset, empty, gpu and swiftshader are silent; a typo keeps the GPU flags and warns once', async () => {
+  const errors = [];
+  const realError = console.error;
+  console.error = (...args) => errors.push(args.join(' '));
+  try {
+    // A fresh module instance, so the warn-once flag starts clear (Node caches by full URL, query included).
+    const fresh = await import('../tools/lib/chrome.mjs?typo-warn');
+    for (const value of [undefined, '', 'gpu']) {
+      withEnv({ UNKNEEL_GL: value }, () => assert.deepEqual(fresh.glArgs(), ['--use-angle=d3d11', '--enable-gpu'], JSON.stringify(value)));
+    }
+    withEnv({ UNKNEEL_GL: 'swiftshader' }, () => {
+      assert.ok(fresh.glArgs().includes('--use-angle=swiftshader'));
+    });
+    assert.deepEqual(errors, [], 'recognized values warn about nothing');
+
+    withEnv({ UNKNEEL_GL: 'swiftsader' }, () => {
+      assert.deepEqual(fresh.glArgs(), ['--use-angle=d3d11', '--enable-gpu'], 'a typo still draws on the GPU');
+      fresh.glArgs();
+      assert.equal(fresh.glChosen(), false, 'a typo is not the software choice');
+    });
+    assert.equal(errors.length, 1, errors.join('\n'));
+    assert.match(errors[0], /swiftsader/);
+    assert.match(errors[0], /expected swiftshader/);
+  } finally {
+    console.error = realError;
+  }
+});

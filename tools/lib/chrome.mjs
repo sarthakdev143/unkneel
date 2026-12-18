@@ -14,11 +14,23 @@ export function chromePath(fallback = process.platform === 'win32' ? WINDOWS_CHR
   return process.env.CHROME || fallback;
 }
 
+// The values UNKNEEL_GL may hold without complaint: unset or '' (the tools' own default), 'swiftshader'
+// (software), and 'gpu' (the default spelled out; no script sets it, but a human writing it means the GPU,
+// so it is admitted silently rather than warned about). Anything else is a typo.
+const GL_VALUES = new Set(['', 'swiftshader', 'gpu']);
+let warned = false;
+
 /** The WebGL flags: the GPU through ANGLE's D3D11, or SwiftShader when UNKNEEL_GL=swiftshader. */
 export function glArgs() {
-  if (process.env.UNKNEEL_GL === 'swiftshader') return ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+  const gl = process.env.UNKNEEL_GL ?? '';
+  if (gl === 'swiftshader') return ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+  // A typo still draws on the GPU (CI must not break on it), but says so once in the log.
+  if (!GL_VALUES.has(gl) && !warned) {
+    warned = true;
+    console.error(`UNKNEEL_GL=${gl} is not a known value; treating as GPU (d3d11/-enable-gpu); expected swiftshader`);
+  }
   return ['--use-angle=d3d11', '--enable-gpu'];
 }
 
-/** Whether the environment chose the flags (UNKNEEL_GL set): a tool that adds none by default adds them then. */
-export const glChosen = () => !!process.env.UNKNEEL_GL;
+/** Whether the environment chose the software flags (UNKNEEL_GL=swiftshader): a tool that adds none by default adds them then. */
+export const glChosen = () => process.env.UNKNEEL_GL === 'swiftshader';
