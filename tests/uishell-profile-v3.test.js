@@ -322,20 +322,29 @@ test('profile touch floors: every tap target is 44 u or more while touch drives;
   assert.doesNotMatch(nonTouch, /min-(?:height|width):\s*calc\(44/, 'the 44 floor lives in the touch rules alone');
 });
 
-test('profile sheet (firstrun-2): in the one scrolling column the BACK foot is pinned to the bottom of the window, on a band of shade', () => {
+test('profile sheet (firstrun-2): below 1000 px the BACK foot is fixed to the window, on a band of shade under the column', () => {
   // coldeyes-4 111: at 907 x 510 the only BACK stood at y 779 of a 510 px frame, with nothing saying the page scrolls.
   const sheet = css('client/src/ui/shell/profile.css');
   const narrow = sheet.slice(sheet.indexOf('@media (max-width: 999px)'));
   const rules = [...narrow.matchAll(/\.sh-prof \.sh-v3__foot\s*\{([^}]*)\}/g)].map((m) => m[1]);
   const last = rules.at(-1) || '';
-  assert.match(last, /position:\s*sticky/, 'it sticks');
-  // The column's 28 u of padding insets where a sticky box stops: the foot reaches past it to the window's edge
-  // (the first browser check had the stats showing through the gap under BACK).
-  assert.match(sheet, /\.sh-modal\.sh-prof\s*\{[^}]*padding:\s*calc\(28 \* var\(--u\)\) var\(--sh-v-edge\);/, 'the column keeps its 28 u');
-  assert.match(last, /bottom:\s*calc\(-28 \* var\(--u\)\)/, 'to the very bottom of the window');
+  assert.match(last, /position:\s*fixed/, 'in view however far the column scrolls, on the window');
+  assert.match(last, /left:\s*0;[^}]*right:\s*0;/, 'to the window\'s edges');
+  assert.match(last, /bottom:\s*calc\(-28 \* var\(--u\)\)/, 'its last 28 u past the window\'s bottom edge');
   assert.match(last, /padding:[^;]*calc\(40 \* var\(--u\)\)/, 'its band runs on under that gap');
   assert.match(last, /background:/, 'on its own shade, so what scrolls under it never shows through its words');
-  assert.match(narrow.match(/\.sh-modal\.sh-prof\s*\{([^}]*)\}/)?.[1] || '', /scroll-padding-bottom:\s*calc\(54 \* var\(--u\)\)/, 'focus scrolling keeps clear of the ~48.4 u sticky band');
+  // The column ends where the band begins: a sticky band sat inside the scrollport, so the lines below
+  // the fold scrolled under it and reached it at rest (uxaudit profile/portal 907 x 510: the Career
+  // stat label "K/D" 22 x 9 px behind BACK's "[Esc]"). The reserve is the band's box (22 u + a 12 u
+  // label at 1.2 + 40 u) less the 28 u that hangs past the window.
+  const band = 22 + 12 * 1.2 + 40;
+  const modal = narrow.match(/\.sh-modal\.sh-prof\s*\{([^}]*)\}/)?.[1] || '';
+  const reserve = Number(/bottom:\s*calc\(([\d.]+) \* var\(--u\)\)/.exec(modal)?.[1]);
+  assert.ok(Math.abs(reserve - (band - 28)) < 1e-6, `the scroller stops ${band - 28} u up, clear of the ${band - 28} u band in view`);
+  assert.ok(band - 28 >= 48.4, 'the whole visible band is reserved');
+  assert.match(modal, /padding:\s*calc\(28 \* var\(--u\)\)/, 'and the column keeps its 28 u gutter, so the last line ends 28 u above the band');
+  // Wider than a phone the page is one frame again: no reserve, the foot where the column puts it.
+  assert.doesNotMatch(sheet.replace(narrow, ''), /bottom:\s*calc\(48\.4 \* var\(--u\)\)/);
 });
 
 test('profile v4: Esc in the callsign field (the shell\'s own Esc) drops the edit and keeps the old name; only the next Esc closes Profile', opts, async () => {

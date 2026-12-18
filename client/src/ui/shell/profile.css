@@ -726,10 +726,12 @@
     justify-content: flex-start;
     gap: calc(26 * var(--u));
     padding: calc(28 * var(--u)) var(--sh-v-edge);
+    /* BACK's band stands below this column's scrollport, not over it: the column ends where the band
+       begins (76.4 u tall, its last 28 u below the window edge), so no line ever scrolls under BACK
+       (uxaudit profile/portal: a Career stat label sat behind it at rest). */
+    bottom: calc(48.4 * var(--u));
     overflow-y: auto;
     overscroll-behavior: contain;
-    /* The sticky BACK band (~48.4 u) is transient, but a focused control scrolled into view stays above it. */
-    scroll-padding-bottom: calc(54 * var(--u));
   }
   .sh-prof .sh-prof__ground,
   .sh-prof__veil {
@@ -754,6 +756,13 @@
   .sh-prof__col {
     width: auto;
     max-width: calc(420 * var(--u));
+  }
+  /* BACK's sticky band covers the window's bottom ~48.4 u at rest (box 76.4 u less its 28 u hang): the
+     pages wait a band's height (54 u, the scroller's scroll-padding-bottom) past the 26 u gap, so at
+     907 x 510 the 409.2 u column ends at 437.2 and Career's first figures start at 517.2, under the
+     window, never under BACK. */
+  .sh-prof__pages {
+    margin-top: calc(54 * var(--u));
   }
   .sh-prof__stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -791,13 +800,16 @@
     white-space: normal;
   }
   /* BACK stays in view however far the column scrolls (firstrun-2: at 907 x 510 it stood below the
-     frame), on a band of shade that runs to the window's edges: past the column's 28 u of padding,
-     which a sticky box otherwise stops short of, so nothing scrolls by under it. */
+     frame), on a band of shade that runs to the window's edges. Fixed to the window, not sticky in the
+     column: a sticky box lives inside the scrollport, so the lines below the fold scroll under it and
+     reach it at rest. The column's 48.4 u reserve above ends it where the band begins. */
   .sh-prof .sh-v3__foot {
-    position: sticky;
+    position: fixed;
+    left: 0;
+    right: 0;
     bottom: calc(-28 * var(--u));
     z-index: 2;
-    margin: 0 calc(-1 * var(--sh-v-edge)) calc(-28 * var(--u));
+    margin: 0;
     padding: calc(22 * var(--u)) var(--sh-v-edge) calc(40 * var(--u));
     background: linear-gradient(to bottom, rgba(7, 8, 9, 0), rgb(7, 8, 9) calc(18 * var(--u)));
   }
