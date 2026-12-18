@@ -22,6 +22,7 @@ import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { MAX_GUIDED_ROOMS } from '../server/roomManager.js';
 import { holdMatchClocks } from './lib/endMatch.mjs';
 import { flag } from './lib/argv.mjs';
+import { PHASE } from '../shared/constants.js';
 
 const PORT = Number(flag(process.argv, 'port', 3161));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
@@ -45,9 +46,10 @@ const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 const BOARD_MS = SOFTWARE ? 10000 * SLOW : 3000;
 // A run watchdog, so a wedged leg FAILs with its stage instead of dying at the job's timeout. The waits
 // scale with --slow (five players' goto 120, boot 300, play 60 and captures 240 s); software gets at
-// least 30 min, a GPU the default 6 min.
-const TIMEOUT_MS = Math.max(60, Number(flag(process.argv, 'timeout', 360))) * 1000;
-const TOTAL_MS = SOFTWARE ? Math.max(waitMs(TIMEOUT_MS), 1800000) : TIMEOUT_MS;
+// least 10 min per player (50 min, under the 90 min job cap), a GPU the default 6 min.
+const _t = Number(flag(process.argv, 'timeout', 360));
+const TIMEOUT_MS = (Number.isFinite(_t) && _t > 0 ? Math.max(60, _t) : 360) * 1000;
+const TOTAL_MS = SOFTWARE ? Math.max(waitMs(TIMEOUT_MS), PLAYERS * 600000) : TIMEOUT_MS;
 // The tool never tests a time limit: hold every landed match's clock open on the server object this
 // script owns (a guided match is default 10-min TDM and five software boots can outlast it).
 const HOLD_MS = 60 * 60 * 1000;
@@ -74,14 +76,16 @@ const rooms = server.rooms;
 const browser = await chromium.launch({ executablePath, headless: HEADLESS, args: [...(HEADLESS ? ['--headless=new'] : []), ...glArgs(), '--mute-audio'] });
 const errors = [];
 const seen = [];
-/** Read the match's remaining clock and push it out on the server object this script owns. */
+/** Read the match's remaining clock and push it out (and lift the kill limit) on the server object this script owns. */
 const holdOpen = (room) => {
   const match = room?.match;
   if (!match || match.ended) return null;
   const end = match.matchEndsAt > 0 ? match.matchEndsAt : match.time + (match.settings?.timeLimit || 0) * 60000;
   const left = Math.max(0, end - match.time);
+  const held = match.matchEndsAt > 0 || match.phase === PHASE.LIVE;
   holdMatchClocks(match, HOLD_MS);
-  return left;
+  if (match.settings) match.settings.scoreLimit = 1e9;
+  return { left, held };
 };
 // A player already checked is frozen (its page stops drawing: five matches drawn at once swamp a 4-thread
 // laptop), and so that it is not removed for idling meanwhile, its seat is kept active from here, through
@@ -90,7 +94,11 @@ const keepAlive = setInterval(() => {
   for (const s of seen) {
     const room = s.code ? rooms.get(s.code) : null;
     if (!room) continue;
-    holdOpen(room);
+    const held = holdOpen(room);
+    if (s.guided && held?.held && !s.heldLogged) {
+      s.heldLogged = true;
+      console.log(`INFO room ${s.code}: guided match had ${Math.round(held.left / 1000)} s left; held open (clock and score limit)`);
+    }
     const mp = room.match?.players.get(s.conn?.playerId);
     if (mp) mp.lastInputChangeAt = room.match.time;
   }
@@ -98,7 +106,11 @@ const keepAlive = setInterval(() => {
 /** Fail fast when a guided match expires mid-flow (the backstop behind holdOpen). */
 const requireGuided = (want, when) => {
   const running = rooms._guidedRunning();
-  if (running < want) throw new Error(`guided window expired: ${running}/${want} guided match(es) still running ${when}`);
+  if (running < want) {
+    const s = seen[seen.length - 1];
+    const count = s?.code ? rooms.get(s.code)?.humanCount?.() : undefined;
+    throw new Error(`guided window expired: ${running}/${want} guided match(es) still running ${when} (room ${s?.code ?? '-'}, guided ${s?.guided ?? '-'}, ${count ?? '-'} human(s))`);
+  }
 };
 let stage = 'start';
 
@@ -106,6 +118,7 @@ let watchdog = null;
 try {
   watchdog = setTimeout(() => {
     console.log(`FAIL  run watchdog: still running after ${(TOTAL_MS / 1000).toFixed(0)} s (${stage})`);
+    // exit(1) bypasses finally: the browser and mkdtemp dir are left behind (the job's own timeout cleans them).
     process.exit(1);
   }, TOTAL_MS);
   for (let i = 0; i < PLAYERS; i++) {
@@ -131,8 +144,11 @@ try {
     const me = room ? [...room.players.values()].find((p) => !p.isBot && p.conn && p.conn.ip === WIFI && !seen.some((s) => s.conn === p.conn)) : null;
     const guided = !!room?.match?.guided;
     seen.push({ page, context, code, guided, conn: me?.conn });
-    const left = room ? holdOpen(room) : null;
-    if (guided && left !== null) console.log(`INFO player ${i + 1}: guided match had ${Math.round(left / 1000)} s left; held open`);
+    const held = room ? holdOpen(room) : null;
+    if (guided && held?.held) {
+      seen[i].heldLogged = true;
+      console.log(`INFO player ${i + 1}: guided match had ${Math.round(held.left / 1000)} s left; held open (clock and score limit)`);
+    }
     requireGuided(Math.min(i + 1, MAX_GUIDED_ROOMS), `after player ${i + 1} landed`);
     // The scoreboard's foot is drawn by the HUD's own frame update, which a software page stretches;
     // wait for the held board to show the expected room line (guided: none) instead of a fixed sleep.
