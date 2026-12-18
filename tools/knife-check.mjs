@@ -51,6 +51,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', join(root, 'knife-check')));
 const label = arg('label', 'after');
 mkdirSync(out, { recursive: true });
+// Software WebGL on a CI runner spends seconds on a frame; a GPU keeps these figures. The tool is
+// owner-run and parses no --slow, so scaling keys on UNKNEEL_GL directly (a GPU is unchanged), as
+// settings-nav-check and ux-audit do.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const waitMs = (ms) => (SOFTWARE ? ms * 3 : ms);
+const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
 
 // ------------------------------------------------------------- side by side --
 const PHASES = ['equip', 'air', 'heavy', 'hits', 'kill', 'third'];
@@ -164,9 +170,9 @@ try {
       localStorage.setItem('unkneel.tips', 'skip');
     } catch {}
   });
-  await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=ffa&bots=2&mute=1&quality=${quality}`);
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+  await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=ffa&bots=2&mute=1&quality=${quality}`, { waitUntil: 'load', timeout: waitMs(120000) });
+  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(180000), polling: 250 });
+  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: waitMs(30000), polling: 100 });
   await sleep(2000);
   await page.evaluate(instrument);
   await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
@@ -402,9 +408,9 @@ async function training() {
         localStorage.setItem('unkneel.tips', 'skip');
       } catch {}
     });
-    await page.goto(`http://127.0.0.1:${port}/?offline=1&map=testrange&dummies=0&hostile=1&knife=1&mute=1&quality=${quality}`);
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
-    await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+    await page.goto(`http://127.0.0.1:${port}/?offline=1&map=testrange&dummies=0&hostile=1&knife=1&mute=1&quality=${quality}`, { waitUntil: 'load', timeout: waitMs(120000) });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(180000), polling: 250 });
+    await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: waitMs(30000), polling: 100 });
     await sleep(1500);
     await page.evaluate(() => {
       const L = (window.__kc = { events: [], buttons: 0, slot: 0, phase: 'setup' });
@@ -442,7 +448,7 @@ async function training() {
       const d = window.__unkneel.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i];
       d.health = hp;
     }, [i, hp]);
-    const waitAlive = (i) => page.waitForFunction((i) => window.__unkneel.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i].alive && !(window.__unkneel.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i].prot > 0), i, { timeout: 15000, polling: 100 });
+    const waitAlive = (i) => page.waitForFunction((i) => window.__unkneel.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i].alive && !(window.__unkneel.ctx.game.getRemotePlayers().filter((v) => v.enemy)[i].prot > 0), i, { timeout: waitMs(15000), polling: 100 });
     const where = () => page.evaluate(() => {
       const s = window.__unkneel.ctx.game.getLocalState();
       return { x: s.x, z: s.z };
@@ -647,6 +653,7 @@ async function promptCheck() {
   });
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
+  page.setDefaultTimeout(waitMs(30000));
   // The rehearsed ship: while it is on, the page's own no-store fetch of index.html (its proof that a
   // refresh would load another client) gets the served page with its entry renamed, as a dist rebuilt
   // and redeployed would read. Navigations (the refresh itself) are left alone.
@@ -666,18 +673,30 @@ async function promptCheck() {
     const el = document.querySelector('.sh-update');
     return el ? { shown: !el.hidden && !el.classList.contains('is-hidden'), text: el.textContent.trim() } : null;
   });
+  const shotErrors = [];
+  // Evidence only: nothing reads these PNGs (prompt.json is DOM state), so a failed still is recorded
+  // and the walk carries on.
+  const shot = async (name, opts = {}) => {
+    try {
+      await page.screenshot({ path: join(out, name), timeout: SHOT_TIMEOUT, ...opts });
+    } catch (e) {
+      const why = String(e?.message || e).split('\n')[0];
+      shotErrors.push(`${name}: ${why}`);
+      console.log(`INFO screenshot ${name}: ${why}`);
+    }
+  };
   try {
     await page.addInitScript(() => {
       try {
         localStorage.setItem('unkneel.tips', 'skip');
       } catch {}
     });
-    await page.goto(`http://127.0.0.1:${port}/?mute=1&quality=low`);
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 120000, polling: 250 });
+    await page.goto(`http://127.0.0.1:${port}/?mute=1&quality=low`, { waitUntil: 'load', timeout: waitMs(120000) });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: waitMs(120000), polling: 250 });
     await sleep(2500);
     const own = await page.evaluate(() => document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src'));
     note('home on the bundle it was served', { own, served: await page.evaluate(() => window.__unkneel.ctx.net.getWelcome()?.client), line: await line() });
-    await page.screenshot({ path: join(out, 'prompt-before.png') });
+    await shot('prompt-before.png');
     // A ship: the server goes down and comes back on another client bundle.
     await server.close();
     note('server down');
@@ -688,23 +707,23 @@ async function promptCheck() {
     const shown = await page.waitForFunction(() => {
       const el = document.querySelector('.sh-update');
       return !!el && !el.hidden && !el.classList.contains('is-hidden');
-    }, null, { timeout: 60000, polling: 250 }).then(() => true, () => false);
+    }, null, { timeout: waitMs(60000), polling: 250 }).then(() => true, () => false);
     note('the tab reconnected; Home shows the line', { shown, line: await line(), status: await page.evaluate(() => window.__unkneel.ctx.net.getStatus()) });
     await sleep(600);
-    await page.screenshot({ path: join(out, 'prompt-home.png') });
+    await shot('prompt-home.png');
     const box = await page.evaluate(() => {
       const r = document.querySelector('.sh-update').getBoundingClientRect();
       return { x: r.x, y: r.y, w: r.width, h: r.height };
     });
-    await page.screenshot({ path: join(out, 'prompt-home-detail.png'), clip: { x: Math.max(0, box.x - 40), y: Math.max(0, box.y - 160), width: Math.min(700, 1280 - Math.max(0, box.x - 40)), height: 360 } });
+    await shot('prompt-home-detail.png', { clip: { x: Math.max(0, box.x - 40), y: Math.max(0, box.y - 160), width: Math.min(700, 1280 - Math.max(0, box.x - 40)), height: 360 } });
     // A press reloads the page.
     await page.evaluate(() => (window.__staleMarker = 1));
-    await Promise.all([page.waitForEvent('load', { timeout: 60000 }), page.click('.sh-update')]);
+    await Promise.all([page.waitForEvent('load', { timeout: waitMs(60000) }), page.click('.sh-update')]);
     const reloaded = await page.evaluate(() => window.__staleMarker === undefined);
     note('pressed: the page reloaded', { reloaded });
     // The server still names the new bundle this rehearsal never built, so the line comes back;
     // with the server on the real bundle again it goes away.
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: 120000, polling: 250 });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open', null, { timeout: waitMs(120000), polling: 250 });
     await server.close();
     await sleep(1500);
     shipped = '';
@@ -712,11 +731,12 @@ async function promptCheck() {
     const gone = await page.waitForFunction(() => {
       const el = document.querySelector('.sh-update');
       return window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!el && (el.hidden || el.classList.contains('is-hidden'));
-    }, null, { timeout: 60000, polling: 250 }).then(() => true, () => false);
+    }, null, { timeout: waitMs(60000), polling: 250 }).then(() => true, () => false);
     await sleep(1600);
     note('back on the real bundle: no line', { gone, line: await line() });
-    await page.screenshot({ path: join(out, 'prompt-after.png') });
+    await shot('prompt-after.png');
     report.ok = shown && reloaded && gone;
+    if (shotErrors.length) report.shotErrors = shotErrors;
     writeFileSync(join(out, 'prompt.json'), JSON.stringify(report, null, 2));
     console.log(report.ok ? 'PROMPT OK' : 'PROMPT FAILED');
   } finally {
