@@ -137,7 +137,7 @@ export function createGuide({ done = [], skip = [] } = {}) {
         return { id: '', state: '' };
       }
       // Dead in a live round: a wait's credit freezes where it was instead of restarting (the
-      // widget's own accumulators freeze there too), by moving its start on with the clock; it
+      // widget's action accumulators freeze there too), by moving its start on with the clock; it
       // resumes after respawn. The card is not death: while it is up the wait starts when it goes
       // (firstrun-1).
       const frozen = F.live && !F.alive;
