@@ -356,26 +356,26 @@ try {
   await dieAndRespawn();
   await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, 3000).catch(() => {});
   st = await page$.state();
-  await shot('swap-1-prompt');
   check('the prompt is up at the respawn', /Change loadout/.test(st.chip) && st.swap > 0, { chip: st.chip, swap: st.swap });
-  await sleep(700);
   // The lock can be gone across the respawn (headless Chrome refuses it again): take it back, or the
   // input override, before the shot — a click on the unlocked playfield only captures the mouse, no shot.
   await takePointer();
+  const shotsBefore = human.shots;
   if (headlessOverride) {
-    const shotsBefore = human.shots;
     await page.evaluate((b) => (window.__hl.ov.buttons = b), BUTTON.FIRE);
     await waitFor(() => human.shots > shotsBefore, waitMs(2000), 20);
     await page.evaluate(() => (window.__hl.ov.buttons = 0));
   } else {
     await page.mouse.down();
-    await sleep(60);
+    await waitFor(() => human.shots > shotsBefore, waitMs(2000), 20);
     await page.mouse.up();
   }
   await sleep(250);
   st = await page$.state();
   await shot('fired-1-after-shot');
   check('the first shot closes the window: no prompt', human.shots > 0 && st.swap === 0 && st.chip === '' && human.swapUntil === 0, { shots: human.shots, swap: st.swap, chip: st.chip });
+  // A screenshot costs seconds at a software renderer's frame rate: taken after the window is closed, not inside it.
+  await shot('swap-1-prompt');
   await key('KeyL');
   await sleep(300);
   check('L does nothing after the window', (await page$.state()).panel === null, {});
@@ -512,6 +512,10 @@ try {
     }
     await sleep(250);
     const blind = await page$.state();
+    // The health is read before the screenshot: a screenshot costs seconds at a software frame rate and
+    // the server's regen would have restored it.
+    const hp = human.state.health;
+    const aliveAfterHit = human.state.alive;
     const gap = await page.evaluate(() => Math.round(window.__ss.closedAt - window.__ss.hitAt));
     const frameDeltas = SOFTWARE ? await page.evaluate(() => {
       window.__ss.stopFrames = true;
@@ -524,8 +528,8 @@ try {
     // Headless without a lock: the override recaptures play only when the game emits ui:pointerlock, so mode 'game' is the asked-back state.
     const blindInPlay = blind.locked || blind.resume || (headlessOverride && blind.mode === 'game');
     // The close is frame-driven (shell update -> syncSwapBoard): budget max(100 * SLOW, 2x median frame ms), capped.
-    check('a hit in the window closes the board at once; the pointer is asked back (or CLICK TO RESUME)', human.state.alive && human.state.health === 70 && blind.panel === null && blindInPlay && gap >= 0 && gap < closeMs, {
-      panel: blind.panel, locked: blind.locked, resume: blind.resume, mode: blind.mode, msFromHitToClose: gap, closeMs, frameMs: Math.round(medianFrameMs), frameSamples: frameDeltas.length, hp: human.state.health,
+    check('a hit in the window closes the board at once; the pointer is asked back (or CLICK TO RESUME)', aliveAfterHit && hp === 70 && blind.panel === null && blindInPlay && gap >= 0 && gap < closeMs, {
+      panel: blind.panel, locked: blind.locked, resume: blind.resume, mode: blind.mode, msFromHitToClose: gap, closeMs, frameMs: Math.round(medianFrameMs), frameSamples: frameDeltas.length, hp,
     });
     await takePointer();
   }
