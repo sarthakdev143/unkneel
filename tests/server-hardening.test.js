@@ -4,9 +4,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { readFileSync } from 'node:fs';
 import WebSocket from 'ws';
 import { startServer } from '../server/index.js';
-import { Connection, INPUT_LIMIT } from '../server/connection.js';
+import { Connection, INPUT_LIMIT, PING_RETENTION } from '../server/connection.js';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode, createSnapshotReader, encodeInput } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { WS_CLOSE, ERR, MAX_CLIENT_FRAME_BYTES, CHAT_MAX, WS_PING_INTERVAL_MS, WS_PING_MISSES, MAX_PLAYERS } from '../shared/constants.js';
@@ -579,6 +580,24 @@ test('a late burst of pongs for pings issued while loading is answered, not coun
   assert.equal(overWs.pings.length, 40);
   assert.equal(over.pong(overWs.pings[9]), false, 'past the cap, the oldest payload is gone');
   assert.equal(over.pong(overWs.pings[10]), true, 'everything within the cap is kept');
+});
+
+test('the room ping graces never exceed the pings connection.js retains to answer them', () => {
+  // PING_RETENTION is imported so the value Connection uses is the one checked. room.js's constants
+  // are private (importing the module would drag match.js and modes/* into this test), so read them
+  // from source; the pair must stay ordered or an answerable ping is evicted and its pong counted
+  // as an unsolicited control frame (the false-4008 bug).
+  const roomSrc = readFileSync(new URL('../server/room.js', import.meta.url), 'utf8');
+  const num = (name) => {
+    const m = roomSrc.match(new RegExp(`const ${name} = (\\d+);`));
+    assert.ok(m, `${name} is declared in server/room.js`);
+    return Number(m[1]);
+  };
+  const room = num('ROOM_PING_MISSES');
+  const loading = num('LOADING_PING_MISSES');
+  assert.ok(room <= loading, `ROOM_PING_MISSES (${room}) <= LOADING_PING_MISSES (${loading})`);
+  assert.ok(loading <= PING_RETENTION,
+    `LOADING_PING_MISSES (${loading}) must not exceed PING_RETENTION (${PING_RETENTION}) from server/connection.js`);
 });
 
 test('a player in a room, and more so one loading a map, gets a longer ping grace than a bare socket', () => {

@@ -28,12 +28,15 @@ const DEFAULT_MESSAGES = {
 const LIMITS = { chat: [4, 3000], other: [20, 1000], control: [20, 1000] };
 /**
  * Pings whose payload is kept for an answer. It is the longest grace any connection gets, so every
- * ping that is still out can still be answered: `LOADING_PING_MISSES` in `server/room.js:35` (30),
- * mirrored here rather than imported because `room.js` is downstream of this module. A client that
- * loads a map over a slow link can have all of them out at once; the answers then arrive in a burst
- * and must count as answers, not as control frames (CONTRACT 6.1).
+ * ping that is still out can still be answered: `LOADING_PING_MISSES` in `server/room.js:35` (30)
+ * must never exceed it, or a slow load's answers arrive for payloads already forgotten and are
+ * counted as an unsolicited control flood. The value is repeated rather than imported because
+ * `room.js` pulls in `match.js` and `modes/*`: importing it here would drag the whole match layer
+ * into this base module and invert the layering. A client that loads a map over a slow link can
+ * have all of them out at once; the answers then arrive in a burst and must count as answers, not
+ * as control frames (CONTRACT 6.1).
  */
-const PING_RETENTION = 30;
+export const PING_RETENTION = 30;
 /**
  * `voice`: WebRTC signalling (CONTRACT 4.1, PROTOCOL 38). ICE trickle is many small frames in
  * the first second of a mesh (a handful per peer), so the class is far above `other` yet still
