@@ -4498,8 +4498,13 @@ has no table yet.
 
 **Wall clock.** Accounts use `wallNow()` (2.3), never `serverNow()`.
 
-**Environment** (read by `createAccountsFromEnv`; `main()` first loads a `.env` from the working
-folder when there is one, never overriding a variable already set; `.env.example` lists them):
+**Environment** (`main()` first loads a `.env` from the working folder when there is one, never
+overriding a variable already set; `.env.example` lists them. `DATA_DIR`, `GOOGLE_CLIENT_ID`,
+`SESSION_SECRET`, `BMC_WEBHOOK_SECRET`, `BMC_PAGE_URL`, `DEV_LOGIN` and `NODE_ENV` below are read by
+`createAccountsFromEnv` (and its token secret loader); `GA_ID` and `CLARITY_ID` by `server/static.js`
+(`createStaticHandler`); the server's own `PORT`, `HOST`, `MAX_CONNECTIONS`, `TRUST_PROXY`,
+`PROXY_HOPS`, `SERVER_PRIORITY`, `PVS_CULL`, `UNKNEEL_CONTAINER` and `ENABLE_GRAVEYARD` by
+`server/index.js`, the gateway and the rooms (6.1; 4)):
 
 | Variable | Default | Use |
 |---|---|---|
