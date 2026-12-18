@@ -17,6 +17,7 @@
 //   node tools/gunfeel-audio.mjs [--port=3174] [--guns=kr7,warden] [--json=<file>] [--low='{"kr7":{"hz":65,"amp":0.5,"body":6}}']
 // It serves this checkout's files itself (no Vite, no game server). Never port 3000 (the live game).
 import { flagEq } from './lib/argv.mjs';
+import { chromePath } from './lib/chrome.mjs';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
@@ -32,7 +33,9 @@ if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const LOW = arg('low', '');
 const JSON_OUT = arg('json', '');
-const CHROME = process.env.CHROME_BIN || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+// The Chrome: $CHROME (CI: the runner's), else $CHROME_BIN when set, else chromePath's own default
+// (the system Chrome on Windows, Playwright's own elsewhere).
+const CHROME = chromePath(process.env.CHROME_BIN || undefined);
 
 const PAGE = `<!doctype html><meta charset="utf-8"><title>gun feel audio</title><script type="module">
 import { createBank } from '/client/src/audio/bank.js';
