@@ -46,15 +46,21 @@ const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 // Guide's frame counters quantize scale there only (GPU unchanged). At --slow 3 (ci.yml): prompt 180 s,
 // gone 24 s, look 18 s, a hold 60 s. The controls card holds prompts off for CONTROLS_LIVE_MS (5 s; the
 // guide's `card` check), wall clock since 8b021b37 — not 50 frames / ~100 s at 0.5 FPS. The 180 s prompt
-// wait also exceeds the 120 s idle kick, so waitPrompt's keepAlive pulses SPRINT (inert: no prompt
-// depends on it) to hold the kick off, and it aborts early when the match is left or the guide resets,
-// so the full budget only goes to a stuck prompt.
+// wait also exceeds the 120 s idle kick, so every passive wait (waitPrompt, waitGone, guideDid, the
+// respawn/card waits, the cap and prompt-rest loops) calls keepAlive: it pulses SPRINT (inert: no prompt
+// depends on it) to hold the kick off, and returns at once while a step holds its own input (whileHeld,
+// the actionHold gate) so it never overwrites the step's override or adds a key to its held keys. The
+// prompts abort early when the match is left or the guide resets, so the full budget only goes to a
+// stuck one.
 /** A page wait's budget: a software runner is SLOW times slower than a GPU, and only its waits grow. */
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const PROMPT_MS = SOFTWARE ? Math.min(60000 * SLOW, 180000) : 30000;
 const GONE_MS = SOFTWARE ? 8000 * SLOW : 8000;
 const LOOK_MS = SOFTWARE ? 6000 * SLOW : 6000;
 const HOLD_MS = SOFTWARE ? 20000 * SLOW : 8000;
+// Step 6's sprint attempts: one budget for the whole alive/state-aware walk (replaces the blind hold
+// plus the guideDid after it, which were two HOLD_MS waits).
+const SPRINT_MS = HOLD_MS * 2;
 // Step 5's spend (hold FIRE, read the predicted magazine until the Guide's 60 % line): a software
 // renderer spends a frame or two per second of wall time, so the cap is generous there.
 const SPEND_MS = SOFTWARE ? 30000 * SLOW : 15000;
@@ -160,10 +166,23 @@ try {
     if (g?.on && !g.done && g.text && !shown.includes(g.text)) shown.push(g.text);
   };
   let keptAt = 0;
+  /** How many steps are holding real keys/mouse or the input override right now (whileHeld). */
+  let actionHold = 0;
+  /** Runs an action's own input hold: keepAlive stays silent while it is held (a pulse would press
+   * Shift over held keys or overwrite the override the action is driving). */
+  const whileHeld = async (fn) => {
+    actionHold++;
+    try {
+      return await fn();
+    } finally {
+      actionHold--;
+    }
+  };
   /** Waits (bounded, never throws) for a rendered frame after frame counter `base`: debug.frame.frame
    * increments in beginFrame and input.update samples the devices later in the same runFrame. */
   const waitFrameAfter = (base, timeout = PULSE_FRAME_MS) =>
     page.waitForFunction((n) => (window.__unkneel?.ctx?.debug?.frame?.frame ?? 0) > n, base, { timeout, polling: 100 }).catch(() => {});
+  const frameNow = () => page.evaluate(() => window.__unkneel?.ctx?.debug?.frame?.frame ?? null).catch(() => null);
   /**
    * Holds the server's idle clock off during a wait (matchFlow IDLE_KICK_MS 120 s; a guided wait is
    * that long with --slow 3, and an idle player in a live match is also what bots kill). The server
@@ -171,10 +190,11 @@ try {
    * stepHuman), so a pulse of SPRINT alone: a buttons change while standing still, inert in the sim
    * (it only scales a run, and the Guide reads sprint off the state while moving, needing a second of
    * it), and nothing any prompt waits on or completes (no look, fire, ads, reload, switch, crouch,
-   * lean, frag or scoreboard). Only called from the wait loops, never while an action's own input is
-   * held.
+   * lean, frag or scoreboard). Only called from wait loops, never while an action's own input is
+   * held: actionHold is checked first, so a held key, button or override is never clobbered.
    */
   const keepAlive = async () => {
+    if (actionHold > 0) return;
     if (Date.now() - keptAt < KEEPALIVE_MS) return;
     keptAt = Date.now();
     // A real window with the pointer lock takes a real key; anything else drives the buttons the way
@@ -254,13 +274,16 @@ try {
     const saw = g ? (g.on ? `showing "${g.text}"${g.done ? ' (done beat)' : ''}` : 'no prompt up') : 'no frame read';
     return { ok: false, why: `not recorded done in ${Math.round(timeout / 1000)} s (${saw}; done: ${g?.doneSet?.join(',') || 'none'})` };
   };
-  /** Held until the Guide's done set includes the action (hud.guide); notes any prompt a poll sees up. */
+  /** Held until the Guide's done set includes the action (hud.guide); notes any prompt a poll sees up.
+   * keepAlive runs in the loop: it pulses only when no caller holds input (actionHold), so this is
+   * safe both after a release and from inside a hold. */
   const guideDid = async (action, timeout = HOLD_MS) => {
     const end = Date.now() + timeout;
     while (Date.now() < end) {
       const g = await guideNow();
       noteShown(g);
       if (g.doneSet.includes(action)) return true;
+      await keepAlive();
       await sleep(100);
     }
     return false;
@@ -276,38 +299,44 @@ try {
       if (!locked) await sleep(500);
     }
   };
-  const holdKeys = async (keys, action) => {
+  // Every hold below runs inside whileHeld: keepAlive must not pulse while its keys/override are down.
+  const holdKeys = async (keys, action) => whileHeld(async () => {
     for (const k of keys) await page.keyboard.down(k);
-    await guideDid(action);
-    for (const k of keys) await page.keyboard.up(k);
-  };
-  const holdBits = async (bits, action) => {
+    try {
+      return await guideDid(action);
+    } finally {
+      for (const k of keys) await page.keyboard.up(k).catch(() => {});
+    }
+  });
+  const holdBits = async (bits, action) => whileHeld(async () => {
     await page.evaluate((b) => window.__unkneel.ctx.input.setOverride(() => ({ buttons: b, dx: 0, dy: 0, slot: -1 })), bits);
     try {
       return await guideDid(action);
     } finally {
       await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     }
-  };
+  });
   /** Hold a mouse button (or the override bit without the pointer lock) until the Guide records the action. */
   const holdMouse = async (button, bits, action) => {
     if (!locked) return holdBits(bits, action);
-    await page.mouse.down({ button });
-    try {
-      return await guideDid(action);
-    } finally {
-      await page.mouse.up({ button }).catch(() => {});
-    }
+    return whileHeld(async () => {
+      await page.mouse.down({ button });
+      try {
+        return await guideDid(action);
+      } finally {
+        await page.mouse.up({ button }).catch(() => {});
+      }
+    });
   };
   /** Hold a weapon-slot override until the Guide records the switch (the slot latches after release). */
-  const holdSlot = async (slot, action) => {
+  const holdSlot = async (slot, action) => whileHeld(async () => {
     await page.evaluate((s) => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 0, dy: 0, slot: s })), slot);
     try {
       return await guideDid(action);
     } finally {
       await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     }
-  };
+  });
   const roomOfPage = () => page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
   const me = async () => {
     const code = await roomOfPage();
@@ -341,7 +370,7 @@ try {
   // The pointer lock: real keys and mouse when Chrome grants it (a focused window); else the dev override.
   await lock();
   console.log(`      (input: ${locked ? 'real keys and mouse, pointer locked' : 'no pointer lock granted: the input override drives the buttons'})`);
-  const press = async (code, ms = 120, bits = 0) => {
+  const press = async (code, ms = 120, bits = 0) => whileHeld(async () => {
     if (locked) {
       await page.keyboard.down(code);
       await sleep(ms);
@@ -351,15 +380,14 @@ try {
       await sleep(ms);
       await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     }
-  };
+  });
   const mouse = async (button, ms, bits) => {
-    if (locked) {
+    if (!locked) return press('', ms, bits);
+    return whileHeld(async () => {
       await page.mouse.down({ button });
       await sleep(ms);
       await page.mouse.up({ button });
-    } else {
-      await press('', ms, bits);
-    }
+    });
   };
   await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: waitMs(30000), polling: 100 });
 
@@ -382,40 +410,44 @@ try {
     const end = Date.now() + cap;
     let lastPulse = Date.now();
     let last = null;
-    await fire(true);
-    try {
-      while (Date.now() < end) {
-        // The spend window is tens of seconds: a prompt can show and rest inside it (at a low frame
-        // rate crouch did, as the sixth, which capped the match out and held Reload back), so the same
-        // loop cadence samples the guide too.
-        noteShown(await guideNow());
-        last = await page.evaluate(() => {
-          const g = window.__unkneel.ctx.game;
-          const s = g.getLocalState();
-          const v = g.getLocalView();
-          if (!s) return null;
-          return {
-            alive: !!(v && v.active && v.alive), slot: s.slot, id: (s.weapons || [])[s.slot] || null,
-            mag: s.ammo[s.slot], reserve: s.reserve[s.slot], reloading: s.reloadPhase > 0,
-          };
-        });
-        const def = last && last.id ? WEAPONS[last.id] : null;
-        if (last && def && last.alive && last.mag > 0 && last.mag <= def.magSize * 0.6 && last.reserve > 0 && !last.reloading) {
-          return { ok: true, why: `mag ${last.mag}/${def.magSize}` };
+    // The trigger is held (override or mouse) across the loop: keepAlive stays silent while held
+    // (whileHeld); the 15 s release/re-press is a buttons change that keeps the idle clock fresh.
+    return await whileHeld(async () => {
+      await fire(true);
+      try {
+        while (Date.now() < end) {
+          // The spend window is tens of seconds: a prompt can show and rest inside it (at a low frame
+          // rate crouch did, as the sixth, which capped the match out and held Reload back), so the same
+          // loop cadence samples the guide too.
+          noteShown(await guideNow());
+          last = await page.evaluate(() => {
+            const g = window.__unkneel.ctx.game;
+            const s = g.getLocalState();
+            const v = g.getLocalView();
+            if (!s) return null;
+            return {
+              alive: !!(v && v.active && v.alive), slot: s.slot, id: (s.weapons || [])[s.slot] || null,
+              mag: s.ammo[s.slot], reserve: s.reserve[s.slot], reloading: s.reloadPhase > 0,
+            };
+          });
+          const def = last && last.id ? WEAPONS[last.id] : null;
+          if (last && def && last.alive && last.mag > 0 && last.mag <= def.magSize * 0.6 && last.reserve > 0 && !last.reloading) {
+            return { ok: true, why: `mag ${last.mag}/${def.magSize}` };
+          }
+          if (Date.now() - lastPulse > 15000) {
+            await fire(false);
+            await sleep(SOFTWARE ? 400 : 80);
+            await fire(true);
+            lastPulse = Date.now();
+          }
+          await sleep(SOFTWARE ? 200 : 60);
         }
-        if (Date.now() - lastPulse > 15000) {
-          await fire(false);
-          await sleep(SOFTWARE ? 400 : 80);
-          await fire(true);
-          lastPulse = Date.now();
-        }
-        await sleep(SOFTWARE ? 200 : 60);
+        const seen = last ? `mag ${last.mag}/${last.id}${last.reloading ? ' reloading' : ''}${last.alive ? '' : ', dead'}` : 'no local state';
+        return { ok: false, why: `the magazine never reached 60 % in ${Math.round(cap / 1000)} s (${seen})` };
+      } finally {
+        await fire(false);
       }
-      const seen = last ? `mag ${last.mag}/${last.id}${last.reloading ? ' reloading' : ''}${last.alive ? '' : ', dead'}` : 'no local state';
-      return { ok: false, why: `the magazine never reached 60 % in ${Math.round(cap / 1000)} s (${seen})` };
-    } finally {
-      await fire(false);
-    }
+    });
   };
 
   const step = async (n, action, name, re, act, timeout) => {
@@ -431,16 +463,18 @@ try {
     // The prompt is not waiting to be seen here either because it already showed and rested this match
     // (another step's window, the spend above, can be longer than MAX_SHOW) or because the cap is spent
     // and it can never show now. Waiting would burn the budget on a line that cannot come: do the action
-    // for real and read it off the guide's done set, the way the cap-held steps below do.
+    // for real and read it off the guide's done set, the way the cap-held steps below do. An act that
+    // walked the action itself may return { ok, why } with its own diagnostics (the sprint step).
     const up = before.on && !before.done && re.test(before.text);
     const rested = !up && shown.some((t) => re.test(t));
     if (!up && (rested || shown.length >= MAX_PER_MATCH)) {
       check(`prompt ${n}: ${name}`, true, rested
         ? 'already shown (rested)'
         : `the cap is spent (${shown.length}/${MAX_PER_MATCH} shown), so it cannot show`);
-      await act();
-      const done = await guideDid(action);
-      check(`  ...and it is recorded done`, done, done ? '' : 'the guide never recorded the action');
+      const info = await act();
+      const done = typeof info === 'boolean' ? info
+        : info && typeof info === 'object' ? !!info.ok : await guideDid(action);
+      check(`  ...and it is recorded done`, done, done ? '' : (info?.why || 'the guide never recorded the action'));
       noteShown(await guideNow());
       return;
     }
@@ -448,7 +482,12 @@ try {
     if (p) await shot(`prompt-${String(n).padStart(2, '0')}-${name}`);
     check(`prompt ${n}: ${name}`, !!p, p || `never showed: ${why}`);
     if (!p) return;
-    await act();
+    const info = await act();
+    if (info === false || (info && info.ok === false)) {
+      check('  ...and it goes once done', false, info?.why || 'the guide never recorded the action');
+      noteShown(await guideNow());
+      return;
+    }
     const gone = await waitGone(p, action);
     check(`  ...and it goes once done`, gone.ok, gone.why);
     noteShown(await guideNow());
@@ -463,9 +502,15 @@ try {
     // the same): held until the Guide has seen the turn, it costs frames, not round-trips. Forty
     // blocking mouse moves took minutes on a software renderer and let the Fire prompt show and rest
     // before its own step could see it. dx 200 is past the Guide's per-frame look cap (0.35 rad).
-    await page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 200, dy: 0, slot: -1 })));
-    let looked = await guideDid('look', HOLD_MS);
-    await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
+    let looked = false;
+    await whileHeld(async () => {
+      await page.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 0, dx: 200, dy: 0, slot: -1 })));
+      try {
+        looked = await guideDid('look', HOLD_MS);
+      } finally {
+        await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
+      }
+    });
     // Real mouse moves only as a small fallback if the override did not turn the view.
     for (let i = 0; !looked && locked && i < 4; i++) {
       await page.mouse.move(VIEW.width / 2 + (i % 2 ? 140 : -140), VIEW.height / 2, { steps: 2 });
@@ -486,10 +531,122 @@ try {
   // The essentials the first match's cap allows. Which ones is the sequencer's call, not this script's
   // step order: the first relevant step wins each time, so a slow frame rate can put sprint before fire
   // (guideSteps STEPS, and its own test pins the first six as the first match's, STEPS.slice(0, MAX_PER_MATCH)).
-  await step(6, 'sprint', 'sprint', /Sprint$/, async () => {
-    if (locked) await holdKeys(['KeyW', 'ShiftLeft'], 'sprint');
-    else await holdBits(BUTTON.FORWARD | BUTTON.SPRINT, 'sprint');
-  });
+  /**
+   * Step 6: stands a sprint out until the Guide records it (guide.js reads a second of `sprinting`
+   * while moving off the predicted state, at most 0.1 s of dt a frame). A blind W+Shift hold never
+   * gets that second on a wall: the sim zeroes the velocity into it, `moving` goes false and the
+   * counter resets every frame; a death stops it too. This walks the hold with the sampled state
+   * instead: the three steering modes (strafe one way, the other, an arc) keep FORWARD and SPRINT
+   * held (a strafe and a look do not block a sprint) and move on when rendered frames pass without
+   * progress; a death lets go, keeps the idle clock alive and holds again after the respawn; and a
+   * miss reports the samples rather than "never recorded".
+   */
+  const sprintToRecord = async (budget = SPRINT_MS) => {
+    const end = Date.now() + budget;
+    const modes = [
+      { label: 'W+D', bits: BUTTON.FORWARD | BUTTON.SPRINT | BUTTON.RIGHT, dx: 0 },
+      { label: 'W+A', bits: BUTTON.FORWARD | BUTTON.SPRINT | BUTTON.LEFT, dx: 0 },
+      { label: 'arc right', bits: BUTTON.FORWARD | BUTTON.SPRINT, dx: 50 },
+      { label: 'arc left', bits: BUTTON.FORWARD | BUTTON.SPRINT, dx: -50 },
+    ];
+    /** The predicted state the Guide reads for sprint, plus where the match is. */
+    const sample = () => page.evaluate(() => {
+      const c = window.__unkneel.ctx;
+      const s = c.game.getLocalState?.() || null;
+      const v = c.game.getLocalView?.() || null;
+      return {
+        app: c.app.getState(), phase: c.game.getPhase?.() ?? -1, alive: !!(v && v.active && v.alive),
+        sprinting: !!s?.sprinting, speed: s ? Math.hypot(s.vx, s.vz) : -1,
+        stamina: s ? s.stamina : -1, winded: !!s?.winded, reloading: s ? s.reloadPhase !== 0 : false,
+        frame: c.debug?.frame?.frame ?? 0,
+      };
+    });
+    const diag = (s) => (s
+      ? `app ${s.app}, phase ${s.phase}, alive ${s.alive}, sprinting ${s.sprinting}, speed ${s.speed.toFixed(2)} m/s, stamina ${s.stamina.toFixed(2)}${s.winded ? ' winded' : ''}${s.reloading ? ' reloading' : ''}`
+      : 'no local state');
+    let held = false;
+    let mode = 0;
+    let frameSeen = -1;
+    let modeFrames = 0;
+    let stallFrames = 0;
+    let holds = 0;
+    let deaths = 0;
+    let down = false;
+    let last = null;
+    const steer = async (m) => {
+      mode = m;
+      modeFrames = 0;
+      stallFrames = 0;
+      await page.evaluate((h) => { window.__sprintHold = h; }, { bits: modes[m].bits, dx: modes[m].dx }).catch(() => {});
+    };
+    const release = async () => {
+      if (!held) return;
+      held = false;
+      actionHold--;
+      await page.evaluate(() => {
+        window.__sprintHold = null;
+        window.__unkneel.ctx.input.setOverride(null);
+      }).catch(() => {});
+    };
+    const hold = async () => {
+      if (held) return;
+      held = true;
+      actionHold++;
+      holds++;
+      await page.evaluate((h) => {
+        window.__sprintHold = h;
+        window.__unkneel.ctx.input.setOverride(() => {
+          const x = window.__sprintHold;
+          return x ? { buttons: x.bits, dx: x.dx, dy: 0, slot: -1 } : null;
+        });
+      }, { bits: modes[mode].bits, dx: modes[mode].dx }).catch(() => {});
+    };
+    try {
+      while (Date.now() < end) {
+        const g = await guideNow();
+        noteShown(g);
+        if (g.doneSet.includes('sprint')) return { ok: true, why: '' };
+        const s = await sample();
+        last = s;
+        if (s.app !== 'live' && s.app !== 'preround') {
+          return { ok: false, why: `left the match while sprinting (${diag(s)})` };
+        }
+        if (!s.alive || s.phase !== PHASE.LIVE) {
+          // Dead (or not in the live round): let go so keepAlive can pulse, wait out the respawn.
+          if (!down) { down = true; deaths++; }
+          await release();
+          await keepAlive();
+          await sleep(250);
+          continue;
+        }
+        down = false;
+        if (!held) {
+          frameSeen = s.frame;
+          modeFrames = 0;
+          stallFrames = 0;
+          await hold();
+        }
+        const moving = s.speed > 1;
+        if (s.frame !== frameSeen) {
+          frameSeen = s.frame;
+          modeFrames++;
+          if (s.sprinting && moving) stallFrames = 0;
+          else stallFrames++;
+          // A stalled frame pair moves to the next steering mode at once; otherwise every few frames,
+          // so the run zig-zags (each change is a button change: the server's idle clock stays fresh).
+          if (stallFrames >= 2 || modeFrames >= 5) await steer((mode + 1) % modes.length);
+        }
+        await sleep(200);
+      }
+    } finally {
+      await release();
+    }
+    return {
+      ok: false,
+      why: `sprint not recorded in ${Math.round(budget / 1000)} s (${diag(last)}; ${holds} hold(s), mode ${modes[mode].label}, ${deaths} death(s))`,
+    };
+  };
+  await step(6, 'sprint', 'sprint', /Sprint$/, () => sprintToRecord());
   // The cap: MAX_PER_MATCH prompts a match (guideSteps), counted as shown, not as done, and reset only by
   // a new match (hud resetAll -> guide.reset(); a death keeps it). Only the count is pinned here: the
   // six are whichever showed, in the sequencer's order (crouch was the sixth at a low frame rate, inside
@@ -515,9 +672,10 @@ try {
   // owed there whether or not it was one of this match's six); lean and revive stay unprompted here.
   console.log(`      (cap: ${MAX_PER_MATCH} prompts shown; the rest wait for the next match in the window; the sidearm, the frag and the scoreboard are done here for real, without a prompt)`);
   const stepDone = async (n, action, label, act) => {
-    await act();
-    const done = await guideDid(action);
-    check(`step ${n}: ${label} is recorded done, its step completed with no prompt spent on it (the cap is full)`, done, done ? '' : 'the guide never recorded the action');
+    const info = await act();
+    const done = typeof info === 'boolean' ? info
+      : info && typeof info === 'object' ? !!info.ok : await guideDid(action);
+    check(`step ${n}: ${label} is recorded done, its step completed with no prompt spent on it (the cap is full)`, done, done ? '' : (info?.why || 'the guide never recorded the action'));
   };
   await stepDone(7, 'switch', 'the sidearm', async () => {
     if (locked) await press('Digit2', 120);
@@ -525,24 +683,75 @@ try {
   });
   await stepDone(8, 'frag', 'a frag', async () => {
     // A G pressed while the sidearm switch still has the hands busy is eaten (weaponSim's handsBusy
-    // returns before the press edge, and a held bit gives no fresh edge later): tap it instead, one
-    // press held across a rendered frame with a frame released after it, so every try is a new edge
-    // whether or not the first landed (an 80 ms tap can fall between two software frames entirely).
-    // Bounded by the same hold budget a single hold would have had.
+    // returns before the press edge, and a held bit gives no fresh edge later): first wait (with
+    // keepAlive, no input held) for a live, alive player with free hands, then tap G: one press held
+    // across rendered frames until a fixed step samples it (equipPhase changes or the Guide's event
+    // lands), then released and held released across one rendered frame so the next try is a fresh
+    // edge. After the release the Guide's done set is polled (guideDid, keepalive-safe), and a miss
+    // names the state.
     const end = Date.now() + HOLD_MS;
+    const state = () => page.evaluate(() => {
+      const c = window.__unkneel.ctx;
+      const s = c.game.getLocalState?.() || null;
+      const v = c.game.getLocalView?.() || null;
+      return {
+        app: c.app.getState(), alive: !!(v && v.active && v.alive),
+        equip: s ? s.equipPhase : -1, switchTimer: s ? s.switchTimer : -1,
+        meleeTimer: s ? s.meleeTimer : -1, mantleTimer: s ? s.mantleTimer : -1,
+        lethal: s ? s.lethalCount : -1,
+      };
+    });
+    let last = null;
     while (Date.now() < end) {
-      if (locked) await page.keyboard.down('KeyG').catch(() => {});
-      else await page.evaluate((b) => window.__unkneel.ctx.input.setOverride(() => ({ buttons: b, dx: 0, dy: 0, slot: -1 })), BUTTON.LETHAL).catch(() => {});
-      try {
-        const base = await page.evaluate(() => window.__unkneel?.ctx?.debug?.frame?.frame ?? null).catch(() => null);
-        if (base !== null) await waitFrameAfter(base, Math.max(1, Math.min(PULSE_FRAME_MS, end - Date.now())));
-      } finally {
-        if (locked) await page.keyboard.up('KeyG').catch(() => {});
-        else await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null)).catch(() => {});
+      const g = await guideNow();
+      noteShown(g);
+      if (g.doneSet.includes('frag')) return { ok: true, why: '' };
+      last = await state();
+      if (last.app !== 'live' && last.app !== 'preround') {
+        return { ok: false, why: `left the match before the frag (app: ${last.app})` };
       }
-      if (await guideDid('frag', 400)) return;
-      await sleep(250);
+      if (!last.alive || last.switchTimer > 0 || last.meleeTimer > 0 || last.mantleTimer > 0) {
+        // Dead or hands busy (a switch, a swing, a mantle): keep the clock alive and look again.
+        await keepAlive();
+        await sleep(250);
+        continue;
+      }
+      if (last.equip !== 0) {
+        // The frag is in hand (cook/windup/recover), so a press edge was sampled and the Guide's own
+        // event either never came or the guide was not listening: another tap gives no fresh cook edge.
+        return { ok: false, why: `the frag press landed (equipPhase ${last.equip}, lethalCount ${last.lethal}) but the Guide never recorded it` };
+      }
+      await whileHeld(async () => {
+        if (locked) await page.keyboard.down('KeyG').catch(() => {});
+        else await page.evaluate((b) => window.__unkneel.ctx.input.setOverride(() => ({ buttons: b, dx: 0, dy: 0, slot: -1 })), BUTTON.LETHAL).catch(() => {});
+        try {
+          // Hold across up to two rendered frames: a frame can run without a fixed step (acc < DT),
+          // and only a step reads the press edge. Stop as soon as the first frame that does shows it.
+          for (let i = 0; i < 2 && Date.now() < end; i++) {
+            const base = await frameNow();
+            if (base !== null) await waitFrameAfter(base, Math.max(1, Math.min(PULSE_FRAME_MS, end - Date.now())));
+            const now = await state();
+            const seen = await guideNow();
+            noteShown(seen);
+            if (now.equip !== 0 || seen.doneSet.includes('frag')) break;
+          }
+        } finally {
+          if (locked) await page.keyboard.up('KeyG').catch(() => {});
+          else await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null)).catch(() => {});
+        }
+      });
+      // Released: no input held now, so guideDid's keepAlive may pulse.
+      if (await guideDid('frag', Math.min(600, Math.max(150, end - Date.now())))) return { ok: true, why: '' };
+      await keepAlive();
+      // One rendered frame with G up, so the release is sampled before the next press can be an edge.
+      const rb = await frameNow();
+      if (rb !== null) await waitFrameAfter(rb, Math.max(1, Math.min(PULSE_FRAME_MS, end - Date.now())));
+      await sleep(120);
     }
+    return {
+      ok: false,
+      why: `the Guide never recorded the frag in ${Math.round(HOLD_MS / 1000)} s (app ${last?.app}, alive ${last?.alive}, lethalCount ${last?.lethal}, equipPhase ${last?.equip}, switchTimer ${last?.switchTimer}, meleeTimer ${last?.meleeTimer})`,
+    };
   });
 
   // Pause while tips are still pending (crouch, lean, the scoreboard and revive are left): SKIP TIPS is offered.
@@ -569,23 +778,46 @@ try {
 
   // A death (dealt here, through the server): the death card's own loadout line, and no prompt over it
   // (firstrun-1: the guide's "[L] CHANGE LOADOUT" over the card's said it twice).
+  const DEATH_WAIT_MS = SOFTWARE ? 20000 * SLOW : 20000;
+  const CARD_WAIT_MS = SOFTWARE ? 20000 * SLOW : 5000;
+  /** Live (or pre-round) at Home or not, and alive in it: polled with keepAlive while no input is held. */
+  const waitAlive = async (timeout) => {
+    const end = Date.now() + timeout;
+    let app = 'gone';
+    while (Date.now() < end) {
+      app = await state().catch(() => 'gone');
+      if (app !== 'live' && app !== 'preround') return { ok: false, app };
+      if (await page.evaluate(() => !!window.__unkneel.ctx.game.getLocalView()?.alive).catch(() => false)) return { ok: true, app };
+      await keepAlive();
+      await sleep(250);
+    }
+    return { ok: false, app };
+  };
   {
     // Alive first: the frag above may have caught the player (a second death would say nothing new).
-    await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView()?.alive, null, { timeout: 20000, polling: 250 }).catch(() => {});
+    const a = await waitAlive(DEATH_WAIT_MS);
+    const app = await state().catch(() => 'gone');
     const { match, mp } = await me();
-    if (match?.players && mp?.state) {
-      const bot = [...match.players.values()].find((p) => p.room?.isBot && p.room?.team !== mp.room?.team);
-      if (bot) killPlayer(match, mp, bot.id, 'kr7', false, mp.state.x, mp.state.y, mp.state.z);
-      else check('a death could be dealt', false, 'no opposing bot');
+    const bot = [...(match?.players?.values() ?? [])].find((p) => p.room?.isBot && p.room?.team !== mp?.room?.team);
+    if (!a.ok) {
+      check('a death could be dealt', false, a.app === 'live' || a.app === 'preround'
+        ? `the local player was not alive after ${Math.round(DEATH_WAIT_MS / 1000)} s (app ${a.app})` : `match gone (app: ${a.app})`);
+    } else if (!match?.players || !mp?.state) {
+      check('a death could be dealt', false, match?.players ? 'local player state gone' : `match gone (app: ${app})`);
+    } else if (!mp.state.alive) {
+      // killPlayer on a body already down says nothing new: the respawn must be in before the kill.
+      check('a death could be dealt', false, 'the local player state was already dead');
+    } else if (!bot) {
+      check('a death could be dealt', false, 'no opposing bot');
     } else {
-      check('a death could be dealt', false, match?.players ? 'local player state gone' : 'match gone');
+      killPlayer(match, mp, bot.id, 'kr7', false, mp.state.x, mp.state.y, mp.state.z);
     }
   }
-  // Bounded wait for the death card rather than a fixed sleep: the card is up as soon as the HUD paints
-  // the death, and a software frame can be seconds late. A timeout is not swallowed here: the assertion
-  // below reads the card and names what it found.
-  await page.waitForFunction(() => !!document.querySelector('.hud-death.is-on'), null, { timeout: SOFTWARE ? 20000 * SLOW : 5000, polling: 250 }).catch(() => {});
-  const dead = await page.evaluate(() => {
+  // Bounded polling for the death card rather than a fixed sleep: the card is up as soon as the HUD
+  // paints the death, and a software frame can be seconds late. keepAlive pulses while no input is
+  // held; a match left mid-wait aborts early. A timeout is not swallowed here: the assertion below
+  // reads the card and names what it found.
+  const readDead = () => page.evaluate(() => {
     const el = document.querySelector('.hud-death__loadout');
     // The element is created once and its text outlives the card (menu, respawn, HUD hidden), so its
     // text only counts while it is actually shown: walk out through display/visibility/opacity.
@@ -604,97 +836,146 @@ try {
       card: visible ? el.textContent || '' : '',
     };
   });
+  let dead = { guide: false, visible: false, card: '' };
+  let cardWhy = '';
+  {
+    const end = Date.now() + CARD_WAIT_MS;
+    while (Date.now() < end) {
+      dead = await readDead();
+      if (dead.card) break;
+      const app = await state().catch(() => 'gone');
+      if (app !== 'live' && app !== 'preround') { cardWhy = `match gone (app: ${app}); `; break; }
+      await keepAlive();
+      await sleep(250);
+    }
+  }
   await shot('dead-death-card');
-  check('dead: one loadout line, the death card\'s; no prompt over it', !dead.guide && dead.visible && /loadout/i.test(dead.card), JSON.stringify(dead));
-  await page.keyboard.press('KeyL');
-  await sleep(900);
-  if ((await page.evaluate(() => window.__unkneel.ctx.shell.getPanel?.())) !== 'loadout') await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:openpanel', { panel: 'loadout' }));
-  await sleep(800);
-  await shot('loadout-from-death');
-  await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView()?.alive, null, { timeout: 20000, polling: 250 }).catch(() => {});
-  await sleep(1300);
-  await lock();
+  check('dead: one loadout line, the death card\'s; no prompt over it', !dead.guide && dead.visible && /loadout/i.test(dead.card), `${cardWhy}${JSON.stringify(dead)}`);
+  if (dead.card) {
+    await page.keyboard.press('KeyL');
+    await sleep(900);
+    if ((await page.evaluate(() => window.__unkneel.ctx.shell.getPanel?.())) !== 'loadout') await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:openpanel', { panel: 'loadout' }));
+    await sleep(800);
+    await shot('loadout-from-death');
+    await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());
+  }
+  const back = await waitAlive(DEATH_WAIT_MS);
+  const afterDeath = await state().catch(() => 'gone');
+  if (!back.ok) {
+    check('the respawn after the death card: the local player is alive again', false, back.app === 'live' || back.app === 'preround'
+      ? `not alive after ${Math.round(DEATH_WAIT_MS / 1000)} s (app ${back.app})` : `match gone (app: ${back.app})`);
+  } else {
+    await sleep(1300);
+    await lock();
+  }
   // The match's sixth prompt may still be owed here (FIRE was recorded by the pointer-lock click, so
   // crouch is it; a death while it is up hides it and freezes its wait instead of spending it): let one
   // that is up rest (MAX_SHOW) or finish, bounded, then assert nothing is left. While dead no prompt
-  // shows (guideSteps `fighting`), so the death card's own check above is not this one's.
-  let rest = await guideNow();
-  for (const end = Date.now() + REST_MS; rest.on && !rest.done && Date.now() < end; ) {
-    await keepAlive();
-    await sleep(250);
-    rest = await guideNow();
+  // shows (guideSteps `fighting`), so the death card's own check above is not this one's. Skipped when
+  // the match is gone (the check above named it): nothing left to assert here.
+  if (afterDeath === 'live' || afterDeath === 'preround') {
+    let rest = await guideNow();
+    let gone = '';
+    for (const end = Date.now() + REST_MS; rest.on && !rest.done && Date.now() < end; ) {
+      if (rest.app !== 'live' && rest.app !== 'preround') { gone = rest.app; break; }
+      await keepAlive();
+      await sleep(250);
+      rest = await guideNow();
+    }
+    if (gone) check('no prompt on screen after the respawn (this match\'s prompts are spent)', false, `left the match (app: ${gone})`);
+    else {
+      const stillUp = rest.on && !rest.done;
+      check('no prompt on screen after the respawn (this match\'s prompts are spent)', !stillUp, stillUp ? `showing "${rest.text}"` : '');
+    }
   }
-  const stillUp = rest.on && !rest.done;
-  check('no prompt on screen after the respawn (this match\'s prompts are spent)', !stillUp, stillUp ? `showing "${rest.text}"` : '');
 
   // ------------------------------------------------------------ the Debrief ---
+  // Gated on the match being live (end it for the Debrief) or already in postmatch: when it is already
+  // gone (kicked Home, left) the one check below fails with that reason and the Debrief, Home and
+  // second-match lines are skipped instead of reading vacuous values at Home or waiting out a leave
+  // button that is not on screen.
+  let matchEnded = false;
   {
+    const app = await state().catch(() => 'gone');
     const { match } = await me();
-    if (match?.players) {
+    if (app === 'postmatch') {
+      matchEnded = true;
+    } else if ((app === 'live' || app === 'preround') && match?.players) {
       match.liveStartedAt -= 130000;
       for (const p of match.players.values()) p.joinedAt -= 130000;
       endMatchNow(match, 50);
-      await waitState(['postmatch'], 30000);
+      try {
+        await waitState(['postmatch'], 30000);
+        matchEnded = true;
+      } catch {
+        check('the match can be ended for the Debrief', false, `still ${await state().catch(() => 'gone')} ${Math.round(waitMs(30000) / 1000)} s after the clock ran out`);
+      }
     } else {
-      check('the match can be ended for the Debrief', false, 'match gone');
+      check('the match can be ended for the Debrief', false, `match gone (app: ${app})`);
     }
   }
-  await page.waitForFunction(() => !!window.__unkneel.ctx.game.getProgress?.(), null, { timeout: 15000, polling: 250 }).catch(() => {});
-  await sleep(3200);
-  const ready = await page.evaluate(() => {
-    const el = document.querySelector('.sh-post__ready');
-    return el && !el.hidden ? el.textContent : '';
-  });
-  await shot('debrief-ready-line');
-  const mine = await page.evaluate(() => {
-    const g = window.__unkneel.ctx.game;
-    const r = g.getResult();
-    return r ? { mode: r.mode, row: (r.rows || []).find((x) => x.id === g.getLocalId()) || null } : null;
-  });
-  check('Debrief: the server\'s result is there', !!mine, mine ? '' : 'getResult() returned null after the match ended');
-  const kills = landedHits(mine && mine.row);
-  const deaths = mine && mine.row ? mine.row.deaths : 0;
-  // The line by the result (polish 2, firstrun-1): "You're ready" after a hit landed, "Next match has other
-  // players." after a rough match, the honest warm-up line after none.
-  check(`Debrief: the line for ${kills} hit(s) landed, ${deaths} death(s)`, ready === readyLine(kills, deaths), ready);
-  const newest = accounts.store.db.prepare('SELECT guest_id FROM profiles ORDER BY id DESC LIMIT 1').get() || null;
-  const row = newest ? accounts.store.getByGuest(newest.guest_id) : null;
-  check('the guided match counted and moved the hidden rating', !!row && row.matches === 1 && row.ratedMatches === 1 && row.rating !== 700,
-    row ? `rating ${Number(row.rating).toFixed(0)}, rd ${Number(row.ratingRd).toFixed(0)}` : 'no profile row for this browser');
+  if (matchEnded) {
+    await page.waitForFunction(() => !!window.__unkneel.ctx.game.getProgress?.(), null, { timeout: 15000, polling: 250 }).catch(() => {});
+    await sleep(3200);
+    const ready = await page.evaluate(() => {
+      const el = document.querySelector('.sh-post__ready');
+      return el && !el.hidden ? el.textContent : '';
+    });
+    await shot('debrief-ready-line');
+    const mine = await page.evaluate(() => {
+      const g = window.__unkneel.ctx.game;
+      const r = g.getResult();
+      return r ? { mode: r.mode, row: (r.rows || []).find((x) => x.id === g.getLocalId()) || null } : null;
+    });
+    check('Debrief: the server\'s result is there', !!mine, mine ? '' : 'getResult() returned null after the match ended');
+    const kills = landedHits(mine && mine.row);
+    const deaths = mine && mine.row ? mine.row.deaths : 0;
+    // The line by the result (polish 2, firstrun-1): "You're ready" after a hit landed, "Next match has other
+    // players." after a rough match, the honest warm-up line after none.
+    check(`Debrief: the line for ${kills} hit(s) landed, ${deaths} death(s)`, ready === readyLine(kills, deaths), ready);
+    const newest = accounts.store.db.prepare('SELECT guest_id FROM profiles ORDER BY id DESC LIMIT 1').get() || null;
+    const row = newest ? accounts.store.getByGuest(newest.guest_id) : null;
+    check('the guided match counted and moved the hidden rating', !!row && row.matches === 1 && row.ratedMatches === 1 && row.rating !== 700,
+      row ? `rating ${Number(row.rating).toFixed(0)}, rd ${Number(row.ratingRd).toFixed(0)}` : 'no profile row for this browser');
 
-  // ------------------------------------------------------------- Home again ---
-  await page.click('.sh-post__leave');
-  await waitState(['menu'], 20000);
-  await sleep(1200);
-  const hint = await page.evaluate(() => {
-    const el = document.querySelector('.sh-home__hint');
-    return el && !el.classList.contains('is-hidden') ? el.textContent : '';
-  });
-  await shot('home-training-line');
-  if (kills === 0) check('no kill: the Debrief named Training, Home says nothing more', hint === '', hint);
-  else if (roughMatch(kills, deaths)) check('a rough first match: Home suggests Training in one quiet line', /Training/.test(hint), `${kills} hits, ${deaths} deaths: ${hint}`);
-  else check('a first match the Debrief called ready: no Training line (the two agree)', hint === '', `${kills} hits, ${deaths} deaths`);
-  check('no second pulse', !(await page.evaluate(() => document.querySelector('.sh-home__pulse')?.classList.contains('is-on'))));
+    // ------------------------------------------------------------- Home again ---
+    const leaveReady = await page.evaluate(() => window.__unkneel.ctx.app.getState() === 'postmatch' && !!document.querySelector('.sh-post__leave'));
+    if (!leaveReady) {
+      check('Debrief: the leave control is on screen', false, `app ${await state().catch(() => 'gone')}`);
+    } else {
+      await page.click('.sh-post__leave');
+      await waitState(['menu'], 20000);
+      await sleep(1200);
+      const hint = await page.evaluate(() => {
+        const el = document.querySelector('.sh-home__hint');
+        return el && !el.classList.contains('is-hidden') ? el.textContent : '';
+      });
+      await shot('home-training-line');
+      if (kills === 0) check('no kill: the Debrief named Training, Home says nothing more', hint === '', hint);
+      else if (roughMatch(kills, deaths)) check('a rough first match: Home suggests Training in one quiet line', /Training/.test(hint), `${kills} hits, ${deaths} deaths: ${hint}`);
+      else check('a first match the Debrief called ready: no Training line (the two agree)', hint === '', `${kills} hits, ${deaths} deaths`);
+      check('no second pulse', !(await page.evaluate(() => document.querySelector('.sh-home__pulse')?.classList.contains('is-on'))));
 
-  // A second PLAY: an ordinary matchmade match, bots from the rating. It is not guided, but it is still
-  // inside the guide window (GUIDE_MATCHES 3, matches 1 at its start), so the prompts still owed come
-  // now: crouch first (never done, whether or not it was one of the first match's six), then lean, then
-  // revive.
-  await page.click('[data-id="play"]');
-  await waitState(['preround', 'live']);
-  // A new match starts the guide's cap and its rests over (hud resetAll -> guide.reset()), so what this
-  // tool has seen starts over too: crouch may have been one of the first match's six and still show here.
-  shown.length = 0;
-  const second = await me();
-  const tiers2 = [...(second.match?.players?.values() ?? [])].filter((p) => p.room?.isBot).map((p) => p.botDifficulty);
-  check('the second PLAY is not guided', second.match?.guided === false && second.match?.matchmade === true, tiers2.join(',') || (second.match ? '' : 'match gone'));
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: waitMs(30000), polling: 100 }).catch(() => {});
-  await lock();
-  await step(10, 'crouch', 'crouch', /Crouch or slide$/, async () => {
-    if (locked) await holdKeys(['KeyC'], 'crouch');
-    else await holdBits(BUTTON.CROUCH, 'crouch');
-  });
+      // A second PLAY: an ordinary matchmade match, bots from the rating. It is not guided, but it is still
+      // inside the guide window (GUIDE_MATCHES 3, matches 1 at its start), so the prompts still owed come
+      // now: crouch first (never done, whether or not it was one of the first match's six), then lean, then
+      // revive.
+      await page.click('[data-id="play"]');
+      await waitState(['preround', 'live']);
+      // A new match starts the guide's cap and its rests over (hud resetAll -> guide.reset()), so what this
+      // tool has seen starts over too: crouch may have been one of the first match's six and still show here.
+      shown.length = 0;
+      const second = await me();
+      const tiers2 = [...(second.match?.players?.values() ?? [])].filter((p) => p.room?.isBot).map((p) => p.botDifficulty);
+      check('the second PLAY is not guided', second.match?.guided === false && second.match?.matchmade === true, tiers2.join(',') || (second.match ? '' : 'match gone'));
+      await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: waitMs(30000), polling: 100 }).catch(() => {});
+      await lock();
+      await step(10, 'crouch', 'crouch', /Crouch or slide$/, async () => {
+        if (locked) await holdKeys(['KeyC'], 'crouch');
+        else await holdBits(BUTTON.CROUCH, 'crouch');
+      });
+    }
+  }
 } catch (err) {
   console.error(err);
   results.push(false);
