@@ -205,6 +205,7 @@ test('M1: the DO host populates process.env, so the shared gates see Node\'s con
   // What depends on the flag (why it is not optional): the shared graveyard gates.
   assert.match(src('server/roomManager.js'), /process\.env\.ENABLE_GRAVEYARD !== '1'/, 'roomManager gates on process.env');
   assert.match(src('server/room.js'), /process\.env\.ENABLE_GRAVEYARD !== '1'/, 'room gates on process.env');
+  assert.match(wrangler, /^\[vars\][\s\S]*^ENABLE_GRAVEYARD = "1"$/m, 'Graveyard is on in the DO deployment');
 });
 
 test('M2: PVS_CULL is on in the DO deployment, under the name snapshot.js reads', () => {
