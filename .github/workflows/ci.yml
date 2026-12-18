@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, crowd, gunfeel, worldshots (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, crowd, gunfeel, worldshots, polish1 (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -330,6 +330,10 @@ jobs:
           - check: worldshots
             group: worldshots
             run: node tools/world-shots.mjs --parity --out ci-out/worldshots --port 3160 --slow 3
+          # Polish pass 1 (a cold-eyes playtest's findings) at 1366 x 768: the Debrief when a match ends with the Loadout board, Settings or the held scoreboard up; the idle warning over a board and the removal that follows; the loadout tab names (Home, a match, a 390 px phone); Challenges and Profile; the HUD's key hints; the announcement banners' size and lifetime. Its own in-process server on 3163 (accounts on a fresh temp DATA_DIR); --headless: a runner has no display; --slow 3: software-GL frames cost seconds. A failed check exits 1.
+          - check: polish1
+            group: polish1
+            run: node tools/polish-1-check.mjs --port 3163 --headless --shots ci-out/polish1 --chrome "$CHROME" --slow 3
     name: browser (${{ matrix.check }})
     defaults:
       run:

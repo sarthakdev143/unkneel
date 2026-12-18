@@ -2,7 +2,7 @@
 // process with the accounts on a fresh, temporary DATA_DIR (never port 3000: the live game; never the
 // checkout's data/). Matches are ended and players made idle from here, through the server object
 // this script owns (no production hook, nothing a client can reach).
-//   npx vite build && node tools/polish-1-check.mjs [--port 3163] [--headless] [--only debrief,idle,tabs,banners,menus]
+//   npx vite build && node tools/polish-1-check.mjs [--port 3163] [--headless] [--only debrief,idle,tabs,banners,menus,looks,phone]
 //     [--shots <dir>] [--chrome <chrome.exe>] [--slow N]
 // UNKNEEL_GL=swiftshader (tools/lib/chrome.mjs) draws in software: --slow (3 by default there) scales
 // the frame-spanning page waits and the screenshot timeout; a GPU is unchanged. Dwell sleeps stay raw.
@@ -18,7 +18,8 @@
 //   "Callsign saved" after Enter, the CAREER tab keeping its marker) and its "[ESC] BACK".
 // - looks: screenshots of the key hints in the HUD (the pre-round's controls card and [L] LOADOUT, the
 //   team labels under the click-to-play shade, the chat's keys, the death card's prompt).
-// Prints PASS / FAIL lines; exits 1 on a failure.
+// Prints PASS / FAIL lines; exits 1 on a failure. This is a CI leg (.github/workflows/ci.yml, check
+// polish1, headless --slow 3, software WebGL on a GitHub runner).
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
