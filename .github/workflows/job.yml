@@ -26,6 +26,9 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 300
+    env:
+      CHROME: /usr/bin/google-chrome
+      UNKNEEL_GL: swiftshader
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,6 +38,7 @@ jobs:
       - run: npm ci
       - if: ${{ inputs.build }}
         run: npx vite build
+      - run: mkdir -p ci-out
       - name: Command
         env:
           JOB_COMMAND: ${{ inputs.command }}
