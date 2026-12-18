@@ -23,4 +23,18 @@ test('loadout-v4 argv: positional pair, flags, space forms, the 3000 guard', () 
   assert.throws(() => resolveArgs(['http://localhost:3000']), /never port 3000/, 'the live-game port is refused as a positional base');
   assert.throws(() => resolveArgs(['--url=http://localhost:3000']), /never port 3000/, '...and as a flag base');
   assert.throws(() => resolveArgs(['--boot=3000']), /never port 3000/, '...and as a boot port');
+  // --slow is a value flag: its space-form value must not leak into base/viewer and silently
+  // override the booted server.
+  const slowSpace = resolveArgs(['--slow', '3']);
+  assert.equal(slowSpace.base, null, 'space-form --slow does not put its value in base');
+  assert.equal(slowSpace.viewer, null, '...nor in viewer');
+  assert.equal(resolveArgs(['--slow=3']).base, null, '--slow=3 leaves base unset too');
+  const slowThenBoot = resolveArgs(['--slow', '3', '--boot=3193']);
+  assert.equal(slowThenBoot.base, null, '--slow consumed; --boot still leaves base to the booted server');
+  assert.equal(slowThenBoot.boot, 3193);
+  const slowThenBase = resolveArgs(['http://127.0.0.1:3171', '--slow', '3']);
+  assert.equal(slowThenBase.base, 'http://127.0.0.1:3171', 'explicit positional base preserved beside --slow');
+  assert.equal(slowThenBase.viewer, null, '--slow value does not shift into viewer');
+  const positionalAfterSlow = resolveArgs(['--slow', '3', 'http://127.0.0.1:3171']);
+  assert.equal(positionalAfterSlow.base, 'http://127.0.0.1:3171', 'the positional after a consumed --slow lands in base');
 });
