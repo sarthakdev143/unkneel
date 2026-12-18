@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// Headless screenshot + console capture tool (software WebGL via SwiftShader).
+// Headless screenshot + console capture tool. Chrome and WebGL follow tools/lib/chrome.mjs:
+// the system Chrome on the GPU (ANGLE D3D11) by default; CHROME + UNKNEEL_GL=swiftshader draws
+// in software through SwiftShader on a GPU-less runner (CI).
 //
 // Usage:
 //   node tools/shot.mjs <url> <out.png> [--wait=ms] [--width=1280] [--height=720]
@@ -11,32 +13,11 @@
 //
 // Prints every console message / page error / failed request to stdout, then
 // "SHOT <path>" per screenshot. Exit code 1 if the page threw an uncaught error.
-//
-// NOTE: this machine has NO GPU. Rendering is software — expect 1-5 fps at 720p.
-// Never judge performance from here; only judge correctness and looks.
 import { parseFlags } from './lib/argv.mjs';
+import { chromePath, glArgs } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
-import { existsSync, readdirSync, mkdirSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-
-function findChrome() {
-  if (process.env.CHROME_BIN && existsSync(process.env.CHROME_BIN)) return process.env.CHROME_BIN;
-  const root = join(homedir(), '.cache', 'ms-playwright');
-  if (existsSync(root)) {
-    const dirs = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse();
-    for (const d of dirs) {
-      for (const sub of ['chrome-linux64/chrome', 'chrome-linux/chrome']) {
-        const p = join(root, d, sub);
-        if (existsSync(p)) return p;
-      }
-    }
-  }
-  for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome']) {
-    if (existsSync(p)) return p;
-  }
-  throw new Error('No Chromium binary found; set CHROME_BIN');
-}
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 
 const args = process.argv.slice(2);
 const positional = args.filter((a) => !a.startsWith('--'));
@@ -56,15 +37,11 @@ const shots = Number(flags.shots || 1);
 const interval = Number(flags.interval || 1000);
 
 const browser = await chromium.launch({
-  executablePath: findChrome(),
+  executablePath: chromePath(process.env.CHROME_BIN),
   headless: true,
   args: [
+    ...glArgs(),
     '--no-sandbox',
-    '--use-gl=angle',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
-    '--ignore-gpu-blocklist',
-    '--enable-webgl',
     '--autoplay-policy=no-user-gesture-required',
     '--mute-audio',
     '--disable-background-timer-throttling',
