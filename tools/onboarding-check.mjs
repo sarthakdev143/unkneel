@@ -26,7 +26,7 @@ import { PHASE, BUTTON } from '../shared/constants.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { readyLine, roughMatch, landedHits } from '../client/src/ui/onboarding.js';
-import { MAX_PER_MATCH } from '../client/src/ui/hud/guideSteps.js';
+import { MAX_PER_MATCH, MAX_SHOW } from '../client/src/ui/hud/guideSteps.js';
 import { flag } from './lib/argv.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 
@@ -40,10 +40,14 @@ const VIEW = { width: 1366, height: 768 };
 /** A slow machine (software WebGL on a runner): the frame-quantized waits, times this. */
 const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
 // Software WebGL (a GPU-less CI runner draws through SwiftShader): frames cost seconds, so the waits the
-// Guide's frame counters quantize scale there only (GPU unchanged). At --slow 3 (ci.yml): prompt 90 s
-// (capped under the 120 s idle kick), gone 24 s, look 18 s, a hold 60 s.
+// Guide's frame counters quantize scale there only (GPU unchanged). At --slow 3 (ci.yml): prompt 180 s,
+// gone 24 s, look 18 s, a hold 60 s. The controls card alone holds prompts off for its 50 frames (the
+// guide's `card` check): ~100 s at 0.5 FPS, past the 120 s idle kick, so the prompt wait must exceed
+// both. waitPrompt's keepAlive pulses SPRINT (inert: no prompt depends on it) to hold the kick off, and
+// it aborts early when the match is left or the guide resets, so the full budget only goes to a stuck
+// prompt.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const PROMPT_MS = SOFTWARE ? Math.min(30000 * SLOW, 90000) : 30000;
+const PROMPT_MS = SOFTWARE ? Math.min(60000 * SLOW, 180000) : 30000;
 const GONE_MS = SOFTWARE ? 8000 * SLOW : 8000;
 const LOOK_MS = SOFTWARE ? 6000 * SLOW : 6000;
 const HOLD_MS = SOFTWARE ? 20000 * SLOW : 8000;
@@ -56,6 +60,9 @@ const RELOAD_PROMPT_MS = Math.min(PROMPT_MS, 60000);
 // A dead body is back on its feet after RESPAWN_DELAY (4 s; a loadout board holds it to 10 s): one that
 // is still down this long, with the keep-alive running, is a break worth naming now, not after 120 s.
 const DEAD_MS = 20000;
+// A prompt rests after MAX_SHOW seconds on screen (guideSteps, wall clock, frame-quantized): the bound
+// for waiting out a prompt the match's cap still owes, or one still up at the respawn.
+const REST_MS = MAX_SHOW * 1000 + GONE_MS;
 // ms between keep-alive pulses: far under the 120 s idle kick, and longer than a frame even on a
 // software renderer, so each pulse is seen as its own buttons change.
 const KEEPALIVE_MS = 4000;
@@ -168,9 +175,10 @@ try {
       await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     }
   };
-  // The prompt matching `re`, once it is current. Aborts early when the match is gone (kicked or sent
-  // Home: the idle kick is 120 s and --slow does not scale it) or the guide reset to a new match, so
-  // the remaining steps fail fast with the reason instead of each burning the whole timeout.
+  // The prompt matching `re`, once it is current. Aborts early when the match is gone (sent Home, or
+  // kicked: the idle kick is 120 s and --slow does not scale it, keepAlive is what holds it off) or the
+  // guide reset to a new match, so the remaining steps fail fast with the reason instead of each burning
+  // the whole timeout.
   const waitPrompt = async (re, timeout = PROMPT_MS) => {
     const end = Date.now() + timeout;
     let sawLive = false;
@@ -378,6 +386,15 @@ try {
   };
 
   const step = async (n, action, name, re, act, timeout) => {
+    // An action done before its prompt ever showed completes its step and that prompt never shows
+    // (guideSteps). The pointer-lock click can land live and record fire; waiting for that prompt would
+    // burn the whole budget. Pass with no prompt counted: it was never up.
+    const before = await guideNow();
+    if (before.doneSet.includes(action)) {
+      noteShown(before);
+      check(`prompt ${n}: ${name}`, true, 'already recorded (pointer-lock click)');
+      return;
+    }
     const { text: p, why } = await waitPrompt(re, timeout);
     if (p) await shot(`prompt-${String(n).padStart(2, '0')}-${name}`);
     check(`prompt ${n}: ${name}`, !!p, p || `never showed: ${why}`);
@@ -425,12 +442,29 @@ try {
   });
   // The cap: MAX_PER_MATCH prompts a match (guideSteps), counted as shown, not as done, and reset only by
   // a new match (hud resetAll -> guide.reset(); a death keeps it). These six are all this one shows.
-  check(`the match's cap is spent: ${MAX_PER_MATCH} prompts shown, the essentials in the sequencer's order`, shown.length === MAX_PER_MATCH, shown.join(', '));
-  // A seventh (crouch) is held back. An action done before its prompt ever shows still completes its
-  // step (guideSteps: "each completes on its action whenever that first happens, shown or not"), so
-  // the rest are done here for real and read off the guide's own done set. Crouch's prompt is checked
-  // in the second match, where a new match starts the cap again; lean and revive stay unprompted here.
-  console.log(`      (cap: ${MAX_PER_MATCH} prompts shown, the essentials; crouch, lean and revive wait for the next match in the window; the sidearm, the frag and the scoreboard are done here for real, without a prompt)`);
+  // FIRE recorded by the pointer-lock click spends no prompt, so the sixth (crouch) comes SPACING after
+  // sprint: wait for the cap to spend (bounded; noteShown records it), or a fast run counts five and
+  // calls a sound cap broken.
+  {
+    const capEnd = Date.now() + REST_MS;
+    let g = await guideNow();
+    while (shown.length < MAX_PER_MATCH && Date.now() < capEnd) {
+      noteShown(g);
+      if (shown.length >= MAX_PER_MATCH) break;
+      await keepAlive();
+      await sleep(250);
+      g = await guideNow();
+    }
+    noteShown(g);
+    check(`the match's cap is spent: ${MAX_PER_MATCH} prompts shown, no more this match`, shown.length === MAX_PER_MATCH,
+      `${shown.join(', ')}${shown.length < MAX_PER_MATCH ? ` (${notYet(g)})` : ''}`);
+  }
+  // Anything past the cap is held back (crouch unless its own prompt was the sixth owed). An action
+  // done before its prompt ever shows still completes its step (guideSteps: "each completes on its
+  // action whenever that first happens, shown or not"), so the rest are done here for real and read
+  // off the guide's own done set. Crouch's prompt is checked in the second match, where a new match
+  // starts the cap again; lean and revive stay unprompted here.
+  console.log(`      (cap: ${MAX_PER_MATCH} prompts shown; the rest wait for the next match in the window; the sidearm, the frag and the scoreboard are done here for real, without a prompt)`);
   const stepDone = async (n, action, label, act) => {
     await act();
     const done = await guideDid(action);
@@ -512,7 +546,18 @@ try {
   await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView()?.alive, null, { timeout: 20000, polling: 250 }).catch(() => {});
   await sleep(1300);
   await lock();
-  check('no prompt on screen after the respawn (this match\'s prompts are spent)', !(await page.evaluate(() => document.querySelector('.hud-guide.is-on:not(.is-done)'))));
+  // The match's sixth prompt may still be owed here (FIRE was recorded by the pointer-lock click, so
+  // crouch is it; a death while it is up hides it and freezes its wait instead of spending it): let one
+  // that is up rest (MAX_SHOW) or finish, bounded, then assert nothing is left. While dead no prompt
+  // shows (guideSteps `fighting`), so the death card's own check above is not this one's.
+  let rest = await guideNow();
+  for (const end = Date.now() + REST_MS; rest.on && !rest.done && Date.now() < end; ) {
+    await keepAlive();
+    await sleep(250);
+    rest = await guideNow();
+  }
+  const stillUp = rest.on && !rest.done;
+  check('no prompt on screen after the respawn (this match\'s prompts are spent)', !stillUp, stillUp ? `showing "${rest.text}"` : '');
 
   // ------------------------------------------------------------ the Debrief ---
   {
