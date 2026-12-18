@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, navhome, navsettings, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (both), navhome, navsettings, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -204,7 +204,7 @@ jobs:
           # DATA_DIR, so the repo's data/ is untouched) and stops it; a failed check exits 1.
           - check: twoplayer
             group: twoplayer
-            run: DATA_DIR=$(mktemp -d) node tools/twoplayer.mjs --url=http://127.0.0.1:3191 --spawn-server --chrome "$CHROME" --out ci-out/twoplayer
+            run: DATA_DIR=$(mktemp -d) node tools/twoplayer.mjs --url=http://127.0.0.1:3191 --spawn-server --chrome "$CHROME" --out=ci-out/twoplayer
           # The after-match loop (CONTRACT 4.2, 4.3, 7.1): PLAY goes straight into a match, the
           # summary holds still (client and server) for 60 s, PLAY AGAIN lands in a new match, MAIN
           # MENU lands on Home, and in a private room everyone stays on the summary, BACK TO ROOM is
