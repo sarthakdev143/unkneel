@@ -54,7 +54,7 @@ const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 // window), not a budget, so a stalled run still fails. The panel-close wait is cap + 1000 accordingly. With
 // no delta to measure, the static fallback max(100 * SLOW, 1200) covers the ~1 fps frame quantization (a
 // 300 ms budget is under one frame). The runout's +1500 and the resume cap's +3000 are extra slack, scaled
-// on software WebGL too.
+// on software WebGL too, as is the wait for the respawn's CLICK TO RESUME to be drawn.
 const CLOSE_CAP_MIN_MS = 3000;
 const CLOSE_CAP_SLACK_MS = 1000;
 const CLOSE_CAP_MAX_MS = 8000;
@@ -248,7 +248,8 @@ try {
       // The page must be in front for a lock (another window on this desktop may have the focus).
       await page.bringToFront();
       await page.mouse.click(VIEW.width / 2, VIEW.height / 2);
-      await waitPage(() => !!document.pointerLockElement, 1500).catch(() => {});
+      // A refused press (no lock, no request pending) ends the wait at once: no point holding the timeout.
+      await waitPage(() => !!document.pointerLockElement || !window.__unkneel.ctx.input.isLockPending?.(), 1500).catch(() => {});
     }
     if ((await page$.state()).locked) return true;
     if (HEADLESS) await engageOverride();
@@ -358,10 +359,13 @@ try {
   await shot('swap-1-prompt');
   check('the prompt is up at the respawn', /Change loadout/.test(st.chip) && st.swap > 0, { chip: st.chip, swap: st.swap });
   await sleep(700);
+  // The lock can be gone across the respawn (headless Chrome refuses it again): take it back, or the
+  // input override, before the shot — a click on the unlocked playfield only captures the mouse, no shot.
+  await takePointer();
   if (headlessOverride) {
     const shotsBefore = human.shots;
     await page.evaluate((b) => (window.__hl.ov.buttons = b), BUTTON.FIRE);
-    await waitFor(() => human.shots > shotsBefore, 2000, 20);
+    await waitFor(() => human.shots > shotsBefore, waitMs(2000), 20);
     await page.evaluate(() => (window.__hl.ov.buttons = 0));
   } else {
     await page.mouse.down();
@@ -552,7 +556,9 @@ try {
   await key('KeyL');
   await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', 8000);
   await waitPage(() => window.__unkneel.ctx.game.getLocalView().alive, RESPAWN_HOLD_MAX * 1000 + waitMs(3000));
-  await sleep(400);
+  // The spawn closes the board and the HUD draws CLICK TO RESUME and the swap prompt on its next frame:
+  // a fixed sleep shorter than one software frame read the state before either was up.
+  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null && !!document.querySelector('.hud-resume.is-on'), waitMs(3000)).catch(() => {});
   st = await page$.state();
   await shot('resume-1-click-to-resume');
   check('spawned at the cap: CLICK TO RESUME and the prompt side by side', st.resume && /Change loadout/.test(st.chip), st);
