@@ -296,12 +296,16 @@ try {
     refreshBounty(match);
   };
   /**
-   * The feed rows and Bounty popups that *appeared* in the page's sampler between `from` and now (a row live
-   * before `from` does not count, so a previous still's row cannot pass a later check). The assertion reads this:
-   * a still is taken seconds after the words are on screen on a software renderer. A feed row is new when the
-   * sample holds more copies of its words than the one before, or when it is past the rows still up from the
-   * previous sample: the feed is FIFO (old rows expire at the front, new ones append at the end), so a row that
-   * only moved down a slot is the same row, while a row that replaced an identical one is new.
+   * The feed rows and Bounty popups that *appeared* in the page's sampler between `from` and now (a row that
+   * merely persists from before `from` does not count, so a previous still's row cannot pass a later check; an
+   * identical text that expires and is re-created after `from` does count when the sampled sequence changed).
+   * The assertion reads this: a still is taken seconds after the words are on screen on a software renderer.
+   * A feed row is new when the sample holds more copies of its words than the one before, or when it is past
+   * the rows still up from the previous sample: the feed is FIFO (old rows expire at the front, new ones append
+   * at the end), so a row that only moved down a slot is the same row, while a row that replaced an identical
+   * one is new. Byte-identical sampled sequences remain indistinguishable (net-zero changes wholly between
+   * ticks are invisible), and with repeated identical rows maximal-overlap alignment can read a shift as pure
+   * persistence.
    */
   const shown = (from) => page.evaluate((from) => {
     const log = window.__bc.log;
