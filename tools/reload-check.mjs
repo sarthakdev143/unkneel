@@ -16,6 +16,9 @@
 //   node tools/reload-check.mjs --third --port=3171 [--dist=dist] [--out=<dir>]
 //   node tools/reload-check.mjs --measure --port=3171 --quality=low [--rounds=3] [--dist=dist] [--out=<dir>]
 //   node tools/reload-check.mjs --sbs <before dir> <after dir> --out=<dir>    (side-by-side MP4s only)
+//
+// UNKNEEL_GL=swiftshader (software WebGL, GPU-less runner): waits on the page scale ×3 and the shot
+// timeout is 240 s; a GPU keeps these figures.
 import { flagEq } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
@@ -31,6 +34,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', join(root, 'reload-check')));
 mkdirSync(out, { recursive: true });
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+// Software WebGL on a CI runner spends seconds on a frame; a GPU keeps these figures. The tool is
+// owner-run and parses no --slow, so scaling keys on UNKNEEL_GL directly (a GPU is unchanged), as
+// nav-check-home-lobby and knife-check do.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const waitMs = (ms) => (SOFTWARE ? ms * 3 : ms);
+const SHOT_TIMEOUT = SOFTWARE ? 240000 : 30000;
 const GUNS = arg('only', 'p9,judge').split(',');
 const CLIPS = GUNS.flatMap((g) => [`${g}-tactical`, `${g}-empty`]);
 
@@ -80,6 +89,7 @@ const port = Number(arg('port', 3171));
 if (port === 3000 || port === 3100) throw new Error("never 3000 (the live game) or 3100 (the owner's preview)");
 const distDir = resolve(arg('dist', join(root, 'dist')));
 const quality = arg('quality', 'medium');
+// Pacing dwells: wall-clock, unscaled; the waits on the page's state/timeouts scale via waitMs.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { startServer } = await import('../server/index.js');
 const { BUTTON, RELOAD } = await import('../shared/constants.js');
@@ -115,8 +125,8 @@ async function firstPerson() {
           localStorage.setItem('unkneel.tips', 'skip');
         } catch {}
       }, gun);
-      await page.goto(`http://127.0.0.1:${port}/?offline=1&map=testrange&dummies=0&mute=1&quality=${quality}`);
-      await page.waitForFunction(() => window.__unkneel?.ready && window.__unkneel.ctx.game.getLocalState?.()?.alive, null, { timeout: 240000, polling: 250 });
+      await page.goto(`http://127.0.0.1:${port}/?offline=1&map=testrange&dummies=0&mute=1&quality=${quality}`, { waitUntil: 'load', timeout: waitMs(120000) });
+      await page.waitForFunction(() => window.__unkneel?.ready && window.__unkneel.ctx.game.getLocalState?.()?.alive, null, { timeout: waitMs(240000), polling: 250 });
       await page.evaluate(() => {
         window.__fp = { buttons: 0, slot: 1 };
         const o = { buttons: 0, dx: 0, dy: 0, slot: 1 };
@@ -127,7 +137,7 @@ async function firstPerson() {
         });
       });
       await page.evaluate((g) => window.__unkneel.ctx.events.emit('ui:setloadout', { loadout: { primary: 'kr7', secondary: g, tactical: 'flash' } }), gun);
-      const until = Date.now() + 60000;
+      const until = Date.now() + waitMs(60000);
       while (Date.now() < until) {
         const ok = await page.evaluate((g) => {
           const s = window.__unkneel.ctx.game.getLocalState();
@@ -188,7 +198,7 @@ async function firstPerson() {
         let shot = 0;
         const snap = async (s) => {
           const file = join(dir, `${String(shot).padStart(4, '0')}.png`);
-          await page.screenshot({ path: file });
+          await page.screenshot({ path: file, timeout: SHOT_TIMEOUT });
           frames.push({ file, dur: 2 / 60 });
           log.push({ frame: shot, ...s });
           shot++;
@@ -275,9 +285,9 @@ async function online(gun, fn) {
         localStorage.setItem('unkneel.tips', 'skip');
       } catch {}
     }, gun);
-    await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=ffa&bots=2&mute=1&quality=${quality}`);
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: 180000, polling: 250 });
-    await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: 30000, polling: 100 });
+    await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=ffa&bots=2&mute=1&quality=${quality}`, { waitUntil: 'load', timeout: waitMs(120000) });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(180000), polling: 250 });
+    await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: waitMs(30000), polling: 100 });
     await sleep(2000);
     await page.evaluate(() => {
       const L = (window.__rc = { frames: [], buttons: 0, slot: 0, phase: 'setup', programs: {} });
