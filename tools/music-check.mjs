@@ -1,7 +1,13 @@
 // The music the player hears (CONTRACT 9.11): the level of the drop-in tracks in the
 // real mix, and the music that must actually start in the game.
 //
-//   node tools/music-check.mjs [--mode=level|live|both] [--port=3141] [--slots=menu,victory]
+//   node tools/music-check.mjs [--mode=level|live|both] [--port=3141] [--slots=menu,victory] [--slow N]
+//
+// --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the live mode's waits on the page -
+// the load, the app coming up, the music starting. ci.yml's music row passes no --slow, so software
+// defaults to 3 (a GPU, and an explicit --slow, are unchanged). The 1 s slot poll and the fixed
+// sampling window stay wall-clock: the manifest's arrival is not frames, and a fixed window is the
+// measurement.
 //
 // --mode=level (the default): every track the manifest lists, decoded and rendered
 // through the real graph (the music bus, the compressor, the limiter, the safety clip,
@@ -20,7 +26,7 @@
 // they are; the live mode runs the dev server). Never port 3000 (the live game) or
 // 3100 (the preview). CI: the numbers are the artifact; the check fails when the
 // music is under the bar or does not start.
-import { flagEq } from './lib/argv.mjs';
+import { flag, flagEq } from './lib/argv.mjs';
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -50,10 +56,12 @@ const MAX_RMS_DB = -20;
 const SR = 48000;
 /** The volume settings a fresh install has (client/src/core/settings.js): what the level is measured at. */
 const DEFAULTS = { volMaster: 0.8, volEffects: 1, volAmbience: 0.7, volMusic: 0.35, volUi: 0.8, muted: false };
-// A software WebGL runner draws a frame in seconds, so the waits on the live page scale there (3x, as
-// sfx-check; ci.yml's music row passes no --slow). A GPU, and the level page (no frames), are unchanged.
+// A software WebGL runner draws a frame in seconds, so the waits on the live page scale there. A GPU,
+// and the level page (no frames), are unchanged.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const waitMs = (ms) => (SOFTWARE ? ms * 3 : ms);
+/** --slow N, or 3 on software when ci.yml's music row passes none (a GPU, and an explicit --slow, are unchanged). */
+const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 mkdirSync(OUT, { recursive: true });
 
 // ------------------------------------------------------------------ the level page ----
