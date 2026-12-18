@@ -3172,6 +3172,72 @@ test('A8: a hidden-tab wall-clock jump while live and shown puts the card away o
   }
 });
 
+// CONTRACT 9.13: the 5 s window is wall clock across a disconnect or a round break inside it,
+// not accumulated live play; the first frame back can already be past the deadline.
+test('A8: a disconnect gap counts against the live window; the first frame back puts the card away', opts, () => {
+  globalThis.localStorage = fakeStorage();
+  try {
+    const h = harness();
+    h.env.appState = 'preround';
+    h.game.phase = PHASE.PREROUND;
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'));
+    h.game.phase = PHASE.LIVE;
+    h.env.appState = 'live';
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'), 'live: up');
+    // Disconnected: no HUD ticks run while 30 s of wall clock pass.
+    h.env.appState = 'disconnected';
+    h.ctx.debug.frame.now += 30000;
+    // Resumed: the first HUD frame back carries the jump and finishes the card.
+    h.env.appState = 'live';
+    h.hud.update(0.1, h.ctx.debug.frame);
+    assert.ok(!h.has('hud-intro', 'is-on'), 'first frame back past 5 s: away');
+    h.frames(2);
+    assert.ok(!h.has('hud-intro', 'is-on'), 'and stays away for the match');
+    h.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('A8: a round break counts against the live window; the first live frame back puts the card away', opts, () => {
+  globalThis.localStorage = fakeStorage();
+  try {
+    const h = harness();
+    const slow = (n) => {
+      for (let i = 0; i < n; i++) {
+        h.ctx.debug.frame.now += 2000;
+        h.hud.update(0.1, h.ctx.debug.frame);
+      }
+    };
+    h.env.appState = 'preround';
+    h.game.phase = PHASE.PREROUND;
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'));
+    h.game.phase = PHASE.LIVE;
+    h.env.appState = 'live';
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on'), 'live: up');
+    slow(1); // 2 s of live play
+    assert.ok(h.has('hud-intro', 'is-on'), 'under 5 s of live play: still up');
+    // The round breaks: 10 s of wall clock in PREROUND, the HUD still ticking.
+    h.game.phase = PHASE.PREROUND;
+    h.env.appState = 'preround';
+    slow(5);
+    // Back live: the original 5 s deadline already passed during the break.
+    h.game.phase = PHASE.LIVE;
+    h.env.appState = 'live';
+    h.hud.update(0.1, h.ctx.debug.frame);
+    assert.ok(!h.has('hud-intro', 'is-on'), 'first live frame back past the original deadline: away');
+    h.frames(2);
+    assert.ok(!h.has('hud-intro', 'is-on'), 'and stays away for the match');
+    h.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
 test('A8: touch gets the buttons\' icons with their names; a gamepad and autoplay get nothing', opts, () => {
   const storage = fakeStorage();
   globalThis.localStorage = storage;
