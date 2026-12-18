@@ -57,8 +57,11 @@ jobs:
       # stay within a point of the measured baseline. The suite's exit under instrumentation
       # is ignored (timing suites flake under coverage overhead; the plain run above gates).
       - name: Coverage ratchet
+        # The instrumented rerun is ~2x the plain suite (6m22s measured); a hung run must fail here
+        # rather than sit until the job's 45.
+        timeout-minutes: 15
         run: |
-          node --experimental-test-coverage --test-coverage-include='**/server/**' --test-coverage-include='**/shared/**' --test-coverage-include='**/client/src/**' --test --test-concurrency=2 tests/*.test.js > coverage.txt 2>&1 || true
+          node --experimental-test-coverage --test-coverage-include='**/server/**' --test-coverage-include='**/shared/**' --test-coverage-include='**/client/src/**' --test --test-concurrency=2 tests/*.test.js 2>&1 | tee coverage.txt || true
           node tools/coverage-check.mjs coverage.txt
 
   browser:
