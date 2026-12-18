@@ -25,6 +25,10 @@ const outDir = resolve(flag(args, 'out', 'ci-out/report'));
 const port = Number(flag(args, 'port', '5174'));
 const viewer = flag(args, 'viewer', '');
 const sizes = flag(args, 'sizes', '1280x720,1920x1080').split(',').map((s) => s.split('x').map(Number));
+// Software WebGL (a CI runner) spends seconds on a frame; the board is checked from the DOM, the
+// pictures are for looking at, so a capture that times out is logged and the sweep continues.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SHOT_TIMEOUT = SOFTWARE ? 240000 : 60000;
 mkdirSync(outDir, { recursive: true });
 
 /**
@@ -38,6 +42,7 @@ const VIEWS = [
 ];
 
 const results = [];
+const shots = { written: 0, failed: 0 };
 /** The house's line: PASS or FAIL, with the detail that says why. */
 const check = (name, ok, detail = '') => {
   results.push({ name, ok, detail });
@@ -142,10 +147,19 @@ try {
       }
       check(`${tag} ${view.mode}: no page errors`, errors.length === 0, errors.join('; '));
 
-      await page.screenshot({ path: resolve(outDir, `debrief-${view.mode}-${tag}.png`), timeout: 60000, animations: 'disabled' });
+      const shot = async (what, target, file) => {
+        try {
+          await target.screenshot({ path: file, timeout: SHOT_TIMEOUT, animations: 'disabled' });
+          shots.written++;
+          console.log(`SHOT  ${file}`);
+        } catch (e) {
+          shots.failed++;
+          console.log(`INFO  screenshot ${what} failed: ${e.message}`);
+        }
+      };
+      await shot('debrief', page, resolve(outDir, `debrief-${view.mode}-${tag}.png`));
       const boardsEl = await page.$('.sh-rp__boards');
-      if (boardsEl) await boardsEl.screenshot({ path: resolve(outDir, `board-${view.mode}-${tag}.png`), timeout: 60000, animations: 'disabled' });
-      console.log(`SHOT  ${resolve(outDir, `board-${view.mode}-${tag}.png`)}`);
+      if (boardsEl) await shot('board', boardsEl, resolve(outDir, `board-${view.mode}-${tag}.png`));
       await page.close();
     }
   }
@@ -155,5 +169,6 @@ try {
 }
 
 const failed = results.filter((r) => !r.ok).length;
+console.log(`INFO  screenshots written ${shots.written}, failed ${shots.failed}${SOFTWARE ? ' (software WebGL)' : ''}`);
 console.log(`${failed ? 'FAIL' : 'PASS'}  ${results.length - failed}/${results.length} checks passed`);
 process.exit(failed ? 1 : 0);
