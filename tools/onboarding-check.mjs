@@ -41,11 +41,11 @@ const VIEW = { width: 1366, height: 768 };
 const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
 // Software WebGL (a GPU-less CI runner draws through SwiftShader): frames cost seconds, so the waits the
 // Guide's frame counters quantize scale there only (GPU unchanged). At --slow 3 (ci.yml): prompt 180 s,
-// gone 24 s, look 18 s, a hold 60 s. The controls card alone holds prompts off for its 50 frames (the
-// guide's `card` check): ~100 s at 0.5 FPS, past the 120 s idle kick, so the prompt wait must exceed
-// both. waitPrompt's keepAlive pulses SPRINT (inert: no prompt depends on it) to hold the kick off, and
-// it aborts early when the match is left or the guide resets, so the full budget only goes to a stuck
-// prompt.
+// gone 24 s, look 18 s, a hold 60 s. The controls card holds prompts off for CONTROLS_LIVE_MS (5 s; the
+// guide's `card` check), wall clock since 8b021b37 — not 50 frames / ~100 s at 0.5 FPS. The 180 s prompt
+// wait also exceeds the 120 s idle kick, so waitPrompt's keepAlive pulses SPRINT (inert: no prompt
+// depends on it) to hold the kick off, and it aborts early when the match is left or the guide resets,
+// so the full budget only goes to a stuck prompt.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const PROMPT_MS = SOFTWARE ? Math.min(60000 * SLOW, 180000) : 30000;
 const GONE_MS = SOFTWARE ? 8000 * SLOW : 8000;
