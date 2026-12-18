@@ -38,8 +38,9 @@ const SHOTS = flag(process.argv, 'shots', '.shots/onboarding');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
 /** A slow machine (software WebGL on a runner): the frame-quantized waits, times this. */
-const _s = Number(flag(process.argv, 'slow', '1'));
-const SLOW = Number.isFinite(_s) && _s > 0 ? _s : 1;
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 // Software WebGL (a GPU-less CI runner draws through SwiftShader): frames cost seconds, so the waits the
 // Guide's frame counters quantize scale there only (GPU unchanged). At --slow 3 (ci.yml): prompt 180 s,
 // gone 24 s, look 18 s, a hold 60 s. The controls card holds prompts off for CONTROLS_LIVE_MS (5 s; the
@@ -47,7 +48,6 @@ const SLOW = Number.isFinite(_s) && _s > 0 ? _s : 1;
 // wait also exceeds the 120 s idle kick, so waitPrompt's keepAlive pulses SPRINT (inert: no prompt
 // depends on it) to hold the kick off, and it aborts early when the match is left or the guide resets,
 // so the full budget only goes to a stuck prompt.
-const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 /** A page wait's budget: a software runner is SLOW times slower than a GPU, and only its waits grow. */
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const PROMPT_MS = SOFTWARE ? Math.min(60000 * SLOW, 180000) : 30000;

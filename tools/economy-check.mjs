@@ -32,9 +32,9 @@ const HEADED = !process.argv.includes('--headless');
 const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
 /** A slow machine (software WebGL on a runner): the waits on drawn state, times this. */
-const _s = Number(flag(process.argv, 'slow', '1'));
-const SLOW = Number.isFinite(_s) && _s > 0 ? _s : 1;
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // A software WebGL runner can spend minutes on a frame under load; a picture is not a game assertion.
 const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;

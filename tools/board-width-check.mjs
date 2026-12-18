@@ -7,7 +7,7 @@
 // For every width: the board is opened, the picture is written, and every primary card's name is
 // measured (the name is clipped with an ellipsis when it does not fit: scrollWidth > clientWidth).
 // --slow N (software WebGL only): scales the frame-spanning waits and the evidence screenshot
-// timeout (240 s there; ci.yml: --slow 3); GPU budgets are unchanged. Dwell sleeps stay raw.
+// timeout (240 s × --slow on software, 720 s at CI --slow 3); GPU budgets are unchanged. Dwell sleeps stay raw.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,8 +61,9 @@ export function resolveArgs(argv) {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   /** A slow machine (software WebGL on a runner): the frame-spanning budgets, times this. */
-  const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
   const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+  const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
+  const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
   const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
   // A software frame can spend minutes on a composited capture; a picture is evidence, never a verdict,
   // so a failed one is recorded and the width check goes on.

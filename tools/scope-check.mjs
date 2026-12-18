@@ -49,11 +49,12 @@ const DIFFER = 0.01;
 const VIEW = { width: 1280, height: 720 };
 // A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on one frame; a GPU keeps these figures.
 // --slow scales the software budget only (ci.yml: --slow 3), as bounty-check and ux-audit do.
-const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-/** A wait on the page loading or drawing: software ×2, then ×SLOW (GPU unchanged). */
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
+/** A wait on the page loading or drawing: software ×SLOW (GPU unchanged). */
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
-/** A capture waits on a composited frame, which software WebGL can spend minutes on (240 s, as sibling tools). */
+/** A capture waits on a composited frame, which software WebGL can spend minutes on (240 s × --slow on software, 720 s at CI --slow 3; as sibling tools). */
 const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 
 // A gun in --must-see must be judgeable here: it has to be among --guns and it has to have a model

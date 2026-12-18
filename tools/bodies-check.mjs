@@ -46,8 +46,8 @@ const accounts = await createAccountsFromEnv({ env: { DATA_DIR: dataDir }, dataD
 // A software WebGL runner can spend seconds on one frame under load; a picture is not a game assertion.
 // --slow scales the software budget only (ci.yml: --slow 3), as the sibling checks do.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-const _s = Number(flag(process.argv, 'slow', '1'));
-const SLOW = Number.isFinite(_s) && _s > 0 ? _s : 1;
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 /** A page wait's budget: a software runner is SLOW times slower than a GPU, and only its waits grow. */
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const SHOT_TIMEOUT = SOFTWARE ? 240000 * SLOW : 30000;

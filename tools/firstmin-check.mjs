@@ -40,7 +40,9 @@ const ACCOUNTS = !process.argv.includes('--no-accounts');
 const NAME = `${TAG}-${W}x${H}${CG ? '-cg' : ''}${ACCOUNTS ? '' : '-quick'}`;
 const executablePath = flag(process.argv, 'chrome', chromePath());
 /** A slow machine (software WebGL on a runner): the guide wait and the sample sleeps, times this. */
-const SLOW = Number(flag(process.argv, 'slow', '1')) || 1;
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 const CAST = resolve(OUT, `cast-${NAME}`);
 mkdirSync(CAST, { recursive: true });
@@ -119,7 +121,6 @@ const browser = await chromium.launch({
   headless: !process.argv.includes('--headed'),
   args: ['--mute-audio', ...glArgs(), `--window-size=${W + 40},${H + 160}`],
 });
-const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 // Software WebGL (a GPU-less CI runner draws through SwiftShader): frames cost seconds, so the state
 // waits, the guide's wait and the sleeps that feed the strict clipped samples scale there only (GPU
 // unchanged). MOVE shows
@@ -128,7 +129,8 @@ const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 // no keepAlive, no early abort, unlike onboarding-check), so the server's 120 s idle kick
 // (matchFlow IDLE_KICK_MS) ends the match before a budget past it could ever see a guide: the cap stays
 // the kick minus the seconds spent before the wait (~12 s), kept as starvation headroom now the card
-// no longer needs ~100 s of frames. At --slow 3 (ci.yml): prompt 110 s, state waits and samples ×3.
+// no longer needs ~100 s of frames. At --slow 3 (ci.yml): the prompt wait stays fixed at 110 s on software
+// (kick-capped, not scaled); the state waits and the samples scale ×3.
 const PROMPT_MS = SOFTWARE ? 110000 : 30000;
 const SAMPLE_MS = SOFTWARE ? SLOW : 1;
 

@@ -27,9 +27,9 @@ const PORT = Number(flag(process.argv, 'port', 3147));
 if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
 const WAIT_S = Number(flag(process.argv, 'wait', 60));
 /** A slow machine (software WebGL on a runner): the waits on drawn state, times this. */
-const _s = Number(flag(process.argv, 'slow', '1'));
-const SLOW = Number.isFinite(_s) && _s > 0 ? _s : 1;
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
+const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const SHOTS = flag(process.argv, 'shots', '');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
