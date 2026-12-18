@@ -1743,11 +1743,11 @@ try {
 } finally {
   writeFileSync(join(SHOTS, `report-${QUALITY}${VIDEO ? '-video' : ''}.json`), JSON.stringify(report, null, 1));
   clearInterval(holdTimer);
-  // A software browser can hang on close (a wedged renderer process): the verdict is already written, so the
-  // close is bounded and the exit follows rather than the job's timeout.
+  // A software browser can hang on close (a wedged renderer process) and so can a wedged server's sockets: the
+  // verdict is already written, so both closes are bounded and the exit follows rather than the job's timeout.
   if (browser) await Promise.race([browser.close().catch((err) => console.log(`INFO browser close: ${String(err.message || err).split('\n')[0]}`)), sleep(30000)]);
   stepped = false;
-  await server?.close?.();
+  if (server) await Promise.race([Promise.resolve(server.close?.()).catch((err) => console.log(`INFO server close: ${String(err.message || err).split('\n')[0]}`)), sleep(CLOSE_MS)]);
   rmSync(dataDir, { recursive: true, force: true });
 }
 console.log(failures ? `killcam-check: ${failures} failure(s)` : 'killcam-check: all good\nPASS');
