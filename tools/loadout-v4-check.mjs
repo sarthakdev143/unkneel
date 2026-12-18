@@ -109,6 +109,7 @@ export function resolveArgs(argv) {
   const has = (k) => flags[k] === true || argv.includes(`--${k}`);
   const base = (typeof flags.url === 'string' && flags.url) || pos[0] || null;
   const boot = flags.boot === undefined ? null : flags.boot === true ? 0 : Number(flags.boot);
+  const viewer = str('viewer') || pos[1] || null;
   // A non-canonical spelling (:03000) parses to the same port, so the zeros are part of the guard.
   if ((base && /:0*3000\b/.test(base)) || boot === 3000) throw new Error('never port 3000: that is the live game');
   // The text test misses what a URL parser does not: WHATWG URL drops tab/newline in the authority,
@@ -120,9 +121,18 @@ export function resolveArgs(argv) {
     // not a URL: the text guard above covers it
   }
   if (parsedPort === '3000') throw new Error('never port 3000: that is the live game');
+  // The viewer gets the same guard: its Vite dev server exits on a live 3000 or steals it when down.
+  if (viewer && /:0*3000\b/.test(viewer)) throw new Error('never port 3000: that is the live game');
+  let viewerPort = null;
+  try {
+    viewerPort = viewer ? new URL(viewer).port : null;
+  } catch {
+    // not a URL: the text guard above covers it
+  }
+  if (viewerPort === '3000') throw new Error('never port 3000: that is the live game');
   return {
     base,
-    viewer: str('viewer') || pos[1] || null,
+    viewer,
     shots: str('shots'),
     videos: str('video'),
     chrome: str('chrome'),

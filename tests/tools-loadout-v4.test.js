@@ -1,5 +1,5 @@
 // tools/loadout-v4-check.mjs (Tier 5.6 tail): the shared argv dialect with the old
-// positional pair and space-form value flags kept; port 3000 refused for base and boot.
+// positional pair and space-form value flags kept; port 3000 refused for base, boot and viewer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveArgs } from '../tools/loadout-v4-check.mjs';
@@ -32,6 +32,11 @@ test('loadout-v4 argv: positional pair, flags, space forms, the 3000 guard', () 
   // sees no ':3000': the parsed port must refuse it too.
   assert.throws(() => resolveArgs(['http://localhost:\t3000']), /never port 3000/, 'a tab before the port still parses to the live game');
   assert.throws(() => resolveArgs(['--url=http://localhost:\t3000']), /never port 3000/, '...and as a flag base');
+  // The viewer gets the same guard: startViewer exits on a live 3000 (or steals it when the live is down).
+  assert.throws(() => resolveArgs(['--viewer=:3000']), /never port 3000/, 'the live-game port is refused for the viewer');
+  assert.throws(() => resolveArgs(['--viewer=http://localhost:3000']), /never port 3000/, '...also in a full viewer URL');
+  assert.throws(() => resolveArgs(['--viewer=http://localhost:\t3000']), /never port 3000/, '...and a tab before the viewer port still parses to the live game');
+  assert.equal(resolveArgs(['--viewer=:3194']).viewer, ':3194', ':3194 is not the live game and is allowed for the viewer');
   // --slow is a value flag: its space-form value must not leak into base/viewer and silently
   // override the booted server.
   const slowSpace = resolveArgs(['--slow', '3']);
