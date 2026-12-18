@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (both), navhome, navsettings, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -240,6 +240,17 @@ jobs:
           - check: navsettings
             group: nav
             run: node tools/settings-nav-check.mjs --boot=3178 --chrome "$CHROME" --shots ci-out/navsettings
+          # The v3 Post-match and Profile (CONTRACT 9.12) the same way: every control reached by the
+          # keyboard and a gamepad, first focus sensible, Tab following the screen. The tool
+          # self-boots its viewer on 3194; --boot is the game server it boots itself (3196).
+          - check: navscreens
+            group: nav
+            run: node tools/nav-check-screens-v3.mjs --boot=3196 --chrome "$CHROME" --slow 3
+          # The v4 screens walk on its own in-process server (accounts on a temp DATA_DIR): Home,
+          # Challenges, Profile, a match, the Debrief, PLAY AGAIN, MAIN MENU; headed-only pointer lock is off.
+          - check: screensv4
+            group: nav
+            run: node tools/screens-v4-check.mjs --port 3197 --chrome "$CHROME" --slow 3
           # The UX sweep: Home and its panels plus Training's HUD at a desktop, a portal frame
           # (907 x 510) and a phone both ways up - layout, type sizes, keyboard focus, measured
           # contrast, tap targets and per-frame transitions in one pass. --strict fails the leg on
