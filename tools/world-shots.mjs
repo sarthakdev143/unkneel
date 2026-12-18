@@ -5,6 +5,7 @@
 //
 //   npx vite build && node tools/world-shots.mjs --out <dir> [--dist dist] [--port 3160]
 //       [--size 1366x768] [--quality low] [--query worldbake=0] [--maps drydock,sandhaven,railyard]
+//       [--settle 6000] [--slow N]
 //       [--poses "name:x,y,z,yawDeg,pitchDeg;..."]  these free-camera spots instead of the cinematic keys
 //       (a lane from a standing eye at 1.62 m and a kneeling one at 1.05 m: the maps brief's stills)
 //   node tools/world-shots.mjs --compare <dirA> <dirB> [--diff <dir>]
@@ -14,6 +15,10 @@
 //
 // Headless Chrome with the GPU (AGENTS.md rule 8), or as tools/lib/chrome.mjs says (CHROME, UNKNEEL_GL=swiftshader
 // on a GitHub runner). Never port 3000 (the live game).
+//
+// --slow N (software WebGL only, UNKNEEL_GL=swiftshader): scales the waits that span a frame (the load, the
+// boot state, the first frames, the settle before each still) and the capture timeout; a GPU, and an explicit
+// --slow, are unchanged. Software defaults to 3. No sleep here is a wall-clock dwell.
 import { flag } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { createRequire } from 'node:module';
@@ -29,6 +34,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { chromePath, glArgs } = await import('./lib/chrome.mjs');
 const LAUNCH = { executablePath: chromePath(), headless: true, args: glArgs() };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Software WebGL (a GPU-less runner) spends seconds on a frame; a GPU keeps these figures as written.
+const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
+const SLOW = Number(arg('slow', SOFTWARE ? 3 : 1)) || 1;
+const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
+/** A composited still in software can take minutes; every PNG here is evidence a person reads, never a check. */
+const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 
 async function shoot(overrides = {}) {
   const { startServer } = await import('../server/index.js');
@@ -49,9 +60,10 @@ async function shoot(overrides = {}) {
       const page = await browser.newPage({ viewport: { width: W, height: H } });
       const errors = [];
       page.on('pageerror', (e) => errors.push(String(e)));
-      await page.goto(`http://127.0.0.1:${PORT}/?offline=1&map=${map}&dummies=0&mute=1&nohud=1&time=12&quality=${QUALITY}${EXTRA ? `&${EXTRA}` : ''}`);
-      await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel?.state?.()), null, { timeout: 180000, polling: 100 });
-      await sleep(2500);
+      await page.goto(`http://127.0.0.1:${PORT}/?offline=1&map=${map}&dummies=0&mute=1&nohud=1&time=12&quality=${QUALITY}${SOFTWARE && SLOW > 1 ? `&slow=${SLOW}` : ''}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'load', timeout: waitMs(120000) });
+      await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel?.state?.()), null, { timeout: waitMs(180000), polling: 100 });
+      // The world's first frames: a drawn state, so it scales.
+      await sleep(waitMs(2500));
       const POSES = arg('poses', '');
       const named = POSES ? POSES.split(';').filter(Boolean).map((p) => {
         const [name, c] = p.split(':');
@@ -82,6 +94,7 @@ async function shoot(overrides = {}) {
         }
         return (h >>> 0).toString(16);
       });
+      const shotErrors = [];
       for (let i = 0; i < shots.length; i++) {
         let at;
         if (named) at = shots[i].at;
@@ -93,10 +106,17 @@ async function shoot(overrides = {}) {
           at = [pos[0], pos[1], pos[2], Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz))];
         }
         await page.evaluate(([x, y, z, yw, p]) => window.__unkneel.ctx.game.setFreeCamera({ x, y, z, yaw: yw, pitch: p }), at);
-        // The eye adaptation (render/look.js) settles over a few seconds; particles drift regardless.
-        await sleep(Number(arg('settle', 6000)));
+        // The eye adaptation (render/look.js) settles over a few seconds of frames; particles drift regardless.
+        await sleep(waitMs(Number(arg('settle', 6000))));
         const file = named ? `${map}-${shots[i].name}.png` : `${map}-${i}.png`;
-        await page.screenshot({ path: join(OUT, file) });
+        try {
+          await page.screenshot({ path: join(OUT, file), timeout: SHOT_MS });
+        } catch (e) {
+          // Recorded, not fatal: the rest of the spots still get their stills.
+          const why = String(e?.message || e).split('\n')[0];
+          shotErrors.push(`${file}: ${why}`);
+          console.log(`INFO screenshot ${file}: ${why}`);
+        }
         const info = await page.evaluate(() => window.__unkneel.ctx.engine.getStats?.() ?? null).catch(() => null);
         console.log(`SHOT ${file} ${JSON.stringify(info)}`);
       }
@@ -104,7 +124,8 @@ async function shoot(overrides = {}) {
       const pageErrors = await page.evaluate(() => (window.__unkneel.errors || []).map((e) => `${e.source || ''}: ${e.message || e}`).slice(0, 12)).catch(() => []);
       if (pageErrors.length) console.log(`ERRORS ${map}: ${JSON.stringify(pageErrors)}`);
       hashes[map] = { hash, asset: stats?.asset ?? null };
-      console.log(`${map}: world hash ${hash}, ${shots.length} shots${stats ? `, build ${stats.buildMs} ms${stats.asset ? ` (asset ${stats.asset})` : ''}` : ''}${errors.length ? `, page errors: ${errors.join(' | ')}` : ''}`);
+      const shotNote = shotErrors.length ? `, ${shotErrors.length} capture(s) failed: ${shotErrors.join(' | ')}` : '';
+      console.log(`${map}: world hash ${hash}, ${shots.length} shots${stats ? `, build ${stats.buildMs} ms${stats.asset ? ` (asset ${stats.asset})` : ''}` : ''}${errors.length ? `, page errors: ${errors.join(' | ')}` : ''}${shotNote}`);
       await page.close();
     }
   } finally {
