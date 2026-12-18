@@ -196,7 +196,7 @@ async function shootTarget() {
     setTimeout(() => (window.__fire = fire), 700);
     return Math.round(off * 100) / 100;
   }, BUTTON.FIRE);
-  await sleep(2200);
+  await until(() => (window.__hits || 0) > 0 && Number(document.querySelector('.hud-practice__hits')?.textContent || 0) > 0, null, waitMs(15000), 'the shot and tally').catch(() => {});
   const out = await evalSafe(() => {
     window.__fire = 0;
     window.__unkneel.ctx.input.setOverride(null);
@@ -347,6 +347,8 @@ try {
     const slope = (last.heapMB - second.heapMB) / (lastLoop.loop - base.loop);
     check(`levels off from loop ${base.loop} to loop ${lastLoop.loop}: heap ${second.heapMB} -> ${last.heapMB} MB (${slope.toFixed(3)} MB a loop), geometries ${second.geometries} -> ${last.geometries}, textures ${second.textures} -> ${last.textures}, listeners ${second.listeners} -> ${last.listeners}, DOM ${second.dom} -> ${last.dom}`,
       slope < HEAP_SLOPE_MB && last.geometries <= second.geometries + 2 && last.textures <= second.textures + 2 && last.listeners <= second.listeners && last.dom <= second.dom + 20);
+  } else {
+    check(`levels off: no same-map pair among ${n} loop${n === 1 ? '' : 's'}`, false, `no earlier loop on world ${lastLoop?.sample.world ?? '?'} (worlds: ${summary.loops.map((l) => l.sample.world ?? '?').join(', ')})`);
   }
   if (TRAINING && summary.loops.length) {
     const mean = (k) => {
@@ -366,7 +368,14 @@ try {
   summary.shotErrors = shotErrors;
   summary.passed = results.every(Boolean);
   if (shotErrors.length) console.log(`INFO ${shotErrors.length} screenshot(s) failed: ${shotErrors.slice(0, 3).join(' | ')}`);
-  if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify(summary, null, 2));
+  if (JSON_OUT) {
+    try {
+      mkdirSync(dirname(JSON_OUT), { recursive: true });
+      writeFileSync(JSON_OUT, JSON.stringify(summary, null, 2));
+    } catch (e) {
+      console.log(`INFO could not write ${JSON_OUT}: ${String((e && e.message) || e).slice(0, 120)}`);
+    }
+  }
   await browser.close().catch(() => {});
   await server.close().catch(() => {});
 }
