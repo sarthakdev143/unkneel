@@ -120,14 +120,15 @@ const browser = await chromium.launch({
   args: ['--mute-audio', ...glArgs(), `--window-size=${W + 40},${H + 160}`],
 });
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-// Software WebGL (a GPU-less CI runner draws through SwiftShader): frames cost seconds, so the guide's
-// wait and the sleeps that feed the strict clipped samples scale there only (GPU unchanged). MOVE shows
+// Software WebGL (a GPU-less CI runner draws through SwiftShader): frames cost seconds, so the state
+// waits, the guide's wait and the sleeps that feed the strict clipped samples scale there only (GPU
+// unchanged). MOVE shows
 // after the controls card's CONTROLS_LIVE_MS of live play — wall clock since the controlsCard fix
 // (8b021b37), so ~7 s in even at 0.5 FPS. This tool sends no input while it waits (one waitForFunction:
 // no keepAlive, no early abort, unlike onboarding-check), so the server's 120 s idle kick
 // (matchFlow IDLE_KICK_MS) ends the match before a budget past it could ever see a guide: the cap stays
 // the kick minus the seconds spent before the wait (~12 s), kept as starvation headroom now the card
-// no longer needs ~100 s of frames. At --slow 3 (ci.yml): prompt 110 s, samples ×3.
+// no longer needs ~100 s of frames. At --slow 3 (ci.yml): prompt 110 s, state waits and samples ×3.
 const PROMPT_MS = SOFTWARE ? 110000 : 30000;
 const SAMPLE_MS = SOFTWARE ? SLOW : 1;
 
@@ -147,7 +148,7 @@ try {
     report.shots.push(path);
   };
   const state = () => page.evaluate(() => window.__unkneel?.state?.() || 'boot');
-  const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel?.state?.()), list, { timeout, polling: 50 });
+  const waitState = (list, timeout = 120000) => page.waitForFunction((l) => l.includes(window.__unkneel?.state?.()), list, { timeout: SOFTWARE ? timeout * SLOW : timeout, polling: 50 });
 
   // The screencast: every frame the compositor makes, stamped on arrival (ms after the navigation began).
   const cdp = await context.newCDPSession(page);
