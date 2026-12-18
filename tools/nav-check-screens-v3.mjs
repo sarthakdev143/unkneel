@@ -43,31 +43,36 @@ function startViewer(url, gameBase) {
   const port = new URL(url).port;
   const vite = resolve(ROOT, 'node_modules/vite/bin/vite.js');
   // Never proxy to 3000 (the live game; bootServer refuses it too). A viewer-only run ('-') proxies
-  // /api to a dead port instead, so the Profile fixture's fetch rejects at once and its panel catch
-  // draws the empty board.
+  // /api to a dead port (9) instead, so the Profile fixture's fetch resolves HTTP 502 (not the live
+  // server's answer) and its panel draws the empty board.
   const gamePort = gameBase === '-' ? '9' : new URL(gameBase).port || '9';
-  return spawn(process.execPath, [vite, '--port', port, '--strictPort'], {
+  const child = spawn(process.execPath, [vite, '--port', port, '--strictPort'], {
     cwd: ROOT,
     stdio: 'ignore',
     env: { ...process.env, VITE_PORT: port, PORT: gamePort },
   });
+  // A failed spawn (ENOENT vite) emits 'error' and leaves exitCode null; flag it for waitForViewer.
+  child.on('error', (e) => { child.spawnError = e; });
+  return child;
 }
 
 /**
  * Waits for the viewer to answer (its first compile takes a while on a runner). Fails fast when
- * the child has exited (Vite's --strictPort refuses a port someone else holds): waiting out the
- * scaled timeout would only delay the same failure.
+ * the child has exited, was killed by a signal, or failed to spawn (Vite's --strictPort refuses a
+ * port someone else holds): waiting out the scaled timeout would only delay the same failure.
  * @param {string} url @param {import('node:child_process').ChildProcess | null} server @param {number} [timeoutMs]
  */
 async function waitForViewer(url, server = null, timeoutMs = waitMs(180000)) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
-    if (server && server.exitCode !== null) throw new Error(`viewer exited (port ${VIEWER_PORT} already in use?)`);
     try {
       const res = await fetch(`${url}/dev/viewer.html`);
       if (res.ok) return true;
     } catch {
       // not up yet
+    }
+    if (server && (server.exitCode !== null || server.signalCode !== null || server.spawnError)) {
+      throw new Error(`viewer exited (port ${VIEWER_PORT} already in use?)${server.spawnError ? `: ${server.spawnError.message}` : ''}`);
     }
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -77,6 +82,7 @@ async function waitForViewer(url, server = null, timeoutMs = waitMs(180000)) {
 /**
  * The tool's argv (Tier 5.6: the shared dialect; positionals and the space-form --chrome
  * survive as compat). `base` null means --boot supplies it; base "-" is viewer-only mode.
+ * Port 3000 is refused for base and boot alike: that is the live game.
  * @param {string[]} argv
  * @returns {{base: string | null, viewer: string | null, chrome: string | null, boot: number | null}}
  */
@@ -87,11 +93,14 @@ export function resolveArgs(argv) {
     if (argv[i] === '--chrome') { i++; continue; }
     if (!argv[i].startsWith('--')) pos.push(argv[i]);
   }
+  const base = (typeof flags.url === 'string' && flags.url) || pos[0] || null;
+  const boot = flags.boot === undefined ? null : flags.boot === true ? 0 : Number(flags.boot);
+  if ((base && /:3000\b/.test(base)) || boot === 3000) throw new Error('never port 3000: that is the live game');
   return {
-    base: (typeof flags.url === 'string' && flags.url) || pos[0] || null,
+    base,
     viewer: (typeof flags.viewer === 'string' && flags.viewer) || pos[1] || null,
     chrome: (typeof flags.chrome === 'string' && flags.chrome) || flag(argv, 'chrome', null) || null,
-    boot: flags.boot === undefined ? null : flags.boot === true ? 0 : Number(flags.boot),
+    boot,
   };
 }
 

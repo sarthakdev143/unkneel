@@ -53,7 +53,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** The Vite dev server the viewer needs (the viewer is a dev-only page, not in the build). */
 function startDevServer() {
   const vite = resolve(ROOT, 'node_modules/vite/bin/vite.js');
-  const child = spawn(process.execPath, [vite, '--port', String(port), '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
+  // Never proxy to 3000 (the live game): vite.config defaults SERVER_PORT to 3000 when PORT is unset.
+  // This tool boots no game server (the viewer fixtures are mock data, no live /api needed), so /api
+  // goes to a dead port instead.
+  const child = spawn(process.execPath, [vite, '--port', String(port), '--strictPort'], {
+    cwd: ROOT,
+    stdio: 'ignore',
+    env: { ...process.env, VITE_PORT: String(port), PORT: '9' },
+  });
   return child;
 }
 

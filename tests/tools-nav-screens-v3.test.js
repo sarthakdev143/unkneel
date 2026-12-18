@@ -1,6 +1,7 @@
 // tools/nav-check-screens-v3.mjs (Tier 5.6 tail): the shared argv dialect with the old
 // two-positional form (game base, viewer) and space-form --chrome kept. A base of "-"
-// stays viewer-only; --boot leaves base null for the booted server.
+// stays viewer-only; --boot leaves base null for the booted server; port 3000 is
+// refused for base and boot (the live game).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveArgs } from '../tools/nav-check-screens-v3.mjs';
@@ -17,4 +18,7 @@ test('nav-check-screens-v3 argv: positional pair, flags, viewer-only dash', () =
   assert.equal(resolveArgs(['http://pos', '--url=http://flag']).base, 'http://flag', 'the flag wins over the positional');
   assert.equal(resolveArgs(['http://g', 'http://pos-v', '--viewer=http://flag-v']).viewer, 'http://flag-v', 'the viewer flag wins over the positional viewer');
   assert.equal(resolveArgs([]).viewer, null, 'no viewer anywhere: the caller supplies the default');
+  assert.throws(() => resolveArgs(['http://localhost:3000']), /never port 3000/, 'the live-game port is refused as a positional base');
+  assert.throws(() => resolveArgs(['--url=http://localhost:3000']), /never port 3000/, '...and as a flag base');
+  assert.throws(() => resolveArgs(['--boot=3000']), /never port 3000/, '...and as a boot port');
 });
