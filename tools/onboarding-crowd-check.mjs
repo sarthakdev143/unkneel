@@ -195,7 +195,9 @@ try {
     check(`player ${i + 1}: never refused`, toasts.length === 0, toasts.join(' | '));
     check(`player ${i + 1}: the scoreboard ${guided ? 'hides' : 'shows'} the room code`, boardReady && (guided ? board === '' : board === `Room ${code}`), boardReady ? (board || '(none)') : `timed out after ${BOARD_MS} ms; room text "${board}"`);
     // Only the newest window draws; the others keep their places in their matches.
+    stage = 'freeze players';
     const cdp = await context.newCDPSession(page);
+    // Page is frozen until context.close(): no page JS (evaluate, waitForFunction, screenshot) between here and close, or it hangs.
     await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
   }
   stage = 'final checks';
