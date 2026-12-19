@@ -151,14 +151,18 @@ const RECORDED = {
   },
   // Undertaker (synth 2.1-2.33 s): three measured segments of the one deep growl (loudest
   // windows at 0.67/1.70/2.51 s in one continuous 0.25-3.0 s growl), each under the retained
-  // synth chain ticks and sub sweep at the synth's own mix (0.4 / 0.55).
+  // synth chain ticks and sub sweep. Mix rebalanced from the synth's 0.4/0.55 to ticks 1.1 / sub
+  // 0.45 over a 110 Hz high-passed growl: the recorded growl is sub-heavy (10.3 dB lost through a
+  // 200 Hz high-pass — a laptop speaker would lose the cue, tests/audio-samples hp200 pin), so the
+  // ticks carry more of the shipped level and the rumble the laptop cannot play is thinned out.
   'zmb:undertaker': {
     sources: ['zUndertakerDeepGrowl'],
     build(v, h) {
       const win = [[1.4, 2.0], [0.4, 0.95], [2.25, 2.8]][v];
       const y = loudSlice(h, 'zUndertakerDeepGrowl', win, 0.35, 2.25, 0.2);
+      biquad(y, 'hp', 110, 0.7); // the take's sub rumble is what a laptop loses anyway; thinning it lets the ticks carry the cue there
       const { ticks, sub } = undertakerLayers(y.length, v, h);
-      return [h.endOnZero(h.mix(h.mix(y, ticks, 0.4), sub, 0.55))];
+      return [h.endOnZero(h.mix(h.mix(y, ticks, 1.1), sub, 0.45))];
     },
   },
   // Wave bell (synth 3.21 s): variant 1 the sorana bells' first ring, variant 2 the ship

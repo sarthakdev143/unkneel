@@ -97,7 +97,8 @@ function boardUi(id, file, takes, { slices = null, variants = takes.length } = {
       const x = h.mono(slices ? takes[0] : takes[v]);
       if (!slices) return [h.endOnZero(h.trimQuiet(x, -60))];
       const on = h.onset(x, slices[v][0], slices[v][1], 0.25);
-      return [h.endOnZero(h.trimQuiet(h.take(x, on, 1, 0.2), -60))];
+      const cut = h.take(x, on, 1, 0.2);
+      return [h.endOnZero(h.trimQuiet(slices[v][2] ? h.resample(cut, slices[v][2]) : cut, -60))];
     },
   };
 }
@@ -112,7 +113,9 @@ export const UI_BOARD_IDS = Object.freeze(['ui:xp', 'ui:unlock']);
 
 export const UI_BOARD_RECIPES = [
   // The XP tick's slices (Troube 686544): search windows around the measured strikes
-  // (0.044 s / 0.324 s / 1.327 s, first sample over a quarter of the window's peak).
-  boardUi('ui:xp', 'ui-xp', ['uiXpTroube'], { slices: [[0.0, 0.09], [0.28, 0.37], [1.28, 1.38]], variants: 3 }),
+  // (0.044 s / 0.324 s / 1.327 s, first sample over a quarter of the window's peak). The middle
+  // strike is 6 dB quieter and crest-limited 2.3 LU under target at its own level, so v1 is the
+  // first strike resampled x1.06 instead (same crest as v0, which levels cleanly).
+  boardUi('ui:xp', 'ui-xp', ['uiXpTroube'], { slices: [[0.0, 0.09], [0.0, 0.09, 1.06], [1.28, 1.38]], variants: 3 }),
   boardUi('ui:unlock', 'ui-unlock', ['uiUnlockA', 'uiUnlockB', 'uiUnlockC']),
 ];
