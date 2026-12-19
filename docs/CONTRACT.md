@@ -8161,7 +8161,9 @@ getSoundIds() -> string[]
   is a distinct layered recipe (crack, body, thump, mechanism, tail) with per-shot variation. On top of its class, every
   gun's own shot and distant report carries its **gun voice** (`GUN_VOICE`, mix.js): runtime params on the recording (no new
   files, no synth, no rebuild) — playback rate 0.88–1.12, a low-pass cap, a tail (reverb-send) multiplier and a level signed
-  by at most ±1.5 dB from its class's `WEAPON_LEVEL`, so the families' loudness ceilings hold. The signatures are distinct for
+  by at most ±1.5 dB from its class's `WEAPON_LEVEL`, so the families' loudness ceilings hold. The 0.88–1.12 bound governs this
+runtime rate only; the baked distant-take resampling in `tools/sfx/world.mjs` (0.82–0.90) is recipe voicing outside it, so a
+distant report's effective pitch against its source recording runs ≈0.72–0.91 (mantis/judge/hydra alike). The signatures are distinct for
   all twelve guns and physics-cued (longer/heavier arms lower and louder, the long rifles sharper over a longer tail, the SMG
   and 9 mm tighter and higher); within a shared class the pair separates blind (the Mantis .45 lower and darker than the P9,
   the Hammer pump slower and darker than the Cinder semi). `tests/audio-mix` pins the table and bounds; `tests/audio-engine`
