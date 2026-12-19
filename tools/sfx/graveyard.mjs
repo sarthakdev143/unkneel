@@ -13,14 +13,22 @@
 import { ambienceSounds } from '../../client/src/audio/synth/ambience.js';
 import { zombieSounds } from '../../client/src/audio/synth/zombies.js';
 import { resample, SR } from './lib.mjs';
-import { biquad, grains, makeRng, normalize, sweepSine } from '../../client/src/audio/synth/dsp.js';
+import { biquad, grains, makeRng, normalize, rr, sweepSine } from '../../client/src/audio/synth/dsp.js';
 
 const bed = ambienceSounds().find((cue) => cue.id === 'amb:graveyard');
 
-/** A slice of `x` starting `startS` seconds in, `lenS` long (silence past the end never: callers stay in bounds). */
+/**
+ * A slice of `x` starting `startS` seconds in, exactly `lenS` long: past the end of the take
+ * it is zero-padded (the recipes.mjs foley pattern, `x[start + i] || 0`), never truncated, so
+ * a cut keeps its requested length even when its take runs out. In-bounds cuts are unaffected.
+ */
 function slice(x, h, startS, lenS) {
   const s = Math.max(0, h.sec(startS));
-  return x.slice(s, s + h.sec(lenS));
+  const n = h.sec(lenS);
+  if (s + n <= x.length) return x.slice(s, s + n);
+  const y = new Float32Array(n);
+  y.set(x.subarray(s));
+  return y;
 }
 
 /**
@@ -57,11 +65,15 @@ function synthCut(cue, v, h) {
   return rendered.channels.map((samples) => h.endOnZero(resample(samples, rendered.sampleRate / SR)));
 }
 
-/** Undertaker's retained synth layers (zombies.js undertaker): dragging chain ticks over a sub sweep. */
+/**
+ * Undertaker's retained synth layers (zombies.js undertaker): dragging chain ticks over a sub
+ * sweep. Seed and bandpass draw are the synth's own (0x0dd0, rr(2600, 3400)); the exact bp
+ * value still differs from the synth's, whose rnd growl() had already consumed some draws.
+ */
 function undertakerLayers(n, v, h) {
-  const rnd = makeRng(0x0ddc0 + v * 7919);
+  const rnd = makeRng(0x0dd0 + v * 7919);
   const ticks = grains(n, rnd, 9, 0.5, 0.0012, SR, 1.2, 0.05);
-  biquad(ticks, 'bp', 3000, 2.5);
+  biquad(ticks, 'bp', rr(rnd, 2600, 3400), 2.5);
   normalize(ticks, 1);
   return { ticks, sub: sweepSine(n, 40, 34, 0.8, SR) };
 }
@@ -70,7 +82,8 @@ function undertakerLayers(n, v, h) {
 // (evidence in the lane report); lengths hold the synth predecessor's duration.
 const RECORDED = {
   // Shambler (synth 1.77-1.83 s files, peaks 0.72-1.11 s): each take is one growl whole.
-  // Variant 3's take is 1.0 s only, so its cut is honestly shorter than the synth's.
+  // Variant 3's take is 1.0 s only: its 0.98 s cut runs past the take's end and slice() pads
+  // the tail with silence (the fade out sits over the pad), so it reads shorter, honestly.
   'zmb:shambler': {
     sources: ['zShamblerGrowl5', 'zShamblerGrowlEzcah', 'zShamblerGroan'],
     build(v, h) {
@@ -79,6 +92,9 @@ const RECORDED = {
     },
   },
   // Sprinter (synth 0.73-0.93 s, peaks 0.31-0.42 s): the loudest screech segment of each take.
+  // The loudest-20ms window sits `ahead` 0.12 s in, but each screech's sample peak lands later
+  // (~0.09-0.20 s in the measured cuts): the attack reads ~0.2 s earlier than the synth peak.
+  // Listening-gated, like every recorded character call here.
   'zmb:sprinter': {
     sources: ['zSprinterScreechGoose', 'zSprinterScreechKhrinx', 'zSprinterScreechAllen'],
     build(v, h) {

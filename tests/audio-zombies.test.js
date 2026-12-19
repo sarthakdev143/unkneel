@@ -11,6 +11,8 @@ import { createScene } from '../client/src/audio/scene.js';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
 import { sampleOrder } from '../client/src/audio/samples.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
+import { zombieSounds } from '../client/src/audio/synth/zombies.js';
+import { resample, SR, peakOf } from '../tools/sfx/lib.mjs';
 import { ZOMBIE_CUES } from '../shared/constants.js';
 
 const listener = { x: 0, y: 0, z: 0 };
@@ -207,4 +209,120 @@ test('vitals: the Graveyard interval replaces the PvP curve with a minimum audib
   for (let i = 0; i < 30; i++) vitals.update(0.1, 100, 1, false, 0.42);
   assert.ok(beats.filter((b) => b === 'heartbeat').length >= 5, `fast grave beats (${beats.length})`);
   vitals.reset();
+});
+
+// ---------------------------------------------------------------------------
+// Stubbed-h harness (M2 review): run every graveyard recipe's build(v, h)
+// against a fake h with build.mjs's exact signatures (tools/sfx/build.mjs:
+// sec/ms/mono/loudestAt/onset/fadeIn/fadeOut/norm/resample/mix/endOnZero),
+// mono() returning seeded fake buffers of known length. No network, no
+// ffmpeg, no audio files: a cut window, length or channel must break here
+// before it can break the integration regen.
+// ---------------------------------------------------------------------------
+function fakeH() {
+  const cache = new Map();
+  const sec = (s) => Math.round(s * SR);
+  const fadeIn = (y, s) => { const n = Math.min(y.length, sec(s)); for (let i = 0; i < n; i++) y[i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / n); return y; };
+  const fadeOut = (y, s) => { const n = Math.min(y.length, sec(s)); for (let i = 0; i < n; i++) y[y.length - 1 - i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / n); return y; };
+  const fakeTake = (key) => {
+    // Deterministic seeded noise, 9 s: long enough for every measured window
+    // (the inhale pack's slice starts at 6.05 s) plus its cut past it.
+    let seed = 2166136261;
+    for (const ch of key) seed = Math.imul(seed ^ ch.codePointAt(0), 16777619);
+    const x = new Float32Array(sec(9));
+    for (let i = 0; i < x.length; i++) {
+      seed = Math.imul(seed ^ (seed >>> 13), 0x5bd1e995);
+      x[i] = (((seed >>> 8) & 0xffff) / 32768 - 1) * 0.8;
+    }
+    return x;
+  };
+  return {
+    sec,
+    ms: (m) => Math.round((m / 1000) * SR),
+    mono(key) {
+      if (!cache.has(key)) cache.set(key, fakeTake(key));
+      return cache.get(key);
+    },
+    // build.mjs's own scans, copied: loudest 20 ms window, quarter-peak onset.
+    loudestAt(x, from, to) {
+      let best = sec(from), bestE = -1;
+      const w = sec(0.02);
+      for (let i = sec(from); i + w < Math.min(x.length, sec(to)); i += sec(0.005)) {
+        let e = 0;
+        for (let k = i; k < i + w; k++) e += x[k] * x[k];
+        if (e > bestE) { bestE = e; best = i; }
+      }
+      return best;
+    },
+    onset(x, from, to, frac = 0.25) {
+      const a = Math.max(0, sec(from)), b = Math.min(x.length, sec(to));
+      let p = 0;
+      for (let i = a; i < b; i++) p = Math.abs(x[i]) > p ? Math.abs(x[i]) : p;
+      for (let i = a; i < b; i++) if (Math.abs(x[i]) >= p * frac) return i;
+      return a;
+    },
+    fadeIn,
+    fadeOut,
+    norm(y) { const p = peakOf([y]); for (let i = 0; i < y.length; i++) y[i] /= Math.max(p, 1e-9); return y; },
+    resample,
+    mix(dst, src, gain = 1, at = 0) {
+      const o = sec(at);
+      const out = new Float32Array(Math.max(dst.length, o + src.length));
+      out.set(dst);
+      for (let i = 0; i < src.length; i++) out[o + i] += src[i] * gain;
+      return out;
+    },
+    // build.mjs endOnZero: 0.5 ms in, tail out, 3 ms pre-pad + 10 ms post-pad.
+    endOnZero(y) {
+      const body = Float32Array.from(y);
+      fadeIn(body, Math.min(0.0005, body.length / SR / 8));
+      fadeOut(body, Math.min(0.015, body.length / SR / 3));
+      const out = new Float32Array(sec(0.003) + body.length + sec(0.01));
+      out.set(body, sec(0.003));
+      return out;
+    },
+  };
+}
+
+test('graveyard builds under a stubbed h: channels, lengths, non-silence (M2)', () => {
+  const h = fakeH();
+  const PAD = Math.round(0.003 * SR) + Math.round(0.01 * SR); // endOnZero's pads
+  const TOL = 0.02; // seconds, both sides: resample rounding and window search stay inside it
+  // Expected cut lengths (s, before endOnZero's pads) from graveyard.mjs's measured windows;
+  // screamer variants 2-3 are the slice tape-shifted by the recipe's own rates.
+  const expectLen = {
+    'zmb:shambler': [1.85, 1.85, 0.98],
+    'zmb:sprinter': [0.9, 0.9, 0.9],
+    'zmb:bloater': [1.95, 1.7],
+    'zmb:phantom': [1.9, 1.85],
+    'zmb:screamer': [1.15, 1.15 / 1.045, 1.15 / 0.955],
+    'zmb:screamer_sonic': [0.56],
+    'zmb:undertaker': [2.25, 2.25, 2.25],
+    'zmb:wave_bell': [3.2, 3.2],
+    'zmb:boss_thunder': [2.05],
+    'zmb:nuke_blast': [2.85], // 2.8 s cut + the tinnitus ring mixed in at 0.05 s grows it (h.mix extends)
+  };
+  const synthById = new Map(zombieSounds().map((c) => [c.id, c]));
+  // The held-out take appears in no recipe's sources (L4): registered, fetched, never cut.
+  assert.ok(!GRAVEYARD_RECIPES.some((r) => r.sources.includes('zPhantomGhostWhispers')), 'Ghost Whispers is in no recipe');
+  for (const r of GRAVEYARD_RECIPES) {
+    for (let v = 0; v < r.variants; v++) {
+      const chans = r.build(v, h);
+      assert.equal(chans.length, r.channels, `${r.id} v${v}: channel count`);
+      if (r.id.startsWith('zmb:')) assert.equal(chans.length, 1, `${r.id} v${v}: one channel`);
+      const [x] = chans;
+      assert.ok(peakOf(chans) > 0.05, `${r.id} v${v}: non-silent (peak ${peakOf(chans).toFixed(3)})`);
+      const got = x.length / SR;
+      const recorded = expectLen[r.id]?.[v];
+      if (recorded !== undefined) {
+        const want = recorded + PAD / SR;
+        assert.ok(Math.abs(got - want) <= TOL, `${r.id} v${v}: length ${got.toFixed(3)}s within ${TOL}s of ${want.toFixed(3)}s (cut ${recorded}s + pads)`);
+      } else if (r.id === 'zmb:bloater' || r.id === 'zmb:phantom') {
+        // The synth-kept third takes: exactly the synth render's length, resampled + pads.
+        const rendered = synthById.get(r.id).render(v);
+        const want = (resample(rendered.channels[0], rendered.sampleRate / SR).length + PAD) / SR;
+        assert.ok(Math.abs(got - want) <= 1 / SR, `${r.id} v${v}: synth-kept length ${got.toFixed(3)}s = synth render ${want.toFixed(3)}s`);
+      }
+    }
+  }
 });
