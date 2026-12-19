@@ -261,7 +261,7 @@ export function createMiniServer({ world, mapDef, startTime = 100000, full = fal
       return pushCmds(p.queue, cmds);
     },
     roomState(you, phase = 'match') {
-      return { t: S2C.ROOM_STATE, you, room: { code: 'TESTS', hostId: you, phase, settings: { mapId: mapDef.id, mode: 'tdm', scoreLimit: 50, timeLimit: 10, botCount: 0, botDifficulty: 'regular', isPublic: false }, players: server.roomPlayers.map((p) => ({ ...p })), maxPlayers: 12 } };
+      return { t: S2C.ROOM_STATE, you, room: { code: 'TESTS', hostId: you, phase, settings: { mapId: mapDef.id, mode: 'tdm', scoreLimit: 50, timeLimit: 10, botCount: 0, botDifficulty: 'regular', isPublic: false }, players: server.roomPlayers.map((p) => ({ ...p })), maxPlayers: 12, botsJoining: false } };
     },
     matchStart() {
       return {
