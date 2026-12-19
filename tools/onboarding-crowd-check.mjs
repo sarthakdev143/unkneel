@@ -139,7 +139,7 @@ try {
     // lag the transport reading 'open' here (CI #401: player 3's bare click then stalled 90 s on the
     // still-disabled button). Polling interval, not rAF: a software page starved of frames must not
     // stall the wait itself (onboarding-check waits the same way).
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!window.__unkneel.ctx.game.getProfile() && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: waitMs(300000), polling: 250 });
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!window.__unkneel.ctx.game.getProfile() && !!document.querySelector('[data-id="play"]') && !document.querySelector('[data-id="play"]').disabled, null, { timeout: waitMs(300000), polling: 250 });
     const fresh = await page.evaluate(() => window.__unkneel.ctx.game.getProfile().stats.matches === 0);
     const toasts = [];
     await page.exposeFunction('__crowdToast', (t) => toasts.push(t));
@@ -148,9 +148,11 @@ try {
     // A DOM click, not page.click: Playwright's actionability needs two stable rAF frames, which a
     // software page with sibling contexts open can starve past its timeout (CI #401, player 3). The
     // press is the same one a real click makes (armClick's click listener, disabled-guarded), and the
-    // inMatch wait below stays the verdict. firstmin/match-flow/load-timing press PLAY this way.
+    // inMatch wait below stays the verdict. firstmin/match-flow/load-timing press PLAY this way. The
+    // inMatch wait polls on an interval, not rAF (Playwright's default), for the same starvation reason
+    // as the boot wait above; its timeout is unchanged.
     await page.evaluate(() => document.querySelector('[data-id="play"]').click());
-    const inMatch = await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: waitMs(60000) }).then(() => true, () => false);
+    const inMatch = await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: waitMs(60000), polling: 250 }).then(() => true, () => false);
     const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
     const room = code ? rooms.get(code) : null;
     // Identify this page's seat by its player id (stable across a rebind), not by a one-shot scan for a
