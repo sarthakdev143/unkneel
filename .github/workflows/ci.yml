@@ -84,13 +84,13 @@ jobs:
             run: node tools/bodies-check.mjs --quality low --still --strict --shots ci-out --slow 3
           - check: bodies-high
             group: bodies
-            run: node tools/bodies-check.mjs --quality high --still --strict --shots ci-out --slow 3
+            run: node tools/bodies-check.mjs --quality high --still --strict --shots ci-out --port 3195 --slow 3
           - check: portal-qa
             group: portal-qa
             run: node tools/portal-qa.mjs --headless --timing-info --shots ci-out --slow 3
           - check: portal-qa-poki
             group: portal-qa
-            run: node tools/portal-qa.mjs --portal poki --headless --shots ci-out --slow 3
+            run: node tools/portal-qa.mjs --portal poki --headless --shots ci-out --port 3206 --slow 3
           # --slow 3: software-GL frames cost seconds; the state waits and the sleeps feeding the strict
           # clipped samples scale there only (the guide's prompt wait is fixed 110 s on software, kick-capped).
           - check: firstmin
@@ -114,12 +114,12 @@ jobs:
           # Debrief. Its own runner: the killcam leg is near half an hour in software WebGL.
           - check: potm
             group: potm
-            run: node tools/killcam-check.mjs --quality low --view 821x462 --only potm --shots ci-out
+            run: node tools/killcam-check.mjs --quality low --view 821x462 --only potm --port 3204 --shots ci-out
           # The props that burn (6.4b): a car is shot until it goes up - the blast, the smoke, and the hollow
           # wreck (a bullet goes through it, a player does not) - in the real game, with the picture looked at.
           - check: props
             group: props
-            run: node tools/killcam-check.mjs --quality low --view 821x462 --only props --shots ci-out
+            run: node tools/killcam-check.mjs --quality low --view 821x462 --only props --port 3205 --shots ci-out
           # The music (9.11): every track rendered through the real graph at the default settings (the
           # level that reaches the speaker) and the music in the game itself (that it starts at all).
           # The owner's complaint, 2026-12-29: "the music is muted" - the menu track was -44 dBFS at
