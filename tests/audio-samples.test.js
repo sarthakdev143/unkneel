@@ -41,8 +41,8 @@ const GUNS = WEAPON_LIST.filter((w) => w.soundClass && w.slotType !== 'special')
  * are 39,431 B of that (both formats) and 15,179 B of it (Opus); its far report is in the world block,
  * which has its own budget (audio-world).
  * Re-baselined for the announcer's voice lines (2026-12-07): 1,634,890 B of both formats and
- * 705,214 B of Opus, measured with the files the build made. The ten lines are 248,671 B of that
- * (both formats) and 101,975 B of it (Opus): ten spoken words the player hears rarely, and they
+ * 705,214 B of Opus, measured with the files the build made. The eight lines are 248,671 B of that
+ * (both formats) and 101,975 B of it (Opus): eight spoken words the player hears rarely, and they
  * are counted here with the rest of the sounds (the world block keeps its own budget).
  * Re-baselined for the board's own recordings (2026-12-07): the six medal sounds (three recorded
  * takes each) and the three interface sounds (one take each), all CC0, all cut and mastered by the
@@ -313,7 +313,7 @@ test('samples: files are fetched with their stamp, decoded and installed as the 
   assert.equal(s.state('shot:kr7'), 'ready');
   await s.load(['shot:kr7']);
   assert.equal(f.urls.length, 5, 'loaded once');
-  assert.deepEqual(s.stats(), { ready: 2, loading: 0, late: 0, failed: 0, total: 2, format: 'webm' });
+  assert.deepEqual(s.stats(), { ready: 2, loading: 0, late: 0, failed: 0, retrying: 0, total: 2, format: 'webm' });
 });
 
 test('samples: a file Opus cannot give falls back to the MP3; with neither, it is asked for again (MAX_ATTEMPTS in all), silent meanwhile (a bank with recipes renders its recipe)', async () => {
