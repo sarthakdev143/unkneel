@@ -373,6 +373,8 @@ No kind reuses another's family or `amb:creak` (creak retires to ambience).
 `nuke`→`zmb:nuke_blast` (sub boom + tinnitus ring 1.5–2.5 s, **flat**,
 existing behaviour); `nuke_siren`→`zmb:nuke_siren`. `hydra_hit` stays
 `explosion:frag` (positioned — it should sound like PvP frag). Different
+> Superseded (4383e864): `hydra_hit` now has a dedicated synth-baked
+> `zmb:hydra_hit` cue (positioned), so the rocket hit no longer sounds like PvP frag. Different
 id, family, source. Gate: `tests/audio-zombies.test.js` asserts ids differ,
 nuke flat/hydra positioned; update today's pin (`:77` nuke=`explosion:frag`)
 to the new id.

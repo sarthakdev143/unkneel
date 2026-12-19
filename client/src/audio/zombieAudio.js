@@ -24,7 +24,7 @@ const CLIP_BY_CUE = {
   slam_warn: ['zmb:boss_slam_warn', 0.9, 1],
   nuke_siren: ['zmb:nuke_siren', 0.85, 1],
   nuke: ['zmb:nuke_blast', 1, 1],
-  hydra_hit: ['zmb:hydra_hit', 1, 1],
+  hydra_hit: ['zmb:hydra_hit', 1, 1], // gain 1 (was frag ×0.7): the family bake sits ~7 dB under frag's reference, category gains roughly cancel
   claw: ['zmb:claw', 0.85, 1],
   zhit: ['zmb:zhit', 0.85, 1],
   zkill: ['zmb:zkill', 0.85, 1],
