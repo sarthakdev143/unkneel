@@ -118,7 +118,7 @@ test('cues: shriek comes from the actor, the nuke flat, the wave bell rings once
   assert.equal(flats.length, flatsBefore + 1, 'the nuke is one flat blast, not a layer');
   assert.equal(flats.at(-1).rec.id, 'zmb:nuke_blast', 'nuke has its own blast id, flat (A-2)');
   cue('hydra_hit', 3);
-  assert.equal(ats.at(-1).rec.id, 'explosion:frag', 'hydra hit stays the single positioned frag');
+  assert.equal(ats.at(-1).rec.id, 'zmb:hydra_hit', 'hydra hit has its own dedicated cue, positioned');
   assert.equal(ats.at(-1).x, 3);
   // The bell rings once at wave entry — the intermission counting down to zero — wave 1
   // included; a held wave never re-rings it.

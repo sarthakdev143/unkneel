@@ -2,7 +2,7 @@
 // cue one-shots, the wave bell and the boss's thunder. Voices ride the synthesised zmb:
 // family (synth/zombies.js; GRAVEYARD-REBUILD §5 decisions A-1/A-2) — recorded replacements
 // land through tools/sfx/recipes.mjs under the same ids with no wiring change. The nuke is
-// its own flat blast (never Hydra's positioned frag); hydra_hit keeps explosion:frag.
+// its own flat blast (never Hydra's positioned hit layered under it); hydra_hit is its own cue.
 // Null clips are skipped silently, and nothing sounds for an actor the snapshot does not
 // carry: no positional sound for absent actors, ever.
 
@@ -24,7 +24,7 @@ const CLIP_BY_CUE = {
   slam_warn: ['zmb:boss_slam_warn', 0.9, 1],
   nuke_siren: ['zmb:nuke_siren', 0.85, 1],
   nuke: ['zmb:nuke_blast', 1, 1],
-  hydra_hit: ['explosion:frag', 0.7, 1],
+  hydra_hit: ['zmb:hydra_hit', 1, 1],
   claw: ['zmb:claw', 0.85, 1],
   zhit: ['zmb:zhit', 0.85, 1],
   zkill: ['zmb:zkill', 0.85, 1],
@@ -65,7 +65,7 @@ export function createZombieAudio(deps) {
     if (!clip) return;
     const [id, gain, rate] = clip;
     if (name === 'nuke') {
-      // Flat and alone (brief A-2): its own blast, never Hydra's positioned frag layered.
+      // Flat and alone (brief A-2): its own blast, never Hydra's positioned hit layered.
       playFlat(id, gain, rate);
     } else playAt(id, cue.x, cue.y, cue.z, gain, rate);
   }

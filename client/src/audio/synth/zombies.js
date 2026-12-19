@@ -224,6 +224,39 @@ function bossSlam() {
   return finish(x, 0.95);
 }
 
+/** Hydra launcher impact: a sharp crack over a sub thump and grinding debris —
+ *  shorter and drier than the frag's rolling boom, so a direct rocket hit reads
+ *  apart from a grenade. The crunch carries it on a laptop speaker (hp200). */
+function hydraHit(v) {
+  const rnd = makeRng(0x48a11 + v * 7919);
+  const n = len(1.15);
+  const x = new Float32Array(n);
+  // Blast body: noise darkening fast under the crack (bossThunder's shape, tighter).
+  const body = white(n, rnd);
+  biquadSweep(body, 'lp', (t) => 1200 * Math.exp(-t / 0.22) + 140, 0.8);
+  normalize(body, 1);
+  decay2(body, 0.06, 0.35, 0.45);
+  mixInto(x, body, 0.9);
+  const crack = white(len(0.2), rnd);
+  hp1(crack, 1300);
+  decay2(crack, 0.012, 0.05, 0.5, 0.006);
+  mixInto(x, normalize(crack, 1), 0.7, 0.004);
+  const drop = sweepSine(len(0.5), rr(rnd, 104, 116), 36, 0.09, SR);
+  fadeIn(drop, 0.003);
+  decay(drop, 0.16);
+  mixInto(x, drop, 0.7);
+  // The crunch carries the hit on a laptop speaker (hp200): grinding mids over the sub drop.
+  const crunch = white(len(0.45), rnd);
+  biquad(crunch, 'bp', rr(rnd, 700, 900), 1.1, 9);
+  decay(crunch, 0.09);
+  mixInto(x, normalize(crunch, 1), 1.0, 0.01);
+  // A short debris tickle after the blast, not the frag's two-second rain.
+  const debris = grains(n, rnd, 10, 0.5, 0.002, SR, 1.4, 0.05);
+  biquad(debris, 'bp', 2800, 0.8);
+  mixInto(x, normalize(debris, 1), 0.35);
+  return finish(x, 0.95);
+}
+
 /** Screamer release: the sonic burst itself. */
 function screamerSonic() {
   const rnd = makeRng(0x5011);
@@ -351,6 +384,7 @@ export function zombieSounds() {
     { id: 'zmb:boss_thunder', cat: 'zombie', variants: 1, heavy: true, render: bossThunder },
     { id: 'zmb:boss_slam_warn', cat: 'zombie', variants: 1, render: bossSlamWarn },
     { id: 'zmb:boss_slam', cat: 'zombie', variants: 1, render: bossSlam },
+    { id: 'zmb:hydra_hit', cat: 'zombie', variants: 2, render: hydraHit },
     { id: 'zmb:screamer_sonic', cat: 'zombie', variants: 1, render: screamerSonic },
     { id: 'zmb:claw', cat: 'zombie', variants: 3, render: claw },
     { id: 'zmb:zhit', cat: 'zombie', variants: 3, render: zhit },
