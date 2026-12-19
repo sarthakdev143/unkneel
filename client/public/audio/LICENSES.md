@@ -20,6 +20,7 @@ The announcer's voice lines are the exception: three of their five sources are *
 | saiga12k | Saiga 12k Gunshot(12ga) | Kobrakon47 | https://freesound.org/people/Kobrakon47/sounds/569309/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Cinder-12 semi-automatic shotgun (12 gauge, one round a take) |
 | mag357 | 357Mag.wav | Jon285 | https://freesound.org/people/Jon285/sounds/49512/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | Judge .44 revolver (.357 Magnum revolver, six rounds) |
 | usp45 | Heckler & Koch USP45 | areniporgen | https://freesound.org/people/areniporgen/sounds/734062/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) (page: "Creative Commons 0"): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | Mantis .45 machine pistol (a .45 ACP pistol, one round, recorded close outdoors) |
+| rpgLauncher | rpg launcher three shots.wav | klangfabrik | https://freesound.org/people/klangfabrik/sounds/249298/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) (page: "Creative Commons 0"): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | Hydra RPG launcher (three medium-distance exterior firings) |
 | punchMed0 | Impact Sounds: impactPunch_medium_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the hit marker: a punch |
 | punchMed1 | Impact Sounds: impactPunch_medium_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the hit marker: a punch |
 | punchMed2 | Impact Sounds: impactPunch_medium_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the hit marker: a punch |
@@ -30,7 +31,11 @@ The announcer's voice lines are the exception: three of their five sources are *
 | metalLight0 | Impact Sounds: impactMetal_light_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the announcements: the tick a radio makes when it keys up |
 | metalLight1 | Impact Sounds: impactMetal_light_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the headshot ring: a metal tick on its edge |
 | vscoTriangle | VSCO 2: Community Edition, Triangle6-HitFM_v2_rr1_Sum.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell) | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Triangle6-HitFM_v2_rr1_Sum.wav | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): the repository's LICENSE is "CC0 1.0 Universal" | the kill: a triangle, fully muted, hit hard (VSCO 2: CE, http://vis.versilstudios.net/vsco-community.html) |
-| sparkLight | Impact Sounds: impactMetal_light_001.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the alerts: a bright metal tick |
+| vscoTriangleRr2 | VSCO 2: Community Edition, Triangle6-HitFM_v2_rr2_Sum.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell) | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Triangle6-HitFM_v2_rr2_Sum.wav | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): the repository's LICENSE is "CC0 1.0 Universal" | the kill variant 2: the same fully muted triangle, hit hard, second round-robin strike (VSCO 2: CE) |
+| vscoTriangleV1 | VSCO 2: Community Edition, Triangle6-HitFM_v1_rr1_Sum.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell) | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Triangle6-HitFM_v1_rr1_Sum.wav | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): the repository's LICENSE is "CC0 1.0 Universal" | the kill variant 3: the same fully muted triangle, hit hard, version 1 first strike (VSCO 2: CE) |
+| vscoClaves | VSCO 2: Community Edition, Claves1_Hit_v2_rr1_Sum.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell) | https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Claves1_Hit_v2_rr1_Sum.wav | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): the repository's LICENSE is "CC0 1.0 Universal" | the drop confirm variant 1: claves struck - a dry wooden tick at the metal ping's own pitch (VSCO 2: CE) |
+| metalMedium0 | Impact Sounds: impactMetal_medium_000.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the drop confirm variant 2: a medium metal hit |
+| metalMedium2 | Impact Sounds: impactMetal_medium_002.ogg | Kenney (kenney.nl) | https://kenney.nl/assets/impact-sounds | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | the drop confirm variant 3: a short medium metal hit |
 | cableSwoosh | Clean fast Swoosh.aiff | Danjocross | https://freesound.org/people/Danjocross/sounds/507466/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife swing and miss (a cable swung past the microphone) |
 | whipWoosh | Swing Woosh | Jofae | https://freesound.org/people/Jofae/sounds/389590/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife swing and miss (a bullwhip swung through the air) |
 | bambooSwosh | swosh swinging sword 37.flac | qubodup | https://freesound.org/people/qubodup/sounds/60024/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | knife swing and miss (a bamboo stick swung) |
@@ -188,8 +193,10 @@ The announcer's voice lines are the exception: three of their five sources are *
 | jkermanRampage | Old-school arena FPS announcer voice lines | jkerman | https://freesound.org/people/jkerman/sounds/718360/ | CC BY 4.0 (freesound: "Attribution 4.0"). Credit: Old-school arena FPS announcer voice lines by jkerman, CC BY 4.0 | voice:streak20: "Rampage!", at twenty kills in a life |
 | qubodupOneMinute | FPS Announcer | qubodup (Iwan Gabovitch) | https://freesound.org/people/qubodup/sounds/221871/ | CC BY 4.0 (freesound: "Attribution 4.0"). Credit: FPS Announcer by qubodup, CC BY 4.0 | voice:one_minute: "One minute remaining", when the clock is down to a minute |
 | kenneyHurryMale | Voiceover Pack (hurry_up.ogg, male and female) | Kenney (voices: Jeffrey M. Smith, Giselle) | https://kenney.nl/assets/voiceover-pack | CC0 (License.txt: "License (Creative Commons Zero, CC0)") | voice:near_victory: "Hurry up" (Jeffrey M. Smith), when the clock is nearly won |
-| uiXpC | VSCO 1 Percussion/varWood/wood_click2_mp.wav | Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), VSCO 2: Community Edition | https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/varWood/wood_click2_mp.wav | CC0 1.0 (repository LICENSE: "CC0 1.0 Universal") | ui:xp: a wood click, dry, nearly no pitch: the XP counter's tick |
-| uiUnlockA | Opening a steel padlock shackle (Take C) | ani_music | https://freesound.org/people/ani_music/sounds/632489/ | CC0 1.0 (freesound page: "Creative Commons 0") | ui:unlock: a steel padlock shackle snapping open |
+| uiXpTroube | wooden button | Troube | https://freesound.org/people/Troube/sounds/686544/ | CC0 1.0 (freesound page: "Creative Commons 0"): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | ui:xp: broadband dry ticks sliced from the wooden button (onsets near 0.04 s, 0.32 s and 1.33 s): the XP counter's tick |
+| uiUnlockA | Opening a steel padlock shackle (Take C) | ani_music | https://freesound.org/people/ani_music/sounds/632489/ | CC0 1.0 (freesound page: "Creative Commons 0"): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | ui:unlock: a steel padlock shackle snapping open |
+| uiUnlockB | Opening a steel padlock shackle with key turning | ani_music | https://freesound.org/people/ani_music/sounds/632488/ | CC0 1.0 (freesound page: "Creative Commons 0"): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | ui:unlock variant 2: a steel padlock shackle opening with key turning, the sibling of 632489 |
+| uiUnlockC | Small Padlock Opening | Rudmer_Rotteveel | https://freesound.org/people/Rudmer_Rotteveel/sounds/536414/ | CC0 1.0 (freesound page: "Creative Commons 0"): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | ui:unlock variant 3: a small padlock opening |
 
 ## Files
 
@@ -206,10 +213,11 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `shot:cinder` | shot-cinder-1, shot-cinder-2, shot-cinder-3 | saiga12k |
 | `shot:judge` | shot-judge-1, shot-judge-2, shot-judge-3 | mag357 |
 | `shot:mantis` | shot-mantis-1, shot-mantis-2, shot-mantis-3 | usp45 |
+| `shot:hydra` | shot-hydra-1, shot-hydra-2, shot-hydra-3 | rpgLauncher |
 | `hit:marker` | hit-body-1, hit-body-2, hit-body-3, hit-body-4 | punchMed0, punchMed1, punchMed2, punchMed3 |
 | `hit:head` | hit-head-1, hit-head-2, hit-head-3 | anvil2, anvil1, bulletPing, metalLight0, metalLight1 |
-| `hit:kill` | hit-kill-1 | vscoTriangle |
-| `hit:confirm` | hit-confirm-1 | sparkLight |
+| `hit:kill` | hit-kill-1, hit-kill-2, hit-kill-3 | vscoTriangle, vscoTriangleRr2, vscoTriangleV1 |
+| `hit:confirm` | hit-confirm-1, hit-confirm-2, hit-confirm-3 | vscoClaves, metalMedium0, metalMedium2 |
 | `knife:swing` | knife-swing-1, knife-swing-2, knife-swing-3 | cableSwoosh, whipWoosh, bambooSwosh |
 | `knife:miss` | knife-miss-1, knife-miss-2, knife-miss-3 | cableSwoosh, whipWoosh, bambooSwosh |
 | `knife:flesh` | knife-flesh-1, knife-flesh-2, knife-flesh-3 | fleshStabs, melonStab |
@@ -221,10 +229,10 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `cyl:eject` | judge-eject-1, judge-eject-2 | revHandling, casingsTile, casingsConcrete |
 | `cyl:load` | judge-load-1, judge-load-2 | revReload, propRevolver |
 | `cyl:close` | judge-close-1, judge-close-2 | revReload, revHandling |
-| `sting:match_start` | sting-start-1 | riser, hardHit, braam |
-| `sting:victory` | sting-victory-1 | dramaticHit, riser, sparkHeavy |
-| `sting:defeat` | sting-defeat-1 | lowImpact, braam, sparkHeavy |
-| `ui:levelup` | ui-levelup-1 | pingTin, sparkMedium, sparkHeavy |
+| `sting:match_start` | sting-start-1, sting-start-2, sting-start-3 | riser, hardHit, braam |
+| `sting:victory` | sting-victory-1, sting-victory-2, sting-victory-3 | dramaticHit, riser, sparkHeavy |
+| `sting:defeat` | sting-defeat-1, sting-defeat-2, sting-defeat-3 | lowImpact, braam, sparkHeavy |
+| `ui:levelup` | ui-levelup-1, ui-levelup-2, ui-levelup-3 | pingTin, sparkMedium, sparkHeavy |
 | `ui:hover` | ui-hover-1, ui-hover-2, ui-hover-3 | uiTick2, uiTick1, uiTick4 |
 | `ui:click` | ui-click-1, ui-click-2, ui-click-3, ui-click-4 | uiSelect1, uiSelect2, uiSelect3, uiSelect4 |
 | `ui:back` | ui-back-1, ui-back-2, ui-back-3, ui-back-4 | uiBack2, uiBack4, uiBack1, uiBack3 |
@@ -323,8 +331,8 @@ The announcer's voice lines are the exception: three of their five sources are *
 | `voice:streak20` | voice-streak20-1 | jkermanRampage |
 | `voice:one_minute` | voice-one-minute-1 | qubodupOneMinute |
 | `voice:near_victory` | voice-near-victory-1 | kenneyHurryMale |
-| `ui:xp` | ui-xp-1 | uiXpC |
-| `ui:unlock` | ui-unlock-1 | uiUnlockA |
+| `ui:xp` | ui-xp-1, ui-xp-2, ui-xp-3 | uiXpTroube |
+| `ui:unlock` | ui-unlock-1, ui-unlock-2, ui-unlock-3 | uiUnlockA, uiUnlockB, uiUnlockC |
 
 ## The world, impacts, body and ambience (rec-world)
 
@@ -421,6 +429,7 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | rockWood1 | Single rock hitting wood.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319226/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:wood: a rock hitting wood |
 | rockWood2 | Single Rock hitting wood 2.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319228/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:wood: a rock hitting wood |
 | rockWood4 | Single Rock hitting wood 4.wav | worthahep88 | https://freesound.org/people/worthahep88/sounds/319227/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:wood: a rock hitting wood |
+| rpgLauncher | rpg launcher three shots.wav | klangfabrik | https://freesound.org/people/klangfabrik/sounds/249298/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) (page: "Creative Commons 0"): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author.": "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | Hydra RPG launcher (three medium-distance exterior firings) |
 | sandWall | OsVaDuThDustThrowThud.wav | The_Sean_ | https://freesound.org/people/The_Sean_/sounds/340307/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | impact:plaster and sand: sand thrown at a wall |
 | shipBell | Ship Bell Single Ring | Sojan | https://freesound.org/people/Sojan/sounds/353233/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:buoy: one ring of a small ship bell, dulled for distance |
 | shutterWind | Wind Howling and whistling and banging louder.wav | markdmurray | https://freesound.org/people/markdmurray/sounds/468209/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:shutter: a window shutter banging in a howling wind |
@@ -466,6 +475,7 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | `distant:bulwark` | dist-bulwark-1, dist-bulwark-2, dist-bulwark-3, dist-bulwark-4 | distAr15, distBurst |
 | `distant:cinder` | dist-cinder-1, dist-cinder-2, dist-cinder-3, dist-cinder-4 | distShotguns, distShotgunWar |
 | `distant:hammer` | dist-hammer-1, dist-hammer-2, dist-hammer-3, dist-hammer-4 | distShotguns, distShotgunWar, distVeryFar |
+| `distant:hydra` | dist-hydra-1, dist-hydra-2, dist-hydra-3 | rpgLauncher |
 | `distant:judge` | dist-judge-1, dist-judge-2, dist-judge-3, dist-judge-4 | dist9mm, distPistolSet, distPistolMid |
 | `distant:kr7` | dist-kr7-1, dist-kr7-2, dist-kr7-3, dist-kr7-4 | distAr15, distRifleNat, distSemi |
 | `distant:longbow` | dist-longbow-1, dist-longbow-2, dist-longbow-3, dist-longbow-4 | distRifleNat, distRifleBoom, distWoods |
@@ -505,34 +515,57 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | `shell:shotgun:hard` | shell-shotgun-hard-1, shell-shotgun-hard-2, shell-shotgun-hard-3 | hull12Concrete, hull12Garage |
 | `shell:shotgun:metal` | shell-shotgun-metal-1, shell-shotgun-metal-2, shell-shotgun-metal-3 | hull12Garage, kImpTin0, hull12Concrete, kImpTin1, kImpTin2 |
 | `shell:shotgun:wood` | shell-shotgun-wood-1, shell-shotgun-wood-2, shell-shotgun-wood-3 | hull12Wood |
-| `tinnitus` | tinnitus-1 | tuningForks |
+| `tinnitus` | tinnitus-1, tinnitus-2, tinnitus-3 | tuningForks |
 | `whizz` | whizz-1, whizz-2, whizz-3 | ricoDesert, slingFlyby |
 
 ## Graveyard cues
 
-In-house synthesis baked offline by `tools/sfx/graveyard.mjs`. These clips contain no imported recordings.
+Recorded CC0 cuts (`tools/sfx/graveyard.mjs`: loudest/onset slices, faded, filtered, loudness-matched) for
+the families listed with sources below; the rest are in-house synthesis baked offline by the same tool
+(empty Made from). Licence rows derive from the recipes, so a family appears only when its cuts ship.
 
-| Sound id | Files (`.webm` Opus and `.mp3`) |
-|---|---|
-| `amb:graveyard` | amb-graveyard-1 |
-| `zmb:bloater` | zmb-bloater-1, zmb-bloater-2, zmb-bloater-3 |
-| `zmb:boss_slam` | zmb-boss-slam-1 |
-| `zmb:boss_slam_warn` | zmb-boss-slam-warn-1 |
-| `zmb:boss_thunder` | zmb-boss-thunder-1 |
-| `zmb:claw` | zmb-claw-1, zmb-claw-2, zmb-claw-3 |
-| `zmb:cryo` | zmb-cryo-1 |
-| `zmb:grave_warn` | zmb-grave-warn-1 |
-| `zmb:nuke_blast` | zmb-nuke-blast-1 |
-| `zmb:nuke_siren` | zmb-nuke-siren-1 |
-| `zmb:phantom` | zmb-phantom-1, zmb-phantom-2, zmb-phantom-3 |
-| `zmb:screamer` | zmb-screamer-1, zmb-screamer-2, zmb-screamer-3 |
-| `zmb:screamer_sonic` | zmb-screamer-sonic-1 |
-| `zmb:shambler` | zmb-shambler-1, zmb-shambler-2, zmb-shambler-3 |
-| `zmb:sprinter` | zmb-sprinter-1, zmb-sprinter-2, zmb-sprinter-3 |
-| `zmb:undertaker` | zmb-undertaker-1, zmb-undertaker-2, zmb-undertaker-3 |
-| `zmb:wave_bell` | zmb-wave-bell-1, zmb-wave-bell-2 |
-| `zmb:zhit` | zmb-zhit-1, zmb-zhit-2, zmb-zhit-3 |
-| `zmb:zkill` | zmb-zkill-1, zmb-zkill-2, zmb-zkill-3 |
+| Key | Recording | Author | Source | Licence (quoted from the page) | Used for |
+|---|---|---|---|---|---|
+| shipBell | Ship Bell Single Ring | Sojan | https://freesound.org/people/Sojan/sounds/353233/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | amb:buoy: one ring of a small ship bell, dulled for distance |
+| zBloaterAlienGrowl | AlienGrowl | eurekaliza94 | https://freesound.org/people/eurekaliza94/sounds/370165/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:bloater variant 1: an alien growl |
+| zBloaterHunt | CREAHmn_Zombie01_InMotionAudio_FREESampleSunday.wav | InMotionAudio | https://freesound.org/people/InMotionAudio/sounds/653581/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:bloater variant 2: a long creature growl hunt, one segment sliced |
+| zBossThunderStrike | Closeup Thunder Strike 01 | loganzsound | https://freesound.org/people/loganzsound/sounds/840628/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:boss_thunder: a close thunder strike, cut about 2 s at the crack |
+| zNukeBoom | BOOMING PUNCHY EXPLOSION | misosound | https://freesound.org/people/misosound/sounds/251759/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:nuke_blast: a booming punchy explosion under the retained synth tinnitus ring |
+| zPhantomWhisper2 | Whisper2 | rafaelzimrp | https://freesound.org/people/rafaelzimrp/sounds/570849/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:phantom variant 1: a whisper (listening-gated: intelligibility measured, see graveyard.mjs) |
+| zPhantomWhisper5 | Whisper5 | rafaelzimrp | https://freesound.org/people/rafaelzimrp/sounds/570851/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:phantom variant 2: a whisper (listening-gated: intelligibility measured, see graveyard.mjs) |
+| zScreamerInhalePack | Screeching Inhale Pack | FuzzyTuesday | https://freesound.org/people/FuzzyTuesday/sounds/737561/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:screamer: a screeching inhale pack, the third inhale sliced for variant 1 |
+| zScreamerMonsterScream | Monster scream | Marvin_Chiriguaya | https://freesound.org/people/Marvin_Chiriguaya/sounds/705784/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:screamer_sonic: a monster scream |
+| zShamblerGroan | Zombie Groan 0 | OwNathan | https://freesound.org/people/OwNathan/sounds/754438/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:shambler variant 3: a zombie groan |
+| zShamblerGrowl5 | Zombie Growl 5 | tonsil5 | https://freesound.org/people/tonsil5/sounds/555417/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:shambler variant 1: a zombie growl |
+| zShamblerGrowlEzcah | Zombie Growl 01 | Ezcah | https://freesound.org/people/Ezcah/sounds/204821/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:shambler variant 2: a zombie growl |
+| zSprinterScreechAllen | Evil Screech | zombieallen | https://freesound.org/people/zombieallen/sounds/725210/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:sprinter variant 3: an evil screech, loudest segment cut |
+| zSprinterScreechGoose | Monster Screech | thegoose09 | https://freesound.org/people/thegoose09/sounds/125388/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:sprinter variant 1: a monster screech, loudest segment cut |
+| zSprinterScreechKhrinx | Monster screech | Khrinx | https://freesound.org/people/Khrinx/sounds/565024/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:sprinter variant 2: a monster screech, loudest segment cut |
+| zUndertakerDeepGrowl | Deep Monster Growl | uagadugu | https://freesound.org/people/uagadugu/sounds/222523/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:undertaker: a deep monster growl over the retained synth chain ticks and sub |
+| zWaveBellSorana | sorana bells | dADDoiT | https://freesound.org/people/dADDoiT/sounds/57070/ | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): "You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author." | zmb:wave_bell variant 1: bells (variant 2 reuses shipBell) |
+
+| Sound id | Files (`.webm` Opus and `.mp3`) | Made from |
+|---|---|---|
+| `amb:graveyard` | amb-graveyard-1 | synthesis |
+| `zmb:bloater` | zmb-bloater-1, zmb-bloater-2, zmb-bloater-3 | zBloaterAlienGrowl, zBloaterHunt |
+| `zmb:boss_slam` | zmb-boss-slam-1 | synthesis |
+| `zmb:boss_slam_warn` | zmb-boss-slam-warn-1 | synthesis |
+| `zmb:boss_thunder` | zmb-boss-thunder-1 | zBossThunderStrike |
+| `zmb:claw` | zmb-claw-1, zmb-claw-2, zmb-claw-3 | synthesis |
+| `zmb:cryo` | zmb-cryo-1 | synthesis |
+| `zmb:grave_warn` | zmb-grave-warn-1 | synthesis |
+| `zmb:hydra_hit` | zmb-hydra-hit-1, zmb-hydra-hit-2 | synthesis |
+| `zmb:nuke_blast` | zmb-nuke-blast-1 | zNukeBoom |
+| `zmb:nuke_siren` | zmb-nuke-siren-1 | synthesis |
+| `zmb:phantom` | zmb-phantom-1, zmb-phantom-2, zmb-phantom-3 | zPhantomWhisper2, zPhantomWhisper5 |
+| `zmb:screamer` | zmb-screamer-1, zmb-screamer-2, zmb-screamer-3 | zScreamerInhalePack |
+| `zmb:screamer_sonic` | zmb-screamer-sonic-1 | zScreamerMonsterScream |
+| `zmb:shambler` | zmb-shambler-1, zmb-shambler-2, zmb-shambler-3 | zShamblerGrowl5, zShamblerGrowlEzcah, zShamblerGroan |
+| `zmb:sprinter` | zmb-sprinter-1, zmb-sprinter-2, zmb-sprinter-3 | zSprinterScreechGoose, zSprinterScreechKhrinx, zSprinterScreechAllen |
+| `zmb:undertaker` | zmb-undertaker-1, zmb-undertaker-2, zmb-undertaker-3 | zUndertakerDeepGrowl |
+| `zmb:wave_bell` | zmb-wave-bell-1, zmb-wave-bell-2 | zWaveBellSorana, shipBell |
+| `zmb:zhit` | zmb-zhit-1, zmb-zhit-2, zmb-zhit-3 | synthesis |
+| `zmb:zkill` | zmb-zkill-1, zmb-zkill-2, zmb-zkill-3 | synthesis |
 
 Layers marked as synthesised in `tools/sfx/recipes.mjs` (gun mechanisms, low thumps, pads) are made
 by the game's own synthesiser (`client/src/audio/synth/`).

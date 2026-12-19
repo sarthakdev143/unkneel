@@ -216,6 +216,7 @@ export const SOUND_INDEX = Object.freeze([
   Object.freeze({ id: 'zmb:boss_thunder', cat: 'zombie', variants: 1, heavy: true }),
   Object.freeze({ id: 'zmb:boss_slam_warn', cat: 'zombie', variants: 1, heavy: false }),
   Object.freeze({ id: 'zmb:boss_slam', cat: 'zombie', variants: 1, heavy: false }),
+  Object.freeze({ id: 'zmb:hydra_hit', cat: 'zombie', variants: 2, heavy: false }),
   Object.freeze({ id: 'zmb:screamer_sonic', cat: 'zombie', variants: 1, heavy: false }),
   Object.freeze({ id: 'zmb:claw', cat: 'zombie', variants: 3, heavy: false }),
   Object.freeze({ id: 'zmb:zhit', cat: 'zombie', variants: 3, heavy: false }),
