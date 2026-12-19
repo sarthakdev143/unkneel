@@ -20,7 +20,8 @@ import { flag, parseFlags } from './lib/argv.mjs';
 import { WS_CLOSE } from '../shared/constants.js';
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 
@@ -54,7 +55,8 @@ async function startServer() {
   // PVS_CULL=0: this tool asserts one player sees the other as a remote, and
   // idle players spawn apart without line of sight; the server's PVS_CULL=1
   // default would cull them out of snapshots. The production default stays.
-  server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: port, HOST: '127.0.0.1', PVS_CULL: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  // Temp DATA_DIR: the spawned main() would otherwise open the live data/ (migrations + maintenance).
+  server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: port, HOST: '127.0.0.1', PVS_CULL: '0', DATA_DIR: mkdtempSync(join(tmpdir(), 'unkneel-twoplayer-')) }, stdio: ['ignore', 'pipe', 'pipe'] });
   server.stdout.on('data', (d) => process.stdout.write(`  ${String(d).trim()}\n`));
   server.stderr.on('data', (d) => process.stdout.write(`  [server stderr] ${String(d).trim()}\n`));
   // Restarting while software-rendered pages hammer the CPU: the boot loop gets the same headroom.
