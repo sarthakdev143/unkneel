@@ -366,8 +366,11 @@ export function createSamples(deps) {
       if (!paused) pump();
     },
     stats() {
-      const out = { ready: 0, loading: 0, late: 0, failed: 0, total: Object.keys(table).length, format: first };
+      const out = { ready: 0, loading: 0, late: 0, failed: 0, retrying: 0, total: Object.keys(table).length, format: first };
       for (const s of state.values()) out[s]++;
+      // `retrying`: failed ids that still have a retry coming — settle() schedules one whenever
+      // attempts remain (and a later load() re-asks), so only a failed id at MAX_ATTEMPTS is final.
+      for (const [id, s] of state) if (s === 'failed' && (attempts.get(id) || 0) < MAX_ATTEMPTS) out.retrying++;
       return out;
     },
     dispose() {

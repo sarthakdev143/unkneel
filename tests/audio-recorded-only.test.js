@@ -112,7 +112,7 @@ test('samples: a file\'s loop points reach the bank', async () => {
 });
 
 /** An engine on the fake context with recorded files from `fetchImpl` and the table given. */
-function engine(fetchImpl, { table = TABLE, files = true } = {}) {
+function engine(fetchImpl, { table = TABLE, files = true, retryMs = 10 } = {}) {
   const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
   const before = globalThis.window;
   globalThis.window = { AudioContext: FakeAudioContext };
@@ -131,7 +131,7 @@ function engine(fetchImpl, { table = TABLE, files = true } = {}) {
     game: { getLoadout: () => ({ primary: 'kr7', secondary: 'p9' }), getLocalView: () => null, getLocalState: () => null },
     engine: null, world: null, mapDef: null,
   };
-  const audio = createAudio(files ? { fetchImpl, canPlayType: () => 'probably', idleMs: 60000, table } : { recipes: recipes() });
+  const audio = createAudio(files ? { fetchImpl, canPlayType: () => 'probably', idleMs: 60000, table, retryMs } : { recipes: recipes() });
   audio.init(ctx);
   const ac = FakeAudioContext.last;
   const restore = () => {
@@ -233,14 +233,27 @@ test('engine: the map\'s ambience loads when its world does, after the rest, and
 const LOAD_FAILED_TEXT = "Some sounds couldn't load — they will be silent this session.";
 const failingFetch = async () => ({ ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(8) });
 const okFetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
+/** One-id tables for the toast tests: the whole load is a single id's attempts. */
+const ONE_ID = Object.freeze({ 'ui:click': { files: ['c1'], v: 'a' } });
+const statsOf = (e) => e.commands['audio.stats']().samples;
+async function pollUntil(pred, tries = 300) {
+  for (let i = 0; i < tries; i++) {
+    if (pred()) return true;
+    await settle(10);
+  }
+  return pred();
+}
 
 test('engine: a load that settles with failures raises one player-facing toast for the session, never per failure', async () => {
-  const e = engine(failingFetch);
+  const e = engine(failingFetch, { retryMs: 150 });
   const toasts = [];
   e.events.on(EV.TOAST, (p) => toasts.push(p));
   try {
     e.events.emit(EV.FIRST_GESTURE, {});
-    for (let i = 0; i < 40 && e.commands['audio.stats']().samples.loading > 0; i++) await settle(10);
+    assert.ok(await pollUntil(() => statsOf(e).failed > 0), 'the first attempts did fail');
+    assert.ok(statsOf(e).retrying > 0, 'a retry is still pending for the failed ids');
+    assert.deepEqual(toasts, [], 'no toast while the loader\'s own retries may still recover them');
+    assert.ok(await pollUntil(() => statsOf(e).failed > 0 && statsOf(e).retrying === 0), 'the retries did exhaust');
     await settle(50);
     assert.ok(e.commands['audio.stats']().samples.failed > 0, 'the fake load did fail');
     assert.ok(e.errors.length > 0, 'the debug reportError path still fires');
@@ -271,13 +284,13 @@ test('engine: a load with no failures raises no toast', async () => {
 });
 
 test('engine: a failure settling while live is held to the next app state, then shown once', async () => {
-  const e = engine(failingFetch);
+  const e = engine(failingFetch, { retryMs: 150 });
   const toasts = [];
   e.events.on(EV.TOAST, (p) => toasts.push(p));
   try {
     e.setAppState('live');
     e.events.emit(EV.FIRST_GESTURE, {});
-    for (let i = 0; i < 40 && e.commands['audio.stats']().samples.loading > 0; i++) await settle(10);
+    assert.ok(await pollUntil(() => statsOf(e).failed > 0 && statsOf(e).retrying === 0), 'the retries exhaust while live');
     await settle(50);
     assert.ok(e.commands['audio.stats']().samples.failed > 0);
     assert.deepEqual(toasts, [], 'nothing over a firefight');
@@ -289,3 +302,40 @@ test('engine: a failure settling while live is held to the next app state, then 
     e.restore();
   }
 });
+
+test('engine: a failed first attempt that a retry recovers raises no toast', async () => {
+  let calls = 0;
+  // both formats of the first attempt fail (2 calls); the retry's first format lands it
+  const flakyFetch = async () => (++calls <= 2 ? { ok: false, status: 500, arrayBuffer: async () => new ArrayBuffer(8) } : okFetch());
+  const e = engine(flakyFetch, { table: ONE_ID, retryMs: 200 });
+  const toasts = [];
+  e.events.on(EV.TOAST, (p) => toasts.push(p));
+  try {
+    e.events.emit(EV.FIRST_GESTURE, {});
+    assert.ok(await pollUntil(() => statsOf(e).failed > 0), 'the first attempt did fail');
+    assert.ok(statsOf(e).retrying > 0, 'its retry is scheduled');
+    assert.deepEqual(toasts, [], 'nothing promised while recovery is still scheduled');
+    assert.ok(await pollUntil(() => statsOf(e).failed === 0 && statsOf(e).ready === 1), 'the retry recovered the id');
+    await settle(50);
+    assert.deepEqual(toasts, [], 'recovered: no session-silence toast was ever owed');
+  } finally {
+    e.restore();
+  }
+});
+
+test('engine: retries exhausted raises the toast exactly once', async () => {
+  const e = engine(failingFetch, { table: ONE_ID, retryMs: 150 });
+  const toasts = [];
+  e.events.on(EV.TOAST, (p) => toasts.push(p));
+  try {
+    e.events.emit(EV.FIRST_GESTURE, {});
+    assert.ok(await pollUntil(() => statsOf(e).failed > 0), 'the first attempt did fail');
+    assert.deepEqual(toasts, [], 'still silent while retries remain');
+    assert.ok(await pollUntil(() => statsOf(e).failed > 0 && statsOf(e).retrying === 0), 'no retry remains pending');
+    await settle(50);
+    assert.deepEqual(toasts, [{ text: LOAD_FAILED_TEXT, kind: 'warn', ms: 6000 }], 'one toast, only once the failure is final');
+  } finally {
+    e.restore();
+  }
+});
+

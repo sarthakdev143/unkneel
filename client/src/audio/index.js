@@ -34,13 +34,13 @@ const VOLUME_KEYS = ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volU
 const NO_OPTS = Object.freeze({});
 /** The recorded sounds start loading after this long on the menu without a gesture. */
 const MENU_IDLE_MS = 3000;
-/** The one player-facing word when recorded files could not be had (a failed id is silent for good). */
+/** The one player-facing word when recorded files could not be had (an id whose retries are exhausted is silent for good). */
 export const LOAD_FAILED_TEXT = "Some sounds couldn't load — they will be silent this session.";
 
 /**
- * @param {{fetchImpl?: (url: string, init?: any) => Promise<any>, canPlayType?: (type: string) => string, timeoutMs?: number, criticalMs?: number, idleMs?: number, table?: Record<string, any>, recipes?: any[]|null}} [opts]
+ * @param {{fetchImpl?: (url: string, init?: any) => Promise<any>, canPlayType?: (type: string) => string, timeoutMs?: number, criticalMs?: number, retryMs?: number, idleMs?: number, table?: Record<string, any>, recipes?: any[]|null}} [opts]
  *   for tests and tools: how recorded files are fetched and which formats play (in a browser: fetch
- *   and an audio element), the loader's patience per request (samples.js), the menu idle time before
+ *   and an audio element), the loader's patience per request and failed-id retry delay (samples.js), the menu idle time before
  *   loading starts, the table of files, and `recipes` (synth/recipes.js recipes()): where no file can
  *   be fetched (no document, no fetchImpl) the recipes are rendered instead; without them, silence
  */
@@ -109,13 +109,22 @@ export function createAudio(opts = {}) {
   };
 
   /**
-   * One player-facing toast when recorded files could not be had, at a load's settle (or a failed id's
-   * report, which also covers the loader's own retries): once a session, never per id, never debug-gated,
-   * and held back while a match is loading or live (flushed by the APP_STATE handler when it leaves).
+   * One player-facing toast when recorded files could not be had for good, at a load's settle (or a
+   * failed id's report, which also covers the loader's own retries): once a session, never per id,
+   * never debug-gated, and held back while a match is loading or live (flushed by the APP_STATE
+   * handler when it leaves). Only a final failure counts: while any failed id still has a retry
+   * pending (`stats().retrying > 0`, samples.js) it may yet recover, so the check waits for that
+   * id's last attempt to report/settle and look again.
    * @param {boolean} [force] the caller is an APP_STATE leaving loading/live, so the hold is over
    */
   function maybeNoticeLoadFailure(force = false) {
-    if (loadFailureNoticed || !samples || !(samples.stats().failed > 0)) return;
+    if (loadFailureNoticed || !samples) return;
+    const s = samples.stats();
+    if (!(s.failed > 0)) {
+      loadFailurePending = false; // everything recovered: a held-back toast is no longer owed
+      return;
+    }
+    if (s.retrying > 0) return;
     const state = ctx?.app?.getState?.();
     if (!force && (state === 'live' || state === 'loading')) {
       loadFailurePending = true;
@@ -341,7 +350,7 @@ export function createAudio(opts = {}) {
       }
       if (files) {
         const canPlayType = opts.canPlayType || (typeof Audio !== 'undefined' ? (t) => new Audio().canPlayType(t) : null);
-        samples = createSamples({ ac, bank, table, fetchImpl: opts.fetchImpl, canPlayType, timeoutMs: opts.timeoutMs, criticalMs: opts.criticalMs, onError: report });
+        samples = createSamples({ ac, bank, table, fetchImpl: opts.fetchImpl, canPlayType, timeoutMs: opts.timeoutMs, criticalMs: opts.criticalMs, retryMs: opts.retryMs, onError: report });
       }
       // audio.trace on|off: every voice started while on, with its buffer and the page time it is heard (a preview's sound track).
       let trace = null;
