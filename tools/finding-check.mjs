@@ -4,25 +4,26 @@
 // a client can reach.
 //   npx vite build && node tools/finding-check.mjs [--port 3153] [--shots <dir>] [--headless] [--chrome <chrome.exe>] [--sizes 1366x768,844x390t] [--slow 3]
 // (a tablet on its side, 1024x768t, is the eighth default size). The mode switcher (2026-12-07) is
-// PLAY's corner tag: a button that opens the picker, where the modes are plates in a two-by-two grid
-// and the chosen one is lit. The row of labels under PLAY is gone.
+// PLAY's corner tag: a button that opens the picker, where the modes are plates in a grid and the
+// chosen one is lit. The row of labels under PLAY is gone.
 // --slow N (software WebGL only, UNKNEEL_GL=swiftshader): times the frame-spanning waits and the
 // evidence screenshots (240 s x N there, 30 s on a GPU). It runs as the `finding` leg of ci.yml's
 // browser matrix (software WebGL: --port 3198 --headless --slow 3) and by hand, so software defaults
 // to 3 (a GPU, and an explicit --slow, are unchanged). The pacing dwells stay wall-clock.
 // For each window size (a trailing "t" is a phone: touch, a coarse pointer), Home idle, then the
-// picker: a plate per mode, the chosen one lit, Down and Up walk the grid (a row a key, the choice
-// follows), a plate chooses (the browser remembers it and PLAY's tag follows at once), and the
+// picker: a plate per mode, the chosen one lit, Down and Up walk the grid (two plates a key, the
+// choice follows), a plate chooses (the browser remembers it and PLAY's tag follows at once), and the
 // picker's PLAY starts the search in the chosen mode, at 0:07 and at 10:00 (the widest clock):
 //   - no two of PLAY's line (the label, the clock), its sub-line, the X, the tag, the four tiles and
 //     the squad line overlap, nor any of them the corner's profile chip and gear or each other, nor
 //     the squad line with PLAY's card;
 //   - the line, the sub-line and the X stay inside PLAY's card, and the X is centred on the line;
-//   - PLAY's line is one line (at 10:00 too), and nothing moves between idle and finding (PLAY, the
-//     tag, the tiles, the title row's top and bottom);
+//   - PLAY's line is one line (at 10:00 too), and nothing moves between the chosen-mode read and
+//     finding (PLAY, the tag, the tiles, the title row's top and bottom; the baseline is that read,
+//     not idle, because choosing Deathmatch already moved the tag's left edge with its word);
 //   - the tag gives its corner to the X (hidden by visibility) and is disabled;
 //   - the X has the focus; the sub-line names the mode;
-//   - the X brings PLAY back, where it was, and the focus to PLAY.
+//   - the X brings PLAY back, where it was in the chosen mode, and the focus to PLAY.
 // Then one real PLAY (the hold lifted) still lands in a match, in the chosen mode. Exits 1 on any failure.
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
@@ -76,6 +77,11 @@ const shot = async (page, name) => {
   }
 };
 
+// Graveyard joined HOME_MODES (b2cbaa2f) but the picker plates it only where the server offers it
+// (panelModes roomModes <- the welcome graveyard flag <- ENABLE_GRAVEYARD===1, server/gateway.js):
+// this tool owns its server, so enable it like the live server (tools/server-run.cmd) and
+// mode-switch-check does, or the picker rightly shows four plates against HOME_MODES' five.
+process.env.ENABLE_GRAVEYARD = process.env.ENABLE_GRAVEYARD ?? '1';
 const server = await bootToolServer({ port: PORT, distDir: resolve(ROOT, 'dist') });
 const rooms = server.rooms;
 const realQuickPlay = rooms.quickPlay;
@@ -309,7 +315,10 @@ try {
     const lineMid = (at7.label.t + at7.label.b) / 2;
     const xMid = (at7.cancel.t + at7.cancel.b) / 2;
     check(`${who}: the X is centred on the line (±3 px)`, Math.abs(lineMid - xMid) <= 3, `line ${lineMid}, X ${xMid}`);
-    check(`${who}: nothing moved (PLAY, the tag, the tiles, the line)`, same(idle.play, at7.play) && same(idle.tag, at7.tag) && idle.tiles.every((t, i) => same(t.box, at7.tiles[i].box)) && same(idle.line, at7.line, ['l', 't', 'b']), JSON.stringify({ play: [idle.play, at7.play], tag: [idle.tag, at7.tag], line: [idle.line, at7.line] }));
+    // The baseline is `chosen` (Deathmatch picked, still before the search), not `idle` (Classic):
+    // between them the tag's word changed, and the right-anchored tag's left edge follows its word
+    // (menu.css .sh-home__mode). Same keys and tolerance, now against the like-for-like read.
+    check(`${who}: nothing moved (PLAY, the tag, the tiles, the line)`, same(chosen.play, at7.play) && same(chosen.tag, at7.tag) && chosen.tiles.every((t, i) => same(t.box, at7.tiles[i].box)) && same(chosen.line, at7.line, ['l', 't', 'b']), JSON.stringify({ play: [chosen.play, at7.play], tag: [chosen.tag, at7.tag], line: [chosen.line, at7.line] }));
     check(`${who}: the tag gives its corner to the X and is disabled`, !at7.tagVisible && at7.tagDisabled, JSON.stringify({ visible: at7.tagVisible, disabled: at7.tagDisabled }));
     check(`${who}: the X has the focus`, at7.focus === 'cancel', at7.focus);
     check(`${who}: the sub-line names the mode ("${at7.texts.sub}")`, new RegExp(`^${MODE_NAMES.ffa} · Quick match$`, 'i').test(at7.texts.sub), at7.texts.sub);
@@ -328,7 +337,8 @@ try {
     });
     await sleep(300);
     const back = await page.evaluate(measure);
-    check(`${who}: the X brings PLAY back, where it was`, !back.finding && back.texts.label === 'Play' && back.texts.clock === '' && same(idle.play, back.play) && same(idle.line, back.line) && same(idle.label, back.label) && back.texts.tag === idle.texts.tag && back.tagVisible && !back.tagDisabled && back.texts.sub === idle.texts.sub, JSON.stringify(back.texts));
+    // "Where it was" is the chosen-mode read: the X restores PLAY in Deathmatch, not the idle Classic.
+    check(`${who}: the X brings PLAY back, where it was`, !back.finding && back.texts.label === 'Play' && back.texts.clock === '' && same(chosen.play, back.play) && same(chosen.line, back.line) && same(chosen.label, back.label) && back.texts.tag === chosen.texts.tag && back.tagVisible && !back.tagDisabled && back.texts.sub === chosen.texts.sub, JSON.stringify(back.texts));
     check(`${who}: and the focus to PLAY (the picker's PLAY is gone by now)`, focusOnCancel === 'play', focusOnCancel);
     hold(false);
     await page.waitForFunction(() => !document.querySelector('[data-id="play"]').disabled, null, { timeout: waitMs(30000) });
