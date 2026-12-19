@@ -371,19 +371,29 @@ if (isMain) {
           // The board's classes flip on the next HUD frame (scoreboard.js update), and a software
           // frame spans seconds: the old raw 300 ms dwell read the pre-hold state
           // (hidden,visible,visible). Wait for the settled tuple itself (still dead), capped at
-          // the respawn still ahead on the server clock; the asserted read carries stillDead from
-          // the same atomic evaluate, so a respawn landing after the wait cannot pass on the
-          // post-respawn DOM (which shows the same tuple). No death info / already expired at
-          // the sample: no budget to spend (1 ms), and stillDead names the failure.
-          const steppedBack = () => document.querySelector('.hud-death')?.classList.contains('is-on') && ['.hud-board', '.hud-death', '.hud-death__loadout'].map((s) => getComputedStyle(document.querySelector(s)).visibility).join(',') === 'visible,hidden,hidden';
+          // the respawn still ahead on the server clock. The payload is captured inside the
+          // predicate, at the settled moment (the onboarding-check pattern): a separate read
+          // after the wait resolves can land past respawnAt (RESPAWN_DELAY, 4 s; the scoreboard
+          // does not hold the respawn, only the loadout board does, CONTRACT 9.12), by which
+          // time the post-respawn DOM shows the same tuple with stillDead=false. No death info /
+          // already expired at the sample: no budget to spend (1 ms), and stillDead names the
+          // failure; the fallback read below preserves that diagnostic on a timeout.
           const deadLeft = await pm.evaluate(() => {
             const g = window.__unkneel.ctx.game;
             const info = g.getDeathInfo?.();
             return info ? info.respawnAt - g.getServerTime() : null;
           }).catch(() => null);
           const budget = Number.isFinite(deadLeft) && deadLeft > 0 ? Math.min(waitMs(8000), deadLeft) : 1;
-          await pm.waitForFunction(steppedBack, null, { timeout: budget, polling: 100 }).catch(() => {});
-          const held = await pm.evaluate(() => {
+          const seen = await pm.waitForFunction(() => {
+            const g = window.__unkneel.ctx.game;
+            const info = g.getDeathInfo?.();
+            const s = {
+              tuple: ['.hud-board', '.hud-death', '.hud-death__loadout'].map((x) => getComputedStyle(document.querySelector(x)).visibility).join(','),
+              stillDead: document.querySelector('.hud-death')?.classList.contains('is-on') === true && !!info && info.respawnAt > g.getServerTime(),
+            };
+            return s.tuple === 'visible,hidden,hidden' && s.stillDead ? s : false;
+          }, null, { timeout: budget, polling: 100 }).then((h) => h.jsonValue(), () => null);
+          const held = seen ?? await pm.evaluate(() => {
             const g = window.__unkneel.ctx.game;
             const info = g.getDeathInfo?.();
             return {
