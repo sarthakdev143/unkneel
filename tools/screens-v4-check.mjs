@@ -304,8 +304,10 @@ try {
   check('Debrief: the main button has the focus from the first frame', (await page.evaluate(() => document.activeElement?.classList.contains('sh-post__again'))));
   // The XP fill lasts at least 600 ms (DEBRIEF.MIN_FILL_MS, rewardTimeline.js) unless skipped (reduced motion, player skip) or a viewer seek to the end (uiSeek=end; a numeric uiSeek freezes mid-fill), and a software page starves the frames: wait for the settle, don't time it.
   await page.waitForFunction(() => document.querySelector('.sh-post')?.dataset.phase === 'rest', null, { timeout: waitMs(5000), polling: 250 }).catch(() => {});
-  // dataset.phase is the only terminal signal: the read below is the settled-now read, taken immediately after rest (a re-poll shorter than MIN_FILL_MS could not catch a second rest anyway). A fill landing before the read flips the phase to 'xp' and is reported in the assert's detail; a fill landing after the read is not observed (a transient rest is indistinguishable by design).
-  await shot('debrief');
+  // 'rest' is not terminal across progress arrivals: updateRewards sets it with no progress once the
+  // pending window passes, then a late/replacement progress startFills and paintXp flips it back to
+  // 'xp' (within one fill it is final). Read the settled state now, before the shot: a capture may
+  // take up to SHOT_TIMEOUT (720 s on a software runner) and straddle that restart into a spurious FAIL.
   const debrief = await page.evaluate(() => ({
     outcome: document.querySelector('.sh-post__banner')?.textContent,
     line: document.querySelector('.sh-post__line')?.textContent,
@@ -314,6 +316,7 @@ try {
     phase: document.querySelector('.sh-post')?.dataset.phase,
     text: document.querySelector('.sh-post__col')?.innerText || '',
   }));
+  await shot('debrief');
   check('Debrief: the outcome, one score line, three numbers', !!debrief.outcome && !!debrief.line && debrief.figs.length === 3, `${debrief.outcome} | ${debrief.line} | ${debrief.figs.join(' / ')}`);
   check('Debrief: PLAY AGAIN, SCOREBOARD, MAIN MENU', JSON.stringify(debrief.menu) === JSON.stringify(['Play again', 'Scoreboard', 'Main menu']), debrief.menu.join(', '));
   check('Debrief: one filled control', (await fills()) === 1);
