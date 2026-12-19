@@ -33,7 +33,7 @@ test('cold messages round trip and malformed frames decode to null', () => {
   for (const bad of ['', '{', 'null', '42', '"str"', '{"x":1}', '[99,1]', '[]', '[3]', `[${HOT.INPUT}]`, `[${HOT.PING},"a"]`]) {
     assert.equal(decode(bad), null, `should reject ${bad}`);
   }
-  assert.equal(PROTOCOL_VERSION, 44, '44: shells on the reload event (CONTRACT 4.5); 43 was absorbed on the hit event');
+  assert.equal(PROTOCOL_VERSION, 45, '45: roomState.botsJoining; 44: shells on the reload event (CONTRACT 4.5); 43 was absorbed on the hit event');
   for (const t of ['profile', 'progress', 'challenge']) assert.ok(Object.values(S2C).includes(t), `S2C has ${t}`);
   assert.equal(S2C.PROFILE, 'profile');
   assert.equal(S2C.PROGRESS, 'progress');
