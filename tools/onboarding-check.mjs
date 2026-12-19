@@ -534,7 +534,8 @@ try {
   /**
    * Step 6: stands a sprint out until the Guide records it (guide.js reads a second of `sprinting`
    * while moving off the predicted state, at most 0.1 s of dt a frame — FrameInfo.dt's clamp — so
-   * on a software renderer that is 10 consecutive qualifying rendered frames, and any frame that
+   * on a software renderer that is about 10-11 consecutive qualifying rendered frames (ten clamped
+   * 0.1 steps sum to 0.9999999999999999 < 1, so eleven at the clamp), and any frame that
    * samples not-sprinting or speed <= 1 resets the counter). A blind W+Shift hold never gets that
    * second facing a wall: the sim zeroes the velocity into it every tick. On SwiftShader there is
    * a second reset source: the client sends at most 5 cmds a frame (MAX_STEPS_PER_FRAME) at well
@@ -929,17 +930,21 @@ try {
       await pollCard();
     }
   }
-  await shot('dead-death-card');
-  check('dead: one loadout line, the death card\'s; no prompt over it', !dead.guide && dead.visible && /loadout/i.test(dead.card), `${cardWhy}${JSON.stringify(dead)}`);
-  if (dead.card) {
-    await page.keyboard.press('KeyL');
-    await sleep(900);
-    if ((await page.evaluate(() => window.__unkneel.ctx.shell.getPanel?.())) !== 'loadout') await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:openpanel', { panel: 'loadout' }));
-    await sleep(800);
-    await shot('loadout-from-death');
-    await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());
+  try {
+    await shot('dead-death-card');
+    check('dead: one loadout line, the death card\'s; no prompt over it', !dead.guide && dead.visible && /loadout/i.test(dead.card), `${cardWhy}${JSON.stringify(dead)}`);
+    if (dead.card) {
+      await page.keyboard.press('KeyL');
+      await sleep(900);
+      if ((await page.evaluate(() => window.__unkneel.ctx.shell.getPanel?.())) !== 'loadout') await page.evaluate(() => window.__unkneel.ctx.events.emit('ui:openpanel', { panel: 'loadout' }));
+      await sleep(800);
+      await shot('loadout-from-death');
+      await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());
+    }
+  } finally {
+    // Always let the held respawn go, even if a shot or the loadout open threw above.
+    deathRoom?.holdRespawn?.(deathMp?.id, false);
   }
-  deathRoom?.holdRespawn?.(deathMp?.id, false);
   const back = await waitAlive(DEATH_WAIT_MS);
   const afterDeath = await state().catch(() => 'gone');
   if (!back.ok) {
