@@ -64,6 +64,12 @@ const wfs = (id, user, uid, title, note) => ({
   quote: FS_CC0_QUOTE,
   get: `https://cdn.freesound.org/previews/${Math.floor(id / 1000)}/${id}_${uid}-hq.ogg`,
 });
+/**
+ * A freesound recording of the Graveyard block (tools/sfx/graveyard.mjs): like wfs but with no
+ * `get`, so fetch.mjs reads the preview address from the page itself (and stops unless the page
+ * names CC0 1.0 alone); the page's licence wording is quoted here.
+ */
+const zfs = (id, user, title, note) => ({ ...fs(id, user, title, note), quote: FS_CC0_QUOTE });
 /** A file of Kenney's Impact Sounds (fetch.mjs downloads the pack). */
 const wkenney = (name, note) => ({ ...kenney('impact-sounds', 'Impact Sounds', name, note), quote: KENNEY_CC0_QUOTE, get: 'kenney:impact-sounds' });
 // ---- end rec-world ----
@@ -84,6 +90,10 @@ export const SOURCES = {
   // nothing else, and the wording it shows under "Creative Commons 0" is quoted in the licence
   // line above). A Heckler & Koch USP fired once, close, outdoors: the machine pistol's round.
   usp45: fsq(734062, 'areniporgen', 15072041, 'Heckler & Koch USP45', 'Mantis .45 machine pistol (a .45 ACP pistol, one round, recorded close outdoors)'),
+  // The Hydra RPG launcher (freesound 249298, read on its page: CC0 1.0 and nothing else, quoted
+  // in the licence line above): an RPG launcher fired three times, recorded at a medium exterior
+  // distance. Three firings, three takes.
+  rpgLauncher: fsq(249298, 'klangfabrik', 181941, 'rpg launcher three shots.wav', 'Hydra RPG launcher (three medium-distance exterior firings)'),
   mag357: fs(49512, 'Jon285', '357Mag.wav', 'Judge .44 revolver (.357 Magnum revolver, six rounds)'),
   // ---- hit feedback ----
   anvil1: fs(270589, 'michorvath', 'Anvil Hit 1', 'headshot ring'),
@@ -100,6 +110,49 @@ export const SOURCES = {
     licence: `${CC0}: the repository's LICENSE is "CC0 1.0 Universal"`,
     note: 'the kill: a triangle, fully muted, hit hard (VSCO 2: CE, http://vis.versilstudios.net/vsco-community.html)',
   },
+  // The kill's siblings (the audio variants wave): the same Triangle6 fully-muted hard hit, the other
+  // round-robin and the other version. Measured raw (tools/sfx lib decode + analysis describe):
+  // v2_rr2 peaks -22.8 dBFS, centroid 10180 Hz; v1_rr1 peaks -29.0 dBFS, centroid 9491 Hz (the
+  // current v2_rr1: -19.1 dBFS, 9667 Hz) - one family, three strikes. v1_rr2 is registered spare
+  // (NOT CUT: -26.0 dBFS, 7874 Hz, the darkest of the four) in case a take is ever replaced.
+  vscoTriangleRr2: {
+    file: 'vsco2ce/Percussion/Triangle6-HitFM_v2_rr2_Sum.wav',
+    url: 'https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Triangle6-HitFM_v2_rr2_Sum.wav',
+    title: 'VSCO 2: Community Edition, Triangle6-HitFM_v2_rr2_Sum.wav',
+    author: 'Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell)',
+    licence: `${CC0}: the repository's LICENSE is "CC0 1.0 Universal"`,
+    note: 'the kill variant 2: the same fully muted triangle, hit hard, second round-robin strike (VSCO 2: CE)',
+  },
+  vscoTriangleV1: {
+    file: 'vsco2ce/Percussion/Triangle6-HitFM_v1_rr1_Sum.wav',
+    url: 'https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Triangle6-HitFM_v1_rr1_Sum.wav',
+    title: 'VSCO 2: Community Edition, Triangle6-HitFM_v1_rr1_Sum.wav',
+    author: 'Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell)',
+    licence: `${CC0}: the repository's LICENSE is "CC0 1.0 Universal"`,
+    note: 'the kill variant 3: the same fully muted triangle, hit hard, version 1 first strike (VSCO 2: CE)',
+  },
+  vscoTriangleV1Rr2: {
+    file: 'vsco2ce/Percussion/Triangle6-HitFM_v1_rr2_Sum.wav',
+    url: 'https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Triangle6-HitFM_v1_rr2_Sum.wav',
+    title: 'VSCO 2: Community Edition, Triangle6-HitFM_v1_rr2_Sum.wav',
+    author: 'Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell)',
+    licence: `${CC0}: the repository's LICENSE is "CC0 1.0 Universal"`,
+    note: 'NOT CUT (spare): the kill family\'s fourth strike, version 1 second round-robin (VSCO 2: CE)',
+  },
+  // The drop confirm's wooden strike (the audio variants wave): a clave hit, measured against the
+  // current sparkLight (Kenney impactMetal_light_001) - processed through the recipe's own chain
+  // both sit at ~2450 Hz centroid (claves 2434 Hz, sparkLight 2451 Hz), the claves in the high
+  // band (0.72 of energy) like the metal tick (0.80), a little longer to -40 dB (155 ms against
+  // 105 ms). The brake drum measured darker and far longer (1943 Hz, -40 dB at 205 ms, mid band
+  // 0.71) and was rejected (tools/sfx/recipes.mjs hit:confirm).
+  vscoClaves: {
+    file: 'vsco2ce/Percussion/Claves1_Hit_v2_rr1_Sum.wav',
+    url: 'https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Claves1_Hit_v2_rr1_Sum.wav',
+    title: 'VSCO 2: Community Edition, Claves1_Hit_v2_rr1_Sum.wav',
+    author: 'Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell)',
+    licence: `${CC0}: the repository's LICENSE is "CC0 1.0 Universal"`,
+    note: 'the drop confirm variant 1: claves struck - a dry wooden tick at the metal ping\'s own pitch (VSCO 2: CE)',
+  },
   punchMed0: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_medium_000.ogg', 'the hit marker: a punch'),
   punchMed1: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_medium_001.ogg', 'the hit marker: a punch'),
   punchMed2: kenney('impact-sounds', 'Impact Sounds', 'impactPunch_medium_002.ogg', 'the hit marker: a punch'),
@@ -112,8 +165,13 @@ export const SOURCES = {
   woodTock: wkenney('impactWood_medium_000.ogg', 'the countdown\'s clock: a wooden knock (Kenney Impact Sounds)'),
   metalLight1: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_light_001.ogg', 'the headshot ring: a metal tick on its edge'),
   // ---- the metal family that replaced the glockenspiel (wave 14: the celesta left the game) ----
-  sparkLight: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_light_001.ogg', 'the alerts: a bright metal tick'),
   sparkMedium: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_medium_001.ogg', 'the alerts: a metal hit'),
+  // The drop confirm's darker siblings (the audio variants wave): the medium metal hits either side
+  // of sparkMedium. Through the recipe's chain they measure 1275 Hz (medium_000, -40 dB at 110 ms)
+  // and 1093 Hz (medium_002, -40 dB at 55 ms) against the current tick's 2451 Hz - the confirm
+  // falling darker as it repeats is the variation, the bright strike is variant 1 (vscoClaves).
+  metalMedium0: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_medium_000.ogg', 'the drop confirm variant 2: a medium metal hit'),
+  metalMedium2: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_medium_002.ogg', 'the drop confirm variant 3: a short medium metal hit'),
   sparkHeavy: kenney('impact-sounds', 'Impact Sounds', 'impactMetal_heavy_001.ogg', 'the alerts: a heavy metal hit'),
   pingTin: kenney('impact-sounds', 'Impact Sounds', 'impactTin_medium_001.ogg', 'the alerts: a small metal ping'),
   // ---- stingers ----
@@ -286,4 +344,25 @@ export const SOURCES = {
   windGrass: wfs(139337, 'felix.blume', 1661766, 'Wind is blowing in the grass of a patagonian plain. Wind is blowing in the trees in background. (Tierra del fuego, Argentina).', 'amb:range: wind blowing in the grass of a Patagonian plain, trees behind'),
   woodCrack: wfs(567053, 'Sheyvan', 3248005, 'Woodcrack (1)', 'impact:wood: wood cracking'),
   // ---- end rec-world ----
+  // ---- Graveyard voices and cues (tools/sfx/graveyard.mjs): each page read on the page itself
+  // (the zombie sourcing hunt, CC0-verified): the rank-1 takes that replace the synth bakes,
+  // family by family. fetch.mjs re-reads every page and stops unless it names CC0 1.0 alone.
+  zShamblerGrowl5: zfs(555417, 'tonsil5', 'Zombie Growl 5', 'zmb:shambler variant 1: a zombie growl'),
+  zShamblerGrowlEzcah: zfs(204821, 'Ezcah', 'Zombie Growl 01', 'zmb:shambler variant 2: a zombie growl'),
+  zShamblerGroan: zfs(754438, 'OwNathan', 'Zombie Groan 0', 'zmb:shambler variant 3: a zombie groan'),
+  zSprinterScreechGoose: zfs(125388, 'thegoose09', 'Monster Screech', 'zmb:sprinter variant 1: a monster screech, loudest segment cut'),
+  zSprinterScreechKhrinx: zfs(565024, 'Khrinx', 'Monster screech', 'zmb:sprinter variant 2: a monster screech, loudest segment cut'),
+  zSprinterScreechAllen: zfs(725210, 'zombieallen', 'Evil Screech', 'zmb:sprinter variant 3: an evil screech, loudest segment cut'),
+  zBloaterAlienGrowl: zfs(370165, 'eurekaliza94', 'AlienGrowl', 'zmb:bloater variant 1: an alien growl'),
+  zBloaterHunt: zfs(653581, 'InMotionAudio', 'CREAHmn_Zombie01_InMotionAudio_FREESampleSunday.wav', 'zmb:bloater variant 2: a long creature growl hunt, one segment sliced'),
+  zPhantomWhisper2: zfs(570849, 'rafaelzimrp', 'Whisper2', 'zmb:phantom variant 1: a whisper (listening-gated: intelligibility measured, see graveyard.mjs)'),
+  zPhantomWhisper5: zfs(570851, 'rafaelzimrp', 'Whisper5', 'zmb:phantom variant 2: a whisper (listening-gated: intelligibility measured, see graveyard.mjs)'),
+  zPhantomGhostWhispers: zfs(175944, 'Litruv', 'Ghost Whispers', 'NOT CUT: measured speech-like (flatness 0.155), held out of zmb:phantom pending a listen (see graveyard.mjs)'),
+  zScreamerInhalePack: zfs(737561, 'FuzzyTuesday', 'Screeching Inhale Pack', 'zmb:screamer: a screeching inhale pack, the third inhale sliced for variant 1'),
+  zScreamerMonsterScream: zfs(705784, 'Marvin_Chiriguaya', 'Monster scream', 'zmb:screamer_sonic: a monster scream'),
+  zUndertakerDeepGrowl: zfs(222523, 'uagadugu', 'Deep Monster Growl', 'zmb:undertaker: a deep monster growl over the retained synth chain ticks and sub'),
+  zWaveBellSorana: zfs(57070, 'dADDoiT', 'sorana bells', 'zmb:wave_bell variant 1: bells (variant 2 reuses shipBell)'),
+  zBossThunderStrike: zfs(840628, 'loganzsound', 'Closeup Thunder Strike 01', 'zmb:boss_thunder: a close thunder strike, cut about 2 s at the crack'),
+  zNukeBoom: zfs(251759, 'misosound', 'BOOMING PUNCHY EXPLOSION', 'zmb:nuke_blast: a booming punchy explosion under the retained synth tinnitus ring'),
+  // ---- end Graveyard voices ----
 };

@@ -20,6 +20,9 @@ export const WORLD_REFERENCE = Object.freeze({
   // The Mantis .45 machine pistol: a .45 is a big cartridge, so its far report sits between the
   // P9's thin one and the Judge's deep one.
   'distant:mantis': -21.4,
+  // The Hydra RPG launcher: variant 0 of the synthesised far report measured -19.1 LUFS
+  // momentary (tools/sfx/reference.mjs), where the Hammer-12's far report also sits.
+  'distant:hydra': -19.1,
   // The Cinder-12: the same 12 gauge as the Hammer-12, so its far report sits where the
   // pump's sits.
   'distant:cinder': -19.1,
@@ -270,6 +273,16 @@ const DISTANT = [
     [['distPistolSet', 1.2, { len: 0.8, hold: 0.03, tau: 0.16, hp: 210, rate: 0.9, eq: [['peak', 2000, 0.9, 3]] }]],
     [['dist9mm', 6.87, { len: 0.85, hold: 0.03, tau: 0.17, hp: 200, rate: 0.88, eq: [['peak', 1900, 0.9, 2]] }]],
   ], { rate: RATE.tail }),
+  // Hydra RPG launcher: the gun's own three firings (rpgLauncher, tools/sfx/sources.mjs) played
+  // slow with the top rolled off - the Mantis pattern (its first far take is its own round,
+  // slowed and darkened) - so the far report keeps the launch roar's weight low and reads as a
+  // launcher across the map, not as a shotgun. Longer and darker than the Hammer-12's far
+  // report, as the launcher is the bigger noise.
+  oneShot('distant:hydra', 'dist-hydra', [
+    [['rpgLauncher', 0.11, { len: 1.15, hold: 0.07, tau: 0.3, hp: 130, rate: 0.85, eq: [['peak', 700, 0.9, 3], ['hishelf', 3500, 0.7, -5]] }]],
+    [['rpgLauncher', 3.95, { len: 1.15, hold: 0.07, tau: 0.3, hp: 130, rate: 0.82, eq: [['peak', 700, 0.9, 3], ['hishelf', 3500, 0.7, -6]] }]],
+    [['rpgLauncher', 7.87, { len: 1.15, hold: 0.07, tau: 0.3, hp: 120, rate: 0.88, eq: [['peak', 650, 0.9, 3], ['hishelf', 3500, 0.7, -5]] }]],
+  ], { rate: RATE.tail }),
 ];
 
 // The near miss: the crack of a supersonic round is a sonic boom, the same N-wave a whip's tip makes when it
@@ -465,14 +478,17 @@ const BODY = [
   ]),
   {
     // Tinnitus: a very large tuning fork struck and left ringing (a recording), its strongest partial
-    // (2367 Hz) kept alone by a narrow band-pass and played 1.6 times as fast (3.8 kHz, where a ringing
-    // ear sits), six seconds of it, swelling in over 0.15 s and dying away.
-    id: 'tinnitus', file: 'tinnitus', group: 'world', variants: 1, channels: 1, rate: RATE.far, sources: ['tuningForks'], lufs: WORLD_REFERENCE.tinnitus, lift: -2,
+    // (2367 Hz) kept alone by a narrow band-pass and played faster (where a ringing ear sits), six
+    // seconds of it, swelling in over 0.15 s and dying away. Three variants (the audio variants
+    // wave): only the playback rate moves - 1.6x (3.8 kHz, the outgoing bake), 1.45x (3.4 kHz) and
+    // 1.75x (4.1 kHz) - so one blast never rings at exactly the pitch of the last.
+    id: 'tinnitus', file: 'tinnitus', group: 'world', variants: 3, channels: 1, rate: RATE.far, sources: ['tuningForks'], lufs: WORLD_REFERENCE.tinnitus, lift: -2,
     build(v, h) {
+      const RATE_X = [1.6, 1.45, 1.75][v];
       const x = h.mono('tuningForks');
-      let y = x.slice(h.sec(2.5), h.sec(2.5 + 6 * 1.6 + 0.1));
+      let y = x.slice(h.sec(2.5), h.sec(2.5 + 6 * RATE_X + 0.1));
       for (let i = 0; i < 3; i++) biquad(y, 'bp', 2367, 18);
-      y = h.resample(y, 1.6).slice(0, h.sec(6));
+      y = h.resample(y, RATE_X).slice(0, h.sec(6));
       h.fadeIn(y, 0.15);
       const k2 = Math.exp(-1 / (2.2 * 48000));
       let g = 1;

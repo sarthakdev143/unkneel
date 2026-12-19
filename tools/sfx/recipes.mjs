@@ -41,6 +41,10 @@ export const REFERENCE_LUFS = Object.freeze({
   // The Mantis .45 is a machine pistol: it is louder than the P9's 9 mm service pistol and
   // quieter than the Judge's .44 revolver, so it sits between the two on the ladder.
   'shot:mantis': -21.8,
+  // The Hydra RPG launcher: the loudest shot in the catalogue on the synthesised ladder
+  // (variant 0 measured -15.3 LUFS momentary, tools/sfx/reference.mjs), a step over the
+  // 12 gauges' -15.9.
+  'shot:hydra': -15.3,
   'hit:marker': -22.3, 'hit:head': -18.2, 'hit:kill': -18.5,
   'sting:match_start': -12.6, 'sting:victory': -11.7, 'sting:defeat': -10.6,
   'ui:levelup': -16.2, 'ui:hover': -33.5, 'ui:click': -28.5, 'ui:back': -31.4, 'ui:confirm': -21.6,
@@ -198,6 +202,20 @@ export const GUNS = {
     // pistols that sound like this one; it sits under the report, mixed at 0.16.
     eq: [['peak', 500, 0.9, 5], ['loshelf', 130, 0.7, 2], ['hishelf', 6000, 0.7, -3]], mech: 0.16, thump: [70, 0.04, 0.24],
   },
+  hydra: {
+    src: 'rpgLauncher', takes: [0.11, 3.95, 7.87], len: 0.75, hold: 0.09, tau: 0.22, hp: 30,
+    // The Hydra RPG: a real launcher fired three times at a medium exterior distance
+    // (freesound 249298). Measured takes: an instant clipped attack (peak +2 to +3 dBFS in the
+    // recording) into a motor roar that sustains near 0 dBFS for ~0.7 s and decays over ~1.9 s;
+    // spectral centroid ~1175 Hz, energy split low 0.30 / mid 0.49 / sub 0.07 (the Hammer-12's
+    // close take: 298 Hz, sub 0.89; the Cinder's: 1217 Hz). The cut keeps the launch and the
+    // roar's first three quarters of a second, the envelope does the rest. Darker and longer
+    // than the Hammer-12 (hold/tau past its 0.08/0.17, second only to the Longbow's roll), the
+    // weight low (180 Hz push, 100 Hz shelf) with the launch crack kept on top (5 kHz shelf) -
+    // the synthesised voice's own shape (formants 130/420/1600/4200 Hz). No mechanism layer:
+    // a one-shot launcher has no cycling action to layer.
+    eq: [['peak', 180, 0.9, 4], ['peak', 900, 1, 3], ['loshelf', 100, 0.7, 2], ['hishelf', 5000, 0.7, 2]], mech: 0, thump: [48, 0.11, 0.42],
+  },
 };
 
 /** Opus bit rates (kbps) by kind; the MP3 fallback gets `mp3`. */
@@ -331,11 +349,14 @@ export const RECIPES = [
     },
   },
   {
-    // The kill (killsound, 2026-11-30: the owner's pick, "B" of the listening clip): one recorded hit
-    // of a fully muted triangle, struck hard (VSCO 2: CE), the one sound a kill plays. Cut as the clip
-    // cut it and nothing more: from 3 ms before its onset (the first sample of either channel at a
-    // quarter of the loudest), 250 ms long, a 2 ms fade in, an 80 ms raised-cosine fade out; stereo as
-    // recorded (its two microphones barely correlate: a mono sum would not be the sound picked).
+    // The kill (killsound, 2026-11-30: the owner's pick, "B" of the listening clip): a recorded hit
+    // of a fully muted triangle, struck hard (VSCO 2: CE) - now three strikes of the same triangle
+    // (the audio variants wave: v2_rr1, v2_rr2, v1_rr1; raw centroids 9667/10180/9491 Hz, peaks
+    // -19.1/-22.8/-29.0 dBFS, tools/sfx/sources.mjs), so back-to-back kills do not repeat one
+    // waveform. Cut as the clip cut it and nothing more: from 3 ms before its onset (the first
+    // sample of either channel at a quarter of the loudest), 250 ms long, a 2 ms fade in, an
+    // 80 ms raised-cosine fade out; stereo as recorded (its two microphones barely correlate: a
+    // mono sum would not be the sound picked).
     // Its level is the clip's (`lift`): in the engine, at the default volumes, its loudness sat 11 dB
     // under the hit marker it lands on, and the kill confirm was the quietest sound in the game. The
     // triangle's own crest (24 dB) is what caps it: it cannot carry more than about -21 LUFS under
@@ -344,9 +365,9 @@ export const RECIPES = [
     // between 4 and 20 kHz, which the stereo rates code loosely (Opus 96: correlation 0.94 with the
     // cut; MP3 128 drops all of 16-20 kHz, 2 dB of it): Opus 160 and MP3 256 keep every band within
     // 0.2 dB (correlation 0.99).
-    id: 'hit:kill', file: 'hit-kill', variants: 1, channels: 2, rate: { webm: 160, mp3: 256 }, sources: ['vscoTriangle'], lift: -5.0,
+    id: 'hit:kill', file: 'hit-kill', variants: 3, channels: 2, rate: { webm: 160, mp3: 256 }, sources: ['vscoTriangle', 'vscoTriangleRr2', 'vscoTriangleV1'], lift: -5.0,
     build(v, h) {
-      const [l, r] = h.stereo('vscoTriangle');
+      const [l, r] = h.stereo(['vscoTriangle', 'vscoTriangleRr2', 'vscoTriangleV1'][v]);
       let pk = 0;
       for (let i = 0; i < l.length; i++) pk = Math.max(pk, Math.abs(l[i]), Math.abs(r[i]));
       let on = 0;
@@ -367,12 +388,19 @@ export const RECIPES = [
     },
   },
   {
-    // The RISE drop confirm: a small metal ping. It used to be the glockenspiel's F6 tone, and
+    // The RISE drop confirm: a small bright tick. It used to be the glockenspiel's F6 tone, and
     // with the rest of the celesta that tone left the game (wave 14): a bell reads as a shrine, a
-    // metal ping reads as this game. Its level stays where it was.
-    id: 'hit:confirm', file: 'hit-confirm', variants: 1, channels: 1, rate: RATE.mono, sources: ['sparkLight'], ref: 'hit:kill', lift: -5, recordedOnly: true,
+    // metal ping reads as this game. Its level stays where it was. Three takes now (the audio
+    // variants wave), measured through this recipe's own chain against the outgoing sparkLight
+    // (2451 Hz centroid, -40 dB at 105 ms): the claves (2434 Hz, 155 ms, high band 0.72) matches
+    // its pitch in wood, and the two medium Kenney hits (1275 Hz/110 ms, 1093 Hz/55 ms) darken it.
+    // The brake drum was measured and rejected: 1943 Hz, -40 dB at 205 ms, mid band 0.71 - a clang
+    // that rings past the confirm's job. The outgoing tick's file (impactMetal_light_001) leaves
+    // this seat only: it stays in the game as metalLight1, the headshot's edge, so its sparkLight
+    // alias is struck from sources.mjs with this change.
+    id: 'hit:confirm', file: 'hit-confirm', variants: 3, channels: 1, rate: RATE.mono, sources: ['vscoClaves', 'metalMedium0', 'metalMedium2'], ref: 'hit:kill', lift: -5, recordedOnly: true,
     build(v, h) {
-      const x = h.mono('sparkLight');
+      const x = h.mono(['vscoClaves', 'metalMedium0', 'metalMedium2'][v]);
       const on = h.onset(x, 0, 0.2);
       const y = h.fadeOut(h.envelope(h.take(x, on, 1, 0.45), { pre: 0.001, hold: 0.02, tau: 0.1 }), 0.08);
       hp1(y, 500);
@@ -516,11 +544,19 @@ export const RECIPES = [
   // ---- match flow stingers (stereo) ----
   {
     // Match start: a short rise into a hard hit with low brass under it. Tense, about two seconds.
-    id: 'sting:match_start', file: 'sting-start', variants: 1, channels: 2, rate: RATE.stereo, sources: ['riser', 'hardHit', 'braam'], lift: 1.5, ceiling: 0.84,
+    // Three bakes of the same recordings (the audio variants wave): the hit lands a little earlier
+    // or later, the brass/riser balance and the sub note move (49/52/46 Hz) - the same gesture,
+    // never quite the same attack. Variant 0 is the outgoing bake unchanged.
+    id: 'sting:match_start', file: 'sting-start', variants: 3, channels: 2, rate: RATE.stereo, sources: ['riser', 'hardHit', 'braam'], lift: 1.5, ceiling: 0.84,
     build(v, h) {
+      const P = [
+        { hitAt: 0.55, riser: 0.55, brass: 0.5, subHz: 49, sub: 0.12 },
+        { hitAt: 0.62, riser: 0.48, brass: 0.58, subHz: 52, sub: 0.14 },
+        { hitAt: 0.47, riser: 0.62, brass: 0.43, subHz: 46, sub: 0.1 },
+      ][v];
       const rise = h.stereo('riser');
       const peakAt = h.loudestAt(rise[0], 8, 11);
-      const hitAt = 0.55;
+      const hitAt = P.hitAt;
       const rs = rise.map((c) => {
         const y = c.slice(peakAt - h.sec(hitAt), peakAt + h.sec(0.05));
         h.fadeIn(y, 0.25);
@@ -542,10 +578,10 @@ export const RECIPES = [
       });
       const out = [0, 1].map((ch) => {
         let y = new Float32Array(h.sec(2.4));
-        y = h.mix(y, rs[ch], 0.55, 0);
+        y = h.mix(y, rs[ch], P.riser, 0);
         y = h.mix(y, hit[ch], 1, hitAt);
-        y = h.mix(y, brass[ch], 0.5, hitAt);
-        y = h.mix(y, sub(h.sec(1.2), 49, 0.3), 0.12, hitAt);
+        y = h.mix(y, brass[ch], P.brass, hitAt);
+        y = h.mix(y, sub(h.sec(1.2), P.subHz, 0.3), P.sub, hitAt);
         return y;
       });
       return out.map((c) => h.endOnZero(c));
@@ -553,9 +589,16 @@ export const RECIPES = [
   },
   {
     // Victory: a cymbal-and-bass hit, a rising D major arpeggio on the bells and a warm D major chord
-    // that swells under it. About three seconds; no fanfare.
-    id: 'sting:victory', file: 'sting-victory', variants: 1, channels: 2, rate: RATE.stereo, sources: ['dramaticHit', 'riser', 'sparkHeavy'], lift: 1.5, ceiling: 0.84,
+    // that swells under it. About three seconds; no fanfare. Three bakes (the audio variants wave):
+    // the pad voicing re-voices the same D major chord, the swell starts a little sooner or later
+    // and the metal hit lands at a different height. Variant 0 is the outgoing bake unchanged.
+    id: 'sting:victory', file: 'sting-victory', variants: 3, channels: 2, rate: RATE.stereo, sources: ['dramaticHit', 'riser', 'sparkHeavy'], lift: 1.5, ceiling: 0.84,
     build(v, h) {
+      const P = [
+        { pad: [50, 62, 66, 69, 74], padAt: 0.12, swellIn: 1.3, swell: 0.4, sparkAt: 1.75, spark: 0.45 },
+        { pad: [38, 50, 62, 69, 74], padAt: 0.2, swellIn: 1.15, swell: 0.45, sparkAt: 1.6, spark: 0.38 },
+        { pad: [50, 57, 62, 66, 69], padAt: 0.05, swellIn: 1.45, swell: 0.35, sparkAt: 1.9, spark: 0.52 },
+      ][v];
       const hit = h.mono('dramaticHit');
       const on = h.onset(hit, 0, 0.2);
       const hy = h.fadeOut(h.envelope(h.take(hit, on, 1, 3.2), { pre: 0.001, hold: 0.4, tau: 0.8 }), 0.3);
@@ -567,39 +610,47 @@ export const RECIPES = [
       // rises out of the hit and one metal hit at its top: the moment has weight, not a chime.
       const swell = h.stereo('riser');
       const peakAt = h.loudestAt(swell[0], 8, 11);
-      x = h.mix(x, swell[0].slice(Math.max(0, peakAt - h.sec(1.3)), peakAt + h.sec(0.02)), 0.4, 0.5);
-      x = h.mix(x, swell[1].slice(Math.max(0, peakAt - h.sec(1.3)), peakAt + h.sec(0.02)), 0.4, 0.52);
+      x = h.mix(x, swell[0].slice(Math.max(0, peakAt - h.sec(P.swellIn)), peakAt + h.sec(0.02)), P.swell, 0.5);
+      x = h.mix(x, swell[1].slice(Math.max(0, peakAt - h.sec(P.swellIn)), peakAt + h.sec(0.02)), P.swell, 0.52);
       const spark = h.mono('sparkHeavy');
       const sOn = h.onset(spark, 0, 0.2);
-      x = h.mix(x, h.fadeOut(h.envelope(h.take(spark, sOn, 1, 1.1), { pre: 0.001, hold: 0.05, tau: 0.22 }), 0.2), 0.45, 1.75);
-      for (const m of [50, 62, 66, 69, 74]) x = h.mix(x, pad(h.sec(3.4), midi(m), 0.35, 1.1, 0.7, 48000, { bright: 0.7 }), m === 50 ? 0.06 : 0.1, 0.12);
+      x = h.mix(x, h.fadeOut(h.envelope(h.take(spark, sOn, 1, 1.1), { pre: 0.001, hold: 0.05, tau: 0.22 }), 0.2), P.spark, P.sparkAt);
+      P.pad.forEach((m, i) => { x = h.mix(x, pad(h.sec(3.4), midi(m), 0.35, 1.1, 0.7, 48000, { bright: 0.7 }), i === 0 ? 0.06 : 0.1, P.padAt); });
       hp1(x, 30);
       return room(h, x, 0.28, 1.4, 5).map((c) => h.endOnZero(h.fadeOut(c, 0.3)));
     },
   },
   {
     // Defeat: a low impact, the low brass a minor third down, a D minor chord and a falling third on the
-    // bells, quiet. Darker and slower than the victory; never a joke.
-    id: 'sting:defeat', file: 'sting-defeat', variants: 1, channels: 2, rate: RATE.stereo, sources: ['lowImpact', 'braam', 'sparkHeavy'], lift: 1.5, ceiling: 0.84,
+    // bells, quiet. Darker and slower than the victory; never a joke. Three bakes (the audio
+    // variants wave): the D minor pad re-voices (the root drops an octave, the fifth moves), the
+    // brass is resampled a step faster or slower and the closing metal hit moves. Variant 0 is
+    // the outgoing bake unchanged.
+    id: 'sting:defeat', file: 'sting-defeat', variants: 3, channels: 2, rate: RATE.stereo, sources: ['lowImpact', 'braam', 'sparkHeavy'], lift: 1.5, ceiling: 0.84,
     build(v, h) {
+      const P = [
+        { pad: [50, 62, 65, 69], padAt: 0.25, brassRate: 0.84, brass: 0.55, sparkAt: 1.05, spark: 0.3 },
+        { pad: [38, 50, 57, 62, 65], padAt: 0.32, brassRate: 0.8, brass: 0.6, sparkAt: 1.18, spark: 0.26 },
+        { pad: [50, 57, 62, 65, 69], padAt: 0.18, brassRate: 0.89, brass: 0.5, sparkAt: 0.92, spark: 0.34 },
+      ][v];
       const imp = h.mono('lowImpact');
       const on = h.onset(imp, 0, 0.2);
       const iy = h.fadeOut(h.envelope(h.take(imp, on, 1, 3.4), { pre: 0.001, hold: 0.3, tau: 0.9 }), 0.3);
       biquad(iy, 'loshelf', 100, 0.7, -9);
       biquad(iy, 'peak', 300, 0.8, 6);
-      const br = h.resample(h.mono('braam').slice(0, h.sec(3.1)), 0.84);
+      const br = h.resample(h.mono('braam').slice(0, h.sec(3.1)), P.brassRate);
       h.fadeOut(h.envelope(br, { pre: 0.001, hold: 0.6, tau: 0.9 }), 0.3);
       biquad(br, 'peak', 480, 0.8, 9);
       biquad(br, 'loshelf', 110, 0.7, -6);
       let x = new Float32Array(h.sec(3.8));
       x = h.mix(x, iy, 0.7, 0);
-      x = h.mix(x, br, 0.55, 0.02);
-      for (const m of [50, 62, 65, 69]) x = h.mix(x, pad(h.sec(3.6), midi(m), 0.6, 1.0, 0.8, 48000, { bright: 0.55 }), m === 50 ? 0.06 : 0.12, 0.25);
+      x = h.mix(x, br, P.brass, 0.02);
+      P.pad.forEach((m, i) => { x = h.mix(x, pad(h.sec(3.6), midi(m), 0.6, 1.0, 0.8, 48000, { bright: 0.55 }), i === 0 ? 0.06 : 0.12, P.padAt); });
       // The celesta's falling third is gone (wave 14). In its place one heavy metal hit at the end:
       // the news lands and stops.
       const spark = h.mono('sparkHeavy');
       const sOn = h.onset(spark, 0, 0.2);
-      x = h.mix(x, h.fadeOut(h.envelope(h.take(spark, sOn, 1, 1.4), { pre: 0.001, hold: 0.04, tau: 0.3 }), 0.25), 0.3, 1.05);
+      x = h.mix(x, h.fadeOut(h.envelope(h.take(spark, sOn, 1, 1.4), { pre: 0.001, hold: 0.04, tau: 0.3 }), 0.25), P.spark, P.sparkAt);
       lp1(x, 6000);
       hp1(x, 28);
       return room(h, x, 0.3, 1.5, 7).map((c) => h.endOnZero(h.fadeOut(c, 0.35)));
@@ -609,10 +660,22 @@ export const RECIPES = [
   {
     // Level up: three metal hits that rise in weight, quick and bright. The F major arpeggio of
     // bells is gone (wave 14: the celesta left the game); the lift is said in the game's own voice.
-    id: 'ui:levelup', file: 'ui-levelup', variants: 1, channels: 2, rate: RATE.stereo, sources: ['pingTin', 'sparkMedium', 'sparkHeavy'], lift: 0,
+    // Three bakes from the same three recordings (the audio variants wave, zero-fetch: the fetch
+    // candidates - qubodup's pings, freesound 442943, and the LilMati pings - were not fetched
+    // this wave, so nothing measured favours them over reordering the trio already in the pack
+    // (pingTin 457 Hz centroid, sub 0.37; sparkHeavy 350 Hz, sub 0.68 - the low weight is already
+    // in the family). Variant 0 is the
+    // outgoing bake: rise in weight. Variant 1 puts the tin ping in the middle; variant 2 leads
+    // with the heavy hit and lets the ping ring last.
+    id: 'ui:levelup', file: 'ui-levelup', variants: 3, channels: 2, rate: RATE.stereo, sources: ['pingTin', 'sparkMedium', 'sparkHeavy'], lift: 0,
     build(v, h) {
+      const hits = [
+        [['pingTin', 0, 0.26], ['sparkMedium', 0.075, 0.3], ['sparkHeavy', 0.16, 0.34]],
+        [['sparkMedium', 0, 0.3], ['pingTin', 0.07, 0.22], ['sparkHeavy', 0.15, 0.38]],
+        [['sparkHeavy', 0, 0.3], ['sparkMedium', 0.08, 0.34], ['pingTin', 0.17, 0.24]],
+      ][v];
       let x = new Float32Array(h.sec(1.4));
-      for (const [key, at, gain] of [['pingTin', 0, 0.26], ['sparkMedium', 0.075, 0.3], ['sparkHeavy', 0.16, 0.34]]) {
+      for (const [key, at, gain] of hits) {
         const s = h.mono(key);
         const on = h.onset(s, 0, 0.2);
         x = h.mix(x, h.fadeOut(h.envelope(h.take(s, on, 1, 0.9), { pre: 0.001, hold: 0.02, tau: 0.16 }), 0.12), gain, at);
