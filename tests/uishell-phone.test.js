@@ -280,6 +280,38 @@ test('phone: the squad copy-link button under the grid is a thumb target (>= 44 
   assert.match(hit[2], /min-height:\s*44px/, 'the squad line is at least 44 px tall on touch');
 });
 
+test('phone: the lobby host remove (×) is a thumb target (>= 44 px) on coarse pointers; desktop keeps 16 u', () => {
+  const m = block(css('mobile.css'), '@media (pointer: coarse)');
+  const hit = [...m.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .find(([, sel]) => sel.split(',').some((part) => part.trim() === '.sh-roster__kick'));
+  assert.ok(hit, 'a coarse-pointer rule for .sh-roster__kick');
+  assert.match(hit[2], /min-height:\s*44px/, 'the remove is at least 44 px tall on touch');
+  assert.match(hit[2], /min-width:\s*44px/, 'and 44 px wide on touch');
+  // Desktop density unchanged: the drawn button stays 16 u and carries no floor of its own.
+  const base = css('lobbyRoster.css').match(/(?:^|\n)\.sh-roster__kick\s*\{([^}]*)\}/);
+  assert.ok(base, 'the roster remove rule');
+  assert.match(base[1], /width:\s*calc\(16 \* var\(--u\)\)/);
+  assert.match(base[1], /height:\s*calc\(16 \* var\(--u\)\)/);
+  assert.doesNotMatch(base[1], /min-width|min-height/);
+});
+
+// Every other button the roster mounts is undersized too at --sh-k 1 (join: the 12 px label line
+// plus its hairline, ~15 px; invite: 10 u of padding over the label line plus its dashed rule, ~35 px).
+// They share the coarse-pointer floor with the remove; desktop keeps the quiet head and row heights.
+test('phone: the roster Join and Invite buttons are thumb targets (>= 44 px) on coarse pointers', () => {
+  const m = block(css('mobile.css'), '@media (pointer: coarse)');
+  for (const sel of ['.sh-roster__join', '.sh-roster__invite']) {
+    const hit = [...m.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .find(([, s]) => s.split(',').some((part) => part.trim() === sel));
+    assert.ok(hit, `a coarse-pointer rule for ${sel}`);
+    assert.match(hit[2], /min-height:\s*44px/, `${sel} is at least 44 px tall on touch`);
+    assert.match(hit[2], /min-width:\s*44px/, `${sel} is 44 px wide on touch`);
+  }
+  const base = css('lobbyRoster.css');
+  assert.doesNotMatch(base.match(/(?:^|\n)\.sh-roster__join\s*\{([^}]*)\}/)[1], /min-width|min-height/, 'desktop Join keeps its natural height');
+  assert.doesNotMatch(base.match(/(?:^|\n)\.sh-roster__invite\s*\{([^}]*)\}/)[1], /min-height/, 'desktop Invite keeps its natural height');
+});
+
 test('touch floors: the squad line and the dialog close button are >= 44 px when touch drives the shell, desktop unchanged', () => {
   const menu = css('menu.css');
   const components = readFileSync(new URL('../client/src/ui/styles/components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');

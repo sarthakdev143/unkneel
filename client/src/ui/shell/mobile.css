@@ -10,7 +10,10 @@
   }
   .bl-btn,
   .hud-death__loadout,
-  .sh-home__squad {
+  .sh-home__squad,
+  .sh-roster__kick,
+  .sh-roster__join,
+  .sh-roster__invite {
     min-height: 44px;
     min-width: 44px;
   }
