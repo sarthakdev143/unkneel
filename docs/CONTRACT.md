@@ -2156,10 +2156,10 @@ endpoint with the account left out (`/accounts/…/…`).
   at any refresh rate, and keeps sending through a stall of the link (the tunnel, the host's Wi-Fi)
   or of the server's own loop; when the stall ends everything it sent meanwhile reaches the limit at
   the same moment (3 s of stall: about 180 messages). It gives a silent socket up itself after at
-  most 10 s (9.2) and a hidden tab sends at most 10 a second through the server's 30 s ping grace,
-  so 12 s of input covers every burst a live socket can deliver, and an honest player is not
-  refused (only a link that holds the client's frames for over 12 s while the server's still reach
-  it, so the client does not give up, would outgrow it). The sustained rate is twice the client's, so the bucket is full in play and refills
+  most 10 s (9.2) and a hidden tab sends at most 10 a second through the server's ping grace (60 s
+  worst case while loading, 30 s in a room), so 12 s of input covers every burst a live socket can
+  deliver, and an honest player is not refused (only a link that holds the client's frames for over
+  12 s while the server's still reach it, so the client does not give up, would outgrow it). The sustained rate is twice the client's, so the bucket is full in play and refills
   after a burst while play goes on. A flood is still cut: past the burst at once, or after
   `burst / (r − 120)` s at a sustained `r` above 120 a second (240/s: 6 s); a long silence buys no
   bigger burst. A burst costs only the decoding of its frames: its simulation is bounded by the cmd

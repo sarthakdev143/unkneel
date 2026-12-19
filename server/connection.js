@@ -50,9 +50,10 @@ export const VOICE_LIMIT = Object.freeze([100, 1000]);
  * link stalls (a tunnel, the host's Wi-Fi) or the server's own loop does, it keeps sending, and
  * everything it sent meanwhile reaches the server at the same moment. It gives a silent socket up
  * itself after at most 10 s (its 9 s silence timeout, counted from its first unanswered 1 s ping),
- * and a hidden tab sends at most ten a second for the server's 30 s ping grace, so 12 s of input
- * covers every burst a live socket can still deliver (short of a link that holds only the client's
- * frames for over 12 s while the server's keep reaching it).
+ * and a hidden tab sends at most ten a second for the server's ping grace (60 s worst case while
+ * loading, 30 s in a room), so 12 s of input covers every burst a live socket can still deliver
+ * (short of a link that holds only the client's frames for over 12 s while the server's keep
+ * reaching it).
  */
 const INPUT_BURST_SECONDS = 12;
 /**
