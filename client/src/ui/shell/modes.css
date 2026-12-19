@@ -185,9 +185,11 @@
   letter-spacing: var(--bl-track-item);
 }
 
-/* A phone: the plates stack, and the foot follows them. */
+/* A phone: the plates stack, and the foot follows them. The five-plate grid needs the :has selector
+   here too: at 0-3-0 it would otherwise outrank this block's plain .sh-mode__grid (0-1-0). */
 @media (max-width: 700px) {
-  .sh-mode__grid {
+  .sh-mode__grid,
+  .sh-mode__grid:has(> .sh-mode__card:nth-child(5)) {
     grid-template-columns: minmax(0, 1fr);
   }
   .sh-mode__card {

@@ -8,6 +8,7 @@ import { MODE_IDS, MODE_NAMES, MODE_TEAM_SIZE, DEFAULT_SCORE_LIMIT, DEFAULT_DEMO
 import { HOME_MODES, DEFAULT_HOME_MODE } from '../client/src/core/homeMode.js';
 import { modeTagline, modeFacts } from '../client/src/ui/shell/model.js';
 import { installDom, textOf } from './support/v3dom.js';
+import { readFileSync } from 'node:fs';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const mod = canStubCss ? await import('../client/src/ui/shell/index.js') : null;
@@ -190,4 +191,23 @@ test('the picker offers every mode the wire has, and only those (one list, one o
   assert.deepEqual([...HOME_MODES].sort(), [...MODE_IDS].sort(), 'HOME_MODES is the wire set, Graveyard included');
   assert.equal(new Set(HOME_MODES).size, HOME_MODES.length, 'no mode twice');
   assert.ok(HOME_MODES.includes(DEFAULT_HOME_MODE), 'the default mode is one of them');
+});
+
+test('the phone block stacks five plates too: its one-column rule carries the :has selector', () => {
+  // The desktop five-plate rule (.sh-mode__grid:has(> .sh-mode__card:nth-child(5)), 0-3-0) outranks a
+  // plain .sh-mode__grid (0-1-0) inside the ≤700px block, so without the :has selector there the phone
+  // layout stays three a row. The fake DOM above cannot cascade, so the rule itself is pinned here.
+  const text = readFileSync(new URL('../client/src/ui/shell/modes.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const at = text.indexOf('@media (max-width: 700px)');
+  assert.ok(at >= 0, 'a phone block in modes.css');
+  let depth = 0;
+  let end = -1;
+  for (let i = text.indexOf('{', at); i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}' && --depth === 0) { end = i; break; }
+  }
+  assert.ok(end > at, 'the phone block closes');
+  const block = text.slice(at, end);
+  assert.match(block, /\.sh-mode__grid:has\(> \.sh-mode__card:nth-child\(5\)\)[^}]*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/, 'the one-column rule matches five plates at phone width');
+  assert.ok(at > text.indexOf(':has(> .sh-mode__card:nth-child(5))'), 'the phone block follows the desktop :has rule, so the equal-specificity tie breaks to stacking');
 });
