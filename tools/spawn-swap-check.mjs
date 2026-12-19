@@ -212,6 +212,7 @@ try {
    * and the spawn would otherwise land inside one frame with the player never shown dead.
    */
   async function dieAndRespawn({ hold = false } = {}) {
+    await keepAlive();
     const s = human.state;
     s.spawnProt = 0;
     const by = all().find((p) => p.brain);
@@ -295,6 +296,26 @@ try {
     }
     await sleep(waitMs(LOCK_SETTLE_MS) + 50);
     return s.locked && s.mode === 'game';
+  }
+  let keepFlip = 1;
+  /**
+   * Meaningful input against the idle kick (server/matchFlow.js findIdle, 120 s without a buttons change or a
+   * look of at least IDLE_MOVE_RAD from the anchor, server/matchPlayers.js idleLooked): this tool otherwise
+   * never moves, so the long software sections outlast the kick and the client is removed to Home mid-run —
+   * CI 50483513261 died exactly there (the runout respawn wait timed out on a player already gone; the death
+   * wait before it passed in 2 ms on the reset view). Turn 60 counts (~0.13 rad at sensitivity 1) one way for
+   * one rendered frame — the frame whose cmd resets the clock — then back; alternate the way each call.
+   */
+  async function keepAlive() {
+    const turn = (counts) => (headlessOverride
+      ? page.evaluate((dx) => { window.__hl.ov.dx += dx; }, counts).catch(() => {})
+      : page.mouse.move(VIEW.width / 2 + counts, VIEW.height / 2).catch(() => {}));
+    const n0 = await page.evaluate(() => window.__unkneel.ctx.debug.frame.frame).catch(() => 0);
+    await turn(60 * keepFlip);
+    keepFlip = -keepFlip;
+    await waitPage((n) => window.__unkneel.ctx.debug.frame.frame > n, waitMs(3000), n0).catch(() => {});
+    if (headlessOverride) await page.evaluate(() => { window.__hl.ov.dx = 0; }).catch(() => {});
+    else await page.mouse.move(VIEW.width / 2, VIEW.height / 2).catch(() => {});
   }
   /** Server ms left of the spawn swap window (the authoritative clock, server/matchPlayers.js). */
   const swapLeftMs = () => (human.swapUntil > 0 ? Math.max(0, Math.ceil(human.swapUntil - match.time)) : 0);
@@ -597,6 +618,7 @@ try {
   check('the first shot closes the window: no prompt', human.shots > shotsBefore && st.swap === 0 && st.chip === '' && human.swapUntil === 0, {
     shots: human.shots, shotsBefore, swap: st.swap, chip: st.chip, mode: st.mode, frameMs, drawClear, extended,
   });
+  await keepAlive();
   // A screenshot costs seconds at a software renderer's frame rate: taken after the window is closed, not inside it.
   await shot('swap-1-prompt');
   await key('KeyL');
