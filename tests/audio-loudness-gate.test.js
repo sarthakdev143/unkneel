@@ -3,7 +3,10 @@
 // writes what it measured per take. The foley (audio-foley) and the alert layer (audio-alert-palette) pin
 // their own families against their own references; this file covers every measured family: each take
 // against its target, each target against its recipe's reference, and each family's targets against the
-// family's median. Windows below are stated from the data of 2026-12-17 (157 sounds, 420 takes).
+// family's median — plus the bank-wide ceilings of CONTRACT 9.11: every take built to peak at -1 dBFS or
+// lower, and its lossy copy decoding under -0.3 dBFS (the family tests pin the decoded half for their own
+// families; this file pins both halves over the whole measured bank). Windows below are stated from the
+// data of 2026-12-17 (157 sounds, 420 takes).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -76,6 +79,26 @@ test('loudness: measured.json measures catalogue sounds, a target and one or mor
   const unmeasured = CATALOGUE.map((e) => e.id).filter((id) => !(id in MEASURED));
   t.diagnostic(`${IDS.length} sounds / ${takes} takes measured of ${CATALOGUE.length} catalogue ids`);
   t.diagnostic(`${unmeasured.length} catalogue ids unmeasured (the gate covers the measured set): ${unmeasured.join(', ')}`);
+});
+
+test('loudness: no measured take peaks over -1 dBFS, and no lossy copy decodes over -0.3 dBFS', (t) => {
+  // CONTRACT 9.11: every recorded file is built to peak at -1 dBFS or lower; measured 2026-12-19 the
+  // bank's hottest take peaks at exactly -1.0 and its hottest decoded copy at -0.31. The 0.05 on the peak
+  // is measured.json's rounding, as on the targets below. A take over either ceiling is a mis-mastered
+  // file (or a stale measurement: audio-samples pins the files' bytes, so this fails fresh either way).
+  const offenders = [];
+  let peakMax = -Infinity;
+  let decodedMax = -Infinity;
+  for (const id of IDS) {
+    for (const [i, v] of MEASURED[id].variants.entries()) {
+      peakMax = Math.max(peakMax, v.peakDb);
+      decodedMax = Math.max(decodedMax, v.decodedDb);
+      if (v.peakDb > -1 + 0.05) offenders.push(`${id} v${i}: peaks at ${v.peakDb} dBFS (ceiling -1)`);
+      if (v.decodedDb > -0.3) offenders.push(`${id} v${i}: decodes to ${v.decodedDb} dBFS (ceiling -0.3)`);
+    }
+  }
+  t.diagnostic(`bank hottest take peaks at ${peakMax} dBFS; hottest decoded copy ${decodedMax} dBFS`);
+  assert.deepEqual(offenders, [], `${offenders.length} take(s) over a peak ceiling:\n${offenders.slice(0, 8).join('\n')}`);
 });
 
 test('loudness: every measured take sits within its target\'s window for its family', (t) => {
