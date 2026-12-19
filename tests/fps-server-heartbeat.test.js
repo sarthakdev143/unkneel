@@ -114,7 +114,8 @@ test('a peer that keeps talking is never reaped, and its frames still reach the 
     room.sweep(t);
     assert.equal(conn.closed, false, `alive after ${i + 1} answered frames`);
   }
-  assert.ok(ws.sent.length >= 20, 'every ping was answered');
+  const pongs = sent(ws).filter((m) => m && m.t === S2C.PONG);
+  assert.equal(pongs.length, 20, 'every ping was answered with a pong');
 });
 
 test('a socket that never says hello still closes at HELLO_TIMEOUT_MS, with the policy code', () => {
@@ -164,8 +165,10 @@ test('Tier 5.7: the budget and the ping machinery come from shared/constants, ne
   for (const name of ['WS_PING_INTERVAL_MS', 'WS_PING_MISSES', 'HELLO_TIMEOUT_MS']) {
     assert.doesNotMatch(room, new RegExp(`const ${name} =`), `GameRoom must not redefine ${name}`);
   }
-  assert.match(room, /WS_PING_INTERVAL_MS,\s*WS_PING_MISSES,?[\s\S]{0,200}from '\.\.\/\.\.\/shared\/constants\.js'/,
-    'the sweep interval and the miss budget are imported from the shared module');
+  assert.match(room, /import\s*\{[^}]*\bWS_PING_INTERVAL_MS,\s*WS_PING_MISSES\b[^}]*\}\s*from\s*'\.\.\/\.\.\/shared\/constants\.js'/,
+    'the sweep interval and the miss budget are imported together from the shared module');
+  assert.match(room, /import\s*\{[^}]*\bHELLO_TIMEOUT_MS\b[^}]*\}\s*from\s*'\.\.\/\.\.\/server\/gatewayConstants\.js'/,
+    'the hello timeout is imported from the gateway constants');
   // The trap this pins: Connection.heartbeat counts a miss when it cannot ping,
   // so calling it on this transport would drop every live socket after 5 x 2 s.
   assert.doesNotMatch(room, /\.heartbeat\(/, 'no heartbeat() on a transport with no ping frame');
