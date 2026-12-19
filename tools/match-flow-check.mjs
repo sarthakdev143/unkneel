@@ -8,10 +8,11 @@
 // lobby; the host's START takes only the players who are back; the other's BACK TO ROOM then joins
 // the running match. Exits 1 on any failure.
 // --slow N (software WebGL only, UNKNEEL_GL=swiftshader): times the waits on what the page shows -
-// boot, state changes, actionability, the settle before a shot - since a software frame can be
-// seconds and a read lands a frame late (ci.yml: --slow 3). Waits on the room's own objects (the
-// server is this process) and the deliberate dwells (the --wait span, the "nothing moved" windows)
-// are wall-clock: unscaled.
+// boot, state changes, actionability - since a software frame can be seconds and a read lands a
+// frame late (ci.yml: --slow 3). Waits on the room's own objects (the server is this process), the
+// deliberate dwells (the --wait span, the "nothing moved" windows) and the postmatch settles before
+// a shot/click are wall-clock: unscaled (the Debrief DOM mounts synchronously with the state change
+// and its entrance is a 420 ms CSS transition, so a raw dwell cannot outrun it).
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
