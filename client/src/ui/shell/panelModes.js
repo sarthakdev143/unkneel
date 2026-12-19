@@ -107,15 +107,25 @@ export function createModesPanel(ctx, shell) {
     ctx.events.emit(EV.UI_QUICK_PLAY, { name, mode });
   }
 
-  // The arrows walk the plates: the focus moves and the choice follows it (the radio pattern). The
-  // grid is two a row, so left and right are one plate and up and down are a row.
+  // The arrows walk the plates: the focus moves and the choice follows it (the radio pattern). Left
+  // and right are one plate, and up and down step a visual row.
+  // Measured from the laid-out plates, not copied breakpoints: the DOM cannot drift from modes.css.
+  /** Plates to a row as laid out; the fallback (nothing laid out yet) mirrors the desktop count. */
+  function rowLength() {
+    const els = modes.map((id) => cards.get(id));
+    if (typeof els[0]?.offsetTop !== 'number') return modes.length >= 5 ? 3 : 2;
+    for (let c = 1; c < els.length; c++) if (els[c].offsetTop !== els[0].offsetTop) return c;
+    return Math.max(1, els.length);
+  }
+
   view.box.addEventListener('keydown', (e) => {
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
     const at = modes.findIndex((id) => cards.get(id) === e.target);
     if (at < 0) return;
     e.preventDefault();
     e.stopPropagation();
-    const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' ? -2 : 2;
+    const row = rowLength();
+    const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' ? -row : row;
     const next = modes[(at + step + modes.length * 2) % modes.length];
     focusEl(cards.get(next));
     choose(next);

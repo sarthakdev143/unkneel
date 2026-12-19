@@ -137,10 +137,13 @@ test('the mode is remembered: PLAY\'s corner follows the choice, and the next Ho
   }
 });
 
-test('the keys walk the cards: the grid is two a row, so right is one plate and down is a row', opts, async () => {
+test('the keys walk the cards: left and right are one plate, up and down step the laid-out row', opts, async () => {
   await withShell(async ({ shell, shellLayer, sent, dom }) => {
     await openPicker(shell);
     const list = cards(shellLayer);
+    /** Lay the plates out `cols` to a row, as the CSS grid does (the fake DOM has no layout of its own). */
+    const layOut = (cols) => list.forEach((c, i) => { c.offsetTop = Math.floor(i / cols) * 100; });
+    layOut(3); // five plates on a desktop: three a row (modes.css, the :has nth-child(5) rule)
     list[0].focus();
     dom.press('ArrowRight');
     assert.equal(dom.doc.activeElement, list[1], 'Right: the plate beside it');
@@ -149,14 +152,26 @@ test('the keys walk the cards: the grid is two a row, so right is one plate and 
     assert.equal(dom.doc.activeElement, list[0], 'Left: the plate before it');
     assert.ok(list[0].classList.contains('is-sel'), 'the choice came back');
     dom.press('ArrowDown');
-    assert.equal(dom.doc.activeElement, list[2], 'Down: the plate a row down');
-    assert.ok(list[2].classList.contains('is-sel'), 'and the choice followed it');
+    assert.equal(dom.doc.activeElement, list[3], 'Down: the plate below it in a three-column layout (a hardcoded step of two landed on the top-right plate)');
+    assert.ok(list[3].classList.contains('is-sel'), 'and the choice followed it');
     dom.press('ArrowUp');
     assert.equal(dom.doc.activeElement, list[0], 'Up: the row above');
     dom.press('ArrowRight');
     dom.press('ArrowRight');
-    assert.equal(dom.doc.activeElement, list[2], 'Right from the last of a row wraps to the first of the next');
+    assert.equal(dom.doc.activeElement, list[2], 'Right twice in three columns stays on the top row');
     assert.match(textOf(shellLayer.querySelector('.sh-mode__note')), new RegExp(MODE_NAMES[HOME_MODES[2]]), 'the foot follows the choice');
+    layOut(1); // under 700px the plates stack in one column (modes.css phone block)
+    list[0].focus();
+    dom.press('ArrowDown');
+    assert.equal(dom.doc.activeElement, list[1], 'Down on a phone: the next plate, not a row skipped');
+    dom.press('ArrowDown');
+    assert.equal(dom.doc.activeElement, list[2], 'and again: the plate below');
+    dom.press('ArrowUp');
+    assert.equal(dom.doc.activeElement, list[1], 'Up on a phone: the plate above');
+    layOut(2); // a four-plate server keeps two a row
+    list[0].focus();
+    dom.press('ArrowDown');
+    assert.equal(dom.doc.activeElement, list[2], 'Down in two columns: a row down, as before');
   });
 });
 

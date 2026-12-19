@@ -11,8 +11,8 @@
 // browser matrix (software WebGL: --port 3198 --headless --slow 3) and by hand, so software defaults
 // to 3 (a GPU, and an explicit --slow, are unchanged). The pacing dwells stay wall-clock.
 // For each window size (a trailing "t" is a phone: touch, a coarse pointer), Home idle, then the
-// picker: a plate per mode, the chosen one lit, Down and Up walk the grid (two plates a key, the
-// choice follows), a plate chooses (the browser remembers it and PLAY's tag follows at once), and the
+// picker: a plate per mode, the chosen one lit, Down and Up step the laid-out row (the choice
+// follows), a plate chooses (the browser remembers it and PLAY's tag follows at once), and the
 // picker's PLAY starts the search in the chosen mode, at 0:07 and at 10:00 (the widest clock):
 //   - no two of PLAY's line (the label, the clock), its sub-line, the X, the tag, the four tiles and
 //     the squad line overlap, nor any of them the corner's profile chip and gear or each other, nor
@@ -153,6 +153,7 @@ function measure() {
   const cards = dialog
     ? [...dialog.querySelectorAll('.sh-mode__card')].map((c) => ({
         id: c.dataset.id,
+        box: r(c),
         lit: c.classList.contains('is-sel'),
         checked: c.getAttribute('aria-checked'),
         name: c.querySelector('.sh-mode__name')?.textContent || '',
@@ -266,14 +267,19 @@ try {
       JSON.stringify(picker.picker.cards.map((c) => [c.id, c.lit, c.checked])));
     check(`${size.name} picker: the foot's PLAY is ready`, picker.picker.playDisabled === false, String(picker.picker.playDisabled));
 
-    // The picker's keys: the grid is two a row, so Down and Up walk a row (the radio pattern).
+    // The picker's keys: Down and Up step the laid-out row (the radio pattern) - however many plates
+    // the row holds at this size (three on a desktop with five plates, one stacked on a phone), read
+    // off the plates' own tops so the expectation follows the CSS grid, not a copy of it.
+    const firstTop = picker.picker.cards[0]?.box?.t;
+    const cols = picker.picker.cards.filter((c) => c.box && firstTop !== undefined && Math.abs(c.box.t - firstTop) <= 0.5).length;
+    const belowAt = cols % HOME_MODES.length;
     await page.evaluate(() => document.querySelector('.sh-dialog--modes .sh-mode__card')?.focus());
     await page.keyboard.press('ArrowDown');
     await sleep(200);
     const down = await page.evaluate(measure);
-    check(`${size.name} picker: Down walks a row and the choice follows`,
-      down.focus === `mode-${HOME_MODES[2]}` && down.picker.cards[2]?.lit === true,
-      JSON.stringify({ focus: down.focus, lit: down.picker.cards.map((c) => c.lit) }));
+    check(`${size.name} picker: Down steps the laid-out row (${cols} to a row) and the choice follows`,
+      down.focus === `mode-${HOME_MODES[belowAt]}` && down.picker.cards[belowAt]?.lit === true,
+      JSON.stringify({ cols, focus: down.focus, lit: down.picker.cards.map((c) => c.lit) }));
     await page.keyboard.press('ArrowUp');
     await sleep(200);
     const up = await page.evaluate(measure);
