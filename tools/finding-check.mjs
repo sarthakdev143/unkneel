@@ -248,6 +248,7 @@ try {
     await shot(page, `${tag}-0-idle.png`);
     check(`${size.name} idle: the squad line is drawn`, !!idle.squad, JSON.stringify(idle.squad));
     check(`${size.name} idle: the profile chip and gear are drawn`, !!idle.profile && !!idle.gear, JSON.stringify({ profile: idle.profile, gear: idle.gear }));
+    check(`${size.name} idle: all four tiles are drawn`, idle.tiles.length === 4 && idle.tiles.every((t) => !!t.box), JSON.stringify(idle.tiles));
     check(`${size.name} idle: nothing overlaps`, overlaps(idle).length === 0, overlaps(idle).join(', '));
     check(`${size.name} idle: the mode tag is drawn, enabled and names the mode Home plays ("${idle.texts.tag}")`,
       !!idle.tag && idle.tagVisible && !idle.tagDisabled && idle.texts.tag === MODE_NAMES[DEFAULT_HOME_MODE], JSON.stringify(idle.texts));
@@ -320,6 +321,7 @@ try {
     check(`${who}: finding, clock ${at7.texts.clock} then ${at10.texts.clock}`, at7.finding && at10.finding && /^0:(0[7-9]|1[0-9])$/.test(at7.texts.clock) && /^10:0\d$/.test(at10.texts.clock), JSON.stringify(at7.texts));
     for (const [when, m] of [['0:07', at7], ['10:00', at10]]) {
       check(`${who} ${when}: the squad line is drawn`, !!m.squad, JSON.stringify(m.squad));
+      check(`${who} ${when}: the profile chip and gear are drawn`, !!m.profile && !!m.gear, JSON.stringify({ profile: m.profile, gear: m.gear }));
       const bad = overlaps(m);
       check(`${who} ${when}: nothing overlaps (line, clock, sub-line, the X, the tag, the tiles, the squad line, the profile chip, the gear)`, bad.length === 0, bad.join(', '));
       check(`${who} ${when}: FINDING MATCH and its clock on one line`, m.lines === 1 && !!m.clock && Math.abs((m.clock.t + m.clock.b) / 2 - (m.label.t + m.label.b) / 2) <= 2, JSON.stringify({ lines: m.lines, label: m.label, clock: m.clock }));
