@@ -102,6 +102,9 @@
 // golden simply predated the map clips, not a platform difference).
 // 2026-12-18 (cmd queue cap): `buildId` only again — CMD_QUEUE_MAX 30 → 240 is in BUILD_ID;
 // rewritten with RELOAD_GOLDEN=write, every other digest came out as before (leaf-diff: buildId alone).
+// 2026-12-19 (botsJoining + SAVE_DOWN, PROTOCOL 45): `buildId` and `protocol` only again (roomState's
+// botsJoining field at 45; ERR.SAVE_DOWN in BUILD_ID); rewritten with RELOAD_GOLDEN=write, every stream
+// hash, the ammo and the events came out as before (leaf-diff: buildId and protocol alone).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
