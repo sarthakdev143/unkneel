@@ -19,6 +19,7 @@
 import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
+import { holdMatchClocks } from './lib/endMatch.mjs';
 import { chromium } from 'playwright-core';
 import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -325,7 +326,25 @@ try {
     await sleep(2500);
     const inMatch = await evalSafe(() => ({ room: window.__unkneel.ctx.game.getRoom()?.code || '', session: window.__unkneel.ctx.session?.kind || 'n/a', tally: !document.querySelector('.hud-practice')?.classList.contains('is-hidden') }));
     check(`loop ${loop}: PLAY is an online match (${inMatch.room}), no practice tally`, inMatch.room && inMatch.room !== 'LOCAL' && !inMatch.tally, JSON.stringify(inMatch));
-    await shot(tag('match'));
+    // The Pause is a client panel only: it stops neither the server's idle clock (findIdle runs for
+    // the whole LIVE phase in server/matchFlow.js; polish-1-check sees the warning and the removal
+    // over the Pause) nor the match clock, and at --slow 3 this capture may wait SHOT_MS (720 s),
+    // past the 120 s kick. Hold the human's idle clock and the match clocks from the tool's own
+    // server for the capture only, as bodies/bounty do: a page-side pulse would wait on the same
+    // starved frame the shot is waiting for. Clearing it leaves a fresh 120 s for openPause/leave.
+    const heldMatch = server.rooms.get(inMatch.room)?.match || null;
+    const holdIdle = () => {
+      if (!heldMatch) return;
+      for (const p of heldMatch.players.values()) if (!p.room?.isBot) p.lastInputChangeAt = heldMatch.time;
+      holdMatchClocks(heldMatch);
+    };
+    holdIdle();
+    const idleKeep = heldMatch ? setInterval(holdIdle, 500) : null;
+    try {
+      await shot(tag('match'));
+    } finally {
+      if (idleKeep) clearInterval(idleKeep);
+    }
     await openPause();
     const mwords = await evalSafe(() => document.querySelector('.sh-pause__item--leave')?.textContent);
     check(`loop ${loop}: the match's pause says LEAVE MATCH`, mwords === 'Leave match', mwords);
