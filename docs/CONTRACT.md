@@ -8068,14 +8068,17 @@ getSoundIds() -> string[]
   until its file is decoded and stays silent when the file cannot be had; an id with no recording good
   enough (`CUT_IDS`, each with its reason) is silent for good. A failed id is asked for again
   (`MAX_ATTEMPTS` in all, `RETRY_MS` apart, samples.js; a later `load()` inside that window asks at
-  once), so a failure is only final once its retries are exhausted: while any failed id still has a
-  retry coming (`samples.stats().retrying > 0` — a failed id under `MAX_ATTEMPTS`) no toast is
-  raised, and the last attempt's `reportError`/`load()` settle re-checks. A load that settles with
-  final failures (`failed > 0` and `retrying === 0`) raises one
+  once), so a failure is only final once its retries are exhausted. `samples.stats().retrying` counts
+  the ids in `failed` state still under `MAX_ATTEMPTS` (a retry scheduled or queued; an id whose
+  retry is in flight reads `loading`/`late` and is not counted). While `retrying > 0` no toast is
+  raised; the check re-runs at every loader settle (`onSettle`, success or failure — timer retries
+  included, though no caller wrapped their `load()`), at a failed id's `reportError` and at a
+  `load()` settle, so a final failure behind a recovering retry is toasted when that retry lands.
+  A load that settles with final failures (`failed > 0` and `retrying === 0`) raises one
   `warn` toast per session through `EV.TOAST` — "Some sounds couldn't load — they will be silent this
   session." (`LOAD_FAILED_TEXT`, audio/index.js) — never per id, never debug-gated (the debug
   `reportError` still fires per attempt), and held back while the app state is `loading` or `live`,
-  up at the next state; if nothing is failed when a held-back toast flushes, it is dropped instead.
+  up at the next state.
   None of their synthesised sounds is heard
   in a match. A recorded loop (a bed, the room tone, an emitter) names its loop points in the table
   (`loop`, seconds): its file holds a margin of the loop's own sound either side, so the codecs' padding

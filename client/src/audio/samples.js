@@ -165,6 +165,7 @@ export function trimLead(ac, buf, lead = 0) {
  *   fetchImpl?: (url: string) => Promise<any>,
  *   canPlayType?: ((type: string) => string)|null,
  *   onError?: (err: any) => void,
+ *   onSettle?: (id: string, ok: boolean) => void,
  *   timeoutMs?: number,
  *   criticalMs?: number,
  *   giveUpMs?: number,
@@ -178,6 +179,7 @@ export function createSamples(deps) {
   const base = deps.base ?? 'audio/';
   const doFetch = deps.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
   const onError = deps.onError || (() => {});
+  const onSettle = deps.onSettle || (() => {});
   const first = pickFormat(deps.canPlayType ?? null);
   const formats = first === 'webm' ? SAMPLE_FORMATS : ['mp3'];
   const timeoutMs = deps.timeoutMs ?? REQUEST_TIMEOUT_MS;
@@ -292,6 +294,9 @@ export function createSamples(deps) {
       retries.add(t);
     }
     if (job) job.resolve(ok);
+    // Every settle, success included: a success can drop `retrying` to 0 behind another id's final
+    // failure, and timer retries have no caller-side load() promise for anyone to re-check from.
+    onSettle(id, ok);
   }
 
   /** The next id that may start: while paused (a match loading), none of the recorded-only ids but an urgent one. */
@@ -368,8 +373,9 @@ export function createSamples(deps) {
     stats() {
       const out = { ready: 0, loading: 0, late: 0, failed: 0, retrying: 0, total: Object.keys(table).length, format: first };
       for (const s of state.values()) out[s]++;
-      // `retrying`: failed ids that still have a retry coming — settle() schedules one whenever
-      // attempts remain (and a later load() re-asks), so only a failed id at MAX_ATTEMPTS is final.
+      // `retrying`: ids in `failed` state under MAX_ATTEMPTS (a retry scheduled or queued; settle()
+      // schedules one whenever attempts remain, and a later load() re-asks). An id whose retry is in
+      // flight reads `loading`/`late`, not `failed`, so it is not counted here.
       for (const [id, s] of state) if (s === 'failed' && (attempts.get(id) || 0) < MAX_ATTEMPTS) out.retrying++;
       return out;
     },

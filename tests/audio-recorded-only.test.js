@@ -235,6 +235,7 @@ const failingFetch = async () => ({ ok: false, status: 404, arrayBuffer: async (
 const okFetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
 /** One-id tables for the toast tests: the whole load is a single id's attempts. */
 const ONE_ID = Object.freeze({ 'ui:click': { files: ['c1'], v: 'a' } });
+const TWO_ID = Object.freeze({ 'ui:click': { files: ['c1'], v: 'a' }, 'ui:hover': { files: ['h1'], v: 'a' } });
 const statsOf = (e) => e.commands['audio.stats']().samples;
 async function pollUntil(pred, tries = 300) {
   for (let i = 0; i < tries; i++) {
@@ -318,6 +319,34 @@ test('engine: a failed first attempt that a retry recovers raises no toast', asy
     assert.ok(await pollUntil(() => statsOf(e).failed === 0 && statsOf(e).ready === 1), 'the retry recovered the id');
     await settle(50);
     assert.deepEqual(toasts, [], 'recovered: no session-silence toast was ever owed');
+  } finally {
+    e.restore();
+  }
+});
+
+test('engine: a final failure behind a recovering retry is toasted when the retry lands, not lost', async () => {
+  // c1 (id A) fails at once and exhausts (~2 retry gaps). h1 (id B) fails its first attempt
+  // slowly (80 ms a format), so at A's exhaustion B is failed-with-retry-pending; B's timer
+  // retry then succeeds with no caller-side load() promise left to re-check from.
+  let h1Calls = 0;
+  const mixedFetch = async (url) => {
+    if (url.includes('c1.')) return failingFetch();
+    h1Calls++;
+    await settle(80);
+    return h1Calls <= 2 ? { ok: false, status: 500, arrayBuffer: async () => new ArrayBuffer(8) } : okFetch();
+  };
+  const e = engine(mixedFetch, { table: TWO_ID, retryMs: 100 });
+  const toasts = [];
+  e.events.on(EV.TOAST, (p) => toasts.push(p));
+  try {
+    e.events.emit(EV.FIRST_GESTURE, {});
+    assert.ok(await pollUntil(() => statsOf(e).failed === 2 && statsOf(e).retrying === 1), 'A final-failed while B still has its retry coming');
+    assert.deepEqual(toasts, [], 'no toast while B may still recover');
+    assert.ok(await pollUntil(() => statsOf(e).ready === 1), 'B recovered on its timer retry');
+    await settle(50);
+    assert.equal(statsOf(e).failed, 1, 'only A remains failed');
+    assert.equal(statsOf(e).retrying, 0);
+    assert.deepEqual(toasts, [{ text: LOAD_FAILED_TEXT, kind: 'warn', ms: 6000 }], 'exactly one toast, raised by the recovery settle');
   } finally {
     e.restore();
   }

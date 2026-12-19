@@ -113,15 +113,19 @@ export function createAudio(opts = {}) {
    * failed id's report, which also covers the loader's own retries): once a session, never per id,
    * never debug-gated, and held back while a match is loading or live (flushed by the APP_STATE
    * handler when it leaves). Only a final failure counts: while any failed id still has a retry
-   * pending (`stats().retrying > 0`, samples.js) it may yet recover, so the check waits for that
-   * id's last attempt to report/settle and look again.
+   * pending (`stats().retrying > 0`, samples.js) it may yet recover, so the check waits. It is
+   * re-run at every loader settle (onSettle, success or failure — including timer retries no
+   * caller wrapped), at a failed id's report, and at a load()'s settle: settle is the one point
+   * where the failed/retrying counts change, so a recovery behind a final failure is never lost.
    * @param {boolean} [force] the caller is an APP_STATE leaving loading/live, so the hold is over
    */
   function maybeNoticeLoadFailure(force = false) {
     if (loadFailureNoticed || !samples) return;
     const s = samples.stats();
     if (!(s.failed > 0)) {
-      loadFailurePending = false; // everything recovered: a held-back toast is no longer owed
+      // Defensive: unreachable today (an exhausted id is never re-asked, so a final failure cannot
+      // recover), but keeps a flush honest if the loader ever re-asks exhausted ids.
+      loadFailurePending = false;
       return;
     }
     if (s.retrying > 0) return;
@@ -350,7 +354,7 @@ export function createAudio(opts = {}) {
       }
       if (files) {
         const canPlayType = opts.canPlayType || (typeof Audio !== 'undefined' ? (t) => new Audio().canPlayType(t) : null);
-        samples = createSamples({ ac, bank, table, fetchImpl: opts.fetchImpl, canPlayType, timeoutMs: opts.timeoutMs, criticalMs: opts.criticalMs, retryMs: opts.retryMs, onError: report });
+        samples = createSamples({ ac, bank, table, fetchImpl: opts.fetchImpl, canPlayType, timeoutMs: opts.timeoutMs, criticalMs: opts.criticalMs, retryMs: opts.retryMs, onError: report, onSettle: () => maybeNoticeLoadFailure() });
       }
       // audio.trace on|off: every voice started while on, with its buffer and the page time it is heard (a preview's sound track).
       let trace = null;
