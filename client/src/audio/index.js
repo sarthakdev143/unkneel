@@ -34,6 +34,8 @@ const VOLUME_KEYS = ['volMaster', 'volEffects', 'volAmbience', 'volMusic', 'volU
 const NO_OPTS = Object.freeze({});
 /** The recorded sounds start loading after this long on the menu without a gesture. */
 const MENU_IDLE_MS = 3000;
+/** The one player-facing word when recorded files could not be had (a failed id is silent for good). */
+export const LOAD_FAILED_TEXT = "Some sounds couldn't load — they will be silent this session.";
 
 /**
  * @param {{fetchImpl?: (url: string, init?: any) => Promise<any>, canPlayType?: (type: string) => string, timeoutMs?: number, criticalMs?: number, idleMs?: number, table?: Record<string, any>, recipes?: any[]|null}} [opts]
@@ -87,6 +89,9 @@ export function createAudio(opts = {}) {
   let idleTimer = 0;
   /** The recorded files have started loading (a gesture, or the menu went idle). */
   let loadingStarted = false;
+  /** The failed-load toast (LOAD_FAILED_TEXT) has been shown this session; and whether one is held back. */
+  let loadFailureNoticed = false;
+  let loadFailurePending = false;
   const table = opts.table || SAMPLE_FILES;
 
   const wallMs = () => (typeof performance !== 'undefined' ? performance.now() : 0);
@@ -97,7 +102,31 @@ export function createAudio(opts = {}) {
    * play at once when it is let go, so nothing is.
    */
   const isRunning = () => unlocked && !settings.muted && !!ac && (ac.state === 'running' || (ac.state !== 'closed' && wallMs() - resumeAskedAt < 1000));
-  const report = (err) => ctx?.debug?.reportError?.('audio', err);
+  const report = (err) => {
+    ctx?.debug?.reportError?.('audio', err);
+    // A failed id reports before its state lands failed; the microtask runs after it (samples.js fetchId).
+    queueMicrotask(() => maybeNoticeLoadFailure());
+  };
+
+  /**
+   * One player-facing toast when recorded files could not be had, at a load's settle (or a failed id's
+   * report, which also covers the loader's own retries): once a session, never per id, never debug-gated,
+   * and held back while a match is loading or live (flushed by the APP_STATE handler when it leaves).
+   * @param {boolean} [force] the caller is an APP_STATE leaving loading/live, so the hold is over
+   */
+  function maybeNoticeLoadFailure(force = false) {
+    if (loadFailureNoticed || !samples || !(samples.stats().failed > 0)) return;
+    const state = ctx?.app?.getState?.();
+    if (!force && (state === 'live' || state === 'loading')) {
+      loadFailurePending = true;
+      return;
+    }
+    loadFailureNoticed = true;
+    loadFailurePending = false;
+    ctx?.events?.emit?.(EV.TOAST, { text: LOAD_FAILED_TEXT, kind: 'warn', ms: 6000 });
+  }
+  /** A samples.load() settle is the natural point to look at the failed count. */
+  const settled = (load) => load?.then(() => maybeNoticeLoadFailure(), () => maybeNoticeLoadFailure());
 
   function readSettings() {
     const s = ctx?.settings;
@@ -201,13 +230,13 @@ export function createAudio(opts = {}) {
     clearTimeout(idleTimer);
     if (!samples) return;
     loadingStarted = true;
-    samples.load(sampleOrder(loadoutWeapons(), table));
+    settled(samples.load(sampleOrder(loadoutWeapons(), table)));
     loadMap();
   }
 
   /** The sounds of the loaded map's place (its beds, emitters and far one-shots), once loading has begun. */
   function loadMap() {
-    if (samples && loadingStarted && scene) samples.load(mapSampleIds(scene.wantedIds(), table));
+    if (samples && loadingStarted && scene) settled(samples.load(mapSampleIds(scene.wantedIds(), table)));
   }
 
   /** A match is loading. */
@@ -229,9 +258,9 @@ export function createAudio(opts = {}) {
     const foley = mapDef ? matchFoleyIds(mapDef, weapons, table) : [];
     const steps = foley.filter((id) => id.startsWith('step:'));
     // urgent ids go ahead of everything waiting: asked for last to first
-    samples.load(foley.filter((id) => !steps.includes(id)), { urgent: true });
-    samples.load(guns.filter((id) => !own.includes(id)), { urgent: true });
-    samples.load([...own, ...hits, ...steps], { urgent: true, critical: true });
+    settled(samples.load(foley.filter((id) => !steps.includes(id)), { urgent: true }));
+    settled(samples.load(guns.filter((id) => !own.includes(id)), { urgent: true }));
+    settled(samples.load([...own, ...hits, ...steps], { urgent: true, critical: true }));
   }
 
   /** Start loading after a few seconds idle on the menu (nothing plays: only fetch and decode). */
@@ -385,6 +414,8 @@ export function createAudio(opts = {}) {
           vitals.reset();
           vitals.setMuffle(0, 0.3);
         }
+        // A failed-load toast held back over loading/live goes up now that the moment has passed.
+        if (loadFailurePending && e.state !== 'live' && e.state !== 'loading') maybeNoticeLoadFailure(true);
       });
       // The end-of-match moment (7.5): the outcome's music starts when the result is known, under the
       // replay that leads to the Debrief (MATCH_END, held back until then).

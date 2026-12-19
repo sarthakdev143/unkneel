@@ -8061,7 +8061,12 @@ getSoundIds() -> string[]
   body and the ambience, and the weapon handling and movement foley below): where the files can be fetched these recipes are never rendered (the bank's
   `silent` ids: not on demand, not in the background, not after a release), so such an id is silent
   until its file is decoded and stays silent when the file cannot be had; an id with no recording good
-  enough (`CUT_IDS`, each with its reason) is silent for good. None of their synthesised sounds is heard
+  enough (`CUT_IDS`, each with its reason) is silent for good. A load that settles with failures
+  (`samples.stats().failed > 0`, reached at a `load()` settle or a failed id's `reportError`) raises one
+  `warn` toast per session through `EV.TOAST` — "Some sounds couldn't load — they will be silent this
+  session." (`LOAD_FAILED_TEXT`, audio/index.js) — never per id, never debug-gated (the debug
+  `reportError` still fires), and held back while the app state is `loading` or `live`, up at the next
+  state. None of their synthesised sounds is heard
   in a match. A recorded loop (a bed, the room tone, an emitter) names its loop points in the table
   (`loop`, seconds): its file holds a margin of the loop's own sound either side, so the codecs' padding
   never reaches the seam; `loops.js` loops between them and starts each visit somewhere inside. Without a document (Node) everything stays synthesised. The debug command

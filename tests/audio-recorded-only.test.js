@@ -122,11 +122,12 @@ function engine(fetchImpl, { table = TABLE, files = true } = {}) {
   const events = createEventBus({ onError: (err) => { throw err; } });
   const commands = {};
   const errors = [];
+  let appState = 'menu';
   const ctx = {
     events,
     settings: { get: () => undefined },
     debug: { registerCommand: (name, fn) => (commands[name] = fn), reportError: (who, err) => errors.push(err) },
-    app: { getState: () => 'menu', getLoadedMapId: () => null },
+    app: { getState: () => appState, getLoadedMapId: () => null },
     game: { getLoadout: () => ({ primary: 'kr7', secondary: 'p9' }), getLocalView: () => null, getLocalState: () => null },
     engine: null, world: null, mapDef: null,
   };
@@ -139,7 +140,7 @@ function engine(fetchImpl, { table = TABLE, files = true } = {}) {
     if (had) globalThis.window = before;
     else delete globalThis.window;
   };
-  return { audio, events, commands, errors, ac, restore };
+  return { audio, events, commands, errors, ac, restore, setAppState: (s) => { appState = s; } };
 }
 const harbourMap = { lighting: { ambience: 'harbour' }, props: [] };
 
@@ -224,6 +225,66 @@ test('engine: the map\'s ambience loads when its world does, after the rest, and
     await settle();
     assert.equal(urls.at(-1), 'audio/d1.webm', 'a new map loads its own');
     assert.deepEqual(e.errors, []);
+  } finally {
+    e.restore();
+  }
+});
+
+const LOAD_FAILED_TEXT = "Some sounds couldn't load — they will be silent this session.";
+const failingFetch = async () => ({ ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(8) });
+const okFetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
+
+test('engine: a load that settles with failures raises one player-facing toast for the session, never per failure', async () => {
+  const e = engine(failingFetch);
+  const toasts = [];
+  e.events.on(EV.TOAST, (p) => toasts.push(p));
+  try {
+    e.events.emit(EV.FIRST_GESTURE, {});
+    for (let i = 0; i < 40 && e.commands['audio.stats']().samples.loading > 0; i++) await settle(10);
+    await settle(50);
+    assert.ok(e.commands['audio.stats']().samples.failed > 0, 'the fake load did fail');
+    assert.ok(e.errors.length > 0, 'the debug reportError path still fires');
+    assert.deepEqual(toasts, [{ text: LOAD_FAILED_TEXT, kind: 'warn', ms: 6000 }], 'one warn toast, not debug-gated');
+    // A second failed settle (a match asking for its guns again) must not repeat it.
+    e.events.emit(EV.APP_STATE, { state: 'loading', prev: 'menu' });
+    for (let i = 0; i < 40 && e.commands['audio.stats']().samples.loading > 0; i++) await settle(10);
+    await settle(50);
+    assert.equal(toasts.length, 1, 'once per session, never per id or per settle');
+  } finally {
+    e.restore();
+  }
+});
+
+test('engine: a load with no failures raises no toast', async () => {
+  const e = engine(okFetch);
+  const toasts = [];
+  e.events.on(EV.TOAST, (p) => toasts.push(p));
+  try {
+    e.events.emit(EV.FIRST_GESTURE, {});
+    for (let i = 0; i < 40 && e.commands['audio.stats']().samples.loading > 0; i++) await settle(10);
+    await settle(50);
+    assert.equal(e.commands['audio.stats']().samples.failed, 0);
+    assert.deepEqual(toasts, []);
+  } finally {
+    e.restore();
+  }
+});
+
+test('engine: a failure settling while live is held to the next app state, then shown once', async () => {
+  const e = engine(failingFetch);
+  const toasts = [];
+  e.events.on(EV.TOAST, (p) => toasts.push(p));
+  try {
+    e.setAppState('live');
+    e.events.emit(EV.FIRST_GESTURE, {});
+    for (let i = 0; i < 40 && e.commands['audio.stats']().samples.loading > 0; i++) await settle(10);
+    await settle(50);
+    assert.ok(e.commands['audio.stats']().samples.failed > 0);
+    assert.deepEqual(toasts, [], 'nothing over a firefight');
+    e.setAppState('postmatch');
+    e.events.emit(EV.APP_STATE, { state: 'postmatch', prev: 'live' });
+    await settle(10);
+    assert.deepEqual(toasts, [{ text: LOAD_FAILED_TEXT, kind: 'warn', ms: 6000 }]);
   } finally {
     e.restore();
   }
