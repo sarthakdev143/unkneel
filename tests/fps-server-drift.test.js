@@ -147,6 +147,11 @@ test('the gateway\'s rate-limit classification is the same on both hosts', () =>
   };
   assert.equal(line(src('fps-server/src/GameRoom.js')), line(src('server/gateway.js')),
     'the Connection.allow buckets must not be extended on one host only');
+  // C2S.PING has no bucket of its own: it must reach the 'other' fallback on both hosts,
+  // even if a future edit changed the line identically on both.
+  for (const file of ['server/gateway.js', 'fps-server/src/GameRoom.js']) {
+    assert.match(line(src(file)), /: 'other';$/, `C2S.PING falls in the 'other' bucket (${file})`);
+  }
 });
 
 // Kept as a pin: a census of env names read across two hosts — absence/presence across whole
@@ -263,6 +268,8 @@ test('M2: the DO host hands PVS_CULL to every match at construction, not through
   assert.equal(makeRoom().manager.pvsCull, true, 'no var: on, as Node forces it');
   assert.equal(makeRoom({ PVS_CULL: '1' }).manager.pvsCull, true, 'the same value the [vars] entry holds');
   assert.equal(makeRoom({ PVS_CULL: '0' }).manager.pvsCull, false, 'the explicit value wins over the process env');
+  assert.equal(makeRoom({ PVS_CULL: 'yes' }).manager.pvsCull, true,
+    'junk fails on here: the DO check is !== \'0\', so only an explicit 0 turns it off');
   // Executed: Node reads the env once, at RoomManager construction, and the room hands that
   // value to the match it builds (the harness runs the real Room -> Match path on testrange).
   const hadPvs = Object.prototype.hasOwnProperty.call(process.env, 'PVS_CULL');
@@ -271,6 +278,9 @@ test('M2: the DO host hands PVS_CULL to every match at construction, not through
     process.env.PVS_CULL = '1';
     assert.equal(new RoomManager({}).pvsCull, true, 'Node reads the env once, at boot');
     assert.equal(createHarness().match.pvsCull, true, 'the room hands it to the match, and the match stores it');
+    process.env.PVS_CULL = 'yes';
+    assert.equal(new RoomManager({}).pvsCull, false, 'junk fails off on Node: the read is === \'1\'');
+    assert.equal(createHarness().match.pvsCull, false, 'and the match agrees');
     delete process.env.PVS_CULL;
     assert.equal(new RoomManager({}).pvsCull, false, 'no var: off, where the shell did not force it');
     assert.equal(createHarness().match.pvsCull, false, 'and the match agrees');
