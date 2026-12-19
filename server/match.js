@@ -322,7 +322,7 @@ export class Match {
    * @returns {boolean}
    */
   botsJoining() {
-    return !!this.navEntry && !this.navEntry.grid.ready && this.botPlayers.length > 0;
+    return this.botPlayers.length > 0 && !!this.navEntry?.grid && !this.navEntry.grid.ready;
   }
 
   /** @returns {MatchInfo} */

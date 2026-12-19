@@ -4012,7 +4012,7 @@ idle substitute and the error is logged once.
 
 ```js
 export const BOT_NAMES: string[]                 // >= 32 fictional callsigns, 3-12 chars, no real people or games
-export function prepareBots(api: BotMatchApi): NavEntry        // starts the warm-up (nav grid) and hands back its entry, whose grid.ready flips live (the match reads it for roomState.botsJoining, 4.5). MUST return within 2 ms
+export function prepareBots(api: BotMatchApi): NavEntry        // NavEntry = the warm-up handle in server/bots/nav/cache.js. Starts the warm-up (nav grid) and hands back its entry, whose grid.ready flips live (the match reads it for roomState.botsJoining, 4.5). MUST return within 2 ms
 export function createBotBrain(api: BotMatchApi, playerId: number, difficulty: 'recruit'|'regular'|'veteran'): BotBrain
 
 BotBrain = {
