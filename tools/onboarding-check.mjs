@@ -547,8 +547,8 @@ try {
    * 2-5 frames and reversed its arc, so the heading only ever oscillated around the wall it
    * spawned facing. This probes headings instead: closed-loop dx turns the aim onto each target
    * heading (0, ±90, 180, ±45, ±135 degrees from the first hold of a life), FORWARD|SPRINT held
-   * throughout; a heading stays locked once 3 consecutive frames qualify settled on it, and is
-   * abandoned only after 4 consecutive non-qualifying frames once settled (or 24 frames), so an
+   * throughout; a heading locks once 3 consecutive frames qualify settled on it, a locked one is
+   * abandoned after 12 consecutive non-qualifying frames and a settled-unlocked one after 4 (or 24 frames overall), so an
    * open heading gets its full qualifying run and a blocked one is left promptly. A death lets
    * go, keeps the idle clock alive and re-probes from the respawn heading; a miss reports the
    * samples and the best qualifying streak rather than "never recorded".
