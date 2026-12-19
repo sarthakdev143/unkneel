@@ -5666,7 +5666,7 @@ its tail; the momentary peak is the loudest 400 ms, K-weighted, the worst varian
 clipping (the output stays under the safety curve's knee at 0.85, in both — the bar; the 0.32 this once
 recorded was the old table's measured peak, not the bar, and already false after the voice retune, which
 sat near 0.39). The sample
-peak is shown, not judged: a thump of a useful size adds to a light gun's own peaks (under that reading P9, +2.96 dB, and KR-7, +1.05 dB, would not pass). Vesper and P9 have almost nothing in 150–300 Hz, so their boost is the larger (+8 dB): what is left above 150 Hz, all a laptop plays, rises about 0.5 dB for each gun. The Warden already
+peak is shown, not judged: a thump of a useful size adds to a light gun's own peaks (under that reading P9, +2.96 dB, and KR-7, +1.05 dB, would not pass). Vesper and P9 have almost nothing in 150–300 Hz, so their boost is the larger (+8 dB): what is left above 150 Hz, all a laptop plays, rises about 0.5 dB for those guns (the Warden's is +0.80 dB). The Warden already
 holds 39% of its energy in 150–300 Hz, so doubling that band within the loudness bar takes a steep
 tilt (+15.75 dB at 190 Hz, the shot 6.15 dB down, its thump at 1.3 of the shot's level, at the Warden's
 rate-1.0 voice: the retune's 0.94 pitch had pushed its Current 150–300 Hz share to 47%, where no tilt met
