@@ -9,7 +9,7 @@
 // quality is the saved setting (low by default), since that reload drops the page's query.
 //
 //   npx vite build && node tools/training-check.mjs [--port 3185] [--dist dist] [--loops <maps + 1>] [--quality low]
-//       [--shots <dir>] [--json out.json] [--no-training | --no-match] [--headed] [--slow 3]
+//       [--shots <dir>] [--json out.json] [--no-training] [--no-match] [--headed] [--slow 3]
 //
 // --no-training leaves Training out of the loop (Home -> PLAY -> match -> Home): the memory a page grows
 // by without it. --no-match leaves the match out (Home -> Training -> Home): every loop on the same
