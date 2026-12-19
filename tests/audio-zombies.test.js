@@ -225,11 +225,13 @@ function fakeH() {
   const fadeIn = (y, s) => { const n = Math.min(y.length, sec(s)); for (let i = 0; i < n; i++) y[i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / n); return y; };
   const fadeOut = (y, s) => { const n = Math.min(y.length, sec(s)); for (let i = 0; i < n; i++) y[y.length - 1 - i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / n); return y; };
   const fakeTake = (key) => {
-    // Deterministic seeded noise, 9 s: long enough for every measured window
-    // (the inhale pack's slice starts at 6.05 s) plus its cut past it.
+    // Deterministic seeded noise, 9 s by default: long enough for every measured window
+    // (the inhale pack's slice starts at 6.05 s) plus its cut past it. zShamblerGroan is
+    // short on purpose (0.5 s, under shambler v3's 0.98 s cut): slice()'s zero-pad branch
+    // is exercised, and v3's expected 0.98 s below only holds if the pad is produced.
     let seed = 2166136261;
     for (const ch of key) seed = Math.imul(seed ^ ch.codePointAt(0), 16777619);
-    const x = new Float32Array(sec(9));
+    const x = new Float32Array(sec(key === 'zShamblerGroan' ? 0.5 : 9));
     for (let i = 0; i < x.length; i++) {
       seed = Math.imul(seed ^ (seed >>> 13), 0x5bd1e995);
       x[i] = (((seed >>> 8) & 0xffff) / 32768 - 1) * 0.8;
@@ -240,6 +242,7 @@ function fakeH() {
     sec,
     ms: (m) => Math.round((m / 1000) * SR),
     mono(key) {
+      assert.ok(Object.hasOwn(SOURCES, key), `mono('${key}'): key must be registered in tools/sfx/sources.mjs`);
       if (!cache.has(key)) cache.set(key, fakeTake(key));
       return cache.get(key);
     },
@@ -287,9 +290,14 @@ function fakeH() {
 test('graveyard builds under a stubbed h: channels, lengths, non-silence (M2)', () => {
   const h = fakeH();
   const PAD = Math.round(0.003 * SR) + Math.round(0.01 * SR); // endOnZero's pads
-  const TOL = 0.02; // seconds, both sides: resample rounding and window search stay inside it
+  // Lengths are sample-exact, not approximate: slice() always returns lenS samples
+  // (zero-padded past a short take), mixes at offset 0 never extend, and endOnZero adds
+  // fixed pads — so sec() rounding of the expected seconds (<1 sample, tol 1/SR) is the
+  // only slack. Screamer v2-3 tape-shift resample floors to floor((n-1)/rate) samples,
+  // <2 samples from n/rate, hence 2/SR there. (Was a blanket 20 ms.)
   // Expected cut lengths (s, before endOnZero's pads) from graveyard.mjs's measured windows;
-  // screamer variants 2-3 are the slice tape-shifted by the recipe's own rates.
+  // screamer variants 2-3 are the slice tape-shifted by the recipe's own rates; shambler
+  // v3's 0.98 s exceeds its 0.5 s fake take, so the zero-pad must produce it.
   const expectLen = {
     'zmb:shambler': [1.85, 1.85, 0.98],
     'zmb:sprinter': [0.9, 0.9, 0.9],
@@ -300,7 +308,7 @@ test('graveyard builds under a stubbed h: channels, lengths, non-silence (M2)', 
     'zmb:undertaker': [2.25, 2.25, 2.25],
     'zmb:wave_bell': [3.2, 3.2],
     'zmb:boss_thunder': [2.05],
-    'zmb:nuke_blast': [2.85], // 2.8 s cut + the tinnitus ring mixed in at 0.05 s grows it (h.mix extends)
+    'zmb:nuke_blast': [2.85], // 2.8 s cut + ring at 0.05 s grows it 50 ms past the synth's truncation — deliberate, pinned here
   };
   const synthById = new Map(zombieSounds().map((c) => [c.id, c]));
   // The held-out take appears in no recipe's sources (L4): registered, fetched, never cut.
@@ -316,12 +324,18 @@ test('graveyard builds under a stubbed h: channels, lengths, non-silence (M2)', 
       const recorded = expectLen[r.id]?.[v];
       if (recorded !== undefined) {
         const want = recorded + PAD / SR;
-        assert.ok(Math.abs(got - want) <= TOL, `${r.id} v${v}: length ${got.toFixed(3)}s within ${TOL}s of ${want.toFixed(3)}s (cut ${recorded}s + pads)`);
-      } else if (r.id === 'zmb:bloater' || r.id === 'zmb:phantom') {
+        const tol = r.id === 'zmb:screamer' && v > 0 ? 2 / SR : 1 / SR;
+        assert.ok(Math.abs(got - want) <= tol, `${r.id} v${v}: length ${got.toFixed(3)}s within ${tol}s of ${want.toFixed(3)}s (cut ${recorded}s + pads)`);
+      } else if ((r.id === 'zmb:bloater' || r.id === 'zmb:phantom') && v === 2) {
         // The synth-kept third takes: exactly the synth render's length, resampled + pads.
         const rendered = synthById.get(r.id).render(v);
         const want = (resample(rendered.channels[0], rendered.sampleRate / SR).length + PAD) / SR;
         assert.ok(Math.abs(got - want) <= 1 / SR, `${r.id} v${v}: synth-kept length ${got.toFixed(3)}s = synth render ${want.toFixed(3)}s`);
+      } else if (r.sources.length === 0) {
+        // Synth-only family (no recording cleared): the channel/non-silence asserts
+        // above are its pin; no recorded length exists to expect.
+      } else {
+        assert.fail(`${r.id} v${v}: recorded variant has no expectLen entry — add its measured cut length instead of skipping the length check`);
       }
     }
   }

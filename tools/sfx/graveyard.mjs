@@ -67,8 +67,11 @@ function synthCut(cue, v, h) {
 
 /**
  * Undertaker's retained synth layers (zombies.js undertaker): dragging chain ticks over a sub
- * sweep. Seed and bandpass draw are the synth's own (0x0dd0, rr(2600, 3400)); the exact bp
- * value still differs from the synth's, whose rnd growl() had already consumed some draws.
+ * sweep. The seed and every constant are the synth's own, restored verbatim (0x0dd0 + v*7919,
+ * grains(n, rnd, 9, 0.5, 0.0012, SR, 1.2, 0.05), bp rr(2600, 3400) Q2.5, sweepSine 40->34 tau
+ * 0.8) — but the draws differ: the synth's growl(rnd, ...) runs first and pre-consumes rnd,
+ * so its grains()/bp draws land elsewhere; here the recorded growl replaces it, the layers
+ * start on a fresh rnd, and no draws are pre-consumed.
  */
 function undertakerLayers(n, v, h) {
   const rnd = makeRng(0x0dd0 + v * 7919);
@@ -175,7 +178,10 @@ const RECORDED = {
     },
   },
   // Nuke blast (synth 2.81 s with its tinnitus ring): the explosion whole under the retained
-  // synth ring (4200->4100 Hz sweep at 0.05 s, gain 0.14, as zombies.js mixes it).
+  // synth ring (4200->4100 Hz sweep at 0.05 s, gain 0.14, as zombies.js mixes it). Deliberate
+  // divergence: h.mix GROWS the dst by the 0.05 s offset, so the ring tail runs 50 ms past
+  // the synth's 2.8 s truncation (mixInto clips at dst.length) — 2.85 s out, pinned in
+  // tests/audio-zombies.test.js's expectLen.
   'zmb:nuke_blast': {
     sources: ['zNukeBoom'],
     build(v, h) {
