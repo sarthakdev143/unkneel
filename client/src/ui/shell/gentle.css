@@ -129,6 +129,8 @@
 .sh-gentle__level--scroll {
   position: relative;
   overflow-y: auto;
+  /* Reserve the bar's width before it appears, so right-aligned controls never shift. */
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--bl-color-hairline) transparent;
   overscroll-behavior: contain;
@@ -353,6 +355,8 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  /* Reserve the bar's width before it appears, so right-aligned controls never shift. */
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--bl-color-hairline) transparent;
   overscroll-behavior: contain;

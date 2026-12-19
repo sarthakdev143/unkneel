@@ -506,10 +506,24 @@ test('controls: while touch is enabled each row shows its touch button beside th
   }
   assert.equal(panel.el.querySelector('[data-row="fire"]').querySelector('.sh-gentle__touch').textContent, 'Fire (left hand) / Fire', 'both Fire buttons, in order');
   assert.equal(panel.el.querySelector('[data-row="forward"]').querySelector('.sh-gentle__touch').textContent, '', 'movement is a drag zone, not a touch button: no touch words');
+  assert.equal(panel.el.querySelector('[data-row="sprint"]').querySelector('.sh-gentle__touch').textContent, '', 'sprint is movement: no touch button, no touch words');
+  assert.equal(panel.el.querySelector('[data-row="look"]').querySelector('.sh-gentle__touch').textContent, '', 'look is the right drag zone, not a touch button: no touch words');
   const reload = panel.el.querySelector('[data-row="reload"]');
   assert.equal(reload.querySelector('.sh-gentle__touch').textContent, 'Reload');
   assert.deepEqual(reload.querySelectorAll('.sh-gentle__key').map((k) => k.textContent), ['KeyR', '+'], 'the keys stand as before, after the touch words');
   assert.equal(reload.querySelector('.sh-gentle__pad').textContent, '', 'no pad present: the pad column stays empty');
+  // A pad and touch together: both columns stand at once, each row's words its own.
+  dom.doc.body.append(panel.el); // on the page: a pad's columns show while it is connected
+  win.fire('gamepadconnected', { gamepad: { index: 1 } });
+  assert.ok(panel.el.querySelector('.sh-gentle__keylist.has-pad'), 'a pad comes: the pad column shows');
+  assert.ok(panel.el.querySelector('.sh-gentle__keylist.has-touch'), 'and the touch column stays beside it');
+  assert.equal(reload.querySelector('.sh-gentle__pad').textContent, 'X', 'Reload shows its pad button too');
+  assert.equal(reload.querySelector('.sh-gentle__touch').textContent, 'Reload', 'beside its touch button');
+  assert.equal(panel.el.querySelector('[data-row="sprint"]').querySelector('.sh-gentle__pad').textContent, 'L3');
+  assert.equal(panel.el.querySelector('[data-row="sprint"]').querySelector('.sh-gentle__touch').textContent, '', 'Sprint: a pad button, still no touch button');
+  assert.equal(panel.el.querySelector('[data-row="look"]').querySelector('.sh-gentle__pad').textContent, 'Right stick');
+  assert.equal(panel.el.querySelector('[data-row="look"]').querySelector('.sh-gentle__touch').textContent, '', 'Look: a pad stick, still no touch button');
+  win.fire('gamepaddisconnected', { gamepad: { index: 1 } });
   panel.hide();
   panel.dispose();
 
