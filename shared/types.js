@@ -719,6 +719,9 @@
  * @property {RoomSettings} settings
  * @property {LobbyPlayer[]} players  humans and bots, ascending id
  * @property {number} maxPlayers
+ * @property {boolean} botsJoining  phase 'match' only (PROTOCOL 45): the match has bots whose nav
+ *                                  grid is still warming up (they hold at spawn until it is ready);
+ *                                  false in the lobby and once the grid is ready
  */
 /**
  * @typedef {Object} ScoreRow

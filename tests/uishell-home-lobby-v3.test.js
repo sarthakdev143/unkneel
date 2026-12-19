@@ -769,7 +769,7 @@ function room(mode = 'tdm') {
     ].map((p) => (mode === 'tdm' || mode === 'bomb' ? p : { ...p, team: TEAM.NONE })),
   };
 }
-function lobbyFixture({ host = true, mode = 'tdm', ending = false, onSummary = [], portal = null, toasts = [], graveyard = false, settingsValues = {} } = {}) {
+function lobbyFixture({ host = true, mode = 'tdm', ending = false, onSummary = [], portal = null, toasts = [], graveyard = false, settingsValues = {}, botsJoining = false } = {}) {
   return () => {
     const events = createEventBus();
     const r = room(mode);
@@ -779,6 +779,7 @@ function lobbyFixture({ host = true, mode = 'tdm', ending = false, onSummary = [
       r.players[1].isHost = true;
     }
     if (ending) r.phase = 'match';
+    r.botsJoining = botsJoining;
     for (const p of r.players) p.onSummary = onSummary.includes(p.id);
     const game = {
       room: r,
@@ -813,6 +814,7 @@ test('lobby v3: one column (the room, the map, the rules, the code), then the me
     assert.equal(textOf(one(col, 'sh-lobby__terms')), 'Classic · First to 50 kills · 10 min');
     assert.equal(textOf(one(col, 'sh-lobby__extra')), '1 bot · Regular · Private');
     assert.equal(textOf(one(col, 'sh-lobby__brief')), modeBrief('tdm'));
+    assert.ok(!textOf(one(col, 'sh-lobby__extra')).includes('joining'), 'no bots-joining suffix while the grid is ready');
     assert.equal(textOf(one(col, 'sh-lobby__code')), 'K7M2Q');
     const menu = one(col, 'sh-lobby__menu');
     const lines = all(menu, 'sh-lobby__item').filter(shown).map((b) => textOf(one(b, 'sh-lobby__label')));
@@ -823,6 +825,16 @@ test('lobby v3: one column (the room, the map, the rules, the code), then the me
     assert.equal(textOf(one(lobbyItem(screen, 'Loadout'), 'sh-lobby__value')), 'KR-7 · P9 · Flashbang · Stock');
     assert.ok(!shown(one(col, 'sh-lobby__setup')), 'the setup stays closed until asked for');
     assert.equal(screen.el.querySelectorAll('.bl-plate').length + screen.el.querySelectorAll('.bl-cta').length + screen.el.querySelectorAll('.bl-card').length, 0, 'no plates, no white slab, no cards');
+  });
+
+  // Critic 3.5: while the server's nav grid warms up and the bots hold at spawn, the room's bots line
+  // says so; the roomState flip to ready takes it away.
+  await withScreen(lobbyFixture({ ending: true, botsJoining: true }), ({ screen, game, events }) => {
+    const extra = one(screen.el, 'sh-lobby__extra');
+    assert.equal(textOf(extra), '1 bot · Regular · Private · Bots joining…', 'the warm-up is said on the bots line');
+    game.room.botsJoining = false;
+    events.emit(EV.ROOM_STATE, { room: game.room, you: 1 });
+    assert.equal(textOf(extra), '1 bot · Regular · Private', 'ready: the line is gone');
   });
   await withScreen(lobbyFixture({ host: false }), ({ screen, dom, sent }) => {
     assert.equal(textOf(one(screen.el, 'sh-lobby__hostchip')), 'Host: Rook');

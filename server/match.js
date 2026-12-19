@@ -150,9 +150,11 @@ export class Match {
     this._rng = mulberry32(seed >>> 0);
     this._brainErrorLogged = false;
     this.api = createBotApi(this);
+    /** The nav warm-up in hand (null with no/failing bots module): `grid.ready` flips as it lands. @type {any} */
+    this.navEntry = null;
     if (this.bots) {
       try {
-        this.bots.prepareBots(this.api);
+        this.navEntry = this.bots.prepareBots(this.api) || null;
       } catch (err) {
         this._logError('prepareBots failed; bots will stand still', err);
         this.bots = null;
@@ -312,6 +314,15 @@ export class Match {
   /** The `spawn` event for that player's current state (pre-round re-equip in Room.setLoadout). */
   emitSpawn(p) {
     emitSpawn(this, p);
+  }
+
+  /**
+   * True while this match has bots and their nav grid is still warming up (the bots hold at spawn
+   * until it is ready, roam.js): roomState carries it as `botsJoining` so the lobby can say so.
+   * @returns {boolean}
+   */
+  botsJoining() {
+    return !!this.navEntry && !this.navEntry.grid.ready && this.botPlayers.length > 0;
   }
 
   /** @returns {MatchInfo} */

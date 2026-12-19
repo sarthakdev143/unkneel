@@ -39,13 +39,18 @@ const MAX_RECREATIONS = 3;
 /**
  * Start warming up the navigation of the match's map. Returns at once: the
  * grid is built in slices of about a millisecond (nav/cache.js), cached per
- * map, and until it is ready the brains steer by sight alone.
+ * map, and until it is ready the brains steer by sight alone. The entry is
+ * returned so the match can say whether the grid is ready yet (critic 3.5:
+ * roomState's `botsJoining`); its `grid.ready` flips live as the slices land.
  * @param {import('../../shared/types.js').BotMatchApi} api
+ * @returns {import('./nav/cache.js').NavEntry}
  */
 export function prepareBots(api) {
   // A fresh match starts with halved stuck penalties: last match's blocked spots fade
   // instead of steering every later match on this warm server (Tier 3.6).
-  ensureNav(api.world, api.mapDef).grid.decayPenalties();
+  const entry = ensureNav(api.world, api.mapDef);
+  entry.grid.decayPenalties();
+  return entry;
 }
 
 /**

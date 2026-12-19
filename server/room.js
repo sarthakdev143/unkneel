@@ -103,6 +103,8 @@ export class Room {
     this.stepFailures = 0;
     this.stepErrorLogged = false;
     this.destroyed = false;
+    /** The `botsJoining` value the last roomState broadcast carried; tickSlow re-sends once when it flips. */
+    this._botsJoiningSent = false;
   }
 
   /** The RoomManager's clock (serverNow unless a test injected one). */
@@ -799,7 +801,10 @@ export class Room {
         onSummary: !!p.onSummary, spectator: !!p.spectator,
       };
     });
-    return { code: this.code, hostId: this.hostId, phase: this.phase, settings: { ...this.settings }, players, maxPlayers: this.maxPlayers() };
+    return {
+      code: this.code, hostId: this.hostId, phase: this.phase, settings: { ...this.settings }, players, maxPlayers: this.maxPlayers(),
+      botsJoining: this.phase === 'match' && !!this.match?.botsJoining(),
+    };
   }
 
   /** @param {string} str an encoded frame for every human */
@@ -809,7 +814,9 @@ export class Room {
 
   /** `roomState` to every human: the room is serialised once, only `you` differs. */
   broadcastState() {
-    const head = `{"t":"${S2C.ROOM_STATE}","room":${JSON.stringify(this.getState())},"you":`;
+    const state = this.getState();
+    this._botsJoiningSent = state.botsJoining;
+    const head = `{"t":"${S2C.ROOM_STATE}","room":${JSON.stringify(state)},"you":`;
     for (const p of this.players.values()) {
       if (!p.conn) continue;
       p.sentPing = Math.round(p.conn.rtt) || 0;
@@ -918,9 +925,11 @@ export class Room {
     }
     if (this.phase === 'lobby') {
       if (now - this.lastActivityAt >= LOBBY_IDLE_MS) this.evictAll('idle', 'nobody touched the lobby for a long time');
-    } else if (this.openMatch() && balanceBots(this)) {
+    } else if (this.openMatch()) {
       // Not while finished: the roster of a finished match stays as its result shows it.
-      this.broadcastState();
+      const balanced = balanceBots(this);
+      // The nav warm-up landing is a state transition: re-send roomState once for the flip.
+      if (!!this.match?.botsJoining() !== this._botsJoiningSent || balanced) this.broadcastState();
     }
   }
 

@@ -515,7 +515,8 @@ export function createLobbyScreen(ctx, shell) {
     setText(mapName, getMapMeta(s.mapId)?.name || s.mapId);
     setText(terms, [modeName(s.mode), goalLine(s.mode, s.scoreLimit), `${s.timeLimit} min`].join(' · '));
     const skill = SKILL_LABEL[s.botDifficulty] || s.botDifficulty;
-    setText(extra, [s.botCount > 0 ? `${plural(s.botCount, 'bot', 'bots')} · ${skill}` : 'No bots', s.isPublic ? 'Public' : 'Private'].join(' · '));
+    // While the match's nav grid warms up its bots hold at spawn: the bots line says so (critic 3.5).
+    setText(extra, [s.botCount > 0 ? `${plural(s.botCount, 'bot', 'bots')} · ${skill}` : 'No bots', s.isPublic ? 'Public' : 'Private', ...(room.botsJoining ? ['Bots joining…'] : [])].join(' · '));
     setText(brief, modeBrief(s.mode));
     art.set(s.mapId);
     living.set(flyoverFor(s.mapId));

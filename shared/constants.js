@@ -93,8 +93,10 @@ export const GAME_VERSION = '1.0.0';
  *     the shooter as an absorbed notice (dmg 0) instead of nothing; HIT_DEALT carries the flag.
  * 44: the `reload` event carries `shells` (4.5): how many shells a shell gun's reload will seat, so
  *     a remote client plays one insert cue per shell from the def's own timing.
+ * 45: `roomState` gains `botsJoining` (4.5): the match's bots hold at spawn while their nav grid
+ * warms up (critic 3.5); the flag rides the cold roomState, flipped off by one broadcast when ready.
  */
-export const PROTOCOL_VERSION = 44;
+export const PROTOCOL_VERSION = 45;
 /**
  * Bumped whenever the BEHAVIOUR of the shared simulation changes without a
  * table changing (shared/sim, the det* trigonometry, ballistics, pose). It is
