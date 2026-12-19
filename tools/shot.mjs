@@ -57,7 +57,11 @@ const interval = Number(flags.interval || 1000);
 function linuxChrome() {
   const root = join(homedir(), '.cache', 'ms-playwright');
   if (existsSync(root)) {
-    const dirs = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse();
+    const dirs = readdirSync(root)
+      .map((d) => { const m = /^chromium-(\d+)$/.exec(d); return m && { d, n: Number(m[1]) }; })
+      .filter(Boolean)
+      .sort((a, b) => b.n - a.n)
+      .map((x) => x.d);
     for (const d of dirs) {
       for (const sub of ['chrome-linux64/chrome', 'chrome-linux/chrome']) {
         const p = join(root, d, sub);
@@ -65,7 +69,7 @@ function linuxChrome() {
       }
     }
   }
-  for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome']) {
+  for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium']) {
     if (existsSync(p)) return p;
   }
 }
