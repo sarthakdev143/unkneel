@@ -312,6 +312,25 @@ async function waitZombieRoom(ms) {
   return null;
 }
 
+/**
+ * Press a shell control in the page once it exists, is enabled and has a box (interval polling, not
+ * rAF). Playwright's click waits for two stable frames, which a software page starved of frames by a
+ * live sibling page may never produce inside its timeout - B's click on the private tile died that way
+ * at 90 s (run 50487587242) though the tile was present (onboarding-crowd/twoplayer press the same
+ * way). The press is unchanged (the control's own armClick click listener, disabled-guarded), the
+ * budget is the scaled default the replaced page.click carried, and the caller's downstream wait
+ * stays the verdict.
+ */
+async function pressWhenReady(page, selector) {
+  await page.waitForFunction((sel) => {
+    const el = document.querySelector(sel);
+    if (!el || el.disabled) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }, selector, { timeout: waitMs(30000), polling: 250 });
+  await page.evaluate((sel) => document.querySelector(sel).click(), selector);
+}
+
 // The wave-1 intermission is held open only while the guest's page loads its map (software WebGL is slow), and
 // the humans' idle clocks are reset while they stand still for the check (the idle kick is 120 s).
 let heldRoom = null;
@@ -422,10 +441,19 @@ async function main() {
     `room ${room.settings.mode}/${room.settings.mapId}, match ${sp1?.mode}/${sp1?.mapId}, phase ${sp1?.phase}, humans ${sp1?.humans.length}`);
 
   // ---- guest joins by the room code, from the Private room panel ----
-  await B.page.click('[data-id="private"]');
-  await B.page.waitForSelector('.sh-modal--room .sh-room__code', { timeout: 15000 });
-  await B.page.fill('.sh-modal--room .sh-room__code', room.code);
-  await B.page.click('.sh-modal--room [data-id="join"]');
+  // pressWhenReady/keyboard.type, not page.click/fill (their actionability waits starve beside the live
+  // host page; see the helper). The code-field wait keeps its 15 s budget, now interval-polled for
+  // enabled-with-a-box; typing into the focused field is the player's own input path into it.
+  await pressWhenReady(B.page, '[data-id="private"]');
+  await B.page.waitForFunction(() => {
+    const el = document.querySelector('.sh-modal--room .sh-room__code');
+    if (!el || el.disabled) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }, null, { timeout: 15000, polling: 250 });
+  await B.page.evaluate(() => document.querySelector('.sh-modal--room .sh-room__code').focus());
+  await B.page.keyboard.type(room.code);
+  await pressWhenReady(B.page, '.sh-modal--room [data-id="join"]');
   // Fail fast at the disconnect overlay: see SETTLED for what settles as final and what is a recoverable drop.
   const bSettled = await B.page.waitForFunction(SETTLED, null, { timeout: B_LIVE_MS, polling: 250 })
     .then(() => true, () => false);
