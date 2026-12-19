@@ -15,7 +15,7 @@ import { parseFlags, flag } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 
 // Software WebGL on a CI runner spends seconds on a frame; a GPU keeps these figures.
-// ci.yml's navsettings row passes no --slow, so software defaults to 3; an explicit --slow
+// ci.yml's navsettings row pins --slow 3, which is also the software default; an explicit --slow
 // (--slow N or --slow=N) overrides it (a GPU stays unscaled either way).
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const _s = Number(flag(process.argv.slice(2), 'slow', SOFTWARE ? '3' : '1'));

@@ -7,8 +7,8 @@
 //   node tools/nav-check-home-lobby.mjs --url=http://localhost:3146 [--headed] [--chrome=<path to chrome>]
 // The old positional form (http://localhost:3146 [--chrome <path>]) keeps working.
 // --slow N (software WebGL only, UNKNEEL_GL=swiftshader): times the waits on the page's drawn state and
-// focus (boot, the net opening, state/focus transitions). ci.yml's navhome row passes no --slow, so software
-// defaults to 3; a GPU is unchanged. The pacing sleeps stay wall-clock (see sleep below). No screenshots.
+// focus (boot, the net opening, state/focus transitions). ci.yml's navhome row pins --slow 3, which
+// is also the software default; a GPU is unchanged. The pacing sleeps stay wall-clock (see sleep below). No screenshots.
 // Exits 1 on any failure.
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +19,7 @@ import { bootToolServer } from './lib/bootServer.mjs';
 
 /** A software WebGL runner: the page answers state/focus reads seconds late, so the waits scale. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-/** --slow N, or 3 on software when ci.yml's row passes none (GPU keeps 1; waitMs is a no-op there). */
+/** --slow N, or 3 on software (ci.yml's row pins 3; GPU keeps 1, waitMs is a no-op there). */
 const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
 const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);

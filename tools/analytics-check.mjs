@@ -2,7 +2,7 @@
 // the server was started with GA_ID / CLARITY_ID, each exactly once, and never inside a portal's
 // iframe. The analytics hosts are intercepted (never the real scripts: nothing is tracked here).
 //
-//   npx vite build && node tools/analytics-check.mjs [--port 3165] [--headed] [--slow 3]
+//   npx vite build && node tools/analytics-check.mjs [--headed] [--slow 3]  (its server is ephemeral: port 0)
 //
 // Exits 1 on any failure.
 import { bootToolServer } from './lib/bootServer.mjs';
@@ -14,8 +14,6 @@ import { startServer } from '../server/index.js';
 import { flag } from './lib/argv.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = Number(flag(process.argv, 'port', 3165));
-if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
 const GA = 'G-TEST12345';
 const CLARITY = 'claritytest1';
 // A software WebGL runner (UNKNEEL_GL=swiftshader) spends seconds on a frame, so the boot and the

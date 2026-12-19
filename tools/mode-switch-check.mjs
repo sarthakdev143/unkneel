@@ -33,8 +33,8 @@ const executablePath = flag(process.argv, 'chrome', chromePath());
 const VIEW = { width: 1366, height: 768 };
 /** A slow machine (software WebGL on a runner): the waits on what the page shows, times this. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
-// ci.yml's modes row passes no --slow, so software GL takes 3x by default (a GPU, and an explicit
-// --slow, are unchanged); a software frame can be seconds and a read lands a frame late.
+// ci.yml's modes row pins --slow 3 (software GL takes 3x by default too; a GPU is unchanged); a
+// software frame can be seconds and a read lands a frame late.
 const _s = Number(flag(process.argv, 'slow', SOFTWARE ? '3' : '1'));
 const SLOW = Number.isFinite(_s) && _s > 0 ? _s : (SOFTWARE ? 3 : 1);
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
