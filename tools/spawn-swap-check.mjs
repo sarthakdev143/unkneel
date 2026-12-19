@@ -514,12 +514,16 @@ try {
     if (SOFTWARE && drawClear) {
       await extendSwap();
       extended = true;
-      // The first frame was bounded by the pre-extension window's remaining ms: measure again in the new one.
-      frameMs = await zeroButtonsFrame();
+      // No zero-button frame after this: it already landed (and measured frameMs) above, the override's
+      // buttons are still 0, and re-measuring burns a whole frame of the fresh 5 s window — at a 1.7 s
+      // frame that left swapLeftMs() < frameMs at the gate, so no shot was ever fired (CI401).
     }
     const fire = async () => {
       await page.evaluate((b) => (window.__hl.ov.buttons = b), BUTTON.FIRE);
-      await waitFor(() => human.shots > shotsBefore, Math.min(Math.max(waitMs(2000), 2 * frameMs), Math.max(0, swapLeftMs() - frameMs)), 20);
+      // Hold FIRE across frames until the server counts the shot, bounded at 2 frames: truncating the
+      // hold to what is left of the window can release the (unlatched) override before any frame samples
+      // it, which reads exactly like a shot the client ignored.
+      await waitFor(() => human.shots > shotsBefore, Math.max(waitMs(2000), 2 * frameMs), 20);
       await page.evaluate(() => (window.__hl.ov.buttons = 0));
     };
     const before = await windowOpenBeforeShot({ frameMs, drawClear, extended, shotsBefore });
@@ -553,8 +557,9 @@ try {
       if (drawClear) {
         await extendSwap();
         extended = true;
-        // The first frame was bounded by the pre-extension window's remaining ms: measure again in the new one.
-        frameMs = await zeroButtonsFrame();
+        // No post-extension zero frame (see the override branch): the one above already measured
+        // frameMs with buttons up, and another burns a frame of the fresh window, leaving
+        // swapLeftMs() < frameMs at the loop gate so the press never happens (CI401).
       }
     }
     let before = await windowOpenBeforeShot({ frameMs, drawClear, extended, shotsBefore });
@@ -574,7 +579,9 @@ try {
       if (!(locked && before.mode === 'game' && before.swap > 0 && swapLeftMs() > 0 && drawClear && frameMs && human.shots === shotsBefore && swapLeftMs() > frameMs)) break;
       await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
       await page.mouse.down();
-      const waitShot = Math.min(Math.max(waitMs(500), 2 * frameMs), Math.max(0, swapLeftMs() - frameMs));
+      // Hold across frames until the server counts the shot (bounded at 2 frames): truncating the hold
+      // to swapLeftMs() - frameMs can release before the next frame samples the press.
+      const waitShot = Math.max(waitMs(500), 2 * frameMs);
       await waitFor(() => human.shots > shotsBefore, waitShot, 20);
       await page.mouse.up();
       if (human.shots > shotsBefore) break;
