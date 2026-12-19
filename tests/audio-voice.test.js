@@ -11,7 +11,7 @@ import { EV, createEventBus } from '../shared/events.js';
 import { ANNOUNCE } from '../shared/constants.js';
 import { createRecipeBank } from '../client/src/audio/synth/recipes.js';
 import { createPlayer } from '../client/src/audio/player.js';
-import { createWiring, VOICE_STREAKS, VOICE_ANNOUNCES, VOICE_DELAY } from '../client/src/audio/wiring.js';
+import { createWiring, VOICE_STREAKS, VOICE_ANNOUNCES, VOICE_NEUTRAL, VOICE_DELAY } from '../client/src/audio/wiring.js';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -111,7 +111,15 @@ test('voice: the match moments speak for our side, and the enemy keeps their sti
   const w = wire();
   const say = (code, relation) => { const before = w.count(); w.events.emit(EV.ANNOUNCE, { code, relation }); w.flush(); return w.since(before); };
   assert.deepEqual(say(ANNOUNCE.ONE_MINUTE, 'neutral'), ['voice:one_minute'], 'the last minute is named');
+  // The neutral codes are the ones that reach the announcer's lookup without a side: the tie is
+  // one of them, so a tied line speaks the moment one is recorded. Today both the tie and a
+  // round taken miss the lookup (no line recorded yet) and keep their alert stings below.
+  assert.ok(VOICE_NEUTRAL.includes(ANNOUNCE.ONE_MINUTE), 'the last minute is a neutral moment');
+  assert.ok(VOICE_NEUTRAL.includes(ANNOUNCE.TIED), 'the tie is a neutral moment: its line reaches the lookup');
   assert.deepEqual(say(ANNOUNCE.TIED, 'neutral'), ['sting:announce'], 'the tie keeps the alert sting (its line was cut)');
+  assert.deepEqual(say(ANNOUNCE.ROUND_WON, 'friendly'), ['sting:announce_good'], 'a round taken keeps its sting today (no round line yet: the friendly lookup misses and falls back)');
+  assert.deepEqual(say(ANNOUNCE.ROUND_WON, 'hostile'), ['sting:announce_bad'], 'a round lost keeps its sting');
+  assert.deepEqual(say(ANNOUNCE.ROUND_WON, 'neutral'), ['sting:announce'], 'a drawn round keeps its sting');
   assert.deepEqual(say(ANNOUNCE.NEAR_VICTORY, 'friendly'), ['voice:near_victory'], 'our side is near the win');
   assert.deepEqual(say(ANNOUNCE.LEAD_LOST, 'friendly'), ['sting:announce_bad'], 'our side lost the lead keeps the sting (its line was cut)');
   assert.deepEqual(say(ANNOUNCE.NEAR_VICTORY, 'hostile'), ['sting:announce_bad'], 'the enemy near the win keeps the sting');

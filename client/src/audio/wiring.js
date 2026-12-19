@@ -47,6 +47,12 @@ export const VOICE_ANNOUNCES = Object.freeze({
   [ANNOUNCE.ONE_MINUTE]: 'voice:one_minute',
   [ANNOUNCE.NEAR_VICTORY]: 'voice:near_victory',
 });
+/**
+ * The codes that speak with no side to favour (the last minute, the tie): their line reaches the
+ * lookup whatever the relation, so a recorded line speaks there the moment it lands. The tie has
+ * none yet, so it misses today and keeps its sting.
+ */
+export const VOICE_NEUTRAL = Object.freeze([ANNOUNCE.ONE_MINUTE, ANNOUNCE.TIED]);
 /** Seconds after the kill tone the announcer's line comes: the tone's tail, then the voice. */
 export const VOICE_DELAY = 0.28;
 /**
@@ -652,18 +658,21 @@ export function createWiring(deps) {
     // MATCH_LIVE binds nothing here on purpose: the APP_STATE 'live' handler below plays sting:match_start once per match, late joiners included, so a branch here would double-play it.
     const ours = ev.relation === 'friendly';
     const theirs = ev.relation === 'hostile';
-    // The round that has just ended (6.8): a round taken is a good moment, a round lost a bad one, and
-    // a drawn round neither. The alert layer's own recorded stings, never a tone.
-    if (ev.code === ANNOUNCE.ROUND_WON) {
-      player.flat(sting(ours ? 'announce_good' : theirs ? 'announce_bad' : 'announce'));
-      return;
-    }
-    // The announcer's own line for the moment. It speaks for our side's moments only: the enemy's
-    // keep their sting, because a line of ours would say the wrong thing.
+    // The announcer's own line for the moment, looked up before any sting. It speaks for our
+    // side's moments and the neutral ones (VOICE_NEUTRAL): the enemy's keep their sting, because
+    // a line of ours would say the wrong thing. A moment with no line recorded yet misses here
+    // and keeps the sting it has always had below.
     const line = VOICE_ANNOUNCES[ev.code];
-    const neutral = ev.code === ANNOUNCE.ONE_MINUTE;
+    const neutral = VOICE_NEUTRAL.includes(ev.code);
     if (line && (ours || neutral)) {
       player.flat(voice[line]);
+      return;
+    }
+    // The round that has just ended (6.8): a round taken is a good moment, a round lost a bad one, and
+    // a drawn round neither. The alert layer's own recorded stings, never a tone. A friendly
+    // round with a line recorded reaches it above; until then this sting is its sound, as before.
+    if (ev.code === ANNOUNCE.ROUND_WON) {
+      player.flat(sting(ours ? 'announce_good' : theirs ? 'announce_bad' : 'announce'));
       return;
     }
     if (ev.code === ANNOUNCE.LEAD_TAKEN || ev.code === ANNOUNCE.NEAR_VICTORY) player.flat(sting(ours ? 'announce_good' : theirs ? 'announce_bad' : 'announce'));

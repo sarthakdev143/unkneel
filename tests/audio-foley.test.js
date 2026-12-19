@@ -54,7 +54,7 @@ test('foley: the scope is the 60 ids the game plays (with knife:glass and knife:
     assert.ok(FOLEY_RECIPES.some((r) => r.id === id && r.recordedOnly), `${id}: its recipe is recorded-only`);
   }
   // nothing else is recorded-only: the guns, hits and the rest keep their fallbacks
-  // The recorded-only ids are the foley's, the announcer's ten voice lines, the board's six medals
+  // The recorded-only ids are the foley's, the announcer's eight voice lines, the board's six medals
   // and the board's three interface sounds, the alert layer's takes, the drop confirm - whose
   // glockenspiel tone left the game with the rest of the celesta (wave 14), so it plays its
   // recorded metal ping or nothing - and nothing else.

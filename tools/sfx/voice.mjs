@@ -109,8 +109,8 @@ export const VOICE_RATE = Object.freeze({ webm: 40, mp3: 64 });
 
 /**
  * The loudness every line is levelled to (LUFS, BS.1770 400 ms): the board's own mastering
- * (-16 LUFS-M max), where the owner trimmed, faded and matched the ten takes. One level for all
- * of them, so the announcer says ten lines at one loudness.
+ * (-16 LUFS-M max), where the owner trimmed, faded and matched the eight takes. One level for all
+ * of them, so the announcer says eight lines at one loudness.
  */
 export const VOICE_LUFS = -16;
 
@@ -149,12 +149,12 @@ function pitchHz(x) {
   return out.length ? out[out.length >> 1] : 0;
 }
 
-/** Each take's pitch shift (semitones, clamped): toward the median pitch of all the lines, measured once. */
+/** Each take's pitch shift (semitones, clamped): toward the median pitch of all the lines, measured once, for every source a line carries. */
 let shifts = null;
 function shiftOf(h) {
   if (!shifts) {
     const f = new Map();
-    for (const r of VOICE_RECIPES) f.set(r.sources[0], pitchHz(h.mono(r.sources[0])));
+    for (const r of VOICE_RECIPES) for (const s of r.sources) if (!f.has(s)) f.set(s, pitchHz(h.mono(s)));
     const all = [...f.values()].filter((x) => x > 0).sort((a, b) => a - b);
     const centre = all[all.length >> 1] || 0;
     shifts = new Map([...f].map(([k, v]) => [k, v > 0 && centre ? Math.max(-BAND.shiftMax, Math.min(BAND.shiftMax, 12 * Math.log2(centre / v))) : 0]));
