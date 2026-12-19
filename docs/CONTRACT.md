@@ -9143,8 +9143,9 @@ navhome/navsettings/navscreens, screensv4, finding, uxaudit, boardwidth, loadout
 rejoin, training, crowd, gunfeel, worldshots, polish1, knifeprompt. Owner-run, no CI leg:
 `tools/medals-check.mjs` (headed recording tool, screencast + ffmpeg mux; the multi-kill window is
 sim wall-clock and cannot be satisfied at software frame rates — the window rule is unit-pinned in
-`tests/server-medals`), `tools/play-audio-check.mjs` and `tools/reload-check.mjs` (owner-run tools, headed/GPU on the
-owner's machine; reload-check hardcodes software scaling and ffmpeg-encodes), and
+`tests/server-medals`), `tools/play-audio-check.mjs` (its shot needs a headed session for pointer lock; headless by default
+otherwise) and `tools/reload-check.mjs` (default headless, `--third`/`--measure` visible-browser;
+hardcodes software scaling and ffmpeg-encodes), and
 `tools/prop-fit-check.mjs` / `tools/prop-hold-check.mjs` (not browser tools: no browser, no build;
 their measures are gated in the test job by the environment/prop-hold tests).
 
