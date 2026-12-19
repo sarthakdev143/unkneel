@@ -9134,7 +9134,19 @@ usage and CI-leg wiring). Most CI check tools (`tools/*-check.mjs`, `tools/twopl
 `tools/portal-qa.mjs`) are documented in their owning sections; `tools/lib/` helpers (argv, chrome, bootServer, budgets, endMatch, previewClip,
 replayprobe, stickfig) are shared infrastructure the cataloged tools import, not entry points;
 `tools/sfx/` and `tools/music/` are content-build toolchains documented with the audio pipeline,
-and `tools/hitbox-stills/` captures hitbox stills owner-side.
+and `tools/hitbox-stills/` captures hitbox stills owner-side. CI legs (`.github/workflows/ci.yml`
+browser matrix, one runner per row): bodies (`bodies-check`), portal-qa + portal-qa-poki
+(`portal-qa`), firstmin, killcam/potm/props (`killcam-check` sections), scope, music, sfx, report
+(`report-board-check`), modes (`mode-switch-check`), economy, simparity (testrange only),
+progression, bounty, analytics, budgets (`bench-gpu`), graveyard, twoplayer, matchflow, onboarding,
+navhome/navsettings/navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap,
+rejoin, training, crowd, gunfeel, worldshots, polish1, knifeprompt. Owner-run, no CI leg:
+`tools/medals-check.mjs` (headed recording tool, screencast + ffmpeg mux; the multi-kill window is
+sim wall-clock and cannot be satisfied at software frame rates — the window rule is unit-pinned in
+`tests/server-medals`), `tools/play-audio-check.mjs` and `tools/reload-check.mjs` (owner-run
+headed/GPU tools; reload-check hardcodes software scaling and ffmpeg-encodes), and
+`tools/prop-fit-check.mjs` / `tools/prop-hold-check.mjs` (not browser tools: no browser, no build;
+their measures are gated in the test job by the environment/prop-hold tests).
 
 - `tools/shot.mjs` (exists; nobody rewrites it) — `node tools/shot.mjs <url> <out.png> [--wait=ms]
   [--waitFor=js] [--eval=js] [--shots=N --interval=ms] [--keys=KeyW,Space] [--click] [--width
