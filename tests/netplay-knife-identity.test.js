@@ -98,6 +98,9 @@
 // 2026-12-18 (cmd queue cap): `buildId` only again — CMD_QUEUE_MAX 30 → 240 is in BUILD_ID;
 // rewritten with KNIFE_GOLDEN=write, every other stream hash came out as before (leaf-diff:
 // buildId alone; the cam kept as main's snapshot).
+// 2026-12-19 (botsJoining + SAVE_DOWN, PROTOCOL 45): `buildId` only again (roomState's
+// botsJoining field and ERR.SAVE_DOWN in BUILD_ID); rewritten with KNIFE_GOLDEN=write, every
+// other stream hash came out as before (leaf-diff: buildId alone).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
