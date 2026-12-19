@@ -18,6 +18,14 @@
 // Out (--out, default C:/Users/umesh/.claude/unkneel-tools/streaks): preview-full.mp4 (the whole run),
 // preview.mp4 (the phases cut to 30-45 s, 40 ms sound fades at the joins), events.json and summary.json.
 //   npx vite build && node tools/medals-check.mjs --port=3164 [--dist=dist] [--out=<dir>] [--quality=medium] [--slow=3 | --slow 3]
+// --ci (the CI leg `medals`, .github/workflows/ci.yml): the same phases headless and without the recording
+// pipeline (no audio tap, screencast, MediaRecorder or ffmpeg), asserting only what software WebGL can
+// reach — the HEADSHOT/POINT BLANK commons, the streak tier and the Debrief's MEDALS tab. DOUBLE/TRIPLE
+// KILL are reported, not gated (see summary.reported at the verdict): the chain needs kills inside the
+// 4 s MULTIKILL_WINDOW in sim wall-clock, which ~1 fps SwiftShader aim convergence cannot reliably meet,
+// and the window rule itself is unit-pinned in tests/server-medals.test.js. The default (owner) run above
+// is unchanged and still gates multi + audio.
+//   node tools/medals-check.mjs --ci --port=3164 [--view=821x462] [--out=<dir>] --slow 3
 // Never port 3000 (the live game) or 3100 (the owner's preview).
 // UNKNEEL_GL=swiftshader (software WebGL, a GPU-less runner): the waits on the page scale x SLOW, 3 by
 // default there, and a GPU keeps these figures as written. The dwells between phases stay wall-clock:
@@ -47,18 +55,57 @@ const SLOW = Number(flag(args, 'slow', SOFTWARE ? '3' : '1')) || (SOFTWARE ? 3 :
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // Pacing dwells (the multi-kill window's spacing, the reel's ring-out): wall-clock, unscaled.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** --ci: the scoped headless leg (header). The owner recording run is the default and stays byte-identical. */
+const CI = args.includes('--ci');
+// Run bounds, killcam-check's pattern: in --ci a page call that never answers fails the run under its name
+// (within), the whole run has RUN_MS (checked at each phase and before the verdict), and teardown is bounded
+// the same way, so a wedged page fails fast instead of sitting until the job's 90-minute timeout. Owner
+// mode never wraps a call (call() runs fn() directly there), so its behaviour is unchanged.
+const STEP_MS = SOFTWARE ? 60000 : 240000;
+const SLOW_MS = SOFTWARE ? STEP_MS * 3 : STEP_MS;
+const BOOT_MS = SOFTWARE ? 480000 : 240000;
+const RUN_MS = (SOFTWARE ? 45 : 60) * 60000;
+const CLOSE_MS = 30000;
+const RUN_START = Date.now();
+/**
+ * A page call with a bound (killcam-check's within): a page that never answers fails with the call's name.
+ * @param {number} ms the longest it may take
+ * @param {string} what the call, for the failure's line
+ * @param {() => Promise<any>} fn the call
+ */
+async function within(ms, what, fn) {
+  let timer;
+  const guard = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} did not answer within ${Math.round(ms / 1000)} s${SOFTWARE ? ' (software WebGL: a wedged page or a frame that never finished)' : ''}`)), ms);
+  });
+  try {
+    return await Promise.race([fn(), guard]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+/** In --ci the bound, in the owner run the bare call: the one place the two modes differ in how a call is made. */
+const call = (ms, what, fn) => (CI ? within(ms, what, fn) : fn());
+/** The run's own bound (elapsed, not a timer): a run past it ends now, inside the try, so cleanup still runs. */
+function checkRunBound() {
+  const ran = Date.now() - RUN_START;
+  if (ran > RUN_MS) throw new Error(`the run passed its ${Math.round(RUN_MS / 60000)}-minute bound (${(ran / 60000).toFixed(1)} min, software WebGL ${SOFTWARE})`);
+}
 
 const { startServer } = await import('../server/index.js');
 const { BUTTON, MEDAL, DEFAULT_SCORE_LIMIT, medalIds } = await import('../shared/constants.js');
 const { chromium } = require('playwright-core');
 
-const server = await bootToolServer({ port, distDir: distDir });
-const browser = await chromium.launch({
+const server = await call(BOOT_MS, 'booting the tool server', () => bootToolServer({ port, distDir: distDir }));
+const [viewW, viewH] = String(flag(args, 'view', CI ? '821x462' : '1280x720')).split('x').map(Number);
+const VIEW = { width: viewW || 1280, height: viewH || 720 };
+// Headless in --ci, killcam-check's launch shape (its --headless=new + backgrounding flags); headed for the owner.
+// The window follows VIEW: 1300x790 at the owner's 1280x720, killcam's 821x462 default in --ci (software WebGL pays per pixel).
+const browser = await call(BOOT_MS, 'launching the browser', () => chromium.launch({
   executablePath: chromePath(),
-  headless: false,
-  args: [...glArgs(), '--window-size=1300,790', '--autoplay-policy=no-user-gesture-required'],
-});
-const VIEW = { width: 1280, height: 720 };
+  headless: !CI,
+  args: [...(CI ? ['--headless=new', '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] : []), ...glArgs(), `--window-size=${VIEW.width + 20},${VIEW.height + 70}`, '--autoplay-policy=no-user-gesture-required'],
+}));
 const summary = { port, quality, phases: {}, server: [], checks: {} };
 
 function puppet() {
@@ -150,14 +197,15 @@ function instrument() {
 }
 
 const pageErrors = [];
-const context = await browser.newContext({ viewport: VIEW });
-const page = await context.newPage();
+const context = await call(SLOW_MS, 'opening the context', () => browser.newContext({ viewport: VIEW }));
+const page = await call(SLOW_MS, 'opening the page', () => context.newPage());
 // Playwright's 30 s actionability budget is a GPU figure; a software page answers late.
 page.setDefaultTimeout(waitMs(30000));
 page.on('pageerror', (e) => pageErrors.push(e.message));
 try {
-  await page.addInitScript(tapAudio);
-  await page.addInitScript(frameClock, CLOCK);
+  // The tap and the clock strip exist only to record: --ci skips both (and the whole clip pipeline below).
+  if (!CI) await page.addInitScript(tapAudio);
+  if (!CI) await page.addInitScript(frameClock, CLOCK);
   await page.addInitScript(() => {
     try {
       localStorage.setItem('unkneel.settings.v1', JSON.stringify({ loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, fov: 90, volMaster: 0.9, volMusic: 0.5, _v: 4 }));
@@ -165,16 +213,18 @@ try {
       localStorage.setItem('unkneel.riseHintSeen', '1');
     } catch {}
   });
-  await page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=tdm&bots=5&quality=${quality}`, { waitUntil: 'load', timeout: waitMs(120000) });
-  await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(180000), polling: 250 });
-  await page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: waitMs(30000), polling: 100 });
-  await page.evaluate(`window.BUTTON_FIRE = ${BUTTON.FIRE}; window.BUTTON_ADS = ${BUTTON.ADS};`);
-  await page.evaluate(instrument);
-  // a gesture: the audio unlocks on it
-  await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
-  await page.mouse.click(VIEW.width / 2, VIEW.height / 2);
+  await call(BOOT_MS, 'loading the match page', () => page.goto(`http://127.0.0.1:${port}/?autoplay=1&map=testrange&mode=tdm&bots=5&quality=${quality}`, { waitUntil: 'load', timeout: waitMs(120000) }));
+  await call(BOOT_MS, 'waiting for the page to go live', () => page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(180000), polling: 250 }));
+  await call(SLOW_MS, 'waiting for the local player to spawn', () => page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: waitMs(30000), polling: 100 }));
+  await call(STEP_MS, 'installing the button constants', () => page.evaluate(`window.BUTTON_FIRE = ${BUTTON.FIRE}; window.BUTTON_ADS = ${BUTTON.ADS};`));
+  await call(STEP_MS, 'installing the aim-driver', () => page.evaluate(instrument));
+  // a gesture: the audio unlocks on it (kept in --ci too, muted or not: the page is driven the same way)
+  await call(STEP_MS, 'the opening gesture', async () => {
+    await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
+    await page.mouse.click(VIEW.width / 2, VIEW.height / 2);
+  });
 
-  const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
+  const code = await call(STEP_MS, 'reading the room code', () => page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null));
   const match = server.rooms.get(code)?.match;
   if (!match) throw new Error('no match on the server');
   const all = () => [...match.players.values()];
@@ -227,7 +277,7 @@ try {
     while (!cond() && Date.now() < end) await sleep(step);
     return cond();
   };
-  const setAim = (aim) => page.evaluate((a) => (window.__rc.aim = a), aim);
+  const setAim = (aim) => call(STEP_MS, 'setting the aim', () => page.evaluate((a) => (window.__rc.aim = a), aim));
   /**
    * Kill `b` with a headshot: health 40 (a body hit of the KR-7, 30, leaves it alive at 10; one in the
    * head, 45, eliminates), sights up, aim at the head sphere (HITBOX.STAND.headY), fire until it is gone.
@@ -244,17 +294,17 @@ try {
     return !b.player.state.alive;
   }
 
-  // ---- record: video and sound ----
-  const cdp = await context.newCDPSession(page);
+  // ---- record: video and sound (owner mode only; --ci has no tap, screencast or recorder at all) ----
+  const cdp = CI ? null : await context.newCDPSession(page);
   const pics = [];
-  cdp.on('Page.screencastFrame', (f) => {
+  if (cdp) cdp.on('Page.screencastFrame', (f) => {
     pics.push({ wall: f.metadata.timestamp * 1000, data: f.data });
     cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
   });
   for (const b of bots) park(puppets.get(b.id));
   Object.assign(human.state, { x: PLAYER_AT.x, y: 0, z: PLAYER_AT.z, vx: 0, vy: 0, vz: 0, onGround: true, fallPeakY: 0, health: 100 });
   await sleep(600);
-  summary.audio = await page.evaluate(() => {
+  summary.audio = CI ? { skipped: '--ci: no audio tap/MediaRecorder' } : await call(STEP_MS, 'starting the recorder', () => page.evaluate(() => {
     const T = window.__tap;
     if (!T.ctx || !T.ctx.__tapDest) return { ok: false, why: 'no tap' };
     const rec = new MediaRecorder(T.ctx.__tapDest.stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 160000 });
@@ -263,12 +313,14 @@ try {
     rec.start(250);
     T.rec = rec;
     return { ok: true, state: T.ctx.state };
-  });
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
+  }));
+  if (cdp) await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 85, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
   const marks = [];
+  let reelTabSeen = false;
   const phase = async (name, fn) => {
+    if (CI) checkRunBound();
     summary.phaseNow = name;
-    await page.evaluate((n) => (window.__rc.phase = n), name);
+    await call(STEP_MS, 'setting the phase', () => page.evaluate((n) => (window.__rc.phase = n), name));
     const from = Date.now();
     await fn();
     marks.push({ name, from, to: Date.now() });
@@ -312,16 +364,18 @@ try {
   await phase('reel', async () => {
     const team = human.state.team;
     match.teamScores[team - 1] = match.settings.scoreLimit || DEFAULT_SCORE_LIMIT.tdm;
-    await page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'postmatch', null, { timeout: waitMs(20000), polling: 100 });
-    await page.waitForFunction(() => !!document.querySelector('.sh-rp__tab[data-tab="medals"]'), null, { timeout: waitMs(20000), polling: 100 });
+    await call(SLOW_MS, 'waiting for postmatch', () => page.waitForFunction(() => window.__unkneel.ctx.app.getState() === 'postmatch', null, { timeout: waitMs(20000), polling: 100 }));
+    await call(SLOW_MS, 'waiting for the medals tab', () => page.waitForFunction(() => !!document.querySelector('.sh-rp__tab[data-tab="medals"]'), null, { timeout: waitMs(20000), polling: 100 }));
+    reelTabSeen = true;
     await sleep(1200);
     summary.reelClickAt = Date.now();
-    await page.click('.sh-rp__tab[data-tab="medals"]');
-    await sleep(8800);
+    await call(SLOW_MS, 'clicking the medals tab', () => page.click('.sh-rp__tab[data-tab="medals"]'));
+    // the ring-out dwell is recording time; --ci only needs the tab to exist and open
+    await sleep(CI ? 600 : 8800);
   });
 
-  await cdp.send('Page.stopScreencast').catch(() => {});
-  const audio = await page.evaluate(async () => {
+  if (cdp) await cdp.send('Page.stopScreencast').catch(() => {});
+  const audio = CI ? null : await page.evaluate(async () => {
     const T = window.__tap;
     if (!T.rec) return null;
     await new Promise((res) => {
@@ -334,20 +388,47 @@ try {
     for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
     return { start: T.start, b64: btoa(s) };
   });
-  const log = await page.evaluate(() => window.__rc.events);
+  const log = await call(STEP_MS, 'reading the event log', () => page.evaluate(() => window.__rc.events));
   summary.pageErrors = pageErrors;
   writeFileSync(join(out, 'events.json'), JSON.stringify({ marks, server: summary.server, page: log }, null, 2));
+  if (CI) checkRunBound();
   const kills = summary.server.filter((e) => e.type === 'kill' && e.killer === human.id);
   const medalsSeen = new Set(kills.flatMap((k) => k.medals || []));
-  summary.verdict = {
-    commons: medalsSeen.has('headshot') && medalsSeen.has('point_blank'),
-    multi: medalsSeen.has('double_kill') && medalsSeen.has('triple_kill'),
-    streakTier: kills.some((k) => k.streak >= 5),
-    reel: marks.some((m) => m.name === 'reel'),
-    audio: !!audio && audio.b64.length > 1000,
-  };
+  // The verdict split. Owner mode gates everything it always did (commons, multi, streakTier, reel, audio).
+  // --ci gates only what software WebGL can reach: the two commons (single headshots, no timing between
+  // kills), the streak tier (a slow kill still advances the life streak) and the medals tab's existence.
+  // Multi is REPORTED there, never gated: server/scoring.js extends the chain only when a kill lands within
+  // MULTIKILL_WINDOW (4 s) of the previous in sim wall-clock (chainKills), and at SwiftShader ~1 fps the
+  // aim-driver needs seconds of frame time per headshot, so successive kills cannot reliably land inside a
+  // 4 s sim window however the phases are paced. The window rule itself is not untested for that: it is
+  // pinned in tests/server-medals.test.js (quick kills chain DOUBLE/TRIPLE/QUAD/MASSACRE; a kill after
+  // MULTIKILL_WINDOW + 100 ms chains nothing and counts only for the streak; the next quick kill starts a
+  // new chain). The exit gate below reads summary.verdict only, so reported-but-ungated stays out of it.
+  if (CI) {
+    summary.verdict = {
+      commons: medalsSeen.has('headshot') && medalsSeen.has('point_blank'),
+      streakTier: kills.some((k) => k.streak >= 5),
+      reel: reelTabSeen,
+    };
+    summary.reported = {
+      multi: medalsSeen.has('double_kill') && medalsSeen.has('triple_kill'),
+      double_kill: medalsSeen.has('double_kill'),
+      triple_kill: medalsSeen.has('triple_kill'),
+      gated: false,
+      why: 'reported, not asserted, in --ci: DOUBLE/TRIPLE KILL need kills chained within MULTIKILL_WINDOW (4 s, server/scoring.js chainKills, sim wall-clock), unsatisfiable reliably at SwiftShader ~1 fps; the window rule is unit-pinned in tests/server-medals.test.js. The owner headed run still gates multi.',
+    };
+  } else {
+    summary.verdict = {
+      commons: medalsSeen.has('headshot') && medalsSeen.has('point_blank'),
+      multi: medalsSeen.has('double_kill') && medalsSeen.has('triple_kill'),
+      streakTier: kills.some((k) => k.streak >= 5),
+      reel: marks.some((m) => m.name === 'reel'),
+      audio: !!audio && audio.b64.length > 1000,
+    };
+  }
 
-  // ---- the clips ----
+  // ---- the clips (owner recording only: --ci skips this whole pipeline, ffmpeg and all) ----
+  if (!CI) {
   // Every frame's page time, read from the clock strip the page draws in its bottom 8 px (frameClock):
   // the screencast's own stamps fell up to a second behind the page on this laptop, which put the sound
   // a second ahead of the picture late in the run.
@@ -490,15 +571,23 @@ try {
     acc += s.b - s.a;
   }
   rmSync(tmp, { recursive: true, force: true });
+  }
   summary.audioStart = audio?.start;
   summary.firstFrame = pics[0]?.page;
   summary.marks = marks;
   delete summary.phaseNow;
   writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2));
-  console.log(JSON.stringify({ verdict: summary.verdict, sync: summary.syncLagsMs, killsBefore: summary.killsBefore, checks: summary.checks, kills: kills.map((k) => [k.phase, k.streak, (k.medals || []).join('+')]), pageErrors }, null, 2));
+  console.log(JSON.stringify({ verdict: summary.verdict, reported: summary.reported, sync: summary.syncLagsMs, killsBefore: summary.killsBefore, checks: summary.checks, kills: kills.map((k) => [k.phase, k.streak, (k.medals || []).join('+')]), pageErrors }, null, 2));
   if (Object.values(summary.verdict).some((v) => !v)) process.exitCode = 1;
 } finally {
-  await context.close().catch(() => {});
-  await browser.close().catch(() => {});
-  await server.close();
+  if (CI) {
+    // Bounded teardown (killcam-check's pattern): a wedged renderer must not hang close() past the verdict.
+    await within(CLOSE_MS, 'closing the context', () => context.close()).catch((e) => console.log(`INFO context close: ${String(e.message || e).split('\n')[0]}`));
+    await within(CLOSE_MS, 'closing the browser', () => browser.close()).catch((e) => console.log(`INFO browser close: ${String(e.message || e).split('\n')[0]}`));
+    await within(CLOSE_MS, 'closing the server', () => server.close()).catch((e) => console.log(`INFO server close: ${String(e.message || e).split('\n')[0]}`));
+  } else {
+    await context.close().catch(() => {});
+    await browser.close().catch(() => {});
+    await server.close();
+  }
 }

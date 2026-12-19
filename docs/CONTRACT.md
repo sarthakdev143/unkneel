@@ -9140,10 +9140,13 @@ browser matrix, one runner per row): bodies-low/bodies-high (`bodies-check`), po
 (`report-board-check`), modes (`mode-switch-check`), economy, simparity (testrange only),
 progression, bounty, analytics, budgets (`bench-gpu`), graveyard, twoplayer, matchflow, onboarding,
 navhome/navsettings/navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap,
-rejoin, training, crowd, gunfeel, worldshots, polish1, knifeprompt. Owner-run, no CI leg:
-`tools/medals-check.mjs` (headed recording tool, screencast + ffmpeg mux; the multi-kill window is
-sim wall-clock and cannot be satisfied at software frame rates — the window rule is unit-pinned in
-`tests/server-medals`), `tools/play-audio-check.mjs` (its shot needs a headed session for pointer lock; headless by default
+rejoin, training, crowd, gunfeel, worldshots, polish1, knifeprompt, medals. `tools/medals-check.mjs`
+runs both ways: its CI leg `medals` (`--ci`, headless, no tap/screencast/ffmpeg) asserts the HEADSHOT +
+POINT BLANK commons, the streak tier and the Debrief's MEDALS tab, and reports DOUBLE/TRIPLE KILL
+without failing on software WebGL (the 4 s `MULTIKILL_WINDOW` chain rule in `server/scoring.js` cannot
+be met at ~1 fps; the rule is unit-pinned in `tests/server-medals`); its default owner mode is
+unchanged (the headed recording tool: screencast + ffmpeg mux, multi-kill and audio gated). Owner-run,
+no CI leg: `tools/play-audio-check.mjs` (its shot needs a headed session for pointer lock; headless by default
 otherwise) and `tools/reload-check.mjs` (default headless, `--third`/`--measure` visible-browser;
 hardcodes software scaling and ffmpeg-encodes), and
 `tools/prop-fit-check.mjs` / `tools/prop-hold-check.mjs` (not browser tools: no browser, no build;

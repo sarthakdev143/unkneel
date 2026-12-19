@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, crowd, gunfeel, worldshots, polish1, knifeprompt (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, crowd, gunfeel, worldshots, polish1, knifeprompt, medals (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -344,6 +344,15 @@ jobs:
           - check: knifeprompt
             group: knifeprompt
             run: node tools/knife-check.mjs --prompt --port=3162 --out=ci-out/knife-prompt
+          # The medal family (6.4 Medals): the owner's headed recording tool's scoped CI mode (--ci: headless,
+          # no audio tap, screencast or ffmpeg). Asserts the HEADSHOT + POINT BLANK commons, the streak tier
+          # and the Debrief's MEDALS tab. DOUBLE/TRIPLE KILL are reported (summary.reported), not failed, on
+          # software WebGL: the 4 s MULTIKILL_WINDOW chain (server/scoring.js, sim wall-clock) cannot be met
+          # at ~1 fps, and the rule is unit-pinned in tests/server-medals. Its own port 3164 (the tool's
+          # default); --slow 3: software-GL frames cost seconds.
+          - check: medals
+            group: medals
+            run: node tools/medals-check.mjs --ci --port=3164 --out=ci-out/medals --slow 3
     name: browser (${{ matrix.check }})
     defaults:
       run:
