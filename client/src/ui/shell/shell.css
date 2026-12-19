@@ -214,6 +214,7 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable; /* reserve the bar's width so content doesn't shift when it appears */
   scrollbar-width: thin;
   scrollbar-color: var(--bl-color-hairline) transparent;
 }
