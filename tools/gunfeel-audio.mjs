@@ -293,6 +293,7 @@ try {
   await page.waitForFunction('window.__ready === true', null, { timeout: 30000 });
   const guns = arg('guns', 'kr7,vesper,p9,judge,warden,bulwark,longbow,hammer').split(',');
   if (args.includes('--sustained')) {
+    if (VOICE) throw new Error('--voice is not applied under --sustained (only __run measures the voice override) — refusing to measure the default voice under an override\'s name');
     const s = await page.evaluate((o) => window.__sustained(o), { low: LOW ? JSON.parse(LOW) : null });
     console.log('scene        feel     compressor reduction max / mean   footstep at 1.0 s   momentary');
     let sustainedOk = true;
