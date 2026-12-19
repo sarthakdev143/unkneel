@@ -33,9 +33,12 @@ Smoke test with the repo's bot client (two players, a full match):
 node ../tools/botclient.mjs --url=ws://127.0.0.1:8787/ws --n=2 --seconds=17 --map=testrange --mode=tdm --bots=2
 ```
 
-Pass = both probes reach `phase=live` with snapshots/acks flowing. (The
-botclient also prints two `spawnSwap` protocol errors and exits 1: that
-harness predates those message types — known, unrelated to this port.)
+Pass = both probes reach `phase=live` with snapshots/acks flowing and the
+botclient exits 0 (`botclient: OK, no protocol errors`). Benign informational
+messages it never acts on (`spawnSwap`, `profile`, `progress`, the bomb
+notices, … — the `IGNORED_S2C` set in `tools/botclient.mjs`) are accepted and
+ignored; only an `error`/`kicked` message, an undecodable frame or an
+unknown message type fails the run.
 
 ## Configuration
 

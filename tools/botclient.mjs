@@ -10,16 +10,38 @@
 // turning and bursts of fire). A summary of what each client received is
 // printed once a second and at the end. Exits 1 on any protocol error: an
 // `error` message from the server, an undecodable frame, an unexpected close,
-// a snapshot that goes backwards or an ack ahead of what was sent.
+// a snapshot that goes backwards or an ack ahead of what was sent. Benign
+// informational S2C types (IGNORED_S2C below) are accepted and ignored.
 import { parseFlags } from './lib/argv.mjs';
+import { pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode, encodeInput, encodePing, createSnapshotReader } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { BUTTON, DT, PHASE, PHASE_NAMES, PING_INTERVAL_MS, MAX_CMDS_PER_MESSAGE, ANGLE_DECIMALS, PITCH_LIMIT } from '../shared/constants.js';
 import { roundTo, wrapAngle, clamp, mulberry32 } from '../shared/math.js';
 
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+/**
+ * Benign S2C types this probe accepts and ignores: informational pushes it never acts on
+ * (profile/progress/challenge account pushes, the idle warning, the spawn-swap and economy
+ * notices, the Demolition bomb notices, a teammate's context ping, a voice-signalling relay
+ * addressed to a named target, and a vending acknowledgement). Everything else the switch
+ * does not handle still fails, so a future S2C type must be classified here or in the switch,
+ * never silently swallowed. Exported for tests/tools-botclient.test.js.
+ */
+export const IGNORED_S2C = Object.freeze(new Set([
+  S2C.PROFILE, S2C.PROGRESS, S2C.CHALLENGE, S2C.IDLE_WARNING, S2C.SPAWN_SWAP, S2C.ECONOMY,
+  S2C.BOMB_DROP, S2C.BOMB_PICKUP, S2C.BOMB_PLANT, S2C.BOMB_PLANTED, S2C.BOMB_DEFUSE,
+  S2C.BOMB_DEFUSED, S2C.BOMB_EXPLODE, S2C.CONTEXT_PING, S2C.VOICE, S2C.VENDING_RESULT,
+]));
+/** @param {string} t @returns {boolean} true when the dispatcher accepts `t` and does nothing */
+export function isIgnoredS2C(t) {
+  return IGNORED_S2C.has(t);
+}
+
 const flags = parseFlags();
-if (flags.help || flags.h) {
+if (isMain && (flags.help || flags.h)) {
   console.log('usage: node tools/botclient.mjs --url=ws://host:port/ws [--room=CODE] [--n=4] [--seconds=30] [--map=id] [--mode=tdm|ffa] [--bots=0] [--quiet]');
   process.exit(0);
 }
@@ -182,7 +204,9 @@ function createClient(index, creates) {
       case S2C.ERROR:
         return fail(`server error ${msg.code}: ${msg.message}`);
       default:
-        return fail(`unexpected message type ${msg.t}`);
+        // Benign informational pushes (IGNORED_S2C): nothing to do, and not a protocol
+        // error. Unknown types still fail, so protocol drift surfaces instead of passing.
+        return isIgnoredS2C(msg.t) ? undefined : fail(`unexpected message type ${msg.t}`);
     }
   });
   ws.on('close', (code) => {
@@ -210,30 +234,34 @@ function summary(c) {
   return `${c.name} id=${c.id} phase=${PHASE_NAMES[c.phase] || '-'} snapshots=${c.snapshots} sent=${c.seq} acked=${c.acked} alive=${c.alive} K/D=${c.kills}/${c.deaths} pongs=${c.pong} events: ${events}`;
 }
 
-log(`botclient: ${count} client${count === 1 ? '' : 's'} -> ${url} for ${seconds} s${roomCode ? ` in room ${roomCode}` : ''}`);
-const clients = [];
-for (let i = 0; i < count; i++) clients.push(createClient(i, i === 0 && !roomCode));
+// Only when run as the tool itself (load-test.mjs's pattern): importing this
+// module for tests (tools-botclient.test.js) must not open sockets or timers.
+if (isMain) {
+  log(`botclient: ${count} client${count === 1 ? '' : 's'} -> ${url} for ${seconds} s${roomCode ? ` in room ${roomCode}` : ''}`);
+  const clients = [];
+  for (let i = 0; i < count; i++) clients.push(createClient(i, i === 0 && !roomCode));
 
-const progress = setInterval(() => {
-  const c = clients[0];
-  log(`t+${Math.round(performance.now() / 1000)}s  ${PHASE_NAMES[c.phase] || 'waiting'}  ` + clients.map((k) => `${k.name}:${k.snapshots}snap/${k.acked}ack`).join('  '));
-}, 5000);
+  const progress = setInterval(() => {
+    const c = clients[0];
+    log(`t+${Math.round(performance.now() / 1000)}s  ${PHASE_NAMES[c.phase] || 'waiting'}  ` + clients.map((k) => `${k.name}:${k.snapshots}snap/${k.acked}ack`).join('  '));
+  }, 5000);
 
-setTimeout(() => {
-  finishing = true;
-  clearInterval(progress);
-  for (const c of clients) {
-    if (!c.opened) errors.push(`${c.name}: never connected`);
-    else if (c.snapshots === 0) errors.push(`${c.name}: received no snapshot`);
-    else if (c.phase === PHASE.LIVE && c.seq > 120 && c.acked < c.seq - 90) errors.push(`${c.name}: the server acknowledged ${c.acked} of ${c.seq} cmds`);
-  }
-  for (const c of clients) console.log(summary(c));
-  for (const c of clients) c.stop();
-  if (errors.length > 0) {
-    console.log(`botclient: FAILED with ${errors.length} protocol error${errors.length === 1 ? '' : 's'}`);
-    for (const e of [...new Set(errors)].slice(0, 20)) console.log(`  ${e}`);
-  } else {
-    console.log('botclient: OK, no protocol errors');
-  }
-  setTimeout(() => process.exit(errors.length > 0 ? 1 : 0), 200);
-}, seconds * 1000);
+  setTimeout(() => {
+    finishing = true;
+    clearInterval(progress);
+    for (const c of clients) {
+      if (!c.opened) errors.push(`${c.name}: never connected`);
+      else if (c.snapshots === 0) errors.push(`${c.name}: received no snapshot`);
+      else if (c.phase === PHASE.LIVE && c.seq > 120 && c.acked < c.seq - 90) errors.push(`${c.name}: the server acknowledged ${c.acked} of ${c.seq} cmds`);
+    }
+    for (const c of clients) console.log(summary(c));
+    for (const c of clients) c.stop();
+    if (errors.length > 0) {
+      console.log(`botclient: FAILED with ${errors.length} protocol error${errors.length === 1 ? '' : 's'}`);
+      for (const e of [...new Set(errors)].slice(0, 20)) console.log(`  ${e}`);
+    } else {
+      console.log('botclient: OK, no protocol errors');
+    }
+    setTimeout(() => process.exit(errors.length > 0 ? 1 : 0), 200);
+  }, seconds * 1000);
+}
