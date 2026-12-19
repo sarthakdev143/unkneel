@@ -11,8 +11,9 @@
 // browser matrix (software WebGL: --port 3198 --headless --slow 3) and by hand, so software defaults
 // to 3 (a GPU, and an explicit --slow, are unchanged). The pacing dwells stay wall-clock.
 // For each window size (a trailing "t" is a phone: touch, a coarse pointer), Home idle, then the
-// picker: a plate per mode, the chosen one lit, Down and Up step the laid-out row (the choice
-// follows), a plate chooses (the browser remembers it and PLAY's tag follows at once), and the
+// picker: a plate per mode, the chosen one lit, the plates one to a row at phone widths (<= 700px)
+// and three (five plates) or two (four) to a row above it, Down and Up step the laid-out row (the
+// choice follows), a plate chooses (the browser remembers it and PLAY's tag follows at once), and the
 // picker's PLAY starts the search in the chosen mode, at 0:07 and at 10:00 (the widest clock):
 //   - no two of PLAY's line (the label, the clock), its sub-line, the X, the tag, the four tiles and
 //     the squad line overlap, nor any of them the corner's profile chip and gear or each other, nor
@@ -267,11 +268,17 @@ try {
       JSON.stringify(picker.picker.cards.map((c) => [c.id, c.lit, c.checked])));
     check(`${size.name} picker: the foot's PLAY is ready`, picker.picker.playDisabled === false, String(picker.picker.playDisabled));
 
-    // The picker's keys: Down and Up step the laid-out row (the radio pattern) - however many plates
-    // the row holds at this size (three on a desktop with five plates, one stacked on a phone), read
-    // off the plates' own tops so the expectation follows the CSS grid, not a copy of it.
+    // The picker's keys: Down and Up step the laid-out row (the radio pattern), read off the plates'
+    // own tops so that expectation follows whatever layout is measured. The row count itself is
+    // pinned separately, from this size's width against the modes.css breakpoint and the plate
+    // count actually offered: one to a row at phone widths, three above it with five plates and
+    // two with four - else a phone rendering three-a-row would still pass the Down check below.
     const firstTop = picker.picker.cards[0]?.box?.t;
     const cols = picker.picker.cards.filter((c) => c.box && firstTop !== undefined && Math.abs(c.box.t - firstTop) <= 0.5).length;
+    const plates = picker.picker.cards.length;
+    const expectedCols = size.w <= 700 ? 1 : plates >= 5 ? 3 : 2;
+    check(`${size.name} picker: ${expectedCols} plate(s) to a row at this width (${plates} plates)`,
+      cols === expectedCols, `cols ${cols}, expected ${expectedCols}`);
     const belowAt = cols % HOME_MODES.length;
     await page.evaluate(() => document.querySelector('.sh-dialog--modes .sh-mode__card')?.focus());
     await page.keyboard.press('ArrowDown');
