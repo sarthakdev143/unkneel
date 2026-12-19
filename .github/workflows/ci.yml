@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, crowd, gunfeel, worldshots, polish1, knifeprompt, medals (commas or spaces)'
+        description: 'Browser checks: all, or any of bodies (both), bodies-low, bodies-high, portal-qa, portal-qa-poki, firstmin, killcam, potm, props, scope, music, sfx, report, modes, economy, simparity, progression, bounty, analytics, budgets, graveyard, twoplayer, matchflow, onboarding, nav (all), navhome, navsettings, navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap, rejoin, training, touch, crowd, gunfeel, worldshots, polish1, knifeprompt, medals (commas or spaces)'
         required: false
         default: all
 concurrency:
@@ -310,6 +310,16 @@ jobs:
           - check: training
             group: training
             run: node tools/training-check.mjs --port 3185 --shots ci-out/training --json=ci-out/training.json --slow 3
+          # Touch Training layout (REL-TOUCH-LAYOUT recheck): an emulated 844x390 landscape phone
+          # (hasTouch + isMobile) taps into Training, drives the virtual stick by real CDP touch
+          # events, fires on the touch button, pauses on its ring, and the practice tally's rect
+          # must not intersect the weapon selector's rect (hudTouch.css keeps them apart by
+          # construction; this leg is the regression guard, bounding boxes measured in the page).
+          # Emulated, not a physical phone. Its own in-process server on 3203; --slow 3 scales the
+          # software-GL condition waits; a failed check exits 1.
+          - check: touch
+            group: touch
+            run: node tools/touch-training-check.mjs --port 3203 --shots ci-out/touch --slow 3
           # Friends on one Wi-Fi (CONTRACT 4.2 quickPlay, 6.1): five brand-new players from one address press PLAY in a row and every one lands in a match - the first MAX_GUIDED_ROOMS (2) in guided matches of their own, the rest in one ordinary room, nobody refused, the guided scoreboards without a code. Its own in-process server on 3161 (fresh temp DATA_DIR, TRUST_PROXY=1), one browser context per player, each sending the one X-Forwarded-For the server counts. --headless: the tool launches a visible window unless told (a runner has no display). --slow 3: software-GL frames cost seconds, and five pages boot one after another. Guided matches are held open by the tool so the 10-minute guided window cannot expire mid-flow on a slow runner.
           - check: crowd
             group: crowd
