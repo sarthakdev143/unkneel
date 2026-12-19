@@ -126,13 +126,13 @@ jobs:
           # the speaker. Its own runner: the level is a render, the live check drives the built client.
           - check: music
             group: music
-            run: node tools/music-check.mjs --mode=both --out=ci-out/music --port 3151 --slow 3
+            run: node tools/music-check.mjs --mode=both --out=ci-out/music --port=3151 --slow 3
           # The level of the sounds (9.11): every family rendered through the real graph (the level
           # that reaches the speaker) and the sounds played in the game itself (the master output
           # metered). The owner's complaint, 2026-12-29: "no sound effects" - the mix was never measured.
           - check: sfx
             group: sfx
-            run: node tools/sfx-check.mjs --mode=both --out=ci-out/sfx --port 3153 --slow 3
+            run: node tools/sfx-check.mjs --mode=both --out=ci-out/sfx --port=3153 --slow 3
           # The post-match scoreboard's rows (9.12): the board's grid must have a track for every cell, or
           # a figure wraps onto a second line under the name (the owner, 2026-12-08: "the rows aren't
           # aligned"). Its own runner: a real browser on the viewer's board previews (Classic's two tables
@@ -145,7 +145,7 @@ jobs:
           # room and never against what the screen says.
           - check: modes
             group: modes
-            run: node tools/mode-switch-check.mjs --headless --port 3174 --shots ci-out
+            run: node tools/mode-switch-check.mjs --headless --port 3174 --shots ci-out --slow 3
           # The economy (6.9): the buy board in the pre-round, the credits it spends, the refund rule and
           # the bots that buy too - checked against the server's own ledger, never against what the screen
           # says.
@@ -181,7 +181,7 @@ jobs:
           # their ids, once each, and never inside a portal's iframe (the hosts are intercepted).
           - check: analytics
             group: analytics
-            run: node tools/analytics-check.mjs --port 3166 --slow 3
+            run: node tools/analytics-check.mjs --slow 3
           # CONTRACT 9.4 draw budgets at preset high (Tier 6.2): bench-gpu samples the real
           # engine counters and fails on any breach. Locally measured 2026-12-16: drydock
           # shadow 342,155 tris, sandhaven 331,093, cordon 329,932 (all under 350k after the
@@ -235,13 +235,13 @@ jobs:
           # held Enter never starts the match. Its own port 3177, an in-process server; a failed check exits 1.
           - check: navhome
             group: nav
-            run: node tools/nav-check-home-lobby.mjs --boot=3177 --chrome "$CHROME"
+            run: node tools/nav-check-home-lobby.mjs --boot=3177 --chrome "$CHROME" --slow 3
           # Settings and Controls (CONTRACT 9.12) the same way, plus the mouse and a finger: every page and
           # row reached by the keys and the d-pad, values stepped and typed, a key rebound and cancelled, no
           # dead key hint. Its own port 3178; a failed check exits 1.
           - check: navsettings
             group: nav
-            run: node tools/settings-nav-check.mjs --boot=3178 --chrome "$CHROME" --shots ci-out/navsettings
+            run: node tools/settings-nav-check.mjs --boot=3178 --chrome "$CHROME" --shots ci-out/navsettings --slow 3
           # The v3 Post-match and Profile (CONTRACT 9.12) the same way: every control reached by the
           # keyboard and a gamepad, first focus sensible, Tab following the screen. The tool
           # self-boots its viewer on 3194; --boot is the game server it boots itself (3196).
