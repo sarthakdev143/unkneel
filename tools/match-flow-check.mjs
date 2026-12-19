@@ -113,7 +113,7 @@ try {
   check('in a public room that plays now', !!room && room.settings.isPublic && room.phase === 'match', code);
   await endMatch(code);
   await waitState(A, ['postmatch'], waitMs(60000));
-  await sleep(waitMs(4000));
+  await sleep(4000);
   await shot(A, '01-public-summary');
   check('a public summary: PLAY AGAIN, SCOREBOARD, MAIN MENU', JSON.stringify(await menuWords(A)) === JSON.stringify(['Play again', 'Scoreboard', 'Main menu']), (await menuWords(A)).join(', '));
   const before = await flow(A);
@@ -137,7 +137,7 @@ try {
   check('a new match (this room\'s next one: nothing else plays on this server)', !!room2?.match && room2.match !== finished && room2.matchesPlayed >= 1, `${code2}, match #${room2?.match?.matchId}`);
   await endMatch(code2);
   await waitState(A, ['postmatch'], waitMs(60000));
-  await sleep(waitMs(2500));
+  await sleep(2500);
   await A.click('.sh-post__leave');
   await waitState(A, ['menu'], waitMs(30000));
   f = await flow(A);
