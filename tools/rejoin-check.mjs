@@ -232,15 +232,22 @@ async function main() {
     return;
   }
 
-  // Auto-rebind on the same page, bounded by the real server window (raw, not --slow-scaled): the
-  // server issues a new socket and rebinds the held seat, and the page comes back live without a
-  // reload. Past dropAt + REJOIN_GRACE_MS the seat is released, so polling longer cannot succeed.
-  const rebindDeadline = dropAt + REJOIN_GRACE_MS;
+  // Auto-rebind on the same page, two-phase deadlines: until the server rebinds the held seat the
+  // raw dropAt + REJOIN_GRACE_MS bound applies (past it the seat is released, so a rebind is then
+  // impossible). Once rebound is first observed, the reload-to-live leg is frame-bound
+  // (disconnected -> loading -> loadMatch, slow-scaled in the app), so it gets waitMs(40000) from
+  // that moment instead — the grace bounds the server leg only, not the client's world build.
+  let rebindDeadline = dropAt + REJOIN_GRACE_MS;
+  let reboundAt = 0;
   let st = null;
   let rebindMs = 0;
   for (;;) {
     const connNow = rec.conn;
     const rebound = !!connNow && connNow !== oldConn && rec.goneAt === 0 && rec.identityKey === null;
+    if (rebound && !reboundAt) {
+      reboundAt = Date.now();
+      rebindDeadline = reboundAt + waitMs(40000);
+    }
     st = await page.evaluate(READ).catch(() => null);
     if (rebound && st?.app === 'live' && st?.stats?.status === 'open') {
       rebindMs = Date.now() - dropAt;
