@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { killPlayer } from '../server/scoring.js';
-import { PHASE, BUTTON } from '../shared/constants.js';
+import { PHASE, BUTTON, RESPAWN_HOLD_MAX } from '../shared/constants.js';
 import { WEAPONS } from '../shared/weapons.js';
 import { endMatchNow } from './lib/endMatch.mjs';
 import { readyLine, roughMatch, landedHits } from '../client/src/ui/onboarding.js';
@@ -838,7 +838,11 @@ try {
   // A death (dealt here, through the server): the death card's own loadout line, and no prompt over it
   // (firstrun-1: the guide's "[L] CHANGE LOADOUT" over the card's said it twice).
   const DEATH_WAIT_MS = SOFTWARE ? 20000 * SLOW : 20000;
-  const CARD_WAIT_MS = SOFTWARE ? 20000 * SLOW : 5000;
+  // Bounded by the hold itself: the server respawns at lastDeathAt + RESPAWN_HOLD_MAX (10 s) however
+  // long the wait runs. Software gets 5 s past the cap so a kill drained just before the spawn
+  // snapshot is still seen between frames (and a lost window ends with the server alive, which is
+  // what the one retry below keys on); on a GPU the kill drains at once and 5 s is ample.
+  const CARD_WAIT_MS = SOFTWARE ? RESPAWN_HOLD_MAX * 1000 + 5000 : 5000;
   /** Live (or pre-round) at Home or not, and alive in it: polled with keepAlive while no input is held. */
   const waitAlive = async (timeout) => {
     const end = Date.now() + timeout;
@@ -871,6 +875,12 @@ try {
     } else if (!bot) {
       check('a death could be dealt', false, 'no opposing bot');
     } else {
+      // The killcam off (the player's own setting, restored below): while it plays, .hud-root.is-killcam
+      // hides the whole fade layer incl. the death card (hudKillcam.css), and on software frames its
+      // clock (capped 0.25 s/frame) outlasts the 10 s hold cap — the spawn snapshot then clears
+      // deathInfo in the same drain that carries the kill, and the card is never painted. This step
+      // asserts the death card and the guide, not the killcam (killcam-check owns that).
+      await page.evaluate(() => window.__unkneel.ctx.settings.set('killcam', false)).catch(() => {});
       killPlayer(match, mp, bot.id, 'kr7', false, mp.state.x, mp.state.y, mp.state.z);
       // Hold the respawn on the game's own loadout-board path (room.holdRespawn): the dead
       // window stretches from RESPAWN_DELAY (4 s) to RESPAWN_HOLD_MAX (10 s), so a software
@@ -898,26 +908,41 @@ try {
       const r = el.getBoundingClientRect();
       visible = el.offsetParent !== null && r.width > 0 && r.height > 0;
     }
+    const g = window.__unkneel.ctx.game;
     return {
       guide: !!document.querySelector('.hud-guide.is-on'),
       visible,
       card: visible ? el.textContent || '' : '',
+      // Sampled state for a loud failure: what the page believes, independent of the card's paint.
+      alive: !!g.getLocalView?.()?.alive,
+      info: !!g.getDeathInfo?.(),
+      on: !!document.querySelector('.hud-death.is-on'),
+      replay: !!g.getReplay?.(),
     };
   });
   let dead = { guide: false, visible: false, card: '' };
   let cardWhy = '';
+  // Wait in the page for the transition the client itself needs: the kill drained (view dead,
+  // deathInfo set — spawn-swap-check's waitPage), then the card is-on and settled (its own opacity
+  // full, the panel's rise finished; loadout-v4-check's predicate). Polling from here at frame
+  // cadence cannot see between a drain and its paint, and a software frame can be seconds late;
+  // the in-page interval fires between frames, inside the hold window. A timeout is not swallowed:
+  // the assertion below reads the card and names the sampled state. The server object this script
+  // owns still decides the one retry below: alive again means this death's window passed unseen.
   const pollCard = async () => {
-    const end = Date.now() + CARD_WAIT_MS;
-    while (Date.now() < end) {
-      dead = await readDead();
-      if (dead.card) return;
+    const seen = await page.waitForFunction(() => {
+      const g = window.__unkneel.ctx.game;
+      const view = g.getLocalView?.();
+      const card = document.querySelector('.hud-death.is-on');
+      const panel = card?.querySelector('.hud-death__panel');
+      return !!view?.active && !view.alive && !!g.getDeathInfo?.() && !!card
+        && getComputedStyle(card).opacity === '1'
+        && !(panel?.getAnimations?.() || []).some((a) => a.playState === 'running');
+    }, null, { timeout: CARD_WAIT_MS, polling: 100 }).then(() => true, () => false);
+    dead = await readDead().catch(() => dead);
+    if (!seen || !dead.card) {
       const app = await state().catch(() => 'gone');
-      if (app !== 'live' && app !== 'preround') { cardWhy = `match gone (app: ${app}); `; return; }
-      // The server object this script owns: alive again means this death's card window passed
-      // unseen (respawned inside one software backlog), so stop polling it and deal afresh.
-      if (deathMp?.state?.alive) return;
-      await keepAlive();
-      await sleep(250);
+      if (app !== 'live' && app !== 'preround') cardWhy = `match gone (app: ${app}); `;
     }
   };
   await pollCard();
@@ -935,7 +960,7 @@ try {
   }
   try {
     await shot('dead-death-card');
-    check('dead: one loadout line, the death card\'s; no prompt over it', !dead.guide && dead.visible && /loadout/i.test(dead.card), `${cardWhy}${JSON.stringify(dead)}`);
+    check('dead: one loadout line, the death card\'s; no prompt over it', !dead.guide && dead.visible && /loadout/i.test(dead.card), `${cardWhy}${JSON.stringify(dead)} serverAlive=${deathMp?.state?.alive}`);
     if (dead.card) {
       await page.keyboard.press('KeyL');
       await sleep(900);
@@ -947,6 +972,7 @@ try {
   } finally {
     // Always let the held respawn go, even if a shot or the loadout open threw above.
     deathRoom?.holdRespawn?.(deathMp?.id, false);
+    await page.evaluate(() => window.__unkneel.ctx.settings.set('killcam', true)).catch(() => {});
   }
   const back = await waitAlive(DEATH_WAIT_MS);
   const afterDeath = await state().catch(() => 'gone');

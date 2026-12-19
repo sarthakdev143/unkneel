@@ -9305,8 +9305,9 @@ their measures are gated in the test job by the environment/prop-hold tests).
   looks, the phone-width layout). PASS / FAIL lines, exit 1 on a failure. Its CI leg `polish1` runs it
   `--port 3163 --headless --shots ci-out/polish1 --chrome "$CHROME" --slow 3`.
 - `tools/training-check.mjs` (owner `server`) — the levels-off gate (9.3): `--loops` defaults to the selectable
-  map count + 1 (floored at 2), read after boot, so the Quick Play bag deals a repeated world and the
-  same-map pair the gate needs exists; heap, geometry, textures, listeners and DOM are asserted per loop.
+  map count + 3 (floored at 2), read after boot, so three repeat cycles follow the loop by which the Quick
+  Play bag has visited every world; heap, textures, listeners and DOM level off over those repeat cycles
+  (first visits legitimately grow the shared caches), geometries same-world against the previous visit.
   Its CI leg `training` runs it on 3185 with `--slow 3` and no `--loops`, so the default follows the map count.
 - `vite.config.js` (architect) keeps one dependency cache per dev-server port
   (`node_modules/.vite-<VITE_PORT>`): several owners run dev servers side by side, and a shared

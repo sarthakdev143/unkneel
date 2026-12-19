@@ -8,14 +8,15 @@
 // Works on any build: an older one reloads the page into Training (`?offline=1...`) and back; the
 // quality is the saved setting (low by default), since that reload drops the page's query.
 //
-//   npx vite build && node tools/training-check.mjs [--port 3185] [--dist dist] [--loops <maps + 1>] [--quality low]
+//   npx vite build && node tools/training-check.mjs [--port 3185] [--dist dist] [--loops <maps + 3>] [--quality low]
 //       [--shots <dir>] [--json out.json] [--no-training] [--no-match] [--headed] [--slow 3]
 //
 // --no-training leaves Training out of the loop (Home -> PLAY -> match -> Home): the memory a page grows
 // by without it. --no-match leaves the match out (Home -> Training -> Home): every loop on the same
-// world, so any growth is Training's own. With matches, --loops defaults to the selectable maps + 1 (the
-// shuffle bag deals without replacement, so the last loop repeats a world); with fewer, the levels-off
-// gate always fails. Exits 1 on any failed check. Waits while anyone plays on :3000.
+// world, so any growth is Training's own. With matches, --loops defaults to the selectable maps + 3 (the
+// shuffle bag deals without replacement, so every world has been visited by loop `maps` and the loops
+// after that are repeat cycles); with fewer than maps + 1, no repeat cycle follows the last first visit
+// and the levels-off gate always fails. Exits 1 on any failed check. Waits while anyone plays on :3000.
 import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
@@ -80,9 +81,10 @@ for (let waited = 0; liveBusy(); waited++) {
 }
 
 const server = await bootToolServer({ port: PORT, distDir: DIST });
-// Default loops: one more than the selectable maps, so the last match repeats a world (Quick Play's bag
-// deals without replacement) and the levels-off pair exists. Read after boot, when every map has built.
-const LOOPS = Number(arg('loops', Math.max(2, selectableMaps().length + 1)));
+// Default loops: three more than the selectable maps, so three repeat cycles follow the loop by which
+// Quick Play's bag (dealt without replacement) has visited every world: the levels-off gate's clean
+// interval. Read after boot, when every map has built.
+const LOOPS = Number(arg('loops', Math.max(2, selectableMaps().length + 3)));
 const browser = await chromium.launch({
   executablePath: chromePath(),
   headless: !HEADED,
@@ -356,25 +358,34 @@ try {
     await shot(tag('home-end'));
     summary.loops.push(L);
   }
-  // Does it level off? The last loop against one on the same world from the run's second half, past the
-  // caches' warm-up (the default is the selectable maps + 1: Quick Play's shuffle bag deals without
-  // replacement, so the last loop repeats one of the earlier ones -> the pair is guaranteed; 60 --no-match
-  // loops: 30 and 60), else the earliest such after the first, else the first. The heap may still creep by
-  // V8's compiled code (functions optimised as they run): a per-loop slope under HEAP_SLOPE_MB passes;
-  // geometries and textures within two, listeners flat and the DOM within twenty.
+  // Does it level off? Only over repeat cycles: the loops after the last first visit to a world (the
+  // saturation loop). First visits legitimately grow the shared caches (renderer textures and
+  // programs, kit packs, V8 code), and the old same-world pair spanned them: CI401 read loop 2 -> 8
+  // (five first visits between) as heap 26.4 -> 29.9 MB and textures 132 -> 153, while the
+  // post-saturation loops sat flat (textures 153-156, heap +0.1 MB on the one repeat). A real
+  // per-loop leak still grows inside that clean interval. Geometries are the exception: they belong
+  // to the loaded world and are disposed when the next world loads (world/index.js disposeAll via
+  // core/worldLoader.js), so they are judged same-world, last against its previous visit, whenever
+  // that was. The heap may still creep by V8's compiled code (functions optimised as they run): a
+  // per-loop slope under HEAP_SLOPE_MB passes; textures within two, listeners flat, the DOM within twenty.
   const HEAP_SLOPE_MB = 0.2;
-  const n = summary.loops.length;
-  const lastLoop = summary.loops[n - 1];
-  const same = (l) => l !== lastLoop && l.sample.world === lastLoop.sample.world;
-  const base = n > 1 && (summary.loops.find((l) => same(l) && l.loop >= Math.ceil(n / 2)) || summary.loops.slice(1).find(same) || (same(summary.loops[0]) ? summary.loops[0] : null));
-  if (base) {
-    const second = base.sample;
+  const seenWorlds = new Set();
+  let saturation = null;
+  for (const l of summary.loops) {
+    if (!seenWorlds.has(l.sample.world)) { seenWorlds.add(l.sample.world); saturation = l; }
+  }
+  const lastLoop = summary.loops[summary.loops.length - 1];
+  const repeatCycles = saturation && lastLoop ? lastLoop.loop - saturation.loop : 0;
+  const priorSameWorld = lastLoop ? [...summary.loops].reverse().find((l) => l !== lastLoop && l.sample.world === lastLoop.sample.world) : null;
+  if (saturation && lastLoop && repeatCycles > 0 && priorSameWorld) {
+    const sat = saturation.sample;
     const last = lastLoop.sample;
-    const slope = (last.heapMB - second.heapMB) / (lastLoop.loop - base.loop);
-    check(`levels off from loop ${base.loop} to loop ${lastLoop.loop}: heap ${second.heapMB} -> ${last.heapMB} MB (${slope.toFixed(3)} MB a loop), geometries ${second.geometries} -> ${last.geometries}, textures ${second.textures} -> ${last.textures}, listeners ${second.listeners} -> ${last.listeners}, DOM ${second.dom} -> ${last.dom}`,
-      slope < HEAP_SLOPE_MB && last.geometries <= second.geometries + 2 && last.textures <= second.textures + 2 && last.listeners <= second.listeners && last.dom <= second.dom + 20);
+    const prior = priorSameWorld.sample;
+    const slope = (last.heapMB - sat.heapMB) / repeatCycles;
+    check(`levels off from loop ${saturation.loop} (every world visited) to loop ${lastLoop.loop} over ${repeatCycles} repeat loop(s): heap ${sat.heapMB} -> ${last.heapMB} MB (${slope.toFixed(3)} MB a loop), geometries ${prior.geometries} -> ${last.geometries} (loop ${priorSameWorld.loop}, same world ${last.world}), textures ${sat.textures} -> ${last.textures}, listeners ${sat.listeners} -> ${last.listeners}, DOM ${sat.dom} -> ${last.dom}`,
+      slope < HEAP_SLOPE_MB && last.geometries <= prior.geometries + 2 && last.textures <= sat.textures + 2 && last.listeners <= sat.listeners && last.dom <= sat.dom + 20);
   } else {
-    check(`levels off: no same-map pair among ${n} loop${n === 1 ? '' : 's'}`, false, `no earlier loop on world ${lastLoop?.sample.world ?? '?'} (worlds: ${summary.loops.map((l) => l.sample.world ?? '?').join(', ')})`);
+    check(`levels off: no repeat cycle after every world was visited among ${summary.loops.length} loop${summary.loops.length === 1 ? '' : 's'}`, false, `worlds: ${summary.loops.map((l) => l.sample.world ?? '?').join(', ')}; last first visit at loop ${saturation?.loop ?? '?'}`);
   }
   if (TRAINING && summary.loops.length) {
     const mean = (k) => {
