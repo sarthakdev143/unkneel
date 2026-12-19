@@ -116,6 +116,16 @@ const CLIPPED = () => {
 
 const report = { tag: TAG, size: `${W}x${H}`, portal: PORTAL || null, dist: DIST, shots: [], clipped: {}, gaps: {} };
 const qa = await startQaServer({ port: PORT, accounts: ACCOUNTS, distDir: DIST });
+// Holds the server's idle kick off for the whole run (see the PROMPT_MS note below): bumps on the
+// server object this tool owns, no input sent.
+const keepAlive = setInterval(() => {
+  for (const room of qa.rooms.rooms.values()) {
+    const match = room.match;
+    if (!match || match.ended) continue;
+    for (const p of match.players.values()) if (p.room && !p.room.isBot) p.lastInputChangeAt = match.time;
+  }
+}, 2000);
+keepAlive.unref(); // never the thing keeping this process alive if launch itself throws
 const browser = await chromium.launch({
   executablePath,
   headless: !process.argv.includes('--headed'),
@@ -125,12 +135,16 @@ const browser = await chromium.launch({
 // waits and the sleeps that feed the strict clipped samples scale there only (GPU unchanged); the
 // guide prompt wait stays fixed at 110 s (see PROMPT_MS). MOVE shows
 // after the controls card's CONTROLS_LIVE_MS of live play — wall clock since the controlsCard fix
-// (8b021b37), so ~7 s in even at 0.5 FPS. This tool sends no input while it waits (one waitForFunction:
-// no keepAlive, no early abort, unlike onboarding-check), so the server's 120 s idle kick
-// (matchFlow IDLE_KICK_MS) ends the match once ~12 s have been spent before the wait plus 108 s of it —
-// a budget past the kick's leave could never see a guide. The fixed 110 s below is therefore a miss-path
-// bound only (the prompt normally appears ~7 s in): it falls a few seconds after that leave, never scaled,
-// and is not a cap to tune to the kick. At --slow 3 (ci.yml) the state waits and samples scale ×3.
+// (8b021b37), so ~7 s in even at 0.5 FPS. This tool sends no input (shots, sleeps and one
+// waitForFunction), and the idle clock the server arms at the first LIVE tick (matchFlow IDLE_KICK_MS
+// 120 s) runs through all of it: on a starved runner the scaled state waits, the sample sleeps and the
+// screenshots (240 s timeouts each) can spend far more wall time before the prompt wait even starts
+// than the old ~12 s budget assumed, and the kick would end the match before the prompt could appear
+// — a false miss. So keepAlive (above, from qa's creation to the finally) bumps each human's
+// lastInputChangeAt on this tool's own server every 2 s (the onboarding-crowd pattern): no input is
+// sent and no prompt is completed, the kick is simply held off while the tool looks. The fixed 110 s
+// below is therefore a pure miss-path bound only (the prompt normally appears ~7 s in), never scaled,
+// and not a cap tuned to the kick. At --slow 3 (ci.yml) the state waits and samples scale ×3.
 const PROMPT_MS = SOFTWARE ? 110000 : 30000;
 const SAMPLE_MS = SOFTWARE ? SLOW : 1;
 
@@ -275,6 +289,7 @@ try {
   report.failure = String(err && err.stack ? err.stack : err);
   console.error(err);
 } finally {
+  clearInterval(keepAlive);
   writeFileSync(resolve(OUT, `${NAME}.json`), JSON.stringify(report, null, 2));
   await browser.close().catch(() => {});
   await qa.close().catch(() => {});
