@@ -151,6 +151,7 @@ test('the gateway\'s rate-limit classification is the same on both hosts', () =>
   // even if a future edit changed the line identically on both.
   for (const file of ['server/gateway.js', 'fps-server/src/GameRoom.js']) {
     assert.match(line(src(file)), /: 'other';$/, `C2S.PING falls in the 'other' bucket (${file})`);
+    assert.doesNotMatch(line(src(file)), /C2S\.PING/, `C2S.PING must not gain its own bucket branch (${file})`);
   }
 });
 
