@@ -378,7 +378,7 @@ try {
         reopened++;
       }
       // The client's own message and a living body both in the prediction: getSpawnSwap is 0 while dead.
-      await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(3000)).catch(() => {});
+      await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, Math.min(waitMs(3000), Math.max(1, swapLeftMs()))).catch(() => {});
       await key('KeyL');
       // The board can open only while the window runs, so this wait spans no more than what is left of it.
       const left = swapLeftMs();
@@ -477,7 +477,7 @@ try {
   // ---- fired: the next life shoots first --------------------------------------------------------
   await dieAndRespawn();
   // The window and the HUD's prompt are read off the prediction, a frame behind: the wait scales, the window not.
-  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(3000)).catch(() => {});
+  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, Math.min(waitMs(3000), Math.max(1, swapLeftMs()))).catch(() => {});
   st = await page$.state();
   check('the prompt is up at the respawn', /Change loadout/.test(st.chip) && st.swap > 0, { chip: st.chip, swap: st.swap });
   // The lock can be gone across the respawn (headless Chrome refuses it again): take it back, or the
@@ -496,7 +496,7 @@ try {
     // The server's own opener (server/spawnSwap.js): the same window and the same message, not a
     // hand-rolled swapUntil + S2C.
     openSwap(match, human);
-    await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(1000)).catch(() => {});
+    await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, Math.min(waitMs(1000), Math.max(1, swapLeftMs()))).catch(() => {});
   };
   // What the window assert and the fired check report: the frame period the press was gated on, whether
   // the draw had cleared, and whether the window was re-opened.
@@ -646,7 +646,7 @@ try {
   // wait's hammer-at-rest frames, and the clip held them as the blend.
   await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() <= 0, SPAWN_SWAP_MS + waitMs(1500)).catch(() => {});
   openSwap(match, human);
-  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(3000)).catch(() => {});
+  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, Math.min(waitMs(3000), Math.max(1, swapLeftMs()))).catch(() => {});
   clip = [];
   await page.bringToFront();
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, everyNthFrame: 1, maxWidth: VIEW.width, maxHeight: VIEW.height });
@@ -688,7 +688,7 @@ try {
   if (swapLeftMs() < waitMs(1000)) {
     await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() <= 0, SPAWN_SWAP_MS + waitMs(1500)).catch(() => {});
     openSwap(match, human);
-    await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(3000)).catch(() => {});
+    await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, Math.min(waitMs(3000), Math.max(1, swapLeftMs()))).catch(() => {});
   }
   const leftAtEmit = swapLeftMs();
   const openAtEmit = swapOpen(match, human);
@@ -793,7 +793,7 @@ try {
 
   // ---- runout: the board left open while the window runs out: it closes with it ------------------------
   await dieAndRespawn();
-  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, waitMs(2000)).catch(() => {});
+  await waitPage(() => window.__unkneel.ctx.game.getSpawnSwap() > 0, Math.min(waitMs(2000), Math.max(1, swapLeftMs()))).catch(() => {});
   console.log(`runout: before L ${JSON.stringify(await page$.state())}`);
   if (!(await openBoardInWindow())) throw new Error('L did not open the loadout board inside the spawn swap window (runout)');
   await sleep(300);
