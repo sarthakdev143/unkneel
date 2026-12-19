@@ -169,15 +169,17 @@ export const WEAPON_REACH = Object.freeze({
  * Bulwark, Longbow and Hammer have their own low end: none. Set from offline renders of the recorded
  * files in the engine (tools/gunfeel-audio.mjs): under 150 Hz at least 15% of the energy, the 150-300 Hz
  * band up 3 dB or more, the loudest 400 ms (momentary loudness) within 1 dB of Current. The Warden holds
- * 39% of its energy in 150-300 Hz already, so doubling that band within the loudness bar takes a steep
- * tilt: +12.75 dB at the band, the rest of the shot 4.3 dB down.
+ * 39% of its energy in 150-300 Hz already (at its rate-1.0 voice; the retune's 0.94 pitch had pushed
+ * that share to 47%, where no tilt met the bar), so doubling that band within the loudness bar takes a
+ * steep tilt: +15.75 dB at the band, the rest of the shot 6.15 dB down, its thump at 1.3 of the shot's
+ * level (measured output 0.326, far under the safety knee; CI run 50453818669).
  */
 export const HEAVY_LOW = Object.freeze({
   kr7: Object.freeze({ hz: 60, amp: -0.36, body: 5.5, trim: -0.2 }),
   vesper: Object.freeze({ hz: 60, amp: -0.38, body: 8, trim: 0 }),
   p9: Object.freeze({ hz: 60, amp: 0.32, body: 8, trim: 0 }),
   judge: Object.freeze({ hz: 60, amp: -0.52, body: 5, trim: -0.5 }),
-  warden: Object.freeze({ hz: 60, amp: 0.8, body: 12.75, trim: -4.3 }),
+  warden: Object.freeze({ hz: 60, amp: 1.3, body: 15.75, trim: -6.15 }),
 });
 /**
  * Per-weapon shot signatures (CONTRACT 9.11): runtime params on the gun's own recorded shot and
@@ -193,7 +195,7 @@ export const HEAVY_LOW = Object.freeze({
  */
 export const GUN_VOICE = Object.freeze({
   kr7: Object.freeze({ rate: 1.03, lp: 16000, gainDb: 0.4, tailMul: 0.95 }),
-  warden: Object.freeze({ rate: 0.94, lp: 9000, gainDb: 0.8, tailMul: 1.08 }),
+  warden: Object.freeze({ rate: 1.0, lp: 9000, gainDb: 0.8, tailMul: 1.08 }),
   vesper: Object.freeze({ rate: 1.1, lp: 17000, gainDb: -0.6, tailMul: 0.82 }),
   hammer: Object.freeze({ rate: 0.9, lp: 5200, gainDb: 0.9, tailMul: 1.12 }),
   longbow: Object.freeze({ rate: 0.96, lp: 14000, gainDb: 1.4, tailMul: 1.22 }),

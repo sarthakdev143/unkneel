@@ -5646,7 +5646,7 @@ tests/audio-graph), and Heavy draws nothing more from the random source (same va
 | Vesper | 60, −0.38, +8, 0 | 0.1% → **17.3%** (0.1% → 20.4%) | **+5.99 dB** (2.7% → 8.0%) | **+0.74 dB** | +0.96 dB |
 | P9 | 60, 0.32, +8, 0 | 0.2% → **17.4%** (0.2% → 19.7%) | **+6.10 dB** (2.8% → 8.4%) | **+0.71 dB** | +2.96 dB |
 | Judge | 60, −0.52, +5, −0.5 | 5.0% → **17.4%** (6.1% → 23.8%) | **+3.29 dB** (15.5% → 25.7%) | **+0.49 dB** | +0.95 dB |
-| Warden | 60, 0.8, +12.75, −4.3 | 12.1% → **15.6%** (31.0% → 50.5%) | **+3.22 dB** (39.1% → 62.0%) | **+0.88 dB** | +0.59 dB |
+| Warden | 60, 1.3, +15.75, −6.15 | 11.8% → **20.2%** (30.9% → 61.3%) | **+3.29 dB** (39.0% → 62.5%) | **+0.71 dB** | +0.59 dB |
 | Bulwark, Longbow, Hammer | none | 43.0%, 49.6%, 64.1%: unchanged | unchanged | unchanged | unchanged |
 
 Measured in the engine (`tools/gunfeel-audio.mjs`: an OfflineAudioContext in Chrome through the real
@@ -5654,10 +5654,14 @@ player, strip, reverb, compressor, limiter and safety curve; the recorded files;
 of the three variants, Current then Heavy with the same seed; default volumes; the whole render with
 its tail; the momentary peak is the loudest 400 ms, K-weighted, the worst variant). The bar: under
 150 Hz at least 15%, the 150–300 Hz band up 3 dB or more, the momentary peak within +1 dB, and no
-clipping (the output stays under 0.32, far below the safety curve's knee at 0.85, in both). The sample
+clipping (the output stays under the safety curve's knee at 0.85, in both — the bar; the 0.32 this once
+recorded was the old table's measured peak, not the bar, and already false after the voice retune, which
+sat near 0.39). The sample
 peak is shown, not judged: a thump of a useful size adds to a light gun's own peaks (under that reading P9, +2.96 dB, and KR-7, +1.05 dB, would not pass). Vesper and P9 have almost nothing in 150–300 Hz, so their boost is the larger (+8 dB): what is left above 150 Hz, all a laptop plays, rises about 0.5 dB for each gun. The Warden already
 holds 39% of its energy in 150–300 Hz, so doubling that band within the loudness bar takes a steep
-tilt (+12.75 dB at 190 Hz, the shot 4.3 dB down). The laptop speakers the owner plays on drop most of
+tilt (+15.75 dB at 190 Hz, the shot 6.15 dB down, its thump at 1.3 of the shot's level, at the Warden's
+rate-1.0 voice: the retune's 0.94 pitch had pushed its Current 150–300 Hz share to 47%, where no tilt met
+the bar with margin; re-measured run 50453818669, output 0.326). The laptop speakers the owner plays on drop most of
 what is under about 150 Hz, so the body band is the part of Heavy they carry. Held fire through the
 same shared compressor (`--sustained`: a 2 s KR-7 burst, 2 s of P9 taps every 150 ms, a footstep 3 m
 away at 1.0 s): the gain reduction peaks at 5.0 dB in both feels, on average 1.09 against 1.01 dB (KR-7)
