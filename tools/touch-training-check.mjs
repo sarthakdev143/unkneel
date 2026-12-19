@@ -161,12 +161,12 @@ try {
   check('practice tally is shown in Training', !!r.tally && !r.tally.hidden && r.tally.w > 0 && r.tally.h > 0, JSON.stringify(r.tally));
   check(
     'tally rect does not intersect the weapon selector rect at 844x390 landscape',
-    !!r.tally && !!r.weapon && !intersects,
+    !!r.tally && !!r.weapon && !r.weapon.hidden && r.weapon.w > 0 && r.weapon.h > 0 && !intersects,
     `tally=${JSON.stringify(r.tally)} weapon=${JSON.stringify(r.weapon)} overlapX=${Math.round(overlapX * 10) / 10} overlapY=${Math.round(overlapY * 10) / 10}`,
   );
 
   // Pause from the touch button, as a finger would.
-  const pauseBox = await page.locator('.hud-touch__button--pause').boundingBox({ timeout: waitMs(30000) });
+  const pauseBox = await page.locator('.hud-touch__button--pause').first().boundingBox({ timeout: waitMs(30000) }); // .first(): the rotate cover reuses the class (review LOW-1)
   await page.touchscreen.tap(pauseBox.x + pauseBox.width / 2, pauseBox.y + pauseBox.height / 2);
   const paused = await until(
     () => !!document.querySelector('.sh-pause__item--leave') && document.querySelector('.sh-pause__item--leave').offsetParent !== null,
