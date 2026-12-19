@@ -929,17 +929,39 @@ try {
   // the in-page interval fires between frames, inside the hold window. A timeout is not swallowed:
   // the assertion below reads the card and names the sampled state. The server object this script
   // owns still decides the one retry below: alive again means this death's window passed unseen.
+  // The assertion payload is captured inside the predicate, at the settled moment: a probe round
+  // trip after the wait resolves can land past the 10 s hold cap, after the spawn drain has
+  // cleared deathInfo and the card with it (the f64eb566 read-back race a53cae50 left open).
   const pollCard = async () => {
     const seen = await page.waitForFunction(() => {
       const g = window.__unkneel.ctx.game;
       const view = g.getLocalView?.();
       const card = document.querySelector('.hud-death.is-on');
-      const panel = card?.querySelector('.hud-death__panel');
-      return !!view?.active && !view.alive && !!g.getDeathInfo?.() && !!card
-        && getComputedStyle(card).opacity === '1'
-        && !(panel?.getAnimations?.() || []).some((a) => a.playState === 'running');
-    }, null, { timeout: CARD_WAIT_MS, polling: 100 }).then(() => true, () => false);
-    dead = await readDead().catch(() => dead);
+      if (!view?.active || view.alive || !g.getDeathInfo?.() || !card) return false;
+      const panel = card.querySelector('.hud-death__panel');
+      if (getComputedStyle(card).opacity !== '1' || (panel?.getAnimations?.() || []).some((a) => a.playState === 'running')) return false;
+      const el = card.querySelector('.hud-death__loadout');
+      let visible = !!el;
+      for (let n = el; visible && n && n.nodeType === 1; n = n.parentElement) {
+        const cs = getComputedStyle(n);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) visible = false;
+      }
+      if (visible) {
+        const r = el.getBoundingClientRect();
+        visible = el.offsetParent !== null && r.width > 0 && r.height > 0;
+      }
+      if (!visible) return false;
+      return {
+        guide: !!document.querySelector('.hud-guide.is-on'),
+        visible,
+        card: el.textContent || '',
+        alive: !!view.alive,
+        info: !!g.getDeathInfo?.(),
+        on: true,
+        replay: !!g.getReplay?.(),
+      };
+    }, null, { timeout: CARD_WAIT_MS, polling: 100 }).then((h) => h.jsonValue(), () => null);
+    dead = seen && seen.card ? seen : await readDead().catch(() => dead);
     if (!seen || !dead.card) {
       const app = await state().catch(() => 'gone');
       if (app !== 'live' && app !== 'preround') cardWhy = `match gone (app: ${app}); `;
