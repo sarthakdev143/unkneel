@@ -524,6 +524,8 @@ test('controls: while touch is enabled each row shows its touch button beside th
   assert.equal(panel.el.querySelector('[data-row="look"]').querySelector('.sh-gentle__pad').textContent, 'Right stick');
   assert.equal(panel.el.querySelector('[data-row="look"]').querySelector('.sh-gentle__touch').textContent, '', 'Look: a pad stick, still no touch button');
   win.fire('gamepaddisconnected', { gamepad: { index: 1 } });
+  assert.equal(panel.el.querySelector('.sh-gentle__keylist.has-pad'), null, 'pad gone: the pad column leaves with it');
+  assert.equal(reload.querySelector('.sh-gentle__pad').textContent, '', 'and its pad words clear');
   panel.hide();
   panel.dispose();
 
