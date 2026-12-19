@@ -104,8 +104,15 @@ export async function buildWorldAssets(opts = {}) {
   const rays = opts.rays || (await presetRays());
   const hash = sourceHash(rays);
   const cacheDir = opts.cacheDir === undefined ? join(ROOT, 'node_modules/.cache/unkneel-world', hash) : opts.cacheDir ? join(opts.cacheDir, hash) : null;
-  const { initMaps, loadMap, availableMapIds } = await import(rel('shared/maps/index.js'));
+  const { initMaps, loadMap, availableMapIds, isMapAvailable, getMapError, MAP_IDS } = await import(rel('shared/maps/index.js'));
   await initMaps({ build: true });
+  // initMaps only marks a broken map unavailable; a build that ships assets must fail instead, or
+  // vite build stays green while that map ships none. A full build ships every catalogue map
+  // (availableMapIds includes dev-only testrange and graveyard), so guard exactly those ids; an
+  // explicit list guards exactly the ids it asked for.
+  const wanted = opts.maps ?? MAP_IDS;
+  const broken = wanted.filter((id) => !isMapAvailable(id)).map((id) => `${id}: ${getMapError(id) || 'not available'}`);
+  if (broken.length) throw new Error(`world assets: maps failed to build: ${broken.join('; ')}`);
   const ids = opts.maps || availableMapIds();
   const indexFile = cacheDir && join(cacheDir, 'index.json');
   if (indexFile && existsSync(indexFile)) {

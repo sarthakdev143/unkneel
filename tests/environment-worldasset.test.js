@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gunzipSync } from 'node:zlib';
-import { loadMap } from '../shared/maps/index.js';
+import { loadMap, registerMap } from '../shared/maps/index.js';
 import { createEnvironment } from '../client/src/world/index.js';
 import { buildTrimSolids } from '../client/src/world/worldTrim.js';
 import { createSlicer } from '../client/src/world/util.js';
@@ -363,4 +363,28 @@ test('a cancelled build stops waiting for its textures and its final compile at 
     assert.ok(cancelledAt > 0 && waited < 1000, `${stage}: ${Math.round(waited)} ms from the cancel to the end`);
     env.dispose();
   }
+});
+
+// The production asset build must fail loudly (naming the map) when a map it would ship does not
+// build; initMaps({build:true}) only marks it unavailable, so without this guard vite build stays
+// green while that map quietly ships no assets. These run last: they poison their registered ids
+// for the rest of this process.
+test('buildWorldAssets: a requested map that fails to build throws naming that map', async () => {
+  registerMap({ id: 'unit_broken_world', name: 'Broken World', devOnly: true }, () => {
+    throw new Error('boom-build');
+  });
+  await assert.rejects(buildWorldAssets({ maps: ['unit_broken_world'], rays: [8], cacheDir: null }), (err) => {
+    assert.match(err.message, /world assets: maps failed to build: unit_broken_world: boom-build/);
+    return true;
+  });
+});
+
+test('buildWorldAssets: a full catalogue build fails naming a catalogue map that fails to build', async () => {
+  registerMap({ id: 'cordon', name: 'Cordon', devOnly: false }, () => {
+    throw new Error('cordon-boom');
+  });
+  await assert.rejects(buildWorldAssets({ rays: [8], cacheDir: null }), (err) => {
+    assert.match(err.message, /world assets: maps failed to build: cordon: cordon-boom/);
+    return true;
+  });
 });

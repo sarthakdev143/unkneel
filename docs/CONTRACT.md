@@ -7193,12 +7193,12 @@ bake ≤ 2.5 s).
 **World assets** (`world/worldAsset.js`, `tools/worldAssets.mjs`, 2026-11-23). Steps 1 (the
 mesher, ramps and rounds) and the `bake` attribute's values are deterministic functions of the
 MapDef, the surfaces' tile sizes and the ray count, so the Vite build runs that very code
-(`meshWorld`, `createBaker`, `bakeSamples`) in Node for every available map and ships, per map,
+(`meshWorld`, `createBaker`, `bakeSamples`) in Node for every catalogue map and ships, per map,
 one **mesh file** (every batch's position, normal, colour, UV, bake-sample index and index
 buffers, with the mesher's stats) and one **light file per ray count of the presets** (two floats
 per bake sample), as content-hashed `assets/world-<map>-<kind>-<hash>.gzbin` (an extension
 nobody compresses again: neither precompress nor the server's on-the-fly compression), named in index.html by
-`<meta name="unkneel-world" content="{format, maps: {<id>: {mesh, light: {<rays>: url}}}}">`.
+`<meta name="unkneel-world" content="{format, maps: {<id>: {mesh, light: {<rays>: url}}}}">`. A catalogue map that fails to import or build fails the build, naming it and its error (an explicitly requested map likewise), rather than shipping without its assets; the registry's tolerance of a missing map (above) still governs the server and the dev server, not what the build ships.
 The files are gzip streams (an edge serves an unknown binary type as it is; `DecompressionStream`
 undoes it; the container and its decoding are a chunk of their own, `assetCodec.js`, preloaded by index.html
 (`<link rel="modulepreload">`, the build's boot preloads: asked for only at the environment's `init` it queued behind the
