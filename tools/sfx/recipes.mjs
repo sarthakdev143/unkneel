@@ -703,7 +703,7 @@ export const RECIPES = [
   ...FOLEY_RECIPES,
   // ---- the announcer's voice lines: recordings only (voice.mjs) ----
   ...VOICE_RECIPES,
-  // ---- the board's interface sounds: recordings only, one take each (boardUi.mjs) ----
+  // ---- the board's interface sounds: recordings only, three takes each (boardUi.mjs) ----
   ...UI_BOARD_RECIPES,
   // ---- rec-world: the world, impacts, body and ambience, recorded only (world.mjs, its own sorted block) ----
   ...WORLD_RECIPES,

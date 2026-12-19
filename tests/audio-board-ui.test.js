@@ -1,6 +1,7 @@
 // audio: the board's three interface sounds (rec-board-ui, 2026-12-07, CONTRACT 9.11). The
 // reward screen's own voice - the XP counter's tick, the unlock and the completion - is the board's
-// audio now: one recorded take each, cut by the owner, levelled to the board's own mastering,
+// audio now: three recorded takes each since the variants wave (the XP tick's slices of one wooden
+// button, the unlock's three shackles), cut by the owner, levelled to the board's own mastering,
 // credited with its page and its author. Nothing is synthesised: each id plays its recording or
 // nothing, and what the tools render in its place is a hush, never a stand-in.
 import test from 'node:test';
