@@ -16,7 +16,8 @@
 // Troube's wooden button (freesound 686544), chosen because they are BROADBAND and dry - the
 // seat's defining property above. Measured (repo analysis.describe, 0.3 s cuts): the strikes cut
 // here sit at 3414/4182/3270 Hz centroid, high-band share 0.78/0.88/0.76, flatness 0.17/0.01/0.10,
-// -40 dB at 70/35/75 ms. The first pick, DesignDean's minimal UI pack (538236), was rejected on
+// -40 dB at 70/35/75 ms (v1 is the first strike resampled x1.06, not the 0.32 s strike: that one is
+// 6 dB quieter and crest-limited, so it is not cut). The first pick, DesignDean's minimal UI pack (538236), was rejected on
 // re-scan: of its 27 strong events none is a broadband dry tick (only two pass 2500 Hz centroid,
 // at -40 dB in 215 ms and 135 ms with high-band shares 0.63/0.08; the slices first cut measured
 // 732/1196/608 Hz, flatness 0.00, high band at most 0.02 - pure sine pops, however short), and
