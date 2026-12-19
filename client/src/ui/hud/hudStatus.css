@@ -409,7 +409,9 @@
 }
 .hud-intro .hud-key.is-unbound,
 .hud-intro.is-touch .hud-intro__keys,
-.hud-intro:not(.is-touch) .hud-intro__touch {
+.hud-intro.is-pad .hud-intro__keys:not(.hud-intro__pad),
+.hud-intro:not(.is-touch) .hud-intro__touch,
+.hud-intro:not(.is-pad) .hud-intro__pad {
   display: none;
 }
 /* Touch: the buttons' own icons in three columns, then where to drag. Below the left Fire, left of

@@ -11,6 +11,7 @@ import { EV } from '../../../../shared/events.js';
 import { PHASE } from '../../../../shared/constants.js';
 import { h, flag, boundKey } from './util.js';
 import { touchGlyph } from '../../input/touchControls.js';
+import { padButton } from '../../core/bindings.js';
 import { matchCount, CONTROLS_MATCHES } from '../matchCount.js';
 
 /** The card stays this long into live play (ms), then goes for that match. */
@@ -40,16 +41,17 @@ const TOUCH_ROWS = [
 ];
 const TOUCH_NOTE = 'Drag left to move, right to look';
 /**
- * [label, the pad's fixed button (CONTRACT 7.8)], the same essentials as the keys and never more
- * than six rows: a pad player has one screen of pre-round too.
+ * [label, action]: the button shown is padButton's (core/bindings.js, CONTRACT 7.8's table, the
+ * same one the Controls list reads), the same essentials as the keys and never more than six
+ * rows: a pad player has one screen of pre-round too.
  */
 const PAD_ROWS = [
-  ['Move', 'Left stick'],
-  ['Fire', 'RT'],
-  ['Aim', 'LT'],
-  ['Reload', 'X'],
-  ['Crouch', 'B'],
-  ['Menu', 'Start'],
+  ['Move', 'forward'],
+  ['Fire', 'fire'],
+  ['Aim', 'ads'],
+  ['Reload', 'reload'],
+  ['Crouch', 'crouch'],
+  ['Menu', 'pause'],
 ];
 
 /** The one-time card's old flag (before v4): a player who saw it is past the first matches. */
@@ -88,15 +90,16 @@ export function createControlsCard(hud) {
   // The pad's list: the key list's shape and sheet (`.hud-intro__keys`), hidden row by row unless a
   // pad is the device. Its own class, so the key list keeps its query and its touch rule.
   const padList = h('div', 'hud-intro__keys hud-intro__pad', el);
-  const padRows = PAD_ROWS.map(([label, button]) => {
+  const padRows = PAD_ROWS.map(([label, action]) => {
     const row = h('div', 'hud-intro__row', padList);
     h('span', 'hud-intro__label', row, label);
-    h('span', 'hud-key', h('span', 'hud-intro__keyset', row), button);
+    h('span', 'hud-key', h('span', 'hud-intro__keyset', row), padButton({ id: action }));
     return { setHidden: flag(row, 'is-hidden', true) };
   });
 
   const setOn = flag(el, 'is-on');
   const setTouch = flag(el, 'is-touch');
+  const setPad = flag(el, 'is-pad');
   /** The match count, read when the card could first show in a match (null until then). */
   let count = null;
   /** Put away for this match (CONTROLS_LIVE_MS of live play, or past the first matches). */
@@ -159,7 +162,7 @@ export function createControlsCard(hud) {
       // live gets nothing, as before).
       const pre = (S.phase === PHASE.LOADING || S.phase === PHASE.PREROUND || (live && shown)) && S.alive;
       const device = S.device;
-      let want = pre && !hud.ctx.params?.autoplay && (device === 'kbm' || device === 'touch');
+      let want = pre && !hud.ctx.params?.autoplay && (device === 'kbm' || device === 'touch' || device === 'gamepad');
       if (want) {
         if (count === null) count = seenBefore() ? Infinity : matchCount();
         if (count > CONTROLS_MATCHES) {
@@ -170,6 +173,9 @@ export function createControlsCard(hud) {
       if (want) {
         if (device === 'kbm' && keysDirty) fillKeys();
         setTouch(device === 'touch');
+        setPad(device === 'gamepad');
+        // The pad rows start hidden; the sheet hides the other lists, these are row by row.
+        for (const row of padRows) row.setHidden(device !== 'gamepad');
         shown = true;
       }
       put(want);

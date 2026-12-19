@@ -93,6 +93,27 @@ export const TOUCH_SLOTS = Object.freeze([
 ].map((b) => Object.freeze(b)));
 
 /**
+ * The pad's fixed button for each action (CONTRACT 7.8's gamepad table, input/math.js gamepadFrame):
+ * shown beside a row's keys on the Controls list while a pad is present, and on the pre-round
+ * controls card (hud/controlsCard.js), so the two can never disagree. An action no button drives
+ * has none. (Moved here from shell/settingsModel.js, with TOUCH_BUTTONS: the one table both the
+ * shell and the HUD read, reachable from the HUD without a hud -> shell edge.)
+ */
+const PAD_BUTTONS = Object.freeze({
+  forward: 'Left stick', left: 'Left stick', back: 'Left stick', right: 'Left stick', look: 'Right stick',
+  fire: 'RT', ads: 'LT', jump: 'A', crouch: 'B', reload: 'X', swap: 'Y', sprint: 'L3', melee: 'R3',
+  leanLeft: 'LB', leanRight: 'RB', lethal: 'D-pad up', tactical: 'D-pad down', ping: 'D-pad right', pause: 'Start', scoreboard: 'Back', spectateNext: 'D-pad left',
+  zoomIn: 'D-pad ◀ (scoped)', zoomOut: 'D-pad ▶ (scoped)', loadout: 'Back + Y', interact: 'Button 16',
+});
+
+/**
+ * The pad button of a Controls row ('' for none).
+ * @param {{actions?: Array<{action: string}>, id?: string}} row
+ * @returns {string}
+ */
+export const padButton = (row) => PAD_BUTTONS[row.actions?.[0]?.action || row.id] || '';
+
+/**
  * Defaults follow the PC shooter convention. Ctrl is deliberately not a
  * default: Ctrl+W closes the browser tab in the middle of a slide.
  */

@@ -3238,7 +3238,7 @@ test('A8: a round break counts against the live window; the first live frame bac
   }
 });
 
-test('A8: touch gets the buttons\' icons with their names; a gamepad and autoplay get nothing', opts, () => {
+test('A8: touch gets the buttons\' icons with their names; a gamepad gets the pad list; autoplay gets nothing', opts, () => {
   const storage = fakeStorage();
   globalThis.localStorage = storage;
   try {
@@ -3258,7 +3258,9 @@ test('A8: touch gets the buttons\' icons with their names; a gamepad and autopla
     assert.doesNotMatch(touchText, /Grenade|Lethal/);
     device = 'gamepad';
     h.frames(1);
-    assert.ok(!h.has('hud-intro', 'is-on'), 'no keyboard list for a pad');
+    assert.ok(h.has('hud-intro', 'is-on') && h.has('hud-intro', 'is-pad') && !h.has('hud-intro', 'is-touch'), 'gamepad mid-window: pad content switched, still up (not the keyboard list)');
+    const padRows = h.el('hud-intro__pad').children;
+    assert.ok(padRows.length === 6 && padRows.every((r) => !r.classList.contains('is-hidden')), 'the pad rows are shown for a gamepad');
     const auto = harness({ params: { autoplay: true } });
     auto.env.appState = 'preround';
     auto.game.phase = PHASE.PREROUND;
@@ -3266,6 +3268,52 @@ test('A8: touch gets the buttons\' icons with their names; a gamepad and autopla
     assert.ok(!auto.has('hud-intro', 'is-on'), 'automated runs never see it');
     h.ok();
     auto.ok();
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('A8: a gamepad in the first three matches gets the pad list, not the keys; switching devices switches the content back', opts, () => {
+  globalThis.localStorage = fakeStorage();
+  try {
+    const h = harness();
+    let device = 'gamepad';
+    h.ctx.input.getDevice = () => device;
+    h.env.appState = 'preround';
+    h.game.phase = PHASE.PREROUND;
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on') && h.has('hud-intro', 'is-pad') && !h.has('hud-intro', 'is-touch'), 'gamepad: card up with the pad list');
+    const pad = h.el('hud-intro__pad');
+    assert.ok(pad, 'the pad list is mounted');
+    const rows = pad.children;
+    assert.deepEqual(rows.map((r) => h.dom.textOf(r.children[0])), ['Move', 'Fire', 'Aim', 'Reload', 'Crouch', 'Menu'], 'the pad essentials, in order');
+    assert.ok(rows.every((r) => !r.classList.contains('is-hidden')), 'pad rows shown for a gamepad');
+    const padText = h.dom.textOf(pad);
+    for (const shown of ['Left stick', 'RT', 'LT', 'Reload X', 'Crouch B', 'Menu Start']) assert.match(padText, new RegExp(shown.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), shown);
+    // Steady: the per-frame pad-row flags write nothing while the device stands.
+    h.frames(120);
+    const steady = { ...h.dom.writes };
+    h.frames(60);
+    assert.deepEqual(h.dom.writes, steady, 'nothing written while it stands');
+    // kbm again: the pad rows hide, the key list is the content.
+    device = 'kbm';
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on') && !h.has('hud-intro', 'is-pad') && !h.has('hud-intro', 'is-touch'), 'kbm: key list again');
+    assert.ok(rows.every((r) => r.classList.contains('is-hidden')), 'pad rows hidden again for kbm');
+    // Touch, then the pad again: content follows the last-used device, as kbm/touch already did.
+    device = 'touch';
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-touch') && !h.has('hud-intro', 'is-pad'), 'touch: icon list again');
+    assert.ok(rows.every((r) => r.classList.contains('is-hidden')), 'pad rows hidden for touch');
+    device = 'gamepad';
+    h.frames(1);
+    assert.ok(h.has('hud-intro', 'is-on') && h.has('hud-intro', 'is-pad') && !h.has('hud-intro', 'is-touch'), 'gamepad again: pad list again');
+    assert.ok(rows.every((r) => !r.classList.contains('is-hidden')), 'pad rows shown again for a gamepad');
+    // The sheet mirrors the touch rules: pad hides the keyboard list, non-pad hides the pad list.
+    const css = hudCss('hudStatus.css');
+    assert.match(css, /\.hud-intro\.is-pad \.hud-intro__keys:not\(\.hud-intro__pad\)[^}]*display:\s*none/, 'is-pad hides the keyboard list');
+    assert.match(css, /\.hud-intro:not\(\.is-pad\) \.hud-intro__pad[^}]*display:\s*none/, 'non-pad hides the pad list');
+    h.ok();
   } finally {
     delete globalThis.localStorage;
   }
