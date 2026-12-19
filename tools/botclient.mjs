@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Headless protocol clients for load and protocol tests.
 //
-//   node tools/botclient.mjs --url=ws://localhost:3000/ws [--room=CODE] [--n=4] [--seconds=30]
+//   node tools/botclient.mjs --url=ws://localhost:3300/ws [--room=CODE] [--n=4] [--seconds=30]
 //                            [--map=testrange] [--mode=tdm|ffa] [--bots=0] [--quiet]
 //
 // Without --room the first client creates a private room and starts the match;
@@ -45,7 +45,7 @@ if (isMain && (flags.help || flags.h)) {
   console.log('usage: node tools/botclient.mjs --url=ws://host:port/ws [--room=CODE] [--n=4] [--seconds=30] [--map=id] [--mode=tdm|ffa] [--bots=0] [--quiet]');
   process.exit(0);
 }
-const url = String(flags.url || `ws://localhost:${process.env.PORT || 3000}/ws`);
+const url = String(flags.url || `ws://localhost:${process.env.PORT || 3300}/ws`);
 const count = Math.max(1, Math.min(12, Number(flags.n || 4)));
 const seconds = Math.max(1, Number(flags.seconds || 30));
 const quiet = !!flags.quiet;

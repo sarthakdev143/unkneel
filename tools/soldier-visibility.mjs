@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Is every soldier drawn as much as it should be? A live match (or any query) on the real GPU.
 //
-//   node tools/soldier-visibility.mjs --url=http://localhost:3000 --q="autoplay=1&botplay=1&map=drydock&bots=7"
+//   node tools/soldier-visibility.mjs --url=http://localhost:3300 --q="autoplay=1&botplay=1&map=drydock&bots=7"
 //        [--quality=low] [--shots=40] [--every=1500] [--out=.shots/visibility]
 //
 // Every `every` ms the page's loop is held, one frame is stepped (__unkneel.app.frame), and in that same
@@ -21,7 +21,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const flags = parseFlags();
-const BASE = String(flags.url || 'http://localhost:3000');
+const BASE = String(flags.url || 'http://localhost:3300');
 const Q = String(flags.q || 'autoplay=1&botplay=1&map=drydock&bots=7');
 const QUALITY = String(flags.quality || 'low');
 const SHOTS = Number(flags.shots || 30);

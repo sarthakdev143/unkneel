@@ -4,7 +4,7 @@
 // `view.alive`, and every view that is alive must have a visible soldier within 1 m of it.
 // Counts the checks and the frames (and episodes) where that fails.
 //
-//   node tools/soldier-presence.mjs --url=http://localhost:3000 --q="autoplay=1&botplay=1&map=drydock&bots=9"
+//   node tools/soldier-presence.mjs --url=http://localhost:3300 --q="autoplay=1&botplay=1&map=drydock&bots=9"
 //        [--quality=low] [--seconds=90] [--out=.shots/presence]
 import { parseFlags } from './lib/argv.mjs';
 import { chromePath } from './lib/chrome.mjs';
@@ -13,7 +13,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const flags = parseFlags();
-const BASE = String(flags.url || 'http://localhost:3000');
+const BASE = String(flags.url || 'http://localhost:3300');
 const Q = String(flags.q || 'autoplay=1&botplay=1&map=drydock&bots=9');
 const QUALITY = String(flags.quality || 'low');
 const SECONDS = Number(flags.seconds || 90);
