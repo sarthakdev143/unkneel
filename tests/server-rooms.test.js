@@ -7,6 +7,7 @@ import { RoomManager, MAX_ROOMS } from '../server/roomManager.js';
 import { KICK_BAR_MS } from '../server/roomAccess.js';
 import { createHarness, fakeConn } from '../server/testkit.js';
 import { REJOIN_GRACE_MS, MAX_SPECTATORS } from '../server/room.js';
+import { IDLE_KICK_MS, IDLE_WARN_MS } from '../server/matchFlow.js';
 import { initMaps, getMap, registerMap, selectableMaps, defaultMapId } from '../shared/maps/index.js';
 import { C2S, S2C } from '../shared/protocol.js';
 import { ERR, TEAM, PHASE, MAX_PLAYERS, PREROUND_MS, CHAT_MAX, TICK_MS, DEFAULT_SCORE_LIMIT, DEFAULT_TIME_LIMIT_BY_MODE, DEFAULT_BOT_COUNT } from '../shared/constants.js';
@@ -210,6 +211,36 @@ test('Tier 2.6: a dropped socket mid-match holds its seat through the grace; the
   assert.ok(h.room.players.has(id), 'held again after the second drop');
   h.run(REJOIN_GRACE_MS / 1000 + 2);
   assert.equal(h.room.players.has(id), false, 'the seat is released after the grace');
+});
+
+test('Tier 2.6: a rebind restarts the idle clock: a rejoined player is not removed on its pre-drop spell', () => {
+  const h = createHarness({ humans: 2 });
+  const [a, b] = h.clients;
+  h.run(PREROUND_MS / 1000 + 3);
+  assert.equal(h.match.phase, PHASE.LIVE);
+  a.conn.identity = { kind: 'guest', profileId: 0, guestId: 'guest-idle' };
+  // a stands still past the warning point; b keeps looking around.
+  const warnAt = (IDLE_KICK_MS - IDLE_WARN_MS) / 1000;
+  for (let s = 0; s < warnAt + 2; s++) { b.yaw = (s % 10) / 10; h.run(1); }
+  assert.equal(a.idle.length, 1, 'warned before the drop');
+  const id = a.id;
+  const code = h.room.code;
+  h.manager.leave(a.conn);
+  assert.ok(h.room.players.has(id), 'the seat is held after the drop');
+  h.run(3);
+  const back = fakeConn();
+  back.identity = { kind: 'guest', profileId: 0, guestId: 'guest-idle' };
+  h.manager.handle(back, { t: C2S.JOIN_ROOM, code, name: 'Alpha One' });
+  assert.equal(back.playerId, id, 'rebound to the same seat');
+  assert.equal(h.match.players.get(id).lastInputChangeAt, h.match.time, 'the rebind restarts the idle clock');
+  assert.ok(back.take().some((m) => m.t === S2C.IDLE_WARNING && m.ms === 0), 'the idle warning is lifted');
+  // Just inside the full limit the rejoined player is still seated, though its pre-drop
+  // spell alone would have expired seconds after the rebind.
+  for (let s = 0; s < IDLE_KICK_MS / 1000 - 2; s++) { b.yaw = (s % 10) / 10; h.run(1); }
+  assert.ok(h.room.players.has(id), 'not removed on the pre-drop clock');
+  for (let s = 0; s < 5 && h.room.players.has(id); s++) { b.yaw = (s % 10) / 10 + 0.05; h.run(1); }
+  assert.equal(h.room.players.has(id), false, 'a full idle spell after the rebind still removes');
+  assert.ok(back.take().some((m) => m.t === S2C.KICKED && m.reason === 'idle'), 'removed as idle, told why');
 });
 
 test('create, join and leave: ids, host promotion to the lowest id, system chat and room destruction', () => {

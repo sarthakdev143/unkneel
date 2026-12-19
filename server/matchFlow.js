@@ -280,7 +280,9 @@ function findIdle(match) {
   let longest = IDLE_KICK_MS;
   for (const p of match.players.values()) {
     const conn = p.room.conn;
-    if (!conn) continue;
+    // A player still loading has no body and can send no input (onLoaded arms the clock):
+    // the ping grace bounds a load that never lands, the idle kick must not pre-empt it.
+    if (!conn || !p.loaded) continue;
     const idle = time - p.lastInputChangeAt;
     if (idle >= longest) {
       longest = idle;

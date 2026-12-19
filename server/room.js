@@ -405,7 +405,16 @@ export class Room {
     this.lastActivityAt = this.now();
     this.broadcastState();
     const match = this.openMatch();
-    if (match) conn.sendMsg(S2C.MATCH_START, { match: match.getInfo() });
+    if (match) {
+      // A rebind proves the player is back: restart its idle clock (and lift any warning),
+      // or the stale stamp from before the drop removes it seconds after it rejoins.
+      const mp = match.players.get(record.id);
+      if (mp) {
+        mp.lastInputChangeAt = match.time;
+        if (mp.idleWarned) { mp.idleWarned = false; conn.sendMsg(S2C.IDLE_WARNING, { ms: 0 }); }
+      }
+      conn.sendMsg(S2C.MATCH_START, { match: match.getInfo() });
+    }
     this.systemChat(`${record.name} rejoined`);
     this.log(`"${record.name}" rejoined as #${record.id}`);
     return record;

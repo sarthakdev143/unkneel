@@ -423,6 +423,33 @@ test('an idle human is warned IDLE_WARN_MS before the kick, once per idle spell;
   assert.equal(b.kicked, null);
 });
 
+test('a late joiner still loading is not idle-kicked; once loaded, the idle clock runs from the load', () => {
+  const h = createHarness({ humans: 2 });
+  const [a, b] = h.clients;
+  h.run(LIVE_AFTER);
+  const c = h.join('Late One', { loaded: false });
+  assert.equal(h.player(c).loaded, false, 'the late joiner has no body yet');
+  const seconds = IDLE_KICK_MS / 1000;
+  for (let s = 0; s < seconds + 4; s++) {
+    a.yaw = (s % 10) / 10;
+    b.yaw = (s % 10) / 10 + 0.05;
+    h.run(1);
+    if (c.kicked) break;
+  }
+  assert.equal(c.kicked, null, 'a player still loading can send no input, so it is not idle');
+  assert.deepEqual(c.idle, [], 'nor warned while loading');
+  assert.ok(h.room.players.has(c.id), 'still seated after the kick limit');
+  c.send(C2S.LOADED);
+  h.run(0.5);
+  assert.equal(h.player(c).loaded, true);
+  for (let s = 0; s < seconds + 4 && !c.kicked; s++) {
+    a.yaw = (s % 10) / 10;
+    b.yaw = (s % 10) / 10 + 0.05;
+    h.run(1);
+  }
+  assert.equal(c.kicked, 'idle', 'once loaded, standing still is idle again');
+});
+
 test('a private room is back in its lobby the tick its match ends, with the same room, settings and roster; BACK TO ROOM and the next match work', () => {
   const h = createHarness({ humans: 2, bots: wanderBots(), settings: { botCount: 4, timeLimit: 5, scoreLimit: 25, botDifficulty: 'veteran' } });
   const [a, b] = h.clients;
