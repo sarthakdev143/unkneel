@@ -22,7 +22,10 @@ import { simProbe } from '../shared/simProbe.js';
 function findLinuxChrome() {
   const root = join(homedir(), '.cache', 'ms-playwright');
   if (existsSync(root)) {
-    const dirs = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse();
+    // Numeric, descending: a plain string sort puts chromium-999 above chromium-1000.
+    const dirs = readdirSync(root)
+      .filter((d) => /^chromium-\d+$/.test(d))
+      .sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)));
     for (const d of dirs) {
       for (const sub of ['chrome-linux64/chrome', 'chrome-linux/chrome']) {
         const p = join(root, d, sub);
@@ -30,7 +33,7 @@ function findLinuxChrome() {
       }
     }
   }
-  for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome']) {
+  for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium']) {
     if (existsSync(p)) return p;
   }
 }

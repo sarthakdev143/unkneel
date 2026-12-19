@@ -23,14 +23,18 @@ mkdirSync(OUT, { recursive: true });
 function findLinuxChrome() {
   const root = join(homedir(), '.cache', 'ms-playwright');
   if (existsSync(root)) {
-    for (const d of readdirSync(root).filter((x) => /^chromium-\d+$/.test(x)).sort().reverse()) {
+    // Numeric, descending: a plain string sort puts chromium-999 above chromium-1000.
+    const dirs = readdirSync(root)
+      .filter((x) => /^chromium-\d+$/.test(x))
+      .sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)));
+    for (const d of dirs) {
       for (const tail of ['chrome-linux64/chrome', 'chrome-linux/chrome']) {
         const p = join(root, d, tail);
         if (existsSync(p)) return p;
       }
     }
   }
-  for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome']) {
+  for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium']) {
     if (existsSync(p)) return p;
   }
 }
