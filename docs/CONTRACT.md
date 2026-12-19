@@ -9275,7 +9275,7 @@ their measures are gated in the test job by the environment/prop-hold tests).
 - `tools/onboarding-crowd-check.mjs` (owner `server`) — `npx vite build && node tools/onboarding-crowd-check.mjs [--port 3161]
   [--headless] [--chrome <path>] [--shots <dir>] [--slow 3 on software WebGL] [--timeout 360]`: friends on one Wi-Fi: five brand-new players (a fresh browser context each, one
   `X-Forwarded-For`, the server in process with `TRUST_PROXY=1` and a fresh `DATA_DIR`) press PLAY in a row; each must land
-  in a match, the first `MAX_GUIDED_ROOMS` guided, the rest in one ordinary match, nobody refused, the guided scoreboards
+  in a match, the first `MAX_GUIDED_ROOMS` guided, the rest each in a fresh ordinary room of their own past the cap (4.2), nobody refused, the guided scoreboards
   without a code. PASS / FAIL lines, exit 1 on a failure. Its CI leg `crowd` runs it `--headless --slow 3` on 3161.
 - `tools/world-shots.mjs` (owner `world`) — `npx vite build && node tools/world-shots.mjs --parity --out <dir>
   [--dist dist] [--port 3160] [--slow 3]`: every map twice, from the build-time world assets and by code
@@ -9304,10 +9304,12 @@ their measures are gated in the test job by the environment/prop-hold tests).
   debrief and board, the idle warning's countdown, the loadout tab names, the banners, the menus, the key-hint
   looks, the phone-width layout). PASS / FAIL lines, exit 1 on a failure. Its CI leg `polish1` runs it
   `--port 3163 --headless --shots ci-out/polish1 --chrome "$CHROME" --slow 3`.
-- `tools/training-check.mjs` (owner `server`) — the levels-off gate (9.3): `--loops` defaults to the selectable
-  map count + 3 (floored at 2), read after boot, so three repeat cycles follow the loop by which the Quick
-  Play bag has visited every world; heap, textures, listeners and DOM level off over those repeat cycles
-  (first visits legitimately grow the shared caches), geometries same-world against the previous visit.
+- `tools/training-check.mjs` (owner `server`) — the levels-off gate (9.3): `--loops` defaults to at least
+  the selectable map count + 3 (floored at 2), read after boot, extended to at most twice the map count
+  + 1 until a world repeats after the saturation loop, so three or more repeat cycles follow the loop by
+  which the Quick Play bag has visited every world; heap, textures, listeners and DOM level off over
+  those repeat cycles (first visits legitimately grow the shared caches), geometries on the latest
+  post-saturation same-world pair (`tools/lib/levelsOff.mjs`).
   Its CI leg `training` runs it on 3185 with `--slow 3` and no `--loops`, so the default follows the map count.
 - `vite.config.js` (architect) keeps one dependency cache per dev-server port
   (`node_modules/.vite-<VITE_PORT>`): several owners run dev servers side by side, and a shared

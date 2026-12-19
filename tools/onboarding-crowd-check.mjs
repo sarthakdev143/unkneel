@@ -1,7 +1,8 @@
 // Real-browser check of friends on one Wi-Fi (CONTRACT 4.2 quickPlay, 6.1): five brand-new players
 // from the same address press PLAY one after another and every one of them lands in a match: the
-// first MAX_GUIDED_ROOMS (2) in guided matches of their own, the rest in an ordinary one; nobody is
-// refused. Its own server in this process with a fresh DATA_DIR and TRUST_PROXY=1, each browser
+// first MAX_GUIDED_ROOMS (2) in guided matches of their own, the rest each in a fresh ordinary
+// (recruit) room of their own past the guided cap (4.2: never seated in another's match); nobody
+// is refused. Its own server in this process with a fresh DATA_DIR and TRUST_PROXY=1, each browser
 // context sending one X-Forwarded-For (the address the server counts), never port 3000 or 3100.
 //   npx vite build && node tools/onboarding-crowd-check.mjs [--port 3161] [--headless] [--chrome <path>] [--shots <dir>] [--slow 3] [--timeout 360]
 //
@@ -104,6 +105,13 @@ const keepAlive = setInterval(() => {
     }
     const mp = room.match?.players.get(s.seat?.id ?? s.conn?.playerId);
     if (mp) mp.lastInputChangeAt = room.match.time;
+    // A seat held for a rejoin (socket dropped while this page was starved or frozen) must not
+    // expire mid-check: tickSlow releases it at REJOIN_GRACE_MS and the last human's removal
+    // destroys the room, so the client's late reconnect reads ROOM_NOT_FOUND (CI 50498193426:
+    // players 3-5, room already gone when the code was read). The tool owns this server and
+    // never tests grace expiry, so it holds the seat open like it holds the clocks above.
+    const seat = s.seat ? room.players.get(s.seat.id) : null;
+    if (seat?.goneAt > 0) seat.goneAt = Math.round(performance.now());
   }
 }, 2000);
 /** Fail fast when a guided match expires mid-flow (the backstop behind holdOpen). */
@@ -152,8 +160,15 @@ try {
     // inMatch wait polls on an interval, not rAF (Playwright's default), for the same starvation reason
     // as the boot wait above; its timeout is unchanged.
     await page.evaluate(() => document.querySelector('[data-id="play"]').click());
-    const inMatch = await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: waitMs(60000), polling: 250 }).then(() => true, () => false);
-    const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
+    // The code rides the landing wait itself: a second evaluate after it can be starved past
+    // the seat grace on a software page, by when the sole human's room is already destroyed
+    // server-side and the captured code points at nothing (CI 50498193426, players 3-5).
+    const landed = await page.waitForFunction(() => {
+      if (!['preround', 'live'].includes(window.__unkneel.ctx.app.getState())) return false;
+      return window.__unkneel.ctx.game.getRoom()?.code || false;
+    }, null, { timeout: waitMs(60000), polling: 250 }).then((h) => h.jsonValue(), () => null);
+    const inMatch = landed !== null;
+    const code = landed;
     const room = code ? rooms.get(code) : null;
     // Identify this page's seat by its player id (stable across a rebind), not by a one-shot scan for a
     // live conn: a socket dropped during the long software load holds the seat with conn = null
@@ -170,6 +185,19 @@ try {
         || [...room.players.values()].find((p) => !p.isBot && p.conn && p.conn.ip === WIFI && !seen.some((s) => s.seat === p)) || null;
     };
     let me = await resolveSeat();
+    // Hold this seat's clocks from the landing instant (the server object is this script's own):
+    // a suspended seat's grace and the match idle clock both run while the poll below waits for
+    // a starved page to rebind, and either expiry removes the sole human and destroys the room
+    // before the checks ever read it (CI 50498193426). holdOpen also lifts the score limit.
+    const holdSeat = () => {
+      if (!room || room.destroyed) return;
+      holdOpen(room);
+      const seat = me ? room.players.get(me.id) : null;
+      if (seat?.goneAt > 0) seat.goneAt = Math.round(performance.now());
+      const mp = seat ? room.match?.players.get(seat.id) : null;
+      if (mp && room.match) mp.lastInputChangeAt = room.match.time;
+    };
+    holdSeat();
     const pollUntil = performance.now() + waitMs(90000);
     for (;;) {
       if (!room || me?.conn?.ip === WIFI || room.destroyed) break;
@@ -178,6 +206,7 @@ try {
       if (performance.now() >= Math.min(pollUntil, graceUntil)) break;
       await new Promise((r) => setTimeout(r, 250));
       if (!(me?.conn?.ip === WIFI)) me = (await resolveSeat()) || me;
+      holdSeat();
     }
     const boundIp = me?.conn?.ip || '';
     const guided = !!room?.match?.guided;
@@ -215,8 +244,11 @@ try {
   requireGuided(MAX_GUIDED_ROOMS, 'at the end of the flow');
   check('every player still in its match at the end', seen.every((s) => rooms.get(s.code)?.openMatch()?.players.has(s.seat?.id ?? s.conn?.playerId)));
   const codes = seen.map((s) => s.code);
-  check('two guided rooms, then one ordinary room for the other three', new Set(codes).size === 3 && codes[2] === codes[3] && codes[3] === codes[4], codes.join(', '));
-  check('the address holds only one counted room (the guided ones are counted apart)', [...rooms.rooms.values()].filter((r) => r.ownerIp === WIFI && !r.hostsGuided).length === 1);
+  // Past the guided cap each newcomer gets a fresh room of their own (CONTRACT 4.2, the wave21
+  // cliff; server-onboarding pins it), so the five codes are all distinct and the three ordinary
+  // rooms are the address's counted ones (guided rooms counted apart).
+  check('two guided rooms, then a fresh ordinary room for each of the other three', new Set(codes).size === PLAYERS, codes.join(', '));
+  check('the address holds three counted rooms (the guided ones are counted apart)', [...rooms.rooms.values()].filter((r) => r.ownerIp === WIFI && !r.hostsGuided).length === PLAYERS - MAX_GUIDED_ROOMS);
 } catch (err) {
   // Named, loud: the bare error object carried no FAIL line (CI #401 read as a clean log to a grep).
   console.log(`FAIL  ${stage}: ${String((err && err.message) || err).split('\n')[0]}`);
