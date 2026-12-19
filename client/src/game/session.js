@@ -11,6 +11,9 @@ import { sanitizeLoadout } from '../../../shared/loadouts.js';
 import { smokeAge } from '../../../shared/ballistics.js';
 import { readSquadCode } from '../core/squad.js';
 
+/** The refusals that answer a room request (Home's search ends on these and no other error, LOW-3). */
+export const ROOM_REFUSALS = new Set([ERR.NAME_INVALID, ERR.ROOM_NOT_FOUND, ERR.ROOM_FULL, ERR.ALREADY_IN_ROOM, ERR.SERVER_FULL, ERR.RATE_LIMIT, ERR.NOT_ALLOWED, ERR.MAP_UNAVAILABLE, ERR.BAD_SETTINGS]);
+
 /** @param {any} g shared game state (see game/index.js) */
 export function createSession(g) {
   const ctx = g.ctx;
@@ -44,9 +47,6 @@ export function createSession(g) {
   /** The room this client last left by itself, and its id there: a broadcast from it still in flight is not a join. */
   let leftCode = '';
   let leftYou = 0;
-  /** The refusals that answer a room request. */
-  const ROOM_REFUSALS = new Set([ERR.NAME_INVALID, ERR.ROOM_NOT_FOUND, ERR.ROOM_FULL, ERR.ALREADY_IN_ROOM, ERR.SERVER_FULL, ERR.RATE_LIMIT, ERR.NOT_ALLOWED, ERR.MAP_UNAVAILABLE, ERR.BAD_SETTINGS]);
-
   const send = (type, fields) => (g.offline ? false : ctx.net?.send(encode(type, fields)));
 
   // Team voice (PROTOCOL 38, client/src/voice/voiceChat.js): the chunk is imported on the

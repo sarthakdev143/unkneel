@@ -521,8 +521,8 @@ test('store failure tells the player once: one error notice a session per outage
 
   broken = true;
   t.accounts.ensureProfile(conn);
-  assert.deepEqual(notices(conn), [{ t: 'error', code: 'NOT_ALLOWED', message: 'Progress is not being saved right now.' }],
-    'the first failure after healthy tells the live socket once, in the toast-shaped error message');
+  assert.deepEqual(notices(conn), [{ t: 'error', code: 'SAVE_DOWN', message: 'Progress is not being saved right now.' }],
+    'the first failure after healthy tells the live socket once, in the toast-shaped error message, under its own code (never a room refusal)');
 
   // A burst of further failures (and operations) in the same outage: still one.
   t.accounts.ensureProfile(conn);

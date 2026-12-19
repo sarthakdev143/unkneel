@@ -147,7 +147,7 @@ export function createAccounts({
     if (saveWarned.has(conn)) return;
     saveWarned.add(conn);
     try {
-      conn.sendMsg(S2C.ERROR, { code: ERR.NOT_ALLOWED, message: SAVE_FAIL_MESSAGE });
+      conn.sendMsg(S2C.ERROR, { code: ERR.SAVE_DOWN, message: SAVE_FAIL_MESSAGE });
     } catch (err) {
       saveWarned.delete(conn);
       logOnce('save notice', `accounts: save-failure notice failed for connection #${conn && conn.id} (${(err && err.message) || err})`);

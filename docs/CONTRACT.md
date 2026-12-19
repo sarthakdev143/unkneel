@@ -2309,6 +2309,7 @@ same way, so a vanished client never lingers as a ghost.
 | `MAP_UNAVAILABLE` | That map is not available on this server. |
 | `NOT_ALLOWED` | Not possible right now (message says why). |
 | `SERVER_FULL` | The server has reached its room limit (64 rooms). |
+| `SAVE_DOWN` | Progress is not being saved right now. |
 
 ### 4.5 Hot message layouts
 
@@ -4449,8 +4450,9 @@ store call goes through one guard that logs a failing call site at most once a m
 (`accounts: <site> failed (<error>)`); the outage's first failure additionally logs one error
 (`accounts: store failed (<error>); progress is not being saved`) and its recovery one info line, and
 `GET /healthz` answers `503 degraded` while the store is failing (7.3). The outage's first failure
-also tells the player, once: every live socket gets one `error { code: 'NOT_ALLOWED', message:
-'Progress is not being saved right now.' }` (the client toasts it, 4.5/8), a socket that binds during
+also tells the player, once: every live socket gets one `error { code: 'SAVE_DOWN', message:
+'Progress is not being saved right now.' }` (the client toasts it, 4.5/8; its own code, never a room
+refusal, so the notice answers no request, refuses no PLAY AGAIN and ends no search, LOW-3), a socket that binds during
 the outage gets the same one notice at bind, a failure burst repeats neither, recovery sends the
 player nothing, and a later outage tells them again. Home says "Progress is not
 being saved right now." in the guest line's slot whenever the profile is degraded.
@@ -9596,7 +9598,7 @@ DT = 1 / 60;  TICK_MS = 1000 / 60
 
 `DECAL_KINDS`: `oil_stain`, `crack`, `tyre_marks`, `road_line`, `road_dash`, `arrow`, `hazard_stripes`, `stencil_text`, `water_stain`, `grime`, `rust_streak`, `scorch`, `manhole`, `drain`, `sand_drift`, `poster`, `graffiti`, `patch`, `puddle`, and the photo kinds `photo_streaks`, `photo_streak`, `photo_patch`, `photo_line`, `photo_dash` (9.7, Photo decals).
 
-`ERR` codes: `VERSION`, `BAD_MESSAGE`, `RATE_LIMIT`, `NAME_INVALID`, `NOT_IN_ROOM`, `ALREADY_IN_ROOM`, `ROOM_NOT_FOUND`, `ROOM_FULL`, `NOT_HOST`, `BAD_SETTINGS`, `MAP_UNAVAILABLE`, `NOT_ALLOWED`, `SERVER_FULL`.
+`ERR` codes: `VERSION`, `BAD_MESSAGE`, `RATE_LIMIT`, `NAME_INVALID`, `NOT_IN_ROOM`, `ALREADY_IN_ROOM`, `ROOM_NOT_FOUND`, `ROOM_FULL`, `NOT_HOST`, `BAD_SETTINGS`, `MAP_UNAVAILABLE`, `NOT_ALLOWED`, `SERVER_FULL`, `SAVE_DOWN`.
 
 ### 13.2 Weapons (`shared/weapons.js`)
 

@@ -46,6 +46,7 @@ import { matchCount } from '../matchCount.js';
 import { takePlayPulse, takeTrainingHint, TRAINING_LINE } from '../onboarding.js';
 import { createUpdateLine, pollClientUpdate } from './updateLine.js';
 import { HOME_MODES, readHomeMode, onHomeMode, modeGlyph } from './homeMode.js';
+import { ROOM_REFUSALS } from '../../game/session.js';
 
 const PENDING_MS = 2500;
 /** A search at least this long that ends in a match says so with the UI "complete" (polish 3). */
@@ -555,7 +556,10 @@ export function createMenuScreen(ctx, shell) {
       syncEnabled(true);
       paintAccount();
     }),
-    ctx.events.on(EV.NET_ERROR, () => {
+    ctx.events.on(EV.NET_ERROR, (p) => {
+      // Only a refused room request ends a search or the room-request hold: an unsolicited error
+      // (the store-outage notice SAVE_DOWN) is no answer to it, and finding must survive it (LOW-3).
+      if (!ROOM_REFUSALS.has(p?.code)) return;
       pendingUntil = 0;
       // A refused Quick Play (the server is full, too many tries): PLAY is back.
       setFinding(false);

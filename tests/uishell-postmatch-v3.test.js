@@ -281,6 +281,20 @@ test('debrief: MAIN MENU (public) and LEAVE ROOM (private) leave at once; a refu
   });
 });
 
+test('debrief: the store-outage notice (SAVE_DOWN) inside the refusal window never refuses PLAY AGAIN (LOW-3)', opts, async () => {
+  await withPost({}, ({ q, dom, run, events }) => {
+    run(3000);
+    dom.press('Enter');
+    assert.equal(textOf(q('.sh-post__again .sh-fill__label')), 'Finding match');
+    events.emit(EV.NET_ERROR, { code: 'SAVE_DOWN', message: 'Progress is not being saved right now.' });
+    assert.equal(textOf(q('.sh-post__again .sh-fill__label')), 'Finding match', 'the unsolicited notice is no refusal: PLAY AGAIN stays sent');
+    assert.notEqual(textOf(q('.sh-post__again .sh-fill__sub')), "Couldn't join. Try again.");
+    events.emit(EV.NET_ERROR, { code: 'SERVER_FULL', message: 'full' });
+    assert.equal(textOf(q('.sh-post__again .sh-fill__label')), 'Play again', 'a real refusal in the window still brings it back');
+    assert.equal(textOf(q('.sh-post__again .sh-fill__sub')), "Couldn't join. Try again.");
+  });
+});
+
 test('debrief: no progress yet holds no XP bar (never a spinner); a degraded store says so; reduced motion is the final state at once, silently', opts, async () => {
   await withPost({ progress: null }, ({ q, run, screen }) => {
     run(500);

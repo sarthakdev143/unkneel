@@ -20,6 +20,7 @@ const DEFAULT_MESSAGES = {
   [ERR.MAP_UNAVAILABLE]: 'That map is not available on this server.',
   [ERR.NOT_ALLOWED]: 'Not possible right now.',
   [ERR.SERVER_FULL]: 'The server has reached its room limit (64 rooms).',
+  [ERR.SAVE_DOWN]: 'Progress is not being saved right now.',
 };
 
 // [max messages, window ms] per message class (CONTRACT 4.1). `control` counts the

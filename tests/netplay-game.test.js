@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createGame } from '../client/src/game/index.js';
 import { createFakeCtx, createMiniServer, createLink, connectClient } from '../client/src/game/dev/harness.js';
 import { EV } from '../shared/events.js';
-import { TICK_MS, DT, TEAM, PHASE, BUTTON, LEAN_BUTTONS, CMD_STALL_GRACE_TICKS, RESPAWN_DELAY, ZONE, HEALTH_MAX } from '../shared/constants.js';
+import { TICK_MS, DT, TEAM, PHASE, BUTTON, LEAN_BUTTONS, CMD_STALL_GRACE_TICKS, RESPAWN_DELAY, ZONE, HEALTH_MAX, ERR } from '../shared/constants.js';
 import { S2C, C2S } from '../shared/protocol.js';
 import { loadMap } from '../shared/maps/index.js';
 import { MapBuilder } from '../shared/maps/builder.js';
@@ -348,6 +348,23 @@ test('rejoin refused (the room is gone, 7.2): the hold ends, the stale room and 
   assert.deepEqual(seen, ['disconnected'], 'the lost-connection leave: no MATCH_CLOSED over the overlay');
   assert.deepEqual([c.game.getRoom(), c.game.getMatch()], [null, null], 'no stale room or match is kept');
   assert.equal(c.h.last(EV.NET_ERROR).code, 'ROOM_NOT_FOUND');
+});
+
+test('a SAVE_DOWN notice is no room answer: it never consumes the answer to a cancelled Quick Play (LOW-3)', () => {
+  // The store-outage notice (ERR.SAVE_DOWN) is unsolicited: while a cancelled Quick Play is still
+  // unanswered it must not count as that request's answer, or the roomState behind it — the answer
+  // that should be dropped unseen — joins instead. A real refusal code (NOT_ALLOWED) still answers.
+  for (const [code, joined] of [[ERR.SAVE_DOWN, false], [ERR.NOT_ALLOWED, true]]) {
+    const s = lobby();
+    s.h.events.emit(EV.UI_QUICK_PLAY, { name: 'Tester', mode: 'tdm' });
+    s.h.events.emit(EV.UI_CANCEL_QUICK_PLAY, {});
+    s.link.push({ t: S2C.ERROR, code, message: 'notice' });
+    s.link.push(s.server.roomState(1, 'lobby'));
+    s.frame();
+    assert.deepEqual(s.h.last(EV.NET_ERROR), { code, message: 'notice' }, `${code}: the error still toasts`);
+    assert.equal(s.h.count(EV.ROOM_JOINED), joined ? 1 : 0, `${code}: ${joined ? 'a refusal answers the request, so its roomState joins' : 'the notice answers nothing, so the cancelled answer drops unseen'}`);
+    assert.equal(s.game.getRoom() !== null, joined, `${code}: room kept iff the answer was consumed`);
+  }
 });
 
 /** The room as the server sends it, with `onSummary` set for the ids in `away`. */

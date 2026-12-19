@@ -685,6 +685,20 @@ test('home v4: PLAY reads FINDING MATCH with the time and a ✕ in its corner (n
   });
 });
 
+test('home v4: the store-outage notice (SAVE_DOWN) never cancels a search; only a room refusal brings PLAY back (LOW-3)', opts, async () => {
+  await withScreen(homeV4(), ({ screen, dom, events }) => {
+    const label = () => textOf(one(item(screen, 'play'), 'sh-fill__label'));
+    item(screen, 'play').focus();
+    dom.press('Enter');
+    assert.equal('finding' in screen.el.dataset, true, 'PLAY is finding a match');
+    events.emit(EV.NET_ERROR, { code: 'SAVE_DOWN', message: 'Progress is not being saved right now.' });
+    assert.equal('finding' in screen.el.dataset, true, 'the unsolicited notice keeps the search: still finding');
+    assert.equal(label(), 'Finding match', 'PLAY still reads as searching');
+    events.emit(EV.NET_ERROR, { code: 'SERVER_FULL', message: 'full' });
+    assert.equal(label(), 'Play', 'a real refusal still brings PLAY back');
+  });
+});
+
 test('home v4: an Enter (or Space) held on PLAY never flips PLAY and the ✕: one QUICK_PLAY, no cancel', opts, async () => {
   await withScreen(homeV4(), ({ screen, dom, sent, events }) => {
     const cancels = [];
