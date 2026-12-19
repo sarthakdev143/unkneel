@@ -85,6 +85,21 @@ test("board ui: the reward screen's sounds are as short as the screen can stand"
   }
 });
 
+test('board ui: the XP tick is broadband, nearly no pitch (the seat property)', () => {
+  // The tick repeats many times a second on a count-up, so its defining property is no pitch:
+  // a broadband dry tick. The table's hz is variant 0's centroid (build.mjs measures v0), and
+  // the slices first cut for the variants wave measured 608-1196 Hz with flatness 0.00 - pure
+  // sine pops that this pin exists to keep out. It targets the post-regen table shape (the
+  // Troube strikes measure 3285 Hz and up); until the integration regen lands it reads the
+  // outgoing wood click's 3717 Hz, which passes for the same reason.
+  const e = SAMPLE_FILES['ui:xp'];
+  assert.ok(e, 'ui:xp has its recorded file');
+  assert.ok(e.hz >= 2500, `ui:xp centroid ${e.hz} Hz: a broadband tick, not a pitched pop (rebuild with tools/sfx/build.mjs)`);
+  // source-side half of the same pin: the recipe cuts the wooden button, not the UI pack
+  const r = UI_BOARD_RECIPES.find((x) => x.id === 'ui:xp');
+  assert.deepEqual([...r.sources], ['uiXpTroube'], 'ui:xp slices the wooden button (686544), the broadband strikes');
+});
+
 test('board ui: each sits at the loudness the board mastered it to', () => {
   for (const id of UI_BOARD_IDS) {
     const target = UI_BOARD_LUFS[id];
@@ -103,7 +118,7 @@ test('board ui: each sits at the loudness the board mastered it to', () => {
 test('board ui: every take is CC0, with its page and its author, and it is credited', () => {
   const md = readFileSync(join(AUDIO, 'LICENSES.md'), 'utf8');
   const keys = Object.keys(UI_BOARD_SOURCES);
-  assert.equal(keys.length, 4, 'the XP pack, and three unlock takes');
+  assert.equal(keys.length, 4, 'the wooden button, and three unlock takes');
   for (const key of keys) {
     const s = SOURCES[key];
     assert.ok(s, key + ' is in the sources table');

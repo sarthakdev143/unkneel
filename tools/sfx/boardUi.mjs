@@ -3,7 +3,7 @@
 // synthesised: each file is a take (the table marks each id `synth: false`), loudness-matched to
 // the board's own mastering and nothing else.
 //
-//   ui:xp        dry ticks sliced from a minimal-UI pack: the XP counter's tick (three slices)
+//   ui:xp        broadband dry ticks sliced from a wooden-button recording: the XP counter's tick (three slices)
 //   ui:unlock    a steel padlock shackle snapping open (three takes: the board's A, its sibling, a small padlock)
 //   ui:complete  a tubular bell, C5: a clear "done" (take A)
 //
@@ -12,11 +12,16 @@
 // rings. The levels are the board's mastering, not the level of the synthesised chimes these
 // replace (the XP tick used to sit 7 dB lower, the unlock 6 dB higher).
 //
-// The variants wave (2026-12-19): the XP tick's three slices are the driest ticks measured in
-// DesignDean's minimal UI pack (freesound 538236: most of the pack rings past 150 ms; the three
-// cut here reach -40 dB at 135/40/70 ms at full-pack peaks), replacing the single wood click on
-// the sourcing verdict; benzix2's UI click (467951, measured 1096 Hz centroid, -40 dB at 75 ms,
-// one take) was the alternative and lost on having one strike to slice. The unlock gains its
+// The variants wave (2026-12-19), as fixed on review: the XP tick's three slices are strikes of
+// Troube's wooden button (freesound 686544), chosen because they are BROADBAND and dry - the
+// seat's defining property above. Measured (repo analysis.describe, 0.3 s cuts): the strikes cut
+// here sit at 3414/4182/3270 Hz centroid, high-band share 0.78/0.88/0.76, flatness 0.17/0.01/0.10,
+// -40 dB at 70/35/75 ms. The first pick, DesignDean's minimal UI pack (538236), was rejected on
+// re-scan: of its 27 strong events none is a broadband dry tick (only two pass 2500 Hz centroid,
+// at -40 dB in 215 ms and 135 ms with high-band shares 0.63/0.08; the slices first cut measured
+// 732/1196/608 Hz, flatness 0.00, high band at most 0.02 - pure sine pops, however short), and
+// benzix2's UI click (467951: 1096 Hz, flatness 0.00, mid band 0.95) is tonal the same way. The
+// unlock gains its
 // ani_music sibling (632488: 12275 Hz, -40 dB at 30 ms, against the board take's 11415 Hz/35 ms)
 // and Rudmer_Rotteveel's small padlock (536414: 11394 Hz, flatness 0.50, -40 dB at 55 ms).
 //
@@ -42,9 +47,9 @@ const free = (file, title, author, url, note) => ({
  * sources directory), the page it came from, its author, its licence and what it is for.
  */
 export const UI_BOARD_SOURCES = {
-  // ---- the XP counter's tick: three dry slices of one minimal-UI pack (freesound 538236, CC0
-  // read on its page: the pack is 32 s of pops/clicks/ticks; the slices are below) ----
-  uiXpPack: free('fs-538236/preview-hq.ogg', 'Minimal UI pack – pops clicks ticks.wav', 'DesignDean', 'https://freesound.org/people/DesignDean/sounds/538236/', "ui:xp: dry ticks sliced from the pack (onsets near 17.56 s, 18.74 s and 19.84 s): the XP counter's tick"),
+  // ---- the XP counter's tick: three broadband dry strikes of one wooden-button recording
+  // (freesound 686544, CC0 read on its page; strikes near 0.04 s, 0.32 s and 1.33 s) ----
+  uiXpTroube: free('fs-686544/preview-hq.ogg', 'wooden button', 'Troube', 'https://freesound.org/people/Troube/sounds/686544/', "ui:xp: broadband dry ticks sliced from the wooden button (onsets near 0.04 s, 0.32 s and 1.33 s): the XP counter's tick"),
   // ---- an unlock: a real shackle opening, three takes ----
   uiUnlockA: free('ui-unlock-A.mp3', 'Opening a steel padlock shackle (Take C)', 'ani_music', 'https://freesound.org/people/ani_music/sounds/632489/', 'ui:unlock: a steel padlock shackle snapping open'),
   uiUnlockB: free('fs-632488/preview-hq.ogg', 'Opening a steel padlock shackle with key turning', 'ani_music', 'https://freesound.org/people/ani_music/sounds/632488/', 'ui:unlock variant 2: a steel padlock shackle opening with key turning, the sibling of 632489'),
@@ -74,7 +79,8 @@ export const UI_BOARD_LUFS = Object.freeze({
  * One interface sound: the board's takes as they were mastered, trimmed where they are 60 dB under
  * their own peak and faded the way every recorded file is (build.mjs endOnZero). Variant `v` plays
  * take `v` (or, with `slices`, slice `v` of the one take: `[from, to]` seconds searched for its
- * onset, then 0.3 s from 1 ms before it).
+ * onset, then 0.2 s from 1 ms before it - the wooden button's strikes stand 0.28 s apart, and a
+ * longer cut would swallow the next strike).
  */
 function boardUi(id, file, takes, { slices = null, variants = takes.length } = {}) {
   return {
@@ -91,7 +97,7 @@ function boardUi(id, file, takes, { slices = null, variants = takes.length } = {
       const x = h.mono(slices ? takes[0] : takes[v]);
       if (!slices) return [h.endOnZero(h.trimQuiet(x, -60))];
       const on = h.onset(x, slices[v][0], slices[v][1], 0.25);
-      return [h.endOnZero(h.trimQuiet(h.take(x, on, 1, 0.3), -60))];
+      return [h.endOnZero(h.trimQuiet(h.take(x, on, 1, 0.2), -60))];
     },
   };
 }
@@ -105,8 +111,8 @@ function boardUi(id, file, takes, { slices = null, variants = takes.length } = {
 export const UI_BOARD_IDS = Object.freeze(['ui:xp', 'ui:unlock']);
 
 export const UI_BOARD_RECIPES = [
-  // The XP tick's slices (DesignDean 538236): search windows around the measured onsets
-  // (17.556 s / 18.735 s / 19.838 s, first sample over a quarter of the window's peak).
-  boardUi('ui:xp', 'ui-xp', ['uiXpPack'], { slices: [[17.5, 17.62], [18.68, 18.79], [19.78, 19.89]], variants: 3 }),
+  // The XP tick's slices (Troube 686544): search windows around the measured strikes
+  // (0.044 s / 0.324 s / 1.327 s, first sample over a quarter of the window's peak).
+  boardUi('ui:xp', 'ui-xp', ['uiXpTroube'], { slices: [[0.0, 0.09], [0.28, 0.37], [1.28, 1.38]], variants: 3 }),
   boardUi('ui:unlock', 'ui-unlock', ['uiUnlockA', 'uiUnlockB', 'uiUnlockC']),
 ];
