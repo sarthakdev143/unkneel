@@ -427,16 +427,28 @@ const md = [
   ...Object.entries(GROUPS).flatMap(([g, { heading }]) => {
     const mine = groupRows(g);
     if (!mine.length) return [];
-    if (g === 'graveyard') return [
-      `## ${heading}`,
-      '',
-      'In-house synthesis baked offline by `tools/sfx/graveyard.mjs`. These clips contain no imported recordings.',
-      '',
-      '| Sound id | Files (`.webm` Opus and `.mp3`) |',
-      '|---|---|',
-      ...mine.map(({ r, line }) => `| \`${r.id}\` | ${filesOf(line).join(', ')} |`),
-      '',
-    ];
+    if (g === 'graveyard') {
+      const gkeys = [...new Set(mine.flatMap(({ r }) => r.sources))].sort();
+      return [
+        `## ${heading}`,
+        '',
+        'Recorded CC0 cuts (`tools/sfx/graveyard.mjs`: loudest/onset slices, faded, filtered, loudness-matched) for',
+        'the families listed with sources below; the rest are in-house synthesis baked offline by the same tool',
+        '(empty Made from). Licence rows derive from the recipes, so a family appears only when its cuts ship.',
+        '',
+        '| Key | Recording | Author | Source | Licence (quoted from the page) | Used for |',
+        '|---|---|---|---|---|---|',
+        ...gkeys.map((k) => {
+          const s = SOURCES[k];
+          return `| ${k} | ${s.title.replace(/\|/g, '/')} | ${s.author} | ${s.url} | ${s.licence}${s.quote ? `: "${s.quote}"` : ''} | ${(s.note || '-').replace(/\|/g, '/')} |`;
+        }),
+        '',
+        '| Sound id | Files (`.webm` Opus and `.mp3`) | Made from |',
+        '|---|---|---|',
+        ...mine.map(({ r, line }) => `| \`${r.id}\` | ${filesOf(line).join(', ')} | ${r.sources.join(', ') || 'synthesis'} |`),
+        '',
+      ];
+    }
     const keys = [...new Set(mine.flatMap(({ r }) => r.sources))].sort();
     return [
       `## ${heading}`,
