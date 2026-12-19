@@ -3349,6 +3349,7 @@ Authoring rules for map owners:
 - Target ≤ 1900 solids (including prop solids) and ≤ 450 prop instances per map. (The prop collision describes what is drawn, 13.5, and a prop with open spaces costs a few more solids than a solid block: Sandhaven, the largest map, holds 1847.)
 - Every doorway, alley and gap a player is meant to pass is at least **1.0 m** wide (the hull is
   0.7 m; the reachability grid guarantees detection from 0.95 m).
+- **Spawn transit budget** (`tests/map-transit`): BFS sprint time (reach grid at `MOVE.SPRINT_SPEED`, 6.9 m/s) from the alpha/bravo spawns to within 5 m of the bounds centre and to the nearest site/hardpoint area stays within the pinned per-map median/maxima, in seconds (centre median/max, objective median/max): Drydock 10.6/13.6, 8.0/10.2; Sandhaven 9.9/11.6, 5.7/6.9; Railyard 10.8/12.5, 8.2/9.4; Cordon 10.2/11.2, 7.0/7.4; Bluestone 11.5/13.1, 8.6/9.8; Foundry 11.3/11.8, 6.3/6.8. Anchors are areas, not points (rectangle centres and the exact centre land inside containers, the crusher and the pour pit on some maps); far-side cross-map anchors are not pinned (Foundry's diagonal spawns make them long by design).
 - Map tests live in `tests/map-<id>-*.test.js` and MUST assert `validateMap(def)` is empty **and**
   `spawnReachability(def).ok` (below).
 - **No engine-dependent maths in a map file** (determinism rule, top of this section): never
