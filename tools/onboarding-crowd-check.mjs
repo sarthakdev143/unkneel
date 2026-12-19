@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
 import { MAX_GUIDED_ROOMS } from '../server/roomManager.js';
+import { REJOIN_GRACE_MS } from '../server/room.js';
 import { holdMatchClocks } from './lib/endMatch.mjs';
 import { flag } from './lib/argv.mjs';
 
@@ -145,14 +146,29 @@ try {
     const room = code ? rooms.get(code) : null;
     // Identify this page's seat by its player id (stable across a rebind), not by a one-shot scan for a
     // live conn: a socket dropped during the long software load holds the seat with conn = null
-    // (server/room.js suspend) until the client's reconnect rebinds it, and a scan then remembers
-    // nobody — after which keepAlive never held this seat open against the idle kick.
-    const myId = await page.evaluate(() => window.__unkneel.ctx.game.getLocalId?.() || 0).catch(() => 0);
-    let me = (room && myId ? room.players.get(myId) : null)
-      || (room ? [...room.players.values()].find((p) => !p.isBot && p.conn && p.conn.ip === WIFI && !seen.some((s) => s.conn === p.conn)) : null);
-    for (const until = Date.now() + waitMs(90000); me && !(me.conn && me.conn.ip === WIFI) && Date.now() < until;) {
+    // (server/room.js suspend stamps goneAt on the record) until the client's reconnect rebinds it
+    // within REJOIN_GRACE_MS; past that tickSlow releases the seat and waiting only burns time.
+    // Re-resolve every poll (getLocalId() can read 0 in the landing instant; the record object is
+    // the same across a rebind) and dedup fallback picks by seat, not conn snapshot (a rebind
+    // would make an earlier player's seat look unseen). Deadlines use performance.now(): goneAt
+    // is stamped on the server clock (server/clock.js), so the grace cap compares like with like.
+    const resolveSeat = async () => {
+      if (!room) return null;
+      const id = await page.evaluate(() => window.__unkneel.ctx.game.getLocalId?.() || 0).catch(() => 0);
+      return (id ? room.players.get(id) : null)
+        || [...room.players.values()].find((p) => !p.isBot && p.conn && p.conn.ip === WIFI && !seen.some((s) => s.seat === p)) || null;
+    };
+    let me = await resolveSeat();
+    const pollUntil = performance.now() + waitMs(90000);
+    for (;;) {
+      if (!room || me?.conn?.ip === WIFI || room.destroyed) break;
+      if (me && me.goneAt > 0 && room.players.get(me.id) !== me) break; // seat released: no rebind is coming
+      const graceUntil = me && me.goneAt > 0 ? me.goneAt + REJOIN_GRACE_MS : Infinity;
+      if (performance.now() >= Math.min(pollUntil, graceUntil)) break;
       await new Promise((r) => setTimeout(r, 250));
+      if (!(me?.conn?.ip === WIFI)) me = (await resolveSeat()) || me;
     }
+    const boundIp = me?.conn?.ip || '';
     const guided = !!room?.match?.guided;
     seen.push({ page, context, code, guided, seat: me, conn: me?.conn });
     const held = room ? holdOpen(room) : null;
@@ -174,7 +190,7 @@ try {
     stage = `player ${i + 1} capture`;
     await shot(page, `crowd-${i + 1}-${guided ? 'guided' : 'ordinary'}.png`);
     await page.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: false }));
-    check(`player ${i + 1}: brand new, from ${WIFI}, in a match`, fresh && inMatch && !!me && me.conn?.ip === WIFI, `room ${code}, counted address ${me?.conn?.ip || '?'}`);
+    check(`player ${i + 1}: brand new, from ${WIFI}, in a match`, fresh && inMatch && !!me && boundIp === WIFI, `room ${code}, counted address ${boundIp || '?'}`);
     check(`player ${i + 1}: ${i < MAX_GUIDED_ROOMS ? 'a guided match of its own' : 'an ordinary match'}`, guided === i < MAX_GUIDED_ROOMS, guided ? 'guided' : `ordinary, ${room?.humanCount()} human(s)`);
     check(`player ${i + 1}: never refused`, toasts.length === 0, toasts.join(' | '));
     check(`player ${i + 1}: the scoreboard ${guided ? 'hides' : 'shows'} the room code`, boardReady && (guided ? board === '' : board === `Room ${code}`), boardReady ? (board || '(none)') : `timed out after ${BOARD_MS} ms; room text "${board}"`);
