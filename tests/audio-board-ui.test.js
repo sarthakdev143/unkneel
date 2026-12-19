@@ -29,7 +29,7 @@ function peakOf(rendered) {
   return p;
 }
 
-test("board ui: the reward screen's two sounds of a real object are recorded, one take each, and the game holds no recipe for them", () => {
+test("board ui: the reward screen's two sounds of a real object are recorded, three takes each, and the game holds no recipe for them", () => {
   assert.deepEqual([...UI_BOARD_IDS], ['ui:xp', 'ui:unlock']);
   assert.equal(UI_BOARD_RECIPES.length, 2);
   const catalogue = new Map(buildCatalogue().map((e) => [e.id, e]));
@@ -40,7 +40,7 @@ test("board ui: the reward screen's two sounds of a real object are recorded, on
     assert.equal(entry.cat, 'ui', id + ': an interface sound');
     const row = SAMPLE_FILES[id];
     assert.ok(row, id + ' has files (node tools/sfx/build.mjs --only ' + UI_BOARD_IDS.join(',') + ')');
-    assert.equal(row.files.length, 1, id + ': one file');
+    assert.equal(row.files.length, 3, id + ': three files (the variants wave: three slices / three takes)');
     assert.equal(row.synth, false, id + ': the table says it is recorded only');
     assert.ok(RECORDED_OR_SILENT.has(id), id + ' plays its recording or nothing');
     const hash = createHash('sha1');
@@ -92,17 +92,18 @@ test('board ui: each sits at the loudness the board mastered it to', () => {
     const m = MEASURED[id];
     assert.ok(m, id + ' was measured by the build');
     assert.equal(m.target, target, id + ': the frozen target');
-    assert.equal(m.variants.length, 1, id + ': one variant');
-    const v = m.variants[0];
-    assert.ok(v.lufs <= target + 0.5 && v.lufs >= target - 1.5, id + ': ' + v.lufs + ' LUFS against ' + target);
-    assert.ok(v.decodedDb <= -0.3, id + ': its lossy copy decodes under -0.3 dBFS (' + v.decodedDb + ')');
+    assert.equal(m.variants.length, 3, id + ': three variants');
+    for (const [i, v] of m.variants.entries()) {
+      assert.ok(v.lufs <= target + 0.5 && v.lufs >= target - 1.5, id + ' v' + i + ': ' + v.lufs + ' LUFS against ' + target);
+      assert.ok(v.decodedDb <= -0.3, id + ' v' + i + ': its lossy copy decodes under -0.3 dBFS (' + v.decodedDb + ')');
+    }
   }
 });
 
 test('board ui: every take is CC0, with its page and its author, and it is credited', () => {
   const md = readFileSync(join(AUDIO, 'LICENSES.md'), 'utf8');
   const keys = Object.keys(UI_BOARD_SOURCES);
-  assert.equal(keys.length, 2, 'one take each');
+  assert.equal(keys.length, 4, 'the XP pack, and three unlock takes');
   for (const key of keys) {
     const s = SOURCES[key];
     assert.ok(s, key + ' is in the sources table');
@@ -127,8 +128,8 @@ test('board ui: the recipes synthesise nothing: each file is a take, cut and fad
     assert.equal(r.recordedOnly, true, r.id + ': recorded only');
     assert.equal(r.rate.webm, UI_BOARD_RATE.webm, r.id + ': its Opus rate');
     assert.equal(r.rate.mp3, UI_BOARD_RATE.mp3, r.id + ': its MP3 rate');
-    assert.equal(r.sources.length, 1, r.id + ': one take');
-    assert.ok(UI_BOARD_SOURCES[r.sources[0]], r.id + ': its take is described');
+    assert.equal(r.sources.length, r.id === 'ui:unlock' ? 3 : 1, r.id + ': its takes (three padlocks; the XP tick is three slices of one pack)');
+    assert.ok(r.sources.every((k) => UI_BOARD_SOURCES[k]), r.id + ': its takes are described');
   }
 });
 
