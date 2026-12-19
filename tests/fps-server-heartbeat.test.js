@@ -107,7 +107,10 @@ test('a peer that keeps talking is never reaped, and its frames still reach the 
   const { ws, conn } = connect(room, clock);
   conn.greeted = true;
 
-  // The client pings every PING_INTERVAL_MS; two seconds apart keeps clear of the ping bucket.
+  // A C2S.PING is graded 'other' (GameRoom.onMessage), and that window (SlidingWindow 20 / 1000 ms,
+  // connection.js LIMITS) is fed real serverNow(), not this fake clock: these 20 synchronous pings
+  // land in the same real second and exactly fill it, zero margin. A 21st frame in that second
+  // (another ping, or any other 'other' message) would be rate-limited.
   for (let i = 0; i < 20; i++) {
     t += WS_PING_INTERVAL_MS;
     room.onMessage(conn, encodePing(t), false);
