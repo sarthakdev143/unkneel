@@ -9273,7 +9273,7 @@ their measures are gated in the test job by the environment/prop-hold tests).
   ready line, Home's Training line, a second PLAY that is not guided. The `hud.guide` command (9.13) says what the Guide
   shows and has done. Prints PASS / FAIL lines and exits 1 on a failure.
 - `tools/onboarding-crowd-check.mjs` (owner `server`) — `npx vite build && node tools/onboarding-crowd-check.mjs [--port 3161]
-  [--headless] [--chrome <path>] [--shots <dir>] [--slow 3] [--timeout 360]`: friends on one Wi-Fi: five brand-new players (a fresh browser context each, one
+  [--headless] [--chrome <path>] [--shots <dir>] [--slow 3 on software WebGL] [--timeout 360]`: friends on one Wi-Fi: five brand-new players (a fresh browser context each, one
   `X-Forwarded-For`, the server in process with `TRUST_PROXY=1` and a fresh `DATA_DIR`) press PLAY in a row; each must land
   in a match, the first `MAX_GUIDED_ROOMS` guided, the rest in one ordinary match, nobody refused, the guided scoreboards
   without a code. PASS / FAIL lines, exit 1 on a failure. Its CI leg `crowd` runs it `--headless --slow 3` on 3161.
