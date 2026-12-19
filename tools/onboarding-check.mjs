@@ -533,22 +533,34 @@ try {
   // (guideSteps STEPS, and its own test pins the first six as the first match's, STEPS.slice(0, MAX_PER_MATCH)).
   /**
    * Step 6: stands a sprint out until the Guide records it (guide.js reads a second of `sprinting`
-   * while moving off the predicted state, at most 0.1 s of dt a frame). A blind W+Shift hold never
-   * gets that second on a wall: the sim zeroes the velocity into it, `moving` goes false and the
-   * counter resets every frame; a death stops it too. This walks the hold with the sampled state
-   * instead: the three steering modes (strafe one way, the other, an arc) keep FORWARD and SPRINT
-   * held (a strafe and a look do not block a sprint) and move on when rendered frames pass without
-   * progress; a death lets go, keeps the idle clock alive and holds again after the respawn; and a
-   * miss reports the samples rather than "never recorded".
+   * while moving off the predicted state, at most 0.1 s of dt a frame — FrameInfo.dt's clamp — so
+   * on a software renderer that is 10 consecutive qualifying rendered frames, and any frame that
+   * samples not-sprinting or speed <= 1 resets the counter). A blind W+Shift hold never gets that
+   * second facing a wall: the sim zeroes the velocity into it every tick. On SwiftShader there is
+   * a second reset source: the client sends at most 5 cmds a frame (MAX_STEPS_PER_FRAME) at well
+   * under 1 fps, the server's starve grace (6 ticks) expires between bursts and it idle-steps the
+   * body to a stop with stamina refilled (server/matchPlayers stepHuman), so each frame's
+   * reconciliation restarts the prediction near standstill and the end-of-frame velocity is only
+   * this frame's <= 5 steps toward the wish direction (stamina 0.99 and speed ~1.1 m/s in the
+   * 120 s miss: one rebuilt frame, into an obstacle). The old strafe/arc cycle switched every
+   * 2-5 frames and reversed its arc, so the heading only ever oscillated around the wall it
+   * spawned facing. This probes headings instead: closed-loop dx turns the aim onto each target
+   * heading (0, ±90, 180, ±45, ±135 degrees from the first hold of a life), FORWARD|SPRINT held
+   * throughout; a heading stays locked once 3 consecutive frames qualify settled on it, and is
+   * abandoned only after 4 consecutive non-qualifying frames once settled (or 24 frames), so an
+   * open heading gets its full qualifying run and a blocked one is left promptly. A death lets
+   * go, keeps the idle clock alive and re-probes from the respawn heading; a miss reports the
+   * samples and the best qualifying streak rather than "never recorded".
    */
   const sprintToRecord = async (budget = SPRINT_MS) => {
     const end = Date.now() + budget;
-    const modes = [
-      { label: 'W+D', bits: BUTTON.FORWARD | BUTTON.SPRINT | BUTTON.RIGHT, dx: 0 },
-      { label: 'W+A', bits: BUTTON.FORWARD | BUTTON.SPRINT | BUTTON.LEFT, dx: 0 },
-      { label: 'arc right', bits: BUTTON.FORWARD | BUTTON.SPRINT, dx: 50 },
-      { label: 'arc left', bits: BUTTON.FORWARD | BUTTON.SPRINT, dx: -50 },
-    ];
+    /** Headings probed, degrees from the first hold's heading this life. */
+    const offsets = [0, 90, -90, 180, 45, -45, 135, -135];
+    const wrap = (a) => {
+      while (a > Math.PI) a -= 2 * Math.PI;
+      while (a < -Math.PI) a += 2 * Math.PI;
+      return a;
+    };
     /** The predicted state the Guide reads for sprint, plus where the match is. */
     const sample = () => page.evaluate(() => {
       const c = window.__unkneel.ctx;
@@ -558,26 +570,33 @@ try {
         app: c.app.getState(), phase: c.game.getPhase?.() ?? -1, alive: !!(v && v.active && v.alive),
         sprinting: !!s?.sprinting, speed: s ? Math.hypot(s.vx, s.vz) : -1,
         stamina: s ? s.stamina : -1, winded: !!s?.winded, reloading: s ? s.reloadPhase !== 0 : false,
+        yaw: v?.yaw ?? 0, x: s?.x ?? 0, z: s?.z ?? 0, onGround: !!s?.onGround,
         frame: c.debug?.frame?.frame ?? 0,
       };
     });
     const diag = (s) => (s
-      ? `app ${s.app}, phase ${s.phase}, alive ${s.alive}, sprinting ${s.sprinting}, speed ${s.speed.toFixed(2)} m/s, stamina ${s.stamina.toFixed(2)}${s.winded ? ' winded' : ''}${s.reloading ? ' reloading' : ''}`
+      ? `app ${s.app}, phase ${s.phase}, alive ${s.alive}, sprinting ${s.sprinting}, speed ${s.speed.toFixed(2)} m/s, stamina ${s.stamina.toFixed(2)}${s.winded ? ' winded' : ''}${s.reloading ? ' reloading' : ''}, yaw ${Math.round((s.yaw * 180) / Math.PI)} deg, (${s.x.toFixed(1)}, ${s.z.toFixed(1)}), ground ${s.onGround}`
       : 'no local state');
     let held = false;
     let mode = 0;
     let frameSeen = -1;
-    let modeFrames = 0;
-    let stallFrames = 0;
+    let phaseFrames = 0;
+    let badFrames = 0;
+    let streak = 0;
+    let bestStreak = 0;
+    let headingLocked = false;
+    let baseYaw = null;
     let holds = 0;
     let deaths = 0;
     let down = false;
     let last = null;
+    const targetYaw = () => baseYaw + ((offsets[mode] || 0) * Math.PI) / 180;
     const steer = async (m) => {
       mode = m;
-      modeFrames = 0;
-      stallFrames = 0;
-      await page.evaluate((h) => { window.__sprintHold = h; }, { bits: modes[m].bits, dx: modes[m].dx }).catch(() => {});
+      phaseFrames = 0;
+      badFrames = 0;
+      streak = 0;
+      await page.evaluate((h) => { window.__sprintHold = h; }, { bits: BUTTON.FORWARD | BUTTON.SPRINT, targetYaw: targetYaw() }).catch(() => {});
     };
     const release = async () => {
       if (!held) return;
@@ -595,11 +614,22 @@ try {
       holds++;
       await page.evaluate((h) => {
         window.__sprintHold = h;
+        // Closed-loop heading: dx turns the aim onto the target heading (aim.look: yaw -= dx *
+        // 0.0022 * sensitivity at the hip), recomputed each frame from the aim yaw, so a target
+        // 90 degrees away settles in a frame or two however slow the frames run.
         window.__unkneel.ctx.input.setOverride(() => {
           const x = window.__sprintHold;
-          return x ? { buttons: x.bits, dx: x.dx, dy: 0, slot: -1 } : null;
+          if (!x) return null;
+          const c = window.__unkneel.ctx;
+          let err = x.targetYaw - (c.game.getLocalView?.()?.yaw ?? 0);
+          while (err > Math.PI) err -= 2 * Math.PI;
+          while (err < -Math.PI) err += 2 * Math.PI;
+          const sens = c.settings?.get?.('sensitivity') || 1;
+          let dx = -err / (0.0022 * sens);
+          dx = dx > 700 ? 700 : dx < -700 ? -700 : dx;
+          return { buttons: x.bits, dx, dy: 0, slot: -1 };
         });
-      }, { bits: modes[mode].bits, dx: modes[mode].dx }).catch(() => {});
+      }, { bits: BUTTON.FORWARD | BUTTON.SPRINT, targetYaw: targetYaw() }).catch(() => {});
     };
     try {
       while (Date.now() < end) {
@@ -619,22 +649,47 @@ try {
           await sleep(250);
           continue;
         }
-        down = false;
+        if (down) {
+          // A respawn faces a fresh heading: re-probe from it rather than the dead life's.
+          down = false;
+          baseYaw = null;
+          headingLocked = false;
+          mode = 0;
+        }
+        if (baseYaw === null) baseYaw = s.yaw;
         if (!held) {
           frameSeen = s.frame;
-          modeFrames = 0;
-          stallFrames = 0;
+          phaseFrames = 0;
+          badFrames = 0;
+          streak = 0;
           await hold();
         }
-        const moving = s.speed > 1;
         if (s.frame !== frameSeen) {
           frameSeen = s.frame;
-          modeFrames++;
-          if (s.sprinting && moving) stallFrames = 0;
-          else stallFrames++;
-          // A stalled frame pair moves to the next steering mode at once; otherwise every few frames,
-          // so the run zig-zags (each change is a button change: the server's idle clock stays fresh).
-          if (stallFrames >= 2 || modeFrames >= 5) await steer((mode + 1) % modes.length);
+          phaseFrames++;
+          // The frame the Guide itself samples: sprinting and moving (speed > 1) in the predicted
+          // state at the end of this frame's steps is what accumulates its counter.
+          const qualifying = s.sprinting && s.speed > 1;
+          streak = qualifying ? streak + 1 : 0;
+          if (streak > bestStreak) bestStreak = streak;
+          badFrames = qualifying ? 0 : badFrames + 1;
+          const err = Math.abs(wrap(targetYaw() - s.yaw));
+          if (headingLocked) {
+            // An open heading stays until it stops qualifying for a dozen frames (a body, a
+            // corner turned into): then it is probed past like any other.
+            if (badFrames >= 12) {
+              headingLocked = false;
+              await steer((mode + 1) % offsets.length);
+            }
+          } else if (qualifying && err < 0.1 && streak >= 3) {
+            headingLocked = true;
+          } else if (phaseFrames >= 3 && badFrames >= 4 && err < 0.35) {
+            // Settled on the heading (aim on target) and still not qualifying: the way is
+            // blocked, probe the next heading instead of re-stalling here.
+            await steer((mode + 1) % offsets.length);
+          } else if (phaseFrames >= 24) {
+            await steer((mode + 1) % offsets.length);
+          }
         }
         await sleep(200);
       }
@@ -643,7 +698,7 @@ try {
     }
     return {
       ok: false,
-      why: `sprint not recorded in ${Math.round(budget / 1000)} s (${diag(last)}; ${holds} hold(s), mode ${modes[mode].label}, ${deaths} death(s))`,
+      why: `sprint not recorded in ${Math.round(budget / 1000)} s (${diag(last)}; ${holds} hold(s), heading ${offsets[mode]} deg, best streak ${bestStreak} frame(s), ${deaths} death(s))`,
     };
   };
   await step(6, 'sprint', 'sprint', /Sprint$/, () => sprintToRecord());
@@ -793,11 +848,13 @@ try {
     }
     return { ok: false, app };
   };
+  let deathRoom = null;
+  let deathMp = null;
   {
     // Alive first: the frag above may have caught the player (a second death would say nothing new).
     const a = await waitAlive(DEATH_WAIT_MS);
     const app = await state().catch(() => 'gone');
-    const { match, mp } = await me();
+    const { room, match, mp } = await me();
     const bot = [...(match?.players?.values() ?? [])].find((p) => p.room?.isBot && p.room?.team !== mp?.room?.team);
     if (!a.ok) {
       check('a death could be dealt', false, a.app === 'live' || a.app === 'preround'
@@ -811,6 +868,13 @@ try {
       check('a death could be dealt', false, 'no opposing bot');
     } else {
       killPlayer(match, mp, bot.id, 'kr7', false, mp.state.x, mp.state.y, mp.state.z);
+      // Hold the respawn on the game's own loadout-board path (room.holdRespawn): the dead
+      // window stretches from RESPAWN_DELAY (4 s) to RESPAWN_HOLD_MAX (10 s), so a software
+      // frame backlog cannot drain the kill and the respawn in one frame (game drain applies
+      // every queued snapshot in order, clearing deathInfo before the HUD ever paints it).
+      deathRoom = room;
+      deathMp = mp;
+      room?.holdRespawn?.(mp.id, true);
     }
   }
   // Bounded polling for the death card rather than a fixed sleep: the card is up as soon as the HUD
@@ -838,15 +902,31 @@ try {
   });
   let dead = { guide: false, visible: false, card: '' };
   let cardWhy = '';
-  {
+  const pollCard = async () => {
     const end = Date.now() + CARD_WAIT_MS;
     while (Date.now() < end) {
       dead = await readDead();
-      if (dead.card) break;
+      if (dead.card) return;
       const app = await state().catch(() => 'gone');
-      if (app !== 'live' && app !== 'preround') { cardWhy = `match gone (app: ${app}); `; break; }
+      if (app !== 'live' && app !== 'preround') { cardWhy = `match gone (app: ${app}); `; return; }
+      // The server object this script owns: alive again means this death's card window passed
+      // unseen (respawned inside one software backlog), so stop polling it and deal afresh.
+      if (deathMp?.state?.alive) return;
       await keepAlive();
       await sleep(250);
+    }
+  };
+  await pollCard();
+  if (!dead.card && !cardWhy && deathMp?.state?.alive) {
+    // One fresh death for a card the first window lost to frame backlog; same assertion below.
+    const again = await me();
+    const bot2 = [...(again.match?.players?.values() ?? [])].find((p) => p.room?.isBot && p.room?.team !== again.mp?.room?.team);
+    if (again.match?.players && again.mp?.state?.alive && bot2) {
+      killPlayer(again.match, again.mp, bot2.id, 'kr7', false, again.mp.state.x, again.mp.state.y, again.mp.state.z);
+      deathRoom = again.room;
+      deathMp = again.mp;
+      again.room?.holdRespawn?.(again.mp.id, true);
+      await pollCard();
     }
   }
   await shot('dead-death-card');
@@ -859,6 +939,7 @@ try {
     await shot('loadout-from-death');
     await page.evaluate(() => window.__unkneel.ctx.shell.closeAll());
   }
+  deathRoom?.holdRespawn?.(deathMp?.id, false);
   const back = await waitAlive(DEATH_WAIT_MS);
   const afterDeath = await state().catch(() => 'gone');
   if (!back.ok) {
