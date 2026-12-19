@@ -9,34 +9,11 @@
 // The URL is a running client (Vite dev server or the built bundle served by
 // server/index.js). Exit code 0 = identical, 1 = different, 2 = could not run.
 import { flag, parseFlags } from './lib/argv.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath, glArgs, findLinuxChrome } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
-import { existsSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { initMaps, loadMap, isMapAvailable } from '../shared/maps/index.js';
 import { simProbe } from '../shared/simProbe.js';
-
-// playwright-core bundles no browser, and Linux has no platform default in chromePath: the discovery
-// list the tool used before the shared launch, in its old order (Playwright's cache, then the distro's).
-function findLinuxChrome() {
-  const root = join(homedir(), '.cache', 'ms-playwright');
-  if (existsSync(root)) {
-    // Numeric, descending: a plain string sort puts chromium-999 above chromium-1000.
-    const dirs = readdirSync(root)
-      .filter((d) => /^chromium-\d+$/.test(d))
-      .sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)));
-    for (const d of dirs) {
-      for (const sub of ['chrome-linux64/chrome', 'chrome-linux/chrome']) {
-        const p = join(root, d, sub);
-        if (existsSync(p)) return p;
-      }
-    }
-  }
-  for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium']) {
-    if (existsSync(p)) return p;
-  }
-}
 
 const flags = parseFlags();
 if (!flags.url || flags.url === true) {

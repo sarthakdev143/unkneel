@@ -4,10 +4,9 @@
 //
 //   node tools/fpshots.mjs --url=http://127.0.0.1:3300 [--out=.shots/fp] [--map=testrange] [--quality=high]
 import { parseFlags } from './lib/argv.mjs';
-import { chromePath } from './lib/chrome.mjs';
+import { chromePath, findLinuxChrome } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
-import { existsSync, readdirSync, mkdirSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const flags = parseFlags();
@@ -18,26 +17,6 @@ const QUALITY = String(flags.quality || 'high');
 const ONLY = flags.only ? String(flags.only).split(',') : null;
 mkdirSync(OUT, { recursive: true });
 
-// playwright-core bundles no browser, and Linux has no platform default in chromePath: discover the
-// Playwright cache, then the distro's (same list as tools/simparity.mjs).
-function findLinuxChrome() {
-  const root = join(homedir(), '.cache', 'ms-playwright');
-  if (existsSync(root)) {
-    // Numeric, descending: a plain string sort puts chromium-999 above chromium-1000.
-    const dirs = readdirSync(root)
-      .filter((x) => /^chromium-\d+$/.test(x))
-      .sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)));
-    for (const d of dirs) {
-      for (const tail of ['chrome-linux64/chrome', 'chrome-linux/chrome']) {
-        const p = join(root, d, tail);
-        if (existsSync(p)) return p;
-      }
-    }
-  }
-  for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium']) {
-    if (existsSync(p)) return p;
-  }
-}
 const B = { FIRE: 128, ADS: 256, RELOAD: 512, MELEE: 1024, LETHAL: 2048 };
 const PAIRS = [['kr7', 'p9'], ['warden', 'judge'], ['vesper', 'p9'], ['hammer', 'judge'], ['longbow', 'p9'], ['bulwark', 'judge']];
 

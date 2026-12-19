@@ -17,11 +17,10 @@
 // Prints every console message / page error / failed request to stdout, then
 // "SHOT <path>" per screenshot. Exit code 1 if the page threw an uncaught error.
 import { parseFlags, flag } from './lib/argv.mjs';
-import { chromePath, glArgs } from './lib/chrome.mjs';
+import { chromePath, glArgs, findLinuxChrome } from './lib/chrome.mjs';
 import { chromium } from 'playwright-core';
-import { existsSync, mkdirSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 
 const args = process.argv.slice(2);
 // A space-form --slow consumes its value token, which is not a positional.
@@ -52,35 +51,13 @@ const timeout = given('timeout') ? Number(flags.timeout || 60000) : scaled(60000
 const shots = Number(flags.shots || 1);
 const interval = Number(flags.interval || 1000);
 
-// playwright-core bundles no browser, and Linux has no platform default in chromePath: the discovery
-// list the tool used before the shared launch, in its old order (Playwright's cache, then the distro's).
-function linuxChrome() {
-  const root = join(homedir(), '.cache', 'ms-playwright');
-  if (existsSync(root)) {
-    const dirs = readdirSync(root)
-      .map((d) => { const m = /^chromium-(\d+)$/.exec(d); return m && { d, n: Number(m[1]) }; })
-      .filter(Boolean)
-      .sort((a, b) => b.n - a.n)
-      .map((x) => x.d);
-    for (const d of dirs) {
-      for (const sub of ['chrome-linux64/chrome', 'chrome-linux/chrome']) {
-        const p = join(root, d, sub);
-        if (existsSync(p)) return p;
-      }
-    }
-  }
-  for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium']) {
-    if (existsSync(p)) return p;
-  }
-}
-
 const browser = await chromium.launch({
   executablePath: chromePath(
     process.env.CHROME_BIN && existsSync(process.env.CHROME_BIN)
       ? process.env.CHROME_BIN
       : process.platform === 'win32'
         ? undefined
-        : linuxChrome(),
+        : findLinuxChrome(),
   ),
   headless: true,
   args: [

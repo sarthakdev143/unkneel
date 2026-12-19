@@ -4,6 +4,10 @@
 // UNKNEEL_GL=swiftshader draws in software through ANGLE's SwiftShader (a Linux runner has no GPU; the
 // flags tools/fpshots.mjs uses).
 
+import { existsSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
 const WINDOWS_CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
 /**
@@ -12,6 +16,29 @@ const WINDOWS_CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.e
  */
 export function chromePath(fallback = process.platform === 'win32' ? WINDOWS_CHROME : undefined) {
   return process.env.CHROME || fallback;
+}
+
+/**
+ * The Linux Chrome the browser tools pass as chromePath's fallback: playwright-core bundles no browser
+ * and has no platform default, so try Playwright's cache, then the distro's binaries. Undefined when none.
+ */
+export function findLinuxChrome() {
+  const root = join(homedir(), '.cache', 'ms-playwright');
+  if (existsSync(root)) {
+    // Numeric, descending: a plain string sort puts chromium-999 above chromium-1000.
+    const dirs = readdirSync(root)
+      .filter((d) => /^chromium-\d+$/.test(d))
+      .sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)));
+    for (const d of dirs) {
+      for (const tail of ['chrome-linux64/chrome', 'chrome-linux/chrome']) {
+        const p = join(root, d, tail);
+        if (existsSync(p)) return p;
+      }
+    }
+  }
+  for (const p of ['/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium']) {
+    if (existsSync(p)) return p;
+  }
 }
 
 // The values UNKNEEL_GL may hold without complaint: unset or '' (the tools' own default), 'swiftshader'
