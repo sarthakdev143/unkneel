@@ -105,6 +105,7 @@ export const SOURCES = {
   vscoTriangle: {
     file: 'vsco2ce/Percussion/Triangle6-HitFM_v2_rr1_Sum.wav',
     url: 'https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Triangle6-HitFM_v2_rr1_Sum.wav',
+    get: 'https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Triangle6-HitFM_v2_rr1_Sum.wav',
     title: 'VSCO 2: Community Edition, Triangle6-HitFM_v2_rr1_Sum.wav',
     author: 'Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell)',
     licence: `${CC0}: the repository's LICENSE is "CC0 1.0 Universal"`,
@@ -118,6 +119,7 @@ export const SOURCES = {
   vscoTriangleRr2: {
     file: 'vsco2ce/Percussion/Triangle6-HitFM_v2_rr2_Sum.wav',
     url: 'https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Triangle6-HitFM_v2_rr2_Sum.wav',
+    get: 'https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Triangle6-HitFM_v2_rr2_Sum.wav',
     title: 'VSCO 2: Community Edition, Triangle6-HitFM_v2_rr2_Sum.wav',
     author: 'Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell)',
     licence: `${CC0}: the repository's LICENSE is "CC0 1.0 Universal"`,
@@ -126,6 +128,7 @@ export const SOURCES = {
   vscoTriangleV1: {
     file: 'vsco2ce/Percussion/Triangle6-HitFM_v1_rr1_Sum.wav',
     url: 'https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Triangle6-HitFM_v1_rr1_Sum.wav',
+    get: 'https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Triangle6-HitFM_v1_rr1_Sum.wav',
     title: 'VSCO 2: Community Edition, Triangle6-HitFM_v1_rr1_Sum.wav',
     author: 'Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell)',
     licence: `${CC0}: the repository's LICENSE is "CC0 1.0 Universal"`,
@@ -134,6 +137,7 @@ export const SOURCES = {
   vscoTriangleV1Rr2: {
     file: 'vsco2ce/Percussion/Triangle6-HitFM_v1_rr2_Sum.wav',
     url: 'https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Triangle6-HitFM_v1_rr2_Sum.wav',
+    get: 'https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Triangle6-HitFM_v1_rr2_Sum.wav',
     title: 'VSCO 2: Community Edition, Triangle6-HitFM_v1_rr2_Sum.wav',
     author: 'Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell)',
     licence: `${CC0}: the repository's LICENSE is "CC0 1.0 Universal"`,
@@ -148,6 +152,7 @@ export const SOURCES = {
   vscoClaves: {
     file: 'vsco2ce/Percussion/Claves1_Hit_v2_rr1_Sum.wav',
     url: 'https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Claves1_Hit_v2_rr1_Sum.wav',
+    get: 'https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/Claves1_Hit_v2_rr1_Sum.wav',
     title: 'VSCO 2: Community Edition, Claves1_Hit_v2_rr1_Sum.wav',
     author: 'Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell)',
     licence: `${CC0}: the repository's LICENSE is "CC0 1.0 Universal"`,
