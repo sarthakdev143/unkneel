@@ -8012,7 +8012,10 @@ getSoundIds() -> string[]
   from `client/public/audio/`: every gun's shot (`shot:<weapon>`: one firearm per weapon, 2–3 takes
   or variants each, the gun's synthesised mechanism and a low thump layered in (the Meridian .300 has
   neither: a bolt-action rifle's bolt is its own sound, `cycle:bolt_manual`), a short tail: the
-  engine's reverb is the room). **One take, two cuts**: the .30-calibre family shares one .308
+  engine's reverb is the room; the Hydra RPG has no mechanism layer (a one-shot launcher has no
+  cycling action) and sits loudest on the ladder at -15.3 LUFS momentary, over the 12 gauges'
+  -15.9: three firings of one launcher recording (freesound 249298, CC0), an instant launch
+  attack into the motor roar, cut at 0.75 s). **One take, two cuts**: the .30-calibre family shares one .308
   recording — the Warden-H and the Meridian .300, cut two ways, the Warden's bark (579 Hz) and the
   Meridian's crack over a rolling boom (1728 Hz) — and the test pins the two apart (their centroids
   at least 1.8× apart), so no two guns' reports sound alike; the hit feedback (`hit:marker`, `hit:head`, `hit:kill`: the kill, one
@@ -8037,7 +8040,8 @@ getSoundIds() -> string[]
   (real shots heard from far off: an AR-15 at 50 yards (the KR-7, slowed the Bulwark, and a different
   round of that same recording, cut darker and longer, for the Meridian .300), an M110 on a
   range, a 9 mm at 15 m (the Vesper and P9, and slowed the Judge), a pheasant shoot's shotguns, a boar
-  hunt's rifle), the impacts by material (a snap, a knock or a strike
+  hunt's rifle, and the Hydra's own three launcher firings played slow (0.82-0.88) with the top
+  rolled off), the impacts by material (a snap, a knock or a strike
   and what the material does after it: grit, splinters, a ring, a shatter, dust), the ricochet (a .22's,
   recorded 30 m from the gun), the near miss (`crack`: whip cracks, a whip's crack being the same sonic
   boom a passing round makes; `whizz`: a .22 bullet's whine off a ricochet over a slingshot washer's rush
@@ -8181,6 +8185,7 @@ getSoundIds() -> string[]
 - **The board's own recordings** (2026-12-07; `tools/sfx/boardUi.mjs`; the owner's picks, cut and mastered on the board, every take **CC0 1.0**, credited with its page and its author in `client/public/audio/LICENSES.md` and on the game's own licence page).
   The reward screen's two sounds of a real object are still the board's: `ui:xp` (a wood click, one take) and `ui:unlock` (a steel padlock shackle opening, one take), each levelled to the **board's own mastering** (`UI_BOARD_LUFS`), not to the level of the synthesised sound it replaces: the XP tick sits 7 dB higher (it repeats many times a second), the unlock 6 dB lower. They are recorded only (`synth: false`): what the tools render in their place is a quiet hush (`client/src/audio/synth/hush.js`), never a stand-in. The third sound of the reward screen (`ui:complete`) was a tubular bell, and it joined the metal family with the rest of the board's takes (wave 14). `tests/audio-board-ui` pins the two files, the levels, the credits and the load order.
   **The five named medals have a sound of their own** (`medal:headshot`, `medal:longshot`, `medal:revenge`, `medal:first_blood`, `medal:shutdown`; `wiring.js` `MEDAL_SOUNDS`), three recorded takes each, and the bank picks the take, so a medal never sounds like one recording played twice. A medal's sound comes 0.25 s after the kill and the next one waits 0.42 s, so two medals never sit on each other; a medal without a sound of its own keeps the stamp's ping (`sting:medal`, `sting:medal_big`). Their sounds are the metal family's now (wave 14), levelled to `KENNEY_REFERENCE_LUFS`: the headshot a bright metal tick, the longshot a struck plate, the revenge a glass crack, the first blood a heavy plate, the shutdown a sub drop. `tests/audio-medal-sounds` and `tests/audio-alert-palette` pin the files, the levels, the credits and the load order.
+- **The Graveyard voices are recordings** (2026-12-19; `tools/sfx/graveyard.mjs`; the zombie sourcing hunt's CC0-verified rank-1 takes, each page read on the page itself and credited in `client/public/audio/LICENSES.md`). `zmb:shambler`, `zmb:sprinter`, `zmb:screamer`, `zmb:screamer_sonic`, `zmb:undertaker`, `zmb:wave_bell`, `zmb:boss_thunder` and `zmb:nuke_blast` bake recorded takes now, cut at their measured loudest segments/onsets and levelled to the **-14 LUFS** the synth bakes held, so the mix does not move; `zmb:undertaker` keeps its synth chain ticks and sub sweep under the growl, and `zmb:nuke_blast` its synth tinnitus ring, at the synth's own mix. Two families are partial: `zmb:bloater` variants 1–2 are recorded (the third keeps the synth render, no third take cleared measurement), and `zmb:phantom` variants 1–2 are recorded whispers (the third keeps the synth: the remaining take measured speech-like, flatness 0.155 against the whispers' 0.53–0.66, and stays held out pending a listen). `zmb:cryo`, `zmb:grave_warn`, `zmb:boss_slam_warn`, `zmb:boss_slam`, `zmb:claw`, `zmb:zhit`, `zmb:zkill`, `zmb:nuke_siren` and the `amb:graveyard` bed keep their synth bakes. The synth catalogue stays every recorded id's fallback. `tests/audio-zombies` pins the families, the sources and the kept-synth ids.
 
 | On | Plays |
 |---|---|
@@ -9161,7 +9166,7 @@ browser matrix, one runner per row): bodies-low/bodies-high (`bodies-check`), po
 (`report-board-check`), modes (`mode-switch-check`), economy, simparity (testrange only),
 progression, bounty, analytics, budgets (`bench-gpu`), graveyard, twoplayer, matchflow, onboarding,
 navhome/navsettings/navscreens, screensv4, finding, uxaudit, boardwidth, loadoutv4, spawnswap,
-rejoin, training, crowd, gunfeel, worldshots, polish1, knifeprompt, medals. `tools/medals-check.mjs`
+rejoin, training, touch, crowd, gunfeel, worldshots, polish1, knifeprompt, medals. `tools/medals-check.mjs`
 runs both ways: its CI leg `medals` (`--ci`, headless, no tap/screencast/ffmpeg) asserts the HEADSHOT +
 POINT BLANK commons, the streak tier and the Debrief's MEDALS tab, and reports DOUBLE/TRIPLE KILL
 without failing on software WebGL (the 4 s `MULTIKILL_WINDOW` chain rule in `server/scoring.js` cannot

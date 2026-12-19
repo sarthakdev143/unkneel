@@ -4,6 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { statSync, readdirSync } from 'node:fs';
 import { createZombieAudio, graveHeartInterval } from '../client/src/audio/zombieAudio.js';
+import { GRAVEYARD_RECIPES } from '../tools/sfx/graveyard.mjs';
+import { SOURCES } from '../tools/sfx/sources.mjs';
 import { createVitals } from '../client/src/audio/vitals.js';
 import { createScene } from '../client/src/audio/scene.js';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
@@ -47,6 +49,47 @@ test('Graveyard cues have browser samples and are requested with Graveyard only'
   scene.setWorld({ lighting: { ambience: 'range' } });
   assert.ok(scene.wantedIds().every((id) => !id.startsWith('zmb:') && id !== 'amb:graveyard'));
   assert.ok(sampleOrder().every((id) => !id.startsWith('zmb:') && id !== 'amb:graveyard'), 'ordinary startup does not fetch Graveyard assets');
+});
+
+test('graveyard recipes: the recorded families, their sources and the synth-kept ids', () => {
+  // The recorded cuts of the zombie sourcing hunt (2026-12-19): which ids bake recordings,
+  // which keep the synth bake, and the two partial families (bloater/phantom third takes
+  // stay synth: no third take cleared measurement). Pinned here so build.mjs's regen at
+  // integration cannot silently drop or invent a family.
+  const byId = new Map(GRAVEYARD_RECIPES.map((r) => [r.id, r]));
+  const catalogue = new Map(buildCatalogue().filter(({ id }) => id.startsWith('zmb:') || id === 'amb:graveyard').map((e) => [e.id, e]));
+  assert.deepEqual([...byId.keys()].sort(), [...catalogue.keys()].sort(), 'one recipe per Graveyard catalogue id');
+  for (const [id, cue] of catalogue) assert.equal(byId.get(id).variants, cue.variants, `${id}: variant count unchanged`);
+  const recorded = {
+    'zmb:shambler': ['zShamblerGrowl5', 'zShamblerGrowlEzcah', 'zShamblerGroan'],
+    'zmb:sprinter': ['zSprinterScreechGoose', 'zSprinterScreechKhrinx', 'zSprinterScreechAllen'],
+    'zmb:bloater': ['zBloaterAlienGrowl', 'zBloaterHunt'],
+    'zmb:phantom': ['zPhantomWhisper2', 'zPhantomWhisper5'],
+    'zmb:screamer': ['zScreamerInhalePack'],
+    'zmb:screamer_sonic': ['zScreamerMonsterScream'],
+    'zmb:undertaker': ['zUndertakerDeepGrowl'],
+    'zmb:wave_bell': ['zWaveBellSorana', 'shipBell'],
+    'zmb:boss_thunder': ['zBossThunderStrike'],
+    'zmb:nuke_blast': ['zNukeBoom'],
+  };
+  for (const [id, keys] of Object.entries(recorded)) {
+    assert.deepEqual(byId.get(id).sources, keys, `${id}: recorded sources`);
+    assert.equal(byId.get(id).lufs, -14, `${id}: still levelled to the synth bake's target`);
+  }
+  for (const id of ['zmb:boss_slam_warn', 'zmb:boss_slam', 'zmb:hydra_hit', 'zmb:claw', 'zmb:zhit', 'zmb:zkill', 'zmb:cryo', 'zmb:grave_warn', 'zmb:nuke_siren', 'amb:graveyard']) {
+    assert.deepEqual(byId.get(id).sources, [], `${id}: synth bake kept (no recording cleared)`);
+  }
+  // Every registered take: a real sources.mjs entry naming CC0 with the page's wording quoted.
+  for (const keys of Object.values(recorded)) {
+    for (const key of keys) {
+      const s = SOURCES[key];
+      assert.ok(s, `${key}: registered in sources.mjs`);
+      assert.match(s.licence, /CC0 1\.0/, `${key}: CC0 licence`);
+      assert.ok(s.quote?.includes('without the need of asking permission'), `${key}: licence quoted from its page`);
+      assert.match(s.url, /^https:\/\/freesound\.org\/people\/.+\/sounds\/\d+\/$/, `${key}: freesound page`);
+      assert.match(s.file, /^fs-\d+\/preview-hq\.ogg$/, `${key}: the site's HQ preview path fetch.mjs downloads`);
+    }
+  }
 });
 
 test('grave heartbeat: 0.900 s under 35 HP, 0.420 s with a sprinter or undertaker inside 5 m', () => {
