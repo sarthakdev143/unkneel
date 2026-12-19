@@ -50,6 +50,7 @@ mkdirSync(OUT, { recursive: true });
 let server = null;
 async function startServer() {
   const port = new URL(BASE).port || '80';
+  if (Number(port) === 3000 || Number(port) === 3100) throw new Error("never 3000 (the live game) or 3100 (the owner's preview)");
   // PVS_CULL=0: this tool asserts one player sees the other as a remote, and
   // idle players spawn apart without line of sight; the server's PVS_CULL=1
   // default would cull them out of snapshots. The production default stays.
