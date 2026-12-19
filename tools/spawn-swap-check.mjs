@@ -692,6 +692,7 @@ try {
   }
   const leftAtEmit = swapLeftMs();
   const openAtEmit = swapOpen(match, human);
+  const swapUntilAtEmit = human.swapUntil;
   check('the swap window is open at the re-equip', openAtEmit && leftAtEmit > 0, {
     swapLeftAtEmit: leftAtEmit, swapUntil: human.swapUntil, serverTime: match.time,
   });
@@ -705,7 +706,7 @@ try {
   }, waitMs(3000)).catch(() => false);
   st = await page$.state();
   check('the re-equip landed inside the window: the server and the prediction hold the Bulwark', !!serverBulwark && !!pageBulwark, {
-    swapLeftAtEmit: leftAtEmit, swapOpenAtEmit: openAtEmit, swapUntil: human.swapUntil, serverTime: match.time,
+    swapLeftAtEmit: leftAtEmit, swapOpenAtEmit: openAtEmit, swapUntilAtEmit, serverTime: match.time,
     panel: st.panel, weapons: { server: [...human.state.weapons], page: st.weapons }, swap: st.swap,
   });
   if (serverBulwark && pageBulwark) await waitPage(() => window.__mz.filter((f) => f[3] === 'bulwark').length >= 2, BLEND_MS).catch(() => {});
