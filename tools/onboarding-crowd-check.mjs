@@ -135,12 +135,21 @@ try {
     page.setDefaultTimeout(waitMs(30000));
     page.on('pageerror', (e) => errors.push(`player ${i + 1}: ${e.message}`));
     await page.goto(`http://127.0.0.1:${PORT}/?quality=low&mute=1`, { timeout: waitMs(120000) });
-    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!window.__unkneel.ctx.game.getProfile(), null, { timeout: waitMs(300000) });
+    // PLAY enabled, not just socket open: the shell enables it on its own NET_STATUS paint, which can
+    // lag the transport reading 'open' here (CI #401: player 3's bare click then stalled 90 s on the
+    // still-disabled button). Polling interval, not rAF: a software page starved of frames must not
+    // stall the wait itself (onboarding-check waits the same way).
+    await page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'menu' && window.__unkneel.ctx.net?.getStatus?.() === 'open' && !!window.__unkneel.ctx.game.getProfile() && !document.querySelector('[data-id="play"]')?.disabled, null, { timeout: waitMs(300000), polling: 250 });
     const fresh = await page.evaluate(() => window.__unkneel.ctx.game.getProfile().stats.matches === 0);
     const toasts = [];
     await page.exposeFunction('__crowdToast', (t) => toasts.push(t));
     await page.evaluate(() => window.__unkneel.ctx.events.on('net:error', (p) => window.__crowdToast(`${p.code}: ${p.message || ''}`)));
-    await page.click('[data-id="play"]');
+    stage = `player ${i + 1} play`;
+    // A DOM click, not page.click: Playwright's actionability needs two stable rAF frames, which a
+    // software page with sibling contexts open can starve past its timeout (CI #401, player 3). The
+    // press is the same one a real click makes (armClick's click listener, disabled-guarded), and the
+    // inMatch wait below stays the verdict. firstmin/match-flow/load-timing press PLAY this way.
+    await page.evaluate(() => document.querySelector('[data-id="play"]').click());
     const inMatch = await page.waitForFunction(() => ['preround', 'live'].includes(window.__unkneel.ctx.app.getState()), null, { timeout: waitMs(60000) }).then(() => true, () => false);
     const code = await page.evaluate(() => window.__unkneel.ctx.game.getRoom()?.code || null);
     const room = code ? rooms.get(code) : null;
@@ -207,6 +216,8 @@ try {
   check('two guided rooms, then one ordinary room for the other three', new Set(codes).size === 3 && codes[2] === codes[3] && codes[3] === codes[4], codes.join(', '));
   check('the address holds only one counted room (the guided ones are counted apart)', [...rooms.rooms.values()].filter((r) => r.ownerIp === WIFI && !r.hostsGuided).length === 1);
 } catch (err) {
+  // Named, loud: the bare error object carried no FAIL line (CI #401 read as a clean log to a grep).
+  console.log(`FAIL  ${stage}: ${String((err && err.message) || err).split('\n')[0]}`);
   console.error(err);
   results.push(false);
 } finally {

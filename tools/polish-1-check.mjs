@@ -146,13 +146,18 @@ function fullMatch(code) {
     p.headshots = 6;
   }
 }
-/** Wind every human's idle clock to `leftMs` before the idle limit, the warning unsaid (so a fresh spell says it again). */
-function windIdle(code, leftMs) {
+/**
+ * Wind every human's idle clock to `leftMs` before the idle limit, the warning unsaid (so a fresh
+ * spell says it again). `keepWarned` leaves `idleWarned` set: winding back out of the warn zone must
+ * not unsay a warning the client still shows, or the server's gated lift (matchPlayers: `ms: 0` only
+ * when `idleWarned`) never fires on the move that should clear it.
+ */
+function windIdle(code, leftMs, keepWarned = false) {
   const match = rooms.get(code)?.match;
   if (!match) throw new Error(`room ${code}: no match`);
   for (const p of match.players.values()) if (!p.room.isBot) {
     p.lastInputChangeAt = match.time - (IDLE_KICK_MS - leftMs);
-    p.idleWarned = false;
+    if (!keepWarned) p.idleWarned = false;
   }
 }
 /** The room's human player: the server object this tool owns. */
@@ -349,7 +354,9 @@ try {
     // Back to the match and a key: the warning goes, the server's clock with it. The harness's own
     // clicks and waits can outlast the 15 s left on a loaded machine: the server's clock is moved back
     // (the warning stays said: it is lifted only by a move), so the kick never lands mid-step.
-    windIdle(code, 60000);
+    // keepWarned: the client warning is still up, so the server must still know it warned — clearing
+    // idleWarned here suppresses the `ms: 0` lift on the move (gated on it in matchPlayers).
+    windIdle(code, 60000, true);
     await B.evaluate(() => window.__unkneel.ctx.shell.closeAll());
     await sleep(300);
     // Unlocked, the keys drive nothing: the click that takes the pointer back, then a step. Chrome
@@ -366,20 +373,31 @@ try {
       if (!locked) await sleep(450);
     }
     const from = humanOf(code).lastInputChangeAt;
+    // Capture the server's count the moment it moves, before the release: the warning-clear wait
+    // below can dwell for seconds (a software frame, or its full timeout on failure), and no input
+    // lands meanwhile, so a clock read after it measures the wait, not the move.
+    let idleAtMove = NaN;
+    let serverCounted = false;
+    const noteCounted = () => {
+      const at = humanOf(code).lastInputChangeAt;
+      idleAtMove = rooms.get(code).match.time - at;
+      serverCounted = at !== from && idleAtMove < 5000;
+    };
     if (locked) {
       await B.keyboard.down('KeyW');
       await movedSince(code, from, 5000);
+      noteCounted();
       await B.keyboard.up('KeyW');
     } else {
       await B.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 1, dx: 0, dy: 0, slot: 0 })));
       await movedSince(code, from, 5000);
+      noteCounted();
       await B.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     }
     console.log(`      (the step: ${locked ? 'W with the pointer locked' : 'the input override, no lock granted'})`);
     await B.waitForFunction(() => !document.querySelector('.sh-idle.is-on'), null, { timeout: waitMs(3000) }).catch(() => {});
     check('moving clears the warning', !(await visible(B, '.sh-idle.is-on')));
-    const idleNow = rooms.get(code).match.time - humanOf(code).lastInputChangeAt;
-    check('and the server counts the move', idleNow < 5000, `${Math.round(idleNow)} ms idle`);
+    check('and the server counts the move', serverCounted, `${Math.round(idleAtMove)} ms idle at the move`);
     // Idle again, on the Pause this time: the warning, then the removal with its reason.
     await B.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
     await sleep(400);
@@ -405,10 +423,14 @@ try {
     await D.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === 'challenges', null, { timeout: waitMs(30000) });
     await sleep(700);
     const chl = await D.evaluate(() => {
-      const rows = [...document.querySelectorAll('.sh-chl__row')];
-      return { rows: rows.length, marks: document.querySelectorAll('.sh-chl__mark').length, bars: rows.filter((r) => r.querySelector('.sh-chl__bar')?.getBoundingClientRect().height >= 2).length, counts: rows.map((r) => r.querySelector('.sh-chl__count').textContent) };
+      // The daily-set row ("All three", panelChallenges setRow) is also a .sh-chl__row but by design
+      // has no bar and reads "N to go" (CONTRACT 9.12): it is not a challenge row, so count it apart.
+      const all = [...document.querySelectorAll('.sh-chl__row')];
+      const rows = all.filter((r) => !r.classList.contains('sh-chl__set'));
+      const sets = all.filter((r) => r.classList.contains('sh-chl__set'));
+      return { rows: rows.length, setRows: sets.length, marks: document.querySelectorAll('.sh-chl__mark').length, bars: rows.filter((r) => r.querySelector('.sh-chl__bar')?.getBoundingClientRect().height >= 2).length, counts: rows.map((r) => r.querySelector('.sh-chl__count').textContent), setCounts: sets.map((r) => r.querySelector('.sh-chl__count').textContent) };
     });
-    check('Challenges: progress ("N / M" and a bar), no checkbox', chl.rows > 0 && chl.marks === 0 && chl.bars === chl.rows && chl.counts.every((c) => /\d+ \/ \d+|Done/.test(c)), JSON.stringify(chl));
+    check('Challenges: progress ("N / M" and a bar), no checkbox', chl.rows > 0 && chl.setRows <= 1 && chl.marks === 0 && chl.bars === chl.rows && chl.counts.every((c) => /\d+ \/ \d+|Done/.test(c)) && chl.setCounts.every((c) => /\d+ to go|Done/.test(c)), JSON.stringify(chl));
     await shot(D, 'challenges');
     await D.keyboard.press('Escape');
     await D.waitForFunction(() => window.__unkneel.ctx.shell.getPanel() === null, null, { timeout: waitMs(30000) });
