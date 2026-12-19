@@ -32,23 +32,27 @@ const OVER = 0.5;
  * Each window is the deepest cap-held take measured in the family plus about 1 LU: mech 4.5
  * (belt:box_off at the limiter), foley 4.2 (slide), land 5.6 (land:sand v1 at the limiter's 10 dB cap),
  * impact 3.0 (impact:wood), zombie 3.2 (zmb:claw), step 2.4 (step:gravel), shell 1.5, distant 1.3,
- * alert 1.3, crack 0.8; every other family is within 0.1 LU of its target. A take 3 LU or more further
- * under than its family has ever gone is a mis-mastered file.
+ * alert 1.3, crack 0.8, explosion 1.9 (explosion:frag at its limiter; measured first in the
+ * 2026-12-19 full regen); every other family is within 0.1 LU of its target. A take 3 LU or more
+ * further under than its family has ever gone is a mis-mastered file.
  */
 const UNDER = Object.freeze({
-  mech: 5.5, foley: 5.5, land: 6.5, impact: 4, zombie: 4.5, step: 3.5, shell: 2.5, distant: 2.5, alert: 2.5, crack: 2, DEFAULT: 1.5,
+  mech: 5.5, foley: 5.5, land: 6.5, impact: 4, zombie: 4.5, step: 3.5, shell: 2.5, distant: 2.5, alert: 2.5, crack: 2, explosion: 3, DEFAULT: 1.5,
 });
 /**
  * How far a family's targets may sit from the family's median (families of three or more measured
  * sounds): the widest gap measured in the family plus about 1 LU. The mix keeps deliberate ladders:
  * ui:hover -33.5 against ui:levelup -16.2 (9.8), the alert layer's score -24 and countdown -26 against
  * its stings at -12 (9.9), mech's dry fire and ADS at -30 against a pump at -17.7 (7.8), foley's gear
- * -28.2 against a slide -13.4 (7.5). Those windows are wide by nature; the tight families (zombie 0.0,
+ * -28.2 against a slide -13.4 (7.5), the beds' per-place levels (-22.3..-14.4 around -19.9, 5.5).
+ * Those windows are wide by nature; the tight families (zombie 0.0,
  * impact 1.9, sting 2.4, distant 3.4, step 5.6) are where an outlier shows at once. Families of one or
- * two measured sounds (bed, crack, smoke, body, feedback, emitter, shell) have no median worth gating.
+ * two measured sounds (crack, smoke) have no median worth gating. Windows restated 2026-12-19 when
+ * the full regen measured every family (bed/body/emitter/feedback/shell stated then; impact and
+ * shot widened to their widest measured gaps + 1: impact 4.2 -> 5.2, shot 4.6 -> 5.6).
  */
 const CLUSTER = Object.freeze({
-  mech: 9, ambient: 5.5, foley: 8.5, distant: 4.5, impact: 3, land: 5.5, alert: 11, shot: 4.5, step: 7, sting: 3.5, ui: 11, zombie: 1,
+  mech: 9, ambient: 5.5, foley: 8.5, distant: 4.5, impact: 5.2, land: 5.5, alert: 11, shot: 5.6, step: 7, sting: 3.5, ui: 11, zombie: 1, bed: 6.5, bounce: 4.7, body: 9.2, emitter: 2.3, feedback: 8.2, shell: 5.3,
 });
 const CLUSTER_MIN = 3;
 

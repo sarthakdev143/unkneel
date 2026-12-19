@@ -19,8 +19,10 @@ import { circularBody, padLoop, SR } from '../tools/sfx/lib.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO = join(ROOT, 'client', 'public', 'audio');
 const WORLD = [...WORLD_COMBAT_IDS, ...WORLD_AMBIENCE_IDS];
-/** What a browser downloads of the block (Opus in WebM), and both formats as shipped. */
-const BUDGET_WEBM = 1.8 * 1024 * 1024;
+/** What a browser downloads of the block (Opus in WebM), and both formats as shipped.
+ *  Raised 1.8 -> 2.0 MiB (2026-12-19): measured 1,921,980 B after tinnitus grew 1 -> 3 variants
+ *  and distant:hydra joined the block. */
+const BUDGET_WEBM = 2.0 * 1024 * 1024;
 const BUDGET_BOTH = 4.6 * 1024 * 1024;
 const BEDS = ['amb:wind', 'amb:desert', 'amb:range', 'amb:harbour', 'amb:room'];
 const EMITTERS = ['emit:generator', 'emit:ac', 'emit:fire'];
@@ -42,7 +44,7 @@ test('world: every id of the block is recorded or cut on purpose, never both, an
     assert.equal(typeof WORLD_REFERENCE[r.id], 'number', `${r.id}: its reference loudness is pinned`);
     assert.ok(SAMPLE_FILES[r.id], `${r.id} is built (node tools/sfx/build.mjs)`);
   }
-  assert.equal(WORLD_RECIPES.length + Object.keys(WORLD_CUT).length, 67);
+  assert.equal(WORLD_RECIPES.length + Object.keys(WORLD_CUT).length, 68); // +distant:hydra (the RPG launcher's far report, the launcher lane)
 });
 
 test('world: beds loop for 30 s or more between their loop points, emitters loop, one-shots do not', () => {

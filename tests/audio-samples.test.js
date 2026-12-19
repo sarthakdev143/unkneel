@@ -26,8 +26,11 @@ import { SOUND_INDEX } from '../client/src/audio/soundIndex.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO = join(ROOT, 'client', 'public', 'audio');
-// Hydra (slotType 'special') has no recording yet; its boom lands with the Graveyard presentation pass (M13).
-const GUNS = WEAPON_LIST.filter((w) => w.soundClass && w.slotType !== 'special');
+// Hydra (slotType 'special', the RPG launcher) has its own recording since the launcher lane:
+// three firings of a real RPG (freesound 249298, tools/sfx/recipes.mjs GUNS.hydra), so it is
+// counted with the other guns here - player.js no longer needs its Cinder fallback for it
+// once the files are installed (the fallback covers a failed or still-loading file).
+const GUNS = WEAPON_LIST.filter((w) => w.soundClass);
 /**
  * Both formats together, and what one browser downloads (one format); the world block has its own
  * (audio-world). Both are the measured size plus 10%, as they have been since the budgets split.
@@ -67,12 +70,16 @@ const GUNS = WEAPON_LIST.filter((w) => w.soundClass && w.slotType !== 'special')
  * 1,241,451 B of Opus. The Graveyard group (19 ids, tools/sfx/graveyard.mjs) is 858,719 B of that
  * (385,303 B Opus); it loads only with the Graveyard map (recordedOnly.js PER_MAP), so a player
  * who never enters it downloads none of it.
+ * Re-baselined for the recorded Hydra, the hit/sting/UI variant takes and the Graveyard recorded
+ * cuts (2026-12-19): 3,657,832 B of both formats and 1,503,856 B of Opus, measured with the files
+ * the build made. shot:hydra's three recorded firings are 48,636 B of that; the Graveyard group
+ * (now 20 ids incl. zmb:hydra_hit, 10 families recorded over synth) is 848,993 B of that.
  */
-const BUDGET_ALL = 2971303;
-const BUDGET_ONE = 1241451;
+const BUDGET_ALL = 3657832;
+const BUDGET_ONE = 1503856;
 
 test('samples: every gun, the hit feedback, the stingers and the interface have recorded files', () => {
-  assert.equal(GUNS.length, 11);
+  assert.equal(GUNS.length, 12);
   for (const w of GUNS) {
     const e = SAMPLE_FILES[`shot:${w.id}`];
     assert.ok(e, `${w.name} has its own recorded shot`);
@@ -83,7 +90,7 @@ test('samples: every gun, the hit feedback, the stingers and the interface have 
   }
   const ids = new Set(buildCatalogue().map((e) => e.id));
   for (const id of Object.keys(SAMPLE_FILES)) assert.ok(ids.has(id), `${id} is a sound id of the game`);
-  // Eleven firearms, eleven reports. Each gun has its own recording, except the .30-calibre family:
+  // Twelve firearms, twelve reports. Each gun has its own recording, except the .30-calibre family:
   // the Warden-H and the Meridian .300 are one .308 take cut two ways (the Warden's bark, the
   // Meridian's crack), and the two cuts are pinned apart here so they never sound like one gun.
   const reports = GUNS.map((w) => SAMPLE_FILES[`shot:${w.id}`]);
@@ -173,8 +180,8 @@ test('samples: the hit, the headshot and the kill meet their targets (docs: soun
   assert.ok(head.hz >= 3500 && head.hz >= body.hz * 1.6, `headshot centroid ${head.hz} Hz: the brightest`);
   // The kill (killsound, 2026-11-30): the owner's pick, one take of a fully muted triangle (VSCO 2: CE),
   // short: down 40 dB within 250 ms (the table's `ms` counts from the file's start, 3 ms before the strike).
-  assert.deepEqual([...kill.sources], ['vscoTriangle'], 'the kill is the VSCO 2: CE triangle');
-  assert.deepEqual([...kill.files], ['hit-kill-1'], 'one recorded take');
+  assert.deepEqual([...kill.sources], ['vscoTriangle', 'vscoTriangleRr2', 'vscoTriangleV1'], 'the kill is the VSCO 2: CE triangle, three strikes');
+  assert.deepEqual([...kill.files], ['hit-kill-1', 'hit-kill-2', 'hit-kill-3'], 'three recorded takes of the one triangle');
   assert.ok(kill.ms <= 250, `kill ${kill.ms} ms to -40 dB: 250 at most`);
   assert.ok(kill.hz > body.hz, `kill centroid ${kill.hz} Hz: metal, brighter than the body hit`);
   // The celesta left the game with the board's takes (wave 14): the drop confirm is a metal ping now.
@@ -232,13 +239,13 @@ test('samples: the loading order: the loadout\'s guns, then the interface, hits 
   assert.ok(!front.some((id) => id.startsWith('shot:')));
   const guns = gunSampleIds(['bulwark', 'judge', 'nope']);
   assert.deepEqual(guns.slice(0, 2), ['shot:bulwark', 'shot:judge']);
-  assert.equal(guns.length, 11);
-  assert.equal(new Set(guns).size, 11);
+  assert.equal(guns.length, 12);
+  assert.equal(new Set(guns).size, 12);
   const order = sampleOrder(['bulwark', 'judge']);
   assert.deepEqual(order.slice(0, 2), ['shot:bulwark', 'shot:judge']);
   assert.deepEqual(order.slice(2, 2 + front.length), front);
-  assert.deepEqual(order.slice(2 + front.length, 2 + front.length + 9), guns.slice(2));
-  assert.deepEqual(order.slice(2 + front.length + 9), afterGunSampleIds(), "then the world's sounds of a fight");
+  assert.deepEqual(order.slice(2 + front.length, 2 + front.length + 10), guns.slice(2));
+  assert.deepEqual(order.slice(2 + front.length + 10), afterGunSampleIds(), "then the world's sounds of a fight");
   assert.equal(new Set(order).size, Object.keys(SAMPLE_FILES).filter((id) => !PER_MAP.has(id)).length, "every id but a place's, once");
   assert.ok(REQUEST_TIMEOUT_MS >= 3000 && REQUEST_TIMEOUT_MS <= 15000, 'a stalled request gives up in seconds');
   assert.ok(LOAD_CONCURRENCY >= 2 && LOAD_CONCURRENCY <= 4, 'a few at a time');
