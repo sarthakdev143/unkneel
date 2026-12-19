@@ -14,7 +14,7 @@
 // --sustained: a 2 s KR-7 burst and 2 s of P9 taps (every 150 ms), Current and Heavy: the shared
 // compressor's gain reduction and the level of a footstep at 1.0 s heard through it (bar: Heavy ducks it
 // at most 1.5 dB more than Current).
-//   node tools/gunfeel-audio.mjs [--port=3174] [--guns=kr7,warden] [--json=<file>] [--low='{"kr7":{"hz":65,"amp":0.5,"body":6}}']
+//   node tools/gunfeel-audio.mjs [--port=3174] [--guns=kr7,warden] [--json=<file>] [--low='{"kr7":{"hz":65,"amp":0.5,"body":6}}'] [--voice='{"warden":{"tailMul":1.3,"rate":1.0}}']
 // It serves this checkout's files itself (no Vite, no game server). Never port 3000 (the live game).
 import { flagEq } from './lib/argv.mjs';
 import { chromePath } from './lib/chrome.mjs';
@@ -32,6 +32,7 @@ const PORT = Number(arg('port', 3174));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const LOW = arg('low', '');
+const VOICE = arg('voice', '');
 const JSON_OUT = arg('json', '');
 // The Chrome: $CHROME (CI: the runner's), else $CHROME_BIN when set, else chromePath's own default
 // (the system Chrome on Windows, Playwright's own elsewhere).
@@ -41,6 +42,7 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>gun feel audio</title>
 import { createBank } from '/client/src/audio/bank.js';
 import { createSamples } from '/client/src/audio/samples.js';
 import { renderOffline } from '/client/src/audio/offline.js';
+import { GUN_VOICE } from '/client/src/audio/mix.js';
 import { WEAPONS } from '/shared/weapons.js';
 const WEAPONS_GAP = { kr7: WEAPONS.kr7.fireInterval };
 const SR = 48000;
@@ -124,7 +126,8 @@ function momentaryMax(chans) {
   return -0.691 + 10 * Math.log10(best || 1e-12);
 }
 const db = (v) => 10 * Math.log10(v);
-window.__run = async ({ guns, low }) => {
+window.__run = async ({ guns, low, voice }) => {
+  if (voice) for (const id of Object.keys(voice)) if (!WEAPONS[id]) throw new Error('voice: unknown gun "' + id + '"');
   const bank = createBank({ useWorker: false });
   const decoder = new OfflineAudioContext(1, 1, SR);
   const samples = createSamples({ ac: decoder, bank, base: '/client/public/audio/', canPlayType: (t) => new Audio().canPlayType(t) });
@@ -140,6 +143,16 @@ window.__run = async ({ guns, low }) => {
         bank.pickVariant = (r, x) => (r === rec ? v : pick(r, x));
         const seconds = rec.buffers[v].duration + 0.35 + 2.2;
         const r = await renderOffline({ bank, seconds, seed: 4242, script: ({ player, at }) => {
+          if (voice && voice[id]) {
+            // weaponMix (mix.js) already baked the gun's GUN_VOICE into mix.level/tail, so an override rescales by ratio; rate/lp are direct fields.
+            const v = voice[id];
+            const cur = GUN_VOICE[id] || { rate: 1, lp: 22000, gainDb: 0, tailMul: 1 };
+            const m = player.weapons[id].mix;
+            if (v.tailMul !== undefined) m.tail *= v.tailMul / cur.tailMul;
+            if (v.gainDb !== undefined) m.level *= 10 ** ((v.gainDb - cur.gainDb) / 20);
+            if (v.rate !== undefined) m.rate = v.rate;
+            if (v.lp !== undefined) m.lp = v.lp;
+          }
           if (low && low[id]) {
             player.weapons[id].mix.low = { trim: 0, ...low[id] };
             player.weapons[id].low = null;
@@ -297,7 +310,7 @@ try {
     process.exit(sustainedOk ? 0 : 1);
   }
   if (args.includes('--probe')) console.log(JSON.stringify(await page.evaluate((o) => window.__probe(o), { guns })));
-  const r = await page.evaluate((o) => window.__run(o), { guns, low: LOW ? JSON.parse(LOW) : null });
+  const r = await page.evaluate((o) => window.__run(o), { guns, low: LOW ? JSON.parse(LOW) : null, voice: VOICE ? JSON.parse(VOICE) : null });
   const pct = (v) => `${(v * 100).toFixed(1)}%`;
   const sgn = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
   console.log('gun      under150 (whole)   first100ms        150-300Hz           above150  peak dBFS (delta)       momentary LUFS (delta)   out');
