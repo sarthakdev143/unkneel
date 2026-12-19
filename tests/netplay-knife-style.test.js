@@ -71,6 +71,8 @@ test('one knife: K does nothing, in Training or online; the knife is New everywh
 });
 
 test('display only, and one knife: nothing on the server, in the sim or in the shared rules knows the style; no player can set it; no lunge; the knife every match plays', () => {
+  // Kept as a scan: import-graph boundaries and absent setters have no runtime seam — absence can
+  // only be checked over the sources (the K press, the lunge and MELEE above/below are driven).
   const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   const jsIn = (dir) => readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true }).filter((f) => String(f).endsWith('.js')).map((f) => `${dir}/${String(f).replace(/\\/g, '/')}`);
   for (const f of [...jsIn('server'), ...jsIn('shared')]) {

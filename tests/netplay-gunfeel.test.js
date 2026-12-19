@@ -143,6 +143,7 @@ test('gun model: aimed, Heavy is the gun\'s own spring (a 10-round aimed spray r
 });
 
 test('only the client reads the gun feel: no server, shared sim, wire or camera file imports it', () => {
+  // Kept as a scan: an import-graph boundary has no runtime seam — absence can only be checked over the sources.
   const files = [];
   const walk = (dir) => {
     for (const name of readdirSync(dir)) {
@@ -183,7 +184,8 @@ function fakeWindow() {
 
 test('polish 5: F9 does nothing in Training (the gun feel key and its code are gone)', async () => {
   assert.equal(existsSync(join(ROOT, 'client/src/game/gunFeelKey.js')), false, 'no key module');
-  assert.doesNotMatch(readFileSync(join(ROOT, 'client/src/game/offline.js'), 'utf8'), /gunFeel|GunFeel/, 'the offline authority makes no key');
+  // No pin on offline.js here: the F9 drive below is the evidence (a gunFeel read in the offline
+  // authority would answer the key), and the importer census above guards the boundary.
   const saved = globalThis.window;
   const win = fakeWindow();
   globalThis.window = win;

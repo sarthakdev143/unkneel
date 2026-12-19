@@ -69,6 +69,7 @@ test('aim feel: Classic holds the values the game always had; Steady the calmer 
 });
 
 test('aim feel: display only: no server, sim or wire file imports it', () => {
+  // Kept as a scan: an import-graph boundary has no runtime seam — absence can only be checked over the sources.
   const files = [];
   const walk = (dir) => {
     for (const name of readdirSync(dir)) {

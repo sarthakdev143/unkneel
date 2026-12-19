@@ -157,6 +157,7 @@ test('knife chain: consecutive slashes alternate forehand and backhand; a stab, 
 });
 
 test('knife chain: display only: no server, sim or wire file imports it, and it reads nothing but its arguments', () => {
+  // Kept as a scan: an import-graph boundary has no runtime seam — absence can only be checked over the sources.
   const files = [];
   const walk = (dir) => {
     for (const name of readdirSync(dir)) {

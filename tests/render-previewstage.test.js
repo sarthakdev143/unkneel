@@ -5,9 +5,9 @@
 // spot lights and its programs compile with the full finish features, menu-side only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { createPreviewStage } from '../client/src/render/previewStage.js';
+import { applyShaderFeatures } from '../client/src/materials/shader.js';
 
 /** A renderer stub just real enough for the stage's PMREM pass and one render. */
 function fakeRenderer(scenes) {
@@ -39,9 +39,15 @@ const rect = (width, height) => ({
 });
 
 test('preview stage: the rig has at least four spot lights aimed at the stage centre (no BL_LITE in the preview)', () => {
-  // The premise the rig answers: shader.js lites a program iff its scene has < 4 spot lights.
-  const shader = readFileSync(new URL('../client/src/materials/shader.js', import.meta.url), 'utf8');
-  assert.match(shader, /#if NUM_SPOT_LIGHTS < 4\s*\n\s*#define BL_LITE/, 'BL_LITE keys off the spot count');
+  // The premise the rig answers, driven through the real seam: applyShaderFeatures lites a program
+  // iff its scene has < 4 spot lights (three writes that count into the source as a literal).
+  const shader = {
+    uniforms: {},
+    vertexShader: '#include <common>\n#include <begin_vertex>\n#include <project_vertex>',
+    fragmentShader: '#include <common>\n#include <map_fragment>\n#include <color_fragment>\n#include <metalnessmap_fragment>\n#include <aomap_fragment>\n#include <normal_fragment_maps>',
+  };
+  applyShaderFeatures(shader, { kind: 'surface' }, {});
+  assert.match(shader.fragmentShader, /#if NUM_SPOT_LIGHTS < 4\s*\n\s*#define BL_LITE/, 'BL_LITE keys off the spot count');
 
   const scenes = [];
   const stage = createPreviewStage(fakeRenderer(scenes), { draw() {} });

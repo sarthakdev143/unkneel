@@ -795,6 +795,8 @@ test('arsenal dispose: the stage is let go first, then the cached soldier once',
     assert.equal(chars.calls.disposed, 0, 'kept across hide and release');
   });
   assert.equal(chars.calls.disposed, 1, 'withBoard disposes the panel once');
+  // The order is kept as a pin: the stage is an internal lazy WebGL host with no injection seam,
+  // so stage-before-soldier is only observable in the source (the counts above are driven).
   const src = readFileSync(new URL('../client/src/ui/shell/panelLoadout.js', import.meta.url), 'utf8');
   const at = src.indexOf('dispose() {', src.indexOf('return {'));
   const stageAt = src.indexOf('stage.dispose()', at);

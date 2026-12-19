@@ -6,7 +6,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createSky } from '../client/src/render/sky.js';
 import { releasePmrem } from '../client/src/render/pmrem.js';
@@ -43,12 +42,38 @@ function fakeRenderer() {
 }
 
 test('three r187: PMREMGenerator.fromScene allocates its target with _setSize(size) then _allocateTarget(), the stand-in\'s own steps', () => {
-  const require = createRequire(import.meta.url);
-  const pm = readFileSync(require.resolve('three').replace(/build[\\/]three\.cjs$|build[\\/]three\.module\.js$/, 'src/extras/PMREMGenerator.js'), 'utf8');
-  const fromScene = body(pm, 'fromScene( scene,', '\n\t}\n');
-  assert.match(fromScene, /size = 256,/, 'the default size the engine captures at');
-  assert.match(fromScene, /this\._setSize\( size \);\s+const pmremTarget = this\._allocateTarget\(\);/);
-  assert.match(pm, /_applyPMREM\( pmremTarget \) \{\s+if \( this\._ggxMaterial === null \) \{\s+this\._ggxMaterial = _getGGXMaterial\(\);\s+this\._integrationMaterial = _getIntegrationMaterial\(\);/);
+  // Driven, not read: the real fromScene runs against a recording renderer and its own allocation
+  // calls are the record (the stand-in in render/pmrem.js mirrors exactly these steps).
+  const renderer = {
+    coordinateSystem: THREE.WebGLCoordinateSystem,
+    xr: { enabled: false },
+    capabilities: { isWebGL2: true },
+    outputColorSpace: THREE.SRGBColorSpace,
+    getClearColor: (c) => c.setHex(0),
+    getClearAlpha: () => 1,
+    getRenderTarget: () => null,
+    getActiveCubeFace: () => 0,
+    getActiveMipmapLevel: () => 0,
+    setRenderTarget() {},
+    setClearColor() {},
+    setClearAlpha() {},
+    setViewport() {},
+    setScissor() {},
+    setScissorTest() {},
+    clear() {},
+    render() {},
+  };
+  const pmrem = new THREE.PMREMGenerator(/** @type {any} */ (renderer));
+  const calls = [];
+  const setSize = pmrem._setSize.bind(pmrem);
+  pmrem._setSize = (size) => { calls.push(['_setSize', size]); return setSize(size); };
+  const allocate = pmrem._allocateTarget.bind(pmrem);
+  pmrem._allocateTarget = () => { calls.push(['_allocateTarget']); return allocate(); };
+  const target = pmrem.fromScene(new THREE.Scene(), 0.04);
+  assert.deepEqual(calls, [['_setSize', 256], ['_allocateTarget']], 'the default size the engine captures at, allocated next — the stand-in\'s steps');
+  assert.ok(pmrem._ggxMaterial && pmrem._integrationMaterial, '_applyPMREM builds its two materials on first use');
+  assert.equal(target.texture.isPMREMTexture, true);
+  pmrem.dispose();
 });
 
 test('the stand-in has the captured environment\'s shape (a PMREM cube target: same size, mip levels, mapping), made once', () => {
@@ -91,6 +116,8 @@ test('warmCapture asks for the lighting sky\'s, the studio\'s and the PMREM\'s t
   }
 });
 
+// Kept as a pin: createEngine() builds its own WebGLRenderer and post chain in init(), so there is
+// no headless path into setLighting/ensureCapture (a renderer-injection seam would be needed).
 test('engine wiring: every setLighting puts the capture off (the stand-in at first), and ensureCapture makes it before the world is first drawn (a frame that draws it, the match warm-up, warm frames)', () => {
   const engine = source('../client/src/render/index.js');
   const init = body(engine, '    init(context) {', '\n    setLighting,\n');

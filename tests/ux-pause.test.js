@@ -41,6 +41,8 @@ const rule = (text, selector) => {
 const desktop = css.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
 
 test('the pause panel brings its own sheet, and the old card rules are gone from panels.css', () => {
+  // Kept as pins: that pause.css reaches the bundle is a build-time import (stubbed away under
+  // Node), and panels.css is a stylesheet — neither has a headless runtime seam.
   assert.match(read('client/src/ui/shell/panelPause.js'), /import '\.\/pause\.css';/);
   assert.doesNotMatch(read('client/src/ui/shell/panels.css'), /sh-pause/, 'one home for the pause look');
 });

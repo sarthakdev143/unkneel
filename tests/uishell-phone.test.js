@@ -178,12 +178,29 @@ function parts(value) {
 // the edge. At 412 x 915 the dialog is 348 px and the title's box 243 px, so it takes two lines; the
 // narrow media keeps white-space normal there, and from 541 px up one line fits (907 and 1280 are
 // the capped 720 u dialog, one line, unchanged).
-test('phone: the modes title wraps inside its dialog at 412 and is one line, unchanged, from a compact window up', () => {
+test('phone: the modes title wraps inside its dialog at 412 and is one line, unchanged, from a compact window up', opts, async () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const shell = css('shell.css');
   const root = ruleDecls(read('../shared/ui/tokens.css'), ':root');
   const components = read('../client/src/ui/styles/components.css');
-  const panel = read('../client/src/ui/shell/panelModes.js');
+  // The dialog's own width and title, driven through the real panel (not read from its source):
+  // the box carries --sh-dialog-w, the title element carries the words.
+  const dom = installDom();
+  let designW, titleFromPanel;
+  try {
+    const { createModesPanel } = await import('../client/src/ui/shell/panelModes.js');
+    const panel = createModesPanel({
+      events: createEventBus(),
+      net: { getStatus: () => 'open', getPing: () => 24, getWelcome: () => ({ graveyard: true }) },
+      session: { offline: false },
+      settings: { get: () => undefined },
+    }, { closePanel() {}, sound() {}, toast() {} });
+    designW = Number(panel.el.querySelector('.sh-dialog').style.getPropertyValue('--sh-dialog-w'));
+    titleFromPanel = panel.el.querySelector('.sh-dialog__title').textContent;
+    panel.dispose();
+  } finally {
+    dom.restore();
+  }
 
   // The title role and the type tokens it is built from.
   assert.equal(root.get('--bl-size-title'), '48px');
@@ -213,7 +230,6 @@ test('phone: the modes title wraps inside its dialog at 412 and is one line, unc
   const gap = Number(/^(\d+)px$/.exec(root.get('--bl-space-5'))[1]);
   assert.equal(ruleDecls(components, '.bl-btn--icon.bl-btn--sm').get('width'), 'calc(30px * var(--bl-ui-scale, 1))');
   const close = 30 + uNum(parts(ruleDecls(shell, '.sh-dialog__close.bl-btn').get('margin'))[1]);
-  const designW = Number(/width: (\d+)/.exec(panel)[1]);
   assert.equal(designW, 720, 'the modes dialog asks for 720 u before falling back to the viewport');
   // The title's own negative margins buy back its tracking and the display face's left bearing.
   const margin = parts(title.get('margin'));
@@ -244,7 +260,7 @@ test('phone: the modes title wraps inside its dialog at 412 and is one line, unc
     return out;
   };
 
-  const titleText = /title: '([^']+)'/.exec(panel)[1].toUpperCase();
+  const titleText = titleFromPanel.toUpperCase();
   assert.equal(titleText, 'CHOOSE YOUR MODE');
   const at412 = box(412);
   assert.equal(Math.round(at412 * 100) / 100, 243.44, 'a 348 px dialog, 240 px of head left by the close button, 3.44 px of negative margin');

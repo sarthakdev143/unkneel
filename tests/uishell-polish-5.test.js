@@ -20,14 +20,58 @@ function rule(css, selector) {
   return out.join(';');
 }
 
-test('HUD top centre: no soft dark ovals behind the score, the team names or the bearing (they read as smudges on a bright sky)', () => {
+test('HUD top centre: no soft dark ovals behind the score, the team names or the bearing (they read as smudges on a bright sky)', async (t) => {
   const hud = read('client/src/ui/hud/hud.css');
   // No radial gradient anywhere in the top stack: the score, its names and the compass.
   for (const m of strip(hud).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (!/\.hud-(score|compass|top)\b/.test(m[1])) continue;
     assert.doesNotMatch(m[2], /radial-gradient/, `${m[1].trim()}: a soft oval`);
   }
-  assert.doesNotMatch(read('client/src/ui/hud/index.js'), /hud-scrim--tc/, 'no shading behind the score');
+  // No shading behind the score, driven through the real HUD (as tests/hud-widgets drives it):
+  // init builds the four corner scrims and no top-centre one.
+  if (!canStubCss) { t.skip('node:module registerHooks is not available in this Node version'); return; }
+  const { createHud } = await import('../client/src/ui/hud/index.js');
+  const { createFakeDom } = await import('../client/src/ui/hud/dev/fakeDom.js');
+  const { createPlainMockGame } = await import('../client/src/ui/hud/dev/plainMockGame.js');
+  const { createSessionKind } = await import('../client/src/core/sessionKind.js');
+  const { loadMap } = await import('../shared/maps/index.js');
+  const mapDef = await loadMap('testrange');
+  const fake = createFakeDom();
+  const saved = { document: globalThis.document, getComputedStyle: globalThis.getComputedStyle, window: globalThis.window };
+  globalThis.document = fake.document;
+  globalThis.getComputedStyle = fake.getComputedStyle;
+  globalThis.window = { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1, addEventListener() {}, removeEventListener() {} };
+  try {
+    const layer = fake.document.createElement('div');
+    const game = createPlainMockGame();
+    const hudView = createHud();
+    hudView.init({
+      events: createEventBus(),
+      game,
+      mapDef,
+      params: {},
+      session: createSessionKind({}),
+      debug: { frame: { now: 10000, dt: 0.016, time: 10 }, reportError() {}, registerCommand() {}, stats: () => ({ fps: 144 }) },
+      dom: { hud: layer, canvas: { clientWidth: 1280, clientHeight: 720 } },
+      app: { getState: () => 'live' },
+      input: { getMode: () => 'game', isPointerLocked: () => true },
+      settings: { get: () => undefined, set() {} },
+      net: { getPing: () => 31 },
+      shell: { getPanel: () => null },
+      viewmodel: { getSway: (out) => out },
+      engine: null,
+    });
+    const root = layer.children[0];
+    assert.deepEqual(
+      root.querySelectorAll('.hud-scrim').map((e) => e.className.split(' ').find((c) => c.startsWith('hud-scrim--'))).sort(),
+      ['hud-scrim--bl', 'hud-scrim--br', 'hud-scrim--tl', 'hud-scrim--tr'],
+      'the four corner scrims, and no hud-scrim--tc behind the score',
+    );
+  } finally {
+    globalThis.document = saved.document;
+    globalThis.getComputedStyle = saved.getComputedStyle;
+    globalThis.window = saved.window;
+  }
 });
 
 test('HUD top centre: the score reads on a noon sky by a tight outline on its letters, no halo wider than 2 px', () => {

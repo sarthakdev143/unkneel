@@ -62,6 +62,8 @@ test('the site: the backdrop\'s mesh (?map= when it names a map), its light only
 });
 
 test('the build writes it after the manifest, with the default map and every preset\'s rays', () => {
+  // Kept as a pin: the plugin hook bakes every map from the real public/ assets, so driving it
+  // here would rebuild the worlds; the script it writes is driven behaviourally above.
   const vite = readFileSync(fileURLToPath(new URL('../vite.config.js', import.meta.url)), 'utf8');
   assert.match(vite, /<meta name="\$\{WORLD_ASSET_META\}" content="\$\{content\}">\n  <script>\$\{assetPreloadScript\(WORLD_ASSET_META, made\.defaultMap, rays\)\}<\/script>/);
   assert.match(vite, /const rays = Object\.fromEntries\(Object\.entries\(QUALITY\)\.map\(\(\[name, q\]\) => \[name, q\.aoBakeSamples\]\)\);/);

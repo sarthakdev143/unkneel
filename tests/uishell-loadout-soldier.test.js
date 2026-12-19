@@ -82,7 +82,8 @@ test('stage yaw: a preview object turns to its own previewYaw (the soldier), els
   assert.equal(previewBaseYaw({ userData: { previewYaw: NaN } }), BASE_YAW, 'non-finite falls back');
   assert.equal(previewBaseYaw({ userData: { previewYaw: Infinity } }), BASE_YAW);
   // The stage stores the base on set() and render turns the pivot by it plus the drag angle
-  // (angle reset on set()).
+  // (angle reset on set()). Kept as a pin: createPreviewStage builds its own WebGLRenderer, so
+  // set()/render() have no headless seam here (previewBaseYaw itself is driven above).
   const src = readFileSync(new URL('../client/src/ui/shell/previewStage.js', import.meta.url), 'utf8');
   assert.match(src, /baseYaw = previewBaseYaw\(object\);/, 'set() takes the base from the object');
   assert.match(src, /pivot\.rotation\.y = baseYaw \+ angle;/, 'render() turns the pivot by base + drag');
