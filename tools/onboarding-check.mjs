@@ -675,7 +675,12 @@ try {
           if (streak > bestStreak) bestStreak = streak;
           badFrames = qualifying ? 0 : badFrames + 1;
           const err = Math.abs(wrap(targetYaw() - s.yaw));
-          if (headingLocked) {
+          if (phaseFrames >= 24) {
+            // The cap outranks the lock: a heading qualifying 1-in-12 forever never reaches the
+            // guide's 11 consecutive frames but would otherwise never be probed past (review MED).
+            headingLocked = false;
+            await steer((mode + 1) % offsets.length);
+          } else if (headingLocked) {
             // An open heading stays until it stops qualifying for a dozen frames (a body, a
             // corner turned into): then it is probed past like any other.
             if (badFrames >= 12) {
@@ -687,8 +692,6 @@ try {
           } else if (phaseFrames >= 3 && badFrames >= 4 && err < 0.35) {
             // Settled on the heading (aim on target) and still not qualifying: the way is
             // blocked, probe the next heading instead of re-stalling here.
-            await steer((mode + 1) % offsets.length);
-          } else if (phaseFrames >= 24) {
             await steer((mode + 1) % offsets.length);
           }
         }
