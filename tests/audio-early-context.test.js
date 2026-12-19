@@ -6,6 +6,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { openAudioContext, takeAudioContext, resetAudioContext } from '../client/src/core/audioContext.js';
+import { createAudio } from '../client/src/audio/index.js';
+import { createEventBus } from '../shared/events.js';
+import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
 
 const source = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 
@@ -53,10 +56,38 @@ test('no Web Audio, or a context that throws: nothing to hand over (the audio su
   assert.equal(takeAudioContext(), null, 'never opened');
 });
 
-test('wiring: main.js opens it before the app is made; the audio subsystem takes it, else makes its own', () => {
+test('the audio subsystem takes the early context when there is one, else makes its own interactive one', () => {
+  const made = [];
+  class CountingAC extends FakeAudioContext {
+    constructor(opts) { super(opts); made.push(this); this.opts = opts; }
+  }
+  const win = { AudioContext: CountingAC };
+  const ctx = () => ({ events: createEventBus(), settings: { get: () => undefined }, debug: { registerCommand() {}, reportError() {} } });
+  globalThis.window = win;
+  try {
+    resetAudioContext();
+    openAudioContext(win);
+    const taken = createAudio({ idleMs: 60000 });
+    taken.init(ctx());
+    assert.equal(made.length, 1, 'the early context is the one used: the subsystem constructs none');
+    assert.equal(takeAudioContext(), null, 'and it is spent');
+    taken.dispose();
+    resetAudioContext();
+    const own = createAudio({ idleMs: 60000 });
+    own.init(ctx());
+    assert.equal(made.length, 2, 'with nothing opened early, the subsystem makes its own');
+    assert.deepEqual(made[1].opts, { latencyHint: 'interactive' });
+    own.dispose();
+  } finally {
+    delete globalThis.window;
+    resetAudioContext();
+  }
+});
+
+// Kept as a pin: main.js only runs by booting the whole app (createApp, fonts, sheets), so the
+// open-before-app ordering has no headless seam; the take/else-make half is driven above.
+test('wiring: main.js opens it before the app is made', () => {
   const main = source('../client/src/main.js');
   const open = main.indexOf('openAudioContext();');
   assert.ok(open >= 0 && open < main.indexOf('const app = createApp();'), 'before the app');
-  const audio = source('../client/src/audio/index.js');
-  assert.match(audio, /ac = takeAudioContext\(\) \|\| new AC\(\{ latencyHint: 'interactive' \}\);/);
 });

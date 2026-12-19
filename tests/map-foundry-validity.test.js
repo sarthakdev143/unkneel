@@ -38,10 +38,12 @@ test('the map is 100 x 80 m and the file is final', () => {
   const b = def.bounds;
   assert.equal(b.max[0] - b.min[0], 100);
   assert.equal(b.max[2] - b.min[2], 80);
+  // Kept as pins: placeholder words are comment hygiene with no runtime trace. The
+  // maths/clock ban is censused over every map in tests/shared-determinism, and determinism
+  // itself is pinned by the build-twice test below.
   const source = readFileSync(new URL('../shared/maps/foundry.js', import.meta.url), 'utf8');
   assert.ok(!/SKELETON/.test(source), 'skeleton header removed');
   assert.ok(!/\bTODO\b|\bFIXME\b|lorem/i.test(source), 'no placeholder text');
-  assert.ok(!/Math\.(random|sin|cos)|Date\.now/.test(source), 'deterministic shared data');
 });
 
 test('building twice gives the very same map (deterministic, side-effect free)', () => {

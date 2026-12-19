@@ -68,6 +68,8 @@ function clientSources(dir = join(ROOT, 'client/src'), out = []) {
 }
 
 test('one source of truth: no client module reads the URL\'s offline flag or Training\'s options; Home\'s tile reloads nothing', () => {
+  // Kept as a pin (the census below): proving a negative across every client module is a
+  // source scan by construction; the session's own behaviour is driven in the tests above.
   const offenders = [];
   // `params.offline`, `params?.offline`, and the offline match's options off params.
   const read = /\bparams\s*\??\.\s*(offline|dummies|moving|hostile|knife)\b/;

@@ -145,6 +145,9 @@ function sources(dir, out = []) {
   return out;
 }
 
+// Kept as a pin (the scan below): a census over every client string for paywall copy — absence
+// across all copy is a source scan by construction; the support line it must not contradict is
+// driven behaviourally in the next test.
 test('free: no client string sells peek & fire by days, matches, ads or invites (streak days are fine)', () => {
   const access = [
     /\b\d+\s+days\b/i, // "30 days", "7 extra days"

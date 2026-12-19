@@ -21,6 +21,8 @@ import { createBank } from '../client/src/audio/bank.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { KENNEY_RECIPES, KENNEY_REFERENCE_LUFS } from '../tools/sfx/kenney.mjs';
 import { SOURCES } from '../tools/sfx/sources.mjs';
+import { RECIPES } from '../tools/sfx/recipes.mjs';
+import * as dna from '../tools/sfx/dna.mjs';
 import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -104,21 +106,23 @@ test('alert palette: every recording is CC0, with its page and its author, and i
 });
 
 test('alert palette: the recipes synthesise nothing: a take is a recording, cut and faded', () => {
-  const src = readFileSync(join(ROOT, 'tools', 'sfx', 'kenney.mjs'), 'utf8');
-  for (const banned of ['Math.random', 'makeRng', 'Math.sin', 'Math.cos', 'noise', 'osc', 'sample', 'OscillatorNode']) {
-    assert.ok(!new RegExp('\\b' + banned + '\\b').test(src), 'the module uses no ' + banned);
+  // Behavioural half of the old banned-words scan: a synthesised take would be a recipe that is
+  // not recorded-only, or one with no recording (or an unknown one) behind it.
+  for (const r of KENNEY_RECIPES) {
+    assert.equal(r.recordedOnly, true, r.id + ': recorded only');
+    assert.ok(r.sources.length > 0 && r.sources.every((k) => SOURCES[k]), r.id + ': its takes are recordings in the table');
   }
 });
 
 test('alert palette: the glockenspiel left the game, and nothing brings it back', () => {
   // The celesta was the family's carrier: the bells in D under the victory, the defeat, the rise,
-  // the level-up, the drop confirm and every medal. It is gone, and no source is named for it.
-  for (const file of ['tools/sfx/sources.mjs', 'tools/sfx/recipes.mjs', 'tools/sfx/kenney.mjs', 'tools/sfx/dna.mjs']) {
-    const src = readFileSync(join(ROOT, file), 'utf8');
-    assert.doesNotMatch(src, /['"]glock['"]/, file + ' names no glockenspiel');
+  // the level-up, the drop confirm and every medal. It is gone, and no source is named for it:
+  // no table entry, no recipe source in either catalogue, and no bell left in the DNA module.
+  assert.equal(Object.keys(SOURCES).some((k) => k.includes('glock')), false, 'no source is named for the glockenspiel');
+  for (const r of [...KENNEY_RECIPES, ...RECIPES]) {
+    assert.equal((r.sources || []).some((k) => String(k).includes('glock')), false, r.id + ': no glockenspiel take');
   }
-  const dna = readFileSync(join(ROOT, 'tools', 'sfx', 'dna.mjs'), 'utf8');
-  assert.doesNotMatch(dna, /export function bell/, 'the DNA module has no bell left');
+  assert.equal('bell' in dna, false, 'the DNA module has no bell left');
 });
 
 test('alert palette: they load with the first sounds, so the countdown is there when the match goes live', () => {

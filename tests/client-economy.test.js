@@ -273,9 +273,13 @@ test('the balance the player starts with is the one the board shows first', { sk
   dom = dom || installDom();
   const { panel } = board({ credits: START_CREDITS, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
   assert.equal(textOf(byClass(panel.el, 'sh-buy__amount')[0]), `${START_CREDITS} Scrap`);
+  // The width the price-line arithmetic below measures: the dialog frame's own property, as built.
+  assert.equal(byClass(panel.el, 'sh-dialog')[0].style.getPropertyValue('--sh-dialog-w'), '920', 'the buy board asks for 920 u before falling back to the viewport');
 });
 
 // --- The card foot's price lines: one line, and wide enough for the longest copy ---------------
+// Kept as pins (the sheet() reads below): Node has no CSS/layout engine (the sheets are stubbed
+// empty for the driven board above), so card widths can only be measured from the declarations.
 const sheet = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 /** The declarations of the first rule for a selector, as a Map. */
 function ruleDecls(css, selector) {
@@ -301,7 +305,7 @@ test('the card foot keeps its price lines on one line and they fit the narrowest
   const buyCss = sheet('../client/src/ui/shell/buy.css');
   const shellCss = sheet('../client/src/ui/shell/shell.css');
   const tokensCss = sheet('../shared/ui/tokens.css');
-  const panelSrc = readFileSync(new URL('../client/src/ui/shell/panelBuy.js', import.meta.url), 'utf8');
+  const dialogDesign = 920; // driven on the fake DOM in the balance test above (--sh-dialog-w)
   const bot = ruleDecls(buyCss, '.sh-buy__bot');
   assert.equal(bot.get('flex-direction'), 'column', 'the live cost and the full price stack');
   assert.equal(bot.get('min-width'), '0', 'the foot may shrink with the card');
@@ -321,8 +325,6 @@ test('the card foot keeps its price lines on one line and they fit the narrowest
   const modalPad = Number(/(\d+)px/.exec(root.get('--bl-space-6'))[1]);
   assert.equal(ruleDecls(shellCss, '.sh-modal').get('padding'), 'var(--bl-space-6)', 'the modal frames the dialog with space-6');
   assert.match(ruleDecls(shellCss, '.sh-modal .sh-dialog').get('width'), /min\(100%, calc\(var\(--sh-dialog-w, 560\) \* var\(--u\)\)\)/, 'the dialog is min(100%, its width token)');
-  const dialogDesign = Number(/width:\s*(\d+)/.exec(panelSrc)[1]);
-  assert.equal(dialogDesign, 920, 'the buy board asks for 920 u before falling back to the viewport');
 
   const bodyPad = uUnits(ruleDecls(buyCss, '.sh-modal--buy .sh-dialog__body').get('padding'))[0];
   assert.equal(ruleDecls(buyCss, '.sh-buy__cols').get('grid-template-columns'), '3fr 2fr 1fr');

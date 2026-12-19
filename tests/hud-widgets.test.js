@@ -25,6 +25,9 @@ import { CONTROLS_LIVE_MS } from '../client/src/ui/hud/controlsCard.js';
 import { PING_HIGH, PING_BAD, PING_SHOW_MS, PING_CLEAR_MS } from '../client/src/ui/hud/netstat.js';
 import { createSessionKind } from '../client/src/core/sessionKind.js';
 
+// The sheet() reads in this file are kept pins: Node has no CSS/layout engine (the sheets stub
+// empty, the fake DOM computes no style), so sizes, floors and cascade order can only be read
+// from the declarations; every widget's behaviour is driven above through the harness.
 // index.js imports its style sheets; under Node they are empty modules.
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
 const { createHud, hudScaleFor } = canStubCss ? await import('../client/src/ui/hud/index.js') : { createHud: null, hudScaleFor: null };
@@ -977,6 +980,10 @@ test('spectate (spectate.js): dead, the spectateNext action cycles living teamma
 
 test('spectate NEXT button (spectate.js): a tap on the watching line cycles the target, like spectateNext', opts, () => {
   const h = harness();
+  // CAM carries the same class (spectate.js builds 'hud-watch__next hud-watch__cam'), so the one
+  // touch floor covers both buttons while dead (the touch-floor test below measures the CSS).
+  const camBtn = h.el('hud-watch__cam');
+  assert.ok(camBtn && camBtn.classList.contains('hud-watch__next'), 'CAM shares the NEXT class');
   const nextBtn = () => h.el('hud-watch__next');
   assert.ok(nextBtn(), 'the NEXT button is in the watching line');
   assert.equal(h.dom.textOf(nextBtn()), 'NEXT');
@@ -3585,6 +3592,8 @@ test('motion by transform and opacity only: the HUD and pause sheets and the HUD
       for (const d of m[1].matchAll(/([\w-]+)\s*:/g)) assert.ok(['opacity', 'transform'].includes(d[1]), `keyframes animate ${d[1]}`);
     }
   }
+  // Kept as a pin: an exhaustive call-site lint — driving the widgets cannot prove no other
+  // pulse() call animates a layout property (util.pulse forwards keyframes to el.animate).
   for (const name of ['vitals.js', 'weapon.js', 'header.js', 'popups.js', 'hints.js', 'crosshair.js', 'damage.js', 'deathCard.js', 'status.js', 'list.js', 'chat.js']) {
     const js = readFileSync(new URL(`../client/src/ui/hud/${name}`, import.meta.url), 'utf8');
     for (const m of js.matchAll(/pulse\([^,]+,\s*(\[[^\]]*\])/g)) {
@@ -4231,10 +4240,7 @@ test('spectate on touch: NEXT and CAM reach 44 px; the drawn button stays compac
   assert.equal(touch[0].sel, '.hud-watch__next');
   assert.match(touch[0].body, /min-height:\s*44px/, 'a finger gets 44 px of height');
   assert.match(touch[0].body, /min-width:\s*44px/, 'NEXT is one word: 44 px wide too');
-  // CAM carries the same class (spectate.js builds 'hud-watch__next hud-watch__cam'), so the one
-  // floor covers both buttons while dead.
-  const js = readFileSync(new URL('../client/src/ui/hud/spectate.js', import.meta.url), 'utf8');
-  assert.match(js, /h\('button', 'hud-watch__next hud-watch__cam'/, 'CAM shares the NEXT class');
+  // CAM shares the NEXT class, driven on the fake DOM in the spectate NEXT test above.
   // The desktop base is untouched: the compact padding-only button, no floor.
   const base = hudRule('hudSpectate.css', '.hud-watch__next');
   assert.match(base, /padding:\s*calc\(var\(--hud-px\) \* 3\) calc\(var\(--hud-px\) \* 8\)/);
@@ -4336,6 +4342,8 @@ test('weapon cards on touch: a 44 px floor for a bare tap; the drawn 46 hud-px c
   const card = 46 * HUD_TOUCH_MIN_SCALE;
   assert.ok(card * hudSizeScale('small') < 44 && card * hudSizeScale('medium') < 44);
   assert.ok(card * hudSizeScale('large') >= 44);
+  // Kept as a pin: sheet import order is cascade order, and the stubbed sheets never reach a
+  // style engine in Node to observe it from.
   const index = readFileSync(new URL('../client/src/ui/hud/index.js', import.meta.url), 'utf8');
   assert.ok(index.indexOf("import './hudVitals.css'") < index.indexOf("import './hudTouch.css'"), 'the touch sheet comes after the vitals one');
   assert.doesNotMatch(sheet.replace(/:root\[data-input=['"]touch['"]\][^{}]*\{[^{}]*\}/g, ''), /44px/, 'the floor lives in the touch rule alone');

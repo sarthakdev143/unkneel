@@ -271,10 +271,25 @@ test('one download of the soldier (firstrun-2): the fetch and the textures ask i
   // index.html preloads soldier.bin (as=fetch) and its six maps (as=image) with crossorigin=anonymous: CORS,
   // credentials "same-origin". A fetch in another mode (credentials: 'omit') misses the preload and
   // downloads the 225 KB again (coldeyes-4); fetch()'s default is the preload's mode.
+  // The preload script in index.html, executed on a fake page (the world-asset-preload seam):
+  // what it appends is the behaviour, not its text.
   const html = readFileSync(new URL('../client/index.html', import.meta.url), 'utf8');
-  const script = html.slice(html.indexOf('soldier.bin'), html.indexOf('</script>', html.indexOf('soldier.bin')));
-  assert.match(script, /link\.crossOrigin = 'anonymous'/, 'the preloads are CORS anonymous');
-  assert.match(script, /link\.as = i === 0 \? 'fetch' : 'image'/);
+  const script = html.slice(html.lastIndexOf('<script>', html.indexOf('soldier.bin')) + 8, html.indexOf('</script>', html.indexOf('soldier.bin')));
+  const preloadsFor = (search, saveData = false) => {
+    const links = [];
+    const document = { createElement: () => ({}), head: { appendChild: (el) => links.push(el) } };
+    new Function('location', 'document', 'navigator', script)({ search }, document, { connection: { saveData } });
+    return links;
+  };
+  const links = preloadsFor('');
+  assert.deepEqual(links.map((l) => [l.rel, l.href, l.as, l.crossOrigin]), [
+    ['preload', 'models/soldier/soldier.bin', 'fetch', 'anonymous'],
+    ['preload', 'models/soldier/lod0-color.jpg', 'image', 'anonymous'],
+    ['preload', 'models/soldier/lod0-normal.jpg', 'image', 'anonymous'],
+    ['preload', 'models/soldier/lod0-orm.jpg', 'image', 'anonymous'],
+  ], 'the preloads are CORS anonymous, the bin as fetch and its maps as image');
+  assert.deepEqual(preloadsFor('?classicsoldier=1'), [], 'the procedural soldier asks for no preload');
+  assert.deepEqual(preloadsFor('', true), [], 'Data Saver asks for no preload');
   const calls = [];
   const ok = await loadScanSoldier({
     fetchImpl: async (url, init) => {

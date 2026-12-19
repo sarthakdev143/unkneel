@@ -97,6 +97,8 @@ test('foley: every source is a CC0 recording with its page and author, credited 
 });
 
 test('foley: no synthesised layer: the recipes import filters only, never a generator', () => {
+  // Kept as a pin: a module's import list is a build-time graph Node exposes no seam for; the
+  // recipes' recorded-only shape (every take a described recording) is asserted just below.
   const src = readFileSync(join(ROOT, 'tools', 'sfx', 'foley.mjs'), 'utf8');
   const imports = [...src.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
   assert.deepEqual(imports.sort(), ['../../client/src/audio/synth/dspCore.js', '../../shared/materials.js', '../../shared/weapons.js'].sort());
@@ -495,11 +497,10 @@ test('gate: one list for both builders: the foley block is FOLEY_SCOPE, its cuts
   assert.deepEqual([...FOLEY_IDS].sort(), [...FOLEY_SCOPE].sort());
   assert.deepEqual(Object.keys(FOLEY_CUT).sort(), Object.keys(FOLEY_NOT_COVERED).sort());
   for (const id of FOLEY_SCOPE) assert.ok(RECORDED_ONLY.has(id), id);
-  // sources.mjs spreads FOLEY_SOURCES into SOURCES: a key defined there too would take over its credit
-  const text = readFileSync(join(ROOT, 'tools', 'sfx', 'sources.mjs'), 'utf8');
-  const own = [...text.matchAll(/^ {2}([A-Za-z0-9]+): /gm)].map((m) => m[1]);
-  for (const key of Object.keys(FOLEY_SOURCES)) assert.ok(!own.includes(key), `${key} is defined once`);
-  for (const key of own) if (SOURCES[key] && !FOLEY_SOURCES[key]) assert.ok(SOURCES[key].url, key);
+  // sources.mjs spreads FOLEY_SOURCES into SOURCES: a key defined there too would take over its
+  // credit, and the spread's entry would no longer be the foley module's own object.
+  for (const key of Object.keys(FOLEY_SOURCES)) assert.equal(SOURCES[key], FOLEY_SOURCES[key], `${key} is defined once`);
+  for (const [key, s] of Object.entries(SOURCES)) assert.ok(s.url, key);
 });
 
 test('gate: in the browser every sound id is its recording or silence: with every download hung none sounds, before or past its patience; a late file plays the moment it lands', async () => {

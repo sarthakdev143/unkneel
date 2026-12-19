@@ -20,14 +20,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { resolve } from 'node:path';
+import { resolve, join } from 'node:path';
 import { GameRoom } from '../fps-server/src/GameRoom.js';
 import { initMaps, selectableMaps, defaultMapId } from '../shared/maps/index.js';
 import { PROTOCOL_VERSION, TICK_RATE, SNAPSHOT_RATE, MAX_PLAYERS, WS_PING_INTERVAL_MS, GAME_NAME } from '../shared/constants.js';
 import { S2C } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { NO_ACCOUNTS } from '../server/gatewayConstants.js';
+import { createStaticHandler } from '../server/static.js';
+import { RoomManager } from '../server/roomManager.js';
+import { createHarness } from '../server/testkit.js';
+import { socketUrl } from '../client/src/net/endpoint.js';
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -64,6 +71,8 @@ function welcomeLiteral(file) {
   return out;
 }
 
+// Kept as a pin (the gateway literal): SWEEP_INTERVAL_MS is private to createGateway's closure
+// and its setInterval is the only reader; the DO cadence is driven in fps-server-heartbeat.
 test('the sweep cadence is the gateway\'s 500 ms on both hosts', () => {
   const gateway = src('server/gateway.js');
   const literal = gateway.match(/const SWEEP_INTERVAL_MS = (\d+);/);
@@ -140,6 +149,8 @@ test('the gateway\'s rate-limit classification is the same on both hosts', () =>
     'the Connection.allow buckets must not be extended on one host only');
 });
 
+// Kept as a pin: a census of env names read across two hosts — absence/presence across whole
+// trees is a source scan by construction (the names' effects are driven where they are read).
 test('the config names both hosts read are the same names', () => {
   const node = new Set([...src('server/gateway.js').matchAll(/process\.env\.([A-Z][A-Z0-9_]*)/g)].map((m) => m[1]));
   for (const file of readdirSync(new URL('../server/', import.meta.url))) {
@@ -157,13 +168,31 @@ test('the config names both hosts read are the same names', () => {
   }
 });
 
-test('the /ws route is the same path on the client, the gateway and the Worker', () => {
-  assert.match(src('client/src/net/endpoint.js'), /\/ws`/, 'the client connects to /ws');
+test('the /ws route is the same path on the client, the gateway and the Worker', async () => {
+  assert.equal(socketUrl({ protocol: 'http:', host: 'game.test' }, null), 'ws://game.test/ws', 'the client connects to /ws');
+  assert.equal(socketUrl({ protocol: 'https:', host: 'game.test' }, null), 'wss://game.test/ws', 'over https too');
+  // Kept as a pin: the gateway's upgrade gate sits inside createGateway's http handler (the
+  // `ws` package), with no exported predicate to drive; the other three hops are executed here.
   assert.match(src('server/gateway.js'), /pathname !== '\/ws'/, 'the gateway upgrades /ws');
-  assert.match(src('fps-server/src/index.js'), /url\.pathname === '\/ws'/, 'the Worker routes /ws');
-  assert.match(src('fps-server/src/GameRoom.js'), /url\.pathname !== '\/ws'/, 'the DO accepts /ws');
+  const { default: worker } = await import('../fps-server/src/index.js');
+  const routed = [];
+  const res = await worker.fetch(new Request('https://game.test/ws?room=lagoon'), {
+    GAME_ROOM: {
+      idFromName: (name) => { routed.push(name); return name; },
+      get: (id) => ({ fetch: async () => new Response(`do:${id}`) }),
+    },
+  });
+  assert.equal(await res.text(), 'do:lagoon', 'the Worker routes /ws to the named room DO');
+  assert.deepEqual(routed, ['lagoon']);
+  const room = makeRoom();
+  for (const url of ['https://game.test/other', 'https://game.test/ws']) {
+    const rejected = await room.fetch(new Request(url));
+    assert.equal(rejected.status, 426, `the DO accepts only a /ws upgrade (${url})`);
+  }
 });
 
+// Kept as pins: wrangler.toml, vite.config.js and server/index.js's DEFAULT_DIST are deploy
+// configuration — the text is the artefact (the Node distDir default is private to startServer).
 test('both hosts serve the one dist/ vite writes', () => {
   const wrangler = src('fps-server/wrangler.toml').match(/^directory = "(.+)"$/m);
   assert.ok(wrangler, 'wrangler.toml names the assets directory');
@@ -177,29 +206,30 @@ test('both hosts serve the one dist/ vite writes', () => {
 });
 
 // Deployment config (2026-12-17 audit: M1 process.env, M2 PVS_CULL, M4 headers).
-/** The header values server/static.js sends on every Node answer, read from its source:
- *  that module imports node:fs, which the Worker cannot bundle. */
-function nodeHeaders() {
-  const text = src('server/static.js');
-  const literal = (name) => {
-    const m = text.match(new RegExp(`const ${name} = ('[^']*'|"[^"]*");`));
-    assert.ok(m, `server/static.js declares ${name}`);
-    return m[1].slice(1, -1);
-  };
-  // PAGE_CSP is one string built from quoted fragments joined with +.
-  const block = text.match(/const PAGE_CSP = ([\s\S]*?);\r?\nconst HSTS/);
-  assert.ok(block, 'server/static.js declares PAGE_CSP');
-  const nosniff = text.match(/'X-Content-Type-Options':\s*'([^']+)'/);
-  assert.ok(nosniff, 'server/static.js sends X-Content-Type-Options');
-  return {
-    'content-security-policy': [...block[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]).join(''),
-    'referrer-policy': literal('REFERRER_POLICY'),
-    'permissions-policy': literal('PERMISSIONS_POLICY'),
-    'strict-transport-security': literal('HSTS'),
-    'x-content-type-options': nosniff[1],
-  };
+/** The header values server/static.js sends on a Node page answer, driven through its real
+ *  handler on a scratch dist (an https Origin, so HSTS rides along as a secure page sees it). */
+async function nodeHeaders() {
+  const dir = await mkdtemp(join(tmpdir(), 'unkneel-drift-'));
+  try {
+    await writeFile(join(dir, 'index.html'), '<html lang="en"></html>');
+    const server = createServer(createStaticHandler(dir, { analytics: { ga: '', clarity: '' } }));
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    try {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/`, { headers: { origin: 'https://game.test' } });
+      const headers = Object.fromEntries(['content-security-policy', 'referrer-policy', 'permissions-policy', 'strict-transport-security', 'x-content-type-options'].map((n) => [n, res.headers.get(n)]));
+      await res.text();
+      return headers;
+    } finally {
+      server.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
+// Kept as pins (the wrangler.toml reads): compatibility flags and [vars] take effect only in
+// the Workers runtime — there is no Node seam that observes them; their effects are pinned
+// executed in the PVS test below. The shared gates' env reads are the pins that follow.
 test('M1: the DO host populates process.env, so the shared gates see Node\'s config', () => {
   const wrangler = src('fps-server/wrangler.toml');
   const flags = wrangler.match(/^compatibility_flags = \[(.+)\]$/m);
@@ -233,18 +263,29 @@ test('M2: the DO host hands PVS_CULL to every match at construction, not through
   assert.equal(makeRoom().manager.pvsCull, true, 'no var: on, as Node forces it');
   assert.equal(makeRoom({ PVS_CULL: '1' }).manager.pvsCull, true, 'the same value the [vars] entry holds');
   assert.equal(makeRoom({ PVS_CULL: '0' }).manager.pvsCull, false, 'the explicit value wins over the process env');
-  // The two hops below RoomManager are one line each, pinned by source.
-  assert.match(src('server/roomManager.js'), /pvsCull = process\.env\.PVS_CULL === '1'/, 'Node reads the env once, at boot');
-  assert.match(src('server/room.js'), /pvsCull: this\.manager\.pvsCull/, 'the room hands it to the match');
-  assert.match(src('server/match.js'), /this\.pvsCull = !!pvsCull/, 'the match stores it');
-  // The snapshot gate keeps the env as a live Node toggle; the construction value is the source.
+  // Executed: Node reads the env once, at RoomManager construction, and the room hands that
+  // value to the match it builds (the harness runs the real Room -> Match path on testrange).
+  const hadPvs = Object.prototype.hasOwnProperty.call(process.env, 'PVS_CULL');
+  const wasPvs = process.env.PVS_CULL;
+  try {
+    process.env.PVS_CULL = '1';
+    assert.equal(new RoomManager({}).pvsCull, true, 'Node reads the env once, at boot');
+    assert.equal(createHarness().match.pvsCull, true, 'the room hands it to the match, and the match stores it');
+    delete process.env.PVS_CULL;
+    assert.equal(new RoomManager({}).pvsCull, false, 'no var: off, where the shell did not force it');
+    assert.equal(createHarness().match.pvsCull, false, 'and the match agrees');
+  } finally {
+    if (hadPvs) process.env.PVS_CULL = wasPvs; else delete process.env.PVS_CULL;
+  }
+  // Kept as a pin: the snapshot gate's match-first/env-second order lives inside the snapshot
+  // builder, which needs a ticked live match to observe — no lighter seam reads it.
   assert.match(src('server/snapshot.js'), /if \(match\.pvsCull \|\| process\.env\.PVS_CULL === '1'\)/,
     'the gate reads the match first, the env second');
 });
 
 test('M4: the Worker page carries the Node host\'s security headers', async () => {
   const { default: worker } = await import('../fps-server/src/index.js');
-  const expected = nodeHeaders();
+  const expected = await nodeHeaders();
   const page = (url) => worker.fetch(new Request(url), {
     ASSETS: { fetch: async () => new Response('<html lang="en"></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) },
   });
@@ -272,6 +313,8 @@ test('M4: the Worker fills the manifest tokens and keeps its type', async () => 
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff', 'and the Node host\'s security headers');
 });
 
+// Kept as pins: single-source import structure (a same-valued copy is behaviourally
+// indistinguishable); the imported values are driven in the welcome/heartbeat tests.
 test('the shared tables are imported, never redefined on the DO host', () => {
   const room = src('fps-server/src/GameRoom.js');
   const worker = src('fps-server/src/index.js');
@@ -292,6 +335,8 @@ test('the shared tables are imported, never redefined on the DO host', () => {
 
 // Divergence-audit additions (file-end cases, disjoint from the M1 pin above).
 
+// Kept as pins, for the same single-source reason as the test above; both values are driven
+// behaviourally in tests/fps-server-heartbeat.test.js (frame cap, skill seed).
 test('the frame cap and the skill start are imported from shared/server, never redefined on the DO host', () => {
   const room = src('fps-server/src/GameRoom.js');
   assert.doesNotMatch(room, /const MAX_CLIENT_FRAME_BYTES =/, 'the cap is the shared constant, as the gateway\'s maxPayload reads it');

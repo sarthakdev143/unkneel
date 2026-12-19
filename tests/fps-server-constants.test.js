@@ -1,7 +1,9 @@
 // Tier 5.7: the Durable Object host (fps-server) must not copy the gateway's constants —
 // one source in server/gatewayConstants.js, imported by both gateway.js and GameRoom.js.
-// (GameRoom itself cannot run under Node — it extends the Workers DurableObject global —
-// so this pins the sharing structurally plus the values themselves.)
+// Kept as pins (the sharing): a same-valued copy is behaviourally indistinguishable, so
+// single-source import structure can only be read from the text. The values themselves are
+// imported above, and GameRoom's use of them is driven in tests/fps-server-heartbeat.test.js
+// (the hello-timeout sweep closes with CLOSE_POLICY at HELLO_TIMEOUT_MS).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

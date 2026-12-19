@@ -78,6 +78,13 @@ test('DETAIL: only low takes the lite first-person layer and the front-to-back o
 test('Tier 2.5: low draws its reduced sun shadow pass (1024, every third frame), never disabled', () => {
   assert.equal(QUALITY.low.shadowMapSize, 1024, 'low sun shadow map is the reduced size');
   assert.equal(DETAIL.low.shadowEvery, 3, 'low refreshes the sun shadow map every third frame');
+  // Driven: applying low before init keeps the sun casting, at the reduced map size.
+  const engine = createEngine();
+  engine.setQuality('low');
+  assert.equal(engine.sun.castShadow, true, 'low keeps the sun casting');
+  assert.equal(engine.sun.shadow.mapSize.x, 1024, 'at the reduced size');
+  // Kept as a pin: renderer.shadowMap.enabled is only touched on the WebGLRenderer init()
+  // builds, and init() has no headless path — the preset gate on it cannot be driven in Node.
   const src = readFileSync(fileURLToPath(new URL('../client/src/render/index.js', import.meta.url)), 'utf8');
   assert.doesNotMatch(src, /shadowMap\.enabled = presetName !== 'low'/, 'applyQuality must not switch the shadow map off on low');
 });

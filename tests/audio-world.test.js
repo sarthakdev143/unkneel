@@ -91,6 +91,8 @@ test('world: a loop is seamless: its last sample runs on into its first as the r
 });
 
 test('world: the recipes synthesise nothing: world.mjs imports filters and cut helpers only', () => {
+  // Kept as a pin (the import list): a module's imports are a build-time graph with no runtime
+  // seam. The banned-generator half is behavioural below: every recipe's takes are recordings.
   const src = readFileSync(join(ROOT, 'tools', 'sfx', 'world.mjs'), 'utf8');
   const imports = [...src.matchAll(/^import\s+\{([^}]*)\}\s+from\s+'([^']+)';/gm)].map((m) => [m[2], m[1].split(',').map((n) => n.trim()).filter(Boolean)]);
   const allowed = { '../../client/src/audio/synth/dspCore.js': ['biquad', 'hp1', 'lp1'], './lib.mjs': ['circularBody', 'alignedLength'] };
@@ -99,8 +101,8 @@ test('world: the recipes synthesise nothing: world.mjs imports filters and cut h
     assert.ok(allowed[from], `world.mjs imports ${from}`);
     for (const n of names) assert.ok(allowed[from].includes(n), `${n} from ${from}`);
   }
-  for (const banned of ['Math.random', 'makeRng', 'Math.sin(', 'Math.cos(', 'noise(', 'osc(', 'reverb(']) {
-    assert.ok(!src.includes(banned), `world.mjs uses no ${banned}`);
+  for (const r of WORLD_RECIPES) {
+    assert.ok(r.sources.length > 0 && r.sources.every((k) => SOURCES[k]), `${r.id}: its takes are recordings in the table`);
   }
 });
 

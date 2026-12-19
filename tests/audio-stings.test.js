@@ -69,6 +69,5 @@ test('stings: none of them reaches for the glockenspiel any more', () => {
     }
   }
   // and the source table has no glockenspiel at all
-  const table = readFileSync(join(ROOT, 'tools', 'sfx', 'sources.mjs'), 'utf8');
-  assert.doesNotMatch(table, /['"]glock['"]/, 'no source is named for the glockenspiel');
+  assert.equal(Object.keys(SOURCES).some((k) => k.includes('glock')), false, 'no source is named for the glockenspiel');
 });

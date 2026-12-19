@@ -649,6 +649,8 @@ test('widget: the guide latches the server\'s guided flag at MATCH_INCOMING, for
   }
 });
 
+// Kept as a pin: static CSS placement — Node has no layout engine to compute where the line
+// sits, so the declarations are the only thing a unit test can assert.
 test('widget CSS: the line sits low in the middle (never on the crosshair), takes no pointer, and moves by opacity and transform', () => {
   const css = readFileSync(new URL('../client/src/ui/hud/hudStatus.css', import.meta.url), 'utf8');
   const rule = (sel) => {

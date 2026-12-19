@@ -157,6 +157,8 @@ test('tick() runs the sweep on a cadence taken from the shared ping interval', (
   room.stopLoop();
 });
 
+// Kept as a pin: single-source import structure (a same-valued copy is behaviourally
+// indistinguishable); the budget values and the no-heartbeat sweep are driven above.
 test('Tier 5.7: the budget and the ping machinery come from shared/constants, never a copy', () => {
   const room = src('fps-server/src/GameRoom.js');
   for (const name of ['WS_PING_INTERVAL_MS', 'WS_PING_MISSES', 'HELLO_TIMEOUT_MS']) {
