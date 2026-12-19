@@ -414,11 +414,24 @@ try {
     // Idle again, on the Pause this time: the warning, then the removal with its reason.
     await B.evaluate(() => window.__unkneel.ctx.shell.openPanel('pause'));
     await sleep(400);
+    const secondWindAt = Date.now();
     windIdle(code, 16000);
-    await B.waitForFunction(() => !!document.querySelector('.sh-idle.is-on'), null, { timeout: 5000 }).catch(() => {}); // raw: kick at wind+16 s, as above
-    await sleep(400); // its fade-in
-    // Timed dwell (also the fade-in above): raw wall-clock.
-    check('the warning fires again for a second idle spell (over the Pause)', await visible(B, '.sh-idle.is-on'));
+    // Same deadline pattern as the countdown above: the class lands with the server's warning
+    // (~1 s after the wind) but the 180 ms fade-in paints on a rendered frame, which under
+    // software rendering can lag seconds past the class — waiting for the class plus a fixed
+    // 400 ms dwell sampled opacity still under 0.5 (CI run 50498193426: the class wait resolved
+    // well inside the 4.3 s to the FAIL, too soon for even its own 5 s timeout). Poll the painted
+    // condition the check asserts, interval-polled, to a raw deadline clear of the kick at +16 s.
+    const warnDeadline = secondWindAt + 12500;
+    if (warnDeadline - Date.now() > 0) await B.waitForFunction(() => {
+      const el = document.querySelector('.sh-idle.is-on');
+      return !!el && el.isConnected && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden' && Number(getComputedStyle(el).opacity) > 0.5;
+    }, null, { timeout: warnDeadline - Date.now(), polling: 100 }).catch(() => {});
+    const again = await B.evaluate(() => {
+      const el = document.querySelector('.sh-idle.is-on');
+      return el ? { opacity: getComputedStyle(el).opacity, panel: window.__unkneel.ctx.shell.getPanel(), text: el.textContent.replace(/\s+/g, ' ').trim() } : null;
+    });
+    check('the warning fires again for a second idle spell (over the Pause)', await visible(B, '.sh-idle.is-on'), JSON.stringify(again));
     await shot(B, 'idle-warning-over-pause');
     await waitState(B, ['menu'], 30000);
     await sleep(600);
