@@ -113,7 +113,7 @@ Useful URLs on a running build:
    - server-static byte ranges;
    - the slicer environment budget;
    - the sim time-budget tests.
-8. **Look at your change.** For anything visual, build it and take a screenshot. The repo's `playwright-core` with the system Chrome, run headless with `--use-angle=d3d11 --enable-gpu`, works. Judge the picture yourself before you call it done. A shot waits for the shell to settle (a picture taken the moment a panel appears is a picture of the cross-fade, the screen behind still showing through it) and parks the pointer out of the way.
+8. **Look at your change.** For anything visual, build it and take a screenshot. The repo's `playwright-core` with the system Chrome, run headless with `--use-angle=d3d11 --enable-gpu`, works. Judge the picture yourself before you call it done. A shot waits for the shell to settle (a picture taken the moment a panel appears is a picture of the cross-fade, the screen behind still showing through it) and parks the pointer out of the way. (This is the owner/main session judging visuals; subagent lanes do not run local headless browsers — per the Compute rules above, lanes prove browser flows as CI legs and report any gap instead.)
 
 ## Gameplay release gate
 
@@ -141,12 +141,12 @@ Useful URLs on a running build:
     - **The public server on port 3000 runs from its own worktree, `../unkneel-live`, pinned to `main`**, with `DATA_DIR` pointing at this checkout's `data/`. Never use port 3000 yourself, never kill node processes you did not start (stop yours by PID), and never restart the public server from your branch.
     - **Canonical loop script:** `tools/server-run.cmd` is the repo copy of the live `../unkneel-server-run.cmd` (same loop; rotates `logs\server.log` at loop top, keep 5 × 10 MiB, and builds with `--logLevel warn`) — apply it by stopping the loop, copying it over the sibling file and starting it again, never by editing the running batch file. After a restart, verify with `node tools/welcome-probe.mjs ws://127.0.0.1:3000/ws` (optionally `wss://unkneel.pages.dev/ws`): expect exit 0 `OK`, `graveyard=true` and matching build (`welcome.maps` omits graveyard by design; the flag is the signal).
     - **Deploy checklist (ordered, every ship):**
-      1. **Fresh backup first** (`npm run backup`): migrations (migration 6 included) run on the shared DB at startup.
+      1. **Fresh backup first** (`npm run backup`): migrations (migration 7 included) run on the shared DB at startup.
       2. **Clean `../unkneel-live`:** `git -C ../unkneel-live status --porcelain` — copy any dirty tracked file (e.g. `tools/public-link.mjs`) aside first, restore the worktree (`git -C ../unkneel-live restore <file>`), never commit or discard unread.
       3. **Check lanes:** `git worktree list` — lane worktrees (`../unkneel-lanes/*`) are merged back and removed before the ff.
       4. **ff-only to `main`, push, update live:** `main` is checked out in `../unkneel-live`, so updating it from this worktree is refused — merge in the live worktree instead: `git -C ../unkneel-live merge --ff-only fix/m15-acceptance-tests`, then `git push sarthakdev main`. Re-read the branch ref immediately before merging (it moves while lanes run).
       5. **Stop only the confirmed `:3000` PID** (and its parent `../unkneel-server-run.cmd` loop; verify via `Get-CimInstance Win32_Process`); never kill node processes you did not start. Only with the loop stopped, copy `tools/server-run.cmd` over `../unkneel-server-run.cmd`.
-      6. **Restart the loop and verify:** new `:3000` PID; log shows `saving to …data`; `http://127.0.0.1:3000/healthz` and `https://unkneel.pages.dev/healthz` both 200; `node tools/welcome-probe.mjs ws://127.0.0.1:3000/ws` (optionally `wss://unkneel.pages.dev/ws`) exits 0 `OK`, `graveyard=true`, matching build (see the canonical loop script bullet above).
+      6. **Restart the loop and verify:** new `:3000` PID; log shows `saving to …data`; `http://127.0.0.1:3000/healthz` and `https://unkneel.pages.dev/healthz` both 200; from `../unkneel-live` post-merge, `node tools/welcome-probe.mjs ws://127.0.0.1:3000/ws` (optionally `wss://unkneel.pages.dev/ws`) exits 0 `OK`, `graveyard=true`, matching build (the probe imports `BUILD_ID` from the checkout it runs in, so run it in the live checkout, not this branch; see the canonical loop script bullet above).
     - `fps-server/` (Workers + Durable Objects, repo map) is a separate alternative host and is not wired into this named-tunnel deployment: the live path is still the Node server on the PC.
 - **UI direction, chosen by the owner:** **cinematic minimal** (concept 2 in `../unkneel-art/ui-concepts/direction-2/`).
   - Full-bleed AI key-art plates (`client/public/art/*`, `client/public/keyart/*`).
@@ -165,7 +165,7 @@ Useful URLs on a running build:
 
 ## Backlog, by priority
 
-1. **Ship `fix/m15-acceptance-tests`** (CRITIQUE waves) via the release gate: quiet-tree `npm test`, `npx vite build`, browser playtest of affected flows, merge to `main`, deploy per the ordered checklist under Hosting.
+1. **Ship `fix/m15-acceptance-tests`** (CRITIQUE waves) via the release gate: exact-SHA CI run green (test job + browser legs), browser playtest of affected flows, merge to `main`, deploy per the ordered checklist under Hosting.
    - Key-art provenance settled: `keyart/railyard.webp` is an engine still (1600x900, 77,406 B; commits `c17bb13b` + `245d2cd0`; CONTRACT 8216 pins `keyart/*` as in-engine stills); `art/loadout.webp` is a Flow AI plate (1376x768, 85,198 B; `61421d59`, concept 2). No action unless the owner wants Flow finals for key-art.
    - Owner eyeball still owed: whether the railyard engine still matches the current dressing, and the loadout Flow plate is the intended final.
 2. **Submit to the web game portals** (CrazyGames, Poki): `docs/PORTALS.md`.
