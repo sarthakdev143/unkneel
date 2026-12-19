@@ -21,7 +21,7 @@ import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { flag } from './lib/argv.mjs';
 import { createAccountsFromEnv } from '../server/accounts/index.js';
-import { rejoinKey } from '../server/room.js';
+import { REJOIN_GRACE_MS, rejoinKey } from '../server/room.js';
 import { EV } from '../shared/events.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -192,9 +192,11 @@ async function main() {
   oldConn.terminate();
   const dropAt = Date.now();
 
-  // Held (poll <= 15 s): seat suspended with its identity key; the server release only runs at the grace.
+  // Held (raw poll <= 15 s, capped by the grace): seat suspended with its identity key; the server
+  // release only runs at the grace. Raw, not --slow-scaled: this is an in-process poll with no
+  // frames, and scaling would stretch it to exactly the grace on SwiftShader, racing the release.
   let heldSeen = null;
-  const heldDeadline = Date.now() + waitMs(15000);
+  const heldDeadline = Math.min(Date.now() + 15000, dropAt + REJOIN_GRACE_MS);
   while (Date.now() < heldDeadline) {
     if (rec.conn === null && rec.goneAt > 0 && rec.identityKey === key) {
       heldSeen = { atMs: Date.now() - dropAt, goneAt: rec.goneAt, identityKey: rec.identityKey };
@@ -230,9 +232,10 @@ async function main() {
     return;
   }
 
-  // Auto-rebind on the same page (<= 40 s wall, scaled): the server issues a new socket and rebinds the
-  // held seat, and the page comes back live without a reload.
-  const rebindDeadline = Date.now() + waitMs(40000);
+  // Auto-rebind on the same page, bounded by the real server window (raw, not --slow-scaled): the
+  // server issues a new socket and rebinds the held seat, and the page comes back live without a
+  // reload. Past dropAt + REJOIN_GRACE_MS the seat is released, so polling longer cannot succeed.
+  const rebindDeadline = dropAt + REJOIN_GRACE_MS;
   let st = null;
   let rebindMs = 0;
   for (;;) {
