@@ -95,6 +95,16 @@ test('board ui: the XP tick is broadband, nearly no pitch (the seat property)', 
   const e = SAMPLE_FILES['ui:xp'];
   assert.ok(e, 'ui:xp has its recorded file');
   assert.ok(e.hz >= 2500, `ui:xp centroid ${e.hz} Hz: a broadband tick, not a pitched pop (rebuild with tools/sfx/build.mjs)`);
+  // every variant, not just v0: the build measures hz/flatness per take into measured.json
+  for (const [i, v] of MEASURED['ui:xp'].variants.entries()) {
+    assert.ok(v.hz >= 2500 && v.flatness >= 0.08, `ui:xp v${i}: centroid ${v.hz} Hz flatness ${v.flatness} — broadband, nearly no pitch`);
+  }
+  // per-variant half: measured.json carries every variant's centroid/flatness (build.mjs records
+  // both since the xp repick) — a resampled or re-windowed variant drifting tonal must fail here,
+  // not just v0 (review MED on eacf75ee: shipped 3389/3568/3380 Hz, flatness 0.15-0.17).
+  for (const [i, v] of MEASURED['ui:xp'].variants.entries()) {
+    assert.ok(v.hz >= 2500 && v.flatness >= 0.08, `ui:xp v${i}: ${v.hz} Hz, flatness ${v.flatness}: broadband tick, not a pitched pop`);
+  }
   // source-side half of the same pin: the recipe cuts the wooden button, not the UI pack
   const r = UI_BOARD_RECIPES.find((x) => x.id === 'ui:xp');
   assert.deepEqual([...r.sources], ['uiXpTroube'], 'ui:xp slices the wooden button (686544), the broadband strikes');

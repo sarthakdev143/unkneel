@@ -328,7 +328,10 @@ for (const r of RECIPES) {
     let lead = chans[0].length;
     for (const c of chans) for (let i = 0; i < Math.min(lead, c.length); i++) if (Math.abs(c[i]) > 0.003) { lead = i; break; }
     leads.push(Math.round((lead / SR) * 1000) / 1000);
-    each.push({ leadMs: Math.round((lead / SR) * 10000) / 10, onsetMs: Math.round((on / SR) * 10000) / 10, peakMs: Math.round((at / SR) * 10000) / 10, lufs: Math.round(level * 10) / 10, peakDb: Math.round(20 * Math.log10(p) * 10) / 10, decodedDb: Math.round(20 * Math.log10(Math.max(1e-9, decodedPeak)) * 100) / 100, decodeTrimDb: Math.round(20 * Math.log10(decodeTrim) * 10) / 10, lenMs: Math.round((chans[0].length / SR) * 1000), limited: Math.max(0, Math.round(Math.min(over, cap) * 10) / 10) });
+    const mixdown = new Float32Array(chans[0].length);
+    for (const c of chans) for (let i = 0; i < chans[0].length; i++) mixdown[i] += c[i] / chans.length;
+    const dv = describe(mixdown, SR);
+    each.push({ leadMs: Math.round((lead / SR) * 10000) / 10, onsetMs: Math.round((on / SR) * 10000) / 10, peakMs: Math.round((at / SR) * 10000) / 10, lufs: Math.round(level * 10) / 10, peakDb: Math.round(20 * Math.log10(p) * 10) / 10, decodedDb: Math.round(20 * Math.log10(Math.max(1e-9, decodedPeak)) * 100) / 100, decodeTrimDb: Math.round(20 * Math.log10(decodeTrim) * 10) / 10, lenMs: Math.round((chans[0].length / SR) * 1000), limited: Math.max(0, Math.round(Math.min(over, cap) * 10) / 10), hz: Math.round(dv.centroidHz), flatness: Math.round(dv.flatness * 100) / 100 });
     // `chain`: its loudness at the listener 5, 15 and 30 m away, in the open and behind a wall
     // (`chainBlocked`): the category's level, the cue's gain, the distance gain, the occlusion's gain
     // and the air's (or the wall's) low-pass, as player.js and graph.js apply them

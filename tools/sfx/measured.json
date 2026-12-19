@@ -7443,7 +7443,9 @@
     "decodedDb": -0.8,
     "decodeTrimDb": 0,
     "lenMs": 106,
-    "limited": 3.4
+    "limited": 3.4,
+    "hz": 3389,
+    "flatness": 0.15
    },
    {
     "leadMs": 3.2,
@@ -7454,7 +7456,9 @@
     "decodedDb": -0.86,
     "decodeTrimDb": 0,
     "lenMs": 101,
-    "limited": 3.6
+    "limited": 3.6,
+    "hz": 3568,
+    "flatness": 0.17
    },
    {
     "leadMs": 3.1,
@@ -7465,7 +7469,9 @@
     "decodedDb": -1.19,
     "decodeTrimDb": 0,
     "lenMs": 108,
-    "limited": 3.3
+    "limited": 3.3,
+    "hz": 3380,
+    "flatness": 0.15
    }
   ]
  },
