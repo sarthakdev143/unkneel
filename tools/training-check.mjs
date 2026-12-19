@@ -13,7 +13,8 @@
 //
 // --no-training leaves Training out of the loop (Home -> PLAY -> match -> Home): the memory a page grows
 // by without it. --no-match leaves the match out (Home -> Training -> Home): every loop on the same
-// world, so any growth is Training's own. With matches, --loops defaults to the selectable maps + 3 (the
+// world, so any growth is Training's own. With matches, --loops defaults to at least the selectable maps
+// + 3, extended to at most twice the maps + 1 until a world repeats after the saturation loop (the
 // shuffle bag deals without replacement, so every world has been visited by loop `maps` and the loops
 // after that are repeat cycles); with fewer than maps + 1, no repeat cycle follows the last first visit
 // and the levels-off gate always fails. Exits 1 on any failed check. Waits while anyone plays on :3000.
@@ -21,6 +22,7 @@ import { flag as flagValue } from './lib/argv.mjs';
 import { bootToolServer } from './lib/bootServer.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 import { holdMatchClocks } from './lib/endMatch.mjs';
+import { evaluateLevelsOff } from './lib/levelsOff.mjs';
 import { chromium } from 'playwright-core';
 import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -81,10 +83,15 @@ for (let waited = 0; liveBusy(); waited++) {
 }
 
 const server = await bootToolServer({ port: PORT, distDir: DIST });
-// Default loops: three more than the selectable maps, so three repeat cycles follow the loop by which
-// Quick Play's bag (dealt without replacement) has visited every world: the levels-off gate's clean
-// interval. Read after boot, when every map has built.
-const LOOPS = Number(arg('loops', Math.max(2, selectableMaps().length + 3)));
+// Default loops: at least three more than the selectable maps, so three repeat cycles follow the loop
+// by which Quick Play's bag (dealt without replacement) has visited every world: the levels-off gate's
+// clean interval. The run then extends until a world repeats inside that window (the geometry pair,
+// lib/levelsOff.mjs), at most two bags plus one loop: bag two deals every world once more and bag
+// three's first draw repeats one of them, so the pair is guaranteed by then. An explicit --loops runs
+// exactly that many. Read after boot, when every map has built.
+const MAPS = selectableMaps().length;
+const MIN_LOOPS = Math.max(2, MAPS + 3);
+const LOOPS = Number(arg('loops', Math.max(MIN_LOOPS, 2 * MAPS + 1)));
 const browser = await chromium.launch({
   executablePath: chromePath(),
   headless: !HEADED,
@@ -247,13 +254,29 @@ async function sample() {
     const ctx = window.__unkneel.ctx;
     const info = ctx.engine?.renderer?.info;
     let objects = 0;
-    ctx.engine?.scene?.traverse?.(() => objects++);
+    // renderer.info counts GPU-uploaded resources: a geometry/texture uploads only on its first
+    // draw, so the count is whatever the last frames' frustums happened to sweep (CI50492877370:
+    // bluestone read 72 geometries on its first visit, 81 on its repeat, with the scene graph
+    // identical at 84 objects both times). The gate judges what the loaded world owns: the
+    // distinct geometries and material textures in the scene graph, which a rebuild reproduces
+    // exactly. The uploaded counts stay in the log as evidence.
+    const geometries = new Set();
+    const textures = new Set();
+    const TEX_PROPS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'bumpMap', 'envMap'];
+    ctx.engine?.scene?.traverse?.((o) => {
+      objects++;
+      if (o.geometry) geometries.add(o.geometry);
+      for (const m of [].concat(o.material || [])) for (const p of TEX_PROPS) if (m?.[p]) textures.add(m[p]);
+    });
+    if (ctx.engine?.scene?.environment) textures.add(ctx.engine.scene.environment);
     let listeners = 0;
     for (const n of names) listeners += ctx.events.listenerCount(n);
     return {
       jsHeap: performance.memory?.usedJSHeapSize || 0,
-      geometries: info?.memory?.geometries || 0,
-      textures: info?.memory?.textures || 0,
+      geometries: geometries.size,
+      textures: textures.size,
+      geoUploaded: info?.memory?.geometries || 0,
+      texUploaded: info?.memory?.textures || 0,
       programs: info?.programs?.length || 0,
       objects,
       dom: document.getElementsByTagName('*').length,
@@ -274,8 +297,10 @@ try {
   await shot('00-home');
   const first = await sample();
   summary.start = first;
-  console.log(`start: heap ${first.heapMB} MB, ${first.geometries} geometries, ${first.textures} textures, ${first.programs} programs, ${first.objects} objects, ${first.dom} DOM, ${first.listeners} listeners, world ${first.world}`);
+  console.log(`start: heap ${first.heapMB} MB, ${first.geometries} geometries (${first.geoUploaded} uploaded), ${first.textures} textures (${first.texUploaded} uploaded), ${first.programs} programs, ${first.objects} objects, ${first.dom} DOM, ${first.listeners} listeners, world ${first.world}`);
   for (let loop = 1; loop <= LOOPS; loop++) {
+    // Past the minimum, stop as soon as the clean window holds a same-world geometry pair.
+    if (!flag('loops') && loop > MIN_LOOPS && evaluateLevelsOff(summary.loops).pair) break;
     const L = { loop };
     const tag = (s) => `${String(loop).padStart(2, '0')}-${s}`;
     if (TRAINING) {
@@ -318,7 +343,7 @@ try {
       L.sample = await sample();
       if (SNAP && SNAP_AT.includes(loop)) await snapshot(`loop-${loop}`);
       const s = L.sample;
-      console.log(`loop ${loop}: open ${L.openMs} ms, return ${L.returnMs} ms (flyover ${L.flyoverMs}) | heap ${s.heapMB} MB, ${s.geometries} geo, ${s.textures} tex, ${s.programs} prog, ${s.objects} obj, ${s.dom} DOM, ${s.listeners} listeners, world ${s.world}, ${s.session}, ${s.url}, net queue ${s.queued}`);
+      console.log(`loop ${loop}: open ${L.openMs} ms, return ${L.returnMs} ms (flyover ${L.flyoverMs}) | heap ${s.heapMB} MB, ${s.geometries} geo (${s.geoUploaded} uploaded), ${s.textures} tex (${s.texUploaded} uploaded), ${s.programs} prog, ${s.objects} obj, ${s.dom} DOM, ${s.listeners} listeners, world ${s.world}, ${s.session}, ${s.url}, net queue ${s.queued}`);
       summary.loops.push(L);
       continue;
     }
@@ -354,7 +379,7 @@ try {
     await homeReady();
     L.sample = await sample();
     const s = L.sample;
-    console.log(`loop ${loop}: open ${L.openMs ?? '-'} ms, return ${L.returnMs ?? '-'} ms (flyover ${L.flyoverMs ?? '-'}), PLAY ${L.playMs} ms | heap ${s.heapMB} MB, ${s.geometries} geo, ${s.textures} tex, ${s.programs} prog, ${s.objects} obj, ${s.dom} DOM, ${s.listeners} listeners, world ${s.world}, ${s.session}, ${s.url}`);
+    console.log(`loop ${loop}: open ${L.openMs ?? '-'} ms, return ${L.returnMs ?? '-'} ms (flyover ${L.flyoverMs ?? '-'}), PLAY ${L.playMs} ms | heap ${s.heapMB} MB, ${s.geometries} geo (${s.geoUploaded} uploaded), ${s.textures} tex (${s.texUploaded} uploaded), ${s.programs} prog, ${s.objects} obj, ${s.dom} DOM, ${s.listeners} listeners, world ${s.world}, ${s.session}, ${s.url}`);
     await shot(tag('home-end'));
     summary.loops.push(L);
   }
@@ -363,27 +388,24 @@ try {
   // programs, kit packs, V8 code), and the old same-world pair spanned them: CI401 read loop 2 -> 8
   // (five first visits between) as heap 26.4 -> 29.9 MB and textures 132 -> 153, while the
   // post-saturation loops sat flat (textures 153-156, heap +0.1 MB on the one repeat). A real
-  // per-loop leak still grows inside that clean interval. Geometries are the exception: they belong
-  // to the loaded world and are disposed when the next world loads (world/index.js disposeAll via
-  // core/worldLoader.js), so they are judged same-world, last against its previous visit, whenever
-  // that was. The heap may still creep by V8's compiled code (functions optimised as they run): a
-  // per-loop slope under HEAP_SLOPE_MB passes; textures within two, listeners flat, the DOM within twenty.
-  const HEAP_SLOPE_MB = 0.2;
-  const seenWorlds = new Set();
-  let saturation = null;
-  for (const l of summary.loops) {
-    if (!seenWorlds.has(l.sample.world)) { seenWorlds.add(l.sample.world); saturation = l; }
-  }
-  const lastLoop = summary.loops[summary.loops.length - 1];
-  const repeatCycles = saturation && lastLoop ? lastLoop.loop - saturation.loop : 0;
-  const priorSameWorld = lastLoop ? [...summary.loops].reverse().find((l) => l !== lastLoop && l.sample.world === lastLoop.sample.world) : null;
-  if (saturation && lastLoop && repeatCycles > 0 && priorSameWorld) {
+  // per-loop leak still grows inside that clean interval. Geometries are judged on the latest
+  // same-world pair inside it (lib/levelsOff.mjs), not the last loop against its previous visit
+  // whenever that was: renderer.info counts every uploaded geometry in the page, and a baseline
+  // before saturation spans first visits that legitimately upload encounter caches (soldier
+  // lod:team geometries, weapon templates) — run 50498193426 read drydock loop 6 (pre-saturation,
+  // under-uploaded: 186 geometries for 198 objects) against loop 10 (+12 across sandhaven's first
+  // visit) while the post-saturation repeats sat flat (sandhaven 198 -> 197). The heap may still
+  // creep by V8's compiled code (functions optimised as they run): a per-loop slope under
+  // HEAP_SLOPE_MB passes; textures within two, listeners flat, the DOM within twenty.
+  const { saturation, lastLoop, repeatCycles, slope, pair, ok: levelsOffOk } = evaluateLevelsOff(summary.loops);
+  if (saturation && lastLoop && repeatCycles > 0) {
     const sat = saturation.sample;
     const last = lastLoop.sample;
-    const prior = priorSameWorld.sample;
-    const slope = (last.heapMB - sat.heapMB) / repeatCycles;
-    check(`levels off from loop ${saturation.loop} (every world visited) to loop ${lastLoop.loop} over ${repeatCycles} repeat loop(s): heap ${sat.heapMB} -> ${last.heapMB} MB (${slope.toFixed(3)} MB a loop), geometries ${prior.geometries} -> ${last.geometries} (loop ${priorSameWorld.loop}, same world ${last.world}), textures ${sat.textures} -> ${last.textures}, listeners ${sat.listeners} -> ${last.listeners}, DOM ${sat.dom} -> ${last.dom}`,
-      slope < HEAP_SLOPE_MB && last.geometries <= prior.geometries + 2 && last.textures <= sat.textures + 2 && last.listeners <= sat.listeners && last.dom <= sat.dom + 20);
+    const geo = pair
+      ? `geometries ${pair.prior.sample.geometries} -> ${pair.next.sample.geometries} (loops ${pair.prior.loop} -> ${pair.next.loop}, same world ${pair.next.sample.world}, post-saturation)`
+      : 'geometries no post-saturation same-world pair';
+    check(`levels off from loop ${saturation.loop} (every world visited) to loop ${lastLoop.loop} over ${repeatCycles} repeat loop(s): heap ${sat.heapMB} -> ${last.heapMB} MB (${slope.toFixed(3)} MB a loop), ${geo}, textures ${sat.textures} -> ${last.textures}, listeners ${sat.listeners} -> ${last.listeners}, DOM ${sat.dom} -> ${last.dom}`,
+      levelsOffOk);
   } else {
     check(`levels off: no repeat cycle after every world was visited among ${summary.loops.length} loop${summary.loops.length === 1 ? '' : 's'}`, false, `worlds: ${summary.loops.map((l) => l.sample.world ?? '?').join(', ')}; last first visit at loop ${saturation?.loop ?? '?'}`);
   }

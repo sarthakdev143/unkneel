@@ -1,0 +1,80 @@
+// The training check's levels-off verdict (tools/training-check.mjs), pure over the per-loop samples
+// so the window logic is unit-testable without a browser. A loop is { loop, sample } with sample
+// { world, heapMB, geometries, textures, listeners, dom } taken settled at Home after the loop.
+//
+// Only repeat cycles count: the saturation loop is the last loop whose sample world is a first visit,
+// and every measurement spans it or a later loop (a53cae50). Geometries belong to a same-world pair
+// from that clean window: renderer.info counts GPU-uploaded geometries everywhere in the page, not
+// just the loaded world's — the world's own are disposed when the next world builds
+// (client/src/world/index.js disposeAll), but encounter caches that outlive a visit (soldier
+// lod:team geometries, client/src/models/character/soldierMesh.js; weapon templates,
+// client/src/models/weapons/index.js) and geometries uploaded only once drawn stay counted, so a
+// pre-saturation baseline read against a repeat (CI run 50498193426: drydock loop 6 -> 10, +12 across
+// sandhaven's first visit at loop 7) measures bounded warm-up, not a leak. The latest post-saturation
+// same-world pair spans no first visit; a per-build leak still grows inside it.
+
+export const HEAP_SLOPE_MB = 0.2;
+
+/**
+ * The saturation loop: the last loop whose sampled world had not been sampled before, or null when
+ * no loop carries a sample world.
+ * @param {Array<{loop: number, sample: {world: string|null}>}} loops
+ * @returns {object|null} the loop object
+ */
+export function saturationLoop(loops) {
+  const seen = new Set();
+  let saturation = null;
+  for (const l of loops) {
+    const world = l?.sample?.world;
+    if (world == null) continue;
+    if (!seen.has(world)) { seen.add(world); saturation = l; }
+  }
+  return saturation;
+}
+
+/**
+ * The latest same-world repeat whose earlier visit is at or after saturation ({ prior, next } loop
+ * objects), or null when no world repeats inside the clean window.
+ * @param {Array<{loop: number, sample: {world: string|null, geometries: number}>}} loops
+ * @param {object} saturation the saturation loop (from saturationLoop)
+ * @returns {{prior: object, next: object}|null}
+ */
+export function geometryPair(loops, saturation) {
+  if (!saturation) return null;
+  const lastByWorld = new Map();
+  let pair = null;
+  for (const l of loops) {
+    const world = l?.sample?.world;
+    if (world == null) continue;
+    const prior = lastByWorld.get(world);
+    if (prior && prior.loop >= saturation.loop) pair = { prior, next: l };
+    lastByWorld.set(world, l);
+  }
+  return pair;
+}
+
+/**
+ * The levels-off verdict over the samples so far: heap slope and textures/listeners/DOM from the
+ * saturation loop to the last loop, geometries on the latest post-saturation same-world pair.
+ * @param {Array<{loop: number, sample: object}>} loops
+ * @returns {{saturation: object|null, lastLoop: object|null, repeatCycles: number, slope: number|null, pair: {prior: object, next: object}|null, ok: boolean}}
+ */
+export function evaluateLevelsOff(loops) {
+  const saturation = saturationLoop(loops);
+  const lastLoop = loops.length ? loops[loops.length - 1] : null;
+  const repeatCycles = saturation && lastLoop ? lastLoop.loop - saturation.loop : 0;
+  const pair = geometryPair(loops, saturation);
+  const slope = saturation && lastLoop && repeatCycles > 0
+    ? (lastLoop.sample.heapMB - saturation.sample.heapMB) / repeatCycles
+    : null;
+  // Textures are judged on the GPU-uploaded global count (texUploaded, renderer.info), not the
+  // scene census (sample.textures is per-world, incomparable across the sat->last span).
+  const texOf = (s) => s?.texUploaded ?? s?.textures ?? 0;
+  const ok = !!(saturation && lastLoop && repeatCycles > 0 && pair && slope !== null &&
+    slope < HEAP_SLOPE_MB &&
+    pair.next.sample.geometries <= pair.prior.sample.geometries + 2 &&
+    texOf(lastLoop.sample) <= texOf(saturation.sample) + 2 &&
+    lastLoop.sample.listeners <= saturation.sample.listeners &&
+    lastLoop.sample.dom <= saturation.sample.dom + 20);
+  return { saturation, lastLoop, repeatCycles, slope, pair, ok };
+}
