@@ -63,6 +63,36 @@ const BY_ID = new Map(ACTIONS.map((a) => [a.action, a]));
 export const actionDef = (id) => BY_ID.get(id);
 
 /**
+ * The touch buttons: [action, the button's own name, its place in the touch layer]. `input/touchControls.js`
+ * builds its buttons from this table and the Controls list reads its words for each row's touch column
+ * (settingsModel.touchButton), so the two can never disagree. Fire has two buttons (one per hand).
+ */
+export const TOUCH_BUTTONS = Object.freeze([
+  ['fire', 'Fire (left hand)', 'fire-left'], ['fire', 'Fire', 'fire'],
+  ['ads', 'Aim down sights', 'ads'], ['jump', 'Jump', 'jump'], ['crouch', 'Crouch', 'crouch'], ['reload', 'Reload', 'reload'],
+  ['melee', 'Knife', 'melee'], ['tactical', 'Tactical', 'tactical'], ['lethal', 'Frag', 'lethal'],
+  ['leanLeft', 'Lean left', 'lean-left'], ['leanRight', 'Lean right', 'lean-right'], ['scoreboard', 'Scoreboard', 'scoreboard'], ['pause', 'Pause', 'pause'],
+  // Chat on touch (core/input press() already routes chat_all to INPUT_ACTION; the layer hides while chat is open).
+  ['chat_all', 'Chat', 'chat'],
+  // The contextual ping (same INPUT_ACTION routing): one slot left of chat in the top cluster.
+  ['ping', 'Ping', 'ping'],
+  // Loadout/Buy (same INPUT_ACTION routing): extends the top cluster one slot left of ping,
+  // so touch reaches the buy board in the buy phase without the pause menu.
+  ['loadout', 'Loadout', 'loadout'],
+  // The Graveyard Interact button is built by the lazy zombies HUD widget (hud/zombies.js),
+  // so neither it nor its glyph rides the first load.
+].map((b) => Object.freeze(b)));
+
+/**
+ * The weapon-slot hit areas: one invisible target per weapon card (primary, secondary, knife),
+ * laid over the card by touchControls' placeSlots(). Their actions are the keyboard's own
+ * weapon1/2/3, so a tap reaches input.setTouchButton -> press() -> setSlot exactly as Digit1/2/3 do.
+ */
+export const TOUCH_SLOTS = Object.freeze([
+  ['weapon1', 'Primary weapon'], ['weapon2', 'Secondary weapon'], ['weapon3', 'Knife'],
+].map((b) => Object.freeze(b)));
+
+/**
  * Defaults follow the PC shooter convention. Ctrl is deliberately not a
  * default: Ctrl+W closes the browser tab in the middle of a slide.
  */

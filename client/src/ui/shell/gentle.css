@@ -134,7 +134,7 @@
   overscroll-behavior: contain;
 }
 .sh-gentle__level--scroll::-webkit-scrollbar {
-  width: 3px;
+  width: 6px;
 }
 .sh-gentle__level--scroll::-webkit-scrollbar-track,
 .sh-gentle__level--scroll::-webkit-scrollbar-corner {
@@ -340,7 +340,7 @@
 
 
 /* ----------------------------------------- level 2: rows and their window -- */
-/* The rows stand in a window that fills the column down to the tip; it scrolls (no bar: a hairline
+/* The rows stand in a window that fills the column down to the tip; it scrolls (a thin bar, and the
    track at its right says where you are), and fades at an edge only while a row is cut there. */
 .sh-gentle__wrap {
   position: relative;
@@ -358,7 +358,7 @@
   overscroll-behavior: contain;
 }
 .sh-gentle__win::-webkit-scrollbar {
-  width: 3px;
+  width: 6px;
 }
 .sh-gentle__win::-webkit-scrollbar-track,
 .sh-gentle__win::-webkit-scrollbar-corner {
@@ -391,8 +391,8 @@
   top: 0;
   right: calc(-18 * var(--u));
   bottom: 0;
-  width: 1px;
-  background: rgba(236, 234, 230, 0.06);
+  width: 3px;
+  background: var(--bl-color-rule-strong);
   pointer-events: none;
 }
 .sh-gentle__track.is-hidden {
@@ -402,9 +402,9 @@
   position: absolute;
   left: 0;
   top: 0;
-  width: 1px;
+  width: 3px;
   height: 100%;
-  background: rgba(236, 234, 230, 0.36);
+  background: var(--bl-color-hairline);
   transform-origin: 0 0;
 }
 
@@ -942,8 +942,10 @@
 .sh-gentle__row--key::before {
   top: calc(9 * var(--u));
 }
-/* While a pad is present, its fixed button stands in quiet words before a row's keys. */
-.sh-gentle__pad {
+/* While a pad is present its fixed button, and while touch is enabled the touch button, stand in
+   quiet words before a row's keys. */
+.sh-gentle__pad,
+.sh-gentle__touch {
   display: none;
   min-width: calc(76 * var(--u));
   margin-right: calc(4 * var(--u));
@@ -958,7 +960,8 @@
   white-space: nowrap;
   color: var(--g-ink-3);
 }
-.sh-gentle__keylist.has-pad .sh-gentle__pad {
+.sh-gentle__keylist.has-pad .sh-gentle__pad,
+.sh-gentle__keylist.has-touch .sh-gentle__touch {
   display: inline;
 }
 /* Keys: notched hairline caps, no fill; each one is pressed to change it. */

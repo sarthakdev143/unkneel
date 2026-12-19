@@ -16,7 +16,7 @@ import { EV } from '../../../../shared/events.js';
 import { h, setText, setClass, focusEl } from './dom.js';
 import { requestSound } from './controls.js';
 import { createGentlePage, stepLine, linesOf, createWindow, createSelection, LINE, synthetic, padPresent, watchPads, pickOpts } from './gentle.js';
-import { CONTROL_GROUPS, HOLD_GROUP, controlRows, capsOf, conflictGroups, HOLD_ROWS, stepValue, cycleValue, rowNote, formatValue, padButton } from './settingsModel.js';
+import { CONTROL_GROUPS, HOLD_GROUP, controlRows, capsOf, conflictGroups, HOLD_ROWS, stepValue, cycleValue, rowNote, formatValue, padButton, touchButton } from './settingsModel.js';
 
 const HINT_REBIND = 'Click a key to change it, or + to add a second one.';
 const HINT_LISTEN = 'A key, a mouse button or the wheel. Esc cancels, Backspace clears.';
@@ -120,12 +120,14 @@ export function createKeyList(ctx, shell, page) {
   function rowView(row) {
     const label = h('span.sh-gentle__label', { text: row.label });
     const keys = h('span.sh-gentle__keys');
-    // The pad's fixed button, in quiet words before the keys, while a pad is present.
+    // The pad's fixed button, then the touch button, in quiet words before the keys (each while
+    // its device is there: a pad present, touch enabled).
     const pad = h('span.sh-gentle__pad');
+    const touch = h('span.sh-gentle__touch');
     const el = h('button.sh-gentle__row.sh-gentle__row--key', { type: 'button', [LINE]: '', data: { row: row.id, sound: 'click' }, 'aria-label': row.label }, [
-      h('span.sh-gentle__line', null, [label, h('span.sh-gentle__ctl', null, [pad, keys])]),
+      h('span.sh-gentle__line', null, [label, h('span.sh-gentle__ctl', null, [pad, touch, keys])]),
     ]);
-    const view = { el, keys, pad, row, cur: 0, caps: [], pointerCap: -1 };
+    const view = { el, keys, pad, touch, row, cur: 0, caps: [], pointerCap: -1 };
     el.__view = view;
     // The key under the pointer is remembered before the row takes the focus.
     el.addEventListener('pointerdown', (e) => {
@@ -142,6 +144,7 @@ export function createKeyList(ctx, shell, page) {
     const { row } = view;
     const isSel = selected === view;
     setText(view.pad, padShown ? padButton(row) : '');
+    setText(view.touch, touchShown ? touchButton(row) : '');
     if (row.fixed) {
       view.keys.replaceChildren(h('span.sh-gentle__key.sh-gentle__key--fixed', { text: row.fixed }));
       view.caps = [];
@@ -193,9 +196,13 @@ export function createKeyList(ctx, shell, page) {
 
   /** Whether the pad's buttons show beside the keys (a pad connected, or driving). */
   let padShown = false;
+  /** Whether the touch buttons show beside the keys (touch enabled, as Settings' device rows read it). */
+  let touchShown = false;
   function render() {
     padShown = padPresent(ctx);
     el.classList.toggle('has-pad', padShown);
+    touchShown = ctx.input?.isTouchEnabled?.() === true;
+    el.classList.toggle('has-touch', touchShown);
     const bindings = ctx.input?.getBindings?.() || [];
     data = { groups: controlRows(bindings), all: bindings };
     const none = bindings.length === 0;

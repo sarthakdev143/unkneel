@@ -1,22 +1,8 @@
 import { EV } from '../../../shared/events.js';
 import { h, svg } from '../ui/hud/util.js';
 import { joystickVector } from './math.js';
-
-const TOUCH_BUTTONS = [
-  ['fire', 'Fire (left hand)', 'fire-left'], ['fire', 'Fire', 'fire'],
-  ['ads', 'Aim down sights', 'ads'], ['jump', 'Jump', 'jump'], ['crouch', 'Crouch', 'crouch'], ['reload', 'Reload', 'reload'],
-  ['melee', 'Knife', 'melee'], ['tactical', 'Tactical', 'tactical'], ['lethal', 'Frag', 'lethal'],
-  ['leanLeft', 'Lean left', 'lean-left'], ['leanRight', 'Lean right', 'lean-right'], ['scoreboard', 'Scoreboard', 'scoreboard'], ['pause', 'Pause', 'pause'],
-  // Chat on touch (core/input press() already routes chat_all to INPUT_ACTION; the layer hides while chat is open).
-  ['chat_all', 'Chat', 'chat'],
-  // The contextual ping (same INPUT_ACTION routing): one slot left of chat in the top cluster.
-  ['ping', 'Ping', 'ping'],
-  // Loadout/Buy (same INPUT_ACTION routing): extends the top cluster one slot left of ping,
-  // so touch reaches the buy board in the buy phase without the pause menu.
-  ['loadout', 'Loadout', 'loadout'],
-  // The Graveyard Interact button is built by the lazy zombies HUD widget (hud/zombies.js),
-  // so neither it nor its glyph rides the first load.
-];
+// The buttons and the weapon slots: core/bindings.js, the one table the Controls list also reads.
+import { TOUCH_BUTTONS, TOUCH_SLOTS } from '../core/bindings.js';
 
 /**
  * One icon per action, drawn on a 24-unit grid (CONTRACT 7.8). Fire is a round and aim is the
@@ -82,14 +68,7 @@ export const TOUCH_GLYPHS = {
   ],
 };
 
-/**
- * The weapon-slot hit areas: one invisible target per weapon card (primary, secondary, knife),
- * laid over the card by placeSlots(). Their actions are the keyboard's own weapon1/2/3, so a tap
- * reaches input.setTouchButton -> press() -> setSlot exactly as the Digit1/2/3 keys do.
- */
-const SLOT_BUTTONS = [
-  ['weapon1', 'Primary weapon'], ['weapon2', 'Secondary weapon'], ['weapon3', 'Knife'],
-];
+
 
 /** A new <svg> drawing the icon of a touch action (the buttons, and the controls card's legend). */
 export function touchGlyph(action, parent = null) {
@@ -156,7 +135,7 @@ export function createTouchControls(hud) {
     addGlyph(button, action);
   }
   // The weapon-slot hit areas carry no glyph: the card under each one draws the weapon.
-  const slotButtons = SLOT_BUTTONS.map(([action, label]) => {
+  const slotButtons = TOUCH_SLOTS.map(([action, label]) => {
     const button = h('button', 'hud-touch__button hud-touch__button--weapon-slot', controls);
     button.type = 'button';
     button.setAttribute('aria-label', label);
@@ -201,8 +180,8 @@ export function createTouchControls(hud) {
   let fullscreenPending = false;
   let lastSize = 0;
   let lastOpacity = -1;
-  /** The last placed rect of each slot target (width, height, left, top), per SLOT_BUTTONS order. */
-  const slotPlaced = SLOT_BUTTONS.map(() => ({ w: -1, h: -1, l: -1, t: -1 }));
+  /** The last placed rect of each slot target (width, height, left, top), per TOUCH_SLOTS order. */
+  const slotPlaced = TOUCH_SLOTS.map(() => ({ w: -1, h: -1, l: -1, t: -1 }));
   const fullscreenDoc = ctx.dom.app?.ownerDocument || null;
 
   hud.on?.(EV.UI_PANEL_CHANGED, (p) => {

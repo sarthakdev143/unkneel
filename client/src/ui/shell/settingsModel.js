@@ -4,6 +4,7 @@
 // fold). Controls is one list: every key, grouped, Combat first (Reload is the third line), then
 // hold or toggle. Settings' own Controls category shows the same list.
 
+import { TOUCH_BUTTONS, TOUCH_SLOTS } from '../../core/bindings.js';
 import { HUD_SIZES } from '../../../../shared/hudSize.js';
 import { CROSSHAIR_STYLES, CROSSHAIR_COLORS } from '../../../../shared/crosshair.js';
 import { AIM_FEELS, AIM_FEEL_LABELS } from '../../../../shared/aimFeel.js';
@@ -438,6 +439,18 @@ const PAD_BUTTONS = Object.freeze({
 
 /** The pad button of a Controls row ('' for none). */
 export const padButton = (row) => PAD_BUTTONS[row.actions?.[0]?.action || row.id] || '';
+
+/**
+ * The touch button(s) of each action, from the one table touchControls builds its buttons from
+ * (core/bindings.js TOUCH_BUTTONS / TOUCH_SLOTS): Fire's two buttons join ("Fire (left hand) / Fire").
+ * Movement and look have no button (drag zones, not bindings), so they read ''.
+ */
+const touchLabels = new Map();
+for (const [action, label] of [...TOUCH_BUTTONS, ...TOUCH_SLOTS]) touchLabels.set(action, [...(touchLabels.get(action) || []), label]);
+const TOUCH_LABELS = Object.freeze(Object.fromEntries([...touchLabels].map(([a, ls]) => [a, ls.join(' / ')])));
+
+/** The touch button of a Controls row ('' for none). */
+export const touchButton = (row) => TOUCH_LABELS[row.actions?.[0]?.action || row.id] || '';
 
 /** The groups holding a key that triggers two actions: each carries a dot. */
 export function conflictGroups(groups) {

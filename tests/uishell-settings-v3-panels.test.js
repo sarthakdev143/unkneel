@@ -489,6 +489,39 @@ test('controls: one list, grouped, Combat first and Reload its third line; one c
   panel.dispose();
 });
 
+test('controls: while touch is enabled each row shows its touch button beside the keys (the pads column unchanged); without touch, no touch column', opts, async () => {
+  const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
+  const { TOUCH_BUTTONS, TOUCH_SLOTS } = await import('../client/src/core/bindings.js');
+  const { ctx } = controlsCtx(await bindingRows());
+  ctx.input.isTouchEnabled = () => true;
+  const panel = createControlsPanel(ctx, shell);
+  panel.show();
+  assert.ok(panel.el.querySelector('.sh-gentle__keylist.has-touch'), 'the list carries the touch column while touch is enabled');
+  const byAction = new Map();
+  for (const [action, label] of [...TOUCH_BUTTONS, ...TOUCH_SLOTS]) byAction.set(action, [...(byAction.get(action) || []), label]);
+  for (const [action, labels] of byAction) {
+    const row = panel.el.querySelector(`[data-row="${action}"]`);
+    assert.ok(row, `${action} has a row`);
+    assert.equal(row.querySelector('.sh-gentle__touch')?.textContent, labels.join(' / '), `${action} shows its touch button(s)`);
+  }
+  assert.equal(panel.el.querySelector('[data-row="fire"]').querySelector('.sh-gentle__touch').textContent, 'Fire (left hand) / Fire', 'both Fire buttons, in order');
+  assert.equal(panel.el.querySelector('[data-row="forward"]').querySelector('.sh-gentle__touch').textContent, '', 'movement is a drag zone, not a touch button: no touch words');
+  const reload = panel.el.querySelector('[data-row="reload"]');
+  assert.equal(reload.querySelector('.sh-gentle__touch').textContent, 'Reload');
+  assert.deepEqual(reload.querySelectorAll('.sh-gentle__key').map((k) => k.textContent), ['KeyR', '+'], 'the keys stand as before, after the touch words');
+  assert.equal(reload.querySelector('.sh-gentle__pad').textContent, '', 'no pad present: the pad column stays empty');
+  panel.hide();
+  panel.dispose();
+
+  const off = controlsCtx(await bindingRows());
+  const plain = createControlsPanel(off.ctx, shell);
+  plain.show();
+  assert.equal(plain.el.querySelector('.sh-gentle__keylist.has-touch'), null, 'touch off: no touch column');
+  assert.equal(plain.el.querySelector('[data-row="reload"]').querySelector('.sh-gentle__touch').textContent, '', 'and the touch words are empty');
+  plain.hide();
+  plain.dispose();
+});
+
 test('controls: a pad never binds a key: B cancels, the d-pad cancels and moves on; Esc cancels before the page closes', opts, async () => {
   const { createControlsPanel } = await import('../client/src/ui/shell/panelControls.js');
   const { ctx, bound } = controlsCtx(await bindingRows());
