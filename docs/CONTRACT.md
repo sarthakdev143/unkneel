@@ -4445,7 +4445,11 @@ saved, sign-in answers 503, and the game plays on. Every
 store call goes through one guard that logs a failing call site at most once a minute
 (`accounts: <site> failed (<error>)`); the outage's first failure additionally logs one error
 (`accounts: store failed (<error>); progress is not being saved`) and its recovery one info line, and
-`GET /healthz` answers `503 degraded` while the store is failing (7.3). Home says "Progress is not
+`GET /healthz` answers `503 degraded` while the store is failing (7.3). The outage's first failure
+also tells the player, once: every live socket gets one `error { code: 'NOT_ALLOWED', message:
+'Progress is not being saved right now.' }` (the client toasts it, 4.5/8), a socket that binds during
+the outage gets the same one notice at bind, a failure burst repeats neither, recovery sends the
+player nothing, and a later outage tells them again. Home says "Progress is not
 being saved right now." in the guest line's slot whenever the profile is degraded.
 
 **Funnel counters** (2026-11-22; `server/accounts/funnel.js`, migration 3). Anonymous daily numbers that tell the

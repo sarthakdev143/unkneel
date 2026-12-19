@@ -6,7 +6,9 @@
 //
 // Never blocks play: binding a socket is a few synchronous keyed SQLite
 // statements, no network and no await. Every store call goes through
-// guard(), which logs a failing call site at most once a minute.
+// guard(), which logs a failing call site at most once a minute, and whose
+// first failure of an outage tells every live socket once that progress is
+// not being saved (7.3).
 
 import { join } from 'node:path';
 import { randomInt } from 'node:crypto';
@@ -48,6 +50,8 @@ import { createFunnel, FUNNEL, portalMetric, fromPortal } from './funnel.js';
 const DAY_MS = 86400000;
 /** A failing call site is logged at most this often. */
 const LOG_EVERY_MS = 60000;
+/** What a player is told when the store starts failing (7.3): Home's degraded line, as a toast. */
+const SAVE_FAIL_MESSAGE = 'Progress is not being saved right now.';
 const NAME_MAX = 32;
 
 /** The lobby card of a human the store knows nothing about. */
@@ -110,6 +114,8 @@ export function createAccounts({
   /** site -> wall ms of its last log line */
   const loggedAt = new Map();
   let failing = false;
+  /** Sockets already told this outage that progress is not being saved (7.3): one notice a session, never per save. */
+  const saveWarned = new Set();
   let noStoreLogged = false;
   /** @type {Map<number, SlidingWindow>} profile id -> its account-write budget */
   const writeBudget = new Map();
@@ -133,6 +139,27 @@ export function createAccounts({
   const funnel = createFunnel({ store, wallNow, log });
 
   /**
+   * Tell one socket its progress is not being saved (7.3): the existing `error` message the client
+   * toasts (EV.NET_ERROR), once per socket per outage — never per failed save, and nothing on recovery.
+   * @param {any} conn
+   */
+  function warnSaveDown(conn) {
+    if (saveWarned.has(conn)) return;
+    saveWarned.add(conn);
+    try {
+      conn.sendMsg(S2C.ERROR, { code: ERR.NOT_ALLOWED, message: SAVE_FAIL_MESSAGE });
+    } catch (err) {
+      saveWarned.delete(conn);
+      logOnce('save notice', `accounts: save-failure notice failed for connection #${conn && conn.id} (${(err && err.message) || err})`);
+    }
+  }
+
+  /** The outage's first failure reaches every live socket once; a socket binding later is told at attach. */
+  function warnSaveDownClients() {
+    for (const c of [...conns]) warnSaveDown(c);
+  }
+
+  /**
    * Run one store call. On a throw: log the site (once a minute), remember
    * the store is failing, and return the fallback.
    * @template T @param {string} site @param {() => T} fn @param {T} fallback @returns {T}
@@ -143,6 +170,7 @@ export function createAccounts({
       const out = fn();
       if (failing) {
         failing = false;
+        saveWarned.clear();
         log.info('accounts: the store recovered; progress is being saved again');
       }
       return out;
@@ -152,6 +180,7 @@ export function createAccounts({
         // throttled warn a minute while players silently stop being saved for (7.3).
         failing = true;
         log.error(`accounts: store failed (${(err && err.message) || err}); progress is not being saved`, err);
+        warnSaveDownClients();
       }
       const now = wallNow();
       const last = loggedAt.get(site);
@@ -710,6 +739,9 @@ export function createAccounts({
 
     attach(conn) {
       conns.add(conn);
+      // A socket that binds into an ongoing outage (its own bind may have been the first failure):
+      // its one notice for this outage, here (7.3).
+      if (failing) warnSaveDown(conn);
     },
 
     /**
@@ -765,6 +797,7 @@ export function createAccounts({
 
     detach(conn) {
       conns.delete(conn);
+      saveWarned.delete(conn);
     },
 
     /** Live connections bound to a profile. @param {number} profileId */

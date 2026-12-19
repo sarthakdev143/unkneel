@@ -502,3 +502,52 @@ test('store failure is loud once per outage: one error when it starts failing, o
   t.accounts.bindHello(fakeConn());
   assert.equal(seen.error.length, 2, 'a second outage is loud again');
 });
+
+test('store failure tells the player once: one error notice a session per outage, none while healthy or on recovery (7.3)', async () => {
+  const real = await testAccounts();
+  let broken = false;
+  const store = new Proxy({}, {
+    get: (_t, p) => (...a) => {
+      if (broken) throw new Error('disk gone');
+      const f = real.store[p];
+      return typeof f === 'function' ? f.apply(real.store, a) : f;
+    },
+  });
+  const t = await testAccounts({ store });
+  const notices = (conn) => conn.frames.filter((f) => f.t === 'error');
+  const conn = fakeConn();
+  t.accounts.bindHello(conn);
+  assert.deepEqual(notices(conn), [], 'a healthy store says nothing');
+
+  broken = true;
+  t.accounts.ensureProfile(conn);
+  assert.deepEqual(notices(conn), [{ t: 'error', code: 'NOT_ALLOWED', message: 'Progress is not being saved right now.' }],
+    'the first failure after healthy tells the live socket once, in the toast-shaped error message');
+
+  // A burst of further failures (and operations) in the same outage: still one.
+  t.accounts.ensureProfile(conn);
+  t.accounts.profileView(conn.identity);
+  t.accounts.ensureProfile(conn);
+  assert.equal(notices(conn).length, 1, 'a failure burst does not repeat the notice');
+
+  // A socket that binds during the outage gets its one notice at bind, then silence.
+  const late = fakeConn();
+  t.accounts.bindHello(late);
+  assert.equal(notices(late).length, 1, 'a late joiner is told once too');
+  t.accounts.ensureProfile(late);
+  assert.equal(notices(late).length, 1);
+  assert.equal(notices(conn).length, 1, 'and the first socket is not told again');
+
+  // Recovery is silent for players: no "fixed" counterpart.
+  broken = false;
+  t.accounts.ensureProfile(conn);
+  assert.equal(t.accounts.degraded, false);
+  assert.equal(notices(conn).length, 1, 'recovery sends the player nothing');
+  assert.equal(notices(late).length, 1);
+
+  // A new outage after recovery tells them again: once per outage, not once ever.
+  broken = true;
+  t.accounts.profileView(conn.identity);
+  assert.equal(notices(conn).length, 2, 'a second outage tells the session again');
+  assert.equal(notices(late).length, 2, 'the transition reaches every live socket, the late joiner included');
+});
