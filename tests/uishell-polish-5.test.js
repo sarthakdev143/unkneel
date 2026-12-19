@@ -2,9 +2,12 @@
 // looked cheap at first glance. The top-centre HUD stands on no soft ovals; Training's target names
 // are small and calm; the Debrief's art keeps its heads clear of the Match report. Home's flyover is
 // in tests/uishell-living-plate, Drydock's West Gate spawn in tests/map-spawn-facing.
+import { canStubCss } from './support/cssStub.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createEventBus } from '../shared/events.js';
+import { installDom } from './support/v3dom.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -284,16 +287,59 @@ test('Debrief: beside the column the art stands below the Match report, and in a
       }
     }
   }
-  // The screen measures the band: from the last button's foot to the report's top, again whenever the
-  // column changes size (a line coming or going, the window), never every frame.
-  // Kept as source pins (no DOM harness in this file; the band is a closure in createPostmatch and
-  // tests/support/v3dom.js stubs ResizeObserver undefined, which this file does not install).
-  const js = read('client/src/ui/shell/screenPostmatch.js');
-  assert.match(js, /new ResizeObserver\(\w+\)\.observe\(col\)/);
-  assert.match(js, /setProperty\('--sh-post-band-top'/);
-  assert.match(js, /setProperty\('--sh-post-band'/);
+  // The screen measuring that band whenever the column changes size is driven in the next test.
   // An upright phone keeps the plate as it was.
   assert.match(strip(css), /\.sh-post__plateimg \{\s*position: absolute;\s*inset: -3%;/);
+});
+
+test('Debrief band: the screen re-measures the band between the last button and the Match report whenever the column resizes, and never before', async (t) => {
+  if (!canStubCss) { t.skip('node:module registerHooks is not available in this Node version'); return; }
+  // v3dom stubs ResizeObserver undefined; this test installs its own, so the screen's band closure is
+  // driven exactly as a browser drives it: a resize of the column it observes.
+  const dom = installDom();
+  const measured = [];
+  globalThis.ResizeObserver = class {
+    constructor(band) { this.band = band; measured.push(this); }
+    observe(el) { this.el = el; }
+    disconnect() {}
+  };
+  try {
+    const { createPostmatchScreen } = await import('../client/src/ui/shell/screenPostmatch.js');
+    const ctx = {
+      events: createEventBus(),
+      settings: { get: () => 'Vik' },
+      params: {},
+      input: { getBindings: () => [] },
+      game: { getResult: () => null, getLocalId: () => 1, getRoom: () => null, getProgress: () => null, getProfile: () => null, getAccountConfig: () => null, getPlayerName: () => 'Vik' },
+      portal: null,
+    };
+    const screen = createPostmatchScreen(ctx, { sound() {}, openPanel() {} });
+    try {
+      assert.equal(measured.length, 1, 'the column is watched for a resize');
+      assert.equal(measured[0].el, screen.el.querySelector('.sh-post__col'), 'the Debrief column is the element measured');
+      const bandTop = () => screen.el.style.getPropertyValue('--sh-post-band-top');
+      const band = () => screen.el.style.getPropertyValue('--sh-post-band');
+      assert.deepEqual([bandTop(), band()], ['', ''], 'nothing is measured until the column moves');
+      const rect = (patch) => () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, ...patch });
+      // The screen stands 10 px down its scroll top; its last button ends at 302 px, the report at 452 px.
+      screen.el.getBoundingClientRect = rect({ top: 10 });
+      screen.el.querySelector('.sh-post__leave').getBoundingClientRect = rect({ bottom: 302 });
+      const report = screen.el.querySelector('.sh-post__report');
+      report.getBoundingClientRect = rect({ top: 452 });
+      measured[0].band();
+      assert.equal(bandTop(), '292px', 'the band starts at the last button\'s foot');
+      assert.equal(band(), '150px', 'the band runs from there to the Match report\'s top');
+      // The column changes size again (a line coming or going): the band is re-measured, clamped at none.
+      report.getBoundingClientRect = rect({ top: 200 });
+      measured[0].band();
+      assert.equal(band(), '0px', 'a report squeezed up to the buttons leaves no band, never a negative one');
+      assert.equal(bandTop(), '292px', 'the buttons have not moved');
+    } finally {
+      screen.dispose();
+    }
+  } finally {
+    dom.restore();
+  }
 });
 
 test('HUD top centre: a team label with no text yet (before the first score update) draws no chip', () => {
