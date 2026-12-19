@@ -158,9 +158,12 @@ function frameClock(C) {
   else document.addEventListener('DOMContentLoaded', start);
 }
 
-/** In the page: the event log and the aim-driver. */
-function instrument() {
-  const L = (window.__rc = { events: [], buttons: 0, slot: 0, phase: 'setup', aim: null, onTarget: false });
+/** In the page: the event log and the aim-driver. `opts.steady` (software WebGL): hold the trigger
+ * while settled instead of the 120 ms wall-clock toggle, which at seconds per frame is a coin flip
+ * per rendered frame; the owner (GPU) run keeps the burst toggle. */
+function instrument(opts) {
+  const steady = !!(opts && opts.steady);
+  const L = (window.__rc = { events: [], buttons: 0, slot: 0, phase: 'setup', aim: null, onTarget: false, ads: 0 });
   const ctx = window.__unkneel.ctx;
   const ev = (name, fn) => ctx.events.on(name, (p) => L.events.push({ t: Date.now(), phase: L.phase, name, ...fn(p) }));
   ev('combat:kill', (p) => ({ killer: p.killerId, victim: p.victimId, medals: p.medals, streak: p.streak, rel: p.killerRelation }));
@@ -172,6 +175,7 @@ function instrument() {
     let dy = 0;
     const aim = L.aim;
     const view = ctx.game.getLocalView();
+    L.ads = view ? view.adsProgress || 0 : 0;
     L.onTarget = false;
     if (aim && view && view.active) {
       const t = ctx.game.getRemotePlayer(aim.id);
@@ -190,7 +194,7 @@ function instrument() {
         L.onTarget = Math.abs(ey) < 0.01 && Math.abs(ep) < 0.01;
       }
     }
-    const fire = L.aim && L.aim.fire && L.onTarget ? (Math.floor(performance.now() / 120) % 2 === 0 ? window.BUTTON_FIRE : 0) : 0;
+    const fire = L.aim && L.aim.fire && L.onTarget ? (steady || Math.floor(performance.now() / 120) % 2 === 0 ? window.BUTTON_FIRE : 0) : 0;
     const ads = L.aim && L.aim.ads ? window.BUTTON_ADS : 0;
     return { buttons: L.buttons | fire | ads, dx, dy, slot: L.slot };
   });
@@ -217,7 +221,7 @@ try {
   await call(BOOT_MS, 'waiting for the page to go live', () => page.waitForFunction(() => window.__unkneel?.ctx?.app?.getState?.() === 'live', null, { timeout: waitMs(180000), polling: 250 }));
   await call(SLOW_MS, 'waiting for the local player to spawn', () => page.waitForFunction(() => window.__unkneel.ctx.game.getLocalView().alive, null, { timeout: waitMs(30000), polling: 100 }));
   await call(STEP_MS, 'installing the button constants', () => page.evaluate(`window.BUTTON_FIRE = ${BUTTON.FIRE}; window.BUTTON_ADS = ${BUTTON.ADS};`));
-  await call(STEP_MS, 'installing the aim-driver', () => page.evaluate(instrument));
+  await call(STEP_MS, 'installing the aim-driver', () => page.evaluate(instrument, { steady: SOFTWARE }));
   // a gesture: the audio unlocks on it (kept in --ci too, muted or not: the page is driven the same way)
   await call(STEP_MS, 'the opening gesture', async () => {
     await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
@@ -287,7 +291,15 @@ try {
     b.player.state.health = 40;
     b.player.state.spawnProt = 0;
     await setAim({ id: b.player.id, h: 1.64, fire: false, ads: true });
-    await sleep(330);
+    // Fire only on settled evidence, not after a wall-clock dwell: ADS fills over sim ticks (at most
+    // 5 per rendered frame) and the aim converges per frame, so at seconds per frame a 330 ms sleep
+    // elapses before the next frame runs and the shot leaves at hip spread from an unconverged aim
+    // (CI 50487587242: the one-shot attempts missed/body-hit; the settled second shots killed).
+    // Interval polling, not rAF (rAF starves with the frames). Unsettled within the bound: this
+    // attempt fails (false) and the phase verdicts still gate. No assertion or kill window changes.
+    const settled = await call(STEP_MS, 'waiting for aim and ADS to settle', () =>
+      page.waitForFunction(() => { const L = window.__rc; return !!L && L.onTarget && L.ads >= 0.99; }, null, { timeout: waitMs(6000), polling: 250 }).then(() => true, () => false));
+    if (!settled) { await setAim(null); return false; }
     await setAim({ id: b.player.id, h: 1.64, fire: true, ads: true });
     await waitFor(() => !b.player.state.alive, ms, 10);
     await setAim(null);
