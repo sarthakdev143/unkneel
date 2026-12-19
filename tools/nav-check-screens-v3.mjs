@@ -371,17 +371,27 @@ if (isMain) {
           // The board's classes flip on the next HUD frame (scoreboard.js update), and a software
           // frame spans seconds: the old raw 300 ms dwell read the pre-hold state
           // (hidden,visible,visible). Wait for the settled tuple itself (still dead), capped at
-          // the respawn still ahead on the server clock so the wait cannot outlive the death.
+          // the respawn still ahead on the server clock; the asserted read carries stillDead from
+          // the same atomic evaluate, so a respawn landing after the wait cannot pass on the
+          // post-respawn DOM (which shows the same tuple). No death info / already expired at
+          // the sample: no budget to spend (1 ms), and stillDead names the failure.
           const steppedBack = () => document.querySelector('.hud-death')?.classList.contains('is-on') && ['.hud-board', '.hud-death', '.hud-death__loadout'].map((s) => getComputedStyle(document.querySelector(s)).visibility).join(',') === 'visible,hidden,hidden';
           const deadLeft = await pm.evaluate(() => {
             const g = window.__unkneel.ctx.game;
             const info = g.getDeathInfo?.();
             return info ? info.respawnAt - g.getServerTime() : null;
           }).catch(() => null);
-          const budget = Number.isFinite(deadLeft) ? Math.max(1, Math.min(waitMs(8000), deadLeft)) : waitMs(8000);
+          const budget = Number.isFinite(deadLeft) && deadLeft > 0 ? Math.min(waitMs(8000), deadLeft) : 1;
           await pm.waitForFunction(steppedBack, null, { timeout: budget, polling: 100 }).catch(() => {});
-          const held = await pm.evaluate(() => ['.hud-board', '.hud-death', '.hud-death__loadout'].map((s) => getComputedStyle(document.querySelector(s)).visibility));
-          check('Board held while dead: the board shows, the death card and its button step back', held.join(',') === 'visible,hidden,hidden', held.join(','));
+          const held = await pm.evaluate(() => {
+            const g = window.__unkneel.ctx.game;
+            const info = g.getDeathInfo?.();
+            return {
+              tuple: ['.hud-board', '.hud-death', '.hud-death__loadout'].map((s) => getComputedStyle(document.querySelector(s)).visibility).join(','),
+              stillDead: document.querySelector('.hud-death')?.classList.contains('is-on') === true && !!info && info.respawnAt > g.getServerTime(),
+            };
+          });
+          check('Board held while dead: the board shows, the death card and its button step back', held.tuple === 'visible,hidden,hidden' && held.stillDead === true, `${held.tuple}, stillDead=${held.stillDead}`);
           await board(false);
           await sleep(300);
           // The killcam plays over the death (the card steps aside with the rest of the HUD while
