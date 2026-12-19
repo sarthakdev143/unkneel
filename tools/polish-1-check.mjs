@@ -171,10 +171,12 @@ function humanOf(code) {
 /**
  * Waits (bounded, never throws) for the server to count a move: its idle clock leaves `from`. A hold
  * measured in wall-clock can fall between software frames, so the hold is kept until the clock moves.
+ * The bound is an absolute wall-clock deadline (the idle budget the move must beat), not a duration:
+ * a `--slow`-scaled duration can expire between the frames that carry the key and the cmd, ending
+ * the hold before the server ever sees the move; the budget cannot — it is the kick's own clock.
  */
-async function movedSince(code, from, timeout) {
-  const end = Date.now() + waitMs(timeout);
-  while (Date.now() < end) {
+async function movedSince(code, from, deadlineMs) {
+  while (Date.now() < deadlineMs) {
     if (humanOf(code).lastInputChangeAt !== from) return true;
     await sleep(100);
   }
@@ -356,7 +358,15 @@ try {
     // (the warning stays said: it is lifted only by a move), so the kick never lands mid-step.
     // keepWarned: the client warning is still up, so the server must still know it warned — clearing
     // idleWarned here suppresses the `ms: 0` lift on the move (gated on it in matchPlayers).
+    const windAt = Date.now();
     windIdle(code, 60000, true);
+    // Both waits below are bounded by this wind's own 60 s idle budget (wall clock, as the countdown
+    // deadline above; the in-process server's sim time runs with it): the move must be counted by
+    // +40 s and the lift painted by +55 s, well clear of the kick at +60 s. Absolute deadlines, not
+    // `--slow` durations: a software frame spans seconds (this run's banners landed 4.9–7.5 s after
+    // their 2 s bound), so a fixed 5 s×3 hold can end between the key's frame and the cmd's frame.
+    const moveDeadline = windAt + 40000;
+    const clearDeadline = windAt + 55000;
     await B.evaluate(() => window.__unkneel.ctx.shell.closeAll());
     await sleep(300);
     // Unlocked, the keys drive nothing: the click that takes the pointer back, then a step. Chrome
@@ -385,17 +395,20 @@ try {
     };
     if (locked) {
       await B.keyboard.down('KeyW');
-      await movedSince(code, from, 5000);
+      await movedSince(code, from, moveDeadline);
       noteCounted();
       await B.keyboard.up('KeyW');
     } else {
       await B.evaluate(() => window.__unkneel.ctx.input.setOverride(() => ({ buttons: 1, dx: 0, dy: 0, slot: 0 })));
-      await movedSince(code, from, 5000);
+      await movedSince(code, from, moveDeadline);
       noteCounted();
       await B.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     }
     console.log(`      (the step: ${locked ? 'W with the pointer locked' : 'the input override, no lock granted'})`);
-    await B.waitForFunction(() => !document.querySelector('.sh-idle.is-on'), null, { timeout: waitMs(3000) }).catch(() => {});
+    // The lift is sent the tick the server counts the move; its paint waits on the client's frame
+    // loop, so the wait runs to the budget's clear deadline (interval polling, not rAF, so the
+    // detection itself adds no frame of latency).
+    await B.waitForFunction(() => !document.querySelector('.sh-idle.is-on'), null, { timeout: Math.max(1000, clearDeadline - Date.now()), polling: 100 }).catch(() => {});
     check('moving clears the warning', !(await visible(B, '.sh-idle.is-on')));
     check('and the server counts the move', serverCounted, `${Math.round(idleAtMove)} ms idle at the move`);
     // Idle again, on the Pause this time: the warning, then the removal with its reason.
