@@ -368,7 +368,18 @@ if (isMain) {
           // steps back with the rest of the HUD; the chat stands over its scrim.
           const board = (down) => pm.evaluate((d) => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: d }), down);
           await board(true);
-          await sleep(300);
+          // The board's classes flip on the next HUD frame (scoreboard.js update), and a software
+          // frame spans seconds: the old raw 300 ms dwell read the pre-hold state
+          // (hidden,visible,visible). Wait for the settled tuple itself (still dead), capped at
+          // the respawn still ahead on the server clock so the wait cannot outlive the death.
+          const steppedBack = () => document.querySelector('.hud-death')?.classList.contains('is-on') && ['.hud-board', '.hud-death', '.hud-death__loadout'].map((s) => getComputedStyle(document.querySelector(s)).visibility).join(',') === 'visible,hidden,hidden';
+          const deadLeft = await pm.evaluate(() => {
+            const g = window.__unkneel.ctx.game;
+            const info = g.getDeathInfo?.();
+            return info ? info.respawnAt - g.getServerTime() : null;
+          }).catch(() => null);
+          const budget = Number.isFinite(deadLeft) ? Math.max(1, Math.min(waitMs(8000), deadLeft)) : waitMs(8000);
+          await pm.waitForFunction(steppedBack, null, { timeout: budget, polling: 100 }).catch(() => {});
           const held = await pm.evaluate(() => ['.hud-board', '.hud-death', '.hud-death__loadout'].map((s) => getComputedStyle(document.querySelector(s)).visibility));
           check('Board held while dead: the board shows, the death card and its button step back', held.join(',') === 'visible,hidden,hidden', held.join(','));
           await board(false);
