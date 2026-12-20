@@ -941,8 +941,12 @@ export function equipmentIndex(id) {
 /**
  * The knife: the quick melee (V, from any weapon; the top-level numbers) and
  * weapon 3 (PlayerState.slot KNIFE_SLOT), whose fire is `slash` (repeated
- * while held) and whose ADS button is `stab`. The stab is tuned against V
- * (ruling R9): as lethal, slower to land and narrower, but the longer reach.
+ * while held) and whose ADS button is `stab`. The quick melee is the fast
+ * two-hit poke available from any state; the one-hit kill is the knife's own
+ * — the stab, and any back-stab (backstabDamage) — so the slot keeps a
+ * reason to be carried (CRITIQUE 8.2, 2026-12-21, re-tuning ruling R9's
+ * "as lethal": the stab is now the more lethal answer, slower to land and
+ * narrower, with the longer reach).
  * @type {MeleeDef}
  */
 export const MELEE = deepFreeze({
@@ -951,7 +955,9 @@ export const MELEE = deepFreeze({
   desc: 'Silent, instant, and only two metres long.',
   reach: 2.0,
   halfAngle: 28 * D,
-  damage: 150,
+  // Two hits kill, as the slash does (CRITIQUE 8.2): the quick melee was the
+  // strictly-better melee while it one-hit-killed from any state.
+  damage: 55,
   cooldown: 0.9,
   swingTime: 0.55,
   strikeDelay: 0.14,
@@ -963,9 +969,12 @@ export const MELEE = deepFreeze({
   speedMult: 1.08,
   // Any knife hit from behind kills (ballistics.js isBackstab / meleeDamage): the way from the
   // attacker to the victim is within 60 degrees of the victim's own facing (cos 60 = 0.5), with the
-  // two at least backstabMinDist apart (overlapping bodies have no back to come from).
+  // two at least backstabMinDist apart (overlapping bodies have no back to come from). The blade
+  // meets the back, so the hit deals backstabDamage whatever the attack's own number: the one-hit
+  // kill stays the knife's own even though the quick melee's frontal damage is a poke (CRITIQUE 8.2).
   backstabCos: 0.5,
   backstabMinDist: 0.2,
+  backstabDamage: 150,
   // Every cone is widened toward the body by atan(r / d) (ballistics.js meleeTarget: r the torso's
   // radius, over the head the head's), so a crosshair on a shoulder at point-blank range lands;
   // never past this.

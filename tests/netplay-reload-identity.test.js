@@ -105,6 +105,10 @@
 // 2026-12-19 (botsJoining + SAVE_DOWN, PROTOCOL 45): `buildId` and `protocol` only again (roomState's
 // botsJoining field at 45; ERR.SAVE_DOWN in BUILD_ID); rewritten with RELOAD_GOLDEN=write, every stream
 // hash, the ammo and the events came out as before (leaf-diff: buildId and protocol alone).
+// 2026-12-21 (CRITIQUE 8.2, the quick melee re-tune): `buildId` only again — the quick melee's
+// damage (150 -> 55) and MELEE.backstabDamage are in BUILD_ID, and the reload run never swings;
+// rewritten with RELOAD_GOLDEN=write, every stream hash, the ammo and the events came out as before
+// (leaf-diff: buildId alone).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

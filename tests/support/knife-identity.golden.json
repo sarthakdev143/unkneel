@@ -1,13 +1,13 @@
 {
  "main": "2120635",
- "buildId": "1.0.0+48105c1e",
+ "buildId": "1.0.0+19d46fd4",
  "melee": {
   "id": "knife",
   "name": "Combat Knife",
   "desc": "Silent, instant, and only two metres long.",
   "reach": 2,
   "halfAngle": 0.4886921905584123,
-  "damage": 150,
+  "damage": 55,
   "cooldown": 0.9,
   "swingTime": 0.55,
   "strikeDelay": 0.14,
@@ -17,6 +17,7 @@
   "speedMult": 1.08,
   "backstabCos": 0.5,
   "backstabMinDist": 0.2,
+  "backstabDamage": 150,
   "coneMax": 1.0471975511965976,
   "slash": {
    "damage": 55,

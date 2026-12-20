@@ -562,6 +562,7 @@ knife), `createInputCmd`, `copyInputCmd`, `createSimOut`, `resetSimOut`),
  * @property {number} speedMult    movement speed factor while the knife is out (a gun's `mobility`)
  * @property {number} backstabCos  any knife hit is a back-stab (lethal) when the horizontal way from attacker to victim and the victim's facing have at least this dot (isBackstab)
  * @property {number} backstabMinDist  ... and the two are at least this far apart horizontally (metres)
+ * @property {number} backstabDamage   a back-stab deals at least this much whatever the attack's own number (meleeDamage): the one-hit kill is the knife's own, not the quick melee's (CRITIQUE 8.2)
  * @property {number} coneMax      the widest any attack's cone gets once widened toward the body by atan(body radius / distance): the torso's, over the head the head's (rad; meleeTarget)
  * @property {MeleeAttackDef} slash  fire with the knife out (repeated while held)
  * @property {MeleeAttackDef} stab   ADS with the knife out
@@ -3766,11 +3767,12 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
 - **Melee** (`meleeStrike`): the attack is the one in `state.meleeKind`, set when the swing
   started (`MELEE_KIND.QUICK` = V from any slot, `SLASH` = fire with the knife out, repeated while
   held, `STAB` = ADS with the knife out), and `p = meleeParams(meleeKind)` gives its numbers (13.3;
-  the stab tuned against V, ruling R9: as lethal, slower to land and narrower, the longer reach):
+  the quick melee is the fast two-hit poke from any state, the one-hit kill is the knife's own —
+  the stab, and any back-stab: CRITIQUE 8.2, 2026-12-21, re-tuning ruling R9's "as lethal"):
 
   | kind | damage | reach (m, eye to the axis point) | half-angle | strike delay (s) |
   |---|---|---|---|---|
-  | `QUICK` | 150 | 2.0 | 28° | 0.14 |
+  | `QUICK` | 55 (two hits kill) | 2.0 | 28° | 0.14 |
   | `SLASH` | 55 (two hits kill) | 2.0 | 32° | 0.2 |
   | `STAB` | 150 | 2.4 | 20° | 0.24 |
 
@@ -3815,7 +3817,8 @@ Budget: `Match.step` ≤ 2 ms for 12 players (bots included) on a mid-range CPU.
     (0.2 m) apart horizontally. So the blade really meets the victim's back: where the attacker
     looks plays no part, overlapping bodies have no back, and pitch plays no part.
   - **Damage** `= meleeDamage(meleeKind, ax, az, vx, vz, victimYaw)`: `p.damage`, or for a
-    back-stab `max(p.damage, MELEE.damage)` = 150, so every knife hit from behind kills.
+    back-stab `max(p.damage, MELEE.backstabDamage)` = 150, so every knife hit from behind kills
+    whatever the attack's own frontal number (the quick melee is a two-hit poke, CRITIQUE 8.2).
   - Otherwise a world ray (`RAY.BULLET`) of `p.reach` decides `HIT_KIND.WORLD`, with the
     `surface` index of what it hit (the sound, 9.11), or `NONE`, whose point is `eye + dir · p.reach`.
   - Events: **`melee` first** (`kind` = `meleeKind`; `surface` -1 for a player or a miss;
@@ -9781,25 +9784,27 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 
 | id | name | reach | halfAngle | damage | cooldown | swingTime | strikeDelay | loudness |
 |---|---|---|---|---|---|---|---|---|
-| knife | Combat Knife | 2 | 28° | 150 | 0.9 | 0.55 | 0.14 | 6 |
+| knife | Combat Knife | 2 | 28° | 55 | 0.9 | 0.55 | 0.14 | 6 |
 
-The top-level numbers are the quick melee (V, `MELEE_KIND.QUICK`). As weapon 3 (`KNIFE_SLOT`) the
-knife draws in `drawTime` 0.3 s, holsters in `holsterTime` 0.15 s, moves at `speedMult` 1.08, and
-attacks with `meleeParams(kind)` (the stab tuned against the quick melee, ruling R9):
+The top-level numbers are the quick melee (V, `MELEE_KIND.QUICK`): a fast two-hit poke from any
+state, not the one-hit kill (CRITIQUE 8.2, 2026-12-21 — the one-hit kill is the knife's own). As
+weapon 3 (`KNIFE_SLOT`) the knife draws in `drawTime` 0.3 s, holsters in `holsterTime` 0.15 s,
+moves at `speedMult` 1.08, and attacks with `meleeParams(kind)`:
 
 | kind | button | damage | reach | halfAngle | cooldown | swingTime | strikeDelay |
 |---|---|---|---|---|---|---|---|
 | `SLASH` (`MELEE.slash`) | fire (held: repeats, one per cooldown) | 55 (two hits kill) | 2 | 32° | 0.6 | 0.48 | 0.2 |
 | `STAB` (`MELEE.stab`) | ADS (press only) | 150 | 2.4 | 20° | 0.95 | 0.68 | 0.24 |
 
-The stab against V: as lethal, slower to land (0.24 s against 0.14) and narrower (20° against 28°),
-but it reaches 2.4 m (V 2.0). Its `swingTime` leaves 0.44 s from contact back to the hold, the
-0.43 s of its starting values (0.32 / 0.75): the wind-up is what got shorter.
+The stab against V: the more lethal answer — one hit kills where V's poke takes two — slower to land
+(0.24 s against 0.14) and narrower (20° against 28°), but it reaches 2.4 m (V 2.0). Its `swingTime`
+leaves 0.44 s from contact back to the hold, the 0.43 s of its starting values (0.32 / 0.75): the
+wind-up is what got shorter.
 
 `backstabCos` 0.5 and `backstabMinDist` 0.2: any knife hit (quick, slash or stab) that comes from
 behind, i.e. the way from the attacker to the victim is within 60° of the victim's own facing and the
-two are at least 0.2 m apart, deals `MELEE.damage` 150 and kills (`isBackstab`, `meleeDamage`;
-resolved by the server and by offline mode, 6.4). `coneMax` 60°: every cone is widened toward the
+two are at least 0.2 m apart, deals `MELEE.backstabDamage` 150 and kills whatever the attack's own
+frontal number (`isBackstab`, `meleeDamage`; resolved by the server and by offline mode, 6.4). `coneMax` 60°: every cone is widened toward the
 body by `atan(r / d)`, `r` the torso's radius or, over the head, the head's (`meleeTarget`, 6.4), never past it.
 
 **Kill causes** (`CAUSE_IDS`, wire index = row)

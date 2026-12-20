@@ -256,7 +256,7 @@ test('offline: the crosshair finds no enemy behind a wall or inside a smoke clou
   assert.equal(game.getCrosshairTarget()?.id, enemy.id, 'the cloud gone: a target again');
 });
 
-test('offline: wounds regenerate; the knife kills in one strike', async () => {
+test('offline: wounds regenerate; two quick strikes kill (the quick melee is a two-hit poke, CRITIQUE 8.2)', async () => {
   const o = await offline();
   const { game, h } = o;
   const enemy = game.getRemotePlayers()[0];
@@ -269,6 +269,12 @@ test('offline: wounds regenerate; the knife kills in one strike', async () => {
   o.run(Math.round(REGEN_DELAY * 60) + 90);
   assert.equal(enemy.health, 100, 'health regenerates after REGEN_DELAY');
   o.face(enemy, 1.2);
+  // One quick strike wounds (55 of 100); the swing's cooldown runs out; the second kills.
+  o.run(1, BUTTON.MELEE);
+  o.run(20);
+  assert.equal(enemy.alive, true, 'one quick strike does not kill');
+  assert.equal(enemy.health, 45);
+  o.run(60);
   o.run(1, BUTTON.MELEE);
   o.run(20);
   const melee = h.last(EV.MELEE);

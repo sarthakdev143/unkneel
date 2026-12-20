@@ -433,11 +433,11 @@ test("back-stab: the way from attacker to victim within 60 degrees of the victim
 test('melee damage: the attack kind decides it, except from behind, where every knife hit kills', () => {
   const [vx, vz] = placed(0, 0, 0.4, 1.2);
   const hits = (victimYaw, x = vx, z = vz) => KINDS.map((k) => meleeDamage(k, 0, 0, x, z, victimYaw));
-  assert.deepEqual(hits(0.4 + Math.PI), [150, 55, 150], 'from the front');
-  assert.deepEqual(hits(0.4 + 90 * DEG), [150, 55, 150], 'from the side');
+  assert.deepEqual(hits(0.4 + Math.PI), [55, 55, 150], 'from the front');
+  assert.deepEqual(hits(0.4 + 90 * DEG), [55, 55, 150], 'from the side');
   assert.deepEqual(hits(0.4 + 50 * DEG), [150, 150, 150], 'from behind');
   const [ox, oz] = placed(0, 0, 0.4, 0.1);
-  assert.deepEqual(hits(0.4, ox, oz), [150, 55, 150], 'overlapping: no back-stab');
+  assert.deepEqual(hits(0.4, ox, oz), [55, 55, 150], 'overlapping: no back-stab');
   for (const k of Object.values(MELEE_KIND)) {
     assert.equal(meleeDamage(k, 0, 0, vx, vz, 0.4 + Math.PI), meleeParams(k).damage);
     assert.ok(meleeDamage(k, 0, 0, vx, vz, 0.4) >= HEALTH_MAX, `kind ${k} from behind is lethal`);

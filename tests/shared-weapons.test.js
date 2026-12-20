@@ -320,7 +320,11 @@ test('equipment, melee and kill causes', () => {
   assert.equal(EQUIPMENT.smoke.duration, 14);
   assert.equal(MELEE.reach, 2.0);
   assert.equal(MELEE.cooldown, 0.9);
-  assert.ok(MELEE.damage >= HEALTH_MAX && MELEE.strikeDelay < MELEE.swingTime && MELEE.swingTime < MELEE.cooldown);
+  // The quick melee is a fast two-hit poke, not the one-hit kill (CRITIQUE 8.2): the lethal melee
+  // is the knife's own — the stab, and any back-stab (backstabDamage).
+  assert.ok(MELEE.damage < HEALTH_MAX && MELEE.damage * 2 >= HEALTH_MAX, 'two quick melee hits kill, one does not');
+  assert.ok(MELEE.stab.damage >= HEALTH_MAX && MELEE.backstabDamage >= HEALTH_MAX, 'the stab and any back-stab still kill in one hit');
+  assert.ok(MELEE.strikeDelay < MELEE.swingTime && MELEE.swingTime < MELEE.cooldown);
   assert.deepEqual(CAUSE_IDS, [...WEAPON_IDS, 'knife', 'frag', 'fall', 'world', 'prop', 'bomb', 'zombie']);
   assert.equal(causeIndex('hydra'), 11, 'the Hydra is the eleventh gun cause');
   assert.equal(causeIndex('knife'), 12);
@@ -341,11 +345,12 @@ test('the knife: quick, slash and stab parameters, its draw, speed and back-stab
   assert.ok(Object.isFrozen(MELEE_KIND));
   const fields = ['damage', 'reach', 'halfAngle', 'cooldown', 'swingTime', 'strikeDelay'];
   const pick = (o) => Object.fromEntries(fields.map((k) => [k, o[k]]));
-  // QUICK is the V melee, unchanged: the top-level numbers.
+  // QUICK is the V melee: the top-level numbers (the damage re-tuned 2026-12-21, CRITIQUE 8.2:
+  // a fast two-hit poke, so the knife slot keeps the one-hit kill).
   assert.deepEqual({ ...meleeParams(MELEE_KIND.QUICK) }, pick(MELEE));
-  assert.deepEqual(pick(MELEE), { damage: 150, reach: 2.0, halfAngle: MELEE.halfAngle, cooldown: 0.9, swingTime: 0.55, strikeDelay: 0.14 });
+  assert.deepEqual(pick(MELEE), { damage: 55, reach: 2.0, halfAngle: MELEE.halfAngle, cooldown: 0.9, swingTime: 0.55, strikeDelay: 0.14 });
   near(MELEE.halfAngle, 28 * DEG, 1e-12);
-  // The table (tuned against the quick melee, ruling R9; never silently).
+  // The table (re-tuned against the quick melee 2026-12-21, CRITIQUE 8.2; never silently).
   const slash = meleeParams(MELEE_KIND.SLASH);
   const stab = meleeParams(MELEE_KIND.STAB);
   const quick = meleeParams(MELEE_KIND.QUICK);
@@ -361,8 +366,9 @@ test('the knife: quick, slash and stab parameters, its draw, speed and back-stab
   assert.equal(stab, MELEE.stab);
   // Two slashes kill, one stab kills; the stab out-reaches the slash.
   assert.ok(slash.damage < HEALTH_MAX && slash.damage * 2 >= HEALTH_MAX && stab.damage >= HEALTH_MAX && stab.reach > slash.reach);
-  // The stab against V (both kill in one): slower to land and narrower, but the longer reach.
-  assert.ok(stab.strikeDelay > quick.strikeDelay && stab.halfAngle < quick.halfAngle && stab.reach > quick.reach && stab.damage === quick.damage);
+  // The stab against V (CRITIQUE 8.2: the stab is the one-hit kill, V the two-hit poke): slower to
+  // land and narrower, but the longer reach and the lethal damage.
+  assert.ok(stab.strikeDelay > quick.strikeDelay && stab.halfAngle < quick.halfAngle && stab.reach > quick.reach && stab.damage > quick.damage);
   // Its follow-through, contact to the hold, keeps about the length it had at the starting values (0.43 s).
   near(stab.swingTime - stab.strikeDelay, 0.44, 1e-12);
   // Every cone, widened by the body at point-blank range (meleeTarget), stops at 60 degrees.

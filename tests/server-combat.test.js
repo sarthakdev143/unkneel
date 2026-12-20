@@ -311,6 +311,8 @@ test('melee uses the same rewind: the knife hits who was in reach when the attac
   assert.equal(late[0].victim, 0);
   assert.ok(Math.abs(Math.hypot(late[0].x - lane.x, late[0].z - lane.z) - MELEE.reach) < 0.05, 'a miss ends at the reach');
 
+  // The quick melee is a two-hit poke now (CRITIQUE 8.2): a wounded target so the strike still kills.
+  target.state.health = 40;
   const hit = capture(match, () => resolveMelee(match, attacker, t0 + 100));
   assert.deepEqual(hit.map((e) => e.type), ['melee', 'hit', 'ammo', 'kill']);
   assert.equal(hit[0].hit, HIT_KIND.PLAYER);

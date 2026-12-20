@@ -101,6 +101,11 @@
 // 2026-12-19 (botsJoining + SAVE_DOWN, PROTOCOL 45): `buildId` only again (roomState's
 // botsJoining field and ERR.SAVE_DOWN in BUILD_ID); rewritten with KNIFE_GOLDEN=write, every
 // other stream hash came out as before (leaf-diff: buildId alone).
+// 2026-12-21 (CRITIQUE 8.2, the quick melee re-tune): `buildId`, the quick melee's `damage`
+// (150 -> 55, a two-hit poke) and the new `backstabDamage` (150, the one-hit kill stays the
+// knife's own) again; rewritten with KNIFE_GOLDEN=write, every stream hash and every event came
+// out as before (leaf-diff: buildId and the melee numbers alone — the run's quick swings miss,
+// and the slash, stab and back-stab hits keep their numbers).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -330,9 +335,9 @@ test('knife identity: the run swings, hits, kills and back-stabs (the script doe
   assert.deepEqual(hits.map((e) => [e.victim, e.kind, e.kill]), [[2, 1, false], [2, 1, true], [3, 2, true], [4, 1, true]], 'slash, slash (kill), stab (kill), back-stab (kill)');
   const kills = ev.filter((e) => e.type === 'kill' && e.killer === 1);
   assert.equal(kills.length, 3);
-  // the back-stab: a slash's 55 made lethal (MELEE.damage) from behind
+  // the back-stab: a slash's 55 made lethal (MELEE.backstabDamage) from behind
   const back = ev.find((e) => e.type === 'hit' && e.victim === 4);
-  assert.equal(back.dmg, MELEE.damage);
+  assert.equal(back.dmg, MELEE.backstabDamage);
   assert.ok(r.sent.length > 300, `${r.sent.length} input messages`);
   // The snapshots came as deltas against what the client acknowledged (the mini server speaks protocol 17).
   assert.equal(r.acks.length, r.sent.filter((s) => s.startsWith('[1,')).length, 'every input carries an ack');

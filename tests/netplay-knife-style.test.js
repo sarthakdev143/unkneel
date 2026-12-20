@@ -96,8 +96,8 @@ test('display only, and one knife: nothing on the server, in the sim or in the s
   }
   assert.deepEqual(
     [MELEE.slash.damage, MELEE.slash.reach, MELEE.slash.strikeDelay, MELEE.slash.swingTime, MELEE.slash.cooldown, MELEE.stab.damage, MELEE.stab.reach, MELEE.stab.strikeDelay, MELEE.stab.swingTime, MELEE.stab.cooldown, MELEE.damage, MELEE.strikeDelay],
-    [55, 2.0, 0.2, 0.48, 0.6, 150, 2.4, 0.24, 0.68, 0.95, 150, 0.14],
-    'the knife every match plays (the slash retimed 2026-11-24: 0.1 / 0.38 / 0.5 before)',
+    [55, 2.0, 0.2, 0.48, 0.6, 150, 2.4, 0.24, 0.68, 0.95, 55, 0.14],
+    'the knife every match plays (the slash retimed 2026-11-24: 0.1 / 0.38 / 0.5 before; the quick melee 150 -> 55, CRITIQUE 8.2, 2026-12-21)',
   );
 });
 

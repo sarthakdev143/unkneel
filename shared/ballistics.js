@@ -233,8 +233,9 @@ export function isBackstab(ax, az, vx, vz, victimYaw) {
 
 /**
  * Damage of one knife hit (CONTRACT 6.4): the attack kind's own number
- * (meleeParams), raised to the quick melee's lethal MELEE.damage for a
- * back-stab (isBackstab), so every kind kills from behind.
+ * (meleeParams), raised to MELEE.backstabDamage for a back-stab (isBackstab),
+ * so every kind kills from behind whatever its frontal number (the quick
+ * melee is a two-hit poke, CRITIQUE 8.2).
  * @param {number} kind MELEE_KIND.* (PlayerState.meleeKind)
  * @param {number} ax @param {number} az attacker position
  * @param {number} vx @param {number} vz victim position
@@ -242,7 +243,7 @@ export function isBackstab(ax, az, vx, vz, victimYaw) {
  */
 export function meleeDamage(kind, ax, az, vx, vz, victimYaw) {
   const damage = meleeParams(kind).damage;
-  return isBackstab(ax, az, vx, vz, victimYaw) ? Math.max(damage, MELEE.damage) : damage;
+  return isBackstab(ax, az, vx, vz, victimYaw) ? Math.max(damage, MELEE.backstabDamage) : damage;
 }
 
 // -------------------------------------------------------- penetration -----

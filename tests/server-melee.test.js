@@ -136,7 +136,7 @@ function fromEye(attacker, ev) {
   return Math.hypot(ev.x - s.x, ev.y - (s.y + eyeHeight(0)), ev.z - s.z);
 }
 
-test('a slash deals 55, a stab 150, a quick melee 150', () => {
+test('a slash deals 55, a stab 150, a quick melee 55 (CRITIQUE 8.2: the quick melee is no longer the one-hit kill)', () => {
   // A still bot sits on BRAVO: the killing blow must not wipe the side, or the round would end
   // and the break would wipe the state the strikes are measured on (6.8).
   const h = live({ humans: 2, settings: { botCount: 1 } });
@@ -191,9 +191,9 @@ test('a slash deals 55, a stab 150, a quick melee 150', () => {
     assert.equal(r.hit.victim, b.id);
     assert.equal(CAUSE_IDS[r.hit.cause], 'knife');
   }
-  assert.deepEqual([quick.hit.dmg, slash.hit.dmg, stab.hit.dmg], [150, 55, 150]);
+  assert.deepEqual([quick.hit.dmg, slash.hit.dmg, stab.hit.dmg], [55, 55, 150]);
   assert.equal(slash.hit.hp, HEALTH_MAX - 55, 'two slashes kill');
-  assert.deepEqual([quick.melee.kill, slash.melee.kill, stab.melee.kill], [true, false, true], 'the melee event says whether the hit killed');
+  assert.deepEqual([quick.melee.kill, slash.melee.kill, stab.melee.kill], [false, false, true], 'the melee event says whether the hit killed: at full health only the stab does');
 });
 
 test('the stab reaches 2.4 m and the slash does not', () => {
