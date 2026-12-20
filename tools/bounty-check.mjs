@@ -170,6 +170,19 @@ async function look(pixels = true) {
   }, pixels);
 }
 
+/**
+ * `look()` once the marker is actually drawn: its state advances only on a rendered frame (a sight check
+ * every few frames, then the fade), and a software frame takes seconds, so a fixed dwell after crown/resize
+ * can sample the pre-frame state (`shown: 0, inSight: false`) for a holder in plain sight (CI run 50506031738:
+ * the same unmoving geometry read `shown: 1` one size later). Poll the drawn state, then take the pixel read;
+ * on deadline the last state is returned and the caller's assertion fails with it as evidence.
+ */
+async function lookWhenVisible(ms = waitMs(30000)) {
+  let seen = await look(false);
+  for (const end = Date.now() + ms; !seen.marker?.visible && Date.now() < end; await sleep(200)) seen = await look(false);
+  return look();
+}
+
 // Evidence only: every check reads the page's own state (pixels, the sampler, the HUD's words), never the PNG, so a
 // slow or failed still is recorded and the run carries on.
 async function shot(name) {
@@ -367,7 +380,7 @@ try {
   for (const [w, h] of views) {
     await page.setViewportSize({ width: w, height: h });
     await sleep(3500);
-    const seen = await look();
+    const seen = await lookWhenVisible();
     seen.dial = !!seen.dial;
     const file = await shot('marker');
     summary.checks[`marker ${w}x${h}`] = { file, ...seen };
@@ -377,7 +390,7 @@ try {
   for (const [w, h] of views) {
     await page.setViewportSize({ width: w, height: h });
     await sleep(3500);
-    const seen = await look();
+    const seen = await lookWhenVisible();
     summary.checks[`named ${w}x${h}`] = { file: await shot('marker-named'), ...seen };
     if (!seen.marker?.visible) fail.push(`named ${w}x${h}: the marker went under the crosshair`);
   }
