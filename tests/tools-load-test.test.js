@@ -5,7 +5,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { parseEstablished, createGuard, GUARD_HOLD_MS, parseSteps } from '../tools/load-test.mjs';
+
+test('a bare value flag refuses to run instead of silently reading a default', () => {
+  for (const flag of ['--port', '--guard-port']) {
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('../tools/load-test.mjs', import.meta.url)), flag], { encoding: 'utf8', timeout: 15000 });
+    assert.notEqual(r.status, 0, `${flag}: exits non-zero`);
+    assert.match(`${r.stdout}${r.stderr}`, /needs a value/, `${flag}: says what it needs`);
+  }
+});
 
 test('Tier 5.6: the polish-era check scripts are gone (their passes are baseline behaviour now)', () => {
   for (const name of ['polish-2-check.mjs', 'polish-3-check.mjs', 'polish-4-check.mjs', 'ux-3-check.mjs']) {
