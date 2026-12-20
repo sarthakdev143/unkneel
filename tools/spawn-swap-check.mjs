@@ -844,11 +844,29 @@ try {
   await sleep(300);
   await key('KeyL');
   await waitPage(() => window.__unkneel.ctx.shell.getPanel() === 'loadout', waitMs(8000));
-  await waitPage(() => window.__unkneel.ctx.game.getLocalView().alive, RESPAWN_HOLD_MAX * 1000 + waitMs(3000));
-  // The spawn closes the board and the HUD draws CLICK TO RESUME and the swap prompt on its next frame:
-  // a fixed sleep shorter than one software frame read the state before either was up.
-  await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null && !!document.querySelector('.hud-resume.is-on'), waitMs(3000)).catch(() => {});
-  st = await page$.state();
+  // The spawn at the cap closes the board and the HUD draws CLICK TO RESUME and the swap prompt on
+  // that frame, but the prompt lives only inside the client's SPAWN_SWAP_MS window (CI 50506031738:
+  // a sequential alive wait, then a resume-only wait whose 9 s scaled timeout outlives the 5 s
+  // window, then a separate state sample read swap 0 / no chip / no resume). Capture the
+  // side-by-side atomically inside the predicate (onboarding-check's pollCard pattern), armed
+  // before the cap lands: the deadline spans cap + window + frame slack, the predicate's own
+  // swap > 0 is the guard, and a timeout still fails loud on a fresh sample.
+  const capSeen = await waitPage(() => {
+    const ctx = window.__unkneel.ctx;
+    const g = ctx.game;
+    const s = g.getLocalState();
+    const chip = document.querySelector('.hud-weapon__swap');
+    const note = document.querySelector('.sh-arsenal__note');
+    const at = {
+      alive: g.getLocalView().alive, weapons: s ? [...s.weapons] : null, swap: Math.round(g.getSpawnSwap()), panel: ctx.shell.getPanel(),
+      locked: !!document.pointerLockElement, chip: chip && chip.classList.contains('is-on') ? chip.textContent : '',
+      note: note && note.isConnected && note.offsetParent !== null ? note.textContent : '',
+      resume: !!document.querySelector('.hud-resume.is-on'), mode: ctx.input.getMode(), device: ctx.input.getDevice?.(),
+      status: document.querySelector('.hud-status.is-on')?.textContent || '',
+    };
+    return at.alive && at.panel === null && at.resume && at.swap > 0 && /Change loadout/.test(at.chip) ? at : false;
+  }, RESPAWN_HOLD_MAX * 1000 + SPAWN_SWAP_MS + waitMs(3000)).then((h) => h.jsonValue(), () => null);
+  st = capSeen ?? (await page$.state());
   await shot('resume-1-click-to-resume');
   check('spawned at the cap: CLICK TO RESUME and the prompt side by side', st.resume && /Change loadout/.test(st.chip), st);
 
