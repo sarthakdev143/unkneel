@@ -17,6 +17,17 @@ import { fillTokens } from '../../shared/siteTokens.js';
 
 export { GameRoom } from './GameRoom.js';
 
+// ?room= names a Durable Object, and each object carries its own caps and
+// rate-limit buckets, so the name is held to a bounded word before
+// idFromName: an unchecked caller could mint fresh buckets per request
+// (CRITIQUE §15.9). Null/empty keeps the default object as `|| 'main'` did;
+// case folds so a share-link code and its lower-case spelling are one room.
+export function roomName(raw) {
+  if (raw === null || raw === '') return 'main';
+  const name = String(raw).toLowerCase();
+  return /^[a-z0-9_-]{1,32}$/.test(name) ? name : null;
+}
+
 // The security headers server/static.js puts on every Node answer, copied from its
 // REFERRER_POLICY, PERMISSIONS_POLICY, PAGE_CSP and HSTS literals (that module imports
 // node:fs, which the Worker cannot bundle; tests/fps-server-drift.test.js keeps the
@@ -41,7 +52,8 @@ export default {
     if (url.pathname === '/healthz') return new Response('ok');
 
     if (url.pathname === '/ws') {
-      const room = url.searchParams.get('room') || 'main';
+      const room = roomName(url.searchParams.get('room'));
+      if (room === null) return new Response('bad room name', { status: 400 });
       const id = env.GAME_ROOM.idFromName(room);
       return env.GAME_ROOM.get(id).fetch(request);
     }
