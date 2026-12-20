@@ -225,5 +225,5 @@ else if (argv.includes('--parity')) {
     console.log(`${same && used ? 'PASS' : 'FAIL'}  ${map}: from the assets ${fast[map]?.hash} (${fast[map]?.asset}), by code ${code[map].hash} (${code[map].asset})`);
   }
   await compare(join(out, 'code'), join(out, 'assets'), join(out, 'diff'));
-  if (bad) process.exit(1);
+  if (bad) process.exitCode = 1;
 } else await shoot();
