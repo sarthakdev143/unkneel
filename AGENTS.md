@@ -10,7 +10,8 @@ Read this before touching the code. It is the guide for every coding agent (Open
 - **Server:** an authoritative Node WebSocket server (`ws`).
 - **Shared:** a deterministic 60 Hz simulation in `shared/`, run by both the server and the client (for prediction).
 - **Accounts:** guests plus Google sign-in, with progression, unlocks and camos. Stored in node:sqlite in `data/`.
-- **The owner's goal:** become the #1 browser shooter (think Krunker or Shell Shockers, then beyond). The game must run well on weak laptops; the baseline is an Intel HD 4000.
+- **The owner's goal:** become the #1 browser shooter (think Krunker or Shell Shockers, then beyond), a masterpiece that earns ~$1,000/month (owner directive, 2026-12-20; restated so sessions don't drift). The game must run well on weak laptops; the baseline is an Intel HD 4000.
+- **Budget constraint (owner directive, 2026-12-20):** $0 spend. Everything — hosting, tools, models, assets — must be free-tier/open-source. Never propose a paid service, paid asset, or paid API key. Production stays the free Node tunnel host; `fps-server/` (free-tier Workers) gets cheap drift fixes only, no expansion until the Node host ships.
 
 ## Map of the repo
 
