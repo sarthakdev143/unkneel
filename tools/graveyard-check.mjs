@@ -313,22 +313,50 @@ async function waitZombieRoom(ms) {
 }
 
 /**
- * Press a shell control in the page once it exists, is enabled and has a box (interval polling, not
- * rAF). Playwright's click waits for two stable frames, which a software page starved of frames by a
- * live sibling page may never produce inside its timeout - B's click on the private tile died that way
- * at 90 s (run 50487587242) though the tile was present (onboarding-crowd/twoplayer press the same
- * way). The press is unchanged (the control's own armClick click listener, disabled-guarded), the
- * budget is the scaled default the replaced page.click carried, and the caller's downstream wait
- * stays the verdict.
+ * Press a shell control in the page once it exists, is enabled and has a box. Playwright's click
+ * waits for two stable frames, which a software page starved of frames by a live sibling page may
+ * never produce inside its timeout - B's click on the private tile died that way at 90 s (run
+ * 50487587242) though the tile was present (onboarding-crowd/twoplayer press the same way). The
+ * first replacement, an in-page waitForFunction poll, still died at the same 90 s on the private
+ * tile (run 50506031738, main:447): its chained setTimeout polls need the starved page's own main
+ * thread, beside a live sibling rendering at ~1 fps, and the bare timeout named neither the
+ * selector's state nor whether a probe ever answered - the failure screenshot showed the tile
+ * present, enabled-looking and boxed. So the poll now runs from here: one raced evaluate per
+ * slice (the readIn pattern) probes selector/disabled/box and clicks in that same slice when
+ * ready (armClick's listener re-checks disabled, menuNav.js:18). Queued probes run in issue
+ * order, so a raced-out probe cannot click after a later one already pressed - the JOIN probe
+ * then reads disabled (pending) and does not fire. The budget is unchanged (the scaled 30 s the
+ * replaced page.click carried, hard-capped per slice), the press is unchanged, and the caller's
+ * downstream wait stays the verdict. A timeout throws the last probe (or that no evaluate ever
+ * answered), so the next failure names the selector's actual state.
  */
 async function pressWhenReady(page, selector) {
-  await page.waitForFunction((sel) => {
-    const el = document.querySelector(sel);
-    if (!el || el.disabled) return false;
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
-  }, selector, { timeout: waitMs(30000), polling: 250 });
-  await page.evaluate((sel) => document.querySelector(sel).click(), selector);
+  await page.bringToFront().catch(() => {});
+  const budgetMs = waitMs(30000);
+  const until = Date.now() + budgetMs;
+  let probe = null;
+  for (;;) {
+    const leftMs = until - Date.now();
+    if (leftMs <= 0) break;
+    const r = await Promise.race([
+      page.evaluate((sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return { exists: false, disabled: null, w: 0, h: 0, hidden: document.hidden, clicked: false };
+        const b = el.getBoundingClientRect();
+        const ready = !el.disabled && b.width > 0 && b.height > 0;
+        if (ready) el.click();
+        return { exists: true, disabled: !!el.disabled, w: Math.round(b.width), h: Math.round(b.height), hidden: document.hidden, clicked: ready };
+      }, selector).catch(() => null),
+      sleep(Math.min(READ_MS, leftMs)).then(() => null),
+    ]);
+    if (r) {
+      probe = r;
+      if (r.clicked) return;
+    }
+    if (Date.now() < until) await sleep(250);
+  }
+  throw new Error(`pressWhenReady: ${selector} never ready in ${budgetMs / 1000}s (probe ${
+    probe ? `exists ${probe.exists}, disabled ${probe.disabled}, box ${probe.w}x${probe.h}, docHidden ${probe.hidden}` : 'no evaluate answered (page main thread starved)'})`);
 }
 
 // The wave-1 intermission is held open only while the guest's page loads its map (software WebGL is slow), and
@@ -453,6 +481,20 @@ async function main() {
   }, null, { timeout: 15000, polling: 250 });
   await B.page.evaluate(() => document.querySelector('.sh-modal--room .sh-room__code').focus());
   await B.page.keyboard.type(room.code);
+  // A starved page can drop keystrokes the same way it drops frames: read the field back and retype
+  // whole when it does not hold the room's code (bounded attempts; an unreadable read also retypes).
+  // The JOIN gate below stays the verdict either way (whole code + online, panelRoom.js:132): a field
+  // still short at the press times out there naming the probe, never a bypass.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const got = await Promise.race([
+      B.page.evaluate(() => document.querySelector('.sh-modal--room .sh-room__code')?.value ?? null).catch(() => null),
+      sleep(READ_MS).then(() => null),
+    ]);
+    if (got === room.code) break;
+    console.log(`INFO B room-code field held "${got ?? 'unreadable'}" after typing on attempt ${attempt + 1} (want "${room.code}"); retyping`);
+    await B.page.keyboard.press('Control+a');
+    await B.page.keyboard.type(room.code);
+  }
   await pressWhenReady(B.page, '.sh-modal--room [data-id="join"]');
   // Fail fast at the disconnect overlay: see SETTLED for what settles as final and what is a recoverable drop.
   const bSettled = await B.page.waitForFunction(SETTLED, null, { timeout: B_LIVE_MS, polling: 250 })
