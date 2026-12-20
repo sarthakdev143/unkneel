@@ -247,21 +247,36 @@ try {
     requireGuided(Math.min(i + 1, MAX_GUIDED_ROOMS), `after player ${i + 1} landed`);
     // The scoreboard's foot is drawn by the HUD's own frame update, which a software page stretches;
     // wait for the held board to show the expected room line (guided: none) instead of a fixed sleep.
+    // Driver-side poll, not waitForFunction: its deadline fires while a software frame (the first
+    // post-landing frames compile the world) still holds the main thread, and an in-page poll timer
+    // cannot run mid-task to see the board that task paints (CI 50565442279 player 3: the room text
+    // already read "Room MQH7M" and the shot shows the board up, yet the wait timed out). Each sample
+    // re-asserts the hold (a frame-boundary reset clears it, scoreboard.js reset/hidden) and reads
+    // is-on + text atomically; the deadline is checked between samples, like the seat poll above.
     stage = `player ${i + 1} scoreboard`;
-    await page.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: true }));
     const wantBoard = guided ? '' : `Room ${code}`;
-    const boardReady = await page.waitForFunction((want) => {
-      const el = document.querySelector('.hud-board__room');
-      return !!el && !!el.closest('.hud-board')?.classList.contains('is-on') && el.textContent === want;
-    }, wantBoard, { timeout: BOARD_MS, polling: 100 }).then(() => true, () => false);
-    const board = await page.evaluate(() => document.querySelector('.hud-board__room')?.textContent || '');
+    const boardDeadline = performance.now() + BOARD_MS;
+    let board = '';
+    let boardOn = false;
+    let boardReady = false;
+    for (;;) {
+      const snap = await page.evaluate(() => {
+        window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: true });
+        const el = document.querySelector('.hud-board__room');
+        return { on: !!el?.closest('.hud-board')?.classList.contains('is-on'), text: el?.textContent || '' };
+      }).catch(() => null);
+      if (snap) { boardOn = snap.on; board = snap.text; }
+      if (snap?.on && snap.text === wantBoard) { boardReady = true; break; }
+      if (performance.now() >= boardDeadline) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
     stage = `player ${i + 1} capture`;
     await shot(page, `crowd-${i + 1}-${guided ? 'guided' : 'ordinary'}.png`);
     await page.evaluate(() => window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: false }));
     check(`player ${i + 1}: brand new, from ${WIFI}, in a match`, fresh && inMatch && !!me && boundIp === WIFI, `room ${code}, counted address ${boundIp || '?'}`);
     check(`player ${i + 1}: ${i < MAX_GUIDED_ROOMS ? 'a guided match of its own' : 'an ordinary match'}`, guided === i < MAX_GUIDED_ROOMS, guided ? 'guided' : `ordinary, ${room?.humanCount()} human(s)`);
     check(`player ${i + 1}: never refused`, toasts.length === 0, toasts.join(' | '));
-    check(`player ${i + 1}: the scoreboard ${guided ? 'hides' : 'shows'} the room code`, boardReady && (guided ? board === '' : board === `Room ${code}`), boardReady ? (board || '(none)') : `timed out after ${BOARD_MS} ms; room text "${board}"`);
+    check(`player ${i + 1}: the scoreboard ${guided ? 'hides' : 'shows'} the room code`, boardReady && (guided ? board === '' : board === `Room ${code}`), boardReady ? (board || '(none)') : `timed out after ${BOARD_MS} ms; room text "${board}", board on=${boardOn}`);
     // Only the newest window draws; the others keep their places in their matches.
     stage = 'freeze players';
     const cdp = await context.newCDPSession(page);
