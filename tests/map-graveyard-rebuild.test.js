@@ -5,6 +5,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { initMaps, loadMap } from '../shared/maps/index.js';
+import { spawnReachability } from '../shared/maps/reach.js';
 import { zombieStats } from '../server/zombies.js';
 
 let map;
@@ -62,4 +63,12 @@ test('spawns: 8 survivor, 16 director anchors, >=16 ffa', () => {
   assert.equal(map.spawns.alpha.length, 8);
   assert.equal(map.spawns.bravo.length, 16);
   assert.ok(map.spawns.ffa.length >= 16);
+});
+
+test('every spawn can walk to every other spawn and back', () => {
+  const r = spawnReachability(map);
+  assert.deepEqual(r.unplaced, []);
+  assert.deepEqual(r.unreachable, []);
+  assert.equal(r.ok, true);
+  assert.equal(r.spawns.length, map.spawns.alpha.length + map.spawns.bravo.length + map.spawns.ffa.length);
 });
