@@ -1,16 +1,13 @@
 // Interface and feedback sounds: menu clicks (small physical switches, not
-// beeps), hit confirmation, and the stings of the match flow. Five of the
-// stings are still synthesised - short pieces for glass bells, a struck FM key,
-// soft pads and a clean low hit (tonal.js), always on consonant chords in the
-// mid register, with their own room baked in. The other ten are the board's
-// own recordings (rec-board-stings, 2026-12-07) and hold no recipe at all: a
-// sound is its recording or silence (CONTRACT 9.11), never a synthesised
-// stand-in. Nothing here may honk: no saw stacks, no low brass, no neighbouring
-// semitones.
+// beeps), hit confirmation, and the stings of the match flow. All fifteen
+// stings are the board's own recordings (rec-board-stings, 2026-12-07) and hold
+// no recipe at all: a sound is its recording or silence (CONTRACT 9.11), never a
+// synthesised stand-in. Nothing here may honk: no saw stacks, no low brass, no
+// neighbouring semitones.
 
 import { SR, makeRng, jit, white, biquad, lp1, hp1, decay, modal, mixInto, normalize, dcBlock, trimTail, rendered, reverb } from './dsp.js';
 import { click, thunk, thud, assemble } from './parts.js';
-import { midi, glass, fm, pad, sub, air } from './tonal.js';
+import { midi, glass, fm, sub, air } from './tonal.js';
 import { hush } from './hush.js';
 
 const len = (s) => Math.ceil(s * SR);
@@ -23,11 +20,14 @@ const RECORDED = Symbol('recorded');
 /** The three interface sounds the board recorded, each with its own hush seed. */
 const RECORDED_UI = Object.freeze({ xp: 0x6de1b1, unlock: 0x6de1b2, complete: 0x6de1b3 });
 /**
- * The ten match-flow stings the board recorded (rec-board-stings, 2026-12-07), each with its own
- * hush seed. Their recipes are gone: the game plays their files, and what the tools and the tests
- * render in their place is the air before the sound, never a stand-in for it.
+ * The fifteen match-flow stings the board recorded (rec-board-stings, 2026-12-07), each with its
+ * own hush seed. Their recipes are gone: the game plays their files, and what the tools and the
+ * tests render in their place is the air before the sound, never a stand-in for it.
  */
 const RECORDED_STING = Object.freeze({
+  match_start: 0x6de1c17,
+  victory: 0x6de1c18,
+  defeat: 0x6de1c19,
   score: 0x6de1c1,
   sweep: 0x6de1c3,
   sweep_enemy: 0x6de1c5,
@@ -164,12 +164,6 @@ function stab(x, notes, at, gain, tau = 0.45, index = 1.7) {
   for (const m of notes) mixInto(x, fm(len(tau * 6 + 0.1), midi(m), { ratio: 2, index, indexTau: 0.07, tau }), gain, at);
 }
 
-/** A held pad chord. */
-function chord(x, notes, at, attack, hold, release, gain, bright = 0.7) {
-  const n = len(attack + hold + release * 6);
-  notes.forEach((m, i) => mixInto(x, pad(n, midi(m), attack, hold, release, SR, { bright, phase: i * 1.3 }), gain, at));
-}
-
 /** Bells in sequence: [[midiNote, atSeconds, tau, gain], ...]. */
 function bells(x, list, bright = 0.7) {
   for (const [m, at, tau, gain] of list) mixInto(x, glass(len(tau * 7 + 0.05), midi(m), tau, SR, bright), gain, at);
@@ -177,41 +171,10 @@ function bells(x, list, bright = 0.7) {
 
 /** Chords as MIDI notes; everything here sits in D. */
 const STING = {
-  /** LIVE: a clean low hit under a bright D(add9) stab and two rising bells. */
-  match_start(rnd) {
-    const x = new Float32Array(len(2.6));
-    mixInto(x, sub(len(1.6), 49, 0.3), 0.45, 0);
-    mixInto(x, air(len(0.4), rnd, 3200, 0.07), 0.3, 0);
-    stab(x, [62, 66, 69, 76], 0, 0.2, 0.42, 1.8);
-    bells(x, [[81, 0.09, 0.35, 0.2], [86, 0.18, 0.45, 0.18]]);
-    return hall(x, 0.26, 1.3, 3);
-  },
-  /** Bb - C - D: the lift into the home chord, with the bells climbing over it. */
-  victory(rnd) {
-    const x = new Float32Array(len(4.4));
-    const steps = [[0, [58, 62, 65], 46], [0.42, [60, 64, 67], 48], [0.84, [62, 66, 69, 74], 50]];
-    steps.forEach(([at, notes, bass], k) => {
-      const last = k === steps.length - 1;
-      stab(x, notes, at, 0.11, last ? 0.9 : 0.32, 1.5);
-      chord(x, notes, at, 0.03, last ? 1.0 : 0.3, last ? 0.9 : 0.15, 0.1, 0.75);
-      mixInto(x, sub(len(last ? 2.4 : 0.8), midi(bass - 12), last ? 0.6 : 0.2), last ? 0.42 : 0.3, at);
-    });
-    bells(x, [[74, 0.84, 0.9, 0.12], [78, 0.925, 0.9, 0.12], [81, 1.01, 0.9, 0.12], [86, 1.095, 1.1, 0.13], [93, 1.3, 0.7, 0.06]]);
-    mixInto(x, air(len(0.6), rnd, 3600, 0.1), 0.18, 0.84);
-    return hall(x, 0.3, 1.5, 5);
-  },
-  /** Dm - Bbmaj7 - Dm(add9): slow and dark, but every chord is consonant. */
-  defeat() {
-    const x = new Float32Array(len(4.6));
-    const steps = [[0, [62, 65, 69], 38], [1.0, [58, 62, 65, 69], 34], [2.0, [62, 65, 69, 76], 38]];
-    steps.forEach(([at, notes, bass], k) => {
-      const last = k === steps.length - 1;
-      chord(x, notes, at, 0.25, last ? 0.8 : 0.6, last ? 1.1 : 0.35, 0.12, 0.45);
-      mixInto(x, sub(len(last ? 2.6 : 1.4), midi(bass), last ? 0.9 : 0.5), 0.3, at);
-    });
-    bells(x, [[81, 0.05, 1.0, 0.11], [77, 1.05, 1.0, 0.11], [74, 2.05, 1.3, 0.12]], 0.5);
-    return hall(x, 0.34, 1.6, 7);
-  },
+  /** LIVE: the board's own take (rec-board-stings, wave 14): no recipe, only a hush. */
+  match_start: RECORDED,
+  victory: RECORDED,
+  defeat: RECORDED,
   /** The board's own take (rec-board-stings): no recipe, only a hush. */
   draw: RECORDED,
   medal(rnd) {

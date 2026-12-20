@@ -430,17 +430,11 @@ test('distant reports and impulse responses', () => {
   assert.ok(top5 / total > 0.5, `slap-backs stand out of the scatter (${((top5 / total) * 100).toFixed(0)}% of the energy in 5 of ${e10.length} windows)`);
 });
 
-test('stings and the menu theme stay musical: no low horn, energy where laptop speakers play it', () => {
-  // the old stings stacked saw-like "low brass" partials around 70-130 Hz and read as a car horn
-  // the stings the game still builds itself (wave 14 moved the rest to recordings: their
-  // spectra are measured by the build, and tests/audio-alert-palette pins them)
-  for (const id of ['sting:match_start', 'sting:victory', 'sting:defeat']) {
-    const x = toMono(byId.get(id).render(0));
-    const spec = averageSpectrum(x, SR, 4096);
-    assert.ok(bandShare(spec, 0, 150) <= 0.65, `${id}: ${(bandShare(spec, 0, 150) * 100).toFixed(0)}% below 150 Hz`);
-    assert.ok(bandShare(spec, 150, 3000) >= 0.3, `${id}: ${(bandShare(spec, 150, 3000) * 100).toFixed(0)}% in the speaker band`);
-    assert.ok(bandShare(spec, 3000, SR / 2) <= 0.15, `${id}: not shrill`);
-  }
+test('the menu theme stays musical: no low horn, energy where laptop speakers play it', () => {
+  // The fifteen stings are recordings now (tests/audio-stings.test.js and tests/audio-alert-palette.test.js
+  // pin their takes and loudness); the catalogue renders only a hush for them, so there is no synthesised
+  // sting spectrum left to hold to this. The old ones stacked saw-like "low brass" partials around
+  // 70-130 Hz and read as a car horn.
   const theme = toMono(byId.get('music:menu').render(0));
   const ts = averageSpectrum(theme, SR_BED, 4096);
   assert.ok(bandShare(ts, 150, 3000) >= 0.5, `menu theme: ${(bandShare(ts, 150, 3000) * 100).toFixed(0)}% between 150 Hz and 3 kHz`);
