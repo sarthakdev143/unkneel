@@ -929,6 +929,9 @@ function row(r) {
 
 async function main() {
   const flags = parseFlags();
+  for (const k of ['port', 'seconds', 'ack-delay', 'guard-port']) {
+    if (flags[k] === true) throw new Error(`--${k} needs a value (--${k}=<n>)`);
+  }
   if (flags.role === 'server') {
     await serverRole(flags);
     return;
