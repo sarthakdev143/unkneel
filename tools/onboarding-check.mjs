@@ -61,8 +61,9 @@ const HOLD_MS = SOFTWARE ? 20000 * SLOW : 8000;
 // Step 6's sprint attempts: one budget for the whole alive/state-aware walk (replaces the blind hold
 // plus the guideDid after it, which were two HOLD_MS waits).
 const SPRINT_MS = HOLD_MS * 2;
-// Step 5's spend (hold FIRE, read the predicted magazine until the Guide's 60 % line): a software
-// renderer spends a frame or two per second of wall time, so the cap is generous there.
+// Step 5's spend (hold FIRE to the Guide's 60 % line, hold there until its prompt is up; see
+// spendForReload): a software renderer spends a frame or two per second of wall time, and the
+// prompt slot and a death or two can sit between the line and the prompt, so the cap is generous.
 const SPEND_MS = SOFTWARE ? 30000 * SLOW : 15000;
 // The Reload prompt follows a spent magazine within SPACING + its own 0.5 s wait: well under the
 // server's 120 s idle kick (server/matchFlow IDLE_KICK_MS), so a miss fails before a kick.
@@ -159,11 +160,20 @@ try {
     if (g.doneSet.length) bits.push(`done: ${g.doneSet.join(',')}`);
     return bits.join('; ') || 'alive and live, card down, no prompt up';
   };
-  /** Every prompt text seen up this match, so the cap check counts prompts that showed and rested, not only
-   * the ones a step got to. Cleared when a new match starts (the guide's cap and rests reset there too). */
+  /** Every prompt *episode* seen up this match, so the cap check counts prompt showings, not only
+   * the ones a step got to. Counted as showings (a new episode whenever the text up changes, and
+   * again when the same text comes back after a poll saw nothing up), matching the guide's own
+   * count: guideSteps increments it at every show beginning, and a prompt hidden undone (a death
+   * took `when` away) may begin again later and count again, while a rested or done one never
+   * returns. Unique-text counting under-read that (50006031738: five texts seen, the guide's cap
+   * already spent on a re-show, so no sixth text ever came). Cleared when a new match starts (the
+   * guide's cap and rests reset there too). */
   const shown = [];
+  let shownText = '';
   const noteShown = (g) => {
-    if (g?.on && !g.done && g.text && !shown.includes(g.text)) shown.push(g.text);
+    const up = g?.on && !g.done && g.text ? g.text : '';
+    if (up && up !== shownText) shown.push(up);
+    shownText = up;
   };
   let keptAt = 0;
   /** How many steps are holding real keys/mouse or the input override right now (whileHeld). */
@@ -392,11 +402,20 @@ try {
   await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: waitMs(30000), polling: 100 });
 
   /**
-   * Step 5's partly spent magazine: hold FIRE and read the predicted state (the same `ammo[slot]` the
-   * Guide reads) until it is at or under the Reload line (guideSteps: 0 < mag <= magSize * 0.6), then
-   * release. A fixed wall hold spends too few rounds on a software renderer (a frame simulates a few
-   * ticks) and a respawn refills the magazine, so the loop spends again or keeps going until it sees
-   * the line; the trigger is pulsed so a slow spend is not idle-kicked as one constant button.
+   * Step 5's partly spent magazine, held there until the Reload prompt itself is up: hold FIRE and
+   * read the predicted state (the same `ammo[slot]` the Guide reads) until it is at or under the
+   * Reload line (guideSteps: 0 < mag <= magSize * 0.6), then hold fire OFF at that partly spent
+   * magazine and wait for the prompt slot. Reaching the line once is not enough (50506031738): the
+   * prompt also needs the slot free (SPACING since the last show, the prompt ahead of it rested or
+   * answered) with `when` still true at that frame, and in that gap the stationary player was
+   * downed (the sidearm came up: `switch` in the done set) and respawned on a full magazine, so
+   * `when` went false and, fire already released, never became true again in the 60 s passive wait.
+   * So the loop owns the whole window: fire off while the line holds (firing on would empty the
+   * magazine past it, and an empty one has no Reload prompt), fire on again whenever the line is
+   * lost (a respawn refill, a reload finishing), through deaths and downed alike (a downed player's
+   * buttons are masked anyway, and its sidearm magazine is not the spent primary's), until the
+   * prompt is actually up or the Guide has recorded reload some other way. The outcome (how the
+   * magazine spent, whether it was ever seen partly spent) is reported either way.
    */
   const spendForReload = async (cap = SPEND_MS) => {
     const fire = async (on) => {
@@ -408,42 +427,46 @@ try {
       }
     };
     const end = Date.now() + cap;
-    let lastPulse = Date.now();
     let last = null;
-    // The trigger is held (override or mouse) across the loop: keepAlive stays silent while held
-    // (whileHeld); the 15 s release/re-press is a buttons change that keeps the idle clock fresh.
+    let firing = false;
+    // The held trigger (override or mouse) is this loop's own input: keepAlive stays silent while
+    // held (whileHeld), and the on/off toggles below are the buttons changes that keep the idle
+    // clock fresh across the tens of seconds this can run.
     return await whileHeld(async () => {
-      await fire(true);
       try {
         while (Date.now() < end) {
           // The spend window is tens of seconds: a prompt can show and rest inside it (at a low frame
           // rate crouch did, as the sixth, which capped the match out and held Reload back), so the same
           // loop cadence samples the guide too.
-          noteShown(await guideNow());
+          const g = await guideNow();
+          noteShown(g);
+          if (g.doneSet.includes('reload')) return { ok: true, why: 'reload already recorded' };
+          if (g.on && !g.done && /Reload$/.test(g.text)) return { ok: true, why: 'the Reload prompt is up' };
           last = await page.evaluate(() => {
-            const g = window.__unkneel.ctx.game;
-            const s = g.getLocalState();
-            const v = g.getLocalView();
+            const game = window.__unkneel.ctx.game;
+            const s = game.getLocalState();
+            const v = game.getLocalView();
             if (!s) return null;
             return {
-              alive: !!(v && v.active && v.alive), slot: s.slot, id: (s.weapons || [])[s.slot] || null,
+              alive: !!(v && v.active && v.alive), downed: !!s.downed, slot: s.slot, id: (s.weapons || [])[s.slot] || null,
               mag: s.ammo[s.slot], reserve: s.reserve[s.slot], reloading: s.reloadPhase > 0,
             };
           });
           const def = last && last.id ? WEAPONS[last.id] : null;
-          if (last && def && last.alive && last.mag > 0 && last.mag <= def.magSize * 0.6 && last.reserve > 0 && !last.reloading) {
-            return { ok: true, why: `mag ${last.mag}/${def.magSize}` };
-          }
-          if (Date.now() - lastPulse > 15000) {
-            await fire(false);
-            await sleep(SOFTWARE ? 400 : 80);
-            await fire(true);
-            lastPulse = Date.now();
+          // Fire only while the magazine is above the line (or not yet readable as a gun): at or
+          // under it, hold fire off and let the prompt come (see above). Dead or downed, fire is
+          // off: their buttons are masked, and a held trigger would spend the respawn's first
+          // frames before this loop next polls.
+          const want = !!(last && def && last.alive && !last.downed && !last.reloading
+            && last.reserve > 0 && (last.mag > def.magSize * 0.6 || last.mag <= 0));
+          if (want !== firing) {
+            firing = want;
+            await fire(want);
           }
           await sleep(SOFTWARE ? 200 : 60);
         }
-        const seen = last ? `mag ${last.mag}/${last.id}${last.reloading ? ' reloading' : ''}${last.alive ? '' : ', dead'}` : 'no local state';
-        return { ok: false, why: `the magazine never reached 60 % in ${Math.round(cap / 1000)} s (${seen})` };
+        const seen = last ? `mag ${last.mag}/${last.id}, slot ${last.slot}${last.reloading ? ', reloading' : ''}${last.downed ? ', downed' : ''}${last.alive ? '' : ', dead'}` : 'no local state';
+        return { ok: false, why: `the Reload prompt never came in ${Math.round(cap / 1000)} s (${seen}; prompts shown: ${shown.length})` };
       } finally {
         await fire(false);
       }
@@ -520,7 +543,8 @@ try {
   });
   await step(3, 'fire', 'fire', /Fire$/, () => mouse('left', 150, BUTTON.FIRE));
   await step(4, 'ads', 'aim down sights', /Aim down sights$/, () => holdMouse('right', BUTTON.ADS, 'ads'));
-  // Spend over 40 % of the magazine: the Reload prompt is for a partly spent one.
+  // Spend over 40 % of the magazine and hold there: the Reload prompt is for a partly spent one,
+  // and spendForReload keeps it spent until the prompt is up (a refill in between is spent again).
   const spent = await spendForReload();
   if (!spent.ok) check('step 5: the magazine spent to the Reload line', false, spent.why);
   await step(5, 'reload', 'reload', /Reload$/, async () => {
@@ -706,8 +730,9 @@ try {
     };
   };
   await step(6, 'sprint', 'sprint', /Sprint$/, () => sprintToRecord());
-  // The cap: MAX_PER_MATCH prompts a match (guideSteps), counted as shown, not as done, and reset only by
-  // a new match (hud resetAll -> guide.reset(); a death keeps it). Only the count is pinned here: the
+  // The cap: MAX_PER_MATCH prompts a match (guideSteps), counted as showings, not as done, and reset only by
+  // a new match (hud resetAll -> guide.reset(); a death keeps it, and a prompt hidden undone by a death may
+  // show again and count again: `shown` counts episodes, as the guide does). Only the count is pinned here: the
   // six are whichever showed, in the sequencer's order (crouch was the sixth at a low frame rate, inside
   // the spend window above, where its sampling recorded it).
   {
@@ -1102,6 +1127,7 @@ try {
       // A new match starts the guide's cap and its rests over (hud resetAll -> guide.reset()), so what this
       // tool has seen starts over too: crouch may have been one of the first match's six and still show here.
       shown.length = 0;
+      shownText = '';
       const second = await me();
       const tiers2 = [...(second.match?.players?.values() ?? [])].filter((p) => p.room?.isBot).map((p) => p.botDifficulty);
       check('the second PLAY is not guided', second.match?.guided === false && second.match?.matchmade === true, tiers2.join(',') || (second.match ? '' : 'match gone'));
