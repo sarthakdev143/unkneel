@@ -18,8 +18,8 @@ const settle = async () => {
   for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
 };
 
-/** The shell on Home (state 'menu'), online; `fn` may be async. */
-async function withShell(fn, { online = true } = {}) {
+/** The shell on Home (state 'menu'), online; `fn` may be async. `offline` makes the session an offline (Training) one. */
+async function withShell(fn, { online = true, offline = false } = {}) {
   const dom = installDom();
   const events = createEventBus();
   const shellLayer = dom.doc.createElement('div');
@@ -35,6 +35,7 @@ async function withShell(fn, { online = true } = {}) {
     app: { getState: () => 'menu', getPrevState: () => 'menu', isInMatch: () => false },
     game: { getProfile: () => null, getAccountConfig: () => null, getLoadout: () => null, getLocalView: () => ({ alive: true }) },
     engine: null,
+    ...(offline ? { session: { offline: true } } : {}),
     net: online ? { getStatus: () => 'open', getPing: () => 20, getWelcome: () => ({ graveyard: true }) } : undefined,
   };
   const sent = [];
@@ -110,6 +111,26 @@ test('a card chooses the mode: it lights, the foot says what PLAY will play, and
     assert.deepEqual(sent.at(-1), { name: 'Vik', mode: 'ffa' }, 'the Deathmatch pool');
     assert.equal(shell.getPanel(), null, 'and the picker closed itself');
   });
+});
+
+test('the foot never promises a match with no server: PLAY is disabled and the note says why (CRITIQUE 1.10)', opts, async () => {
+  // Disconnected: a normal session whose socket is not open.
+  await withShell(async ({ shell, shellLayer }) => {
+    await openPicker(shell);
+    const note = textOf(shellLayer.querySelector('.sh-mode__note'));
+    assert.match(note, /Waiting for the server/, 'the note waits for the server instead of promising a match');
+    assert.ok(!note.includes('A quick match'), 'it does not promise a quick match');
+    assert.equal(shellLayer.querySelector('[data-id="play-mode"]').disabled, true, 'PLAY is disabled');
+  }, { online: false });
+  // Offline session (Training): the note names the reason and the offline way to play.
+  await withShell(async ({ shell, shellLayer }) => {
+    await openPicker(shell);
+    const note = textOf(shellLayer.querySelector('.sh-mode__note'));
+    assert.match(note, /Quick match needs a server/, 'the note says why');
+    assert.match(note, /Training plays offline/, 'and points at the offline alternative');
+    assert.ok(!note.includes('A quick match'), 'it does not promise a quick match');
+    assert.equal(shellLayer.querySelector('[data-id="play-mode"]').disabled, true, 'PLAY is disabled');
+  }, { online: false, offline: true });
 });
 
 test('the mode is remembered: PLAY\'s corner follows the choice, and the next Home opens on it', opts, async () => {

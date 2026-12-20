@@ -76,14 +76,19 @@ export function createModesPanel(ctx, shell) {
     onClose: () => shell.closePanel(true),
   });
 
-  /** The chosen plate is lit; the note says what PLAY will play. */
+  /** The server has to be there: without one there is no match to find (9.12; CRITIQUE 1.10). */
+  const isOnline = () => !ctx.session?.offline && ctx.net?.getStatus?.() === 'open';
+
+  /** The chosen plate is lit; the note says what PLAY will play — or, with no server, why it cannot. */
   function paint() {
     for (const [id, card] of cards) {
       const on = id === chosen;
       setClass(card, 'is-sel', on);
       card.setAttribute('aria-checked', on ? 'true' : 'false');
     }
-    setText(note, `A quick match in ${MODE_NAMES[chosen]}.`);
+    setText(note, isOnline() ? `A quick match in ${MODE_NAMES[chosen]}.`
+      : ctx.session?.offline ? 'Quick match needs a server — Training plays offline.'
+      : 'Waiting for the server — Quick match needs one.');
   }
 
   /**
@@ -132,14 +137,15 @@ export function createModesPanel(ctx, shell) {
     shell.sound?.('hover');
   }, true);
 
-  /** The server has to be there: without one there is no match to find. */
   let stateKey = '';
   function sync() {
-    const online = !ctx.session?.offline && ctx.net?.getStatus?.() === 'open';
+    const online = isOnline();
     const key = online ? 'on' : 'off';
     if (key === stateKey) return;
     stateKey = key;
     playBtn.disabled = !online;
+    // The note tells the player why PLAY is dead, so it follows the connection too (CRITIQUE 1.10).
+    paint();
   }
 
   return {
