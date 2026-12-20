@@ -1,6 +1,7 @@
 // What each recorded sound is made of. Every recipe names the catalogue id it replaces (the synth
-// recipe of that id stays as the fallback), how many variants it ships, and how to build variant
-// `v` from the sources (sources.mjs) with the helpers `h` that build.mjs passes in.
+// recipe of that id stays as the fallback, except the recorded stings, which have none and render
+// a hush instead), how many variants it ships, and how to build variant `v` from the sources
+// (sources.mjs) with the helpers `h` that build.mjs passes in.
 //
 // Loudness: a recipe is normalised to the momentary loudness of the synthesised sound it replaces
 // (plus `lift` dB where the target asks for a change), so the established mix, and `WEAPON_LEVEL`
