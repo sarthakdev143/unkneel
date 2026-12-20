@@ -43,10 +43,11 @@ const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 // on: 30 s on a GPU, 240 s x --slow on software (720 s at 3).
 const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 // The scoreboard foot is written by the HUD's own frame update; a software frame can take seconds
-// (mirrors onboarding-check's PULSE_FRAME_MS).
-const BOARD_MS = SOFTWARE ? 10000 * SLOW : 3000;
+// (mirrors onboarding-check's PULSE_FRAME_MS). CI 50506031738 player 2: landed, then no frame painted
+// the board within 30 s with two sibling matches on the runner — the wait is a budget, not the verdict.
+const BOARD_MS = SOFTWARE ? 30000 * SLOW : 3000;
 // A run watchdog, so a wedged leg FAILs with its stage instead of dying at the job's timeout. The waits
-// scale with --slow (five players' goto 120, boot 300, play 60 and captures 240 s); software gets at
+// scale with --slow (five players' goto 120, boot 300, play 180 and captures 240 s); software gets at
 // least 10 min per player (50 min, under the 90 min job cap), a GPU the default 6 min.
 const _t = Number(flag(process.argv, 'timeout', 360));
 const TIMEOUT_MS = (Number.isFinite(_t) && _t > 0 ? Math.max(60, _t) : 360) * 1000;
@@ -96,6 +97,19 @@ const holdOpen = (room) => {
 // the server object this script owns (nothing a client can reach).
 const keepAlive = setInterval(() => {
   for (const s of seen) {
+    // Claim this player's room server-side the moment PLAY creates it, before the page lands: under
+    // swiftshader starvation the socket drops mid-load (CI 50506031738, players 3-5), the seat is
+    // suspended, and the 45 s grace expires while the page is still building — the sole human's room
+    // is destroyed and the rebind reads ROOM_NOT_FOUND, so preround never arrives and the code (which
+    // only rode the landing wait) is never captured. Players are sequential and each PLAY opens at
+    // most one room on this address, so the one unclaimed WIFI room is this player's.
+    if (!s.code && s.pending) {
+      const claimed = [...rooms.rooms.values()].find((r) => r.ownerIp === WIFI && !seen.some((o) => o !== s && o.code === r.code));
+      if (claimed) {
+        s.code = claimed.code;
+        console.log(`INFO player ${s.n}: room ${s.code} claimed server-side before landing (seat held through the load)`);
+      }
+    }
     const room = s.code ? rooms.get(s.code) : null;
     if (!room) continue;
     const held = holdOpen(room);
@@ -110,8 +124,10 @@ const keepAlive = setInterval(() => {
     // destroys the room, so the client's late reconnect reads ROOM_NOT_FOUND (CI 50498193426:
     // players 3-5, room already gone when the code was read). The tool owns this server and
     // never tests grace expiry, so it holds the seat open like it holds the clocks above.
-    const seat = s.seat ? room.players.get(s.seat.id) : null;
-    if (seat?.goneAt > 0) seat.goneAt = Math.round(performance.now());
+    // Before landing the seat is unresolved (the page may not answer yet): hold every suspended
+    // human seat in the room — in this check each claimed room has exactly one human.
+    const seats = s.seat ? [room.players.get(s.seat.id)] : [...room.players.values()].filter((p) => !p.isBot);
+    for (const seat of seats) if (seat?.goneAt > 0) seat.goneAt = Math.round(performance.now());
   }
 }, 2000);
 /** Fail fast when a guided match expires mid-flow (the backstop behind holdOpen). */
@@ -160,15 +176,23 @@ try {
     // inMatch wait polls on an interval, not rAF (Playwright's default), for the same starvation reason
     // as the boot wait above; its timeout is unchanged.
     await page.evaluate(() => document.querySelector('[data-id="play"]').click());
+    // Provisional entry, claimed server-side by keepAlive as soon as the room exists (see there):
+    // the code must be held from room creation, not only from landing — a drop during the load
+    // (CI 50506031738) destroys the room before preround ever names it.
+    const entry = { page, context, n: i + 1, code: null, guided: null, seat: null, conn: null, pending: true };
+    seen.push(entry);
     // The code rides the landing wait itself: a second evaluate after it can be starved past
     // the seat grace on a software page, by when the sole human's room is already destroyed
     // server-side and the captured code points at nothing (CI 50498193426, players 3-5).
+    // The budget also covers a drop-and-reload cycle (a rebind into a still-loading page loads the
+    // world again): player 1 lands in seconds alone, player 2 in ~85 s with one sibling; players
+    // 3+ load with two matches live on the runner. The verdict is unchanged: preround/live + code.
     const landed = await page.waitForFunction(() => {
       if (!['preround', 'live'].includes(window.__unkneel.ctx.app.getState())) return false;
       return window.__unkneel.ctx.game.getRoom()?.code || false;
-    }, null, { timeout: waitMs(60000), polling: 250 }).then((h) => h.jsonValue(), () => null);
+    }, null, { timeout: waitMs(180000), polling: 250 }).then((h) => h.jsonValue(), () => null);
     const inMatch = landed !== null;
-    const code = landed;
+    const code = landed ?? entry.code ?? null;
     const room = code ? rooms.get(code) : null;
     // Identify this page's seat by its player id (stable across a rebind), not by a one-shot scan for a
     // live conn: a socket dropped during the long software load holds the seat with conn = null
@@ -210,7 +234,11 @@ try {
     }
     const boundIp = me?.conn?.ip || '';
     const guided = !!room?.match?.guided;
-    seen.push({ page, context, code, guided, seat: me, conn: me?.conn });
+    entry.code = code;
+    entry.guided = guided;
+    entry.seat = me;
+    entry.conn = me?.conn;
+    entry.pending = false;
     const held = room ? holdOpen(room) : null;
     if (guided && held !== null) {
       seen[i].heldLogged = true;
