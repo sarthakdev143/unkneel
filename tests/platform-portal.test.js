@@ -409,7 +409,7 @@ test('Poki app: a lock grant alone latches no game input; locked mouse look does
   doc.fire('mousemove', { movementX: 7, movementY: -3 });
   await settle();
   assert.equal(p.starts(), 1, 'locked mouse look is game input: gameplayStart');
-  assert.deepEqual(app.ctx.input.consumeLook({ dx: 0, dy: 0 }), { dx: 7, dy: -3 }, 'and the look is reported to the game');
+  assert.deepEqual(app.ctx.input.consumeLook({ dx: 0, dy: 0 }), { dx: 7, dy: -3, mouseDx: 7, mouseDy: -3 }, 'and the look is reported to the game');
   doc.fire('mousemove', { movementX: -2, movementY: 0 });
   await settle();
   assert.equal(p.starts(), 1, 'later look does not start gameplay again');

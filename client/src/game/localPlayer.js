@@ -16,7 +16,7 @@ import { recoilKick, verticalFov, adsFov } from '../../../shared/ballistics.js';
 import { eyeHeight, leanOffset } from '../../../shared/pose.js';
 import { scopeOverlayFor, scopeAlpha } from '../../../shared/aimFeel.js';
 import { createPrediction, RECONCILE } from './prediction.js';
-import { createAim, lookScale, recoveryDelay } from './aim.js';
+import { createAim, lookScale, weightedLook, recoveryDelay } from './aim.js';
 import { clipShotOnPlayers, createClipResults } from './tracerClip.js';
 
 /** Time constant of the reconciliation error (CONTRACT 7.5). */
@@ -177,8 +177,11 @@ export function createLocalPlayer(g) {
     // as it is drawn (the aim feel's), not the ADS progress.
     const feel = g.feel();
     const blend = def.scopeOverlay ? scopeAlpha(scopeOverlayFor(def, ads, feel), feel) : ads;
-    const scale = lookScale(settings.get('sensitivity'), settings.get('adsSensitivity'), hipFov(), aimFov, blend);
-    aim.look(look.dx, look.dy, scale, !!settings.get('invertY'));
+    // The mouse sensitivity scales the mouse-sourced part of the look only (weightedLook); the
+    // scale carries the shared ADS factor at sensitivity 1.
+    const [dx, dy] = weightedLook(look, settings.get('sensitivity'));
+    const scale = lookScale(1, settings.get('adsSensitivity'), hipFov(), aimFov, blend);
+    aim.look(dx, dy, scale, !!settings.get('invertY'));
     aim.update(dt, def.recoil.recovery, recoveryDelay(def.fireInterval));
   }
 

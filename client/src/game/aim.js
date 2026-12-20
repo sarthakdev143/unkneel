@@ -48,6 +48,21 @@ export function lookScale(sensitivity, adsSensitivity, hipFovDeg, currentFovDeg,
   return RAD_PER_COUNT * sensitivity * k;
 }
 
+/**
+ * A consumed look weighted for applying: the mouse `sensitivity` setting scales the mouse-sourced
+ * part of the deltas only. Touch and gamepad deltas carry their own settings (input) and pass at
+ * 1, so one device's setting never multiplies another's (CONTRACT 7.8/9.3; CRITIQUE 10.1). The
+ * shared ADS factor (lookScale's, at sensitivity 1) still applies to every part. A look with no
+ * mouse tag (a stub input) is all mouse, as on main.
+ * @param {{dx:number, dy:number, mouseDx?:number, mouseDy?:number}} look @param {number} sensitivity
+ * @returns {[number, number]} the weighted deltas, in mouse counts
+ */
+export function weightedLook(look, sensitivity) {
+  const mdx = look.mouseDx === undefined ? look.dx : look.mouseDx;
+  const mdy = look.mouseDy === undefined ? look.dy : look.mouseDy;
+  return [look.dx - mdx + mdx * sensitivity, look.dy - mdy + mdy * sensitivity];
+}
+
 /** Seconds after a shot before the view starts to return, for a weapon's fire interval. */
 export function recoveryDelay(fireInterval) {
   return Math.min(fireInterval + RECOVERY_DELAY_MARGIN, RECOVERY_DELAY_MAX);

@@ -5850,9 +5850,10 @@ top-right cluster carries one more 36 px ring to the left of chat for the contex
 `ping` action (middle mouse / `Z` by default) presses, a diamond glyph; `hudTouch.css` `.hud-touch__button--ping`). In
 portrait the touch layer covers the screen with a turn-sideways prompt that always offers a
 "Play anyway" escape (a session flag), so a rotation-locked phone is never hard-blocked.
-`touchSensitivity` multiplies touch deltas before the usual aim sensitivity, ADS scaling and
-`invertY`. Button presses use the same input actions, toggle latches and `BUTTON` bits as keyboard
-and mouse.
+`touchSensitivity` multiplies touch deltas in the input; the mouse `sensitivity` never multiplies
+them (it scales the mouse-sourced part of the look only, 9.3), while the ADS scaling and
+`invertY` still apply. Button presses use the same input actions, toggle latches and `BUTTON` bits
+as keyboard and mouse.
 
 Buttons have faint icon rings, and each action has its own icon: Fire is a round and aim (ADS) the
 sight, so the two never read as one crosshair; the left Fire draws the same round (it is the same
@@ -5886,7 +5887,8 @@ gamepad the last-used device; connecting one does not. A stick inside 0.5 does n
 uses one radial deadzone and a squared curve (defaults: move 0.18, look 0.12; the player can
 set each from 0 to 0.4 as `gamepadDeadzoneMove` / `gamepadDeadzoneLook`, exponent fixed at 2) once the pad is already the
 device, not a deadzone per axis. Left stick directions map to the existing movement bits;
-right-stick axes are scaled by `gamepadSensitivity`. No aim assist is
+right-stick axes are scaled by `gamepadSensitivity` (the mouse `sensitivity` never multiplies
+them, 9.3). No aim assist is
 applied. Buttons map as follows (no new wire bits or server behavior):
 
 | Gamepad | Existing input |
@@ -6475,7 +6477,10 @@ teleport(x, y, z, yaw, pitch)                             // offline mode: moves
 
 Behaviour summary (details in 7.5, 7.6, 8): owns view angles (mouse look:
 `yaw -= dx·0.0022·sensitivity·k`, `pitch -= dy·0.0022·sensitivity·k·(invertY ? -1 : 1)` with
-`k = lerp(1, zoomSensitivityScale(vfov, fovNow)·adsSensitivity, blend)`, where `blend` is `adsProgress`, or on a `scopeOverlay` gun `scopeAlpha(scopeOverlayFor(def, adsProgress, feel), feel)`, the lens as drawn (its world stays at the hip FOV until the lens fades in, so the mouse stays at hip speed until then; at full scope both are 1; 7.6 Aim feel), and `fovNow` is the
+`dx, dy` weighted per device: the `sensitivity` setting scales the mouse-sourced part of the look
+only — a touch drag or a right-stick delta passes at 1, each already carrying its own
+`touchSensitivity` / `gamepadSensitivity` from the input, so one device's setting never multiplies
+another's (CRITIQUE 10.1) — and `k = lerp(1, zoomSensitivityScale(vfov, fovNow)·adsSensitivity, blend)`, where `blend` is `adsProgress`, or on a `scopeOverlay` gun `scopeAlpha(scopeOverlayFor(def, adsProgress, feel), feel)`, the lens as drawn (its world stays at the hip FOV until the lens fades in, so the mouse stays at hip speed until then; at full scope both are 1; 7.6 Aim feel), and `fovNow` is the
 aim FOV `adsFov(vfov, def, adsProgress, getScopeZoom())`, taken afresh for every look so a zoom step
 applies to the next mouse motion), applies
 `recoilKick` to them on every predicted shot and recovers toward the pre-burst aim at

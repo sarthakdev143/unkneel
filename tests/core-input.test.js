@@ -112,7 +112,7 @@ test('outside game mode nothing is reported and nothing is prevented', () => {
   // tests/ux-input). Everything else waits for the lock.
   h.key('KeyR');
   assert.equal(h.input.getButtons(), 0);
-  assert.deepEqual(h.input.consumeLook({ dx: 1, dy: 1 }), { dx: 0, dy: 0 });
+  assert.deepEqual(h.input.consumeLook({ dx: 1, dy: 1 }), { dx: 0, dy: 0, mouseDx: 0, mouseDy: 0 });
   assert.deepEqual(h.actions, []);
 });
 
@@ -302,8 +302,8 @@ test('mouse look is reported in counts only while locked', () => {
   h.lock();
   h.doc.fire('mousemove', { movementX: 10, movementY: -4 });
   h.doc.fire('mousemove', { movementX: 2, movementY: 1 });
-  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 12, dy: -3 });
-  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 0, dy: 0 });
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 12, dy: -3, mouseDx: 12, mouseDy: -3 });
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 0, dy: 0, mouseDx: 0, mouseDy: 0 });
 });
 
 test('a click on the canvas in a match captures the pointer and is not a shot', () => {
@@ -332,7 +332,7 @@ test('mute has no key by default (polish 3: M is the map in many shooters); a ke
   h.input.update({});
   assert.equal(h.input.getButtons(), BUTTON.FORWARD | BUTTON.FIRE);
   assert.equal(h.input.getDesiredSlot(), 1);
-  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 7, dy: 0 });
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 7, dy: 0, mouseDx: 7, mouseDy: 0 });
   assert.ok(h.input.getBindings().some((b) => b.action === 'fire' && b.keys.includes('LMB')));
 });
 
@@ -1170,10 +1170,35 @@ test('touch movement, look and actions enter the same predicted BUTTON and look 
   h.input.setTouchButton('tactical', true, 2);
   assert.equal(h.input.getButtons(), BUTTON.FORWARD | BUTTON.LEFT | BUTTON.SPRINT | BUTTON.FIRE | BUTTON.TACTICAL);
   h.input.addTouchLook(8, -4);
-  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 12, dy: -6 });
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 12, dy: -6, mouseDx: 0, mouseDy: 0 });
   h.input.setTouchButton('fire', false, 1);
   h.input.setTouchMove(0, 0, false);
   assert.equal(h.input.getButtons() & (BUTTON.FORWARD | BUTTON.LEFT | BUTTON.SPRINT | BUTTON.FIRE), 0);
+});
+
+test('look deltas remember which part was the mouse, so the mouse sensitivity never scales touch or pad (CRITIQUE 10.1)', () => {
+  // Mouse: every count is mouse.
+  const m = harness();
+  m.lock();
+  m.doc.fire('mousemove', { movementX: 12, movementY: -6 });
+  assert.deepEqual(m.input.consumeLook({ dx: 0, dy: 0 }), { dx: 12, dy: -6, mouseDx: 12, mouseDy: -6 });
+  assert.deepEqual(m.input.consumeLook({ dx: 0, dy: 0 }), { dx: 0, dy: 0, mouseDx: 0, mouseDy: 0 }, 'and the tag resets with the deltas');
+  // Touch: the drag is look, but none of it is mouse.
+  const t = harness({ touch: true, settings: { touchSensitivity: 1.5 } });
+  t.input.update({});
+  t.input.setTouchMove(-0.8, -0.95, true);
+  t.input.addTouchLook(8, -4);
+  assert.deepEqual(t.input.consumeLook({ dx: 0, dy: 0 }), { dx: 12, dy: -6, mouseDx: 0, mouseDy: 0 });
+  // Gamepad: the right stick is look, but none of it is mouse.
+  const p = harness({ settings: { gamepadSensitivity: 1 } });
+  const pad = standardPad({ down: [7], axes: [0, 0, 1, 0] });
+  p.win.navigator.getGamepads = () => [pad];
+  p.input.update({ dt: 1 / 60 });
+  assert.equal(p.input.getMode(), 'game');
+  const look = p.input.consumeLook({ dx: 0, dy: 0 });
+  assert.ok(look.dx > 0, `the stick looks (${look.dx})`);
+  assert.equal(look.mouseDx, 0, 'and none of it is mouse');
+  assert.equal(look.mouseDy, 0);
 });
 
 test('coarse pointer enables touch controls and touch=0 forces them off', () => {
@@ -1286,7 +1311,7 @@ test('a gamepad press yields to the mouse: Esc, Resume, then a canvas click lock
   assert.equal(h.input.getButtons() & BUTTON.FIRE, 0, 'that click is not a shot');
   h.lock();
   h.doc.fire('mousemove', { movementX: 4, movementY: -3 });
-  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 4, dy: -3 });
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 4, dy: -3, mouseDx: 4, mouseDy: -3 });
 });
 
 test('connecting a pad does nothing until a button or a stick passes the engage threshold', () => {
@@ -1313,7 +1338,7 @@ test('a stick resting outside the look deadzone does not take the device back fr
   h.win.navigator.getGamepads = () => [standardPad({ axes: [0, 0, 0.15, 0] })];
   h.input.update({ dt: 1 / 60 });
   assert.equal(h.input.getMode(), 'game', 'the lock is still held');
-  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 0, dy: 0 }, '0.15 does not look while the mouse is the device');
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 0, dy: 0, mouseDx: 0, mouseDy: 0 }, '0.15 does not look while the mouse is the device');
   // The browser ate Esc. No keydown. The resting stick must not steal Resume.
   h.doc.pointerLockElement = null;
   h.doc.fire('pointerlockchange');
@@ -1346,7 +1371,7 @@ test('the look deadzone comes from settings: 0.15 rests inside a 0.2 look deadzo
   assert.equal(h.input.getMode(), 'game');
   pad.buttons[7] = { pressed: false, value: 0 };
   h.input.update({ dt: 1 / 60 });
-  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 0, dy: 0 }, 'the stick is still');
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 0, dy: 0, mouseDx: 0, mouseDy: 0 }, 'the stick is still');
 });
 
 test('the move deadzone comes from settings: 0.25 sets no movement bit inside a 0.3 deadzone', () => {
@@ -1454,7 +1479,7 @@ test('a mouse click hands a locked pad back when the browser ate Esc', () => wit
   assert.equal(h.canvas.requests - before, 1, 'Resume asks for the lock after the click');
   h.lock();
   h.doc.fire('mousemove', { movementX: 9, movementY: -2 });
-  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 9, dy: -2 });
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 9, dy: -2, mouseDx: 9, mouseDy: -2 });
 }));
 
 test('a mouse move hands a locked pad back when the browser ate Esc', () => withClock(({ advance }) => {
@@ -1467,7 +1492,7 @@ test('a mouse move hands a locked pad back when the browser ate Esc', () => with
   h.input.update({ dt: 1 / 60 });
   // Still locked: the mouse looks, and that movement is what takes the device back.
   h.doc.fire('mousemove', { movementX: 6, movementY: 1 });
-  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 6, dy: 1 });
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 6, dy: 1, mouseDx: 6, mouseDy: 1 });
   h.doc.pointerLockElement = null;
   h.doc.fire('pointerlockchange');
   h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
@@ -1570,7 +1595,7 @@ test('an ad break drops gamepad and touch input, including menu keys and Start',
   h.input.setTouchButton('fire', true, 4);
   h.input.addTouchLook(12, -6);
   assert.equal(h.input.getButtons(), 0);
-  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 0, dy: 0 });
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 0, dy: 0, mouseDx: 0, mouseDy: 0 });
   h.input.setBlocked(false);
   h.input.update({ dt: 1 / 60 });
   assert.equal(h.input.getButtons() & (BUTTON.FORWARD | BUTTON.FIRE), 0, 'a touch during the ad does not leak out');
@@ -2117,7 +2142,7 @@ test('GAME_INPUT: game-mode key, touch button edge and touch look emit; ui keys,
   assert.equal(lookInputs.length, 1, 'touch look-only emits');
   look.input.addTouchLook(-2, 0);
   assert.equal(lookInputs.length, 2);
-  assert.deepEqual(look.input.consumeLook({ dx: 0, dy: 0 }), { dx: 6, dy: -4 });
+  assert.deepEqual(look.input.consumeLook({ dx: 0, dy: 0 }), { dx: 6, dy: -4, mouseDx: 0, mouseDy: 0 });
 
   const menuLook = harness({ touch: true, state: 'menu' });
   const menuLookInputs = [];
@@ -2172,7 +2197,7 @@ test('GAME_INPUT: locked mouse look emits once per move with a delta; unlocked m
   assert.equal(inputs.length, 1, 'locked mouse look emits');
   h.doc.fire('mousemove', { movementX: 2, movementY: 1 });
   assert.equal(inputs.length, 2, 'every move with a delta emits');
-  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 12, dy: -3 });
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 12, dy: -3, mouseDx: 12, mouseDy: -3 });
   h.events.emit(EV.UI_PANEL_CHANGED, { panel: 'pause', blocking: true });
   assert.equal(h.input.getMode(), 'ui');
   h.doc.fire('mousemove', { movementX: 5, movementY: 0 });

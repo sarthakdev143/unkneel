@@ -105,6 +105,10 @@ export function createInput({ ctx, win, doc }) {
   let swallowFire = false;
   let lookX = 0;
   let lookY = 0;
+  // The mouse-sourced part of the pending look: the mouse sensitivity setting scales this part
+  // only, never a touch drag or a right stick (CONTRACT 9.3; consumeLook tags it).
+  let lookMouseX = 0;
+  let lookMouseY = 0;
   let desiredSlot = 0;
   /** The slot held before the current one: what 'swap' goes back to. */
   let lastSlot = 1;
@@ -220,6 +224,8 @@ export function createInput({ ctx, win, doc }) {
         pressLatch = 0;
         lookX = 0;
         lookY = 0;
+        lookMouseX = 0;
+        lookMouseY = 0;
         releaseScoreboard();
         releaseVoice();
       }
@@ -844,6 +850,8 @@ export function createInput({ ctx, win, doc }) {
     const dy = e.movementY || 0;
     lookX += dx;
     lookY += dy;
+    lookMouseX += dx;
+    lookMouseY += dy;
     if (dx || dy) events.emit(EV.GAME_INPUT, {});
   }
 
@@ -1105,6 +1113,8 @@ export function createInput({ ctx, win, doc }) {
         overrideButtons = 0;
         lookX = 0;
         lookY = 0;
+        lookMouseX = 0;
+        lookMouseY = 0;
         return;
       }
       if (override) {
@@ -1113,6 +1123,8 @@ export function createInput({ ctx, win, doc }) {
         if (o && mode === 'game') {
           lookX += o.dx || 0;
           lookY += o.dy || 0;
+          lookMouseX += o.dx || 0;
+          lookMouseY += o.dy || 0;
           setSlot(cmdSlot(o.slot));
         }
       }
@@ -1165,12 +1177,20 @@ export function createInput({ ctx, win, doc }) {
       tacSent = (bits & BUTTON.TAC_SPRINT) !== 0;
       return bits;
     },
-    /** @param {{dx:number, dy:number}} out mouse counts since the last call (dy > 0 = moved down) */
+    /**
+     * @param {{dx:number, dy:number}} out look counts since the last call (dy > 0 = moved down);
+     * `mouseDx`/`mouseDy` are the mouse-sourced part of them, so the mouse sensitivity setting
+     * scales that part only, never a touch drag or a right stick (9.3; CRITIQUE 10.1).
+     */
     consumeLook(out) {
       out.dx = !inputBlocked && mode === 'game' ? lookX : 0;
       out.dy = !inputBlocked && mode === 'game' ? lookY : 0;
+      out.mouseDx = !inputBlocked && mode === 'game' ? lookMouseX : 0;
+      out.mouseDy = !inputBlocked && mode === 'game' ? lookMouseY : 0;
       lookX = 0;
       lookY = 0;
+      lookMouseX = 0;
+      lookMouseY = 0;
       return out;
     },
     getDesiredSlot: () => desiredSlot,
@@ -1198,6 +1218,8 @@ export function createInput({ ctx, win, doc }) {
         pressLatch = 0;
         lookX = 0;
         lookY = 0;
+        lookMouseX = 0;
+        lookMouseY = 0;
         touchAutoSprint = false;
         releaseGamepadSources();
         releaseTouchSources();

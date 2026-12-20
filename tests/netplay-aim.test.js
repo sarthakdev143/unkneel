@@ -3,7 +3,7 @@
 // unless the player compensated.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createAim, lookScale, recoveryDelay, RAD_PER_COUNT } from '../client/src/game/aim.js';
+import { createAim, lookScale, weightedLook, recoveryDelay, RAD_PER_COUNT } from '../client/src/game/aim.js';
 import { createScopeZoom } from '../client/src/game/scopeZoom.js';
 import { WEAPON_LIST, WEAPONS } from '../shared/weapons.js';
 import { recoilKick, verticalFov, adsFov, nextZoomStep, shotSeed } from '../shared/ballistics.js';
@@ -74,6 +74,30 @@ test('sensitivity: 0.0022 rad per count, raw and additive, with the contract sig
   assert.equal(a.getPitch(), PITCH_LIMIT, 'pitch stops at the limit');
   a.look(5000, 0, 0.0022, false);
   assert.ok(a.getYaw() > -Math.PI && a.getYaw() <= Math.PI, 'yaw stays wrapped');
+});
+
+test('sensitivity: the mouse setting scales mouse movement only — touch and pad deltas stand alone (CRITIQUE 10.1)', () => {
+  // All mouse: scaled, as always.
+  assert.deepEqual(weightedLook({ dx: 100, dy: 50, mouseDx: 100, mouseDy: 50 }, 2), [200, 100]);
+  // No mouse in it (touch drag, right stick): the mouse setting does not touch it.
+  assert.deepEqual(weightedLook({ dx: 100, dy: 50, mouseDx: 0, mouseDy: 0 }, 2), [100, 50]);
+  // Mixed in one frame: only the mouse part is scaled.
+  assert.deepEqual(weightedLook({ dx: 100, dy: -20, mouseDx: 40, mouseDy: -20 }, 2.5), [160, -50]);
+  // At sensitivity 1 the tag changes nothing.
+  assert.deepEqual(weightedLook({ dx: 100, dy: 50, mouseDx: 30, mouseDy: 50 }, 1), [100, 50]);
+  // An untagged look (a stub input) is all mouse, as on main.
+  assert.deepEqual(weightedLook({ dx: 100, dy: 50 }, 2), [200, 100]);
+
+  // Through the aim: a pad's 100 counts at mouse sensitivity 2 turn the same as at 1, a mouse's turn twice as far.
+  const scale = lookScale(1, 1, HIP, HIP, 0);
+  const pad = createAim();
+  const [pdx] = weightedLook({ dx: 100, dy: 0, mouseDx: 0, mouseDy: 0 }, 2);
+  pad.look(pdx, 0, scale, false);
+  assert.ok(close(pad.getYaw(), -0.22), 'the pad delta is not doubled by the mouse setting');
+  const mouse = createAim();
+  const [mdx] = weightedLook({ dx: 100, dy: 0, mouseDx: 100, mouseDy: 0 }, 2);
+  mouse.look(mdx, 0, scale, false);
+  assert.ok(close(mouse.getYaw(), -0.44), 'the mouse delta still is');
 });
 
 test('sensitivity: aiming keeps the picture moving at one speed across every zoom level', () => {
