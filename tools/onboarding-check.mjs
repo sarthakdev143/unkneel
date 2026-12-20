@@ -143,6 +143,7 @@ try {
     return {
       on: !!el && el.classList.contains('is-on'), done: !!el && el.classList.contains('is-done'), text,
       doneSet: d?.done || [], liveFor: d?.liveFor || 0, app: window.__unkneel.ctx.app.getState(),
+      guideLog: window.__unkneelGuideLog ? [...window.__unkneelGuideLog] : null,
       // Why a prompt's `when` can be false (guideSteps `fighting`): no view, dead, or the card up.
       phase: game?.getPhase?.() ?? -1,
       view: { active: !!v?.active, alive: !!v?.alive, downed: !!s?.downed },
@@ -160,19 +161,26 @@ try {
     if (g.doneSet.length) bits.push(`done: ${g.doneSet.join(',')}`);
     return bits.join('; ') || 'alive and live, card down, no prompt up';
   };
-  /** Every prompt *episode* seen up this match, so the cap check counts prompt showings, not only
+  /** Every prompt *episode* shown this match, so the cap check counts prompt showings, not only
    * the ones a step got to. Counted as showings (a new episode whenever the text up changes, and
-   * again when the same text comes back after a poll saw nothing up), matching the guide's own
-   * count: guideSteps increments it at every show beginning, and a prompt hidden undone (a death
-   * took `when` away) may begin again later and count again, while a rested or done one never
-   * returns. Unique-text counting under-read that (50006031738: five texts seen, the guide's cap
-   * already spent on a re-show, so no sixth text ever came). Cleared when a new match starts (the
-   * guide's cap and rests reset there too). */
+   * again when the same text comes back after nothing was up), matching the guide's own count:
+   * guideSteps increments it at every show beginning, and a prompt hidden undone (a death took
+   * `when` away) may begin again later and count again, while a rested or done one never returns.
+   * Unique-text counting under-read that (50006031738: five texts seen, the guide's cap already
+   * spent on a re-show, so no sixth text ever came). The episodes are recorded in the page by a
+   * MutationObserver on the guide line (installed before PLAY below), so a show beginning that
+   * lives and dies between two driver polls — inside a screenshot, a blocked evaluate, one slow
+   * frame — still counts, as the guide counts it; `shown` syncs from that log on every poll, and
+   * the poll-transition count remains only as the fallback when the log is absent. Cleared when a
+   * new match starts (the guide's cap and rests reset there too). */
   const shown = [];
   let shownText = '';
   const noteShown = (g) => {
     const up = g?.on && !g.done && g.text ? g.text : '';
-    if (up && up !== shownText) shown.push(up);
+    if (Array.isArray(g?.guideLog)) {
+      shown.length = 0;
+      shown.push(...g.guideLog);
+    } else if (up && up !== shownText) shown.push(up);
     shownText = up;
   };
   let keptAt = 0;
@@ -366,6 +374,26 @@ try {
   const profile = await page.evaluate(() => window.__unkneel.ctx.game.getProfile());
   check('the server says this profile is new (no counted match)', profile && profile.stats.matches === 0 && !profile.degraded);
   check('the profile carries no rating (hidden)', !/rating/i.test(JSON.stringify(profile)));
+  // Record every guide show beginning in the page, at the mutation that paints it, so the cap
+  // count (noteShown) cannot miss an episode that begins and ends between two driver polls
+  // (50571953984: the guide's cap was spent on a sixth showing the polls never saw — five texts
+  // listed, no sixth ever came). The widget writes only on a change, so a new text up (or the
+  // same text again after nothing was up) is exactly a show beginning.
+  await page.evaluate(() => {
+    const read = () => {
+      const el = document.querySelector('.hud-guide');
+      if (!el || !el.classList.contains('is-on') || el.classList.contains('is-done')) return '';
+      return [...el.querySelectorAll('.hud-key, .hud-guide__text')].map((n) => n.textContent.trim()).join(' ');
+    };
+    if (!window.__unkneelGuideLog) window.__unkneelGuideLog = [];
+    let cur = read();
+    const tick = () => {
+      const t = read();
+      if (t && t !== cur) window.__unkneelGuideLog.push(t);
+      cur = t;
+    };
+    new MutationObserver(tick).observe(document.querySelector('.hud-guide') || document.body, { attributes: true, childList: true, subtree: true });
+  }).catch(() => {});
 
   // ------------------------------------------------------------- the match ---
   await page.click('[data-id="play"]');
@@ -391,14 +419,6 @@ try {
       await page.evaluate(() => window.__unkneel.ctx.input.setOverride(null));
     }
   });
-  const mouse = async (button, ms, bits) => {
-    if (!locked) return press('', ms, bits);
-    return whileHeld(async () => {
-      await page.mouse.down({ button });
-      await sleep(ms);
-      await page.mouse.up({ button });
-    });
-  };
   await page.waitForFunction(() => window.__unkneel.ctx.game.getPhase() === 2, null, { timeout: waitMs(30000), polling: 100 });
 
   /**
@@ -415,9 +435,12 @@ try {
    * lost (a respawn refill, a reload finishing), through deaths and downed alike (a downed player's
    * buttons are masked anyway, and its sidearm magazine is not the spent primary's), until the
    * prompt is actually up or the Guide has recorded reload some other way. The outcome (how the
-   * magazine spent, whether it was ever seen partly spent) is reported either way.
+   * magazine spent, whether it was ever seen partly spent) is reported either way. With
+   * `stopAtLine` it instead returns the moment the magazine is at the line: the Fire step spends
+   * that way, overlapping the Fire->Ads spacing gap and the Ads prompt itself (see step 3), so
+   * the Reload line is already reached before the post-Ads slot frees.
    */
-  const spendForReload = async (cap = SPEND_MS) => {
+  const spendForReload = async (cap = SPEND_MS, stopAtLine = false) => {
     const fire = async (on) => {
       if (locked) {
         if (on) await page.mouse.down({ button: 'left' });
@@ -453,6 +476,9 @@ try {
             };
           });
           const def = last && last.id ? WEAPONS[last.id] : null;
+          if (stopAtLine && last && def && last.alive && !last.downed && !last.reloading && last.reserve > 0 && last.mag > 0 && last.mag <= def.magSize * 0.6) {
+            return { ok: true, why: 'the magazine is at the Reload line' };
+          }
           // Fire only while the magazine is above the line (or not yet readable as a gun): at or
           // under it, hold fire off and let the prompt come (see above). Dead or downed, fire is
           // off: their buttons are masked, and a held trigger would spend the respawn's first
@@ -541,16 +567,28 @@ try {
     }
     check('step 2: the look turned the view and the Guide recorded it', looked, looked ? '' : 'the Guide never recorded a turn');
   });
-  await step(3, 'fire', 'fire', /Fire$/, () => mouse('left', 150, BUTTON.FIRE));
+  await step(3, 'fire', 'fire', /Fire$/, async () => {
+    // Keep firing to the Reload line instead of one tap: the first shot records fire (its done
+    // beat runs) and the rest spend the magazine while the Fire->Ads spacing gap and then the
+    // Ads prompt hold the slot, so Reload — due before Sprint — is already qualified when the
+    // post-Ads slot frees. Spending only after Ads (the old order) lost that race at ~1 shot a
+    // frame: Sprint took the slot, and Sprint+Crouch (or a death re-show) spent the match's cap
+    // before the line was reached, so Reload never came (50571953984). If this times out (deaths
+    // refilling the magazine), step 5's spend loop owns the window again.
+    await spendForReload(SPEND_MS, true);
+  });
   await step(4, 'ads', 'aim down sights', /Aim down sights$/, () => holdMouse('right', BUTTON.ADS, 'ads'));
   // Spend over 40 % of the magazine and hold there: the Reload prompt is for a partly spent one,
   // and spendForReload keeps it spent until the prompt is up (a refill in between is spent again).
+  // The prompt wait below keeps its full budget even when the spend timed out: a spend that ended
+  // at the line can still be one slot/frame from the prompt, and a 3 s stub budget handed that
+  // boundary a second failure for the same root cause (50571953984 prompt 5).
   const spent = await spendForReload();
   if (!spent.ok) check('step 5: the magazine spent to the Reload line', false, spent.why);
   await step(5, 'reload', 'reload', /Reload$/, async () => {
     if (locked) await holdKeys(['KeyR'], 'reload');
     else await holdBits(BUTTON.RELOAD, 'reload');
-  }, spent.ok ? RELOAD_PROMPT_MS : 3000);
+  }, RELOAD_PROMPT_MS);
   await sleep(2500);
   // The essentials the first match's cap allows. Which ones is the sequencer's call, not this script's
   // step order: the first relevant step wins each time, so a slow frame rate can put sprint before fire
@@ -1128,6 +1166,7 @@ try {
       // tool has seen starts over too: crouch may have been one of the first match's six and still show here.
       shown.length = 0;
       shownText = '';
+      await page.evaluate(() => { if (window.__unkneelGuideLog) window.__unkneelGuideLog.length = 0; }).catch(() => {});
       const second = await me();
       const tiers2 = [...(second.match?.players?.values() ?? [])].filter((p) => p.room?.isBot).map((p) => p.botDifficulty);
       check('the second PLAY is not guided', second.match?.guided === false && second.match?.matchmade === true, tiers2.join(',') || (second.match ? '' : 'match gone'));
