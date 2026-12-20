@@ -7303,7 +7303,9 @@ light, casings). All three return `false` / `null` while the viewmodel is hidden
   `userData.grab` point and on the `gripR` / `gripL` / `port` / `load` anchors (9.6).
 - **An in-place re-equip the player asked for** (the spawn swap, 4.2; a pre-round change; Training's): the gun in the hands changes with
   no holster, the new one already being drawn (`switchTimer` = its `drawTime`). A `LOADOUT_CHANGED {pending: false}` arms it for `ARM_MS`
-  (2 s: its re-equip lands a round trip later); the first such change of gun in that time is played as a switch, once. Any other
+  (10 s: its re-equip lands a round trip later — or at the next rendered frame after that, and on a frame-locked client a slow frame can run to
+  seconds, so the bound is generous; the arm is consumed by the first such change and cleared by the rig's resets, so the length only matters
+  when no re-equip ever comes); the first such change of gun in that time is played as a switch, once. Any other
   in-place change of gun (RISE's drop and rise) is drawn as on main. The rig plays its own switch instead of a pop (`view/swapBlend.js`, pure, tests/viewmodel-swap-blend):
   the old gun's holster over the first `SWAP_SPLIT` (0.35) of what is left of that draw, then the new gun's draw over the rest (the
   cross-fade covers the cut between them as in any switch), so it is up exactly when the simulation lets it fire. A spawn swap resets

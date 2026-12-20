@@ -11,8 +11,14 @@ import { ACT } from './sample.js';
 
 /** The share of the remaining draw the old gun takes to go down. */
 export const SWAP_SPLIT = 0.35;
-/** How long a change that applies at once waits for its re-equip to land (a round trip and a snapshot, with room for a slow frame). */
-export const ARM_MS = 2000;
+/**
+ * How long a change that applies at once waits for its re-equip to land. The re-equip lands a round
+ * trip after the arm, but a frame-locked client draws it at the next rendered frame — and a slow
+ * frame (a weak laptop, a software renderer at a few frames per second) runs to seconds — so the
+ * bound is generous: the arm is consumed by the first such change and cleared by reset(), and the
+ * length only matters when no re-equip ever comes (CONTRACT 9.8).
+ */
+export const ARM_MS = 10000;
 
 export function createSwapBlend() {
   /** The gun and the action the simulation had in the hands last frame ('' when none was drawn). */
@@ -25,11 +31,12 @@ export function createSwapBlend() {
   let armedUntil = 0;
 
   return {
-    /** Nothing drawn (dead, hidden, the knife out): a change from here is no swap. */
+    /** Nothing drawn (dead, hidden, the knife out): a change from here is no swap, and no arm outlives it. */
     reset() {
       lastId = '';
       lastAct = -1;
       from = '';
+      armedUntil = 0;
     },
     /** A loadout change that applies at once (LOADOUT_CHANGED {pending: false}) at `now` (ms). */
     arm(now) {

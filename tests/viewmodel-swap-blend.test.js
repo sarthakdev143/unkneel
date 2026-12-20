@@ -52,13 +52,38 @@ test('a real switch (holster, then draw), a spawn after a death and the knife ar
   b.apply(spawn, NOW + 200);
   assert.deepEqual([spawn.weaponId, spawn.act], ['hammer', ACT.DRAW]);
   // A swap cut short by something else (a reload, the knife): the picture follows the simulation again.
+  // The reset above ended the last arm with the life; this pick arms anew, as every pick does.
   b.apply(frame('hammer', ACT.IDLE), NOW + 200);
+  b.arm(NOW + 200);
   const swap = frame('longbow', ACT.DRAW, 0);
   b.apply(swap, NOW + 200);
   assert.equal(swap.weaponId, 'hammer');
   const reload = frame('longbow', ACT.RELOAD);
   b.apply(reload, NOW + 200);
   assert.deepEqual([reload.weaponId, reload.act, b.swappingFrom()], ['longbow', ACT.RELOAD, '']);
+});
+
+test('the arm outlives a slow frame, and a reset ends it: the re-equip lands at the next rendered frame, whenever that is', () => {
+  const b = createSwapBlend();
+  b.apply(frame('kr7', ACT.IDLE), NOW);
+  b.arm(NOW);
+  // A frame-locked client draws the re-equip at its next rendered frame, and a slow frame (a weak
+  // laptop, a software renderer at a few frames per second) runs to seconds: the old 2 s arm expired
+  // before the landing frame and the blend was silently skipped (CI browser/spawnswap). The arm
+  // waits for the re-equip, not for the clock: seconds after the pick it still blends.
+  const late = frame('longbow', ACT.DRAW, 0.1);
+  b.apply(late, NOW + 6000);
+  assert.equal(late.weaponId, 'kr7', 'still blended: the old gun goes down first');
+  b.apply(frame('longbow', ACT.IDLE), NOW + 7000);
+  // A death or the knife (the rig's resets) ends the arm with the life: the new life's first in-place
+  // change is drawn as on main, not blended by an arm armed in the last one.
+  b.apply(frame('hammer', ACT.IDLE), NOW + 7100);
+  b.arm(NOW + 7100);
+  b.reset();
+  b.apply(frame('hammer', ACT.IDLE), NOW + 7150);
+  const next = frame('longbow', ACT.DRAW, 0);
+  b.apply(next, NOW + 7200);
+  assert.equal(next.weaponId, 'longbow', 'the reset cleared the arm: drawn as on main');
 });
 
 test('an in-place change nobody asked for (the simulation\'s own drop or rise), or one long after the pick, is left as it was', () => {
