@@ -18,6 +18,7 @@ import { swapOpen } from './spawnSwap.js';
 import { hasEconomy } from '../shared/economy.js';
 import { buyItem, sendLedger } from './economy.js';
 import { Match } from './match.js';
+import { rebaseCmdQueue } from '../shared/cmdQueue.js';
 import { resolveContextPing } from './matchPlayers.js';
 import { buildMatchReport } from './matchReport.js';
 import { IdPool, BarList, JoinNotices } from './roomAccess.js';
@@ -410,6 +411,11 @@ export class Room {
       // or the stale stamp from before the drop removes it seconds after it rejoins.
       const mp = match.players.get(record.id);
       if (mp) {
+        // INPUT in flight on the dead socket is lost, but the client's seq has
+        // already advanced past it: re-base the queue on this identity-proven
+        // rebind or every later input gaps and the rejoined player is abuse-
+        // closed for an honest drop (crowd CI 50575590350 player 3).
+        rebaseCmdQueue(mp.cmdQueue);
         mp.lastInputChangeAt = match.time;
         if (mp.idleWarned) { mp.idleWarned = false; conn.sendMsg(S2C.IDLE_WARNING, { ms: 0 }); }
       }

@@ -46,6 +46,20 @@ export function createCmdQueue() {
   return { cmds: [], lastQueuedSeq: 0, based: false, credit: CMD_CREDIT_START, starveTicks: 0, dropped: 0, stallBudget: STALL_BUDGET_MAX, forgiven: false };
 }
 
+/**
+ * Re-base the sequence (an identity-proven socket rebind, Tier 2.6 — never a gap):
+ * INPUT frames in flight on the dead socket are lost while the client's seq has
+ * already advanced past them, so its next cmd would gap forever (each one a
+ * violation, five an abuse close of an honest rejoined player). Queued cmds are
+ * kept; the first cmd after the rebind fixes the new base, exactly like a fresh
+ * entity's (pushCmds above). A live socket's gap still never re-bases.
+ * @param {CmdQueue} q
+ */
+export function rebaseCmdQueue(q) {
+  q.based = false;
+  return q;
+}
+
 /** Forget queued cmds but keep the sequence position (respawn). A fresh body starts from the steady bank. */
 export function flushCmdQueue(q) {
   q.cmds.length = 0;

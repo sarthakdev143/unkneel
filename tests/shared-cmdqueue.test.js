@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCmdQueue, flushCmdQueue, pushCmds, planTick, shiftCmd, TICK_WAIT, TICK_IDLE } from '../shared/cmdQueue.js';
+import { createCmdQueue, flushCmdQueue, rebaseCmdQueue, pushCmds, planTick, shiftCmd, TICK_WAIT, TICK_IDLE } from '../shared/cmdQueue.js';
 import {
   CMD_QUEUE_MAX, CMD_STARVE_GRACE_TICKS, CMD_STALL_GRACE_TICKS, CMD_STALL_REFILL_TICKS, CMD_CREDIT_PER_TICK, CMD_CREDIT_MAX, CMD_CREDIT_STALL_MAX,
 } from '../shared/constants.js';
@@ -233,6 +233,19 @@ test('sequence rule: duplicates are ignored, a gap is rejected and never re-base
   // a jump far ahead (seed picking) is a gap as well, and moves nothing
   assert.equal(pushCmds(q, [cmd(900000)]), -1);
   assert.equal(q.lastQueuedSeq, 56);
+});
+
+test('sequence rule: a rebind re-bases the queue (dead-socket loss), a gap alone never does', () => {
+  const q = createCmdQueue();
+  assert.equal(pushCmds(q, range(50, 3)), 3);
+  // INPUT in flight on the dead socket is lost: the rejoined client's next seq
+  // (55) has already advanced past the loss (53, 54 never arrive).
+  assert.equal(pushCmds(q, [cmd(55)]), -1, 'still gapped before the rebind');
+  rebaseCmdQueue(q);
+  assert.equal(q.cmds.length, 3, 'cmds already queued are kept');
+  assert.equal(pushCmds(q, [cmd(55), cmd(56)]), 2, 'the first cmd after the rebind fixes the new base');
+  assert.equal(q.lastQueuedSeq, 56);
+  assert.equal(pushCmds(q, [cmd(58)]), -1, 'a later gap on the live socket is refused again');
 });
 
 test('overflow drops the oldest only above the cap; a respawn flush keeps the sequence position', () => {

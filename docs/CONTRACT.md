@@ -2323,10 +2323,14 @@ same way, so a vanished client never lingers as a ghost.
 - `seq`: integer 1..`MAX_SEQ`, **exactly +1 per cmd**, never reset during a connection. The
   server queues a cmd only when `seq === lastQueuedSeq + 1` (the first cmd it sees for a match
   entity may have any `seq`). A lower or equal `seq` is ignored. A larger one is a gap: the rest
-  of that message is dropped, `lastQueuedSeq` is **never** re-based (re-basing let a client skip
+  of that message is dropped, `lastQueuedSeq` is **never** re-based by the gap itself (re-basing let a client skip
   numbers at will and pick favourable spread seeds), and one rate-limit violation is counted (so
   such a client is disconnected). The transport is reliable and ordered, so an honest client
-  cannot gap; resending from the missing `seq` is the only way back. Implemented once, as
+  cannot gap on a live socket; resending from the missing `seq` is the only way back. One
+  exception: an identity-proven socket rebind (Tier 2.6, 9.2) re-bases the queue
+  (`rebaseCmdQueue`), because INPUT frames in flight on the dead socket are lost while the
+  client's `seq` has already advanced past them — without it every later input of the
+  honestly rejoined player gaps and five in 10 s abuse-close it. Implemented once, as
   `pushCmds` in `shared/cmdQueue.js`.
 - `buttons`: `BUTTON` bits (16 bits, `BUTTON_MASK` = 65535).
 - `yaw`, `pitch`: radians, **rounded to `ANGLE_DECIMALS` (5) decimals by the client before it
@@ -3394,7 +3398,7 @@ spacing and sight lines before any 3D exists (recipe P in section 12).
 | `shared/events.js` | `EV`, `EVENT_NAMES`, `isEventName(name)`, `createEventBus({ onError? })` (section 8) |
 | `shared/simEvents.js` | `createSimEventEmitter(emit) -> { emitStep(out, prev, state, world), shotEvent }`, `createShotEvent()`, `fillLocalShot(ev, shot, state, world)`, `fillRemoteShot(ev, fireEvent, world, ads, delay)`, `MAX_PELLETS` — THE translation of a `SimOut` into the events of 8.4 and of a server `fire` into a `ShotEvent`; `game` and the viewer's `mockGame` MUST use it |
 | `shared/simProbe.js` | `simProbe(mapDef, { ticks = 3000, seed }?) -> { hash, ticks, shots, throws, map }` — the cross-engine determinism probe (top of this section) |
-| `shared/cmdQueue.js` | `createCmdQueue()`, `pushCmds(q, cmds) -> accepted \| -1`, `planTick(q) -> n \| TICK_WAIT \| TICK_IDLE`, `shiftCmd(q)`, `flushCmdQueue(q)`, `TICK_WAIT`, `TICK_IDLE`, `CMD_CREDIT_START` — THE server input-queue policy of 4.5 and 6.3 step 3 (sequence rule, catch-up, step credit, starve grace), unit-tested; `server/match.js` MUST use it for every human player |
+| `shared/cmdQueue.js` | `createCmdQueue()`, `pushCmds(q, cmds) -> accepted \| -1`, `planTick(q) -> n \| TICK_WAIT \| TICK_IDLE`, `shiftCmd(q)`, `flushCmdQueue(q)`, `rebaseCmdQueue(q)`, `TICK_WAIT`, `TICK_IDLE`, `CMD_CREDIT_START` — THE server input-queue policy of 4.5 and 6.3 step 3 (sequence rule, catch-up, step credit, starve grace), unit-tested; `server/match.js` MUST use it for every human player |
 | `shared/build.js` | `BUILD_ID`, `RULES_HASH` (4.1) |
 | `shared/clientBuild.js` | `entryAssetName(src)`, `entryOfHtml(html)`, `updateAvailable(serverBuild, ownBuild)` (4.5 `welcome.client`) |
 | `shared/progression.js` | `LEVEL_MAX` (100), `xpToNext(level)` (= 10·round((800 + 120(L−1) + 3(L−1)²) / (1 + (L−1)/15) / 10), 0 at 100), `totalXpFor(level)` (`totalXpFor(100)` = 319,660: about 200 typical counted matches of 1,600 XP), `levelInfo(xp) -> { level, into, need }`, `LOADOUT_SLOT_LEVELS` ([1, 5, 15], the level each slot opens at; the validator and the service derive from it), `loadoutSlotsFor(level)` (1, +1 at 5, +1 at 15), `unlocksBetween(fromLevel, toLevel)` (ids with from < level <= to, by level, ties in table order), `UNLOCKS` (`{ id, kind: camo|card|title|badge|slot, level, name, tint?, pattern?, palette? }`: a camo names a `pattern` of `CAMO_PATTERN_KINDS` (`woodland`, `digital`, `tiger`, `splinter`, `metal`, the premium solid of the level 50+ camos) and a `palette` of 2–4 sRGB colours, `tint` = `camoMean(pattern, palette)`; stock's three are null), `UNLOCK_BY_ID`, `CAMO_PATTERNS` (kind -> `{ cover }`: the share of a gun each of 4 palette slots covers, a short palette's last colour taking the rest), `camoMean(pattern, palette)` (the cover-weighted mean in linear light, as sRGB 0xRRGGBB: what a camo averages to at range), `camoSpec(id)` (the camo Unlock when it draws a pattern; null for stock, unknown ids and other kinds), `CAMO_WARMUP` (one camo id per pattern kind: the camos `weaponModels.buildCamoWarmup` compiles, one program per pattern kind × mesh kind), `CAMO_COVER_SHADER` (the hash of the pattern source the cover was measured on), `CAMO_TINTS` (camo id -> its mean 0xRRGGBB, or null for stock), `CAMO_MAX_VALUE` (0.75: no painted palette colour is brighter) and `CAMO_METAL_MAX` (0.95, for `metal` palettes, which are reflectance) — the progression tables (6.7); `UNLOCKS` is part of `RULES_HASH` |
@@ -6334,7 +6338,8 @@ overlay without ending the match, and the server holds the seat (roster place, t
 entity) for `REJOIN_GRACE_MS` (45 s, `server/room.js`). On the reconnect's `open` the session
 sends `joinRoom` for the same room; the server rebinds the held seat when the socket's bound
 identity matches (`rejoinKey`: account profile id, else guest id), resending `roomState` and
-`matchStart`: the overlay holds until that rebind answers, and the app then returns to the match
+`matchStart`, and re-basing the player's cmd queue (`rebaseCmdQueue`, 4.5: INPUT in flight on
+the dead socket is lost while the client's `seq` has already advanced past it): the overlay holds until that rebind answers, and the app then returns to the match
 phase (7.1: at once when the world was loaded, by the phase the rebind's `matchStart` names; a
 drop before the load finished loads the match again and sends LOADED; a room whose match ended
 meanwhile lands in its lobby). A refused rebind (the room is gone: `ROOM_NOT_FOUND`, or any other

@@ -203,6 +203,13 @@ test('Tier 2.6: a dropped socket mid-match holds its seat through the grace; the
   const msgs = back.take();
   assert.ok(msgs.some((m) => m.t === S2C.ROOM_STATE), 'room state resent');
   assert.ok(msgs.some((m) => m.t === S2C.MATCH_START && m.match.matchId === h.match.matchId), 'match info resent');
+  // INPUT in flight on the dead socket was lost, but the rejoined client's seq
+  // has advanced past it: the rebind re-bases the queue, so its next input is
+  // accepted instead of gapping (and abuse-closing) an honest rejoin.
+  const jumped = a.seq + 3;
+  assert.equal(h.manager.handle(back, { t: C2S.INPUT, cmds: [{ seq: jumped, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 }, { seq: jumped + 1, buttons: 0, yaw: 0, pitch: 0, slot: 0, rt: 0 }], ack: 0 }), true, 'post-rebind input past the lost seqs is accepted');
+  assert.equal(h.match.players.get(id).cmdQueue.lastQueuedSeq, jumped + 1, 'the new base is the rejoined client\'s seq');
+  assert.equal(back.errors.some((e) => e.code === ERR.RATE_LIMIT), false, 'no refusal toast for the rejoined player');
   // An explicit leave releases at once, grace or not.
   b.send(C2S.LEAVE_ROOM);
   assert.equal(h.room.players.has(b.id), false, 'an explicit leave is not held');
