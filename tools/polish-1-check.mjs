@@ -575,16 +575,38 @@ try {
     });
     const emit = (name, p) => C.evaluate(([n, x]) => window.__unkneel.ctx.events.emit(n, x), [name, p]);
     const cases = [
-      ['banner-lead-lost', 'match:announce', { code: ANNOUNCE.LEAD_TAKEN, team: TEAM.BRAVO, id: 0, relation: 'hostile' }],
-      ['banner-tied', 'match:announce', { code: ANNOUNCE.TIED, team: 0, id: 0, relation: 'neutral' }],
-      ['banner-sweep', 'match:sweep', { playerId: 99, team: TEAM.BRAVO, until: 0, friendly: false }],
+      ['banner-lead-lost', 'match:announce', { code: ANNOUNCE.LEAD_TAKEN, team: TEAM.BRAVO, id: 0, relation: 'hostile' }, 'Enemy team has taken the lead'],
+      ['banner-tied', 'match:announce', { code: ANNOUNCE.TIED, team: 0, id: 0, relation: 'neutral' }, 'Scores tied'],
+      ['banner-sweep', 'match:sweep', { playerId: 99, team: TEAM.BRAVO, until: 0, friendly: false }, 'Enemy recon sweep'],
     ];
     const said = {};
-    for (const [name, ev, payload] of cases) {
+    for (const [name, ev, payload, title] of cases) {
+      // Drain first: a line showing when this one is asked for queues it behind the screen (status.js
+      // announce), and the queued next line lights the moment this one expires — the sample then reads
+      // another line's title and the gone-wait lands on the next line coming on. The line is off only
+      // when the queue is empty (expiry shows the next waiting line in the same update). Interval
+      // polling, not rAF, to a deadline (the idle section's pattern).
+      await C.waitForFunction(() => !document.querySelector('.hud-status')?.classList.contains('is-on'), null, { timeout: waitMs(8000), polling: 100 }).catch(() => {});
       const askedAt = Date.now();
       await emit(ev, payload);
-      await sleep(250); // banner fade-in dwell: raw
-      const b = await box();
+      // Poll the asserted condition itself (on, with this case's words up) and capture the box in the
+      // same in-page task that sees it: a fixed dwell + a separate read races the 2 s frame-time
+      // lifetime under multi-second software frames (CI 50506031738: asked-to-print 14.4 s, the sample
+      // landed after the expiry frame had turned it off — text and box stay, `is-on` does not).
+      let b;
+      try {
+        const h = await C.waitForFunction((want) => {
+          const el = document.querySelector('.hud-status');
+          if (!el || !el.classList.contains('is-on')) return false;
+          const t = el.querySelector('.hud-status__title');
+          if (!t || t.textContent !== want) return false;
+          const r = el.getBoundingClientRect();
+          return { on: true, top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width, h: r.height, text: t.textContent, font: parseFloat(getComputedStyle(t).fontSize) };
+        }, title, { timeout: waitMs(8000), polling: 100 });
+        b = await h.jsonValue();
+      } catch {
+        b = await box(); // never seen on: report the box as it stands, don't invent one
+      }
       said[name] = b.text;
       await sleep(250); // settle before the still: raw
       await shot(C, name);
@@ -592,9 +614,20 @@ try {
       check(`${name}: compact and high (${b.text})`, b.on && b.bottom <= VIEW.height / 3 - 40 && b.w <= VIEW.width * 0.36 && b.h <= 44, JSON.stringify(b));
       // Its 2 s lifetime is applied on a frame, and a software frame can outlast it: the check is that it
       // goes by itself, the measured stay is reported (a bound would gate on frame rate, ci.yml's rule).
-      await C.waitForFunction(() => !document.querySelector('.hud-status')?.classList.contains('is-on'), null, { timeout: waitMs(8000), polling: 100 }).catch(() => {});
+      // Captured atomically like the sample above: reading the box after the wait resolves lets a
+      // queued line (or a fresh real announce) light `is-on` in the gap and fail a true expiry.
+      let gone;
+      try {
+        const h = await C.waitForFunction(() => {
+          const el = document.querySelector('.hud-status');
+          return el && !el.classList.contains('is-on') ? { on: false } : false;
+        }, null, { timeout: waitMs(8000), polling: 100 });
+        gone = await h.jsonValue();
+      } catch {
+        gone = await box();
+      }
       console.log(`INFO ${name}: off ${Date.now() - askedAt} ms after the line was asked for (2 s bound, a slow frame lands it late)`);
-      check(`${name}: gone by itself`, !(await box()).on);
+      check(`${name}: gone by itself`, !gone.on);
     }
     check('the tie reads SCORES TIED', /^scores tied$/i.test(said['banner-tied']), said['banner-tied']);
     // Three at once: one line at a time, the rest after it.
