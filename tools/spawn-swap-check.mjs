@@ -783,6 +783,10 @@ try {
       window.__unkneel.ctx.events.on('combat:damaged', () => (window.__ss.hitAt ||= performance.now()));
       window.__unkneel.ctx.events.on('ui:panelchanged', (p) => !p?.panel && (window.__ss.closedAt ||= performance.now()));
     }, SOFTWARE);
+    // Driver-side stamps for the fallback below: issued just before the server hit lands, and first
+    // observed shut in the poll loop (both conservatively widen the measured interval).
+    const hitIssuedAt = Date.now();
+    let closedAtDriver = 0;
     applyDamage(match, human, by ? by.id : 0, 30, 'kr7', ZONE.TORSO, s.x, s.y + 1.2, s.z, s.x + 4, s.y + 1.6, s.z);
     if (SOFTWARE) {
       // The close is frame-driven: wait up to cap + 1000, cap measured live from the frame deltas so far.
@@ -790,13 +794,14 @@ try {
       const waitStart = Date.now();
       for (;;) {
         const now = await page.evaluate(() => ({ open: window.__unkneel.ctx.shell.getPanel() !== null, deltas: window.__ss.frameDeltas.slice() }));
-        if (!now.open) break;
+        if (!now.open) { closedAtDriver = Date.now(); break; }
         cap = closeCapMs(medianFrame(now.deltas));
         if (Date.now() - waitStart > cap + CLOSE_CAP_SLACK_MS) break;
         await sleep(30);
       }
     } else {
-      await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null, 3000).catch(() => {});
+      await waitPage(() => window.__unkneel.ctx.shell.getPanel() === null, 3000)
+        .then(() => { closedAtDriver = Date.now(); }, () => {});
     }
     await sleep(250);
     const blind = await page$.state();
@@ -804,7 +809,17 @@ try {
     // the server's regen would have restored it.
     const hp = human.state.health;
     const aliveAfterHit = human.state.alive;
-    const gap = await page.evaluate(() => Math.round(window.__ss.closedAt - window.__ss.hitAt));
+    // The hit stamp is the client's combat:damaged, from the snapshot that carried the hit — and at a
+    // software frame rate that snapshot can be evicted before it drains: the net queue keeps only the
+    // newest SNAPSHOT_RATE*2 snapshots (client/src/net/index.js, dropOldest on overflow) while the
+    // spawn-swap {ms:0} control frame that shuts the window has its own bound and survives, so the
+    // board still closes with no hit event at all (hitAt stays 0 and the old gap read closedAt − 0,
+    // CI 50575590350: 187365). Fall back then — only then, a hit stamp that landed keeps its event
+    // gap, negative included — to the driver stamps above, which widen the interval either way.
+    const stamps = await page.evaluate(() => ({ hitAt: window.__ss.hitAt, closedAt: window.__ss.closedAt }));
+    const eventGap = stamps.hitAt > 0 && stamps.closedAt > 0 ? Math.round(stamps.closedAt - stamps.hitAt) : -1;
+    const driverGap = closedAtDriver > 0 && stamps.closedAt > 0 ? closedAtDriver - hitIssuedAt : -1;
+    const gap = stamps.hitAt > 0 ? eventGap : driverGap;
     const frameDeltas = SOFTWARE ? await page.evaluate(() => {
       window.__ss.stopFrames = true;
       return window.__ss.frameDeltas.slice();
@@ -817,7 +832,7 @@ try {
     const blindInPlay = blind.locked || blind.resume || (headlessOverride && blind.mode === 'game');
     // The close is frame-driven (shell update -> syncSwapBoard): budget max(100 * SLOW, 2x median frame ms), capped.
     check('a hit in the window closes the board at once; the pointer is asked back (or CLICK TO RESUME)', aliveAfterHit && hp === 70 && blind.panel === null && blindInPlay && gap >= 0 && gap < closeMs, {
-      panel: blind.panel, locked: blind.locked, resume: blind.resume, mode: blind.mode, msFromHitToClose: gap, closeMs, frameMs: Math.round(medianFrameMs), frameSamples: frameDeltas.length, hp,
+      panel: blind.panel, locked: blind.locked, resume: blind.resume, mode: blind.mode, msFromHitToClose: gap, gapFrom: stamps.hitAt > 0 ? 'event' : 'driver', closeMs, frameMs: Math.round(medianFrameMs), frameSamples: frameDeltas.length, hp,
     });
     await takePointer();
   }
