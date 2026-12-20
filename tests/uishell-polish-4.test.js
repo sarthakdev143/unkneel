@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
 import { TEAM } from '../shared/constants.js';
-import { installDom } from './support/v3dom.js';
+import { installDom, textOf } from './support/v3dom.js';
 import { parseSheet } from './support/cssCascade.js';
 
 const opts = canStubCss ? {} : { skip: 'node:module registerHooks is not available in this Node version' };
@@ -321,8 +321,9 @@ test('lobby: Esc closing the match setup or answering LEAVE ROOM says back; Ente
     dom.press('Enter');
     assert.deepEqual(take(sounds), [], 'nothing to send: nothing said');
     const send = shellLayer.querySelector('.sh-chat__send');
+    assert.equal(textOf(send), 'Send', 'the send button says what it does, not a key that does not exist where a finger drives (CRITIQUE 1.11)');
     dom.tap(send);
-    assert.deepEqual(take(sounds), ['click'], 'the key cap with nothing to send: its click');
+    assert.deepEqual(take(sounds), ['click'], 'the send button with nothing to send: its click');
     field.value = 'go';
     dom.tap(send);
     assert.deepEqual(take(sounds), ['confirm'], 'the key cap that sent: confirm, once');

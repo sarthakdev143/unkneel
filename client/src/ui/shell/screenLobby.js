@@ -458,9 +458,10 @@ export function createLobbyScreen(ctx, shell) {
   };
   // A line sent says confirm, as the match's chat does (polish 4).
   const chatField = textField({ cls: 'sh-chat__field', maxLength: CHAT_MAX, placeholder: 'Message the room', label: 'Chat message', onEnter: () => send() && shell.sound?.('confirm') });
-  // The key cap sends (a finger taps it, the keys press Enter in the field); it is the stop Down
-  // leaves the field for, so the d-pad leaves the field both ways.
-  const sendBtn = h('button.sh-chat__send', { type: 'button', title: 'Send message', 'aria-label': 'Send message', onclick: () => (sendBtn.dataset.sound = send() ? 'confirm' : 'click'), text: '[Enter]' });
+  // The send button (a finger or the pad presses it; Enter in the field also sends); it is the stop
+  // Down leaves the field for, so the d-pad leaves the field both ways. It says what it does, not a
+  // key that does not exist where a finger drives (CRITIQUE 1.11).
+  const sendBtn = h('button.sh-chat__send', { type: 'button', title: 'Send message', 'aria-label': 'Send message', onclick: () => (sendBtn.dataset.sound = send() ? 'confirm' : 'click'), text: 'Send' });
   const chat = h('section.sh-lobby__chat', { 'aria-label': 'Room chat' }, [chatLog, h('div.sh-chat__entry', null, [chatField, sendBtn])]);
   /** A portal page whose chat is off (CrazyGames' disableChat, 9.14) shows no room chat. */
   function paintChat() {
