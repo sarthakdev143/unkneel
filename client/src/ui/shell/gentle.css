@@ -298,6 +298,12 @@
 .sh-gentle__licences:focus {
   color: var(--g-accent);
 }
+/* Focus is visible without depending on colour alone (CRITIQUE 1.8): keyboard focus draws a ring.
+   The tap target is the 44 u touch floor below (with the quiet lines and the foot). */
+.sh-gentle__licences:focus-visible {
+  outline: 1px solid var(--g-accent);
+  outline-offset: 2px;
+}
 /* Armed (one more press resets): it says so in brass. */
 .sh-gentle__item--quiet.is-armed,
 .sh-gentle__item--quiet.is-armed:focus {
