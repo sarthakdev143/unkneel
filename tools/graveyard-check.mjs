@@ -321,23 +321,32 @@ async function waitZombieRoom(ms) {
  * tile (run 50506031738, main:447): its chained setTimeout polls need the starved page's own main
  * thread, beside a live sibling rendering at ~1 fps, and the bare timeout named neither the
  * selector's state nor whether a probe ever answered - the failure screenshot showed the tile
- * present, enabled-looking and boxed. So the poll now runs from here: one raced evaluate per
- * slice (the readIn pattern) probes selector/disabled/box and clicks in that same slice when
- * ready (armClick's listener re-checks disabled, menuNav.js:18). Queued probes run in issue
- * order, so a raced-out probe cannot click after a later one already pressed - the JOIN probe
- * then reads disabled (pending) and does not fire. The budget is unchanged (the scaled 30 s the
- * replaced page.click carried, hard-capped per slice), the press is unchanged, and the caller's
- * downstream wait stays the verdict. A timeout throws the last probe (or that no evaluate ever
- * answered), so the next failure names the selector's actual state.
+ * present, enabled-looking and boxed. So the poll now runs from here: one evaluate at a time
+ * probes selector/disabled/box and clicks in that same evaluate when ready (armClick's listener
+ * re-checks disabled, menuNav.js:18), raced only against the whole remaining budget. The previous
+ * per-slice race (15 s at --slow 3) failed a press that had landed (run 50580742053): the failure
+ * screenshot showed the Private room modal open, i.e. a raced-out probe had executed its click in
+ * a later main-thread yield and the slice had already discarded its result, while every following
+ * slice timed out the same way behind yields further apart than the slice. One outstanding probe
+ * also keeps the JOIN ordering the queue used to provide: no later probe exists to fire after a
+ * pressed one (and a pressed JOIN reads disabled/pending anyway, panelRoom.js:132). The budget is
+ * unchanged (the scaled 30 s the replaced page.click carried), the press is unchanged, and the
+ * caller's downstream wait stays the verdict. A timeout throws the last probe (or that no evaluate
+ * ever answered), so the next failure names the selector's actual state.
  */
 async function pressWhenReady(page, selector) {
   await page.bringToFront().catch(() => {});
   const budgetMs = waitMs(30000);
   const until = Date.now() + budgetMs;
   let probe = null;
+  const SPENT = {};
   for (;;) {
     const leftMs = until - Date.now();
     if (leftMs <= 0) break;
+    // One probe outstanding, raced against the remaining budget only: a probe queued behind a
+    // >slice-long starved frame still executes and clicks when the thread yields, and its result
+    // must count whenever it lands inside the budget (see the header: run 50580742053's modal
+    // was open while every slice reported no answer).
     const r = await Promise.race([
       page.evaluate((sel) => {
         const el = document.querySelector(sel);
@@ -347,8 +356,9 @@ async function pressWhenReady(page, selector) {
         if (ready) el.click();
         return { exists: true, disabled: !!el.disabled, w: Math.round(b.width), h: Math.round(b.height), hidden: document.hidden, clicked: ready };
       }, selector).catch(() => null),
-      sleep(Math.min(READ_MS, leftMs)).then(() => null),
+      sleep(leftMs).then(() => SPENT),
     ]);
+    if (r === SPENT) break;
     if (r) {
       probe = r;
       if (r.clicked) return;
