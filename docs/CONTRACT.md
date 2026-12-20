@@ -6304,7 +6304,9 @@ page ended up as), `wireFullscreen(ctx)`. The HUD says it once, in the status li
 live and the page is not fullscreen: the player's bound key when they bound one ("<key> for
 fullscreen"), else "Fullscreen is off · Bind Fullscreen in Controls or allow auto-fullscreen"; the
 core's live toast says the same in words. In a portal that provides fullscreen itself (9.14) a bound
-`fullscreen` press says so instead of asking, and F is tactical untouched.
+`fullscreen` press says so instead of asking, and F is tactical untouched; the automatic ask on match
+start and the live toast are likewise never made there (PORTALS: no game-requested fullscreen) — the
+portal's own fullscreen is the only ask.
 
 ### 9.2 netplay — `ctx.net`
 

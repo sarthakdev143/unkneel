@@ -891,6 +891,41 @@ test('fullscreen rides the fullscreen action, never a hardcoded key: F asks noth
   fs.dispose();
 });
 
+test('a portal that owns fullscreen (CrazyGames) is never asked and never told to bind a key', async () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const toasts = [];
+  const h = harness();
+  h.doc.documentElement = { requestFullscreen: async () => { h.doc.asked++; h.doc.fullscreenElement = h.doc.documentElement; } };
+  h.doc.exitFullscreen = async () => { h.doc.fullscreenElement = null; };
+  h.doc.asked = 0;
+  h.events.on(EV.TOAST, (p) => toasts.push(p));
+  const fs = wireFullscreen({ events: h.events, settings: h.ctx.settings, doc: h.doc, portal: { name: 'crazygames' } });
+  // The match-start ask rides the click that starts the match: on the portal it is the portal's ask, not the game's.
+  h.events.emit(EV.UI_QUICK_PLAY);
+  h.events.emit(EV.UI_START_MATCH);
+  await tick();
+  assert.equal(h.doc.asked, 0, 'CrazyGames provides fullscreen itself (PORTALS: no game-requested fullscreen): the game never asks there');
+  // The live hint tells the player to bind a key the portal ignores: on the portal it is a contradiction, never said.
+  h.events.emit(EV.APP_STATE, { state: 'live' });
+  await tick();
+  assert.deepEqual(toasts, [], 'and never toasts the bind hint');
+  // The control: off the portal, the same events ask and toast exactly as before. The ask is refused
+  // (the browser said no): the page stays windowed, so the live hint is the honest case it exists for.
+  const h2 = harness();
+  h2.doc.documentElement = { requestFullscreen: async () => { h2.doc.asked++; } };
+  h2.doc.asked = 0;
+  h2.events.on(EV.TOAST, (p) => toasts.push(p));
+  const fs2 = wireFullscreen({ events: h2.events, settings: h2.ctx.settings, doc: h2.doc });
+  h2.events.emit(EV.UI_QUICK_PLAY);
+  await tick();
+  assert.equal(h2.doc.asked, 1, 'off the portal, the match-start ask still rides the click');
+  h2.events.emit(EV.APP_STATE, { state: 'live' });
+  await tick();
+  assert.equal(toasts.length, 1, 'and the live hint still says the bind once');
+  fs.dispose();
+  fs2.dispose();
+});
+
 test('cycleSlot wraps', () => {
   assert.equal(cycleSlot(0, 1, 2), 1);
   assert.equal(cycleSlot(1, 1, 2), 0);

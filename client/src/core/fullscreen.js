@@ -71,15 +71,16 @@ export function wireFullscreen(ctx = {}) {
     toggle();
   };
   // The browser grants fullscreen only from a gesture, so the automatic ask rides the click that
-  // starts a match: Quick Play, or the room's start.
+  // starts a match: Quick Play, or the room's start. A portal that owns fullscreen provides its own
+  // ask (PORTALS: no game-requested fullscreen there), so the game never asks and never hints.
   const onStart = () => {
-    if (!wanted()) return;
+    if (!wanted() || portalOwns(ctx)) return;
     // Already the whole screen (the player asked for it, or the last match did): nothing to ask.
     if (isFullscreen(doc)) return;
     enter();
   };
   const onLive = (ev) => {
-    if (ev?.state !== 'live' || hinted || isFullscreen(doc)) return;
+    if (ev?.state !== 'live' || hinted || isFullscreen(doc) || portalOwns(ctx)) return;
     hinted = true;
     events?.emit(EV.TOAST, { text: 'Fullscreen is off — bind Fullscreen in Controls or allow auto-fullscreen', kind: 'info' });
   };
