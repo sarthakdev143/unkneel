@@ -1,10 +1,10 @@
 // The see-through scope HUD. The engine draws the zoomed world into a fixed GL lens (a circle of
 // radius round(h x SCOPE_LENS) at the canvas centre); this is what surrounds and overlays it: a
 // translucent veil outside the lens, a housing ring on its edge, the reticle, an inner vignette
-// and the zoom readout. The veil and ring never move (rounds leave along the view axis); the reticle
-// and the vignette follow the rifle's sway so the reticle marks the bore, and the vignette drifts
-// like a real eye-box shadow. Body opacity = getScopeOverlay(); a blink at mid scope-in hides the
-// rifle -> lens swap. The
+// and the zoom readout. The veil, ring and reticle never move — rounds leave along the view axis,
+// through the screen centre where the reticle rests (CONTRACT 9.13; CRITIQUE 8.4) — and only the
+// vignette drifts, like a real eye-box shadow. Body opacity = getScopeOverlay(); a blink at mid
+// scope-in hides the rifle -> lens swap. The
 // Steady aim feel (shared/aimFeel.js) has no blink: its body is up at twice the overlay, opaque
 // before the rifle hides.
 
@@ -24,15 +24,14 @@ const READOUT_FADE = 0.25;
 const zoomText = strCache((zoom) => `${zoom}×`);
 /**
  * Peek & fire: the camera rolls leanRoll(view.lean) into a lean, and the lens picture with it. The
- * reticle turns by the same angle (in tenths of a degree, so a steady lean writes nothing) and walks
- * by the rifle's sway (the same quarter-pixel offset as the vignette), so it marks the bore. The
- * veil, ring and drift groups are circles about the lens centre and need no turn.
+ * reticle turns by the same angle (in tenths of a degree, so a steady lean writes nothing). It never
+ * walks with the rifle's sway: rounds leave along the cmd angles, through the screen centre, so a
+ * walking reticle would mark a point no round follows (CONTRACT 9.13; CRITIQUE 8.4, reverting
+ * 72adbe0c). The veil, ring and drift groups are circles about the lens centre and need no turn.
  */
-const reticleTransform = (tenths, qx, qy) => {
-  const walk = qx === 0 && qy === 0 ? '' : ` translate3d(${qx / 4}px,${qy / 4}px,0)`;
-  const turn = tenths === 0 ? '' : ` rotate(${tenths / 10}deg)`;
+const reticleTransform = (tenths) => {
   // Empty = the CSS' own translateX(-50%), the resting centre.
-  return walk || turn ? `translateX(-50%)${walk}${turn}` : '';
+  return tenths === 0 ? '' : `translateX(-50%) rotate(${tenths / 10}deg)`;
 };
 const DEG_TENTHS = 1800 / Math.PI;
 
@@ -151,7 +150,6 @@ export function createScope(hud) {
       // Yaw sway to the left moves the vignette left; pitch sway up moves it up (screen y grows downward).
       const qx = Math.round(-x * 4);
       const qy = Math.round(-y * 4);
-      const walked = qx !== lastX || qy !== lastY;
       if (qx !== lastX) {
         lastX = qx;
         driftX.style.transform = translateX(qx);
@@ -160,11 +158,11 @@ export function createScope(hud) {
         lastY = qy;
         driftY.style.transform = translateY(qy);
       }
-      // The reticle marks the bore: it walks by the rifle's sway (the vignette's own offset) and turns
-      // with the lean, written only when one of them moved.
-      if (walked || roll !== rollTenths) {
+      // The reticle turns with the lean and never walks (rounds leave through the screen centre);
+      // written only when the roll moved.
+      if (roll !== rollTenths) {
         rollTenths = roll;
-        reticle.style.transform = reticleTransform(roll, qx, qy);
+        reticle.style.transform = reticleTransform(roll);
       }
     },
     reset() {},

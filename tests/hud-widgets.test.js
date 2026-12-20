@@ -1706,7 +1706,7 @@ test('click to resume: derived from input mode and panel, asks for the pointer i
   h.ok();
 });
 
-test('scope: the body fades with getScopeOverlay(); the vignette and the reticle follow the sway', opts, () => {
+test('scope: the body fades with getScopeOverlay(); the vignette follows the sway, the reticle never walks (CRITIQUE 8.4)', opts, () => {
   const h = harness({ settings: { aimFeel: 'classic' } });
   const scope = h.el('hud-scope');
   const body = h.el('hud-scope__body');
@@ -1736,7 +1736,7 @@ test('scope: the body fades with getScopeOverlay(); the vignette and the reticle
   assert.equal(drift[0].style.transform, `translate3d(${-limit}px,0,0)`);
   assert.equal(drift[1].style.transform, `translate3d(0,${limit}px,0)`);
   for (const cls of ['hud-scope__veil', 'hud-scope__ring', 'hud-scope__lens']) assert.equal(h.el(cls).style.transform, '', `${cls} is fixed`);
-  assert.equal(reticle.style.transform, `translateX(-50%) translate3d(${-limit}px,${limit}px,0)`, 'the reticle rides the same drift: it marks the bore');
+  assert.equal(reticle.style.transform, '', 'the reticle stays centred however the rifle sways: rounds leave along the cmd angles, through the screen centre');
   assert.equal(h.el('hud-top').style.opacity, '0', 'header and compass step aside at full zoom');
   h.game.scope = 0;
   h.frames(1);
@@ -1744,12 +1744,10 @@ test('scope: the body fades with getScopeOverlay(); the vignette and the reticle
   h.ok();
 });
 
-test('scope: the reticle marks the bore, so it walks with the rifle sway (the viewmodel\'s own sway source)', opts, () => {
+test('scope: the reticle marks the bore by resting at the screen centre — it never walks with the rifle sway (CRITIQUE 8.4, reverting 72adbe0c)', opts, () => {
   const h = harness();
   const reticle = h.el('hud-scope__reticle');
   h.game.view.scopeFov = 9.4;
-  const focal = 720 / 2 / Math.tan((9.4 * Math.PI) / 360);
-  const q = (rad) => Math.round(-Math.tan(rad) * focal * 4) / 4;
   // Not scoped: no overlay, so however the rifle sways the reticle writes nothing.
   h.env.sway = { x: 0.01, y: 0.01 };
   h.frames(2);
@@ -1760,24 +1758,23 @@ test('scope: the reticle marks the bore, so it walks with the rifle sway (the vi
   h.frames(190);
   assert.equal(reticle.style.transform, '', 'sway zero: centred');
   for (const cls of ['hud-scope__pip', 'hud-scope__fine', 'hud-scope__post']) assert.equal(h.el(cls).style.transform, '', `${cls} rides the reticle group`);
-  // Known sway: the wires and pip move to the bore, projected through the lens FOV, on the same
-  // quarter-pixel grid and clamp as the vignette drift (the same sway value source, not a second one).
+  // Known sway: rounds leave along the cmd angles, through the screen centre, so the reticle — the
+  // bore's marker — stays exactly there; only the vignette (the eye-box shadow) drifts.
   h.env.sway = { x: 0.001, y: -0.0005 };
   h.frames(1);
-  assert.equal(reticle.style.transform, `translateX(-50%) translate3d(${q(0.001)}px,${q(-0.0005)}px,0)`, 'the reticle is where the bore points');
+  assert.equal(reticle.style.transform, '', 'a known sway: still centred');
   const steady = { ...h.dom.writes };
   h.frames(300);
   assert.deepEqual(h.dom.writes, steady, 'a steady sway writes nothing');
-  // Held within 4% of the height, like the vignette.
+  // Held sway (past the vignette's 4% clamp): the reticle is untouched by any of it.
   h.env.sway = { x: 0.5, y: -0.5 };
   h.frames(1);
-  const limit = Math.round(720 * 0.04 * 4) / 4;
-  assert.equal(reticle.style.transform, `translateX(-50%) translate3d(${-limit}px,${limit}px,0)`);
-  // Back to zero: centred again, and the lean still turns it with the picture.
+  assert.equal(reticle.style.transform, '', 'held sway: still centred (the vignette alone drifts)');
+  // Back to zero: centred, and the lean still turns it with the picture.
   h.env.sway = null;
   h.game.view.lean = 1;
   h.frames(2);
-  assert.ok(!/translate3d/.test(reticle.style.transform), `sway zero: no offset (${reticle.style.transform})`);
+  assert.ok(!/translate3d/.test(reticle.style.transform), `no offset ever (${reticle.style.transform})`);
   assert.match(reticle.style.transform, /translateX\(-50%\) rotate\(/, 'the lean turn is kept');
   h.ok();
 });
