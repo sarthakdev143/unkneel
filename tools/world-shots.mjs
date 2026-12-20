@@ -1,4 +1,5 @@
-// Fixed-spot screenshots of every map, for before / after comparisons of the world build: a solo
+// Fixed-spot screenshots of a map's world build (by default drydock, sandhaven and railyard; --maps
+// picks others), for before / after comparisons: a solo
 // practice match (no server room), the HUD off, animation time pinned, and the free camera at each
 // of the map's cinematic shots (the menu flyover's keys). Two runs from the same spots compare
 // pixel for pixel with --compare.
@@ -9,7 +10,7 @@
 //       [--poses "name:x,y,z,yawDeg,pitchDeg;..."]  these free-camera spots instead of the cinematic keys
 //       (a lane from a standing eye at 1.62 m and a kneeling one at 1.05 m: the maps brief's stills)
 //   node tools/world-shots.mjs --compare <dirA> <dirB> [--diff <dir>]
-//   node tools/world-shots.mjs --parity --out <dir> [...]   every map twice, from the build-time world
+//   node tools/world-shots.mjs --parity --out <dir> [...]   each selected map twice, from the build-time world
 //       assets and by code (?worldbake=0): the world meshes' hashes must be equal (exit 1 if not),
 //       and the pictures are compared
 // CI runs --parity as the browser job's worldshots leg (.github/workflows/ci.yml).
@@ -80,20 +81,23 @@ async function shoot(overrides = {}) {
         }
       });
       // FNV-1a over every world mesh's attributes and index, in order: a build from the assets and
-      // one by code (?worldbake=0) must hash the same.
+      // one by code (?worldbake=0) must hash the same. No world mesh is 'n/a', never the bare offset
+      // basis, so a run that drew nothing fails the parity check instead of matching itself.
       const hash = await page.evaluate(() => {
         const group = window.__unkneel.ctx.environment?.current?.group;
         if (!group) return 'n/a';
         let h = 0x811c9dc5;
+        let meshes = 0;
         for (const o of group.children) {
           if (!o.name.startsWith('world:')) continue;
+          meshes++;
           const g = o.geometry;
           for (const a of [...Object.keys(g.attributes).sort().map((k) => g.attributes[k]), g.index]) {
             const b = new Uint8Array(a.array.buffer, a.array.byteOffset, a.array.byteLength);
             for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 0x01000193);
           }
         }
-        return (h >>> 0).toString(16);
+        return meshes ? (h >>> 0).toString(16) : 'n/a';
       });
       const shotErrors = [];
       for (let i = 0; i < shots.length; i++) {
