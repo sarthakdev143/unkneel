@@ -597,12 +597,17 @@ try {
       locked = s.locked;
       before = { ...before, mode: s.mode };
       // The press needs the lock and the game mode as well as the window (the assert's detail records them).
-      if (!(locked && before.mode === 'game' && before.swap > 0 && swapLeftMs() > 0 && drawClear && frameMs && human.shots === shotsBefore && swapLeftMs() > frameMs)) break;
+      // A frame-period measurement that failed (a starved software frame) is not a closing window: the
+      // press still goes while the window outlasts half its life — a slow frame and the round trip fit
+      // inside that — and the hold runs to the window's end, so the next rendered frame samples the press.
+      const shotRoom = frameMs ? swapLeftMs() > frameMs : swapLeftMs() > SPAWN_SWAP_MS / 2;
+      if (!(locked && before.mode === 'game' && before.swap > 0 && swapLeftMs() > 0 && drawClear && human.shots === shotsBefore && shotRoom)) break;
       await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
       await page.mouse.down();
       // Hold across frames until the server counts the shot (bounded at 2 frames): truncating the hold
-      // to swapLeftMs() - frameMs can release before the next frame samples the press.
-      const waitShot = Math.max(waitMs(500), 2 * frameMs);
+      // to swapLeftMs() - frameMs can release before the next frame samples the press. With no measured
+      // period the hold runs to the window's end: the press is sampled on the next rendered frame, whenever it comes.
+      const waitShot = Math.max(waitMs(500), 2 * frameMs, frameMs ? 0 : Math.max(0, swapLeftMs()));
       await waitFor(() => human.shots > shotsBefore, waitShot, 20);
       await page.mouse.up();
       if (human.shots > shotsBefore) break;
