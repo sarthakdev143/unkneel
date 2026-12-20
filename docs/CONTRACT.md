@@ -8024,8 +8024,8 @@ getSoundIds() -> string[]
   a 2 ms fade in, an 80 ms raised-cosine fade out; down 40 dB within 250 ms), stereo as recorded, at
   the clip's level: in the engine at the default volumes its peak 4 dB under the local KR-7's (Heavy)
   and its momentary loudness about 13.5 LU under that shot's; encoded at Opus 160 / MP3 256 kbps (its
-  energy lies at 4–20 kHz); `hit:confirm`: the glockenspiel tone, the kill's tone until then, now only
-  RISE's drop confirm), the knife (`knife:swing`: a recorded whoosh peaking at `KNIFE_SWING_CUT`;
+  energy lies at 4–20 kHz); `hit:confirm`: a recorded metal ping — three takes, a clave tick at the
+  ping's pitch then two medium metal hits falling darker, recorded only), the knife (`knife:swing`: a recorded whoosh peaking at `KNIFE_SWING_CUT`;
   `knife:miss`: the same air carried on past the cut, darker and quieter; `knife:flesh`: a blade
   into a watermelon, crisp and wet, sharing no recording with the gun hits; `knife:kill`: steel on
   steel, the kill's shing), the sidearms' reloads, one recorded take per step (2 each; real Glock 17
