@@ -371,36 +371,43 @@ if (isMain) {
           // The board's classes flip on the next HUD frame (scoreboard.js update), and a software
           // frame spans seconds: the old raw 300 ms dwell read the pre-hold state
           // (hidden,visible,visible). Wait for the settled tuple itself (still dead), capped at
-          // the respawn still ahead on the server clock. The payload is captured inside the
-          // predicate, at the settled moment (the onboarding-check pattern): a separate read
-          // after the wait resolves can land past respawnAt (RESPAWN_DELAY, 4 s; the scoreboard
-          // does not hold the respawn, only the loadout board does, CONTRACT 9.12), by which
-          // time the post-respawn DOM shows the same tuple with stillDead=false. No death info /
-          // already expired at the sample: no budget to spend (1 ms), and stillDead names the
-          // failure; the fallback read below preserves that diagnostic on a timeout.
+          // the respawn still ahead on the server clock. Driver-side sample loop, not
+          // waitForFunction (the crowd board loop, 001b3aa9): its polling:100 in-page timer
+          // starves together with the long frame task that flips the classes — a timer cannot
+          // run mid-task to see the state that task paints — so the wait expired unobserved
+          // (CI 50580742053: tuple settled, stillDead=false in the fallback read, which sampled
+          // post-respawn, where the DOM shows the same tuple; RESPAWN_DELAY is 4 s and the
+          // scoreboard does not hold the respawn, only the loadout board does, CONTRACT 9.12).
+          // Both clocks are server time (respawnAt = ev.time + RESPAWN_DELAY*1000, serverEvents.js;
+          // getServerTime = net.serverNow(), clockSync-slewed), so the comparison is sound; the
+          // starvation was the mechanism. Each sample re-asserts the hold and reads tuple +
+          // stillDead atomically in one evaluate, so stillDead is judged at the capture instant
+          // in-page, never at driver receipt; the deadline is checked between samples, like the
+          // crowd loop. No death info / already expired at the deadLeft sample: budget 1 ms, the
+          // loop still takes its one sample, and stillDead names the failure.
           const deadLeft = await pm.evaluate(() => {
             const g = window.__unkneel.ctx.game;
             const info = g.getDeathInfo?.();
             return info ? info.respawnAt - g.getServerTime() : null;
           }).catch(() => null);
           const budget = Number.isFinite(deadLeft) && deadLeft > 0 ? Math.min(waitMs(8000), deadLeft) : 1;
-          const seen = await pm.waitForFunction(() => {
-            const g = window.__unkneel.ctx.game;
-            const info = g.getDeathInfo?.();
-            const s = {
-              tuple: ['.hud-board', '.hud-death', '.hud-death__loadout'].map((x) => getComputedStyle(document.querySelector(x)).visibility).join(','),
-              stillDead: document.querySelector('.hud-death')?.classList.contains('is-on') === true && !!info && info.respawnAt > g.getServerTime(),
-            };
-            return s.tuple === 'visible,hidden,hidden' && s.stillDead ? s : false;
-          }, null, { timeout: budget, polling: 100 }).then((h) => h.jsonValue(), () => null);
-          const held = seen ?? await pm.evaluate(() => {
-            const g = window.__unkneel.ctx.game;
-            const info = g.getDeathInfo?.();
-            return {
-              tuple: ['.hud-board', '.hud-death', '.hud-death__loadout'].map((s) => getComputedStyle(document.querySelector(s)).visibility).join(','),
-              stillDead: document.querySelector('.hud-death')?.classList.contains('is-on') === true && !!info && info.respawnAt > g.getServerTime(),
-            };
-          });
+          const heldDeadline = Date.now() + budget;
+          let held = { tuple: '(no sample)', stillDead: false };
+          for (;;) {
+            const snap = await pm.evaluate(() => {
+              window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: true });
+              const g = window.__unkneel.ctx.game;
+              const info = g.getDeathInfo?.();
+              return {
+                tuple: ['.hud-board', '.hud-death', '.hud-death__loadout'].map((s) => getComputedStyle(document.querySelector(s)).visibility).join(','),
+                stillDead: document.querySelector('.hud-death')?.classList.contains('is-on') === true && !!info && info.respawnAt > g.getServerTime(),
+              };
+            }).catch(() => null);
+            if (snap) held = snap;
+            if (snap?.tuple === 'visible,hidden,hidden' && snap.stillDead === true) break;
+            if (Date.now() >= heldDeadline) break;
+            await sleep(250);
+          }
           check('Board held while dead: the board shows, the death card and its button step back', held.tuple === 'visible,hidden,hidden' && held.stillDead === true, `${held.tuple}, stillDead=${held.stillDead}`);
           await board(false);
           await sleep(300);
