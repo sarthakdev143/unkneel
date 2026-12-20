@@ -30,7 +30,7 @@ const { chromium } = require('playwright-core');
 const args = process.argv.slice(2);
 const arg = (name, def) => flagEq(args, name, def);
 const port = Number(arg('port', 3137));
-if (port === 3000) throw new Error('never port 3000: the live game runs there');
+if (port === 3000 || port === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = resolve(arg('out', join(root, 'aimfeel-capture')));
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';

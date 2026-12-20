@@ -25,7 +25,7 @@ import { flag } from './lib/argv.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3147));
-if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
+if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const WAIT_S = Number(flag(process.argv, 'wait', 60));
 /** A slow machine (software WebGL on a runner): the waits on drawn state, times this. */
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';

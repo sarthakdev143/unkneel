@@ -15,7 +15,7 @@ import { flag } from './lib/argv.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(flag(process.argv, 'port', 3168));
-if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
+if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const STRICT = process.argv.includes('--strict');
 const HEADED = process.argv.includes('--headed');
 const SHOTS = resolve(ROOT, flag(process.argv, 'shots', '.shots/ux'));

@@ -33,7 +33,7 @@ const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const SLOW = Number(arg('slow', SOFTWARE ? '3' : '1')) || 1;
 const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 const PORT = Number(arg('port', 3150));
-if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
+if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const [W, H] = String(arg('size', '907x510')).split('x').map(Number);
 const RUNS = Number(arg('runs', 3));
 const WARM = flag('warm');

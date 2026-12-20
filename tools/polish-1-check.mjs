@@ -37,7 +37,7 @@ import { flag } from './lib/argv.mjs';
 import { chromePath, glArgs } from './lib/chrome.mjs';
 
 const PORT = Number(flag(process.argv, 'port', 3163));
-if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
+if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 const SHOTS = flag(process.argv, 'shots', '');
 const ONLY = new Set(String(flag(process.argv, 'only', 'debrief,idle,tabs,banners,menus,looks,phone')).split(','));
 const HEADED = !process.argv.includes('--headless');

@@ -32,7 +32,7 @@ const QUALITY = arg('quality', 'high');
 const PORT = Number(arg('port', 3163));
 const SETTLE = Number(arg('settle', 4500));
 if (!MAP) throw new Error('--map <id>');
-if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
+if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
 // Software WebGL (a GPU-less runner) spends seconds on a frame; a GPU keeps these figures as written.
 const SOFTWARE = process.env.UNKNEEL_GL === 'swiftshader';
 const SLOW = Number(arg('slow', SOFTWARE ? 3 : 1)) || 1;

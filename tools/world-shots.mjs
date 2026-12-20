@@ -46,7 +46,7 @@ const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 async function shoot(overrides = {}) {
   const { startServer } = await import('../server/index.js');
   const PORT = Number(arg('port', 3160));
-  if (PORT === 3000) throw new Error('never port 3000: the live game runs there');
+  if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the owner\'s preview)');
   const OUT = resolve(overrides.out || arg('out', join(root, '.shots', 'world')));
   const DIST = resolve(arg('dist', join(root, 'dist')));
   const [W, H] = String(arg('size', '1366x768')).split('x').map(Number);
