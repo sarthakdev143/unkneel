@@ -7320,9 +7320,13 @@ Two frames, two getters. `viewScene` is in world coordinates and is drawn with `
 same world point drawn with the world camera. Therefore: **`getMuzzleView`** returns the anchor's
 real pose for objects that live in `viewScene` (the first-person muzzle flash, 9.10);
 **`getMuzzleWorld` / `getEjectionWorld`** project the anchor through `viewCamera` to NDC and back
-through `engine.camera` at 1.2 m depth, giving the world-scene point that coincides on screen
+through `engine.camera` along the same ray, giving the world-scene point that coincides on screen
 with the muzzle / port, for objects that live in the world scene (tracers, the dynamic flash
-light, casings). All three return `false` / `null` while the viewmodel is hidden.
+light, casings). Its depth is the first solid the camera cannot pass: `world.raycast` from
+`engine.camera.position` along the ray (`RAY.OBJECT`, reach 1.25 m) less a 0.05 m gap, at most
+1.2 m and never under 0.2 m, or 1.2 m in open air (no collision world: 1.2 m), so a muzzle flash
+or tracer origin never starts inside a wall the player is peeking past (`view/worldPoint.js`).
+All three return `false` / `null` while the viewmodel is hidden.
 
 - Lives in `ctx.engine.viewScene` as a child of `ctx.engine.viewCamera` (whose transform
   `engine` writes, 7.6; the viewmodel only writes its `fov`). Owns the arms (sleeves and gloves
