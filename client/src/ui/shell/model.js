@@ -251,7 +251,7 @@ export function modeTagline(mode) {
   if (mode === 'zombies') return 'Four survivors. Hold the waves, spend your scrap, do not stop moving.';
   if (mode === 'ffa') return 'Twelve of you, alone. The kills decide it: the first to the kill limit takes it.';
   if (mode === 'bomb') return 'Five a side, in rounds: the attackers plant the bomb, the defenders defuse it.';
-  if (mode === 'sitehold') return 'Five a side, one place: the side that holds it scores a point a second.';
+  if (mode === 'sitehold') return 'Five a side, a rotating hill: the side holding the active one scores a point a second.';
   return 'Six a side. The kills decide it: the first side to the kill limit takes the match.';
 }
 
@@ -260,7 +260,7 @@ export function modeBrief(mode) {
   if (mode === 'zombies') return 'Four survivors, one sealed cemetery, and whatever rises out of the ground. Hold the waves, spend your scrap, and do not stop moving.';
   if (mode === 'ffa') return 'Every operator for themselves, twelve of you. The kills decide it: the first to the kill limit takes the match.';
   if (mode === 'bomb') return `${VERSUS}, five a side, in rounds. The attackers carry the bomb to the site and plant it; the defenders keep the site and defuse it. The Scrap you earn buys the kit you carry into the next round.`;
-  if (mode === 'sitehold') return `${VERSUS}, five a side, fighting over one place. The side that holds the site scores a point a second, and the first to the point limit takes the match.`;
+  if (mode === 'sitehold') return `${VERSUS}, five a side, fighting over a hill that rotates — a minute on each of the map's hardpoints, the next called ten seconds out. The side that holds the active hill scores a point a second, and the first to the point limit takes the match.`;
   return `${VERSUS}, six a side. The kills decide it: the first side to the kill limit takes the match.`;
 }
 
