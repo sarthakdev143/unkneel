@@ -761,6 +761,25 @@ test('the world build\'s optional parts are lazy: the mesher (only when the worl
   assert.match(html, /<link[^>]*rel="modulepreload"[^>]*href="\/assets\/assetCodec-[\w-]+\.js"/, 'index.html preloads the codec');
 });
 
+test('chunkSizeWarningLimit sits just above the largest built JS chunk (never a decorative cap)', async () => {
+  // Measured 2026-12-21: three is the largest chunk at 657,759 B raw. The warning limit exists to flag
+  // growth; 2500 kB let the chunk triple before it fired. Read the config as text, without loading vite.
+  const config = await readFile(join(ROOT, 'vite.config.js'), 'utf8');
+  const m = /^\s*chunkSizeWarningLimit:\s*(\d+(?:\.\d+)?)\s*,/m.exec(config);
+  assert.ok(m, 'vite.config.js sets chunkSizeWarningLimit');
+  const limitBytes = parseFloat(m[1]) * 1000; // Vite's kB is 1,000 bytes
+  const js = (await readdir(join(DIST, 'assets'))).filter((f) => f.endsWith('.js'));
+  let largest = 0;
+  let largestName = '';
+  for (const f of js) {
+    const { size } = await stat(join(DIST, 'assets', f));
+    if (size > largest) { largest = size; largestName = f; }
+  }
+  assert.ok(largest > 0, 'the build emitted JS chunks');
+  assert.ok(limitBytes >= largest, `${largestName} (${largest} B) would already trip the limit (${limitBytes} B)`);
+  assert.ok(limitBytes <= largest * 1.25, `limit ${limitBytes} B is more than 25% above the largest chunk ${largestName} (${largest} B); growth would go unflagged`);
+});
+
 test('no recipe reaches the game: no built script holds the synth catalogue, and no bank worker is built (a sound is its recording or silence, CONTRACT 9.11)', async () => {
   const names = await readdir(join(DIST, 'assets'));
   assert.ok(!names.some((n) => /bankWorker/.test(n)), 'no bank worker is built');
