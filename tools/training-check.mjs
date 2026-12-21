@@ -404,7 +404,9 @@ try {
     const geo = pair
       ? `geometries ${pair.prior.sample.geometries} -> ${pair.next.sample.geometries} (loops ${pair.prior.loop} -> ${pair.next.loop}, same world ${pair.next.sample.world}, post-saturation)`
       : 'geometries no post-saturation same-world pair';
-    check(`levels off from loop ${saturation.loop} (every world visited) to loop ${lastLoop.loop} over ${repeatCycles} repeat loop(s): heap ${sat.heapMB} -> ${last.heapMB} MB (${slope.toFixed(3)} MB a loop), ${geo}, textures ${sat.textures} -> ${last.textures}, listeners ${sat.listeners} -> ${last.listeners}, DOM ${sat.dom} -> ${last.dom}`,
+    // Textures are judged on the GPU-uploaded count (texUploaded, levelsOff.mjs): print that pair,
+    // not the per-world census, so the line shows the numbers the verdict actually used.
+    check(`levels off from loop ${saturation.loop} (every world visited) to loop ${lastLoop.loop} over ${repeatCycles} repeat loop(s): heap ${sat.heapMB} -> ${last.heapMB} MB (${slope.toFixed(3)} MB a loop), ${geo}, textures uploaded ${sat.texUploaded ?? sat.textures} -> ${last.texUploaded ?? last.textures}, listeners ${sat.listeners} -> ${last.listeners}, DOM ${sat.dom} -> ${last.dom}`,
       levelsOffOk);
   } else {
     check(`levels off: no repeat cycle after every world was visited among ${summary.loops.length} loop${summary.loops.length === 1 ? '' : 's'}`, false, `worlds: ${summary.loops.map((l) => l.sample.world ?? '?').join(', ')}; last first visit at loop ${saturation?.loop ?? '?'}`);
