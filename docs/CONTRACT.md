@@ -2952,7 +2952,8 @@ Rules (constants are `MOVE.*`; `def` = the active weapon):
     **Wall clamp** (`clampLean`, run by `stepLean` after the blend on **every tick with `lean ≠
     0`**, on every path, not only while blending in: turning, crouching, standing or walking into
     a wall shortens the lean on that very tick). The head box at a progress `p` is a cube of half
-    `LEAN_HEAD_HALF − 1e-9`, centred on `(x, y + eyeHeight(crouchT), z) + leanOffset(yaw, p)`,
+    `LEAN_HEAD_HALF − 1e-9`, centred on `(x, y + eyeHeight(crouchT, downed), z) + leanOffset(yaw, p)`
+    (a downed player's clamp reads the prone eye, `DOWNED_EYE`, CRITIQUE 9.4),
     tested with `world.overlapBox` and the default mask `RAY.PLAYER`. With `c` the blended lean:
     if the box enclosing the unleaned head box and the one at `c` is clear, `c` stands (open
     ground costs one `overlapBox`); if the unleaned head box overlaps, the lean is 0; otherwise
