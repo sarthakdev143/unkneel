@@ -388,8 +388,11 @@ export function poseZombie(rig, phase, move, action = 'walk', fallK = 0) {
   const stride = (kind === 'sprinter' ? 0.85 : 0.6) * move;
   rot(b[B.THIGH_L], s * stride * limp[0], 0, 0.03);
   rot(b[B.THIGH_R], -s * stride * limp[1], 0, -0.03);
-  rot(b[B.KNEE_L], Math.max(0, -c) * 0.7 * move + 0.08, 0, 0);
-  rot(b[B.KNEE_R], Math.max(0, c) * 0.7 * move + 0.08, 0, 0);
+  // The bend lives in the shin (the bone the lower leg and foot are skinned to), not the
+  // leaf knee helper: a negative X folds the heel toward the body. Each knee bends as its
+  // thigh swings forward (L on +s, R on -s), over a slight always-on shamble bend (CRITIQUE 9.2).
+  rot(b[B.SHIN_L], -(0.12 + 0.55 * move * Math.max(0, s) * limp[0]), 0, 0);
+  rot(b[B.SHIN_R], -(0.12 + 0.55 * move * Math.max(0, -s) * limp[1]), 0, 0);
   rot(b[B.ELBOW_L], 0.06, 0, 0);
   rot(b[B.ELBOW_R], 0.06, 0, 0);
   // Default: reaching forearms, head canted on the Shambler.
@@ -450,6 +453,10 @@ export function poseZombie(rig, phase, move, action = 'walk', fallK = 0) {
     rot(b[B.SPINE2], -0.3 * k, 0, 0);
     rot(b[B.THIGH_L], 0.4 * k, 0, 0.2 * k);
     rot(b[B.THIGH_R], -0.2 * k, 0, -0.15 * k);
+    // Fold the lower legs as the body drops: straight legs under a 0.78 m pelvis drop drove the
+    // feet ~0.6 m through the floor (CRITIQUE 9.2). Bent knees tuck the feet under the body.
+    rot(b[B.SHIN_L], -1.15 * k, 0, 0);
+    rot(b[B.SHIN_R], -1.45 * k, 0, 0);
     rot(b[B.UPARM_L], 0.9 * k, 0, 0.7 * k);
     rot(b[B.UPARM_R], 1.4 * k, 0, -0.5 * k);
   }

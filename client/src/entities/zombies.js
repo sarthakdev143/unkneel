@@ -67,6 +67,12 @@ export function createZombieScene(ctx) {
   }
   let lastState = null;
   let bossSeen = false;
+  // The zombie snapshot interval, measured between fresh snapshots (CRITIQUE 9.2): the interp
+  // span must cover exactly the time until the next snapshot, not an estimate from the render
+  // dt, or a zombie finishes its move early and holds (stutters) until the next one lands.
+  let renderClock = 0;
+  let lastFreshClock = -1;
+  let snapshotSpan = 0.1;
 
   function materialFor(kind, revealed = false) {
     const key = revealed ? 'phantom-revealed' : kind;
@@ -156,6 +162,7 @@ export function createZombieScene(ctx) {
     },
 
     update(dt) {
+      renderClock += dt;
       const state = ctx.game?.getZombiesState?.() || null;
       if (!state || !Array.isArray(state.enemies)) {
         if (group.visible) hideAll();
@@ -187,6 +194,12 @@ export function createZombieScene(ctx) {
       bossSeen = bossNow;
 
       if (fresh) {
+        // Measure the gap since the previous snapshot: the span every slot interpolates over.
+        if (lastFreshClock >= 0) {
+          const gap = renderClock - lastFreshClock;
+          if (gap > 0.001 && gap < 1) snapshotSpan = gap;
+        }
+        lastFreshClock = renderClock;
         const present = new Set();
         for (const row of rows) present.add(row.id);
         for (const s of slots) {
@@ -221,7 +234,7 @@ export function createZombieScene(ctx) {
           slot.prev = slot.cur || { x: row.x, y: row.y, z: row.z, yaw: row.yaw };
           slot.cur = row;
           slot.t = 0;
-          slot.span = Math.max(0.02, Math.min(0.25, dt * 2 || 0.1));
+          slot.span = snapshotSpan;
           const cues = cueById.get(row.id);
           if (cues && cues.includes('zkill')) slot.falling = 0.7;
           if (cues && cues.includes('sprinter_shriek')) slot.shriekT = 0.5;

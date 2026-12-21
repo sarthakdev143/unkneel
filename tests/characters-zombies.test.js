@@ -52,6 +52,23 @@ test('pose: windup raises both arms, slam warn higher, fall drops the pelvis, re
   assert.equal(rig.bones[B.PELVIS].position.y, pelvisY);
 });
 
+test('pose: the shins carry the knee bend and fold on the fall, not the leaf knee helper (CRITIQUE 9.2)', () => {
+  const mat = zombieMaterial('shambler', null);
+  const rig = createZombieRig('shambler', 0, mat);
+  // Mid-cycle with the left thigh forward (s = 1): the left shin bends (negative X folds the heel
+  // toward the body) more than the support leg's shamble bend.
+  poseZombie(rig, Math.PI / 2, 1, 'walk');
+  const shinL = boneX(rig, B.SHIN_L);
+  const shinR = boneX(rig, B.SHIN_R);
+  assert.ok(shinL < -0.1, `the swinging leg's shin bends (${shinL.toFixed(2)})`);
+  assert.ok(shinR < 0 && shinR > shinL, `the support leg keeps a slight bend above it (${shinR.toFixed(2)})`);
+  assert.ok(Math.abs(boneX(rig, B.KNEE_L)) < 1e-9, 'the leaf knee helper is no longer the (unused) bend');
+  // The fall folds both shins hard: the legs tuck under the dropping body instead of piercing the floor.
+  poseZombie(rig, 0, 0, 'fall', 1);
+  assert.ok(boneX(rig, B.SHIN_L) < -0.9, `the fall folds the left shin (${boneX(rig, B.SHIN_L).toFixed(2)})`);
+  assert.ok(boneX(rig, B.SHIN_R) < -1.2, `the fall folds the right shin (${boneX(rig, B.SHIN_R).toFixed(2)})`);
+});
+
 test('Tier 2.5b: every zombie kind wears a blob contact shadow sized to its body', () => {
   const worldR = (kind) => {
     const rig = createZombieRig(kind, 0, zombieMaterial(kind, null));
@@ -115,6 +132,21 @@ test('scene: rows appear interpolated, absence returns the slot, boss arrival pu
   state.current = null;
   zs.update(1 / 60);
   assert.equal(zs.object.visible, false);
+  zs.dispose();
+});
+
+test('scene: the interp span is the measured snapshot interval, not twice the render dt (CRITIQUE 9.2)', () => {
+  const state = { current: null };
+  const { ctx } = fakeCtx(state);
+  const zs = createZombieScene(ctx);
+  zs.onMatchStart();
+  state.current = { enemies: [row(1, 'shambler', 0, -6)], cues: [] };
+  zs.update(0.05); // first snapshot at renderClock 0.05: no previous gap to measure yet
+  state.current = { enemies: [row(1, 'shambler', 1, -6)], cues: [] }; // a fresh snapshot object
+  zs.update(0.05); // 0.05 s of render time later: the gap is measured as 0.05
+  const s = slotOf(zs._slots(), 1);
+  // Twice the 0.05 render dt would be 0.1; the snapshot gap is 0.05. The span must be the gap.
+  assert.ok(Math.abs(s.span - 0.05) < 1e-6, `span is the 0.05 s snapshot gap, not 2x the render dt: ${s.span}`);
   zs.dispose();
 });
 
