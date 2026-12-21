@@ -242,7 +242,9 @@ export default defineConfig({
     outDir: '../dist',
     emptyOutDir: true,
     target: 'es2022',
-    chunkSizeWarningLimit: 2500,
+    // Measured 2026-12-21: the largest chunk is three (657,759 B raw; world next at 317,694 B). Just
+    // above it so real growth warns: the old 2500 let three triple before Vite flagged anything.
+    chunkSizeWarningLimit: 700,
     // Kit packs and photo surfaces (CONTRACT 9.5, 9.7) are always files, never data: URIs: a tiny ORM
     // map inlined would land in the boot materials chunk and the texture worker.
     assetsInlineLimit: (file) => (/[\\/]client[\\/]src[\\/](world[\\/]kits|materials[\\/]photo)[\\/]/.test(file) ? false : undefined),
