@@ -376,21 +376,21 @@ test('a cooked grenade is only drawn while the weapon is down, and the rig stays
   vm.dispose();
 });
 
-test('reload_fire: the trigger after the insert ends a magazine reload early; on the shotgun it closes the action', () => {
+test('reload_fire: the trigger after the insert no longer ends a magazine reload early; on the shotgun it closes the action', () => {
   {
     const def = WEAPONS.kr7;
     const driver = createDriver({ world: pad() }, { weapon: 'kr7', script: 'reload_fire' });
     const stages = [];
     driver.ctx.events.on(EV.LOCAL_RELOAD, (p) => stages.push({ stage: p.stage, t: driver.time }));
-    driver.stepTo(def.reloadAmmoAt + 0.3, () => {});
+    driver.stepTo(def.reloadTime + 0.05, () => {});
     assert.equal(driver.state.reloadPhase, RELOAD.NONE, 'kr7: the reload is over');
     const insert = stages.findIndex((s) => s.stage === 'insert');
     const end = stages.findIndex((s) => s.stage === 'end');
     assert.ok(insert >= 0, `kr7: an insert arrived (${stages.map((s) => s.stage).join(', ')})`);
     assert.ok(end > insert, 'kr7: then the end');
-    assert.ok(stages[end].t < def.reloadTime + 0.05, `kr7: the end came at ${stages[end].t.toFixed(3)} s, before the full ${def.reloadTime} s`);
-    assert.ok(stages[end].t < def.reloadTime - 0.2, `kr7: cut short by the trigger (${stages[end].t.toFixed(3)} s)`);
-    assert.ok(driver.state.ammo[driver.state.slot] >= def.magSize - 1, `kr7: a full magazine, less the shot (${driver.state.ammo[driver.state.slot]})`);
+    assert.ok(!stages.some((s) => s.stage === 'cancel'), 'kr7: the trigger did not cancel the reload');
+    assert.ok(stages[end].t >= def.reloadTime - 0.02, `kr7: the rack ran its full ${def.reloadTime} s (ended at ${stages[end].t.toFixed(3)} s)`);
+    assert.equal(driver.state.ammo[driver.state.slot], def.magSize, 'kr7: a full magazine, no shot');
   }
   {
     const def = WEAPONS.hammer;

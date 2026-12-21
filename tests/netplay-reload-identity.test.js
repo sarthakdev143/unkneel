@@ -7,8 +7,9 @@
 // The run: the real game module (createGame) against the harness's mini server, once with each gun
 // as the sidearm. The player draws it, then: a tactical reload played to the end, R on a full
 // magazine (nothing), the gun fired dry with taps into the reload that starts by itself, the last
-// round fired with the trigger held on through the empty reload, a reload cut short by the trigger
-// just after the insert, a reload cut by a switch to the primary before the insert, a reload cut by
+// round fired with the trigger held on through the empty reload, a trigger press just after the
+// insert (which no longer cuts the reload short, 5.3 rule 6), a reload cut by a switch to the primary
+// before the insert, a reload cut by
 // the quick melee (V), and a reload while turning; frames of uneven length throughout, so the
 // render frame and the fixed step drift apart.
 //
@@ -109,6 +110,11 @@
 // damage (150 -> 55) and MELEE.backstabDamage are in BUILD_ID, and the reload run never swings;
 // rewritten with RELOAD_GOLDEN=write, every stream hash, the ammo and the events came out as before
 // (leaf-diff: buildId alone).
+// 2026-12-21 (CRITIQUE 8.6, magazine reload trigger cancel): a FIRE press during a magazine reload
+// no longer ends it at `reloadInserted`; the post-insert rack runs to `reloadTime` / `reloadEmptyTime`.
+// The script's press just after the insert therefore no longer ends that reload or fires that shot,
+// which moves the later aim (recoil kicks), sent, pred, server, ammo, local and cam streams of both
+// guns; rewritten with RELOAD_GOLDEN=write.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -163,7 +169,7 @@ function script(def) {
     ...shots(def.magSize - 1),
     { n: 6 + TE, buttons: FIRE },
     { n: 20 },
-    // cut short by the trigger just after the insert
+    // a trigger press just after the insert does not cut the reload short (the rack runs on)
     ...shots(2),
     ...tap(R, frames(def.reloadAmmoAt) + 3),
     ...tap(FIRE, 40),
@@ -274,7 +280,7 @@ const once = (gun) => {
 const reloadsOf = (r) => r.local.filter((e) => e.name === EV.LOCAL_RELOAD).map((e) => e.payload?.stage ?? e.stage);
 
 for (const gun of GUNS) {
-  test(`reload identity, ${gun}: the run reloads tactical and empty, and cuts reloads short with the trigger, a switch and V`, () => {
+  test(`reload identity, ${gun}: the run reloads tactical and empty, and takes a trigger press after the insert, a switch and V`, () => {
     const r = once(gun);
     const def = WEAPONS[gun];
     const stages = reloadsOf(r);

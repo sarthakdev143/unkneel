@@ -3129,8 +3129,10 @@ what the next shot would use (speed fraction from `sqrt(vx² + vz²)`, capped at
    `reloadPhase = MAG` or `SHELL_START`, `out.reloadStart`.
    - `MAG`: at `reloadAmmoAt` (`reloadEmptyAmmoAt` if `reloadEmpty`) move
      `min(magSize - ammo, reserve)` rounds, `reloadInserted = true`, `out.reloadInsert`. At
-     `reloadTime` (`reloadEmptyTime`) → `NONE`, `out.reloadEnd`. A FIRE press edge **after** the
-     insert ends the reload at once (`out.reloadEnd`). Before the insert, aborting loses nothing.
+     `reloadTime` (`reloadEmptyTime`) → `NONE`, `out.reloadEnd`. A FIRE press edge during `MAG`
+     never ends or shortens it: the post-insert bolt/slide rack runs its full time (rule 7 still
+     buffers the press for `FIRE_BUFFER`; a press during `MAG` does not fire at `reloadEnd`). Before
+     the insert, aborting loses nothing.
    - `SHELL_START` (lasts `reloadStartTime`) → `SHELL_LOOP`. Each loop lasts `shellTime`; at
      `shellAmmoAt` one shell moves (`out.reloadInsert`). After a loop: another loop if
      `ammo < magSize` and `reserve > 0`, else `SHELL_END`. A FIRE press edge during
@@ -5577,9 +5579,10 @@ melee / hit / kill are those of main before this, 2120635, and the drawn camera 
 **Reload nudge.** On the beats of the P9's and the Judge's first-person reloads (9.8), the drawn
 camera gets a small nudge, `cameraFeel.reload(rollDeg, down)`: a roll on a spring of its own (clamped at
 run time to `RELOAD_NUDGE_MAX`) and a
-dip of the head of a few millimetres on the landing's, **never pitch or yaw** (a reload ends when the
-trigger is pulled after the insert, 5.3, so a nudge may still be live when a shot leaves). P9: the
-magazine dropping 0.22°, seating -0.45° and 5 mm, the slide going home (empty) 0.4°; Judge: the
+dip of the head of a few millimetres on the landing's, **never pitch or yaw** (a reload is cut only
+by a switch, melee or equipment, 5.3, so the seat lands on the sim's insert tick and a cut reload
+nudges no further). P9: the magazine dropping 0.22°, seating -0.45° and 5 mm, the slide going home
+(empty) 0.4°; Judge: the
 cylinder out -0.22°, the ejector rod 0.3°, the loader's rounds in 0.25°, the cylinder shut -0.5°;
 `RELOAD_NUDGE_MAX` = 0.6° of roll however they stack. `game/reloadFeel.js` reads the predicted
 state after each fixed step (`onStep(prev, cur, weaponId)`) and nudges for every beat the reload's
