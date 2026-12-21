@@ -88,9 +88,13 @@ after(async () => {
  *     Re-baselined 2026-12-16 for Waves 2-3 (two-site Demolition, rejoin grace, spectator seats,
  *     blob shadows): 861,446 bytes measured, plus 10% as before. The knifeOld deletion (Tier 5)
  *     shrank only the lazy total, never the boot.
+ *     TOTAL re-baselined 2026-12-21 (the CRITIQUE fix lanes: the revive-channel pose, the grenade
+ *     sphere sweep, the muzzle world hand-off, cross-tab settings): 1,064,504 bytes measured,
+ *     plus 10% as before. The first load is unchanged (861,446): what grew is lazy/sim code a
+ *     player reaches in a match, not the boot every player pays for.
  */
 const FIRST_LOAD_GZIP = 861446;
-const TOTAL_GZIP = 966526;
+const TOTAL_GZIP = 1064504;
 /**
  * The world assets (CONTRACT 9.7, 2026-11-23): not JS, not in the budgets above, and counted here.
  * They are gzip already, so the bytes on disk are the bytes sent. A first match downloads one mesh
