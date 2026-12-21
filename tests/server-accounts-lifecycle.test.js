@@ -48,7 +48,7 @@ async function post(route, path, body, { cookie, origin = 'http://127.0.0.1:3000
 }
 
 test('migration 6: openStore turns foreign_keys on and every child table cascades from profiles; the referrals index survives', async () => {
-  assert.equal(MIGRATIONS.at(-1).version, 7, 'migration 7 is the last word');
+  assert.equal(MIGRATIONS.at(-1).version, 8, 'migration 8 is the last word');
   const store = await openStore({ file: ':memory:' });
   try {
     assert.equal(store.db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1, 'the pragma is on for this connection');
@@ -128,8 +128,8 @@ test('migration 6 on a populated version-5 database: one migration, orphans gone
   const store = new Store(db);
   try {
     store.migrate();
-    assert.equal(store.applied, 2, 'migrations 6 and 7 were pending');
-    assert.deepEqual(db.prepare('SELECT version FROM migrations ORDER BY version').all().map((r) => r.version), [1, 2, 3, 4, 5, 6, 7]);
+    assert.equal(store.applied, 3, 'migrations 6, 7 and 8 were pending');
+    assert.deepEqual(db.prepare('SELECT version FROM migrations ORDER BY version').all().map((r) => r.version), [1, 2, 3, 4, 5, 6, 7, 8]);
     assert.deepEqual(store.weaponKills(1), [{ weapon: 'kr7', kills: 3 }], 'the valid row came across byte for byte');
     assert.equal(store.addReceipt(1, 'r1'), false, 'the valid receipt is still claimed');
     assert.deepEqual(store.supplyUnlocks(2), ['u1']);
@@ -220,6 +220,38 @@ test('deleteGuest: removes an unmerged guest\'s rows and drops its sockets to a 
     assert.equal(accounts.deleteGuest(merged.guestId), null, 'a merged guest is deleted through its account');
     assert.ok(store.getProfile(merged.id), 'nothing was deleted');
     assert.equal(accounts.deleteGuest('nope'), null);
+  } finally {
+    store.close();
+  }
+});
+
+test('guest tokens are revoked on deletion: deleteGuest and deleteAccount (merged guest) make the old token bind a fresh guest and merge nothing', async () => {
+  const { accounts, store, clock } = await testAccounts();
+  try {
+    const nowSec = Math.floor(clock.now / 1000);
+    const g1 = store.createGuest('c1'.repeat(16), clock.now);
+    store.updateProfile(g1.id, { xp: 400 });
+    const t1 = signGuest(TEST_SECRET, g1.guestId, nowSec);
+    assert.equal(accounts.bindHello(fakeConn(), t1).guestToken, undefined, 'valid before deletion');
+    accounts.deleteGuest(g1.guestId);
+    const a = fakeConn();
+    const r1 = accounts.bindHello(a, t1);
+    assert.ok(r1.guestToken, 'deleted guest token -> a new token');
+    assert.notEqual(a.identity.guestId, g1.guestId);
+    assert.equal(store.getByGuest(g1.guestId), null, 'no row revived');
+    assert.equal(store.isGuestRevoked(g1.guestId), true);
+    assert.equal(accounts.signInDev('AfterDelete', t1).merged, 0, 'a revoked token merges nothing');
+
+    const acct = store.createAccount({ googleSub: 'del', email: 'del@example.com', name: 'Del', now: clock.now, referralCode: 'DEL001', referredBy: null });
+    const g2 = store.createGuest('c2'.repeat(16), clock.now);
+    accounts.mergeGuest(g2.guestId, acct.id);
+    const t2 = signGuest(TEST_SECRET, g2.guestId, nowSec);
+    accounts.deleteAccount(acct.id);
+    const b = fakeConn();
+    const r2 = accounts.bindHello(b, t2);
+    assert.ok(r2.guestToken);
+    assert.notEqual(b.identity.guestId, g2.guestId);
+    assert.equal(b.identity.profileId, 0);
   } finally {
     store.close();
   }

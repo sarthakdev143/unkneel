@@ -424,13 +424,15 @@ export class Store {
    * anonymous counters stay. The deletes are explicit (migration 6's ON DELETE CASCADE is the
    * second line of defence) so a directly constructed Store works too. `referred_by` has no
    * foreign key: the back-pointers are cleared by hand. `merged_into` is left alone on rows that
-   * are not deleted: nulling it would resurrect a merged guest on the leaderboards.
-   * @param {number} id @returns {false|{profile: true, mergedGuests: number, weaponKills: number,
+   * are not deleted: nulling it would resurrect a merged guest on the leaderboards. Every deleted
+   * guest id is revoked (migration 8) in the same transaction, so its stateless token binds no row.
+   * @param {number} id @param {number} [nowMs] the revocation stamp (the accounts wall clock)
+   * @returns {false|{profile: true, mergedGuests: number, weaponKills: number,
    *   challenges: number, receipts: number, supplyUnlocks: number, grants: number, referrals: number,
    *   pendingSupport: number, mergedGuestIds: number[]}} false when there is no such row;
    *   `mergedGuestIds` is for the service's rate-limit cleanup and never leaves the server
    */
-  deleteProfile(id) {
+  deleteProfile(id, nowMs = Date.now()) {
     return this.transaction(() => {
       const row = this.getProfile(id);
       if (!row) return false;
@@ -438,7 +440,11 @@ export class Store {
       // keyed by guest id, so a reused id can never authenticate a guest session (merged guests
       // are deleted with their account and have no session of their own).
       if (row.kind === 'account') this._q('INSERT OR REPLACE INTO retired_profiles (id, epoch) VALUES (?, ?)').run(id, row.sessionEpoch);
-      const mergedGuestIds = this._q('SELECT id FROM profiles WHERE merged_into = ?').all(id).map((r) => Number(r.id));
+      const mergedRows = this._q('SELECT id, guest_id FROM profiles WHERE merged_into = ?').all(id);
+      const mergedGuestIds = mergedRows.map((r) => Number(r.id));
+      for (const gid of [row.kind === 'guest' ? row.guestId : null, ...mergedRows.map((r) => r.guest_id)]) {
+        if (gid) this.revokeGuest(gid, nowMs);
+      }
       const counts = {
         profile: true, mergedGuests: mergedGuestIds.length, weaponKills: 0, challenges: 0, receipts: 0, supplyUnlocks: 0, grants: 0, referrals: 0, pendingSupport: 0,
       };
@@ -461,6 +467,17 @@ export class Store {
   /** Remove challenge rows of periods that started before `isoDate` (YYYY-MM-DD). @returns {number} rows removed */
   pruneChallenges(isoDate) {
     return Number(this._q('DELETE FROM challenges WHERE substr(period_key, 2) < ?').run(isoDate).changes);
+  }
+
+  // ---------------------------------------------------- guest revocation ---
+  /** A deleted guest id can never bind again (CONTRACT 6.7 "Deleting an account"). */
+  revokeGuest(guestId, nowMs) {
+    this._q('INSERT INTO revoked_guests (guest_id, revoked_at) VALUES (?, ?) ON CONFLICT (guest_id) DO UPDATE SET revoked_at = excluded.revoked_at').run(guestId, nowMs);
+  }
+
+  /** @returns {boolean} */
+  isGuestRevoked(guestId) {
+    return !!this._q('SELECT 1 FROM revoked_guests WHERE guest_id = ?').get(guestId);
   }
 
   // ------------------------------------------------------- daily counts ---

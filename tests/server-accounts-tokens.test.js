@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, statSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createHmac } from 'node:crypto';
 import {
-  loadSecret, newGuestId, signGuest, verifyGuest, signSession, verifySession, parseCookies, sessionCookie, clearSessionCookie, refCookie,
-  SESSION_MAX_AGE_S,
+  loadSecret, newGuestId, signGuest, verifyGuest, verifyGuestToken, signSession, verifySession, parseCookies, sessionCookie, clearSessionCookie, refCookie,
+  SESSION_MAX_AGE_S, GUEST_MAX_AGE_S,
 } from '../server/accounts/tokens.js';
 
 const SECRET = Buffer.alloc(32, 7);
@@ -36,6 +37,23 @@ test('guest token: round-trips; a flipped character, another secret, a missing p
   assert.equal(verifyGuest(SECRET, token + 'x'.repeat(300 - token.length)), null);
   assert.equal(verifyGuest(SECRET, 'x'.repeat(300)), null);
   for (const junk of [undefined, null, 5, {}, '', 'g..', `s.1.0.0.${token.split('.')[2]}`]) assert.equal(verifyGuest(SECRET, junk), null);
+});
+
+test('guest token: expires after 180 days (a day of skew is not special), a tampered iat fails, and a legacy undated token still verifies', () => {
+  const now = 1_800_000_000;
+  const id = newGuestId();
+  const token = signGuest(SECRET, id, now);
+  assert.equal(GUEST_MAX_AGE_S, SESSION_MAX_AGE_S, 'the guest token shares the session lifetime');
+  assert.equal(GUEST_MAX_AGE_S, 180 * 86400);
+  assert.deepEqual(verifyGuestToken(SECRET, token, now), { guestId: id, legacy: false });
+  assert.deepEqual(verifyGuestToken(SECRET, token, now + GUEST_MAX_AGE_S), { guestId: id, legacy: false }, 'valid through the last second');
+  assert.equal(verifyGuest(SECRET, token, now + GUEST_MAX_AGE_S + 1), null, 'expired');
+  assert.equal(verifyGuest(SECRET, token.replace(`.${now}.`, `.${now - 1}.`), now), null, 'a moved iat breaks the signature');
+  assert.equal(verifyGuest(SECRET, signGuest(SECRET, id, now + 100), now), id, 'a server-signed future iat is still that guest');
+  const legacyMac = createHmac('sha256', SECRET).update(`g.${id}`).digest('base64url');
+  const legacy = `g.${id}.${legacyMac}`;
+  assert.deepEqual(verifyGuestToken(SECRET, legacy, now + 10 * 365 * 86400), { guestId: id, legacy: true }, 'pre-expiry tokens are not locked out');
+  assert.equal(verifyGuest(SECRET, `g.${id}.${legacyMac.slice(0, -1)}${legacyMac.endsWith('A') ? 'B' : 'A'}`, now), null);
 });
 
 test('session token: round-trips; tampered, too old (180 d + 1 s) and future-dated by over a day are null', () => {

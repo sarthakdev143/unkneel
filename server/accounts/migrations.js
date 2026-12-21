@@ -243,4 +243,18 @@ CREATE TABLE retired_profiles (
 );
 `,
   }),
+  // Revoked guest ids (CONTRACT 6.7 "Deleting an account"): a guest token is stateless, so deleting
+  // a guest (or an account and the guests it merged) records the id here, and bindHello/sign-in treat
+  // it as unknown: a fresh guest, same flow as an expired token. Kept (a row per deleted guest, never
+  // pruned): a pre-expiry undated token has no clock to expire on, so its tombstone must outlive it.
+  // A new table only.
+  Object.freeze({
+    version: 8,
+    sql: `
+CREATE TABLE revoked_guests (
+  guest_id TEXT PRIMARY KEY,
+  revoked_at INTEGER NOT NULL
+) WITHOUT ROWID;
+`,
+  }),
 ]);

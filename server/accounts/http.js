@@ -156,7 +156,7 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
 
   /** 200 with the profile and the session cookie, after a sign-in. */
   function signedIn(req, res, out, guestToken) {
-    const identity = { kind: 'account', profileId: out.profileId, guestId: verifyGuest(accounts.secret, guestToken) || '' };
+    const identity = { kind: 'account', profileId: out.profileId, guestId: verifyGuest(accounts.secret, guestToken, Math.floor(accounts.wallNow() / 1000)) || '' };
     return sendJson(res, 200, { profile: accounts.profileView(identity), merged: out.merged, mergeCapped: !!out.mergeCapped }, { 'Set-Cookie': sessionCookie(out.sessionToken, cookieSecure(req)) });
   }
 
@@ -216,7 +216,7 @@ export function createAccountRoutes(accounts, { proxyTrust = parseProxyTrust('')
     const id = accounts.sessionFromCookie(req.headers.cookie);
     if (id > 0) return { kind: 'account', profileId: id, guestId: '' };
     const token = body.guest;
-    const guestId = typeof token === 'string' && token.length <= GUEST_MAX ? verifyGuest(accounts.secret, token) : null;
+    const guestId = typeof token === 'string' && token.length <= GUEST_MAX ? verifyGuest(accounts.secret, token, Math.floor(accounts.wallNow() / 1000)) : null;
     return guestId ? { kind: 'guest', profileId: 0, guestId } : null;
   }
 
