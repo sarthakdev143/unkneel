@@ -26,17 +26,19 @@ const API_TIMEOUT_MS = 60_000;
 const UPLOAD_TIMEOUT_MS = 6 * 60_000;
 const ATTEMPTS = 3;
 
-/** How long a browser keeps what the edge sent: hashed files for good, the rest revalidated each use. */
+/** How long a browser keeps what the edge sent: hashed files for good, the rest for the same hour
+ *  the game server allows (server/static.js SHORT), so one URL is as fresh through either door. */
 export const EDGE_CACHE = Object.freeze({
   immutable: 'public, max-age=31536000, immutable',
-  revalidate: 'no-cache',
+  short: 'public, max-age=3600',
 });
 
 /**
- * 'immutable' for a hashed build file (/assets/), 'revalidate' for another static file the edge may
- * serve, null for anything the game server must answer. Self-contained: the Worker runs its source.
+ * 'immutable' for a hashed build file (/assets/), 'short' for another static file the edge may
+ * serve (the origin's own hour), null for anything the game server must answer. Self-contained: the
+ * Worker runs its source.
  * @param {string} pathname a URL's path, as the browser sent it (still percent-encoded)
- * @returns {'immutable'|'revalidate'|null}
+ * @returns {'immutable'|'short'|null}
  */
 export function edgeRoute(pathname) {
   // Plain names only. Dot-segments, dotfiles, encoded bytes, doubled slashes and the like are the
@@ -49,9 +51,9 @@ export function edgeRoute(pathname) {
   if (pathname.startsWith('/assets/')) return 'immutable';
   // Config written by the build (music/manifest.json), robots.txt's sitemap: they come with the server.
   if (ext === 'json' || ext === 'xml') return null;
-  if (/^\/(models|art|audio|brand|keyart|licenses|music)\//.test(pathname)) return 'revalidate';
+  if (/^\/(models|art|audio|brand|keyart|licenses|music)\//.test(pathname)) return 'short';
   // Icons and pictures at the top (favicon, touch icons, the link-preview picture, keyart.webp).
-  if (/^\/[^/]+\.(png|jpe?g|webp|avif|gif|svg|ico)$/.test(pathname)) return 'revalidate';
+  if (/^\/[^/]+\.(png|jpe?g|webp|avif|gif|svg|ico)$/.test(pathname)) return 'short';
   return null;
 }
 

@@ -15,6 +15,7 @@ import WebSocket from 'ws';
 import { connect } from 'node:net';
 import { startServer, answerClientError } from '../server/index.js';
 import { parseRange, createStaticHandler } from '../server/static.js';
+import { edgeRoute, EDGE_CACHE } from '../tools/pages-assets.mjs';
 import { PROTOCOL_VERSION, C2S, S2C, encode, decode } from '../shared/protocol.js';
 import { BUILD_ID } from '../shared/build.js';
 import { WS_CLOSE, GAME_NAME } from '../shared/constants.js';
@@ -43,6 +44,8 @@ before(async () => {
   await writeFile(join(dist, 'music', 'menu.mp3'), Buffer.from(Array.from({ length: 4096 }, (_, i) => i & 255)));
   await mkdir(join(dist, 'art', 'flyover'), { recursive: true });
   await writeFile(join(dist, 'art', 'flyover', 'drydock.mp4'), Buffer.alloc(8192, 3));
+  await mkdir(join(dist, 'models', 'soldier'), { recursive: true });
+  await writeFile(join(dist, 'models', 'soldier', 'soldier.bin'), Buffer.alloc(4096, 5));
   await writeFile(join(dist, '.env'), 'HIDDEN=1');
   await writeFile(join(dir, 'secret.txt'), SECRET);
   try {
@@ -161,6 +164,23 @@ test('index.html is revalidated, hashed assets are immutable, types are right', 
   assert.equal(missing.status, 404);
   assert.equal(missing.headers['content-type'], 'text/plain; charset=utf-8');
   assert.equal(missing.headers['cache-control'], 'no-store', 'an old hash must not be cached as missing');
+});
+
+test('the edge and the origin give the same URL the same cache class', async () => {
+  const cache = async (path) => (await raw(path)).headers['cache-control'];
+  // Hashed build files: one immutable value on both hosts.
+  assert.equal(edgeRoute('/assets/main-C0ffee12.js'), 'immutable');
+  assert.equal(await cache('/assets/main-C0ffee12.js'), EDGE_CACHE.immutable);
+  // Unhashed statics: the same short cache through either public door. A model, a music track or a
+  // picture replaced in place is then never fresher through pages.dev than through the Worker, and
+  // the first load's ~1,000 media files stay cached for the hour the origin always allowed.
+  for (const path of ['/favicon.svg', '/models/soldier/soldier.bin', '/music/menu.mp3', '/art/flyover/drydock.mp4']) {
+    assert.equal(EDGE_CACHE[edgeRoute(path)], await cache(path), path);
+  }
+  // The page is never cached on either host: the edge does not hold it (edgeRoute null), so the
+  // forwarder serves it no-store, while the origin revalidates it with its per-origin ETag.
+  assert.equal(edgeRoute('/'), null);
+  assert.equal(await cache('/'), 'no-cache');
 });
 
 test('text responses are compressed on request and decompress to the file', async () => {

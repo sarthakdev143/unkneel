@@ -102,7 +102,7 @@ test('a static file the deployment holds comes from the edge, with the game serv
   const bin = await run(worker, '/models/soldier/soldier.bin', { assets: pagesHit('bin') });
   assert.equal(bin.seen.origin.length, 0);
   assert.equal(bin.res.headers.get('Content-Type'), 'application/octet-stream');
-  assert.equal(bin.res.headers.get('Cache-Control'), 'no-cache', 'unhashed files are revalidated, never kept stale');
+  assert.equal(bin.res.headers.get('Cache-Control'), 'public, max-age=3600', 'unhashed files keep the origin\'s short cache');
   const webm = await run(worker, '/audio/ui-click-1.webm', { assets: pagesHit('w', { 'Content-Type': 'video/webm' }) });
   assert.equal(webm.res.headers.get('Content-Type'), MIME_TYPES['.webm'], 'the game server\'s type, not Pages\' guess');
 });
@@ -139,7 +139,7 @@ test('revalidation answered by the edge passes through', async () => {
   const worker = await loadWorker(pagesWorkerSource(TARGET, { edge: true }));
   const same = await run(worker, '/art/menu.webp', { headers: { 'If-None-Match': '"edge-etag"' }, assets: () => new Response(null, { status: 304, headers: { ETag: '"edge-etag"' } }) });
   assert.equal(same.res.status, 304);
-  assert.equal(same.res.headers.get('Cache-Control'), 'no-cache');
+  assert.equal(same.res.headers.get('Cache-Control'), 'public, max-age=3600');
   assert.equal(same.seen.origin.length, 0);
 });
 
