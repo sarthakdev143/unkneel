@@ -15,7 +15,7 @@ export function build() {
   const b = new MapBuilder({
     id: 'graveyard',
     name: 'Graveyard',
-    blurb: 'Survive the night together.',
+    blurb: 'Sealed cemetery at night. Waves scale to the party; solo is the hardest way through it.',
   });
 
   b.bounds([-32, -0.5, -32], [32, 14, 32]);

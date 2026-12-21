@@ -23,7 +23,7 @@ const CATALOGUE = [
   { id: 'bluestone', name: 'Bluestone', blurb: 'Working granite quarry under a grey highland sky. A rim road, a pit of cut-block stacks round the crusher, and benches that shoot down into it.', devOnly: false },
   { id: 'foundry', name: 'Foundry', blurb: 'Night-shift steel foundry. A rail siding under a container gantry, a casting hall over a molten pour pit, and a cooling yard that flanks the lot.', devOnly: false },
   { id: 'beacon', name: 'Beacon Point', blurb: 'A decommissioned coastal lighthouse at blue hour. A cliff-top tower, the keeper\'s house, a boathouse on the slipway and the rocks below.', devOnly: false },
-  { id: 'graveyard', name: 'Graveyard', blurb: 'Survive the night together.', devOnly: false },
+  { id: 'graveyard', name: 'Graveyard', blurb: 'Sealed cemetery at night. Waves scale to the party; solo is the hardest way through it.', devOnly: false },
   { id: 'testrange', name: 'Proving Ground', blurb: 'Compact training yard with a two-storey office, cover lanes and a vehicle ramp.', devOnly: true },
 ];
 
