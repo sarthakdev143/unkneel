@@ -784,6 +784,16 @@ test('chunkSizeWarningLimit sits just above the largest built JS chunk (never a 
   assert.ok(limitBytes <= largest * 1.25, `limit ${limitBytes} B is more than 25% above the largest chunk ${largestName} (${largest} B); growth would go unflagged`);
 });
 
+test('every built file under assets/ is content-hashed, so the one-year immutable cache never pins a mutable name', async () => {
+  const { edgeRoute } = await import('../tools/pages-assets.mjs');
+  const names = (await readdir(join(DIST, 'assets'))).filter((n) => !/\.(br|gz)$/.test(n));
+  assert.ok(names.length > 0, 'the build emitted files under assets/');
+  for (const name of names) {
+    assert.match(name, /^.+-(?:[A-Za-z0-9_-]{8}|[0-9a-f]{10})\.[A-Za-z0-9]+$/, `${name} is not content-hashed`);
+    assert.equal(edgeRoute(`/assets/${name}`), 'immutable', name);
+  }
+});
+
 test('no recipe reaches the game: no built script holds the synth catalogue, and no bank worker is built (a sound is its recording or silence, CONTRACT 9.11)', async () => {
   const names = await readdir(join(DIST, 'assets'));
   assert.ok(!names.some((n) => /bankWorker/.test(n)), 'no bank worker is built');

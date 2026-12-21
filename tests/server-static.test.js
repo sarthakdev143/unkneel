@@ -143,6 +143,12 @@ test('index.html is revalidated, hashed assets are immutable, types are right', 
   const icon = await raw('/favicon.svg');
   assert.equal(icon.headers['content-type'], 'image/svg+xml');
   assert.equal(icon.headers['cache-control'], 'public, max-age=3600');
+  // Only /assets/ is immutable; every other static file keeps the short cache.
+  for (const path of ['/music/menu.mp3', '/art/flyover/drydock.mp4']) {
+    const res = await raw(path);
+    assert.equal(res.status, 200, path);
+    assert.equal(res.headers['cache-control'], 'public, max-age=3600', `${path} is not immutable`);
+  }
 
   // Deep links and the invite link are the app; a missing asset is a real 404.
   for (const path of ['/?room=ABCDE', '/lobby/ABCDE', '/assets/']) {

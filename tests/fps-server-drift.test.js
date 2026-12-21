@@ -329,6 +329,37 @@ test('M4: the Worker fills the manifest tokens and keeps its type', async () => 
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff', 'and the Node host\'s security headers');
 });
 
+test('M4: the Worker keeps the assets\' cache headers and never lets the page or manifest be cached', async () => {
+  const { default: worker } = await import('../fps-server/src/index.js');
+  const immutable = 'public, max-age=31536000, immutable';
+  const assets = (body, headers) => ({ fetch: async () => new Response(body, { status: 200, headers }) });
+  // Hashed build asset: the Assets binding's immutable header and encoding ride through untouched
+  // (re-wrapping the response to add headers would drop them).
+  const asset = await worker.fetch(new Request('https://game.test/assets/main-C0ffee12.js'), {
+    ASSETS: assets('console.log(1)', { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': immutable, 'Content-Encoding': 'br' }),
+  });
+  assert.equal(await asset.text(), 'console.log(1)');
+  assert.equal(asset.headers.get('cache-control'), immutable);
+  assert.equal(asset.headers.get('content-encoding'), 'br');
+  assert.equal(asset.headers.get('content-type'), 'text/javascript; charset=utf-8');
+  // An unhashed static file is not turned immutable by the Worker: the binding's own policy stands.
+  const bin = await worker.fetch(new Request('https://game.test/models/soldier/soldier.bin'), {
+    ASSETS: assets('bin', { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-cache' }),
+  });
+  assert.equal(await bin.text(), 'bin');
+  assert.equal(bin.headers.get('cache-control'), 'no-cache');
+  // Page and manifest are filled per request: no-cache wins even if the binding marked them immutable.
+  for (const [path, type, body] of [
+    ['/', 'text/html; charset=utf-8', '<html lang="en"></html>'],
+    ['/site.webmanifest', 'application/manifest+json; charset=utf-8', '{"name":"__GAME_NAME__"}'],
+  ]) {
+    const res = await worker.fetch(new Request(`https://game.test${path}`), {
+      ASSETS: assets(body, { 'Content-Type': type, 'Cache-Control': immutable }),
+    });
+    assert.equal(res.headers.get('cache-control'), 'no-cache', path);
+  }
+});
+
 // Kept as pins: single-source import structure (a same-valued copy is behaviourally
 // indistinguishable); the imported values are driven in the welcome/heartbeat tests.
 test('the shared tables are imported, never redefined on the DO host', () => {
