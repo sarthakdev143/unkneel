@@ -36,10 +36,9 @@ import { createSwapBlend } from './swapBlend.js';
 import { newKnife, setNewKnife } from '../core/knifeStyle.js';
 import { createKnifeTrail, TRAIL_POINTS } from './knifeTrail.js';
 import { frame, frameBlend, frameMul, quatFromYXZ, smooth, clamp01, lerp, DEG } from './mathx.js';
+import { toWorldPoint } from './worldPoint.js';
 import { HIP_FOV, KNIFE_TUNE } from './tuning.js';
 
-/** Depth at which first-person points are handed to the world scene (CONTRACT 9.8). */
-const WORLD_DEPTH = 1.2;
 const PROP_IDS = ['frag', 'flash', 'smoke', 'knife', 'shell_12g', 'speedloader_44'];
 /** Seconds of swing between two samples of the blade for the trail (between frames too). */
 const TRAIL_STEP = 0.01;
@@ -817,19 +816,11 @@ export function createViewmodel() {
     finishFrame(view, lerp(HIP_FOV, tune.adsFov, adsT), dt);
   }
 
-  /** A point of the first-person layer -> the world-scene point that coincides on screen. */
+  /** A point of the first-person layer -> the world-scene point that coincides on screen, ahead of the first wall. */
   function toWorldScene(node, out) {
     const engine = ctx.engine;
     if (!engine?.viewCamera || !engine.camera) return null;
-    v.setFromMatrixPosition(node.matrixWorld);
-    v.project(engine.viewCamera);
-    v.z = 0.5;
-    v.unproject(engine.camera);
-    v.sub(engine.camera.position).normalize().multiplyScalar(WORLD_DEPTH).add(engine.camera.position);
-    out.x = v.x;
-    out.y = v.y;
-    out.z = v.z;
-    return out;
+    return toWorldPoint(ctx.world, node, engine.viewCamera, engine.camera, out);
   }
 
   /** World-space direction of a local axis of an anchor. */
