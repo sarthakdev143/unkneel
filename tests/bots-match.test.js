@@ -8,6 +8,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { initMaps, loadMap } from '../shared/maps/index.js';
 import { TICK_MS } from '../shared/constants.js';
+import { thinkBudget, THINK_MEAN_US, THINK_P99_US } from '../server/bots/dev/report.js';
 
 let runMatch = null;
 let why = '';
@@ -40,7 +41,9 @@ function assertHealthy(r, label) {
   assert.equal(r.suicides, 0, `${label}: nobody blew itself up`);
   assert.ok(r.kills > 0, `${label}: there were kills (${r.kills})`);
   assert.ok(r.shots > 100, `${label}: there was shooting (${r.shots} shots)`);
-  assert.ok(r.thinkUsPerBotTick < 300, `${label}: think time ${r.thinkUsPerBotTick} us per bot per tick`);
+  const think = thinkBudget(r.thinkUsPerBotTick, r.thinkP99Us);
+  assert.ok(think.mean, `${label}: think time ${r.thinkUsPerBotTick} us per bot per tick (< ${THINK_MEAN_US})`);
+  assert.ok(think.p99, `${label}: think p99 ${r.thinkP99Us} us per bot per tick (< ${THINK_P99_US})`);
   assert.ok(r.planner && r.planner.solved > 20, `${label}: routes were planned (${r.planner && r.planner.solved})`);
   assert.ok(r.planner.failed <= r.planner.solved * 0.05, `${label}: few route requests failed (${r.planner.failed} of ${r.planner.solved})`);
 }
