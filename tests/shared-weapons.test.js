@@ -122,7 +122,7 @@ test('time to kill sits in the intended bands', () => {
   assert.equal(shots(WEAPONS.warden, 100, ZONE.TORSO), 3);
   assert.equal(shots(WEAPONS.warden, 100, ZONE.HEAD), 2);
   assert.equal(shots(WEAPONS.bulwark, 10, ZONE.TORSO), 4);
-  assert.equal(shots(WEAPONS.longbow, 100, ZONE.TORSO), 1, 'sniper kills chest-up at any range');
+  assert.equal(shots(WEAPONS.longbow, 100, ZONE.TORSO), 1, 'sniper kills chest-up inside 100 m');
   assert.equal(shots(WEAPONS.longbow, 200, ZONE.TORSO), 2);
   assert.equal(shots(WEAPONS.longbow, 200, ZONE.HEAD), 1);
   assert.equal(shots(WEAPONS.longbow, 30, ZONE.LIMB), 2);
@@ -133,6 +133,25 @@ test('time to kill sits in the intended bands', () => {
   assert.equal(shots(WEAPONS.p9, 5, ZONE.TORSO), 3);
   assert.equal(shots(WEAPONS.judge, 5, ZONE.TORSO), 2);
   assert.equal(shots(WEAPONS.judge, 5, ZONE.HEAD), 1);
+});
+
+test('Longbow and Meridian descs claim only kills the damage tables deliver (CRITIQUE 19)', () => {
+  const oneShot = (w, dist, zone) => Math.round(computeDamage(w, dist, zone, 1)) >= HEALTH_MAX;
+  const L = WEAPONS.longbow;
+  // verify-19 N5: "One round, chest or higher." was false past 100 m (95 flat past 120 m).
+  assert.equal(L.desc, 'Bolt-action precision rifle with an 8x scope. One round, chest or higher inside 100 m; head at any range.');
+  assert.ok(oneShot(L, 100, ZONE.TORSO), 'Longbow chest one-shot at the quoted 100 m');
+  assert.ok(oneShot(L, 100, ZONE.HEAD), 'Longbow head one-shot at the quoted 100 m');
+  assert.ok(oneShot(L, L.maxRange, ZONE.HEAD), 'Longbow head one-shot at any range');
+  assert.ok(!oneShot(L, L.rangeFar, ZONE.TORSO), 'Longbow chest fails from rangeFar (120 m) on');
+  assert.ok(!oneShot(L, L.maxRange, ZONE.TORSO), 'Longbow chest fails at maxRange');
+  const M = WEAPONS.meridian;
+  // verify-19 N4: "One round to the head at any range." was false past ~117 m (92 flat past 140 m).
+  assert.equal(M.desc, 'Semi-automatic marksman rifle with a 4x scope. One round to the head inside 115 m.');
+  assert.ok(oneShot(M, 115, ZONE.HEAD), 'Meridian head one-shot at the quoted 115 m');
+  assert.ok(!oneShot(M, M.rangeFar, ZONE.HEAD), 'Meridian head fails from rangeFar (140 m) on');
+  assert.ok(!oneShot(M, M.maxRange, ZONE.HEAD), 'Meridian head fails at maxRange');
+  assert.ok(!oneShot(M, M.rangeNear, ZONE.TORSO), 'Meridian chest is never a one-shot');
 });
 
 test('damage falloff is monotonic and clamped', () => {

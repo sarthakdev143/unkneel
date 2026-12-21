@@ -9751,11 +9751,11 @@ Wire index = row order. Angles are shown in **degrees** here; the defs store rad
 | `warden` | BATTLE RIFLE | SEMI | 78 | 80 | 42 | 58 | 56 | Heavy semi-automatic with a 3x optic. Two to three well placed rounds end a fight. |
 | `vesper` | SUBMACHINE GUN | AUTO | 42 | 34 | 92 | 86 | 66 | Fast handling and a savage rate of fire. Owns rooms and stairwells, fades in the open. |
 | `hammer` | SHOTGUN | PUMP | 92 | 18 | 20 | 64 | 40 | Pump-action 12 gauge. Eight pellets a shell: decisive inside eight metres. |
-| `longbow` | SNIPER RIFLE | BOLT | 100 | 100 | 12 | 44 | 30 | Bolt-action precision rifle with an 8x scope. One round, chest or higher. |
+| `longbow` | SNIPER RIFLE | BOLT | 100 | 100 | 12 | 44 | 30 | Bolt-action precision rifle with an 8x scope. One round, chest or higher inside 100 m; head at any range. |
 | `bulwark` | LIGHT MACHINE GUN | AUTO | 62 | 70 | 64 | 30 | 60 | Seventy-five rounds of sustained fire. Slow to raise, slower to reload, hard to argue with. |
 | `p9` | PISTOL | SEMI | 46 | 30 | 46 | 94 | 72 | Fifteen-round service pistol. Faster to draw than any reload. |
 | `judge` | REVOLVER | SEMI | 80 | 40 | 26 | 90 | 38 | Six heavy rounds. Hits like a rifle, kicks like one too. |
-| `meridian` | MARKSMAN RIFLE | SEMI | 92 | 92 | 28 | 50 | 42 | Semi-automatic marksman rifle with a 4x scope. One round to the head at any range. |
+| `meridian` | MARKSMAN RIFLE | SEMI | 92 | 92 | 28 | 50 | 42 | Semi-automatic marksman rifle with a 4x scope. One round to the head inside 115 m. |
 | `cinder` | SHOTGUN | SEMI | 90 | 20 | 26 | 64 | 44 | Semi-automatic 12 gauge. One shell a pull, eight pellets a blast, the next one right behind it. |
 | `mantis` | MACHINE PISTOL | AUTO | 38 | 26 | 90 | 86 | 56 | Twenty rounds and a trigger that never rests. It empties faster than you think. |
 | `hydra` | LAUNCHER | SEMI | 100 | 55 | 8 | 35 | 30 | A Graveyard-only explosive pickup. |
