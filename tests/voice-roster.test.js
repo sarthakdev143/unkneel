@@ -167,6 +167,44 @@ test('two enabled sides negotiate: lower id offers, answers flow, audio attaches
   assert.equal(A.track.enabled, false);
 });
 
+test('voice output: a supplied sink is positioned from the peer pose, follows it on the speaking poll, and disconnects on leave', async () => {
+  FakePC.instances.length = 0;
+  const roster = [P(1, 1), P(2, 1)];
+  let pose = { x: 3, y: 1.4, z: -2 };
+  const sinks = [];
+  const A = makeSide(1, roster, {
+    createVoiceSink: (stream) => {
+      const sink = {
+        stream,
+        positions: [],
+        disconnected: false,
+        analyser: { fftSize: 2048, getByteTimeDomainData(arr) { arr.fill(140); } },
+        setPosition(x, y, z) { this.positions.push([x, y, z]); },
+        disconnect() { this.disconnected = true; },
+      };
+      sinks.push(sink);
+      return sink;
+    },
+    getPeerPose: () => pose,
+  });
+  await A.voice.enable();
+  A.voice.setRoster(roster, 1);
+  await new Promise((r) => setImmediate(r));
+  const pc = FakePC.instances[0];
+  assert.ok(pc, 'the peer connection exists');
+  const remote = { getTracks: () => [] };
+  pc.ontrack({ streams: [remote] });
+  assert.equal(sinks.length, 1, 'one sink for the remote stream');
+  assert.equal(sinks[0].stream, remote);
+  assert.deepEqual(sinks[0].positions, [[3, 1.4, -2]], 'positioned at the peer pose on attach');
+  assert.equal(A.elements.length, 0, 'no fallback audio element while the sink carries the stream');
+  pose = { x: -1, y: 1.4, z: 4 };
+  assert.deepEqual(A.voice.pollSpeaking(), [2], 'the sink analyser still drives speaking detection');
+  assert.deepEqual(sinks[0].positions.at(-1), [-1, 1.4, 4], 'the poll follows the peer');
+  await A.voice.handleSignal({ from: 2, kind: 'leave', data: null });
+  assert.equal(sinks[0].disconnected, true, 'leave disconnects the sink');
+});
+
 test('a disabled side never opens the mic and ignores offers; disable stops tracks and says leave', async () => {
   FakePC.instances.length = 0;
   const roster = [P(1, 1), P(2, 1)];

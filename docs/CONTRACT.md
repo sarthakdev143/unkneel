@@ -2248,7 +2248,7 @@ gates both. The mic closes on the release of the last held source (key, mouse bu
 button), on a binding change, on losing focus or leaving the game; the wheel cannot be bound to
 it (a wheel pulse has no release). Peers mesh only within the cap (`planVoicePeers`: same-team humans, at most
 `VOICE_PEER_CAP` = 6 humans of the team - 15 links; past it, no mesh and the "Too many
-speakers" notice). **The lobby's voice row** (`ui/shell/screenLobby.js` `paintVoice`) keeps the
+speakers" notice). Remote streams play through the **game audio graph** (`ctx.audio.attachVoiceStream`, CRITIQUE 14.15): one `MediaStreamSource` per peer taps an `AnalyserNode` for the speaking poll and plays through a `PannerNode` set to the pose interpolation last drew for that peer through `pre` into the master chain, so master volume, mute and suspend govern voice like every other sound; the hidden `audio` element is only the fallback when the game graph is unavailable. **The lobby's voice row** (`ui/shell/screenLobby.js` `paintVoice`) keeps the
 last `EV.VOICE_STATE` it was sent - the state the HUD's mic dot reads - and paints the mic button
 from that state against the setting: `Mic: OFF` (the setting off, or asked for and not open yet),
 `Mic: ON` (live), `Mic: PTT` (on, not held), `Mic: Unavailable` (asked for and refused, the

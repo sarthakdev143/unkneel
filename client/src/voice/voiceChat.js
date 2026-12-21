@@ -77,7 +77,10 @@ function analyserRms(analyser) {
  * @param {any} [deps.mediaDevices]
  * @param {any} [deps.PeerConnection]
  * @param {any} [deps.document]
- * @param {() => any} [deps.createAudioContext] analyser source; null/absent = no speaking poll
+ * @param {(stream:any) => any} [deps.createVoiceSink] game-graph voice output for a remote stream
+ *   (analyser + setPosition + disconnect); absent/null = the audio-element fallback (CRITIQUE 14.15)
+ * @param {(id:number) => {x:number,y:number,z:number}|null} [deps.getPeerPose] a peer's world pose for its sink
+ * @param {() => any} [deps.createAudioContext] fallback analyser source; null/absent = no speaking poll
  * @param {(state:{enabled:boolean, micLive:boolean, tooMany:boolean, error:string|null}) => void} [deps.onState]
  * @param {(speaking:number[]) => void} [deps.onSpeaking]
  * @param {any} [deps.iceServers]
@@ -109,7 +112,7 @@ export function createVoiceChat(deps = {}) {
   let track = null;
   let selfId = 0;
   let plan = { peers: [], initiate: [], tooMany: false, teamHumans: 0 };
-  /** @type {Map<number, {pc:any, audio:any, analyser:any, pendingIce:any[]}>} */
+  /** @type {Map<number, {pc:any, audio:any, analyser:any, sink:any, pendingIce:any[]}>} */
   const peers = new Map();
   let audioCtx = null;
   let pollTimer = null;
@@ -122,8 +125,44 @@ export function createVoiceChat(deps = {}) {
     if (track) track.enabled = micLiveOf({ enabled, openMic, pttHeld });
   }
 
+  /** Start the speaking poll once there is an analyser source to poll (a sink or the fallback context). */
+  function ensurePoll() {
+    if (!pollTimer && (audioCtx || typeof deps.createVoiceSink === 'function')) {
+      pollTimer = setTimer(() => pollSpeaking(), SPEAKING_POLL_MS);
+      pollTimer?.unref?.();
+    }
+  }
+
+  /** Place a peer's voice sink at its world pose, when the caller can say where it stands. */
+  function placePeer(id, entry) {
+    if (!entry.sink?.setPosition || typeof deps.getPeerPose !== 'function') return;
+    try {
+      const pose = deps.getPeerPose(id);
+      if (pose) entry.sink.setPosition(pose.x, pose.y, pose.z);
+    } catch (err) {
+      report('sink.pose', err);
+    }
+  }
+
   function attachAudio(id, entry, remoteStream) {
     if (!remoteStream) return;
+    // Game-graph output first (CRITIQUE 14.15): the sink carries the audible path into the game
+    // master chain and tap-analyses the same source, so mute/volume govern voice like any sound
+    // and the peer stands where they stand. The element below is only the unavailable-graph fallback.
+    if (!entry.sink && typeof deps.createVoiceSink === 'function') {
+      try {
+        entry.sink = deps.createVoiceSink(remoteStream) || null;
+      } catch (err) {
+        report('sink.attach', err);
+        entry.sink = null;
+      }
+    }
+    if (entry.sink) {
+      entry.analyser = entry.sink.analyser || entry.analyser;
+      placePeer(id, entry);
+      ensurePoll();
+      return;
+    }
     if (!entry.audio && doc?.createElement) {
       const el = doc.createElement('audio');
       el.autoplay = true;
@@ -135,6 +174,10 @@ export function createVoiceChat(deps = {}) {
         const played = entry.audio.play?.();
         played?.catch?.(() => {}); // autoplay policies: the enable click is the gesture; a refusal just waits
       } catch { /* heard on the next track event */ }
+    }
+    if (!audioCtx) {
+      try { audioCtx = makeAudioContext(); } catch { audioCtx = null; }
+      ensurePoll();
     }
     if (!entry.analyser && audioCtx?.createMediaStreamSource && audioCtx?.createAnalyser) {
       try {
@@ -148,7 +191,7 @@ export function createVoiceChat(deps = {}) {
   async function connect(id) {
     if (!enabled || peers.has(id) || !PeerConnection || !stream) return;
     const pc = new PeerConnection({ iceServers });
-    const entry = { pc, audio: null, analyser: null, pendingIce: [] };
+    const entry = { pc, audio: null, analyser: null, sink: null, pendingIce: [] };
     peers.set(id, entry);
     for (const t of stream.getTracks()) pc.addTrack(t, stream);
     pc.ontrack = (e) => attachAudio(id, entry, e.streams?.[0]);
@@ -170,6 +213,7 @@ export function createVoiceChat(deps = {}) {
     if (!entry) return;
     peers.delete(id);
     if (tell) send('leave', id, null);
+    try { entry.sink?.disconnect?.(); } catch { /* gone anyway */ }
     try { entry.audio?.remove?.(); } catch { /* gone anyway */ }
     try { entry.pc.close(); } catch { /* already closed */ }
   }
@@ -177,7 +221,10 @@ export function createVoiceChat(deps = {}) {
   /** Who is speaking right now (analyser RMS over the bar), ascending ids. */
   function pollSpeaking() {
     const speaking = [];
-    for (const [id, entry] of peers) if (analyserRms(entry.analyser) > SPEAKING_RMS) speaking.push(id);
+    for (const [id, entry] of peers) {
+      placePeer(id, entry);
+      if (analyserRms(entry.analyser) > SPEAKING_RMS) speaking.push(id);
+    }
     speaking.sort((a, b) => a - b);
     const key = speaking.join(',');
     if (key !== lastSpeaking) {
@@ -208,14 +255,13 @@ export function createVoiceChat(deps = {}) {
       }
       track = stream.getTracks().find((t) => t.kind === 'audio') || stream.getTracks()[0] || null;
       enabled = true;
-      try { audioCtx = makeAudioContext(); } catch { audioCtx = null; }
+      // The fallback analyser context is made only when the game graph has no sink to tap
+      // (attachAudio lazily), so the normal path never opens a second audible context.
+      try { audioCtx = typeof deps.createVoiceSink === 'function' ? null : makeAudioContext(); } catch { audioCtx = null; }
       applyMic();
       state();
       for (const id of plan.peers) await connect(id);
-      if (audioCtx && !pollTimer) {
-        pollTimer = setTimer(() => pollSpeaking(), SPEAKING_POLL_MS);
-        pollTimer?.unref?.();
-      }
+      ensurePoll();
       return true;
     },
 

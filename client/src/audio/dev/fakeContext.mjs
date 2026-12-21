@@ -161,6 +161,19 @@ export class FakeAudioContext {
     return new FakeSource(this);
   }
 
+  createMediaStreamSource(stream) {
+    const n = new FakeNode(this, 'media-source');
+    n.stream = stream;
+    return n;
+  }
+
+  createAnalyser() {
+    const n = new FakeNode(this, 'analyser');
+    n.fftSize = 2048;
+    n.getByteTimeDomainData = (arr) => arr.fill(128);
+    return n;
+  }
+
   createBuffer(channels, length, sampleRate) {
     const data = [];
     for (let c = 0; c < channels; c++) data.push(new Float32Array(length));

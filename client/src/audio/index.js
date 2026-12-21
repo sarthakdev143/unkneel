@@ -582,6 +582,22 @@ export function createAudio(opts = {}) {
       applyVolumes();
     },
 
+    /**
+     * Route a live peer voice stream through the game graph (team voice, CRITIQUE 14.15): the
+     * returned sink carries the speaking analyser and a world position; the graph's master volume,
+     * mute and suspend govern it like every other sound. Null when audio is not ready.
+     * @param {MediaStream} stream
+     */
+    attachVoiceStream(stream) {
+      if (!graph?.createVoiceSink || !stream) return null;
+      try {
+        return graph.createVoiceSink(stream);
+      } catch (err) {
+        report(err);
+        return null;
+      }
+    },
+
     /** True once a user gesture has unlocked audio (it may still be muted by the settings). */
     isUnlocked: () => unlocked && !!ac && ac.state !== 'closed',
 

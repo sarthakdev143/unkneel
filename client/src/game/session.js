@@ -75,6 +75,13 @@ export function createSession(g) {
     voiceLoading ||= import('../voice/voiceChat.js').then((m) => {
       voice = m.createVoiceChat({
         send: (kind, to, data) => send(C2S.VOICE, { kind, to, data }),
+        // Remote voices play through the game graph (CRITIQUE 14.15): master mute/volume govern
+        // them, and each peer is panned at the pose interp last drew for them.
+        createVoiceSink: (stream) => ctx.audio?.attachVoiceStream?.(stream) || null,
+        getPeerPose: (id) => {
+          const v = g.getRemotePlayer?.(id) || g.remotes?.get?.(id);
+          return v && v.alive ? { x: v.x, y: v.y + 1.4, z: v.z } : null;
+        },
         // ICE/setup failures are logged, never thrown; no TURN credentials exist yet, so ICE stays STUN-only.
         onError: (where, err) => ctx.debug?.reportError?.(`voice.${where}`, err),
         onState: (s) => {

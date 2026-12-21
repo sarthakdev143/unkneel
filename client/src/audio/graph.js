@@ -238,6 +238,8 @@ export function createGraph(ac, opts = {}) {
 
   const listener = ac.listener;
   const paramListener = !!listener.positionX;
+  /** Live voice sinks (createVoiceSink): disconnected with the graph. */
+  const voiceSinks = new Set();
   /** Seconds the loudest voice found by refreshLevels still lasts. */
   let loudestLeft = 0;
   const L = { x: 0, y: 0, z: 0 };
@@ -524,6 +526,67 @@ export function createGraph(ac, opts = {}) {
       }
     },
 
+    /**
+     * A live peer voice stream into the master chain (team voice, CRITIQUE 14.15): the source taps
+     * an analyser for speaking detection and plays through an equal-power panner into `pre`, so the
+     * master volume, mute and suspend govern it like every other sound — no second audible context.
+     * Distance is the panner's inverse model (the one-shot strips leave distance to the mix table).
+     * @param {MediaStream} stream @returns {{analyser:any, setPosition:(x:number,y:number,z:number)=>void, disconnect:()=>void}|null}
+     */
+    createVoiceSink(stream) {
+      if (!stream || typeof ac.createMediaStreamSource !== 'function') return null;
+      const nodes = [];
+      let source = null;
+      let analyser = null;
+      let panner = null;
+      let gain = null;
+      try {
+        source = ac.createMediaStreamSource(stream);
+        nodes.push(source);
+        if (typeof ac.createAnalyser === 'function') {
+          analyser = ac.createAnalyser();
+          analyser.fftSize = 2048;
+          source.connect(analyser);
+          nodes.push(analyser);
+        }
+        panner = makePanner(ac, false);
+        panner.distanceModel = 'inverse';
+        panner.rolloffFactor = 1;
+        panner.refDistance = 2;
+        if ('maxDistance' in panner) panner.maxDistance = 80;
+        gain = ac.createGain();
+        gain.gain.value = 1;
+        source.connect(panner);
+        panner.connect(gain);
+        gain.connect(pre);
+        nodes.push(panner, gain);
+      } catch {
+        for (const n of nodes) { try { n.disconnect(); } catch { /* gone */ } }
+        return null;
+      }
+      const sink = {
+        analyser,
+        setPosition(x, y, z) {
+          if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+          const t = ac.currentTime;
+          if (panner.positionX && typeof panner.positionX.setTargetAtTime === 'function') {
+            panner.positionX.setTargetAtTime(x, t, 0.05);
+            panner.positionY.setTargetAtTime(y, t, 0.05);
+            panner.positionZ.setTargetAtTime(z, t, 0.05);
+          } else if (typeof panner.setPosition === 'function') {
+            panner.setPosition(x, y, z);
+          }
+        },
+        disconnect() {
+          if (!voiceSinks.delete(sink)) return;
+          for (const n of nodes) { try { n.disconnect(); } catch { /* gone */ } }
+        },
+      };
+      voiceSinks.add(sink);
+      sink.setPosition(L.x, L.y, L.z);
+      return sink;
+    },
+
     /** Fade out every one-shot (muting: nothing may be left to finish when sound comes back). */
     releaseAll(fade = 0.05) {
       const t = ac.currentTime;
@@ -546,6 +609,7 @@ export function createGraph(ac, opts = {}) {
     },
 
     dispose() {
+      for (const sink of [...voiceSinks]) sink.disconnect();
       for (const v of voices) {
         stopSource(v.src, 0);
         stopSource(v.sub, 0);

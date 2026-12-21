@@ -38,6 +38,45 @@ test('graph: strips are built once and never rewired', () => {
   assert.ok(graph.voices.slice(0, HRTF_VOICES).every((v) => v.hrtf) && !graph.voices[HRTF_VOICES].hrtf);
 });
 
+test('graph: a voice sink is a panned stream into the master chain, with its analyser tapped', () => {
+  const { ac, graph } = rig();
+  const stream = { id: 'remote-voice' };
+  const sink = graph.createVoiceSink(stream);
+  assert.ok(sink, 'a sink for the stream');
+  const source = ac.nodes.find((n) => n.kind === 'media-source');
+  assert.ok(source, 'the stream source node exists');
+  assert.equal(source.stream, stream);
+  assert.ok(source.outputs.includes(sink.analyser), 'the analyser taps the source for speaking detection');
+  const panner = source.outputs.find((n) => n.kind === 'panner');
+  assert.ok(panner, 'the audible path is panned');
+  assert.equal(panner.panningModel, 'equalpower');
+  assert.equal(panner.distanceModel, 'inverse');
+  assert.equal(panner.rolloffFactor, 1);
+  assert.equal(panner.refDistance, 2);
+  // The audible path reaches the destination through the graph master (so game mute/volume govern it).
+  const reaches = (from, target) => {
+    const seen = new Set();
+    const stack = [from];
+    while (stack.length) {
+      const n = stack.pop();
+      if (n === target) return true;
+      if (!n || seen.has(n)) continue;
+      seen.add(n);
+      stack.push(...(n.outputs || []));
+    }
+    return false;
+  };
+  assert.ok(reaches(panner, graph.master), 'the panner feeds the master chain');
+  assert.ok(reaches(graph.master, ac.destination), 'and the master reaches the destination');
+  ac.currentTime = 1;
+  sink.setPosition(3, 1.5, -2);
+  assert.ok(Math.abs(panner.positionX.valueAt(3) - 3) < 1e-6, `x ${panner.positionX.valueAt(3)}`);
+  assert.ok(Math.abs(panner.positionY.valueAt(3) - 1.5) < 1e-6, `y ${panner.positionY.valueAt(3)}`);
+  assert.ok(Math.abs(panner.positionZ.valueAt(3) + 2) < 1e-6, `z ${panner.positionZ.valueAt(3)}`);
+  sink.disconnect();
+  assert.ok(source.disconnects > 0 && panner.disconnects > 0, 'disconnect unhooks the sink');
+});
+
 test('graph: a loop strip keeps the world own speed, even when its sound is swapped (the slow-motion beat, 7.5)', () => {
   const { ac, graph, buffer } = rig();
   const rec = { loop: [0, 1], cat: { gain: 1 } };
