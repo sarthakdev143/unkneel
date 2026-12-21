@@ -332,6 +332,7 @@ test('samples: a file Opus cannot give falls back to the MP3; with neither, it i
   await s.load(['shot:kr7', 'ui:click']);
   assert.equal(s.state('shot:kr7'), 'ready', 'the MP3 copies decoded');
   assert.ok(f.urls.includes('audio/shot-kr7-1.mp3?v=bbb'));
+  assert.equal(s.stats().format, 'webm', 'stats records the preferred format even after an id falls back to the MP3');
   assert.equal(s.state('ui:click'), 'failed');
   const click = bank.get('ui:click');
   assert.equal(click.sampled, false);
@@ -347,6 +348,7 @@ test('samples: a file Opus cannot give falls back to the MP3; with neither, it i
   const s2 = createSamples({ ac: fakeAc().ac, bank: bank2, table: TABLE, fetchImpl: g.fn, canPlayType: () => '' });
   await s2.load(['ui:click']);
   assert.deepEqual(g.urls, ['audio/ui-click-1.mp3?v=aaa', 'audio/ui-click-2.mp3?v=aaa']);
+  assert.equal(s2.stats().format, 'mp3', 'stats records MP3 on a browser without WebM');
 });
 
 /** A fetch whose answers take `ms` (or never come for the files named in `stall`), counting what is in flight. */
