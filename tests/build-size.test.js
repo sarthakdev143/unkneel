@@ -120,6 +120,15 @@ const TEXTURE_WORKER_GZIP = 41900;
  */
 const SHEET_WORKER_GZIP = 5190;
 /**
+ * The whole build and all recorded audio together (2026-12-21, measured in the one fresh temp build
+ * below): every file under dist/ is 51,702,131 bytes in 1,498 files; audio/ in both formats is
+ * 9,127,767 bytes in 1,174 files (.webm 3,848,027 + .mp3 5,279,740). The per-block audio budgets
+ * (audio-samples, audio-world, audio-foley) leave the folder total and its MP3 copies unbudgeted.
+ * Each cap is the measured bytes plus 10%, as for the JS and CSS budgets above.
+ */
+const DIST_TOTAL_BYTES = 51702131;
+const AUDIO_TOTAL_BYTES = 9127767;
+/**
  * Portal bundle gate (docs/PORTALS.md, CrazyGames requirements, read 2026-12-18): "Keep the complete
  * build at or below 250 MB, at or below 1,500 files, and initial download at or below 50 MB".
  * Caps are the published limits themselves, not a measured baseline plus 10% (no local build
@@ -127,9 +136,10 @@ const SHEET_WORKER_GZIP = 5190;
  * against cap on failure. MB is decimal (1 MB = 1,000,000 bytes), the stricter reading.
  * - build files: every file under dist/.
  * - build bytes: raw on-disk byte size of every file under dist/ (precompress is off).
- * - initial download: raw on-disk byte size of the first-load set above (the JS and CSS boot loads:
- *   entry, its preloads and stylesheets, everything the entry names, their static imports). Fonts,
- *   audio, HTML and other public files are outside that set and not counted here.
+ * - initial download: raw on-disk byte size of the first-load JS and CSS set above (entry, its
+ *   preloads and stylesheets, everything the entry names, their static imports) plus the soldier
+ *   preload (soldier.bin and the LOD0 maps the index.html script preloads). Fonts, audio, HTML and
+ *   other public files are outside that set and not counted here.
  */
 const PORTAL_MAX_FILES = 1500;
 const PORTAL_MAX_BUILD_BYTES = 250 * 1000 * 1000;
@@ -264,7 +274,25 @@ test('portal budgets (CrazyGames, docs/PORTALS.md): the build is within 1,500 fi
   const initial = await reachable(DIST, { firstLoad: true });
   let initialBytes = 0;
   for (const f of initial) initialBytes += (await stat(f)).size;
-  assert.ok(initialBytes <= PORTAL_MAX_INITIAL_BYTES, `first-load JS+CSS is ${initialBytes} bytes; portal initial-download cap is ${PORTAL_MAX_INITIAL_BYTES} (50 MB)`);
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  for (const href of soldierPreloadHrefs(html, '')) initialBytes += (await stat(join(DIST, href.replace(/^\//, '')))).size;
+  assert.ok(initialBytes <= PORTAL_MAX_INITIAL_BYTES, `initial download (first-load JS+CSS + soldier preload) is ${initialBytes} bytes; portal initial-download cap is ${PORTAL_MAX_INITIAL_BYTES} (50 MB)`);
+});
+
+test('total dist: every file the build ships stays within 10% of the 2026-12-21 measurement', async () => {
+  const files = await walk(DIST);
+  let bytes = 0;
+  for (const f of files) bytes += (await stat(join(DIST, f))).size;
+  const limit = Math.ceil(DIST_TOTAL_BYTES * 1.1);
+  assert.ok(bytes <= limit, `dist total is ${bytes} bytes in ${files.length} files; budget is ${limit} (${DIST_TOTAL_BYTES} + 10%)`);
+});
+
+test('audio total: the recorded sounds in both formats together stay within 10% of the 2026-12-21 measurement', async () => {
+  const files = (await walk(DIST)).filter((f) => f.startsWith('audio/') && /\.(webm|mp3)$/i.test(f));
+  let bytes = 0;
+  for (const f of files) bytes += (await stat(join(DIST, f))).size;
+  const limit = Math.ceil(AUDIO_TOTAL_BYTES * 1.1);
+  assert.ok(bytes <= limit, `audio total (both formats) is ${bytes} bytes in ${files.length} files; budget is ${limit} (${AUDIO_TOTAL_BYTES} + 10%)`);
 });
 
 test('the split: everything the entry names is first load (static, import(), its preload map); a non-entry chunk\'s import() is lazy', async () => {
@@ -572,6 +600,24 @@ async function soldierLoaderUrls() {
   }
   return urls;
 }
+
+/**
+ * The soldier the boot preloads (CONTRACT 9.9; index.html's own script): soldier.bin and its LOD0
+ * colour, normal and ORM maps, raw on-disk bytes. Measured 2026-12-21 in the fresh build:
+ * 1,214,330 bytes (504,280 + 449,609 + 249,274 + 11,167), plus 10%. Neither JS nor CSS gzip
+ * budgets count it (neither is text), so it is named here and counted in the portal initial download.
+ */
+const SOLDIER_PRELOAD_BYTES = 1214330;
+
+test('the soldier preload (soldier.bin and the LOD0 maps) stays within 10% of the 2026-12-21 measurement', async () => {
+  const html = await readFile(join(DIST, 'index.html'), 'utf8');
+  const hrefs = soldierPreloadHrefs(html, '');
+  assert.equal(hrefs.length, 4, `the boot preloads soldier.bin and its three LOD0 maps: ${hrefs.join(', ')}`);
+  let bytes = 0;
+  for (const href of hrefs) bytes += (await stat(join(DIST, href.replace(/^\//, '')))).size;
+  const limit = Math.ceil(SOLDIER_PRELOAD_BYTES * 1.1);
+  assert.ok(bytes <= limit, `soldier preload is ${bytes} bytes; budget is ${limit} (${SOLDIER_PRELOAD_BYTES} + 10%)`);
+});
 
 test('soldier preload hrefs in the built index.html are the urls the loader requests, minus LOD1', async () => {
   const html = await readFile(join(DIST, 'index.html'), 'utf8');
