@@ -2045,7 +2045,8 @@ the build's static files, so a player's first load does not wait on the host's u
 names from the deployment (`env.ASSETS`):
 - `/assets/*` (hashed): `Cache-Control: public, max-age=31536000, immutable`;
 - `/models/`, `/art/`, `/audio/`, `/brand/`, `/keyart/`, `/licenses/`, `/music/` and pictures at the top
-  (favicon, icons, `keyart.webp`, `og-image.jpg`): `no-cache`, revalidated against the edge's ETag.
+  (favicon, icons, `keyart.webp`, `og-image.jpg`): `public, max-age=3600`, the same short cache the
+  game server sends for them (`server/static.js`), so a URL is as fresh through either door.
 
 Each goes out with the game server's content type (`MIME_TYPES`, `server/static.js`),
 `X-Content-Type-Options: nosniff` and `X-Unkneel-Edge: 1`, and without Pages' own CORS and referrer

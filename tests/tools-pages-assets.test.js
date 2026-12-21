@@ -8,17 +8,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { edgeRoute, EDGE_CACHE, assetKey, distVersion, collectAssets, planBuckets, uploadAssets } from '../tools/pages-assets.mjs';
 
-test('hashed build files are immutable at the edge; other static files are revalidated', () => {
+test('hashed build files are immutable at the edge; other static files keep the origin\'s short cache', () => {
   assert.equal(edgeRoute('/assets/main-CIkSWdkj.js'), 'immutable');
   assert.equal(edgeRoute('/assets/shell-DWZV_xPY.css'), 'immutable');
   assert.equal(edgeRoute('/assets/archivo-latin-wdth-wght-normal-DY7AcnAa.woff2'), 'immutable');
   for (const p of ['/models/soldier/soldier.bin', '/models/soldier/lod0-color.jpg', '/art/menu.webp', '/art/flyover/drydock.mp4',
     '/art/arsenal/kr7.webp', '/audio/ui-click-1.webm', '/audio/LICENSES.md', '/brand/logo-mark.svg', '/keyart/drydock.webp',
     '/licenses/archivo-OFL.txt', '/music/track-1.mp3', '/favicon.svg', '/apple-touch-icon.png', '/icon-512.png', '/keyart.webp', '/og-image.jpg']) {
-    assert.equal(edgeRoute(p), 'revalidate', p);
+    assert.equal(edgeRoute(p), 'short', p);
   }
   assert.equal(EDGE_CACHE.immutable, 'public, max-age=31536000, immutable');
-  assert.equal(EDGE_CACHE.revalidate, 'no-cache');
+  // The origin's SHORT (server/static.js): tests/server-static.test.js holds the two equal.
+  assert.equal(EDGE_CACHE.short, 'public, max-age=3600');
 });
 
 test('pages, filled-in files, config and everything dynamic always come from the game server', () => {
