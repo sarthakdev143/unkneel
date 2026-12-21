@@ -13,6 +13,8 @@ export const SESSION_COOKIE = 'bl_session';
 export const REF_COOKIE = 'bl_ref';
 /** A session lasts this long from sign-in (seconds). */
 export const SESSION_MAX_AGE_S = 180 * 86400;
+/** A guest token lasts this long from issue (seconds): the session lifetime, so a browser that returns within half a year keeps its progress. */
+export const GUEST_MAX_AGE_S = SESSION_MAX_AGE_S;
 /** The referral cookie lasts this long (seconds). */
 const REF_MAX_AGE_S = 30 * 86400;
 /** A token issued further in the future than this is refused (seconds of clock skew allowed). */
@@ -21,7 +23,11 @@ const TOKEN_MAX = 200;
 const SECRET_MIN = 32;
 const SECRET_FILE = 'session-secret';
 
-const GUEST_RE = /^g\.([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/;
+const GUEST_RE = /^g\.([0-9a-f]{32})\.([0-9]{1,12})\.([A-Za-z0-9_-]{43})$/;
+// Tokens minted before expiry existed have no issue time. They are still honoured (no guest is
+// locked out) and bindHello hands out a dated one; shortcut: they never expire themselves, remove
+// this once no pre-2026-12 guest token can still be in a browser.
+const GUEST_LEGACY_RE = /^g\.([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/;
 const SESSION_RE = /^s\.([1-9][0-9]{0,14})\.([0-9]{1,9})\.([0-9]{1,12})\.([A-Za-z0-9_-]{43})$/;
 
 function mac(secret, data) {
@@ -67,17 +73,33 @@ export function newGuestId() {
   return randomBytes(16).toString('hex');
 }
 
-/** @param {Buffer} secret @param {string} guestId @returns {string} `g.<guestId>.<sig>` */
-export function signGuest(secret, guestId) {
-  return `g.${guestId}.${mac(secret, `g.${guestId}`)}`;
+/** @param {Buffer} secret @param {string} guestId @param {number} [iatSec] @returns {string} `g.<guestId>.<iatSec>.<sig>` */
+export function signGuest(secret, guestId, iatSec = Math.floor(Date.now() / 1000)) {
+  const body = `g.${guestId}.${iatSec}`;
+  return `${body}.${mac(secret, body)}`;
 }
 
-/** @returns {string|null} the guest id of a genuine token */
-export function verifyGuest(secret, token) {
+/**
+ * The guest a genuine, unexpired token names, and whether it is a pre-expiry (undated) token.
+ * @param {Buffer} secret @param {string} token @param {number} [nowSec]
+ * @returns {{guestId: string, legacy: boolean}|null}
+ */
+export function verifyGuestToken(secret, token, nowSec = Math.floor(Date.now() / 1000)) {
   if (typeof token !== 'string' || token.length > TOKEN_MAX) return null;
   const m = GUEST_RE.exec(token);
-  if (!m) return null;
-  return sameMac(secret, `g.${m[1]}`, m[2]) ? m[1] : null;
+  if (m) {
+    if (!sameMac(secret, `g.${m[1]}.${m[2]}`, m[3])) return null;
+    if (nowSec - Number(m[2]) > GUEST_MAX_AGE_S) return null;
+    return { guestId: m[1], legacy: false };
+  }
+  const legacy = GUEST_LEGACY_RE.exec(token);
+  if (!legacy || !sameMac(secret, `g.${legacy[1]}`, legacy[2])) return null;
+  return { guestId: legacy[1], legacy: true };
+}
+
+/** @returns {string|null} the guest id of a genuine, unexpired token */
+export function verifyGuest(secret, token, nowSec = Math.floor(Date.now() / 1000)) {
+  return verifyGuestToken(secret, token, nowSec)?.guestId || null;
 }
 
 /** @returns {string} `s.<profileId>.<epoch>.<iatSec>.<sig>` */

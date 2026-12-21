@@ -21,7 +21,7 @@ import { levelInfo, UNLOCKS, UNLOCK_BY_ID, loadoutSlotsFor, unlocksBetween, LOAD
 import { SlidingWindow } from '../limits.js';
 import { openStore, resolveDbFile } from './store.js';
 import {
-  loadSecret, newGuestId, signGuest, verifyGuest, signSession, verifySession, parseCookies, SESSION_COOKIE,
+  loadSecret, newGuestId, signGuest, verifyGuestToken, signSession, verifySession, parseCookies, SESSION_COOKIE,
 } from './tokens.js';
 import { createGoogleVerifier } from './google.js';
 import { isReferralCode, newReferralCode } from './referrals.js';
@@ -613,11 +613,24 @@ export function createAccounts({
     if (store.getProfile(profileId)) store.updateProfile(profileId, { supporter: 1 });
   }
 
+  /**
+   * The guest a hello or sign-in token names: null for a forged, expired or deleted one. A deleted
+   * guest (revoked in the store, migration 8) binds exactly like an unknown token: a fresh guest.
+   * @param {string} [token]
+   * @returns {{guestId: string, legacy: boolean}|null}
+   */
+  function guestTokenOf(token) {
+    const verified = verifyGuestToken(secret, token, Math.floor(wallNow() / 1000));
+    if (!verified) return null;
+    if (store && guard('bind', () => store.isGuestRevoked(verified.guestId), false)) return null;
+    return verified;
+  }
+
   /** The shared tail of Google and dev sign-in: account, merge, session, rebind. */
   function signIn({ sub, email, name }, guestToken, refCode) {
     if (!store) throw new Error('store');
     const now = wallNow();
-    const guestId = verifyGuest(secret, guestToken);
+    const guestId = guestTokenOf(guestToken)?.guestId || null;
     const { row, merged, mergeCapped } = store.transaction(() => {
       const account = findOrCreateAccount({ sub, email, name: cleanDisplayName(name), now, refCode });
       // A donation that arrived for this email before it had an account gives its badge now.
@@ -683,8 +696,10 @@ export function createAccounts({
      */
     bindHello(conn, guestToken) {
       const now = wallNow();
+      const nowSec = Math.floor(now / 1000);
       const reply = {};
-      let guestId = verifyGuest(secret, guestToken);
+      const verified = guestTokenOf(guestToken);
+      let guestId = verified ? verified.guestId : null;
       let guestRow = null;
       if (guestId) {
         guestRow = guard('bind', () => store.getByGuest(/** @type {string} */ (guestId)), null);
@@ -696,7 +711,10 @@ export function createAccounts({
       }
       if (!guestId) {
         guestId = newGuestId();
-        reply.guestToken = signGuest(secret, guestId);
+        reply.guestToken = signGuest(secret, guestId, nowSec);
+      } else if (verified.legacy) {
+        // An undated token from before expiry existed: same guest, a dated replacement so it expires too.
+        reply.guestToken = signGuest(secret, guestId, nowSec);
       }
       const gid = guestId;
       const sessionId = conn.sessionProfileId > 0 ? conn.sessionProfileId : 0;
@@ -975,7 +993,7 @@ export function createAccounts({
      * @param {number} profileId @returns {null|object} the deleted counts
      */
     deleteAccount(profileId) {
-      const out = guard('delete account', () => store.durable(() => store.deleteProfile(profileId)), null);
+      const out = guard('delete account', () => store.durable(() => store.deleteProfile(profileId, wallNow())), null);
       if (!out) return null;
       const { mergedGuestIds, ...counts } = out;
       for (const pid of [profileId, ...mergedGuestIds]) writeBudget.delete(pid);
@@ -999,7 +1017,7 @@ export function createAccounts({
     deleteGuest(guestId) {
       const row = guard('delete guest', () => store.getByGuest(guestId), null);
       if (!row || row.mergedInto) return null;
-      const out = guard('delete guest', () => store.durable(() => store.deleteProfile(row.id)), null);
+      const out = guard('delete guest', () => store.durable(() => store.deleteProfile(row.id, wallNow())), null);
       if (!out) return null;
       const { mergedGuestIds, ...counts } = out;
       for (const pid of [row.id, ...mergedGuestIds]) writeBudget.delete(pid);

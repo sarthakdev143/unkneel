@@ -3,9 +3,10 @@
 // degraded mode when the store is missing or failing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { createAccounts, GUEST_PRUNE_DAYS, GUEST_MERGE_CAP } from '../server/accounts/index.js';
 import { testAccounts } from '../server/accounts/testkit.js';
-import { verifyGuest, signGuest, verifySession, SESSION_COOKIE } from '../server/accounts/tokens.js';
+import { verifyGuest, signGuest, verifySession, SESSION_COOKIE, GUEST_MAX_AGE_S } from '../server/accounts/tokens.js';
 import { AuthError } from '../server/accounts/google.js';
 import { totalXpFor } from '../shared/progression.js';
 import { skillTier, BOT_RATING, RATING } from '../server/accounts/rating.js';
@@ -87,6 +88,40 @@ test('bindHello: a guest gets a signed token but no row until it has progress; t
 
   t.accounts.detach(a);
   assert.deepEqual(t.accounts.connectionsOf(id).map((x) => x.id).sort(), [b.id, again.id].sort());
+});
+
+test('bindHello: an expired guest token is a fresh guest (new token, no old row); a legacy token upgrades in place', async () => {
+  const t = await testAccounts();
+  const nowSec = Math.floor(t.clock.now / 1000);
+  const oldId = 'e'.repeat(32);
+  const old = t.store.createGuest(oldId, t.clock.now);
+  t.store.updateProfile(old.id, { xp: 500 });
+  const expired = signGuest(secretOf(t.accounts), oldId, nowSec - GUEST_MAX_AGE_S - 1);
+  const c = fakeConn();
+  const reply = t.accounts.bindHello(c, expired);
+  assert.ok(reply.guestToken, 'expired token -> a fresh guest token');
+  assert.notEqual(c.identity.guestId, oldId);
+  assert.equal(c.identity.profileId, 0);
+  assert.equal(c.identity.kind, 'guest');
+  assert.equal(c.identity.guestId, verifyGuest(secretOf(t.accounts), reply.guestToken, nowSec));
+  assert.equal(t.accounts.profileView(c.identity).xp, 0, 'old progress is not handed back');
+
+  const keepId = 'f'.repeat(32);
+  const keep = t.store.createGuest(keepId, t.clock.now);
+  t.store.updateProfile(keep.id, { xp: 250 });
+  const legacy = `g.${keepId}.${createHmac('sha256', secretOf(t.accounts)).update(`g.${keepId}`).digest('base64url')}`;
+  const d = fakeConn();
+  const up = t.accounts.bindHello(d, legacy);
+  assert.equal(d.identity.guestId, keepId, 'a legacy undated token keeps its guest');
+  assert.equal(d.identity.profileId, keep.id);
+  assert.match(up.guestToken, new RegExp(`^g\\.${keepId}\\.${nowSec}\\.`));
+  assert.deepEqual(t.accounts.bindHello(fakeConn(), up.guestToken), {}, 'the replacement is not re-minted');
+
+  t.clock.now += (GUEST_MAX_AGE_S + 1) * 1000;
+  const e = fakeConn();
+  const after = t.accounts.bindHello(e, up.guestToken);
+  assert.ok(after.guestToken);
+  assert.notEqual(e.identity.guestId, keepId, 'the dated token expires too');
 });
 
 test('bindHello: a session profile id from the upgrade binds the account and keeps the hello guest id for later rebinds', async () => {
