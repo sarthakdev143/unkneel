@@ -915,12 +915,26 @@ export function createInput({ ctx, win, doc }) {
     pressLatch = 0;
     sprintLatched = false;
     tacLatched = false;
+    // No toggle latch, swallowed fire or un-consumed look survives the focus (CRITIQUE 13.7): a
+    // press whose cmd was lost with the blur must not leave ADS/crouch/lean stuck on, FIRE swallowed,
+    // or a look delta waiting, into the next focus.
+    clearLatches();
+    lookX = 0;
+    lookY = 0;
+    lookMouseX = 0;
+    lookMouseY = 0;
     releaseScoreboard();
     releaseVoice();
     for (const [action, sources] of virtualSources) {
       for (const source of sources) setVirtualAction(source, action, false);
     }
     touchAutoSprint = false;
+  }
+
+  // The page hidden without a blur (a phone's home switch, an OS overlay over the game): the same
+  // cleanup, so nothing carries into the next focus (CRITIQUE 13.7).
+  function onVisibility() {
+    if (doc.visibilityState === 'hidden') onBlur();
   }
 
   function clockNow() {
@@ -1044,6 +1058,7 @@ export function createInput({ ctx, win, doc }) {
   win.addEventListener('touchstart', noteTouch);
   win.addEventListener('touchend', noteTouch);
   win.addEventListener('blur', onBlur);
+  doc.addEventListener('visibilitychange', onVisibility);
   win.addEventListener('gamepadconnected', onGamepadConnected);
   win.addEventListener('gamepaddisconnected', onGamepadDisconnected);
   doc.addEventListener('mousemove', onMouseMove);
@@ -1307,6 +1322,7 @@ export function createInput({ ctx, win, doc }) {
       win.removeEventListener('touchstart', noteTouch);
       win.removeEventListener('touchend', noteTouch);
       win.removeEventListener('blur', onBlur);
+      doc.removeEventListener('visibilitychange', onVisibility);
       win.removeEventListener('gamepadconnected', onGamepadConnected);
       win.removeEventListener('gamepaddisconnected', onGamepadDisconnected);
       doc.removeEventListener('mousemove', onMouseMove);

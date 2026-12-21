@@ -51,6 +51,30 @@ function harness({ state = 'live', autoplay = false, touch, coarsePointer = fals
   return { win, doc, canvas, ctx, events, input, actions, locks, lock, key, up, values };
 }
 
+test('focus loss clears the toggle latches and the pending look (CRITIQUE 13.7)', () => {
+  const h = harness({ settings: { crouchToggle: true } });
+  h.lock();
+  h.key('KeyC');
+  h.up('KeyC');
+  h.doc.fire('mousemove', { movementX: 30, movementY: 0 });
+  assert.ok(h.input.getButtons() & BUTTON.CROUCH, 'crouch latched on');
+  assert.equal(h.input.consumeLook({ dx: 0, dy: 0 }).dx, 30, 'the look is pending');
+  h.win.fire('blur');
+  assert.ok(!(h.input.getButtons() & BUTTON.CROUCH), 'the crouch latch does not survive the blur');
+  assert.equal(h.input.consumeLook({ dx: 0, dy: 0 }).dx, 0, 'the pending look does not survive the blur');
+});
+
+test('the page hidden without a blur gets the same cleanup (CRITIQUE 13.7)', () => {
+  const h = harness({ settings: { crouchToggle: true } });
+  h.lock();
+  h.key('KeyC');
+  h.up('KeyC');
+  assert.ok(h.input.getButtons() & BUTTON.CROUCH, 'crouch latched on');
+  h.doc.visibilityState = 'hidden';
+  h.doc.fire('visibilitychange');
+  assert.ok(!(h.input.getButtons() & BUTTON.CROUCH), 'hidden clears the latch like a blur');
+});
+
 test('the mode is game only in a match with the pointer locked (or autoplay) and no panel or chat', () => {
   const h = harness();
   assert.equal(h.input.getMode(), 'ui');
