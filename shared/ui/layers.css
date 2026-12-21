@@ -44,14 +44,14 @@ body {
   pointer-events: none;
 }
 #layer-hud {
-  z-index: var(--bl-z-hud, 10);
+  z-index: 10;
 }
 #layer-shell {
-  z-index: var(--bl-z-shell, 20);
+  z-index: 20;
 }
 #layer-overlay {
-  z-index: var(--bl-z-overlay, 30);
+  z-index: 30;
 }
 #layer-dev {
-  z-index: var(--bl-z-dev, 40);
+  z-index: 40;
 }
