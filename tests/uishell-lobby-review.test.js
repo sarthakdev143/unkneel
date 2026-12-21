@@ -43,7 +43,7 @@ function room(mode = 'tdm') {
     settings: { mapId: 'drydock', mode, scoreLimit: 50, timeLimit: 10, botCount: 0, botDifficulty: 'regular', isPublic: false },
     players: [
       { id: 1, name: 'Operator-0042', team: TEAM.ALPHA, isBot: false, isHost: true, ping: 24, loaded: true, ready: false, level: 14, title: 'Marksman', card: 'card_dusk', supporter: false, loadout: DEFAULT_LOADOUT },
-      { id: 2, name: 'Rook', team: TEAM.BRAVO, isBot: false, isHost: false, ping: 38, loaded: true, ready: true, level: 37, title: 'Warden', card: 'card_aurora', supporter: false, loadout: DEFAULT_LOADOUT },
+      { id: 2, name: 'Rook', team: TEAM.BRAVO, isBot: false, isHost: false, ping: 38, loaded: true, ready: true, level: 37, title: 'Sentinel', card: 'card_aurora', supporter: false, loadout: DEFAULT_LOADOUT },
       { id: 3, name: 'Marlow', team: TEAM.ALPHA, isBot: true, isHost: false, ping: 0, loaded: true, ready: false, level: 0, title: '', card: 'card_basic', supporter: false, loadout: botLoadout(3) },
     ],
   };

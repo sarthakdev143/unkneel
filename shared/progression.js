@@ -167,7 +167,7 @@ export const UNLOCKS = Object.freeze([
   title('t_specialist', 22, 'Specialist'),
   title('t_veteran', 26, 'Veteran'),
   title('t_ghost', 30, 'Ghost'),
-  title('t_warden', 35, 'Warden'),
+  title('t_warden', 35, 'Sentinel'),
   title('t_commander', 42, 'Commander'),
   title('t_legend', 55, 'Legend'),
   title('t_mythic', 70, 'Mythic'),

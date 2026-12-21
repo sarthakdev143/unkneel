@@ -482,7 +482,7 @@ export function makeProgress(o = {}) {
 /** Lobby card fields of the fixture humans (by name), bots get the plain card. */
 const CARDS = {
   Vik: { level: 14, title: 'Marksman', card: 'card_dusk', camo: 'slate', supporter: false, guest: false },
-  Rook: { level: 37, title: 'Warden', card: 'card_aurora', camo: 'cobalt', supporter: false, guest: false },
+  Rook: { level: 37, title: 'Sentinel', card: 'card_aurora', camo: 'cobalt', supporter: false, guest: false },
   Halden: { level: 6, title: '', card: 'card_basic', camo: 'stock', supporter: false, guest: true },
   'Mira Okafor': { level: 62, title: 'Legend', card: 'card_ember', camo: 'jade', supporter: true, guest: false },
 };

@@ -22,7 +22,7 @@ const mod = canStubCss
   : null;
 const css = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
-/** The panel open on a fixture profile (Vik, level 37, Warden, a 6-day streak, Cobalt and Aurora). */
+/** The panel open on a fixture profile (Vik, level 37, Sentinel, a 6-day streak, Cobalt and Aurora). */
 async function withProfile({ profile = { level: 37, frac: 0.35, equipped: { camo: 'cobalt', card: 'card_aurora', title: 't_warden' }, streakDays: 6, weekly: [96, 6] }, config = { google: 'g', support: 'https://buymeacoffee.com/x' }, portal = null, name = 'Vik' } = {}, fn) {
   const dom = installDom();
   const events = createEventBus();
@@ -73,7 +73,7 @@ test('profile v3: the callsign is the title, who you are on one hairline, Career
     assert.equal(textOf(q('.sh-prof__callsign')), 'Vik');
     assert.equal(textOf(q('.sh-prof__card')), '', 'the glyph, never a letter (firstrun-2)');
     assert.ok(q('.sh-prof__card').classList.contains('sh-card--card_aurora'), 'the equipped card');
-    assert.equal(textOf(q('.sh-prof__who')), 'Level 37 · Warden · Day 6 streak');
+    assert.equal(textOf(q('.sh-prof__who')), 'Level 37 · Sentinel · Day 6 streak');
     // The streak's bonus, said in words (a finger and a pad have no tooltip), and in the tooltip as on Home.
     assert.match(textOf(q('.sh-prof__xp')), /^[\d,]+ \/ [\d,]+ XP · \+500 XP streak bonus today$/);
     assert.equal(q('.sh-prof__who').title, 'Day 6 streak: +500 XP on your first match today');
