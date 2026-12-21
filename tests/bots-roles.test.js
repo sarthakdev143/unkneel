@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WEAPON_IDS, WEAPONS } from '../shared/weapons.js';
-import { ROLES, getRole } from '../server/bots/skill.js';
+import { ROLES, getRole, deriveRole } from '../server/bots/skill.js';
 
 test('every gun has a row of its own: no gun falls back on another gun\'s role', () => {
   for (const id of WEAPON_IDS) {
@@ -47,5 +47,60 @@ test('a role row is whole: the distances, a burst of three and the flag', () => 
     assert.ok(role.far >= role.ideal, `${id} closes in beyond its ideal distance`);
     assert.ok(role.hold >= 0 && role.hold <= 1, `${id}.hold is a chance`);
     assert.ok(role.push >= 0 && role.push <= 1, `${id}.push is a chance`);
+  }
+});
+
+test('every role distance stays inside its weapon\'s own damage band', () => {
+  for (const id of WEAPON_IDS) {
+    const w = WEAPONS[id];
+    const role = ROLES[id];
+    assert.ok(role.near <= role.ideal, `${id} near ${role.near} <= ideal ${role.ideal}`);
+    assert.ok(role.ideal <= w.maxRange, `${id} ideal ${role.ideal} <= maxRange ${w.maxRange}`);
+    assert.ok(role.far <= w.maxRange, `${id} far ${role.far} <= maxRange ${w.maxRange}`);
+    // A launcher's rangeNear/rangeFar are its splash falloff, not its rocket's reach.
+    if (w.class === 'launcher') continue;
+    assert.ok(role.ideal <= w.rangeNear, `${id} ideal ${role.ideal} <= rangeNear ${w.rangeNear}`);
+    assert.ok(role.far <= w.rangeFar, `${id} far ${role.far} <= rangeFar ${w.rangeFar}`);
+  }
+});
+
+test('role distances are derived from the weapon table, not frozen numbers beside it', () => {
+  const kr7 = ROLES.kr7;
+  const make = (patch) => deriveRole({ ...WEAPONS.kr7, ...patch }, kr7);
+  // A shorter full-damage range drags the preferred distance in with it.
+  assert.equal(make({ rangeNear: 10 }).ideal, 10, 'ideal follows a shorter rangeNear');
+  // A shorter falloff end drags the closing-in distance in with it.
+  assert.equal(make({ rangeFar: 40 }).far, 40, 'far follows a shorter rangeFar');
+  // Reach caps far as well.
+  assert.equal(make({ maxRange: 30 }).far, 30, 'far follows a shorter maxRange');
+  // A wider table leaves the authored tactical preference alone.
+  assert.equal(make({ rangeNear: 40, rangeFar: 90 }).ideal, 18, 'widening the table keeps the tuned ideal');
+  assert.equal(make({ rangeFar: 90 }).far, 55, 'widening the table keeps the tuned far');
+  // A launcher is bounded by rocket reach (maxRange), not its splash falloff band.
+  const hydra = deriveRole({ ...WEAPONS.hydra, maxRange: 15 }, ROLES.hydra);
+  assert.equal(hydra.ideal, 15);
+  assert.equal(hydra.far, 15);
+  assert.equal(deriveRole(WEAPONS.hydra, ROLES.hydra).far, 45);
+});
+
+test('the Hammer-12 never aims down sights inside its reach, and only it', () => {
+  // adsFrom beyond maxRange means "never ADS": the pump shotgun hip-fires only.
+  assert.ok(ROLES.hammer.adsFrom > WEAPONS.hammer.maxRange, `hammer adsFrom ${ROLES.hammer.adsFrom} stays beyond maxRange ${WEAPONS.hammer.maxRange}`);
+  for (const id of WEAPON_IDS) {
+    if (id === 'hammer') continue;
+    assert.ok(ROLES[id].adsFrom <= WEAPONS[id].maxRange, `${id} ADS range ${ROLES[id].adsFrom} is within its reach ${WEAPONS[id].maxRange}`);
+  }
+});
+
+test('the derived roles equal the authored table: the derivation changed no feel', () => {
+  const authored = {
+    kr7: [3, 18, 55, 9], warden: [6, 30, 80, 7], vesper: [2, 9, 28, 11], hammer: [0, 5, 14, 99],
+    longbow: [12, 45, 110, 0], meridian: [10, 42, 100, 3], bulwark: [5, 22, 60, 8], p9: [2, 9, 26, 10],
+    mantis: [2, 10, 27, 10], judge: [2, 11, 30, 9], cinder: [0, 6, 16, 5], hydra: [8, 20, 45, 8],
+  };
+  assert.deepEqual(Object.keys(ROLES).sort(), Object.keys(authored).sort());
+  for (const [id, [near, ideal, far, adsFrom]] of Object.entries(authored)) {
+    const role = ROLES[id];
+    assert.deepEqual([role.near, role.ideal, role.far, role.adsFrom], [near, ideal, far, adsFrom], `${id} distances`);
   }
 });

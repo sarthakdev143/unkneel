@@ -5,6 +5,8 @@
 // regulars, 22-35 % for veterans, on every map; eight regulars in a team
 // deathmatch make 6-14 kills a minute.
 
+import { WEAPONS } from '../../shared/weapons.js';
+
 const D = Math.PI / 180;
 
 /**
@@ -96,11 +98,42 @@ export function getSkill(difficulty) {
  * @property {number} sidearmBelow  switches to the secondary under this distance (0 = never by choice)
  */
 
-/** @type {Record<string, WeaponRole>} */
-export const ROLES = Object.freeze({
+/**
+ * A weapon's role row with its distance fields bounded by the weapon's own table:
+ * `ideal` never exceeds `rangeNear` (the full-damage band), `far` never exceeds
+ * `rangeFar` or `maxRange`, and `near` stays inside `ideal`. A weapon whose
+ * range shrinks in shared/weapons.js therefore drags its role with it; a weapon
+ * whose range grows keeps the authored tactical preference. A launcher's
+ * `rangeNear`/`rangeFar` are splash falloff, so its only bound is `maxRange`.
+ * @param {import('../../shared/types.js').WeaponDef} def
+ * @param {WeaponRole} tune the authored preferences
+ * @returns {WeaponRole}
+ */
+export function deriveRole(def, tune) {
+  const launcher = def.class === 'launcher';
+  const ideal = Math.min(tune.ideal, launcher ? def.maxRange : def.rangeNear);
+  const far = Math.max(ideal, Math.min(tune.far, def.maxRange, launcher ? def.maxRange : def.rangeFar));
+  const near = Math.min(tune.near, ideal);
+  return Object.freeze({
+    near, ideal, far,
+    adsFrom: tune.adsFrom,
+    burst: tune.burst,
+    hold: tune.hold,
+    push: tune.push,
+    scoped: tune.scoped,
+    sidearmBelow: tune.sidearmBelow,
+  });
+}
+
+/**
+ * Authored tactical tuning; the distances pass through deriveRole at module load.
+ * @type {Record<string, WeaponRole>}
+ */
+const ROLE_TUNING = Object.freeze({
   kr7: Object.freeze({ near: 3, ideal: 18, far: 55, adsFrom: 9, burst: [9, 5, 3], hold: 0.25, push: 0.5, scoped: false, sidearmBelow: 0 }),
   warden: Object.freeze({ near: 6, ideal: 30, far: 80, adsFrom: 7, burst: [2, 2, 1], hold: 0.45, push: 0.3, scoped: false, sidearmBelow: 0 }),
   vesper: Object.freeze({ near: 2, ideal: 9, far: 28, adsFrom: 11, burst: [12, 6, 4], hold: 0.1, push: 0.7, scoped: false, sidearmBelow: 0 }),
+  // adsFrom 99 is beyond every weapon's maxRange: the pump shotgun never aims down sights.
   hammer: Object.freeze({ near: 0, ideal: 5, far: 14, adsFrom: 99, burst: [1, 1, 1], hold: 0.08, push: 0.8, scoped: false, sidearmBelow: 0 }),
   longbow: Object.freeze({ near: 12, ideal: 45, far: 110, adsFrom: 0, burst: [1, 1, 1], hold: 0.75, push: 0.1, scoped: true, sidearmBelow: 10 }),
   meridian: Object.freeze({ near: 10, ideal: 42, far: 100, adsFrom: 3, burst: [1, 1, 1], hold: 0.62, push: 0.18, scoped: true, sidearmBelow: 8 }),
@@ -117,6 +150,11 @@ export const ROLES = Object.freeze({
   // shot at a time and a long hold between rockets; it never pushes into its own splash.
   hydra: Object.freeze({ near: 8, ideal: 20, far: 45, adsFrom: 8, burst: [1, 1, 1], hold: 0.6, push: 0.15, scoped: false, sidearmBelow: 6 }),
 });
+
+/** @type {Record<string, WeaponRole>} */
+export const ROLES = Object.freeze(
+  Object.fromEntries(Object.entries(ROLE_TUNING).map(([id, tune]) => [id, deriveRole(WEAPONS[id], tune)])),
+);
 
 /** @param {string} weaponId @returns {WeaponRole} */
 export function getRole(weaponId) {
