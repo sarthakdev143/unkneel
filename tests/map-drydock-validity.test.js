@@ -73,6 +73,19 @@ test('spawn counts: 12 per team (>= 8) and 26 FFA (>= 16), mirrored east / west'
   }
 });
 
+test('the dock trucks leave a landing between their rear and the loading door (CRITIQUE 12.4)', () => {
+  // The west/east loading doors are 4 m openings centred at plan x = ±15 in the wall at z = 15
+  // (face z = 15.0); a truck backed across one must leave at least a hull-width of room to step out.
+  const doorFace = planToWorld(0, 15)[1]; // the wall stands on z = 15.1 plan, 0.2 m thick: face at 15 (world = plan here)
+  const truckX = Math.abs(planToWorld(-14.2, 0)[0]);
+  const trucks = def.props.filter((p) => p.type === 'cargo_truck' && Math.abs(Math.abs(p.x) - truckX) < 0.1 && p.z > 5 && p.z < doorFace);
+  assert.equal(trucks.length, 2, 'one dock truck per half');
+  for (const p of trucks) {
+    const rear = p.z + PROPS[p.type].size[2] / 2; // yaw 0: the 7.6 m length runs along z, rear to the door
+    assert.ok(doorFace - rear >= 1, `truck at (${p.x}, ${p.z}): rear ${rear.toFixed(2)} leaves ${(doorFace - rear).toFixed(2)} m to the door face`);
+  }
+});
+
 test('budgets: solids <= 1900, props <= 450, lights <= 16', () => {
   assert.ok(def.solids.length <= 1900, `solids ${def.solids.length}`);
   assert.ok(def.props.length <= 450, `props ${def.props.length}`);

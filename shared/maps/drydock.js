@@ -982,8 +982,8 @@ function stacksHalf(b, m) {
 function dockHalf(b, m) {
   cont(b, m, 20, -28, 7.97, 'z', [3, 8]);
   put(b, [
-    // A truck backed half across the west loading door; the rest of the apron is open.
-    ['cargo_truck', -14.2, 10.9, 0, m ? 'olive' : 'white'],
+    // A truck backed up to the west loading door, a clear landing between its rear and the door.
+    ['cargo_truck', -14.2, 9.8, 0, m ? 'olive' : 'white'],
     ['crate_wood_l', -6.6, 13.6],
     ['crate_wood_m', -8, 13.9],
     ['forklift', -4.6, 9.6, 180, 'yellow'],

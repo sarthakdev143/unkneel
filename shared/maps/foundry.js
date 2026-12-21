@@ -196,10 +196,11 @@ function castingHall(b) {
   gableEnds(b, -10.25, -9.75);
   gableEnds(b, 9.75, 10.25);
 
-  // The rail that comes in through the shutter, and the ladle car standing on it.
+  // The rail that comes in through the shutter, and the ladle car standing on it, a hull-width
+  // clear of the shutter wall so a player stepping out of the door is not greeted by the car.
   for (const z of [SIDING.rail - 0.8, SIDING.rail + 0.8]) b.trim([-10.25, -0.02, z - 0.08], [-2.6, 0.05, z + 0.08], 'metal_plate');
-  ladleCar(b, -6.6, SIDING.rail);
-  ladleCar(b, 6.6, SIDING.rail);
+  ladleCar(b, -5.9, SIDING.rail);
+  ladleCar(b, 5.9, SIDING.rail);
 
   // The hall's high bays and the lamp over the shutter.
   for (const [x, z] of [[-6.5, -6.5], [6.5, 6.5], [0, 7.5]]) {
@@ -214,7 +215,8 @@ function castingHall(b) {
     b.prop('pallet_stack', s * 8.4, FLOOR_Y, -9.4, 0);
     b.prop('barrel', s * 6.9, FLOOR_Y, -9.5, 0);
     b.prop('water_tank', s * 4.6, FLOOR_Y, -9.4, 0);
-    b.prop('jersey_barrier', s * 2, FLOOR_Y, -9, 90);
+    // Clear of the stair treads: the inner edge stands 0.2 m outside the stair's outer edge.
+    b.prop('jersey_barrier', s * 2.6, FLOOR_Y, -9, 90);
     b.prop('cargo_truck', s * 7.6, FLOOR_Y, -1, 0);
     b.prop('forklift', s * 5, FLOOR_Y, 6.5, 180);
     b.prop('rubble_pile', s * 8.4, FLOOR_Y, 6.6, 0);

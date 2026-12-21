@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { build } from '../shared/maps/foundry.js';
+import { build, BRIDGE, HALL } from '../shared/maps/foundry.js';
 import { validateMap, computeMapHash } from '../shared/maps/builder.js';
 import { spawnReachability, buildReachGrid } from '../shared/maps/reach.js';
 import { loadMap, getMapMeta } from '../shared/maps/index.js';
@@ -199,6 +199,29 @@ test('props neither interpenetrate nor float, and trims never stand in a walkway
     }
   }
   assert.deepEqual(ghosts, []);
+});
+
+test('the north stair feet and the rail shutters are clear of the cover parked beside them (CRITIQUE 12.4)', () => {
+  // The jersey barriers flanking the north catwalk stairs sat 0.25 m from the stair centreline —
+  // inside the 0.70 m hull (half-width 0.35 m) of a player stepping onto the tread.
+  const jerseys = def.props.filter((p) => p.type === 'jersey_barrier' && Math.abs(p.x) < 5 && p.z < -5);
+  assert.equal(jerseys.length, 2, 'one barrier flanking each north stair');
+  const stairEdge = Math.abs(BRIDGE.west[0]); // 2.1 m: the stair's outer edge, hull and all
+  for (const p of jerseys) {
+    const sx = Math.abs(Math.sin(p.yaw)) > 0.5 ? PROPS[p.type].size[2] : PROPS[p.type].size[0];
+    const inner = Math.abs(p.x) - sx / 2;
+    assert.ok(inner >= stairEdge + 0.1, `jersey at x=${p.x}: inner edge ${inner.toFixed(2)} m vs stair edge ${stairEdge} m`);
+  }
+  // The ladle cars stood on the rail 0.35 m inside the shutter wall face (1.55 m tall, unjumpable):
+  // a player stepping out of the 4 m shutter needs a landing clear of the car.
+  const decks = def.solids.filter((s) => s.prop < 0 && s.min[1] === 0.75 && s.max[1] === 0.95
+    && Math.abs((s.min[2] + s.max[2]) / 2 + 7) < 0.1 && Math.abs((s.min[0] + s.max[0]) / 2) < HALL.x1);
+  assert.equal(decks.length, 2, 'one ladle car on the hall rail per side');
+  const wallFace = HALL.x1 - 0.25; // the 0.5 m end walls stand on x = ±10
+  for (const d of decks) {
+    const gap = wallFace - Math.max(Math.abs(d.min[0]), Math.abs(d.max[0]));
+    assert.ok(gap >= 1, `ladle car deck ${box(d)}: ${gap.toFixed(2)} m clear of the shutter wall`);
+  }
 });
 
 test('every interior has a light, and the lot is lit by lamps', () => {
