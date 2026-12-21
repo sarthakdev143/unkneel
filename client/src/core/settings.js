@@ -133,8 +133,9 @@ const copy = (v) => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) 
  * @param {{quality?: string|null, mute?: boolean, touch?: boolean|null}} [opts.params] URL overrides (never persisted)
  * @param {(source: string, err: any) => void} [opts.reportError]
  * @param {boolean} [opts.touch] the device is a touch screen (the tests' way in; else detected below)
+ * @param {{addEventListener?(type: string, fn: (e: any) => void): void, removeEventListener?(type: string, fn: (e: any) => void): void}|null} [opts.target] where the `storage` event is heard (default: window)
  */
-export function createSettings({ storage = null, events = null, params = null, reportError = () => {}, touch } = {}) {
+export function createSettings({ storage = null, events = null, params = null, reportError = () => {}, touch, target = typeof window !== 'undefined' ? window : null } = {}) {
   /** @type {Record<string, any>} */
   const defaults = {};
   for (const key of SETTING_KEYS) defaults[key] = copy(SCHEMA[key].def);
@@ -148,6 +149,8 @@ export function createSettings({ storage = null, events = null, params = null, r
 
   /** @type {Record<string, any>} what is persisted */
   const values = {};
+  /** Keys this tab wrote since load: a storage event never overwrites them (CONTRACT 9.1). */
+  const dirty = new Set();
   let stored = null;
   let migrated = false;
   try {
@@ -219,6 +222,7 @@ export function createSettings({ storage = null, events = null, params = null, r
   function write(key, value, dropOverride) {
     const prev = copy(effective(key));
     values[key] = value;
+    dirty.add(key);
     if (dropOverride) delete overrides[key];
     scheduleSave();
     const now = effective(key);
@@ -242,6 +246,29 @@ export function createSettings({ storage = null, events = null, params = null, r
     }
   }
 
+  // Another tab wrote the record: adopt every key this tab has not dirtied since load, per-key
+  // last-writer-wins for untouched keys. Adopting never writes back, so tabs cannot echo each other.
+  function onStorage(e) {
+    if (!e || e.key !== SETTINGS_KEY || typeof e.newValue !== 'string') return;
+    let record;
+    try {
+      record = JSON.parse(e.newValue);
+    } catch (err) {
+      reportError('settings', err);
+      return;
+    }
+    if (!record || typeof record !== 'object') return;
+    for (const key of SETTING_KEYS) {
+      if (dirty.has(key) || !Object.prototype.hasOwnProperty.call(record, key)) continue;
+      const prev = copy(effective(key));
+      values[key] = SCHEMA[key].clean(record[key]);
+      const now = effective(key);
+      if (!same(prev, now)) events?.emit(EV.SETTINGS_CHANGED, { key, value: copy(now), prev });
+    }
+  }
+  const listening = !!(storage && target && typeof target.addEventListener === 'function');
+  if (listening) target.addEventListener('storage', onStorage);
+
   const offs = [];
   if (events) {
     offs.push(events.on(EV.UI_SET_SETTING, (p) => p && set(p.key, p.value)));
@@ -264,6 +291,7 @@ export function createSettings({ storage = null, events = null, params = null, r
     flush,
     dispose() {
       flush();
+      if (listening && typeof target.removeEventListener === 'function') target.removeEventListener('storage', onStorage);
       for (const off of offs) off();
     },
   };
