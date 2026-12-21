@@ -10,7 +10,8 @@
 //   3. the gateway's message-classification line (the Connection.allow buckets);
 //   4. the config names both hosts read: ENABLE_GRAVEYARD, GA_ID, CLARITY_ID;
 //   5. the /ws route (client endpoint, gateway, Worker, GameRoom) and the dist/
-//      tree both hosts serve (vite outDir, wrangler assets, server DEFAULT_DIST).
+//      tree both hosts serve (vite outDir, wrangler assets + run_worker_first,
+//      server DEFAULT_DIST).
 // GameRoom.js IS importable under Node (fps-server-heartbeat.test.js already does
 // it: the Workers globals are only touched inside fetch()), so its welcome payload
 // is EXECUTED here. The gateway's welcome is a closure inside createGateway, and
@@ -202,6 +203,10 @@ test('the /ws route is the same path on the client, the gateway and the Worker',
 test('both hosts serve the one dist/ vite writes', () => {
   const wrangler = src('fps-server/wrangler.toml').match(/^directory = "(.+)"$/m);
   assert.ok(wrangler, 'wrangler.toml names the assets directory');
+  // The Worker must run first (for /ws routing and index token filling); without this the
+  // asset layer answers matching paths and the Worker never sees them.
+  assert.match(src('fps-server/wrangler.toml'), /^\[assets\][\s\S]*^run_worker_first = true$/m,
+    'the Worker, not the asset layer, answers first');
   const viteRoot = src('vite.config.js').match(/^\s+root: '([^']+)'/m);
   const viteOut = src('vite.config.js').match(/^\s+outDir: '([^']+)'/m);
   assert.ok(viteRoot && viteOut, 'vite.config.js names its root and outDir');
