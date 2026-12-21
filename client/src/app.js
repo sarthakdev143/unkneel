@@ -134,6 +134,20 @@ const LAUNCH_LINES = Object.freeze({ connecting: 'Connecting to the server…', 
 const ERROR_REPORT_INTERVAL_MS = 1000;
 /** A frame hook that has thrown this many frames in a row is switched off. */
 const DISABLE_AFTER_FAILURES = 240;
+/** What each frame hook is called in the one notice that says it was switched off. */
+const STEP_LABELS = Object.freeze({
+  'input.update': 'Controls',
+  'game.update': 'Gameplay',
+  'engine.update': 'Graphics',
+  'engine.render': 'The picture',
+  'environment.update': 'The world',
+  'characters.update': 'Other players',
+  'viewmodel.update': 'The weapon view',
+  'fx.update': 'Effects',
+  'audio.update': 'Sound',
+  'hud.update': 'The HUD',
+  'shell.update': 'The menus',
+});
 const MATCH_STATES = new Set(['loading', 'preround', 'live', 'postmatch']);
 
 /** Resolve in a fresh task: a MessageChannel message, unclamped (setTimeout without one). */
@@ -909,6 +923,8 @@ export function createApp(options = {}) {
       if (!hidden && step.failures >= DISABLE_AFTER_FAILURES) {
         step.disabled = true;
         debug.reportError(step.name, new Error(`${step.name} disabled after ${step.failures} consecutive errors`));
+        // One plain notice for the player when the switch-off happens, never per frame.
+        events.emit(EV.TOAST, { text: `${STEP_LABELS[step.name] || 'Part of the game'} stopped working — the match continues.`, kind: 'warn', ms: 6000 });
       }
     }
   }

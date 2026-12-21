@@ -5260,7 +5260,9 @@ is only reported (PLAY loads again).
 
 Each call is wrapped in `try/catch` (errors are reported at most once per second per hook; a
 hook that has thrown on 240 consecutive rendered frames is switched off and reported once more,
-so a module that never recovers cannot starve the rest of the frame).
+so a module that never recovers cannot starve the rest of the frame). Switching a hook off also
+raises one player-facing `warn` toast through `EV.TOAST` naming what stopped working and saying the
+match continues — once per disable, never per frame, never debug-gated (the debug report still fires).
 While `document.hidden`, a 100 ms timer runs steps 1–3 only, so the connection, prediction and
 match state stay alive. Browsers clamp timers of hidden pages to about one per second, so a
 hidden client produces only a few cmds per second; that is fine, because the server coasts a
