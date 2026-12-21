@@ -297,6 +297,33 @@ test('interp (PVS): a row culled from the newer bracket snapshot is drawn until 
   assert.ok(Math.abs(views[1].x - 9.12) < 1e-9, `from the new row, not the old one: ${views[1].x}`);
 });
 
+test('interp (revive): the channel owner is marked reviving; an enemy beside a downed enemy is inferred, a distant one is not', () => {
+  const { interp, roster } = setup();
+  roster.set(4, { name: 'Mate', team: 1, isBot: false });
+  roster.set(5, { name: 'DownFoe', team: 2, isBot: false });
+  roster.set(6, { name: 'FarFoe', team: 2, isBot: false });
+  const downed = ALIVE | PFLAG.DOWNED;
+  const players = () => [
+    player(2, 11),
+    player(3, 0, { flags: downed }),
+    player(4, 1),
+    player(5, 10, { flags: downed }),
+    player(6, 13),
+  ];
+  const s0 = snap(2, 1000, players());
+  s0.revives = [{ id: 3, by: 2, bleedEndsAt: 16000, reviveBy: 4, reviveMs: 1000, blocked: false }];
+  const s1 = snap(4, 1040, players());
+  s1.revives = [{ id: 3, by: 2, bleedEndsAt: 16000, reviveBy: 4, reviveMs: 1040, blocked: false }];
+  interp.push(s0, 1005);
+  interp.push(s1, 1045);
+  const byId = new Map(interp.update(1020, 0.016).map((v) => [v.id, v]));
+  assert.equal(byId.get(4).reviving, true, 'the own-team channel owner from SNAP_REVIVES');
+  assert.equal(byId.get(3).reviving, false, 'the downed player is not its own reviver');
+  assert.equal(byId.get(2).reviving, true, 'an enemy in channel radius of a downed enemy reads as reviving');
+  assert.equal(byId.get(6).reviving, false, 'a same-team player outside the radius does not');
+  assert.equal(byId.get(5).reviving, false, 'nor does the downed enemy');
+});
+
 test('interp (hitbox-sync): flagsAge is how far the drawn moment is past the snapshot the flags came from, flagsNext the next snapshot\'s flags', () => {
   const CROUCHED = ALIVE | PFLAG.CROUCHED;
   const { interp } = setup();

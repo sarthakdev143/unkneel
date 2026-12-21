@@ -80,6 +80,9 @@ export function createAnimator(soldier) {
     time: 0, mvx: 0, mvz: 0, speed: 0, dyaw: 0, crouch: 0, crouchIn: 0, crouchTo: 0, flagsAge: /** @type {number|undefined} */ (undefined), flagsNext: 0, posed: false, poseAhead: 0, poseRight: 0, poseUp: 0, sprint: 0, slide: 0, slideIn: 0, sliding: false, air: 0, airborne: false, aim: 0, switching: false,
     /** Teammate revive (6.4): 0..1, on the knees (PFLAG.DOWNED), smoothed. */
     down: 0,
+    /** Channelling a downed teammate (6.4): the view's `reviving`, smoothed (the pose the gestures take). */
+    reviving: 0,
+    revivingTo: 0,
     /** This update's time was cut to 0.1 s (a hitch): locomotion.rootStep. */
     capped: false,
     // Timers and memories live here, not in closure variables: a float in a closure slot is
@@ -93,7 +96,7 @@ export function createAnimator(soldier) {
   S.fallSpeed = 0;
   let fresh = true;
   let wasGround = true;
-  const gestureFlags = { reloading: false, equip: false, melee: false };
+  const gestureFlags = { reloading: false, equip: false, melee: false, reviving: false };
   const groundHit = createRayHit();
   // Feet find the real ground (stairs, ramps, kerbs) through the collision world, one ray per footfall.
   loco.probe = (out) => {
@@ -292,6 +295,7 @@ export function createAnimator(soldier) {
     const aiming = (flags & (PFLAG.ADS | PFLAG.FIRING)) !== 0 || S.fireClock < AIM_HOLD || downed;
     if (fresh) {
       S.down = downed ? 1 : 0;
+      S.reviving = S.revivingTo;
       S.mvx = tx;
       S.mvz = tz;
       S.crouch = flags & (PFLAG.CROUCHED | PFLAG.SLIDING) ? 1 : 0;
@@ -344,6 +348,8 @@ export function createAnimator(soldier) {
       // Going down is instant (the server hitbox is prone from the down tick; easing it left
       // the drawn head up to 21.8 cm off its sphere — hitbox-sync). Getting up eases out.
       S.down = downed ? 1 : down + (S.down - down) * Math.exp(-14 * dt);
+      const revive = S.revivingTo;
+      S.reviving = revive + (S.reviving - revive) * Math.exp(-(revive > S.reviving ? 10 : 14) * dt);
       let turned = (S.yaw - S.prevYaw) % TAU;
       if (turned > Math.PI) turned -= TAU;
       else if (turned < -Math.PI) turned += TAU;
@@ -356,6 +362,7 @@ export function createAnimator(soldier) {
     gestureFlags.reloading = (flags & PFLAG.RELOADING) !== 0;
     gestureFlags.equip = (flags & PFLAG.EQUIP) !== 0;
     gestureFlags.melee = (flags & PFLAG.MELEE) !== 0;
+    gestureFlags.reviving = S.revivingTo > 0.5;
   }
 
   /**
@@ -472,6 +479,7 @@ export function createAnimator(soldier) {
       S.vy = view.vy || 0;
       S.vz = view.vz || 0;
       S.lean = view.lean || 0;
+      S.revivingTo = view.reviving ? 1 : 0;
       S.flagsAge = view.flagsAge;
       S.flagsNext = view.flagsNext === undefined ? S.flags : view.flagsNext;
       // hitbox-pose: the head's posture offset of a remote view (undefined elsewhere: none, and the walk keeps its own pose)

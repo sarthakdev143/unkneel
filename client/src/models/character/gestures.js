@@ -228,6 +228,8 @@ export class Gestures {
     this.equipKind = 'frag';
     // Outputs of advance():
     this.reloadW = 0;
+    /** Revive channel (6.4): 0..1 weight of the bent-over, hands-down pose (advance). */
+    this.reviveW = 0;
     /** Added to the reload posture (radians): the revolver's muzzle-up and its closing flick. */
     this.reloadPitch = 0;
     this.reloadRoll = 0;
@@ -275,7 +277,7 @@ export class Gestures {
     this.strikeW = 0;
     this.cook = 0;
     this.throwLock = 0;
-    this.reloadW = this.lowerW = this.torsoYaw = this.torsoPitch = 0;
+    this.reloadW = this.lowerW = this.torsoYaw = this.torsoPitch = this.reviveW = 0;
     this.reloadPitch = this.reloadRoll = 0;
     this.handW = 0;
     this.releaseT = -1;
@@ -400,7 +402,7 @@ export class Gestures {
   /**
    * Advance timers and springs. `flags` are the state bits read from the view.
    * @param {number} dt
-   * @param {{reloading: boolean, equip: boolean, melee: boolean}} flags
+   * @param {{reloading: boolean, equip: boolean, melee: boolean, reviving?: boolean}} flags
    */
   advance(dt, flags) {
     // Recoil: a stiff, slightly under-damped spring; the flinch: pitch and roll. Integrated in equal
@@ -525,6 +527,12 @@ export class Gestures {
       pitch += 0.1 * this.cook * (this.throwT < 0 ? 1 : 0);
       lower = Math.max(lower, this.cook);
     }
+    // Revive channel (6.4): bent over the downed teammate, gun lowered, hands down at the work.
+    // An action that owns the hands (reload, melee, throw, cycle) takes the pose back.
+    const reviveOn = !!flags.reviving && !this.busy;
+    this.reviveW += ((reviveOn ? 1 : 0) - this.reviveW) * Math.min(1, dt * 8);
+    pitch -= 0.5 * this.reviveW;
+    lower = Math.max(lower, this.reviveW);
     this.torsoYaw = yaw;
     this.torsoPitch = pitch;
     this.lowerW = lower;
@@ -653,6 +661,28 @@ export class Gestures {
       }
     }
     this.cycleHands(f, w);
+    this.reviveHands(f);
+  }
+
+  /**
+   * The revive channel's hands (6.4): both leave the gun and reach down-forward to the downed
+   * teammate, with a small compression bob. Only while no action owns the hands (reviveW already
+   * yields to those in advance()).
+   * @param {object} f the hands frame (chest / chestQ, model space)
+   */
+  reviveHands(f) {
+    if (this.reviveW <= 0.001 || this.busy) return;
+    const bob = Math.sin(this.clock * 9.4) * 0.018;
+    this.leftPos.set(-0.06, -0.32 + bob, -0.38).applyQuaternion(f.chestQ).add(f.chest);
+    ANG[0] = 0.75;
+    ANG[1] = 0;
+    ANG[2] = 0.15;
+    quatYXZ(_q);
+    this.leftQuat.copy(f.chestQ).multiply(_q);
+    this.leftAnchor = false;
+    this.leftW = Math.max(this.leftW, this.reviveW);
+    this.rightPos.set(0.08, -0.34 + bob, -0.36).applyQuaternion(f.chestQ).add(f.chest);
+    this.rightW = Math.max(this.rightW, this.reviveW);
   }
 
   /** The magazine styles (and the bolt gun's bolt hand): a magazine to the chest pouch and back. */

@@ -194,6 +194,45 @@ test('downed brings the head down to the prone hit zone', () => {
   s.dispose();
 });
 
+test('reviving: the soldier bends over the work, both hands leave the gun lowered, and the pose eases back out', () => {
+  const measure = (reviving) => {
+    const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+    const view = makeView({ reviving });
+    let handR = null;
+    let handL = null;
+    let head = null;
+    let grip = null;
+    run(s, view, 1.5, (i) => {
+      if (i < 60) return;
+      // The revive hands bob with the compressions: judge the low point of the cycle.
+      const hr = worldPoint(s.anchors.handR, 0, 0, 0);
+      const hl = worldPoint(s.anchors.handL, 0, 0, 0);
+      if (!handR || hr.y < handR.y) handR = hr;
+      if (!handL || hl.y < handL.y) handL = hl;
+      head = worldPoint(s.anchors.head, 0, 0, 0);
+      grip = worldPoint(s.animator.getWeaponObject(), 0, 0, 0);
+    });
+    s.dispose();
+    return { handR, handL, head, grip };
+  };
+  const normal = measure(false);
+  const reviving = measure(true);
+  assert.ok(reviving.handR.y < normal.handR.y - 0.05, `the firing hand drops (${reviving.handR.y.toFixed(2)} vs ${normal.handR.y.toFixed(2)})`);
+  assert.ok(reviving.handL.y < normal.handL.y - 0.05, `the support hand drops (${reviving.handL.y.toFixed(2)} vs ${normal.handL.y.toFixed(2)})`);
+  assert.ok(reviving.handR.z < -0.05 && reviving.handL.z < -0.05, `both hands reach in front of the torso (${reviving.handR.z.toFixed(2)}, ${reviving.handL.z.toFixed(2)})`);
+  assert.ok(reviving.grip.y < normal.grip.y - 0.08, `the gun itself is lowered (${reviving.grip.y.toFixed(2)} vs ${normal.grip.y.toFixed(2)})`);
+  assert.ok(reviving.head.y < normal.head.y - 0.04, `the head bends over the work (${reviving.head.y.toFixed(2)} vs ${normal.head.y.toFixed(2)})`);
+  // And out again: when the channel ends the hands come back to the gun.
+  const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
+  const view = makeView({ reviving: true });
+  run(s, view, 1.5);
+  view.reviving = false;
+  run(s, view, 1.0);
+  const handBack = worldPoint(s.anchors.handR, 0, 0, 0);
+  assert.ok(handBack.y > normal.handR.y - 0.06, `the channel over, the firing hand is back on the gun (${handBack.y.toFixed(2)} vs ${normal.handR.y.toFixed(2)})`);
+  s.dispose();
+});
+
 test('downed: the legs trail prone behind the pelvis with the knees low (the hitbox lies along the ground)', () => {
   const s = createSoldier(env, { team: TEAM.ALPHA, weaponId: 'kr7' });
   run(s, makeView({ flags: BASE | PFLAG.DOWNED }), 2.5);

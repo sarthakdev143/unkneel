@@ -3,7 +3,7 @@
 // bridging of the event timeline (kills, spawns: applied now) with the pose
 // timeline (drawn interpDelay in the past). Pure: no DOM, no ctx.
 
-import { PFLAG, MAX_EXTRAPOLATE_MS, INTERP_DELAY_MS, INTERP_DELAY_MAX_MS, SNAPSHOT_RATE } from '../../../shared/constants.js';
+import { PFLAG, MAX_EXTRAPOLATE_MS, INTERP_DELAY_MS, INTERP_DELAY_MAX_MS, SNAPSHOT_RATE, REVIVE_RADIUS_M } from '../../../shared/constants.js';
 import { lerp, lerpAngle, clamp } from '../../../shared/math.js';
 import { WEAPON_IDS, heldWeaponFromWire } from '../../../shared/weapons.js';
 import { createPosture, stepPosture } from '../../../shared/sim/posture.js';
@@ -35,10 +35,19 @@ const BLEND_MAX = 2;
 const SEED_SAMPLES = 10;
 /** A `spawn` this close to where a living player stands is a re-equip, not a respawn. */
 const REEQUIP_RADIUS = 1.5;
+/** Same-floor tolerance for the revive channel (server/bomb.js SAME_FLOOR_TOLERANCE): 2 m. */
+const REVIVE_FLOOR_TOLERANCE = 2;
 
 function findById(list, id) {
   for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
   return null;
+}
+
+/** Is `a` inside the revive channel of downed `b` (the server's radius and floor, 6.4)? */
+function inReviveChannel(a, b) {
+  const dx = a.x - b.x;
+  const dz = a.z - b.z;
+  return dx * dx + dz * dz <= REVIVE_RADIUS_M * REVIVE_RADIUS_M && Math.abs(a.y - b.y) <= REVIVE_FLOOR_TOLERANCE;
 }
 
 /**
@@ -96,7 +105,7 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
     if (!r) {
       r = {
         /** @type {RemotePlayerView} */
-        view: { id, name: '', team: 0, isBot: false, enemy: true, alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, flags: 0, weaponId: WEAPON_IDS[0], health: 0, lean: 0, flagsAge: 0, flagsNext: 0, poseAhead: 0, poseRight: 0, poseUp: 0 },
+        view: { id, name: '', team: 0, isBot: false, enemy: true, alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, flags: 0, weaponId: WEAPON_IDS[0], health: 0, lean: 0, flagsAge: 0, flagsNext: 0, poseAhead: 0, poseRight: 0, poseUp: 0, reviving: false },
         dead: false,
         spawnAt: 0,
         minTime: 0,
@@ -429,6 +438,38 @@ export function createInterpolation({ isEnemy, getPlayerInfo }) {
       v.health = pa.health;
       r.placed = true;
       views.push(v);
+    }
+    // Revive channel state for the animator (CRITIQUE 9.3): exact for the local team from the
+    // bracket snapshots' SNAP_REVIVES rows (the owner is sticky, so in radius is what channels);
+    // inferred for an enemy from a downed same-team body in channel radius, since enemy rows are
+    // never sent to this recipient.
+    for (let i = 0; i < views.length; i++) views[i].reviving = false;
+    for (let i = 0; i < views.length; i++) {
+      const v = views[i];
+      if (!v.alive || (v.flags & PFLAG.DOWNED) !== 0) continue;
+      let exact = false;
+      for (let s = 0; s < 2 && !exact; s++) {
+        const rows = (s === 0 ? a : b)?.revives;
+        if (!rows) continue;
+        for (let r = 0; r < rows.length; r++) {
+          if (rows[r].reviveBy !== v.id) continue;
+          const down = findById(views, rows[r].id);
+          if (!down || inReviveChannel(v, down)) exact = true;
+          break;
+        }
+      }
+      if (exact) {
+        v.reviving = true;
+        continue;
+      }
+      if (!v.enemy) continue;
+      for (let j = 0; j < views.length; j++) {
+        const d = views[j];
+        if (d !== v && (d.flags & PFLAG.DOWNED) !== 0 && d.team === v.team && inReviveChannel(v, d)) {
+          v.reviving = true;
+          break;
+        }
+      }
     }
     // Forget players that are no longer in the match (nothing in the render bracket has them).
     if (records.size > draw.length) {

@@ -1300,6 +1300,7 @@
  * @property {number} [poseAhead] hitbox-pose: the head's posture offset (shared/sim/posture.js), body frame, m: ahead
  * @property {number} [poseRight] ... right
  * @property {number} [poseUp] ... up
+ * @property {boolean} [reviving] teammate revive (6.4): channelling a downed teammate this frame (interp derives it from SNAP_REVIVES for the own team, and from a downed same-team body in radius for an enemy: CRITIQUE 9.3)
  */
 /**
  * The local camera / player as rendered this frame.

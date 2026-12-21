@@ -1670,6 +1670,7 @@ knife), `createInputCmd`, `copyInputCmd`, `createSimOut`, `resetSimOut`),
  * @property {number} [poseAhead] hitbox-pose: the head's posture offset (shared/sim/posture.js), body frame, m: ahead
  * @property {number} [poseRight] ... right
  * @property {number} [poseUp] ... up
+ * @property {boolean} [reviving] teammate revive (6.4): channelling a downed teammate this frame (interp derives it from SNAP_REVIVES for the own team, and from a downed same-team body in radius for an enemy: CRITIQUE 9.3)
  */
 /**
  * The local camera / player as rendered this frame.
@@ -7624,6 +7625,13 @@ setCamo(id)          // the peace-time kit finish (camo id); the preview stage's
   of its own, which only binds for the stab: its drive, the last 40 % of the wind-up, still takes
   about four frames), so it is drawn back and strikes near when the view does. A view that appears mid
   swing does not start one.
+- **Revive channel pose** (`RemotePlayerView.reviving`, CRITIQUE 9.3): interp.js derives it per
+  frame — exact for the local team from the bracket snapshots' `SNAP_REVIVES` rows (the channel
+  owner, while in `REVIVE_RADIUS_M` on the victim's floor: the owner is sticky out of radius, the
+  channel is not), inferred for an enemy from a downed same-team body in channel radius (enemy
+  rows are never sent). The animator bends the torso over the work, lowers the gun, and takes both
+  hands off it down-forward with a compression bob, yielding to reload/melee/throw/cycle; the
+  stance and hit spheres are unchanged. No wire change.
 - **RemotePlayers manager** (in `update`): one soldier per entry of
   `ctx.game.getRemotePlayers()` (created on first sight, removed when the id disappears or on
   `PLAYER_LEFT`), posed from the view each frame: position / yaw directly, pitch through the
