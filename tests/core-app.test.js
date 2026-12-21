@@ -891,6 +891,27 @@ test('a hook that never recovers is switched off; one that recovers is not', asy
   assert.ok(h.ctx.debug.errors.some((e) => /disabled after/.test(e.message)));
 });
 
+test('a hook switched off for repeated errors says so once, plainly; a healthy frame loop says nothing', async () => {
+  const h = await harness();
+  const toasts = [];
+  h.ctx.events.on(EV.TOAST, (p) => toasts.push(p));
+  h.fakes.hud.update = () => {
+    throw new Error('hud exploded');
+  };
+  for (let i = 0; i < 239; i++) h.app.frame(i * 16);
+  assert.deepEqual(toasts, [], 'nothing while the hook may still recover');
+  h.app.frame(239 * 16);
+  assert.deepEqual(toasts, [{ text: 'The HUD stopped working — the match continues.', kind: 'warn', ms: 6000 }], 'one honest notice at the switch-off');
+  for (let i = 240; i < 600; i++) h.app.frame(i * 16);
+  assert.equal(toasts.length, 1, 'once per disable, never per frame');
+
+  const healthy = await harness();
+  const quiet = [];
+  healthy.ctx.events.on(EV.TOAST, (p) => quiet.push(p));
+  for (let i = 0; i < 250; i++) healthy.app.frame(i * 16);
+  assert.deepEqual(quiet, [], 'a steady frame loop says nothing');
+});
+
 test('a state change requested inside an APP_STATE handler is announced in order', async () => {
   const h = await harness();
   const seen = [];
