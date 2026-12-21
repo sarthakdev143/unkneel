@@ -11,25 +11,43 @@ import { PROPS, PROP_IDS } from '../../../shared/props.js';
 import { createPropKit } from './props/toolkit.js';
 import { buildStandin } from './props/lib/standin.js';
 import { measureFit } from './propFit.js';
+import * as mooringBollard from './props/mooring_bollard.js';
+import * as fenceChainlink from './props/fence_chainlink.js';
+import * as hesco from './props/hesco.js';
 
 /** Yielded by a model's build steps when the next step cannot be interrupted and wants a slice of its own. */
 const FRESH = 'fresh';
 
+/** Props another builder imports statically (they are in this chunk already), so their module is the loader. */
+const STATIC_BUILDERS = {
+  './props/mooring_bollard.js': mooringBollard,
+  './props/fence_chainlink.js': fenceChainlink,
+  './props/hesco.js': hesco,
+};
+
 /** @type {Record<string, () => Promise<any>>|null} */
 let viteLoaders = null;
 try {
-  viteLoaders = import.meta.glob(['./props/*.js', '!./props/toolkit.js']);
+  viteLoaders = import.meta.glob([
+    './props/*.js',
+    '!./props/toolkit.js',
+    '!./props/mooring_bollard.js',
+    '!./props/fence_chainlink.js',
+    '!./props/hesco.js',
+  ]);
 } catch {
   viteLoaders = null;
 }
 
 async function importBuilder(id) {
+  const path = `./props/${id}.js`;
+  if (STATIC_BUILDERS[path]) return STATIC_BUILDERS[path];
   if (viteLoaders) {
-    const load = viteLoaders[`./props/${id}.js`];
+    const load = viteLoaders[path];
     return load ? load() : null;
   }
   try {
-    return await import(/* @vite-ignore */ `./props/${id}.js`);
+    return await import(/* @vite-ignore */ path);
   } catch (err) {
     // A file that is simply not there is the normal case for a prop without a builder.
     if (err && (err.code === 'ERR_MODULE_NOT_FOUND' || /Cannot find module|Failed to (fetch|resolve)/.test(String(err.message)))) return null;
