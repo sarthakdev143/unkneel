@@ -9,7 +9,17 @@ import { HUD_SIZES, HUD_SIZE_DEFAULT, hudSizeScale } from '../shared/hudSize.js'
 
 function memoryStorage(initial) {
   const map = new Map(initial ? [[SETTINGS_KEY, JSON.stringify(initial)]] : []);
-  return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, v), read: () => JSON.parse(map.get(SETTINGS_KEY) || 'null') };
+  let writes = 0;
+  return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => { writes++; map.set(k, v); }, read: () => JSON.parse(map.get(SETTINGS_KEY) || 'null'), writes: () => writes };
+}
+
+function memoryTarget() {
+  const listeners = new Map();
+  return {
+    addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); },
+    removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+    dispatch(type, event) { for (const fn of listeners.get(type) || []) fn(event); },
+  };
 }
 
 function make(opts = {}) {
@@ -17,7 +27,7 @@ function make(opts = {}) {
   const changes = [];
   events.on(EV.SETTINGS_CHANGED, (p) => changes.push({ ...p }));
   const storage = opts.storage || memoryStorage(opts.stored);
-  const settings = createSettings({ storage, events, params: opts.params || null, touch: opts.touch });
+  const settings = createSettings({ storage, events, params: opts.params || null, touch: opts.touch, target: opts.target });
   return { settings, events, changes, storage };
 }
 
@@ -448,4 +458,37 @@ test('rename: the settings saved under the former name are read once and moved t
   // The new key wins from then on, even when the old one is still there.
   map.set(SETTINGS_KEY, JSON.stringify({ ...JSON.parse(map.get(SETTINGS_KEY)), callsign: 'Rook' }));
   assert.equal(createSettings({ storage }).get('callsign'), 'Rook');
+});
+
+test('cross-tab: a storage event adopts the other tab\'s keys this tab has not changed, keeps this tab\'s own, and writes nothing back', () => {
+  const storage = memoryStorage();
+  const target = memoryTarget();
+  const a = make({ storage });
+  const b = make({ storage, target });
+  // Both tabs start from the same store. B changes muted and saves; A then changes fov and saves
+  // the whole record, silently reverting muted in storage (the clobber this fixes).
+  b.settings.set('muted', true);
+  b.settings.flush();
+  a.settings.set('fov', 95);
+  a.settings.flush();
+  assert.equal(storage.read().muted, false, 'A\'s whole-record write clobbered muted in storage');
+  const writesBefore = storage.writes();
+  target.dispatch('storage', { key: SETTINGS_KEY, newValue: storage.getItem(SETTINGS_KEY) });
+  assert.equal(b.settings.get('fov'), 95, 'B adopts the key it never touched');
+  assert.equal(b.settings.get('muted'), true, 'B keeps the key it changed');
+  assert.deepEqual(b.changes.map((c) => c.key), ['muted', 'fov'], 'only the adopted key is announced');
+  assert.deepEqual(b.changes.at(-1), { key: 'fov', value: 95, prev: 103 });
+  assert.equal(storage.writes(), writesBefore, 'adopting does not write back (no echo loop)');
+  // The next write from B carries both changes, so the other tab's value is no longer lost.
+  b.settings.flush();
+  assert.deepEqual([storage.read().fov, storage.read().muted], [95, true]);
+  // Other keys / malformed records / disposal are ignored safely.
+  target.dispatch('storage', { key: 'other.key', newValue: '{bad' });
+  target.dispatch('storage', { key: SETTINGS_KEY, newValue: '{bad' });
+  assert.equal(b.settings.get('fov'), 95);
+  b.settings.dispose();
+  a.settings.set('sensitivity', 2);
+  a.settings.flush();
+  target.dispatch('storage', { key: SETTINGS_KEY, newValue: storage.getItem(SETTINGS_KEY) });
+  assert.equal(b.settings.get('sensitivity'), 1, 'a disposed settings object no longer listens');
 });

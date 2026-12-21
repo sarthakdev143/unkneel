@@ -6304,7 +6304,12 @@ with its new `_v`, so each migration runs once; a fresh guest has nothing stored
 Defaults are the ones in the `Settings` typedef (among them `showFps: true`, `showPing: true`,
 `quality: 'auto'`, hold-to-aim and hold-to-crouch). Every value is validated on the way in,
 whatever its source (UI, a peer, an old or hand-edited storage entry): numbers are clamped to
-their range, anything else invalid becomes the default.
+their range, anything else invalid becomes the default. **Cross-tab:** a `storage` event for
+`unkneel.settings.v1` from another tab adopts each key this tab has not changed since load
+(cleaned like any stored value, emitting `SETTINGS_CHANGED` for each adopted value that changed)
+and leaves keys this tab has changed alone — per-key last-writer-wins for untouched keys. Adopting
+never writes back (no echo loop); the next write from this tab carries both tabs' values. The
+listener is removed by `dispose()`.
 
 **Crosshair code.** `shared/crosshair.js` encodes the twelve `crosshair*` keys as `BL1-` + one token per field; a code that does not decode changes nothing.
 
