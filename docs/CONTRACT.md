@@ -2344,7 +2344,7 @@ same way, so a vanished client never lingers as a ghost.
   its own cmds), so a cmd never names an index past the inventory. `rt`: integer server ms the
   client rendered remote players at (`FrameInfo.renderTime`); 0 or negative = unknown (no rewind).
 
-**Snapshot** — what a frame stands for is this array of 16 elements (protocol 16 sent it as JSON;
+**Snapshot** — what a frame stands for is this array of 19 elements (protocol 16 sent it as JSON;
 `decodeSnapshot(arr)` builds every `Snapshot` from it, so a rebuilt frame gives exactly the objects
 the JSON gave):
 
@@ -2356,8 +2356,11 @@ the JSON gave):
   smokes,              // [[id, x, y, z, radius*10, until], ...]
   events,              // [[code, age, ...fields], ...] in emission order
   scores | 0,          // [[id, kills, deaths, assists, score, ping, streak], ...] when changed
-  bomb | 0 ]            // packBombInfo(bomb): [stateCode, carrierId, x, y, z, plantMs, plantMaxMs,
-                        //   defuseMs, defuseMaxMs, defuseBy, defuseKitMs, endsAt] (cm), Demolition only
+  bomb | 0,            // packBombInfo(bomb): [stateCode, carrierId, x, y, z, plantMs, plantMaxMs,
+                       //   defuseMs, defuseMaxMs, defuseBy, defuseKitMs, endsAt] (cm), Demolition only
+  revives | 0,         // [[id, by, bleedEndsAt, reviveBy, reviveMs, blocked], ...] own team's downed players
+  control | 0,         // null outside Stronghold; 0 empty, 1 ALPHA, 2 BRAVO, 3 contested
+  zombies | 0 ]        // packZombies(zombies): per-recipient Graveyard block, null outside Graveyard
 ```
 
 On the wire it is **one binary frame per recipient, a delta against the newest frame that recipient
@@ -2371,10 +2374,10 @@ a raw float64 follows), so -0 travels as 0, as in JSON.
 u8  3                     HOT.SNAPSHOT
 uv  seq                   frame number on this socket: 1, 2, 3 ... (Connection.snapSeq)
 uv  back                  seq − the baseline's seq; 0 = a whole frame (no baseline)
-u8  flags                 1 self present · 2 scores fresh · 4 header as differences from the baseline's · 8 bomb present (Demolition) · 16 revives present (own team's downed players)
+u8  flags                 1 self present · 2 scores fresh · 4 header as differences from the baseline's · 8 bomb present (Demolition) · 16 revives present (own team's downed players) · 32 control present (Stronghold) · 64 zombies present (Graveyard)
 num tick, time, ack, phase, timeLeft, scoreAlpha, scoreBravo, round  (or their differences: flag 4)
 [self]                    with a baseline self: uv count, then per changed field uv (index − previous
-                          index − 1) and num value; without one: all 74 values as num
+                          index − 1) and num value; without one: all 76 values as num
 table players             width 10 · the recipient's own row left out
 table projectiles         width 6
 table smokes              width 6
@@ -2384,6 +2387,19 @@ table scores              width 7 · the table as it stands; it is `scores` of t
 [revives]                 flag 16 (PROTOCOL 39): uv count (≤12), then per downed teammate six uv:
                           id, downBy, bleedEndsAt ms, reviveBy, reviveMs, blocked (0/1); complete
                           every frame it is present, never delta'd; absent means no teammate is down
+[control]                 flag 32 (PROTOCOL 39, Stronghold, 6.11): one u8: 0 empty, 1 ALPHA, 2 BRAVO,
+                          3 contested; complete every frame it is present, never delta'd; absent
+                          outside Stronghold
+[zombies]                 flag 64 (PROTOCOL 40, Graveyard): complete per-recipient block, never
+                          delta'd: wave six uv (wave, intermissionMs, remaining, nukeAt, bossHp,
+                          bossMaxHp), uv viewId, uv survivors count (≤4) then six uv per survivor
+                          (id, perks, scrap, kills, headshots, revives), uv enemies count (≤18) then
+                          per enemy uv id, uv kind, num x, num y, num z, num yaw, uv hp, uv flags,
+                          uv actionUntil, uv clouds count (≤18) then per cloud uv id, num x, num y,
+                          num z, uv until, uv rockets count (≤8) then per rocket uv id, uv owner,
+                          num x, num y, num z, uv cues count (≤64) then per cue uv id, uv tick,
+                          uv code, uv entity, uv by, num x, num y, num z, uv value; absent outside
+                          Graveyard
 events                    uv count; per event uv code, uv age, then its fields as packEvent quantised
                           them: b a byte, a / E uv length + num each, every other kind num
 ```
