@@ -106,7 +106,7 @@ export function build() {
 
   b.light([0, 2.5, 3], { color: SODIUM, intensity: 36, range: 10, fixture: 'bulb' });
   b.light([0, 5.1, 3.2], { color: 0xffc090, intensity: 48, range: 9, fixture: 'tube' });
-  b.light([0, 7.4, -32], { kind: 'spot', color: SODIUM, intensity: 280, range: 30, angle: 1.25, dir: [0, -0.8, 0.15], fixture: 'flood' });
+  b.light([0, 7.4, -32.7], { kind: 'spot', color: SODIUM, intensity: 280, range: 30, angle: 1.25, dir: [0, -0.8, 0.15], fixture: 'flood' });
   // Wide fluorescents in the engine house: a point fills the bays (ceiling, pits, catwalks)
   // and one tube aims at the roof so the ceiling is not left to the downward lights.
   b.light([0, 4.2, 18], { color: 0xe7eef8, intensity: 14, range: 16, fixture: 'tube' });

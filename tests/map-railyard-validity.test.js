@@ -241,6 +241,14 @@ test('every interior has a light', () => {
   for (const l of def.lights) assert.ok(l.intensity > 0 && l.range > 0);
 });
 
+test('no light is entombed inside a solid', () => {
+  for (const l of def.lights) {
+    const [x, y, z] = l.pos;
+    const inside = def.solids.some((s) => x > s.min[0] + 0.01 && x < s.max[0] - 0.01 && y > s.min[1] + 0.01 && y < s.max[1] - 0.01 && z > s.min[2] + 0.01 && z < s.max[2] - 0.01);
+    assert.equal(inside, false, `light at (${x},${y},${z}) is not inside a solid`);
+  }
+});
+
 test('the engine house is filled, not a row of downward spots', () => {
   assert.ok(def.lighting.interiorAmbient > 0.05 && def.lighting.interiorAmbient < 1, 'baked interior fill');
   const shed = def.lights.filter((l) => l.pos[2] > 16 && l.pos[2] < 40 && l.pos[1] > 2.5 && l.pos[1] < 7.5);

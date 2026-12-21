@@ -233,9 +233,10 @@ test('drawn only with photo surfaces and the Bluestone kit: no procedural prop, 
   assert.equal((def.rounds || []).length, 0, 'no generated cylinders');
   assert.equal((def.cables || []).length, 0, 'no generated cables');
   for (const l of def.lights) assert.equal(l.fixture, 'none');
-  // Every light stands at a floodlight (a kit prop) or inside the crusher plant.
+  // Every light stands at a floodlight (a kit prop) or inside the crusher plant; the lamp sits clear
+  // of the clip over the stack or screen it is mounted on, up to 2.1 m from the prop's origin.
   for (const l of def.lights) {
-    const atFlood = def.props.some((p) => p.type === 'kit_flood_tower' && Math.abs(p.x - l.pos[0]) < 1.5 && Math.abs(p.z - l.pos[2]) < 1.5 && l.pos[1] > p.y);
+    const atFlood = def.props.some((p) => p.type === 'kit_flood_tower' && Math.abs(p.x - l.pos[0]) < 2.5 && Math.abs(p.z - l.pos[2]) < 2.5 && l.pos[1] > p.y);
     const inPlant = Math.abs(l.pos[0]) < 8 && l.pos[2] > -20 && l.pos[2] < -6;
     assert.ok(atFlood || inPlant, `light at ${l.pos}`);
   }
