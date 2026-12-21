@@ -20,6 +20,7 @@ import { buildNavNow, clearNavCache } from '../server/bots/nav/cache.js';
 import { SKILLS } from '../server/bots/skill.js';
 import { ERRAND, vantageWeight } from '../server/bots/errands.js';
 import { roam } from '../server/bots/roam.js';
+import { thinkStats, thinkBudget, THINK_MEAN_US, THINK_P99_US } from '../server/bots/dev/report.js';
 
 
 let mapDef;
@@ -723,23 +724,40 @@ test('think time: well under 0.3 ms per bot per tick with eight bots at it', () 
   const think = [...arena.bodies.values()].map((b) => b.brain.think.bind(b.brain));
   let spent = 0;
   let calls = 0;
+  const samples = [];
   [...arena.bodies.values()].forEach((b, i) => {
     b.brain.think = (dt) => {
       const t0 = performance.now();
       const out = think[i](dt);
-      spent += performance.now() - t0;
+      const ms = performance.now() - t0;
+      spent += ms;
+      samples.push(ms);
       calls++;
       return out;
     };
   });
   arena.run(3000, (body, fields) => assertFields(fields, `at tick ${arena.tick}`));
   const mean = spent / calls;
+  const { p99Us } = thinkStats(samples);
+  const budget = thinkBudget(mean * 1000, p99Us);
   assert.ok(calls === 24000);
-  assert.ok(mean < 0.3, `mean think time ${(mean * 1000).toFixed(1)} us per bot per tick`);
+  assert.ok(budget.mean, `mean think time ${(mean * 1000).toFixed(1)} us per bot per tick (< ${THINK_MEAN_US})`);
+  assert.ok(budget.p99, `p99 think time ${p99Us.toFixed(1)} us per bot per tick (< ${THINK_P99_US})`);
   for (const b of arena.bodies.values()) {
     assert.equal(b.log.blindFire, 0, `bot ${b.id} never fired blind`);
     assert.equal(b.brain.faults, 0);
   }
+});
+
+test('think gate: a tail hidden under the mean budget is rejected (synthetic samples)', () => {
+  // 990 fast calls and 10 slow ones: the mean stays far under 0.3 ms while p99 is the slow call.
+  const samples = [...Array(990).fill(0.05), ...Array(10).fill(5)];
+  const { meanUs, p99Us } = thinkStats(samples);
+  const gate = thinkBudget(meanUs, p99Us);
+  assert.ok(meanUs < THINK_MEAN_US, `mean ${meanUs.toFixed(1)} us passes the mean-only check`);
+  assert.ok(gate.mean, 'the old mean-only gate passes this distribution');
+  assert.ok(p99Us >= THINK_P99_US, `p99 ${p99Us} us is over the ${THINK_P99_US} us budget`);
+  assert.ok(!gate.p99, 'the p99 gate rejects it');
 });
 
 

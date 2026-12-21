@@ -67,6 +67,24 @@ export function meanRow(group) {
 
 const ACCURACY_BAND = { recruit: [6, 12], regular: [12, 22], veteran: [22, 35] };
 
+// CONTRACT bots rule: a bot may not block the tick for more than 0.3 ms on average.
+export const THINK_MEAN_US = 300;
+// A single bot's tail call (p99) must stay inside the 2 ms twelve-player Match.step budget (CONTRACT 6.3).
+export const THINK_P99_US = 2000;
+
+/** Mean and p99 of think samples in ms, in microseconds (the same floor(n * q) p99 index as the harness). */
+export function thinkStats(samplesMs) {
+  const sorted = [...samplesMs].sort((a, b) => a - b);
+  const meanUs = (samplesMs.reduce((a, b) => a + b, 0) / (samplesMs.length || 1)) * 1000;
+  const p99Us = (sorted[Math.floor(sorted.length * 0.99)] || 0) * 1000;
+  return { meanUs, p99Us };
+}
+
+/** Which think-time targets (mean and p99, in microseconds) a run meets. */
+export function thinkBudget(meanUs, p99Us) {
+  return { mean: meanUs < THINK_MEAN_US, p99: p99Us < THINK_P99_US };
+}
+
 /** Verdict of the (mean) rows against the tuning targets. */
 export function targets(rows) {
   const out = ['', 'targets:'];
@@ -78,7 +96,9 @@ export function targets(rows) {
     if (r.difficulty === 'regular' && r.mode === 'tdm' && r.bots === 8) say(r.killsPerMinute >= 6 && r.killsPerMinute <= 14, `${tag}: ${r.killsPerMinute.toFixed(1)} kills per minute (6-14)`);
     say(r.stuckLongestSeconds === 0, `${tag}: longest stuck ${r.stuckLongestSeconds.toFixed(1)} s (none over 5 s)`);
     say(r.storeyShare[1] + r.storeyShare[2] >= 2, `${tag}: ${(r.storeyShare[1] + r.storeyShare[2]).toFixed(1)} % of bot time on upper floors`);
-    say(r.thinkUsPerBotTick < 300, `${tag}: think ${r.thinkUsPerBotTick.toFixed(0)} us per bot per tick (< 300)`);
+    const think = thinkBudget(r.thinkUsPerBotTick, r.thinkP99Us);
+    say(think.mean, `${tag}: think ${r.thinkUsPerBotTick.toFixed(0)} us per bot per tick (< ${THINK_MEAN_US})`);
+    say(think.p99, `${tag}: think p99 ${r.thinkP99Us.toFixed(0)} us per bot per tick (< ${THINK_P99_US})`);
     say(r.fireBlind === 0, `${tag}: ${r.fireBlind} trigger ticks without line of sight`);
   }
   return out.join('\n');
