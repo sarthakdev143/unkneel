@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { startServer } from '../server/index.js';
-import { sameOrigin, secureRequest, parseProxyTrust } from '../server/address.js';
+import { sameOrigin, secureRequest, parseProxyTrust, isPublicDnsName } from '../server/address.js';
 import { testAccounts } from '../server/accounts/testkit.js';
 import { createGoogleVerifier } from '../server/accounts/google.js';
 import { SESSION_MAX_AGE_S } from '../server/accounts/tokens.js';
@@ -234,6 +234,15 @@ test('sameOrigin: Vite dev (Host localhost:5173, Origin http://localhost:5173) p
   assert.equal(sameOrigin(req({ host: 'play.example.com:80', origin: 'http://play.example.com' }), none), true, 'a default port is the same host');
   assert.equal(sameOrigin(req({ host: 'play.example.com' }), none), true, 'no Origin header');
   assert.equal(sameOrigin(req({ origin: 'http://play.example.com' }), none), false, 'no Host to compare with');
+});
+
+test('isPublicDnsName: a public DNS host is one; loopback, LAN, single-label and IP hosts are not (CRITIQUE 15.5)', () => {
+  for (const host of ['unkneel.pages.dev', 'play.example.com', 'play.example.com:8443', 'EXAMPLE.COM']) {
+    assert.equal(isPublicDnsName(host), true, host);
+  }
+  for (const host of ['localhost', 'localhost:3000', '127.0.0.1:3000', '192.168.1.5', '10.0.0.9:3000', '[::1]:3000', 'myhost', 'game.local', 'router.lan', 'nas.internal', '']) {
+    assert.equal(isPublicDnsName(host), false, host || '(empty)');
+  }
 });
 
 test('wire: /api/auth/dev is 404 when production, and when dev login is not switched on (A6)', async () => {

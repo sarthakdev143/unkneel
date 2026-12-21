@@ -155,6 +155,24 @@ export function requestOrigin(req, trust) {
   return host ? `${scheme}://${host}` : '';
 }
 
+/** Suffixes that are never a public host: mDNS, router and reserved intranet names. */
+const LOCAL_SUFFIXES = ['.local', '.localhost', '.internal', '.lan', '.home'];
+
+/**
+ * Is this Host header value a public DNS name (CRITIQUE 15.5)? HSTS rides on one whether or not
+ * the proxy trust let an https signal through; loopback, LAN addresses, single-label intranet
+ * names and IP literals never get pinned to a scheme this plain-http server does not speak.
+ * @param {string|string[]|undefined} value a Host header (name[:port])
+ */
+export function isPublicDnsName(value) {
+  const host = cleanHost(value);
+  if (!host || host.startsWith('[')) return false;
+  const name = host.split(':')[0];
+  if (!name.includes('.')) return false;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(name)) return false;
+  return !LOCAL_SUFFIXES.some((s) => name.endsWith(s));
+}
+
 /** The host[:port] of an origin, lowercased, with a default port dropped; '' when it is not a URL. */
 function originHost(origin) {
   try {

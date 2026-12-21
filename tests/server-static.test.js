@@ -117,6 +117,14 @@ test('index.html is revalidated, hashed assets are immutable, types are right', 
   assert.equal(page.headers['strict-transport-security'], undefined, 'no HSTS on a plain-http request');
   const secure = await raw('/', { headers: { 'x-forwarded-proto': 'https' } });
   assert.equal(secure.headers['strict-transport-security'], 'max-age=31536000; includeSubDomains', 'HSTS when the browser used https');
+  // CRITIQUE 15.5: on a public DNS host the pin rides even when no https signal survives the proxy
+  // config; on loopback/LAN addresses it never would pin a scheme the server does not speak.
+  const pub = await raw('/', { headers: { host: 'unkneel.pages.dev' } });
+  assert.equal(pub.headers['strict-transport-security'], 'max-age=31536000; includeSubDomains', 'HSTS on a public host even with no forwarded proto');
+  for (const host of ['game.local', '192.168.1.5:3000', 'myhost']) {
+    const local = await raw('/', { headers: { host } });
+    assert.equal(local.headers['strict-transport-security'], undefined, `no HSTS pinning a local address (${host})`);
+  }
   assert.equal(page.body.toString(), INDEX);
   assert.equal((await raw('/index.html')).headers['cache-control'], 'no-cache');
 

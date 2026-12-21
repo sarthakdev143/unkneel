@@ -15,7 +15,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { brotliCompress, gzip, constants as zlib } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
-import { parseProxyTrust, requestOrigin, secureRequest } from './address.js';
+import { parseProxyTrust, requestOrigin, secureRequest, isPublicDnsName } from './address.js';
 import { GAME_NAME_PARTS } from '../shared/constants.js';
 import { fillTokens, SITE_ORIGIN_TOKEN } from '../shared/siteTokens.js';
 
@@ -391,12 +391,14 @@ export function createStaticHandler(distDir, {
 
   return async function handle(req, res) {
     // Security headers on every answer (setHeader merges under each writeHead below, 304s included).
-    // HSTS only when the browser actually used https (secureRequest, the cookie rule's twin): on a
-    // plain-http LAN address it would pin a scheme the server does not speak.
+    // HSTS when the browser used https (secureRequest, the cookie rule's twin) OR the Host is a
+    // public DNS name (CRITIQUE 15.5): on the public host the pin rides even if the proxy trust is
+    // misconfigured and no https signal survives, while loopback/LAN addresses are never pinned
+    // to a scheme this plain-http server does not speak.
     res.setHeader('Referrer-Policy', REFERRER_POLICY);
     res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
     res.setHeader('Content-Security-Policy', PAGE_CSP);
-    if (secureRequest(req, proxyTrust)) res.setHeader('Strict-Transport-Security', HSTS);
+    if (secureRequest(req, proxyTrust) || isPublicDnsName(req.headers.host)) res.setHeader('Strict-Transport-Security', HSTS);
     const pathname = requestPath(req.url);
     if (pathname === null) return plain(res, 400, 'Bad request');
     const method = req.method || 'GET';
