@@ -119,15 +119,12 @@ export function createPlayer(deps) {
 
   /**
    * Occlusion tier of the straight line from the listener to the point (CONTRACT 9.11): 0 = clear,
-   * 1 = a thin or light solid, 2 = a wall. Nothing is tested inside 3 m.
+   * 1 = a thin or light solid, 2 = a wall. Every cue is tested, however close (a wall 2 m away
+   * still occludes; critique 13.4).
    */
   function occluded(x, y, z) {
     const world = deps.getWorld();
     if (!world) return 0;
-    const dx = x - L.x;
-    const dy = y - L.y;
-    const dz = z - L.z;
-    if (dx * dx + dy * dy + dz * dz < 9) return 0;
     try {
       if (typeof world.firstSolid === 'function') {
         if (!world.firstSolid(L.x, L.y, L.z, x, y, z, solidHit)) return 0;

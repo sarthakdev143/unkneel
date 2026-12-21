@@ -12,6 +12,7 @@ import { createRecipeBank, recipes } from '../client/src/audio/synth/recipes.js'
 import { createBank } from '../client/src/audio/bank.js';
 import { SOUND_INDEX } from '../client/src/audio/soundIndex.js';
 import { createPlayer, GROUP } from '../client/src/audio/player.js';
+import { createScene } from '../client/src/audio/scene.js';
 import { createWiring, KILL_STEPS, HEAD_KILL_DELAY, OUTCOME_STING_DELAY, KNIFE_FLESH_GAIN, KNIFE_KILL_GAIN, STANCE_FOLEY_GAIN, STANCE_FOLEY_GAP } from '../client/src/audio/wiring.js';
 import { createVitals } from '../client/src/audio/vitals.js';
 import { createAudio } from '../client/src/audio/index.js';
@@ -204,12 +205,47 @@ test('player: a solid in the way is graded by what it is and how thick (CONTRACT
   assert.equal(world.queries, 1);
   assert.ok(Math.abs(s.gain - open) < 1e-9);
   assert.ok(Math.abs(s.lpHz - hz) < 1e-6);
-  // inside 3 m nothing is tested: the sound beside you is never muffled
+  // A wall 2 m away still occludes (critique 13.4: the blanket 3 m bypass is gone).
   const near = solidWorld({ surface: SURFACE_IDS.indexOf('concrete'), thickness: 2 });
   const r = rig({ world: near });
   r.player.at(r.bank.get('step:concrete'), 0, 1.6, -2);
-  assert.equal(near.queries, 0);
-  assert.ok(Math.abs(r.graph.started[0].gain - c.gain) < 1e-9);
+  assert.equal(near.queries, 1, 'the close line is tested like any other');
+  assert.ok(Math.abs(r.graph.started[0].gain - c.gain * OCCLUSION_GAIN) < 1e-9, `the wall 2 m away takes its gain: ${r.graph.started[0].gain}`);
+  assert.ok(r.graph.started[0].lpHz <= OCCLUSION_HZ + 1e-9, `and its cap: ${r.graph.started[0].lpHz}`);
+  // A clear line 2 m away is open: the query, not the distance, decides.
+  const nearOpen = solidWorld(null);
+  const o = rig({ world: nearOpen });
+  o.player.at(o.bank.get('step:concrete'), 0, 1.6, -2);
+  assert.equal(nearOpen.queries, 1);
+  assert.ok(Math.abs(o.graph.started[0].gain - c.gain) < 1e-9);
+  assert.ok(Math.abs(o.graph.started[0].lpHz - airAbsorptionHz(2, c.air)) < 1e-6);
+});
+
+test('scene: a loop emitter behind a wall 2 m away takes the tier and its filter cap (CONTRACT 9.11)', () => {
+  const world = solidWorld({ surface: SURFACE_IDS.indexOf('concrete'), thickness: 2 });
+  const graph = fakeGraph();
+  const loops = [];
+  const filters = [];
+  graph.setLoop = (slot, rec, buffer, gain, fade) => loops.push({ slot, rec, gain, fade });
+  graph.setLoopGain = () => {};
+  graph.setLoopFilter = (slot, hz, tc) => filters.push({ slot, hz, tc });
+  graph.setLoopPos = () => {};
+  graph.setReverbIndoor = () => {};
+  const bank = createRecipeBank();
+  const player = createPlayer({ graph, bank, isRunning: () => true, getWorld: () => world, random: steady, force: true });
+  const scene = createScene({ graph, bank, player, isRunning: () => true, getWorld: () => world, random: steady });
+  bank.buffer(bank.get('emit:generator'), 0, graph.ac, true);
+  scene.setWorld({ lighting: { ambience: 'harbour' }, props: [{ type: 'generator', x: 0, y: 0, z: -2 }] });
+  scene.update(0.25);
+  assert.equal(world.queries, 1, 'the emitter line is tested once');
+  const d = Math.sqrt(0.8 ** 2 + 2 ** 2);
+  const cat = CATEGORY.emitter;
+  const loop = loops.find((l) => l.slot === 'emit0' && l.rec);
+  assert.ok(loop, 'the emitter loops');
+  assert.ok(Math.abs(loop.gain - cat.gain * distanceGain(d, cat.ref, cat.max, cat.rolloff) * OCCLUSION_GAIN) < 1e-9, `the tier gain: ${loop.gain}`);
+  const filter = filters.find((f) => f.slot === 'emit0');
+  assert.ok(filter, 'the emitter filter is set');
+  assert.ok(Math.abs(filter.hz - Math.min(airAbsorptionHz(d, 1.5), OCCLUSION_HZ)) < 1e-6, `the tier cap: ${filter.hz}`);
 });
 
 test('player: a world without firstSolid falls back to lineOfSight, and anything in the way is the heavy tier', () => {
