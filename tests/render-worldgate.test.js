@@ -187,7 +187,8 @@ test('the shell tells the engine on every root screen change, after the new scre
 
 // The engine's end of the signal, pinned in its source: render() needs a WebGL context and
 // createEngine() only exposes its members before init (tests/engine-render), so the gate's inputs at
-// a world load and a hidden frame are unobservable here without a production hook.
+// a world load and a hidden frame are unobservable here without a production hook. The two tests
+// below are source pins, not executed frames: a renderer seam on init() would make them behavioural.
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 /** The text of a block in `src`: from `head` to the closing brace at the head's indent. */
 function block(src, head) {
@@ -199,7 +200,7 @@ function block(src, head) {
   return src.slice(at, end + indent.length + 2);
 }
 
-test('engine: a world built during a match load is not warm-drawn (the app state says so): prepareScenes does it', () => {
+test('engine source pin (not executed: init() needs a WebGL context): a world built during a match load is not warm-drawn, and prepareScenes owns the warm-up', () => {
   const src = source('client/src/render/index.js');
   const handler = src.slice(src.indexOf('ctx.events.on(EV.WORLD_LOADED, () => {'), src.indexOf('ctx.events.on(EV.SETTINGS_CHANGED'));
   assert.ok(handler.includes("worldGate.loaded(ctx.app?.getState?.() === 'loading');"), 'WORLD_LOADED tells the gate whether a match is loading');
@@ -207,7 +208,7 @@ test('engine: a world built during a match load is not warm-drawn (the app state
   assert.equal(handler.includes('worldGate.warm()'), false);
 });
 
-test('engine: render() skips every pass on a hidden frame, keeps the preview and reads 0 draws', () => {
+test('engine source pin (not executed: no renderer exists in Node, so render() is never called): a hidden frame returns before every pass, keeps the preview and reads 0 draws', () => {
   const src = source('client/src/render/index.js');
   assert.match(block(src, 'update(dt, frame) {'), /drawWorld = worldGate\.frame\(\);/, 'update() asks the gate once per frame');
   const render = block(src, 'render(dt, frame) {');
