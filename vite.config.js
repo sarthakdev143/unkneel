@@ -13,6 +13,7 @@ import { buildWorldAssets, assetFileName } from './tools/worldAssets.mjs';
 import { WORLD_ASSET_FORMAT, WORLD_ASSET_META } from './client/src/world/worldAsset.js';
 import { assetPreloadScript } from './client/src/world/assetPreload.js';
 import { QUALITY } from './client/src/render/quality.js';
+import { bootPreloadHrefs } from './tools/bootPreloads.mjs';
 
 const SERVER_PORT = Number(process.env.PORT || 3000);
 
@@ -69,11 +70,11 @@ function isMapFile(id) {
 
 /**
  * modulepreload the large chunks boot imports (the entry's own import()s: app.js), and the large chunks
- * those import (three, with render). A chunk only a subsystem imports later (Training's offline
- * authority, game/offline.js) is left to load when it is wanted.
+ * those import (three, with render), plus the world assets' codec (CONTRACT 9.7). A chunk only a
+ * subsystem imports later (Training's offline authority, game/offline.js) is left to load when it is
+ * wanted. The policy itself is tools/bootPreloads.mjs, so it is testable without a build.
  */
 function bootPreloads() {
-  const MIN = 8000;
   return {
     name: 'boot-preloads',
     apply: 'build',
@@ -83,36 +84,10 @@ function bootPreloads() {
         const bundle = ctx.bundle;
         if (!bundle) return undefined;
         const chunks = Object.values(bundle).filter((item) => item.type === 'chunk');
-        const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
-        const dynamic = new Set();
-        for (const chunk of chunks) if (chunk.isEntry) for (const name of chunk.dynamicImports || []) dynamic.add(name);
-        const want = (chunk) => chunk && !chunk.isEntry && (chunk.code?.length || 0) >= MIN;
         /** @type {import('vite').HtmlTagDescriptor[]} */
-        const tags = [];
-        const seen = new Set();
-        // The world assets' codec (CONTRACT 9.7): small, but every match's world waits for it to decode, and
-        // asked for at the environment's init it queued behind the asset downloads (firstmin-2 review: up to
-        // 3.9 s late). Preloaded with the boot chunks.
-        for (const chunk of chunks) {
-          if (!/[\\/]client[\\/]src[\\/]world[\\/]assetCodec\.js$/.test(chunk.facadeModuleId || '')) continue;
-          const href = `/${chunk.fileName}`;
-          if (seen.has(href) || html.includes(`href="${href}"`)) continue;
-          seen.add(href);
-          tags.push({ tag: 'link', injectTo: 'head', attrs: { rel: 'modulepreload', crossorigin: true, href } });
-        }
-        for (const name of dynamic) {
-          const chunk = byName.get(name);
-          if (!want(chunk)) continue;
-          for (const file of [chunk.fileName, ...(chunk.imports || [])]) {
-            const item = byName.get(file);
-            if (!want(item)) continue;
-            const href = `/${file}`;
-            if (seen.has(href) || html.includes(`href="${href}"`) || html.includes(`href='${href}'`)) continue;
-            seen.add(href);
-            tags.push({ tag: 'link', injectTo: 'head', attrs: { rel: 'modulepreload', crossorigin: true, href } });
-          }
-        }
-        return tags;
+        return bootPreloadHrefs(chunks, html).map((href) => ({
+          tag: 'link', injectTo: 'head', attrs: { rel: 'modulepreload', crossorigin: true, href },
+        }));
       },
     },
   };
