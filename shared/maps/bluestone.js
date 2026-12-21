@@ -799,12 +799,12 @@ function lights(b) {
   // Crusher interior: the ground hall and the deck.
   b.light([-5.4, 2.6, -14], { color: TUBE, intensity: 18, range: 10, fixture: 'none' });
   b.light([-5.4, 5.6, -16], { color: TUBE, intensity: 14, range: 10, fixture: 'none' });
-  // The strip's floodlights on the screens, aimed at the spawns.
-  b.light([-44.0, T2 + 1.6, -9.0], { kind: 'spot', color: FLOOD, intensity: 70, range: 18, angle: 1.15, dir: [-0.55, -0.75, 0.35], fixture: 'none' });
-  b.light([-44.0, T2 + 1.6, 9.0], { kind: 'spot', color: FLOOD, intensity: 70, range: 18, angle: 1.15, dir: [-0.55, -0.75, -0.35], fixture: 'none' });
+  // The strip's floodlights on the screens, aimed at the spawns (west of the screen footprint and its clip).
+  b.light([-44.6, T2 + 1.6, -9.0], { kind: 'spot', color: FLOOD, intensity: 70, range: 18, angle: 1.15, dir: [-0.55, -0.75, 0.35], fixture: 'none' });
+  b.light([-44.6, T2 + 1.6, 9.0], { kind: 'spot', color: FLOOD, intensity: 70, range: 18, angle: 1.15, dir: [-0.55, -0.75, -0.35], fixture: 'none' });
   // The floodlights on the bench 1 centre stacks, over the bench; on the rim store, over the haul road.
   b.prop('kit_flood_tower', -1.2, T1 + 3.0, 12.5, 90);
   b.prop('kit_flood_tower', -1.2, T2 + 3.0, -31.5, 90);
-  b.light([-1.2, T1 + 3.0 + 1.6, 12.5], { kind: 'spot', color: FLOOD, intensity: 90, range: 22, angle: 1.1, dir: [-0.7, -0.6, -0.4], fixture: 'none' });
-  b.light([-1.2, T2 + 3.0 + 1.6, -31.5], { kind: 'spot', color: FLOOD, intensity: 70, range: 20, angle: 1.1, dir: [-0.75, -0.6, 0.3], fixture: 'none' });
+  b.light([-3.1, T1 + 3.0 + 1.6, 12.5], { kind: 'spot', color: FLOOD, intensity: 90, range: 22, angle: 1.1, dir: [-0.7, -0.6, -0.4], fixture: 'none' });
+  b.light([-1.2, T2 + 3.0 + 1.6, -29.4], { kind: 'spot', color: FLOOD, intensity: 70, range: 20, angle: 1.1, dir: [-0.75, -0.6, 0.3], fixture: 'none' });
 }
