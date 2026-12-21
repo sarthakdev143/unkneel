@@ -10,9 +10,8 @@
 import { TEAM } from '../../shared/constants.js';
 import { assignCarrier, dropBomb, BOMB_STATE } from '../bomb.js';
 import { assignTeam } from './assignTeam.js';
+import { teamWinner, teamIsEnemy } from './teamMode.js';
 
-/** Reused by getWinner (called every live tick): read it, never keep it. */
-const _winner = { done: false, reason: 'time', draw: false, winnerTeam: TEAM.NONE, winnerId: 0 };
 /** Reused by roundWinner (called every live tick): read it, never keep it. */
 const _round = { team: TEAM.NONE, id: 0, draw: false };
 
@@ -56,10 +55,7 @@ export const demolition = {
 
   assignTeam,
 
-  /** @param {{id:number, team:number}} a @param {{id:number, team:number}} b two PlayerStates */
-  isEnemy(a, b) {
-    return a.id !== b.id && a.team !== b.team;
-  },
+  isEnemy: teamIsEnemy,
 
   spawnList(mapDef, team) {
     return team === TEAM.BRAVO ? mapDef.spawns.bravo : mapDef.spawns.alpha;
@@ -126,24 +122,6 @@ export const demolition = {
     return null;
   },
 
-  /**
-   * The match's end: the rounds to win the match, or the match's own clock. A level score is a
-   * draw.
-   * @param {import('../match.js').Match} match
-   */
-  getWinner(match) {
-    const a = match.teamScores[0];
-    const b = match.teamScores[1];
-    const limit = match.settings.scoreLimit;
-    const byScore = a >= limit || b >= limit;
-    const byTime = match.matchEndsAt > 0 && match.time >= match.matchEndsAt;
-    const done = byScore || byTime;
-    const draw = done && a === b;
-    _winner.done = done;
-    _winner.reason = byScore ? 'score' : 'time';
-    _winner.draw = draw;
-    _winner.winnerTeam = !done || draw ? TEAM.NONE : a > b ? TEAM.ALPHA : TEAM.BRAVO;
-    _winner.winnerId = 0;
-    return _winner;
-  },
+  /** The shared team end rule (teamMode.js): the rounds limit, or the match's clock. */
+  getWinner: teamWinner,
 };

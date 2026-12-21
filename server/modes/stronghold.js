@@ -11,6 +11,7 @@ import { TEAM, PHASE, TICK_MS, HOLD_POINT_MS, HARDPOINT_MS, HARDPOINT_WARN_MS } 
 import { mulberry32 } from '../../shared/math.js';
 import { inSite } from '../bomb.js';
 import { assignTeam } from './assignTeam.js';
+import { teamWinner, teamIsEnemy } from './teamMode.js';
 
 /**
  * The hills a map rotates through: its declared hardpoints, or - on a pad that declares none -
@@ -81,9 +82,6 @@ export function siteInfo(match) {
   };
 }
 
-/** Reused by getWinner (called every live tick): read it, never keep it. */
-const _winner = { done: false, reason: 'time', draw: false, winnerTeam: TEAM.NONE, winnerId: 0 };
-
 /**
  * Every spawn of the map, without the duplicates: the FFA spawns are copies of the team spawns.
  * @param {any} mapDef
@@ -112,10 +110,7 @@ export const stronghold = {
 
   assignTeam,
 
-  /** @param {{id:number, team:number}} a @param {{id:number, team:number}} b two PlayerStates */
-  isEnemy(a, b) {
-    return a.id !== b.id && a.team !== b.team;
-  },
+  isEnemy: teamIsEnemy,
 
   /** Every spawn of the map: both sides spawn anywhere on it, fairly. */
   spawnList(mapDef) {
@@ -185,20 +180,6 @@ export const stronghold = {
     match.scoresDirty = true;
   },
 
-  /** The point limit, or the match's own clock: the side ahead takes it, a level score is a draw. */
-  getWinner(match) {
-    const a = match.teamScores[0];
-    const b = match.teamScores[1];
-    const limit = match.settings.scoreLimit;
-    const byScore = a >= limit || b >= limit;
-    const byTime = match.matchEndsAt > 0 && match.time >= match.matchEndsAt;
-    const done = byScore || byTime;
-    const draw = done && a === b;
-    _winner.done = done;
-    _winner.reason = byScore ? 'score' : 'time';
-    _winner.draw = draw;
-    _winner.winnerTeam = !done || draw ? TEAM.NONE : a > b ? TEAM.ALPHA : TEAM.BRAVO;
-    _winner.winnerId = 0;
-    return _winner;
-  },
+  /** The shared team end rule (teamMode.js): the point limit, or the match's clock. */
+  getWinner: teamWinner,
 };

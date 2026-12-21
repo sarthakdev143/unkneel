@@ -4,9 +4,7 @@
 
 import { TEAM } from '../../shared/constants.js';
 import { assignTeam } from './assignTeam.js';
-
-/** Reused by getWinner (called every live tick): read it, never keep it. */
-const _winner = { done: false, reason: 'time', draw: false, winnerTeam: TEAM.NONE, winnerId: 0 };
+import { teamWinner, teamIsEnemy } from './teamMode.js';
 
 export const classic = {
   id: 'tdm',
@@ -16,10 +14,7 @@ export const classic = {
 
   assignTeam,
 
-  /** @param {{id:number, team:number}} a @param {{id:number, team:number}} b two PlayerStates */
-  isEnemy(a, b) {
-    return a.id !== b.id && a.team !== b.team;
-  },
+  isEnemy: teamIsEnemy,
 
   spawnList(mapDef, team) {
     return team === TEAM.BRAVO ? mapDef.spawns.bravo : mapDef.spawns.alpha;
@@ -38,20 +33,6 @@ export const classic = {
   /** Nothing to recompute: the kills a side scored outlive the players who scored them. */
   onRosterChange() {},
 
-  /** The kill limit, or the match's own clock: the side ahead takes it, a level score is a draw. */
-  getWinner(match) {
-    const a = match.teamScores[0];
-    const b = match.teamScores[1];
-    const limit = match.settings.scoreLimit;
-    const byScore = a >= limit || b >= limit;
-    const byTime = match.matchEndsAt > 0 && match.time >= match.matchEndsAt;
-    const done = byScore || byTime;
-    const draw = done && a === b;
-    _winner.done = done;
-    _winner.reason = byScore ? 'score' : 'time';
-    _winner.draw = draw;
-    _winner.winnerTeam = !done || draw ? TEAM.NONE : a > b ? TEAM.ALPHA : TEAM.BRAVO;
-    _winner.winnerId = 0;
-    return _winner;
-  },
+  /** The shared team end rule (teamMode.js): the kill limit, or the match's clock. */
+  getWinner: teamWinner,
 };
