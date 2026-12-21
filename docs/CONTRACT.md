@@ -3461,14 +3461,16 @@ re-implements it. One tick, in order (`eq` = the equipment def):
 1. `fuse <= 0` on entry (cooked to the end) → `out.exploded`, no movement.
 2. Resting: horizontal velocity × `max(0, 1 − eq.rollFriction·dt)`, `vy = 0`; it stops resting
    when no ground lies within `PROJECTILE_RADIUS + 0.05` m below. Flying: `vy −= eq.gravity·dt`.
-3. Move along the velocity. A `RAY.OBJECT` ray of length `|step| + PROJECTILE_RADIUS` finds the
-   first surface; on a hit the projectile stops one radius short and the velocity is reflected:
-   normal part reversed × `eq.restitution × surface.bounce`, tangential part ×
-   `PROJECTILE_BOUNCE_FRICTION` (0.8). `out.bounced` (+ `speed` before the impact, `surface`
-   index, contact point `x, y, z`) when the speed into the surface exceeds
-   `PROJECTILE_BOUNCE_MIN_SPEED` (1.5 m/s), at most once per 100 ms. Touching a face with
-   `normal.y > 0.7` with less than `PROJECTILE_REST_SPEED` (0.9 m/s) of vertical speed left →
-   resting.
+3. Move along the velocity. A sphere of `PROJECTILE_RADIUS` is swept against the solids not
+   skipped by `RAY.OBJECT` (each expanded by the radius: exact on faces, slightly conservative at
+   corners) over the step's length; it finds the first surface. On a hit the projectile stops at
+   contact and the velocity is reflected: normal part reversed × `eq.restitution × surface.bounce`,
+   tangential part × `PROJECTILE_BOUNCE_FRICTION` (0.8). The remaining tick time is stepped with
+   the reflected velocity (at most 8 sweeps per tick), so one tick can bounce more than once.
+   `out.bounced` (+ `speed` before the impact, `surface` index, surface contact point `x, y, z`)
+   when the speed into the surface exceeds `PROJECTILE_BOUNCE_MIN_SPEED` (1.5 m/s), at most once
+   per 100 ms. Touching a face with `normal.y > 0.7` with less than `PROJECTILE_REST_SPEED`
+   (0.9 m/s) of vertical speed left → resting.
 4. `fuse −= dt`; at ≤ 0 → `out.exploded`, `alive = false`; the explosion centre is the
    projectile's own `x, y, z`.
 5. Below `bounds.min.y − KILL_PLANE_MARGIN` → `out.lost`, `alive = false` (no explosion).

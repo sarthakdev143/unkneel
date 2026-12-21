@@ -69,6 +69,36 @@ test('a frag flies, bounces on the ground, comes to rest and explodes when the f
   assert.ok(Math.abs(p.z - ORIGIN.z) < 0.5, 'stays in its lane');
 });
 
+function stepWorld() {
+  const b = new MapBuilder({ id: 'step', name: 'Step' });
+  b.bounds([-6, -0.5, -6], [6, 8, 6]);
+  b.ground('concrete');
+  b.box([1, 0, -1], [2, 0.04, 1], 'concrete');
+  return createWorld(b.finish({ minTeamSpawns: 0, minFfaSpawns: 0, sealed: false }));
+}
+
+test('a rolling grenade cannot clip a step lower than its radius', () => {
+  const world = stepWorld();
+  const p = launchProjectile(createProjectile(), 1, 1, {
+    kind: 'frag', ox: 0.8, oy: PROJECTILE_RADIUS + 0.005, oz: 0, vx: 10, vy: 0, vz: 0, fuse: 3,
+  });
+  stepProjectile(p, world, DT, createProjectileOut());
+  assert.ok(p.x <= 0.95, `stopped by the 4 cm step before x = 1 (x ${p.x.toFixed(3)})`);
+  assert.ok(p.vx < 0, 'bounced back off the step face');
+});
+
+test('a bounce reflects the velocity and spends the rest of the tick moving', () => {
+  const world = stepWorld();
+  const x0 = 0;
+  const p = launchProjectile(createProjectile(), 1, 1, {
+    kind: 'frag', ox: x0, oy: PROJECTILE_RADIUS + 0.002, oz: 0, vx: 6, vy: -10, vz: 0, fuse: 3,
+  });
+  const out = stepProjectile(p, world, DT, createProjectileOut());
+  assert.ok(out.bounced, 'bounce reported');
+  assert.ok(p.x > x0 + 0.05, `kept moving horizontally after the bounce (dx ${(p.x - x0).toFixed(3)})`);
+  assert.ok(p.y > PROJECTILE_RADIUS + 0.015, `rose with the remaining tick time (y ${p.y.toFixed(3)})`);
+});
+
 test('projectile flight is deterministic and a cooked-out fuse detonates in the hand', async () => {
   const a = await fly('flash', EAST, -0.4);
   const b = await fly('flash', EAST, -0.4);
