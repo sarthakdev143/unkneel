@@ -8199,7 +8199,13 @@ getSoundIds() -> string[]
   stroke stops at 0.3 and its slam lands at 0.7 of `cycleTime` from `LOCAL_CYCLE`, the manual bolt is
   back at 0.27, home at 0.53 and locked at 0.63 (the view's own curves). Opus 48 kbps and MP3 64 kbps,
   mono. A surface's footsteps are six steps of one walk (consecutive where the walk allows), and each player's steps alternate
-  the even and the odd takes (`bank.foot`: the two feet), never the take played last.
+  the even and the odd takes (`bank.foot`: the two feet), never the take played last. **Surface cues are distinct** (CRITIQUE 4.3,
+  `tests/audio-footstep-distinct`): every footstep, landing and impact class the surface table routes to (`FOOTSTEP_CLASSES`,
+  `IMPACT_CLASSES`) has its own recorded files, no file or bytes is shared by two classes, and within each family (steps,
+  landings, impacts) every pair of classes clears a measured signature distance of **0.25**, where
+  `d = sqrt((log2(hzA/hzB)/log2 1.8)^2 + (ΔLUFS/6)^2 + (log2(lenA/lenB)/log2 1.8)^2)` — centroid (`hz`) from `sampleFiles.js`,
+  mean LUFS and decoded length (`lenMs`) from `tools/sfx/measured.json`, scaled by the 1.8× centroid separation pinned for two
+  gun cuts and the 6 dB family band above; today's closest pair is `land:wood`/`land:soft` at 0.29.
 - **Recorded or silent** (`RECORDED_OR_SILENT` in `audio/index.js`; the owner, 2026-11-30: silence beats synth): `ui:xp`, `ui:unlock` and
   `ui:complete` play their recording or nothing, and their recipes never play: `playUi` stays silent for them until a
   recorded file is in `SAMPLE_FILES` and installed (`sampled`; a one-line manifest change), and if its files cannot be had.
