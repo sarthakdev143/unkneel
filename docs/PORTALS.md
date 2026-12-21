@@ -17,7 +17,9 @@ neither SDK script is loaded. The SDK adapters do not replace the game's server 
   download at or below **50 MB** (**20 MB** for mobile-homepage eligibility). For externally
   hosted files, QA evaluates time to gameplay against **20 seconds**. `tests/build-size.test.js`
   pins these caps (the portal budgets test: 1,500 files, 250 MB raw build, 50 MB raw first-load
-  JS+CSS; MB is decimal, the stricter reading). See
+  JS+CSS plus the boot soldier preload; MB is decimal, the stricter reading). It also caps the whole
+  build at the measured total plus 10% (`tests/build-size` total dist; 51,702,131 B measured
+  2026-12-21). See
   [Technical requirements](https://docs.crazygames.com/requirements/technical/).
 - [ ] Meet the **PEGI 12** content bar, provide clear English gameplay and controls, use original
   assets, and avoid cross-promotion and non-CrazyGames ads. Multiplayer chat requires moderation
