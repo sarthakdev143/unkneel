@@ -256,7 +256,8 @@ test('the winner line names the player in every mode without sides (Deathmatch)'
   assert.match(modeBrief('bomb'), /carry the bomb/);
   assert.match(modeBrief('bomb'), /The Scrap you earn buys the kit you carry into the next round/, 'the HUD calls the economy currency Scrap');
   assert.doesNotMatch(modeBrief('bomb'), /credits/i);
-  assert.match(modeBrief('sitehold'), /the site/);
+  assert.match(modeBrief('sitehold'), /hill that rotates/, 'Stronghold rotates hardpoints, rather than holding one place');
+  assert.match(modeBrief('sitehold'), /active hill scores a point a second/);
   assert.match(rulesLine('bomb', 3, 20), /10 minute|20 minute/);
   assert.doesNotMatch(rulesLine('tdm', 50, 10), /rounds/);
 });
