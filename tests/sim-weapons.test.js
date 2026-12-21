@@ -439,7 +439,7 @@ test('auto-reload in a held burst (m1): an automatic reloads on the tick its nex
   }
 });
 
-test('magazine reload: cancel loses nothing, a pull after the insert ends it and fires at once', () => {
+test('magazine reload: cancel loses nothing, a pull after the insert does not skip the rack', () => {
   const def = WEAPONS.kr7;
   // Switch away before the rounds are in: magazine untouched.
   const a = actor('kr7');
@@ -462,14 +462,22 @@ test('magazine reload: cancel loses nothing, a pull after the insert ends it and
   b.step(0, 1);
   assert.ok(b.out.reloadCancel);
   assert.deepEqual([b.state.ammo[0], b.state.reserve[0]], [def.magSize, def.reserve - (def.magSize - 7)]);
-  // Pull the trigger after the insert: reloadEnd and the shot on the same tick.
+  // Pull the trigger after the insert: the reload carries on to its full time, the rack is not skipped.
   const c = actor('kr7');
   c.state.ammo[0] = 7;
   c.step(RELOAD_BTN, 1);
-  c.step(0, ticks(def.reloadAmmoAt) + 3);
+  const start = c.tick;
+  c.step(0, ticks(def.reloadAmmoAt));
+  assert.ok(c.out.reloadInsert && c.state.reloadInserted && c.state.reloadPhase === RELOAD.MAG);
   c.step(FIRE, 1);
-  assert.ok(c.out.reloadEnd && c.out.fired && c.state.reloadPhase === RELOAD.NONE);
-  assert.equal(c.state.ammo[0], def.magSize - 1);
+  assert.ok(!c.out.reloadEnd && !c.out.fired && !c.out.reloadCancel && c.state.reloadPhase === RELOAD.MAG);
+  c.step(0, ticks(def.reloadTime) + 5);
+  assert.deepEqual(c.when('reloadEnd', start), [ticks(def.reloadTime)]);
+  assert.equal(c.count('reloadCancel'), 0);
+  assert.equal(c.count('fired'), 0, 'no shot during the rack');
+  assert.equal(c.state.ammo[0], def.magSize);
+  c.step(FIRE, 1);
+  assert.ok(c.out.fired && c.state.ammo[0] === def.magSize - 1, 'a fresh pull after the reload fires');
   // Pull it before the insert: the reload carries on.
   const d = actor('kr7');
   d.state.ammo[0] = 7;
@@ -486,6 +494,34 @@ test('magazine reload: cancel loses nothing, a pull after the insert ends it and
     e.step(0, 5);
     e.step(button, 1);
     assert.ok(e.out.reloadCancel && e.state.reloadPhase === RELOAD.NONE && e.state.ammo[0] === 7, `button ${button} aborts the reload`);
+  }
+});
+
+test('magazine reload: a trigger press after the insert never skips the bolt/slide rack (CRITIQUE 8.6)', () => {
+  for (const def of WEAPON_LIST.filter((w) => w.reloadType === 'mag' && w.id !== 'hydra')) {
+    for (const empty of [false, true]) {
+      for (const at of [0, 2, 10]) {
+        const a = actor(def.id);
+        a.state.ammo[0] = empty ? 0 : Math.max(1, def.magSize - 3);
+        a.step(empty ? 0 : RELOAD_BTN, 1);
+        const t0 = a.tick;
+        assert.ok(a.out.reloadStart && a.state.reloadPhase === RELOAD.MAG && a.state.reloadEmpty === empty);
+        const A = empty ? def.reloadEmptyAmmoAt : def.reloadAmmoAt;
+        const T = empty ? def.reloadEmptyTime : def.reloadTime;
+        a.step(0, ticks(A) + at);
+        assert.ok(a.state.reloadInserted && a.state.reloadPhase === RELOAD.MAG, `${def.id} empty=${empty}: inserted, still reloading`);
+        a.step(FIRE, 1); // a single one-tick press during the rack
+        assert.ok(!a.out.reloadEnd && !a.out.fired && !a.out.reloadCancel, `${def.id} empty=${empty} at +${at}: the press neither ends the reload nor fires`);
+        assert.equal(a.state.reloadPhase, RELOAD.MAG, `${def.id} empty=${empty}: still reloading`);
+        a.step(0, ticks(T) + 5);
+        assert.deepEqual(a.when('reloadEnd', t0), [ticks(T)], `${def.id} empty=${empty} at +${at}: ends at the full ${T} s`);
+        assert.equal(a.count('reloadCancel'), 0);
+        assert.equal(a.count('fired'), 0, `${def.id} empty=${empty}: no shot before the reload ends`);
+        assert.equal(a.state.ammo[0], def.magSize);
+        a.step(FIRE, 1);
+        assert.ok(a.out.fired, `${def.id} empty=${empty}: a fresh press after the reload fires`);
+      }
+    }
   }
 });
 

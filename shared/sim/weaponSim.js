@@ -201,8 +201,8 @@ function advanceReload(state, def, dt, firePress, out) {
       state.reloadInserted = true;
       out.reloadInsert = true;
     }
-    // Once the rounds are in, a trigger press skips the rest of the animation.
-    if (t >= (state.reloadEmpty ? def.reloadEmptyTime : def.reloadTime) || (firePress && state.reloadInserted)) {
+    // A trigger press never shortens the reload: the post-insert bolt/slide rack runs its full time.
+    if (t >= (state.reloadEmpty ? def.reloadEmptyTime : def.reloadTime)) {
       endReload(state);
       out.reloadEnd = true;
     }
