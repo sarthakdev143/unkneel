@@ -25,12 +25,20 @@ on:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    # 90 matches ci.yml browser legs: the dispatched command is arbitrary (incl. software-WebGL checks)
+    # but should never hold a runner for five hours if it hangs.
+    timeout-minutes: 90
+    # The job only reads the repo, runs a command and uploads artifacts; the token needs nothing more.
+    permissions:
+      contents: read
     env:
       CHROME: /usr/bin/google-chrome
       UNKNEEL_GL: swiftshader
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The dispatched command is arbitrary: keep the token out of .git/config, where it could read it.
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
