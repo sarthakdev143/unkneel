@@ -36,9 +36,17 @@ test('the keys: the loadout key is offered in every mode (only Play of the Match
     const [skipKey, skipLabel, boardKey, boardLabel] = dom.byClass(root, 'hud-kc__keys').children;
     assert.equal(dom.textOf(skipKey), 'Space');
     assert.equal(skipKey.classList.contains('is-off') || skipLabel.classList.contains('is-off'), false, `${mode}: the skip key is offered`);
-    assert.equal(dom.textOf(boardLabel), 'Loadout');
+    assert.equal(dom.textOf(boardLabel), mode === 'bomb' ? 'Buy' : 'Loadout', `${mode}: the kit key says what it opens`);
     assert.equal(!boardKey.classList.contains('is-off') && !boardLabel.classList.contains('is-off'), true, `${mode}: the loadout key is offered`);
   }
+  // Training is offline Demolition: no economy, so its key is the loadout's (6.9).
+  const dom = createFakeDom();
+  globalThis.document = dom.document;
+  const root = util.h('div', 'hud-root');
+  const kc = createKillcam({ root, ctx: { session: { offline: true } } }, { h: util.h, flag: util.flag, textCell: util.textCell, scaleCell: util.scaleCell, pulse: util.pulse, boundKey: util.boundKey });
+  const replay = { ...r(), phase: 'play', shot: 0, shots: 1, progress: 0.2, held: false, scoped: false, hits: 0 };
+  kc.update({ game: { getReplay: () => replay, getMatch: () => ({ mode: 'bomb' }), getViewSubject: () => null } });
+  assert.equal(dom.textOf(dom.byClass(root, 'hud-kc__keys').children[3]), 'Loadout', 'offline Demolition: the key changes the loadout');
 });
 
 test('a direct killcam to match highlight to outcome handoff replaces the previous player and controls', opts, async () => {
