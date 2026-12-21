@@ -3723,7 +3723,13 @@ first time a weapon is used: kills, shots, hits, headshots, damage) with `shots`
      `reloadStart` → `reload` event; `meleeStrike` → `resolveMelee` (same rewind as a shot) →
      `melee` event; `thrown` → `spawnProjectile` → `throw` event (with the launch position,
      velocity and fuse of `out.throwAction`); `fallDamage > 0` → `applyDamage(cause 'fall')`.
-     Feed bot hearing from `fired`, `footstep`, `landed`, `reloadStart`.
+     Feed bot hearing from `fired`, `footstep`, `landed`, `reloadStart`. **Anti-cheat aim scoring**
+     (`server/anticheat.js`, humans only, `LIVE`): spin-slew while firing and snap-to-hit score
+     toward `ANTICHEAT_KICK_SCORE` (100, kick code 4008 via `enforceAntiCheat`), as do sustained
+     statistical outliers per 12-shot window; a smooth aimbot slewing under the snap thresholds at
+     an inhuman rate scores on the sustained-slew strike (12 consecutive steps over 0.65 rad yaw /
+     0.5 rad pitch per tick with a shot fired during the streak, +50; CRITIQUE 11.5) — a hand's
+     flick peaks for a tick or two and settles, so it never builds the streak.
    - Below `bounds.min.y - KILL_PLANE_MARGIN` → killed by `'world'`.
 4. **Projectiles**: `stepProjectile(p, world, DT, out)` (5.8) for each; `out.bounced` → `bounce`
    event; `out.lost` → drop it silently; `out.exploded` → `explode` event at the projectile's

@@ -72,6 +72,36 @@ test('clean windows decay the sustained-stat score back to zero', () => {
   assert.equal(shouldKick(s.ac), false);
 });
 
+test('a smooth aimbot slewing under the snap threshold while firing is kicked for the sustained turn (CRITIQUE 11.5)', () => {
+  const ac = createAntiCheat();
+  let yaw = 0;
+  onAimStep(ac, 0, yaw, 0, false);
+  // 1.3 rad/tick: under SNAP_YAW_RAD (1.4), so the snap path never sees it; fired on most steps.
+  for (let t = 1; t <= 60; t++) {
+    yaw += 1.3;
+    onAimStep(ac, t, yaw, 0, t % 2 === 0);
+    if (t % 2 === 0) onShotOutcome(ac, t, true, false, 0, t / 2, t / 2, 0);
+  }
+  assert.equal(shouldKick(ac), true, 'sustained inhuman slew while firing reaches the kick score');
+  assert.equal(ac.reason, 'aimbot-slew');
+});
+
+test('honest flicks and tracking never build a slew strike', () => {
+  const ac = createAntiCheat();
+  let yaw = 0;
+  onAimStep(ac, 0, yaw, 0, false);
+  let t = 0;
+  // Repeated sharp flicks (peak 1.3 rad for a tick or two), always settling between: no streak.
+  for (let f = 0; f < 8; f++) {
+    for (let k = 0; k < 2; k++) { yaw += 1.3; onAimStep(ac, ++t, yaw, 0, true); }
+    for (let k = 0; k < 6; k++) { yaw += 0.05; onAimStep(ac, ++t, yaw, 0, false); }
+  }
+  // Steady tracking at a brisk 0.3 rad/tick while firing.
+  for (let k = 0; k < 120; k++) { yaw += 0.3; onAimStep(ac, ++t, yaw, 0, true); }
+  assert.equal(ac.score, 0, 'no sustained inhuman slew, no score');
+  assert.equal(shouldKick(ac), false);
+});
+
 test('repeated spinbot firing or inhuman snap-to-hit triggers anti-cheat kick', () => {
   const spin = createAntiCheat();
   for (let t = 1; t <= 6; t++) {

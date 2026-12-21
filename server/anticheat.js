@@ -7,6 +7,13 @@ const ANTICHEAT_KICK_SCORE = 100;
 const SPIN_YAW_RAD = 2.6;
 const SNAP_YAW_RAD = 1.4;
 const SNAP_PITCH_RAD = 1.1;
+// A smooth aimbot slews under the snap thresholds (CRITIQUE 11.5: 1.3 rad/tick passes untouched).
+// No hand sustains 0.65 rad/tick (~37 rad/s) for twelve consecutive steps, flicks peak for a tick or
+// two and settle; a firing streak at that rate is machine aim, scored like a snap-hit.
+const SLEW_YAW_RAD = 0.65;
+const SLEW_PITCH_RAD = 0.5;
+const SLEW_STRIKE_STEPS = 12;
+const SLEW_SCORE = 50;
 const SCORE_DECAY_PER_TICK = 0.05;
 // Statistical suspicion is judged per window of shots, not on one cumulative sample:
 // honest fixtures sit at 34% hits / 33% headshot kills at best (the post-match rows),
@@ -28,6 +35,10 @@ export function createAntiCheat() {
     lastSnapTick: -1e9,
     spinStrikes: 0,
     snapHits: 0,
+    /** Consecutive inhuman-slew steps, and whether any of them fired (11.5). */
+    slewStreak: 0,
+    slewFired: false,
+    lastAimTick: -1e9,
     /** The cumulative tallies at the start of the current stat window. */
     window: { kills: 0, shots: 0, shotsHit: 0, headshots: 0 },
     hotStreak: 0,
@@ -59,6 +70,24 @@ export function onAimStep(ac, tick, yaw, pitch, firing) {
     if (dyaw > SNAP_YAW_RAD || dpitch > SNAP_PITCH_RAD) {
       ac.lastSnapTick = tick;
     }
+    if (tick - ac.lastAimTick > 2) {
+      ac.slewStreak = 0;
+      ac.slewFired = false;
+    }
+    if (dyaw > SLEW_YAW_RAD || dpitch > SLEW_PITCH_RAD) {
+      ac.slewStreak += 1;
+      if (firing) ac.slewFired = true;
+      if (ac.slewFired && ac.slewStreak >= SLEW_STRIKE_STEPS) {
+        ac.score += SLEW_SCORE;
+        ac.reason = 'aimbot-slew';
+        ac.slewStreak = 0;
+        ac.slewFired = false;
+      }
+    } else {
+      ac.slewStreak = 0;
+      ac.slewFired = false;
+    }
+    ac.lastAimTick = tick;
     if (ac.score > ac.statScore && !firing) {
       ac.score = Math.max(ac.statScore, ac.score - SCORE_DECAY_PER_TICK);
     }
