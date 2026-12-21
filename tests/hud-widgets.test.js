@@ -1445,6 +1445,24 @@ test('the spawn swap prompt follows the binding and the device; a steady window 
   h.ok();
 });
 
+test('the spawn swap prompt shows no key cap to a gamepad (CRITIQUE 10.9)', opts, () => {
+  const h = harness();
+  let device = 'kbm';
+  h.ctx.input.getDevice = () => device;
+  h.game.swap = 5000;
+  h.frames(1);
+  const line = h.el('hud-weapon__swap');
+  assert.equal(h.dom.textOf(line), 'L Change loadout 5', 'the keyboard gets its key cap');
+  // The device is read when the window appears: close it, switch to a pad, open it again.
+  h.game.swap = 0;
+  h.frames(1);
+  device = 'gamepad';
+  h.game.swap = 5000;
+  h.frames(1);
+  assert.equal(h.dom.textOf(line), 'Change loadout from the pause menu 5', 'a pad has no L key: the pause-menu words, no cap');
+  h.ok();
+});
+
 test('L opens the board for the living only in the spawn swap window of the live round', opts, () => {
   const h = harness();
   const panels = () => h.emitted.filter(([name]) => name === EV.UI_OPEN_PANEL).length;

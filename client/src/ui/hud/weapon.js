@@ -142,8 +142,9 @@ export function createWeapon(hud) {
       if (!show) return;
       const swapLeft = S.phase === PHASE.LIVE ? S.game?.getSpawnSwap?.() || 0 : 0;
       if (setSwapOn(swapLeft > 0)) {
-        // Read when it appears (bindings, the device), not every frame. A finger has no L key.
-        const key = S.device === 'touch' ? '' : keyOf('loadout', 'L');
+        // Read when it appears (bindings, the device), not every frame. A finger or a pad has no
+        // L key: only the keyboard's gets the key cap, the rest read the pause-menu words (CRITIQUE 10.9).
+        const key = S.device === 'kbm' ? keyOf('loadout', 'L') : '';
         setSwapKey(key);
         // The economy (6.9): the window is a quick buy - the kit is bought, not chosen. The rule is
         // the shared one, and it knows an offline session: Training has no economy, its kit is the
