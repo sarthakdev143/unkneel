@@ -2,8 +2,8 @@
    Nothing here writes a raw size: every figure comes from the type tokens. */
 
 .sh-modal--buy .sh-dialog {
-  background: rgba(14, 15, 18, 0.8);
-  backdrop-filter: blur(8px);
+  /* No backdrop-filter over the live match (CRITIQUE 17.5): the panel darkens instead of blurring. */
+  background: rgba(14, 15, 18, 0.88);
 }
 .sh-modal--buy .sh-dialog__body {
   display: flex;

@@ -22,7 +22,7 @@ function glassRules(css) {
 }
 
 test('no glass: the panel sheets and the form controls never blur what is behind them', () => {
-  for (const path of ['styles/controls.css', 'shell/shell.css', 'shell/panels.css', 'shell/loadout.css', 'shell/profile.css']) {
+  for (const path of ['styles/controls.css', 'shell/shell.css', 'shell/panels.css', 'shell/loadout.css', 'shell/profile.css', 'shell/buy.css']) {
     assert.deepEqual(glassRules(sheet(path)), [], path);
   }
 });
