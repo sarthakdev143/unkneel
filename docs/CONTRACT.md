@@ -8053,13 +8053,16 @@ getSoundIds() -> string[]
   `ctx.world?.isCovered(listener)`.
 - **Occlusion is graded by what stands in the way** (`OCCLUSION_TIERS` and `occlusionTier`,
   `mix.js`; `world.firstSolid`, `player.js`). A positional cue asks the world **once** (the
-  listener's eye to the source, `RAY.BULLET`): nothing within 3 m is open without a query, and a
+  listener's eye to the source, `RAY.BULLET`): every cue gets that one query, however close (no
+  distance bypass: a wall 2 m away still occludes), and a
   world without `firstSolid` falls back to `lineOfSight`, treating anything in the way as heavy. The
   solid's surface and thickness pick the tier — 0 open `{gain 1, hz 22000}`, 1 a thin (under 0.5 m)
   light solid `{gain 0.75, hz 5500}` (impact glass / soft / wood / plaster / metal), 2 any blocked
   solid or an unknown surface or thickness `{gain 0.5, hz 1700}` — and `gain` scales the level while
   `hz` caps the cue's low-pass. A tier rides the cue queue (tested once, when the cue is queued) so a
-  delayed distant report or blast layer sounds the same as its near layer. The heavy tier **is** the
+  delayed distant report or blast layer sounds the same as its near layer. Scene loop emitters (a
+  prop's generator, AC or fire) take the same tier: its `gain` scales the loop and its `hz` caps the
+  loop's low-pass filter. The heavy tier **is** the
   wall `tools/sfx/build.mjs` measures recorded steps through (`OCCLUSION_GAIN` / `OCCLUSION_HZ`), so
   the recorded-step `chainBlocked` measurement below keeps meaning exactly what it measured.
 - Listener = `ctx.engine.camera` every frame. The context is created suspended and resumed on
