@@ -214,7 +214,7 @@ export function createLightPool(scene, viewScene) {
     // intensity 0): it stays above the lite threshold, so the weapon in hand
     // gets its full finish. It covers a large part of the screen, but only
     // one object's worth of draw calls. With `viewLite` it keeps the preset's
-    // counts instead (low: 1 static + 1 dynamic mirror, the lite path).
+    // counts instead (low: 2 static + 1 dynamic mirror, still the lite path).
     dynamics.forEach((dyn, i) => shown.set(dyn.mirror, !viewLite || i < d));
     viewStatics.forEach((light, i) => shown.set(light, !viewLite || i < s));
     return shown;

@@ -48,7 +48,11 @@ test('QUALITY is the table of CONTRACT 9.4', () => {
   // Graphics audit (low filmic floor): low now carries grain (hash only, no CA taps — see the post test
   // below) and anisotropy 4; both are cheap on the HD 4000 class low targets and lift its flat floor.
   // Low keeps the two-mip bloom pyramid at the same threshold and strength as other presets.
-  assert.deepEqual(QUALITY.low, { pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.4, decalMax: 64, staticLights: 1, dynamicLights: 1, aoBakeSamples: 8 });
+  // Low's two static lamps (CRITIQUE 3.20): the most practical lights the lite path allows
+  // (2 static + 1 dynamic = 3 spots < 4), so an interior within lamp range shows pools of
+  // light instead of one near lamp and flat ambient beyond it.
+  assert.deepEqual(QUALITY.low, { pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.4, decalMax: 64, staticLights: 2, dynamicLights: 1, aoBakeSamples: 8 });
+  assert.ok(QUALITY.low.staticLights + QUALITY.low.dynamicLights < 4, 'low stays on the lite shader path (NUM_SPOT_LIGHTS < 4)');
   assert.equal(DETAIL.low.bloomMips, 2, 'low: bloom-lite is a 2-mip pyramid, no more');
   // Medium anisotropy 4 -> 8 (wave21 stills: ground repeat/mush at grazing on drydock; medium is
   // already off the lite path, so its cost is filter taps at grazing angles only, as on high).

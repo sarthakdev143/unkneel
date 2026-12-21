@@ -191,6 +191,17 @@ The enemy reads the same: the enemy highlight (an emissive edge glow with a litt
 (15% darker there), which is scenery. So no rim or second lamp was added back. (Screenshots:
 `railyard-low-lamp2-enemy*.png` in the report's before/after folders.)
 
+## Addendum: the second lamp came back (CRITIQUE 3.20, 2026-12-21)
+
+The review above kept low at one static lamp because of the 0.7-1.1 ms it costs. The critique that
+followed still called the baseline "flat ambient boxes": indoors, only the nearest fitting lit and
+the rest dark fixtures. Low now carries **2 static + 1 dynamic = 3 spot lights** — the most the
+lite path allows (`NUM_SPOT_LIGHTS < 4`, `render/shaderPatches.js`), so no shader leaves its path
+and the shadow stays one tap. The cost is the measured second-lamp row above (0.7 ms drydock /
+1.1 railyard); the scale governor takes it back by holding the pixel ratio a touch lower. Not
+re-measured on the HD 4000 here: the numbers to trust are the row above and `tools/bench-gpu.mjs`
+on the owner's laptop. Baking the lamps (below) is still the way to make them free.
+
 ## Auto quality: deferred
 
 This branch keeps `main`'s scale governor and its preset step unchanged. A rework was built and

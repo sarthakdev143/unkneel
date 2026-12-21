@@ -8,15 +8,17 @@ const preset = (p) => Object.freeze(p);
 
 /** @type {Readonly<Record<'low'|'medium'|'high'|'ultra', Readonly<QualityParams>>>} */
 export const QUALITY = Object.freeze({
-  // low keeps one static + one dynamic light in the world (each lamp in range cost 0.5-1.1 ms of an
-  // HD 4000 frame at 1366x768, docs/PERF-GPU.md): 3 spot lights or
+  // low keeps two static + one dynamic light in the world — the most the lite path allows (3 spot
+  // lights; each lamp in range cost 0.5-1.1 ms of an HD 4000 frame at 1366x768, docs/PERF-GPU.md,
+  // and the governor absorbs the second lamp by render scale). One lamp left interiors past the
+  // nearest fitting flat (CRITIQUE 3.20):
   // fewer switch every world shader to its lite path (shaderPatches.js, materials/shader.js).
   // Graphics audit (low filmic floor): grain joins low (the hash only — DETAIL.low.ca leaves the two
   // chromatic-aberration taps out, so the single low pass gains two hash evaluations and no taps) and
   // anisotropy rises 2 -> 4, the cheap floor that stops grazing ground going to mush on the HD 4000.
   // Low keeps two levels of bloom at the house threshold 1.25 / strength 0.3. Skip the largest
   // target (bloomStart 1) so the pyramid shades a quarter as many pixels as a half-size start.
-  low: preset({ pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.4, decalMax: 64, staticLights: 1, dynamicLights: 1, aoBakeSamples: 8 }),
+  low: preset({ pixelRatioMax: 1.0, shadowMapSize: 1024, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 4, particleScale: 0.4, decalMax: 64, staticLights: 2, dynamicLights: 1, aoBakeSamples: 8 }),
   // Medium anisotropy 4 -> 8 (wave21 stills: grazing ground on drydock went to mush/repeat);
   // medium is off the lite path, and anisotropy costs filter taps at grazing angles only.
   medium: preset({ pixelRatioMax: 1.25, shadowMapSize: 2048, ao: false, bloom: true, aa: 'fxaa', grain: true, textureSize: 512, anisotropy: 8, particleScale: 0.7, decalMax: 128, staticLights: 4, dynamicLights: 2, aoBakeSamples: 12 }),

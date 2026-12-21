@@ -6748,7 +6748,7 @@ software renderers and unknown GPUs → `low`, integrated → `medium`, else `hi
 | `anisotropy` | 4 | 8 | 8 | 16 |
 | `particleScale` | 0.4 | 0.7 | 1.0 | 1.3 |
 | `decalMax` | 64 | 128 | 256 | 512 |
-| `staticLights` | 1 | 4 | 6 | 6 |
+| `staticLights` | 2 | 4 | 6 | 6 |
 | `dynamicLights` | 1 | 2 | 3 | 3 |
 | `aoBakeSamples` | 8 | 12 | 16 | 24 |
 
@@ -6776,10 +6776,12 @@ sun's colour in scene light, on bright pixels only (smoothstep 0.3 to 0.95 of th
 body in front of the sun stays dark). The world holds 1 sun + a pool of 6 static + 3
 dynamic spot lights; the light count changes only with the preset (`lights.setLimits` hides the
 slots above `staticLights` + `dynamicLights`, unused visible ones sit at intensity 0), so shaders
-never recompile mid-match. Low has 1 static + 1 dynamic = 2 spot lights, under the lite-path
-threshold of 4 (`render/shaderPatches.js`: one shadow tap, and the finishes' lite path). The
+never recompile mid-match. Low has 2 static + 1 dynamic = 3 spot lights, the most under the lite-path
+threshold of 4 (`render/shaderPatches.js`: one shadow tap, and the finishes' lite path) — the second
+practical lamp keeps interiors read (CRITIQUE 3.20) at the measured cost of about 0.7-1.1 ms on the
+HD 4000, which the governor takes back in render scale. The
 first-person scene keeps its 5 mirrors on every preset but `low`, where it keeps only the
-preset's counts (1 static mirror, 1 dynamic), so it
+preset's counts (2 static mirrors, 1 dynamic), so it
 takes the lite path too. On `low` the engine also draws opaque objects nearest first
 (`renderer.setOpaqueSort`: render order, then distance, before material), so the depth test
 rejects hidden pixels before they are shaded; the environment draws the opaque backdrop at render
