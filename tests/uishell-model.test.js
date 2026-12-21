@@ -13,6 +13,7 @@ import {
   kdRatio,
   rulesLine,
   modeBrief,
+  modeTagline,
   modeName,
   outcomeOf,
   reasonLabel,
@@ -258,6 +259,10 @@ test('the winner line names the player in every mode without sides (Deathmatch)'
   assert.doesNotMatch(modeBrief('bomb'), /credits/i);
   assert.match(modeBrief('sitehold'), /hill that rotates/, 'Stronghold rotates hardpoints, rather than holding one place');
   assert.match(modeBrief('sitehold'), /active hill scores a point a second/);
+  assert.equal(modeTagline('zombies'), 'One to four survivors. Waves scale to the party; solo is the hardest, with one free rise a wave.');
+  assert.equal(modeBrief('zombies'), 'One to four survivors, no bots, one sealed cemetery, and whatever rises out of the ground. Each wave scales to the party; spend your Scrap at the vending machines on guns and perks. Solo is the hardest version: the full wave falls on one survivor, who gets one free rise each wave.');
+  assert.doesNotMatch(modeTagline('zombies'), /do not stop moving/i, 'Graveyard copy states the rules, not a movement slogan');
+  assert.doesNotMatch(modeBrief('zombies'), /do not stop moving/i, 'Graveyard copy states the rules, not a movement slogan');
   assert.match(rulesLine('bomb', 3, 20), /10 minute|20 minute/);
   assert.doesNotMatch(rulesLine('tdm', 50, 10), /rounds/);
 });
