@@ -778,7 +778,7 @@ function room(mode = 'tdm') {
     settings: { mapId: 'drydock', mode, scoreLimit: mode === 'ffa' ? 25 : 50, timeLimit: 10, botCount: 1, botDifficulty: 'regular', isPublic: false },
     players: [
       { id: 1, name: 'Vik', team: TEAM.ALPHA, isBot: false, isHost: true, ping: 24, loaded: true, ready: false, level: 14, title: 'Marksman', card: 'card_dusk', supporter: false, loadout: DEFAULT_LOADOUT },
-      { id: 2, name: 'Rook', team: TEAM.BRAVO, isBot: false, isHost: false, ping: 112, loaded: true, ready: true, level: 37, title: 'Warden', card: 'card_aurora', supporter: true, loadout: DEFAULT_LOADOUT },
+      { id: 2, name: 'Rook', team: TEAM.BRAVO, isBot: false, isHost: false, ping: 112, loaded: true, ready: true, level: 37, title: 'Sentinel', card: 'card_aurora', supporter: true, loadout: DEFAULT_LOADOUT },
       { id: 3, name: 'Marlow', team: TEAM.ALPHA, isBot: true, isHost: false, ping: 0, loaded: true, ready: false, level: 0, title: '', card: 'card_basic', supporter: false, loadout: botLoadout(3) },
     ].map((p) => (mode === 'tdm' || mode === 'bomb' ? p : { ...p, team: TEAM.NONE })),
   };

@@ -63,6 +63,9 @@ test('unlocks: ids unique, every kind present, levels 1..100, every level 2..10 
   ]);
   assert.deepEqual(UNLOCKS.filter((u) => u.kind === 'slot').map((u) => [u.id, u.level]), [['slot_2', 5], ['slot_3', 15]]);
   assert.equal(UNLOCK_BY_ID.t_centurion.level, 100);
+  // Id stable for saved profiles; the label must not collide with the Warden-H weapon (CRITIQUE 19.13).
+  assert.deepEqual([UNLOCK_BY_ID.t_warden.level, UNLOCK_BY_ID.t_warden.name], [35, 'Sentinel']);
+  assert.ok(!/warden/i.test(UNLOCK_BY_ID.t_warden.name), 'the title does not share the battle rifle\'s name');
   assert.equal(UNLOCK_BY_ID.card_gold.name, 'Gold Leaf');
   assert.equal(CAMO_TINTS.stock, null);
   assert.deepEqual(Object.keys(CAMO_TINTS), UNLOCKS.filter((u) => u.kind === 'camo').map((u) => u.id));
