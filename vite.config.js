@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { musicManifest } from './tools/music.mjs';
 import { fillTokens } from './shared/siteTokens.js';
@@ -121,15 +121,15 @@ function bootPreloads() {
 /**
  * The licences of what the game bundles (client/src/ui/shell/licenses.js): each text copied from
  * beside its source to licenses/<file>, and licenses/index.html linking them (Settings, About). The
- * dev server serves the same files.
+ * dev server serves the same files. A build fails if any linked licence is missing from disk.
  */
-function licencePages() {
+export function licencePages(root = import.meta.dirname) {
   const pages = () => {
     /** @type {Map<string, {type: string, body: () => string}>} */
     const out = new Map([['index.html', { type: 'text/html; charset=utf-8', body: () => licencePage(GAME_NAME) }]]);
     // A text already in client/public/licenses/ is served and copied by Vite itself (any other, the
     // recorded sounds' list in client/public/audio/ among them, is copied here under its own name).
-    for (const l of LICENSES) if (!l.source.startsWith('client/public/licenses/')) out.set(l.file, { type: 'text/plain; charset=utf-8', body: () => readFileSync(resolve(import.meta.dirname, l.source), 'utf8') });
+    for (const l of LICENSES) if (!l.source.startsWith('client/public/licenses/')) out.set(l.file, { type: 'text/plain; charset=utf-8', body: () => readFileSync(resolve(root, l.source), 'utf8') });
     return out;
   };
   return {
@@ -145,6 +145,9 @@ function licencePages() {
       });
     },
     generateBundle() {
+      // Every linked licence must exist on disk, the public-dir ones Vite copies itself included.
+      const missing = LICENSES.filter((l) => !existsSync(resolve(root, l.source)));
+      if (missing.length) throw new Error(`licence-pages: missing licence file(s): ${missing.map((l) => `${l.source} (${l.file})`).join(', ')}`);
       for (const [file, page] of pages()) this.emitFile({ type: 'asset', fileName: `licenses/${file}`, source: page.body() });
     },
   };
