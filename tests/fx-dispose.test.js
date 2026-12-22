@@ -47,3 +47,19 @@ test('a dispose while the zombiesFx chunk is in flight leaves fx unwired and add
   assert.deepEqual(errors, []);
   fx.dispose();
 });
+
+test('a dispose after the zombiesFx chunk is loaded releases its subscriptions, and a second dispose is safe', async () => {
+  await import('../client/src/fx/zombiesFx.js');
+  const { ctx, errors, setFx } = fxCtx();
+  const fx = createFx();
+  setFx(fx);
+  const watched = [EV.ZOMBIE_CUE, EV.MATCH_END, EV.MATCH_INCOMING, EV.EXPLOSION];
+  const before = Object.fromEntries(watched.map((name) => [name, ctx.events.listenerCount(name)]));
+  fx.init(ctx);
+  assert.equal(await fx.whenReady(), true, 'fx becomes ready');
+  for (const name of watched) assert.equal(ctx.events.listenerCount(name), before[name] + 1, `${name} subscribed`);
+  fx.dispose();
+  for (const name of watched) assert.equal(ctx.events.listenerCount(name), before[name], `${name} released on dispose`);
+  assert.doesNotThrow(() => fx.dispose(), 'second dispose is safe');
+  assert.deepEqual(errors, []);
+});
