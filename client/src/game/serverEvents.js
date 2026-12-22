@@ -51,7 +51,7 @@ export function findNearMiss(shot, cx, cy, cz, out) {
 }
 
 /** @param {any} g shared game state */
-export function createServerEvents(g) {
+export function createServerEvents(g, loadKillcam = () => import('./killcam.js')) {
   const ctx = g.ctx;
   const shot = createShotEvent();
   const flash = { intensity: 0, duration: 0 };
@@ -68,10 +68,13 @@ export function createServerEvents(g) {
   // The killcam (7.5): its chunk with the first online match; it records from then on.
   let disposed = false;
   const offMatchIncoming = g.events.on(EV.MATCH_INCOMING, () => {
-    if (!g.offline && !g.killcamLoad) g.killcamLoad = import('./killcam.js').then((m) => {
+    if (!g.offline && !g.killcamLoad) g.killcamLoad = loadKillcam().then((m) => {
       if (disposed) return undefined;
       return (g.killcam = m.createKillcam(g));
-    }, (err) => ctx.debug?.reportError('game.killcam', err));
+    }, (err) => {
+      // A refused chunk after dispose says nothing: the page that asked is gone (CRITIQUE 24.3).
+      if (!disposed) ctx.debug?.reportError('game.killcam', err);
+    });
   });
   /** The live ammo boxes on the match, kept current the same way. */
   const ammoList = () => {
