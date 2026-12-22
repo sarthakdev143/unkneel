@@ -76,6 +76,37 @@ test('the self wire table of 4.5 matches PLAYER_STATE_FIELDS', () => {
   assert.ok(part.includes(`Total wire length: ${PLAYER_STATE_WIRE_LENGTH} elements.`));
 });
 
+// shortcut: pins the 4.5 snapshot flags byte only; the 19-element JSON snapshot array's
+// element order (CRITIQUE 2.3's other half) is still prose with no check — upgrade here if it drifts.
+test('the snapshot flags byte of 4.5 documents every SNAP_ bit of shared/protocol.js', () => {
+  const part = section('### 4.5 Hot message layouts', '### 4.6');
+  const line = part.split('\n').find((l) => /^u8\s+flags\b/.test(l));
+  assert.ok(line, 'the u8 flags line exists');
+  const documented = new Set(
+    line.replace(/^u8\s+flags\s+/, '').split(' · ').map((seg) => {
+      const m = /^(\d+) [a-z]/.exec(seg.trim());
+      assert.ok(m, `each documented bit reads "<bit> <meaning>": ${seg.trim()}`);
+      return Number(m[1]);
+    }),
+  );
+  const proto = read('shared/protocol.js');
+  const named = new Map();
+  for (const m of proto.matchAll(/^const (SNAP_[A-Z_]+) = (\d+);$/gm)) named.set(m[1], Number(m[2]));
+  assert.ok(named.size >= 6, 'the SNAP_ bits exist');
+  // Every documented bit is a constant, and every constant is documented.
+  assert.deepEqual([...documented].sort((a, b) => a - b), [...named.values()].sort((a, b) => a - b), 'flags line bits == SNAP_ constants');
+  // The reader's known-mask covers exactly those bits (a new bit neither side knows is silent).
+  const mask = /^const SNAP_KNOWN_MASK = (.+);$/m.exec(proto)?.[1];
+  assert.ok(mask, 'SNAP_KNOWN_MASK exists');
+  const masked = new Set(
+    mask.split('|').map((t) => {
+      const term = t.trim();
+      return /^\d+$/.test(term) ? Number(term) : (named.get(term) ?? assert.fail(`unknown mask term ${term}`));
+    }),
+  );
+  assert.deepEqual([...masked].sort((a, b) => a - b), [...documented].sort((a, b) => a - b), 'SNAP_KNOWN_MASK == documented bits');
+});
+
 test('the design tokens of 10.2 are exactly shared/ui/tokens.css', () => {
   const part = section('### 10.2 Design tokens', '### 10.3');
   const m = part.match(/```css\n([\s\S]*?)\n```/);
