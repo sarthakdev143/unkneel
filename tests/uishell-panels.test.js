@@ -53,15 +53,25 @@ test('panelBackdrop: the pause, Settings and Controls stand on the match itself 
   // post-match and disconnected screens) is covered behaviourally in tests/uishell-wiring.test.js.
 });
 
-test('the post-match plates: victory, defeat, and the victory plate (greyed in CSS) for a draw, within the key-art budget', () => {
+test('the post-match plates: victory, defeat, and a distinct neutral squad plate for a draw, within the key-art budget', () => {
   assert.deepEqual(Object.keys(OUTCOME_PLATES).sort(), ['defeat', 'draw', 'victory']);
   assert.equal(OUTCOME_PLATES.victory, 'art/victory.webp');
   assert.equal(OUTCOME_PLATES.defeat, 'art/defeat.webp');
-  assert.equal(OUTCOME_PLATES.draw, OUTCOME_PLATES.victory);
+  assert.equal(OUTCOME_PLATES.draw, 'art/lobby.webp', 'a draw stands on the neutral squad plate, not the victory plate');
+  assert.equal(new Set(Object.values(OUTCOME_PLATES)).size, 3, 'every outcome has its own plate');
   for (const url of new Set(Object.values(OUTCOME_PLATES))) {
     const size = statSync(new URL(`../client/public/${url}`, import.meta.url)).size;
     assert.ok(size > 0 && size <= KEY_ART_MAX_BYTES, `${url}: ${size} bytes`);
   }
+});
+
+test('a draw is not filtered like the victory plate and keeps its own compact layout span and anchor', () => {
+  const css = sheet('shell/postmatch.css');
+  assert.doesNotMatch(css, /data-outcome='draw'[^{}]*\{[^}]*filter\s*:/, 'no greyed victory plate for a draw');
+  const draw = /\.sh-post\[data-outcome='draw'\]\s*\{([^}]*)\}/.exec(css)?.[1] || '';
+  assert.match(draw, /--sh-post-span:\s*0\.21\b/, 'the neutral plate heads span 0.21 of its height in a compact window');
+  assert.match(draw, /--sh-post-x:\s*0\.7\b/, 'the neutral plate centers its squad over the buttons column');
+  assert.match(css, /--sh-post-head:\s*0\.26\b/, 'the default head line stays 0.26 for victory and the draw');
 });
 
 test('the plates the pages paint are in client/public and within the key-art budget', () => {
