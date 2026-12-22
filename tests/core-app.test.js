@@ -321,6 +321,62 @@ test('a failed subsystem whose dispose also throws is still dropped and boot sti
   app.dispose();
 });
 
+test('a subsystem that fails at boot is named once in a player-facing toast; a healthy boot says nothing (CONTRACT 7.3)', async () => {
+  const bootWith = async (subsystems, setup) => {
+    const env = fakeEnv();
+    if (setup) setup(env);
+    const toasts = [];
+    const app = createApp({
+      env,
+      subsystems,
+      createWorld: () => ({}),
+      maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [] },
+    });
+    app.ctx.events.on(EV.TOAST, (p) => toasts.push(p));
+    await app.boot();
+    return { app, env, toasts };
+  };
+  const ok = (key) => ({ key, factory: 'make', load: async () => ({ make: () => ({ init() {} }) }) });
+
+  const failed = await bootWith([
+    ok('engine'),
+    { key: 'audio', factory: 'make', load: async () => { throw new Error('audio chunk 404'); } },
+    { key: 'hud', factory: 'make', load: async () => ({ make: () => ({ init() { throw new Error('hud broke'); } }) }) },
+    ok('shell'),
+  ]);
+  assert.equal(failed.app.ctx.audio, null);
+  assert.equal(failed.app.ctx.hud, null);
+  assert.equal(failed.toasts.length, 1, `one notice for the boot: ${JSON.stringify(failed.toasts)}`);
+  assert.equal(failed.toasts[0].kind, 'warn');
+  assert.match(failed.toasts[0].text, /Sound/);
+  assert.match(failed.toasts[0].text, /The HUD/);
+  assert.match(failed.toasts[0].text, /reload/i);
+  assert.equal(failed.app.getState(), 'menu', 'the boot still finishes');
+  failed.app.dispose();
+
+  const healthy = await bootWith([ok('engine'), ok('audio'), ok('shell')]);
+  assert.deepEqual(healthy.toasts, [], 'a healthy boot says nothing');
+  healthy.app.dispose();
+
+  // An unlabelled (dev-only) subsystem failing is reported, never named to the player.
+  const dev = await bootWith([ok('engine'), { key: 'devOnly', factory: 'make', load: async () => { throw new Error('nope'); } }, ok('shell')]);
+  assert.equal(dev.app.ctx.devOnly, null);
+  assert.deepEqual(dev.toasts, [], 'dev-only failures stay out of the player’s way');
+  dev.app.dispose();
+
+  // Without the shell there is no toast host: the boot splash's own failure screen takes the word.
+  let failCalls = 0;
+  let landCalls = 0;
+  const shellless = await bootWith(
+    [ok('engine'), { key: 'shell', factory: 'make', load: async () => { throw new Error('shell chunk 404'); } }],
+    (env) => { env.window.__bootFail = () => failCalls++; env.window.__bootLand = () => landCalls++; },
+  );
+  assert.equal(failCalls, 1, "the splash says Couldn't load with Retry");
+  assert.equal(landCalls, 0, 'it never lands over a missing shell');
+  assert.equal(shellless.app.getState(), 'menu');
+  shellless.app.dispose();
+});
+
 test('room join and leave move between menu and lobby and keep the address bar in step', async () => {
   const h = await harness({ search: '?room=K7M2P' });
   assert.equal(h.ctx.params.room, 'K7M2P');

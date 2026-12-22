@@ -148,6 +148,21 @@ const STEP_LABELS = Object.freeze({
   'hud.update': 'The HUD',
   'shell.update': 'The menus',
 });
+/** What a subsystem that failed at boot is called in its one notice (CONTRACT 7.3); unlabelled subsystems are dev-only. */
+const SUBSYSTEM_LABELS = Object.freeze({
+  net: 'Multiplayer',
+  engine: 'Graphics',
+  materials: 'Textures',
+  weaponModels: 'Weapons',
+  environment: 'The world',
+  characters: 'Other players',
+  viewmodel: 'The weapon view',
+  fx: 'Effects',
+  audio: 'Sound',
+  game: 'Gameplay',
+  hud: 'The HUD',
+  shell: 'The menus',
+});
 const MATCH_STATES = new Set(['loading', 'preround', 'live', 'postmatch']);
 
 /** Resolve in a fresh task: a MessageChannel message, unclamped (setTimeout without one). */
@@ -1091,6 +1106,12 @@ export function createApp(options = {}) {
       if (disposed) return app;
     }
     bootStep(bootTotal);
+    // Every user-facing subsystem left null is named once to the player (CONTRACT 7.3): the boot goes
+    // on without it, so this is the only sign. Dev-only modules (unlabelled) are not named.
+    const failedLabels = subsystems.filter((e) => SUBSYSTEM_LABELS[e.key] && !ctx[e.key]).map((e) => SUBSYSTEM_LABELS[e.key]);
+    if (failedLabels.length > 0) {
+      events.emit(EV.TOAST, { text: `Some of the game didn't load (${failedLabels.join(', ')}) — reload the page to try again.`, kind: 'warn', ms: 6000 });
+    }
     // The platform may have asked for silence before the audio existed.
     if (platformMuted) applyTransientMute();
     env.window.addEventListener('resize', emitResize);
@@ -1107,7 +1128,9 @@ export function createApp(options = {}) {
     // CrazyGames' launch it holds over Home until the launch has left it (holdSplash, firstmin-1).
     const splash = doc.getElementById('boot-splash');
     if (splash) {
-      if (launching) holdSplash(splash);
+      // With no shell there is no toast host: the splash's own failure screen (7.1) says it, with Retry.
+      if (failedLabels.includes(SUBSYSTEM_LABELS.shell) && env.window?.__bootFail) env.window.__bootFail();
+      else if (launching) holdSplash(splash);
       else landSplash(splash, homeMark());
     }
     startBackdrop();
