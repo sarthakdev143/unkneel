@@ -230,10 +230,13 @@ test('the site speaks in stone, timber and lamp, and the one sign names the plac
     assert.equal(p.text || '', '', `${p.type} carries text`);
   }
   // Graphics audit (beacon dressing): the site now carries weathering decals — grime at wall bases,
-  // oil/scorch at the plant and the slipway, cracks and patches on the rock — laid only on flat
+  // oil/scorch at the plant and the slipway, cracks and patches on the rock, and ground wear (tyre
+  // marks, patches, cracks, puddles, oil) where the site is walked and driven — laid only on flat
   // ground and wall faces, never as floating or slope decals. The painted lettering vocabulary is
   // unchanged: no stencil text, posters or graffiti, and the one sign still names the place.
-  assert.ok(def.decals.length >= 45, `${def.decals.length} weathering decals`);
+  assert.ok(def.decals.length >= 70, `${def.decals.length} weathering decals`);
+  const groundKinds = new Set(['oil_stain', 'scorch', 'crack', 'patch', 'tyre_marks', 'puddle']);
+  assert.ok(def.decals.filter((d) => groundKinds.has(d.kind)).length >= 38, 'ground wear in the traffic areas');
   const allowed = new Set(['grime', 'oil_stain', 'scorch', 'crack', 'patch', 'tyre_marks', 'sand_drift', 'water_stain', 'rust_streak', 'puddle', 'drain', 'manhole']);
   for (const d of def.decals) assert.ok(allowed.has(d.kind), `decal kind ${d.kind} is not weathering`);
   assert.ok(def.decals.some((d) => d.kind === 'grime' && Math.abs(d.normal[1]) < 0.5), 'grime runs along wall bases');

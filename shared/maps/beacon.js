@@ -151,6 +151,7 @@ export function build() {
   signalStation(b);
   dressing(b);
   weathering(b);
+  groundWear(b);
   spawns(b);
   zones(b);
   b.siteOf('beacon_court');
@@ -623,6 +624,55 @@ function weathering(b) {
   b.decal('water_stain', [17.85, BOAT.deck + 2.6, 8], { normal: [-1, 0, 0], size: [1.4, 3], opacity: 0.5 });
   b.decal('rust_streak', [17.85, BOAT.deck + 3.4, 11.5], { normal: [-1, 0, 0], size: [0.5, 2], opacity: 0.55 });
   b.decal('rust_streak', [-25, 1.6, -25.3], { normal: [1, 0, 0], size: [0.5, 2], opacity: 0.55 });
+}
+
+/**
+ * Ground wear where the site is walked and driven: the station yard, the haul road and its
+ * platform, the tower court, the west tongue north of the cliff steps, the rock shore and
+ * the keeper's house, hut and boathouse floors. Wear only, never lettering, and nothing on
+ * a stair or ramp (CRITIQUE 3.22).
+ * @param {import('./builder.js').MapBuilder} b
+ */
+function groundWear(b) {
+  marks(b, [
+    // The station yard and the north path to the court.
+    ['tyre_marks', -16.6, -24.8, 3.4, 1.2, 5, 0.42, 0],
+    ['oil_stain', -11.0, -22.8, 1.8, 1.3, 30, 0.55, 0],
+    ['crack', -10.2, -12.4, 2.4, 1.4, 60, 0.45, 0],
+    ['patch', 9.8, -21.2, 2.6, 1.8, 20, 0.4, 0],
+    // The beacon court's open ground either side of the trench.
+    ['puddle', -4.4, -10.8, 2.2, 1.6, 0, 0.5, 0],
+    ['crack', 4.8, -11.2, 2.2, 1.4, -30, 0.45, 0],
+    // The haul road, its platform and the ramp top's apron.
+    ['oil_stain', 23.6, -25.4, 2.0, 1.4, 15, 0.5, 0],
+    ['tyre_marks', 27.6, -13.2, 5.0, 1.5, 85, 0.4, 0],
+    ['patch', 16.4, -4.6, 2.2, 1.5, 10, 0.4, 0],
+    ['oil_stain', 25.2, -2.6, 1.8, 1.3, 40, 0.5, 0],
+    // The west tongue above the cliff steps, clear of the stair corridor.
+    ['crack', -23.4, -3.6, 2.2, 1.2, 75, 0.45, 0],
+    ['patch', -20.0, -1.8, 2.4, 1.6, 15, 0.4, 0],
+    ['tyre_marks', -30.4, -4.4, 3.6, 1.3, 0, 0.4, 0],
+    // The rock shelf and the shore lane.
+    ['puddle', -13.8, 7.6, 2.4, 1.6, 0, 0.5, ROCK_Y],
+    ['oil_stain', -19.6, 12.4, 1.8, 1.3, 25, 0.55, ROCK_Y],
+    ['tyre_marks', -14.8, 4.6, 4.0, 1.3, 5, 0.4, ROCK_Y],
+    ['crack', 7.4, 4.6, 2.2, 1.4, 55, 0.45, ROCK_Y],
+    // The boathouse deck, the keeper's ground floor and the signal hut floor.
+    ['tyre_marks', 22.8, 7.4, 3.6, 1.2, 0, 0.4, BOAT.deck],
+    ['oil_stain', -21.0, -20.8, 1.6, 1.2, 20, 0.55, HOUSE.floor],
+    ['crack', -29.8, -25.4, 1.8, 1.0, 15, 0.45, TURF_Y],
+  ]);
+}
+
+/**
+ * Ground decal table: rows of [kind, x, z, width, height, rotDeg = 0, opacity = 0.5, y = 0].
+ * @param {import('./builder.js').MapBuilder} b
+ * @param {Array} rows
+ */
+function marks(b, rows) {
+  for (const [kind, x, z, w, h, rot = 0, opacity = 0.5, y = 0] of rows) {
+    b.decal(kind, [x, y, z], { size: [w, h], rot, opacity });
+  }
 }
 
 // ------------------------------------------------------------- gameplay ---
