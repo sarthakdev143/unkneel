@@ -6806,7 +6806,7 @@ software renderers and unknown GPUs → `low`, integrated → `medium`, else `hi
 
 Rendering contract: sRGB output, ACES filmic, `physicallyCorrectLights` semantics (three r187
 default), one shadow-casting sun (`renderer.shadowMap.type = THREE.PCFShadowMap`: three r187
-removed `PCFSoftShadowMap`, which now only warns and falls back; frustum ≈ 70 m, follows
+removed `PCFSoftShadowMap`, which now only warns and falls back; frustum 72 m, follows
 `camera` with texel snapping), `scene.environment` = PMREM of the lighting sky below (so every
 `MeshStandardMaterial` gets IBL for free), exponential fog. Post chain: world pass → first-person pass → scope lens (world only, composited as a circle) → GTAO → bloom → sun glare → grade
 (+ screenFx, vignette, grain, CA) → AA → output. **The world's look** (firstmin-2: the low preset read as an asset-store
