@@ -200,7 +200,7 @@ export function rowNote(key, get) {
   if (key === 'sprintToggle') return get(key) === false ? SPRINT_HOLD : SETTING_NOTES.sprintToggle;
   return SETTING_NOTES[key] || '';
 }
-const SPRINT_HOLD = 'Hold: sprint while the key is down. Double-tap for tactical.';
+const SPRINT_HOLD = 'Hold the sprint key to sprint, or double-tap for tactical.';
 
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 const clamp = (row, n) => Math.min(row.max, Math.max(row.min, n));
