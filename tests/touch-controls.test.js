@@ -531,7 +531,7 @@ test('every touch button renders at least 44 px in both dimensions at every size
   }
 });
 
-test('simultaneous FIRE buttons release independently and either FIRE drag still looks', () => {
+test('simultaneous FIRE buttons release independently; only the right-half FIRE drag looks', () => {
   const h = setup();
   try {
     const [leftFire, rightFire] = h.buttons.filter((button) => button.getAttribute('data-touch-action') === 'fire');
@@ -542,11 +542,33 @@ test('simultaneous FIRE buttons release independently and either FIRE drag still
     h.root.fire('pointerup', { target: leftFire, pointerId: 11 });
 
     assert.deepEqual(h.calls.buttons, [['fire', true, 11], ['fire', true, 12], ['fire', false, 11]]);
-    assert.deepEqual(h.calls.looks, [[3, 6], [8, -4]], 'dragging either FIRE button contributes look');
+    assert.deepEqual(h.calls.looks, [[8, -4]], 'the right-half FIRE drag contributes look; the left Fire (left half) does not steal look');
     assert.equal(leftFire.classList.contains('is-down'), false);
     assert.equal(rightFire.classList.contains('is-down'), true, 'releasing one FIRE button leaves the other visibly held');
     h.root.fire('pointerup', { target: rightFire, pointerId: 12 });
     assert.deepEqual(h.calls.buttons.at(-1), ['fire', false, 12]);
+  } finally {
+    h.close();
+  }
+});
+
+test('ADS, crouch and jump buttons still pan the view while pressed; the look layer is never swallowed', () => {
+  const h = setup();
+  try {
+    // Right half (x >= 844 / 2): these controls sit over the look zone (hudTouch.css 72%, 76%, 93%).
+    for (const [action, x, y] of [['ads', 608, 200], ['crouch', 641, 335], ['jump', 785, 320]]) {
+      const button = buttonFor(h.buttons, action, action);
+      assert.ok(button, `${action} button exists`);
+      h.root.fire('pointerdown', { target: button, pointerId: 31, clientX: x, clientY: y });
+      h.root.fire('pointermove', { target: button, pointerId: 31, clientX: x + 5, clientY: y + 3 });
+      h.root.fire('pointerup', { target: button, pointerId: 31 });
+    }
+    assert.deepEqual(h.calls.buttons, [
+      ['ads', true, 31], ['ads', false, 31],
+      ['crouch', true, 31], ['crouch', false, 31],
+      ['jump', true, 31], ['jump', false, 31],
+    ]);
+    assert.deepEqual(h.calls.looks, [[5, 3], [5, 3], [5, 3]], 'dragging a right-half button pans the camera as the look zone does');
   } finally {
     h.close();
   }

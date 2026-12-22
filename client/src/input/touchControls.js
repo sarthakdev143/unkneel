@@ -280,7 +280,9 @@ export function createTouchControls(hud) {
     const id = e.pointerId;
     if (button) {
       const action = button.getAttribute('data-touch-action');
-      pointers.set(id, { type: 'button', action, button, lastX: e.clientX, lastY: e.clientY });
+      // A drag from a right-half control pans the view like the look zone under it; left-half controls do not.
+      const look = e.clientX >= win.innerWidth / 2;
+      pointers.set(id, { type: 'button', action, button, lastX: e.clientX, lastY: e.clientY, look });
       button.classList.add('is-down');
       button.setAttribute('aria-pressed', 'true');
       input.setTouchButton?.(action, true, id);
@@ -302,7 +304,7 @@ export function createTouchControls(hud) {
       return;
     }
     if (e.target.closest?.('.hud-touch__look-zone')) {
-      pointers.set(id, { type: 'look', lastX: e.clientX, lastY: e.clientY });
+      pointers.set(id, { type: 'look', lastX: e.clientX, lastY: e.clientY, look: true });
       e.target.setPointerCapture?.(id);
     }
   }
@@ -316,7 +318,7 @@ export function createTouchControls(hud) {
       const vector = joystickVector(e.clientX - pointer.x, e.clientY - pointer.y, pointer.radius);
       knob.style.transform = `translate(-50%,-50%) translate3d(${vector.x * pointer.radius}px,${vector.y * pointer.radius}px,0)`;
       input.setTouchMove?.(vector.x, vector.y, vector.sprint);
-    } else if (pointer.type === 'look' || pointer.action === 'fire') {
+    } else if (pointer.look) {
       input.addTouchLook?.(e.clientX - pointer.lastX, e.clientY - pointer.lastY);
     }
     pointer.lastX = e.clientX;

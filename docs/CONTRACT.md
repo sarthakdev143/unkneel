@@ -5867,9 +5867,11 @@ on or `?touch=0` forces it off. The controls show during a match (`preround` or 
 before the first touch, and they hide while the player is dead, while a blocking panel is open,
 and while chat is open. The left floating joystick uses a 0.12 radial deadzone, clamps to a unit
 vector and maps the four directions to existing movement bits; crossing 90% of its radius holds
-sprint. Drag on the right half contributes look deltas; either Fire button can be dragged at the
-same time. The mobile-FPS layout places a left Fire above the joystick, a large Fire with ADS /
-jump / crouch / reload around it on the right, equipment and knife controls near the right edge,
+sprint. Drag on the right half contributes look deltas, including a drag that starts on a control
+there: ADS, jump, crouch, the right-hand Fire and the other right-side buttons keep their press
+and pan together, while the left-hand Fire sits in the left half and does not pan. The mobile-FPS
+layout places a left Fire above the joystick, a large Fire with ADS / jump / crouch / reload
+around it on the right, equipment and knife controls near the right edge,
 lean pills below the compass, and scoreboard / pause beside the ping readout. The weapon selector
 (the three cards of 9.13) stands left of bottom centre, shifted so its stack of three 56 px cards
 clears the crosshair on a short landscape screen. Each card has its own hit area in the touch
