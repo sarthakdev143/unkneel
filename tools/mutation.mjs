@@ -129,7 +129,6 @@ function runMutation(m) {
     writeFileSync(path, mutated);
     const r = spawnSync(process.execPath, ['--test', ...m.tests], {
       cwd: ROOT,
-      env: { ...process.env, BL_REQUIRE_SIM: '1' },
       encoding: 'utf8',
       timeout: 600000,
     });
