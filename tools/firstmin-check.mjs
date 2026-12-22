@@ -16,9 +16,9 @@
 // states over time, whether Home was ever up and pressable on a CrazyGames launch, the longest time the
 // screen did not change during the boot and during the match load (the screencast's gaps), and any
 // clipped text (an element whose words run past its box) in the pre-round, the first seconds of play and
-// the loading screen. Exits 1 only when the run itself fails; the JSON says what it saw.
-// --strict (CI) also exits 1 on what is wrong at any machine speed: a page error, or words that run out of
-// their box; the timings (the screencast's gaps, the card's moment, the first prompt) stay reported only.
+// the loading screen. Exits 1 when the run itself fails or on what is wrong at any machine speed: a page
+// error, or words that run out of their box; the timings (the screencast's gaps, the card's moment, the
+// first prompt) stay reported only. --strict (CI) is accepted and changes nothing: this is always on.
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -295,8 +295,8 @@ try {
   await qa.close().catch(() => {});
 }
 console.log(JSON.stringify({ name: NAME, keyArt: report.keyArt, homeEverPressable: report.homeEverPressable, gaps: report.gaps, clipped: Object.fromEntries(Object.entries(report.clipped).map(([k, v]) => [k, (v || []).map((c) => c.text)])), firstPrompt: report.firstPrompt, ping: report.ping, errors: (report.errors || []).slice(0, 5) }, null, 1));
-// --strict: the page's errors and clipped words fail the run too.
-const wrong = process.argv.includes('--strict') && !failed ? [...(report.errors || []).map((e) => `page error: ${e}`), ...Object.entries(report.clipped).flatMap(([at, list]) => (list || []).map((c) => `clipped in ${at}: "${c.text}"`))] : [];
+// What is wrong at any machine speed fails the run: the page's errors and clipped words. Timings stay reported only.
+const wrong = failed ? [] : [...(report.errors || []).map((e) => `page error: ${e}`), ...Object.entries(report.clipped).flatMap(([at, list]) => (list || []).map((c) => `clipped in ${at}: "${c.text}"`))];
 for (const w of wrong) console.log(`FAIL  ${w}`);
-if (process.argv.includes('--strict')) console.log(failed || wrong.length ? `\nFAIL (${failed ? 'the run failed' : wrong.length})` : '\nPASS');
+console.log(failed || wrong.length ? `\nFAIL (${failed ? 'the run failed' : wrong.length})` : '\nPASS');
 process.exit(failed || wrong.length ? 1 : 0);
