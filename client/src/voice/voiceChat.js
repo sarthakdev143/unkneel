@@ -112,6 +112,9 @@ export function createVoiceChat(deps = {}) {
   // disposed session (CRITIQUE 24.3). Cleared at the start of each enable — it marks that
   // flight only, so a later deliberate toggle still opens the microphone.
   let disposed = false;
+  // Session teardown (dispose()) is permanent, unlike the per-flight flag above: never
+  // cleared, so no later enable() — however it is reached — can open the microphone.
+  let dead = false;
   let stream = null;
   let track = null;
   let selfId = 0;
@@ -246,16 +249,33 @@ export function createVoiceChat(deps = {}) {
     return speaking;
   }
 
+  /** The teardown itself: leave every peer, close the mesh, stop the mic. Shared by disable and dispose. */
+  function stop() {
+    disposed = true;
+    for (const id of [...peers.keys()]) dropPeer(id, true);
+    enabled = false;
+    if (pollTimer) { clearTimer(pollTimer); pollTimer = null; }
+    for (const t of stream?.getTracks() || []) { try { t.stop(); } catch { /* stopped */ } }
+    stream = null;
+    track = null;
+    try { audioCtx?.close?.(); } catch { /* gone */ }
+    audioCtx = null;
+    lastSpeaking = '';
+    state();
+  }
+
   return {
     /**
      * Opens the microphone (the one place getUserMedia is called) and meshes with the
      * current roster plan. False when the browser has no mic / RTCPeerConnection or the
-     * user refused (state carries the error and nothing is left open), or when the
+     * user refused (state carries the error and nothing is left open), when the
      * session was disposed while the prompt was up: the late tracks are stopped and
-     * no state is emitted — disable() already reported off.
+     * no state is emitted — disable() already reported off — and false silently, no
+     * state at all, once the session is torn down (dispose, CRITIQUE 24.3).
      * @returns {Promise<boolean>}
      */
     async enable() {
+      if (dead) return false; // the session is gone for good: no mic, no state, ever
       if (enabled) return true;
       if (!mediaDevices?.getUserMedia || !PeerConnection) {
         state('Voice chat is not available in this browser.');
@@ -291,19 +311,17 @@ export function createVoiceChat(deps = {}) {
       return true;
     },
 
-    /** Sends `leave` to every peer, closes the mesh and stops the microphone track. */
-    disable() {
-      disposed = true;
-      for (const id of [...peers.keys()]) dropPeer(id, true);
-      enabled = false;
-      if (pollTimer) { clearTimer(pollTimer); pollTimer = null; }
-      for (const t of stream?.getTracks() || []) { try { t.stop(); } catch { /* stopped */ } }
-      stream = null;
-      track = null;
-      try { audioCtx?.close?.(); } catch { /* gone */ }
-      audioCtx = null;
-      lastSpeaking = '';
-      state();
+    /** Sends `leave` to every peer, closes the mesh and stops the microphone track. The user's
+     *  toggle: a later deliberate enable() still opens the microphone. */
+    disable: stop,
+
+    /**
+     * Session teardown (session.dispose): like disable, but permanently — no later enable()
+     * can open the microphone (CRITIQUE 24.3), only a fresh voice chat of a new session may.
+     */
+    dispose() {
+      dead = true;
+      stop();
     },
 
     /**
