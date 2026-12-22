@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { EV } from '../shared/events.js';
-import { EVENT_WIRE, PLAYER_STATE_WIRE_LENGTH } from '../shared/protocol.js';
+import { EVENT_WIRE, PLAYER_STATE_WIRE_LENGTH, HOT } from '../shared/protocol.js';
 import { PLAYER_STATE_FIELDS } from '../shared/playerState.js';
 import * as constants from '../shared/constants.js';
 import { PROP_LIST } from '../shared/props.js';
@@ -107,47 +107,57 @@ test('the snapshot flags byte of 4.5 documents every SNAP_ bit of shared/protoco
   assert.deepEqual([...masked].sort((a, b) => a - b), [...documented].sort((a, b) => a - b), 'SNAP_KNOWN_MASK == documented bits');
 });
 
-// CRITIQUE 2.3/22.9: the 19-element snapshot array's element order, documented in 4.5 as a
-// prose code block, pinned against the order the reader builds the array and decodeSnapshot reads it.
-test('the 19-element snapshot array of 4.5 lists its elements in coded order', () => {
+test('the 19-element snapshot array of 4.5 is in shared/protocol.js order', () => {
   const part = section('### 4.5 Hot message layouts', '### 4.6');
-  const block = part.match(/```\n(\[\s*3, tick[\s\S]*?)\n```/);
-  assert.ok(block, 'the snapshot array block of 4.5 exists');
-  // Documented: strip comments/brackets/`| 0` fallbacks, then name the scalar elements.
+  // The fenced array under "array of 19 elements", comments stripped, split on its commas.
+  const block = /array of 19 elements[\s\S]*?```\n([\s\S]*?)\n```/.exec(part);
+  assert.ok(block, 'the snapshot array block exists');
   const documented = block[1]
-    .split('\n').map((l) => l.replace(/\/\/.*$/, '').trim()).join('')
-    .split(',').map((t) => t.replace(/[\[\]]/g, '').trim().replace(/\s*\|\s*0$/, ''))
-    .map((t) => (t === '3' ? 'HOT.SNAPSHOT' : t === 'scoreAlpha' ? 'scoreA' : t === 'scoreBravo' ? 'scoreB' : t));
-  assert.equal(documented.length, 19, '19 documented elements');
-  // Coded: the one decodeSnapshot([...]) call — what createSnapshotReader actually builds.
+    .split('\n').map((l) => l.replace(/\/\/.*$/, '').trim()).join('\n')
+    .replace(/^\[\s*/, '').replace(/\s*\]$/, '')
+    .split(',').map((t) => t.trim().replace(/\s*\|\s*0$/, ''));
+  assert.equal(documented.length, 19, 'the block enumerates 19 elements');
+  // The block names the score pair the MatchInfo way and the byte by value; the frame does not.
+  const alias = (n) => ({ 3: 'HOT.SNAPSHOT', scoreAlpha: 'scoreA', scoreBravo: 'scoreB' }[n] ?? n);
+  const want = documented.map(alias);
+
   const proto = read('shared/protocol.js');
-  const call = proto.match(/decodeSnapshot\(\[([\s\S]*?)\]\)/);
-  assert.ok(call, 'the reader builds the snapshot array');
-  const depth0 = (s) => {
-    const out = [];
-    let depth = 0, cur = '';
-    for (const ch of s) {
-      if (ch === '(') depth++;
-      else if (ch === ')') depth--;
-      if (ch === ',' && depth === 0) { out.push(cur); cur = ''; } else cur += ch;
-    }
-    out.push(cur);
-    return out;
-  };
-  // Each element token keeps its one content identifier (helpers/constants dropped).
-  const noise = new Set(['rowsOf', 'flags', 'SNAP_FRESH']);
-  const coded = depth0(call[1]).map((tok) => {
-    const ids = tok.match(/[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*/g) ?? [];
-    const kept = ids.filter((id) => !noise.has(id) && !/_ROW$/.test(id));
-    assert.equal(kept.length, 1, `one content name in: ${tok.trim()}`);
-    return kept[0];
-  });
-  assert.deepEqual(coded, documented, 'coded array order == documented order');
-  // The read side: decodeSnapshot consumes a[1]..a[18] in that same order.
-  const body = proto.match(/export function decodeSnapshot\(a\) \{([\s\S]*?)\n\}/)?.[1];
+  // The write: the reader's decodeSnapshot([...]) literal, split on its top-level commas.
+  const at = proto.indexOf('decodeSnapshot([');
+  assert.ok(at >= 0, 'the reader builds the array literal');
+  const open = proto.indexOf('[', at);
+  let depth = 0;
+  let close = -1;
+  for (let i = open; i < proto.length; i++) {
+    if ('([{'.includes(proto[i])) depth++;
+    else if (')]}'.includes(proto[i]) && --depth === 0) { close = i; break; }
+  }
+  assert.ok(close > open, 'the array literal closes');
+  const coded = [];
+  depth = 0;
+  let cur = '';
+  for (const ch of proto.slice(open + 1, close)) {
+    if ('([{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch)) depth--;
+    if (ch === ',' && depth === 0) { coded.push(cur); cur = ''; } else cur += ch;
+  }
+  coded.push(cur);
+  const codeName = (e) => ((e.match(/rowsOf\((\w+)/) ?? e.match(/^\s*([\w.]+)/)) ?? assert.fail(`unnamed element: ${e}`))[1];
+  assert.equal(HOT.SNAPSHOT, Number(documented[0]), 'the block names the snapshot byte');
+  assert.deepEqual(coded.map((e) => codeName(e.trim())), want, 'coded order == documented order');
+
+  // The read: decodeSnapshot builds each property from that very index (first match wins —
+  // a[17] is read again inside control's own expression). a[0] is the type byte, never read back.
+  const body = /export function decodeSnapshot\(a\) \{([\s\S]*?)\n\}/.exec(proto)?.[1];
   assert.ok(body, 'decodeSnapshot exists');
-  const reads = [...body.matchAll(/a\[(\d+)\]/g)].map((m) => Number(m[1]));
-  assert.deepEqual([...new Set(reads)], Array.from({ length: 18 }, (_, i) => i + 1), 'decodeSnapshot reads a[1]..a[18] in order');
+  const reads = new Map();
+  for (const m of body.matchAll(/(\w+): \[a\[(\d+)\], a\[(\d+)\]\]|(\w+): a\[(\d+)\]/g)) {
+    const idx = m[1] ? [Number(m[2]), Number(m[3])] : [Number(m[5])];
+    for (const i of idx) if (!reads.has(i)) reads.set(i, m[1] ?? m[4]);
+  }
+  const prop = (n) => (n === 'scoreA' || n === 'scoreB' ? 'teamScores' : n);
+  assert.equal(reads.size, 18, 'decodeSnapshot reads exactly a[1..18]');
+  for (let i = 1; i < 19; i++) assert.equal(reads.get(i), prop(want[i]), `a[${i}] reads ${want[i]}`);
 });
 
 test('the design tokens of 10.2 are exactly shared/ui/tokens.css', () => {

@@ -541,7 +541,7 @@ export function unpackEvent(arr, snapTick = 0, snapTime = 0) {
 // The Snapshot a frame stands for, in array form (protocol 16 sent this as JSON; decodeSnapshot
 // still builds every Snapshot from it, so the binary frame decodes to exactly the same objects):
 // [HOT.SNAPSHOT, tick, time, ack, phase, timeLeft, scoreA, scoreB, round,
-//  self|0, players[], projectiles[], smokes[], events[], scores|0]
+//  self|0, players[], projectiles[], smokes[], events[], scores|0, bomb|0, revives|0, control|0, zombies|0]
 //
 // On the wire (CONTRACT 4.5) a snapshot is ONE BINARY FRAME per recipient:
 //   u8 HOT.SNAPSHOT, uv seq, uv back (seq - baseline seq; 0 = a full frame),
