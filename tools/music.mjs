@@ -67,7 +67,14 @@ export function musicManifest(dir = MUSIC_DIR) {
       });
     },
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'music/manifest.json', source: `${JSON.stringify(scanMusic(dir), null, 2)}\n` });
+      const found = scanMusic(dir);
+      // Absent tracks are fine (music is drop-in and optional), but a tempo.json that is there
+      // and unusable must not be dropped silently: the build would ship a manifest that
+      // crossfades instead of switching on the bar line.
+      if (existsSync(join(dir, 'tempo.json')) && !found.tempo) {
+        throw new Error(`unkneel-music-manifest: ${join(dir, 'tempo.json')} is unreadable or names no usable tempo`);
+      }
+      this.emitFile({ type: 'asset', fileName: 'music/manifest.json', source: `${JSON.stringify(found, null, 2)}\n` });
     },
   };
 }

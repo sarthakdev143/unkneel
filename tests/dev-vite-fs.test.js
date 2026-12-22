@@ -7,6 +7,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import config from '../vite.config.js';
 
+test('dev ports: a port already taken is an error, not a silent move', () => {
+  // A Vite that moves to another port would still proxy /ws to the backend on the configured one,
+  // so the page and its game server would disagree without anyone noticing (CRITIQUE 25.14).
+  assert.equal(config.server.strictPort, true, 'strictPort: fail loudly on a collision');
+});
+
 test('dev fs: the deny list names every secret location under the repo-wide allow', () => {
   const { fs } = config.server;
   assert.ok(Array.isArray(fs.allow) && fs.allow.length > 0, 'the repo-wide allow is explicit');

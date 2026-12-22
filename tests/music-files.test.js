@@ -7,10 +7,11 @@
 // replaced by another take fails until the build is run again.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scanMusic } from '../tools/music.mjs';
+import { musicManifest, scanMusic } from '../tools/music.mjs';
 import { parseManifest, parseTempo, MUSIC_SLOTS, REACTIVE_SLOTS } from '../client/src/audio/musicFiles.js';
 import { SOURCES, TRACKS, SLOTS, sourceOf } from '../tools/music/sources.mjs';
 import { LICENSES } from '../client/src/ui/shell/licenses.js';
@@ -33,6 +34,27 @@ const MASTER_LUFS = -14;
 const MASTER_LUFS_TOLERANCE = 1.2;
 /** The decoded file stays under this (the house's rule for the recorded sounds: -0.3 dBFS). */
 const DECODED_PEAK_MAX = -0.3;
+
+test('music manifest: a broken tempo file fails the build, an empty music dir does not', () => {
+  // Music is drop-in and every slot is optional (musicFiles.js falls back silently), so absent
+  // tracks must keep building. A tempo.json that is there but unusable is not absent: it would
+  // quietly turn bar-line switches into plain crossfades.
+  const dir = mkdtempSync(join(tmpdir(), 'unkneel-music-'));
+  try {
+    const plugin = musicManifest(dir);
+    const emitted = [];
+    plugin.generateBundle.call({ emitFile: (file) => emitted.push(file) });
+    assert.equal(emitted.length, 1, 'no music at all still builds a (empty) manifest');
+    writeFileSync(join(dir, 'tempo.json'), '{ "calm": ');
+    assert.throws(
+      () => plugin.generateBundle.call({ emitFile: () => {} }),
+      /tempo\.json/,
+      'a tempo file the build cannot use is named in the error',
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('music: the manifest lists the six shipped moments, and no "match"', () => {
   const found = scanMusic(MUSIC);

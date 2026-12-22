@@ -249,7 +249,9 @@ export default defineConfig({
     // LAN-bound Vite would serve the repo root (fs.allow below) to the whole network.
     host: '127.0.0.1',
     port: Number(process.env.VITE_PORT || 5173),
-    strictPort: false,
+    // A taken port is an error, never a quiet move to the next one: the proxies below still name
+    // the game server on its configured port, so a moved dev server would talk to the wrong backend.
+    strictPort: true,
     // fs.allow stays repo-wide (shared/ and the config's own imports live outside client/), so
     // deny must name the server's secrets itself: Vite's defaults (kept, first six) do not cover
     // data/ (the account DB, session-secret). A user deny list replaces Vite's, hence both sets.
