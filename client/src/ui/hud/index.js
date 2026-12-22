@@ -88,6 +88,22 @@ export function createHud() {
   const widgets = [];
   const named = {};
   /**
+   * Each lazy chunk's add() once its module has landed, keyed by chunk: a settled import
+   * never runs its continuation again, so init() runs these after a dispose→init reuse
+   * (the A5 pattern in tests/hud-widgets.test.js) or the chunk would never build again.
+   * @type {Map<string, () => void>}
+   */
+  const landed = new Map();
+  /** The generation each landed key was last built in: a chunk lands once per incarnation. */
+  const landedGen = new Map();
+  function adopt(key, addNow) {
+    landed.set(key, addNow);
+    if (landedGen.get(key) === generation) return; // already built this incarnation (init replayed it)
+    landedGen.set(key, generation);
+    addNow();
+  }
+
+  /**
    * The progression lane (lane.js: the challenge toast and the level stamp): a chunk of its own, loaded with
    * the first CHALLENGE_TICK or LEVEL_UP (progression); what came meanwhile waits in hud.ticksDue / hud.levelDue.
    */
@@ -100,8 +116,10 @@ export function createHud() {
         const kit = { h, flag, scaleCell, textCell, pulse };
         // The stamp first: on a frame that brings both a level and a tick, it takes the lane before the toast
         // would show (the toast then waits, its sound with it).
-        add('level', (hh) => m.createLevelStamp(hh, kit));
-        add('progressToast', (hh) => m.createProgressToast(hh, kit));
+        adopt('lane', () => {
+          add('level', (hh) => m.createLevelStamp(hh, kit));
+          add('progressToast', (hh) => m.createProgressToast(hh, kit));
+        });
       },
       (err) => {
         laneLoad = null;
@@ -118,7 +136,7 @@ export function createHud() {
     killcamLoad ||= import('./killcam.js').then(
       (m) => {
         if (gen !== generation) return;
-        add('killcam', (host) => m.createKillcam(host, { h, flag, textCell, scaleCell, pulse, boundKey }));
+        adopt('killcam', () => add('killcam', (host) => m.createKillcam(host, { h, flag, textCell, scaleCell, pulse, boundKey })));
       },
       (err) => ctx.debug?.reportError('hud.killcam', err),
     );
@@ -131,7 +149,7 @@ export function createHud() {
     bountyLoad ||= import('./bounty.js').then(
       (m) => {
         if (gen !== generation) return;
-        add('bounty', (h) => m.createBounty(h, named.feed, named.minimap));
+        adopt('bounty', () => add('bounty', (h) => m.createBounty(h, named.feed, named.minimap)));
       },
       (err) => ctx.debug?.reportError('hud.bounty', err),
     );
@@ -145,7 +163,7 @@ export function createHud() {
     medalsLoad ||= import('./medals.js').then(
       (m) => {
         if (gen !== generation) return;
-        add('medals', (h) => m.createMedals(h, named.feed));
+        adopt('medals', () => add('medals', (h) => m.createMedals(h, named.feed)));
       },
       (err) => ctx.debug?.reportError('hud.medals', err),
     );
@@ -159,7 +177,7 @@ export function createHud() {
     bombLoad ||= import('./bomb.js').then(
       (m) => {
         if (gen !== generation) return;
-        add('bomb', (h) => m.createBomb(h));
+        adopt('bomb', () => add('bomb', (h) => m.createBomb(h)));
       },
       (err) => ctx.debug?.reportError('hud.bomb', err),
     );
@@ -173,7 +191,7 @@ export function createHud() {
     siteLoad ||= import('./site.js').then(
       (m) => {
         if (gen !== generation) return;
-        add('site', (h) => m.createSite(h));
+        adopt('site', () => add('site', (h) => m.createSite(h)));
       },
       (err) => ctx.debug?.reportError('hud.site', err),
     );
@@ -187,7 +205,7 @@ export function createHud() {
     reviveLoad ||= import('./revive.js').then(
       (m) => {
         if (gen !== generation) return;
-        add('revive', (h) => m.createRevive(h));
+        adopt('revive', () => add('revive', (h) => m.createRevive(h)));
       },
       (err) => ctx.debug?.reportError('hud.revive', err),
     );
@@ -427,6 +445,10 @@ export function createHud() {
       add('controlsCard', createControlsCard);
       add('guide', createGuidePrompt);
       add('touchControls', createTouchControls);
+      // A dispose→init reuse (the A5 pattern): a chunk that landed before the dispose
+      // builds again here — its settled import will never re-run the continuation. A chunk
+      // that landed in THIS incarnation already built once (adopt), so skip it.
+      for (const [key, addNow] of landed) if (landedGen.get(key) !== generation) { landedGen.set(key, generation); addNow(); }
 
       hud.on(EV.RESIZE, () => {
         sizeDirty = true;
@@ -551,6 +573,8 @@ export function createHud() {
       // A new incarnation starts with `disposed` clear (init()), so the guard against a chunk still
       // in flight is the generation; the loader promises go too — they outlive init() as they are,
       // and a re-init would then get an already-run continuation and never add its widgets.
+      // init() replays `landed` for what already built; adopt()'s generation dedupe keeps a
+      // chunk that lands after that replay from building twice.
       generation++;
       disposed = true;
       laneLoad = null;

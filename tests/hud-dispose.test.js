@@ -208,6 +208,59 @@ test('a zombies chunk in flight across dispose→init lands on neither incarnati
   assert.deepEqual(h.errors, []);
 });
 
+// --- dispose → init reuse (the A5 pattern in tests/hud-widgets.test.js: one createHud()
+// instance, disposed and re-inited). The second incarnation must re-add the eager widgets
+// exactly once, hold the same bus listener counts as the first (not double), and still be
+// able to land the lazy chunks it had already loaded in the first incarnation.
+
+const REUSE_EVENTS = [
+  EV.RESIZE, EV.FLASHED, EV.LOCAL_DIED, EV.LOCAL_SPAWNED, EV.QUALITY_CHANGED,
+  EV.INPUT_ACTION, EV.MATCH_END, EV.MATCH_INCOMING, EV.LEVEL_UP, EV.CHALLENGE_TICK,
+  EV.POINTER_LOCK, EV.UI_PANEL_CHANGED, EV.SETTINGS_CHANGED,
+];
+const EAGER_CLASSES = ['hud-hints', 'hud-compass', 'hud-pop'];
+const countIn = (root) => Object.fromEntries(EAGER_CLASSES.map((c) => [c, root.querySelectorAll(`.${c}`).length]));
+
+test('dispose → init reuse: eager widgets re-added exactly once and bus listeners not doubled', opts, () => {
+  const h = harness();
+  const firstDom = countIn(h.root);
+  const firstListeners = REUSE_EVENTS.map((e) => h.events.listenerCount(e));
+  assert.ok(firstDom['hud-hints'] > 0, 'first incarnation built its eager widgets');
+  assert.ok(firstListeners.some((n) => n > 0), 'first incarnation registered bus listeners');
+  const writes0 = h.dom.total();
+  h.frames(1);
+  const firstFrameWrites = h.dom.total() - writes0;
+
+  h.hud.dispose();
+  assert.equal(h.layer.children.length, 0, 'dispose removes the root');
+  assert.deepEqual(REUSE_EVENTS.map((e) => h.events.listenerCount(e)), REUSE_EVENTS.map(() => 0), 'dispose releases every bus listener');
+
+  h.hud.init(h.ctx);
+  assert.equal(h.layer.children.length, 1, 'exactly one root after re-init');
+  const secondDom = countIn(h.layer.children[0]);
+  assert.deepEqual(secondDom, firstDom, 'eager widgets re-added exactly once');
+  assert.deepEqual(REUSE_EVENTS.map((e) => h.events.listenerCount(e)), firstListeners, 'listener counts equal the first incarnation (no accumulation)');
+  const writes1 = h.dom.total();
+  h.frames(1);
+  assert.equal(h.dom.total() - writes1, firstFrameWrites, 'the second incarnation updates exactly the same amount of DOM as the first');
+  assert.deepEqual(h.errors, []);
+});
+
+test('dispose → init reuse: a lazy chunk already loaded in the first incarnation still lands on the second', opts, async () => {
+  const h = harness();
+  await h.hud.loadLane();
+  assert.ok(h.dom.byClass(h.root, 'hud-lvl'), 'first incarnation built the lane widget');
+
+  h.hud.dispose();
+  h.hud.init(h.ctx);
+  const root2 = h.layer.children[0];
+  await h.hud.loadLane();
+  await tick();
+  assert.ok(h.dom.byClass(root2, 'hud-lvl'), 'second incarnation builds the lane widget');
+  assert.equal(root2.querySelectorAll('.hud-lvl').length, 1, 'exactly one lane widget, no duplicate');
+  assert.deepEqual(h.errors, []);
+});
+
 test('dispose while the revive zombies chunk is in flight adds no zombies widget, DOM or listeners', opts, async () => {
   const h = harness();
   const root = h.root;
