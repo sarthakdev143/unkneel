@@ -101,10 +101,48 @@ test('the player waits for the manifest, streams the slot it is asked for and fa
   assert.equal(music.playing(), null, 'no file for the slot: the music stops');
   music.play('victory', 1);
   assert.equal(music.playing(), 'victory');
-  // a file that fails to load is not tried again
+  // a file that fails to load keeps its one retry for a later selection
   f.made[1].listeners.error();
   assert.equal(music.playing(), null);
-  assert.equal(music.has('victory'), false);
+  assert.equal(music.has('victory'), true, 'one failure leaves the slot one retry');
+});
+
+test('a music file that fails once is retried on a later selection, then left to the fallback', async () => {
+  const f = fakeAudio();
+  const errors = [];
+  const music = createMusicFiles({
+    ac: f.ac,
+    bus: f.bus,
+    createElement: f.createElement,
+    fetchImpl: async () => ({ ok: true, json: async () => ({ menu: 'menu.ogg', victory: 'victory.ogg' }) }),
+    onError: (err) => errors.push(err),
+  });
+  music.start();
+  await new Promise((r) => setTimeout(r, 0));
+  music.play('victory', 0);
+  assert.equal(music.playing(), 'victory');
+  f.made[0].listeners.error();
+  assert.equal(music.playing(), null);
+  assert.equal(music.has('victory'), true, 'one transient failure leaves the slot one retry');
+  assert.equal(errors.length, 1);
+
+  // A later selection change re-enters through the existing load path: one retry, a new element.
+  music.play('menu', 0);
+  music.play('victory', 0);
+  assert.equal(music.playing(), 'victory');
+  assert.equal(f.made.length, 3, 'the retry loads the file again');
+  assert.equal(f.made[2].played, 1);
+
+  // A second failure is final: the slot is left to the synthesised fallback, with no further attempts.
+  f.made[2].listeners.error();
+  assert.equal(music.playing(), null);
+  assert.equal(music.has('victory'), false, 'after the one retry a broken slot is not tried again');
+  assert.equal(errors.length, 2);
+  const made = f.made.length;
+  music.play('victory', 0);
+  music.play('victory', 0);
+  assert.equal(music.playing(), null);
+  assert.equal(f.made.length, made, 'no retry loop and no new element after the second failure');
 });
 
 test('the drop-in track runs at the world own speed when the time bends (7.5)', async () => {

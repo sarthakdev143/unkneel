@@ -8053,7 +8053,8 @@ getSoundIds() -> string[]
   match decides); `audio.stats` reports `reactive`.
   Drop-in tracks (`client/public/music/<menu|match|victory|defeat|calm|lift>.<ext>`, listed by the build in
   `music/manifest.json`, see docs/MUSIC.md) stream through the music bus in place of the synthesised
-  menu theme and end-of-match stings. **Five play** (2026-12-07; `final` removed from play 2026-12-10, its file left on disk): `menu` (**Dark Fog**), `calm` (**Stay the Course**), `lift` (**Satiate**)
+  menu theme and end-of-match stings. A track that fails to load or decode is tried once more on a later
+  selection change, then left to the synthesised fallback (`musicFiles.js` `markFailed`). **Five play** (2026-12-07; `final` removed from play 2026-12-10, its file left on disk): `menu` (**Dark Fog**), `calm` (**Stay the Course**), `lift` (**Satiate**)
   — the owner's picks, all by **Kevin MacLeod** (incompetech.com, **CC BY 4.0**,
   the credit given in full in `client/public/music/LICENSES.md` and in the game's own licence page) — and
   `victory` (Victory), `defeat` (Transmission), from the **Dark Sci-Fi Audio Pack** by SRG774 (**CC0 1.0**).

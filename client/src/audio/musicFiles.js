@@ -100,8 +100,15 @@ export function createMusicFiles(deps) {
   let started = false;
   /** @type {Array<() => void>} */
   let waiters = [];
-  /** @type {Set<string>} slots whose file failed to play: never tried again this session */
+  /** @type {Set<string>} slots whose file failed to play twice: never tried again this session */
   const broken = new Set();
+  /** @type {Set<string>} slots whose file failed once: one more try on a later selection change */
+  const failedOnce = new Set();
+  /** Count a load or decode failure; the second one leaves the slot to the fallback. */
+  function markFailed(slot) {
+    if (failedOnce.has(slot)) broken.add(slot);
+    else failedOnce.add(slot);
+  }
   /** @type {Map<string, number>} slot -> how often the browser refused to play its file */
   const refusedCount = new Map();
   /** @type {{slot: string, el: HTMLAudioElement, src: AudioNode, gain: GainNode}|null} */
@@ -259,14 +266,14 @@ export function createMusicFiles(deps) {
         const c = { slot, el, src, gain };
         current = c;
         el.addEventListener('error', () => {
-          broken.add(slot);
+          markFailed(slot);
           onError(new Error(`music file for "${slot}" could not be played`));
           if (current === c) current = null;
           release(c, 0);
         });
         startElement(c, fade);
       } catch (err) {
-        broken.add(slot);
+        markFailed(slot);
         onError(err);
       }
     },
