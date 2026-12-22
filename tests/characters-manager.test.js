@@ -832,6 +832,33 @@ test('a knife hit that does not kill lands with weight: the victim flinches hard
   assert.ok(knife < 0.5, 'small: a flinch, not a stagger');
 });
 
+test('a disposed characters manager ignores the late flashlight chunk', async () => {
+  const events = createEventBus();
+  const scene = new THREE.Scene();
+  const subscribed = [];
+  const on = events.on.bind(events);
+  events.on = (name, fn) => {
+    subscribed.push(name);
+    return on(name, fn);
+  };
+  const ctx = {
+    events,
+    game: {},
+    engine: { scene, setBeam() {}, getQuality: () => ({ preset: 'high' }) },
+    world: createWorld(pad()),
+    debug: { reportError() {} },
+  };
+  const characters = createCharacters();
+  const init = characters.init(ctx).catch(() => {});
+  characters.dispose();
+  const before = subscribed.length;
+  await init;
+  // Let the flashlight chunk's dynamic import settle after dispose.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(!!scene.getObjectByName('flashlight-cone'), false, 'the late chunk added no scene object');
+  assert.deepEqual(subscribed.slice(before), [], 'the late chunk registered no event listener');
+});
+
 test('match end frees the name-tag textures, so a long session does not hoard one canvas per callsign', async () => {
   // Node draws no canvas: a minimal fake canvas makes drawTag produce a real CanvasTexture.
   const prevDoc = globalThis.document;
