@@ -85,7 +85,7 @@ function analyserRms(analyser) {
  * @param {(speaking:number[]) => void} [deps.onSpeaking]
  * @param {any} [deps.iceServers]
  * @param {any[]} [deps.turn] TURN relay entries appended to the public STUN server; absent/empty = STUN-only (the shipped default)
- * @param {(where:string, err:any) => void} [deps.onError] ICE and peer-setup failures, for logging; never thrown (10.12)
+ * @param {(where:string, err:any) => void} [deps.onError] ICE, peer-setup and failed-connection reports, for logging; never thrown (10.12)
  */
 export function createVoiceChat(deps = {}) {
   const rawSend = deps.send || (() => {});
@@ -112,7 +112,7 @@ export function createVoiceChat(deps = {}) {
   let track = null;
   let selfId = 0;
   let plan = { peers: [], initiate: [], tooMany: false, teamHumans: 0 };
-  /** @type {Map<number, {pc:any, audio:any, analyser:any, sink:any, pendingIce:any[]}>} */
+  /** @type {Map<number, {pc:any, audio:any, analyser:any, sink:any, pendingIce:any[], failureReported:boolean}>} */
   const peers = new Map();
   let audioCtx = null;
   let pollTimer = null;
@@ -191,12 +191,20 @@ export function createVoiceChat(deps = {}) {
   async function connect(id) {
     if (!enabled || peers.has(id) || !PeerConnection || !stream) return;
     const pc = new PeerConnection({ iceServers });
-    const entry = { pc, audio: null, analyser: null, sink: null, pendingIce: [] };
+    const entry = { pc, audio: null, analyser: null, sink: null, pendingIce: [], failureReported: false };
     peers.set(id, entry);
     for (const t of stream.getTracks()) pc.addTrack(t, stream);
     pc.ontrack = (e) => attachAudio(id, entry, e.streams?.[0]);
     pc.onicecandidate = (e) => { if (e.candidate) send('ice', id, e.candidate.toJSON ? e.candidate.toJSON() : e.candidate); };
     pc.onicecandidateerror = (e) => report('ice.candidate', e);
+    // A dead pair (NAT blocked STUN, no TURN) says so once; transient states and normal closes do not.
+    const onFail = (where, state) => {
+      if (state !== 'failed' || entry.failureReported) return;
+      entry.failureReported = true;
+      report(where, new Error(`voice peer ${id}: ${state}`));
+    };
+    pc.oniceconnectionstatechange = () => onFail('ice.state', pc.iceConnectionState);
+    pc.onconnectionstatechange = () => onFail('connection.state', pc.connectionState);
     try {
       if (selfId && selfId < id) {
         const offer = await pc.createOffer();
