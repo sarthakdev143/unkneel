@@ -41,7 +41,7 @@ export function createKeyList(ctx, shell, page) {
   }
 
   const win = createWindow();
-  const emptyNote = h('p.sh-gentle__empty', { text: 'Key bindings are not available right now.', hidden: true });
+  const emptyNote = h('p.sh-gentle__empty', { text: "Key bindings couldn't load. Reopen Controls to try again.", hidden: true });
 
   // ------------------------------------------------------------- groups ---
   const groupHead = (label) => {

@@ -170,7 +170,7 @@ export function createLoadoutPanel(ctx, shell) {
     phosphor('caret-down', 'sh-arsenal__detailschev'),
   ]);
   const info = h('div.sh-arsenal__info', { 'aria-live': 'polite' }, [nameEl, classEl, barsEl, gearNote, details, detailsBtn]);
-  const unavailable = h('p.sh-v3__note.sh-arsenal__unavailable', { text: 'The 3D preview did not load. Everything else works.' });
+  const unavailable = h('p.sh-v3__note.sh-arsenal__unavailable', { text: "The 3D preview couldn't load. Everything else works — reopen Loadout to try again." });
   const viewport = h('div.sh-arsenal__stage', null, [h('span.sh-arsenal__hint', { text: 'Drag to rotate' }), unavailable]);
   const stage = createStageHost({
     host: viewport,

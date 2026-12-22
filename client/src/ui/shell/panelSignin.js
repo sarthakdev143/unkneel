@@ -45,7 +45,7 @@ export function createSigninPanel(ctx, shell) {
     }
     const busy = st.status === 'signing-in';
     setClass(view.box, 'is-busy', busy);
-    setText(status, busy ? 'Signing in…' : st.error || (!config ? 'Waiting for the server.' : ''));
+    setText(status, busy ? 'Signing in…' : st.error || (!config ? "Can't reach the server yet. Check your connection, then reopen this window." : ''));
     setClass(status, 'is-error', !busy && !!st.error);
   }
 
