@@ -466,6 +466,8 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
       disposed = true;
       session?.dispose();
       account?.dispose();
+      serverEvents?.dispose();
+      g.killcam?.dispose?.();
       g.authority?.dispose?.();
       for (const off of offs) off();
       offs.length = 0;
