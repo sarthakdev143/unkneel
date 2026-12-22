@@ -19,6 +19,7 @@ export function createSession(g) {
   const ctx = g.ctx;
   const bus = g.events;
   const offs = [];
+  let disposed = false;
   let lastCountdown = -1;
   let vendingRequestSeq = 0;
   let vendingPending = null;
@@ -73,6 +74,8 @@ export function createSession(g) {
   async function ensureVoice() {
     if (voice) return voice;
     voiceLoading ||= import('../voice/voiceChat.js').then((m) => {
+      // A dispose while the chunk was in flight: never create voice (nor open its mic) after.
+      if (disposed) return null;
       voice = m.createVoiceChat({
         send: (kind, to, data) => send(C2S.VOICE, { kind, to, data }),
         // Remote voices play through the game graph (CRITIQUE 14.15): master mute/volume govern
@@ -651,6 +654,7 @@ export function createSession(g) {
     wire,
     getRequestCount: () => requestsThisPage,
     dispose() {
+      disposed = true;
       voice?.disable();
       for (const off of offs) off();
       offs.length = 0;
