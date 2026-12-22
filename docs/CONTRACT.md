@@ -7289,7 +7289,7 @@ build, retried once after `MESHER_RETRY_MS` (400 ms); a second failure rejects t
 `unavailable`, `late`, `stale`). `tests/environment-worldasset.test.js` builds a map both ways and
 compares every world mesh attribute bit for bit. The build caches the files by a hash of every
 source they depend on (`node_modules/.cache/unkneel-world/`); `UNKNEEL_WORLD_ASSETS=0` builds
-without them. Bytes (gzip): drydock mesh 594 KB, light 198–219 KB; sandhaven 914 / 337–374 KB;
+without them (a local build only: a CI build refuses it, `worldAssetsEnabled`). Bytes (gzip): drydock mesh 594 KB, light 198–219 KB; sandhaven 914 / 337–374 KB;
 railyard 649 / 228–276 KB; cordon 322 / 99–114 KB; testrange 86 / 33–36 KB. A first match downloads one mesh and one light.
 Budgets (`tests/build-size`, re-baselined for Cordon and Bluestone 2026-11-30): a first match's mesh
 and light at most 1,375 KB; one map's mesh and all its light files at most 2,600 KB; every map's files

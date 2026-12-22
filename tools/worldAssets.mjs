@@ -94,6 +94,19 @@ export async function libraryTileSize() {
 }
 
 /**
+ * Whether a build bakes the world assets. UNKNEEL_WORLD_ASSETS=0 skips them (a dev build for
+ * speed), but a CI build must never ship without them: the client would fall back to building
+ * every world by code, silently, with no baked assets in the build.
+ * @param {Record<string, string|undefined>} [env]
+ * @returns {boolean}
+ */
+export function worldAssetsEnabled(env = process.env) {
+  if (env.UNKNEEL_WORLD_ASSETS !== '0') return true;
+  if (env.CI) throw new Error('world-assets: UNKNEEL_WORLD_ASSETS=0 is not allowed in CI (the build would ship no baked world assets); unset it');
+  return false;
+}
+
+/**
  * Build (or take from the cache) the assets of every available map.
  * @param {{cacheDir?: string|null, log?: (line: string) => void, maps?: string[], rays?: number[]}} [opts] rays: the
  *   ray counts to bake (every preset's by default)
