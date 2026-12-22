@@ -8,6 +8,7 @@ import { causeName } from '../../../../shared/weapons.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
 import { sanitizeLoadout, loadoutsEqual, LOADOUT_SLOT_DEFAULTS } from '../../../../shared/loadouts.js';
 import { goalLine, scoreUnit } from '../modeGoal.js';
+import { formatXp } from '../num.js';
 
 /**
  * What a full-screen panel stands on: a running match (preround, live) stays behind a dark
@@ -524,11 +525,8 @@ export function badgeTier(level) {
   return Math.min(10, Math.floor(l / 10));
 }
 
-/** `1200` -> `'1,200'`. @param {number} n */
-export function formatXp(n) {
-  const v = Math.max(0, Math.round(Number(n) || 0));
-  return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-}
+/** The one player-facing integer format, from ui/num.js. */
+export { formatXp };
 
 /** `'2d 4h'`, `'5h 12m'`, `'12m'` (the last minute still reads `'1m'`), `'now'`. @param {number} ms */
 export function timeLeftLabel(ms) {

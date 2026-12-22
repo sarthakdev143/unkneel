@@ -20,6 +20,7 @@ import { button } from './controls.js';
 import { armClick } from './menuNav.js';
 import { createGlyph } from '../hud/glyphs.js';
 import { statNumbers } from './arsenalModel.js';
+import { formatXp } from '../num.js';
 
 /** The stats a weapon card carries, in the Arsenal's order (arsenalModel.js statNumbers); mobility stays there. */
 const CARD_STATS = Object.freeze(['damage', 'range', 'fireRate']);
@@ -117,7 +118,7 @@ export function createBuyPanel(ctx, shell) {
   function sync() {
     const eco = economy();
     const buyable = inBuyPhase();
-    setText(creditsEl, eco ? `${eco.credits} Scrap` : '-- Scrap');
+    setText(creditsEl, eco ? `${formatXp(eco.credits)} Scrap` : '-- Scrap');
     setText(streakEl, eco && eco.lossStreak > 0 ? `${eco.lossStreak} round${eco.lossStreak === 1 ? '' : 's'} lost in a row` : '');
     setText(noteEl, !eco ? 'This match has no economy.' : buyable ? 'Press a card to buy or swap: each shows its full price and what the swap costs or returns, with damage, range and fire rate. Equipped gear is highlighted.' : 'The buy phase is over: the next one opens with the break.');
     setClass(noteEl, 'is-over', !!eco && !buyable);
@@ -134,10 +135,10 @@ export function createBuyPanel(ctx, shell) {
         const buy = eco ? purchase(eco.credits, row.price, paid) : null;
         const cost = buy ? buy.cost : row.price;
         const can = !!buy && buy.ok;
-        setText(row.cost, mine ? 'CARRIED' : cost < 0 ? `+${-cost} Scrap` : `${cost} Scrap`);
+        setText(row.cost, mine ? 'CARRIED' : cost < 0 ? `+${formatXp(-cost)} Scrap` : `${formatXp(cost)} Scrap`);
         // The full price under the live line, except when that line already is the full price (empty
         // is hidden by CSS :empty).
-        setText(row.priceLine, mine || cost !== row.price ? `Full price ${row.price} Scrap` : '');
+        setText(row.priceLine, mine || cost !== row.price ? `Full price ${formatXp(row.price)} Scrap` : '');
         setClass(row.el, 'is-mine', mine);
         setClass(row.el, 'is-poor', !mine && !can);
         row.el.disabled = !eco || mine || !buyable || !can;

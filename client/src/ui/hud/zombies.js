@@ -1,12 +1,13 @@
 // The Graveyard plate (playbook M14): wave and remaining, the local survivor's scrap,
 // the Undertaker's health while it walks, the perk strip and the vending hint. Reads only
 // game.getZombiesState() (protocol 40) plus the vending anchors for the hint; every text
-// goes through textCell/intCell so steady frames write nothing.
+// goes through textCell so steady frames write nothing.
 
 import './hudZombies.css';
 import { PERK_BIT, VENDING_MACHINES, MAX_PLAYERS, ZOMBIE_CUES } from '../../../../shared/constants.js';
 import { EV } from '../../../../shared/events.js';
-import { h, svg, textCell, intCell, flag, boundKey } from './util.js';
+import { h, svg, textCell, flag, boundKey } from './util.js';
+import { formatXp } from '../num.js';
 
 export const PERK_BADGES = Object.freeze([
   [PERK_BIT.UV_LIGHT, 'UV'],
@@ -19,11 +20,10 @@ export const PERK_BADGES = Object.freeze([
 ]);
 
 const pad2 = (n) => String(Math.max(0, n | 0)).padStart(2, '0');
-const commas = (n) => String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 /**
  * The plate's lines from one zombies block, or null with none.
- * @returns {{waveLine: string, scrap: number, bossLine: string, vendingHint: boolean} | null}
+ * @returns {{waveLine: string, scrapText: string, bossLine: string, vendingHint: boolean} | null}
  */
 export function zombiesPlate(state, localId, localPos) {
   if (!state || !state.waveInfo) return null;
@@ -43,8 +43,8 @@ export function zombiesPlate(state, localId, localPos) {
     waveLine: intermissionMs > 0
       ? `WAVE ${pad2(wave)} INCOMING · ${Math.ceil(intermissionMs / 1000)}S`
       : `WAVE ${pad2(wave)} · ${remaining} REMAINING`,
-    scrap: row ? row.scrap : 0,
-    bossLine: bossMaxHp > 0 ? `UNDERTAKER ${commas(bossHp)} / ${commas(bossMaxHp)}` : '',
+    scrapText: formatXp(row ? row.scrap : 0),
+    bossLine: bossMaxHp > 0 ? `UNDERTAKER ${formatXp(bossHp)} / ${formatXp(bossMaxHp)}` : '',
     vendingHint,
   };
 }
@@ -96,7 +96,7 @@ export function createZombies(hud) {
   const setWave = textCell(waveEl);
   const scrapRow = h('div', 'hud-zombies__scrap', el);
   const scrapEl = h('span', 'hud-zombies__scrap-value', scrapRow);
-  const setScrap = intCell(scrapEl);
+  const setScrap = textCell(scrapEl);
   h('span', 'hud-zombies__scrap-label', scrapRow, ' Scrap');
   const bossEl = h('div', 'hud-zombies__boss', el);
   const setBoss = textCell(bossEl);
@@ -165,7 +165,7 @@ export function createZombies(hud) {
       setNearRoot(!!plate && plate.vendingHint);
       if (!plate) return;
       setWave(plate.waveLine);
-      setScrap(plate.scrap);
+      setScrap(plate.scrapText);
       setBoss(plate.bossLine);
       if (captionUntil && (hud.now?.() || performance.now()) > captionUntil) {
         captionUntil = 0;
@@ -195,7 +195,7 @@ export function createZombies(hud) {
       setBoss('');
       setCaption('');
       captionUntil = 0;
-      setScrap(-1);
+      setScrap('');
     },
   };
 }
