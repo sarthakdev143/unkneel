@@ -25,6 +25,11 @@ on:
 jobs:
   run:
     runs-on: ubuntu-latest
+    # One dispatched run per ref at a time: a second dispatch waits for a runner instead
+    # of sharing the repo's quota, and a running leg is never cancelled by a new one.
+    concurrency:
+      group: job-${{ github.ref }}
+      cancel-in-progress: false
     # 90 matches ci.yml browser legs: the dispatched command is arbitrary (incl. software-WebGL checks)
     # but should never hold a runner for five hours if it hangs.
     timeout-minutes: 90

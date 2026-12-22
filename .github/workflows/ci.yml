@@ -21,6 +21,10 @@ on:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+# Least privilege: nothing here writes to the repo (checkout, npm, artifacts and cache
+# use the runtime token), so the workflow token needs only read.
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
