@@ -7,7 +7,7 @@
 
 import './challenges.css';
 import { EV } from '../../../../shared/events.js';
-import { h, setClass } from './dom.js';
+import { h, setClass, setText } from './dom.js';
 import { dialog } from './frame.js';
 import { uiIcon } from './phosphor.js';
 import { DAILY_SET_XP } from '../../../../shared/progression.js';
@@ -21,13 +21,23 @@ export function dailySet(profile) {
   return { xp: DAILY_SET_XP, done: left === 0, left };
 }
 
-const EMPTY = 'Challenges show up once the server answers.';
+const LOADING = 'Loading challenges…';
+const NO_SERVER = 'Challenges need a server.';
+const WAITING = 'Waiting for the server.';
+const NOTHING = 'No challenges today.';
 
 export function createChallengesPanel(ctx, shell) {
   const list = h('div.sh-chl__groups');
-  const empty = h('p.sh-chl__empty', { text: EMPTY });
-  const view = dialog({ name: 'challenges', kicker: 'Challenges', title: 'Challenges', width: 520, body: [list, empty], onClose: () => shell.closePanel(true) });
+  const empty = h('p.sh-chl__empty', { text: LOADING });
+  const view = dialog({ name: 'challenges', kicker: 'Progression', title: 'Challenges', width: 520, body: [list, empty], onClose: () => shell.closePanel(true) });
   let key = '';
+
+  /** What the one line under the groups says from the signals the shell already has. */
+  function emptyLine(profile) {
+    if (ctx.session?.offline) return NO_SERVER;
+    if (ctx.net?.getStatus?.() !== 'open') return WAITING;
+    return profile ? NOTHING : LOADING;
+  }
 
   function row(c) {
     const progress = Math.max(0, Math.min(c.progress, c.target));
@@ -56,9 +66,11 @@ export function createChallengesPanel(ctx, shell) {
     const profile = ctx.game?.getProfile?.() || null;
     const groups = challengeGroups(profile, Date.now());
     const set = dailySet(profile);
-    const next = JSON.stringify([set, groups.map((g) => [g.title, g.resets, g.rows.map((c) => [c.id, c.label, c.progress, c.target, c.xp, c.done])])]);
+    const line = emptyLine(profile);
+    const next = JSON.stringify([line, set, groups.map((g) => [g.title, g.resets, g.rows.map((c) => [c.id, c.label, c.progress, c.target, c.xp, c.done])])]);
     if (next === key) return;
     key = next;
+    setText(empty, line);
     list.replaceChildren(
       ...groups.map((g) =>
         h(`section.sh-chl__group.sh-chl__group--${g.period}`, { 'aria-label': g.title }, [
