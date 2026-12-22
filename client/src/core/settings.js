@@ -169,6 +169,17 @@ export function createSettings({ storage = null, events = null, params = null, r
   }
   // migrations of records written by older builds
   const storedVersion = stored && typeof stored === 'object' && Number.isInteger(stored._v) ? stored._v : 1;
+  // A record from a newer build (a downgraded tab, a stale cached build): keep the keys this build
+  // does not know and its higher version. Its migrations already ran there, so writing our version
+  // back would make them run twice on the next visit, and dropping its keys loses them for good.
+  const forward = {};
+  let forwardVersion = 0;
+  const keepForward = (record) => {
+    if (!record || typeof record !== 'object' || !Number.isInteger(record._v) || record._v <= SETTINGS_VERSION) return;
+    forwardVersion = record._v;
+    for (const [k, v] of Object.entries(record)) if (k !== '_v' && !Object.prototype.hasOwnProperty.call(SCHEMA, k)) forward[k] = v;
+  };
+  keepForward(stored);
   if (storedVersion < 2 && values.fov === OLD_DEFAULT_FOV) values.fov = DEFAULT_FOV;
   if (storedVersion < 3 && values.scopeSurround === OLD_DEFAULT_SCOPE_SURROUND) values.scopeSurround = SCOPE_SURROUND.def;
   if (storedVersion < 4) values.aimFeel = AIM_FEEL_DEFAULT;
@@ -191,7 +202,7 @@ export function createSettings({ storage = null, events = null, params = null, r
     saveTimer = null;
     if (!storage) return;
     try {
-      storage.setItem(SETTINGS_KEY, JSON.stringify({ ...values, _v: SETTINGS_VERSION }));
+      storage.setItem(SETTINGS_KEY, JSON.stringify({ ...forward, ...values, _v: Math.max(SETTINGS_VERSION, forwardVersion) }));
     } catch (err) {
       // Private mode / quota: settings then simply last for the session.
       reportError('settings', err);
@@ -258,6 +269,7 @@ export function createSettings({ storage = null, events = null, params = null, r
       return;
     }
     if (!record || typeof record !== 'object') return;
+    keepForward(record);
     for (const key of SETTING_KEYS) {
       if (dirty.has(key) || !Object.prototype.hasOwnProperty.call(record, key)) continue;
       const prev = copy(effective(key));
