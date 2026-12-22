@@ -24,7 +24,7 @@ Read this before touching the code. It is the guide for every coding agent (Open
 | `client/dev/viewer.html` | The asset and UI viewer. Use `?asset=ui:lobby`, `ui:postmatch` and so on, or the HUD scenes, to see screens without a server |
 | `docs/CONTRACT.md` | **The spec, and it is authoritative.** Behaviour, the wire format, events and budgets all live here |
 | `docs/SPEC.md`, `docs/MUSIC.md` | Background |
-| `tests/` | `node --test`: about 1,300 tests, each file named for its area |
+| `tests/` | `node --test`: about 4,000 test call sites across ~380 files, each named for its area |
 | `tools/` | Dev server, bot client, load test, screenshot helpers |
 
 ## Commands (Windows: PowerShell and Git Bash both work)
