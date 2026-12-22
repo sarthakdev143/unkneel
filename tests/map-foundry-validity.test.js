@@ -235,8 +235,14 @@ test('every interior has a light, and the lot is lit by lamps', () => {
 });
 
 test('the foundry speaks in steel and stone, and carries no signage', () => {
-  // No sign boards and no decals: the vocabulary of the brief has no lettering on it.
-  assert.equal(def.decals.length, 0);
+  // No sign boards and no lettering decals: the vocabulary of the brief has no signage on it,
+  // but ground wear (oil, cracks, tyre marks, patches) is dressing, not signage (CRITIQUE 23.3).
+  const wear = new Set(['oil_stain', 'crack', 'tyre_marks', 'patch', 'puddle', 'scorch', 'manhole', 'drain', 'grime', 'rust_streak', 'water_stain', 'sand_drift']);
+  assert.ok(def.decals.length >= 20, `only ${def.decals.length} decals: the shift leaves marks`);
+  for (const d of def.decals) {
+    assert.ok(wear.has(d.kind), `${d.kind} is not ground wear`);
+    assert.equal(d.text || '', '', `${d.kind} carries text`);
+  }
   assert.equal(def.props.filter((p) => p.type === 'sign_board').length, 0);
   for (const p of def.props) assert.equal(p.text || '', '', `${p.type} carries text`);
 });

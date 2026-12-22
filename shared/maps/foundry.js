@@ -111,6 +111,7 @@ export function build() {
     coolingYard(mb);
     yardDressing(mb);
     slagPit(mb);
+    groundWear(mb);
   });
   spawns(b);
   zones(b);
@@ -222,6 +223,18 @@ function castingHall(b) {
     b.prop('rubble_pile', s * 8.4, FLOOR_Y, 6.6, 0);
     b.prop('sandbag_wall', s * 7.4, FLOOR_Y, 9, 90);
     b.prop('generator', s * 5.5, FLOOR_Y, 9.6, 0);
+  }
+
+  // The floor's wear, symmetric like the cover: the shift walked and drove both ends alike.
+  for (const s of [-1, 1]) {
+    marks(b, [
+      ['oil_stain', s * 8.3, -3.4, 1.8, 1.3, 50, 0.5],
+      ['oil_stain', s * 8.3, -2.8, 1.4, 1.0, 110, 0.45],
+      ['crack', s * 9, 2.8, 2.6, 1.0, 25, 0.45],
+      ['patch', s * 9.1, 3.2, 1.8, 1.1, 0, 0.4],
+      ['tyre_marks', s * 4.2, 5.2, 3.0, 1.0, 0, 0.4],
+      ['scorch', s * 4.4, 4.4, 2.0, 2.0, 0, 0.4],
+    ]);
   }
 }
 
@@ -389,6 +402,46 @@ function slagPit(mb) {
   mb.prop('pallet_stack', -24, GROUND_Y, 14.8, 0);
   mb.prop('jersey_barrier', -35, FLOOR_Y, 28.5, 0);
   mb.prop('container_20', -16.5, FLOOR_Y, 28.9, 90, { variant: 'orange' });
+}
+
+// ------------------------------------------------------------ the wear ---
+
+/**
+ * Ground decal table: rows of [kind, x, z, width, height, rotDeg = 0, opacity = 0.5, y = 0].
+ * Wear only, never lettering: Foundry's brief carries no signage.
+ */
+function marks(b, rows) {
+  for (const [kind, x, z, w, h, rot = 0, opacity = 0.5, y = 0] of rows) {
+    b.decal(kind, [x, y, z], { size: [w, h], rot, opacity });
+  }
+}
+
+/** The west half's wear: the rail, the yard's traffic, the annexe, the slag pit. Mirrored. */
+function groundWear(mb) {
+  marks(mb, [
+    // The siding: spill under the gantry, wheel marks along the rail, the ballast breaking up.
+    ['oil_stain', -32, -8.2, 2.0, 1.4, 20, 0.5, 0],
+    ['tyre_marks', -26, -5.8, 4.5, 1.0, 0, 0.4, 0],
+    ['crack', -45, -6.6, 2.6, 0.9, 35, 0.45, 0],
+    ['patch', -38, -8.1, 1.8, 1.1, 5, 0.4, 0],
+    // The yard: where the truck and the forklift stand and turn, on the gravel.
+    ['tyre_marks', -16.5, 4.6, 5.5, 1.2, 90, 0.4, GROUND_Y],
+    ['tyre_marks', -22.5, 11.2, 4.5, 1.1, 0, 0.35, GROUND_Y],
+    ['oil_stain', -16.8, 8.2, 1.8, 1.3, 70, 0.55, GROUND_Y],
+    ['oil_stain', -22.8, 14.6, 1.3, 1.0, 30, 0.45, GROUND_Y],
+    ['puddle', -20.5, 7.2, 2.2, 1.5, 0, 0.5, GROUND_Y],
+    ['crack', -27.5, 6.4, 2.8, 1.2, 15, 0.45, GROUND_Y],
+    ['patch', -44.5, 3.2, 2.0, 1.3, 8, 0.4, GROUND_Y],
+    ['oil_stain', -13.2, 4.2, 1.4, 1.0, 100, 0.45, GROUND_Y],
+    // The cooling yard floor, and the slag pit's soot and spills.
+    ['oil_stain', -36, 5.2, 1.6, 1.1, 45, 0.45, 0],
+    ['crack', -34.2, 11.3, 2.4, 1.0, 20, 0.4, 0],
+    ['patch', -38.5, 13.2, 1.6, 1.0, 0, 0.35, 0],
+    ['scorch', -40.5, 20.5, 2.4, 2.4, 0, 0.55, 0],
+    ['crack', -30, 25.2, 3.0, 1.2, 60, 0.45, 0],
+    ['oil_stain', -24.8, 21.8, 1.6, 1.2, 15, 0.45, 0],
+    ['patch', -44, 26.4, 2.2, 1.4, 10, 0.4, 0],
+  ]);
 }
 
 // ------------------------------------------------------------- gameplay ---
