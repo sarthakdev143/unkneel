@@ -358,6 +358,15 @@ test('sheet: hairlines and one brass tick; motion by opacity and transform only;
   assert.doesNotMatch(panels, /\.sh-settings__|\.sh-keys__|\.sh-keys\b/);
 });
 
+test('gentle foot: keyboard focus draws a ring, not a colour change alone (CRITIQUE 1.21)', () => {
+  const sheet = css('client/src/ui/shell/gentle.css');
+  // The shared row rule drops the browser outline; the foot has no tick of its own, so its
+  // :focus-visible must put a ring back (like the licences link).
+  const rules = [...sheet.matchAll(/([^{}]*\.sh-gentle__foot:focus-visible[^{}]*)\{([^{}]*)\}/g)].map((m) => m[2]);
+  const rings = rules.flatMap((body) => [...body.matchAll(/(?:^|;)\s*outline\s*:\s*([^;]+);/g)].map((m) => m[1].trim()));
+  assert.ok(rings.some((value) => !/^(none|0)\b/.test(value)), 'the foot keeps a visible focus ring');
+});
+
 test('touch: the quiet lines, the licences, the foot and the Controls key lines keep a 44 px floor; the desktop heights stay', () => {
   const sheet = css('client/src/ui/shell/gentle.css');
   // While touch drives the shell (core/input writes <html data-input>), each tappable line reaches the
