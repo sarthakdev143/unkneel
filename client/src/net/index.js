@@ -89,6 +89,8 @@ export function createNet(options = {}) {
   let retryTimer = null;
   let pingTimer = null;
   let connectTimer = null;
+  /** The init MATCH_READY subscription, released on dispose. */
+  let matchReadyOff = null;
   let pingsSent = 0;
   /** When the oldest ping that nothing has been received after was sent (NONE = no ping is waiting). */
   let unansweredSince = NONE;
@@ -395,10 +397,10 @@ export function createNet(options = {}) {
       debug?.registerCommand?.('net.stats', stats);
       // The match is loaded: what the page measured while it was busy loading no longer shows as ping (the HUD,
       // grenade prediction), and a burst of pings measures it afresh.
-      ctx.events?.on?.(EV.MATCH_READY, () => {
+      matchReadyOff = ctx.events?.on?.(EV.MATCH_READY, () => {
         clock.resetPing();
         pingsSent = 0;
-      });
+      }) || null;
       if (!devTools) return;
       // Development builds only: ?lag= / ?jitter= / ?loss= and the matching commands (see latencySim.js).
       sim.configure(parseLatencyParams(getLocation().search));
@@ -459,6 +461,8 @@ export function createNet(options = {}) {
     /** Private to the game module (sign-in merges this guest): the guest token, or null before the first welcome minted one. */
     getGuestToken: () => guest.get(),
     dispose() {
+      matchReadyOff?.();
+      matchReadyOff = null;
       disconnect();
     },
   };

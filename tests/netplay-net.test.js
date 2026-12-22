@@ -642,3 +642,13 @@ test('net: MATCH_READY starts the shown ping over from the best round trip (pong
   h.advance(PING_INTERVAL_MS + 600);
   assert.ok(pings().length - before >= 3, `a burst again: ${pings().length - before}`);
 });
+
+test('net: dispose drops the MATCH_READY subscription init made (CONTRACT 7.3)', () => {
+  const h = harness();
+  assert.equal(h.events.listenerCount(EV.MATCH_READY), 1, 'init subscribed for the ping reset');
+  h.net.dispose();
+  assert.equal(h.events.listenerCount(EV.MATCH_READY), 0, 'dispose unsubscribes');
+  assert.equal(h.net.getStatus(), 'closed');
+  h.net.dispose();
+  assert.equal(h.events.listenerCount(EV.MATCH_READY), 0, 'a second dispose changes nothing');
+});
