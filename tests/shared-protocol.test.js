@@ -94,6 +94,9 @@ test('input round trip is exact for quantised angles and clamps hostile values',
   const many = [];
   for (let i = 0; i < MAX_CMDS_PER_MESSAGE + 1; i++) many.push(cmds[0]);
   assert.equal(decode(encodeInput(many)), null, 'too many cmds');
+  const badTail = many.slice(0, MAX_CMDS_PER_MESSAGE).map((c) => ({ ...c }));
+  badTail[badTail.length - 1] = { ...cmds[0], seq: 0 }; // the last cmd is malformed
+  assert.equal(decode(encodeInput(badTail, badTail.length, 7)), null, 'one malformed cmd rejects the whole message, its ack too');
 });
 
 test('cmd slot: 0, 1 and 2 survive the wire; 3, -1 and junk decode as 0', () => {
