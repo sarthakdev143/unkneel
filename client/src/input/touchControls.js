@@ -250,6 +250,11 @@ export function createTouchControls(hud) {
     input.setTouchMove?.(0, 0, false);
   }
 
+  // The page hidden without a blur (a phone's home switch, an OS overlay): drop held pointers too.
+  function onVisibility() {
+    if (fullscreenDoc?.hidden || fullscreenDoc?.visibilityState === 'hidden') stopPointers();
+  }
+
   // A mouse on a tablet or a touchscreen laptop must reach the canvas. Touch and pen stay here.
   function mousePointer(e) {
     return e.pointerType === 'mouse';
@@ -361,6 +366,7 @@ export function createTouchControls(hud) {
   root.addEventListener('touchend', onTouchEnd, { passive: false });
   root.addEventListener('contextmenu', (e) => e.preventDefault());
   win.addEventListener?.('blur', stopPointers);
+  fullscreenDoc?.addEventListener?.('visibilitychange', onVisibility);
   fullscreenDoc?.addEventListener?.('fullscreenchange', onFullscreenChange);
 
   function onResize() {
@@ -471,6 +477,7 @@ export function createTouchControls(hud) {
       win.removeEventListener?.('resize', onResize);
       slotsObserver?.disconnect?.();
       slotsObserver = null;
+      fullscreenDoc?.removeEventListener?.('visibilitychange', onVisibility);
       fullscreenDoc?.removeEventListener?.('fullscreenchange', onFullscreenChange);
       root.remove();
     },
