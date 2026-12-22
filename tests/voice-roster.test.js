@@ -80,8 +80,12 @@ class FakePC {
     this.tracks = [];
     this.ice = [];
     this.closed = false;
+    this.iceConnectionState = 'new';
+    this.connectionState = 'new';
     this.onicecandidate = null;
     this.onicecandidateerror = null;
+    this.oniceconnectionstatechange = null;
+    this.onconnectionstatechange = null;
     this.ontrack = null;
   }
   addTrack(t) { this.tracks.push(t); }
@@ -280,6 +284,43 @@ test('ICE candidate failures reach the error channel and never throw into the vo
   pc.addIceCandidate = async () => { throw boom; };
   await A.voice.handleSignal({ from: 2, kind: 'ice', data: { candidate: 'x' } });
   assert.ok(A.errors.some((e) => e.where === 'ice' && e.err === boom));
+});
+
+test('a failed ICE/connection state reports once per peer, never on transient states or teardown', async () => {
+  FakePC.instances.length = 0;
+  const roster = [P(1, 1), P(2, 1), P(3, 1)];
+  const A = makeSide(1, roster);
+  await A.voice.enable();
+  A.voice.setRoster(roster, 1);
+  await new Promise((r) => setImmediate(r));
+  const [pc2, pc3] = FakePC.instances;
+  assert.ok(pc2 && pc3, 'one peer connection per peer');
+  for (const state of ['new', 'checking', 'connected', 'completed', 'disconnected', 'closed']) {
+    pc2.iceConnectionState = state;
+    pc2.connectionState = state;
+    pc2.oniceconnectionstatechange();
+    pc2.onconnectionstatechange();
+  }
+  assert.deepEqual(A.errors, [], 'transient and routine states report nothing');
+  assert.equal(pc2.closed, false, 'no teardown on transient states');
+  // ICE failed: one report; the same peer's connectionState failure and repeats add none.
+  pc2.iceConnectionState = 'failed';
+  pc2.oniceconnectionstatechange();
+  pc2.oniceconnectionstatechange();
+  pc2.connectionState = 'failed';
+  pc2.onconnectionstatechange();
+  assert.equal(A.errors.length, 1);
+  assert.equal(A.errors[0].where, 'ice.state');
+  assert.equal(pc2.closed, false, 'a failed pair is reported, not torn down');
+  // Per peer: another peer's failure still reports its own.
+  pc3.connectionState = 'failed';
+  pc3.onconnectionstatechange();
+  assert.equal(A.errors.length, 2);
+  assert.equal(A.errors[1].where, 'connection.state');
+  // A failed pair still takes the normal cleanup path.
+  A.voice.disable();
+  assert.equal(pc2.closed, true);
+  assert.equal(A.errors.length, 2, 'closing on disable reports nothing');
 });
 
 test('a peer setup failure is reported, not thrown: enable() and signalling still resolve', async () => {
