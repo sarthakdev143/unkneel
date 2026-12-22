@@ -309,7 +309,7 @@ export function createSettingsPanel(ctx, shell) {
     const fill = h('i');
     const knob = h('b');
     const track = h('span.sh-gentle__sl', { 'aria-hidden': 'true' }, [fill, knob]);
-    const val = h('span.sh-gentle__val', { data: { type: '1' }, title: 'Click to type a value' });
+    const val = h('span.sh-gentle__val', { data: { type: '1' }, title: 'Click to type a value', 'aria-label': 'Click to type a value' });
     const { el, reset } = rowShell(def, key, [track, val], { sub });
     el.setAttribute('role', 'slider');
     el.setAttribute('aria-valuemin', String(def.min));
@@ -465,7 +465,7 @@ export function createSettingsPanel(ctx, shell) {
 
   function styleRow(key, def) {
     const tiles = STYLE_ORDER.map((style) =>
-      h(`span.sh-gentle__tile${style === 'auto' ? '.sh-gentle__tile--auto' : ''}`, { data: { style, sound: 'toggle' }, title: STYLE_NAMES[style] }, style === 'auto' ? [h('span', { text: 'Auto' })] : [styleIcon(style)]),
+      h(`span.sh-gentle__tile${style === 'auto' ? '.sh-gentle__tile--auto' : ''}`, { data: { style, sound: 'toggle' }, title: STYLE_NAMES[style], 'aria-label': STYLE_NAMES[style] }, style === 'auto' ? [h('span', { text: 'Auto' })] : [styleIcon(style)]),
     );
     const { el, reset } = rowShell(def, key, [h('span.sh-gentle__tiles', null, tiles)], { sound: 'toggle' });
     el.classList.add('sh-gentle__row--tiles');
@@ -496,11 +496,12 @@ export function createSettingsPanel(ctx, shell) {
 
   function colorRow(key, def, sub) {
     const sw = COLOR_PRESETS.map((name) => {
-      const i = h('i', { data: { color: name, sound: 'toggle' }, title: name.charAt(0).toUpperCase() + name.slice(1) });
+      const label = name.charAt(0).toUpperCase() + name.slice(1);
+      const i = h('i', { data: { color: name, sound: 'toggle' }, title: label, 'aria-label': label });
       i.style.background = CROSSHAIR_COLORS[name];
       return i;
     });
-    const custom = h('i.is-custom', { data: { custom: '1', sound: 'click' }, title: 'Any colour' });
+    const custom = h('i.is-custom', { data: { custom: '1', sound: 'click' }, title: 'Any colour', 'aria-label': 'Any colour' });
     const { el, reset } = rowShell(def, key, [h('span.sh-gentle__sw', null, [...sw, custom])], { sub, sound: 'toggle' });
     el.setAttribute('role', 'radiogroup');
     let shown;
