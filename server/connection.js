@@ -3,25 +3,9 @@
 
 import { randomFillSync } from 'node:crypto';
 import { encode, S2C } from '../shared/protocol.js';
-import { ERR, WS_CLOSE, WS_PING_INTERVAL_MS, WS_PING_MISSES, TICK_RATE } from '../shared/constants.js';
+import { WS_CLOSE, WS_PING_INTERVAL_MS, WS_PING_MISSES, TICK_RATE } from '../shared/constants.js';
+import { errorText } from '../shared/errorText.js';
 import { SlidingWindow, TokenBucket } from './limits.js';
-
-const DEFAULT_MESSAGES = {
-  [ERR.VERSION]: 'Client and server builds differ. Reload the page.',
-  [ERR.BAD_MESSAGE]: 'Malformed or unknown message.',
-  [ERR.RATE_LIMIT]: 'Too many messages.',
-  [ERR.NAME_INVALID]: 'Callsign must be 2-16 letters, digits or _ - . [ ].',
-  [ERR.NOT_IN_ROOM]: 'That needs a room.',
-  [ERR.ALREADY_IN_ROOM]: 'Leave the current room first.',
-  [ERR.ROOM_NOT_FOUND]: 'No room with that code.',
-  [ERR.ROOM_FULL]: 'That room is full.',
-  [ERR.NOT_HOST]: 'Only the host can do that.',
-  [ERR.BAD_SETTINGS]: 'Invalid room settings.',
-  [ERR.MAP_UNAVAILABLE]: 'That map is not available on this server.',
-  [ERR.NOT_ALLOWED]: 'Not possible right now.',
-  [ERR.SERVER_FULL]: 'The server has reached its room limit (64 rooms).',
-  [ERR.SAVE_DOWN]: 'Progress is not being saved right now.',
-};
 
 // [max messages, window ms] per message class (CONTRACT 4.1). `control` counts the
 // WebSocket ping frames a peer sends and the pong frames nobody asked it for:
@@ -195,7 +179,7 @@ export class Connection {
 
   /** @param {string} code one of ERR @param {string} [message] plain English, shown in a toast */
   error(code, message) {
-    this.sendMsg(S2C.ERROR, { code, message: message || DEFAULT_MESSAGES[code] || code });
+    this.sendMsg(S2C.ERROR, { code, message: errorText(code, message) });
   }
 
   /**
