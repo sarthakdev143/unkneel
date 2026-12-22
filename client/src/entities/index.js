@@ -93,6 +93,7 @@ export function createCharacters() {
   function loadMarker() {
     markerLoad ||= import('./bountyMarker.js').then(
       (m) => {
+        if (!env) return;
         if (ctx && !marker) marker = m.createBountyMarker(ctx);
       },
       (err) => ctx?.debug?.reportError?.('characters.bounty', err),
@@ -105,6 +106,7 @@ export function createCharacters() {
   function loadPingScene() {
     pingSceneLoad ||= import('./pingMarker.js').then(
       (m) => {
+        if (!env) return;
         if (ctx && !pingScene) pingScene = m.createPingMarker(ctx);
       },
       (err) => ctx?.debug?.reportError?.('characters.ping', err),
@@ -118,6 +120,7 @@ export function createCharacters() {
   function loadBombScene() {
     bombSceneLoad ||= import('./bombMarker.js').then(
       (m) => {
+        if (!env) return;
         if (ctx && !bombScene) bombScene = m.createBombMarker(ctx, () => worldMapDef);
       },
       (err) => ctx?.debug?.reportError?.('characters.bomb', err),
@@ -140,6 +143,7 @@ export function createCharacters() {
   function loadSiteScene() {
     siteSceneLoad ||= import('./siteMarker.js').then(
       (m) => {
+        if (!env) return;
         if (ctx && !siteScene) siteScene = m.createSiteMarker(ctx, () => worldMapDef);
       },
       (err) => ctx?.debug?.reportError?.('characters.site', err),
@@ -328,6 +332,7 @@ export function createCharacters() {
   function loadReplay() {
     replayLoad ||= import('./replayRoster.js').then(
       (m) => {
+        if (!env) return;
         replay = m.createReplayRoster({ ctx, env, players, pool, createRemotePlayers, createSoldier, knifeFlinch: KNIFE_FLINCH, createCorpses });
       },
       (err) => ctx?.debug?.reportError?.('characters', err),
@@ -493,8 +498,8 @@ export function createCharacters() {
     _dev: {
       liveSoldier: (id) => players?.get(id)?.soldier || null,
       replaySoldier: (id) => replay?.soldierOf(id) || null,
-      /** The killcam's roster chunk, loaded (onMatchStart asks for it online). */
-      replayReady: () => loadReplay(),
+      /** The killcam's roster chunk, loaded (onMatchStart asks for it online); resolves to it. */
+      replayReady: () => loadReplay().then(() => replay),
       /** The pool's own numbers: how many soldiers wait in it, and how many it has had to build. */
       poolStats: () => ({ size: pool.size(), created: pool.created() }),
       corpses: () => (corpses ? corpses.list.map((c) => c.soldier) : []),
