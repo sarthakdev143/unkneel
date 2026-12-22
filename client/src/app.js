@@ -1071,7 +1071,10 @@ export function createApp(options = {}) {
         ctx[entry.key] = instance;
         await instance.init(ctx);
       } catch (err) {
+        const partial = ctx[entry.key];
         ctx[entry.key] = null;
+        // A subsystem whose init threw part-way is torn down, not left live with its subscriptions (CONTRACT 7.3).
+        if (partial) guard(`${entry.key}.dispose`, () => partial.dispose?.());
         debug.reportError(`${entry.key}.init`, err);
       }
       if (disposed) return app;

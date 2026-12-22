@@ -265,6 +265,62 @@ test('a subsystem whose init throws is reported and left out; the app still boot
   assert.ok(h.calls.includes('game.update'));
 });
 
+test('a subsystem whose init throws part-way is disposed and unpublished, never left live (CONTRACT 7.3)', async () => {
+  const env = fakeEnv();
+  const calls = [];
+  const offs = [];
+  let seenCtx = null;
+  const partial = {
+    init(ctx) {
+      seenCtx = ctx;
+      calls.push('shell.init');
+      offs.push(ctx.events.on(EV.RESIZE, () => calls.push('shell.resize')));
+      throw new Error('shell broke mid-init');
+    },
+    dispose() {
+      calls.push(seenCtx.shell === partial ? 'shell.dispose:published' : 'shell.dispose:unpublished');
+      for (const off of offs) off();
+    },
+  };
+  const subsystems = [
+    { key: 'engine', factory: 'make', load: async () => ({ make: () => ({ init() {} }) }) },
+    { key: 'shell', factory: 'make', load: async () => ({ make: () => partial }) },
+  ];
+  const app = createApp({ env, subsystems, createWorld: () => ({}), maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [] } });
+  await app.boot();
+  assert.equal(app.ctx.shell, null);
+  assert.deepEqual(calls, ['shell.init', 'shell.dispose:unpublished'], 'the partial instance is torn down after its slot is cleared');
+  assert.ok(app.ctx.debug.errors.some((e) => e.source === 'shell.init' && /shell broke mid-init/.test(e.message)));
+  assert.equal(app.ctx.events.listenerCount(EV.RESIZE), 0, 'its subscription is gone');
+  assert.equal(app.getState(), 'menu', 'boot still finishes');
+  app.dispose();
+});
+
+test('a failed subsystem whose dispose also throws is still dropped and boot still finishes (CONTRACT 7.3)', async () => {
+  const env = fakeEnv();
+  const subsystems = [
+    {
+      key: 'engine',
+      factory: 'make',
+      load: async () => ({
+        make: () => ({
+          init() { throw new Error('engine broke mid-init'); },
+          dispose() { throw new Error('engine dispose broke'); },
+        }),
+      }),
+    },
+    { key: 'game', factory: 'make', load: async () => ({ make: () => ({ init() {} }) }) },
+  ];
+  const app = createApp({ env, subsystems, createWorld: () => ({}), maps: { initMaps: async () => [], loadMap: async (id) => ({ ...MAP, id }), isMapAvailable: () => true, selectableMaps: () => [] } });
+  await app.boot();
+  assert.equal(app.ctx.engine, null);
+  assert.ok(app.ctx.debug.errors.some((e) => e.source === 'engine.init'));
+  assert.ok(app.ctx.debug.errors.some((e) => e.source === 'engine.dispose' && /engine dispose broke/.test(e.message)));
+  assert.ok(app.ctx.game, 'later subsystems were still initialised');
+  assert.equal(app.getState(), 'menu');
+  app.dispose();
+});
+
 test('room join and leave move between menu and lobby and keep the address bar in step', async () => {
   const h = await harness({ search: '?room=K7M2P' });
   assert.equal(h.ctx.params.room, 'K7M2P');
