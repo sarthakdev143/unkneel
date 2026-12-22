@@ -4287,6 +4287,16 @@ test('chat on touch: the form reaches 44 px and the input is 16 px (no iOS zoom)
   assert.equal(hudTouchRules(sheet).filter((r) => /font-size:\s*16px/.test(r.body)).length, 1, 'the one 16 px guard');
 });
 
+test('chat input: focus is never suppressed without a cue (it keeps the global layer ring)', () => {
+  const sheet = hudCss('hudPanels.css');
+  // The input is a text field in the HUD layer: the global :focus-visible ring (styles/base.css)
+  // is its indicator, so no rule may drop the outline with nothing in its place.
+  for (const m of sheet.matchAll(/([^{}]*\.hud-chat__input[^{}]*)\{([^{}]*)\}/g)) {
+    if (!/outline:\s*(none|0)\b/.test(m[2])) continue;
+    assert.match(m[2], /(box-shadow|border-color)\s*:/, `${m[1].trim()} drops the focus ring with no replacement`);
+  }
+});
+
 test('death card on touch: the loadout button reaches 44 px while dead; desktop stays compact and coarse pointers keep their floor', () => {
   const sheet = hudCss('hudPanels.css');
   const rule = hudTouchRules(sheet).find((r) => r.sel === '.hud-death__loadout');
