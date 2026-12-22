@@ -5,6 +5,7 @@
 // scoreboard's score) and never speaks of rounds (a tip is about the fight).
 
 import { GAME_NAME } from '../../../../shared/constants.js';
+import { PING_HIGH, PING_SHOW_MS } from '../hud/netstat.js';
 
 /** One short tip on the loading screen, in a player's first matches (at most 80 characters each). */
 export const TIPS = Object.freeze([
@@ -40,27 +41,27 @@ export const SETTING_NOTES = Object.freeze({
   adsToggle: 'Hold the aim button to aim, or press once to stay aimed.',
   crouchToggle: 'Hold the crouch key to stay low, or press once to switch stance.',
   leanToggle: 'Hold a lean key to lean, or press once to stay leaned.',
-  sprintToggle: 'Tap: press once and keep sprinting while you move forward.',
+  sprintToggle: 'Hold the sprint key to sprint, or press once to keep sprinting.',
   enemyHighlight: 'An edge glow so enemies stand out on busy backgrounds.',
   enemyColor: 'Yellow or magenta read better with red-green colour blindness.',
   reducedFlashes: 'Steadies the weapon light flicker for motion sensitivity.',
   fov: 'Wider shows more and makes distant targets smaller.',
-  quality: 'Auto suits this machine. Detail changes at the next map load.',
+  quality: 'Auto: iGPU low/medium, discrete high. Detail at next map load.',
   fpsCap: 'Cap to 60 or 30 FPS to reduce heat and battery drain.',
   showFps: 'Frames per second in the corner of the screen during a match.',
-  showPing: 'Your round trip to the server. Off, it shows only when slow.',
+  showPing: `Round trip to the server. Off, shows ping over ${PING_HIGH} ms for ${PING_SHOW_MS / 1000} s.`,
   killcam: 'After a death, see it again from the eyes of who got you.',
   hudSize: 'Health, ammo, score and the minimap grow or shrink together.',
   volMaster: 'Overall level of everything you hear.',
   volEffects: 'Weapons, footsteps, impacts, explosions and match stings.',
   volAmbience: 'Wind, water, machinery and room tone.',
   volMusic: 'The menu music and the music of a match.',
-  soundCheck: 'Play the feedback sounds at your current levels.',
+  soundCheck: 'Plays hit markers, medals and match stings at your levels.',
   volUi: 'Menu and interface sounds.',
   muted: 'Silences the game. Toggle here, or bind Mute sound in Controls.',
   voice: 'Talk with your team. Off: mic never opens.',
   voiceOpenMic: 'On: mic stays live. Off: hold Push to talk.',
-  fullscreen: 'Fills the screen at match start. Toggle key: Controls.',
+  fullscreen: 'Fullscreen at match start. No key: bind Fullscreen in Controls.',
   crosshairPreview: 'Your crosshair at the centre of the screen. Auto follows the weapon.',
   crosshairStyle: 'Auto: a different figure for each weapon class.',
   crosshairColor: 'Pick a preset, or any colour.',

@@ -14,6 +14,7 @@ import { ACTIONS, DEFAULT_BINDINGS, keyLabel } from '../client/src/core/bindings
 import { HUD_SIZES } from '../shared/hudSize.js';
 import { CROSSHAIR_STYLES, CROSSHAIR_COLORS, cleanCrosshairValue } from '../shared/crosshair.js';
 import { SETTING_NOTES } from '../client/src/ui/shell/copy.js';
+import { PING_HIGH, PING_SHOW_MS } from '../client/src/ui/hud/netstat.js';
 import { panelBackdrop } from '../client/src/ui/shell/model.js';
 import { COVERING_PANELS, coversFlyover, MENU_FLYOVER_MAPS } from '../client/src/ui/shell/livingPlate.js';
 import {
@@ -111,8 +112,32 @@ test('settings: one calm explanation line per row (about 64 characters), and qua
   assert.match(SETTING_NOTES.quality, /next map load/);
   assert.match(rowNote('crosshairColor', (k) => (k === 'crosshairColor' ? 'cyan' : undefined)), /^Cyan\. /);
   assert.match(rowNote('crosshairColor', (k) => (k === 'crosshairColor' ? '#123456' : undefined)), /^Custom #123456\. /);
-  assert.match(rowNote('sprintToggle', () => true), /^Tap/);
-  assert.match(rowNote('sprintToggle', () => false), /^Hold/);
+  // Sprint's two modes use its neighbours' sentence shape: "Hold ..., or ...".
+  for (const k of ['adsToggle', 'crouchToggle', 'leanToggle']) assert.match(SETTING_NOTES[k], /^Hold .+ or press once to /, k);
+  assert.match(rowNote('sprintToggle', () => true), /^Hold .+ or press once to /);
+  assert.match(rowNote('sprintToggle', () => false), /^Hold .+ or double-tap for tactical/);
+});
+
+test('settings: notes name the concrete behaviour (CRITIQUE 1.20: fullscreen, quality, ping, sound check, sprint)', () => {
+  // Fullscreen has no key by default: bind Fullscreen in Controls to toggle it.
+  assert.match(SETTING_NOTES.fullscreen, /^Fullscreen at match start\. No key: bind Fullscreen in Controls\.$/);
+  assert.doesNotMatch(SETTING_NOTES.fullscreen, /Toggle key/);
+  // Auto picks a preset from the GPU class; only texture/bake detail waits for the next map load.
+  assert.match(SETTING_NOTES.quality, /Auto: iGPU low\/medium, discrete high\./);
+  assert.match(SETTING_NOTES.quality, /Detail at next map load\./);
+  assert.doesNotMatch(SETTING_NOTES.quality, /suits this machine/);
+  // Show ping (off) shows over PING_HIGH for PING_SHOW_MS: the note quotes the HUD's own constants.
+  assert.match(SETTING_NOTES.showPing, /^Round trip to the server\. Off, /);
+  assert.ok(SETTING_NOTES.showPing.includes(`over ${PING_HIGH} ms`), SETTING_NOTES.showPing);
+  assert.ok(SETTING_NOTES.showPing.includes(`for ${PING_SHOW_MS / 1000} s`), SETTING_NOTES.showPing);
+  // Sound check plays hit feedback, the medal alert and the match stings (not weapons/ambience/music).
+  assert.match(SETTING_NOTES.soundCheck, /hit markers/i);
+  assert.match(SETTING_NOTES.soundCheck, /medals?/i);
+  assert.match(SETTING_NOTES.soundCheck, /match stings/i);
+  assert.doesNotMatch(SETTING_NOTES.soundCheck, /feedback sounds/);
+  // Sprint drops the old "Tap:" / "Hold:" colon labels.
+  assert.doesNotMatch(rowNote('sprintToggle', () => true), /:/);
+  assert.doesNotMatch(rowNote('sprintToggle', () => false), /:/);
 });
 
 test('settings: a category shows all its rows; device rows only with the device; sub rows only while their switch is on', () => {
