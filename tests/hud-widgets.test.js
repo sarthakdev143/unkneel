@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { EV, createEventBus } from '../shared/events.js';
-import { PHASE, TEAM, TEAM_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND, BOUNTY, PFLAG, MEDALS } from '../shared/constants.js';
+import { PHASE, TEAM, TEAM_NAMES, MODE_NAMES, ANNOUNCE, RELOAD, EQUIP_PHASE, EQUIP_KIND, MINIMAP_FIRE_PING, RESPAWN_DELAY, SCORE, KNIFE_SLOT, HIT_KIND, MELEE_KIND, BOUNTY, PFLAG, MEDALS } from '../shared/constants.js';
 import { WEAPONS, CAUSE_IDS, causeName, MELEE } from '../shared/weapons.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
 import { resetForSpawn } from '../shared/playerState.js';
@@ -2106,6 +2106,23 @@ test('practice: the header and the opening line say practice range, not a score 
   h.frames(2);
   assert.match(h.text('hud-status'), /Practice range/);
   h.ok();
+});
+
+test('the joining line names a mode by its canonical plate name: Deathmatch, not Free-for-all', opts, () => {
+  const h = harness();
+  h.game.ffa = true;
+  h.game.match = { ...h.game.match, mode: 'ffa', teamScores: [] };
+  h.emit(EV.MATCH_READY, { match: h.game.match });
+  h.frames(1);
+  assert.equal(h.text('hud-status__title'), MODE_NAMES.ffa, 'the plate says Deathmatch and the HUD agrees');
+  assert.equal(h.text('hud-status__sub'), 'Match in progress');
+  h.ok();
+  // A team mode still names the side the player joins.
+  const t = harness();
+  t.emit(EV.MATCH_READY, { match: t.game.match });
+  t.frames(1);
+  assert.equal(t.text('hud-status__title'), `Team ${TEAM_NAMES[TEAM.ALPHA]}`);
+  t.ok();
 });
 
 test('one HUD through a match, Training and a match again (training-inline): the tally, the header, HOST and the joining line follow the session each match', opts, () => {

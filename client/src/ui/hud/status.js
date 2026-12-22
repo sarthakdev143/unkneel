@@ -11,7 +11,7 @@
 // dropped. WAITING FOR PLAYERS is held for the LOADING phase and never waits behind a timed line.
 
 import { EV } from '../../../../shared/events.js';
-import { ANNOUNCE, MODE, PHASE, TEAM, TEAM_NAMES, isRoundMode, isTeamMode } from '../../../../shared/constants.js';
+import { ANNOUNCE, MODE, MODE_NAMES, PHASE, TEAM, TEAM_NAMES, isRoundMode, isTeamMode } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
 import { kitPanelFor } from '../../../../shared/economy.js';
 import { aimFeelLabel } from '../../../../shared/aimFeel.js';
@@ -364,7 +364,7 @@ export function createStatus(hud) {
       return;
     }
     const team = game.getTeamOf(game.getLocalId());
-    const label = team === TEAM.NONE ? 'Free-for-all' : `Team ${TEAM_NAMES[team]}`;
+    const label = team === TEAM.NONE ? (MODE_NAMES[match?.mode] || match?.mode || 'Match') : `Team ${TEAM_NAMES[team]}`;
     announce('join', label, 'Match in progress', team === TEAM.NONE ? '' : 'is-friendly');
   });
 
