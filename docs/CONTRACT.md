@@ -3279,7 +3279,7 @@ with the catalogue id / name, authors the map and returns `b.finish()`. Nothing 
 the registry finds the file by id. `build()` MUST be deterministic and side-effect free.
 
 **Registry** (`shared/maps/index.js`): known ids are `drydock`, `sandhaven`, `railyard`, `cordon`,
-`bluestone`, `foundry`, `beacon`, `testrange` (dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
+`bluestone`, `foundry`, `beacon`, `graveyard` (zombies-only), `testrange` (dev-only), in that lobby order. Files are loaded lazily inside `try/catch`, so a missing or broken map file just
 leaves that map unavailable. Under Vite the
 loader is an `import.meta.glob` over the literal file names, one per catalogue id (one lazy chunk per map file
 that exists, no request and no 404 for one that does not); the list must name every catalogue id.
@@ -10282,6 +10282,7 @@ so on have none; past 25 every 5th kill is MYTHIC again)
 | `bluestone` | Bluestone | no | `shared/maps/bluestone.js` | Working granite quarry under a grey highland sky. A rim road, a pit of cut-block stacks round the crusher, and benches that shoot down into it. |
 | `foundry` | Foundry | no | `shared/maps/foundry.js` | Night-shift steel foundry. A rail siding under a container gantry, a casting hall over a molten pour pit, and a cooling yard that flanks the lot. |
 | `beacon` | Beacon Point | no | `shared/maps/beacon.js` | A decommissioned coastal lighthouse at blue hour. A cliff-top tower, the keeper's house, a boathouse on the slipway and the rocks below. |
+| `graveyard` | Graveyard | no | `shared/maps/graveyard.js` | Sealed cemetery at night. Waves scale to the party; solo is the hardest way through it. |
 
 | `testrange` | Proving Ground | yes | `shared/maps/testrange.js` | Compact training yard with a two-storey office, cover lanes and a vehicle ramp. |
 

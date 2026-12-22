@@ -8,6 +8,7 @@ import { EVENT_WIRE, PLAYER_STATE_WIRE_LENGTH } from '../shared/protocol.js';
 import { PLAYER_STATE_FIELDS } from '../shared/playerState.js';
 import * as constants from '../shared/constants.js';
 import { PROP_LIST } from '../shared/props.js';
+import { MAP_IDS, getMapMeta } from '../shared/maps/index.js';
 import { WEAPON_LIST } from '../shared/weapons.js';
 
 const root = new URL('..', import.meta.url);
@@ -137,4 +138,15 @@ test('catalogue facts quoted in prose stay true', () => {
   for (const w of WEAPON_LIST) assert.ok(weapons.includes(`| ${w.index} | \`${w.id}\` | ${w.name} |`), `weapon ${w.id}`);
   // Renamed or removed things must not linger in the text.
   for (const stale of ['CMD_STARVE_REPEAT_TICKS', 'client/src/core/events.js`,', 'ui/styles/tokens.css` (exactly']) assert.ok(!doc.includes(stale), `stale reference: ${stale}`);
+});
+
+test('the map catalogue names every MAP_IDS id: the 5.6 registry prose and the 13.6 table', () => {
+  const ids = [...MAP_IDS];
+  const reg = section('### 5.6 `shared/maps/`', '### 5.7');
+  const prose = /known ids are ([\s\S]*?) in that lobby order\./.exec(reg);
+  assert.ok(prose, '5.6 still lists the registry ids');
+  assert.deepEqual([...prose[1].matchAll(/`([a-z]+)`/g)].map((m) => m[1]), ids, '5.6 registry prose');
+  const table = section('### 13.6 Medals, room settings, maps', '## 14');
+  const rows = [...table.matchAll(/^\| `([a-z]+)` \| [^|\n]+ \| (yes|no) \| `shared\/maps\//gm)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(rows, ids.map((id) => [id, getMapMeta(id).devOnly ? 'yes' : 'no']), '13.6 Maps table');
 });
