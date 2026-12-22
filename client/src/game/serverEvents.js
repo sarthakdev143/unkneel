@@ -66,7 +66,7 @@ export function createServerEvents(g) {
   /** The killcam is on screen (7.5): the live world's presentation is held back. */
   const replay = () => !!g.killcam?.viewing();
   // The killcam (7.5): its chunk with the first online match; it records from then on.
-  g.events.on(EV.MATCH_INCOMING, () => {
+  const offMatchIncoming = g.events.on(EV.MATCH_INCOMING, () => {
     if (!g.offline && !g.killcamLoad) g.killcamLoad = import('./killcam.js').then((m) => (g.killcam = m.createKillcam(g)), (err) => ctx.debug?.reportError('game.killcam', err));
   });
   /** The live ammo boxes on the match, kept current the same way. */
@@ -586,5 +586,5 @@ export function createServerEvents(g) {
     }
   }
 
-  return { handle, applyBomb, applySite, applyRevives, applyControl, emitCue, applyZombies };
+  return { handle, applyBomb, applySite, applyRevives, applyControl, emitCue, applyZombies, dispose() { offMatchIncoming(); } };
 }
