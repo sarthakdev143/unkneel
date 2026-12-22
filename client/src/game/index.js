@@ -395,6 +395,9 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
         return g.authority.start();
       })
       .catch((err) => {
+        // A disposed page hears nothing of this (reportError reaches the shell's error toast too);
+        // a superseded start is still reported above, but neither toasts nor leaves (CRITIQUE 24.3).
+        if (disposed) return;
         ctx.debug.reportError('game.offline', err);
         if (run !== offlineRun) return;
         // A refused chunk is asked for again on the next press.
