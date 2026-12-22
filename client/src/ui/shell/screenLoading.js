@@ -83,6 +83,7 @@ export function createLoadingScreen(ctx) {
   function resetLine() {
     target = 0;
     goal = 0;
+    build.setAttribute('aria-valuenow', '0');
     fill.style.transition = 'none';
     fill.style.transform = 'scaleX(0)';
     void fill.offsetWidth;
@@ -95,6 +96,7 @@ export function createLoadingScreen(ctx) {
     const to = loadingGoal(p);
     if (to <= goal) return;
     goal = to;
+    build.setAttribute('aria-valuenow', String(Math.round(p * 100)));
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     fill.style.transition = reduced ? 'none' : `transform ${to >= 1 ? 300 : CREEP_MS}ms ${EASE}`;
     fill.style.transform = `scaleX(${to.toFixed(4)})`;
@@ -136,15 +138,16 @@ export function createLoadingScreen(ctx) {
     setClass(tip, 'is-hidden', !teach);
   }
 
+  const build = h('div.sh-loading__build.sh-block', { style: '--sh-i: 2', role: 'progressbar', 'aria-label': 'Deploying', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 }, [
+    h('span.sh-loading__label', { text: 'Deploying' }),
+    h('div.sh-loading__bar', null, [fill, h('i.sh-loading__glint', { 'aria-hidden': 'true' })]),
+  ]);
   const el = h('div.sh-screen.sh-loading.sh-v3', null, [
     h('div.sh-loading__bg', null, [art.el, h('div.sh-loading__veil')]),
     logo('sh-loading__logo'),
     h('section.sh-loading__brief-block.sh-block', { style: '--sh-i: 1' }, [mapName, rules, team, live]),
     tip,
-    h('div.sh-loading__build.sh-block', { style: '--sh-i: 2', role: 'progressbar', 'aria-label': 'Deploying', 'aria-valuemin': 0, 'aria-valuemax': 100 }, [
-      h('span.sh-loading__label', { text: 'Deploying' }),
-      h('div.sh-loading__bar', null, [fill, h('i.sh-loading__glint', { 'aria-hidden': 'true' })]),
-    ]),
+    build,
   ]);
 
   const offs = [

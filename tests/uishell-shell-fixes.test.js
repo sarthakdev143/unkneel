@@ -215,6 +215,32 @@ test('private room panel: a refused join code marks the field, writes the note a
   }
 });
 
+test('private room panel: "Rooms need a server." goes when the server comes back (CRITIQUE 13.9)', async () => {
+  const dom = installDom();
+  try {
+    const { createRoomPanel } = await import('../client/src/ui/shell/panelRoom.js');
+    const session = { offline: true };
+    const view = createRoomPanel({
+      events: createEventBus(),
+      params: {},
+      settings: { get: (k) => (k === 'callsign' ? 'Vik' : undefined), set() {} },
+      game: { getSelectableMaps: () => [] },
+      net: { getWelcome: () => ({}), getStatus: () => 'open' },
+      session,
+      debug: { reportError() {} },
+    }, { closePanel() {}, sound() {}, toast() {} });
+    const note = view.el.querySelector('.sh-room__note');
+    view.show();
+    assert.equal(note.textContent, 'Rooms need a server.');
+    session.offline = false;
+    view.update();
+    assert.equal(note.textContent, '', 'the server answered: the line goes');
+    view.dispose();
+  } finally {
+    dom.restore();
+  }
+});
+
 test('armClick: pointerdown captures the pointer so the first press activates', async () => {
   const dom = installDom();
   try {

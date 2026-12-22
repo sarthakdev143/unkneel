@@ -131,7 +131,7 @@ export function createRoomPanel(ctx, shell) {
     code.disabled = !online;
     joinBtn.disabled = !online || pending || !whole;
     if (!online && !note.classList.contains('is-invalid')) note.textContent = ctx.session?.offline ? 'Rooms need a server.' : 'Waiting for the server.';
-    else if (online && note.textContent === 'Waiting for the server.') note.textContent = '';
+    else if (online && (note.textContent === 'Waiting for the server.' || note.textContent === 'Rooms need a server.')) note.textContent = '';
   }
 
   const off = createMenuJoinFeedback(ctx.events, {
