@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, SCORE, ASSIST_MIN_DAMAGE } from '../shared/constants.js';
+import { ROOM_CODE_LENGTH, TEAM, TEAM_NAMES, SCORE, ASSIST_MIN_DAMAGE, DEFAULT_SCORE_LIMIT } from '../shared/constants.js';
 import { normalizeRoomCode } from '../shared/protocol.js';
 import { WEAPONS, WEAPON_IDS, EQUIPMENT, TACTICAL_IDS, LETHAL_ID } from '../shared/weapons.js';
 import {
@@ -261,6 +261,7 @@ test('the winner line names the player in every mode without sides (Deathmatch)'
   assert.match(modeBrief('sitehold'), /active hill scores a point a second/);
   assert.equal(modeTagline('zombies'), 'One to four survivors. Waves scale to the party; solo is the hardest, with one free rise a wave.');
   assert.equal(modeBrief('zombies'), 'One to four survivors, no bots, one sealed cemetery, and whatever rises out of the ground. Each wave scales to the party; spend your Scrap at the vending machines on guns and perks. Solo is the hardest version: the full wave falls on one survivor, who gets one free rise each wave.');
+  assert.match(modeTagline('sitehold'), new RegExp(`first to ${DEFAULT_SCORE_LIMIT.sitehold} points takes the match`), 'the Stronghold tagline states its point limit (CRITIQUE 1.19)');
   assert.doesNotMatch(modeTagline('zombies'), /do not stop moving/i, 'Graveyard copy states the rules, not a movement slogan');
   assert.doesNotMatch(modeBrief('zombies'), /do not stop moving/i, 'Graveyard copy states the rules, not a movement slogan');
   assert.match(rulesLine('bomb', 3, 20), /10 minute|20 minute/);
