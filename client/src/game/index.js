@@ -44,7 +44,7 @@ const NO_SCORES = Object.freeze([0, 0]);
 const NO_VIEWS = Object.freeze([]);
 
 /**
- * @param {{loadOffline?: () => Promise<any>}} [opts] loadOffline: the authority's chunk (tests refuse it)
+ * @param {{loadOffline?: () => Promise<any>, loadPortal?: () => Promise<any>, loadBotplay?: () => Promise<any>, loadKillcam?: () => Promise<any>}} [opts] the lazy chunks (tests refuse them)
  */
 /**
  * The app's call ahead of init, once the engine is up (CONTRACT 7.3 `prepare`, coldstart): on CrazyGames the
@@ -57,7 +57,12 @@ export function prepare(ctx) {
   if (ctx?.portal?.name === 'crazygames' && typeof ctx.portal.install === 'function') import('../platform/crazygames.js').catch(() => {});
 }
 
-export function createGame({ loadOffline = () => import('./offline.js') } = {}) {
+export function createGame({
+  loadOffline = () => import('./offline.js'),
+  loadPortal = () => import('../platform/crazygames.js'),
+  loadBotplay = () => import('../core/botplay.js'),
+  loadKillcam,
+} = {}) {
   /** Shared by the files of this module. */
   const g = {
     ctx: null,
@@ -431,18 +436,21 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
       g.reloadFeel = createReloadFeel(g, (id) => WEAPONS[id] || null);
       g.local = createLocalPlayer(g);
       g.spawnSwap = createSpawnSwap(g);
-      serverEvents = createServerEvents(g);
+      serverEvents = createServerEvents(g, loadKillcam);
       session = createSession(g);
       session.wire();
       account = createAccount(g);
       account.wire();
       // CrazyGames' features are a chunk of their own (CONTRACT 9.14): only its players download it.
       if (ctx.portal?.name === 'crazygames' && typeof ctx.portal.install === 'function') {
-        import('../platform/crazygames.js')
+        loadPortal()
           .then((mod) => {
             if (!disposed) ctx.portal.install(mod, ctx);
           })
-          .catch((err) => ctx.debug.reportError('game.portal', err));
+          // A disposed page hears nothing of a refused chunk either (CRITIQUE 24.3).
+          .catch((err) => {
+            if (!disposed) ctx.debug.reportError('game.portal', err);
+          });
       }
       if (g.offline) {
         // A ?offline=1 deep link: the authority's chunk (no online player downloads it) is fetched now,
@@ -459,9 +467,12 @@ export function createGame({ loadOffline = () => import('./offline.js') } = {}) 
       if (ctx.params.cam) g.rig.setFree(ctx.params.cam);
       registerCommands();
       if (ctx.params.botplay) {
-        return import('../core/botplay.js').then((m) => {
+        // A refusal after dispose reports nothing, as the portal chunk above (CRITIQUE 24.3).
+        return loadBotplay().then((m) => {
           if (!disposed) ctx.input.setOverride(m.createBotplay(ctx));
-        }).catch((err) => ctx.debug.reportError('game.botplay', err));
+        }).catch((err) => {
+          if (!disposed) ctx.debug.reportError('game.botplay', err);
+        });
       }
     },
     update,
