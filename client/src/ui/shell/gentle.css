@@ -1094,6 +1094,11 @@
 .sh-gentle__foot:focus-visible {
   color: var(--g-ink);
 }
+/* The shared row rule drops the browser outline and the foot has no tick: focus draws a ring. */
+.sh-gentle__foot:focus-visible {
+  outline: 1px solid var(--g-accent);
+  outline-offset: 2px;
+}
 .sh-gentle__foot > .sh-gentle__chev {
   display: none;
   transform: rotate(135deg);
