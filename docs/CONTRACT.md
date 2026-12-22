@@ -4905,7 +4905,7 @@ undertaker per wave divisible by 5, as reserves run out). Kind bodies: shambler/
 screamer 0.70 × 1.80 m, bloater 0.84 × 1.80 m, undertaker 0.84 × 2.20 m — every authored door is
 ≥ 1.8 m wide with head ≥ 2.45 m so the boss fits the map it haunts.
 
-**Rooms.** Graveyard plays only on the graveyard map, private and botless: `applyRoomSettings` fills the map, zeroes an inherited `botCount` when the mode changes without one, refuses `isPublic: true` and any `botCount > 0` (`botCount: Graveyard has no bots`), and a `zombies` Quick Play room carries no bots. The lobby's Match setup hides the Bots and Bot skill rows in Graveyard; the room line reads "No bots" and the mode brief says "no bots".
+**Rooms.** Graveyard plays only on the graveyard map, private and botless: `applyRoomSettings` fills the map, zeroes an inherited `botCount` when the mode changes without one, refuses `isPublic: true` and any `botCount > 0` (`botCount: Graveyard has no bots`), and a `zombies` Quick Play room carries no bots. Its score limit and time limit are fixed at 0 (a patched value is refused as out of range for the mode or overwritten to 0). The lobby's Match setup hides the Map, Score limit, Time limit, Bots, Bot skill and Visibility rows in Graveyard (the mode strip is the one control that still applies); the room line reads "No bots" and the mode brief says "no bots".
 
 **Solo grace.** With exactly one human in the match, their first bleed-out of a wave
 self-revives them at `REVIVED_HEALTH` instead of wiping the run (`server/revive.js`); the flag
