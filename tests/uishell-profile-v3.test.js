@@ -73,10 +73,10 @@ test('profile v3: the callsign is the title, who you are on one hairline, Career
     assert.equal(textOf(q('.sh-prof__callsign')), 'Vik');
     assert.equal(textOf(q('.sh-prof__card')), '', 'the glyph, never a letter (firstrun-2)');
     assert.ok(q('.sh-prof__card').classList.contains('sh-card--card_aurora'), 'the equipped card');
-    assert.equal(textOf(q('.sh-prof__who')), 'Level 37 · Sentinel · Day 6 streak');
+    assert.equal(textOf(q('.sh-prof__who')), 'Level 37 · Sentinel · Day 6 streak (log in daily; two missed days reset it)');
     // The streak's bonus, said in words (a finger and a pad have no tooltip), and in the tooltip as on Home.
     assert.match(textOf(q('.sh-prof__xp')), /^[\d,]+ \/ [\d,]+ XP · \+500 XP streak bonus today$/);
-    assert.equal(q('.sh-prof__who').title, 'Day 6 streak: +500 XP on your first match today');
+    assert.equal(q('.sh-prof__who').title, 'Day 6 streak: log in daily to keep it (one missed day keeps it, two in a row reset it to day 1) · +500 XP on your first match today');
     assert.equal(focusName(dom), 'Career', 'the page opens on CAREER');
     assert.ok(shown(page(q, 'career')));
     assert.equal(shown(page(q, 'unlocks')), false, 'Unlocks waits behind its door');
@@ -197,11 +197,11 @@ test('profile v3: Down from the last line reaches the support link (a button); S
     assert.deepEqual(sent, [[EV.UI_SIGN_OUT, {}]]);
   });
   await withProfile({ profile: { kind: 'guest', level: 6, streakDays: 2 }, config: { google: 'g', support: '' } }, async ({ dom, q, opened }) => {
-    assert.equal(textOf(q('.sh-prof__who')), 'Level 6 · Guest · Day 2 streak');
+    assert.equal(textOf(q('.sh-prof__who')), 'Level 6 · Guest · Day 2 streak (log in daily; two missed days reset it)');
   });
   // A guest wears a title as an account does: the header shows it.
   await withProfile({ profile: { kind: 'guest', level: 6, streakDays: 2, equipped: { camo: 'stock', card: 'card_basic', title: 't_rifleman' } }, config: { google: 'g', support: '' } }, async ({ q }) => {
-    assert.equal(textOf(q('.sh-prof__who')), 'Level 6 · Rifleman · Day 2 streak');
+    assert.equal(textOf(q('.sh-prof__who')), 'Level 6 · Rifleman · Day 2 streak (log in daily; two missed days reset it)');
   });
   await withProfile({ profile: { kind: 'guest', level: 6, streakDays: 2 }, config: { google: 'g', support: '' } }, async ({ dom, q, opened }) => {
     assert.equal(shown(q('.sh-prof__signout')), false);
