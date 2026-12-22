@@ -1099,6 +1099,33 @@ export function createAccounts({
         for (const r of store.weaponKills(g.id)) kills[r.weapon] = r.kills;
         store.addWeaponKills(accountId, kills);
         store.moveReceiptsAndSupply(g.id, accountId);
+        // The guest's current challenge progress comes along: a period the account has not started
+        // adopts the guest's whole draw (the rows define the seed-drawn challenges); one already
+        // begun keeps its own draw and adds the guest's progress on the challenges both share.
+        const per = periods(wallNow());
+        for (const [period, key] of /** @type {const} */ ([['daily', per.daily.key], ['weekly', per.weekly.key]])) {
+          const guestRows = store.getChallenges(g.id, [key]).filter((x) => x.challengeId !== SET_ID);
+          if (guestRows.length === 0) continue;
+          const guestDraw = drawFor(seedOf(g), key, period, storedIds(guestRows, key));
+          const acctRows = store.getChallenges(accountId, [key]).filter((x) => x.challengeId !== SET_ID);
+          if (acctRows.length === 0) {
+            for (const def of guestDraw) {
+              const s = guestRows.find((x) => x.challengeId === def.id);
+              store.setChallenge(accountId, key, def.id, s ? Math.min(s.progress, def.target) : 0, s ? s.doneAt : 0);
+            }
+          } else {
+            const acctDraw = drawFor(seedOf(a), key, period, storedIds(acctRows, key));
+            for (const def of acctDraw) {
+              const theirs = guestRows.find((x) => x.challengeId === def.id);
+              if (!theirs) continue;
+              const mine = acctRows.find((x) => x.challengeId === def.id);
+              const before = mine ? mine.progress : 0;
+              const after = Math.min(def.target, before + theirs.progress);
+              const doneAt = (mine && mine.doneAt) || theirs.doneAt || 0;
+              if (!mine || after !== before || doneAt !== (mine.doneAt || 0)) store.setChallenge(accountId, key, def.id, after, doneAt);
+            }
+          }
+        }
         // A set the guest was paid today stays paid for the account: one set bonus a person a day.
         for (const x of store.getChallenges(g.id, [periods(wallNow()).daily.key])) {
           if (x.challengeId === SET_ID) store.setChallenge(accountId, x.periodKey, SET_ID, 1, x.doneAt || wallNow());
