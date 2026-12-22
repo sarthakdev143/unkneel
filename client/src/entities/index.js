@@ -357,6 +357,7 @@ export function createCharacters() {
       grenades = createGrenades(env);
       // Lazy chunk (M15 first-load budget): the headlamp controller joins after boot.
       import('../render/flashlight.js').then((m) => {
+        if (!env) return;
         const w = m.wireFlashlight(ctx);
         if (w) { flashlight = w.fl; beamCtl = w; }
       }).catch(() => {});
