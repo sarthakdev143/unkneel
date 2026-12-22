@@ -169,6 +169,27 @@ test('samples: LICENSES.md names every source with its page, author and its lice
   assert.doesNotMatch(md, /NonCommercial/i, 'nothing that forbids commercial use');
 });
 
+test('samples: footsteps and impacts are null-test distinct — no two surfaces share a waveform (CRITIQUE 14.3/14.5)', () => {
+  // The critique's evidence was equal file sizes; §27 showed the sizes coincide but the bytes
+  // differ. This is the null-test it asked for: hash every shipped file of every step:/impact:
+  // surface and require pairwise distinctness, so a future bank rebuild that really does render
+  // one template per surface fails here instead of shipping inaudible surfaces.
+  const ids = Object.keys(SAMPLE_FILES).filter((id) => id.startsWith('step:') || id.startsWith('impact:'));
+  assert.ok(ids.length >= 16, `the surface families are present (${ids.length} ids)`);
+  const byHash = new Map();
+  const byStamp = new Map();
+  for (const id of ids) {
+    const e = SAMPLE_FILES[id];
+    assert.ok(!byStamp.has(e.v), `${id}: version stamp ${e.v} already used by ${byStamp.get(e.v)}`);
+    byStamp.set(e.v, id);
+    for (const f of e.files) {
+      const h = createHash('sha1').update(readFileSync(join(AUDIO, `${f}.webm`))).digest('hex').slice(0, 10);
+      assert.ok(!byHash.has(h), `${f} (${id}) is byte-identical to ${byHash.get(h)} — two surfaces, one waveform`);
+      byHash.set(h, `${f} (${id})`);
+    }
+  }
+});
+
 test('samples: the hit, the headshot and the kill meet their targets (docs: sound-targets); the kill is the owner\'s muted triangle', () => {
   const body = SAMPLE_FILES['hit:marker'];
   const head = SAMPLE_FILES['hit:head'];
