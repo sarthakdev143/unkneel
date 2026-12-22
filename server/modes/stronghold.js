@@ -31,7 +31,7 @@ export function hardpointsOf(mapDef) {
  */
 function rotationOf(match) {
   let rot = match.siteRot;
-  if (!rot) {
+  if (!rot || rot.order.length === 0) {
     const hills = hardpointsOf(match.mapDef);
     const order = hills.map((_, i) => i);
     const rnd = mulberry32((match.seed >>> 0) || 1);
