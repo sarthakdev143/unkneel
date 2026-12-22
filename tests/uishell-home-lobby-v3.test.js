@@ -1027,6 +1027,22 @@ test('lobby setup: every offered mode in picker order; Demolition counts rounds 
   });
 });
 
+test('lobby setup: a Graveyard room offers no Bots or Bot skill row, and says No bots; switching back brings them', opts, async () => {
+  await withScreen(lobbyFixture({ graveyard: true }), ({ screen, game, events }) => {
+    const row = (key) => all(screen.el, 'sh-set').find((r) => r.dataset.key === key);
+    game.room.settings = { mapId: 'graveyard', mode: 'zombies', scoreLimit: 0, timeLimit: 0, botCount: 0, botDifficulty: 'regular', isPublic: false };
+    game.room.players = game.room.players.filter((p) => !p.isBot);
+    events.emit(EV.ROOM_STATE, {});
+    assert.ok(row('botCount').classList.contains('is-hidden'), 'no Bots picker: Graveyard has no bots');
+    assert.ok(row('botDifficulty').classList.contains('is-hidden'), 'no Bot skill picker either');
+    assert.equal(textOf(one(screen.el, 'sh-lobby__extra')), 'No bots · Private');
+    game.room.settings = room('tdm').settings;
+    events.emit(EV.ROOM_STATE, {});
+    assert.ok(!row('botCount').classList.contains('is-hidden'), 'a competitive room offers Bots again');
+    assert.ok(!row('botDifficulty').classList.contains('is-hidden'), 'and Bot skill');
+  });
+});
+
 test('lobby: one press chooses an offered mode; a guest sees no strip', opts, async () => {
   await withScreen(lobbyFixture(), ({ screen, sent }) => {
     const plates = all(screen.el, 'sh-modesel__plate');

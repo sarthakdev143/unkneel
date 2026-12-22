@@ -434,6 +434,9 @@ export function createLobbyScreen(ctx, shell) {
     // Demolition's rows are its own: the rounds it is played over, not the limit they decide.
     setClass(rows.scoreLimit.el, 'is-hidden', isRoundMode(mode));
     setClass(rows.rounds.el, 'is-hidden', !isRoundMode(mode));
+    // Graveyard seats no bots (6.12): offering the rows would only earn a refusal.
+    setClass(rows.botCount.el, 'is-hidden', mode === 'zombies');
+    setClass(rows.botDifficulty.el, 'is-hidden', mode === 'zombies');
   }
 
   const column = h('section.sh-lobby__col.sh-block', { style: '--sh-i: 0', 'aria-label': 'Room', data: { nav: 'v' } }, [head, modeBlock, roomRow, voiceRow, menu, setup]);
