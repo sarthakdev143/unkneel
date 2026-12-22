@@ -532,6 +532,8 @@ export function createFx(opts = {}) {
       if (!ready) return;
       ready = false;
       events?.dispose();
+      zombiesFx?.dispose();
+      zombiesFx = null;
       for (const part of [sprites, smokeBatch, tracerBatch, flashBatch, decals, shells, ambient, throwArc]) part?.dispose();
       texture.dispose();
     },

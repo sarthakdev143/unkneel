@@ -19,9 +19,16 @@ export function wireZombieFx(ctx, peers, P, env, getScale, blasts) {
     screenFlash: (intensity, seconds) => peers?.screen?.flash?.(intensity, seconds),
     reducedFlash: () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,
   });
-  ctx.events?.on?.(EV.ZOMBIE_CUE, (cue) => zfx.onCue(cue));
-  ctx.events?.on?.(EV.MATCH_END, () => zfx.clear());
-  ctx.events?.on?.(EV.MATCH_INCOMING, () => zfx.clear());
+  const offs = [
+    ctx.events?.on?.(EV.ZOMBIE_CUE, (cue) => zfx.onCue(cue)),
+    ctx.events?.on?.(EV.MATCH_END, () => zfx.clear()),
+    ctx.events?.on?.(EV.MATCH_INCOMING, () => zfx.clear()),
+  ];
+  const dispose = zfx.dispose.bind(zfx);
+  zfx.dispose = () => {
+    for (const off of offs.splice(0)) off?.();
+    dispose();
+  };
   // Warm the ring programs now, never on the first warning (fx/index.js precompile pass).
   for (const r of zfx._dev.rings) {
     try {
