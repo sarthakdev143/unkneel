@@ -4667,7 +4667,9 @@ they have paid for the kit in the buy phase in play:
   - and the round itself: **won** `ROUND_WIN_CREDITS` (3000), **lost** `ROUND_LOSS_CREDITS` (1900),
     **lost two or three in a row** `ROUND_STREAK_CREDITS` (2400), **lost four or more in a row**
     `ROUND_STREAK_LONG_CREDITS` (2900).
-  - The balance never goes past `CREDIT_CAP` (9000): the excess is lost, not banked.
+  - The balance never goes past `CREDIT_CAP` (9000): the excess is lost, not banked. A balance at
+    the cap is marked where the player reads it - the pre-round economy line and the buy board both
+    add "at cap, excess lost" - so Scrap discarded by the cap is never silent.
 - **The loss streak** is the number of rounds lost in a row; a win clears it. A **drawn** round is a
   round nobody won: it pays the loss credit and counts as a loss for the streak (a streak a draw
   could not break would be a streak of luck).

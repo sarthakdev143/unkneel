@@ -13,7 +13,7 @@
 import { EV } from '../../../../shared/events.js';
 import { ANNOUNCE, MODE, MODE_NAMES, PHASE, TEAM, TEAM_NAMES, isRoundMode, isTeamMode } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
-import { kitPanelFor } from '../../../../shared/economy.js';
+import { CREDIT_CAP, kitPanelFor } from '../../../../shared/economy.js';
 import { aimFeelLabel } from '../../../../shared/aimFeel.js';
 import { h, textCell, intCell, flag, variant, pulse, boundKey } from './util.js';
 import { createGlyph } from './glyphs.js';
@@ -380,7 +380,7 @@ export function createStatus(hud) {
       }
       // The economy (6.9): the balance the buy phase spends, and the loss streak that pays better.
       const eco = S.game.getEconomy?.() || null;
-      const money = eco ? `${formatXp(eco.credits)} Scrap${eco.lossStreak > 0 ? ` \u00b7 ${eco.lossStreak} lost in a row` : ''}` : '';
+      const money = eco ? `${formatXp(eco.credits)} Scrap${eco.lossStreak > 0 ? ` \u00b7 ${eco.lossStreak} lost in a row` : ''}${eco.credits >= CREDIT_CAP ? ' \u00b7 at cap, excess lost' : ''}` : '';
       if (money !== lastMoney) {
         lastMoney = money;
         setCredits(money);

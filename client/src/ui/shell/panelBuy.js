@@ -13,7 +13,7 @@ import './buy.css';
 import { EV } from '../../../../shared/events.js';
 import { PHASE } from '../../../../shared/constants.js';
 import { WEAPONS, EQUIPMENT } from '../../../../shared/weapons.js';
-import { BUY_SLOTS, itemsFor, purchase } from '../../../../shared/economy.js';
+import { BUY_SLOTS, CREDIT_CAP, itemsFor, purchase } from '../../../../shared/economy.js';
 import { h, setText, setClass } from './dom.js';
 import { dialog } from './frame.js';
 import { button } from './controls.js';
@@ -119,7 +119,9 @@ export function createBuyPanel(ctx, shell) {
     const eco = economy();
     const buyable = inBuyPhase();
     setText(creditsEl, eco ? `${formatXp(eco.credits)} Scrap` : '-- Scrap');
-    setText(streakEl, eco && eco.lossStreak > 0 ? `${eco.lossStreak} round${eco.lossStreak === 1 ? '' : 's'} lost in a row` : '');
+    const streak = eco && eco.lossStreak > 0 ? `${eco.lossStreak} round${eco.lossStreak === 1 ? '' : 's'} lost in a row` : '';
+    const capped = eco && eco.credits >= CREDIT_CAP ? 'at cap, excess lost' : '';
+    setText(streakEl, [streak, capped].filter(Boolean).join(' \u00b7 '));
     setText(noteEl, !eco ? 'This match has no economy.' : buyable ? 'Press a card to buy or swap: each shows its full price and what the swap costs or returns, with damage, range and fire rate. Equipped gear is highlighted.' : 'The buy phase is over: the next one opens with the break.');
     setClass(noteEl, 'is-over', !!eco && !buyable);
     for (const [slot, byId] of rows) {
