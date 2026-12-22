@@ -4,7 +4,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { readFileSync } from 'node:fs';
 import WebSocket from 'ws';
 import { startServer } from '../server/index.js';
 import { Connection, INPUT_LIMIT, PING_RETENTION } from '../server/connection.js';
@@ -582,22 +581,22 @@ test('a late burst of pongs for pings issued while loading is answered, not coun
   assert.equal(over.pong(overWs.pings[10]), true, 'everything within the cap is kept');
 });
 
-test('the room ping graces never exceed the pings connection.js retains to answer them', () => {
-  // PING_RETENTION is imported so the value Connection uses is the one checked. room.js's constants
-  // are private (importing the module would drag match.js and modes/* into this test), so read them
-  // from source; the pair must stay ordered or an answerable ping is evicted and its pong counted
-  // as an unsolicited control frame (the false-4008 bug).
-  const roomSrc = readFileSync(new URL('../server/room.js', import.meta.url), 'utf8');
-  const num = (name) => {
-    const m = roomSrc.match(new RegExp(`^\\s*const ${name} = (\\d+);`, 'm'));
-    assert.ok(m, `${name} is declared in server/room.js`);
-    return Number(m[1]);
-  };
-  const room = num('ROOM_PING_MISSES');
-  const loading = num('LOADING_PING_MISSES');
-  assert.ok(room <= loading, `ROOM_PING_MISSES (${room}) <= LOADING_PING_MISSES (${loading})`);
+test('the room ping graces never exceed the pings connection.js retains to answer them', async () => {
+  // PING_RETENTION is imported so the value Connection uses is the one checked. The two graces are
+  // what a real player's connection is granted — addHuman sets conn.pingGrace, and a running match
+  // widens it until that player has loaded the map — rather than the private constants read back out
+  // of room.js's source; the pair must stay ordered or an answerable ping is evicted and its pong
+  // counted as an unsolicited control frame (the false-4008 bug).
+  const c = await host();
+  const grace = () => server.rooms.get(c.code).players.get(c.id).conn.pingGrace();
+  const room = grace();
+  assert.equal(typeof room, 'number', 'a player in a room is granted a grace');
+  c.send(encode(C2S.START_MATCH));
+  await c.next(S2C.MATCH_START);
+  const loading = grace();
+  assert.ok(room <= loading, `the lobby's grace (${room}) is never wider than a map load's (${loading})`);
   assert.ok(loading <= PING_RETENTION,
-    `LOADING_PING_MISSES (${loading}) must not exceed PING_RETENTION (${PING_RETENTION}) from server/connection.js`);
+    `the loading grace (${loading}) must not exceed PING_RETENTION (${PING_RETENTION}) from server/connection.js`);
 });
 
 test('a player in a room, and more so one loading a map, gets a longer ping grace than a bare socket', () => {
