@@ -451,6 +451,36 @@ test('name tags through a scope: the lens magnification is taken out, so a tag k
   pool.dispose();
 });
 
+test('half-rate animation: a scoped distant soldier poses every frame, an unscoped one stays every other', () => {
+  let up = 0;
+  const views = [remote(3, { x: 0, z: -60 })];
+  const game = { getScopeOverlay: () => up, getLocalView: () => ({ fov: 70, scopeFov: 10 }), getRemotePlayers: () => views };
+  const scene = new THREE.Scene();
+  const env = { ctx: null, materials: createKitMaterials(null), weapons: createWeaponRack(null) };
+  const pool = createSoldierPool(() => env);
+  const ctx = { events: createEventBus(), engine: { scene, camera: { position: new THREE.Vector3(0, 1.6, 0) } }, game, settings: { get: () => undefined } };
+  env.ctx = ctx;
+  const players = createRemotePlayers({ ctx, pool, tags: createNameTags() });
+  const step = () => players.update(1 / 60, { budget: 6 });
+  step();
+  const animator = players.get(3).soldier.animator;
+  let calls = 0;
+  const real = animator.update;
+  animator.update = (dt) => { calls++; real(dt); };
+  for (let i = 0; i < 10; i++) step();
+  assert.equal(calls, 5, 'unscoped at 60 m: posed every other frame');
+  up = 1;
+  calls = 0;
+  for (let i = 0; i < 10; i++) step();
+  assert.equal(calls, 10, 'scoped: the lens magnification makes the 60 m soldier close enough to pose every frame');
+  up = 0.5;
+  calls = 0;
+  for (let i = 0; i < 10; i++) step();
+  assert.equal(calls, 10, 'half raised: still under 45 m in lens-adjusted distance');
+  players.clear();
+  pool.dispose();
+});
+
 test('a soldier on screen changes what it holds with the view: the knife replaces the gun and back', async () => {
   const views = [remote(2, { x: 3, z: -1 })];
   const t = await setup(views);
@@ -538,6 +568,28 @@ test('the corpse of a knife holder shows the knife, never a stale gun (remote an
   assert.deepEqual(carried(body), ['knife']);
   assert.deepEqual(t.errors, []);
   t.characters.dispose();
+});
+
+test('a local bleed-out corpse carries PFLAG.DOWNED; an upright local death does not', async () => {
+  const t = await setup([]);
+  t.state.local = { x: -4, y: 0, z: 2, vx: 0, vy: 0, vz: 0, yaw: 0.4, crouchT: 1, onGround: true, sliding: false, downed: true };
+  t.events.emit(EV.PLAYER_DIED, { playerId: 1, local: true, killerId: 3, cause: 'kr7', headshot: false, x: -4, y: 0, z: 2, dx: 1, dz: 0 });
+  t.frame(1);
+  const downed = t.characters._dev.corpses()[0];
+  assert.ok(downed, 'the local bleed-out body exists');
+  assert.ok((downed.animator.state.flags & PFLAG.DOWNED) !== 0, 'bleed-out: the local corpse pose is downed');
+  assert.deepEqual(t.errors, []);
+  t.characters.dispose();
+
+  const u = await setup([]);
+  u.state.local = { x: -4, y: 0, z: 2, vx: 0, vy: 0, vz: 0, yaw: 0.4, crouchT: 0, onGround: true, sliding: false, downed: false };
+  u.events.emit(EV.PLAYER_DIED, { playerId: 1, local: true, killerId: 3, cause: 'kr7', headshot: false, x: -4, y: 0, z: 2, dx: 1, dz: 0 });
+  u.frame(1);
+  const upright = u.characters._dev.corpses()[0];
+  assert.ok(upright, 'the upright local body exists');
+  assert.equal(upright.animator.state.flags & PFLAG.DOWNED, 0, 'upright death: no downed flag');
+  assert.deepEqual(u.errors, []);
+  u.characters.dispose();
 });
 
 test('one-shot events reach the right soldier and nothing throws', async () => {
