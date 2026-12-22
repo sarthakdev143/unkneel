@@ -300,16 +300,19 @@ test('simulation rules: no walking along thin tops, no jump into a crouch space,
 test('the build is sliced, cached per map, and prepareBots only starts it', async () => {
   assert.ok(slices > 5, `the test range takes several slices of ${SLICE_MS} ms (${slices})`);
   const api = { world, mapDef };
-  // The contract gives prepareBots 2 ms. Take the best of a few cold calls: the machine may be busy.
-  let best = Infinity;
+  // The contract gives prepareBots 2 ms. Judge the median of five cold calls: a busy
+  // machine may stall one call, while a consistent overrun cannot hide behind its best run.
+  const times = [];
   for (let i = 0; i < 5; i++) {
     clearNavCache();
     const t0 = performance.now();
     prepareBots(api);
-    best = Math.min(best, performance.now() - t0);
+    times.push(performance.now() - t0);
     assert.equal(ensureNav(world, mapDef).grid.ready, false, 'the grid is not built inside prepareBots');
   }
-  assert.ok(best < 2, `prepareBots returned in ${best.toFixed(3)} ms`);
+  times.sort((a, b) => a - b);
+  const median = times[times.length >> 1];
+  assert.ok(median < 2, `prepareBots returned in ${median.toFixed(3)} ms (median of 5; ${times.map((t) => t.toFixed(3)).join(', ')})`);
   // The warm-up finishes by itself on a timer chain while the process is otherwise idle.
   const entry = ensureNav(world, mapDef);
   const deadline = performance.now() + 8000;

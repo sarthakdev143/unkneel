@@ -33,6 +33,25 @@ test('enemy outline colours: red by default, yellow and magenta for colour-blind
 
 const DT = 1 / 60;
 const BASE = PFLAG.ALIVE | PFLAG.ON_GROUND;
+/** CONTRACT 9.9: at most 0.15 ms per visible soldier per frame. */
+const SOLDIER_BUDGET_MS = 0.15;
+/** One frame in ten may stall on the machine; the p90 frame is the edge of the tail. */
+const SOLDIER_TAIL_Q = 0.9;
+
+/** Per-frame soldier cost in ms: mean and the p90 frame (same floor(n * q) index as the bots' harness). */
+function soldierStats(samplesMs) {
+  const sorted = [...samplesMs].sort((a, b) => a - b);
+  return {
+    mean: samplesMs.reduce((a, b) => a + b, 0) / (samplesMs.length || 1),
+    p90: sorted[Math.floor(sorted.length * SOLDIER_TAIL_Q)] ?? 0,
+  };
+}
+
+/** Which side of the per-soldier budget a run meets: the mean and the p90 frame, so a tail cannot hide. */
+function soldierBudget(samplesMs) {
+  const { mean, p90 } = soldierStats(samplesMs);
+  return { mean: mean < SOLDIER_BUDGET_MS, p90: p90 < SOLDIER_BUDGET_MS };
+}
 
 function pad() {
   const b = new MapBuilder({ id: 'characters_pad', name: 'Pad', blurb: 'Flat pad for the characters tests.' });
@@ -637,13 +656,32 @@ test('budget: 11 remote soldiers within 50 draw calls and 0.15 ms each', async (
   // Soldier 1 + stand-in weapon 1 here; real LOD 1 weapons are at most 2, tags 1: 11 x 4 = 44.
   assert.ok(calls <= 22 + 11, `${calls} draw calls`);
   assert.ok(triangles < 11 * 6200, `${triangles} triangles`);
-  const t0 = performance.now();
   const frames = 600;
-  t.frame(frames, advance);
-  const perSoldier = (performance.now() - t0) / frames / views.length;
-  console.log(`characters: ${perSoldier.toFixed(4)} ms per soldier per frame, ${calls} draw calls, ${triangles} triangles for 11 soldiers`);
-  assert.ok(perSoldier < 0.15, `${perSoldier.toFixed(3)} ms per soldier`);
+  const samples = [];
+  for (let i = 0; i < frames; i++) {
+    const f0 = performance.now();
+    advance();
+    t.characters.update(DT);
+    samples.push((performance.now() - f0) / views.length);
+  }
+  const stats = soldierStats(samples);
+  const budget = soldierBudget(samples);
+  console.log(`characters: ${stats.mean.toFixed(4)} ms per soldier per frame (p90 ${stats.p90.toFixed(4)}), ${calls} draw calls, ${triangles} triangles for 11 soldiers`);
+  assert.ok(budget.mean, `${stats.mean.toFixed(3)} ms per soldier (mean budget ${SOLDIER_BUDGET_MS})`);
+  assert.ok(budget.p90, `${stats.p90.toFixed(3)} ms per soldier at p90 (budget ${SOLDIER_BUDGET_MS})`);
   t.characters.dispose();
+});
+
+test('soldier budget gate rejects a tail hidden under the mean', () => {
+  // 540 fast frames and 60 slow ones (a tenth of the frames): the mean stays far under
+  // 0.15 ms per soldier while the p90 frame is the slow one.
+  const samples = [...Array(540).fill(0.01), ...Array(60).fill(0.5)];
+  const stats = soldierStats(samples);
+  const gate = soldierBudget(samples);
+  assert.ok(stats.mean < SOLDIER_BUDGET_MS, `mean ${stats.mean.toFixed(3)} ms passes the mean-only check`);
+  assert.ok(stats.p90 > SOLDIER_BUDGET_MS, `p90 ${stats.p90.toFixed(3)} ms is over the ${SOLDIER_BUDGET_MS} ms budget`);
+  assert.ok(gate.mean, 'the mean-only gate passes this distribution');
+  assert.ok(!gate.p90, 'the p90 gate rejects it');
 });
 
 test('budget with real lod 1 weapons: 11 remote soldiers within 50 draw calls, and one call more per soldier while it reloads (the split magazine)', async () => {
