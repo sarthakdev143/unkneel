@@ -135,23 +135,49 @@ test('time to kill sits in the intended bands', () => {
   assert.equal(shots(WEAPONS.judge, 5, ZONE.HEAD), 1);
 });
 
-test('Longbow and Meridian descs claim only kills the damage tables deliver (CRITIQUE 19)', () => {
-  const oneShot = (w, dist, zone) => Math.round(computeDamage(w, dist, zone, 1)) >= HEALTH_MAX;
-  const L = WEAPONS.longbow;
-  // verify-19 N5: "One round, chest or higher." was false past 100 m (95 flat past 120 m).
-  assert.equal(L.desc, 'Bolt-action precision rifle with an 8x scope. One round, chest or higher inside 100 m; head at any range.');
-  assert.ok(oneShot(L, 100, ZONE.TORSO), 'Longbow chest one-shot at the quoted 100 m');
-  assert.ok(oneShot(L, 100, ZONE.HEAD), 'Longbow head one-shot at the quoted 100 m');
-  assert.ok(oneShot(L, L.maxRange, ZONE.HEAD), 'Longbow head one-shot at any range');
-  assert.ok(!oneShot(L, L.rangeFar, ZONE.TORSO), 'Longbow chest fails from rangeFar (120 m) on');
-  assert.ok(!oneShot(L, L.maxRange, ZONE.TORSO), 'Longbow chest fails at maxRange');
-  const M = WEAPONS.meridian;
-  // verify-19 N4: "One round to the head at any range." was false past ~117 m (92 flat past 140 m).
-  assert.equal(M.desc, 'Semi-automatic marksman rifle with a 4x scope. One round to the head inside 115 m.');
-  assert.ok(oneShot(M, 115, ZONE.HEAD), 'Meridian head one-shot at the quoted 115 m');
-  assert.ok(!oneShot(M, M.rangeFar, ZONE.HEAD), 'Meridian head fails from rangeFar (140 m) on');
-  assert.ok(!oneShot(M, M.maxRange, ZONE.HEAD), 'Meridian head fails at maxRange');
-  assert.ok(!oneShot(M, M.rangeNear, ZONE.TORSO), 'Meridian chest is never a one-shot');
+test('weapon descs claim only one-shot kills the damage tables deliver (CRITIQUE 19)', () => {
+  const volley = (w, dist, zone) => Math.round(computeDamage(w, dist, zone, 1) * w.pellets);
+  const kills = (w, dist, zone) => volley(w, dist, zone) >= HEALTH_MAX;
+  // Furthest distance one shot (all pellets) still kills in `zone`; Infinity when it kills to maxRange.
+  const bound = (w, zone) => {
+    if (kills(w, w.maxRange, zone)) return Infinity;
+    let lo = 0;
+    let hi = w.maxRange;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (kills(w, mid, zone)) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  const num = (s) => (/^\d/.test(s) ? Number(s) : WORDS[s.toLowerCase()]);
+  const checked = [];
+  for (const w of WEAPON_LIST) {
+    const d = w.desc;
+    // Only promises of a single-round kill count ("one shell a pull" is a fire mode, not a kill).
+    if (!/\bone round\b|\bdecisive inside\b/i.test(d)) continue;
+    checked.push(w.id);
+    const zones = /chest or higher/i.test(d) ? [ZONE.TORSO, ZONE.HEAD] : /\bhead\b/i.test(d) ? [ZONE.HEAD] : [ZONE.TORSO];
+    const inside = [...d.matchAll(/\binside\s+(\d+(?:\.\d+)?|[a-z]+)\s*(?:m\b|metres?|meters?)/gi)];
+    for (const [, raw] of inside) {
+      const n = num(raw);
+      assert.ok(Number.isFinite(n), `${w.id}: unreadable one-shot range "${raw}"`);
+      const limit = Math.min(...zones.map((z) => bound(w, z)));
+      assert.ok(n <= limit + 1e-6, `${w.id}: claims one-shot inside ${n} m but the table stops at ${limit.toFixed(2)} m`);
+    }
+    // "any range" must hold out to maxRange for the zone it names.
+    if (/\bany range\b/i.test(d)) {
+      const headOnly = /\bhead\b[^.;]*\bany range\b/i.test(d);
+      for (const z of headOnly ? [ZONE.HEAD] : zones) assert.equal(bound(w, z), Infinity, `${w.id}: claims any-range one-shot for zone ${z}`);
+    }
+    assert.ok(inside.length > 0 || /\bany range\b/i.test(d), `${w.id}: unqualified one-shot claim "${d}"`);
+  }
+  assert.deepEqual(checked.sort(), ['hammer', 'longbow', 'meridian']);
+  // Bounds the current copy is qualified against (server rounds per-shot damage, so 99.5 still kills).
+  assert.ok(bound(WEAPONS.longbow, ZONE.TORSO) >= 100 && bound(WEAPONS.longbow, ZONE.TORSO) < WEAPONS.longbow.rangeFar);
+  assert.equal(bound(WEAPONS.longbow, ZONE.HEAD), Infinity);
+  assert.ok(bound(WEAPONS.meridian, ZONE.HEAD) >= 115 && bound(WEAPONS.meridian, ZONE.HEAD) < WEAPONS.meridian.rangeFar);
 });
 
 test('damage falloff is monotonic and clamped', () => {
