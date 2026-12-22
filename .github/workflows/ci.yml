@@ -55,6 +55,18 @@ jobs:
         run: npx knip --include exports
       - name: Production build
         run: npx vite build
+      # Concurrency stays 2 on purpose (CRITIQUE 6.9/17.9). The load-sensitive files
+      # are guarded, but by skipping or by wide floors, so a wider run on the hosted
+      # runner buys wall-clock with lost coverage or a possible flake:
+      #   materials-toolkit   ratio to an interleaved reference (load-independent)
+      #   weaponmodels-models median of five batches, ~4x headroom
+      #   environment-budget  skips when oversubscribed (Linux loadavg works), so a
+      #                       4-wide run would silently drop the map-build guard
+      #   server-static       byte ranges assert headers/body, no wall clock at all
+      #   sim-bench           catastrophic-only floors (~50-60% of the slowest dev
+      #                       run): the one throughput assert with no median guard
+      # Local `npm test` keeps 2 for the 2-core dev laptop (AGENTS compute rules).
+      # Raise only after a measured green CI run at 3 (never straight to 4).
       - name: Full test suite
         run: node --test --test-concurrency=2 tests/*.test.js
       # Tier 6.5 ratchet: line coverage (Node's built-in reporter, no new dependency) must
