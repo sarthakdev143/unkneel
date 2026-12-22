@@ -60,6 +60,8 @@ export function createRevive(hud) {
   const setBarOn = flag(barWrap, 'is-on');
   let on = false;
   let zombiesAsked = false;
+  /** Set by dispose(): this widget's zombies chunk must not add into a later HUD incarnation. */
+  let dead = false;
   /** The ally being channeled locally and this client's own timing of it (ms). */
   let chanId = 0;
   let chanMs = 0;
@@ -80,7 +82,7 @@ export function createRevive(hud) {
       if (!zombiesAsked && game.getZombiesState?.()) {
         zombiesAsked = true;
         import('./zombies.js').then(
-          (m) => hud.addWidget('zombies', m.createZombies),
+          (m) => { if (!dead) hud.addWidget('zombies', m.createZombies); },
           (err) => hud.ctx?.debug?.reportError?.('hud.zombies', err),
         );
       }
@@ -126,6 +128,9 @@ export function createRevive(hud) {
     hidden() {
       on = false;
       setOn(false);
+    },
+    dispose() {
+      dead = true;
     },
   };
 }
