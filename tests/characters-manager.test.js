@@ -897,6 +897,37 @@ test('a disposed characters manager ignores the late flashlight chunk', async ()
   assert.deepEqual(subscribed.slice(before), [], 'the late chunk registered no event listener');
 });
 
+test('a disposed characters manager ignores late marker and replay chunks (CRITIQUE 24.3)', async () => {
+  const events = createEventBus();
+  const scene = new THREE.Scene();
+  const errors = [];
+  const ctx = {
+    events,
+    game: {},
+    engine: { scene, camera: { position: new THREE.Vector3(0, 1.6, 6) }, getQuality: () => ({ preset: 'high' }) },
+    world: createWorld(pad()),
+    debug: { reportError: (source, err) => errors.push(err) },
+  };
+  const characters = createCharacters();
+  await characters.init(ctx);
+  // Start every lazy chunk, then dispose before any import settles.
+  const loads = [
+    ['bounty marker', 'bounty-marker', characters.loadBountyMarker()],
+    ['ping marker', null, characters.loadPingMarker()],
+    ['bomb marker', 'bomb-site', characters.loadBombMarker()],
+    ['site marker', 'stronghold-site', characters.loadSiteMarker()],
+    ['replay roster', null, characters._dev.replayReady()],
+  ];
+  characters.dispose();
+  const results = await Promise.all(loads.map(([, , p]) => p));
+  for (let i = 0; i < loads.length; i++) {
+    const [label, objectName] = loads[i];
+    if (objectName) assert.equal(!!scene.getObjectByName(objectName), false, `${label}: the late chunk added no scene object`);
+    assert.equal(results[i], null, `${label}: no assignment after dispose`);
+  }
+  assert.deepEqual(errors, []);
+});
+
 test('match end frees the name-tag textures, so a long session does not hoard one canvas per callsign', async () => {
   // Node draws no canvas: a minimal fake canvas makes drawTag produce a real CanvasTexture.
   const prevDoc = globalThis.document;
