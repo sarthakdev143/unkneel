@@ -647,9 +647,16 @@ export class MapBuilder {
    */
   decal(kind, pos, opts = {}) {
     if (!DECAL_KINDS.includes(kind)) throw new Error(`MapBuilder.decal: unknown kind "${kind}"`);
-    const normal = this._tvec(opts.normal || [0, 1, 0]);
+    const authored = opts.normal || [0, 1, 0];
+    const normal = this._tvec(authored);
     let rot = (opts.rot || 0) * DEG2RAD;
-    if (Math.abs(normal[1]) > 0.5) rot = this._tyaw(rot);
+    if (Math.abs(normal[1]) > 0.5) {
+      rot = this._tyaw(rot);
+    } else if (this._mirror) {
+      // A wall: reflect the tilt like the ground rule's letter axis (v' = M v, u' = -M u):
+      // rot' = -rot for an axis mirror, unchanged for the point turn (CRITIQUE 3.18 residual).
+      if (this._mirror.mode !== 'point') rot = -rot;
+    }
     const p = this._tpos(pos);
     this._decals.push({
       kind,
