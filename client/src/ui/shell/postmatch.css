@@ -120,6 +120,10 @@
     --sh-post-span: 0.22;
     --sh-post-x: 0.66;
   }
+  .sh-post[data-outcome='draw'] {
+    --sh-post-span: 0.21;
+    --sh-post-x: 0.7;
+  }
   .sh-post__plateimg,
   .sh-post[data-outcome='defeat'] .sh-post__plateimg {
     right: auto;
@@ -137,11 +141,6 @@
     height: 100%;
     background: linear-gradient(#0b0c0d, rgba(11, 12, 13, 0) 12%, rgba(11, 12, 13, 0) 88%, #0b0c0d);
   }
-}
-/* A draw: the victory plate, greyed and dimmed (held still: nothing animates under the filter). */
-.sh-post[data-outcome='draw'] .sh-post__plateimg {
-  filter: grayscale(0.8) brightness(0.6);
-  animation: none;
 }
 /* The veil: dark behind the column, light over the picture, a little darker along the foot and in
    the bottom right corner where the rewards are. The breakdown's darker veil fades in over it
