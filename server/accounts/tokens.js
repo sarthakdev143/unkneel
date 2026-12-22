@@ -52,11 +52,15 @@ export function loadSecret({ env = process.env, dataDir, production = false, log
   if (configured.length >= SECRET_MIN) return Buffer.from(configured, 'utf8');
   if (production) log.warn('accounts: SESSION_SECRET is not set (or shorter than 32 characters); using a secret generated into the data folder');
   const file = join(dataDir, SECRET_FILE);
+  let text = null;
   try {
-    const text = readFileSync(file, 'utf8').trim();
+    text = readFileSync(file, 'utf8').trim();
+  } catch (err) {
+    if (err?.code !== 'ENOENT') log.warn(`accounts: cannot read ${file} (${err && err.message}); generating a new session secret signs out existing sessions`);
+  }
+  if (text !== null) {
     if (text.length >= SECRET_MIN) return Buffer.from(text, 'utf8');
-  } catch {
-    // not made yet
+    log.warn(`accounts: ${file} is too short; generating a new session secret signs out existing sessions`);
   }
   const fresh = randomBytes(32).toString('hex');
   try {
