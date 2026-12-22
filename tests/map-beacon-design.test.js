@@ -233,6 +233,17 @@ test('no spawn faces a wall: the way out or the fight is in front of every man',
   assert.deepEqual(walled, []);
 });
 
+// Beyond the facing rule above (which looks along the spawn's own yaw): an enemy spawn in clear
+// sight eye to eye is a duel the moment both spawns are taken, whatever way a man is facing.
+test('no spawn sees an enemy spawn', () => {
+  const los = (ax, ay, az, bx, by, bz) => world.lineOfSight(ax, ay, az, bx, by, bz, RAY.BULLET);
+  for (const a of def.spawns.alpha) {
+    for (const c of def.spawns.bravo) {
+      assert.ok(!los(a.x, a.y + EYE, a.z, c.x, c.y + EYE, c.z), `spawn ${[a.x, a.z]} sees spawn ${[c.x, c.z]}`);
+    }
+  }
+});
+
 test('three levels, and a legible way up to each of them', () => {
   const levels = { turf: 0, rock: 0, gallery: 0 };
   const pos = [0, 0, 0];
