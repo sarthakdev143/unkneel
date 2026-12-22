@@ -15,6 +15,7 @@
 
 import { EV } from '../../../../shared/events.js';
 import { DAILY_SET_XP } from '../../../../shared/progression.js';
+import { formatXp } from '../num.js';
 
 const TOAST_MS = 2400;
 /** The Daily set beat stays a little longer. */
@@ -25,7 +26,7 @@ const STEP_EVERY_MAX = 10;
 const QUEUE_MAX = 2;
 
 /** "+1,000 XP" */
-const SET_XP = `+${DAILY_SET_XP.toLocaleString('en-US')} XP`;
+const SET_XP = `+${formatXp(DAILY_SET_XP)} XP`;
 
 /**
  * Is a tick worth a toast (never noisy)? Done always; a weekly step never; a daily of at most

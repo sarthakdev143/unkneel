@@ -12,6 +12,7 @@ import { h, setText, setClass } from './dom.js';
 import { dialog } from './frame.js';
 import { button } from './controls.js';
 import { armClick } from './menuNav.js';
+import { formatXp } from '../num.js';
 
 export const HINT_RANGE_M = 3.2;
 const CLOSE_RANGE_M = 4.0;
@@ -151,12 +152,12 @@ export function createVendingPanel(ctx, shell) {
     }
     const row = localRow();
     const scrap = row ? row.scrap : 0;
-    setText(balanceEl, `${scrap} Scrap`);
+    setText(balanceEl, `${formatXp(scrap)} Scrap`);
     const perks = (st.perks || 0) | (row?.perks || 0);
     for (const { el, costEl, item } of rows.values()) {
       const owned = itemOwned(item, perks, st.weapons);
       const locked = item.id === 'tactical_nuke' && grave.waveInfo?.nukeAt > 0;
-      setText(costEl, owned ? 'OWNED' : locked ? 'INBOUND' : `${item.cost} Scrap`);
+      setText(costEl, owned ? 'OWNED' : locked ? 'INBOUND' : `${formatXp(item.cost)} Scrap`);
       setClass(el, 'is-mine', owned);
       el.disabled = pending || owned || locked || scrap < item.cost;
     }

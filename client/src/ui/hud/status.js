@@ -18,6 +18,7 @@ import { aimFeelLabel } from '../../../../shared/aimFeel.js';
 import { h, textCell, intCell, flag, variant, pulse, boundKey } from './util.js';
 import { createGlyph } from './glyphs.js';
 import { goalLine } from '../modeGoal.js';
+import { formatXp } from '../num.js';
 
 const ENTER = [{ opacity: 0, transform: 'translate3d(0,6px,0)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }];
 /** A timed line's longest stay (the brief: 2.0 s or less). */
@@ -379,7 +380,7 @@ export function createStatus(hud) {
       }
       // The economy (6.9): the balance the buy phase spends, and the loss streak that pays better.
       const eco = S.game.getEconomy?.() || null;
-      const money = eco ? `${eco.credits} Scrap${eco.lossStreak > 0 ? ` \u00b7 ${eco.lossStreak} lost in a row` : ''}` : '';
+      const money = eco ? `${formatXp(eco.credits)} Scrap${eco.lossStreak > 0 ? ` \u00b7 ${eco.lossStreak} lost in a row` : ''}` : '';
       if (money !== lastMoney) {
         lastMoney = money;
         setCredits(money);

@@ -19,6 +19,9 @@ const { createBuyPanel } = canStubCss ? await import('../client/src/ui/shell/pan
 let dom = null;
 after(() => dom?.restore?.());
 
+/** What the board must print for `n` Scrap: thousands separated (CRITIQUE 19.14), an oracle of its own. */
+const money = (n) => n.toLocaleString('en-US');
+
 /** Every element with a class, in the order they were built. */
 function byClass(root, cls) {
   const out = [];
@@ -56,7 +59,7 @@ function board(economy, { phase = PHASE.PREROUND, spawnSwap = 0, view = null } =
 test('the board shows the balance and the loss streak the server sent', { skip: !canStubCss }, () => {
   dom = dom || installDom();
   const { panel } = board({ credits: 2450, lossStreak: 2, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
-  assert.equal(textOf(byClass(panel.el, 'sh-buy__amount')[0]), '2450 Scrap', 'the balance is the server\'s');
+  assert.equal(textOf(byClass(panel.el, 'sh-buy__amount')[0]), '2,450 Scrap', 'the balance is the server\'s');
   assert.match(textOf(byClass(panel.el, 'sh-buy__streak')[0]), /2 rounds lost in a row/, 'the loss streak is the server\'s');
 });
 
@@ -70,14 +73,14 @@ test('a row shows the cost the server will charge: the price less what was paid 
   const warden = rows.find((r) => r.dataset.id === 'buy-primary-warden');
   const costOf = (row) => textOf(byClass(row, 'sh-buy__cost')[0]);
   assert.equal(costOf(kr7), '0 Scrap', 'the gun the slot already paid for costs nothing to swap to');
-  assert.equal(costOf(warden), `${priceOf('primary', 'warden') - 1700} Scrap`, 'a dearer gun costs only the difference');
+  assert.equal(costOf(warden), `${money(priceOf('primary', 'warden') - 1700)} Scrap`, 'a dearer gun costs only the difference');
 });
 
 test('a swap that costs less says so: the difference comes back', { skip: !canStubCss }, () => {
   dom = dom || installDom();
   const { panel } = board({ credits: 4000, lossStreak: 0, loadout: { primary: 'warden', secondary: 'p9', tactical: 'flash' }, paid: { primary: 2400, secondary: 0, tactical: 0 } });
   const vesper = byClass(panel.el, 'sh-buy__item').find((r) => r.dataset.id === 'buy-primary-vesper');
-  assert.equal(textOf(byClass(vesper, 'sh-buy__cost')[0]), `+${2400 - priceOf('primary', 'vesper')} Scrap`, 'the board says the difference comes back');
+  assert.equal(textOf(byClass(vesper, 'sh-buy__cost')[0]), `+${money(2400 - priceOf('primary', 'vesper'))} Scrap`, 'the board says the difference comes back');
 });
 
 test('the kit the player carries is marked, and a row the balance cannot cover is shut', { skip: !canStubCss }, () => {
@@ -154,18 +157,18 @@ test('a swap row shows the full price of the item it buys alongside the differen
   dom = dom || installDom();
   const { panel } = board({ credits: 4000, lossStreak: 0, loadout: { primary: 'vesper', secondary: 'p9', tactical: 'flash' }, paid: { primary: 1700, secondary: 0, tactical: 0 } });
   const warden = buyRow(panel, 'buy-primary-warden');
-  assert.equal(priceLineOf(warden), `Full price ${priceOf('primary', 'warden')} Scrap`, 'a dearer swap names the full price of the gun');
+  assert.equal(priceLineOf(warden), `Full price ${money(priceOf('primary', 'warden'))} Scrap`, 'a dearer swap names the full price of the gun');
   const kr7 = buyRow(panel, 'buy-primary-kr7');
   assert.equal(textOf(byClass(kr7, 'sh-buy__cost')[0]), '0 Scrap', 'the live line stays the swap difference');
-  assert.equal(priceLineOf(kr7), `Full price ${priceOf('primary', 'kr7')} Scrap`, 'even a swap that costs nothing names the full price');
+  assert.equal(priceLineOf(kr7), `Full price ${money(priceOf('primary', 'kr7'))} Scrap`, 'even a swap that costs nothing names the full price');
 });
 
 test('a refund row still shows the full price of the item it buys', { skip: !canStubCss }, () => {
   dom = dom || installDom();
   const { panel } = board({ credits: 4000, lossStreak: 0, loadout: { primary: 'warden', secondary: 'p9', tactical: 'flash' }, paid: { primary: 2400, secondary: 0, tactical: 0 } });
   const vesper = buyRow(panel, 'buy-primary-vesper');
-  assert.equal(textOf(byClass(vesper, 'sh-buy__cost')[0]), `+${2400 - priceOf('primary', 'vesper')} Scrap`, 'the live line is the refund');
-  assert.equal(priceLineOf(vesper), `Full price ${priceOf('primary', 'vesper')} Scrap`, 'the refund row still names the full price');
+  assert.equal(textOf(byClass(vesper, 'sh-buy__cost')[0]), `+${money(2400 - priceOf('primary', 'vesper'))} Scrap`, 'the live line is the refund');
+  assert.equal(priceLineOf(vesper), `Full price ${money(priceOf('primary', 'vesper'))} Scrap`, 'the refund row still names the full price');
 });
 
 test('a carried row says CARRIED and still names the full price', { skip: !canStubCss }, () => {
@@ -173,7 +176,7 @@ test('a carried row says CARRIED and still names the full price', { skip: !canSt
   const { panel } = board({ credits: 3000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
   const kr7 = buyRow(panel, 'buy-primary-kr7');
   assert.equal(textOf(byClass(kr7, 'sh-buy__cost')[0]), 'CARRIED', 'the live line stays CARRIED');
-  assert.equal(priceLineOf(kr7), `Full price ${priceOf('primary', 'kr7')} Scrap`, 'a carried gun still names its full price');
+  assert.equal(priceLineOf(kr7), `Full price ${money(priceOf('primary', 'kr7'))} Scrap`, 'a carried gun still names its full price');
 });
 
 test('a carried defuse kit says CARRIED and names its full price', { skip: !canStubCss }, () => {
@@ -181,17 +184,17 @@ test('a carried defuse kit says CARRIED and names its full price', { skip: !canS
   const { panel } = board({ credits: 3000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 }, hasDefuseKit: true });
   const kit = buyRow(panel, 'buy-utility-defusekit');
   assert.equal(textOf(byClass(kit, 'sh-buy__cost')[0]), 'CARRIED', 'the live line stays CARRIED');
-  assert.equal(priceLineOf(kit), `Full price ${priceOf('utility', 'defusekit')} Scrap`, 'the carried kit still names its full price');
+  assert.equal(priceLineOf(kit), `Full price ${money(priceOf('utility', 'defusekit'))} Scrap`, 'the carried kit still names its full price');
 });
 
 test('an unowned kit or a plain full-price purchase carries no secondary price line', { skip: !canStubCss }, () => {
   dom = dom || installDom();
   const { panel } = board({ credits: 3000, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
   const kit = buyRow(panel, 'buy-utility-defusekit');
-  assert.equal(textOf(byClass(kit, 'sh-buy__cost')[0]), `${priceOf('utility', 'defusekit')} Scrap`, 'the live line is already the full price');
+  assert.equal(textOf(byClass(kit, 'sh-buy__cost')[0]), `${money(priceOf('utility', 'defusekit'))} Scrap`, 'the live line is already the full price');
   assert.equal(priceLineOf(kit), '', 'no second line repeats the full price');
   const warden = buyRow(panel, 'buy-primary-warden');
-  assert.equal(textOf(byClass(warden, 'sh-buy__cost')[0]), `${priceOf('primary', 'warden')} Scrap`, 'a plain purchase shows the full price on the live line');
+  assert.equal(textOf(byClass(warden, 'sh-buy__cost')[0]), `${money(priceOf('primary', 'warden'))} Scrap`, 'a plain purchase shows the full price on the live line');
   assert.equal(priceLineOf(warden), '', 'and no secondary line either');
 });
 
@@ -272,7 +275,7 @@ test('the kit key opens the buy board in an economy match and the Arsenal everyw
 test('the balance the player starts with is the one the board shows first', { skip: !canStubCss }, () => {
   dom = dom || installDom();
   const { panel } = board({ credits: START_CREDITS, lossStreak: 0, loadout: { primary: 'kr7', secondary: 'p9', tactical: 'flash' }, paid: { primary: 0, secondary: 0, tactical: 0 } });
-  assert.equal(textOf(byClass(panel.el, 'sh-buy__amount')[0]), `${START_CREDITS} Scrap`);
+  assert.equal(textOf(byClass(panel.el, 'sh-buy__amount')[0]), `${money(START_CREDITS)} Scrap`);
   // The width the price-line arithmetic below measures: the dialog frame's own property, as built.
   assert.equal(byClass(panel.el, 'sh-dialog')[0].style.getPropertyValue('--sh-dialog-w'), '920', 'the buy board asks for 920 u before falling back to the viewport');
 });
@@ -299,7 +302,7 @@ const uUnit = (v) => Number(/calc\((\d+) \* var\(--u\)\)/.exec(v)[1]);
 const uUnits = (v) => [...v.matchAll(/calc\((\d+) \* var\(--u\)\)/g)].map((m) => Number(m[1]));
 
 // Archivo variable font (wdth 62, wght 600) advance widths in em (tests/support/archivo.js) for the
-// longest price lines: "Full price 2900 Scrap" (6.662 em = 79.94 px at 12 px) and "+2900 Scrap" (4.107 em).
+// longest price lines: "Full price 2,900 Scrap" (6.862 em = 82.34 px at 12 px) and "+2,900 Scrap" (4.307 em).
 
 test('the card foot keeps its price lines on one line and they fit the narrowest card at every tier', () => {
   const buyCss = sheet('../client/src/ui/shell/buy.css');
@@ -337,8 +340,8 @@ test('the card foot keeps its price lines on one line and they fit the narrowest
   const cardPad = uUnits(ruleDecls(buyCss, '.sh-buy__item').get('padding'))[1];
   assert.equal(ruleDecls(buyCss, '.sh-buy__col--primary').get('grid-column'), '1 / -1');
 
-  const pricePx = emOf('Full price 2900 Scrap') * labelPx;
-  const costPx = emOf('+2900 Scrap') * labelPx;
+  const pricePx = emOf('Full price 2,900 Scrap') * labelPx;
+  const costPx = emOf('+2,900 Scrap') * labelPx;
   assert.ok(pricePx > costPx, 'the full price line is the wider one');
   // The shell's compact frames run at --sh-k 1, so --u is 1 px; the dialog is the modal's content
   // box or 920 u, whichever is narrower, and the body, column gaps, card padding and list gaps
@@ -374,7 +377,7 @@ test('on a phone the sections stack and every card keeps a 44 px thumb target', 
   assert.equal(ruleDecls(buyCss, '.sh-buy__cols').get('grid-template-columns'), '3fr 2fr 1fr', 'the desktop board keeps its three tracks');
   assert.equal(mediaDecls(buyCss, query, '.sh-buy__cols').get('grid-template-columns'), 'minmax(0, 1fr)', 'on a phone the three section tracks stack');
   assert.equal(mediaDecls(buyCss, query, '.sh-modal--buy .sh-dialog__body').get('overflow-x'), 'auto', 'a board wider than the body scrolls sideways instead of shrinking its cards');
-  // The secondary full-price line (79.94 px, nowrap) cannot fit a phone card's 24-47 px content box:
+  // The secondary full-price line (82.34 px, nowrap) cannot fit a phone card's 24-47 px content box:
   // hidden here so it never crosses the card edge onto the neighbouring card.
   assert.equal(mediaDecls(buyCss, query, '.sh-buy__price').get('display'), 'none', 'on a phone the secondary full-price line is hidden');
   // Each list keeps its column count over a u floor, so a narrow body grows the cards down to the

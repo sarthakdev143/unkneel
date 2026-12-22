@@ -97,7 +97,7 @@ test('HUD plate: wave padding, scrap from the local row, boss line only while it
   };
   const plate = zombiesPlate(state, 7, { x: 0, y: 0, z: 0 });
   assert.equal(plate.waveLine, 'WAVE 04 · 14 REMAINING');
-  assert.equal(plate.scrap, 1450);
+  assert.equal(plate.scrapText, '1,450', 'the plate writes Scrap with thousands separated, like the vending panel it opens');
   assert.equal(plate.bossLine, 'UNDERTAKER 1,842 / 3,200');
   const calm = zombiesPlate({ waveInfo: { wave: 1, remaining: 10, bossHp: 0, bossMaxHp: 0 }, survivors: [] }, 7, null);
   assert.equal(calm.bossLine, '');

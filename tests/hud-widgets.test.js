@@ -1089,7 +1089,7 @@ test('pre-round economy: the balance line is written on the first HUD frame in t
   h.game.phase = PHASE.PREROUND;
   h.game.timeLeft = 60000;
   h.game.match = { ...h.game.match, mode: 'bomb' };
-  h.game.getEconomy = () => ({ credits: 800, lossStreak: 0, loadout: DEFAULT_LOADOUT, paid: { primary: 0, secondary: 0, tactical: 0 } });
+  h.game.getEconomy = () => ({ credits: 1250, lossStreak: 0, loadout: DEFAULT_LOADOUT, paid: { primary: 0, secondary: 0, tactical: 0 } });
   // Entering the pre-round alone writes nothing: the widget samples on the next HUD frame.
   // (The economy check read the line in that gap on a slow software-GL runner: no frame had
   // run yet, so the text was still empty and the root still hidden — a read race in the
@@ -1098,7 +1098,7 @@ test('pre-round economy: the balance line is written on the first HUD frame in t
   assert.equal(h.text('hud-pre__credits'), '', 'no HUD frame since entering the pre-round: nothing written yet');
   h.frames(1);
   assert.equal(h.root.classList.contains('is-hidden'), false, 'preround: root shown');
-  assert.equal(h.text('hud-pre__credits'), '800 Scrap', 'the pre-round shows the balance');
+  assert.equal(h.text('hud-pre__credits'), '1,250 Scrap', 'the pre-round shows the balance with thousands separated');
   assert.ok(h.has('hud-pre__credits', 'is-on'));
   h.ok();
 });
