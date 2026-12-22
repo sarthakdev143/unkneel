@@ -352,6 +352,22 @@ export class Match {
 
   /** Release everything but the result (and the phase): the room may keep a finished match for its summary. */
   dispose() {
+    // Mode-owned containers (CRITIQUE 24.3 residual) are attached after construction; empty them too.
+    const horde = this.horde;
+    if (horde) {
+      for (const a of horde.actors) a.route.clear();
+      horde.actors.length = 0;
+      horde.frames.length = 0;
+      horde.cues.length = 0;
+      horde.clouds.length = 0;
+      horde.rockets.length = 0;
+      horde.pendingHits.length = 0;
+      horde.pendingBlasts.length = 0;
+      horde.shotReveals.clear();
+      horde.life.clear();
+    }
+    if (this.zombies) this.zombies.pendingKinds.length = 0;
+    if (this.siteRot) this.siteRot.order.length = 0;
     for (const p of this.players.values()) clearPvsTarget(this, p);
     for (const p of this.players.values()) {
       try {

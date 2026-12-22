@@ -132,6 +132,19 @@ test('MatchInfo.site: the active hill for a joiner in Stronghold, null elsewhere
   assert.equal(siteInfo(tdm.match), null);
 });
 
+test('dispose empties the Stronghold rotation, keeps its scalars and getInfo still answers', () => {
+  const h = start();
+  const rot = h.match.siteRot;
+  const control = h.match.siteControl;
+  assert.ok(rot.order.length > 0);
+  h.match.dispose();
+  assert.equal(h.match.ended, true);
+  assert.equal(rot.order.length, 0, 'the rotation order is emptied');
+  assert.equal(h.match.siteRot, rot, 'the rotation object stays');
+  assert.equal(h.match.siteControl, control, 'the hold scalars stay');
+  assert.ok(h.match.getInfo().site?.id, 'the retained match still answers getInfo');
+});
+
 test('rotation is deterministic for the match seed and cycles without repeats', () => {
   const a = start();
   const b = start();

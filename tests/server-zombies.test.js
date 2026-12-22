@@ -199,6 +199,20 @@ test('wipe: all-down ends the run and the result carries the totals', async () =
   assert.ok(h.match.zombieResult, 'totals frozen');
   assert.equal(h.match.zombieResult.waveReached, 1);
   assert.equal(h.match.zombieResult.survivors.length, 2);
+  // The private room disposed the finished match: mode containers are empty, the result survives.
+  assert.equal(h.match.ended, true);
+  assert.equal(h.match.horde.actors.length, 0);
+  assert.equal(h.match.horde.frames.length, 0);
+  assert.equal(h.match.horde.cues.length, 0);
+  assert.equal(h.match.horde.clouds.length, 0);
+  assert.equal(h.match.horde.rockets.length, 0);
+  assert.equal(h.match.horde.pendingHits.length, 0);
+  assert.equal(h.match.horde.pendingBlasts.length, 0);
+  assert.equal(h.match.horde.shotReveals.size, 0);
+  assert.equal(h.match.horde.life.size, 0);
+  assert.equal(h.match.zombies.pendingKinds.length, 0);
+  assert.ok(h.match.horde.entry, 'the shared nav entry stays');
+  assert.equal(h.match.result.zombies, h.match.zombieResult, 'the result keeps its totals');
 });
 
 test('post-match: a wiped Graveyard run reports its wave, survival, scrap and the wave XP it paid', async () => {
