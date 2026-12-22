@@ -103,6 +103,22 @@ test(`no standing sight line in a lane is longer than ${LANE_SIGHT_MAX} m`, (t) 
   }
 });
 
+// Pinned (CRITIQUE 3.19): CONTRACT has the lanes "hold no open standing sight line over 60 m".
+// The cap above samples the ground only; the covered cars are climbable (the reach grid steps
+// 0 -> 0.3 -> 1 -> 1.411 m), and standing on the west and east courtyard cars opens a 64.0 m
+// line across the courtyard lane. Pinned at today's measured overage; re-pin and hold 60 m
+// once the car roofs no longer carry a clear line.
+test('pinned: the courtyard covered-car roofs open a 64.0 m standing sight line over the 60 m lane budget', () => {
+  const [a, b] = [-32.125, 31.875].map((x) => {
+    const n = grid.nodeAt(x, 1.411, 17.875, 0.1);
+    assert.ok(n >= 0 && reach[n] === 1, `the covered-car roof at x ${x} is reachable`);
+    assert.ok(Math.abs(grid.nodeY[n] - 1.411) < 0.01, `car roof at ${grid.nodeY[n]} m`);
+    return grid.nodePos(n);
+  });
+  assert.ok(world.lineOfSight(a[0], a[1] + EYE, a[2], b[0], b[1] + EYE, b[2], RAY.BULLET), 'clear across the courtyard');
+  assert.equal(Math.hypot(b[0] - a[0], b[2] - a[2]).toFixed(1), '64.0');
+});
+
 test('the street has one centre crossing: the 4.5 m gate on the north pavement (and the arch behind the hut)', () => {
   // Along x = 0 the ground is walkable only in the gate (z -12..-7.5) and under the arch.
   for (let z = -11.6; z <= -7.9; z += 0.5) assert.ok(walked([0, 0, z]), `the gate at z ${z.toFixed(1)}`);
