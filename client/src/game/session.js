@@ -655,7 +655,7 @@ export function createSession(g) {
     getRequestCount: () => requestsThisPage,
     dispose() {
       disposed = true;
-      voice?.disable();
+      voice?.dispose(); // permanent: no fresh enable() may open the mic after the session is gone
       for (const off of offs) off();
       offs.length = 0;
     },
