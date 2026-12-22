@@ -231,6 +231,8 @@ export function createFx(opts = {}) {
     blasts = createBlasts(P, env, getScale);
     // Lazy chunk (M15 first-load budget): the Graveyard cue presentation is not boot code.
     const { wireZombieFx } = await import('./zombiesFx.js');
+    // A dispose while the chunk was in flight: never wire it or attach the rest.
+    if (disposed) return;
     zombiesFx = wireZombieFx(ctx, peers, P, env, getScale, blasts);
     decals = createDecals(decalAtlas, DECAL_CAPACITY, anisotropy);
     tracers = createTracers(tracerBatch, TRACER_CAPACITY);
