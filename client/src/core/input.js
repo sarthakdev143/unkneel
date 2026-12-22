@@ -890,9 +890,13 @@ export function createInput({ ctx, win, doc }) {
     const changed = now !== locked;
     locked = now;
     refreshMode();
-    // Granted over a blocking panel nobody asked it over (a late answer to a press dropped since, the
-    // player having opened Settings meanwhile): the panel keeps its cursor, and the game lets go.
-    const unwanted = now && changed && panelBlocking && !(lockAsk && lockAsk.panel === panelName);
+    // Granted after its press stopped being wanted (the match was left, chat opened, input blocked,
+    // another device took over, or a blocking panel it was not asked over opened meanwhile): the
+    // screen keeps its cursor, and the game lets go.
+    const unwanted = now && changed && (
+      !inMatchState() || inputBlocked || chatOpen || getDevice() !== 'kbm' ||
+      (panelBlocking && !(lockAsk && lockAsk.panel === panelName))
+    );
     if (now && lockAsk) {
       // The grant answers a press: presses for LOCK_SETTLE_MS from now are that press's, not shots.
       if (!unwanted) lockedAt = clockNow();
