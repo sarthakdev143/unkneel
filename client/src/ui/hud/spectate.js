@@ -10,6 +10,8 @@
 //   layer goes away while dead. A tap routes through input.setTouchButton('spectateNext') exactly
 //   like a touch button (chat_all precedent), so the one INPUT_ACTION handler above stays the only
 //   cycling path; without an input that knows the call (previews), the tap cycles directly.
+// - Camera: the line's CAM button cycles the rig's spectator camera; its label is derived from
+//   getSpectateCamMode() whenever that state changes, never written as a copy by the button.
 // - Streak: a persistent numeral under the killfeed, fed by the kill event's `streak` field (the
 //   killer's life streak after that kill) for the local player's own kills, cleared by death.
 //   Shown from 2: at 0/1 it would only ever say what the feed just said.
@@ -75,8 +77,7 @@ export function createSpectate(hud) {
   const setCamOn = flag(camBtn, 'is-on');
   camBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    const mode = hud.ctx?.game?.cycleSpectateCam?.();
-    if (mode) setCamText(`CAM: ${String(mode).toUpperCase()}`);
+    hud.ctx?.game?.cycleSpectateCam?.();
   });
   const setWatchOn = (on) => {
     setWatchFlag(on);
@@ -116,6 +117,7 @@ export function createSpectate(hud) {
   let target = 0;
   let published = 0;
   let watchShown = false;
+  let camShown = '';
 
   function publish() {
     if (published === target) return;
@@ -142,6 +144,11 @@ export function createSpectate(hud) {
 
   return {
     update(S) {
+      const cam = S.game.getSpectateCamMode?.();
+      if (cam && cam !== camShown) {
+        camShown = cam;
+        setCamText(`CAM: ${String(cam).toUpperCase()}`);
+      }
       const dead = S.view.active && !S.view.alive;
       if (!dead) {
         if (target !== 0) target = 0;

@@ -1002,6 +1002,44 @@ test('spectate NEXT button (spectate.js): a tap on the watching line cycles the 
   h.ok();
 });
 
+test('spectate CAM label (spectate.js): follows the camera state every frame, through external transitions, target changes and respawn', opts, () => {
+  const h = harness();
+  const camBtn = h.el('hud-watch__cam');
+  const modes = ['first', 'orbit', 'free', 'objective'];
+  let cam = 'orbit';
+  h.game.getSpectateCamMode = () => cam;
+  h.game.cycleSpectateCam = () => (cam = modes[(modes.indexOf(cam) + 1) % modes.length]);
+  h.frames(1);
+  assert.equal(h.dom.textOf(camBtn), 'CAM: ORBIT', 'the label reads the camera state, never a starting copy');
+  h.game.view.alive = false;
+  h.frames(1);
+  assert.equal(h.ctx.spectateId, 2);
+  assert.equal(h.dom.textOf(camBtn), 'CAM: ORBIT', 'the first death shows the camera as it is');
+  camBtn.fire('pointerdown', { pointerId: 5 });
+  h.frames(1);
+  assert.equal(cam, 'free', 'the button cycles the camera');
+  assert.equal(h.dom.textOf(camBtn), 'CAM: FREE', 'and the label follows the state');
+  h.emit(EV.INPUT_ACTION, { action: 'spectateNext', down: true });
+  h.frames(1);
+  assert.equal(h.ctx.spectateId, 3);
+  assert.equal(h.dom.textOf(camBtn), 'CAM: FREE', 'a target change keeps the camera and its label');
+  // Any other writer of the camera state than the button is shown on the next frame.
+  h.game.cycleSpectateCam();
+  h.frames(1);
+  assert.equal(cam, 'objective');
+  assert.equal(h.dom.textOf(camBtn), 'CAM: OBJECTIVE', 'a transition outside the button is not missed');
+  // The state moves while the line is down (alive): the next death brings the truth back, not a stale mode.
+  h.game.view.alive = true;
+  h.frames(1);
+  cam = 'first';
+  h.frames(1);
+  assert.equal(h.dom.textOf(camBtn), 'CAM: FIRST');
+  h.game.view.alive = false;
+  h.frames(1);
+  assert.equal(h.dom.textOf(camBtn), 'CAM: FIRST', 'no stale mode returns with the line');
+  h.ok();
+});
+
 test('a kill reads its own points in its line, under the running total', opts, () => {
   const h = harness();
   const rows = (hud) => hud.el('hud-poplist').querySelectorAll('.hud-poplist__row').filter((r) => !r.classList.contains('is-free'));
