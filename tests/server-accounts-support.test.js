@@ -53,11 +53,18 @@ test('bmc: verifyBmcSignature checks the hex HMAC of the raw bytes under the fir
   const raw = Buffer.from('{"a": 1}');
   const sig = createHmac('sha256', 's').update(raw).digest('hex');
   assert.equal(verifyBmcSignature(raw, { 'x-signature-sha256': sig }, 's'), true);
+  assert.equal(verifyBmcSignature(raw, { 'x-signature-sha256': sig.toUpperCase() }, 's'), true, 'uppercase hex');
+  assert.equal(verifyBmcSignature(raw, { 'x-signature-sha256': `sha256=${sig}` }, 's'), true, 'sha256= prefix');
+  assert.equal(verifyBmcSignature(raw, { 'x-signature-sha256': ` sha256=${sig.toUpperCase()} ` }, 's'), true, 'prefix, uppercase and whitespace');
   assert.equal(verifyBmcSignature(raw, { 'x-bmc-signature': sig }, 's'), true);
   assert.equal(verifyBmcSignature(raw, { 'x-signature-sha256': sig.slice(0, -2) }, 's'), false, 'length mismatch');
+  assert.equal(verifyBmcSignature(raw, { 'x-signature-sha256': sig.slice(0, -1) + (sig.endsWith('0') ? '1' : '0') }, 's'), false, 'forged digest');
   assert.equal(verifyBmcSignature(raw, { 'x-signature-sha256': sig }, 'other'), false);
+  assert.equal(verifyBmcSignature(raw, { 'x-signature-sha256': createHmac('sha256', 's').update(raw).digest('base64') }, 's'), false, 'base64 is not BMC\'s hex scheme');
   assert.equal(verifyBmcSignature(raw, {}, 's'), false);
+  assert.equal(verifyBmcSignature(raw, { 'x-signature-sha256': sig }, ''), false, 'no secret');
   assert.equal(verifyBmcSignature(Buffer.from('{"a":1}'), { 'x-signature-sha256': sig }, 's'), false, 'other bytes, same JSON');
+  assert.equal(verifyBmcSignature(Buffer.from('{"a":1}'), { 'x-signature-sha256': sig.toUpperCase() }, 's'), false, 'tampered body, uppercase');
   assert.deepEqual(BMC.HEADERS, ['x-signature-sha256', 'x-bmc-signature']);
   assert.equal('DAYS' in BMC, false, 'a donation adds no days');
   assert.deepEqual(parseBmcEvent({ type: 'donation.created', live_mode: false, event_id: 'e1', data: { supporter_email: 'A@B.com', id: 9 } }), { eventId: 'e1', type: 'donation.created', email: 'a@b.com', live: false });

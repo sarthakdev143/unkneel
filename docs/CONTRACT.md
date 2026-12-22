@@ -4468,8 +4468,9 @@ them.
   minute per address, else 429); the raw body (at most 64 KiB, else 413) is read
   before any parsing, because the signature is over those exact bytes.
 - No `BMC_WEBHOOK_SECRET` (or no store): 503. The signature is the hex HMAC-SHA256 of the raw bytes
-  under the first of `x-signature-sha256`, `x-bmc-signature` present (`timingSafeEqual`, a length
-  mismatch is false): else 401. Not JSON: 400.
+  under the first of `x-signature-sha256`, `x-bmc-signature` present (hex case-insensitive; an
+  optional `sha256=` prefix is allowed; `timingSafeEqual`, a length mismatch is false): else 401.
+  Not JSON: 400.
 - Both payload shapes are read: `{ type, live_mode, event_id, data: { supporter_email, id } }`, and
   the flat legacy `{ supporter_email, support_id, … }` (a live `coffee_purchase`). The email is
   lower-cased. A type outside `donation.created`, `membership.started`, `coffee_purchase` is 200
@@ -4480,10 +4481,13 @@ them.
   (the cosmetic Supporter badge) and nothing else: no days, no access, no gameplay. **Unmatched:**
   the event is held (`pending_support`, `days` 0) and gives the badge when that email first signs in
   with Google.
-- **Unconfirmed:** BMC's public docs pin neither the header nor every field. Every rejected or
-  unmatched delivery logs the header names and the keys it read, never the email (a refused or
-  malformed delivery at most once a minute), so the owner can confirm them with the dashboard's
-  "Send test".
+- **Signing scheme:** confirmed by BMC's docs (Help Center "How to setup and use Buy Me a coffee
+  webhooks?", updated 2026-12-11, and its OpenAPI spec): every delivery carries
+  `x-signature-sha256`, the hex HMAC-SHA256 of the raw body keyed by the webhook's signing secret.
+  The OpenAPI spec pins the event envelope and `data.supporter_email`. Every rejected or unmatched
+  delivery still logs the header names and the keys it read, never the email (a refused or
+  malformed delivery at most once a minute), so the owner can confirm live deliveries with the
+  dashboard's "Send test"; BMC disables a webhook after 10 consecutive failed deliveries.
 
 **Levels and unlocks.** `shared/progression.js` (5.7): levels 1–100. The XP curve is `xpToNext` in 5.7: about a match a level at the start, then a steady climb flattened by (1 + (L−1)/15), so the late levels are a grind that ends; `totalXpFor(100)` is 319,660, about 200 typical counted matches (1,600 XP: a kill, the win, the completion and the first of the day). An account owns every unlock
 up to its level, and so does a guest (its row is the server's, keyed by its signed guest token, and so is its XP): the same gates for both. A guest with no row yet (it has earned nothing, I1) owns only what it wears until its first match that earns something.

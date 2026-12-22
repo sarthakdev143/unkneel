@@ -1,10 +1,13 @@
 // Buy Me a Coffee (CONTRACT 6.7): the webhook's signature and payload.
 //
-// UNCONFIRMED: BMC's public docs pin neither the signature header nor every
-// payload field. Both header names seen in the wild are accepted, both
-// payload shapes are read, and the webhook handler logs the header names and
-// the keys it read (never the email) on every rejected or unmatched delivery,
-// so the owner can confirm them with the dashboard's "Send test".
+// BMC's docs (Help Center "How to setup and use Buy Me a coffee webhooks?",
+// updated 2026-12-11, and its OpenAPI spec) pin `x-signature-sha256` as the hex
+// HMAC-SHA256 of the raw body keyed by the webhook's signing secret, and the
+// event envelope and supporter_email fields. `x-bmc-signature`, uppercase hex
+// and an optional `sha256=` prefix are also accepted as tolerances. The handler
+// still logs the header names and payload keys (never the email) on a rejected
+// or unmatched delivery so the owner can confirm live deliveries with the
+// dashboard's "Send test".
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
@@ -15,7 +18,8 @@ export const BMC = Object.freeze({
 
 /**
  * Is `rawBody` signed with `secret`? The hex HMAC-SHA256 of the raw bytes, under the first
- * header present (an optional `sha256=` prefix is allowed); false on any length mismatch.
+ * header present (hex case-insensitive; an optional `sha256=` prefix is allowed); false on any
+ * length mismatch.
  * @param {Buffer} rawBody @param {Record<string, string|string[]|undefined>} headers @param {string} secret
  */
 export function verifyBmcSignature(rawBody, headers, secret) {
