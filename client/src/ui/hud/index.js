@@ -56,6 +56,8 @@ export function createHud() {
   let ctx = null;
   /** @type {HTMLElement|null} */
   let root = null;
+  /** Set by dispose(): a lazy chunk that lands afterwards must add nothing. */
+  let disposed = false;
   let allowed = true;
   let shown = false;
   let setHidden = null;
@@ -210,6 +212,7 @@ export function createHud() {
   };
 
   function add(name, factory) {
+    if (disposed) return;
     try {
       const widget = factory(hud);
       widgets.push({ name, widget, failedAt: -Infinity });
@@ -353,6 +356,7 @@ export function createHud() {
     init(context) {
       ctx = context;
       hud.ctx = ctx;
+      disposed = false;
       root = h('div', 'hud-root is-hidden');
       hud.root = root;
       // The respawn veil (polish 3): black over the world, under every widget, lifting in 160 ms.
@@ -512,6 +516,7 @@ export function createHud() {
       allowed = !!visible;
     },
     dispose() {
+      disposed = true;
       for (const entry of widgets) {
         try {
           entry.widget.dispose?.();
