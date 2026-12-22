@@ -20,6 +20,8 @@ tools
 !tools/brandSlots.mjs
 # ...and the world assets' builder (CONTRACT 9.7: each map's mesh and light, made at build time).
 !tools/worldAssets.mjs
+# ...and the boot preload policy the Vite config imports.
+!tools/bootPreloads.mjs
 README.md
 *.log
 *.md
