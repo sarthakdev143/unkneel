@@ -929,6 +929,8 @@ export function createInput({ ctx, win, doc }) {
       for (const source of sources) setVirtualAction(source, action, false);
     }
     touchAutoSprint = false;
+    // A pad button still held when focus returns stays quiet until released, as after an ad block.
+    discardHeldPad = true;
   }
 
   // The page hidden without a blur (a phone's home switch, an OS overlay over the game): the same

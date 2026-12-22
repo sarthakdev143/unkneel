@@ -5858,7 +5858,7 @@ the latch). On a touch device `adsToggle` starts on (10.10): the aim button and 
 two thumbs, so a hold-to-aim default would ask for a third finger; a stored value, either way, is
 the player's own. `getDesiredSlot()` (0, 1 or `KNIFE_SLOT`) reflects 1 / 2 / 3 / next /
 previous / X (last weapon) and is reset to 0 by `game` when the local player dies and again on every
-local spawn (`resetSlots()`, which also puts the sidearm behind X: a knife held at death never comes back on it).
+local spawn (`resetSlots()`, which also puts the sidearm behind X: a knife held at death never comes back on it). Focus loss clears the same state: a window `blur`, or a page hidden without one (`visibilitychange`), drops held keys and pad/touch sources, clears the toggle latches, the swallowed fire and the pending look, and a pad button still held stays quiet until it is released; returning to the page does not restore any of it. A normal pointer-lock loss still clears first by leaving `'game'` (7.7).
 
 ### 7.8 Touch and gamepad input (`client/src/input/`)
 

@@ -3,6 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createInput, LOCK_ANSWER_MS, LOCK_COOLDOWN_MS, LOCK_SETTLE_MS } from '../client/src/core/input.js';
+import { createTouchControls } from '../client/src/input/touchControls.js';
+import { createFakeDom } from '../client/src/ui/hud/dev/fakeDom.js';
 import { wireFullscreen } from '../client/src/core/fullscreen.js';
 import { ACTION_IDS, bindingConflicts, cleanBindings, cycleSlot, DEFAULT_BINDINGS, defaultBindings } from '../client/src/core/bindings.js';
 import { EV, createEventBus } from '../shared/events.js';
@@ -73,6 +75,124 @@ test('the page hidden without a blur gets the same cleanup (CRITIQUE 13.7)', () 
   h.doc.visibilityState = 'hidden';
   h.doc.fire('visibilitychange');
   assert.ok(!(h.input.getButtons() & BUTTON.CROUCH), 'hidden clears the latch like a blur');
+});
+
+test('visibility hidden clears every toggle latch, swallowed fire and pending look; visible does not resurrect them (CRITIQUE 13.7)', () => {
+  const h = harness({ settings: { adsToggle: true, crouchToggle: true, leanToggle: true } });
+  h.lock();
+  h.ctx.viewmodel = { inspecting: false, isInspecting() { return this.inspecting; }, cancelInspect() { this.inspecting = false; } };
+  const tap = (code) => {
+    h.key(code);
+    h.up(code);
+  };
+  h.win.fire('mousedown', { button: 2, target: h.canvas });
+  h.win.fire('mouseup', { button: 2 });
+  tap('KeyC');
+  tap('KeyQ');
+  assert.equal(h.input.getButtons(), BUTTON.ADS | BUTTON.CROUCH | BUTTON.LEAN_LEFT, 'aim, crouch and lean latched');
+  h.ctx.viewmodel.inspecting = true;
+  h.win.fire('mousedown', { button: 0, target: h.canvas });
+  assert.equal(h.input.getButtons() & BUTTON.FIRE, 0, 'the fire press that cancels the inspect is swallowed');
+  assert.equal(h.ctx.viewmodel.inspecting, false);
+  h.doc.fire('mousemove', { movementX: 12, movementY: 0 });
+  h.doc.visibilityState = 'hidden';
+  h.doc.fire('visibilitychange');
+  assert.equal(h.input.getButtons(), 0, 'hidden clears aim, crouch, lean and the swallowed fire');
+  assert.deepEqual(h.input.consumeLook({ dx: 0, dy: 0 }), { dx: 0, dy: 0, mouseDx: 0, mouseDy: 0 }, 'and the pending look');
+  h.doc.visibilityState = 'visible';
+  h.doc.fire('visibilitychange');
+  assert.equal(h.input.getButtons(), 0, 'visible again resurrects nothing');
+  h.win.fire('mousedown', { button: 0, target: h.canvas });
+  assert.ok(h.input.getButtons() & BUTTON.FIRE, 'fire works again after focus returns');
+  h.win.fire('mouseup', { button: 0 });
+});
+
+test('a pad toggle held across focus loss stays quiet until released (CRITIQUE 13.7)', () => {
+  const h = harness({ settings: { adsToggle: true, gamepadSensitivity: 1 } });
+  const pad = standardPad({ down: [6] });
+  h.win.navigator.getGamepads = () => [pad];
+  h.input.update({ dt: 1 / 60 });
+  assert.equal(h.input.getMode(), 'game');
+  assert.ok(h.input.getButtons() & BUTTON.ADS, 'LT toggles aim on');
+  h.doc.visibilityState = 'hidden';
+  h.doc.fire('visibilitychange');
+  assert.ok(!(h.input.getButtons() & BUTTON.ADS), 'hidden clears the pad latch');
+  h.input.update({ dt: 1 / 60 });
+  assert.ok(!(h.input.getButtons() & BUTTON.ADS), 'the held trigger stays quiet while hidden');
+  h.doc.visibilityState = 'visible';
+  h.doc.fire('visibilitychange');
+  h.input.update({ dt: 1 / 60 });
+  assert.ok(!(h.input.getButtons() & BUTTON.ADS), 'visible again does not resurrect it');
+  pad.buttons[6] = { pressed: false, value: 0 };
+  h.input.update({ dt: 1 / 60 });
+  pad.buttons[6] = { pressed: true, value: 1 };
+  h.input.update({ dt: 1 / 60 });
+  assert.ok(h.input.getButtons() & BUTTON.ADS, 'a fresh press after release toggles aim again');
+});
+
+test('a touch toggle does not survive the page hidden, and visible does not resurrect it (CRITIQUE 13.7)', () => {
+  const h = harness({ touch: true, settings: { crouchToggle: true } });
+  h.input.setTouchButton('crouch', true, 1);
+  h.input.setTouchButton('crouch', false, 1);
+  assert.equal(h.input.getMode(), 'game');
+  assert.ok(h.input.getButtons() & BUTTON.CROUCH, 'crouch latched on from the touch button');
+  h.doc.visibilityState = 'hidden';
+  h.doc.fire('visibilitychange');
+  assert.ok(!(h.input.getButtons() & BUTTON.CROUCH), 'hidden clears the touch latch');
+  h.doc.visibilityState = 'visible';
+  h.doc.fire('visibilitychange');
+  assert.ok(!(h.input.getButtons() & BUTTON.CROUCH), 'visible again does not resurrect it');
+});
+
+test('the touch layer drops held pointers when the page is hidden (CRITIQUE 13.7)', () => {
+  const previousDocument = globalThis.document;
+  const previousWindow = globalThis.window;
+  const dom = createFakeDom();
+  const doc = dom.document;
+  const listeners = {};
+  doc.addEventListener = (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); };
+  doc.removeEventListener = (type, fn) => { listeners[type] = (listeners[type] || []).filter((f) => f !== fn); };
+  doc.fire = (type) => { for (const fn of listeners[type] || []) fn({ type }); };
+  doc.hidden = false;
+  globalThis.document = doc;
+  globalThis.window = { innerWidth: 844, innerHeight: 390, addEventListener() {}, removeEventListener() {} };
+  const buttons = [];
+  const moves = [];
+  const app = { ownerDocument: doc };
+  const hud = {
+    root: doc.createElement('div'),
+    ctx: {
+      dom: { app },
+      app: { getState: () => 'live' },
+      settings: { get: () => 64 },
+      input: { isTouchEnabled: () => true, getMode: () => 'game', setTouchButton: (...a) => buttons.push(a), addTouchLook() {}, setTouchMove: (...a) => moves.push(a) },
+    },
+  };
+  const controls = createTouchControls(hud);
+  try {
+    controls.update();
+    const walk = (node, out = []) => {
+      out.push(node);
+      for (const child of node.children || []) if (child.nodeType === 1) walk(child, out);
+      return out;
+    };
+    const root = walk(hud.root).find((n) => n.classList?.contains('hud-touch'));
+    const button = walk(root).find((n) => n.getAttribute?.('data-touch-action') === 'crouch');
+    button.closest = (sel) => (sel === '[data-touch-action]' ? button : null);
+    root.fire('pointerdown', { target: button, pointerId: 1, clientX: 10, clientY: 10 });
+    assert.deepEqual(buttons.at(-1), ['crouch', true, 1], 'the touch button went down');
+    doc.hidden = true;
+    doc.fire('visibilitychange');
+    assert.deepEqual(buttons.at(-1), ['crouch', false, 1], 'hidden releases the held touch button');
+    assert.deepEqual(moves.at(-1), [0, 0, false], 'and the joystick');
+    assert.equal(button.getAttribute('aria-pressed'), 'false', 'and the button is not left shown pressed');
+  } finally {
+    controls.dispose();
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
 });
 
 test('the mode is game only in a match with the pointer locked (or autoplay) and no panel or chat', () => {
