@@ -9,7 +9,7 @@ import { writePrecompressed } from './server/precompress.js';
 import { brandSlots } from './tools/brandSlots.mjs';
 import { GAME_NAME } from './shared/constants.js';
 import { LICENSES, licencePage } from './client/src/ui/shell/licenses.js';
-import { buildWorldAssets, assetFileName } from './tools/worldAssets.mjs';
+import { buildWorldAssets, assetFileName, worldAssetsEnabled } from './tools/worldAssets.mjs';
 import { WORLD_ASSET_FORMAT, WORLD_ASSET_META } from './client/src/world/worldAsset.js';
 import { assetPreloadScript } from './client/src/world/assetPreload.js';
 import { QUALITY } from './client/src/render/quality.js';
@@ -132,7 +132,8 @@ export function licencePages(root = import.meta.dirname) {
  * The world assets (tools/worldAssets.mjs, CONTRACT 9.7): each map's static mesh and light bake,
  * made at build time by the code buildMap runs, emitted as content-hashed files under assets/ and
  * named in index.html by a meta tag the world module reads. The dev server has no tag: there the
- * world is always built by code. UNKNEEL_WORLD_ASSETS=0 leaves them out of a build.
+ * world is always built by code. UNKNEEL_WORLD_ASSETS=0 leaves them out of a build (a local
+ * one: CI refuses it, worldAssetsEnabled).
  */
 function worldAssets() {
   /** @type {{files: Array<{fileName: string, source: Uint8Array}>, manifest: any, defaultMap: string} | null} */
@@ -142,7 +143,7 @@ function worldAssets() {
     apply: 'build',
     async buildStart() {
       made = null;
-      if (process.env.UNKNEEL_WORLD_ASSETS === '0') return;
+      if (!worldAssetsEnabled()) return;
       const assets = await buildWorldAssets({ log: (line) => this.info(line) });
       const files = [];
       const maps = {};
