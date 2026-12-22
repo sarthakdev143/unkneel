@@ -4569,7 +4569,7 @@ overriding a variable already set; `.env.example` lists them. `DATA_DIR`, `GOOGL
 |---|---|---|
 | `DATA_DIR` | `<repo>/data` (`/app/data` in the Docker image, a volume) | the database `unkneel.db` (+ `-wal`; a lone legacy `breachline.db` is honoured when no `unkneel.db` exists — `resolveDbFile`, Tier 5.8) and `session-secret` |
 | `GOOGLE_CLIENT_ID` | `''` | Google sign-in; `''` = not set up (`welcome.accounts.google` is `''`, the route answers 503) |
-| `SESSION_SECRET` | generated | ≥ 32 characters; otherwise 32 random bytes (hex) are written once to `DATA_DIR/session-secret` (mode 0600), with a `warn` in production; an unwritable folder gives an in-memory secret and a `warn` |
+| `SESSION_SECRET` | generated | ≥ 32 characters; otherwise 32 random bytes (hex) are written once to `DATA_DIR/session-secret` (mode 0600), with a `warn` in production; an unreadable or too-short existing file warns and is replaced with a new secret (existing sessions are signed out); an unwritable folder gives an in-memory secret and a `warn` |
 | `BMC_WEBHOOK_SECRET` | `''` | the Buy Me a Coffee webhook secret; `''` = the webhook answers 503 |
 | `BMC_PAGE_URL` | `''` | `welcome.accounts.support` |
 | `GA_ID` | `''` | the owner's GA4 measurement id (`G-…`) or Tag Manager container id (`GTM-…`) for the optional analytics (6.7); a `GTM-` id loads `gtm.js` with its dataLayer bootstrap, and the container's own tags (its GA4 tag among them) load from there; `''` = not loaded |

@@ -2,7 +2,7 @@
 // guest and session tokens, and the cookies that carry them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, statSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHmac } from 'node:crypto';
@@ -98,6 +98,35 @@ test('loadSecret: SESSION_SECRET wins; otherwise one file is created (0600 where
     const c = loadSecret({ env: {}, dataDir: join(blocker, 'data'), production: false, log: log2 });
     assert.equal(c.length >= 32, true);
     assert.equal(log2.warns.length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('loadSecret: a short or unreadable secret file warns before replacing it (an old secret signs out every session)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bl-secret-'));
+  try {
+    const file = join(dir, 'session-secret');
+    writeFileSync(file, 'too-short\n');
+    const log = recordingLog();
+    const a = loadSecret({ env: {}, dataDir: dir, production: false, log });
+    assert.equal(a.length >= 32, true);
+    assert.equal(log.warns.length, 1);
+    assert.match(log.warns[0], /session-secret/);
+    assert.equal(readFileSync(file, 'utf8').trim().length, 64, 'replaced with a fresh secret');
+    assert.deepEqual(loadSecret({ env: {}, dataDir: dir, production: false, log: recordingLog() }), a, 'the replacement is re-read');
+
+    const dir2 = mkdtempSync(join(tmpdir(), 'bl-secret-'));
+    try {
+      mkdirSync(join(dir2, 'session-secret')); // a directory where the file belongs: the read fails
+      const log2 = recordingLog();
+      const c = loadSecret({ env: {}, dataDir: dir2, production: false, log: log2 });
+      assert.equal(c.length >= 32, true);
+      assert.match(log2.warns[0], /cannot read/);
+      assert.match(log2.warns[0], /session-secret/);
+    } finally {
+      rmSync(dir2, { recursive: true, force: true });
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
