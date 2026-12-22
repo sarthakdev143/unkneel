@@ -4241,7 +4241,7 @@ the client's reconnect back-off retries.
 client id, issuer, expiry with 60 s of skew, a verified email). The JWKS is cached for its
 `Cache-Control` max-age; an unknown `kid` forces one refetch per minute. The browser's guest is merged into the account **once**: XP plus held XP,
 the career stats and the weapon kills add up, streak and day fields take the larger value, the
-guest's challenges are dropped and the guest row is marked `merged_into`. A new account (no finish, card or title of its own, no loadouts) takes what its guest wore and the loadouts it kept; an account that has its own keeps those. One account absorbs at most
+guest's current daily and weekly challenge progress carries over (a period the account has not started adopts the guest's whole draw; one already started keeps its draw and adds the guest's progress on the challenges both share) and the guest row is marked `merged_into`. A new account (no finish, card or title of its own, no loadouts) takes what its guest wore and the loadouts it kept; an account that has its own keeps those. One account absorbs at most
 `GUEST_MERGE_CAP` (3) guests, ever: past that the player is still signed in and its sockets rebound,
 but the guest stays as it was and the reply says `mergeCapped: true`. `?devlogin=<name>`
 (`POST /api/auth/dev`) makes the local account `dev:<name>`; it works only with `DEV_LOGIN=1` and never with
@@ -4403,7 +4403,7 @@ any match; style = 2 knife
 kills, a weapon class (AR 15, SMG 15, BR 12, shotgun 10, sniper 6), 6 sidearm kills, 2 frag kills; each pays its XP, and all three
 done pays `dailySet`, **once a person a day**: the record writes the day's `SET_ID` (`daily_set`) row with it in the challenges
 table (no migration; no draw holds that id), a set is never paid on a day that has one, and the guest-to-account merge carries
-the guest's row for today to the account. **A ship in the middle of a UTC day loses nothing** (`drawFor`): a profile whose day
+the guest's row for today and its current daily/weekly challenge progress to the account. **A ship in the middle of a UTC day loses nothing** (`drawFor`): a profile whose day
 already has progress stored under the rules before 2026-11-29 keeps that day's old draw (`legacyDailyDraw`: the old uniform
 draw of twelve, id for id) until 00:00 UTC; with no progress, or progress in the new draw, the new draw. A draw seen on Home but
 not played is not stored, so it may change at the ship (shipping just after 00:00 UTC changes nobody's). **The day turns for

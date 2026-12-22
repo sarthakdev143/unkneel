@@ -240,11 +240,19 @@ export function legacyDailyDraw(seed, periodKey) {
  */
 export function drawFor(seed, periodKey, period, storedIds = []) {
   const now = drawChallenges(seed, periodKey, period);
-  if (period !== 'daily') return now;
   const ids = storedIds.filter((id) => id !== SET_ID);
   if (!ids.length || ids.every((id) => now.some((c) => c.id === id))) return now;
-  const legacy = legacyDailyDraw(seed, periodKey);
-  return ids.every((id) => legacy.some((c) => c.id === id)) ? legacy : now;
+  if (period === 'daily') {
+    const legacy = legacyDailyDraw(seed, periodKey);
+    if (ids.every((id) => legacy.some((c) => c.id === id))) return legacy;
+  }
+  // A whole draw stored by another seed (a merged guest's carried draw, CONTRACT 6.7) is kept.
+  const size = DRAW[period].reduce((n, [, k]) => n + k, 0);
+  if (ids.length === size) {
+    const carried = CHALLENGES.filter((c) => c.period === period && ids.includes(c.id));
+    if (carried.length === ids.length) return carried;
+  }
+  return now;
 }
 
 /** Challenge progress after one more match's value. @param {ChallengeDef} def @param {number} before @param {number} value */

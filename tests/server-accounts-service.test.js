@@ -10,7 +10,7 @@ import { verifyGuest, signGuest, verifySession, SESSION_COOKIE, GUEST_MAX_AGE_S 
 import { AuthError } from '../server/accounts/google.js';
 import { totalXpFor } from '../shared/progression.js';
 import { skillTier, BOT_RATING, RATING } from '../server/accounts/rating.js';
-import { utcDay } from '../server/accounts/rules.js';
+import { utcDay, periods, drawFor } from '../server/accounts/rules.js';
 
 const DAY = 86400000;
 let nextConn = 1;
@@ -235,6 +235,54 @@ test('signInGoogle: creates the account (no access clock: lean_until stays 0), m
   assert.ok(t.accounts.bindHello(later, guestToken).guestToken);
 
   await assert.rejects(t.accounts.signInGoogle(credential(t, { aud: 'nope' }), guestToken), (err) => err instanceof AuthError && err.reason === 'aud');
+});
+
+test('signInGoogle: carries the guest\'s current daily and weekly challenge progress into the merged account', async () => {
+  const t = await testAccounts();
+  const g = fakeConn();
+  const { guestToken } = t.accounts.bindHello(g);
+  const guestRow = t.store.getProfile(t.accounts.ensureProfile(g));
+  const p = periods(t.clock.now);
+  const daily = drawFor(guestRow.guestId, p.daily.key, 'daily', []);
+  const weekly = drawFor(guestRow.guestId, p.weekly.key, 'weekly', []);
+  const d0 = Math.min(2, daily[0].target);
+  const w0 = Math.min(2, weekly[0].target);
+  t.store.setChallenge(guestRow.id, p.daily.key, daily[0].id, d0, 0);
+  t.store.setChallenge(guestRow.id, p.daily.key, daily[1].id, daily[1].target, t.clock.now);
+  t.store.setChallenge(guestRow.id, p.weekly.key, weekly[0].id, w0, 0);
+
+  const out = await t.accounts.signInGoogle(credential(t), guestToken);
+  const acct = t.store.getProfile(out.profileId);
+  const view = t.accounts.profileView({ kind: 'account', profileId: acct.id, guestId: guestRow.guestId });
+  const got = Object.fromEntries(view.challenges.map((c) => [c.id, c]));
+  assert.equal(view.challenges.filter((c) => c.period === 'daily').length, 3, 'the guest\'s daily draw carries whole');
+  assert.equal(view.challenges.filter((c) => c.period === 'weekly').length, 2, 'and its weekly draw');
+  assert.equal(got[daily[0].id].progress, d0);
+  assert.equal(got[daily[0].id].done, false);
+  assert.equal(got[daily[1].id].progress, daily[1].target);
+  assert.equal(got[daily[1].id].done, true, 'a done guest challenge stays done');
+  assert.equal(got[daily[2].id].progress, 0, 'the guest draw\'s untouched challenge is shown at 0');
+  assert.equal(got[weekly[0].id].progress, w0);
+  assert.deepEqual(t.store.getChallenges(guestRow.id, [p.daily.key, p.weekly.key]), [], 'the guest rows are gone');
+});
+
+test('signInGoogle: merging a guest keeps the account\'s own challenge progress and adds the guest\'s', async () => {
+  const t = await testAccounts();
+  const first = await t.accounts.signInGoogle(credential(t));
+  const p = periods(t.clock.now);
+  const mine = drawFor(first.profileId, p.daily.key, 'daily', []);
+  const a = Math.min(2, mine[0].target);
+  const b = Math.min(2, mine[1].target);
+  t.store.setChallenge(first.profileId, p.daily.key, mine[0].id, a, 0);
+  const device = fakeConn();
+  const { guestToken } = t.accounts.bindHello(device);
+  const guestRow = t.store.getProfile(t.accounts.ensureProfile(device));
+  t.store.setChallenge(guestRow.id, p.daily.key, mine[1].id, b, 0);
+  await t.accounts.signInGoogle(credential(t), guestToken);
+  const view = t.accounts.profileView({ kind: 'account', profileId: first.profileId, guestId: 'x' });
+  const got = Object.fromEntries(view.challenges.map((c) => [c.id, c]));
+  assert.equal(got[mine[0].id].progress, a, 'the account keeps its own progress');
+  assert.equal(got[mine[1].id].progress, b, 'the guest\'s progress on the account\'s draw is added');
 });
 
 test('signInGoogle: a returning account on a new device merges that new guest into the existing account', async () => {
