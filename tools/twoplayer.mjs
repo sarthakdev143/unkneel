@@ -17,6 +17,7 @@
 // every SLOW (software default 2 -> 90 s, CI 3 -> 135 s; GPU 30 s), whereas waitMs() would shrink
 // today's software value to 60 s at the default 2x. Every other inline wait is a waitMs().
 import { flag, parseFlags } from './lib/argv.mjs';
+import { match2Verdict, lateJoinVerdict } from './lib/twoplayerBars.mjs';
 import { WS_CLOSE } from '../shared/constants.js';
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
@@ -262,7 +263,11 @@ try {
   // Nothing moves a player off the summary by itself: BACK TO ROOM (the private summary's action).
   await A.page.waitForTimeout(5000);
   check(await A.page.evaluate(() => window.__unkneel.state() === 'postmatch'), 'A: still on the summary (no automatic return to the lobby)');
-  await A.page.evaluate(() => window.__unkneel.ctx.events.emit('ui:backtoroom', {}));
+  // Through the real button, not an emitted event: the summary's own click handler is part of the flow.
+  const backToRoom = A.page.locator('.sh-post__again');
+  const backLabel = (await backToRoom.locator('.sh-fill__label').innerText()).trim();
+  check(/back to room/i.test(backLabel), `A: the summary's main button is Back to room (got "${backLabel}")`);
+  await backToRoom.click();
   await waitState(A, ['lobby'], waitMs(30000));
   check(true, 'A went back to the room from the summary');
 
@@ -291,13 +296,20 @@ try {
     if (kills >= 2) break;
     await A.page.waitForTimeout(3000); // poll pacing within killDeadline
   }
-  // A has scored; wait for B2's own page to count a kill before the shared assert reads it.
-  await B2.page.waitForFunction(() => (window.__unkneel.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0) >= 1, null, { timeout: waitMs(60000), polling: 250 }).catch(() => {});
-  check(kills >= 1, `match 2: ${kills} kills scored`);
-  const feeds = await Promise.all([A, B2].map((p) => p.page.evaluate(() => document.querySelector('.hud-feed')?.innerText?.trim() || '')));
-  log('killfeed A:', JSON.stringify(feeds[0].slice(0, 160)), 'B:', JSON.stringify(feeds[1].slice(0, 160)));
+  // A has scored; wait for B2's own page to count the same kills before the shared bar reads it.
+  await B2.page.waitForFunction((n) => (window.__unkneel.ctx.game.getScores() || []).reduce((t, r) => t + r.kills, 0) >= n, kills, { timeout: waitMs(60000), polling: 250 }).catch(() => {});
   const scoresB = await B2.page.evaluate(() => (window.__unkneel.ctx.game.getScores() || []).reduce((n, r) => n + r.kills, 0));
-  check(kills >= 1 && scoresB >= 1, `both clients count kills (A ${kills}, B ${scoresB})`);
+  // A kill row in the feed: a live, non-note row with a visible name (the killfeed outlives a kill by 6.5 s).
+  const feedKills = () => [...document.querySelectorAll('.hud-feed__row:not(.is-free) .hud-feed__box:not(.is-note) .hud-feed__name:not(.is-hidden)')]
+    .map((n) => n.textContent.trim()).filter(Boolean).join(' ');
+  await Promise.all([A, B2].map((p) => p.page.waitForFunction(
+    () => [...document.querySelectorAll('.hud-feed__row:not(.is-free) .hud-feed__box:not(.is-note) .hud-feed__name:not(.is-hidden)')].some((n) => n.textContent.trim() !== ''),
+    null, { timeout: waitMs(15000), polling: 250 },
+  ).catch(() => {})));
+  const feeds = await Promise.all([A, B2].map((p) => p.page.evaluate(feedKills)));
+  log('killfeed A:', JSON.stringify(feeds[0].slice(0, 160)), 'B:', JSON.stringify(feeds[1].slice(0, 160)));
+  const m2 = match2Verdict({ killsA: kills, killsB: scoresB, feeds });
+  check(m2.ok, `match 2: ${m2.why}`);
   await shot(A, '05-match2');
   await shot(B2, '05-match2');
 
@@ -313,8 +325,14 @@ try {
   await fillCallsign(C, 'CHARLIE', true);
   await joinRoom(C);
   await waitState(C, ['live'], waitMs(300000), WS_CLOSE.ABUSE);
+  const expectedRemotes = await C.page.evaluate(() => {
+    const g = window.__unkneel.ctx.game;
+    return (g.getRoom()?.players || []).filter((p) => p.id !== g.getLocalId()).length;
+  });
+  await C.page.waitForFunction((n) => window.__unkneel.ctx.game.getRemotePlayers().length >= n, expectedRemotes, { timeout: waitMs(60000), polling: 250 }).catch(() => {});
   const cSees = await C.page.evaluate(() => window.__unkneel.ctx.game.getRemotePlayers().length);
-  check(cSees > 0, `C joined the running match by link and is live (sees ${cSees} others)`);
+  const late = lateJoinVerdict({ seen: cSees, expected: expectedRemotes });
+  check(late.ok, `C joined the running match by link and is live (${late.why})`);
   await shot(C, '06-latejoin');
   const cErr = await errors(C);
   check(cErr.length === 0, `C: __unkneel.errors empty${cErr.length ? ` -> ${cErr.join(' | ')}` : ''}`);
