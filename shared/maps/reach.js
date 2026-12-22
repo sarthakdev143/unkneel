@@ -11,9 +11,10 @@
 // jumping) or at most `drop` lower, and the hull fits through the transition.
 // Jumps across gaps are not modelled, so the result is conservative: what it
 // calls reachable really is. Two things to know when reusing the grid: its hull
-// is 5 mm narrower than MOVE.HULL_HALF (float-proof detection of 0.95 m gaps),
-// so a node centre may sit up to 5 mm closer to a wall than the sim lets a
-// player stand; and it uses crouch clearance, so a node may need crouching.
+// is the player's own (MOVE.HULL_HALF), and the overlap test allows EPS (0.1 mm)
+// of slack at solid faces, which still guarantees every gap >= 0.95 m is found on
+// 0.25 m columns, so a node centre may sit up to 0.1 mm closer to a wall than the
+// sim lets a player stand; and it uses crouch clearance, so a node may need crouching.
 
 import { SOLID, MOVE } from '../constants.js';
 
@@ -53,7 +54,7 @@ export function buildReachGrid(mapDef, opts = {}) {
   const drop = opts.drop !== undefined ? opts.drop : 6;
   const clearance = opts.clearance !== undefined ? opts.clearance : MOVE.HULL_CROUCH;
   const mantle = opts.mantle || null;
-  const hw = MOVE.HULL_HALF - 0.005;
+  const hw = MOVE.HULL_HALF;
   const b = mapDef.bounds;
   const x0 = b.min[0];
   const z0 = b.min[2];

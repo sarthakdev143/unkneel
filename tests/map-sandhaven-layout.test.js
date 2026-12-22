@@ -116,7 +116,7 @@ test('sandhaven: every spawn and key position is reachable on foot, standing, wi
 
 test('sandhaven: every walkable gap is at least 1.0 m wide', () => {
   // Grow every obstacle by 0.1 m per side and test on a 0.1 m grid: a 1.0 m gap is then
-  // always found (0.8 m left for the 0.69 m test hull), a gap under 0.89 m never is.
+  // always found (0.8 m left for the 0.70 m hull), a gap under 0.89 m never is.
   const D = 0.1;
   const fat = {
     ...def,

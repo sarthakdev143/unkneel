@@ -5,6 +5,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { initMaps, loadMap } from '../shared/maps/index.js';
+import { MapBuilder } from '../shared/maps/builder.js';
 import { createWorld } from '../shared/sim/world.js';
 import { buildReachGrid, spawnReachability } from '../shared/maps/reach.js';
 import { MOVE } from '../shared/constants.js';
@@ -61,6 +62,36 @@ before(async () => {
   grid = mine.grid;
   slices = mine.slices;
   bare = buildAll({ reachModel: true }).grid;
+});
+
+test('hull: nav and reach test the player hull exactly: a 0.695 m gap is closed, a 0.705 m gap is open', () => {
+  // A wall across the arena with one doorway `gap` wide centred on a grid column (x = 0.125),
+  // so a hull 5 mm narrower than the player's (0.69 m) finds a 0.695 m gap it cannot really pass.
+  const doorway = (gap) => {
+    const b = new MapBuilder({ id: 'doorway', name: 'Doorway' });
+    b.bounds([-10, -0.5, -10], [10, 8, 10]);
+    b.ground('concrete');
+    b.perimeter({ height: 4 });
+    b.spawn('alpha', -8, 0, -5, 0);
+    b.spawn('bravo', 4, 0, 5, 180);
+    b.box([-10, 0, -0.2], [0.125 - gap / 2, 3, 0.2], 'concrete');
+    b.box([0.125 + gap / 2, 0, -0.2], [10, 3, 0.2], 'concrete');
+    return b.finish({ minTeamSpawns: 0, minFfaSpawns: 0 });
+  };
+  const narrow = doorway(0.695);
+  const wide = doorway(0.705);
+  assert.equal(spawnReachability(narrow).ok, false, 'reach.js: a gap narrower than the player is closed');
+  assert.equal(spawnReachability(wide).ok, true, 'reach.js: a gap wider than the player is open');
+  for (const [def, want] of [[narrow, false], [wide, true]]) {
+    const builder = new NavBuilder(createWorld(def), def, { reachModel: true });
+    while (!builder.step(SLICE_MS));
+    const g = builder.grid;
+    assert.equal(g.nodeCount, buildReachGrid(def).nodeCount, 'nav grid: same nodes as reach.js');
+    const a = g.nodeAt(-8, 0, -5, 0.35, 3, true);
+    const b = g.nodeAt(4, 0, 5, 0.35, 3, true);
+    assert.ok(a >= 0 && b >= 0, 'both spawns stand on nodes');
+    assert.equal(flood(g, a)[b] === 1, want, `nav grid: the ${want ? '0.705' : '0.695'} m gap is ${want ? 'open' : 'closed'}`);
+  }
 });
 
 test('callsigns: at least 32, 3-12 characters, unique', () => {

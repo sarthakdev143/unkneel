@@ -994,7 +994,7 @@ test('never stuck on walkable ground: the sim performs every flat, step and jump
   const world = createWorld(map);
   const grid = buildReachGrid(map);
   const half = MOVE.HULL_HALF;
-  // The grid tests a hull 5 mm narrower than the real one; keep the nodes the real hull fits in.
+  // The grid uses the player hull; keep only the nodes the real hull fits in (a guard against drift).
   const fits = (p, y) => !world.overlapBox(p[0] - half, y, p[2] - half, p[0] + half, y + MOVE.HULL_CROUCH, p[2] + half);
   const s = createPlayerState(1);
   const out = createSimOut();
