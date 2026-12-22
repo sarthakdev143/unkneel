@@ -8,6 +8,7 @@ import './panels.css';
 import './brand.css';
 import { EV } from '../../../../shared/events.js';
 import { PHASE } from '../../../../shared/constants.js';
+import { errorText } from '../../../../shared/errorText.js';
 import { worldVisibleUnder } from '../../../../shared/screens.js';
 import { h, focusEl } from './dom.js';
 import { createSounds } from './sounds.js';
@@ -675,7 +676,7 @@ export function createShell() {
       });
       on(EV.NET_ERROR, (p) => {
         // A version mismatch, and a match whose world could not load, get the full-screen overlay instead of a toast.
-        if (p.code !== 'VERSION' && p.code !== 'LOAD_FAILED') notices.push(p.message || 'The server refused that request.', 'error');
+        if (p.code !== 'VERSION' && p.code !== 'LOAD_FAILED') notices.push(errorText(p.code, p.message), 'error');
         if (p.code === 'NAME_INVALID' || p.code === 'ROOM_NOT_FOUND' || p.code === 'ROOM_FULL') sounds.play('error');
       });
       on(EV.HOST_CHANGED, (p) => {

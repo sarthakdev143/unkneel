@@ -7,6 +7,7 @@ import { UNLOCK_BY_ID, UNLOCKS, levelInfo, totalXpFor } from '../../../../shared
 import { causeName } from '../../../../shared/weapons.js';
 import { sanitizeName } from '../../../../shared/protocol.js';
 import { sanitizeLoadout, loadoutsEqual, LOADOUT_SLOT_DEFAULTS } from '../../../../shared/loadouts.js';
+import { errorText } from '../../../../shared/errorText.js';
 import { goalLine, scoreUnit } from '../modeGoal.js';
 import { formatXp } from '../num.js';
 
@@ -604,7 +605,7 @@ const JOIN_REFUSALS = new Set(['ROOM_NOT_FOUND', 'ROOM_FULL', 'NAME_INVALID']);
  */
 export function joinFieldError(error) {
   if (!error || !JOIN_REFUSALS.has(error.code)) return null;
-  return typeof error.message === 'string' && error.message ? error.message : 'The server refused that request.';
+  return errorText(error.code, error.message);
 }
 
 /** A loadout stat compared with the equipped weapon. Blank when it matches. @param {number} diff */
