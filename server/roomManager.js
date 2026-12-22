@@ -42,10 +42,10 @@ const JOIN_PER_ADDRESS = [16, 60000];
 const PUMP_INTERVAL_MS = 4;
 
 /**
- * The manager's default random source (room codes and match seeds): the host CSPRNG
- * (`crypto.getRandomValues`, the same source shared/protocol.js draws its room-code indexes from;
- * its helper is not exported there, hence this local twin), never `Math.random`. Tests inject a
- * seeded `random` through the constructor instead.
+ * The manager's default random source (room codes through generateRoomCode(rng), and the map
+ * bag's shuffle): the host CSPRNG (`crypto.getRandomValues`), never `Math.random`. Tests inject
+ * a seeded `random` through the constructor instead. Match seeds are drawn in room.js
+ * (`randomInt`), or from the injected `matchSeed`.
  * @returns {number} uniform in [0, 1)
  */
 function cryptoFloat() {
