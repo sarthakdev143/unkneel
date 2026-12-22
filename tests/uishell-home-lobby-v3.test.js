@@ -1027,17 +1027,25 @@ test('lobby setup: every offered mode in picker order; Demolition counts rounds 
   });
 });
 
-test('lobby setup: a Graveyard room offers no Bots or Bot skill row, and says No bots; switching back brings them', opts, async () => {
-  await withScreen(lobbyFixture({ graveyard: true }), ({ screen, game, events }) => {
+test('lobby setup: a Graveyard room offers only rows it can edit, and says No bots; switching back brings the competitive rows', opts, async () => {
+  await withScreen(lobbyFixture({ graveyard: true }), ({ screen, game, events, dom }) => {
     const row = (key) => all(screen.el, 'sh-set').find((r) => r.dataset.key === key);
+    const shownRows = () => all(screen.el, 'sh-set').filter((r) => !r.classList.contains('is-hidden')).map((r) => r.dataset.key);
     game.room.settings = { mapId: 'graveyard', mode: 'zombies', scoreLimit: 0, timeLimit: 0, botCount: 0, botDifficulty: 'regular', isPublic: false };
     game.room.players = game.room.players.filter((p) => !p.isBot);
     events.emit(EV.ROOM_STATE, {});
-    assert.ok(row('botCount').classList.contains('is-hidden'), 'no Bots picker: Graveyard has no bots');
-    assert.ok(row('botDifficulty').classList.contains('is-hidden'), 'no Bot skill picker either');
+    for (const key of ['mapId', 'scoreLimit', 'timeLimit', 'botCount', 'botDifficulty', 'isPublic']) {
+      assert.ok(row(key).classList.contains('is-hidden'), `no ${key} picker in Graveyard: the server fixes or ignores it`);
+    }
+    assert.deepEqual(shownRows(), [], 'Graveyard setup offers no editable row: the mode strip switches out');
     assert.equal(textOf(one(screen.el, 'sh-lobby__extra')), 'No bots · Private');
+    lobbyItem(screen, 'Match setup').focus();
+    dom.press('Enter');
+    assert.equal(textOf(dom.doc.activeElement), 'Done', 'the only visible control takes the focus, never a hidden row');
+    dom.press('Escape');
     game.room.settings = room('tdm').settings;
     events.emit(EV.ROOM_STATE, {});
+    assert.deepEqual(shownRows(), ['mapId', 'scoreLimit', 'timeLimit', 'botCount', 'botDifficulty', 'isPublic'], 'a competitive room offers its rows again');
     assert.ok(!row('botCount').classList.contains('is-hidden'), 'a competitive room offers Bots again');
     assert.ok(!row('botDifficulty').classList.contains('is-hidden'), 'and Bot skill');
   });

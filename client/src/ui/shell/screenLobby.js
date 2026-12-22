@@ -389,7 +389,7 @@ export function createLobbyScreen(ctx, shell) {
     setupOpen = true;
     setClass(column, 'is-setup', true);
     paintHints();
-    focusEl(rows.mapId.el);
+    focusEl([...Object.values(rows).map((r) => r.el), done].find((b) => !b.classList.contains('is-hidden')));
   }
   /** @param {boolean} [refocus] give the focus back to MATCH SETUP (or the room's action) */
   function closeSetup(refocus = true) {
@@ -431,12 +431,17 @@ export function createLobbyScreen(ctx, shell) {
     const locked = room.players.some((p) => !p.isBot && p.onSummary);
     rows.isPublic.el.disabled = locked;
     rows.isPublic.el.title = locked ? 'Visibility can change once everyone is back from the results.' : '';
+    // Graveyard fixes its map, limit, clock, privacy and bot roster (6.12): offering those rows
+    // would only earn a refusal or a reset to the fixed value.
+    const zombies = mode === 'zombies';
     // Demolition's rows are its own: the rounds it is played over, not the limit they decide.
-    setClass(rows.scoreLimit.el, 'is-hidden', isRoundMode(mode));
+    setClass(rows.scoreLimit.el, 'is-hidden', isRoundMode(mode) || zombies);
     setClass(rows.rounds.el, 'is-hidden', !isRoundMode(mode));
-    // Graveyard seats no bots (6.12): offering the rows would only earn a refusal.
-    setClass(rows.botCount.el, 'is-hidden', mode === 'zombies');
-    setClass(rows.botDifficulty.el, 'is-hidden', mode === 'zombies');
+    setClass(rows.mapId.el, 'is-hidden', zombies);
+    setClass(rows.timeLimit.el, 'is-hidden', zombies);
+    setClass(rows.isPublic.el, 'is-hidden', zombies);
+    setClass(rows.botCount.el, 'is-hidden', zombies);
+    setClass(rows.botDifficulty.el, 'is-hidden', zombies);
   }
 
   const column = h('section.sh-lobby__col.sh-block', { style: '--sh-i: 0', 'aria-label': 'Room', data: { nav: 'v' } }, [head, modeBlock, roomRow, voiceRow, menu, setup]);
