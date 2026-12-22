@@ -1,4 +1,4 @@
-// What makes the three difficulties and the eleven weapons play differently.
+// What makes the three difficulties and the twelve weapons play differently.
 // Every number here was tuned against the measurement harness
 // (server/bots/dev/harness.js, which prints its verdict against these): shots
 // that hit somebody are 6-12 % of the shots fired for recruits, 12-22 % for
@@ -133,7 +133,7 @@ const ROLE_TUNING = Object.freeze({
   kr7: Object.freeze({ near: 3, ideal: 18, far: 55, adsFrom: 9, burst: [9, 5, 3], hold: 0.25, push: 0.5, scoped: false, sidearmBelow: 0 }),
   warden: Object.freeze({ near: 6, ideal: 30, far: 80, adsFrom: 7, burst: [2, 2, 1], hold: 0.45, push: 0.3, scoped: false, sidearmBelow: 0 }),
   vesper: Object.freeze({ near: 2, ideal: 9, far: 28, adsFrom: 11, burst: [12, 6, 4], hold: 0.1, push: 0.7, scoped: false, sidearmBelow: 0 }),
-  // adsFrom 99 is beyond every weapon's maxRange: the pump shotgun never aims down sights.
+  // adsFrom 99 is beyond the Hammer-12's maxRange (60): the pump shotgun never aims down sights.
   hammer: Object.freeze({ near: 0, ideal: 5, far: 14, adsFrom: 99, burst: [1, 1, 1], hold: 0.08, push: 0.8, scoped: false, sidearmBelow: 0 }),
   longbow: Object.freeze({ near: 12, ideal: 45, far: 110, adsFrom: 0, burst: [1, 1, 1], hold: 0.75, push: 0.1, scoped: true, sidearmBelow: 10 }),
   meridian: Object.freeze({ near: 10, ideal: 42, far: 100, adsFrom: 3, burst: [1, 1, 1], hold: 0.62, push: 0.18, scoped: true, sidearmBelow: 8 }),
