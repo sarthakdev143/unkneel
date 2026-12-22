@@ -3399,10 +3399,12 @@ or to compare its nav grid against. What the grid models, precisely: columns of 
 is a height where the **crouched** hull fits (so a node may require crouching); moves go to the
 four neighbouring columns, up by at most 1.0 m (step or jump) or down by at most 6 m, and a
 drop needs the whole shaft above the landing to be empty (it never passes through a roof or a
-floor slab to a node underneath); jumps across gaps are not modelled. Its hull is 5 mm narrower
-than `MOVE.HULL_HALF` (float-proof detection of 0.95 m gaps), so a node centre can lie up to
-5 mm closer to a wall than the sim lets a player stand: consumers treat a node as reached within
-a few centimetres, never by exact position.
+floor slab to a node underneath); jumps across gaps are not modelled. Its hull is the player's
+own `MOVE.HULL_HALF` (0.7 m, so a gap the grid passes is one a player fits through); the overlap
+test allows `EPS` (0.1 mm) of slack at solid faces, which still guarantees every gap of 0.95 m or
+wider is found on 0.25 m columns, so a node centre can lie up to 0.1 mm closer to a wall than the
+sim lets a player stand: consumers treat a node as reached within a few centimetres, never by
+exact position.
 
 **Plan view** (`shared/maps/plan.js`): `mapPlanSvg(mapDef, { y = 0, height = 3, scale = 14, grid
 = 5, labels = true, title }) -> string` draws one storey as a standalone SVG (north up): floors

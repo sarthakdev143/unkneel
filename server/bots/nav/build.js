@@ -23,8 +23,8 @@ import { buildCoarseStage } from './coarse.js';
 import { buildVantageStage } from './vantage.js';
 
 const EPS = 1e-4;
-/** The reach grid's hull: 5 mm narrower than the real one, so a 0.95 m gap is always found. */
-const HULL = MOVE.HULL_HALF - 0.005;
+/** The player hull, exactly (MOVE.HULL_HALF), so a gap the grid finds is one the player fits through. */
+const HULL = MOVE.HULL_HALF;
 const CROUCH_ROOM = MOVE.HULL_CROUCH;
 const STAND_ROOM = MOVE.HULL_STAND;
 const FOOT_AREA = 4 * HULL * HULL;
