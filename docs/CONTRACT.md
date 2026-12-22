@@ -5828,7 +5828,9 @@ the first click), as the Esc rule below says.
   after such a loss, 3 of 3). A waiting press is
   dropped (answered false, nothing sent) when the top panel changes from the one it was made over,
   chat opens, the app leaves `preround` / `live`, `setBlocked(true)` or a pad or touch takes
-  over; a lock granted anyway over a blocking panel it was not asked over is let go at once.
+  over; a lock granted anyway once the press is no longer wanted (the app left `preround` / `live`,
+  chat is open, `setBlocked(true)`, a pad or touch took over, or a blocking panel it was not asked
+  over is up) is let go at once.
   `core` asks for raw mouse input (`requestPointerLock({ unadjustedMovement: true })`); a platform
   without it refuses that form as `NotSupportedError`, which says nothing about the lock, so the
   plain form is then that press's one real request and the only form from then on. A browser whose

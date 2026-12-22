@@ -1717,6 +1717,48 @@ test('a real mouse click after the touch guard asks for the lock', async () => {
   assert.equal(h.canvas.requests, 1, 'after the guard, a mouse click locks');
 });
 
+test('a lock granted after the match is left or the press is no longer wanted is let go at once', async () => {
+  for (const change of ['postmatch', 'pad', 'touch', 'blocked', 'chat']) {
+    const h = harness(change === 'touch' ? { touch: true } : {});
+    let grant = () => {};
+    h.canvas.requestPointerLock = () => {
+      h.canvas.requests++;
+      return new Promise((resolve) => {
+        grant = () => {
+          h.lock();
+          resolve();
+        };
+      });
+    };
+    let exits = 0;
+    const exit = h.doc.exitPointerLock;
+    h.doc.exitPointerLock = () => {
+      exits++;
+      exit();
+    };
+    const press = h.input.requestPointerLock();
+    assert.equal(h.canvas.requests, 1, `${change}: sent`);
+    if (change === 'postmatch') {
+      h.ctx.app.state = 'postmatch';
+      h.events.emit(EV.APP_STATE, { state: 'postmatch', prev: 'live' });
+      h.input.exitPointerLock(); // the app's release: not locked yet, so a no-op
+    }
+    if (change === 'pad') {
+      h.win.navigator.getGamepads = () => [standardPad({ down: [7] })];
+      h.input.update({ dt: 1 / 60 });
+    }
+    if (change === 'touch') h.win.fire('pointerdown', { pointerType: 'touch', pointerId: 1 });
+    if (change === 'blocked') h.input.setBlocked(true);
+    if (change === 'chat') h.events.emit(EV.UI_CHAT_OPEN, { open: true, team: false });
+    grant();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(exits, 1, `${change}: let go`);
+    assert.equal(h.doc.pointerLockElement, null, `${change}: no stale lock`);
+    assert.equal(await press, false, `${change}: the press did not resume`);
+  }
+});
+
 test('an ad break drops gamepad and touch input, including menu keys and Start', () => {
   const h = harness({ touch: true });
   const seen = { clicks: 0, keys: [] };
