@@ -58,6 +58,16 @@ test('loading v4: the map big, one rules line, "YOU ARE CROWN" in its colour, a 
     assert.equal(q('.sh-loading__team').dataset.team, 'alpha', 'in its team\'s colour');
     assert.equal(on('.sh-loading__live'), false, 'a match that has not started says nothing of it');
     assert.equal(textOf(q('.sh-loading__label')), 'Deploying');
+    // A progressbar with a range but no value says nothing to a screen reader (CRITIQUE 13.10): the
+    // value tracks the reports, never backwards, and a new load starts at 0 again.
+    const barEl = q('.sh-loading__build');
+    assert.equal(barEl.getAttribute('aria-valuenow'), '0', 'a value from the start');
+    ctx.events.emit('load:progress', { progress: 0.5 });
+    assert.equal(barEl.getAttribute('aria-valuenow'), '50');
+    ctx.events.emit('load:progress', { progress: 0.2 });
+    assert.equal(barEl.getAttribute('aria-valuenow'), '50', 'never backwards');
+    ctx.events.emit('load:progress', { progress: 1 });
+    assert.equal(barEl.getAttribute('aria-valuenow'), '100');
     for (const gone of ['.sh-loading__stage', '.sh-loading__percent', '.sh-loading__brief', '.sh-loading__tipindex']) assert.equal(q(gone), null, gone);
     assert.doesNotMatch(textOf(screen.el), /%|Tip \d|Building|Baking|against/);
     assert.equal(screen.el.querySelectorAll('button').length, 0, 'nothing to press');
@@ -183,11 +193,13 @@ test('loading line: the reset is committed before the line is sent on (it moves 
     assert.ok(at() > 0 && /^transform \d+ms /.test(fill.style.transition), 'then sent on: a transition from 0, from the first frame');
     ctx.events.emit('load:progress', { progress: 0.9 });
     assert.ok(at() > 0.9);
+    assert.equal(screen.el.querySelector('.sh-loading__build').getAttribute('aria-valuenow'), '90', 'the progressbar says its value (CRITIQUE 13.10)');
     // A newer match while it shows: back to empty at once (committed, no transition), never animated backwards.
     const before = flushes.length;
     ctx.events.emit('match:incoming', {});
     assert.ok(flushes.length > before, 'the reset is committed');
     assert.deepEqual(flushes.at(-1), { transform: 'scaleX(0)', transition: 'none' });
+    assert.equal(screen.el.querySelector('.sh-loading__build').getAttribute('aria-valuenow'), '0', 'and its value starts over');
     assert.ok(at() > 0 && at() < 0.85);
     screen.dispose();
   } finally {
