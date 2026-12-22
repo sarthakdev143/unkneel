@@ -82,6 +82,18 @@ export function createHud() {
   const widgets = [];
   const named = {};
   /**
+   * Each lazy chunk's add() once its module has landed, keyed by chunk: a settled import
+   * never runs its continuation again, so init() runs these after a dispose→init reuse
+   * (the A5 pattern in tests/hud-widgets.test.js) or the chunk would never build again.
+   * @type {Map<string, () => void>}
+   */
+  const landed = new Map();
+  function adopt(key, addNow) {
+    landed.set(key, addNow);
+    addNow();
+  }
+
+  /**
    * The progression lane (lane.js: the challenge toast and the level stamp): a chunk of its own, loaded with
    * the first CHALLENGE_TICK or LEVEL_UP (progression); what came meanwhile waits in hud.ticksDue / hud.levelDue.
    */
@@ -92,8 +104,10 @@ export function createHud() {
         const kit = { h, flag, scaleCell, textCell, pulse };
         // The stamp first: on a frame that brings both a level and a tick, it takes the lane before the toast
         // would show (the toast then waits, its sound with it).
-        add('level', (hh) => m.createLevelStamp(hh, kit));
-        add('progressToast', (hh) => m.createProgressToast(hh, kit));
+        adopt('lane', () => {
+          add('level', (hh) => m.createLevelStamp(hh, kit));
+          add('progressToast', (hh) => m.createProgressToast(hh, kit));
+        });
       },
       (err) => {
         laneLoad = null;
@@ -107,7 +121,7 @@ export function createHud() {
   let killcamLoad = null;
   function loadKillcam() {
     killcamLoad ||= import('./killcam.js').then(
-      (m) => add('killcam', (host) => m.createKillcam(host, { h, flag, textCell, scaleCell, pulse, boundKey })),
+      (m) => adopt('killcam', () => add('killcam', (host) => m.createKillcam(host, { h, flag, textCell, scaleCell, pulse, boundKey }))),
       (err) => ctx.debug?.reportError('hud.killcam', err),
     );
   }
@@ -116,7 +130,7 @@ export function createHud() {
   let bountyLoad = null;
   function loadBounty() {
     bountyLoad ||= import('./bounty.js').then(
-      (m) => add('bounty', (h) => m.createBounty(h, named.feed, named.minimap)),
+      (m) => adopt('bounty', () => add('bounty', (h) => m.createBounty(h, named.feed, named.minimap))),
       (err) => ctx.debug?.reportError('hud.bounty', err),
     );
     return bountyLoad;
@@ -126,7 +140,7 @@ export function createHud() {
   let medalsLoad = null;
   function loadMedals() {
     medalsLoad ||= import('./medals.js').then(
-      (m) => add('medals', (h) => m.createMedals(h, named.feed)),
+      (m) => adopt('medals', () => add('medals', (h) => m.createMedals(h, named.feed))),
       (err) => ctx.debug?.reportError('hud.medals', err),
     );
     return medalsLoad;
@@ -136,7 +150,7 @@ export function createHud() {
   let bombLoad = null;
   function loadBomb() {
     bombLoad ||= import('./bomb.js').then(
-      (m) => add('bomb', (h) => m.createBomb(h)),
+      (m) => adopt('bomb', () => add('bomb', (h) => m.createBomb(h))),
       (err) => ctx.debug?.reportError('hud.bomb', err),
     );
     return bombLoad;
@@ -146,7 +160,7 @@ export function createHud() {
   let siteLoad = null;
   function loadSite() {
     siteLoad ||= import('./site.js').then(
-      (m) => add('site', (h) => m.createSite(h)),
+      (m) => adopt('site', () => add('site', (h) => m.createSite(h))),
       (err) => ctx.debug?.reportError('hud.site', err),
     );
     return siteLoad;
@@ -156,7 +170,7 @@ export function createHud() {
   let reviveLoad = null;
   function loadRevive() {
     reviveLoad ||= import('./revive.js').then(
-      (m) => add('revive', (h) => m.createRevive(h)),
+      (m) => adopt('revive', () => add('revive', (h) => m.createRevive(h))),
       (err) => ctx.debug?.reportError('hud.revive', err),
     );
     return reviveLoad;
@@ -395,6 +409,9 @@ export function createHud() {
       add('controlsCard', createControlsCard);
       add('guide', createGuidePrompt);
       add('touchControls', createTouchControls);
+      // A dispose→init reuse (the A5 pattern): a chunk that landed before the dispose
+      // builds again here — its settled import will never re-run the continuation.
+      for (const addNow of landed.values()) addNow();
 
       hud.on(EV.RESIZE, () => {
         sizeDirty = true;
