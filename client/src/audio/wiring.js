@@ -139,6 +139,7 @@ export function createWiring(deps) {
   const { ctx, bank, player, vitals, graph } = deps;
   const rnd = deps.random || Math.random;
   const offs = [];
+  let disposed = false;
   const on = (name, fn) => offs.push(ctx.events.on(name, fn));
   const rec = (id) => bank.get(id);
   const L = graph.listenerPos;
@@ -620,7 +621,11 @@ export function createWiring(deps) {
   // The killcam (7.5): its sounds are killcam.js's, a chunk loaded with the first online match.
   let killcam = null;
   on(EV.MATCH_INCOMING, () => {
-    if (!ctx.session?.offline) killcam ||= import('./killcam.js').then((m) => m.wireKillcam({ on, player, vitals, handling, sounds, impacts, remoteShot, remoteReload, blast, headKillDelay: HEAD_KILL_DELAY, heavy: () => isHeavy(ctx.settings?.get?.('gunFeel')) }), (err) => ctx.debug?.reportError('audio.killcam', err));
+    if (!ctx.session?.offline) killcam ||= import('./killcam.js').then((m) => {
+      // A dispose while the chunk was in flight: never wire onto the dead wiring.
+      if (disposed) return;
+      return m.wireKillcam({ on, player, vitals, handling, sounds, impacts, remoteShot, remoteReload, blast, headKillDelay: HEAD_KILL_DELAY, heavy: () => isHeavy(ctx.settings?.get?.('gunFeel')) });
+    }, (err) => ctx.debug?.reportError('audio.killcam', err));
   });
   on(EV.LOCAL_SPAWNED, () => {
     vitals.reset();
@@ -753,6 +758,7 @@ export function createWiring(deps) {
       wasShellEnd = shellEnd;
     },
     dispose() {
+      disposed = true;
       for (const off of offs) off();
       offs.length = 0;
     },
