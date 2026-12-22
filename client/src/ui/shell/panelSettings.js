@@ -210,10 +210,12 @@ export function createSettingsPanel(ctx, shell) {
       h('span.sh-gentle__line', null, [label, h('span.sh-gentle__ctl', null, ctl), reset]),
       opts.extra || null,
     ]);
+    // The label replaces the row's contents for a screen reader, so the name names the current value.
+    const setName = (value) => el.setAttribute('aria-label', value ? `${def.label}: ${value}` : def.label);
     el.addEventListener('pointerdown', () => {
       if (document.activeElement !== el) focusEl(el);
     });
-    return { el, reset };
+    return { el, reset, setName };
   }
 
   /** The selected row's line, in the tip. */
@@ -310,7 +312,7 @@ export function createSettingsPanel(ctx, shell) {
     const knob = h('b');
     const track = h('span.sh-gentle__sl', { 'aria-hidden': 'true' }, [fill, knob]);
     const val = h('span.sh-gentle__val', { data: { type: '1' }, title: 'Click to type a value' });
-    const { el, reset } = rowShell(def, key, [track, val], { sub });
+    const { el, reset, setName } = rowShell(def, key, [track, val], { sub });
     el.setAttribute('role', 'slider');
     el.setAttribute('aria-valuemin', String(def.min));
     el.setAttribute('aria-valuemax', String(def.max));
@@ -330,6 +332,7 @@ export function createSettingsPanel(ctx, shell) {
         setText(val, formatValue(def, v));
         el.setAttribute('aria-valuenow', String(v));
         el.setAttribute('aria-valuetext', formatValue(def, v));
+        setName(formatValue(def, v));
       },
       step(dir) {
         const next = stepValue(def, get(key), dir);
@@ -434,7 +437,7 @@ export function createSettingsPanel(ctx, shell) {
 
   function choiceRow(key, def, sub) {
     const opts = def.options.map((o, i) => h('span.sh-gentle__opt', { text: o.label, data: { pick: i, sound: 'toggle' } }));
-    const { el, reset } = rowShell(def, key, [...(key === 'quality' ? [prepState] : []), h('span.sh-gentle__opts', null, opts)], { sub, sound: 'toggle' });
+    const { el, reset, setName } = rowShell(def, key, [...(key === 'quality' ? [prepState] : []), h('span.sh-gentle__opts', null, opts)], { sub, sound: 'toggle' });
     el.setAttribute('role', 'radiogroup');
     let shown;
     return {
@@ -447,6 +450,7 @@ export function createSettingsPanel(ctx, shell) {
         pickOpts(opts, def.options.findIndex((o) => o.value === v), shown !== undefined);
         shown = v;
         el.setAttribute('aria-valuetext', formatValue(def, v));
+        setName(formatValue(def, v));
       },
       step(dir) {
         const next = stepValue(def, get(key), dir);
@@ -467,7 +471,7 @@ export function createSettingsPanel(ctx, shell) {
     const tiles = STYLE_ORDER.map((style) =>
       h(`span.sh-gentle__tile${style === 'auto' ? '.sh-gentle__tile--auto' : ''}`, { data: { style, sound: 'toggle' }, title: STYLE_NAMES[style] }, style === 'auto' ? [h('span', { text: 'Auto' })] : [styleIcon(style)]),
     );
-    const { el, reset } = rowShell(def, key, [h('span.sh-gentle__tiles', null, tiles)], { sound: 'toggle' });
+    const { el, reset, setName } = rowShell(def, key, [h('span.sh-gentle__tiles', null, tiles)], { sound: 'toggle' });
     el.classList.add('sh-gentle__row--tiles');
     el.setAttribute('role', 'radiogroup');
     return {
@@ -478,6 +482,7 @@ export function createSettingsPanel(ctx, shell) {
         const v = get(key);
         for (const t of tiles) setClass(t, 'is-pick', t.dataset.style === v);
         el.setAttribute('aria-valuetext', STYLE_NAMES[v] || '');
+        setName(STYLE_NAMES[v] || '');
       },
       step(dir) {
         const next = stepValue(def, get(key), dir);
@@ -501,7 +506,7 @@ export function createSettingsPanel(ctx, shell) {
       return i;
     });
     const custom = h('i.is-custom', { data: { custom: '1', sound: 'click' }, title: 'Any colour' });
-    const { el, reset } = rowShell(def, key, [h('span.sh-gentle__sw', null, [...sw, custom])], { sub, sound: 'toggle' });
+    const { el, reset, setName } = rowShell(def, key, [h('span.sh-gentle__sw', null, [...sw, custom])], { sub, sound: 'toggle' });
     el.setAttribute('role', 'radiogroup');
     let shown;
     /** Left / Right stand on the custom swatch (after the six presets): Enter then opens the dialog. */
@@ -538,6 +543,7 @@ export function createSettingsPanel(ctx, shell) {
         custom.style.background = isHex(v) ? v : '';
         if (!isHex(v) && COLOR_PRESETS.includes(v)) onCustom = false;
         paintCur();
+        setName(COLOR_PRESETS.includes(v) ? v.charAt(0).toUpperCase() + v.slice(1) : isHex(v) ? `Custom ${v}` : '');
       },
       step(dir) {
         const v = get(key);
@@ -581,7 +587,7 @@ export function createSettingsPanel(ctx, shell) {
     const code = h('span.sh-gentle__code');
     const copy = h('span.sh-gentle__act', { text: 'Copy', data: { act: '0', sound: 'click' } });
     const paste = h('span.sh-gentle__act', { text: 'Paste', data: { act: '1', sound: 'click' } });
-    const { el, reset } = rowShell(def, key, [code, copy, paste], { sound: 'click', reset: false });
+    const { el, reset, setName } = rowShell(def, key, [code, copy, paste], { sound: 'click', reset: false });
     const input = h('input', { type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 64, 'aria-label': 'Paste a crosshair code' });
     input.setAttribute('autocorrect', 'off');
     input.setAttribute('autocapitalize', 'off');
@@ -665,7 +671,9 @@ export function createSettingsPanel(ctx, shell) {
       field: input,
       closeField: closeCode,
       sync() {
-        setText(code, encodeCrosshair(readCrosshair(get)));
+        const text = encodeCrosshair(readCrosshair(get));
+        setText(code, text);
+        setName(text);
       },
       step(dir) {
         const next = Math.min(1, Math.max(0, cur + dir));
@@ -691,7 +699,7 @@ export function createSettingsPanel(ctx, shell) {
   /** Sound check: plays, sets nothing. The tip lists the sounds; Left / Right pick one; a click plays it. */
   function soundRow(key, def) {
     const name = h('span.sh-gentle__opt.sh-gentle__opt--sound.is-pick', { text: SOUND_CHECK[0].label });
-    const { el, reset } = rowShell(def, key, [name, h('i.sh-gentle__chev.sh-gentle__chev--r', { 'aria-hidden': 'true' })], { sound: 'none', reset: false });
+    const { el, reset, setName } = rowShell(def, key, [name, h('i.sh-gentle__chev.sh-gentle__chev--r', { 'aria-hidden': 'true' })], { sound: 'none', reset: false });
     let cur = 0;
     // Heard as in a match: with what a match plays after it (SOUND_CHECK `then`).
     const play = () => {
@@ -703,6 +711,7 @@ export function createSettingsPanel(ctx, shell) {
     );
     const paint = () => {
       setText(name, SOUND_CHECK[cur].label);
+      setName(SOUND_CHECK[cur].label);
       words.forEach((w, i) => setClass(w, 'is-cur', i === cur));
     };
     paint();
