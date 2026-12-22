@@ -460,6 +460,37 @@ test('rename: the settings saved under the former name are read once and moved t
   assert.equal(createSettings({ storage }).get('callsign'), 'Rook');
 });
 
+test('forward-version: a record from a newer build keeps its unknown keys and its version when this build writes', () => {
+  const storage = memoryStorage({ _v: SETTINGS_VERSION + 1, sensitivity: 2.5, fov: 95, futureSetting: { mode: 'x' }, futureFlag: true });
+  const { settings } = make({ storage });
+  assert.deepEqual([settings.get('sensitivity'), settings.get('fov')], [2.5, 95], 'the keys this build knows are read');
+  settings.set('volMaster', 0.5);
+  settings.flush();
+  const record = storage.read();
+  assert.deepEqual([record.futureSetting, record.futureFlag], [{ mode: 'x' }, true], 'the newer build\'s keys are not dropped');
+  assert.equal(record._v, SETTINGS_VERSION + 1, 'its version is kept, so the newer build runs no migration twice');
+  assert.deepEqual([record.sensitivity, record.fov, record.volMaster], [2.5, 95, 0.5], 'this build\'s keys are written as usual');
+  // A record of this version or older is written with this build's version.
+  const own = memoryStorage({ _v: SETTINGS_VERSION, sensitivity: 2 });
+  const mine = make({ storage: own });
+  mine.settings.set('fov', 100);
+  mine.settings.flush();
+  assert.equal(own.read()._v, SETTINGS_VERSION);
+  // Another tab's newer record merges the same way.
+  const target = memoryTarget();
+  const shared = memoryStorage();
+  const old = make({ storage: shared, target });
+  const newer = make({ storage: shared });
+  newer.settings.set('sensitivity', 3);
+  newer.settings.flush();
+  const written = JSON.parse(shared.getItem(SETTINGS_KEY));
+  shared.setItem(SETTINGS_KEY, JSON.stringify({ ...written, _v: SETTINGS_VERSION + 1, futureSetting: 'kept' }));
+  target.dispatch('storage', { key: SETTINGS_KEY, newValue: shared.getItem(SETTINGS_KEY) });
+  old.settings.set('fov', 100);
+  old.settings.flush();
+  assert.deepEqual([shared.read().futureSetting, shared.read()._v, shared.read().fov], ['kept', SETTINGS_VERSION + 1, 100]);
+});
+
 test('cross-tab: a storage event adopts the other tab\'s keys this tab has not changed, keeps this tab\'s own, and writes nothing back', () => {
   const storage = memoryStorage();
   const target = memoryTarget();
