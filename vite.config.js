@@ -257,7 +257,7 @@ export default defineConfig({
       allow: [resolve(import.meta.dirname)],
       deny: [
         '.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**',
-        '**/data/**', '**/session-secret', '**/*.db', '**/*.db-*',
+        '**/data/**', '**/session-secret', '**/*.db', '**/*.db-*', '**/backups/**', '**/db-backups/**',
       ],
     },
     proxy: {
