@@ -58,6 +58,12 @@ export function createHud() {
   let root = null;
   /** Set by dispose(): a lazy chunk that lands afterwards must add nothing. */
   let disposed = false;
+  /**
+   * Bumped by dispose(): a lazy chunk continuation captures the generation it was asked for in, so one
+   * that lands across a dispose→init reuse (tests reuse a hud instance this way) adds nothing to the
+   * new incarnation even though init() cleared `disposed`.
+   */
+  let generation = 0;
   let allowed = true;
   let shown = false;
   let setHidden = null;
@@ -87,8 +93,10 @@ export function createHud() {
    */
   let laneLoad = null;
   function loadLane() {
+    const gen = generation;
     laneLoad ||= import('./lane.js').then(
       (m) => {
+        if (gen !== generation) return; // an older incarnation's ask: its widgets belong to it
         const kit = { h, flag, scaleCell, textCell, pulse };
         // The stamp first: on a frame that brings both a level and a tick, it takes the lane before the toast
         // would show (the toast then waits, its sound with it).
@@ -106,8 +114,12 @@ export function createHud() {
   /** The killcam's frame (7.5): a chunk of its own, asked for with the first online match. */
   let killcamLoad = null;
   function loadKillcam() {
+    const gen = generation;
     killcamLoad ||= import('./killcam.js').then(
-      (m) => add('killcam', (host) => m.createKillcam(host, { h, flag, textCell, scaleCell, pulse, boundKey })),
+      (m) => {
+        if (gen !== generation) return;
+        add('killcam', (host) => m.createKillcam(host, { h, flag, textCell, scaleCell, pulse, boundKey }));
+      },
       (err) => ctx.debug?.reportError('hud.killcam', err),
     );
   }
@@ -115,8 +127,12 @@ export function createHud() {
   /** MOST WANTED (6.4 "Bounty"): its HUD is a chunk too, loaded with the first online match (Training has no bounty). */
   let bountyLoad = null;
   function loadBounty() {
+    const gen = generation;
     bountyLoad ||= import('./bounty.js').then(
-      (m) => add('bounty', (h) => m.createBounty(h, named.feed, named.minimap)),
+      (m) => {
+        if (gen !== generation) return;
+        add('bounty', (h) => m.createBounty(h, named.feed, named.minimap));
+      },
       (err) => ctx.debug?.reportError('hud.bounty', err),
     );
     return bountyLoad;
@@ -125,8 +141,12 @@ export function createHud() {
   /** The medal stamp and the killfeed's medal words (6.4 Medals): a chunk of their own, loaded with the first match of any mode. */
   let medalsLoad = null;
   function loadMedals() {
+    const gen = generation;
     medalsLoad ||= import('./medals.js').then(
-      (m) => add('medals', (h) => m.createMedals(h, named.feed)),
+      (m) => {
+        if (gen !== generation) return;
+        add('medals', (h) => m.createMedals(h, named.feed));
+      },
       (err) => ctx.debug?.reportError('hud.medals', err),
     );
     return medalsLoad;
@@ -135,8 +155,12 @@ export function createHud() {
   /** The bomb (Demolition, 6.10): its line is a chunk of its own, asked for with a Demolition match only. */
   let bombLoad = null;
   function loadBomb() {
+    const gen = generation;
     bombLoad ||= import('./bomb.js').then(
-      (m) => add('bomb', (h) => m.createBomb(h)),
+      (m) => {
+        if (gen !== generation) return;
+        add('bomb', (h) => m.createBomb(h));
+      },
       (err) => ctx.debug?.reportError('hud.bomb', err),
     );
     return bombLoad;
@@ -145,8 +169,12 @@ export function createHud() {
   /** Stronghold's hill (6.11): its line is a chunk of its own, asked for with a Stronghold match only. */
   let siteLoad = null;
   function loadSite() {
+    const gen = generation;
     siteLoad ||= import('./site.js').then(
-      (m) => add('site', (h) => m.createSite(h)),
+      (m) => {
+        if (gen !== generation) return;
+        add('site', (h) => m.createSite(h));
+      },
       (err) => ctx.debug?.reportError('hud.site', err),
     );
     return siteLoad;
@@ -155,8 +183,12 @@ export function createHud() {
   /** Teammate revive (6.4): its panel is a chunk of its own, asked for with a revive-mode match only (never Deathmatch). */
   let reviveLoad = null;
   function loadRevive() {
+    const gen = generation;
     reviveLoad ||= import('./revive.js').then(
-      (m) => add('revive', (h) => m.createRevive(h)),
+      (m) => {
+        if (gen !== generation) return;
+        add('revive', (h) => m.createRevive(h));
+      },
       (err) => ctx.debug?.reportError('hud.revive', err),
     );
     return reviveLoad;
@@ -516,7 +548,18 @@ export function createHud() {
       allowed = !!visible;
     },
     dispose() {
+      // A new incarnation starts with `disposed` clear (init()), so the guard against a chunk still
+      // in flight is the generation; the loader promises go too — they outlive init() as they are,
+      // and a re-init would then get an already-run continuation and never add its widgets.
+      generation++;
       disposed = true;
+      laneLoad = null;
+      killcamLoad = null;
+      bountyLoad = null;
+      medalsLoad = null;
+      bombLoad = null;
+      siteLoad = null;
+      reviveLoad = null;
       for (const entry of widgets) {
         try {
           entry.widget.dispose?.();

@@ -145,6 +145,69 @@ test('dispose while the bomb and site chunks are in flight adds neither', opts, 
   }
 });
 
+// The harness's own reuse pattern (hud-widgets A5): one hud instance, dispose→init. `init()`
+// clears `disposed`, so a chunk in flight across that seam must be told apart by generation,
+// and the loader promises (they persist across init) must not strand the new incarnation
+// without its widgets.
+
+test('a lane chunk in flight across dispose→init adds nothing to the new incarnation', opts, async () => {
+  const h = harness();
+  const p = h.hud.loadLane();
+  h.hud.dispose();
+  h.hud.init(h.ctx);
+  const root = h.layer.children[0];
+  const writes = { ...h.dom.writes };
+  const listeners = h.events.listenerCount(EV.INPUT_ACTION);
+  await p;
+  await tick();
+  assert.ok(!h.dom.byClass(root, 'hud-lvl'), 'no stale level stamp on the new incarnation');
+  assert.ok(!h.dom.byClass(root, 'hud-ptoast'), 'no stale progress toast on the new incarnation');
+  assert.equal(h.events.listenerCount(EV.INPUT_ACTION), listeners, 'no stale lane listener registered');
+  assert.deepEqual(h.dom.writes, writes, 'no DOM written after the re-init');
+  assert.deepEqual(h.errors, []);
+});
+
+test('after dispose→init the lane loads again and lands exactly once', opts, async () => {
+  const h = harness();
+  const old = h.hud.loadLane(); // asked for by the incarnation being torn down
+  h.hud.dispose();
+  h.hud.init(h.ctx);
+  const fresh = h.hud.loadLane(); // the new incarnation asks for itself
+  await Promise.all([old, fresh]);
+  await tick();
+  const root = h.layer.children[0];
+  assert.equal(root.querySelectorAll('.hud-lvl').length, 1, 'exactly one level stamp');
+  assert.equal(root.querySelectorAll('.hud-ptoast').length, 1, 'exactly one progress toast');
+  assert.deepEqual(h.errors, []);
+});
+
+test('a zombies chunk in flight across dispose→init lands on neither incarnation, and the new one still gets it once', opts, async () => {
+  const h = harness();
+  h.hud.onMatchStart({ ...h.game.match, mode: MODE.CLASSIC });
+  const first = h.layer.children[0];
+  for (let i = 0; i < 200 && !h.dom.byClass(first, 'hud-revive'); i++) await tick();
+  assert.ok(h.dom.byClass(first, 'hud-revive'), 'the revive widget is up before the snapshot');
+  h.game.getZombiesState = () => ({
+    waveInfo: { wave: 1, remaining: 8, bossHp: 0, bossMaxHp: 0 },
+    survivors: [{ id: 1, scrap: 0 }],
+  });
+  h.frames(1); // revive.update starts the zombies chunk import
+  h.hud.dispose();
+  h.hud.init(h.ctx);
+  h.hud.onMatchStart({ ...h.game.match, mode: MODE.CLASSIC });
+  const root = h.layer.children[0];
+  await tick();
+  await tick();
+  await tick();
+  assert.equal(root.querySelectorAll('.hud-zombies').length, 0, 'the stale zombies chunk did not land on the new incarnation');
+  for (let i = 0; i < 200 && !h.dom.byClass(root, 'hud-revive'); i++) await tick();
+  h.frames(1); // the new revive widget asks for the chunk itself
+  await tick();
+  await tick();
+  assert.equal(root.querySelectorAll('.hud-zombies').length, 1, 'the new incarnation gets exactly one zombies plate');
+  assert.deepEqual(h.errors, []);
+});
+
 test('dispose while the revive zombies chunk is in flight adds no zombies widget, DOM or listeners', opts, async () => {
   const h = harness();
   const root = h.root;
