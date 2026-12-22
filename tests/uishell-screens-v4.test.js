@@ -417,7 +417,7 @@ test('Sign in dialog: ACCOUNT_STATUS paints signing-in and the refusal reason; a
   // No game module at all (and no config): the button is off and the line says it is waiting.
   await withSignin({ game: null }, async ({ q, dialog, statusLine }) => {
     assert.equal(textOf(q('.sh-signin__google')), 'Sign-in is not set up on this server');
-    assert.equal(textOf(statusLine), 'Waiting for the server.');
+    assert.equal(textOf(statusLine), "Can't reach the server yet. Check your connection, then reopen this window.");
     assert.equal(dialog.classList.contains('is-busy'), false);
     assert.equal(statusLine.classList.contains('is-error'), false);
   });
@@ -433,7 +433,7 @@ test('Sign in dialog: ACCOUNT_STATUS paints signing-in and the refusal reason; a
   // No config getter: same as no config (waiting for the server), even when the status getter exists.
   await withSignin({ game: { getAccountStatus: () => ({ status: 'guest', error: '' }) } }, async ({ q, statusLine }) => {
     assert.equal(textOf(q('.sh-signin__google')), 'Sign-in is not set up on this server');
-    assert.equal(textOf(statusLine), 'Waiting for the server.');
+    assert.equal(textOf(statusLine), "Can't reach the server yet. Check your connection, then reopen this window.");
   });
 });
 
@@ -464,7 +464,7 @@ test('Sign in dialog: the Google slot follows the server config: remounts on a d
     state.config = null;
     events.emit(EV.ACCOUNT_STATUS, { status: 'offline', error: '' });
     assert.equal(slot.querySelector('.sh-gbtn__note'), note, 'same empty client id: no remount');
-    assert.equal(textOf(statusLine), 'Waiting for the server.');
+    assert.equal(textOf(statusLine), "Can't reach the server yet. Check your connection, then reopen this window.");
     // Back on with another id: the button returns in place of the note.
     state.config = { google: 'three.preview', support: '' };
     events.emit(EV.ACCOUNT_STATUS, { status: 'guest', error: '' });
