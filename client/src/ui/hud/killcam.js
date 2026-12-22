@@ -17,6 +17,7 @@ import { momentLine, plateName, potmLine } from './killcamText.js';
 import { createClipRecorder } from '../../game/clipRecorder.js';
 import { EV } from '../../../../shared/events.js';
 import { kitPanelFor } from '../../../../shared/economy.js';
+import { padButton } from '../../core/bindings.js';
 
 /** The plate's kicker: who did it. */
 const KICKER = 'Killed by';
@@ -183,13 +184,17 @@ export function createKillcam(hud, u) {
         hits = r.hits;
         shot = -1;
         codes = null;
-        setSkipKey(S.device === 'touch' ? 'Tap' : boundKey(ctx, 'jump', 'Space') || 'Space');
-        setBoardKey(boundKey(ctx, 'loadout', 'L') || 'L');
+        // The keys row speaks the last-used device's controls (CRITIQUE 10.14): a pad's fixed buttons
+        // (core/bindings.js, CONTRACT 7.8) and a tap on touch; keyboard bindings only for kbm.
+        const touch = S.device === 'touch';
+        const pad = S.device === 'gamepad';
+        setSkipKey(touch ? 'Tap' : pad ? (padButton({ id: 'jump' }) || '') : (boundKey(ctx, 'jump', 'Space') || 'Space'));
+        setBoardKey(touch ? '' : pad ? (padButton({ id: 'loadout' }) || '') : (boundKey(ctx, 'loadout', 'L') || 'L'));
         // The economy (6.9): in an economy match the key opens the buy board, so the prompt says Buy.
         const buy = kitPanelFor(S.game?.getMatch?.()?.mode, ctx.session?.offline) === 'buy';
         setBoardLabel(buy ? 'Buy' : 'Loadout');
-        // Play of the Match (the match is over): no loadout key.
-        const noBoard = staged;
+        // Play of the Match (the match is over): no loadout key. Touch has no loadout button either.
+        const noBoard = staged || touch;
         setBoardKeyOff(noBoard);
         setBoardLabelOff(noBoard);
         if (isPotm) {

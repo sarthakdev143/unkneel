@@ -49,6 +49,42 @@ test('the keys: the loadout key is offered in every mode (only Play of the Match
   assert.equal(dom.textOf(dom.byClass(root, 'hud-kc__keys').children[3]), 'Loadout', 'offline Demolition: the key changes the loadout');
 });
 
+test('the killcam keys row speaks the device\'s controls: bound keys on kbm, Tap on touch, the pad\'s buttons on a pad (CRITIQUE 10.14)', opts, async () => {
+  const { createKillcam } = await import('../client/src/ui/hud/killcam.js');
+  const util = await import('../client/src/ui/hud/util.js');
+  const keysFor = { jump: 'J', loadout: 'K' };
+  const off = (node) => node.classList.contains('is-off');
+  const render = (device) => {
+    const dom = createFakeDom();
+    globalThis.document = dom.document;
+    const root = util.h('div', 'hud-root');
+    const ctx = { input: { keyFor: (action) => keysFor[action] || '' } };
+    const kc = createKillcam({ root, ctx }, { h: util.h, flag: util.flag, textCell: util.textCell, scaleCell: util.scaleCell, pulse: util.pulse, boundKey: util.boundKey });
+    const replay = { ...r(), phase: 'play', shot: 0, shots: 1, progress: 0.2, held: false, scoped: false, hits: 0 };
+    kc.update({ device, game: { getReplay: () => replay, getMatch: () => ({ mode: 'tdm' }), getViewSubject: () => null } });
+    const [skipKey, skipLabel, boardKey, boardLabel] = dom.byClass(root, 'hud-kc__keys').children;
+    return { dom, skipKey, skipLabel, boardKey, boardLabel };
+  };
+  // Keyboard and mouse: unchanged, the player's own bound keys (keyFor is keyboard-only).
+  const kbm = render('kbm');
+  assert.equal(kbm.dom.textOf(kbm.skipKey), 'J');
+  assert.equal(kbm.dom.textOf(kbm.boardKey), 'K');
+  assert.equal(kbm.dom.textOf(kbm.boardLabel), 'Loadout');
+  assert.ok(!off(kbm.skipKey) && !off(kbm.skipLabel) && !off(kbm.boardKey) && !off(kbm.boardLabel), 'kbm: both entries offered');
+  // Touch: a tap skips; no keyboard loadout key is offered (the keyboard binding never leaks).
+  const touch = render('touch');
+  assert.equal(touch.dom.textOf(touch.skipKey), 'Tap');
+  assert.ok(!off(touch.skipKey) && !off(touch.skipLabel), 'touch: the tap prompt stands');
+  assert.equal(touch.dom.textOf(touch.boardKey), '', 'touch: no keyboard key in the row');
+  assert.ok(off(touch.boardKey) && off(touch.boardLabel), 'touch: the loadout entry is hidden');
+  // Gamepad: the pad's own buttons (core/bindings.js, the Controls table), never the keyboard binding.
+  const pad = render('gamepad');
+  assert.equal(pad.dom.textOf(pad.skipKey), 'A', 'pad: the jump button skips');
+  assert.equal(pad.dom.textOf(pad.boardKey), 'Back + Y', 'pad: the loadout chord');
+  assert.equal(pad.dom.textOf(pad.boardLabel), 'Loadout');
+  assert.ok(!off(pad.skipKey) && !off(pad.skipLabel) && !off(pad.boardKey) && !off(pad.boardLabel), 'pad: both entries offered');
+});
+
 test('a direct killcam to match highlight to outcome handoff replaces the previous player and controls', opts, async () => {
   const { createKillcam } = await import('../client/src/ui/hud/killcam.js');
   const util = await import('../client/src/ui/hud/util.js');
