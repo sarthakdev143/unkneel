@@ -13,6 +13,7 @@
 // clock: a browser's timers and frames, for the screens whose tests wait in real time.
 // Not a test file: tests/*.test.js import it.
 import assert from 'node:assert/strict';
+import { makeClassList } from '../../client/src/ui/hud/dev/classList.js';
 
 class FakeElement {}
 class FakeInput extends FakeElement {}
@@ -175,16 +176,7 @@ export function installDom(opts = {}) {
         classes.clear();
         for (const c of String(v).split(/\s+/)) if (c) classes.add(c);
       },
-      classList: {
-        add: (...n) => n.forEach((c) => classes.add(c)),
-        remove: (...n) => n.forEach((c) => classes.delete(c)),
-        contains: (c) => classes.has(c),
-        toggle(c, on = !classes.has(c)) {
-          if (on) classes.add(c);
-          else classes.delete(c);
-          return on;
-        },
-      },
+      classList: makeClassList(classes),
       get tabIndex() {
         return tabIndex ?? (node.tagName === 'BUTTON' || node.tagName === 'INPUT' || node.tagName === 'A' ? 0 : -1);
       },

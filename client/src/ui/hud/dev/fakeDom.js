@@ -2,6 +2,7 @@
 // imported by production code). It implements exactly what the HUD widgets
 // touch and counts every write (text, class, style, attribute, tree change,
 // canvas call), so a test can assert that a steady state writes nothing.
+import { makeClassList } from './classList.js';
 
 /** @typedef {{text: number, cls: number, style: number, attr: number, tree: number, canvas: number, anim: number}} Writes */
 
@@ -17,35 +18,12 @@ export function createFakeDom() {
     const sync = () => {
       node._class = [...set].join(' ');
     };
-    return {
-      _set: set,
-      add(...names) {
-        for (const n of names) {
-          if (!set.has(n)) {
-            set.add(n);
-            writes.cls++;
-          }
-        }
-        sync();
-      },
-      remove(...names) {
-        for (const n of names) {
-          if (set.delete(n)) writes.cls++;
-        }
-        sync();
-      },
-      toggle(name, force) {
-        const want = force === undefined ? !set.has(name) : !!force;
-        if (want !== set.has(name)) {
-          if (want) set.add(name);
-          else set.delete(name);
-          writes.cls++;
-          sync();
-        }
-        return want;
-      },
-      contains: (name) => set.has(name),
-    };
+    const list = makeClassList(set, () => {
+      writes.cls++;
+      sync();
+    });
+    list._set = set;
+    return list;
   }
 
   function styleOf() {
