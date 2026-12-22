@@ -299,7 +299,7 @@ export function createCharacters() {
       localPose.vy = state ? state.vy : 0;
       localPose.vz = state ? state.vz : 0;
       const crouched = state ? state.crouchT > 0.5 : false;
-      localPose.flags = PFLAG.ALIVE | (!state || state.onGround ? PFLAG.ON_GROUND : 0) | (crouched ? PFLAG.CROUCHED : 0) | (state && state.sliding ? PFLAG.SLIDING : 0);
+      localPose.flags = PFLAG.ALIVE | (!state || state.onGround ? PFLAG.ON_GROUND : 0) | (crouched ? PFLAG.CROUCHED : 0) | (state && state.sliding ? PFLAG.SLIDING : 0) | (state && state.downed ? PFLAG.DOWNED : 0);
       localPose.weaponId = view?.weaponId || 'kr7';
       soldier = pool.acquire(game?.getTeamOf?.(p.playerId) || 0, localPose.weaponId, 0);
       soldier.animator.setPose(localPose);

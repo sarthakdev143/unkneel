@@ -7716,7 +7716,7 @@ setCamo(id)          // the peace-time kit finish (camo id); the preview stage's
   `leanRoll(lean)` (the first-person roll) and the weapon cants with it about the barrel, so the
   muzzle still points along the view. Hit zones follow the same offset (5.5).
 - **Frame time**: `update(dt)` takes at most 0.1 s a frame, and a soldier 45 m or more from the camera
-  is posed every other frame with the time of both. The animation's springs (the recoil twitch and
+  in lens-adjusted distance (the distance divided by `lensZoom`, at least 1) is posed every other frame with the time of both. The animation's springs (the recoil twitch and
   the flinch of `gestures.js`, the landing dip of `locomotion.js`) are integrated in equal steps of
   at most `SPRING_STEP` (20 ms, `pose.js`), so they move the same at any frame rate and never
   diverge (in one step per frame the recoil did past 37.7 ms: the spine folded and spun, then the
@@ -7783,7 +7783,8 @@ setCamo(id)          // the peace-time kit finish (camo id); the preview stage's
 - **Events consumed**: `REMOTE_FIRE` (recoil twitch), `REMOTE_RELOAD`, `MELEE` (remote only: the
   strike of a swing, by its `kind`) and `THROW` (remote only), `HIT` (flinch on a remote victim; a knife hit, `cause` the knife's, `KNIFE_FLINCH` 1.8 times a bullet's on the same eased springs, so a slash that does not kill still lands with weight: 2026-11-24), `PLAYER_DIED` (spawn a corpse posed from the
   soldier's last rendered pose and thrown along `dx, dz`; **also for the local player**, built
-  from `getLocalView()` / `getLocalState()`, so the death camera has a body), `PLAYER_SPAWNED`
+  from `getLocalView()` / `getLocalState()`, so the death camera has a body, with `PFLAG.DOWNED`
+  on the pose when the predicted state is downed so a bleed-out body starts from the knees), `PLAYER_SPAWNED`
   (reset the animator, set the loadout weapons), `PLAYER_LEFT`, `WORLD_UNLOADED`, `MATCH_CLOSED`,
   `DOG_TAG`, `AMMO_DROP`, `QUALITY_CHANGED`. Corpses linger `CORPSE_LINGER` (10 s) then fade.
 - **A corpse's legs** (`death.js` groundLeg), through the whole fall and at rest:

@@ -343,8 +343,9 @@ export function createRemotePlayers(env, { views: viewsOf = null, tags: tagsOn =
         animator.reset();
         e.owed = 0;
       }
-      // Far away, pose every other frame (staggered by id) with the time of both.
-      if (dist >= HALF_RATE_RANGE && e.shown && ((frameNo + view.id) & 1) !== 0) e.owed += dt;
+      // Far away, pose every other frame (staggered by id) with the time of both; through a lens,
+      // the distance that counts is divided by its magnification, so a scoped target poses in full.
+      if (dist / (tagZoom > 1 ? tagZoom : 1) >= HALF_RATE_RANGE && e.shown && ((frameNo + view.id) & 1) !== 0) e.owed += dt;
       else if (e.owed > 0) {
         animator.update(dt + e.owed);
         e.owed = 0;
