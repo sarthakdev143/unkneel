@@ -336,3 +336,62 @@ test('a peer setup failure is reported, not thrown: enable() and signalling stil
   assert.equal(A.errors[0]?.where, 'connect');
   assert.match(A.errors[0].err.message, /setup failed/);
 });
+
+// ---- dispose during an in-flight enable (CRITIQUE 24.3 residual) -----------
+
+test('a dispose while getUserMedia is pending: the late mic is stopped, no mesh, no enabled state', async () => {
+  FakePC.instances.length = 0;
+  const roster = [P(1, 1), P(2, 1)];
+  const prompts = []; // one deferred getUserMedia settlement per enable() call
+  const mediaDevices = { getUserMedia: () => new Promise((res, rej) => prompts.push({ res, rej })) };
+  const first = fakeTrack();
+  const A = makeSide(1, roster, { mediaDevices });
+  A.voice.setRoster(roster, 1);
+  const enabling = A.voice.enable(); // the mic prompt is up
+  assert.equal(prompts.length, 1, 'getUserMedia is in flight');
+  A.voice.disable(); // the session is disposed under it
+  prompts.shift().res({ getTracks: () => [first] });
+  assert.equal(await enabling, false, 'enable() bails once the prompt settles');
+  assert.ok(first.stopped, 'the mic that arrived after dispose is stopped, not left open');
+  assert.equal(FakePC.instances.length, 0, 'no peer connection on a disposed session');
+  assert.equal(A.voice.isEnabled(), false);
+  assert.ok(!A.states.some((s) => s.enabled), 'no state ever said enabled');
+  // A prompt refused after a dispose reports nothing on the dead session either.
+  const refusing = A.voice.enable();
+  assert.equal(prompts.length, 1, 'the refusing prompt is up');
+  A.voice.disable();
+  const statesBefore = A.states.length;
+  prompts.shift().rej({ name: 'NotAllowedError' });
+  assert.equal(await refusing, false, 'a refusal after dispose still bails');
+  assert.equal(A.states.length, statesBefore, 'no error state is emitted on a disposed session');
+  // The flag is per flight, not a latch: a later, deliberate enable still opens the mic.
+  const again = A.voice.enable();
+  assert.equal(prompts.length, 1, 'the second prompt is up');
+  prompts.shift().res({ getTracks: () => [fakeTrack()] });
+  assert.equal(await again, true);
+  A.voice.disable();
+});
+
+test('a dispose while a peer connect is in flight: no more peers, no poll, enable() reports no success', async () => {
+  FakePC.instances.length = 0;
+  let releaseOffer;
+  class SlowPC extends FakePC {
+    async createOffer() { return new Promise((r) => { releaseOffer = r; }); }
+  }
+  const roster = [P(1, 1), P(2, 1), P(3, 1)];
+  const starts = []; // speaking-poll intervals started (deps.setInterval)
+  const A = makeSide(1, roster, {
+    PeerConnection: SlowPC,
+    setInterval: (fn, ms) => { starts.push(ms); return 1; },
+    clearInterval: () => {},
+  });
+  A.voice.setRoster(roster, 1);
+  const enabling = A.voice.enable();
+  await new Promise((r) => setImmediate(r)); // getUserMedia resolves, connect(2) awaits its offer
+  assert.equal(FakePC.instances.length, 1, 'the first peer connection is up and offering');
+  A.voice.disable(); // the session is disposed mid-mesh
+  releaseOffer({ type: 'offer', sdp: 'fake-offer' });
+  assert.equal(await enabling, false, 'enable() does not report success after dispose');
+  assert.equal(FakePC.instances.length, 1, 'the second peer never connects');
+  assert.deepEqual(starts, [], 'no speaking poll starts after dispose');
+});
