@@ -39,3 +39,17 @@ test('game dispose disposes the loaded killcam (its bus subscriptions are droppe
   game.dispose();
   assert.equal(h.events.listenerCount(EV.UI_SKIP_REPLAY), skipped, 'a second dispose changes nothing');
 });
+
+test('a killcam chunk landing after game dispose is never created or subscribed', async () => {
+  await import('../client/src/game/killcam.js'); // warm the module so the import settles in the next microtask
+  const { h, game, before } = bare();
+  const skipped = h.events.listenerCount(EV.UI_SKIP_REPLAY);
+  h.events.emit(EV.MATCH_INCOMING, { match: null });
+  game.dispose();
+  await new Promise((r) => setTimeout(r, 25));
+  assert.equal(h.commands.has('game.killcam'), false, 'createKillcam never ran');
+  assert.equal(h.events.listenerCount(EV.UI_SKIP_REPLAY), skipped, 'no killcam subscriptions');
+  assert.equal(h.events.listenerCount(EV.MATCH_INCOMING), before[EV.MATCH_INCOMING], 'no serverEvents subscription');
+  assert.equal(game.getReplay(), null, 'no killcam attached');
+  assert.deepEqual(h.errors, [], 'the stale chunk is not an error');
+});
