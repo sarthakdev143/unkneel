@@ -5953,9 +5953,10 @@ applied. Buttons map as follows (no new wire bits or server behavior):
 | L3 / R3 | `SPRINT` / `MELEE` (quick knife) |
 | LB / RB | `LEAN_LEFT` / `LEAN_RIGHT` |
 | D-pad up / down | `LETHAL` / `TACTICAL` |
-| D-pad left | `spectateNext` (cycle the spectate target while dead; in shell screens the D-pad still sends its arrow keys) |
-| D-pad right | `ping` (the discrete action of 7.7, no `BUTTON` bit; D-pad up/down were already lethal/tactical and left is spectateNext, so right is the free direction in-match) |
+| D-pad left | `spectateNext` (cycle the spectate target while dead; while scoped it is `zoomIn` instead, the base action suppressed; in shell screens the D-pad still sends its arrow keys) |
+| D-pad right | `ping` (the discrete action of 7.7, no `BUTTON` bit; D-pad up/down were already lethal/tactical and left is spectateNext, so right is the free direction in-match; while scoped it is `zoomOut` instead) |
 | Start / Back | pause / held scoreboard |
+| Back + Y (chord) | `loadout` (the kit key of 9.13; the one pad chord, so no single button changes meaning) |
 | Button 16 (pad extra/home, where reported) | `interact` (Graveyard vending; buttons 0–15 are all assigned above, so Interact rides the first index past the standard sixteen — a pad without one simply has no pad Interact, keyboard/touch unaffected) |
 
 In shell screens, the D-pad sends the existing arrow-key navigation, A clicks the focused button,
