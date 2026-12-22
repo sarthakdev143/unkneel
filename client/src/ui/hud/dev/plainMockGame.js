@@ -5,6 +5,7 @@
 import { PHASE, TEAM } from '../../../../../shared/constants.js';
 import { DEFAULT_LOADOUT } from '../../../../../shared/loadouts.js';
 import { createPlayerState, resetForSpawn } from '../../../../../shared/playerState.js';
+import { createSpawnSwap } from '../../../game/spawnSwap.js';
 
 const NAMES = ['', 'Vasquez', 'Okafor', 'Reyes', 'Marlow', 'Lindqvist', 'Tanaka'];
 
@@ -34,12 +35,26 @@ export function createPlainMockGame() {
     target: null,
     sweep: false,
     death: null,
-    swap: 0,
     serverTime: 500000,
     ffa: false,
     /** MOST WANTED: the bounty's holder (game.getMostWanted), 0 = nobody. */
     wanted: 0,
   };
+  // The spawn swap window is the real one (game/spawnSwap.js, the factory game/index.js itself
+  // uses): a `swap` poke is the server's word at a spawn, so each poke reopens the window as a
+  // spawn would. The clock is frozen — the HUD's count comes from the poked ms, as before.
+  const swapWin = createSpawnSwap({
+    get match() { return g.match; },
+    local: { hasEntity: () => true, cur: state },
+    now: () => 0,
+    emit: () => {},
+  });
+  Object.defineProperty(g, 'swap', {
+    get: () => swapWin.left(),
+    set: (ms) => { swapWin.reset(); swapWin.message(ms); },
+    enumerable: true,
+    configurable: true,
+  });
   const teamOf = (id) => (g.ffa ? TEAM.NONE : g.room.players.find((p) => p.id === id)?.team || TEAM.NONE);
   return Object.assign(g, {
     getRoom: () => g.room,
@@ -65,8 +80,8 @@ export function createPlainMockGame() {
     getScopeZoom: () => g.zoom,
     getCrosshairTarget: () => g.target,
     getDeathInfo: () => g.death,
-    /** ms left of the spawn swap window (game.getSpawnSwap); `swap` is what the tests poke. */
-    getSpawnSwap: () => g.swap,
+    /** ms left of the spawn swap window (game.getSpawnSwap), through the real window above; `swap` is what the tests poke. */
+    getSpawnSwap: () => swapWin.left(),
     getRemotePlayers: () => g.remotes,
     getRemotePlayer: (id) => g.remotes.find((r) => r.id === id) || null,
     getMostWanted: () => g.wanted,
