@@ -50,6 +50,13 @@ export class History {
     this.size = 0;
   }
 
+  /** Drop the ring (Match.dispose): nothing samples a finished match. */
+  clear() {
+    this.frames.length = 0;
+    this.head = -1;
+    this.size = 0;
+  }
+
   /**
    * @param {number} time server ms of this tick
    * @param {Map<number, {hasEntity:boolean, state:any}>} players
