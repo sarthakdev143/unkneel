@@ -108,6 +108,10 @@ export function createVoiceChat(deps = {}) {
   let enabled = false;
   let openMic = false;
   let pttHeld = false;
+  // disable() during an in-flight enable(): the continuation must not open the mic on a
+  // disposed session (CRITIQUE 24.3). Cleared at the start of each enable — it marks that
+  // flight only, so a later deliberate toggle still opens the microphone.
+  let disposed = false;
   let stream = null;
   let track = null;
   let selfId = 0;
@@ -246,7 +250,9 @@ export function createVoiceChat(deps = {}) {
     /**
      * Opens the microphone (the one place getUserMedia is called) and meshes with the
      * current roster plan. False when the browser has no mic / RTCPeerConnection or the
-     * user refused: state carries the error and nothing is left open.
+     * user refused (state carries the error and nothing is left open), or when the
+     * session was disposed while the prompt was up: the late tracks are stopped and
+     * no state is emitted — disable() already reported off.
      * @returns {Promise<boolean>}
      */
     async enable() {
@@ -255,10 +261,19 @@ export function createVoiceChat(deps = {}) {
         state('Voice chat is not available in this browser.');
         return false;
       }
+      disposed = false;
       try {
         stream = await mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       } catch (err) {
+        if (disposed) return false; // the session went away while the prompt was up
         state(err?.name === 'NotAllowedError' ? 'Microphone access was refused.' : 'No microphone is available.');
+        return false;
+      }
+      // A dispose while the prompt was up: stop the mic that arrived late and stay off —
+      // disable() ran before `stream` was assigned, so nothing has stopped these tracks.
+      if (disposed) {
+        for (const t of stream?.getTracks() || []) { try { t.stop(); } catch { /* stopped */ } }
+        stream = null;
         return false;
       }
       track = stream.getTracks().find((t) => t.kind === 'audio') || stream.getTracks()[0] || null;
@@ -268,13 +283,17 @@ export function createVoiceChat(deps = {}) {
       try { audioCtx = typeof deps.createVoiceSink === 'function' ? null : makeAudioContext(); } catch { audioCtx = null; }
       applyMic();
       state();
-      for (const id of plan.peers) await connect(id);
+      for (const id of plan.peers) {
+        await connect(id);
+        if (disposed) return false; // disable() landed mid-mesh: no more peers, no poll
+      }
       ensurePoll();
       return true;
     },
 
     /** Sends `leave` to every peer, closes the mesh and stops the microphone track. */
     disable() {
+      disposed = true;
       for (const id of [...peers.keys()]) dropPeer(id, true);
       enabled = false;
       if (pollTimer) { clearTimer(pollTimer); pollTimer = null; }
