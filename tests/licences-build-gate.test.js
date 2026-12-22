@@ -23,6 +23,12 @@ test('licences: every licence the page links is on disk in the repo', () => {
   }
 });
 
+test('licences: the page says Licences, the word the Settings line that opens it uses (CRITIQUE 1.25)', () => {
+  const page = licencePage('UNKNEEL');
+  assert.match(page, /<title>UNKNEEL Licences<\/title>/, 'the tab matches the button');
+  assert.match(page, /<h1>UNKNEEL: Open-source Licences<\/h1>/, 'the heading matches the button too, not a lowercase "licences"');
+});
+
 test('licences: the build plugin fails on a missing linked licence, the public-directory copy included', () => {
   const root = mkdtempSync(join(tmpdir(), 'unkneel-licences-'));
   const recorder = () => {
