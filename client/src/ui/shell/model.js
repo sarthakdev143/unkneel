@@ -253,7 +253,7 @@ export function modeTagline(mode) {
   if (mode === 'zombies') return 'One to four survivors. Waves scale to the party; solo is the hardest, with one free rise a wave.';
   if (mode === 'ffa') return 'Twelve of you, alone. The kills decide it: the first to the kill limit takes it.';
   if (mode === 'bomb') return 'Five a side, in rounds: the attackers plant the bomb, the defenders defuse it.';
-  if (mode === 'sitehold') return 'Five a side, a rotating hill: the side holding the active one scores a point a second.';
+  if (mode === 'sitehold') return `Five a side, a rotating hill: the side holding the active one scores a point a second, and the first to ${DEFAULT_SCORE_LIMIT.sitehold} points takes the match.`;
   return 'Six a side. The kills decide it: the first side to the kill limit takes the match.';
 }
 
