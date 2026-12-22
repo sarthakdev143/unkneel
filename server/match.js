@@ -364,10 +364,19 @@ export class Match {
     this.order = [];
     this.botPlayers = [];
     this.projectiles.length = 0;
+    this.projectilePool.length = 0;
     this.events.length = 0;
     this.smokes.length = 0;
+    this.smokeRows = [];
+    this.scoreTable = [];
+    this.blasts.length = 0;
+    if (this.snapTables) this.snapTables.length = 0;
+    if (this.ammoDrops) this.ammoDrops.length = 0;
     this.sweeps.length = 0;
     this.spawnUsedAt.clear();
+    this.propHp.clear();
+    this.destroyedProps.clear();
+    this.history.clear();
     this.ended = true;
   }
 

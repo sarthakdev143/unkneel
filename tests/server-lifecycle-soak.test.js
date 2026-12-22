@@ -57,6 +57,10 @@ test('ten matches leave no room, brain, planner or rate-budget lifecycles behind
       assert.equal(brains.length, BOTS);
       assert.equal(manager._creations.byAddress.size, 1, 'one address, not one per match');
 
+      // Seed the destructible-prop state so teardown has something to clear.
+      match.propHp.set(0, 50);
+      match.destroyedProps.add(0);
+      assert.ok(match.scoreTable.length > 0, 'the snapshot cache holds rows');
       // The only human leaves: a room with nobody left is destroyed with its match.
       manager.handle(conn, { t: C2S.LEAVE_ROOM });
       assert.deepEqual(conn.errors, []);
@@ -75,6 +79,15 @@ test('ten matches leave no room, brain, planner or rate-budget lifecycles behind
       assert.equal(match.smokes.length, 0);
       assert.equal(match.sweeps.length, 0);
       assert.equal(match.spawnUsedAt.size, 0);
+      assert.equal(match.propHp.size, 0);
+      assert.equal(match.destroyedProps.size, 0);
+      assert.equal(match.projectilePool.length, 0);
+      assert.equal(match.smokeRows.length, 0);
+      assert.equal(match.scoreTable.length, 0);
+      assert.equal(match.blasts.length, 0);
+      assert.equal(match.snapTables.length, 0);
+      assert.equal(match.ammoDrops.length, 0);
+      assert.equal(match.history.size, 0);
       assert.equal(entry.planner.queue.length, 0, 'queued and running route requests were cancelled');
       for (const bot of brains) {
         assert.equal(bot.alive, false);
