@@ -20,6 +20,13 @@ function drain(it) {
   return r.value;
 }
 
+/** Median of a non-empty sample list. */
+function median(xs) {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
 /** Largest jump across the wrap edge relative to the largest jump between neighbours (1 = seamless). */
 function fieldSeam(f, S) {
   let seam = 0;
@@ -185,14 +192,15 @@ test('surface generators stay inside the CPU budget (relative to a reference ope
       if (job.error) throw job.error;
       steps = job.steps;
     });
-    let ratio = Infinity;
-    // A busy machine can stall any single run: keep the best of several interleaved pairs.
-    for (let i = 0; i < 8 && (i < 3 || ratio > LIMIT * 0.6); i++) {
-      const unit = Math.min(reference(), reference());
-      const cost = generate();
-      ratio = Math.min(ratio, cost / Math.min(unit, reference()));
+    // Judge the median of several interleaved pairs: a busy machine can stall a single
+    // run, while a generator that is consistently slow cannot hide behind its best run.
+    const ratios = [];
+    for (let i = 0; i < 8 && (i < 3 || median(ratios) > LIMIT * 0.6); i++) {
+      const unit = median([reference(), reference(), reference()]);
+      ratios.push(generate() / unit);
     }
-    t.diagnostic(`${f}: ${ratio.toFixed(1)} reference units, ${steps} steps`);
+    const ratio = median(ratios);
+    t.diagnostic(`${f}: ${ratio.toFixed(1)} reference units (median of ${ratios.length}), ${steps} steps`);
     assert.ok(ratio < LIMIT, `${f}: ${ratio.toFixed(1)} reference units (120 ms at 1024 is about 11; the limit here is ${LIMIT})`);
     assert.ok(steps >= 12, `${f}: only ${steps} yield points, so warmup cannot slice it`);
   }
