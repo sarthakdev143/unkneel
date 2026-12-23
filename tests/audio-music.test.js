@@ -6,7 +6,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { scanMusic } from '../tools/music.mjs';
-import { createMusicFiles, parseManifest, MUSIC_SLOTS, MUSIC_FILE_GAIN, REACTIVE_SLOTS } from '../client/src/audio/musicFiles.js';
+import { createMusicFiles, parseManifest, MUSIC_SLOTS, MUSIC_FILE_GAIN, REACTIVE_SLOTS, STING_SLOTS } from '../client/src/audio/musicFiles.js';
 
 test('the manifest lists one file per known slot, preferring the better codec', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'unkneel-music-'));
@@ -105,6 +105,47 @@ test('the player waits for the manifest, streams the slot it is asked for and fa
   f.made[1].listeners.error();
   assert.equal(music.playing(), null);
   assert.equal(music.has('victory'), true, 'one failure leaves the slot one retry');
+});
+
+test('the victory sting plays once and hands back to the menu bed; the beds still loop', async () => {
+  const f = fakeAudio();
+  const music = createMusicFiles({
+    ac: f.ac,
+    bus: f.bus,
+    createElement: f.createElement,
+    fetchImpl: async () => ({ ok: true, json: async () => ({ menu: 'menu.ogg', victory: 'victory.ogg', defeat: 'defeat.ogg' }) }),
+  });
+  music.start();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(STING_SLOTS, ['victory'], 'only the 4.4 s victory sting plays once; defeat (40 s, tools/music/measured.json) is a bed and loops');
+
+  music.play('defeat', 1);
+  assert.equal(f.made[0].loop, true, 'defeat is a long bed: it loops under the results');
+  music.play('victory', 1);
+  assert.equal(music.playing(), 'victory');
+  assert.equal(f.made[1].loop, false, 'the victory sting does not loop');
+  assert.equal(f.made[1].played, 1);
+
+  // The sting ends: it hands off to the menu bed through the slot transition.
+  f.made[1].listeners.ended();
+  assert.equal(music.playing(), 'menu', 'a finished sting hands back to the menu bed');
+  assert.equal(f.made.length, 3);
+  assert.equal(f.made[2].loop, true, 'the menu bed loops');
+  assert.equal(f.made[2].played, 1);
+
+  // The scene still names the outcome while the podium shows: re-asking for the spent sting
+  // must not replay it over the menu bed.
+  music.play('victory', 1);
+  assert.equal(music.playing(), 'menu');
+  assert.equal(f.made.length, 3, 'a spent sting is not restarted');
+
+  // Leaving the moment (any other selection) clears the spent sting: the next win plays it again.
+  music.play('match', 1);
+  assert.equal(music.playing(), null);
+  music.play('victory', 1);
+  assert.equal(music.playing(), 'victory');
+  assert.equal(f.made.length, 4);
+  assert.equal(f.made[3].loop, false);
 });
 
 test('a music file that fails once is retried on a later selection, then left to the fallback', async () => {

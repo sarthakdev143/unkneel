@@ -5,8 +5,9 @@
 //
 //   menu      main menu and lobby, looped
 //   match     under a live match, looped and quiet (optional: silence otherwise)
-//   victory   the end screen after a win, looped while it lasts
-//   defeat    the end screen after a loss
+//   victory   the end screen after a win: a short sting (4.4 s, tools/music/measured.json),
+//             played once, then the menu bed takes over (STING_SLOTS)
+//   defeat    the end screen after a loss: a 40 s bed, looped
 //   calm, lift, final   the reactive in-match music (CONTRACT 9.11 "Reactive music", reactiveMusic.js: a chunk
 //             loaded only when one of them is listed): normal play, a streak or the bounty, the match's end.
 //             Their BPM and beats per bar come from client/public/music/tempo.json ({"calm": 96} or
@@ -21,6 +22,12 @@
 export const MUSIC_SLOTS = Object.freeze(['menu', 'match', 'victory', 'defeat', 'calm', 'lift', 'final']);
 /** The reactive in-match slots (musicIntensity.js INTENSITIES). */
 export const REACTIVE_SLOTS = Object.freeze(['calm', 'lift', 'final']);
+/**
+ * Slots that play once, then hand back to the menu bed: `victory` is a 4.4 s sting
+ * (tools/music/measured.json), so looping it over the podium is a 4 s loop forever.
+ * `defeat` is not one: at 40 s (the menu bed is 40.6 s) it is a long ending bed, and loops.
+ */
+export const STING_SLOTS = Object.freeze(['victory']);
 export const MUSIC_EXTENSIONS = Object.freeze(['.ogg', '.opus', '.m4a', '.mp3', '.webm', '.flac', '.wav']);
 /**
  * Level of each slot on the music bus: the balance between the moments, not the loudness.
@@ -111,6 +118,8 @@ export function createMusicFiles(deps) {
   }
   /** @type {Map<string, number>} slot -> how often the browser refused to play its file */
   const refusedCount = new Map();
+  /** Sting slots that have played out: the podium still names the outcome, so a re-ask must not replay one. */
+  const spentStings = new Set();
   /** @type {{slot: string, el: HTMLAudioElement, src: AudioNode, gain: GainNode}|null} */
   let current = null;
 
@@ -243,6 +252,8 @@ export function createMusicFiles(deps) {
      * @param {string|null} slot @param {number} [fade] seconds
      */
     play(slot, fade = 1.5) {
+      if (slot && spentStings.has(slot)) return;
+      for (const s of spentStings) if (s !== slot) spentStings.delete(s);
       if (current && current.slot === slot) {
         // The same track. It plays unless the browser refused it (its autoplay policy) or the element
         // stopped: then it is started again on the same element, so a music refused once is not
@@ -256,7 +267,7 @@ export function createMusicFiles(deps) {
       try {
         const el = makeEl();
         el.preload = 'auto';
-        el.loop = true;
+        el.loop = !STING_SLOTS.includes(slot);
         el.src = base + manifest[slot];
         const src = ac.createMediaElementSource(el);
         const gain = ac.createGain();
@@ -265,6 +276,13 @@ export function createMusicFiles(deps) {
         gain.connect(bus);
         const c = { slot, el, src, gain };
         current = c;
+        if (STING_SLOTS.includes(slot)) {
+          el.addEventListener('ended', () => {
+            if (current !== c) return;
+            api.play('menu', fade);
+            spentStings.add(slot);
+          });
+        }
         el.addEventListener('error', () => {
           markFailed(slot);
           onError(new Error(`music file for "${slot}" could not be played`));
@@ -280,6 +298,7 @@ export function createMusicFiles(deps) {
 
     /** Fade the current track out. @param {number} [fade] seconds */
     stop(fade = 1) {
+      spentStings.clear();
       if (!current) return;
       const c = current;
       current = null;

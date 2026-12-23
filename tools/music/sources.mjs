@@ -116,8 +116,9 @@ export const TRACKS = Object.freeze({
 });
 
 /**
- * The slots the game fills, in the order of MUSIC_SLOTS. Every slot here loops: the menu while the
- * player is in it, the in-match beds under a match, the end screens while they last.
+ * The slots the game fills, in the order of MUSIC_SLOTS. Every slot here loops — the menu while the
+ * player is in it, the in-match beds under a match, the end screens while they last — except `victory`,
+ * a 4.4 s sting the game plays once before handing back to the menu bed (musicFiles.js STING_SLOTS).
  *
  *   track    the track the slot plays (TRACKS)
  *   start    where in the recording the loop is cut, in seconds; without it the build cuts the
