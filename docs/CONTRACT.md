@@ -8198,11 +8198,11 @@ getSoundIds() -> string[]
   place at most 700 KB; the foley its own, tests/audio-foley: at most 560 KB of Opus, 1.2 MB in both).
   The whole `audio/` folder in both formats is budgeted in `tests/build-size` (9,127,767 B measured 2026-12-21, plus 10%).
 - **Two formats, kept by decision** (CRITIQUE 4.4, 2026-12-21): every recorded clip ships both `.webm` (Opus) and `.mp3`. The choice is deterministic: `pickFormat` asks `canPlayType('audio/webm; codecs="opus"')` and fetches WebM when the answer is `probably` or `maybe`, else MP3, so a browser that does not decode Opus-in-WebM (Safari included) still has every cue; where the browser plays WebM, an id whose WebM copy cannot be fetched or decoded falls back to the MP3 before it fails, and a failure is retried (`MAX_ATTEMPTS`). The choice is reported in `audio.stats().format` (`samples.stats().format`: the format fetched first). `tests/audio-manifest` pins the manifest against the folder and every pair symmetric (a lone copy is a 404 for the other browser), so dropping a format stays a measured, later decision, not drift; `tests/audio-samples` pins the pick, the fallback and the recorded format.
-- **Recorded-only foley** (rec-foley, 2026-11-30: `tools/sfx/foley.mjs`, tests/audio-foley). The 58
+- **Recorded-only foley** (rec-foley, 2026-11-30: `tools/sfx/foley.mjs`, tests/audio-foley). The 60
   weapon handling and movement ids (`dry:*`, `mag_out:*` / `mag_in:*` of the rifle, SMG and bolt gun,
   `charge:*`, `cycle:pump`, `cycle:bolt_manual`, `shell_insert`, `belt:*`, `holster`, `draw:*`, `ads:*`,
   `release:rifle`, `bolt:open` / `bolt:close`, `pin_pull`, `throw`, `knife:world` / `draw` / `stab` /
-  `metal` / `wood` / `concrete`, `step:*`, `land:*`, `jump`, `vault`, `slide`, `gear`, `body_fall`,
+  `metal` / `wood` / `concrete` / `glass` / `soft`, `step:*`, `land:*`, `jump`, `vault`, `slide`, `gear`, `body_fall`,
   `respawn`) play CC0 recordings (real firearms handled: an AR-15, a Glock 17, a Remington 870, a
   Mauser 98k; boots on each surface, kit, holsters, a blade on steel, wood and cinderblock) and
   nothing else: no synthesised layer (cuts, fades, filters, tape-speed changes and splices of one take

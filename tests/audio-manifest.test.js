@@ -49,8 +49,36 @@ test('manifest: every id in the table is a catalogue id and ships both formats',
   }
 });
 
+test('manifest: one-shot census — single-variant one-shots are exactly the intentional set (CRITIQUE 1.13)', () => {
+  // CRITIQUE §1.13 named hit:kill, hit:confirm, respawn, ui:levelup, ui:xp, ui:unlock, tinnitus and
+  // the three outcome stings as single-variant; all ten now ship three takes, and CONTRACT's
+  // "three takes each" claims (shots, alert layer, medals, board) hold against the table. What
+  // remains single-variant plays the same file every time (bank.pickVariant returns 0), so the set
+  // is pinned exactly: a new one-shot must bring siblings, or be added here deliberately. The eight
+  // voice lines say one line per milestone; explosion:smoke is one flare hiss; the eight zmb cues
+  // are one-variant catalogue cues (audio-zombies pins their variant counts). Loop beds/emitters
+  // (the `loop` rows) are single-file by design and outside the one-shot census.
+  const single = Object.entries(SAMPLE_FILES)
+    .filter(([, e]) => !e.loop && e.files.length === 1)
+    .map(([id]) => id)
+    .sort();
+  assert.deepEqual(single, [
+    'explosion:smoke',
+    'voice:near_victory', 'voice:one_minute',
+    'voice:streak10', 'voice:streak15', 'voice:streak20', 'voice:streak5', 'voice:streak6', 'voice:streak7',
+    'zmb:boss_slam', 'zmb:boss_slam_warn', 'zmb:boss_thunder', 'zmb:cryo', 'zmb:grave_warn',
+    'zmb:nuke_blast', 'zmb:nuke_siren', 'zmb:screamer_sonic',
+  ], 'every other one-shot has two or more takes (the bank never repeats the last one)');
+  for (const id of ['hit:kill', 'hit:confirm', 'respawn', 'ui:levelup', 'ui:xp', 'ui:unlock', 'tinnitus', 'sting:victory', 'sting:defeat', 'sting:draw']) {
+    assert.ok(SAMPLE_FILES[id].files.length >= 2, `${id}: multi-variant since CRITIQUE 1.13`);
+  }
+  for (const [id, e] of Object.entries(SAMPLE_FILES)) {
+    if (e.loop) assert.equal(e.files.length, 1, `${id}: a loop bed/emitter is one file`);
+  }
+});
+
 test('manifest: the format pairs are symmetric today; this is the pinned asymmetry list', () => {
-  // Pinned: every clip in client/public/audio ships a .webm (Opus) and an .mp3 (561 pairs, none
+  // Pinned: every clip in client/public/audio ships a .webm (Opus) and an .mp3 (587 pairs, none
   // asymmetric). A new entry here is a clip with one format only: add its pair, or record the
   // asymmetry here deliberately with the reason. Never replace this with an assert that any
   // asymmetry is fine: a lone copy is a 404 on the browsers that ask for the other format.
