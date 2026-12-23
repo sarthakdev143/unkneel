@@ -8719,9 +8719,12 @@ Everything but the gameplay throttle, the mute and the few page rules at the end
 `platform/crazygames.js` (with `wordFilter.js`), a chunk of its own: the game subsystem `import()`s it
 on a CrazyGames page only and calls `ctx.portal.install(mod, ctx)`, so no other player downloads it
 (`tests/build-size.test.js`). Until it is installed, rooms are not reported and player chat is off.
-- **Counted apart** (2026-11-24). Every socket of a CrazyGames page says so in its `hello` (`portal: 'crazygames'`,
-  4.2; `net/index.js` reads `ctx.portal.framed` / `.name` when the socket opens, so it needs no chunk and no SDK; only a page CrazyGames really frames, `framedByCrazyGames`), for the
-  server's CrazyGames funnel counters (6.7 "Funnel counters"). The normal site and Poki send no `portal`.
+- **Counted apart** (2026-11-24). Every socket of a page a portal really frames says so in its `hello`
+  (`portal: 'crazygames'` or `'poki'`, 4.2; `net/index.js` reads `ctx.portal.framed` / `.name` when the
+  socket opens, so it needs no chunk and no SDK; only a page its portal really frames, `framedByCrazyGames`
+  / `framedByPoki`), for the server's CrazyGames funnel counters (6.7 "Funnel counters"; only
+  `'crazygames'` joins that split, a `'poki'` hello is stored but not counted there). The normal site,
+  and a portal URL opened on its own, send no `portal`.
 - **The SDK's throttle.** The v3 script drops a `gameplayStart` / `gameplayStop` within 1000 ms of the
   last accepted one of the same name, and throws on an `updateRoom` / `leftRoom` within 250 ms. The
   adapter never calls inside that window: it holds the latest state and sends it once allowed (+50 ms),
@@ -8787,7 +8790,7 @@ on a CrazyGames page only and calls `ctx.portal.install(mod, ctx)`, so no other 
 
 ```js
 name -> 'crazygames' | 'poki' | null
-framed -> boolean   // CrazyGames only: the page is framed by a CrazyGames host (ancestorOrigins, else referrer)
+framed -> boolean   // the page is framed by its own portal's host (ancestorOrigins, else referrer)
 init() -> Promise<SDK|null>
 loadingStart() ; loadingStop()
 gameplayStart() ; gameplayStop()
