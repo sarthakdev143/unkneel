@@ -1,6 +1,7 @@
 // ctx.settings: validation, persistence, change events, reset, URL overrides.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createSettings, SETTINGS_KEY, LEGACY_SETTINGS_KEY, SETTING_KEYS, SETTINGS_VERSION, DEFAULT_FOV } from '../client/src/core/settings.js';
 import { EV, createEventBus } from '../shared/events.js';
 import { DEFAULT_LOADOUT } from '../shared/loadouts.js';
@@ -429,6 +430,16 @@ test('UI events write settings', () => {
   assert.equal(settings.get('volMaster'), 0.25);
   events.emit(EV.UI_RESET_SETTINGS, {});
   assert.equal(settings.get('volMaster'), 0.8);
+});
+
+// CRITIQUE 24.6 residual: the spec's version paragraph drifted (it said 9, and the v8/v10 steps and
+// the forward-record rule were nowhere in it). Pin the paragraph to the constant and the two steps so
+// the next bump cannot drift the same way again.
+test('CONTRACT states the settings version and every migration step the code runs', () => {
+  const contract = readFileSync(new URL('../docs/CONTRACT.md', import.meta.url), 'utf8');
+  assert.match(contract, new RegExp(`SETTINGS_VERSION\` ${SETTINGS_VERSION}:`), 'the version the spec names is the version the code carries');
+  for (const step of ['older than 8', '`volMusic`', '0.7', 'older than 10', '`migrateBindingDefaults`', '`core/bindings.js`', '`chat_team`', '`inspect`', '`ping`'])
+    assert.ok(contract.includes(step), `the spec names the step: ${step}`);
 });
 
 test('URL overrides apply for the session and are never persisted', () => {
