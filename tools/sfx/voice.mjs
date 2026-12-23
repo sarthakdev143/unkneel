@@ -118,7 +118,13 @@ export const VOICE_LUFS = -16;
  * The shared channel every line goes through, so the voices of different recordings sound like
  * one announcer: the announcer's band (a 180 Hz high-pass twice, a 3.8 kHz low-pass twice), a
  * 3 dB lift at 1.6 kHz (presence), light saturation, and a pitch shift of at most 3 semitones
- * toward the common centre (the median pitch of the takes, measured).
+ * toward the common centre (the median pitch of the takes, measured). Three lines depart from
+ * the shared presence/corner, for what their shipped takes measured (sampleFiles.js): streak7
+ * (centroid 484 Hz, 2.1 dB gone under a 200 Hz high-pass) and streak15 (491 Hz, 1.0 dB) sit far
+ * under the family's ~825 Hz median centroid, so on a laptop speaker they are the quiet dull
+ * ones; the extra high-pass pair throws away low energy such a speaker cannot play anyway and
+ * the stronger lift puts the consonants back, and the build then re-levels to the same -16 LUFS.
+ * streak20 (1651 Hz, twice the median) is the bright outlier and takes a weaker lift instead.
  */
 const BAND = Object.freeze({ hp: 180, lp: 3800, presence: 1600, presenceDb: 3, drive: 1.6, shiftMax: 3 });
 
@@ -167,7 +173,7 @@ function shiftOf(h) {
  * cut and the file padded and faded the way every recorded file is (build.mjs endOnZero). One
  * variant each: a line is said once, and it is said the same way every time.
  */
-function line(id, file, source, { hp = 0 } = {}) {
+function line(id, file, source, { hp = 0, presenceDb = BAND.presenceDb } = {}) {
   return {
     id,
     file,
@@ -175,6 +181,11 @@ function line(id, file, source, { hp = 0 } = {}) {
     channels: 1,
     rate: VOICE_RATE,
     sources: [source],
+    // The line's own corner/lift on top of the shared channel (0 / BAND.presenceDb when it takes
+    // the channel as-is): what its build runs, and what tests/audio-voice pins against the
+    // measurement in sampleFiles.js.
+    hp,
+    presenceDb,
     // a recorded-only id: the table marks it `synth: false`, the game plays its recording or nothing
     recordedOnly: true,
     // the board's mastering (-16 LUFS): kept, whatever the channel took
@@ -187,7 +198,7 @@ function line(id, file, source, { hp = 0 } = {}) {
       }
       for (let i = 0; i < 2; i++) biquad(y, 'hp', BAND.hp, 0.7);
       for (let i = 0; i < 2; i++) biquad(y, 'lp', BAND.lp, 0.7);
-      biquad(y, 'peak', BAND.presence, 0.9, BAND.presenceDb);
+      biquad(y, 'peak', BAND.presence, 0.9, presenceDb);
       const k = BAND.drive, tn = Math.tanh(k);
       for (let i = 0; i < y.length; i++) y[i] = Math.tanh(k * y[i]) / tn;
       const semis = shiftOf(h).get(source) || 0;
@@ -207,10 +218,12 @@ export const VOICE_RECIPES = [
   // ---- the streak: the life gets away from the player, and the announcer says so ----
   line('voice:streak5', 'voice-streak5', 'jkermanUnstoppable'),
   line('voice:streak6', 'voice-streak6', 'arkhadosDominating'),
-  line('voice:streak7', 'voice-streak7', 'arkhadosKillingSpree'),
+  // streak7/streak15: the dull two (484/491 Hz centroid, 2.1/1.0 dB hp200 — see BAND above).
+  line('voice:streak7', 'voice-streak7', 'arkhadosKillingSpree', { hp: 240, presenceDb: 6 }),
   line('voice:streak10', 'voice-streak10', 'arkhadosRampage'),
-  line('voice:streak15', 'voice-streak15', 'arkhadosGodlike'),
-  line('voice:streak20', 'voice-streak20', 'jkermanRampage'),
+  line('voice:streak15', 'voice-streak15', 'arkhadosGodlike', { hp: 220, presenceDb: 5 }),
+  // streak20: the bright one (1651 Hz) — a weaker lift, so the shared +3 dB does not push it harsh.
+  line('voice:streak20', 'voice-streak20', 'jkermanRampage', { presenceDb: 1 }),
   // ---- the last minute: the clock and the win ----
   line('voice:one_minute', 'voice-one-minute', 'qubodupOneMinute'),
   line('voice:near_victory', 'voice-near-victory', 'kenneyHurryMale'),
