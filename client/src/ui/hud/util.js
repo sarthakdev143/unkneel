@@ -128,7 +128,7 @@ export const translateX = strCache((q) => `translate3d(${q / 4}px,0,0)`);
 export const translateY = strCache((q) => `translate3d(0,${q / 4}px,0)`);
 export const scaleX = strCache((q) => `scaleX(${q / 1000})`);
 export const rotateDeg = strCache((q) => `rotate(${q / 2}deg)`);
-export const opacityStr = strCache((q) => String(q / 100));
+const opacityStr = strCache((q) => String(q / 100));
 
 /** A cached inline style property. @returns {(value: string) => void} */
 export function styleCell(node, prop) {

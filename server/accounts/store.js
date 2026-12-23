@@ -25,9 +25,9 @@ export const LEADERBOARDS = Object.freeze({
 export const LEADERBOARD_MAX = 50;
 
 /** The accounts database file (Tier 5.8 rename from the game's BREACHLINE days). */
-export const DB_FILE = 'unkneel.db';
+const DB_FILE = 'unkneel.db';
 /** The pre-rename database file: honoured when it is the one on disk, so no account is ever stranded. */
-export const LEGACY_DB_FILE = 'breachline.db';
+const LEGACY_DB_FILE = 'breachline.db';
 
 /**
  * The database file to open in `dir`: the new name when it exists, else the legacy game-name
