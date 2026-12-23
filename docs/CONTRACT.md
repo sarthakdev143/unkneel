@@ -4835,7 +4835,8 @@ the site (never a hidden enemy
 carrier). A dropped bomb guides attackers to "RECOVER THE BOMB" and defenders to "GUARD THE DROPPED
 BOMB"; a planted bomb guides attackers to "PROTECT THE PLANTED BOMB" and defenders to "DEFUSE AT
 SITE A" (or "STAY STILL TO DEFUSE" within `DEFUSE_RADIUS` on the bomb's floor). On the compass,
-a teammate carrying shows as a tick at their bearing and on the minimap as a blip (a defender never
+a teammate carrying shows as a tick at their bearing (its offset in CSS pixels, independent of the
+tape's device-pixel bake, so it stays at that bearing on HiDPI) and on the minimap as a blip (a defender never
 sees an enemy carrier there; a dropped or planted bomb shows to everyone). A planted bomb stands in
 the world at its position, case and blinking light, until the round ends. No new bomb sounds: the
 house rule is recorded-or-silent.

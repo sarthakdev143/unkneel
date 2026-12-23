@@ -99,7 +99,8 @@ export function createCompass(hud) {
           let rel = cb - bearing;
           if (rel > 180) rel -= 360;
           if (rel < -180) rel += 360;
-          if (Math.abs(rel) <= SPAN / 2) tickDx = rel * pxPerDeg;
+          // pxPerDeg is in device pixels (the baked tape); the tick's transform is CSS pixels.
+          if (Math.abs(rel) <= SPAN / 2) tickDx = rel * pxPerDeg / (S.dpr || 1);
         }
       }
       const tKey = tickDx === null ? 'off' : String(Math.round(tickDx * 3));
