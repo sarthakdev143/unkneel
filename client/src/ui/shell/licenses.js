@@ -36,12 +36,12 @@ export function licencePage(gameName) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>${escapeHtml(gameName)} licences</title>
+<title>${escapeHtml(gameName)} Licences</title>
 <style>body{margin:0;padding:32px 16px;background:#07080a;color:#eceae6;font:16px/1.5 system-ui,sans-serif}main{max-width:640px;margin:0 auto}a{color:#c9a66b}li{margin:8px 0}</style>
 </head>
 <body>
 <main>
-<h1>${escapeHtml(gameName)}: open-source licences</h1>
+<h1>${escapeHtml(gameName)}: Open-source Licences</h1>
 <p>The game bundles these, each under its own licence:</p>
 <ul>
 ${items}
