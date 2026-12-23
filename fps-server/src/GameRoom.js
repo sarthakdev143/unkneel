@@ -176,6 +176,8 @@ export class GameRoom {
       accounts: NO_ACCOUNTS,
       // Mirrors bindHello: only a hello that minted the guest gets its token in the welcome.
       ...(conn.mintedGuestToken ? { guestToken: conn.mintedGuestToken } : {}),
+      // The client bundle served here: a page running another one offers a refresh (shared/clientBuild.js).
+      ...(this.env.CLIENT_BUILD ? { client: this.env.CLIENT_BUILD } : {}),
     });
     // The token rides the first hello's welcome only: a repeated hello re-sends none (bindHello).
     conn.mintedGuestToken = null;

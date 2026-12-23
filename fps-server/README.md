@@ -203,10 +203,11 @@ Missing (deliberate, follow-ups):
   `verifyGuest` refuses the `.do` form) and no stored data, and in-memory rooms
   and seats are lost on eviction (see Persistence). Porting accounts means D1/KV
   storage — separate work.
-- **The welcome `client` field**: absent by design. `GameRoom.welcome()` sends
-  no `client`, so there is no hello-time update trigger on this host; the page's
-  once-a-minute self-poll still prompts, so prompt latency is ≤60s via the poll.
-  `tests/fps-server-drift.test.js` pins the omission as intentional.
+- **The welcome `client` field**: conditional, as on Node. `GameRoom.welcome()`
+  sends `client` only when the `CLIENT_BUILD` var names the hashed entry script
+  the served `dist/index.html` loads (set it at deploy; unset or empty sends no
+  field, as Node sends none without a build). The page's once-a-minute self-poll
+  still prompts either way. `tests/fps-server-drift.test.js` pins both cases.
 - **Persistence**: rooms/matches are in-memory. A DO eviction or redeploy
   resets everything, exactly like restarting the Node server. Nothing is
   written to SQLite storage.
