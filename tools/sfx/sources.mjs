@@ -235,6 +235,15 @@ export const SOURCES = {
   // ---- the board's interface sounds (boardUi.mjs, rec-board-ui 2026-12-07): every take is CC0 1.0 ----
   ...UI_BOARD_SOURCES,
   // ---- rec-world: the world, impacts, body and ambience (each page read 2026-11-30: CC0 1.0 and nothing else) ----
+  // ---- DS295: the owner's ElevenLabs emitter alternates (commercial account, generated
+  // 2026-12-23; raw files in the elevenlabs-2026-12-23 archive outside the repo, named at the
+  // sources root). Measured by DS293; emit-fire-2 rejected (rumble and pops, not crackle) and
+  // deliberately absent here.
+  elAc2: { file: 'emit-ac-2.wav', url: 'ElevenLabs Sound Effects (commercial account)', title: 'emit-ac-2.wav (ElevenLabs generation)', author: 'ElevenLabs Sound Effects (commercial account)', licence: 'ElevenLabs Sound Effects (commercial account), generated 2026-12-23', note: 'emit:ac variant 2: an air-conditioning unit hum' },
+  elAc3: { file: 'emit-ac-3.wav', url: 'ElevenLabs Sound Effects (commercial account)', title: 'emit-ac-3.wav (ElevenLabs generation)', author: 'ElevenLabs Sound Effects (commercial account)', licence: 'ElevenLabs Sound Effects (commercial account), generated 2026-12-23', note: 'emit:ac variant 3: an air-conditioning unit hum' },
+  elGen2: { file: 'emit-generator-2.wav', url: 'ElevenLabs Sound Effects (commercial account)', title: 'emit-generator-2.wav (ElevenLabs generation)', author: 'ElevenLabs Sound Effects (commercial account)', licence: 'ElevenLabs Sound Effects (commercial account), generated 2026-12-23', note: 'emit:generator variant 2: a running generator' },
+  elGen3: { file: 'emit-generator-3.wav', url: 'ElevenLabs Sound Effects (commercial account)', title: 'emit-generator-3.wav (ElevenLabs generation)', author: 'ElevenLabs Sound Effects (commercial account)', licence: 'ElevenLabs Sound Effects (commercial account), generated 2026-12-23', note: 'emit:generator variant 3: a running generator' },
+  elFire3: { file: 'emit-fire-3.wav', url: 'ElevenLabs Sound Effects (commercial account)', title: 'emit-fire-3.wav (ElevenLabs generation)', author: 'ElevenLabs Sound Effects (commercial account)', licence: 'ElevenLabs Sound Effects (commercial account), generated 2026-12-23', note: 'emit:fire variant 2: a fire crackling (the weakest accept: a hiss swell repeats)' },
   acUnit: wfs(192240, 'Ligidium', 3276562, 'Air Conditioning Unit 2.wav', 'emit:ac: an outdoor air-conditioning unit'),
   bagWall: wfs(235451, 'jcdecha', 3843719, 'Body_Hit_Coat_Against_Wall.wav', 'hit:taken: a body or cloth bag hitting a wall'),
   brassConcrete: wfs(210102, 'GrayJoy', 3278936, 'Brass bullet shell casing drop onto concrete, multiple takes', 'shell:*:hard: brass casings dropped onto concrete, many takes'),

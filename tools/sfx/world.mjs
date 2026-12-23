@@ -144,26 +144,33 @@ function oneShot(id, file, variants, { rate = RATE.sharp, post = {}, lift = 0, c
  * phase), stereo or mono. build.mjs normalises it by its mean loudness and pads it with itself (LOOP_PAD)
  * for the loop points.
  */
-function loop(id, file, src, { from, len, xfade = 1.5, channels = 2, rate, gain = 1, align = 0, ...o }) {
+function loop(id, file, src, { from, len, xfade = 1.5, channels = 2, rate, gain = 1, align = 0, takes = [], ...o }) {
+  // DS295: `takes` are further full takes of the same loop (the emitters' ElevenLabs alternates):
+  // each is its own source and cut, under the same filters and baseline as the first take unless it
+  // says otherwise, and ships as the next variant with its own loop pair (build.mjs `loops`).
+  const specs = [{ src, from, len, xfade, gain, align }, ...takes.map((t) => ({ xfade, gain, align, ...t }))];
   return {
-    id, file, group: 'world', variants: 1, channels, rate, sources: [src], lufs: WORLD_REFERENCE[id], lift: o.lift || 0, level: 'mean', loopPad: LOOP_PAD, ceiling: o.ceiling || 0.79,
+    id, file, group: 'world', variants: specs.length, channels, rate, sources: specs.map((s) => s.src), lufs: WORLD_REFERENCE[id], lift: o.lift || 0, level: 'mean', loopPad: LOOP_PAD, ceiling: o.ceiling || 0.79,
     build(v, h) {
-      const raw = channels === 2 ? h.stereo(src) : [h.mono(src)];
-      const a = h.sec(Math.max(0, from - 1));
-      const b = h.sec(from + len + xfade + 1);
+      const s = specs[v];
+      const filt = { ...o };
+      for (const k of ['hp', 'lp', 'eq']) if (s[k] !== undefined) filt[k] = s[k];
+      const raw = channels === 2 ? h.stereo(s.src) : [h.mono(s.src)];
+      const a = h.sec(Math.max(0, s.from - 1));
+      const b = h.sec(s.from + s.len + s.xfade + 1);
       const seg = raw.map((c) => {
         const y = c.slice(a, b);
         hp1(y, 18);
-        shape(y, o);
-        if (gain !== 1) for (let i = 0; i < y.length; i++) y[i] *= gain;
+        shape(y, filt);
+        if (s.gain !== 1) for (let i = 0; i < y.length; i++) y[i] *= s.gain;
         return y;
       });
       // an engine's hum: the length nudged (within `align` s) to join it in phase, then an equal-gain crossfade
-      if (align > 0) {
-        const [L, r] = alignedLength(seg, h.sec(from) - a, h.sec(len), h.sec(xfade), h.sec(align));
-        return circularBody(seg, h.sec(from) - a, L, h.sec(xfade), r > 0.5);
+      if (s.align > 0) {
+        const [L, r] = alignedLength(seg, h.sec(s.from) - a, h.sec(s.len), h.sec(s.xfade), h.sec(s.align));
+        return circularBody(seg, h.sec(s.from) - a, L, h.sec(s.xfade), r > 0.5);
       }
-      return circularBody(seg, h.sec(from) - a, h.sec(len), h.sec(xfade));
+      return circularBody(seg, h.sec(s.from) - a, h.sec(s.len), h.sec(s.xfade));
     },
   };
 }
@@ -507,9 +514,20 @@ const AMBIENCE = [
   loop('amb:desert', 'bed-desert', 'desertGrass', { from: 97, len: 32, rate: RATE.bed, hp: 45 }),
   loop('amb:range', 'bed-range', 'windGrass', { from: 66, len: 32, rate: RATE.bed, hp: 45 }),
   loop('amb:room', 'bed-room', 'hallTone', { from: 186, len: 32, rate: RATE.bed, hp: 75, eq: [['peak', 420, 0.8, 2]] }),
-  loop('emit:generator', 'emit-generator', 'dieselGen', { from: 40, len: 12, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 110, eq: [['peak', 500, 0.8, 4], ['peak', 1600, 0.8, 3]], align: 0.05 }),
-  loop('emit:ac', 'emit-ac', 'acUnit', { from: 18, len: 10, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 50, align: 0.05 }),
-  loop('emit:fire', 'emit-fire', 'fireAmb', { from: 4, len: 16, xfade: 0.8, channels: 1, rate: RATE.emitter, hp: 60, ceiling: 0.56 }),
+  // DS295: each emitter keeps its shipped take and gains the accepted ElevenLabs alternates as
+  // further variants (same filters, baseline and ceiling; emit-fire-2 was rejected: rumble and pops,
+  // not crackle). Loop pairs are pinned in tests/audio-world.test.js.
+  loop('emit:generator', 'emit-generator', 'dieselGen', { from: 40, len: 12, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 110, eq: [['peak', 500, 0.8, 4], ['peak', 1600, 0.8, 3]], align: 0.05, takes: [
+    { src: 'elGen2', from: 0.5, len: 11.98 },
+    { src: 'elGen3', from: 0, len: 12.01 },
+  ] }),
+  loop('emit:ac', 'emit-ac', 'acUnit', { from: 18, len: 10, xfade: 0.6, channels: 1, rate: RATE.emitter, hp: 50, align: 0.05, takes: [
+    { src: 'elAc2', from: 1.5, len: 10.03 },
+    { src: 'elAc3', from: 13.0, len: 10.05 },
+  ] }),
+  loop('emit:fire', 'emit-fire', 'fireAmb', { from: 4, len: 16, xfade: 0.8, channels: 1, rate: RATE.emitter, hp: 60, ceiling: 0.56, takes: [
+    { src: 'elFire3', from: 0.5, len: 12 },
+  ] }),
   oneShot('amb:gull', 'amb-gull', [
     [['gullCall', 0.43, { len: 1.2, hold: 0.8, tau: 0.25, hp: 400, pre: 0.05, win: 0.2 }]],
     [['gullPass', 6.29, { len: 1.6, hold: 1.0, tau: 0.3, hp: 400, pre: 0.05, win: 0.3 }]],

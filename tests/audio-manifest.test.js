@@ -59,7 +59,7 @@ test('manifest: one-shot census — single-variant one-shots are exactly the int
   // are one-variant catalogue cues (audio-zombies pins their variant counts). Loop beds/emitters
   // (the `loop` rows) are single-file by design and outside the one-shot census.
   const single = Object.entries(SAMPLE_FILES)
-    .filter(([, e]) => !e.loop && e.files.length === 1)
+    .filter(([, e]) => !e.loop && !e.loops && e.files.length === 1)
     .map(([id]) => id)
     .sort();
   assert.deepEqual(single, [
@@ -75,6 +75,19 @@ test('manifest: one-shot census — single-variant one-shots are exactly the int
   for (const [id, e] of Object.entries(SAMPLE_FILES)) {
     if (e.loop) assert.equal(e.files.length, 1, `${id}: a loop bed/emitter is one file`);
   }
+  // DS295: the three prop emitters are multi-take loops (`loops`, one exact pair per file, aligned
+  // with `files`): the shipped take first, then the ElevenLabs alternates. No other loop may grow
+  // takes: it is added here deliberately, with its pairs pinned in audio-world.test.js.
+  const MULTI_LOOP = { 'emit:ac': 3, 'emit:generator': 3, 'emit:fire': 2 };
+  for (const [id, e] of Object.entries(SAMPLE_FILES)) {
+    if (e.loops) {
+      assert.ok(id in MULTI_LOOP, `${id}: a multi-take loop (only emit:ac/generator/fire)`);
+      assert.equal(e.files.length, MULTI_LOOP[id], `${id}: ${MULTI_LOOP[id]} takes`);
+      assert.equal(e.loops.length, e.files.length, `${id}: one loop pair per file`);
+      for (const p of e.loops) assert.ok(p[1] > p[0] && p[0] >= 0.1, `${id}: sane pair [${p}]`);
+    }
+  }
+  for (const id of Object.keys(MULTI_LOOP)) assert.ok(SAMPLE_FILES[id]?.loops, `${id} ships its takes`);
 });
 
 test('manifest: the format pairs are symmetric today; this is the pinned asymmetry list', () => {

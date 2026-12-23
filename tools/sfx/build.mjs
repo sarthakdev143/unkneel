@@ -235,6 +235,8 @@ for (const r of RECIPES) {
   /** Per variant: seconds of silence before its first sample over -50 dBFS (samples.js SILENT). */
   const leads = [];
   let loop = null;
+  /** Per variant loop points (DS295: a multi-take loop ships one pair per variant, `loops`). */
+  const loops = [];
   for (let v = 0; v < r.variants; v++) {
    // a group's file is decoded after encoding: one that overshoots DECODED_MAX is built again 1 dB lower
    // (any other recipe's copy that overshoots is made a little quieter and encoded again, below)
@@ -257,10 +259,10 @@ for (const r of RECIPES) {
     if (peakOf(chans) > ceiling + 1e-4) throw new Error(`${r.id} v${v}: peak ${peakOf(chans)}`);
     if (r.loopPad) {
       // a seamless loop (lib.circularBody) with a margin of itself either side: its loop points go in the table
-      if (r.variants !== 1) throw new Error(`${r.id}: a loop has one variant`);
       const pl = padLoop(chans, h.sec(r.loopPad));
       chans = pl.chans;
       loop = pl.loop;
+      loops[v] = pl.loop;
     }
     if (v === 0) {
       // what the tests check against the targets: the length to -40 dB and the spectral centroid
@@ -365,7 +367,9 @@ for (const r of RECIPES) {
    }
   }
   // `synth: false`: a recorded-only id (the foley) never plays its recipe; silent until its files come
-  const line = `Object.freeze({ files: Object.freeze(${JSON.stringify(files).replace(/"/g, "'").replace(/,/g, ', ')}), v: '${hash.digest('hex').slice(0, 10)}', bytes: ${bytes}, ms: ${info.ms}, hz: ${info.hz}, hp200: ${info.hp200}${loop ? `, loop: Object.freeze([${loop.map((t) => +t.toFixed(4)).join(', ')}])` : ''}, sources: Object.freeze(${JSON.stringify(r.sources).replace(/"/g, "'").replace(/,/g, ', ')})${r.recordedOnly ? ', synth: false' : ''}${leads.some((x) => x > 0.01) ? `, leads: Object.freeze([${leads.join(', ')}])` : ''} })`;
+  // one variant keeps the single `loop` pair; a multi-take loop (DS295) writes `loops`, one pair per file
+  const loopField = loops.length > 1 ? `, loops: Object.freeze([${loops.map((p) => `Object.freeze([${p.map((t) => +t.toFixed(4)).join(', ')}])`).join(', ')}])` : loop ? `, loop: Object.freeze([${loop.map((t) => +t.toFixed(4)).join(', ')}])` : '';
+  const line = `Object.freeze({ files: Object.freeze(${JSON.stringify(files).replace(/"/g, "'").replace(/,/g, ', ')}), v: '${hash.digest('hex').slice(0, 10)}', bytes: ${bytes}, ms: ${info.ms}, hz: ${info.hz}, hp200: ${info.hp200}${loopField}, sources: Object.freeze(${JSON.stringify(r.sources).replace(/"/g, "'").replace(/,/g, ', ')})${r.recordedOnly ? ', synth: false' : ''}${leads.some((x) => x > 0.01) ? `, leads: Object.freeze([${leads.join(', ')}])` : ''} })`;
   rows.push({ r, line });
   measured[r.id] = { target: Math.round(target * 10) / 10, variants: each };
 }

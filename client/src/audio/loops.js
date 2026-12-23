@@ -7,7 +7,8 @@
 // one on the clean strip afterwards; nothing is ever cut. A recorded loop names
 // its loop points (`rec.loop`, seconds: the file has a margin of the loop's own
 // sound on either side, so the codec's padding never reaches the seam); a
-// synthesised one loops whole.
+// multi-take loop names one pair per variant (`rec.loops`, DS295) and the buffer
+// actually started decides which pair applies; a synthesised one loops whole.
 
 import { makePanner, onSourceEnded, stopSource } from './nodes.js';
 
@@ -24,6 +25,7 @@ const EMITTER_SLOTS = new Set(['emit0', 'emit1', 'emit2']);
  * @property {PannerNode|null} panner
  * @property {number} gain
  * @property {number} restartAt  an emitter loop's visit ends here (context seconds): it restarts at a new place inside
+ * @property {number} variant    index into `rec.buffers` of the take sounding (-1: unknown/none, DS295)
  */
 
 /**
@@ -49,7 +51,7 @@ export function createLoops(ac, buses) {
     } else {
       lp.connect(slot === 'music' ? buses.music : buses.ambience);
     }
-    loops[slot] = { slot, src: null, rec: null, vol, lp, panner, gain: 0, rate: 1, restartAt: Infinity };
+    loops[slot] = { slot, src: null, rec: null, vol, lp, panner, gain: 0, rate: 1, restartAt: Infinity, variant: -1 };
   }
 
   function setLoopGain(slot, gain, tc = 0.3) {
@@ -79,6 +81,9 @@ export function createLoops(ac, buses) {
           return;
         }
       }
+      // Why we fell through: the same emitter past its visit (its restart), never a fresh sound.
+      const restarting = l.rec === rec && !!l.src;
+      const wasVariant = l.variant;
       if (l.src) {
         // the old source fades with the strip; the new one needs a clean strip,
         // so the swap waits for the fade when something is playing
@@ -88,13 +93,27 @@ export function createLoops(ac, buses) {
         l.src = null;
       }
       l.rec = rec && buffer ? rec : null;
+      l.variant = -1;
       l.gain = 0;
       if (!rec || !buffer) return;
       const startAt = t + 0.42;
+      // DS295: the buffer actually started decides its loop pair (its index in `rec.buffers`).
+      // Scene/bank picking is unchanged (the first ready buffer is always passed), so on an
+      // emitter restart the strip itself advances to the next take: the alternates are heard,
+      // each inside its own pair. A take the caller names first starts as named.
+      let buf = buffer;
+      let vi = Array.isArray(rec.buffers) ? rec.buffers.indexOf(buffer) : -1;
+      if (restarting && Array.isArray(rec.buffers) && rec.buffers.length > 1) {
+        const cur = wasVariant >= 0 ? wasVariant : vi;
+        vi = cur >= 0 ? (cur + 1) % rec.buffers.length : 0;
+        buf = rec.buffers[vi];
+      }
+      l.variant = vi;
+      const pair = (vi >= 0 && rec.loops && rec.loops[vi]) || rec.loop || (rec.loops && rec.loops[0]) || null;
       const src = ac.createBufferSource();
-      src.buffer = buffer;
+      src.buffer = buf;
       src.loop = true;
-      const lp = rec.loop && rec.loop[1] > rec.loop[0] && rec.loop[1] <= buffer.duration ? rec.loop : null;
+      const lp = pair && pair[1] > pair[0] && pair[1] <= buf.duration ? pair : null;
       if (lp) {
         src.loopStart = lp[0];
         src.loopEnd = lp[1];

@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
 import { FakeAudioContext } from '../client/src/audio/dev/fakeContext.mjs';
 import { createGraph } from '../client/src/audio/graph.js';
+import { createBank } from '../client/src/audio/bank.js';
 import { createAudio, RECORDED_OR_SILENT, UI_IDS } from '../client/src/audio/index.js';
 import { recipes } from '../client/src/audio/synth/recipes.js';
 import { SAMPLE_FILES } from '../client/src/audio/sampleFiles.js';
@@ -121,6 +122,42 @@ test('graph: an emitter loop restarts after a few loops at a new place inside, s
   ac.currentTime = 60;
   graph.setLoop('bed', rec, buf, 0.5, 0.1);
   assert.equal(loopSources('bed').length, 1, 'the bed never restarts');
+});
+
+test('graph: a multi-take loop starts each variant buffer on its own loop pair, and an emitter restart advances the take (DS295)', () => {
+  const { ac, graph, buffer } = rig();
+  const bank = createBank();
+  const rec = bank.get('emit:ac');
+  const bufs = [buffer(1.5), buffer(2.5), buffer(3.5)];
+  const pairs = [[0.1, 1.0], [0.2, 2.0], [0.3, 3.0]];
+  assert.ok(bank.install('emit:ac', bufs, { loops: pairs }), 'the takes install');
+  const onStrip = () => ac.nodes.filter((n) => n.kind === 'source' && n.loop && n.outputs[0] === graph.loops.emit0.vol);
+  // The buffer actually started decides the pair: variant 1 loops on pair 1, offset inside it.
+  graph.setLoop('emit0', rec, bufs[1], 0.5, 0.1);
+  let src = onStrip().at(-1);
+  assert.equal(src.buffer, bufs[1], 'variant 1 is sounding');
+  assert.deepEqual([src.loopStart, src.loopEnd], pairs[1], 'variant 1 loops on its own pair');
+  assert.ok(src.offset >= pairs[1][0] && src.offset < pairs[1][1], `offset ${src.offset} inside variant 1's pair`);
+  // Inside the visit, re-asserting the loop only moves its gain.
+  ac.currentTime = 1;
+  graph.setLoop('emit0', rec, bufs[1], 0.6, 0.1);
+  assert.equal(onStrip().length, 1, 'no restart yet');
+  // Past the visit the scene re-asserts the first ready buffer (variant 0, as always): the strip
+  // advances to the next take and starts inside THAT take's pair (the DS242 restart, per variant).
+  ac.currentTime = 100;
+  graph.setLoop('emit0', rec, bufs[0], 0.6, 0.1);
+  assert.equal(onStrip().length, 2, 'the emitter restarted');
+  src = onStrip().at(-1);
+  assert.equal(src.buffer, bufs[2], 'the restart advances to the next take');
+  assert.deepEqual([src.loopStart, src.loopEnd], pairs[2], 'variant 2 loops on its own pair');
+  assert.ok(src.offset >= pairs[2][0] && src.offset < pairs[2][1], `offset ${src.offset} inside variant 2's pair`);
+  // And wraps back to the first take on the next restart.
+  ac.currentTime = 200;
+  graph.setLoop('emit0', rec, bufs[0], 0.6, 0.1);
+  src = onStrip().at(-1);
+  assert.equal(src.buffer, bufs[0], 'the takes cycle');
+  assert.deepEqual([src.loopStart, src.loopEnd], pairs[0], 'variant 0 loops on its own pair');
+  assert.ok(src.offset >= pairs[0][0] && src.offset < pairs[0][1], `offset ${src.offset} inside variant 0's pair`);
 });
 
 test('graph: gun feel Heavy\'s low end is one peaking biquad on the shot and its thump on the same strip, made per shot, no strip rewired', () => {

@@ -160,7 +160,7 @@ export function trimLead(ac, buf, lead = 0) {
  * @param {{
  *   ac: BaseAudioContext,
  *   bank: ReturnType<typeof import('./bank.js').createBank>,
- *   table?: Record<string, {files: readonly string[], v: string, loop?: readonly number[]}>,
+ *   table?: Record<string, {files: readonly string[], v: string, loop?: readonly number[], loops?: readonly (readonly number[])[]}>,
  *   base?: string,
  *   fetchImpl?: (url: string) => Promise<any>,
  *   canPlayType?: ((type: string) => string)|null,
@@ -248,7 +248,8 @@ export function createSamples(deps) {
         // a file that starts after silence of its own (`leads`, seconds) keeps it: its hit is timed from its start
         const buffers = await Promise.all(entry.files.map((f, i) => fetchDecode(f, ext, entry.v, low, entry.leads ? entry.leads[i] : 0)));
         if (disposed) return false;
-        bank.install(id, buffers, entry.loop ? { loop: [entry.loop[0], entry.loop[1]] } : undefined);
+        // a multi-take loop's pairs align with its files (DS295); a one-take loop keeps its single pair
+        bank.install(id, buffers, entry.loops ? { loops: entry.loops.map((p) => [p[0], p[1]]) } : entry.loop ? { loop: [entry.loop[0], entry.loop[1]] } : undefined);
         state.set(id, 'ready');
         return true;
       } catch (err) {
