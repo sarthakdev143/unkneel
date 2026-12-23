@@ -56,7 +56,8 @@ export function loadSecret({ env = process.env, dataDir, production = false, log
   try {
     text = readFileSync(file, 'utf8').trim();
   } catch (err) {
-    if (err?.code !== 'ENOENT') log.warn(`accounts: cannot read ${file} (${err && err.message}); generating a new session secret signs out existing sessions`);
+    // ENOTDIR (Linux, a path component is a file) means no file there either, like ENOENT (Windows): the write below warns once.
+    if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') log.warn(`accounts: cannot read ${file} (${err && err.message}); generating a new session secret signs out existing sessions`);
   }
   if (text !== null) {
     if (text.length >= SECRET_MIN) return Buffer.from(text, 'utf8');
