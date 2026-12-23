@@ -1212,6 +1212,9 @@ export function squadUrl(origin, code) {
   return `${origin}/?squad=${code}`;
 }
 
+/** A host-pasted external voice link is at most this long (CONTRACT 4.2). */
+export const VOICE_LINK_MAX = 512;
+
 /** @param {string} mapId @returns {RoomSettings} */
 export function defaultRoomSettings(mapId) {
   return {
@@ -1223,6 +1226,7 @@ export function defaultRoomSettings(mapId) {
     botCount: DEFAULT_BOT_COUNT,
     botDifficulty: DEFAULT_BOT_DIFFICULTY,
     isPublic: false,
+    voiceLink: '',
   };
 }
 
@@ -1303,6 +1307,21 @@ export function applyRoomSettings(base, patch, allowedMapIds) {
     if (typeof patch.isPublic !== 'boolean') return { ok: false, error: 'isPublic: must be boolean' };
     s.isPublic = patch.isPublic;
   }
+  if ('voiceLink' in patch) {
+    // The host-pasted external voice link (CONTRACT 4.2): '' clears it; anything else must be one
+    // https URL with no whitespace or control characters. The strip for public rooms is below,
+    // after the effective pair is validated — an invalid link is refused even then.
+    const v = patch.voiceLink;
+    if (typeof v !== 'string' || v.length > VOICE_LINK_MAX || /[\s\u0000-\u001f\u007f]/.test(v)) return { ok: false, error: 'voiceLink: must be an https link' };
+    if (v !== '') {
+      let u;
+      try { u = new URL(v); } catch { return { ok: false, error: 'voiceLink: must be an https link' }; }
+      if (u.protocol !== 'https:' || !u.hostname) return { ok: false, error: 'voiceLink: must be an https link' };
+    }
+    s.voiceLink = v;
+  }
+  // Settings shaped before the field existed (fixtures, an older base) normalize to no link.
+  if (typeof s.voiceLink !== 'string') s.voiceLink = '';
   // The effective pair is validated whole (Graveyard: private, botless, open-ended, one map).
   if (s.mode === MODE.ZOMBIES) {
     if (s.mapId !== 'graveyard') return { ok: false, error: 'mapId: Graveyard plays on the graveyard map' };
@@ -1313,6 +1332,9 @@ export function applyRoomSettings(base, patch, allowedMapIds) {
   } else if (s.mapId === 'graveyard') {
     return { ok: false, error: 'mapId: graveyard is Graveyard only' };
   }
+  // A public room never carries a voice link: cleared the moment it becomes public, and a
+  // patch that sets one while public is ignored (validated above, never stored or broadcast).
+  if (s.isPublic) s.voiceLink = '';
   return { ok: true, settings: s };
 }
 

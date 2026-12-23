@@ -404,7 +404,7 @@ test('name, chat and room code sanitising', () => {
 
 test('room settings patches', () => {
   const base = defaultRoomSettings('testrange');
-  assert.deepEqual(base, { mapId: 'testrange', mode: 'tdm', scoreLimit: 50, timeLimit: 10, rounds: 5, botCount: 5, botDifficulty: 'regular', isPublic: false });
+  assert.deepEqual(base, { mapId: 'testrange', mode: 'tdm', scoreLimit: 50, timeLimit: 10, rounds: 5, botCount: 5, botDifficulty: 'regular', isPublic: false, voiceLink: '' });
   let r = applyRoomSettings(base, { mode: 'ffa' });
   assert.ok(r.ok);
   assert.equal(r.settings.mode, 'ffa');
@@ -424,7 +424,7 @@ test('room settings patches', () => {
   assert.equal(applyRoomSettings(base, { rounds: 7 }).ok, false, 'five or eleven rounds');
   r = applyRoomSettings(base, { botCount: 11, botDifficulty: 'veteran', isPublic: true, timeLimit: 15, scoreLimit: 75, junk: 1 });
   assert.ok(r.ok);
-  assert.deepEqual(r.settings, { mapId: 'testrange', mode: 'tdm', scoreLimit: 75, timeLimit: 15, rounds: 5, botCount: 11, botDifficulty: 'veteran', isPublic: true });
+  assert.deepEqual(r.settings, { mapId: 'testrange', mode: 'tdm', scoreLimit: 75, timeLimit: 15, rounds: 5, botCount: 11, botDifficulty: 'veteran', isPublic: true, voiceLink: '' });
   assert.equal(base.botCount, 5, 'base is not mutated');
   for (const bad of [{ botCount: 12 }, { botCount: -1 }, { botCount: 1.5 }, { mode: 'ctf' }, { scoreLimit: 33 }, { timeLimit: 7 }, { botDifficulty: 'god' }, { isPublic: 'yes' }, { mapId: 5 }]) {
     assert.equal(applyRoomSettings(base, bad).ok, false, JSON.stringify(bad));
