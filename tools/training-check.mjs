@@ -287,7 +287,9 @@ async function sample() {
       queued: (() => { try { return ctx.debug.exec('net.stats')?.queued ?? null; } catch { return null; } })(),
     };
   }, Object.values(EV));
-  return { heapMB: Math.round((heap.usedSize / 1048576) * 10) / 10, ...page_ };
+  // Kept to ~1 KB, not rounded to 0.1 MB: the levels-off slope divides this by the repeat
+  // cycles, and 0.1 MB rounding put a healthy run exactly on the 0.2 MB/loop budget (CI 51428361588).
+  return { heapMB: Math.round((heap.usedSize / 1048576) * 1000) / 1000, ...page_ };
 }
 
 try {
@@ -395,7 +397,7 @@ try {
   // lod:team geometries, weapon templates) — run 50498193426 read drydock loop 6 (pre-saturation,
   // under-uploaded: 186 geometries for 198 objects) against loop 10 (+12 across sandhaven's first
   // visit) while the post-saturation repeats sat flat (sandhaven 198 -> 197). The heap may still
-  // creep by V8's compiled code (functions optimised as they run): a per-loop slope under
+  // creep by V8's compiled code (functions optimised as they run): a per-loop slope at or under
   // HEAP_SLOPE_MB passes; textures within two, listeners flat, the DOM within twenty.
   const { saturation, lastLoop, repeatCycles, slope, pair, ok: levelsOffOk } = evaluateLevelsOff(summary.loops);
   if (saturation && lastLoop && repeatCycles > 0) {
