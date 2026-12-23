@@ -8191,7 +8191,7 @@ getSoundIds() -> string[]
   None of their synthesised sounds is heard
   in a match. A recorded loop (a bed, the room tone, an emitter) names its loop points in the table
   (`loop`, seconds): its file holds a margin of the loop's own sound either side, so the codecs' padding
-  never reaches the seam; `loops.js` loops between them and starts each visit somewhere inside. Without a document (Node) everything stays synthesised. The debug command
+  never reaches the seam; `loops.js` loops between them and starts each visit somewhere inside. An emitter's visit ends after two or three loops: the strip fades and restarts at a new place inside, so its one take never cycles identically under a player who stays by it (CRITIQUE 14.9); a bed instead breathes under its gust curve and never restarts. Without a document (Node) everything stays synthesised. The debug command
   `audio.voices` names the sound on each sounding strip (`id`); `audio.trace on` starts a list of every
   voice started (id, buffer, the page time it is heard, gain, rate, bus) and `audio.trace off` hands it back
   (a preview clip's sound track: tools/progression-check.mjs --preview). The files are public
