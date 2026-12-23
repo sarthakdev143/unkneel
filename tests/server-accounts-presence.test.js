@@ -50,6 +50,10 @@ test('protocol: equip, saveLoadout, setReady, playAgain and backToRoom are clien
   assert.ok(validateMessage({ t: C2S.EQUIP, kind: 'camo', id: 'x'.repeat(65) }));
   assert.ok(validateMessage({ t: C2S.SAVE_LOADOUT, slot: 0 }), 'a loadout is required');
   assert.equal(validateMessage({ t: C2S.BACK_TO_ROOM }), null, 'backToRoom has no fields');
+  // A buy's id is length-bounded before the catalogue lookup (CRITIQUE §15 N6): the frame cap bounds it on the
+  // wire, but validateMessage is the server's own gate and names the limit.
+  assert.equal(validateMessage({ t: C2S.BUY, slot: 'primary', id: 'kr7' }), null, 'a real buy validates');
+  assert.ok(validateMessage({ t: C2S.BUY, slot: 'primary', id: 'x'.repeat(65) }), 'an overlong buy id is refused');
 });
 
 test('presence: roomState carries level, title, card, camo, supporter, guest and ready for every player', async () => {

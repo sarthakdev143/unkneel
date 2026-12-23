@@ -63,6 +63,7 @@ const CHECKS = {
   [C2S.EQUIP]: (m) => (!EQUIP_KINDS.has(m.kind) ? 'kind: camo, card or title' : isStr(m.id, ID_MAX) ? null : 'id: too long'),
   [C2S.SAVE_LOADOUT]: (m) => (!isInt(m.slot, 0, LOADOUT_SLOTS_MAX - 1) ? 'slot: 0..2 expected' : !isObj(m.loadout) ? 'loadout: object required' : checkLoadout(m.loadout)),
   [C2S.SET_READY]: (m) => (typeof m.ready === 'boolean' ? null : 'ready: boolean expected'),
+  [C2S.BUY]: (m) => (isStr(m.id, ID_MAX) ? null : 'id: too long'),
   [C2S.PLAY_AGAIN]: (m) => checkName(m) || checkLoadout(m.loadout),
   // The shape check already requires finite numbers; this bounds their size before the clamp.
   [C2S.CONTEXT_PING]: (m) => (Math.abs(m.x) <= 10000 && Math.abs(m.y) <= 10000 && Math.abs(m.z) <= 10000 ? null : 'x, y, z: out of range'),
