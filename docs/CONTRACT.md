@@ -6534,7 +6534,8 @@ getDeathInfo() -> { killerId, killerName, cause, causeName, headshot, killerHp, 
 getSpawnSwap() -> number   // ms left of the local player's spawn swap window (4.2, 4.3), 0 when closed or not alive. The server's word
                            // (`spawnSwap`; offline the authority's, opened at each spawn), shown here: game/spawnSwap.js closes it early on
                            // the player's own LOCAL_FIRE, LOCAL_MELEE 'start', LOCAL_EQUIP 'throw', LOCAL_DAMAGED and HIT_DEALT, forgets it
-                           // at LOCAL_DIED, and never reopens or extends it in that life. A change made in it holds the trigger and the
+                           // at LOCAL_DIED, and never reopens or extends it in that life (a spawn's opener, arriving before the
+                           // predicted spawn, opens the next life's even if that death was never seen). A change made in it holds the trigger and the
                            // grenades (FIRE, LETHAL, TACTICAL cleared from the cmds, `heldButtons()`) until the first snapshot after the
                            // server's answer (its re-equip is then in the prediction), or at once on an answer of 0, at most 2 s: a press
                            // within that round trip would be predicted with the old gun and never happen on the server (a phantom shot)

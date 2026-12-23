@@ -115,6 +115,26 @@ test('a death forgets the window; the next life has none until the server opens 
   assert.ok(c.game.getSpawnSwap() > 0);
 });
 
+test('a death snapshot that never arrived does not latch the window shut for the next life', () => {
+  const c = live();
+  c.open();
+  c.run(30, BUTTON.FIRE);
+  assert.equal(c.game.getSpawnSwap(), 0, 'closed for this life');
+  c.server.kill(1, 2);
+  // The net queue drops the death snapshots (a frame over 2 s: net/index.js MAX_QUEUED_FRAMES), so
+  // LOCAL_DIED never reaches the client and its reset never runs; the dead state still arrives.
+  c.server.events.length = 0;
+  c.run(4);
+  assert.equal(c.game.getLocalView().alive, false);
+  // The spawn's opener is sent before the spawn snapshot (server matchPlayers spawnPlayer), while
+  // the prediction still shows the last life dead.
+  c.server.spawn(1);
+  c.open();
+  c.run(4);
+  assert.equal(c.game.getLocalView().alive, true);
+  assert.ok(c.game.getSpawnSwap() > 0, 'the next life has its window');
+});
+
 test('the server\'s re-equip lands in the prediction as it is: the new guns, no spawn, the body where it was', () => {
   const c = live();
   c.open();
