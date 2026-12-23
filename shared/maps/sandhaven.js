@@ -1173,16 +1173,18 @@ function teamSpawns(b) {
   const E = -90;
   // Most face the yard wall and its doors; one that would stare into a truck or the wall at arm's
   // length faces its nearest door instead (tests/map-spawn-facing).
-  b.spawn('alpha', -40.5, 0.03, -8.5, E);
-  b.spawn('alpha', -38.2, 0.03, -5.5, E);
-  b.spawn('alpha', -41, 0.03, -3, E);
-  b.spawn('alpha', -41, 0.03, 3.5, E);
-  b.spawn('alpha', -38.8, 0.03, 6.2, -30);
-  b.spawn('alpha', -40.5, 0.03, 9.2, -120); // faces the yard wall's doorway, not the truck's tail (tests/map-spawn-facing)
-  b.spawn('alpha', -39.5, 0, -15.5, -50);
-  b.spawn('alpha', -36, 0, -17.5, -45);
-  b.spawn('alpha', -39.5, 0, 15, E);
-  b.spawn('alpha', -40.5, 0, 27.5, E);
+  // DS288 pacing: every spawn stands 0.5 m further in — the yard wall, its stores and the
+  // 5 m facing view (tests/map-spawn-facing) allow no more without leaving the screened yard.
+  b.spawn('alpha', -40, 0.03, -8.5, E);
+  b.spawn('alpha', -37.7, 0.03, -5.5, E);
+  b.spawn('alpha', -40.5, 0.03, -3, E);
+  b.spawn('alpha', -40.5, 0.03, 3.5, E);
+  b.spawn('alpha', -38.3, 0.03, 6.2, -30);
+  b.spawn('alpha', -40, 0.03, 9.2, -120); // faces the yard wall's doorway, not the truck's tail (tests/map-spawn-facing)
+  b.spawn('alpha', -39, 0, -15.5, -50);
+  b.spawn('alpha', -35.5, 0, -17.5, -45);
+  b.spawn('alpha', -39, 0, 15, E);
+  b.spawn('alpha', -40, 0, 27.5, E);
 }
 
 function ffaSpawns(b) {
