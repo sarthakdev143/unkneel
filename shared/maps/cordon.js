@@ -834,18 +834,21 @@ function housing(b) {
 // ------------------------------------------------------------- gameplay ---
 
 function spawns(b) {
-  // Three groups behind the baffles, one per lane exit.
+  // Three groups behind the baffles, one per lane exit. DS288 pacing: the groups stand 5 m
+  // further in, just west of the baffles at -38.3, and face south down the gate yard (the way
+  // out is round the baffle's end, and east is the baffle at arm's length) — tests/map-transit,
+  // tests/map-spawn-facing and the lane-depth rule in tests/map-cordon-design hold this.
   const team = [
-    [-44.6, -29.6, -90],
-    [-44.6, -27.6, -90],
-    [-44.6, -25.6, -90],
-    [-44.6, -6.0, -90],
-    [-44.6, -3.5, -90],
-    [-44.6, -1.0, -90],
-    [-44.6, 1.4, -90],
-    [-44.6, 20.2, -90],
-    [-44.6, 23.4, -90],
-    [-44.6, 26.6, -90],
+    [-39.6, -29.6, 180],
+    [-39.6, -27.6, 180],
+    [-39.6, -25.6, 180],
+    [-39.6, -6.0, 180],
+    [-39.6, -3.5, 180],
+    [-39.6, -1.0, 180],
+    [-39.6, 1.4, 180],
+    [-39.6, 20.2, 180],
+    [-39.6, 23.4, 180],
+    [-39.6, 26.6, 180],
   ];
   for (const [x, z, yaw] of team) b.spawn('alpha', x, 0, z, yaw);
   const ffa = [

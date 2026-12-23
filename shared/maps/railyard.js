@@ -851,20 +851,21 @@ function skyline(b) {
 function spawns(b) {
   // Each spawn faces its nearest inner-wall door, or down the lane to it: never the inner wall at
   // arm's length (tests/map-spawn-facing). Most sit between the boundary wall and INNER_X (-45.2);
-  // [-43.9, -27.9] is just east of the inner wall, in the gate approach.
+  // [-43.4, -27.9] is just east of the inner wall, in the gate approach. DS288 pacing: the array
+  // stands 0.5 m further in — the inner wall at -45.2 and the facing view allow no more.
   const team = [
-    [-43.9, -27.9, -125],
-    [-47.4, -26.4, -20],
-    [-49.2, -18.6, -155],
-    [-47.6, -11.2, -135],
-    [-48.8, -2.4, -30],
-    [-47.2, 5.6, -170],
-    [-49.2, 12.4, -125],
-    [-47.6, 19.6, -60],
-    [-48.6, 27.2, -130],
-    [-47.4, 33.4, -35],
-    [-49.4, -30.6, -80],
-    [-48.2, 8.4, -155],
+    [-43.4, -27.9, -125],
+    [-46.9, -26.4, -20],
+    [-48.7, -18.6, -155],
+    [-47.1, -11.2, -135],
+    [-48.3, -2.4, -30],
+    [-46.7, 5.6, -170],
+    [-48.7, 12.4, -125],
+    [-47.1, 19.6, -60],
+    [-48.1, 27.2, -130],
+    [-46.9, 33.4, -35],
+    [-48.9, -30.6, -80],
+    [-47.7, 8.4, -155],
   ];
   for (const [x, z, yaw] of team) b.spawn('alpha', x, 0, z, yaw);
 

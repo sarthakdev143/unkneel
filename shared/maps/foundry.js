@@ -452,18 +452,23 @@ function groundWear(mb) {
  * run to the hall and a near way and a far way in.
  */
 function spawns(b) {
+  // DS288 pacing: both corners stand ~8 m further in, each spawn moved toward the centre —
+  // the lot is open at both corners, so the full move fits where the screened strips of the
+  // other maps cannot take it (tests/map-transit). A few spawns stand a metre off their
+  // straight line: the free-for-all spawns at (-36, 16) and (40, -10) face the corners, and
+  // no team spawn may stand in their 10-degree cones (tests/map-spawn-facing). The rows run
+  // across the view, so no spawn of one row ever faces another.
   const alpha = [
-    [-46.4, 27.6], [-45.2, 27.6], [-44, 27.6], [-42.8, 27.6], [-41.6, 27.6],
-    [-46.4, 29.6], [-45.2, 29.6], [-44, 29.6], [-42.8, 29.6], [-41.6, 29.6],
+    [-39.5, 23.5], [-38.4, 23.4], [-37.2, 22.8], [-34.6, 23.3], [-34.9, 22.2],
+    [-39.7, 25.3], [-38.5, 25.2], [-37.9, 26.1], [-37.7, 24.5], [-34.1, 25],
   ];
   for (const [x, z] of alpha) b.spawn('alpha', x, FLOOR_Y, z, -90);
-  // Two rows of five at the gatehouse door, all looking south into the yard: the rows run
-  // across the view, so no spawn of one row ever faces another.
+  // Two rows of five south-west of the gatehouse door, each man facing the centre.
   const bravo = [
-    [44.4, -29.4], [45.4, -29.4], [46.4, -29.4], [47.4, -29.4], [48.4, -29.4],
-    [44.4, -27.2], [45.4, -27.2], [46.4, -27.2], [47.4, -27.2], [48.4, -27.2],
+    [37.2, -25, 124], [38.7, -25.1, 123], [39.6, -25.6, 123], [40.6, -25.2, 122], [41.1, -26.2, 123],
+    [37.6, -23, 121], [39, -23.1, 121], [40, -23.2, 120], [41, -23.2, 120], [42.4, -23.3, 119],
   ];
-  for (const [x, z] of bravo) b.spawn('bravo', x, FLOOR_Y, z, 180);
+  for (const [x, z, yaw] of bravo) b.spawn('bravo', x, FLOOR_Y, z, yaw);
   // The free-for-all holds the three lanes and the hall: no two of them share a view down
   // a lane, so nobody starts a duel on the spawn.
   const ffa = [

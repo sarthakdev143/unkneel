@@ -757,17 +757,19 @@ function scatter(b) {
 }
 
 function spawns(b) {
+  // DS288 pacing: the strip stands 1 m further in — the screen stacks at x -44.5 and the
+  // flood towers on them leave no more room behind the screens (tests/map-transit).
   const team = [
-    [-47.5, -20, 0],
-    [-49, -15.5, -20],
-    [-46, -12, 0],
-    [-49, -8.5, -30],
-    [-48.5, -4.5, -30],
-    [-46, -1, -140],
-    [-48.5, 2.5, -150],
-    [-46.5, 6.5, 180],
-    [-49, 9.5, 180],
-    [-46, 12, 0],
+    [-46.5, -20, 0],
+    [-48, -15.5, -20],
+    [-45, -12, 0],
+    [-48, -8.5, -30],
+    [-47.5, -4.5, -30],
+    [-45, -1, -140],
+    [-47.5, 2.5, -150],
+    [-45.5, 6.5, 180],
+    [-48, 9.5, 180],
+    [-45, 12, 0],
   ];
   for (const [x, z, yaw] of team) b.spawn('alpha', x, T1, z, yaw);
   const ffa = [

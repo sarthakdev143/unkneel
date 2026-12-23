@@ -93,7 +93,7 @@ test('spawn counts: 10 per team, 21 FFA, mirrored east / west', () => {
   assert.equal(def.spawns.ffa.length, 21);
   def.spawns.alpha.forEach((a, i) => {
     const c = def.spawns.bravo[i];
-    assert.ok(a.x < -40 && c.x > 40, 'teams start in their own gate');
+    assert.ok(a.x < -39 && c.x > 39, 'teams start in their own gate');
     assert.equal(c.x, -a.x);
     assert.equal(c.z, a.z);
     assert.equal(c.y, a.y);
