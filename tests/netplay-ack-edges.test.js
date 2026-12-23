@@ -3,9 +3,9 @@
 // client's reader does with a delta whose base it never rebuilt (a lost frame, a fresh socket).
 // Pinned: one frame per snapshot whatever the ack; a whole frame whenever the ack cannot be a
 // baseline; a delta against an older one when it can; a reader that drops its ack to 0 so the
-// next frame comes whole; and a future cmd ack in a snapshot that is taken as truth, never replayed.
+<// next frame comes whole; and a future cmd ack in a snapshot that is taken as truth, never replayed.
 // An ack-only input message (no cmds) decodes and refreshes just the baseline; an oversized one
-// still fails whole.
+// still fails whole; and a zero-cmd input adopts its ack while queueing nothing.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHarness } from '../server/testkit.js';
@@ -238,4 +238,42 @@ test('a snapshot naming a cmd seq the client never sent is applied whole, withou
   for (let i = 0; i < 3; i++) pred.step(world, 0.5, 0.1, 2000 + i, BUTTON.FORWARD, 0, true);
   assert.equal(pred.reconcile(clonePlayerState(pred.cur), pred.getSeq(), world), RECONCILE.IN_SYNC);
   assert.equal(pred.stats.corrections, 1, 'only the future ack that differed');
+});
+
+test('a zero-cmd input reaching onInput adopts its ack, queues nothing and counts no gap; a garbage ack never decodes', () => {
+  const h = createHarness({ humans: 2 });
+  const [a] = h.clients;
+  h.run(LIVE_AFTER);
+  const p = h.player(a);
+  for (let i = 0; i < 4; i++) snapshotTick(h);
+  const newest = lastHead(a).seq;
+  // ack-only on the wire (DS274 widens decodeInput/CLIENT_CHECKS to 0 cmds): a garbage ack
+  // makes the whole frame malformed, so the gateway drops it before onInput and its ack is
+  // never adopted (CONTRACT 4.5 malformed rule).
+  for (const junk of ['[1,-5]', '[1,1.5]', '[1,"x"]', '[1,null]']) assert.equal(decode(junk), null, junk);
+  const queued = p.cmdQueue.cmds.length;
+  // Downstream of decode the empty message is already safe: onInput adopts the ack before
+  // queueing, pushCmds([]) accepts 0 and bases/gaps nothing.
+  assert.equal(h.match.onInput(p.id, [], newest), true, 'no cmds: no sequence gap');
+  assert.equal(p.snapAck, newest);
+  assert.equal(p.cmdQueue.cmds.length, queued, 'nothing queued');
+  // Backwards and future acks are taken as given, exactly as with cmds present.
+  assert.equal(h.match.onInput(p.id, [], newest - 3), true);
+  assert.equal(p.snapAck, newest - 3);
+  assert.equal(h.match.onInput(p.id, [], newest + 1000), true);
+  assert.equal(p.snapAck, newest + 1000);
+  // A garbage ack handed over directly is sanitized to 0 (the next frame comes whole).
+  assert.equal(h.match.onInput(p.id, [], 'x'), true);
+  assert.equal(p.snapAck, 0);
+  assert.equal(p.cmdQueue.cmds.length, queued, 'still nothing queued');
+  // And the adopted ack steers the next snapshot: a delta against the acked frame.
+  a.sending = false; // the kit sends no cmd of its own, so the zero-cmd ack is the last word
+  try {
+    assert.equal(h.match.onInput(p.id, [], newest), true);
+    snapshotTick(h);
+    const head = lastHead(a);
+    assert.equal(head.seq - head.back, newest, 'a delta against the frame the zero-cmd input acked');
+  } finally {
+    a.sending = true;
+  }
 });
