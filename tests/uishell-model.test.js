@@ -262,6 +262,11 @@ test('the winner line names the player in every mode without sides (Deathmatch)'
   assert.equal(modeTagline('zombies'), 'One to four survivors. Waves scale to the party; solo is the hardest, with one free rise a wave.');
   assert.equal(modeBrief('zombies'), 'One to four survivors, no bots, one sealed cemetery, and whatever rises out of the ground. Each wave scales to the party; spend your Scrap at the vending machines on guns and perks. Solo is the hardest version: the full wave falls on one survivor, who gets one free rise each wave.');
   assert.match(modeTagline('sitehold'), new RegExp(`first to ${DEFAULT_SCORE_LIMIT.sitehold} points takes the match`), 'the Stronghold tagline states its point limit (CRITIQUE 1.19)');
+  assert.match(modeTagline('ffa'), new RegExp(`first to ${DEFAULT_SCORE_LIMIT.ffa} kills`), 'the Deathmatch tagline states its kill limit (CRITIQUE 1.19)');
+  assert.match(modeTagline('tdm'), new RegExp(`first side to ${DEFAULT_SCORE_LIMIT.tdm} kills`), 'the Classic tagline states its kill limit (CRITIQUE 1.19)');
+  assert.match(modeBrief('ffa'), new RegExp(`first to ${DEFAULT_SCORE_LIMIT.ffa} kills`), 'the Deathmatch brief states its kill limit');
+  assert.match(modeBrief('tdm'), new RegExp(`first side to ${DEFAULT_SCORE_LIMIT.tdm} kills`), 'the Classic brief states its kill limit');
+  assert.match(modeBrief('sitehold'), new RegExp(`first to ${DEFAULT_SCORE_LIMIT.sitehold} points`), 'the Stronghold brief states its point limit');
   assert.doesNotMatch(modeTagline('zombies'), /do not stop moving/i, 'Graveyard copy states the rules, not a movement slogan');
   assert.doesNotMatch(modeBrief('zombies'), /do not stop moving/i, 'Graveyard copy states the rules, not a movement slogan');
   assert.match(rulesLine('bomb', 3, 20), /10 minute|20 minute/);
