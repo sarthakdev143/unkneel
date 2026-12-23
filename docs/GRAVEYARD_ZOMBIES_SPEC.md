@@ -328,7 +328,7 @@ Append to `MatchProgress` (send `null` or `[]` as appropriate):
 **Gate M7** — also run M15's build, full suite and existing four-mode browser checks here. Fix regressions before moving to the co-op track. Record the measured hardware status separately.
 
 ```sh
-node --test tests/shared-contract.test.js tests/shared-progression.test.js tests/server-accounts-store.test.js tests/server-accounts-record.test.js tests/server-accounts-service.test.js tests/server-accounts-wire.test.js tests/server-accounts-rules.test.js tests/server-progression.test.js tests/uishell-profile-v3.test.js tests/uishell-rewards.test.js tests/uishell-postmatch-xp.test.js tests/uishell-frame-fit.test.js
+node --test tests/shared-contract.test.js tests/shared-progression.test.js tests/server-accounts-store.test.js tests/server-accounts-record.test.js tests/server-accounts-service.test.js tests/server-accounts-wire.test.js tests/server-accounts-rules.test.js tests/server-progression.test.js tests/uishell-profile-panel.test.js tests/uishell-rewards.test.js tests/uishell-postmatch-xp.test.js tests/uishell-frame-fit.test.js
 ```
 
 ## M8 · Graveyard contracts and integration boundary
