@@ -56,8 +56,9 @@ test('hot message types are rejected in object form (every cmd must pass readCmd
     '{"t":"snapshot","snap":{}}',
   ];
   for (const raw of hostile) assert.equal(decode(raw), null, raw.slice(0, 60));
-  // Even if such an object reached the validator directly, it is refused.
-  assert.notEqual(validateClientMessage({ t: 'input', cmds: [] }), null);
+  // Even if such an object reached the validator directly, it is refused — except an
+  // ack-only input (0 cmds), which queues nothing and only refreshes the baseline (DS274).
+  assert.equal(validateClientMessage({ t: 'input', cmds: [] }), null, 'an ack-only input is valid');
   assert.notEqual(validateClientMessage({ t: 'input', cmds: new Array(9).fill({}) }), null);
 });
 

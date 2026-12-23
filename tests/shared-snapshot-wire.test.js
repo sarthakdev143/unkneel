@@ -434,7 +434,7 @@ test('input carries the snapshot ack: [1, ack, cmd, ...]; old callers send 0; a 
   assert.equal(decode(encodeInput(cmds)).ack, 0, 'no ack given: 0, a full frame');
   assert.equal(decode(encodeInput(cmds)).cmds.length, 2);
   for (const bad of [-1, 1.5, '3', null]) assert.equal(decode(`[${HOT.INPUT},${JSON.stringify(bad)},[7,1,0.5,0,0,900]]`), null, `ack ${bad}`);
-  assert.equal(decode(`[${HOT.INPUT},3]`), null, 'an ack and no cmd');
+  assert.deepEqual(decode(`[${HOT.INPUT},3]`), { t: 'input', cmds: [], ack: 3 }, 'an ack and no cmd is an ack-only message (DS274)');
   const many = Array.from({ length: MAX_CMDS_PER_MESSAGE }, (_, i) => ({ ...cmds[0], seq: i + 1 }));
   assert.equal(decode(encodeInput(many, many.length, 9)).cmds.length, MAX_CMDS_PER_MESSAGE, 'the ack does not count as a cmd');
   assert.equal(decode(encodeInput([...many, cmds[0]], many.length + 1, 9)), null);
