@@ -421,13 +421,17 @@ try {
     await sleep(400);
     const secondWindAt = Date.now();
     windIdle(code, 16000);
-    // Same deadline pattern as the countdown above: the class lands with the server's warning
-    // (~1 s after the wind) but the 180 ms fade-in paints on a rendered frame, which under
-    // software rendering can lag seconds past the class — waiting for the class plus a fixed
-    // 400 ms dwell sampled opacity still under 0.5 (CI run 50498193426: the class wait resolved
-    // well inside the 4.3 s to the FAIL, too soon for even its own 5 s timeout). Poll the painted
-    // condition the check asserts, interval-polled, to a raw deadline clear of the kick at +16 s.
-    const warnDeadline = secondWindAt + 12500;
+    // Confirm in-process that the server said it, then rescue the clock back out (60 s, the warning
+    // stays said) BEFORE waiting on the painted line — the board capture's own pattern, applied to
+    // the wait: the server says each spell once and the client drains the network once per frame,
+    // so a frame spanning the 15 s warn window coalesces warning and kick into one drain (the
+    // warn sets is-on, ROOM_LEFT clears it in the same batch, never painted: CI run 51439040210,
+    // warn null and the pause capture already Home). The rescue leaves a 60 s sim budget for a
+    // frame to drain and paint in; the poll below runs to its +55 s (the move step's deadline).
+    while (Date.now() < secondWindAt + 10000 && rooms.get(code)?.match && !humanOf(code).idleWarned) await sleep(100);
+    const rescueAt = Date.now();
+    if (rooms.get(code)?.match) windIdle(code, 60000, true);
+    const warnDeadline = rescueAt + 55000;
     if (warnDeadline - Date.now() > 0) await B.waitForFunction(() => {
       const el = document.querySelector('.sh-idle.is-on');
       return !!el && el.isConnected && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden' && Number(getComputedStyle(el).opacity) > 0.5;
@@ -437,11 +441,17 @@ try {
       return el ? { opacity: getComputedStyle(el).opacity, panel: window.__unkneel.ctx.shell.getPanel(), text: el.textContent.replace(/\s+/g, ' ').trim() } : null;
     });
     check('the warning fires again for a second idle spell (over the Pause)', await visible(B, '.sh-idle.is-on'), JSON.stringify(again));
+    // Rescue again before the capture (a capture can outlive the budget left), then a fresh spell
+    // for the removal. Guarded: on the failure path above the kick may already have landed.
+    if (rooms.get(code)?.match) windIdle(code, 60000, true);
     await shot(B, 'idle-warning-over-pause');
+    if (rooms.get(code)?.match) windIdle(code, 16000);
     await waitState(B, ['menu'], 30000);
-    await sleep(600);
+    // Read the reason at once: its toast lives 4 s from the drain that showed Home, and a dwell or
+    // capture between that drain and this read spends it (run 51439040210: words empty at +4 s).
     const words = await toasts(B);
     check('the removal lands on Home and says why', (await state(B)) === 'menu' && words.some((t) => /removed for inactivity/i.test(t)), words.join(' | '));
+    await sleep(600);
     check('the warning is gone with the match', !(await visible(B, '.sh-idle.is-on')));
     await shot(B, 'idle-removed');
     await B.context().close();
