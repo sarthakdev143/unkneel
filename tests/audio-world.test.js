@@ -21,9 +21,11 @@ const AUDIO = join(ROOT, 'client', 'public', 'audio');
 const WORLD = [...WORLD_COMBAT_IDS, ...WORLD_AMBIENCE_IDS];
 /** What a browser downloads of the block (Opus in WebM), and both formats as shipped.
  *  Raised 1.8 -> 2.0 MiB (2026-12-19): measured 1,921,980 B after tinnitus grew 1 -> 3 variants
- *  and distant:hydra joined the block. */
-const BUDGET_WEBM = 2.0 * 1024 * 1024;
-const BUDGET_BOTH = 4.6 * 1024 * 1024;
+ *  and distant:hydra joined the block. Raised 2.0 -> 2.2 MiB webm and 4.6 -> 5.2 MiB both
+ *  (2026-12-23, DS295): measured 2,147,484 B webm / 5,128,856 B both after the five ElevenLabs
+ *  emitter takes (+570,868 B both formats) joined emit:ac, emit:generator and emit:fire. */
+const BUDGET_WEBM = 2.2 * 1024 * 1024;
+const BUDGET_BOTH = 5.2 * 1024 * 1024;
 const BEDS = ['amb:wind', 'amb:desert', 'amb:range', 'amb:harbour', 'amb:room'];
 const EMITTERS = ['emit:generator', 'emit:ac', 'emit:fire'];
 const FS_QUOTE = 'You can copy, modify, distribute and perform the sound, even for commercial purposes, all without the need of asking permission to the author.';
@@ -47,18 +49,38 @@ test('world: every id of the block is recorded or cut on purpose, never both, an
   assert.equal(WORLD_RECIPES.length + Object.keys(WORLD_CUT).length, 68); // +distant:hydra (the RPG launcher's far report, the launcher lane)
 });
 
+/** DS295: the emitters' takes, shipped loop pairs per file (variant 0 the original recording,
+ *  then the ElevenLabs alternates measured by DS293), pinned exactly. */
+const EMIT_LOOPS = {
+  'emit:ac': [[0.12, 10.1427], [0.12, 10.147], [0.12, 10.1649]],
+  // DS293 measured the generator alternates' aligned lengths at 12.095/12.133 on its unfiltered
+  // measurement chain; through the recipe's own filters (kept, per DS293's own baseline rule) the
+  // build's align search lands at 12.1105/12.0922: same cuts, same window, seamless either way.
+  'emit:generator': [[0.12, 12.1077], [0.12, 12.1105], [0.12, 12.0922]],
+  'emit:fire': [[0.12, 16.12], [0.12, 12.12]],
+};
+
 test('world: beds loop for 30 s or more between their loop points, emitters loop, one-shots do not', () => {
   for (const id of WORLD) {
     const e = SAMPLE_FILES[id];
     if (!e) continue;
     const loops = BEDS.includes(id) || EMITTERS.includes(id);
-    assert.equal(!!e.loop, loops, `${id}: ${loops ? 'a loop' : 'a one-shot'}`);
+    const pairs = e.loops || (e.loop ? [e.loop] : null);
+    assert.equal(!!pairs, loops, `${id}: ${loops ? 'a loop' : 'a one-shot'}`);
     if (!loops) continue;
-    const [a, b] = e.loop;
-    assert.ok(a >= 0.1, `${id}: a margin before the loop (${a} s)`);
-    if (BEDS.includes(id)) assert.ok(b - a >= 30, `${id}: ${(b - a).toFixed(1)} s loop: no repeat inside 30 s`);
-    else assert.ok(b - a >= 8, `${id}: ${(b - a).toFixed(1)} s loop`);
-    assert.equal(e.files.length, 1);
+    assert.equal(e.files.length, pairs.length, `${id}: one loop pair per file`);
+    if (EMITTERS.includes(id)) {
+      assert.deepEqual(pairs, EMIT_LOOPS[id], `${id}: its takes' shipped loop pairs`);
+      assert.equal(e.files.length, EMIT_LOOPS[id].length, `${id}: the original take plus the accepted alternates`);
+    } else {
+      assert.equal(e.files.length, 1, `${id}: a bed is one file`);
+      assert.ok(!e.loops, `${id}: a bed keeps the single \`loop\` shape`);
+    }
+    for (const [a, b] of pairs) {
+      assert.ok(a >= 0.1, `${id}: a margin before the loop (${a} s)`);
+      if (BEDS.includes(id)) assert.ok(b - a >= 30, `${id}: ${(b - a).toFixed(1)} s loop: no repeat inside 30 s`);
+      else assert.ok(b - a >= 8, `${id}: ${(b - a).toFixed(1)} s loop`);
+    }
   }
 });
 
@@ -112,19 +134,29 @@ test('world: every recording is CC0, its licence quoted from its page, with its 
   assert.ok(section.length > 100, 'LICENSES.md has the block\'s section');
   const keys = new Set(WORLD.filter((id) => SAMPLE_FILES[id]).flatMap((id) => SAMPLE_FILES[id].sources));
   assert.ok(keys.size >= 40);
+  // DS295: five takes are the owner's ElevenLabs generations (commercial account, 2026-12-23), not
+  // freesound pages: their provenance is that account and date, and no page quote exists to carry.
+  const ELEVENLABS = new Set(['elAc2', 'elAc3', 'elGen2', 'elGen3', 'elFire3']);
   for (const key of keys) {
     const s = SOURCES[key];
     assert.ok(s, key);
+    const row = section.split('\n').find((l) => l.startsWith(`| ${key} |`));
+    assert.ok(row, `${key} has a row in the block's section`);
+    if (ELEVENLABS.has(key)) {
+      assert.equal(s.licence, 'ElevenLabs Sound Effects (commercial account), generated 2026-12-23', `${key}: provenance`);
+      assert.match(s.file, /^emit-(ac|generator|fire)-\d\.wav$/, `${key}: an archive filename`);
+      assert.ok(row.includes(s.author) && row.includes(s.licence), `${key}: its row names the account and date`);
+      continue;
+    }
     assert.match(s.licence, /^CC0 1\.0 /, `${key}: CC0`);
     const kenney = s.url.startsWith('https://kenney.nl/');
     assert.equal(s.quote, kenney ? KENNEY_QUOTE : FS_QUOTE, `${key}: the licence as its page words it`);
     assert.match(s.url, kenney ? /^https:\/\/kenney\.nl\/assets\/[a-z-]+$/ : /^https:\/\/freesound\.org\/people\/[^/]+\/sounds\/\d+\/$/, key);
     assert.ok(s.get && (kenney ? s.get.startsWith('kenney:') : s.get.startsWith('https://cdn.freesound.org/previews/')), `${key}: where fetch.mjs downloads it`);
     assert.ok(s.author && s.note, key);
-    const row = section.split('\n').find((l) => l.startsWith(`| ${key} |`));
-    assert.ok(row, `${key} has a row in the block's section`);
     assert.ok(row.includes(s.url) && row.includes(s.author) && row.includes(s.quote), `${key}: page, author and the quoted licence`);
   }
+  for (const key of ELEVENLABS) assert.ok(keys.has(key), `${key}: its take ships in the block`);
   for (const id of WORLD) {
     if (SAMPLE_FILES[id]) assert.ok(section.includes(`\`${id}\``), `${id} is listed with its files`);
   }

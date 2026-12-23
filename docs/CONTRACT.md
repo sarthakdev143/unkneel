@@ -8216,15 +8216,19 @@ getSoundIds() -> string[]
   up at the next state.
   None of their synthesised sounds is heard
   in a match. A recorded loop (a bed, the room tone, an emitter) names its loop points in the table
-  (`loop`, seconds): its file holds a margin of the loop's own sound either side, so the codecs' padding
-  never reaches the seam; `loops.js` loops between them and starts each visit somewhere inside. An emitter's visit ends after two or three loops: the strip fades and restarts at a new place inside, so its one take never cycles identically under a player who stays by it (CRITIQUE 14.9); a bed instead breathes under its gust curve and never restarts. Without a document (Node) everything stays synthesised. The debug command
+  (`loop`, seconds; a multi-take loop instead names `loops`, one pair per file aligned with `files`
+  — today only the prop emitters, whose shipped recording is followed by ElevenLabs alternates
+  generated 2026-12-23 on the owner's commercial plan and credited in `LICENSES.md`): its file
+  holds a margin of the loop's own sound either side, so the codecs' padding
+  never reaches the seam; `loops.js` loops between the sounding take's own pair (its index in
+  `rec.buffers`) and starts each visit somewhere inside. An emitter's visit ends after two or three loops: the strip fades and restarts, advancing to the next take at a new place inside its pair, so no take cycles identically under a player who stays by it (CRITIQUE 14.9); a bed instead breathes under its gust curve and never restarts. Without a document (Node) everything stays synthesised. The debug command
   `audio.voices` names the sound on each sounding strip (`id`); `audio.trace on` starts a list of every
   voice started (id, buffer, the page time it is heard, gain, rate, bus) and `audio.trace off` hands it back
   (a preview clip's sound track: tools/progression-check.mjs --preview). The files are public
   assets: nothing in index.html names or preloads them (tests/audio-samples: at most 512 KB in one
   format, 1.2 MB in both; the world block its own, tests/audio-world: at most 1.8 MB of Opus, a map's
   place at most 700 KB; the foley its own, tests/audio-foley: at most 560 KB of Opus, 1.2 MB in both).
-  The whole `audio/` folder in both formats is budgeted in `tests/build-size` (9,127,767 B measured 2026-12-21, plus 10%).
+  The whole `audio/` folder in both formats is budgeted in `tests/build-size` (9,698,635 B measured 2026-12-23 after the five emitter alternates, plus 10%).
 - **Two formats, kept by decision** (CRITIQUE 4.4, 2026-12-21): every recorded clip ships both `.webm` (Opus) and `.mp3`. The choice is deterministic: `pickFormat` asks `canPlayType('audio/webm; codecs="opus"')` and fetches WebM when the answer is `probably` or `maybe`, else MP3, so a browser that does not decode Opus-in-WebM (Safari included) still has every cue; where the browser plays WebM, an id whose WebM copy cannot be fetched or decoded falls back to the MP3 before it fails, and a failure is retried (`MAX_ATTEMPTS`). The choice is reported in `audio.stats().format` (`samples.stats().format`: the format fetched first). `tests/audio-manifest` pins the manifest against the folder and every pair symmetric (a lone copy is a 404 for the other browser), so dropping a format stays a measured, later decision, not drift; `tests/audio-samples` pins the pick, the fallback and the recorded format.
 - **Recorded-only foley** (rec-foley, 2026-11-30: `tools/sfx/foley.mjs`, tests/audio-foley). The 60
   weapon handling and movement ids (`dry:*`, `mag_out:*` / `mag_in:*` of the rifle, SMG and bolt gun,

@@ -25,7 +25,8 @@ import { CATEGORY, FALL_STEPS, FALL_STEP_DB } from './mix.js';
  * @property {boolean} deferred   a recorded sound is on its way (samples.js): only the first variant of its recipe is rendered meanwhile
  * @property {boolean} sampled    its variants are recorded files, installed by samples.js
  * @property {boolean} silent     its recording or nothing (no recipe was handed in, or a recorded-only id): silent until its files are installed
- * @property {number[]|null} loop  loop points (seconds) of an installed looping file, else null: the whole buffer loops
+ * @property {number[]|null} loop  loop points (seconds) of an installed looping file's first variant, else null: the whole buffer loops
+ * @property {Array<number[]|null>|null} loops  per-variant loop points of a multi-take loop (aligned with `buffers`), else null (DS295)
  * @property {number} foot       the parity the next pickVariant takes (a footstep's foot: a recorded walk's variants alternate feet), -1 for none
  */
 
@@ -97,6 +98,7 @@ export function createBank(opts = {}) {
     sampled: false,
     silent: silentIds.has(e.id) || typeof e.render !== 'function',
     loop: null,
+    loops: null,
     foot: -1,
   }));
   /** @type {Map<string, SoundRecord>} */
@@ -278,14 +280,19 @@ export function createBank(opts = {}) {
      * A recorded sound takes over an id (samples.js): its decoded files become the variants, in
      * place of whatever the recipe rendered. Callers waiting for the id are told.
      * @param {string} id @param {AudioBuffer[]} buffers
-     * @param {{loop?: number[]}} [meta] `loop`: a looping file's loop points in seconds (loops.js)
+     * @param {{loop?: number[], loops?: Array<number[]>}} [meta] `loop`: a looping file's loop points
+     *   in seconds (loops.js); `loops`: one such pair per variant of a multi-take loop (DS295)
      */
     install(id, buffers, meta) {
       const rec = byId.get(id);
       if (!rec || !buffers || buffers.length === 0 || disposed) return false;
       rec.sampled = true;
       rec.silent = false;
-      rec.loop = meta && Array.isArray(meta.loop) && meta.loop.length === 2 ? [meta.loop[0], meta.loop[1]] : null;
+      const pairs = meta && Array.isArray(meta.loops) && meta.loops.length > 0
+        ? meta.loops.map((p) => (Array.isArray(p) && p.length === 2 ? [p[0], p[1]] : null))
+        : meta && Array.isArray(meta.loop) && meta.loop.length === 2 ? [[meta.loop[0], meta.loop[1]]] : null;
+      rec.loops = pairs && pairs.length > 1 ? pairs : null;
+      rec.loop = pairs && pairs[0] ? pairs[0] : null;
       rec.deferred = false;
       rec.variants = buffers.length;
       rec.buffers = buffers.slice();

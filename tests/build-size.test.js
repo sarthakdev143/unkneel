@@ -125,9 +125,12 @@ const SHEET_WORKER_GZIP = 5190;
  * 9,127,767 bytes in 1,174 files (.webm 3,848,027 + .mp3 5,279,740). The per-block audio budgets
  * (audio-samples, audio-world, audio-foley) leave the folder total and its MP3 copies unbudgeted.
  * Each cap is the measured bytes plus 10%, as for the JS and CSS budgets above.
+ * Re-baselined (2026-12-23, DS295): five ElevenLabs emitter takes joined the audio folder
+ * (+570,868 B in both formats, 10 files, no other byte changed), so audio/ is 9,698,635 bytes
+ * (.webm 4,073,531 + .mp3 5,625,104 by tools/sfx/manifest.mjs) and dist/ grows by the same delta.
  */
-const DIST_TOTAL_BYTES = 51702131;
-const AUDIO_TOTAL_BYTES = 9127767;
+const DIST_TOTAL_BYTES = 52272999;
+const AUDIO_TOTAL_BYTES = 9698635;
 /**
  * Portal bundle gate (docs/PORTALS.md, CrazyGames requirements, read 2026-12-18): "Keep the complete
  * build at or below 250 MB, at or below 1,500 files, and initial download at or below 50 MB".
