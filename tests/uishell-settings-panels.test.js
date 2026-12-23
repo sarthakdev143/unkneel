@@ -1155,3 +1155,32 @@ test('polish 4 controls: a mouse button bound takes the rest of its press with i
     panel.dispose();
   }
 });
+
+test('gentle window: a pointer press that focuses a row low in the list does not scroll it between down and up; the reveal lands after the press', opts, async () => {
+  const { createWindow, LINE } = await import('../client/src/ui/shell/gentle.js');
+  const w = createWindow();
+  dom.doc.body.append(w.el);
+  const line = dom.doc.createElement('button');
+  line.setAttribute(LINE, '');
+  w.list.append(line);
+  // A window of 200 over 1000 of rows; the line stands at 800..840, so keeping it in view (with its
+  // 40 px pad) wants scrollTop 680.
+  w.win.clientHeight = 200;
+  w.win.scrollHeight = 1000;
+  line.offsetTop = 800;
+  line.offsetHeight = 40;
+  try {
+    line.focus();
+    assert.equal(w.win.scrollTop, 680, 'a focus with no press reveals at once');
+    w.win.scrollTop = 0;
+    line.blur();
+    line.dispatchEvent(evt('pointerdown', { button: 0 }));
+    line.focus();
+    assert.equal(w.win.scrollTop, 0, 'the press that took the focus has not moved the row under the pointer');
+    win.fire('pointerup', { button: 0 });
+    await sleep(10);
+    assert.equal(w.win.scrollTop, 680, 'once the press is over, the focused row is kept in view');
+  } finally {
+    w.dispose();
+  }
+});
