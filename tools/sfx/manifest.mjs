@@ -11,6 +11,7 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { flag } from '../lib/argv.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const AUDIO = join(ROOT, 'client', 'public', 'audio');
@@ -42,7 +43,7 @@ export function scanAudio(dir = AUDIO) {
 
 function main() {
   const args = process.argv.slice(2);
-  const dir = args.find((a) => a.startsWith('--dir='))?.slice(6);
+  const dir = flag(args, 'dir', null);
   const manifest = scanAudio(dir ? resolve(dir) : AUDIO);
   if (args.includes('--json')) {
     console.log(JSON.stringify(manifest, null, 1));
