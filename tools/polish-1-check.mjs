@@ -436,11 +436,17 @@ try {
       const el = document.querySelector('.sh-idle.is-on');
       return !!el && el.isConnected && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden' && Number(getComputedStyle(el).opacity) > 0.5;
     }, null, { timeout: warnDeadline - Date.now(), polling: 100 }).catch(() => {});
+    // Judge from this ONE snapshot (the first spell's pattern at the `warn` read above): a second
+    // evaluate can straddle the rescued budget's expiry — the frame between drains ROOM_LEFT,
+    // idle.clear() drops .is-on, and visible() reads false on a widget the snapshot just proved
+    // up (CI run 51449128137: opacity 1, pause, "in 9 s", yet the check failed).
     const again = await B.evaluate(() => {
       const el = document.querySelector('.sh-idle.is-on');
-      return el ? { opacity: getComputedStyle(el).opacity, panel: window.__unkneel.ctx.shell.getPanel(), text: el.textContent.replace(/\s+/g, ' ').trim() } : null;
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      return { connected: el.isConnected, opacity: Number(cs.opacity), visibility: cs.visibility, panel: window.__unkneel.ctx.shell.getPanel(), text: el.textContent.replace(/\s+/g, ' ').trim() };
     });
-    check('the warning fires again for a second idle spell (over the Pause)', await visible(B, '.sh-idle.is-on'), JSON.stringify(again));
+    check('the warning fires again for a second idle spell (over the Pause)', !!again && again.connected && again.opacity > 0.5 && again.visibility !== 'hidden' && again.panel === 'pause' && /removed for inactivity in \d+ s/i.test(again.text) && /move to stay/i.test(again.text), JSON.stringify(again));
     // Rescue again before the capture (a capture can outlive the budget left), then a fresh spell
     // for the removal. Guarded: on the failure path above the kick may already have landed.
     if (rooms.get(code)?.match) windIdle(code, 60000, true);
