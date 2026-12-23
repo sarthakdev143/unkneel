@@ -3603,7 +3603,8 @@ class Match {
   getInfo() -> MatchInfo    // includes mapHash = mapDef.hash, serverTime = room.now() (the RoomManager clock: serverNow() unless a test injected one) and ammoDrops (a copy of the live ammo boxes as id, x, y, z; an empty list in Demolition)
   emit(ev: GameEvent)       // stamp ev.tick = this.tick, append to this snapshot interval's event list, forward to bot brains
   random() -> number        // mulberry32(seed)
-  dispose()
+  finish()                  // the POST tick: release the brains and bodies and stop stepping; the ground (ammo boxes), the history and the result are kept for the end screen (6.4a, 6.8)
+  dispose()                 // full teardown: finish(), plus the prop HP and the containers the end screen reads
   // also used by other server files
   matchId; settings; sweeps; result; ended; history;        // History of 6.1
   api;                      // the BotMatchApi object handed to the bots module (6.6)

@@ -439,7 +439,7 @@ export class Room {
     this.log(`match #${match.matchId} stopped: nobody is playing it`);
     if (this.settings.isPublic) {
       match.phase = PHASE.POST;
-      match.dispose();
+      match.finish();
     } else {
       this._toLobby();
     }
@@ -899,10 +899,12 @@ export class Room {
       record.summaryAt = now;
     }
     if (this.settings.isPublic) {
-      // Kept for its result and its phase only: the brains, bodies and the rest go now.
-      match.dispose();
+      // Kept for its result, its phase and its ground: the brains and bodies go now (Match.finish).
+      match.finish();
       this.lastActivityAt = now;
     } else {
+      // finish() first: the match stays readable for the summary a private room keeps (6.4a, 6.8).
+      match.finish();
       this._toLobby();
     }
     this.broadcastState();
