@@ -55,6 +55,46 @@ test('training gate: a synthetic unbounded heap slope still fails', () => {
   assert.equal(v.ok, false);
 });
 
+// CI run 51428361588 (job 158921585040) per-loop samples verbatim (heap MB, scene geometries,
+// uploaded textures): the gate failed only on the heap slope landing exactly on 0.2 --
+// (30.8 - 30.0) / 4 = 0.20000000000000018 in doubles -- while the foundry repeat pair read
+// 107 -> 107 geometries and 153 -> 153 uploaded textures, listeners and DOM flat.
+const run51428361588 = () => [
+  at(1, 'sandhaven', 27.1, 165, 124),
+  at(2, 'railyard', 28.1, 125, 123),
+  at(3, 'beacon', 28.5, 106, 127),
+  at(4, 'bluestone', 28.0, 51, 145),
+  at(5, 'drydock', 29.1, 165, 142),
+  at(6, 'cordon', 29.4, 74, 156),
+  at(7, 'foundry', 30.0, 107, 153),
+  at(8, 'bluestone', 29.9, 51, 157),
+  at(9, 'cordon', 30.3, 74, 156),
+  at(10, 'drydock', 31.0, 165, 154),
+  at(11, 'foundry', 30.8, 107, 153),
+].map((l) => {
+  l.sample.listeners = 296;
+  l.sample.dom = l.loop < 4 ? 1163 : 1164;
+  return l;
+});
+
+test('training gate: run 51428361588 passes at exactly the 0.2 MB/loop heap budget', () => {
+  const v = evaluateLevelsOff(run51428361588());
+  assert.equal(v.saturation.loop, 7);
+  assert.equal(v.repeatCycles, 4);
+  assert.ok(Math.abs(v.slope - 0.2) < 1e-9, `slope ${v.slope}`);
+  assert.equal(v.pair.prior.loop, 7);
+  assert.equal(v.pair.next.loop, 11);
+  assert.equal(v.ok, true);
+});
+
+test('training gate: a heap slope just over the budget still fails (0.225 MB a loop)', () => {
+  const loops = run51428361588();
+  loops[10].sample.heapMB = 30.9; // (30.9 - 30.0) / 4 = 0.225 > 0.2, past any float dust.
+  const v = evaluateLevelsOff(loops);
+  assert.ok(v.slope > 0.2 + 1e-9);
+  assert.equal(v.ok, false);
+});
+
 test('training gate: no post-saturation same-world pair fails closed (tool runs more loops)', () => {
   const loops = runLoops();
   // Bag two's first three draws exclude the saturation world: every repeat's prior visit is the

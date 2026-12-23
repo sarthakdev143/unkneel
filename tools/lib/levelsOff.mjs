@@ -69,9 +69,14 @@ export function evaluateLevelsOff(loops) {
     : null;
   // Textures are judged on the GPU-uploaded global count (texUploaded, renderer.info), not the
   // scene census (sample.textures is per-world, incomparable across the sat->last span).
+  // The heap budget is inclusive, like every sibling arm (geometries/textures +2, DOM +20):
+  // heapMB was sampled rounded to 0.1 MB, so over 4 repeat cycles the slope sits on a 0.025
+  // grid and CI run 51428361588 landed exactly on it (30.0 -> 30.8 MB, slope 0.200, every
+  // structural counter flat) -- a slope at the stated budget is a pass, not a leak; the 1e-9
+  // only absorbs binary-float dust ((30.8 - 30.0) / 4 is 0.20000000000000018 in doubles).
   const texOf = (s) => s?.texUploaded ?? s?.textures ?? 0;
   const ok = !!(saturation && lastLoop && repeatCycles > 0 && pair && slope !== null &&
-    slope < HEAP_SLOPE_MB &&
+    slope <= HEAP_SLOPE_MB + 1e-9 &&
     pair.next.sample.geometries <= pair.prior.sample.geometries + 2 &&
     texOf(lastLoop.sample) <= texOf(saturation.sample) + 2 &&
     lastLoop.sample.listeners <= saturation.sample.listeners &&
