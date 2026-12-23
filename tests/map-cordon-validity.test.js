@@ -57,7 +57,9 @@ test('the shop windows are registered openings, clipped and framed (CRITIQUE 3.3
   // The corner shop's three panes are void+clip cuts, not wall openings: shapes.js never sees
   // them, so without an explicit registration worldTrim draws no bars round them and they read
   // as open holes a body cannot fit. The registration is what the bars loop keys off.
-  const panes = def.openings.filter((o) => o.kind === 'window' && o.clip);
+  // DS325: the two laundromat shopfronts are also clipped windows, so the pane pin keys off
+  // position (the three DS237 panes at z = -22.85 / -12.15), not kind+clip alone.
+  const panes = def.openings.filter((o) => o.kind === 'window' && o.clip && (Math.abs(o.z + 22.85) < 0.01 || Math.abs(o.z + 12.15) < 0.01));
   assert.equal(panes.length, 3, `shop panes registered (${panes.length})`);
   for (const o of panes) {
     assert.ok(o.frame, `pane at (${o.x},${o.z}) carries a frame surface`);
@@ -66,6 +68,25 @@ test('the shop windows are registered openings, clipped and framed (CRITIQUE 3.3
   const at = (x, z) => panes.some((o) => Math.abs(o.x - x) < 0.01 && Math.abs(o.z - z) < 0.01);
   assert.ok(at(-6, -22.85), 'alley-side pane registered');
   assert.ok(at(-4.5, -12.15) && at(4.5, -12.15), 'street-side panes registered');
+});
+
+test('the facade door fronts are registered openings (CRITIQUE 3.24 residual)', () => {
+  // The facade() fronts are carve voids behind non-colliding kit props; shapes.js never sees
+  // them, so without registration the openings census undercounts Cordon's real doors (the
+  // §3.24/DS313 blindness). Tag is the exception: it overlays the corner shop's DS237 pane.
+  const doors = def.openings.filter((o) => o.kind === 'door');
+  assert.equal(doors.length, 3, `door fronts registered (${doors.length}): glass door + two mirrored kit_door`);
+  for (const o of doors) {
+    assert.ok(o.frame, `door at (${o.x},${o.z}) carries a frame surface`);
+    assert.ok(o.width >= 1.0 && o.height >= 2.0, `door at (${o.x},${o.z}) admits a body (${o.width} x ${o.height})`);
+    assert.equal(o.clip, false, `door at (${o.x},${o.z}) is passable, not clipped`);
+  }
+  const at = (x, z) => doors.some((o) => Math.abs(o.x - x) < 0.01 && Math.abs(o.z - z) < 0.01);
+  assert.ok(at(0, -12.15), 'corner-shop glass door registered');
+  assert.ok(at(-21.4, -22.85) && at(21.4, -22.85), 'stair-hall kit_door fronts registered (mirrored pair)');
+  const shopfronts = def.openings.filter((o) => o.kind === 'window' && o.clip && Math.abs(o.z - 6.15) < 0.01);
+  assert.equal(shopfronts.length, 2, `laundromat shopfronts registered (${shopfronts.length})`);
+  for (const o of shopfronts) assert.ok(o.width > 0 && o.height > 0, `shopfront at (${o.x},${o.z}) has size`);
 });
 
 test('the map is 92 x 72 m and the file is final and deterministic', () => {

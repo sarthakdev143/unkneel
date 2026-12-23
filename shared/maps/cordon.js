@@ -289,7 +289,7 @@ function spans(a0, a1, holes) {
   return out;
 }
 
-/** What a facade front is: [kit prop, width, height, sill]. tag: a narrow tagged shutter over the plinth. */
+/** What a facade front is: [kit prop, width, height, sill]. tag: a narrow tagged shutter over the plinth; it stays unregistered as an opening (see facade()). */
 const FRONTS = Object.freeze({
   door: ['kit_door', 1.12, 2.26, 0],
   glass: ['kit_door_glass', 1.48, 2.81, 0],
@@ -373,6 +373,16 @@ function facade(b, { axis, face, dir, a0, a1, top, holes = [], windows = [], fro
     const [type, w, h, sill] = FRONTS[kind];
     at(type, a, sill);
     if (kind !== 'tag') reveal(a, sill, w, h, kind === 'glass' ? 0.26 : 0.24);
+    // Register the real carve behind the front as an opening (DS237 pattern: explicit registration,
+    // census does not guess facade props). A door front is a door; a shopfront is clipped (DS237
+    // pattern, clip: true). Centre on the hole (face - dir * 0.15), not the prop seated on the face.
+    // The tag front overlays the corner shop's already-registered clipped pane at (-6, -22.85):
+    // registering it too would double-count that pane, so it stays unregistered by design.
+    if (kind === 'door' || kind === 'glass' || kind === 'shop') {
+      const c = face - dir * 0.15;
+      const at3 = axis === 'z' ? [a, sill + h / 2, c] : [c, sill + h / 2, a];
+      b.opening({ at: at3, axis, width: w, sill, head: sill + h, thickness: 0.3, surface: CONC, kind: kind === 'shop' ? 'window' : 'door', clip: kind === 'shop' });
+    }
   }
   // Downpipes: three metres of pipe at a time from the ground, the hopper under the coping.
   for (const a of pipes) {
