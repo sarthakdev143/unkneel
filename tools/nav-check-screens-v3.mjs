@@ -367,13 +367,24 @@ if (isMain) {
           const tick = () => {
             if (window.__navHoldStop) return;
             try {
+              // The hold is asserted EVERY tick from arming, alive included — not only on
+              // dead ticks. scoreboard.js flips .hud-board.is-on in its next HUD update
+              // (held is just a flag on INPUT_ACTION), so asserting on the first dead tick
+              // and reading the tuple in that same tick records the PRE-hold tuple; the
+              // settled tuple can then only appear a frame later (app.js re-registers its
+              // rAF before runFrame, so this tick reads that frame's post-update DOM — but
+              // the emit this tick lands in the NEXT frame's update). At 1.3-3.6 s a frame
+              // that next painted frame lands past respawnAt (CI 51449128137: settled tuple
+              // at deadLeft=-134 ms), and no retry can fix a one-frame lag. Asserting from
+              // arming means the death frame itself already runs with held=true, so its
+              // painted frame is settled while stillDead. (CSS adds no lag of its own:
+              // .hud-board.is-on's transition omits visibility, and is-board/killcam hide
+              // the death card with !important and no visibility transition.)
+              window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: true });
               const g = window.__unkneel.ctx.game;
               const info = g.getDeathInfo?.();
               const isOn = document.querySelector('.hud-death')?.classList.contains('is-on') === true;
               if (info || isOn) {
-                // Backstop re-assert of the hold each dead painted frame (the driver's
-                // board(true) after the death wait is the first assert).
-                window.__unkneel.ctx.events.emit('input:action', { action: 'scoreboard', down: true });
                 const now = g.getServerTime();
                 if (R.length < 900) {
                   R.push({
@@ -381,6 +392,7 @@ if (isMain) {
                     tuple: ['.hud-board', '.hud-death', '.hud-death__loadout'].map((s) => getComputedStyle(document.querySelector(s)).visibility).join(','),
                     stillDead: isOn && !!info && info.respawnAt > now,
                     deadLeft: info ? info.respawnAt - now : null,
+                    at: info ? info.respawnAt : null,
                   });
                 }
               }
@@ -439,11 +451,13 @@ if (isMain) {
             // shows the settled tuple while stillDead — the deadLeft budget below stays the
             // window definition, and the flush slack after it only waits for the recorder to
             // deliver frames already judged in-page; it cannot widen the window.
-            const deadLeft = await pm.evaluate(() => {
+            const start = await pm.evaluate(() => {
               const g = window.__unkneel.ctx.game;
               const info = g.getDeathInfo?.();
-              return info ? info.respawnAt - g.getServerTime() : null;
+              return { from: (window.__navHoldFrames || []).length, deadLeft: info ? info.respawnAt - g.getServerTime() : null };
             }).catch(() => null);
+            const from = start?.from ?? 0;
+            const deadLeft = start?.deadLeft ?? null;
             const budget = Number.isFinite(deadLeft) && deadLeft > 0 ? Math.min(waitMs(8000), deadLeft) : 1;
             const flushDeadline = Date.now() + budget + waitMs(8000);
             let held = { tuple: '(no sample)', stillDead: false };
@@ -459,8 +473,16 @@ if (isMain) {
               if (Date.now() >= flushDeadline) break;
               // A recorded frame past respawn is the last dead frame there will be (after the
               // spawn, death info is gone and the recorder pushes nothing): no hit is coming.
-              const tail = await pm.evaluate(() => (window.__navHoldFrames || []).at(-1) || null).catch(() => null);
-              if (tail?.deadLeft !== null && tail?.deadLeft <= 0) {
+              // Only a frame pushed AFTER this judge started counts: R is never cleared, so an
+              // earlier attempt's tail (deadLeft <= 0) would otherwise end a fresh attempt
+              // before its first frame lands. The hit search above stays whole-log (a hit frame
+              // from any attempt is the same evidence); the tail is scoped by index instead.
+              const tailInfo = await pm.evaluate(() => {
+                const R = window.__navHoldFrames || [];
+                return { idx: R.length - 1, frame: R.at(-1) || null };
+              }).catch(() => null);
+              const tail = tailInfo?.frame || null;
+              if (tail && tailInfo.idx >= from && tail.deadLeft !== null && tail.deadLeft <= 0) {
                 // Final find: a hit frame may have been pushed between the poll and the tail read.
                 const last = await pm.evaluate(() => {
                   const R = window.__navHoldFrames || [];
@@ -491,24 +513,57 @@ if (isMain) {
           await sleep(300);
           // The killcam plays over the death (the card steps aside with the rest of the HUD while
           // it runs), so the button is not there to click: [L] is the way in, as the card's own
-          // prompt says, and opening the board holds the respawn. Pressed only inside a window
-          // judged usable in-page (card on, respawn still ahead): if this death's window already
-          // expired above, the next death gets the press instead of a respawned player.
+          // prompt says, and opening the board holds the respawn. The press is made in-page, in
+          // the rAF tick that first sees the death usable (respawn still ahead, judged in that
+          // same tick) — not by an evaluate -> CDP press -> sleep -> read chain from the driver:
+          // on software GL each of those round-trips queues behind a 1.3-3.6 s frame, so the
+          // keydown landed after the respawn (CI 51449128137: panel read empty, focus back on
+          // Home's PLAY — a press in the spawn-swap tail opens the board only until
+          // syncSwapBoard closes it on the damage that shuts the swap, shell/index.js; a press
+          // after that opens nothing, hud/index.js loadout gate). The dispatched keydown/keyup
+          // pair runs the real input.js -> HUD -> shell path (window listeners, as a real
+          // press's), once per death (respawnAt), and the keyup keeps KeyL from staying latched
+          // in heldCodes. Armed while ALIVE below, so its first dead tick is the death frame
+          // itself, ~a frame span of respawn still ahead — the hold then reaches the server
+          // well before respawnAt and the panel persists for the read.
+          await pm.evaluate(() => {
+            window.__navLStop = false;
+            window.__navLWant = false;
+            window.__navLPresses = [];
+            const tick = () => {
+              if (window.__navLStop) return;
+              try {
+                if (window.__navLWant) {
+                  const g = window.__unkneel.ctx.game;
+                  const info = g.getDeathInfo?.();
+                  const panel = window.__unkneel.ctx.shell.getPanel();
+                  if (info && info.respawnAt > g.getServerTime() && panel !== 'loadout' && panel !== 'buy' && !window.__navLPresses.includes(info.respawnAt)) {
+                    window.__navLPresses.push(info.respawnAt);
+                    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', code: 'KeyL', bubbles: true, cancelable: true }));
+                    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'l', code: 'KeyL', bubbles: true, cancelable: true }));
+                  }
+                }
+              } catch {
+                // a transient read must not kill the presser chain
+              }
+              if (!window.__navLStop) requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+          }).catch(() => {});
           let over = ['', ''];
           for (let attempt = 0; attempt < 3; attempt++) {
-            const usable = await pm
-              .evaluate(() => {
-                const g = window.__unkneel.ctx.game;
-                const info = g.getDeathInfo?.();
-                return !!info && info.respawnAt > g.getServerTime() && !!document.querySelector('.hud-death.is-on');
-              })
-              .catch(() => false);
-            if (!usable && !(await nextDeath())) break;
-            await pm.keyboard.press('KeyL');
-            await sleep(500);
-            over = await pm.evaluate(() => [window.__unkneel.ctx.shell.getPanel(), document.querySelector('.sh-loadout')?.dataset.ground]);
-            if (over[0] === 'loadout' && over[1] === 'match') break;
+            if (!(await aliveAt())) break;
+            await pm.evaluate(() => (window.__navLWant = true)).catch(() => {});
+            const opened = await pm
+              .waitForFunction(() => window.__unkneel?.ctx?.shell?.getPanel?.() === 'loadout', null, { timeout: waitMs(150000) })
+              .then(() => true, () => false);
+            over = await pm.evaluate(() => [window.__unkneel.ctx.shell.getPanel(), document.querySelector('.sh-loadout')?.dataset.ground]).catch(() => over);
+            if (opened && over[0] === 'loadout' && over[1] === 'match') break;
           }
+          await pm.evaluate(() => {
+            window.__navLWant = false;
+            window.__navLStop = true;
+          }).catch(() => {});
           check('Death card: [L] Change loadout opens the loadout over the match', over[0] === 'loadout' && over[1] === 'match', over.join(' / '));
           const primary = await pm.evaluate(() => window.__unkneel.ctx.game.getLoadout()?.primary);
           check('Death card: the loadout opens on the primary in use', (await md.active()) === primary, `${await md.active()} / ${primary}`);
