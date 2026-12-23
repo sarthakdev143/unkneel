@@ -690,6 +690,8 @@
  * @property {'recruit'|'regular'|'veteran'} botDifficulty
  * @property {boolean} isPublic      a public match: Quick Play seats players in its running match, and after a match each
  *                                   player moves on alone (no lobby, no BACK TO ROOM; CONTRACT 4.2)
+ * @property {string} voiceLink      a host-pasted external voice link (a Meet/Discord/Jitsi URL the host made
+ *                                   themselves): '' = none, https only, private rooms only (CONTRACT 4.2)
  */
 /**
  * @typedef {Object} LobbyPlayer

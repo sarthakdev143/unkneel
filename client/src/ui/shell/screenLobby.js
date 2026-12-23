@@ -291,6 +291,42 @@ export function createLobbyScreen(ctx, shell) {
     voiceScopeBtn,
     micBtn,
   ]);
+  // The host-pasted external voice link (CONTRACT 4.2): private rooms only, never on a framed
+  // portal page. The host edits it in place; everyone else gets a new-tab join and a copy. No
+  // link set means no row at all for a guest, so an empty link changes nothing.
+  const voiceLinkField = textField({
+    cls: 'sh-lobby__voicelinkfield',
+    maxLength: 512,
+    placeholder: 'Voice link (optional)',
+    label: 'Voice link (optional)',
+    onEnter: (value) => submitVoiceLink(value),
+    onCommit: (value) => submitVoiceLink(value),
+  });
+  const voiceJoin = h('a.sh-lobby__voicebtn.sh-lobby__voicejoin', { target: '_blank', rel: 'noopener noreferrer', tabindex: 0, text: 'Join voice call' });
+  const voiceCopyLabel = h('span', { text: 'Copy voice link' });
+  const voiceCopy = h('button.sh-lobby__voicebtn.sh-lobby__voicecopy', { type: 'button', data: { sound: 'confirm' }, onclick: () => copyVoiceLink() }, [voiceCopyLabel]);
+  takeFocusOnHover(voiceCopy);
+  const voiceLinkRow = h('div.sh-lobby__voicelink', null, [voiceLinkField, voiceJoin, voiceCopy]);
+  let voiceCopiedTimer = null;
+  /** The host's pasted link goes out as a settings patch (Enter in the field, or leaving it). */
+  function submitVoiceLink(value) {
+    const link = typeof value === 'string' ? value.trim() : '';
+    const current = ctx.game?.getRoom?.()?.settings?.voiceLink || '';
+    if (link === shownValue('voiceLink', current)) return;
+    patch({ voiceLink: link });
+  }
+  function copyVoiceLink() {
+    const link = ctx.game?.getRoom?.()?.settings?.voiceLink || '';
+    if (!link) return;
+    const done = () => {
+      setText(voiceCopyLabel, 'Link copied');
+      clearTimeout(voiceCopiedTimer);
+      voiceCopiedTimer = setTimeout(() => setText(voiceCopyLabel, 'Copy voice link'), 1800);
+    };
+    const manual = () => shell.toast(`Voice link: ${link}`, 'info', 12000);
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(link).then(done, manual);
+    else manual();
+  }
   /** The last voice state (EV.VOICE_STATE, the one the HUD's mic dot reads), kept for repaints. */
   let voiceState = null;
   function paintVoice(v) {
@@ -310,6 +346,20 @@ export function createLobbyScreen(ctx, shell) {
     setText(micBtn, !want ? 'Mic: OFF' : blocked ? 'Mic: Unavailable' : st?.tooMany ? 'Too many speakers' : !micOn ? 'Mic: OFF' : live ? 'Mic: ON' : 'Mic: PTT');
     setClass(micBtn, 'is-on', micOn);
     micBtn.title = blocked ? st.error : '';
+    // The external voice link row: the host's field, or a guest's join + copy. Private rooms
+    // only (the same predicate as the scope button above), and hidden entirely on a framed
+    // portal page, where voice is off and no link leaves the platform.
+    const link = typeof ctx.game?.getRoom?.()?.settings?.voiceLink === 'string' ? ctx.game.getRoom().settings.voiceLink : '';
+    const framed = ctx.portal?.framed === true;
+    const isHostRoom = ctx.game?.isHost?.() === true;
+    const showField = isPrivate && !framed && isHostRoom;
+    voiceLinkField.hidden = !showField;
+    if (showField && document.activeElement !== voiceLinkField) voiceLinkField.value = shownValue('voiceLink', link);
+    const showJoin = isPrivate && !framed && !isHostRoom && link.startsWith('https://');
+    voiceJoin.hidden = !showJoin;
+    if (showJoin && voiceJoin.href !== link) voiceJoin.href = link;
+    voiceCopy.hidden = !showJoin;
+    voiceLinkRow.hidden = !showField && !showJoin;
   }
 
   // ------------------------------------------------------------- the menu ---
@@ -444,7 +494,7 @@ export function createLobbyScreen(ctx, shell) {
     setClass(rows.botDifficulty.el, 'is-hidden', zombies);
   }
 
-  const column = h('section.sh-lobby__col.sh-block', { style: '--sh-i: 0', 'aria-label': 'Room', data: { nav: 'v' } }, [head, modeBlock, roomRow, voiceRow, menu, setup]);
+  const column = h('section.sh-lobby__col.sh-block', { style: '--sh-i: 0', 'aria-label': 'Room', data: { nav: 'v' } }, [head, modeBlock, roomRow, voiceRow, voiceLinkRow, menu, setup]);
 
   function paintKit() {
     const l = sanitizeLoadout(ctx.game?.getLoadout?.() || ctx.settings.get('loadout'));
@@ -670,6 +720,8 @@ export function createLobbyScreen(ctx, shell) {
     hide() {
       living.setActive(false);
       clearTimeout(copiedTimer);
+      clearTimeout(voiceCopiedTimer);
+      setText(voiceCopyLabel, 'Copy voice link');
       setText(copyLabel, 'Copy invite link');
     setText(specLabel, 'Copy spectator link');
     },

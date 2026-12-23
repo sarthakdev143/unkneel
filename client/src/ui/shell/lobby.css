@@ -247,6 +247,29 @@
   border-color: #6bc98f;
   background: rgba(107, 201, 143, 0.16);
 }
+/* The host-pasted external voice link row (CONTRACT 4.2): the host's field, or a guest's
+   join + copy. Hidden as a whole when there is nothing to show. */
+.sh-lobby__voicelink {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  padding-bottom: calc(10 * var(--u));
+}
+.sh-lobby__voicelink[hidden] {
+  display: none;
+}
+.sh-lobby__voicelinkfield {
+  flex: 1;
+  min-width: 0;
+}
+.sh-lobby__voicejoin {
+  text-decoration: none;
+}
+.sh-lobby__voicejoin[hidden],
+.sh-lobby__voicecopy[hidden],
+.sh-lobby__voicelinkfield[hidden] {
+  display: none;
+}
 
 /* ------------------------------------------------------------ the menu -- */
 .sh-lobby__menu,

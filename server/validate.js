@@ -2,7 +2,7 @@
 // check in shared/protocol.js: every field is tested for type, range and
 // length before any room code sees it. Unknown extra keys are ignored.
 
-import { validateClientMessage, C2S, HELLO_PORTALS } from '../shared/protocol.js';
+import { validateClientMessage, C2S, HELLO_PORTALS, VOICE_LINK_MAX } from '../shared/protocol.js';
 import { NAME_MAX, CHAT_MAX, ROOM_CODE_LENGTH, QUICK_PLAY_MODES, VOICE_DATA_MAX_BYTES, VENDING_CATALOG, VENDING_MACHINES } from '../shared/constants.js';
 import { LOADOUT_SLOT_LEVELS } from '../shared/progression.js';
 
@@ -48,6 +48,7 @@ function checkSettings(s) {
     if (has(s, key) && !Number.isFinite(s[key])) return `settings.${key}: number expected`;
   }
   if (has(s, 'isPublic') && typeof s.isPublic !== 'boolean') return 'settings.isPublic: boolean expected';
+  if (has(s, 'voiceLink') && !isStr(s.voiceLink, VOICE_LINK_MAX)) return 'settings.voiceLink: link expected';
   return null;
 }
 

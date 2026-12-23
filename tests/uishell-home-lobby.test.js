@@ -881,7 +881,10 @@ test('lobby keys and pad: the room opens on START; Up reaches the invite link; R
     assert.equal(name(dom), 'Start match', 'the main action has the focus (and the tick)');
     assert.ok(lobbyItem(screen, 'Start match').dataset.navFirst !== undefined, 'and is the view\'s first control');
     dom.press('ArrowUp');
-    assert.ok(dom.doc.activeElement.classList.contains('sh-lobby__micbtn'), 'Up from START: the voice row\'s Mic button (the row stands between the room line and the menu)');
+    assert.ok(dom.doc.activeElement.classList.contains('sh-lobby__voicelinkfield'), 'Up from START: the host\'s voice link field (it stands between the voice row and the menu)');
+    dom.press('ArrowUp');
+    assert.ok(dom.doc.activeElement.classList.contains('sh-lobby__micbtn'), 'Up again: the voice row\'s Mic button (the row stands between the room line and the menu)');
+    dom.press('ArrowDown');
     dom.press('ArrowDown');
     const walk = [];
     for (let i = 0; i < 5; i++) {

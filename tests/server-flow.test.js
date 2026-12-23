@@ -468,7 +468,7 @@ test('a private room is back in its lobby the tick its match ends, with the same
   assert.equal(h.room.match, null);
   assert.equal(h.manager.get(code), h.room, 'same room, same code');
   assert.equal(b.room.phase, 'lobby');
-  assert.deepEqual(b.room.settings, { mapId: 'testrange', mode: 'tdm', scoreLimit: 25, timeLimit: 5, rounds: 5, botCount: 4, botDifficulty: 'veteran', isPublic: false });
+  assert.deepEqual(b.room.settings, { mapId: 'testrange', mode: 'tdm', scoreLimit: 25, timeLimit: 5, rounds: 5, botCount: 4, botDifficulty: 'veteran', isPublic: false, voiceLink: '' });
   assert.equal(b.room.players.length, 6);
   assert.ok(b.room.players.every((p) => p.loaded === false));
   assert.ok(b.room.players.filter((p) => !p.isBot).every((p) => p.onSummary), 'both humans are on their summaries');
