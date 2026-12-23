@@ -76,7 +76,7 @@ function trustsPeer(peer, trust) {
  * @param {string|string[]|undefined} forwardedFor the X-Forwarded-For header
  * @param {ProxyTrust} trust
  * @returns {{ip: string, ignoredHeader: boolean, localProxy: boolean}} ip '' = not counted (the machine itself);
- *   ignoredHeader = a header was present but its sender is not a trusted proxy;
+ *   ignoredHeader = a header was present but not believed (untrusted peer, or a chain shorter than the configured hops);
  *   localProxy = a proxy or tunnel on this machine sent the header while TRUST_PROXY is off
  *   (its players are then all "this machine": the operator is told once how to count them)
  */
@@ -95,8 +95,11 @@ export function clientAddress(peer, forwardedFor, trust) {
         const entry = normalizeAddress(part);
         if (entry) list.push(entry);
       }
-      // The hops-th entry from the right is the last one a trusted proxy wrote; a shorter list is used whole.
-      if (list.length > 0) ip = list[Math.max(0, list.length - trust.hops)].slice(0, ADDRESS_MAX);
+      // The hops-th entry from the right is the last one a trusted proxy wrote. A chain shorter
+      // than hops was not written by every proxy we configured (one was bypassed or never
+      // appended), so its entries may be the client's own: refuse it and count the socket peer.
+      if (list.length >= trust.hops) ip = list[list.length - trust.hops].slice(0, ADDRESS_MAX);
+      else if (list.length > 0) ignoredHeader = true;
     } else {
       ignoredHeader = true;
     }

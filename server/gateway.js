@@ -73,7 +73,7 @@ export function createGateway({ rooms, log = SILENT_LOG, maxConnections = GATEWA
     const { ip, ignoredHeader, localProxy } = clientAddress(req.socket.remoteAddress, req.headers['x-forwarded-for'], proxyTrust);
     if (ignoredHeader && !headerWarned) {
       headerWarned = true;
-      log.warn(`ignoring X-Forwarded-For from ${req.socket.remoteAddress}: it is not a trusted proxy (list its address in TRUST_PROXY if it is yours)`);
+      log.warn(`ignoring X-Forwarded-For from ${req.socket.remoteAddress}: not believed (it is not a trusted proxy, or the chain is shorter than PROXY_HOPS)`);
     }
     if (localProxy && !proxyHinted) {
       // Without TRUST_PROXY everyone behind a local proxy or tunnel is "this machine" and no per-address limit applies.
