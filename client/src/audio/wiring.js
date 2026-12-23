@@ -76,6 +76,13 @@ export const MEDAL_SOUNDS = Object.freeze({
 export const STREAK_SOUNDS = Object.freeze({ 2: 'streak:2', 3: 'streak:3', 4: 'streak:4', 5: 'streak:5', 7: 'streak:7' });
 /** The ladder's step under the kill tone: an accent, never a second star. */
 export const STREAK_STEP_LEVEL = 0.7;
+/**
+ * Kill 6 has an announcer line but no recorded ladder step of its own. Its escalation is the
+ * 5-step accent replayed a semitone higher and a touch quieter, so the beat still rises
+ * into the spoken line without masking it.
+ */
+export const STREAK_SIX_BUMP_SEMITONES = 1;
+export const STREAK_SIX_LEVEL = 0.62;
 /** Where the announcer's line speaks, the ladder's other sounds drop under it. */
 export const LADDER_BED = 0.4;
 /** Seconds after a headshot kill's ring (`hit:head`) that its kill is heard. */
@@ -575,8 +582,15 @@ export function createWiring(deps) {
     const speaking = !!(line && streak !== lastSpoken);
     // The ladder's own sound for this step: an accent under the kill tone, and a bed where the
     // announcer's line speaks at this step (the line is the loudest thing at that moment).
-    const ladder = streakSounds[streak] || (streak >= 7 ? streakSounds[7] : null);
-    if (ladder) player.flat(ladder, speaking ? LADDER_BED : STREAK_STEP_LEVEL, 1, at);
+    let ladder = streakSounds[streak] || (streak >= 7 ? streakSounds[7] : null);
+    let ladderRate = 1;
+    let ladderLevel = speaking ? LADDER_BED : STREAK_STEP_LEVEL;
+    if (!ladder && streak === 6) {
+      ladder = streakSounds[5];
+      ladderRate = Math.pow(2, STREAK_SIX_BUMP_SEMITONES / 12);
+      ladderLevel = Math.min(LADDER_BED, STREAK_SIX_LEVEL);
+    }
+    if (ladder) player.flat(ladder, ladderLevel, ladderRate, at);
     if (speaking) {
       lastSpoken = streak;
       player.flat(voice[line], 1, 1, at + VOICE_DELAY);
