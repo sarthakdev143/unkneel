@@ -115,6 +115,14 @@ test('world: every recording is CC0, its licence quoted from its page, with its 
   for (const key of keys) {
     const s = SOURCES[key];
     assert.ok(s, key);
+    // ds294: one take in the block is ElevenLabs-generated on the commercial plan, not CC0
+    if (key === 'elHydraDistant') {
+      assert.match(s.licence, /^ElevenLabs Sound Effects, commercial plan, generated 2026-12-23$/, `${key}: its licence`);
+      assert.ok(s.author && s.note, key);
+      const elRow = section.split('\n').find((l) => l.startsWith(`| ${key} |`));
+      assert.ok(elRow && elRow.includes(s.url) && elRow.includes(s.author), `${key} has a row in the block's section`);
+      continue;
+    }
     assert.match(s.licence, /^CC0 1\.0 /, `${key}: CC0`);
     const kenney = s.url.startsWith('https://kenney.nl/');
     assert.equal(s.quote, kenney ? KENNEY_QUOTE : FS_QUOTE, `${key}: the licence as its page words it`);
@@ -128,7 +136,7 @@ test('world: every recording is CC0, its licence quoted from its page, with its 
   for (const id of WORLD) {
     if (SAMPLE_FILES[id]) assert.ok(section.includes(`\`${id}\``), `${id} is listed with its files`);
   }
-  // The world's own block is CC0. The announcer's voice lines above it are CC BY and credited.
+  // The world's own block is CC0 but the one ds294 ElevenLabs take above. The announcer's voice lines are CC BY and credited.
   assert.doesNotMatch(section, /CC[- ]BY|Attribution 3|Attribution 4|NonCommercial/i, 'the world block is CC0');
 });
 

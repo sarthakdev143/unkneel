@@ -100,6 +100,7 @@ export const SOUND_INDEX = Object.freeze([
   Object.freeze({ id: 'gear', cat: 'foley', variants: 4, heavy: false }),
   Object.freeze({ id: 'body_fall', cat: 'foley', variants: 2, heavy: false }),
   Object.freeze({ id: 'respawn', cat: 'foley', variants: 1, heavy: false }),
+  Object.freeze({ id: 'ammo:land', cat: 'foley', variants: 2, heavy: false }),
   Object.freeze({ id: 'impact:stone', cat: 'impact', variants: 3, heavy: false }),
   Object.freeze({ id: 'impact:plaster', cat: 'impact', variants: 3, heavy: false }),
   Object.freeze({ id: 'impact:dirt', cat: 'impact', variants: 3, heavy: false }),

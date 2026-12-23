@@ -152,10 +152,12 @@ test('samples: LICENSES.md names every source with its page, author and its lice
   for (const key of used) {
     const s = SOURCES[key];
     assert.ok(s, `source ${key} is described in tools/sfx/sources.mjs`);
-    assert.match(s.url, /^https:\/\/(freesound\.org\/people\/[^/]+\/sounds\/\d+\/|kenney\.nl\/assets\/[a-z-]+|github\.com\/sgossner\/VSCO-2-CE\/blob\/master\/[A-Za-z0-9/_%-]+\.wav|opengameart\.org\/content\/[a-z0-9-]+)$/, key);
+    // the two ElevenLabs takes (ds294) have no source page: their "url" names the generator and date
+    if (key === 'elAmmoLand' || key === 'elHydraDistant') assert.match(s.licence, /^ElevenLabs Sound Effects, commercial plan, generated 2026-12-23$/, `${key}: its licence`);
+    else assert.match(s.url, /^https:\/\/(freesound\.org\/people\/[^/]+\/sounds\/\d+\/|kenney\.nl\/assets\/[a-z-]+|github\.com\/sgossner\/VSCO-2-CE\/blob\/master\/[A-Za-z0-9/_%-]+\.wav|opengameart\.org\/content\/[a-z0-9-]+)$/, key);
     // CC0 for every recording but the announcer's voice lines: their sources are CC BY and ask for the
     // credit, so their licence line carries it (the board's own wording, quoted from the source page)
-    assert.match(s.licence, /^(CC0 |CC BY [34]\.0 )/, `${key}: its licence`);
+    if (key !== 'elAmmoLand' && key !== 'elHydraDistant') assert.match(s.licence, /^(CC0 |CC BY [34]\.0 )/, `${key}: its licence`);
     const row = md.split('\n').find((l) => l.startsWith(`| ${key} |`));
     assert.ok(row, `${key} has a row`);
     assert.ok(row.includes(s.url) && row.includes(s.author) && row.includes(s.licence.split(' (')[0]), `${key}: page, author and licence`);

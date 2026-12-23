@@ -37,9 +37,9 @@ const FOLEY_BUDGET_ALL = 1.2 * 1024 * 1024;
 const FOLEY_BUDGET_WEBM = 560 * 1024;
 const covered = FOLEY_SCOPE.filter((id) => !(id in FOLEY_NOT_COVERED));
 
-test('foley: the scope is the 60 ids the game plays (with knife:glass and knife:soft); each has recorded files or a stated reason, never both', () => {
-  assert.equal(FOLEY_SCOPE.length, 60);
-  assert.equal(new Set(FOLEY_SCOPE).size, 60);
+test('foley: the scope is the 61 ids the game plays (with knife:glass and knife:soft); each has recorded files or a stated reason, never both', () => {
+  assert.equal(FOLEY_SCOPE.length, 61);
+  assert.equal(new Set(FOLEY_SCOPE).size, 61);
   const ids = new Set(buildCatalogue().map((e) => e.id));
   for (const id of FOLEY_SCOPE) assert.ok(ids.has(id), `${id} is a catalogue id`);
   for (const [id, why] of Object.entries(FOLEY_NOT_COVERED)) {
@@ -88,7 +88,8 @@ test('foley: every source is a CC0 recording with its page and author, credited 
     for (const key of SAMPLE_FILES[id].sources) {
       // the foley's own recordings, or the knife swing's whooshes (the stab's thrust): CC0 either way
       const s = FOLEY_SOURCES[key] || SOURCES[key];
-      assert.ok(s && /^CC0 1\.0 /.test(s.licence), `${id}: ${key} is a CC0 source`);
+      // ammo:land's take is the one foley source under ElevenLabs' commercial plan, not CC0 (ds294)
+      assert.ok(s && (/^CC0 1\.0 /.test(s.licence) || (key === 'elAmmoLand' && /^ElevenLabs Sound Effects, commercial plan/.test(s.licence))), `${id}: ${key} is a CC0 source`);
       const row = md.split('\n').find((l) => l.startsWith(`| ${key} |`));
       assert.ok(row && row.includes(s.url) && row.includes(s.author), `${key} is credited`);
     }
@@ -109,7 +110,7 @@ test('foley: no synthesised layer: the recipes import filters only, never a gene
   const used = new Set(FOLEY_RECIPES.flatMap((r) => r.sources));
   for (const key of Object.keys(FOLEY_SOURCES)) assert.ok(used.has(key), `${key} is used`);
   // the world's own CC0 takes the knife reuses: the swing whooshes, and glass and soft (knife:glass, knife:soft)
-  for (const key of used) assert.ok(FOLEY_SOURCES[key] || ['whipWoosh', 'cableSwoosh', 'kImpGlass1', 'glassClatter', 'snapper', 'kImpSoft1', 'tyrePunch'].includes(key), key);
+  for (const key of used) assert.ok(FOLEY_SOURCES[key] || ['whipWoosh', 'cableSwoosh', 'kImpGlass1', 'glassClatter', 'snapper', 'kImpSoft1', 'tyrePunch', 'elAmmoLand'].includes(key), key);
 });
 
 test('foley: within its size budget, at the foley bit rates', () => {
@@ -634,4 +635,62 @@ async function firstStepOfAMatch(path) {
 test('engine: the first footstep of a fresh match (PLAY the first click) plays its recording, its world announced while it loads or already up', async () => {
   await firstStepOfAMatch('world');
   await firstStepOfAMatch('matchStart');
+});
+
+test('ammo:land (ds294): an ammo box landing plays its recording at the box; take and end play nothing; the distant Hydra carries its fourth take', async () => {
+  const e = SAMPLE_FILES['ammo:land'];
+  assert.ok(e && e.synth === false && e.files.length === 2, 'ammo:land is recorded-only with two takes');
+  assert.deepEqual([...e.sources], ['elAmmoLand'], 'its one ElevenLabs take');
+  assert.equal(SAMPLE_FILES['distant:hydra'].files.length, 4, 'the distant Hydra gained the ElevenLabs take as variant 4');
+  assert.ok(SAMPLE_FILES['distant:hydra'].sources.includes('elHydraDistant'), 'and credits it');
+  const { matchFoleyIds } = await import('../client/src/audio/samples.js');
+  assert.ok(matchFoleyIds(null, []).includes('ammo:land'), 'a match asks for the landing with its kit');
+
+  const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const before = globalThis.window;
+  globalThis.window = { AudioContext: FakeAudioContext };
+  FakeAudioContext.prototype.decodeAudioData = function decodeAudioData(data) {
+    const b = this.createBuffer(1, 4800 + new Uint8Array(data)[0], 48000);
+    b.getChannelData(0).fill(0.3);
+    return Promise.resolve(b);
+  };
+  const fetchImpl = async (url) => {
+    const take = Number(/-(\d+)\.webm/.exec(url)?.[1] || 0);
+    return { ok: true, arrayBuffer: async () => new Uint8Array([take, 0, 0, 0]).buffer };
+  };
+  const events = createEventBus({ onError: (err) => { throw err; } });
+  const ctx = {
+    events,
+    settings: { get: () => undefined },
+    debug: { registerCommand: () => {}, reportError: () => {} },
+    app: { getState: () => 'menu', getLoadedMapId: () => null },
+    game: { getLoadout: () => ({ primary: 'kr7', secondary: 'p9' }), getLocalView: () => null, getLocalState: () => null },
+    engine: null, world: null, mapDef: null,
+  };
+  const audio = createAudio({ fetchImpl, canPlayType: () => 'probably', idleMs: 60000 });
+  audio.init(ctx);
+  try {
+    events.emit(EV.FIRST_GESTURE, {});
+    const ac = FakeAudioContext.last;
+    await new Promise((r) => setTimeout(r, 30));
+    const n = ac.sources.length;
+    for (let i = 0; i < 200 && ac.sources.length <= n; i++) {
+      events.emit(EV.AMMO_DROP, { action: 'spawn', id: 7, x: 2, y: 0, z: 3 });
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    const landed = ac.sources.slice(n);
+    assert.equal(landed.length, 1, 'the landing sounds once its files are in');
+    assert.ok(landed[0].buffer.length > 4800, 'and it is the recording, not the synth fallback');
+    assert.ok(landed[0].buffer.length - 4800 <= e.files.length, 'from an ammo:land take');
+    const m = ac.sources.length;
+    events.emit(EV.AMMO_DROP, { action: 'take', id: 7 });
+    events.emit(EV.AMMO_DROP, { action: 'end', id: 7 });
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(ac.sources.length, m, 'take and end play nothing on the drop bus (the take rustles gear on RESUPPLY instead)');
+  } finally {
+    audio.dispose();
+    delete FakeAudioContext.prototype.decodeAudioData;
+    if (had) globalThis.window = before;
+    else delete globalThis.window;
+  }
 });

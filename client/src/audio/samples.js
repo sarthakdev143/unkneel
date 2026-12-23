@@ -81,7 +81,7 @@ export function matchFoleyIds(mapDef, loadout = [], table = SAMPLE_FILES) {
   for (let i = 0; i < solids.length; i++) classes.add(footstepClass(solids[i].surface));
   for (const c of classes) ids.push(`step:${c}`);
   for (const c of classes) ids.push(`land:${c}`);
-  ids.push('respawn', 'jump', 'vault', 'slide', 'gear', 'holster', 'ads:in', 'ads:out', 'knife:draw');
+  ids.push('respawn', 'jump', 'vault', 'slide', 'gear', 'ammo:land', 'holster', 'ads:in', 'ads:out', 'knife:draw');
   for (const w of loadout) {
     const def = WEAPONS[w];
     if (!def) continue;

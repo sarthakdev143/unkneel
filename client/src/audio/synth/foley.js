@@ -231,6 +231,15 @@ function respawn(rnd) {
   ]);
 }
 
+/** An ammo box dropped on the ground: a dull thump and its contents settling (the synth fallback). */
+function ammoLand(rnd) {
+  return assemble(0.4, [
+    [weight(rnd, 240, 0.05), 0, 1],
+    [contact(rnd, 700, 0.5, 0.02), 0, 0.5],
+    [rattle(rnd, 0.18, 5, 2600, 0.004), 0.05, 0.35],
+  ]);
+}
+
 /** @returns {Array<{id: string, cat: string, variants: number, render: (variant: number) => import('./dsp.js').Rendered}>} */
 export function foleySounds() {
   const list = [];
@@ -260,5 +269,6 @@ export function foleySounds() {
   add('gear', 'foley', 4, 0.22, gear);
   add('body_fall', 'foley', 2, 0.7, bodyFall);
   add('respawn', 'foley', 1, 0.45, respawn);
+  add('ammo:land', 'foley', 2, 0.7, ammoLand);
   return list;
 }

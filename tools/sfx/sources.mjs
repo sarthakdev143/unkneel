@@ -94,6 +94,25 @@ export const SOURCES = {
   // in the licence line above): an RPG launcher fired three times, recorded at a medium exterior
   // distance. Three firings, three takes.
   rpgLauncher: fsq(249298, 'klangfabrik', 181941, 'rpg launcher three shots.wav', 'Hydra RPG launcher (three medium-distance exterior firings)'),
+  // ElevenLabs Sound Effects (owner-supplied candidates, evaluated 2026-12-23, ds294): the distant
+  // launcher shot and the ammo-box landing are the two that cleared measurement; the close shot, the
+  // tier-reward tone and the boss-spawn drone were rejected (see world.mjs/foley.mjs notes).
+  elHydraDistant: {
+    file: 'hydra-rocket-launcher-distant-shot.wav',
+    url: 'ElevenLabs Sound Effects (generated 2026-12-23)',
+    title: 'Rocket launcher shot, distant',
+    author: 'ElevenLabs Sound Effects',
+    licence: 'ElevenLabs Sound Effects, commercial plan, generated 2026-12-23',
+    note: 'distant:hydra variant 4: a distant launcher shot, cut and darkened like its siblings',
+  },
+  elAmmoLand: {
+    file: 'zombie-ammo-drop-landing.wav',
+    url: 'ElevenLabs Sound Effects (generated 2026-12-23)',
+    title: 'Ammo box landing',
+    author: 'ElevenLabs Sound Effects',
+    licence: 'ElevenLabs Sound Effects, commercial plan, generated 2026-12-23',
+    note: 'ammo:land: an ammo box thudding onto the ground, its rounds settling after',
+  },
   mag357: fs(49512, 'Jon285', '357Mag.wav', 'Judge .44 revolver (.357 Magnum revolver, six rounds)'),
   // ---- hit feedback ----
   anvil1: fs(270589, 'michorvath', 'Anvil Hit 1', 'headshot ring'),
