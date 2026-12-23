@@ -14,9 +14,13 @@
 // checks that it managed it (the world behind is bright) and says so when it did not, and it fails if the
 // reference frame turned out to be the picture itself, which would make the comparison prove nothing.
 // CI: the screenshot and the numbers are the artifact; the check fails when a gun in --must-see does not
-// show the world. Every gun in --must-see must be in --guns and must have a model scope this viewer
-// can photograph: a HUD-overlay scope (the Longbow's 8x) stands the rig down, so there is no model
-// scope or reference frame to measure and naming it in --must-see fails loudly before launch.
+// show the world. Every gun in --must-see must be in --guns and must be judgeable here: a model-scope gun
+// (Meridian, Warden) is photographed in the viewmodel preview at full ADS; a HUD-overlay scope (the
+// Longbow's 8x scopeOverlay) is photographed in the viewer's hud:scope scene, where the overlay's veil
+// and reticle stand over the world, and the reference is the same view with the overlay taken out. The
+// viewer has no GL lens pass, so the overlay gun is judged at the hip FOV the preview draws: what must
+// hold is that the overlay is up and the world shows through its centre. An unknown gun, or one not in
+// --guns, or an overlay that never comes up, fails loudly before the measurement (never a silent pass).
 import { chromium } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
@@ -31,7 +35,7 @@ const PORT = Number(flag(process.argv, 'port', 3139));
 if (PORT === 3000 || PORT === 3100) throw new Error('never 3000 (the live game) or 3100 (the preview)');
 const OUT = resolve(ROOT, flag(process.argv, 'out', '.shots/scope'));
 const GUNS = flag(process.argv, 'guns', 'meridian,warden,longbow').split(',').map((s) => s.trim()).filter(Boolean);
-/** The guns whose scope must show the world (the others are reported only); each must be a model-scope gun in --guns. */
+/** The guns whose scope must show the world (the others are reported only); each must be in --guns and judgeable here (see the header). */
 const MUST_SEE = flag(process.argv, 'must-see', 'meridian').split(',').map((s) => s.trim()).filter(Boolean);
 const HEADED = process.argv.includes('--headed');
 /** The centre of the picture: the scope's bore is on the camera's axis at full ADS. */
@@ -57,14 +61,14 @@ const waitMs = (ms) => (SOFTWARE ? ms * SLOW : ms);
 /** A capture waits on a composited frame, which software WebGL can spend minutes on (240 s × --slow on software, 720 s at CI --slow 3; as sibling tools). */
 const SHOT_MS = SOFTWARE ? 240000 * SLOW : 30000;
 
-// A gun in --must-see must be judgeable here: it has to be among --guns and it has to have a model
-// scope this viewer can photograph. A scope the HUD overlay draws (the Longbow's 8x) stands the rig
-// down at full ADS, so there is no model scope or reference frame to measure — gating it would pass
-// nothing. Fail loudly before starting vite or the browser.
+// A gun in --must-see must be judgeable here: it has to be among --guns, and known. A model-scope gun
+// is measured down its bore; a HUD-overlay gun (scopeOverlay) down the hud:scope scene's lens centre,
+// after asserting in the page that the overlay is actually up (below). Fail loudly before starting
+// vite or the browser.
 for (const gun of MUST_SEE) {
   const def = WEAPONS[gun];
-  if (!def || def.scopeOverlay) {
-    console.error(`${gun}: unverifiable in MUST_SEE — ${def ? 'the HUD overlay draws this scope; the viewer has no model scope to measure' : 'unknown weapon'}`);
+  if (!def) {
+    console.error(`${gun}: unverifiable in MUST_SEE — unknown weapon`);
     process.exit(1);
   }
   if (!GUNS.includes(gun)) {
@@ -170,7 +174,7 @@ async function measure(page, shot, ref) {
   }, { a: shot.toString('base64'), b: ref.toString('base64'), box: BOX, tint: TINT });
 }
 
-/** The same view with the rig taken out of it: the world behind the scope, known. */
+/** The same view with the rig (and, on an overlay gun, the HUD scope) taken out of it: the world behind the scope, known. */
 async function referenceShot(page, gun) {
   await page.evaluate(() => {
     // The rig hangs off the view camera (9.8) and is shown again every frame, so hiding it does
@@ -182,12 +186,17 @@ async function referenceShot(page, gun) {
       window.__rigHidden.push(o);
       cam.remove(o);
     }
+    // The HUD-overlay scope's anchor is its DOM: display none takes the veil, ring and reticle out
+    // (the HUD writes opacity and the is-on class each frame, never display). Absent on model guns.
+    window.__scopeHidden = document.querySelector('.hud-scope');
+    if (window.__scopeHidden) window.__scopeHidden.style.display = 'none';
   });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const shot = await page.screenshot({ path: join(OUT, `${gun}-world.png`), timeout: SHOT_MS });
   await page.evaluate(() => {
     const cam = window.__viewer.dev.ctx.engine.viewCamera;
     for (const o of window.__rigHidden) cam.add(o);
+    if (window.__scopeHidden) window.__scopeHidden.style.display = '';
   });
   return shot;
 }
@@ -206,15 +215,16 @@ try {
       failed = true;
       continue;
     }
-    // A scope the HUD overlay draws (the Longbow's 8x) is not in the picture at all: the rig stands
-    // down for it, so there is no model scope or reference frame to measure. Reported unverifiable;
-    // it can never be gated (the MUST_SEE check above rejects it).
-    if (def.scopeOverlay) {
-      console.log(`${gun.padEnd(10)} unverifiable: the HUD overlay draws this scope (no model scope to measure)`);
-      report.guns[gun] = { modelScope: false, unverifiable: true, mustSee: MUST_SEE.includes(gun) };
-      continue;
-    }
-    const url = `http://127.0.0.1:${PORT}/dev/viewer.html?asset=viewmodel:${gun}&vm=ads&at=1`;
+    // A HUD-overlay scope (the Longbow's 8x) has no model bore to look down: the rig stands down for
+    // it. Its anchor here is the viewer's hud:scope scene — the real HUD scope (veil, ring, reticle)
+    // pinned up over the mock world — measured exactly like the model guns below: centre against the
+    // same view with the overlay taken out (referenceShot), which also makes a missing overlay fail
+    // the differ check (the reference would be the picture). The viewer has no GL lens pass, so the
+    // world behind it is the hip-FOV world the preview draws, not the game's zoomed lens picture.
+    const overlay = !!def.scopeOverlay;
+    const url = overlay
+      ? `http://127.0.0.1:${PORT}/dev/viewer.html?asset=hud:scope&weapon=${gun}`
+      : `http://127.0.0.1:${PORT}/dev/viewer.html?asset=viewmodel:${gun}&vm=ads&at=1`;
     await page.goto(url, { waitUntil: 'load', timeout: waitMs(120000) });
     await page.waitForFunction(() => window.__viewer && (window.__viewer.ready || window.__viewer.error), null, { timeout: waitMs(120000), polling: 200 });
     const err = await page.evaluate(() => window.__viewer.error);
@@ -222,6 +232,21 @@ try {
       console.log(`${gun}: VIEWER ERROR ${err}`);
       failed = true;
       continue;
+    }
+    if (overlay) {
+      // The anchor, asserted in the page: the HUD scope must actually be up (is-on) before anything
+      // is measured. Without it the picture is just the world and the comparison would prove nothing.
+      const up = await page.waitForFunction(
+        () => !!document.querySelector('.hud-scope.is-on'),
+        null,
+        { timeout: waitMs(30000), polling: 200 },
+      ).then(() => true, () => false);
+      if (!up) {
+        console.log(`${gun.padEnd(10)} VIEWER ERROR the HUD scope overlay never came up (no anchor to measure)`);
+        report.guns[gun] = { modelScope: false, overlayScope: true, unverifiable: true, mustSee: MUST_SEE.includes(gun) };
+        if (MUST_SEE.includes(gun)) failed = true;
+        continue;
+      }
     }
     // Look down a little, so the ground stands behind the scope: a plate and the world are then far
     // apart in colour, and the comparison is a measurement rather than a judgement call. If the scene
@@ -260,7 +285,7 @@ try {
     // nothing and the check fails rather than passes.
     const otherFrame = m.differ >= DIFFER;
     const seesWorld = m.match >= MATCH && otherFrame;
-    report.guns[gun] = { luma: +m.luma.toFixed(4), max: +m.max.toFixed(4), refLuma: +m.refLuma.toFixed(4), behind: +behind.toFixed(4), match: +m.match.toFixed(3), differ: +m.differ.toFixed(3), modelScope: true, black, seesWorld, mustSee: want };
+    report.guns[gun] = { luma: +m.luma.toFixed(4), max: +m.max.toFixed(4), refLuma: +m.refLuma.toFixed(4), behind: +behind.toFixed(4), match: +m.match.toFixed(3), differ: +m.differ.toFixed(3), modelScope: !overlay, overlayScope: overlay, black, seesWorld, mustSee: want };
     const note = !otherFrame
       ? '  THE REFERENCE IS THE PICTURE: the comparison proves nothing'
       : black
