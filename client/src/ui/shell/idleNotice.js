@@ -19,7 +19,7 @@ export function idleCopy(seconds) {
 }
 
 /** The sentence a screen reader hears, once. @param {number} seconds */
-export function idleSaid(seconds) {
+function idleSaid(seconds) {
   return `You'll be removed for inactivity in ${seconds} seconds. Move to stay.`;
 }
 
