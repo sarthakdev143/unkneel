@@ -104,7 +104,14 @@ export function createScoreboard(hud) {
 
   hud.on(EV.INPUT_ACTION, (p) => {
     if (p.action !== 'scoreboard') return;
-    held = !!p.down;
+    // On touch there is no key to hold without spending a thumb (CONTRACT 7.8): while touch is the
+    // last-used device a tap on the scoreboard button toggles the board, and the release ending
+    // the tap does not close it again. Keyboard and gamepad stay hold-to-show.
+    if (hud.ctx.input?.getDevice?.() === 'touch') {
+      if (p.down) held = !held;
+    } else {
+      held = !!p.down;
+    }
     next = 0;
   });
   hud.on(EV.UI_PANEL_CHANGED, (p) => {

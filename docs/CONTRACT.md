@@ -5935,7 +5935,9 @@ portrait the touch layer covers the screen with a turn-sideways prompt that alwa
 `touchSensitivity` multiplies touch deltas in the input; the mouse `sensitivity` never multiplies
 them (it scales the mouse-sourced part of the look only, 9.3), while the ADS scaling and
 `invertY` still apply. Button presses use the same input actions, toggle latches and `BUTTON` bits
-as keyboard and mouse.
+as keyboard and mouse, with one exception: while touch is the last-used device, a tap on the
+scoreboard button toggles the board open or closed (the tap's release does not close it again),
+where keyboard and gamepad hold the board only while held (7.7, 9.13).
 
 Buttons have faint icon rings, and each action has its own icon: Fire is a round and aim (ADS) the
 sight, so the two never read as one crosshair; the left Fire draws the same round (it is the same
