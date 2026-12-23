@@ -38,7 +38,14 @@ export function createSpawnSwap(g) {
     message(ms) {
       const now = g.now();
       if (ms > 0) {
-        if (!shut) until = until > now ? Math.min(until, now + ms) : now + ms;
+        // A spawn's opener is sent before the spawn snapshot, while the prediction still shows the
+        // last life dead: accept it even when shut, or a death snapshot the net queue dropped (a
+        // frame over 2 s) leaves the latch shut and this life's window never opens. With a living
+        // body a shut window stays shut: a late answer never reopens it.
+        if (!shut || !g.local.hasEntity() || !g.local.cur.alive) {
+          shut = false;
+          until = until > now ? Math.min(until, now + ms) : now + ms;
+        }
         waiting = null;
         // Re-equipped: the snapshot that carries it comes after this answer (afterSnapshot).
         if (hold) answered = true;

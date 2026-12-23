@@ -322,9 +322,14 @@ try {
     });
     check('the idle warning shows over the Loadout board', !!warn && warn.onTop && warn.panel === 'loadout', JSON.stringify(warn));
     check('it says why, when and what to do', !!warn && /removed for inactivity in 1[0-9] s/i.test(warn.text) && /move to stay/i.test(warn.text), warn?.text);
+    // A software capture can outlive the 16 s left: rescue the idle clock BEFORE it (the move below
+    // does the same with 60000), or the kick lands during the capture, the room goes with its last
+    // human, and the re-wind after it finds no match (CI run 51428361588: the checks printed, then
+    // 14 s in the capture, then `room 25E3W: no match` here). keepWarned: the warning is still up.
+    windIdle(code, 60000, true);
     await shot(B, 'idle-warning-over-board');
-    // A software capture can outlive the 16 s left: wind it again (the warning re-said from the fresh
-    // budget), so the kick never lands mid-check and the countdown below starts from a known second.
+    // Wind to 16 s again (the warning re-said from the fresh budget), so the countdown below starts
+    // from a known second.
     windIdle(code, 16000);
     // One RAW wall-clock deadline for both waits below: the idle clock is wall-clock (the kick
     // lands 16 s after this re-wind), so waitMs() must not stretch it — under CI --slow 3 two
