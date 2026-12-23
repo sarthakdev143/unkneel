@@ -7474,9 +7474,9 @@ All three return `false` / `null` while the viewmodel is hidden.
   on the cutting edge and fades to nothing outward, inward and backward along the trail, narrowing
   to nothing at its tail; neutral steel, at most `TRAIL_PEAK` (0.3) added to the picture; over the
   last 12 samples at least 10 ms apart, fading over `TRAIL_FADE` (60 ms); drawn only through the
-  attack's fastest frames round its contact (`knifeTrailWindow`: 40 ms of the slash, the stab's
-  last 25 ms before its strike and 15 after; V on its own clock), never while a kill's finisher
-  takes the knife over. Additive, the same basic vertex-colour material as ever, so no new shader
+  attack's fastest frames round its contact (`knifeTrailWindow`: the slash from 40 ms before its
+  strike to 60 ms after, the stab from 35 ms before its strike to 20 ms after; V on its own clock).
+  Additive, the same basic vertex-colour material as ever, so no new shader
   and no screen pass, on every quality preset; one draw call in a single pass (`forceSinglePass`;
   three draws a transparent double-sided material twice otherwise), no allocation per frame. FIRE held (5.3 rule 3)
   plays the slash again every cooldown: each `LOCAL_MELEE` `'start'` is a new swing, with its
@@ -7518,7 +7518,7 @@ All three return `false` / `null` while the viewmodel is hidden.
     spline at rest at both ends (`slashTrack`): the **load** to the wind-back by `SLASH_COCK` (0.12 s,
     the cock the player sees) and a **hang** to `SLASH_HANG` (0.14 s); the **drive** through the
     contact on the strike at full speed to the end of the follow-through by `SLASH_STOP` (0.28 s: the
-    cut spans at least 5 frames at 30 fps, the point's biggest jump 34% of the screen's width a
+    cut spans 4 frames at 30 fps, the point's biggest jump 34% of the screen's width a
     frame, under the approved stab's 36% and the test's bound of 37.5%); the **recovery**
     through the wrist's turn and the `swingTime` key (0.48 s) to the finish (or the hold) by the end
     of the tail. Held FIRE repeats every 0.6 s (`cooldown`), a deliberate rhythm. V with the knife in
@@ -7589,7 +7589,7 @@ All three return `false` / `null` while the viewmodel is hidden.
 - Reads: `ctx.game.getLocalState()`, `getLocalView()`, `getScopeOverlay()`, `getKnifeSide()`, `ctx.weaponModels`,
   `ctx.materials`, `ctx.engine`, `ctx.settings` (`fov`). Consumes: `LOCAL_FIRE`, `LOCAL_DRY_FIRE`,
   `LOCAL_RELOAD`, `LOCAL_SWITCH`, `LOCAL_CYCLE`, `LOCAL_MELEE`, `LOCAL_EQUIP`, `LOCAL_ADS`, `JUMP`,
-  `LAND`, `SLIDE` (local only), `MELEE` (local only: hit-stop and finisher), `LOCAL_SPAWNED`,
+  `LAND`, `SLIDE` (local only), `MELEE` (local only: hit-stop; a kill has no finisher), `LOCAL_SPAWNED`,
   `LOCAL_DIED`, `RESIZE`, `REPLAY_STATE`, `REPLAY_EVENT`. Emits nothing.
 - Budget: ≤ 12 draw calls, ≤ 30k triangles, ≤ 0.3 ms per frame (the arms and the knife are 6
   calls, 7 with its trail). `_dev.stats()` counts a transparent double-sided material without
