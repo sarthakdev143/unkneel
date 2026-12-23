@@ -627,6 +627,9 @@ test('writePrecompressed writes q11 brotli and gzip-9 next to compressible files
     await writeFile(join(root, 'index.html'), '<!doctype html><title>x</title>');
     await writeFile(join(root, 'site.webmanifest'), '{"name":"x"}');
     await writeFile(join(root, 'assets', 'tiny.js'), 'export const n = 1;\n');
+    // The build-time sibling floor is 8 KiB (docs/CONTRACT.md, server/precompress.js):
+    // a file at the server's 1 KiB on-the-fly serving floor still gets no sibling.
+    await writeFile(join(root, 'assets', 'mid.js'), payload.subarray(0, 1024));
     await writeFile(join(root, 'already.js.br'), Buffer.from('leave me'));
     // A file that is gzip already (the world assets, CONTRACT 9.7) gains nothing from siblings.
     await writeFile(join(root, 'assets', 'world-x-mesh.bin'), gzipSync(payload));
@@ -643,6 +646,7 @@ test('writePrecompressed writes q11 brotli and gzip-9 next to compressible files
     await assert.rejects(fs.stat(join(root, 'index.html.br')));
     await assert.rejects(fs.stat(join(root, 'site.webmanifest.gz')));
     await assert.rejects(fs.stat(join(root, 'assets', 'tiny.js.br')));
+    await assert.rejects(fs.stat(join(root, 'assets', 'mid.js.br')), 'a 1 KiB file is below the 8 KiB sibling floor');
     assert.equal((await fs.readFile(join(root, 'already.js.br'))).toString(), 'leave me');
     await assert.rejects(fs.stat(join(root, 'assets', 'world-x-mesh.bin.br')));
     await assert.rejects(fs.stat(join(root, 'assets', 'world-x-mesh.bin.gz')));
