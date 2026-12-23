@@ -1,15 +1,15 @@
 // audio: the life-streak ladder's own sound (the board's five steps, 2026-12-07). Every kill of
 // a life from the 2nd on carries the step's own recorded sound: the ladder is heard before it is
-// read. The steps rise in weight and in level (the board's mass family), the 6th kill has none
-// (the board leaves that one to the kill tone, so the 7th lands as a new step), and every kill from
-// the 7th on carries the 7th step's sound. Where the announcer's line speaks at a step, the line is
-// the loudest thing at that kill: the ladder's other sounds drop under it.
+// read. The steps rise in weight and in level (the board's mass family); the 6th kill replays
+// step 5 a semitone higher as a quiet bed under its announcer line, so the beat still rises into
+// the voice; every kill from the 7th on carries the 7th step's sound. Where the announcer's line
+// speaks at a step, the line is the loudest thing at that kill: the ladder's other sounds drop under it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EV, createEventBus } from '../shared/events.js';
 import { createRecipeBank } from '../client/src/audio/synth/recipes.js';
 import { createPlayer } from '../client/src/audio/player.js';
-import { createWiring, STREAK_SOUNDS, STREAK_STEP_LEVEL, LADDER_BED } from '../client/src/audio/wiring.js';
+import { createWiring, STREAK_SOUNDS, STREAK_STEP_LEVEL, LADDER_BED, STREAK_SIX_BUMP_SEMITONES, STREAK_SIX_LEVEL } from '../client/src/audio/wiring.js';
 import { CATEGORY } from '../client/src/audio/mix.js';
 import { buildCatalogue } from '../client/src/audio/synth/catalogue.js';
 import { SOUND_INDEX } from '../client/src/audio/soundIndex.js';
@@ -98,14 +98,19 @@ test("the ladder: the second kill of a life carries its step's sound, and the fi
   assert.ok(played.includes('streak:2'), `the ladder's second step (${played.join(', ')})`);
 });
 
-test("the ladder: the 6th kill has no step of its own, and every kill from the 7th on carries the 7th", () => {
+test("the ladder: the 6th kill replays step 5 a semitone higher as a bed, and every kill from the 7th on carries the 7th", () => {
   const w = wire();
   for (let i = 0; i < 5; i++) w.kill(); // five kills: steps 2, 3, 4, 5
   const before = w.ids().length;
   w.kill(); // the 6th
-  const sixth = w.started().slice(before).map((s) => w.ids()[w.started().indexOf(s)]);
+  const sixthStarted = w.started().slice(before);
+  const sixth = sixthStarted.map((s) => w.ids()[w.started().indexOf(s)]);
   assert.ok(sixth.includes('hit:kill'), 'the tone');
-  assert.ok(!sixth.some((id) => id && id.startsWith('streak:')), `no step of its own (${sixth.join(', ')})`);
+  assert.ok(sixth.includes('streak:5'), `step 5 replayed (${sixth.join(', ')})`);
+  assert.ok(sixth.includes('voice:streak6'), `under the announcer line (${sixth.join(', ')})`);
+  const step = sixthStarted[sixth.indexOf('streak:5')];
+  assert.ok(Math.abs(step.rate - Math.pow(2, STREAK_SIX_BUMP_SEMITONES / 12)) < 1e-9, 'a semitone higher');
+  assert.ok(Math.abs(step.gain - Math.min(LADDER_BED, STREAK_SIX_LEVEL) * CATEGORY.alert.gain) < 1e-6, 'a bed under the line');
   const before7 = w.ids().length;
   w.kill(); // the 7th
   const seventh = w.started().slice(before7).map((s) => w.ids()[w.started().indexOf(s)]);

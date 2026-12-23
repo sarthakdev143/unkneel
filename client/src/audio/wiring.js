@@ -70,8 +70,8 @@ export const MEDAL_SOUNDS = Object.freeze({
 /**
  * The life-streak ladder's own sounds (the board's five steps, 2026-12-07): one recorded take per
  * step, the board's mass family, so the ladder rises in weight and in level instead of jumping
- * about. Step 6 has none (the board leaves that kill to the tone alone, so the 7th lands as a new
- * step), and every kill from the 7th on carries the 7th step's sound.
+ * about. Step 6 has no recorded step of its own; it replays step 5 a semitone higher as a quiet
+ * bed under its announcer line. Every kill from the 7th on carries the 7th step's sound.
  */
 export const STREAK_SOUNDS = Object.freeze({ 2: 'streak:2', 3: 'streak:3', 4: 'streak:4', 5: 'streak:5', 7: 'streak:7' });
 /** The ladder's step under the kill tone: an accent, never a second star. */

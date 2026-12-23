@@ -1378,8 +1378,9 @@ test('wiring: the hit, the headshot and the kill are three different sounds; the
   w.tick(1.5);
   dealt(true, true);
   assert.deepEqual(since(), [['hit:head', 1, 0], ['hit:kill', step(2), HEAD_KILL_DELAY], ['streak:3', 1, HEAD_KILL_DELAY]], 'a headshot kill: the ring, then the kill, then the ladder\'s step');
-  // the ladder's own steps ride with the kills from the second on; the 6th has none of its own
-  const steps = ['streak:4', 'streak:5', null];
+  // the ladder's own steps ride with the kills from the second on; the 6th replays step 5 a
+  // semitone higher as a quiet bed under its announcer line
+  const steps = ['streak:4', 'streak:5', 'streak:5'];
   let li = 0;
   for (const k of [3, 4, 4]) {
     w.tick(1);
@@ -1387,8 +1388,11 @@ test('wiring: the hit, the headshot and the kill are three different sounds; the
     const played = since();
     assert.deepEqual(played.find((x) => x[0] === 'hit:kill')[1], step(k), `kill ${k + 1}`);
     const want = steps[li++];
-    if (want) assert.ok(played.some((x) => x[0] === want), `kill ${k + 1}: the ladder's ${want} with it`);
-    else assert.ok(!played.some((x) => x[0].startsWith('streak:')), `kill ${k + 1}: the 6th kill has no step of its own`);
+    assert.ok(played.some((x) => x[0] === want), `kill ${k + 1}: the ladder's ${want} with it`);
+    if (k === 4 && li === 3) {
+      const six = played.find((x) => x[0] === 'streak:5');
+      assert.ok(Math.abs(six[1] - Math.pow(2, 1 / 12)) < 1e-4, 'kill 6: step 5 replayed a semitone higher');
+    }
   }
   w.tick(MULTIKILL_WINDOW + 0.5);
   dealt(false, true);
