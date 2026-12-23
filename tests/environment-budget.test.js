@@ -17,6 +17,21 @@ const WORLD_DRAWS = 60;
 const DRESSING_DRAWS = 110;
 /** What a browser adds to the dressing that Node cannot build: the two decal meshes and the tree cards. */
 const DOM_ONLY_DRAWS = 3;
+// Per-map solid ceilings, pinned at the measured count (2026-12-24, DS321):
+// solids drive collision/nav cost, and a count is a deterministic function of
+// the map build, so any growth re-measures and re-pins here deliberately.
+// All sit under the CONTRACT 5.6 target of ≤1900 solids per map.
+const SOLID_CEILINGS = {
+  drydock: 1210,
+  sandhaven: 1858,
+  railyard: 1782,
+  cordon: 1377,
+  bluestone: 1269,
+  foundry: 513,
+  beacon: 494,
+  graveyard: 286,
+  testrange: 202,
+};
 
 async function make(ctx = {}) {
   const errors = [];
@@ -26,7 +41,8 @@ async function make(ctx = {}) {
   return { env, errors };
 }
 
-test('every map stays inside the triangle and draw-call budgets', async () => {
+test('every map stays inside the triangle, draw-call and solid budgets', async () => {
+  assert.deepEqual(Object.keys(SOLID_CEILINGS).sort(), [...MAP_IDS].sort(), `SOLID_CEILINGS must pin exactly the maps in MAP_IDS (${MAP_IDS.join(', ')}); measure any new map and pin its ceiling here`);
   const { env, errors } = await make();
   for (const id of MAP_IDS) {
     const mapDef = await loadMap(id);
@@ -37,6 +53,7 @@ test('every map stays inside the triangle and draw-call budgets', async () => {
     assert.ok(stats.budgetTriangles <= TRIANGLE_BUDGET, `${id}: ${stats.budgetTriangles} triangles (budget ${TRIANGLE_BUDGET}; world ${stats.worldTriangles}, props ${stats.props.triangles})`);
     assert.ok(stats.worldMeshes <= WORLD_DRAWS, `${id}: ${stats.worldMeshes} static-world draw calls (budget ${WORLD_DRAWS})`);
     assert.ok(stats.dressingMeshes + DOM_ONLY_DRAWS <= DRESSING_DRAWS, `${id}: ${stats.dressingMeshes} + ${DOM_ONLY_DRAWS} dressing draw calls (budget ${DRESSING_DRAWS})`);
+    assert.ok(mapDef.solids.length <= SOLID_CEILINGS[id], `${id}: ${mapDef.solids.length} solids (ceiling ${SOLID_CEILINGS[id]})`);
     assert.equal(stats.props.standins, 0, `${id}: ${stats.props.standins} props fell back to the stand-in`);
     handle.dispose();
   }
