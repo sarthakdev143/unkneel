@@ -5285,7 +5285,9 @@ is only reported (PLAY loads again).
 
 Each call is wrapped in `try/catch` (errors are reported at most once per second per hook; a
 hook that has thrown on 240 consecutive rendered frames is switched off and reported once more,
-so a module that never recovers cannot starve the rest of the frame). Switching a hook off also
+so a module that never recovers cannot starve the rest of the frame). Failures on hidden frames
+are reported but do not count toward the 240, so a hook that only fails while hidden is not
+switched off on its first visible frame back. Switching a hook off also
 raises one player-facing `warn` toast through `EV.TOAST` naming what stopped working and saying the
 match continues — once per disable, never per frame, never debug-gated (the debug report still fires).
 A hook switched off in one match is re-enabled, with its failure count reset, at the next match start:
