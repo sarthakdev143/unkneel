@@ -5,8 +5,8 @@
 // files, and can drift without a single test failing:
 //   1. the sweep cadence: gateway.js SWEEP_INTERVAL_MS (a literal) and GameRoom's
 //      SWEEP_MS (WS_PING_INTERVAL_MS / 4) — the same 500 ms, two derivations;
-//   2. the `welcome` payload: the same ten fields (plus the conditional guestToken) built in
-//      server/gateway.js and fps-server/src/GameRoom.js;
+//   2. the `welcome` payload: the same ten fields (plus the conditional guestToken and
+//      client extras) built in server/gateway.js and fps-server/src/GameRoom.js;
 //   3. the gateway's message-classification line (the Connection.allow buckets);
 //   4. the config names both hosts read: ENABLE_GRAVEYARD, GA_ID, CLARITY_ID;
 //   5. the /ws route (client endpoint, gateway, Worker, GameRoom) and the dist/
@@ -89,7 +89,8 @@ test('the DO welcome is the gateway welcome, minus the accounts extras', () => {
   const gateway = welcomeLiteral('server/gateway.js');
   const room = welcomeLiteral('fps-server/src/GameRoom.js');
   // The conditional extras ride spread lines on both hosts, not literal keys: guestToken when
-  // the hello minted a guest (Node accounts; the DO's degraded token) and the Node-only client.
+  // the hello minted a guest (Node accounts; the DO's degraded token) and client when the host
+  // names the bundle it serves (Node: its dist's entry; the DO: the CLIENT_BUILD var).
   const extras = ['guestToken', 'client'];
   const shared = [...gateway.keys()].filter((k) => !extras.includes(k));
   assert.deepEqual([...room.keys()], shared, 'the two welcome payloads carry the same fields');
@@ -125,7 +126,15 @@ test('the DO welcome, executed, sends the shared values and no literal of its ow
   assert.deepEqual(fields.maps, selectableMaps().map((m) => ({ id: m.id, name: m.name, blurb: m.blurb })));
   assert.equal(fields.defaultMapId, defaultMapId());
   assert.equal(fields.accounts, NO_ACCOUNTS, 'no accounts service here, as on a Node server with accounts: null');
-  assert.equal('client' in fields, false, 'DO welcome omits client by design; the 60s self-poll covers the prompt');
+  assert.equal('client' in fields, false, 'no CLIENT_BUILD var: no client field, as Node sends none without a built dist');
+  assert.equal(captureWelcome(makeRoom({ CLIENT_BUILD: 'main-CXNt22gP.js' })).fields.client, 'main-CXNt22gP.js',
+    'the CLIENT_BUILD var is sent as welcome.client, naming the bundle the DO host serves');
+  assert.equal('client' in captureWelcome(makeRoom({ CLIENT_BUILD: '' })).fields, false,
+    'an empty CLIENT_BUILD names no bundle: no client field');
+  assert.match(src('server/gateway.js'), /\.\.\.\(clientBuild \? \{ client: clientBuild \} : \{\}\)/,
+    'Node welcome spreads client only when its dist named a bundle');
+  assert.match(src('fps-server/src/GameRoom.js'), /\.\.\.\(this\.env\.CLIENT_BUILD \? \{ client: this\.env\.CLIENT_BUILD \} : \{\}\)/,
+    'the DO welcome spreads client the same conditional way');
   assert.equal('guestToken' in fields, false, 'no minted guest token: no guestToken field');
   const token = `g.${'a'.repeat(32)}.do`;
   assert.equal(captureWelcome(makeRoom(), { mintedGuestToken: token }).fields.guestToken, token,
