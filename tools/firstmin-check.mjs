@@ -204,12 +204,20 @@ try {
   }
   await sleep(650);
   // The loading screen's still a second in: is it the browser's already (a fresh Image of it complete at once), and
-  // is its layer up?
+  // is its layer up? Wait for the probe image to settle so width is real, not a loading-state 0.
   report.keyArt = await page.evaluate(() => {
     const probe = new Image();
     probe.src = 'keyart/drydock.webp';
+    const completeAtOnce = probe.complete;
     const layers = [...document.querySelectorAll('.sh-loading .sh-art__img')];
-    return { state: window.__unkneel?.state?.(), completeAtOnce: probe.complete, width: probe.naturalWidth, layers: layers.length, on: layers.filter((l) => l.classList.contains('is-on')).length, opacity: layers.map((l) => getComputedStyle(l).opacity) };
+    const snap = (loaded) => ({ state: window.__unkneel?.state?.(), completeAtOnce, loaded, width: probe.naturalWidth || null, layers: layers.length, on: layers.filter((l) => l.classList.contains('is-on')).length, opacity: layers.map((l) => getComputedStyle(l).opacity) });
+    if (probe.complete) return snap(true);
+    return new Promise((resolve) => {
+      const done = (loaded) => resolve(snap(loaded));
+      probe.addEventListener('load', () => done(true), { once: true });
+      probe.addEventListener('error', () => done(false), { once: true });
+      setTimeout(() => done(probe.complete), 4000);
+    });
   });
   await sleep(450);
   if ((await state()) === 'loading') await shot('loading-b');
