@@ -16,7 +16,7 @@ const FLOOR_TOL = 2;
  * @param {any} view the local view (x, y, z) @param {any[]} remotes @param {number} localId
  * @returns {any|null}
  */
-export function nearestDownedAlly(view, remotes, localId) {
+function nearestDownedAlly(view, remotes, localId) {
   let best = null;
   let bestD = Infinity;
   for (let i = 0; i < remotes.length; i++) {
@@ -34,7 +34,7 @@ export function nearestDownedAlly(view, remotes, localId) {
 }
 
 /** Is the local view inside the channel radius of `r` (ground plane, same floor)? */
-export function inReviveRadius(view, r) {
+function inReviveRadius(view, r) {
   const dx = r.x - view.x;
   const dz = r.z - view.z;
   return dx * dx + dz * dz <= REVIVE_RADIUS_M * REVIVE_RADIUS_M && Math.abs(r.y - view.y) <= FLOOR_TOL;
