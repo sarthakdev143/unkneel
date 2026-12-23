@@ -1,0 +1,68 @@
+// Build-time precompression siblings (CRITIQUE 17.8/C8): writePrecompressed
+// compresses in parallel batches off the main thread, so every eligible file
+// must still get byte-identical q11 brotli / gzip-9 siblings, including files
+// past the first batch. Standalone on purpose: builtins only, no server.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { brotliCompressSync, gzipSync, constants as zlib } from 'node:zlib';
+import { writePrecompressed } from '../server/precompress.js';
+
+/** Bytes whose brotli quality 11 and gzip level 9 differ from on-the-fly quality 5 / level 6. */
+function payload() {
+  let text = '';
+  for (let i = 0; i < 180; i++) text += `unkneel load ${i} ${'abc'.repeat(i % 7)} ${(i * 17).toString(36)}\n`;
+  return Buffer.from(text + text); // over the 8 KiB sibling floor
+}
+
+const brotli11 = (raw) => brotliCompressSync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } });
+
+test('writePrecompressed: only eligible files gain q11/gzip-9 siblings', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'unkneel-pre-'));
+  try {
+    const raw = payload();
+    await mkdir(join(root, 'assets'), { recursive: true });
+    await writeFile(join(root, 'assets', 'app.js'), raw);
+    await writeFile(join(root, 'index.html'), '<!doctype html><title>x</title>');
+    await writeFile(join(root, 'assets', 'tiny.js'), 'export const n = 1;\n');
+    await writeFile(join(root, 'assets', 'song.mp3'), raw);
+    await writeFile(join(root, 'assets', 'world-x-mesh.bin'), gzipSync(raw));
+    const n = await writePrecompressed(root);
+    assert.equal(n, 1);
+    assert.ok((await readFile(join(root, 'assets', 'app.js.br'))).equals(brotli11(raw)), 'brotli quality 11');
+    assert.ok((await readFile(join(root, 'assets', 'app.js.gz'))).equals(gzipSync(raw, { level: 9 })), 'gzip level 9');
+    await assert.rejects(readFile(join(root, 'index.html.br')), 'rendered page gets no sibling');
+    await assert.rejects(readFile(join(root, 'assets', 'tiny.js.br')), 'below the 8 KiB sibling floor');
+    await assert.rejects(readFile(join(root, 'assets', 'song.mp3.br')), 'audio gets no sibling');
+    await assert.rejects(readFile(join(root, 'assets', 'world-x-mesh.bin.br')), 'gzip streams get no sibling');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('writePrecompressed: every eligible file across parallel batches gets its siblings', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'unkneel-pre-many-'));
+  try {
+    const raw = payload();
+    const dirs = ['assets', 'assets/nested', 'models'];
+    const written = [];
+    // More eligible files than one parallel batch holds, spread over nested dirs:
+    // a skipped or half-written file at a batch boundary must fail here.
+    for (let i = 0; i < 9; i++) {
+      const rel = `${dirs[i % dirs.length]}/f${i}.js`;
+      await mkdir(join(root, dirs[i % dirs.length]), { recursive: true });
+      await writeFile(join(root, rel), raw);
+      written.push(rel);
+    }
+    const n = await writePrecompressed(root);
+    assert.equal(n, written.length);
+    for (const rel of written) {
+      assert.ok((await readFile(join(root, `${rel}.br`))).equals(brotli11(raw)), `${rel}.br is brotli quality 11`);
+      assert.ok((await readFile(join(root, `${rel}.gz`))).equals(gzipSync(raw, { level: 9 })), `${rel}.gz is gzip level 9`);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
