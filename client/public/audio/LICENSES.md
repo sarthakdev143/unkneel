@@ -480,18 +480,18 @@ loudness-matched, never synthesised (`tools/sfx/world.mjs`). An id with no recor
 | `bounce:wood` | bounce-wood-1, bounce-wood-2 | toolboxDrops |
 | `breath` | breath-1, breath-2, breath-3, breath-4 | breathSport |
 | `crack` | crack-1, crack-2, crack-3, crack-4 | whipChain, whipCracks |
-| `distant:bulwark` | dist-bulwark-1, dist-bulwark-2, dist-bulwark-3, dist-bulwark-4 | distAr15, distBurst |
-| `distant:cinder` | dist-cinder-1, dist-cinder-2, dist-cinder-3, dist-cinder-4 | distShotguns, distShotgunWar |
-| `distant:hammer` | dist-hammer-1, dist-hammer-2, dist-hammer-3, dist-hammer-4 | distShotguns, distShotgunWar, distVeryFar |
-| `distant:hydra` | dist-hydra-1, dist-hydra-2, dist-hydra-3, dist-hydra-4 | rpgLauncher, elHydraDistant |
-| `distant:judge` | dist-judge-1, dist-judge-2, dist-judge-3, dist-judge-4 | dist9mm, distPistolSet, distPistolMid |
-| `distant:kr7` | dist-kr7-1, dist-kr7-2, dist-kr7-3, dist-kr7-4 | distAr15, distRifleNat, distSemi |
-| `distant:longbow` | dist-longbow-1, dist-longbow-2, dist-longbow-3, dist-longbow-4 | distRifleNat, distRifleBoom, distWoods |
+| `distant:bulwark` | dist-bulwark-1, dist-bulwark-2, dist-bulwark-3 | distAr15, distBurst |
+| `distant:cinder` | dist-cinder-1, dist-cinder-2, dist-cinder-3 | distShotguns, distShotgunWar |
+| `distant:hammer` | dist-hammer-1, dist-hammer-2, dist-hammer-3 | distShotguns, distShotgunWar, distVeryFar |
+| `distant:hydra` | dist-hydra-1, dist-hydra-2, dist-hydra-3 | rpgLauncher, elHydraDistant |
+| `distant:judge` | dist-judge-1, dist-judge-2, dist-judge-3 | dist9mm, distPistolSet, distPistolMid |
+| `distant:kr7` | dist-kr7-1, dist-kr7-2, dist-kr7-3 | distAr15, distRifleNat, distSemi |
+| `distant:longbow` | dist-longbow-1, dist-longbow-2, dist-longbow-3 | distRifleNat, distRifleBoom, distWoods |
 | `distant:mantis` | dist-mantis-1, dist-mantis-2, dist-mantis-3, dist-mantis-4 | usp45, distPistolMid, distPistolSet, dist9mm |
-| `distant:meridian` | dist-meridian-1, dist-meridian-2, dist-meridian-3, dist-meridian-4 | distAr15, distRifleNat, distGunFar1 |
-| `distant:p9` | dist-p9-1, dist-p9-2, dist-p9-3, dist-p9-4 | dist9mm, distPistolMid, distRange9mm |
-| `distant:vesper` | dist-vesper-1, dist-vesper-2, dist-vesper-3, dist-vesper-4 | dist9mm, distPistolFar, distRange9mm |
-| `distant:warden` | dist-warden-1, dist-warden-2, dist-warden-3, dist-warden-4 | distM110, distRifleBoom, distWoods |
+| `distant:meridian` | dist-meridian-1, dist-meridian-2, dist-meridian-3 | distAr15, distRifleNat, distGunFar1 |
+| `distant:p9` | dist-p9-1, dist-p9-2, dist-p9-3 | dist9mm, distPistolMid, distRange9mm |
+| `distant:vesper` | dist-vesper-1, dist-vesper-2, dist-vesper-3 | dist9mm, distPistolFar, distRange9mm |
+| `distant:warden` | dist-warden-1, dist-warden-2, dist-warden-3 | distM110, distRifleBoom, distWoods |
 | `emit:ac` | emit-ac-1, emit-ac-2, emit-ac-3 | acUnit, elAc2, elAc3 |
 | `emit:fire` | emit-fire-1, emit-fire-2 | fireAmb, elFire3 |
 | `emit:generator` | emit-generator-1, emit-generator-2, emit-generator-3 | dieselGen, elGen2, elGen3 |

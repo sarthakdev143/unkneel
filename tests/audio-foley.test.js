@@ -637,11 +637,11 @@ test('engine: the first footstep of a fresh match (PLAY the first click) plays i
   await firstStepOfAMatch('matchStart');
 });
 
-test('ammo:land (ds294): an ammo box landing plays its recording at the box; take and end play nothing; the distant Hydra carries its fourth take', async () => {
+test('ammo:land (ds294): an ammo box landing plays its recording at the box; take and end play nothing; the distant Hydra carries its ElevenLabs take', async () => {
   const e = SAMPLE_FILES['ammo:land'];
   assert.ok(e && e.synth === false && e.files.length === 2, 'ammo:land is recorded-only with two takes');
   assert.deepEqual([...e.sources], ['elAmmoLand'], 'its one ElevenLabs take');
-  assert.equal(SAMPLE_FILES['distant:hydra'].files.length, 4, 'the distant Hydra gained the ElevenLabs take as variant 4');
+  assert.equal(SAMPLE_FILES['distant:hydra'].files.length, 3, 'the distant Hydra carries the ElevenLabs take as variant 3 (ds299 dropped a duplicate rpgLauncher firing)');
   assert.ok(SAMPLE_FILES['distant:hydra'].sources.includes('elHydraDistant'), 'and credits it');
   const { matchFoleyIds } = await import('../client/src/audio/samples.js');
   assert.ok(matchFoleyIds(null, []).includes('ammo:land'), 'a match asks for the landing with its kit');
