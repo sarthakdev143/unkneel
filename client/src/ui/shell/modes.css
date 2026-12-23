@@ -185,6 +185,37 @@
   letter-spacing: var(--bl-track-item);
 }
 
+/* A short window (1280 x 720 is the smallest the game promises): the five-plate grid's rule
+   sentences wrap to four lines in the narrow plates, and at 720 the last plate stood 11 px past
+   the body's foot with 37 px of scroll (11 + the body's 26 px bottom padding). Compact a step in
+   the chrome and the plates here only, so every plate stands on the screen without a scroll;
+   taller windows keep the roomier sizes above. */
+@media (max-height: 800px) {
+  .sh-modal--modes .sh-dialog__head {
+    padding-bottom: calc(12 * var(--u));
+  }
+  .sh-modal--modes .sh-dialog__body {
+    padding-bottom: calc(14 * var(--u));
+  }
+  .sh-modal--modes .sh-dialog__foot {
+    margin-top: calc(14 * var(--u));
+    padding-top: calc(12 * var(--u));
+    padding-bottom: calc(14 * var(--u));
+  }
+  .sh-mode__grid:has(> .sh-mode__card:nth-child(5)) .sh-mode__card {
+    gap: calc(4 * var(--u));
+    padding: calc(10 * var(--u)) calc(14 * var(--u)) calc(12 * var(--u));
+  }
+  .sh-mode__grid:has(> .sh-mode__card:nth-child(5)) .sh-mode__icon {
+    width: calc(30 * var(--u));
+    height: calc(30 * var(--u));
+  }
+  .sh-mode__grid:has(> .sh-mode__card:nth-child(5)) .sh-mode__glyph {
+    width: calc(22 * var(--u));
+    height: calc(22 * var(--u));
+  }
+}
+
 /* A phone: the plates stack, and the foot follows them. The five-plate grid needs the :has selector
    here too: at 0-3-0 it would otherwise outrank this block's plain .sh-mode__grid (0-1-0). */
 @media (max-width: 700px) {
